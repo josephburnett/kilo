@@ -2,6 +2,105 @@
 
 For docs/righting.md. Newest first. "Don't know" is a fine answer.
 
+## 2026-12-01, later: why the throw over his left side falls short
+
+No new tries; boot 20's two pops and rc's six floor tries read again, side
+by side, and the lying simulator refitted to them. [recording] is what the
+IMU or the mind's log recorded, [calibration] what Kilo's servo settings
+make certain, [simulation] the refitted simulator, [inferred] a reading.
+
+**The two pops, from the same start, 40 ms at a time** [recording]
+(`mind/tests/fixtures/pops_2026_12.json`, from `rec-card-b20.krec` with
+`python -m kilo.tricks.righting --pops`). Degrees still to go to upright,
+from the moment the throw began:
+
+| after the throw began (s) | 0.20 | 0.36 | 0.44 | 0.52 | 0.56 | 0.60 | 0.64 | 0.68 | 0.76 | 0.88 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| over his left side (stalled) | 172 | 164 | 152 | 133 | 122 | 115 | 109 | 104 | 97 | 89 |
+| over his right side (up) | 170 | 164 | 153 | 133 | 121 | 109 | 99 | 91 | 75 | 40 |
+
+1. **The two throws turned him the same, within 3 degrees, for the first
+   half second.** The commands were exact mirror images (the POSE keys in
+   the recording), the head's turn too; the tail stayed at 0 in both; both
+   throws began from 176 to go, lying still (the wind-up had rocked him 8
+   degrees on the right try and he had settled back). So the wind-up, the
+   head and the tail are not what differs.
+2. **They parted from 0.56 s**: the left slowed from about 250 to 85 deg/s
+   by 0.75 s and stopped at his side; the right kept 200 deg/s through his
+   side. The throw's legs are told to arrive at 0.32 s; with the servos'
+   50 ms delay and 70 ms lag they make their last few degrees between about
+   0.45 and 0.6 s [inferred]. So what differs is the end of the legs' swing.
+3. **The left hind leg stops 6 degrees short** [calibration]. The throw
+   asks the throwing hind shoulder for 97 degrees (as far as the re-seated
+   right one goes). Played over the left, the same 97 goes to the left
+   hind shoulder, whose servo setting (`[model.servo] czp` 82 for joint 11,
+   from the EEPROM) ends its pulse range at 91.3: it stops there. The body
+   does not report this (TELEMETRY's `limited` covers the joint limits and
+   the slew, not the pulse range; it was 0 through both throws). The left
+   front shoulder goes to -90, the mirror of what the right front reaches,
+   though it could go to -100.
+4. **rc said the same, more loudly** [recording, calibration]. Over his
+   right side rc's hind shoulder reached 97 to 100; over his left 91.3
+   (its front one went further, -99 against -90). At 0.6 s after the throw
+   the three right tries were 72-95 from upright, the three left 90-110;
+   2 of the 3 left failed. Together: over his left 1 up of 4, over his
+   right 4 of 4.
+5. What the recordings cannot separate: a left hind leg that **stops**
+   short (certain, from the calibration) from one that also **gives** more
+   under the load of the push (the walks' fit says 1.6 times, possible).
+   Nothing in TELEMETRY measures a joint.
+
+**The refitted simulator** [simulation] (`kilo.tricks.righting`,
+`lying_fit.json`). Added: boot 20's two pops to what each variant is held
+to (each must end as Kilo did, and its roll through the throw is compared
+40 ms at a time), and the left hind leg's give as a number to fit. Boot 2's
+rc tries now use the servo settings before the right hind was re-seated
+(it reached 100 there) [inferred: the re-seat came after boot 2]. 260 more
+variants, from the morning's fit.
+
+| | the morning's fit | refitted |
+|---|---|---|
+| boot 20, over his left | up (fits 1-4) or stalled at 84-86 (5-6) | **stalled at 87-93 to go** (Kilo 88.6), all six |
+| boot 20, over his right | up (1-4) or stalled (5-6) | **up**, all six |
+| the roll through the throw, against Kilo's | not compared; fit 1 26 deg rms | **5-6 deg rms** |
+| fastest turn in the throw's own push (before 0.64 s) | fit 1: 137-141 deg/s | left 287-334, right 336-364 (Kilo 260 and 313) |
+| rc's four get-ups / two failures | 4 of 4 / 1 of 2 | 4 of 4 / **0 of 2** |
+| rc's poses, rms off Kilo | 29 deg | 39 deg |
+| the kick (Kilo 31-33) | 63 | 64-66 |
+| the left hind leg's give | (1) | 1.3 to 2.1 times the others |
+| what changed in the outline | | the back's top edges lower and wider (20-23 mm up, 19-21 out, were 32 and 15), ears 60-63 mm up, friction 0.25-0.3 (was 0.38), centre of mass 3-5 mm higher |
+
+- **"Half the simulator's push" is withdrawn.** The 490-700 deg/s of the
+  morning were the fastest turns anywhere, mostly while the catch's legs
+  came down (Kilo also reached 517 there). In the push itself the old best
+  fit was the slow one (140 deg/s, Kilo 260-313). The refitted push
+  matches Kilo's to within about 20 %.
+- **On every refitted variant the stop decides it**: with the left hind
+  reaching 97 (as the right does) the left throw gets him up whatever the
+  give; with the give as the right's (1) and the stop at 91.3 he still
+  stalls (49 to 74 to go). The extra give only brings the stall closer to
+  Kilo's 88.6. So the fit cannot pin the give (anything from 1.3 to 2.1
+  fits as well).
+- **It does not reproduce rc's mirrored failures** (it gets both up), so
+  rc's left tries are not explained by it; the morning's fits did not
+  either.
+
+**What the refitted simulator predicts** (`--pop`; six variants, from his
+back as on boots 2 and 19-20 and from each side as on boot 8, the full
+wind-up and rc's):
+
+| | over his right side | over his left side |
+|---|---|---|
+| the pop as built | **up** in every run | **stalls at 87-94 to go** in every run |
+| the left hind shoulder reaching 97 (re-seated or recalibrated, its servo zero 6 degrees further round) | up | **up** in every run |
+| no gates (rc's fixed timing) | down (116-118) | down |
+| the head's turn capped (direction not known) | down | down |
+
+From a side he is back on his back after the wind-up (as rc's first pose
+did 3 of 3 on Kilo), so every start ends the same. One family of fits, held
+to two pops: until a third try over his left side, read "stalls" as "very
+likely", not certain.
+
 ## 2026-12-01: boot 20, the pop's first floor tries: up on the second
 
 Build c664a0b (`KILO_RIGHTING=1`), a blanket. What the owner said of the

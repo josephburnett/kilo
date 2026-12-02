@@ -220,20 +220,61 @@ def test_the_kick_is_the_one_played_on_kilo():
 
 # ---- the fit (lying_fit.json) ----------------------------------------------------------------------
 def test_the_fit_is_what_the_file_says():
-    """The best fitted variant, recomputed: rc's four get-ups upright, one of the two that failed down (the
-    pair that began alike: the knife edge), the pose angles within 29 deg rms of Kilo's, and the kick still
-    twice Kilo's. Every fitted variant has a positive head turn looking left ([model.head] pan_sign)."""
+    """docs/righting-results.md (2026-12-01, the refit with boot 20's two tries of the pop): every fitted variant
+    reproduces both pops (the left try stalls near his side, 85-95 to go where Kilo stalled at 88.6; the right gets
+    him up), the roll through the throw within 8 deg rms of Kilo's, the left hind leg 1.3 to 2.1 times as soft as
+    the others; all of rc's six floor tries end upright (two of them wrong: rc's mirrored failures) and the kick
+    is still twice Kilo's. Every fitted variant has a positive head turn looking left ([model.head] pan_sign)."""
     rows = __import__("json").loads(R.FIT.read_text())["variants"]
     assert len(rows) == 6 and all(r["v"]["pan_sign"] == 1.0 for r in rows)
-    assert all(r["rc_up"] == [True, True, True, True, False, True] for r in rows)
+    for x in rows:
+        assert x["pop_up"] == [False, True] and 80 <= x["pop_best"][0] <= 100 and x["pop_rms"] < 8.0
+        assert 1.3 <= x["v"]["give_lb"] <= 2.1 and x["rc_up"] == [True] * 6
     r = R.fit_one(rows[0]["v"])
-    assert r["rc_up"] == rows[0]["rc_up"] and abs(r["rms"] - rows[0]["rms"]) < 0.5 and r["rms"] < 30.0
+    assert r["rc_up"] == rows[0]["rc_up"] and abs(r["rms"] - rows[0]["rms"]) < 0.5
+    assert r["pop_up"] == rows[0]["pop_up"] and abs(r["pop_rms"] - rows[0]["pop_rms"]) < 0.5
     assert abs(r["kick"] - rows[0]["kick"]) < 1.0 and r["kick"] > 50.0
     assert r["score"] == pytest.approx(R.fit_score(r)) and [x["score"] for x in rows] == sorted(
         (x["score"] for x in rows), reverse=True)
     assert len(R.fit_variants()) == 6
     from kilo.planner.model import BodyModel
     assert BodyModel().head.pan_sign == 1.0 and R.Lying().pan_sign == 1.0
+
+
+# ---- the pop's tries on Kilo, left against right (boot 20) ------------------------------------------------
+def test_the_recorded_pops():
+    """POPS (boot 20, from his back leaning 3 deg left): over his left side he stalled 88.6 short of upright,
+    over his right he got up. The two throws turned him alike, within 3 deg, until 0.52 s after the throw began,
+    and parted from 0.6 s: when the throwing legs finish their last degrees (16 ticks, then the servos' 50 + 70
+    ms)."""
+    ps = R.pops()
+    assert [(p["left"], p["righted"]) for p in ps] == [(True, False), (False, True)]
+    assert ps[0]["best_to_go"] == pytest.approx(88.6, abs=0.1) and ps[1]["best_to_go"] < 5.0
+    left, right = (R.kilo_pop_to_go(p) for p in ps)
+    for t, a, b in zip(R.POP_TRACE_S, left, right):
+        if t <= 0.52:
+            assert abs(a - b) < 3.5
+        elif t >= 0.6:
+            assert a - b > 5.0
+    assert 250 < R.push_rate(R.POP_TRACE_S, left) < R.push_rate(R.POP_TRACE_S, right) < 330
+
+
+def test_the_left_hind_stops_short():
+    """The throw asks the throwing hind shoulder for 97 (as far as the re-seated right one reaches); mirrored onto
+    the left, Kilo's calibration's pulse window stops that servo at 91.3 ([model.servo] czp 82 for joint 11), so the
+    left throw's hind leg ends 6 degrees short. In the fitted model that decides boot 20's left try: with the left
+    hind reaching 97 the same throw gets him up."""
+    from kilo import engine as E
+    from kilo.tricks import stance as T
+    assert E.pop(windup=1.0)["frames"][1][0]["rb_shoulder"] == 97.0
+    assert T.reach(10, D.NOMINAL.czp)[1] == pytest.approx(97.1, abs=0.1)
+    assert T.reach(11, D.NOMINAL.czp)[1] == pytest.approx(91.3, abs=0.1)
+    assert T.reach(11, tuple(R.LB_97_CZP if j == 11 else c for j, c in enumerate(D.NOMINAL.czp)))[1] >= 97.0
+    name, p, ly = R.fit_variants()[0]
+    left = R.pops()[0]
+    assert not R.pop_replay(left, p, ly)["righted"]
+    p97 = p.with_(czp=tuple(R.LB_97_CZP if j == 11 else c for j, c in enumerate(p.czp)))
+    assert R.pop_replay(left, p97, ly)["righted"]
 
 
 # ---- the engine's get-up (kernel/mind/engine/pop.h) ---------------------------------------------------
