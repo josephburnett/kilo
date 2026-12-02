@@ -1291,15 +1291,19 @@ ultrasonic_floor_tilt_deg = 12
 # walk starts from it and the hold learns on from there; the mind logs what it
 # learned at the end of every walk ("walk heading"). The walk: -0.23, the
 # mean of two walks of boot 20 that learned -0.219 (30 s, from 0) and -0.244
-# (10.5 s); boot 19, before the hold, drifted left about 6-7 deg/s. The crawl
-# (one walk: -0.226) and the trot (+0.03 and -0.04, short): 0 until two agree.
+# (10.5 s); boot 19, before the hold, drifted left about 6-7 deg/s (boot 21's
+# walks at 23.2 mm/s ran the trim to its 0.6 bound: not a straight walk's
+# trim, the hold short of room at short strides). The trot: +0.04, the mean
+# of three straight trots at 201.6 mm/s that learned +0.032 (boot 20, 9.5 s),
+# +0.030 (boot 21, 9.8 s) and +0.056 (boot 21, 17.5 s). The crawl (one walk:
+# -0.226): 0 until two agree.
 [model.travel]
 walk_ground_frac = 0.73
 trot_ground_frac = 1.0
 crawl_ground_frac = 1.0
 steer_turn_frac = 0.13
 walk_steer_trim = -0.23
-trot_steer_trim = 0.0
+trot_steer_trim = 0.04
 crawl_steer_trim = 0.0
 
 # How the get-up (kernel/mind/engine/pop.h, B1) has done over each side: of
@@ -1419,7 +1423,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed, not measured (kilo log wall)"]
 "travel.steer_turn_frac" = ["a steer turns him this share of what it would turn two wheels his feet apart", "", "the walk's steering on boots 16 and 18"]
 "travel.walk_steer_trim" = ["the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", "", "the heading hold's learned trim on two walks of boot 20 (-0.219 and -0.244)"]
-"travel.trot_steer_trim" = ["the trot: the same", "", "not measured with the hold yet"]
+"travel.trot_steer_trim" = ["the trot: the same", "", "the heading hold's learned trim on three straight trots at 201.6 mm/s, boots 20 and 21 (+0.032, +0.030, +0.056)"]
 "travel.crawl_steer_trim" = ["the crawl: the same", "", "not measured with the hold yet"]
 "views.trot" = ["the trot's own fit of how he rocks on a diagonal", "", "floor recordings of 2026-11-15..17"]
 "views.tricks_rigid" = ["the rear-up's first, rigid fit, before the right hind shoulder was re-seated", "", "the two falls of 2026-11-17"]
