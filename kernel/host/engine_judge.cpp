@@ -333,8 +333,9 @@ int rear(int argc, char** argv) {
   printf(" load_peak %.3f joint %d at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
          r.load_joint(), r.load_where(), (double)r.over_up_s(), (double)r.over_down_s(), (double)m.hold_kgcm,
          (double)m.hold_over_s);
-  printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d\n", (double)r.margin(), r.margin_where(),
-         (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(), r.drop_where(), r.pawed() ? 1 : 0);
+  printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d up_drop %.1f drop_in %s tail_clear %.1f\n",
+         (double)r.margin(), r.margin_where(), (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(),
+         r.drop_where(), r.pawed() ? 1 : 0, (double)r.up_drop(), r.up_drop_where(), (double)r.tail_clear());
   printf("work rest_steps %u\n", (unsigned)steps);
   printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
          (int)t.track_band_a16, (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16,
