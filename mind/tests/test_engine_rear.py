@@ -74,8 +74,18 @@ def test_the_move_as_made(rear):
     # 1.35 x hold_kgcm and past it for at most 0.3 x hold_over_s up and again down
     assert MODEL.hold_kgcm < info["load_peak"] <= 1.35 * MODEL.hold_kgcm
     assert 0 < info["over_up"] <= 0.3 * MODEL.hold_over_s + 1e-6 and 0 < info["over_down"] <= 0.3 * MODEL.hold_over_s + 1e-6
-    assert info["pawed"] and info["watch"]["band"] == 10 and info["watch"]["roll_max"] == 9
+    assert info["pawed"] and info["watch"]["band"] == 12 and info["watch"]["roll_max"] == 9
     assert info["watch"]["from"] == 3 and info["watch"]["tail_trim"] == 0
+    # since boot 22: the tail far aside from the crouch on, its tip 25 mm off the floor or more along every
+    # move and every stop (it propped one side up behind him); the rock back onto the haunches in "tall" is
+    # the one topple on the way up (the centre of mass passes behind the hind feet before the haunches land)
+    assert all(f.angles[2] == -90 for f in t.frames[1:]), [f.angles[2] for f in t.frames]  # joint 2: the tail
+    assert info["tail_clear"] >= 25
+    assert info["top"]["drop_in"] == "tall" and info["up_drop"] > 4
+    # every eased move inside the body's slew at its fastest (pi/2 x its mean): boot 22's "up" was cut
+    for a, b in zip(t.frames, t.frames[1:]):
+        big = max(abs((b.angles[j] or 0) - (a.angles[j] or 0)) for j in CANONICAL)
+        assert math.pi / 2 * big / b.dur <= D.SLEW_DEG_TICK + 1e-6, (b, big)
 
 
 def test_the_old_path_loaded_the_hind_servos_far_longer():
@@ -197,6 +207,73 @@ def test_boot21_the_hind_legs_gave_way_in_rise2():
                              for f in fx["frames"]])
     r1 = names.index("rise1")
     assert states[r1]["load"] > 1.25 and states[r1]["clear"] > 40
+
+
+# ---- boot 22: the engine's rear-up on the floor, rolled right as he rocked back in "tall" ------------------
+@pytest.fixture(scope="module")
+def boot22():
+    return json.loads(H.B22.read_text())
+
+
+def test_boot22_rolled_right_as_he_rocked_back_onto_his_rear(boot22):
+    """Recorded (the fixture; docs/rear-up-trick-results.md, boot 22). Both plays alike: the crouch on the model's
+    path (+17.4 against +18.0); in "tall" (1.66 to 2.26 s, 0.12 s late) the nose first dips to +14 (the rest
+    finder's path dips to +13.9 there) and then, from about 2.0 s, rises at 170 to 180 deg/s to +38..39 by
+    2.25 s, 8 deg past the model's +30.4: he fell back onto his rear. The roll stays level until the nose
+    arrives (2.1 s) and then goes right, past -8 by 2.24 s; the roll guard (9 deg) fires at 2.30 s. "up" was
+    already queued (the keys go 3 ticks ahead), so it played before the landing: the paws folded and the hind
+    legs opened, +43 nose up, the roll to -22; the board cut both front legs to its slew in "up" and "down"
+    (TELEMETRY.limited); then he sat level. The nose never sank back (the old failure)."""
+    for p in boot22["plays"]:
+        a = np.array(p["t_nose_up_roll_yaw_limited"])
+        t, nose, roll, lim = a[:, 0], a[:, 1], a[:, 2], a[:, 4].astype(int)
+        at = lambda x, col=nose: float(np.interp(x, t, col))  # noqa: E731
+        assert abs(at(1.62) - 17.5) < 0.6
+        assert 13.5 < nose[(t > 1.8) & (t < 2.0)].min() < 15.0
+        rate = np.diff(nose) / np.diff(t)
+        assert rate[(t[1:] > 2.0) & (t[1:] < 2.2)].max() > 150
+        assert 37 < at(2.26) < 40
+        assert np.abs(roll[(t > 0) & (t < 2.1)]).max() < 3.5 and at(2.24, roll) < -8
+        assert 2.28 < p["guard_s"] < 2.33 and p["stopped_by"].startswith("roll -1")
+        assert roll[(t > 2.4) & (t < 2.8)].min() < -20 and 42 < nose[(t > 2.4) & (t < 2.8)].max() < 44
+        assert (lim[(t > 2.3) & (t < 2.65)] & 3 == 3).any()
+        assert abs(roll[t > 3.3]).max() < 4 and np.all(nose[t > 3.4] > 24)  # sitting, level
+
+
+def test_boot22_the_model_rolls_him_right_only_with_the_tail_on_his_left():
+    """The two plays replayed on the trick dynamics (kilo.measure.hold.boot22). The body model rocks him back
+    only to +30 (the haunches stop him) and never rolls him: nose up rms 6.1, roll rms 9.4 deg. With the
+    frame's rear corners 24 mm higher he rocks back to +38.6, as recorded, and with the tail's tip (at -60) on
+    his LEFT it is the first thing behind him to touch: he rolls right to -13.8 (recorded -22 after "up"
+    opened his hind legs too): nose up rms 4.1, roll rms 5.1. With the tip on his right he does not roll right
+    (below)."""
+    body = H.boot22()
+    left = H.boot22(**H.B22_TAIL_LEFT)
+    assert body["roll_min"] > -1 and body["roll_rms"] > 8 and body["tall"] < 32
+    assert left["roll_min"] < -10 and left["roll_rms"] < body["roll_rms"] - 3
+    assert left["nose_rms"] < body["nose_rms"] - 1.5 and abs(left["tall"] - left["rec_tall"]) < 2
+
+
+@pytest.mark.slow
+def test_boot22_the_tail_on_his_right_does_not_roll_him_right():
+    right = H.boot22(**{**H.B22_TAIL_LEFT, "tail_sign": 1.0})
+    assert right["roll_min"] > -1 and right["roll_rms"] > 9
+
+
+@pytest.mark.parametrize("band", ["tail on his left, rear corners higher", "rear corners higher, further right"])
+def test_the_new_move_on_the_boot22_bodies(rear, band):
+    """The move as it is now on the bodies that reproduce boot 22: the tail off the floor, so its side does not
+    matter; he rocks further back in "tall" (+39.7) and sits higher at the top (+57, the model +52, inside
+    the path watch's band and under the pitch guard), level, and ends sitting."""
+    t, info = rear
+    p = D.NOMINAL.with_(**H.B22_TAIL_LEFT)
+    if band != "tail on his left, rear corners higher":
+        p = p.with_(tail_sign=1.0, com_dy=-3.0)
+    pr = play(t, p)
+    off, up = _path_and_contacts(t, info, pr)
+    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < 2
+    assert off.max() < info["watch"]["band"] and pr.nose_up.max() < info["watch"]["pitch_max"]
+    assert {"lb_foot", "rb_foot", "lf_foot", "rf_foot"} <= pr.contacts[-1]
 
 
 # ---- boot 20: the model against the recording ------------------------------------------------------------

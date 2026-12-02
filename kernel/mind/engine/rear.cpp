@@ -57,6 +57,22 @@ bool within_reach(const BodyModel& m, const Joints& j) {
 
 int ticks(real n, real tempo) { return (int)clamp((real)round_i(n / tempo), 1, 255); }
 
+// The tail tip's height above the floor at rest r of pose j (the floor: under the centre of mass by com_h).
+real tail_height(const BodyModel& m, const Joints& j, const Rest& r) {
+  V3 T = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  V3 C = com(m, Servos::Reseated, j);
+  real zt = r.R[2][0] * T.x + r.R[2][1] * T.y + r.R[2][2] * T.z;
+  real zc = r.R[2][0] * C.x + r.R[2][1] * C.y + r.R[2][2] * C.z;
+  return zt - (zc - r.com_h);
+}
+
+Joints lerp(const Joints& a, const Joints& b, int i, int n) {
+  Joints j;
+  real f = (real)i / (real)n;
+  for (int k = 0; k < kJoints; k++) j.a[k] = a.a[k] + (b.a[k] - a.a[k]) * f;
+  return j;
+}
+
 }  // namespace
 
 namespace {
@@ -160,6 +176,9 @@ int Rear::move_ticks(const Joints& a, const Joints& b, real dps, int least) cons
   for (int k = 0; k < kJoints; k++) big = m_max(big, m_fabs(b.a[k] - a.a[k]));
   real per_tick = dps * (real)KILO_TICK_MS / 1000;
   int n = (int)(big / per_tick + (real)0.999);
+  // the cosine ease's fastest moment, pi/2 x the mean, inside the body's slew
+  int slew = (int)(planner::kPi / 2 * big / m_->slew_deg_per_tick + (real)0.999);
+  if (slew > n) n = slew;
   return (int)clamp((real)(n > least ? n : least), 1, 255);
 }
 
@@ -251,7 +270,9 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           fi_ = si_ = sn_ = 0;
           margin_ = stop_margin_ = (real)1e9;
           margin_at_ = stop_at_ = drop_at_ = load_at_ = 0;
-          stop_drop_ = load_peak_ = 0;
+          stop_drop_ = load_peak_ = up_drop_ = 0;
+          up_drop_at_ = 0;
+          tail_clear_ = (real)1e9;
           load_joint_ = 0;
           over_s_[0] = over_s_[1] = 0;
           Joints stand;
@@ -295,8 +316,17 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           along_ = Along();
         }
         follow_sample(m, Servos::Reseated, from, poses_[fi_], si_, sn_, &cur_, &along_);
+        if (fi_ > 0) {  // from the crouch on the tail is aside: its tip stays off the floor
+          real h = tail_height(m, lerp(from, poses_[fi_], si_, sn_), cur_);
+          if (h < tail_clear_) tail_clear_ = h;
+          if (h < kRearTailClearMm) return fail_at("the tail tip near the floor (mm)", fi_, h);
+        }
         if (++si_ <= sn_) break;
         if ((along_.contacts & ~kMayCarry) != 0) return fail_at("something but the feet, knees, haunches and tail touches", fi_, 0);
+        if (fi_ < down_frame_ && along_.drop > up_drop_) {
+          up_drop_ = along_.drop;
+          up_drop_at_ = fi_;
+        }
         if (along_.margin < margin_) {
           margin_ = along_.margin;
           margin_at_ = fi_;
@@ -342,6 +372,11 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           cur_ = rests_[fi_];
         }
         follow_sample(m, Servos::Reseated, poses_[fi_], to, si_, sn_, &cur_, &along_);
+        {
+          real h = tail_height(m, lerp(poses_[fi_], to, si_, sn_), cur_);
+          if (h < tail_clear_) tail_clear_ = h;
+          if (h < kRearTailClearMm) return fail_at("a stop would put the tail tip near the floor (mm)", fi_, h);
+        }
         if (++si_ <= sn_) break;
         if ((along_.contacts & ~kMayCarry) != 0) return fail_at("a stop would put him down on something but his feet, haunches or tail", fi_, 0);
         if (along_.drop > stop_drop_) {

@@ -23,6 +23,99 @@ Video: from his left side / from behind / both
 
 Anything else:
 
+## 2026-12-02, boot 22: the new rear-up twice; the lift worked, he rolled right both times
+
+Build d893a7e7, `KILO_REAR_UP=1` (the move of 2026-12-02 morning: tail aside at -60, top +48). Two A1
+presses, standing each time; battery 7667 and 7698 mV at the start, 7514 the lowest. No video. Recordings
+(not in git): `~/kilo-logs/run-b22-81s-trick-12.krec` and `run-b22-89s-trick-14.krec` (the second rear-up
+is the second trick in that file), the log `kilo-card-b22.log`; the numbers the tests use are in
+`mind/tests/fixtures/rear_up_2026_12_02_b22.json`.
+
+### What the recordings show (measured)
+
+Times from the start of the play; the model's frames: crouch to 1.66 s, "tall" 1.66 to 2.26 (its move to
+2.06), "up" from 2.26. The servos follow about 0.12 s late. The two plays agree within a degree.
+
+| | play 1 | play 2 | the model |
+|---|---|---|---|
+| end of the crouch (1.62 s) | +17.4 | +17.6 | +18.0 |
+| "tall": the nose first dips to (1.95 s) | +14.1 | +14.3 | +13.9 (the rest finder's path) |
+| ...then rises, fastest | 168 deg/s (2.11 s) | 180 deg/s (2.13 s) | |
+| ...to (2.25 s) | +38.6 | +38.9 | +30.4 |
+| roll until 2.1 s | -2.6 .. 0 | -3.0 .. 0 | +0.5 (level) |
+| roll from 2.11 s | -8.5 at 2.23, -12.7 at 2.31 | -8.2 at 2.21, -13.6 at 2.30 | level |
+| the roll guard (9 deg) fired | 2.31 s, -12.6 | 2.30 s, -13.6 | |
+| then | +43.0 nose up and roll -22.0 at 2.6 s; level by 2.9; sat (+26.8, -1.9) | the same: +43.0, -21.6 | |
+
+- The roll began exactly when the nose arrived at the end of its fast rise (2.11 to 2.19 s), at up to 63
+  and 75 deg/s; the yaw rate swung +40 then -50 deg/s at the same moments (a twist one way, then the other).
+- The guard fired in the last 60 ms of "tall". "up" had already been sent (the Pi sends each step's end
+  pose 3 ticks ahead), so the body played "up" to its end before the way down: the nose dipped to +32 as
+  the paws folded (2.37 to 2.46 s: the front feet were carrying him at +38), rose to +43 as the hind legs
+  opened, and the roll went on to -22 (2.55 to 2.63 s). Then "down" and "sit": the board's balance
+  correction reached 6.5 deg of roll and 10 of pitch, and he came back level and sat.
+- The board cut both front legs to its speed limit (TELEMETRY.limited) during "up" and "down": they were
+  asked for 85 deg in 10 ticks, 13 deg a tick at the middle of the eased move, against the body's 10.
+- One `JOINT_TRAVEL joint 14 asked 0.25 deg past the high end` (the right hind knee, at the end of its
+  servo's travel at +46) during the second landing: the board's correction on top of SIT's 45.
+- The nose never sank back (boot 20 and 21's failure).
+
+### Why he rolled (inferred; nothing saw it)
+
+- **The fall back in "tall"** (the model, confirmed by the recording's shape): in the move to "tall" the
+  centre of mass passes behind the hind feet before the haunches reach the floor (the rest finder: the
+  margin falls to 1 mm at 93 % of the move, then a 9 degree topple); so the last part of "tall" is a fall
+  onto the rear. On Kilo it came at 170 to 180 deg/s and stopped 8 degrees further back than the model's
+  haunches allow, which means the rear went about 15 mm lower than the model has it.
+- **What stopped him there**: at +38 the tail's tip (servo -60, swung to one side) reaches the floor. Played
+  on the trick dynamics (`python -m kilo.measure.hold`), the body model rocks him back only to +30 and never
+  rolls him; with the frame's rear corners 24 mm higher than [model.outline] has them he rocks back to
+  +38.6 as recorded, and then:
+
+  | the model, boot 22's frames as played | nose up rms | roll rms | least roll | nose up at the end of tall |
+  |---|---|---|---|---|
+  | the body model | 6.1 deg | 9.4 deg | +0.4 | +30.2 |
+  | rear corners 24 mm higher, the tail tip on his **left** at -60 | 4.1 | 5.1 | -13.8 | +38.6 |
+  | the same with the tail tip on his right | 11.2 | 9.4 | +0.3: level (with the corners 20 mm higher: rolls **left**, to +11) | |
+  | recorded | | | -22.0, -21.6 | +38.8 |
+
+  The tip on his left props up his left side behind; he rolls right onto the right haunch. None of the
+  other candidates rolls him: the centre of mass 3 mm to either side, the fitted twist (`leg_dz_mm`, 0.17 mm:
+  a fifth of a degree), the legs' give: under a degree each. No joint was cut short in "tall" (every joint
+  inside what its servo reaches on both sides; `limited` was 0 until "up").
+- **How sure**: the direction and the timing fit, the size half (-13.8 against -22: the recorded -22 came
+  after "up" opened his hind legs too, which the replay includes). It rests on two numbers nobody has
+  measured: which side -60 swings the tail to ([model.tail] `sign`, "NOT KNOWN"), and how low the frame's
+  rear corners are (an estimate). So they stay out of the body model. **One look settles the first**: in
+  SIT the tail is at -60; is its tip to his left or his right (seen from behind)? Left supports this.
+
+### The servos (the model against what happened)
+
+He never held the top: "up" lasted to 2.46 s and the way down followed at once. By the model the hind
+shoulders were past `hold_kgcm` (0.9 kg cm) only in the fall onto the rear and in "up" and "down", about
+1.0 to 1.06 kg cm for 0.4 s in all; nothing gave (the nose held +38 to +39 for 0.15 s on the rear, then did
+what the commands did). That agrees with `hold_over_s` (1.0 s), but says nothing new about `hold_kgcm` 0.9:
+the long hold at 0.86 kg cm the design relies on has still not been tried.
+
+### What changed (docs/rear-up-trick.md; simulation only)
+
+- The tail goes far aside (-90) from the crouch on, its tip at least 25 mm off the floor at every sample of
+  every move and stop (the model: 39 mm at the least). On the trick dynamics, with the tail on either side
+  and the rear corners 24 mm higher, the new move stays level (roll within 1 deg) and ends sitting.
+- Every eased move is long enough for the body's speed limit at its fastest moment: "up" and "down" take
+  14 ticks (0.28 s) instead of 10, as the body played them anyway.
+- The top: 52 TELEMETRY nose up by default (the servos would hold 58 without the tail in the way; kept lower
+  because Kilo rocked back further than the model). The checks still pass: at most 1.05 kg cm, 0.19 s past
+  0.9 up and 0.30 s down. On the dynamics with the lower rear he reaches +57, inside the path watch and
+  under the pitch guard (+62).
+- The path watch's band from "up" on: 12 degrees instead of 10. He came out of "tall" 8 degrees ahead of
+  the path (the dynamics with the lower rear: 10.4), which is the fall back onto his rear, not a fault; the
+  failure the band is for (the hind legs giving way) sinks 20 degrees below it.
+- The roll guard stays 9 degrees: the model predicts him level, so "9 degrees off the model" is the same
+  thing, and it caught both rolls with room to spare.
+- Not changed (it is the trick player's, shared): a stop in the last 60 ms before a step still plays that
+  step before the way down (above).
+
 ## 2026-12-02, boot 21: the continuous rear-up four times; the hind legs gave way every time
 
 Build c2b9066, `KILO_REAR_UP=1` (the continuous design of 2026-12-01). Battery 7.94 V at the first

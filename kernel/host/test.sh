@@ -948,7 +948,7 @@ sleep 1
 ctl att 0 0                   # the IMU level, scripted (not following the model: kilo.vbody.core)
 ctl ir 0x42                   # A1: the rear-up (the engine's; the virtual body stays level: off the path)
 for _ in $(seq 1 120); do grep -q "trick rear_up: STOPPED after" "$OUT/host_flight.log" && break; sleep 0.25; done
-expect "$OUT/host_flight.log" "trick rear_up: off the path in [a-z_0-9]+: nose up 0.0 deg, the model [0-9.]+ \(band 10.0\): stopping" \
+expect "$OUT/host_flight.log" "trick rear_up: off the path in [a-z_0-9]+: nose up 0.0 deg, the model [0-9.]+ \(band 12.0\): stopping" \
     "the mind's guard stopped the trick"
 expect "$OUT/host_flight.log" "trick rear_up: STOPPED after" "the trick stopped"
 sleep 2.5                     # the run's post-roll

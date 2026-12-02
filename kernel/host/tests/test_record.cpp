@@ -414,7 +414,7 @@ void test_rear_up_run() {
   CHECK(has_mark(rs, "trick id=1 format=2 trick=rear_up tid="));
   CHECK(has_mark(rs, "path names=look,crouch,tall,up,"));
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
-  CHECK(has_mark(rs, " band=100") && has_mark(rs, "end reason=STOPPED"));
+  CHECK(has_mark(rs, " band=120") && has_mark(rs, "end reason=STOPPED"));
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
 }
 
