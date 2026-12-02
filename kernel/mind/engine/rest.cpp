@@ -1,5 +1,6 @@
 #include "engine/rest.h"
 #include "tricks/model.h"
+#include "engine/work.h"
 
 namespace kilo {
 namespace engine {
@@ -275,6 +276,7 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
   real cx = 0, cy = 0, cz = 0, m0 = 0;
   uint32_t touch = 0;
   for (;;) {
+    work().rest_steps++;
     real floor = (real)1e18;
     for (int i = 0; i < kPoints; i++) {
       W[i] = mul(out.R, P[i]);
@@ -360,21 +362,28 @@ void Along::add(const Rest& r) {
   pitch_hi = m_max(pitch_hi, r.pitch);
 }
 
-void follow(const BodyModel& m, Servos s, const Joints& a, const Joints& b, Rest* cur, Along* along,
-            real deg_per_sample) {
+int follow_samples(const BodyModel& m, Servos s, const Joints& a, const Joints& b, real deg_per_sample) {
   real span = 0;
   for (int k = 0; k < kJoints; k++)
     span = m_max(span, m_fabs(applied(m, s, k, b.a[k]) - applied(m, s, k, a.a[k])));
   int n = (int)(span / deg_per_sample);
   if ((real)n < span / deg_per_sample) n++;
-  if (n < 2) n = 2;
-  for (int i = 1; i <= n; i++) {
-    Joints j;
-    real f = (real)i / (real)n;
-    for (int k = 0; k < kJoints; k++) j.a[k] = a.a[k] + (b.a[k] - a.a[k]) * f;
-    *cur = rest(m, s, j, cur);
-    along->add(*cur);
-  }
+  return n < 2 ? 2 : n;
+}
+
+void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& b, int i, int n, Rest* cur,
+                   Along* along) {
+  Joints j;
+  real f = (real)i / (real)n;
+  for (int k = 0; k < kJoints; k++) j.a[k] = a.a[k] + (b.a[k] - a.a[k]) * f;
+  *cur = rest(m, s, j, cur);
+  along->add(*cur);
+}
+
+void follow(const BodyModel& m, Servos s, const Joints& a, const Joints& b, Rest* cur, Along* along,
+            real deg_per_sample) {
+  int n = follow_samples(m, s, a, b, deg_per_sample);
+  for (int i = 1; i <= n; i++) follow_sample(m, s, a, b, i, n, cur, along);
 }
 
 }  // namespace engine

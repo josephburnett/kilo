@@ -4,7 +4,9 @@
 // 2. the estimate in the Mind: it always runs, logs every change and counts it;
 // 3. intents off (the default): the remote's posture keys latch SET_POSTURE as before;
 // 4. the engine's moves (engine/posture.h) as the intents play them: staged where that keeps the
-//    weight further inside, through STANDING between sitting and resting, at the tempo asked;
+//    weight further inside, through STANDING between sitting and resting, at the tempo asked; worked out
+//    a slice at a time (the same moves, the slices within budget, kept and made ahead), and in the Mind
+//    a B6 whose way is not worked out yet waits for it with the link alive;
 // 5. intents on, in the Mind against the scripted body: REST -> B6 plays the engine's move and ends STANDING;
 //    a body that does not end where the model says (failed steps, then REST);
 //    Kilo on his side (the commanded posture is not believed; the fall reflex is waited for);
@@ -14,6 +16,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <initializer_list>
+#include "engine/stretch.h"
 #include "intent/estimate.h"
 #include "intent/intent.h"
 #include "remote/client.h"
@@ -334,6 +338,107 @@ void test_engine_moves() {
   CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
 }
 
+// Worked out a slice at a time (engine/work.h): the same move as all at once, no slice over its budget;
+// the six moves made ahead by warm() are then ready at once. The same for the stretch.
+void test_sliced_planning() {
+  planner::BodyModel m;
+  const uint8_t ps[3] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};
+  const uint32_t most = engine::kPassRestSteps + engine::kRestCallSteps;
+  static engine::PostureMove whole, sliced, warm;
+  engine::PostureGoal g;
+  uint32_t total = 0, worst = 0;
+  for (uint8_t a : ps)
+    for (uint8_t b : ps) {
+      if (a == b) continue;
+      g.posture = b;
+      whole = engine::PostureMove();
+      sliced = engine::PostureMove();
+      CHECK(whole.build_from(m, a, g));
+      CHECK(sliced.ask_from(m, a, g) == engine::PlanState::Planning);
+      engine::PlanState s = engine::PlanState::Planning;
+      int passes = 0;
+      while (s == engine::PlanState::Planning && passes < 100000) {
+        uint32_t w0 = engine::work().rest_steps;
+        s = sliced.plan(m, engine::kPassRestSteps);
+        uint32_t d = engine::work().rest_steps - w0;
+        if (d > worst) worst = d;
+        passes++;
+      }
+      CHECK(s == engine::PlanState::Ready && std::strcmp(whole.plan_text(), sliced.plan_text()) == 0 &&
+            whole.margin() == sliced.margin() && whole.direct_margin() == sliced.direct_margin() &&
+            whole.trick().n_frames == sliced.trick().n_frames);
+      for (int i = 0; i < whole.trick().n_frames; i++)
+        CHECK(std::memcmp(&whole.trick().frames[i], &sliced.trick().frames[i], sizeof(tricks::Keyframe)) == 0);
+      std::printf("intent: %s to %s worked out in %u rest steps, %d slices (the Pi: %u to %u ms of work)\n",
+                  engine::posture_word(a), engine::posture_word(b), (unsigned)sliced.plan_steps(), passes,
+                  (unsigned)(sliced.plan_steps() * 18 / 1000), (unsigned)(sliced.plan_steps() * 25 / 1000));
+      total += sliced.plan_steps();
+    }
+  CHECKF(worst <= most, "a slice of %u rest steps", (unsigned)worst);
+  // ahead of time: then every one is ready at once, from any tempo
+  int passes = 0;
+  while (!warm.warm(m, engine::kPassRestSteps) && passes < 100000) passes++;
+  std::printf("intent: the six moves worked out ahead in %d slices, %u rest steps\n", passes, (unsigned)total);
+  for (uint8_t a : ps)
+    for (uint8_t b : ps) {
+      if (a == b) continue;
+      g.posture = b;
+      g.tempo = (planner::real)1.3;
+      CHECK(warm.ask_from(m, a, g) == engine::PlanState::Ready && warm.plan_steps() == 0);
+    }
+  // the stretch, from STAND and SIT
+  static engine::Stretch sw, ss;
+  for (uint8_t from : {KILO_POSTURE_STAND, KILO_POSTURE_SIT}) {
+    engine::StretchGoal sg;
+    sg.from = from;
+    sw = engine::Stretch();
+    ss = engine::Stretch();
+    CHECK(sw.build(m, sg));
+    CHECK(ss.ask(m, sg) == engine::PlanState::Planning);
+    uint32_t w0 = engine::work().rest_steps;
+    int n = 0;
+    engine::PlanState s = engine::PlanState::Planning;
+    while (s == engine::PlanState::Planning && n < 100000) {
+      uint32_t p0 = engine::work().rest_steps;
+      s = ss.plan(m, engine::kPassRestSteps);
+      CHECK(engine::work().rest_steps - p0 <= most);
+      CHECK(ss.ask(m, sg) == s);  // asked again while it is made: it goes on (Ready: the trick)
+      n++;
+    }
+    CHECK(s == engine::PlanState::Ready && ss.trick().n_frames == sw.trick().n_frames && ss.margin() == sw.margin());
+    for (int i = 0; i < sw.trick().n_frames; i++)
+      CHECK(std::memcmp(&sw.trick().frames[i], &ss.trick().frames[i], sizeof(tricks::Keyframe)) == 0);
+    std::printf("intent: the stretch from %s made in %u rest steps, %d slices\n", engine::posture_word(from),
+                (unsigned)(engine::work().rest_steps - w0), n);
+  }
+}
+
+// The way not yet worked out when B6 comes: he holds still, the link stays alive, the move then plays.
+void test_plan_phase_in_the_mind() {
+  Rig r(true);
+  r.start();
+  r.put(KILO_POSTURE_REST, "rest");
+  r.mind.intent().forget_moves();
+  size_t sent0 = r.body.sent.size();
+  r.key(0x02, 4);  // B6
+  int planning = 0;
+  for (int i = 0; i < 2000 && r.plays == 0; i++) {
+    if (r.mind.intent().phase() == Phase::Plan) planning++;
+    r.pass();
+  }
+  size_t heartbeats = 0, poses = 0;
+  for (size_t i = sent0; i < r.body.sent.size(); i++) {
+    heartbeats += r.body.sent[i].type == KILO_MSG_HEARTBEAT;
+    poses += r.body.sent[i].type == KILO_MSG_POSE;
+  }
+  std::printf("intent: B6 with the way to work out: %d passes of planning, then the move\n", planning);
+  CHECKF(planning > 1 && r.plays == 1 && r.log.has("intent: the way from RESTING to STANDING worked out in"),
+         "planning %d plays %d", planning, r.plays);
+  CHECK(heartbeats > 0);
+  r.run_ms(3000);
+  CHECK(r.mind.intent().reached() && r.state() == State::Standing);
+}
+
 void test_rest_to_stand() {
   Rig r(true);
   r.attach_recorder();
@@ -567,6 +672,8 @@ int main(int argc, char** argv) {
   test_estimate_in_the_mind();
   test_off_is_as_before();
   test_engine_moves();
+  test_sliced_planning();
+  test_plan_phase_in_the_mind();
   test_rest_to_stand();
   test_failed_steps();
   test_on_his_side();

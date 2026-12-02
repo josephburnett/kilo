@@ -108,6 +108,11 @@ struct Along {
 // samples), each rest from the one before (*cur in and out: the orientation carried). Adds to *along.
 void follow(const BodyModel& m, Servos s, const Joints& a, const Joints& b, Rest* cur, Along* along,
             real deg_per_sample = 2);
+// follow() a sample at a time (the planners do their work a slice per loop pass, engine/work.h): how many
+// samples, and sample i of n (1..n).
+int follow_samples(const BodyModel& m, Servos s, const Joints& a, const Joints& b, real deg_per_sample = 2);
+void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& b, int i, int n, Rest* cur,
+                   Along* along);
 
 }  // namespace engine
 }  // namespace kilo

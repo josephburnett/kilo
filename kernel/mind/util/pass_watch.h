@@ -1,0 +1,61 @@
+// pass_watch: how long one pass of the mind's loop took, and which part of it
+// took longest (Mind::poll). The board plays the POSE stream 3 ticks (60 ms)
+// ahead and stops everything when it hears nothing for 500 ms, so a pass
+// longer than a tick while the link is up is worth a warning that names what
+// ran (boot 19: working out a posture move held the loop 574 ms).
+//
+//   w.begin(now);  ...  w.part("walker", now);  ...  w.part("intent", now);
+//   if (w.end(now, link_up)) logf(... w.total_us(), w.worst(), w.worst_us() ...)
+#ifndef KILO_MIND_UTIL_PASS_WATCH_H
+#define KILO_MIND_UTIL_PASS_WATCH_H
+#include <stdint.h>
+
+namespace kilo {
+
+class PassWatch {
+ public:
+  static constexpr uint64_t kLongUs = 20000;      // a tick of the board's
+  static constexpr uint64_t kWarnEveryUs = 1000000;  // at most one warning a second (the rest are counted)
+
+  void begin(uint64_t now) {
+    start_ = at_ = now;
+    worst_ = "";
+    worst_us_ = 0;
+  }
+  // The part of the pass called `name` ends now.
+  void part(const char* name, uint64_t now) {
+    uint64_t d = now - at_;
+    if (d > worst_us_) {
+      worst_us_ = d;
+      worst_ = name;
+    }
+    at_ = now;
+  }
+  // The pass ends now: true when it should be warned of (longer than kLongUs, the link up, the first such
+  // pass this second; long_passes() counts them all).
+  bool end(uint64_t now, bool link_up) {
+    total_us_ = now - start_;
+    if (total_us_ > max_us_) max_us_ = total_us_;
+    if (total_us_ <= kLongUs || !link_up) return false;
+    long_++;
+    if (warned_ && now - warned_at_ < kWarnEveryUs) return false;
+    warned_ = true;
+    warned_at_ = now;
+    return true;
+  }
+  uint64_t total_us() const { return total_us_; }
+  const char* worst() const { return worst_; }
+  uint64_t worst_us() const { return worst_us_; }
+  uint32_t long_passes() const { return long_; }
+  uint64_t max_us() const { return max_us_; }
+
+ private:
+  uint64_t start_ = 0, at_ = 0, total_us_ = 0, worst_us_ = 0, max_us_ = 0, warned_at_ = 0;
+  const char* worst_ = "";
+  uint32_t long_ = 0;
+  bool warned_ = false;
+};
+
+}  // namespace kilo
+
+#endif

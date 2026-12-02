@@ -55,6 +55,7 @@ Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64
   trick_.name = "alive_sit";
   trick_.legacy = "";
   trick_.frames = frames_;
+  for (int k = 0; k < pers_.n_alive_tricks; k++) has_stretch_ = has_stretch_ || str_eq(pers_.alive_tricks[k], "stretch");
 }
 
 Alive::Variant Alive::wanted() const {
@@ -176,9 +177,27 @@ bool Alive::request_trick(double now, const char** what) {
   return true;
 }
 
-// Plays the trick asked for or due: its variant for the pose held. False: none played.
+// The engine's stretch as the personality asks for it, from STAND or SIT.
+engine::StretchGoal Alive::stretch_goal(bool standing) const {
+  double speed = d_clamp(pers_.alive_trick_speed > 0 ? pers_.alive_trick_speed : 1.0, 0.25, 3.98);
+  engine::StretchGoal sg;
+  sg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+  sg.tempo = (planner::real)d_clamp(speed, (double)engine::kStretchTempoMin, (double)engine::kStretchTempoMax);
+  return sg;
+}
+
+// Plays the trick asked for or due: its variant for the pose held. False: none played (or, making_k_ set,
+// its stretch is still being made).
 bool Alive::play_trick(double now) {
-  int k = pending_ ? pending_k_ : pick_trick(last_trick_);
+  int k = pending_ ? pending_k_ : making_k_ >= 0 ? making_k_ : pick_trick(last_trick_);
+  making_k_ = -1;
+  if (k >= 0 && str_eq(pers_.alive_tricks[k], "stretch") &&
+      stretch_.ask(model_, stretch_goal(variant_ == Variant::Stand)) == engine::PlanState::Planning) {
+    // the engine's stretch is made a slice a loop pass (engine/work.h; poll() goes on with it); the trick
+    // stays due, and nothing else starts meanwhile
+    making_k_ = k;
+    return false;
+  }
   bool asked = pending_;
   pending_ = false;
   if (asked && queued_) {  // the one asked after it is now the next
@@ -211,10 +230,8 @@ bool Alive::play_trick(double now) {
   } else if (str_eq(pers_.alive_tricks[k], "stretch")) {
     // the stretch is the engine's (engine/stretch.h): front down, rear up, held, the rear's shake, back,
     // made from the body model at the personality's pace, from the pose he holds
-    engine::StretchGoal sg;
-    sg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
-    sg.tempo = (planner::real)d_clamp(speed, (double)engine::kStretchTempoMin, (double)engine::kStretchTempoMax);
-    if (stretch_.build(model_, sg)) t = &stretch_.trick();
+    // (made ahead by warm(), or above over the passes before: ready now)
+    if (stretch_.ask(model_, stretch_goal(standing)) == engine::PlanState::Ready) t = &stretch_.trick();
     else why = stretch_.why();
     q6 = tricks::kSpeedUnity;
   } else {
@@ -472,10 +489,14 @@ void Alive::stand_step(double now) {
 }
 
 void Alive::poll(double now, bool running, bool moving, bool calm, double head_pan) {
+  // the engine's stretch: the one asked for made a slice a pass; else the personality's made ahead of time
+  if (stretch_.state() == engine::PlanState::Planning) stretch_.plan(model_, engine::slice_left());
+  else if (has_stretch_) stretch_.warm(model_, stretch_goal(true), engine::slice_left());
   if (!running) {  // the runner stopped (or a laptop client holds the body): the tricks' timer starts again with it
     if (variant_ != Variant::None) leave();
     drop_asked("the random mode stopped");
     trick_at_ = 0;
+    making_k_ = -1;
     return;
   }
   if (pending_ && now - pending_at_ > kTrickWaitS && (variant_ == Variant::None || !calm || moving)) {
@@ -521,6 +542,7 @@ void Alive::poll(double now, bool running, bool moving, bool calm, double head_p
     }
     if (!idle || b.telemetry.mode != KILO_MODE_IDLE || player_.busy()) return;
     if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
+    if (making_k_ >= 0) return;  // the stretch is being made: nothing else meanwhile
     if (now < next_at_) return;
     double pan_jump = head_pan - last_pan_;
     last_pan_ = head_pan;
@@ -543,6 +565,7 @@ void Alive::poll(double now, bool running, bool moving, bool calm, double head_p
   if (b.has_telemetry && (b.telemetry.mode == KILO_MODE_IDLE || b.telemetry.mode == KILO_MODE_STREAM)) sit_look(now);
   if (player_.busy() || !b.has_telemetry || b.telemetry.mode != KILO_MODE_IDLE) return;
   if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
+  if (making_k_ >= 0) return;  // the stretch is being made: nothing else meanwhile
   if (now < next_at_) return;
   AliveMove m = pick(false);
   plan_sit(m);

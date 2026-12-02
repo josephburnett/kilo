@@ -79,6 +79,7 @@
 #include "sound/player.h"
 #include "tricks/player.h"
 #include "util/logring.h"
+#include "util/pass_watch.h"
 
 namespace kilo {
 
@@ -320,6 +321,8 @@ class Mind final : public LinkListener,
   bool lying_rest();
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   void stats(uint64_t now);
+  void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
+  void pass_end();
   bool safe_for_card(uint64_t now);
   bool body_limp() const;
 
@@ -404,6 +407,7 @@ class Mind final : public LinkListener,
   uint64_t runner_started_us_ = 0;  // ...at this time: the first tick's grace runs from here
   bool stamping_ = true;
   bool paused_ = false;  // the last pass found the UART taken (bridge or flasher)
+  PassWatch watch_;      // each pass: how long, and its longest part
   bool trick_wake_ = false;  // an asked trick (A5) has him up: the tree paused until the asked tricks are done
   bool stats_asked_ = false;
   uint8_t stats_seq_ = 0;
