@@ -377,6 +377,49 @@ def test_decode_rows_json_and_the_file(tmp_path, capsys):
     assert "no walk" in capsys.readouterr().err
 
 
+def test_joint_travel_decoded(tmp_path, capsys):
+    """EVENT JOINT_TRAVEL (protocol 3.1): the joint and the cut in the rows, the JSON, the summary and the
+    trick report; TELEMETRY.limited by name. The arg: joint id << 12 | the cut in quarter degrees, signed."""
+    assert decode.joint_travel((11 << 12) | 22) == (11, 5.5)
+    assert decode.joint_travel(-20458) == (11, 5.5)  # the same, as the int16 the frame carries
+    assert decode.joint_travel((9 << 12) | (0x1000 - 35)) == (9, -8.75)
+    assert decode.event_text(P.EventCode.JOINT_TRAVEL, (11 << 12) | 22) == "JOINT_TRAVEL(joint 11 +5.50 deg)"
+    assert decode.event_text(P.EventCode.FELL, 1) == "FELL"
+    arg = struct.unpack("<h", struct.pack("<H", (11 << 12) | 22))[0]
+    begin = T0 + 100_000
+    recs = [run_mark(begin, 4, P.RunKind.TRICK, P.RunEvent.BEGIN),
+            mark(begin, "trick id=4 format=2 trick=pop tid=9 crc=0 frames=3 speed=64 mirror=1 mind_build=1 "
+                        "body_build=2 battery_mv=7900 mode=FALLEN by=other"),
+            mark(begin + 10, "frames dur=11,16,18 hold=30,0,0 loop=0,0,0"),
+            mark(begin + 20, "play speed=64")]
+    for i in range(20):
+        lim = int(P.LimitedFlags.LB) if 5 <= i < 15 else 0
+        m = P.Telemetry(tick=100 + i, mode=int(P.Mode.STREAM), limited=lim, epoch=4,
+                        flags=int(P.TelemetryFlags.SERVOS_POWERED))
+        recs.append(frame(P.WalkRecord.RX, T0 + i * TEL_US, m, i))
+    recs.append(event(T0 + 9 * TEL_US + 5, P.EventCode.JOINT_TRAVEL, arg))
+    recs.append(mark(T0 + 19 * TEL_US + 10, "end reason=DONE elapsed_ms=300 expected_ticks=45 battery_mv=7900 "
+                                            "mode=STREAM why="))
+    recs.append(run_mark(T0 + 19 * TEL_US + 20, 4, P.RunKind.TRICK, P.RunEvent.END))
+    path = flight.write_file(tmp_path / "t.krec", {"mind": "x", "mind_t0_ms": 1000}, blocks(recs))
+    s = flight.load(path)
+    rows = list(decode.rows(s))
+    assert [r["limited"] for r in rows[4:7]] == ["-", "LB", "LB"] and rows[15]["limited"] == "-"
+    assert [r["event"] for r in rows if r["event"]] == ["JOINT_TRAVEL(joint 11 +5.50 deg)"]
+    ev = [d for d in decode.json_rows(s) if d["type"] == "event"]
+    assert ev == [{"type": "event", "t_s": ev[0]["t_s"], "name": "JOINT_TRAVEL", "arg": arg, "joint": 11,
+                   "cut_deg": 5.5}]
+    assert decode.travel_events(s) == [{"t_s": ev[0]["t_s"], "joint": 11, "cut_deg": 5.5}]
+    assert "1 JOINT_TRAVEL (a joint asked past the end of its servo's travel, stopped there): " in decode.summary(s)
+    assert "joint 11 +5.50 deg" in decode.summary(s)
+    a = trickrec.analyze(trickrec.trick_run(s), source={})
+    assert [x[1:] for x in a["travel_events"]] == [(11, 5.5)]
+    assert "TRAVEL  " in trickrec.format_analysis(a) and "joint 11 asked +5.50 deg past the end of its servo's" \
+        in trickrec.format_analysis(a)
+    assert cli.main(["record", "decode", str(path)]) == 0
+    assert "joint 11 +5.50 deg" in capsys.readouterr().out
+
+
 def test_record_commands_need_host(capsys):
     for argv in (["runs"], ["record", "status"], ["bench", "sd"], ["metrics"]):
         assert cli.main(argv) == 1

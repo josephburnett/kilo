@@ -41,7 +41,11 @@ int16_t joint_hi_a16(uint8_t j);
 //   counts = clamp(floor(a2p/1000 * servo + b), 500, 2500)
 // For whole-degree angles this is bit-identical to legacy writeAngle(), which
 // truncates the float result to int (test_joints.cpp checks every degree).
-uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16);
+// cut (if not null): how far the pulse clamp cut the angle, a16, asked -
+// reached as a joint angle (+: asked past the end a positive angle turns
+// toward), 0 within the pulse range: the end of this servo's travel with
+// this calibration (docs/architecture.md §3b).
+uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16, int16_t* cut = 0);
 
 // Inverse, for the warm-boot read-back: the smallest servo angle whose count
 // is `counts`, so joint_counts(joint_angle_from_counts(c)) == c for every c

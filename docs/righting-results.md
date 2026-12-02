@@ -2,6 +2,32 @@
 
 For docs/righting.md. Newest first. "Don't know" is a fine answer.
 
+## 2026-12-02: each side's throw built to its own servos' reach
+
+No new tries; [calibration] and [simulation] only. The body now reports a
+servo asked past the end of its travel (protocol 3.1: TELEMETRY `limited`
+and EVENT `JOINT_TRAVEL`; on boot 20 it said nothing, item 3 of
+2026-12-01 below), and the mind builds the pop over each side with the
+reach of the servos that play it. Over his left the throw now asks the
+left hind shoulder for 91 (it stops at 91.4 [calibration]; boot 20 asked
+97) and the left front for -99 (its limit is -100; boot 20 asked -90, the
+right front's reach).
+
+The refitted simulator, the full wind-up, all six variants, every start of
+the 2026-12-01 table [simulation]:
+
+| | over his right side | over his left side |
+|---|---|---|
+| the throw as boot 20 played it over his left (from his back, boots 19-20 start) | | stalls at 87-93 to go, all six |
+| the throw as now built | up, all 24 runs | **up, all 24 runs** |
+
+So on the simulator the left front's further 9 degrees makes up for the
+left hind's 6 short. The first try from his back still goes over his
+right (the hind leg's push decides it, and the right's record on the floor
+is 4 of 4); a try over his left now happens as try 2, or first from his
+left side. Until it is tried on the floor, read the left's "up" as a
+simulator result only.
+
 ## 2026-12-01, later: why the throw over his left side falls short
 
 No new tries; boot 20's two pops and rc's six floor tries read again, side

@@ -105,18 +105,33 @@ struct PopRecord {
 };
 PopRecord pop_record(const BodyModel& m);  // the model's
 
+// How far each side's throw can push ([0] over his left, [1] his right): the throwing hind shoulder's
+// angle (rc's 115, back along his body) as that servo reaches it, from the calibration in the model
+// ([model.servo]; the right hind re-seated). Kilo's: over his left 91.3 (joint 11, servo zero 82: the end
+// of its travel), over his right 97.1. On the refitted lying simulator this stop decides the throw over
+// his left (docs/righting-results.md 2026-12-01, simulation): reaching 97 it gets him up, stopping at 91.3
+// it stalls at his side. A side whose push stops more than kPopReachTieDeg short is the weaker side.
+struct PopReach {
+  real hind[2] = {};
+};
+constexpr real kPopReachTieDeg = 1;
+PopReach pop_reach(const BodyModel& m);
+
 // The plan for the next try from where he lies: on_back, or on a side (lying_left: his left side down);
-// roll_a16 his TELEMETRY roll now; rec how each side has done. Try 1: lying on a side (the state estimate's
-// ON_LEFT_SIDE / ON_RIGHT_SIDE: at least 60 degrees off his back), over that side: the only throw ever tried
-// from a side (rc, 5 tries), and its first pose was seen to roll him onto his back first every time; the
-// other side's from there was never tried, and if its first pose did not roll him over his back he would
-// have 270 degrees to go. On his back (within 60 degrees of it), over the side with the better record
-// (rec.odds: Kilo's right, 4 of 4 against 1 of 4); the side he leans to only when the records are even
-// (rc's rule: boot 20's try 1 went over his left for a 3-degree lean and stalled). The full wind-up (on the
-// fitted lying model it gets him up more often than rc's own: docs/righting-results.md). Try 2 over the
-// other side, the full wind-up; try 3 over the side that came closer, rc's own wind-up (0: the pose seen to
-// get him up on Kilo).
-PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopRecord& rec);
+// roll_a16 his TELEMETRY roll now; reach how far each side's throw pushes; rec how each side has done.
+// Try 1: lying on a side (the state estimate's ON_LEFT_SIDE / ON_RIGHT_SIDE: at least 60 degrees off his
+// back), over that side: the only throw ever tried from a side (rc, 5 tries), and its first pose was seen
+// to roll him onto his back first every time; the other side's from there was never tried, and if its
+// first pose did not roll him over his back he would have 270 degrees to go. On his back (within 60
+// degrees of it), over the side whose throw pushes further (reach: Kilo's right, 97.1 against 91.3); when
+// both push as far, the side with the better record (rec.odds, measured: Kilo's right, 4 of 4 against 1
+// of 4, which the reach explains); the side he leans to only when those are even too (rc's rule: boot
+// 20's try 1 went over his left for a 3-degree lean and stalled). The full wind-up (on the fitted lying
+// model it gets him up more often than rc's own: docs/righting-results.md). Try 2 over the other side,
+// the full wind-up; try 3 over the side that came closer, rc's own wind-up (0: the pose seen to get him up
+// on Kilo).
+PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach,
+                 const PopRecord& rec);
 
 class Pop {
  public:
