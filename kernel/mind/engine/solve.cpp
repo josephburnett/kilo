@@ -204,7 +204,7 @@ void Solver::set_steer(real s) {
 }
 void Solver::set_trim(real t) {
   trim_ = clamp(t, -1, 1);
-  aim_strides(timing());
+  apply_timing();
 }
 void Solver::set_cadence(real c) {
   cadence_ = c;

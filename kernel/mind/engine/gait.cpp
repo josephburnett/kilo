@@ -101,10 +101,14 @@ static Timing trot_timing(const Gait& g, real v, bool back, real cadence) {
   return {s, w, cycle, stance, cycle * kTickMs, s / (stance * kTickS), (real)g.cycle_ticks / cycle};
 }
 
-Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence) {
+Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence, real bend) {
   real v = m_fabs(speed_mm_s);
   if (g.pendulum) return trot_timing(g, v, d == Direction::Back, cadence);
   real c = cadence > 0 ? m_min(kCadenceMax, m_max(kCadenceMin, cadence)) : (real)1.0;
+  // the longest stride a side may take: walking straight with a bend, the longer side's stride is
+  // (1 + |bend|) x the mean, and it is the one the gait's longest must hold
+  real b = (d == Direction::Forward || d == Direction::Back) ? m_min((real)1.0, m_fabs(bend)) : (real)0.0;
+  const real longest = g.stride_mm / ((real)1.0 + b);
   int slots = g.n_groups;
   int gap = g.stance_from_speed ? kCrawlShiftMinTicks : 1;
   int w = round_i((real)g.swing_ticks / c);
@@ -116,7 +120,7 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence) {
     // the stride as long as it goes, the stance from the speed, slower than the longest stance a
     // shorter stride; the cadence asked scales the stride (a faster cadence: shorter steps)
     real st_max = g.cycle_max_ticks - (real)w;
-    stride = m_min(g.stride_mm, g.stride_mm / c);
+    stride = m_min(longest, longest / c);
     real stance = v > 0 ? stride / v / kTickS : st_max;
     if (stance > st_max) {
       stance = st_max;
@@ -128,17 +132,17 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence) {
     // longest raises the cadence as far as the swing lets it
     cycle = m_max(cycle_min, g.cycle_ticks / c);
     stride = v * (cycle - (real)w) * kTickS;
-    if (stride > g.stride_mm) {
-      real need = g.stride_mm / (v * kTickS) + (real)w;
+    if (stride > longest) {
+      real need = longest / (v * kTickS) + (real)w;
       cycle = m_max(cycle_min, need);
-      stride = m_min(g.stride_mm, v * (cycle - (real)w) * kTickS);
+      stride = m_min(longest, v * (cycle - (real)w) * kTickS);
     }
     stride = m_max(kStrideMinMm, stride);
     // a long stride: a longer swing, so no joint turns faster than the walks the owner saw
     int wl = planner::ceil_i(stride / kSwingMmPerTick - (real)1e-6);
     if (wl > w) {
       w = wl;
-      stride = m_max(kStrideMinMm, m_min(g.stride_mm, v * (cycle - (real)w) * kTickS));
+      stride = m_max(kStrideMinMm, m_min(longest, v * (cycle - (real)w) * kTickS));
     }
   }
   real stance = cycle - (real)w;

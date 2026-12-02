@@ -122,7 +122,9 @@ class Solver {
   void set_steer(real steer);
   void set_cadence(real cadence);  // 0: the gait's own; else kCadenceMin..kCadenceMax of it
   // A steer added to the one asked (the heading hold's, engine/heading.h): the strides bend by
-  // steer + trim, within side_strides()'s -1..1 and the gait's longest stride.
+  // steer + trim, within side_strides()'s -1..1 and the gait's longest stride. The timing makes room
+  // for the trim (timing()'s bend: a quicker cadence, the same speed); a steer asked still shortens
+  // both sides when the longer passes the longest.
   void set_trim(real trim);
   void set_gait(const Gait& g);    // through home; the walking gait cancels a change under way
   void stop();
@@ -134,7 +136,7 @@ class Solver {
   }
   const TickPlan& next();
 
-  Timing timing() const { return engine::timing(*gait_, speed_mm_s_, direction_, cadence_); }
+  Timing timing() const { return engine::timing(*gait_, speed_mm_s_, direction_, cadence_, trim_); }
   const Gait& gait() const { return *gait_; }
   const Gait* pending_gait() const { return pending_; }
   bool changing() const { return pending_ != nullptr; }

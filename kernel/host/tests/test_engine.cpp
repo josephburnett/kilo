@@ -389,6 +389,43 @@ void test_the_heading_hold() {
   CHECK(b.bias() > (real)-0.5 && b.bias() < (real)-0.47);
 }
 
+// The heading hold's trim bends the strides; walking straight the feet still push at the speed asked
+// (boot 20: with the walk's -0.23 the longer side was cut at the gait's longest stride, and the walk
+// pushed 60 mm/s at its 72.5 setting, the crawl 0.70-0.73 of its own). The walk at 58 looks as before:
+// the same swing, its cycle within half a tick.
+void test_the_trim_keeps_the_speed() {
+  const struct {
+    const char* gait;
+    real v, trim;
+  } cases[] = {{"walk", 58, (real)-0.23}, {"walk", (real)40.6, (real)-0.23}, {"crawl", (real)15.5, (real)-0.23},
+               {"crawl", (real)22.2, (real)-0.2}, {"walk", 58, (real)0.3}};
+  for (const auto& c : cases) {
+    Solver& s = g_s;
+    s.start(*find_gait(c.gait), Direction::Forward, c.v, 0);
+    s.set_trim(c.trim);
+    walk(s, 400);
+    Walked w = walk(s, 2000, 0);
+    Timing tm = s.timing();
+    double v = w.dist / ((w.ticks - 1) * 0.02);
+    CHECKF(std::fabs(tm.speed_mm_s - c.v) < 0.02 * c.v, "%s %.1f trim %.2f: the timing says %.1f", c.gait,
+           (double)c.v, (double)c.trim, (double)tm.speed_mm_s);
+    // the crawl's weight waits stretch its cycle a little (the walk's do not)
+    double lo = std::strcmp(c.gait, "crawl") == 0 ? 0.93 : 0.98;
+    CHECKF(v > lo * c.v && v < 1.02 * c.v, "%s %.1f trim %.2f: the feet pushed %.1f mm/s", c.gait, (double)c.v,
+           (double)c.trim, v);
+    double longer = std::fmax(std::fabs(s.strides()[0]), std::fabs(s.strides()[1]));
+    CHECKF(std::fabs(longer - (1 + std::fabs(c.trim)) * tm.stride_mm) < 0.2, "%s: strides %.1f %.1f", c.gait,
+           (double)s.strides()[0], (double)s.strides()[1]);
+  }
+  Timing a = timing(*find_gait("walk"), 58), b = timing(*find_gait("walk"), 58, Direction::Forward, 0, (real)-0.23);
+  CHECKF(a.swing_ticks == b.swing_ticks && std::fabs(a.cycle_ticks - b.cycle_ticks) < 0.5,
+         "the walk at 58: %d/%.1f, %d/%.1f", a.swing_ticks, (double)a.cycle_ticks, b.swing_ticks,
+         (double)b.cycle_ticks);
+  // past what the walk can do with the trim: the timing says how fast it really goes
+  Timing top = timing(*find_gait("walk"), (real)72.5, Direction::Forward, 0, (real)-0.23);
+  CHECKF(top.speed_mm_s > 60 && top.speed_mm_s < 66, "the walk's top with -0.23: %.1f", (double)top.speed_mm_s);
+}
+
 }  // namespace
 
 int main() {
@@ -403,5 +440,6 @@ int main() {
   test_the_paw_wash();
   test_the_pop();
   test_the_heading_hold();
+  test_the_trim_keeps_the_speed();
   return report("test_engine");
 }

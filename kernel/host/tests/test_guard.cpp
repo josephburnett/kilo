@@ -7,7 +7,7 @@
 // servos (kLagTicks), and the ultrasonic reads the wall's distance from
 // there every 80 ms (DIST_FRESH every 4th TELEMETRY), with noise, outliers
 // and dropouts from a fixed seed. Approaching at each gait's top speed
-// (the remote's level +5; the trot also +4), straight and steered (A6 / C6),
+// (the remote's top level: the walk's and the crawl's +3, the trot's +5 and +4), straight and steered (A6 / C6),
 // Kilo must stop at least 100 mm short of the wall,
 // sit and start the behaviour runner's sitting variant; a very close wall
 // backs him off first; forward keys are refused while the guard holds,
@@ -315,15 +315,16 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
 }
 
 void test_approach_each_gait_at_top_speed() {
-  // level +4 and +5 (the trot 180 and 201.6 mm/s: its long swing), straight and steered (A6 / C6
-  // while walking: still a forward walk for the guard; the trot at +4, +5 one level)
+  // each gait at its top: the walk and the crawl +3, the trot +4 and +5 (180 and 201.6 mm/s: its long
+  // swing), straight and steered (A6 / C6 while walking: still a forward walk for the guard; the trot at
+  // +4, +5 one level)
   struct G {
     const char* name;
     uint16_t key;
     double wall;
     int level, steer;
-  } gaits[] = {{"walk", C4, 700, 5, 0},  {"trot", A4, 900, 4, 0},  {"trot", A4, 1000, 5, 0},
-               {"crawl", B4, 420, 5, 0}, {"walk", C4, 700, 5, 3},  {"trot", A4, 900, 4, 1},
+  } gaits[] = {{"walk", C4, 700, 3, 0},  {"trot", A4, 900, 4, 0},  {"trot", A4, 1000, 5, 0},
+               {"crawl", B4, 420, 3, 0}, {"walk", C4, 700, 3, 3},  {"trot", A4, 900, 4, 1},
                {"trot", A4, 1000, 5, 1}, {"trot", A4, 1000, 5, -1}};
   for (const G& g : gaits) {
     for (int noisy = 0; noisy < 2; noisy++) {
