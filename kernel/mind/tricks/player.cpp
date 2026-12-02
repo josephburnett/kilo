@@ -15,6 +15,11 @@ constexpr int64_t kTickUs = KILO_TICK_MS * 1000;
 
 int16_t clamp480(int v) { return (int16_t)(v < -480 ? -480 : v > 480 ? 480 : v); }
 
+const planner::BodyModel& default_model() {
+  static const planner::BodyModel m;
+  return m;
+}
+
 }  // namespace
 
 const char* done_reason_name(uint8_t reason) {
@@ -78,7 +83,37 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
   uint32_t ticks = 0;
   result_.has_expected = total_ticks(trick, speed_q6, &ticks);
   result_.expected_ticks = ticks;
-  watch_.reset(trick, speed_q6);
+  // the prediction: from the posture he holds (the latched goal's; STANCE is STAND's legs), mirrored as it
+  // plays; a get-up from lying (FALL_OK) has none (its gates are its closed loop)
+  pred_ = engine::Prediction();
+  predicting_ = false;
+  from_posture_ = 0;
+  if (!(trick.flags & kTrickFallOk)) {
+    const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
+    uint8_t p = g != nullptr ? g->payload[1] : 0;
+    if (p == KILO_POSTURE_STANCE) p = KILO_POSTURE_STAND;
+    engine::Joints from;
+    bool have_from = (p == KILO_POSTURE_STAND || p == KILO_POSTURE_SIT || p == KILO_POSTURE_REST) &&
+                     engine::posture_joints(p, &from);
+    from_posture_ = have_from ? p : 0;
+    uint16_t crc = trick_crc16(trick);
+    bool hit = false;
+    for (int i = 0; i < kCacheSize && !hit; i++) {
+      const Cached& c = cache_[i];
+      if (c.trick == &trick && c.crc == crc && c.mirror == mirror && c.from == from_posture_ && c.p.n == trick.n_frames) {
+        pred_ = c.p;
+        hit = true;
+      }
+    }
+    if (!hit) {
+      const planner::BodyModel& m = model_ != nullptr ? *model_ : default_model();
+      // a move with its own path (the rear-up, planned on the same model with its own checks): the nominal
+      // model's roll only
+      bool corners = trick.track_a16 == nullptr;
+      predicting_ =
+          predictor_.ask(m, trick, mirror, have_from ? &from : nullptr, corners) == engine::PlanState::Planning;
+    }
+  }
   have_roll0_ = false;
   landing_ = false;
   roll0_ = 0;
@@ -227,8 +262,52 @@ void TrickPlayer::finish() {
   step_ = Step::Idle;
   result_.state = PlayState::Done;
   result_.reason = reason_;
-  logf(log_, LogLevel::Info, "trick %s: %s after %u ms (expected %u ticks, %u keys)", trick_->name,
-       done_reason_name(reason_), (unsigned)result_.elapsed_ms, (unsigned)result_.expected_ticks, (unsigned)sent_);
+  result_.has_worst = watch_.worst(&result_.worst);
+  char off[120] = "";
+  if (result_.has_worst) {
+    const GuardWatch::Worst& w = result_.worst;
+    char a[12], b[12], c[12], d[12], e[12];
+    format(off, sizeof off, "; off the model at most %s deg at %u.%02u s, frame %u (roll %s, model %s; nose up %s, model %s)%s",
+           fmt_a16(a, w.d), (unsigned)(w.at_ms / 1000u), (unsigned)(w.at_ms / 10u % 100u), (unsigned)w.frame,
+           fmt_a16(b, w.roll), fmt_a16(c, w.roll_model), fmt_a16(d, w.nose), fmt_a16(e, w.nose_model),
+           result_.off_balance ? ": OFF BALANCE" : "");
+  } else if (!result_.predicted && !(trick_->flags & kTrickFallOk)) {
+    format(off, sizeof off, "; not watched (no prediction)");
+  }
+  logf(log_, result_.off_balance ? LogLevel::Warn : LogLevel::Info, "trick %s: %s after %u ms (expected %u ticks, %u keys)%s",
+       trick_->name, done_reason_name(reason_), (unsigned)result_.elapsed_ms, (unsigned)result_.expected_ticks,
+       (unsigned)sent_, off);
+}
+
+// The prediction, a slice a pass; once there: a trick the model says tips him is refused. True when the
+// play may go on.
+bool TrickPlayer::predict_step(uint64_t now) {
+  if (predicting_) {
+    engine::PlanState s = predictor_.plan(engine::slice_left());
+    if (s == engine::PlanState::Planning) return false;
+    predicting_ = false;
+    step_at_ = now;  // the wait for the body counts from here
+    if (s == engine::PlanState::Ready) {
+      pred_ = predictor_.result();
+      Cached& c = cache_[cache_next_];
+      cache_next_ = (uint8_t)((cache_next_ + 1) % kCacheSize);
+      c.trick = trick_;
+      c.crc = trick_crc16(*trick_);
+      c.mirror = mirror_;
+      c.from = from_posture_;
+      c.p = pred_;
+    } else {
+      logf(log_, LogLevel::Warn, "trick %s: no prediction from the model: not watched", trick_->name);
+    }
+  }
+  result_.predicted = pred_.n == trick_->n_frames;
+  if (result_.predicted && pred_.tips && trick_->track_a16 == nullptr) {
+    result_.refused = true;
+    format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
+    fail(error_);
+    return false;
+  }
+  return true;
 }
 
 // The trick starts on the body's next tick; frame 0's key at its dur from
@@ -247,6 +326,8 @@ bool TrickPlayer::begin(uint64_t now) {
   epoch_ = link_.state().epoch;
   seen_telemetry_ = link_.state().telemetry_count;
   step_ = Step::Playing;
+  if (result_.predicted) watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide);
+  else watch_.reset(*trick_, speed_);
   logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s), from body tick %u", trick_->name,
        result_.trick_id, speed_, mirror_ ? ", mirrored" : "", (unsigned)(base_ & 0xFFFF));
   return true;
@@ -280,7 +361,9 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   m.epoch = (uint8_t)epoch_;
   m.tick = (uint16_t)(tick & 0xFFFF);
   m.flags = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB | KILO_POSE_FLAGS_JOINT_LB;
-  if (f.flags & kFrameBalance) m.flags |= KILO_POSE_FLAGS_BALANCE;
+  // the board corrects where the trick asks, and where the model has him on his four feet alone
+  bool four = result_.predicted && pred_.four_feet[k.frame] && !(t.flags & kTrickFallOk);
+  if ((f.flags & kFrameBalance) || four) m.flags |= KILO_POSE_FLAGS_BALANCE;
   if (t.flags & kTrickFallOk) m.flags |= KILO_POSE_FLAGS_FALL_OK;
   if (k.ease == kCosine) m.flags |= KILO_POSE_FLAGS_EASE;
   for (uint8_t l = 0; l < 4; l++) {
@@ -302,8 +385,16 @@ bool TrickPlayer::send_key(const TrickKey& k) {
     tail_trim_ = (int16_t)trim;
     m.head[2] = (int16_t)(m.head[2] + trim);
   }
-  m.pitch = clamp480(t.exp_pitch * 16);
-  m.roll = clamp480((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
+  // the attitude the model predicts at this key (the board's reference and the zero of its error); the
+  // trick's one expected attitude only when there is no prediction (the get-up)
+  if (result_.predicted) {
+    // (a move with its own path: its nose up, the legs' give in it)
+    m.pitch = clamp480(t.track_a16 != nullptr ? -t.track_a16[k.frame] : pred_.pitch[k.frame]);
+    m.roll = clamp480(pred_.roll[k.frame]);
+  } else {
+    m.pitch = clamp480(t.exp_pitch * 16);
+    m.roll = clamp480((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
+  }
   m.support = 0;  // joint angles: no foot model (TELEMETRY support 0 while it plays)
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m)) return false;
   last_sent_ = tick;
@@ -318,6 +409,7 @@ void TrickPlayer::poll() {
     case Step::Idle:
       return;
     case Step::Starting:
+      if (!predict_step(now)) return;
       if (!link_.connected()) return fail("no link to the body");
       if (link_.contact() && link_.state().epoch != kNoEpoch && begin(now)) break;
       if (now - step_at_ > kStartWaitUs) fail("the body was not heard (no contact, epoch or TELEMETRY)");
@@ -358,6 +450,7 @@ void TrickPlayer::poll() {
     track_log(at, st.telemetry);
     if (why != nullptr) {
       result_.guard = why;
+      result_.off_balance = watch_.off_path();
       logf(log_, LogLevel::Warn, "trick %s: %s: stopping", trick_->name, why);
       if (land()) return;
       end_posture(stop_ticks());

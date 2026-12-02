@@ -33,9 +33,11 @@ every move, sampled every 2 degrees of the largest joint change, the rigid quasi
 (kilo.tricks.stance) on Kilo as designed (the right hind shoulder recalibrated) and as recorded
 (it stops at -57 deg) rests on the feet, the tail, the bottom or the knees only, with the centre of
 mass over its support, and never topples by more than DROP_MAX_MM at once (a rock onto another
-foot, as the alive layer's own sitting moves are allowed). A lean on three feet (the pee: 16 deg of
-roll, the centre of mass 15 mm inside them) is the trick, not a fault. What the model cannot see:
-inertia, the legs' give, a foot sliding. The tricks left out are in DROPPED, with why. Along the
+foot, as the alive layer's own sitting moves are allowed). What this check cannot see: inertia, the
+legs' give, a foot sliding, and how little margin is left at a lift: it passed the original pee (2 mm
+inside the three feet as the hind foot left the floor), which tipped him over at every play (boot 21).
+The mind now refuses any move the one predictor (kernel/mind/engine/predict.h: the same rest finder with
+the centre of mass 3 mm off each way) says tips him, and the pee is the engine's. The tricks left out are in DROPPED, with why. Along the
 same samples the head (the righting model's estimate, kilo.tricks.righting.Lying) must stay
 HEAD_CLEAR_MM from the front legs, with a positive pan turning the nose either way (not known).
 
@@ -83,11 +85,12 @@ BASES = ("sit", "stand")
 # standing and sitting, front down and rear up with the shake of the rear at the end of its hold
 # (kernel/mind/engine/stretch.h). Their checks: mind/tests/test_engine_tricks.py, the same as below. No
 # library file for these.
-ENGINE = {("wash_face", "stand"), ("stretch", "stand"), ("stretch", "sit")}
+# The pee, standing and sitting (kernel/mind/engine/pee.h): the weight onto three feet before the hind leg
+# lifts; the original's rows tipped him over at every play (boot 21; docs/movement-engine-results.md).
+ENGINE = {("wash_face", "stand"), ("stretch", "stand"), ("stretch", "sit"), ("pee", "stand"), ("pee", "sit")}
 # Where a trick's original rows start from, when that is not the base (the move there first).
 # The legacy skills all start from `up`; wash_face sits first itself (its first row is a sit).
 VIA = {
-    ("pee", "sit"): "stand",
     ("sniff", "sit"): "stand",
     ("check_around", "sit"): "stand",
 }

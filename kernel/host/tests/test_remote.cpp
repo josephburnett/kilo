@@ -168,6 +168,7 @@ struct Rig : LinkListener {
 
   explicit Rig(uint8_t mode = KILO_MODE_IDLE) {
     body.mode = mode;
+    body.follow_model = false;  // these tests script the attitude themselves
     link.set_listener(this);
     remote.set_behaviour(&runner);
     remote.set_measure(&measure);
@@ -712,7 +713,8 @@ void test_rear_up_key() {
     Rig r;
     const char* d = r.key_done("A1");
     CHECKF(std::strncmp(d, "rear_up started: up to ", 23) == 0, "%s", d);
-    r.run_ms(20);  // the player's first keys
+    // the player's first keys, once the model's prediction of the move is made (a slice a pass)
+    for (int i = 0; i < 200 && r.body.count(KILO_MSG_POSE) == 0; i++) r.run_ms(4);
     CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && r.player.trick()->track_a16 != nullptr);
     CHECK(r.log.has("remote A1 (0x42, rear up): rear_up started: up to"));
     r.run_ms(40);

@@ -1913,7 +1913,7 @@ class Telemetry:
     flags: int = 0  # flags telemetry_flags
     last_rx_seq: int = 0
     limited: int = 0  # flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit or the leg's reach cut this tick
-    ref_pitch: int = 0  # deg x 0.0625; the balance reference in use, 0 while the balance is off: in a stream of feet the POSE prediction plus SET_BODY_POSE, in STANCE the pose, with joint-mode legs the POSE prediction, else the posture's
+    ref_pitch: int = 0  # deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0
     ref_roll: int = 0  # deg x 0.0625
     corr_pitch: int = 0  # deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)
     corr_roll: int = 0  # deg x 0.0625

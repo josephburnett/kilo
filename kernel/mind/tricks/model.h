@@ -137,19 +137,35 @@ struct Trick {
 constexpr uint8_t kNoLanding = 0xFF;
 constexpr uint64_t kTrackLagUs = 120000;  // the model's servo dead time + lag (50 + 70 ms)
 constexpr uint8_t kTrackOver = 3;
+// The watch on every other move (the attitude path engine/predict.h gives the player): roll and nose up
+// more than kWatchBandA16 (plus the prediction's own widening for that frame) off the model's on
+// kWatchOver readings in a row (0.2 s at 25 a second): OFF BALANCE.
+constexpr int16_t kWatchBandA16 = 8 * 16;
+constexpr uint8_t kWatchOver = 5;
+constexpr uint8_t kMaxSegments = 64;  // the watch follows this many frame plays (a loop's repeats unrolled)
 
 // GuardWatch: fed every TELEMETRY (microseconds since the trick's start on
 // the body, TELEMETRY pitch and roll, a16), feed() returns why the trick must be
 // stopped (once; the text lives in the watch), else null.
+//
+// The path watch compares the measured attitude with the model's along the trick, both axes: the nose up
+// from Trick.track_a16 (the rear-up's own, with its band) or else from the predicted pitch given to
+// reset(), the roll from the predicted roll; between two frames along the frame's easing, kTrackLagUs late.
 class GuardWatch {
  public:
   static constexpr uint8_t kMaxGuards = 8;
   static constexpr uint32_t kEarlyTicks = 2;  // player.py GUARD_EARLY_TICKS
-  void reset(const Trick& t, uint8_t speed_q6);
+  // pitch, roll: the model's TELEMETRY pitch (nose down +) and roll (right side up +) at each frame's end,
+  // a16, as the trick plays (mirrored with it); wide: per frame, how much wider the band is for its move.
+  // Null: none (the rear-up's own nose-up track still watches).
+  void reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch = nullptr, const int16_t* roll = nullptr,
+             const int16_t* wide = nullptr);
   // rate_pitch_a16: TELEMETRY's pitch rate (nose down +, a16 per second; the rate guard).
   const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16, int16_t rate_pitch_a16 = 0);
-  // The path watch (Trick.track_a16): the nose up the model predicts at t_us (a16), the frame it is in.
+  // The path watch: the nose up the model predicts at t_us (a16), the frame it is in.
   bool predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const;
+  // ...and the roll (a16, TELEMETRY's).
+  bool predicted_roll(uint64_t t_us, int16_t* roll_a16) const;
   // The last prediction feed() compared with (a16) and the frame; false before any.
   bool last_predicted(int16_t* nose_up_a16, uint8_t* frame) const {
     *nose_up_a16 = last_pred_;
@@ -158,6 +174,21 @@ class GuardWatch {
   }
   bool fired() const { return fired_; }
   const char* why() const { return why_; }
+  // The path watch fired (he left the model's attitude path: off balance, or the rear-up off its path).
+  bool off_path() const { return off_path_; }
+  // How far he got from the model's path at most (a16, measured minus model), where and when; false
+  // when nothing was compared.
+  struct Worst {
+    int16_t roll = 0, roll_model = 0, nose = 0, nose_model = 0;  // the readings and the model's at the worst
+    int16_t d = 0;          // the larger of the two differences (a16, unsigned)
+    bool roll_axis = false; // which axis it was
+    uint8_t frame = 0;
+    uint32_t at_ms = 0;
+  };
+  bool worst(Worst* w) const {
+    *w = worst_;
+    return have_worst_;
+  }
   // when guard i decides (us since the play), for the tests
   uint64_t decide_us(uint8_t i) const { return i < n_ ? decide_us_[i] : 0; }
 
@@ -175,17 +206,32 @@ class GuardWatch {
   bool done_[kMaxGuards] = {};
   uint8_t over_ = 0;
   bool fired_ = false;
-  // the path watch: each frame's move start and end and its hold's end (us since the play), the nose up
+  // the path watch: the frame plays in play order (each one's frame, its move's start and end and its
+  // hold's end, us since the play), each frame's first move start (watch_from, watch_until), the attitude
   // before frame 0 (the first reading)
-  uint64_t f_from_[kMaxFrames] = {}, f_to_[kMaxFrames] = {}, f_end_[kMaxFrames] = {};
+  struct Segment {
+    uint8_t frame;
+    uint64_t from, to, end;
+  };
+  Segment seg_[kMaxSegments] = {};
+  uint8_t nseg_ = 0;
+  uint64_t f_from_[kMaxFrames] = {};
   uint8_t nf_ = 0;
-  int16_t start_a16_ = 0;
+  const int16_t* pitch_ = nullptr;  // the predicted path (reset())
+  const int16_t* roll_ = nullptr;
+  const int16_t* wide_ = nullptr;
+  int16_t start_a16_ = 0, start_roll_ = 0;
   bool have_start_ = false;
-  uint8_t track_over_ = 0, pitch_over_ = 0, rate_over_ = 0;
+  uint8_t track_over_ = 0, pitch_over_ = 0, rate_over_ = 0, roll_track_over_ = 0;
   int16_t last_pred_ = 0;
   uint8_t last_frame_ = 0;
   bool have_pred_ = false;
-  char why_[96] = {};
+  bool off_path_ = false;
+  Worst worst_;
+  bool have_worst_ = false;
+  int16_t nose_at(uint8_t frame) const;  // the predicted nose up at frame's end (a16)
+  bool path_at(uint64_t t_us, int which, int16_t* a16, uint8_t* frame) const;
+  char why_[144] = {};
 };
 
 // a16 (1/16 deg) as "-12.3" into buf (12 B).

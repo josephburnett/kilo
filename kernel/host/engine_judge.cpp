@@ -7,10 +7,12 @@
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
 //   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S]
+//   engine-judge --trick pee [--tempo T] [--twitches N] [--from stand|sit] [--mirror 0|1] [--set KEY=V]...
 //   engine-judge --trick rear [--tempo T] [--pitch-max P] [--look 0|1] [--paw 0|1] [--set com_dx=V]...
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
 //   engine-judge --posture FROM TO [--tempo T]
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
+//   engine-judge --predict NAME [--mirror 0|1] [--set KEY=VALUE]...
 //
 // prints the trick the engine makes (engine/paw.h): "trick lean_dx D lean_roll R margin M repeats N
 // loop A B end STAND", then per frame "frame dur hold flags pan tilt tail sh_LF sh_RF sh_RB sh_LB kn_LF ..
@@ -48,10 +50,13 @@
 #include <string.h>
 #include "engine/heading.h"
 #include "engine/paw.h"
+#include "engine/pee.h"
 #include "engine/pop.h"
 #include "engine/rear.h"
 #include "engine/work.h"
 #include "engine/posture.h"
+#include "engine/predict.h"
+#include "tricks/library.h"
 #include "engine/stretch.h"
 #include "engine/solve.h"
 
@@ -195,6 +200,38 @@ int stretch(int argc, char** argv) {
   return 0;
 }
 
+void print_prediction(const tricks::Trick& t, const Joints* from, const planner::BodyModel& m, bool mirror);
+void model_set(planner::BodyModel* m, const char* kv);
+
+// --trick pee: "trick pee lean_dx D lean_roll R margin M repeats N loop A B end stand|sit", the frames, then
+// the one predictor's view of it from where it starts ("predict ..." and "frame ..." as --predict prints).
+int pee(int argc, char** argv) {
+  PeeGoal g;
+  planner::BodyModel m;
+  bool mirror = false;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (!strcmp(argv[i], "--tempo")) g.tempo = (real)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--twitches")) g.twitches = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--from")) g.from = posture_code(argv[i + 1]);
+    else if (!strcmp(argv[i], "--mirror")) mirror = atoi(argv[i + 1]) != 0;
+    else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
+  }
+  static Pee p;
+  if (!p.build(planner::BodyModel(), g)) {
+    fprintf(stderr, "engine-judge: no pee: %s\n", p.why());
+    return 1;
+  }
+  const tricks::Trick& t = p.trick();
+  printf("trick pee lean_dx %.3f lean_roll %.3f margin %.3f repeats %u loop %u %u end %s\n", (double)p.lean_dx(),
+         (double)p.lean_roll(), (double)p.margin(), (unsigned)t.repeats, (unsigned)t.loop_start, (unsigned)t.loop_end,
+         posture_word(t.end_posture));
+  print_frames(t);
+  Joints from;
+  bool have = posture_joints(g.from, &from);
+  print_prediction(t, have ? &from : nullptr, m, mirror);
+  return 0;
+}
+
 int pop(int argc, char** argv) {
   PopGoal g;
   planner::BodyModel m;
@@ -224,6 +261,7 @@ void model_set(planner::BodyModel* m, const char* kv) {
   if (eq == nullptr) return;
   real v = (real)atof(eq + 1);
   if (!strncmp(kv, "com_dx", 6)) m->com_dx_mm = v;
+  else if (!strncmp(kv, "com_dy", 6)) m->com_dy_mm = v;
   else if (!strncmp(kv, "com_dz", 6)) m->com_dz_mm = v;
   else if (!strncmp(kv, "tail_len", 8)) m->tail.len = v;
   else if (!strncmp(kv, "tail_droop", 10)) m->tail.droop_deg = v;
@@ -302,13 +340,96 @@ int tripod_of(int argc, char** argv) {
   return 0;
 }
 
+// --predict: what the one predictor (engine/predict.h) says a library trick does, as the player will play it:
+// "predict NAME n N tips 0|1 margin M at F spread S at F steps K why TEXT", then per frame
+// "frame F pitch P roll R wide W four_feet 0|1" (TELEMETRY degrees; wide: the band's widening).
+// NAME "-": the trick from stdin, as the laptop rebuilds one from the POSE keys a recording holds:
+// "frames N" then N lines "dur hold flags a0 .. a10" (whole degrees, canonical order, -128 unchanged), and
+// optionally before them "from a0 .. a10" (the pose he started in).
+int predict(int argc, char** argv) {
+  if (argc < 2) return usage();
+  const tricks::Trick* t = nullptr;
+  static tricks::Trick given;
+  static tricks::Keyframe kf[tricks::kMaxFrames];
+  Joints from;
+  bool have_from = false;
+  if (!strcmp(argv[1], "-")) {
+    char word[16];
+    int n = 0;
+    while (scanf("%15s", word) == 1) {
+      if (!strcmp(word, "from")) {
+        for (int k = 0; k < kJoints; k++) {
+          double a = 0;
+          if (scanf("%lf", &a) != 1) return usage();
+          from.a[k] = (real)a;
+        }
+        have_from = true;
+      } else if (!strcmp(word, "frames")) {
+        if (scanf("%d", &n) != 1 || n < 1 || n > tricks::kMaxFrames) return usage();
+        for (int i = 0; i < n; i++) {
+          int d, h, f, a[kJoints];
+          if (scanf("%d %d %d", &d, &h, &f) != 3) return usage();
+          for (int k = 0; k < kJoints; k++)
+            if (scanf("%d", &a[k]) != 1) return usage();
+          kf[i] = {};
+          kf[i].dur = (uint8_t)(d < 1 ? 1 : d > 255 ? 255 : d);
+          kf[i].hold = (uint8_t)(h < 0 ? 0 : h > 255 ? 255 : h);
+          kf[i].flags = (uint8_t)f;
+          for (int k = 0; k < kJoints; k++) kf[i].ang[k] = (int8_t)a[k];
+        }
+        break;
+      }
+    }
+    if (n < 1) return usage();
+    given = {};
+    given.name = "given";
+    given.legacy = "";
+    given.n_frames = (uint8_t)n;
+    given.frames = kf;
+    t = &given;
+  } else {
+    t = tricks::find_trick(argv[1]);
+  }
+  if (t == nullptr) {
+    fprintf(stderr, "no trick %s in the library\n", argv[1]);
+    return 2;
+  }
+  planner::BodyModel m;
+  bool mirror = false;
+  for (int i = 2; i + 1 < argc; i += 2) {
+    if (!strcmp(argv[i], "--mirror")) mirror = atoi(argv[i + 1]) != 0;
+    else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
+    else if (!strcmp(argv[i], "--from")) have_from = posture_joints(posture_code(argv[i + 1]), &from);
+  }
+  print_prediction(*t, have_from ? &from : nullptr, m, mirror);
+  return 0;
+}
+
+void print_prediction(const tricks::Trick& t, const Joints* from, const planner::BodyModel& m, bool mirror) {
+  static Predictor p;
+  uint32_t before = work().rest_steps;
+  if (!p.build(m, t, mirror, from)) {
+    printf("predict %s failed\n", t.name);
+    return;
+  }
+  const Prediction& r = p.result();
+  printf("predict %s n %d tips %d margin %.2f at %d spread %.2f at %d steps %u why %s\n", t.name, r.n, r.tips ? 1 : 0,
+         (double)r.margin, r.margin_frame, (double)r.spread, r.spread_frame, (unsigned)(work().rest_steps - before),
+         r.why != nullptr ? r.why : "-");
+  for (int f = 0; f < r.n; f++)
+    printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d\n", f, r.pitch[f] / 16.0, r.roll[f] / 16.0,
+           r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0);
+}
+
 int main(int argc, char** argv) {
+  if (argc >= 2 && !strcmp(argv[1], "--predict")) return predict(argc - 1, argv + 1);
   if (argc >= 2 && !strcmp(argv[1], "--tripod")) return tripod_of(argc - 1, argv + 1);
   if (argc >= 2 && !strcmp(argv[1], "--posture")) return posture(argc - 1, argv + 1);
   if (argc >= 2 && !strcmp(argv[1], "--rest")) return rest_of(argc - 1, argv + 1);
   if (argc >= 3 && !strcmp(argv[1], "--trick")) {
     if (!strcmp(argv[2], "stretch")) return stretch(argc - 2, argv + 2);
     if (!strcmp(argv[2], "pop")) return pop(argc - 2, argv + 2);
+    if (!strcmp(argv[2], "pee")) return pee(argc - 2, argv + 2);
     if (!strcmp(argv[2], "rear")) return rear(argc - 2, argv + 2);
     if (strcmp(argv[2], "paw_wash")) return usage();
     return trick(argc - 2, argv + 2);

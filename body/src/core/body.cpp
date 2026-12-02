@@ -345,9 +345,13 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
     ref_p = posture_pitch(p);
     balance_step(b.bal, want, b.att, ref_r, ref_p);
   }
-  // TELEMETRY ref_*: the reference while the controller runs, else 0.
-  b.bal.ref[BAL_ROLL] = b.bal.active ? ref_r : 0;
-  b.bal.ref[BAL_PITCH] = b.bal.active ? ref_p : 0;
+  // TELEMETRY ref_*: the reference while the controller runs, and the
+  // attitude the mind predicts whenever a stream plays, the controller on
+  // or not: the error (measured - ref) is always there to read, whatever
+  // moves him (boot 21: a trick streamed with the balance off reported 0
+  // while he rolled 23 deg). Else 0.
+  b.bal.ref[BAL_ROLL] = (b.bal.active || on) ? ref_r : 0;
+  b.bal.ref[BAL_PITCH] = (b.bal.active || on) ? ref_p : 0;
   // This tick's angles (the stream's pose, or STANCE's legs).
   int16_t j[DRIVEN_COUNT];
   bool ik = on || p == POSTURE_STANCE;

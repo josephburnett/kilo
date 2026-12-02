@@ -4,6 +4,7 @@
 // default), EVENTs on demand. Time moves in 4 ms passes.
 #ifndef KILO_HOST_TESTS_BODY_RIG_H
 #define KILO_HOST_TESTS_BODY_RIG_H
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <vector>
@@ -42,14 +43,58 @@ struct FakeBody {
     h.caps = eyes ? KILO_HELLO_CAPS_EYES : 0;
     serial.feed_hello(seq++, h);
   }
+  // A body that does what the model says: from a trick's first key (joint angles) until a posture ends the
+  // stream, the attitude it reports is the POSE keys' (the mind's prediction), along the key's ease,
+  // kFollowLagTicks late as the servos are, plus `pitch` and `roll` (what a test adds: a push, a tip);
+  // otherwise `pitch` and `roll` plus the posture's own tilt (posture_pitch). follow_model = false: only
+  // `pitch` and `roll` (and the posture's tilt), as the tests that script the attitude want.
+  bool follow_model = true;
+  int16_t posture_att = 0;  // posture_pitch: the posture's own nose-up (a16, TELEMETRY's)
+  static constexpr int kFollowLagTicks = 6;
+  struct ModelKey {
+    int32_t tick;
+    int16_t pitch, roll;
+    bool ease;
+  };
+  std::vector<ModelKey> model_keys;
+  int32_t tick_unwrapped(uint16_t t16) const { return (int32_t)tick + (int16_t)(t16 - tick); }
+  bool following() const { return follow_model && !model_keys.empty(); }
+  void model_attitude(int16_t* p, int16_t* r) const {
+    *p = *r = 0;
+    if (!following()) {
+      *p = posture_att;
+      return;
+    }
+    int32_t at = (int32_t)tick - kFollowLagTicks;
+    const ModelKey* prev = nullptr;
+    for (const ModelKey& k : model_keys) {
+      if (k.tick > at) {
+        if (prev == nullptr) {
+          *p = k.pitch;
+          *r = k.roll;
+          return;
+        }
+        double u = (double)(at - prev->tick) / (double)(k.tick - prev->tick);
+        if (k.ease) u = (1 - std::cos(3.14159265358979 * u)) / 2;
+        *p = (int16_t)(prev->pitch + (k.pitch - prev->pitch) * u);
+        *r = (int16_t)(prev->roll + (k.roll - prev->roll) * u);
+        return;
+      }
+      prev = &k;
+    }
+    *p = model_keys.back().pitch;
+    *r = model_keys.back().roll;
+  }
   void telemetry() {
     kilo_telemetry_t t = {};
+    int16_t mp = 0, mr = 0;
+    model_attitude(&mp, &mr);
     t.tick = tick++;
     t.mode = mode;
     t.epoch = epoch;
     t.flags = flags;
-    t.pitch = pitch;
-    t.roll = roll;
+    t.pitch = (int16_t)(pitch + mp);
+    t.roll = (int16_t)(roll + mr);
     t.rate_roll = rate_roll;
     t.dist_mm = dist_mm;
     t.support = support;
@@ -68,9 +113,18 @@ struct FakeBody {
         mode = KILO_MODE_STREAM;
         streams++;
       }
-      if (s.type == KILO_MSG_POSE && posture_pitch && s.payload.size() > 3 && s.payload[3] == 0) pitch = 0;  // a walk's four feet: level
+      if (s.type == KILO_MSG_POSE && s.payload.size() == sizeof(kilo_pose_t)) {
+        kilo_pose_t k;
+        std::memcpy(&k, s.payload.data(), sizeof k);
+        if ((k.flags & 0x0F) == 0x0F)  // joint angles: a trick
+          model_keys.push_back({tick_unwrapped(k.tick), k.pitch, k.roll, (k.flags & KILO_POSE_FLAGS_EASE) != 0});
+        else
+          model_keys.clear();  // a walk's feet
+      }
+      if (s.type == KILO_MSG_SET_POSTURE) model_keys.clear();  // a posture ends the stream
+      if (s.type == KILO_MSG_POSE && posture_pitch && s.payload.size() > 3 && s.payload[3] == 0) posture_att = 0;  // a walk's four feet: level
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && posture_pitch)
-        pitch = s.payload[1] == KILO_POSTURE_SIT ? (int16_t)(-26 * 16) : (int16_t)0;
+        posture_att = s.payload[1] == KILO_POSTURE_SIT ? (int16_t)(-26 * 16) : (int16_t)0;
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && mode == KILO_MODE_STREAM) {
         mode = KILO_MODE_IDLE;
         event(KILO_EVENT_STREAM_STOPPED, 0);

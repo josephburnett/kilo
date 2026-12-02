@@ -7,6 +7,8 @@
     python -m kilo.logs walk FILE.kwalk|FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json]
     python -m kilo.logs trick FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json] [--threshold DEG]
     python -m kilo.logs run FILE.krec [--run ID] ...   walk or trick, whichever the run is
+    python -m kilo.logs tricks FILE.krec [--json]   every trick played against the one body model's attitude:
+                              OFF BALANCE plays loudly (kilo.logs.watch; summary and trick show it too)
     python -m kilo.logs wall FILE.krec [--run ID] [--json] [--tape START END]   how far he went, by the
                               distance sensor against a wall ahead (kilo.logs.wall, docs/wall-walk.md)
 
@@ -59,6 +61,9 @@ def build_parser() -> argparse.ArgumentParser:
         t.add_argument("--json", action="store_true", help="the analysis as JSON")
         t.add_argument("--threshold", type=float, default=8.0, metavar="DEG",
                        help="tricks: the error that counts as a tip-over (default 8 deg for 0.2 s)")
+    tw = sub.add_parser("tricks", help="every trick in a .krec against the model's attitude: OFF BALANCE loudly")
+    tw.add_argument("file")
+    tw.add_argument("--json", action="store_true")
     wl = sub.add_parser("wall", help="a forward walk toward a wall (.krec): distance travelled, speed, per step "
                                      "cycle, slip, heading, with an error estimate (docs/wall-walk.md)")
     wl.add_argument("file")
@@ -92,12 +97,45 @@ def run_main(args: argparse.Namespace) -> int:
         return _walk_out(args, w)
     tr = trickrec.trick_run(s, run)
     a = trickrec.analyze(tr, threshold_deg=getattr(args, "threshold", 8.0))
-    print(trickrec.to_json(a) if args.json else trickrec.format_analysis(a))
+    a["watch"] = _watch_of_run(s, run)
+    print(trickrec.to_json(a) if args.json else trickrec.format_analysis(a) + _watch_text(a["watch"]))
     rows = trickrec.rows(tr)
     if args.csv:
         print(f"wrote {trickrec.write_csv(rows, args.csv)} ({len(rows)} ticks)", file=sys.stderr)
     if args.plot:
         print(trickrec.plot(rows, args.plot, title=str(args.file))[1], file=sys.stderr)
+    return 0
+
+
+def _watch_of_run(s, run) -> dict | None:
+    """The watch's judgement (kilo.logs.watch) of the trick play inside this run, both axes against the model."""
+    from kilo.logs import watch
+
+    lo, hi = run.begin_us, run.end_us
+    for j, p in zip(watch.judge_all(s), watch.plays(s)):
+        if lo is not None and lo - 1_000_000 <= p.t_us <= (hi if hi is not None else p.t_us):
+            return j
+    return None
+
+
+def _watch_text(j: dict | None) -> str:
+    from kilo.logs import watch
+
+    if j is None:
+        return "\n  watch   no trick play found in the run's log lines"
+    return "\n  watch   " + watch.format_report([j]).split("\n", 1)[1].strip()
+
+
+def tricks_main(args: argparse.Namespace) -> int:
+    from kilo.logs import flight, watch
+
+    try:
+        s = flight.load(args.file)
+    except (OSError, ValueError) as e:
+        print(f"cannot read {args.file}: {e}", file=sys.stderr)
+        return 1
+    rs = watch.judge_all(s)
+    print(watch.to_json(rs) if args.json else watch.format_report(rs, args.file))
     return 0
 
 
@@ -146,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import wall
 
         return wall.main(args)
+    if args.cmd == "tricks":
+        return tricks_main(args)
     try:
         data = reader.load(args.file)
     except (OSError, ValueError) as e:
@@ -153,7 +193,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.cmd == "summary":
         s = analysis.summary(data)
-        print(json.dumps(s, indent=1) if args.json else analysis.format_summary(s))
+        tricks = None
+        from kilo.logs import flight
+
+        if flight.is_krec(args.file):  # a flight recording: every trick against the model, loudly
+            from kilo.logs import watch
+
+            tricks = watch.judge_all(flight.load(args.file))
+            s["tricks"] = tricks
+        print(json.dumps(s, indent=1, default=str) if args.json else analysis.format_summary(s) +
+              ("" if tricks is None else "\n" + watch.format_report(tricks, "tricks")))
         return 0
     if args.cmd == "replay":
         evs = analysis.replay(data)

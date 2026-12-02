@@ -132,29 +132,6 @@ const Keyframe kAliveWashFaceSit[] = {
     {21, 0, 0x01, {64, -39, -60, 30, 30, -63, -63, 82, 82, 45, 45}},
     {25, 0, 0x01, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}},
 };
-// alive_pee_sit (authored): 9 frames, loop 0..0 x0, end SIT, stop over 25 ticks
-const Keyframe kAlivePeeSit[] = {
-    {25, 0, 0x01, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
-    {29, 0, 0x01, {30, 20, 0, 40, 40, 85, -45, 10, 60, 15, -45}},
-    {34, 25, 0x01, {45, 20, -45, 60, 53, 75, -60, -30, 40, 0, -21}},
-    {8, 0, 0x01, {30, 20, -55, 40, 40, 85, -45, 10, 50, 0, -45}},
-    {6, 0, 0x01, {40, 25, -30, 40, 40, 70, -45, 10, 50, -30, -45}},
-    {6, 0, 0x01, {30, 20, -55, 40, 40, 85, -45, 10, 50, 0, -45}},
-    {6, 0, 0x01, {40, 25, -30, 40, 40, 70, -45, 10, 50, -30, -45}},
-    {19, 0, 0x01, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
-    {25, 0, 0x01, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}},
-};
-// alive_pee_stand (authored): 8 frames, loop 0..0 x0, end STAND, stop over 25 ticks
-const Keyframe kAlivePeeStand[] = {
-    {29, 0, 0x01, {30, 20, 0, 40, 40, 85, -45, 10, 60, 15, -45}},
-    {34, 25, 0x01, {45, 20, -45, 60, 53, 75, -60, -30, 40, 0, -21}},
-    {8, 0, 0x01, {30, 20, -55, 40, 40, 85, -45, 10, 50, 0, -45}},
-    {6, 0, 0x01, {40, 25, -30, 40, 40, 70, -45, 10, 50, -30, -45}},
-    {6, 0, 0x01, {30, 20, -55, 40, 40, 85, -45, 10, 50, 0, -45}},
-    {6, 0, 0x01, {40, 25, -30, 40, 40, 70, -45, 10, 50, -30, -45}},
-    {19, 0, 0x01, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
-    {25, 0, 0x01, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
-};
 // alive_sniff_sit (authored): 11 frames, loop 0..0 x0, end SIT, stop over 25 ticks
 const Keyframe kAliveSniffSit[] = {
     {25, 0, 0x01, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
@@ -219,8 +196,6 @@ const Trick kLibrary[kLibrarySize] = {
     {"push_up", "pu", 10, 0, 0, 0, 0xFF07, 0x00, 3, 0, 0, kPushUp, 0, nullptr, 0, 0},
     {"butt_up", "buttUp", 1, 0, 0, 0, 0xFF07, 0x01, 3, 0, 15, kButtUp, 0, nullptr, 0, 0},
     {"alive_wash_face_sit", "", 11, 0, 0, 0, 0xFF07, 0x00, 2, 0, 0, kAliveWashFaceSit, 25, nullptr, 0, 0},
-    {"alive_pee_sit", "", 9, 0, 0, 0, 0xFF07, 0x00, 2, 0, 0, kAlivePeeSit, 25, nullptr, 0, 0},
-    {"alive_pee_stand", "", 8, 0, 0, 0, 0xFF07, 0x00, 3, 0, 0, kAlivePeeStand, 25, nullptr, 0, 0},
     {"alive_sniff_sit", "", 11, 0, 0, 0, 0xFF07, 0x00, 2, 0, 0, kAliveSniffSit, 25, nullptr, 0, 0},
     {"alive_sniff_stand", "", 10, 0, 0, 0, 0xFF07, 0x00, 3, 0, 0, kAliveSniffStand, 25, nullptr, 0, 0},
     {"alive_check_around_sit", "", 7, 0, 0, 0, 0xFF07, 0x00, 2, 0, 0, kAliveCheckAroundSit, 25, nullptr, 0, 0},
@@ -242,8 +217,6 @@ const TrickCheck kLibraryCheck[kLibrarySize] = {
     {0xA52D, 235, 240},  // push_up
     {0x74A5, 90, 125},  // butt_up
     {0x7118, 249, 226},  // alive_wash_face_sit
-    {0x3D86, 179, 183},  // alive_pee_sit
-    {0xA96F, 210, 158},  // alive_pee_stand
     {0xB383, 230, 144},  // alive_sniff_sit
     {0x51FD, 39, 119},  // alive_sniff_stand
     {0xBE0C, 188, 149},  // alive_check_around_sit
