@@ -106,6 +106,8 @@ struct BodyModel {
   real a2p_x1000 = KILO_MODEL_SERVO_A2P_X1000;
   real b_us = KILO_MODEL_SERVO_B_US;
   real pulse_us[2] = KILO_MODEL_SERVO_PULSE_US_INIT;
+  // what a leg servo holds for as long as asked (kg cm), and how long it holds more before it gives way (s)
+  real hold_kgcm = (real)KILO_MODEL_SERVO_HOLD_KGCM, hold_over_s = (real)KILO_MODEL_SERVO_HOLD_OVER_S;
   // The angles joint `id` (legacy id 0..15) really reaches with servo zero `zero` (czp[id]: Kilo's):
   // its limits and its pulse window (kilo.tricks.stance reach()). A joint the body does not drive: its
   // limits.

@@ -167,6 +167,8 @@ class BodyModel:
     # ---- the rest of the body (spec [model.servo], .tail, .outline, .inertia, .sensor) ----
     czp: tuple = tuple(P.MODEL_SERVO_CZP)  # Kilo's servo zeros by legacy joint id (EEPROM, 2026-10-10)
     reseated_rb_shoulder_czp: int = P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP  # ...the right hind shoulder's, re-seated
+    hold_kgcm: float = float(P.MODEL_SERVO_HOLD_KGCM)      # what a leg servo holds for as long as asked (ESTIMATE)
+    hold_over_s: float = float(P.MODEL_SERVO_HOLD_OVER_S)  # ...past it, how long before it gives way (boots 20, 21)
     tail: Tail = Tail()
     outline: Outline = Outline()
     head: Head = Head()

@@ -1181,6 +1181,19 @@ servo_give = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1
 #                      (kilo.calibration angle_window, engine/rest.h). a2p and b
 #                      from Kilo's legacy EEPROM dump of 2026-10-10, dir from the
 #                      body's joint table (0 for the joints 3..7 it never drives)
+#   hold_kgcm          what a leg servo holds for as long as it is asked: the
+#                      most the engine plans a pose to need (engine/rest.h
+#                      leg_load). ESTIMATE between what held and what did not:
+#                      SIT (0.23) and STAND (0.47) always; nothing between 0.5
+#                      and 1.2 was ever held for long on the floor
+#   hold_over_s        past hold_kgcm a servo holds this long, then gives way:
+#                      the joint folds back against its command until something
+#                      else (the front knees) takes the weight. FITTED to boot
+#                      20's "up" and boot 21's rise (the hind shoulders at 1.27
+#                      to 1.30 kg cm by the model), seven plays, counted from
+#                      the start of the move that loaded them (kilo.measure.hold:
+#                      the nose up predicted within 1.9 deg rms, 5.4 without;
+#                      docs/rear-up-trick-results.md, boot 21)
 [model.servo]
 czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59]
 reseated_rb_shoulder_czp = 88
@@ -1188,6 +1201,8 @@ dir = [1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1]
 a2p_x1000 = 10963
 b_us = 600
 pulse_us = [500, 2500]
+hold_kgcm = 0.9
+hold_over_s = 1.0
 
 # The tail: the owner's ruler, 2026-11-16 (docs/rear-up-trick.md section 2).
 # A straight lever whose servo turns it left and right about an axis tipped
@@ -1383,6 +1398,8 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.pulse_us" = ["the body clamps every pulse to this range", "us", "the body (body/src/core/joints.cpp)"]
+"servo.hold_kgcm" = ["what a leg servo holds for as long as asked", "kg cm", "estimate: held 0.47 always, gave way at 1.27 to 1.30 (boots 20, 21)"]
+"servo.hold_over_s" = ["past hold_kgcm a leg servo holds this long, then gives way", "s", "fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)"]
 "tail.pivot_x_mm" = ["the tail's pivot, forward of the shoulders' middle", "mm", "the owner's ruler, 2026-11-16"]
 "tail.pivot_z_mm" = ["...and above the shoulder axles", "mm", "the owner's ruler, 2026-11-16"]
 "tail.len_mm" = ["the tail, pivot to tip", "mm", "the owner's ruler, 2026-11-16"]

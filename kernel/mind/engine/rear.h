@@ -1,50 +1,45 @@
 // rear: the rear-up as one continuous move made from the model (docs/rear-up-trick.md; A1, KILO_REAR_UP).
 //
-// Kilo sits up on a tripod, his two hind feet and the tip of his tail, the front paws folded up in front,
-// as high as the model says he can, holds there looking around (and pawing the air once if the margin
-// allows), and comes down the way he went up, ending sitting. One smooth move, no stops on the way (the
-// owner, 2026-12-01: "see if you can do it without stages").
+// Kilo sits up like a cat: he sits, pushes his chest up with his front legs, folds his front paws up and
+// settles back onto his haunches (the underside's rear corners), his hind feet just in front of them and
+// the tip of his tail, as high as the model says his servos can hold; he holds there looking around (and
+// pawing the air once if the margin allows) and comes down the way he went up, ending sitting. One smooth
+// move (the owner, 2026-12-01: "see if you can do it without stages").
 //
-// The way up, each pose from the model each time it is asked for:
-//   look    the head comes up;
-//   crouch  the hind knees fold, the front legs push the body back;
-//   back    he rocks back onto the haunches and the tail (boot 20: this and the paws held without a tip);
-//   paw_l, paws   the front paws fold up, the left first;
-//   rise1.. the hind legs lengthen: on the tripod, at pitches rising to the top, each pose solved so that
-//           the centre of mass is kRearFwdMm behind the hind feet (the tail takes the rest);
-//   top     the highest such pose that passes every check (below), held; look_l, look_r, look (the head
-//           turns), paw, unpaw (the left paw bats forward once) if the margin allows.
-// The way down: the tripod poses in reverse, settle (the paws pose: back on the haunches and the tail),
-// drop (the paws on the floor), sit (SIT).
+// Why this way and not the design of 2026-12-01 (boot 21: the hind legs gave way in every play; docs/rear-
+// up-trick-results.md): a hind shoulder servo holds the body's weight times how far its centre of mass is
+// in front of the hip, whatever the legs do, once nothing in front of the hips carries him (the moment of
+// his weight about the hips; anything behind them, the tail or the haunches, only adds to it). That is
+// small only when the body is pitched up so that the centre of mass is nearly over the hips. The old
+// design lifted him with the hind legs from 11 degrees nose up, the hind feet 80 to 90 mm in front of the
+// hips: each hind shoulder at 1.3 to 1.4 kg cm for two seconds. So now the front legs carry him as high as
+// they reach (the sit, then "tall", about 30 degrees), and the hind legs take him only from there, quickly,
+// to where they hold less than the model's hold_kgcm.
 //
-// The tripod (tripod()): with both hind legs alike, the pitch at which the hind feet's discs and the tail
-// tip both touch the floor; the centre of mass between them; the loads on the feet and the tail by the
-// lever rule; each hind leg's shoulder and knee servo carrying its foot's load times the foot's distance
-// ahead of the joint. The tail at servo 0 is lowest and carries its load through its shaft, not round it
-// (docs/rear-up-trick.md "The tail").
+// The frames (the hind legs of "tall" and the top found by a search on the model each time A1 is pressed):
+//   look    standing, the head comes up;
+//   sit     SIT (the tail aside, as SIT has it);
+//   tall    the front legs straighten and push the chest up; the hind legs fold so the haunches touch;
+//   paws    the front paws fold up: he settles back onto his haunches, hind feet and tail (quick);
+//   top     the hind legs open to the top: the highest rest on the haunches, hind feet and tail where every
+//           leg servo holds at most hold_kgcm, held; look_l, look_r, look (the head turns), paw, unpaw (the
+//           left paw bats once) if the margin allows.
+// The way down: down (the hind legs back to tall's, the paws still up), drop (the front feet back on the
+// floor, tall), sit (SIT).
 //
-// The top is the highest pitch (from goal.pitch_max down, a degree at a time) where:
-//   the centre of mass is at least kRearBackMm ahead of the tail tip (never over backward);
-//   each hind servo carries at most kRearTorqueKgcm (boot 20: the hind legs let go of today's "up" pose,
-//     whose shoulders the model has at 1.16 kg cm, after 0.4 s: docs/rear-up-trick-results.md);
-//   the hind knees stay bent at least kRearKneeBendDeg and every joint kRearReachMarginDeg inside what its
-//     servo reaches (Kilo's calibration with the right hind shoulder re-seated);
-//   the front paws kRearPawClearMm and the muzzle kRearNoseClearMm above the floor, the head kRearHeadClearMm
-//     from the front legs (engine/pop.h head_clear_mm);
-//   the rest finder (engine/rest.h, rigid) puts him on exactly the hind feet and the tail tip, within
-//     kRearPitchAgreeDeg of the tripod's pitch, the centre of mass kRearSideMm inside the triangle.
-// Then every move of the whole trick is followed by the rest finder (only the feet, knees, haunches, belly
-// and tail touch; the least margin and where, margin_where()), and so is the stop from the end of every
-// frame (the trick player's straight line to SIT): it may never
-// pitch the nose up more than kRearStopRiseDeg past where it starts or SIT's.
+// Checked on the model before he moves (the rest finder, engine/rest.h, a sample every 2 degrees of every
+// move, and the servo loads, worst_load()): only the feet, knees, haunches, belly and tail touch; the
+// centre of mass kRearSideMm inside what carries him at the top; no leg servo past kRearPeakFrac x
+// hold_kgcm anywhere; the time any servo spends past hold_kgcm, summed over the move up (and again over the
+// way down), at most kRearOverShare x hold_over_s; the front paws kRearPawClearMm off the floor at the top;
+// the head kRearHeadClearMm from the front legs; every joint inside what its servo reaches. Every stop's
+// way down is followed the same way: it may never pitch the nose up more than kRearStopRiseDeg past where
+// it starts or SIT's.
 //
 // While it plays (tricks/model.h, the player): the nose up the model predicts along the path, and a stop
 // when the measured leaves it by more than kRearTrackBandDeg (three readings in a row), rises faster than
-// kRearRateMaxDps, or passes the top's by kRearPitchOverDeg; the roll past kRearRollMaxDeg; the tail trimmed
-// with the roll on the tripod frames (kRearTailTrim degrees of tail per degree, at most kRearTailTrimMaxDeg:
-// its tip toward the side that sinks, unloading that hind leg; [model.tail] sign, NOT KNOWN). A stop is
-// the straight line to SIT over kRearStopTicks: forward, onto the paws and the haunches.
-// Every 0.2 s the player logs the nose up measured against the model's, the roll and the tail's trim.
+// kRearRateMaxDps, or passes the top's by kRearPitchOverDeg; the roll past kRearRollMaxDeg. A stop before
+// the paws fold is the straight line to SIT; after, the planned way down.
 //
 // Made a slice at a time (engine/work.h): ask(), then plan() once a loop pass until Ready.
 #ifndef KILO_MIND_ENGINE_REAR_H
@@ -57,36 +52,37 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kRearPitchCap = 60;       // never asked higher (the body's fall detector: 75)
-constexpr real kRearLowPitch = 22;       // the first tripod pose of the rise
-constexpr real kRearStepDeg = 9;         // the rise's poses at most this far apart
-constexpr real kRearFwdMm = 12;          // the centre of mass behind the hind feet on the tripod
-constexpr real kRearBackMm = 25;         // ...and at least this far ahead of the tail tip
-constexpr real kRearSideMm = 8;          // ...and this far inside the tripod (the rest finder)
-constexpr real kRearTorqueKgcm = (real)1.35;  // a hind servo's load on the tripod, at most
-constexpr real kRearKneeBendDeg = 25;
-constexpr real kRearReachMarginDeg = 2;
-constexpr real kRearPawClearMm = 15, kRearNoseClearMm = 20, kRearHeadClearMm = 3;
-constexpr real kRearPitchAgreeDeg = 3;
+constexpr real kRearPitchCap = 60;       // never higher (TELEMETRY nose up; the body's fall detector: 75)
+constexpr real kRearMinTop = 35;         // a top lower than this is refused
+constexpr real kRearTail = -60;          // the tail aside, as SIT has it
+constexpr real kRearTallFront[2] = {35, 85};  // "tall": the front legs straight down, pushing the chest up
+constexpr real kRearTuck[2] = {-15, 0};     // the paws folded up in front (shoulder, knee)
+constexpr real kRearTallFrontShare = (real)0.25;  // on "tall" the front feet carry at least this share
+constexpr real kRearCrouchKnee = 45;     // "crouch": the hind knees folded under him (standing: -30)
+constexpr real kRearSideMm = 8;          // the centre of mass inside what carries him, at the top
+constexpr real kRearPeakFrac = (real)1.35;    // no leg servo past this x hold_kgcm, anywhere
+constexpr real kRearOverShare = (real)0.3;    // ...and past hold_kgcm for at most this x hold_over_s
+constexpr real kRearPawClearMm = 15, kRearHeadClearMm = 3;
 constexpr real kRearStopRiseDeg = 4;
-constexpr real kRearRiseDps = 30;        // the largest joint's speed on the tripod, at tempo 1
-constexpr real kRearTrackBandDeg = 10, kRearRateMaxDps = 60, kRearPitchOverDeg = 10, kRearRollMaxDeg = 9;
-constexpr int kRearTailTrim = 3, kRearTailTrimMaxDeg = 15;
+constexpr real kRearSlowDps = 60;        // the largest joint's speed while the front feet carry him, at tempo 1
+constexpr real kRearMidDps = 150;       // ...between crouch and tall, where he rocks onto his haunches
+constexpr real kRearQuickDps = 450;      // ...and while the hind legs carry more than they hold (up, down)
+constexpr real kRearTrackBandDeg = 10, kRearRateMaxDps = 90, kRearPitchOverDeg = 10, kRearRollMaxDeg = 9;
 constexpr int kRearLookPan = 25;
 constexpr real kRearPawShoulder = -50, kRearPawKnee = 10;  // the bat: the left front leg forward and open
-constexpr real kRearPawFwdMm = 6;        // ...only if the centre of mass stays this far behind the feet
 constexpr int kRearStopTicks = 90;
 constexpr int kRearTopHoldTicks = 50;
 constexpr real kRearTempoMin = (real)0.5, kRearTempoMax = 2;
-constexpr int kRearMaxRise = 5;
 
 struct RearGoal {
-  real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick
+  real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)
   real pitch_max = kRearPitchCap;
   bool look = true, paw = true;
 };
 
-// The tripod's statics (both hind legs alike: the right one's angles).
+// The tripod's statics (both hind legs alike: the right one's angles): the hind feet and the tail tip on
+// the floor, nothing else. The design of 2026-12-01 stood on it; it stays as a model tool for the
+// recordings of boots 20 and 21 (engine-judge --tripod, mind/tests/test_engine_rear.py).
 struct Tripod {
   bool ok = false;
   real pitch = 0;                    // body nose up, degrees
@@ -96,15 +92,21 @@ struct Tripod {
   real sh_kgcm = 0, kn_kgcm = 0;     // each hind shoulder's and knee's servo
   real fwd_mm = 0, back_mm = 0;      // the centre of mass behind the feet, ahead of the tail tip
   real paw_mm = 0, nose_mm = 0;      // the front paws (feet and knees), the muzzle, above the floor
-  real tail_kgcm = 0;                // the tail's servo with the tail trimmed kRearTailTrimMaxDeg aside
   real given_pitch = 0;              // the pitch with the hind servos giving under those loads (below)
 };
-// The legs give under load ([model.correction] sag_deg_per_kg_cm, fitted to the floor recordings): each
-// hind servo by sag x its load, the way that lowers the hips. given_pitch is the tripod's pitch then: what
-// the path watch predicts (boot 20's "up", TELEMETRY nose up: rigid 25.8, given 22.9, the trick dynamics
-// 22.6, recorded 20.4 to 20.9 before the legs gave way).
+// The legs give under load ([model.correction] sag_deg_per_kg_cm): each hind servo by sag x its load, the
+// way that lowers the hips. given_pitch is the tripod's pitch then.
 constexpr real kRearSagDegPerKgcm = (real)KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM;
 Tripod tripod(const BodyModel& m, const Joints& j);
+
+// Where the rest finder has him at the top, and what his servos carry there.
+struct RearTop {
+  real pitch = 0;          // TELEMETRY nose up
+  real margin = 0;         // the centre of mass inside what carries him, mm
+  real sh_kgcm = 0, kn_kgcm = 0;  // each hind shoulder's and knee's servo
+  real paw_mm = 0;         // the front paws and knees above the floor
+  uint32_t contacts = 0;
+};
 
 class Rear {
  public:
@@ -113,19 +115,16 @@ class Rear {
   PlanState plan(const BodyModel& m, uint32_t steps);
   PlanState state() const { return state_; }
   bool build(const BodyModel& m, const RearGoal& g);  // all at once (tools, tests)
-  // The tripod pose at pitch phi and why it is not the top (null: it may be), for the tools.
-  const char* explain(const BodyModel& m, real phi, Joints* j, Tripod* t);
 
   const tricks::Trick& trick() const { return trick_; }
   const char* why() const { return why_; }
-  const Tripod& top() const { return top_; }
+  const RearTop& top() const { return top_; }
   int top_frame() const { return top_frame_; }
+  real tall_pitch() const { return tall_pitch_; }     // TELEMETRY nose up on "tall"
   real margin() const { return margin_; }               // the least along the whole move, mm
   const char* margin_where() const { return frame_names_[margin_at_]; }
   real stop_margin() const { return stop_margin_; }     // the least on any stop's way down
   const char* stop_where() const { return frame_names_[stop_at_]; }
-  real tripod_margin() const { return tri_margin_; }   // the least while on the tripod, mm
-  const char* tripod_where() const { return frame_names_[tri_at_]; }
   uint8_t landing(int i) const { return land_[i]; }
   real stop_drop() const { return stop_drop_; }  // the largest topple on a stop's way down (quasi-static), mm
   const char* drop_where() const { return frame_names_[drop_at_]; }
@@ -133,27 +132,43 @@ class Rear {
   const char* frame_name(int i) const { return frame_names_[i]; }
   real predicted(int i) const { return (real)track_[i] / 16; }  // TELEMETRY nose up at frame i's end
   const Joints& pose(int i) const { return poses_[i]; }
+  // The servo loads the model predicts: the most any leg servo carries along the whole move (kg cm), which
+  // joint (canonical index), in which frame; the seconds past hold_kgcm on the way up and on the way down;
+  // and frame i's most.
+  real load_peak() const { return load_peak_; }
+  int load_joint() const { return load_joint_; }
+  const char* load_where() const { return frame_names_[load_at_]; }
+  real over_up_s() const { return over_s_[0]; }
+  real over_down_s() const { return over_s_[1]; }
+  real frame_load(int i) const { return frame_load_[i]; }
 
  private:
-  enum class Step : uint8_t { Search, Path, Stops };
+  enum class Step : uint8_t { Tall, Top, Path, Stops };
   PlanState fail(const char* why);
   PlanState fail_at(const char* why, int frame, real value);
   char why_buf_[112] = {};
-  void frames();
-  const char* check(const BodyModel& m, real phi, Joints* j, Tripod* t);
-  bool tripod_at(const BodyModel& m, real phi, real fwd, const Joints& base, Joints* j);
+  Joints tucked(const Joints& hind) const;
+  bool rear_only(uint32_t contacts) const;
   void add(const char* name, const Joints& j, int dur, int hold, uint8_t flags);
+  int move_ticks(const Joints& a, const Joints& b, real dps, int least) const;
+  void frames();
   void finish();
 
   PlanState state_ = PlanState::None;
-  Step step_ = Step::Search;
+  Step step_ = Step::Tall;
   RearGoal g_;
   const BodyModel* m_ = nullptr;
-  real phi_ = 0;              // the search's next pitch
+  int gi_ = 0;                // the searches' next grid point
+  // the tall search's best: its hind legs, the load once the paws fold
+  Joints tall_ = {};
+  real tall_load_ = 0, tall_pitch_ = 0, tucked_pitch_ = 0;
+  bool have_tall_ = false;
+  Rest tucked_rest_ = {};
   Joints top_j_ = {};
-  Tripod top_ = {};
+  RearTop top_ = {};
+  bool have_top_ = false;
   // the frames as they are made
-  int n_ = 0, top_frame_ = 0;
+  int n_ = 0, top_frame_ = 0, down_frame_ = 0;
   Joints poses_[kMaxFrames] = {};
   tricks::Keyframe kf_[kMaxFrames] = {};
   int16_t track_[kMaxFrames] = {};
@@ -165,10 +180,11 @@ class Rear {
   Along along_;
   real margin_ = 0, stop_margin_ = 0, stop_drop_ = 0;
   int drop_at_ = 0;
-  real tri_margin_ = 0;
-  int tri_at_ = 0;
   uint8_t land_[kMaxFrames] = {};
   int margin_at_ = 0, stop_at_ = 0;
+  real load_peak_ = 0, over_s_[2] = {};
+  int load_joint_ = 0, load_at_ = 0;
+  real frame_load_[kMaxFrames] = {};
   bool pawed_ = false;
   Joints sit_ = {};
   real sit_pitch_ = 0;

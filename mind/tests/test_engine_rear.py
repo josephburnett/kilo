@@ -1,10 +1,11 @@
 """The rear-up as the mind's engine makes it (kernel/mind/engine/rear.h, through kernel/host's engine-judge,
 kilo.engine.rear), judged on the trick dynamics (kilo.tricks.dynamics: the servos' lag, the legs' give,
-friction, every contact including the tail tip), and the model held against boot 20's recorded plays of the
-staged rear-up it replaced (mind/tests/fixtures/rear_up_2026_12_01_b20.json).
+friction, every contact including the tail tip and the haunches), and the body model with the servo load
+([model.servo] hold_kgcm, hold_over_s; kilo.measure.hold) held against the recorded plays of the designs it
+replaced: boot 20's staged rear-up and boot 21's continuous one (mind/tests/fixtures).
 
-Simulation only, except the fixture: nothing here was tried on Kilo. What the recordings say is in
-docs/rear-up-trick-results.md (2026-12-01).
+Simulation only, except the fixtures: nothing here was tried on Kilo. What the recordings say is in
+docs/rear-up-trick-results.md.
 """
 
 from __future__ import annotations
@@ -17,12 +18,15 @@ import numpy as np
 import pytest
 
 from kilo import engine as E
+from kilo.measure import hold as H
+from kilo.planner.model import BodyModel
 from kilo.tricks import dynamics as D
 from kilo.tricks.model import CANONICAL, Trick
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rear_up_2026_12_01_b20.json"
 LAG_S = 0.12  # tricks/model.h kTrackLagUs
 SOFT_LEFT = (("lb_shoulder", 1.5), ("lb_knee", 1.5), ("rb_shoulder", 0.5), ("rb_knee", 0.5))
+MODEL = BodyModel()
 
 
 @pytest.fixture(scope="module")
@@ -60,15 +64,29 @@ def test_the_move_as_made(rear):
     t, info = rear
     t.validate()
     names = info["names"]
-    assert names[:5] == ["look", "crouch", "back", "paw_l", "paws"] and names[-3:] == ["settle", "drop", "sit"]
+    assert names[:4] == ["look", "crouch", "tall", "up"] and names[-2:] == ["down", "sit"]
     top = info["top"]
-    # how high (the model, 2026-12-01): the body 48 deg nose up, TELEMETRY about 44 with the legs' give
-    assert 40 < top["pitch"] <= 60 and 40 < info["predicted"][info["top_frame"]] < 50
-    assert top["paw"] > 100 and top["nose"] > 150          # the front paws and the muzzle well off the floor
-    assert top["fwd"] >= 11 and top["back"] > 100          # behind the hind feet; far ahead of the tail tip
-    assert top["tail_g"] > 25 and top["sh"] < 1.0 and top["kn"] < 0.5
-    assert info["pawed"] and info["tripod_margin"] > 8
-    assert info["watch"]["band"] == 10 and info["watch"]["roll_max"] == 9
+    # how high (the model, 2026-12-02): about 48 deg nose up (TELEMETRY), on the haunches, the hind feet and
+    # the tail, the paws more than 10 cm off the floor, every servo under what it holds there
+    assert 40 < top["pitch"] <= 60 and top["paw"] > 100 and top["top_margin"] >= 8
+    assert top["sh"] <= MODEL.hold_kgcm and top["kn"] <= MODEL.hold_kgcm
+    # along the whole move: the most any servo carries (a hind shoulder, as he rocks onto his haunches) under
+    # 1.35 x hold_kgcm and past it for at most 0.3 x hold_over_s up and again down
+    assert MODEL.hold_kgcm < info["load_peak"] <= 1.35 * MODEL.hold_kgcm
+    assert 0 < info["over_up"] <= 0.3 * MODEL.hold_over_s + 1e-6 and 0 < info["over_down"] <= 0.3 * MODEL.hold_over_s + 1e-6
+    assert info["pawed"] and info["watch"]["band"] == 10 and info["watch"]["roll_max"] == 9
+    assert info["watch"]["from"] == 3 and info["watch"]["tail_trim"] == 0
+
+
+def test_the_old_path_loaded_the_hind_servos_far_longer():
+    """Boot 21's move (the fixture's frames), followed the same way: the hind shoulders past hold_kgcm from
+    the rock back to the top, at most 1.4 kg cm; the new one at most 1.06, past it for a quarter second."""
+    old = [H.Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1)
+           for f in json.loads(H.B21.read_text())["frames"]]
+    lo = H.path_loads(old, MODEL.hold_kgcm, until="top")
+    assert lo["peak"] > 1.35 and lo["over_s"] > 3
+    t, info = E.rear()
+    assert info["load_peak"] < lo["peak"] - 0.3 and info["over_up"] < lo["over_s"] / 10
 
 
 def _path_and_contacts(t, info, pr):
@@ -84,7 +102,8 @@ def _path_and_contacts(t, info, pr):
                                   "softer, further right"])
 def test_played_on_the_dynamics(rear, band):
     """No fall, the roll inside the roll watch, the path inside the path watch's band (it would not stop
-    him), the hind feet and the tail tip carrying him at the top with the paws off the floor."""
+    him), the hind feet and the haunches carrying him at the top with the paws off the floor, the hind
+    servos at most what the load model says."""
     t, info = rear
     p = dict(D.bands())[band]
     pr = play(t, p)
@@ -97,9 +116,9 @@ def test_played_on_the_dynamics(rear, band):
     k = info["top_frame"]
     at_top = int(np.argmin(np.abs(pr.t - (st[k + 1] - 0.05))))
     c = pr.contacts[at_top]
-    assert {"rb_foot", "lb_foot", "tail"} <= c and not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee"}), c
-    # the hind servos: the most for a tenth of a second under the 2.4 kg cm the tricks allow
-    assert max(v[0] for kk, v in pr.torque.items() if "b_" in kk) < 2.0
+    assert {"rb_foot", "lb_foot"} <= c and c & {"butt_l", "butt_r", "tail"}, c
+    assert not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee"}), c
+    assert max(v[0] for kk, v in pr.torque.items() if "b_" in kk) < 1.3
 
 
 @pytest.mark.slow
@@ -112,10 +131,10 @@ def test_played_on_the_dynamics_at_every_corner(rear):
         assert off.max() < info["watch"]["band"], (name, off.max())
 
 
-@pytest.mark.parametrize("frm", ["rise2", "top", "paw", "down2"])
+@pytest.mark.parametrize("frm", ["up", "look_l", "paw"])
 def test_a_stop_lands_the_planned_way(rear, frm):
-    """A stop at the end of a tripod frame (a key, the roll or the path watch): the player goes on from its
-    landing (the pose below, then the way down). Played on the dynamics: no fall, he ends sitting."""
+    """A stop at the end of a frame from the top on (a key, the roll or the path watch): the player goes on
+    from its landing (the way down). Played on the dynamics: no fall, he ends sitting."""
     t, info = rear
     f = info["names"].index(frm)
     land = info["land"][f]
@@ -126,11 +145,12 @@ def test_a_stop_lands_the_planned_way(rear, frm):
     assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]  # sitting: on all four feet
 
 
-@pytest.mark.parametrize("frm", ["crouch", "back", "paws"])
-def test_a_stop_before_the_tripod_sits(rear, frm):
-    """Before the tripod a stop is the straight line to SIT over the trick's stop_ticks: no fall."""
+@pytest.mark.parametrize("frm", ["crouch", "tall"])
+def test_a_stop_before_the_top_sits(rear, frm):
+    """Before the top a stop is the straight line to SIT over the trick's stop_ticks: no fall."""
     t, info = rear
     f = info["names"].index(frm)
+    assert info["land"][f] is None
     stop_tick = int(sum(k.dur + k.hold for k in t.frames[:f + 1]))
     pr = D.simulate(t, D.NOMINAL, stop_tick=stop_tick, stop_ticks=info["watch"]["stop_ticks"],
                     t_end=stop_tick * D.TICK_S + info["watch"]["stop_ticks"] * D.TICK_S + 1.0)
@@ -138,15 +158,45 @@ def test_a_stop_before_the_tripod_sits(rear, frm):
     assert {"rb_foot", "lb_foot"} <= pr.contacts[-1]
 
 
-def test_a_soft_left_hind_leg_rolls_him_and_the_watch_catches_it(rear):
-    """docs/model-fit-results.md suspected the left hind leg gives 1.5 times as much as the right (0.5).
-    With that the dynamics roll him left past the roll watch on the tripod; the watch (9 deg) stops him
-    there. (Boot 20's own roll says the difference is much smaller: test_boot20_roll_rejects_...)"""
-    t, info = rear
-    pr = play(t, D.NOMINAL.with_(give=SOFT_LEFT))
-    st = D.starts(t)
-    over = pr.t[np.abs(pr.roll) > info["watch"]["roll_max"]]
-    assert len(over) and over[0] > st[5] - 0.2  # on the way onto the tripod, not before
+# ---- boots 20 and 21: the model with the servo load against the recordings --------------------------------
+def test_the_servo_load_predicts_boot_20_and_21():
+    """Seven recorded plays (boot 20's staged rear-up, boot 21's continuous one), from the paws folding to
+    the guard's stop. Without the servo load the model holds him up where his hind legs gave way (rms 5.4
+    deg; boot 20 7.0); with it (hold_kgcm, and hold_over_s fitted here: 1.0 s) within 1.9 deg rms, boot 21
+    within 1.6. The fit's best is the model's value."""
+    before = H.score(None)
+    now = H.score(MODEL.hold_over_s)
+    assert before["all"] > 5 and before[20] > 6
+    assert now["all"] < 2.2 and now[20] < 2.5 and now[21] < 2.0
+    h, best = H.fit(np.arange(0.6, 1.41, 0.1))
+    assert abs(h - MODEL.hold_over_s) < 0.15
+
+
+def test_boot21_the_hind_legs_gave_way_in_rise2():
+    """Boot 21 (recorded, the fixture): every play rose 3 to 6 deg in rise1 (the model 5.6), then in rise2
+    three of them fell back within 0.4 s to where he sat on his folded legs (10.8 to 12.3) and the path
+    watch stopped them; the fourth rolled past the roll watch instead (12.8 deg). The battery stayed at
+    7.7 V or more. The load model has the hind shoulders at 1.3 kg cm from rise1 on, the front well off
+    the floor, and the legs giving 1.0 s after rise1 began: 2.9 s into the play."""
+    fx = json.loads(H.B21.read_text())
+    names = [f["name"] for f in fx["frames"]]
+    st = H.starts([H.Frame(f["name"], f["angles"], f["dur"], f["hold"], True) for f in fx["frames"]])
+    r2 = st[names.index("rise2")]
+    for p in fx["plays"]:
+        a = np.array(p["t_nose_up_roll_mv"])
+        t, nose, roll, mv = a[:, 0], a[:, 1], a[:, 2], a[:, 3]
+        peak = nose[(t > st[names.index("rise1")]) & (t < r2 + 0.3)].max()
+        assert 13.5 < peak < 17.0
+        assert mv.min() >= 7700
+        if p["stopped_by"].startswith("roll"):
+            assert np.abs(roll[t <= p["stopped_s"] + 0.05]).max() > 9
+            continue
+        after = nose[(t > r2 + 0.3) & (t <= p["stopped_s"] + 0.1)]
+        assert after.min() < 12.5 and peak - after.min() > 2.5
+    states = H.frame_states([H.Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1)
+                             for f in fx["frames"]])
+    r1 = names.index("rise1")
+    assert states[r1]["load"] > 1.25 and states[r1]["clear"] > 40
 
 
 # ---- boot 20: the model against the recording ------------------------------------------------------------
@@ -177,7 +227,7 @@ def test_boot20_the_model_predicts_the_rise_not_the_slump(boot20):
     pred_paws = -sit_rest["telemetry"][0]
     for p in plays:
         assert abs(_rec_at(p, 2.44, 1) - pred_paws) < 1.0
-    tri = _tripod(ja(up))
+    tri = E.tripod(ja(up))
     pred_up = tri["given"] - D.BODY.imu_pitch_deg
     for p in plays:
         assert 20.0 < _rec_at(p, 3.2, 1) < 21.5 and abs(_rec_at(p, 3.2, 1) - pred_up) < 3.0
@@ -189,13 +239,6 @@ def test_boot20_the_model_predicts_the_rise_not_the_slump(boot20):
         assert dyn(4.5) - _rec_at(p, 4.5, 1) > 9  # the model holds; Kilo sank
     # the new path watch would have stopped boot 20's slump (more than 10 deg off the given prediction)
     assert pred_up - 12.2 > 10
-
-
-def _tripod(angles) -> dict:
-    import subprocess
-    out = subprocess.run([E.binary(), "--tripod", *[str(float(a)) for a in angles]], check=True,
-                         capture_output=True, text=True).stdout.split()
-    return {out[i]: float(out[i + 1]) for i in range(1, len(out) - 1, 2)}
 
 
 def test_boot20_roll_rejects_a_much_softer_left_hind_leg(boot20):
