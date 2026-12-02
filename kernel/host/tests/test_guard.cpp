@@ -1231,6 +1231,7 @@ void test_alive_tricks_through_the_mind() {
   while (r.mind.player().busy()) r.pass();
   uint32_t before = r.mind.alive().tricks_played();
   r.key(A5, 200);
+  for (int i = 0; i < 750 && r.mind.alive().tricks_played() == before; i++) r.pass();  // (made a slice a pass)
   CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.alive().tricks_played() == before + 1 &&
              r.mind.alive().trick_playing(),
          "%u -> %u", before, r.mind.alive().tricks_played());
