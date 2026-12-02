@@ -6,19 +6,22 @@
 //
 // The remote's state: the gait (the walk at start, then the last used), a signed speed level, the
 // heading (straight, or left / right: turning in place) and the steer
-// (-3..+3, + left, while walking straight). Levels +1, +2, ... walk forward at
-// speed_factors() x the gait's default speed, -1, -2, ... backward at the same
-// factors; there is no level 0. The trot +1..+5 at 0.4, 0.7, 1, 1.25, 1.4 x 144
-// (57.6 to 201.6 mm/s, since 2026-11-22), backward only to -3. The walk and
-// the crawl +-1..3 at 0.4, 0.7, 1 (the walk 23.2, 40.6, 58 mm/s; the crawl
-// 8.9, 15.5, 22.2), since 2026-12-01: their old +4 and +5 (1.15 and 1.25 x)
-// were never reached on the floor. With the heading trim Kilo needs (the
-// left side's stride 1.23 x the right's... docs/walk-trial-results.md, boot
-// 20) the walk's longest stride and its quickest cycle top out at 64.6 mm/s
-// and the crawl's at 21.9 (engine::timing()): a 1.3 x level is out of reach
-// in both, and evenly spaced levels stop at 1 x. Every stop (B6, A7, C5, C7,
-// a walk that ended by itself) puts the level back to +3 (1x), the heading
-// straight and the steer to 0.
+// (-3..+3, + left, while walking straight). Levels +1..+5 walk forward, -1..-5
+// backward, at speed_factor() x the gait's default speed; there is no level 0.
+// The trot +1..+5 at 0.4, 0.7, 1, 1.25, 1.4 x 144 (57.6 to 201.6 mm/s, since
+// 2026-11-22), backward only to -3 at the same factors. The walk and the crawl
+// (since 2026-12-02, the owner: "five walk and crawl speeds sounds good"):
+// the walk 0.4, 0.6, 0.8, 1, 1.1 x 58 (23.2 to 63.8 mm/s), the crawl 0.4,
+// 0.6, 0.8, 1, 1.15 x 22.2 (8.9 to 25.6), both ways. Each level's feet push
+// faster than the one below's with the heading trim Kilo walks straight with,
+// and no joint turns faster than the body's slew (engine::timing(),
+// side_cap(); kernel/host/tests/test_engine.cpp test_the_levels_are_honest).
+// Above 1 x the walk takes longer strides in a longer swing, not quicker
+// ones: at 58 mm/s its swing already turns a joint as fast as the body's slew
+// lets it, so a quicker swing would have to be a shorter one, and no faster.
+// Every stop (B6, A7, C5, C7, a walk that ended by itself) puts the level back
+// to the gait's 1 x (default_level(): the trot's +3, the walk's and the
+// crawl's +4), the heading straight and the steer to 0.
 //
 // The trot (docs/walking-and-balance.md §15, planner/trot.h) swings a leg
 // 8 ticks up to 150 mm/s, so up to +3 it steps as the trot always did; at
@@ -33,9 +36,10 @@
 // has to count presses; B7 and B5 always set the steer back to neutral.
 //
 // - A4 trot, B4 crawl, C4 walk: not walking, start walking forward in that
-//   gait at +3. Walking in another gait: change the gait (the walk and the
-//   trot directly, the crawl after every leg has stepped home), level and
-//   direction kept (into the trot backward at most -3), the steer back to
+//   gait at its 1 x. Walking in another gait: change the gait (the walk and the
+//   trot directly, the crawl after every leg has stepped home), the direction
+//   kept and the level the new gait's nearest in speed factor (a tie: the
+//   slower; into the trot backward at most -3), the steer back to
 //   neutral; turning in place, the turn goes on in it. Walking in that gait:
 //   the steer back to neutral; turning in place, straight forward at the
 //   level's magnitude; already straight with no steer, nothing changes.
@@ -86,7 +90,7 @@
 //   the walking keys; docs/distance-guard.md).
 // - A1 rear up (Kind::Trick, docs/rear-up-trick.md; A2 until 2026-11-22, B2
 //   until 2026-11-17), only with the rear-up key switched on (keys.h
-//   set_rear_up_key, KILO_REAR_UP=1; off, A1 is a row 1-3 key and never
+//   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
 //   reaches perform()): not playing a trick, stop a walk, then make the
 //   rear-up from the model (engine/rear.h, a slice a loop pass:
 //   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
@@ -104,22 +108,31 @@
 //   its end posture over the trick's stop_ticks (or plays its landing, the
 //   rear-up's way down), not the body's 0.2 s; a key that then takes a
 //   posture or walks waits for that first (Phase::StopTrick, Settle).
-// - B2 meows (Kind::Sound): the Mind asks its sound player (sound/player.h)
-//   and never calls perform() for it.
+// - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
+//   firmware's tricks (engine/skill.h, docs/tricks.md). As A1: not playing a
+//   trick, stop a walk, then make the trick from the model (Phase::PlanSkill,
+//   a slice a pass, at most kRearPlanUs) and play it: from its posture (STAND
+//   or SIT, taken by the engine's posture move) through the original's poses
+//   and back. Refused (a log line, a REFUSED run) when the model predicts it
+//   puts him on his side or back, his nose, or over (only the laptop plays
+//   those: laptop_trick()), and as A1 on the battery. The same key again (or
+//   any trick key, B6, A7, a walk, C7) stops it: back to its posture over the
+//   trick's stop_ticks.
 // - B1 Kind::Righting, docs/righting.md: the righting experiment
 //   (RightingHook: the Mind's intent "be standing" from a side or his back
 //   by the righting moves); its refusals (not lying there, not built in)
 //   fail the key.
-// - Rows 1-3 but B1, B2 (and A1 unless switched on) do nothing (Mind::ir_key logs them as ignored). Row 1
-//   holds the owner's experiments, one a key (A1 the rear-up; B1 the righting experiment; C1 free).
+// - C1 (and A1 unless switched on) does nothing (Mind::ir_key logs it as ignored). Row 1 holds the
+//   owner's experiments, one a key (A1 the rear-up; B1 the righting experiment; C1 free).
 // Every key leaves one log line, "remote <grid> (0x.., <label>): <outcome>".
-// Which keys never reach perform() (repeats, other remotes' keys, rows 1-3,
+// Which keys never reach perform() (repeats, other remotes' keys, C1,
 // a laptop client holding the body) is the caller's call (Mind::ir_key).
 #ifndef KILO_MIND_REMOTE_REMOTE_H
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
 #include "link/serial_link.h"
 #include "engine/rear.h"
+#include "engine/skill.h"
 #include "engine/walker.h"
 #include "remote/keys.h"
 #include "tricks/player.h"
@@ -127,18 +140,22 @@
 namespace kilo {
 namespace remote {
 
-constexpr int kSpeedSteps = 5;                       // the trot's levels forward
-constexpr int kWalkSteps = 3;                        // the walk's and the crawl's, each way
-extern const double kSpeedFactors[kWalkSteps];       // the walk's and the crawl's levels
-extern const double kTrotSpeedFactors[kSpeedSteps];  // the trot's levels
+constexpr int kSpeedSteps = 5;                       // every gait's levels forward, the walk's and the crawl's backward
+extern const double kTrotSpeedFactors[kSpeedSteps];  // the trot's levels, both ways
+extern const double kWalkSpeedFactors[kSpeedSteps];  // the walk's, both ways
+extern const double kCrawlSpeedFactors[kSpeedSteps];  // the crawl's, both ways
 constexpr int kTrotBackSteps = 3;                    // the trot backward: to -3 (144 mm/s, its 8-tick swing)
 constexpr int kTrotLongFrom = 4;                     // the trot's long swing: from +4 (180 mm/s) ...
 constexpr int kTrotFastSteerSteps = 1;               // ... where it steers at kSteerLevels' first level only
-// A gait's levels (three or five), x its default speed.
-const double* speed_factors(const engine::Gait& p);
+// A level's factor (level +-1..5, the sign the direction) x the gait's default speed.
+double speed_factor(const engine::Gait& p, int level);
+// The levels a gait has backward (the trot 3, the walk and the crawl 5), and its 1 x level.
+int back_steps(const engine::Gait& p);
+int default_level(const engine::Gait& p);
+// The level of gait `to` nearest in factor to `level` of gait `from`, the same way (a tie: the slower).
+int matching_level(const engine::Gait& from, const engine::Gait& to, int level);
 constexpr int kSteerSteps = 3;
 extern const double kSteerLevels[kSteerSteps];   // the steer's magnitudes, level 1..3
-constexpr int kDefaultLevel = 3;                  // +3: 1x, the gait's spec defaults
 constexpr uint16_t kTrickMinMv = KILO_BATTERY_TRICK_MIN_MV;  // spec [battery]: A1 refuses below this pack voltage
 constexpr uint64_t kMeasureSettleUs = 1500000;    // the second C5: STAND, then the routine asked from this on ...
 constexpr uint64_t kMeasureWaitUs = 6000000;      // ... until it starts or this has passed
@@ -234,9 +251,13 @@ class RemoteControl {
   // Carry out a key's action (now, or after the ones queued; C7 at once).
   // False when the queue is full (the key is dropped, and logged).
   bool perform(const Key& key, uint16_t arg);
-  // Every key the Mind hears, also those that never reach perform() (rows 1-3, B2, a laptop holding
+  // Every key the Mind hears, also those that never reach perform() (C1, a laptop holding
   // the body): any but C5 means the next C5 is a first press again.
   void key_seen(const Key& key);
+  // The laptop asks for one of the original's tricks by name (host TRICK, kilo trick NAME --host): as a
+  // row 2-3 key, risky ones too. False (a log line) when the queue is full or no such trick.
+  bool laptop_trick(const char* name);
+  const engine::Skills& skills() const { return skills_; }
   void poll();
   bool busy() const { return phase_ != Phase::Idle || n_ > 0; }
   // The second C5's stand: waiting for him to be still before the self-measurement starts (the eyes: busy).
@@ -261,7 +282,7 @@ class RemoteControl {
   double speed_mm_s() const;
 
  private:
-  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand, PlanRear };
+  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand, PlanRear, PlanSkill };
   void stop_trick();  // the end posture over the trick's stop_ticks; settle_us_ for Phase::Settle
   void start_trick();
   int mode() const;
@@ -286,6 +307,7 @@ class RemoteControl {
   engine::WalkGoal walk_goal() const;
   void stop_then_act(uint64_t now);
   void play_rear();
+  void play_skill();
 
   SerialLink& link_;
   engine::Walker& walker_;
@@ -295,7 +317,7 @@ class RemoteControl {
   BehaviourHook* behaviour_ = nullptr;
 
   const engine::Gait* pattern_;
-  int level_ = kDefaultLevel;
+  int level_ = 4;  // the walk's 1 x (default_level())
   Heading heading_ = Heading::Straight;
   int steer_ = 0;
   bool walking_ = false;  // the remote started the walker's walk
@@ -303,6 +325,11 @@ class RemoteControl {
   // A1's rear-up (engine/rear.h), made from the model each time
   planner::BodyModel model_;
   engine::Rear rear_;
+  // the original firmware's tricks (engine/skill.h): rows 2 and 3, and the laptop's (laptop_trick)
+  engine::Skills skills_;
+  engine::Use use_ = engine::Use::Key;
+  uint8_t at_ = KILO_POSTURE_STAND;  // the posture he was last put in (a trick starts there and comes back)
+  Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
 
   struct Pending {
     const Key* key;

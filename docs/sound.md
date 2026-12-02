@@ -1,6 +1,6 @@
 # Kilo's sounds
 
-Kilo plays recorded cat sounds: a meow when you press B2, a soft mew when
+Kilo plays recorded cat sounds: a meow when the laptop asks, a soft mew when
 he wakes up, now and then a purr while he sits in the A5 behaviour, and a
 hiss when the distance guard has to pull him back from something very
 close. The sound comes out of the Raspberry Pi's 3.5 mm headphone jack,
@@ -24,7 +24,7 @@ Only the C++ mind that runs on Kilo makes sounds.
 
 | What happens | Sound | Notes |
 |---|---|---|
-| You press **B2** on the remote | a meow | one of `meow1`, `meow2`, `meow3`, picked at random, never the same one twice in a row. B2 moves nothing, so it works at any time, also while he walks or runs the A5 behaviour. The eyes show nothing for it |
+| The laptop asks (`kilo sound play meow --host ADDR`) | a meow | one of `meow1`, `meow2`, `meow3`, picked at random, never the same one twice in a row. It moves nothing, so it works at any time, also while he walks or runs the A5 behaviour. The eyes show nothing for it. (B2 meowed until 2026-12-02; it is a trick now: docs/tricks.md) |
 | Kilo is ready after switching on (the body answers the Pi, the SD card's flash check is over) | `mew` | once per boot; the eyes: dark until then, then steady green |
 | He wakes from light sleep (any key, or a laptop) | `mew` | the eyes: steady green again |
 | Done: the self-measurement finished, the righting experiment got him up | `trill` | the eyes: three green flashes |
@@ -35,8 +35,8 @@ Only the C++ mind that runs on Kilo makes sounds.
 | The A5 behaviour, standing or looking around | rarely `trill` or a meow | one every 90 to 240 s at most, often nothing |
 | The distance guard sees something very close (red) and backs him off | `hiss` | once each time it backs off |
 | The distance guard stops him (blue) | nothing | he stops and sits often while you walk him about; a sound every time would soon be too much |
-| A trick plays (the rear-up) | nothing | the behaviour's purrs wait. B2 still meows: you asked for it |
-| A laptop holds the body (`kilo posture --host`) | nothing from the behaviour | the remote is the laptop's then: B2 is ignored like every other key |
+| A trick plays | nothing | the behaviour's purrs wait. A sound the laptop asks for still plays |
+| A laptop holds the body (`kilo posture --host`) | nothing from the behaviour | the remote is the laptop's then: every key is ignored |
 | Light sleep | nothing | the speaker output is switched off (see below) |
 
 ### One sound at a time
@@ -46,7 +46,7 @@ between two. If something asks for a sound while one is playing, it
 waits; if a second request comes while one is already waiting, the newer
 one takes its place (the last thing that happened is what he answers). A
 request that has waited more than two seconds is dropped: a meow two
-seconds after the key press is no answer to it. So pressing B2 over and
+seconds after it was asked is no answer. So asking for a meow over and
 over gives a meow, a pause, a meow, not a stream.
 
 A name with a digit at the end is one sound (`meow2`). Any other name is
@@ -83,14 +83,14 @@ the longest time the audio interrupt took (`callback_max_us`).
 Every sound Kilo starts is a line in his log and a mark in the flight
 recorder, so a recording shows what he said and when:
 
-    sound play name=meow2 asked=meow why=key:B2 volume=70 ms=1020
+    sound play name=meow2 asked=meow why=host:1 volume=70 ms=1020
 
-`why` is what asked: `key:B2`, `ready`, `wake`, `behaviour`,
+`why` is what asked: `ready`, `wake`, `behaviour`,
 `guard red`, `key refused`, `distance guard` (a forward key it refused),
 `card flash done`, `card flash failed`, `card flash refused`,
 `measurement done`, `measurement stopped itself`, `righting done`,
 `righting failed`, `righting gave up`, or `host:N` (a laptop). All but
-B2, the behaviour's and a laptop's come with an eye signal, from the same
+the behaviour's and a laptop's come with an eye signal, from the same
 call (`Mind::signal()`, `docs/signals.md`); its log line comes first, e.g.
 `signal refused why=key refused`.
 
@@ -99,7 +99,7 @@ call (`Mind::signal()`, `docs/signals.md`); its log line comes first, e.g.
 1. Put the recording in `kernel/sounds/` as `NAME.wav`. The name is the
    file name: lower-case letters, digits and `_`, at most 15 characters.
    To add a variant to a family, give it the next number (`meow4.wav`):
-   B2 then picks from four. Note where it came from in
+   a meow then picks from four. Note where it came from in
    `kernel/sounds/SOURCES.md`.
 2. `make -C kernel`. The build prints one line per sound when they have
    changed, and a total:
@@ -225,7 +225,7 @@ damages the chip. The right channel's input and outputs stay empty.
 A plug with four metal sections, counted from the tip: 1 left audio (use),
 2 right audio (leave), 3 ground (use), 4 video (leave unconnected).
 
-To test the Pi side alone, put ordinary headphones in the jack and press B2
+To test the Pi side alone, put ordinary headphones in the jack and
 or run `kilo sound play meow --host ADDR`. The amplifier has no off switch,
 so it draws about 10 mA even in light sleep.
 
@@ -246,7 +246,7 @@ Computed or assumed, to be checked on the real robot:
    kilo.local` and listen. The boot log has the line `sound: PWM on the
    3.5 mm jack, 44100 Hz, range 5669, ...`.
 2. **The control loop and the body link while sounds play**: walk Kilo
-   with the remote and press B2 repeatedly. `kilo metrics --host` then:
+   with the remote and run `kilo sound play meow --host ADDR` repeatedly. `kilo metrics --host` then:
    `sound: ... callback_max_us=` (expected under about 100), `late=0`,
    and in the `link:` line no new decode errors; `kilo log --host` shows
    no `PL011 line errors` lines. Compare `loop_max_us` with a walk without

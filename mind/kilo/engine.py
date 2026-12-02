@@ -230,16 +230,21 @@ def predict(name: str | None = None, frames=None, start=None, mirror: bool = Fal
     return _prediction([ln.split() for ln in r.stdout.split("\n") if ln.strip()])
 
 
-def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, path: str | None = None) -> dict:
+def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, czp: dict | None = None,
+        path: str | None = None) -> dict:
     """The engine's get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;
-    the player mirrors them for the left) and its gates: {frames: [(joints dict, dur, hold, easing)],
-    gates: [(frame, kind, past_deg, lead_ms, max_ticks)], mirror, throw_ticks, head_clear, lead_ms}.
-    ``pan_sign``: which way a positive head turn looks, instead of the model's ([model.head]; a study)."""
+    the player mirrors them for the left; every angle what the servo that plays it reaches) and its gates:
+    {frames: [(joints dict, dur, hold, easing)], gates: [(frame, kind, past_deg, lead_ms, max_ticks)],
+    mirror, throw_ticks, head_clear, lead_ms}. ``pan_sign``: which way a positive head turn looks, instead
+    of the model's ([model.head]; a study); ``czp``: {joint id: servo zero} instead of [model.servo]'s (a
+    study: a servo re-seated or recalibrated)."""
     from kilo.tricks.model import CANONICAL, JOINT_NAMES
 
     args = [binary(path), "--trick", "pop", "--left", str(int(left)), "--windup", str(windup)]
     if pan_sign is not None:
         args += ["--pan-sign", str(pan_sign)]
+    for j, z in (czp or {}).items():
+        args += ["--set", f"czp{int(j)}={z}"]
     out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split("\n")
     lines = [ln.split() for ln in out if ln.strip()]
     h = lines[0]
@@ -251,22 +256,39 @@ def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, 
 
 
 TRIPOD_KEYS = ("pitch", "hip_h", "foot_x", "com_x", "tail_x", "feet_g", "tail_g", "sh", "kn", "fwd", "back", "paw",
-               "nose", "tail_servo", "given")
+               "nose", "given")
 
 
-def _tripod(f: list[str], at: int) -> dict:
-    """The "pitch P hip_h H ..." statics engine-judge prints, from field ``at``."""
-    return {f[i]: float(f[i + 1]) for i in range(at, at + 2 * len(TRIPOD_KEYS), 2)}
+def _pairs(f: list[str]) -> dict:
+    """ "key value key value ..." from a line's fields: numbers as floats, the rest as words."""
+    out: dict = {}
+    for k, v in zip(f[0::2], f[1::2]):
+        try:
+            out[k] = float(v)
+        except ValueError:
+            out[k] = v
+    return out
+
+
+def tripod(angles, path: str | None = None) -> dict:
+    """The hind feet and tail tripod's statics of eleven joint angles (canonical order; engine/rear.h tripod(),
+    the design of 2026-12-01): {pitch, hip_h, ..., sh, kn, given}."""
+    out = subprocess.run([binary(path), "--tripod", *[str(float(a)) for a in angles]], check=True,
+                         capture_output=True, text=True).stdout.split()
+    return {out[i]: float(out[i + 1]) for i in range(1, len(out) - 1, 2)}
 
 
 def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, paw: bool = True,
          sets: dict | None = None, path: str | None = None):
     """The engine's rear-up (kernel/mind/engine/rear.h) as a kilo.tricks.model.Trick, and what the engine
-    says of it: (trick, info) with info = {top: the top's tripod statics, top_frame, names, predicted (TELEMETRY
-    nose up at each frame's end), land (each frame's landing frame, None: the straight line to SIT),
-    margin, margin_at, tripod_margin, tripod_at, stop_margin, stop_drop, pawed, watch: {band, from,
-    pitch_max, rate_max, roll_max, tail_trim, tail_trim_max, stop_ticks}, poses: each frame's statics}.
-    ``sets``: the model changed for a study (com_dx, com_dz, tail_len, tail_droop)."""
+    says of it: (trick, info) with info = {top: {pitch (TELEMETRY nose up), margin, sh, kn (the hind servos'
+    kg cm), paw (the front paws' clearance), tall (tall's nose up), load_peak, joint, at (the most any leg
+    servo carries along the move, which, in which frame), over_up, over_down (seconds past hold_kgcm), hold,
+    hold_over, margin, stop_margin, stop_drop, pawed, ...}, top_frame, names, predicted (TELEMETRY nose up at
+    each frame's end), land (each frame's landing frame, None: the straight line to SIT), loads (each frame's
+    most), watch: {band, from, until, pitch_max, rate_max, roll_max, tail_trim, tail_trim_max, stop_ticks}}.
+    ``sets``: the model changed for a study (com_dx, com_dz, tail_len, tail_droop). None and {"why"} when the
+    engine makes none."""
     from kilo.tricks.model import Posture, Trick
 
     args = [binary(path), "--trick", "rear", "--tempo", str(tempo), "--look", str(int(look)), "--paw", str(int(paw))]
@@ -276,14 +298,14 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
         args += ["--set", f"{k}={v}"]
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
-        return None, {"why": r.stdout.strip()}
+        return None, {"why": r.stdout.strip().split("\n")[0]}
     lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
     h = lines[0]
-    info: dict = {"top_frame": int(h[3]), "top": _tripod(h, 4)}
-    rest = h[4 + 2 * len(TRIPOD_KEYS):]
-    info.update({"tripod_margin": float(rest[1]), "tripod_at": rest[3], "margin": float(rest[5]),
-                 "margin_at": rest[7], "stop_margin": float(rest[9]), "stop_at": rest[11],
-                 "stop_drop": float(rest[13]), "drop_at": rest[15], "pawed": rest[17] == "1"})
+    top = _pairs(h[4:])
+    info: dict = {"top_frame": int(h[3]), "top": top}
+    for k in ("load_peak", "over_up", "over_down", "hold", "hold_over", "margin", "stop_margin", "stop_drop"):
+        info[k] = top[k]
+    info["pawed"] = top["pawed"] == 1
     w = next(f for f in lines if f[0] == "watch")
     info["watch"] = {"band": int(w[2]) / 16, "from": int(w[4]), "until": int(w[6]), "pitch_max": int(w[8]) / 16,
                      "rate_max": int(w[10]) / 16, "roll_max": int(w[12]) / 16, "tail_trim": int(w[14]),
@@ -292,7 +314,7 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
     info["names"] = [f[2] for f in poses]
     info["predicted"] = [float(f[4]) for f in poses]
     info["land"] = [None if int(f[6]) == 255 else int(f[6]) for f in poses]
-    info["poses"] = [_tripod(f, 7) for f in poses]
+    info["loads"] = [float(f[8]) for f in poses]
     frames = _frames([f for f in lines if f[0] == "frame"])
     t = Trick("rear_up", tuple(frames), end_posture=Posture.SIT, stop_ticks=info["watch"]["stop_ticks"],
               roll_max=info["watch"]["roll_max"])
@@ -336,15 +358,23 @@ def posture(frm: str, to: str, tempo: float = 1.0, path: str | None = None):
     return t, info
 
 
-def rest(angles, servos: str = "eeprom", path: str | None = None) -> dict:
+def rest(angles, servos: str = "eeprom", path: str | None = None, start_pitch: float | None = None) -> dict:
     """Where the engine's rest finder (kernel/mind/engine/rest.h) puts the body for joint ``angles``
     (eleven, the tricks' canonical order, degrees), with the servos ``asked`` (no pulse clamp),
     ``eeprom`` (Kilo's calibration) or ``reseated`` (the right hind shoulder re-seated): pitch (nose up
-    +), roll (left side down +), margin, com_h, topples, telemetry (pitch, roll) and contacts."""
-    out = subprocess.run([binary(path), "--rest", servos, *[str(float(a)) for a in angles]], check=True,
-                         capture_output=True, text=True).stdout.split()
+    +), roll (left side down +), margin, com_h, topples, telemetry (pitch, roll), contacts, and
+    what the legs carry there (engine/rest.h leg_load): hind and front (grams on the pair's feet, each
+    shoulder's and knee's servo in kg cm) and clear (the front paws above the floor). ``start_pitch``: start
+    pitched this far nose up instead of level."""
+    args = [binary(path), "--rest", servos, *[str(float(a)) for a in angles]]
+    if start_pitch is not None:
+        args += ["--from", str(start_pitch)]
+    out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split()
     v = dict(zip(out[1:12:2], out[2:13:2]))
-    i = out.index("contacts")
+    i, h, f = out.index("contacts"), out.index("hind"), out.index("front")
     return {"pitch": float(v["pitch"]), "roll": float(v["roll"]), "margin": float(v["margin"]),
             "com_h": float(v["com_h"]), "topples": int(v["topples"]),
-            "telemetry": (float(out[i - 2]), float(out[i - 1])), "contacts": set(out[i + 1:])}
+            "telemetry": (float(out[i - 2]), float(out[i - 1])), "contacts": set(out[i + 1:h]),
+            "hind": (float(out[h + 1]), float(out[h + 3]), float(out[h + 4])),
+            "front": (float(out[f + 1]), float(out[f + 3]), float(out[f + 4])),
+            "clear": float(out[out.index("clear") + 1])}

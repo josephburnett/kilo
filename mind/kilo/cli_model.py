@@ -4,10 +4,21 @@
                                             unit, where it came from; then the numbers that disagree
                                             (what a part of the mind fitted for itself, against the
                                             model; with --fit, against a self-measurement too)
-    kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES]
+    kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--tricks]
                                             how well the model predicts the recordings (~/kilo-logs): the
                                             FEET Kilo was sent, replayed in the model, against what his
-                                            tilt sensor read; --fit finds the numbers that predict best
+                                            tilt sensor read; --fit finds the numbers that predict best;
+                                            --tricks adds the trick runs (each pose sent, with the
+                                            attitude the model predicted there)
+    kilo model fit RUN.krec [...] [--walks] [--apply] [--simulate]
+                                            the self-calibration's own numbers (each leg's give, the
+                                            sway, which way the head and the tail go:
+                                            kilo.measure.calib) with their +-, and the change to
+                                            protocol/spec.toml they propose, written as a diff
+                                            (--apply: written into the spec and regenerated)
+    kilo model scale --weight G --reading SIDE,GRAMS,ROLL ...
+                                            the kitchen-scale run's centre of mass height (and how far
+                                            to the side) from the scale's readings (kilo.measure.scale)
     kilo model apply FILE.fit.json [--dry-run]
                                             write what a self-measurement found (kilo measure fit)
                                             into protocol/spec.toml, regenerate everything made from
@@ -95,11 +106,33 @@ def add_parser(sub: Any) -> None:
     sc.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="score the model with this number changed (names: kilo.measure.score PARAMS), e.g. "
                          "com_x=-3; repeatable")
+    sc.add_argument("--tricks", action="store_true",
+                    help="also the trick runs (the original firmware's tricks, the rear-up): each pose the mind sent, "
+                         "with the attitude the model predicted there, replayed against what he read")
     sc.add_argument("--fit", metavar="NAMES", help="find the numbers that predict the fit set best, e.g. "
                                                   "imu_pitch,imu_roll,com_x (slow: minutes)")
     sc.add_argument("--judge", default="rocking", choices=("rocking", "physics"),
                     help="the virtual body's physics (default: RockingPhysics)")
     sc.add_argument("--procs", type=int, default=0, help="processes (default: half the CPUs, at most 8)")
+    fp = ms.add_parser("fit", help="the self-calibration's own numbers (each leg's give, the sway, the head's "
+                                   "and tail's signs) with +-, and the spec change they propose "
+                                   "(a diff, never applied; kilo.measure.calib)")
+    fp.add_argument("files", nargs="*", help="the self-calibration's recordings (.krec, C5 twice, script 3)")
+    fp.add_argument("--walks", action="store_true", help="add every floor gait of ~/kilo-logs to the replay")
+    fp.add_argument("--names", default=None, help="the numbers to fit (default: kilo.measure.calib FIT_NAMES)")
+    fp.add_argument("--out", type=Path, default=None, help="where to write FILE.model-fit.json and FILE.model.diff "
+                                                           "(default: next to the first recording)")
+    fp.add_argument("--apply", action="store_true", help="also write the proposed change into protocol/spec.toml "
+                                                         "and regenerate what is made from it (never commits)")
+    fp.add_argument("--simulate", action="store_true", help="instead: made-up runs with known numbers, fitted")
+    fp.add_argument("-n", type=int, default=2, help="--simulate: how many runs")
+    fp.add_argument("--procs", type=int, default=0, help="processes (default: half the CPUs, at most 8)")
+    kp = ms.add_parser("scale", help="the kitchen-scale run: the centre of mass's height from the scale's readings "
+                                     "(docs/self-measurement.md; kilo.measure.scale)")
+    kp.add_argument("--weight", type=float, required=True, help="all of Kilo on the scale, grams")
+    kp.add_argument("--reading", action="append", default=[], metavar="SIDE,GRAMS,ROLL",
+                    help="one reading: the side on the scale (left or right), what the scale read, the roll kilo "
+                         "monitor showed; repeat for every reading")
 
 
 # ---- the model, in words -------------------------------------------------------------------------
@@ -601,9 +634,9 @@ def score_cmd(args: argparse.Namespace) -> int:
     from kilo.measure import score as SC
     from kilo.planner.model import BodyModel
 
-    segs = SC.load_segments(args.files or None)
+    segs = SC.load_segments(args.files or None, tricks=args.tricks)
     if not segs:
-        print("kilo model score: no recording with FEET in it", file=sys.stderr)
+        print("kilo model score: no recording with FEET in it" + (" or a trick" if args.tricks else ""), file=sys.stderr)
         return EXIT_ERR
     model, judge = BodyModel(), SC.Judge(args.judge)
     changed = {}
@@ -646,8 +679,51 @@ def score_cmd(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def fit_cmd(args: argparse.Namespace) -> int:
+    """``kilo model fit``: kilo.measure.calib on the recordings (or on made-up runs with --simulate)."""
+    from kilo.measure import calib as CB
+
+    if args.simulate:
+        rows = CB.simulate(args.n, procs=args.procs)
+        print("simulated runs (the virtual body with planted numbers; NOT Kilo):")
+        print(CB.format_check(rows))
+        return EXIT_OK
+    if not args.files:
+        raise ValueError("kilo model fit: give the self-calibration's recording(s), or --simulate")
+    segs, signs = CB.from_recordings(args.files, walks=args.walks)
+    if not segs:
+        raise ValueError("kilo model fit: no self-calibration run (C5 twice) in " + ", ".join(args.files))
+    names = tuple(n.strip() for n in args.names.split(",")) if args.names else CB.FIT_NAMES
+    res = CB.fit(segs, names=names, procs=args.procs, say=print)
+    res.signs = signs
+    spec = (REPO / SPEC).read_text()
+    new, notes = CB.proposal(res, spec)
+    print(CB.format_result(res, notes))
+    out = args.out or Path(args.files[0])
+    j, d = CB.write(res, notes, new, spec, out)
+    print(f"wrote {j} and {d} (the proposed change)")
+    if args.apply and new != spec:
+        (REPO / SPEC).write_text(new)
+        print("protocol/spec.toml changed; regenerating what is made from it:")
+        failed = regenerate(REPO)
+        for f in failed:
+            print(f"  FAILED: {f}")
+        print("look at `git diff`, run the test suites, and commit or `git checkout protocol` as you decide")
+        return EXIT_ERR if failed else EXIT_OK
+    if not args.apply:
+        print("nothing changed here; `kilo model fit ... --apply` writes it into protocol/spec.toml")
+    return EXIT_OK
+
+
 def local(args: argparse.Namespace) -> int:
     try:
+        if args.model_cmd == "fit":
+            return fit_cmd(args)
+        if args.model_cmd == "scale":
+            from kilo.measure import scale as SK
+            f = SK.fit([SK.parse(r) for r in args.reading], args.weight)
+            print(SK.format_fit(f))
+            return EXIT_OK
         if args.model_cmd == "show":
             print(show(load_fit(args.fit) if args.fit else None))
             return EXIT_OK

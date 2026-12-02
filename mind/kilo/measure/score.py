@@ -27,6 +27,9 @@ small).
 
     kilo model score [FILES] [--set NAME=VALUE ...]   the score of the model (or of the model so changed)
     kilo model score --fit PARAM,PARAM,...            find the numbers that predict best, and score them
+    kilo model score --tricks                         the trick runs too (load_segments(tricks=True): each POSE
+                                                      the mind sent, every leg as joint angles, with the attitude
+                                                      the model predicted there)
 
 Recordings are read from ~/kilo-logs (recursively) unless given; the same
 boot is in several files, and each block of it is used once.
@@ -56,8 +59,9 @@ MAX_TILT_DEG = 20.0    # readings past this are a fall or a hand, not a pose the
 SEGMENT_CAP = 1000     # in the fit a segment counts as at most this many ticks (the routine's 4000 would swamp it)
 
 # The held-out recordings: never seen by the fit. Boot 14 (old trot, long trot, crawl, walk), 16 and 17 (the
-# new walk and trot of 2026-11-22), and the second self-measurement run of boot 15 (Kilo turned round).
-HOLDOUT = ((14, None), (16, None), (17, None), (15, 2))
+# new walk and trot of 2026-11-22), the second self-measurement run of boot 15 (Kilo turned round), and boot
+# 21 (the engine's walks and trots of 2026-12-01, the newest; boots 18 to 20 are in the fit set since 2026-12-02).
+HOLDOUT = ((14, None), (16, None), (17, None), (15, 2), (21, None))
 # Boots left out altogether: boot 3 (2026-11-17) was walked with Kilo held in a hand
 # (docs/movement-engine-results.md §3), so what his feet did says nothing about the floor.
 EXCLUDE_BOOTS = (3,)
@@ -113,6 +117,9 @@ class Segment:
     meas: np.ndarray = None   # (n, 2) pitch, roll read; NaN where none or not GAIT
     corr: np.ndarray = None   # (n, 2) the body's corrections, held between readings
     plan: np.ndarray = None   # (n, 2) the attitude the FEET predicted (the planner's rigid model)
+    # a trick run (load_segments(tricks=True)): the POSE keys as sent, every leg as joint angles, each with the
+    # attitude the engine predicted there (kilo.vbody.pose.Key); empty for a walk, whose feet are `feet`
+    keys: dict = field(default_factory=dict)
 
     @property
     def n(self) -> int:
@@ -127,16 +134,20 @@ class Segment:
         k0, k1 = self.k0 + i0, self.k0 + i1
         s = Segment(f"{self.name} [{i0}:{i1}]", self.boot, self.run, self.what, k0,
                     {k: f for k, f in self.feet.items() if k0 <= k < k1}, self.meas[i0:i1].copy(),
-                    self.corr[i0:i1].copy())
+                    self.corr[i0:i1].copy(), keys={k: v for k, v in self.keys.items() if k0 <= k < k1})
         s.plan = _plan_of(s)
         return s
 
     def to_json(self) -> dict:
-        return {"name": self.name, "boot": self.boot, "run": self.run, "what": self.what, "k0": self.k0,
-                "feet": [[f.tick - self.k0, *f.x_mm, *f.z_mm, f.pitch, f.roll, f.support] for f in self.feet.values()],
-                # TELEMETRY's own units (1/16 deg), so the file is small and exact; null: no reading
-                "meas16": [[None if not np.isfinite(v) else int(round(v * A16)) for v in r] for r in self.meas],
-                "corr16": np.round(self.corr * A16).astype(int).tolist()}
+        d = {"name": self.name, "boot": self.boot, "run": self.run, "what": self.what, "k0": self.k0,
+             "feet": [[f.tick - self.k0, *f.x_mm, *f.z_mm, f.pitch, f.roll, f.support] for f in self.feet.values()],
+             # TELEMETRY's own units (1/16 deg), so the file is small and exact; null: no reading
+             "meas16": [[None if not np.isfinite(v) else int(round(v * A16)) for v in r] for r in self.meas],
+             "corr16": np.round(self.corr * A16).astype(int).tolist()}
+        if self.keys:  # a trick's joint-angle keys: tick, flags, support, a[4], b[4], head[3], pitch, roll
+            d["keys"] = [[k.tick - self.k0, k.flags, k.support, *k.a, *k.b, *k.head, k.pitch, k.roll]
+                         for k in self.keys.values()]
+        return d
 
     @classmethod
     def from_json(cls, d: dict) -> "Segment":
@@ -147,20 +158,31 @@ class Segment:
             feet[t] = Feet(t, tuple(r[1:5]), tuple(r[5:9]), int(r[9]), int(r[10]), int(r[11]))
         meas = np.array([[np.nan if v is None else v / A16 for v in r] for r in d["meas16"]], float).reshape(-1, 2)
         corr = np.array(d["corr16"], float).reshape(-1, 2) / A16
-        s = cls(d["name"], int(d["boot"]), int(d["run"]), d["what"], k0, feet, meas, corr)
+        keys = {}
+        if d.get("keys"):
+            from kilo.vbody.pose import Key
+            for r in d["keys"]:
+                t = k0 + int(r[0])
+                keys[t] = Key(t, int(r[1]), int(r[2]), list(r[3:7]), list(r[7:11]), list(r[11:14]), float(r[14]),
+                              float(r[15]))
+        s = cls(d["name"], int(d["boot"]), int(d["run"]), d["what"], k0, feet, meas, corr, keys=keys)
         s.plan = _plan_of(s)
         return s
 
 
 def _plan_of(s: Segment) -> np.ndarray:
+    """The attitude the mind predicted, tick by tick: the last FEET's (a walk) or POSE key's (a trick)."""
     plan = np.full((s.n, 2), np.nan)
     last = None
     for i in range(s.n):
         f = s.feet.get(s.k0 + i)
         if f is not None:
-            last = f
+            last = (f.pitch / A16, f.roll / A16)
+        k = s.keys.get(s.k0 + i)
+        if k is not None:
+            last = (k.pitch, k.roll)
         if last is not None:
-            plan[i] = (last.pitch / A16, last.roll / A16)
+            plan[i] = last
     return plan
 
 
@@ -175,15 +197,33 @@ def _patterns(marks) -> str:
     return "+".join(out) or "?"
 
 
-def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50) -> list[Segment]:
+def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool = False) -> list[Segment]:
+    """The streamed runs of a boot as segments: the walks and the self-measurement (four feet a tick); with
+    tricks, the trick runs too (a POSE per keyframe, every leg as joint angles: the original firmware's tricks,
+    the rear-up), each with the attitude the engine predicted at its keys."""
+    from kilo.vbody.pose import key_of
     out = []
     for run in s.runs:
+        is_trick = run.kind == "trick"
+        if is_trick and not tricks:
+            continue
         lo, hi = flight.span_of(s, run)
         feet: dict[int, Feet] = {}
+        keys: dict[int, Any] = {}
         tel: dict[int, Any] = {}
         last = None
         for f in s.frames:
             if f.msg is None or not lo <= f.t_us <= hi:
+                continue
+            if is_trick:
+                if f.direction == "tx" and isinstance(f.msg, P.Pose) and (f.msg.flags & 0xF) == 0xF:
+                    last = f.msg.tick if last is None else last
+                    k = W._unwrap(f.msg.tick, last)
+                    keys[k] = key_of(f.msg, k)  # the last one sent for a tick plays
+                elif f.direction == "rx" and isinstance(f.msg, P.Telemetry):
+                    last = f.msg.tick if last is None else last
+                    last = W._unwrap(f.msg.tick, last)
+                    tel[last] = f.msg
                 continue
             fm = proto2.feet_of(f.msg) if f.direction == "tx" else None
             if fm is not None and None not in fm[0]:  # a tick of a walk (FEET, or POSE with four feet)
@@ -196,9 +236,14 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50) -> list[Segmen
                 last = W._unwrap(f.msg.tick, last)
                 tel[last] = f.msg
         gait = [k for k, t in tel.items() if t.mode == P.Mode.STREAM]
-        if not feet or len([k for k in gait if k in feet]) < min_ticks:
+        if is_trick:
+            if not keys or not gait or len([k for k in gait if k >= min(keys)]) < min_ticks:
+                continue
+            k0, k1 = min(min(keys), min(gait)), max(gait)  # from the play's first tick: the first move too
+        elif not feet or len([k for k in gait if k in feet]) < min_ticks:
             continue
-        k0, k1 = min(feet), max(gait)
+        else:
+            k0, k1 = min(feet), max(gait)
         n = k1 - k0 + 1
         meas = np.full((n, 2), np.nan)
         corr = np.zeros((n, 2))
@@ -213,15 +258,20 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50) -> list[Segmen
         begin = run.begin_us if run.begin_us is not None else lo
         end = run.end_us if run.end_us is not None else hi
         marks = [m for m in s.marks if begin <= m.t_us <= end]
-        what = "measure" if any(m.word == "measure" for m in marks) else _patterns(marks)
-        seg = Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, feet, meas, corr)
+        if is_trick:
+            name = next((m.fields.get("trick") for m in marks if m.word == "trick" and m.fields.get("trick")), "?")
+            what = f"trick:{name}"
+        else:
+            what = "measure" if any(m.word == "measure" for m in marks) else _patterns(marks)
+        seg = Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, feet, meas, corr, keys=keys)
         seg.plan = _plan_of(seg)
         out.append(seg)
     return out
 
 
-def load_segments(paths=None) -> list[Segment]:
-    """Every segment of the recordings (default: ~/kilo-logs), or of JSON files written by ``save_segments``."""
+def load_segments(paths=None, tricks: bool = False) -> list[Segment]:
+    """Every segment of the recordings (default: ~/kilo-logs), or of JSON files written by ``save_segments``;
+    with tricks, the trick runs of the recordings too (segments_of)."""
     paths = list(paths) if paths else default_files()
     js = [p for p in paths if str(p).endswith(".json")]
     out = []
@@ -231,7 +281,7 @@ def load_segments(paths=None) -> list[Segment]:
     rec = [p for p in paths if not str(p).endswith(".json")]
     if rec:
         for boot, s in boots(rec).items():
-            out += segments_of(boot, s)
+            out += segments_of(boot, s, tricks=tricks)
     return [s for s in out if s.boot not in EXCLUDE_BOOTS]
 
 
@@ -252,14 +302,15 @@ class Judge:
     inset_mm: float = 0.0        # how far inside three feet the mass must be before they hold it
     line_lag_ms: float = 55.0    # RockingPhysics' support lag
     legs_give: bool = True       # the legs give as the model says (sag_deg_per_kg_cm, servo_give)
+    sway: bool = True            # the body sways on its feet as the model says (sway_*)
 
     def make(self, model: BodyModel, **kw):
         from kilo.vbody.physics import Physics
         from kilo.vbody.rocking import RockingPhysics
         if self.physics == "physics":
-            return Physics(model, inset_mm=self.inset_mm, legs_give=self.legs_give, **kw)
+            return Physics(model, inset_mm=self.inset_mm, legs_give=self.legs_give, sway=self.sway, **kw)
         return RockingPhysics(model, inset_mm=self.inset_mm, line_lag_ms=self.line_lag_ms, legs_give=self.legs_give,
-                              **kw)
+                              sway=self.sway, **kw)
 
 
 def replay(seg: Segment, model: BodyModel, judge: Judge = Judge()) -> np.ndarray:
@@ -276,8 +327,15 @@ def replay(seg: Segment, model: BodyModel, judge: Judge = Judge()) -> np.ndarray
     g._balance = lambda *a, **k: g.corr.__setitem__(slice(None), rec)
     out = np.empty((seg.n, 2))
     ph = g.physics
+    # a trick's keys go to the player as the mind sends them: each once the one before it is due (the first at
+    # the start), so the player moves toward it from where the joints are, arriving on its tick
+    tkeys = [seg.keys[t] for t in sorted(seg.keys)]
+    nk = 0
     for i in range(seg.n):
         k = seg.k0 + i
+        while nk < len(tkeys) and (nk == 0 or tkeys[nk - 1].tick <= k):
+            g.queue.append(tkeys[nk].copy())
+            nk += 1
         f = seg.feet.get(k)
         if f is not None:
             g.queue.append(Key(k, 0, f.support, list(f.x_mm), list(f.z_mm), pitch=f.pitch / 16.0, roll=f.roll / 16.0))
@@ -341,6 +399,11 @@ PARAMS = {
     "lag": (5.0, "every servo's dead time (ms)"),
     "tau": (5.0, "every servo's time constant (ms)"),
     "sag": (0.5, "every leg servo's give (deg per kg cm)"),
+    "twist": (0.2, "LF and RB legs longer than RF and LB (mm in all: +t/2 and -t/2, leg_dz_mm)"),
+    "sway_p_hz": (1.0, "the body's sway nose up and down: natural frequency (Hz; 0: none)"),
+    "sway_p_damp": (0.1, "...its damping ratio (1: no overshoot)"),
+    "sway_r_hz": (0.5, "the body's sway side to side: natural frequency (Hz; 0: none)"),
+    "sway_r_damp": (0.1, "...its damping ratio"),
     "inset": (0.5, "the judge: mm inside three feet before they hold the weight"),
     "line_lag": (10.0, "the judge: the feet on the ground lag the plan this much more than the swing (ms)"),
 }
@@ -357,9 +420,12 @@ def values_of(model: BodyModel, judge: Judge) -> dict[str, float]:
     v = {"com_x": model.com_dx_mm, "com_y": model.com_dy_mm, "com_z": model.com_dz_mm, "length": model.length_mm,
          "track": model.track_mm, "imu_pitch": model.imu_pitch_deg, "imu_roll": model.imu_roll_deg,
          "lag": model.servo_lag_ms, "tau": model.servo_tau_ms, "sag": model.sag_deg_per_kg_cm,
-         "inset": judge.inset_mm, "line_lag": judge.line_lag_ms}
+         "sway_p_hz": model.sway_pitch_hz, "sway_p_damp": model.sway_pitch_damp, "sway_r_hz": model.sway_roll_hz,
+         "sway_r_damp": model.sway_roll_damp, "inset": judge.inset_mm, "line_lag": judge.line_lag_ms}
+    dz = model.leg_dz_mm
+    v["twist"] = (dz[0] + dz[2] - dz[1] - dz[3]) / 2
     for leg, i in LEG_IDX.items():
-        v[f"dz_{leg}"] = model.leg_dz_mm[i]
+        v[f"dz_{leg}"] = dz[i]
         v[f"give_{leg}"] = (model.servo_give[SHOULDER[i]] + model.servo_give[KNEE[i]]) / 2
         v[f"lag_{leg}"] = (model.servo_lag_d_ms[SHOULDER[i]] + model.servo_lag_d_ms[KNEE[i]]) / 2
     return v
@@ -370,11 +436,16 @@ def with_values(model: BodyModel, judge: Judge, v: dict[str, float]) -> tuple[Bo
     kw: dict[str, Any] = {}
     simple = {"com_x": "com_dx_mm", "com_y": "com_dy_mm", "com_z": "com_dz_mm", "length": "length_mm",
               "track": "track_mm", "imu_pitch": "imu_pitch_deg", "imu_roll": "imu_roll_deg", "lag": "servo_lag_ms",
-              "tau": "servo_tau_ms", "sag": "sag_deg_per_kg_cm"}
+              "tau": "servo_tau_ms", "sag": "sag_deg_per_kg_cm", "sway_p_hz": "sway_pitch_hz",
+              "sway_p_damp": "sway_pitch_damp", "sway_r_hz": "sway_roll_hz", "sway_r_damp": "sway_roll_damp"}
     for k, f in simple.items():
         if k in v:
             kw[f] = float(v[k])
     dz, give, lag = list(model.leg_dz_mm), list(model.servo_give), list(model.servo_lag_d_ms)
+    if "twist" in v:  # the twist part of the legs' lengths set, the rest kept
+        t0 = (dz[0] + dz[2] - dz[1] - dz[3]) / 2
+        d = (float(v["twist"]) - t0) / 2
+        dz = [dz[0] + d, dz[1] - d, dz[2] + d, dz[3] - d]
     for leg, i in LEG_IDX.items():
         if f"dz_{leg}" in v:
             dz[i] = float(v[f"dz_{leg}"])
@@ -461,6 +532,7 @@ def weighted_residuals(segs: list[Segment], preds: list[np.ndarray]) -> np.ndarr
 # ---- the fit --------------------------------------------------------------------------------------------
 # Where a number may go (outside: not physical, or the judge would not run)
 BOUNDS = {"inset": (0.0, 20.0), "sag": (0.0, 10.0), "lag": (20.0, 200.0), "tau": (10.0, 300.0),
+          "sway_p_hz": (1.0, 20.0), "sway_r_hz": (1.0, 20.0), "sway_p_damp": (0.05, 2.0), "sway_r_damp": (0.05, 2.0),
           "line_lag": (0.0, 200.0), **{f"give_{leg}": (0.2, 5.0) for leg in LEG_IDX}}
 
 

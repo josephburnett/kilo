@@ -74,6 +74,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   sound_.set_volume(cfg.sound_volume);
   sound_.set_enabled(cfg.sound);
   host_.attach_sound(sound_);
+  host_.attach_tricks(*this);
   if (cfg.random != nullptr) host_.set_keys(cfg.authorized_keys, cfg.authorized_key_count, *cfg.random);
   runner_.set_clock(seconds, this);
   runner_.set_percept_source(&body_);
@@ -234,6 +235,7 @@ void Mind::poll() {
   }
   if (cfg_.remote) remote_.poll();
   lap("the remote");
+  body_.poll();  // a trick the tree asked for that the engine makes (engine/skill.h)
   if (behaviour_on_) runner_.poll((double)clock_.now_us() / 1e6);
   lap("the behaviour runner");
   {
@@ -617,7 +619,7 @@ void Mind::ir_key(const kilo_event_t& e) {
     remote_.perform(*key, arg);
     return;
   }
-  if (key->kind == remote::Kind::Ignore) {  // rows 1-3
+  if (key->kind == remote::Kind::Ignore) {  // C1 (A1 unless switched on)
     logf(log_, LogLevel::Info, "remote %s: ignored (no action on this key)", text);
     metrics_.keys_no_action++;
     return;
@@ -625,16 +627,6 @@ void Mind::ir_key(const kilo_event_t& e) {
   if (host_controls()) {
     logf(log_, LogLevel::Info, "remote %s: ignored (a laptop client holds the body)", text);
     metrics_.keys_laptop++;
-    return;
-  }
-  if (key->kind == remote::Kind::Sound) {  // B2: a sound moves nothing, so it goes at once, past the remote's queue
-    static const char* const kResult[] = {"ok", "queued", "unknown", "off", "no sounds in this image", "asleep"};
-    char why[16];
-    format(why, sizeof why, "key:%s", key->grid);
-    uint8_t r = sound_.request(key->name, why);
-    logf(log_, LogLevel::Info, "remote %s: %s %s", text, key->name, r < 6 ? kResult[r] : "?");
-    metrics_.keys_acted++;
-    recorder_.key(text);
     return;
   }
   char guard_why[112];
@@ -846,6 +838,17 @@ bool Mind::forward_key(const remote::Key& key) const {
   if (key.kind == remote::Kind::Gait || b7) return !moving || !straight || remote_.level() > 0;
   if (key.kind == remote::Kind::Turn) return moving && straight && remote_.level() > 0;
   return false;
+}
+
+// TRICK over the host channel: one of the original firmware's tricks, through the remote as a row 2-3 key
+// (remote.h: made from the model, played, logged and recorded the same), the risky ones too.
+const char* Mind::laptop_trick(const char* name) {
+  if (!cfg_.remote) return "the remote is off in this build (the tricks go through it)";
+  if (host_controls()) return "a laptop client holds the body";
+  if (engine::find_skill(name) < 0) return "no such trick (docs/tricks.md)";
+  if (!remote_.laptop_trick(name)) return "the remote's queue is full";
+  recorder_.key("laptop trick");
+  return nullptr;
 }
 
 const char* Mind::cal_refusal() {
@@ -1075,12 +1078,39 @@ bool Mind::Body::look(double pan, double tilt) {
 
 uint32_t Mind::Body::play(const char* trick) {
   const tricks::Trick* t = tricks::find_trick(trick);
-  if (t == nullptr) return 0;
+  if (t != nullptr) {
+    m_.percepts_.notify_self_motion(seconds(&m_), kTrickMoveS);
+    return m_.player_.start(*t);
+  }
+  // one of the original's (engine/skill.h): from the posture the tree holds, made a slice a pass
+  uint8_t at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+  engine::PlanState s = skills_.ask(model_, trick, engine::Use::Random, at);
+  if (s == engine::PlanState::Failed) {
+    logf(m_.log_, LogLevel::Warn, "behaviour: trick %s not played: %s", trick, skills_.why());
+    return 0;
+  }
   m_.percepts_.notify_self_motion(seconds(&m_), kTrickMoveS);
-  return m_.player_.start(*t);
+  making_ = kMadeHandle | ++seq_;
+  poll();
+  return making_ != 0 ? making_ : made_for_;
+}
+
+void Mind::Body::poll() {
+  if (making_ == 0) return;
+  engine::PlanState s = skills_.state() == engine::PlanState::Planning ? skills_.plan(model_, engine::slice_left())
+                                                                          : skills_.state();
+  if (s == engine::PlanState::Planning) return;
+  uint32_t h = making_;
+  making_ = 0;
+  play_ = s == engine::PlanState::Ready ? m_.player_.start(skills_.trick()) : 0;
+  if (play_ != 0) made_for_ = h;
+  else failed_ = h;
 }
 
 behaviour::Status Mind::Body::play_status(uint32_t handle) {
+  if (handle != 0 && handle == making_) return behaviour::Status::Running;
+  if (handle != 0 && handle == failed_) return behaviour::Status::Failure;
+  handle = real(handle);
   const tricks::PlayResult& r = m_.player_.result();
   if (r.play != handle) return behaviour::Status::Failure;  // another play took the player
   if (r.state == tricks::PlayState::Running) return behaviour::Status::Running;
@@ -1089,6 +1119,11 @@ behaviour::Status Mind::Body::play_status(uint32_t handle) {
 }
 
 void Mind::Body::play_cancel(uint32_t handle) {
+  if (handle != 0 && handle == making_) {  // not made yet: never played
+    making_ = 0;
+    return;
+  }
+  handle = real(handle);
   if (m_.player_.result().play == handle) m_.player_.cancel();
 }
 

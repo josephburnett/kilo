@@ -154,9 +154,9 @@ def _note(acc: dict, j: int, a: float, by: str) -> None:
 
 
 # The remote's speed levels (x the gait's spec speed) and steer levels: kernel/mind/remote/remote.cpp
-# kSpeedFactors (the walk and the crawl, three levels each way), kTrotSpeedFactors, kSteerLevels; the trot backward only to -3 (kTrotBackSteps) and
-# steering one level at +4 and +5 (kTrotLongFrom, kTrotFastSteerSteps).
-SPEED_FACTORS = (0.4, 0.7, 1.0)
+# kWalkSpeedFactors, kCrawlSpeedFactors (five levels each way), kTrotSpeedFactors, kSteerLevels; the trot backward
+# only to -3 (kTrotBackSteps) and steering one level at +4 and +5 (kTrotLongFrom, kTrotFastSteerSteps).
+SPEED_FACTORS = {"walk": (0.4, 0.6, 0.8, 1.0, 1.1), "crawl": (0.4, 0.6, 0.8, 1.0, 1.15)}
 # each gait's default speed (kernel/mind/engine/gait.cpp: the crawl's, its stride over its stance)
 DEFAULT_SPEED = {"walk": 58.0, "trot": 144.0, "crawl": 50.0 / ((127.5 - 15) * 0.02)}
 TROT_SPEED_FACTORS = (0.4, 0.7, 1.0, 1.25, 1.4)
@@ -165,7 +165,7 @@ STEER_LEVELS = (0.25, 0.5, 1.0)
 
 def _gait_cases():
     for gait in ("walk", "trot", "crawl"):
-        for lv, f in enumerate(TROT_SPEED_FACTORS if gait == "trot" else SPEED_FACTORS, start=1):
+        for lv, f in enumerate(TROT_SPEED_FACTORS if gait == "trot" else SPEED_FACTORS[gait], start=1):
             trot_long = gait == "trot" and lv >= 4
             steers = STEER_LEVELS[:1] if trot_long else STEER_LEVELS
             yield gait, "forward", f, 0.0, f"{gait} +{lv}"
@@ -213,6 +213,15 @@ def compute_asked(ticks: int = 200) -> dict[str, dict[int, Asked]]:
             for j, a in enumerate(fr.angles):
                 if a is not None and j in LIMITS:
                     _note(acc, j, float(a), name)
+    # the original's tricks the engine plays (docs/tricks.md): their rows as written, in the joint limits
+    from kilo.tricks import legacy
+    skills = legacy.parse_file()
+    for name, token in library.ENGINE_SKILLS.items():
+        s = skills[token]
+        for k in range(len(s.frames)):
+            for j, a in enumerate(s.angles(k)):
+                if a is not None and j in LIMITS:
+                    _note(acc, j, float(a), name)
     return {c: {j: Asked(round(float(v[0]), 1), round(float(v[1]), 1), v[2], v[3]) for j, v in sorted(a.items())}
             for c, a in cats.items()}
 
@@ -234,27 +243,27 @@ ASKED: dict[str, dict[int, Asked]] = {
         15: Asked(-30.0, 45.0, 'STAND', 'REST'),
     },
     'gaits': {
-        8: Asked(-1.4, 69.1, 'crawl -3', 'crawl +3'),
-        9: Asked(-3.8, 70.3, 'walk -3 steer 0.25', 'crawl -3'),
-        10: Asked(-71.7, -3.4, 'crawl -3', 'walk -3 steer 0.25'),
-        11: Asked(-73.1, -2.9, 'crawl -2', 'crawl -3'),
-        12: Asked(-21.3, 41.8, 'crawl +3', 'walk -3'),
-        13: Asked(-20.9, 46.7, 'crawl +1 steer 1', 'walk -2 steer 1'),
-        14: Asked(-36.9, 23.9, 'walk -3 steer 0.25', 'crawl +1 steer 0.25'),
-        15: Asked(-33.1, 24.6, 'trot +5 steer -0.25', 'crawl +3 steer -1'),
+        8: Asked(3.8, 71.6, 'crawl turn 5', 'crawl +5'),
+        9: Asked(-4.2, 67.3, 'crawl -3 steer 1', 'crawl +2 steer 0.5'),
+        10: Asked(-76.3, -5.5, 'crawl -5', 'trot +5 steer 0.25'),
+        11: Asked(-71.1, -5.2, 'crawl +4', 'crawl +3 steer -1'),
+        12: Asked(-22.4, 34.2, 'crawl -2 steer 0.25', 'walk -5'),
+        13: Asked(-23.4, 33.5, 'crawl -5', 'walk +5'),
+        14: Asked(-35.1, 24.2, 'walk -4 steer 0.25', 'crawl +2'),
+        15: Asked(-33.1, 25.2, 'trot +5 steer -0.25', 'crawl +5 steer -1'),
     },
     'tricks': {
-        0: Asked(-45.0, 95.0, 'wash_face', 'wash_face'),
+        0: Asked(-84.0, 95.0, 'play_dead', 'wash_face'),
         1: Asked(-80.0, 45.0, 'rest', 'stretch'),
-        2: Asked(-86.0, 70.0, 'hi', 'check_around'),
-        8: Asked(-87.0, 80.0, 'wash_face', 'wash_face'),
-        9: Asked(-75.0, 80.0, 'stretch', 'butt_up'),
+        2: Asked(-98.0, 120.0, 'angry', 'cheers'),
+        8: Asked(-99.0, 80.0, 'cheers', 'wash_face'),
+        9: Asked(-75.0, 80.0, 'stretch', 'handstand'),
         10: Asked(-80.0, 95.0, 'sit', 'push_up'),
         11: Asked(-80.0, 95.0, 'sit', 'push_up'),
-        12: Asked(-60.0, 85.0, 'butt_up', 'wash_face'),
-        13: Asked(-60.0, 82.0, 'butt_up', 'wash_face'),
-        14: Asked(-75.0, 60.0, 'push_up', 'hi'),
-        15: Asked(-75.0, 45.0, 'push_up', 'sit'),
+        12: Asked(-60.0, 108.0, 'handstand', 'boxing'),
+        13: Asked(-60.0, 108.0, 'angry', 'boxing'),
+        14: Asked(-92.0, 60.0, 'handstand', 'hi'),
+        15: Asked(-92.0, 60.0, 'handstand', 'play_dead'),
     },
 }
 

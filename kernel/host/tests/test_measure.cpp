@@ -66,16 +66,18 @@ void test_vectors(const char* path) {
         }
       }
       uint32_t tick;
-      int step, first, x[4], z[4], sup;
+      int step, first, x[4], z[4], sup, h[3];
       double p, r;
-      ss >> tick >> step >> first >> x[0] >> x[1] >> x[2] >> x[3] >> z[0] >> z[1] >> z[2] >> z[3] >> p >> r >> sup;
+      ss >> tick >> step >> first >> x[0] >> x[1] >> x[2] >> x[3] >> z[0] >> z[1] >> z[2] >> z[3] >> p >> r >> sup >>
+          h[0] >> h[1] >> h[2];
       Pose pose;
       bool f = false;
       bool ok = s.next(&pose, &f);
       CHECKF(ok, "tick %u: the script ended early", tick);
       if (!ok) return;
-      bool same = (int)f == first && s.step_index() == step;
+      bool same = (int)f == first && s.step_index() == step && pose.has_head == (h[0] != -999);
       for (int k = 0; k < 4; k++) same = same && pose.x[k] == x[k] && pose.z[k] == z[k];
+      for (int k = 0; k < 3; k++) same = same && (!pose.has_head || pose.head[k] == h[k]);
       CHECKF(same, "tick %u: step %d/%d first %d/%d x %d %d %d %d (want %d %d %d %d) z %d %d %d %d", tick,
              s.step_index(), step, (int)f, first, pose.x[0], pose.x[1], pose.x[2], pose.x[3], x[0], x[1], x[2], x[3],
              pose.z[0], pose.z[1], pose.z[2], pose.z[3]);
@@ -102,7 +104,7 @@ void test_vectors(const char* path) {
     }
   }
   std::printf("measure vectors (%s): %ld runs, %ld ticks, rest within %.4f deg\n", path, runs, ticks, worst);
-  CHECK(runs == 2 && ticks > 7500);
+  CHECK(runs == 2 && ticks > 11500);
 }
 
 // ---- the poses' safety ------------------------------------------------------------------------------
@@ -157,7 +159,7 @@ void test_safety() {
   std::printf("measure poses: %u ticks (%.1f s), x %d..%d z %d..%d mm, reach margin %.1f mm, the mass %.1f mm inside "
               "the feet at least, tilt at most %.1f deg (the mass anywhere in its bands)\n",
               n, n * 0.02, xmin, xmax, zmin, zmax, (double)reach_margin, (double)min_four, (double)max_tilt);
-  CHECK(n == max_ticks() && n * 20 <= 95000);
+  CHECK(n == max_ticks() && n * 20 <= 130000);
   CHECK(xmin >= -60 && xmax <= 60 && zmin >= 30 && zmax <= 95);  // FEET's ranges
   CHECK(reach_margin >= 0.5);
   CHECK(min_four >= 10);       // inside the four feet with 10 mm to spare, the mass anywhere in its bands
@@ -260,18 +262,18 @@ void test_full_run() {
   r.measure_keys();
   CHECKF(r.measuring(), "not measuring");
   CHECK(r.ring_has("remote C5 (0x90, calibration posture): posture calib (C5 again: measure himself)"));
-  CHECK(r.ring_has("remote C5 (0x90, calibration posture): standing, measuring (about 80 s; any key stops it)"));
+  CHECK(r.ring_has("remote C5 (0x90, calibration posture): standing, measuring (about 2 minutes; any key stops it)"));
   r.run_ms(1000);
   const Goal* b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 0);  // the balance off while it measures
   CHECK(r.goal(KILO_MSG_SET_POSTURE) == nullptr && r.body.mode == KILO_MODE_STREAM);
-  for (int i = 0; i < 1100 && r.measuring(); i++) r.run_ms(100);
-  CHECKF(!r.measuring(), "still measuring after 110 s");
+  for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
+  CHECKF(!r.measuring(), "still measuring after 150 s");
   // the body did what the model said: every sweep tipped where the model has its crossing, and ended early
   uint32_t ticks = r.mind.measure().script().tick();
   CHECKF(r.mind.measure().ended_ok() && r.mind.measure().tips() == 8, "%s, %u tips", r.mind.measure().ended(),
          r.mind.measure().tips());
-  CHECKF(ticks < max_ticks() - 500 && ticks * 20 <= 80000, "%u ticks of %u", ticks, max_ticks());
+  CHECKF(ticks < max_ticks() - 500 && ticks * 20 <= 120000, "%u ticks of %u", ticks, max_ticks());
   std::printf("measure: a run on a body that does what the model says: %u ticks (%.1f s), 8 tips\n", ticks,
               ticks * 0.02);
   // the stream: every script tick sent once, in order, 50 Hz TELEMETRY asked for and put back
@@ -304,17 +306,17 @@ void test_full_run() {
   CHECK(r.marked("measure id=1 format=1") && r.marked("model com_x=") && r.marked("step i=0 exp=level phase=level t=0") &&
         r.marked("step i=") && r.marked("end reason=DONE"));
   // the header says which script and its tip rule; each sweep left its two baselines and its tip
-  bool script2 = false;
+  bool script3 = false;
   int bases = 0, tip_lines = 0;
   for (const std::string& m : r.marks()) {
     if (m.compare(0, 8, "measure ") == 0)
-      script2 = m.find(" script=2 ") != std::string::npos && m.find(" tip_rise_c=150 ") != std::string::npos &&
+      script3 = m.find(" script=3 ") != std::string::npos && m.find(" tip_rise_c=150 ") != std::string::npos &&
                 m.find(" tip_jump_c=100 tip_jump_t=8 tip_base_t=10 tip_up_pct=60 ") != std::string::npos &&
                 m.find(" battery_mv=") != std::string::npos;
     bases += m.compare(0, 9, "base exp=") == 0;
     tip_lines += m.compare(0, 8, "tip exp=") == 0 && m.find(" how=tip ") != std::string::npos;
   }
-  CHECKF(script2 && bases == 8 && tip_lines == 8, "script2 %d, %d base lines, %d tip lines", (int)script2, bases,
+  CHECKF(script3 && bases == 8 && tip_lines == 8, "script3 %d, %d base lines, %d tip lines", (int)script3, bases,
          tip_lines);
   int steps = 0;
   for (const std::string& m : r.marks()) steps += m.compare(0, 5, "step ") == 0;
@@ -335,9 +337,9 @@ void test_stops() {
       {0xE2, "remote C7 (0xE2, freeze): frozen (measurement stopped: standing)", KILO_POSTURE_STAND},
       {0x68, "remote A4 (0x68, trot): measurement stopped: standing (only B6, A7 and C7 act after it)",
        KILO_POSTURE_STAND},
-      {0x18, "remote B3 (0x18, none): measurement stopped: standing (only B6, A7 and C7 act after it)",
+      {0x52, "remote C1 (0x52, none): measurement stopped: standing (only B6, A7 and C7 act after it)",
        KILO_POSTURE_STAND},  // a key that does nothing else stops it too
-      {0x38, "remote B2 (0x38, meow): measurement stopped: standing (only B6, A7 and C7 act after it)",
+      {0x38, "remote B2 (0x38, kick): measurement stopped: standing (only B6, A7 and C7 act after it)",
        KILO_POSTURE_STAND},
   };
   for (const Case& c : cases) {
@@ -470,7 +472,7 @@ void test_tip() {
     if (s.exp > e) q.body.pitch = q.body.roll = 0;
   };
   r.measure_keys();
-  for (int i = 0; i < 1100 && r.measuring(); i++) r.run_ms(100);
+  for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
   CHECK(!r.measuring() && r.mind.measure().ended_ok() && r.mind.measure().tips() == 1);
   CHECK(r.marked("tip exp=edge_lf") && r.marked("base exp=edge_lf settle_p=0.00 settle_r=0.00 lifted_p=0.00"));
   CHECKF(r.mind.measure().script().tick() < max_ticks() - 100, "%u of %u ticks", r.mind.measure().script().tick(),
@@ -508,7 +510,7 @@ void test_lean_is_not_a_tip() {
       q.body.roll = (int16_t)std::lround(deg * 70 / 79.18 * 16);
     };
     r.measure_keys();
-    for (int i = 0; i < 1100 && r.measuring(); i++) r.run_ms(100);
+    for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
     CHECK(!r.measuring() && r.mind.measure().ended_ok());
     CHECK(r.marked("base exp=edge_lf settle_p=0.00 settle_r=0.00 lifted_p=0.8"));
     if (jump) {

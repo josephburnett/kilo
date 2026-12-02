@@ -55,8 +55,9 @@ degrees a second went straight within half a degree a second. Design:
    line, or turned left or right (roughly how much: a little, about
    10 degrees, more).
 7. Carry him back to the start, line him up again, and do it once more
-   at the top speed: **C4**, then **B7** twice (he is at the top after a
-   second or two), 2 m, **B6**, note the same two things.
+   at the top speed: **C4**, then **B7** once (C4 starts at level 4 of 5,
+   B7 takes him to 5 in a second or two), 2 m, **B6**, note the same two
+   things.
 8. If you like: once more at the default speed, and after about 1 m press
    **C6** once (steer right): he bends right; a few seconds later press
    **A6** once (back to no steer): from then on he should walk straight

@@ -284,6 +284,7 @@ void test_trick_runs() {
   // 1. A1: the rear-up (made by the engine a slice a pass) plays and ends DONE
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.run_ms(200);
+  for (int i = 0; i < 500 && !r.mind.player().playing(); i++) r.run_ms(4);  // (the model's prediction first)
   CHECK(r.mind.player().playing() && rec.in_run());
   r.run_ms(400);  // still in the look and the crouch: the path watch starts when the paws fold
   r.body.skip_ticks(1000);  // the rest of the trick at once: its last key reached
@@ -303,8 +304,11 @@ void test_trick_runs() {
          "%s", t ? t->payload.c_str() : "none");
   const Rec* fr = mark(rs, "frames");
   const tricks::Trick* trick = r.mind.player().trick();  // the engine's
-  CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0 &&
-        fr->payload.find(" loop=") != std::string::npos);
+  CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0);
+  // the holds and the loop on a line of their own (a MARK holds 255 B; a trick has up to kMaxFrames)
+  bool holds = false;
+  for (const Rec& x : rs) holds = holds || (x.payload.find("frames hold=") == 0 && x.payload.find(" loop=") != std::string::npos);
+  CHECK(holds);
   const Rec* play = mark(rs, "play");
   const Rec* end = mark(rs, "end");
   CHECK(play != nullptr && play->payload == "play speed=64" && play->t_us == r.mind.player().played_at_us());
@@ -368,7 +372,7 @@ void stats_lines(Mind& m) {
 }
 
 // The rear-up from the remote (KILO_REAR_UP=1, engine/rear.h): its run is labelled "trick=rear_up" and
-// carries the path the model predicts (MARKs "path names=..", "path predicted=.. band=.."), which the
+// carries the path the model predicts (MARKs "path names=..", "path predicted=..", "path band=.."), which the
 // laptop's analysis reads against the measured pitch. The battery at rest decides the refusal: a sag
 // right after a walk does not refuse it.
 void test_rear_up_run() {
@@ -399,7 +403,7 @@ void test_rear_up_run() {
   r.run_ms(4000);
   std::vector<Rec> rs = r.records();
   CHECK(has_mark(rs, "trick id=1 format=2 trick=rear_up tid="));
-  CHECK(has_mark(rs, "path names=look,crouch,back,paw_l,paws,rise1"));
+  CHECK(has_mark(rs, "path names=look,crouch,tall,up,"));
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
   CHECK(has_mark(rs, " band=100") && has_mark(rs, "end reason=STOPPED"));
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());

@@ -34,9 +34,10 @@ uint32_t key_ticks(const Trick& t, uint8_t speed, std::vector<TrickKey>* out = n
 }
 
 void test_library_matches_python() {
-  // the 13 first-version tricks and the random mode's 5 (the stretch, the pee and, standing, the face wash are the
-  // engine's: engine/stretch.h, engine/pee.h, engine/paw.h; so is the rear-up, engine/rear.h)
-  CHECK(kLibrarySize == 18);
+  // the 13 first-version tricks less those the engine plays now (engine/skill.h) and the random mode's (the
+  // stretch, the pee and, standing, the face wash are the engine's: engine/stretch.h, engine/pee.h, engine/paw.h;
+  // so is the rear-up, engine/rear.h)
+  CHECK(kLibrarySize == 12);
   for (uint32_t i = 0; i < kLibrarySize; i++) {
     const Trick& t = kLibrary[i];
     const char* p = trick_problem(t);
@@ -121,7 +122,7 @@ void test_timing() {
   bad.joint_mask = 0;
   CHECK(trick_problem(bad) != nullptr);
   bad = t;
-  bad.n_frames = 25;
+  bad.n_frames = kMaxFrames + 1;
   CHECK(trick_problem(bad) != nullptr);
   bad = t;
   bad.joint_mask = 0x0001;  // the legs not driven
@@ -197,7 +198,7 @@ struct Rig : LinkListener {
 
 void test_plays_through_the_stream_to_done() {
   Rig r;
-  const Trick* hi = find_trick("hi");
+  const Trick* hi = find_trick("wash_face");
   uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
   r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
   r.run_ms(40);
@@ -242,7 +243,7 @@ void test_plays_through_the_stream_to_done() {
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr && r.body.mode == KILO_MODE_IDLE);
   uint32_t ms = r.player.result().elapsed_ms;
   CHECKF(ms + 40 >= total * 20 && ms <= total * 20 + 120, "elapsed %u ms for %u ticks", ms, total);
-  CHECK(r.log.has("trick hi: DONE after"));
+  CHECK(r.log.has("trick wash_face: DONE after"));
   // again, mirrored and faster: legs L/R, pan negated, phases at 1.5x
   r.body.sent.clear();
   CHECK(r.player.start(*hi, true, 96) == 2);
@@ -272,7 +273,7 @@ void test_stop_and_endings() {
   r.run_ms(200);
   CHECK(r.keys().size() == n);  // no key after the stop
   // a fall: FELL, no posture (the reflex holds the joints)
-  r.player.start(*find_trick("hi"));
+  r.player.start(*find_trick("wash_face"));
   r.run_ms(200);
   size_t np = r.postures().size();
   r.body.mode = KILO_MODE_FALLEN;
@@ -282,13 +283,13 @@ void test_stop_and_endings() {
         r.postures().size() == np);
   r.body.mode = KILO_MODE_IDLE;
   // someone else's posture ended the stream: PREEMPTED
-  r.player.start(*find_trick("hi"));
+  r.player.start(*find_trick("wash_face"));
   r.run_ms(200);
   r.body.event(KILO_EVENT_STREAM_STOPPED, 0);
   r.run_ms(40);
   CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kPreempted);
   // POSE refused: Failed with the reason
-  r.player.start(*find_trick("hi"));
+  r.player.start(*find_trick("wash_face"));
   r.run_ms(200);
   r.body.event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_LOW_BATT));
   r.run_ms(40);

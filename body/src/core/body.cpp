@@ -357,7 +357,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   bool ik = on || p == POSTURE_STANCE;
   if (ik) stream_joints(f, b.bal.ax[BAL_ROLL].corr, b.bal.ax[BAL_PITCH].corr, j);
   // Steps 5-6: owners, crossfade, layers, limits, slew, counts.
-  arbiter_run(b.arb, b.cfg->img.cal, counts, geo ? 0 : &b.bal, ik ? j : 0, on);
+  arbiter_run(b.arb, b.cfg->img.cal, counts, geo ? 0 : &b.bal, ik ? j : 0, on, &b.ev, b.tick, b.epoch);
   if (ik) b.arb.limited |= f.ik_cut;
 }
 

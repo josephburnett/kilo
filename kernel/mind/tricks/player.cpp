@@ -326,8 +326,15 @@ bool TrickPlayer::begin(uint64_t now) {
   epoch_ = link_.state().epoch;
   seen_telemetry_ = link_.state().telemetry_count;
   step_ = Step::Playing;
-  if (result_.predicted) watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide);
-  else watch_.reset(*trick_, speed_);
+  if (trick_->track_roll_a16 != nullptr) {  // a skill's own roll path (engine/skill.h), mirrored as it plays
+    for (uint8_t f = 0; f < trick_->n_frames && f < kMaxFrames; f++)
+      own_roll_[f] = mirror_ ? (int16_t)-trick_->track_roll_a16[f] : trick_->track_roll_a16[f];
+    watch_.reset(*trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr);
+  } else if (result_.predicted) {
+    watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide);
+  } else {
+    watch_.reset(*trick_, speed_);
+  }
   logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s), from body tick %u", trick_->name,
        result_.trick_id, speed_, mirror_ ? ", mirrored" : "", (unsigned)(base_ & 0xFFFF));
   return true;
@@ -345,6 +352,13 @@ void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
   char a[12], b[12], c[12], d[12];
   const char* name = t.frame_names != nullptr ? t.frame_names[fr] : "";
   char e[12];
+  if (t.track_roll_a16 != nullptr) {  // (engine/skill.h) the roll's prediction too: the frame's, at its end
+    int16_t r = t.track_roll_a16[fr];
+    logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s (model %s)", t.name,
+         (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch), fmt_a16(b, pred),
+         fmt_a16(c, tm.roll), fmt_a16(e, mirror_ ? -r : r));
+    return;
+  }
   logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s, nose rising %s deg/s, tail trim %s",
        t.name, (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch),
        fmt_a16(b, pred), fmt_a16(c, tm.roll), fmt_a16(d, -tm.rate_pitch), fmt_a16(e, tail_trim_));
@@ -385,10 +399,13 @@ bool TrickPlayer::send_key(const TrickKey& k) {
     tail_trim_ = (int16_t)trim;
     m.head[2] = (int16_t)(m.head[2] + trim);
   }
-  // the attitude the model predicts at this key (the board's reference and the zero of its error); the
-  // trick's one expected attitude only when there is no prediction (the get-up)
-  if (result_.predicted) {
-    // (a move with its own path: its nose up, the legs' give in it)
+  // the attitude the model predicts at this key (the board's reference and the zero of its error): a move's
+  // own path where it has one (the rear-up's nose up with the legs' give; a skill's pitch and roll,
+  // engine/skill.h), else the predictor's; the trick's one expected attitude only without either (the get-up)
+  if (t.track_a16 != nullptr && t.track_roll_a16 != nullptr) {
+    m.pitch = clamp480(-t.track_a16[k.frame]);
+    m.roll = clamp480(mirror_ ? -t.track_roll_a16[k.frame] : t.track_roll_a16[k.frame]);
+  } else if (result_.predicted) {
     m.pitch = clamp480(t.track_a16 != nullptr ? -t.track_a16[k.frame] : pred_.pitch[k.frame]);
     m.roll = clamp480(pred_.roll[k.frame]);
   } else {

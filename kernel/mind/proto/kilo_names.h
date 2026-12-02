@@ -94,6 +94,7 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_GUARD_STATUS: return "GUARD_STATUS";
     case KILO_HOST_MSG_SOUND: return "SOUND";
     case KILO_HOST_MSG_SOUND_LIST: return "SOUND_LIST";
+    case KILO_HOST_MSG_TRICK: return "TRICK";
     case KILO_HOST_MSG_CAL_STATUS: return "CAL_STATUS";
     case KILO_HOST_MSG_SOUND_STATUS: return "SOUND_STATUS";
     case KILO_HOST_MSG_SOUND_INFO: return "SOUND_INFO";
@@ -155,6 +156,7 @@ static inline const char *kilo_event_name(unsigned v)
     case KILO_EVENT_TX_DROPPED: return "TX_DROPPED";
     case KILO_EVENT_IR_KEY: return "IR_KEY";
     case KILO_EVENT_POSE_UNDERRUN: return "POSE_UNDERRUN";
+    case KILO_EVENT_JOINT_TRAVEL: return "JOINT_TRAVEL";
     default: return "?";
     }
 }

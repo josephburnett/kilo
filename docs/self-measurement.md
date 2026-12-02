@@ -3,19 +3,25 @@
 Press **C5** (column C, row 5 from the bottom: the calibration posture) and
 then **C5 again**, with no other key in between, with Kilo on a flat, hard
 floor. The first press is the calibration posture, as always; the second
-makes him stand up and, once he is still, starts the routine. For about a minute and a quarter he leans in small stairs, twists,
-spreads his feet, and lifts one foot at a time a few millimetres while he
-slides his body over the others; then he stands. Afterwards, on the
-laptop, `kilo measure fit` (from the card) or `kilo measure fetch` (over
-the network) reads what he felt and works out a few numbers about his
-body, and says for each whether it **matches** the model the walks use,
-**differs** from it, or was **not measured**. **Nothing changes by
-itself**: the numbers go into a file and a table, and you decide whether
-any of them replaces a number in the model.
+makes him stand up and, once he is still, starts the routine. For about
+two minutes he leans in small stairs, twists, spreads his feet, lifts one
+foot at a time a few millimetres while he slides his body over the
+others, lifts each foot quickly a few times, and turns his head and
+swings his tail; then he stands. Afterwards, on the laptop, `kilo measure
+fit` (from the card) or `kilo measure fetch` (over the network) reads
+what he felt and works out a few numbers about his body, and `kilo model
+fit` a few more (each leg's give, how he sways, which way his head and
+tail turn). Each says whether a number **matches** the model, **differs**
+from it, or was **not measured**. **Nothing changes by itself**: the
+numbers go into files and a table, `kilo model fit` writes the change it
+proposes to `protocol/spec.toml` as a diff, and you decide.
 
-This is the second design of the routine ("script 2"). The first
-(2026-11-21) took 40 seconds; what its one run on Kilo showed, and what
-was changed because of it, is at the end.
+This is the third design of the routine ("script 3", 2026-12-02): the
+second (2026-11-22, 76 to 89 seconds) with the quick lifts and the head and
+tail added before its check. The first (2026-11-21) took 40 seconds; what
+the runs showed, and what was changed because of them, is at the end.
+Some things he cannot measure alone; "With you" below lists the few runs
+that need your hands, and what each buys.
 
 What you need to do, in short:
 
@@ -33,14 +39,19 @@ What you need to do, in short:
    again (the calibration posture). (B1 started it until 2026-11-22.) If
    his eyes give **three quick purple flashes** instead, it was refused
    (below: the battery, USB power, not still); he just stands.
-4. Watch. It is longer than before: **75 to 90 seconds**. Stop him
+4. Watch. It is longer than before: **about two minutes** (115 to 130
+   seconds). Stop him
    whenever you like (below). Picking him up is fine: he stops and stands.
    When it ends his eyes give **three quick green flashes** (done: it ran
    to its end) or **three quick red flashes** (it stopped by itself: too
    tilted, a fall, the link). Stopped by your key: the white blink just
    ends. (The eye signals are listed in `docs/signals.md`.)
-   **One thing to note while you watch**: each time a foot comes up
-   (twelve times: the order is in the table below), does it visibly leave
+   **Things to note while you watch** (only if you can; none is
+   needed): when his **head** first turns (part 18 below), does his nose
+   go to **his** left or his right? When the **tail** first swings (part
+   19), does its tip go to his left or his right? And each time a foot
+   comes up during the slow sweeps (twelve times: the order is in the
+   table below), does it visibly leave
    the floor? "Yes", "no" or "don't know" per foot is a real help: a foot
    that does not clear is the one thing the recording cannot tell from
    legs that give.
@@ -53,7 +64,11 @@ What you need to do, in short:
      kernel built with `KILO_RECORD_SAVE=1`, or `kilo record save on`;
      without it there is no white flash and nothing on the card);
    - over the network: `kilo measure fetch --host kilo.local`.
-   Write what you saw and the table it prints in
+   Then `kilo model fit FILE` with the same `run-...krec` (it takes some
+   minutes): each leg's give, the sway, and the head's and tail's
+   directions, with their +-, and the proposed change to the
+   model as `FILE.model.diff` (`--apply` writes it into the model).
+   Write what you saw and the tables they print in
    `docs/self-measurement-results.md`.
 
 No step is timed: he waits for the second C5, and the laptop waits for you.
@@ -124,16 +139,21 @@ each part.
 | 10-11 | edge_lf_away, edge_lf_toward | the left front foot again, with his body leaning 7 degrees to the right (away from that foot), then 5.3 degrees to the left (toward it) | about 4.5 s each | how high the centre of mass is |
 | 12 | edge_rf_away | the right front foot, leaning 7 degrees to the left | about 4.5 s | the height, checked on another foot |
 | 13 | edge_lb_toward | the left back foot, leaning 5.3 degrees to the left | about 4.5 s | the height, checked on a back foot |
-| 14 | check | six poses held half a second each: nose down and leaning; nose up and leaning the other way; forward and leaning; back and nose down; the left back foot up; the right front foot up while leaning | 7 s | nothing: the fit does not use them. It is tested on them |
-| 15 | level_end | nothing | 1 s | whether the IMU drifted |
+| 14-17 | quick_lf, quick_rf, quick_lb, quick_rb | one foot lifted 5 mm in 60 ms (quickly), held half a second, put down again, held 0.4 s; twice with his body well inside the other three feet and twice closer to their edge. Left front, right front, left back, right back | about 6 s each | how much each leg gives (the lean of the three feet left standing, against how far his weight is from their edge) and how his body rings after the quick change (the sway) |
+| 18 | head | on all four feet, the legs still: the head turned 45 degrees one way, held half a second, then the other way; three times | 6 s | which way a positive head turn goes (his mass moves a little with the head, and his legs give toward it): `pan_sign` |
+| 19 | tail | the same with the tail, 45 degrees each way | 6 s | which way a positive tail angle swings the tip: the tail's `sign` |
+| 20 | check | six poses held half a second each: nose down and leaning; nose up and leaning the other way; forward and leaning; back and nose down; the left back foot up; the right front foot up while leaning | 7 s | nothing: the fit does not use them. It is tested on them |
+| 21 | level_end | nothing | 1 s | whether the IMU drifted |
 
 So a foot comes up twelve times: left front, right front, left back,
 right back; left front twice more; right front; left back; and in the
 check the left back and the right front.
 
-He stands when it is done. With the model right it takes 76 s; a sweep
-that never tips goes to its end, and the whole is at most 89 s, plus
-about 1.5 s to start and half a second to stand up at the end.
+He stands when it is done. With the model right it takes 115 s; a sweep
+that never tips goes to its end, and the whole is at most 127 s, plus
+about 1.5 s to start and half a second to stand up at the end. The quick
+lifts look like small stamps, one foot at a time; a tip in them is
+caught by the lifted foot, 5 mm down, as in the sweeps.
 
 **The tip.** When he tips, he falls only as far as the lifted foot: 5 mm,
 about 5 degrees. It looks like a small stumble onto that foot. That is
@@ -181,10 +201,14 @@ when B1 started it from standing.
   rectangle of his four feet, even if the centre of mass is anywhere within
   10 mm forward or back, 7 mm to either side and 15 mm up or down of where
   the model puts it (checked for every tick of the routine:
-  `kernel/host/tests/test_measure.cpp`; the tightest is 10.2 mm).
+  `kernel/host/tests/test_measure.cpp`; the tightest is 13.7 mm with
+  today's model).
 - The largest tilt any pose can give, with the centre of mass anywhere in
-  those bands, is **under 10 degrees** (9.6: 5.3 degrees of lean plus a
-  5 mm tip). The body's fall reflex is at 75 degrees.
+  those bands, is **under 10 degrees** (8.9: a lean plus a 5 mm tip).
+  The body's fall reflex is at 75 degrees.
+- The head and the tail turn at most 6 degrees a tick (300 degrees a
+  second; the body's own safety limit is 500), 45 degrees at most, with
+  his legs standing still on all four feet.
 - Every foot position is inside the legs' reach and every joint at least 3
   degrees inside its limits and inside the servo pulse range of Kilo's
   calibration (`mind/tests/test_measure.py`). The right hind shoulder
@@ -455,9 +479,66 @@ ended (`end reason=DONE|STOPPED|FELL|ABORTED`).
   the tip rule's reference, the statics (how he stands on his feet with
   springy legs), the fit and the simulation: `mind/kilo/measure/`.
 - The command: `kilo measure plan|fit|fetch|simulate` (`mind/kilo/cli_measure.py`).
+- Script 3's own numbers and the kitchen-scale run: `kilo model fit` and
+  `kilo model scale` (`mind/kilo/measure/calib.py`, `scale.py`,
+  `mind/kilo/cli_model.py`).
 - Tests: `kernel/host/tests/test_measure.cpp`, `mind/tests/test_measure.py`,
+  `mind/tests/test_calib.py`,
   and the whole loop (the routine in `kilo-mind-host` against the virtual
   body, fetched and fitted) in `kernel/host/test.sh`.
+
+## With you: what he cannot measure alone
+
+He has only his tilt sensor and his joints' angles. Three things he
+cannot see by himself. Each run below is short, needs nothing beyond
+what is named, and none is timed. In order of what it buys:
+
+1. **The kitchen scale: how high his centre of mass is** (and how far to
+   the side). The leaning sweeps could not settle the height (it trades
+   against how his legs give); a scale reads it to about a millimetre,
+   because in the calibration posture nothing in his legs changes while
+   you tilt him. You need the kitchen scale, a few books (or boards) as
+   high as the scale's platform, and one flat thing about 1 cm thick (a
+   thin book, a small board).
+   1. Switch Kilo on and wait for steady green eyes. On the laptop start
+      `kilo monitor --host kilo.local`: it shows his roll, live.
+   2. Weigh all of him on the scale, nothing touching. Write the grams
+      down.
+   3. Press **C5 once**: the calibration posture (his legs fixed, his own
+      balance off). He stays in it until another key.
+   4. Put him so that his **two left feet** stand on the scale and his
+      two right feet on the books, the scale and the books the same
+      height. In this posture his lower legs lie level and he stands on
+      them, so one side is over 20 cm long: if the scale's platform is
+      shorter, lay a stiff ruler or a thin board on the scale, zero the
+      scale with it on, and stand his left legs on that. Let go. When the
+      reading is steady, write down the grams and the roll `kilo monitor`
+      shows.
+   5. Slide the 1 cm thing under the books (his right side higher). Write
+      down the grams and the roll again.
+   6. Turn him round so that his **two right feet** are on the scale, and
+      do 4 and 5 again (the 1 cm thing now under his left side).
+   7. On the laptop, with your four readings in any order:
+      `kilo model scale --weight GRAMS --reading left,GRAMS,ROLL --reading
+      left,GRAMS,ROLL --reading right,GRAMS,ROLL --reading
+      right,GRAMS,ROLL`. It prints the height above the floor, how far to
+      the side, and the `com_dz_mm` it would mean for the model.
+   It buys: the centre of mass's height to about a millimetre (today not
+   measured: the walks' fit leans 8 to 20 mm lower, and cannot say).
+2. **A level on his frame: is the tilt sensor mounted crooked, or are his
+   front legs short?** He reads 2.3 degrees nose down standing level;
+   which of the two it is, no reading of his can tell. With him standing
+   (B6) on a floor you know is level, put a phone's level app flat on top
+   of the frame along his length and read it; turn the phone end for end
+   on the same spot and read again; turn Kilo round and do both again.
+   Write down the four numbers. It buys: whether the board should correct
+   its own sensor (then it balances him truly level, and every prediction
+   loses the 2.3) or the front legs need calibrating.
+3. **Watch the head and the tail** during a self-measurement (step 4
+   above): which way does the nose go on the first head turn, and the
+   tail's tip on the first swing? Say how sure you are. It buys a check
+   on what his tilt sensor says about them (parts 18 and 19), whose signal
+   is small.
 
 ## What the first run taught (2026-11-21), and what changed
 

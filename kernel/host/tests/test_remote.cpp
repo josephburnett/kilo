@@ -51,23 +51,25 @@ void test_key_table(bool rear_up) {
     char want[3] = {(char)('A' + i % 3), (char)('0' + 7 - i / 3), 0};
     CHECKF(std::strcmp(k.grid, want) == 0, "%s at %d", k.grid, i);
     // A1 with the rear-up key off: an Ignore entry
-    const bool off_a1 = k.kind == Kind::Trick && !rear_up;
+    const bool is_a1 = std::strcmp(k.grid, "A1") == 0;
+    const bool off_a1 = is_a1 && !rear_up;
     CHECK((action_for(k.command) == &k) != off_a1 && action_for((uint16_t)(k.command | kRepeat)) == nullptr);
-    if (k.kind == Kind::Trick) {
+    if (is_a1) {
       const Key* a1 = action_for(k.command);
       CHECK(a1->kind == (rear_up ? Kind::Trick : Kind::Ignore) && std::strcmp(a1->label, label) == 0 &&
             std::strcmp(a1->name, trick) == 0 && std::strcmp(a1->grid, "A1") == 0);
     }
     if (k.kind == Kind::Posture) CHECKF(posture_code(k.name) >= 0, "posture %s", k.name);
     if (k.kind == Kind::Gait) CHECKF(engine::find_gait(k.name) != nullptr, "gait %s", k.name);
-    // the only trick key is the rear-up, which the engine makes (not in the library)
-    if (k.kind == Kind::Trick) CHECKF(std::strcmp(k.name, "rear_up") == 0 && tricks::find_trick(k.name) == nullptr,
-                                      "trick %s", k.name);
-    // rows 1-3 do nothing, but A1 (the rear-up), B1 (the righting experiment) and B2 (the meow)
-    CHECKF((k.grid[1] <= '3' && std::strcmp(k.grid, "A1") != 0 && std::strcmp(k.grid, "B1") != 0 &&
-            std::strcmp(k.grid, "B2") != 0) ==
-               (k.kind == Kind::Ignore),
-           "%s", k.grid);
+    // every trick key is the engine's: the rear-up (A1), or one of the original's (rows 2 and 3,
+    // engine/skill.h), none from the library
+    if (k.kind == Kind::Trick)
+      CHECKF((is_a1 ? std::strcmp(k.name, "rear_up") == 0 : engine::find_skill(k.name) >= 0) &&
+                 tricks::find_trick(k.name) == nullptr && on_a_key(k.name),
+             "trick %s", k.name);
+    CHECKF((k.grid[1] == '2' || k.grid[1] == '3') == (k.kind == Kind::Trick && !is_a1), "%s", k.grid);
+    // only C1 does nothing (and A1 with its switch off)
+    CHECKF((std::strcmp(k.grid, "C1") == 0) == (k.kind == Kind::Ignore), "%s", k.grid);
   }
   CHECK(cmds.size() == 21 && grids.size() == 21);
   CHECK(action_for(0x45) == nullptr);
@@ -81,8 +83,10 @@ void test_key_table(bool rear_up) {
               {"A5", Kind::Behaviour, ""},    {"B5", Kind::Speed, "slower"},  {"C5", Kind::Posture, "calib"},
               {"A4", Kind::Gait, "trot"},     {"B4", Kind::Gait, "crawl"},    {"C4", Kind::Gait, "walk"},
               {"A1", rear_up ? Kind::Trick : Kind::Ignore, trick},  // A2 until 2026-11-22
-              {"B2", Kind::Sound, "meow"},  // the rear-up key until 2026-11-17; a meow since 2026-11-19 (docs/sound.md)
-              {"A2", Kind::Ignore, ""},     // the rear-up until 2026-11-22
+              // rows 3 and 2 (2026-12-02): the original's tricks; push_up and boxing, which the owner named
+              // for B3 and C2, the model tips, so the two safest others are there (docs/tricks.md)
+              {"A3", Kind::Trick, "hi"},      {"B3", Kind::Trick, "table"},   {"C3", Kind::Trick, "handshake"},
+              {"A2", Kind::Trick, "scratch"}, {"B2", Kind::Trick, "kick"},    {"C2", Kind::Trick, "come_here"},
               {"B1", Kind::Righting, "righting"}};  // the righting experiment (the self-measurement until 2026-11-22, now C5 twice)
   for (const auto& w : want) {
     const Key* k = action_for(cmd_of(w.grid));
@@ -98,7 +102,7 @@ void test_key_table(bool rear_up) {
   describe(0x90, d, sizeof d);
   CHECK(std::strcmp(d, "C5 (0x90, calibration posture)") == 0);
   describe(0x18, d, sizeof d);
-  CHECK(std::strcmp(d, "B3 (0x18, none)") == 0);
+  CHECK(std::strcmp(d, "B3 (0x18, table)") == 0);
   describe(0x45, d, sizeof d);
   CHECK(std::strcmp(d, "? (0x45)") == 0);
   describe(0x42, d, sizeof d);
@@ -106,9 +110,9 @@ void test_key_table(bool rear_up) {
   std::snprintf(want_a1, sizeof want_a1, "A1 (0x42, %s)", label);
   CHECKF(std::strcmp(d, want_a1) == 0, "%s", d);
   describe(0x10, d, sizeof d);
-  CHECKF(std::strcmp(d, "A2 (0x10, none)") == 0, "%s", d);
+  CHECKF(std::strcmp(d, "A2 (0x10, scratch)") == 0, "%s", d);
   describe(0x38, d, sizeof d);
-  CHECKF(std::strcmp(d, "B2 (0x38, meow)") == 0, "%s", d);
+  CHECKF(std::strcmp(d, "B2 (0x38, kick)") == 0, "%s", d);
   set_rear_up_key(0);
 }
 
@@ -185,8 +189,9 @@ struct Rig : LinkListener {
     player.on_event(e);
   }
   // A trick playing (the behaviour runner's, say): its keys going out.
-  void playing(const char* name = "hi") {
+  void playing(const char* name = "wash_face") {
     player.start(*tricks::find_trick(name));
+    for (int i = 0; i < 500 && !player.playing(); i++) run_ms(4);  // (the model's prediction first)
     run_ms(100);
     body.sent.clear();
   }
@@ -257,7 +262,7 @@ void test_posture_keys() {
     r.key("C5", 8);
     CHECK(r.remote.busy() && r.posture_goal() == KILO_POSTURE_STAND && !r.measure.on);
     for (int i = 0; i < 3000 && r.remote.busy(); i++) r.pass();
-    CHECKF(std::strcmp(r.remote.last(), "standing, measuring (about 80 s; any key stops it)") == 0, "%s",
+    CHECKF(std::strcmp(r.remote.last(), "standing, measuring (about 2 minutes; any key stops it)") == 0, "%s",
            r.remote.last());
     CHECK(r.measure.on && r.measure.asks == 3 && !r.remote.last_failed());
     // a key while it runs: stops it; C5 only that, and no calibration posture
@@ -269,7 +274,7 @@ void test_posture_keys() {
   {  // another key between: the second C5 is a first one again
     Rig r;
     r.key("C5");
-    r.key("B3");  // row 3: nothing here (the Mind logs it), but it is a key between
+    r.key("C1");  // nothing here (the Mind logs it), but it is a key between
     LAST_IS(r, "C5", "posture calib (C5 again: measure himself)");
     r.key("B6");
     LAST_IS(r, "C5", "posture calib (C5 again: measure himself)");
@@ -296,7 +301,7 @@ void test_posture_keys() {
   }
   {  // a playing trick is stopped first (its end posture), then the posture
     Rig r;
-    r.playing("hi");
+    r.playing("wash_face");
     CHECK(std::strcmp(r.key("B6", 100), "posture stand") == 0 && r.stopped());
     CHECK(r.posture_goal() == KILO_POSTURE_STAND);
   }
@@ -312,48 +317,51 @@ void test_posture_keys() {
   }
 }
 
-// The gait keys (A4, B4, C4): from standing forward at +3; while walking the direction kept (it
-// changes only through a stop), the level kept (into the trot backward at most -3), the steer back to
-// neutral.
+// The gait keys (A4, B4, C4): from standing forward at the gait's 1x (the walk and the crawl +4, the
+// trot +3); while walking the direction kept (it changes only through a stop), the level the new gait's
+// nearest in factor (a tie: the slower; into the trot backward at most -3), the steer back to neutral.
 void test_gait_keys() {
   Rig r;
   // not walking: a gait key starts walking forward in it at 1x
   LAST_IS(r, "C4", "walk forward (walk) 58.0 mm/s");
   r.run_ms(800);
-  CHECK(r.walker.active() && r.dir() == engine::Direction::Forward && r.remote.level() == 3);
+  CHECK(r.walker.active() && r.dir() == engine::Direction::Forward && r.remote.level() == 4);
   CHECK(std::strcmp(r.walker.solver().gait().name, "walk") == 0);
   CHECK(r.log.has("remote C4 (0xB0, walk): walk forward (walk) 58.0 mm/s"));
   // the same gait again: nothing (no restart, the speed kept)
   size_t feet = r.body.count(KILO_MSG_POSE);
   LAST_IS(r, "C4", "walk forward (walk) 58.0 mm/s: unchanged");
   CHECK(r.walker.active() && r.body.count(KILO_MSG_POSE) > feet);
-  // the walk's top is +3: B7 there changes nothing
-  LAST_IS(r, "B7", "speed 1x (walk 58.0 mm/s forward): already the fastest forward");
-  // another gait while walking: changed, the level kept; the trot's +4 into the crawl: its top, +3
+  // the walk's top is +5 (1.1x): B7 there changes nothing
+  LAST_IS(r, "B7", "speed 1.1x (walk 63.8 mm/s forward)");
+  LAST_IS(r, "B7", "speed 1.1x (walk 63.8 mm/s forward): already the fastest forward");
+  // another gait while walking: changed, the level the nearest in factor: the walk's 1.1x into the
+  // trot's 1x (+3); the trot's 1.25x (+4) into the crawl's 1.15x (+5)
   LAST_IS(r, "A4", "walk forward (trot) 144.0 mm/s");
+  CHECK(r.remote.level() == 3);
   r.key("B7");  // +4
   CHECK(r.remote.level() == 4 && std::strcmp(r.remote.pattern(), "trot") == 0);
-  LAST_IS(r, "B4", "walk forward (crawl) 22.2 mm/s");
-  CHECK(r.remote.level() == 3);
+  LAST_IS(r, "B4", "walk forward (crawl) 25.6 mm/s");
+  CHECK(r.remote.level() == 5);
   // steering, then a gait key (another, or the one in use): the steer back to neutral
   r.key("A6");
   CHECK(r.remote.steer() == 1);
-  LAST_IS(r, "C4", "walk forward (walk) 58.0 mm/s");
+  LAST_IS(r, "C4", "walk forward (walk) 63.8 mm/s");  // the crawl's 1.15x: the walk's 1.1x
   CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
   r.key("C6");
-  LAST_IS(r, "C4", "walk forward (walk) 58.0 mm/s");
-  CHECK(r.remote.steer() == 0 && r.remote.level() == 3 && r.walker.goal().steer == 0);
-  LAST_IS(r, "C4", "walk forward (walk) 58.0 mm/s: unchanged");
+  LAST_IS(r, "C4", "walk forward (walk) 63.8 mm/s");
+  CHECK(r.remote.steer() == 0 && r.remote.level() == 5 && r.walker.goal().steer == 0);
+  LAST_IS(r, "C4", "walk forward (walk) 63.8 mm/s: unchanged");
   // backward (B6, then B5): the gait keys keep him going backward
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && !r.walker.active());
-  CHECK(r.remote.level() == 3 && r.remote.heading() == Heading::Straight);  // every stop puts the level back
+  CHECK(r.remote.level() == 4 && r.remote.heading() == Heading::Straight);  // every stop puts the level back
   LAST_IS(r, "B5", "walk back (walk) 23.2 mm/s");
-  for (int i = 0; i < 2; i++) r.key("B5");
-  CHECK(r.remote.level() == -3);
-  LAST_IS(r, "A4", "walk back (trot) 144.0 mm/s");  // the trot's backward cap: -3
+  for (int i = 0; i < 4; i++) r.key("B5");
+  CHECK(r.remote.level() == -5);
+  LAST_IS(r, "A4", "walk back (trot) 144.0 mm/s");  // the trot's backward cap: -3 (1x)
   CHECK(r.remote.level() == -3 && r.walker.goal().direction == engine::Direction::Back);
-  LAST_IS(r, "C4", "walk back (walk) 58.0 mm/s");
-  CHECK(r.remote.level() == -3 && r.walker.goal().direction == engine::Direction::Back);
+  LAST_IS(r, "C4", "walk back (walk) 58.0 mm/s");  // 1x: the walk's -4
+  CHECK(r.remote.level() == -4 && r.walker.goal().direction == engine::Direction::Back);
   r.key("A6");
   LAST_IS(r, "C4", "walk back (walk) 58.0 mm/s");  // the gait in use: the steer back to neutral, still backward
   CHECK(r.remote.steer() == 0 && r.walker.goal().direction == engine::Direction::Back);
@@ -395,12 +403,14 @@ void test_speed_ladder() {
     CHECK(r.remote.failures() == failures);
     CHECK(r.log.has("remote B5 (0xA8, slower): speed 0.4x (walk 23.2 mm/s forward): already the slowest forward"));
     // up to the top, clamped there
-    LAST_IS(r, "B7", "speed 0.7x (walk 40.6 mm/s forward)");
+    LAST_IS(r, "B7", "speed 0.6x (walk 34.8 mm/s forward)");
+    LAST_IS(r, "B7", "speed 0.8x (walk 46.4 mm/s forward)");
     LAST_IS(r, "B7", "speed 1x (walk 58.0 mm/s forward)");
-    LAST_IS(r, "B7", "speed 1x (walk 58.0 mm/s forward): already the fastest forward");
-    CHECK(r.remote.level() == 3 && !r.remote.last_failed() && r.remote.failures() == failures);
+    LAST_IS(r, "B7", "speed 1.1x (walk 63.8 mm/s forward)");
+    LAST_IS(r, "B7", "speed 1.1x (walk 63.8 mm/s forward): already the fastest forward");
+    CHECK(r.remote.level() == 5 && !r.remote.last_failed() && r.remote.failures() == failures);
     // and down again, never below +1
-    for (int i = 0; i < 2; i++) r.key("B5");
+    for (int i = 0; i < 4; i++) r.key("B5");
     LAST_IS(r, "B5", "speed 0.4x (walk 23.2 mm/s forward): already the slowest forward");
     CHECK(r.remote.level() == 1 && r.dir() == engine::Direction::Forward && r.walker.active());
   }
@@ -416,13 +426,15 @@ void test_speed_ladder() {
       CHECK(!r.remote.last_failed() && r.remote.level() == -1 && r.dir() == engine::Direction::Back);
     }
     // B5 faster backward, to the walk's top
-    LAST_IS(r, "B5", "speed -0.7x (walk 40.6 mm/s back)");
+    LAST_IS(r, "B5", "speed -0.6x (walk 34.8 mm/s back)");
+    LAST_IS(r, "B5", "speed -0.8x (walk 46.4 mm/s back)");
     LAST_IS(r, "B5", "speed -1x (walk 58.0 mm/s back)");
-    LAST_IS(r, "B5", "speed -1x (walk 58.0 mm/s back): already the fastest back");
-    CHECK(r.remote.level() == -3 && !r.remote.last_failed());
+    LAST_IS(r, "B5", "speed -1.1x (walk 63.8 mm/s back)");
+    LAST_IS(r, "B5", "speed -1.1x (walk 63.8 mm/s back): already the fastest back");
+    CHECK(r.remote.level() == -5 && !r.remote.last_failed());
     // B7 slower backward
-    LAST_IS(r, "B7", "speed -0.7x (walk 40.6 mm/s back)");
-    CHECK(r.remote.level() == -2 && r.dir() == engine::Direction::Back);
+    LAST_IS(r, "B7", "speed -1x (walk 58.0 mm/s back)");
+    CHECK(r.remote.level() == -4 && r.dir() == engine::Direction::Back);
   }
   {  // the gait last used; the trot backward capped at -3; direction only through a stop
     Rig r;
@@ -453,7 +465,7 @@ void test_speed_ladder() {
     r.run_ms(800);
     CHECK(r.walker.active() && r.dir() == engine::Direction::Forward);
     Rig t;
-    t.playing("hi");
+    t.playing("wash_face");
     t.key("B5", 2000);
     CHECK(t.stopped() && t.walker.active() && t.dir() == engine::Direction::Back && t.remote.level() == -1);
     CHECK(std::strcmp(t.remote.last(), "walk back (walk) 23.2 mm/s") == 0);
@@ -474,7 +486,7 @@ void test_turn_keys() {
   CHECK(r.walker.active() && !r.walker.solver().stopping() && r.dir() == engine::Direction::Forward);
   CHECK(r.remote.level() == 1 && r.remote.heading() == Heading::Straight);
   CHECK(r.log.has("remote B7 (0x62, faster): turn ended: walk forward (walk) 23.2 mm/s"));
-  LAST_IS(r, "B7", "speed 0.7x (walk 40.6 mm/s forward)");  // then the ladder as ever
+  LAST_IS(r, "B7", "speed 0.6x (walk 34.8 mm/s forward)");  // then the ladder as ever
   // B5 while turning: straight backward at the slowest level
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
   r.key("A4", 800);
@@ -571,12 +583,12 @@ void test_trot_long_swing() {
   CHECK(r.remote.level() == 3);
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 1");
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 2");
-  // from the walk at its top (+3) steering hard, into the trot: the steer back to neutral with the change
+  // from the walk at its top (+5) steering hard, into the trot: the steer back to neutral with the change
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
   r.key("C4", 800);
   r.key("B7");
   for (int i = 0; i < 3; i++) r.key("C6");
-  CHECK(r.remote.level() == 3 && r.remote.steer() == -3);
+  CHECK(r.remote.level() == 5 && r.remote.steer() == -3);
   LAST_IS(r, "A4", "walk forward (trot) 144.0 mm/s");
   CHECK(r.remote.steer() == 0);
   // B6: the quick stop, then stand
@@ -617,7 +629,7 @@ void test_freeze() {
   }
   {  // a trick playing (the behaviour runner's): stopped
     Rig r;
-    r.playing("hi");
+    r.playing("wash_face");
     LAST_IS(r, "C7", "frozen (trick stopped): only B6 or A7 act now");
     r.run_ms(100);
     CHECK(r.stopped());
@@ -764,12 +776,12 @@ void test_rear_up_key() {
     LAST_IS(r, "A1", "rear_up refused: on USB power (no battery)");
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && !r.player.busy());
   }
-  {  // a body that stays level (pushed down, or the model wrong): off the path once the paws fold, down
+  {  // a body that stays level (pushed down, or the model wrong): off the path in "up", the planned way down
     Rig r;
     r.key_done("A1");
     r.run_ms(4000);
     CHECKF(r.log.has("trick rear_up: off the path in "), "the path watch");
-    CHECK(r.stopped() && stop_ticks_sent(r) == stop && !r.log.has("landing"));
+    CHECK(r.log.has(" the planned way down"));
   }
   {  // a body that follows the model: the whole move, up, the hold at the top, down, ends DONE in SIT
     Rig r;
@@ -780,28 +792,30 @@ void test_rear_up_key() {
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone && r.player.result().guard == nullptr,
            "reason %u guard %s", (unsigned)r.player.result().reason,
            r.player.result().guard != nullptr ? r.player.result().guard : "-");
-    CHECK(r.log.has("trick rear_up: ") && r.log.has("top: nose up") && r.log.has("tail trim"));  // the path's log
+    CHECK(r.log.has("trick rear_up: ") && r.log.has("up: nose up"));  // the path's log
+    // the servo loads the model predicts, logged when it starts (engine/rear.h load_peak)
+    CHECK(r.log.has("rear_up loads (the model): at most 1.") && r.log.has("(hind shoulders, in "));
   }
-  {  // on the tripod, A1 again: the landing, down the way he went up (not the straight line), ends STOPPED
+  {  // up on his haunches, A1 again: the landing, down the way he went up (not the straight line), STOPPED
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
-    uint32_t to_top = 0;
-    for (int f = 0; f < 7; f++) to_top += t->frames[f].dur + t->frames[f].hold;  // into rise3
+    uint32_t to_top = 20;  // into the top's hold
+    for (int f = 0; f < 4; f++) to_top += t->frames[f].dur + (f < 3 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_top * 20));
     LAST_IS(r, "A1", "trick stopped: coming down");
-    CHECK(r.log.has("trick rear_up: landing: from rise"));
+    CHECK(r.log.has("trick rear_up: landing: from up"));
     CHECK(r.posture_ticks(KILO_POSTURE_SIT) != stop);  // no straight line: the planned way down
     follow_path(r, 9000);
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kStopped, "reason %u",
            (unsigned)r.player.result().reason);
   }
-  {  // a roll that grows on the tripod: the roll watch stops it, and he lands the planned way
+  {  // a roll that grows up on his haunches: the roll watch stops it, and he lands the planned way
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
-    uint32_t to_rise = 0;
-    for (int f = 0; f < 6; f++) to_rise += t->frames[f].dur + t->frames[f].hold;
+    uint32_t to_rise = 20;
+    for (int f = 0; f < 4; f++) to_rise += t->frames[f].dur + (f < 3 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_rise * 20));
     follow_path(r, 200, (int16_t)(12 * 16));
     CHECKF(r.log.has("trick rear_up: roll 12.0 deg past 9.0: stopping"), "the roll watch");
@@ -825,38 +839,26 @@ void test_rear_up_key() {
     follow_path(r, (int)(ticks * 20) + 1500, 0, nullptr, (int16_t)(6 * 16));
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone, "reason %u", (unsigned)r.player.result().reason);
   }
-  {  // pushed harder, 12 deg: off the path once the paws fold (before the tripod), the straight line to SIT
+  {  // pushed harder, 12 deg: off the path once it is watched ("up"), the planned way down
     Rig r;
     r.key_done("A1");
     follow_path(r, 6000, 0, nullptr, (int16_t)(12 * 16));
-    CHECKF(r.log.has("trick rear_up: off the path in ") && r.stopped() && !r.log.has("landing"), "pushed 12");
+    CHECKF(r.log.has("trick rear_up: off the path in ") && r.log.has(" the planned way down"), "pushed 12");
   }
-  {  // the hind legs give way on the tripod (boot 20: the nose sank 18 deg/s to where he sat): off the path,
-     // he lands the planned way
+  {  // the hind legs give way at the top (boots 20 and 21: the nose sank 18 deg/s): off the path, he lands
+     // the planned way
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
-    uint32_t to_rise = 0;
-    for (int f = 0; f < 7; f++) to_rise += t->frames[f].dur + t->frames[f].hold;
+    uint32_t to_rise = 20;
+    for (int f = 0; f < 4; f++) to_rise += t->frames[f].dur + (f < 3 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_rise * 20));
     for (int ms = 0; ms < 1200 && !r.log.has("off the path"); ms += 20) {
       r.body.pitch = (int16_t)(r.body.pitch + 18 * 16 / 50);  // the nose sinking 18 deg/s
       r.run_ms(20);
     }
-    CHECKF(r.log.has("trick rear_up: off the path in rise") && r.log.has("trick rear_up: landing: from rise"), "slump");
-  }
-  {  // the tail trims with the roll on the tripod: its tip toward the side that sinks (right side up +:
-     // the left side down, the tip to the left: + on a tail whose + swings it left), at most 15 deg
-    Rig r;
-    r.key_done("A1");
-    const tricks::Trick* t = r.player.trick();
-    uint32_t to_rise = 0;
-    for (int f = 0; f < 5; f++) to_rise += t->frames[f].dur + t->frames[f].hold;
-    follow_path(r, (int)(to_rise * 20) + 100);
-    follow_path(r, 900, (int16_t)(2 * 16));  // 2 deg, the left side down (the trim goes out with each key)
-    CHECKF(r.log.has("tail trim 6.0"), "trim +6 for +2 deg of roll");
-    follow_path(r, 900, (int16_t)(8 * 16));  // 8 deg: 24, held to 15
-    CHECKF(r.log.has("tail trim 15.0"), "trim capped");
+    CHECKF(r.log.has("trick rear_up: off the path in ") && r.log.has("trick rear_up: landing: from ") &&
+               r.log.has(" the planned way down"), "slump");
   }
   set_rear_up_key(0);
 }
@@ -871,7 +873,7 @@ void test_keys_queue() {
   for (int i = 0; i < 3000 && r.remote.busy(); i++) r.pass();
   CHECK(r.log.has("remote B6 (0x02, stand): posture stand") &&
         r.log.has("remote C4 (0xB0, walk): walk forward (walk) 58.0 mm/s") &&
-        std::strcmp(r.remote.last(), "speed 1x (walk 58.0 mm/s forward): already the fastest forward") == 0);  // the walk's levels
+        std::strcmp(r.remote.last(), "speed 1.1x (walk 63.8 mm/s forward)") == 0);  // the walk's levels
 }
 
 }  // namespace

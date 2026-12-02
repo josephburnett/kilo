@@ -28,6 +28,14 @@ inline bool is_clearing_event(uint8_t code) {
   return code == KILO_EVENT_FELL || code == KILO_EVENT_WATCHDOG || code == KILO_EVENT_LOW_BATTERY;
 }
 
+// EVENT JOINT_TRAVEL's arg: the joint (legacy id 0..15) asked past the end of its servo's travel, and by
+// how much, in quarter degrees (asked - reached, signed 12 bits). Python: kilo.logs.decode.joint_travel.
+inline uint8_t joint_travel_joint(int16_t arg) { return (uint8_t)((uint16_t)arg >> 12); }
+inline int16_t joint_travel_cut_q4(int16_t arg) {
+  int16_t q = (int16_t)((uint16_t)arg & 0xFFFu);
+  return q >= 0x800 ? (int16_t)(q - 0x1000) : q;
+}
+
 // The body's control tick (KILO_TICK_MS: 50 Hz) and the wire's angle unit,
 // 1/16 degree ("a16": TELEMETRY's pitch and roll, SET_BODY_POSE, SET_HEAD).
 constexpr uint32_t kTickUs = KILO_TICK_MS * 1000u;

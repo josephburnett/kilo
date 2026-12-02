@@ -170,7 +170,7 @@ def physics_run(dcom=(0.0, 0.0, 0.0), imu=(0.0, 0.0), lag_ms: float = 50.0, tau_
     its centre of mass moved by dcom and the feet's edge not inset."""
     from kilo.vbody.physics import Physics
 
-    model = moved_model(BodyModel(), *dcom)
+    model = moved_model(BodyModel(leg_dz_mm=(0.0, 0.0, 0.0, 0.0)), *dcom)  # rigid and untwisted: the truth's twist 0
     ph = Physics(model, lag_ms=lag_ms, tau_ms=tau_ms, inset_mm=0.0, feet=([0.0] * 4, [float(SC.HOME_Z)] * 4))
 
     def source(x, z):
@@ -272,6 +272,19 @@ def plan() -> str:
             what = (f"{len(SC.CHECK_POSES)} held poses: pitch with roll, both ways; forward and rolled; back and "
                     "pitched; LB up; RF up and rolled")
             sg = "none wanted: the fit does not use them, it is tested on them"
+        elif ex.foot >= 0:
+            far, near = SC.QUICK_X[ex.foot]
+            what = (f"{PM.LEG_NAMES[ex.foot]} up {SC.LIFT_MM} mm in {SC.QUICK_UP_TICKS * SC.TICK_MS} ms, held "
+                    f"{SC.QUICK_HOLD * SC.TICK_MS / 1000:.1f} s, down again; {SC.QUICK_REPEATS} times with the feet at "
+                    f"{far:+d} and at {near:+d} mm")
+            sg = (f"the tripod's lean, sag 3: {sig(n, {'sag': 3.0}):.2f} deg; each leg's give and the sway after "
+                  "each kick: kilo model fit (the virtual body's replay)")
+        elif n in ("head", "tail"):
+            deg = SC.HEAD_PAN_DEG if n == "head" else SC.TAIL_SWING_DEG
+            what = (f"the {'head turned' if n == 'head' else 'tail swung'} {deg} deg each way, {SC.HEAD_REPEATS} "
+                    f"times, each held {SC.HEAD_HOLD * SC.TICK_MS / 1000:.1f} s; the legs still")
+            sg = ("the roll between the two sides: which way it moves the mass (kilo model fit); the legs do not "
+                  "move, so no play in them: a few hundredths of a degree resolved")
         else:
             lifted = PM.LEG_NAMES[ex.lifted]
             sw = next(w for w in run.sweeps if w.exp == e)

@@ -1,0 +1,223 @@
+"""The servo load in the body model, judged on the rear-up's recordings.
+
+The one model ([model.servo] hold_kgcm, hold_over_s; kernel/mind/engine/rest.h leg_load, worst_load) says
+what each leg servo carries in a pose (his weight shared among what touches the floor, times each foot's
+horizontal distance from the joint) and that a servo past hold_kgcm gives way after hold_over_s: its joint
+folds back against the command until something else takes the weight.
+
+This replays the rear-ups recorded on the floor (boot 20: the staged design's stage 1, three plays; boot
+21: the continuous design, four plays; mind/tests/fixtures) through the model, twice:
+
+* **without load**: each frame's nose up at its end, from the rest finder (on the hind feet and the tail
+  tip: the tripod with the legs' give), eased as the frame is and 0.12 s late, as the trick player's path
+  watch predicts it;
+* **with load**: the same until the hind servos have carried more than hold_kgcm for hold_over_s with
+  nothing in front of the hips on the floor (the front paws and knees more than NEAR_MM up: on boot 21's
+  video the front knees touch the floor in "back" and "paws", where the model has them 16 to 19 mm up, an
+  error of the model at the front in those poses that nothing here explains); from then on the nose up
+  the legs fold back to: the last pose before that load began.
+
+and scores each against TELEMETRY (rms, degrees) from the paws folding to the guard's stop. ``fit``
+finds the hold_over_s that predicts best. ``path_loads`` gives a trick's most loaded servo along its
+moves and the seconds past hold_kgcm.
+
+    python -m kilo.measure.hold            the scores, the fit, and the old and new rear-up's loads
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from kilo import engine as E
+from kilo.planner.model import BodyModel
+from kilo.tricks.model import CANONICAL, JOINT_NAMES
+
+FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
+B20 = FIXTURES / "rear_up_2026_12_01_b20.json"
+B21 = FIXTURES / "rear_up_2026_12_02_b21.json"
+TICK_S = 0.02
+LAG_S = 0.12      # the servos' lag the path watch takes (tricks/model.h kTrackLagUs)
+NEAR_MM = 20.0    # front paws or knees this near the floor count as carrying (see above)
+B20_STOP_S = 4.92  # boot 20's guard stopped each play here (docs/rear-up-trick-results.md)
+
+
+@dataclass
+class Frame:
+    name: str
+    angles: list
+    dur: int
+    hold: int
+    cosine: bool
+
+
+@dataclass
+class Play:
+    boot: int
+    frames: list
+    t: np.ndarray
+    nose_up: np.ndarray
+    stop_s: float
+
+
+def plays() -> list[Play]:
+    out = []
+    b20 = json.loads(B20.read_text())
+    names = b20["trick"]["source"]["keyframes"]
+    fr = [Frame(n, [f["joints"][JOINT_NAMES[j]] for j in CANONICAL], f["dur"], f["hold"], f["easing"] == "cosine")
+          for n, f in zip(names, b20["trick"]["frames"])]
+    for p in b20["plays"]:
+        a = np.array(p["t_nose_up_roll"])
+        out.append(Play(20, fr, a[:, 0], a[:, 1], B20_STOP_S))
+    b21 = json.loads(B21.read_text())
+    fr = [Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1) for f in b21["frames"]]
+    for p in b21["plays"]:
+        a = np.array(p["t_nose_up_roll_mv"])
+        out.append(Play(21, fr, a[:, 0], a[:, 1], p["stopped_s"]))
+    return out
+
+
+STAND = [0, 0, 0, 30, 30, -30, -30, -30, -30, 30, 30]
+
+
+def follow(frames: list[Frame], n: int = 12) -> list[dict]:
+    """Each frame's move followed as the engine does (n samples, each rest from the one before, from
+    STAND): per frame its end rest and each sample's most loaded leg servo (kg cm)."""
+    prev_a, pitch = STAND, None
+    out = []
+    for f in frames:
+        loads = []
+        for k in range(1, n + 1):
+            j = [x + (y - x) * k / n for x, y in zip(prev_a, f.angles)]
+            r = E.rest(j, "reseated", start_pitch=pitch)
+            pitch = r["pitch"]
+            loads.append(max(r["hind"][1], r["hind"][2], r["front"][1], r["front"][2]))
+        out.append({"rest": r, "loads": loads})
+        prev_a = f.angles
+    return out
+
+
+def frame_states(frames: list[Frame], m: BodyModel | None = None) -> list[dict]:
+    """Each frame's end as the model has it: the rest (followed from STAND), the nose up the path watch
+    would predict (on the tripod: its given pitch), the hind servos' most and how far the front paws and
+    knees are off the floor."""
+    m = m or BodyModel()
+    out = []
+    for f, fl in zip(frames, follow(frames)):
+        r = fl["rest"]
+        pred = -r["telemetry"][0]
+        if r["contacts"] == {"rb_foot", "lb_foot", "tail"}:
+            pred = E.tripod(f.angles)["given"] - m.imu_pitch_deg
+        out.append({"name": f.name, "pred": pred, "load": max(r["hind"][1], r["hind"][2]), "clear": r["clear"],
+                    "rest": r, "loads": fl["loads"]})
+    return out
+
+
+def starts(frames: list[Frame]) -> list[float]:
+    s, t = [], 0.0
+    for f in frames:
+        s.append(t)
+        t += (f.dur + f.hold) * TICK_S
+    s.append(t)
+    return s
+
+
+def predict(frames: list[Frame], states: list[dict], ts: np.ndarray, start: float, hold_over_s: float | None,
+            hold_kgcm: float) -> tuple[np.ndarray, float | None]:
+    """The nose up predicted at each time (seconds since the play), and when the hind legs give (None: never
+    or ``hold_over_s`` None, the model without load)."""
+    st = starts(frames)
+    give = None
+    if hold_over_s is not None:
+        for i, s in enumerate(states):
+            if s["load"] > hold_kgcm and s["clear"] > NEAR_MM:
+                give = st[i] + LAG_S + hold_over_s
+                fall_to = states[i - 1]["pred"] if i > 0 else start
+                break
+    out = np.empty_like(ts)
+    for k, x in enumerate(ts - LAG_S):
+        if give is not None and x + LAG_S >= give:
+            out[k] = fall_to
+            continue
+        v = start
+        for i, f in enumerate(frames):
+            a = start if i == 0 else states[i - 1]["pred"]
+            b = states[i]["pred"]
+            if x < st[i]:
+                break
+            mv = f.dur * TICK_S
+            u = 1.0 if x >= st[i] + mv else (x - st[i]) / mv
+            if f.cosine:
+                u = (1 - math.cos(math.pi * u)) / 2
+            v = a + (b - a) * u
+        out[k] = v
+    return out, give
+
+
+def score(hold_over_s: float | None, m: BodyModel | None = None) -> dict:
+    """The rms of (TELEMETRY - predicted) from the paws folding to the stop, per boot and together."""
+    m = m or BodyModel()
+    errs: dict = {20: [], 21: []}
+    cache: dict = {}
+    for p in plays():
+        key = id(p.frames)
+        if key not in cache:
+            cache[key] = frame_states(p.frames, m)
+        states = cache[key]
+        st = starts(p.frames)
+        paws = st[[f.name for f in p.frames].index("paws")]
+        w = (p.t >= paws) & (p.t <= p.stop_s)
+        pred, _ = predict(p.frames, states, p.t, float(p.nose_up[p.t <= 0][-1]), hold_over_s, m.hold_kgcm)
+        errs[p.boot].append(p.nose_up[w] - pred[w])
+    out = {b: float(np.sqrt(np.mean(np.concatenate(e) ** 2))) for b, e in errs.items()}
+    out["all"] = float(np.sqrt(np.mean(np.concatenate(errs[20] + errs[21]) ** 2)))
+    return out
+
+
+def fit(grid=np.arange(0.1, 1.51, 0.05)) -> tuple[float, dict]:
+    best = min(((float(h), score(float(h))) for h in grid), key=lambda x: x[1]["all"])
+    return best
+
+
+def path_loads(frames: list[Frame], hold_kgcm: float, until: str | None = None) -> dict:
+    """A trick's most loaded leg servo along its moves (followed as the engine does) and the seconds any
+    servo spends past hold_kgcm (the moves' share, and the holds of frames that end past it), up to the end
+    of frame ``until`` (None: all)."""
+    peak, at, over = 0.0, "", 0.0
+    for f, fl in zip(frames, follow(frames)):
+        if max(fl["loads"]) > peak:
+            peak, at = max(fl["loads"]), f.name
+        over += sum(x > hold_kgcm for x in fl["loads"]) / len(fl["loads"]) * f.dur * TICK_S
+        if fl["loads"][-1] > hold_kgcm:
+            over += f.hold * TICK_S
+        if f.name == until:
+            break
+    return {"peak": peak, "at": at, "over_s": over}
+
+
+def main() -> None:
+    m = BodyModel()
+    before = score(None, m)
+    now = score(m.hold_over_s, m)
+    h, best = fit()
+    print(f"the model without load: rms {before['all']:.2f} deg (boot 20 {before[20]:.2f}, boot 21 {before[21]:.2f})")
+    print(f"with load, hold {m.hold_kgcm} kg cm for {m.hold_over_s} s: rms {now['all']:.2f} deg "
+          f"(boot 20 {now[20]:.2f}, boot 21 {now[21]:.2f})")
+    print(f"best hold_over_s {h:.2f}: rms {best['all']:.2f} (boot 20 {best[20]:.2f}, boot 21 {best[21]:.2f})")
+    b21 = json.loads(B21.read_text())
+    old = [Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1) for f in b21["frames"]]
+    lo = path_loads(old, m.hold_kgcm, until="top")
+    print(f"boot 21's rear-up, to its top: at most {lo['peak']:.2f} kg cm (in {lo['at']}), "
+          f"{lo['over_s']:.2f} s past {m.hold_kgcm}")
+    t, info = E.rear()
+    if t is not None:
+        print(f"the rear-up now: at most {info['load_peak']:.2f} kg cm (in {info['top']['at']}), "
+              f"{info['over_up']:.2f} s past {m.hold_kgcm} up and {info['over_down']:.2f} down")
+
+
+if __name__ == "__main__":
+    main()

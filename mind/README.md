@@ -54,6 +54,7 @@ kilo posture stand           # holds the posture until Ctrl-C (or --for SECONDS)
 kilo cal [show] | cal set JOINT DEG | cal nudge JOINT DEG | cal save | cal revert   # docs/calibration.md
 kilo guard [on|off|status]   # the distance guard (docs/distance-guard.md)
 kilo sound [status|list|play NAME|on|off|volume N]   # docs/sound.md
+kilo trick NAME --host IP                          # one of the original firmware's tricks, risky ones too: docs/tricks.md
 kilo power [FILE.krec]       # light sleep and the battery's trend (docs/power.md)
 kilo flash [--persist]       # build the body firmware and flash it through the mind (see Flashing)
 kilo flash --sd MOUNT        # or put it on the mind's boot card

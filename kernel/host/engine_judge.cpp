@@ -6,7 +6,7 @@
 //
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
-//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S]
+//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S] [--set czpN=V]
 //   engine-judge --trick pee [--tempo T] [--twitches N] [--from stand|sit] [--mirror 0|1] [--set KEY=V]...
 //   engine-judge --trick rear [--tempo T] [--pitch-max P] [--look 0|1] [--paw 0|1] [--set com_dx=V]...
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
@@ -20,17 +20,22 @@
 //
 // --trick stretch prints "trick margin M pitch P shake_from F end stand|sit", then the frames.
 // --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", the frames (over his right
-// side: the player mirrors them for the left), then "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
-// --trick rear prints "trick rear_up top F" and the top's statics (engine/rear.h Tripod), the least margin
+// side: the player mirrors them for the left; each angle what the servo that plays it reaches), then
+// "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
+// --trick rear prints "trick rear_up top F" and the top (engine/rear.h RearTop: TELEMETRY nose up, margin,
+// the hind servos' loads, the paws' clearance), tall's nose up, the most any leg servo carries along the
+// move (kg cm, its joint, where) and the seconds past [model.servo] hold_kgcm up and down, the least margin
 // along the move and on a stop's way down and where; "watch ..." (the path watch: band, from frame, pitch
-// and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P" (TELEMETRY
-// nose up at its end) and its tripod statics (meaningful on the tripod only). --tripod prints the statics
-// of those joint angles. --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop).
+// and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P land L load
+// K" (TELEMETRY nose up at its end, its landing frame, the most a leg servo carries in its move). --tripod
+// prints the hind feet and tail tripod's statics of those joint angles (the design of 2026-12-01). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop).
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
 // joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N plan TEXT",
 // then the frames as for a trick, or "no posture move: WHY" (exit 1).
 // --rest prints where the rest finder (engine/rest.h) puts the body for those joint angles (degrees,
-// canonical order): "rest pitch P roll R margin M com_h H topples T telemetry TP TR contacts NAME..".
+// canonical order; --from P: starting pitched P nose up): "rest pitch P roll R margin M com_h H topples T
+// telemetry TP TR contacts NAME.. hind G g SH KN front G g SH KN clear C" (engine/rest.h leg_load: each
+// pair's share of his weight and each of its servos' load in kg cm; the front paws' clearance).
 //
 // --set changes the solver's config (SolverConfig's fields) or the gait's (margin, roll_max, roll_cost,
 // swing, cycle) for a study.
@@ -165,6 +170,8 @@ int posture(int argc, char** argv) {
   return 0;
 }
 
+void model_set(planner::BodyModel* m, const char* kv);
+
 int rest_of(int argc, char** argv) {
   if (argc < 2 + kJoints) return usage();
   Servos s = !strcmp(argv[1], "asked") ? Servos::Asked : !strcmp(argv[1], "reseated") ? Servos::Reseated
@@ -172,13 +179,30 @@ int rest_of(int argc, char** argv) {
   Joints j;
   for (int k = 0; k < kJoints; k++) j.a[k] = (real)atof(argv[2 + k]);
   planner::BodyModel m;
-  Rest r = rest(m, s, j);
+  Rest from = {};
+  bool pitched = false;
+  for (int i = 2 + kJoints; i + 1 < argc; i += 2) {
+    if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
+    if (!strcmp(argv[i], "--from")) {  // start pitched this far nose up (level side to side)
+      real p = planner::radians((real)atof(argv[i + 1]));
+      real sn = planner::m_sin(p), c = planner::m_cos(p);
+      from.R[0][0] = c;
+      from.R[0][2] = -sn;
+      from.R[1][1] = 1;
+      from.R[2][0] = sn;
+      from.R[2][2] = c;
+      pitched = true;
+    }
+  }
+  Rest r = rest(m, s, j, pitched ? &from : nullptr);
   printf("rest pitch %.4f roll %.4f margin %.4f com_h %.3f topples %d telemetry %.3f %.3f contacts", (double)r.pitch,
          (double)r.roll, (double)r.margin, (double)r.com_h, r.topples, (double)telemetry_pitch(m, r),
          (double)telemetry_roll(m, r));
   for (int p = 0; p < kPoints; p++)
     if (r.contacts >> p & 1) printf(" %s", point_name(p));
-  printf("\n");
+  LegLoad hl = leg_load(m, s, j, r, false), fl = leg_load(m, s, j, r, true);
+  printf(" hind %.1f g %.3f %.3f front %.1f g %.3f %.3f clear %.1f\n", (double)hl.feet_g, (double)hl.sh_kgcm,
+         (double)hl.kn_kgcm, (double)fl.feet_g, (double)fl.sh_kgcm, (double)fl.kn_kgcm, (double)fl.clear_mm);
   return 0;
 }
 
@@ -239,6 +263,7 @@ int pop(int argc, char** argv) {
     if (!strcmp(argv[i], "--left")) g.left = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--windup")) g.windup = (real)atof(argv[i + 1]);
     else if (!strcmp(argv[i], "--pan-sign")) m.head.pan_sign = (real)atof(argv[i + 1]);  // a study: else the model's
+    else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);  // a study: czpN=V, a servo's zero
   }
   static Pop p;
   if (!p.build(m, g)) {
@@ -255,12 +280,15 @@ int pop(int argc, char** argv) {
   return 0;
 }
 
-// a study's change to the model: com_dx=, com_dz=, tail_len=, tail_droop=
+// a study's change to the model: com_dx=, com_dz=, tail_len=, tail_droop=, czpN= (joint N's servo zero)
 void model_set(planner::BodyModel* m, const char* kv) {
   const char* eq = strchr(kv, '=');
   if (eq == nullptr) return;
   real v = (real)atof(eq + 1);
-  if (!strncmp(kv, "com_dx", 6)) m->com_dx_mm = v;
+  if (!strncmp(kv, "czp", 3)) {
+    int id = atoi(kv + 3);
+    if (id >= 0 && id < 16) m->czp[id] = v;
+  } else if (!strncmp(kv, "com_dx", 6)) m->com_dx_mm = v;
   else if (!strncmp(kv, "com_dy", 6)) m->com_dy_mm = v;
   else if (!strncmp(kv, "com_dz", 6)) m->com_dz_mm = v;
   else if (!strncmp(kv, "tail_len", 8)) m->tail.len = v;
@@ -269,9 +297,9 @@ void model_set(planner::BodyModel* m, const char* kv) {
 
 void print_tripod(const Tripod& t) {
   printf("pitch %.2f hip_h %.2f foot_x %.2f com_x %.2f tail_x %.2f feet_g %.1f tail_g %.1f sh %.3f kn %.3f fwd %.2f "
-         "back %.2f paw %.2f nose %.2f tail_servo %.3f given %.2f", (double)t.pitch, (double)t.hip_h, (double)t.foot_x, (double)t.com_x,
+         "back %.2f paw %.2f nose %.2f given %.2f", (double)t.pitch, (double)t.hip_h, (double)t.foot_x, (double)t.com_x,
          (double)t.tail_x, (double)t.feet_g, (double)t.tail_g, (double)t.sh_kgcm, (double)t.kn_kgcm, (double)t.fwd_mm,
-         (double)t.back_mm, (double)t.paw_mm, (double)t.nose_mm, (double)t.tail_kgcm, (double)t.given_pitch);
+         (double)t.back_mm, (double)t.paw_mm, (double)t.nose_mm, (double)t.given_pitch);
 }
 
 int rear(int argc, char** argv) {
@@ -285,32 +313,26 @@ int rear(int argc, char** argv) {
     else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
   }
   static Rear r;
-  bool explain = false;
-  for (int i = 1; i < argc; i++)
-    if (!strcmp(argv[i], "--explain")) explain = true;
-  if (explain) {
-    for (int phi = (int)g.pitch_max; phi >= (int)kRearLowPitch; phi -= 2) {
-      Joints j = {};
-      Tripod t;
-      const char* why = r.explain(m, (real)phi, &j, &t);
-      printf("at %d: ", phi);
-      print_tripod(t);
-      printf(" knee %d shoulder %d: %s\n", (int)j.a[knee(planner::RB)], (int)j.a[shoulder(planner::RB)],
-             why != nullptr ? why : "passes");
-    }
-    return 0;
-  }
   uint32_t steps0 = work().rest_steps;
   bool built = r.build(m, g);
   uint32_t steps = work().rest_steps - steps0;
   if (!built) {
     printf("no rear-up: %s\n", r.why());
+    for (int i = 0; i < Rear::kMaxFrames && r.frame_name(i) != nullptr; i++) {  // what was made before it failed
+      printf("made %s", r.frame_name(i));
+      for (int k = 0; k < kJoints; k++) printf(" %d", (int)r.pose(i).a[k]);
+      printf("\n");
+    }
     return 1;
   }
   const tricks::Trick& t = r.trick();
-  printf("trick rear_up top %d ", r.top_frame());
-  print_tripod(r.top());
-  printf(" tripod_margin %.2f at %s", (double)r.tripod_margin(), r.tripod_where());
+  const RearTop& top = r.top();
+  printf("trick rear_up top %d pitch %.2f top_margin %.2f sh %.3f kn %.3f paw %.1f tall %.2f", r.top_frame(),
+         (double)top.pitch, (double)top.margin, (double)top.sh_kgcm, (double)top.kn_kgcm, (double)top.paw_mm,
+         (double)r.tall_pitch());
+  printf(" load_peak %.3f joint %d at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
+         r.load_joint(), r.load_where(), (double)r.over_up_s(), (double)r.over_down_s(), (double)m.hold_kgcm,
+         (double)m.hold_over_s);
   printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d\n", (double)r.margin(), r.margin_where(),
          (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(), r.drop_where(), r.pawed() ? 1 : 0);
   printf("work rest_steps %u\n", (unsigned)steps);
@@ -318,12 +340,9 @@ int rear(int argc, char** argv) {
          (int)t.track_band_a16, (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16,
          (int)t.roll_max_a16, (int)t.tail_trim, (int)t.tail_trim_max, (unsigned)t.stop_ticks);
   print_frames(t);
-  for (int i = 0; i < t.n_frames; i++) {
-    printf("pose %d %s predicted %.2f land %d ", i, r.frame_name(i), (double)r.predicted(i), (int)r.landing(i));
-    Tripod p = tripod(m, r.pose(i));
-    print_tripod(p);
-    printf("\n");
-  }
+  for (int i = 0; i < t.n_frames; i++)
+    printf("pose %d %s predicted %.2f land %d load %.3f\n", i, r.frame_name(i), (double)r.predicted(i),
+           (int)r.landing(i), (double)r.frame_load(i));
   return 0;
 }
 

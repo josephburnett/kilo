@@ -200,6 +200,7 @@ class TrickPlayer {
   engine::Predictor predictor_;
   bool predicting_ = false;
   engine::Prediction pred_;
+  int16_t own_roll_[kMaxFrames] = {};  // a skill's own roll path, mirrored as it plays
   struct Cached {
     const Trick* trick;
     uint16_t crc;

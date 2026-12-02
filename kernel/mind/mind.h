@@ -120,7 +120,8 @@ class Mind final : public LinkListener,
                    public sound::SoundHost,
                    public measure::MeasureObserver,
                    public intent::IntentHost,
-                   public CalGate {
+                   public CalGate,
+                   public TrickHook {
  public:
   static constexpr uint64_t kRunnerStallUs = 1000000;       // the runner's last tick at most this old
   static constexpr uint64_t kRunnerStartGraceUs = 10000000;  // the grace before its first tick
@@ -191,6 +192,8 @@ class Mind final : public LinkListener,
   bool flinch() override;
   // CalGate: no calibration change over the host channel while a walk or trick runs.
   const char* cal_refusal() override;
+  // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
+  const char* laptop_trick(const char* name) override;
   void mark(const char* line) override { recorder_.note(line); }  // guard::GuardHost, sound::SoundHost
   // measure::MeasureObserver: the run into the flight recorder
   void measure_begin(const char* fields) override { recorder_.measure_begin(fields); }
@@ -231,6 +234,8 @@ class Mind final : public LinkListener,
   void hold_ready(bool hold) { ready_held_ = hold; }
   bool ready() const { return ready_said_; }
   behaviour::Alive& alive() { return alive_; }
+  // The behaviour layer's body (behaviour/body.h): what the tree calls (the tests call it too).
+  behaviour::BodyIface& behaviour_body() { return body_; }
   // The behaviour runner's sitting variant (the guard started it): every stand the tree asks for is a sit.
   bool sitting_variant() const { return sitting_variant_; }
 
@@ -249,9 +254,17 @@ class Mind final : public LinkListener,
     void beep(const uint16_t (*notes)[2], int n) override;
     void provide(behaviour::BehaviourPercepts& p, double* startle) override;
     uint32_t unsupported_beeps = 0;
+    // A trick the tree asks for that is one of the original firmware's (the greet's "hi": engine/skill.h),
+    // made a slice a pass (Mind::poll), then played; its handle stands for the play until then.
+    void poll();
 
    private:
+    static constexpr uint32_t kMadeHandle = 0x80000000u;  // handles of tricks being made (the player's are small)
+    uint32_t real(uint32_t handle) const { return handle != 0 && handle == made_for_ ? play_ : handle; }
     Mind& m_;
+    planner::BodyModel model_;
+    engine::Skills skills_;
+    uint32_t seq_ = 0, making_ = 0, failed_ = 0, made_for_ = 0, play_ = 0;
   };
   // the remote's A5 / B6 / A7 / C7 (remote.h)
   class RunnerHook final : public remote::BehaviourHook {

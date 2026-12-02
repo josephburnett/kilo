@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 0
+PROTO_MINOR = 1
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -151,6 +151,7 @@ class EventCode(enum.IntEnum):
     TX_DROPPED = 17
     IR_KEY = 18
     POSE_UNDERRUN = 19
+    JOINT_TRAVEL = 20
 
 
 class Mode(enum.IntEnum):
@@ -1118,7 +1119,7 @@ class SetPosture:
 
 @dataclass
 class Pose:
-    """0x11 POSE (stream). One key of the mind's stream of poses (docs/movement-engine.md): the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits and the safety slew (TELEMETRY.limited says what they cut). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."""
+    """0x11 POSE (stream). One key of the mind's stream of poses (docs/movement-engine.md): the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."""
     ID: ClassVar[int] = 0x11
     NAME: ClassVar[str] = 'POSE'
     KIND: ClassVar[Kind] = Kind.STREAM
@@ -1912,7 +1913,7 @@ class Telemetry:
     owners: int = 0  # low nibble leg owner, high nibble head owner (enum owner)
     flags: int = 0  # flags telemetry_flags
     last_rx_seq: int = 0
-    limited: int = 0  # flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit or the leg's reach cut this tick
+    limited: int = 0  # flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick
     ref_pitch: int = 0  # deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0
     ref_roll: int = 0  # deg x 0.0625
     corr_pitch: int = 0  # deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)
@@ -2739,18 +2740,24 @@ MODEL_CORRECTION_COM_DX_MM = -3.0
 MODEL_CORRECTION_COM_DY_MM = 0.0
 MODEL_CORRECTION_COM_DZ_MM = 0.0
 MODEL_CORRECTION_SAG_DEG_PER_KG_CM = 4.0
-MODEL_CORRECTION_LEG_DZ_MM = (0.0, 0.0, 0.0, 0.0)
+MODEL_CORRECTION_LEG_DZ_MM = (0.17, -0.17, 0.17, -0.17)
 MODEL_CORRECTION_IMU_PITCH_DEG = 2.3
 MODEL_CORRECTION_IMU_ROLL_DEG = 0.5
 MODEL_CORRECTION_SERVO_LAG_D_MS = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 MODEL_CORRECTION_SERVO_TAU_D_MS = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 MODEL_CORRECTION_SERVO_GIVE = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+MODEL_CORRECTION_SWAY_PITCH_HZ = 0.0
+MODEL_CORRECTION_SWAY_PITCH_DAMP = 1.0
+MODEL_CORRECTION_SWAY_ROLL_HZ = 0.0
+MODEL_CORRECTION_SWAY_ROLL_DAMP = 1.0
 MODEL_SERVO_CZP = (73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59)
 MODEL_SERVO_RESEATED_RB_SHOULDER_CZP = 88
 MODEL_SERVO_DIR = (1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1)
 MODEL_SERVO_A2P_X1000 = 10963
 MODEL_SERVO_B_US = 600
 MODEL_SERVO_PULSE_US = (500, 2500)
+MODEL_SERVO_HOLD_KGCM = 0.9
+MODEL_SERVO_HOLD_OVER_S = 1.0
 MODEL_TAIL_PIVOT_X_MM = -70.5
 MODEL_TAIL_PIVOT_Z_MM = 24.0
 MODEL_TAIL_LEN_MM = 94.0
@@ -2783,7 +2790,7 @@ MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
 MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
 MODEL_TRAVEL_WALK_STEER_TRIM = -0.23
-MODEL_TRAVEL_TROT_STEER_TRIM = 0.0
+MODEL_TRAVEL_TROT_STEER_TRIM = 0.04
 MODEL_TRAVEL_CRAWL_STEER_TRIM = 0.0
 MODEL_GETUP_LEFT_UP = 1
 MODEL_GETUP_LEFT_TRIES = 4
@@ -2822,18 +2829,24 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say (docs/model-fit-results.md)'),
     'correction.com_dz_mm': ('centre of mass higher', 'mm', 'not measured: the floor recordings cannot separate it (docs/model-fit-results.md)'),
     'correction.sag_deg_per_kg_cm': ('how much the leg servos give under load', 'deg per kg cm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
-    'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'none found in the floor recordings (docs/model-fit-results.md)'),
+    'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02 (docs/model-fit-results.md)'),
     'correction.imu_pitch_deg': ('what the tilt sensor reads nose-down when he stands level', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.imu_roll_deg': ('...and rolled (right side up +)', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.servo_lag_d_ms': ('each servo (joint id 0..15) starts this much later than servo_lag_ms', 'ms', 'nothing measured per servo yet'),
     'correction.servo_tau_d_ms': ('...and closes the gap this much slower than servo_tau_ms', 'ms', 'nothing measured per servo yet'),
-    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', 'all alike: the left hind probably 1.5 and the right hind 0.5, not applied (docs/model-fit-results.md)'),
+    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md); the self-calibration's quick lifts measure them (kilo model fit)"),
+    'correction.sway_pitch_hz': ("standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", 'Hz', "not measured: the self-calibration's quick lifts (kilo model fit)"),
+    'correction.sway_pitch_damp': ('...with this damping ratio (1: no overshoot)', '', 'not measured'),
+    'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better (docs/model-fit-results.md)'),
+    'correction.sway_roll_damp': ('...with this damping ratio', '', 'not measured'),
     'servo.czp': ("each servo's zero, by joint id 0..15", 'servo deg', "Kilo's EEPROM, read 2026-10-10"),
     'servo.reseated_rb_shoulder_czp': ("the right hind shoulder's zero after it was re-seated", 'servo deg', 'read from the plays since 2026-11-19, not confirmed'),
     'servo.dir': ('each servo turns this way for a positive joint angle, by joint id 0..15', '', "the body's joint table (body/src/core/joints.cpp)"),
     'servo.a2p_x1000': ('the servo pulse per servo degree, times 1000', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.b_us': ('the servo pulse at servo angle 0', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.pulse_us': ('the body clamps every pulse to this range', 'us', 'the body (body/src/core/joints.cpp)'),
+    'servo.hold_kgcm': ('what a leg servo holds for as long as asked', 'kg cm', 'estimate: held 0.47 always, gave way at 1.27 to 1.30 (boots 20, 21)'),
+    'servo.hold_over_s': ('past hold_kgcm a leg servo holds this long, then gives way', 's', 'fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)'),
     'tail.pivot_x_mm': ("the tail's pivot, forward of the shoulders' middle", 'mm', "the owner's ruler, 2026-11-16"),
     'tail.pivot_z_mm': ('...and above the shoulder axles', 'mm', "the owner's ruler, 2026-11-16"),
     'tail.len_mm': ('the tail, pivot to tip', 'mm', "the owner's ruler, 2026-11-16"),
@@ -2866,7 +2879,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed, not measured (kilo log wall)'),
     'travel.steer_turn_frac': ('a steer turns him this share of what it would turn two wheels his feet apart', '', "the walk's steering on boots 16 and 18"),
     'travel.walk_steer_trim': ("the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", '', "the heading hold's learned trim on two walks of boot 20 (-0.219 and -0.244)"),
-    'travel.trot_steer_trim': ('the trot: the same', '', 'not measured with the hold yet'),
+    'travel.trot_steer_trim': ('the trot: the same', '', "the heading hold's learned trim on three straight trots at 201.6 mm/s, boots 20 and 21 (+0.032, +0.030, +0.056)"),
     'travel.crawl_steer_trim': ('the crawl: the same', '', 'not measured with the hold yet'),
     'views.trot': ("the trot's own fit of how he rocks on a diagonal", '', 'floor recordings of 2026-11-15..17'),
     'views.tricks_rigid': ("the rear-up's first, rigid fit, before the right hind shoulder was re-seated", '', 'the two falls of 2026-11-17'),
@@ -3071,6 +3084,7 @@ class HostMsgId(enum.IntEnum):
     GUARD_STATUS = 0x8A
     SOUND = 0x5A
     SOUND_LIST = 0x5B
+    TRICK = 0x5C
     CAL_STATUS = 0x8B
     SOUND_STATUS = 0x8C
     SOUND_INFO = 0x8D
@@ -5041,6 +5055,47 @@ class HostSoundList:
 
 
 @dataclass
+class HostTrick:
+    """host 0x5C TRICK (command). One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."""
+    ID: ClassVar[int] = 0x5C
+    NAME: ClassVar[str] = 'TRICK'
+    KIND: ClassVar[Kind] = Kind.COMMAND
+    DIR: ClassVar[str] = 'client_to_mind'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 1
+    MAX_LEN: ClassVar[int] = 15
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
+    name: bytes = b''  # 1..15 B
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        tail = bytes(self.name)
+        if not 1 <= len(tail) <= 15:
+            raise PayloadError('name: 1..15 bytes, got %d' % len(tail))
+        try:
+            return self._FMT.pack(*self._fixed_values()) + tail
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data[:0]), name=data[0:])
+
+
+@dataclass
 class HostCalStatus:
     """host 0x8B CAL_STATUS (event). The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms."""
     ID: ClassVar[int] = 0x8B
@@ -5382,6 +5437,7 @@ HOST_MESSAGES: dict[int, type] = {
     0x8A: HostGuardStatus,
     0x5A: HostSound,
     0x5B: HostSoundList,
+    0x5C: HostTrick,
     0x8B: HostCalStatus,
     0x8C: HostSoundStatus,
     0x8D: HostSoundInfo,
@@ -5475,6 +5531,8 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if 2 <= n <= 17 else LEN_BAD
     if msg_type == 0x5B:
         return LEN_OK if n == 1 else LEN_BAD
+    if msg_type == 0x5C:
+        return LEN_OK if 1 <= n <= 15 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 34 else LEN_BAD
     if msg_type == 0x8C:

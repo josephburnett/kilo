@@ -13,14 +13,102 @@ Video: from his left side / from behind / both
 
 | Step | Nose up from `kilo log trick` (model) | What you saw |
 |---|---|---|
-| look, crouch, back | (-2, -3, +11) | rocked back onto his rear, tail on the floor? |
-| paw_l, paws | (+11) | left paw first, then the right? |
-| rise1-3 | (+17, +26, +35) | hips rising smoothly, no stop? tail tip sliding forward? |
-| top, look, paw | (+44) | held? legs sinking? head turned? the bat? |
-| down, settle, drop, sit | (+35 ... +11, +26) | smooth, forward? |
+| look, crouch | (-2, +18) | the rear down, the tail aside? |
+| tall | (+30) | straight front legs, rocked back onto his haunches? |
+| up | (+48) | paws up and sitting up on his haunches in one go? held for the second? sinking forward? |
+| look_l, look_r, look, paw | (+48) | head turned? the bat? the tail tip on the floor? |
+| down, sit | (+30, +26) | paws to the floor, then sitting? |
 | stopped? the log line (`off the path`, `roll`, `nose rising`, `landing`) | | |
+| the loads line at the start (`rear_up loads (the model): ...`) | | |
 
 Anything else:
+
+## 2026-12-02, boot 21: the continuous rear-up four times; the hind legs gave way every time
+
+Build c2b9066, `KILO_REAR_UP=1` (the continuous design of 2026-12-01). Battery 7.94 V at the first
+start, 7.73 V the lowest during a play. Recordings (not in git): `~/kilo-logs/run-b21-47s-trick-2.krec`,
+`-79s-trick-4`, `-182s-trick-11`, `-217s-trick-15`, the log `kilo-card-b21.log`; the numbers the tests
+use are in `mind/tests/fixtures/rear_up_2026_12_02_b21.json`. Videos: one play from his left side
+(IMG_1691), one from behind (IMG_1692).
+
+### What the recordings show (measured)
+
+| | play 1 | play 2 | play 3 | play 4 | the model then |
+|---|---|---|---|---|---|
+| "back", 1.0 s | +15.0 | +15.0 | +15.1 | +16.9 | +2.1 to +3.2 (the model's path was late here) |
+| "paws", end | +10.8 | +11.7 | +10.9 | +11.5 | +11.1 |
+| rise1's highest | +15.6 | +15.6 | +14.2 | +15.2 | +16.8 at its end |
+| rise2 | rolled to +12.8 (roll guard) | fell to +11.8 | fell to +10.8 | fell to +11.5 | +25.7 at its end |
+| stopped, s into the play | 3.00 | 3.18 | 3.10 | 3.12 | |
+
+In every play the nose started falling 0.1 to 0.2 s after rise2 began to move (2.78 to 2.85 s), at 15
+to 27 degrees a second, and stopped at 11 to 12: where he had sat on his folded legs. The board cut no
+command (TELEMETRY's `limited` was 0 throughout), and the battery stayed above 7.7 V.
+
+### What the video shows (side view, read off the frames)
+
+The video runs about 0.9 s ahead of the play's clock (matched on the rock back and the left paw lifting).
+
+- **"back" and "paws"** (video 1.6 to 2.6 s): he sits low, the hind upper legs nearly level and pointing
+  forward from the hips, the hind feet about 80 mm in front of the hips, the rear of the frame a few mm
+  off the floor; **the front knees are on the floor** (the model has them 16 to 19 mm up); the tail lies
+  flat on the floor to its tip.
+- **rise1** (to video 3.45 s): the whole body rises a few mm and the front knees lift about 8 mm.
+- **rise2** (video 3.55 to 3.9 s): the hips go **down** about 4 mm and the front about 12 mm, the
+  front knees land on the floor again; the hind feet do not move; the tail tip stays on the floor and
+  slides back about 6 mm. The hind upper legs turn further forward relative to the body (by roughly 5 to
+  10 degrees) while they were told to turn back by 21: the hind shoulders were pushed back against their
+  command. (Measured on the frames to a few pixels, about 2 mm; the angles to a few degrees.)
+
+### Why he stopped rising
+
+- **The hind shoulder servos gave way** (video + recording): the body turned nose down about the tail
+  tip with the hind feet fixed and the hips sinking, which only the hind legs folding can do. A tip
+  forward over the hind feet would have lifted the tail tip (it stayed down); the battery and the
+  board's limits rule out a supply sag or a cut command.
+- **Why they gave way** (the model, reasoning): with nothing in front of the hips on the floor, each hind
+  shoulder holds his weight times how far the centre of mass is in front of the hips. In "back" and
+  "paws" the hind feet were 80 to 90 mm ahead of the hips, the worst place to lift from: 1.3 to 1.4 kg
+  cm by the model (the front knees on the floor shared some of it, which is why those poses held); in
+  rise1 and rise2, with the front off the floor, 1.30, and they gave way. The owner's diagnosis from the
+  video says the same: the legs pushed out in front, asked to lift the whole weight from the hips.
+- **Boot 20 was the same** (recording): the hind shoulders at 1.27 by the model, the nose sank 0.9 s
+  after the move onto the tripod began.
+
+### The model with the servo load, against the recordings
+
+The body model now has the load on each servo (`kernel/mind/engine/rest.h` `leg_load`) and two numbers
+for what a servo holds ([model.servo]): `hold_kgcm` 0.9 (an estimate between what held and what did
+not) and `hold_over_s`, how long a servo holds more before it gives way, fitted here to the seven plays:
+**1.0 s** from the start of the move that loaded it (`python -m kilo.measure.hold`). The nose up
+predicted from the paws folding to the guard's stop, rms against TELEMETRY:
+
+| | boot 20 (3 plays) | boot 21 (4 plays) | all |
+|---|---|---|---|
+| the model without the servo load | 7.0 deg | 3.6 deg | 5.4 deg |
+| with it (hold 0.9 kg cm for 1.0 s) | 2.2 | 1.6 | 1.9 |
+
+Not explained: the front knees on the floor in "back" and "paws" where the model has them 16 to 19 mm
+up (the scoring counts the front within 20 mm of the floor as carrying, for that reason); and the
+overshoot to +15 at 1.0 s in "back", where the model's path is about 0.2 s late.
+
+### The new rear-up (simulation only)
+
+docs/rear-up-trick.md: crouch, push up on straight front legs onto the haunches ("tall", +30), then in
+0.2 s fold the paws and sit up on the haunches, hind feet and tail (+48 TELEMETRY by the model, the paws
+112 mm up), held; down through "tall" to SIT. The servo loads, both followed the same way by the model:
+
+| | the most any servo carries | time past 0.9 kg cm |
+|---|---|---|
+| boot 21's move, from standing to its top | 1.42 kg cm (hind shoulders, in "back") | 5.1 s |
+| the new move | 1.06 kg cm (hind shoulders, rocking onto the haunches in "tall") | 0.17 s up, 0.28 s down |
+| the new move, held at the top | 0.86 | none |
+
+On the trick dynamics (`kilo.tricks.dynamics`, 21 corners of what the recordings allow): no fall, at
+the top on the haunches and the hind feet at +41 to +47 (the model +48), the roll at most 4.7 degrees,
+the hind servos at most 0.93 to 1.29 kg cm (the dynamics' own measure). The dynamics and the rest
+finder disagree on the way down from "tall" to SIT (the rest finder rocks him briefly back onto his
+haunches; the dynamics keep him on all four feet); both end sitting.
 
 ## 2026-12-01: why he sank on boot 20, the model against it, and the continuous rear-up (simulated)
 

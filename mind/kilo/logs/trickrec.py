@@ -11,9 +11,14 @@ its id and CRC, the battery and the body's mode at the start, who started
 it; recordings before 2026-12-01: the staged rear-up's stage), ``stage``
 (those recordings: A1 allowed a higher stage, or a stage's top was
 reached), ``path`` (a move the mind's engine made from the model, the
-rear-up: each frame's name and the TELEMETRY nose up predicted at its end),
-``frames`` (each keyframe's move and hold in
-ticks of 20 ms at 1x), ``play`` (the moment keyframe 0 starts: in
+rear-up and the original firmware's tricks: each frame's name, the
+TELEMETRY nose up predicted at its end and, for the original's tricks
+since 2026-12-02, the roll predicted there too; one line each: ``path
+names=``, ``path predicted=``, ``path roll=``, ``path band=``; older
+recordings put the band on the ``predicted`` line),
+``frames`` (each keyframe's move and hold in ticks of 20 ms at 1x: since
+2026-12-02 two lines, ``frames dur=`` and ``frames hold=... loop=``, as a
+line holds at most 255 characters; older recordings one), ``play`` (the moment keyframe 0 starts: in
 protocol 2 recordings the body's ACK of TRICK_PLAY), ``key`` (each remote key that came
 while it ran, with what the remote did), ``end`` (DONE, STOPPED,
 PREEMPTED, FELL, FAILED or REFUSED, the time from the play, the battery,
@@ -28,9 +33,12 @@ keyframe player's cosine easing over the move, and held over the hold;
 before keyframe 0 it is the start posture's (STAND: 0). Pitch here is NOSE
 UP + (the design's convention; TELEMETRY's own pitch is nose DOWN +, so
 nose_up = -TELEMETRY.pitch). error = measured - predicted, nose up +.
+The roll, when the run predicts it, the same way (TELEMETRY's roll, right
+side up +; level before keyframe 0): ``pred_roll_deg`` and ``roll_err_deg``
+(measured - predicted) in the rows.
 
-Metrics (``analyze``): per keyframe the measured and predicted pitch at its
-end, the mean and largest error over its move and hold; the largest pitch
+Metrics (``analyze``): per keyframe the measured and predicted pitch (and
+roll, when predicted) at its end, the mean and largest error over its move and hold; the largest pitch
 and roll rates (the IMU's, deg/s) and when; the tip-over onset: the first
 time the error stays beyond ``threshold_deg`` (default 8) for ``onset_s``
 (default 0.2 s), or the roll beyond it, with the time, the keyframe and the
@@ -59,7 +67,7 @@ ONSET_S = 0.2
 CSV_FIELDS = (
     "t_s", "uptime_s", "since_play_s", "mode", "flags", "keyframe", "keyframe_name", "body_keyframe",
     "nose_up_deg", "pred_nose_up_deg", "err_deg", "pitch_deg", "roll_deg", "rate_pitch_dps", "rate_roll_dps",
-    "batt_mv", "dist_mm",
+    "batt_mv", "dist_mm", "pred_roll_deg", "roll_err_deg",
 )
 
 
@@ -73,6 +81,7 @@ class Keyframe:
     pred_end: float | None  # nose up, deg
     dur: int
     hold: int
+    pred_roll_end: float | None = None  # roll (right side up +), deg; None: not predicted
 
 
 @dataclass
@@ -140,7 +149,7 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
         if m.word == "trick":
             tr.start = m.fields
         elif m.word == "frames":
-            tr.frames_mark = m.fields
+            tr.frames_mark.update(m.fields)  # one line, or "dur" and "hold ... loop" on two
         elif m.word == "play" and tr.play_us is None:
             tr.play_us = m.t_us
         elif m.word == "end":
@@ -186,8 +195,11 @@ def path_source(tr: TrickRun) -> dict[str, Any]:
     if "predicted" not in tr.path:
         return {}
     names = [n for n in tr.path.get("names", "").split(",") if n]
-    return {"keyframes": names, "predicted_pitch_deg": [v / 10 for v in _ints(tr.path["predicted"])],
-            "band_deg": int(tr.path.get("band", "0") or 0) / 10}
+    out = {"keyframes": names, "predicted_pitch_deg": [v / 10 for v in _ints(tr.path["predicted"])],
+           "band_deg": int(tr.path.get("band", "0") or 0) / 10}
+    if tr.path.get("roll"):
+        out["predicted_roll_deg"] = [v / 10 for v in _ints(tr.path["roll"])]
+    return out
 
 
 def source_of(tr: TrickRun) -> dict[str, Any]:
@@ -209,35 +221,40 @@ def keyframes(tr: TrickRun, source: dict[str, Any] | None = None) -> list[Keyfra
     speed = int(tr.start.get("speed", "64") or 64)
     names = list(src.get("keyframes") or [])
     pred = list(src.get("predicted_pitch_deg") or [])
-    order = play_order(len(durs), ls, le, rep if rep != FOREVER else 1) if le < len(durs) else list(range(len(durs)))
+    proll = list(src.get("predicted_roll_deg") or [])
+    order =play_order(len(durs), ls, le, rep if rep != FOREVER else 1) if le < len(durs) else list(range(len(durs)))
     out, t = [], 0
     for k in order:
         mv, hd = phase_ticks(durs[k], speed), phase_ticks(holds[k], speed)
         out.append(Keyframe(k, names[k] if k < len(names) else f"frame {k}", t * TICK_US / 1e6,
                             (t + mv) * TICK_US / 1e6, (t + mv + hd) * TICK_US / 1e6,
-                            pred[k] if k < len(pred) else None, durs[k], holds[k]))
+                            pred[k] if k < len(pred) else None, durs[k], holds[k],
+                            proll[k] if k < len(proll) else None))
         t += mv + hd
     return out
 
 
-def predicted_at(kfs: list[Keyframe], since_play_s: float, start: float = 0.0) -> tuple[float | None, int | None]:
+def predicted_at(kfs: list[Keyframe], since_play_s: float, start: float = 0.0,
+                 attr: str = "pred_end") -> tuple[float | None, int | None]:
     """(predicted nose up, the keyframe index in play order) at this time
-    from the play; (start, None) before it; the last keyframe's after."""
-    if not kfs or kfs[0].pred_end is None:
+    from the play; (start, None) before it; the last keyframe's after.
+    attr="pred_roll_end": the predicted roll the same way."""
+    if not kfs or getattr(kfs[0], attr) is None:
         return None, None
     if since_play_s < 0:
         return start, None
     prev = start
     for i, k in enumerate(kfs):
+        end = getattr(k, attr)
         if since_play_s < k.end_s:
-            if k.pred_end is None:
+            if end is None:
                 return None, i
             if since_play_s < k.move_end_s and k.move_end_s > k.start_s:
                 s = (since_play_s - k.start_s) / (k.move_end_s - k.start_s)
-                return prev + (k.pred_end - prev) * (1 - math.cos(math.pi * s)) / 2, i
-            return k.pred_end, i
-        prev = k.pred_end if k.pred_end is not None else prev
-    return kfs[-1].pred_end, len(kfs) - 1
+                return prev + (end - prev) * (1 - math.cos(math.pi * s)) / 2, i
+            return end, i
+        prev = end if end is not None else prev
+    return getattr(kfs[-1], attr), len(kfs) - 1
 
 
 def rows(tr: TrickRun, source: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -248,9 +265,11 @@ def rows(tr: TrickRun, source: dict[str, Any] | None = None) -> list[dict[str, A
     for t, m in tr.telemetry:
         since = None if tr.play_us is None else (t - tr.play_us) / 1e6
         pred, ki = predicted_at(kfs, since) if since is not None else (None, None)
+        proll = predicted_at(kfs, since, attr="pred_roll_end")[0] if since is not None else None
         if tr.end_us is not None and t > tr.end_us:  # after the end: the end posture, no prediction
-            pred, ki = None, None
+            pred, ki, proll = None, None, None
         nose = -m.pitch / A16
+        roll = m.roll / A16
         r = {
             "t_s": round((t - tr.lo_us) / 1e6, 3), "uptime_s": round(tr.stream.uptime_s(t), 3),
             "since_play_s": None if since is None else round(since, 3),
@@ -263,6 +282,8 @@ def rows(tr: TrickRun, source: dict[str, Any] | None = None) -> list[dict[str, A
             "pitch_deg": m.pitch / A16, "roll_deg": m.roll / A16,
             "rate_pitch_dps": m.rate_pitch / A16, "rate_roll_dps": m.rate_roll / A16,
             "batt_mv": m.batt_mv, "dist_mm": m.dist_mm,
+            "pred_roll_deg": None if proll is None else round(proll, 3),
+            "roll_err_deg": None if proll is None else round(roll - proll, 3),
         }
         out.append(r)
     return out
@@ -329,8 +350,16 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
                     "meas_end_deg": None if last is None else last["nose_up_deg"],
                     "samples": len(sel), "mean_err_deg": round(sum(errs) / len(errs), 2) if errs else None,
                     "max_err_deg": round(max(errs, key=abs), 2) if errs else None,
+                    "pred_roll_end_deg": k.pred_roll_end,
+                    "meas_roll_end_deg": None if last is None else last["roll_deg"],
                     "reached": bool(sel)})
     out["keyframes"] = per
+    out["has_roll_prediction"] = bool(kfs and kfs[0].pred_roll_end is not None)
+    rerrs = [r["roll_err_deg"] for r in in_run if r["roll_err_deg"] is not None]
+    if rerrs:
+        out["roll_error"] = {"samples": len(rerrs), "mean_deg": round(sum(rerrs) / len(rerrs), 2),
+                             "max_deg": round(max(rerrs, key=abs), 2),
+                             "rms_deg": round(math.sqrt(sum(e * e for e in rerrs) / len(rerrs)), 2)}
     errs = [r["err_deg"] for r in in_run]
     if errs:
         out["error"] = {"samples": len(errs), "mean_deg": round(sum(errs) / len(errs), 2),
@@ -352,6 +381,11 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
     falls = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
              and f.msg.code == P.EventCode.FELL]
     out["fell_events"] = [round((f.t_us - tr.lo_us) / 1e6, 3) for f in falls]
+    from kilo.logs.decode import joint_travel  # (decode imports this module)
+
+    travel = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
+              and f.msg.code == P.EventCode.JOINT_TRAVEL]
+    out["travel_events"] = [(round((f.t_us - tr.lo_us) / 1e6, 3),) + joint_travel(f.msg.arg) for f in travel]
     if tr.telemetry and rs and rs[0]["since_play_s"] is not None:
         pass
     pre = [r for r in rs if r["since_play_s"] is not None and r["since_play_s"] < 0]
@@ -388,17 +422,24 @@ def format_analysis(a: dict[str, Any]) -> str:
     if not a.get("has_prediction") and not a.get("source_note"):
         L.append("  no prediction for this trick (its library entry has no predicted_pitch_deg)")
     L.append("  keyframes (nose up, deg; error = measured - predicted over the move and hold)")
-    L.append("     #  name          start    end   predicted measured   mean err  max err")
+    roll = a.get("has_roll_prediction")
+    L.append("     #  name          start    end   predicted measured   mean err  max err"
+             + ("   roll: predicted measured" if roll else ""))
     for k in a.get("keyframes", []):
         def f(v: Any, fmt: str = "+7.1f") -> str:
             return "      -" if v is None else format(v, fmt)
         L.append(f"    {k['index']:2d}  {k['name'][:12]:12s} {k['start_s']:6.2f} {k['end_s']:6.2f}   {f(k['pred_end_deg'])}"
                  f"  {f(k['meas_end_deg'])}   {f(k['mean_err_deg'], '+7.2f')}  {f(k['max_err_deg'], '+7.2f')}"
+                 + (f"         {f(k.get('pred_roll_end_deg'))}  {f(k.get('meas_roll_end_deg'))}" if roll else "")
                  + ("" if k["reached"] else "  (not reached)"))
     e = a.get("error")
     if e:
         L.append(f"  error   {e['samples']} ticks: mean {e['mean_deg']:+.2f} rms {e['rms_deg']:.2f} largest "
                  f"{e['max_deg']:+.2f} deg")
+    e = a.get("roll_error")
+    if e:
+        L.append(f"  roll error {e['samples']} ticks: mean {e['mean_deg']:+.2f} rms {e['rms_deg']:.2f} largest "
+                 f"{e['max_deg']:+.2f} deg (measured - predicted, right side up +)")
     pk = a.get("peak")
     if pk:
         L.append(f"  peak    nose up {pk['nose_up_deg']:+.1f} deg, roll {pk['roll_deg']:+.1f} deg; pitch rate "
@@ -414,6 +455,9 @@ def format_analysis(a: dict[str, Any]) -> str:
         L.append(f"  tip-over  none (error and roll within {a['threshold_deg']:g} deg)")
     if a.get("fell_events"):
         L.append("  FELL    body EVENT at " + ", ".join(f"{t:.2f}s" for t in a["fell_events"]))
+    for t, j, cut in a.get("travel_events", []):
+        L.append(f"  TRAVEL  {t:.2f}s joint {j} asked {cut:+.2f} deg past the end of its servo's travel: it stopped "
+                 "there (body EVENT JOINT_TRAVEL)")
     b = a.get("battery", {})
     L.append(f"  battery lowest {b.get('min_mv')} mV")
     return "\n".join(L)

@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 0u
+#define KILO_PROTO_MINOR 1u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -164,6 +164,7 @@ enum kilo_event {
     KILO_EVENT_TX_DROPPED = 17,
     KILO_EVENT_IR_KEY = 18,
     KILO_EVENT_POSE_UNDERRUN = 19,
+    KILO_EVENT_JOINT_TRAVEL = 20,
 };
 
 enum kilo_mode {
@@ -656,7 +657,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_set_posture_t, posture) == 1, kilo_sa_set_postu
 KILO_STATIC_ASSERT(offsetof(kilo_set_posture_t, transition_ticks) == 2, kilo_sa_set_posture_transition_ticks);
 KILO_STATIC_ASSERT(offsetof(kilo_set_posture_t, flags) == 3, kilo_sa_set_posture_flags);
 
-/* 0x11 POSE: stream, epoch. One key of the mind's stream of poses (docs/movement-engine.md): the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits and the safety slew (TELEMETRY.limited says what they cut). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE. */
+/* 0x11 POSE: stream, epoch. One key of the mind's stream of poses (docs/movement-engine.md): the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE. */
 #define KILO_POSE_LEN 31u
 typedef struct KILO_PACKED kilo_pose_s {
     uint8_t epoch;
@@ -896,7 +897,7 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     uint8_t owners; /* low nibble leg owner, high nibble head owner (enum owner) */
     uint16_t flags; /* flags telemetry_flags */
     uint8_t last_rx_seq;
-    uint8_t limited; /* flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit or the leg's reach cut this tick */
+    uint8_t limited; /* flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick */
     int16_t ref_pitch; /* deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0 */
     int16_t ref_roll; /* deg x 0.0625 */
     int16_t corr_pitch; /* deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off) */
@@ -1426,18 +1427,24 @@ enum kilo_param_id {
 #define KILO_MODEL_CORRECTION_COM_DY_MM 0.0
 #define KILO_MODEL_CORRECTION_COM_DZ_MM 0.0
 #define KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM 4.0
-#define KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT {0.0, 0.0, 0.0, 0.0}
+#define KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT {0.17, (-0.17), 0.17, (-0.17)}
 #define KILO_MODEL_CORRECTION_IMU_PITCH_DEG 2.3
 #define KILO_MODEL_CORRECTION_IMU_ROLL_DEG 0.5
 #define KILO_MODEL_CORRECTION_SERVO_LAG_D_MS_INIT {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
 #define KILO_MODEL_CORRECTION_SERVO_TAU_D_MS_INIT {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
 #define KILO_MODEL_CORRECTION_SERVO_GIVE_INIT {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0}
+#define KILO_MODEL_CORRECTION_SWAY_PITCH_HZ 0.0
+#define KILO_MODEL_CORRECTION_SWAY_PITCH_DAMP 1.0
+#define KILO_MODEL_CORRECTION_SWAY_ROLL_HZ 0.0
+#define KILO_MODEL_CORRECTION_SWAY_ROLL_DAMP 1.0
 #define KILO_MODEL_SERVO_CZP_INIT {73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59}
 #define KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP 88
 #define KILO_MODEL_SERVO_DIR_INIT {1, (-1), 1, 0, 0, 0, 0, 0, 1, (-1), (-1), 1, (-1), 1, 1, (-1)}
 #define KILO_MODEL_SERVO_A2P_X1000 10963
 #define KILO_MODEL_SERVO_B_US 600
 #define KILO_MODEL_SERVO_PULSE_US_INIT {500, 2500}
+#define KILO_MODEL_SERVO_HOLD_KGCM 0.9
+#define KILO_MODEL_SERVO_HOLD_OVER_S 1.0
 #define KILO_MODEL_TAIL_PIVOT_X_MM (-70.5)
 #define KILO_MODEL_TAIL_PIVOT_Z_MM 24.0
 #define KILO_MODEL_TAIL_LEN_MM 94.0
@@ -1470,7 +1477,7 @@ enum kilo_param_id {
 #define KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC 1.0
 #define KILO_MODEL_TRAVEL_STEER_TURN_FRAC 0.13
 #define KILO_MODEL_TRAVEL_WALK_STEER_TRIM (-0.23)
-#define KILO_MODEL_TRAVEL_TROT_STEER_TRIM 0.0
+#define KILO_MODEL_TRAVEL_TROT_STEER_TRIM 0.04
 #define KILO_MODEL_TRAVEL_CRAWL_STEER_TRIM 0.0
 #define KILO_MODEL_GETUP_LEFT_UP 1
 #define KILO_MODEL_GETUP_LEFT_TRIES 4
@@ -1572,6 +1579,7 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_GUARD_STATUS = 0x8A,
     KILO_HOST_MSG_SOUND = 0x5A,
     KILO_HOST_MSG_SOUND_LIST = 0x5B,
+    KILO_HOST_MSG_TRICK = 0x5C,
     KILO_HOST_MSG_CAL_STATUS = 0x8B,
     KILO_HOST_MSG_SOUND_STATUS = 0x8C,
     KILO_HOST_MSG_SOUND_INFO = 0x8D,
@@ -2101,6 +2109,15 @@ typedef struct KILO_PACKED kilo_host_sound_list_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_sound_list_t) == 1, kilo_sa_host_sound_list_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_sound_list_t, index) == 0, kilo_sa_host_sound_list_index);
 
+/* host 0x5C TRICK: command. One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client. */
+#define KILO_HOST_TRICK_MIN_LEN 1u
+#define KILO_HOST_TRICK_MAX_LEN 15u
+typedef struct KILO_PACKED kilo_host_trick_s {
+    uint8_t name[15]; /* Kilo's name or the original's token (ASCII, no null) */ /* 1..15 B, length implied */
+} kilo_host_trick_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_trick_t) == 15, kilo_sa_host_trick_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_trick_t, name) == 0, kilo_sa_host_trick_name);
+
 /* host 0x8B CAL_STATUS: event, reply to CAL. The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms. */
 #define KILO_HOST_CAL_STATUS_LEN 34u
 typedef struct KILO_PACKED kilo_host_cal_status_s {
@@ -2293,6 +2310,8 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return (len >= 2u && len <= 17u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_LIST:
         return len == 1u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_TRICK:
+        return (len >= 1u && len <= 15u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_CAL_STATUS:
         return len == 34u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_STATUS:
@@ -2338,6 +2357,7 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_CAL:
     case KILO_HOST_MSG_SOUND:
     case KILO_HOST_MSG_SOUND_LIST:
+    case KILO_HOST_MSG_TRICK:
         return KILO_KIND_COMMAND;
     case KILO_HOST_MSG_KEEPALIVE:
     case KILO_HOST_MSG_BRIDGE_TX:

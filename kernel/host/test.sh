@@ -731,9 +731,8 @@ ctl ir 0xA8                   # B5: slower (1x)
 sleep 0.5
 ctl ir 0x22                   # A6: steer left (walking: the path bends, no stop)
 sleep 1
-ctl ir 0x18                   # B3: row 3, nothing
+ctl ir 0x52                   # C1: nothing (an experiment key, free)
 ctl ir 0x42                   # A1: nothing either (the rear-up key is off without --rear-up)
-ctl ir 0x10                   # A2: nothing (the rear-up until 2026-11-22)
 ctl ir 0x02                   # B6: stand (the quick stop, then the posture)
 sleep 4
 ctl ir 0x68                   # A4: trot forward again, at 1x
@@ -759,9 +758,8 @@ expect "$OUT/host_ir.log" "walk trot forward at 144\.0 mm/s" "the trot started"
 expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7 sped up"
 expect "$OUT/host_ir.log" "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
 expect "$OUT/host_ir.log" "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
-expect "$OUT/host_ir.log" "remote B3 \(0x18, none\): ignored \(no action on this key\)" "B3 did nothing"
+expect "$OUT/host_ir.log" "remote C1 \(0x52, none\): ignored \(no action on this key\)" "C1 did nothing"
 expect "$OUT/host_ir.log" "remote A1 \(0x42, none\): ignored \(no action on this key\)" "A1 did nothing (rear-up key off)"
-expect "$OUT/host_ir.log" "remote A2 \(0x10, none\): ignored \(no action on this key\)" "A2 did nothing"
 expect "$OUT/host_ir.log" "walk ended: stopped" "the quick stop"
 expect "$OUT/host_ir.log" "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
 [ "$(grep -c "I walk ended: stopped" "$OUT/host_ir.log")" -ge 2 ] ||
@@ -962,7 +960,7 @@ KPY -m kilo.cli --host "$F" runs --fetch last --out "$REC/runs" | tee "$OUT/flig
 expect "$OUT/flight_fetch.txt" "trick 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-trick-1\.krec" "fetch: the trick run written"
 expect "$OUT/flight_fetch.txt" "trick run 1: rear_up, mind" "the trick analysis"
 expect "$OUT/flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
-expect "$OUT/flight_fetch.txt" "^ +2  back " "the analysis: keyframe 2, back"
+expect "$OUT/flight_fetch.txt" "^ +2  tall " "the analysis: keyframe 2, tall"
 KREC="$(ls "$REC"/runs/run-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$KREC" --csv "$OUT/trick1.csv" --json > "$OUT/trick1.json"
 KPY -m kilo.cli --host "$F" record status | tee "$OUT/flight_status.txt"
@@ -997,10 +995,10 @@ def check(cond, what):
     if not cond:
         print(f"FAILED: the trick run: {what}\n{json.dumps(a, indent=1)[:3000]}"); sys.exit(1)
 check(a["trick"] == "rear_up" and a["played"] and a["end"]["reason"] == "STOPPED", "rear_up, played, STOPPED by its guard")
-check(a["has_prediction"] and len(a["keyframes"]) >= 15 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
+check(a["has_prediction"] and len(a["keyframes"]) >= 10 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
 check(all(k["reached"] for k in a["keyframes"][:3]) and not any(k["reached"] for k in a["keyframes"][4:]),
-      "the keyframes up to the guard at back seen in the telemetry, none after it")
-check(sum(1 for r in rows if r["mode"] == "STREAM") > 25, "the trick's stream in the CSV")  # stopped at back, 1.6 s in
+      "the keyframes up to the path watch in up seen in the telemetry, none after it")
+check(sum(1 for r in rows if r["mode"] == "STREAM") > 25, "the trick's stream in the CSV")  # stopped in up, about 3 s in
 check(any(r["trick"] == "rear_up" for r in rng) and any(r["key"] for r in rng), "the decoded range: the trick, the key")
 print(f"   kilo log trick: {len(a['keyframes'])} keyframes, {a['telemetry']} telemetry ticks, end {a['end']['reason']}, "
       f"error mean {a['error']['mean_deg']:+.1f} deg (the virtual body does not tip); range: {len(rng)} rows")
@@ -1049,10 +1047,10 @@ start_body "$OUT/vbody_measure.log" env PYTHONPATH="$REPO/mind" "$PYTHON" -u "$H
 trap stop_body EXIT
 MEAS="$OUT/measure"
 rm -rf "$MEAS"
-run_mind "$OUT/host_measure.log" --remote --seed 3 --authorized-keys "$KEYS" --listen 127.0.0.1:0 --duration 150
+run_mind "$OUT/host_measure.log" --remote --seed 3 --authorized-keys "$KEYS" --listen 127.0.0.1:0 --duration 200
 trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_measure.log"; MPORT="$PORT"
-for _ in $(seq 1 560); do grep -Eq "measure: (done|stopped|.*off the model|tilted|the body)" "$OUT/host_measure.log" && break; sleep 0.25; done
+for _ in $(seq 1 760); do grep -Eq "measure: (done|stopped|.*off the model|tilted|the body)" "$OUT/host_measure.log" && break; sleep 0.25; done
 sleep 3                       # the run's post-roll
 KPY -m kilo.cli --host "127.0.0.1:$MPORT" runs > "$OUT/measure_runs.txt"
 KPY -m kilo.cli --host "127.0.0.1:$MPORT" measure fetch --out "$MEAS" 2>&1 | tee "$OUT/measure_fit.txt"
@@ -1060,7 +1058,7 @@ kill "$MIND_PID" 2>/dev/null || true; wait "$MIND_PID" 2>/dev/null || true
 stop_body
 trap - EXIT
 grep -E "remote C5|measure" "$OUT/host_measure.log" | sed 's/^/   /' | head -12
-expect "$OUT/host_measure.log" "remote C5 \(0x90, calibration posture\): standing, measuring \(about 80 s; any key stops it\)" "C5 twice started it"
+expect "$OUT/host_measure.log" "remote C5 \(0x90, calibration posture\): standing, measuring \(about 2 minutes; any key stops it\)" "C5 twice started it"
 expect "$OUT/host_measure.log" "measure: done \([0-9]+ ticks, [0-9]+ s, 8 tips\)" "it ran to its end, every sweep tipped"
 expect "$OUT/measure_runs.txt" "self-measurement \(C5 twice\)" "kilo runs lists it"
 expect "$OUT/measure_fit.txt" "measure 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-measure-1\.krec" "fetched"

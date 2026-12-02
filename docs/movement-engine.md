@@ -31,8 +31,9 @@ it, the walks on the virtual body).
   clips every joint to its limits and speed, and when the poses stop it
   holds the last one (the swing feet of a walk come down). It reports,
   every TELEMETRY, the correction it carries, the reference, the feet down,
-  how many poses wait, and which legs a limit or the slew cut
-  (`limited`, new).
+  how many poses wait, and which legs a limit, the slew or the end of a
+  servo's travel cut (`limited`, new; the end of a servo's travel since
+  protocol 3.1, with EVENT `JOINT_TRAVEL` naming the joint and the cut).
 - **The board's trick player and its get-up (rc) are deleted**, as
   decided. After a fall the body holds him until he is still, lays him
   down and lets the legs go limp 2 s later (EVENT LYING). He does not get
@@ -89,8 +90,13 @@ it, the walks on the virtual body).
   nothing yet.
 - **Speed and cadence are separate.** A walk goal (`WalkGoal`) has a speed
   and a cadence (0.6 to 1.6 of the gait's own: a faster cadence, shorter
-  steps for the same speed); a stride past the gait's longest raises the
-  cadence instead. Nothing on the remote sets the cadence yet.
+  steps for the same speed). Faster than the gait's own cadence allows,
+  stride first: a stride longer than a side may take in its swing (the
+  swing at most 5.45 mm of it a tick: the body's slew limit) takes a swing
+  a tick longer, up to the gait's longest stride (the walk 64 mm, the crawl
+  60 on the longer side); then the cadence rises. Nothing on the remote
+  sets the cadence yet. Backward the walk and the crawl lift their legs in
+  the reversed order (RF RB LF LB), the forward cycle played back in time.
 - **Judged in simulation, gait by gait** (docs/movement-engine-results.md,
   "Step 2"): against the tuned planner on the virtual body's judge, the
   walk rocks about half as much at 40 to 72 mm/s with more margin, at the
@@ -283,29 +289,68 @@ it, the walks on the virtual body).
   and then he stands (if sitting), shifts forward and leans to one side,
   lifts the other hind leg up beside his belly, looks back at it with his
   tail up and twitching, then puts it down (and sits again).
-- **Not built in step 4**: the other tricks as goals (the sniff,
-  check_around, the sitting face wash). They stay the library's keyframes,
-  played as poses, and watched like every move (below).
+- **Not built in step 4**: the random mode's own sitting and standing
+  variants of the sniff, check_around and the sitting face wash
+  (`kilo.tricks.alive_set`) stay the library's keyframes, played as poses
+  and watched like every move (below). The original firmware's other
+  tricks are the engine's since 2026-12-02 (below).
 
-## What exists now (the rear-up, 2026-12-01)
+## What exists now (the original firmware's tricks, 2026-12-02)
 
+- **One mechanism for twenty-two tricks** (`kernel/mind/engine/skill.h`,
+  docs/tricks.md): the poses are the original's own keyframes, read from
+  `legacy/InstinctNybble.h` (built into the mind), taken as written (Kilo's
+  joints are the original's, numbered, turned and zeroed the same; each
+  angle kept in its joint's limits); the timing is the original's; the way
+  in from his posture and back to it are the posture moves (step 3); and
+  the rest finder predicts each pose's pitch and roll, which go to the
+  board as each pose's expected attitude, into the log against the reading,
+  and into the flight recorder (`kilo log trick`, `kilo model score
+  --tricks`).
+- **The model decides before anything moves**: a trick predicted to put him
+  on his side, back or nose, or to fall over, is risky and plays only from
+  the laptop (`kilo trick NAME --host IP`); seven are today (angry, boxing,
+  push-ups, hands up, handstand, hug, play dead). Rows 2 and 3 of the remote
+  play six of the others; the random mode draws from the rest.
+- **The library's copies of the same tricks are deleted** (hi, scratch,
+  push-ups, check_around, sniff, butt_up). The library keeps the postures,
+  the original's pee and face wash and the random mode's own variants.
+- **The B2 meow is gone** (the speaker is not wired): B2 is the kick.
+
+## What exists now (the rear-up and the servo load, 2026-12-02)
+
+- **The servo load** (`kernel/mind/engine/rest.h`: `leg_load`, `worst_load`;
+  [model.servo] `hold_kgcm`, `hold_over_s`): for any pose and whatever touches
+  the floor (feet, knees, haunches, belly, tail), what each leg servo must
+  hold: his weight shared among the contacts (each a spring of the same
+  stiffness under a rigid body, the tail half as stiff; points within 3 mm of
+  the floor share too), times each foot's horizontal distance from the joint,
+  in kg cm. `hold_kgcm` (0.9, an estimate) is what a servo holds for as long
+  as asked; past it a servo holds `hold_over_s` (1.0 s, fitted to the
+  rear-ups of boots 20 and 21) and then gives way. **Every move that follows
+  its path with `follow()` / `follow_sample()` now gets the load for free**:
+  `Along::load_hi` (the most any leg servo carries along the move, kg cm),
+  `load_joint` (which), and `over_frac()` (the share of the move past
+  `hold_kgcm`; times the move's length, the seconds). Postures, the stretch
+  and the get-up use `follow` already and can check it; the walker can call
+  `worst_load` on the rest of each planned pose. `engine-judge --rest ...
+  [--from P]` prints it for any pose; `python -m kilo.measure.hold` scores the
+  model with it against the recordings.
 - **The rear-up** (`kernel/mind/engine/rear.h`, A1 with `KILO_REAR_UP=1`;
-  docs/rear-up-trick.md): one continuous move, no stages (the owner,
-  2026-12-01). From standing he sits back onto his folded hind legs and the
-  tail, folds the paws up, and rises onto the tripod of his hind feet and the
-  tail tip to the highest pose the model allows (48 degrees nose up by the
-  model: the hind knees stay bent at least 25 degrees, the centre of mass 12
-  mm behind the hind feet); holds, looks round, bats the air once; comes down
-  the way he went up. Made from the model each time, a slice per loop pass,
-  at the tempo asked.
+  docs/rear-up-trick.md): one continuous move, no stages. From standing he
+  crouches, pushes his chest up with straight front legs onto his haunches
+  ("tall", 30 degrees nose up), then in one quick move folds the paws up and
+  sits up on his haunches, hind feet and tail (48 degrees by the model); holds,
+  looks round, bats the air once; comes down through "tall" to SIT. The top is
+  the highest rest there where every servo holds at most `hold_kgcm`; along the
+  whole move no servo past 1.35 x `hold_kgcm` and past `hold_kgcm` for at most
+  0.3 s up and 0.3 s down. Made from the model each time, a slice per loop
+  pass. It logs the predicted most per joint when it starts.
 - **Closed loop while it moves** (`tricks/model.h`, the player): the path
-  watch (the nose-up pitch the model predicts, with the legs' give, at every
-  moment; more than 10 degrees off: down), the roll (9) and the nose rising
-  (60 degrees a second); the tail trimmed with the roll on the tripod; a stop
-  on the tripod is the planned way down from the pose below (the trick's
-  landing), not a straight line; every 0.2 s a log line of measured against
-  predicted. The staged rear-up (three library tricks designed in
-  `kilo.tricks.rear_up`) is deleted.
+  watch (the nose-up pitch the model predicts at every moment; more than 10
+  degrees off: down), the roll (9) and the nose rising (90 degrees a second);
+  a stop from the top on is the planned way down, not a straight line; every
+  0.2 s a log line of measured against predicted.
 
 
 ## What exists now (every move is watched, 2026-12-02)
@@ -712,8 +757,12 @@ Deleted outright once its step lands (git keeps it):
   angles, the head and tail angles or "leave them", the attitude the engine
   expects there, the feet that carry him, and flags (which legs are angles,
   balance, may-play-while-fallen, eased). TELEMETRY's `limited` says which
-  legs a joint limit, the slew or the leg's reach cut; the commanded joint
-  angles are the JOINTS stream, which the mind can turn on.
+  legs a joint limit, the slew, the end of a servo's travel or the leg's
+  reach cut, and EVENT `JOINT_TRAVEL` which joint its travel stopped and by
+  how much; the commanded joint angles are the JOINTS stream, which the mind
+  can turn on. The mind knows each joint's travel before it sends a pose
+  (the calibration in `[model.servo]`: `engine::applied`), and the intent
+  logs any move that asks past it ("intent travel").
 - Board (**done in step 1**): `core/keyframe.*` and `core/feet.*` replaced
   by `core/stream.*`; rc and its states gone from `reflex`/`body.cpp`/
   `posture.cpp`; the trick dispatch gone from `link.cpp`. Freed: 478 B of

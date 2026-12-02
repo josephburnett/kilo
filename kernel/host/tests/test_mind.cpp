@@ -28,14 +28,12 @@ void test_remote_through_the_mind() {
   CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.log.has("remote B6 (0x02, stand): posture stand"));
   r.body.event(KILO_EVENT_IR_KEY, 0x1A2);  // a held-key repeat: nothing
   r.body.event(KILO_EVENT_IR_KEY, 0x45);   // another remote's key: nothing
-  r.body.event(KILO_EVENT_IR_KEY, 0x18);   // B3, row 3: nothing
-  r.body.event(KILO_EVENT_IR_KEY, 0x10);   // A2, row 2: nothing
+  r.body.event(KILO_EVENT_IR_KEY, 0x52);   // C1: nothing
   r.run_ms(40);
   CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote A7 (0xA2, sleep) repeat: ignored") && r.log.has("remote ? (0x45): ignored"));
-  CHECK(r.log.has("remote B3 (0x18, none): ignored (no action on this key)") &&
-        r.log.has("remote A2 (0x10, none): ignored (no action on this key)"));
-  // A1 with the rear-up key off (the default, MindConfig::rear_up_key): like rows 1-3; B1 without the
+  CHECK(r.log.has("remote C1 (0x52, none): ignored (no action on this key)"));
+  // A1 with the rear-up key off (the default, MindConfig::rear_up_key): like C1; B1 without the
   // righting experiment (MindConfig::righting): refused, saying so
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.body.event(KILO_EVENT_IR_KEY, 0x4A);
@@ -134,7 +132,7 @@ void test_behaviour_from_the_remote() {
   r.mind.runner().stop();
   r.mind.runner().restart();
   r.run_ms(100);
-  uint32_t play = r.mind.player().start(*tricks::find_trick("hi"));
+  uint32_t play = r.mind.player().start(*tricks::find_trick("wash_face"));
   CHECK(play != 0);
   r.run_ms(200);
   r.body.event(KILO_EVENT_IR_KEY, 0xE2);  // C7

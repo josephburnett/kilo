@@ -30,6 +30,9 @@
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
+namespace tricks {
+struct Trick;
+}
 namespace engine {
 
 using planner::BodyModel;
@@ -91,10 +94,45 @@ V3 tail_at(const BodyModel& m, real tail_deg, real frac = 1);
 void leg_at(const BodyModel& m, Servos s, const Joints& j, int leg, V3* hip, V3* knee, V3* foot);
 // The angle joint k (canonical) really goes to when asked for `a` (degrees).
 real applied(const BodyModel& m, Servos s, int k, real a);
+// The same for joint k of a trick's frame (canonical, as the trick is built) when the player plays it
+// mirrored (kMirror's joint plays it; pan and tail negated) or not.
+real applied_played(const BodyModel& m, Servos s, int k, real a, bool mirror);
+// The joint a trick asks furthest past what it reaches (its limits and the end of its servo's travel:
+// TELEMETRY.limited and EVENT JOINT_TRAVEL, known before a key is sent), played mirrored or not: the
+// frame, the canonical joint that plays it, the angle asked and the one it reaches (as played). frame
+// -1: none by more than kTravelSlackDeg (the frames' whole degrees).
+constexpr real kTravelSlackDeg = (real)0.5;
+struct TravelCut {
+  int frame = -1;
+  int k = -1;
+  real asked = 0, reached = 0;
+};
+TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool mirror);
 // The centre of mass, body frame, at joints j (as the servos reach them).
 V3 com(const BodyModel& m, Servos s, const Joints& j);
 // The rest of pose j, starting from the orientation of `from` (null: level).
 Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from = nullptr);
+// What a pair of legs carries at rest r, both sides alike (seen from the side): the share of his weight on
+// their feet and each servo's load (the foot's share times its horizontal distance from the joint, kg cm).
+// With more than two contacts along the body statics alone cannot say how they share: each contact is
+// taken as a spring of the same stiffness under a rigid body (the tail tip half as stiff), so the share
+// falls in a straight line along the body and carries his weight at the centre of mass; a contact that
+// would have to pull lifts off. Points within 3 mm of the floor count as on it (the legs give that much
+// under load). Feet off the floor carry nothing.
+struct LegLoad {
+  real feet_g = 0;                 // on both feet together
+  real sh_kgcm = 0, kn_kgcm = 0;   // each shoulder's and knee's servo
+  real clear_mm = 0;               // the lowest of these legs' feet and knees above the floor
+};
+LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, bool front);
+// The servo load check every move can use: the most any leg servo carries at rest r, kg cm, and which
+// joint (canonical index: shoulders 3..6, knees 7..10). Compare it with BodyModel::hold_kgcm (what a servo
+// holds as long as asked) and hold_over_s (how long it holds more).
+struct WorstLoad {
+  real kgcm = 0;
+  int joint = 0;
+};
+WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 // TELEMETRY's pitch (nose DOWN +) and roll (right side up +) at rest r, degrees.
 real telemetry_pitch(const BodyModel& m, const Rest& r);
 real telemetry_roll(const BodyModel& m, const Rest& r);
@@ -106,7 +144,12 @@ struct Along {
   uint32_t contacts = 0; // everything that touched
   real roll_max = 0;     // the largest |roll|
   real pitch_lo = 1e9f, pitch_hi = -1e9f;
+  real load_hi = 0;      // the most any leg servo carries (worst_load), kg cm
+  int load_joint = 0;    // ...which joint
+  int samples = 0, over = 0;  // the samples, and those with a servo past BodyModel::hold_kgcm
   void add(const Rest& r);
+  void add_load(const WorstLoad& w, real hold);
+  real over_frac() const { return samples > 0 ? (real)over / (real)samples : 0; }
 };
 // From joints a to b, sampled every deg_per_sample degrees of the largest joint change (at least two
 // samples), each rest from the one before (*cur in and out: the orientation carried). Adds to *along.

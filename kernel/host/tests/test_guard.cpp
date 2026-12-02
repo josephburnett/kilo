@@ -7,7 +7,7 @@
 // servos (kLagTicks), and the ultrasonic reads the wall's distance from
 // there every 80 ms (DIST_FRESH every 4th TELEMETRY), with noise, outliers
 // and dropouts from a fixed seed. Approaching at each gait's top speed
-// (the remote's top level: the walk's and the crawl's +3, the trot's +5 and +4), straight and steered (A6 / C6),
+// (the remote's top level: the walk's, the crawl's and the trot's +5, the trot's +4), straight and steered (A6 / C6),
 // Kilo must stop at least 100 mm short of the wall,
 // sit and start the behaviour runner's sitting variant; a very close wall
 // backs him off first; forward keys are refused while the guard holds,
@@ -30,6 +30,7 @@
 #include "mind.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
+#include "engine/skill.h"
 #include "engine/solve.h"
 #include "engine/stretch.h"
 #include "power/battery.h"
@@ -133,10 +134,11 @@ void test_zones() {
 void test_stop_way_against_the_planner() {
   for (const char* g : {"walk", "trot", "crawl"}) {
     const engine::Gait* pat = engine::find_gait(g);
-    for (double f : {0.4, 1.0, 1.25, 1.4}) {  // the remote's levels +1, +3, +4 and +5 (the trot's +5: 1.4)
-      if (f > 1.25 && !str_eq(g, "trot")) continue;  // the walk and the crawl top at 1.25 (their +5)
+    const bool trot = str_eq(g, "trot");
+    for (double f : {0.4, 1.0, 1.15, 1.25, 1.4}) {  // the remote's +1, 1x, and the tops (the walk's and the
+      if (trot ? f == 1.15 : f > 1.15) continue;     // crawl's +5: 1.1 and 1.15; the trot's +4, +5: 1.25, 1.4)
       for (double steer : {0.0, 0.25, 1.0}) {  // straight, and steered (A6 level 1 and 3) at the top speeds
-        if (steer != 0 && f < 1.25) continue;
+        if (steer != 0 && f < (trot ? 1.25 : 1.15)) continue;
         if (steer > 0.25 && str_eq(g, "trot")) continue;  // the trot's long swing (+4, +5) steers one level
         double v = 0, worst = 0, planned = 0, ticks = 0;
         int period = (int)(engine::timing(*pat, (planner::real)(engine::default_speed(*pat) * f)).period_ms / 20);
@@ -284,7 +286,7 @@ struct Approach {
 };
 
 struct Run {
-  int level = 5;  // the remote's speed level (the gait key starts at +3, each B7 one more)
+  int level = 5;  // the remote's speed level (the gait key starts at its 1x: the trot's +3, the others' +4; each B7 one more)
   int steer = 0;  // A6 (+, left) or C6 (-) presses once at speed: a steered forward walk
   double noise = 0, outliers = 0, dropouts = 0;
 };
@@ -296,7 +298,7 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
   r.outliers = run.outliers;
   r.dropouts = run.dropouts;
   r.key(gait_key);
-  for (int l = 3; l < run.level; l++) r.key(B7);
+  for (int l = gait_key == A4 ? 3 : 4; l < run.level; l++) r.key(B7);
   for (int i = 0; i < (run.steer < 0 ? -run.steer : run.steer); i++) r.key(run.steer > 0 ? A6 : C6);
   Approach a = {};
   for (int i = 0; i < 90000 / 4 && !a.held; i++) {
@@ -316,16 +318,16 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
 }
 
 void test_approach_each_gait_at_top_speed() {
-  // each gait at its top: the walk and the crawl +3, the trot +4 and +5 (180 and 201.6 mm/s: its long
-  // swing), straight and steered (A6 / C6 while walking: still a forward walk for the guard; the trot at
-  // +4, +5 one level)
+  // each gait at its top: the walk and the crawl +5 (63.8 and 25.6 mm/s), the trot +4 and +5 (180 and
+  // 201.6 mm/s: its long swing), straight and steered (A6 / C6 while walking: still a forward walk for
+  // the guard; the trot at +4, +5 one level)
   struct G {
     const char* name;
     uint16_t key;
     double wall;
     int level, steer;
-  } gaits[] = {{"walk", C4, 700, 3, 0},  {"trot", A4, 900, 4, 0},  {"trot", A4, 1000, 5, 0},
-               {"crawl", B4, 420, 3, 0}, {"walk", C4, 700, 3, 3},  {"trot", A4, 900, 4, 1},
+  } gaits[] = {{"walk", C4, 700, 5, 0},  {"trot", A4, 900, 4, 0},  {"trot", A4, 1000, 5, 0},
+               {"crawl", B4, 420, 5, 0}, {"walk", C4, 700, 5, 3},  {"trot", A4, 900, 4, 1},
                {"trot", A4, 1000, 5, 1}, {"trot", A4, 1000, 5, -1}};
   for (const G& g : gaits) {
     for (int noisy = 0; noisy < 2; noisy++) {
@@ -377,7 +379,8 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   r.key(A5);
   CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.behaviour_active());
   r.run_ms(5000);
-  CHECKF(r.mind.alive().tricks_played() == played + 1 && std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr,
+  CHECKF(r.mind.alive().tricks_played() == played + 1 &&  // the personality's sitting variant, or one of the original's
+             (std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr || engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%u tricks, last %s", r.mind.alive().tricks_played(), r.mind.alive().last_trick());
 }
 
@@ -1185,6 +1188,7 @@ void test_alive_tricks_through_the_mind() {
   r.key(A5);
   std::string last;
   bool repeat = false, wrong = false;
+  uint32_t originals = 0;
   uint32_t n = 0;
   double first_at = 0;
   for (int i = 0; i < 300000 / 4; i++) {
@@ -1196,10 +1200,14 @@ void test_alive_tricks_through_the_mind() {
       if (now == last) repeat = true;
       const char* variant = r.mind.alive().standing() ? "_stand" : "_sit";  // the tree explores now and then
       size_t vn = std::strlen(variant);
-      // the library's (alive_NAME_sit) and the engine's (stretch_sit, pee_sit; standing, paw_wash)
+      // the library's (alive_NAME_sit), the engine's own (stretch_sit, pee_sit; standing, paw_wash) and the
+      // original's tricks as skills (engine/skill.h: at their own pace)
       bool ok_name = now == "paw_wash" ? variant[1] == 's' && variant[2] == 't'
                                        : now.size() >= vn && now.compare(now.size() - vn, vn, variant) == 0;
-      if (!ok_name) wrong = true;
+      if (engine::find_skill(now.c_str()) >= 0)
+        originals++;
+      else if (!ok_name)
+        wrong = true;
       last = now;
     }
   }
@@ -1210,9 +1218,10 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(moves >= 5 * n && moves + looks >= 15 * n, "%u moves, %u looks, %u tricks: the tricks are not rare", moves,
          looks, n);
   CHECK(r.mind.alive().trick_failures() == 0 && r.log.has("alive: trick "));
-  // the library's tricks at the personality's speed; the engine's (the stretch, the pee, the paw wash) carry
-  // their tempo in their frames and play at 1x
-  CHECKF(q6 != tricks::kSpeedUnity && plays_at(r, q6) >= 1 && plays_at(r, q6) <= n, "%u plays at %u/64, %u tricks",
+  // the library's tricks at the personality's speed; the engine's (the stretch, the pee, the paw wash, the
+  // original's skills) carry their tempo in their frames and play at 1x
+  CHECKF(q6 != tricks::kSpeedUnity && plays_at(r, q6) >= 1 && plays_at(r, q6) + originals <= n,
+         "%u plays at %u/64, %u tricks",
          plays_at(r, q6), (unsigned)q6, n);
   // (b) A5 while it runs: a trick now (the next pass that the player is free)
   while (r.mind.player().busy()) r.pass();
@@ -1247,8 +1256,10 @@ void test_alive_tricks_through_the_mind() {
   while (r.mind.player().busy()) r.pass();
   before = r.mind.alive().tricks_played();
   r.key(A5, 200);
-  CHECKF(r.mind.alive().tricks_played() == before + 1 && (std::strstr(r.mind.alive().last_trick(), "_stand") != nullptr ||
-                                                          std::strcmp(r.mind.alive().last_trick(), "paw_wash") == 0),
+  CHECKF(r.mind.alive().tricks_played() == before + 1 &&
+             (std::strstr(r.mind.alive().last_trick(), "_stand") != nullptr ||
+              std::strcmp(r.mind.alive().last_trick(), "paw_wash") == 0 ||
+              engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%s", r.mind.alive().last_trick());
   // done (in STAND): the layer takes STANCE again and goes on (looked at as soon as the trick is over: the
   // tree may decide on a nap soon after)

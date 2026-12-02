@@ -9,6 +9,7 @@ namespace kilo {
 namespace tricks {
 
 const uint8_t kCanonical[KILO_JOINT_COUNT] = {0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
+const uint8_t kMirror[KILO_JOINT_COUNT] = {0, 1, 2, 4, 3, 6, 5, 8, 7, 10, 9};  // LF<->RF, RB<->LB
 
 namespace {
 
@@ -38,7 +39,7 @@ uint8_t trick_id_for(const Trick& t) {
 }
 
 const char* trick_problem(const Trick& t) {
-  if (t.n_frames < 1 || t.n_frames > kMaxFrames) return "frame count outside 1..24";
+  if (t.n_frames < 1 || t.n_frames > kMaxFrames) return "too many frames (kMaxFrames)";
   if (!(t.loop_start <= t.loop_end && t.loop_end < t.n_frames)) return "loop outside the frames";
   if (t.joint_mask == 0) return "no joint is driven";
   if (t.joint_mask & kUnusedMask) return "an unused joint slot is driven";
@@ -276,9 +277,10 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
     bool watching = t_us >= f_from_[t_->watch_from < nf_ ? t_->watch_from : nf_ - 1] &&
                     (t_->watch_until == 0 || t_->watch_until >= nf_ || t_us < f_from_[t_->watch_until]);
     // the band: the rear-up's own, or the watch's plus the prediction's widening for this frame
-    int16_t band = t_->track_a16 != nullptr ? t_->track_band_a16
-                                            : (int16_t)(kWatchBandA16 + (wide_ != nullptr ? wide_[fr] : 0));
-    uint8_t need = t_->track_a16 != nullptr ? kTrackOver : kWatchOver;
+    // (a move with its own path but no band of its own, a skill (engine/skill.h): the watch's)
+    bool own = t_->track_a16 != nullptr && t_->track_band_a16 > 0;
+    int16_t band = own ? t_->track_band_a16 : (int16_t)(kWatchBandA16 + (wide_ != nullptr ? wide_[fr] : 0));
+    uint8_t need = own ? kTrackOver : kWatchOver;
     int16_t rpred = 0;
     bool have_roll = predicted_roll(t_us, &rpred);
     int dn = (int)nose - pred, dr = have_roll ? (int)roll_a16 - rpred : 0;
@@ -303,7 +305,7 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
       if (track_over_ >= need || roll_track_over_ >= need) {
         fired_ = off_path_ = true;
         char d[12], e[12];
-        if (t_->track_a16 != nullptr && !(roll_track_over_ >= need && track_over_ < need)) {
+        if (own && !(roll_track_over_ >= need && track_over_ < need)) {
           const char* name = t_->frame_names != nullptr ? t_->frame_names[fr] : "";
           format(why_, sizeof why_, "off the path in %s: nose up %s deg, the model %s (band %s)", name, deg(a, nose),
                  deg(b, pred), deg(c, band));
@@ -436,7 +438,6 @@ bool KeySeq::next(TrickKey* k) {
 }
 
 int16_t trick_angle(const Trick& t, uint8_t f, uint8_t k, bool mirror) {
-  static const uint8_t kMirror[KILO_JOINT_COUNT] = {0, 1, 2, 4, 3, 6, 5, 8, 7, 10, 9};  // LF<->RF, RB<->LB
   uint8_t src = mirror ? kMirror[k] : k;
   for (int i = f; i >= 0; i--) {
     int8_t v = t.frames[i].ang[src];
