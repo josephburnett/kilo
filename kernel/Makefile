@@ -50,9 +50,8 @@ OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/
 #   KILO_PLANNER_BENCH=1|0  time the walking planner once at boot, no body involved (default 1)
 #   KILO_MDNS=1|0           answer mDNS queries for kilo.local and the _kilo._tcp service (default 1)
 #   KILO_BEHAVIOUR=0|1      run the behaviour runner from boot (default 0; the remote's A5 starts it too)
-#   KILO_REAR_UP=0|1|2|3    the remote's A1 starts the rear_up trick at that stage: 1 rear_up (28 deg),
-#                           2 rear_up_2 (40 deg), 3 rear_up_3 (54 deg) (default 0: A1 does nothing
-#                           until the staged trials of docs/rear-up-trick.md are done)
+#   KILO_REAR_UP=0|1        the remote's A1 plays the rear-up (engine/rear.h, docs/rear-up-trick.md)
+#                           (default 0: A1 does nothing)
 #   KILO_INTENT=0|1         stand, sit and rest are intents (docs/intent.md): the remote's B6 and A7, the
 #                           behaviour's postures and the guard's sit go through the state estimate and
 #                           the moves planned from the body model (default 0: postures change as before,
@@ -79,8 +78,8 @@ KILO_RIGHTING ?= 0
 KILO_RECORD_SAVE ?= 0
 KILO_LIGHT_SLEEP ?= 1
 KILO_SOUND ?= 1
-ifeq ($(filter 0 1 2 3,$(KILO_REAR_UP)),)
-$(error KILO_REAR_UP must be 0, 1, 2 or 3)
+ifeq ($(filter 0 1,$(KILO_REAR_UP)),)
+$(error KILO_REAR_UP must be 0 or 1)
 endif
 ifeq ($(filter 0 1,$(KILO_INTENT)),)
 $(error KILO_INTENT must be 0 or 1)

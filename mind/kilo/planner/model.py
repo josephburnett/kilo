@@ -87,6 +87,8 @@ class Tail:
     sign: float = float(P.MODEL_TAIL_SIGN)               # +1: a positive servo angle swings the tip LEFT. NOT KNOWN
     g: float = float(P.MODEL_TAIL_G)                     # the moving part (ESTIMATE)
     com_frac: float = float(P.MODEL_TAIL_COM_FRAC)
+    servo_kgcm: float = float(P.MODEL_TAIL_SERVO_KGCM)   # what its servo holds turned aside (ESTIMATE)
+    mu: float = float(P.MODEL_TAIL_MU)                   # the tip's friction on the floor (ESTIMATE)
 
 
 @dataclass(frozen=True)
@@ -307,7 +309,7 @@ class BodyModel:
         the workspace like the body's IK. ``reach_mm``: the longest the leg
         may be instead of the body's reach_frac (L1 + L2): a trick's frames
         are joint angles, which the body's IK and its cap never see
-        (kilo.tricks.rear_up stretches the leg further than a walk may)."""
+        (a trick may stretch the leg further than a walk may)."""
         l1, l2 = self.l1_mm, self.l2_mm
         d = math.hypot(x, z)
         d = min(max(d, self.min_reach_mm), self.reach_mm if reach_mm is None else reach_mm)

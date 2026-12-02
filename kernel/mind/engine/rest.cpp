@@ -217,6 +217,11 @@ real poly_margin(const HullPt* poly, int n, real cx, real cy, int* fa, int* fb) 
 
 const char* point_name(int p) { return p >= 0 && p < kPoints ? kNames[p] : "?"; }
 
+V3 tail_at(const BodyModel& m, real tail_deg, real frac) { return tail_point(m, tail_deg, frac); }
+void leg_at(const BodyModel& m, Servos s, const Joints& j, int leg, V3* hip, V3* knee, V3* foot) {
+  leg_points(m, s, j, leg, hip, knee, foot);
+}
+
 real applied(const BodyModel& m, Servos s, int k, real a) {
   int id = tricks::kCanonical[k];
   real lo = kLimits[id][0], hi = kLimits[id][1];

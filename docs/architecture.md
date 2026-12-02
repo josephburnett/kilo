@@ -1544,8 +1544,8 @@ laptop for three jobs:
   and `kernel/mind/behaviour/gen_personality.py` compile the trick library
   and the personality from the same files);
 - the tools that stay off the robot: the virtual bodies (§6), the log and
-  recording tools, the trick importer and the trick designs
-  (`kilo/tricks/rear_up.py`).
+  recording tools, the trick importer and the random mode's trick designs
+  (`kilo/tricks/alive_set.py`).
 
 **Body link** (`kernel/mind/link/serial_link`, from `kilo/link/serial_link.py`).
 One non-blocking state machine polled from the mind's main loop. It decodes
@@ -1670,8 +1670,9 @@ percentage from a resting 2S curve.
   guards read every TELEMETRY), PREEMPTED (an epoch bump, a reflex or
   another goal ended the stream), FELL (`EVENT FELL`). The IR remote's
   keys start the tricks (`kernel/mind/remote/`).
-- Authoring: new tricks are designed in Python against a model of the body
-  (`kilo/tricks/rear_up.py`, `docs/rear-up-trick.md`). A live keyframe
+- Authoring: new moves are made by the mind's engine from the body model
+  (`kernel/mind/engine/`: the rear-up, `docs/rear-up-trick.md`), judged on the
+  laptop against a model of the body (`kilo.tricks.dynamics`). A live keyframe
   editor that jogs joints was planned and not built. G41 servos have no
   position feedback, so poses cannot be shaped by hand.
 

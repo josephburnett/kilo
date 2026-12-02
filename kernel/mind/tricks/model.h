@@ -36,6 +36,7 @@ struct Keyframe {
 enum Easing : uint8_t { kLinear = 0, kCosine = 1, kStep = 2, kEasingReserved = 3 };
 constexpr uint8_t kEasingMask = 0x03;
 constexpr uint8_t kFrameBalance = 0x04;  // the body's balance on while moving to and holding this frame
+constexpr uint8_t kFrameTailTrim = 0x08;  // the player trims the tail with the roll (Trick.tail_trim; the mind only)
 // Trick flags.
 constexpr uint8_t kTrickBalance = 0x01;
 constexpr uint8_t kTrickFallOk = 0x02;  // played while the fall reflex holds him: the get-up (righting)
@@ -104,7 +105,35 @@ struct Trick {
   int16_t roll_max_a16 = 0;            // Trick.roll_max (0 = none), a16
   const TrickGate* gates = nullptr;    // the engine's closed-loop waits (none in the library's tricks)
   uint8_t n_gates = 0;
+  // The engine's continuous moves (engine/rear.h), watched while they play (GuardWatch, TrickPlayer):
+  //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its
+  //                  hold); between, along the frame's easing, kTrackLagUs late (the servos' dead time
+  //                  and lag). From frame watch_from's move on, the measured nose up more than
+  //                  track_band_a16 off it on kTrackOver readings in a row stops the trick ("off the path").
+  //   pitch_max_a16  nose up past this on two readings in a row stops it (0: none).
+  //   rate_max_a16   the nose rising faster than this (a16 per second), two readings in a row, from frame
+  //                  watch_from on, stops it: going over backward (0: none).
+  //   tail_trim      on kFrameTailTrim frames the player adds tail_trim degrees of tail per degree of roll
+  //                  away from the roll at the play's start (TELEMETRY's, right side up +), at most
+  //                  tail_trim_max either way: the tail's tip swung toward the side that sinks (the sign
+  //                  includes [model.tail] sign).
+  //   land_to        a stop (a guard, a key) while frame f plays goes on from frame land_to[f] instead of the
+  //                  straight line to the end posture: the planned way down from there (kNoLanding: the
+  //                  straight line). The player then plays to the trick's last frame and ends STOPPED.
+  //   frame_names    for the log (null: numbers).
+  const int16_t* track_a16 = nullptr;
+  int16_t track_band_a16 = 0;
+  uint8_t watch_from = 0;
+  int16_t pitch_max_a16 = 0;
+  int16_t rate_max_a16 = 0;
+  int8_t tail_trim = 0;
+  int8_t tail_trim_max = 0;
+  const char* const* frame_names = nullptr;
+  const uint8_t* land_to = nullptr;
 };
+constexpr uint8_t kNoLanding = 0xFF;
+constexpr uint64_t kTrackLagUs = 120000;  // the model's servo dead time + lag (50 + 70 ms)
+constexpr uint8_t kTrackOver = 3;
 
 // GuardWatch: fed every TELEMETRY (microseconds since the trick's start on
 // the body, TELEMETRY pitch and roll, a16), feed() returns why the trick must be
@@ -114,7 +143,16 @@ class GuardWatch {
   static constexpr uint8_t kMaxGuards = 8;
   static constexpr uint32_t kEarlyTicks = 2;  // player.py GUARD_EARLY_TICKS
   void reset(const Trick& t, uint8_t speed_q6);
-  const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16);
+  // rate_pitch_a16: TELEMETRY's pitch rate (nose down +, a16 per second; the rate guard).
+  const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16, int16_t rate_pitch_a16 = 0);
+  // The path watch (Trick.track_a16): the nose up the model predicts at t_us (a16), the frame it is in.
+  bool predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const;
+  // The last prediction feed() compared with (a16) and the frame; false before any.
+  bool last_predicted(int16_t* nose_up_a16, uint8_t* frame) const {
+    *nose_up_a16 = last_pred_;
+    *frame = last_frame_;
+    return have_pred_;
+  }
   bool fired() const { return fired_; }
   const char* why() const { return why_; }
   // when guard i decides (us since the play), for the tests
@@ -134,8 +172,21 @@ class GuardWatch {
   bool done_[kMaxGuards] = {};
   uint8_t over_ = 0;
   bool fired_ = false;
+  // the path watch: each frame's move start and end and its hold's end (us since the play), the nose up
+  // before frame 0 (the first reading)
+  uint64_t f_from_[kMaxFrames] = {}, f_to_[kMaxFrames] = {}, f_end_[kMaxFrames] = {};
+  uint8_t nf_ = 0;
+  int16_t start_a16_ = 0;
+  bool have_start_ = false;
+  uint8_t track_over_ = 0, pitch_over_ = 0, rate_over_ = 0;
+  int16_t last_pred_ = 0;
+  uint8_t last_frame_ = 0;
+  bool have_pred_ = false;
   char why_[96] = {};
 };
+
+// a16 (1/16 deg) as "-12.3" into buf (12 B).
+const char* fmt_a16(char* buf, int a16);
 
 // CRC-16/CCITT-FALSE over the n x 14 B frame array: which version of a
 // trick played (the flight recorder's trick lines).
@@ -181,6 +232,14 @@ class KeySeq {
   KeySeq() = default;
   // The next key; false after the last.
   bool next(TrickKey* k);
+  // Go on from frame `frame`'s move, its key `at` ticks after the trick's start plus the move (a trick that
+  // plays once: the landing, Trick.land_to).
+  void seek(uint8_t frame, uint32_t at) {
+    frame_ = frame;
+    phase_ = 0;
+    done_ = false;
+    at_ = at;
+  }
 
  private:
   const Trick* t_ = nullptr;

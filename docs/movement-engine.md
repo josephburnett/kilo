@@ -258,8 +258,28 @@ it, the walks on the virtual body).
   straight back down (the trick takes 3.9 s instead of 4.5 at the random
   mode's pace).
 - **Not built in step 4**: the other tricks as goals (the pee, the sniff,
-  check_around, the sitting face wash, the rear-up as "nose up to N
-  degrees"). They stay the library's keyframes, played as poses.
+  check_around, the sitting face wash). They stay the library's keyframes,
+  played as poses.
+
+## What exists now (the rear-up, 2026-12-01)
+
+- **The rear-up** (`kernel/mind/engine/rear.h`, A1 with `KILO_REAR_UP=1`;
+  docs/rear-up-trick.md): one continuous move, no stages (the owner,
+  2026-12-01). From standing he sits back onto his folded hind legs and the
+  tail, folds the paws up, and rises onto the tripod of his hind feet and the
+  tail tip to the highest pose the model allows (48 degrees nose up by the
+  model: the hind knees stay bent at least 25 degrees, the centre of mass 12
+  mm behind the hind feet); holds, looks round, bats the air once; comes down
+  the way he went up. Made from the model each time, a slice per loop pass,
+  at the tempo asked.
+- **Closed loop while it moves** (`tricks/model.h`, the player): the path
+  watch (the nose-up pitch the model predicts, with the legs' give, at every
+  moment; more than 10 degrees off: down), the roll (9) and the nose rising
+  (60 degrees a second); the tail trimmed with the roll on the tripod; a stop
+  on the tripod is the planned way down from the pose below (the trick's
+  landing), not a straight line; every 0.2 s a log line of measured against
+  predicted. The staged rear-up (three library tricks designed in
+  `kilo.tricks.rear_up`) is deleted.
 
 
 ## Summary (half a page)

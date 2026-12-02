@@ -3,7 +3,7 @@
     python -m kilo.tricks.dynamics            the model against the recorded plays (fixture), per run
     python -m kilo.tricks.dynamics --check    the fast kinematics against kilo.tricks.stance
 
-The model the rear_up trick is judged in (kilo.tricks.rear_up.check). One
+The model the tricks are judged in (the engine's rear-up: mind/tests/test_engine_rear.py). One
 rigid body in 3-D with the masses and the leg and tail geometry of
 kilo.tricks.stance, on a flat floor:
 
@@ -110,6 +110,11 @@ SIT = dict(zip(JOINTS, POSTURES["sit"]))
 # section 2: calibration offset +12, the range it may end in +7..+25): it reaches -80 like the left.
 assert M.JOINT_IDS["rb_shoulder"] == 10  # BodyModel.czp_reseated's joint
 DESIGN_CZP = BODY.czp_reseated
+# The rigid geometry the tricks are checked on as designed (the right hind shoulder re-seated), and Kilo
+# before the re-seat (the EEPROM dump of 2026-10-10: the right hind shoulder stops at -57) as the rigid
+# model fitted the falls of 2026-11-17 ([model.views.tricks_rigid]).
+DESIGN = T.Geometry3(czp=DESIGN_CZP)
+AS_RECORDED = T.Geometry3.of(BODY.view("tricks_rigid"), czp=T.KILO_CZP)
 
 
 # ---- parameters -----------------------------------------------------------------------------------

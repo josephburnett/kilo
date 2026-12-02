@@ -2759,6 +2759,8 @@ MODEL_TAIL_AXIS_DEG = 50.0
 MODEL_TAIL_SIGN = 1.0
 MODEL_TAIL_G = 6.0
 MODEL_TAIL_COM_FRAC = 0.5
+MODEL_TAIL_SERVO_KGCM = 2.5
+MODEL_TAIL_MU = 0.5
 MODEL_OUTLINE_REAR_X_MM = -88.0
 MODEL_OUTLINE_BELLY_Z_MM = -24.0
 MODEL_OUTLINE_BACK_Z_MM = 34.0
@@ -2832,6 +2834,8 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'tail.sign': ('+1: a positive tail angle swings the tip left', '', 'NOT KNOWN'),
     'tail.g': ("the tail's moving part", 'g', 'estimate'),
     'tail.com_frac': ('...its centre this share of the way along', '', 'estimate'),
+    'tail.servo_kgcm': ("what the tail's servo holds turned aside (at 0 the load goes through its shaft)", 'kg cm', "estimate (the leg servos' stall, about 3, less a margin)"),
+    'tail.mu': ("the tail tip's friction on the floor", '', "estimate (the trick dynamics' 0.5)"),
     'outline.rear_x_mm': ("the frame's back end", 'mm', 'estimate'),
     'outline.belly_z_mm': ('the underside (battery)', 'mm', 'estimate'),
     'outline.back_z_mm': ('the top of the frame at the rear', 'mm', 'estimate'),

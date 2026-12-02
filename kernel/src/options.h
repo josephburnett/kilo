@@ -6,7 +6,7 @@
 //
 //   KILO_PLANNER_BENCH  time the walking planner once at boot
 //   KILO_BEHAVIOUR      the behaviour runner from boot
-//   KILO_REAR_UP        the remote's A1 rear-up key and its stage, 0 off
+//   KILO_REAR_UP        the remote's A1 rear-up key, 0 off
 //                       (docs/rear-up-trick.md, the switch)
 //   KILO_INTENT         stand, sit and rest as intents: the state estimate
 //                       and the moves planned from the body model
@@ -39,8 +39,8 @@
 #error "a KILO_ build switch is missing: kernel/Makefile defines them all (KILO_DEFS)"
 #endif
 
-#if KILO_REAR_UP < 0 || KILO_REAR_UP > 3
-#error "KILO_REAR_UP must be 0, 1, 2 or 3"
+#if KILO_REAR_UP < 0 || KILO_REAR_UP > 1
+#error "KILO_REAR_UP must be 0 or 1"
 #endif
 
 #if KILO_INTENT < 0 || KILO_INTENT > 1

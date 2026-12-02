@@ -29,8 +29,9 @@
 //    the stream: the body takes the posture from where the trick left the
 //    joints), cleared again once the body has left the stream; then Done
 //    DONE. A trick that loops until stopped never gets there.
-// 4. stop() (or a guard: model.h TrickGuard, Trick.roll_max; GuardWatch
-//    reads every TELEMETRY): the end posture over the transition asked for
+// 4. stop() (or a guard: model.h TrickGuard, Trick.roll_max, the path watch; GuardWatch
+//    reads every TELEMETRY): in a frame with a landing (Trick.land_to) the keys go on from the landing
+//    frame to the trick's end, then Done STOPPED; otherwise the end posture over the transition asked for
 //    (the trick's stop_ticks by default), then Done STOPPED (result().guard
 //    says which guard). EVENT FELL: Done FELL (the fall reflex has the
 //    joints). The stream ended by someone else (EVENT STREAM_STOPPED, an
@@ -165,6 +166,15 @@ class TrickPlayer {
   uint8_t reason_ = kDone;
 
   GuardWatch watch_;
+  // the path's log and the tail's trim (Trick.track_a16, tail_trim)
+  static constexpr uint32_t kTrackLogEvery = 5;  // TELEMETRY readings between lines (0.2 s)
+  void track_log(uint64_t at_us, const kilo_telemetry_t& tm);
+  uint32_t track_n_ = 0;
+  int16_t roll0_ = 0;  // the roll at the play's first TELEMETRY
+  bool have_roll0_ = false;
+  int16_t tail_trim_ = 0;  // a16 added to the tail in the last key
+  bool land();
+  bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
   // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
   bool gate_blocks(const TrickKey& k, int64_t cur);
   void gate_feed(const kilo_telemetry_t& t);

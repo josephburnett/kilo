@@ -25,7 +25,6 @@ import pytest
 from kilo import engine as EN
 from kilo.intent import estimate as E
 from kilo.tricks import dynamics as D
-from kilo.tricks import rear_up as RU
 from kilo.tricks import stance as T
 from kilo.tricks.library import load
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, Keyframe, Trick
@@ -41,7 +40,7 @@ TORQUE_MAX = 2.4     # kg cm on a leg servo (rear_up.TORQUE_MAX: 80 % of the est
 # what may carry him (rest.h kMayCarry; stance's labels)
 ALLOWED = set(T.FEET) | set(T.KNEE.values()) | {T.TAIL, "butt_l", "butt_r", "belly_l", "belly_r"}
 NAME = {"haunch_l": "butt_l", "haunch_r": "butt_r"}  # the engine's labels -> stance's
-SERVOS = {"asked": None, "eeprom": T.KILO_CZP, "reseated": RU.DESIGN_CZP}
+SERVOS = {"asked": None, "eeprom": T.KILO_CZP, "reseated": D.DESIGN_CZP}
 
 
 def angles(name: str) -> list[float]:
@@ -133,7 +132,7 @@ def _all_at_once(a: str, b: str) -> Trick:
 
 @pytest.mark.parametrize("geometry", ["as designed", "as recorded"])
 def test_statically_further_inside_than_the_bodys_own_change(moves, geometry):
-    g3 = RU.DESIGN if geometry == "as designed" else RU.AS_RECORDED
+    g3 = D.DESIGN if geometry == "as designed" else D.AS_RECORDED
     for a, b in PAIRS:
         t, _ = moves[(a, b, 1.0)]
         m, touched = _statics(t, a, g3)

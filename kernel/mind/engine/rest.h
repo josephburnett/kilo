@@ -85,6 +85,10 @@ struct Rest {
   real com_h;         // mm: the centre of mass above the floor
 };
 
+// The tail's point frac of the way from its pivot to its tip at servo angle tail_deg (as applied), body frame.
+V3 tail_at(const BodyModel& m, real tail_deg, real frac = 1);
+// A leg's shoulder axle, knee and foot disc centre, body frame, at joints j (as the servos reach them).
+void leg_at(const BodyModel& m, Servos s, const Joints& j, int leg, V3* hip, V3* knee, V3* foot);
 // The angle joint k (canonical) really goes to when asked for `a` (degrees).
 real applied(const BodyModel& m, Servos s, int k, real a);
 // The centre of mass, body frame, at joints j (as the servos reach them).

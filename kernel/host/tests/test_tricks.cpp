@@ -2,7 +2,7 @@
 // player streaming them to a scripted body (tricks/player.h). The library's
 // CRC, trick_id and duration are checked against what Python computed
 // (kLibraryCheck, from gen_library.py); the guard cases follow
-// mind/tests/test_rear_up.py.
+// mind/tests (kilo.tricks.model).
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -11,6 +11,7 @@
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "engine/pop.h"
+#include "engine/rear.h"
 #include "tricks/library.h"
 #include "tricks/player.h"
 
@@ -32,9 +33,9 @@ uint32_t key_ticks(const Trick& t, uint8_t speed, std::vector<TrickKey>* out = n
 }
 
 void test_library_matches_python() {
-  // the 13 first-version tricks, the authored rear_up's three stages, the random mode's 7 (the stretch and,
-  // standing, the face wash are the engine's: engine/stretch.h, engine/paw.h)
-  CHECK(kLibrarySize == 23);
+  // the 13 first-version tricks and the random mode's 7 (the stretch and, standing, the face wash are the
+  // engine's: engine/stretch.h, engine/paw.h; so is the rear-up, engine/rear.h)
+  CHECK(kLibrarySize == 20);
   for (uint32_t i = 0; i < kLibrarySize; i++) {
     const Trick& t = kLibrary[i];
     const char* p = trick_problem(t);
@@ -52,20 +53,8 @@ void test_library_matches_python() {
   CHECK(find_trick("stand") == find_trick("up") && find_trick("up") != nullptr);
   CHECK(find_trick("wsf") != nullptr && std::strcmp(find_trick("wsf")->name, "wash_face") == 0);
   CHECK(find_trick("nope") == nullptr);
-  const Trick* ru = find_trick("rear_up");  // authored: no legacy token, a slow stop, SIT at the end
-  CHECK(ru != nullptr && ru->legacy[0] == '\0' && ru->stop_ticks == 75 && ru->end_posture == KILO_POSTURE_SIT);
-  CHECK(ru->flags == 0 && find_trick("") == nullptr && find_trick("stand")->stop_ticks == 0);
-  const uint8_t stage_stop[2] = {100, 125};  // rear_up_2 (40 deg), rear_up_3 (54 deg): further to come down
-  const char* const stage_name[2] = {"rear_up_2", "rear_up_3"};
-  for (int i = 0; i < 2; i++) {
-    const Trick* st = find_trick(stage_name[i]);
-    CHECKF(st != nullptr && st->legacy[0] == '\0' && st->stop_ticks == stage_stop[i] &&
-               st->end_posture == KILO_POSTURE_SIT && st->flags == 0 && st->n_frames > ru->n_frames,
-           "%s", stage_name[i]);
-  }
-  CHECK(ru->n_guards == 3 && ru->guards != nullptr && std::strcmp(ru->guards[0].name, "back") == 0 &&
-        std::strcmp(ru->guards[2].name, "up") == 0 &&
-        ru->roll_max_a16 == 8 * 16 && find_trick("stand")->n_guards == 0);
+  CHECK(find_trick("rear_up") == nullptr && find_trick("") == nullptr && find_trick("stand")->stop_ticks == 0);
+  CHECK(find_trick("stand")->n_guards == 0);
   const Trick* s = find_trick("stretch");  // the expected attitude: the balance's reference in its keys
   CHECK(s->exp_roll == 0 && s->exp_pitch == 15);
 }
@@ -260,7 +249,9 @@ void test_plays_through_the_stream_to_done() {
 void test_stop_and_endings() {
   // stop(): the end posture over the trick's stop_ticks, then STOPPED once the body has left the stream
   Rig r;
-  const Trick* ru = find_trick("rear_up");
+  static engine::Rear rear;  // a trick with a slow stop to SIT (the engine's rear-up; in its look: no landing)
+  CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
+  const Trick* ru = &rear.trick();
   r.player.start(*ru);
   r.run_ms(300);
   CHECK(r.player.playing());
@@ -329,7 +320,7 @@ void test_the_body_never_gets_there() {
 
 }  // namespace
 
-// test_rear_up.py test_guard_watch, the same cases (TELEMETRY: pitch nose down +, a16)
+// kilo.tricks.model.GuardWatch's cases (TELEMETRY: pitch nose down +, a16)
 const tricks::Keyframe kGuardFrames[] = {
     {10, 30, 1, {-128, -128, 0, -128, -128, -128, -128, -128, -128, -128, -128}},
     {10, 30, 1, {-128, -128, 0, -128, -128, -128, -128, -128, -128, -128, -128}},
@@ -376,7 +367,7 @@ void test_guard_watch() {
   CHECK(feed_until(w, 120, [](double) { return 12.0; }, [](double) { return 0.0; }, &at) == nullptr);
 }
 
-// test_rear_up.py test_guard_watch_push_roll, the same cases
+// the push watch's cases
 const TrickGuard kGuardPush[] = {{1, 10 * 16, 14 * 16, 3 * 16, "mid", 2 * 16}};
 
 void test_guard_watch_push_roll() {
@@ -444,7 +435,76 @@ void test_gates() {
   CHECKF(e.how[1] == kGateStalled && e.best == 320 * 16, "how %u best %d", e.how[1], (int)e.best);
 }
 
+// The engine's path watch (Trick.track_a16, the rear-up): the nose up predicted along the frames (cosine,
+// kTrackLagUs late), a stop off the path (three readings), past the top's pitch (two), rising too fast (two).
+void test_path_watch() {
+  static const Keyframe f[3] = {{25, 25, kCosine, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+                                {25, 0, kCosine, {0, 0, 0, 30, 30, -60, -60, 30, 30, -30, -30}},
+                                {25, 0, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}}};
+  static const int16_t track[3] = {0, 30 * 16, 0};
+  static const char* const names[3] = {"a", "b", "c"};
+  Trick t = {};
+  t.name = "path";
+  t.legacy = "";
+  t.n_frames = 3;
+  t.joint_mask = 0x1FFF;
+  t.end_posture = KILO_POSTURE_SIT;
+  t.frames = f;
+  t.track_a16 = track;
+  t.track_band_a16 = 8 * 16;
+  t.watch_from = 1;
+  t.pitch_max_a16 = 35 * 16;
+  t.rate_max_a16 = 60 * 16;
+  t.frame_names = names;
+  auto at_ms = [](uint32_t ms) { return (uint64_t)ms * 1000u; };
+  {  // the prediction: frame b's move eases 0 -> 30 over 0.5 s from 1.0 s, 120 ms late
+    GuardWatch w;
+    w.reset(t, kSpeedUnity);
+    CHECK(w.feed(0, 0, 0) == nullptr);
+    int16_t p = 0;
+    uint8_t fr = 9;
+    CHECK(w.predicted(at_ms(1000), &p, &fr) && fr == 0 && p == 0);
+    CHECK(w.predicted(at_ms(1120 + 250), &p, &fr) && fr == 1 && p >= 14 * 16 && p <= 16 * 16);
+    CHECK(w.predicted(at_ms(1120 + 500), &p, &fr) && fr == 2 && p == 30 * 16);
+    // following it: no stop
+    for (uint32_t ms = 20; ms < 2000; ms += 20) {
+      w.predicted(at_ms(ms), &p, &fr);
+      CHECKF(w.feed(at_ms(ms), (int16_t)-p, 0) == nullptr, "at %u", ms);
+    }
+  }
+  {  // a body that stays level: before frame b nothing (not watched), in it off the path on the third reading
+    GuardWatch w;
+    w.reset(t, kSpeedUnity);
+    const char* why = nullptr;
+    uint32_t ms = 0;
+    for (; ms < 2000 && why == nullptr; ms += 20) why = w.feed(at_ms(ms), 0, 0);
+    CHECKF(why != nullptr && std::strstr(why, "off the path in b: nose up 0.0 deg, the model") != nullptr, "%s",
+           why ? why : "-");
+    CHECKF(ms > 1120 && ms < 1500, "at %u", ms);
+  }
+  {  // past the pitch max, two readings
+    GuardWatch w;
+    w.reset(t, kSpeedUnity);
+    CHECK(w.feed(at_ms(0), 0, 0) == nullptr && w.feed(at_ms(20), (int16_t)(-36 * 16), 0) == nullptr);
+    const char* why = w.feed(at_ms(40), (int16_t)(-36 * 16), 0);
+    CHECKF(why != nullptr && std::strcmp(why, "nose up 36.0 deg past 35.0") == 0, "%s", why ? why : "-");
+  }
+  {  // the nose rising fast (TELEMETRY rate nose down +), only from frame b on
+    GuardWatch w;
+    w.reset(t, kSpeedUnity);
+    CHECK(w.feed(at_ms(0), 0, 0, (int16_t)(-90 * 16)) == nullptr && w.feed(at_ms(20), 0, 0, (int16_t)(-90 * 16)) == nullptr);
+    CHECK(w.feed(at_ms(40), 0, 0, (int16_t)(-90 * 16)) == nullptr);  // frame a: not watched
+    int16_t p = 0;
+    uint8_t fr = 0;
+    w.predicted(at_ms(1300), &p, &fr);
+    CHECK(w.feed(at_ms(1300), (int16_t)-p, 0, (int16_t)(-70 * 16)) == nullptr);
+    const char* why = w.feed(at_ms(1320), (int16_t)-p, 0, (int16_t)(-70 * 16));
+    CHECKF(why != nullptr && std::strncmp(why, "nose rising 70.0 deg/s past 60.0", 32) == 0, "%s", why ? why : "-");
+  }
+}
+
 int main() {
+  test_path_watch();
   test_library_matches_python();
   test_gates();
   test_timing();

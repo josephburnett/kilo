@@ -84,6 +84,7 @@ struct BodyModel {
     real len = (real)KILO_MODEL_TAIL_LEN_MM, droop_deg = (real)KILO_MODEL_TAIL_DROOP_DEG;
     real axis_deg = (real)KILO_MODEL_TAIL_AXIS_DEG, sign = (real)KILO_MODEL_TAIL_SIGN;
     real g = (real)KILO_MODEL_TAIL_G, com_frac = (real)KILO_MODEL_TAIL_COM_FRAC;
+    real servo_kgcm = (real)KILO_MODEL_TAIL_SERVO_KGCM, mu = (real)KILO_MODEL_TAIL_MU;  // ESTIMATES
   } tail;
   struct Outline {
     real rear_x = (real)KILO_MODEL_OUTLINE_REAR_X_MM, belly_z = (real)KILO_MODEL_OUTLINE_BELLY_Z_MM;

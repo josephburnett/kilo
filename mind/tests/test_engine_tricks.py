@@ -25,11 +25,10 @@ import pytest
 from kilo import engine as E
 from kilo.tricks import alive_set as A
 from kilo.tricks import dynamics as D
-from kilo.tricks import rear_up as RU
 from kilo.tricks import sagittal as S
 from kilo.tricks.model import CANONICAL, JOINT_IDS, JOINT_NAMES, Posture
 
-GEOMETRIES = {"as designed": RU.DESIGN, "as recorded": RU.AS_RECORDED}
+GEOMETRIES = {"as designed": D.DESIGN, "as recorded": D.AS_RECORDED}
 
 
 @pytest.fixture(scope="module")

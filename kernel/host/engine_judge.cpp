@@ -7,6 +7,8 @@
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
 //   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S]
+//   engine-judge --trick rear [--tempo T] [--pitch-max P] [--look 0|1] [--paw 0|1] [--set com_dx=V]...
+//   engine-judge --tripod A0 .. A10 [--set KEY=V]...
 //   engine-judge --posture FROM TO [--tempo T]
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
 //
@@ -17,6 +19,11 @@
 // --trick stretch prints "trick margin M pitch P shake_from F end stand|sit", then the frames.
 // --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", the frames (over his right
 // side: the player mirrors them for the left), then "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
+// --trick rear prints "trick rear_up top F" and the top's statics (engine/rear.h Tripod), the least margin
+// along the move and on a stop's way down and where; "watch ..." (the path watch: band, from frame, pitch
+// and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P" (TELEMETRY
+// nose up at its end) and its tripod statics (meaningful on the tripod only). --tripod prints the statics
+// of those joint angles. --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop).
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
 // joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N plan TEXT",
 // then the frames as for a trick, or "no posture move: WHY" (exit 1).
@@ -42,6 +49,8 @@
 #include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pop.h"
+#include "engine/rear.h"
+#include "engine/work.h"
 #include "engine/posture.h"
 #include "engine/stretch.h"
 #include "engine/solve.h"
@@ -209,12 +218,98 @@ int pop(int argc, char** argv) {
   return 0;
 }
 
+// a study's change to the model: com_dx=, com_dz=, tail_len=, tail_droop=
+void model_set(planner::BodyModel* m, const char* kv) {
+  const char* eq = strchr(kv, '=');
+  if (eq == nullptr) return;
+  real v = (real)atof(eq + 1);
+  if (!strncmp(kv, "com_dx", 6)) m->com_dx_mm = v;
+  else if (!strncmp(kv, "com_dz", 6)) m->com_dz_mm = v;
+  else if (!strncmp(kv, "tail_len", 8)) m->tail.len = v;
+  else if (!strncmp(kv, "tail_droop", 10)) m->tail.droop_deg = v;
+}
+
+void print_tripod(const Tripod& t) {
+  printf("pitch %.2f hip_h %.2f foot_x %.2f com_x %.2f tail_x %.2f feet_g %.1f tail_g %.1f sh %.3f kn %.3f fwd %.2f "
+         "back %.2f paw %.2f nose %.2f tail_servo %.3f given %.2f", (double)t.pitch, (double)t.hip_h, (double)t.foot_x, (double)t.com_x,
+         (double)t.tail_x, (double)t.feet_g, (double)t.tail_g, (double)t.sh_kgcm, (double)t.kn_kgcm, (double)t.fwd_mm,
+         (double)t.back_mm, (double)t.paw_mm, (double)t.nose_mm, (double)t.tail_kgcm, (double)t.given_pitch);
+}
+
+int rear(int argc, char** argv) {
+  RearGoal g;
+  planner::BodyModel m;
+  for (int i = 1; i + 1 < argc; i++) {
+    if (!strcmp(argv[i], "--tempo")) g.tempo = (real)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--pitch-max")) g.pitch_max = (real)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--look")) g.look = atoi(argv[i + 1]) != 0;
+    else if (!strcmp(argv[i], "--paw")) g.paw = atoi(argv[i + 1]) != 0;
+    else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
+  }
+  static Rear r;
+  bool explain = false;
+  for (int i = 1; i < argc; i++)
+    if (!strcmp(argv[i], "--explain")) explain = true;
+  if (explain) {
+    for (int phi = (int)g.pitch_max; phi >= (int)kRearLowPitch; phi -= 2) {
+      Joints j = {};
+      Tripod t;
+      const char* why = r.explain(m, (real)phi, &j, &t);
+      printf("at %d: ", phi);
+      print_tripod(t);
+      printf(" knee %d shoulder %d: %s\n", (int)j.a[knee(planner::RB)], (int)j.a[shoulder(planner::RB)],
+             why != nullptr ? why : "passes");
+    }
+    return 0;
+  }
+  uint32_t steps0 = work().rest_steps;
+  bool built = r.build(m, g);
+  uint32_t steps = work().rest_steps - steps0;
+  if (!built) {
+    printf("no rear-up: %s\n", r.why());
+    return 1;
+  }
+  const tricks::Trick& t = r.trick();
+  printf("trick rear_up top %d ", r.top_frame());
+  print_tripod(r.top());
+  printf(" tripod_margin %.2f at %s", (double)r.tripod_margin(), r.tripod_where());
+  printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d\n", (double)r.margin(), r.margin_where(),
+         (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(), r.drop_where(), r.pawed() ? 1 : 0);
+  printf("work rest_steps %u\n", (unsigned)steps);
+  printf("watch band %d from %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
+         (int)t.track_band_a16, (unsigned)t.watch_from, (int)t.pitch_max_a16, (int)t.rate_max_a16,
+         (int)t.roll_max_a16, (int)t.tail_trim, (int)t.tail_trim_max, (unsigned)t.stop_ticks);
+  print_frames(t);
+  for (int i = 0; i < t.n_frames; i++) {
+    printf("pose %d %s predicted %.2f land %d ", i, r.frame_name(i), (double)r.predicted(i), (int)r.landing(i));
+    Tripod p = tripod(m, r.pose(i));
+    print_tripod(p);
+    printf("\n");
+  }
+  return 0;
+}
+
+int tripod_of(int argc, char** argv) {
+  if (argc < 1 + kJoints) return usage();
+  Joints j;
+  for (int k = 0; k < kJoints; k++) j.a[k] = (real)atof(argv[1 + k]);
+  planner::BodyModel m;
+  for (int i = 1 + kJoints; i + 1 < argc; i += 2)
+    if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
+  printf("tripod ");
+  print_tripod(tripod(m, j));
+  printf("\n");
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc >= 2 && !strcmp(argv[1], "--tripod")) return tripod_of(argc - 1, argv + 1);
   if (argc >= 2 && !strcmp(argv[1], "--posture")) return posture(argc - 1, argv + 1);
   if (argc >= 2 && !strcmp(argv[1], "--rest")) return rest_of(argc - 1, argv + 1);
   if (argc >= 3 && !strcmp(argv[1], "--trick")) {
     if (!strcmp(argv[2], "stretch")) return stretch(argc - 2, argv + 2);
     if (!strcmp(argv[2], "pop")) return pop(argc - 2, argv + 2);
+    if (!strcmp(argv[2], "rear")) return rear(argc - 2, argv + 2);
     if (strcmp(argv[2], "paw_wash")) return usage();
     return trick(argc - 2, argv + 2);
   }

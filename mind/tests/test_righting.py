@@ -85,8 +85,7 @@ def test_the_fixture_is_what_the_docs_say():
 
 # ---- the simulator lying down --------------------------------------------------------------------
 def test_simulate_is_unchanged_without_a_lying_start():
-    """R0 and kin default to what dynamics.simulate always did (rear_up's checks rest on it:
-    python -m kilo.tricks.rear_up --check is the full proof)."""
+    """R0 and kin default to what dynamics.simulate always did (the tricks' checks rest on it)."""
     fr = [(dict(D.STAND, lf_knee=40.0), 5, 5)]
     a = D.simulate(fr, D.NOMINAL, t_end=0.3)
     b = D.simulate(fr, D.NOMINAL, t_end=0.3, R0=None, kin=D.Kin(D.NOMINAL))

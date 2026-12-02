@@ -3,6 +3,7 @@
 #include "proto/crc16.h"
 #include "util/fmt.h"
 #include "util/mem.h"
+#include "planner/fmath.h"
 
 namespace kilo {
 namespace tricks {
@@ -127,6 +128,8 @@ const char* deg(char* buf, int a16) {
 }
 }  // namespace
 
+const char* fmt_a16(char* buf, int a16) { return deg(buf, a16); }
+
 void GuardWatch::reset(const Trick& t, uint8_t speed_q6) {
   t_ = &t;
   n_ = t.guards != nullptr ? (t.n_guards < kMaxGuards ? t.n_guards : kMaxGuards) : 0;
@@ -164,11 +167,85 @@ void GuardWatch::reset(const Trick& t, uint8_t speed_q6) {
     move_us_[i] = ticks_to_us(m0);
     decide_us_[i] = ticks_to_us(h0 + h - (h > kEarlyTicks ? kEarlyTicks : h));
   }
+  // the path watch (a trick that plays once, frame by frame)
+  nf_ = 0;
+  have_start_ = have_pred_ = false;
+  track_over_ = pitch_over_ = rate_over_ = 0;
+  if (t.track_a16 != nullptr && t.repeats <= 1) {
+    uint32_t acc = 0;
+    for (uint8_t f = 0; f < t.n_frames && f < kMaxFrames; f++) {
+      f_from_[f] = ticks_to_us(acc);
+      acc += phase_ticks(t.frames[f].dur, speed_q6);
+      f_to_[f] = ticks_to_us(acc);
+      acc += phase_ticks(t.frames[f].hold, speed_q6);
+      f_end_[f] = ticks_to_us(acc);
+      nf_ = (uint8_t)(f + 1);
+    }
+  }
 }
 
-const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16) {
+bool GuardWatch::predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const {
+  if (nf_ == 0 || !have_start_) return false;
+  uint64_t t = t_us > kTrackLagUs ? t_us - kTrackLagUs : 0;
+  for (uint8_t f = 0; f < nf_; f++) {
+    if (t >= f_end_[f] && f + 1 < nf_) continue;
+    int32_t a = f == 0 ? start_a16_ : t_->track_a16[f - 1], b = t_->track_a16[f];
+    planner::real u = 1;
+    if (t < f_to_[f] && f_to_[f] > f_from_[f])
+      u = t <= f_from_[f] ? 0 : (planner::real)(t - f_from_[f]) / (planner::real)(f_to_[f] - f_from_[f]);
+    if ((t_->frames[f].flags & kEasingMask) == kCosine) u = ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2;
+    *nose_up_a16 = (int16_t)(a + (int32_t)((planner::real)(b - a) * u));
+    *frame = f;
+    return true;
+  }
+  return false;
+}
+
+const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16, int16_t rate_pitch_a16) {
   if (t_ == nullptr || fired_) return nullptr;
   char a[12], b[12], c[12];
+  int16_t nose = (int16_t)-pitch_a16;
+  if (!have_start_) {
+    start_a16_ = nose;
+    have_start_ = true;
+  }
+  if (t_->pitch_max_a16 > 0) {
+    pitch_over_ = nose > t_->pitch_max_a16 ? (uint8_t)(pitch_over_ + 1) : (uint8_t)0;
+    if (pitch_over_ >= 2) {
+      fired_ = true;
+      format(why_, sizeof why_, "nose up %s deg past %s", deg(a, nose), deg(b, t_->pitch_max_a16));
+      return why_;
+    }
+  }
+  int16_t pred = 0;
+  uint8_t fr = 0;
+  if (predicted(t_us, &pred, &fr)) {
+    last_pred_ = pred;
+    last_frame_ = fr;
+    have_pred_ = true;
+    bool watching = t_us >= f_from_[t_->watch_from < nf_ ? t_->watch_from : nf_ - 1];
+    if (watching && t_->track_band_a16 > 0) {
+      int d = (int)nose - pred;
+      track_over_ = (d > t_->track_band_a16 || -d > t_->track_band_a16) ? (uint8_t)(track_over_ + 1) : (uint8_t)0;
+      if (track_over_ >= kTrackOver) {
+        fired_ = true;
+        const char* name = t_->frame_names != nullptr ? t_->frame_names[fr] : "";
+        format(why_, sizeof why_, "off the path in %s: nose up %s deg, the model %s (band %s)", name, deg(a, nose),
+               deg(b, pred), deg(c, t_->track_band_a16));
+        return why_;
+      }
+    }
+    if (watching && t_->rate_max_a16 > 0) {
+      int up = -(int)rate_pitch_a16;  // the nose rising
+      rate_over_ = up > t_->rate_max_a16 ? (uint8_t)(rate_over_ + 1) : (uint8_t)0;
+      if (rate_over_ >= 2) {
+        fired_ = true;
+        format(why_, sizeof why_, "nose rising %s deg/s past %s at nose up %s deg", deg(a, (int16_t)up),
+               deg(b, t_->rate_max_a16), deg(c, nose));
+        return why_;
+      }
+    }
+  }
   int aroll = roll_a16 < 0 ? -roll_a16 : roll_a16;
   if (t_->roll_max_a16 > 0 && aroll > t_->roll_max_a16) {
     if (++over_ >= 2) {

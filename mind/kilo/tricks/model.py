@@ -1,7 +1,7 @@
 """Trick model: keyframes, mirror, speed, validation and the packed tables.
 
 A trick is a list of keyframes in joint space (§3e), designed here (the
-library, kilo.tricks.rear_up, alive_set, righting) and played by the C++
+library, alive_set, righting) and played by the C++
 mind as a stream of POSE keys with joint-mode legs (docs/movement-engine.md;
 the body has no trick store since protocol 3.0). The kernel's trick tables
 are generated from this module (kernel/mind/tricks/gen_library.py,
@@ -562,7 +562,7 @@ class GuardWatch:
       window, the roll moved more than that from the last reading before
       the move, on two readings in a row: stop.
     kernel/mind/tricks/model.cpp GuardWatch does the same; the same cases
-    test both (mind/tests/test_rear_up.py test_guard_watch,
+    test both (mind/tests/test_tricks.py test_guard_watch,
     kernel/host/tests/test_tricks.cpp test_guard_watch)."""
     trick: object
     speed: int = SPEED_UNITY_Q6

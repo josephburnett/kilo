@@ -79,6 +79,11 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
   result_.has_expected = total_ticks(trick, speed_q6, &ticks);
   result_.expected_ticks = ticks;
   watch_.reset(trick, speed_q6);
+  have_roll0_ = false;
+  landing_ = false;
+  roll0_ = 0;
+  tail_trim_ = 0;
+  track_n_ = 0;
   gate_ = 0;
   shift_ = 0;
   wait_from_ = -1;
@@ -146,12 +151,30 @@ void TrickPlayer::gate_feed(const kilo_telemetry_t& tm) {
   if (still_n_ >= kGateStillSamples && !met_) stalled_ = true;
 }
 
+// A stop while a frame with a landing plays (Trick.land_to): the keys go on from the landing frame (its
+// move from the pose last sent), to the trick's end; true if so.
+bool TrickPlayer::land() {
+  const Trick& t = *trick_;
+  if (t.land_to == nullptr || landing_ || sent_ == 0) return false;
+  uint8_t to = t.land_to[last_frame_];
+  if (to == kNoLanding || to >= t.n_frames) return false;
+  landing_ = true;
+  seq_.seek(to, (uint32_t)(last_sent_ - base_ - shift_));
+  have_key_ = seq_.next(&key_);
+  all_sent_ = !have_key_;
+  const char* from = t.frame_names != nullptr ? t.frame_names[last_frame_] : "";
+  const char* name = t.frame_names != nullptr ? t.frame_names[to] : "";
+  logf(log_, LogLevel::Info, "trick %s: landing: from %s the planned way down, from %s", t.name, from, name);
+  return true;
+}
+
 void TrickPlayer::stop(int transition_ticks) {
   if (step_ == Step::Starting) {
     fail("stopped");
     return;
   }
   if (step_ != Step::Playing) return;
+  if (land()) return;
   uint8_t t = transition_ticks == kTrickStopTicks ? stop_ticks() : (uint8_t)transition_ticks;
   end_posture(t);
   ended(kStopped, clock_.now_us());
@@ -229,6 +252,23 @@ bool TrickPlayer::begin(uint64_t now) {
   return true;
 }
 
+// A trick the model predicts the path of (Trick.track_a16): every kTrackLogEvery TELEMETRY a line with the
+// nose up and roll measured against the model's, and the tail's trim, so that one recording shows where a
+// move left the path.
+void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
+  const Trick& t = *trick_;
+  if (t.track_a16 == nullptr || (track_n_++ % kTrackLogEvery) != 0) return;
+  int16_t pred = 0;
+  uint8_t fr = 0;
+  if (!watch_.last_predicted(&pred, &fr)) return;
+  char a[12], b[12], c[12], d[12];
+  const char* name = t.frame_names != nullptr ? t.frame_names[fr] : "";
+  char e[12];
+  logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s, nose rising %s deg/s, tail trim %s",
+       t.name, (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch),
+       fmt_a16(b, pred), fmt_a16(c, tm.roll), fmt_a16(d, -tm.rate_pitch), fmt_a16(e, tail_trim_));
+}
+
 bool TrickPlayer::send_key(const TrickKey& k) {
   const Trick& t = *trick_;
   const Keyframe& f = t.frames[k.frame];
@@ -250,6 +290,17 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   for (uint8_t j = 0; j < 3; j++) {
     bool driven = (t.joint_mask >> kCanonical[j]) & 1u;
     m.head[j] = driven ? trick_angle(t, k.frame, j, mirror_) : (int16_t)KILO_HEAD_NOT_HELD;
+  }
+  // the tail trimmed with the roll (Trick.tail_trim): its tip toward the side that sinks
+  tail_trim_ = 0;
+  if ((f.flags & kFrameTailTrim) && t.tail_trim != 0 && have_roll0_ && m.head[2] != (int16_t)KILO_HEAD_NOT_HELD) {
+    const BodyState& st = link_.state();
+    int32_t d = st.has_telemetry ? (int32_t)st.telemetry.roll - roll0_ : 0;  // a16, right side up +
+    int32_t trim = d * t.tail_trim;
+    int32_t cap = (int32_t)t.tail_trim_max * 16;
+    trim = trim > cap ? cap : trim < -cap ? -cap : trim;
+    tail_trim_ = (int16_t)trim;
+    m.head[2] = (int16_t)(m.head[2] + trim);
   }
   m.pitch = clamp480(t.exp_pitch * 16);
   m.roll = clamp480((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
@@ -299,10 +350,16 @@ void TrickPlayer::poll() {
   if (!watch_.fired() && st.telemetry_count != seen_telemetry_) {
     seen_telemetry_ = st.telemetry_count;
     uint64_t at = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
-    const char* why = watch_.feed(at, st.telemetry.pitch, st.telemetry.roll);
+    if (!have_roll0_) {
+      roll0_ = st.telemetry.roll;
+      have_roll0_ = true;
+    }
+    const char* why = watch_.feed(at, st.telemetry.pitch, st.telemetry.roll, st.telemetry.rate_pitch);
+    track_log(at, st.telemetry);
     if (why != nullptr) {
       result_.guard = why;
       logf(log_, LogLevel::Warn, "trick %s: %s: stopping", trick_->name, why);
+      if (land()) return;
       end_posture(stop_ticks());
       return ended(kStopped, now);
     }
@@ -312,7 +369,7 @@ void TrickPlayer::poll() {
   // The end: the body's own tick has reached the last key.
   if (all_sent_ && body_.tick() >= last_sent_) {
     end_posture(0);
-    return ended(kDone, now);
+    return ended(landing_ ? kStopped : kDone, now);
   }
   if (all_sent_ && now > played_at_ && body_.tick() < last_sent_ &&
       now - played_at_ > (uint64_t)((last_sent_ - base_) * kTickUs) + kDoneMarginUs) {
