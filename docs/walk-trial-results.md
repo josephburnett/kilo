@@ -2,6 +2,167 @@
 
 Runs of [walk-trial.md](walk-trial.md). Newest first.
 
+## 2026-12-02: five walk and crawl levels each way (no new run; simulation)
+
+The owner: "five walk and crawl speeds sounds good" (accepting quicker,
+choppier steps at the top). Worked out with the engine's own solver on the
+laptop (the C++ code, no body), with the heading trim -0.23 the walk
+learned on boot 20 (the crawl learned the same). Everything in this
+section is **[simulation]** unless it says otherwise.
+
+**Why the top cannot be much above 58 mm/s.** At 58 mm/s the walk's longer
+side already steps 54 mm in a 10-tick swing, and a shoulder then turns 10
+degrees a tick: the body's slew limit (it cuts anything faster, and says so
+in `limited`). A quicker swing would have to carry a shorter stride, and
+the walk always has three feet down, so it would be no faster: every swing
+length from 8 to 14 ticks tops out between 63 and 69 mm/s of push. So
+above 1 x the walk now takes a **longer stride in a longer swing** (11 or
+12 ticks, up to 64 mm on the longer side), not quicker steps: the opposite
+of what the owner expected, and slightly slower-looking steps (a 1.06 s
+cycle at the top against 0.96 s). The crawl's top is its weight shifts
+(the clock waits for the weight), so its longer stride (60 mm) buys less.
+
+**The levels** (B7/B5; C4 and B4 now start at level 4, which is the old
+1 x; A4 still at the trot's +3):
+
+| level | walk: asked | feet push | expected over the floor (x 0.73) | crawl: asked | feet push |
+|---|---|---|---|---|---|
+| 1 | 23.2 mm/s | 23.0 | 16.8 | 8.9 | 8.7 |
+| 2 | 34.8 | 34.5 | 25.2 | 13.3 | 13.6 |
+| 3 | 46.4 | 46.2 | 33.7 | 17.8 | 18.1 |
+| 4 (1 x, the start) | 58 | 57.9 | 42.3 | 22.2 | 21.8 |
+| 5 | 63.8 | 63.3 | 46.2 | 25.6 | 24.3 |
+
+Backward the same levels, the feet pushing within 2 % of forward (the
+crawl's -5: 23.3). Each level pushes at least 8 % more than the one below
+(the walk's +5 9 %, the crawl's +5 11 %, backward 8 %): small at the top,
+but the most the slew allows. The crawl's expected speed over the floor
+is its push (its ground share is still taken as 1; boot 20 hinted 0.97).
+No joint turns past the slew once the walk is under way, at trims -0.3 to
++0.3 and steers to 1 (the worst 10.1 degrees a tick, as the 58 mm/s walk
+the owner has seen since boot 19), every joint inside its limit, the
+weight inside three feet. At the top the trim has room: at -0.3 the walk's
++5 still goes 61.5 against +4's 58. The test is
+`kernel/host/tests/test_engine.cpp` `test_the_levels_are_honest` (it prints
+the table above).
+
+**The backward walk was not honest either (found on the way).** Walking
+backward the walk and the crawl lifted their legs in the forward order, so
+the weight crossed at the wrong moments: the solver waited for it, and the
+walk backward pushed only 0.88 of its speed at 23.2 mm/s, 0.79 at 40.6 and
+0.69 at 58, its weight 1.5-2.8 mm inside three feet against the 3.5 aimed
+for, and at 58 a joint turned 11-12 degrees a tick (past the slew). Boot
+21's backward walk agrees: 49 weight waits in 11 s at 23.2 mm/s
+**[recording]**. Now backward they lift in the reversed order (RF RB LF LB,
+the forward cycle played back in time): the feet push the full speed with
+the weight 3.4 mm inside and the joints slower than forward. The trot
+backward is unchanged.
+
+**What the owner could try:** C4, then B7 once (level 5), toward a wall
+for `kilo log wall`; B5 from standing and B5 up to -5. Each level's real
+speed is what a wall walk measures; the floor's share (0.64 to 0.78 so far)
+is the unknown.
+
+## Boot 21 (2026-12-02, card build c2b9066: the three-level walk, the odometry, the driving rules)
+
+What the instruments recorded (`~/kilo-logs/kilo-card-b21.log`,
+`rec-card-b21.krec`, `run-b21-*`), studied with `walkstudy.py drift|floor`,
+`kilo log wall` and the TELEMETRY. Times are the card log's, seconds after
+the Pi started; the card log ends at 273.5 s, so later times come from the
+recording's copy of the log, put on the same clock (it runs 0.8 s ahead).
+
+**What was asked.** No C4 and no B4: the walk ran only at its slowest
+level and turning in place, the crawl never. 104.5 s A6 from standing: the
+walk turning left in place, 86 degrees in about 5 s. 114.4 s **B7 from
+standing**: the walk forward at its slowest (23.2 mm/s), toward a wall; the
+guard's quick stop at 190 mm (123.9 s), then he sat. 142.8 s **B5 from
+standing**: the walk backward at 23.2, C6 at 147.4 s (steering right 1),
+B6 at 153.1 s. 192.5 and 202.6 s C6: the walk turning right in place (94
+and 8 degrees). 278.4 s A4: the trot at 144, B7 to 201.6 (and four more
+presses, "already the fastest"), C6 at 288.8 s (steering right 1; again:
+"already the tightest at this speed"), B6 at 297.8 s. 301.4 s C6: the trot
+turning right in place; **B7 while turning** at 308.7 s: "turn ended", the
+trot straight forward at 57.6; C6, B6. 314.8 s C6 again (2 s). 318.5 s A4,
+B7 to 201.6 (seven more presses), 18 s straight, B6 at 336.6 s, A7. 9
+walks, 0 underruns, the board's pose queue never empty while streaming,
+`limited` never set in any walk.
+
+**Was a higher level faster?** Not testable this boot for the walk and
+the crawl: only the walk's +1 was used. The trot went 144 then 201.6 in a
+second; at 201.6 the feet pushed 200 mm/s and the body went 153 ± 8 mm/s
+(the first straight 9.4 s of trot 18, read against the wall; `kilo log
+wall` refuses the whole run: he turned, and something else was in the
+beam), a share of **0.77** (boot 20's hint: 0.82, also from a run it
+refused).
+
+### The heading
+
+The gyro's turn on each straight stretch after its first second (+ = left):
+
+| walk | gait, speed | seconds | turned | °/s | the learned trim at its end |
+|---|---|---|---|---|---|
+| 7 | walk 23.2 forward | 7.9 | +2.2° | **+0.28** | **-0.60, its bound** (from -0.23; at the bound 1.9 s in) |
+| 10 | walk 23.2 backward | 2.9 | -2.9° | -0.98 | -0.48 (from -0.60) |
+| 10 | ... steered right 1 | 4.7 | -7.5° | -1.60 | |
+| 18 | trot 201.6 | 8.4 | -3.4° | -0.41 | +0.030 |
+| 19 | trot 57.6, just after turning in place | 3.0 | +9.9° | +3.33 | -0.24 (the bound reached on the way) |
+| 21 | trot 201.6 | 14.4 | +5.7° | +0.40 | +0.056 (17.5 s held, -0.2° at the end) |
+
+**The hold runs out of trim at the walk's slowest level.** At 23.2 mm/s
+the trim went from the model's -0.23 to its bound (0.6) within 1.9 s, and
+he still turned left 0.3-0.4 deg/s. The stride is 17.6 mm there, against
+44 at 58 mm/s, and the cycle is the same (0.96 s). With the trim at the
+bound the two sides differ by 21 mm a step, about what -0.23 makes at 58
+(20 mm): **[inferred]** the left turn he has to be held against is about
+the same per step at any speed, not a share of the stride, so the slow
+levels need a larger share. Not a danger (0.3 deg/s is a degree in 3 s),
+but the hold cannot hold him there. The trot learned +0.03 and +0.056 on
+two straight runs, agreeing with boot 20's +0.032: **`[model.travel]
+trot_steer_trim` is now +0.04** (their mean). After turning in place the
+trot (walk 19) turned on left at 3.3 deg/s for 3 s, the after-turn boot 20
+saw after a steer; the hold counted it against the trim and reached the
+bound.
+
+The turns in place: the walk turned about 17 deg/s left and 12 deg/s right
+(86 degrees in about 5 s, 94 in 7.7 s).
+
+### The rock
+
+The walk at 23.2 mm/s forward (8 cycles): roll swing **3.20°** peak to peak
+per cycle (sd 0.25), pitch 2.16°, fastest roll 49 deg/s, rate rms 17.5
+deg/s: as boot 20's walk at 58 (3.04°). The slow walk rocks no less than
+the fast one.
+
+### The wall and the odometry
+
+| walk | a measurement? | went | the feet pushed | share | the odometry said |
+|---|---|---|---|---|---|
+| 7 (walk 23.2, 10 s to the guard's stop) | **yes** (one wall, readings within 6.5 mm; 430 to 312 mm) | 118 ± 40 mm by the two ends (the sensor's place as he pitches makes the 40); **0.636 ± 0.007** fitted over every reading; 15.1 ± 0.3 mm/s against the feet's 23.4 on the steady stretch | 203 mm | **0.64** | 148 mm (x 0.73) |
+| 18 (trot 201.6, then steered) | no: he turned 68° | first straight stretch: 153 ± 8 mm/s against 200 | 3303 mm | about 0.77 | 3303 mm (x 1) |
+| 21 (trot 201.6) | no: the readings stray 237 mm (something else in the beam, perhaps someone walking with him) | | 3167 mm | | 3167 mm |
+
+The walk's share at 23.2 mm/s (0.64) is lower than boot 20's two at 58
+(0.78 and 0.69). Three walks now spread 0.64 to 0.78; whether the share
+falls at short strides or the floor and the start differed is not
+separated, so `walk_ground_frac` stays 0.73 (0.64 does not agree with it
+within the walks' spread). The trot's two hints (0.77, 0.82) agree, but
+both come from runs `kilo log wall` refuses, so `trot_ground_frac` stays 1,
+and the trot's odometry overstates by about a fifth to a quarter. A
+straight trot toward one flat wall, nothing else in the beam, would settle
+it.
+
+### The driving keys (build c2b9066's rules)
+
+| rule | seen in the log |
+|---|---|
+| B7 from standing: forward at the slowest level, in the gait last used | yes: the walk (last used: the turn) forward at 23.2 |
+| B5 from standing: backward at the slowest level | yes: the walk backward at 23.2 |
+| B7 while turning in place: straight forward at the slowest, at once | yes: "turn ended: walk forward (trot) 57.6 mm/s" |
+| A6/C6 while walking forward or backward: steer one step | yes: C6 backward (right 1), C6 in the trot at +5 (right 1, then "already the tightest at this speed") |
+| B7 at the top: nothing more, no error | yes: 11 presses "already the fastest forward" |
+| B5 while walking forward never goes through a stop into backward; B7 while walking backward | **not tried** |
+| any B7/B5 straightens the steering | not tried while steering straight ahead (only out of a turn in place) |
+
 ## 2026-12-01, later: why boot 20's top speeds were not reached (no new run)
 
 Boot 20's two readings below ("the feet pushed only about 60 mm/s at

@@ -100,6 +100,25 @@ Read:
   to 1.0 degrees differently (play in the joints), which no model here
   has.
 
+### The boots since, all unseen
+
+`kilo model score` on each later boot's floor runs (the gaits; none of it
+in the fit), pitch / roll rms, degrees. The details are in
+movement-engine-results.md under each boot.
+
+| boot | what | ticks | the model |
+|---|---|---|---|
+| 18 (2026-11-22) | the forward walk | | 0.59 / 1.01 (all 0.65 / 1.39) |
+| 19 (2026-12-01) | the engine's walk, crawl, trot | 3793 | 1.05 / 1.35 |
+| 20 (2026-12-01) | walk, crawl, trot, one sit | 5317 | 0.94 / 1.03 |
+| 21 (2026-12-02) | walk at 23.2 and turning, trot to 201.6 | 4861 | 1.07 / 1.21 |
+
+On unseen floor runs the model stays near 1 degree of pitch and 1 to 1.4
+of roll, against 0.64 / 1.11 on the held-out runs above: it predicts the
+gaits a little worse on the engine's walks than on the recordings it was
+judged on, and the fast posture moves (a sit, a rest: 4 to 6 degrees of
+pitch) worst of all.
+
 ## The numbers
 
 Each was fitted by replaying all of the fit set again and again (a search
