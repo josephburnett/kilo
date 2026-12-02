@@ -205,3 +205,73 @@ def test_the_phases_today():
     assert len(sides) == 3                                     # Kilo: from a side onto his back, 3 of 3
     assert sum(abs(r["model"][0]) < 140 for r in sides) == 2  # the model: still on his side in 2
     assert "Kilo after frame" in R.phases_table(rows)
+
+
+# ---- the slow kick of boots 16 and 19, kept for its recordings ----------------------------------------
+def test_the_kick_is_the_one_played_on_kilo():
+    """KICK_ROWS: the back move B1 played on boots 16 and 19 (intent.gen.cpp's kRightingBack until
+    2026-12-01), and how far the model turns him with it: about twice what Kilo turned (31-33 deg), on the
+    one body model as on every fitted variant that gets rc right (docs/righting-results.md)."""
+    assert R.KICK_ROWS[0] == (0, 0, 0, -90, 30, -30, 90, 70, 30, -30, -70)
+    assert R.KICK_ROWS[1][7] == 0 and R.KICK_ROWS[1][10] == 0 and R.KICK_TICKS == ((30, 25), (3, 25), (25, 25))
+    turn, end = R.kick_replay()
+    assert 50.0 < turn < 75.0 and turn > 1.5 * R.KICK_TURN_DEG[1]
+
+
+# ---- the fit (lying_fit.json) ----------------------------------------------------------------------
+def test_the_fit_is_what_the_file_says():
+    """The best fitted variant, recomputed: rc's four get-ups upright, one of the two that failed down (the
+    pair that began alike: the knife edge), the pose angles within 29 deg rms of Kilo's, and the kick still
+    twice Kilo's. Every fitted variant has a positive head turn looking left ([model.head] pan_sign)."""
+    rows = __import__("json").loads(R.FIT.read_text())["variants"]
+    assert len(rows) == 6 and all(r["v"]["pan_sign"] == 1.0 for r in rows)
+    assert all(r["rc_up"] == [True, True, True, True, False, True] for r in rows)
+    r = R.fit_one(rows[0]["v"])
+    assert r["rc_up"] == rows[0]["rc_up"] and abs(r["rms"] - rows[0]["rms"]) < 0.5 and r["rms"] < 30.0
+    assert abs(r["kick"] - rows[0]["kick"]) < 1.0 and r["kick"] > 50.0
+    assert r["score"] == pytest.approx(R.fit_score(r)) and [x["score"] for x in rows] == sorted(
+        (x["score"] for x in rows), reverse=True)
+    assert len(R.fit_variants()) == 6
+    from kilo.planner.model import BodyModel
+    assert BodyModel().head.pan_sign == 1.0 and R.Lying().pan_sign == 1.0
+
+
+# ---- the engine's get-up (kernel/mind/engine/pop.h) ---------------------------------------------------
+def test_the_engines_pop():
+    """rc's three poses as the engine makes them: inside what every joint reaches, the head clear of the front
+    legs (rc's turn kept, since it looks away from the throwing legs; capped when not known), the gates."""
+    from kilo import engine as E
+    p = E.pop()
+    kin = R.KinLying(D.NOMINAL)
+    assert len(p["frames"]) == 3 and not p["mirror"] and p["head_clear"] > 0 and p["lead_ms"] == 80
+    for js, _, _, _ in p["frames"]:
+        assert kin.clamp(js) == pytest.approx(js, abs=1.0)
+    wind, thr, catch = (f[0] for f in p["frames"])
+    assert (wind["head_pan"], thr["head_pan"], wind["head_tilt"], thr["head_tilt"]) == (30.0, 62.0, -74.0, 0.0)
+    assert thr["rf_shoulder"] == -90.0 and thr["lf_shoulder"] == -3.0 and catch["head_tilt"] == 17.0
+    assert p["gates"] == [(0, 1, 0.0, 0, 25), (1, 2, 85.0, 80, 40)]
+    assert E.pop(windup=1.0)["throw_ticks"] > p["throw_ticks"] == 13
+    assert E.pop(left=True)["mirror"]
+    assert 0 < E.pop(pan_sign=0.0)["frames"][1][0]["head_pan"] < 62.0
+
+
+def test_the_gates_in_the_dynamics():
+    """The trick player's gates in the lying model: on the one body model nothing turns him from his back,
+    so the catch's gate sees him stall; started on his belly (nearly upright), it opens as soon as it can."""
+    rest = dict(zip(R.JOINTS, map(float, POSTURES["rest"])))
+    r = R.play_pop(R.up_of(-172.7, -177.4), rest)
+    assert not r.righted and [e[1].split(" after")[0] for e in r.events] == ["gate 0 met", "gate 1 stalled"]
+    r = R.play_pop(R.up_of(0.0, -10.0), rest)
+    assert r.events[-1][1] == "gate 1 met after 0 ms" and r.best_to_go < 30.0
+
+
+def test_the_pop_on_the_fit():
+    """docs/righting-results.md, pinned (2026-12-01): on the best fitted variant, from his back as on boot 2,
+    the get-up as built rights him; the same poses at fixed times (rc's way, no gates) and the head's turn as
+    it would be if its direction were not known do not."""
+    rest = dict(zip(R.JOINTS, map(float, POSTURES["rest"])))
+    name, p, ly = R.fit_variants()[0]
+    up0 = R.up_of(-172.7, -177.4)
+    assert R.play_pop(up0, rest, p, ly, windup=1.0).righted
+    assert not R.play_pop(up0, rest, p, ly, windup=1.0, gated=False).righted
+    assert not R.play_pop(up0, rest, p, ly, frames=R.pop_frames(False, 1.0, True, pan_sign=0.0)).righted

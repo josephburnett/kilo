@@ -6,10 +6,13 @@
     python -m kilo.tricks.righting --replay     rc in the model from each recorded start, against the recording
     python -m kilo.tricks.righting --bands      ...across the uncertain numbers (a minute or two)
     python -m kilo.tricks.righting --phases     where the model has him at the end of each rc frame, against Kilo
+    python -m kilo.tricks.righting --fit N      fit the unmeasured outline to the recordings (writes lying_fit.json; long)
+    python -m kilo.tricks.righting --pop        the engine's get-up (kernel/mind/engine/pop.h) on the fitted variants
 
-WHAT THIS IS FOR. Getting up after a fall is today a table in the body
-(body/src/core/posture.cpp, the three ``rc`` rows; reflex.h). Before a
-getting-up can be DESIGNED in the model (as the rear-up was), the model has
+WHAT THIS IS FOR. The body's own getting-up (the three ``rc`` rows of the old
+firmware) is gone; the mind's is the engine's get-up, rc's poses made from
+the model with the catch timed by the IMU (docs/righting.md). Before a
+getting-up can be judged in the model, the model has
 to show that it can tell a getting-up that works from one that does not.
 The only evidence is the recorded falls (mind/tests/fixtures/falls_2026_11.json:
 8 tries of rc from lying down, 4 that ended upright and 4 that did not, and
