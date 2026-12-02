@@ -762,12 +762,12 @@ void test_rear_up_key() {
     LAST_IS(r, "A1", "rear_up refused: on USB power (no battery)");
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && !r.player.busy());
   }
-  {  // a body that stays level (pushed down, or the model wrong): off the path once the paws fold, down
+  {  // a body that stays level (pushed down, or the model wrong): off the path in "up", the planned way down
     Rig r;
     r.key_done("A1");
     r.run_ms(4000);
     CHECKF(r.log.has("trick rear_up: off the path in "), "the path watch");
-    CHECK(r.stopped() && stop_ticks_sent(r) == stop && !r.log.has("landing"));
+    CHECK(r.log.has(" the planned way down"));
   }
   {  // a body that follows the model: the whole move, up, the hold at the top, down, ends DONE in SIT
     Rig r;
@@ -825,11 +825,11 @@ void test_rear_up_key() {
     follow_path(r, (int)(ticks * 20) + 1500, 0, nullptr, (int16_t)(6 * 16));
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone, "reason %u", (unsigned)r.player.result().reason);
   }
-  {  // pushed harder, 12 deg: off the path once the paws fold (before the tripod), the straight line to SIT
+  {  // pushed harder, 12 deg: off the path once it is watched ("up"), the planned way down
     Rig r;
     r.key_done("A1");
     follow_path(r, 6000, 0, nullptr, (int16_t)(12 * 16));
-    CHECKF(r.log.has("trick rear_up: off the path in ") && r.stopped() && !r.log.has("landing"), "pushed 12");
+    CHECKF(r.log.has("trick rear_up: off the path in ") && r.log.has(" the planned way down"), "pushed 12");
   }
   {  // the hind legs give way at the top (boots 20 and 21: the nose sank 18 deg/s): off the path, he lands
      // the planned way

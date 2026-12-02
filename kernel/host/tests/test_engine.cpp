@@ -542,17 +542,16 @@ void test_the_rear_up() {
              whole.over_down_s() <= m.hold_over_s * kRearOverShare,
          "%.3f %.3f", (double)whole.over_up_s(), (double)whole.over_down_s());
   CHECK(whole.stop_margin() >= 0);
-  // the frames: look, crouch, tall, up (held), ..., down, crouch, sit
+  // the frames: look, crouch, tall, up (held), ..., down, sit
   const char* const first[] = {"look", "crouch", "tall", "up"};
   for (int i = 0; i < 4; i++) CHECKF(std::strcmp(t.frame_names[i], first[i]) == 0, "frame %d", i);
   CHECK(whole.top_frame() == 3 && t.frames[3].hold > 0);
-  CHECK(std::strcmp(t.frame_names[t.n_frames - 1], "sit") == 0 && std::strcmp(t.frame_names[t.n_frames - 2], "crouch") == 0 &&
-        std::strcmp(t.frame_names[t.n_frames - 3], "down") == 0);
+  CHECK(std::strcmp(t.frame_names[t.n_frames - 1], "sit") == 0 && std::strcmp(t.frame_names[t.n_frames - 2], "down") == 0);
   CHECKF(t.track_a16[2] > t.track_a16[1] && t.track_a16[3] > t.track_a16[2], "the nose rises to the top");
   // the frames before the top stop straight to SIT; from the top on, the way down
   for (int i = 0; i < 3; i++) CHECK(t.land_to[i] == tricks::kNoLanding);
-  for (int i = 3; i < t.n_frames - 3; i++) CHECK(t.land_to[i] == t.n_frames - 3);
-  for (int i = t.n_frames - 3; i < t.n_frames; i++) CHECK(t.land_to[i] == i);
+  for (int i = 3; i < t.n_frames - 2; i++) CHECK(t.land_to[i] == t.n_frames - 2);
+  for (int i = t.n_frames - 2; i < t.n_frames; i++) CHECK(t.land_to[i] == i);
   CHECK(t.pitch_max_a16 > t.track_a16[whole.top_frame()] && t.rate_max_a16 > 0 && t.roll_max_a16 > 0);
   CHECK(t.watch_from == 3 && t.watch_until == t.n_frames - 1 && t.tail_trim == 0);
   // a slice at a time: no call past its budget (and the rest() under way), the same trick
