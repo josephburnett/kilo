@@ -145,6 +145,44 @@ def test_a_longer_leg_tilts_the_body():
     assert ph.pitch == pytest.approx(-math.degrees(math.atan(2.0 / m.length_mm)), abs=0.05)
 
 
+def _trick_stream():
+    """A trick run as the flight recorder keeps it: the `trick` MARK, a POSE per keyframe with every leg as
+    joint angles (the front shoulders forward, held, then stand), and STREAM telemetry."""
+    from kilo.logs import flight
+    from kilo.protocol import kilo_protocol as P
+    from test_flight import T0, TEL_US, blocks, frame, mark, run_mark, tel
+
+    stand = [30, 30, -30, -30, 30, 30, -30, -30]  # shoulders LF RF RB LB, knees LF RF RB LB (OpenCat degrees)
+    lean = [45, 45, -30, -30, 30, 30, -30, -30]
+
+    def legs(a):
+        return [int(v * 16) for pair in zip(a[:4], a[4:]) for v in pair]
+    recs = [run_mark(T0, 4, P.RunKind.TRICK, P.RunEvent.BEGIN),
+            mark(T0 + 1, "trick id=4 format=2 trick=nod tid=3 crc=abcd frames=3 speed=64 mirror=0 by=remote")]
+    for j, (tick, a) in enumerate(((1010, lean), (1030, lean), (1050, stand))):
+        msg = P.Pose(epoch=4, tick=tick, flags=0xF, leg=legs(a), head=[-32768] * 3, pitch=-32 if j < 2 else 0, roll=0)
+        recs.append(frame(P.WalkRecord.TX, T0 + 2 + j * 20 * TEL_US, msg))
+    for j in range(80):
+        recs.append(tel(T0 + 3 + j * TEL_US, 1000 + j, mode=P.Mode.STREAM))
+    recs.append(run_mark(T0 + 90 * TEL_US, 4, P.RunKind.TRICK, P.RunEvent.END))
+    return flight.parse_blocks(blocks(recs))
+
+
+def test_trick_runs_are_fitting_data_when_asked(tmp_path):
+    s = _trick_stream()
+    assert S.segments_of(30, s) == []  # the default: walks only, as before
+    segs = S.segments_of(30, s, tricks=True)
+    assert len(segs) == 1
+    seg = segs[0]
+    assert seg.what == "trick:nod" and len(seg.keys) == 3 and not seg.feet and seg.n == 80
+    assert seg.plan[15][0] == pytest.approx(-2.0) and seg.plan[-1][0] == 0.0  # the keys' predicted pitch
+    pred = S.replay(seg, M)
+    assert np.isfinite(pred).all()
+    again = S.load_segments([S.save_segments(segs, tmp_path / "t.json")])
+    assert again[0].keys.keys() == seg.keys.keys() and again[0].what == "trick:nod"
+    assert np.allclose(S.replay(again[0], M), pred)
+
+
 # The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07 on 2026-11-22; the
 # model before that day's numbers: 2.57 / 1.26): see docs/model-fit-results.md.
 SCORE_PITCH = 0.65

@@ -19,7 +19,7 @@ namespace kilo {
 namespace tricks {
 
 constexpr int8_t kAngleUnchanged = -128;
-constexpr uint8_t kMaxFrames = 24;
+constexpr uint8_t kMaxFrames = 48;  // the original skills written out with the ways in and back (engine/skill.h)
 constexpr uint8_t kRepeatForever = 255;
 constexpr uint8_t kSpeedUnity = 64;  // speed in 1/64: 64 = 1x
 constexpr uint8_t kSpeedMin = 16;    // 0.25x
@@ -126,7 +126,12 @@ struct Trick {
   //                  straight line to the end posture: the planned way down from there (kNoLanding: the
   //                  straight line). The player then plays to the trick's last frame and ends STOPPED.
   //   frame_names    for the log (null: numbers).
+  //   track_roll_a16 TELEMETRY roll (a16, right side up +) the model predicts at the end of each frame's move
+  //                  (null: none). With it, each key's POSE carries the frame's predicted pitch and roll as
+  //                  its expected attitude (in place of exp_pitch, exp_roll), and the log line has the roll's
+  //                  prediction too (engine/skill.h).
   const int16_t* track_a16 = nullptr;
+  const int16_t* track_roll_a16 = nullptr;
   int16_t track_band_a16 = 0;
   uint8_t watch_from = 0;
   uint8_t watch_until = 0;

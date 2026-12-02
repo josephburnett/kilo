@@ -211,16 +211,17 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
   }
   l.str("by", have_key_ && now - last_key_us_ < kKeyRecentUs ? "remote" : "other");
   mark_line(l.text(), now);
-  // each keyframe's ticks at 1x, and the loop
-  char buf[250];
+  // each keyframe's ticks at 1x, and the loop (two lines: a MARK holds 255 B, a trick up to kMaxFrames)
+  char buf[256];
   size_t n = format(buf, sizeof buf, "frames dur=");
   for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%u" : "%u", (unsigned)t.frames[i].dur);
-  n += format(buf + n, sizeof buf - n, " hold=");
+  mark_line(buf, now);
+  n = format(buf, sizeof buf, "frames hold=");
   for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%u" : "%u", (unsigned)t.frames[i].hold);
   format(buf + n, sizeof buf - n, " loop=%u,%u,%u", (unsigned)t.loop_start, (unsigned)t.loop_end, (unsigned)t.repeats);
   mark_line(buf, now);
-  // a move the model predicts the path of (engine/rear.h): each frame's name and its predicted TELEMETRY
-  // nose up at the frame's end, tenths of a degree
+  // a move the model predicts the path of (engine/rear.h, engine/skill.h): each frame's name and its
+  // predicted TELEMETRY nose up (and roll, when it has one) at the frame's end, tenths of a degree
   if (t.track_a16 != nullptr) {
     if (t.frame_names != nullptr) {
       n = format(buf, sizeof buf, "path names=");
@@ -230,7 +231,14 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
     n = format(buf, sizeof buf, "path predicted=");
     for (uint8_t i = 0; i < t.n_frames; i++)
       n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)t.track_a16[i] * 10 / 16);
-    format(buf + n, sizeof buf - n, " band=%d", (int)t.track_band_a16 * 10 / 16);
+    mark_line(buf, now);
+    if (t.track_roll_a16 != nullptr) {
+      n = format(buf, sizeof buf, "path roll=");
+      for (uint8_t i = 0; i < t.n_frames; i++)
+        n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)(mirror ? -t.track_roll_a16[i] : t.track_roll_a16[i]) * 10 / 16);
+      mark_line(buf, now);
+    }
+    format(buf, sizeof buf, "path band=%d", (int)t.track_band_a16 * 10 / 16);
     mark_line(buf, now);
   }
 }

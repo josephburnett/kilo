@@ -51,23 +51,25 @@ void test_key_table(bool rear_up) {
     char want[3] = {(char)('A' + i % 3), (char)('0' + 7 - i / 3), 0};
     CHECKF(std::strcmp(k.grid, want) == 0, "%s at %d", k.grid, i);
     // A1 with the rear-up key off: an Ignore entry
-    const bool off_a1 = k.kind == Kind::Trick && !rear_up;
+    const bool is_a1 = std::strcmp(k.grid, "A1") == 0;
+    const bool off_a1 = is_a1 && !rear_up;
     CHECK((action_for(k.command) == &k) != off_a1 && action_for((uint16_t)(k.command | kRepeat)) == nullptr);
-    if (k.kind == Kind::Trick) {
+    if (is_a1) {
       const Key* a1 = action_for(k.command);
       CHECK(a1->kind == (rear_up ? Kind::Trick : Kind::Ignore) && std::strcmp(a1->label, label) == 0 &&
             std::strcmp(a1->name, trick) == 0 && std::strcmp(a1->grid, "A1") == 0);
     }
     if (k.kind == Kind::Posture) CHECKF(posture_code(k.name) >= 0, "posture %s", k.name);
     if (k.kind == Kind::Gait) CHECKF(engine::find_gait(k.name) != nullptr, "gait %s", k.name);
-    // the only trick key is the rear-up, which the engine makes (not in the library)
-    if (k.kind == Kind::Trick) CHECKF(std::strcmp(k.name, "rear_up") == 0 && tricks::find_trick(k.name) == nullptr,
-                                      "trick %s", k.name);
-    // rows 1-3 do nothing, but A1 (the rear-up), B1 (the righting experiment) and B2 (the meow)
-    CHECKF((k.grid[1] <= '3' && std::strcmp(k.grid, "A1") != 0 && std::strcmp(k.grid, "B1") != 0 &&
-            std::strcmp(k.grid, "B2") != 0) ==
-               (k.kind == Kind::Ignore),
-           "%s", k.grid);
+    // every trick key is the engine's: the rear-up (A1), or one of the original's (rows 2 and 3,
+    // engine/skill.h), none from the library
+    if (k.kind == Kind::Trick)
+      CHECKF((is_a1 ? std::strcmp(k.name, "rear_up") == 0 : engine::find_skill(k.name) >= 0) &&
+                 tricks::find_trick(k.name) == nullptr && on_a_key(k.name),
+             "trick %s", k.name);
+    CHECKF((k.grid[1] == '2' || k.grid[1] == '3') == (k.kind == Kind::Trick && !is_a1), "%s", k.grid);
+    // only C1 does nothing (and A1 with its switch off)
+    CHECKF((std::strcmp(k.grid, "C1") == 0) == (k.kind == Kind::Ignore), "%s", k.grid);
   }
   CHECK(cmds.size() == 21 && grids.size() == 21);
   CHECK(action_for(0x45) == nullptr);
@@ -81,8 +83,10 @@ void test_key_table(bool rear_up) {
               {"A5", Kind::Behaviour, ""},    {"B5", Kind::Speed, "slower"},  {"C5", Kind::Posture, "calib"},
               {"A4", Kind::Gait, "trot"},     {"B4", Kind::Gait, "crawl"},    {"C4", Kind::Gait, "walk"},
               {"A1", rear_up ? Kind::Trick : Kind::Ignore, trick},  // A2 until 2026-11-22
-              {"B2", Kind::Sound, "meow"},  // the rear-up key until 2026-11-17; a meow since 2026-11-19 (docs/sound.md)
-              {"A2", Kind::Ignore, ""},     // the rear-up until 2026-11-22
+              // rows 3 and 2 (2026-12-02): the original's tricks; push_up and boxing, which the owner named
+              // for B3 and C2, the model tips, so the two safest others are there (docs/tricks.md)
+              {"A3", Kind::Trick, "hi"},      {"B3", Kind::Trick, "table"},   {"C3", Kind::Trick, "handshake"},
+              {"A2", Kind::Trick, "scratch"}, {"B2", Kind::Trick, "kick"},    {"C2", Kind::Trick, "come_here"},
               {"B1", Kind::Righting, "righting"}};  // the righting experiment (the self-measurement until 2026-11-22, now C5 twice)
   for (const auto& w : want) {
     const Key* k = action_for(cmd_of(w.grid));
@@ -98,7 +102,7 @@ void test_key_table(bool rear_up) {
   describe(0x90, d, sizeof d);
   CHECK(std::strcmp(d, "C5 (0x90, calibration posture)") == 0);
   describe(0x18, d, sizeof d);
-  CHECK(std::strcmp(d, "B3 (0x18, none)") == 0);
+  CHECK(std::strcmp(d, "B3 (0x18, table)") == 0);
   describe(0x45, d, sizeof d);
   CHECK(std::strcmp(d, "? (0x45)") == 0);
   describe(0x42, d, sizeof d);
@@ -106,9 +110,9 @@ void test_key_table(bool rear_up) {
   std::snprintf(want_a1, sizeof want_a1, "A1 (0x42, %s)", label);
   CHECKF(std::strcmp(d, want_a1) == 0, "%s", d);
   describe(0x10, d, sizeof d);
-  CHECKF(std::strcmp(d, "A2 (0x10, none)") == 0, "%s", d);
+  CHECKF(std::strcmp(d, "A2 (0x10, scratch)") == 0, "%s", d);
   describe(0x38, d, sizeof d);
-  CHECKF(std::strcmp(d, "B2 (0x38, meow)") == 0, "%s", d);
+  CHECKF(std::strcmp(d, "B2 (0x38, kick)") == 0, "%s", d);
   set_rear_up_key(0);
 }
 
@@ -184,7 +188,7 @@ struct Rig : LinkListener {
     player.on_event(e);
   }
   // A trick playing (the behaviour runner's, say): its keys going out.
-  void playing(const char* name = "hi") {
+  void playing(const char* name = "wash_face") {
     player.start(*tricks::find_trick(name));
     run_ms(100);
     body.sent.clear();
@@ -268,7 +272,7 @@ void test_posture_keys() {
   {  // another key between: the second C5 is a first one again
     Rig r;
     r.key("C5");
-    r.key("B3");  // row 3: nothing here (the Mind logs it), but it is a key between
+    r.key("C1");  // nothing here (the Mind logs it), but it is a key between
     LAST_IS(r, "C5", "posture calib (C5 again: measure himself)");
     r.key("B6");
     LAST_IS(r, "C5", "posture calib (C5 again: measure himself)");
@@ -295,7 +299,7 @@ void test_posture_keys() {
   }
   {  // a playing trick is stopped first (its end posture), then the posture
     Rig r;
-    r.playing("hi");
+    r.playing("wash_face");
     CHECK(std::strcmp(r.key("B6", 100), "posture stand") == 0 && r.stopped());
     CHECK(r.posture_goal() == KILO_POSTURE_STAND);
   }
@@ -459,7 +463,7 @@ void test_speed_ladder() {
     r.run_ms(800);
     CHECK(r.walker.active() && r.dir() == engine::Direction::Forward);
     Rig t;
-    t.playing("hi");
+    t.playing("wash_face");
     t.key("B5", 2000);
     CHECK(t.stopped() && t.walker.active() && t.dir() == engine::Direction::Back && t.remote.level() == -1);
     CHECK(std::strcmp(t.remote.last(), "walk back (walk) 23.2 mm/s") == 0);
@@ -623,7 +627,7 @@ void test_freeze() {
   }
   {  // a trick playing (the behaviour runner's): stopped
     Rig r;
-    r.playing("hi");
+    r.playing("wash_face");
     LAST_IS(r, "C7", "frozen (trick stopped): only B6 or A7 act now");
     r.run_ms(100);
     CHECK(r.stopped());

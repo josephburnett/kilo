@@ -4,10 +4,12 @@
                                             unit, where it came from; then the numbers that disagree
                                             (what a part of the mind fitted for itself, against the
                                             model; with --fit, against a self-measurement too)
-    kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES]
+    kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--tricks]
                                             how well the model predicts the recordings (~/kilo-logs): the
                                             FEET Kilo was sent, replayed in the model, against what his
-                                            tilt sensor read; --fit finds the numbers that predict best
+                                            tilt sensor read; --fit finds the numbers that predict best;
+                                            --tricks adds the trick runs (each pose sent, with the
+                                            attitude the model predicted there)
     kilo model apply FILE.fit.json [--dry-run]
                                             write what a self-measurement found (kilo measure fit)
                                             into protocol/spec.toml, regenerate everything made from
@@ -95,6 +97,9 @@ def add_parser(sub: Any) -> None:
     sc.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="score the model with this number changed (names: kilo.measure.score PARAMS), e.g. "
                          "com_x=-3; repeatable")
+    sc.add_argument("--tricks", action="store_true",
+                    help="also the trick runs (the original firmware's tricks, the rear-up): each pose the mind sent, "
+                         "with the attitude the model predicted there, replayed against what he read")
     sc.add_argument("--fit", metavar="NAMES", help="find the numbers that predict the fit set best, e.g. "
                                                   "imu_pitch,imu_roll,com_x (slow: minutes)")
     sc.add_argument("--judge", default="rocking", choices=("rocking", "physics"),
@@ -601,9 +606,9 @@ def score_cmd(args: argparse.Namespace) -> int:
     from kilo.measure import score as SC
     from kilo.planner.model import BodyModel
 
-    segs = SC.load_segments(args.files or None)
+    segs = SC.load_segments(args.files or None, tricks=args.tricks)
     if not segs:
-        print("kilo model score: no recording with FEET in it", file=sys.stderr)
+        print("kilo model score: no recording with FEET in it" + (" or a trick" if args.tricks else ""), file=sys.stderr)
         return EXIT_ERR
     model, judge = BodyModel(), SC.Judge(args.judge)
     changed = {}

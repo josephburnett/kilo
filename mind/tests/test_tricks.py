@@ -139,7 +139,7 @@ def test_behaviours_take_the_original_s_time(lib, skills):
     # 0.3-0.5 s short before 2026-11-22: 5.5 ms a pass, steps not steps + 1, the loops sized once)
     assert lib["wash_face"].duration_ticks == 202 and lib["pee"].duration_ticks == 133
     # a posture the original held until the next command is held 2 s (stretch was a flick: P1, 2026-10-11)
-    assert lib["stretch"].frames[0].hold == lib["butt_up"].frames[0].hold == legacy.POSTURE_HOLD_TICKS
+    assert lib["stretch"].frames[0].hold == legacy.POSTURE_HOLD_TICKS
     assert lib["sit"].frames[0].hold == lib["stand"].frames[0].hold == 0
 
 
@@ -163,14 +163,8 @@ EXPECTED = {
     "stretch": ("str", 1, 0, 0, 0, 0, 15, Posture.STAND),
     "balance": ("balance", 1, 0, 0, 0, 0, 0, Posture.STAND),
     # the behaviours' finite loops are unrolled (legacy.play_order): 2 + 2 x 3 + 2 rows ...
-    "hi": ("hi", 10, 0, 0, 0, 0, 0, Posture.STAND),
     "wash_face": ("wsf", 10, 0, 0, 0, 0, 0, Posture.SIT),
-    "check_around": ("ck", 5, 0, 0, 0, 0, 0, Posture.STAND),
-    "sniff": ("snf", 9, 0, 0, 0, 0, 0, Posture.STAND),
-    "scratch": ("scrh", 14, 0, 0, 0, 0, 0, Posture.STAND),
     "pee": ("pee", 7, 0, 0, 0, 0, 0, Posture.STAND),
-    "push_up": ("pu", 10, 0, 0, 0, 0, 0, Posture.STAND),
-    "butt_up": ("buttUp", 1, 0, 0, 0, 0, 15, Posture.STAND),
 }
 
 
@@ -190,14 +184,12 @@ def test_library_contents(lib):
 
 
 def test_library_known_frames(lib, skills):
-    hi = lib["hi"]
-    # legacy rb shoulder -85 is clamped to its -80 limit
-    assert hi.frames[2].angles == pose((35, -15, -86, 0, -3, -3, 3, 3, -75, 43, -80, -72, 40, 53, 60, 6))
-    assert hi.frames[1].hold == legacy.delay_to_ticks(2)
-    # the loop's first row (2) entered from row 1 the first time, from row 3 (22 deg away, not 105) after
-    assert hi.frames[4].angles == hi.frames[2].angles and hi.frames[4].dur < hi.frames[2].dur / 3
-    pu = lib["push_up"]
-    assert pu.frames[7].angles == pose((5, 5, 0, 0, 0, 0, 0, 0, 75, -70, 55, 55, -50, 70, -75, -75))
+    wsf = lib["wash_face"]
+    # legacy rb, lb shoulder -90 are clamped to their -80 limit
+    assert wsf.frames[0].angles == pose((95, -30, -82, 0, -5, -5, 20, 20, 30, 30, -80, -80, 60, 60, 45, 45))
+    assert wsf.frames[0].hold == legacy.delay_to_ticks(2)
+    # the loop's first row (2) entered from row 1 the first time, from row 3 after
+    assert wsf.frames[4].angles == wsf.frames[2].angles and wsf.frames[4].dur < wsf.frames[2].dur
     assert lib["stand"].frames[0].angles == pose(UP)
     assert lib["rest"].frames[0].angles == pose((-30, -80, -45, 0, -3, -3, 3, 3,
                                                   60, 60, -60, -60, -45, -45, 45, 45))
@@ -259,7 +251,7 @@ def test_mirror_matches_legacy_rule(skills):
 
 
 def test_speed(lib):
-    hi = lib["hi"]
+    hi = lib["wash_face"]
     fast = hi.speed(2)
     assert [f.dur for f in fast.frames] == [max(1, (f.dur + 1) // 2) for f in hi.frames]
     assert hi.speed(1) == hi
@@ -334,3 +326,12 @@ def test_packed_header_layout():
               repeats=4, balance=True, fall_ok=True, end_posture=Posture.SIT, expected_roll=-3, expected_pitch=5)
     assert t.begin(7).pack() == bytes([7, 3, 1, 2, 4, 0x07, 0xFF, 3, int(Posture.SIT), 0xFD, 5])
     assert TrickFlags.BALANCE | TrickFlags.FALL_OK == t.flags == 3
+
+
+def test_engine_skills_match_the_mind():
+    """library.ENGINE_SKILLS is the mind's table (kernel/mind/engine/skill_table.cpp), name and token, in order."""
+    import re
+    src = (Path(__file__).resolve().parents[2] / "kernel/mind/engine/skill_table.cpp").read_text()
+    rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]*", original::\w+\}', src)
+    assert rows == list(library.ENGINE_SKILLS.items())
+    assert all(t in legacy.parse_file() for t in library.ENGINE_SKILLS.values())

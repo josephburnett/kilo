@@ -90,7 +90,7 @@
 //   the walking keys; docs/distance-guard.md).
 // - A1 rear up (Kind::Trick, docs/rear-up-trick.md; A2 until 2026-11-22, B2
 //   until 2026-11-17), only with the rear-up key switched on (keys.h
-//   set_rear_up_key, KILO_REAR_UP=1; off, A1 is a row 1-3 key and never
+//   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
 //   reaches perform()): not playing a trick, stop a walk, then make the
 //   rear-up from the model (engine/rear.h, a slice a loop pass:
 //   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
@@ -108,22 +108,31 @@
 //   its end posture over the trick's stop_ticks (or plays its landing, the
 //   rear-up's way down), not the body's 0.2 s; a key that then takes a
 //   posture or walks waits for that first (Phase::StopTrick, Settle).
-// - B2 meows (Kind::Sound): the Mind asks its sound player (sound/player.h)
-//   and never calls perform() for it.
+// - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
+//   firmware's tricks (engine/skill.h, docs/tricks.md). As A1: not playing a
+//   trick, stop a walk, then make the trick from the model (Phase::PlanSkill,
+//   a slice a pass, at most kRearPlanUs) and play it: from its posture (STAND
+//   or SIT, taken by the engine's posture move) through the original's poses
+//   and back. Refused (a log line, a REFUSED run) when the model predicts it
+//   puts him on his side or back, his nose, or over (only the laptop plays
+//   those: laptop_trick()), and as A1 on the battery. The same key again (or
+//   any trick key, B6, A7, a walk, C7) stops it: back to its posture over the
+//   trick's stop_ticks.
 // - B1 Kind::Righting, docs/righting.md: the righting experiment
 //   (RightingHook: the Mind's intent "be standing" from a side or his back
 //   by the righting moves); its refusals (not lying there, not built in)
 //   fail the key.
-// - Rows 1-3 but B1, B2 (and A1 unless switched on) do nothing (Mind::ir_key logs them as ignored). Row 1
-//   holds the owner's experiments, one a key (A1 the rear-up; B1 the righting experiment; C1 free).
+// - C1 (and A1 unless switched on) does nothing (Mind::ir_key logs it as ignored). Row 1 holds the
+//   owner's experiments, one a key (A1 the rear-up; B1 the righting experiment; C1 free).
 // Every key leaves one log line, "remote <grid> (0x.., <label>): <outcome>".
-// Which keys never reach perform() (repeats, other remotes' keys, rows 1-3,
+// Which keys never reach perform() (repeats, other remotes' keys, C1,
 // a laptop client holding the body) is the caller's call (Mind::ir_key).
 #ifndef KILO_MIND_REMOTE_REMOTE_H
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
 #include "link/serial_link.h"
 #include "engine/rear.h"
+#include "engine/skill.h"
 #include "engine/walker.h"
 #include "remote/keys.h"
 #include "tricks/player.h"
@@ -242,9 +251,13 @@ class RemoteControl {
   // Carry out a key's action (now, or after the ones queued; C7 at once).
   // False when the queue is full (the key is dropped, and logged).
   bool perform(const Key& key, uint16_t arg);
-  // Every key the Mind hears, also those that never reach perform() (rows 1-3, B2, a laptop holding
+  // Every key the Mind hears, also those that never reach perform() (C1, a laptop holding
   // the body): any but C5 means the next C5 is a first press again.
   void key_seen(const Key& key);
+  // The laptop asks for one of the original's tricks by name (host TRICK, kilo trick NAME --host): as a
+  // row 2-3 key, risky ones too. False (a log line) when the queue is full or no such trick.
+  bool laptop_trick(const char* name);
+  const engine::Skills& skills() const { return skills_; }
   void poll();
   bool busy() const { return phase_ != Phase::Idle || n_ > 0; }
   // The second C5's stand: waiting for him to be still before the self-measurement starts (the eyes: busy).
@@ -269,7 +282,7 @@ class RemoteControl {
   double speed_mm_s() const;
 
  private:
-  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand, PlanRear };
+  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand, PlanRear, PlanSkill };
   void stop_trick();  // the end posture over the trick's stop_ticks; settle_us_ for Phase::Settle
   void start_trick();
   int mode() const;
@@ -294,6 +307,7 @@ class RemoteControl {
   engine::WalkGoal walk_goal() const;
   void stop_then_act(uint64_t now);
   void play_rear();
+  void play_skill();
 
   SerialLink& link_;
   engine::Walker& walker_;
@@ -311,6 +325,11 @@ class RemoteControl {
   // A1's rear-up (engine/rear.h), made from the model each time
   planner::BodyModel model_;
   engine::Rear rear_;
+  // the original firmware's tricks (engine/skill.h): rows 2 and 3, and the laptop's (laptop_trick)
+  engine::Skills skills_;
+  engine::Use use_ = engine::Use::Key;
+  uint8_t at_ = KILO_POSTURE_STAND;  // the posture he was last put in (a trick starts there and comes back)
+  Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
 
   struct Pending {
     const Key* key;

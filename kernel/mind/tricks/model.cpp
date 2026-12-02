@@ -39,7 +39,7 @@ uint8_t trick_id_for(const Trick& t) {
 }
 
 const char* trick_problem(const Trick& t) {
-  if (t.n_frames < 1 || t.n_frames > kMaxFrames) return "frame count outside 1..24";
+  if (t.n_frames < 1 || t.n_frames > kMaxFrames) return "too many frames (kMaxFrames)";
   if (!(t.loop_start <= t.loop_end && t.loop_end < t.n_frames)) return "loop outside the frames";
   if (t.joint_mask == 0) return "no joint is driven";
   if (t.joint_mask & kUnusedMask) return "an unused joint slot is driven";

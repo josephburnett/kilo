@@ -77,7 +77,9 @@ def test_show_flags_every_short_joint():
     assert "joint 10 (right hind upper leg): -80 (SIT) stops at -57.3" in text
     assert "joint 10: an offset of +6.7 .. +25.0 reaches all the postures and gaits ask" in text  # (rc's +100 went with it)
     flagged = {int(m) for m in re.findall(r"^ ?(\d+) \w+ .*SHORT$", text, re.M)}
-    assert flagged == {8, 10, 11, 12, 14}  # (9: only the old rc asked it past its reach)
+    # (9: only the old rc asked it past its reach; 0, 2 and 13: the original's tricks the engine plays since
+    # 2026-12-02, play dead's head, angry's and cheers' tail, boxing's right front knee: docs/tricks.md)
+    assert flagged == {0, 2, 8, 10, 11, 12, 13, 14}
     ok = list(C.ranges([0] * 16))
     assert all(r.reach[0] <= r.reach[1] for r in ok)
 

@@ -731,9 +731,8 @@ ctl ir 0xA8                   # B5: slower (1x)
 sleep 0.5
 ctl ir 0x22                   # A6: steer left (walking: the path bends, no stop)
 sleep 1
-ctl ir 0x18                   # B3: row 3, nothing
+ctl ir 0x52                   # C1: nothing (an experiment key, free)
 ctl ir 0x42                   # A1: nothing either (the rear-up key is off without --rear-up)
-ctl ir 0x10                   # A2: nothing (the rear-up until 2026-11-22)
 ctl ir 0x02                   # B6: stand (the quick stop, then the posture)
 sleep 4
 ctl ir 0x68                   # A4: trot forward again, at 1x
@@ -759,9 +758,8 @@ expect "$OUT/host_ir.log" "walk trot forward at 144\.0 mm/s" "the trot started"
 expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7 sped up"
 expect "$OUT/host_ir.log" "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
 expect "$OUT/host_ir.log" "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
-expect "$OUT/host_ir.log" "remote B3 \(0x18, none\): ignored \(no action on this key\)" "B3 did nothing"
+expect "$OUT/host_ir.log" "remote C1 \(0x52, none\): ignored \(no action on this key\)" "C1 did nothing"
 expect "$OUT/host_ir.log" "remote A1 \(0x42, none\): ignored \(no action on this key\)" "A1 did nothing (rear-up key off)"
-expect "$OUT/host_ir.log" "remote A2 \(0x10, none\): ignored \(no action on this key\)" "A2 did nothing"
 expect "$OUT/host_ir.log" "walk ended: stopped" "the quick stop"
 expect "$OUT/host_ir.log" "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
 [ "$(grep -c "I walk ended: stopped" "$OUT/host_ir.log")" -ge 2 ] ||

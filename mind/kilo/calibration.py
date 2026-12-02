@@ -213,6 +213,15 @@ def compute_asked(ticks: int = 200) -> dict[str, dict[int, Asked]]:
             for j, a in enumerate(fr.angles):
                 if a is not None and j in LIMITS:
                     _note(acc, j, float(a), name)
+    # the original's tricks the engine plays (docs/tricks.md): their rows as written, in the joint limits
+    from kilo.tricks import legacy
+    skills = legacy.parse_file()
+    for name, token in library.ENGINE_SKILLS.items():
+        s = skills[token]
+        for k in range(len(s.frames)):
+            for j, a in enumerate(s.angles(k)):
+                if a is not None and j in LIMITS:
+                    _note(acc, j, float(a), name)
     return {c: {j: Asked(round(float(v[0]), 1), round(float(v[1]), 1), v[2], v[3]) for j, v in sorted(a.items())}
             for c, a in cats.items()}
 
@@ -244,17 +253,17 @@ ASKED: dict[str, dict[int, Asked]] = {
         15: Asked(-33.1, 25.2, 'trot +5 steer -0.25', 'crawl +5 steer -1'),
     },
     'tricks': {
-        0: Asked(-45.0, 95.0, 'wash_face', 'wash_face'),
+        0: Asked(-84.0, 95.0, 'play_dead', 'wash_face'),
         1: Asked(-80.0, 45.0, 'rest', 'stretch'),
-        2: Asked(-86.0, 70.0, 'hi', 'check_around'),
-        8: Asked(-87.0, 80.0, 'wash_face', 'wash_face'),
-        9: Asked(-75.0, 80.0, 'stretch', 'butt_up'),
+        2: Asked(-98.0, 120.0, 'angry', 'cheers'),
+        8: Asked(-99.0, 80.0, 'cheers', 'wash_face'),
+        9: Asked(-75.0, 80.0, 'stretch', 'handstand'),
         10: Asked(-80.0, 95.0, 'sit', 'push_up'),
         11: Asked(-80.0, 95.0, 'sit', 'push_up'),
-        12: Asked(-60.0, 85.0, 'butt_up', 'wash_face'),
-        13: Asked(-60.0, 82.0, 'butt_up', 'wash_face'),
-        14: Asked(-75.0, 60.0, 'push_up', 'hi'),
-        15: Asked(-75.0, 45.0, 'push_up', 'sit'),
+        12: Asked(-60.0, 108.0, 'handstand', 'boxing'),
+        13: Asked(-60.0, 108.0, 'angry', 'boxing'),
+        14: Asked(-92.0, 60.0, 'handstand', 'hi'),
+        15: Asked(-92.0, 60.0, 'handstand', 'play_dead'),
     },
 }
 

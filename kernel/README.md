@@ -814,11 +814,15 @@ floor only, never on a desk.**
 | A4 | 0x68 | trot |
 | B4 | 0x98 | crawl |
 | C4 | 0xB0 | walk |
-| B2 | 0x38 | a meow (docs/sound.md). It moves nothing, so it works at any time, also while Kilo walks |
+| A3 | 0x30 | a trick from the original firmware: hi (he sits and waves). The same key again: he stops and goes back to how he stood (docs/tricks.md) |
+| B3 | 0x18 | a trick: table (he stands still, flat) |
+| C3 | 0x7A | a trick: handshake (he sits and gives a paw) |
+| A2 | 0x10 | a trick: scratch (a hind leg scratches) |
+| B2 | 0x38 | a trick: kick. (A meow until 2026-12-02: the speaker is not wired) |
+| C2 | 0x5A | a trick: come here (he beckons) |
 | A1 | 0x42 | experiment key ("A"): rear up, only when switched on (below); otherwise nothing. A2 until 2026-11-22 |
 | B1 | 0x4A | experiment key ("B"): the righting experiment, with `make -C kernel KILO_RIGHTING=1` (docs/righting.md): rights him from a side or his back. Off (the default): nothing; after a fall he lies still, since the body has no get-up of its own |
 | C1 | 0x52 | experiment key, free: nothing |
-| A3, B3, C3, A2, C2 | | nothing (logged as ignored) |
 
 Row 1 holds the owner's experiments, one experiment a key.
 

@@ -638,10 +638,11 @@ move, he does one of the original Nybble's tricks:
   original's timing (`mind/README.md` "The original firmware's trick timing"), each checked against the
   body model (`mind/tests/test_alive_tricks.py`): standing on his feet, and the
   head at least 10 mm from the front legs whichever way the head's pan turns
-  (that way is not known). Left out: `butt_up` (it asks
-  for more than the front shoulders reach and the model puts him on three feet),
-  `scratch` (the model has him tip 7.7 mm onto a foot when the hind leg comes up),
-  `hi` and `push_up` (not a cat's idle moves).
+  (that way is not known).
+- Drawn with them: the original firmware's other tricks that the model passes
+  and no key plays (`engine/skill.h`, docs/tricks.md: today cheers, dig, high
+  five, good boy, nod, wave head, butt up), made by the engine from the posture
+  he holds and back to it, at the original's own pace.
 - How often: `personality.yaml` `alive:` section. `trick_every_s: 40` is the
   mean wait between two tricks (each wait drawn between 20 and 60 s); the small
   moves come every few seconds, so a trick is about one move in ten. Never the
@@ -697,10 +698,10 @@ behaviour runner (`remote/remote.h` says what each key does):
 | C7 | freeze: the quick stop of the walk (as B6, ending in STANCE, powered), a trick and the behaviour runner stopped; then only B6 and A7 act |
 | A5 | start the behaviour runner (the random mode); while it runs: one of its tricks at random, at once or after the move playing ("The random mode's tricks") |
 | A1 | an experiment key (row 1: one experiment a key): off unless built with `KILO_REAR_UP=1`, `2` or `3` (the highest stage allowed): rear up (docs/rear-up-trick.md): up to stage 1 (28 degrees nose up) and hold; A1 again while he holds a stage (4 s) takes him on to the next (40, then 54 degrees), up to the build's; without it he comes down to SIT from there; the top stage holds 2 s and comes down. A1 at another moment, B6 or C7: down at once (1.5 to 2.5 s); refused below 7400 mV at rest (the highest reading of the last 20 s). A2 until 2026-11-22, B2 until 2026-11-17 |
-| B2 | a meow: one of the meow family, picked at random (`sound/`, docs/sound.md); it moves nothing, so it plays at once, also while a walk or the behaviour runs |
+| A3, B3, C3 | the original firmware's tricks (`engine/skill.h`, docs/tricks.md): A3 hi (waves), B3 table, C3 handshake. Each made from the model when pressed: from the posture he is in (standing, or sitting after a sit), through the original's poses at the original's pace, and back to that posture. The same key again (or any trick key, B6, A7, a walk, C7) stops it and he goes back to that posture. Refused (logged) below 7400 mV at rest, on USB power, or when the model predicts it puts him on his side, back or nose, or over |
+| A2, B2, C2 | the same: A2 scratch, B2 kick, C2 come here. (The owner asked for push-ups on B3 and boxing on C2; the model has push-ups roll him onto his side and boxing fall back, so those two play only from the laptop, `kilo trick NAME --host IP`, and the two safest others took their keys. B2 was a meow 2026-11-19 to 12-02: the speaker is not wired) |
 | B1 | the righting experiment (docs/righting.md), only in a kernel built with `KILO_RIGHTING=1`: lying on a side or his back, the engine's get-up (`engine/pop.h`: a throw over one side, caught on his feet once the IMU says he is over it; up to three different tries, then limp), played as POSE streams that take the joints from the body's fall reflex; otherwise refused with a log line; any other key stops it. The body has no get-up of its own: without this he lies where he fell |
 | C1 | an experiment key, free; nothing (logged as ignored) |
-| rows 1-3 but A1, B1 and B2 | nothing (logged as ignored) |
 
 With intents on (`MindConfig.intent`, `KILO_INTENT=1`; docs/intent.md) the posture of B6 and of A7 is not the
 SET_POSTURE goal but `be(STANDING)` and `be(RESTING)` (`intent/intent.h`, through the remote's `PostureHook`):

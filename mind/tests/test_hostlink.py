@@ -117,6 +117,12 @@ class FakeMind:
             self._ok(c, seq, m)
             for i in range(m.tail):
                 self._send(c, P.HostLogLine(seq=i, t_ms=1000 * i + 5, level=1, text=f"line {i}".encode()), i)
+        elif isinstance(m, P.HostTrick):
+            from kilo.cli import TRICK_NAMES
+            if bytes(m.name).decode() in TRICK_NAMES:
+                self._ok(c, seq, m, 0, b"asked")
+            else:
+                self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"no such trick (docs/tricks.md)")
         elif isinstance(m, P.HostBridgeOpen) or isinstance(m, P.HostBridgeClose):
             self._ok(c, seq, m)
         elif isinstance(m, P.HostReboot):
@@ -285,6 +291,22 @@ def test_bridge_transport(mind):
 
 
 # ---- the CLI over --host ----------------------------------------------------------------
+def test_trick_over_the_host_channel(mind, capsys):
+    """TRICK (the original firmware's tricks, docs/tricks.md): any client; RESULT OK "asked", BAD_ARG unknown."""
+    with HostLink.connect(mind.addr) as hl:
+        assert hl.trick("push_up") == "asked"
+        with pytest.raises(HostRefused) as ei:
+            hl.trick("moonwalk")
+        assert ei.value.code_name == "BAD_ARG"
+    got = [m for m in mind.got if isinstance(m, P.HostTrick)]
+    assert [bytes(m.name) for m in got] == [b"push_up", b"moonwalk"]
+    assert cli.main(["trick", "hi", "--host", mind.addr]) == 0
+    out = capsys.readouterr().out
+    assert "asked Kilo for the trick hi" in out and "kilo log trick FILE" in out
+    assert cli.main(["trick", "moonwalk", "--host", mind.addr]) == 1
+    assert "no such trick" in capsys.readouterr().err
+
+
 def test_cli_status(mind, capsys):
     assert cli.main(["--host", mind.addr, "status"]) == 0
     out = capsys.readouterr().out

@@ -264,9 +264,33 @@ it, the walks on the virtual body).
   front reaches forward as the rear comes up, and after the shake he sits
   straight back down (the trick takes 3.9 s instead of 4.5 at the random
   mode's pace).
-- **Not built in step 4**: the other tricks as goals (the pee, the sniff,
-  check_around, the sitting face wash). They stay the library's keyframes,
-  played as poses.
+- **Not built in step 4**: the random mode's own sitting and standing
+  variants of the pee, the sniff, check_around and the sitting face wash
+  (`kilo.tricks.alive_set`) stay the library's keyframes, played as poses.
+  The original firmware's other tricks are the engine's since 2026-12-02
+  (below).
+
+## What exists now (the original firmware's tricks, 2026-12-02)
+
+- **One mechanism for twenty-two tricks** (`kernel/mind/engine/skill.h`,
+  docs/tricks.md): the poses are the original's own keyframes, read from
+  `legacy/InstinctNybble.h` (built into the mind), taken as written (Kilo's
+  joints are the original's, numbered, turned and zeroed the same; each
+  angle kept in its joint's limits); the timing is the original's; the way
+  in from his posture and back to it are the posture moves (step 3); and
+  the rest finder predicts each pose's pitch and roll, which go to the
+  board as each pose's expected attitude, into the log against the reading,
+  and into the flight recorder (`kilo log trick`, `kilo model score
+  --tricks`).
+- **The model decides before anything moves**: a trick predicted to put him
+  on his side, back or nose, or to fall over, is risky and plays only from
+  the laptop (`kilo trick NAME --host IP`); seven are today (angry, boxing,
+  push-ups, hands up, handstand, hug, play dead). Rows 2 and 3 of the remote
+  play six of the others; the random mode draws from the rest.
+- **The library's copies of the same tricks are deleted** (hi, scratch,
+  push-ups, check_around, sniff, butt_up). The library keeps the postures,
+  the original's pee and face wash and the random mode's own variants.
+- **The B2 meow is gone** (the speaker is not wired): B2 is the kick.
 
 ## What exists now (the rear-up, 2026-12-01)
 

@@ -25,6 +25,7 @@ in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
     hl.guard(mode)                              # the distance guard: 0 off, 1 on, 2 ask (GUARD_STATUS)
     hl.sound(P.SoundOp.PLAY, name="meow")       # Kilo's sounds: ask, play, on, off, volume (SOUND_STATUS)
     hl.sound_list()                             # [P.HostSoundInfo]: the sounds in the image (SOUND_LIST)
+    hl.trick("hi")                              # one of the original firmware's tricks (TRICK; again: stop)
     hl.bench(count=32)                          # [P.HostBenchResult]: the SD card's write times (controller)
     hl.rec_save(1); hl.rec_delete(boot)         # the card saver on; earlier boots' recordings off the card
     hl.close()                                  # the mind latches REST if this was the controller
@@ -394,6 +395,15 @@ class HostLink:
         if not isinstance(r, P.HostSoundStatus):
             raise HostError(f"SOUND: unexpected reply {type(r).__name__}")
         return r
+
+    def trick(self, name: str) -> str:
+        """TRICK: one of the original firmware's tricks by name (docs/tricks.md), the risky ones too; while a
+        trick plays, any TRICK stops it. The RESULT's text ("asked"); HostRefused BAD_ARG (no such trick),
+        BUSY (the remote's queue is full, or a client holds the body), UNKNOWN_TYPE (a mind without it)."""
+        r = self.command(P.HostTrick(name=name.encode("ascii", "replace")[:15]))
+        if not isinstance(r, P.HostResult):
+            raise HostError(f"TRICK: unexpected reply {type(r).__name__}")
+        return r.text.decode("ascii", "replace")
 
     def sound_list(self) -> list[Any]:
         """The sounds built into the image, one SOUND_LIST each: [P.HostSoundInfo]."""

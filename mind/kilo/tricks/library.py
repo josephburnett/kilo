@@ -22,17 +22,22 @@ FIRST_VERSION = {
     "stand": "up",
     "stretch": "str",
     "balance": "balance",
-    # social
-    "hi": "hi",
+    # social (the rest of the original's tricks are the movement engine's, made from its own file:
+    # kernel/mind/engine/skill.h, docs/tricks.md)
     "wash_face": "wsf",
-    "check_around": "ck",
-    "sniff": "snf",
-    "scratch": "scrh",
     "pee": "pee",
-    "push_up": "pu",
-    "butt_up": "buttUp",
 }
 LEGACY_ALIASES = {legacy: name for name, legacy in FIRST_VERSION.items()}
+
+# The original's tricks the movement engine plays (not files here: the mind makes them from
+# legacy/InstinctNybble.h, kernel/mind/engine/skill_table.cpp, docs/tricks.md): Kilo name -> token, in
+# that table's order (mind/tests/test_tricks.py holds the two equal).
+ENGINE_SKILLS = {
+    "angry": "ang", "boxing": "bx", "cheers": "chr", "check_around": "ck", "come_here": "cmh", "dig": "dg",
+    "high_five": "fiv", "good_boy": "gdb", "handstand": "hds", "hug": "hg", "hi": "hi", "handshake": "hsk",
+    "hands_up": "hu", "kick": "kc", "nod": "nd", "play_dead": "pd", "push_up": "pu", "scratch": "scrh",
+    "sniff": "snf", "table": "tbl", "wave_head": "wh", "butt_up": "buttUp",
+}
 
 # Tricks written for Kilo: name -> the module that generates the JSON.
 AUTHORED = {

@@ -1,0 +1,297 @@
+// The original firmware's tricks as engine moves (engine/skill.h), on the laptop: the conversion of the
+// original's keyframes (joint order, sign and zero) against poses whose meaning is plain (sitting,
+// standing, hi's raised paw), its timing against the original's formula; the model's screen and which
+// tricks it calls risky (derived, not listed here: the keys and the random mode follow from it); every
+// trick made whole and a slice at a time; every trick played to its end through the Mind on the scripted
+// body (no physics: the timing, the stream and the way back, not how he balances), from standing and from
+// sitting, and back to where it started; each key of rows 2 and 3; a second press stops it.
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "engine/skill.h"
+#include "engine/work.h"
+#include "remote/keys.h"
+#include "tests/check.h"
+#include "tests/mind_rig.h"
+
+using namespace kilo;
+using namespace kilo::engine;
+
+namespace {
+
+bool legs_equal(const Joints& a, const Joints& b) {
+  for (int k = 3; k < kJoints; k++)
+    if (a.a[k] != b.a[k]) return false;
+  return true;
+}
+
+// The original's keyframes as this body's joints.
+void test_conversion() {
+  Converted c;
+  Joints stand, sit;
+  posture_joints(KILO_POSTURE_STAND, &stand);
+  posture_joints(KILO_POSTURE_SIT, &sit);
+  // hi starts sitting: its first row's legs are the body's sit (the original's -90 hind shoulders are
+  // clamped to the joint's -80, as the original clamped them and as the body's own sit is)
+  int hi = find_skill("hi");
+  CHECK(hi >= 0 && find_skill("hi") == find_skill(kSkills[hi].token) && find_skill("pu") == find_skill("push_up"));
+  CHECK(find_skill("nope") < 0 && find_skill(nullptr) < 0);
+  CHECK(convert(kSkills[hi], &c) && c.from == KILO_POSTURE_SIT && legs_equal(c.pose[0], sit));
+  Joints raw;
+  original_row(kSkills[hi], 0, &raw);
+  CHECK(raw.a[5] == -90 && raw.a[6] == -90 && c.pose[0].a[5] == -80 && c.pose[0].a[6] == -80);
+  // hi's wave (its third row in legacy/InstinctNybble.h: 35, -15, -86, 0, -3, -3, 3, 3, -75, 43, -85, -72,
+  // 40, 53, 60, 6): pan, tilt, tail, then the shoulders LF RF RB LB and the knees LF RF RB LB, the left
+  // front paw up and forward (shoulder -75, knee 40), the right hind shoulder clamped
+  const real wave[kJoints] = {35, -15, -86, -75, 43, -80, -72, 40, 53, 60, 6};
+  bool same = true;
+  for (int k = 0; k < kJoints; k++) same = same && c.pose[2].a[k] == wave[k];
+  CHECK(same);
+  // ... and it ends standing: its last row's legs within a few degrees of the body's stand
+  real most = 0;
+  for (int k = 3; k < kJoints; k++) most = std::fmax(most, std::fabs(c.pose[c.rows - 1].a[k] - stand.a[k]));
+  CHECKF(most <= 11, "%.1f", (double)most);
+  // timing, the original's transform(): row 1 from row 0 moves the left hind knee 40 deg at speed 8:
+  // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms = 8 ticks; its delay 2 x 50 ms = 5 ticks
+  CHECK(c.dur[1] == 8 && c.hold[1] == 5 && c.ease[1] == tricks::kCosine);
+  // the loop written out: rows 2 and 3 three times (2 + 2 x 3 + 2 rows); a repeat of row 2 from row 3 is
+  // quicker than the first from row 1
+  CHECK(c.rows == 10 && c.repeats == 0 && c.dur[4] < c.dur[2]);
+  // nod and table start standing; the table's legs are the stand's
+  CHECK(convert(kSkills[find_skill("nod")], &c) && c.from == KILO_POSTURE_STAND);
+  CHECK(convert(kSkills[find_skill("table")], &c) && c.from == KILO_POSTURE_STAND);
+  // come here's 106 rows keep the original's loop (0..20, five times): too many to write out
+  CHECK(convert(kSkills[find_skill("come_here")], &c) && c.rows == 22 && c.loop_start == 0 && c.loop_end == 20 &&
+        c.repeats == 5);
+  // the posture (buttUp): one row, held 2 s
+  CHECK(convert(kSkills[find_skill("butt_up")], &c) && c.posture && c.rows == 1 && c.hold[0] == kSkillPostureHold);
+  // dig: 29 rows written out
+  CHECK(convert(kSkills[find_skill("dig")], &c) && c.rows == 29 && c.repeats == 0);
+}
+
+// The signs and zeros against the model: sitting (the original's own sit, and the good boy, which the
+// original says sits 30 deg nose up) the rest finder has him nose up by about as much; standing, level.
+void test_sign_and_zero_by_the_model() {
+  planner::BodyModel m;
+  Joints sit, stand;
+  posture_joints(KILO_POSTURE_SIT, &sit);
+  posture_joints(KILO_POSTURE_STAND, &stand);
+  Rest rs = rest(m, Servos::Reseated, sit), rt = rest(m, Servos::Reseated, stand);
+  CHECKF(rs.pitch > 22 && rs.pitch < 35 && std::fabs(rt.pitch) < 2, "sit %.1f stand %.1f", (double)rs.pitch,
+         (double)rt.pitch);
+  static Skills sk;
+  CHECK(sk.build(m, "good_boy"));
+  const tricks::Trick& t = sk.trick();
+  CHECK(t.track_a16 != nullptr && t.track_roll_a16 != nullptr);
+  int last_row = sk.rows_end() - 1;
+  real nose_up = (real)t.track_a16[last_row] / 16 + m.imu_pitch_deg;  // back to the body's pitch
+  CHECKF(std::fabs(nose_up - 30) < 6, "good boy %.1f (the original: 30)", (double)nose_up);
+}
+
+// The screen: which tricks the model calls risky, and that the keys and the random mode follow from it.
+void test_the_screen_decides() {
+  planner::BodyModel m;
+  static Skills sk;
+  CHECK(sk.screen_all(m, kAllSteps));
+  std::string risky;
+  for (int i = 0; i < kSkillCount; i++) {
+    const Screen& s = sk.screen(i);
+    CHECK(s.done);
+    // the verdict is the prediction's: recomputed from its numbers here
+    bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > kRiskRollDeg || s.nose_up_lo < -kRiskNoseDownDeg ||
+             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm;
+    CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
+    if (s.risky) risky += std::string(kSkills[i].name) + " ";
+    std::printf("skills: %-13s %-5s worst lean %5.1f deg%s%s\n", kSkills[i].name,
+                s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(), s.risky ? ", risky: " : "", s.why);
+  }
+  // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
+  CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
+  // every key of rows 2 and 3 plays a trick the model passes
+  int keyed = 0;
+  for (const remote::Key& k : remote::kKeyTable) {
+    if (k.kind != remote::Kind::Trick || std::strcmp(k.grid, "A1") == 0) continue;
+    keyed++;
+    int i = find_skill(k.name);
+    CHECKF(i >= 0 && sk.allowed(i), "%s %s", k.grid, k.name);
+  }
+  CHECK(keyed == 6);
+  // the owner's six (A3 hi, B3 push-ups, C3 handshake, A2 scratch, B2 kick, C2 boxing), each on its key unless
+  // the model tips it; then the safest others in its place (the least worst lean), in the order of the keys
+  const char* asked[6] = {"hi", "push_up", "handshake", "scratch", "kick", "boxing"};
+  const char* grid[6] = {"A3", "B3", "C3", "A2", "B2", "C2"};
+  bool taken[kSkillCount] = {};
+  for (const char* a : asked) taken[find_skill(a)] = true;
+  for (int g = 0; g < 6; g++) {
+    int want = find_skill(asked[g]);
+    if (sk.screen(want).risky) {
+      int best = -1;
+      for (int i = 0; i < kSkillCount; i++)
+        if (!taken[i] && sk.allowed(i) && (best < 0 || sk.screen(i).worst() < sk.screen(best).worst())) best = i;
+      want = best;
+      taken[best] = true;
+    }
+    const remote::Key* k = nullptr;
+    for (const remote::Key& x : remote::kKeyTable)
+      if (std::strcmp(x.grid, grid[g]) == 0) k = &x;
+    CHECKF(k != nullptr && want >= 0 && std::strcmp(k->name, kSkills[want].name) == 0, "%s: %s, the model says %s",
+           grid[g], k ? k->name : "?", want >= 0 ? kSkills[want].name : "?");
+  }
+  std::printf("skills: risky by the model: %s\n", risky.c_str());
+}
+
+// Each trick made from its own posture, whole and a slice at a time; from standing and from sitting.
+void test_each_is_made() {
+  planner::BodyModel m;
+  static Skills whole, sliced;
+  for (int i = 0; i < kSkillCount; i++) {
+    const char* name = kSkills[i].name;
+    CHECKF(whole.build(m, name), "%s: %s", name, whole.why() ? whole.why() : "");
+    const tricks::Trick& t = whole.trick();
+    CHECKF(tricks::trick_problem(t) == nullptr && t.n_frames <= tricks::kMaxFrames && t.frame_names != nullptr &&
+               std::strcmp(t.name, name) == 0 && whole.first_row() >= 0 && whole.rows_end() > whole.first_row(),
+           "%s", name);
+    // risky: a key or the random mode is refused, saying why; the laptop is not
+    bool risky = whole.made_screen().risky;
+    static Skills key;
+    PlanState ks = key.ask(m, name, Use::Key);
+    if (ks == PlanState::Planning) ks = key.plan(m, kAllSteps);
+    CHECKF((ks == PlanState::Failed) == risky && (!risky || std::strstr(key.why(), "risky") != nullptr), "%s", name);
+    // a slice at a time: no pass over its budget (and the rest() under way), the same trick
+    CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Planning);
+    int passes = 0;
+    for (; passes < 5000 && sliced.state() == PlanState::Planning; passes++) {
+      begin_pass();
+      uint32_t before = work().rest_steps;
+      sliced.plan(m, slice_left());
+      CHECKF(work().rest_steps - before <= kPassRestSteps + kRestCallSteps, "%s pass %d", name, passes);
+    }
+    CHECKF(sliced.state() == PlanState::Ready && tricks::trick_crc16(sliced.trick()) == tricks::trick_crc16(t), "%s",
+           name);
+    // asked again: kept, at once
+    CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Ready);
+    // from the other posture: it starts and ends there
+    uint8_t other = t.end_posture == KILO_POSTURE_SIT ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+    CHECKF(whole.build(m, name, Use::Laptop, other) && whole.trick().end_posture == other, "%s from %u", name,
+           (unsigned)other);
+  }
+}
+
+struct Rig : MindRig {
+  explicit Rig(const MindConfig& cfg) : MindRig(cfg) { start(); }
+};
+
+MindConfig remote_on() {
+  MindConfig c;
+  c.remote = true;
+  return c;
+}
+
+// Played until the player is done (the scripted body's clock runs the keys), at most `ms`.
+bool play_out(Rig& r, uint32_t ms) {
+  for (uint32_t t = 0; t < ms; t += 4) {
+    r.pass();
+    if (t > 200 && !r.mind.player().busy() && !r.mind.remote().busy()) return true;
+  }
+  return false;
+}
+
+// Every trick through the laptop's way in (TRICK: the remote, as a key), from standing (from sitting: made in
+// test_each_is_made), played to its end and back to the posture it started from.
+void test_every_trick_plays_to_its_end() {
+  {
+
+    for (int i = 0; i < kSkillCount; i++) {
+      Rig r(remote_on());
+      r.attach_recorder();
+      r.key(0x02, 40);  // B6: standing
+      r.run_ms(200);
+      const char* name = kSkills[i].name;
+      CHECKF(r.mind.laptop_trick(name) == nullptr, "%s", name);
+      CHECKF(play_out(r, 60000), "%s did not end", name);
+      const tricks::PlayResult& p = r.mind.player().result();
+      CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kDone, "%s: state %d reason %d %s", name,
+             (int)p.state, (int)p.reason, p.error ? p.error : "");
+      char want[64];
+      std::snprintf(want, sizeof want, "trick %s started from", name);
+      CHECKF(r.log.has(want), "%s", name);
+      // back where it started: the end posture latched is the one he was in (the remote's: standing)
+      CHECKF(r.mind.player().trick() != nullptr && r.mind.player().trick()->end_posture == KILO_POSTURE_STAND, "%s",
+             name);
+      // the recorder has the run with the prediction: the path's pitch and roll
+      std::snprintf(want, sizeof want, "trick=%s end=DONE", name);
+      bool found = false;
+      for (uint32_t id = 1; id < 8; id++) {
+        const record::Run* run = r.mind.recorder().find(id);
+        if (run != nullptr && std::string(run->text, run->text_len) == want) found = true;
+      }
+      CHECKF(found, "%s", want);
+      CHECKF(r.log.has("model"), "%s: no predicted-against-measured line", name);
+    }
+  }
+}
+
+// The keys of rows 2 and 3: each plays its trick; the same key again stops it, back to his posture.
+void test_the_keys() {
+  struct {
+    uint8_t cmd;
+    const char* name;
+  } keys[] = {{0x30, "hi"}, {0x18, "table"}, {0x7A, "handshake"}, {0x10, "scratch"}, {0x38, "kick"}, {0x5A, "come_here"}};
+  for (const auto& k : keys) {
+    Rig r(remote_on());
+    r.key(0x02, 200);  // B6
+    r.key(k.cmd, 40);
+    for (int i = 0; i < 1000 && !r.mind.player().playing(); i++) r.pass();
+    CHECKF(r.mind.player().playing() && std::strcmp(r.mind.player().trick()->name, k.name) == 0, "%s", k.name);
+    r.run_ms(300);
+    r.key(k.cmd, 40);  // again: stop
+    CHECKF(play_out(r, 10000), "%s", k.name);
+    const tricks::PlayResult& p = r.mind.player().result();
+    CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped &&
+               r.mind.player().trick()->end_posture == KILO_POSTURE_STAND,  // (back to it: the stop's posture)
+           "%s: %d %d", k.name, (int)p.state, (int)p.reason);
+  }
+  // a risky trick from the laptop plays; its prediction says so in the log
+  Rig r(remote_on());
+  r.key(0x02, 200);
+  CHECK(r.mind.laptop_trick("play_dead") == nullptr);
+  for (int i = 0; i < 1000 && !r.mind.player().playing(); i++) r.pass();
+  CHECK(r.mind.player().playing() && r.log.has("RISKY"));
+  CHECK(r.mind.laptop_trick("nope") != nullptr);
+}
+
+// The behaviour tree's play("hi") (the greet): the engine's, made over the passes, then played to its end.
+void test_the_tree_plays_one() {
+  Rig r(remote_on());
+  r.key(0x02, 200);
+  behaviour::BodyIface& b = r.mind.behaviour_body();
+  uint32_t h = b.play("hi");
+  CHECK(h != 0 && b.play_status(h) == behaviour::Status::Running);
+  behaviour::Status s = behaviour::Status::Running;
+  for (int i = 0; i < 20000 && s == behaviour::Status::Running; i++) {
+    r.pass();
+    s = b.play_status(h);
+  }
+  CHECK(s == behaviour::Status::Success && std::strcmp(r.mind.player().trick()->name, "hi") == 0);
+  CHECK(b.play("nope") == 0);
+  // cancelled while it is being made: never played
+  uint32_t c = b.play("dig");
+  b.play_cancel(c);
+  r.run_ms(2000);
+  CHECK(std::strcmp(r.mind.player().trick()->name, "hi") == 0);
+}
+
+}  // namespace
+
+int main() {
+  test_conversion();
+  test_sign_and_zero_by_the_model();
+  test_the_screen_decides();
+  test_each_is_made();
+  test_every_trick_plays_to_its_end();
+  test_the_keys();
+  test_the_tree_plays_one();
+  return report("test_skills");
+}

@@ -1,0 +1,208 @@
+// skill: the original Nybble firmware's tricks ("skills") as engine moves
+// (docs/tricks.md). One mechanism for all of them:
+//
+// 1. The poses are the original's own keyframes, read from
+//    legacy/InstinctNybble.h itself (skill_table.cpp includes the file), each
+//    row converted to this body: the original's joint slots are Kilo's joint
+//    ids (the same numbering, the same signs and zeros: the board turns an
+//    angle into a pulse with Kilo's calibration, as it does for the postures,
+//    which are the original's too), the angles times the skill's angle ratio,
+//    each clamped to the joint's limits (the original clamped the same way).
+//    The rows are played in the order the original played them: a finite loop
+//    written out in full.
+// 2. The timing is the original's: a row's move takes as long as the original
+//    firmware's transform() took for it (round(largest joint change / (speed
+//    / 4)) + 1 steps of about 7.4 ms, the largest change over all 16 slots
+//    from where the row before left them) and its hold is its delay (x 50
+//    ms); a speed of 0 is a jump (the board's slew limits it).
+// 3. It starts from a known posture and returns to it: STAND or SIT, the one
+//    nearer the first row by the legs. The way from the posture to the first
+//    row and from the last row back are the engine's posture moves
+//    (engine/posture.h), made from the model; where no way keeps the posture
+//    margin, the straight line at the posture pace.
+// 4. The model predicts it: the rest finder (engine/rest.h) follows the whole
+//    trick, and each frame carries what TELEMETRY should read at its end
+//    (pitch and roll, Trick.track_a16 and track_roll_a16): the player streams
+//    it as each pose's expected attitude, logs it against the reading, and
+//    the flight recorder keeps it (`kilo log trick`), so every run is
+//    predicted-against-measured data for the model.
+// 5. Before anything plays, the same prediction screens each skill (screen()):
+//    one predicted to put him on his side or back, on his nose, or to tip
+//    over (kRiskRollDeg, kRiskNoseDownDeg, kRiskNoseUpDeg, kRiskDropMm, or
+//    anything but his feet, knees, haunches, belly and tail on the floor) is
+//    "risky": played only when the laptop asks (Use::Laptop), never from a key
+//    or the random mode.
+//
+// Nothing here is tuned per skill: what the original wrote is played, and the
+// model's prediction says how it should go. Made a slice at a time
+// (engine/work.h): ask(), then plan() once a loop pass until it is Ready.
+#ifndef KILO_MIND_ENGINE_SKILL_H
+#define KILO_MIND_ENGINE_SKILL_H
+#include <stdint.h>
+#include "engine/posture.h"
+#include "engine/rest.h"
+#include "tricks/model.h"
+
+namespace kilo {
+namespace engine {
+
+// One of the original's skills.
+struct SkillInfo {
+  const char* name;    // Kilo's name ("push_up"): the key table's, the laptop's, the log's
+  const char* token;   // the original's ("pu")
+  const char* words;   // what a cat owner would call it ("push-ups")
+  const int8_t* data;  // the original's array, as written in legacy/InstinctNybble.h
+};
+constexpr int kSkillCount = 22;
+extern const SkillInfo kSkills[kSkillCount];  // in the original's order
+// By Kilo's name or the original's token; -1 when none.
+int find_skill(const char* name);
+
+constexpr int kSkillRows = 32;           // the most rows a skill plays (unrolled); more keeps its loop
+constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s, as the library held it
+// The original firmware's pace (mind/README.md "The original firmware's trick timing").
+constexpr int kLegacyStepUs = 7400;      // one transform() pass
+constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
+
+// A skill converted to this body: its rows in play order.
+struct Converted {
+  int rows = 0;
+  Joints pose[kSkillRows];
+  uint8_t dur[kSkillRows];   // ticks of the move to this row (from the one before; row 0 from `from`)
+  uint8_t hold[kSkillRows];  // ticks held there
+  uint8_t ease[kSkillRows];  // tricks::kCosine, or kStep for a jump (speed 0)
+  uint8_t loop_start = 0, loop_end = 0, repeats = 0;  // a loop kept (too many rows to write out): frames' indices
+  uint8_t from = KILO_POSTURE_STAND;  // the posture it starts from and returns to
+  int clamped = 0;           // angles clamped to their joint's limits
+  bool posture = false;      // a posture skill (one row, held)
+  int8_t exp_roll = 0, exp_pitch = 0;  // the original's expected attitude (its header), for the record
+};
+// The conversion (no model): false when the array is not one this reads (a gait).
+bool convert(const SkillInfo& s, Converted* c);
+// A row of the original as Kilo's joints (canonical order), before any clamp: for the tests.
+void original_row(const SkillInfo& s, int row, Joints* j);
+
+// What the model says of a skill played from its posture and back (the rest finder, rigid).
+constexpr real kRiskRollDeg = 30;       // rolled further: on his side
+constexpr real kRiskNoseDownDeg = 45;   // nose down further: on his nose
+constexpr real kRiskNoseUpDeg = 60;     // nose up further: over backward (the body's fall detector: 75)
+constexpr real kRiskDropMm = 15;        // a topple dropping a point further: he falls over on the way
+struct Screen {
+  bool done = false;
+  bool risky = false;
+  const char* why = "";      // risky: why ("on his side", ...); else ""
+  real nose_up_lo = 0, nose_up_hi = 0;  // the body's pitch along it, degrees, nose up +
+  real roll_most = 0;        // the largest roll, degrees (either side)
+  real margin = 0;           // the least margin of the centre of mass inside what carries him, mm
+  real drop = 0;             // the largest topple, mm
+  uint32_t contacts = 0;     // everything that touched the floor
+  uint8_t from = KILO_POSTURE_STAND;
+  real start_pitch = 0;      // nose up in the posture it starts from (sitting: about 28)
+  // The worst lean, one number: how far the body tips away from how it sits or stands in its posture,
+  // nose up or down or to a side (degrees), the larger.
+  real worst() const {
+    real up = nose_up_hi - start_pitch, down = start_pitch - nose_up_lo;
+    real p = up > down ? up : down;
+    return p > roll_most ? p : roll_most;
+  }
+};
+
+// Who asks: a key and the random mode get only what the screen passes; the laptop gets all.
+enum class Use : uint8_t { Key, Random, Laptop };
+constexpr uint8_t kOwnPosture = 0xFF;
+
+// The rest finder along a list of poses, a sample at a time.
+class PathFollow {
+ public:
+  void begin(const Joints& from, const Joints* at, int n);
+  bool step(const BodyModel& m, const Budget& b);  // true when done
+  bool done() const { return i_ >= n_; }
+  const Rest& end(int i) const { return ends_[i]; }  // the rest at pose i
+  const Along& along() const { return al_; }
+  const Rest& start() const { return start_; }
+
+ private:
+  Joints from_ = {};
+  const Joints* at_ = nullptr;
+  int n_ = 0, i_ = 0, si_ = 0, sn_ = 0;
+  bool started_ = false;
+  Rest cur_ = {}, start_ = {};
+  Along al_;
+  Rest ends_[tricks::kMaxFrames];
+};
+
+class Skills {
+ public:
+  // Screen skill i (or every skill: screen_all), at most `steps` rest steps; true when done.
+  bool screen_all(const BodyModel& m, uint32_t steps);
+  bool screened(int i) const { return i >= 0 && i < kSkillCount && screens_[i].done; }
+  const Screen& screen(int i) const { return screens_[i]; }
+  // A skill a key or the random mode may play: screened and not risky.
+  bool allowed(int i) const { return screened(i) && !screens_[i].risky; }
+
+  // Ask for skill `name` for `use`: Ready (trick()), Planning (plan() each pass), Failed (why(): no such
+  // skill, risky for a key or the random mode, no way made). Asked again for the same, it goes on.
+  // at: the posture he is in (STAND, SIT or REST: the trick starts there and comes back to it; another,
+  // kOwnPosture: the skill's own, the one nearer its first row).
+  PlanState ask(const BodyModel& m, const char* name, Use use, uint8_t at = kOwnPosture);
+  PlanState plan(const BodyModel& m, uint32_t steps);
+  PlanState state() const { return state_; }
+  bool build(const BodyModel& m, const char* name, Use use = Use::Laptop, uint8_t at = kOwnPosture);  // tests, tools
+
+  const tricks::Trick& trick() const { return trick_; }
+  const char* why() const { return why_; }
+  int skill() const { return made_; }  // the skill trick() is (-1: none)
+  int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
+  int rows_end() const { return row_end_; }  // ...and the frame after its last row (the way back starts)
+  const Screen& made_screen() const { return made_screen_; }  // the prediction of the trick as made
+
+  // The seam for the path watch (docs/tricks.md): how far the reading may leave the prediction before the
+  // trick stops. None yet (0): a skill plays to its end, its prediction logged against the reading; the
+  // roll's limit is the screen's, kept. The one place a band (a pitch band, a roll band) is set.
+  static void watch(tricks::Trick* t, const Screen& s);
+
+ private:
+  enum class Step : uint8_t { In, Out, Path, Ready };
+  PlanState fail(const char* why);
+  void finish(const BodyModel& m);
+  void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
+  static void judge(Screen* s);
+
+  // the screen, a skill at a time
+  Screen screens_[kSkillCount];
+  int si_ = 0;
+  PathFollow screen_path_;
+  Joints screen_at_[kSkillRows + 2] = {};
+  bool screen_busy_ = false;
+
+  // the trick being made
+  PlanState state_ = PlanState::None;
+  Step step_ = Step::In;
+  int want_ = -1;
+  uint8_t want_at_ = 0, home_ = KILO_POSTURE_STAND;  // asked from; the posture it starts from and returns to
+  Use use_ = Use::Laptop;
+  Converted c_;
+  Joints base_ = {};
+  PostureMove posture_;
+  PostureGoal pg_;
+  int n_ = 0, row0_ = 0, row_end_ = 0;
+  Joints poses_[tricks::kMaxFrames] = {};
+  tricks::Keyframe frames_[tricks::kMaxFrames] = {};
+  const char* label_[tricks::kMaxFrames] = {};  // "in", "r3" (the original's row 3), "back": the log's frame names
+  PathFollow path_;
+  // the trick made (only finish() writes it: a trick that plays is never written)
+  int made_ = -1;
+  uint8_t made_at_ = 0;
+  tricks::Keyframe out_[tricks::kMaxFrames] = {};
+  int16_t track_[tricks::kMaxFrames] = {}, track_roll_[tricks::kMaxFrames] = {};
+  const char* names_[tricks::kMaxFrames] = {};
+  tricks::Trick trick_ = {};
+  Screen made_screen_;
+  const char* why_ = nullptr;
+  char why_buf_[96] = {};
+};
+
+}  // namespace engine
+}  // namespace kilo
+
+#endif

@@ -74,6 +74,7 @@
 #include "behaviour/personality.h"
 #include "behaviour/random.h"
 #include "engine/paw.h"
+#include "engine/skill.h"
 #include "engine/stretch.h"
 #include "link/serial_link.h"
 #include "planner/model.h"
@@ -183,6 +184,8 @@ class Alive {
   void send_pose(const BodyPose& p);
   void stand_step(double now);
   int pick_trick(int avoid);
+  const char* trick_name(int k) const;  // k < the personality's count: its trick; past it, skill k - count
+  bool in_pool(int skill) const;        // a skill the random mode may draw now (engine/skill.h)
   void drop_asked(const char* why);
   bool play_trick(double now);
   engine::StretchGoal stretch_goal(bool standing) const;
@@ -217,6 +220,7 @@ class Alive {
   engine::PawWash paw_;                 // standing, the face wash: the engine's, made when asked
   engine::Stretch stretch_;             // the stretch, standing or sitting: the engine's, made ahead or when asked
   bool has_stretch_ = false;            // the personality has it (made ahead, a slice a pass)
+  engine::Skills skills_;               // the original firmware's tricks: screened ahead, made when drawn
   int making_k_ = -1;                   // the trick due while its stretch is being made
   const tricks::Trick* lib_ = nullptr;  // the last one started
   uint32_t lib_play_ = 0;

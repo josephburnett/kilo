@@ -279,12 +279,46 @@ def test_trick_without_a_tip_and_stopped_by_a_key(tmp_path):
     assert tuple(hdr) == trickrec.CSV_FIELDS
 
 
+def test_a_trick_with_a_roll_prediction_and_two_line_marks():
+    """The original firmware's tricks (engine/skill.h, 2026-12-02): the frames MARK on two lines, the path
+    on one line each, with the roll predicted at each frame's end; the rows and the analysis carry it."""
+    begin = T0 + 1_000_000
+    play = begin + 200_000
+    recs = [run_mark(begin, 7, P.RunKind.TRICK, P.RunEvent.BEGIN),
+            mark(begin, "trick id=7 format=2 trick=scratch tid=9 crc=abcd frames=3 speed=64 mirror=0 "
+                        "battery_mv=7900 mode=IDLE by=remote"),
+            mark(begin + 1, "frames dur=10,10,10"),
+            mark(begin + 2, "frames hold=0,5,0 loop=0,0,0"),
+            mark(begin + 3, "path names=in,r0,back"),
+            mark(begin + 4, "path predicted=0,100,0"),
+            mark(begin + 5, "path roll=0,50,0"),
+            mark(begin + 6, "path band=0"),
+            mark(play, "play speed=64")]
+    end_us = play + 35 * TEL_US
+    for j in range(80):
+        t = begin - 400_000 + j * TEL_US
+        recs.append(tel(t, j, roll=2.0, mode=P.Mode.STREAM if play <= t <= end_us else P.Mode.IDLE))
+    recs += [mark(end_us, "end reason=DONE elapsed_ms=700 expected_ticks=35 battery_mv=7900 mode=IDLE why="),
+             run_mark(end_us + 1, 7, P.RunKind.TRICK, P.RunEvent.END)]
+    tr = trickrec.trick_run(flight.parse_blocks(blocks(recs)))
+    assert tr.frames_mark["dur"] == "10,10,10" and tr.frames_mark["hold"] == "0,5,0"
+    a = trickrec.analyze(tr)
+    assert a["has_prediction"] and a["has_roll_prediction"]
+    kf = {k["name"]: k for k in a["keyframes"]}
+    assert kf["r0"]["pred_end_deg"] == 10.0 and kf["r0"]["pred_roll_end_deg"] == 5.0
+    assert kf["r0"]["meas_roll_end_deg"] == 2.0
+    rows = [r for r in trickrec.rows(tr) if r["keyframe_name"] == "r0" and r["since_play_s"] >= 0.4]
+    assert rows and all(r["pred_roll_deg"] == 5.0 and r["roll_err_deg"] == -3.0 for r in rows)
+    text = trickrec.format_analysis(a)
+    assert "roll: predicted measured" in text and "roll error" in text
+
+
 def test_an_old_recording_is_not_read_against_a_new_design():
     """A run of a library trick whose entry has changed since (its CRC in
     the run's `trick` MARK is not the library's: a new design), and no
     prediction of its own: the keyframes are numbered, nothing is
     predicted, and the analysis says why."""
-    recs, _ = trick_records(name="hi", run_id=5, tip_at=None, end="STOPPED", crc="beef", path=False)
+    recs, _ = trick_records(name="wash_face", run_id=5, tip_at=None, end="STOPPED", crc="beef", path=False)
     s = flight.parse_blocks(blocks(recs))
     a = trickrec.analyze(trickrec.trick_run(s, s.run(5)))
     assert not a["has_prediction"] and "not the trick this run played (CRC beef" in a["source_note"]

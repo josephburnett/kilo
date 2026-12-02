@@ -303,8 +303,11 @@ void test_trick_runs() {
          "%s", t ? t->payload.c_str() : "none");
   const Rec* fr = mark(rs, "frames");
   const tricks::Trick* trick = r.mind.player().trick();  // the engine's
-  CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0 &&
-        fr->payload.find(" loop=") != std::string::npos);
+  CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0);
+  // the holds and the loop on a line of their own (a MARK holds 255 B; a trick has up to kMaxFrames)
+  bool holds = false;
+  for (const Rec& x : rs) holds = holds || (x.payload.find("frames hold=") == 0 && x.payload.find(" loop=") != std::string::npos);
+  CHECK(holds);
   const Rec* play = mark(rs, "play");
   const Rec* end = mark(rs, "end");
   CHECK(play != nullptr && play->payload == "play speed=64" && play->t_us == r.mind.player().played_at_us());
@@ -368,7 +371,7 @@ void stats_lines(Mind& m) {
 }
 
 // The rear-up from the remote (KILO_REAR_UP=1, engine/rear.h): its run is labelled "trick=rear_up" and
-// carries the path the model predicts (MARKs "path names=..", "path predicted=.. band=.."), which the
+// carries the path the model predicts (MARKs "path names=..", "path predicted=..", "path band=.."), which the
 // laptop's analysis reads against the measured pitch. The battery at rest decides the refusal: a sag
 // right after a walk does not refuse it.
 void test_rear_up_run() {

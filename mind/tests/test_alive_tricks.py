@@ -8,7 +8,7 @@ STAND and back, held to the one body model, with the original's timing; and the 
   would from where the one before left the legs (kilo.tricks.legacy.legacy_timing), to the tick;
 - the rigid quasi-static model (kilo.tricks.stance, alive_set.check) on Kilo as designed and as
   recorded: only feet, tail, bottom and knees on the floor, the centre of mass over the support, no
-  topple over DROP_MAX_MM; the tricks left out (alive_set.DROPPED) fail it, or are not cat moves;
+  topple over DROP_MAX_MM;
 - the head at least HEAD_CLEAR_MM from the front legs, either way the pan turns (the original paw
   lick fails that: it bumped his head on Kilo);
 - personality.yaml's alive.tricks are the set's, and the personality refuses others.
@@ -55,7 +55,7 @@ def test_from_the_base_and_back_to_it(trick, base):
 @pytest.mark.parametrize("trick,base", CASES)
 def test_timed_as_the_original_plays_it(trick, base):
     """Each legacy row as long as the original's transform() and delay() from where it starts."""
-    skill = legacy.parse_file()[library.FIRST_VERSION[trick]]
+    skill = legacy.parse_file()[A.TOKENS[trick]]
     t = library.load(A.name_of(trick, base))
     via = A.VIA.get((trick, base))
     start = skill_start = legacy.parse_file()[{"sit": "sit", "stand": "up"}[via or base]].angles(0)
@@ -107,18 +107,6 @@ def _rows(trick):
 def test_statically_safe_on_the_body_model(trick, base, geometry):
     c = A.check(library.load(A.name_of(trick, base)), base, GEOMETRIES[geometry])
     assert c.problems() == [], c
-
-
-def test_the_dropped_ones_fail_the_model_or_are_no_cat_moves():
-    assert set(A.DROPPED).isdisjoint(A.SET)
-    assert {"butt_up", "scratch"} <= set(A.DROPPED)
-    # butt_up: the asymmetric front shoulders put him on three feet, rolled
-    c = A.check(A.build("butt_up", "stand"), "stand", D.AS_RECORDED)
-    assert c.roll > 15 and "lb_foot" in c.contacts
-    rest = A.check(A.build("butt_up", "stand"), "stand", D.DESIGN)
-    assert rest.roll > 15
-    # scratch: the hind leg coming up tips him over the sitting moves' bound, as recorded
-    assert any("topples" in p for p in A.check(A.build("scratch", "sit"), "sit", D.AS_RECORDED).problems())
 
 
 def test_the_personality_names_the_set():
