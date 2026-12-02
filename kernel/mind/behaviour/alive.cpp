@@ -119,39 +119,57 @@ bool Alive::trick_playing() const {
   return lib_ != nullptr && player_.busy() && player_.trick() == lib_ && player_.result().play == lib_play_;
 }
 
-// One of the personality's tricks, never the last one again (when there are two or more).
-int Alive::pick_trick() {
+// One of the personality's tricks, never `avoid` (the one before it) when there are two or more.
+int Alive::pick_trick(int avoid) {
   int n = pers_.n_alive_tricks;
   if (n <= 0) return -1;
-  if (n == 1 || last_trick_ < 0 || last_trick_ >= n) return (int)(trick_rng_.random() * n) % n;
+  if (n == 1 || avoid < 0 || avoid >= n) return (int)(trick_rng_.random() * n) % n;
   int k = (int)(trick_rng_.random() * (n - 1)) % (n - 1);
-  return k >= last_trick_ ? k + 1 : k;
+  return k >= avoid ? k + 1 : k;
 }
 
 bool Alive::trick_due(double now) const {
   return pending_ || (trick_at_ > 0 && now >= trick_at_ && pers_.n_alive_tricks > 0);
 }
 
+void Alive::drop_asked(const char* why) {
+  if (!pending_ && !queued_) return;
+  logf(log_, LogLevel::Info, "alive: the trick%s asked for %s dropped (%s)", queued_ ? "s" : "", queued_ ? "are" : "is",
+       why);
+  pending_ = queued_ = false;
+}
+
+// One trick per press: one under way (playing, or waiting while he gets up or a move ends) and one next.
 bool Alive::request_trick(double now, const char** what) {
   if (pers_.n_alive_tricks == 0) {
     *what = "random mode: no tricks in the personality (alive.tricks)";
     return false;
   }
-  if (pending_) {
-    format(what_, sizeof what_, "random mode: %s is already waiting", pers_.alive_tricks[pending_k_]);
+  bool playing = trick_playing();
+  if (queued_ || (pending_ && playing)) {
+    format(what_, sizeof what_, "random mode: %s is next already (one trick under way and one next at most)",
+           pers_.alive_tricks[queued_ ? queued_k_ : pending_k_]);
     *what = what_;
     return false;
   }
-  pending_k_ = pick_trick();
+  if (pending_) {  // the one asked before is not playing yet (he is getting up, or a move ends): this one after it
+    queued_k_ = pick_trick(pending_k_);
+    queued_ = true;
+    format(what_, sizeof what_, "random mode: %s after the %s asked for", pers_.alive_tricks[queued_k_],
+           pers_.alive_tricks[pending_k_]);
+    *what = what_;
+    return true;
+  }
+  pending_k_ = pick_trick(last_trick_);
   pending_ = true;
   pending_at_ = now;
   const char* name = pers_.alive_tricks[pending_k_];
-  if (trick_playing())
+  if (playing)
     format(what_, sizeof what_, "random mode: %s after the %s playing", name, last_trick());
   else if (player_.busy())
     format(what_, sizeof what_, "random mode: %s after the move playing", name);
   else if (variant_ == Variant::None)
-    format(what_, sizeof what_, "random mode: %s once he sits or stands in it (up to %d s)", name, (int)kTrickWaitS);
+    format(what_, sizeof what_, "random mode: %s once he sits or stands for it", name);
   else
     format(what_, sizeof what_, "random mode: %s now", name);
   *what = what_;
@@ -160,9 +178,16 @@ bool Alive::request_trick(double now, const char** what) {
 
 // Plays the trick asked for or due: its variant for the pose held. False: none played.
 bool Alive::play_trick(double now) {
-  int k = pending_ ? pending_k_ : pick_trick();
+  int k = pending_ ? pending_k_ : pick_trick(last_trick_);
   bool asked = pending_;
   pending_ = false;
+  if (asked && queued_) {  // the one asked after it is now the next
+    pending_k_ = queued_k_;
+    pending_ = true;
+    queued_ = false;
+    pending_at_ = now;
+  }
+  asked_playing_ = asked;
   double every = pers_.alive_trick_every_s > 0 ? pers_.alive_trick_every_s : 0;
   if (k < 0) return false;
   char name[48];
@@ -446,19 +471,20 @@ void Alive::stand_step(double now) {
   send_pose(p);
 }
 
-void Alive::poll(double now, bool running, bool calm, double head_pan) {
-  if (pending_ && now - pending_at_ > kTrickWaitS && (variant_ == Variant::None || !calm)) {
-    pending_ = false;
-    logf(log_, LogLevel::Info, "alive: the trick asked for is dropped (not sitting or standing in %d s)",
-         (int)kTrickWaitS);
-  }
-  if (!running || !calm) {
+void Alive::poll(double now, bool running, bool moving, bool calm, double head_pan) {
+  if (!running) {  // the runner stopped (or a laptop client holds the body): the tricks' timer starts again with it
     if (variant_ != Variant::None) leave();
-    if (!running) {  // the runner stopped or paused: the tricks' timer starts again with it
-      if (pending_) logf(log_, LogLevel::Info, "alive: the trick asked for is dropped (the random mode stopped)");
-      pending_ = false;
-      trick_at_ = 0;
-    }
+    drop_asked("the random mode stopped");
+    trick_at_ = 0;
+    return;
+  }
+  if (pending_ && now - pending_at_ > kTrickWaitS && (variant_ == Variant::None || !calm || moving)) {
+    char why[48];
+    format(why, sizeof why, "not sitting or standing in %d s", (int)kTrickWaitS);
+    drop_asked(why);
+  }
+  if (moving || !calm) {  // a posture move under way, or the tree naps, greets, startles: wait
+    if (variant_ != Variant::None) leave();
     return;
   }
   Variant v = wanted();
@@ -494,7 +520,7 @@ void Alive::poll(double now, bool running, bool calm, double head_pan) {
       return;
     }
     if (!idle || b.telemetry.mode != KILO_MODE_IDLE || player_.busy()) return;
-    if ((pending_ || now >= next_at_) && trick_due(now) && play_trick(now)) return;
+    if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
     if (now < next_at_) return;
     double pan_jump = head_pan - last_pan_;
     last_pan_ = head_pan;
@@ -516,7 +542,7 @@ void Alive::poll(double now, bool running, bool calm, double head_pan) {
   // sitting: a move is a trick; the next waits for it and the pause; the head looks around meanwhile
   if (b.has_telemetry && (b.telemetry.mode == KILO_MODE_IDLE || b.telemetry.mode == KILO_MODE_STREAM)) sit_look(now);
   if (player_.busy() || !b.has_telemetry || b.telemetry.mode != KILO_MODE_IDLE) return;
-  if ((pending_ || now >= next_at_) && trick_due(now) && play_trick(now)) return;
+  if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
   if (now < next_at_) return;
   AliveMove m = pick(false);
   plan_sit(m);
