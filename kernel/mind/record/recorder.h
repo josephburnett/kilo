@@ -140,6 +140,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void walk_text(const engine::Walker& w, const char* end);
   void goal_line(const char* word, const engine::WalkGoal& g, uint64_t now);
   void timing_line(const char* word, const engine::Walker& w, uint64_t now);
+  void odometry_line(const engine::Walker& w, uint64_t now);
   void begin_trick(const tricks::TrickPlayer& p, uint64_t now);
   void end_trick(const char* reason, const char* why, uint32_t elapsed_ms, uint32_t expected, uint64_t now);
   void trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, bool mirror, uint64_t now);

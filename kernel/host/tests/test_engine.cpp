@@ -16,6 +16,7 @@
 #include "engine/paw.h"
 #include "engine/pop.h"
 #include "engine/solve.h"
+#include "engine/walker.h"
 #include "tests/check.h"
 
 using namespace kilo;
@@ -426,6 +427,42 @@ void test_the_trim_keeps_the_speed() {
   CHECKF(top.speed_mm_s > 60 && top.speed_mm_s < 66, "the walk's top with -0.23: %.1f", (double)top.speed_mm_s);
 }
 
+// The walker's odometry (engine/walker.h Odometer): the feet's push x the ground fraction, along the
+// heading; ticks solved again from a copy of the solver (the quick stop) are not counted twice.
+Solver g_copy;
+void test_the_odometry() {
+  Solver& s = g_s;
+  s.start(*find_gait("walk"), Direction::Forward, 58, 0);
+  Odometer o, ref;
+  for (int t = 0; t < 600; t++) {
+    const TickPlan& tp = s.next();
+    o.add(tp, (real)0.73, 0);
+    ref.add(tp, (real)0.73, 0);
+  }
+  double secs = o.ticks() * 0.02;
+  CHECKF(std::fabs(o.pushed_mm() / secs - 58) < 4, "pushed %.0f mm in %.1f s", (double)o.pushed_mm(), secs);
+  CHECKF(std::fabs(o.travel_mm() - 0.73 * o.pushed_mm()) < 0.01 && std::fabs(o.x_mm() - o.travel_mm()) < 0.01 &&
+             std::fabs(o.y_mm()) < 0.01,
+         "travel %.1f x %.1f y %.1f", (double)o.travel_mm(), (double)o.x_mm(), (double)o.y_mm());
+  // a quick stop: three ticks solved, then the solver put back and they are solved again
+  g_copy = s;
+  for (int t = 0; t < 3; t++) o.add(s.next(), (real)0.73, 0);
+  s = g_copy;
+  for (int t = 0; t < 40; t++) {
+    const TickPlan& tp = s.next();
+    o.add(tp, (real)0.73, 0);
+    ref.add(tp, (real)0.73, 0);
+  }
+  CHECKF(std::fabs(o.pushed_mm() - ref.pushed_mm()) < 1e-3 && o.ticks() == ref.ticks(), "replanned: %.2f against %.2f",
+         (double)o.pushed_mm(), (double)ref.pushed_mm());
+  // turned 90 degrees left: the travel goes to y
+  Odometer q;
+  s.start(*find_gait("walk"), Direction::Forward, 58, 0);
+  for (int t = 0; t < 300; t++) q.add(s.next(), 1, 90);
+  CHECKF(std::fabs(q.x_mm()) < 0.5 && std::fabs(q.y_mm() - q.travel_mm()) < 0.5, "x %.1f y %.1f", (double)q.x_mm(),
+         (double)q.y_mm());
+}
+
 }  // namespace
 
 int main() {
@@ -441,5 +478,6 @@ int main() {
   test_the_pop();
   test_the_heading_hold();
   test_the_trim_keeps_the_speed();
+  test_the_odometry();
   return report("test_engine");
 }

@@ -125,6 +125,37 @@ struct StreamStats {
   uint32_t dropped_rx;  // TELEMETRY/EVENTs dropped between two wakes (queue full)
 };
 
+// How far a walk took him (the odometry): the plan's push, and the floor's share of it. Each solved
+// tick, the feet on the ground at both ends of it moved back under the hips by their mean: the push
+// (forward +; `kilo log wall` reckons the same from the POSE stream). The model's [model.travel]
+// *_ground_frac of it is how far the body really went over the floor (the walk 0.73, measured
+// against a wall on boot 20), along the heading the gyro says (engine/heading.h). An estimate for the
+// log and the recording only: nothing drives by it. A quick stop solves a few ticks again from an
+// earlier copy of the solver: a tick at or before the last one counted takes back the ones from it on.
+class Odometer {
+ public:
+  void reset();
+  void add(const TickPlan& tp, real ground_frac, real heading_deg);
+  real pushed_mm() const { return pushed_; }  // the feet's push, forward +
+  real travel_mm() const { return travel_; }  // ...x the gait's ground fraction
+  real x_mm() const { return x_; }            // where that put him: ahead of where he started ...
+  real y_mm() const { return y_; }            // ... and to the left (by the gyro's heading)
+  uint32_t ticks() const { return ticks_; }   // the ticks counted
+
+ private:
+  struct Step {
+    uint32_t tick;
+    int16_t xq[kLegs];
+    uint8_t support;
+    real push, travel, dx, dy;
+  };
+  static constexpr int kRing = 16;  // more than a quick stop solves again (kSnaps)
+  Step ring_[kRing] = {};
+  int head_ = 0, n_ = 0;  // the newest at head_ - 1
+  real pushed_ = 0, travel_ = 0, x_ = 0, y_ = 0;
+  uint32_t ticks_ = 0;
+};
+
 class Walker;
 
 // What a walk did, as it happens (the walk recorder, record/recorder.h). The
@@ -191,10 +222,12 @@ class Walker {
   const BodyClock& body_clock() const { return clock_est_; }
   const HeadingHold& heading() const { return hold_; }
   const GyroBias& gyro_bias() const { return bias_; }
+  // How far this walk (or the last) took him: the plan's push and the model's share of it on the floor.
+  const Odometer& odometry() const { return odo_; }
   // The steer that walks him straight in this gait, as learned so far this boot (the model's until a
   // walk in it has run).
   real learned_trim(const Gait& g) const;
-  // One log line: gait, speed, what the stream did, the model's error.
+  // The log lines: gait, speed, what the stream did, the model's error, the heading, the odometry.
   void log_status(LogLevel level) const;
 
  private:
@@ -230,6 +263,7 @@ class Walker {
   ErrorTracker tracker_;
   GyroBias bias_;
   HeadingHold hold_;
+  Odometer odo_;
   real learned_[kGaits] = {};
   int hold_gait_ = -1;        // the gait whose trim the hold has (kGaitTable index)
   bool has_yaw_tick_ = false;

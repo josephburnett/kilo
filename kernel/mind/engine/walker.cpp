@@ -8,7 +8,10 @@ namespace kilo {
 namespace engine {
 
 using planner::fixed_i;
+using planner::m_cos;
 using planner::m_inf;
+using planner::m_sin;
+using planner::radians;
 using planner::round_i;
 
 // ---- the body clock -------------------------------------------------------------------
@@ -339,6 +342,7 @@ bool Walker::begin_stream(uint64_t now) {
   reboots_ = st.reboots;
   tel_head_ = tel_n_ = ev_head_ = ev_n_ = 0;
   stats_ = {};
+  odo_.reset();
   gait_seen_ = has_last_tel_ = handover_ = started_ = stalled_ = false;
   for (Pred& p : pred_) p.used = false;
   for (Snap& s : snaps_) s.used = false;
@@ -391,6 +395,58 @@ void Walker::send_stream_divs_step() {
     restore_divs_ = false;
     divs_[0] = telem_div_before_;
   }
+}
+
+// ---- the odometry ---------------------------------------------------------------------
+
+void Odometer::reset() {
+  head_ = n_ = 0;
+  pushed_ = travel_ = x_ = y_ = 0;
+  ticks_ = 0;
+}
+
+void Odometer::add(const TickPlan& tp, real ground_frac, real heading_deg) {
+  // a tick solved again (the quick stop): what was counted from it on is taken back
+  while (n_ > 0) {
+    const Step& last = ring_[(head_ + kRing - 1) % kRing];
+    if (last.tick < tp.tick) break;
+    pushed_ -= last.push;
+    travel_ -= last.travel;
+    x_ -= last.dx;
+    y_ -= last.dy;
+    ticks_--;
+    head_ = (head_ + kRing - 1) % kRing;
+    n_--;
+  }
+  Step st = {};
+  st.tick = tp.tick;
+  st.support = tp.support;
+  for (int leg = 0; leg < kLegs; leg++) st.xq[leg] = tp.xq[leg];
+  if (n_ > 0) {
+    const Step& prev = ring_[(head_ + kRing - 1) % kRing];
+    if (prev.tick + 1 == tp.tick) {
+      int k = 0;
+      real d = 0;
+      for (int leg = 0; leg < kLegs; leg++)
+        if (prev.support & tp.support & (1u << leg)) {
+          d += (real)(prev.xq[leg] - tp.xq[leg]) / 4;
+          k++;
+        }
+      if (k > 0) st.push = d / (real)k;
+      st.travel = st.push * ground_frac;
+      real h = radians(heading_deg);
+      st.dx = st.travel * m_cos(h);
+      st.dy = st.travel * m_sin(h);
+      pushed_ += st.push;
+      travel_ += st.travel;
+      x_ += st.dx;
+      y_ += st.dy;
+      ticks_++;
+    }
+  }
+  ring_[head_] = st;
+  head_ = (head_ + 1) % kRing;
+  if (n_ < kRing) n_++;
 }
 
 // ---- the stream -----------------------------------------------------------------------
@@ -508,6 +564,7 @@ bool Walker::wake(uint64_t now) {
       s.p = solver_;
     }
     const TickPlan& tp = solver_.next();
+    odo_.add(tp, solver_.model().ground_frac[gait_index(solver_.gait())], hold_.heading());
     if ((int64_t)tp.tick <= cur) {
       stats_.skipped++;
       if (obs_ != nullptr) obs_->on_walk_tick(*this, tp, false);
@@ -607,6 +664,18 @@ void Walker::log_status(LogLevel level) const {
   logf(log_, level, "walk heading: %s turned %s deg, held %d s, then %s deg/s; trim %s learned %s (model %s); gyro offset %s%s",
        kGaitTable[gi].name, turned, (int)round_i(h.held_s()), rate, trim, learned, model, bias,
        bias_.known() ? "" : " (not known)");
+  // The odometry: the feet's push, and what the model's ground fraction makes of it (an estimate).
+  const Odometer& o = odo_;
+  real secs = (real)o.ticks() * kTickS;
+  char pushed[16], frac[16], went[16], v[16], x[16], y[16];
+  fixed(pushed, sizeof pushed, o.pushed_mm(), 0);
+  fixed(frac, sizeof frac, solver_.model().ground_frac[gait_index(solver_.gait())], 2);
+  fixed(went, sizeof went, o.travel_mm(), 0);
+  fixed(v, sizeof v, secs > 0 ? o.travel_mm() / secs : 0, 1);
+  fixed(x, sizeof x, o.x_mm(), 0);
+  fixed(y, sizeof y, o.y_mm(), 0);
+  logf(log_, level, "walk odometry: feet pushed %s mm in %d s, x %s (model) = went %s mm, %s mm/s; at %s ahead %s left",
+       pushed, (int)round_i(secs), frac, went, v, x, y);
 }
 
 }  // namespace engine
