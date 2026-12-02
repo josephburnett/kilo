@@ -14,9 +14,6 @@ What is fitted, and from what:
   ``sway_p_damp``: the body coming to rest on its feet as a damped
   oscillator, side to side and nose up and down; [model.correction]
   sway_*) and
-- **the servos' timing** (``lag``, ``tau``: [model] servo_lag_ms,
-  servo_tau_ms),
-
 by replaying every pose of the run through the virtual body
 (kilo.measure.score: the judge, RockingPhysics with legs that give and the
 sway) and finding the numbers whose predicted tilt is nearest what the tilt
@@ -28,8 +25,10 @@ it than one run.
 **The +-** comes from the run itself, cut in blocks of BLOCK_TICKS ticks:
 each block's own best value (a parabola through its cost at the best value
 and one and two steps either side), their spread over the root of their
-number. The ticks of a run are not independent, so a curvature's +- would
-be far too small.
+number, times PM_SCALE (the simulation check: the blocks of one run are not
+independent either). The servos' dead time and time constant are not
+fitted by default (``--names`` can): in the simulation only their sum came
+back, the two trade against each other as in the walks' fit.
 
 **The head and the tail** (``head_sign``, ``tail_sign``): standing still on
 four feet with the legs still, the head turned +45 and -45 degrees in turn
@@ -63,9 +62,10 @@ from kilo.measure import script as SC
 from kilo.measure import statics as ST
 from kilo.planner.model import BodyModel
 
-FIT_NAMES = ("give_lf", "give_rf", "give_rb", "give_lb", "sway_r_hz", "sway_r_damp", "sway_p_hz", "sway_p_damp",
-             "lag", "tau")
+FIT_NAMES = ("give_lf", "give_rf", "give_rb", "give_lb", "sway_r_hz", "sway_r_damp", "sway_p_hz", "sway_p_damp")
 BLOCK_TICKS = 250           # a block of the run for the +- (5 s)
+PM_SCALE = 4.0              # the blocks' +- times this: what the simulation check needs (it found the blocks'
+                            # spread 2 to 8 times too small: the blocks of one run are not independent)
 SIGNIFICANT = 2.0           # a fitted number this many +- from the model's is proposed
 SIGN_SIGMAS = 3.0           # a head or tail sign is called at this many +- ...
 SIGN_MIN_DEG = 0.02         # ...and at least this much roll between the two sides
@@ -179,7 +179,7 @@ def fit(segs: list, model: BodyModel | None = None, judge: S.Judge = S.Judge(), 
         pm = {}
         for k in names:
             sp = spread_blocks(ev, m1, j1, k, out.values[k])
-            pm[k] = sp["pm"]
+            pm[k] = sp["pm"] * PM_SCALE
             if say:
                 say(f"  {k}: {out.values[k]:.3f} +- {sp['pm']:.3f} ({sp['blocks']} blocks)")
         p0, p1 = ev.predict_many([(model, judge), (m1, j1)])
@@ -300,7 +300,7 @@ def from_recordings(paths: list, walks: bool = False) -> tuple[list, dict]:
 
 # ---- the chain in simulation -----------------------------------------------------------------------------
 TRUTH = {"give_lf": 1.6, "give_rf": 0.7, "give_rb": 1.0, "give_lb": 1.3, "sway_r_hz": 4.5, "sway_r_damp": 0.25,
-         "sway_p_hz": 8.0, "sway_p_damp": 0.6, "lag": 70.0, "tau": 45.0}
+         "sway_p_hz": 8.0, "sway_p_damp": 0.6}
 SWING_TRUTH = {"head": 0.08, "tail": -0.04}  # deg of roll at +45 against 0 (+: the mass to his left)
 
 

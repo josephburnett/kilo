@@ -170,7 +170,7 @@ def physics_run(dcom=(0.0, 0.0, 0.0), imu=(0.0, 0.0), lag_ms: float = 50.0, tau_
     its centre of mass moved by dcom and the feet's edge not inset."""
     from kilo.vbody.physics import Physics
 
-    model = moved_model(BodyModel(), *dcom)
+    model = moved_model(BodyModel(leg_dz_mm=(0.0, 0.0, 0.0, 0.0)), *dcom)  # rigid and untwisted: the truth's twist 0
     ph = Physics(model, lag_ms=lag_ms, tau_ms=tau_ms, inset_mm=0.0, feet=([0.0] * 4, [float(SC.HOME_Z)] * 4))
 
     def source(x, z):

@@ -131,9 +131,9 @@ and the tail swung** 45 degrees each way three times with the legs still
 (12 s). Two minutes in all instead of 76 to 89 s. Then on the laptop
 `kilo model fit RUN.krec` (`mind/kilo/measure/calib.py`) replays the whole
 run in the virtual body and fits **each leg's give** (`give_lf` ..
-`give_lb`), **the sway** (side to side and nose up and down: frequency and
-damping) and **the servos' timing**; each with a +- from blocks of 5 s of
-the run; and reads **which way the head and the tail go** from the roll
+`give_lb`) and **the sway** (side to side and nose up and down: frequency
+and damping), each with a +- from blocks of 5 s of the run (times 4: what
+the simulation below needs); and reads **which way the head and the tail go** from the roll
 between the two sides. It prints the table and writes
 `RUN.model-fit.json` and the change it proposes to `protocol/spec.toml` as
 `RUN.model.diff` (only the numbers more than 2 +- from the model's;
@@ -145,9 +145,27 @@ the same virtual body with planted numbers (each 25 % off at random from
 left front 1.6, right front 0.7, right back 1.0, left back 1.3 times the
 legs' give; sway 4.5 Hz / 0.25 and 8 Hz / 0.6; servos 70 + 45 ms; the head
 +0.08 and the tail -0.04 degrees of roll at 45 degrees), the IMU's noise
-and 1/16 degree steps, then fitted from the model's numbers:
+and 1/16 degree steps, then fitted from the model's numbers. Two runs
+(the +- here are the blocks' own, before the factor 4):
 
-SIMTABLE
+| number | run 1: planted -> fitted (+-) | run 2: planted -> fitted (+-) | verdict |
+|---|---|---|---|
+| left front leg's give | 1.61 -> 1.61 (0.04) | 1.80 -> 1.81 (0.02) | recovered |
+| right front | 0.86 -> 0.91 (0.05) | 0.71 -> 0.75 (0.02) | recovered |
+| right back | 0.82 -> 0.71 (0.02) | 0.92 -> 0.87 (0.05) | within 0.1 |
+| left back | 1.59 -> 1.50 (0.04) | 1.49 -> 1.35 (0.03) | within 0.15 |
+| sway side to side, Hz | 4.08 -> 4.00 (0.22) | 4.06 -> 4.50 (0.14) | within half a hertz |
+| ...its damping | 0.24 -> 0.50 (0.06) | 0.24 -> 0.30 (0.02) | rough |
+| sway nose up and down, Hz | 9.3 -> 11.0 (0.5) | 6.5 -> 5.0 (0.3) | rough: within 2 Hz |
+| ...its damping | 0.57 -> 0.40 (0.04) | 0.57 -> 0.60 (0.03) | rough |
+| servo dead time + time constant, ms | 72 + 34 -> 45 + 58 | 60 + 40 -> 30 + 70 | only the sum (106 -> 103, 100 -> 100): **not fitted** by default |
+| head, roll + less - (deg) | +0.16 -> +0.17, sign +1 | +0.16 -> +0.16, sign +1 | recovered |
+| tail | -0.08 -> -0.08, sign -1 | -0.08 -> -0.07, sign -1 | recovered |
+
+So: each leg's give to about a tenth, the side-to-side sway to half a
+hertz, the head's and tail's directions; the nose-up sway roughly; the
+servos' two times not apart. The blocks' own +- came out 2 to 8 times too
+small (one run's blocks are not independent), hence the factor 4.
 
 This checks the chain and that the script separates the numbers; it
 cannot check that the virtual body is Kilo, and the real servos' play

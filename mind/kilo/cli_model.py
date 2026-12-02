@@ -10,8 +10,8 @@
                                             tilt sensor read; --fit finds the numbers that predict best
     kilo model fit RUN.krec [...] [--walks] [--apply] [--simulate]
                                             the self-calibration's own numbers (each leg's give, the
-                                            sway, the servos' timing, which way the head and the tail
-                                            go: kilo.measure.calib) with their +-, and the change to
+                                            sway, which way the head and the tail go:
+                                            kilo.measure.calib) with their +-, and the change to
                                             protocol/spec.toml they propose, written as a diff
                                             (--apply: written into the spec and regenerated)
     kilo model scale --weight G --reading SIDE,GRAMS,ROLL ...
@@ -109,8 +109,8 @@ def add_parser(sub: Any) -> None:
     sc.add_argument("--judge", default="rocking", choices=("rocking", "physics"),
                     help="the virtual body's physics (default: RockingPhysics)")
     sc.add_argument("--procs", type=int, default=0, help="processes (default: half the CPUs, at most 8)")
-    fp = ms.add_parser("fit", help="the self-calibration's own numbers (each leg's give, the sway, the servos' "
-                                   "timing, the head's and tail's signs) with +-, and the spec change they propose "
+    fp = ms.add_parser("fit", help="the self-calibration's own numbers (each leg's give, the sway, the head's "
+                                   "and tail's signs) with +-, and the spec change they propose "
                                    "(a diff, never applied; kilo.measure.calib)")
     fp.add_argument("files", nargs="*", help="the self-calibration's recordings (.krec, C5 twice, script 3)")
     fp.add_argument("--walks", action="store_true", help="add every floor gait of ~/kilo-logs to the replay")

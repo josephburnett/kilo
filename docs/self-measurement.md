@@ -65,8 +65,8 @@ What you need to do, in short:
      without it there is no white flash and nothing on the card);
    - over the network: `kilo measure fetch --host kilo.local`.
    Then `kilo model fit FILE` with the same `run-...krec` (it takes some
-   minutes): each leg's give, the sway, the servos' timing and the head's
-   and tail's directions, with their +-, and the proposed change to the
+   minutes): each leg's give, the sway, and the head's and tail's
+   directions, with their +-, and the proposed change to the
    model as `FILE.model.diff` (`--apply` writes it into the model).
    Write what you saw and the tables they print in
    `docs/self-measurement-results.md`.
