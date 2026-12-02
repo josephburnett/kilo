@@ -81,11 +81,29 @@ mirrored for the left.
 3. **Catch** (rc's third pose, 0.36 seconds): the standing pose, the head
    a little up. He should land on his feet.
 
-**The three tries.** Try 1 over the side he lies on or leans toward (rc's
-rule), full wind-up. Try 2 over the other side, full wind-up. Try 3 over
-whichever side got him closer, with rc's own wind-up. Then limp. Each try
-is logged with how close it got him, so the next session tells us which
-side and wind-up work.
+**The three tries.** Try 1, full wind-up:
+
+- lying on a side (at least 60 degrees off his back, as the state
+  estimate says ON_LEFT_SIDE or ON_RIGHT_SIDE): over that side. It is the
+  only throw ever tried from a side, and its first pose rolled him onto his
+  back first every time; the other side's has never been tried from there.
+- on his back (within 60 degrees of it): over the side with the better
+  record. Kilo gets up over his right side much more often than over his
+  left: 4 tries of 4 against 1 of 4 on the floor so far (`[model.getup]` in
+  `protocol/spec.toml`, measured). Only when the two records are even does
+  he go over the side he leans to (the old rule: on boot 20 a 3-degree lean
+  sent try 1 over his left, and it stalled).
+
+Try 2 over the other side, full wind-up. Try 3 over whichever side got him
+closer, with rc's own wind-up. Then limp. Each try is logged with how close
+it got him, and after each one the log has the running record, the model's
+and this boot's together:
+
+    intent: get-up record: over his left 1 of 4 up, his right 5 of 5 (this boot 0/0, 1/1; [model.getup] 1/4, 4/4)
+
+After a session, the boot's tries go into `[model.getup]` (Claude does this
+with you from the log), so the record, and the side he tries first, follow
+what he really does.
 
 **Why the head matters.** In the fitted simulator, what starts the roll is
 the head coming up while turned away from the throwing side: the top of

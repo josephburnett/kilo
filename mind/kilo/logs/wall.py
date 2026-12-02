@@ -128,6 +128,9 @@ class WallWalk:
     fit_ground_frac: float | None = None  # the same, fitted over every reading
     fit_ground_frac_se: float | None = None
     model_ground_frac: float | None = None
+    mind_pushed_mm: float | None = None   # the mind's own odometry (the walk's last ``odometry`` mark):
+    mind_travel_mm: float | None = None   # its push, and that x its [model.travel] ground fraction
+    mind_ground_frac: float | None = None
     heading_deg: float | None = None      # at the last step, + = left
     heading_err_deg: float | None = None
     gyro_bias_dps: float | None = None
@@ -301,6 +304,11 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
                   commanded_mm=push[k1] - push[k0],
                   commanded_speed_mm=sum(s.speed_set * (s.t_to - s.t_from) for s in stretches))
     ww.model_ground_frac = m.ground_frac_of(pattern)
+    odo = w.marks_of("odometry")
+    if odo:  # the mind's odometry at the walk's end (C++ minds since 2026-12-01)
+        ww.mind_pushed_mm = odo[-1].num("pushed_mm")
+        ww.mind_travel_mm = odo[-1].num("travel_mm")
+        ww.mind_ground_frac = odo[-1].num("ground_frac")
 
     # the gyro's resting offset: the still telemetry before the first step
     still_rates = [msg.rate_yaw / A16 for t, k, msg in tel if k < k0
@@ -566,6 +574,10 @@ def format_walk(w: WallWalk) -> str:
         lines.append(f"  went {w.ground_frac:.3f} +- {w.ground_frac_err:.3f} of the feet's push (slip {w.slip:+.3f})"
                      f"; fitted over every reading {_f(w.fit_ground_frac, '.3f')} +- {_f(w.fit_ground_frac_se, '.3f')}"
                      + (f"; the model says {w.model_ground_frac:g}" if w.model_ground_frac is not None else ""))
+    if w.mind_travel_mm is not None:
+        lines.append(f"  the mind's odometry: the feet pushed {_f(w.mind_pushed_mm)} mm, x {_f(w.mind_ground_frac, 'g')} "
+                     f"= went {w.mind_travel_mm:.0f} mm"
+                     + (f" (measured here: {w.travel_mm:.0f} +- {_f(w.travel_err_mm)})" if w.travel_mm is not None else ""))
     if w.ground_frac is not None and not w.quality and w.model_ground_frac is not None:
         lines.append(f"  for the model: [model.travel] {w.pattern}_ground_frac = {w.ground_frac:.2f} (protocol/spec.toml; "
                      "the mean of a few such walks, and say where it comes from in [model.about])")

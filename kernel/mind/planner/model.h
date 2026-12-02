@@ -118,6 +118,14 @@ struct BodyModel {
   real steer_turn_frac = (real)KILO_MODEL_TRAVEL_STEER_TURN_FRAC;
   real steer_trim[3] = {(real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM, (real)KILO_MODEL_TRAVEL_TROT_STEER_TRIM,
                         (real)KILO_MODEL_TRAVEL_CRAWL_STEER_TRIM};
+  // the share of the support feet's push he really goes over the floor, by gait (the walker's
+  // odometry, engine/walker.h; `kilo log wall` measures it)
+  real ground_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_GROUND_FRAC, (real)KILO_MODEL_TRAVEL_TROT_GROUND_FRAC,
+                         (real)KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC};
+  // the get-up's record (spec [model.getup], measured): tries over his left and right side, and how
+  // many got him up (engine/pop.h pop_plan)
+  int getup_up[2] = {(int)KILO_MODEL_GETUP_LEFT_UP, (int)KILO_MODEL_GETUP_RIGHT_UP};
+  int getup_tries[2] = {(int)KILO_MODEL_GETUP_LEFT_TRIES, (int)KILO_MODEL_GETUP_RIGHT_TRIES};
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

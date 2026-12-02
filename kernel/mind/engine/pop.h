@@ -90,12 +90,33 @@ struct PopHistory {
   int32_t best_a16[kPopTries] = {};  // the closest he came to upright through that side (roll_to_go_a16)
 };
 
+// How the get-up has done over each side ([0] his left, [1] his right): the tries, and how many got him up.
+// The model's record ([model.getup], measured on the floor) plus the tries of this boot (the intent adds
+// each one and logs the sum: "intent: get-up record").
+struct PopRecord {
+  int up[2] = {};
+  int tries[2] = {};
+  // this side's share of tries that got him up, each side starting from one up and one down (so a side
+  // tried once is not yet "always" or "never")
+  real odds(bool left) const {
+    int i = left ? 0 : 1;
+    return (real)(up[i] + 1) / (real)(tries[i] + 2);
+  }
+};
+PopRecord pop_record(const BodyModel& m);  // the model's
+
 // The plan for the next try from where he lies: on_back, or on a side (lying_left: his left side down);
-// roll_a16 his TELEMETRY roll now. Try 1 over the side he lies on or leans to (rc's rule), the full wind-up
-// (on the fitted lying model it gets him up more often than rc's own: docs/righting-results.md); try 2 over
-// the other side, the full wind-up; try 3 over the side that came closer, rc's own wind-up (0: the pose seen
-// to get him up on Kilo).
-PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h);
+// roll_a16 his TELEMETRY roll now; rec how each side has done. Try 1: lying on a side (the state estimate's
+// ON_LEFT_SIDE / ON_RIGHT_SIDE: at least 60 degrees off his back), over that side: the only throw ever tried
+// from a side (rc, 5 tries), and its first pose was seen to roll him onto his back first every time; the
+// other side's from there was never tried, and if its first pose did not roll him over his back he would
+// have 270 degrees to go. On his back (within 60 degrees of it), over the side with the better record
+// (rec.odds: Kilo's right, 4 of 4 against 1 of 4); the side he leans to only when the records are even
+// (rc's rule: boot 20's try 1 went over his left for a 3-degree lean and stalled). The full wind-up (on the
+// fitted lying model it gets him up more often than rc's own: docs/righting-results.md). Try 2 over the
+// other side, the full wind-up; try 3 over the side that came closer, rc's own wind-up (0: the pose seen to
+// get him up on Kilo).
+PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopRecord& rec);
 
 class Pop {
  public:

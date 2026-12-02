@@ -1287,6 +1287,22 @@ walk_steer_trim = -0.23
 trot_steer_trim = 0.0
 crawl_steer_trim = 0.0
 
+# How the get-up (kernel/mind/engine/pop.h, B1) has done over each side: of
+# the recorded tries that threw him over his left / right side, how many got
+# him up. MEASURED from 8 tries on the floor: the old firmware's rc over his
+# right 3 of 3 (boots 2 and 8), over his left 1 of 3 (boot 8, rc mirrored);
+# the pop's first two (boot 20) over his left 0 of 1, over his right 1 of 1
+# (docs/righting-results.md). The mirror images in the lying simulator say
+# the same for both sides; Kilo does not: his left side throws weaker. The
+# get-up's first try from his back goes over the side with the better record
+# (pop_plan). The mind logs the running record after every try ("intent:
+# get-up record"): add each boot's tries here.
+[model.getup]
+left_up = 1
+left_tries = 4
+right_up = 4
+right_tries = 4
+
 # VIEWS: numbers a part of Kilo's software fitted for itself that DISAGREE with
 # the model above, kept as they are until a self-measurement settles them
 # (`kilo model show` lists each against the model; mind/tests/test_one_model.py
@@ -1333,6 +1349,10 @@ lower_leg_g = ["one lower leg and foot", "g", "estimate"]
 lower_leg_at = ["...its centre this share of the way from knee to foot", "", "estimate"]
 servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
 servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted to the floor recordings of 2026-11-15"]
+"getup.left_up" = ["get-up tries over his left side that got him up", "", "measured: the floor recordings of rc (boot 8) and the pop (boot 20), docs/righting-results.md"]
+"getup.left_tries" = ["get-up tries over his left side", "", "measured: the floor recordings of rc (boot 8) and the pop (boot 20)"]
+"getup.right_up" = ["get-up tries over his right side that got him up", "", "measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)"]
+"getup.right_tries" = ["get-up tries over his right side", "", "measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)"]
 "correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
 "correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0: what the floor recordings say (docs/model-fit-results.md)"]
 "correction.com_dz_mm" = ["centre of mass higher", "mm", "not measured: the floor recordings cannot separate it (docs/model-fit-results.md)"]

@@ -429,6 +429,7 @@ MODEL_TABLES = {
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "steer_turn_frac": 0,
                "walk_steer_trim": 0, "trot_steer_trim": 0, "crawl_steer_trim": 0},
+    "getup": {"left_up": 0, "left_tries": 0, "right_up": 0, "right_tries": 0},
 }
 
 

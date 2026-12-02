@@ -474,6 +474,25 @@ void Recorder::timing_line(const char* word, const engine::Walker& w, uint64_t n
   mark_line(l.text(), now);
 }
 
+// The walk's odometry so far (engine::Odometer): the feet's push, the model's ground fraction, the
+// estimate of how far he went and where, at the solver's tick.
+void Recorder::odometry_line(const engine::Walker& w, uint64_t now) {
+  const engine::Odometer& o = w.odometry();
+  const engine::Solver& p = w.solver();
+  int gi = 0;
+  for (int i = 0; i < engine::kGaits; i++)
+    if (&engine::kGaitTable[i] == &p.gait()) gi = i;
+  Line l("odometry");
+  l.unum("tick", (unsigned)p.tick());
+  l.unum("ticks", o.ticks());
+  l.fixed("pushed_mm", o.pushed_mm(), 1);
+  l.fixed("ground_frac", p.model().ground_frac[gi], 3);
+  l.fixed("travel_mm", o.travel_mm(), 1);
+  l.fixed("x_mm", o.x_mm(), 1);
+  l.fixed("y_mm", o.y_mm(), 1);
+  mark_line(l.text(), now);
+}
+
 void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
   if (!attached()) return;
   uint64_t now = clock_.now_us();
@@ -566,7 +585,10 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
     }
     case WalkMark::Change:
       goal_line("change", w.goal(), now);
-      if (w.phase() == engine::WalkPhase::Streaming) timing_line("timing", w, now);
+      if (w.phase() == engine::WalkPhase::Streaming) {
+        odometry_line(w, now);  // so far, at the speed before the change
+        timing_line("timing", w, now);
+      }
       walk_text(w, nullptr);
       break;
     case WalkMark::Stop: {
@@ -632,6 +654,7 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
         x.unum("at_bound", h.at_bound() ? 1u : 0u);
         mark_line(x.text(), now);
       }
+      if (streamed) odometry_line(w, now);
       Line l("end");
       l.unum("ok", w.ended_ok() ? 1u : 0u);
       l.unum("streamed", streamed ? 1u : 0u);

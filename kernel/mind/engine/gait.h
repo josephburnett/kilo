@@ -23,7 +23,13 @@
 // Speed is stride x cadence. Each gait has its own cadence; a goal may ask for
 // another (Timing's cadence, 0.6 to 1.6 of the gait's): the stride follows
 // from the speed and the cadence, and a stride past the gait's longest raises
-// the cadence instead, as far as the swing allows.
+// the cadence instead, as far as the swing allows. The longest is the longer
+// side's: the heading hold's trim lengthens one side's stride and shortens the
+// other's (boot 20: -0.23, the left 1.23 x the mean), so the mean stride is at
+// most the longest / (1 + |trim|). Until 2026-12-01 the trim's longer side was
+// cut at the longest instead and both sides shortened with it: the walk's feet
+// pushed 60 mm/s at its 72.5 setting, the crawl's 0.70-0.73 of its setting
+// (docs/walk-trial-results.md, boot 20).
 #ifndef KILO_MIND_ENGINE_GAIT_H
 #define KILO_MIND_ENGINE_GAIT_H
 #include <stdint.h>
@@ -121,8 +127,12 @@ real fit_land_x(int swing_ticks, real speed_mm_s);
 real default_speed(const Gait& g);
 // The slowest and fastest speed timing() gives at the gait's own cadence.
 void speed_range(const Gait& g, real* lo, real* hi);
-// The timing for |speed|, clamped to what the gait can do; cadence 0: the gait's own.
-Timing timing(const Gait& g, real speed_mm_s, Direction d = Direction::Forward, real cadence = 0);
+// The timing for |speed|, clamped to what the gait can do; cadence 0: the gait's own. bend: the
+// strides' standing left-right difference walking forward or back (the heading hold's trim,
+// side_strides()): the walk and the crawl keep the longer side's stride within the gait's longest by
+// a quicker cadence, so the feet still push at the speed asked (until the cadence reaches its
+// shortest cycle: then slower, and speed_mm_s says how fast).
+Timing timing(const Gait& g, real speed_mm_s, Direction d = Direction::Forward, real cadence = 0, real bend = 0);
 // The lift at mid-swing for a stride (the gait's step_h_mm).
 inline real step_height(const Gait& g, real) { return g.step_h_mm; }
 // (left, right) stride, + = the feet push the body forward: forward and back

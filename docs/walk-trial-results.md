@@ -2,6 +2,70 @@
 
 Runs of [walk-trial.md](walk-trial.md). Newest first.
 
+## 2026-12-01, later: why boot 20's top speeds were not reached (no new run)
+
+Boot 20's two readings below ("the feet pushed only about 60 mm/s at
+72.5"; the crawl's feet 0.70-0.73 of its setting), looked into with the
+engine's own solver on the laptop (the C++ code, no body)
+**[simulation]** and the boot 20 log **[recording]**.
+
+**The cause: the heading trim shortened both strides.** The heading hold
+walks him straight by making the left side's stride longer than the
+right's: at the learned -0.23 the left is 1.23 x the mean, the right 0.77 x.
+The solver cut the longer side at the gait's longest stride (the walk 54
+mm, the crawl 50) and shortened the other side with it, so the mean
+stride, and the push, fell. At 58 mm/s the left stride was 54.2 mm, just
+at the limit, so 58 was nearly reached; above it every extra mm/s was cut.
+The solver, with the trim held at -0.23 **[simulation]**:
+
+| setting (mm/s) | feet pushed, before | the log said (boot 20) [recording] | after the fix |
+|---|---|---|---|
+| walk 58 | 57.7 | 57-58 | 58.1 |
+| walk 66.7 | 56.9 | | 64.5 (its top, below) |
+| walk 72.5 | 58.4 | 59-60 | 64.5 (its top) |
+| crawl 15.5 | 12.3 | | 15.2 |
+| crawl 22.2 | 17.3 (0.78) | 15.5 (0.70) | 20.7 (0.93) |
+| crawl 26.9 | 20.7 (0.77) | 19.6 (0.73) | (no longer a level) |
+
+The crawl lost more on the floor than in the solver (0.70 against 0.78):
+the trim learned there grew from 0 during the walk and swung about its
+mean, and its weight waits were not the same as here; not separated
+**[inferred]**. The weight-shift wait (the clock holding a lift until the
+weight is over the other three feet) costs the crawl another 2-7 % at its
+quicker cycles; it is not what the walk lost (no waits at 58). Not the
+cause: leg reach (the walk's 54 mm is the stride the owner saw, not a
+reach limit) and the speed itself (the timing said the asked speed).
+
+**The fix (engine/gait.h timing()).** The timing now takes the trim: the
+mean stride is kept short enough that the longer side fits the gait's
+longest, and the cadence rises to keep the speed. The walk at 58 looks as
+before (the same 10-tick swing, a 47.8-tick cycle against 48); the strides
+at the speeds that worked are unchanged.
+
+**The levels made honest.** With the trim Kilo needs, the walk's longest
+stride and its quickest cycle top out at 64.6 mm/s of push and the crawl's
+at 21.9: no level above 1 x can be reached in either without longer
+strides or quicker swings than the gaits the owner likes. So the walk and
+the crawl now have three levels each way, evenly spaced (0.4, 0.7, 1 x);
+B7 at +3 says "already the fastest". The trot keeps its five (its trim is
+near 0; its feet pushed 195.5 of 201.6).
+
+**Expected speed over the floor** (the feet's push x `[model.travel]`'s
+ground fraction; the walk's 0.73 measured on boot 20, the crawl's and the
+trot's not yet measured, so taken as 1, with boot 20's hints in brackets):
+
+| level | walk (x 0.73) | crawl (x 1; hint 0.97) | trot (x 1; hint 0.82 at 201.6) |
+|---|---|---|---|
+| +1 | 23.2 -> **16.9 mm/s** | 8.9 -> 8.9 | 57.6 |
+| +2 | 40.6 -> **29.6** | 15.5 -> 15.2 | 100.8 |
+| +3 | 58 -> **42.3** (boot 20 measured 45.5) | 22.2 -> 20.7 (the waits) | 144 |
+| +4 | | | 180 |
+| +5 | | | 201.6 (boot 20: about 161) |
+
+Every walk's end now logs this estimate as "walk odometry" (and the
+recording an `odometry` mark): `kilo log wall` puts it next to what the
+wall measured.
+
 ## Boot 20 (2026-12-01, card build c664a0b: the first floor run of the heading hold)
 
 What the owner said (a report): "That was all very good!" Everything

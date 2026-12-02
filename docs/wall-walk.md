@@ -138,5 +138,14 @@ boot 20 (docs/walk-trial-results.md); the trot's and the crawl's are still 1
 wall` prints the value a walk measured and the line it would set (`for the
 model: [model.travel] trot_ground_frac = ...`); the mean of a few good walks
 of a gait goes there, with `[model.about]` saying where it came from.
-Nothing reads them yet besides `kilo log wall` and `BodyModel.ground_frac_of`;
-the planner can use them to command the speed it wants.
+Nothing drives by them yet. Since 2026-12-01 the mind keeps an odometer
+on every walk (`engine/walker.h` `Odometer`): how far the feet on the floor
+pushed him, times the gait's ground fraction, along the heading the gyro
+says. At the end of each walk the log has a line
+
+    walk odometry: feet pushed 1689 mm in 30 s, x 0.73 (model) = went 1233 mm, 41.1 mm/s; at 1230 ahead -15 left
+
+and the walk's recording an `odometry` mark (also at every change of
+speed or steering). `kilo log wall` prints the mind's estimate next to what
+the wall measured, so each wall walk checks the model's number. Later the
+planner can use them to command the speed it wants.

@@ -2783,6 +2783,10 @@ MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
 MODEL_TRAVEL_WALK_STEER_TRIM = -0.23
 MODEL_TRAVEL_TROT_STEER_TRIM = 0.0
 MODEL_TRAVEL_CRAWL_STEER_TRIM = 0.0
+MODEL_GETUP_LEFT_UP = 1
+MODEL_GETUP_LEFT_TRIES = 4
+MODEL_GETUP_RIGHT_UP = 4
+MODEL_GETUP_RIGHT_TRIES = 4
 MODEL_VIEW_TROT_COM_X_MM = 3.5
 MODEL_VIEW_TROT_COM_H_MM = 79.0
 MODEL_VIEW_TROT_EXTRA_MS = 120.0
@@ -2808,6 +2812,10 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'lower_leg_at': ('...its centre this share of the way from knee to foot', '', 'estimate'),
     'servo_lag_ms': ('a leg starts moving this long after it is told', 'ms', 'fitted to the floor recordings of 2026-11-15'),
     'servo_tau_ms': ('...and then closes 63 % of the gap in this time', 'ms', 'fitted to the floor recordings of 2026-11-15'),
+    'getup.left_up': ('get-up tries over his left side that got him up', '', 'measured: the floor recordings of rc (boot 8) and the pop (boot 20), docs/righting-results.md'),
+    'getup.left_tries': ('get-up tries over his left side', '', 'measured: the floor recordings of rc (boot 8) and the pop (boot 20)'),
+    'getup.right_up': ('get-up tries over his right side that got him up', '', 'measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)'),
+    'getup.right_tries': ('get-up tries over his right side', '', 'measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)'),
     'correction.com_dx_mm': ('centre of mass further forward than the model above', 'mm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say (docs/model-fit-results.md)'),
     'correction.com_dz_mm': ('centre of mass higher', 'mm', 'not measured: the floor recordings cannot separate it (docs/model-fit-results.md)'),

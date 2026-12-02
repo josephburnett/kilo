@@ -16,6 +16,7 @@
 #include "engine/paw.h"
 #include "engine/pop.h"
 #include "engine/solve.h"
+#include "engine/walker.h"
 #include "tests/check.h"
 
 using namespace kilo;
@@ -329,20 +330,34 @@ void test_the_pop() {
   g.windup = 1;
   g.left = true;
   CHECK(p.build(m, g) && p.mirror() && p.trick().frames[0].ang[3 + planner::RF] == 60 && p.throw_ticks() == 16);
-  // the plan: rc's side first (on his back the side he leans to; on a side that side), then the other, then the better
+  // the plan: try 1 over the side the record favours (even: the side he leans to; on a side that side),
+  // then the other, then the better
   PopHistory h;
-  CHECK(!pop_plan(true, false, -177 * 16, h).left && pop_plan(true, false, 177 * 16, h).left);
-  CHECK(pop_plan(false, true, 100 * 16, h).left && !pop_plan(false, false, -100 * 16, h).left);
-  CHECK(pop_plan(true, false, -177 * 16, h).windup == 1);
+  PopRecord even;  // no record either way: the side he leans to (rc's rule)
+  CHECK(!pop_plan(true, false, -177 * 16, h, even).left && pop_plan(true, false, 177 * 16, h, even).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, even).left && !pop_plan(false, false, -100 * 16, h, even).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, even).windup == 1);
+  // Kilo's record ([model.getup]: his right 4 of 4, his left 1 of 4): from his back over his right, also
+  // leaning to his left (boot 20's start: roll +176.8); lying on his left side, still over his left
+  PopRecord kilo = pop_record(planner::BodyModel());
+  CHECK(kilo.tries[0] == 4 && kilo.up[0] == 1 && kilo.tries[1] == 4 && kilo.up[1] == 4);
+  CHECK(kilo.odds(false) > kilo.odds(true));
+  CHECK(!pop_plan(true, false, 2829, h, kilo).left && !pop_plan(true, false, -177 * 16, h, kilo).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, kilo).left && !pop_plan(false, false, -100 * 16, h, kilo).left);
+  PopRecord lefty;  // a record the other way round picks the left
+  lefty.up[0] = 3;
+  lefty.tries[0] = 3;
+  lefty.tries[1] = 3;
+  CHECK(pop_plan(true, false, -177 * 16, h, lefty).left);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
-  PopGoal g2 = pop_plan(true, false, -177 * 16, h);
+  PopGoal g2 = pop_plan(true, false, -177 * 16, h, even);
   CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
-  PopGoal g3 = pop_plan(true, false, -177 * 16, h);
+  PopGoal g3 = pop_plan(true, false, -177 * 16, h, even);
   CHECK(g3.left && g3.windup == 0);
 }
 
@@ -389,6 +404,79 @@ void test_the_heading_hold() {
   CHECK(b.bias() > (real)-0.5 && b.bias() < (real)-0.47);
 }
 
+// The heading hold's trim bends the strides; walking straight the feet still push at the speed asked
+// (boot 20: with the walk's -0.23 the longer side was cut at the gait's longest stride, and the walk
+// pushed 60 mm/s at its 72.5 setting, the crawl 0.70-0.73 of its own). The walk at 58 looks as before:
+// the same swing, its cycle within half a tick.
+void test_the_trim_keeps_the_speed() {
+  const struct {
+    const char* gait;
+    real v, trim;
+  } cases[] = {{"walk", 58, (real)-0.23}, {"walk", (real)40.6, (real)-0.23}, {"crawl", (real)15.5, (real)-0.23},
+               {"crawl", (real)22.2, (real)-0.2}, {"walk", 58, (real)0.3}};
+  for (const auto& c : cases) {
+    Solver& s = g_s;
+    s.start(*find_gait(c.gait), Direction::Forward, c.v, 0);
+    s.set_trim(c.trim);
+    walk(s, 400);
+    Walked w = walk(s, 2000, 0);
+    Timing tm = s.timing();
+    double v = w.dist / ((w.ticks - 1) * 0.02);
+    CHECKF(std::fabs(tm.speed_mm_s - c.v) < 0.02 * c.v, "%s %.1f trim %.2f: the timing says %.1f", c.gait,
+           (double)c.v, (double)c.trim, (double)tm.speed_mm_s);
+    // the crawl's weight waits stretch its cycle a little (the walk's do not)
+    double lo = std::strcmp(c.gait, "crawl") == 0 ? 0.93 : 0.98;
+    CHECKF(v > lo * c.v && v < 1.02 * c.v, "%s %.1f trim %.2f: the feet pushed %.1f mm/s", c.gait, (double)c.v,
+           (double)c.trim, v);
+    double longer = std::fmax(std::fabs(s.strides()[0]), std::fabs(s.strides()[1]));
+    CHECKF(std::fabs(longer - (1 + std::fabs(c.trim)) * tm.stride_mm) < 0.2, "%s: strides %.1f %.1f", c.gait,
+           (double)s.strides()[0], (double)s.strides()[1]);
+  }
+  Timing a = timing(*find_gait("walk"), 58), b = timing(*find_gait("walk"), 58, Direction::Forward, 0, (real)-0.23);
+  CHECKF(a.swing_ticks == b.swing_ticks && std::fabs(a.cycle_ticks - b.cycle_ticks) < 0.5,
+         "the walk at 58: %d/%.1f, %d/%.1f", a.swing_ticks, (double)a.cycle_ticks, b.swing_ticks,
+         (double)b.cycle_ticks);
+  // past what the walk can do with the trim: the timing says how fast it really goes
+  Timing top = timing(*find_gait("walk"), (real)72.5, Direction::Forward, 0, (real)-0.23);
+  CHECKF(top.speed_mm_s > 60 && top.speed_mm_s < 66, "the walk's top with -0.23: %.1f", (double)top.speed_mm_s);
+}
+
+// The walker's odometry (engine/walker.h Odometer): the feet's push x the ground fraction, along the
+// heading; ticks solved again from a copy of the solver (the quick stop) are not counted twice.
+Solver g_copy;
+void test_the_odometry() {
+  Solver& s = g_s;
+  s.start(*find_gait("walk"), Direction::Forward, 58, 0);
+  Odometer o, ref;
+  for (int t = 0; t < 600; t++) {
+    const TickPlan& tp = s.next();
+    o.add(tp, (real)0.73, 0);
+    ref.add(tp, (real)0.73, 0);
+  }
+  double secs = o.ticks() * 0.02;
+  CHECKF(std::fabs(o.pushed_mm() / secs - 58) < 4, "pushed %.0f mm in %.1f s", (double)o.pushed_mm(), secs);
+  CHECKF(std::fabs(o.travel_mm() - 0.73 * o.pushed_mm()) < 0.01 && std::fabs(o.x_mm() - o.travel_mm()) < 0.01 &&
+             std::fabs(o.y_mm()) < 0.01,
+         "travel %.1f x %.1f y %.1f", (double)o.travel_mm(), (double)o.x_mm(), (double)o.y_mm());
+  // a quick stop: three ticks solved, then the solver put back and they are solved again
+  g_copy = s;
+  for (int t = 0; t < 3; t++) o.add(s.next(), (real)0.73, 0);
+  s = g_copy;
+  for (int t = 0; t < 40; t++) {
+    const TickPlan& tp = s.next();
+    o.add(tp, (real)0.73, 0);
+    ref.add(tp, (real)0.73, 0);
+  }
+  CHECKF(std::fabs(o.pushed_mm() - ref.pushed_mm()) < 1e-3 && o.ticks() == ref.ticks(), "replanned: %.2f against %.2f",
+         (double)o.pushed_mm(), (double)ref.pushed_mm());
+  // turned 90 degrees left: the travel goes to y
+  Odometer q;
+  s.start(*find_gait("walk"), Direction::Forward, 58, 0);
+  for (int t = 0; t < 300; t++) q.add(s.next(), 1, 90);
+  CHECKF(std::fabs(q.x_mm()) < 0.5 && std::fabs(q.y_mm() - q.travel_mm()) < 0.5, "x %.1f y %.1f", (double)q.x_mm(),
+         (double)q.y_mm());
+}
+
 }  // namespace
 
 int main() {
@@ -403,5 +491,7 @@ int main() {
   test_the_paw_wash();
   test_the_pop();
   test_the_heading_hold();
+  test_the_trim_keeps_the_speed();
+  test_the_odometry();
   return report("test_engine");
 }
