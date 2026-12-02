@@ -196,10 +196,6 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
   l.unum("id", (unsigned)id);
   l.unum("format", KILO_HOST_WALK_FORMAT);
   l.str("trick", t.name);
-  if (stage_of_ != 0) {
-    l.unum("stage", (unsigned)stage_allowed_);
-    l.unum("of", (unsigned)stage_of_);
-  }
   l.unum("tid", tricks::trick_id_for(t));
   char crc[8];
   format(crc, sizeof crc, "%04x", (unsigned)tricks::trick_crc16(t));
@@ -223,6 +219,20 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
   for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%u" : "%u", (unsigned)t.frames[i].hold);
   format(buf + n, sizeof buf - n, " loop=%u,%u,%u", (unsigned)t.loop_start, (unsigned)t.loop_end, (unsigned)t.repeats);
   mark_line(buf, now);
+  // a move the model predicts the path of (engine/rear.h): each frame's name and its predicted TELEMETRY
+  // nose up at the frame's end, tenths of a degree
+  if (t.track_a16 != nullptr) {
+    if (t.frame_names != nullptr) {
+      n = format(buf, sizeof buf, "path names=");
+      for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%s" : "%s", t.frame_names[i]);
+      mark_line(buf, now);
+    }
+    n = format(buf, sizeof buf, "path predicted=");
+    for (uint8_t i = 0; i < t.n_frames; i++)
+      n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)t.track_a16[i] * 10 / 16);
+    format(buf + n, sizeof buf - n, " band=%d", (int)t.track_band_a16 * 10 / 16);
+    mark_line(buf, now);
+  }
 }
 
 void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {
@@ -231,20 +241,8 @@ void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {
   const tricks::Trick* t = p.trick();
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   trick_ = r->id;
-  stage_of_ = 0;
-  stage_allowed_ = 0;
-  stage_reached_ = -1;
   if (t == nullptr) return;
   trick_name_ = t->name;
-  int of = (int)tricks::rear_up_stage(t->name);
-  if (of != 0 && pending_play_ == trick_play_ && pending_of_ == of) {  // the remote's: up a stage at a time
-    stage_of_ = of;
-    stage_allowed_ = pending_allowed_;
-    stage_reached_ = pending_reached_;
-  } else if (of != 0) {  // another client's play: the whole trick
-    stage_of_ = stage_allowed_ = of;
-  }
-  pending_play_ = 0;
   trick_header(*t, r->id, p.speed(), p.mirrored(), now);
   trick_text(r);
   if (metrics_ != nullptr) {
@@ -264,13 +262,6 @@ void Recorder::end_trick(const char* reason, const char* why, uint32_t elapsed_m
     l.str("mode", mode_name(b.telemetry.mode));
   }
   Run* r = run(trick_);
-  if (stage_of_ != 0) {
-    if (reason[0] == 'D') stage_allowed_ = stage_reached_ = stage_of_;  // DONE: the whole trick played
-    trick_text(r);
-    l.unum("stage", (unsigned)stage_allowed_);
-    l.unum("of", (unsigned)stage_of_);
-    if (stage_reached_ >= 0) l.unum("reached", (unsigned)stage_reached_);
-  }
   l.str("why", why);  // last: it may hold spaces
   mark_line(l.text(), now);
   if (r != nullptr) {
@@ -282,40 +273,13 @@ void Recorder::end_trick(const char* reason, const char* why, uint32_t elapsed_m
   if (metrics_ != nullptr) metrics_->trick_ends.add(reason);
   end_run(trick_, now);
   trick_ = 0;
-  stage_of_ = 0;
 }
 
-// The trick run's label: "trick=NAME [stage=S of=N [reached=R]]" (reached only when short of S's top).
+// The trick run's label: "trick=NAME".
 void Recorder::trick_text(Run* r) {
   char text[KILO_HOST_WALK_TEXT_MAX + 1];
-  if (stage_of_ == 0)
-    format(text, sizeof text, "trick=%s", trick_name_);
-  else if (stage_reached_ >= 0 && stage_reached_ < stage_allowed_)
-    format(text, sizeof text, "trick=%s stage=%d of=%d reached=%d", trick_name_, stage_allowed_, stage_of_,
-           stage_reached_);
-  else
-    format(text, sizeof text, "trick=%s stage=%d of=%d", trick_name_, stage_allowed_, stage_of_);
+  format(text, sizeof text, "trick=%s", trick_name_);
   set_text(r, text);
-}
-
-void Recorder::trick_stage(uint32_t play, int allowed, int reached, int of) {
-  if (trick_ == 0 || play != trick_play_ || stage_of_ != of) {  // its run opens at the player's next poll
-    pending_play_ = play;
-    pending_allowed_ = allowed;
-    pending_reached_ = reached;
-    pending_of_ = of;
-    return;
-  }
-  bool up = allowed > stage_allowed_ || reached > stage_reached_;
-  if (!up) return;
-  if (allowed > stage_allowed_) stage_allowed_ = allowed;
-  if (reached > stage_reached_) stage_reached_ = reached;
-  Line l("stage");
-  l.unum("allowed", (unsigned)stage_allowed_);
-  l.unum("reached", (unsigned)(stage_reached_ < 0 ? 0 : stage_reached_));
-  l.unum("of", (unsigned)stage_of_);
-  mark_line(l.text(), clock_.now_us());
-  trick_text(run(trick_));
 }
 
 void Recorder::trick_refused(const char* trick, const char* why) {
@@ -324,12 +288,18 @@ void Recorder::trick_refused(const char* trick, const char* why) {
   if (trick_ != 0) end_trick("FAILED", "another play began", 0, 0, now);
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   trick_ = r->id;
-  stage_of_ = 0;  // nothing played: no stage
-  stage_allowed_ = 0;
-  stage_reached_ = -1;
   trick_name_ = trick;
   const tricks::Trick* t = tricks::find_trick(trick);
-  if (t != nullptr) trick_header(*t, r->id, tricks::kSpeedUnity, false, now);
+  if (t != nullptr) {
+    trick_header(*t, r->id, tricks::kSpeedUnity, false, now);
+  } else {  // a trick the engine makes (the rear-up): refused before it was made
+    Line l("trick");
+    l.unum("id", (unsigned)r->id);
+    l.unum("format", KILO_HOST_WALK_FORMAT);
+    l.str("trick", trick);
+    l.str("by", have_key_ && now - last_key_us_ < kKeyRecentUs ? "remote" : "other");
+    mark_line(l.text(), now);
+  }
   trick_text(r);
   if (metrics_ != nullptr) {
     metrics_->tricks++;

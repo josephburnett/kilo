@@ -27,7 +27,6 @@ from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
-from kilo.tricks import rear_up as RU
 from kilo.tricks import sagittal as S
 from kilo.tricks import stance as T
 
@@ -44,7 +43,6 @@ def code(path: str) -> str:
 # ---- (a) no body number typed outside the spec again ----------------------------------------------
 # file -> patterns that were there before 2026-11-21 (each a hand-typed copy of a model number)
 TYPED_AGAIN = {
-    "mind/kilo/tricks/rear_up.py": [r"to_world\(123", r"com_dy=-?\d", r"math\.atan2\(xb, -zb\)"],
     "mind/kilo/tricks/dynamics.py": [r"lag_ms: float = \d", r"tau_ms: float = \d", r"SLEW_DEG_TICK = \d",
                                      r"FITTED = Params\(com_dx=", r"tail_len: float = \d",
                                      r"tail_droop_deg: float = \d", r"belly_z: float = -?\d", r"130 \*\* 2",
@@ -83,13 +81,13 @@ def test_the_consumers_read_the_model():
                                                                      M.slew_deg_per_tick)
     assert (D.NOMINAL.com_dx, D.NOMINAL.com_dy, D.NOMINAL.com_dz, D.NOMINAL.sag) == (
         M.com_dx_mm, M.com_dy_mm, M.com_dz_mm, M.sag_deg_per_kg_cm)
-    # ...all of it: the tricks, the rear-up and the engine's moves are judged on the model itself (no view)
-    assert D.NOMINAL == D.Params.of(M) and RU.MODEL == D.NOMINAL
+    # ...all of it: the tricks and the engine's moves are judged on the model itself (no view)
+    assert D.NOMINAL == D.Params.of(M)
     assert (D.NOMINAL.imu_pitch, D.NOMINAL.imu_roll, D.NOMINAL.tail_droop_deg) == (
         -M.imu_pitch_deg, M.imu_roll_deg, M.tail.droop_deg)
     assert T.Geometry3().imu_pitch == -M.imu_pitch_deg
-    assert RU.AS_RECORDED.com_dy == PM.view_numbers("tricks_rigid")["com_dy_mm"]
-    assert RU.AS_RECORDED.g.com_dx == PM.view_numbers("tricks_rigid")["com_dx_mm"]
+    assert D.AS_RECORDED.com_dy == PM.view_numbers("tricks_rigid")["com_dy_mm"]
+    assert D.AS_RECORDED.g.com_dx == PM.view_numbers("tricks_rigid")["com_dx_mm"]
     # the trot's pendulum is the "trot" view: the engine reads it from the generated header
     gait_h = code("kernel/mind/engine/gait.h")
     for name in ("COM_X_MM", "EXTRA_MS", "COM_H_MM"):
@@ -267,8 +265,8 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
 
 @pytest.mark.slow
 def test_model_apply_dry_run_changes_nothing_and_reports():
-    """The first run's fit through the whole of ``kilo model apply --dry-run`` (the rear-up's
-    rebuild left out: minutes): the spec, the bindings and the vectors are rebuilt in a temporary
+    """The first run's fit through the whole of ``kilo model apply --dry-run``:
+    the spec, the bindings and the vectors are rebuilt in a temporary
     copy, the report says what changed for Kilo, and this checkout is untouched."""
     from kilo import cli_model as CM
 
@@ -276,7 +274,7 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
                REPO / "kernel" / "host" / "tests" / "measure_vectors.txt"]
     before = [p.read_bytes() for p in watched]
     lines: list[str] = []
-    rc = CM.apply(FIT, dry_run=True, rear_up=False, say=lines.append)
+    rc = CM.apply(FIT, dry_run=True, say=lines.append)
     text = "\n".join(lines)
     assert rc == 0, text
     assert [p.read_bytes() for p in watched] == before

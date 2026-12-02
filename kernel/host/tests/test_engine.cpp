@@ -15,6 +15,8 @@
 #include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pop.h"
+#include "engine/rear.h"
+#include "engine/work.h"
 #include "engine/solve.h"
 #include "engine/walker.h"
 #include "tests/check.h"
@@ -479,6 +481,65 @@ void test_the_odometry() {
 
 }  // namespace
 
+// The rear-up (engine/rear.h) from the model: one move up onto the tripod, the top the highest pose that
+// passes its checks, made a slice at a time, the same at every slice size; quicker at a higher tempo.
+void test_the_rear_up() {
+  planner::BodyModel m;
+  static Rear whole, sliced, quick;
+  CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
+  const tricks::Trick& t = whole.trick();
+  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_SIT && t.track_a16 != nullptr &&
+        t.land_to != nullptr && t.frame_names != nullptr);
+  const Tripod& top = whole.top();
+  // the model's top (2026-12-01): about 48 deg nose up, the paws well clear, the loads inside the limit,
+  // the centre of mass behind the feet by the planned margin and far ahead of the tail tip
+  CHECKF(top.pitch > 40 && top.pitch <= kRearPitchCap, "top %.1f", (double)top.pitch);
+  CHECK(top.fwd_mm >= kRearFwdMm - 1 && top.back_mm >= kRearBackMm && top.paw_mm >= kRearPawClearMm &&
+        top.nose_mm >= kRearNoseClearMm && top.sh_kgcm <= kRearTorqueKgcm && top.kn_kgcm <= kRearTorqueKgcm &&
+        top.tail_g > 10);
+  CHECK(whole.tripod_margin() >= kRearSideMm - 1 && whole.stop_margin() >= 0);
+  // the frames: up, the top held, down to SIT; every tripod frame trims the tail; the path rises to the top
+  CHECK(std::strcmp(t.frame_names[0], "look") == 0 && std::strcmp(t.frame_names[whole.top_frame()], "top") == 0 &&
+        std::strcmp(t.frame_names[t.n_frames - 1], "sit") == 0 && t.frames[whole.top_frame()].hold > 0);
+  for (int i = 5; i < whole.top_frame(); i++) {
+    CHECK(t.frames[i].flags & tricks::kFrameTailTrim);
+    CHECKF(t.track_a16[i] > t.track_a16[i - 1], "frame %d rises", i);
+    // a landing to a pose below it (or the settle), never up
+    CHECKF(t.land_to[i] > whole.top_frame() && t.track_a16[t.land_to[i]] < t.track_a16[i], "frame %d lands", i);
+  }
+  for (int i = 0; i < 5; i++) CHECK(t.land_to[i] == tricks::kNoLanding);
+  CHECK(t.pitch_max_a16 > t.track_a16[whole.top_frame()] && t.rate_max_a16 > 0 && t.roll_max_a16 > 0);
+  CHECK(t.watch_from == 3 && t.watch_until == t.n_frames - 1);
+  // a slice at a time: no call past its budget (and the rest() under way), the same trick
+  CHECK(sliced.ask(m, RearGoal()) == PlanState::Planning);
+  int passes = 0;
+  for (; passes < 1000 && sliced.state() == PlanState::Planning; passes++) {
+    begin_pass();
+    uint32_t before = work().rest_steps;
+    sliced.plan(m, slice_left());
+    CHECKF(work().rest_steps - before <= kPassRestSteps + kRestCallSteps, "pass %d: %u steps", passes,
+           (unsigned)(work().rest_steps - before));
+  }
+  CHECKF(sliced.state() == PlanState::Ready && passes > 3 && passes < 100, "%d passes", passes);
+  CHECK(tricks::trick_crc16(sliced.trick()) == tricks::trick_crc16(t));
+  // tempo 2: the same poses, each move at most half as long (and at least a tick)
+  CHECK(quick.build(m, [] { RearGoal g; g.tempo = 2; return g; }()));
+  uint32_t a = 0, b = 0;
+  tricks::total_ticks(t, tricks::kSpeedUnity, &a);
+  tricks::total_ticks(quick.trick(), tricks::kSpeedUnity, &b);
+  CHECKF(b * 2 <= a + t.n_frames * 2 && quick.top().pitch == top.pitch, "%u vs %u", b, a);
+  // the model with the centre of mass further forward: a lower top, still made (the checks decide it)
+  planner::BodyModel fwd = m;
+  fwd.com_dx_mm += 4;
+  static Rear lower;
+  CHECK(lower.build(fwd, RearGoal()) && lower.top().pitch < top.pitch);
+  // asked lower: no higher than asked
+  static Rear capped;
+  RearGoal g;
+  g.pitch_max = 30;
+  CHECK(capped.build(m, g) && capped.top().pitch <= 31);
+}
+
 int main() {
   test_clock_lifts_each_leg_once_a_cycle();
   test_every_gait_walks_inside_its_limits();
@@ -490,6 +551,7 @@ int main() {
   test_a_copy_solves_the_same_ticks();
   test_the_paw_wash();
   test_the_pop();
+  test_the_rear_up();
   test_the_heading_hold();
   test_the_trim_keeps_the_speed();
   test_the_odometry();

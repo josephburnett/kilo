@@ -19,17 +19,17 @@
 //   MARK "change ..." / "timing ..." / "stop ..." / "queued ..."
 //   MARK "result ..." "error ..." "end ok=.. reason=..", RUN END
 // A trick's (the trick player, polled):
-//   RUN BEGIN, MARK "trick id=N format=2 trick=NAME [stage=S of=N] tid=.. crc=.. frames=.. speed=.. mirror=..
+//   RUN BEGIN, MARK "trick id=N format=2 trick=NAME tid=.. crc=.. frames=.. speed=.. mirror=..
 //                    mind_build=.. body_build=.. battery_mv=.. mode=.. by=remote|other"
-//                    (the rear-up: S the stage allowed at the start, 1 from the remote, N when another
-//                    client plays it whole; N its stages)
+//                    (recordings before 2026-12-01: "stage=S of=N" after the name, the staged rear-up)
 //   MARK "frames dur=a,b,.. hold=x,y,.. loop=start,end,repeats"   each keyframe's ticks at 1x
+//   MARK "path names=a,b,.."  MARK "path predicted=p,q,.. band=B"   a move the model predicts the path of
+//                           (the rear-up, engine/rear.h): each frame's name, the TELEMETRY nose up it
+//                           predicts at the frame's end (tenths of a degree), the band the player holds
 //   MARK "play speed=.."    at the trick's start on the body: the keyframes' times count from here
 //   MARK "key ..."          a remote key while the run is open (which key stopped it)
-//   MARK "stage allowed=S reached=R of=N"   the rear-up from the remote: A2 allowed a higher stage, or a
-//                           stage's top was reached (R 0: none yet)
 //   MARK "end reason=DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED elapsed_ms=.. expected_ticks=..
-//                    battery_mv=.. mode=.. [stage=S of=N [reached=R]] why=..", RUN END
+//                    battery_mv=.. mode=.. why=..", RUN END
 // The self-measurement (C5 twice, measure/measure.h; docs/self-measurement.md): a run of kind TRICK (the
 // host protocol has walks and tricks; its label tells it apart), label "measure=self end=REASON":
 //   RUN BEGIN, MARK "measure id=N format=1 mind_build=.. body_build=.. script=1 tick0=.. ..."
@@ -94,9 +94,6 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void poll(const tricks::TrickPlayer& player);
   // The remote refused to start a trick (battery, USB power, the player busy).
   void trick_refused(const char* trick, const char* why);
-  // The rear-up's stages in the player's play `play` (remote::TrickNotes::trick_stage): the open run's
-  // label and a MARK, or kept for the run the play is about to open.
-  void trick_stage(uint32_t play, int allowed, int reached, int of);
   // A remote key's line: a MARK into the open runs (and remembered: a trick
   // started within 5 s of one is "by=remote").
   void key(const char* text);
@@ -167,10 +164,6 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
 
   uint32_t trick_play_ = 0;   // the player's play the trick run is for
   const char* trick_name_ = "";
-  // the open trick run's stages (of 0: not staged; reached -1: not known, the play not the remote's)
-  int stage_allowed_ = 0, stage_reached_ = -1, stage_of_ = 0;
-  uint32_t pending_play_ = 0;  // trick_stage() for a play whose run is not open yet
-  int pending_allowed_ = 0, pending_reached_ = 0, pending_of_ = 0;
   bool play_marked_ = false;
   engine::SolverStats last_ = {};
 };

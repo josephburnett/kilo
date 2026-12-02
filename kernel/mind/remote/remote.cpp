@@ -19,16 +19,8 @@ const double* speed_factors(const engine::Gait& p) {
 }
 
 namespace {
-constexpr uint64_t kTrickStopWaitUs = 2000000;  // a stopped trick's end (the body leaving the stream)
-constexpr uint64_t kStepLeadUs = 300000;  // a lower stage's hold: down this long before it ends without A1
-const char* const kStageTop[] = {"up", "mid", "top"};  // rear_up.py: each stage's top frame (its last guard)
-
-// The frame of stage k's top in trick t (its guard named so), -1 if none.
-int stage_frame(const tricks::Trick& t, int k) {
-  for (uint8_t i = 0; i < t.n_guards; i++)
-    if (str_eq(t.guards[i].name, kStageTop[k - 1])) return t.guards[i].frame;
-  return -1;
-}
+constexpr uint64_t kTrickStopWaitUs = 6000000;  // a stopped trick's end (the body leaving the stream; the rear-up lands the way it went up)
+constexpr uint64_t kRearPlanUs = 3000000;  // the rear-up made within this, or the key fails
 
 int iabs(int v) { return v < 0 ? -v : v; }
 
@@ -158,7 +150,6 @@ bool RemoteControl::perform(const Key& key, uint16_t arg) {
 
 void RemoteControl::poll() {
   step();
-  step_gate();
   while (phase_ == Phase::Idle && n_ > 0) {
     Pending p = q_[head_];
     head_ = (head_ + 1) % kQueue;
@@ -288,18 +279,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       return;
     case Kind::Trick:
       if (player_.busy()) {
-        uint64_t end = 0;
-        int k = step_at(&end);
-        if (k != 0 && k == step_allowed_ && k < step_max_) {  // the rear-up: on to the next stage
-          step_allowed_ = k + 1;
-          if (notes_ != nullptr) notes_->trick_stage(step_play_, step_allowed_, step_reached_, step_max_);
-          char what[96];
-          format(what, sizeof what, "rear_up: on to stage %d (of %d)", k + 1, step_max_);
-          step_note(what);
-          done(what, false);
-          return;
-        }
-        stop_trick();  // the toggle: a second press brings it down
+        stop_trick();  // the toggle: a second press brings it down (the rear-up: the way he went up)
         done("trick stopped: coming down", false);
         return;
       }
@@ -472,6 +452,20 @@ void RemoteControl::step() {
       if (now < deadline_) return;
       act();
       return;
+    case Phase::PlanRear: {  // the rear-up made a slice a pass (engine/work.h)
+      engine::PlanState s = rear_.plan(model_, engine::slice_left());
+      if (s == engine::PlanState::Planning && now < deadline_) return;
+      if (s != engine::PlanState::Ready) {
+        char what[128];
+        const char* why = s == engine::PlanState::Planning ? "not made in time" : rear_.why();
+        format(what, sizeof what, "rear_up failed: %s", why);
+        if (notes_ != nullptr) notes_->refused(key_->name, why);
+        done(what, true);
+        return;
+      }
+      play_rear();
+      return;
+    }
     case Phase::MeasureStand: {  // the second C5: standing, then the self-measurement once he is still
       if (now < measure_from_ + kMeasureSettleUs) return;
       const char* why = measure_ != nullptr ? measure_->start() : "no self-measurement";
@@ -489,14 +483,28 @@ void RemoteControl::step() {
 
 void RemoteControl::stop_trick() {
   uint8_t ticks = player_.stop_ticks();
-  if (step_trick_ != nullptr && player_.busy() && player_.trick() == step_trick_) {
-    char what[64];
-    format(what, sizeof what, "rear_up: coming down (stage %d allowed)", step_allowed_);
-    step_note(what);
-  }
-  step_trick_ = nullptr;
   player_.stop();
   settle_us_ = ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;  // the crossfade + 0.1 s
+}
+
+// The rear-up made: play it.
+void RemoteControl::play_rear() {
+  char what[128];
+  const char* why = "the player is busy";
+  const tricks::Trick& t = rear_.trick();
+  if (player_.start(t, false, tricks::kSpeedUnity, &why) == 0) {
+    format(what, sizeof what, "rear_up failed: %s", why);
+    if (notes_ != nullptr) notes_->refused(key_->name, why);
+    done(what, true);
+    return;
+  }
+  uint32_t ticks = 0;
+  tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
+  char top[12];
+  tricks::fmt_a16(top, rear_.trick().track_a16[rear_.top_frame()]);
+  format(what, sizeof what, "rear_up started: up to %s deg nose up (the model), %u s; any key brings him down",
+         top, (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
+  done(what, false);
 }
 
 void RemoteControl::start_trick() {
@@ -526,6 +534,18 @@ void RemoteControl::start_trick() {
     done(what, true);
     return;
   }
+  if (str_eq(key_->name, "rear_up")) {  // the engine's (engine/rear.h): made now, a slice a pass
+    engine::RearGoal g;
+    if (rear_.ask(model_, g) == engine::PlanState::Failed) {
+      format(what, sizeof what, "rear_up failed: %s", rear_.why());
+      if (notes_ != nullptr) notes_->refused(key_->name, rear_.why());
+      done(what, true);
+      return;
+    }
+    phase_ = Phase::PlanRear;
+    deadline_ = clock_.now_us() + kRearPlanUs;
+    return;
+  }
   const tricks::Trick* t = tricks::find_trick(key_->name);
   const char* why = "no such trick";
   if (t == nullptr || player_.start(*t, false, tricks::kSpeedUnity, &why) == 0) {
@@ -536,91 +556,9 @@ void RemoteControl::start_trick() {
   }
   uint32_t ticks = 0;
   tricks::total_ticks(*t, tricks::kSpeedUnity, &ticks);
-  int stages = (int)tricks::rear_up_stage(t->name);
-  step_trick_ = stages > 0 ? t : nullptr;
-  step_play_ = player_.result().play;
-  step_max_ = stages;
-  step_allowed_ = 1;
-  step_held_ = 0;
-  step_reached_ = 0;
-  if (stages > 0 && notes_ != nullptr) notes_->trick_stage(step_play_, step_allowed_, step_reached_, step_max_);
-  if (stages > 1) {
-    format(what, sizeof what, "trick %s started: up to stage 1 (A1 while he holds it: on, up to %d; B6 or C7 bring "
-           "him down)", key_->name, stages);
-    char line[64];
-    format(line, sizeof line, "rear_up: up to stage 1 (of %d)", stages);
-    step_note(line);
-  } else {
-    format(what, sizeof what, "trick %s started (%u s; A1 again, B6 or C7 bring it down)", key_->name,
-           (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
-  }
+  format(what, sizeof what, "trick %s started (%u s; again, B6 or C7 bring it down)", key_->name,
+         (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
   done(what, false);
-}
-
-void RemoteControl::step_note(const char* what) {
-  logf(log_, LogLevel::Info, "remote: %s", what);
-  if (notes_ != nullptr) notes_->trick_mark(what);
-}
-
-// The stage top (1..) the rear-up play is going up to or holding now, with when its hold ends (us on
-// the clock); 0 if none (another moment of the play, or not this play).
-int RemoteControl::step_at(uint64_t* hold_end_us) const {
-  if (step_trick_ == nullptr || !player_.playing() || player_.trick() != step_trick_ ||
-      player_.result().play != step_play_)
-    return 0;
-  const tricks::Trick& t = *step_trick_;
-  uint64_t now = clock_.now_us(), t0 = player_.played_at_us();
-  for (int k = 1; k <= step_max_; k++) {
-    int f = stage_frame(t, k);
-    if (f < 0) continue;
-    uint32_t start = 0;
-    for (int i = 0; i < f; i++) start += t.frames[i].dur + t.frames[i].hold;
-    uint64_t from = t0 + ticks_to_us(start);
-    uint64_t end = from + ticks_to_us(t.frames[f].dur + t.frames[f].hold);
-    if (now >= from && now < end) {
-      *hold_end_us = end;
-      return k;
-    }
-  }
-  return 0;
-}
-
-// Every pass: a lower stage's hold about to end without A1: down (stopped); a stage's top reached
-// or the play over: a line and a mark.
-void RemoteControl::step_gate() {
-  if (step_trick_ == nullptr) return;
-  if (!player_.busy() || player_.trick() != step_trick_ || player_.result().play != step_play_) {
-    const tricks::PlayResult& r = player_.result();
-    if (r.play == step_play_ && r.state == tricks::PlayState::Done) {
-      char what[80];
-      format(what, sizeof what, "rear_up: down (the trick ended %s, stage %d allowed)", tricks::done_reason_name(r.reason),
-             step_allowed_);
-      step_note(what);
-    }
-    step_trick_ = nullptr;
-    return;
-  }
-  uint64_t end = 0;
-  int k = step_at(&end);
-  if (k == 0) return;
-  if (k != step_held_) {
-    step_held_ = k;
-    if (k > step_reached_) {
-      step_reached_ = k;
-      if (notes_ != nullptr) notes_->trick_stage(step_play_, step_allowed_, step_reached_, step_max_);
-    }
-    char what[64];
-    format(what, sizeof what, "rear_up: stage %d (of %d)%s", k, step_max_,
-           k < step_max_ && step_allowed_ == k ? ": A1 to go on" : "");
-    step_note(what);
-  }
-  if (k < step_max_ && step_allowed_ == k && clock_.now_us() + kStepLeadUs >= end) {
-    char what[72];
-    format(what, sizeof what, "rear_up: held stage %d without A1: coming down", k);
-    step_note(what);
-    step_trick_ = nullptr;  // (stop_trick's own note would repeat it)
-    player_.stop();  // over the trick's stop_ticks, to SIT
-  }
 }
 
 bool RemoteControl::take_posture(const char* name) {

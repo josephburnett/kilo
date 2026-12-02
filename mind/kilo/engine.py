@@ -196,6 +196,55 @@ def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, 
     return info
 
 
+TRIPOD_KEYS = ("pitch", "hip_h", "foot_x", "com_x", "tail_x", "feet_g", "tail_g", "sh", "kn", "fwd", "back", "paw",
+               "nose", "tail_servo", "given")
+
+
+def _tripod(f: list[str], at: int) -> dict:
+    """The "pitch P hip_h H ..." statics engine-judge prints, from field ``at``."""
+    return {f[i]: float(f[i + 1]) for i in range(at, at + 2 * len(TRIPOD_KEYS), 2)}
+
+
+def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, paw: bool = True,
+         sets: dict | None = None, path: str | None = None):
+    """The engine's rear-up (kernel/mind/engine/rear.h) as a kilo.tricks.model.Trick, and what the engine
+    says of it: (trick, info) with info = {top: the top's tripod statics, top_frame, names, predicted (TELEMETRY
+    nose up at each frame's end), land (each frame's landing frame, None: the straight line to SIT),
+    margin, margin_at, tripod_margin, tripod_at, stop_margin, stop_drop, pawed, watch: {band, from,
+    pitch_max, rate_max, roll_max, tail_trim, tail_trim_max, stop_ticks}, poses: each frame's statics}.
+    ``sets``: the model changed for a study (com_dx, com_dz, tail_len, tail_droop)."""
+    from kilo.tricks.model import Posture, Trick
+
+    args = [binary(path), "--trick", "rear", "--tempo", str(tempo), "--look", str(int(look)), "--paw", str(int(paw))]
+    if pitch_max is not None:
+        args += ["--pitch-max", str(pitch_max)]
+    for k, v in (sets or {}).items():
+        args += ["--set", f"{k}={v}"]
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode != 0:
+        return None, {"why": r.stdout.strip()}
+    lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
+    h = lines[0]
+    info: dict = {"top_frame": int(h[3]), "top": _tripod(h, 4)}
+    rest = h[4 + 2 * len(TRIPOD_KEYS):]
+    info.update({"tripod_margin": float(rest[1]), "tripod_at": rest[3], "margin": float(rest[5]),
+                 "margin_at": rest[7], "stop_margin": float(rest[9]), "stop_at": rest[11],
+                 "stop_drop": float(rest[13]), "drop_at": rest[15], "pawed": rest[17] == "1"})
+    w = next(f for f in lines if f[0] == "watch")
+    info["watch"] = {"band": int(w[2]) / 16, "from": int(w[4]), "until": int(w[6]), "pitch_max": int(w[8]) / 16,
+                     "rate_max": int(w[10]) / 16, "roll_max": int(w[12]) / 16, "tail_trim": int(w[14]),
+                     "tail_trim_max": int(w[15]), "stop_ticks": int(w[17])}
+    poses = [f for f in lines if f[0] == "pose"]
+    info["names"] = [f[2] for f in poses]
+    info["predicted"] = [float(f[4]) for f in poses]
+    info["land"] = [None if int(f[6]) == 255 else int(f[6]) for f in poses]
+    info["poses"] = [_tripod(f, 7) for f in poses]
+    frames = _frames([f for f in lines if f[0] == "frame"])
+    t = Trick("rear_up", tuple(frames), end_posture=Posture.SIT, stop_ticks=info["watch"]["stop_ticks"],
+              roll_max=info["watch"]["roll_max"])
+    return t, info
+
+
 def _frames(lines):
     """The "frame dur hold flags a0..a10" lines engine-judge prints, as kilo.tricks.model Keyframes."""
     from kilo.tricks.model import CANONICAL, JOINT_SLOTS, Easing, Keyframe

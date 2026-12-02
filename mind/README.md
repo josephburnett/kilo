@@ -290,10 +290,13 @@ decision and any clamping or dropped data), `expected` roll/pitch, `loop`,
 flags, `end_posture` and one line per frame with joints by name
 (`head_pan`, `head_tilt`, `tail`, `lf_shoulder`, `rf_shoulder`,
 `rb_shoulder`, `lb_shoulder`, `lf_knee`, ...). `library.load()` accepts the
-Kilo name or the legacy token. The authored tricks (`rear_up` and its
-stages) are written by their design module (`python -m kilo.tricks.rear_up`,
-docs/rear-up-trick.md), which judges them in the compliant dynamic model
-`kilo.tricks.dynamics` (fitted to the recorded plays).
+Kilo name or the legacy token. The random mode's tricks are written by
+their design module (`python -m kilo.tricks.alive_set`). The rear-up is not
+in the library: the mind's engine makes it from the model
+(`kernel/mind/engine/rear.h`, docs/rear-up-trick.md); `kilo.engine.rear()`
+gets it from `engine-judge` and `mind/tests/test_engine_rear.py` judges it in
+the compliant dynamic model `kilo.tricks.dynamics` (fitted to the recorded
+plays).
 
 | Kilo name | legacy | kind | frames | loop (start, end, repeats) | end posture |
 |---|---|---|---|---|---|

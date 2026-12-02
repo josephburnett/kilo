@@ -20,8 +20,10 @@ import pytest
 from kilo import cli
 from kilo.logs import decode, flight, proto2, trickrec, walkrec
 from kilo.protocol import kilo_protocol as P
+from pathlib import Path
+
 from kilo.tricks import library
-from kilo.tricks.model import phase_ticks
+from kilo.tricks.model import Trick, phase_ticks
 from test_hostlink import FakeMind
 from test_walks import synthetic
 
@@ -96,15 +98,26 @@ def event(t_us: int, code: int, arg: int = 0) -> tuple[int, int, bytes]:
 
 # ---- a trick run: rear_up_2, tipping over backwards at "rise" --------------------------
 # (as protocol 2 recorded it: TRICK_PLAY, mode TRICK, the body's keyframe in
-# TELEMETRY's trick_frame byte, now `limited`: kilo.logs.proto2)
+# TELEMETRY's trick_frame byte, now `limited`: kilo.logs.proto2). The staged rear-up's tricks are no
+# longer in the library (the engine makes the rear-up since 2026-12-01): their definitions as played are
+# fixtures, and the run carries its own prediction as the mind's `path` MARKs do now.
+FIXTURES = Path(__file__).parent / "fixtures"
+OLD_TRICKS = {"rear_up_2": lambda: json.loads((FIXTURES / "trick_rear_up_2_2026_11_22.json").read_text()),
+              "rear_up": lambda: json.loads((FIXTURES / "rear_up_2026_12_01_b20.json").read_text())["trick"]}
+
+
+def old_trick(name: str) -> Trick:
+    return Trick.from_dict(OLD_TRICKS[name]()) if name in OLD_TRICKS else library.load(name)
+
 
 def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None = "rise", end: str = "FELL",
-                  key: str | None = None, crc: str | None = None) -> tuple[list, float]:
-    t = library.load(name)
+                  key: str | None = None, crc: str | None = None, path: bool = True) -> tuple[list, float]:
+    t = old_trick(name)
     src = t.source
     durs = [f.dur for f in t.frames]
     holds = [f.hold for f in t.frames]
-    names, pred = src["keyframes"], src["predicted_pitch_deg"]
+    names = list(src.get("keyframes") or [])
+    pred = list(src.get("predicted_pitch_deg") or [0.0] * len(durs))
     out = []
     begin = T0 + 2_000_000
     play = begin + 300_000
@@ -117,6 +130,9 @@ def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None =
                            f"by=remote"))
     out.append(mark(begin + 10, "frames dur=" + ",".join(map(str, durs)) + " hold=" + ",".join(map(str, holds))
                     + f" loop=0,0,0"))
+    if path:
+        out.append(mark(begin + 11, "path names=" + ",".join(names)))
+        out.append(mark(begin + 12, "path predicted=" + ",".join(str(int(round(v * 10))) for v in pred) + " band=100"))
     out.append(mark(play, "play speed=64"))
     # the keyframes' times and the prediction (as trickrec computes it, independently here)
     starts, tt = [], 0
@@ -233,8 +249,8 @@ def test_trick_tip_over_is_found_at_its_keyframe():
     # before the tip the measurement follows the design: the errors are small
     for n in ("look", "crouch", "back", "paw_l", "paws", "up"):
         assert kf[n]["reached"] and abs(kf[n]["max_err_deg"]) < 0.5, (n, kf[n])
-    src = library.load("rear_up_2").source
-    assert kf["up"]["pred_end_deg"] == src["predicted_pitch_deg"][src["keyframes"].index("up")]
+    src = old_trick("rear_up_2").source
+    assert kf["up"]["pred_end_deg"] == pytest.approx(src["predicted_pitch_deg"][src["keyframes"].index("up")], abs=0.05)
     tip = a["tip_over"]
     assert tip is not None and tip["keyframe_name"] == "rise" and tip["axis"] == "pitch"
     assert tip["direction"].startswith("back")
@@ -264,10 +280,11 @@ def test_trick_without_a_tip_and_stopped_by_a_key(tmp_path):
 
 
 def test_an_old_recording_is_not_read_against_a_new_design():
-    """A run of a trick whose library entry has changed since (its CRC in
-    the run's `trick` MARK is not the library's: a new design): the
-    keyframes are numbered, nothing is predicted, and the analysis says why."""
-    recs, _ = trick_records(name="rear_up", run_id=5, tip_at=None, end="STOPPED", crc="beef")
+    """A run of a library trick whose entry has changed since (its CRC in
+    the run's `trick` MARK is not the library's: a new design), and no
+    prediction of its own: the keyframes are numbered, nothing is
+    predicted, and the analysis says why."""
+    recs, _ = trick_records(name="hi", run_id=5, tip_at=None, end="STOPPED", crc="beef", path=False)
     s = flight.parse_blocks(blocks(recs))
     a = trickrec.analyze(trickrec.trick_run(s, s.run(5)))
     assert not a["has_prediction"] and "not the trick this run played (CRC beef" in a["source_note"]

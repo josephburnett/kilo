@@ -7,20 +7,85 @@ prints the per-keyframe table (section 6 of the procedure).
 
 ## YYYY-MM-DD, run N
 
-Build (mind kernel, with `KILO_REAR_UP=1`, `2` or `3`): ...   Battery at the start: ... mV
-Right hind shoulder re-seated, `kilo cal show` joint 10: ...  (needs +7 to +25)
+Build (mind kernel, with `KILO_REAR_UP=1`): ...   Battery at the start: ... mV
 Floor: ...   Foam or cardboard over the Pi: yes / no   Tail straight back in stand: yes / no
+Video: from his left side / from behind / both
 
-| Keyframe | Pitch from `kilo log trick` (model) | What you saw |
+| Step | Nose up from `kilo log trick` (model) | What you saw |
 |---|---|---|
-| look, crouch | (-1.9, -1.8) | head up first? hind knees folded, a short pause? |
-| back (guard) | (+7) | rocked back onto his rear? hind feet stayed put? |
-| paw_l, paws (guard) | (+7, +6) | left paw first, then the right? |
-| up (guard) | (+23) | hips up, sitting on the hind feet and the tail tip, still? leaning to a side? |
-| settle, drop, sit | (+11, +6, +27) | sat back, paws down, sat? |
-| stopped by a guard? which, and the log line | | |
+| look, crouch, back | (-2, -3, +11) | rocked back onto his rear, tail on the floor? |
+| paw_l, paws | (+11) | left paw first, then the right? |
+| rise1-3 | (+17, +26, +35) | hips rising smoothly, no stop? tail tip sliding forward? |
+| top, look, paw | (+44) | held? legs sinking? head turned? the bat? |
+| down, settle, drop, sit | (+35 ... +11, +26) | smooth, forward? |
+| stopped? the log line (`off the path`, `roll`, `nose rising`, `landing`) | | |
 
 Anything else:
+
+## 2026-12-01: why he sank on boot 20, the model against it, and the continuous rear-up (simulated)
+
+The rear-up is now one continuous move made by the engine (docs/rear-up-trick.md). Before designing it I
+replayed boot 20's stage 1 through the model and worked out the sink. Recordings: plays 1 and 3
+(`run-b20-219s-trick-13.krec`, `run-b20-248s-trick-15.krec`; play 2's recording has no play mark to time
+it by), kept as numbers in `mind/tests/fixtures/rear_up_2026_12_01_b20.json`; checked in
+`mind/tests/test_engine_rear.py`.
+
+### The sink: the hind legs folded back (inferred from the recording and the geometry)
+
+Recorded: nothing was commanded between the start of the "up" hold (3.0 s) and the guard's stop (4.9 s);
+the nose sank at a steady 15-21 deg/s from 3.45 s and stopped at +12.1, the pitch he had sat at on his
+folded hind legs before "up" (+10.8 to +11.0), the same each play. Each candidate against that:
+
+- **The tail giving way** (turning aside under the floor's push): the tip would rise toward the body, the
+  rear would come down, and the nose would go **up**, not down. Ruled out. (At servo 0 the push goes
+  through the tail servo's shaft: [model.tail].)
+- **The front paws coming down**: they were held tucked, 76 mm above the floor by the model at "up". A
+  forward tip about the hind feet (the centre of mass ahead of them) is an inverted pendulum: it speeds up,
+  it does not sink at a steady rate, and in the trick dynamics with the centre of mass 22 mm or more
+  further forward it ends nose **down** at -27 on the front knees, not at +12. Ruled out.
+- **The hind feet sliding**: with the feet and the tail tip on the floor and the joints held, the body
+  cannot change its pitch by sliding (the two contacts are a fixed distance apart on one rigid body).
+  Ruled out.
+- **The hind legs folding**: with the tail tip on the floor, the hips coming down turns the body nose
+  down about the tail tip; folded back to the sitting pose, the pitch is the sitting pitch, +12. A servo
+  forced backward slowly turns at a steady rate. **This fits everything.** Why they let go is not known:
+  by the model they carried less on the tripod (each hind shoulder 1.27 kg cm) than sitting back with the
+  paws up (1.43), which they held; what was different is that they had been working that hard for about
+  2.5 s. A servo's own overload protection letting go after a time is a guess; nothing measured it.
+
+### The model against the recording (simulation against measured)
+
+| | recorded (plays 1, 3) | the engine's tripod with the legs' give | the trick dynamics |
+|---|---|---|---|
+| sitting back, paws up (2.44 s) | +10.9, +10.8 | +11.1 (the rest finder: tail tip and rear corners both within a degree of the floor) | +5.8 |
+| on the tripod (3.2 s) | +20.6, +20.3 | +22.9 | +22.6 |
+| after the sink (4.5 s) | +12.2, +12.1 | (not modelled) | +22.6 |
+| roll on the tripod (3.3 s) | +3.6, +1.6 | level (+0.5) | +0.5; the left hind leg 1.5x / right 0.5x soft: +13.9 |
+
+So the engine's own tripod model predicts the sitting-back pitch within a degree and the tripod within
+2.6, better than the trick dynamics at the first; nothing predicts the sink. The soft-left-leg values are
+rejected by the roll (as the section below says).
+
+### The continuous rear-up on the model (simulation only)
+
+Made by `engine-judge --trick rear`: the top at 48.0 degrees body pitch (TELEMETRY +43.6 predicted with
+the legs' give, +43.1 in the trick dynamics), the front paws 148 mm and the muzzle 193 mm above the floor,
+the centre of mass 12 mm behind the hind feet and 110 mm ahead of the tail tip, the tail carrying 35 g;
+each hind shoulder 0.97 kg cm at the top (1.30 at the first rise pose, 1.43 sitting back, the most). The
+top is set by the legs' reach (the hind knees at least 25 degrees bent); higher pitches are refused for
+that (`engine-judge --trick rear --explain`). The thinnest margin on the tripod is 11.8 mm, at the second
+rise pose (the side of the triangle, the rest finder).
+
+In the trick dynamics (the servos' lag, the legs' give, friction, the tail tip as a contact), fitted case
+and every corner of what the recordings allow (21 cases): no fall; the roll at most 7.0 degrees (the
+centre of mass 3 mm right with softer legs), under the 9-degree guard; at the top on exactly the hind
+feet and the tail tip. The path the model predicts against the dynamics: within 10 degrees everywhere it
+is watched (so the path watch would not stop him), the largest gaps 3.1 to 7.3 degrees by case, all of
+them where he sits back with the paws up: the dynamics put him 5 degrees lower there than the prediction
+(the recording agrees with the prediction, not with the dynamics). The top in the dynamics: +41.8 to +44.4
+over the cases (predicted +43.6), the tail carrying 16 to 55 g. The final sit is not watched (it is quicker
+than the watch's lag; in the dynamics it ran 8 degrees ahead of the prediction). A stop on the tripod lands the planned way
+and he ends sitting (from rise2, the top, the bat, down2); a stop before it sits him straight down.
 
 ## 2026-12-01, boot 20: stage 1 three times, no tip, but he does not stay up
 

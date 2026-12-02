@@ -143,14 +143,14 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--rear-up[=N]] [--intent] [--record-mb N] [--record-save] [--light-sleep]\n"
+          "                      [--balance KP] [--rear-up] [--intent] [--record-mb N] [--record-save] [--light-sleep]\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
           "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 64)\n"
           "  --record-save  save it to --card DIR/kilorec at safe moments from the start (else REC_SAVE)\n"
-          "  --rear-up[=N]  the remote's A1 starts the rear_up trick at stage N (1 rear_up, the default,\n"
-          "                 2 rear_up_2, 3 rear_up_3; off: A1 does nothing; KILO_REAR_UP on the Pi)\n"
+          "  --rear-up      the remote's A1 plays the rear-up (engine/rear.h; off: A1 does nothing;\n"
+          "                 KILO_REAR_UP=1 on the Pi)\n"
           "  --intent       stand, sit and rest are intents: the state estimate and the moves planned from the\n"
           "                 body model (docs/intent.md; KILO_INTENT on the Pi)\n"
           "  --righting     the righting experiment: B1 rights him from a side or his back\n"
@@ -225,10 +225,6 @@ int main(int argc, char** argv) {
       cfg.righting = true;
     } else if (strcmp(argv[i], "--rear-up") == 0) {
       cfg.rear_up_key = 1;
-    } else if (strncmp(argv[i], "--rear-up=", 10) == 0) {
-      const char* v = argv[i] + 10;
-      if (v[0] < '1' || v[0] > '3' || v[1] != '\0') return usage();
-      cfg.rear_up_key = (uint8_t)(v[0] - '0');
     } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();

@@ -23,10 +23,10 @@ import pytest
 from kilo.behaviour import personality as pers
 from kilo.tricks import alive_set as A
 from kilo.tricks import legacy, library
-from kilo.tricks import rear_up as RU
+from kilo.tricks import dynamics as D
 from kilo.tricks.model import CANONICAL, JOINT_IDS, JOINT_NAMES, TICK_MS, Keyframe, Posture
 
-GEOMETRIES = {"as designed": RU.DESIGN, "as recorded": RU.AS_RECORDED}
+GEOMETRIES = {"as designed": D.DESIGN, "as recorded": D.AS_RECORDED}
 CASES = A.cases()  # the stretch and the standing face wash are the engine's: test_engine_tricks.py
 
 
@@ -82,7 +82,7 @@ def test_timed_as_the_original_plays_it(trick, base):
 @pytest.mark.parametrize("trick,base", CASES)
 def test_the_head_keeps_clear_of_the_front_legs(trick, base):
     """The head never within HEAD_CLEAR_MM of a front leg, whichever way a positive pan turns."""
-    c = A.check(library.load(A.name_of(trick, base)), base, RU.DESIGN)
+    c = A.check(library.load(A.name_of(trick, base)), base, D.DESIGN)
     assert c.head >= A.HEAD_CLEAR_MM, c.head_where
 
 
@@ -91,9 +91,9 @@ def test_the_original_paw_lick_bumps_the_head():
     t = A.build("wash_face", "sit")
     orig = replace(t, frames=tuple(replace(f, angles=A._clamped(legacy.parse_file()["wsf"].angles(row)))
                                if row is not None else f for f, row in zip(t.frames, _rows("wash_face"))))
-    c = A.check(orig, "sit", RU.DESIGN)
+    c = A.check(orig, "sit", D.DESIGN)
     assert c.head < 3.0 and "the head within" in " ".join(c.problems())  # 2.1 mm on the 2026-11-22 model
-    assert A.check(t, "sit", RU.DESIGN).head >= 11.5
+    assert A.check(t, "sit", D.DESIGN).head >= 11.5
 
 
 def _rows(trick):
@@ -113,12 +113,12 @@ def test_the_dropped_ones_fail_the_model_or_are_no_cat_moves():
     assert set(A.DROPPED).isdisjoint(A.SET)
     assert {"butt_up", "scratch"} <= set(A.DROPPED)
     # butt_up: the asymmetric front shoulders put him on three feet, rolled
-    c = A.check(A.build("butt_up", "stand"), "stand", RU.AS_RECORDED)
+    c = A.check(A.build("butt_up", "stand"), "stand", D.AS_RECORDED)
     assert c.roll > 15 and "lb_foot" in c.contacts
-    rest = A.check(A.build("butt_up", "stand"), "stand", RU.DESIGN)
+    rest = A.check(A.build("butt_up", "stand"), "stand", D.DESIGN)
     assert rest.roll > 15
     # scratch: the hind leg coming up tips him over the sitting moves' bound, as recorded
-    assert any("topples" in p for p in A.check(A.build("scratch", "sit"), "sit", RU.AS_RECORDED).problems())
+    assert any("topples" in p for p in A.check(A.build("scratch", "sit"), "sit", D.AS_RECORDED).problems())
 
 
 def test_the_personality_names_the_set():

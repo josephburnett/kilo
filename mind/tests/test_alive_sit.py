@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from kilo.tricks import rear_up as RU
+from kilo.tricks import dynamics as D
 from kilo.tricks import stance as T
 
 SRC = Path(__file__).resolve().parents[2] / "kernel" / "mind" / "behaviour" / "alive.cpp"
@@ -116,7 +116,7 @@ def _worst(g3, mv, a, mirror):
 
 @pytest.mark.parametrize("mv,a,mirror", list(cases()))
 def test_statically_stable_on_kilo_as_designed(mv, a, mirror):
-    margin, roll, drop, allowed = _worst(RU.DESIGN, mv, a, mirror)
+    margin, roll, drop, allowed = _worst(D.DESIGN, mv, a, mirror)
     assert allowed, "rests on something but the feet, the tail or the bottom"
     assert margin >= MARGIN_MM and roll <= ROLL_MAX_DEG and drop <= DROP_MAX_MM, (margin, roll, drop)
 
@@ -125,8 +125,8 @@ def test_statically_stable_on_kilo_as_designed(mv, a, mirror):
 def test_no_worse_than_sit_on_kilo_as_recorded(mv, a, mirror):
     """The right hind shoulder as recorded stops at -57 deg: SIT itself stands on three feet and
     rocks onto the fourth (rear_up.AS_RECORDED). The moves may rock it the same way, no further."""
-    margin, roll, drop, allowed = _worst(RU.AS_RECORDED, mv, a, mirror)
-    sit_rest = T.rest(RU.AS_RECORDED, sit())
+    margin, roll, drop, allowed = _worst(D.AS_RECORDED, mv, a, mirror)
+    sit_rest = T.rest(D.AS_RECORDED, sit())
     assert allowed and margin >= 0.0 and drop <= DROP_MAX_MM, (margin, roll, drop)
     assert roll <= max(ROLL_MAX_DEG, abs(sit_rest.roll) + 6.0), roll
 

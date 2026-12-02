@@ -26,7 +26,7 @@ def skills():
 
 @pytest.fixture(scope="module")
 def lib():
-    """The first-version (legacy) tricks; the authored ones are in test_rear_up.py."""
+    """The first-version (legacy) tricks."""
     return {n: library.load(n) for n in library.FIRST_VERSION}
 
 

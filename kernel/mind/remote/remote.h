@@ -86,28 +86,24 @@
 //   the walking keys; docs/distance-guard.md).
 // - A1 rear up (Kind::Trick, docs/rear-up-trick.md; A2 until 2026-11-22, B2
 //   until 2026-11-17), only with the rear-up key switched on (keys.h
-//   set_rear_up_key, KILO_REAR_UP=1|2|3: the highest stage allowed; off, A1
-//   is a row 1-3 key and never reaches perform()): not playing a trick, stop a walk, then
-//   start the stage's trick (rear_up, rear_up_2 or rear_up_3: the highest
-//   allowed; the key is done once its play starts). Kilo goes up to stage
-//   1 and holds it: in rear_up_2 and rear_up_3 the lower stages' tops hold
-//   4 s (rear_up.py STEP_HOLD). A1 while he goes up to or holds such a top
-//   takes him on to the next stage (up to the build's); without it, the
-//   remote stops the trick kStepLeadUs before that hold ends and he comes
-//   down to SIT (step_gate()). The trick's own guards (pitch and roll at
-//   every guarded hold, each stage's top among them) still stop it when
-//   the body is not where the model says. A1 at any other moment, B6 and
-//   C7 bring him down (its end posture over the trick's stop_ticks). Each stage
-//   reached, gone on from or left is a log line and a mark in the trick's
-//   flight-recorder run. Refused below kTrickMinMv at rest (the highest
-//   reading of the last 20 s, TrickNotes::rested_mv: a walk just stopped
-//   sags the reading for a moment) or on USB power (NO_BATTERY), so that
-//   the body's low-battery reflex does not take Kilo to REST half way up.
+//   set_rear_up_key, KILO_REAR_UP=1; off, A1 is a row 1-3 key and never
+//   reaches perform()): not playing a trick, stop a walk, then make the
+//   rear-up from the model (engine/rear.h, a slice a loop pass:
+//   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
+//   up onto the hind feet and the tail, a hold at the top, and down to SIT.
+//   The key is done once its play starts. A1 again, any key that moves him
+//   (B6, A7, a walk) and C7 stop it: on the tripod he comes down the way he
+//   went up (the trick's landing, tricks/model.h land_to), before that the
+//   straight line to SIT. The trick's own watch (the predicted path, the
+//   roll, the nose's rate) stops it the same way. Refused below kTrickMinMv
+//   at rest (the highest reading of the last 20 s, TrickNotes::rested_mv: a
+//   walk just stopped sags the reading for a moment) or on USB power
+//   (NO_BATTERY), so that the body's low-battery reflex does not take Kilo
+//   to REST half way up.
 // - Stopping a trick (A1, the posture keys, a walk from standing, C7) sends
-//   its end posture over the trick's stop_ticks (rear_up: 1.5 s to SIT, the
-//   higher stages 2 and 2.5 s, not the body's 0.2 s); a key that then
-//   takes a posture or walks waits for
-//   that crossfade first (Phase::Settle).
+//   its end posture over the trick's stop_ticks (or plays its landing, the
+//   rear-up's way down), not the body's 0.2 s; a key that then takes a
+//   posture or walks waits for that first (Phase::StopTrick, Settle).
 // - B2 meows (Kind::Sound): the Mind asks its sound player (sound/player.h)
 //   and never calls perform() for it.
 // - B1 Kind::Righting, docs/righting.md: the righting experiment
@@ -123,6 +119,7 @@
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
 #include "link/serial_link.h"
+#include "engine/rear.h"
 #include "engine/walker.h"
 #include "remote/keys.h"
 #include "tricks/player.h"
@@ -212,11 +209,6 @@ class RightingHook {
 class TrickNotes {
  public:
   virtual void refused(const char* /*trick*/, const char* /*why*/) {}
-  // A line into the trick's run (the rear-up's stages).
-  virtual void trick_mark(const char* /*line*/) {}
-  // The rear-up's stages in the player's play `play`: the highest stage allowed so far (1 at the
-  // start, A1 raises it), the highest whose top was reached (0: none yet), of `of` (the run's label).
-  virtual void trick_stage(uint32_t /*play*/, int /*allowed*/, int /*reached*/, int /*of*/) {}
   // The battery at rest (power/battery.h RestedBattery), false if none: the trick's refusal.
   virtual bool rested_mv(uint16_t* /*mv*/) { return false; }
 
@@ -269,7 +261,7 @@ class RemoteControl {
   double speed_mm_s() const;
 
  private:
-  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand };
+  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand, PlanRear };
   void stop_trick();  // the end posture over the trick's stop_ticks; settle_us_ for Phase::Settle
   void start_trick();
   int mode() const;
@@ -293,10 +285,7 @@ class RemoteControl {
   void steer_text(char* buf, uint32_t cap) const;
   engine::WalkGoal walk_goal() const;
   void stop_then_act(uint64_t now);
-  // The rear-up's stages (above): the stage top the play is going up to or holding (1..), 0 none.
-  int step_at(uint64_t* hold_end_us) const;
-  void step_gate();
-  void step_note(const char* what);
+  void play_rear();
 
   SerialLink& link_;
   engine::Walker& walker_;
@@ -311,10 +300,9 @@ class RemoteControl {
   int steer_ = 0;
   bool walking_ = false;  // the remote started the walker's walk
   bool frozen_ = false;
-  // the rear-up's stages: the play, its highest stage, the stage A1 allows now
-  const tricks::Trick* step_trick_ = nullptr;
-  uint32_t step_play_ = 0;
-  int step_max_ = 0, step_allowed_ = 0, step_held_ = 0, step_reached_ = 0;
+  // A1's rear-up (engine/rear.h), made from the model each time
+  planner::BodyModel model_;
+  engine::Rear rear_;
 
   struct Pending {
     const Key* key;

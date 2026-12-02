@@ -7,9 +7,12 @@ OUT.png]`` prints it again (``kilo log run FILE`` picks walk or trick).
 
 What the mind records for a trick (protocol/spec.toml [host] "The flight
 recorder"): RUN begin/end around it, the MARK lines ``trick`` (which trick,
-its id and CRC, the stage for rear_up, the battery and the body's mode at
-the start, who started it), ``stage`` (the rear-up from the remote: A1
-allowed a higher stage, or a stage's top was reached), ``frames`` (each keyframe's move and hold in
+its id and CRC, the battery and the body's mode at the start, who started
+it; recordings before 2026-12-01: the staged rear-up's stage), ``stage``
+(those recordings: A1 allowed a higher stage, or a stage's top was
+reached), ``path`` (a move the mind's engine made from the model, the
+rear-up: each frame's name and the TELEMETRY nose up predicted at its end),
+``frames`` (each keyframe's move and hold in
 ticks of 20 ms at 1x), ``play`` (the moment keyframe 0 starts: in
 protocol 2 recordings the body's ACK of TRICK_PLAY), ``key`` (each remote key that came
 while it ran, with what the remote did), ``end`` (DONE, STOPPED,
@@ -18,9 +21,9 @@ why); and every TELEMETRY (pitch, roll, their rates, the battery, the
 mode; in protocol 2 recordings the keyframe the body said it played) and every other frame and log line,
 from 2 s before to 2 s after.
 
-The prediction: the trick's design exports the model's pitch at the end of
-each keyframe's move (``source.predicted_pitch_deg`` in the trick's library
-JSON, kilo.tricks.rear_up). Between keyframes it is interpolated with the
+The prediction: the model's pitch at the end of each keyframe's move, from
+the run's own ``path`` MARK (the engine's rear-up, kernel/mind/engine/rear.h)
+or the trick's library JSON (``source.predicted_pitch_deg``). Between keyframes it is interpolated with the
 keyframe player's cosine easing over the move, and held over the hold;
 before keyframe 0 it is the start posture's (STAND: 0). Pitch here is NOSE
 UP + (the design's convention; TELEMETRY's own pitch is nose DOWN +, so
@@ -83,6 +86,7 @@ class TrickRun:
     end_us: int | None = None
     keys: list[tuple[int, str]] = field(default_factory=list)  # (t_us, text)
     stages: dict[str, str] = field(default_factory=dict)  # the last `stage` MARK
+    path: dict[str, str] = field(default_factory=dict)    # the `path` MARKs (names, predicted, band)
     telemetry: list[tuple[int, Any]] = field(default_factory=list)
     lo_us: int = 0        # the span's start (CSV times count from it)
 
@@ -145,6 +149,8 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
             tr.keys.append((m.t_us, m.fields.get("text", "")))
         elif m.word == "stage":
             tr.stages = m.fields
+        elif m.word == "path":
+            tr.path.update(m.fields)
     if not tr.keys:  # an older mind: the remote's log lines
         tr.keys = [(g.t_us, g.text) for g in part.logs if begin <= g.t_us <= end and g.text.startswith("remote ")]
     tr.telemetry = part.telemetry()
@@ -175,11 +181,25 @@ def library_source(name: str, crc: str | None = None) -> dict[str, Any]:
     return dict(t.source)
 
 
+def path_source(tr: TrickRun) -> dict[str, Any]:
+    """The run's own prediction (its ``path`` MARKs: the engine's rear-up), as a library source."""
+    if "predicted" not in tr.path:
+        return {}
+    names = [n for n in tr.path.get("names", "").split(",") if n]
+    return {"keyframes": names, "predicted_pitch_deg": [v / 10 for v in _ints(tr.path["predicted"])],
+            "band_deg": int(tr.path.get("band", "0") or 0) / 10}
+
+
+def source_of(tr: TrickRun) -> dict[str, Any]:
+    """Where the run's prediction comes from: its own path, else the library."""
+    return path_source(tr) or library_source(tr.name, tr.start.get("crc"))
+
+
 def keyframes(tr: TrickRun, source: dict[str, Any] | None = None) -> list[Keyframe]:
     """The keyframes in play order with their times from the play (a move
     of phase_ticks(dur) then a hold of phase_ticks(hold), at the run's
     speed)."""
-    src = library_source(tr.name, tr.start.get("crc")) if source is None else source
+    src = source_of(tr) if source is None else source
     durs, holds = _ints(tr.frames_mark.get("dur")), _ints(tr.frames_mark.get("hold"))
     if not durs:
         return []
@@ -277,7 +297,7 @@ def _onset(rs: list[dict[str, Any]], threshold: float, hold_s: float) -> dict[st
 
 def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: float = THRESHOLD_DEG,
             onset_s: float = ONSET_S) -> dict[str, Any]:
-    src = library_source(tr.name, tr.start.get("crc")) if source is None else source
+    src = source_of(tr) if source is None else source
     kfs = keyframes(tr, src)
     rs = rows(tr, src)
     out: dict[str, Any] = {

@@ -281,13 +281,11 @@ void test_trick_runs() {
   r.start();
   r.run_ms(500);
   record::Recorder& rec = r.mind.recorder();
-  // 1. A1: rear_up plays and ends DONE
+  // 1. A1: the rear-up (made by the engine a slice a pass) plays and ends DONE
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.run_ms(200);
   CHECK(r.mind.player().playing() && rec.in_run());
-  r.body.pitch = -7 * 16;  // nose up 7: on his rear, inside the guards at back and paws (the next decides at 5 s)
-  r.run_ms(3000);
-  r.body.pitch = 0;
+  r.run_ms(400);  // still in the look and the crouch: the path watch starts when the paws fold
   r.body.skip_ticks(1000);  // the rest of the trick at once: its last key reached
   r.run_ms(100);
   CHECK(!rec.in_run() && r.mind.player().result().state == tricks::PlayState::Done);
@@ -296,15 +294,15 @@ void test_trick_runs() {
   CHECK(run != nullptr && run->kind == KILO_RUN_KIND_TRICK && (run->flags & KILO_WALK_FLAGS_TRICK) &&
         (run->flags & KILO_WALK_FLAGS_STREAMED) && (run->flags & KILO_WALK_FLAGS_ENDED_OK) &&
         !(run->flags & KILO_WALK_FLAGS_RECORDING));
-  CHECKF(std::string(run->text, run->text_len) == "trick=rear_up stage=1 of=1 end=DONE", "%.*s", (int)run->text_len,
+  CHECKF(std::string(run->text, run->text_len) == "trick=rear_up end=DONE", "%.*s", (int)run->text_len,
          run->text);
   std::vector<Rec> rs = r.records();
   const Rec* t = mark(rs, "trick");
-  CHECKF(t != nullptr && t->payload.find("trick id=1 format=2 trick=rear_up stage=1 of=1 tid=") == 0 &&
+  CHECKF(t != nullptr && t->payload.find("trick id=1 format=2 trick=rear_up tid=") == 0 &&
              t->payload.find(" battery_mv=8000 mode=") != std::string::npos && t->payload.find(" by=remote") != std::string::npos,
          "%s", t ? t->payload.c_str() : "none");
   const Rec* fr = mark(rs, "frames");
-  const tricks::Trick* trick = tricks::find_trick("rear_up");
+  const tricks::Trick* trick = r.mind.player().trick();  // the engine's
   CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0 &&
         fr->payload.find(" loop=") != std::string::npos);
   const Rec* play = mark(rs, "play");
@@ -318,7 +316,7 @@ void test_trick_runs() {
   for (const Rec& x : rs)
     if (x.kind == KILO_WALK_RECORD_RX && (uint8_t)x.payload[0] == KILO_MSG_TELEMETRY && x.t_us >= play->t_us && x.t_us <= end->t_us)
       tel_in++;
-  CHECKF(tel_in >= 150, "%zu TELEMETRY during the play", tel_in);
+  CHECKF(tel_in >= 15, "%zu TELEMETRY during the play", tel_in);
 
   // 2. A1 again, then B6: stopped by B6, the key marked in the run
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
@@ -369,27 +367,14 @@ void stats_lines(Mind& m) {
   logf(s, LogLevel::Info, "loop 890/s: period max 1500 mean 1123 us, work max 300 mean 40 us, mind.poll max 280 mean 25 us; 0 clients");
 }
 
-// The rear-up's stages from the remote (KILO_REAR_UP=3: A1 plays rear_up_3, which holds stage 1's and
-// stage 2's tops for 4 s each): without A1 in a hold he comes down from it; A1 in the hold goes on;
-// each stage a line and a mark in the trick's run, and the run's label and its end MARK say the highest
-// stage allowed (not the build's three): "trick=rear_up_3 stage=1 of=3". The battery at rest decides
-// the refusal: a sag right after a walk does not refuse it.
-void test_rear_up_stages() {
+// The rear-up from the remote (KILO_REAR_UP=1, engine/rear.h): its run is labelled "trick=rear_up" and
+// carries the path the model predicts (MARKs "path names=..", "path predicted=.. band=.."), which the
+// laptop's analysis reads against the measured pitch. The battery at rest decides the refusal: a sag
+// right after a walk does not refuse it.
+void test_rear_up_run() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.rear_up_key = 3;
-  const tricks::Trick* t = tricks::find_trick("rear_up_3");
-  CHECK(t != nullptr);
-  auto frame_of = [&](const char* name) {
-    for (uint8_t i = 0; i < t->n_guards; i++)
-      if (std::strcmp(t->guards[i].name, name) == 0) return (int)t->guards[i].frame;
-    return -1;
-  };
-  auto ends_at_ms = [&](int f) {  // the frame's hold ends this long after the trick's start
-    uint32_t ticks = 0;
-    for (int i = 0; i <= f; i++) ticks += t->frames[i].dur + t->frames[i].hold;
-    return ticks * KILO_TICK_MS;
-  };
+  cfg.rear_up_key = 1;
   auto has_mark = [](const std::vector<Rec>& rs, const char* text) {
     for (const Rec& x : rs)
       if (x.kind == KILO_WALK_RECORD_MARK && x.payload.find(text) != std::string::npos) return true;
@@ -399,95 +384,25 @@ void test_rear_up_stages() {
     const record::Run* x = r.mind.recorder().find(r.mind.recorder().runs_total());
     return x == nullptr ? std::string("-") : std::string(x->text, x->text_len);
   };
-  int up = frame_of("up"), mid = frame_of("mid");
-  CHECK(up > 0 && mid > up && t->frames[up].hold == 200 && t->frames[mid].hold == 200);
-  for (int presses = 0; presses < 3; presses++) {
-    Rig r(cfg);
-    r.start();
-    r.run_ms(500);
-    r.body.batt_mv = 7300;  // the sag right after a walk: at rest it was 8000 a moment ago
-    r.run_ms(200);
-    r.body.event(KILO_EVENT_IR_KEY, 0x42);  // A1
-    r.run_ms(200);
-    CHECKF(r.mind.player().playing(), "presses %d: not playing (%s)", presses, r.mind.remote().last());
-    r.run_ms(20);
-    CHECKF(label(r) == "trick=rear_up_3 stage=1 of=3 reached=0", "presses %d: %s", presses, label(r).c_str());
-    r.body.batt_mv = 8000;
-    uint64_t t0 = r.mind.player().played_at_us();
-    auto at_ms = [&]() { return (uint32_t)((r.body.clock.t - t0) / 1000); };
-    auto run = [&](uint32_t ms) {  // the body pitched as the trick's guards expect at each moment (the model's)
-      for (uint32_t k = 0; k < ms; k += 20) {
-        uint32_t now = at_ms(), acc = 0;
-        for (uint8_t i = 0; i < t->n_guards; i++) {
-          int f = t->guards[i].frame;
-          acc = 0;
-          for (int j = 0; j < f; j++) acc += t->frames[j].dur + t->frames[j].hold;
-          if (now >= (acc + t->frames[f].dur / 2) * KILO_TICK_MS)
-            r.body.pitch = (int16_t)(-(t->guards[i].lo_a16 + t->guards[i].hi_a16) / 2);
-        }
-        r.run_ms(20);
-      }
-    };
-    // into stage 1's hold
-    while (at_ms() < ends_at_ms(up) - 2000) run(20);
-    CHECK(r.ring_has("remote: rear_up: stage 1 (of 3): A1 to go on") && r.mind.player().playing());
-    CHECKF(label(r) == "trick=rear_up_3 stage=1 of=3", "%s", label(r).c_str());
-    if (presses >= 1) {
-      r.body.event(KILO_EVENT_IR_KEY, 0x42);
-      r.run_ms(100);
-      CHECK(r.ring_has("remote: rear_up: on to stage 2 (of 3)"));
-      CHECKF(label(r) == "trick=rear_up_3 stage=2 of=3 reached=1", "%s", label(r).c_str());
-    }
-    while (at_ms() < ends_at_ms(up) + 200) run(20);
-    if (presses == 0) {  // no A1: down from stage 1, before its hold ended
-      CHECK(!r.mind.player().playing() && r.ring_has("remote: rear_up: held stage 1 without A1: coming down"));
-      r.run_ms(4000);
-      std::vector<Rec> rs = r.records();
-      CHECK(has_mark(rs, "rear_up: up to stage 1 (of 3)") && has_mark(rs, "rear_up: held stage 1 without A1"));
-      // the owner's runs of 2026-11-20: "rear_up: up to stage 1 (of 3)" listed as "stage 3"
-      CHECKF(label(r) == "trick=rear_up_3 stage=1 of=3 end=STOPPED", "%s", label(r).c_str());
-      CHECK(has_mark(rs, "stage allowed=1 reached=1 of=3") && has_mark(rs, "trick id=1 format=2 trick=rear_up_3 stage=1 of=3 ") &&
-            has_mark(rs, "end reason=STOPPED") && has_mark(rs, " stage=1 of=3 reached=1 why="));
-      continue;
-    }
-    CHECK(r.mind.player().playing());
-    while (at_ms() < ends_at_ms(mid) - 2000) run(20);
-    CHECK(r.ring_has("remote: rear_up: stage 2 (of 3): A1 to go on"));
-    if (presses == 2) {
-      r.body.event(KILO_EVENT_IR_KEY, 0x42);
-      r.run_ms(100);
-      CHECK(r.ring_has("remote: rear_up: on to stage 3 (of 3)"));
-    }
-    while (at_ms() < ends_at_ms(mid) + 200) run(20);
-    if (presses == 1) {
-      CHECK(!r.mind.player().playing() && r.ring_has("remote: rear_up: held stage 2 without A1: coming down"));
-      CHECKF(label(r) == "trick=rear_up_3 stage=2 of=3 end=STOPPED", "%s", label(r).c_str());
-      continue;
-    }
-    CHECK(r.mind.player().playing());
-    run(3000);
-    CHECKF(r.ring_has("remote: rear_up: stage 3 (of 3)"), "guard %s", r.mind.player().result().guard ? r.mind.player().result().guard : "-");
-    r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6 brings him down from any stage
-    r.run_ms(200);
-    CHECK(!r.mind.player().playing() && r.ring_has("remote: rear_up: coming down (stage 3 allowed)"));
-    r.run_ms(4000);
-    std::vector<Rec> rs = r.records();
-    for (const char* m : {"rear_up: up to stage 1 (of 3)", "rear_up: stage 1 (of 3)", "rear_up: on to stage 2 (of 3)",
-                          "rear_up: stage 2 (of 3)", "rear_up: on to stage 3 (of 3)", "rear_up: stage 3 (of 3)",
-                          "rear_up: coming down (stage 3 allowed)"})
-      CHECKF(has_mark(rs, m), "no mark %s", m);
-    CHECKF(label(r) == "trick=rear_up_3 stage=3 of=3 end=STOPPED", "%s", label(r).c_str());
-    CHECK(has_mark(rs, "stage allowed=3 reached=3 of=3"));
-  }
-  {  // another client plays rear_up_3 (not the remote, not a stage at a time): the whole trick, stage 3 of 3
-    Rig r(cfg);
-    r.start();
-    r.run_ms(500);
-    const char* why = nullptr;
-    CHECK(r.mind.player().start(*t, false, tricks::kSpeedUnity, &why) != 0);
-    r.run_ms(100);
-    CHECKF(label(r) == "trick=rear_up_3 stage=3 of=3", "%s", label(r).c_str());
-  }
+  Rig r(cfg);
+  r.start();
+  r.run_ms(500);
+  r.body.batt_mv = 7300;  // the sag right after a walk: at rest it was 8000 a moment ago
+  r.run_ms(200);
+  r.body.event(KILO_EVENT_IR_KEY, 0x42);  // A1
+  for (int i = 0; i < 100 && !r.mind.player().playing(); i++) r.run_ms(20);
+  CHECKF(r.mind.player().playing(), "not playing (%s)", r.mind.remote().last());
+  r.body.batt_mv = 8000;
+  r.run_ms(100);
+  CHECKF(label(r) == "trick=rear_up", "%s", label(r).c_str());
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6 brings him down
+  r.run_ms(4000);
+  std::vector<Rec> rs = r.records();
+  CHECK(has_mark(rs, "trick id=1 format=2 trick=rear_up tid="));
+  CHECK(has_mark(rs, "path names=look,crouch,back,paw_l,paws,rise1"));
+  CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
+  CHECK(has_mark(rs, " band=100") && has_mark(rs, "end reason=STOPPED"));
+  CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
 }
 
 void test_play_session_log() {
@@ -532,12 +447,7 @@ void test_play_session_log() {
     r.body.pitch = 0;
     run_s(10);
   }
-  hold(0x42, 1);  // A1: rear_up
-  r.body.pitch = -7 * 16;  // the pitch its guards expect: on his rear (back, paws), then on the tripod (up)
-  run_s(3);
-  r.body.pitch = -23 * 16;
-  run_s(3.5);  // the trick takes 6.3 s: done (its last key reached), then its end posture
-  r.body.pitch = 0;
+  hold(0x42, 1);  // A1: the rear-up (a body that stays level: the path watch brings him down)
   run_s(60);
   uint32_t session_lines = ring.next_seq();
   // the cable goes in: Circle's and the net task's lines
@@ -583,7 +493,7 @@ void test_play_session_log() {
     remote_acted += std::strncmp(t, "remote ", 7) == 0 && std::strstr(t, "ignored") == nullptr;
     walks += std::strncmp(t, "walk trot forward", 17) == 0;
     walk_ends += std::strncmp(t, "walk ended: stopped", 19) == 0;
-    trick += std::strstr(t, "trick rear_up: DONE after") != nullptr;
+    trick += std::strstr(t, "trick rear_up: STOPPED after") != nullptr;
     status_in += std::strncmp(t, "link ttyS1", 10) == 0 || std::strncmp(t, "loop ", 5) == 0 ||
                  std::strstr(t, "repeat: ignored") != nullptr || std::strncmp(t, "percept ", 8) == 0;
   }
@@ -899,7 +809,7 @@ int main() {
   test_walk_run();
   test_trot_runs();
   test_trick_runs();
-  test_rear_up_stages();
+  test_rear_up_run();
   test_play_session_log();
   test_saver();
   test_saver_yields_to_a_walk();

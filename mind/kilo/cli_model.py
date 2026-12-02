@@ -8,7 +8,7 @@
                                             how well the model predicts the recordings (~/kilo-logs): the
                                             FEET Kilo was sent, replayed in the model, against what his
                                             tilt sensor read; --fit finds the numbers that predict best
-    kilo model apply FILE.fit.json [--dry-run] [--no-rear-up]
+    kilo model apply FILE.fit.json [--dry-run]
                                             write what a self-measurement found (kilo measure fit)
                                             into protocol/spec.toml, regenerate everything made from
                                             it, and say what changed for Kilo
@@ -17,7 +17,7 @@ Everything about Kilo's body is in protocol/spec.toml ([model] and the LEG_*
 params); the code reads it through the generated bindings and
 kilo.planner.model.BodyModel. ``apply`` is the only way a measurement gets
 in: it edits that one file and regenerates the bindings, the vendored
-copies, the planner's and the other golden vectors, the rear-up's keyframes
+copies, the planner's and the other golden vectors
 and the mind's trick table, and the intent layer's state estimate's table and
 steps (the moves themselves the engine makes in the mind from the model). It never commits and never touches Kilo or his
 card: the owner looks at ``git diff``, runs the test suites and decides.
@@ -88,8 +88,6 @@ def add_parser(sub: Any) -> None:
                                      "report what changed for Kilo (never commits, never touches the card)")
     ap.add_argument("fit", metavar="FILE.fit.json")
     ap.add_argument("--dry-run", action="store_true", help="in a temporary copy of the checkout: nothing changes here")
-    ap.add_argument("--no-rear-up", action="store_true",
-                    help="skip rebuilding and checking the rear-up trick (several minutes)")
     ap.add_argument("--repo", type=Path, default=None, help=argparse.SUPPRESS)
     sc = ms.add_parser("score", help="how well the model predicts the recordings: what Kilo was told, replayed in "
                                      "the model, against what his tilt sensor read (kilo.measure.score)")
@@ -462,8 +460,9 @@ def _metrics_of(tree: Path) -> dict:
 VECTORS = ("measure", "behaviour", "perception", "intent")
 
 
-def regenerate(tree: Path, rear_up: bool, say=print) -> tuple[list[str], str]:
-    """Everything made from the spec, rebuilt in ``tree``. Returns (what failed, the rear-up's verdict)."""
+def regenerate(tree: Path, say=print) -> list[str]:
+    """Everything made from the spec, rebuilt in ``tree``. Returns what failed. (The rear-up is made from
+    the model on the robot each time, kernel/mind/engine/rear.h: nothing to regenerate.)"""
     failed: list[str] = []
 
     def step(what: str, r: subprocess.CompletedProcess) -> bool:
@@ -473,16 +472,8 @@ def regenerate(tree: Path, rear_up: bool, say=print) -> tuple[list[str], str]:
 
     say("  the bindings (protocol/gen.py) and their copies (protocol/vendor.py)")
     if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
-        return failed, "not run"
+        return failed
     step("protocol/vendor.py", _run(tree, ["protocol/vendor.py"]))
-    verdict = "not run (--no-rear-up)"
-    if rear_up:
-        say("  the rear-up's keyframes and its checks (several minutes)")
-        r = _run(tree, ["-m", "kilo.tricks.rear_up"], cwd=tree / "mind")
-        last = [ln for ln in r.stdout.strip().splitlines() if "runs," in ln and "problems" in ln]
-        verdict = ("passes" if r.returncode == 0 else "FAILS") + (": " + "; ".join(last) if last else "")
-        if r.returncode != 0 and not last:
-            failed.append("kilo.tricks.rear_up: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300])
     say("  the mind's trick table (kernel/mind/tricks/gen_library.py)")
     step("gen_library.py", _run(tree, ["kernel/mind/tricks/gen_library.py"]))
     say("  the state estimate's table and the intents (kernel/mind/intent/gen_intent.py)")
@@ -492,7 +483,7 @@ def regenerate(tree: Path, rear_up: bool, say=print) -> tuple[list[str], str]:
         if gen.exists():
             say(f"  the {name} golden vectors")
             step(gen.name, _run(tree, [str(gen)], stdout=gen.with_name(f"{name}_vectors.txt")))
-    return failed, verdict
+    return failed
 
 
 def _copy_tree(src: Path, dst: Path) -> None:
@@ -513,7 +504,7 @@ def _copy_tree(src: Path, dst: Path) -> None:
                     ignore=shutil.ignore_patterns(".git", ".venv", "build", "__pycache__", ".pytest_cache", "circle"))
 
 
-def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, rear_up: bool = True, say=print) -> int:
+def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=print) -> int:
     fit = load_fit(fit_path)
     spec0 = (repo / SPEC).read_text()
     changes = plan_changes(fit, spec0)
@@ -540,14 +531,14 @@ def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, rear_u
         (tree / SPEC).write_text(edit_spec(spec0, changes, source))
         say("Regenerating what is made from the model" + (" (in a temporary copy: --dry-run)" if dry_run else "")
             + ":")
-        failed, verdict = regenerate(tree, rear_up, say)
+        failed = regenerate(tree, say)
         after = _metrics_of(tree)
         changed = _changed_files(tree) if not dry_run else []
     finally:
         if tmp is not None:
             shutil.rmtree(tmp, ignore_errors=True)
     say("")
-    say(report(before, after, changes, verdict))
+    say(report(before, after, changes))
     for f in failed:
         say(f"FAILED: {f}")
     if dry_run:
@@ -568,7 +559,7 @@ def _changed_files(tree: Path) -> list[str]:
         return []
 
 
-def report(before: dict, after: dict, changes: list[Change], rear_up: str) -> str:
+def report(before: dict, after: dict, changes: list[Change]) -> str:
     L = ["What changes for Kilo:"]
     b, a = before["stance_com"], after["stance_com"]
     L.append(f"  centre of mass, standing: {b[0]:.1f} -> {a[0]:.1f} mm ahead of the shoulders' middle, "
@@ -584,7 +575,6 @@ def report(before: dict, after: dict, changes: list[Change], rear_up: str) -> st
         L.append(f"    {name:<9} margin {f(w0.get('min_margin_mm'))} -> {f(w['min_margin_mm'])} mm; "
                  f"pitch {f(w0.get('max_pitch_deg'))} -> {f(w['max_pitch_deg'])} deg, "
                  f"roll {f(w0.get('max_roll_deg'))} -> {f(w['max_roll_deg'])} deg" + kind)
-    L.append(f"  the rear-up trick's check: {rear_up}")
     sd = {c.fit: c.sd for c in changes if not c.why_not}
     L.append("  numbers that disagree (the views), against the model now:")
     for name, rows in after["views"].items():
@@ -663,7 +653,7 @@ def local(args: argparse.Namespace) -> int:
             return EXIT_OK
         if args.model_cmd == "score":
             return score_cmd(args)
-        return apply(args.fit, repo=args.repo or REPO, dry_run=args.dry_run, rear_up=not args.no_rear_up)
+        return apply(args.fit, repo=args.repo or REPO, dry_run=args.dry_run)
     except (OSError, ValueError, RuntimeError) as e:
         print(f"kilo model: {e}", file=sys.stderr)
         return EXIT_ERR

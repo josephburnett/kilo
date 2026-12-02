@@ -58,18 +58,15 @@ void test_remote_through_the_mind() {
     Rig up(on);
     CHECK(remote::rear_up_key() == 1);
     up.body.event(KILO_EVENT_IR_KEY, 0x42);
-    up.run_ms(40);
-    CHECK(up.log.has("remote A1 (0x42, rear up): ") && !up.log.has("A1 (0x42, rear up): ignored"));
+    up.run_ms(400);  // made a slice a pass (engine/work.h), then played
+    CHECK(up.log.has("remote A1 (0x42, rear up): rear_up started") && !up.log.has("A1 (0x42, rear up): ignored"));
   }
-  {  // KILO_REAR_UP=3 (kilo-mind-host --rear-up=3): A1 is the third stage
+  {  // any other value is off
     MindConfig on;
     on.remote = true;
     on.rear_up_key = 3;
     Rig up(on);
-    CHECK(remote::rear_up_key() == 3);
-    up.body.event(KILO_EVENT_IR_KEY, 0x42);
-    up.run_ms(40);
-    CHECK(up.log.has("remote A1 (0x42, rear up 3): ") && !up.log.has("A1 (0x42, rear up 3): ignored"));
+    CHECK(remote::rear_up_key() == 0);
   }
   Rig after{MindConfig()};  // the next Mind's config sets it again
   CHECK(!remote::rear_up_key());

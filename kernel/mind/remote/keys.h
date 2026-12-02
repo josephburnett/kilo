@@ -12,9 +12,9 @@
 //   A4 0x68 trot              B4 0x98 crawl             C4 0xB0 walk
 //   B2 0x38 meow (Kind::Sound: one of the meow family, docs/sound.md;
 //           the Mind plays it at once, past the remote's queue: it moves nothing)
-//   A1 0x42 rear up (trick rear_up, rear_up_2 or rear_up_3 by the stage;
-//           again: down), only with the rear-up key on (below); A2 until
-//           2026-11-22, B2 until 2026-11-17
+//   A1 0x42 rear up (the engine's, engine/rear.h; again or any key: down
+//           the way he went up), only with the rear-up key on (below); A2
+//           until 2026-11-22, B2 until 2026-11-17
 //   B1 0x4A the righting experiment (Kind::Righting, docs/righting.md):
 //           lying on a side or his back, he rights himself by moves planned
 //           on the body model; refused (a log line) when he is not lying
@@ -29,12 +29,10 @@
 // and B1 "B": A1 the rear-up, B1 the righting experiment, C1 free.
 //
 // The rear-up key is OFF unless switched on (docs/rear-up-trick.md, the
-// switch): until the owner has done the staged, hand-supported trials,
-// A1 does nothing, like the other keys of rows 1-3. The switch is
-// KILO_REAR_UP, which is also the stage (1, 2 or 3: how high Kilo goes;
-// the owner tries them in order): make -C kernel KILO_REAR_UP=2
+// switch): off, A1 does nothing, like the other keys of rows 1-3. The
+// switch is KILO_REAR_UP: make -C kernel KILO_REAR_UP=1
 // (MindConfig::rear_up_key, which the Mind passes to set_rear_up_key());
-// kilo-mind-host --rear-up[=N].
+// kilo-mind-host --rear-up.
 //
 // Each key's legacy meaning (the original firmware's remote table) is kept
 // for reference. There is no shutdown key.
@@ -69,11 +67,8 @@ inline bool key_repeat(uint16_t arg) { return (arg & kRepeat) != 0; }
 // for a held-key repeat or a key of another remote. With the rear-up key
 // off, A1's entry is a Kind::Ignore one ("none").
 const Key* action_for(uint16_t arg);
-// The stage A1 starts, 1 rear_up
-// (28 deg), 2 rear_up_2 (40 deg), 3 rear_up_3 (54 deg), or 0: A1 does
-// nothing (the default). Anything above 3 is 0.
-constexpr uint8_t kRearUpStages = 3;
-void set_rear_up_key(uint8_t stage);
+// 1: A1 plays the rear-up; 0 (the default, and anything else): A1 does nothing.
+void set_rear_up_key(uint8_t on);
 uint8_t rear_up_key();
 // "B6 (0x02, stand)", "B6 (0x02, stand) repeat", "? (0x45)": a key for the log.
 void describe(uint16_t arg, char* buf, uint32_t cap);
