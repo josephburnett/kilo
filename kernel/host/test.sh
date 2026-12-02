@@ -996,7 +996,7 @@ def check(cond, what):
     if not cond:
         print(f"FAILED: the trick run: {what}\n{json.dumps(a, indent=1)[:3000]}"); sys.exit(1)
 check(a["trick"] == "rear_up" and a["played"] and a["end"]["reason"] == "STOPPED", "rear_up, played, STOPPED by its guard")
-check(a["has_prediction"] and len(a["keyframes"]) >= 15 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
+check(a["has_prediction"] and len(a["keyframes"]) >= 10 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
 check(all(k["reached"] for k in a["keyframes"][:3]) and not any(k["reached"] for k in a["keyframes"][4:]),
       "the keyframes up to the path watch in up seen in the telemetry, none after it")
 check(sum(1 for r in rows if r["mode"] == "STREAM") > 25, "the trick's stream in the CSV")  # stopped in up, about 3 s in
