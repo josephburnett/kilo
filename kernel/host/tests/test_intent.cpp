@@ -293,6 +293,15 @@ void test_engine_moves() {
       CHECK(t.end_posture == b && t.flags == 0 && t.roll_max_a16 == 25 * 16 && tricks::trick_problem(t) == nullptr);
       CHECKF(mv.margin() >= engine::kPostureMarginMm && mv.margin() >= mv.direct_margin(), "%s to %s: %d mm",
              engine::posture_word(a), engine::posture_word(b), (int)mv.margin());
+      // what the moves ask past what a joint reaches (the intent's travel_check, known before it is sent):
+      // only REST's left front knee, -45 where its servo (zero 141) stops at -32.3; nothing else
+      engine::TravelCut cut = engine::travel_cut(m, engine::Servos::Reseated, t, false);
+      bool rest = a == KILO_POSTURE_REST || b == KILO_POSTURE_REST;
+      CHECKF(rest ? cut.frame >= 0 && tricks::kCanonical[cut.k] == 12 && cut.asked == -45 &&
+                        cut.reached > (planner::real)-32.4 && cut.reached < (planner::real)-32.2
+                  : cut.frame < 0,
+             "%s to %s: frame %d joint %d asked %.1f reaches %.1f", engine::posture_word(a), engine::posture_word(b),
+             cut.frame, cut.k, (double)cut.asked, (double)cut.reached);
       // the tempo: half the pace takes twice as long, the same way
       uint32_t t1 = 0, t2 = 0;
       tricks::total_ticks(t, tricks::kSpeedUnity, &t1);
@@ -536,6 +545,8 @@ void test_getup_side_and_record() {
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
   CHECK(r.log.has("intent: get-up record: over his left 1 of 4 up, his right 5 of 5 (this boot 0/0, 1/1; "
                   "[model.getup] 1/4, 4/4)"));
+  // the throw asks no joint past what it reaches: the intent's travel check is quiet
+  CHECK(!r.log.has("intent: the move pop asks joint"));
 }
 
 // LIMP (after A7's light sleep): REST first, then the move.

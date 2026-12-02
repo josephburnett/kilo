@@ -30,6 +30,7 @@ enum EventCode : uint8_t {
   EV_TX_DROPPED = 17,
   EV_IR_KEY = 18,  // arg = NEC command | 0x100 for a held-key repeat
   EV_POSE_UNDERRUN = 19,  // arg = ticks since the last POSE arrived
+  EV_JOINT_TRAVEL = 20,  // arg = joint id << 12 | the cut, quarter degrees (core/arbiter.h)
 };
 
 #define EVENT_QUEUE_LEN KILO_EVENT_QUEUE_DEPTH

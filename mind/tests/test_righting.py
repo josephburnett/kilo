@@ -266,6 +266,12 @@ def test_the_left_hind_stops_short():
     from kilo import engine as E
     from kilo.tricks import stance as T
     assert E.pop(windup=1.0)["frames"][1][0]["rb_shoulder"] == 97.0
+    # since 2026-12-02 the engine builds each side to the reach of the servos that play it: over his left the
+    # throw asks the left hind for 91 (and the left front for -99, rc's); boot 20 asked it for 97
+    left_thr = E.pop(left=True, windup=1.0)["frames"][1][0]
+    assert (left_thr["rb_shoulder"], left_thr["rf_shoulder"]) == (91.0, -99.0)
+    assert R.pop_frames(True, 1.0, as_boot20=True)[0][1][0]["lb_shoulder"] == 97.0
+    assert E.pop(left=True, windup=1.0, czp={11: R.LB_97_CZP})["frames"][1][0]["rb_shoulder"] == 97.0
     assert T.reach(10, D.NOMINAL.czp)[1] == pytest.approx(97.1, abs=0.1)
     assert T.reach(11, D.NOMINAL.czp)[1] == pytest.approx(91.3, abs=0.1)
     assert T.reach(11, tuple(R.LB_97_CZP if j == 11 else c for j, c in enumerate(D.NOMINAL.czp)))[1] >= 97.0
