@@ -836,7 +836,7 @@ Deleted outright once its step lands (git keeps it):
   `engine/walker.*`; `kernel/mind/intent/intent.*`, `intent.gen.*`,
   `gen_intent.py`, `table.h` (the posture graph and its moves;
   `estimate.*` moves to the observer); `kernel/mind/tricks/{player,library,library.gen}.*`,
-  `gen_library.py`; the righting moves in `intent/`.
+  `gen_library.py` (all deleted by 2026-12-02); the righting moves in `intent/`.
 - Mind, Python references: `mind/kilo/planner/{patterns,plan,walker}.py`
   (**done in step 2**, with their tests and the walk simulations
   `walksim.py`, `stridesim.py`, `stopsim.py`),

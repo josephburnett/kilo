@@ -1015,7 +1015,7 @@ F="127.0.0.1:$FPORT"
 # The card is scanned about 2 s into the boot: wait for its listing, not a fixed time.
 for _ in $(seq 1 40); do grep -q "runs of earlier boots listed" "$OUT/host_flight2.log" && break; sleep 0.25; done
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight2_runs.txt"
-expect "$OUT/flight2_runs.txt" "1 from earlier boots" "the next boot lists the first boot's run"
+expect "$OUT/flight2_runs.txt" "2 from earlier boots" "the next boot lists the first boot's runs (the trick, then the REST the laptop's hold ends with: the engine's move)"
 expect "$OUT/flight2_runs.txt" "^b1:1 .*trick +rear_up .*card +STOPPED" "the first boot's trick, on the card"
 KPY -m kilo.cli log --host "$F" --previous > "$OUT/flight2_prev.txt"
 head -3 "$OUT/flight2_prev.txt"
