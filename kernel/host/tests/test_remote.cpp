@@ -1,9 +1,10 @@
 // The IR remote: the key table and map, and
 // RemoteControl on the real link, walker and trick player over a scripted
 // body: the posture keys (B6, A7, C5), the gait keys (A4, B4, C4), the turn
-// keys (A6, C6: in place from standing, steering while walking), out of a
-// turn straight on (B7, B5), the speed ladder (B7, B5) through zero into
-// backward, the freeze (C7), the behaviour key (A5) on a fake runner, C5
+// keys (A6, C6: in place from standing, steering while walking, through
+// neutral), out of a turn straight on (B7, B5), the speed keys (B7, B5) by the
+// owner's driving rules (never through zero; from standing B7 forward and B5
+// backward; the steer back to neutral), the freeze (C7), the behaviour key (A5) on a fake runner, C5
 // twice (the calibration posture, then the self-measurement on a fake
 // routine) and the rear-up key (A1 since 2026-11-22, A2 and B2 before: off
 // by default, like rows 1-3; switched on: start, the toggle, the slow stop,
@@ -308,6 +309,9 @@ void test_posture_keys() {
   }
 }
 
+// The gait keys (A4, B4, C4): from standing forward at +3; while walking the direction kept (it
+// changes only through a stop), the level kept (into the trot backward at most -3), the steer back to
+// neutral.
 void test_gait_keys() {
   Rig r;
   // not walking: a gait key starts walking forward in it at 1x
@@ -325,14 +329,33 @@ void test_gait_keys() {
   LAST_IS(r, "A4", "walk forward (trot) 180.0 mm/s");  // the trot's 1.25x
   CHECK(r.remote.level() == 4 && std::strcmp(r.remote.pattern(), "trot") == 0);
   LAST_IS(r, "B4", "walk forward (crawl) 25.6 mm/s");
-  // backward, then the gait in use: forward again at the level's magnitude
-  for (int i = 0; i < 5; i++) r.key("B5");  // +4 +3 +2 +1 -1 -2
-  CHECK(r.remote.level() == -2);
-  LAST_IS(r, "B4", "walk forward (crawl) 15.6 mm/s");
-  CHECK(r.remote.level() == 2 && r.dir() == engine::Direction::Forward);
+  // steering, then a gait key (another, or the one in use): the steer back to neutral
+  r.key("A6");
+  CHECK(r.remote.steer() == 1);
+  LAST_IS(r, "C4", "walk forward (walk) 66.7 mm/s");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
+  r.key("C6");
+  LAST_IS(r, "C4", "walk forward (walk) 66.7 mm/s");
+  CHECK(r.remote.steer() == 0 && r.remote.level() == 4 && r.walker.goal().steer == 0);
+  LAST_IS(r, "C4", "walk forward (walk) 66.7 mm/s: unchanged");
+  // backward (B6, then B5): the gait keys keep him going backward
+  CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && !r.walker.active());
+  CHECK(r.remote.level() == 3 && r.remote.heading() == Heading::Straight);  // every stop puts the level back
+  LAST_IS(r, "B5", "walk back (walk) 23.2 mm/s");
+  for (int i = 0; i < 4; i++) r.key("B5");
+  CHECK(r.remote.level() == -5);
+  LAST_IS(r, "A4", "walk back (trot) 144.0 mm/s");  // the trot's backward cap: -3
+  CHECK(r.remote.level() == -3 && r.walker.goal().direction == engine::Direction::Back);
+  LAST_IS(r, "C4", "walk back (walk) 58.0 mm/s");
+  CHECK(r.remote.level() == -3 && r.walker.goal().direction == engine::Direction::Back);
+  r.key("A6");
+  LAST_IS(r, "C4", "walk back (walk) 58.0 mm/s");  // the gait in use: the steer back to neutral, still backward
+  CHECK(r.remote.steer() == 0 && r.walker.goal().direction == engine::Direction::Back);
+  r.run_ms(2000);  // the solver takes the gait change at its own moment: backward all along
+  CHECK(r.dir() == engine::Direction::Back && std::strcmp(r.walker.solver().gait().name, "walk") == 0);
+  LAST_IS(r, "C4", "walk back (walk) 58.0 mm/s: unchanged");
   // every stop puts the level back: B6, then a gait key starts at 1x
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && !r.walker.active());
-  CHECK(r.remote.level() == 3 && r.remote.heading() == Heading::Straight);
   LAST_IS(r, "A4", "walk forward (trot) 144.0 mm/s");
   r.run_ms(800);
   CHECK(r.walker.active() && std::fabs(r.speed() - 144.0) < 0.05);
@@ -343,67 +366,119 @@ void test_gait_keys() {
   CHECK(r.remote.level() == 3);
 }
 
+// The owner's driving rules (2026-12-01) for B7 and B5: never through zero; from a still posture B7
+// forward and B5 backward at the slowest level, in the gait last used (the walk if none yet); a press
+// at a clamp is no error.
 void test_speed_ladder() {
-  Rig r;
-  // not walking: ignored, never a walk
-  LAST_IS(r, "B7", "ignored (not walking)");
-  LAST_IS(r, "B5", "ignored (not walking)");
-  CHECK(!r.walker.active() && r.body.count(KILO_MSG_POSE) == 0);
-  CHECK(r.log.has("remote B7 (0x62, faster): ignored (not walking)"));
-  r.key("A4", 800);
-  CHECK(r.walker.active());
-  // down from 1x through zero into backward (since 2026-11-22 the trot's levels are 0.4, 0.7, 1,
-  // 1.25, 1.4 x its default: 58 to 202 mm/s, inside its 42..207, backward to -3 only; the walk's and
-  // the crawl's still 0.4, 0.7, 1, 1.15, 1.25)
-  LAST_IS(r, "B5", "speed 0.7x (trot 100.8 mm/s forward)");
-  LAST_IS(r, "B5", "speed 0.4x (trot 57.6 mm/s forward)");
-  LAST_IS(r, "B5", "speed -0.4x (trot 57.6 mm/s back)");
-  CHECK(r.remote.level() == -1 && r.dir() == engine::Direction::Back);
-  LAST_IS(r, "B5", "speed -0.7x (trot 100.8 mm/s back)");
-  LAST_IS(r, "B5", "speed -1x (trot 144.0 mm/s back)");
-  LAST_IS(r, "B5", "speed -1x (trot 144.0 mm/s back): already the fastest back");
-  CHECK(r.remote.level() == -3 && std::fabs(r.speed() - 144.0) < 0.05);
-  // and up again, through zero into forward, to the top
-  for (int i = 0; i < 2; i++) r.key("B7");
-  CHECK(r.remote.level() == -1);
-  LAST_IS(r, "B7", "speed 0.4x (trot 57.6 mm/s forward)");
-  CHECK(r.dir() == engine::Direction::Forward);
-  for (int i = 0; i < 3; i++) r.key("B7");
-  LAST_IS(r, "B7", "speed 1.4x (trot 201.6 mm/s forward)");
-  LAST_IS(r, "B7", "speed 1.4x (trot 201.6 mm/s forward): already the fastest");
-  CHECK(r.remote.level() == 5);
-  r.run_ms(2500);  // the long swing built up a tick a step
-  CHECK(r.walker.solver().swing_ticks() == 11);
-  LAST_IS(r, "B5", "speed 1.25x (trot 180.0 mm/s forward)");
-  LAST_IS(r, "B5", "speed 1x (trot 144.0 mm/s forward)");
-  CHECK(r.log.has("remote B5 (0xA8, slower): speed 1.25x (trot 180.0 mm/s forward)"));
-  LAST_IS(r, "C4", "walk forward (walk) 58.0 mm/s");
-  r.key("B7");  // the walk's levels: its top two are about its top
-  LAST_IS(r, "B7", "speed 1.25x (walk 72.5 mm/s forward)");
+  {  // forward
+    Rig r;
+    // not walking, no gait used yet: B7 starts the walk forward at the slowest level
+    LAST_IS(r, "B7", "walk forward (walk) 23.2 mm/s");
+    r.run_ms(800);
+    CHECK(r.walker.active() && r.dir() == engine::Direction::Forward && r.remote.level() == 1);
+    CHECK(std::strcmp(r.walker.solver().gait().name, "walk") == 0 && std::fabs(r.speed() - 23.2) < 0.05);
+    CHECK(r.log.has("remote B7 (0x62, faster): walk forward (walk) 23.2 mm/s"));
+    // B5 at the slowest forward: stays there, walking forward, not an error (boot 18: five B5 took a
+    // forward walk down through zero to walking backward)
+    const uint32_t failures = r.remote.failures();
+    for (int i = 0; i < 5; i++) {
+      LAST_IS(r, "B5", "speed 0.4x (walk 23.2 mm/s forward): already the slowest forward");
+      CHECK(!r.remote.last_failed() && r.remote.level() == 1 && r.walker.active() && !r.walker.solver().stopping());
+      CHECK(r.dir() == engine::Direction::Forward);
+    }
+    CHECK(r.remote.failures() == failures);
+    CHECK(r.log.has("remote B5 (0xA8, slower): speed 0.4x (walk 23.2 mm/s forward): already the slowest forward"));
+    // up to the top, clamped there
+    LAST_IS(r, "B7", "speed 0.7x (walk 40.6 mm/s forward)");
+    LAST_IS(r, "B7", "speed 1x (walk 58.0 mm/s forward)");
+    LAST_IS(r, "B7", "speed 1.15x (walk 66.7 mm/s forward)");
+    LAST_IS(r, "B7", "speed 1.25x (walk 72.5 mm/s forward)");
+    LAST_IS(r, "B7", "speed 1.25x (walk 72.5 mm/s forward): already the fastest forward");
+    CHECK(r.remote.level() == 5 && !r.remote.last_failed() && r.remote.failures() == failures);
+    // and down again, never below +1
+    for (int i = 0; i < 4; i++) r.key("B5");
+    LAST_IS(r, "B5", "speed 0.4x (walk 23.2 mm/s forward): already the slowest forward");
+    CHECK(r.remote.level() == 1 && r.dir() == engine::Direction::Forward && r.walker.active());
+  }
+  {  // backward
+    Rig r;
+    // not walking: B5 starts walking backward at the slowest level
+    LAST_IS(r, "B5", "walk back (walk) 23.2 mm/s");
+    r.run_ms(800);
+    CHECK(r.walker.active() && r.dir() == engine::Direction::Back && r.remote.level() == -1);
+    // B7 at the slowest backward: stays there, never forward
+    for (int i = 0; i < 3; i++) {
+      LAST_IS(r, "B7", "speed -0.4x (walk 23.2 mm/s back): already the slowest back");
+      CHECK(!r.remote.last_failed() && r.remote.level() == -1 && r.dir() == engine::Direction::Back);
+    }
+    // B5 faster backward, to the walk's top
+    LAST_IS(r, "B5", "speed -0.7x (walk 40.6 mm/s back)");
+    for (int i = 0; i < 2; i++) r.key("B5");
+    LAST_IS(r, "B5", "speed -1.25x (walk 72.5 mm/s back)");
+    LAST_IS(r, "B5", "speed -1.25x (walk 72.5 mm/s back): already the fastest back");
+    CHECK(r.remote.level() == -5 && !r.remote.last_failed());
+    // B7 slower backward
+    LAST_IS(r, "B7", "speed -1.15x (walk 66.7 mm/s back)");
+    CHECK(r.remote.level() == -4 && r.dir() == engine::Direction::Back);
+  }
+  {  // the gait last used; the trot backward capped at -3; direction only through a stop
+    Rig r;
+    r.key("A4", 800);
+    CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && !r.walker.active());
+    LAST_IS(r, "B5", "walk back (trot) 57.6 mm/s");
+    LAST_IS(r, "B5", "speed -0.7x (trot 100.8 mm/s back)");
+    LAST_IS(r, "B5", "speed -1x (trot 144.0 mm/s back)");
+    LAST_IS(r, "B5", "speed -1x (trot 144.0 mm/s back): already the fastest back");
+    CHECK(r.remote.level() == -3 && std::fabs(r.speed() - 144.0) < 0.05);
+    CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && !r.walker.active());
+    LAST_IS(r, "B7", "walk forward (trot) 57.6 mm/s");
+    CHECK(r.remote.level() == 1 && r.dir() == engine::Direction::Forward);
+    for (int i = 0; i < 3; i++) r.key("B7");
+    LAST_IS(r, "B7", "speed 1.4x (trot 201.6 mm/s forward)");
+    LAST_IS(r, "B7", "speed 1.4x (trot 201.6 mm/s forward): already the fastest forward");
+    r.run_ms(2500);  // the long swing built up a tick a step
+    CHECK(r.walker.solver().swing_ticks() == 11);
+    LAST_IS(r, "B5", "speed 1.25x (trot 180.0 mm/s forward)");
+    LAST_IS(r, "B5", "speed 1x (trot 144.0 mm/s forward)");
+    CHECK(r.log.has("remote B5 (0xA8, slower): speed 1.25x (trot 180.0 mm/s forward)"));
+  }
+  {  // from another still posture (lying in REST) and from a trick playing: a walk starts as a gait key's
+    Rig r;
+    r.key("A7");
+    CHECK(r.posture_goal() == KILO_POSTURE_REST);
+    LAST_IS(r, "B7", "walk forward (walk) 23.2 mm/s");
+    r.run_ms(800);
+    CHECK(r.walker.active() && r.dir() == engine::Direction::Forward);
+    Rig t;
+    t.playing("hi");
+    t.key("B5", 2000);
+    CHECK(t.stopped() && t.walker.active() && t.dir() == engine::Direction::Back && t.remote.level() == -1);
+    CHECK(std::strcmp(t.remote.last(), "walk back (walk) 23.2 mm/s") == 0);
+  }
 }
 
 void test_turn_keys() {
   Rig r;
-  // from standing: the turn in place in the selected gait at 1x
-  LAST_IS(r, "A6", "walk left (trot) 144.0 mm/s");
+  // from standing: the turn in place in the gait last used (the walk if none yet) at 1x
+  LAST_IS(r, "A6", "walk left (walk) 58.0 mm/s");
   r.run_ms(800);
   CHECK(r.walker.active() && r.dir() == engine::Direction::Left);
-  LAST_IS(r, "A6", "walk left (trot) 144.0 mm/s: unchanged");
-  LAST_IS(r, "C6", "walk right (trot) 144.0 mm/s");  // turning in place: the other key turns the other way
+  LAST_IS(r, "A6", "walk left (walk) 58.0 mm/s: unchanged");
+  LAST_IS(r, "C6", "walk right (walk) 58.0 mm/s");  // turning in place: the other key turns the other way
   CHECK(r.dir() == engine::Direction::Right);
-  // B7 while turning: straight forward at once, the walk going on (no planned stop)
-  LAST_IS(r, "B7", "turn ended: walk forward (trot) 144.0 mm/s");
+  // B7 while turning: straight forward at the slowest level at once, the walk going on (no planned stop)
+  LAST_IS(r, "B7", "turn ended: walk forward (walk) 23.2 mm/s");
   CHECK(r.walker.active() && !r.walker.solver().stopping() && r.dir() == engine::Direction::Forward);
-  CHECK(r.remote.level() == 3 && r.remote.heading() == Heading::Straight);
-  CHECK(r.log.has("remote B7 (0x62, faster): turn ended: walk forward (trot) 144.0 mm/s"));
-  r.run_ms(1400);  // the trot's strides 0.75 mm a tick: straight within 1.4 s
-  CHECK(r.walker.solver().strides()[0] == r.walker.solver().strides()[1]);
-  LAST_IS(r, "B7", "speed 1.25x (trot 180.0 mm/s forward)");  // then the ladder as ever
-  // B5 while turning: straight backward
+  CHECK(r.remote.level() == 1 && r.remote.heading() == Heading::Straight);
+  CHECK(r.log.has("remote B7 (0x62, faster): turn ended: walk forward (walk) 23.2 mm/s"));
+  LAST_IS(r, "B7", "speed 0.7x (walk 40.6 mm/s forward)");  // then the ladder as ever
+  // B5 while turning: straight backward at the slowest level
+  CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
+  r.key("A4", 800);
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
   r.key("C6", 800);
-  LAST_IS(r, "B5", "turn ended: walk back (trot) 144.0 mm/s");
-  CHECK(r.remote.level() == -3 && r.dir() == engine::Direction::Back && r.walker.active());
+  LAST_IS(r, "B5", "turn ended: walk back (trot) 57.6 mm/s");
+  CHECK(r.remote.level() == -1 && r.dir() == engine::Direction::Back && r.walker.active());
   // the gait in use during a turn: straight forward; another gait: the turn goes on in it
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
   r.key("C6", 800);
@@ -412,6 +487,8 @@ void test_turn_keys() {
   CHECK(r.remote.heading() == Heading::Straight && r.dir() == engine::Direction::Forward);
 }
 
+// A6 / C6 while walking: one step each press, through neutral and out the other side, clamped at the
+// limits; B7 and B5 set it back to neutral (also at a speed clamp).
 void test_steering() {
   Rig r;
   r.key("A4", 800);
@@ -423,61 +500,83 @@ void test_steering() {
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 2");
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 3");
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 3: already the tightest");
-  CHECK(r.remote.steer() == 3 && std::fabs(r.walker.solver().steer() - 1.0) < 1e-6);
+  CHECK(r.remote.steer() == 3 && std::fabs(r.walker.solver().steer() - 1.0) < 1e-6 && !r.remote.last_failed());
   r.run_ms(2000);  // the inner (left) side steps in place, the outer at the 8-tick swing's longest: 37.5 mm
   const planner::real* s = r.walker.solver().strides();
   CHECKF(std::fabs(s[0]) < 1e-4 && std::fabs(s[1] - 37.5) < 1e-3, "%g %g", (double)s[0], (double)s[1]);
   CHECK(r.log.has("remote A6 (0x22, turn left): walk forward (trot) 144.0 mm/s, steering left 3"));
-  // C6 back through straight to the right
+  // C6 back through neutral and out to the right, clamped there
   LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s, steering left 2");
   LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s, steering left 1");
   LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s");
   CHECK(r.walker.solver().steer() == 0);
   LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s, steering right 1");
-  // the speed keys keep the bend, into backward too
-  LAST_IS(r, "B7", "speed 1.25x (trot 180.0 mm/s forward, steering right 1)");
-  for (int i = 0; i < 4; i++) r.key("B5");
-  CHECK(r.remote.level() == -1 && r.dir() == engine::Direction::Back);
-  CHECK(std::fabs(r.walker.solver().steer() + 0.25) < 1e-6);
-  LAST_IS(r, "C6", "walk back (trot) 57.6 mm/s, steering right 2");
-  // another gait keeps it; the gait in use straightens it, forward
-  LAST_IS(r, "C4", "walk back (walk) 23.2 mm/s, steering right 2");
-  LAST_IS(r, "C4", "walk forward (walk) 23.2 mm/s");
-  CHECK(r.remote.steer() == 0 && r.walker.solver().steer() == 0);
-  // a stop forgets it
+  LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s, steering right 2");
+  LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s, steering right 3");
+  LAST_IS(r, "C6", "walk forward (trot) 144.0 mm/s, steering right 3: already the tightest");
+  CHECK(r.remote.steer() == -3);
+  // B7: one level faster and the steer back to neutral
+  LAST_IS(r, "B7", "speed 1.25x (trot 180.0 mm/s forward)");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
+  // B5: the same
   r.key("A6");
-  CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && r.remote.steer() == 0);
-  LAST_IS(r, "A4", "walk forward (trot) 144.0 mm/s");
+  CHECK(r.remote.steer() == 1);
+  LAST_IS(r, "B5", "speed 1x (trot 144.0 mm/s forward)");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
+  // at a speed clamp the steer still goes back to neutral (the walk restarted with it, the level kept)
+  r.key("B5");
+  r.key("B5");
+  r.key("C6");
+  r.key("C6");
+  CHECK(r.remote.level() == 1 && r.remote.steer() == -2 && r.walker.goal().steer < 0);
+  LAST_IS(r, "B5", "speed 0.4x (trot 57.6 mm/s forward): already the slowest forward");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0 && r.remote.level() == 1 && !r.remote.last_failed());
+  // backward: A6 / C6 steer the same way; B7 (slower backward, at its clamp here) straightens it
+  CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && r.remote.steer() == 0);  // a stop forgets it
+  r.key("B5", 800);
+  LAST_IS(r, "C6", "walk back (trot) 57.6 mm/s, steering right 1");
+  LAST_IS(r, "C6", "walk back (trot) 57.6 mm/s, steering right 2");
+  CHECK(std::fabs(r.walker.solver().steer() + 0.5) < 1e-6);
+  LAST_IS(r, "B7", "speed -0.4x (trot 57.6 mm/s back): already the slowest back");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0 && r.dir() == engine::Direction::Back);
+  r.key("A6");
+  LAST_IS(r, "B5", "speed -0.7x (trot 100.8 mm/s back)");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
+  // a walk B7 starts from standing starts straight
+  CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
+  LAST_IS(r, "B7", "walk forward (trot) 57.6 mm/s");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
 }
 
-// The trot's long swing (remote.h): +4 and +5 steer one level at most (a sharper steer eased to it
-// as B7 goes up, logged); B5 back to +3 steers as before; backward only to -3.
+// The trot's long swing (remote.h): +4 and +5 steer one level at most; B7 into it sets the steer
+// back to neutral anyway; backward only to -3.
 void test_trot_long_swing() {
   Rig r;
   r.key("A4", 800);
   r.key("A6");
   r.key("A6");
   CHECK(r.remote.steer() == 2);
-  LAST_IS(r, "B7", "speed 1.25x (trot 180.0 mm/s forward, steering left 1), the steer eased to 1 (the trot's long swing)");
-  CHECK(r.remote.steer() == 1 && std::fabs(r.walker.solver().steer() - 0.25) < 1e-6);
-  LAST_IS(r, "A6", "walk forward (trot) 180.0 mm/s, steering left 1: already the tightest at this speed (B5 for more)");
-  LAST_IS(r, "B7", "speed 1.4x (trot 201.6 mm/s forward, steering left 1)");
+  LAST_IS(r, "B7", "speed 1.25x (trot 180.0 mm/s forward)");
+  CHECK(r.remote.steer() == 0 && r.walker.goal().steer == 0);
+  LAST_IS(r, "A6", "walk forward (trot) 180.0 mm/s, steering left 1");
+  LAST_IS(r, "A6", "walk forward (trot) 180.0 mm/s, steering left 1: already the tightest at this speed");
+  CHECK(!r.remote.last_failed());
+  LAST_IS(r, "B7", "speed 1.4x (trot 201.6 mm/s forward)");
   r.run_ms(3000);
   CHECK(r.walker.solver().swing_ticks() == 11);
-  LAST_IS(r, "C6", "walk forward (trot) 201.6 mm/s");
   for (int i = 0; i < 2; i++) r.key("B5");
   CHECK(r.remote.level() == 3);
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 1");
   LAST_IS(r, "A6", "walk forward (trot) 144.0 mm/s, steering left 2");
-  // from the walk at +5 steering hard, into the trot: the steer eased with the change
+  // from the walk at +5 steering hard, into the trot: the steer back to neutral with the change
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0);
   r.key("C4", 800);
   r.key("B7");
   r.key("B7");
   for (int i = 0; i < 3; i++) r.key("C6");
   CHECK(r.remote.level() == 5 && r.remote.steer() == -3);
-  LAST_IS(r, "A4", "walk forward (trot) 201.6 mm/s, steering right 1");
-  CHECK(r.remote.steer() == -1);
+  LAST_IS(r, "A4", "walk forward (trot) 201.6 mm/s");
+  CHECK(r.remote.steer() == 0);
   // B6: the quick stop, then stand
   CHECK(std::strcmp(r.key_done("B6"), "posture stand") == 0 && !r.walker.active() && r.walker.ended_ok());
   CHECK(r.remote.level() == 3);

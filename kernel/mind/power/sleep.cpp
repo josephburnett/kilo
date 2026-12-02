@@ -90,6 +90,7 @@ void Sleep::key(uint16_t arg, bool acts) {
   bool a7 = k != nullptr && k->kind == remote::Kind::Posture && str_eq(k->name, "rest");
   bool moves = k != nullptr && !a7 &&
                (k->kind == remote::Kind::Posture || k->kind == remote::Kind::Gait || k->kind == remote::Kind::Turn ||
+                k->kind == remote::Kind::Speed ||  // B7 / B5 from standing start a walk
                 k->kind == remote::Kind::Behaviour || k->kind == remote::Kind::Trick);
   char why[24];
   format(why, sizeof why, "key:%s%s", k != nullptr ? k->grid : "?", remote::key_repeat(arg) ? "_repeat" : "");
