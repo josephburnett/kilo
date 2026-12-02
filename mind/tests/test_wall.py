@@ -203,7 +203,7 @@ def test_a_walk_toward_a_wall_gives_the_travel_the_share_and_the_heading(tmp_pat
     assert s.feet_mm_s == pytest.approx(58.0, rel=0.03)
     assert s.per_cycle_mm == pytest.approx(s.speed_mm_s * 0.96, rel=1e-3)
     assert 1 < w.travel_err_mm < 20 and "speed of sound" in w.err_terms
-    assert w.model_ground_frac == 1.0
+    assert w.model_ground_frac == pytest.approx(float(P.MODEL_TRAVEL_WALK_GROUND_FRAC))  # [model.travel]
 
 
 def test_no_slip_and_a_fast_walk(tmp_path):

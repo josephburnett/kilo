@@ -1274,8 +1274,11 @@ ultrasonic_floor_tilt_deg = 12
 # How far the body really goes for the plan's push: the share of the support
 # feet's travel under the hips (FEET, tick by tick) that the body goes over
 # the floor, by gait. 1 = no slip, which is what the planner takes today.
-# NOT MEASURED: `kilo log wall FILE.krec` measures it on a walk toward a wall
-# (docs/wall-walk.md) and says the value to put here.
+# `kilo log wall FILE.krec` measures it on a walk toward a wall
+# (docs/wall-walk.md) and says the value to put here. The walk: 0.73, the
+# mean of two walks of boot 20 at 58 mm/s (0.779 +- 0.012 over 1315 mm and
+# 0.687 +- 0.031 over 387 mm; docs/walk-trial-results.md). The trot and the
+# crawl: not measured yet (1).
 #
 # How he turns (the heading hold, kernel/mind/engine/heading.h; docs/walking-and-balance.md
 # §17). steer_turn_frac: a steer (the left and right strides made unequal)
@@ -1285,15 +1288,16 @@ ultrasonic_floor_tilt_deg = 12
 # *_steer_trim: the steer that walks him straight in that gait (+ bends left),
 # the heading hold's learned trim: the robot's own left-right difference. A
 # walk starts from it and the hold learns on from there; the mind logs what it
-# learned at the end of every walk ("walk heading"). 0 until a walk with the
-# hold has been run (boot 19, before the hold, drifted left: the walk about
-# 6-7 deg/s, the crawl 1.3-2.1, the trot 0 to 3).
+# learned at the end of every walk ("walk heading"). The walk: -0.23, the
+# mean of two walks of boot 20 that learned -0.219 (30 s, from 0) and -0.244
+# (10.5 s); boot 19, before the hold, drifted left about 6-7 deg/s. The crawl
+# (one walk: -0.226) and the trot (+0.03 and -0.04, short): 0 until two agree.
 [model.travel]
-walk_ground_frac = 1.0
+walk_ground_frac = 0.73
 trot_ground_frac = 1.0
 crawl_ground_frac = 1.0
 steer_turn_frac = 0.13
-walk_steer_trim = 0.0
+walk_steer_trim = -0.23
 trot_steer_trim = 0.0
 crawl_steer_trim = 0.0
 
@@ -1386,11 +1390,11 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
-"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "assumed, not measured (kilo log wall)"]
+"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on two walks of boot 20 (0.78 and 0.69)"]
 "travel.trot_ground_frac" = ["the trot: the same", "", "assumed, not measured (kilo log wall)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed, not measured (kilo log wall)"]
 "travel.steer_turn_frac" = ["a steer turns him this share of what it would turn two wheels his feet apart", "", "the walk's steering on boots 16 and 18"]
-"travel.walk_steer_trim" = ["the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", "", "not measured with the hold yet"]
+"travel.walk_steer_trim" = ["the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", "", "the heading hold's learned trim on two walks of boot 20 (-0.219 and -0.244)"]
 "travel.trot_steer_trim" = ["the trot: the same", "", "not measured with the hold yet"]
 "travel.crawl_steer_trim" = ["the crawl: the same", "", "not measured with the hold yet"]
 "views.trot" = ["the trot's own fit of how he rocks on a diagonal", "", "floor recordings of 2026-11-15..17"]

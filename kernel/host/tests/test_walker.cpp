@@ -345,14 +345,14 @@ void test_heading_hold() {
   g.gait = find_gait("walk");
   g.speed_mm_s = 58;
   r.walk(g);
-  CHECK(r.walker.learned_trim(*g.gait) == 0);
+  CHECK(r.walker.learned_trim(*g.gait) == (real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM);  // the model's
   r.rate_yaw = (int16_t)((3.0 - 0.5) * 16);  // walking: 3 deg/s to the left
   r.run_ms(3000);
   const HeadingHold& h = r.walker.heading();
   CHECKF(h.holding() && h.heading() > 7 && h.heading() < 10, "heading %.2f", (double)h.heading());
   CHECKF(r.walker.solver().trim() < -0.1 && r.walker.solver().trim() == h.trim(), "trim %.3f",
          (double)r.walker.solver().trim());
-  CHECK(h.learned() < -0.02 && h.trim() >= -kTrimMax);
+  CHECK(h.learned() < (real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM - 0.02 && h.trim() >= -kTrimMax);
   const real* s = r.walker.solver().strides();
   CHECKF(s[0] > s[1] + 3, "strides left %.1f right %.1f", (double)s[0], (double)s[1]);  // bent right
   // a steer asked: no hold, the heading he has is the one held after; the learned trim stays on
@@ -370,10 +370,11 @@ void test_heading_hold() {
   r.run_ms(200);
   CHECKF(h.holding() && std::fabs(h.error()) < 0.5, "error %.2f", (double)h.error());
   r.walker.abort("test", true);
-  CHECK(r.log.has("walk heading: walk turned") && r.log.has("(model 0.00)"));
-  CHECKF(std::fabs(r.walker.learned_trim(*g.gait) - h.learned()) < 1e-6 && r.walker.learned_trim(*g.gait) < -0.02,
+  CHECK(r.log.has("walk heading: walk turned") && r.log.has("(model -0.23)"));
+  CHECKF(std::fabs(r.walker.learned_trim(*g.gait) - h.learned()) < 1e-6 &&
+             r.walker.learned_trim(*g.gait) < (real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM - 0.02,
          "learned %.3f", (double)r.walker.learned_trim(*g.gait));
-  CHECK(r.walker.learned_trim(*find_gait("trot")) == 0);  // each gait its own
+  CHECK(r.walker.learned_trim(*find_gait("trot")) == (real)KILO_MODEL_TRAVEL_TROT_STEER_TRIM);  // each gait its own
   // the next walk in the gait starts from it
   learned = r.walker.learned_trim(*g.gait);
   r.mode = KILO_MODE_IDLE;

@@ -2778,11 +2778,11 @@ MODEL_HEAD_PAN_SIGN = 1.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
-MODEL_TRAVEL_WALK_GROUND_FRAC = 1.0
+MODEL_TRAVEL_WALK_GROUND_FRAC = 0.73
 MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
 MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
-MODEL_TRAVEL_WALK_STEER_TRIM = 0.0
+MODEL_TRAVEL_WALK_STEER_TRIM = -0.23
 MODEL_TRAVEL_TROT_STEER_TRIM = 0.0
 MODEL_TRAVEL_CRAWL_STEER_TRIM = 0.0
 MODEL_VIEW_TROT_COM_X_MM = 3.5
@@ -2853,11 +2853,11 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),
-    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'assumed, not measured (kilo log wall)'),
+    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on two walks of boot 20 (0.78 and 0.69)'),
     'travel.trot_ground_frac': ('the trot: the same', '', 'assumed, not measured (kilo log wall)'),
     'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed, not measured (kilo log wall)'),
     'travel.steer_turn_frac': ('a steer turns him this share of what it would turn two wheels his feet apart', '', "the walk's steering on boots 16 and 18"),
-    'travel.walk_steer_trim': ("the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", '', 'not measured with the hold yet'),
+    'travel.walk_steer_trim': ("the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", '', "the heading hold's learned trim on two walks of boot 20 (-0.219 and -0.244)"),
     'travel.trot_steer_trim': ('the trot: the same', '', 'not measured with the hold yet'),
     'travel.crawl_steer_trim': ('the crawl: the same', '', 'not measured with the hold yet'),
     'views.trot': ("the trot's own fit of how he rocks on a diagonal", '', 'floor recordings of 2026-11-15..17'),

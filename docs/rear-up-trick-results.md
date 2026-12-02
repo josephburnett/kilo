@@ -22,6 +22,65 @@ Floor: ...   Foam or cardboard over the Pi: yes / no   Tail straight back in sta
 
 Anything else:
 
+## 2026-12-01, boot 20: stage 1 three times, no tip, but he does not stay up
+
+Build c664a0b, `KILO_REAR_UP=1` (A1 plays stage 1, both hind legs told
+the same since boot 17, the push watch on). Battery 7837 mV at the first
+start, 7671 lowest. Recordings (not in git): `~/kilo-logs/run-b20-219s-trick-13.krec`,
+`run-b20-229s-trick-14.krec`, `run-b20-248s-trick-15.krec`, the log
+`kilo-card-b20.log`. Play 1 started standing, plays 2 and 3 sitting
+(where the one before left him).
+
+What you said: "Didn't tip."
+
+### What the recordings show (measured)
+
+TELEMETRY's roll is + when the left side is down; nose up is +. Times
+from the start of the play. The three plays agree within 0.3 degrees of
+nose up; the roll is given for all three.
+
+| | plays 1 / 2 / 3 | the model |
+|---|---|---|
+| "back", end of its hold (1.5 s) | nose +9.7 / +9.8 / +9.8; roll **+2.9 / +2.9 / +1.9** | +6.7; level (boot 17: +3.3 and +4.2) |
+| "paws", end of its hold (2.4 s) | +10.9 / +11.0 / +10.8; roll +1.4 / +1.4 / +1.6 | +5.8 |
+| "up": the top | **+20.9 / +20.9 / +20.6** at 3.04-3.10 s; roll there +3.1 / +1.1 / +1.6 | +22.6 from about 3.0 s; roll about +0.3 |
+| the largest roll in "up" | +4.2 / +2.7 / +2.3; while he rose the roll moved at most 6 deg/s, as he sank it wobbled briefly at 13-32 deg/s (to -1.8 at the least) | |
+| then | from about 3.45 s the nose **sinks** at 15-21 deg/s, to +11.1..+11.9 by 4.0 s, and stays at +12.1 | stays +22.6 |
+| stopped | by the "up" guard at 4.92-4.94 s: `nose up 11.8 deg outside 19.5..27.0` | |
+| after | sat (nose up +25.6 to +25.8) | |
+
+So stage 1 now rises straight: the roll stayed within 4.2 degrees, and
+the push watch (3.5 degrees of roll more than he brought into "up") never
+fired. It rose to within 2 degrees of the model's top, but held it only
+about 0.4 s and then pitched forward 9 degrees, the same in all three
+plays, with the roll coming back toward level as he sank. Where he
+stopped, +12.1, is the same to 0.1 degree each time: something he came
+to rest on, not a slow giving. What it is the IMU cannot say.
+**[inferred]** the front paws coming down to the floor, or the hind legs
+sagging under the load of the long hold; a phone video from the side of
+one play would show which.
+
+### The left hind leg: softer? (docs/model-fit-results.md)
+
+- The model with the left hind leg 1.5 times as soft and the right 0.5
+  (`servo_give` on joints 11 and 15, 10 and 14) said this symmetric stage
+  1 **would still tip him left**, stopped by the push watch or the 8
+  degree limit. **It did not**: on the tripod the roll was +1.1 to +3.1,
+  steady. That rejects those values; they stay out of the model.
+- A small left-down lean is still there: +1 to +3 degrees at the top of
+  "up" (the model: +0.3), and +1.9 to +2.9 at "back", where both front
+  feet carry him (boot 17: +3.3 to +4.2). On the tripod a millimetre of
+  leg is worth about a degree, so a left side 1-3 mm lower under load, or
+  the centre of mass that far left when he sits back, fits it; the data
+  cannot tell which. It does not grow, so it is not what tipped him on
+  boot 17 (that was mostly the commanded lean, now gone).
+
+### What is next (a decision, not made)
+
+The top of stage 1 is not held: the guard stops every play at the end of
+"up". Before stage 2 means anything, why he sinks forward after 0.4 s
+has to be known (the video), and the "up" pose or its hold changed.
+
 ## 2026-11-22, boot 17: stage 1 twice, tipped left both times
 
 Build 7e92703c, `KILO_REAR_UP=1` (A1 plays stage 1). Battery 7659 mV at the

@@ -860,3 +860,147 @@ well inside the 60 ms look-ahead and the 500 ms watchdog, but more than a
 tenth of a tick. **Not measured**: the solver's cost on the Pi itself;
 the boot bench (`kernel/src/plannerbench.h`) logs it when a laptop
 connects in the first seconds.
+
+## Boot 20: the heading hold, the pop, the new keys, the sliced planner (2026-12-01, from the recordings)
+
+Build c664a0b on the card (`KILO_REAR_UP=1 KILO_RIGHTING=1 KILO_INTENT=1`):
+the first floor run of the heading hold, the get-up ("pop") on B1, the
+driving-key rules, the random mode's every-press-a-trick, the posture
+planner in slices and the loop-pass watch, and stage 1 of the rear-up
+with both hind legs alike. The owner (a report): "That was all very
+good!", and of the rear-up "Didn't tip." The walks, the pop and the
+rear-up have their own write-ups (walk-trial-results.md "Boot 20",
+righting-results.md, rear-up-trick-results.md). This section is the rest.
+What the instruments recorded (`~/kilo-logs/kilo-card-b20.log`,
+`rec-card-b20.krec`, `run-b20-*`); guesses say **[inferred]**. Times are
+the log's, seconds after the Pi started.
+
+### What happened, in order
+
+1. **The boot flash worked**: the body ran cfb01b99, the card had
+   c664a0bc; 212 pages written and verified, 8.6 s, the body came back
+   with reset cause FLASHED. The two WATCHDOG events of the boot (1.6 s
+   and 12.1 s) are the flash's own (the link is the flasher's meanwhile).
+2. **24.2 s B6** (servos off: REST first), standing at 27.8 s.
+3. **Walks 32.9-166 s**: C4 with B7 to the top, B4 with B7, A4 with B7 to
+   201.6 mm/s, B5 from standing (a backward trot), C6 from standing
+   (turning in place), C4 with C6 three times then B7; each ended by B6
+   (walk-trial-results.md).
+4. **176.8 s C4 toward a wall**: the guard's quick stop at 199 mm, then
+   its sit.
+5. **192.8-209.9 s A5 five times** (below).
+6. **218.6, 228.5, 248.0 s A1** three times: each stopped by the "up"
+   guard at 4.9 s, no tip (rear-up-trick-results.md).
+7. **263.7 s** he was rolled onto his back (**[inferred]** by hand, for
+   the B1 test); **279.1 s B1**: the pop's first try over his left side
+   stalled at his side, the second over his right side got him up;
+   STANDING at 287.6 s (righting-results.md).
+8. The log ends at 291.7 s, standing.
+
+57 keys, all acted on; 0 refusals by the body; 0 GOAL_REFUSED; 7 walks,
+0 holds, 1 catch, 0 underruns in walks, the board's pose queue never
+empty while streaming. POSE_UNDERRUN events only at the planned end of a
+move and while the pop held a pose for its gate. The board's `limited`
+flag: one tick in the steered walk (steer -1), the hind legs while he
+sat (as on boot 19: SIT asks past the hind shoulders' limit), and the
+pop's throw at the end of the legs' reach (designed so). Its tick: at
+most 8.7 ms of its 20 (median 7.0). Battery 7.96 V to 7.44 V at the
+lowest.
+
+### The Pi's timing: the first real numbers
+
+**No loop pass longer than a tick in any walk or move.** The loop-pass
+watch (`util/pass_watch.h`) logged 12 warnings, 35 long passes counted
+in all, every logged one naming **the card saver** (29-34 ms), each one
+right after a run was saved (the eyes' "saved"), when he stood still. No
+warning came during a walk, a posture move or a trick (one would have
+been logged: warnings are at most one a second and none fell near a
+walk). The slowest pass of the boot, 95.6 ms, equals the card's slowest
+write (95.6 ms): the saver again.
+
+**The gait solver and the planner on the Pi** (read from when each
+TELEMETRY arrived; the mind reads them once per loop pass, so a late one
+means a long pass): while streaming (walks, moves, tricks; 6115
+readings) none came more than **3.6 ms** late, the 99th percentile 2.0
+ms. So the solver's work, the heading hold and everything else in a
+pass stayed under about 4 ms on the Pi (the estimate from the laptop:
+1.5 ms mean, 3 ms at the 99th, up to 9 ms at a walk's start). Posture
+moves started within 1-3 ms of being asked once the state estimate had
+read his posture (e.g. B6 at 260.484, the move's first step at 260.485):
+the planner's ahead-of-time work had them ready. Boot 19's 574 ms stall
+did not come back.
+
+**A new fault: the serial line loses a frame every second after a
+warning.** The Pi's serial port (the PL011, its receive buffer 16 bytes,
+0.64 ms at 250000 baud) overran **92 times** (boot 19: 4). 85 of them
+came in four runs of one a second, 2 to 45 s long, each starting 0.5-1 s
+after a `loop: a pass took ...` warning. The cause is written in
+`kernel/src/kernel.cpp` itself: a warning goes to the screen, and a line
+on the screen holds the Pi's interrupts off longer than the buffer
+lasts, so it costs one overrun; and the once-a-second status check prints
+`PL011 line errors` as a warning whenever the count grew. So one warning
+costs an overrun, which makes next second's warning, which costs the next
+overrun: it feeds itself until a warning happens to cost nothing. Each
+overrun lost 2-5 TELEMETRY frames (40-120 ms of readings); 93 frames
+failed their check in all (boot 19: 5). It happened 12 times in the wall
+walk; the board's pose queue stayed full and nothing else noticed, but
+the state estimate, the guard and the recordings lose those readings.
+**Not fixed** (this was an analysis): the line-errors report should not
+go to the screen every time it grows (or the screen should get no
+warnings while the link is up), and the card saver's slow write is what
+starts each run.
+
+### The random mode (A5): every press a trick
+
+| press | logged | what came of it |
+|---|---|---|
+| 192.8 s (sitting after the wall; the guard's behaviour runner on) | sniff after the move playing | **dropped** at 194.4 s: B6 was pressed, which stops the random mode (by design) |
+| 197.5 s | random mode started | sat (the first press starts it, as before) |
+| 201.9 s | pee after the move playing | **played**, 4.96 s, to its end |
+| 202.6 s | check_around after the pee | **played**, then stopped after 0.3 s by B6 at 209.9 s |
+| 203.8 s | **refused**: "check_around is next already (one trick under way and one next at most)" | eyes "refused" (by design: a third quick press) |
+
+So every press that could ask for a trick did (boot 19: of six presses
+two dropped by the fault since fixed). The pee leaned him to roll -23.7
+(right side down: the left hind leg up) and pitch from -27 to +2,
+nothing cut by a joint limit, no guard. The model's prediction for the
+library's sitting tricks is not scored (`kilo model score` reads walk
+runs only). **Not tried**: an A5 press during a nap (no nap came), and
+the engine's own paw wash and stretch (not chosen this time; they have
+still never played on the floor).
+
+### The model on unseen data
+
+`kilo model score` on the boot-20 runs (none of it in the fit). Pitch /
+roll rms of the reading against the prediction, degrees:
+
+| segment | ticks | the model | the planner's own |
+|---|---|---|---|
+| walk 2 (58 then 72.5 mm/s, 30 s) | 1518 | 0.63 / 0.95 | 0.81 / 1.13 |
+| crawl (30 s) | 1575 | 0.54 / 1.23 | 0.51 / 1.63 |
+| trot (forward to 201.6) | 490 | 0.69 / 0.82 | 1.26 / 1.42 |
+| trot backward and turning in place | 572 | 0.72 / 0.86 | 0.60 / 0.97 |
+| walk 7 (steered) | 417 | 0.91 / 1.16 | 0.93 / 1.57 |
+| walk 8 (to the wall) | 553 | 1.64 / 0.88 | 1.67 / 1.17 |
+| a sit (the guard's) | 54 | 4.72 / 1.10 | |
+| **all** | 5317 | **0.94 / 1.03** | 1.02 / 1.35 |
+
+Against boot 19 (1.05 / 1.35), boot 18 (0.65 / 1.39) and the fit's
+held-out runs (0.64 / 1.11): the roll is the best yet on unseen data;
+the pitch is between, worst in the wall walk (1.64) and the fast sit
+(4.7, as on boot 19: the servos lag a fast move more than the
+prediction does **[inferred]**). (The backward trot was saved in two runs,
+so "all" counts its 138 ticks twice.) The rear-ups and the pop are not scored
+(no four-foot ticks).
+
+### What it means
+
+- The heading hold is the change of the day: the walk went from 6-7
+  deg/s left to under 0.1, the crawl and the trot as straight, and the
+  walk's learned trim is now in the model (-0.23).
+- The Pi kept every walk, move and trick under about 4 ms a pass: the
+  sliced planner and the solver are cheap enough on the Pi.
+- The serial line's self-feeding overruns are the one new fault.
+- Still untried on the floor: B5 while walking, B7 from standing, the
+  keys while turning in place, an A5 during a nap, the engine's paw wash
+  and stretch, B1 from a side.
