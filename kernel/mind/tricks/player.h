@@ -1,4 +1,4 @@
-// player: plays a trick from the compiled-in library through the body's
+// player: plays any move the engine made (a posture move, a trick, a get-up) through the body's
 // POSE stream, as a cooperative state machine (docs/movement-engine.md,
 // step 1: the body no longer stores or plays tricks; the mind sends each
 // keyframe as a pose for the body to reach by its tick, and the body moves

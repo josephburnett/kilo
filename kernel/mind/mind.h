@@ -4,7 +4,7 @@
 //   LogRing      the RAM log (every line also goes to the platform's Log)
 //   SerialLink   the body link (link/)
 //   Walker       the walk's POSE stream (planner/)
-//   TrickPlayer  tricks from the compiled-in library (tricks/)
+//   TrickPlayer  every move the engine makes, as POSE keys with its prediction (tricks/)
 //   Percepts     fed by every TELEMETRY (perception/)
 //   Runner       the behaviour layer at 10 Hz, when enabled (behaviour/)
 //   RemoteControl  EVENT IR_KEY -> actions, when enabled (remote/)

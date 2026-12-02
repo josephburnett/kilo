@@ -1,5 +1,5 @@
 // predict: what the body model says a move will do to his attitude, for EVERY move the mind plays
-// (the library's recorded keyframes, the engine's goals, the posture moves): the one predictor behind the
+// (the original's tricks, the engine's goals, the posture moves): the one predictor behind the
 // watch on every trick (tricks/model.h GuardWatch) and behind the attitude every POSE carries, which is the
 // board's balance reference and the zero of the error it reports (docs/movement-engine.md, "Every move is
 // watched").

@@ -88,8 +88,8 @@ const char* gate_how_name(uint8_t how);
 int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
 
 struct Trick {
-  const char* name;    // the Kilo name (library.names())
-  const char* legacy;  // the legacy token library.load() also accepts ("up", "wsf"); "" for an authored trick
+  const char* name;    // the Kilo name ("sniff", "be_standing", "paw_wash")
+  const char* legacy;  // the original's token ("snf"), "" for the engine's own moves
   uint8_t n_frames;
   uint8_t loop_start;
   uint8_t loop_end;
@@ -104,7 +104,7 @@ struct Trick {
   const TrickGuard* guards = nullptr;  // Trick.guards
   uint8_t n_guards = 0;
   int16_t roll_max_a16 = 0;            // Trick.roll_max (0 = none), a16
-  const TrickGate* gates = nullptr;    // the engine's closed-loop waits (none in the library's tricks)
+  const TrickGate* gates = nullptr;    // the engine's closed-loop waits (the get-up's)
   uint8_t n_gates = 0;
   // The engine's continuous moves (engine/rear.h), watched while they play (GuardWatch, TrickPlayer):
   //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its

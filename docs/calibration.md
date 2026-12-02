@@ -72,7 +72,7 @@ gives the offsets Kilo has now.
 
 | Joint | Offset | Reaches | Not reached |
 |---|---|---|---|
-| 8 left front upper leg | +11 | -100 .. +62.3 | +73 (crawl, top level backward), +80 (trick wash_face) |
+| 8 left front upper leg | +11 | -100 .. +62.3 | +73 (crawl, top level backward), +80 (trick handstand) |
 | 9 right front upper leg | -3 | -90.3 .. +80 | -99 (getting up after a fall) |
 | 10 right hind upper leg | -16 | -57.3 .. +100 | -80 (SIT, the rear-up, the crawl's -79) |
 | 11 left hind upper leg | +2 | -80 .. +91.3 | +100 (getting up after a fall), +95 (trick push_up) |

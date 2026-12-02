@@ -59,7 +59,7 @@ extern const SkillInfo kSkills[kSkillCount];  // in the original's order
 int find_skill(const char* name);
 
 constexpr int kSkillRows = 32;           // the most rows a skill plays (unrolled); more keeps its loop
-constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s, as the library held it
+constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s (the original held it until the next command)
 // The original firmware's pace (mind/README.md "The original firmware's trick timing").
 constexpr int kLegacyStepUs = 7400;      // one transform() pass
 constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
