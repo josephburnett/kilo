@@ -70,6 +70,9 @@ constexpr real kTrotJointDegPerTick = 8;  // a swing that is not the steady trot
 // walk at 58 mm/s with the heading trim (-0.23) steps 54 mm on its longer side in 10 ticks, a shoulder
 // then turning 10 degrees a tick, the body's slew limit (SLEW_MAX_A16): no quicker swing than that.
 constexpr real kSwingMmPerTick = (real)5.45;
+// A swing longer than the gait's own (for a longer stride) only with the strides bent at most this
+// much (the heading trim's size): the walk's +5 has room for a trim to 0.3, past that it is slower.
+constexpr real kLongSwingBendMax = (real)0.3;
 // The pendulum: the "trot" view of the body model (protocol/spec.toml [model.views.trot]).
 constexpr real kFitComXMm = (real)KILO_MODEL_VIEW_TROT_COM_X_MM;
 constexpr real kFitExtraMs = (real)KILO_MODEL_VIEW_TROT_EXTRA_MS;

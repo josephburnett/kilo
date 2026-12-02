@@ -156,7 +156,19 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence, real be
         }
         break;
       }
-      if (side_cap(g, w) < g.stride_mm) {
+      // in the gait's own swing a little quicker cadence first (at most a quarter of its time on four
+      // feet given up: the walk at 58 mm/s keeps its 10-tick swing for a trim up to 0.3, so the step the
+      // owner knows does not change as the learned trim moves about its -0.23)
+      const real need = longest / (v * kTickS) + (real)w;
+      if (w == w0 && need >= (real)(slots * w) + (real)0.75 * own_gaps) {
+        cycle = m_max(cycle_min, need);
+        stride = longest;
+        break;
+      }
+      // a longer swing only with the strides bent little: bent more (a trim past 0.3, as the virtual
+      // body's soft left side needs), the long side's stride would be far past the short one's and the
+      // body tilted about 3 times as far (mind/tests/test_heading.py); then the cadence alone, slower
+      if (side_cap(g, w) < g.stride_mm && b <= kLongSwingBendMax) {
         w++;
         continue;
       }
