@@ -23,6 +23,7 @@ namespace {
 
 const int8_t kLimits[16][2] = KILO_JOINT_LIMITS_INIT;
 constexpr real kTouchMm = (real)0.5;  // stance.TOUCH_MM: a point this close to the floor touches it
+constexpr real kShareMm = 3;  // leg_load: a point this near the floor shares the weight
 constexpr int kMaxTopples = 40;
 
 const char* const kNames[kPoints] = {
@@ -383,6 +384,98 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
   return out;
 }
 
+LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, bool front) {
+  LegLoad out;
+  V3 P[kPoints];
+  real rad[kPoints];
+  points(m, s, j, P, rad);
+  int a = front ? 0 : 2, b = front ? 1 : 3;  // (LF RF) or (RB LB)
+  real floor = (real)1e18;
+  for (int i = 0; i < kPoints; i++) floor = m_min(floor, mul(r.R, P[i]).z - rad[i]);
+  out.clear_mm = (real)1e9;
+  for (int leg = a; leg <= b; leg += b - a) {
+    out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kFootLF + leg]).z - rad[kFootLF + leg] - floor);
+    out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kKneeLF + leg]).z - floor);
+  }
+  // what shares his weight: the points on the floor, and those within kShareMm of it (the legs give that
+  // much under load, so a foot the rigid rest finder has a hair off the floor still carries)
+  uint32_t near = r.contacts;
+  for (int i = 0; i < kPoints; i++)
+    if ((kMayCarry >> i & 1) && mul(r.R, P[i]).z - rad[i] - floor <= kShareMm) near |= 1u << i;
+  uint32_t mine = (1u << (kFootLF + a)) | (1u << (kFootLF + b));
+  if ((near & mine) == 0) return out;
+  // every contact a spring of the same stiffness under a rigid body (the tail tip half as stiff: a thin
+  // stick): the floor's push at x is w (A + B x), A and B such that the pushes carry his weight at the
+  // centre of mass; a contact that would pull lifts off, and the rest share again
+  real c = mul(r.R, com(m, s, j)).x;
+  real X[kPoints], w[kPoints];
+  int n = 0;
+  int idx[kPoints];
+  for (int i = 0; i < kPoints; i++) {
+    if (!(near >> i & 1)) continue;
+    X[n] = mul(r.R, P[i]).x;
+    w[n] = i == kTailTip ? (real)0.5 : (real)1;
+    idx[n++] = i;
+  }
+  real W = m.total_g(), A = 0, B = 0;
+  for (int pass = 0; pass < kPoints && n > 0; pass++) {
+    real s0 = 0, s1 = 0, s2 = 0;
+    for (int i = 0; i < n; i++) {
+      s0 += w[i];
+      s1 += w[i] * X[i];
+      s2 += w[i] * X[i] * X[i];
+    }
+    real det = s0 * s2 - s1 * s1;
+    if (det < (real)1e-6) {  // all at one x: they share alike
+      A = W / s0;
+      B = 0;
+    } else {
+      A = W * (s2 - c * s1) / det;
+      B = W * (c * s0 - s1) / det;
+    }
+    int worst = -1;
+    real low = 0;
+    for (int i = 0; i < n; i++)
+      if (A + B * X[i] < low) {
+        low = A + B * X[i];
+        worst = i;
+      }
+    if (worst < 0) break;
+    X[worst] = X[n - 1];
+    w[worst] = w[n - 1];
+    idx[worst] = idx[n - 1];
+    n--;
+  }
+  for (int i = 0; i < n; i++)
+    if (mine >> idx[i] & 1) out.feet_g += w[i] * (A + B * X[i]);
+  V3 h, k, f;
+  leg_points(m, s, j, a, &h, &k, &f);
+  real hx = mul(r.R, h).x, kx = mul(r.R, k).x, fx = mul(r.R, f).x;
+  out.sh_kgcm = out.feet_g / 2 * m_fabs(fx - hx) / 10000;
+  out.kn_kgcm = out.feet_g / 2 * m_fabs(fx - kx) / 10000;
+  return out;
+}
+
+WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
+  WorstLoad w;
+  for (int f = 0; f < 2; f++) {
+    LegLoad l = leg_load(m, s, j, r, f == 1);
+    int leg = f == 1 ? planner::RF : planner::RB;
+    if (l.sh_kgcm > w.kgcm) w = {l.sh_kgcm, shoulder(leg)};
+    if (l.kn_kgcm > w.kgcm) w = {l.kn_kgcm, knee(leg)};
+  }
+  return w;
+}
+
+void Along::add_load(const WorstLoad& w, real hold) {
+  samples++;
+  if (w.kgcm > hold) over++;
+  if (w.kgcm > load_hi) {
+    load_hi = w.kgcm;
+    load_joint = w.joint;
+  }
+}
+
 real telemetry_pitch(const BodyModel& m, const Rest& r) { return -r.pitch + m.imu_pitch_deg; }
 real telemetry_roll(const BodyModel& m, const Rest& r) { return r.roll + m.imu_roll_deg; }
 
@@ -411,6 +504,7 @@ void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& 
   for (int k = 0; k < kJoints; k++) j.a[k] = a.a[k] + (b.a[k] - a.a[k]) * f;
   *cur = rest(m, s, j, cur);
   along->add(*cur);
+  along->add_load(worst_load(m, s, j, *cur), m.hold_kgcm);
 }
 
 void follow(const BodyModel& m, Servos s, const Joints& a, const Joints& b, Rest* cur, Along* along,

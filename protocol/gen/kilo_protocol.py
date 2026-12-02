@@ -2756,6 +2756,8 @@ MODEL_SERVO_DIR = (1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1)
 MODEL_SERVO_A2P_X1000 = 10963
 MODEL_SERVO_B_US = 600
 MODEL_SERVO_PULSE_US = (500, 2500)
+MODEL_SERVO_HOLD_KGCM = 0.9
+MODEL_SERVO_HOLD_OVER_S = 1.0
 MODEL_TAIL_PIVOT_X_MM = -70.5
 MODEL_TAIL_PIVOT_Z_MM = 24.0
 MODEL_TAIL_LEN_MM = 94.0
@@ -2843,6 +2845,8 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'servo.a2p_x1000': ('the servo pulse per servo degree, times 1000', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.b_us': ('the servo pulse at servo angle 0', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.pulse_us': ('the body clamps every pulse to this range', 'us', 'the body (body/src/core/joints.cpp)'),
+    'servo.hold_kgcm': ('what a leg servo holds for as long as asked', 'kg cm', 'estimate: held 0.47 always, gave way at 1.27 to 1.30 (boots 20, 21)'),
+    'servo.hold_over_s': ('past hold_kgcm a leg servo holds this long, then gives way', 's', 'fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)'),
     'tail.pivot_x_mm': ("the tail's pivot, forward of the shoulders' middle", 'mm', "the owner's ruler, 2026-11-16"),
     'tail.pivot_z_mm': ('...and above the shoulder axles', 'mm', "the owner's ruler, 2026-11-16"),
     'tail.len_mm': ('the tail, pivot to tip', 'mm', "the owner's ruler, 2026-11-16"),

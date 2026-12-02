@@ -544,6 +544,17 @@ void RemoteControl::play_rear() {
   format(what, sizeof what, "rear_up started: up to %s deg nose up (the model), %u s; any key brings him down",
          top, (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
   done(what, false);
+  // the servo loads the model predicts, for the recording to be held against (engine/rest.h worst_load)
+  static const char* const kJointWords[] = {"pan", "tilt", "tail", "left front shoulder", "right front shoulder",
+                                            "hind shoulders", "hind shoulders", "left front knee", "right front knee",
+                                            "hind knees", "hind knees"};
+  int jn = rear_.load_joint();
+  logf(log_, LogLevel::Info,
+       "rear_up loads (the model): at most %d.%02d kg cm (%s, in %s); %d ms past %d.%02d on the way up, %d ms down",
+       planner::round_i(rear_.load_peak() * 100) / 100, planner::round_i(rear_.load_peak() * 100) % 100,
+       jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear_.load_where(), planner::round_i(rear_.over_up_s() * 1000),
+       planner::round_i(model_.hold_kgcm * 100) / 100, planner::round_i(model_.hold_kgcm * 100) % 100,
+       planner::round_i(rear_.over_down_s() * 1000));
 }
 
 void RemoteControl::start_trick() {
