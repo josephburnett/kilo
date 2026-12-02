@@ -2177,7 +2177,10 @@ needs a steer of 0.42 to the right to go straight". It lives in the one
 model, `protocol/spec.toml` `[model.travel]`, as `walk_steer_trim`,
 `trot_steer_trim` and `crawl_steer_trim` (beside how far the body goes
 for its push, the same table: how his steps carry him over the floor).
-All three are 0 until walks with the hold have been run. The mind
+Boot 20 ran the first walks with the hold: the walk learned -0.219 and
+-0.244 on two walks, so `walk_steer_trim` is -0.23 since; the crawl
+(one walk, -0.226) and the trot (+0.03 and -0.04, short walks) stay 0
+until two walks agree (walk-trial-results.md, "Boot 20"). The mind
 remembers each gait's learned trim from walk to walk until it is
 restarted, so the second walk of a boot starts straight; once two or
 three walks on the floor agree, write the number into the spec (and

@@ -2,6 +2,128 @@
 
 Runs of [walk-trial.md](walk-trial.md). Newest first.
 
+## Boot 20 (2026-12-01, card build c664a0b: the first floor run of the heading hold)
+
+What the owner said (a report): "That was all very good!" Everything
+below is what the instruments recorded (`~/kilo-logs/kilo-card-b20.log`,
+`rec-card-b20.krec`, `run-b20-*`), studied with `walkstudy.py drift|floor`,
+`kilo log wall` and small readings of the TELEMETRY. Times are seconds
+after the Pi started (the log's clock).
+
+**What was asked.** 32.9 s C4 walk at 58 mm/s, B7 nine times (to 72.5,
+then "already the fastest forward" seven times), B6 at 63.1 s: 30 s of
+walking. 74.6 s B4 crawl at 22.2, B7 twelve times (to 26.9), B6 at
+104.8 s: 30 s. 116.8 s A4 trot at 144, B7 five times (to 201.6), B6 at
+126.9 s. 137.0 s **B5 from standing**: a backward trot at 57.6 mm/s,
+B6 at 138.8 s. 139.9 s C6 from standing: the trot turning right in place,
+178 degrees in 9 s, B6. 157.9 s C4, **C6 three times** (steer -0.25,
+-0.5, -1), **then B7** at 163.6 s, B6 at 165.9 s. 176.8 s C4 toward a
+wall about 69 cm away: the distance guard's quick stop at 199 mm
+(187.9 s), then he sat. Not pressed: B5 while walking (B5 was pressed
+once in the boot, from standing). 7 walks, 0 holds, 1 catch (the crawl),
+0 underruns, the board never ran out of poses (its queue never 0).
+
+### The heading hold works
+
+The gyro's turn (its yaw rate less its resting offset; + = the nose
+turning left), each straight stretch after its first second:
+
+| gait | speed (mm/s) | seconds | turned | °/s | boot 19, before the hold |
+|---|---|---|---|---|---|
+| walk | 58 | 22.8 | -0.2° | **-0.01** | +6.1 and +7.3 |
+| walk | 72.5 | 4.4 | +2.7° | +0.62 | |
+| walk (the wall walk) | 58 | 9.1 | +0.6° | **+0.06** | |
+| crawl | 22.2 | 7.4 | -3.5° | -0.48 | +1.3 to +2.1 |
+| crawl | 26.9 | 19.8 | -1.6° | **-0.08** | |
+| trot | 201.6 | 5.9 | +0.3° | +0.05 | -0.2 and +3.2 (at 144) |
+
+Over whole walks the heading stayed within -2.9..+2.8 degrees of where
+he started (the 30 s walk), -2.8..+5.4 (the wall walk), -1.9..+3.3 (the
+30 s crawl) and -3.4..+2.9 (the trot). The first walk started from no
+trim at all and still never got more than 3 degrees off: the hold
+learned the trim in its first few seconds.
+
+**The learned trim** (the steer that walks him straight; + bends left;
+the log's `walk heading:` line at each walk's end):
+
+| walk | gait | started from | learned | held for |
+|---|---|---|---|---|
+| 2 | walk | 0 | **-0.219** | 30 s |
+| 7 | walk (steered) | -0.219 | -0.163 | 4.2 s |
+| 8 | walk | -0.163 | **-0.244** | 10.5 s |
+| 3 | crawl | 0 | -0.226 | 30 s |
+| 4 | trot | 0 | +0.032 | 9.5 s |
+| 5 | trot backward | +0.032 | -0.042 | 1.2 s |
+
+None reached the 0.6 bound. The two straight walks agree within 11 %
+(-0.219 and -0.244), so **`[model.travel] walk_steer_trim` is now -0.23**
+(their mean; `protocol/spec.toml`): every boot's first walk starts
+straight. The crawl's -0.226 is one walk, and the trot's two are short
+and of opposite sign, so `crawl_steer_trim` and `trot_steer_trim` stay 0
+until a second walk agrees. (The crawl learned what the walk learned,
+which fits one cause for both: the left side giving more, boot 19 below.)
+
+**Steering and the hold** (walk 7): C6 three times turned him right at
+about 8 deg/s (25 degrees in 3.1 s, steer -0.25 rising to -1). B7 put the steering
+back to straight at once, as the new key rule says, and the hold took the
+heading he had then: it stayed within 5 degrees for the 2.1 s left. The
+steer's after-turn moved the learned trim from -0.219 to -0.163
+**[inferred]**: just after a steer ends he keeps turning a little, and
+the hold counts that against the trim; walk 8 learned it back (-0.244)
+within 10 s. The log's "then 7.84 deg/s" for walk 7 is mostly the quick
+stop: the heading jumped +7.8 degrees in 0.2 s as he stopped, inside the
+short window that number averages; it is not a turn while walking.
+
+**The rock, with the hold** (roll swing peak to peak per cycle):
+
+| gait | boot 20 | boot 19 |
+|---|---|---|
+| walk 58 mm/s | 3.04° (24 cycles, sd 0.45), 3.48° (10 cycles); pitch 2.4-2.6°; fastest roll 41-56 deg/s; rate rms 17-20 deg/s | 4.5° (sd 1.1); pitch 2.8°; 68-70 deg/s; 21-24 deg/s |
+| walk 72.5 mm/s | 3.14° (4 cycles) | |
+| crawl | 9.4° at 26.9 (9 cycles), 10.1° at 22.2 (2 cycles) | 8.7-9.1° |
+| trot | 5.3° at 201.6 (12 cycles), 1.9° at 144 (4) | 4.9° and 1.7° at 144 |
+
+The walk rocks about a third less than on boots 18 and 19. Why is not
+separated: **[inferred]** the hold's shorter right strides may take weight
+off the left front corner, where boot 19 dropped 3.4-4 degrees further
+than planned; or the floor differed. The crawl and the trot rock as before.
+
+### The wall: the walk goes about three quarters of its push
+
+`kilo log wall` on every forward walk:
+
+| walk | gait | a measurement? | went | the feet pushed | share |
+|---|---|---|---|---|---|
+| 2 (33 s) | walk 58, then 72.5 | **yes** (readings within 7 mm of one wall, 2332 to 1017 mm) | 1315 ± 20 mm | 1689 mm | **0.779 ± 0.012** |
+| 8 (177 s) | walk 58, toward the wall | **yes** (within 7 mm; 691 to 304 mm) | 387 ± 18 mm | 563 mm | **0.687 ± 0.031** |
+| 3 (75 s) | crawl | no: the readings stray 294 mm (in its second half they grew: something else in the beam) | | | first 8 s: 15.0 against 15.5 mm/s, about 0.97 |
+| 4 (117 s) | trot | no: they stray 148 mm | | | at 201.6: 161 against 196 mm/s, about 0.82 |
+| 7 (158 s) | walk, steered | no: turned more than 15° | | | |
+
+The two walks agree within 12 % (their own error bars say they differ by
+more than chance: the floor, or how square he stood to the wall), so
+**`[model.travel] walk_ground_frac` is now 0.73**, their mean. Nothing
+drives with it yet; `kilo log wall` compares against it. The trot and
+the crawl stay 1 (one hint each, no valid run): the crawl again seems
+not to slip (boot 19: 0.998), the trot to lose about a fifth.
+
+**Two more readings, not looked into:** at the walk's top setting
+(72.5 mm/s) the plan's feet pushed 59-60 mm/s against 57-58 at 58, and
+the body went 44.3 mm/s against 45.5: above 58, B7 made the walk no
+faster on the floor. And the crawl's feet pushed 15.5 mm/s at the 22.2
+setting and 19.6 at 26.9 (0.70-0.73 of the setting; the trot's 195.5 at
+201.6).
+
+### The driving keys (build c664a0b's rules)
+
+| rule | seen in the log |
+|---|---|
+| B7 at the fastest does nothing more, no error | yes: 20 presses logged "already the fastest forward", no change |
+| a speed press sets the steering straight | yes: B7 after C6 (walk 7) went to 66.7 mm/s with no steer |
+| B5 from standing starts walking backward, at the slowest level, in the gait last used | yes: the trot (last used) backward at 57.6 mm/s (0.4 × 144) |
+| B5 while walking never goes through a stop into backward | **not tried**: B5 was never pressed while walking |
+| B7 from standing; B7/B5 while turning in place; B7 while walking backward | **not tried** |
+
 ## Boot 19 (2026-12-01, card build cfb01b9: the movement engine's first floor run)
 
 What the owner saw (his words, a report): "The walk, crawl and trot all

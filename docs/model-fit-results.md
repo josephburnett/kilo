@@ -157,6 +157,10 @@ than that are left as they were (the servo timing).
   with both hind legs told the same, it is this, and the values are
   `servo_give` 1.5 on joints 11 and 15, 0.5 on 10 and 14
   (`kilo model score --set give_lb=1.5 --set give_rb=0.5` shows them).
+  **Tested on boot 20 (2026-12-01): he did not tip** in three plays (the
+  roll on the tripod +1 to +3 degrees, steady), so these values are
+  rejected; a left side 1-3 mm lower under load remains possible
+  (rear-up-trick-results.md, "boot 20").
 - **The left front leg is not shown to be weak.** The walk drifts left
   (docs/walk-trial-results.md) and he drops further onto his left front
   corner; the recordings here cannot tell whether that leg gives more:

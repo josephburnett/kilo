@@ -2,6 +2,74 @@
 
 For docs/righting.md. Newest first. "Don't know" is a fine answer.
 
+## 2026-12-01: boot 20, the pop's first floor tries: up on the second
+
+Build c664a0b (`KILO_RIGHTING=1`), a blanket. What the owner said of the
+whole session (a report): "That was all very good!"; nothing said yet of
+which way the head turned. Below is what the IMU recorded
+(`kilo-card-b20.log`, `rec-card-b20.krec`, `run-b20-281s-trick-17`,
+`run-b20-285s-trick-18`) [recording], and the fitted simulator run on the
+same start [simulation]. Roll: 0 upright, +90 on his left side, -90 on
+his right, 180 on his back. "To go" as above. Times from each try's start.
+
+**How he got there.** At 263.7 s, standing, he was rolled over his left
+side onto his back at up to 320 deg/s (**[inferred]** by hand, for the
+test); he lay at roll +176.8, nose 0.7 degrees off level: on his back,
+leaning 3 degrees to his left. Only this one start was tried (from each
+side: not yet).
+
+**B1 at 279.1 s** (servos off: REST first, 1.5 s), then:
+
+| | try 1: over his left side (mirrored) | try 2: over his right side |
+|---|---|---|
+| start, to go | 176 | 183 |
+| the wind-up | turned him 1° toward his left | turned him 8° over his back toward his right (up to 82 deg/s), settled 4° onto his right |
+| "still" gate | met at once (0.82 s) | met at once |
+| the throw's first burst | 11.5° at up to 111 deg/s, then a pause | 13° at up to 74 deg/s, then a pause |
+| the second push | up to **305 deg/s**, slowing steadily: 117 to go 0.52 s after the throw began, 98 at 0.68 s | up to **364 deg/s**, still 200-290 deg/s at his side |
+| closest to upright | **88.6 to go** (on his left side, 0.84 s after the throw), then stopped | through his side at 200 deg/s |
+| the catch gate | never saw him coming within 85 of upright (right: he did not); **timed out** after 0.8 s, while he was already falling back at 90-150 deg/s | **met 0.34 s** after the throw's move ended, at 86 to go turning 200 deg/s |
+| ended | rolled back onto his back at up to 367 deg/s, past it to roll -174 | rolled on up at up to 517 deg/s (the catch's legs coming down), STANDING read 1.4 s after the catch |
+
+**8.5 s from B1 to standing.** The gate did its job both times: it never
+caught early (rc's two failures were early catches), and on the try that
+had the speed it caught at the side, as planned. Try 1 simply ran out of
+speed at his side. The board's `limited` flag was set only for the few
+ticks the throw's legs were at the end of their reach, as designed.
+Underruns while the player held a pose for its gate: expected (it sends
+nothing new while it waits).
+
+**Against the fitted simulator** (the six fits of `lying_fit.json`, this
+start, full wind-up, the gates; `righting.play_pop`):
+
+| | try 1, over his left | try 2, over his right | fastest roll | catch gate |
+|---|---|---|---|---|
+| Kilo | stalled at 88.6 to go | **up** | 305 and 364 deg/s | timed out / 0.34 s |
+| fits 1-4 (fit 1 the best) | up | up | 490-700 deg/s | met 0.44-0.60 s |
+| fits 5-6 | stalled at 84-86 to go | stalled at 84-86 | 490-620 deg/s | "stalled" at once |
+| any fit, the head turned the other way (pan_sign -1) | down (best 169-179 to go) | down | | |
+
+- **No fit predicted what happened**: the fits are mirror images left to
+  right, so each says the same for both sides, and Kilo did one of each.
+  Fits 1-4 got the right side right, fits 5-6 the left side (and their
+  stall at 84-86 is close to Kilo's 88.6).
+- **The push is about half the simulator's again**: 305-364 deg/s against
+  490-700, as the slow kick's 32 against 63 degrees said.
+- **The left side throws weaker** [recording, inferred cause]: over his
+  right side, rc got him up 3 of 3 (boots 2 and 8) and the pop 1 of 1;
+  over his left (mirrored), rc 1 of 3 and the pop 0 of 1. The same left
+  side that sinks in the walks and the rear-up (walk-trial-results.md,
+  rear-up-trick-results.md) **[inferred]**. The pop's first try chose his
+  left because he leaned 3 degrees that way; from his back, starting over
+  the right side would have saved a try here. A decision for the owner,
+  not made.
+- **Which way the head turns** (`pan_sign = 1`) cannot be read from the
+  IMU: the head is light and nothing measures it. What the data can say:
+  in the simulator no fit gets up from his back with the head turned the
+  other way, and Kilo did, with the build's `pan_sign = 1`: weak support
+  for +1, not a measurement. Step 4 of docs/righting.md (watch his nose
+  during the throw) is still the way to settle it.
+
 ## 2026-12-01: boot 19, what rc did, the fitted simulator, and the pop
 
 What is measured is marked [recording]; what the simulator says

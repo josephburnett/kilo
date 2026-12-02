@@ -132,8 +132,9 @@ fine answer.
 
 `protocol/spec.toml` `[model.travel]` has one number per gait,
 `walk_ground_frac`, `trot_ground_frac`, `crawl_ground_frac`: the share of
-the feet's push the body really goes. They are 1 today (no slip), which is
-what the planner takes; `[model.about]` says they are assumed. `kilo log
+the feet's push the body really goes. The walk's is 0.73, from two walks of
+boot 20 (docs/walk-trial-results.md); the trot's and the crawl's are still 1
+(no slip, assumed, as `[model.about]` says). `kilo log
 wall` prints the value a walk measured and the line it would set (`for the
 model: [model.travel] trot_ground_frac = ...`); the mean of a few good walks
 of a gait goes there, with `[model.about]` saying where it came from.
