@@ -775,12 +775,88 @@ trot: 0.89 / 1.37). The walk alone is as before (boot 18's forward walk:
 - Postures as goals play exactly as planned, in time, within 1° of the
   model's roll. From a key to a confirmed posture takes 1.4 to 4.3 s,
   most of it waiting for the state estimate.
-- Working a move out can stall the Pi for 0.57 s, enough to trip the
-  board's watchdog. Not fixed here; two ways out: work the six posture
-  pairs out once at start-up, or spread the work over several loop
-  passes.
+- Working a move out could stall the Pi for 0.57 s, enough to trip the
+  board's watchdog. Fixed since: worked out in slices of about 1.2 ms,
+  and ahead of time (below, "The planning stall").
 - The solver's walk does not rock less than walk v2 on the floor; the
   judge's physics is not to be trusted for the walk's rock (it is for the
   crawl's).
 - Still untried on the floor: the engine's paw wash and stretch, and any
   backward walk.
+
+### The planning stall (fixed 2026-12-01)
+
+**What the Pi did** (measured, boot 19): the mind's own count of its
+slowest loop pass (`loop_max_us` in the metrics lines) was 168 ms after
+the first two posture moves and 572 ms after sitting to lying. The same
+moves, worked out by the same code on the laptop and counted in rest
+steps (one pass of the rest finder's loop, `engine/work.h`): 8 968 and
+8 433 steps for the first two, 30 990 for sitting to lying. So **one rest
+step costs the Pi about 18.5 to 19 microseconds** (the gaps in TELEMETRY's
+arrival, which include up to a tick of waiting, give 18 to 25). The
+laptop does one in 0.85 to 0.9 microseconds while other tests load it:
+the Pi is about **21 times slower** at this work.
+
+**What was changed** (`engine/posture.h`, `engine/stretch.h`,
+`intent/intent.h`, `behaviour/alive.cpp`):
+
+1. A way is worked out a slice at a time: each pass of the mind's loop
+   gives the planners at most 64 rest steps (plus the end of the one under
+   way: 66 at most on every pass of the laptop tests), about 1.2 ms on the
+   Pi. While a move is worked out the intent waits in a new phase (Plan):
+   he holds still, the link stays alive.
+2. A candidate is dropped as soon as its least margin so far shows it
+   cannot beat the best one found. The moves chosen are the same, joint
+   for joint and to the last bit of the margins (the six moves, 27 more
+   from nudged joints, and 27 stretches compared against the old code),
+   for about a quarter of the work.
+3. Every way found is kept (by the joints it starts from and ends at), and
+   the six moves between standing, sitting and resting, then the
+   personality's stretch from standing and from sitting, are worked out
+   ahead, in the same slices, from the moment the mind starts.
+
+| move | rest steps then | rest steps now | the Pi, now (estimated: steps x 19 us) |
+|---|---|---|---|
+| rest to stand | 8 968 | 2 272 | 43 ms of work in 36 slices |
+| stand to rest | 8 433 | 5 916 | 112 ms in 92 slices |
+| stand to sit | 6 611 | 285 | 5 ms in 5 slices |
+| sit to stand | 6 922 | 229 | 4 ms in 4 slices |
+| sit to rest | 30 990 | 12 902 | 245 ms in 201 slices |
+| rest to sit | 32 117 | 5 427 | 103 ms in 84 slices |
+| the stretch, from STAND / SIT | 14 240 / 19 700 | 733 / 859 | 14 / 16 ms in 12 / 14 slices |
+
+All six and both stretches: about 28 600 steps, some 450 slices. With
+the loop's 1 ms sleep between passes that is **about a second after the
+mind starts** (after the boot flash, when there is one: the mind's work
+pauses while the flasher has the link). **[inferred]** On boot 19 the
+first B6 came 3 s after "ready", so it would have found its move ready:
+from the servos off it starts moving after the 1.5 s REST wake alone
+(boot 19: 1.67 s, 0.17 s of it planning); with the servos on, in the next
+loop pass. A B6 within the first 0.1 s would wait about 0.1 s.
+
+**The guard against this kind of fault.** Every pass of every Mind test on
+the laptop (about 2.7 million passes over the posture, walk, guard,
+trick, sleep and measurement scenarios) counts the engine's work and
+fails over 105 rest steps or 4 solver ticks (`kernel/host/tests/mind_rig.h`);
+counted, so a busy laptop cannot make it flaky. Working a move out in one
+go, as before, fails it at once (2 273 steps in a pass). On the Pi a pass
+longer than a tick (20 ms) while the link is up is now a warning naming
+the part of the loop that took longest (`loop: a pass took N ms ...`,
+`util/pass_watch.h`).
+
+**The other engine pieces**, worst cost in one pass of the Pi's loop
+(estimated from the laptop at 21 times, unless measured):
+
+| piece | the laptop | the Pi | in one pass |
+|---|---|---|---|
+| the posture moves and the stretch, now | 66 rest steps | about 1.25 ms | the slice |
+| the paw wash, made when asked | 11 us | about 0.25 ms | once |
+| the walk's start (`Solver::start`) | 2.5 us | about 0.05 ms (an older solver measured on the Pi: 233 us for the crawl) | once |
+| a tick of a walk with its 0.8 s look-ahead (`Solver::next`) | walk 70 us mean, 145 us p99; trot 15 and 100; crawl 45 and 110 | walk about 1.5 ms mean, 3 ms p99 (not measured on the Pi since the step-2 solver: no boot bench ran) | up to 3 ticks in a pass (a walk's start fills its 3-tick look-ahead): about 9 ms at worst |
+
+So the posture planner was the only piece that could stall the loop for
+long. The walk's start is the next largest: up to about 9 ms in one pass,
+well inside the 60 ms look-ahead and the 500 ms watchdog, but more than a
+tenth of a tick. **Not measured**: the solver's cost on the Pi itself;
+the boot bench (`kernel/src/plannerbench.h`) logs it when a laptop
+connects in the first seconds.

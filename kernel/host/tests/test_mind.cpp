@@ -8,6 +8,7 @@
 #include "mind.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
+#include "util/pass_watch.h"
 #include "tricks/library.h"
 
 using namespace kilo;
@@ -166,6 +167,34 @@ void test_percepts_and_snapshot() {
   CHECK(r.mind.link().state().distance_mm(&d) && d == 300.0);
 }
 
+// A pass longer than a tick while the link is up is warned of, naming its longest part, at most once a
+// second (the rest counted); with the link down it is not.
+void test_pass_watch() {
+  PassWatch w;
+  uint64_t t = 1000000;
+  w.begin(t);
+  w.part("the link", t += 300);
+  w.part("the intent", t += 19000);
+  w.part("the guard", t += 200);
+  CHECK(!w.end(t, true) && w.long_passes() == 0);  // 19.5 ms: within a tick
+  w.begin(t);
+  w.part("the link", t += 300);
+  w.part("the intent", t += 25000);
+  w.part("the guard", t += 200);
+  CHECK(w.end(t, true) && std::strcmp(w.worst(), "the intent") == 0 && w.worst_us() == 25000 &&
+        w.total_us() == 25500 && w.long_passes() == 1);
+  w.begin(t);
+  w.part("the walker", t += 30000);
+  CHECK(!w.end(t, true) && w.long_passes() == 2);  // the same second: counted, not said again
+  t += 1000000;
+  w.begin(t);
+  w.part("the walker", t += 30000);
+  CHECK(!w.end(t, false) && w.long_passes() == 2);  // the link down: nothing to stall
+  w.begin(t);
+  w.part("the walker", t += 30000);
+  CHECK(w.end(t, true) && std::strcmp(w.worst(), "the walker") == 0 && w.max_us() == 30000);
+}
+
 }  // namespace
 
 int main() {
@@ -173,6 +202,7 @@ int main() {
   test_behaviour_through_the_mind();
   test_behaviour_from_the_remote();
   test_percepts_and_snapshot();
+  test_pass_watch();
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
   return report("mind");
 }

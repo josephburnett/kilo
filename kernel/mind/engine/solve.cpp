@@ -1,4 +1,5 @@
 #include "engine/solve.h"
+#include "engine/work.h"
 
 namespace kilo {
 namespace engine {
@@ -498,6 +499,7 @@ real Solver::lift_margin(const Ctx& c) const {
 }
 
 const TickPlan& Solver::next() {
+  work().solver_ticks++;
   const SolverConfig& cfg = cfg_;
   // a gait change: once every leg is home, the new gait from its first lift
   if (pending_ != nullptr && home()) {

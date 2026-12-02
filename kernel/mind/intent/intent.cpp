@@ -202,19 +202,14 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
       engine::PostureGoal pg;
       pg.posture = posture_of(e.to);
       pg.tempo = tempo_;
-      if (!posture_.build_from(model_, posture_of(st), pg)) {
-        logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s: %s", state_name(st),
-             state_name(e.to), posture_.why() != nullptr ? posture_.why() : "?");
-        body_posture(e.to, now, "the engine found no way");
-        return;
-      }
       from_ = st;
       to_ = e.to;
-      move_ = &posture_.trick();
-      mirror_ = false;
-      move_started_ = false;
-      steps_++;
-      enter(Phase::Move, now);
+      engine::PlanState ps = posture_.ask_from(model_, posture_of(st), pg);
+      if (ps == engine::PlanState::Planning) {
+        enter(Phase::Plan, now);  // worked out a slice a pass; he holds still meanwhile
+        ps = posture_.plan(model_, engine::slice_left());
+      }
+      planned(ps, now);
       return;
     }
     case EdgeKind::Posture:
@@ -229,6 +224,28 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
   }
 }
 
+// An Engine step's move: Ready, it plays (Move); Failed, the body's own change; still Planning, wait (Plan).
+void Intent::planned(engine::PlanState ps, uint64_t now) {
+  if (ps == engine::PlanState::Planning) return;
+  if (phase_ == Phase::Plan && ps == engine::PlanState::Ready)
+    logf(log_, LogLevel::Info, "intent: the way from %s to %s worked out in %u ms (%u rest steps)",
+         state_name(from_), state_name(to_), (unsigned)((now - phase_at_) / 1000u), (unsigned)posture_.plan_steps());
+  if (ps != engine::PlanState::Ready) {
+    logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s: %s", state_name(from_),
+         state_name(to_), posture_.why() != nullptr ? posture_.why() : "?");
+    body_posture(to_, now, "the engine found no way");
+    return;
+  }
+  move_ = &posture_.trick();
+  mirror_ = false;
+  move_started_ = false;
+  steps_++;
+  enter(Phase::Move, now);
+}
+
+void Intent::warm() {
+  if (phase_ != Phase::Plan) posture_.warm(model_, engine::slice_left());
+}
 
 // A try of the get-up has ended: what it did, for the log and the next try's plan (engine::pop_plan).
 void Intent::pop_tried(const tricks::PlayResult& r) {
@@ -307,6 +324,9 @@ void Intent::poll() {
     case Phase::Wake:
       if (now - phase_at_ < kWakeUs) return;
       enter(Phase::Settle, now);
+      return;
+    case Phase::Plan:
+      planned(posture_.plan(model_, engine::slice_left()), now);
       return;
     case Phase::Move: {
       if (!move_started_) {

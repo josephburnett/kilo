@@ -180,10 +180,14 @@ bool Mind::liveness(uint64_t now) {
 
 void Mind::poll() {
   uint64_t now = clock_.now_us();
+  engine::begin_pass();  // the planners' slice of this pass (engine/work.h)
+  watch_.begin(now);
   stamping_ = liveness(now);
   if (stamping_) link_.mark_alive();
   if (listener_ != nullptr) host_.poll();
+  lap("the laptop's channel");
   recorder_.poll(player_);  // runs end their post-rolls, also while the link is paused
+  lap("the flight recorder");
   if (host_.link_paused()) {  // the bridge or the flasher has the UART: the link and everything on it pause
     paused_ = true;
     return;
@@ -195,9 +199,12 @@ void Mind::poll() {
   link_.poll();
   host_.collect();  // a CAL's answer, before anyone else uses the command slot
   stats(now);
+  lap("the link");
   walker_.poll();
+  lap("the walker");
   if (measure_.active() && host_controls()) measure_.stop("a laptop client taking the body");
   measure_.poll();
+  lap("the self-measurement");
   player_.poll();
   {
     // A trick that ended (or was stopped) left the body in its end posture: the estimate's prior.
@@ -209,6 +216,7 @@ void Mind::poll() {
                                                    : intent::Cmd::None;
     }
   }
+  lap("the trick player");
   if (intent_.active()) {
     // someone else took the body: the intent is dropped (a move under way is stopped)
     if (host_controls()) intent_.cancel("a laptop client took the body");
@@ -217,12 +225,17 @@ void Mind::poll() {
     else if (player_.busy() && player_.result().play != intent_.known_play()) intent_.cancel("a trick started");
   }
   intent_.poll();
+  lap("the intent (a posture move worked out)");
+  if (cfg_.intent) intent_.warm();
+  lap("the posture moves worked out ahead");
   if (flinch_pending_ && !player_.busy()) {
     flinch_pending_ = false;
     if (!alive_.flinch()) logf(log_, LogLevel::Warn, "guard: the lean back was not played");
   }
   if (cfg_.remote) remote_.poll();
+  lap("the remote");
   if (behaviour_on_) runner_.poll((double)clock_.now_us() / 1e6);
+  lap("the behaviour runner");
   {
     const behaviour::Choice* c = runner_.record().choice;
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
@@ -230,13 +243,16 @@ void Mind::poll() {
     alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.active(), calm,
                 head_held(2));
   }
+  lap("the alive layer (a trick made)");
   battery_step();
   head_for_walk();
   posture_moves();
   guard_.poll();
+  lap("the guard");
   recorder_.poll(player_);
   card_safe_ = safe_for_card(clock_.now_us());
   if (saver_ != nullptr) saver_->poll(card_safe_, body_limp());
+  lap("the card saver");
   power::Activity act;  // after the saver: a save it was asked for has started by now
   act.busy = walker_.active() || player_.busy() || remote_.busy() || measure_.active() || behaviour_active() ||
              intent_.active();
@@ -250,6 +266,22 @@ void Mind::poll() {
   signal_events();
   eyes_step();
   sound_.poll();
+  lap("sleep, signals and sound");
+  pass_end();
+}
+
+void Mind::lap(const char* what) { watch_.part(what, clock_.now_us()); }
+
+// A pass longer than a tick while the link is up: a warning naming its longest part (util/pass_watch.h).
+void Mind::pass_end() {
+  uint64_t now = clock_.now_us();
+  const BodyState& b = link_.state();
+  if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs))) return;
+  logf(log_, LogLevel::Warn,
+       "loop: a pass took %u ms with the link up (the board plays 60 ms ahead, its watchdog stops him after "
+       "500 ms): %u ms of it in %s; %u such passes since the start",
+       (unsigned)(watch_.total_us() / 1000u), (unsigned)(watch_.worst_us() / 1000u), watch_.worst(),
+       (unsigned)watch_.long_passes());
 }
 
 // ---- low battery ----------------------------------------------------------------------------

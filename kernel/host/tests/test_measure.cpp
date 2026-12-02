@@ -181,7 +181,9 @@ struct Rig : MindRig {
       body.roll = body.mode == KILO_MODE_STREAM ? fr[body.tick] : (int16_t)0;
     }
     body.step();
+    engine::WorkCount work = engine::work();
     mind.poll();
+    pass_work(work);
     size_t before = body.sent.size();
     body.react();
     for (size_t i = before; i < body.sent.size(); i++) {

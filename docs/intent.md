@@ -174,6 +174,14 @@ him all the way (at least 7.5 mm). Where no straight way keeps that, it
 goes through another posture. The moves can be played slower or quicker
 (a tempo of 0.5 to 1.5; the remote and the behaviour use 1).
 
+Working a move out takes the Pi between a few milliseconds (sitting and
+standing up) and about a third of a second (sitting to lying). It is done
+in small slices, one per pass of the mind's loop, so the link to the board
+never waits; the six moves are worked out in the first second or so after
+the Pi starts and then kept, so a key finds its move ready. If a key comes
+before that, he holds still until the move is ready (the log says
+"intent: the way from ... worked out in N ms"), then moves.
+
 | Move | The engine's way | Centre of mass inside the feet, at the worst moment | The body's all-at-once way |
 |---|---|---|---|
 | stand to sit, sit to stand | all joints together, 0.5 s | 34 mm | the same |

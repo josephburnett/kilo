@@ -40,6 +40,11 @@
 //            the remote's key does today) and it is done. The body LIMP
 //            (servos off): REST first (a POSE stream is refused in LIMP), then
 //            again. Else the first step toward the goal starts.
+//   Plan     an Engine step whose way is not kept yet: the engine works it out
+//            a slice a loop pass (engine/posture.h, engine/work.h), he holds
+//            still meanwhile (the link stays alive), then Move. The six moves
+//            between the postures are worked out ahead of time (warm()), so
+//            this is short or skipped.
 //   Move / Posture / Reflex   the step runs.
 //   Check    wait (kCheckMinUs to kCheckWaitUs) for a settled estimate. Where the
 //            step meant to end: go on. Somewhere else: a failed step; go on
@@ -78,7 +83,7 @@ class IntentHost {
   ~IntentHost() = default;
 };
 
-enum class Phase : uint8_t { Idle, Settle, Wake, Move, Posture, Reflex, Check };
+enum class Phase : uint8_t { Idle, Settle, Wake, Move, Posture, Reflex, Check, Plan };
 
 class Intent {
  public:
@@ -111,12 +116,15 @@ class Intent {
           planner::real tempo = 1);
   // The engine's last move (its way, margin and trick), for the tests and the log.
   const engine::PostureMove& posture_move() const { return posture_; }
+  void forget_moves() { posture_.forget(); }  // (for the tests) the moves worked out ahead forgotten
   // Someone else takes the body: stop a move under way, forget the intent.
   void cancel(const char* why);
   // From the owner's LinkListener.
   void on_event(const kilo_event_t& e);
   // The intent's work. Never blocks. After the trick player's collect() and poll().
   void poll();
+  // Between moves: the engine's moves between the postures worked out ahead of time, a slice a pass.
+  void warm();
 
   bool active() const { return phase_ != Phase::Idle; }
   Phase phase() const { return phase_; }
@@ -142,6 +150,7 @@ class Intent {
   void enter(Phase p, uint64_t now);
   void decide(State st, uint64_t now);
   void start_edge(const Edge& e, State st, uint64_t now);
+  void planned(engine::PlanState ps, uint64_t now);
   void wait_reflex(State st, uint64_t now);
   bool reflex_busy() const;  // the body's fall reflex has the joints
   bool latch(uint8_t posture, bool balance);

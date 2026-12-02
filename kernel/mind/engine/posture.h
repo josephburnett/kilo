@@ -29,10 +29,23 @@
 // posture from where the move left the joints (the same angles: no move).
 // Stopped (a key, a guard), it ends in that posture over kStopTicks. The
 // player stops it past kRollMaxDeg of roll.
+//
+// Working a way out follows some 50 candidates through the rest finder,
+// thousands of rest steps (engine/work.h): 0.13 to 0.57 s on the Pi, which in
+// one go held the mind's loop long enough to trip the board's link watchdog
+// (boot 19). So it is done a slice at a time: ask() for the move, then plan()
+// once a loop pass with the steps the pass may spend, until it is Ready (the
+// caller holds still meanwhile; the link stays alive). A candidate is dropped
+// as soon as its least margin so far shows it cannot beat the best one found:
+// the same way, with less work. Ways are kept by the joints from and to
+// (kKept of them; the least recently used goes), so a move asked again costs
+// nothing, and warm() works the six moves between the postures out ahead of
+// time, a slice at a time, while nothing else is asked.
 #ifndef KILO_MIND_ENGINE_POSTURE_H
 #define KILO_MIND_ENGINE_POSTURE_H
 #include <stdint.h>
 #include "engine/rest.h"
+#include "engine/work.h"
 #include "tricks/model.h"
 
 namespace kilo {
@@ -75,17 +88,107 @@ struct PostureWay {
   char text[176] = {};             // the stages, for the log ("hind shoulders+hind knees, then ...")
 };
 
+// A way followed through the rest finder a sample at a time (what judging a candidate takes): from `from`
+// through at[0..n-1] (the caller keeps them), each rest from the one before. It stops early once something
+// outside `allowed` touches the floor or a topple drops a point more than kDropMaxMm (margin -1e9), or once
+// the least margin falls below `cut` (lost(): it cannot be the best).
+class Trace {
+ public:
+  void begin(const Joints& from, const Joints* at, int n, real cut = -1e18f, uint32_t allowed = kMayCarry);
+  // Samples until done or the budget is spent: true when done.
+  bool step(const BodyModel& m, const Budget& b);
+  bool done() const { return done_; }
+  bool lost() const { return lost_; }
+  real margin() const { return margin_; }  // the least margin along it (-1e9: something else touched)
+  const Along& along() const { return al_; }
+  void mark(int stage) { mark_ = stage; }  // keep the rest at the end of this stage: marked()
+  const Rest& marked() const { return marked_; }
+
+ private:
+  Joints from_ = {}, prev_ = {};
+  const Joints* at_ = nullptr;
+  int n_ = 0, i_ = -1, k_ = 0, ns_ = 0, mark_ = -1;
+  Rest cur_ = {}, marked_ = {};
+  Along al_;
+  real cut_ = 0, margin_ = 0;
+  uint32_t allowed_ = kMayCarry;
+  bool done_ = true, lost_ = false;
+};
+
+// The search for the best way from joints `from` to joints `to` (a posture's or a trick's pose), resumable.
+class WaySearch {
+ public:
+  void begin(const Joints& from, uint8_t to_posture, const Joints& to);
+  bool run(const BodyModel& m, const Budget& b);  // true when done: way()
+  bool busy() const { return job_ != Job::Idle && job_ != Job::Done; }
+  bool done() const { return job_ == Job::Done; }
+  bool is_for(const Joints& from, const Joints& to) const;
+  const PostureWay& way() const { return way_; }
+  const Joints& from() const { return from_; }
+  const Joints& to() const { return to_; }
+  uint32_t steps() const { return steps_; }  // rest steps spent on it so far
+
+  struct Plan {
+    Joints at[kMaxStages];
+    uint8_t way[2] = {0, 0};  // per move (two through another posture), how it is staged
+    int n = 0;
+    real margin = -1e9f;
+  };
+
+ private:
+  enum class Job : uint8_t { Idle, Direct, Seg0, Seg1, Whole, Done };
+  void seg_begin(const Joints& a, const Joints& b);
+  bool seg_run(const BodyModel& m, const Budget& b);  // true when the segment's best is found
+  void next_via();
+  void finish();
+
+  Job job_ = Job::Idle;
+  Joints from_ = {}, to_ = {}, mid_ = {};
+  uint8_t to_posture_ = 0;
+  int vi_ = 0;
+  uint32_t steps_ = 0;
+  // the segment under way: the best staging straight from seg_a_ to seg_b_
+  Joints seg_a_ = {}, seg_b_ = {};
+  int w_ = 0;
+  bool judging_ = false;
+  Plan cand_, seg_best_;
+  real seg_score_ = 0, seg_direct_ = 0;
+  // the way so far
+  Plan best_, direct_best_, p0_, whole_;
+  uint8_t via_ = 0;
+  Trace trace_;
+  PostureWay way_;
+};
+
+enum class PlanState : uint8_t { None, Planning, Ready, Failed };
+
 class PostureMove {
  public:
-  // The move from joints `from` to the goal. False (why()) when the goal is not a posture or no way keeps
-  // kPostureMarginMm.
+  static constexpr int kKept = 8;
+
+  // Ask for the move from joints `from` to the goal's posture (ask), from the body posture `from` (ask_from:
+  // its table's joints), or from joints to joints (ask_to: a trick's pose; g.posture is the posture the board
+  // takes at its end). Ready at once when the way is kept; Failed (why()) when the goal is not a posture.
+  PlanState ask(const BodyModel& m, const Joints& from, const PostureGoal& g);
+  PlanState ask_from(const BodyModel& m, uint8_t from, const PostureGoal& g);
+  PlanState ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
+  // Work on the move asked for, at most `steps` rest steps more (and the rest() call under way): Ready (the
+  // trick), Planning (again next pass) or Failed (why(): no way keeps kPostureMarginMm).
+  PlanState plan(const BodyModel& m, uint32_t steps);
+  PlanState state() const { return state_; }
+  uint32_t plan_steps() const { return plan_steps_; }  // rest steps the move asked for took (0: kept)
+  // Ahead of time, while no move is being worked out: the six moves between STAND, SIT and REST, a slice
+  // at a time. True once all are kept.
+  bool warm(const BodyModel& m, uint32_t steps);
+  void forget() {  // (for the tests) no way kept
+    for (Kept& k : kept_) k.valid = false;
+  }
+
+  // All at once (the laptop's tools and tests; never in the mind's loop): ask, then plan with no limit.
   bool build(const BodyModel& m, const Joints& from, const PostureGoal& g);
-  // The same from the body posture `from` (STAND, SIT or REST): the way is worked out once per pair of
-  // postures (it does not change with the tempo) and kept.
   bool build_from(const BodyModel& m, uint8_t from, const PostureGoal& g);
-  // The move from joints `from` to joints `to` (a trick's pose), the same way; g.posture is the posture the
-  // board takes at its end.
   bool build_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
+
   const tricks::Trick& trick() const { return trick_; }
   const char* why() const { return why_; }
   const PostureWay& way() const { return way_; }
@@ -96,13 +199,31 @@ class PostureMove {
   const char* plan_text() const { return way_.text; }
 
  private:
+  PlanState start(const BodyModel& m, const Joints& from, uint8_t to_posture, const Joints& to,
+                  const PostureGoal& g);
+  PlanState ready(const BodyModel& m);
   bool timed(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
+  const PostureWay* kept(const Joints& from, const Joints& to);
+  void keep(const WaySearch& s);
+
   tricks::Keyframe frames_[kMaxStages] = {};
   tricks::Trick trick_ = {};
   const char* why_ = nullptr;
   PostureWay way_;
-  PostureWay cache_[3][3];  // by posture (REST 1, SIT 2, STAND 3, less 1): from, to
-  bool cached_[3][3] = {};
+  PlanState state_ = PlanState::None;
+  Joints from_ = {}, to_ = {};
+  uint8_t to_posture_ = 0;
+  PostureGoal goal_;
+  uint32_t plan_steps_ = 0;
+  WaySearch search_;
+  struct Kept {
+    Joints from, to;
+    PostureWay way;
+    uint32_t used = 0;
+    bool valid = false;
+  };
+  Kept kept_[kKept];
+  uint32_t uses_ = 0;
 };
 
 }  // namespace engine

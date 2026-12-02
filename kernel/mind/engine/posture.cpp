@@ -24,6 +24,8 @@ constexpr int kWays = 81;
 // Kilo's servos as he is since 2026-11-19: the right hind shoulder re-seated (what the recordings of SIT
 // since then show: level, where the EEPROM's zero would roll him 5 degrees onto his right hind foot).
 constexpr Servos kServos = Servos::Reseated;
+// The postures a way may go through, in the order they are tried.
+const uint8_t kVia[3] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};
 
 int stage_of(int code, int g) {
   for (int i = 0; i < g; i++) code /= 3;
@@ -37,12 +39,11 @@ bool canonical(int code) {
   return used == 1u || used == 3u || used == 7u;
 }
 
-struct Plan {
-  Joints at[kMaxStages];  // the joints after each stage
-  uint8_t way[2] = {0, 0};  // per move (two through another posture), how it is staged
-  int n = 0;
-  real margin = -1e9f;
-};
+bool same(const Joints& a, const Joints& b) {
+  for (int k = 0; k < kJoints; k++)
+    if (a.a[k] != b.a[k]) return false;
+  return true;
+}
 
 // The joints after each stage of moving from a to b staged as `way`.
 int stages(const Joints& a, const Joints& b, int way, Joints* out) {
@@ -59,43 +60,6 @@ int stages(const Joints& a, const Joints& b, int way, Joints* out) {
     if (any) out[n++] = cur;
   }
   return n;
-}
-
-// The least margin along the stages from `from`; -1e9 when something but kMayCarry touches the floor or
-// a topple drops a point more than kDropMaxMm.
-real judge(const BodyModel& m, const Joints& from, const Joints* at, int n) {
-  Rest cur = rest(m, kServos, from);
-  cur.drop = 0;  // (he is there already: the topples from level that find his rest are not his)
-  Along al;
-  al.add(cur);
-  Joints prev = from;
-  for (int i = 0; i < n; i++) {
-    follow(m, kServos, prev, at[i], &cur, &al);
-    prev = at[i];
-  }
-  if ((al.contacts & ~kMayCarry) != 0 || al.drop > kDropMaxMm) return -1e9f;
-  return al.margin;
-}
-
-// The best way from a to b straight there (no other posture between); *direct: all at once's margin.
-// A way with more stages must keep kTieMm more for each stage it adds.
-Plan best_direct(const BodyModel& m, const Joints& a, const Joints& b, real* direct) {
-  Plan best;
-  real best_score = -1e18f;
-  for (int w = 0; w < kWays; w++) {
-    if (!canonical(w)) continue;
-    Plan p;
-    p.n = stages(a, b, w, p.at);
-    p.way[0] = (uint8_t)w;
-    p.margin = judge(m, a, p.at, p.n);
-    if (w == 0) *direct = p.margin;
-    real score = p.margin - kTieMm * (real)(p.n - 1);
-    if (score > best_score) {
-      best = p;
-      best_score = score;
-    }
-  }
-  return best;
 }
 
 int span_ticks(const Joints& a, const Joints& b, real tempo, real rate) {
@@ -140,84 +104,315 @@ bool posture_joints(uint8_t posture, Joints* j) {
   return true;
 }
 
+// ---- Trace: a way through the rest finder, a sample at a time --------------------------------
 
-namespace {
+void Trace::begin(const Joints& from, const Joints* at, int n, real cut, uint32_t allowed) {
+  from_ = from;
+  prev_ = from;
+  at_ = at;
+  n_ = n;
+  i_ = -1;
+  k_ = ns_ = 0;
+  al_ = Along();
+  cut_ = cut;
+  allowed_ = allowed;
+  margin_ = 0;
+  done_ = lost_ = false;
+}
 
-// The way from joints `from` to posture `to` (its joints `tj`): the best straight there, or through another
-// posture when that keeps kTieMm more and the straight way does not keep kPostureMarginMm.
-void plan_way(const BodyModel& m, const Joints& from, uint8_t to, const Joints& tj, PostureWay* w) {
-  Plan best = best_direct(m, from, tj, &w->direct);
-  w->via = 0;
-  if (best.margin < kPostureMarginMm) {
-    const uint8_t kVia[3] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};
-    for (uint8_t v : kVia) {
-      if (v == to) continue;
-      Joints mid;
-      posture_joints(v, &mid);
-      real d0, d1;
-      Plan p0 = best_direct(m, from, mid, &d0);
-      Plan p1 = best_direct(m, mid, tj, &d1);
-      if (p0.n + p1.n > kMaxStages) continue;
-      Plan p;
-      for (int i = 0; i < p0.n; i++) p.at[p.n++] = p0.at[i];
-      for (int i = 0; i < p1.n; i++) p.at[p.n++] = p1.at[i];
-      p.way[0] = p0.way[0];
-      p.way[1] = p1.way[0];
-      p.margin = judge(m, from, p.at, p.n);  // the whole way, the orientation carried through
-      if (p.margin > best.margin + kTieMm) {
-        best = p;
-        w->via = v;
+bool Trace::step(const BodyModel& m, const Budget& b) {
+  while (!done_) {
+    if (!b.left()) return false;
+    if (i_ < 0) {
+      cur_ = rest(m, kServos, from_);
+      cur_.drop = 0;  // (he is there already: the topples from level that find his rest are not his)
+      al_.add(cur_);
+      i_ = 0;
+    } else {
+      if (ns_ == 0) ns_ = follow_samples(m, kServos, prev_, at_[i_]);
+      follow_sample(m, kServos, prev_, at_[i_], ++k_, ns_, &cur_, &al_);
+      if (k_ == ns_) {
+        if (i_ == mark_) marked_ = cur_;
+        prev_ = at_[i_++];
+        k_ = ns_ = 0;
       }
     }
+    if ((al_.contacts & ~allowed_) != 0 || al_.drop > kDropMaxMm) {
+      margin_ = -1e9f;
+      done_ = true;
+    } else if (al_.margin < cut_) {
+      margin_ = al_.margin;
+      lost_ = done_ = true;
+    } else if (i_ >= n_) {
+      margin_ = al_.margin;
+      done_ = true;
+    }
   }
-  w->n = best.n;
-  for (int i = 0; i < best.n; i++) w->at[i] = best.at[i];
-  w->margin = best.margin;
-  char a[84], b[84];
-  way_text(best.way[0], a, sizeof a);
-  if (w->via != 0) {
-    way_text(best.way[1], b, sizeof b);
-    format(w->text, sizeof w->text, "%s; %s; %s", a, posture_word(w->via), b);
-  } else {
-    format(w->text, sizeof w->text, "%s", a);
+  return true;
+}
+
+// ---- WaySearch: the best way, a slice at a time ------------------------------------------------
+//
+// Straight there: every staging (canonical code) followed through the rest finder; the one whose least margin
+// is largest, each stage it adds keeping kTieMm more, is the best (all at once, code 0, is followed first and
+// in full: its margin is the body's own way's). When it does not keep kPostureMarginMm, each other posture is
+// tried as a way through (the best straight to it, then the best straight on from it, followed as one), and
+// taken when it keeps kTieMm more. A candidate is dropped as soon as its margin so far is below what it would
+// need to win: the same choice as following every one to its end.
+
+bool WaySearch::is_for(const Joints& from, const Joints& to) const {
+  return job_ != Job::Idle && same(from, from_) && same(to, to_);
+}
+
+void WaySearch::begin(const Joints& from, uint8_t to_posture, const Joints& to) {
+  from_ = from;
+  to_ = to;
+  to_posture_ = to_posture;
+  steps_ = 0;
+  via_ = 0;
+  vi_ = 0;
+  job_ = Job::Direct;
+  seg_begin(from, to);
+}
+
+void WaySearch::seg_begin(const Joints& a, const Joints& b) {
+  seg_a_ = a;
+  seg_b_ = b;
+  w_ = 0;
+  judging_ = false;
+  seg_best_ = Plan();
+  seg_score_ = -1e18f;
+  seg_direct_ = 0;
+}
+
+bool WaySearch::seg_run(const BodyModel& m, const Budget& b) {
+  for (;;) {
+    if (!judging_) {
+      while (w_ < kWays && !canonical(w_)) w_++;
+      if (w_ >= kWays) return true;
+      cand_ = Plan();
+      cand_.n = stages(seg_a_, seg_b_, w_, cand_.at);
+      cand_.way[0] = (uint8_t)w_;
+      // to win, its margin less kTieMm a stage past the first must beat the best so far
+      real cut = w_ == 0 ? (real)-1e18f : seg_score_ + kTieMm * (real)(cand_.n - 1);
+      trace_.begin(seg_a_, cand_.at, cand_.n, cut);
+      judging_ = true;
+    }
+    if (!trace_.step(m, b)) return false;
+    judging_ = false;
+    if (!trace_.lost()) {
+      cand_.margin = trace_.margin();
+      if (w_ == 0) seg_direct_ = cand_.margin;
+      real score = cand_.margin - kTieMm * (real)(cand_.n - 1);
+      if (score > seg_score_) {
+        seg_best_ = cand_;
+        seg_score_ = score;
+      }
+    }
+    w_++;
   }
 }
 
-int posture_index(uint8_t p) { return p == KILO_POSTURE_REST ? 0 : p == KILO_POSTURE_SIT ? 1 : p == KILO_POSTURE_STAND ? 2 : -1; }
+// The next posture to go through (none left: done).
+void WaySearch::next_via() {
+  for (; vi_ < 3; vi_++) {
+    uint8_t v = kVia[vi_];
+    if (v == to_posture_ || !posture_joints(v, &mid_)) continue;
+    job_ = Job::Seg0;
+    seg_begin(from_, mid_);
+    return;
+  }
+  finish();
+}
 
-}  // namespace
+bool WaySearch::run(const BodyModel& m, const Budget& b) {
+  uint32_t before = work().rest_steps;
+  while (busy()) {
+    if (job_ == Job::Whole) {
+      if (!trace_.step(m, b)) break;
+      if (!trace_.lost() && trace_.margin() > best_.margin + kTieMm) {
+        best_ = whole_;
+        best_.margin = trace_.margin();
+        via_ = kVia[vi_];
+      }
+      vi_++;
+      next_via();
+      continue;
+    }
+    if (!seg_run(m, b)) break;
+    switch (job_) {
+      case Job::Direct:
+        best_ = direct_best_ = seg_best_;
+        way_.direct = seg_direct_;
+        if (best_.margin >= kPostureMarginMm) {
+          finish();
+        } else {
+          vi_ = 0;
+          next_via();
+        }
+        break;
+      case Job::Seg0:
+        p0_ = seg_best_;
+        job_ = Job::Seg1;
+        if (same(mid_, from_)) {
+          seg_best_ = direct_best_;  // on from where he is: the straight way, worked out already
+          continue;
+        }
+        seg_begin(mid_, to_);
+        break;
+      case Job::Seg1: {
+        const Plan& p1 = seg_best_;
+        if (p0_.n + p1.n > kMaxStages) {
+          vi_++;
+          next_via();
+          break;
+        }
+        whole_ = Plan();
+        for (int i = 0; i < p0_.n; i++) whole_.at[whole_.n++] = p0_.at[i];
+        for (int i = 0; i < p1.n; i++) whole_.at[whole_.n++] = p1.at[i];
+        whole_.way[0] = p0_.way[0];
+        whole_.way[1] = p1.way[0];
+        // the whole way, the orientation carried through; it must keep kTieMm more than the best
+        trace_.begin(from_, whole_.at, whole_.n, best_.margin + kTieMm);
+        job_ = Job::Whole;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  steps_ += work().rest_steps - before;
+  return done();
+}
 
-bool PostureMove::build(const BodyModel& m, const Joints& from, const PostureGoal& g) {
+void WaySearch::finish() {
+  way_.n = best_.n;
+  for (int i = 0; i < best_.n; i++) way_.at[i] = best_.at[i];
+  way_.margin = best_.margin;
+  way_.via = via_;
+  char a[84], b[84];
+  way_text(best_.way[0], a, sizeof a);
+  if (via_ != 0) {
+    way_text(best_.way[1], b, sizeof b);
+    format(way_.text, sizeof way_.text, "%s; %s; %s", a, posture_word(via_), b);
+  } else {
+    format(way_.text, sizeof way_.text, "%s", a);
+  }
+  job_ = Job::Done;
+}
+
+// ---- PostureMove ------------------------------------------------------------------------------
+
+const PostureWay* PostureMove::kept(const Joints& from, const Joints& to) {
+  for (Kept& k : kept_)
+    if (k.valid && same(k.from, from) && same(k.to, to)) {
+      k.used = ++uses_;
+      return &k.way;
+    }
+  return nullptr;
+}
+
+void PostureMove::keep(const WaySearch& s) {
+  if (kept(s.from(), s.to()) != nullptr) return;
+  Kept* slot = &kept_[0];
+  for (Kept& k : kept_) {
+    if (!k.valid) {
+      slot = &k;
+      break;
+    }
+    if (k.used < slot->used) slot = &k;
+  }
+  slot->from = s.from();
+  slot->to = s.to();
+  slot->way = s.way();
+  slot->used = ++uses_;
+  slot->valid = true;
+}
+
+PlanState PostureMove::start(const BodyModel& m, const Joints& from, uint8_t to_posture, const Joints& to,
+                             const PostureGoal& g) {
   why_ = nullptr;
+  from_ = from;
+  to_ = to;
+  to_posture_ = to_posture;
+  goal_ = g;
+  plan_steps_ = 0;
+  if (kept(from, to) != nullptr) return ready(m);
+  if (!search_.is_for(from, to)) search_.begin(from, to_posture, to);  // (warm() may be on it already)
+  state_ = PlanState::Planning;
+  return state_;
+}
+
+PlanState PostureMove::ready(const BodyModel& m) {
+  way_ = *kept(from_, to_);
+  state_ = timed(m, from_, to_, goal_) ? PlanState::Ready : PlanState::Failed;
+  return state_;
+}
+
+PlanState PostureMove::ask(const BodyModel& m, const Joints& from, const PostureGoal& g) {
   Joints to;
   if (!posture_joints(g.posture, &to)) {
     why_ = "not a posture to move to";
-    return false;
+    return state_ = PlanState::Failed;
   }
-  plan_way(m, from, g.posture, to, &way_);
-  return timed(m, from, to, g);
+  return start(m, from, g.posture, to, g);
 }
 
-bool PostureMove::build_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
-  why_ = nullptr;
-  plan_way(m, from, g.posture, to, &way_);
-  return timed(m, from, to, g);
+PlanState PostureMove::ask_from(const BodyModel& m, uint8_t from, const PostureGoal& g) {
+  Joints fj;
+  if (!posture_joints(from, &fj)) {
+    why_ = "not a posture to move from";
+    return state_ = PlanState::Failed;
+  }
+  return ask(m, fj, g);
+}
+
+PlanState PostureMove::ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
+  return start(m, from, g.posture, to, g);
+}
+
+PlanState PostureMove::plan(const BodyModel& m, uint32_t steps) {
+  if (state_ != PlanState::Planning) return state_;
+  Budget b(steps);
+  uint32_t before = search_.steps();
+  bool done = search_.run(m, b);
+  plan_steps_ += search_.steps() - before;
+  if (!done) return state_;
+  keep(search_);
+  return ready(m);
+}
+
+bool PostureMove::warm(const BodyModel& m, uint32_t steps) {
+  if (state_ == PlanState::Planning) return false;  // the search is the move asked for's
+  // the likeliest first: up from where he wakes, down again, sitting and back, lying from sitting and back
+  static const uint8_t kPairs[6][2] = {{KILO_POSTURE_REST, KILO_POSTURE_STAND}, {KILO_POSTURE_STAND, KILO_POSTURE_REST},
+                                       {KILO_POSTURE_STAND, KILO_POSTURE_SIT},  {KILO_POSTURE_SIT, KILO_POSTURE_STAND},
+                                       {KILO_POSTURE_SIT, KILO_POSTURE_REST},   {KILO_POSTURE_REST, KILO_POSTURE_SIT}};
+  Budget b(steps);
+  for (const auto& p : kPairs) {
+    Joints from, to;
+    posture_joints(p[0], &from);
+    posture_joints(p[1], &to);
+    bool have = false;
+    for (const Kept& k : kept_) have = have || (k.valid && same(k.from, from) && same(k.to, to));
+    if (have) continue;
+    if (!search_.is_for(from, to) || search_.done()) search_.begin(from, p[1], to);
+    if (!search_.run(m, b)) return false;
+    keep(search_);
+  }
+  return true;
+}
+
+bool PostureMove::build(const BodyModel& m, const Joints& from, const PostureGoal& g) {
+  return ask(m, from, g) == PlanState::Ready || plan(m, kAllSteps) == PlanState::Ready;
 }
 
 bool PostureMove::build_from(const BodyModel& m, uint8_t from, const PostureGoal& g) {
-  why_ = nullptr;
-  int a = posture_index(from), b = posture_index(g.posture);
-  Joints fj, to;
-  if (a < 0 || b < 0 || !posture_joints(from, &fj) || !posture_joints(g.posture, &to)) {
-    why_ = "not a posture to move from or to";
-    return false;
-  }
-  if (!cached_[a][b]) {
-    plan_way(m, fj, g.posture, to, &cache_[a][b]);
-    cached_[a][b] = true;
-  }
-  way_ = cache_[a][b];
-  return timed(m, fj, to, g);
+  return ask_from(m, from, g) == PlanState::Ready || plan(m, kAllSteps) == PlanState::Ready;
+}
+
+bool PostureMove::build_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
+  return ask_to(m, from, to, g) == PlanState::Ready || plan(m, kAllSteps) == PlanState::Ready;
 }
 
 // The trick of way_ from `from` at the goal's tempo: each stage along the cosine ease, kStageHoldTicks

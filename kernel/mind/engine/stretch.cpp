@@ -80,122 +80,192 @@ int shake_frames(const BodyModel& m, const tricks::Keyframe& pose, const Shake& 
   return n;
 }
 
-bool Stretch::build(const BodyModel& m, const StretchGoal& g) {
-  why_ = nullptr;
-  real tempo = clamp(g.tempo, kStretchTempoMin, kStretchTempoMax);
-  real depth = clamp(g.depth, kStretchDepthMin, 1);
-  Shake sh = g.shake;
-  sh.cycles = sh.cycles < 1 ? 1 : sh.cycles > 4 ? 4 : sh.cycles;
-  sh.amp_mm = clamp(sh.amp_mm, 0, 6);
-  sh.tail_deg = clamp(sh.tail_deg, 0, 30);
-  Joints base, stand;
-  if ((g.from != KILO_POSTURE_STAND && g.from != KILO_POSTURE_SIT) || !posture_joints(g.from, &base) ||
-      !posture_joints(KILO_POSTURE_STAND, &stand)) {
-    why_ = "the stretch starts from STAND or SIT";
-    return false;
+StretchGoal Stretch::clamped(const StretchGoal& g) {
+  StretchGoal c = g;
+  c.tempo = clamp(g.tempo, kStretchTempoMin, kStretchTempoMax);
+  c.depth = clamp(g.depth, kStretchDepthMin, 1);
+  c.shake.cycles = c.shake.cycles < 1 ? 1 : c.shake.cycles > 4 ? 4 : c.shake.cycles;
+  c.shake.amp_mm = clamp(c.shake.amp_mm, 0, 6);
+  c.shake.tail_deg = clamp(c.shake.tail_deg, 0, 30);
+  return c;
+}
+
+bool Stretch::same_goal(const StretchGoal& a, const StretchGoal& b) {
+  return a.from == b.from && a.tempo == b.tempo && a.depth == b.depth && a.shake.amp_mm == b.shake.amp_mm &&
+         a.shake.half_ticks == b.shake.half_ticks && a.shake.cycles == b.shake.cycles &&
+         a.shake.tail_deg == b.shake.tail_deg;
+}
+
+// What was made last for goal g's posture (STAND, SIT), if it was for g (clamped).
+Stretch::Made* Stretch::made_for(const StretchGoal& g) {
+  if (g.from != KILO_POSTURE_STAND && g.from != KILO_POSTURE_SIT) return nullptr;
+  Made& k = made_[g.from == KILO_POSTURE_SIT ? 1 : 0];
+  return k.valid && same_goal(k.g, g) ? &k : nullptr;
+}
+
+// What was made for g_: its trick (t, its frames frames_[0..n_-1]) or why there is none.
+void Stretch::remember(const char* why, const tricks::Trick* t, real margin, real pitch) {
+  if (g_.from != KILO_POSTURE_STAND && g_.from != KILO_POSTURE_SIT) return;
+  Made& k = made_[g_.from == KILO_POSTURE_SIT ? 1 : 0];
+  k.g = g_;
+  k.why = why;
+  if (t != nullptr) {
+    for (int i = 0; i < n_; i++) k.frames[i] = frames_[i];
+    k.trick = *t;
+    k.margin = margin;
+    k.pitch = pitch;
+    k.shake_from = shake_at_;
   }
+  k.valid = true;
+}
+
+PlanState Stretch::fail(const char* why) {
+  why_ = why;
+  remember(why, nullptr, 0, 0);
+  return state_ = PlanState::Failed;
+}
+
+PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
+  StretchGoal c = clamped(goal);
+  if (state_ == PlanState::Planning && same_goal(c, g_)) return state_;  // being made: it goes on
+  why_ = nullptr;
+  g_ = c;
+  if (const Made* k = made_for(g_)) {
+    // trick() is only ever set here, never while it may be playing: making one writes frames_
+    if (k->why != nullptr) {
+      why_ = k->why;
+      return state_ = PlanState::Failed;
+    }
+    for (int i = 0; i < k->trick.n_frames; i++) out_[i] = k->frames[i];
+    trick_ = k->trick;
+    trick_.frames = out_;
+    margin_ = k->margin;
+    pitch_ = k->pitch;
+    shake_from_ = k->shake_from;
+    return state_ = PlanState::Ready;
+  }
+  Joints stand;
+  if ((g_.from != KILO_POSTURE_STAND && g_.from != KILO_POSTURE_SIT) || !posture_joints(g_.from, &base_) ||
+      !posture_joints(KILO_POSTURE_STAND, &stand))
+    return fail("the stretch starts from STAND or SIT");
   // the stretch: from STAND's feet, the front ones `depth` of the way to straight out in front, the hind
   // ones drawn forward at standing depth; the head up, the tail low
-  Joints pose = stand;
+  pose_ = stand;
   for (int leg = 0; leg < kLegs; leg++) {
     real x, z;
     foot_of(m, leg, stand.a[shoulder(leg)], stand.a[knee(leg)], &x, &z);
     real tx = kFront[leg] ? kFrontReachMm : kHindDxMm, tz = kFront[leg] ? kFrontDropMm : z;
     int a, k;
-    if (!angles_of(m, leg, x + (tx - x) * depth, z + (tz - z) * depth, &a, &k)) {
-      why_ = "the stretch is outside a leg's reach";
-      return false;
-    }
-    pose.a[shoulder(leg)] = (real)a;
-    pose.a[knee(leg)] = (real)k;
+    if (!angles_of(m, leg, x + (tx - x) * g_.depth, z + (tz - z) * g_.depth, &a, &k))
+      return fail("the stretch is outside a leg's reach");
+    pose_.a[shoulder(leg)] = (real)a;
+    pose_.a[knee(leg)] = (real)k;
   }
-  pose.a[kPan] = kStretchPan;
-  pose.a[kTilt] = kStretchTilt;
-  pose.a[kTailJ] = kStretchTail;
+  pose_.a[kPan] = kStretchPan;
+  pose_.a[kTilt] = kStretchTilt;
+  pose_.a[kTailJ] = kStretchTail;
   // down there, held, the shake, back: the ways from the posture planner (from SIT: up first), at the
   // original's pace
-  int n = 0;
-  PostureGoal pg;
-  pg.posture = g.from;
-  pg.tempo = clamp(tempo, kPostureTempoMin, kPostureTempoMax);
-  pg.rate = kDownRate * tempo / pg.tempo;  // (the posture planner's tempo range is narrower: the rest in the pace)
-  if (!posture_.build_to(m, base, pose, pg)) {
-    why_ = posture_.why();
-    return false;
+  n_ = 0;
+  pg_ = PostureGoal();
+  pg_.posture = g_.from;
+  pg_.tempo = clamp(g_.tempo, kPostureTempoMin, kPostureTempoMax);
+  pg_.rate = kDownRate * g_.tempo / pg_.tempo;  // (the posture planner's tempo range is narrower: the rest in the pace)
+  step_ = Step::Down;
+  posture_.ask_to(m, base_, pose_, pg_);
+  return state_ = PlanState::Planning;
+}
+
+PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
+  if (state_ != PlanState::Planning) return state_;
+  Budget b(steps);
+  for (;;) {
+    if (step_ == Step::Check) {
+      if (!trace_.step(m, b)) return state_;
+      return finish();
+    }
+    PlanState ps = posture_.plan(m, b.remaining());
+    if (ps == PlanState::Planning) return state_;
+    if (ps != PlanState::Ready) return fail(posture_.why());
+    const tricks::Trick& t = posture_.trick();
+    if (step_ == Step::Down) {
+      for (int i = 0; i < t.n_frames; i++) frames_[n_++] = t.frames[i];
+      tricks::Keyframe held = frames_[n_ - 1];
+      int half = round_i((real)g_.shake.half_ticks / g_.tempo);
+      if (half < 4) half = 4;  // (as shake_frames times it)
+      int shake_ticks = (2 * g_.shake.cycles - 1) * half + 2 * ((half + 1) / 2);
+      int still = round_i((real)kStretchHoldTicks / g_.tempo) - shake_ticks;
+      frames_[n_ - 1].hold = (uint8_t)clamp((real)still, 10, 255);
+      shake_at_ = n_;
+      int ns = shake_frames(m, held, g_.shake, g_.tempo, frames_ + n_);
+      if (ns == 0) return fail("the shake is outside a hind leg's reach");
+      n_ += ns;
+      pg_.rate = kBackRate * g_.tempo / pg_.tempo;
+      step_ = Step::Back;
+      posture_.ask_to(m, pose_, base_, pg_);
+      continue;
+    }
+    if (n_ + t.n_frames > tricks::kMaxFrames) return fail("too many frames");
+    for (int i = 0; i < t.n_frames; i++) {
+      frames_[n_] = t.frames[i];
+      // back no quicker than the body's own posture change
+      if (frames_[n_].dur < kStretchBackTicks) frames_[n_].dur = (uint8_t)kStretchBackTicks;
+      n_++;
+    }
+    // the whole of it in the rest finder: on his feet (and knees, haunches, tail) with room
+    for (int i = 0; i < n_; i++) check_[i] = joints_of(frames_[i]);
+    trace_.begin(base_, check_, n_, kStretchMarginMm, kFeet | kKnees | kHaunches | kTail);
+    trace_.mark(shake_at_ - 1);
+    step_ = Step::Check;
   }
-  for (int i = 0; i < posture_.trick().n_frames; i++) frames_[n++] = posture_.trick().frames[i];
-  tricks::Keyframe held = frames_[n - 1];
-  int half = round_i((real)sh.half_ticks / tempo);
-  if (half < 4) half = 4;  // (as shake_frames times it)
-  int shake_ticks = (2 * sh.cycles - 1) * half + 2 * ((half + 1) / 2);
-  int still = round_i((real)kStretchHoldTicks / tempo) - shake_ticks;
-  frames_[n - 1].hold = (uint8_t)clamp((real)still, 10, 255);
-  shake_from_ = n;
-  int ns = shake_frames(m, held, sh, tempo, frames_ + n);
-  if (ns == 0) {
-    why_ = "the shake is outside a hind leg's reach";
-    return false;
-  }
-  n += ns;
-  pg.rate = kBackRate * tempo / pg.tempo;
-  if (!posture_.build_to(m, pose, base, pg)) {
-    why_ = posture_.why();
-    return false;
-  }
-  if (n + posture_.trick().n_frames > tricks::kMaxFrames) {
-    why_ = "too many frames";
-    return false;
-  }
-  for (int i = 0; i < posture_.trick().n_frames; i++) {
-    frames_[n] = posture_.trick().frames[i];
-    // back no quicker than the body's own posture change
-    if (frames_[n].dur < kStretchBackTicks) frames_[n].dur = (uint8_t)kStretchBackTicks;
-    n++;
-  }
-  // the whole of it in the rest finder: on his feet (and knees, haunches, tail) with room
-  Rest cur = rest(m, Servos::Reseated, base);
-  cur.drop = 0;
-  Along al;
-  al.add(cur);
-  Joints prev = base;
-  real pitch = 0;
-  for (int i = 0; i < n; i++) {
-    Joints j = joints_of(frames_[i]);
-    follow(m, Servos::Reseated, prev, j, &cur, &al);
-    if (i == shake_from_ - 1) pitch = cur.pitch;
-    prev = j;
-  }
-  margin_ = al.margin;
-  pitch_ = -pitch;
-  const uint32_t allowed = kFeet | kKnees | kHaunches | kTail;
-  if ((al.contacts & ~allowed) != 0 || al.drop > kDropMaxMm || margin_ < kStretchMarginMm) {
-    why_ = "the stretch comes too close to the edge of his feet, or puts something else on the floor";
-    return false;
-  }
-  trick_ = {};
-  trick_.name = g.from == KILO_POSTURE_SIT ? "stretch_sit" : "stretch_stand";
-  trick_.legacy = "";
-  trick_.n_frames = (uint8_t)n;
-  trick_.loop_start = 0;
-  trick_.loop_end = 0;
-  trick_.repeats = 0;
-  trick_.joint_mask = 0;
-  for (int k = 0; k < kJoints; k++) trick_.joint_mask = (uint16_t)(trick_.joint_mask | (1u << tricks::kCanonical[k]));
-  trick_.flags = 0;
-  trick_.end_posture = g.from;
-  trick_.exp_roll = 0;
-  trick_.exp_pitch = 0;
-  trick_.frames = frames_;
-  trick_.stop_ticks = (uint8_t)kStretchBackTicks;
-  trick_.guards = nullptr;
-  trick_.n_guards = 0;
-  trick_.roll_max_a16 = (int16_t)round_i(kStretchRollMaxDeg * 16);
-  const char* p = tricks::trick_problem(trick_);
-  if (p != nullptr) {
-    why_ = p;
-    return false;
+}
+
+PlanState Stretch::finish() {
+  real margin = trace_.margin();
+  real pitch = -trace_.marked().pitch;
+  if (trace_.lost() || margin < kStretchMarginMm)
+    return fail("the stretch comes too close to the edge of his feet, or puts something else on the floor");
+  tricks::Trick t = {};
+  t.name = g_.from == KILO_POSTURE_SIT ? "stretch_sit" : "stretch_stand";
+  t.legacy = "";
+  t.n_frames = (uint8_t)n_;
+  t.loop_start = 0;
+  t.loop_end = 0;
+  t.repeats = 0;
+  t.joint_mask = 0;
+  for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
+  t.flags = 0;
+  t.end_posture = g_.from;
+  t.exp_roll = 0;
+  t.exp_pitch = 0;
+  t.frames = frames_;
+  t.stop_ticks = (uint8_t)kStretchBackTicks;
+  t.guards = nullptr;
+  t.n_guards = 0;
+  t.roll_max_a16 = (int16_t)round_i(kStretchRollMaxDeg * 16);
+  const char* p = tricks::trick_problem(t);
+  if (p != nullptr) return fail(p);
+  remember(nullptr, &t, margin, pitch);
+  return state_ = PlanState::Ready;
+}
+
+bool Stretch::warm(const BodyModel& m, const StretchGoal& g, uint32_t steps) {
+  Budget b(steps);
+  if (state_ == PlanState::Planning && plan(m, b.remaining()) == PlanState::Planning) return false;
+  const uint8_t kFrom[2] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT};
+  for (uint8_t from : kFrom) {
+    StretchGoal w = g;
+    w.from = from;
+    if (made_for(clamped(w)) != nullptr) continue;
+    if (!b.left()) return false;
+    if (ask(m, w) == PlanState::Planning && plan(m, b.remaining()) == PlanState::Planning) return false;
   }
   return true;
+}
+
+bool Stretch::build(const BodyModel& m, const StretchGoal& g) {
+  if (ask(m, g) == PlanState::Planning) plan(m, kAllSteps);
+  return ask(m, g) == PlanState::Ready;
 }
 
 }  // namespace engine

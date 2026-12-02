@@ -17,7 +17,7 @@
 // The joints come from the model's leg (IK, BodyModel::ik); the rest finder
 // (engine/rest.h) follows the whole trick and refuses it when the centre of
 // mass comes within kStretchMarginMm of the edge of what carries him or
-// something but the feet and knees (the haunches from SIT) touches the floor.
+// something but the feet, knees, haunches and tail touches the floor.
 // The head's clearance from the front legs (at least 10 mm) and the
 // dynamics are checked on the laptop (mind/tests/test_engine_tricks.py).
 #ifndef KILO_MIND_ENGINE_STRETCH_H
@@ -61,9 +61,23 @@ struct StretchGoal {
   Shake shake;
 };
 
+// Made a slice at a time, as the posture moves are (engine/posture.h, engine/work.h): ask(), then plan()
+// once a loop pass until it is Ready, then ask() again for trick(). The last stretch made from each of
+// STAND and SIT is kept, so the same goal again costs nothing; warm() makes a goal's ahead of time.
 class Stretch {
  public:
+  // Ready (trick()) when this goal's stretch is made; Planning while it is made (asked again for the same
+  // goal, it goes on); Failed (why()).
+  PlanState ask(const BodyModel& m, const StretchGoal& g);
+  // Make the one asked for, at most `steps` rest steps more: Ready (made: ask() again), Planning or Failed.
+  PlanState plan(const BodyModel& m, uint32_t steps);
+  PlanState state() const { return state_; }
+  // Ahead of time, while none is being made: the stretch of g from STAND, then from SIT. True once both
+  // are kept.
+  bool warm(const BodyModel& m, const StretchGoal& g, uint32_t steps);
+  // All at once (the laptop's tools and tests; never in the mind's loop).
   bool build(const BodyModel& m, const StretchGoal& g);
+
   const tricks::Trick& trick() const { return trick_; }
   const char* why() const { return why_; }
   real margin() const { return margin_; }       // the least margin along it, mm (the rest finder)
@@ -71,12 +85,41 @@ class Stretch {
   int shake_from() const { return shake_from_; }  // the frame the shake starts at
 
  private:
-  tricks::Keyframe frames_[tricks::kMaxFrames] = {};
+  enum class Step : uint8_t { Down, Back, Check };
+  struct Made {  // the last made from a posture: its trick, or why there is none
+    StretchGoal g;
+    tricks::Keyframe frames[tricks::kMaxFrames];
+    tricks::Trick trick;
+    real margin, pitch;
+    int shake_from;
+    const char* why = nullptr;
+    bool valid = false;
+  };
+  static StretchGoal clamped(const StretchGoal& g);
+  static bool same_goal(const StretchGoal& a, const StretchGoal& b);
+  Made* made_for(const StretchGoal& g);
+  void remember(const char* why, const tricks::Trick* t, real margin, real pitch);
+  PlanState fail(const char* why);
+  PlanState finish();
+
+  // what ask() gave (only ask() sets it, so making another never touches a stretch that plays)
+  tricks::Keyframe out_[tricks::kMaxFrames] = {};
   tricks::Trick trick_ = {};
-  PostureMove posture_;
   const char* why_ = nullptr;
   real margin_ = 0, pitch_ = 0;
   int shake_from_ = 0;
+  // the one being made
+  PostureMove posture_;
+  PlanState state_ = PlanState::None;
+  Step step_ = Step::Down;
+  StretchGoal g_;
+  Joints base_ = {}, pose_ = {};
+  PostureGoal pg_;
+  tricks::Keyframe frames_[tricks::kMaxFrames] = {};
+  int n_ = 0, shake_at_ = 0;
+  Joints check_[tricks::kMaxFrames] = {};
+  Trace trace_;
+  Made made_[2];  // from STAND, from SIT
 };
 
 }  // namespace engine

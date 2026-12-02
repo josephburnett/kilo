@@ -158,6 +158,24 @@ it, the walks on the virtual body).
   a stage takes as long as the board's own posture change: 0.5 s for the
   largest). The move ends exactly in the board's posture, which the board
   then holds (with its balance correction if the goal asks for it).
+- **Worked out a slice at a time.** Finding the way means following some
+  50 candidate moves through the model, thousands of small steps
+  (`engine/work.h` counts them: one "rest step" is about 19
+  microseconds on the Pi). Done in one go it held the Pi's loop up to 0.57
+  s on boot 19, long enough for the board's link watchdog to stop him. Now
+  each pass of the loop does at most 64 rest steps (about 1.2 ms on the
+  Pi; the loop then sleeps 1 ms and goes round again) and he holds still
+  until the move is ready. A candidate is dropped as soon as it can no
+  longer beat the best one found, which gives the same move with a
+  quarter of the work. Each way is kept once found, and the six moves
+  between standing, sitting and resting are worked out ahead, in the same
+  slices, right after the Pi starts (about 27 000 rest steps: roughly a
+  second), so a key normally finds its move ready. The stretch (step 4)
+  is made the same way. Every pass of every Mind test on the laptop is
+  held to this budget, counted rather than timed
+  (`kernel/host/tests/mind_rig.h`), and the Pi logs a warning naming the
+  part of the loop when a pass takes longer than a tick (20 ms) while the
+  link is up (`util/pass_watch.h`).
 - **Who uses it**: the intents (`kernel/mind/intent/`, docs/intent.md),
   which play the engine's move for every step between standing, sitting
   and resting; the Python-planned moves (`kilo.intent.moves` and its JSON)

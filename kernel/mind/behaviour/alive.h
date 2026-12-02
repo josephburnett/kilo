@@ -185,6 +185,7 @@ class Alive {
   int pick_trick(int avoid);
   void drop_asked(const char* why);
   bool play_trick(double now);
+  engine::StretchGoal stretch_goal(bool standing) const;
   bool trick_due(double now) const;
 
   SerialLink& link_;
@@ -214,7 +215,9 @@ class Alive {
   const Personality& pers_;
   PyRandom trick_rng_;
   engine::PawWash paw_;                 // standing, the face wash: the engine's, made when asked
-  engine::Stretch stretch_;             // the stretch, standing or sitting: the engine's, made when asked
+  engine::Stretch stretch_;             // the stretch, standing or sitting: the engine's, made ahead or when asked
+  bool has_stretch_ = false;            // the personality has it (made ahead, a slice a pass)
+  int making_k_ = -1;                   // the trick due while its stretch is being made
   const tricks::Trick* lib_ = nullptr;  // the last one started
   uint32_t lib_play_ = 0;
   int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
