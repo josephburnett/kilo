@@ -7,7 +7,9 @@
     python -m kilo.tricks.righting --bands      ...across the uncertain numbers (a minute or two)
     python -m kilo.tricks.righting --phases     where the model has him at the end of each rc frame, against Kilo
     python -m kilo.tricks.righting --fit N      fit the unmeasured outline to the recordings (writes lying_fit.json; long)
+    python -m kilo.tricks.righting --refit N    ...starting from lying_fit.json's variants
     python -m kilo.tricks.righting --pop        the engine's get-up (kernel/mind/engine/pop.h) on the fitted variants
+    python -m kilo.tricks.righting --pops F.krec  the get-up's tries in a recording, as POPS's entries
 
 WHAT THIS IS FOR. The body's own getting-up (the three ``rc`` rows of the old
 firmware) is gone; the mind's is the engine's get-up, rc's poses made from
@@ -380,9 +382,17 @@ def _rise_through_zero(t: np.ndarray, z: np.ndarray) -> float | None:
     return float(t[i[-1] + 1]) if len(i) else None
 
 
+# Boot 2 (2026-11-17) was before the right hind shoulder was re-seated (docs/rear-up-trick.md section 2: the
+# plays since 2026-11-19 read as re-seated [inferred]): its servo zeros are the EEPROM's, where rc's throw takes
+# that shoulder to 100 (the joint limit), not 97.
+PRE_RESEAT = ("rec-card-b2.krec",)
+
+
 def replay(fall: dict, n: int, p: D.Params = D.NOMINAL, ly: Lying | None = None, settle_s: float = 1.0) -> Replay:
     """Try ``n`` (1..) of a recorded fall in the model: from the recorded attitude with the joints
     of start_joints, settled, then rc as the body mirrored it; against the recording."""
+    if fall["file"] in PRE_RESEAT:
+        p = p.with_(czp=tuple(BodyModel().czp))
     tr = fall["tries"][n - 1]
     rec = np.array(tr["trace"], float)
     rec_t = rec[:, 0]
@@ -740,20 +750,103 @@ def phases_table(rows: list[dict]) -> str:
 FIT = Path(__file__).resolve().parent / "lying_fit.json"
 FIT_BOUNDS = {"top_z": (20, 65), "top_y": (8, 34), "hip_r": (6, 28), "knee_r": (3, 14), "ear_z": (20, 70),
               "neck_z": (2, 24), "head_len": (30, 60), "head_g": (8, 45), "ridge_z": (0, 90), "ridge_y": (4, 22),
-              "com_dz": (-12, 12), "mu": (0.25, 1.1)}
-FIT_P = ("tail_sign", "com_dz", "mu")   # dynamics.Params; the rest are Lying's
+              "com_dz": (-12, 12), "mu": (0.25, 1.1), "give_lb": (0.5, 3.0)}
+# dynamics.Params's; the rest are Lying's. give_lb: the left hind leg's servos (shoulder and knee) give this many
+# times the others under load (the one model's [model.correction] servo_give on joints 11 and 15)
+FIT_P = ("tail_sign", "com_dz", "mu", "give_lb")
+
+
+def variant(v: Mapping) -> tuple[D.Params, Lying]:
+    """A fitted variant ({name: value}) as the dynamics' Params and the lying outline."""
+    ly = Lying().with_(**{k: x for k, x in v.items() if k not in FIT_P})
+    p = D.NOMINAL.with_(**{k: x for k, x in v.items() if k in FIT_P and k != "give_lb"})
+    g = float(v.get("give_lb", 1.0))
+    if g != 1.0:
+        p = p.with_(give=tuple({**dict(p.give), "lb_shoulder": g, "lb_knee": g}.items()))
+    return p, ly
 
 
 def _wrap(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
 
 
+# ---- the engine's get-up as Kilo played it (boot 20 on) ------------------------------------------------
+# Each try of the pop in a flight recording: where he lay, which side it threw him over, TELEMETRY from the
+# throw's start (the "still" gate opening, the mind's log), how close he came and whether he got up.
+POPS = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "pops_2026_12.json"
+POP_TRACE_S = tuple(round(0.04 * i, 2) for i in range(23))   # 0..0.88 s after the throw began: the push and the catch
+POP_PUSH_S = 0.64        # the throw's own push: before the catch's legs move in any recorded try
+
+
+def to_go_of(roll: float, left: bool) -> float:
+    """Degrees still to turn to upright going round through the throwing side (180 on his back, 90 on it)."""
+    r = -roll if left else roll
+    return -r if r <= 0 else 360.0 - r
+
+
+def pops_in(path, date: str = "") -> list[dict]:
+    """Every try of the engine's get-up in a flight recording (the trick player's and the intent's log lines)."""
+    from kilo.logs import flight
+    s = flight.load(path)
+    tel = s.telemetry()
+    logs = [(g.t_us, g.text) for g in s.logs]
+    out = []
+    for i, (t, text) in enumerate(logs):
+        if not text.startswith("trick pop: playing"):
+            continue
+        left = "mirrored" in text
+        g0 = next((tt for tt, x in logs[i + 1:] if x.startswith("trick pop: gate 0")), None)
+        said = next((x for tt, x in logs[i + 1:] if x.startswith("intent: get-up try")), "")
+        if g0 is None:
+            continue
+        before = [m for tt, m in tel if tt <= t][-1]
+        after = min(tel, key=lambda x: abs(x[0] - (g0 + 2_000_000)))[1]
+        trace = [[round((tt - g0) / 1e6, 3), round(m.pitch / 16, 1), round(m.roll / 16, 1), round(m.rate_roll / 16)]
+                 for tt, m in tel if g0 - 200_000 <= tt <= g0 + 1_200_000]
+        best = min(to_go_of(r, left) for tt, _, r, _ in trace if tt >= 0)
+        out.append({"file": Path(path).name, "date": date, "uptime_s": round(s.uptime_s(t), 2), "left": left,
+                    "start": [round(before.pitch / 16, 1), round(before.roll / 16, 1)], "said": said,
+                    "best_to_go": round(best, 1),
+                    "righted": abs(after.pitch / 16) < LEVEL_DEG and abs(after.roll / 16) < LEVEL_DEG, "trace": trace})
+    return out
+
+
+def pops(path: Path = POPS) -> list[dict]:
+    return json.loads(path.read_text())["pops"]
+
+
+def kilo_pop_to_go(pop: dict) -> list[float]:
+    """Kilo's roll still to go at POP_TRACE_S (between TELEMETRY's samples, which come every 40 ms or so, in a
+    straight line)."""
+    a = np.array(pop["trace"], float)
+    tg = np.degrees(np.unwrap(np.radians([to_go_of(r, pop["left"]) for r in a[:, 2]])))
+    return [float(x) for x in np.interp(POP_TRACE_S, a[:, 0], tg)]
+
+
+def push_rate(ts: Sequence[float], to_go: Sequence[float]) -> float:
+    """The fastest turn toward upright in the throw's own push (before POP_PUSH_S), deg/s over 40 ms."""
+    d = [(to_go[i] - to_go[i + 1]) / (ts[i + 1] - ts[i]) for i in range(len(ts) - 1) if ts[i + 1] <= POP_PUSH_S]
+    return max(d) if d else 0.0
+
+
+def pop_replay(pop: dict, p: D.Params = D.NOMINAL, ly: Lying | None = None) -> dict:
+    """A recorded try of the get-up in the model: from where he lay, the joints in REST ("REST first"), the
+    same side, the full wind-up (as boot 20 played it); his roll to go at POP_TRACE_S from the throw's start."""
+    rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
+    r = play_pop(up_of(*pop["start"]), rest, p, ly, left=pop["left"], windup=1.0)
+    t0 = next((e[0] for e in r.events if e[1].startswith("gate 0")), 0.82)
+    rx = [roll_angle(u) for u in r.up]
+    tg = [to_go_of(rx[min(int(np.searchsorted(r.t, t0 + t)), len(rx) - 1)], pop["left"]) for t in POP_TRACE_S]
+    return {"to_go": [round(x) for x in tg], "righted": r.righted, "best": round(r.best_to_go),
+            "push": round(push_rate(POP_TRACE_S, tg))}
+
+
 def fit_one(v: dict) -> dict:
     """One variant ({name: value}, Lying's and FIT_P's) against the recordings: its replay of rc (roll after each
     pose, upright or not, per floor try), the kick (how far, where it ended), the rms of the pose angles off
-    Kilo's, and its score (fit_score)."""
-    ly = Lying().with_(**{k: x for k, x in v.items() if k not in FIT_P})
-    p = D.NOMINAL.with_(**{k: x for k, x in v.items() if k in FIT_P})
+    Kilo's, the recorded tries of the get-up (POPS: up or not, the roll to go through the throw against
+    Kilo's), and its score (fit_score)."""
+    p, ly = variant(v)
     model, kilo, ups = [], [], []
     for f, n in tries():
         if not f.get("floor", True):
@@ -767,6 +860,13 @@ def fit_one(v: dict) -> dict:
     rms = float(np.sqrt(np.mean([_wrap(a - b) ** 2 for m, k in zip(model, kilo) for a, b in zip(m, k)])))
     out = {"v": v, "rc_model": [[round(x) for x in m] for m in model], "rc_kilo": [[round(x) for x in k] for k in kilo],
            "rc_up": ups, "rms": round(rms, 1), "kick": round(turn, 1), "kick_end": round(end, 1)}
+    pr = [pop_replay(pp, p, ly) for pp in pops()]
+    out["pop_up"] = [x["righted"] for x in pr]
+    out["pop_best"] = [x["best"] for x in pr]
+    out["pop_push"] = [x["push"] for x in pr]
+    out["pop_model"] = [x["to_go"] for x in pr]
+    out["pop_rms"] = round(float(np.sqrt(np.mean([(a - b) ** 2 for x, pp in zip(pr, pops())
+                                                  for a, b in zip(x["to_go"], kilo_pop_to_go(pp))]))), 1)
     out["score"] = round(fit_score(out), 3)
     return out
 
@@ -774,12 +874,19 @@ def fit_one(v: dict) -> dict:
 def fit_score(r: dict) -> float:
     """Higher is closer to Kilo: every rc try that got him up gets him up in the model (3, and 0.5 each), one
     of the two that did not stays down (1: they began alike, the knife edge), the kick turns him 20-45 deg and
-    he rolls back (2), less the kick's distance from 32 deg / 100 and the pose angles' rms / 100."""
+    he rolls back (2), less the kick's distance from 32 deg / 100 and the pose angles' rms / 100; each recorded
+    try of the get-up ending as it did on Kilo (2.5 each: boot 20's left try stalled at his side, the right got
+    him up), less the rms of the roll to go through the throw against Kilo's / 20 (how fast and how far the throw
+    turned him: the push). The get-up's tries weigh most: they are the move being designed, recorded at 25 Hz
+    from the same start both ways (2026-12-01: with 1.5 and / 50 the fit kept variants that get him up over
+    both sides at half Kilo's push)."""
     rec = [t["righted"] for f in fixture()["falls"] if f.get("floor", True) for t in f["tries"]]
     up = [m for m, k in zip(r["rc_up"], rec) if k]
     down = [m for m, k in zip(r["rc_up"], rec) if not k]
     s = 3.0 * all(up) + 0.5 * sum(up) + 1.0 * (not all(down))
     s += 2.0 * (20.0 <= r["kick"] <= 45.0 and abs(abs(r["kick_end"]) - 178.0) < 15.0) - abs(r["kick"] - 32.0) / 100
+    if "pop_up" in r:
+        s += 2.5 * sum(m == pp["righted"] for m, pp in zip(r["pop_up"], pops())) - r["pop_rms"] / 20
     return s - r["rms"] / 100
 
 
@@ -795,8 +902,10 @@ def fit_sample(rng, around: dict | None = None) -> dict:
         if rng.random() < 0.5:
             v["ridge_z"] = rng.uniform(v["top_z"], v["top_z"] + 20)
             v["ridge_y"] = rng.uniform(5, 20)
+        v["give_lb"] = rng.uniform(*FIT_BOUNDS["give_lb"])
         return v
     v = dict(around)
+    v.setdefault("give_lb", 1.0)
     for k, (lo, hi) in FIT_BOUNDS.items():
         if k in v and rng.random() < 0.6:
             v[k] = min(hi, max(lo, v[k] + rng.gauss(0, (hi - lo) / 12)))
@@ -808,14 +917,17 @@ def fit_sample(rng, around: dict | None = None) -> dict:
     return v
 
 
-def fit(n: int, seed: int = 1, workers: int = 4, keep: int = 6, rounds: int = 2) -> list[dict]:
-    """A random search of n variants, then ``rounds`` rounds of n // 2 steps around the best eight; the
-    ``keep`` best (fit_score), best first."""
+def fit(n: int, seed: int = 1, workers: int = 4, keep: int = 6, rounds: int = 2,
+        start: Sequence[dict] | None = None) -> list[dict]:
+    """A random search of n variants (``start``: those variants, then n steps around them), then ``rounds``
+    rounds of n // 2 steps around the best eight; the ``keep`` best (fit_score), best first."""
     import random as _r
     import multiprocessing as mp
     rng = _r.Random(seed)
+    first = ([fit_sample(rng) for _ in range(n)] if not start else
+             list(start) + [fit_sample(rng, start[i % len(start)]) for i in range(n)])
     with mp.get_context("fork").Pool(workers) as pool:
-        rows = pool.map(fit_one, [fit_sample(rng) for _ in range(n)], chunksize=1)
+        rows = pool.map(fit_one, first, chunksize=1)
         for _ in range(rounds):
             best = sorted(rows, key=lambda r: r["score"], reverse=True)[:8]
             rows += pool.map(fit_one, [fit_sample(rng, best[i % len(best)]["v"]) for i in range(n // 2)], chunksize=1)
@@ -825,45 +937,44 @@ def fit(n: int, seed: int = 1, workers: int = 4, keep: int = 6, rounds: int = 2)
 def fit_variants() -> list[tuple[str, D.Params, Lying]]:
     """The fitted variants (FIT) as (name, Params, Lying), best first."""
     rows = json.loads(FIT.read_text())["variants"]
-    out = []
-    for i, r in enumerate(rows):
-        v = r["v"]
-        out.append((f"fit {i + 1}", D.NOMINAL.with_(**{k: x for k, x in v.items() if k in FIT_P}),
-                    Lying().with_(**{k: x for k, x in v.items() if k not in FIT_P})))
-    return out
+    return [(f"fit {i + 1}", *variant(r["v"])) for i, r in enumerate(rows)]
 
 
 # ---- the get-up judged on the fitted variants --------------------------------------------------------
-# Starts as the recordings show him lying (roll angle; the joints REST, as "REST first" leaves them).
 # Starts as the recordings show him lying (TELEMETRY pitch and roll; the joints REST, as "REST first" leaves them):
-# on his back as on boot 2 (rc got him up) and boot 19 (the slow kick did not), on each side as on boot 8.
-POP_STARTS = (("on his back (boot 2)", -172.7, -177.4), ("on his back (boot 19)", -179.0, 177.0),
+# on his back as on boot 2 (rc got him up) and boots 19 and 20 (the slow kick did not; the pop did on its second
+# try), on each side as on boot 8.
+POP_STARTS = (("on his back (boot 2)", -172.7, -177.4), ("on his back (boots 19, 20)", -179.0, 177.0),
               ("on his right side (boot 8)", 179.0, -116.0), ("on his left side (boot 8)", 177.0, 118.0))
-# What is compared, per start (the throw over the side the first try picks: engine::pop_plan):
+# What is compared, per start and per side thrown over:
 #   "pop"           the engine's get-up as the player plays it (the gates);
 #   "no gates"      the same poses at their own times (rc's way: the catch at a fixed moment);
 #   "head unknown"  the gates, the head's turn as the engine makes it when which way it looks is not known
-#                   ([model.head] pan_sign 0: no more than clears the front legs either way)
-POP_CASES = ("pop", "no gates", "head unknown")
+#                   ([model.head] pan_sign 0: no more than clears the front legs either way);
+#   "left hind 97"  the gates, the left hind shoulder reaching 97 as the right does (its servo zero 6 degrees
+#                   further round: re-seated or recalibrated; today its pulse window stops it at 91.3)
+POP_CASES = ("pop", "no gates", "head unknown", "left hind 97")
+LB_97_CZP = 76           # [model.servo] czp of joint 11 that ends its window at 97 (Kilo's: 82, which ends it at 91.3)
 
 
 def _pop_job(a) -> dict:
-    vname, p, ly, sname, pitch, roll, case, windup = a
-    left = roll > 0  # (engine::pop_plan's first try: the side he lies on or leans to)
+    vname, p, ly, sname, pitch, roll, case, windup, left = a
     up0 = up_of(pitch, roll)
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
+    if case == "left hind 97":
+        p = p.with_(czp=tuple(LB_97_CZP if j == 11 else c for j, c in enumerate(p.czp)))
     frames = pop_frames(left, windup, gated=case != "no gates", pan_sign=0.0 if case == "head unknown" else None)
     r = play_pop(up0, rest, p, ly, frames=frames)
-    return {"variant": vname, "start": sname, "case": case, "windup": windup, "righted": r.righted,
+    return {"variant": vname, "start": sname, "case": case, "windup": windup, "left": left, "righted": r.righted,
             "end": round(r.end_roll), "best": round(r.best_to_go), "torque": round(r.torque, 2),
             "gates": [e[1] for e in r.events]}
 
 
-def pop_check(workers: int = 4, windups=(0.0,), cases=POP_CASES) -> list[dict]:
-    """The get-up from every POP_STARTS on every fitted variant, for each case (POP_CASES)."""
+def pop_check(workers: int = 4, windups=(0.0,), cases=POP_CASES, sides=(False, True)) -> list[dict]:
+    """The get-up from every POP_STARTS over each side on every fitted variant, for each case (POP_CASES)."""
     import multiprocessing as mp
-    jobs = [(vn, p, ly, sn, pt, roll, c, w) for vn, p, ly in fit_variants() for sn, pt, roll in POP_STARTS for c in cases
-            for w in windups]
+    jobs = [(vn, p, ly, sn, pt, roll, c, w, left) for vn, p, ly in fit_variants() for sn, pt, roll in POP_STARTS
+            for c in cases for w in windups for left in sides]
     with mp.get_context("fork").Pool(workers) as pool:
         return pool.map(_pop_job, jobs, chunksize=1)
 
@@ -878,10 +989,13 @@ def pop_table(rows: list[dict]) -> str:
             out.append(f"{case} (wind-up {w:g}): upright in {sum(r['righted'] for r in sel)} of {len(sel)} runs; "
                        f"leg servos at most {max(r['torque'] for r in sel):.2f} kg cm")
             for sn, _, _ in POP_STARTS:
-                s = [r for r in sel if r["start"] == sn]
-                out.append(f"    {sn:28s} " + " ".join(("U" if r["righted"] else ".") + f"{r['best']:>4}" for r in s))
-    out.append("(per start one entry per fitted variant: U upright at the end; the number is the closest he came to "
-               "upright through the throwing side, deg)")
+                for left in (False, True):
+                    s = [r for r in sel if r["start"] == sn and r["left"] == left]
+                    if s:
+                        out.append(f"    {sn:27s} over his {'left ' if left else 'right'} "
+                                   + " ".join(("U" if r["righted"] else ".") + f"{r['best']:>4}" for r in s))
+    out.append("(per start and side one entry per fitted variant: U upright at the end; the number is the closest he "
+               "came to upright through the throwing side, deg)")
     return "\n".join(out)
 
 
@@ -889,6 +1003,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m kilo.tricks.righting", description=__doc__.split("\n\n")[0])
     ap.add_argument("--fit", type=int, metavar="N", help="fit the unmeasured outline to the recordings (N variants "
                     "at random, then 2 x N/2 around the best) and write lying_fit.json")
+    ap.add_argument("--refit", type=int, metavar="N", help="the same, starting from lying_fit.json's variants (N "
+                    "steps around them, then 2 x N/2 around the best)")
+    ap.add_argument("--pops", nargs="+", metavar="FILE.krec", help="instead: the get-up's tries in these flight "
+                    "recordings as JSON (POPS's entries)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--pop", action="store_true", help="the engine's get-up on the fitted variants")
     ap.add_argument("--falls", action="store_true")
@@ -904,17 +1022,30 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--doing", default="")
     ap.add_argument("--saw", default="nothing reported", help="with --extract: what the owner saw")
     a = ap.parse_args(argv)
-    if a.fit:
-        rows = fit(a.fit, a.seed, a.workers)
-        FIT.write_text(json.dumps({"about": "kilo.tricks.righting fit(): the lying model's unmeasured outline fitted to "
-                                            "rc's floor tries and the kick of boots 16 and 19, best first",
-                                   "n": a.fit, "seed": a.seed, "variants": rows}, indent=1) + "\n")
+    if a.pops:
+        out = [p for path in a.pops for p in pops_in(path, a.date)]
+        json.dump({"pops": out}, sys.stdout, separators=(",", ":"))
+        print()
+        return 0
+    if a.fit or a.refit:
+        start = None
+        if a.refit:  # the variants in FIT (without a left hind leg's give: as the others, half as soft again, twice)
+            start = [r["v"] if "give_lb" in r["v"] else {**r["v"], "give_lb": g}
+                     for r in json.loads(FIT.read_text())["variants"] for g in (1.0, 1.5, 2.0)]
+            start = list({json.dumps(v, sort_keys=True): v for v in start}.values())
+        rows = fit(a.fit or a.refit, a.seed, a.workers, start=start)
+        FIT.write_text(json.dumps({"about": "kilo.tricks.righting fit(): the lying model's unmeasured outline and the "
+                                            "left hind leg's give fitted to rc's floor tries, the kick of boots 16 and "
+                                            "19 and the get-up's tries of boot 20 (POPS), best first",
+                                   "n": a.fit or a.refit, "seed": a.seed, "from": "refit" if a.refit else "random",
+                                   "variants": rows}, indent=1) + "\n")
         for r in rows:
             print(f"score {r['score']:6.2f} rc up {''.join('U' if u else '.' for u in r['rc_up'])} rms {r['rms']:5.1f} "
-                  f"kick {r['kick']:5.1f} ends {r['kick_end']:+6.0f}  {r['v']}")
+                  f"kick {r['kick']:5.1f} ends {r['kick_end']:+6.0f} pops {''.join('U' if u else '.' for u in r['pop_up'])}"
+                  f" best {r['pop_best']} push {r['pop_push']} rms {r['pop_rms']}  {r['v']}")
         return 0
     if a.pop:
-        print(pop_table(pop_check(a.workers, windups=(0.0, 1.0))))
+        print(pop_table(pop_check(a.workers, windups=(1.0, 0.0))))
         return 0
     if a.extract:
         falls = [f for path in a.extract for f in falls_in(path, a.date, a.doing, a.saw)]
