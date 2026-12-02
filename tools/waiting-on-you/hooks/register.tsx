@@ -117,11 +117,21 @@ export const register: Register = on => {
     const group = (title: string, of: readonly Item[]) =>
       of.length > 0 && (
         <Box flexDirection="column" marginBottom={1}>
-          <Text bold>{title}</Text>
+          <Text bold underline>
+            {title}
+          </Text>
           {of.map(i => (
-            <Text>
-              {i.id}. {i.text} <Text dimColor>({i.since.slice(5)})</Text>
-            </Text>
+            <Box flexDirection="row" marginTop={1}>
+              <Box width={4} flexShrink={0}>
+                <Text bold color="cyan">
+                  {i.id}.
+                </Text>
+              </Box>
+              <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+                <Text>{i.text}</Text>
+                <Text dimColor>since {i.since.slice(5)}</Text>
+              </Box>
+            </Box>
           ))}
         </Box>
       )
