@@ -51,7 +51,7 @@ double stop_timeout_s(double period_ms) {
 
 RemoteControl::RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Clock& clock,
                              Log& log)
-    : link_(link), walker_(walker), player_(player), clock_(clock), log_(log), pattern_(engine::find_gait("trot")) {}
+    : link_(link), walker_(walker), player_(player), clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {}
 
 bool RemoteControl::direction(engine::Direction* d) const {
   if (!walking_ || !walker_.active()) return false;
@@ -68,13 +68,8 @@ int RemoteControl::steer_most() const {
   return engine::is_trot(*pattern_) && level_ > kTrotLongFrom - 1 ? kTrotFastSteerSteps : kSteerSteps;
 }
 
-// The steer eased to what steer_most() allows (true if it was); before every walk the remote starts.
-bool RemoteControl::limit_steer() {
-  int most = steer_most();
-  if (iabs(steer_) <= most) return false;
-  steer_ = steer_ > 0 ? most : -most;
-  return true;
-}
+// The fastest backward level of the gait in use (the trot's is capped).
+int RemoteControl::back_most() const { return engine::is_trot(*pattern_) ? kTrotBackSteps : kSpeedSteps; }
 
 void RemoteControl::key_seen(const Key& key) {
   if (!calib_key(key)) calib_held_ = false;
@@ -311,18 +306,21 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
         return;
       }
       if (walking()) {
+        // the direction kept (it changes only through a stop), the steer back to neutral; the gait in
+        // use out of a turn in place: straight forward
         bool same = p == pattern_;
         int was_level = level_, was_steer = steer_;
         Heading was_heading = heading_;
         pattern_ = p;
-        if (same) {  // that gait already: straight forward at the level's magnitude, no steer
+        steer_ = 0;
+        if (same && heading_ != Heading::Straight) {
           heading_ = Heading::Straight;
           level_ = iabs(level_);
-          steer_ = 0;
-          if (level_ == was_level && heading_ == was_heading && steer_ == was_steer) {
-            walk_done(": unchanged");
-            return;
-          }
+        }
+        if (level_ < -back_most()) level_ = -back_most();  // into the trot backward: its cap
+        if (same && level_ == was_level && heading_ == was_heading && steer_ == was_steer) {
+          walk_done(": unchanged");
+          return;
         }
         act();
         return;
@@ -347,7 +345,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
         int most = steer_most();
         int sv = h == Heading::Left ? (steer_ < most ? steer_ + 1 : steer_) : (steer_ > -most ? steer_ - 1 : steer_);
         if (sv == steer_) {
-          walk_done(most < kSteerSteps ? ": already the tightest at this speed (B5 for more)" : ": already the tightest");
+          walk_done(most < kSteerSteps ? ": already the tightest at this speed" : ": already the tightest");
           return;
         }
         steer_ = sv;
@@ -359,14 +357,17 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       break;
     }
     case Kind::Speed: {
-      if (!walking()) {
-        done("ignored (not walking)", false);
-        return;
-      }
+      // The owner's driving rules (2026-12-01): the direction changes only through a stop, so the
+      // speed keys never stop or reverse a walk; and every press sets the steer back to neutral.
       bool up = str_eq(key.name, "faster");
+      if (!walking()) {  // standing or another still posture: B7 forward, B5 backward, at the slowest level
+        reset_motion();
+        level_ = up ? 1 : -1;
+        break;  // a trick first, then the walk (act), in the gait last used
+      }
       if (heading_ != Heading::Straight) {  // turning in place: straight forward (B7) or backward (B5) at once
         heading_ = Heading::Straight;
-        level_ = up ? iabs(level_) : -iabs(level_);
+        level_ = up ? 1 : -1;
         steer_ = 0;
         const char* why = walker_.start(walk_goal());
         if (why != nullptr) {  // refused: the walk's state starts over
@@ -379,26 +380,27 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
         walk_done("", "turn ended: ");
         return;
       }
-      int l = level_;
-      int back_most = engine::is_trot(*pattern_) ? kTrotBackSteps : kSpeedSteps;  // the trot backward: its 8-tick swing
-      if (up) {
-        l = l == -1 ? 1 : l < kSpeedSteps ? l + 1 : l;
-      } else {
-        l = l == 1 ? -1 : l > -back_most ? l - 1 : l;
-      }
-      const char* end = l == level_ ? (up ? ": already the fastest" : ": already the fastest back") : "";
+      // forward: B7 faster, B5 slower; backward: B5 faster, B7 slower; each clamped, never through zero
+      const bool forward = level_ > 0;
+      const bool quicker = up == forward;
+      const int most = forward ? kSpeedSteps : back_most();
+      int m = iabs(level_);
+      m = quicker ? (m < most ? m + 1 : most) : (m > 1 ? m - 1 : 1);
+      const int l = forward ? m : -m;
+      const char* end = "";
+      if (l == level_)
+        end = quicker ? (forward ? ": already the fastest forward" : ": already the fastest back")
+                      : (forward ? ": already the slowest forward" : ": already the slowest back");
+      const bool changed = l != level_ || steer_ != 0;
       level_ = l;
-      const char* eased = limit_steer() ? ", the steer eased to 1 (the trot's long swing)" : "";
-      const char* why = nullptr;
-      if (end[0] == '\0') why = walker_.start(walk_goal());
-      char factor[16], v[16], st[24], what[160];
+      steer_ = 0;
+      const char* why = changed ? walker_.start(walk_goal()) : nullptr;
+      char factor[16], v[16], what[160];
       behaviour::format_g(factor, sizeof factor, speed_factors(*pattern_)[iabs(level_) - 1]);
       engine::Timing t = engine::timing(*pattern_, (planner::real)speed_mm_s(), dir());
       format_speed(v, sizeof v, (double)t.speed_mm_s);
-      steer_text(st, sizeof st);
-      format(what, sizeof what, "speed %s%sx (%s %s mm/s %s%s)%s%s%s%s", level_ < 0 ? "-" : "", factor, pattern_->name,
-             v, engine::direction_name(dir()), st, end, eased, why != nullptr ? ": walk failed: " : "",
-             why != nullptr ? why : "");
+      format(what, sizeof what, "speed %s%sx (%s %s mm/s %s)%s%s%s", level_ < 0 ? "-" : "", factor, pattern_->name, v,
+             engine::direction_name(dir()), end, why != nullptr ? ": walk failed: " : "", why != nullptr ? why : "");
       done(what, why != nullptr);
       return;
     }
@@ -668,8 +670,8 @@ void RemoteControl::act() {
       return;
     }
     case Kind::Gait:
-    case Kind::Turn: {
-      limit_steer();
+    case Kind::Turn:
+    case Kind::Speed: {
       why = walker_.start(walk_goal());
       if (why != nullptr) {
         reset_motion();

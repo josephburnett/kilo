@@ -932,8 +932,9 @@ press over holding the key: the body relays a held key as repeats about
 every 110 ms, but there is no release, so the mind would have to guess it
 from a gap in the repeats, and a gap also comes from the remote pointing a
 little away; a steer that flicks back to straight on its own while walking
-at 230 mm/s is worse than one more press. B7 / B5 keep the steer; the gait
-key in use straightens it; every stop forgets it.
+at 230 mm/s is worse than one more press. Since 2026-12-01 (the owner's
+driving rules, so he never has to count presses) every B7 / B5 press and
+every gait key set the steer back to straight; every stop forgets it.
 
 **Radius per level.** The bend's ratio sets the radius, not the speed: R =
 (half the effective track) / S. With the 500 mm of the recordings
@@ -970,8 +971,9 @@ the worst model case, with one gate hold (the crawl's own worst is 8.4).
 
 ### 13.3 Out of a turn: B7 and B5
 
-While turning in place, B7 now ends the turn and walks straight forward at
-the turn's level (3 from standing), B5 straight backward, without a stop.
+While turning in place, B7 now ends the turn and walks straight forward,
+B5 straight backward, without a stop (since 2026-12-01 at the slowest
+level, as B7 / B5 start a walk from standing; before, at the turn's level 3).
 To make that quick, the walk and the trot move their strides 1.5 mm a tick
 (0.5 before; the crawl keeps 0.5): from the turn at 1x to straight takes 33
 ticks (0.66 s) in the trot, 30 in the walk, about two cycles; it was 2 s.
@@ -1506,8 +1508,8 @@ Backward the levels go to -3 (144 mm/s, the 8-tick swing): the long swing
 backward (up to 180 mm/s in the planner) never walked on the floor. At +4
 and +5 A6 / C6 steer one step at most (0.25: the inner side's stride a
 quarter shorter): the fitted pendulum that places the feet was fitted to
-straight trots; a sharper steer is eased to one step as B7 goes up (the
-log says so), and B5 back to +3 steers as before. In the virtual body
+straight trots (B7 / B5 set the steer back to straight anyway, since
+2026-12-01), and back at +3 it steers as before. In the virtual body
 every steer step walked at every speed without a fall or a catch, so the
 limit is caution. Turning in place is at 1x (8 ticks), as before.
 
@@ -1832,7 +1834,7 @@ case (the old walk: one hold).
 - **Speeds.** The walk is slower (top 73 mm/s, was 97; default 58, was
   80). The trot covers 58 mm/s and up, so the ladder crawl 9-27, walk
   23-73, trot 58-202 has no gap.
-- **Backward** works as before (B5 past level 1; the distance guard's
+- **Backward** works as before (B5 from standing since 2026-12-01; the distance guard's
   backing off at 40 mm/s), in the same order, but with less margin than
   the old walk (-4.1 mm against -2.5 at 40 mm/s; 16.4).
 - **Turning in place** (A6 / C6 from standing after the walk) works; its

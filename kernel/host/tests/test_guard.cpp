@@ -393,7 +393,7 @@ void test_hold_refuses_forward_allows_turning_and_releases() {
   r.run_ms(400);
   CHECK(r.log.has("remote A6 (0x22, turn left): behaviour runner stopped, walk left"));
   CHECK(r.mind.walker().active() && !r.mind.behaviour_active());
-  r.key(B5);  // slower from a turn: still a turn (magnitude)
+  r.key(B5);  // out of the turn: straight backward (away from the wall: allowed)
   r.key(B6);  // stand
   r.run_ms(3000);
   CHECK(!r.mind.walker().active());
@@ -469,6 +469,22 @@ void test_steering_while_the_guard_acts() {
     r.key(B5);  // out of the turn backward: allowed
     r.run_ms(1000);
     CHECK(r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Back);
+  }
+  {  // holding, not walking: B7 would start a forward walk: refused; B5 starts one backward: allowed
+    WallRig r(WallRig::remote_cfg());
+    r.wall_mm = 700;
+    r.key(A4);
+    CHECK(r.run_until_hold(20000));
+    r.run_ms(1500);
+    uint32_t refused = r.mind.guard().refused();
+    r.key(B7);
+    r.run_ms(1000);
+    CHECK(r.mind.guard().refused() == refused + 1 && !r.mind.walker().active());
+    CHECK(r.log.has("remote B7 (0x62, faster): refused (distance guard"));
+    r.key(B5);
+    r.run_ms(1000);
+    CHECK(r.mind.guard().refused() == refused + 1 && r.mind.walker().active() &&
+          r.mind.walker().goal().direction == engine::Direction::Back);
   }
 }
 
@@ -546,10 +562,9 @@ void test_hand_and_floor_do_not_stop() {
 void test_backward_trick_pickup_and_off_do_not_trigger() {
   {  // walking backward toward something "ahead" (the sensor looks forward): nothing
     WallRig r(WallRig::remote_cfg());
-    r.key(A4);
+    r.key(B5);  // from standing: backward at the slowest level (-1) ...
     r.key(B5);
-    r.key(B5);
-    r.key(B5);  // +3 -> +2 -> +1 -> -1: backward
+    r.key(B5);  // ... to -3 (the walk, 58 mm/s)
     r.run_ms(1500);
     CHECK(r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Back);
     r.wall_mm = 160 - r.travel;
@@ -667,8 +682,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
   {  // walking backward: away from it already, nothing but the eyes
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
-    r.key(A4);
-    r.key(B5);
+    r.key(B5);  // from standing: backward (the walk), then faster backward to -3
     r.key(B5);
     r.key(B5);
     r.run_ms(1500);

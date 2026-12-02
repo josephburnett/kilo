@@ -8,7 +8,7 @@
 //
 //   A7 0xA2 sleep (rest)      B7 0x62 faster            C7 0xE2 freeze
 //   A6 0x22 turn left / steer B6 0x02 stand and stop    C6 0xC2 turn right / steer
-//   A5 0xE0 behaviour         B5 0xA8 slower, then back C5 0x90 calibration posture
+//   A5 0xE0 behaviour         B5 0xA8 slower            C5 0x90 calibration posture
 //   A4 0x68 trot              B4 0x98 crawl             C4 0xB0 walk
 //   B2 0x38 meow (Kind::Sound: one of the meow family, docs/sound.md;
 //           the Mind plays it at once, past the remote's queue: it moves nothing)

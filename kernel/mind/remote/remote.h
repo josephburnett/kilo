@@ -4,7 +4,7 @@
 // Keys by grid (keys.h): columns A-C left to right, rows 1-7
 // from the bottom.
 //
-// The remote's state: the gait (trot at start), a signed speed level, the
+// The remote's state: the gait (the walk at start, then the last used), a signed speed level, the
 // heading (straight, or left / right: turning in place) and the steer
 // (-3..+3, + left, while walking straight). Levels +1..+5 walk forward at
 // speed_factors() x the gait's default speed (the trot 0.4, 0.7, 1, 1.25, 1.4
@@ -18,29 +18,39 @@
 // 8 ticks up to 150 mm/s, so up to +3 it steps as the trot always did; at
 // +4 (180 mm/s) and +5 (201.6) its swing is 10 and 11 ticks and its stride
 // 41 and 50 mm, built up a tick a step. Its pendulum was fitted to straight
-// trots, so there the steer is at most kTrotFastSteerSteps level (0.25; a
-// steer of more is eased to it as B7 goes up, logged). Backward it stops at
-// -3 (144 mm/s, the 8-tick swing): its long swing backward never walked on
-// the floor.
+// trots, so there the steer is at most kTrotFastSteerSteps level (0.25; A6
+// / C6 go no further there). Backward it stops at -3 (144 mm/s, the 8-tick
+// swing): its long swing backward never walked on the floor.
+//
+// The owner's driving rules (2026-12-01): the direction (forward or
+// backward) changes only through a stop (B6 or another posture), so he never
+// has to count presses; B7 and B5 always set the steer back to neutral.
 //
 // - A4 trot, B4 crawl, C4 walk: not walking, start walking forward in that
 //   gait at +3. Walking in another gait: change the gait (the walk and the
-//   trot directly, the crawl after every leg has stepped home), level,
-//   heading and steer kept. Walking in that gait: straight forward at the
-//   current level's magnitude, no steer (from a turn, a bend or backward);
-//   already straight forward, nothing changes.
-// - A6 / C6: not walking, turn left / right in place in the selected gait
-//   at 1x. Walking forward or backward: steer one level to the left / right
+//   trot directly, the crawl after every leg has stepped home), level and
+//   direction kept (into the trot backward at most -3), the steer back to
+//   neutral; turning in place, the turn goes on in it. Walking in that gait:
+//   the steer back to neutral; turning in place, straight forward at the
+//   level's magnitude; already straight with no steer, nothing changes.
+// - A6 / C6: not walking, turn left / right in place in the gait last used
+//   at 1x. Walking forward or backward: steer one step to the left / right
 //   (kSteerLevels: the inner side's stride 0.25, 0.5 or 1 of it shorter,
-//   the outer's longer; at most 3 each way, the trot at +4, +5 one), without
-//   stopping; the nose turns that way forward and backward alike. Turning
-//   in place: the other key turns the other way.
-// - B7 faster, B5 slower: one level up / down (... -2 -1 +1 +2 ...),
-//   stopping at +5 and -5 (the trot -3), the steer kept. Turning in place: stop turning
-//   and walk straight forward (B7) or backward (B5) at the turn's level,
-//   without a stop first. Not walking: ignored (they never start a walk). A
-//   level the planner clamps to the same speed still changes the level, and
-//   the log shows the real mm/s (engine::timing()).
+//   the outer's longer), through neutral and out the other side, at most 3
+//   each way (the trot at +4, +5 one), without stopping; the nose turns
+//   that way forward and backward alike. Turning in place: the other key
+//   turns the other way.
+// - B7, B5 (the steer back to neutral every press, also at a clamp):
+//   walking forward, B7 one level faster (up to +5), B5 one slower (down to
+//   +1: never a stop, never backward). Walking backward, B5 one level
+//   faster backward (to -5, the trot -3), B7 one slower (to -1: never a
+//   stop, never forward). A press at the clamp is not an error: logged
+//   ("already the slowest forward"), nothing refused. Not walking (standing,
+//   sitting, lying): B7 starts walking forward, B5 backward, at the slowest
+//   level (+1 / -1) in the gait last used. Turning in place: stop turning
+//   and walk straight forward (B7) or backward (B5) at the slowest level,
+//   without a stop first. A level the planner clamps to the same speed still
+//   changes the level, and the log shows the real mm/s (engine::timing()).
 // - B6 stand, A7 rest (sleep), C5 the calibration posture (CALIB): stop a
 //   walk with the quick stop (planner/plan.h halt(): the feet down where
 //   they are, the body stopped in about 0.2 s, the legs squared up) and wait
@@ -267,7 +277,7 @@ class RemoteControl {
   void done(const char* what, bool failed);
   void walk_done(const char* suffix, const char* prefix = "");
   int steer_most() const;
-  bool limit_steer();
+  int back_most() const;
   bool calib_held() const;  // the last action was C5's calibration posture, and the posture goal is still CALIB
   bool take_posture(const char* name);
   // ", steering left 2", or "" when straight.
