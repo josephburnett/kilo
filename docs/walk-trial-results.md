@@ -42,7 +42,7 @@ No joint turns past the slew once the walk is under way, at trims -0.3 to
 +0.3 and steers to 1 (the worst 10.1 degrees a tick, as the 58 mm/s walk
 the owner has seen since boot 19), every joint inside its limit, the
 weight inside three feet. At the top the trim has room: at -0.3 the walk's
-+5 still goes 61.5 against +4's 58. The test is
++5 still goes 61.5 against +4's 58; past a trim of 0.3 the long swing is not used (the body would tilt about 3 times as far, the virtual body says) and +4 and +5 both slow to what the 10-tick swing allows. The test is
 `kernel/host/tests/test_engine.cpp` `test_the_levels_are_honest` (it prints
 the table above).
 
