@@ -136,6 +136,23 @@ def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, path: s
     return t, info
 
 
+def pop(left: bool = False, windup: float = 0.0, path: str | None = None) -> dict:
+    """The engine's get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;
+    the player mirrors them for the left) and its gates: {frames: [(joints dict, dur, hold, easing)],
+    gates: [(frame, kind, past_deg, lead_ms, max_ticks)], mirror, throw_ticks, head_clear, lead_ms}."""
+    from kilo.tricks.model import CANONICAL, JOINT_NAMES
+
+    out = subprocess.run([binary(path), "--trick", "pop", "--left", str(int(left)), "--windup", str(windup)],
+                         check=True, capture_output=True, text=True).stdout.split("\n")
+    lines = [ln.split() for ln in out if ln.strip()]
+    h = lines[0]
+    info = {"mirror": h[3] == "1", "throw_ticks": int(h[5]), "head_clear": float(h[7]), "lead_ms": int(h[9])}
+    info["frames"] = [({JOINT_NAMES[j]: float(f[4 + k]) for k, j in enumerate(CANONICAL)}, int(f[1]), int(f[2]),
+                       int(f[3]) & 3) for f in lines if f[0] == "frame"]
+    info["gates"] = [(int(f[1]), int(f[2]), int(f[3]) / 16, int(f[4]), int(f[5])) for f in lines if f[0] == "gate"]
+    return info
+
+
 def _frames(lines):
     """The "frame dur hold flags a0..a10" lines engine-judge prints, as kilo.tricks.model Keyframes."""
     from kilo.tricks.model import CANONICAL, JOINT_SLOTS, Easing, Keyframe

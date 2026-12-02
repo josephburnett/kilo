@@ -183,6 +183,7 @@ def r0_for(up: np.ndarray) -> np.ndarray:
 
 
 # ---- the geometry the model lacks: ESTIMATES --------------------------------------------------------
+_HEAD = BodyModel().head
 @dataclass(frozen=True)
 class Lying:
     """What touches the floor when Kilo is not on his feet. Every number is an ESTIMATE (mm, body
@@ -195,10 +196,10 @@ class Lying:
     ridge_z: float = 0.0       # a higher middle of the back (the Pi's connectors), at +-ridge_y; 0: none
     ridge_y: float = 10.0
     # the head: a box on the neck. The pan servo's axis is vertical through the neck, the tilt's across it.
-    neck_x: float = 72.0       # the neck, ahead of the middle of the shoulders (the front axles are at 61.5)
-    neck_z: float = 12.0       # ...and above the axles
-    head_len: float = 45.0     # neck to the muzzle's end
-    head_half_w: float = 22.0
+    neck_x: float = _HEAD.neck_x_mm  # the neck, ahead of the middle of the shoulders ([model.head])
+    neck_z: float = _HEAD.neck_z_mm  # ...and above the axles
+    head_len: float = _HEAD.len_mm   # neck to the muzzle's end
+    head_half_w: float = _HEAD.half_width_mm
     ear_z: float = 45.0        # the top of the ears above the neck
     ear_x: float = 12.0        # ...and ahead of it
     chin_z: float = -17.0      # the underside of the muzzle below the neck
@@ -617,6 +618,52 @@ def rest_check(p: D.Params = D.NOMINAL, ly: Lying | None = None) -> list[tuple[s
         out.append((f"{f['file'].replace('rec-card-', '').replace('.krec', '')}@{f['uptime_s']:.0f}s try {n}",
                     angle(up, up0), tuple(tr["start"]), tuple(round(v, 1) for v in telemetry_of(up))))
     return out
+
+
+# ---- the engine's get-up (kernel/mind/engine/pop.h) in the lying model ------------------------------
+@dataclass
+class PopRun:
+    righted: bool                 # upright (the body's test) for LEVEL_S at the end
+    end_roll: float               # the roll angle at the end (0 upright, -90 right side, +-180 back)
+    best_to_go: float             # the closest he came to upright through the throwing side, deg
+    events: list                  # the gates, as the trick player would log them
+    torque: float                 # the largest load on a leg servo, kg cm (0.1 s mean)
+    t: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    up: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))
+
+
+def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True):
+    """The engine's get-up as the trick player plays it: (frames as (joints, dur, hold, easing), the gates
+    or () for none, mirrored). Without the gates every frame plays at its own time (rc's way)."""
+    from kilo import engine as E
+
+    info = E.pop(left, windup)
+    frames = []
+    for js, d, h, ease in info["frames"]:
+        if info["mirror"]:
+            js = dict(zip(JOINTS, (float(v) for v in mirror(tuple(js[k] for k in JOINTS)))))
+        frames.append((js, d, h, ease))
+    return frames, (tuple(info["gates"]) if gated else ()), info["mirror"]
+
+
+def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = D.NOMINAL, ly: Lying | None = None,
+             left: bool = False, windup: float = 0.0, gated: bool = True, after_s: float = 1.5,
+             frames=None) -> PopRun:
+    """The get-up from attitude ``start_up`` with the joints ``start_js`` (settled first), in the lying model;
+    ``frames`` (with ``gated``) instead of the engine's: (frames, gates, mirror)."""
+    fr, gates, mir = frames if frames is not None else pop_frames(left, windup, gated)
+    total = sum(d + h for _, d, h, _ in fr) * TICK_S + sum(g[4] for g in gates) * TICK_S
+    pr = D.simulate(fr, p, start=start_js, settle_s=1.0, t_end=total + after_s, R0=r0_for(start_up),
+                    kin=KinLying(p, ly), gates=gates, gate_mirror=mir)
+    up = np.array(pr.up)
+    rx = np.array([roll_angle(u) for u in up])
+    r = -rx if mir else rx
+    to_go = np.where(r <= 0, -r, 360.0 - r)
+    ok = np.array([upright(u) for u in up])
+    n = max(1, int(round(LEVEL_S / 0.02)))
+    torque = max((v for v, _ in pr.torque.values()), default=0.0)
+    return PopRun(righted=bool(ok[-n:].all()), end_roll=float(rx[-1]), best_to_go=float(to_go.min()),
+                  events=[e for e in pr.events if "gate" in e[1]], torque=torque, t=pr.t, up=up)
 
 
 # ---- rc frame by frame ------------------------------------------------------------------------------

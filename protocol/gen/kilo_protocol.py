@@ -2768,6 +2768,11 @@ MODEL_OUTLINE_NOSE_X_MM = 110.0
 MODEL_OUTLINE_NOSE_Z_MM = -5.0
 MODEL_OUTLINE_HALF_WIDTH_MM = 30.0
 MODEL_OUTLINE_HIP_R_MM = 8.0
+MODEL_HEAD_NECK_X_MM = 72.0
+MODEL_HEAD_NECK_Z_MM = 12.0
+MODEL_HEAD_LEN_MM = 45.0
+MODEL_HEAD_HALF_WIDTH_MM = 22.0
+MODEL_HEAD_PAN_SIGN = 0.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
@@ -2832,6 +2837,11 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'outline.nose_z_mm': ('the nose, height', 'mm', 'estimate'),
     'outline.half_width_mm': ("half the frame's width", 'mm', 'estimate'),
     'outline.hip_r_mm': ("the shoulder servo's housing, as a ball this big about the axle", 'mm', 'estimate'),
+    'head.neck_x_mm': ("the neck (the head's pan axis), forward of the shoulders' middle", 'mm', 'estimate'),
+    'head.neck_z_mm': ('...and above the shoulder axles', 'mm', 'estimate'),
+    'head.len_mm': ('the head, neck to the end of the muzzle', 'mm', 'estimate'),
+    'head.half_width_mm': ("half the head's width", 'mm', 'estimate'),
+    'head.pan_sign': ('+1: a positive head turn looks left, -1 right, 0 not known', '', 'NOT KNOWN'),
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),

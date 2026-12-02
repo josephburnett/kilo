@@ -145,13 +145,12 @@ def test_graph_first_steps():
                 assert n <= 3
     # without the righting experiment the fallen states wait for the body's reflex
     assert G.REFLEX == (G.Kind.WAIT_REFLEX, "", S.STANDING)
-    # with it: a side by the side move (mirrored from the left) to RESTING, the back onto the right side,
-    # nose or tail down nothing; the rest of the table is the same
+    # with it: a side or his back by the engine's get-up (the pop) straight to STANDING, nose or tail down
+    # nothing; the rest of the table is the same
     for g in G.GOALS:
         r = lambda s: es[G.next_edge(s, g, es, righting=True)]  # noqa: E731
-        assert (r(S.ON_RIGHT_SIDE).kind, r(S.ON_RIGHT_SIDE).move, r(S.ON_RIGHT_SIDE).mirror) == (G.Kind.RIGHT, "righting_side", False)
-        assert (r(S.ON_LEFT_SIDE).move, r(S.ON_LEFT_SIDE).mirror, r(S.ON_LEFT_SIDE).dst) == ("righting_side", True, S.RESTING)
-        assert (r(S.ON_BACK).move, r(S.ON_BACK).dst) == ("righting_back", S.ON_RIGHT_SIDE)
+        for s in (S.ON_RIGHT_SIDE, S.ON_LEFT_SIDE, S.ON_BACK):
+            assert (r(s).kind, r(s).move, r(s).dst) == (G.Kind.RIGHT, "pop", S.STANDING)
         assert G.next_edge(S.ON_END, g, es, righting=True) == -1
         for s in S:
             if s not in E.FALLEN:

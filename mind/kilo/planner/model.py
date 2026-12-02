@@ -103,6 +103,16 @@ class Outline:
     hip_r_mm: float = float(P.MODEL_OUTLINE_HIP_R_MM)  # the shoulder servo's housing about its axle
 
 
+@dataclass(frozen=True)
+class Head:
+    """The head (spec [model.head]): what the get-up keeps clear of the front legs. ESTIMATES."""
+    neck_x_mm: float = float(P.MODEL_HEAD_NECK_X_MM)  # the pan axis, forward of the shoulders' middle
+    neck_z_mm: float = float(P.MODEL_HEAD_NECK_Z_MM)  # ...and above the axles
+    len_mm: float = float(P.MODEL_HEAD_LEN_MM)        # neck to the end of the muzzle
+    half_width_mm: float = float(P.MODEL_HEAD_HALF_WIDTH_MM)
+    pan_sign: float = float(P.MODEL_HEAD_PAN_SIGN)    # +1 a positive pan looks left, -1 right, 0 NOT KNOWN
+
+
 # A view's keys that are BodyModel fields (the others are the view's own: view_numbers).
 _VIEW_FIELDS = ("com_dx_mm", "com_dy_mm", "com_dz_mm", "sag_deg_per_kg_cm", "imu_pitch_deg", "imu_roll_deg")
 VIEWS = tuple(P.MODEL_VIEWS)
@@ -157,6 +167,7 @@ class BodyModel:
     reseated_rb_shoulder_czp: int = P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP  # ...the right hind shoulder's, re-seated
     tail: Tail = Tail()
     outline: Outline = Outline()
+    head: Head = Head()
     frame_box_mm: tuple = tuple(float(v) for v in P.MODEL_INERTIA_FRAME_BOX_MM)  # the frame lump's inertia box
     ultrasonic_height_mm: float = float(P.MODEL_SENSOR_ULTRASONIC_HEIGHT_MM)
     ultrasonic_floor_tilt_deg: float = float(P.MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG)

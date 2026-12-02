@@ -1143,7 +1143,7 @@ if grep -E "intent: .*(given up|meant to end)" "$OUT/host_intent.log" | grep -vq
 fi
 echo "   intents: stood from LIMP and from REST by the model's moves, rested, a fall: laid down by the reflex, righted by hand, stood"
 
-echo "== righting: kilo-mind-host --righting against the virtual body (B1 standing; a fall onto his right side, B1, righted; again, left down: three tries, limp)"
+echo "== righting: kilo-mind-host --righting against the virtual body (B1 standing; a fall onto his right side, B1, the get-up over his right side, caught, standing; again, left down: three tries, limp)"
 start_ctl_body "$OUT/vbody_righting.log"
 trap stop_body EXIT
 run_mind "$OUT/host_righting.log" --remote --righting --seed 3 --duration 44
@@ -1154,29 +1154,36 @@ ctl ir 0x4A                   # B1 standing: refused
 sleep 1
 ctl att 0 -100                # he falls onto his right side: FELL; still: LYING (REST, then LIMP)
 sleep 4
-ctl ir 0x4A                   # B1 limp on his side: REST first, the fall reflex holds him, then the righting move
-sleep 3.5
-ctl att 0 0                   # (the virtual body cannot roll: the script rights him while the move plays)
-sleep 8
+ctl ir 0x4A                   # B1 limp on his side: REST first, the fall reflex holds him, then the get-up
+sleep 2.0
+ctl att 0 -40                 # (the virtual body cannot roll: the script puts him past his side as the throw begins)
+sleep 1.0
+ctl att 0 0
+sleep 8.5
 ctl att 0 100                 # onto his left side, and he stays there
 sleep 2
-ctl ir 0x4A                   # B1: three tries, then limp
+ctl ir 0x4A                   # B1: three tries (the catch waits, sees him stall), then limp
 wait_mind "$OUT/host_righting.log"
 stop_body
 trap - EXIT
-grep -E " righting| state: | intent: |FELL|LYING" "$OUT/host_righting.log"
+grep -E " righting| state: | intent: |FELL|LYING|trick pop" "$OUT/host_righting.log"
 expect "$OUT/host_righting.log" "righting experiment ON" "righting on"
 expect "$OUT/host_righting.log" "righting refused: he is STANDING: B1 rights him only from a side or his back" "B1 refused standing"
 expect "$OUT/host_righting.log" "event FELL arg=-1" "the fall tripped"
 expect "$OUT/host_righting.log" "event LYING arg=-1" "the body laid him down (no get-up of its own)"
 expect "$OUT/host_righting.log" "intent: the servos are off: REST first" "from LIMP: REST first"
-expect "$OUT/host_righting.log" "intent: step [0-9]: ON_RIGHT_SIDE -> RESTING by the righting move intent_righting_side \(try 1 of 3" "the side move"
-expect "$OUT/host_righting.log" "trick intent_righting_side: DONE after" "the body played it"
-expect "$OUT/host_righting.log" "intent: step [0-9]: RESTING -> STANDING by the engine's move" "then up by the engine's move"
+expect "$OUT/host_righting.log" "intent: step [0-9]: ON_RIGHT_SIDE -> STANDING by the get-up: a throw over his right side, wind-up 0% \(try 1 of 3" "the get-up over his right side"
+expect "$OUT/host_righting.log" "trick pop: gate 0 \(still\) met" "it waited for him to lie still before the throw"
+expect "$OUT/host_righting.log" "trick pop: gate 1 \(past his side\) met" "the catch waited until he was past his side"
+expect "$OUT/host_righting.log" "intent: get-up try 1 over his right side: .* catch met" "the try's report"
+expect "$OUT/host_righting.log" "trick pop: DONE after" "the body played it"
 expect "$OUT/host_righting.log" "intent: STANDING reached" "STANDING reached"
-expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> RESTING by the righting move intent_righting_side mirrored \(try 3 of 3" "three mirrored tries"
+expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his left side, wind-up 0% \(try 1 of 3" "then over his left side"
+expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his right side, wind-up 50% \(try 2 of 3" "try 2 over the other side, more wind-up"
+expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his (left|right) side, wind-up 100% \(try 3 of 3" "try 3, the most wind-up"
+expect "$OUT/host_righting.log" "trick pop: gate 1 \(past his side\) stalled" "a stall ends the catch's wait"
 expect "$OUT/host_righting.log" "intent: righting gave up: he is left LIMP on the floor" "limp after three"
-expect "$OUT/host_righting.log" "sound play name=meow[0-9] asked=meow why=righting gave up" "a meow"
-echo "   righting: refused standing, righted from the right side and stood, gave up limp after three tries on the left"
+expect "$OUT/host_righting.log" "signal gave_up why=righting gave up" "the eyes say it gave up"
+echo "   righting: refused standing, got up from the right side over it (caught past his side), stood; from the left three different tries, then limp"
 
 echo "== all kernel host tests passed"

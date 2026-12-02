@@ -92,6 +92,12 @@ struct BodyModel {
     real nose_z = (real)KILO_MODEL_OUTLINE_NOSE_Z_MM, half_width = (real)KILO_MODEL_OUTLINE_HALF_WIDTH_MM;
     real hip_r = (real)KILO_MODEL_OUTLINE_HIP_R_MM;
   } outline;
+  // the head ([model.head], ESTIMATES): what the get-up keeps clear of the front legs (engine/pop.h)
+  struct Head {
+    real neck_x_mm = (real)KILO_MODEL_HEAD_NECK_X_MM, neck_z_mm = (real)KILO_MODEL_HEAD_NECK_Z_MM;
+    real len_mm = (real)KILO_MODEL_HEAD_LEN_MM, half_width_mm = (real)KILO_MODEL_HEAD_HALF_WIDTH_MM;
+    real pan_sign = (real)KILO_MODEL_HEAD_PAN_SIGN;  // +1 a positive pan looks left, -1 right, 0 NOT KNOWN
+  } head;
   // what the body does with a joint angle (spec [model.servo], body/src/core/joints.cpp): servo =
   // czp + dir * angle, pulse = a2p / 1000 * servo + b us, clamped to pulse_lo..pulse_hi
   real czp[16] = KILO_MODEL_SERVO_CZP_INIT;

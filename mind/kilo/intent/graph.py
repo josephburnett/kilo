@@ -19,9 +19,10 @@ SITTING and RESTING. An EDGE is one step:
                no get-up of its own) or for a hand to right him. What the mind
                does unless it is built with the righting experiment;
   RIGHT        from a side or his back, with the righting experiment
-               (KILO_RIGHTING=1, docs/righting.md): a righting move
-               (kilo.intent.righting, RIGHTING below), played by the trick
-               player as a FALL_OK trick, mirrored from his left side.
+               (KILO_RIGHTING=1, docs/righting.md): the get-up the movement
+               engine makes from the model for each try (the pop,
+               kernel/mind/engine/pop.h: a throw over one side, caught on his
+               feet), played by the trick player as a FALL_OK trick.
 
 ``next_edge(state, goal, righting=...)`` is the first edge of the shortest
 chain (fewest edges; ENGINE before POSTURE among equals; the table's order
@@ -57,27 +58,26 @@ class Edge:
     src: State
     dst: State
     kind: Kind
-    move: str = ""          # RIGHT: the move's name ("righting_side")
+    move: str = ""          # RIGHT: the move's name ("pop": the engine makes it)
     posture: int = 0        # POSTURE: the SET_POSTURE code
-    mirror: bool = False    # RIGHT: played mirrored (left and right swapped)
 
 
 # Without the righting experiment a fallen state waits for the body's fall reflex, which ends standing.
 REFLEX = (Kind.WAIT_REFLEX, "", State.STANDING)
-# With it (kilo.intent.righting): from where, which move, mirrored, and where it means to leave him.
-# A side ends on his belly (RESTING; the engine's move takes it on); his back ends on his right side
-# (the side move follows). Nose or tail down: nothing (the intent gives up).
-RIGHTING = ((State.ON_RIGHT_SIDE, "righting_side", False, State.RESTING),
-            (State.ON_LEFT_SIDE, "righting_side", True, State.RESTING),
-            (State.ON_BACK, "righting_back", False, State.ON_RIGHT_SIDE))
+# With it: from a side or his back, the get-up the engine makes from the model each try (the pop,
+# kernel/mind/engine/pop.h: a throw over one side, caught on his feet), meaning to leave him standing;
+# which side and how hard is the engine's choice per try. Nose or tail down: nothing (the intent gives up).
+RIGHTING = ((State.ON_RIGHT_SIDE, "pop", State.STANDING),
+            (State.ON_LEFT_SIDE, "pop", State.STANDING),
+            (State.ON_BACK, "pop", State.STANDING))
 
 
 def edges() -> list[Edge]:
     out = [Edge(a, b, Kind.ENGINE) for a in GOALS for b in GOALS if a != b]
     for s in E.FALLEN:
         out.append(Edge(s, REFLEX[2], REFLEX[0], move=REFLEX[1]))
-    for s, name, mirror, to in RIGHTING:
-        out.append(Edge(s, to, Kind.RIGHT, move=name, mirror=mirror))
+    for s, name, to in RIGHTING:
+        out.append(Edge(s, to, Kind.RIGHT, move=name))
     for b in GOALS:
         out.append(Edge(State.UNKNOWN, b, Kind.POSTURE, posture=int(END[b])))
     return out
@@ -124,7 +124,7 @@ def describe(es: list[Edge] | None = None) -> str:
         what = {Kind.ENGINE: "the engine's move (made from the model when asked)",
                 Kind.POSTURE: f"the body's own change to {posture_name(e.posture)}",
                 Kind.WAIT_REFLEX: "wait for the body's fall reflex",
-                Kind.RIGHT: f"righting move {e.move}{' mirrored' if e.mirror else ''} (the experiment)"}[e.kind]
+                Kind.RIGHT: f"the engine's get-up ({e.move}; the experiment)"}[e.kind]
         out.append(f"{i:2d} {e.src.name:14s} -> {e.dst.name:13s} {what}")
     for righting in (False, True):
         t = next_table(es, righting)
