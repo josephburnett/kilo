@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pop.h"
@@ -19,6 +20,8 @@
 #include "engine/work.h"
 #include "engine/solve.h"
 #include "engine/walker.h"
+#include "proto/kilo_protocol.h"
+#include "remote/remote.h"
 #include "tests/check.h"
 
 using namespace kilo;
@@ -332,34 +335,65 @@ void test_the_pop() {
   g.windup = 1;
   g.left = true;
   CHECK(p.build(m, g) && p.mirror() && p.trick().frames[0].ang[3 + planner::RF] == 60 && p.throw_ticks() == 16);
-  // the plan: try 1 over the side the record favours (even: the side he leans to; on a side that side),
-  // then the other, then the better
+  // over his left the poses play mirrored and the left legs' servos decide: the left hind shoulder (joint
+  // 11, servo zero 82) stops at 91.4, so the throw asks it for 91, not the right's 97; the left front reaches
+  // -99 (rc's) where the right stops at -90. Nothing either way asks a joint past what it reaches.
+  const tricks::Keyframe& lt = p.trick().frames[1];
+  CHECKF(lt.ang[3 + planner::RB] == 91 && lt.ang[3 + planner::RF] == -99, "left throw %d %d", lt.ang[3 + planner::RB],
+         lt.ang[3 + planner::RF]);
+  CHECK(travel_cut(m, Servos::Reseated, p.trick(), true).frame < 0);
+  CHECK(p.build(m, PopGoal()) && travel_cut(m, Servos::Reseated, p.trick(), false).frame < 0);
+  // the throw as built for his right, played over his left (what boot 20's try 1 did): known before it is
+  // sent, joint 11 asked for 97 where it reaches 91.4
+  TravelCut c = travel_cut(m, Servos::Reseated, p.trick(), true);
+  CHECKF(c.frame == 1 && tricks::kCanonical[c.k] == 11 && c.asked == 97 && c.reached > (real)91.3 &&
+             c.reached < (real)91.4,
+         "frame %d joint %d asked %.1f reaches %.2f", c.frame, c.k, (double)c.asked, (double)c.reached);
+  // how far each side pushes, from the calibration: his left 91.4, his right 97.1
+  PopReach reach = pop_reach(m);
+  CHECKF(reach.hind[0] > (real)91.3 && reach.hind[0] < (real)91.4 && reach.hind[1] > 97 && reach.hind[1] < (real)97.2,
+         "reach %.2f %.2f", (double)reach.hind[0], (double)reach.hind[1]);
+  // the plan: try 1 over the side that pushes further, else the side the record favours (even: the side
+  // he leans to; on a side that side), then the other, then the better
+  PopReach same;  // both sides alike: the record decides
   PopHistory h;
   PopRecord even;  // no record either way: the side he leans to (rc's rule)
-  CHECK(!pop_plan(true, false, -177 * 16, h, even).left && pop_plan(true, false, 177 * 16, h, even).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, even).left && !pop_plan(false, false, -100 * 16, h, even).left);
-  CHECK(pop_plan(true, false, -177 * 16, h, even).windup == 1);
+  CHECK(!pop_plan(true, false, -177 * 16, h, same, even).left && pop_plan(true, false, 177 * 16, h, same, even).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, same, even).left && !pop_plan(false, false, -100 * 16, h, same, even).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, same, even).windup == 1);
   // Kilo's record ([model.getup]: his right 4 of 4, his left 1 of 4): from his back over his right, also
   // leaning to his left (boot 20's start: roll +176.8); lying on his left side, still over his left
   PopRecord kilo = pop_record(planner::BodyModel());
   CHECK(kilo.tries[0] == 4 && kilo.up[0] == 1 && kilo.tries[1] == 4 && kilo.up[1] == 4);
   CHECK(kilo.odds(false) > kilo.odds(true));
-  CHECK(!pop_plan(true, false, 2829, h, kilo).left && !pop_plan(true, false, -177 * 16, h, kilo).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, kilo).left && !pop_plan(false, false, -100 * 16, h, kilo).left);
+  CHECK(!pop_plan(true, false, 2829, h, same, kilo).left && !pop_plan(true, false, -177 * 16, h, same, kilo).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, same, kilo).left && !pop_plan(false, false, -100 * 16, h, same, kilo).left);
   PopRecord lefty;  // a record the other way round picks the left
   lefty.up[0] = 3;
   lefty.tries[0] = 3;
   lefty.tries[1] = 3;
-  CHECK(pop_plan(true, false, -177 * 16, h, lefty).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, same, lefty).left);
+  // Kilo's reach: over his right from his back whatever the record or the lean (and a side's reach a
+  // degree apart is the same push); lying on a side, still over that side
+  CHECK(!pop_plan(true, false, 2829, h, reach, even).left && !pop_plan(true, false, 2829, h, reach, lefty).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, reach, even).left);
+  PopReach close;
+  close.hind[0] = 97;
+  close.hind[1] = (real)97.8;
+  CHECK(pop_plan(true, false, -177 * 16, h, close, lefty).left);
+  PopReach flipped;  // the left pushes further: over his left
+  flipped.hind[0] = 97;
+  flipped.hind[1] = 91;
+  CHECK(pop_plan(true, false, -177 * 16, h, flipped, kilo).left);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
-  PopGoal g2 = pop_plan(true, false, -177 * 16, h, even);
+  PopGoal g2 = pop_plan(true, false, -177 * 16, h, reach, even);
   CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
-  PopGoal g3 = pop_plan(true, false, -177 * 16, h, even);
+  PopGoal g3 = pop_plan(true, false, -177 * 16, h, reach, even);
   CHECK(g3.left && g3.windup == 0);
 }
 
@@ -540,6 +574,103 @@ void test_the_rear_up() {
   CHECK(capped.build(m, g) && capped.top().pitch <= 31);
 }
 
+// The remote's five levels of the walk and the crawl, each way (remote/remote.h, 2026-12-02): every
+// level's feet push measurably faster than the one below (8 % at least, the weight's waits counted:
+// the floor takes the same share of each, [model.travel]), with the heading trim Kilo walks straight
+// with (-0.23, boot 20; the crawl learned the same); and nothing clips once the walk is under way: no
+// joint faster than the body's slew (10 degrees a tick; the walk at 58 mm/s, as on the floor since
+// boot 19, reaches 10.2), every joint inside its limits, every foot inside POSE's range and the leg's
+// reach, the weight inside three feet; with the trim from -0.3 to +0.3 and the steer to +-1. The top
+// level keeps room for a larger trim: at +-0.3 it still goes faster than the level below.
+struct Level {
+  double pushed = 0;     // mm/s, from 300 ticks on
+  double fastest = 0;    // degrees a tick, from 250 ticks on
+  double room = 1e9;     // degrees, the least distance of a joint from its limit
+  double margin = 1e9;   // mm, on ticks with one foot up, from 250 on
+  bool inside = true;    // POSE's range and the leg's reach
+};
+const int8_t kJointLimits[16][2] = KILO_JOINT_LIMITS_INIT;
+Level level_walk(const Gait& g, Direction d, real v, real trim, real steer) {
+  Solver& s = g_s;
+  s.start(g, d, v, 0, -1, steer, 0);
+  s.set_trim(trim);
+  Level out;
+  TickPlan prev = s.next();
+  double dist = 0;
+  int n = 0;
+  const planner::BodyModel& m = s.model();
+  for (int t = 1; t < 1000; t++) {
+    TickPlan p = s.next();
+    if (t > 250) {
+      out.fastest = std::fmax(out.fastest, joint_step(prev, p, m));
+      if (bits(p.lifting) == 1) out.margin = std::fmin(out.margin, (double)p.margin);
+      for (int leg = 0; leg < kLegs; leg++) {
+        real x = (real)p.xq[leg] / 4, z = (real)p.zq[leg] / 4, t1, t2;
+        if (p.xq[leg] < -480 || p.xq[leg] > 480 || p.zq[leg] < 60 || p.zq[leg] > 440 || !m.reachable(x, z))
+          out.inside = false;
+        m.ik(leg, x, z, &t1, &t2);
+        double sh = -t1 * 180 / M_PI, kn = -(t2 * 180 / M_PI - (leg < 2 ? 90 : -90));
+        out.room = std::fmin(out.room, std::fmin(sh - kJointLimits[8 + leg][0], kJointLimits[8 + leg][1] - sh));
+        out.room = std::fmin(out.room, std::fmin(kn - kJointLimits[12 + leg][0], kJointLimits[12 + leg][1] - kn));
+      }
+    }
+    if (t > 300) {
+      double dd = 0;
+      int k = 0;
+      for (int leg = 0; leg < kLegs; leg++)
+        if (prev.support & p.support & (1u << leg)) {
+          dd += (prev.xq[leg] - p.xq[leg]) / 4.0;
+          k++;
+        }
+      if (k) dist += dd / k;
+      n++;
+    }
+    prev = p;
+  }
+  out.pushed = std::fabs(dist) / (n * 0.02);
+  return out;
+}
+
+void test_the_levels_are_honest() {
+  const real kTrim = (real)-0.23;
+  for (const char* name : {"walk", "crawl"}) {
+    const Gait& g = *find_gait(name);
+    for (int sign : {1, -1}) {
+      Direction d = sign > 0 ? Direction::Forward : Direction::Back;
+      double below = 0;
+      for (int m = 1; m <= remote::kSpeedSteps; m++) {
+        real v = (real)(remote::speed_factor(g, sign * m) * (double)default_speed(g));
+        Level l = level_walk(g, d, v, kTrim, 0);
+        std::printf("  %s %+d: %.1f mm/s, the feet push %.1f\n", name, sign * m, (double)v, l.pushed);
+        CHECKF(l.pushed > 0.9 * (double)v, "%s %+d: %.1f mm/s asked, the feet push %.1f", name, sign * m, (double)v,
+               l.pushed);
+        CHECKF(l.pushed > 1.08 * below, "%s %+d: the feet push %.1f mm/s, the level below %.1f", name, sign * m,
+               l.pushed, below);
+        below = l.pushed;
+        const real trims[] = {(real)-0.3, kTrim, 0, (real)0.3};
+        const real steers[] = {(real)0.5, (real)-0.5, 1, -1};
+        for (int k = 0; k < 8; k++) {
+          real tr = k < 4 ? trims[k] : kTrim, st = k < 4 ? 0 : steers[k - 4];
+          Level c = k == 1 ? l : level_walk(g, d, v, tr, st);
+          CHECKF(c.fastest <= 10.25, "%s %+d trim %.2f steer %.2f: a joint turned %.2f deg in a tick", name, sign * m,
+                 (double)tr, (double)st, c.fastest);
+          CHECKF(c.room >= 0 && c.inside, "%s %+d trim %.2f steer %.2f: a joint %.1f deg inside its limit, inside %d",
+                 name, sign * m, (double)tr, (double)st, c.room, (int)c.inside);
+          CHECKF(c.margin >= g.margin_mm - 1.5, "%s %+d trim %.2f steer %.2f: the weight %.2f mm inside", name,
+                 sign * m, (double)tr, (double)st, c.margin);
+        }
+      }
+      // the top keeps room for a larger trim
+      for (real tr : {(real)-0.3, (real)0.3}) {
+        Timing top = timing(g, (real)(remote::speed_factor(g, sign * 5) * (double)default_speed(g)), d, 0, tr);
+        Timing next = timing(g, (real)(remote::speed_factor(g, sign * 4) * (double)default_speed(g)), d, 0, tr);
+        CHECKF(top.speed_mm_s > (real)1.04 * next.speed_mm_s, "%s %+d at trim %.1f: %.1f against %.1f mm/s", name,
+               sign * 5, (double)tr, (double)top.speed_mm_s, (double)next.speed_mm_s);
+      }
+    }
+  }
+}
+
 int main() {
   test_clock_lifts_each_leg_once_a_cycle();
   test_every_gait_walks_inside_its_limits();
@@ -555,5 +686,6 @@ int main() {
   test_the_heading_hold();
   test_the_trim_keeps_the_speed();
   test_the_odometry();
+  test_the_levels_are_honest();
   return report("test_engine");
 }

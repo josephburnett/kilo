@@ -1049,3 +1049,163 @@ so "all" counts its 138 ticks twice.) The rear-ups and the pop are not scored
 - Still untried on the floor: B5 while walking, B7 from standing, the
   keys while turning in place, an A5 during a nap, the engine's paw wash
   and stretch, B1 from a side.
+
+## Boot 21: the serial-line fix, the stretch on the floor, every A5 a trick (2026-12-02, from the recordings)
+
+Build c2b9066 on the card (`KILO_REAR_UP=1 KILO_RIGHTING=1 KILO_INTENT=1`):
+the first floor run of the serial-line fix (no screen writes while the
+body talks, overruns counted by cause), the card saver's calls only in
+quiet passes, the walk's three levels and its odometry, the driving-key
+rules, the random mode's every-press-a-trick, and the one-move rear-up.
+The walks have their own write-up (walk-trial-results.md, "Boot 21"), the
+rear-up and the pee theirs. This section is the rest. What the instruments
+recorded (`~/kilo-logs/kilo-card-b21.log`, `rec-card-b21.krec`,
+`run-b21-*`); guesses say **[inferred]**. Times are the card log's,
+seconds after the Pi started (the card log ends at 273.5 s; later times
+from the recording's copy of the log, put on the same clock).
+
+### What happened, in order
+
+1. **The boot flash worked** (c664a0bc to c2b90661, 212 pages, 8.6 s, the
+   body back with reset cause FLASHED).
+2. **19.3 s B6** (servos off: REST first), standing at 22.9 s.
+3. **46.7, 78.2, 181.8, 216.7 s A1**: four rear-ups, each stopped by its
+   guard (rear-up-trick-results.md).
+4. **104.5-206 s the walks**: A6, B7 from standing, B5 from standing,
+   C6 twice (walk-trial-results.md). The first walk forward ended at the
+   wall: the guard's quick stop at 190 mm, then he sat and the behaviour
+   runner played three sitting moves until B6.
+5. **230.6-267.5 s A5 seven times** (below).
+6. **278-337 s the trot**: A4 to 201.6 twice, turning in place, B7 out of
+   a turn.
+7. **337.8 s A7**: he lay down; the log ends at 342.5 s, resting.
+
+30 keys on the card log's count by 273.5 s, all acted on but one A5 refused
+by design; 0 GOAL_REFUSED; 0 refusals by the guard; 9 walks, 0 holds and 0
+catches but the trot at 201.6 (13 holds, 1 catch), 0 underruns in walks.
+POSE_UNDERRUN five times, each 20 ms before a planned STREAM_STOPPED: the
+end of a move or trick (the rear-up's landing twice, a stand, a sitting
+move, a pee). `limited`: never in a walk; the hind legs while sitting, as
+on boots 19 and 20. Battery 7.98 V to 7.25 V at the lowest. **B1 was not
+pressed**; nor C4, B4, C5.
+
+### The serial line: the once-a-second loop is gone
+
+| | boot 21 | boot 20 | boot 19 |
+|---|---|---|---|
+| overruns (the receive FIFO's) | **1**, at 12.1 s | 92 (85 in runs of one a second) | 4 |
+| ... the RX ring full (the loop too late) | 0 | (not counted) | |
+| frames failing their check | 1 | 93 | 5 |
+| breaks | 3, all during the boot flash (the flasher's resets) | 3 | |
+| screen lines held while the body talked | 25, none dropped | (written: each cost an overrun) | |
+
+The one overrun came at 12.1 s, while the boot's USB scan for Ethernet
+held the main loop for 1.62 s (the log: "the main loop waited"); nothing
+was walking. After it no overrun in 331 s. The line-errors line still
+logs once a second, but only to the log: the screen gate held every one.
+**A margin to watch:** in that 1.62 s wait the RX ring (2047 bytes) filled
+to 1736: 85 %. A boot-time wait of about 2 s would overflow it (the
+body's TELEMETRY then lost, not dangerous: he lies limp then)
+**[reasoned]**.
+
+**The two WATCHDOG events (1.6 s and 12.1 s) are expected.** Both are the
+board's link watchdog (500 ms without a frame from the Pi: stop, bump the
+epoch) during the two long boot-time waits of the Pi's loop: the SD card's
+mount (1.54 s, ending at 1.57 s) and the USB scan (1.62 s, ending at 12.08
+s). The same two came at the same moments on boots 19 and 20 (1.6 and 12.1
+s), and boot 20's write-up put them down to the flash: the first came
+before the flash started, so it is the card's mount, not the flash. He
+lies limp then; nothing to fix unless the boot is to be quicker.
+
+### The Pi's timing
+
+- **No loop pass longer than a tick in any walk, move or trick**: no
+  `loop: a pass took` warning at all (boot 20: 12), `long_passes=0`.
+- The loop ran 966 passes a second, its work 33 us a pass on average and
+  at most 137 us in the once-a-second samples.
+- The slow passes were all the card saver's, in quiet passes as designed
+  (`quiet_stalls=27` by 273 s), each right after a run was saved. **But the
+  card's slowest call grew over the boot**: renaming a saved block file
+  took 47.7 ms at 27 s (95 files in `kilorec/`), 57, 67, 77, 94, 98.2,
+  98.4 and 98.5 ms at 273 s (103 files). The loop's slowest pass followed
+  it (48.8 to 99.5 ms). **[inferred]** The card's directory gets slower to
+  search as files accumulate; at 100 ms the quiet-pass warning starts, and
+  a pass of a few hundred ms would still be inside the board's 500 ms
+  watchdog. Clearing old runs off the card (after fetching them) would
+  show whether that is it.
+- The board's tick: at most 8.7 ms of its 20, 0 overruns.
+- Posture moves started 1-8 ms after being asked (B6 at 60.895, the move's
+  first step at 60.897): the sliced planner had them ready.
+
+### The tricks and the random mode
+
+**The engine's stretch played on the floor for the first time** (248.6 s,
+from SIT, asked by A5): DONE in 3.918 s against 196 ticks planned (3.92
+s); he went from sitting (pitch -27.3°) to nose down and held **25.6°**
+(24.9 to 26.4) for 2.6 s, roll within 0.1-0.6°, the shake visible as ±0.7°
+of pitch, back to sitting; `limited` never set during it. The simulation
+(Step 4 above) said 24.2° nose down held, which the tilt sensor reads about
+2 degrees higher (its offset, `[model.correction]`) **[reasoned]**: within a
+degree. Its recording (`run-b21-248s-trick-16`) was closed as FAILED
+"another play began" after 0 ms, because the next trick started in the same
+pass as its end: a bookkeeping fault of the trick recorder, not of the
+stretch (the live log says DONE).
+
+**The engine's paw wash did not play, and A5 cannot reach it.** The random
+mode sits for its tricks, and sitting the wash is the library's
+(`alive_wash_face_sit`); the engine's paw wash is the standing variant only
+(`behaviour/alive.cpp`). It played twice, the library's: 6.1 s to its end
+once; the first stopped after 5.7 of its 6.1 s when the behaviour switched
+to "startle" (something came close to the head's sensor, `percept
+approaching`), and the random mode sat him again for the next trick. Both
+leaned up to 9.9° (right side down, the left paw up).
+
+| press | logged | what came of it |
+|---|---|---|
+| 230.6 s | random mode started | he sat |
+| 232.0 s | pee now | played, 4.98 s |
+| 239.8 s | wash_face after the move playing | played at 240.9 s, stopped by the startle at 246.6 s |
+| 241.0 s | stretch after the wash | **played** at 247.8 s (the engine's) |
+| 245.7 s | refused: "stretch is next already (one trick under way and one next at most)" | eyes "refused" (by design) |
+| 247.6 s | wash_face after the stretch | played to its end |
+| 254.4 s | pee after the wash | played to its end; then the behaviour went on |
+
+Every press that could ask for a trick got it (boot 20 the same; boot 19:
+two of six dropped). Not tried: A5 during a nap.
+
+### The model on unseen data
+
+`kilo model score` on the boot-21 runs (none in the fit). Pitch / roll rms
+of the reading against the prediction, degrees:
+
+| segment | ticks | the model | the planner's own |
+|---|---|---|---|
+| walk 6 (turning left in place) | 292 | 0.93 / 1.75 | 0.93 / 1.45 |
+| walk 7 (23.2 forward, to the wall) | 508 | 1.66 / 0.93 | 1.71 / 1.20 |
+| walk 10 (23.2 backward, steered) | 533 | 0.51 / 0.59 | 0.63 / 1.13 |
+| walks 13, 14 (turning right in place) | 711 | 0.65 / 1.09, 0.63 / 1.21 | |
+| trot 18 (201.6, steered) | 962 | 0.76 / 1.39 | 1.25 / 2.30 |
+| trots 19, 20 (turning, 57.6) | 863 | 0.57 / 1.22, 0.44 / 0.90 | |
+| trot 21 (201.6, 17 s) | 992 | 1.64 / 1.32 | 1.82 / 2.05 |
+| **the gaits** | 4861 | **1.07 / 1.21** (walks 1.01 / 1.09, trots 1.11 / 1.29) | |
+| with three posture moves (sit, stand, rest) | 5019 | 1.35 / 1.27 | 1.50 / 1.72 |
+
+Against boot 20 (0.94 / 1.03, with one sit) and boot 19 (the gaits 1.05 /
+1.35): the roll is between, the pitch as boot 19's. The two worst pitch
+runs are the walk to the wall (the guard's stop and sit) and the long trot
+at 201.6, which on boot 20 scored 0.69: **[inferred]** the trot's pitch
+error grows over a long trot (17 s here, 6 s then). The fast moves score
+worst, as before (the sit 4.4, the rest 6.1: the servos lag a fast move
+more than the prediction does).
+
+### What it means
+
+- The serial-line fix works: one overrun in 343 s, at boot, against 92.
+- The Pi kept every pass under a tick while anything moved; the card's
+  growing rename time is the one number climbing.
+- The engine's stretch held its pose within a degree of the model on its
+  first floor run. The engine's paw wash still has never played: A5 only
+  asks for sitting tricks.
+- Still untried on the floor: B5 while walking forward, B7 while walking
+  backward, the walk above its slowest level forward, the crawl, an A5
+  during a nap, the engine's paw wash, B1.

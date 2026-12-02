@@ -31,8 +31,9 @@ it, the walks on the virtual body).
   clips every joint to its limits and speed, and when the poses stop it
   holds the last one (the swing feet of a walk come down). It reports,
   every TELEMETRY, the correction it carries, the reference, the feet down,
-  how many poses wait, and which legs a limit or the slew cut
-  (`limited`, new).
+  how many poses wait, and which legs a limit, the slew or the end of a
+  servo's travel cut (`limited`, new; the end of a servo's travel since
+  protocol 3.1, with EVENT `JOINT_TRAVEL` naming the joint and the cut).
 - **The board's trick player and its get-up (rc) are deleted**, as
   decided. After a fall the body holds him until he is still, lays him
   down and lets the legs go limp 2 s later (EVENT LYING). He does not get
@@ -89,8 +90,13 @@ it, the walks on the virtual body).
   nothing yet.
 - **Speed and cadence are separate.** A walk goal (`WalkGoal`) has a speed
   and a cadence (0.6 to 1.6 of the gait's own: a faster cadence, shorter
-  steps for the same speed); a stride past the gait's longest raises the
-  cadence instead. Nothing on the remote sets the cadence yet.
+  steps for the same speed). Faster than the gait's own cadence allows,
+  stride first: a stride longer than a side may take in its swing (the
+  swing at most 5.45 mm of it a tick: the body's slew limit) takes a swing
+  a tick longer, up to the gait's longest stride (the walk 64 mm, the crawl
+  60 on the longer side); then the cadence rises. Nothing on the remote
+  sets the cadence yet. Backward the walk and the crawl lift their legs in
+  the reversed order (RF RB LF LB), the forward cycle played back in time.
 - **Judged in simulation, gait by gait** (docs/movement-engine-results.md,
   "Step 2"): against the tuned planner on the virtual body's judge, the
   walk rocks about half as much at 40 to 72 mm/s with more margin, at the
@@ -612,8 +618,12 @@ Deleted outright once its step lands (git keeps it):
   angles, the head and tail angles or "leave them", the attitude the engine
   expects there, the feet that carry him, and flags (which legs are angles,
   balance, may-play-while-fallen, eased). TELEMETRY's `limited` says which
-  legs a joint limit, the slew or the leg's reach cut; the commanded joint
-  angles are the JOINTS stream, which the mind can turn on.
+  legs a joint limit, the slew, the end of a servo's travel or the leg's
+  reach cut, and EVENT `JOINT_TRAVEL` which joint its travel stopped and by
+  how much; the commanded joint angles are the JOINTS stream, which the mind
+  can turn on. The mind knows each joint's travel before it sends a pose
+  (the calibration in `[model.servo]`: `engine::applied`), and the intent
+  logs any move that asks past it ("intent travel").
 - Board (**done in step 1**): `core/keyframe.*` and `core/feet.*` replaced
   by `core/stream.*`; rc and its states gone from `reflex`/`body.cpp`/
   `posture.cpp`; the trick dispatch gone from `link.cpp`. Freed: 478 B of

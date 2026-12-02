@@ -7,7 +7,7 @@
 // servos (kLagTicks), and the ultrasonic reads the wall's distance from
 // there every 80 ms (DIST_FRESH every 4th TELEMETRY), with noise, outliers
 // and dropouts from a fixed seed. Approaching at each gait's top speed
-// (the remote's top level: the walk's and the crawl's +3, the trot's +5 and +4), straight and steered (A6 / C6),
+// (the remote's top level: the walk's, the crawl's and the trot's +5, the trot's +4), straight and steered (A6 / C6),
 // Kilo must stop at least 100 mm short of the wall,
 // sit and start the behaviour runner's sitting variant; a very close wall
 // backs him off first; forward keys are refused while the guard holds,
@@ -132,10 +132,11 @@ void test_zones() {
 void test_stop_way_against_the_planner() {
   for (const char* g : {"walk", "trot", "crawl"}) {
     const engine::Gait* pat = engine::find_gait(g);
-    for (double f : {0.4, 1.0, 1.25, 1.4}) {  // the remote's levels +1, +3, +4 and +5 (the trot's +5: 1.4)
-      if (f > 1.25 && !str_eq(g, "trot")) continue;  // the walk and the crawl top at 1.25 (their +5)
+    const bool trot = str_eq(g, "trot");
+    for (double f : {0.4, 1.0, 1.15, 1.25, 1.4}) {  // the remote's +1, 1x, and the tops (the walk's and the
+      if (trot ? f == 1.15 : f > 1.15) continue;     // crawl's +5: 1.1 and 1.15; the trot's +4, +5: 1.25, 1.4)
       for (double steer : {0.0, 0.25, 1.0}) {  // straight, and steered (A6 level 1 and 3) at the top speeds
-        if (steer != 0 && f < 1.25) continue;
+        if (steer != 0 && f < (trot ? 1.25 : 1.15)) continue;
         if (steer > 0.25 && str_eq(g, "trot")) continue;  // the trot's long swing (+4, +5) steers one level
         double v = 0, worst = 0, planned = 0, ticks = 0;
         int period = (int)(engine::timing(*pat, (planner::real)(engine::default_speed(*pat) * f)).period_ms / 20);
@@ -283,7 +284,7 @@ struct Approach {
 };
 
 struct Run {
-  int level = 5;  // the remote's speed level (the gait key starts at +3, each B7 one more)
+  int level = 5;  // the remote's speed level (the gait key starts at its 1x: the trot's +3, the others' +4; each B7 one more)
   int steer = 0;  // A6 (+, left) or C6 (-) presses once at speed: a steered forward walk
   double noise = 0, outliers = 0, dropouts = 0;
 };
@@ -295,7 +296,7 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
   r.outliers = run.outliers;
   r.dropouts = run.dropouts;
   r.key(gait_key);
-  for (int l = 3; l < run.level; l++) r.key(B7);
+  for (int l = gait_key == A4 ? 3 : 4; l < run.level; l++) r.key(B7);
   for (int i = 0; i < (run.steer < 0 ? -run.steer : run.steer); i++) r.key(run.steer > 0 ? A6 : C6);
   Approach a = {};
   for (int i = 0; i < 90000 / 4 && !a.held; i++) {
@@ -315,16 +316,16 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
 }
 
 void test_approach_each_gait_at_top_speed() {
-  // each gait at its top: the walk and the crawl +3, the trot +4 and +5 (180 and 201.6 mm/s: its long
-  // swing), straight and steered (A6 / C6 while walking: still a forward walk for the guard; the trot at
-  // +4, +5 one level)
+  // each gait at its top: the walk and the crawl +5 (63.8 and 25.6 mm/s), the trot +4 and +5 (180 and
+  // 201.6 mm/s: its long swing), straight and steered (A6 / C6 while walking: still a forward walk for
+  // the guard; the trot at +4, +5 one level)
   struct G {
     const char* name;
     uint16_t key;
     double wall;
     int level, steer;
-  } gaits[] = {{"walk", C4, 700, 3, 0},  {"trot", A4, 900, 4, 0},  {"trot", A4, 1000, 5, 0},
-               {"crawl", B4, 420, 3, 0}, {"walk", C4, 700, 3, 3},  {"trot", A4, 900, 4, 1},
+  } gaits[] = {{"walk", C4, 700, 5, 0},  {"trot", A4, 900, 4, 0},  {"trot", A4, 1000, 5, 0},
+               {"crawl", B4, 420, 5, 0}, {"walk", C4, 700, 5, 3},  {"trot", A4, 900, 4, 1},
                {"trot", A4, 1000, 5, 1}, {"trot", A4, 1000, 5, -1}};
   for (const G& g : gaits) {
     for (int noisy = 0; noisy < 2; noisy++) {

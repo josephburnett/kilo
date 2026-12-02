@@ -166,10 +166,10 @@ reading, not a missed echo. And no echo right after something closer than
 
 | Gait, level | Speed | Blue below (before 2026-11-19) | The quick stop's own way: planner / the guard allows | Stopped short of the wall (simulated, clean / noisy) |
 |---|---|---|---|---|
-| walk +3 (its top since 2026-12-01) | 58 mm/s (72.5 until 2026-12-01, 96.8 until 2026-11-22) | 200 mm (206) | 6 / 9 mm | 168 / 180 mm |
+| walk +5 (its top since 2026-12-02) | 63.8 mm/s (58 on 2026-12-01, 72.5 until then, 96.8 until 2026-11-22) | 200 mm (206) | 6 / 11 mm | 164 / 164 mm |
 | trot +4 | 180 mm/s | 200 mm (since 2026-11-22) | 10 / 28 mm | 150 / 136 mm |
 | trot +5 | 201.6 mm/s | 215 mm | 11 / 34 mm | 156 / 156 mm |
-| crawl +3 (its top since 2026-12-01) | 22.2 mm/s (26.9 until 2026-12-01) | 200 mm (200) | 6 / 20 mm | 182 / 185 mm |
+| crawl +5 (its top since 2026-12-02) | 25.6 mm/s (22.2 on 2026-12-01, 26.9 until then) | 200 mm (200) | 7 / 20 mm | 179 / 181 mm |
 
 Steering (A6 / C6 while walking forward) is still walking forward: the
 same thresholds at the same speed; the steered walk goes a little slower,

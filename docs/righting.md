@@ -61,7 +61,12 @@ Read from the flight recordings; details in docs/righting-results.md.
 ## The move
 
 All from the body model each time it is asked; "over his right side" here,
-mirrored for the left.
+mirrored for the left. Mirrored, every angle is what the LEFT leg's servo
+reaches, worked out from Kilo's calibration (the servo zero of each joint,
+`[model.servo]` in `protocol/spec.toml`): over his left the hind leg's
+throw stops at 91 degrees, where the right one reaches 97, because the left
+hind shoulder's servo (joint 11, zero 82) runs out of travel there; the
+front leg goes to 99, where the right one stops at 90.
 
 1. **Wind-up** (rc's first pose, 0.2 seconds, then held 0.6): legs to the
    standing angles, the right legs drawn the other way first (front leg
@@ -87,12 +92,20 @@ mirrored for the left.
   estimate says ON_LEFT_SIDE or ON_RIGHT_SIDE): over that side. It is the
   only throw ever tried from a side, and its first pose rolled him onto his
   back first every time; the other side's has never been tried from there.
-- on his back (within 60 degrees of it): over the side with the better
-  record. Kilo gets up over his right side much more often than over his
-  left: 4 tries of 4 against 1 of 4 on the floor so far (`[model.getup]` in
-  `protocol/spec.toml`, measured). Only when the two records are even does
-  he go over the side he leans to (the old rule: on boot 20 a 3-degree lean
-  sent try 1 over his left, and it stalled).
+- on his back (within 60 degrees of it): over the side whose hind leg
+  pushes further, from the calibration: his right (97 degrees against
+  91). In the refitted simulator the boot 20 throw over his left (hind
+  asked for 97, stopped at 91; front at 90) stalled, and with the left
+  hind reaching 97 it got him up (simulation, docs/righting-results.md).
+  The floor agrees: he gets up over his right side much more often than
+  over his left, 4 tries of 4 against 1 of 4 so far (`[model.getup]` in
+  `protocol/spec.toml`, measured). The left throw as now built (front to
+  99) has not been tried on the floor; the simulator gets him up with it
+  (2026-12-02 in the results). If the two sides ever push within a degree of each other (a
+  servo re-seated or recalibrated), the better record decides; only when
+  the records are even too does he go over the side he leans to (the old
+  rule: on boot 20 a 3-degree lean sent try 1 over his left, and it
+  stalled).
 
 Try 2 over the other side, full wind-up. Try 3 over whichever side got him
 closer, with rc's own wind-up. Then limp. Each try is logged with how close
@@ -120,7 +133,17 @@ the head only as far as is safe either way (20 degrees).
 ## Is it safe
 
 - Every angle inside the joint limits and what each servo really reaches
-  with Kilo's calibration (checked each time the move is made).
+  with Kilo's calibration (checked each time the move is made, for the
+  servo that plays it). The body itself also reports any servo that is
+  asked past the end of its travel: before protocol 3.1 it stopped it there
+  without a word (that is how the left hind shoulder's 91 went unseen on
+  boot 20); now it sets the leg's `limited` bit and sends EVENT
+  `JOINT_TRAVEL`, which the log shows as
+  `event JOINT_TRAVEL joint 11 asked 5.50 deg past the high end of its servo's travel`
+  and `kilo record decode` lists. The mind checks every move before it
+  plays it and logs one that asks past the end
+  (`intent: the move ... asks joint ... it reaches ...`): the pop never
+  does.
 - The head kept clear of the front legs, in every pose and on the way
   between them (2.7 millimetres at the closest, with the head's size an
   estimate).

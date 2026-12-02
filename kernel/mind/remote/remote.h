@@ -6,19 +6,22 @@
 //
 // The remote's state: the gait (the walk at start, then the last used), a signed speed level, the
 // heading (straight, or left / right: turning in place) and the steer
-// (-3..+3, + left, while walking straight). Levels +1, +2, ... walk forward at
-// speed_factors() x the gait's default speed, -1, -2, ... backward at the same
-// factors; there is no level 0. The trot +1..+5 at 0.4, 0.7, 1, 1.25, 1.4 x 144
-// (57.6 to 201.6 mm/s, since 2026-11-22), backward only to -3. The walk and
-// the crawl +-1..3 at 0.4, 0.7, 1 (the walk 23.2, 40.6, 58 mm/s; the crawl
-// 8.9, 15.5, 22.2), since 2026-12-01: their old +4 and +5 (1.15 and 1.25 x)
-// were never reached on the floor. With the heading trim Kilo needs (the
-// left side's stride 1.23 x the right's... docs/walk-trial-results.md, boot
-// 20) the walk's longest stride and its quickest cycle top out at 64.6 mm/s
-// and the crawl's at 21.9 (engine::timing()): a 1.3 x level is out of reach
-// in both, and evenly spaced levels stop at 1 x. Every stop (B6, A7, C5, C7,
-// a walk that ended by itself) puts the level back to +3 (1x), the heading
-// straight and the steer to 0.
+// (-3..+3, + left, while walking straight). Levels +1..+5 walk forward, -1..-5
+// backward, at speed_factor() x the gait's default speed; there is no level 0.
+// The trot +1..+5 at 0.4, 0.7, 1, 1.25, 1.4 x 144 (57.6 to 201.6 mm/s, since
+// 2026-11-22), backward only to -3 at the same factors. The walk and the crawl
+// (since 2026-12-02, the owner: "five walk and crawl speeds sounds good"):
+// the walk 0.4, 0.6, 0.8, 1, 1.1 x 58 (23.2 to 63.8 mm/s), the crawl 0.4,
+// 0.6, 0.8, 1, 1.15 x 22.2 (8.9 to 25.6), both ways. Each level's feet push
+// faster than the one below's with the heading trim Kilo walks straight with,
+// and no joint turns faster than the body's slew (engine::timing(),
+// side_cap(); kernel/host/tests/test_engine.cpp test_the_levels_are_honest).
+// Above 1 x the walk takes longer strides in a longer swing, not quicker
+// ones: at 58 mm/s its swing already turns a joint as fast as the body's slew
+// lets it, so a quicker swing would have to be a shorter one, and no faster.
+// Every stop (B6, A7, C5, C7, a walk that ended by itself) puts the level back
+// to the gait's 1 x (default_level(): the trot's +3, the walk's and the
+// crawl's +4), the heading straight and the steer to 0.
 //
 // The trot (docs/walking-and-balance.md §15, planner/trot.h) swings a leg
 // 8 ticks up to 150 mm/s, so up to +3 it steps as the trot always did; at
@@ -33,9 +36,10 @@
 // has to count presses; B7 and B5 always set the steer back to neutral.
 //
 // - A4 trot, B4 crawl, C4 walk: not walking, start walking forward in that
-//   gait at +3. Walking in another gait: change the gait (the walk and the
-//   trot directly, the crawl after every leg has stepped home), level and
-//   direction kept (into the trot backward at most -3), the steer back to
+//   gait at its 1 x. Walking in another gait: change the gait (the walk and the
+//   trot directly, the crawl after every leg has stepped home), the direction
+//   kept and the level the new gait's nearest in speed factor (a tie: the
+//   slower; into the trot backward at most -3), the steer back to
 //   neutral; turning in place, the turn goes on in it. Walking in that gait:
 //   the steer back to neutral; turning in place, straight forward at the
 //   level's magnitude; already straight with no steer, nothing changes.
@@ -127,18 +131,22 @@
 namespace kilo {
 namespace remote {
 
-constexpr int kSpeedSteps = 5;                       // the trot's levels forward
-constexpr int kWalkSteps = 3;                        // the walk's and the crawl's, each way
-extern const double kSpeedFactors[kWalkSteps];       // the walk's and the crawl's levels
-extern const double kTrotSpeedFactors[kSpeedSteps];  // the trot's levels
+constexpr int kSpeedSteps = 5;                       // every gait's levels forward, the walk's and the crawl's backward
+extern const double kTrotSpeedFactors[kSpeedSteps];  // the trot's levels, both ways
+extern const double kWalkSpeedFactors[kSpeedSteps];  // the walk's, both ways
+extern const double kCrawlSpeedFactors[kSpeedSteps];  // the crawl's, both ways
 constexpr int kTrotBackSteps = 3;                    // the trot backward: to -3 (144 mm/s, its 8-tick swing)
 constexpr int kTrotLongFrom = 4;                     // the trot's long swing: from +4 (180 mm/s) ...
 constexpr int kTrotFastSteerSteps = 1;               // ... where it steers at kSteerLevels' first level only
-// A gait's levels (three or five), x its default speed.
-const double* speed_factors(const engine::Gait& p);
+// A level's factor (level +-1..5, the sign the direction) x the gait's default speed.
+double speed_factor(const engine::Gait& p, int level);
+// The levels a gait has backward (the trot 3, the walk and the crawl 5), and its 1 x level.
+int back_steps(const engine::Gait& p);
+int default_level(const engine::Gait& p);
+// The level of gait `to` nearest in factor to `level` of gait `from`, the same way (a tie: the slower).
+int matching_level(const engine::Gait& from, const engine::Gait& to, int level);
 constexpr int kSteerSteps = 3;
 extern const double kSteerLevels[kSteerSteps];   // the steer's magnitudes, level 1..3
-constexpr int kDefaultLevel = 3;                  // +3: 1x, the gait's spec defaults
 constexpr uint16_t kTrickMinMv = KILO_BATTERY_TRICK_MIN_MV;  // spec [battery]: A1 refuses below this pack voltage
 constexpr uint64_t kMeasureSettleUs = 1500000;    // the second C5: STAND, then the routine asked from this on ...
 constexpr uint64_t kMeasureWaitUs = 6000000;      // ... until it starts or this has passed
@@ -295,7 +303,7 @@ class RemoteControl {
   BehaviourHook* behaviour_ = nullptr;
 
   const engine::Gait* pattern_;
-  int level_ = kDefaultLevel;
+  int level_ = 4;  // the walk's 1 x (default_level())
   Heading heading_ = Heading::Straight;
   int steer_ = 0;
   bool walking_ = false;  // the remote started the walker's walk

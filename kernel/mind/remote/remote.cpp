@@ -10,12 +10,38 @@
 namespace kilo {
 namespace remote {
 
-const double kSpeedFactors[kWalkSteps] = {0.4, 0.7, 1.0};
 const double kTrotSpeedFactors[kSpeedSteps] = {0.4, 0.7, 1.0, 1.25, 1.4};  // 57.6 .. 201.6 mm/s: 8, 8, 8, 10, 11-tick swings
+// The walk and the crawl (2026-12-02; remote.h; the feet's push with the trim -0.23 in the engine's
+// own solver: kernel/host/tests/test_engine.cpp test_the_levels_are_honest prints it).
+const double kWalkSpeedFactors[kSpeedSteps] = {0.4, 0.6, 0.8, 1.0, 1.1};
+const double kCrawlSpeedFactors[kSpeedSteps] = {0.4, 0.6, 0.8, 1.0, 1.15};
 const double kSteerLevels[kSteerSteps] = {0.25, 0.5, 1.0};
 
-const double* speed_factors(const engine::Gait& p) {
-  return str_eq(p.name, "trot") ? kTrotSpeedFactors : kSpeedFactors;
+double speed_factor(const engine::Gait& p, int level) {
+  int m = level < 0 ? -level : level;
+  if (m < 1) m = 1;
+  if (m > kSpeedSteps) m = kSpeedSteps;
+  const double* f = engine::is_trot(p) ? kTrotSpeedFactors : str_eq(p.name, "crawl") ? kCrawlSpeedFactors : kWalkSpeedFactors;
+  return f[m - 1];
+}
+
+int back_steps(const engine::Gait& p) { return engine::is_trot(p) ? kTrotBackSteps : kSpeedSteps; }
+int default_level(const engine::Gait& p) { return engine::is_trot(p) ? 3 : 4; }
+
+int matching_level(const engine::Gait& from, const engine::Gait& to, int level) {
+  const int sign = level < 0 ? -1 : 1;
+  const int most = sign < 0 ? back_steps(to) : kSpeedSteps;
+  const double f = speed_factor(from, level);
+  int best = 1;
+  double best_d = 1e9;
+  for (int m = 1; m <= most; m++) {
+    double d = d_fabs(speed_factor(to, sign * m) - f);
+    if (d < best_d - 1e-9) {
+      best_d = d;
+      best = m;
+    }
+  }
+  return sign * best;
 }
 
 namespace {
@@ -52,7 +78,7 @@ bool RemoteControl::direction(engine::Direction* d) const {
 }
 
 double RemoteControl::speed_mm_s() const {
-  return speed_factors(*pattern_)[iabs(level_) - 1] * (double)engine::default_speed(*pattern_);
+  return speed_factor(*pattern_, level_) * (double)engine::default_speed(*pattern_);
 }
 
 // What the level walks at, with the trim the gait walks straight with (the log's real mm/s).
@@ -66,8 +92,8 @@ int RemoteControl::steer_most() const {
 }
 
 // The fastest backward level of the gait in use (the trot's is capped).
-int RemoteControl::forward_most() const { return engine::is_trot(*pattern_) ? kSpeedSteps : kWalkSteps; }
-int RemoteControl::back_most() const { return engine::is_trot(*pattern_) ? kTrotBackSteps : kWalkSteps; }
+int RemoteControl::forward_most() const { return kSpeedSteps; }
+int RemoteControl::back_most() const { return back_steps(*pattern_); }
 
 void RemoteControl::key_seen(const Key& key) {
   if (!calib_key(key)) calib_held_ = false;
@@ -123,7 +149,7 @@ bool RemoteControl::walking() {
 
 void RemoteControl::reset_motion() {
   walking_ = false;
-  level_ = kDefaultLevel;
+  level_ = default_level(*pattern_);
   heading_ = Heading::Straight;
   steer_ = 0;
 }
@@ -297,14 +323,13 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
         bool same = p == pattern_;
         int was_level = level_, was_steer = steer_;
         Heading was_heading = heading_;
+        if (!same) level_ = matching_level(*pattern_, *p, level_);  // the nearest factor (into the trot backward: -3 at most)
         pattern_ = p;
         steer_ = 0;
         if (same && heading_ != Heading::Straight) {
           heading_ = Heading::Straight;
           level_ = iabs(level_);
         }
-        if (level_ < -back_most()) level_ = -back_most();  // into the trot backward, or the walk or the crawl: its cap
-        if (level_ > forward_most()) level_ = forward_most();  // from the trot's +4, +5 into the walk or the crawl
         if (same && level_ == was_level && heading_ == was_heading && steer_ == was_steer) {
           walk_done(": unchanged");
           return;
@@ -314,6 +339,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       }
       reset_motion();
       pattern_ = p;
+      level_ = default_level(*p);
       break;  // a trick first, then the walk (act)
     }
     case Kind::Turn: {
@@ -383,7 +409,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       steer_ = 0;
       const char* why = changed ? walker_.start(walk_goal()) : nullptr;
       char factor[16], v[16], what[160];
-      behaviour::format_g(factor, sizeof factor, speed_factors(*pattern_)[iabs(level_) - 1]);
+      behaviour::format_g(factor, sizeof factor, speed_factor(*pattern_, level_));
       engine::Timing t = timing_now();
       format_speed(v, sizeof v, (double)t.speed_mm_s);
       format(what, sizeof what, "speed %s%sx (%s %s mm/s %s)%s%s%s", level_ < 0 ? "-" : "", factor, pattern_->name, v,

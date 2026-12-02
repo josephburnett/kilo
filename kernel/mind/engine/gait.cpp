@@ -14,16 +14,21 @@ using planner::round_i;
 
 // LF RF RB LB. The walk lifts LB, LF, RB, RF; the trot LF+RB, then RF+LB; the crawl as the walk,
 // slower, its four-foot time shared evenly. Heights and lifts as the walks the owner saw on the floor
-// (2026-11-22: the walk 8 mm at 205/256, the trot 8 mm, the crawl 15 mm at 179/256).
+// (2026-11-22: the walk 8 mm at 205/256, the trot 8 mm, the crawl 15 mm at 179/256). The longest
+// strides (the longer side's, with the heading trim) are what the remote's fastest level needs
+// (2026-12-02): the walk's 64 mm forward (54 until then; at its 1 x, 58 mm/s, it still steps 54 on the
+// longer side in a 10-tick swing), the crawl's 60 (50); the crawl's 1 x stays the old stride over its
+// stance.
+constexpr real kCrawlDefaultMmS = (real)(50.0 / ((127.5 - 15) * 0.02));
 const Gait kGaitTable[kGaits] = {
     // the walk: three shares of the four-foot time before a hind leg's lift, one before a fore leg's
     // (the weight crosses the diagonal there: docs/walking-and-balance.md §16)
-    {"walk", 4, 1, {{LB, 0}, {LF, 0}, {RB, 0}, {RF, 0}}, {3, 1, 3, 1}, 10, 48, 54, 8, 205, (real)3.5, 58, 1, true, false,
+    {"walk", 4, 1, {{LB, 0}, {LF, 0}, {RB, 0}, {RF, 0}}, {3, 1, 3, 1}, 10, 48, 64, 8, 205, (real)3.5, 58, 1, true, false,
      false, 0, 6, 16},
     {"trot", 2, 2, {{LF, RB}, {RF, LB}, {0, 0}, {0, 0}}, {1, 1, 0, 0}, kTrotWMin, 2 * (kTrotWMin + 1), 52, 8, 205, -1,
      144, (real)0.75, false, true, false, 0, 0, 16},
-    {"crawl", 4, 1, {{LB, 0}, {LF, 0}, {RB, 0}, {RF, 0}}, {1, 1, 1, 1}, 15, (real)127.5, 50, 15, 179, 8, -1,
-     (real)0.5, false, false, true, 200, 12, 4},
+    {"crawl", 4, 1, {{LB, 0}, {LF, 0}, {RB, 0}, {RF, 0}}, {1, 1, 1, 1}, 15, (real)127.5, 60, 15, 179, 8,
+     kCrawlDefaultMmS, (real)0.5, false, false, true, 200, 12, 4},
 };
 
 const Gait& default_gait() { return kGaitTable[1]; }
@@ -72,13 +77,16 @@ real fit_k(int w) {
 
 real fit_land_x(int w, real v) { return kFitComXMm + fit_k(w) * v * m_sqrt(kFitComHMm / planner::kGmmS2); }
 
-void offsets(const Gait& g, int w, real cycle, real out[kLegs]) {
+void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse) {
   real total = 0;
   for (int k = 0; k < g.n_groups; k++) total += g.gap_share[k];
   real gaps = m_max((real)0, cycle - (real)(g.n_groups * w));
   real t = 0;
-  for (int k = 0; k < g.n_groups; k++) {
-    t += gaps * g.gap_share[k] / total;
+  for (int i = 0; i < g.n_groups; i++) {
+    // reversed: the forward cycle played backward in time, so the groups in the other order, each after
+    // the four-foot time that followed it going forward
+    int k = reverse ? g.n_groups - 1 - i : i;
+    t += gaps * g.gap_share[reverse ? (k + 1) % g.n_groups : k] / total;
     for (int i = 0; i < g.group_size; i++) out[g.groups[k][i]] = t / cycle;
     t += (real)w;
   }
@@ -108,17 +116,17 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence, real be
   // the longest stride a side may take: walking straight with a bend, the longer side's stride is
   // (1 + |bend|) x the mean, and it is the one the gait's longest must hold
   real b = (d == Direction::Forward || d == Direction::Back) ? m_min((real)1.0, m_fabs(bend)) : (real)0.0;
-  const real longest = g.stride_mm / ((real)1.0 + b);
   int slots = g.n_groups;
   int gap = g.stance_from_speed ? kCrawlShiftMinTicks : 1;
   int w = round_i((real)g.swing_ticks / c);
   int wmin = g.swing_ticks * 4 / 5;
   if (w < wmin) w = wmin;
-  real cycle_min = (real)(slots * (w + gap));
   real stride, cycle;
   if (g.stance_from_speed) {
     // the stride as long as it goes, the stance from the speed, slower than the longest stance a
     // shorter stride; the cadence asked scales the stride (a faster cadence: shorter steps)
+    const real longest = side_cap(g, w) / ((real)1.0 + b);
+    const real cycle_min = (real)(slots * (w + gap));
     real st_max = g.cycle_max_ticks - (real)w;
     stride = m_min(longest, longest / c);
     real stance = v > 0 ? stride / v / kTickS : st_max;
@@ -128,26 +136,53 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence, real be
     }
     cycle = m_max(cycle_min, stance + (real)w);
   } else {
-    // the cadence fixed (the gait's, or the goal's), the stride from the speed; a stride past the
-    // longest raises the cadence as far as the swing lets it
-    cycle = m_max(cycle_min, g.cycle_ticks / c);
-    stride = v * (cycle - (real)w) * kTickS;
-    if (stride > longest) {
-      real need = longest / (v * kTickS) + (real)w;
-      cycle = m_max(cycle_min, need);
+    // the cadence fixed (the gait's, or the goal's), the stride from the speed. Stride first: a stride
+    // past what a side may take in this swing (side_cap()) takes a swing a tick longer, the gait's own
+    // time on four feet kept (the walk's 8 ticks a cycle, for the weight to cross), the stride the
+    // longest it may and the cycle as long as the speed allows; then cadence: at the gait's longest
+    // stride, the cycle shortens as far as the swing lets it (a tick on four feet before each lift).
+    const int w0 = w;
+    const real own_gaps = m_max((real)(slots * gap), g.cycle_ticks - (real)(slots * g.swing_ticks));
+    for (;;) {
+      const real longest = side_cap(g, w) / ((real)1.0 + b);
+      const real cycle_min = (real)(slots * (w + gap));
+      cycle = m_max(cycle_min, g.cycle_ticks / c);
+      if (w > w0) cycle = m_max(cycle, (real)(slots * w) + own_gaps);
+      stride = v * (cycle - (real)w) * kTickS;
+      if (stride <= longest) {
+        if (w > w0) {  // a longer swing: its longest stride, its cycle from the speed
+          cycle = longest / (v * kTickS) + (real)w;
+          stride = longest;
+        }
+        break;
+      }
+      // in the gait's own swing a little quicker cadence first (at most a quarter of its time on four
+      // feet given up: the walk at 58 mm/s keeps its 10-tick swing for a trim up to 0.3, so the step the
+      // owner knows does not change as the learned trim moves about its -0.23)
+      const real need = longest / (v * kTickS) + (real)w;
+      if (w == w0 && need >= (real)(slots * w) + (real)0.75 * own_gaps) {
+        cycle = m_max(cycle_min, need);
+        stride = longest;
+        break;
+      }
+      // a longer swing only with the strides bent little: bent more (a trim past 0.3, as the virtual
+      // body's soft left side needs), the long side's stride would be far past the short one's and the
+      // body tilted about 3 times as far (mind/tests/test_heading.py); then the cadence alone, slower
+      if (side_cap(g, w) < g.stride_mm && b <= kLongSwingBendMax) {
+        w++;
+        continue;
+      }
+      cycle = m_max(cycle_min, longest / (v * kTickS) + (real)w);
       stride = m_min(longest, v * (cycle - (real)w) * kTickS);
+      break;
     }
     stride = m_max(kStrideMinMm, stride);
-    // a long stride: a longer swing, so no joint turns faster than the walks the owner saw
-    int wl = planner::ceil_i(stride / kSwingMmPerTick - (real)1e-6);
-    if (wl > w) {
-      w = wl;
-      stride = m_max(kStrideMinMm, m_min(longest, v * (cycle - (real)w) * kTickS));
-    }
   }
   real stance = cycle - (real)w;
   return {stride, w, cycle, stance, cycle * kTickMs, stride / (stance * kTickS), g.cycle_ticks / cycle};
 }
+
+real side_cap(const Gait& g, int swing_ticks) { return m_min(g.stride_mm, kSwingMmPerTick * (real)swing_ticks); }
 
 real default_speed(const Gait& g) {
   if (g.default_mm_s >= 0) return g.default_mm_s;

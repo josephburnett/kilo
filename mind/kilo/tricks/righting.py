@@ -674,13 +674,19 @@ class PopRun:
     up: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))
 
 
-def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_sign: float | None = None):
+def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_sign: float | None = None,
+               czp: dict | None = None, as_boot20: bool = False):
     """The engine's get-up as the trick player plays it: (frames as (joints, dur, hold, easing), the gates
     or () for none, mirrored). Without the gates every frame plays at its own time (rc's way); ``pan_sign``
-    as kilo.engine.pop's."""
+    and ``czp`` as kilo.engine.pop's. ``as_boot20``: as boot 20 played it, built over his right side and
+    mirrored as it stood (before 2026-12-02 the engine built both sides with the right legs' reach: over
+    his left it asked the left hind shoulder for 97, which its servo stops at 91.3, and the left front for
+    -90, which could go to -99)."""
     from kilo import engine as E
 
-    info = E.pop(left, windup, pan_sign)
+    info = E.pop(False if as_boot20 else left, windup, pan_sign, czp)
+    if as_boot20:
+        info["mirror"] = left
     frames = []
     for js, d, h, ease in info["frames"]:
         if info["mirror"]:
@@ -831,9 +837,10 @@ def push_rate(ts: Sequence[float], to_go: Sequence[float]) -> float:
 
 def pop_replay(pop: dict, p: D.Params = D.NOMINAL, ly: Lying | None = None) -> dict:
     """A recorded try of the get-up in the model: from where he lay, the joints in REST ("REST first"), the
-    same side, the full wind-up (as boot 20 played it); his roll to go at POP_TRACE_S from the throw's start."""
+    same side, the full wind-up, the poses as boot 20 played them (pop_frames as_boot20); his roll to go at
+    POP_TRACE_S from the throw's start."""
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
-    r = play_pop(up_of(*pop["start"]), rest, p, ly, left=pop["left"], windup=1.0)
+    r = play_pop(up_of(*pop["start"]), rest, p, ly, frames=pop_frames(pop["left"], 1.0, as_boot20=True))
     t0 = next((e[0] for e in r.events if e[1].startswith("gate 0")), 0.82)
     rx = [roll_angle(u) for u in r.up]
     tg = [to_go_of(rx[min(int(np.searchsorted(r.t, t0 + t)), len(rx) - 1)], pop["left"]) for t in POP_TRACE_S]
@@ -961,9 +968,12 @@ def _pop_job(a) -> dict:
     vname, p, ly, sname, pitch, roll, case, windup, left = a
     up0 = up_of(pitch, roll)
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
-    if case == "left hind 97":
+    czp = None
+    if case == "left hind 97":  # the servo and the engine's model both: the engine builds the throw to its reach
         p = p.with_(czp=tuple(LB_97_CZP if j == 11 else c for j, c in enumerate(p.czp)))
-    frames = pop_frames(left, windup, gated=case != "no gates", pan_sign=0.0 if case == "head unknown" else None)
+        czp = {11: LB_97_CZP}
+    frames = pop_frames(left, windup, gated=case != "no gates", pan_sign=0.0 if case == "head unknown" else None,
+                        czp=czp)
     r = play_pop(up0, rest, p, ly, frames=frames)
     return {"variant": vname, "start": sname, "case": case, "windup": windup, "left": left, "righted": r.righted,
             "end": round(r.end_roll), "best": round(r.best_to_go), "torque": round(r.torque, 2),
