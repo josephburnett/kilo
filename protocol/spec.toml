@@ -537,7 +537,7 @@ fields = [
   { name = "flags", type = "u16", flags = "telemetry_flags" },
   { name = "last_rx_seq", type = "u8" },
   { name = "limited", type = "u8", flags = "limited_flags", note = "the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick" },
-  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance reference in use, 0 while the balance is off: in a stream of feet the POSE prediction plus SET_BODY_POSE, in STANCE the pose, with joint-mode legs the POSE prediction, else the posture's" },
+  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0" },
   { name = "ref_roll", type = "i16", unit = "deg", scale = 0.0625 },
   { name = "corr_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)" },
   { name = "corr_roll", type = "i16", unit = "deg", scale = 0.0625 },

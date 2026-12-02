@@ -898,7 +898,7 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     uint16_t flags; /* flags telemetry_flags */
     uint8_t last_rx_seq;
     uint8_t limited; /* flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick */
-    int16_t ref_pitch; /* deg x 0.0625; the balance reference in use, 0 while the balance is off: in a stream of feet the POSE prediction plus SET_BODY_POSE, in STANCE the pose, with joint-mode legs the POSE prediction, else the posture's */
+    int16_t ref_pitch; /* deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0 */
     int16_t ref_roll; /* deg x 0.0625 */
     int16_t corr_pitch; /* deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off) */
     int16_t corr_roll; /* deg x 0.0625 */

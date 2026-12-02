@@ -264,11 +264,36 @@ it, the walks on the virtual body).
   front reaches forward as the rear comes up, and after the shake he sits
   straight back down (the trick takes 3.9 s instead of 4.5 at the random
   mode's pace).
+- **The pee** (`kernel/mind/engine/pee.h`, 2026-12-02), standing or sitting
+  (sitting: up to standing first and back down after): like a cat that
+  leans away before it lifts the leg, he moves his weight forward and onto
+  his left side first (by the model: the body 6 mm forward and rolled 5
+  degrees, so that the centre of mass is 10 mm inside the two front feet and
+  the left hind foot; the paw wash's 7 mm and the 3 mm the model does not
+  know the centre of mass to), holds that until the servos have it, lifts
+  the right hind foot just off the floor, then up beside his belly (the
+  original's raised pose: shoulder 75, knee 0; with the lean his right side
+  is up, so the leg shows lifted to the side), turns his head back toward
+  it, tail up, holds, twitches the tail once to three times, and puts it all
+  back. Either hind leg (the player mirrors it). It replaces the original
+  Nybble's recorded pee, which tipped him over at every play
+  ([movement-engine-results.md](movement-engine-results.md), "The pee").
+  The tail cannot help carry him here: standing, its tip is about 80 mm
+  above the floor (the model), and swung down it would touch behind the
+  hind feet, outside the edge he would tip over. Judged on the laptop
+  (`mind/tests/test_watch.py`; results, "The pee"): the predictor's
+  corners do not tip it (10.4 mm inside, 4.3 mm with the centre of mass 7 mm
+  to the right), and in the trick dynamics at every corner of what the
+  recordings allow the roll stays between 0 and 6 degrees, no fall.
+- **What the owner should see** (not yet tried): in the random mode, now
+  and then he stands (if sitting), shifts forward and leans to one side,
+  lifts the other hind leg up beside his belly, looks back at it with his
+  tail up and twitching, then puts it down (and sits again).
 - **Not built in step 4**: the random mode's own sitting and standing
-  variants of the pee, the sniff, check_around and the sitting face wash
-  (`kilo.tricks.alive_set`) stay the library's keyframes, played as poses.
-  The original firmware's other tricks are the engine's since 2026-12-02
-  (below).
+  variants of the sniff, check_around and the sitting face wash
+  (`kilo.tricks.alive_set`) stay the library's keyframes, played as poses
+  and watched like every move (below). The original firmware's other
+  tricks are the engine's since 2026-12-02 (below).
 
 ## What exists now (the original firmware's tricks, 2026-12-02)
 
@@ -327,6 +352,81 @@ it, the walks on the virtual body).
   a stop from the top on is the planned way down, not a straight line; every
   0.2 s a log line of measured against predicted.
 
+
+## What exists now (every move is watched, 2026-12-02)
+
+Why: on boot 21 the random mode's recorded pee played twice and both
+times he went over to his right side (roll -23 degrees, nose up 23) and
+hung there for 3 seconds; boots 17 and 20 show the same. The log said
+DONE, the session's summary listed no trick at all, the board reported a
+reference and a correction of 0 all along, and nothing compared what the
+body did with what the model expected
+([movement-engine-results.md](movement-engine-results.md), "The pee").
+Now:
+
+1. **One predictor for every move** (`kernel/mind/engine/predict.h`). Before
+   the trick player sends the first key of any move (a recorded trick, the
+   paw wash, the stretch, the pee, a posture change, the rear-up), it works
+   out, a slice per loop pass, what the one body model says the move does
+   to his attitude: each move followed by the rest finder (step 3's) from
+   the posture he is in, at every 2 degrees of joint change. It does this
+   five times: once with the model as it is, and four times with the
+   centre of mass 3 mm to the left, right, front and back (what the
+   recordings leave open). Out come, per keyframe, the pitch and roll the
+   tilt sensor should read, and how much the four "corners" disagree.
+2. **A move the model says tips him is refused.** If, in any of the five,
+   something but his feet, knees, haunches, belly or tail touches the
+   floor, a point drops more than 6 mm at once, or a corner ends up more
+   than 10 degrees away from the nominal, the player refuses the move before
+   anything moves: the log says `trick NAME: refused: the model says he tips
+   over: ...`, the summary counts it (`model_refused=`). The recorded pee
+   is refused this way (from sitting, at the lift: with the centre of mass 3
+   mm to the right the model has him over onto the lifting leg). Not
+   refused on this ground: the rear-up (its own path, planned on the same
+   model with its own checks: its rock back onto the haunches is its
+   design) and the get-up from lying (not watched at all; its gates are its
+   closed loop).
+3. **Every pose carries the prediction, and the board always reports the
+   error.** Each POSE key carries the pitch and roll the model predicts
+   there (it used to carry one fixed attitude per trick: 0 for the recorded
+   ones). The board reports that reference in TELEMETRY `ref_pitch` and
+   `ref_roll` whenever a stream of poses plays, its balance on or not, so
+   measured minus reference is the error against the model at every tick,
+   for walks and tricks alike (it reported 0 while its balance was off).
+   The board also corrects (its joint-space balance, flag BALANCE) on every
+   keyframe where the model has him on his four feet alone, 10 mm inside
+   them, as well as where the trick asked; not on three feet, where a
+   correction would push through the feet he pivots on (the board's own
+   rule for the walks).
+4. **The mind watches the error.** On every reading, the player compares
+   the measured roll and nose-up with the model's path between the
+   keyframes (120 ms late, as the servos are). Five readings in a row (0.2
+   s) more than 8 degrees off on either axis (plus the corners' spread
+   there) is **OFF BALANCE**: a warning line
+
+   `trick pee_sit: OFF BALANCE at 1.62 s in frame 3: roll -22.9 deg (the model 5.5), nose up 20.0 (the model -2.3), band 8.0: stopping`
+
+   and the move stops: the trick's end posture over its stop time (for the
+   random mode's tricks the posture he started in; the rear-up: its planned
+   way down). Every trick's end line says how far off
+   the model it got at most (`...; off the model at most 2.3 deg at 1.40 s
+   (roll -1.0/0.5, nose up 3.1/2.3)`: measured/model; `; OFF BALANCE, ...`
+   and a warning when the watch stopped it), and the
+   session's `tricks:` line counts `off_balance=N` with the tricks' names.
+   Every trick is now a run of the flight recorder (the random mode's were
+   left out), with a `model` mark (the prediction) and a `watch` mark (what
+   the watch saw).
+5. **The laptop flags it too.** `python -m kilo.logs tricks FILE.krec` lists
+   every trick played with how far off the model it got, OFF BALANCE ones
+   loudly (`!!! OFF BALANCE`), and the model's verdict; `summary` and
+   `trick`/`run` print the same. For a recording made before this, it asks
+   the same predictor (through `engine-judge --predict`) with the joint
+   angles the mind sent; for boots up to 18 (no poses recorded) it judges
+   the roll from where the trick started.
+
+What the owner should see (not yet tried): nothing new while all goes
+well. If a move goes over, he stops it and goes back to sitting or standing
+within about a quarter of a second, and the log and the summary say so.
 
 ## Summary (half a page)
 
@@ -701,7 +801,7 @@ what it replaces.
    build, docs/intent.md "First floor try"): B6, A7, the random mode's
    sitting and lying down, from odd starts.
 4. **Tricks as goals (begun 2026-11-23: the paw lift on three feet and the
-   face wash, standing).** The kept tricks (item 11) rewritten as tasks with
+   face wash, standing; the stretch; 2026-12-02 the pee).** The kept tricks (item 11) rewritten as tasks with
    a tempo; the keyframe library goes. Floor try: A5 twice, A1 (rear up as
    "nose up to N degrees").
 5. **Closed-loop getting up (begun 2026-12-01: the pop, `engine/pop.h`).**

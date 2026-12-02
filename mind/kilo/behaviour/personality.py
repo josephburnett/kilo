@@ -164,8 +164,9 @@ def validate(cfg: dict[str, Any]) -> None:
     tricks = cfg["alive"]["tricks"]
     from kilo.tricks.library import AUTHORED  # names only: no JSON is read
     # each trick sitting and standing: in the library, or made by the movement engine (the standing
-    # face wash and the stretch: kilo.tricks.alive_set.ENGINE, kernel/mind/engine/paw.h, stretch.h)
-    engine = {("wash_face", "stand"), ("stretch", "stand"), ("stretch", "sit")}
+    # face wash, the stretch and the pee: kilo.tricks.alive_set.ENGINE, kernel/mind/engine/paw.h, stretch.h,
+    # pee.h)
+    engine = {("wash_face", "stand"), ("stretch", "stand"), ("stretch", "sit"), ("pee", "stand"), ("pee", "sit")}
 
     def known(t, base):
         return f"alive_{t}_{base}" in AUTHORED or (t, base) in engine

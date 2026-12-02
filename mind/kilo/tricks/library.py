@@ -42,10 +42,10 @@ ENGINE_SKILLS = {
 # Tricks written for Kilo: name -> the module that generates the JSON.
 AUTHORED = {
     # the random mode's tricks (the remote's A5), from and back to SIT and STAND: legacy skills with
-    # the moves there and back (kilo.tricks.alive_set.SET; alive_set.names() is this order); the stretch
-    # and, standing, the face wash are the movement engine's, not files (alive_set.ENGINE)
+    # the moves there and back (kilo.tricks.alive_set.SET; alive_set.names() is this order); the stretch,
+    # the pee and, standing, the face wash are the movement engine's, not files (alive_set.ENGINE)
     **{f"alive_{t}_{b}": "kilo.tricks.alive_set"
-       for t in ("wash_face", "pee", "sniff", "check_around") for b in ("sit", "stand")
+       for t in ("wash_face", "sniff", "check_around") for b in ("sit", "stand")
        if (t, b) != ("wash_face", "stand")},
 }
 

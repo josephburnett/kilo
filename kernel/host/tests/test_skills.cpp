@@ -212,8 +212,24 @@ void test_every_trick_plays_to_its_end() {
       CHECKF(r.mind.laptop_trick(name) == nullptr, "%s", name);
       CHECKF(play_out(r, 60000), "%s did not end", name);
       const tricks::PlayResult& p = r.mind.player().result();
+      // A move whose predicted attitude leaves the POSE's +-30 degrees (the risky ones: boxing, hands up, hug,
+      // play dead) cannot be followed by this rig's body, which reports the POSE's (clamped) attitude: the
+      // mind's watch finds it off the model there and stops it, as it should a body that did not go where the
+      // model said. On Kilo the body goes there (or the watch stops it).
+      const tricks::Trick* tr = r.mind.player().trick();
+      bool beyond = false;
+      for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
+        beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||
+                 (tr->track_roll_a16 != nullptr && (tr->track_roll_a16[f] > 30 * 16 || tr->track_roll_a16[f] < -30 * 16));
+      if (beyond) {
+        CHECKF(p.state == tricks::PlayState::Done &&
+                   (p.reason == tricks::kDone ||
+                    (p.off_balance && p.guard != nullptr && std::strstr(p.guard, "OFF BALANCE") != nullptr)),
+               "%s: state %d reason %d %s", name, (int)p.state, (int)p.reason, p.guard ? p.guard : "");
+        continue;
+      }
       CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kDone, "%s: state %d reason %d %s", name,
-             (int)p.state, (int)p.reason, p.error ? p.error : "");
+             (int)p.state, (int)p.reason, p.error ? p.error : (p.guard ? p.guard : ""));
       char want[64];
       std::snprintf(want, sizeof want, "trick %s started from", name);
       CHECKF(r.log.has(want), "%s", name);

@@ -163,6 +163,9 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   bool have_key_ = false;
 
   uint32_t trick_play_ = 0;   // the player's play the trick run is for
+  uint32_t judged_play_ = 0;  // the last play whose watch (off balance, refused) was counted
+  void judge(const tricks::TrickPlayer& p, uint64_t now);
+  void model_marks(const tricks::TrickPlayer& p, uint64_t now);
   const char* trick_name_ = "";
   bool play_marked_ = false;
   engine::SolverStats last_ = {};

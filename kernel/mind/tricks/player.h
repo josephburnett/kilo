@@ -39,10 +39,27 @@
 //    refused, the link lost, keys not reached within kDoneMarginUs of the
 //    last one's tick: Failed.
 // cancel() stops a play not yet done.
+//
+// Every move is watched (docs/movement-engine.md, "Every move is watched"). Before step 2 the player has
+// the one predictor (engine/predict.h) work out, a slice per pass, what the body model says the trick
+// does to his attitude, from the posture he is in (the latched SET_POSTURE goal's), mirrored as it plays
+// (kept for the last kCacheSize tricks). Then:
+// - a trick the model says tips him over is refused (Failed, result().refused): never played. The get-up
+//   (FALL_OK) and the rear-up (its own path, planned on the same model with its own checks) are not;
+// - every POSE carries the model's TELEMETRY pitch and roll at that key: the board's balance reference and
+//   the zero of the error it reports (TELEMETRY ref_* while a stream plays); BALANCE (the board corrects)
+//   where the trick asks for it, and on every frame the model has him on his four feet alone,
+//   engine::kBalanceMarginMm inside them (the board's joint-space balance is made for four feet; on
+//   three it would push through the pivot, as its own geometric balance knows);
+// - the watch (GuardWatch) compares every TELEMETRY with that path: kWatchOver readings in a row more
+//   than its band off on either axis is OFF BALANCE: a warning line, result().off_balance, and the trick
+//   stops (a landing, else the end posture over its stop_ticks); at the end the log line says how far
+//   off the model it got at most.
 #ifndef KILO_MIND_TRICKS_PLAYER_H
 #define KILO_MIND_TRICKS_PLAYER_H
 #include <stdint.h>
 #include "link/serial_link.h"
+#include "engine/predict.h"
 #include "engine/walker.h"
 #include "platform.h"
 #include "tricks/model.h"
@@ -87,11 +104,22 @@ struct PlayResult {
   uint16_t gate_wait_ms[kMaxGates];
   int32_t to_go_start_a16;
   int32_t to_go_best_a16;
+  // The watch (above): the model's prediction was there; it refused the trick (he would tip); the
+  // watch found him off balance (and stopped it); how far off the model he got at most.
+  bool predicted;
+  bool refused;
+  bool off_balance;
+  bool has_worst;
+  GuardWatch::Worst worst;
 };
 
 class TrickPlayer {
  public:
   TrickPlayer(SerialLink& link, Clock& clock, Log& log) : link_(link), clock_(clock), log_(log) {}
+  // The body model the predictions come from (default: the one model as built, planner::BodyModel()).
+  void set_model(const planner::BodyModel* m) { model_ = m; }
+  // The prediction of the play under way or last (valid when result().predicted).
+  const engine::Prediction& prediction() const { return pred_; }
 
   // From the owner's LinkListener.
   void on_telemetry(const kilo_telemetry_t& t);
@@ -166,6 +194,24 @@ class TrickPlayer {
   uint8_t reason_ = kDone;
 
   GuardWatch watch_;
+  // the prediction (engine/predict.h): worked out while Starting, kept for the last kCacheSize tricks
+  bool predict_step(uint64_t now);  // true once there is one (or none is wanted)
+  const planner::BodyModel* model_ = nullptr;
+  engine::Predictor predictor_;
+  bool predicting_ = false;
+  engine::Prediction pred_;
+  int16_t own_roll_[kMaxFrames] = {};  // a skill's own roll path, mirrored as it plays
+  struct Cached {
+    const Trick* trick;
+    uint16_t crc;
+    bool mirror;
+    uint8_t from;  // the posture he started in (0: not known)
+    engine::Prediction p;
+  };
+  static constexpr int kCacheSize = 6;
+  Cached cache_[kCacheSize] = {};
+  uint8_t cache_next_ = 0;
+  uint8_t from_posture_ = 0;
   // the path's log and the tail's trim (Trick.track_a16, tail_trim)
   static constexpr uint32_t kTrackLogEvery = 5;  // TELEMETRY readings between lines (0.2 s)
   void track_log(uint64_t at_us, const kilo_telemetry_t& tm);
@@ -192,7 +238,7 @@ class TrickPlayer {
 
   uint32_t plays_ = 0;
   PlayResult result_ = {};
-  char error_[64] = {};
+  char error_[160] = {};
 };
 
 }  // namespace tricks

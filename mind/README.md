@@ -599,6 +599,7 @@ kilo runs --host kilo.local --fetch all      # every run that has ended -> ~/kil
 kilo runs --host kilo.local --fetch 3        # just run 3 (b6:2: run 2 of boot 6, from the card)
 kilo log walk ~/kilo-logs/run-20261115-203141-walk-1.krec [--csv w1.csv] [--plot w1.png] [--json]
 kilo log trick ~/kilo-logs/run-20261116-101500-trick-2.krec [--csv t2.csv] [--threshold DEG]
+kilo log tricks ~/kilo-logs/rec-card-b21.krec   # every trick against the body model's attitude; OFF BALANCE loudly
 kilo log summary ~/kilo-logs/run-20261115-203141-walk-1.kilolog   # the usual tools on the same frames
 kilo record status --host kilo.local         # RAM used, what a power cut would lose, the card saver
 kilo record fetch --host kilo.local --last 10m   # any range (--since 20m --until 5m, --from S --to S, --all, --boot N)

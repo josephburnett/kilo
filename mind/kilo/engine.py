@@ -176,6 +176,60 @@ def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, path: s
     return t, info
 
 
+def pee(base: str = "stand", tempo: float = 1.0, twitches: int = 2, path: str | None = None):
+    """The engine's pee (kernel/mind/engine/pee.h: the weight onto three feet, the right hind leg lifted,
+    held, the tail twitching, back) from and back to ``base`` (stand or sit) as a kilo.tricks.model.Trick,
+    and what the engine says of it: (trick, {lean_dx, lean_roll, margin, prediction})."""
+    from kilo.tricks.model import Posture, Trick
+
+    out = subprocess.run([binary(path), "--trick", "pee", "--from", base, "--tempo", str(tempo), "--twitches",
+                          str(twitches)], check=True, capture_output=True, text=True).stdout.split("\n")
+    lines = [ln.split() for ln in out if ln.strip()]
+    h = lines[0]
+    info = {"lean_dx": float(h[3]), "lean_roll": float(h[5]), "margin": float(h[7])}
+    loop = (int(h[11]), int(h[12]), int(h[9]))
+    i = next(k for k, f in enumerate(lines) if f[0] == "predict")
+    frames = _frames([f for f in lines[:i] if f[0] == "frame"])
+    info["prediction"] = _prediction(lines[i:])
+    t = Trick(f"pee_{base}", tuple(frames), loop_start=loop[0], loop_end=loop[1], repeats=loop[2],
+              end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25, roll_max=25.0)
+    return t, info
+
+
+def _prediction(lines) -> dict:
+    """engine-judge's "predict ..." and per-frame lines as {tips, why, margin, spread, steps, frames: [{pitch,
+    roll, wide, four_feet}]} (TELEMETRY degrees: pitch nose down +, roll right side up +)."""
+    h = lines[0]
+    if len(h) < 3 or h[2] == "failed":
+        return {"failed": True, "frames": []}
+    w = h.index("why")
+    return {"name": h[1], "n": int(h[3]), "tips": h[5] == "1", "margin": float(h[7]), "margin_frame": int(h[9]),
+            "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "why": " ".join(h[w + 1:]),
+            "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1"}
+                       for f in lines[1:] if f[0] == "frame"]}
+
+
+def predict(name: str | None = None, frames=None, start=None, mirror: bool = False, path: str | None = None) -> dict:
+    """What the one predictor (kernel/mind/engine/predict.h, the one the trick player watches every move
+    with) says a trick does to his attitude: a library trick by ``name``, or ``frames`` (a list of (dur,
+    hold, flags, eleven whole-degree angles in canonical order)), from ``start`` (stand, sit, rest, eleven
+    angles, or None: frame 0's own rest), mirrored as it would play. Returns _prediction()'s dict."""
+    args = [binary(path), "--predict", name if frames is None else "-", "--mirror", str(int(mirror))]
+    text = ""
+    if isinstance(start, str):
+        args += ["--from", start]
+    elif start is not None:
+        text += "from " + " ".join(str(float(a)) for a in start) + "\n"
+    if frames is not None:
+        text += f"frames {len(frames)}\n"
+        for dur, hold, flags, angles in frames:
+            text += f"{int(dur)} {int(hold)} {int(flags)} " + " ".join(str(int(a)) for a in angles) + "\n"
+    r = subprocess.run(args, input=text, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise ValueError(f"engine-judge --predict: {r.stderr.strip() or r.stdout.strip()}")
+    return _prediction([ln.split() for ln in r.stdout.split("\n") if ln.strip()])
+
+
 def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, czp: dict | None = None,
         path: str | None = None) -> dict:
     """The engine's get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;

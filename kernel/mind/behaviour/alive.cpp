@@ -269,6 +269,18 @@ bool Alive::play_trick(double now) {
     if (paw_.build(model_, pg)) t = &paw_.trick();
     else why = paw_.why();
     q6 = tricks::kSpeedUnity;  // the tempo is in its frames
+  } else if (str_eq(pers_.alive_tricks[k], "pee")) {
+    // the pee is the engine's (engine/pee.h): the weight onto three feet first, then a hind leg lifted,
+    // held, the tail twitching, back; from the pose he holds (sitting: up to standing and back), the
+    // leg and the twitches drawn, at the personality's pace
+    engine::PeeGoal eg;
+    eg.tempo = (planner::real)d_clamp(speed, (double)engine::kPeeTempoMin, (double)engine::kPeeTempoMax);
+    eg.twitches = 1 + (int)(trick_rng_.random() * 3) % 3;
+    eg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+    mirror = trick_rng_.random() < 0.5;
+    if (pee_.build(model_, eg)) t = &pee_.trick();
+    else why = pee_.why();
+    q6 = tricks::kSpeedUnity;
   } else if (str_eq(pers_.alive_tricks[k], "stretch")) {
     // the stretch is the engine's (engine/stretch.h): front down, rear up, held, the rear's shake, back,
     // made from the body model at the personality's pace, from the pose he holds

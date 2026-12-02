@@ -74,6 +74,7 @@
 #include "behaviour/personality.h"
 #include "behaviour/random.h"
 #include "engine/paw.h"
+#include "engine/pee.h"
 #include "engine/skill.h"
 #include "engine/stretch.h"
 #include "link/serial_link.h"
@@ -218,6 +219,7 @@ class Alive {
   const Personality& pers_;
   PyRandom trick_rng_;
   engine::PawWash paw_;                 // standing, the face wash: the engine's, made when asked
+  engine::Pee pee_;                     // the pee, standing or sitting: the engine's, made when asked
   engine::Stretch stretch_;             // the stretch, standing or sitting: the engine's, made ahead or when asked
   bool has_stretch_ = false;            // the personality has it (made ahead, a slice a pass)
   engine::Skills skills_;               // the original firmware's tricks: screened ahead, made when drawn

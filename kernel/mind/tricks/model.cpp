@@ -131,8 +131,16 @@ const char* deg(char* buf, int a16) {
 
 const char* fmt_a16(char* buf, int a16) { return deg(buf, a16); }
 
-void GuardWatch::reset(const Trick& t, uint8_t speed_q6) {
+void GuardWatch::reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll,
+                       const int16_t* wide) {
   t_ = &t;
+  pitch_ = pitch;
+  roll_ = roll;
+  wide_ = wide;
+  off_path_ = false;
+  have_worst_ = false;
+  worst_ = Worst();
+  roll_track_over_ = 0;
   n_ = t.guards != nullptr ? (t.n_guards < kMaxGuards ? t.n_guards : kMaxGuards) : 0;
   over_ = 0;
   fired_ = false;
@@ -168,38 +176,79 @@ void GuardWatch::reset(const Trick& t, uint8_t speed_q6) {
     move_us_[i] = ticks_to_us(m0);
     decide_us_[i] = ticks_to_us(h0 + h - (h > kEarlyTicks ? kEarlyTicks : h));
   }
-  // the path watch (a trick that plays once, frame by frame)
+  // the path watch: the frame plays in play order (a loop's repeats unrolled, a loop for ever up to
+  // kMaxSegments plays)
   nf_ = 0;
+  nseg_ = 0;
   have_start_ = have_pred_ = false;
   track_over_ = pitch_over_ = rate_over_ = 0;
-  if (t.track_a16 != nullptr && t.repeats <= 1) {
+  if (t.track_a16 != nullptr || pitch != nullptr || roll != nullptr) {
     uint32_t acc = 0;
-    for (uint8_t f = 0; f < t.n_frames && f < kMaxFrames; f++) {
-      f_from_[f] = ticks_to_us(acc);
+    bool seen[kMaxFrames] = {};
+    auto visit = [&](uint8_t f) {
+      if (nseg_ >= kMaxSegments) return;
+      Segment& s = seg_[nseg_++];
+      s.frame = f;
+      s.from = ticks_to_us(acc);
       acc += phase_ticks(t.frames[f].dur, speed_q6);
-      f_to_[f] = ticks_to_us(acc);
+      s.to = ticks_to_us(acc);
       acc += phase_ticks(t.frames[f].hold, speed_q6);
-      f_end_[f] = ticks_to_us(acc);
-      nf_ = (uint8_t)(f + 1);
-    }
+      s.end = ticks_to_us(acc);
+      if (!seen[f]) {
+        seen[f] = true;
+        f_from_[f] = s.from;
+      }
+    };
+    uint32_t plays2 = t.repeats == kRepeatForever ? kMaxSegments : (t.repeats > 1 ? t.repeats : 1u);
+    for (uint8_t f = 0; f <= t.loop_end && f < t.n_frames; f++) visit(f);
+    for (uint32_t p = 1; p < plays2 && nseg_ < kMaxSegments; p++)
+      for (uint8_t f = t.loop_start; f <= t.loop_end; f++) visit(f);
+    for (uint32_t f = t.loop_end + 1u; f < t.n_frames; f++) visit((uint8_t)f);
+    nf_ = t.n_frames;
   }
 }
 
-bool GuardWatch::predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const {
-  if (nf_ == 0 || !have_start_) return false;
+int16_t GuardWatch::nose_at(uint8_t frame) const {
+  if (t_->track_a16 != nullptr) return t_->track_a16[frame];
+  return (int16_t)-pitch_[frame];
+}
+
+// The model's attitude at t_us (which: 0 the nose up, 1 the roll), from the frame plays: from the one
+// before (or the first reading) to this one's along its easing, kTrackLagUs late.
+bool GuardWatch::path_at(uint64_t t_us, int which, int16_t* a16, uint8_t* frame) const {
+  if (nseg_ == 0 || !have_start_) return false;
+  if (which == 0 && t_->track_a16 == nullptr && pitch_ == nullptr) return false;
+  if (which == 1 && roll_ == nullptr) return false;
   uint64_t t = t_us > kTrackLagUs ? t_us - kTrackLagUs : 0;
-  for (uint8_t f = 0; f < nf_; f++) {
-    if (t >= f_end_[f] && f + 1 < nf_) continue;
-    int32_t a = f == 0 ? start_a16_ : t_->track_a16[f - 1], b = t_->track_a16[f];
+  for (uint8_t i = 0; i < nseg_; i++) {
+    const Segment& s = seg_[i];
+    if (t >= s.end && i + 1 < nseg_) continue;
+    uint8_t f = s.frame;
+    int32_t a, b;
+    if (which == 0) {
+      a = i == 0 ? start_a16_ : nose_at(seg_[i - 1].frame);
+      b = nose_at(f);
+    } else {
+      a = i == 0 ? start_roll_ : roll_[seg_[i - 1].frame];
+      b = roll_[f];
+    }
     planner::real u = 1;
-    if (t < f_to_[f] && f_to_[f] > f_from_[f])
-      u = t <= f_from_[f] ? 0 : (planner::real)(t - f_from_[f]) / (planner::real)(f_to_[f] - f_from_[f]);
+    if (t < s.to && s.to > s.from) u = t <= s.from ? 0 : (planner::real)(t - s.from) / (planner::real)(s.to - s.from);
     if ((t_->frames[f].flags & kEasingMask) == kCosine) u = ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2;
-    *nose_up_a16 = (int16_t)(a + (int32_t)((planner::real)(b - a) * u));
+    *a16 = (int16_t)(a + (int32_t)((planner::real)(b - a) * u));
     *frame = f;
     return true;
   }
   return false;
+}
+
+bool GuardWatch::predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const {
+  return path_at(t_us, 0, nose_up_a16, frame);
+}
+
+bool GuardWatch::predicted_roll(uint64_t t_us, int16_t* roll_a16) const {
+  uint8_t f = 0;
+  return path_at(t_us, 1, roll_a16, &f);
 }
 
 const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16, int16_t rate_pitch_a16) {
@@ -208,6 +257,7 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
   int16_t nose = (int16_t)-pitch_a16;
   if (!have_start_) {
     start_a16_ = nose;
+    start_roll_ = roll_a16;
     have_start_ = true;
   }
   if (t_->pitch_max_a16 > 0) {
@@ -226,14 +276,45 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
     have_pred_ = true;
     bool watching = t_us >= f_from_[t_->watch_from < nf_ ? t_->watch_from : nf_ - 1] &&
                     (t_->watch_until == 0 || t_->watch_until >= nf_ || t_us < f_from_[t_->watch_until]);
-    if (watching && t_->track_band_a16 > 0) {
-      int d = (int)nose - pred;
-      track_over_ = (d > t_->track_band_a16 || -d > t_->track_band_a16) ? (uint8_t)(track_over_ + 1) : (uint8_t)0;
-      if (track_over_ >= kTrackOver) {
-        fired_ = true;
-        const char* name = t_->frame_names != nullptr ? t_->frame_names[fr] : "";
-        format(why_, sizeof why_, "off the path in %s: nose up %s deg, the model %s (band %s)", name, deg(a, nose),
-               deg(b, pred), deg(c, t_->track_band_a16));
+    // the band: the rear-up's own, or the watch's plus the prediction's widening for this frame
+    // (a move with its own path but no band of its own, a skill (engine/skill.h): the watch's)
+    bool own = t_->track_a16 != nullptr && t_->track_band_a16 > 0;
+    int16_t band = own ? t_->track_band_a16 : (int16_t)(kWatchBandA16 + (wide_ != nullptr ? wide_[fr] : 0));
+    uint8_t need = own ? kTrackOver : kWatchOver;
+    int16_t rpred = 0;
+    bool have_roll = predicted_roll(t_us, &rpred);
+    int dn = (int)nose - pred, dr = have_roll ? (int)roll_a16 - rpred : 0;
+    int adn = dn < 0 ? -dn : dn, adr = dr < 0 ? -dr : dr;
+    if (watching && band > 0) {
+      int big = adn > adr ? adn : adr;
+      if (!have_worst_ || big > worst_.d) {
+        have_worst_ = true;
+        worst_.d = (int16_t)(big > 32767 ? 32767 : big);
+        worst_.roll_axis = adr > adn;
+        worst_.roll = roll_a16;
+        worst_.roll_model = rpred;
+        worst_.nose = nose;
+        worst_.nose_model = pred;
+        worst_.frame = fr;
+        worst_.at_ms = (uint32_t)(t_us / 1000u);
+      }
+    }
+    if (watching && band > 0) {
+      track_over_ = adn > band ? (uint8_t)(track_over_ + 1) : (uint8_t)0;
+      roll_track_over_ = adr > band ? (uint8_t)(roll_track_over_ + 1) : (uint8_t)0;
+      if (track_over_ >= need || roll_track_over_ >= need) {
+        fired_ = off_path_ = true;
+        char d[12], e[12];
+        if (own && !(roll_track_over_ >= need && track_over_ < need)) {
+          const char* name = t_->frame_names != nullptr ? t_->frame_names[fr] : "";
+          format(why_, sizeof why_, "off the path in %s: nose up %s deg, the model %s (band %s)", name, deg(a, nose),
+                 deg(b, pred), deg(c, band));
+        } else {
+          format(why_, sizeof why_,
+                 "OFF BALANCE at %u.%02u s in frame %u: roll %s deg (the model %s), nose up %s (the model %s), band %s",
+                 (unsigned)(t_us / 1000000u), (unsigned)(t_us / 10000u % 100u), (unsigned)fr, deg(a, roll_a16),
+                 deg(b, rpred), deg(c, nose), deg(d, pred), deg(e, band));
+        }
         return why_;
       }
     }

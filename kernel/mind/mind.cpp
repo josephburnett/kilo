@@ -688,6 +688,12 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
     case 3:
       len = format(out, n, "tricks: started=%u", (unsigned)m.tricks);
       named(out, n, &len, m.trick_ends);
+      // what the watch saw (every move against the model's attitude), before the names (the line's end may
+      // be cut): always there, so that a boot's summary cannot read as all well when he was off balance
+      len += format(out + len, n - len, " | off_balance=%u", (unsigned)m.off_balance.total());
+      named(out, n, &len, m.off_balance);
+      len += format(out + len, n - len, " | model_refused=%u", (unsigned)m.model_refused.total());
+      named(out, n, &len, m.model_refused);
       len += format(out + len, n - len, " |");
       named(out, n, &len, m.trick_names);
       return;

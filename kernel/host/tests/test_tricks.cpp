@@ -10,6 +10,7 @@
 #include "link/serial_link.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
+#include "engine/pee.h"
 #include "engine/pop.h"
 #include "engine/rear.h"
 #include "tricks/library.h"
@@ -33,9 +34,10 @@ uint32_t key_ticks(const Trick& t, uint8_t speed, std::vector<TrickKey>* out = n
 }
 
 void test_library_matches_python() {
-  // the 13 first-version tricks and the random mode's 7 (the stretch and, standing, the face wash are the
-  // engine's: engine/stretch.h, engine/paw.h; so is the rear-up, engine/rear.h)
-  CHECK(kLibrarySize == 14);
+  // the 13 first-version tricks less those the engine plays now (engine/skill.h) and the random mode's (the
+  // stretch, the pee and, standing, the face wash are the engine's: engine/stretch.h, engine/pee.h, engine/paw.h;
+  // so is the rear-up, engine/rear.h)
+  CHECK(kLibrarySize == 12);
   for (uint32_t i = 0; i < kLibrarySize; i++) {
     const Trick& t = kLibrary[i];
     const char* p = trick_problem(t);
@@ -156,6 +158,7 @@ struct Rig : LinkListener {
   void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {
+    engine::begin_pass();  // the planners' slice (engine/work.h: the player's prediction), as the Mind's loop
     body.step();
     link.mark_alive();
     link.poll();
@@ -202,15 +205,21 @@ void test_plays_through_the_stream_to_done() {
   uint32_t play = r.player.start(*hi);
   CHECK(play == 1 && r.player.busy());
   r.body.sent.clear();
-  CHECK(r.run_until([&] { return r.player.playing(); }, 100));
+  CHECK(r.run_until([&] { return r.player.playing(); }, 2000));  // (the model's prediction first)
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr);  // a refresh would end the stream
   r.run_ms(8);
   std::vector<kilo_pose_t> k = r.keys();
   CHECK(!k.empty());
-  // frame 0 as joint angles: every leg, the head (hi drives it), eased, no balance, the epoch
+  // frame 0 as joint angles: every leg, the head (hi drives it), eased, the epoch; the attitude the model
+  // predicts there (the board's reference), and the board's balance on where the model has him on four feet
   const uint8_t all = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB |
                       KILO_POSE_FLAGS_JOINT_LB;
-  CHECK(k[0].epoch == 4 && k[0].flags == (all | KILO_POSE_FLAGS_EASE) && k[0].support == 0);
+  const engine::Prediction& pr = r.player.prediction();
+  CHECK(r.player.result().predicted && pr.n == hi->n_frames && !pr.tips);
+  uint8_t bal = pr.four_feet[0] ? KILO_POSE_FLAGS_BALANCE : 0;
+  CHECK(k[0].epoch == 4 && k[0].flags == (all | KILO_POSE_FLAGS_EASE | bal) && k[0].support == 0);
+  CHECKF(k[0].pitch == pr.pitch[0] && k[0].roll == pr.roll[0] && pr.pitch[0] != 0, "pitch %d roll %d", k[0].pitch,
+         k[0].roll);
   CHECK(k[0].head[0] == hi->frames[0].ang[0] * 16 && k[0].head[2] == hi->frames[0].ang[2] * 16 &&
         k[0].leg[0] == hi->frames[0].ang[3] * 16 && k[0].leg[1] == hi->frames[0].ang[7] * 16 &&
         k[0].leg[6] == hi->frames[0].ang[6] * 16 && k[0].leg[7] == hi->frames[0].ang[10] * 16);
@@ -239,7 +248,7 @@ void test_plays_through_the_stream_to_done() {
   r.body.sent.clear();
   CHECK(r.player.start(*hi, true, 96) == 2);
   CHECK(r.player.start(*hi) == 0);  // still playing
-  r.run_ms(200);
+  r.run_ms(500);  // (mirrored: a new prediction first)
   k = r.keys();
   CHECKF(k.size() >= 2 && k[0].head[0] == -hi->frames[0].ang[0] * 16 && k[0].leg[0] == hi->frames[0].ang[4] * 16 &&
         (uint16_t)(k[1].tick - k[0].tick) == phase_ticks(hi->frames[0].hold, 96), "%zu keys, head %d leg %d dt %u", k.size(), k.size() ? k[0].head[0] : 0, k.size() ? k[0].leg[0] : 0, k.size() > 1 ? (unsigned)(uint16_t)(k[1].tick - k[0].tick) : 0u);
@@ -316,6 +325,107 @@ void test_the_body_never_gets_there() {
   s.run_ms(8);
   s.player.stop();
   CHECK(s.player.result().state == PlayState::Failed && !s.player.busy() && s.keys().empty());
+}
+
+// The random mode's pee as the library played it until 2026-12-02 (kilo.tricks.alive_set from the original
+// Nybble's `pee`: alive_pee_sit, crc 3d86), which tipped him over at every play (boots 17, 20 and 21).
+const Keyframe kOldPee[] = {
+    {25, 0, 1, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+    {29, 0, 1, {30, 20, 0, 40, 40, 85, -45, 10, 60, 15, -45}},
+    {34, 25, 1, {45, 20, -45, 60, 53, 75, -60, -30, 40, 0, -21}},
+    {8, 0, 1, {30, 20, -55, 40, 40, 85, -45, 10, 50, 0, -45}},
+    {6, 0, 1, {40, 25, -30, 40, 40, 70, -45, 10, 50, -30, -45}},
+    {6, 0, 1, {30, 20, -55, 40, 40, 85, -45, 10, 50, 0, -45}},
+    {6, 0, 1, {40, 25, -30, 40, 40, 70, -45, 10, 50, -30, -45}},
+    {19, 0, 1, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+    {25, 0, 1, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}},
+};
+
+Trick old_pee() {
+  Trick t = {};
+  t.name = "alive_pee_sit";
+  t.legacy = "";
+  t.n_frames = 9;
+  t.joint_mask = 0xFF07;
+  t.end_posture = KILO_POSTURE_SIT;
+  t.frames = kOldPee;
+  t.stop_ticks = 25;
+  return t;
+}
+
+void test_every_move_is_watched() {
+  uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
+  {  // the model says the old pee tips him over: refused before a key goes out, and why
+    engine::Predictor pr;
+    Trick t = old_pee();
+    engine::Joints from;
+    CHECK(engine::posture_joints(KILO_POSTURE_SIT, &from));
+    CHECK(pr.build(planner::BodyModel(), t, false, &from));
+    CHECKF(pr.result().tips && pr.result().tip_frame == 1, "tips %d at %d: %s", (int)pr.result().tips,
+           pr.result().tip_frame, pr.result().why ? pr.result().why : "-");
+    Rig r;
+    r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
+    r.run_ms(40);
+    r.body.sent.clear();
+    CHECK(r.player.start(t) != 0);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
+    CHECKF(r.player.result().state == PlayState::Failed && r.player.result().refused && r.keys().empty() &&
+               r.log.has("trick alive_pee_sit: refused: the model says he tips over: within the model's uncertainty"),
+           "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().refused, r.keys().size());
+  }
+  {  // the engine's pee: not refused; on a body that does what the model says it plays to its end, every key
+     // carrying the model's attitude, the board's balance on while he is on four feet and off with the leg up
+    static engine::Pee pee;
+    engine::PeeGoal g;
+    g.from = KILO_POSTURE_SIT;
+    CHECK(pee.build(planner::BodyModel(), g));
+    Rig r;
+    r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
+    r.run_ms(40);
+    r.body.sent.clear();
+    CHECK(r.player.start(pee.trick()) != 0);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 12000));
+    const PlayResult& res = r.player.result();
+    CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.refused && !res.off_balance,
+           "state %d reason %d guard %s", (int)res.state, (int)res.reason, res.guard ? res.guard : "-");
+    CHECKF(res.has_worst && res.worst.d < 3 * 16, "worst %d", res.worst.d);
+    const engine::Prediction& p = r.player.prediction();
+    bool all_match = true, balance_on_four = true;
+    for (const kilo_pose_t& k : r.keys()) {
+      all_match = all_match && (k.pitch != 0 || k.roll != 0);
+    }
+    CHECK(all_match);
+    // the lifted frames (2..5: up, the twitches, with the stand first from sitting) are not four feet
+    for (int f = 0; f < p.n; f++) {
+      bool lifted = pee.trick().frames[f].ang[5] == engine::kPeeShoulder;
+      if (lifted && p.four_feet[f]) balance_on_four = false;
+    }
+    CHECK(balance_on_four);
+    CHECK(r.log.has("trick pee_sit: DONE after") && r.log.has("off the model at most"));
+  }
+  {  // the same pee on a body that goes over to its right as the leg lifts (as the old pee did on boot 21):
+     // OFF BALANCE, stopped, back to SIT
+    static engine::Pee pee;
+    engine::PeeGoal g;
+    g.from = KILO_POSTURE_SIT;
+    CHECK(pee.build(planner::BodyModel(), g));
+    Rig r;
+    r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
+    r.run_ms(40);
+    CHECK(r.player.start(pee.trick()) != 0);
+    CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
+    r.run_ms(1600);  // standing, leaning
+    r.body.roll = (int16_t)(-23 * 16);
+    r.body.pitch = (int16_t)(-20 * 16);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 3000));
+    const PlayResult& res = r.player.result();
+    CHECKF(res.reason == kStopped && res.off_balance && res.guard != nullptr &&
+               std::strncmp(res.guard, "OFF BALANCE at ", 15) == 0,
+           "reason %d guard %s", (int)res.reason, res.guard ? res.guard : "-");
+    CHECK(r.log.has("trick pee_sit: OFF BALANCE at ") && r.log.has(": stopping"));
+    auto ps = r.postures();
+    CHECK(!ps.empty() && ps.back().first == KILO_POSTURE_SIT && ps.back().second == pee.trick().stop_ticks);
+  }
 }
 
 }  // namespace
@@ -513,5 +623,6 @@ int main() {
   test_the_body_never_gets_there();
   test_guard_watch();
   test_guard_watch_push_roll();
+  test_every_move_is_watched();
   return report("tricks");
 }

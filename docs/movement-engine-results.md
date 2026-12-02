@@ -1006,9 +1006,10 @@ What the next boot's log should show, for the owner to check (`kilo log
 | 203.8 s | **refused**: "check_around is next already (one trick under way and one next at most)" | eyes "refused" (by design: a third quick press) |
 
 So every press that could ask for a trick did (boot 19: of six presses
-two dropped by the fault since fixed). The pee leaned him to roll -23.7
-(right side down: the left hind leg up) and pitch from -27 to +2,
-nothing cut by a joint limit, no guard. The model's prediction for the
+two dropped by the fault since fixed). The pee tipped him over to roll
+-23.7 (right side down, over the lifting right hind leg) for 3 s, nothing
+cut by a joint limit, no guard: noted here as a lean and not acted on, and
+the same on boot 21 (below, "The pee"). The model's prediction for the
 library's sitting tricks is not scored (`kilo model score` reads walk
 runs only). **Not tried**: an A5 press during a nap (no nap came), and
 the engine's own paw wash and stretch (not chosen this time; they have
@@ -1209,3 +1210,130 @@ more than the prediction does).
 - Still untried on the floor: B5 while walking forward, B7 while walking
   backward, the walk above its slowest level forward, the crawl, an A5
   during a nap, the engine's paw wash, B1.
+
+## The pee: every play went over, and nothing said so (boots 17, 20, 21; written 2026-12-02)
+
+The owner, after boot 21: "Also look at the peeing trick. He tips over.
+That has happened every time. Why didn't you notice?"
+
+### What the recordings show [recording]
+
+The random mode's pee (`alive_pee_sit`: the original Nybble's `pee` rows
+with a move to standing first and back to sitting after, at 0.75 of its
+speed) played four times on the floor, from sitting. Every time:
+
+| boot | play at | start (nose up, roll) | roll at its lowest | nose up then | roll beyond 8 degrees |
+|---|---|---|---|---|---|
+| 17 | 96.6 s | 26.9, +1.2 | -23.4 at +2.35 s | 22.0 | 3.0 s (+1.99 to +4.95 s) |
+| 20 | 204.6 s | 27.6, -0.6 | -23.7 at +2.37 s | 22.7 | 3.0 s |
+| 21 | 232.0 s | 27.4, -1.2 | -23.2 at +2.39 s | 23.2 | 3.0 s |
+| 21 | 257.9 s | 24.7, -1.8 | -23.6 at +2.37 s | 22.9 | 3.0 s |
+
+(TELEMETRY roll is right side up +; nose up = minus TELEMETRY pitch.) On
+boot 21, step by step: he stands up (nose up 27 to -1, roll -1); the first
+row of the trick starts swinging the right hind leg up and forward
+(shoulder -30 to 85) while the other legs only begin to move, and within
+0.3 s the roll goes to -19 and the nose up to 14, then -22.9 and 23: he has
+gone over the left-hind/right-front diagonal onto his right rear. He hangs
+there, roll -13 to -20, for the rest of the hold, the roll swinging with
+the tail's twitch rows (-55 and -30); then the rows back to standing lift
+him and he sits. Nothing in TELEMETRY marked it: `ref_roll`, `ref_pitch`,
+`corr_roll`, `corr_pitch` 0 and the balance off the whole time, `limited`
+0, no fall (the body's fall detector wants 75 degrees). The log line was
+`trick alive_pee_sit: DONE after 4980 ms`.
+
+### Why nobody noticed [reading the code]
+
+- The trick player sent every recorded trick's poses with one fixed
+  attitude (0, 0 for these) and without the board's balance, and the board
+  reported its reference only while its balance ran: 0 all along. There was
+  no error stream to spike.
+- Nothing in the mind compared the measured attitude with a prediction for
+  the recorded tricks: only the rear-up had a path watch, on its nose-up.
+- The flight recorder made no run of any trick whose name starts with
+  `alive` (meant for the small sitting moves, it caught the random mode's
+  tricks too), so the session's `tricks:` line did not list the pee, and
+  `python -m kilo.logs trick` had no run to analyse.
+- The library's own check of the pee (`kilo.tricks.alive_set`, the rigid
+  model) passed it: at the held pose it has him on three feet, 15 mm
+  inside them. It never asked how much was left at the moment the foot
+  leaves the floor, or what a few millimetres of error in the centre of
+  mass would do. The boot-20 notes above called the tip "a lean".
+
+### Why he tips [simulation and reasoning]
+
+- The one predictor (`engine-judge --predict`, the rest finder of the one
+  model): the right hind foot leaves the floor while the weight is still
+  where sitting-to-standing put it, **2.1 mm** inside the triangle of the
+  other three feet. The model's centre of mass is not known that well:
+  the trick plays of 2026-11-19..21 put it 5 mm to the right of the hand
+  measurement, the dynamics' bands use 3 mm either way.
+- With the centre of mass 3 mm to the right [simulation, rigid model], he
+  goes over that diagonal onto the lifting foot (the left front foot
+  leaves the floor): roll -22 to -27, nose up 14 to 24 as the leg swings,
+  which is what the recordings show (-23, 23). The nominal model has him
+  leaning the other way, roll +6 to +15. In the trick dynamics
+  (`kilo.tricks.dynamics`) the fitted model keeps him up (roll +15), and
+  with the centre of mass 3 mm to the right he falls all the way onto his
+  side: neither model holds him where the real one hung.
+- [reasoning, not measured] What held him at -13 to -23 for 3 s: most
+  likely the right hind leg itself, pressed under him so that its servo
+  could not lift it against his weight, and the tail (its twitch rows moved
+  the roll by 4 to 6 degrees). The model has the leg up where it was sent.
+- So the model did not predict the tip as it was used (the nominal only, the
+  held pose only); followed along the move with what it does not know, it
+  does. That is what the mind now does before every move
+  ([movement-engine.md](movement-engine.md), "Every move is watched"):
+  the recorded pee is refused, "within the model's uncertainty he goes over".
+
+### The engine's pee [simulation]
+
+`kernel/mind/engine/pee.h` (`engine-judge --trick pee`): the weight first,
+the body 6.4 mm forward and rolled 4.8 degrees, 10.1 mm inside the three
+feet that stay down (the feet's model), then the right hind foot off, up,
+held, the tail twitching, back. The one predictor: 10.4 mm at the least,
+roll 5.5 while the leg is up, the corners no more than 0.0 degrees apart
+(each corner has the same three feet down; 7.8 mm with the centre of mass 3
+mm to the right, 4.3 mm with 7 mm). The trick dynamics, the fitted model
+and every corner of `bands()` (the centre of mass 4 mm forward and back, 3
+mm left and right, 10 mm up and down, the legs softer and stiffer, slow
+servos, the friction, the softer-and-further-right corner where the old pee
+fell): roll between +0.4 and +5.8 degrees, nose up -2.4 to -1.8, nothing
+but the feet on the floor, no fall.
+
+### The other recorded tricks against the watch (boots 19 to 21) [recording, with the predictor asked again]
+
+`python -m kilo.logs tricks` on the three boots; "off" is the most the
+measured roll or nose-up differed from the model's path at one reading
+(the watch's band is 8 degrees, five readings in a row):
+
+| trick | plays | off balance | worst off (deg) | where |
+|---|---|---|---|---|
+| alive_pee_sit | 3 | 3 | 37.8 | roll -13 against the model's +15 |
+| rear_up (the staged one of boots 20 and 21) | 7 | 7 | 32.2 | its own watch stopped them all; replaced since by the continuous rear-up |
+| alive_check_around_sit | 2 | 0 | 7.3 | nose up 26 against 19 |
+| be_standing | 16 | 0 | 7.3 | roll +1.8 against -5.5 |
+| be_resting | 3 | 0 | 6.4 | roll +1.2 against -5.1 |
+| alive_wash_face_sit | 3 | 0 | 4.8 | roll -5.8 against -10.6 with the paw up |
+| alive_sniff_sit | 1 | 0 | 3.7 | |
+| stretch_sit | 1 | 0 | 2.8 | |
+| alive_sit (the small sitting moves) | 12 | 0 | 2.3 | |
+| be_sitting | 7 | 0 | 2.1 | |
+
+None of the others leaves the band. Close to it: check_around sitting (the
+nose 7 degrees higher than the model while the head turns: the legs' give
+under the hind load, not in the rest finder) and lying down and getting up
+(the model rolls him 5 degrees toward one side on the haunches and the
+belly; the recordings stay level). The sitting face wash leans 5 degrees
+less than the model. Nothing cheap to fix there; the get-ups from lying
+(pop, the righting moves) are not watched.
+
+### What to look for on the next boot
+
+- The `tricks:` line of the session (`M tricks:` in the log) now carries
+  `off_balance=N` and `model_refused=N` before the trick names.
+- A5 for the random mode, and A5 again until a pee comes: he stands (if he
+  sat), leans forward and away, lifts a hind leg beside his belly, tail up
+  and twitching, puts it down. The log: `trick pee_sit: DONE after ...; off
+  the model at most N deg ...`, N well under 8.
+- `python -m kilo.logs tricks` on the boot's `.krec`: no `OFF BALANCE`.

@@ -249,10 +249,10 @@ def test_telemetry_carries_reference_correction_and_support():
         b.feet(i, roll=-5 * 16)
     four = telemetry(b.tick(2))
     assert four[-1].corr_roll != 0 and not four[-1].flags & P.TelemetryFlags.BALANCE_HELD
-    # the balance off: the reference reads 0
+    # the balance off: the reference still reads the mind's prediction (the error is always there to read)
     b.vb.balance.update(enable=0)
     b.feet(1, roll=-5 * 16)
-    assert telemetry(b.tick())[0].ref_roll == 0
+    assert telemetry(b.tick())[0].ref_roll == -80
 
 
 def test_a_missing_key_is_moved_across():

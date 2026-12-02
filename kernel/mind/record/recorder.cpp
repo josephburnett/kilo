@@ -3,6 +3,7 @@
 #include "tricks/library.h"
 #include "util/fmt.h"
 #include "util/mem.h"
+#include "util/str.h"
 
 namespace kilo {
 namespace record {
@@ -154,14 +155,16 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
   if (r.play != 0 && r.play != trick_play_) {  // a new play
     if (trick_ != 0) end_trick("FAILED", "another play began", 0, 0, now);
     const tricks::Trick* t = p.trick();
-    if (t != nullptr && t->name[0] == 'a' && t->name[1] == 'l' && t->name[2] == 'i' && t->name[3] == 'v' &&
-        t->name[4] == 'e') {  // the alive layer's small sitting moves (behaviour/alive.h): a MARK, not a run
+    if (t != nullptr && str_eq(t->name, "alive_sit")) {
+      // the alive layer's small sitting moves (behaviour/alive.h, every few seconds): a MARK, not a run
+      // (the random mode's tricks, alive_pee_sit and the rest, are runs like any trick)
       trick_play_ = r.play;
       mark_line("alive trick=alive_sit", now);
     } else {
       begin_trick(p, now);
     }
   }
+  judge(p, now);
   if (trick_ != 0) {
     bool acked = p.playing() || (r.state == tricks::PlayState::Done);
     if (acked && !play_marked_) {
@@ -174,11 +177,31 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       if (run_ != nullptr && at < run_->start_us) at = run_->start_us;
       mark_line(l.text(), at);
       if (run_ != nullptr) run_->flags |= KILO_WALK_FLAGS_STREAMED;
+      model_marks(p, at);
+    }
+    bool over = r.state == tricks::PlayState::Done || r.state == tricks::PlayState::Failed;
+    if (over && (r.has_worst || r.refused)) {
+      // what the watch saw: how far off the model's attitude he got at most (tenths of a degree), and
+      // whether that was OFF BALANCE (the trick stopped) or the model refused the trick
+      Line l("watch");
+      l.unum("off_balance", r.off_balance ? 1u : 0u);
+      l.unum("refused", r.refused ? 1u : 0u);
+      if (r.has_worst) {
+        l.num("worst", r.worst.d * 10 / 16);
+        l.unum("at_ms", r.worst.at_ms);
+        l.unum("frame", r.worst.frame);
+        l.num("roll", r.worst.roll * 10 / 16);
+        l.num("model_roll", r.worst.roll_model * 10 / 16);
+        l.num("nose_up", r.worst.nose * 10 / 16);
+        l.num("model_nose_up", r.worst.nose_model * 10 / 16);
+      }
+      mark_line(l.text(), now);
     }
     if (r.state == tricks::PlayState::Done)
-      end_trick(tricks::done_reason_name(r.reason), "", r.elapsed_ms, r.expected_ticks, now);
+      end_trick(tricks::done_reason_name(r.reason), r.guard != nullptr ? r.guard : "", r.elapsed_ms, r.expected_ticks,
+                now);
     else if (r.state == tricks::PlayState::Failed)
-      end_trick("FAILED", r.error != nullptr ? r.error : "?", 0, r.expected_ticks, now);
+      end_trick(r.refused ? "REFUSED" : "FAILED", r.error != nullptr ? r.error : "?", 0, r.expected_ticks, now);
   }
   if (tail_end_us_ != 0 && now >= tail_end_us_) tail_end_us_ = 0;
   for (uint32_t i = 0; i < n_runs_; i++) {  // post-rolls over: fetchable
@@ -241,6 +264,37 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
     format(buf, sizeof buf, "path band=%d", (int)t.track_band_a16 * 10 / 16);
     mark_line(buf, now);
   }
+}
+
+// The model's attitude path the player watches (engine/predict.h), once it plays: per frame the TELEMETRY
+// pitch (nose down +) and roll at the frame's end and the band's widening, tenths of a degree, and the
+// watch's band. `kilo.logs` reads it (trickrec: measured against the model on both axes).
+void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
+  const tricks::PlayResult& r = p.result();
+  const tricks::Trick* t = p.trick();
+  if (!r.predicted || t == nullptr || trick_ == 0) return;
+  const engine::Prediction& pr = p.prediction();
+  char buf[250];
+  const int16_t* rows[3] = {pr.pitch, pr.roll, pr.wide};
+  const char* keys[3] = {"pitch", "roll", "wide"};
+  for (int k = 0; k < 3; k++) {
+    size_t n = format(buf, sizeof buf, "model %s=", keys[k]);
+    for (uint8_t i = 0; i < pr.n; i++) n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)rows[k][i] * 10 / 16);
+    if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)tricks::kWatchBandA16 * 10 / 16);
+    mark_line(buf, now);
+  }
+}
+
+// A play over (any trick, the alive layer's sitting moves too): the session's counts of what the watch saw.
+void Recorder::judge(const tricks::TrickPlayer& p, uint64_t now) {
+  (void)now;
+  const tricks::PlayResult& r = p.result();
+  if (r.play == 0 || r.play == judged_play_ || metrics_ == nullptr) return;
+  if (r.state != tricks::PlayState::Done && r.state != tricks::PlayState::Failed) return;
+  judged_play_ = r.play;
+  const char* name = p.trick() != nullptr ? p.trick()->name : "?";
+  if (r.off_balance) metrics_->off_balance.add(name);
+  if (r.refused) metrics_->model_refused.add(name);
 }
 
 void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {

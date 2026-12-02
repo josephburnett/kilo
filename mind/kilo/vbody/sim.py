@@ -572,7 +572,9 @@ class VirtualBody:
             ph = g.physics
             pitch, roll = ph.pitch + self.imu_offset[0], ph.roll + self.imu_offset[1]
             rate_p, rate_r = ph.rates
-            ref = g.ref if self.balance_active else (0.0, 0.0)  # 0 while the balance is off
+            ref = g.ref  # the POSE prediction while a stream plays, the balance on or not (as the board)
+            if not g.feet_only:  # joint angles (a trick): no physics for them here; he does what the mind's model says
+                pitch, roll = ref
             corr = (g.corr[0], g.corr[1])
             queued, support, limited = g.queued(), g.support, g.limited
             if g.support != 0xF and self.balance_active and g.feet_only:
