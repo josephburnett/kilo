@@ -829,7 +829,7 @@ Row 1 holds the owner's experiments, one experiment a key.
 **Kilo measures himself** (C5 twice; docs/self-measurement.md). The first
 C5 takes the calibration posture as always. A second C5 with no other key
 pressed in between makes him stand, and once he is still (from 1.5 s on, at
-most 6 s) about 80 s of small poses start on a flat floor; then he stands.
+most 6 s) about 2 minutes of small poses start on a flat floor; then he stands.
 Any key stops it at once (C5 again too) and he stands; B6, A7 and C7 then
 also do their own job. A key pressed while he is getting still cancels it.
 Refused (he stays standing, the log says why) below 7400 mV at rest, on USB

@@ -392,7 +392,8 @@ void Measure::wake(uint64_t now) {
         f.leg[2 * k] = (int16_t)(pose.x[k] * 4);  // whole mm, in q2
         f.leg[2 * k + 1] = (int16_t)(pose.z[k] * 4);
       }
-      for (int k = 0; k < 3; k++) f.head[k] = KILO_HEAD_NOT_HELD;  // the posture's (STANCE: STAND's)
+      for (int k = 0; k < 3; k++)  // the script's head and tail, or the posture's (STANCE: STAND's)
+        f.head[k] = pose.has_head ? (int16_t)(pose.head[k] * 16) : (int16_t)KILO_HEAD_NOT_HELD;
       f.pitch = pl.pitch_a16;
       f.roll = pl.roll_a16;
       f.support = sup;

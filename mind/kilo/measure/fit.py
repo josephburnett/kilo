@@ -116,6 +116,9 @@ P_STANCE = 205              # spec gait.stance_h_256
 LIMIT_FRACTION = 0.01       # a value within this much of its range from a limit is at the limit: not measured
 HOLD_PHASES = ("level", "level_end", "settle", "lifted", "lowered", "home_hold", "hold", "up_hold")
 STAIR_EXPERIMENTS = ("steps", "stairs_pitch", "stairs_roll")
+# script 3's parts that kilo.measure.calib reads (each leg's give and the sway in the virtual body's replay; the
+# head and the tail); this fit's statics have neither, and leaves them out
+REPLAY_ONLY = ("quick_lf", "quick_rf", "quick_lb", "quick_rb", "head", "tail")
 
 
 @dataclass(frozen=True)
@@ -259,7 +262,8 @@ def holds_of(run: Run) -> list[Hold]:
         while j < n and run.exp[j] == run.exp[i] and run.phase[j] == run.phase[i] and \
                 (run.step is None or run.step[j] == run.step[i]):
             j += 1
-        if run.phase[i] in HOLD_PHASES or run.phase[i].endswith("_hold"):
+        if (run.phase[i] in HOLD_PHASES or run.phase[i].endswith("_hold")) and run.exp_name(int(run.exp[i])) not in \
+                REPLAY_ONLY:
             ks = np.arange(i, j)
             skip = min(STATIC_SKIP, max(len(ks) - 3, 0))
             out.append(Hold(int(run.exp[i]), run.phase[i], ks, ks[skip:]))
@@ -420,6 +424,7 @@ class RunModel:
         use = np.isfinite(run.meas).all(1)
         self.check = np.array([run.exp_name(int(e)) == "check" for e in run.exp], bool)
         use &= ~self.check
+        use &= ~np.array([run.exp_name(int(e)) in REPLAY_ONLY for e in run.exp], bool)
         self.splay = np.array([run.exp_name(int(e)) == "splay" for e in run.exp], bool)
         if not use_splay:  # the x scale is not fitted: the poses that depend on it are kept for its check
             use &= ~self.splay

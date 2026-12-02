@@ -9,7 +9,8 @@ routine sends whole mm, times 4 in q2). Every pose is the home pose (x 0, z HOME
 body's STANCE) plus each step's offsets. Moving the feet back (x < 0) moves
 the body forward over them.
 
-SCRIPT 2 (what the routine plays today; EXPERIMENTS, STEPS):
+SCRIPT 3 (what the routine plays today, 2026-12-02; EXPERIMENTS, STEPS): script 2's
+parts, and before its check the quick lifts and the head and the tail:
 
   level          stand still: the IMU's offset (with the floor's slope)
   stairs_pitch   the front legs shorter and the back longer by 2, 4, 6 mm
@@ -36,15 +37,25 @@ SCRIPT 2 (what the routine plays today; EXPERIMENTS, STEPS):
   edge_rf_away,  the same foot the crossing moves by the height of the
   edge_lb_toward centre of mass times the lean (LF both ways; RF and LB the
                  one way the RB shoulder's reach allows)
+  quick_lf ..    (script 3) one foot lifted 5 mm in 60 ms, held, put down
+  quick_rb       again; twice at each of two places on the tripod's side
+                 of the crossing: each leg's give and the body's sway
+                 (kilo.measure.calib: the virtual body's replay)
+  head, tail     (script 3) on four feet, the legs still: the head turned,
+                 then the tail swung, +-45 degrees three times, each held
+                 ("plus", "minus"): which way each moves the mass
+                 (kilo.measure.calib.swing_signs). A step's ``head`` holds
+                 pan, tilt and tail; None leaves them to the posture's
   check          six held poses the fit does not use: what the fitted model
                  predicts for them, against today's model, is the verdict
   level_end      stand still again: did the IMU drift
 
-SCRIPT 1 (2026-11-21, the first design; SCRIPTS[1]) is kept so that its
-recordings still fit: level, steps, four flat sweeps, two rolled ones on
-different feet, level_end.
+SCRIPTS 1 and 2 (2026-11-21 and -22; SCRIPTS[1], SCRIPTS[2]) are kept so
+that their recordings still fit. Script 1: level, steps, four flat sweeps,
+two rolled ones on different feet, level_end; script 2: the above without
+the quick lifts, the head and the tail.
 
-THE TIP (script 2; ``TipWatch``, ported in kernel/mind/measure/measure.cpp).
+THE TIP (scripts 2 and 3; ``TipWatch``, ported in kernel/mind/measure/measure.cpp).
 Lifting a foot leans the tripod a degree or two by itself (legs that give,
 a twist): that is not a tip. The baseline is the mean of the last
 TIP_BASE_TICKS of the lifted hold; a sweep has tipped once the tilt toward
@@ -63,7 +74,7 @@ from dataclasses import dataclass
 from kilo.planner import model as PM
 from kilo.protocol import kilo_protocol as P
 
-SCRIPT_VERSION = 2
+SCRIPT_VERSION = 3
 HOME_Z = 76                 # mm: STANCE's height (spec gait.stance_h_256 205 of L1 + L2 = 76.07)
 LIFT_MM = 5                 # a lifted foot's height: how far Kilo can tip before the floor catches him
 TICKS_PER_MM = 6            # a sweep's pace: 1 mm every 6 ticks (8.3 mm/s)
@@ -89,6 +100,17 @@ SPLAY_OUT_MM = 16           # front feet this far forward and back feet as far b
 SPLAY_IN_MM = 14            # ...and inward (the RB shoulder's reach)
 ROLL_SWEEP_MM = 4           # a rolled sweep away from the lifted foot: 7.0 deg
 ROLL_SWEEP_B_MM = 3         # ...and toward it (5.3 deg: deeper would leave the mass too near the side)
+QUICK_UP_TICKS = 3          # script 3's quick lift: a foot LIFT_MM up (or down) in 60 ms, a kick for the sway
+QUICK_HOLD = 25             # ...held up this long (the tripod's lean and how it rings)
+QUICK_DOWN_HOLD = 20        # ...and down again this long
+QUICK_REPEATS = 2           # ...at each place
+QUICK_NEAR_MM = 10          # the places: the feet's x this far on the tripod's side of the model's crossing
+QUICK_FAR_MM = 20           # ...and this far (the edges' start): the lean against the mass's distance from the edge
+HEAD_PAN_DEG = 45           # script 3's head and tail: the head turned this far each way (the walks look 70)
+TAIL_SWING_DEG = 45         # ...the tail swung this far each way
+HEAD_MOVE = 15              # ...each turn in this many ticks
+HEAD_HOLD = 25              # ...and held this long
+HEAD_REPEATS = 3            # ...each way this many times
 TICK_MS = P.TICK_MS
 
 MOVE, HOLD, SWEEP = 0, 1, 2
@@ -103,6 +125,7 @@ class Experiment:
     measures: str = ""
     roll_mm: int = 0            # a sweep's roll (+ left side down)
     of: str = ""                # a rolled sweep: the flat sweep of the same foot
+    foot: int = -1              # script 3's quick lifts: the foot lifted (no sweep, no tip watch)
 
 
 @dataclass(frozen=True)
@@ -113,6 +136,8 @@ class Step:
     ticks: int                  # MOVE, HOLD: its length; SWEEP: its longest (= |dx - x| * TICKS_PER_MM)
     dx: tuple | None = (0, 0, 0, 0)  # the feet's x offsets at the step's end (LF RF RB LB); None: where they are
     dz: tuple = (0, 0, 0, 0)    # the legs' z offsets (- = shorter: that corner lower, or that foot lifted)
+    head: tuple | None = None   # script 3: pan, tilt, tail (whole deg) at the step's end; None: the posture's
+                                # (STANCE: STAND's, 0 0 0), a MOVE from or to it goes from or to 0 0 0
 
 
 @dataclass(frozen=True)
@@ -224,7 +249,7 @@ def _steps_1() -> list:
 
 
 # ---- script 2 -------------------------------------------------------------------------------------------
-EXPERIMENTS = (
+EXPERIMENTS_2 = (
     Experiment("level", measures="the IMU's offsets (with the floor's slope)"),
     Experiment("stairs_pitch", measures="tilt per mm front to back (length); hysteresis; servo dead time and "
                                         "time constant"),
@@ -264,7 +289,7 @@ CHECK_POSES = (
 
 
 def _steps_2() -> list:
-    E = {e.name: i for i, e in enumerate(EXPERIMENTS)}
+    E = {e.name: i for i, e in enumerate(EXPERIMENTS_2)}
     s = [Step(E["level"], "level", HOLD, 75)]
     for name, levels, shape in (("stairs_pitch", STAIRS_PITCH, _pitch), ("stairs_roll", STAIRS_ROLL, _roll)):
         for lv in levels:
@@ -322,10 +347,83 @@ def _steps_2() -> list:
     return s
 
 
+# ---- script 3 -------------------------------------------------------------------------------------------
+# Script 2, and before its check: each foot lifted quickly and held, twice at each of two places (the
+# tripod's lean against the mass's distance from its edge: how much each leg gives; and how the body
+# rings after the kick: its sway), then the head turned and the tail swung each way (which way they go,
+# and how much they move the mass), on all four feet with the legs still.
+EXPERIMENTS_3 = EXPERIMENTS_2[:-2] + (
+    Experiment("quick_lf", measures="the LF foot lifted quickly: each leg's give (the tripod's lean), the sway",
+               foot=PM.LF),
+    Experiment("quick_rf", measures="the RF foot lifted quickly", foot=PM.RF),
+    Experiment("quick_lb", measures="the LB foot lifted quickly", foot=PM.LB),
+    Experiment("quick_rb", measures="the RB foot lifted quickly", foot=PM.RB),
+    Experiment("head", measures="the head turned left and right: which way a pan turns it (pan_sign), its mass"),
+    Experiment("tail", measures="the tail swung left and right: which way it swings (tail sign), its mass"),
+) + EXPERIMENTS_2[-2:]
+
+# the quick lifts' places (feet x): on the tripod's side of the model's crossing (front feet lifted: the feet
+# forward of it, the body back; back feet: the other way)
+QUICK_X = {PM.LF: (_X_FRONT + QUICK_FAR_MM, _X_FRONT + QUICK_NEAR_MM),
+           PM.RF: (_X_FRONT + QUICK_FAR_MM, _X_FRONT + QUICK_NEAR_MM),
+           PM.LB: (_X_BACK - QUICK_FAR_MM, _X_BACK - QUICK_NEAR_MM),
+           PM.RB: (_X_BACK - QUICK_FAR_MM, _X_BACK - QUICK_NEAR_MM)}
+
+
+def _quick(exp: int, leg: int) -> list:
+    s = []
+    for x in QUICK_X[leg]:
+        dx = (x,) * 4
+        s.append(Step(exp, "to_start", MOVE, 20, dx, ZERO))
+        s.append(Step(exp, "settle", HOLD, 15, dx, ZERO))
+        for _ in range(QUICK_REPEATS):
+            s.append(Step(exp, "up", MOVE, QUICK_UP_TICKS, dx, _lift(ZERO, leg)))
+            s.append(Step(exp, "up_hold", HOLD, QUICK_HOLD, dx, _lift(ZERO, leg)))
+            s.append(Step(exp, "down", MOVE, QUICK_UP_TICKS, dx, ZERO))
+            s.append(Step(exp, "down_hold", HOLD, QUICK_DOWN_HOLD, dx, ZERO))
+    s.append(Step(exp, "home", MOVE, 20, ZERO, ZERO))
+    s.append(Step(exp, "home_hold", HOLD, HOME_HOLD, ZERO, ZERO))
+    return s
+
+
+def _swing(exp: int, joint: int, deg: int) -> list:
+    """Pan (joint 0) or tail (2) to +deg and -deg in turn, each held, HEAD_REPEATS times; back to 0 and to
+    the posture's."""
+    def at(v: int) -> tuple:
+        return tuple(v if k == joint else 0 for k in range(3))
+    s = [Step(exp, "hold", HOLD, HEAD_HOLD, ZERO, ZERO, at(0))]
+    for _ in range(HEAD_REPEATS):
+        for v in (deg, -deg):
+            s.append(Step(exp, "turn", MOVE, HEAD_MOVE, ZERO, ZERO, at(v)))
+            s.append(Step(exp, "plus" if v > 0 else "minus", HOLD, HEAD_HOLD, ZERO, ZERO, at(v)))
+    s.append(Step(exp, "turn", MOVE, HEAD_MOVE, ZERO, ZERO, at(0)))
+    s.append(Step(exp, "hold", HOLD, HEAD_HOLD, ZERO, ZERO, at(0)))
+    s.append(Step(exp, "release", MOVE, 2, ZERO, ZERO, None))
+    s.append(Step(exp, "home_hold", HOLD, HOME_HOLD, ZERO, ZERO))
+    return s
+
+
+def _steps_3() -> list:
+    s2 = _steps_2()
+    E2 = {e.name: i for i, e in enumerate(EXPERIMENTS_2)}
+    E = {e.name: i for i, e in enumerate(EXPERIMENTS_3)}
+    cut = next(i for i, st in enumerate(s2) if st.exp == E2["check"])
+    s = list(s2[:cut])
+    for name, leg in (("quick_lf", PM.LF), ("quick_rf", PM.RF), ("quick_lb", PM.LB), ("quick_rb", PM.RB)):
+        s += _quick(E[name], leg)
+    s += _swing(E["head"], 0, HEAD_PAN_DEG)
+    s += _swing(E["tail"], 2, TAIL_SWING_DEG)
+    for st in s2[cut:]:  # the check and level_end, renumbered
+        s.append(Step(E[EXPERIMENTS_2[st.exp].name], st.phase, st.kind, st.ticks, st.dx, st.dz))
+    return s
+
+
 SCRIPTS = {1: ScriptDef(1, EXPERIMENTS_1, tuple(_steps_1())),
-           2: ScriptDef(2, EXPERIMENTS, tuple(_steps_2()))}
+           2: ScriptDef(2, EXPERIMENTS_2, tuple(_steps_2())),
+           3: ScriptDef(3, EXPERIMENTS_3, tuple(_steps_3()))}
 SCRIPT = SCRIPTS[SCRIPT_VERSION]
 STEPS = SCRIPT.steps
+EXPERIMENTS = SCRIPT.experiments
 
 
 def max_ticks(script: ScriptDef = SCRIPT) -> int:
@@ -340,6 +438,7 @@ class Tick:
     z: tuple                    # foot z mm
     first: bool                 # the step's first tick (a mark)
     into: int = 0               # ticks into its step (0..)
+    head: tuple | None = None   # pan, tilt, tail (whole deg), None: the posture's
 
 
 def _lerp(a: int, b: int, j: int, n: int) -> int:
@@ -367,6 +466,8 @@ class Runner:
         self.z = [HOME_Z] * 4
         self.start_x = list(self.x)
         self.start_z = list(self.z)
+        self.head = None                   # pan, tilt, tail now (None: the posture's)
+        self.start_head = None
         self.sweep_end = None              # the sweep's end x (its target until a tip)
         self.tipped_at = None              # the tick whose TELEMETRY the tip was seen in (this sweep's)
         self.tip_pending = False           # seen in the lifted hold: the sweep to come is cut short
@@ -375,6 +476,7 @@ class Runner:
 
     def _begin(self) -> None:
         self.start_x, self.start_z = list(self.x), list(self.z)
+        self.start_head = self.head
         st = self.steps[self.i]
         if st.kind == SWEEP:
             self.sweep_end = st.dx[0]
@@ -449,7 +551,15 @@ class Runner:
             self.history[self.t] = self.x[0]
         else:
             self.z = list(self.z)
-        tick = Tick(self.t, self.i, tuple(self.x), tuple(self.z), first, into)
+        if st.head is None and (st.kind != MOVE or self.start_head is None):
+            self.head = None
+        else:  # a MOVE to, from or between held heads (the posture's is 0 0 0)
+            h0 = self.start_head or (0, 0, 0)
+            h1 = st.head or (0, 0, 0)
+            self.head = tuple(_lerp(h0[k], h1[k], self.j, st.ticks) if st.kind == MOVE else h1[k] for k in range(3))
+            if st.head is None and self.j == st.ticks:
+                self.head = None
+        tick = Tick(self.t, self.i, tuple(self.x), tuple(self.z), first, into, self.head)
         self.t += 1
         return tick
 

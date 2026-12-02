@@ -2740,12 +2740,16 @@ MODEL_CORRECTION_COM_DX_MM = -3.0
 MODEL_CORRECTION_COM_DY_MM = 0.0
 MODEL_CORRECTION_COM_DZ_MM = 0.0
 MODEL_CORRECTION_SAG_DEG_PER_KG_CM = 4.0
-MODEL_CORRECTION_LEG_DZ_MM = (0.0, 0.0, 0.0, 0.0)
+MODEL_CORRECTION_LEG_DZ_MM = (0.17, -0.17, 0.17, -0.17)
 MODEL_CORRECTION_IMU_PITCH_DEG = 2.3
 MODEL_CORRECTION_IMU_ROLL_DEG = 0.5
 MODEL_CORRECTION_SERVO_LAG_D_MS = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 MODEL_CORRECTION_SERVO_TAU_D_MS = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 MODEL_CORRECTION_SERVO_GIVE = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+MODEL_CORRECTION_SWAY_PITCH_HZ = 0.0
+MODEL_CORRECTION_SWAY_PITCH_DAMP = 1.0
+MODEL_CORRECTION_SWAY_ROLL_HZ = 0.0
+MODEL_CORRECTION_SWAY_ROLL_DAMP = 1.0
 MODEL_SERVO_CZP = (73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59)
 MODEL_SERVO_RESEATED_RB_SHOULDER_CZP = 88
 MODEL_SERVO_DIR = (1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1)
@@ -2823,12 +2827,16 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say (docs/model-fit-results.md)'),
     'correction.com_dz_mm': ('centre of mass higher', 'mm', 'not measured: the floor recordings cannot separate it (docs/model-fit-results.md)'),
     'correction.sag_deg_per_kg_cm': ('how much the leg servos give under load', 'deg per kg cm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
-    'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'none found in the floor recordings (docs/model-fit-results.md)'),
+    'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02 (docs/model-fit-results.md)'),
     'correction.imu_pitch_deg': ('what the tilt sensor reads nose-down when he stands level', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.imu_roll_deg': ('...and rolled (right side up +)', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.servo_lag_d_ms': ('each servo (joint id 0..15) starts this much later than servo_lag_ms', 'ms', 'nothing measured per servo yet'),
     'correction.servo_tau_d_ms': ('...and closes the gap this much slower than servo_tau_ms', 'ms', 'nothing measured per servo yet'),
-    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', 'all alike: the left hind probably 1.5 and the right hind 0.5, not applied (docs/model-fit-results.md)'),
+    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md); the self-calibration's quick lifts measure them (kilo model fit)"),
+    'correction.sway_pitch_hz': ("standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", 'Hz', "not measured: the self-calibration's quick lifts (kilo model fit)"),
+    'correction.sway_pitch_damp': ('...with this damping ratio (1: no overshoot)', '', 'not measured'),
+    'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better (docs/model-fit-results.md)'),
+    'correction.sway_roll_damp': ('...with this damping ratio', '', 'not measured'),
     'servo.czp': ("each servo's zero, by joint id 0..15", 'servo deg', "Kilo's EEPROM, read 2026-10-10"),
     'servo.reseated_rb_shoulder_czp': ("the right hind shoulder's zero after it was re-seated", 'servo deg', 'read from the plays since 2026-11-19, not confirmed'),
     'servo.dir': ('each servo turns this way for a positive joint angle, by joint id 0..15', '', "the body's joint table (body/src/core/joints.cpp)"),

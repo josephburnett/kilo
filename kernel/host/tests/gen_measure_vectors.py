@@ -1,5 +1,5 @@
 """Golden vectors for the C++ self-measurement script (kernel/mind/measure/script.cpp),
-from the Python one (mind/kilo/measure/script.py script 2, statics.rigid_rest):
+from the Python one (mind/kilo/measure/script.py script 3, statics.rigid_rest):
 every tick of two runs, as lines that kernel/host/tests/test_measure.cpp replays.
 
     .venv/bin/python kernel/host/tests/gen_measure_vectors.py > kernel/host/tests/measure_vectors.txt
@@ -9,7 +9,9 @@ Line format (space separated):
     run NAME                                         a new Script
     tip EXP SEEN                                     tip(SEEN) once the planner is TIP_SEEN_LAG_TICKS past
                                                      SEEN in experiment EXP (script.poses)
-    t TICK STEP FIRST X0..X3 Z0..Z3 PITCH ROLL SUPPORT   one tick: its pose and the rigid model's rest
+    t TICK STEP FIRST X0..X3 Z0..Z3 PITCH ROLL SUPPORT PAN TILT TAIL
+                                                     one tick: its pose, the rigid model's rest, and the
+                                                     head (-999 -999 -999: the posture's)
     end TICKS                                        the run's length
 """
 
@@ -39,8 +41,9 @@ def run(name: str, tips: dict[int, int], out) -> None:
     prev = 0xF
     for t in ticks:
         p, r, prev = ST.rigid_rest(M, t.x, t.z, prev)
+        head = ' '.join(map(str, t.head if t.head is not None else (-999,) * 3))
         out.write(f"t {t.tick} {t.step} {int(t.first)} {' '.join(map(str, t.x))} {' '.join(map(str, t.z))} "
-                  f"{f(p)} {f(r)} {prev}\n")
+                  f"{f(p)} {f(r)} {prev} {head}\n")
     out.write(f"end {len(ticks)}\n")
 
 

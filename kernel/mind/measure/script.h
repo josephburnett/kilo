@@ -9,8 +9,9 @@
 // pose (x 0, z kHomeZ: the body's STANCE) plus a step's offsets; a step
 // moves to its offsets (Move, linearly, in integers), holds (Hold) or
 // sweeps the feet's x 1 mm every kTicksPerMm ticks toward its offsets
-// (Sweep). This is script 2 (script.py SCRIPTS[2]; script 1, of 2026-11-21,
-// lives on in the Python only, for its recordings). The experiments, in order:
+// (Sweep). This is script 3 (script.py SCRIPTS[3]; scripts 1 and 2, of 2026-11-21 and -22, live on in
+// the Python only, for their recordings). A step may also hold the head and the tail (pan, tilt, tail
+// in whole degrees; else the posture's, STAND's 0 0 0). The experiments, in order:
 //
 //   level           stand still 1.5 s: the IMU's offset (with the floor's slope)
 //   stairs_pitch    front legs shorter, back longer by 2, 4, 6 mm and the other way, each level held and
@@ -26,6 +27,11 @@
 //   edge_lf_away, edge_lf_toward, edge_rf_away, edge_lb_toward
 //                   the same rolled, the mass leaning away from the lifted foot (7 deg) or toward it
 //                   (5.3 deg): against the flat sweep of the same foot, the centre of mass's height
+//   quick_lf ..     a foot lifted 5 mm in 60 ms and held, then put down; twice at each of two places on the
+//   quick_rb        tripod's side of the crossing: how much each leg gives (the tripod's lean against the
+//                   mass's distance from its edge) and how the body rings after the kick (its sway)
+//   head, tail      on four feet, the legs still: the head turned and the tail swung each way, three
+//                   times: which way each goes (the roll follows the mass), and how much mass they move
 //   check           six held poses the fit does not use (it is tested on them)
 //   level_end       stand still 1 s: the IMU's drift
 //
@@ -45,7 +51,7 @@ namespace measure {
 
 using planner::real;
 
-constexpr int kScriptVersion = 2;
+constexpr int kScriptVersion = 3;
 constexpr int kHomeZ = 76;           // STANCE's height (gait.stance_h_256 205 of L1 + L2 = 76.07 mm)
 constexpr int kLiftMm = 5;           // a lifted foot's height: how far Kilo can tip before the floor catches him
 constexpr int kTicksPerMm = 6;       // a sweep's pace (8.3 mm/s)
@@ -72,6 +78,17 @@ constexpr int kSweepSpanMm = 20;     // a sweep starts this far before the model
 constexpr int kRollSpanMm = 16;      // ...rolled (the feet's reach)
 constexpr int kRbBackMm = 6;         // edge_rb starts this much further back and ends at kRbMaxX:
 constexpr int kRbMaxX = 14;          // the RB shoulder's pulse clamp (Kilo's calibration) with RB up
+constexpr int kQuickUpTicks = 3;     // a quick lift: kLiftMm up (or down) in 60 ms, a kick for the sway
+constexpr int kQuickHold = 25;       // ...held up this long
+constexpr int kQuickDownHold = 20;   // ...and down again this long
+constexpr int kQuickRepeats = 2;     // ...at each place
+constexpr int kQuickNearMm = 10;     // the places: the feet's x this far on the tripod's side of the crossing
+constexpr int kQuickFarMm = 20;      // ...and this far
+constexpr int kHeadPanDeg = 45;      // the head turned this far each way
+constexpr int kTailSwingDeg = 45;    // the tail swung this far each way
+constexpr int kHeadMove = 15;        // ...each turn in this many ticks
+constexpr int kHeadHold = 25;        // ...held this long
+constexpr int kHeadRepeats = 3;      // ...each way this many times
 
 enum class StepKind : uint8_t { Move, Hold, Sweep };
 
@@ -79,9 +96,10 @@ struct Experiment {
   const char* name;
   int8_t lifted;                     // the foot a sweep lifts (planner leg), -1 none
   int16_t tip_pitch_a16, tip_roll_a16;  // the model's tip onto the lifted foot, 1/16 deg
+  int8_t foot;                       // a quick lift's foot (no sweep, no tip watch), -1 none
 };
 
-constexpr int kExperiments = 15;
+constexpr int kExperiments = 21;
 extern const Experiment kExperimentTable[kExperiments];
 
 struct Step {
@@ -92,13 +110,17 @@ struct Step {
   bool keep_x;           // the x where the step before ended (a sweep's lower and lowered), not dx
   int8_t dx[4];          // the feet's x offsets at the step's end, LF RF RB LB
   int8_t dz[4];          // the legs' z offsets (- = shorter: that corner lower, or that foot lifted)
+  bool has_head;         // the head and tail held: head[] at the step's end (a Move from or to the
+  int8_t head[3];        // posture's goes from or to 0 0 0); else the posture's
 };
 
-constexpr int kMaxSteps = 224;
+constexpr int kMaxSteps = 320;
 
 struct Pose {
   int8_t x[4];
   uint8_t z[4];
+  bool has_head;         // pan, tilt, tail held at head[] (whole deg); else the posture's
+  int8_t head[3];
 };
 
 // The steps (built once, as script.py _steps()).
@@ -136,6 +158,8 @@ class Script {
   uint32_t j_ = 0, t_ = 0;
   int x_[4] = {}, z_[4] = {};
   int sx_[4] = {}, sz_[4] = {};
+  bool head_on_ = false, shead_on_ = false;
+  int head_[3] = {}, shead_[3] = {};
   int sweep_end_ = 0;
   bool tipped_ = false, tip_pending_ = false;
   uint32_t tipped_at_ = 0;

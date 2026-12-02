@@ -10,21 +10,27 @@ using planner::RB;
 using planner::RF;
 
 const Experiment kExperimentTable[kExperiments] = {
-    {"level", -1, 0, 0},
-    {"stairs_pitch", -1, 0, 0},
-    {"stairs_roll", -1, 0, 0},
-    {"twist", -1, 0, 0},
-    {"splay", -1, 0, 0},
-    {"edge_lf", LF, 37, 70},
-    {"edge_rf", RF, 37, -70},
-    {"edge_lb", LB, -37, 70},
-    {"edge_rb", RB, -37, -70},
-    {"edge_lf_away", LF, 37, 70},
-    {"edge_lf_toward", LF, 37, 69},
-    {"edge_rf_away", RF, 37, -70},
-    {"edge_lb_toward", LB, -37, 69},
-    {"check", -1, 0, 0},
-    {"level_end", -1, 0, 0},
+    {"level", -1, 0, 0, -1},
+    {"stairs_pitch", -1, 0, 0, -1},
+    {"stairs_roll", -1, 0, 0, -1},
+    {"twist", -1, 0, 0, -1},
+    {"splay", -1, 0, 0, -1},
+    {"edge_lf", LF, 37, 70, -1},
+    {"edge_rf", RF, 37, -70, -1},
+    {"edge_lb", LB, -37, 70, -1},
+    {"edge_rb", RB, -37, -70, -1},
+    {"edge_lf_away", LF, 37, 70, -1},
+    {"edge_lf_toward", LF, 37, 69, -1},
+    {"edge_rf_away", RF, 37, -70, -1},
+    {"edge_lb_toward", LB, -37, 69, -1},
+    {"quick_lf", -1, 0, 0, LF},
+    {"quick_rf", -1, 0, 0, RF},
+    {"quick_lb", -1, 0, 0, LB},
+    {"quick_rb", -1, 0, 0, RB},
+    {"head", -1, 0, 0, -1},
+    {"tail", -1, 0, 0, -1},
+    {"check", -1, 0, 0, -1},
+    {"level_end", -1, 0, 0, -1},
 };
 
 namespace {
@@ -44,6 +50,12 @@ enum : uint8_t {
   kEdgeLfToward,
   kEdgeRfAway,
   kEdgeLbToward,
+  kQuickLf,
+  kQuickRf,
+  kQuickLb,
+  kQuickRb,
+  kHead,
+  kTail,
   kCheck,
   kLevelEnd
 };
@@ -55,7 +67,8 @@ constexpr int kXFront = 8, kXBack = 8, kXAway = -12, kXLfToward = 23, kXLbToward
 Step g_steps[kMaxSteps];
 int g_n = 0;
 
-void add(uint8_t exp, const char* phase, StepKind kind, int ticks, bool keep_x, const int dx[4], const int dz[4]) {
+void add(uint8_t exp, const char* phase, StepKind kind, int ticks, bool keep_x, const int dx[4], const int dz[4],
+         const int* head = nullptr) {
   Step& s = g_steps[g_n++];
   s.exp = exp;
   s.phase = phase;
@@ -66,6 +79,8 @@ void add(uint8_t exp, const char* phase, StepKind kind, int ticks, bool keep_x, 
     s.dx[k] = (int8_t)dx[k];
     s.dz[k] = (int8_t)dz[k];
   }
+  s.has_head = head != nullptr;
+  for (int k = 0; k < 3; k++) s.head[k] = (int8_t)(head != nullptr ? head[k] : 0);
 }
 
 void all(int v, int out[4]) {
@@ -109,6 +124,44 @@ void edge(uint8_t exp, int leg, int x0, int x1, int roll_mm) {
   add(exp, "lower", StepKind::Move, 10, true, zero, dz);
   add(exp, "lowered", StepKind::Hold, 10, true, zero, dz);
   add(exp, "home", StepKind::Move, 20, false, zero, zero);
+  add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
+}
+
+// A foot lifted quickly and held, twice at each of two places (script.py _quick).
+void quick(uint8_t exp, int leg, int x_far, int x_near) {
+  int zero[4] = {0, 0, 0, 0}, up[4] = {0, 0, 0, 0}, dx[4];
+  up[leg] = -kLiftMm;
+  const int xs[2] = {x_far, x_near};
+  for (int x : xs) {
+    all(x, dx);
+    add(exp, "to_start", StepKind::Move, 20, false, dx, zero);
+    add(exp, "settle", StepKind::Hold, 15, false, dx, zero);
+    for (int r = 0; r < kQuickRepeats; r++) {
+      add(exp, "up", StepKind::Move, kQuickUpTicks, false, dx, up);
+      add(exp, "up_hold", StepKind::Hold, kQuickHold, false, dx, up);
+      add(exp, "down", StepKind::Move, kQuickUpTicks, false, dx, zero);
+      add(exp, "down_hold", StepKind::Hold, kQuickDownHold, false, dx, zero);
+    }
+  }
+  add(exp, "home", StepKind::Move, 20, false, zero, zero);
+  add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
+}
+
+// The head's pan (joint 0) or the tail (2) to +deg and -deg in turn, each held (script.py _swing).
+void swing(uint8_t exp, int joint, int deg) {
+  int zero[4] = {0, 0, 0, 0}, h0[3] = {0, 0, 0}, hp[3] = {0, 0, 0}, hm[3] = {0, 0, 0};
+  hp[joint] = deg;
+  hm[joint] = -deg;
+  add(exp, "hold", StepKind::Hold, kHeadHold, false, zero, zero, h0);
+  for (int r = 0; r < kHeadRepeats; r++) {
+    add(exp, "turn", StepKind::Move, kHeadMove, false, zero, zero, hp);
+    add(exp, "plus", StepKind::Hold, kHeadHold, false, zero, zero, hp);
+    add(exp, "turn", StepKind::Move, kHeadMove, false, zero, zero, hm);
+    add(exp, "minus", StepKind::Hold, kHeadHold, false, zero, zero, hm);
+  }
+  add(exp, "turn", StepKind::Move, kHeadMove, false, zero, zero, h0);
+  add(exp, "hold", StepKind::Hold, kHeadHold, false, zero, zero, h0);
+  add(exp, "release", StepKind::Move, 2, false, zero, zero);
   add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
 }
 
@@ -166,6 +219,13 @@ void build() {
   edge(kEdgeLfToward, LF, kXLfToward + S, kXLfToward - S, kRollSweepBMm);
   edge(kEdgeRfAway, RF, kXAway + S, kXAway - S, kRollSweepMm);
   edge(kEdgeLbToward, LB, kXLbToward - S, kXLbToward + S, kRollSweepBMm);
+  // quick lifts: on the tripod's side of the crossing (front feet: the feet forward of it; back: behind)
+  quick(kQuickLf, LF, kXFront + kQuickFarMm, kXFront + kQuickNearMm);
+  quick(kQuickRf, RF, kXFront + kQuickFarMm, kXFront + kQuickNearMm);
+  quick(kQuickLb, LB, kXBack - kQuickFarMm, kXBack - kQuickNearMm);
+  quick(kQuickRb, RB, kXBack - kQuickFarMm, kXBack - kQuickNearMm);
+  swing(kHead, 0, kHeadPanDeg);
+  swing(kTail, 2, kTailSwingDeg);
   // the check poses (script.py CHECK_POSES): x for all four feet, dz, the foot lifted or -1
   const struct {
     int x;
@@ -239,6 +299,8 @@ void Script::reset() {
   tipped_ = tip_pending_ = false;
   tipped_at_ = 0;
   done_ = false;
+  head_on_ = shead_on_ = false;
+  for (int k = 0; k < 3; k++) head_[k] = shead_[k] = 0;
   for (Hist& h : hist_) h = {0xFFFFFFFFu, 0};
 }
 
@@ -247,6 +309,8 @@ void Script::begin() {
     sx_[k] = x_[k];
     sz_[k] = z_[k];
   }
+  shead_on_ = head_on_;
+  for (int k = 0; k < 3; k++) shead_[k] = head_[k];
   const Step& st = steps_[i_];
   if (st.kind == StepKind::Sweep) {
     sweep_end_ = st.dx[0];
@@ -324,10 +388,23 @@ bool Script::next(Pose* out, bool* first) {
     }
     hist_[t_ % kHistory] = {t_, x_[0]};
   }
+  // the head: held at the step's; a Move from or to the posture's (0 0 0) goes from or to 0 0 0
+  if (!st->has_head && (st->kind != StepKind::Move || !shead_on_)) {
+    head_on_ = false;
+  } else {
+    head_on_ = true;
+    for (int k = 0; k < 3; k++) {
+      int h0 = shead_on_ ? shead_[k] : 0, h1 = st->has_head ? st->head[k] : 0;
+      head_[k] = st->kind == StepKind::Move ? lerp(h0, h1, j_, st->ticks) : h1;
+    }
+    if (!st->has_head && j_ == st->ticks) head_on_ = false;
+  }
   for (int k = 0; k < 4; k++) {
     out->x[k] = (int8_t)x_[k];
     out->z[k] = (uint8_t)z_[k];
   }
+  out->has_head = head_on_;
+  for (int k = 0; k < 3; k++) out->head[k] = (int8_t)(head_on_ ? head_[k] : 0);
   t_++;
   return true;
 }
