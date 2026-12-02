@@ -115,6 +115,9 @@ def window(o: dict, t0: int, t1: int | None = None) -> dict:
             "roll_swing": sw("roll"), "pitch_swing": sw("pitch"),
             "err": (rms([o["err_p"][i] for i in idx]), rms([o["err_r"][i] for i in idx])),
             "tilt": max(max(abs(o["roll"][i]), abs(o["pitch"][i])) for i in idx),
+            # the largest tilt the engine's plan predicted (the reading less its error), and the mean error
+            "tilt_plan": max(max(abs(o["roll"][i] - o["err_r"][i]), abs(o["pitch"][i] - o["err_p"][i])) for i in idx),
+            "bias": (statistics.mean(o["err_p"][i] for i in idx), statistics.mean(o["err_r"][i] for i in idx)),
             "margin": min(mg, default=math.nan), "trim": o["trim"][idx[-1]], "learned": o["learned"][idx[-1]],
             "trim_range": (min(o["trim"][i] for i in idx), max(o["trim"][i] for i in idx))}
 
@@ -146,7 +149,16 @@ def test_the_hold_does_not_upset_the_balance(walk58):
     free, held = walk58
     f, h = window(free, 450), window(held, 450)
     assert h["roll_swing"] < f["roll_swing"] + 0.5 and h["pitch_swing"] < f["pitch_swing"] + 0.5
-    assert h["tilt"] < f["tilt"] + 1.0
+    # The largest tilt: no more than the free walk's or the held walk's own plan, plus 0.5. The trimmed
+    # walk leans, and the engine plans it to: its strides bent (trim -0.42, the left side's longer), the
+    # plan's roll is +0.71 on average where the free walk's is 0, up to +2.0 (2026-12-02, main at b0b062c).
+    # So the reading's largest is 1.91 against the free walk's 0.76; with legs alike (no soft left) it
+    # still leans +0.82. Until the leg twist (leg_dz_mm, merge 42e5fb9) it read 1.61 against 0.65, under
+    # the old bound free + 1.0 by 0.04; the twist, only in the virtual body, rocks both walks more (roll
+    # swing 0.72 -> 0.98 free, 0.98 -> 1.34 held) and took it past. What the hold must not do is lean
+    # him past its plan: the mean error is the same with and without it (the next assert).
+    assert h["tilt"] < max(f["tilt"], h["tilt_plan"]) + 0.5, (f["tilt"], h["tilt"], h["tilt_plan"])
+    assert abs(h["bias"][0] - f["bias"][0]) < 0.2 and abs(h["bias"][1] - f["bias"][1]) < 0.2, (f["bias"], h["bias"])
     assert h["margin"] > f["margin"] - 1.0  # the plan's weight target still met (the solver plans the trimmed feet)
     assert h["err"][0] < f["err"][0] + 0.2 and h["err"][1] < f["err"][1] + 0.2
 

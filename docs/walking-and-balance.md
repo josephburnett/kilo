@@ -2229,7 +2229,11 @@ Read:
   the crawl about 1° more (its roll swing 10.5° against 9.4°, its
   largest tilt 6.6° against 5.1°), the trot's prediction error 0.25°
   more. That is the price of a 0.4 to 0.5 steer on this made-up body;
-  on Kilo it is whatever steer straightens him.
+  on Kilo it is whatever steer straightens him. The larger tilt with the
+  hold is a lean the engine plans for the bent strides (the walk at 58:
+  the plan's roll +0.7° on average, up to 2.0°; legs alike, it still
+  leans 0.8°), not an error: the mean error against the plan is the same
+  with and without the hold.
 - The tests (`mind/tests/test_heading.py`, 11 cases) also check: the
   same body mirrored learns the trim the other way; a steer of 4 s turns
   him and he then holds the new heading; a walk starting from a learned
