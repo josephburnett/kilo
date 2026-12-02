@@ -813,18 +813,20 @@ bool Mind::lying_rest() {
   return floor_seen_ && now - floor_seen_us_ < kFloorFreshUs;
 }
 
-// A key that would walk forward now (remote.h): the gait keys (start forward, or straight forward
-// from a turn or from backward); B7 while walking straight forward, from -1 to +1, or out of a turn
-// in place (straight forward, docs/walking-and-balance.md §13.3); and A6 / C6 while walking forward
-// (a steer: the walk bends but stays forward, §13.2). A6 / C6 from standing or backward are not.
+// A key that would walk forward now (remote.h): the gait keys from standing, out of a turn in place
+// (the gait in use: straight forward) or while walking forward (backward they keep the direction);
+// B7 from standing, out of a turn in place (straight forward, docs/walking-and-balance.md §13.3) or
+// while walking forward (B7 backward only slows the walk backward); and A6 / C6 while walking forward
+// (a steer: the walk bends but stays forward, §13.2). A6 / C6 from standing or backward are not, nor
+// is B5 (slower forward, or backward).
 bool Mind::forward_key(const remote::Key& key) const {
-  if (key.kind == remote::Kind::Gait) return true;
   engine::Direction d;
-  if (!remote_.direction(&d)) return false;
-  bool straight = remote_.heading() == remote::Heading::Straight;
-  if (key.kind == remote::Kind::Turn) return straight && remote_.level() > 0;
-  if (key.kind != remote::Kind::Speed || !str_eq(key.name, "faster")) return false;
-  return !straight || remote_.level() > 0 || remote_.level() == -1;
+  const bool moving = remote_.direction(&d);
+  const bool straight = remote_.heading() == remote::Heading::Straight;
+  const bool b7 = key.kind == remote::Kind::Speed && str_eq(key.name, "faster");
+  if (key.kind == remote::Kind::Gait || b7) return !moving || !straight || remote_.level() > 0;
+  if (key.kind == remote::Kind::Turn) return moving && straight && remote_.level() > 0;
+  return false;
 }
 
 const char* Mind::cal_refusal() {

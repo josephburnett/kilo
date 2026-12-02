@@ -410,7 +410,8 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
              stop_tick: int | None = None, stop_ticks: int = 75, end: Mapping = SIT,
              t_end: float | None = None, dt: float = 1e-3, sample_s: float = 0.02,
              guards: Sequence[M.Guard] = (), roll_max: float | None = None,
-             R0: np.ndarray | None = None, kin: "Kin | None" = None) -> Prediction:
+             R0: np.ndarray | None = None, kin: "Kin | None" = None, gates: Sequence[tuple] = (),
+             gate_mirror: bool = False) -> Prediction:
     """Play ``frames`` (a Trick, Keyframes, or (joints, dur, hold) tuples)
     from ``start`` (held ``settle_s`` first). With ``guards`` / ``roll_max``
     the mind's checks run on the model's own TELEMETRY (a guard: the mean
@@ -420,11 +421,19 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     trace, sampled every ``sample_s``. ``R0``: the attitude he starts in (body
     -> world; None: level, on the start posture's lowest points), for a start
     lying down; ``kin``: the kinematics, if not Kin(p) (kilo.tricks.righting's,
-    which has the head and the legs' sideways bulk)."""
+    which has the head and the legs' sideways bulk). ``gates``: the mind's closed-loop waits
+    (kernel/mind/tricks/model.h TrickGate, as kilo.engine.pop() gives them: (frame, kind, past_deg,
+    lead_ms, max_ticks)), read on the model's own TELEMETRY every 40 ms (the body's 25 a second) as
+    the trick player reads them (``gate_mirror``: the trick plays mirrored); a closed gate holds the
+    commands at its frame's pose, a tick at a time (Prediction.events says how each opened)."""
     kin = kin if kin is not None else Kin(p)
     cmd, idx = commands(frames, start, stop_tick, stop_ticks, end)
     n_ticks = len(cmd)
     fr_all = as_frames(frames)
+    # the gates: each frame's last tick in the (growing) schedule
+    gate_q = list(gates)
+    frame_end = list(np.cumsum([d + h for _, d, h, _ in fr_all]))
+    gw = {"met": False, "still": 0, "last_to_go": None, "tk": -1, "wait": 0, "next_tel": 0.0}
     gwin = {}  # guard frame -> (first tick, end tick, guard): the second half of its hold
     pwin = {}  # guard frame -> (its move's first tick, guard) for a push_roll
     for gd in guards:
@@ -497,8 +506,52 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     contact_prev: frozenset = frozenset()
     stopped_by = None
     k_n, c_n = p.k_mm, p.c_mm
+    assert not gate_q or t_end is not None, "a play with gates needs t_end"
     for step in range(steps):
         t = t0 + step * dt
+        if gate_q and t >= 0:
+            # the trick player's gates (kernel/mind/tricks/player.cpp gate_feed, gate_blocks)
+            tk_cmd = int(math.floor(t / TICK_S))
+            fr_g, kind, past, lead_ms, max_t = gate_q[0]
+            if t >= gw["next_tel"]:  # a TELEMETRY
+                gw["next_tel"] = t + 0.04
+                u = R[2]
+                rx = math.degrees(math.atan2(-u[1], u[2]))
+                r = -rx if gate_mirror else rx
+                to_go = -r if r <= 0 else 360.0 - r
+                last = gw["last_to_go"]
+                rate = 0.0 if last is None else -(((to_go - last + 180.0) % 360.0) - 180.0) / 0.04  # + toward upright
+                gw["last_to_go"] = to_go
+                if tk_cmd >= frame_end[fr_g] - (fr_all[fr_g][1] + fr_all[fr_g][2]):  # its frame's move has begun
+                    if kind == 1:
+                        still = bool(np.all(np.abs(np.degrees(R.T @ w)) < 20.0))
+                        gw["still"] = gw["still"] + 1 if still else 0
+                    else:
+                        if to_go <= 180.0 and (to_go - rate * lead_ms / 1000.0 <= past or to_go <= past):
+                            gw["met"] = True
+                        gw["still"] = gw["still"] + 1 if abs(rate) < 20.0 else 0
+            if tk_cmd != gw["tk"]:
+                gw["tk"] = tk_cmd
+                E = frame_end[fr_g]
+                waited = tk_cmd >= E
+                how = None
+                if kind == 2 and gw["met"]:
+                    how = "met"
+                elif waited and gw["still"] >= 5:
+                    how = "stalled" if kind == 2 else "met"
+                elif waited and gw["wait"] >= max_t:
+                    how = "timed out"
+                if how is not None:
+                    events.append((round(t, 2), f"gate {fr_g} {how} after {gw['wait'] * 20} ms"))
+                    gate_q.pop(0)
+                    gw.update(met=False, still=0, wait=0)
+                elif waited:  # held: the frame's pose one tick more, everything after it a tick later
+                    sent = np.insert(sent, E, sent[E - 1], axis=0)
+                    idx.insert(E, fr_g)
+                    n_ticks += 1
+                    for k in range(fr_g, len(frame_end)):
+                        frame_end[k] += 1
+                    gw["wait"] += 1
         # the servo: the command lag s ago, through the first-order response, plus the compliance
         if per_servo:
             tkj = np.floor((t - lag_j) / TICK_S).astype(int)

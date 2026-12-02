@@ -145,7 +145,7 @@ and the guard.
    | RESTING | the movement engine's move, worked out from the model when it is asked: the hind legs first, then the front ones |
    | SITTING | the engine's move: every joint at once, as the body's own change |
    | servos off (after A7's sleep, or at power-on) | REST first (the body refuses a move with the servos off), 1.5 seconds, then as from RESTING |
-   | on a side, on his back, on end | wait for the body's fall reflex to right him (up to 15 seconds). With the righting experiment built in (`KILO_RIGHTING=1`, docs/righting.md): the mind's own righting moves instead, from a side or his back; on end, nothing |
+   | on a side, on his back, on end | wait for the body's fall reflex to right him (up to 15 seconds). With the righting experiment built in (`KILO_RIGHTING=1`, docs/righting.md): the engine's get-up instead, from a side or his back (a throw over one side, caught on his feet; up to three tries); on end, nothing |
    | UNKNOWN | the body's own change to STAND, as before |
 
 4. When the step is over and he is settled, it reads the state again.
@@ -208,9 +208,9 @@ stretch. That is what to watch on the floor.
 - **The 13 stock tricks** (hi, wash face, ...) and the sitting fidgets.
 - **Getting up after a fall.** Still the body's fall reflex, unless the
   kernel is built with the righting experiment (`KILO_RIGHTING=1`,
-  docs/righting.md): then B1 gets him up by moves reasoned on the model,
-  and the body's own getting-up is switched off. An experiment: nothing of
-  it has been tried on Kilo.
+  docs/righting.md): then B1 tries to get him up with the engine's get-up
+  (a throw, as the old firmware's rc did, caught on his feet when the IMU
+  says he is over his side). Not yet tried on Kilo.
 
 ## First floor try
 
@@ -288,7 +288,6 @@ postures as before.
 - After a change to the model: `kernel/mind/intent/gen_intent.py`, then the
   vectors (`kernel/host/tests/gen_intent_vectors.py`); the engine's moves
   follow the model by themselves.
-- The righting experiment's moves: `mind/kilo/intent/righting.py` (and
-  `righting/*.json`, its results; `python -m kilo.intent.righting --write`,
-  a few minutes), wired in at one place: `RIGHTING` in
-  `mind/kilo/intent/graph.py`.
+- The righting experiment: the engine's get-up, `kernel/mind/engine/pop.h`
+  (judged on the laptop by `python -m kilo.tricks.righting --pop`), wired in
+  at one place: `RIGHTING` in `mind/kilo/intent/graph.py`.

@@ -21,6 +21,7 @@ struct FakeBody {
   uint8_t mode = KILO_MODE_IDLE;
   uint16_t flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
   int16_t pitch = 0, roll = 0;
+  int16_t rate_roll = 0;  // a16 deg/s (the others 0)
   uint16_t dist_mm = 0;
   uint8_t support = 0;  // TELEMETRY support: 0 as in REST (the real body: 0xF in SIT, STAND, STANCE)
   uint16_t batt_mv = 8000;
@@ -49,6 +50,7 @@ struct FakeBody {
     t.flags = flags;
     t.pitch = pitch;
     t.roll = roll;
+    t.rate_roll = rate_roll;
     t.dist_mm = dist_mm;
     t.support = support;
     t.batt_mv = batt_mv;

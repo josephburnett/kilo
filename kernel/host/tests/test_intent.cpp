@@ -37,12 +37,11 @@ void test_vectors(const char* path) {
   if (f == nullptr) return;
   char line[512];
   Estimator est;
-  int rows = 0, cs = 0, ss = 0, edges = 0, nexts = 0, nextrs = 0, moves = 0;
+  int rows = 0, cs = 0, ss = 0, edges = 0, nexts = 0, nextrs = 0;
   while (std::fgets(line, sizeof line, f) != nullptr) {
     if (line[0] == '#') continue;
     int a[16];
     long long t, since;
-    char name[64];
     if (std::sscanf(line, "row %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) {
       rows++;
       CHECK(a[0] < kRowCount);
@@ -70,14 +69,11 @@ void test_vectors(const char* path) {
              "sample at %lld: %d %s %d since %lld err %d %d; Python %d state %d %d since %lld err %d %d", t, (int)ch,
              state_name(e.state), e.confidence, (long long)e.since_us, e.err_pitch, e.err_roll, a[7], a[8], a[9],
              since, a[10], a[11]);
-    } else if (std::sscanf(line, "edge %d %d %d %d %d %63s %d", &a[0], &a[1], &a[2], &a[3], &a[4], name, &a[5]) == 7) {
+    } else if (std::sscanf(line, "edge %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4]) == 5) {
       edges++;
       CHECK(a[0] < kEdgeCount);
       const Edge& e = kEdges[a[0]];
-      bool move_ok = e.move == nullptr ? std::strcmp(name, "-") == 0 : std::strcmp(name, e.move->name) == 0;
-      CHECKF((int)e.from == a[1] && (int)e.to == a[2] && (int)e.kind == a[3] && e.posture == a[4] && move_ok &&
-                 (int)e.mirror == a[5],
-             "edge %d", a[0]);
+      CHECKF((int)e.from == a[1] && (int)e.to == a[2] && (int)e.kind == a[3] && e.posture == a[4], "edge %d", a[0]);
     } else if (std::sscanf(line, "nextr %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4) {
       nextrs++;
       CHECK(a[0] < kStates);
@@ -86,24 +82,11 @@ void test_vectors(const char* path) {
       nexts++;
       CHECK(a[0] < kStates);
       for (int g = 0; g < kGoals; g++) CHECKF(kNext[a[0]][g] == a[1 + g], "next %d %d", a[0], g);
-    } else if (std::sscanf(line, "move %63s %d %d %d", name, &a[0], &a[1], &a[2]) == 4) {
-      CHECK(moves < kMoveCount);
-      const tricks::Trick& m = kMoves[moves];
-      uint32_t ticks = 0;
-      CHECK(tricks::total_ticks(m, tricks::kSpeedUnity, &ticks));
-      CHECKF(std::strcmp(m.name, name) == 0 && tricks::trick_crc16(m) == a[0] && tricks::trick_id_for(m) == a[1] &&
-                 (int)ticks == a[2] && kMoveCheck[moves].crc16 == a[0] && kMoveCheck[moves].trick_id == a[1],
-             "move %s: crc %u id %u ticks %u", name, (unsigned)tricks::trick_crc16(m),
-             (unsigned)tricks::trick_id_for(m), (unsigned)ticks);
-      CHECKF(tricks::trick_problem(m) == nullptr, "move %s: %s", name, tricks::trick_problem(m));
-      moves++;
     }
   }
   std::fclose(f);
-  CHECKF(rows == kRowCount && cs > 5000 && ss > 800 && edges == kEdgeCount && nexts == kStates && nextrs == kStates &&
-             moves == kMoveCount,
-         "vectors read: %d rows, %d classify, %d samples, %d edges, %d next, %d moves", rows, cs, ss, edges, nexts,
-         moves);
+  CHECKF(rows == kRowCount && cs > 5000 && ss > 800 && edges == kEdgeCount && nexts == kStates && nextrs == kStates,
+         "vectors read: %d rows, %d classify, %d samples, %d edges, %d next", rows, cs, ss, edges, nexts);
 }
 
 // Every table entry leads somewhere sensible: following kNext from any state reaches the goal within
@@ -124,7 +107,7 @@ void test_table() {
         const Edge& e = kEdges[idx];
         CHECK(e.from == st && e.to != State::Moving);
         if (fallen(st)) CHECK(e.kind == EdgeKind::WaitReflex);
-        if (e.kind == EdgeKind::Engine) CHECK(e.move == nullptr && !fallen(e.from) && e.from != State::Unknown);
+        if (e.kind == EdgeKind::Engine) CHECK(!fallen(e.from) && e.from != State::Unknown);
         st = e.to;
         steps++;
       }
@@ -133,8 +116,8 @@ void test_table() {
   }
 }
 
-// The righting experiment's table: the same for upright states; a side or his back by a Right edge (a
-// FALL_OK righting move ending in REST, or on a side), nose or tail down nothing; up within four steps.
+// The righting experiment's table: the same for upright states; a side or his back by a Right edge (the
+// engine's get-up, meaning to end STANDING), nose or tail down nothing; up within four steps.
 void test_table_righting() {
   for (int s = 0; s < kStates; s++) {
     for (int g = 0; g < kGoals; g++) {
@@ -154,11 +137,7 @@ void test_table_righting() {
         if (idx < 0) break;
         const Edge& e = kEdges[idx];
         CHECK(e.from == st);
-        if (fallen(st)) {
-          CHECK(e.kind == EdgeKind::Right && e.move != nullptr && (e.move->flags & tricks::kTrickFallOk) &&
-                e.move->end_posture == KILO_POSTURE_REST && e.move->roll_max_a16 == 0);
-          CHECK(e.mirror == (st == State::OnLeftSide));
-        }
+        if (fallen(st)) CHECK(e.kind == EdgeKind::Right && e.to == State::Standing);
         st = e.to;
         steps++;
       }

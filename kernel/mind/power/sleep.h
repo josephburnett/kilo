@@ -35,13 +35,13 @@
 //   Drowsy   A7 stands: the servos go off once he lies still (above), and
 //            kSleepAfterUs of nothing happening are counted. Any activity
 //            restarts the count: a key that does nothing (rows 1-3, B2's
-//            meow, a held key's repeats, another remote's key, C7, B5/B7
-//            while not walking), a laptop connecting or sending a request, a
+//            meow, a held key's repeats, another remote's key, C7), a laptop
+//            connecting or sending a request, a
 //            client connected at all, the walker, a trick, the remote's own
 //            action (A7's planned stop), the behaviour runner, the body in
 //            STREAM, FALLEN, CALIB or BOOT. None of these
 //            powers the servos again. A key that moves Kilo (B6, C5, A4-C4,
-//            A6, C6, A5, A2) cancels: back to Awake, and for a walk, a turn,
+//            A6, C6, B7, B5, A5, A1) cancels: back to Awake, and for a walk, a turn,
 //            a trick or the behaviour runner the servos first get REST again
 //            if they were off (a trick refuses to start from LIMP); a posture
 //            key goes there directly. A second A7: the remote rests him again

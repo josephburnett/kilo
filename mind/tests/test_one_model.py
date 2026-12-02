@@ -284,4 +284,4 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert "crawl" in text and "trot: still off: com_x_mm 3.5 vs 1.33" in text
     assert "Dry run: nothing was changed" in text and "FAILED" not in text
     # the intent layer is made from the model too (kernel/host/test.sh checks gen_intent.py and its vectors)
-    assert "gen_intent.py" in text and "the intent golden vectors" in text and "kilo.intent.righting" in text
+    assert "gen_intent.py" in text and "the intent golden vectors" in text

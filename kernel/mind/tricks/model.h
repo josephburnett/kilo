@@ -23,6 +23,7 @@ constexpr uint8_t kMaxFrames = 24;
 constexpr uint8_t kRepeatForever = 255;
 constexpr uint8_t kSpeedUnity = 64;  // speed in 1/64: 64 = 1x
 constexpr uint8_t kSpeedMin = 16;    // 0.25x
+constexpr uint8_t kMaxGates = 2;
 
 // A keyframe (14 B, the order Python's Keyframe.to_wire() writes): dur
 // (ticks from the previous frame, >= 1), hold (ticks at the target), flags
@@ -58,6 +59,32 @@ struct TrickGuard {
   int16_t push_a16 = 0;
 };
 
+// A wait the player puts after frame `frame` (its move and hold): the keys after it are held back (the
+// body holds the frame's pose) until the condition holds, at most max_ticks; then the next frame's move
+// starts at once. The get-up's (engine/pop.h) closed loop: the catch waits until he is over his side.
+// Read on every TELEMETRY from the frame's move on (mirrored with the trick):
+//   kGateStill     every body rate under kGateStillA16 on kGateStillSamples readings in a row;
+//   kGateRollPast  he is rolling over his RIGHT side toward upright (mirrored: his left) and, from the
+//                  roll and its rate, will be within past_a16 of upright lead_ms from now (once true, it
+//                  stays true: he has passed); the rate falling under kGateStillA16 for kGateStillSamples
+//                  readings in a row short of it ends the wait too (he stopped: stalled).
+enum GateKind : uint8_t { kGateStill = 1, kGateRollPast = 2 };
+constexpr int16_t kGateStillA16 = 20 * 16;  // deg/s: still (the body's FALL_STILL_DPS)
+constexpr uint8_t kGateStillSamples = 5;
+struct TrickGate {
+  uint8_t frame;
+  uint8_t kind;        // GateKind
+  int16_t past_a16;    // kGateRollPast: within this of upright (1/16 deg)
+  uint16_t lead_ms;    // kGateRollPast: where he will be this long from now
+  uint8_t max_ticks;   // open anyway after this
+};
+// How a gate opened (PlayResult.gate_how).
+enum GateHow : uint8_t { kGateNotYet = 0, kGateMet = 1, kGateStalled = 2, kGateTimedOut = 3 };
+const char* gate_how_name(uint8_t how);
+// The distance (a16, 0..360 deg) from upright of roll `roll_a16` (TELEMETRY), going round through his
+// right side (mirrored: his left): 0 upright, 90 on that side, 180 on his back, 270 on the other side.
+int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
+
 struct Trick {
   const char* name;    // the Kilo name (library.names())
   const char* legacy;  // the legacy token library.load() also accepts ("up", "wsf"); "" for an authored trick
@@ -75,6 +102,8 @@ struct Trick {
   const TrickGuard* guards = nullptr;  // Trick.guards
   uint8_t n_guards = 0;
   int16_t roll_max_a16 = 0;            // Trick.roll_max (0 = none), a16
+  const TrickGate* gates = nullptr;    // the engine's closed-loop waits (none in the library's tricks)
+  uint8_t n_gates = 0;
 };
 
 // GuardWatch: fed every TELEMETRY (microseconds since the trick's start on

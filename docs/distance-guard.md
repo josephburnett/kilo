@@ -77,16 +77,18 @@ After any reaction the guard **holds** until the way is clear for walking
 forward again (more than 28 cm, or nothing seen, for 1 s; after a fast
 walk a little more). While it holds:
 
-- forward keys are refused: A4, B4, C4 (each starts or turns into a forward
-  walk), B7 when it would go forward (also out of a turn in place: that is
-  straight forward), and A6 / C6 while walking forward (a steer bends the
-  walk but keeps it going forward). The log says
+- forward keys are refused: A4, B4, C4 when they would go forward (from
+  standing, out of a turn in place, or while walking forward; walking
+  backward they keep him going backward), B7 when it would go forward
+  (from standing, out of a turn in place, or while walking forward; walking
+  backward it only slows him), and A6 / C6 while walking forward (a steer
+  bends the walk but keeps it going forward). The log says
   `remote A4 (0x68, trot): refused (distance guard holding: blue, 287 mm
   ahead; turn, back up or B6)`, or after a stop, when the zone for
   standing is green, `... refused (distance guard holding: green, 175 mm
   ahead; a forward walk needs 200 (clear above 280); ...)`,
   and the session metrics count it;
-- turning (A6, C6), backing up (B5 down to the negative levels) and the
+- turning (A6, C6), backing up (B5 from standing or out of a turn) and the
   posture keys (B6 stand, A7 sleep, C5) work as always. A turn or backing
   key also ends the sitting behaviour the guard started, so Kilo can be
   steered away;

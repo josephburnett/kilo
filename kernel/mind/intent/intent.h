@@ -21,12 +21,15 @@
 //               get-up of its own) or for a hand to right him, up to
 //               kReflexWaitUs;
 //   Right       instead, with the righting experiment (set_righting:
-//               KILO_RIGHTING, docs/righting.md): from a side or his back, a
-//               righting move played as a FALL_OK trick, whose POSE stream
-//               takes the joints from the body's fall reflex (mirrored from
-//               his left side). At most kMaxRightings of
-//               them per intent; then, or when it gives up while he is down,
-//               he is sent LIMP and the host says so (a meow).
+//               KILO_RIGHTING, docs/righting.md): from a side or his back,
+//               the engine's get-up (engine/pop.h: a throw over one side,
+//               the catch timed by the IMU), played as a FALL_OK trick whose
+//               POSE stream takes the joints from the body's fall reflex.
+//               Each try is planned from where he lies and what the tries
+//               before did (engine::pop_plan: the other side, more wind-up).
+//               At most kMaxRightings of them per intent; then, or when it
+//               gives up while he is down, he is sent LIMP and the host says
+//               so (the eyes, docs/signals.md).
 //
 // be(goal):
 //   Settle   wait (up to kSettleWaitUs) for the estimate to leave MOVING;
@@ -55,6 +58,7 @@
 #ifndef KILO_MIND_INTENT_INTENT_H
 #define KILO_MIND_INTENT_INTENT_H
 #include <stdint.h>
+#include "engine/pop.h"
 #include "engine/posture.h"
 #include "intent/estimate.h"
 #include "link/serial_link.h"
@@ -92,7 +96,7 @@ class Intent {
   static constexpr uint64_t kPlayerWaitUs = 2000000;   // a move waits this long for the trick player to be free
   static constexpr int kMaxFails = 3;                  // failed steps before it gives up
   static constexpr int kMaxSteps = 6;                  // steps in all
-  static constexpr int kMaxRightings = 3;              // righting moves per intent (the experiment)
+  static constexpr int kMaxRightings = engine::kPopTries;  // get-up tries per intent (the experiment)
 
   Intent(SerialLink& link, Clock& clock, Log& log, tricks::TrickPlayer& player, engine::Walker& walker,
          const Estimator& estimator)
@@ -154,6 +158,7 @@ class Intent {
   void finish(bool reached, const char* why);
   void give_up(State st, const char* why);
   void mark(const char* line);
+  void pop_tried(const tricks::PlayResult& r);
 
   SerialLink& link_;
   Clock& clock_;
@@ -174,7 +179,10 @@ class Intent {
   engine::PostureMove posture_;     // the engine's move under way (Engine edges)
   planner::BodyModel model_;
   planner::real tempo_ = 1;
-  bool mirror_ = false;             // the move plays mirrored (a righting move from his left side)
+  bool mirror_ = false;             // the move plays mirrored (the get-up over his left side)
+  engine::Pop pop_;                 // the get-up under way (Right edges)
+  engine::PopGoal pop_goal_;
+  engine::PopHistory pop_history_;  // ...and what the tries before it did
   bool righting_ = false;
   int rightings_ = 0;               // righting moves this intent
   bool move_started_ = false;       // the trick player took the move

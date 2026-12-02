@@ -634,9 +634,14 @@ what it replaces.
    face wash, standing).** The kept tricks (item 11) rewritten as tasks with
    a tempo; the keyframe library goes. Floor try: A5 twice, A1 (rear up as
    "nose up to N degrees").
-5. **Closed-loop getting up.** The policy of part two; the righting
-   experiment goes. Floor try: B1 from each side and the back, then the
-   same as a goal the engine sets itself after a fall.
+5. **Closed-loop getting up (begun 2026-12-01: the pop, `engine/pop.h`).**
+   The old firmware's rc made from the model each try: a throw over one
+   side at the servos' full speed, the catch onto his feet held back until
+   the IMU says he is over his side (the trick player's gates), up to three
+   different tries (the other side, more wind-up), then limp. It replaced
+   the quasi-static righting moves. Floor try: B1 from each side and the
+   back on a blanket (docs/righting.md); then the same as a goal the
+   engine sets itself after a fall.
 6. **Live adaptation.** The observer's offsets feed the engine within
    bounds; slope lean; a changed step after a push. Floor try: item 13
    again, before and after.
@@ -670,7 +675,8 @@ wishes smoothly enough to look cat-like, or need the tempo kept low.
 
 1. **rc, the board's built-in get-up, is deleted at step 1.** Until step 5
    brings the new get-up he does not get up by himself; B1 runs the
-   righting experiment's moves through the new stream.
+   righting experiment (since 2026-12-01 the engine's get-up, step 5)
+   through the new stream.
 2. **The balance correction stays on the board, "for sure".** The board is
    an independent layer: it assumes the poses it is given, corrects error
    by itself and reports what it corrected as a data stream the mind plans

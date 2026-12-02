@@ -11501,22 +11501,22 @@ s 4160000 36 0 37 29 -4 2 1 -> 0 2 98 1720000 -1 -8
 s 4200000 40 4 -1 -27 21 2 1 -> 0 2 99 1720000 3 -4
 s 4240000 38 3 -29 -19 4 2 1 -> 0 2 99 1720000 1 -5
 s 4280000 40 4 4 -16 -9 2 1 -> 0 2 99 1720000 3 -4
-edge 0 2 3 1 0 - 0
-edge 1 2 4 1 0 - 0
-edge 2 3 2 1 0 - 0
-edge 3 3 4 1 0 - 0
-edge 4 4 2 1 0 - 0
-edge 5 4 3 1 0 - 0
-edge 6 5 2 3 0 - 0
-edge 7 6 2 3 0 - 0
-edge 8 7 2 3 0 - 0
-edge 9 8 2 3 0 - 0
-edge 10 6 4 4 0 intent_righting_side 0
-edge 11 5 4 4 0 intent_righting_side 1
-edge 12 7 6 4 0 intent_righting_back 0
-edge 13 0 2 2 3 - 0
-edge 14 0 3 2 2 - 0
-edge 15 0 4 2 1 - 0
+edge 0 2 3 1 0
+edge 1 2 4 1 0
+edge 2 3 2 1 0
+edge 3 3 4 1 0
+edge 4 4 2 1 0
+edge 5 4 3 1 0
+edge 6 5 2 3 0
+edge 7 6 2 3 0
+edge 8 7 2 3 0
+edge 9 8 2 3 0
+edge 10 6 2 4 0
+edge 11 5 2 4 0
+edge 12 7 2 4 0
+edge 13 0 2 2 3
+edge 14 0 3 2 2
+edge 15 0 4 2 1
 next 0 13 14 15
 next 1 -1 -1 -1
 next 2 -1 0 1
@@ -11535,5 +11535,3 @@ nextr 5 11 11 11
 nextr 6 10 10 10
 nextr 7 12 12 12
 nextr 8 -1 -1 -1
-move intent_righting_side 24010 187 141
-move intent_righting_back 44047 163 133

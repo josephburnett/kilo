@@ -19,6 +19,11 @@
 //    that close, and the ones after it, wait the difference). Each
 //    key goes out once the one before it is within KILO_POSE_LOOKAHEAD_TICKS
 //    of the body's tick, so the body always holds the next one.
+//    A trick with gates (model.h TrickGate: the get-up's closed loop) holds
+//    the keys after a gated frame back until its condition holds or its
+//    max_ticks pass (the body holds the frame's pose meanwhile: a stream of
+//    joint angles that runs out is held); the next frame's move then starts
+//    at once, and every key after it is that much later.
 // 3. When the body's TELEMETRY tick reaches the last key it is done: the
 //    trick's end posture as a SET_POSTURE goal over XFADE_TICKS (that ends
 //    the stream: the body takes the posture from where the trick left the
@@ -75,6 +80,12 @@ struct PlayResult {
   uint32_t expected_ticks;
   const char* error;     // Failed: why
   const char* guard;     // the mind stopped it: which guard and why (null: it did not)
+  // A trick with gates (model.h TrickGate): how each opened and how long it held the trick back, and the
+  // roll on the way (roll_to_go_a16, mirrored with the trick): at the first TELEMETRY and the least since.
+  uint8_t gate_how[kMaxGates];
+  uint16_t gate_wait_ms[kMaxGates];
+  int32_t to_go_start_a16;
+  int32_t to_go_best_a16;
 };
 
 class TrickPlayer {
@@ -154,6 +165,18 @@ class TrickPlayer {
   uint8_t reason_ = kDone;
 
   GuardWatch watch_;
+  // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
+  bool gate_blocks(const TrickKey& k, int64_t cur);
+  void gate_feed(const kilo_telemetry_t& t);
+  uint8_t gate_ = 0;         // the next gate
+  int64_t shift_ = 0;        // ticks the keys after the gates opened late are pushed back
+  int64_t wait_from_ = -1;   // the body tick its frame's last key was reached (-1: not yet)
+  uint8_t last_frame_ = 0;   // the frame of the last key sent
+  bool met_ = false;         // its condition held (kGateRollPast: latched)
+  bool stalled_ = false;
+  uint8_t still_n_ = 0;      // TELEMETRY readings in a row with every rate (kGateRollPast: the roll's) still
+  bool have_to_go_ = false;
+  uint32_t seen_gate_telemetry_ = 0;
   uint32_t seen_telemetry_ = 0;
   bool stream_seen_ = false;  // TELEMETRY mode STREAM since the first key
 

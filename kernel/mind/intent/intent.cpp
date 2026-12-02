@@ -58,6 +58,7 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   reached_ = false;
   if (!active()) {
     steps_ = fails_ = rightings_ = 0;
+    pop_history_ = engine::PopHistory();
     asked_at_ = now;
     known_play_ = player_.result().play;
     // a posture takes the legs from the stream: end a walk first, so no POSE restarts the stream under the move
@@ -173,21 +174,30 @@ void Intent::wait_reflex(State st, uint64_t now) {
 
 void Intent::start_edge(const Edge& e, State st, uint64_t now) {
   switch (e.kind) {
-    case EdgeKind::Right:
+    case EdgeKind::Right: {
       if (rightings_ >= kMaxRightings) {
-        give_up(st, "the righting moves did not right him");
+        give_up(st, "the get-up did not right him");
+        return;
+      }
+      // the engine's get-up for this try: which side and how hard, from where he lies and the tries before
+      const BodyState& b = link_.state();
+      int16_t roll = b.has_telemetry ? b.telemetry.roll : 0;
+      pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_);
+      if (!pop_.build(model_, pop_goal_)) {
+        give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
         return;
       }
       rightings_++;
       n_.rightings++;
       from_ = st;
       to_ = e.to;
-      move_ = e.move;
-      mirror_ = e.mirror;
+      move_ = &pop_.trick();
+      mirror_ = pop_.mirror();
       move_started_ = false;
       steps_++;
       enter(Phase::Move, now);
       return;  // poll() starts it once the trick player is free
+    }
     case EdgeKind::Engine: {
       engine::PostureGoal pg;
       pg.posture = posture_of(e.to);
@@ -235,6 +245,26 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
 
 void Intent::warm() {
   if (phase_ != Phase::Plan) posture_.warm(model_, engine::slice_left());
+}
+
+// A try of the get-up has ended: what it did, for the log and the next try's plan (engine::pop_plan).
+void Intent::pop_tried(const tricks::PlayResult& r) {
+  int i = pop_history_.n;
+  if (i < engine::kPopTries) {
+    pop_history_.left[i] = mirror_;
+    pop_history_.best_a16[i] = r.to_go_best_a16;
+    pop_history_.n = i + 1;
+  }
+  // degrees short of upright, going round through the throwing side: 180 on his back, 90 on that side
+  int from = (int)(r.to_go_start_a16 / 16), best = (int)(r.to_go_best_a16 / 16);
+  logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %d deg to go at the start, %d at best; catch %s +%u ms",
+       rightings_, mirror_ ? "left" : "right", from, best, tricks::gate_how_name(r.gate_how[1]),
+       (unsigned)r.gate_wait_ms[1]);
+  char l[120];
+  format(l, sizeof l, "intent pop try=%d side=%s windup=%d from=%d best=%d still=%s catch=%s catch_ms=%u", rightings_,
+         mirror_ ? "left" : "right", planner::round_i(pop_goal_.windup * 100), from, best,
+         tricks::gate_how_name(r.gate_how[0]), tricks::gate_how_name(r.gate_how[1]), (unsigned)r.gate_wait_ms[1]);
+  mark(l);
 }
 
 void Intent::decide(State st, uint64_t now) {
@@ -319,9 +349,11 @@ void Intent::poll() {
         known_play_ = play_;
         n_.moves++;
         if (fallen(from_))
-          logf(log_, LogLevel::Info, "intent: step %d: %s -> %s by the righting move %s%s (try %d of %d; the experiment)",
-               steps_, state_name(from_), state_name(to_), move_->name, mirror_ ? " mirrored" : "", rightings_,
-               kMaxRightings);
+          logf(log_, LogLevel::Info,
+               "intent: step %d: %s -> %s by the get-up: a throw over his %s side, wind-up %d%% (try %d of %d; the "
+               "experiment)",
+               steps_, state_name(from_), state_name(to_), mirror_ ? "left" : "right",
+               planner::round_i(pop_goal_.windup * 100), rightings_, kMaxRightings);
         else
           logf(log_, LogLevel::Info,
                "intent: step %d: %s -> %s by the engine's move (%s; tempo %d%%; the weight %d mm inside at "
@@ -337,6 +369,7 @@ void Intent::poll() {
       if (player_.busy()) return;
       const tricks::PlayResult& r = player_.result();
       bool done = r.play == play_ && r.state == tricks::PlayState::Done && r.reason == tricks::kDone;
+      if (fallen(from_) && r.play == play_) pop_tried(r);
       if (done) {
         // the body is in the move's end posture: latch it, so nothing else pulls him out of it
         latch(move_->end_posture, to_ == goal_ && balance_);
