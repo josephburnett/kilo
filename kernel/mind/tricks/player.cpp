@@ -267,10 +267,10 @@ void TrickPlayer::finish() {
   if (result_.has_worst) {
     const GuardWatch::Worst& w = result_.worst;
     char a[12], b[12], c[12], d[12], e[12];
-    format(off, sizeof off, "; off the model at most %s deg at %u.%02u s, frame %u (roll %s, model %s; nose up %s, model %s)%s",
-           fmt_a16(a, w.d), (unsigned)(w.at_ms / 1000u), (unsigned)(w.at_ms / 10u % 100u), (unsigned)w.frame,
-           fmt_a16(b, w.roll), fmt_a16(c, w.roll_model), fmt_a16(d, w.nose), fmt_a16(e, w.nose_model),
-           result_.off_balance ? ": OFF BALANCE" : "");
+    format(off, sizeof off, ";%s off the model at most %s deg at %u.%02u s (roll %s/%s, nose up %s/%s)",
+           result_.off_balance ? " OFF BALANCE," : "", fmt_a16(a, w.d), (unsigned)(w.at_ms / 1000u),
+           (unsigned)(w.at_ms / 10u % 100u), fmt_a16(b, w.roll), fmt_a16(c, w.roll_model), fmt_a16(d, w.nose),
+           fmt_a16(e, w.nose_model));
   } else if (!result_.predicted && !(trick_->flags & kTrickFallOk)) {
     format(off, sizeof off, "; not watched (no prediction)");
   }

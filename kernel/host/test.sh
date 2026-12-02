@@ -948,6 +948,7 @@ F="127.0.0.1:$FPORT"
 sleep 1
 ctl ir 0x02                   # B6: stand
 sleep 1
+ctl att 0 0                   # the IMU level, scripted (not following the model: kilo.vbody.core)
 ctl ir 0x42                   # A1: the rear-up (the engine's; the virtual body stays level: off the path)
 for _ in $(seq 1 120); do grep -q "trick rear_up: STOPPED after" "$OUT/host_flight.log" && break; sleep 0.25; done
 expect "$OUT/host_flight.log" "trick rear_up: off the path in [a-z_0-9]+: nose up 0.0 deg, the model [0-9.]+ \(band 10.0\): stopping" \
@@ -978,7 +979,7 @@ KPY -m kilo.cli --host "$F" metrics | tee "$OUT/flight_metrics.txt"
 expect "$OUT/flight_metrics.txt" "^[a-z_]+: " "kilo metrics: group lines"
 KPY -m kilo.cli log --host "$F" --no-follow --save "$REC/logs" > "$OUT/flight_log.txt"
 expect "$OUT/flight_log.txt" "I remote A1 \(0x42, rear up\)" "kilo log --host: the session's key in the history"
-expect "$OUT/flight_log.txt" "I trick rear_up: STOPPED after" "kilo log --host: the trick's end in the history"
+expect "$OUT/flight_log.txt" "W trick rear_up: STOPPED after .*; OFF BALANCE" "kilo log --host: the trick's end in the history (a warning: off the model)"
 ls "$REC"/logs/kilo-*.log > /dev/null || { echo "FAILED: kilo log --save wrote nothing"; exit 1; }
 KPY -m kilo.cli --host "$F" record save on | tee "$OUT/flight_save.txt"
 KPY -m kilo.cli --host "$F" record save now > /dev/null

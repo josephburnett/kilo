@@ -186,6 +186,12 @@ class CoreBody:
         self._port: FdTransport | None = None  # pty mode
         self._running = True
         self._rt: threading.Thread | None = None
+        # real time only (start_realtime): while a stream of joint angles plays (a trick: TELEMETRY support 0)
+        # the IMU reports the attitude the mind's model predicts (TELEMETRY ref_*), a tick later: a body that
+        # does what the model says (the harness has no physics); off once something scripts the attitude
+        self.follow_model = False
+        self._follow: tuple[float, float] | None = None
+        self._following = False
         # Boot time: from a reset to the HELLO the body is busy (the DMP init);
         # what it sends is held and what the mind sends waits in the UART ring.
         self.boot_s = boot_s
@@ -269,6 +275,12 @@ class CoreBody:
             except ValueError:
                 name, msg = str(f.type), f.payload
             self.sent.append((now, name, msg))
+            if self.follow_model and name == "TELEMETRY":
+                streaming = bool(msg.flags & P.TelemetryFlags.STREAM) and msg.support == 0
+                if streaming:
+                    self._follow = (msg.ref_pitch / 16, msg.ref_roll / 16)
+                elif self._following:
+                    self._follow = (0.0, 0.0)  # the stream is over: level again, as before
         if self._port is not None:
             self._port.write(data)
         else:
@@ -364,6 +376,8 @@ class CoreBody:
                             if w[:1] == ["ir"]:
                                 self.ir_key(int(w[1], 0), repeat=w[2:3] == ["repeat"])
                             elif w[:1] == ["att"]:
+                                self.follow_model = False  # the test scripts the attitude from here on
+                                self._follow = None
                                 self.set_attitude(*(float(x) for x in w[1:6]))
                             elif w[:1] == ["batt"]:
                                 self.set_battery(None if w[1] == "none" else float(w[1]))
@@ -430,8 +444,11 @@ class CoreBody:
                 raise RuntimeError("link reader did not drain")
             time.sleep(0.0002)
 
-    def start_realtime(self) -> "CoreBody":
-        """Tick every 20 ms of wall time in a thread (the clock should be time.monotonic)."""
+    def start_realtime(self, follow_model: bool = True) -> "CoreBody":
+        """Tick every 20 ms of wall time in a thread (the clock should be time.monotonic). follow_model: the
+        IMU follows the mind's prediction while a trick plays (above)."""
+        self.follow_model = follow_model
+
         def run() -> None:
             nxt = time.monotonic()
             while self._running:
@@ -446,6 +463,11 @@ class CoreBody:
                         if self._booting():
                             continue
                         self._forward_rx()
+                        if self._follow is not None:
+                            f, self._follow = self._follow, None
+                            self._following = f != (0.0, 0.0)
+                            v = [round(x * 16) for x in f]
+                            self._cmd(f"att {v[0]} {v[1]} 0 0 0")
                         self._cmd("tick 1")
                 except (RuntimeError, ValueError, OSError):
                     return

@@ -364,8 +364,9 @@ Now:
    and the move stops: the trick's end posture over its stop time (for the
    random mode's tricks the posture he started in; the rear-up: its planned
    way down). Every trick's end line says how far off
-   the model it got at most (`...; off the model at most 2.3 deg at 1.40 s,
-   frame 3 (roll ..., model ...; nose up ..., model ...)`), and the
+   the model it got at most (`...; off the model at most 2.3 deg at 1.40 s
+   (roll -1.0/0.5, nose up 3.1/2.3)`: measured/model; `; OFF BALANCE, ...`
+   and a warning when the watch stopped it), and the
    session's `tricks:` line counts `off_balance=N` with the tricks' names.
    Every trick is now a run of the flight recorder (the random mode's were
    left out), with a `model` mark (the prediction) and a `watch` mark (what
