@@ -27,6 +27,9 @@ small).
 
     kilo model score [FILES] [--set NAME=VALUE ...]   the score of the model (or of the model so changed)
     kilo model score --fit PARAM,PARAM,...            find the numbers that predict best, and score them
+    kilo model score --tricks                         the trick runs too (load_segments(tricks=True): each POSE
+                                                      the mind sent, every leg as joint angles, with the attitude
+                                                      the model predicted there)
 
 Recordings are read from ~/kilo-logs (recursively) unless given; the same
 boot is in several files, and each block of it is used once.
@@ -113,6 +116,9 @@ class Segment:
     meas: np.ndarray = None   # (n, 2) pitch, roll read; NaN where none or not GAIT
     corr: np.ndarray = None   # (n, 2) the body's corrections, held between readings
     plan: np.ndarray = None   # (n, 2) the attitude the FEET predicted (the planner's rigid model)
+    # a trick run (load_segments(tricks=True)): the POSE keys as sent, every leg as joint angles, each with the
+    # attitude the engine predicted there (kilo.vbody.pose.Key); empty for a walk, whose feet are `feet`
+    keys: dict = field(default_factory=dict)
 
     @property
     def n(self) -> int:
@@ -127,16 +133,20 @@ class Segment:
         k0, k1 = self.k0 + i0, self.k0 + i1
         s = Segment(f"{self.name} [{i0}:{i1}]", self.boot, self.run, self.what, k0,
                     {k: f for k, f in self.feet.items() if k0 <= k < k1}, self.meas[i0:i1].copy(),
-                    self.corr[i0:i1].copy())
+                    self.corr[i0:i1].copy(), keys={k: v for k, v in self.keys.items() if k0 <= k < k1})
         s.plan = _plan_of(s)
         return s
 
     def to_json(self) -> dict:
-        return {"name": self.name, "boot": self.boot, "run": self.run, "what": self.what, "k0": self.k0,
-                "feet": [[f.tick - self.k0, *f.x_mm, *f.z_mm, f.pitch, f.roll, f.support] for f in self.feet.values()],
-                # TELEMETRY's own units (1/16 deg), so the file is small and exact; null: no reading
-                "meas16": [[None if not np.isfinite(v) else int(round(v * A16)) for v in r] for r in self.meas],
-                "corr16": np.round(self.corr * A16).astype(int).tolist()}
+        d = {"name": self.name, "boot": self.boot, "run": self.run, "what": self.what, "k0": self.k0,
+             "feet": [[f.tick - self.k0, *f.x_mm, *f.z_mm, f.pitch, f.roll, f.support] for f in self.feet.values()],
+             # TELEMETRY's own units (1/16 deg), so the file is small and exact; null: no reading
+             "meas16": [[None if not np.isfinite(v) else int(round(v * A16)) for v in r] for r in self.meas],
+             "corr16": np.round(self.corr * A16).astype(int).tolist()}
+        if self.keys:  # a trick's joint-angle keys: tick, flags, support, a[4], b[4], head[3], pitch, roll
+            d["keys"] = [[k.tick - self.k0, k.flags, k.support, *k.a, *k.b, *k.head, k.pitch, k.roll]
+                         for k in self.keys.values()]
+        return d
 
     @classmethod
     def from_json(cls, d: dict) -> "Segment":
@@ -147,20 +157,31 @@ class Segment:
             feet[t] = Feet(t, tuple(r[1:5]), tuple(r[5:9]), int(r[9]), int(r[10]), int(r[11]))
         meas = np.array([[np.nan if v is None else v / A16 for v in r] for r in d["meas16"]], float).reshape(-1, 2)
         corr = np.array(d["corr16"], float).reshape(-1, 2) / A16
-        s = cls(d["name"], int(d["boot"]), int(d["run"]), d["what"], k0, feet, meas, corr)
+        keys = {}
+        if d.get("keys"):
+            from kilo.vbody.pose import Key
+            for r in d["keys"]:
+                t = k0 + int(r[0])
+                keys[t] = Key(t, int(r[1]), int(r[2]), list(r[3:7]), list(r[7:11]), list(r[11:14]), float(r[14]),
+                              float(r[15]))
+        s = cls(d["name"], int(d["boot"]), int(d["run"]), d["what"], k0, feet, meas, corr, keys=keys)
         s.plan = _plan_of(s)
         return s
 
 
 def _plan_of(s: Segment) -> np.ndarray:
+    """The attitude the mind predicted, tick by tick: the last FEET's (a walk) or POSE key's (a trick)."""
     plan = np.full((s.n, 2), np.nan)
     last = None
     for i in range(s.n):
         f = s.feet.get(s.k0 + i)
         if f is not None:
-            last = f
+            last = (f.pitch / A16, f.roll / A16)
+        k = s.keys.get(s.k0 + i)
+        if k is not None:
+            last = (k.pitch, k.roll)
         if last is not None:
-            plan[i] = (last.pitch / A16, last.roll / A16)
+            plan[i] = last
     return plan
 
 
@@ -175,15 +196,33 @@ def _patterns(marks) -> str:
     return "+".join(out) or "?"
 
 
-def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50) -> list[Segment]:
+def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool = False) -> list[Segment]:
+    """The streamed runs of a boot as segments: the walks and the self-measurement (four feet a tick); with
+    tricks, the trick runs too (a POSE per keyframe, every leg as joint angles: the original firmware's tricks,
+    the rear-up), each with the attitude the engine predicted at its keys."""
+    from kilo.vbody.pose import key_of
     out = []
     for run in s.runs:
+        is_trick = run.kind == "trick"
+        if is_trick and not tricks:
+            continue
         lo, hi = flight.span_of(s, run)
         feet: dict[int, Feet] = {}
+        keys: dict[int, Any] = {}
         tel: dict[int, Any] = {}
         last = None
         for f in s.frames:
             if f.msg is None or not lo <= f.t_us <= hi:
+                continue
+            if is_trick:
+                if f.direction == "tx" and isinstance(f.msg, P.Pose) and (f.msg.flags & 0xF) == 0xF:
+                    last = f.msg.tick if last is None else last
+                    k = W._unwrap(f.msg.tick, last)
+                    keys[k] = key_of(f.msg, k)  # the last one sent for a tick plays
+                elif f.direction == "rx" and isinstance(f.msg, P.Telemetry):
+                    last = f.msg.tick if last is None else last
+                    last = W._unwrap(f.msg.tick, last)
+                    tel[last] = f.msg
                 continue
             fm = proto2.feet_of(f.msg) if f.direction == "tx" else None
             if fm is not None and None not in fm[0]:  # a tick of a walk (FEET, or POSE with four feet)
@@ -196,9 +235,14 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50) -> list[Segmen
                 last = W._unwrap(f.msg.tick, last)
                 tel[last] = f.msg
         gait = [k for k, t in tel.items() if t.mode == P.Mode.STREAM]
-        if not feet or len([k for k in gait if k in feet]) < min_ticks:
+        if is_trick:
+            if not keys or not gait or len([k for k in gait if k >= min(keys)]) < min_ticks:
+                continue
+            k0, k1 = min(min(keys), min(gait)), max(gait)  # from the play's first tick: the first move too
+        elif not feet or len([k for k in gait if k in feet]) < min_ticks:
             continue
-        k0, k1 = min(feet), max(gait)
+        else:
+            k0, k1 = min(feet), max(gait)
         n = k1 - k0 + 1
         meas = np.full((n, 2), np.nan)
         corr = np.zeros((n, 2))
@@ -213,15 +257,20 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50) -> list[Segmen
         begin = run.begin_us if run.begin_us is not None else lo
         end = run.end_us if run.end_us is not None else hi
         marks = [m for m in s.marks if begin <= m.t_us <= end]
-        what = "measure" if any(m.word == "measure" for m in marks) else _patterns(marks)
-        seg = Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, feet, meas, corr)
+        if is_trick:
+            name = next((m.fields.get("trick") for m in marks if m.word == "trick" and m.fields.get("trick")), "?")
+            what = f"trick:{name}"
+        else:
+            what = "measure" if any(m.word == "measure" for m in marks) else _patterns(marks)
+        seg = Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, feet, meas, corr, keys=keys)
         seg.plan = _plan_of(seg)
         out.append(seg)
     return out
 
 
-def load_segments(paths=None) -> list[Segment]:
-    """Every segment of the recordings (default: ~/kilo-logs), or of JSON files written by ``save_segments``."""
+def load_segments(paths=None, tricks: bool = False) -> list[Segment]:
+    """Every segment of the recordings (default: ~/kilo-logs), or of JSON files written by ``save_segments``;
+    with tricks, the trick runs of the recordings too (segments_of)."""
     paths = list(paths) if paths else default_files()
     js = [p for p in paths if str(p).endswith(".json")]
     out = []
@@ -231,7 +280,7 @@ def load_segments(paths=None) -> list[Segment]:
     rec = [p for p in paths if not str(p).endswith(".json")]
     if rec:
         for boot, s in boots(rec).items():
-            out += segments_of(boot, s)
+            out += segments_of(boot, s, tricks=tricks)
     return [s for s in out if s.boot not in EXCLUDE_BOOTS]
 
 
@@ -276,8 +325,15 @@ def replay(seg: Segment, model: BodyModel, judge: Judge = Judge()) -> np.ndarray
     g._balance = lambda *a, **k: g.corr.__setitem__(slice(None), rec)
     out = np.empty((seg.n, 2))
     ph = g.physics
+    # a trick's keys go to the player as the mind sends them: each once the one before it is due (the first at
+    # the start), so the player moves toward it from where the joints are, arriving on its tick
+    tkeys = [seg.keys[t] for t in sorted(seg.keys)]
+    nk = 0
     for i in range(seg.n):
         k = seg.k0 + i
+        while nk < len(tkeys) and (nk == 0 or tkeys[nk - 1].tick <= k):
+            g.queue.append(tkeys[nk].copy())
+            nk += 1
         f = seg.feet.get(k)
         if f is not None:
             g.queue.append(Key(k, 0, f.support, list(f.x_mm), list(f.z_mm), pitch=f.pitch / 16.0, roll=f.roll / 16.0))

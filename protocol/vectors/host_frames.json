@@ -1205,6 +1205,20 @@
    "payload": "00072256d451000068697373",
    "wire": "10008d1f00072256d451000068697373a37d",
    "note": "hiss, 0.95 s"
+  },
+  {
+   "name": "trick",
+   "msg": "TRICK",
+   "type": 92,
+   "dir": "client_to_mind",
+   "kind": "command",
+   "seq": 32,
+   "fields": {
+    "name": "707573685f7570"
+   },
+   "payload": "707573685f7570",
+   "wire": "0b005c20707573685f7570508c",
+   "note": "push-ups (the model calls them risky: only from here)"
   }
  ],
  "errors": [

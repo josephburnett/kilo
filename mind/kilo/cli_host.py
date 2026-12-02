@@ -16,6 +16,7 @@ today, and so what works here:
     kilo update --host IP [--image PATH] [--force] [--wait S]   write a new kernel onto the mind's SD card;
                                                    it reboots into it, and this waits for it to come back
     kilo guard [on|off|status] --host IP [--json]  the distance guard (docs/distance-guard.md)
+    kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too (docs/tricks.md)
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound,
                                                    docs/sound.md)
     kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal,
@@ -152,6 +153,20 @@ def cmd_guard(args: argparse.Namespace, hl: HostLink) -> int:
         print(json.dumps(guard_dict(g), indent=2))
     else:
         print("\n".join(guard_lines(g)))
+    return EXIT_OK
+
+
+def cmd_trick(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo trick NAME --host IP`: TRICK, the original firmware's tricks (docs/tricks.md)."""
+    name = args.name.strip()
+    if not 1 <= len(name.encode()) <= P.HostTrick.MAX_LEN:
+        print(f"kilo trick: {name!r}: a trick's name is 1 to {P.HostTrick.MAX_LEN} characters", file=sys.stderr)
+        return EXIT_ERR
+    hl.trick(name)
+    print(f"asked Kilo for the trick {name} (if a trick was playing, this stops it instead).\n"
+          f"He makes it from the model first, then plays it; what happened is in the log "
+          f"(kilo log --host {args.host}) and in the recordings: kilo runs --host {args.host} --fetch last, "
+          f"then kilo log trick FILE")
     return EXIT_OK
 
 
@@ -566,6 +581,7 @@ def _prepare_flash(args: argparse.Namespace) -> int | None:
 
 HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
                  "flash": cmd_flash, "reboot": cmd_reboot, "update": cmd_update, "guard": cmd_guard,
+                 "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
                  "cal": lambda args, hl: __import__("kilo.cli_cal").cli_cal.cmd_cal_host(args, hl),
                  "measure": lambda args, hl: __import__("kilo.cli_measure").cli_measure.cmd_host(args, hl)}

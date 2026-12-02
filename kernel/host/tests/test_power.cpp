@@ -47,7 +47,7 @@ struct FakeHw final : power::Hardware {
   }
 };
 
-constexpr uint8_t kA7 = 0xA2, kB6 = 0x02, kA4 = 0x68, kC1 = 0x52, kC7 = 0xE2, kB2 = 0x38;
+constexpr uint8_t kA7 = 0xA2, kB6 = 0x02, kA4 = 0x68, kC1 = 0x52, kC7 = 0xE2;
 
 MindConfig sleep_cfg() {
   MindConfig c = MindRig::remote_cfg();
@@ -233,14 +233,6 @@ void test_wake_by_key() {
     CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_REST);
     r.run_ms(31000);
     CHECK(r.state() == State::Asleep && r.posture_goal() == KILO_POSTURE_LIMP);
-  }
-  {  // B2 (the meow: it moves nothing, like a row-1 key): wakes the Pi only
-    Rig r(sleep_cfg());
-    r.start();
-    r.key(kA7);
-    r.run_ms(31000);
-    r.key(kB2);
-    CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_LIMP);
   }
 }
 

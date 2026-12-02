@@ -35,7 +35,8 @@ every move, sampled every 2 degrees of the largest joint change, the rigid quasi
 mass over its support, and never topples by more than DROP_MAX_MM at once (a rock onto another
 foot, as the alive layer's own sitting moves are allowed). A lean on three feet (the pee: 16 deg of
 roll, the centre of mass 15 mm inside them) is the trick, not a fault. What the model cannot see:
-inertia, the legs' give, a foot sliding. The tricks left out are in DROPPED, with why. Along the
+inertia, the legs' give, a foot sliding. (The original's other tricks are the movement engine's, made from
+its own file: kernel/mind/engine/skill.h, docs/tricks.md.) Along the
 same samples the head (the righting model's estimate, kilo.tricks.righting.Lying) must stay
 HEAD_CLEAR_MM from the front legs, with a positive pan turning the nose either way (not known).
 
@@ -60,23 +61,14 @@ import numpy as np
 from . import legacy
 from . import sagittal as S
 from . import stance as T
-from .library import FIRST_VERSION, LIBRARY_DIR, path_for
+from .library import LIBRARY_DIR, path_for
 from .model import CANONICAL, JOINT_IDS, JOINT_LIMITS, JOINT_NAMES, Easing, Keyframe, Posture, Trick
 from .righting import Lying
 
 # The tricks of the random mode, by their library name, in the order the personality lists them.
 SET = ("stretch", "wash_face", "pee", "sniff", "check_around")
-# Original tricks looked at and left out (name: why), for the docs and the tests.
-DROPPED = {
-    "butt_up": ("its front shoulders ask for 90 deg; the limit is 80 and the left one's servo stops at 62, "
-                "so the model has him on three feet, rolled 18 deg, the right belly 8 mm off the floor; "
-                "the stretch is the same front-low, rear-high move without that"),
-    "scratch": ("lifting the hind leg tips him 7.7 mm onto a foot at once on Kilo as recorded (the right "
-                "hind shoulder stops at -57 deg), over the 6 mm a sitting move may; 5.9 mm with that "
-                "shoulder recalibrated"),
-    "hi": "a wave, not a cat's idle move; the greet behaviour plays it",
-    "push_up": "not a cat's move; the model puts his right belly on the floor (34 deg of roll)",
-}
+# Their tokens in legacy/InstinctNybble.h.
+TOKENS = {"stretch": "str", "wash_face": "wsf", "pee": "pee", "sniff": "snf", "check_around": "ck"}
 BASES = ("sit", "stand")
 # Variants the movement engine makes instead of the library (docs/movement-engine.md, step 4):
 # standing, the face wash is a front paw lifted on three feet (kernel/mind/engine/paw.h); the stretch,
@@ -171,7 +163,7 @@ def _with_head(f: Keyframe, head) -> Keyframe:
 
 
 def build(trick: str, base: str) -> Trick:
-    skill = _SKILLS[FIRST_VERSION[trick]]
+    skill = _SKILLS[TOKENS[trick]]
     via = VIA.get((trick, base))
     frames: list[Keyframe] = []
     notes = [f"the random mode's {trick} (legacy `{skill.name}`) from {base.upper()} back to {base.upper()}: "

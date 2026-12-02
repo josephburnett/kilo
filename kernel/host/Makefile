@@ -72,6 +72,8 @@ TESTS += test_signal
 TESTS += test_measure
 # The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
 TESTS += test_intent
+# The original firmware's skills as engine moves (engine/skill.h): the conversion, the prediction, the keys, a play each.
+TESTS += test_skills
 
 .PHONY: all check bench freestanding clean
 all: $(B)/kilo-mind-host $(B)/walk-demo $(B)/engine-judge

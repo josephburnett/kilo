@@ -1572,6 +1572,7 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_GUARD_STATUS = 0x8A,
     KILO_HOST_MSG_SOUND = 0x5A,
     KILO_HOST_MSG_SOUND_LIST = 0x5B,
+    KILO_HOST_MSG_TRICK = 0x5C,
     KILO_HOST_MSG_CAL_STATUS = 0x8B,
     KILO_HOST_MSG_SOUND_STATUS = 0x8C,
     KILO_HOST_MSG_SOUND_INFO = 0x8D,
@@ -2101,6 +2102,15 @@ typedef struct KILO_PACKED kilo_host_sound_list_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_sound_list_t) == 1, kilo_sa_host_sound_list_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_sound_list_t, index) == 0, kilo_sa_host_sound_list_index);
 
+/* host 0x5C TRICK: command. One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client. */
+#define KILO_HOST_TRICK_MIN_LEN 1u
+#define KILO_HOST_TRICK_MAX_LEN 15u
+typedef struct KILO_PACKED kilo_host_trick_s {
+    uint8_t name[15]; /* Kilo's name or the original's token (ASCII, no null) */ /* 1..15 B, length implied */
+} kilo_host_trick_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_trick_t) == 15, kilo_sa_host_trick_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_trick_t, name) == 0, kilo_sa_host_trick_name);
+
 /* host 0x8B CAL_STATUS: event, reply to CAL. The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms. */
 #define KILO_HOST_CAL_STATUS_LEN 34u
 typedef struct KILO_PACKED kilo_host_cal_status_s {
@@ -2293,6 +2303,8 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return (len >= 2u && len <= 17u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_LIST:
         return len == 1u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_TRICK:
+        return (len >= 1u && len <= 15u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_CAL_STATUS:
         return len == 34u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_STATUS:
@@ -2338,6 +2350,7 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_CAL:
     case KILO_HOST_MSG_SOUND:
     case KILO_HOST_MSG_SOUND_LIST:
+    case KILO_HOST_MSG_TRICK:
         return KILO_KIND_COMMAND;
     case KILO_HOST_MSG_KEEPALIVE:
     case KILO_HOST_MSG_BRIDGE_TX:

@@ -20,6 +20,7 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo bench sd   the SD card's write times;   kilo metrics   the session's counters
     kilo power | FILE.krec   light sleep and the battery's trend (kilo.cli_power, docs/power.md)
     kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound, docs/sound.md)
+    kilo trick NAME              one of the original firmware's tricks, risky ones too (docs/tricks.md)
     kilo model show [--fit FILE] | apply FILE.fit.json [--dry-run]   the one body model (kilo.cli_model)
     kilo measure plan|fit FILE...|fetch|simulate   Kilo's self-measurement, C5 twice (kilo.cli_measure,
                                    docs/self-measurement.md)
@@ -45,6 +46,11 @@ from kilo import EXIT_ERR, EXIT_OK, __version__
 from kilo.protocol import kilo_protocol as P
 
 EXIT_USAGE = 2
+
+# The original firmware's tricks the mind plays (kernel/mind/engine/skill_table.cpp, docs/tricks.md): kilo trick NAME.
+TRICK_NAMES = ("angry", "boxing", "cheers", "check_around", "come_here", "dig", "high_five", "good_boy", "handstand",
+               "hug", "hi", "handshake", "hands_up", "kick", "nod", "play_dead", "push_up", "scratch", "sniff",
+               "table", "wave_head", "butt_up")
 
 
 # ---- argument parsing -------------------------------------------------------------
@@ -85,6 +91,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
 
     __import__("kilo.cli_sound").cli_sound.add_parser(sub)  # kilo sound (cli_sound.py)
+
+    s = sub.add_parser(
+        "trick", help="play one of the original firmware's tricks over --host, the risky ones too "
+                      "(docs/tricks.md); again while it plays: stop it",
+        description="Ask the mind to play one of the original Nybble firmware's tricks. The mind makes it from "
+                    "the body model and plays it as a remote key would: from its posture (stand or sit), "
+                    "through the original's poses and back. Only from here: the ones the model calls risky "
+                    "(he may end on his side or back). While a trick plays, any `kilo trick` stops it. What "
+                    "happened is in `kilo log --host IP` and in the recordings (`kilo runs --host IP --fetch "
+                    "last`, then `kilo log trick FILE`). Names: " + ", ".join(TRICK_NAMES) + "; or the "
+                    "original's short names (pu, hsk, ...).")
+    s.add_argument("name", help="the trick: " + " ".join(TRICK_NAMES))
 
     s = sub.add_parser("reboot", help="restart the mind: the body gets REST, then the Pi reboots "
                                       "(on the netboot card: the loader waits for the next kernel)")

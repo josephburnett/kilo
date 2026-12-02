@@ -2396,6 +2396,16 @@ fields = [
 ]
 
 [[host_messages]]
+name = "TRICK"
+id = 0x5C
+dir = "client_to_mind"
+kind = "command"
+doc = "One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."
+fields = [
+  { name = "name", type = "bytes", min = 1, max = 15, note = "Kilo's name or the original's token (ASCII, no null)" },
+]
+
+[[host_messages]]
 name = "CAL_STATUS"
 id = 0x8B
 dir = "mind_to_client"

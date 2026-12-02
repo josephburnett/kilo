@@ -34,8 +34,8 @@
 //            lying idle in REST -> Drowsy
 //   Drowsy   A7 stands: the servos go off once he lies still (above), and
 //            kSleepAfterUs of nothing happening are counted. Any activity
-//            restarts the count: a key that does nothing (rows 1-3, B2's
-//            meow, a held key's repeats, another remote's key, C7), a laptop
+//            restarts the count: a key that does nothing (C1, A1 when off,
+//            a held key's repeats, another remote's key, C7), a laptop
 //            connecting or sending a request, a
 //            client connected at all, the walker, a trick, the remote's own
 //            action (A7's planned stop), the behaviour runner, the body in

@@ -264,6 +264,13 @@ void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
   char a[12], b[12], c[12], d[12];
   const char* name = t.frame_names != nullptr ? t.frame_names[fr] : "";
   char e[12];
+  if (t.track_roll_a16 != nullptr) {  // (engine/skill.h) the roll's prediction too: the frame's, at its end
+    int16_t r = t.track_roll_a16[fr];
+    logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s (model %s)", t.name,
+         (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch), fmt_a16(b, pred),
+         fmt_a16(c, tm.roll), fmt_a16(e, mirror_ ? -r : r));
+    return;
+  }
   logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s, nose rising %s deg/s, tail trim %s",
        t.name, (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch),
        fmt_a16(b, pred), fmt_a16(c, tm.roll), fmt_a16(d, -tm.rate_pitch), fmt_a16(e, tail_trim_));
@@ -304,6 +311,10 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   }
   m.pitch = clamp480(t.exp_pitch * 16);
   m.roll = clamp480((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
+  if (t.track_a16 != nullptr && t.track_roll_a16 != nullptr) {  // the model's attitude at this frame (engine/skill.h)
+    m.pitch = clamp480(-t.track_a16[k.frame]);
+    m.roll = clamp480(mirror_ ? -t.track_roll_a16[k.frame] : t.track_roll_a16[k.frame]);
+  }
   m.support = 0;  // joint angles: no foot model (TELEMETRY support 0 while it plays)
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m)) return false;
   last_sent_ = tick;

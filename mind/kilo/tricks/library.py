@@ -22,15 +22,10 @@ FIRST_VERSION = {
     "stand": "up",
     "stretch": "str",
     "balance": "balance",
-    # social
-    "hi": "hi",
+    # social (the rest of the original's tricks are the movement engine's, made from its own file:
+    # kernel/mind/engine/skill.h, docs/tricks.md)
     "wash_face": "wsf",
-    "check_around": "ck",
-    "sniff": "snf",
-    "scratch": "scrh",
     "pee": "pee",
-    "push_up": "pu",
-    "butt_up": "buttUp",
 }
 LEGACY_ALIASES = {legacy: name for name, legacy in FIRST_VERSION.items()}
 

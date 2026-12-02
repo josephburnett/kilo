@@ -335,9 +335,9 @@ void test_stops() {
       {0xE2, "remote C7 (0xE2, freeze): frozen (measurement stopped: standing)", KILO_POSTURE_STAND},
       {0x68, "remote A4 (0x68, trot): measurement stopped: standing (only B6, A7 and C7 act after it)",
        KILO_POSTURE_STAND},
-      {0x18, "remote B3 (0x18, none): measurement stopped: standing (only B6, A7 and C7 act after it)",
+      {0x52, "remote C1 (0x52, none): measurement stopped: standing (only B6, A7 and C7 act after it)",
        KILO_POSTURE_STAND},  // a key that does nothing else stops it too
-      {0x38, "remote B2 (0x38, meow): measurement stopped: standing (only B6, A7 and C7 act after it)",
+      {0x38, "remote B2 (0x38, kick): measurement stopped: standing (only B6, A7 and C7 act after it)",
        KILO_POSTURE_STAND},
   };
   for (const Case& c : cases) {

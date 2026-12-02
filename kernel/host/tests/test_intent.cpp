@@ -585,7 +585,7 @@ void test_dropped_by_another_trick() {
   r.run_ms(300);
   CHECK(r.mind.intent().phase() == Phase::Reflex);
   const char* why = nullptr;
-  const tricks::Trick* hi = tricks::find_trick("hi");
+  const tricks::Trick* hi = tricks::find_trick("wash_face");
   CHECK(hi != nullptr && r.mind.player().start(*hi, false, tricks::kSpeedUnity, &why) != 0);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.log.has("intent: STANDING dropped (a trick started)"));
@@ -596,7 +596,7 @@ void test_dropped_by_another_trick() {
   r.mind.posture("stand", -1, "test");
   r.run_ms(200);
   CHECK(r.mind.intent().active());
-  r.run_ms(6000);
+  r.run_ms(9000);
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "ended %s",
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
 }

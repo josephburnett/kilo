@@ -84,9 +84,9 @@ sleeps began by lying idle.
 
 - **Any key** on the remote wakes the Pi. It is back to full speed at the
   next pass of its loop (within 10 ms). Then the key does what it always
-  does: B6 stands him up. Keys that do nothing (rows 1-3, a held key, C7)
+  does: B6 stands him up. Keys that do nothing (C1, a held key, C7)
   only wake the Pi; the servos stay off, A7 still holds, so 30 seconds
-  later he sleeps again. B2 (the meow) is one of those too: it wakes him,
+  later he sleeps again. Such a key wakes him,
   and the wake's signal is what you get: his eyes steady green again
   (and the mew, with a speaker: docs/sound.md).
 - A walk, a turn, a trick or the behaviour key (A4, B4, C4, A6, C6, A1,

@@ -106,6 +106,16 @@ class CalGate {
   ~CalGate() = default;
 };
 
+// Who plays one of the original firmware's tricks the laptop asks for (TRICK; the Mind: the remote's
+// laptop_trick(), engine/skill.h): null when asked, else why not ("no such trick", or busy).
+class TrickHook {
+ public:
+  virtual const char* laptop_trick(const char* name) = 0;
+
+ protected:
+  ~TrickHook() = default;
+};
+
 class HostServer final : public record::BenchSink {
  public:
   static constexpr uint32_t kMaxClients = KILO_HOST_MAX_CLIENTS;
@@ -174,6 +184,8 @@ class HostServer final : public record::BenchSink {
   void attach_guard(guard::DistanceGuard& g) { guard_ = &g; }
   // SOUND -> SOUND_STATUS, SOUND_LIST -> SOUND_INFO: Kilo's sounds (any client).
   void attach_sound(sound::SoundPlayer& s) { sound_ = &s; }
+  // TRICK -> RESULT: one of the original firmware's tricks (any client).
+  void attach_tricks(TrickHook& t) { tricks_ = &t; }
   // CAL's gate (the mind: no calibration change while a walk or trick runs).
   void attach_cal_gate(CalGate& g) { cal_gate_ = &g; }
   // Right after link.poll(), before anyone else uses the command slot: a
@@ -379,6 +391,7 @@ class HostServer final : public record::BenchSink {
   record::MetricsSource* metrics_ = nullptr;
   guard::DistanceGuard* guard_ = nullptr;
   sound::SoundPlayer* sound_ = nullptr;
+  TrickHook* tricks_ = nullptr;
   int32_t bench_client_ = -1;
 
   // The CAL in flight (one at a time).

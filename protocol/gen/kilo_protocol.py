@@ -3071,6 +3071,7 @@ class HostMsgId(enum.IntEnum):
     GUARD_STATUS = 0x8A
     SOUND = 0x5A
     SOUND_LIST = 0x5B
+    TRICK = 0x5C
     CAL_STATUS = 0x8B
     SOUND_STATUS = 0x8C
     SOUND_INFO = 0x8D
@@ -5041,6 +5042,47 @@ class HostSoundList:
 
 
 @dataclass
+class HostTrick:
+    """host 0x5C TRICK (command). One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."""
+    ID: ClassVar[int] = 0x5C
+    NAME: ClassVar[str] = 'TRICK'
+    KIND: ClassVar[Kind] = Kind.COMMAND
+    DIR: ClassVar[str] = 'client_to_mind'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 1
+    MAX_LEN: ClassVar[int] = 15
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
+    name: bytes = b''  # 1..15 B
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        tail = bytes(self.name)
+        if not 1 <= len(tail) <= 15:
+            raise PayloadError('name: 1..15 bytes, got %d' % len(tail))
+        try:
+            return self._FMT.pack(*self._fixed_values()) + tail
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data[:0]), name=data[0:])
+
+
+@dataclass
 class HostCalStatus:
     """host 0x8B CAL_STATUS (event). The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms."""
     ID: ClassVar[int] = 0x8B
@@ -5382,6 +5424,7 @@ HOST_MESSAGES: dict[int, type] = {
     0x8A: HostGuardStatus,
     0x5A: HostSound,
     0x5B: HostSoundList,
+    0x5C: HostTrick,
     0x8B: HostCalStatus,
     0x8C: HostSoundStatus,
     0x8D: HostSoundInfo,
@@ -5475,6 +5518,8 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if 2 <= n <= 17 else LEN_BAD
     if msg_type == 0x5B:
         return LEN_OK if n == 1 else LEN_BAD
+    if msg_type == 0x5C:
+        return LEN_OK if 1 <= n <= 15 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 34 else LEN_BAD
     if msg_type == 0x8C:

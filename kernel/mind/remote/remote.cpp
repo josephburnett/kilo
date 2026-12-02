@@ -1,7 +1,6 @@
 #include "remote/remote.h"
 #include "behaviour/tree.h"
 #include "remote/client.h"
-#include "tricks/library.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
 #include "util/log.h"
@@ -261,7 +260,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       done(what != nullptr ? what : ok ? "random mode: a trick" : "random mode: no trick", !ok);
       return;
     }
-    if (!stop_key(key) && !behaviour_->yields(key)) {
+    if (!stop_key(key) && &key != &laptop_key_ && !behaviour_->yields(key)) {  // (the laptop's trick stops it)
       done("ignored (behaviour runner active)", false);
       return;
     }
@@ -466,6 +465,20 @@ void RemoteControl::step() {
       play_rear();
       return;
     }
+    case Phase::PlanSkill: {  // one of the original's tricks made a slice a pass (engine/skill.h)
+      engine::PlanState s = skills_.plan(model_, engine::slice_left());
+      if (s == engine::PlanState::Planning && now < deadline_) return;
+      if (s != engine::PlanState::Ready) {
+        char what[160];
+        const char* why = s == engine::PlanState::Planning ? "not made in time" : skills_.why();
+        format(what, sizeof what, "%s refused: %s", key_->name, why);
+        if (notes_ != nullptr) notes_->refused(key_->name, why);
+        done(what, true);
+        return;
+      }
+      play_skill();
+      return;
+    }
     case Phase::MeasureStand: {  // the second C5: standing, then the self-measurement once he is still
       if (now < measure_from_ + kMeasureSettleUs) return;
       const char* why = measure_ != nullptr ? measure_->start() : "no self-measurement";
@@ -546,22 +559,54 @@ void RemoteControl::start_trick() {
     deadline_ = clock_.now_us() + kRearPlanUs;
     return;
   }
-  const tricks::Trick* t = tricks::find_trick(key_->name);
-  const char* why = "no such trick";
-  if (t == nullptr || player_.start(*t, false, tricks::kSpeedUnity, &why) == 0) {
+  // the original firmware's (engine/skill.h): made from the model now, a slice a pass
+  use_ = key_ == &laptop_key_ ? engine::Use::Laptop : engine::Use::Key;
+  if (skills_.ask(model_, key_->name, use_, at_) == engine::PlanState::Failed) {
+    format(what, sizeof what, "%s refused: %s", key_->name, skills_.why());
+    if (notes_ != nullptr) notes_->refused(key_->name, skills_.why());
+    done(what, true);
+    return;
+  }
+  phase_ = Phase::PlanSkill;
+  deadline_ = clock_.now_us() + kRearPlanUs;
+}
+
+// One of the original's tricks made: play it.
+void RemoteControl::play_skill() {
+  char what[160];
+  const char* why = "the player is busy";
+  const tricks::Trick& t = skills_.trick();
+  if (player_.start(t, false, tricks::kSpeedUnity, &why) == 0) {
     format(what, sizeof what, "%s failed: %s", key_->name, why);
     if (notes_ != nullptr) notes_->refused(key_->name, why);
     done(what, true);
     return;
   }
   uint32_t ticks = 0;
-  tricks::total_ticks(*t, tricks::kSpeedUnity, &ticks);
-  format(what, sizeof what, "trick %s started (%u s; again, B6 or C7 bring it down)", key_->name,
-         (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
+  tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
+  const engine::Screen& s = skills_.made_screen();
+  char lean[16];
+  format_fixed(lean, sizeof lean, planner::fixed_i(s.worst(), 1), 1);
+  format(what, sizeof what, "trick %s started from %s (%u s, the model's worst lean %s deg%s; again, B6 or C7 stop it)",
+         key_->name, engine::posture_word(t.end_posture), (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u), lean,
+         s.risky ? ", RISKY" : "");
   done(what, false);
 }
 
+bool RemoteControl::laptop_trick(const char* name) {
+  int i = engine::find_skill(name);
+  if (i < 0) {
+    logf(log_, LogLevel::Warn, "remote laptop: no trick %s", name);
+    return false;
+  }
+  laptop_key_.name = engine::kSkills[i].name;
+  return perform(laptop_key_, 0);
+}
+
 bool RemoteControl::take_posture(const char* name) {
+  int code = posture_code(name);  // where the next trick starts from (engine/skill.h): stand, sit or rest
+  at_ = code == KILO_POSTURE_STAND || code == KILO_POSTURE_SIT || code == KILO_POSTURE_REST ? (uint8_t)code
+                                                                                              : engine::kOwnPosture;
   if (posture_hook_ != nullptr) {
     char who[24];
     format(who, sizeof who, "remote %s", key_->grid);
@@ -625,6 +670,7 @@ void RemoteControl::act() {
         return;
       }
       walking_ = true;
+      at_ = KILO_POSTURE_STAND;  // a walk ends standing
       walk_done("");
       return;
     }

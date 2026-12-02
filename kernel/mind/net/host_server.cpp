@@ -386,6 +386,18 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       return sound_request(i, f);
     case KILO_HOST_MSG_SOUND_LIST:
       return sound_list(i, f.seq, p[0]);
+    case KILO_HOST_MSG_TRICK: {
+      if (tricks_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no tricks");
+      char name[16];
+      uint32_t n = f.len < sizeof name ? f.len : (uint32_t)sizeof name - 1u;
+      mem_copy(name, p, n);
+      name[n] = '\0';
+      logf(log_, LogLevel::Info, "host: client %d: trick %s", (int)i, name);
+      const char* why = tricks_->laptop_trick(name);
+      if (why == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK, "asked");
+      bool bad = why[0] == 'n' && why[1] == 'o' && why[2] == ' ';  // "no such trick"
+      return result(i, f.seq, f.type, bad ? KILO_HOST_RESULT_CODE_BAD_ARG : KILO_HOST_RESULT_CODE_BUSY, why);
+    }
     default:
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, kilo_host_msg_name(f.type));
   }

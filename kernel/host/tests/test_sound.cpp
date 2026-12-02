@@ -2,7 +2,7 @@
 // DC ramp, the fades, the volume, the rate conversion, no clicks), the
 // clock-driven output, the player (families, the queue, the gap, stale
 // requests, off, asleep, no sounds), the behaviour's chatter, and the
-// Mind's hooks on a scripted body: the first HELLO's mew, B2's meow, light
+// Mind's hooks on a scripted body: the first HELLO's mew, a sound asked, light
 // sleep silencing the output and the wake's mew, the guard's hiss when it
 // backs off, the purr while the A5 behaviour sits, each start a MARK in
 // the flight recorder, and the metrics line after the power lines. The
@@ -431,7 +431,7 @@ void test_chatter() {
 
 // ---- the Mind's hooks -------------------------------------------------------------------------
 
-constexpr uint8_t kA7 = 0xA2, kB6 = 0x02, kA4 = 0x68, kB2 = 0x38, kA5 = 0xE0, kC4 = 0xB0;
+constexpr uint8_t kA7 = 0xA2, kB6 = 0x02, kA4 = 0x68, kC1 = 0x52, kA5 = 0xE0, kC4 = 0xB0;
 
 struct Rig {
   FakeBody body;
@@ -496,11 +496,11 @@ void test_mind_ready_and_b2() {
   CHECK(r.log.has("sound: 7 sounds (3.9 s) in the image, on, volume 70"));
   CHECK(r.marked("sound play name=mew asked=mew why=ready"));
   r.run_ms(2000);
-  r.key(kB2);
-  CHECK(r.log.has("remote B2 (0x38, meow): meow queued"));
+  // (no key meows since 2026-12-02: B2 is a trick, the speaker not wired; a sound asked as the events ask)
+  uint8_t asked = r.mind.sound().request("meow", "test");
+  CHECK(asked == KILO_SOUND_RESULT_OK || asked == KILO_SOUND_RESULT_QUEUED);
   r.run_ms(1500);
-  CHECK(r.played("key:B2") == 1 && r.marked("why=key:B2"));
-  CHECK(r.mind.metrics().keys_acted >= 1);
+  CHECK(r.played("test") == 1 && r.marked("why=test"));
   // the remote's own state is untouched: no walk, no posture
   CHECK(!r.mind.walker().active() && !r.mind.remote().busy());
   // the metrics line, after the power lines
@@ -512,11 +512,9 @@ void test_mind_ready_and_b2() {
          "%s", line);
   r.mind.metric_line(11, line, 201);
   CHECK(std::strncmp(line, "power: ", 7) == 0);
-  // a laptop holding the body: B2 is ignored like every key
-  // no sounds in this image (KILO_SOUND=0, or none packed): B2 says so, nothing breaks
+  // no sounds in this image (KILO_SOUND=0, or none packed): a sound asked says so, nothing breaks
   Rig q(Rig::remote_cfg(), false);
-  q.key(kB2);
-  CHECK(q.log.has("remote B2 (0x38, meow): meow no sounds in this image") && q.mind.sound().refused_none() == 2);
+  CHECK(q.mind.sound().request("meow", "test") == KILO_SOUND_RESULT_NO_SOUNDS && q.mind.sound().refused_none() == 2);
   CHECK(q.log.has("sound: no sounds in this image (no output)"));
 }
 
@@ -530,11 +528,13 @@ void test_mind_light_sleep() {
   OutputStats st;
   r.out.stats(st);
   CHECK(st.state == KILO_SOUND_STATE_ASLEEP && r.out.renderer().settled_off());
-  // B2 while asleep wakes him (as any key): the wake's mew, not B2's meow (asked while the output slept)
-  r.key(kB2);
+  // a sound asked while asleep is refused (the output sleeps); a key that does nothing (C1) wakes him: the
+  // wake's mew
+  CHECK(r.mind.sound().request("meow", "test") == KILO_SOUND_RESULT_ASLEEP && r.mind.sound().refused_asleep() == 1);
+  r.key(kC1);
   r.run_ms(1500);
   CHECK(!r.mind.sleep().asleep() && !r.mind.sound().asleep());
-  CHECK(r.played("wake") == 1 && r.played("key:B2") == 0 && r.mind.sound().refused_asleep() == 1);
+  CHECK(r.played("wake") == 1 && r.played("test") == 0);
   // asleep again, a moving key wakes him: mew
   r.run_ms(31000);
   CHECK(r.mind.sleep().asleep());

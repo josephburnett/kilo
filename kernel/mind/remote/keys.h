@@ -10,8 +10,14 @@
 //   A6 0x22 turn left / steer B6 0x02 stand and stop    C6 0xC2 turn right / steer
 //   A5 0xE0 behaviour         B5 0xA8 slower            C5 0x90 calibration posture
 //   A4 0x68 trot              B4 0x98 crawl             C4 0xB0 walk
-//   B2 0x38 meow (Kind::Sound: one of the meow family, docs/sound.md;
-//           the Mind plays it at once, past the remote's queue: it moves nothing)
+//   A3 0x30 hi (wave)         B3 0x18 table             C3 0x7A handshake
+//   A2 0x10 scratch           B2 0x38 kick              C2 0x5A come here
+//           rows 3 and 2 (Kind::Trick, 2026-12-02): the original firmware's
+//           tricks, made from the model (engine/skill.h, docs/tricks.md);
+//           again: back to the posture it started from. The owner asked for
+//           push-ups on B3 and boxing on C2; the model has push-ups roll him
+//           onto his side and boxing fall back, so they play only from the
+//           laptop and the two safest others took their keys.
 //   A1 0x42 rear up (the engine's, engine/rear.h; again or any key: down
 //           the way he went up), only with the rear-up key on (below); A2
 //           until 2026-11-22, B2 until 2026-11-17
@@ -19,7 +25,6 @@
 //           lying on a side or his back, he rights himself by moves planned
 //           on the body model; refused (a log line) when he is not lying
 //           there or the mind is built without KILO_RIGHTING=1; 2026-11-22
-//   A3 0x30, B3 0x18, C3 0x7A, A2 0x10, C2 0x5A,
 //   C1 0x52: nothing (logged as ignored)
 //
 // C5 pressed twice with no key between: the calibration posture, then the
@@ -29,7 +34,7 @@
 // and B1 "B": A1 the rear-up, B1 the righting experiment, C1 free.
 //
 // The rear-up key is OFF unless switched on (docs/rear-up-trick.md, the
-// switch): off, A1 does nothing, like the other keys of rows 1-3. The
+// switch): off, A1 does nothing, like C1. The
 // switch is KILO_REAR_UP: make -C kernel KILO_REAR_UP=1
 // (MindConfig::rear_up_key, which the Mind passes to set_rear_up_key());
 // kilo-mind-host --rear-up.
@@ -45,7 +50,7 @@ namespace remote {
 
 constexpr uint16_t kRepeat = 0x100;
 
-enum class Kind : uint8_t { Ignore, Posture, Gait, Speed, Turn, Freeze, Behaviour, Trick, Sound, Righting };
+enum class Kind : uint8_t { Ignore, Posture, Gait, Speed, Turn, Freeze, Behaviour, Trick, Righting };
 
 struct Key {
   uint8_t command;     // NEC command byte
@@ -63,10 +68,12 @@ const Key* key_for(uint8_t command);
 // The command byte and whether it is a held-key repeat.
 inline uint8_t key_command(uint16_t arg) { return (uint8_t)(arg & 0xFF); }
 inline bool key_repeat(uint16_t arg) { return (arg & kRepeat) != 0; }
-// The key's entry (rows 1-3 too, Kind::Ignore but A1 and B2), or null
+// The key's entry (C1 too, Kind::Ignore), or null
 // for a held-key repeat or a key of another remote. With the rear-up key
 // off, A1's entry is a Kind::Ignore one ("none").
 const Key* action_for(uint16_t arg);
+// A trick one of the keys plays (rows 2-3, A1): the random mode leaves those to the keys.
+bool on_a_key(const char* trick);
 // 1: A1 plays the rear-up; 0 (the default, and anything else): A1 does nothing.
 void set_rear_up_key(uint8_t on);
 uint8_t rear_up_key();

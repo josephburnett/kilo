@@ -29,6 +29,7 @@
 #include "guard/guard.h"
 #include "mind.h"
 #include "engine/paw.h"
+#include "engine/skill.h"
 #include "engine/solve.h"
 #include "engine/stretch.h"
 #include "power/battery.h"
@@ -376,7 +377,8 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   r.key(A5);
   CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.behaviour_active());
   r.run_ms(5000);
-  CHECKF(r.mind.alive().tricks_played() == played + 1 && std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr,
+  CHECKF(r.mind.alive().tricks_played() == played + 1 &&  // the personality's sitting variant, or one of the original's
+             (std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr || engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%u tricks, last %s", r.mind.alive().tricks_played(), r.mind.alive().last_trick());
 }
 
@@ -1174,6 +1176,7 @@ void test_alive_tricks_through_the_mind() {
   r.key(A5);
   std::string last;
   bool repeat = false, wrong = false;
+  uint32_t originals = 0;
   uint32_t n = 0;
   double first_at = 0;
   for (int i = 0; i < 300000 / 4; i++) {
@@ -1185,7 +1188,9 @@ void test_alive_tricks_through_the_mind() {
       if (now == last) repeat = true;
       const char* variant = r.mind.alive().standing() ? "_stand" : "_sit";  // the tree explores now and then
       size_t vn = std::strlen(variant);
-      if (now.compare(0, 6, "alive_") != 0 || now.size() < vn || now.compare(now.size() - vn, vn, variant) != 0)
+      if (engine::find_skill(now.c_str()) >= 0)  // one of the original's (engine/skill.h): at its own pace
+        originals++;
+      else if (now.compare(0, 6, "alive_") != 0 || now.size() < vn || now.compare(now.size() - vn, vn, variant) != 0)
         wrong = true;
       last = now;
     }
@@ -1197,7 +1202,8 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(moves >= 5 * n && moves + looks >= 15 * n, "%u moves, %u looks, %u tricks: the tricks are not rare", moves,
          looks, n);
   CHECK(r.mind.alive().trick_failures() == 0 && r.log.has("alive: trick "));
-  CHECKF(q6 != tricks::kSpeedUnity && (plays_at(r, q6) == n || plays_at(r, q6) + 1 == n), "%u plays at %u/64, %u tricks",
+  CHECKF(q6 != tricks::kSpeedUnity && (plays_at(r, q6) + originals == n || plays_at(r, q6) + originals + 1 == n),
+         "%u plays at %u/64, %u tricks",
          plays_at(r, q6), (unsigned)q6, n);
   // (b) A5 while it runs: a trick now (the next pass that the player is free)
   while (r.mind.player().busy()) r.pass();
@@ -1231,7 +1237,8 @@ void test_alive_tricks_through_the_mind() {
   while (r.mind.player().busy()) r.pass();
   before = r.mind.alive().tricks_played();
   r.key(A5, 200);
-  CHECKF(r.mind.alive().tricks_played() == before + 1 && std::strstr(r.mind.alive().last_trick(), "_stand") != nullptr,
+  CHECKF(r.mind.alive().tricks_played() == before + 1 &&
+             (std::strstr(r.mind.alive().last_trick(), "_stand") != nullptr || engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%s", r.mind.alive().last_trick());
   r.run_ms(1500);  // done (in STAND): the layer takes STANCE again and goes on
   CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE && !r.mind.alive().trick_playing(),

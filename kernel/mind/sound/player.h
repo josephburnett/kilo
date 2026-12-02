@@ -4,7 +4,7 @@
 // render.h's SoundOutput (the Pi's PWM device, kilo-mind-host's and the
 // tests' TimedOutput).
 //
-// Requests (request(name, why)): the events (Mind), the remote's B2, the
+// Requests (request(name, why)): the events (Mind), the
 // laptop (SOUND PLAY). A name ending in a digit plays that sound; any other
 // name is a family: one of the sounds whose name is it, or it and digits
 // (meow -> meow1, meow2, meow3), picked at random (a seeded RNG), never the
