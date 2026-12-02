@@ -37,8 +37,8 @@ what the body should do. In words, top to bottom:
    model, always.
 6. **The mind uses it.** The player (`kernel/mind/tricks/player.h`)
    compares every reading with the predicted path:
-   - error past half the band (the band is 8 degrees plus the model's
-     doubt there), three readings in a row: the move **holds** (no new
+   - error past three quarters of the band (the band is 8 degrees plus the
+     model's doubt there) for 0.2 s: the move **holds** (no new
      pose goes out, the board keeps the one it has) until the error
      settles back within a third of the band, or one second, then goes
      on, everything after that much later ("ADAPT" in the log; counted

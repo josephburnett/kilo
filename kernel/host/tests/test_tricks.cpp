@@ -437,8 +437,8 @@ void test_every_move_is_watched() {
 
 }  // namespace
 
-// The mind uses the error stream (tricks/player.h adapt): a body pushed 5 degrees off the model's roll (more
-// than half the 8-degree band, less than the band) while a move plays: the move holds (no new key, the body
+// The mind uses the error stream (tricks/player.h adapt): a body pushed 7 degrees off the model's roll (more
+// than three quarters of the 8-degree band, less than the band) while a move plays: the move holds (no new key, the body
 // keeps the last pose), the push goes, the error settles and it goes on, every key after that much later,
 // DONE in the end; the log and the result say so. Pushed for longer than kAdaptMaxUs: it goes on anyway.
 // Beyond the band the watch still stops it (test_every_move_is_watched).
@@ -455,7 +455,7 @@ void test_the_error_stream_adapts_the_move() {
     CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
     r.run_ms(600);
     uint64_t pushed_at = r.body.clock.t;
-    r.body.roll = (int16_t)(5 * 16);  // a hand on his side
+    r.body.roll = (int16_t)(7 * 16);  // a hand on his side
     CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: holding at "); }, 400));
     r.run_ms(100);
     size_t n = r.keys().size();

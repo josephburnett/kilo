@@ -556,8 +556,8 @@ which ends the stream; once the body has left it the goal is cleared and the
 play is Done (DONE, STOPPED, or PREEMPTED / FELL when the body ended it). A
 stop (a key, a guard, OFF BALANCE) sends one last key first: the end
 posture's joints with the model's attitude there, `stop_ticks` on. Every
-TELEMETRY is compared with the predicted path: past half the band three
-readings in a row, the move holds (no new key) until it settles, then goes
+TELEMETRY is compared with the predicted path: past three quarters of the
+band for 0.2 s (five readings), the move holds (no new key) until it settles, then goes
 on ("ADAPT"); past the band, OFF BALANCE and the stop. `start()` returns at once and `result()` reports the
 play; a second play while one runs is refused until it is stopped.
 

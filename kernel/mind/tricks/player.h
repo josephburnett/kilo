@@ -43,9 +43,9 @@
 //
 // The error stream adapts the move (docs/movement-engine.md, "The mind uses the error stream"): while a move
 // the general watch follows plays (not a get-up, not the rear-up with its own band), a reading more than
-// kAdaptStartFrac of the band off the model's path, kAdaptOver readings in a row, HOLDS it: no further key goes
-// out (the body finishes the keys it has, at most the look-ahead, and holds that pose), the watch's clock
-// stops with it, until kAdaptSettle readings in a row are back within kAdaptSettleFrac of the band, or
+// kAdaptStartPct of the band off the model's path, kAdaptOver readings in a row (0.2 s), HOLDS it: no further key
+// goes out (the body finishes the keys it has, at most the look-ahead, and holds that pose), the watch's clock
+// runs on to that last key and stops there, until kAdaptSettle readings in a row are back within kAdaptSettlePct of the band, or
 // kAdaptMaxUs; then the keys go on, each that much later. At most kAdaptMaxHolds a play; beyond the band the
 // watch still stops it (OFF BALANCE). Each hold is a log line ("ADAPT"), result().adapted counts them, the
 // flight recorder's watch mark and the session's tricks line carry the count.
@@ -81,8 +81,8 @@ constexpr uint64_t kDoneMarginUs = 1000000;  // the last key not reached this lo
 constexpr uint64_t kStartWaitUs = 2000000;   // no contact, epoch or body clock this long after start(): Failed
 constexpr uint64_t kEndWaitUs = 1000000;     // the body still in the stream this long after the end posture: done anyway
 // The adaptation (above): a hold starts past this share of the band, this many readings in a row ...
-constexpr int kAdaptStartPct = 50;
-constexpr uint8_t kAdaptOver = 3;
+constexpr int kAdaptStartPct = 75;
+constexpr uint8_t kAdaptOver = 5;
 // ... and ends this many readings in a row within this share of it, or after kAdaptMaxUs.
 constexpr int kAdaptSettlePct = 30;
 constexpr uint8_t kAdaptSettle = 3;

@@ -591,8 +591,13 @@ void TrickPlayer::poll() {
       have_roll0_ = true;
     }
     // the watch's clock: the play's, less the holds (held still while one lasts)
-    uint64_t held = held_us_ + (adapt_hold_ && at > adapt_at_ ? at - adapt_at_ : 0);
-    uint64_t wat = at > held ? at - held : 0;
+    // (holding: it runs on to the last key sent, where the body stops, and waits there)
+    uint64_t wat = at > held_us_ ? at - held_us_ : 0;
+    if (adapt_hold_) {
+      int64_t k = last_sent_ - base_ - shift_;
+      uint64_t key_us = k > 0 ? (uint64_t)k * (uint64_t)kTickUs : 0;
+      if (wat > key_us) wat = key_us;
+    }
     const char* why = watch_.feed(wat, st.telemetry.pitch, st.telemetry.roll, st.telemetry.rate_pitch);
     track_log(wat, st.telemetry);
     if (why == nullptr) adapt(at, cur);
