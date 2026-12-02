@@ -21,7 +21,16 @@ and scores each against TELEMETRY (rms, degrees) from the paws folding to the gu
 finds the hold_over_s that predicts best. ``path_loads`` gives a trick's most loaded servo along its
 moves and the seconds past hold_kgcm.
 
-    python -m kilo.measure.hold            the scores, the fit, and the old and new rear-up's loads
+Boot 22 (the engine's rear-up of 2026-12-02, two plays, both stopped by the roll guard as he rocked back
+onto his rear; mind/tests/fixtures/rear_up_2026_12_02_b22.json): a roll is a matter of momentum and of
+which side touches first, which the rest finder cannot follow, so ``boot22`` replays the frames as they
+were played on the trick dynamics (kilo.tricks.dynamics) and scores the nose up and the roll from the
+crouch's end to the landing (B22_WINDOW). ``B22_TAIL_LEFT`` is the change that reproduces the roll: the
+tail's tip on his LEFT at servo -60 ([model.tail] sign -1) and the frame's rear corners 24 mm higher than
+[model.outline] has them (belly_z 0), so that he rocks back past the model's haunches onto the tail tip.
+Both are inferred from these two plays, not measured: they are not in the body model.
+
+    python -m kilo.measure.hold            the scores, the fit, the old and new rear-up's loads, boot 22
 """
 
 from __future__ import annotations
@@ -44,6 +53,9 @@ TICK_S = 0.02
 LAG_S = 0.12      # the servos' lag the path watch takes (tricks/model.h kTrackLagUs)
 NEAR_MM = 20.0    # front paws or knees this near the floor count as carrying (see above)
 B20_STOP_S = 4.92  # boot 20's guard stopped each play here (docs/rear-up-trick-results.md)
+B22 = FIXTURES / "rear_up_2026_12_02_b22.json"
+B22_WINDOW = (1.6, 3.1)  # s: from the end of the crouch to the landing's sit
+B22_TAIL_LEFT = {"tail_sign": -1.0, "belly_z": 0.0}
 
 
 @dataclass
@@ -199,6 +211,43 @@ def path_loads(frames: list[Frame], hold_kgcm: float, until: str | None = None) 
     return {"peak": peak, "at": at, "over_s": over}
 
 
+def boot22(**params) -> dict:
+    """Boot 22's two plays replayed on the trick dynamics with ``params`` changed from the body model
+    (kilo.tricks.dynamics.Params): the rms of the nose up and of the roll against TELEMETRY over B22_WINDOW
+    (both plays together), the least roll there (the model's; the plays'), and the nose up at the end of
+    "tall"'s hold, 2.26 s (the model's; the plays' mean)."""
+    import dataclasses
+
+    from kilo.tricks import dynamics as D
+    from kilo.tricks.model import Keyframe, Trick
+
+    fx = json.loads(B22.read_text())
+    by = {f["name"]: f for f in fx["frames"]}
+    frames = []
+    for name in fx["played"]:
+        f = by[name]
+        a: list = [None] * 16
+        for k, j in enumerate(CANONICAL):
+            a[j] = f["angles"][k]
+        # the landing went on from "up"'s move: its hold never played
+        frames.append(Keyframe(tuple(a), dur=f["dur"], hold=0 if name == "up" else f["hold"]))
+    pr = D.simulate(Trick("rear_up_b22", tuple(frames)), dataclasses.replace(D.NOMINAL, **params),
+                    t_end=B22_WINDOW[1] + 0.2)
+    dn, dr, rec_lo, rec_tall = [], [], [], []
+    for p in fx["plays"]:
+        a = np.array([r[:3] for r in p["t_nose_up_roll_yaw_limited"]])
+        w = (a[:, 0] >= B22_WINDOW[0]) & (a[:, 0] <= B22_WINDOW[1])
+        dn.append(np.interp(a[w, 0], pr.t, pr.nose_up) - a[w, 1])
+        dr.append(np.interp(a[w, 0], pr.t, pr.roll) - a[w, 2])
+        rec_lo.append(float(a[w, 2].min()))
+        rec_tall.append(float(np.interp(2.26, a[:, 0], a[:, 1])))
+    w = (pr.t >= B22_WINDOW[0]) & (pr.t <= B22_WINDOW[1])
+    return {"nose_rms": float(np.sqrt(np.mean(np.concatenate(dn) ** 2))),
+            "roll_rms": float(np.sqrt(np.mean(np.concatenate(dr) ** 2))),
+            "roll_min": float(pr.roll[w].min()), "rec_roll_min": rec_lo,
+            "tall": float(np.interp(2.26, pr.t, pr.nose_up)), "rec_tall": float(np.mean(rec_tall))}
+
+
 def main() -> None:
     m = BodyModel()
     before = score(None, m)
@@ -217,6 +266,13 @@ def main() -> None:
     if t is not None:
         print(f"the rear-up now: at most {info['load_peak']:.2f} kg cm (in {info['top']['at']}), "
               f"{info['over_up']:.2f} s past {m.hold_kgcm} up and {info['over_down']:.2f} down")
+    b = {}
+    for name, params in (("the body model", {}), ("the tail on his left, the rear corners 24 mm higher", B22_TAIL_LEFT)):
+        b = boot22(**params)
+        print(f"boot 22 on the trick dynamics, {name}: nose up rms {b['nose_rms']:.2f} deg, roll rms "
+              f"{b['roll_rms']:.2f}; the least roll {b['roll_min']:+.1f}, nose up at the end of tall {b['tall']:+.1f}")
+    print(f"  recorded: the least roll {b['rec_roll_min'][0]:+.1f} and {b['rec_roll_min'][1]:+.1f}, "
+          f"nose up at the end of tall {b['rec_tall']:+.1f}")
 
 
 if __name__ == "__main__":

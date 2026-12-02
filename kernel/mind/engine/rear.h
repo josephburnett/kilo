@@ -1,8 +1,8 @@
 // rear: the rear-up as one continuous move made from the model (docs/rear-up-trick.md; A1, KILO_REAR_UP).
 //
 // Kilo sits up like a cat: he sits, pushes his chest up with his front legs, folds his front paws up and
-// settles back onto his haunches (the underside's rear corners), his hind feet just in front of them and
-// the tip of his tail, as high as the model says his servos can hold; he holds there looking around (and
+// settles back onto his haunches (the underside's rear corners), his hind feet just in front of them, the
+// tail swung far aside and off the floor, as high as the model says his servos can hold; he holds there looking around (and
 // pawing the air once if the margin allows) and comes down the way he went up, ending sitting. One smooth
 // move (the owner, 2026-12-01: "see if you can do it without stages").
 //
@@ -18,11 +18,11 @@
 //
 // The frames (the hind legs of "tall" and the top found by a search on the model each time A1 is pressed):
 //   look    standing, the head comes up;
-//   sit     SIT (the tail aside, as SIT has it);
+//   crouch  the hind knees fold under him, the rear comes down; the tail swings far aside (kRearTail);
 //   tall    the front legs straighten and push the chest up; the hind legs fold so the haunches touch;
-//   paws    the front paws fold up: he settles back onto his haunches, hind feet and tail (quick);
-//   top     the hind legs open to the top: the highest rest on the haunches, hind feet and tail where every
-//           leg servo holds at most hold_kgcm, held; look_l, look_r, look (the head turns), paw, unpaw (the
+//   up      quick: the front paws fold up and the hind legs open to the top: the highest rest (up to RearGoal.pitch_max) on the haunches and
+//           hind feet (the tail may touch in the model; it never does now) where every leg servo holds at
+//           most hold_kgcm, held; look_l, look_r, look (the head turns), paw, unpaw (the
 //           left paw bats once) if the margin allows.
 // The way down: down (the hind legs back to tall's, the paws still up), drop (the front feet back on the
 // floor, tall), sit (SIT).
@@ -32,7 +32,8 @@
 // centre of mass kRearSideMm inside what carries him at the top; no leg servo past kRearPeakFrac x
 // hold_kgcm anywhere; the time any servo spends past hold_kgcm, summed over the move up (and again over the
 // way down), at most kRearOverShare x hold_over_s; the front paws kRearPawClearMm off the floor at the top;
-// the head kRearHeadClearMm from the front legs; every joint inside what its servo reaches. Every stop's
+// the head kRearHeadClearMm from the front legs; every joint inside what its servo reaches; the tail tip
+// kRearTailClearMm off the floor at every sample from the crouch on (and on every stop's way down). Every stop's
 // way down is followed the same way: it may never pitch the nose up more than kRearStopRiseDeg past where
 // it starts or SIT's.
 //
@@ -54,7 +55,19 @@ namespace engine {
 
 constexpr real kRearPitchCap = 60;       // never higher (TELEMETRY nose up; the body's fall detector: 75)
 constexpr real kRearMinTop = 35;         // a top lower than this is refused
-constexpr real kRearTail = -60;          // the tail aside, as SIT has it
+// The top asked by default: with the tail off the floor the servos would hold him as high as 58 (the model),
+// but boot 22 rocked 8 deg further back than the model in "tall": kept lower, at the least height whose way
+// down still passes the load checks.
+constexpr real kRearTopDeg = 52;
+// The tail from the crouch on: swung far aside, its tip well off the floor in every pose of the move. Boot 22
+// (2026-12-02, docs/rear-up-trick-results.md): with it aside as SIT has it (-60), both plays rolled right
+// (-12.6 and -13.6 deg) the moment he rocked back onto his rear in "tall", 8 deg further back than the model's
+// haunches allow; the trick dynamics reproduce that roll only with the tip on the floor on his LEFT (it
+// props up one side behind him). Which side -60 swings it to was never measured ([model.tail] sign), and
+// the frame's rear corners may sit lower than [model.outline] has them, so the tail is now kept off the
+// floor (kRearTailClearMm, checked along every move) instead of being one more support on one side.
+constexpr real kRearTail = -90;
+constexpr real kRearTailClearMm = 25;  // the tail tip above the floor everywhere (boot 22: the rear went ~15 mm lower than the model's)
 constexpr real kRearTallFront[2] = {35, 85};  // "tall": the front legs straight down, pushing the chest up
 constexpr real kRearTuck[2] = {-15, 0};     // the paws folded up in front (shoulder, knee)
 constexpr real kRearTallFrontShare = (real)0.25;  // on "tall" the front feet carry at least this share
@@ -67,7 +80,13 @@ constexpr real kRearStopRiseDeg = 4;
 constexpr real kRearSlowDps = 60;        // the largest joint's speed while the front feet carry him, at tempo 1
 constexpr real kRearMidDps = 150;       // ...between crouch and tall, where he rocks onto his haunches
 constexpr real kRearQuickDps = 450;      // ...and while the hind legs carry more than they hold (up, down)
-constexpr real kRearTrackBandDeg = 10, kRearRateMaxDps = 90, kRearPitchOverDeg = 10, kRearRollMaxDeg = 9;
+// Every eased move is at least long enough that its fastest moment (pi/2 x the mean speed, the cosine ease)
+// stays inside the body's safety slew (BodyModel::slew_deg_per_tick): boot 22's "up" and "down" asked the
+// front knees for 85 deg in 10 ticks, 13 deg a tick at the middle; the body cut them to 10 (TELEMETRY.limited
+// on both front legs), so the quick move ran later than its plan.
+// the path band: 12 (boot 22 came out of "tall" 8 deg ahead of the path, the dynamics with its rear 10.4;
+// sinking back, the failure the band is for, goes 20 below)
+constexpr real kRearTrackBandDeg = 12, kRearRateMaxDps = 90, kRearPitchOverDeg = 10, kRearRollMaxDeg = 9;
 constexpr int kRearLookPan = 25;
 constexpr real kRearPawShoulder = -50, kRearPawKnee = 10;  // the bat: the left front leg forward and open
 constexpr int kRearStopTicks = 90;
@@ -76,7 +95,7 @@ constexpr real kRearTempoMin = (real)0.5, kRearTempoMax = 2;
 
 struct RearGoal {
   real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)
-  real pitch_max = kRearPitchCap;
+  real pitch_max = kRearTopDeg;
   bool look = true, paw = true;
 };
 
@@ -141,6 +160,13 @@ class Rear {
   real over_up_s() const { return over_s_[0]; }
   real over_down_s() const { return over_s_[1]; }
   real frame_load(int i) const { return frame_load_[i]; }
+  // The largest single topple on the way up (the rest finder's drop, mm) and in which frame: the rock back
+  // onto the haunches in "tall" is one (the centre of mass passes behind the hind feet before the haunches
+  // reach the floor; boot 22: it came at 170 deg/s and went 8 deg past the model's pitch).
+  real up_drop() const { return up_drop_; }
+  const char* up_drop_where() const { return frame_names_[up_drop_at_]; }
+  // The tail tip's least height above the floor along every move and every stop's way down, mm.
+  real tail_clear() const { return tail_clear_; }
 
  private:
   enum class Step : uint8_t { Tall, Top, Path, Stops };
@@ -185,6 +211,8 @@ class Rear {
   real load_peak_ = 0, over_s_[2] = {};
   int load_joint_ = 0, load_at_ = 0;
   real frame_load_[kMaxFrames] = {};
+  real up_drop_ = 0, tail_clear_ = 0;
+  int up_drop_at_ = 0;
   bool pawed_ = false;
   Joints sit_ = {};
   real sit_pitch_ = 0;

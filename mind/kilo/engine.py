@@ -284,7 +284,8 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
     says of it: (trick, info) with info = {top: {pitch (TELEMETRY nose up), margin, sh, kn (the hind servos'
     kg cm), paw (the front paws' clearance), tall (tall's nose up), load_peak, joint, at (the most any leg
     servo carries along the move, which, in which frame), over_up, over_down (seconds past hold_kgcm), hold,
-    hold_over, margin, stop_margin, stop_drop, pawed, ...}, top_frame, names, predicted (TELEMETRY nose up at
+    hold_over, margin, stop_margin, stop_drop, pawed, up_drop, drop_in (the largest topple on the way up, mm, and
+    its frame), tail_clear (the tail tip's least height above the floor, mm), ...}, top_frame, names, predicted (TELEMETRY nose up at
     each frame's end), land (each frame's landing frame, None: the straight line to SIT), loads (each frame's
     most), watch: {band, from, until, pitch_max, rate_max, roll_max, tail_trim, tail_trim_max, stop_ticks}}.
     ``sets``: the model changed for a study (com_dx, com_dz, tail_len, tail_droop). None and {"why"} when the
@@ -303,7 +304,8 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
     h = lines[0]
     top = _pairs(h[4:])
     info: dict = {"top_frame": int(h[3]), "top": top}
-    for k in ("load_peak", "over_up", "over_down", "hold", "hold_over", "margin", "stop_margin", "stop_drop"):
+    for k in ("load_peak", "over_up", "over_down", "hold", "hold_over", "margin", "stop_margin", "stop_drop", "up_drop",
+              "tail_clear"):
         info[k] = top[k]
     info["pawed"] = top["pawed"] == 1
     w = next(f for f in lines if f[0] == "watch")

@@ -576,6 +576,22 @@ void test_the_rear_up() {
              whole.over_down_s() <= m.hold_over_s * kRearOverShare,
          "%.3f %.3f", (double)whole.over_up_s(), (double)whole.over_down_s());
   CHECK(whole.stop_margin() >= 0);
+  // since boot 22 (it rolled right as he rocked back onto his rear, the tail tip propping one side): the tail
+  // far aside from the crouch on, its tip off the floor along every move and stop; the one topple on the way up
+  // is the rock back onto the haunches in "tall"; every eased move inside the body's slew at its fastest
+  CHECKF(whole.tail_clear() >= kRearTailClearMm, "%.1f", (double)whole.tail_clear());
+  CHECKF(std::strcmp(whole.up_drop_where(), "tall") == 0 && whole.up_drop() > 4, "%s %.1f", whole.up_drop_where(),
+         (double)whole.up_drop());
+  for (int f = 1; f < whole.trick().n_frames; f++) {
+    const tricks::Keyframe& a = whole.trick().frames[f - 1];
+    const tricks::Keyframe& b = whole.trick().frames[f];
+    CHECK(b.ang[2] == (int8_t)kRearTail);
+    int big = 0;
+    for (int k = 0; k < kJoints; k++) big = std::max(big, std::abs((int)b.ang[k] - (int)a.ang[k]));
+    CHECKF(planner::kPi / 2 * (real)big / (real)b.dur <= m.slew_deg_per_tick + (real)0.01, "frame %d: %d deg in %d", f,
+           big, (int)b.dur);
+  }
+  CHECKF(top.pitch <= kRearTopDeg, "%.1f", (double)top.pitch);
   // the frames: look, crouch, tall, up (held), ..., down, sit
   const char* const first[] = {"look", "crouch", "tall", "up"};
   for (int i = 0; i < 4; i++) CHECKF(std::strcmp(t.frame_names[i], first[i]) == 0, "frame %d", i);
