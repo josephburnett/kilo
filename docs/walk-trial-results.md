@@ -2,6 +2,103 @@
 
 Runs of [walk-trial.md](walk-trial.md). Newest first.
 
+## Boot 19 (2026-12-01, card build cfb01b9: the movement engine's first floor run)
+
+What the owner saw (his words, a report): "The walk, crawl and trot all
+drift heavily left. So only the last two tests got him to stop in front
+of a wall. But the movements of those gaits look REALLY good! Just need
+some tuning." Everything below is what the instruments recorded
+(`~/kilo-logs/kilo-card-b19.log`, `rec-card-b19.krec`, `run-b19-*`),
+studied 2026-12-01 with `walkstudy.py drift`, a replay of the POSE
+stream the mind sent, and `kilo log wall`. Times are seconds after the
+Pi started.
+
+**What was asked.** The boot flash put the engine's body program on the
+board (it ran a4e3bf29, protocol 2) and it came back on protocol 3.0.
+Seven walks, none of them steered (no A6 or C6 while walking): 40 s A4
+trot at 144 mm/s, stopped with B6 at 47 s; 63 s B4 crawl at 22.2 mm/s,
+B6 at 78 s; 83 s C4 walk at 58 mm/s, B6 at 95 s; 205 s crawl, B6 at
+212 s; 218 s walk, B6 at 225 s; 233 s trot, stopped at 239 s by the
+distance guard (an obstacle 164 mm ahead); 251 s crawl, stopped at 270 s
+by the guard (216 mm). No underruns, no holds (the lift gate), 0 to 3
+catches per walk, the walk's least margin 2.8 and 3.4 mm, the crawl's
+1.4 to 5.4 mm (the plan's, on three feet). In between: the random mode
+(A5), a fall onto his back (B1 righted him), the calibration posture (C5).
+
+**The heading** (the gyro's yaw rate less its resting offset, after each
+walk's first second; + = the nose turning left):
+
+| gait | speed | seconds | turned | °/s | per metre (at the set speed) | earlier boots |
+|---|---|---|---|---|---|---|
+| walk | 58 | 10.3 | +62.6° | **+6.1** | 105° | walk v2 (boot 18) +4.6 (3.3 s); walk v1 (boot 16) +2.0; the old walk, LF with RB, -0.5 to +0.4 |
+| walk | 58 | 5.6 | +40.7° | **+7.3** | 126° | |
+| crawl | 22.2 | 13.8 | +18.1° | +1.3 | 59° | the old crawl: +0.1 to +0.9 (boots 2, 8, 11), -2.2 and -2.7 (boot 3) |
+| crawl | 22.2 | 5.6 | +11.3° | +2.0 | 91° | |
+| crawl | 22.2 | 13.8 | +29.2° | +2.1 | 95° | |
+| trot | 144 | 4.9 | -1.1° | -0.2 | -2° | the trots of boots 2 to 18: -3.6 to +2.0, no steady side |
+| trot | 144 | 3.6 | +11.6° | +3.2 | 22° | |
+
+So the walk and the crawl turn left every cycle; per metre the walk and
+the crawl alike (60 to 125°), the trot much less. The gyro's resting
+offset wandered over the boot from -0.75°/s (just after power-on) to
++0.19 (at 200 s); the numbers above take it off.
+
+**Was it the engine?** Looked for in the newest changes first:
+
+- **The commanded strides are equal.** The POSE stream of the long walk
+  (661 poses), each leg's foot folded on its own lift: the left front's
+  path and the right front's agree within 1.8 mm everywhere (0.2 mm on
+  average), the hind legs' within 0.9 mm; the feet's heights within
+  0.02 mm; the roll the solver asks swings equally both ways (its mean
+  over a cycle 0.03°). The strides on the ground: 48.0 mm front, 43.75
+  mm hind, the same left and right. So: no sign error in the steering
+  (no steer was asked), no left-right mirrored table that is not a
+  mirror, no per-leg servo lead (all 0), and the wider feet (LEG_W_MM 70)
+  are the same on both sides.
+- **Where in the cycle he turns** (each foot's quarter, from its lift to
+  the next lift): the walk turns +5.5 to +5.7° left in the left front
+  foot's quarter and only -1.7 to -2.6° back in the right front foot's;
+  in the same moments the body tips toward the lifted foot 3.4 to 4.0°
+  further than the plan said with the left front up, 0.8 to 1.7° with
+  the right front up. The crawl: +3.5 to +4.2° in the left front's
+  quarter, the tip 5.2 to 6.9° beyond the plan (right front: 2.3 to
+  3.2°). This is boot 16's mechanism exactly
+  (walking-and-balance.md §16.9): he drops further onto his left front
+  corner than his right one, and turns as he rolls back off it. The
+  model's leading suspect is the left side's legs giving more under load
+  (docs/model-fit-results.md: the left hind probably 1.6 times as soft);
+  the engine's model has no per-leg give in its weight target, so it
+  cannot plan for it.
+- **The walk: about as before.** 5.5° a cycle against walk v2's 4.0
+  (boot 18, a 3.3 s stretch); the extra is in the right hind's quarter
+  (+2.0° against +0.9). Not a new cause.
+- **The crawl: two to three times the old crawl's turn of boots 8 and 11,
+  because it leans less** (boot 3's crawl turned right instead; why is
+  not known). The old crawl kept its weight 13 to 16 mm inside the three feet
+  with ±12 to 14° of roll; the engine's keeps 8 mm with ±6° (its look,
+  which the owner liked). On the soft left side that leaves him tipping
+  onto the left front foot about twice as far (5 to 7° against 2.5 to
+  3.2°), and turning more.
+
+**The fix**: the heading hold (walking-and-balance.md §17): with no
+steer asked, the gyro's heading trims the left and right strides so he
+goes straight; nothing about the gaits' look changes but the strides'
+small difference.
+
+**The two walks toward a wall** (`kilo log wall`): neither is a wall
+measurement, both turned more than the tool's 15°:
+
+| walk | gait | went | commanded by the feet | share of the push | turned | sideways |
+|---|---|---|---|---|---|---|
+| 17 (233 s) | trot 144 mm/s, 4.6 s | 438 ± 7 mm | 618 mm | 0.709 ± 0.011 (slip 0.29) | +16.9° | about +77 mm |
+| 20 (251 s) | crawl 22.2 mm/s, 14.8 s | 297 ± 5 mm | 298 mm | 0.998 ± 0.018 (no slip) | +29.1° | about +76 mm |
+
+So `[model.travel]` stays as it is (1.0 for every gait): the rule is two
+valid runs of the same gait that agree, and these are one invalid run
+of each. What they hint at, not more: the crawl does not slip, the trot
+at 144 mm/s may go only about 70 % of its feet's push. With the heading
+hold the next walks toward a wall should stay inside the 15°.
+
 ## Boot 18 (card build a4e3bf29, walk v2): from the recordings
 
 The owner's report of what he saw is not in yet; everything here is what

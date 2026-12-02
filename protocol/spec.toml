@@ -1244,10 +1244,26 @@ ultrasonic_floor_tilt_deg = 12
 # the floor, by gait. 1 = no slip, which is what the planner takes today.
 # NOT MEASURED: `kilo log wall FILE.krec` measures it on a walk toward a wall
 # (docs/wall-walk.md) and says the value to put here.
+#
+# How he turns (the heading hold, kernel/mind/engine/heading.h; docs/walking-and-balance.md
+# §17). steer_turn_frac: a steer (the left and right strides made unequal)
+# turns him this share of what it would turn a pair of wheels as far apart as
+# his feet (LEG_W_MM): steer -0.25 at 72.5 mm/s turned the walk 4.3 deg/s
+# right on boot 16 and 3.5 on boot 18, where wheels would turn 29.7: 0.13.
+# *_steer_trim: the steer that walks him straight in that gait (+ bends left),
+# the heading hold's learned trim: the robot's own left-right difference. A
+# walk starts from it and the hold learns on from there; the mind logs what it
+# learned at the end of every walk ("walk heading"). 0 until a walk with the
+# hold has been run (boot 19, before the hold, drifted left: the walk about
+# 6-7 deg/s, the crawl 1.3-2.1, the trot 0 to 3).
 [model.travel]
 walk_ground_frac = 1.0
 trot_ground_frac = 1.0
 crawl_ground_frac = 1.0
+steer_turn_frac = 0.13
+walk_steer_trim = 0.0
+trot_steer_trim = 0.0
+crawl_steer_trim = 0.0
 
 # VIEWS: numbers a part of Kilo's software fitted for itself that DISAGREE with
 # the model above, kept as they are until a self-measurement settles them
@@ -1334,6 +1350,10 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "assumed, not measured (kilo log wall)"]
 "travel.trot_ground_frac" = ["the trot: the same", "", "assumed, not measured (kilo log wall)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed, not measured (kilo log wall)"]
+"travel.steer_turn_frac" = ["a steer turns him this share of what it would turn two wheels his feet apart", "", "the walk's steering on boots 16 and 18"]
+"travel.walk_steer_trim" = ["the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", "", "not measured with the hold yet"]
+"travel.trot_steer_trim" = ["the trot: the same", "", "not measured with the hold yet"]
+"travel.crawl_steer_trim" = ["the crawl: the same", "", "not measured with the hold yet"]
 "views.trot" = ["the trot's own fit of how he rocks on a diagonal", "", "floor recordings of 2026-11-15..17"]
 "views.tricks_rigid" = ["the rear-up's first, rigid fit, before the right hind shoulder was re-seated", "", "the two falls of 2026-11-17"]
 

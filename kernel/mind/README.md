@@ -208,7 +208,11 @@ tests' walking simulations drive): SET_STREAM telem_div 1, the
 STANCE posture for 0.6 s, then every 20 ms (on a deadline grid) the
 TELEMETRY and EVENTs since the last wake, and POSE (four feet) up to the body's tick + 3
 through `SerialLink::send_stream`; at the end STANCE, then the rates and
-balance put back.
+balance put back. Before each wake's ticks the heading hold
+(`heading.h`, docs/walking-and-balance.md §17) sets the solver's trim from
+the gyro's yaw rate (less its offset, learned between walks), so an
+unsteered walk keeps its heading; each gait's learned trim carries over to
+the next walk and is logged at the end ("walk heading").
 
 What differs from Python:
 

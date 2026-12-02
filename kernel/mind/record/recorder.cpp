@@ -617,6 +617,21 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
         x.fixed("corr_roll_deg", est.corr_roll_deg, 2);
         mark_line(x.text(), now);
       }
+      if (streamed) {  // the heading hold (engine/heading.h): what it learned, how far he turned
+        const engine::HeadingHold& h = w.heading();
+        Line x("heading");
+        x.str("gait", w.solver().gait().name);
+        x.fixed("turned_deg", h.heading(), 1);
+        x.fixed("held_s", h.held_s(), 1);
+        real rate;
+        if (h.settled_rate(&rate)) x.fixed("settled_dps", rate, 2);
+        x.fixed("trim", h.trim(), 3);
+        x.fixed("learned", h.learned(), 3);
+        x.fixed("gyro_offset_dps", w.gyro_bias().bias(), 3);
+        x.unum("offset_known", w.gyro_bias().known() ? 1u : 0u);
+        x.unum("at_bound", h.at_bound() ? 1u : 0u);
+        mark_line(x.text(), now);
+      }
       Line l("end");
       l.unum("ok", w.ended_ok() ? 1u : 0u);
       l.unum("streamed", streamed ? 1u : 0u);
