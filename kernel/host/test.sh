@@ -1028,9 +1028,9 @@ trap - EXIT
 KPY -m kilo.cli card "$REC/card" --force-dir --force --status --lines 1000 > "$OUT/card_status.txt" 2> /dev/null
 expect "$OUT/card_status.txt" "boot 1: [0-9]+ block files, [0-9.]+ MB, a saved log" "kilo card --status: boot 1's files"
 expect "$OUT/card_status.txt" "the last [0-9]+ lines of boot 2's saved log" "kilo card --status: the newest saved log"
-expect "$OUT/card_status.txt" "card: 1 runs of earlier boots listed" "kilo card --status: the saved log's tail"
+expect "$OUT/card_status.txt" "card: 2 runs of earlier boots listed" "kilo card --status: the saved log's tail"
 KPY -m kilo.cli card "$REC/card" --force-dir --force --fetch --out "$REC/cardfetch" 2> /dev/null | tee "$OUT/card_fetch.txt"
-expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 1 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
+expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 2 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
 CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
 expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
