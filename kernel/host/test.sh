@@ -1060,9 +1060,9 @@ grep -E "remote C5|measure" "$OUT/host_measure.log" | sed 's/^/   /' | head -12
 expect "$OUT/host_measure.log" "remote C5 \(0x90, calibration posture\): standing, measuring \(about 2 minutes; any key stops it\)" "C5 twice started it"
 expect "$OUT/host_measure.log" "measure: done \([0-9]+ ticks, [0-9]+ s, 8 tips\)" "it ran to its end, every sweep tipped"
 expect "$OUT/measure_runs.txt" "self-measurement \(C5 twice\)" "kilo runs lists it"
-expect "$OUT/measure_fit.txt" "measure 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-measure-1\.krec" "fetched"
+expect "$OUT/measure_fit.txt" "measure [0-9]+: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-measure-[0-9]+\.krec" "fetched (the run after the engine's move up to STAND)"
 expect "$OUT/measure_fit.txt" "^com_x +mm" "the fit's table"
-"$PYTHON" - "$(ls "$MEAS"/run-*-measure-1.fit.json)" "$DCOM_X" <<'EOF'
+"$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.fit.json)" "$DCOM_X" <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1]))
 dx = float(sys.argv[2])
