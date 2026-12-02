@@ -366,6 +366,14 @@ class Mind final : public LinkListener,
   PostureHookImpl posture_hook_;
   HostPostureHookImpl host_posture_hook_;
   bool host_intent_ = false;  // the intent under way is the laptop's (its hold does not cancel it)
+  // a posture asked while a trick played (posture()): asked once the player is free
+  struct Deferred {
+    bool on;
+    intent::State goal;
+    int8_t balance;
+    double tempo;
+  } deferred_ = {false, intent::State::Unknown, -1, 1.0};
+  char deferred_who_[24] = {};
   RightingHookImpl righting_hook_;
 
   intent::Cmd prior_ = intent::Cmd::None;  // intent_cmd() when no SET_POSTURE goal is latched

@@ -22,8 +22,7 @@ from kilo.logs import decode, flight, proto2, trickrec, walkrec
 from kilo.protocol import kilo_protocol as P
 from pathlib import Path
 
-from kilo.tricks import library
-from kilo.tricks.model import Trick, phase_ticks
+from kilo.tricks.model import Keyframe, Trick, phase_ticks, pose
 from test_hostlink import FakeMind
 from test_walks import synthetic
 
@@ -98,16 +97,20 @@ def event(t_us: int, code: int, arg: int = 0) -> tuple[int, int, bytes]:
 
 # ---- a trick run: rear_up_2, tipping over backwards at "rise" --------------------------
 # (as protocol 2 recorded it: TRICK_PLAY, mode TRICK, the body's keyframe in
-# TELEMETRY's trick_frame byte, now `limited`: kilo.logs.proto2). The staged rear-up's tricks are no
-# longer in the library (the engine makes the rear-up since 2026-12-01): their definitions as played are
-# fixtures, and the run carries its own prediction as the mind's `path` MARKs do now.
+# TELEMETRY's trick_frame byte, now `limited`: kilo.logs.proto2). The staged rear-up's tricks are not
+# made any more (the engine makes the rear-up since 2026-12-01): their definitions as played are
+# fixtures, and the run carries its own prediction as the mind's `path` MARKs do now. Any other name: four
+# frames of no prediction (a recording made before every move carried one).
 FIXTURES = Path(__file__).parent / "fixtures"
 OLD_TRICKS = {"rear_up_2": lambda: json.loads((FIXTURES / "trick_rear_up_2_2026_11_22.json").read_text()),
               "rear_up": lambda: json.loads((FIXTURES / "rear_up_2026_12_01_b20.json").read_text())["trick"]}
 
 
 def old_trick(name: str) -> Trick:
-    return Trick.from_dict(OLD_TRICKS[name]()) if name in OLD_TRICKS else library.load(name)
+    if name in OLD_TRICKS:
+        return Trick.from_dict(OLD_TRICKS[name]())
+    up = (0, 0, 0, 0, 0, 0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30)
+    return Trick(name, tuple(Keyframe(pose(up), dur=10 + i, hold=5) for i in range(4)))
 
 
 def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None = "rise", end: str = "FELL",
@@ -313,17 +316,16 @@ def test_a_trick_with_a_roll_prediction_and_two_line_marks():
     assert "roll: predicted measured" in text and "roll error" in text
 
 
-def test_an_old_recording_is_not_read_against_a_new_design():
-    """A run of a library trick whose entry has changed since (its CRC in
-    the run's `trick` MARK is not the library's: a new design), and no
-    prediction of its own: the keyframes are numbered, nothing is
-    predicted, and the analysis says why."""
+def test_an_old_recording_without_a_prediction():
+    """A run with no prediction of its own (a recording made before every move carried one): the
+    keyframes are numbered, nothing is predicted here, and the analysis says where to look
+    (kilo.logs tricks asks the predictor)."""
     recs, _ = trick_records(name="wash_face", run_id=5, tip_at=None, end="STOPPED", crc="beef", path=False)
     s = flight.parse_blocks(blocks(recs))
     a = trickrec.analyze(trickrec.trick_run(s, s.run(5)))
-    assert not a["has_prediction"] and "not the trick this run played (CRC beef" in a["source_note"]
+    assert not a["has_prediction"] and "source_note" not in a
     assert [k["name"] for k in a["keyframes"]][:2] == ["frame 0", "frame 1"]
-    assert "changed since" in trickrec.format_analysis(a)
+    assert "asks the predictor" in trickrec.format_analysis(a)
 
 
 def test_a_refused_trick():

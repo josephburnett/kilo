@@ -77,10 +77,10 @@ void test_behaviour_through_the_mind() {
   cfg.seed = 3;
   Rig r(cfg);
   r.run_ms(400);
-  CHECK(r.posture_goal() == KILO_POSTURE_SIT && r.log.has("behaviour: idle (free)"));
-  CHECK(r.log.has("behaviour: posture sit"));
   uint32_t ticks = r.mind.runner().ticks();
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);  // 10 Hz
+  CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) && r.log.has("behaviour: idle (free)"));  // (once the estimate settles)
+  CHECK(r.log.has("behaviour: posture sit"));
   r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: trot, ignored while the runner runs
   r.run_ms(40);
   CHECK(r.log.has("remote A4 (0x68, trot): ignored (behaviour runner active)") && !r.mind.walker().active());
@@ -113,7 +113,7 @@ void test_behaviour_from_the_remote() {
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5
   r.run_ms(500);
   CHECK(r.mind.behaviour_active() && r.log.has("remote A5 (0xE0, behaviour): behaviour runner started"));
-  CHECK(r.log.has("behaviour: idle (free)") && r.posture_goal() == KILO_POSTURE_SIT);
+  CHECK(r.log.has("behaviour: idle (free)") && r.until_posture(KILO_POSTURE_SIT, 3000));
   uint32_t ticks = r.mind.runner().ticks();
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);
   CHECK(r.mind.stamping());

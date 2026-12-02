@@ -224,6 +224,11 @@ void Mind::poll() {
     else if (walker_.active()) intent_.cancel("a walk started");
     else if (player_.busy() && player_.result().play != intent_.known_play()) intent_.cancel("a trick started");
   }
+  if (deferred_.on && !player_.busy()) {  // a posture asked while a trick played: now
+    deferred_.on = false;
+    if (intent_.be(deferred_.goal, deferred_.balance, deferred_who_, nullptr, (planner::real)deferred_.tempo))
+      host_intent_ = str_eq(deferred_who_, "laptop");
+  }
   intent_.keep_stance(alive_.standing());
   intent_.poll();
   lap("the intent (a posture move worked out)");
@@ -242,7 +247,7 @@ void Mind::poll() {
     const behaviour::Choice* c = runner_.record().choice;
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
     calm = alive_wake(calm);
-    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.moving(), calm,
+    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.active(), calm,
                 head_held(2));
   }
   lap("the alive layer (a trick made)");
@@ -525,11 +530,14 @@ bool Mind::posture(const char* name, int8_t balance, const char* who, double tem
                                               : intent::State::Unknown;
   if (goal != intent::State::Unknown) {
     if (str_eq(name, "balance") && balance < 0) balance = 1;
-    // a trick playing that ends there (the random mode's, from the posture he holds and back): it latches
-    // the posture at its end; no intent meanwhile (it would wait for the player and pull the layer out)
-    if (player_.busy() && !intent_.active() && player_.trick() != nullptr &&
-        player_.trick()->end_posture == intent::posture_of(goal) && balance != 1)
+    // a trick playing (not an intent's move): the posture waits for its end, as a SET_POSTURE goal always
+    // has (the player holds it back), then goes the same way (deferred_posture_, poll())
+    if (player_.busy() && !intent_.active()) {
+      deferred_ = {true, goal, balance, tempo};
+      format(deferred_who_, sizeof deferred_who_, "%s", who != nullptr ? who : "");
       return true;
+    }
+    deferred_.on = false;
     bool ok = intent_.be(goal, balance, who, nullptr, (planner::real)tempo);
     if (ok) host_intent_ = str_eq(who, "laptop");
     return ok;

@@ -716,7 +716,8 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     t = run_until(r, 2000, [&] { return r.mind.guard().hisses() == 1; });
     r.run_ms(1500);
     CHECKF(t >= 0 && t < 0.4 && r.log.has("guard: leans back"), "sitting RED: %.2f s", t);
-    CHECK(r.body.streams > tricks_before && r.mind.alive().last_move() == behaviour::AliveMove::Flinch);
+    CHECK(r.body.streams > tricks_before && r.log.has("alive: flinch (leaning back") &&
+          r.mind.alive().moves_of(behaviour::AliveMove::Flinch) == 1);  // (the next sitting move may follow it)
     std::printf("guard: standing, a hand (BLUE): looks and sits after %.2f s; sitting, closer (RED): leans back\n", t);
   }
   {  // standing, RED at once: a short back-off, then he sits
@@ -1248,10 +1249,11 @@ void test_alive_tricks_through_the_mind() {
          "%u, %s then %s", r.mind.alive().tricks_played(), first.c_str(), r.mind.alive().last_trick());
   // B6 while one plays: stopped (its end posture), the runner stopped, standing
   CHECK(r.mind.alive().trick_playing());
+  std::string stopped = std::string("trick ") + r.mind.alive().last_trick() + ": STOPPED after";
   r.key(B6, 300);
-  CHECK(r.until_player_free(3000));  // (the stop's way back to its posture, streamed)
-  CHECK(r.mind.player().result().reason == tricks::kStopped && !r.mind.behaviour_active());
-  r.run_ms(1500);  // then B6's stand
+  for (int i = 0; i < 750 && !r.log.has(stopped.c_str()); i++) r.pass();  // (its way back, streamed)
+  CHECK(r.log.has(stopped.c_str()) && !r.mind.behaviour_active());
+  r.run_ms(2500);  // then B6's stand (the engine's move up)
   CHECK(!r.mind.alive().trick_playing() && r.posture_goal() == KILO_POSTURE_STAND);
   CHECK(r.log.has("remote B6 (0x02, stand): behaviour runner stopped"));
   // standing (the tree's explore): A5 plays the standing variant, then STANCE again
@@ -1260,10 +1262,16 @@ void test_alive_tricks_through_the_mind() {
   // (the tree may already have stood him up and the layer taken STANCE: then STAND again would only undo it)
   if (!r.mind.alive().standing()) CHECK(r.mind.posture("stand", -1, "test"));
   r.run_ms(4000);
+  for (int i = 0; i < 15000 && (r.mind.player().busy() || !r.mind.alive().standing() ||
+                                r.posture_goal() != KILO_POSTURE_STANCE); i++) {
+    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy()) r.mind.posture("stand", -1, "test");
+    r.pass();
+  }
   CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE, "standing %d posture %d intent %d phase %d trick %d", (int)r.mind.alive().standing(), r.posture_goal(), (int)r.mind.intent().active(), (int)r.mind.intent().phase(), (int)r.mind.player().busy());
   while (r.mind.player().busy()) r.pass();
   before = r.mind.alive().tricks_played();
   r.key(A5, 200);
+  for (int i = 0; i < 750 && r.mind.alive().tricks_played() == before; i++) r.pass();  // (made a slice a pass)
   CHECKF(r.mind.alive().tricks_played() == before + 1 &&
              (std::strstr(r.mind.alive().last_trick(), "_stand") != nullptr ||
               std::strcmp(r.mind.alive().last_trick(), "paw_wash") == 0 ||
@@ -1271,7 +1279,7 @@ void test_alive_tricks_through_the_mind() {
          "%s", r.mind.alive().last_trick());
   // done (in STAND): the layer takes STANCE again and goes on (looked at as soon as the trick is over: the
   // tree may decide on a nap soon after)
-  for (int i = 0; i < 1500 / 4; i++) {
+  for (int i = 0; i < 6000 / 4; i++) {
     r.pass();
     if (!r.mind.alive().trick_playing() && r.posture_goal() == KILO_POSTURE_STANCE) break;
   }

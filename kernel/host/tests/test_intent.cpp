@@ -584,13 +584,16 @@ void test_dropped_by_another_trick() {
   CHECK(hi != nullptr && r.mind.player().start(*hi, false, tricks::kSpeedUnity, &why) != 0);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.log.has("intent: STANDING dropped (a trick started)"));
-  // asked while that trick still plays: the intent waits for it instead of dropping itself
+  // asked while that trick still plays: the posture waits for its end (as a SET_POSTURE goal always has),
+  // then the intent goes
   r.body.roll = 0;
   r.run_ms(100);
   CHECK(r.mind.player().busy());
-  r.mind.posture("stand", -1, "test");
+  CHECK(r.mind.posture("stand", -1, "test"));
   r.run_ms(200);
-  CHECK(r.mind.intent().active());
+  CHECK(!r.mind.intent().active() && r.mind.player().busy());
+  for (int i = 0; i < 1500 && !r.mind.intent().active(); i++) r.pass();
+  CHECK(r.mind.intent().active() && !r.mind.player().busy());
   r.run_ms(9000);
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "ended %s",
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");

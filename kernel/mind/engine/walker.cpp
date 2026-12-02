@@ -1,4 +1,5 @@
 #include "engine/walker.h"
+#include "engine/rest.h"
 #include "link/names.h"
 #include "util/fmt.h"
 #include "util/log.h"
@@ -353,6 +354,16 @@ bool Walker::begin_stream(uint64_t now) {
   char v[16];
   format_fixed(v, sizeof v, fixed_i(solver_.timing().speed_mm_s, 1), 1);
   logf(log_, LogLevel::Info, "walk %s %s at %s mm/s", goal_.gait->name, direction_name(goal_.direction), v);
+  // the servo load it starts from (the model's, four feet at the gait's height): logged; past what a servo
+  // holds a warning (walks are known to work on the floor: never refused for it)
+  {
+    const BodyModel& m = solver_.model();
+    WorstLoad w = stance_load(m, m.stance_height(goal_.gait->body_h_256));
+    int l = round_i(w.kgcm * 100), h = round_i(m.hold_kgcm * 100);
+    logf(log_, w.kgcm > m.hold_kgcm ? LogLevel::Warn : LogLevel::Info,
+         "walk %s: servo load standing %d.%02d kg cm (joint %d; a servo holds %d.%02d)%s", goal_.gait->name, l / 100,
+         l % 100, w.joint, h / 100, h % 100, w.kgcm > m.hold_kgcm ? ": MORE THAN A SERVO HOLDS" : "");
+  }
   mark(WalkMark::Stream);
   return true;
 }

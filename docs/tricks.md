@@ -15,6 +15,10 @@ Words used here:
   nose up, nose down or to a side, in degrees.
 - **risky**: the model predicts that the trick puts him on his side, his
   back or his nose, or makes him fall over.
+- **too heavy**: the model predicts that a leg servo must hold more than it
+  can (`[model.servo] hold_kgcm`, 0.9 kg cm, an estimate) for longer than it
+  can (`hold_over_s`, 1 s: fitted to the rear-ups of boots 20 and 21). Such a
+  trick is refused before anything moves, from the laptop too.
 
 ## Which trick is where
 
@@ -31,17 +35,17 @@ he is already about 28 degrees nose up; the lean counts from there.
 | C2 | come here (beckons) | `come_here` | standing | 5 |
 | A5 (random) | a raised paw, "cheers" | `cheers` | sitting | 29 |
 | A5 (random) | digs | `dig` | standing | 23 |
-| A5 (random) | high five | `high_five` | standing | 38 |
+| refused: too heavy | high five | `high_five` | standing | 38; a hind shoulder 1.04 kg cm for 1.6 s |
 | A5 (random) | good boy (sits up) | `good_boy` | standing | 28 |
 | A5 (random) | nods | `nod` | standing | 11 |
 | A5 (random) | shakes his head | `wave_head` | standing | 15 |
 | A5 (random) | bows, rear up | `butt_up` | standing | 19 |
-| laptop | sniffs | `sniff` | standing | 20 (the random mode has its own sniff) |
-| laptop | looks around | `check_around` | standing | 14 (the random mode has its own) |
+| A5 (random) | sniffs | `sniff` | standing | 20 (the random mode plays it from sitting or standing) |
+| A5 (random) | looks around | `check_around` | standing | 14 (the same) |
 | laptop only, risky | angry | `angry` | standing | 49: his back or side on the floor |
-| laptop only, risky | boxing | `boxing` | standing | 49: falls back from his hind legs |
+| refused: too heavy (and risky) | boxing | `boxing` | standing | 49: falls back from his hind legs; a hind shoulder 1.06 kg cm for 1.4 s |
 | laptop only, risky | push-ups | `push_up` | standing | 32: the last pose rolls him onto his side |
-| laptop only, risky | hands up | `hands_up` | standing | 44: falls back |
+| refused: too heavy (and risky) | hands up | `hands_up` | standing | 44: falls back; a hind shoulder 1.10 kg cm for 2.1 s |
 | laptop only, risky | handstand | `handstand` | standing | 35: his nose or back on the floor |
 | laptop only, risky | hug | `hug` | standing | 180: rolls onto his back |
 | laptop only, risky | plays dead | `play_dead` | standing | 45: on his side |
@@ -65,7 +69,7 @@ the random mode's own), pee (its own engine move), getting up after a fall
    and goes back to that posture. B6, A7, a walk key or C7 stop it too.
 2. **In the random mode** (A5, then A5 again for a trick): the tricks marked
    "A5 (random)" are drawn with the random mode's own ones.
-3. **From the laptop**, any of them, the risky ones too:
+3. **From the laptop**, any of them but the too heavy ones, the risky ones too:
 
        kilo trick push_up --host 192.168.88.9
 
@@ -75,8 +79,10 @@ the random mode's own), pee (its own engine move), getting up after a fall
    he does not get up by himself.
 
 A key or the laptop is refused (the log says why, his eyes flash purple)
-below 7400 mV at rest, on USB power, and, for a key or the random mode,
-when the trick is risky.
+below 7400 mV at rest, on USB power, when the trick is too heavy, and,
+for a key or the random mode, when it is risky. Every trick's start logs the
+servo load the model predicts (`trick dig: servo load: at most 0.50 kg cm
+...`).
 
 ## How a trick is made
 
@@ -148,5 +154,5 @@ On a blanket, battery charged, a side view filmed:
 1. B6, then each of A3, B3, C3, A2, B2, C2 once, letting each finish.
 2. A3 again, and press A3 a second time half way: he should stop and stand.
 3. From the laptop, one risky trick at a time, hand near him:
-   `kilo trick push_up --host 192.168.88.9`, then `boxing`, `play_dead`.
+   `kilo trick push_up --host 192.168.88.9`, then `play_dead`.
 4. Fetch the recordings (`kilo runs --host 192.168.88.9 --fetch all`).

@@ -64,8 +64,10 @@ def test_the_engine_pee_is_not_refused_and_holds_in_the_dynamics():
         assert float(np.min(sim.roll)) > -3 and float(np.max(sim.roll)) < 10, (label, sim.roll.min(), sim.roll.max())
 
 
-@pytest.mark.parametrize("name,base", [("alive_sniff_sit", "sit"), ("alive_sniff_stand", "stand"),
-                                       ("alive_check_around_sit", "sit"), ("alive_check_around_stand", "stand"),
-                                       ("alive_wash_face_sit", "sit")])
-def test_the_library_tricks_still_played_are_not_refused(name, base):
-    assert not engine.predict(name, start=base)["tips"]
+@pytest.mark.parametrize("name,base", [("sniff", "sit"), ("sniff", "stand"), ("check_around", "sit"),
+                                       ("check_around", "stand")])
+def test_the_random_modes_own_tricks_are_not_refused(name, base):
+    """The random mode's sniff and check around (the original's, as the engine makes them from the posture he
+    holds): neither tips him nor overloads a servo by the predictor."""
+    p = engine.predict(name, start=base)
+    assert not p["tips"] and p["over_s"] == 0 and p["load_kgcm"] < 0.9

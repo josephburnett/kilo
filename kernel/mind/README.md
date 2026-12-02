@@ -40,7 +40,8 @@ flash/crc32       the image's CRC-32, as zlib.crc32
 flash/flasher     the STK500v1 flasher: RESET, optiboot, pages, verify, the HELLO after
 update/updater    the mind's own kernel onto the SD card: receive, check (CRC, marker), write, read back, rename
 
-tricks/           the trick model, the compiled-in library (library.gen.cpp) and the player (its keyframes as POSE keys)
+tricks/           the trick model and the player: any move's keyframes (the engine makes them) as POSE keys, each
+                  with the predicted attitude; the watch, the adaptation, the servo-load check
 perception/       ultrasonic and IMU detectors, the Percepts aggregator (kilo/perception)
 behaviour/        tree engine, drives, utility selector, library, 10 Hz runner, personality.gen.cpp (kilo/behaviour)
 behaviour/alive   small body moves while the runner idles or explores (no Python counterpart)
@@ -54,7 +55,7 @@ remote/           the IR key map and RemoteControl; client.cpp: BodyClient's pos
 measure/          the self-measurement (C5 twice): the script (a port of mind/kilo/measure/script.py) and its run;
                   docs/self-measurement.md
 intent/           the state estimate (always on, read only: a port of mind/kilo/intent/estimate.py) and the
-                  intents "be standing / sitting / resting" (MindConfig.intent, KILO_INTENT; intent.h), their
+                  intents "be standing / sitting / resting" (intent.h: the only way to stand, sit or rest), their
                   tables in intent.gen.cpp from intent/gen_intent.py (the model's predictions, the moves checked
                   against it, the first step from every state to every goal); docs/intent.md
 mind.h, mind.cpp  Mind: all of the above, the link and the laptop server in one object
@@ -524,19 +525,12 @@ so without `--behaviour` the runner is off until A5.
 ## Tricks
 
 The body has no trick store or player any more (protocol 3, step 1 of
-docs/movement-engine.md): the mind plays every trick through the body's
-one stream of poses, POSE. The library is compiled in: a `Trick` is its
-header fields and the 14 B keyframes exactly as Python's design tools make
-them (`kilo.tricks.model`: `Trick.begin()`, `Keyframe.to_wire()`).
-`tricks/gen_library.py` writes
-`library.gen.{h,cpp}` from `mind/kilo/tricks/library/*.json` (26 tricks,
-202 frames, about 3.6 KB of tables), with Python's CRC, trick_id and duration
-for the tests:
-
-```
-~/OpenCat/.venv/bin/python kernel/mind/tricks/gen_library.py          # after changing the JSON
-~/OpenCat/.venv/bin/python kernel/mind/tricks/gen_library.py --check  # test.sh
-```
+docs/movement-engine.md): the mind plays every move through the body's one
+stream of poses, POSE. There is no recorded library: every `Trick` (the
+header fields and 14 B keyframes, as `kilo.tricks.model` reads them back from
+the flight recorder) is made by the movement engine when it is asked for
+(`engine/posture.h`, `skill.h`, `paw.h`, `stretch.h`, `pee.h`, `rear.h`,
+`pop.h`), from the one body model.
 
 `TrickPlayer` (`tricks/player.h`) is a state machine with no command at
 all. `KeySeq` turns a trick into keys in play order (per keyframe the end
@@ -548,16 +542,23 @@ goal and holds that goal type back while the trick plays (`SerialLink::
 hold_goal`: a posture ends a stream on the body, so one asked for meanwhile
 goes out when the trick ends; LIMP never waits), then sends each key as a
 POSE with every leg as joint angles, the head joints the trick sets, the
-frame's balance flag with the trick's expected attitude as the reference,
-FALL_OK for a get-up. The first key is reached from wherever the joints
+attitude the predictor (`engine/predict.h`) has for that key as the
+reference, the balance flag where the model has him on his four feet, and
+FALL_OK for a get-up. Before the first key the predictor follows the whole
+move on the model: a move it says tips him, or that asks a leg servo to hold
+more than `[model.servo] hold_kgcm` for longer than `hold_over_s`, is refused
+(logged; every start logs the move's servo load). The first key is reached from wherever the joints
 are; each next one goes out once the one before it is within the look-ahead
 (3 ticks) of the body's tick, so the body's 5-deep queue always holds the
 next. When the body's TELEMETRY tick reaches the last key the trick's end
-posture goes out as the SET_POSTURE goal (over XFADE_TICKS; a stop over its
-`stop_ticks`), which ends the stream; once the body has left it the goal is
-cleared and the play is Done (DONE, STOPPED, or PREEMPTED / FELL when the
-body ended it). The guards (pitch and roll at guarded holds) read every
-TELEMETRY as before. `start()` returns at once and `result()` reports the
+posture goes out as the SET_POSTURE goal (no move: the joints are there),
+which ends the stream; once the body has left it the goal is cleared and the
+play is Done (DONE, STOPPED, or PREEMPTED / FELL when the body ended it). A
+stop (a key, a guard, OFF BALANCE) sends one last key first: the end
+posture's joints with the model's attitude there, `stop_ticks` on. Every
+TELEMETRY is compared with the predicted path: past half the band three
+readings in a row, the move holds (no new key) until it settles, then goes
+on ("ADAPT"); past the band, OFF BALANCE and the stop. `start()` returns at once and `result()` reports the
 play; a second play while one runs is refused until it is stopped.
 
 ## Perception
@@ -624,31 +625,28 @@ move, he does one of the original Nybble's tricks:
 | Trick | What he does | From sitting | From standing |
 |---|---|---|---|
 | stretch | front low, rear high, head up (the original's `str`), held 2 s; at the end of the hold his rear shakes a little (3 quick swings, the hind feet 4 mm forward and back, the tail with them: not the original's). Made by the movement engine from the body model (`engine/stretch.h`) | goes straight into it and straight back to sitting | as the original |
-| wash_face | sits and lifts his left front paw beside his muzzle three times, then puts it down (`wsf`; the original's head turned into the paw, which bumped his head, so here it faces straight ahead, 14 mm from the paw) | as the original | the movement engine's paw wash (`engine/paw.h`): standing on three feet, a front paw up beside his face, two to four strokes |
+| wash_face | the movement engine's paw wash (`engine/paw.h`): his weight onto three feet, a front paw up beside his face, the head down to it, two to four strokes, back | stands up first and sits again after | as described |
 | pee | leans his weight forward and away, then lifts a hind leg up beside his belly, looks back at it, tail up and twitching, and puts it down. Made by the movement engine from the body model (`engine/pee.h`); the original's rows tipped him over every time (docs/movement-engine-results.md, "The pee") | stands up first and sits again after | the same |
-| sniff | head down, sniffing the floor (`snf`) | stands up first | as the original |
-| check_around | looks round to each side (`ck`) | stands up first | as the original |
+| sniff | head down, sniffing the floor: the original's `snf` as the engine plays it (`engine/skill.h`) | from sitting and back | from standing and back |
+| check_around | looks round to each side: the original's `ck` as the engine plays it | from sitting and back | from standing and back |
 
 - Each trick ends exactly in the pose it started from (SIT or STAND; standing
   he goes back to STANCE afterwards), so he never jumps at the end.
-- But for the stretch, the pee and the standing face wash (the movement engine's,
-  made each time from the body model: docs/movement-engine.md step 4), they are the
-  library's `alive_<name>_sit` and `alive_<name>_stand`, written by
-  `mind/kilo/tricks/alive_set.py` from the original skill tables with the
-  original's timing (`mind/README.md` "The original firmware's trick timing"), each checked against the
-  body model (`mind/tests/test_alive_tricks.py`): standing on his feet, and the
-  head at least 10 mm from the front legs whichever way the head's pan turns
-  (that way is not known).
+- Every one is made by the movement engine when it is drawn (the stretch, the
+  pee and the face wash designed on the model; sniff and check around the
+  original's rows with the ways in and back made on it), predicted and watched
+  like every move. Nothing is recorded.
 - Drawn with them: the original firmware's other tricks that the model passes
-  and no key plays (`engine/skill.h`, docs/tricks.md: today cheers, dig, high
-  five, good boy, nod, wave head, butt up), made by the engine from the posture
-  he holds and back to it, at the original's own pace.
+  and no key plays (`engine/skill.h`, docs/tricks.md: today cheers, dig, good
+  boy, nod, wave head, butt up), made by the engine from the posture he holds
+  and back to it, at the original's own pace.
 - How often: `personality.yaml` `alive:` section. `trick_every_s: 40` is the
   mean wait between two tricks (each wait drawn between 20 and 60 s); the small
   moves come every few seconds, so a trick is about one move in ten. Never the
   same trick twice in a row.
-- How fast: `trick_speed: 0.75`, three quarters of the original's pace (a first,
-  careful setting; 1.0 is the original's).
+- How fast: `trick_speed: 0.75`: the engine's designed moves (stretch, pee, face
+  wash) at three quarters of their own pace; the original's tricks keep the
+  original's.
 - A5 while the random mode runs (however it started): one trick per press
   (the owner, 2026-12-01), each a different one from the trick before it.
   - Sitting or standing with nothing playing: at once.
@@ -688,24 +686,24 @@ behaviour runner (`remote/remote.h` says what each key does):
 
 | Key | Does |
 |---|---|
-| B6 | stand and stop: the quick stop of a walk (the feet in the air put down where they are, the body stopped in about 0.2 s, the legs squared up under the shoulders; docs/walking-and-balance.md §14), then STAND |
-| A7 | sleep: the quick stop, then REST; 30 s later, if nothing else happened, light sleep (servos off, the Pi idles; any key or the laptop wakes him: `power/sleep.h`, docs/power.md) |
-| C5 | the quick stop, then the calibration posture (CALIB) |
+| B6 | stand and stop: the quick stop of a walk (the feet in the air put down where they are, the body stopped in about 0.2 s, the legs squared up under the shoulders; docs/walking-and-balance.md §14), a trick stopped (streamed back to its posture), then be standing: the engine's move up from where he is (docs/intent.md) |
+| A7 | sleep: the quick stop, then be resting (the engine's move down); once he lies still, servos off; 30 s later, if nothing else happened, light sleep (the Pi idles; any key or the laptop wakes him: `power/sleep.h`, docs/power.md) |
+| C5 | the quick stop, then the calibration posture (CALIB: every joint at its zero; the board's own change, its reference the model's attitude for it) |
 | C5 again (no other key between) | the self-measurement (`measure/`, docs/self-measurement.md): he stands (STAND), and once he is still the routine starts: small poses streamed as POSE (four feet) with the balance off, recorded as a run of its own; any key stops it into STAND; refused (logged, he stands) if he is not still within 6 s, below 7400 mV at rest or on USB power |
 | A4, B4, C4 | trot, crawl, walk: walk forward in that gait at its 1× level from standing (the trot +3, 144 mm/s; the crawl +4, 22.2; the walk +4, 58); while walking, change the gait, keeping the direction (forward stays forward, backward stays backward) and taking the new gait's level nearest in speed factor (a tie: the slower; into the trot backward at most its -3), and setting the steering back to straight; the gait in use while turning in place: straight forward |
 | B7, B5 | the speed keys, by the owner's driving rules (2026-12-01), so he never has to count presses. **Walking forward**: B7 one level faster, B5 one level slower; at the slowest B5 does nothing more: he never stops or goes backward this way. **Walking backward**: B5 one level faster backward, B7 one level slower backward; at the slowest backward B7 does nothing more: he never goes forward this way. **Standing** (or sitting, lying, any still posture): B7 starts walking forward, B5 backward, at the slowest level, in the gait last used (the walk if none yet). **Turning in place**: stop turning and walk straight forward (B7) or backward (B5) at the slowest level, at once. Forward and backward only change through a stop (B6). Every press sets the steering back to straight, also when the speed is already at its end. A press at the end is no error (the log says `already the slowest forward`). The levels: the trot 0.4, 0.7, 1, 1.25, 1.4 × its speed (58 to 202 mm/s, its swing 8 ticks up to +3, 10 and 11 at +4 and +5: `engine/gait.h`, docs/walking-and-balance.md §15), backward only to -3 (144 mm/s); the walk 0.4, 0.6, 0.8, 1, 1.1 × 58 (23.2, 34.8, 46.4, 58, 63.8 mm/s) and the crawl 0.4, 0.6, 0.8, 1, 1.15 × 22.2 (8.9 to 25.6 mm/s), both ways (since 2026-12-02; each level's feet push at least 8 % faster than the one below in the engine's own solver, and above 1× the walk takes longer strides, not quicker ones: `remote/remote.h`, `engine/gait.h`). The log gives the speed the feet really push (the heading trim included: `engine/gait.h`) |
 | A6, C6 | from standing: turn left, right in place; walking forward or backward: steer one step left or right (0.25, 0.5, 1 of the stride off the inner side), each press one step, back through straight and out the other side, at most 3 each way (the trot at +4 and +5 one), without stopping (docs/walking-and-balance.md §13) |
 | C7 | freeze: the quick stop of the walk (as B6, ending in STANCE, powered), a trick and the behaviour runner stopped; then only B6 and A7 act |
 | A5 | start the behaviour runner (the random mode); while it runs: one of its tricks at random, at once or after the move playing ("The random mode's tricks") |
-| A1 | an experiment key (row 1: one experiment a key): off unless built with `KILO_REAR_UP=1`, `2` or `3` (the highest stage allowed): rear up (docs/rear-up-trick.md): up to stage 1 (28 degrees nose up) and hold; A1 again while he holds a stage (4 s) takes him on to the next (40, then 54 degrees), up to the build's; without it he comes down to SIT from there; the top stage holds 2 s and comes down. A1 at another moment, B6 or C7: down at once (1.5 to 2.5 s); refused below 7400 mV at rest (the highest reading of the last 20 s). A2 until 2026-11-22, B2 until 2026-11-17 |
+| A1 | an experiment key (row 1: one experiment a key): off unless built with `KILO_REAR_UP=1`: the rear-up (`engine/rear.h`, docs/rear-up-trick.md), one continuous move made from the model: from standing he crouches, pushes his chest up onto his haunches, sits up on haunches, hind feet and tail, holds, looks round, bats the air once and comes down to SIT. A1 again, B6 or C7 while it plays: down at once, the planned way; refused below 7400 mV at rest (the highest reading of the last 20 s). A2 until 2026-11-22, B2 until 2026-11-17 |
 | A3, B3, C3 | the original firmware's tricks (`engine/skill.h`, docs/tricks.md): A3 hi (waves), B3 table, C3 handshake. Each made from the model when pressed: from the posture he is in (standing, or sitting after a sit), through the original's poses at the original's pace, and back to that posture. The same key again (or any trick key, B6, A7, a walk, C7) stops it and he goes back to that posture. Refused (logged) below 7400 mV at rest, on USB power, or when the model predicts it puts him on his side, back or nose, or over |
 | A2, B2, C2 | the same: A2 scratch, B2 kick, C2 come here. (The owner asked for push-ups on B3 and boxing on C2; the model has push-ups roll him onto his side and boxing fall back, so those two play only from the laptop, `kilo trick NAME --host IP`, and the two safest others took their keys. B2 was a meow 2026-11-19 to 12-02: the speaker is not wired) |
 | B1 | the righting experiment (docs/righting.md), only in a kernel built with `KILO_RIGHTING=1`: lying on a side or his back, the engine's get-up (`engine/pop.h`: a throw over one side, caught on his feet once the IMU says he is over it; up to three different tries, then limp), played as POSE streams that take the joints from the body's fall reflex; otherwise refused with a log line; any other key stops it. The body has no get-up of its own: without this he lies where he fell |
 | C1 | an experiment key, free; nothing (logged as ignored) |
 
-With intents on (`MindConfig.intent`, `KILO_INTENT=1`; docs/intent.md) the posture of B6 and of A7 is not the
-SET_POSTURE goal but `be(STANDING)` and `be(RESTING)` (`intent/intent.h`, through the remote's `PostureHook`):
-the log line is the same (`remote B6 (0x02, stand): posture stand`), followed by the intent's own lines.
+The posture of B6 and of A7 is not a SET_POSTURE goal but `be(STANDING)` and `be(RESTING)`
+(`intent/intent.h`, through the remote's `PostureHook`; docs/intent.md): the log line is
+`remote B6 (0x02, stand): posture stand`, followed by the intent's own lines.
 
 The remote's waits are phases of `poll()` and keys that come
 meanwhile queue (4); C7 does not queue: it cancels

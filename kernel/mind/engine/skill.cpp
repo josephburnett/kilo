@@ -206,9 +206,10 @@ bool PathFollow::step(const BodyModel& m, const Budget& b) {
 
 // ---- Skills ---------------------------------------------------------------------------------
 
-void Skills::judge(Screen* s) {
+void Skills::judge(Screen* s, const BodyModel& m) {
   s->risky = true;
   if ((s->contacts & ~kMayCarry) != 0) s->why = "something but his feet, knees, haunches, belly or tail on the floor";
+  else if (s->over_s > m.hold_over_s) s->why = "a leg servo past what it holds";
   else if (s->roll_most > kRiskRollDeg) s->why = "on his side";
   else if (s->nose_up_lo < -kRiskNoseDownDeg) s->why = "on his nose";
   else if (s->nose_up_hi > kRiskNoseUpDeg) s->why = "over backward";
@@ -220,8 +221,10 @@ void Skills::judge(Screen* s) {
 }
 
 namespace {
-void fill_screen(Screen* s, const PathFollow& p, uint8_t from) {
+void fill_screen(Screen* s, const PathFollow& p, uint8_t from, uint32_t ticks) {
   const Along& al = p.along();
+  s->load = al.load_hi;
+  s->over_s = al.over_frac() * (real)ticks * (real)KILO_TICK_MS / 1000;
   s->start_pitch = p.start().pitch;
   s->nose_up_lo = al.pitch_lo;
   s->nose_up_hi = al.pitch_hi;
@@ -256,8 +259,12 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
       screen_busy_ = true;
     }
     if (!screen_path_.step(m, b)) return false;
-    fill_screen(&screens_[si_], screen_path_, screens_[si_].from);
-    judge(&screens_[si_]);
+    uint32_t ticks = 0;
+    Converted c;
+    if (convert(kSkills[si_], &c))
+      for (int i = 0; i < c.rows; i++) ticks += (uint32_t)c.dur[i] + c.hold[i];
+    fill_screen(&screens_[si_], screen_path_, screens_[si_].from, ticks);
+    judge(&screens_[si_], m);
     screen_busy_ = false;
     si_++;
   }
@@ -381,8 +388,10 @@ void Skills::watch(tricks::Trick* t, const Screen& s) {
 
 void Skills::finish(const BodyModel& m) {
   Screen s;
-  fill_screen(&s, path_, home_);
-  judge(&s);
+  uint32_t ticks = 0;
+  for (int i = 0; i < n_; i++) ticks += (uint32_t)frames_[i].dur + frames_[i].hold;
+  fill_screen(&s, path_, home_, ticks);
+  judge(&s, m);
   for (int i = 0; i < n_; i++) {
     out_[i] = frames_[i];
     const Rest& r = path_.end(i);

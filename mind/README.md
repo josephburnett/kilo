@@ -18,8 +18,12 @@ rest:
   `kernel/host/tests/gen_*_vectors.py` run them to make
   the golden vectors the C++ tests check, and `kernel/host/test.sh` fails
   when the committed vectors are stale;
-- **the trick library** (`kilo/tricks/library/*.json`), from which
-  `kernel/mind/tricks/gen_library.py` generates the C++ mind's tables;
+- **the trick model** (`kilo/tricks/model.py`), which reads back the moves the
+  mind's engine made from the flight recorder, the reader of the original
+  firmware's skill file (`legacy.py`), the names of the engine's moves
+  (`skills.py`) and a rigid second look at them (`checks.py`). The moves
+  themselves are made only by the C++ engine (`kernel/mind/engine/`); there
+  is no recorded library;
 - **virtual bodies** for tests: a Python simulation of the body
   (`kilo/vbody/sim.py`) and the firmware's own `core/` run on the laptop
   (`kilo/vbody/core.py`), with the serial link and body client that drive
@@ -227,10 +231,12 @@ and what is still an estimate.
 
 ## Tricks
 
-`kilo/tricks/` holds the trick model, the importer for the legacy skill
-tables, the library and the player timing model (architecture §3e). The C++
-mind plays the tricks on Kilo (`kernel/mind/tricks/`, its tables generated
-from the library by `kernel/mind/tricks/gen_library.py`).
+`kilo/tricks/` holds the trick model and the player timing model
+(architecture §3e), the reader of the original firmware's skill file, and the
+laptop's body models (sagittal, stance, dynamics, righting). Every move Kilo
+plays is made by the C++ mind's movement engine from the one body model when
+it is asked for (`kernel/mind/engine/`, docs/movement-engine.md); there is no
+recorded trick library.
 
 **Model** (`model.py`). A `Keyframe` has 16 joint slots in degrees (legacy
 numbering; `None` = not driven, sent as −128 "unchanged"; slots 3-7 are never
@@ -249,8 +255,8 @@ rejects it). A `Trick` has the frames, `loop_start`/`loop_end` (inclusive) and
 - `validate()` / `problems()`: 1..24 frames, `dur`/`hold` in range, loop inside
   the frames, angles within the joint limits of `body/src/core/joints.cpp`
   (a test cross-checks the table), no driven unused slot, no trigger.
-- Wire form (what `kernel/mind/tricks/gen_library.py` compiles into the
-  mind): `Trick.begin()` the header fields (with the expected roll/pitch in
+- Wire form (as the flight recorder keeps a trick, the same as the C++
+  `tricks::Trick`): `Trick.begin()` the header fields (with the expected roll/pitch in
   whole degrees, the balance reference for frames with the balance bit) and
   `Keyframe.to_wire()` the 14 B frames, both local to `kilo.tricks.model`
   (the body stores no tricks since protocol 3: the mind sends them as POSE
@@ -260,7 +266,7 @@ rejects it). A `Trick` has the frames, `loop_start`/`loop_end` (inclusive) and
   `repeats` times in total, 0 and 1 both mean once, 255 until stopped.
 
 **Playing.** Only the C++ mind plays tricks (`kernel/mind/tricks/player.h`).
-`kilo.tricks.model` keeps the timing the design tools need: a phase of n
+`kilo.tricks.model` keeps the timing the log tools need: a phase of n
 ticks takes ceil(n · 64 / speed_q6) ticks (`phase_ticks`, `play_order`),
 `trick_id_for` (a 1..254 tag from the header and frames) and the guards'
 `GuardWatch`.
@@ -283,99 +289,46 @@ until he is still, then lays him down and sends `LYING` (REST, then LIMP
 righting moves) takes the joints from it. The vbody's `trigger_fall(side)`
 mimics the events and refusals.
 
-**Library layout.** One JSON file per trick in `kilo/tricks/library/`, named by
-the Kilo name. JSON because it is in the stdlib (TOML has no stdlib writer),
-and the files are generated anyway. Each file records `source` (legacy file,
-array name, kind, period, angle ratio, loop bytes), `notes` (every mapping
-decision and any clamping or dropped data), `expected` roll/pitch, `loop`,
-flags, `end_posture` and one line per frame with joints by name
-(`head_pan`, `head_tilt`, `tail`, `lf_shoulder`, `rf_shoulder`,
-`rb_shoulder`, `lb_shoulder`, `lf_knee`, ...). `library.load()` accepts the
-Kilo name or the legacy token. The random mode's tricks are written by
-their design module (`python -m kilo.tricks.alive_set`). The rear-up is not
-in the library: the mind's engine makes it from the model
-(`kernel/mind/engine/rear.h`, docs/rear-up-trick.md); `kilo.engine.rear()`
-gets it from `engine-judge` and `mind/tests/test_engine_rear.py` judges it in
-the compliant dynamic model `kilo.tricks.dynamics` (fitted to the recorded
-plays).
+**The engine's moves on the laptop.** `kilo.engine` runs the C++ engine
+through `kernel/host`'s `engine-judge` (no Python copy of it): `posture()`,
+`paw_wash()`, `stretch()`, `pee()`, `rear()`, `pop()` return the move as a
+`Trick`, `predict()` what the one predictor says it does (the attitude at each
+frame, whether he tips, the servo load). `kilo.tricks.checks.check()` follows
+a move on the rigid 3-D model (`kilo.tricks.stance`) as a second look: on
+his feet, the centre of mass over them, no topple, the head clear of the
+front legs (`mind/tests/test_engine_tricks.py`); `kilo.tricks.dynamics`
+plays it with the servos' lag and the legs' give (the engine tests, and
+`mind/tests/test_engine_rear.py` for the rear-up).
 
-| Kilo name | legacy | kind | frames | loop (start, end, repeats) | end posture |
-|---|---|---|---|---|---|
-| sit | `sit` | posture | 1 | - | SIT |
-| rest | `rest` | posture | 1 | - | REST |
-| stand | `up` | posture | 1 | - | STAND |
-| stretch | `str` | posture | 1 | - | STAND |
-| balance | `balance` | posture | 1 | - | STAND |
-| hi | `hi` | behaviour | 6 | 2, 3, 3 | STAND |
-| wash_face | `wsf` | behaviour | 6 | 2, 3, 3 | SIT |
-| check_around | `ck` | behaviour | 3 | 0, 1, 2 | STAND |
-| sniff | `snf` | behaviour | 5 | 2, 3, 3 | STAND |
-| scratch | `scrh` | behaviour | 6 | 3, 4, 5 | STAND |
-| pee | `pee` | behaviour | 5 | 2, 3, 2 | STAND |
-| push_up | `pu` | behaviour | 6 | 1, 2, 3 | STAND |
-| butt_up | `buttUp` | posture | 1 | - | STAND |
-
-**Importer.** `python -m kilo.tricks.import_legacy` (from `mind/`) parses
-`legacy/InstinctNybble.h` with `legacy.py` and rewrites the library; it is
-idempotent, and `--check` only reports stale files (a test does the same).
-After it, run `kernel/mind/tricks/gen_library.py` for the C++ tables.
-`legacy.parse_file()`/`parse_text()` read any file in the same format and
-return the raw arrays (`LegacySkill`), which `legacy.to_trick()` maps:
-
-- Legacy layout: header `period, roll, pitch, angle_ratio` (+ `loop_start,
-  loop_end, cycles` when `period < 0`), then `|period|` rows: postures
-  (`period == 1`) 16 angles; gaits (`period > 1`) 8 angles for joints 8-15;
-  behaviours (`period < 0`) 16 angles + `speed, delay, trigger axis, trigger
-  angle`. `angle_ratio` 2 means angles are stored halved (none in Nybble).
-- **speed → dur.** Legacy `transform()` moves at `speed/4` degrees per pass
-  in `steps = round(maxΔ / (speed/4))` steps, `steps + 1` passes each writing
-  all 16 joints, cosine eased. `dur = round((steps + 1) · LEGACY_STEP_MS / 20 ms)`
-  with `LEGACY_STEP_MS = 7.4` (the central estimate from the code, below);
-  `maxΔ` is over all 16 slots from where the row played before left them
-  (`legacy.legacy_timing`), and frame 0 is sized from the `up` posture. A
-  finite loop is unrolled (one keyframe per row played: a repeat starts from
-  the loop's last row, so it has its own duration). `speed ≤ 0` (legacy
-  "jump") → `dur 1`, step easing.
-- **delay → hold.** Legacy waits `|delay| · 50 ms`, so `hold = round(|delay| ·
-  2.5)` ticks (half up).
-- Postures: `dur 25` (the body's default posture transition; legacy moves
-  from wherever it is at 2°/step), balance on; one that is not a built-in
-  posture (`str`, `buttUp`: legacy held it until the next command) holds
-  2 s before the end posture. Gaits: 1 tick per frame
-  (est.), linear, legs only, loop until stopped. Behaviours: balance off
-  (legacy never balances during a behaviour).
-- Joints 3-7 are dropped; angles beyond the joint limits are clamped (legacy
-  clamps too in `calibratedPWM()`). Six of the thirteen are affected: `sit`,
-  `hi`, `wsf` and `scrh` ask up to −90° of the back shoulders, `buttUp` 90°
-  of the front shoulders (`wsf` 87° of LF), `str` 70° of the head tilt
-  (limit 45°). Each file's `notes` names the clamped joints.
-- `end_posture`: behaviours take the nearest built-in posture (`up`, `sit`,
-  `rest`) by leg angles; posture tricks their own if they are one, else STAND.
-  `FALL_OK` is set when the expected tilt exceeds 45° (none of the list).
+**The original firmware's tricks.** `legacy.parse_file()`/`parse_text()` read
+`legacy/InstinctNybble.h` (or any file in its format) into raw arrays
+(`LegacySkill`): header `period, roll, pitch, angle_ratio` (+ `loop_start,
+loop_end, cycles` when `period < 0`), then `|period|` rows: postures
+(`period == 1`) 16 angles; gaits (`period > 1`) 8 angles for joints 8-15;
+behaviours (`period < 0`) 16 angles + `speed, delay, trigger axis, trigger
+angle`. The C++ engine reads the same file at build time and plays 22 of its
+behaviours (`kernel/mind/engine/skill.h`, docs/tricks.md);
+`kilo.tricks.skills.ENGINE_SKILLS` names them for `kilo trick NAME` and the
+calibration's table (`mind/tests/test_tricks.py` holds the two equal).
 
 **The original firmware's trick timing** (worked out from its code, never
-timed on Kilo). The old firmware has no clock for tricks: each row is
-`steps + 1` passes of `transform()` (`legacy/motion.h`), each pass writing
-all 16 joints (a `cos()`, float maths, `calibratedPWM()`'s EEPROM reads and
-one PCA9685 write at 500 kHz I2C, plus the IR receiver's 50 µs timer
-interrupt). With typical ATmega328P costs [assumed, not measured] a pass takes
-5.6 / 7.4 / 10.2 ms (fast / central / slow); the importer uses the central
-7.4 ms. No IMU reads happen inside a trick. On that estimate the old totals
-are, from `up` (s, fast / central / slow): `hi` 1.71 / 2.21 / 3.00, `pu`
-3.65 / 4.76 / 6.48, `pee` 2.12 / 2.64 / 3.45, `wsf` 3.28 / 4.02 / 5.16, `ck`
-1.51 / 1.96 / 2.66, `snf` 1.46 / 1.92 / 2.65, `scrh` 1.10 / 1.46 / 2.01;
-`str` and `buttUp` reach their pose in about 0.3-0.4 s and hold it until the
-next command. Kilo's tricks now take within 2 % of the central figure
-(`mind/tests/test_tricks.py` holds every row to the replayed old time within
-half a tick). Until 2026-11-22 the importer made them 0.7-1.0 of the old time:
-5.5 ms a pass, `steps` instead of `steps + 1` passes, only the 11 driven joints
-in `maxΔ`, and one duration for every repeat of a loop (sized for the first
-time through); and `str`/`buttUp` went straight back to STAND (the owner saw
-"way too fast" on 2026-10-11). To calibrate the 7.4 ms: film the old firmware
-doing `hi` from the side, count the frames from the first move to the last,
-change `LEGACY_STEP_MS` (`legacy.py`), then re-run `python -m
-kilo.tricks.import_legacy` and `python -m kilo.tricks.alive_set` (from
-`mind/`) and `kernel/mind/tricks/gen_library.py`.
+timed on Kilo; the engine plays it: `engine/skill.cpp`). The old firmware has
+no clock for tricks: each row is `steps + 1` passes of `transform()`
+(`legacy/motion.h`), `steps = round(maxΔ / (speed/4))` with `maxΔ` over all
+16 slots from where the row before left them, each pass writing all 16
+joints (a `cos()`, float maths, `calibratedPWM()`'s EEPROM reads and one
+PCA9685 write at 500 kHz I2C, plus the IR receiver's 50 µs timer interrupt).
+With typical ATmega328P costs [assumed, not measured] a pass takes 5.6 / 7.4
+/ 10.2 ms (fast / central / slow); the engine uses the central 7.4 ms
+(`kLegacyStepUs`, `legacy.LEGACY_STEP_MS`). A delay byte holds `|delay| · 50
+ms`. On that estimate the old totals are, from `up` (s, fast / central /
+slow): `hi` 1.71 / 2.21 / 3.00, `pu` 3.65 / 4.76 / 6.48, `pee` 2.12 / 2.64 /
+3.45, `wsf` 3.28 / 4.02 / 5.16, `ck` 1.51 / 1.96 / 2.66, `snf` 1.46 / 1.92 /
+2.65, `scrh` 1.10 / 1.46 / 2.01; `str` and `buttUp` reach their pose in
+about 0.3-0.4 s and hold it until the next command. To calibrate the 7.4 ms:
+film the old firmware doing `hi` from the side, count the frames from the
+first move to the last, and change `kLegacyStepUs` (`engine/skill.h`) and
+`LEGACY_STEP_MS` (`legacy.py`).
 
 ## Perception
 

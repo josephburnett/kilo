@@ -590,6 +590,13 @@ void test_the_servo_loads() {
   follow(m, Servos::Reseated, stand, paws, &cur, &a);
   CHECKF(a.load_hi > m.hold_kgcm && a.over_frac() > 0 && a.over_frac() < 1, "%.3f %.2f", (double)a.load_hi,
          (double)a.over_frac());
+  // a walk's stance (the walker logs it at every start): every gait's height well under what a servo holds
+  for (const Gait* g : {find_gait("walk"), find_gait("trot"), find_gait("crawl")}) {
+    if (g == nullptr) continue;
+    WorstLoad w = stance_load(m, m.stance_height(g->body_h_256));
+    CHECKF(w.kgcm > 0.1 && w.kgcm < m.hold_kgcm / 2, "%s: %.3f kg cm", g->name, (double)w.kgcm);
+    std::printf("engine: %s's stance: a leg servo holds at most %.2f kg cm\n", g->name, (double)w.kgcm);
+  }
 }
 
 // The rear-up (engine/rear.h) from the model: crouch, tall on all four feet and the haunches, then up onto

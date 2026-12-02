@@ -1118,7 +1118,7 @@ wait_mind "$OUT/host_intent.log"
 stop_body
 trap - EXIT
 grep -E " state: | intent: " "$OUT/host_intent.log"
-expect "$OUT/host_intent.log" "state estimate on; intents ON" "intents on"
+expect "$OUT/host_intent.log" "state estimate on; stand, sit and rest are the engine's moves" "intents, always"
 expect "$OUT/host_intent.log" "state: MOVING -> RESTING \(pitch \+0\.0 roll \+0\.0, asked none" "limp at the start reads RESTING"
 expect "$OUT/host_intent.log" "intent: be STANDING \(remote B6; he is RESTING\)" "B6 is an intent"
 expect "$OUT/host_intent.log" "intent: the servos are off: REST first" "REST before a move from LIMP"
@@ -1144,10 +1144,10 @@ echo "   intents: stood from LIMP and from REST by the model's moves, rested, a 
 echo "== righting: kilo-mind-host --righting against the virtual body (B1 standing; a fall onto his right side, B1, the get-up over his right side, caught, standing; again, left down: three tries, limp)"
 start_ctl_body "$OUT/vbody_righting.log"
 trap stop_body EXIT
-run_mind "$OUT/host_righting.log" --remote --righting --seed 3 --duration 44
+run_mind "$OUT/host_righting.log" --remote --righting --seed 3 --duration 48
 sleep 2
-ctl ir 0x02                   # B6: stand (the body's own change: no intents)
-sleep 2
+ctl ir 0x02                   # B6: be STANDING (from LIMP: REST first, then the engine's move up)
+sleep 6
 ctl ir 0x4A                   # B1 standing: refused
 sleep 1
 ctl att 0 -100                # he falls onto his right side: FELL; still: LYING (REST, then LIMP)

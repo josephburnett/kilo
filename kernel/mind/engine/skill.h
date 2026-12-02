@@ -95,6 +95,9 @@ struct Screen {
   real roll_most = 0;        // the largest roll, degrees (either side)
   real margin = 0;           // the least margin of the centre of mass inside what carries him, mm
   real drop = 0;             // the largest topple, mm
+  real load = 0;             // the most a leg servo holds along it, kg cm (worst_load)
+  real over_s = 0;           // ...and about how long past [model.servo] hold_kgcm (its share of the samples x
+                             // the trick's length at the original's pace: the player's check is the exact one)
   uint32_t contacts = 0;     // everything that touched the floor
   uint8_t from = KILO_POSTURE_STAND;
   real start_pitch = 0;      // nose up in the posture it starts from (sitting: about 28)
@@ -166,7 +169,7 @@ class Skills {
   PlanState fail(const char* why);
   void finish(const BodyModel& m);
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
-  static void judge(Screen* s);
+  static void judge(Screen* s, const BodyModel& m);
 
   // the screen, a skill at a time
   Screen screens_[kSkillCount];

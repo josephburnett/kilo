@@ -101,7 +101,7 @@ void test_the_screen_decides() {
     CHECK(s.done);
     // the verdict is the prediction's: recomputed from its numbers here
     bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > kRiskRollDeg || s.nose_up_lo < -kRiskNoseDownDeg ||
-             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm;
+             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm || s.over_s > m.hold_over_s;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
     std::printf("skills: %-13s %-5s worst lean %5.1f deg%s%s\n", kSkills[i].name,
@@ -109,6 +109,9 @@ void test_the_screen_decides() {
   }
   // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
+  // and too heavy for a servo (the player refuses them, the random mode never draws them): high five's hind
+  // shoulder 1.04 kg cm for over a second
+  CHECK(sk.screen(find_skill("high_five")).risky && sk.screen(find_skill("high_five")).load > m.hold_kgcm);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {

@@ -467,6 +467,19 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
   return w;
 }
 
+WorstLoad stance_load(const BodyModel& m, real h) {
+  Joints j = {};
+  for (int leg = 0; leg < planner::kLegs; leg++) {
+    real t1 = 0, t2 = 0;
+    m.ik(leg, 0, h, &t1, &t2);
+    real sigma = planner::kFront[leg] ? (real)1 : (real)-1;
+    j.a[3 + leg] = -planner::degrees(t1);
+    j.a[7 + leg] = -(planner::degrees(t2) - sigma * 90);
+  }
+  Rest r = rest(m, Servos::Reseated, j);
+  return worst_load(m, Servos::Reseated, j, r);
+}
+
 void Along::add_load(const WorstLoad& w, real hold) {
   samples++;
   if (w.kgcm > hold) over++;
