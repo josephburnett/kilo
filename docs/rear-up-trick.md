@@ -117,7 +117,7 @@ The board plays the poses; the Pi watches every report from it:
 
 - **The path.** For every moment of the move the Pi knows the nose-up pitch
   the model predicts (0.12 s late, as the servos are). From the moment the
-  paws start folding, if what Kilo reports is more than **10 degrees** off it
+  paws start folding until he sits down at the very end, if what Kilo reports is more than **10 degrees** off it
   three reports in a row (0.12 s), he comes down: `off the path in rise2:
   nose up 18.2 deg, the model 26.0 (band 10.0)`.
 - **The roll**: past **9 degrees** two reports in a row: down.
@@ -233,7 +233,12 @@ What the model says about it (simulation against the recording):
   touch within a degree of each other there, as the owner saw.
 - On the tripod: +22.9 with the legs' give (recorded +20.4 to +20.9 before
   the sink; the trick dynamics +22.6).
-- The sink itself: no model predicts it. The hind servos carried less on
+- The sink: the tail giving way would have tipped the nose up, not down;
+  the paws coming down, or a tip forward over the hind feet, would have
+  sped up and ended nose down on the front knees, not at +12; feet sliding
+  cannot change the pitch with the tail tip down. The hind legs folding back
+  to the sitting pose fits all of it (inferred; the reasoning in
+  docs/rear-up-trick-results.md). No model predicts it. The hind servos carried less on
   the tripod (1.27 kg cm) than sitting back (1.43), which they held; what
   differed is how long they had been working hard, about 2.5 s. A servo's
   own protection letting go after a time is a guess, not measured.

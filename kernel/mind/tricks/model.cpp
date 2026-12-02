@@ -223,7 +223,8 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
     last_pred_ = pred;
     last_frame_ = fr;
     have_pred_ = true;
-    bool watching = t_us >= f_from_[t_->watch_from < nf_ ? t_->watch_from : nf_ - 1];
+    bool watching = t_us >= f_from_[t_->watch_from < nf_ ? t_->watch_from : nf_ - 1] &&
+                    (t_->watch_until == 0 || t_->watch_until >= nf_ || t_us < f_from_[t_->watch_until]);
     if (watching && t_->track_band_a16 > 0) {
       int d = (int)nose - pred;
       track_over_ = (d > t_->track_band_a16 || -d > t_->track_band_a16) ? (uint8_t)(track_over_ + 1) : (uint8_t)0;

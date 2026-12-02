@@ -276,8 +276,8 @@ int rear(int argc, char** argv) {
   printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d\n", (double)r.margin(), r.margin_where(),
          (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(), r.drop_where(), r.pawed() ? 1 : 0);
   printf("work rest_steps %u\n", (unsigned)steps);
-  printf("watch band %d from %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
-         (int)t.track_band_a16, (unsigned)t.watch_from, (int)t.pitch_max_a16, (int)t.rate_max_a16,
+  printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
+         (int)t.track_band_a16, (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16,
          (int)t.roll_max_a16, (int)t.tail_trim, (int)t.tail_trim_max, (unsigned)t.stop_ticks);
   print_frames(t);
   for (int i = 0; i < t.n_frames; i++) {

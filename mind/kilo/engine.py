@@ -231,9 +231,9 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
                  "margin_at": rest[7], "stop_margin": float(rest[9]), "stop_at": rest[11],
                  "stop_drop": float(rest[13]), "drop_at": rest[15], "pawed": rest[17] == "1"})
     w = next(f for f in lines if f[0] == "watch")
-    info["watch"] = {"band": int(w[2]) / 16, "from": int(w[4]), "pitch_max": int(w[6]) / 16, "rate_max": int(w[8]) / 16,
-                     "roll_max": int(w[10]) / 16, "tail_trim": int(w[12]), "tail_trim_max": int(w[13]),
-                     "stop_ticks": int(w[15])}
+    info["watch"] = {"band": int(w[2]) / 16, "from": int(w[4]), "until": int(w[6]), "pitch_max": int(w[8]) / 16,
+                     "rate_max": int(w[10]) / 16, "roll_max": int(w[12]) / 16, "tail_trim": int(w[14]),
+                     "tail_trim_max": int(w[15]), "stop_ticks": int(w[17])}
     poses = [f for f in lines if f[0] == "pose"]
     info["names"] = [f[2] for f in poses]
     info["predicted"] = [float(f[4]) for f in poses]

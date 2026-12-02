@@ -109,7 +109,9 @@ struct Trick {
   //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its
   //                  hold); between, along the frame's easing, kTrackLagUs late (the servos' dead time
   //                  and lag). From frame watch_from's move on, the measured nose up more than
-  //                  track_band_a16 off it on kTrackOver readings in a row stops the trick ("off the path").
+  //                  track_band_a16 off it on kTrackOver readings in a row stops the trick ("off the path"),
+  //                  until frame watch_until's move starts (0: to the end; the rear-up's last move, the sit,
+  //                  is quicker than the prediction's lag and needs no watch).
   //   pitch_max_a16  nose up past this on two readings in a row stops it (0: none).
   //   rate_max_a16   the nose rising faster than this (a16 per second), two readings in a row, from frame
   //                  watch_from on, stops it: going over backward (0: none).
@@ -124,6 +126,7 @@ struct Trick {
   const int16_t* track_a16 = nullptr;
   int16_t track_band_a16 = 0;
   uint8_t watch_from = 0;
+  uint8_t watch_until = 0;
   int16_t pitch_max_a16 = 0;
   int16_t rate_max_a16 = 0;
   int8_t tail_trim = 0;

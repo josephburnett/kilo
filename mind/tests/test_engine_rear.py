@@ -74,7 +74,7 @@ def test_the_move_as_made(rear):
 def _path_and_contacts(t, info, pr):
     up = pr.window(0.0, float(D.starts(t)[-1]))
     st = D.starts(t)
-    watch = pr.t >= st[info["watch"]["from"]]
+    watch = (pr.t >= st[info["watch"]["from"]]) & (pr.t < st[info["watch"]["until"]])
     pred = predicted(t, info, pr.t, float(pr.nose_up[0]))
     off = np.abs(pr.nose_up - pred)[watch & up]
     return off, up

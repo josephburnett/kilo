@@ -929,8 +929,8 @@ grep "loop: " "$OUT/host_walks.log" | awk '{for(i=1;i<=NF;i++) if($i=="max") m=(
 
 # ---- the flight recorder: a trick by the remote, every record, the card, the next boot ----------------
 # The rear-up key on (--rear-up): A1 plays rear_up on the virtual body (its POSE stream, which the body
-# plays but does not tip: its IMU stays level), so the trick's first guard ("back", which wants
-# 3.5..12.5 deg nose up; the level IMU reads 0) stops it: its end posture, STOPPED, the guard in the log. Then the
+# plays but does not tip: its IMU stays level), so the path watch (more than 10 deg off the model once the
+# paws fold) stops it: its end posture, STOPPED, the watch in the log. Then the
 # recorder's status, a time range fetched and decoded, the metrics, the log's whole history, the card
 # saver on (kilo-mind-host's --card DIR stands for the SD card), and a second boot on the same card
 # that lists the first boot's run and shows its log (kilo log --previous).
@@ -948,18 +948,18 @@ F="127.0.0.1:$FPORT"
 sleep 1
 ctl ir 0x02                   # B6: stand
 sleep 1
-ctl ir 0x42                   # A1: rear_up (stage 1)
+ctl ir 0x42                   # A1: the rear-up (the engine's; the virtual body stays level: off the path)
 for _ in $(seq 1 120); do grep -q "trick rear_up: STOPPED after" "$OUT/host_flight.log" && break; sleep 0.25; done
-expect "$OUT/host_flight.log" "trick rear_up: guard back: nose up 0.0 deg outside 3.5..12.5: stopping" \
+expect "$OUT/host_flight.log" "trick rear_up: off the path in [a-z_0-9]+: nose up 0.0 deg, the model [0-9.]+ \(band 10.0\): stopping" \
     "the mind's guard stopped the trick"
 expect "$OUT/host_flight.log" "trick rear_up: STOPPED after" "the trick stopped"
 sleep 2.5                     # the run's post-roll
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight_runs.txt"
 expect "$OUT/flight_runs.txt" "1 runs this boot \(0 walks, 1 tricks\)" "the list: one trick"
-expect "$OUT/flight_runs.txt" "^1 +[0-9-]+ [0-9:]+ +trick +rear_up stage 1 .* STOPPED" "the list: run 1, rear_up stage 1, STOPPED"
+expect "$OUT/flight_runs.txt" "^1 +[0-9-]+ [0-9:]+ +trick +rear_up .* STOPPED" "the list: run 1, rear_up, STOPPED"
 KPY -m kilo.cli --host "$F" runs --fetch last --out "$REC/runs" | tee "$OUT/flight_fetch.txt"
 expect "$OUT/flight_fetch.txt" "trick 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-trick-1\.krec" "fetch: the trick run written"
-expect "$OUT/flight_fetch.txt" "trick run 1: rear_up stage 1 of 1" "the trick analysis"
+expect "$OUT/flight_fetch.txt" "trick run 1: rear_up, mind" "the trick analysis"
 expect "$OUT/flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
 expect "$OUT/flight_fetch.txt" "^ +2  back " "the analysis: keyframe 2, back"
 KREC="$(ls "$REC"/runs/run-*-trick-1.krec)"
@@ -995,8 +995,8 @@ rng = list(csv.DictReader(open(sys.argv[3])))
 def check(cond, what):
     if not cond:
         print(f"FAILED: the trick run: {what}\n{json.dumps(a, indent=1)[:3000]}"); sys.exit(1)
-check(a["trick"] == "rear_up" and a["stage"] == "1" and a["played"] and a["end"]["reason"] == "STOPPED", "rear_up, played, STOPPED by its guard")
-check(a["has_prediction"] and len(a["keyframes"]) == 9, "9 keyframes with a prediction")
+check(a["trick"] == "rear_up" and a["played"] and a["end"]["reason"] == "STOPPED", "rear_up, played, STOPPED by its guard")
+check(a["has_prediction"] and len(a["keyframes"]) >= 15 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
 check(all(k["reached"] for k in a["keyframes"][:3]) and not any(k["reached"] for k in a["keyframes"][4:]),
       "the keyframes up to the guard at back seen in the telemetry, none after it")
 check(sum(1 for r in rows if r["mode"] == "STREAM") > 25, "the trick's stream in the CSV")  # stopped at back, 1.6 s in
@@ -1018,7 +1018,7 @@ F="127.0.0.1:$FPORT"
 for _ in $(seq 1 40); do grep -q "runs of earlier boots listed" "$OUT/host_flight2.log" && break; sleep 0.25; done
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight2_runs.txt"
 expect "$OUT/flight2_runs.txt" "1 from earlier boots" "the next boot lists the first boot's run"
-expect "$OUT/flight2_runs.txt" "^b1:1 .*trick +rear_up stage 1 .*card +STOPPED" "the first boot's trick, on the card"
+expect "$OUT/flight2_runs.txt" "^b1:1 .*trick +rear_up .*card +STOPPED" "the first boot's trick, on the card"
 KPY -m kilo.cli log --host "$F" --previous > "$OUT/flight2_prev.txt"
 head -3 "$OUT/flight2_prev.txt"
 expect "$OUT/flight2_prev.txt" "boot 1's log as saved on the SD card" "kilo log --previous"
@@ -1035,7 +1035,7 @@ KPY -m kilo.cli card "$REC/card" --force-dir --force --fetch --out "$REC/cardfet
 expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 1 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
 CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
-expect "$OUT/card_trick.txt" "trick run 1: rear_up stage 1 of 1" "kilo log trick on the card's run"
+expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
 expect "$REC/cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
 # ---- Kilo measures himself (docs/self-measurement.md): C5 twice on the Python virtual body's walking physics --------
 # Its centre of mass 4 mm behind the hand measurement (where the routine's sweeps were placed: the model's own

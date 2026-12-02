@@ -523,6 +523,7 @@ void Rear::finish() {
   trick_.track_a16 = track_;
   trick_.track_band_a16 = (int16_t)round_i(kRearTrackBandDeg * 16);
   trick_.watch_from = 3;  // from the paws folding up (the rock back before it overshoots: boot 20)
+  trick_.watch_until = (uint8_t)(n_ - 1);  // ...until he sits down at the end
   trick_.pitch_max_a16 = (int16_t)(track_[top_frame_] + round_i(kRearPitchOverDeg * 16));
   trick_.rate_max_a16 = (int16_t)round_i(kRearRateMaxDps * 16);
   trick_.tail_trim = (int8_t)(m_->tail.sign < 0 ? -kRearTailTrim : kRearTailTrim);

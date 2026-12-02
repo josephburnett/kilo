@@ -421,6 +421,7 @@ void test_the_rear_up() {
   }
   for (int i = 0; i < 5; i++) CHECK(t.land_to[i] == tricks::kNoLanding);
   CHECK(t.pitch_max_a16 > t.track_a16[whole.top_frame()] && t.rate_max_a16 > 0 && t.roll_max_a16 > 0);
+  CHECK(t.watch_from == 3 && t.watch_until == t.n_frames - 1);
   // a slice at a time: no call past its budget (and the rest() under way), the same trick
   CHECK(sliced.ask(m, RearGoal()) == PlanState::Planning);
   int passes = 0;
