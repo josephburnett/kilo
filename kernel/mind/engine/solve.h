@@ -210,6 +210,8 @@ class Solver {
   real land_for(int side) const;
   bool home() const;
   bool homing() const { return stopping_ || pending_ != nullptr; }
+  // the walk and the crawl backward lift in the reversed order (offsets())
+  bool reversed() const { return !gait_->pendulum && direction_ == Direction::Back; }
   bool leg_home(int leg) const;
   int trot_swing(uint8_t legs);
   bool swing_ok(int leg, real to, int w) const;

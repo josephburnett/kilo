@@ -89,8 +89,13 @@ it, the walks on the virtual body).
   nothing yet.
 - **Speed and cadence are separate.** A walk goal (`WalkGoal`) has a speed
   and a cadence (0.6 to 1.6 of the gait's own: a faster cadence, shorter
-  steps for the same speed); a stride past the gait's longest raises the
-  cadence instead. Nothing on the remote sets the cadence yet.
+  steps for the same speed). Faster than the gait's own cadence allows,
+  stride first: a stride longer than a side may take in its swing (the
+  swing at most 5.45 mm of it a tick: the body's slew limit) takes a swing
+  a tick longer, up to the gait's longest stride (the walk 64 mm, the crawl
+  60 on the longer side); then the cadence rises. Nothing on the remote
+  sets the cadence yet. Backward the walk and the crawl lift their legs in
+  the reversed order (RF RB LF LB), the forward cycle played back in time.
 - **Judged in simulation, gait by gait** (docs/movement-engine-results.md,
   "Step 2"): against the tuned planner on the virtual body's judge, the
   walk rocks about half as much at 40 to 72 mm/s with more margin, at the

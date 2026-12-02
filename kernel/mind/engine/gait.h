@@ -5,20 +5,22 @@
 // and the solver (engine/solve.h) into feet.
 //
 // The three gaits:
-// - walk: one leg at a time in the lateral sequence LB LF RB RF, a 10-tick
-//   swing (11 past a 50 mm stride), a 48-tick (960 ms) cycle at its own
-//   cadence, three shares of the four-foot time before a hind leg's lift and
-//   one before a fore leg's (the weight crosses a diagonal there); the weight
-//   kept 3.5 mm inside the three feet that stay down (docs/movement-engine-results.md,
-//   §2 and "Step 2").
+// - walk: one leg at a time in the lateral sequence LB LF RB RF (backward
+//   the same cycle played back in time: RF RB LF LB), a 10-tick swing (11 and
+//   12 for the longer strides above 1 x, side_cap()), a 48-tick (960 ms)
+//   cycle at its own cadence, three shares of the four-foot time before a
+//   hind leg's lift and one before a fore leg's (the weight crosses a
+//   diagonal there); the weight kept 3.5 mm inside the three feet that stay
+//   down (docs/movement-engine-results.md, §2 and "Step 2").
 // - trot: the diagonal pairs LF+RB, RF+LB, one tick on four feet between
 //   them; the swing grows with the speed (8 ticks to 150 mm/s, a tick more
 //   every 18 mm/s, at most 11), each pair lands where the body, falling about
 //   the line between its two feet as an inverted pendulum, ends the diagonal
 //   upright (fit_land_x(): the pendulum fitted to the floor recordings of the trot).
 //   No weight target: two feet carry him, the landing balances him.
-// - crawl: one leg at a time, a 15-tick swing, the stance from the speed (the
-//   stride 50 mm, the cycle 108 to 200 ticks), the weight 8 mm inside.
+// - crawl: one leg at a time (backward reversed, as the walk), a 15-tick
+//   swing, the stance from the speed (the longer side's stride up to 60 mm,
+//   the cycle 108 to 200 ticks), the weight 8 mm inside.
 //
 // Speed is stride x cadence. Each gait has its own cadence; a goal may ask for
 // another (Timing's cadence, 0.6 to 1.6 of the gait's): the stride follows
@@ -64,7 +66,10 @@ constexpr real kTrotTopBackMmS = 180;  // ... and backward
 constexpr real kTrotStancePlus = (real)1.5;  // the stride: the speed x (swing + this many ticks)
 constexpr real kTrotStepMmPerTick = (real)5.4;  // a swing carrying a foot d mm takes at least d / this ticks
 constexpr real kTrotJointDegPerTick = 8;  // a swing that is not the steady trot's: no joint faster
-constexpr real kSwingMmPerTick = (real)5.0;  // the walk's and the crawl's swing: at most this much of the stride a tick
+// The walk's and the crawl's swing: the longer side's stride at most this much a tick of swing. The
+// walk at 58 mm/s with the heading trim (-0.23) steps 54 mm on its longer side in 10 ticks, a shoulder
+// then turning 10 degrees a tick, the body's slew limit (SLEW_MAX_A16): no quicker swing than that.
+constexpr real kSwingMmPerTick = (real)5.45;
 // The pendulum: the "trot" view of the body model (protocol/spec.toml [model.views.trot]).
 constexpr real kFitComXMm = (real)KILO_MODEL_VIEW_TROT_COM_X_MM;
 constexpr real kFitExtraMs = (real)KILO_MODEL_VIEW_TROT_EXTRA_MS;
@@ -115,8 +120,11 @@ struct Timing {
 };
 
 // Where in the cycle (0..1) each leg lifts, for a w-tick swing in a cycle of `cycle` ticks: each
-// group after its share of the four-foot time, then its swing.
-void offsets(const Gait& g, int w, real cycle, real out[kLegs]);
+// group after its share of the four-foot time, then its swing. reverse: the cycle played backward in
+// time (the walk and the crawl backward: RF RB LF LB, the weight crossing where it crosses forward;
+// in the forward order the walk backward waited for its weight a fifth to a third of the time and
+// pushed 0.69-0.88 of its speed, the crawl 0.76-0.84, the body model's simulation, 2026-12-02).
+void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse = false);
 
 // The trot's swing at |speed| (the build-up's target), the pendulum's gain for a w-tick swing and
 // where a pair walking at v (+ forward) lands for no tip (mm ahead of its shoulder).
@@ -125,6 +133,9 @@ real fit_k(int swing_ticks);
 real fit_land_x(int swing_ticks, real speed_mm_s);
 
 real default_speed(const Gait& g);
+// The longest stride a side may take in a w-tick swing: the gait's longest, at most kSwingMmPerTick a
+// tick (the walk and the crawl, forward and backward; the trot's swing has its own rule).
+real side_cap(const Gait& g, int swing_ticks);
 // The slowest and fastest speed timing() gives at the gait's own cadence.
 void speed_range(const Gait& g, real* lo, real* hi);
 // The timing for |speed|, clamped to what the gait can do; cadence 0: the gait's own. bend: the

@@ -160,7 +160,7 @@ void Solver::begin_gait() {
   Timing tm = timing();
   real cycle = gait_->pendulum ? (real)(2 * (kTrotWMin + 1)) : tm.cycle_ticks;
   real off[kLegs];
-  offsets(*gait_, gait_->pendulum ? kTrotWMin : tm.swing_ticks, cycle, off);
+  offsets(*gait_, gait_->pendulum ? kTrotWMin : tm.swing_ticks, cycle, off, reversed());
   real first = 1;
   for (int leg = 0; leg < kLegs; leg++) first = m_min(first, off[leg]);
   k_.clock.start(off, cycle, first - (real)kStartTicks / cycle);
@@ -174,7 +174,7 @@ void Solver::apply_timing() {
   stance_tgt_ = tm.stance_ticks;
   if (!gait_->pendulum) {  // the lifts' places in the cycle for this swing and cadence
     real off[kLegs];
-    offsets(*gait_, w_tgt_, tm.cycle_ticks, off);
+    offsets(*gait_, w_tgt_, tm.cycle_ticks, off, reversed());
     k_.clock.retarget(off);
   }
   aim_strides(tm);
@@ -185,7 +185,8 @@ void Solver::aim_strides(const Timing& tm) {
   if (homing()) {
     s_tgt_[0] = s_tgt_[1] = 0;
   } else {
-    real cap = gait_->pendulum ? (real)4.75 * (real)trot_swing_for(tm.speed_mm_s) - (real)0.5 : gait_->stride_mm;
+    real cap = gait_->pendulum ? (real)4.75 * (real)trot_swing_for(tm.speed_mm_s) - (real)0.5
+                               : side_cap(*gait_, tm.swing_ticks);
     side_strides(direction_, tm.stride_mm, s_tgt_, steer_ + trim_, cap);
   }
 }
