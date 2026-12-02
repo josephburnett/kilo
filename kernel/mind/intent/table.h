@@ -56,14 +56,13 @@ enum class EdgeKind : uint8_t {
   Engine = 1,      // stand, sit, rest: the move the engine makes from the model when asked (engine/posture.h)
   Posture = 2,     // the body's own posture change (SET_POSTURE)
   WaitReflex = 3,  // fallen: wait for the body's fall reflex (without the righting experiment)
-  Right = 4,       // a side or his back: a righting move, a FALL_OK trick (the experiment, docs/righting.md)
+  Right = 4,       // a side or his back: the engine's get-up (engine/pop.h), a FALL_OK trick (the experiment,
+                   // docs/righting.md)
 };
 struct Edge {
   State from, to;
   EdgeKind kind;
-  const tricks::Trick* move;  // Right
-  uint8_t posture;            // Posture: KILO_POSTURE_*
-  bool mirror;                // Right: played mirrored
+  uint8_t posture;  // Posture: KILO_POSTURE_*
 };
 
 }  // namespace intent

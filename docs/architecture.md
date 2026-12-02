@@ -1098,8 +1098,9 @@ Reflexes are pure state machines in `core/reflex.*`, with full host tests.
 The body does not get up by itself (owner's decision 2026-11-22,
 `docs/movement-engine.md` decision 1): getting up is the mind's, a `POSE`
 stream with `FALL_OK`, which takes the joints from the fall reflex
-(`docs/righting.md`, the B1 righting experiment). Without it he lies still
-after a fall until someone rights him.
+(`docs/righting.md`, the B1 righting experiment: the engine's get-up, a
+throw over one side caught on his feet). Without it he lies still after a
+fall until someone rights him.
 
 Fall detection is disabled in CALIB and LIMP, under `IMU_FAULT`, while a
 stream with `FALL_OK` plays, and while another reflex holds the joints.
@@ -1719,7 +1720,9 @@ the servos follow (`servo_lag_ms`, `servo_tau_ms`); Kilo's servo zeros
 and how the body turns an angle into a servo pulse, which decides the
 angles a joint really reaches (`[model.servo]`), his tail (`[model.tail]`),
 the outline of his frame (what he sits and lies on: the haunches, the belly)
-(`[model.outline]`), the frame's inertia, where the distance sensor sits,
+(`[model.outline]`), the head's size and which way it turns (`[model.head]`:
+estimates, the turn inferred from the recorded get-ups), the frame's inertia,
+where the distance sensor sits,
 how far the body goes for the feet's push (`[model.travel]`, 1 until it is
 measured against a wall: `docs/wall-walk.md`); and
 `[model.correction]`: the corrections a self-measurement finds (centre of
@@ -1766,8 +1769,8 @@ stock tricks, the random mode's pee, sniff, check_around and sitting face
 wash, and the sitting fidgets are still tables of joint angles
 (`body/src/core/posture.cpp`, the trick library); the random mode's stretch
 and standing face wash are made from the model (`kernel/mind/engine/`). The body no longer gets
-up after a fall; the mind's righting move (the B1 experiment,
-`docs/righting.md`) is the only get-up.
+up after a fall; the engine's get-up (the B1 experiment,
+`kernel/mind/engine/pop.h`, `docs/righting.md`) is the only one.
 The way from one posture to another is made from it, in the movement
 engine (`kernel/mind/engine/posture.h`, docs/movement-engine.md step 3),
 each time it is asked for, behind the intents' switch (below).
@@ -1802,10 +1805,11 @@ generated into the mind (`kernel/mind/intent/gen_intent.py`):
   UNKNOWN (or if the engine finds no way); or,
   from a fallen state, waiting for the body's fall reflex to lay him down
   (`EVENT LYING`: the intent gives up, he needs a hand), or, with the
-  righting experiment (`KILO_RIGHTING`), the mind's righting move, a
-  `FALL_OK` stream that takes the joints from the fall reflex (`RIGHTING`
-  in `mind/kilo/intent/graph.py`). The end postures are still the body's
-  tables.
+  righting experiment (`KILO_RIGHTING`), the engine's get-up
+  (`engine/pop.h`: a throw over one side, the catch timed by the IMU,
+  up to three different tries), a `FALL_OK` stream that takes the joints
+  from the fall reflex (`RIGHTING` in `mind/kilo/intent/graph.py`). The end
+  postures are still the body's tables.
 
 **How a measurement gets in.** Remote key C5 pressed twice (Kilo measures himself,
 `docs/self-measurement.md`) → `kilo measure fetch` or `kilo measure fit`

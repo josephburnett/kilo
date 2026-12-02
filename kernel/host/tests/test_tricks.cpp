@@ -10,6 +10,7 @@
 #include "link/serial_link.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
+#include "engine/pop.h"
 #include "tricks/library.h"
 #include "tricks/player.h"
 
@@ -394,8 +395,58 @@ void test_guard_watch_push_roll() {
                    &at) == nullptr);
 }
 
+// The gates (model.h TrickGate) on the get-up's own trick (engine/pop.h): the keys after a gated frame
+// wait for the IMU, and how each gate opened is reported. The body here reaches every key on time.
+void test_gates() {
+  CHECK(roll_to_go_a16(0, false) == 0 && roll_to_go_a16(-90 * 16, false) == 90 * 16 &&
+        roll_to_go_a16(-180 * 16, false) == 180 * 16 && roll_to_go_a16(177 * 16, false) == 183 * 16 &&
+        roll_to_go_a16(90 * 16, false) == 270 * 16 && roll_to_go_a16(90 * 16, true) == 90 * 16);
+  static engine::Pop pop;
+  CHECK(pop.build(planner::BodyModel(), engine::PopGoal()));
+  const Trick& t = pop.trick();
+  CHECK(t.n_gates == 2 && trick_problem(t) == nullptr);
+  // the tick of the catch's key (frame 2) less the throw's (frame 1), and how the gates opened, for a body
+  // lying at `roll` turning at `rate` (a16)
+  struct Out {
+    int gap;
+    uint8_t how[2];
+    int32_t best;
+  };
+  auto play = [&](int16_t roll, int16_t rate, bool mirror) {
+    Rig r;
+    r.body.roll = roll;
+    r.body.rate_roll = rate;
+    CHECK(r.player.start(t, mirror) != 0);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
+    std::vector<kilo_pose_t> k = r.keys();
+    Out o = {-1, {r.player.result().gate_how[0], r.player.result().gate_how[1]}, r.player.result().to_go_best_a16};
+    if (k.size() >= 4) o.gap = (int16_t)(k[3].tick - k[2].tick);  // (the wind: its move and its hold)
+    CHECKF(k.size() == 4 && r.player.result().reason == kDone, "%zu keys", k.size());
+    return o;
+  };
+  const int dur = t.frames[2].dur, wait = t.gates[1].max_ticks;
+  // past his side already (rolling over his right side): the catch at once
+  Out a = play(-40 * 16, 0, false);
+  CHECKF(a.gap == dur && a.how[0] == kGateMet && a.how[1] == kGateMet && a.best == 40 * 16, "gap %d how %u %u", a.gap,
+         a.how[0], a.how[1]);
+  // on his back and still: the throw did nothing, so no wait for the catch (stalled)
+  Out b = play(-175 * 16, 0, false);
+  CHECKF(b.gap >= dur && b.gap <= dur + 2 && b.how[1] == kGateStalled, "gap %d how %u", b.gap, b.how[1]);
+  // turning (but going nowhere, the scripted body): the throw held until the wait runs out
+  Out c = play(-175 * 16, 100 * 16, false);
+  CHECKF(c.gap >= dur + wait - 1 && c.gap <= dur + wait + 2 && c.how[0] == kGateTimedOut && c.how[1] == kGateTimedOut,
+         "gap %d how %u %u", c.gap, c.how[0], c.how[1]);
+  // on his side and turning fast toward his belly: where he will be once the legs move is past kPopCatchDeg
+  Out d = play(-100 * 16, 300 * 16, false);
+  CHECKF(d.how[1] == kGateMet && d.gap == dur, "gap %d how %u", d.gap, d.how[1]);
+  // mirrored, the same roll is the wrong side: over his left side he still has 320 deg to go
+  Out e = play(-40 * 16, 0, true);
+  CHECKF(e.how[1] == kGateStalled && e.best == 320 * 16, "how %u best %d", e.how[1], (int)e.best);
+}
+
 int main() {
   test_library_matches_python();
+  test_gates();
   test_timing();
   test_plays_through_the_stream_to_done();
   test_stop_and_endings();

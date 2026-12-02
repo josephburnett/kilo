@@ -1228,6 +1228,24 @@ nose_z_mm = -5.0
 half_width_mm = 30.0
 hip_r_mm = 8.0
 
+# The head (ESTIMATES, nothing measured: docs/righting.md "Measuring him"):
+# the pan servo's axis (the neck) ahead of the shoulders' middle and above
+# the axles; neck to the end of the muzzle; half the head's width. What the
+# get-up (kernel/mind/engine/pop.h) keeps clear of the front legs, and the
+# lying simulator's head (kilo.tricks.righting).
+#   pan_sign  +1: a positive pan turns the nose LEFT, -1 right; 0: not known
+#             (the get-up then keeps the head clear either way). +1 is
+#             INFERRED, not seen: fitting the lying simulator to the
+#             recorded get-ups of the old firmware, every variant that got
+#             him up from his back as it did on Kilo (13 of 574) has it
+#             (docs/righting-results.md, 2026-12-01)
+[model.head]
+neck_x_mm = 72.0
+neck_z_mm = 12.0
+len_mm = 45.0
+half_width_mm = 22.0
+pan_sign = 1.0
+
 # The frame lump's moment of inertia, as a box of this size (x, y, z mm). ESTIMATE.
 [model.inertia]
 frame_box_mm = [130, 60, 45]
@@ -1344,6 +1362,11 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "outline.nose_z_mm" = ["the nose, height", "mm", "estimate"]
 "outline.half_width_mm" = ["half the frame's width", "mm", "estimate"]
 "outline.hip_r_mm" = ["the shoulder servo's housing, as a ball this big about the axle", "mm", "estimate"]
+"head.neck_x_mm" = ["the neck (the head's pan axis), forward of the shoulders' middle", "mm", "estimate"]
+"head.neck_z_mm" = ["...and above the shoulder axles", "mm", "estimate"]
+"head.len_mm" = ["the head, neck to the end of the muzzle", "mm", "estimate"]
+"head.half_width_mm" = ["half the head's width", "mm", "estimate"]
+"head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "inferred from the lying fit to the recorded get-ups (2026-12-01), not seen"]
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]

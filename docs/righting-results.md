@@ -2,6 +2,140 @@
 
 For docs/righting.md. Newest first. "Don't know" is a fine answer.
 
+## 2026-12-01: boot 19, what rc did, the fitted simulator, and the pop
+
+What is measured is marked [recording]; what the simulator says
+[simulation]; readings of either [inferred]. "To go" is how far he is from
+upright going round through the side he is thrown over: 180 on his back,
+90 on that side, 0 on his feet.
+
+### Boot 19: the slow kick on the new engine [recording]
+
+`kilo-card-b19.log`, `rec-card-b19.krec`; build cfb01b9 with
+`KILO_REAR_UP=1 KILO_RIGHTING=1 KILO_INTENT=1`. Your report: "he couldn't
+right himself. I think you're looking for a static movement when the
+original was more dynamic. He would push his legs back very fast,
+'popping' himself back over."
+
+One B1 press at 151.5 s, on his back (roll +177, nose 1 degree off level),
+three tries 3.5 s apart, then limp (red flashes) at 163.5 s:
+
+| try | wind-up | kick | then | when the legs folded |
+|---|---|---|---|---|
+| 1 (152.96 s) | turned 7 degrees toward his right side | to roll -148 (32 past his back) in 0.2 s, fastest 256 deg/s | stopped dead within 0.04 s, held there 0.35 s | rolled back at up to 281 deg/s, settled at +176 |
+| 2 (156.46 s) | the same | to -148, fastest 225 deg/s | the same | back at 266 deg/s, +176 |
+| 3 (159.99 s) | the same | to -148, fastest 236 deg/s | the same | back at 288 deg/s, +177 |
+
+The same as boot 16's six tries (31 to 33 degrees). The kick lifted him
+as far as the legs reached and no further: no speed carried past the end
+of the push [inferred]. The simulator had said 63 degrees.
+
+### rc's six floor tries, through the throw [recording]
+
+`python -m kilo.tricks.righting --falls` has the starts. rc's throw (its
+second pose) begins 0.82 s after the start, its catch (the standing pose)
+at 1.42 s; the legs follow about 0.05 s later.
+
+| try | rc | start (to go) | after the wind-up | first burst of the throw | second push, fastest | at his side | to go at 1.42 s / 1.47 s | ended |
+|---|---|---|---|---|---|---|---|---|
+| boot 2, 22 s | as written | 178 (back) | 180 | 20 deg at up to 163 deg/s | 397 deg/s | 1.40 s | 89 / 74 | **up** |
+| boot 2, 46 s | as written | 177 (back) | 179 | 19 deg, 158 deg/s | 344 deg/s | 1.44 s | 95 / 80 | **up** |
+| boot 8, 114 s | as written | 116 (right side) | 179 | 23 deg, 216 deg/s | 408 deg/s | 1.36 s | 72 / 47 | **up** |
+| boot 8, 120 s, 1 | mirrored | 118 (left side) | 180 | 20 deg, 160 deg/s | 282 deg/s | 1.52 s | 110 / 94 | down: got within 50, fell back |
+| boot 8, 120 s, 2 | mirrored | 183 (back) | 177 | 18 deg, 196 deg/s | 267 deg/s | 1.48 s | 101 / 88 | down: within 74, back |
+| boot 8, 120 s, 3 | mirrored | 119 (left side) | 173 | 17 deg, 237 deg/s | 298 deg/s | 1.40 s | 90 / 79 | **up** |
+
+1. The first pose put him on his back every time, from a side too.
+2. The throw turned him about 20 degrees at once, then a pause of about
+   0.05 s, then a steady roll over the side at 150-400 deg/s: a pop, not a
+   push.
+3. When the legs began to move into the standing pose (1.47 s) the four
+   that worked were 47 to 80 from upright, the two that failed 88 and 94:
+   still on the back side of his side. The failures also had the weaker
+   second push and reached the side later [inferred: the two go together;
+   six tries cannot say which one decides].
+4. How fast he was turning at his side was alike in all six.
+
+### The fit: the simulator held to every recorded floor try [simulation]
+
+Until today the lying simulator got none of rc's four get-ups right with
+any one guess of the parts of Kilo that were never measured. Today all of
+them were searched at once (the back's height and width, a ridge on it,
+the shoulder servos' size, the knees, the ears' height, the neck, the
+head's length and weight, which way the head and the tail turn, the
+centre of mass's height, the friction): 574 variants at random, then 123
+steps around the best eight, each against rc's six floor tries and the
+slow kick (`fit_score` in `mind/kilo/tricks/righting.py`; the best six in
+`mind/kilo/tricks/lying_fit.json`).
+
+| | rc's four get-ups | rc's two failures | rc's poses, rms off Kilo | the kick (Kilo 31-33) |
+|---|---|---|---|---|
+| the one body model, as before | 0 of 4 | 2 of 2 | (not followed) | 61 |
+| best fit | **4 of 4** | 1 of 2 | 29 deg | 63, then back onto his back |
+| fits 2-6 | 4 of 4 | 1 of 2 | 50-53 deg | 1-15 |
+
+- The two failures began alike (boot 8, 120 s, tries 1 and 3 began within
+  a degree and ended differently on Kilo): every fit gets one of them
+  wrong, the try 1 that Kilo failed. A knife edge, as on Kilo.
+- **No fit gets both rc and the slow kick.** The best one follows rc's
+  poses (it rolls onto his back after the first pose as Kilo did) but
+  turns him twice as far with the kick as Kilo turned; the others get the
+  kick's size closer but reach rc's get-ups another way (they stay on a
+  side after the first pose, where Kilo went onto his back).
+- **Every fit turns the head the same way**: a positive head turn looks
+  to his left. Of the 574 random variants, all 13 that got him up from his
+  back as rc did had it, and 26 of the 30 that followed rc's poses best.
+  Taken into the model (`[model.head] pan_sign = 1`, inferred, not seen).
+- What gets him up from his back, in the fits: the head coming up from
+  tucked while turned left (its top, 55 to 60 mm above the neck in every
+  fit, levers his left side up off the floor), then the legs' throw
+  carrying him over. With the head kept tucked, or kept straight, or
+  with the legs not thrown, none of the four best fits gets up from his
+  back.
+- Fits 2-6 flip with small changes of the start (the nose 7 degrees up or
+  level, the legs as he fell or in REST): they get rc's recorded tries up
+  but not the same move from a start a few degrees away. Only the best
+  fit behaves the same from every start.
+
+### The pop on the fits [simulation]
+
+`python -m kilo.tricks.righting --pop`: from his back (as on boots 2 and
+19) and from each side (as on boot 8), the joints in REST, on the six
+fits; upright at the end, out of 12 runs from his back and 12 from a side.
+
+| | from his back | from a side |
+|---|---|---|
+| the pop, full wind-up (try 1 and 2) | **8** | 10 |
+| the pop, half wind-up | 4 | 10 |
+| the pop, rc's wind-up (try 3) | 2 | 10 |
+| the same poses at fixed times (rc's way, no gates) | 0 | 8 |
+| the gates, the head turned only as far as is safe if its direction were not known (20 degrees) | 0 | 7-8 |
+
+On the best fit (the one that follows Kilo's motion) the pop gets him up
+from all four starts at every wind-up; at fixed times it gets him up from
+none (he reaches 117-118 to go and falls back). Leg servos at most 1.6 kg
+cm in any run.
+
+### What is still not known
+
+- **Whether any of it happens on Kilo.** The fits are fitted to six tries
+  and judged on the same tries; the pop's advantage over rc's fixed timing
+  rests mostly on the best fit. The recordings' own hint (the catch too
+  early in both failures) is six tries.
+- **The kick says the simulator overpredicts a push by about two.** The
+  best fit still turns him 63 degrees where Kilo turned 32. Whatever makes
+  Kilo's pushes weaker (servos giving or stalling under load, feet
+  slipping, the back's real shape) is not in the model, and may weaken the
+  pop's throw on Kilo too.
+- **Which way the head turns**, inferred only. If it is the other way, the
+  head meets the throwing front leg near the end of the throw: watch step
+  4 of docs/righting.md. With `pan_sign` set to -1 the mind keeps the head
+  clear, and the fits say the pop then rarely works from his back.
+- The head's size and how high its top is (the fits put the ears 55-60 mm
+  above the neck): never measured.
+- The gate's numbers (85 degrees, 80 ms ahead, 0.8 s at most) come from
+  the six recorded tries and the servo model, not from a try of the pop.
+
 ## Measurements (millimetres, Kilo switched off)
 
 Date: ...

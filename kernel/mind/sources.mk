@@ -17,6 +17,7 @@ MIND_SRCS = \
 	mind/engine/rest.cpp \
 	mind/engine/posture.cpp \
 	mind/engine/stretch.cpp \
+	mind/engine/pop.cpp \
 	mind/engine/heading.cpp \
 	mind/engine/walker.cpp \
 	mind/proto/crc16.c \

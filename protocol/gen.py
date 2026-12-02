@@ -424,6 +424,7 @@ MODEL_TABLES = {
              "com_frac": 0},
     "outline": {"rear_x_mm": 0, "belly_z_mm": 0, "back_z_mm": 0, "pi_rear_x_mm": 0, "pi_top_z_mm": 0,
                 "nose_x_mm": 0, "nose_z_mm": 0, "half_width_mm": 0, "hip_r_mm": 0},
+    "head": {"neck_x_mm": 0, "neck_z_mm": 0, "len_mm": 0, "half_width_mm": 0, "pan_sign": 0},
     "inertia": {"frame_box_mm": 3},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "steer_turn_frac": 0,

@@ -5,7 +5,7 @@
 // the planned stop and the quick stop end on four feet at home; a gait
 // change goes through home; the clock waits for the gate and for the weight;
 // a catch lands the foot; a copy of a solver solves the same ticks (the
-// walker's quick stop relies on it); the paw wash is made; the heading hold
+// walker's quick stop relies on it); the paw wash and the get-up are made; the heading hold
 // bends the strides against a turn, within its bounds. How well the
 // walks rock and predict is the judge's (mind/tests/enginejudge.py), not
 // this file's.
@@ -14,6 +14,7 @@
 #include <cstring>
 #include "engine/heading.h"
 #include "engine/paw.h"
+#include "engine/pop.h"
 #include "engine/solve.h"
 #include "tests/check.h"
 
@@ -289,6 +290,62 @@ void test_the_paw_wash() {
   CHECKF(quick < slow * 3 / 4, "tempo 2: %u ticks against %u", (unsigned)quick, (unsigned)slow);
 }
 
+// The get-up (engine/pop.h): rc's three poses inside what the servos reach, the throw at the safety slew,
+// the head clear of the front legs either way the pan may turn, the gates; the plan for each try.
+void test_the_pop() {
+  static Pop p;
+  planner::BodyModel m;
+  CHECKF(p.build(m, PopGoal()), "%s", p.why() ? p.why() : "");
+  const tricks::Trick& t = p.trick();
+  CHECK(tricks::trick_problem(t) == nullptr && t.n_frames == 3 && (t.flags & tricks::kTrickFallOk) &&
+        t.end_posture == KILO_POSTURE_STAND && t.roll_max_a16 == 0 && !p.mirror());
+  for (int f = 0; f < 3; f++)
+    for (int k = 0; k < kJoints; k++)
+      CHECKF(applied(m, Servos::Reseated, k, t.frames[f].ang[k]) == (real)t.frames[f].ang[k], "frame %d joint %d", f, k);
+  // the throw: the right legs flat along the body as far as they reach (rc asked -99 and 115), the left straight
+  // up, at the safety slew (the largest travel, 120 deg for the right front, in 13 ticks)
+  const tricks::Keyframe& w = t.frames[0];
+  const tricks::Keyframe& th = t.frames[1];
+  CHECK(th.ang[3 + planner::RF] == -90 && th.ang[3 + planner::RB] == 97 && th.ang[3 + planner::LF] == -3 &&
+        th.ang[7 + planner::LF] == 81);
+  CHECK(p.throw_ticks() == 13 && th.dur == 13 && th.hold == 0 && (th.flags & tricks::kEasingMask) == tricks::kLinear);
+  for (int k = 0; k < kJoints; k++) CHECK(std::abs(th.ang[k] - w.ang[k]) <= th.dur * 10);
+  // the head: rc's turn (30, then 62 away from the throwing legs: [model.head] pan_sign +1, inferred); not
+  // known which way it turns, it comes down to what clears either way; toward the throwing legs, further
+  CHECKF(p.head_clear_mm() > 0 && w.ang[0] == kPopPanWind && th.ang[0] == kPopPanThrow, "clear %.2f pan %d",
+         (double)p.head_clear_mm(), th.ang[0]);
+  planner::BodyModel other = m;
+  other.head.pan_sign = 0;
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[1].ang[0] > 0 && p.trick().frames[1].ang[0] < kPopPanThrow &&
+        p.head_clear_mm() >= 0);
+  other.head.pan_sign = -1;
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[1].ang[0] <= 20 && p.head_clear_mm() >= 0);
+  // the gates: still before the throw, past his side (85 deg, the servos' dead time and the link ahead) before the catch
+  CHECK(p.build(m, PopGoal()));
+  CHECK(t.gates[0].frame == 0 && t.gates[0].kind == tricks::kGateStill && t.gates[1].frame == 1 &&
+        t.gates[1].kind == tricks::kGateRollPast && t.gates[1].past_a16 == 85 * 16 && t.gates[1].lead_ms == 80);
+  // more wind-up: the right legs cocked further back, a longer throw
+  PopGoal g;
+  g.windup = 1;
+  g.left = true;
+  CHECK(p.build(m, g) && p.mirror() && p.trick().frames[0].ang[3 + planner::RF] == 60 && p.throw_ticks() == 16);
+  // the plan: rc's side first (on his back the side he leans to; on a side that side), then the other, then the better
+  PopHistory h;
+  CHECK(!pop_plan(true, false, -177 * 16, h).left && pop_plan(true, false, 177 * 16, h).left);
+  CHECK(pop_plan(false, true, 100 * 16, h).left && !pop_plan(false, false, -100 * 16, h).left);
+  CHECK(pop_plan(true, false, -177 * 16, h).windup == 1);
+  h.n = 1;
+  h.left[0] = false;
+  h.best_a16[0] = 150 * 16;
+  PopGoal g2 = pop_plan(true, false, -177 * 16, h);
+  CHECK(g2.left && g2.windup == 1);
+  h.n = 2;
+  h.left[1] = true;
+  h.best_a16[1] = 120 * 16;
+  PopGoal g3 = pop_plan(true, false, -177 * 16, h);
+  CHECK(g3.left && g3.windup == 0);
+}
+
 // The heading hold on its own (the walker's glue is test_walker's, the closed loop on the virtual
 // body mind/tests/test_heading.py's): a turn to the left bends the strides right, never past
 // kTrimMax; an error past kErrMaxDeg is followed; no hold turning in place; the gyro's offset.
@@ -344,6 +401,7 @@ int main() {
   test_the_clock_waits_for_the_gate_and_lands_a_caught_foot();
   test_a_copy_solves_the_same_ticks();
   test_the_paw_wash();
+  test_the_pop();
   test_the_heading_hold();
   return report("test_engine");
 }

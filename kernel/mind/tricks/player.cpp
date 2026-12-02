@@ -79,7 +79,71 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
   result_.has_expected = total_ticks(trick, speed_q6, &ticks);
   result_.expected_ticks = ticks;
   watch_.reset(trick, speed_q6);
+  gate_ = 0;
+  shift_ = 0;
+  wait_from_ = -1;
+  last_frame_ = 0;
+  met_ = stalled_ = false;
+  still_n_ = 0;
+  have_to_go_ = false;
+  seen_gate_telemetry_ = link_.state().telemetry_count;
   return result_.play;
+}
+
+// The next key is held back while the gate before its frame is closed. A gate opens when its condition
+// holds (kGateRollPast: as soon as it did, even before its frame's pose was reached), when he stalled, or
+// max_ticks after its frame's last key; the keys after it then move by the wait.
+bool TrickPlayer::gate_blocks(const TrickKey& k, int64_t cur) {
+  const Trick& t = *trick_;
+  if (gate_ >= t.n_gates || t.gates == nullptr || k.frame <= t.gates[gate_].frame) return false;
+  const TrickGate& g = t.gates[gate_];
+  if (cur >= last_sent_ && wait_from_ < 0) wait_from_ = cur;
+  uint8_t how = kGateNotYet;
+  bool waited = wait_from_ >= 0;
+  if (g.kind == kGateRollPast && met_) how = kGateMet;
+  else if (g.kind == kGateRollPast && stalled_ && waited) how = kGateStalled;
+  else if (g.kind == kGateStill && waited && still_n_ >= kGateStillSamples) how = kGateMet;
+  else if (waited && cur - wait_from_ >= (int64_t)g.max_ticks) how = kGateTimedOut;
+  if (how == kGateNotYet) return true;
+  int64_t late = cur > last_sent_ ? cur - last_sent_ : 0;
+  shift_ += late;
+  result_.gate_how[gate_] = how;
+  result_.gate_wait_ms[gate_] = (uint16_t)(late * KILO_TICK_MS);
+  logf(log_, LogLevel::Info, "trick %s: gate %u (%s) %s after %u ms", t.name, (unsigned)gate_,
+       g.kind == kGateStill ? "still" : "past his side", gate_how_name(how), (unsigned)(late * KILO_TICK_MS));
+  gate_++;
+  wait_from_ = -1;
+  met_ = stalled_ = false;
+  still_n_ = 0;
+  return false;
+}
+
+// Every new TELEMETRY while a trick with gates plays: the roll still to go, and the next gate's condition
+// once its frame's move has begun.
+void TrickPlayer::gate_feed(const kilo_telemetry_t& tm) {
+  const Trick& t = *trick_;
+  int32_t to_go = roll_to_go_a16(tm.roll, mirror_);
+  if (!have_to_go_) {
+    result_.to_go_start_a16 = result_.to_go_best_a16 = to_go;
+    have_to_go_ = true;
+  } else if (to_go < result_.to_go_best_a16) {
+    result_.to_go_best_a16 = to_go;
+  }
+  if (gate_ >= t.n_gates || last_frame_ < t.gates[gate_].frame) return;
+  const TrickGate& g = t.gates[gate_];
+  int32_t rate = mirror_ ? -(int32_t)tm.rate_roll : (int32_t)tm.rate_roll;  // + toward upright through the side
+  if (g.kind == kGateStill) {
+    bool still = tm.rate_pitch > -kGateStillA16 && tm.rate_pitch < kGateStillA16 && tm.rate_roll > -kGateStillA16 &&
+                 tm.rate_roll < kGateStillA16 && tm.rate_yaw > -kGateStillA16 && tm.rate_yaw < kGateStillA16;
+    still_n_ = still ? (uint8_t)(still_n_ < 250 ? still_n_ + 1 : 250) : 0;
+    return;
+  }
+  // kGateRollPast: where he will be lead_ms from now, on the half of the turn that ends upright through the side
+  int32_t ahead = to_go - rate * (int32_t)g.lead_ms / 1000;
+  if (to_go <= 180 * 16 && (ahead <= g.past_a16 || to_go <= g.past_a16)) met_ = true;
+  bool slow = rate > -kGateStillA16 && rate < kGateStillA16;
+  still_n_ = slow ? (uint8_t)(still_n_ < 250 ? still_n_ + 1 : 250) : 0;
+  if (still_n_ >= kGateStillSamples && !met_) stalled_ = true;
 }
 
 void TrickPlayer::stop(int transition_ticks) {
@@ -170,7 +234,7 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   const Keyframe& f = t.frames[k.frame];
   kilo_pose_t m = {};
   // (a key closer than the look-ahead could arrive after its tick: it waits, and so do the ones after it)
-  int64_t tick = base_ + (int64_t)k.at;
+  int64_t tick = base_ + shift_ + (int64_t)k.at;
   if (tick < base_ + kLookahead) tick = base_ + kLookahead;
   if (sent_ != 0 && tick <= last_sent_) tick = last_sent_ + 1;
   m.epoch = (uint8_t)epoch_;
@@ -192,6 +256,7 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   m.support = 0;  // joint angles: no foot model (TELEMETRY support 0 while it plays)
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m)) return false;
   last_sent_ = tick;
+  last_frame_ = k.frame;
   sent_++;
   return true;
 }
@@ -220,7 +285,12 @@ void TrickPlayer::poll() {
   if (st.epoch != epoch_) return ended(kPreempted, now);  // the body moved on (a reflex, a reboot)
   // The keys due: each once the one before it is within the look-ahead.
   int64_t cur = body_tick_now(now);
+  if (trick_->n_gates > 0 && st.telemetry_count != seen_gate_telemetry_) {
+    seen_gate_telemetry_ = st.telemetry_count;
+    if (st.has_telemetry) gate_feed(st.telemetry);
+  }
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
+    if (sent_ != 0 && gate_blocks(key_, cur)) break;
     if (!send_key(key_)) return fail("POSE could not be sent");
     have_key_ = seq_.next(&key_);
     all_sent_ = !have_key_;

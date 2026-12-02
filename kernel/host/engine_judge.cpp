@@ -6,6 +6,7 @@
 //
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
+//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S]
 //   engine-judge --posture FROM TO [--tempo T]
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
 //
@@ -14,6 +15,8 @@
 // kn_LB" (degrees), then "guard frame lo hi roll" (a16).
 //
 // --trick stretch prints "trick margin M pitch P shake_from F end stand|sit", then the frames.
+// --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", the frames (over his right
+// side: the player mirrors them for the left), then "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
 // joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N plan TEXT",
 // then the frames as for a trick, or "no posture move: WHY" (exit 1).
@@ -38,6 +41,7 @@
 #include <string.h>
 #include "engine/heading.h"
 #include "engine/paw.h"
+#include "engine/pop.h"
 #include "engine/posture.h"
 #include "engine/stretch.h"
 #include "engine/solve.h"
@@ -182,11 +186,35 @@ int stretch(int argc, char** argv) {
   return 0;
 }
 
+int pop(int argc, char** argv) {
+  PopGoal g;
+  planner::BodyModel m;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (!strcmp(argv[i], "--left")) g.left = atoi(argv[i + 1]) != 0;
+    else if (!strcmp(argv[i], "--windup")) g.windup = (real)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--pan-sign")) m.head.pan_sign = (real)atof(argv[i + 1]);  // a study: else the model's
+  }
+  static Pop p;
+  if (!p.build(m, g)) {
+    fprintf(stderr, "engine-judge: no pop: %s\n", p.why());
+    return 1;
+  }
+  printf("trick pop mirror %d throw_ticks %d head_clear %.3f lead_ms %d\n", p.mirror() ? 1 : 0, p.throw_ticks(),
+         (double)p.head_clear_mm(), p.lead_ms());
+  print_frames(p.trick());
+  const tricks::Trick& t = p.trick();
+  for (int i = 0; i < t.n_gates; i++)
+    printf("gate %u %u %d %u %u\n", (unsigned)t.gates[i].frame, (unsigned)t.gates[i].kind, (int)t.gates[i].past_a16,
+           (unsigned)t.gates[i].lead_ms, (unsigned)t.gates[i].max_ticks);
+  return 0;
+}
+
 int main(int argc, char** argv) {
   if (argc >= 2 && !strcmp(argv[1], "--posture")) return posture(argc - 1, argv + 1);
   if (argc >= 2 && !strcmp(argv[1], "--rest")) return rest_of(argc - 1, argv + 1);
   if (argc >= 3 && !strcmp(argv[1], "--trick")) {
     if (!strcmp(argv[2], "stretch")) return stretch(argc - 2, argv + 2);
+    if (!strcmp(argv[2], "pop")) return pop(argc - 2, argv + 2);
     if (strcmp(argv[2], "paw_wash")) return usage();
     return trick(argc - 2, argv + 2);
   }

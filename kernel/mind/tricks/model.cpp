@@ -60,7 +60,39 @@ const char* trick_problem(const Trick& t) {
     }
   }
   if (mask != t.joint_mask) return "joint_mask is not the joints the frames drive";
+  if (t.n_gates > 0) {
+    if (t.gates == nullptr || t.n_gates > kMaxGates) return "too many gates";
+    if (t.repeats > 1 || t.loop_start != 0 || t.loop_end != 0) return "a trick with gates does not loop";
+    for (uint8_t i = 0; i < t.n_gates; i++) {
+      const TrickGate& g = t.gates[i];
+      if (g.frame + 1 >= t.n_frames) return "a gate after the last frame";
+      if (i > 0 && g.frame <= t.gates[i - 1].frame) return "gates out of order";
+      if (g.kind != kGateStill && g.kind != kGateRollPast) return "an unknown gate";
+      if (g.max_ticks == 0) return "a gate that never opens";
+      if (t.frames[g.frame + 1].dur < KILO_POSE_LOOKAHEAD_TICKS) return "the move after a gate is quicker than the look-ahead";
+    }
+  }
   return nullptr;
+}
+
+const char* gate_how_name(uint8_t how) {
+  switch (how) {
+    case kGateMet:
+      return "met";
+    case kGateStalled:
+      return "stalled";
+    case kGateTimedOut:
+      return "timed out";
+    default:
+      return "not reached";
+  }
+}
+
+int32_t roll_to_go_a16(int16_t roll_a16, bool mirror) {
+  // TELEMETRY's roll is the right side up +: rolling over his right side toward upright it goes from
+  // -180 (his back) through -90 (on his right side) to 0
+  int32_t r = mirror ? -(int32_t)roll_a16 : (int32_t)roll_a16;
+  return r <= 0 ? -r : 360 * 16 - r;
 }
 
 uint8_t speed_q6(double speed) {
