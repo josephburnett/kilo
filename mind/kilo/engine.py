@@ -89,6 +89,46 @@ def plan(gait: str, speed: float | None = None, ticks: int = 600, at=(), directi
     return rows, stats, done
 
 
+def _row(v) -> Row:
+    return Row(int(v[0]), int(v[1]), int(v[2]), [v[3 + 2 * i] / 4 for i in range(4)],
+               [v[4 + 2 * i] / 4 for i in range(4)], v[11], v[12], v[13], v[14], v[15], v[16], v[17])
+
+
+class HeldWalk:
+    """A walk with the heading hold (kernel/mind/engine/heading.h) in the loop: engine-judge --hold,
+    fed the gyro's yaw rate tick by tick, as the walker feeds it. ``next(yaws)`` gives the readings
+    since the last tick (deg/s, less the offset, + left: one per 20 ms) and returns the next tick's Row
+    with the hold's (trim, heading, learned)."""
+
+    def __init__(self, gait: str, speed: float | None = None, ticks: int = 3000, learned: float = 0.0,
+                 at=(), direction: str = "forward", steer: float = 0.0, path: str | None = None):
+        args = [binary(path), "--gait", gait, "--ticks", str(ticks), "--dir", direction, "--steer", str(steer),
+                "--hold", str(learned)]
+        if speed is not None:
+            args += ["--speed", str(speed)]
+        for a in at:
+            args += ["--at", a]
+        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def next(self, yaws=()) -> tuple[Row, float, float, float] | None:
+        """None once the walk is done (the planned stop over)."""
+        self.proc.stdin.write("y " + " ".join(f"{y:.4f}" for y in yaws) + "\n")
+        self.proc.stdin.flush()
+        f = self.proc.stdout.readline().split()
+        if not f or f[0] in ("stats", "done"):
+            return None
+        i = f.index("trim")
+        return _row([float(x) for x in f[:i]]), float(f[i + 1]), float(f[i + 3]), float(f[i + 5])
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        self.proc.stdout.close()
+        self.proc.wait(timeout=10)
+
+
 def pack_pose_feet(epoch: int, tick: int, x_mm, z_mm, pitch_a16: int, roll_a16: int, support: int) -> bytes:
     """A POSE key in foot mode: every leg a foot (x, z in mm, per leg LF RF RB LB, sent in quarter
     mm), the head left to IDLE, flags 0."""

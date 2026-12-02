@@ -98,14 +98,41 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, kilo_pose_t* out) {
 // ---- the walker -----------------------------------------------------------------------
 
 Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const SolverConfig& config)
-    : link_(link), clock_(clock), log_(log), solver_(model, config) {}
+    : link_(link), clock_(clock), log_(log), solver_(model, config) {
+  for (int g = 0; g < kGaits; g++) learned_[g] = model.steer_trim[g];
+}
+
+static int gait_index(const Gait& g) {
+  for (int i = 0; i < kGaits; i++)
+    if (&kGaitTable[i] == &g) return i;
+  return 0;
+}
+
+real Walker::learned_trim(const Gait& g) const {
+  int i = gait_index(g);
+  if (phase_ == WalkPhase::Streaming && i == hold_gait_) return hold_.learned();
+  return learned_[i];
+}
+
+// The hold has the trim of the gait the solver walks now (a gait change under way keeps the old one
+// until the new gait starts: through home, no hold meanwhile).
+void Walker::hold_gait() {
+  int i = gait_index(solver_.gait());
+  if (i == hold_gait_) return;
+  if (hold_gait_ >= 0) learned_[hold_gait_] = hold_.learned();
+  hold_gait_ = i;
+  hold_.start(learned_[i]);
+}
 
 void Walker::on_telemetry(const kilo_telemetry_t& t) {
   uint64_t rx = link_.state().telemetry_at_us;
   seen_[(seen_head_ + seen_n_) % kClockWindow] = {t.tick, rx};
   if (seen_n_ < kClockWindow) seen_n_++;
   else seen_head_ = (seen_head_ + 1) % kClockWindow;
-  if (phase_ != WalkPhase::Streaming) return;
+  if (phase_ != WalkPhase::Streaming) {  // still between walks: the gyro's offset
+    bias_.add(from_a16((real)t.rate_yaw), from_a16((real)t.rate_pitch), from_a16((real)t.rate_roll));
+    return;
+  }
   if (tel_n_ == kQueue) {  // a wake very late: the oldest goes (BodyState.history keeps the newest too)
     tel_head_ = (tel_head_ + 1) % kQueue;
     tel_n_--;
@@ -303,6 +330,10 @@ bool Walker::begin_stream(uint64_t now) {
   tracker_.reset();
   solver_.start(*goal_.gait, goal_.direction, goal_.speed_mm_s, (uint32_t)(first + kLookahead), -1, goal_.steer,
                 goal_.cadence);
+  hold_gait_ = -1;
+  hold_gait();
+  has_yaw_tick_ = false;
+  bound_logged_ = false;
   const BodyState& st = link_.state();
   epoch_ = st.epoch;
   reboots_ = st.reboots;
@@ -330,7 +361,10 @@ void Walker::end(const char* why, bool ok) {
        (unsigned)stats_.sent, (unsigned)stats_.skipped, (unsigned)stats_.underruns);
   // The walk's summary (kept in the RAM log: Info): what the solver and the
   // error tracker made of it. A walk that ended in its setup has none.
-  if (phase_ == WalkPhase::Streaming) log_status(LogLevel::Info);
+  if (phase_ == WalkPhase::Streaming) {
+    if (hold_gait_ >= 0) learned_[hold_gait_] = hold_.learned();  // the next walk in this gait starts there
+    log_status(LogLevel::Info);
+  }
   mark(WalkMark::End);
 }
 
@@ -392,6 +426,14 @@ void Walker::ingest() {
       const Attitude* ref = p.used && p.tick == m.tick ? &p.att : nullptr;
       Attitude e = tracker_.add(tick, m.pitch, m.roll, m.ref_pitch, m.ref_roll, m.corr_pitch, m.corr_roll, ref);
       solver_.observe(e.pitch, e.roll);
+      // the heading: this reading's yaw rate less the gyro's offset, over the ticks since the last
+      int64_t dk = has_yaw_tick_ ? tick - yaw_tick_ : 1;
+      if (dk > 0) {
+        if (dk > 5) dk = 5;  // readings lost: no more than 0.1 s from one
+        hold_.add(from_a16((real)m.rate_yaw) - bias_.bias(), (real)dk * kTickS);
+      }
+      has_yaw_tick_ = true;
+      yaw_tick_ = tick;
     } else if (gait_seen_ && !handover_ && ended_ == nullptr) {
       format(why_, sizeof why_, "the body left the stream (mode %s)", mode_name(m.mode));
       end(why_, false);
@@ -446,6 +488,15 @@ bool Walker::wake(uint64_t now) {
   } else if (!gait_seen_ && now - started_at_ > kEnterTimeoutUs) {
     end("the body did not start the stream", false);
     return false;
+  }
+  // the heading hold's trim for the ticks planned now
+  hold_gait();
+  hold_.apply(solver_, solver_.model().track_mm, solver_.model().steer_turn_frac);
+  if (hold_.at_bound() && !bound_logged_) {
+    bound_logged_ = true;
+    char t[16];
+    format_fixed(t, sizeof t, fixed_i(hold_.trim(), 2), 2);
+    logf(log_, LogLevel::Warn, "walk heading: the trim is at its bound (%s): he turns more than the hold corrects", t);
   }
   int64_t target = cur + kLookahead;
   uint32_t behind = 0;
@@ -540,6 +591,22 @@ void Walker::log_status(LogLevel level) const {
     logf(log_, level, "walk error: %u samples offset pitch %s roll %s deg, lag %s, spike %s deg", (unsigned)e.samples,
          off_p, off_r, lag, spike);
   }
+  // The heading (engine/heading.h): how far he turned, the turn once the hold had settled, the trim
+  // and its learned part (the steer that walks him straight: [model.travel] *_steer_trim), the gyro's offset.
+  const HeadingHold& h = hold_;
+  char turned[16], rate[16], trim[16], learned[16], model[16], bias[16];
+  fixed(turned, sizeof turned, h.heading(), 1);
+  real r;
+  if (h.settled_rate(&r)) fixed(rate, sizeof rate, r, 2);
+  else format(rate, sizeof rate, "-");
+  fixed(trim, sizeof trim, h.trim(), 2);
+  fixed(learned, sizeof learned, h.learned(), 2);
+  int gi = hold_gait_ >= 0 ? hold_gait_ : 0;
+  fixed(model, sizeof model, solver_.model().steer_trim[gi], 2);
+  fixed(bias, sizeof bias, bias_.bias(), 2);
+  logf(log_, level, "walk heading: %s turned %s deg, held %d s, then %s deg/s; trim %s learned %s (model %s); gyro offset %s%s",
+       kGaitTable[gi].name, turned, (int)round_i(h.held_s()), rate, trim, learned, model, bias,
+       bias_.known() ? "" : " (not known)");
 }
 
 }  // namespace engine

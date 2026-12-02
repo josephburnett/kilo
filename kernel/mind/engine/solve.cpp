@@ -128,6 +128,7 @@ void Solver::start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, r
   pending_ = nullptr;
   direction_ = d;
   steer_ = clamp(steer, -1, 1);
+  trim_ = 0;
   speed_mm_s_ = speed_mm_s < 0 ? default_speed(g) : m_fabs(speed_mm_s);
   cadence_ = cadence;
   k_ = Kin();
@@ -175,11 +176,16 @@ void Solver::apply_timing() {
     offsets(*gait_, w_tgt_, tm.cycle_ticks, off);
     k_.clock.retarget(off);
   }
+  aim_strides(tm);
+}
+
+// The strides asked of each side: 0 going home, else the speed's bent by the steer and the trim.
+void Solver::aim_strides(const Timing& tm) {
   if (homing()) {
     s_tgt_[0] = s_tgt_[1] = 0;
   } else {
     real cap = gait_->pendulum ? (real)4.75 * (real)trot_swing_for(tm.speed_mm_s) - (real)0.5 : gait_->stride_mm;
-    side_strides(direction_, tm.stride_mm, s_tgt_, steer_, cap);
+    side_strides(direction_, tm.stride_mm, s_tgt_, steer_ + trim_, cap);
   }
 }
 
@@ -194,6 +200,10 @@ void Solver::set_direction(Direction d) {
 void Solver::set_steer(real s) {
   steer_ = clamp(s, -1, 1);
   apply_timing();
+}
+void Solver::set_trim(real t) {
+  trim_ = clamp(t, -1, 1);
+  aim_strides(timing());
 }
 void Solver::set_cadence(real c) {
   cadence_ = c;

@@ -121,6 +121,9 @@ class Solver {
   void set_direction(Direction d);
   void set_steer(real steer);
   void set_cadence(real cadence);  // 0: the gait's own; else kCadenceMin..kCadenceMax of it
+  // A steer added to the one asked (the heading hold's, engine/heading.h): the strides bend by
+  // steer + trim, within side_strides()'s -1..1 and the gait's longest stride.
+  void set_trim(real trim);
   void set_gait(const Gait& g);    // through home; the walking gait cancels a change under way
   void stop();
   void halt();
@@ -143,6 +146,7 @@ class Solver {
   uint32_t tick() const { return tick_; }
   Direction direction() const { return direction_; }
   real steer() const { return steer_; }
+  real trim() const { return trim_; }
   real speed_mm_s() const { return speed_mm_s_; }
   real cadence() const { return cadence_; }
   const SolverStats& stats() const { return stats_; }
@@ -196,6 +200,7 @@ class Solver {
   static constexpr int kHistMax = 32;
 
   void apply_timing();
+  void aim_strides(const Timing& tm);
   void begin_gait();
   Ctx context() const;
   real height_target() const;
@@ -220,6 +225,7 @@ class Solver {
   Kin k_;
   Direction direction_ = Direction::Forward;
   real steer_ = 0;
+  real trim_ = 0;
   real speed_mm_s_ = 0;
   real cadence_ = 0;
   uint32_t tick_ = 0;
