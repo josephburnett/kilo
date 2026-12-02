@@ -149,6 +149,11 @@ def goal_refused_text(arg: Any) -> str:
 def _event_arg(name: str, arg: Any) -> str:
     if not arg:
         return ""
+    if name == "JOINT_TRAVEL":
+        from kilo.logs.decode import joint_travel
+
+        j, cut = joint_travel(arg)
+        return f"(joint {j} {cut:+.2f} deg)"
     return f"({goal_refused_text(arg)})" if name == "GOAL_REFUSED" else f"({arg})"
 
 

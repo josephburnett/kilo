@@ -91,12 +91,25 @@ PopRecord pop_record(const BodyModel& m) {
   return r;
 }
 
-PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopRecord& rec) {
+PopReach pop_reach(const BodyModel& m) {
+  PopReach r;
+  const int k = shoulder(kRB);  // the throwing hind shoulder as built (over his right); mirrored, the left's
+  for (int i = 0; i < 2; i++)
+    r.hind[i] = applied_played(m, Servos::Reseated, k, (real)kPopNearHindShoulderThrow, i == 0);
+  return r;
+}
+
+PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach,
+                 const PopRecord& rec) {
   PopGoal g;
-  // try 1: on a side, over it; on his back, over the side with the better record, else the side he
-  // leans to (roll > 0: his left side down)
+  // try 1: on a side, over it; on his back, over the side whose throw pushes further, else the side with
+  // the better record, else the side he leans to (roll > 0: his left side down)
   real l = rec.odds(true), r = rec.odds(false);
-  bool first = !on_back ? lying_left : l != r ? l > r : roll_a16 > 0;
+  real dh = reach.hind[0] - reach.hind[1];
+  bool first = !on_back                     ? lying_left
+               : m_fabs(dh) > kPopReachTieDeg ? dh > 0
+               : l != r                     ? l > r
+                                            : roll_a16 > 0;
   if (h.n == 0) {
     g.left = first;
     g.windup = 1;
@@ -120,9 +133,17 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal) {
     why_ = "no standing pose";
     return false;
   }
-  // every angle as the servos really reach it (the limits, Kilo's pulse window; the right hind re-seated)
+  // every angle as the servo that plays it really reaches it (the limits, the end of its travel with
+  // Kilo's calibration; the right hind re-seated): over his left the poses play mirrored, so the left
+  // legs' servos decide (the left hind shoulder stops at 91.3 where the right one reaches 97)
+  // (in whole degrees, the frames', rounded toward what it reaches: 91.4 is 91, not 92)
   auto reach = [&](Joints* j) {
-    for (int k = 0; k < kJoints; k++) j->a[k] = (real)round_i(applied(m, Servos::Reseated, k, j->a[k]));
+    for (int k = 0; k < kJoints; k++) {
+      real r = applied_played(m, Servos::Reseated, k, j->a[k], goal.left);
+      real v = (real)round_i(r);
+      if (applied_played(m, Servos::Reseated, k, v, goal.left) != v) v += r > v ? 1 : -1;
+      j->a[k] = v;
+    }
   };
   // 1. wind: standing angles, the throwing (right) side's legs drawn the other way (front back, hind forward),
   //    its hind knee folded, the head tucked

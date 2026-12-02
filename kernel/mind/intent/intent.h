@@ -26,9 +26,12 @@
 //               the catch timed by the IMU), played as a FALL_OK trick whose
 //               POSE stream takes the joints from the body's fall reflex.
 //               Each try is planned from where he lies and what the tries
-//               before did (engine::pop_plan: try 1 over the side with the
-//               better record, [model.getup] plus this boot's tries; then
-//               the other side). After each try the log has the running
+//               before did (engine::pop_plan: try 1 over the side whose
+//               throw pushes further with the servos' travel, else the
+//               side with the better record, [model.getup] plus this
+//               boot's tries; then the other side). Every move is checked
+//               against what each joint reaches before it plays
+//               (travel_check: a Warn and an "intent travel" mark). After each try the log has the running
 //               record ("intent: get-up record"), for the model.
 //               At most kMaxRightings of them per intent; then, or when it
 //               gives up while he is down, he is sent LIMP and the host says
@@ -163,6 +166,7 @@ class Intent {
   void mark(const char* line);
   void pop_tried(const tricks::PlayResult& r);
   void pop_judged(State st);
+  void travel_check();  // the move about to play against what each joint reaches (engine::travel_cut)
 
   SerialLink& link_;
   Clock& clock_;

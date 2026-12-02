@@ -335,34 +335,65 @@ void test_the_pop() {
   g.windup = 1;
   g.left = true;
   CHECK(p.build(m, g) && p.mirror() && p.trick().frames[0].ang[3 + planner::RF] == 60 && p.throw_ticks() == 16);
-  // the plan: try 1 over the side the record favours (even: the side he leans to; on a side that side),
-  // then the other, then the better
+  // over his left the poses play mirrored and the left legs' servos decide: the left hind shoulder (joint
+  // 11, servo zero 82) stops at 91.4, so the throw asks it for 91, not the right's 97; the left front reaches
+  // -99 (rc's) where the right stops at -90. Nothing either way asks a joint past what it reaches.
+  const tricks::Keyframe& lt = p.trick().frames[1];
+  CHECKF(lt.ang[3 + planner::RB] == 91 && lt.ang[3 + planner::RF] == -99, "left throw %d %d", lt.ang[3 + planner::RB],
+         lt.ang[3 + planner::RF]);
+  CHECK(travel_cut(m, Servos::Reseated, p.trick(), true).frame < 0);
+  CHECK(p.build(m, PopGoal()) && travel_cut(m, Servos::Reseated, p.trick(), false).frame < 0);
+  // the throw as built for his right, played over his left (what boot 20's try 1 did): known before it is
+  // sent, joint 11 asked for 97 where it reaches 91.4
+  TravelCut c = travel_cut(m, Servos::Reseated, p.trick(), true);
+  CHECKF(c.frame == 1 && tricks::kCanonical[c.k] == 11 && c.asked == 97 && c.reached > (real)91.3 &&
+             c.reached < (real)91.4,
+         "frame %d joint %d asked %.1f reaches %.2f", c.frame, c.k, (double)c.asked, (double)c.reached);
+  // how far each side pushes, from the calibration: his left 91.4, his right 97.1
+  PopReach reach = pop_reach(m);
+  CHECKF(reach.hind[0] > (real)91.3 && reach.hind[0] < (real)91.4 && reach.hind[1] > 97 && reach.hind[1] < (real)97.2,
+         "reach %.2f %.2f", (double)reach.hind[0], (double)reach.hind[1]);
+  // the plan: try 1 over the side that pushes further, else the side the record favours (even: the side
+  // he leans to; on a side that side), then the other, then the better
+  PopReach same;  // both sides alike: the record decides
   PopHistory h;
   PopRecord even;  // no record either way: the side he leans to (rc's rule)
-  CHECK(!pop_plan(true, false, -177 * 16, h, even).left && pop_plan(true, false, 177 * 16, h, even).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, even).left && !pop_plan(false, false, -100 * 16, h, even).left);
-  CHECK(pop_plan(true, false, -177 * 16, h, even).windup == 1);
+  CHECK(!pop_plan(true, false, -177 * 16, h, same, even).left && pop_plan(true, false, 177 * 16, h, same, even).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, same, even).left && !pop_plan(false, false, -100 * 16, h, same, even).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, same, even).windup == 1);
   // Kilo's record ([model.getup]: his right 4 of 4, his left 1 of 4): from his back over his right, also
   // leaning to his left (boot 20's start: roll +176.8); lying on his left side, still over his left
   PopRecord kilo = pop_record(planner::BodyModel());
   CHECK(kilo.tries[0] == 4 && kilo.up[0] == 1 && kilo.tries[1] == 4 && kilo.up[1] == 4);
   CHECK(kilo.odds(false) > kilo.odds(true));
-  CHECK(!pop_plan(true, false, 2829, h, kilo).left && !pop_plan(true, false, -177 * 16, h, kilo).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, kilo).left && !pop_plan(false, false, -100 * 16, h, kilo).left);
+  CHECK(!pop_plan(true, false, 2829, h, same, kilo).left && !pop_plan(true, false, -177 * 16, h, same, kilo).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, same, kilo).left && !pop_plan(false, false, -100 * 16, h, same, kilo).left);
   PopRecord lefty;  // a record the other way round picks the left
   lefty.up[0] = 3;
   lefty.tries[0] = 3;
   lefty.tries[1] = 3;
-  CHECK(pop_plan(true, false, -177 * 16, h, lefty).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, same, lefty).left);
+  // Kilo's reach: over his right from his back whatever the record or the lean (and a side's reach a
+  // degree apart is the same push); lying on a side, still over that side
+  CHECK(!pop_plan(true, false, 2829, h, reach, even).left && !pop_plan(true, false, 2829, h, reach, lefty).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, reach, even).left);
+  PopReach close;
+  close.hind[0] = 97;
+  close.hind[1] = (real)97.8;
+  CHECK(pop_plan(true, false, -177 * 16, h, close, lefty).left);
+  PopReach flipped;  // the left pushes further: over his left
+  flipped.hind[0] = 97;
+  flipped.hind[1] = 91;
+  CHECK(pop_plan(true, false, -177 * 16, h, flipped, kilo).left);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
-  PopGoal g2 = pop_plan(true, false, -177 * 16, h, even);
+  PopGoal g2 = pop_plan(true, false, -177 * 16, h, reach, even);
   CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
-  PopGoal g3 = pop_plan(true, false, -177 * 16, h, even);
+  PopGoal g3 = pop_plan(true, false, -177 * 16, h, reach, even);
   CHECK(g3.left && g3.windup == 0);
 }
 
