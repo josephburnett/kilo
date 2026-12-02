@@ -381,6 +381,11 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
     falls = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
              and f.msg.code == P.EventCode.FELL]
     out["fell_events"] = [round((f.t_us - tr.lo_us) / 1e6, 3) for f in falls]
+    from kilo.logs.decode import joint_travel  # (decode imports this module)
+
+    travel = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
+              and f.msg.code == P.EventCode.JOINT_TRAVEL]
+    out["travel_events"] = [(round((f.t_us - tr.lo_us) / 1e6, 3),) + joint_travel(f.msg.arg) for f in travel]
     if tr.telemetry and rs and rs[0]["since_play_s"] is not None:
         pass
     pre = [r for r in rs if r["since_play_s"] is not None and r["since_play_s"] < 0]
@@ -450,6 +455,9 @@ def format_analysis(a: dict[str, Any]) -> str:
         L.append(f"  tip-over  none (error and roll within {a['threshold_deg']:g} deg)")
     if a.get("fell_events"):
         L.append("  FELL    body EVENT at " + ", ".join(f"{t:.2f}s" for t in a["fell_events"]))
+    for t, j, cut in a.get("travel_events", []):
+        L.append(f"  TRAVEL  {t:.2f}s joint {j} asked {cut:+.2f} deg past the end of its servo's travel: it stopped "
+                 "there (body EVENT JOINT_TRAVEL)")
     b = a.get("battery", {})
     L.append(f"  battery lowest {b.get('min_mv')} mV")
     return "\n".join(L)

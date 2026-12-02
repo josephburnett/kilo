@@ -370,6 +370,16 @@ counts    = (a2p[j]·(int32_t)servo_a16 + 8000) / 16000 + b_offset_counts
 counts    = clamp(counts, 500, 2500)
 ```
 
+That clamp is the end of the servo's travel with this robot's calibration:
+an angle past it is not reached, the servo stops at the end. For Kilo's
+left hind shoulder (joint 11, CZP 82, A2P 10963, B 600) the pulse reaches
+2500 at 91.4°, so a pose that asks for 97° leaves it at 91.4°. Since
+protocol 3.1 the body reports the cut like any other limit (3c): TELEMETRY
+`limited` sets that leg's bit, and EVENT `JOINT_TRAVEL` says which joint and
+by how much. The mind computes the same ends from the calibration in the
+body model (`[model.servo]`: `BodyModel::reach`), so it knows before it
+sends a pose what each joint will reach.
+
 The PCA prescaler is set exactly as legacy `setPWMFreq(240)` sets it.
 `PCA9685_FREQ` is stored for future µs conversions; it does not affect this
 path. Calibration is exposed on the protocol as the legacy-style offset
@@ -517,11 +527,19 @@ Layers on top of the base pose:
    - Clamp to joint limits.
    - Slew-limit to `SLEW_MAX` (10°/tick ≈ 500°/s, about G41 no-load speed
      **(est.)**).
-   - Convert angle → counts.
+   - Convert angle → counts, whose clamp to 500..2500 is the end of the
+     servo's travel (3b).
    - TELEMETRY `limited` says which legs (bits LF RF RB LB) and whether the
      head (bit 4) had their angle cut this tick by a joint limit, the slew,
-     or (a foot) the leg's reach in the IK: what the body could not do as
-     asked.
+     the end of a servo's travel, or (a foot) the leg's reach in the IK:
+     what the body could not do as asked.
+   - EVENT `JOINT_TRAVEL` says which joint the end of its travel cut, and
+     by how much: once each time a joint goes past the end, when the cut
+     stops growing (the pose is held there) or the joint comes back within
+     it first, with the largest cut. Arg = joint id (0..15) × 4096 + the
+     cut in quarter degrees as a signed 12-bit number (asked − reached;
+     + past the end a positive angle turns toward). (The joint's output in
+     `JOINTS` is still the angle asked: the servo is what stops.)
 
 **Goals and the goal epoch.** The Pi sends joint angles only as keys of
 the `POSE` stream. Goals are latched registers that the Pi overwrites:
@@ -1476,7 +1494,7 @@ a walk or the self-measurement (`SET_STREAM telem_div 1`):**
 | 17 | owners | u8 | Low nibble: leg owner. High nibble: head owner. 0 IDLE, 1 STREAM, 3 REFLEX, 4 Pi hold (head only). |
 | 18 | flags | u16 | bit 0 balance active, 1 IMU_FAULT, 2 servos powered, 3 stream (a `POSE` stream is on), 5 head held, 6 batt warn, 7 link ok, 8 overrun, 9 NO_BATTERY, 10 EEPROM pending, 11 dist fresh, 12 balance held (the geometric balance holds its corrections while a support bit is clear and just after, §3f) |
 | 20 | last_rx_seq | u8 | |
-| 21 | limited | u8 | What the body could not do as asked this tick: bits 0-3 the legs LF RF RB LB whose pose a joint limit, the slew limit or the leg's reach cut; bit 4 the head (pan, tilt or tail cut by a limit or the slew) |
+| 21 | limited | u8 | What the body could not do as asked this tick: bits 0-3 the legs LF RF RB LB whose pose a joint limit, the slew limit, the end of a servo's travel or the leg's reach cut; bit 4 the head (pan, tilt or tail cut by a limit, the slew or the end of its travel) |
 | 22 | ref_pitch / ref_roll | 2 × i16 a16 | The balance reference in use, 0 while the balance is off: the key's prediction plus the body pose under a stream of feet, the key's prediction under joint-angle legs, the pose in STANCE, the posture's otherwise (§3f) |
 | 26 | corr_pitch / corr_roll | 2 × i16 a16 | The correction the legs carry this tick (frozen while held; decays to 0 when the balance is off) |
 | 30 | pose_queued | u8 | POSE keys waiting in the queue (0 outside a stream) |
@@ -2426,6 +2444,7 @@ this table. Offsets are within the payload. `E` = epoch u8.
 | 17 | TX_DROPPED (rate-limited) |
 | 18 | IR_KEY (NEC command byte \| 0x100 for a held-key repeat; proto 1.3) |
 | 19 | POSE_UNDERRUN (the last key reached with none queued; arg = ticks since the last POSE arrived; the hold starts, then the settle) |
+| 20 | JOINT_TRAVEL (a joint asked past the end of its servo's travel stopped there; arg = joint id << 12 \| the largest cut in quarter degrees, signed 12 bits; once per run past the end; proto 3.1) |
 
 **Params** (`[[params]]` in spec.toml; stable ids, appended, never
 renumbered; each id below `link.param_slots` (20) has a persisted slot in

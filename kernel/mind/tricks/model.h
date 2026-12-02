@@ -43,6 +43,9 @@ constexpr uint8_t kTrickFallOk = 0x02;  // played while the fall reflex holds hi
 
 // Wire order of the 11 driven joints as legacy slots (model.py CANONICAL).
 extern const uint8_t kCanonical[KILO_JOINT_COUNT];
+// The canonical joint that plays joint k when a trick plays mirrored (LF<->RF, RB<->LB; trick_angle also
+// negates pan and tail).
+extern const uint8_t kMirror[KILO_JOINT_COUNT];
 
 // A check the mind makes while the trick plays (model.py Guard): over the
 // second half of frame `frame`'s hold the TELEMETRY nose-up pitch (-pitch)

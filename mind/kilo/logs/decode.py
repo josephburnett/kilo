@@ -34,12 +34,21 @@ while it walks):
     pred_nose_up_deg  the design's predicted pitch then, nose up + (empty: no prediction)
     err_deg         nose_up_deg - pred_nose_up_deg
     key             a remote key that arrived since the last row: "IR_KEY 0x0002" and what the remote did with it
-    event           a body EVENT since the last row (FELL, LYING, STREAM_STOPPED, WATCHDOG, ...)
+    event           a body EVENT since the last row (FELL, LYING, STREAM_STOPPED, WATCHDOG, ...; JOINT_TRAVEL with
+                    its joint and cut: "JOINT_TRAVEL(joint 11 +5.50 deg)")
+    limited         TELEMETRY.limited: the legs (LF, RF, RB, LB) and the HEAD whose pose a joint limit, the slew,
+                    the end of a servo's travel or the leg's reach cut this tick, "+" between ("-": none; empty in
+                    protocol 2 recordings, where the byte meant something else)
 
 --json rows have "type": "telemetry" (the fields above), "log" (t_s,
-level, text), "key" (t_s, code, outcome), "event" (t_s, name, arg),
-"command" (t_s, name, fields), "mark" (t_s, word, fields), "run" (t_s, id,
-kind, event).
+level, text), "key" (t_s, code, outcome), "event" (t_s, name, arg; a
+JOINT_TRAVEL also joint, cut_deg), "command" (t_s, name, fields), "mark"
+(t_s, word, fields), "run" (t_s, id, kind, event).
+
+The summary lists every EVENT JOINT_TRAVEL: a joint the body was asked to
+turn past the end of its servo's travel (the pulse range after Kilo's
+calibration), which stopped there; cut_deg is how far short, asked minus
+reached (+: past the end a positive angle turns toward).
 """
 
 from __future__ import annotations
@@ -55,13 +64,46 @@ from kilo.protocol import kilo_protocol as P
 
 CSV_FIELDS = ("t_s", "uptime_s", "mode", "flags", "pitch_deg", "nose_up_deg", "roll_deg", "rate_pitch_dps",
               "rate_roll_dps", "batt_mv", "dist_mm", "body_keyframe", "command", "run", "trick", "keyframe",
-              "pred_nose_up_deg", "err_deg", "key", "event")
+              "pred_nose_up_deg", "err_deg", "key", "event", "limited")
 A16 = 16.0
 KEY_OUTCOME_US = 500000  # the remote's line about a key comes within this of the key's EVENT
 
 
 def _flags(v: int) -> str:
     return "+".join(f.name for f in P.TelemetryFlags if v & f) or "-"
+
+
+def _limited(v: int) -> str:
+    return "+".join(f.name for f in P.LimitedFlags if v & f) or "-"
+
+
+def joint_travel(arg: int) -> tuple[int, float]:
+    """EVENT JOINT_TRAVEL's arg -> (joint id 0..15, the cut in degrees: asked - reached, signed)."""
+    a = int(arg) & 0xFFFF
+    q = a & 0xFFF
+    if q >= 0x800:
+        q -= 0x1000
+    return a >> 12, q / 4.0
+
+
+def event_text(code: int, arg: int) -> str:
+    """An EVENT as the rows show it: its name, and for JOINT_TRAVEL the joint and the cut."""
+    name = proto2.event_name(code)
+    if name == "JOINT_TRAVEL":
+        j, cut = joint_travel(arg)
+        return f"JOINT_TRAVEL(joint {j} {cut:+.2f} deg)"
+    return name
+
+
+def travel_events(s: flight.Stream) -> list[dict[str, Any]]:
+    """Every EVENT JOINT_TRAVEL: t_s (from the file's start), joint, cut_deg."""
+    t0 = s.t_first_us or 0
+    out = []
+    for f in s.frames:
+        if f.direction == "rx" and isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.JOINT_TRAVEL:
+            j, cut = joint_travel(f.msg.arg)
+            out.append({"t_s": round((f.t_us - t0) / 1e6, 3), "joint": j, "cut_deg": cut})
+    return out
 
 
 def _mode(v: int) -> str:
@@ -119,7 +161,7 @@ def rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
             command = _command(f)
             continue
         if isinstance(f.msg, P.Event) and f.msg.code != P.EventCode.IR_KEY:
-            pending_events.append(proto2.event_name(f.msg.code))
+            pending_events.append(event_text(f.msg.code, f.msg.arg))
             continue
         if not isinstance(f.msg, P.Telemetry):
             continue
@@ -148,7 +190,8 @@ def rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
                "rate_pitch_dps": m.rate_pitch / A16, "rate_roll_dps": m.rate_roll / A16, "batt_mv": m.batt_mv,
                "dist_mm": m.dist_mm, "body_keyframe": proto2.body_keyframe(m, old),
                "command": command, "run": run, "trick": trick, "keyframe": kf, "pred_nose_up_deg": pred,
-               "err_deg": err, "key": "; ".join(key_txt) or None, "event": "+".join(pending_events) or None}
+               "err_deg": err, "key": "; ".join(key_txt) or None, "event": "+".join(pending_events) or None,
+               "limited": None if old else _limited(m.limited)}
         pending_events = []
 
 
@@ -165,8 +208,10 @@ def json_rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
     for f in s.frames:
         t_s = round((f.t_us - t0) / 1e6, 3)
         if f.direction == "rx" and isinstance(f.msg, P.Event) and f.msg.code != P.EventCode.IR_KEY:
-            out.append((f.t_us, {"type": "event", "t_s": t_s, "name": proto2.event_name(f.msg.code),
-                                 "arg": f.msg.arg}))
+            ev = {"type": "event", "t_s": t_s, "name": proto2.event_name(f.msg.code), "arg": f.msg.arg}
+            if f.msg.code == P.EventCode.JOINT_TRAVEL:
+                ev["joint"], ev["cut_deg"] = joint_travel(f.msg.arg)
+            out.append((f.t_us, ev))
         elif f.direction == "tx":
             fields = P.to_dict(f.msg) if f.msg is not None else {"payload": f.payload.hex()}
             out.append((f.t_us, {"type": "command", "t_s": t_s, "name": f.name, "fields": fields}))
@@ -213,6 +258,11 @@ def summary(s: flight.Stream) -> str:
         b = "?" if r.begin_us is None else f"{(r.begin_us - (t0 or 0)) / 1e6:.2f}s"
         e = "running" if r.end_us is None else f"{(r.end_us - (t0 or 0)) / 1e6:.2f}s"
         L.append(f"  run {r.id:3d} {r.kind:5s} {b} .. {e}")
+    tv = travel_events(s)
+    if tv:
+        L.append(f"  {len(tv)} JOINT_TRAVEL (a joint asked past the end of its servo's travel, stopped there): "
+                 + ", ".join(f"{e['t_s']:.2f}s joint {e['joint']} {e['cut_deg']:+.2f} deg" for e in tv[:20])
+                 + (" ..." if len(tv) > 20 else ""))
     ks = keys(s)
     for k in ks[:50]:
         L.append(f"  key {(k['t_us'] - (t0 or 0)) / 1e6:8.2f}s {k['code']} {k['outcome']}")

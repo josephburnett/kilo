@@ -332,6 +332,14 @@ void test_goal_refused() {
   CHECK(r.log.has("goal SET_EYES refused as STALE (epoch now 1); dropped"));
   CHECK(r.log.has("goal SET_HEAD refused: REFUSED_FALLEN"));
   CHECK(r.refused == 3 && r.link.stats().goals_refused == 3 && r.refused_type == KILO_MSG_SET_HEAD);
+  // EVENT JOINT_TRAVEL, decoded in the log (which the flight recorder keeps): the joint and the cut
+  r.event(KILO_EVENT_JOINT_TRAVEL, (int16_t)(uint16_t)(11u << 12 | 22u), 1);
+  r.event(KILO_EVENT_JOINT_TRAVEL, (int16_t)(uint16_t)(9u << 12 | (0x1000u - 35u)), 1);
+  r.step();
+  CHECK(joint_travel_joint((int16_t)(uint16_t)(11u << 12 | 22u)) == 11 &&
+        joint_travel_cut_q4((int16_t)(uint16_t)(9u << 12 | 0xFDDu)) == -35);
+  CHECK(r.log.has("event JOINT_TRAVEL joint 11 asked 5.50 deg past the high end of its servo's travel epoch=1"));
+  CHECK(r.log.has("event JOINT_TRAVEL joint 9 asked 8.75 deg past the low end"));
 }
 
 void test_query_and_commands() {

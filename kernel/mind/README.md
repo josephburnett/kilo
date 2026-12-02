@@ -396,7 +396,8 @@ What the stream holds (`record/recorder.h`):
   (measured pitch and roll and their rates, mode, flags, battery,
   distance, the body's reference `ref_*` and correction `corr_*`,
   support, `pose_queued`, `limited`, `tick_load`), EVENTs (IR keys,
-  falls, STREAM_STOPPED, the watchdog), JOINTS if they are streamed; POSE
+  falls, STREAM_STOPPED, the watchdog, JOINT_TRAVEL: a servo asked past
+  the end of its travel, also logged decoded), JOINTS if they are streamed; POSE
   (a walk's feet, a trick's keys), goals (postures among them) and
   commands; HEARTBEAT only counted;
 - every log line (`LOG`: the LogRing's tap), the routine status lines

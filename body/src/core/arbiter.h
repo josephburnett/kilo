@@ -9,8 +9,11 @@
 //               balance (core/balance.h): joint-space owners (IDLE, and
 //               STREAM when its legs are joint angles) add the balance
 //               correction, except on held head joints
-//   4. safety = clamp to joint limits, slew-limit, convert to PCA counts;
-//               `limited` records which legs (and the head) steps 3-4 cut
+//   4. safety = clamp to joint limits, slew-limit, convert to PCA counts
+//               (whose pulse clamp is the end of the servo's travel with
+//               this robot's calibration); `limited` records which legs
+//               (and the head) steps 3-4 cut, and each run of a joint past
+//               its travel is told once in EVENT JOINT_TRAVEL
 //
 // IDLE (the built-in postures and STANCE), STREAM (the mind's POSE
 // stream, core/stream.h: every leg joint, and the head joints its pose
@@ -25,6 +28,7 @@
 #define KILO_CORE_ARBITER_H
 #include <stdint.h>
 #include "balance.h"
+#include "events.h"
 #include "joints.h"
 
 // OWN_PI_HOLD is not an owner that supplies a base angle: it tags a head
@@ -59,7 +63,12 @@ struct Arbiter {
   int16_t head_tgt[3];
   int16_t head_step;
   uint8_t head_ttl;
-  uint8_t limited;  // this tick: legs (bits LF RF RB LB) and head (bit 4) whose angle a limit or the slew cut
+  uint8_t limited;  // this tick: legs (bits LF RF RB LB) and head (bit 4) whose angle a limit, the slew or the servo's travel cut
+  // Travel (step 4's pulse clamp): per joint, the largest cut of its current
+  // run past the end of its servo's travel (a16, asked - reached; 0 within),
+  // and which runs EVENT JOINT_TRAVEL has told (bit k).
+  int16_t travel[DRIVEN_COUNT];
+  uint16_t travel_told;
 };
 
 // warm = null: cold start, everything LIMP.
@@ -106,7 +115,12 @@ inline bool arbiter_idle_moving(const Arbiter& a) { return a.idle.i < a.idle.n; 
 // angles from core/stream.h (stream_joints, canonical order), or null:
 // with `stream` the stream's pose (JOINT_OFF head joints stay IDLE's),
 // else STANCE's legs in j[3..10]. stream: the POSE stream holds the joints.
+// ev (null: none): where EVENT JOINT_TRAVEL goes, stamped tick and epoch:
+// once per run of a joint past its servo's travel, when the cut stops
+// growing (or the run ends first), arg = joint id << 12 | the largest cut
+// in quarter degrees (12 bits, signed, saturated).
 void arbiter_run(Arbiter& a, const JointCal& cal, uint16_t counts[JOINT_COUNT], const Balance* bal,
-                 const int16_t* j = 0, bool stream = false);
+                 const int16_t* j = 0, bool stream = false, EventQueue* ev = 0, uint16_t tick = 0,
+                 uint8_t epoch = 0);
 
 #endif

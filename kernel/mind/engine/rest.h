@@ -30,6 +30,9 @@
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
+namespace tricks {
+struct Trick;
+}
 namespace engine {
 
 using planner::BodyModel;
@@ -91,6 +94,20 @@ V3 tail_at(const BodyModel& m, real tail_deg, real frac = 1);
 void leg_at(const BodyModel& m, Servos s, const Joints& j, int leg, V3* hip, V3* knee, V3* foot);
 // The angle joint k (canonical) really goes to when asked for `a` (degrees).
 real applied(const BodyModel& m, Servos s, int k, real a);
+// The same for joint k of a trick's frame (canonical, as the trick is built) when the player plays it
+// mirrored (kMirror's joint plays it; pan and tail negated) or not.
+real applied_played(const BodyModel& m, Servos s, int k, real a, bool mirror);
+// The joint a trick asks furthest past what it reaches (its limits and the end of its servo's travel:
+// TELEMETRY.limited and EVENT JOINT_TRAVEL, known before a key is sent), played mirrored or not: the
+// frame, the canonical joint that plays it, the angle asked and the one it reaches (as played). frame
+// -1: none by more than kTravelSlackDeg (the frames' whole degrees).
+constexpr real kTravelSlackDeg = (real)0.5;
+struct TravelCut {
+  int frame = -1;
+  int k = -1;
+  real asked = 0, reached = 0;
+};
+TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool mirror);
 // The centre of mass, body frame, at joints j (as the servos reach them).
 V3 com(const BodyModel& m, Servos s, const Joints& j);
 // The rest of pose j, starting from the orientation of `from` (null: level).

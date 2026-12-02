@@ -9,6 +9,7 @@ namespace kilo {
 namespace tricks {
 
 const uint8_t kCanonical[KILO_JOINT_COUNT] = {0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
+const uint8_t kMirror[KILO_JOINT_COUNT] = {0, 1, 2, 4, 3, 6, 5, 8, 7, 10, 9};  // LF<->RF, RB<->LB
 
 namespace {
 
@@ -356,7 +357,6 @@ bool KeySeq::next(TrickKey* k) {
 }
 
 int16_t trick_angle(const Trick& t, uint8_t f, uint8_t k, bool mirror) {
-  static const uint8_t kMirror[KILO_JOINT_COUNT] = {0, 1, 2, 4, 3, 6, 5, 8, 7, 10, 9};  // LF<->RF, RB<->LB
   uint8_t src = mirror ? kMirror[k] : k;
   for (int i = f; i >= 0; i--) {
     int8_t v = t.frames[i].ang[src];
