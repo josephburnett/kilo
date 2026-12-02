@@ -913,6 +913,49 @@ brief = "Knee bend at joint angle 0 (θ2_0)"
 [gait]
 stance_h_256 = 205             # STANCE's body height when IDLE enters it from another posture, and the settle height after an underrun with no foot down: /256 of (L1 + L2), 0.80
 
+# The postures the body holds (body/src/core/posture.cpp's table, the mind's engine/posture.h, the
+# Python tools), one row each in this order: rest, sit, stand, calib (ZERO is calib's row), then
+# STANCE, the body's IK stand (no angles: all four feet under the shoulders at gait.stance_h_256).
+#   angles     the eleven driven joints, whole degrees, canonical order (pan, tilt, tail, shoulders
+#              LF RF RB LB, knees LF RF RB LB): the original Nybble's postures (legacy/InstinctNybble.h
+#              rest, sit, up, calib), but SIT's hind shoulders -80, their joint limit (the original
+#              asked -90 and its own limit table clamped it to -80, as the body always has)
+#   pitch_deg, roll_deg  the attitude the one body model predicts TELEMETRY reads there (pitch nose
+#              down +, roll right side up +; the rest finder, kernel/mind/engine/rest.h, with the
+#              servos as Kilo's calibration reaches them: REST's left front knee stops at -32, so he
+#              rests on three feet, rolled; kernel/host/tests/test_engine.cpp checks these against
+#              the model, so they change when [model] does). The body's balance reference in that
+#              posture and, always, its TELEMETRY ref_*: measured minus ref is the error against the
+#              model whatever holds the legs (docs/movement-engine.md, "One path").
+[[postures]]
+name = "rest"
+angles = [-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45]
+pitch_deg = 2.3
+roll_deg = -7.8
+
+[[postures]]
+name = "sit"
+angles = [10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45]
+pitch_deg = -26.1
+roll_deg = 0.5
+
+[[postures]]
+name = "stand"
+angles = [0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30]
+pitch_deg = 2.3
+roll_deg = 0.5
+
+[[postures]]
+name = "calib"
+angles = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+pitch_deg = 2.3
+roll_deg = 0.5
+
+[[postures]]
+name = "stance"
+pitch_deg = 2.3
+roll_deg = 0.5
+
 # Joint limits (doc §3b), whole degrees in the joint (OpenCat) convention, by
 # legacy joint id 0..15 (every id, in order; from the legacy src/OpenCat.h angleLimit[], git history).
 # The body clamps every output to them (the last stage before the slew); the

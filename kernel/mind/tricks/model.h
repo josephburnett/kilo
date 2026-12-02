@@ -1,15 +1,13 @@
-// model: a trick as recorded keyframes, and their timing as the mind plays
-// them through the POSE stream (tricks/player.h). Python counterparts:
-// kilo/tricks/model.py (Trick.begin, crc16, problems, trick_id_for).
-//
-// The mind ships its trick library compiled in (tricks/library.gen.cpp,
-// made by tricks/gen_library.py from mind/kilo/tricks/library/*.json): the
-// header fields and the 14 B keyframes exactly as Python's Trick.begin()
-// and Keyframe.to_wire() make them (angles rounded half away from zero,
-// -128 = unchanged, canonical joint order). Python's float angles, JSON,
-// mirror() and speed() stay on the laptop: the player mirrors and changes
-// speed as it makes the stream's keys. (Until engine step 4 rewrites them
-// as goals: docs/movement-engine.md.)
+// model: a move as keyframes, and their timing as the mind plays them through
+// the POSE stream (tricks/player.h). Every Trick is made by the movement
+// engine from the one body model when it is asked for (engine/posture.h,
+// skill.h, paw.h, stretch.h, pee.h, rear.h, pop.h): there is no recorded
+// library. Python reads the same keyframes from the flight recorder
+// (kilo/tricks/model.py: Trick.begin, crc16, problems, trick_id_for): the
+// header fields and the 14 B keyframes as Python's Trick.begin() and
+// Keyframe.to_wire() make them (angles whole degrees, -128 = unchanged,
+// canonical joint order). The player mirrors and changes speed as it makes
+// the stream's keys.
 #ifndef KILO_MIND_TRICKS_MODEL_H
 #define KILO_MIND_TRICKS_MODEL_H
 #include <stdint.h>
@@ -182,6 +180,13 @@ class GuardWatch {
   }
   bool fired() const { return fired_; }
   const char* why() const { return why_; }
+  // The last reading's distance from the model's path (a16, the larger axis) and the band it is held to
+  // there; false when that reading was not watched (the player adapts on it: tricks/player.h).
+  bool last_off(int16_t* off_a16, int16_t* band_a16) const {
+    *off_a16 = last_off_;
+    *band_a16 = last_band_;
+    return have_off_;
+  }
   // The path watch fired (he left the model's attitude path: off balance, or the rear-up off its path).
   bool off_path() const { return off_path_; }
   // How far he got from the model's path at most (a16, measured minus model), where and when; false
@@ -235,6 +240,8 @@ class GuardWatch {
   uint8_t last_frame_ = 0;
   bool have_pred_ = false;
   bool off_path_ = false;
+  int16_t last_off_ = 0, last_band_ = 0;
+  bool have_off_ = false;
   Worst worst_;
   bool have_worst_ = false;
   int16_t nose_at(uint8_t frame) const;  // the predicted nose up at frame's end (a16)

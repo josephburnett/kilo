@@ -9,7 +9,7 @@
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "util/pass_watch.h"
-#include "tricks/library.h"
+#include "tests/moves.h"
 
 using namespace kilo;
 
@@ -40,9 +40,9 @@ void test_remote_through_the_mind() {
   r.run_ms(40);
   CHECK(r.log.has("remote A1 (0x42, none): ignored (no action on this key)") && r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote B1 (0x4A, right himself): righting refused: the righting experiment is not built in"));
-  r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: rest
+  r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: rest (the engine's move there, then latched)
   r.run_ms(40);
-  CHECK(r.posture_goal() == KILO_POSTURE_REST);
+  CHECK(r.until_posture(KILO_POSTURE_REST) && r.body.count(KILO_MSG_POSE) >= 1);
   // without --remote the keys do nothing
   Rig off{MindConfig()};
   off.body.event(KILO_EVENT_IR_KEY, 0x02);
@@ -56,7 +56,7 @@ void test_remote_through_the_mind() {
     Rig up(on);
     CHECK(remote::rear_up_key() == 1);
     up.body.event(KILO_EVENT_IR_KEY, 0x42);
-    up.run_ms(400);  // made a slice a pass (engine/work.h), then played
+    up.run_ms(4000);  // made a slice a pass (engine/work.h; after the posture moves worked out ahead), then played
     CHECK(up.log.has("remote A1 (0x42, rear up): rear_up started") && !up.log.has("A1 (0x42, rear up): ignored"));
   }
   {  // any other value is off
@@ -117,9 +117,9 @@ void test_behaviour_from_the_remote() {
   uint32_t ticks = r.mind.runner().ticks();
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);
   CHECK(r.mind.stamping());
-  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stops it, then stands
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stops it, then stands (the engine's move)
   r.run_ms(100);
-  CHECK(!r.mind.behaviour_active() && r.posture_goal() == KILO_POSTURE_STAND);
+  CHECK(!r.mind.behaviour_active() && r.until_posture(KILO_POSTURE_STAND));
   CHECK(r.log.has("remote B6 (0x02, stand): behaviour runner stopped, posture stand"));
   ticks = r.mind.runner().ticks();
   r.run_ms(2000);  // stopped: no ticks, and the liveness is stamped without it
@@ -127,17 +127,19 @@ void test_behaviour_from_the_remote() {
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5: a fresh run
   r.run_ms(300);
   CHECK(r.mind.behaviour_active() && r.mind.runner().ticks() > ticks && r.mind.stamping());
-  CHECK(r.posture_goal() == KILO_POSTURE_SIT);  // its goals re-asserted
+  CHECK(r.until_posture(KILO_POSTURE_SIT));  // its goals re-asserted (sitting down: the engine's move)
   // a trick playing is stopped when C7 stops the runner
   r.mind.runner().stop();
   r.mind.runner().restart();
   r.run_ms(100);
-  uint32_t play = r.mind.player().start(*tricks::find_trick("wash_face"));
+  CHECK(r.until_player_free());
+  uint32_t play = r.mind.player().start(test::skill("sniff"));
   CHECK(play != 0);
   r.run_ms(200);
   r.body.event(KILO_EVENT_IR_KEY, 0xE2);  // C7
   r.run_ms(100);
   CHECK(!r.mind.behaviour_active() && r.mind.remote().frozen());
+  CHECK(r.until_player_free(2000));  // (the stop: back to its posture, streamed)
   CHECK(r.body.count(KILO_MSG_POSE) >= 1 && !r.mind.player().busy() &&
         r.mind.player().result().state == tricks::PlayState::Done && r.mind.player().result().reason == tricks::kStopped);
   CHECK(r.log.has("remote C7 (0xE2, freeze): frozen (behaviour runner stopped"));
@@ -146,7 +148,7 @@ void test_behaviour_from_the_remote() {
   CHECK(!r.mind.behaviour_active() && r.log.has("remote A5 (0xE0, behaviour): ignored (frozen: B6 or A7 to go on)"));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7
   r.run_ms(100);
-  CHECK(!r.mind.remote().frozen() && r.posture_goal() == KILO_POSTURE_REST);
+  CHECK(!r.mind.remote().frozen() && r.until_posture(KILO_POSTURE_REST));
 }
 
 void test_percepts_and_snapshot() {

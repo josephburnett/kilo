@@ -3,7 +3,6 @@
 #include "link/names.h"
 #include "remote/client.h"
 #include "remote/keys.h"
-#include "tricks/library.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -42,6 +41,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       measure_hook_(*this),
       intent_(link_, clock, log_, player_, walker_, estimator_),
       posture_hook_(*this),
+      host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, walker_, clock, log_),
       guard_(link_, walker_, clock, log_),
@@ -59,7 +59,8 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote_.set_measure(&measure_hook_);
   measure_.set_observer(this);
   intent_.set_host(this);
-  if (cfg.intent) remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
+  remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
+  host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE and its hold's end: the same
   intent_.set_righting(cfg.righting);
   remote_.set_righting(&righting_hook_);
   recorder_.set_metrics(&metrics_);
@@ -142,9 +143,7 @@ void Mind::start() {
          personality(cfg_).name);
   if (cfg_.remote) logf(log_, LogLevel::Info, "IR remote on");
   logf(log_, LogLevel::Info,
-       "state estimate on; intents %s (docs/intent.md)",
-       cfg_.intent ? "ON: stand, sit and rest are moves planned from the model (B6, A7, the behaviour, the guard)"
-                   : "off: postures change as before (KILO_INTENT=1 turns them on)");
+       "state estimate on; stand, sit and rest are the engine's moves from the model (docs/intent.md)");
   logf(log_, LogLevel::Info, "righting experiment %s (docs/righting.md)",
        cfg_.righting ? "ON: B1 rights him from a side or his back"
                      : "off: after a fall he lies still (KILO_RIGHTING=1 turns it on)");
@@ -220,14 +219,15 @@ void Mind::poll() {
   lap("the trick player");
   if (intent_.active()) {
     // someone else took the body: the intent is dropped (a move under way is stopped)
-    if (host_controls()) intent_.cancel("a laptop client took the body");
-    else if (measure_.active()) intent_.cancel("the self-measurement started");
+    if (host_controls() && !host_intent_) intent_.cancel("a laptop client took the body");
+    else if (measure_.active() && measure_.phase() != measure::Phase::Ending) intent_.cancel("the self-measurement started");
     else if (walker_.active()) intent_.cancel("a walk started");
     else if (player_.busy() && player_.result().play != intent_.known_play()) intent_.cancel("a trick started");
   }
+  intent_.keep_stance(alive_.standing());
   intent_.poll();
   lap("the intent (a posture move worked out)");
-  if (cfg_.intent) intent_.warm();
+  intent_.warm();
   lap("the posture moves worked out ahead");
   if (flinch_pending_ && !player_.busy()) {
     flinch_pending_ = false;
@@ -242,7 +242,7 @@ void Mind::poll() {
     const behaviour::Choice* c = runner_.record().choice;
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
     calm = alive_wake(calm);
-    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.active(), calm,
+    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.moving(), calm,
                 head_held(2));
   }
   lap("the alive layer (a trick made)");
@@ -257,7 +257,7 @@ void Mind::poll() {
   lap("the card saver");
   power::Activity act;  // after the saver: a save it was asked for has started by now
   act.busy = walker_.active() || player_.busy() || remote_.busy() || measure_.active() || behaviour_active() ||
-             intent_.active();
+             intent_.moving();
   act.host_events = host_.stats().accepted + host_.stats().requests;
   act.host_clients = listener_ != nullptr ? host_.clients() : 0;
   act.host_holds = host_controls();
@@ -514,19 +514,27 @@ const char* Mind::RightingHookImpl::start() {
   return nullptr;
 }
 
-// A posture by name (mind.h): an intent when they are on and the name is one of the three states.
+// A posture by name (mind.h): stand, sit and rest (and balance: stand with the board's balance on) are
+// intents, the engine's moves from the model; the rest are the board's own states (docs/movement-engine.md,
+// "Board-owned states"): CALIB (every joint at its zero, for the owner's calibration), LIMP (servos off),
+// STANCE (the IK stand a walk and the random mode's standing poses start from).
 bool Mind::posture(const char* name, int8_t balance, const char* who, double tempo) {
-  if (cfg_.intent) {
-    intent::State goal = str_eq(name, "stand") || str_eq(name, "balance") ? intent::State::Standing
-                         : str_eq(name, "sit") ? intent::State::Sitting
-                         : str_eq(name, "rest") ? intent::State::Resting
-                                                : intent::State::Unknown;
-    if (goal != intent::State::Unknown) {
-      if (str_eq(name, "balance") && balance < 0) balance = 1;
-      return intent_.be(goal, balance, who, nullptr, (planner::real)tempo);
-    }
-    intent_.cancel("another posture was asked for");
+  intent::State goal = str_eq(name, "stand") || str_eq(name, "balance") ? intent::State::Standing
+                       : str_eq(name, "sit") ? intent::State::Sitting
+                       : str_eq(name, "rest") ? intent::State::Resting
+                                              : intent::State::Unknown;
+  if (goal != intent::State::Unknown) {
+    if (str_eq(name, "balance") && balance < 0) balance = 1;
+    // a trick playing that ends there (the random mode's, from the posture he holds and back): it latches
+    // the posture at its end; no intent meanwhile (it would wait for the player and pull the layer out)
+    if (player_.busy() && !intent_.active() && player_.trick() != nullptr &&
+        player_.trick()->end_posture == intent::posture_of(goal) && balance != 1)
+      return true;
+    bool ok = intent_.be(goal, balance, who, nullptr, (planner::real)tempo);
+    if (ok) host_intent_ = str_eq(who, "laptop");
+    return ok;
   }
+  intent_.cancel("another posture was asked for");
   return client_posture(link_, &walker_, name, balance);
 }
 
@@ -694,6 +702,8 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       named(out, n, &len, m.off_balance);
       len += format(out + len, n - len, " | model_refused=%u", (unsigned)m.model_refused.total());
       named(out, n, &len, m.model_refused);
+      len += format(out + len, n - len, " | adapted=%u", (unsigned)m.adapted.total());
+      named(out, n, &len, m.adapted);
       len += format(out + len, n - len, " |");
       named(out, n, &len, m.trick_names);
       return;
@@ -767,9 +777,9 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       } else if (i == 13 + power::Sleep::kMetricLines) {
         const intent::Intent::Counters& c = intent_.counters();
         format(out, n,
-               "intents: on=%u asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u reflex_waits=%u "
+               "intents: asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u reflex_waits=%u "
                "failed_steps=%u",
-               cfg_.intent ? 1u : 0u, (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
+               (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
                (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.reflex_waits,
                (unsigned)c.failed_steps);
       }
@@ -1077,11 +1087,6 @@ bool Mind::Body::look(double pan, double tilt) {
 }
 
 uint32_t Mind::Body::play(const char* trick) {
-  const tricks::Trick* t = tricks::find_trick(trick);
-  if (t != nullptr) {
-    m_.percepts_.notify_self_motion(seconds(&m_), kTrickMoveS);
-    return m_.player_.start(*t);
-  }
   // one of the original's (engine/skill.h): from the posture the tree holds, made a slice a pass
   uint8_t at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
   engine::PlanState s = skills_.ask(model_, trick, engine::Use::Random, at);

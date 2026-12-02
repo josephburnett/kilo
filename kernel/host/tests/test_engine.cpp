@@ -15,6 +15,7 @@
 #include <initializer_list>
 #include "engine/heading.h"
 #include "engine/paw.h"
+#include "engine/posture.h"
 #include "engine/pop.h"
 #include "engine/rear.h"
 #include "engine/work.h"
@@ -294,6 +295,47 @@ void test_the_paw_wash() {
   CHECK(w.build(m, g) && tricks::total_ticks(w.trick(), tricks::kSpeedUnity, &quick));
   // (the still holds and the way back to STAND do not shorten with the tempo)
   CHECKF(quick < slow * 3 / 4, "tempo 2: %u ticks against %u", (unsigned)quick, (unsigned)slow);
+}
+
+// From SIT the paw wash stands up first and sits back down after (the random mode sitting, A5): the same
+// moves from STAND in between, every frame one more, the guard and the loop moved with them.
+void test_the_paw_wash_from_sit() {
+  static PawWash w;
+  planner::BodyModel m;
+  PawGoal g;
+  g.from = KILO_POSTURE_SIT;
+  CHECKF(w.build(m, g), "%s", w.why() ? w.why() : "");
+  const tricks::Trick& t = w.trick();
+  CHECK(tricks::trick_problem(t) == nullptr && t.n_frames == 9 && t.end_posture == KILO_POSTURE_SIT);
+  CHECK(t.loop_start == 4 && t.loop_end == 5 && t.guards[0].frame == 3);
+  Joints stand, sit;
+  CHECK(posture_joints(KILO_POSTURE_STAND, &stand) && posture_joints(KILO_POSTURE_SIT, &sit));
+  for (int k = 0; k < kJoints; k++)
+    CHECK(t.frames[0].ang[k] == (int8_t)stand.a[k] && t.frames[8].ang[k] == (int8_t)sit.a[k]);
+  g.from = KILO_POSTURE_REST;
+  CHECK(!w.build(m, g));
+}
+
+// The postures' attitudes in the spec (protocol/spec.toml [[postures]]: the board's reference while it holds
+// them, the error's zero) are the one model's: the rest finder's TELEMETRY reading in each, with the servos as
+// Kilo's calibration reaches them, within a tenth and a half of a degree (the spec keeps one decimal). STANCE:
+// four feet at one height, level: the sensor's level reading.
+void test_the_postures_attitudes_are_the_models() {
+  planner::BodyModel m;
+  for (uint8_t p : {KILO_POSTURE_REST, KILO_POSTURE_SIT, KILO_POSTURE_STAND, KILO_POSTURE_CALIB}) {
+    Joints j;
+    real pitch = 0, roll = 0;
+    CHECK(posture_joints(p, &j) && posture_attitude(p, &pitch, &roll));
+    Rest r = rest(m, Servos::Reseated, j);
+    real tp = telemetry_pitch(m, r), tr = telemetry_roll(m, r);
+    CHECKF(std::fabs((double)(tp - pitch)) < 0.15 && std::fabs((double)(tr - roll)) < 0.15,
+           "posture %u: the spec says pitch %.2f roll %.2f, the model %.2f %.2f: update [[postures]]", (unsigned)p,
+           (double)pitch, (double)roll, (double)tp, (double)tr);
+  }
+  real pitch = 0, roll = 0;
+  CHECK(posture_attitude(KILO_POSTURE_STANCE, &pitch, &roll));
+  CHECK(std::fabs((double)(pitch - m.imu_pitch_deg)) < 0.05 && std::fabs((double)(roll - m.imu_roll_deg)) < 0.05);
+  CHECK(!posture_attitude(KILO_POSTURE_LIMP, &pitch, &roll));
 }
 
 // The get-up (engine/pop.h): rc's three poses inside what the servos reach, the throw at the safety slew,
@@ -726,6 +768,8 @@ int main() {
   test_the_clock_waits_for_the_gate_and_lands_a_caught_foot();
   test_a_copy_solves_the_same_ticks();
   test_the_paw_wash();
+  test_the_paw_wash_from_sit();
+  test_the_postures_attitudes_are_the_models();
   test_the_pop();
   test_the_servo_loads();
   test_the_rear_up();

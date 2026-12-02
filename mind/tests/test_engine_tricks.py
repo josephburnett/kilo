@@ -1,10 +1,10 @@
 """The movement engine's tricks (docs/movement-engine.md, step 4), as the mind makes them
 (kernel/mind/engine/paw.h through kernel/host's engine-judge, kilo.engine), judged on the body
-model as the random mode's library tricks are (kilo.tricks.alive_set, mind/tests/test_alive_tricks.py):
+model by the laptop's rigid check (kilo.tricks.checks):
 
 - the paw wash: a front paw lifted on three feet and the face washed with it, at every tempo and
-  number of strokes the mind may ask, either paw: from STAND and back to it, inside the joints'
-  limits; the rigid quasi-static model on Kilo as designed and as recorded: only the feet on the
+  number of strokes the mind may ask, either paw: from STAND and back to it (and from SIT, standing
+  up first and sitting back down after), inside the joints' limits; the rigid quasi-static model on Kilo as designed and as recorded: only the feet on the
   floor, the centre of mass inside them by at least 3 mm all along, no topple; the head at least
   HEAD_CLEAR_MM from the front legs, either way the pan turns (the check the original paw lick
   failed: it bumped his head on Kilo);
@@ -12,7 +12,7 @@ model as the random mode's library tricks are (kilo.tricks.alive_set, mind/tests
   with its guard: no fall and no stop, in the fit and at the corners of what the recordings allow;
 - the stretch (front down, rear up, held, the shake of the rear, back), from STAND and from SIT, at
   every tempo: the same checks, and at least as far inside his feet, with the head at least as far
-  from the front legs, as the library stretch it replaced.
+  from the front legs, as the recorded stretch it replaced (2026-11-23).
 
 Simulation only: nothing here was tried on Kilo.
 """
@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 
 from kilo import engine as E
-from kilo.tricks import alive_set as A
+from kilo.tricks import checks as A
 from kilo.tricks import dynamics as D
 from kilo.tricks import sagittal as S
 from kilo.tricks.model import CANONICAL, JOINT_IDS, JOINT_NAMES, Posture
@@ -47,6 +47,22 @@ def test_from_stand_and_back(tricks):
         assert info["margin"] >= 7.0 - 0.06 and info["lean_dx"] < 0 and info["lean_roll"] < 0  # back, onto the right
     quick, slow = tricks[(2.0, 3)][0], tricks[(0.5, 3)][0]
     assert sum(f.dur for f in quick.frames) < sum(f.dur for f in slow.frames) / 2
+
+
+@pytest.mark.parametrize("tempo", [0.75, 2.0])
+def test_from_sit_it_stands_up_first_and_sits_back_down(tempo):
+    """The random mode sitting (A5) plays the face wash too: up to STAND, the wash, down to SIT, the
+    same checks as from STAND on both of the model's geometries."""
+    t, info = E.paw_wash(tempo, 2, base="sit")
+    t.validate()
+    sit, stand = A.base_angles("sit"), A.base_angles("stand")
+    assert t.frames[0].angles == stand and t.frames[-1].angles == sit and t.end_posture == Posture.SIT
+    assert (t.loop_start, t.loop_end) == (4, 5) and t.guards[0].frame == 3
+    for g3 in GEOMETRIES.values():
+        for u in (t, t.mirror()):
+            c = A.check(u, "sit", g3)
+            assert c.problems() == [], c.problems()
+            assert c.head >= A.HEAD_CLEAR_MM and c.drop <= A.DROP_MAX_MM
 
 
 @pytest.mark.parametrize("geometry", GEOMETRIES)
@@ -131,7 +147,7 @@ def test_the_stretch_shakes_its_rear_gently(stretches, base):
     assert all(a * b < 0 for a, b in zip(swings, swings[1:]))
 
 
-# the library stretch it replaced (alive_set, 2026-11-23): its least margin and the head's least gap
+# the recorded stretch it replaced (2026-11-23): its least margin and the head's least gap
 ORIGINAL = {("as designed", "stand"): 34.4, ("as designed", "sit"): 34.4, ("as recorded", "stand"): 32.4,
             ("as recorded", "sit"): 0.1}
 
@@ -139,9 +155,9 @@ ORIGINAL = {("as designed", "stand"): 34.4, ("as designed", "sit"): 34.4, ("as r
 @pytest.mark.parametrize("geometry", GEOMETRIES)
 @pytest.mark.parametrize("base", A.BASES)
 def test_the_stretch_statically_as_safe_as_the_original(stretches, geometry, base):
-    """On the rigid model as the random mode's library tricks are held to (alive_set.check): on his feet,
-    the centre of mass over them, no topple past DROP_MAX_MM, the head clear of the front legs; and at
-    least the library stretch's margin (ORIGINAL) and head gap (27.6 mm)."""
+    """On the rigid model (kilo.tricks.checks): on his feet, the centre of mass over them, no topple past
+    DROP_MAX_MM, the head clear of the front legs; and at least the recorded stretch's margin (ORIGINAL)
+    and head gap (27.6 mm)."""
     g3 = GEOMETRIES[geometry]
     for tempo in (0.5, 1.0, 2.0):
         t, _ = stretches[(base, tempo)]

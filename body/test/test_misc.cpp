@@ -7,6 +7,7 @@
 #include "../src/proto/crc16.h"
 #include "../src/core/events.h"
 #include "../src/core/notes.h"
+#include "../src/core/joints.h"
 #include "../src/core/posture.h"
 #include "../src/core/reset.h"
 #include "../src/core/sched.h"
@@ -124,12 +125,25 @@ int main() {
     CHECK(i != std::string::npos);
     std::vector<int> v = numbers(inst.substr(i + key.size(), inst.find("};", i) - i - key.size()));
     CHECK(v.size() == 20 && v[0] == 1);
-    // Expected roll/pitch: the header bytes verbatim (Kilo's attitude is ypr).
-    CHECKF(posture_roll(p.id) == v[1] * 16 && posture_pitch(p.id) == v[2] * 16,
-           "%s expected roll/pitch", p.name);
+    // The angles as the original's, in the joint limits (its own limit table clamped SIT's hind
+    // shoulders' -90 to -80, as the body does).
     static const int J[11] = {0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
     for (int k = 0; k < 11; k++)
-      CHECKF(posture_angle(p.id, (uint8_t)k) == v[4 + J[k]] * 16, "%s joint %d", p.name, J[k]);
+      CHECKF(posture_angle(p.id, (uint8_t)k) == joint_clamp(J[k], (int16_t)(v[4 + J[k]] * 16)), "%s joint %d", p.name,
+             J[k]);
   }
+  // The attitude: the model's (spec [[postures]]), not the original's header bytes.
+  struct Row {
+    int8_t ang[11];
+    int16_t roll, pitch;
+  };
+  static const Row T[KILO_POSTURE_ROWS] = KILO_POSTURE_TABLE_INIT;
+  static const uint8_t ID[KILO_POSTURE_ROWS] = {POSTURE_REST, POSTURE_SIT, POSTURE_STAND, POSTURE_CALIB};
+  for (int r = 0; r < KILO_POSTURE_ROWS; r++)
+    CHECKF(posture_roll(ID[r]) == T[r].roll && posture_pitch(ID[r]) == T[r].pitch, "row %d attitude", r);
+  CHECK(posture_pitch(POSTURE_ZERO) == posture_pitch(POSTURE_CALIB));
+  CHECK(posture_pitch(POSTURE_STANCE) == KILO_POSTURE_STANCE_PITCH_A16 &&
+        posture_roll(POSTURE_STANCE) == KILO_POSTURE_STANCE_ROLL_A16);
+  CHECK(posture_pitch(POSTURE_LIMP) == 0 && posture_roll(POSTURE_LIMP) == 0);
   return report("misc");
 }

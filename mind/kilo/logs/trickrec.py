@@ -27,8 +27,8 @@ mode; in protocol 2 recordings the keyframe the body said it played) and every o
 from 2 s before to 2 s after.
 
 The prediction: the model's pitch at the end of each keyframe's move, from
-the run's own ``path`` MARK (the engine's rear-up, kernel/mind/engine/rear.h)
-or the trick's library JSON (``source.predicted_pitch_deg``). Between keyframes it is interpolated with the
+the run's own ``path`` MARK (every engine move that predicts its path: the rear-up, the original's
+tricks; kilo.logs.watch asks the predictor for the others). Between keyframes it is interpolated with the
 keyframe player's cosine easing over the move, and held over the hold;
 before keyframe 0 it is the start posture's (STAND: 0). Pitch here is NOSE
 UP + (the design's convention; TELEMETRY's own pitch is nose DOWN +, so
@@ -172,26 +172,9 @@ def _ints(v: str | None) -> list[int]:
     return [int(x) for x in v.split(",") if x.strip().lstrip("-").isdigit()]
 
 
-def library_source(name: str, crc: str | None = None) -> dict[str, Any]:
-    """The library entry's ``source`` (its keyframe names and predicted
-    pitch), if it is the trick the run played: with the run's ``crc`` (its
-    `trick` MARK) a library entry that has changed since (a new design of
-    the trick) gives nothing but a ``stale`` note, so an old recording is
-    not read against a new design's keyframes."""
-    try:
-        from kilo.tricks import library
-
-        t = library.load(name)
-    except Exception:  # noqa: BLE001 - an unknown trick: no prediction
-        return {}
-    if crc and f"{t.crc16():04x}" != crc.lower():
-        return {"stale": f"the library's {name} is not the trick this run played (CRC {crc.lower()}, the library's "
-                         f"{t.crc16():04x}: changed since): keyframes by number, no prediction"}
-    return dict(t.source)
-
-
 def path_source(tr: TrickRun) -> dict[str, Any]:
-    """The run's own prediction (its ``path`` MARKs: the engine's rear-up), as a library source."""
+    """The run's own prediction (its ``path`` MARKs: every engine move that carries one), as a source:
+    {keyframes, predicted_pitch_deg, band_deg, predicted_roll_deg}."""
     if "predicted" not in tr.path:
         return {}
     names = [n for n in tr.path.get("names", "").split(",") if n]
@@ -203,8 +186,9 @@ def path_source(tr: TrickRun) -> dict[str, Any]:
 
 
 def source_of(tr: TrickRun) -> dict[str, Any]:
-    """Where the run's prediction comes from: its own path, else the library."""
-    return path_source(tr) or library_source(tr.name, tr.start.get("crc"))
+    """Where the run's prediction comes from: its own path (a run without one, a recording made before
+    every move carried it, has none here: kilo.logs.watch asks the predictor for those)."""
+    return path_source(tr)
 
 
 def keyframes(tr: TrickRun, source: dict[str, Any] | None = None) -> list[Keyframe]:
@@ -330,8 +314,6 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
         "played": tr.play_us is not None, "has_prediction": bool(kfs and kfs[0].pred_end is not None),
         "telemetry": len(rs), "threshold_deg": threshold_deg, "onset_s": onset_s,
     }
-    if src.get("stale"):
-        out["source_note"] = src["stale"]
     if tr.play_us is not None:
         out["play_t_s"] = round((tr.play_us - tr.lo_us) / 1e6, 3)
     if tr.end_us is not None:
@@ -420,7 +402,7 @@ def format_analysis(a: dict[str, Any]) -> str:
     if a.get("source_note"):
         L.append(f"  note    {a['source_note']}")
     if not a.get("has_prediction") and not a.get("source_note"):
-        L.append("  no prediction for this trick (its library entry has no predicted_pitch_deg)")
+        L.append("  no prediction for this trick in the run (kilo.logs tricks asks the predictor)")
     L.append("  keyframes (nose up, deg; error = measured - predicted over the move and hold)")
     roll = a.get("has_roll_prediction")
     L.append("     #  name          start    end   predicted measured   mean err  max err"

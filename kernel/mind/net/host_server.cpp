@@ -169,6 +169,22 @@ void HostServer::drop(uint32_t i, const char* why) {
   }
 }
 
+// A posture the laptop asks for: the Mind's (stand, sit and rest the engine's moves; their transition is the
+// engine's, the balance flag kept), else the body's own change.
+bool HostServer::posture(uint8_t code, uint8_t ticks, uint8_t flags) {
+  if (posture_hook_ != nullptr) {
+    const char* name = kilo_posture_name(code);
+    char lower[16];
+    uint32_t n = 0;
+    for (; name != nullptr && name[n] != 0 && n + 1 < sizeof lower; n++)
+      lower[n] = (char)(name[n] >= 'A' && name[n] <= 'Z' ? name[n] - 'A' + 'a' : name[n]);
+    lower[n] = 0;
+    return posture_hook_->posture(lower, (flags & KILO_POSTURE_FLAGS_BALANCE) ? 1 : -1);
+  }
+  kilo_set_posture_t g = {0, code, ticks, flags};  // the link fills the epoch
+  return link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g);
+}
+
 void HostServer::lose_control(const char* why) {
   if (controller_ < 0) return;
   int32_t was = controller_;
@@ -177,9 +193,8 @@ void HostServer::lose_control(const char* why) {
   if (receiving_) drop_image("the controller let go");
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
-  // A client's hold ends with REST.
-  kilo_set_posture_t rest = {0, KILO_POSTURE_REST, 0, 0};  // the link fills the epoch
-  bool ok = link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&rest, sizeof rest);
+  // A client's hold ends with REST (the engine's move there).
+  bool ok = posture(KILO_POSTURE_REST, 0, 0);
   logf(log_, LogLevel::Info, "host: client %d gave up control (%s): %s", (int)was, why,
        ok ? "REST latched" : "REST refused by the link");
 }
@@ -266,8 +281,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       if (q.posture > KILO_POSTURE_ZERO) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "no such posture");
       if (!link_.connected() || link_.state().proto_ok == 0)
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "no body to drive");
-      kilo_set_posture_t g = {0, q.posture, q.transition_ticks, q.flags};
-      if (!link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g))
+      if (!posture(q.posture, q.transition_ticks, q.flags))
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "the link refused the goal");
       logf(log_, LogLevel::Info, "host: client %d: posture %u", (int)i, (unsigned)q.posture);
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);

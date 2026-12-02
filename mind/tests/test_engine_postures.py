@@ -26,7 +26,7 @@ from kilo import engine as EN
 from kilo.intent import estimate as E
 from kilo.tricks import dynamics as D
 from kilo.tricks import stance as T
-from kilo.tricks.library import load
+from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, Keyframe, Trick
 
 POSTURES = ("stand", "sit", "rest")
@@ -45,7 +45,7 @@ SERVOS = {"asked": None, "eeprom": T.KILO_CZP, "reseated": D.DESIGN_CZP}
 
 def angles(name: str) -> list[float]:
     """The posture's eleven joints (canonical order) as the body holds them."""
-    return [float(load(name).frames[0].angles[j]) for j in CANONICAL]
+    return [float(a) for a in P.POSTURE_ANGLES[name]]
 
 
 def joints(a) -> dict:

@@ -162,20 +162,13 @@ def validate(cfg: dict[str, Any]) -> None:
     _num(cfg, "alive.trick_every_s", 1.0, None)
     _num(cfg, "alive.trick_speed", 0.25, 2.0)
     tricks = cfg["alive"]["tricks"]
-    from kilo.tricks.library import AUTHORED  # names only: no JSON is read
-    # each trick sitting and standing: in the library, or made by the movement engine (the standing
-    # face wash, the stretch and the pee: kilo.tricks.alive_set.ENGINE, kernel/mind/engine/paw.h, stretch.h,
-    # pee.h)
-    engine = {("wash_face", "stand"), ("stretch", "stand"), ("stretch", "sit"), ("pee", "stand"), ("pee", "sit")}
-
-    def known(t, base):
-        return f"alive_{t}_{base}" in AUTHORED or (t, base) in engine
+    from kilo.tricks.skills import ALIVE_TRICKS  # every one the movement engine's, from SIT and STAND
     if (not isinstance(tricks, list) or not 1 <= len(tricks) <= MAX_ALIVE_TRICKS
             or len(set(tricks)) != len(tricks)
-            or any(not isinstance(t, str) or not known(t, "sit") or not known(t, "stand") for t in tricks)):
-        raise PersonalityError(f"alive.tricks must be 1..{MAX_ALIVE_TRICKS} different tricks of "
-                               "kilo.tricks.alive_set.SET (alive_<name>_sit and _stand in the library, "
-                               "or the engine's)")
+            or any(not isinstance(t, str) or t not in ALIVE_TRICKS for t in tricks)):
+        raise PersonalityError(f"alive.tricks must be 1..{MAX_ALIVE_TRICKS} different moves of the engine "
+                               "(kilo.tricks.skills.ALIVE_TRICKS: its face wash, pee and stretch, or one of "
+                               "the original's tricks)")
 
 
 # ---- the built-in YAML subset -------------------------------------------------------

@@ -31,14 +31,24 @@
 //    DONE. A trick that loops until stopped never gets there.
 // 4. stop() (or a guard: model.h TrickGuard, Trick.roll_max, the path watch; GuardWatch
 //    reads every TELEMETRY): in a frame with a landing (Trick.land_to) the keys go on from the landing
-//    frame to the trick's end, then Done STOPPED; otherwise the end posture over the transition asked for
-//    (the trick's stop_ticks by default), then Done STOPPED (result().guard
-//    says which guard). EVENT FELL: Done FELL (the fall reflex has the
+//    frame to the trick's end, then Done STOPPED; otherwise one last key, the end posture's joints with
+//    the attitude the model predicts there (spec [[postures]]), reached over the transition asked for
+//    (the trick's stop_ticks by default), then the end posture latched and Done STOPPED (result().guard
+//    says which guard). A get-up (FALL_OK) stops with the end posture at once (the board's change). EVENT FELL: Done FELL (the fall reflex has the
 //    joints). The stream ended by someone else (EVENT STREAM_STOPPED, an
 //    epoch change, the body leaving mode STREAM): Done PREEMPTED. POSE
 //    refused, the link lost, keys not reached within kDoneMarginUs of the
 //    last one's tick: Failed.
 // cancel() stops a play not yet done.
+//
+// The error stream adapts the move (docs/movement-engine.md, "The mind uses the error stream"): while a move
+// the general watch follows plays (not a get-up, not the rear-up with its own band), a reading more than
+// kAdaptStartFrac of the band off the model's path, kAdaptOver readings in a row, HOLDS it: no further key goes
+// out (the body finishes the keys it has, at most the look-ahead, and holds that pose), the watch's clock
+// stops with it, until kAdaptSettle readings in a row are back within kAdaptSettleFrac of the band, or
+// kAdaptMaxUs; then the keys go on, each that much later. At most kAdaptMaxHolds a play; beyond the band the
+// watch still stops it (OFF BALANCE). Each hold is a log line ("ADAPT"), result().adapted counts them, the
+// flight recorder's watch mark and the session's tricks line carry the count.
 //
 // Every move is watched (docs/movement-engine.md, "Every move is watched"). Before step 2 the player has
 // the one predictor (engine/predict.h) work out, a slice per pass, what the body model says the trick
@@ -70,6 +80,14 @@ namespace tricks {
 constexpr uint64_t kDoneMarginUs = 1000000;  // the last key not reached this long after its tick: Failed
 constexpr uint64_t kStartWaitUs = 2000000;   // no contact, epoch or body clock this long after start(): Failed
 constexpr uint64_t kEndWaitUs = 1000000;     // the body still in the stream this long after the end posture: done anyway
+// The adaptation (above): a hold starts past this share of the band, this many readings in a row ...
+constexpr int kAdaptStartPct = 50;
+constexpr uint8_t kAdaptOver = 3;
+// ... and ends this many readings in a row within this share of it, or after kAdaptMaxUs.
+constexpr int kAdaptSettlePct = 30;
+constexpr uint8_t kAdaptSettle = 3;
+constexpr uint64_t kAdaptMaxUs = 1000000;
+constexpr uint8_t kAdaptMaxHolds = 3;
 
 // How a play ended (Done).
 enum DoneReason : uint8_t {
@@ -109,6 +127,10 @@ struct PlayResult {
   bool predicted;
   bool refused;
   bool off_balance;
+  float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
+  float over_s;
+  uint8_t adapted;  // holds the error stream asked for (above), and their time in all
+  uint32_t adapt_ms;
   bool has_worst;
   GuardWatch::Worst worst;
 };
@@ -146,7 +168,12 @@ class TrickPlayer {
 
   // A play is running (starting, playing or ending).
   bool busy() const { return step_ != Step::Idle; }
+  // Stopped, on its way back: the last key (the end posture, its predicted attitude) is out, not reached.
+  bool stopping() const { return stopping_ && step_ == Step::Playing; }
   const PlayResult& result() const { return result_; }
+  // The play before the last start() (a play that ended and a new one started in the same loop pass: how
+  // the first ended).
+  const PlayResult& previous() const { return previous_; }
   // The trick last started (null before any).
   const Trick* trick() const { return trick_; }
   // The body is playing it: its keys go out (from played_at_us()).
@@ -196,6 +223,7 @@ class TrickPlayer {
   GuardWatch watch_;
   // the prediction (engine/predict.h): worked out while Starting, kept for the last kCacheSize tricks
   bool predict_step(uint64_t now);  // true once there is one (or none is wanted)
+  bool load_check();                // the servo load: logged; refused past what a servo holds
   const planner::BodyModel* model_ = nullptr;
   engine::Predictor predictor_;
   bool predicting_ = false;
@@ -221,6 +249,15 @@ class TrickPlayer {
   int16_t tail_trim_ = 0;  // a16 added to the tail in the last key
   bool land();
   bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
+  bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent
+  // the adaptation: holding (no key goes out), since when (us since the play), the readings counted, the
+  // watch's clock held back in all (us)
+  void adapt(uint64_t at, int64_t cur);
+  bool adapt_hold_ = false;
+  uint64_t adapt_at_ = 0;
+  uint8_t adapt_n_ = 0;
+  uint64_t held_us_ = 0;
+  void stop_stream(uint8_t ticks, uint64_t now);
   // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
   bool gate_blocks(const TrickKey& k, int64_t cur);
   void gate_feed(const kilo_telemetry_t& t);
@@ -238,6 +275,7 @@ class TrickPlayer {
 
   uint32_t plays_ = 0;
   PlayResult result_ = {};
+  PlayResult previous_ = {};
   char error_[160] = {};
 };
 

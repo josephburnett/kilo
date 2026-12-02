@@ -23,10 +23,10 @@
 //   Estimator    the state estimate (intent/estimate.h): STANDING, SITTING,
 //                RESTING, on a side, ... from every TELEMETRY; it always runs
 //                and only reads (a log line, a MARK and a counter per change)
-//   Intent       "be standing / sitting / resting" (intent/intent.h): with
-//                MindConfig.intent the remote's B6 and A7, the behaviour's
-//                stand, sit and rest and the guard's sit go through it
-//                (docs/intent.md); without, nothing calls it
+//   Intent       "be standing / sitting / resting" (intent/intent.h): the
+//                only way to stand, sit or rest: the remote's B6 and A7, the
+//                behaviour's postures, the guard's sit, the laptop's POSTURE
+//                (docs/intent.md); each step the engine's move from the model
 //
 //   static Mind mind(serial, clock, platform_log, &listener, cfg);  // ~150 KB: static
 //   mind.attach_log(new LogEntry[LogRing::kLines], LogRing::kLines);  // the log's history, once
@@ -88,7 +88,6 @@ struct MindConfig {
   bool remote = false;          // the IR remote's keys act (the kernel turns it on)
   bool behaviour = false;       // the behaviour runner from the start (the remote's A5 starts it too)
   uint8_t rear_up_key = 0;      // 1: the remote's A1 plays the rear-up (KILO_REAR_UP; remote/keys.h), 0 off
-  bool intent = false;          // stand, sit and rest go through the intents (intent/intent.h; KILO_INTENT): off until tried on Kilo
   bool righting = false;        // the righting experiment: B1 rights him from a side or his back by a move planned
                                 // on the model, the body's own rc off (KILO_RIGHTING; docs/righting.md)
   double balance_kp = -1;       // >= 0: SET_BALANCE on with this Kp from the start
@@ -211,10 +210,11 @@ class Mind final : public LinkListener,
   // posture; after EVENT LYING (the fall reflex laid him down) rest; nothing while a walk, a trick or the
   // self-measurement runs or after a fall.
   intent::Cmd intent_cmd() const;
-  // A posture by name, as the remote's keys, the behaviour layer and the guard ask for it: with
-  // MindConfig.intent "stand", "sit" and "rest" are intents (be(STANDING) ...), everything else and
-  // everything without it the body's own posture change (client_posture). who: for the log.
-  // tempo: with intents, the engine's moves at this many times their own pace (engine::kPostureTempoMin..Max).
+  // A posture by name, as the remote's keys, the behaviour layer, the guard and the laptop ask for it:
+  // "stand", "sit", "rest" (and "balance") are intents (be(STANDING) ...: the engine's moves); the board's
+  // own states (calib, limp, stance) the body's posture change (client_posture). who: for the log ("laptop":
+  // the laptop's, which its hold does not cancel). tempo: the engine's moves at this many times their own
+  // pace (engine::kPostureTempoMin..Max).
   bool posture(const char* name, int8_t balance, const char* who, double tempo = 1.0);
 
   guard::DistanceGuard& guard() { return guard_; }
@@ -289,6 +289,15 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
+  // the laptop's POSTURE and the end of its hold (net/host_server.h PostureHook): through posture() above
+  class HostPostureHookImpl final : public HostPostureHook {
+   public:
+    explicit HostPostureHookImpl(Mind& m) : m_(m) {}
+    bool posture(const char* name, int8_t balance) override { return m_.posture(name, balance, "laptop"); }
+
+   private:
+    Mind& m_;
+  };
   // the remote's B1 (remote.h MeasureHook)
   class MeasureHookImpl final : public remote::MeasureHook {
    public:
@@ -355,6 +364,8 @@ class Mind final : public LinkListener,
   intent::Estimator estimator_;
   intent::Intent intent_;
   PostureHookImpl posture_hook_;
+  HostPostureHookImpl host_posture_hook_;
+  bool host_intent_ = false;  // the intent under way is the laptop's (its hold does not cancel it)
   RightingHookImpl righting_hook_;
 
   intent::Cmd prior_ = intent::Cmd::None;  // intent_cmd() when no SET_POSTURE goal is latched

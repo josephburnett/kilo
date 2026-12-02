@@ -126,7 +126,7 @@ void test_cancel_and_restart() {
     r.key(kA7);
     r.run_ms(15000);
     r.key(kB6);
-    CHECK(r.state() == State::Awake && r.posture_goal() == KILO_POSTURE_STAND);
+    CHECK(r.state() == State::Awake && r.until_posture(KILO_POSTURE_STAND));  // (the engine's move up)
     CHECK(r.log.has("power: light sleep called off (key:B6 moves Kilo)"));
     r.run_ms(40000);
     CHECK(r.state() == State::Awake && r.posture_goal() == KILO_POSTURE_STAND && r.mind.sleep().sleeps() == 0);
@@ -188,7 +188,7 @@ void test_wake_by_key() {
     CHECK(r.state() == State::Asleep);
     r.key(kB6);
     CHECK(r.state() == State::Awake && r.mind.sleep().loop_period_us() == 0);
-    CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.log.has("power: awake (key:B6) after "));
+    CHECK(r.until_posture(KILO_POSTURE_STAND) && r.log.has("power: awake (key:B6) after "));
     CHECK(r.mind.sleep().wakes() == 1 && std::strcmp(r.mind.sleep().last_wake(), "key:B6") == 0);
     r.run_ms(40000);
     CHECK(r.state() == State::Awake);  // B6 cancelled A7: he stays awake
@@ -323,16 +323,17 @@ void test_keys_from_limp() {
     r.run_ms(1500);
     CHECK(r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().limps() == 2);
   }
-  {  // B6 from limp: STAND directly
+  {  // B6 from limp: the engine's move up to STAND (on Kilo the servos wake into REST first: the board's own,
+     // from limp there is no pose to plan from)
     Rig r(sleep_cfg());
     r.start();
     r.key(kA7);
     r.run_ms(4000);
     size_t from = r.body.sent.size();
     r.key(kB6);
-    CHECK(r.state() == State::Awake && r.posture_goal() == KILO_POSTURE_STAND && !r.mind.sleep().limp());
-    std::vector<int> p = r.postures_since(from);
-    CHECK(p.size() == 1 && p[0] == KILO_POSTURE_STAND);
+    CHECK(r.state() == State::Awake && r.until_posture(KILO_POSTURE_STAND) && !r.mind.sleep().limp());
+    (void)from;
+    CHECK(r.log.has("intent: step 1: RESTING -> STANDING by the engine's move"));  // (this body never goes LIMP: no REST first)
   }
   {  // A4 from limp (the Pi awake): REST goes out before the walk's FEET
     Rig r(sleep_cfg());

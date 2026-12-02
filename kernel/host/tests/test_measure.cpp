@@ -174,6 +174,7 @@ struct Rig : MindRig {
   bool follow = true;
   std::vector<int16_t> fp = std::vector<int16_t>(65536), fr = std::vector<int16_t>(65536);
   explicit Rig(const MindConfig& cfg) : MindRig(cfg) {
+    body.posture_model = false;  // the attitudes are the test's (level outside a stream)
     attach_history();
     attach_recorder();
   }
@@ -355,6 +356,7 @@ void test_stops() {
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
     CHECK(r.body.count(KILO_MSG_POSE) <= feet + 8);  // at once: what was in flight at most
     CHECK(!r.mind.walker().active());
+    r.until_posture(c.posture);
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECKF(p != nullptr && p->payload[1] == c.posture, "key 0x%02x: posture %d", c.key, p ? p->payload[1] : -1);
     CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());

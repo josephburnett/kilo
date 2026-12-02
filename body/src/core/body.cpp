@@ -329,6 +329,10 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
       b.bal.hold--;
     ref_p = stream_ref(f, 0);
     ref_r = stream_ref(f, 1);
+    if (!on) {  // IDLE STANCE: its pose on the model's STANCE attitude (a stream's keys carry their own)
+      ref_p = (int16_t)(ref_p + posture_pitch(POSTURE_STANCE));
+      ref_r = (int16_t)(ref_r + posture_roll(POSTURE_STANCE));
+    }
     if (want && b.bal.hold) {
       b.bal.active = 1;
     } else {
@@ -339,19 +343,25 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
     }
   } else if (b.arb.reflex_active || arbiter_idle_moving(b.arb) || !(p == POSTURE_SIT || p == POSTURE_STAND)) {
     balance_reset(b.bal);
+    if (!b.arb.reflex_active) {  // a posture (or IDLE's move into it): the model's attitude there (LIMP: 0)
+      ref_r = posture_roll(p);
+      ref_p = posture_pitch(p);
+    }
   } else {
     bool want = (b.balance_req || b.bal.enable) && !b.imu_fault;
     ref_r = posture_roll(p);
     ref_p = posture_pitch(p);
     balance_step(b.bal, want, b.att, ref_r, ref_p);
   }
-  // TELEMETRY ref_*: the reference while the controller runs, and the
-  // attitude the mind predicts whenever a stream plays, the controller on
-  // or not: the error (measured - ref) is always there to read, whatever
+  // TELEMETRY ref_*: always the attitude the model predicts for what holds
+  // the legs, the controller on or not: a stream's key, STANCE's pose on
+  // its attitude, a posture's (or the one IDLE moves into) from the spec's
+  // table. So the error (measured - ref) is always there to read, whatever
   // moves him (boot 21: a trick streamed with the balance off reported 0
-  // while he rolled 23 deg). Else 0.
-  b.bal.ref[BAL_ROLL] = (b.bal.active || on) ? ref_r : 0;
-  b.bal.ref[BAL_PITCH] = (b.bal.active || on) ? ref_p : 0;
+  // while he rolled 23 deg). 0 only under a reflex (the fall's hold: he is
+  // down, no model of it) and in LIMP (nothing is held).
+  b.bal.ref[BAL_ROLL] = ref_r;
+  b.bal.ref[BAL_PITCH] = ref_p;
   // This tick's angles (the stream's pose, or STANCE's legs).
   int16_t j[DRIVEN_COUNT];
   bool ik = on || p == POSTURE_STANCE;

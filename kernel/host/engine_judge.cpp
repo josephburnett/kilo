@@ -4,7 +4,7 @@
 //   engine-judge --gait walk|trot|crawl [--speed MM_S] [--dir forward|back|left|right|march]
 //                [--steer S] [--ticks N] [--at TICK:CMD]... [--set KEY=VALUE]...
 //
-//   engine-judge --trick paw_wash [--tempo T] [--strokes N]
+//   engine-judge --trick paw_wash [--tempo T] [--strokes N] [--from stand|sit]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
 //   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S] [--set czpN=V]
 //   engine-judge --trick pee [--tempo T] [--twitches N] [--from stand|sit] [--mirror 0|1] [--set KEY=V]...
@@ -12,7 +12,7 @@
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
 //   engine-judge --posture FROM TO [--tempo T]
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
-//   engine-judge --predict NAME [--mirror 0|1] [--set KEY=VALUE]...
+//   engine-judge --predict NAME|- [--from stand|sit|rest] [--mirror 0|1] [--set KEY=VALUE]...
 //
 // prints the trick the engine makes (engine/paw.h): "trick lean_dx D lean_roll R margin M repeats N
 // loop A B end STAND", then per frame "frame dur hold flags pan tilt tail sh_LF sh_RF sh_RB sh_LB kn_LF ..
@@ -61,7 +61,7 @@
 #include "engine/work.h"
 #include "engine/posture.h"
 #include "engine/predict.h"
-#include "tricks/library.h"
+#include "engine/skill.h"
 #include "engine/stretch.h"
 #include "engine/solve.h"
 
@@ -100,12 +100,14 @@ void apply(Solver& s, const char* cmd) {
 }  // namespace
 
 void print_frames(const tricks::Trick& t);
+uint8_t posture_code(const char* s);
 
 int trick(int argc, char** argv) {
   PawGoal g;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--tempo")) g.tempo = (real)atof(argv[i + 1]);
     else if (!strcmp(argv[i], "--strokes")) g.strokes = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--from")) g.from = posture_code(argv[i + 1]);
   }
   static PawWash w;
   if (!w.build(planner::BodyModel(), g)) {
@@ -359,8 +361,11 @@ int tripod_of(int argc, char** argv) {
   return 0;
 }
 
-// --predict: what the one predictor (engine/predict.h) says a library trick does, as the player will play it:
-// "predict NAME n N tips 0|1 margin M at F spread S at F steps K why TEXT", then per frame
+// --predict: what the one predictor (engine/predict.h) says a trick does, as the player will play it (NAME:
+// one of the original's, engine/skill.h, made from --from's posture, else its own, for the laptop):
+// "predict NAME n N tips 0|1 margin M at F spread S at F steps K load L joint J at F over_s S why TEXT" (the servo
+// load: the most a leg servo carries, kg cm, which canonical joint, in the move into which frame, and the
+// seconds past [model.servo] hold_kgcm at 1x), then per frame
 // "frame F pitch P roll R wide W four_feet 0|1" (TELEMETRY degrees; wide: the band's widening).
 // NAME "-": the trick from stdin, as the laptop rebuilds one from the POSE keys a recording holds:
 // "frames N" then N lines "dur hold flags a0 .. a10" (whole degrees, canonical order, -128 unchanged), and
@@ -406,19 +411,26 @@ int predict(int argc, char** argv) {
     given.n_frames = (uint8_t)n;
     given.frames = kf;
     t = &given;
-  } else {
-    t = tricks::find_trick(argv[1]);
-  }
-  if (t == nullptr) {
-    fprintf(stderr, "no trick %s in the library\n", argv[1]);
-    return 2;
   }
   planner::BodyModel m;
   bool mirror = false;
+  uint8_t at = kOwnPosture;
   for (int i = 2; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--mirror")) mirror = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
-    else if (!strcmp(argv[i], "--from")) have_from = posture_joints(posture_code(argv[i + 1]), &from);
+    else if (!strcmp(argv[i], "--from")) {
+      at = posture_code(argv[i + 1]);
+      have_from = posture_joints(at, &from);
+    }
+  }
+  if (t == nullptr) {
+    static Skills skills;
+    if (!skills.build(m, argv[1], Use::Laptop, at)) {
+      fprintf(stderr, "no trick %s: %s\n", argv[1], skills.why() != nullptr ? skills.why() : "?");
+      return 2;
+    }
+    t = &skills.trick();
+    if (!have_from) have_from = posture_joints(t->end_posture, &from);  // its own posture
   }
   print_prediction(*t, have_from ? &from : nullptr, m, mirror);
   return 0;
@@ -432,8 +444,9 @@ void print_prediction(const tricks::Trick& t, const Joints* from, const planner:
     return;
   }
   const Prediction& r = p.result();
-  printf("predict %s n %d tips %d margin %.2f at %d spread %.2f at %d steps %u why %s\n", t.name, r.n, r.tips ? 1 : 0,
-         (double)r.margin, r.margin_frame, (double)r.spread, r.spread_frame, (unsigned)(work().rest_steps - before),
+  printf("predict %s n %d tips %d margin %.2f at %d spread %.2f at %d steps %u load %.3f joint %d at %d over_s %.2f why %s\n",
+         t.name, r.n, r.tips ? 1 : 0, (double)r.margin, r.margin_frame, (double)r.spread, r.spread_frame,
+         (unsigned)(work().rest_steps - before), (double)r.load_kgcm, r.load_joint, r.load_frame, (double)r.over_s,
          r.why != nullptr ? r.why : "-");
   for (int f = 0; f < r.n; f++)
     printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d\n", f, r.pitch[f] / 16.0, r.roll[f] / 16.0,

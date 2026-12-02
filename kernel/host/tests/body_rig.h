@@ -46,10 +46,30 @@ struct FakeBody {
   // A body that does what the model says: from a trick's first key (joint angles) until a posture ends the
   // stream, the attitude it reports is the POSE keys' (the mind's prediction), along the key's ease,
   // kFollowLagTicks late as the servos are, plus `pitch` and `roll` (what a test adds: a push, a tip);
-  // otherwise `pitch` and `roll` plus the posture's own tilt (posture_pitch). follow_model = false: only
-  // `pitch` and `roll` (and the posture's tilt), as the tests that script the attitude want.
+  // otherwise `pitch` and `roll` plus the attitude the model predicts for the posture it holds (the spec's
+  // [[postures]]: SIT about 26 deg nose up, REST rolled on three feet, the sensor's 2.3 deg nose down level),
+  // so the state estimate reads what the mind asked for. follow_model = false: only `pitch` and `roll` (and,
+  // with posture_pitch, SIT's -26 deg), as the tests that script the attitude want.
   bool follow_model = true;
-  int16_t posture_att = 0;  // posture_pitch: the posture's own nose-up (a16, TELEMETRY's)
+  bool posture_model = true;     // a posture's attitude the model's (false: level, the test scripts it)
+  int16_t posture_att = 0;       // the posture's own attitude (a16, TELEMETRY's): pitch ...
+  int16_t posture_att_roll = 0;  // ... and roll
+  void posture_attitude(uint8_t code) {
+    static const struct {
+      int8_t ang[KILO_JOINT_COUNT];
+      int16_t roll, pitch;
+    } kRows[KILO_POSTURE_ROWS] = KILO_POSTURE_TABLE_INIT;
+    int row = code == KILO_POSTURE_REST ? KILO_POSTURE_ROW_REST : code == KILO_POSTURE_SIT ? KILO_POSTURE_ROW_SIT
+              : code == KILO_POSTURE_STAND ? KILO_POSTURE_ROW_STAND
+              : code == KILO_POSTURE_CALIB || code == KILO_POSTURE_ZERO ? KILO_POSTURE_ROW_CALIB : -1;
+    if (code == KILO_POSTURE_STANCE) {
+      posture_att = KILO_POSTURE_STANCE_PITCH_A16;
+      posture_att_roll = KILO_POSTURE_STANCE_ROLL_A16;
+    } else if (row >= 0) {
+      posture_att = kRows[row].pitch;
+      posture_att_roll = kRows[row].roll;
+    }
+  }
   static constexpr int kFollowLagTicks = 6;
   struct ModelKey {
     int32_t tick;
@@ -63,6 +83,7 @@ struct FakeBody {
     *p = *r = 0;
     if (!following()) {
       *p = posture_att;
+      *r = posture_att_roll;
       return;
     }
     int32_t at = (int32_t)tick - kFollowLagTicks;
@@ -122,9 +143,14 @@ struct FakeBody {
           model_keys.clear();  // a walk's feet
       }
       if (s.type == KILO_MSG_SET_POSTURE) model_keys.clear();  // a posture ends the stream
-      if (s.type == KILO_MSG_POSE && posture_pitch && s.payload.size() > 3 && s.payload[3] == 0) posture_att = 0;  // a walk's four feet: level
-      if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && posture_pitch)
-        posture_att = s.payload[1] == KILO_POSTURE_SIT ? (int16_t)(-26 * 16) : (int16_t)0;
+      if (s.type == KILO_MSG_POSE && s.payload.size() > 3 && s.payload[3] == 0) {  // a walk's four feet: STANCE
+        if (follow_model && posture_model) posture_attitude(KILO_POSTURE_STANCE);
+        else if (posture_pitch) posture_att = 0;
+      }
+      if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4) {
+        if (follow_model && posture_model) posture_attitude(s.payload[1]);
+        else if (posture_pitch) posture_att = s.payload[1] == KILO_POSTURE_SIT ? (int16_t)(-26 * 16) : (int16_t)0;
+      }
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && mode == KILO_MODE_STREAM) {
         mode = KILO_MODE_IDLE;
         event(KILO_EVENT_STREAM_STOPPED, 0);

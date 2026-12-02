@@ -217,6 +217,16 @@ void test_every_trick_plays_to_its_end() {
       // mind's watch finds it off the model there and stops it, as it should a body that did not go where the
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
+      // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
+      // engine/predict.h, the player's load check) is refused before anything moves: boxing, high five and
+      // hands up, all three with a hind shoulder carrying more than a servo holds for over a second.
+      bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
+      if (p.state == tricks::PlayState::Failed || heavy) {
+        CHECKF(heavy && p.state == tricks::PlayState::Failed && p.refused && p.error != nullptr &&
+                   std::strstr(p.error, "a servo gives way") != nullptr && p.over_s > 1.0f,
+               "%s: state %d %s", name, (int)p.state, p.error ? p.error : "");
+        continue;
+      }
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
         beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||

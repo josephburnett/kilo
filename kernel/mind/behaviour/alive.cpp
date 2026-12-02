@@ -2,7 +2,6 @@
 #include "link/consts.h"
 #include "remote/client.h"
 #include "remote/keys.h"
-#include "tricks/library.h"
 #include "tricks/model.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
@@ -115,7 +114,7 @@ void Alive::stop() {
   restance_ = false;
 }
 
-// ---- the tricks (the original Nybble's, mind/kilo/tricks/alive_set.py) ------------------------
+// ---- the tricks: every one the engine's, from the pose he holds and back to it -------------------
 
 bool Alive::trick_playing() const {
   return lib_ != nullptr && player_.busy() && player_.trick() == lib_ && player_.result().play == lib_play_;
@@ -218,7 +217,8 @@ engine::StretchGoal Alive::stretch_goal(bool standing) const {
 bool Alive::play_trick(double now) {
   int k = pending_ ? pending_k_ : making_k_ >= 0 ? making_k_ : pick_trick(last_trick_);
   making_k_ = -1;
-  const bool skill = k >= pers_.n_alive_tricks;  // one of the original's (engine/skill.h): made when drawn
+  // one of the original's (engine/skill.h; the personality's sniff and check_around too): made when drawn
+  const bool skill = k >= pers_.n_alive_tricks || (k >= 0 && engine::find_skill(trick_name(k)) >= 0);
   const uint8_t at = variant_ == Variant::Sit ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;  // from the pose held, back to it
   if (skill && skills_.ask(model_, trick_name(k), engine::Use::Random, at) == engine::PlanState::Planning) {
     making_k_ = k;  // made a slice a loop pass, as the stretch
@@ -242,12 +242,11 @@ bool Alive::play_trick(double now) {
   asked_playing_ = asked;
   double every = pers_.alive_trick_every_s > 0 ? pers_.alive_trick_every_s : 0;
   if (k < 0) return false;
-  char name[48];
+  const char* name = trick_name(k);
   bool standing = variant_ == Variant::Stand;
-  format(name, sizeof name, skill ? "%s" : "alive_%s_%s", trick_name(k), standing ? "stand" : "sit");
   double speed = d_clamp(pers_.alive_trick_speed > 0 ? pers_.alive_trick_speed : 1.0, 0.25, 3.98);
   uint8_t q6 = (uint8_t)d_clamp((double)d_iround(speed * tricks::kSpeedUnity), tricks::kSpeedMin, 255);
-  const char* why = "no such trick in the library";
+  const char* why = "no such move in the engine";
   const tricks::Trick* t = nullptr;
   bool mirror = false;
   if (skill) {
@@ -259,10 +258,12 @@ bool Alive::play_trick(double now) {
       why = "made from the other posture";
     else why = skills_.why() != nullptr ? skills_.why() : "not made";
     q6 = tricks::kSpeedUnity;
-  } else if (standing && str_eq(pers_.alive_tricks[k], "wash_face")) {
-    // standing, the face wash is the engine's (engine/paw.h): a front paw lifted on three feet,
-    // made from the body model at the personality's pace, the side and the strokes drawn
+  } else if (str_eq(pers_.alive_tricks[k], "wash_face")) {
+    // the face wash is the engine's (engine/paw.h): a front paw lifted on three feet, made from the body
+    // model at the personality's pace, the side and the strokes drawn; sitting, he stands up for it
+    // first and sits back down after
     engine::PawGoal pg;
+    pg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
     pg.tempo = (planner::real)d_clamp(speed, (double)engine::kPawTempoMin, (double)engine::kPawTempoMax);
     pg.strokes = 2 + (int)(trick_rng_.random() * 3) % 3;
     mirror = trick_rng_.random() < 0.5;
@@ -288,8 +289,6 @@ bool Alive::play_trick(double now) {
     if (stretch_.ask(model_, stretch_goal(standing)) == engine::PlanState::Ready) t = &stretch_.trick();
     else why = stretch_.why();
     q6 = tricks::kSpeedUnity;
-  } else {
-    t = tricks::find_trick(name);
   }
   uint32_t play = t != nullptr ? player_.start(*t, mirror, q6, &why) : 0;
   last_trick_ = k;

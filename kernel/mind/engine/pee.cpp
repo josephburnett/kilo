@@ -1,5 +1,5 @@
 #include "engine/pee.h"
-#include "tricks/library.h"
+#include "engine/posture.h"
 
 namespace kilo {
 namespace engine {
@@ -78,19 +78,6 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Feet& p, int pan, int 
   }
 }
 
-// A posture's own frame (the library's: STAND, SIT), every joint.
-bool posture_frame(tricks::Keyframe* f, const char* name, int dur) {
-  const tricks::Trick* t = tricks::find_trick(name);
-  if (t == nullptr) return false;
-  *f = t->frames[0];
-  f->dur = (uint8_t)(dur < 1 ? 1 : dur > 255 ? 255 : dur);
-  f->hold = 0;
-  f->flags = tricks::kCosine;
-  for (int k = 0; k < (int)KILO_JOINT_COUNT; k++)
-    if (f->ang[k] == tricks::kAngleUnchanged) f->ang[k] = 0;
-  return true;
-}
-
 }  // namespace
 
 bool Pee::build(const BodyModel& m, const PeeGoal& g) {
@@ -159,7 +146,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   Feet off = lean;
   off.z[RB] -= kPeeOffMm;
   int n = 0;
-  if (sitting && !posture_frame(&frames_[n++], "stand", P(25))) ok = false;
+  if (sitting && !posture_frame(KILO_POSTURE_STAND, P(25), &frames_[n++])) ok = false;
   // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks),
   // whatever the tempo, before the foot leaves the floor
   int settle = m.settle_ticks() + 2;
@@ -173,7 +160,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   frame(&frames_[n++], m, off, kPeePan / 2, 0, kPeeTail / 2, T(15), 0, &ok);
   frame(&frames_[n++], m, lean, 0, 0, 0, T(12), 0, &ok);
   frame(&frames_[n++], m, base, 0, 0, 0, P(20), 0, &ok);
-  if (sitting && !posture_frame(&frames_[n++], "sit", P(25))) ok = false;
+  if (sitting && !posture_frame(KILO_POSTURE_SIT, P(25), &frames_[n++])) ok = false;
   if (!ok) {
     why_ = "a pose outside the leg's reach";
     return false;

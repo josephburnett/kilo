@@ -1,5 +1,4 @@
 #include "engine/posture.h"
-#include "tricks/library.h"
 #include "util/fmt.h"
 
 namespace kilo {
@@ -94,13 +93,57 @@ const char* posture_word(uint8_t posture) {
                                            : posture == KILO_POSTURE_STAND ? "stand" : "?";
 }
 
+namespace {
+struct PostureRow {
+  int8_t ang[kJoints];
+  int16_t roll, pitch;  // a16
+};
+const PostureRow kPostureRows[KILO_POSTURE_ROWS] = KILO_POSTURE_TABLE_INIT;
+int posture_row(uint8_t posture) {
+  switch (posture) {
+    case KILO_POSTURE_REST:
+      return KILO_POSTURE_ROW_REST;
+    case KILO_POSTURE_SIT:
+      return KILO_POSTURE_ROW_SIT;
+    case KILO_POSTURE_STAND:
+      return KILO_POSTURE_ROW_STAND;
+    case KILO_POSTURE_CALIB:
+    case KILO_POSTURE_ZERO:
+      return KILO_POSTURE_ROW_CALIB;
+    default:
+      return -1;
+  }
+}
+}  // namespace
+
 bool posture_joints(uint8_t posture, Joints* j) {
-  const char* name = posture == KILO_POSTURE_STAND ? "stand"
-                     : posture == KILO_POSTURE_SIT ? "sit"
-                     : posture == KILO_POSTURE_REST ? "rest" : nullptr;
-  const tricks::Trick* t = name != nullptr ? tricks::find_trick(name) : nullptr;
-  if (t == nullptr) return false;
-  for (int k = 0; k < kJoints; k++) j->a[k] = (real)t->frames[0].ang[k];
+  int r = posture_row(posture);
+  if (r < 0) return false;
+  for (int k = 0; k < kJoints; k++) j->a[k] = (real)kPostureRows[r].ang[k];
+  return true;
+}
+
+bool posture_attitude(uint8_t posture, real* pitch, real* roll) {
+  if (posture == KILO_POSTURE_STANCE) {
+    *pitch = (real)KILO_POSTURE_STANCE_PITCH_A16 / 16;
+    *roll = (real)KILO_POSTURE_STANCE_ROLL_A16 / 16;
+    return true;
+  }
+  int r = posture_row(posture);
+  if (r < 0) return false;
+  *pitch = (real)kPostureRows[r].pitch / 16;
+  *roll = (real)kPostureRows[r].roll / 16;
+  return true;
+}
+
+bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f) {
+  int r = posture_row(posture);
+  if (r < 0) return false;
+  *f = {};
+  f->dur = (uint8_t)(dur < 1 ? 1 : dur > 255 ? 255 : dur);
+  f->hold = 0;
+  f->flags = tricks::kCosine;
+  for (int k = 0; k < kJoints; k++) f->ang[k] = kPostureRows[r].ang[k];
   return true;
 }
 

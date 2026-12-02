@@ -143,7 +143,7 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--rear-up] [--intent] [--record-mb N] [--record-save] [--light-sleep]\n"
+          "                      [--balance KP] [--rear-up] [--record-mb N] [--record-save] [--light-sleep]\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
@@ -151,8 +151,6 @@ int usage() {
           "  --record-save  save it to --card DIR/kilorec at safe moments from the start (else REC_SAVE)\n"
           "  --rear-up      the remote's A1 plays the rear-up (engine/rear.h; off: A1 does nothing;\n"
           "                 KILO_REAR_UP=1 on the Pi)\n"
-          "  --intent       stand, sit and rest are intents: the state estimate and the moves planned from the\n"
-          "                 body model (docs/intent.md; KILO_INTENT on the Pi)\n"
           "  --righting     the righting experiment: B1 rights him from a side or his back\n"
           "                 (docs/righting.md; KILO_RIGHTING on the Pi)\n"
           "  --authorized-keys FILE  the laptops' public keys --listen accepts (default %s)\n"
@@ -219,8 +217,6 @@ int main(int argc, char** argv) {
       cfg.remote = true;
     } else if (strcmp(argv[i], "--behaviour") == 0) {
       cfg.behaviour = true;
-    } else if (strcmp(argv[i], "--intent") == 0) {
-      cfg.intent = true;
     } else if (strcmp(argv[i], "--righting") == 0) {
       cfg.righting = true;
     } else if (strcmp(argv[i], "--rear-up") == 0) {

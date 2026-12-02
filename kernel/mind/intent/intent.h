@@ -13,9 +13,13 @@
 //               asked (engine/posture.h: from the posture he is in, through
 //               another posture if that keeps more weight inside what carries
 //               him, at the tempo asked), played through the trick player
-//               (tricks/player.h) with its roll limit; if the engine finds no
-//               way, the body's own posture change, with a warning;
-//   Posture     the body's own posture change (SET_POSTURE): from UNKNOWN;
+//               (tricks/player.h): predicted, watched; if the engine finds no
+//               way, or the model refuses the move, the intent gives up and he
+//               stays as he is (no move the model has not planned);
+//   Posture     the body's own posture change (SET_POSTURE): only from UNKNOWN,
+//               where the mind does not know the joints to plan from (a
+//               board-owned move: the board reports the posture's predicted
+//               attitude as its reference, docs/movement-engine.md);
 //   WaitReflex  fallen: wait for the body's fall reflex to lay him down
 //               (EVENT LYING: given up, he needs a hand; the body has no
 //               get-up of its own) or for a hand to right him, up to
@@ -39,13 +43,14 @@
 //
 // be(goal):
 //   Settle   wait (up to kSettleWaitUs) for the estimate to leave MOVING;
-//            still moving then: the body's own posture change to the goal.
+//            still moving then: given up (nothing to plan from).
 //            The body's fall reflex at work (mode FALLEN: it has the joints
 //            and refuses every goal): the Reflex wait at once.
 //   decide   there already: the goal's posture is latched (SET_POSTURE, as
 //            the remote's key does today) and it is done. The body LIMP
 //            (servos off): REST first (a POSE stream is refused in LIMP), then
-//            again. Else the first step toward the goal starts.
+//            again (a board-owned wake: REST from limp servos). Else the
+//            first step toward the goal starts.
 //   Plan     an Engine step whose way is not kept yet: the engine works it out
 //            a slice a loop pass (engine/posture.h, engine/work.h), he holds
 //            still meanwhile (the link stays alive), then Move. The six moves
@@ -56,8 +61,8 @@
 //            step meant to end: go on. Somewhere else: a failed step; go on
 //            from there all the same.
 //   It gives up after kMaxFails failed steps or kMaxSteps steps in all: a
-//   log line says why, and if he is upright he is left in REST (the body's
-//   own change: the lowest posture), if fallen as he lies.
+//   log line says why, and he is left as he is (fallen with the righting
+//   experiment: LIMP).
 //
 // cancel(): someone else takes the body (a walk, a trick, the laptop): a
 // move under way is stopped (its end posture) and the intent forgotten.
@@ -111,6 +116,8 @@ class Intent {
   // The righting experiment (KILO_RIGHTING): Right edges instead of waiting for the body's reflex.
   void set_righting(bool on) { righting_ = on; }
   bool righting() const { return righting_; }
+  // STANCE counts as standing (the random mode stands in it, its poses on top): asked to stand then, he is there.
+  void keep_stance(bool k) { keep_stance_ = k; }
   // A righting move is playing or about to.
   bool righting_now() const { return active() && righting_ && fallen(from_) && phase_ == Phase::Move; }
 
@@ -133,6 +140,9 @@ class Intent {
   void warm();
 
   bool active() const { return phase_ != Phase::Idle; }
+  // A step is moving him or about to (its move worked out, played, or the servos waking): not the waits for
+  // the estimate to settle, nor the board's own posture change from UNKNOWN (its 0.5 s within any settle).
+  bool moving() const { return phase_ == Phase::Plan || phase_ == Phase::Move || phase_ == Phase::Wake; }
   Phase phase() const { return phase_; }
   State goal() const { return goal_; }
   // The play (tricks::TrickPlayer::start's number) of the move under way, 0 for none.
@@ -194,6 +204,7 @@ class Intent {
   engine::PopRecord pop_boot_;      // every try of this boot, by side, and how many got him up
   bool pop_judge_ = false;          // a try has ended: Check says whether he is up (pop_judged)
   bool righting_ = false;
+  bool keep_stance_ = false;
   int rightings_ = 0;               // righting moves this intent
   bool move_started_ = false;       // the trick player took the move
   uint32_t play_ = 0;

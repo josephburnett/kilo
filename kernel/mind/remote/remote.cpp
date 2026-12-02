@@ -523,7 +523,9 @@ void RemoteControl::step() {
 void RemoteControl::stop_trick() {
   uint8_t ticks = player_.stop_ticks();
   player_.stop();
-  settle_us_ = ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;  // the crossfade + 0.1 s
+  // the way back streamed (the player busy until he is there): nothing more to wait for; else the body's
+  // own change to the end posture, its crossfade + 0.1 s
+  settle_us_ = !player_.stopping() && ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;
 }
 
 // The rear-up made: play it.

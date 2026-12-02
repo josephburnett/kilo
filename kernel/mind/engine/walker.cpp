@@ -83,7 +83,7 @@ bool BodyClock::now(uint64_t t_us, double* tick) const {
   return true;
 }
 
-void pack_pose(uint8_t epoch, const TickPlan& tp, kilo_pose_t* out) {
+void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_t* out) {
   out->epoch = epoch;
   out->tick = (uint16_t)(tp.tick & 0xFFFF);
   out->flags = 0;  // four feet
@@ -92,7 +92,8 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, kilo_pose_t* out) {
     out->leg[2 * i + 1] = tp.zq[i];
   }
   for (int k = 0; k < 3; k++) out->head[k] = KILO_HEAD_NOT_HELD;  // the head and tail: IDLE's (STANCE: STAND's)
-  int p = round_i(to_a16(tp.pitch)), r = round_i(to_a16(tp.roll));
+  // what TELEMETRY should read: the plan's attitude as the sensor reads it (the model's imu_*_deg level)
+  int p = round_i(to_a16(tp.pitch + m.imu_pitch_deg)), r = round_i(to_a16(tp.roll + m.imu_roll_deg));
   out->pitch = (int16_t)(p < -480 ? -480 : p > 480 ? 480 : p);
   out->roll = (int16_t)(r < -480 ? -480 : r > 480 ? 480 : r);
   out->support = tp.support;
@@ -572,7 +573,7 @@ bool Walker::wake(uint64_t now) {
     }
     behind++;
     kilo_pose_t f;
-    pack_pose((uint8_t)epoch_, tp, &f);
+    pack_pose((uint8_t)epoch_, tp, solver_.model(), &f);
     bool sent = link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&f, sizeof f);
     if (sent) {
       stats_.sent++;
