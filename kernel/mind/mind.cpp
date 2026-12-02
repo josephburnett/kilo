@@ -226,7 +226,8 @@ void Mind::poll() {
   {
     const behaviour::Choice* c = runner_.record().choice;
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
-    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls() && !intent_.active(), calm,
+    calm = alive_wake(calm);
+    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.active(), calm,
                 head_held(2));
   }
   battery_step();
@@ -886,6 +887,31 @@ void Mind::head_for_walk() {
   bool ok = client_look(link_, 0, 0);
   logf(log_, LogLevel::Info, "head: straight ahead for the walk (it was held at pan %d tilt %d)%s", (int)pan,
        (int)tilt, ok ? "" : ": refused");
+}
+
+// A5 in the random mode while the tree naps, greets or startles: the asked trick gets him up. The tree is
+// paused (paused()), he sits (or, standing, stays up without the balance flag, so the alive layer takes
+// him), the asked tricks play, and the tree goes on from where it was, its posture asserted again (a nap
+// lies down again). A safety choice of the tree (fallen, the battery) is never overridden: the asked trick
+// waits and is dropped (behaviour/alive.h). Returns whether the alive layer may treat the tree as calm.
+bool Mind::alive_wake(bool calm) {
+  if (trick_wake_) {
+    if (behaviour_active() && !host_controls() && alive_.trick_asked()) return true;
+    trick_wake_ = false;  // the runner resumes afresh: its behaviour asserts its posture again
+    logf(log_, LogLevel::Info, "random mode: the tricks asked for are over: the behaviour goes on");
+    return calm;
+  }
+  const behaviour::Choice* c = runner_.record().choice;
+  if (calm || c == nullptr || !alive_.trick_waiting() || !behaviour_active() || host_controls()) return calm;
+  if (c->chosen != behaviour::kNap && c->chosen != behaviour::kGreet && c->chosen != behaviour::kStartle) return calm;
+  trick_wake_ = true;
+  // standing and staying so (not on his way down for a nap): he stays up; else he sits
+  bool standing = estimator_.state() == intent::State::Standing &&
+                  (!intent_.active() || intent_.goal() == intent::State::Standing);
+  bool ok = posture(standing ? "stand" : "sit", -1, "random mode");
+  logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "random mode: up for the trick asked for: the behaviour paused, %s%s",
+       standing ? "standing" : "sitting", ok ? "" : " (refused)");
+  return true;
 }
 
 // BLUE (after the stop) and RED (after backing off): sit, and the behaviour runner's sitting variant.

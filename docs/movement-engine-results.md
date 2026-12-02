@@ -553,3 +553,234 @@ floor agrees (none of this has run on Kilo), and whether the haunches or
 the belly carry him, which would change the attitudes the estimate
 expects, not the safety of the moves (the model's are on the feet,
 further from the edge).
+
+## Boot 19: the engine's first floor run (2026-12-01, from the recordings)
+
+Build cfb01b9 on the card (`KILO_REAR_UP=1 KILO_RIGHTING=1 KILO_INTENT=1`):
+the POSE stream (the mind sends the board one pose per tick, 3 ticks
+ahead), the gait solver, stand/sit/rest as goals, the re-fitted model. The
+owner saw the gaits "look REALLY good" but drift heavily left, and the
+righting fail; both have their own write-ups (walk-trial-results.md,
+righting-results.md). This section is the rest. Everything here is what
+the instruments recorded (`~/kilo-logs/kilo-card-b19.log`,
+`rec-card-b19.krec`, `run-b19-*`); where a cause is guessed it says
+**[inferred]**. Times are seconds after the Pi started, as in the log.
+To recompute: `kilo model score ~/kilo-logs/*b19*.krec`,
+`walkstudy.py floor ~/kilo-logs/run-b19-*walk*.krec`, and the TELEMETRY of
+`rec-card-b19.krec` read with `kilo.logs.flight`.
+
+### What happened, in order
+
+1. **The boot flash worked.** The body still ran the old build (a4e3bf29,
+   protocol 2.1); the mind refused to drive it, flashed cfb01b99 from the
+   card (212 pages, 8.6 s) and the body came back with the new build
+   (reset cause FLASHED). Eyes: "flashing", then "ready" at 12 s. (Boot
+   18's flash had been called FAILED; this one was not.)
+2. **15 s B6, 23 s A7, 35 s B6**: rest to stand, stand to rest, rest to
+   stand, each by the engine's move ("REST first" when the servos were
+   off). All reached.
+3. **40 s A4 trot** 144 mm/s for 6.6 s; **63 s B4 crawl** 22 mm/s for 15 s;
+   **83 s C4 walk** 58 mm/s for 12 s. Each stopped by B6, then stood.
+4. **106 s A5** started the random mode, then **A5 six more times**
+   (table below). 137 s B6 stopped it.
+5. **142 s he fell onto his back** (the blanket test; the state estimate
+   read ON_BACK, not a side); **151 s B1**: three righting tries, none
+   turned him, it gave up at 163 s ("gave up" eyes). **[inferred]** He was
+   then turned by hand (the estimate read RESTING at 170 s); B6 stood him,
+   and at 177 s the guard saw him picked up.
+6. **195-248 s: B4 crawl, C4 walk, A4 trot, B4 crawl, and C5 four
+   times.** C5 is the calibration posture, not a walk; **no backward walk
+   was recorded** (backward is B5 pressed while walking, past the slowest
+   speed). **[inferred]** C5 was pressed for B5.
+7. **The wall** (the distance guard): the trot at 238 s and the crawl at
+   267 s were each stopped at 199 mm by the guard's quick stop, then he
+   sat (below).
+8. **273 s A7**: sit to rest, then the servos off.
+
+Nothing was refused by the body: 0 GOAL_REFUSED events, 0 walk holds, 0
+underruns inside walks, 0 POSE keys dropped, 0 tick overruns. The board's
+`limited` flag (it could not reach a pose as asked: a joint limit, the
+slew or the leg's reach) was **never set in a walk**. It was set on both
+hind legs every tick he sat in SIT as the board holds it (balance on), not
+during the moves: **[inferred]** SIT asks the hind shoulders for -90
+degrees and the joint limit holds them at -80 (`behaviour/alive.cpp`
+kSit); not new, and harmless. The other flags set were the righting's.
+
+**One link stall.** At 273.6 s A7 asked for sitting to resting. Working
+that move out (the first of that pair; it goes through standing) held the
+Pi's loop for **574 ms**, and the board's link watchdog (500 ms) fired: it
+stopped motion and bumped the epoch (EVENT WATCHDOG, mode LINK_LOST); the
+link came back 24 ms later and the move then played normally. He was
+sitting still, so **[inferred]** nothing showed. It is the only WATCHDOG
+after the boot's flash; the mind's slowest loop pass went from 168 to 572
+ms at that moment.
+
+Other link readings: 5 CRC errors and 4 UART overruns in the whole boot,
+nearly all around the flash; each walk's SET_STREAM logged one retry
+(every one sent was acknowledged); the board's IMU-stale counter rose 6
+times, with nothing after. The eyes showed "refused" once (an A5 press,
+below), "gave up" once (righting) and "saved" after each saved run. The
+speaker is not wired: the sounds the log names were not heard.
+
+### Engine health
+
+| | measured |
+|---|---|
+| POSE look-ahead in walks (a key sent, to the TELEMETRY of its tick) | 38 to 62 ms (planned 60); keys queued on the board 1 or 2, never 0 |
+| underruns | 0 in walks; 7 POSE_UNDERRUN events, each at the planned end of a move or trick (its last key reached) |
+| the board's tick | slowest 9.1 ms of its 20 ms (in the trot); median 6.5 ms; 0 overruns |
+| the Pi's cost per tick of the engine | not logged on the Pi |
+| posture planning on the Pi (the loop held, read as a gap in TELEMETRY's arrival) | rest to stand 188 ms, stand to rest 197, stand to sit 165, sit to stand 126 (the first of each pair; repeats are kept and cost nothing); **sit to rest 574 ms** (the estimate was "up to 0.3 s") |
+| other loop gaps | 60 to 110 ms, none inside a walk (the largest card write took 88 ms) |
+| the board's balance correction in walks | at most 1.9° pitch, 1.1° roll |
+
+So the 3-tick look-ahead held with at least 38 ms in hand. The planning
+time is the one problem: while a move is worked out everything else
+waits, and sit to rest is long enough to trip the watchdog.
+
+### Postures as goals
+
+The moves played in the time planned, to the tick:
+
+| move (times) | the engine's way | the move took (planned) | key to posture read | largest roll on the way (the model's dynamics) | ended |
+|---|---|---|---|---|---|
+| rest to stand (3) | hind legs, then front | 1.24-1.29 s (1.24) | 3.6-3.8 s (with "REST first", servos off) | 6.2-6.4°, the rest's own roll (6.7) | STANDING, pitch +2.3 to +2.8 |
+| stand to rest (1) | front legs, then hind | 1.24 s (1.24) | 2.2 s | 7.7° (7.3) | RESTING, roll -7.5 (model -7.8) |
+| stand to sit (4) | all at once | 0.59-0.60 s (0.6) | 1.4-2.0 s | 1.4° (0.5) | SITTING, nose up 26.3-26.5 (model 26.1) |
+| sit to stand (3) | all at once | 0.59-0.60 s (0.6) | 2.4-4.3 s | 0.6-1.2° (0.5) | STANDING |
+| sit to rest (1) | up to stand, then down | 1.82 s (1.84) | 3.2 s (0.57 s of it planning) | 7.6° (7.3) | RESTING, roll -7.5 |
+
+Lying down and getting up, the pitch went to 21-22° nose down half way
+(the front legs fold first; the hind legs rise first), and back. The
+rolls on the way are within 1° of the model's dynamics. The time from the
+key to the posture being read is mostly waiting: for the state estimate
+to call the move finished (0.6-0.8 s after it ends) and, from sitting,
+for the estimate to read SITTING before the move starts. `kilo model
+score` scored two of the sits: 4.7-4.8° pitch rms during the 0.6 s move
+(0.5-0.9° roll); **[inferred]** the servos lag a fast move more than the
+prediction does.
+
+During posture moves the guard only coloured the eyes ("eyes only" while
+a move plays); lying, its beam reads the floor at 43-72 mm, which it
+knows is the floor.
+
+**The guard's sit at the wall.** Trot at 144 mm/s: the quick stop at
+238.16 s (199 mm), stopped 0.9 s later (the reading then 164 mm), the sit
+asked at once, its move started 0.56 s later (the estimate first had to
+read STANDING), SITTING read at 240.94 s: **2.8 s from the guard's call to
+sitting**. Crawl at 22 mm/s: the quick stop at 266.72 s (199 mm), the
+crawl's stop took 3.2 s, SITTING at 271.82 s: **5.1 s**. Both times the
+random mode's sitting variant took over.
+
+### Tricks
+
+**The engine's paw wash and stretch never played on the floor.** The one
+stretch asked for (A5 at 111.6 s) was dropped before it started, by a
+fault in the random mode (below, now fixed). What played were the
+library's sitting tricks:
+
+| trick | at | what the instruments saw |
+|---|---|---|
+| check_around (sitting) | 109.0 s | stood up from sitting (pitch to +4.7°, roll to +6.2°), then **cut after 0.94 s**: the behaviour switched to "startle" and the trick was stopped |
+| wash_face (sitting, the library's) | 124.9 s | played to its end, 6.1 s; leaned up to 10.1° (right side down, the left paw up); nose up 24-28°; no joint cut (`limited` never set) |
+| sniff (sitting) | 131.4 s | played to its end, 3.9 s; head down to the floor (pitch to +21°; the beam read 51-60 mm, the floor: the guard's eyes turned red, no action) |
+
+Each ended back in SIT as planned; none needed the guard. Whether the
+head cleared the paw cannot be seen in the data; what can: no joint of
+the head or the front legs was cut by a limit during the wash.
+**[inferred]** The startle that cut check_around (it came again at 112.6
+s) was the behaviour reacting to what the head-mounted distance sensor saw
+as the head swung round (the IMU detectors are quiet during a trick); not
+checked further.
+
+**The A5 presses** (the owner's complaint from boot 18):
+
+| press | logged | what came of it |
+|---|---|---|
+| 106.2 s | random mode started | sat |
+| 109.0 s | check_around now | played, cut by the startle |
+| 111.6 s | stretch after the move playing | **dropped at once**: the behaviour's own posture move was running, and the random mode took that for "stopped" |
+| 113.2 s | sniff once he sits or stands | **dropped** 1.6 s later, the same way |
+| 114.4 s | **refused**: "sniff is already waiting" | eyes "refused" |
+| 122.2 s | wash_face after the move playing | played 2.6 s later |
+| 131.4 s | sniff now | played |
+
+Of six presses, three tricks played (one cut), two were dropped and one
+refused. **Fixed** (`kernel/mind/behaviour/alive.*`, `mind.cpp`; host
+tests `test_random_mode_trick_per_press` in test_intent,
+`test_alive_tricks_through_the_mind` in test_guard): every press asks for
+one trick, unlike the one before; a posture move under way is waited for,
+not a reason to drop it; while he naps, greets or startles the random mode
+pauses, he sits up (or stays up) by the engine's move, does the trick, and
+the random mode goes on (a nap lies down again); a press during a trick,
+or while he gets up for one, is the next one. One under way and one next
+at most: a third quick press is refused. On the scripted laptop body: a
+press while he lay down for a nap had him sit up and do the trick 4.9 s
+later. Not yet tried on Kilo.
+
+### The rock: the solver's gaits on the floor, and the simulator
+
+Steady stretches (from 0.8 s after the start to the stop); the roll swing
+is peak to peak per cycle, degrees, the mean of the cycles:
+
+| gait | boot 19 | boots 16 and 18 | the judge's prediction for the solver (step 2) |
+|---|---|---|---|
+| walk 58 mm/s forward | runs of 10 and 6 cycles: 3.8 and 5.3; all 15 cycles folded: 4.5 (sd 1.1); pitch swing 2.8; rate rms 21-24°/s; fastest roll 68-70°/s | 4.9 and 5.1; pitch 3.1 and 2.8 | **0.63**; pitch 0.69; rate rms 5.2 |
+| trot 144 mm/s forward | runs of 14 and 10 cycles: 4.9 and 1.7; pitch 1.4-1.9; rate rms 27-40 | not recorded at 144 (at 201.6: roll -2.8 to +5.4°) | 2.26; pitch 0.85; rate rms 19.5 |
+| crawl 22 mm/s forward | runs of 5, 2, 5 cycles: 8.7, 8.8, 9.1; pitch 2.4-2.6; rate rms 17; fastest 91-94°/s | forward not recorded | 9.4; pitch 0.98; rate rms 8.6 |
+| backward, any gait | **not recorded** (no B5 pressed) | | |
+
+How wrong was the simulator:
+
+- **The walk: six to eight times too little rock.** The judge
+  (RockingPhysics with the weight held by three feet as soon as it is
+  inside them) said the solver would halve the walk's rock, to 0.6°. On
+  the floor it rocks as walk v2 did (4.5° against 4.9 and 5.1): no
+  halving. The same physics had under-predicted the old walk 3 to 5 times
+  in boot 16 (walk-trial-results.md), and step 2 above warned that "the
+  halving is the judge's". Its pitch swing and its rates are about 4
+  times too small too.
+- **The crawl: right.** 8.7-9.1° against 9.4 (the old crawl rolled 20°).
+  The crawl rocks on purpose (the body rolls to keep its weight 8 mm
+  inside three feet), and that rock the model gets.
+- **The trot: neither.** 4.9° in the first run and 1.7° in the second,
+  against 2.3. **[inferred]** The floor differed: the second ran after he
+  had been picked up and moved for the wall test, and its pitch was
+  predicted 2.3° off against 1.0° in the first.
+
+### The model on unseen data
+
+`kilo model score` on every boot-19 recording (none of it was in the
+fit). Pitch / roll rms of the reading against the prediction, degrees:
+
+| segment | ticks | the model |
+|---|---|---|
+| walk (2 runs) | 1020 | 0.65 / 1.08, 0.69 / 1.20 |
+| crawl (3 runs) | 2193 | 0.67 / 1.66, 0.81 / 1.05, 1.23 / 1.08 |
+| trot (2 runs) | 580 | 1.03 / 2.10, 2.30 / 1.01 |
+| all the gaits | 3793 | **1.05 / 1.35** |
+| all, with two sits | 3900 | 1.30 / 1.33 |
+
+Against the fit's held-out runs (0.64 / 1.11) and boot 18 (0.65 / 1.39):
+the roll is as good as on boot 18 (1.35 against 1.39); the pitch is worse
+(1.05 against 0.65), from the trots and one crawl (without the second
+trot: 0.89 / 1.37). The walk alone is as before (boot 18's forward walk:
+0.59 / 1.01).
+
+### What it means
+
+- The engine ran its first floor session with no refusals, no dropped
+  keys, no underruns and the board never cutting a pose: the stream and
+  its 3-tick look-ahead work.
+- Postures as goals play exactly as planned, in time, within 1° of the
+  model's roll. From a key to a confirmed posture takes 1.4 to 4.3 s,
+  most of it waiting for the state estimate.
+- Working a move out can stall the Pi for 0.57 s, enough to trip the
+  board's watchdog. Not fixed here; two ways out: work the six posture
+  pairs out once at start-up, or spread the work over several loop
+  passes.
+- The solver's walk does not rock less than walk v2 on the floor; the
+  judge's physics is not to be trusted for the walk's rock (it is for the
+  crawl's).
+- Still untried on the floor: the engine's paw wash and stretch, and any
+  backward walk.

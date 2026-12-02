@@ -146,7 +146,7 @@ struct FakeRunner : BehaviourHook {
   }
   bool trick(const char** what) override {
     if (refuse_trick) {
-      *what = "random mode: pee is already waiting";
+      *what = "random mode: pee is next already";
       return false;
     }
     tricks++;
@@ -648,8 +648,8 @@ void test_behaviour_key() {
   LAST_IS(r, "A5", "random mode: pee now");
   LAST_IS(r, "A5", "random mode: pee now");
   CHECK(r.runner.starts == 1 && r.runner.tricks == 2 && r.runner.on && r.runner.stops == 0);
-  r.runner.refuse_trick = true;  // refused (one waits already): a failed key, the runner left alone
-  LAST_IS(r, "A5", "random mode: pee is already waiting");
+  r.runner.refuse_trick = true;  // refused (one under way and one next): a failed key, the runner left alone
+  LAST_IS(r, "A5", "random mode: pee is next already");
   CHECK(r.remote.last_failed() && r.runner.on && r.runner.tricks == 2);
   r.runner.refuse_trick = false;
   const char* others[] = {"B7", "B5", "A4", "C4", "A6", "C5"};

@@ -2088,11 +2088,173 @@ The second version should turn him less anyway, since his weight is
 further from the edge when LF lifts [inferred: the simulators have no
 yaw].
 
-**A steering trim** (a stored "straight" offset added to the steer)
-would be an honest stopgap only as a named, visible correction of the
-robot (beside the model's corrections in protocol/spec.toml, not inside
-the walk's pattern), and measured on the floor for the walk as it is
-now: boot 16's number (between 0 and -0.25, different at 58 and
-72.5 mm/s) belongs to the first version. Not built: first the floor try
-of docs/walk-trial.md (straight along a line, two speeds), then the leg
-check.
+**A steering trim**, measured live and kept as a named correction of the
+robot in the model, is built as the heading hold (§17, 2026-12-01),
+after boot 19 showed the engine's gaits turning left too.
+
+## 17. Walking straight: the heading hold (2026-12-01)
+
+The owner after boot 19, the engine's first floor run: "The walk, crawl
+and trot all drift heavily left. [...] But the movements of those gaits
+look REALLY good! Just need some tuning." What the recordings say is in
+[walk-trial-results.md](walk-trial-results.md), "Boot 19"; in short:
+
+- the walk turned left 6.1 and 7.3°/s at 58 mm/s (about 105 to 125° a
+  metre), the crawl 1.3 to 2.1°/s at 22 mm/s (60 to 95° a metre), the
+  trot -0.2 and +3.2°/s at 144 mm/s;
+- the poses the mind sent are left-right equal (strides, heights and
+  timing within a millimetre): no bug in the engine;
+- he turns in the left front foot's quarter of the cycle, as he tips onto
+  that corner further than the plan said (3.4 to 4° in the walk, 5 to 7°
+  in the crawl, against 1 to 3° onto the right front): boot 16's
+  mechanism (§16.9), most likely his left legs giving more under load;
+- the walk turns about as walk v2 did; the crawl two to three times as
+  much as the old crawl, because the engine's crawl leans less (8 mm
+  inside its feet, ±6° of roll, against 13 to 16 mm and ±12 to 14°).
+
+The model cannot yet say how each leg gives (docs/model-fit-results.md),
+so the plan cannot lean against it. What the mind can do, whatever the
+cause, is notice the turn and steer against it: the gyro sees every
+degree.
+
+### 17.1 How the hold works
+
+Words first: the **heading** is the direction his nose points; the
+**gyro** is the sensor on the board that measures how fast he turns
+(TELEMETRY's `rate_yaw`); a **steer** makes one side's steps longer
+than the other's, which bends the walk (the remote's A6 and C6 do it);
+the **trim** is a steer the mind adds by itself.
+
+1. **The gyro's offset.** Standing perfectly still, the gyro still reads
+   a small turn, and that reading wanders (boot 19: -0.75°/s just after
+   power-on, +0.19°/s four minutes later). Whenever he is still between
+   walks (his pitch and roll rates under 2°/s), the mind learns that
+   offset, the latest seconds counting most, and takes it off every
+   reading. A walk starts after 0.6 s of standing (the walk's setup), so
+   the offset is fresh.
+2. **The heading.** While he walks, every TELEMETRY (50 a second) adds
+   its turn to the heading; the heading he started with is the one he
+   holds.
+3. **The trim.** The further he has turned from that heading, the more
+   the mind lengthens the steps on the side he is turning toward and
+   shortens the other side's, the same way a steer does (the strides
+   become `stride × (1 ∓ trim)`). The trim has two parts: one for how far
+   he is off now, and one that grows as long as he stays off: that second
+   part is the **learned trim**, the steer that walks him straight.
+4. **Slow on purpose.** The hold settles over about two of the walk's
+   cycles (2 s; the crawl's slower cycle a little more); the board's own
+   balance correction acts within 0.1 s, so the two never fight. The
+   heading wobbles each cycle (each foot turns him a little, the next
+   one back), so the hold looks at it smoothed over half a cycle. How
+   much a steer turns him comes from the model: on the floor a steer
+   turns him 0.13 of what it would turn two wheels his feet apart
+   (`[model.travel] steer_turn_frac`, from boots 16 and 18).
+5. **Bounded.** The trim never goes past 0.6 (the remote's own steering
+   goes to 1), and the longer stride never past the gait's longest
+   (the trot's at its fast swing). If something turns him by more than
+   20° (a hand, a bump), the hold follows rather than swinging him back.
+6. **Steering.** A6 or C6 while walking: the hold lets go (the learned
+   trim stays on the strides, so the steering itself is even), and when
+   the walk is straight again (the other key back to no steer), the
+   heading he has then is the one he holds. Turning in place, marching
+   and stopping: no hold.
+7. **What it reports.** At the end of every walk the mind's log has a line
+   `walk heading: walk turned +2.1 deg, held 9 s, then +0.04 deg/s; trim
+   -0.43 learned -0.42 (model 0.00); gyro offset -0.06`, and the walk's
+   recording a `heading` mark with the same numbers
+   (`walkstudy.py drift` lists them). If the trim reaches its bound, a
+   warning says so: he turns more than the hold may correct.
+
+The code: `kernel/mind/engine/heading.h` (the hold and the offset),
+`Solver::set_trim` (engine/solve.h), the walker's glue
+(engine/walker.cpp).
+
+### 17.2 The learned trim is a measurement, and where it lives
+
+The learned trim is the robot's own left-right difference, measured
+every walk: a walk on Kilo that ends with `learned -0.42` says "the walk
+needs a steer of 0.42 to the right to go straight". It lives in the one
+model, `protocol/spec.toml` `[model.travel]`, as `walk_steer_trim`,
+`trot_steer_trim` and `crawl_steer_trim` (beside how far the body goes
+for its push, the same table: how his steps carry him over the floor).
+All three are 0 until walks with the hold have been run. The mind
+remembers each gait's learned trim from walk to walk until it is
+restarted, so the second walk of a boot starts straight; once two or
+three walks on the floor agree, write the number into the spec (and
+`python3 protocol/gen.py; python3 protocol/vendor.py`), and every boot
+starts from it.
+
+If the learned trim moves from day to day, or grows, that is the leg
+itself changing (a servo wearing, a loose horn): worth a look at the
+left legs (§16.9's check).
+
+### 17.3 In the virtual body [simulation only]
+
+The virtual body did not turn at all until now. For the hold's tests it
+can (`kilo.vbody.physics`, `turn_frac` and `grip`): each foot's push
+moves its side as far as its grip says, and the body turns
+steer_turn_frac of what two wheels would. This is **not** how Kilo turns
+on the floor (he turns as he tips onto his left front corner); it is
+only a body whose two sides travel differently, which is all the hold
+needs to be tested against. The study: the kernel's own engine with the
+hold (`engine-judge --hold`), the judge's physics (the legs giving as
+the model says, the left legs 1.6 times as soft), the board's balance
+loop on, the left feet's push carrying 0.4 of the right's, the gyro fed
+back three ticks late as on Kilo (`PYTHONPATH=mind python
+mind/tests/test_heading.py`), the last 9 s of 20:
+
+| gait | speed | hold | turn (°/s) | turned in 20 s | roll / pitch swing a cycle | largest tilt | error rms pitch / roll | least margin (plan) | trim (learned) |
+|---|---|---|---|---|---|---|---|---|---|
+| walk | 58 | off | +2.78 | +53° | 0.72 / 1.05° | 0.7° | 0.34 / 0.54° | 3.4 mm | 0 |
+| walk | 58 | on | +0.07 | 0° | 0.76 / 1.22° | 1.4° | 0.35 / 0.61° | 3.4 mm | -0.43 (-0.43) |
+| walk | 72.5 | off | +3.25 | +64° | 0.92 / 0.92° | 0.9° | 0.33 / 0.56° | 2.6 mm | 0 |
+| walk | 72.5 | on | -0.04 | 0° | 1.08 / 1.22° | 1.7° | 0.36 / 0.63° | 3.1 mm | -0.41 (-0.43) |
+| trot | 144 | off | +4.57 | +90° | 2.10 / 0.83° | 1.5° | 0.33 / 0.72° | (two feet) | 0 |
+| trot | 144 | on | -0.42 | -1° | 2.30 / 0.99° | 1.9° | 0.42 / 0.98° | (two feet) | -0.43 (-0.48) |
+| crawl | 22.2 | off | +1.28 | +24° | 9.44 / 1.51° | 5.1° | 0.42 / 0.64° | 7.2 mm | 0 |
+| crawl | 22.2 | on | -0.24 | -1° | 10.52 / 1.86° | 6.6° | 0.48 / 0.79° | 7.3 mm | -0.35 (-0.50) |
+
+Read:
+
+- The hold takes the turn to within a quarter of a degree a second in
+  the walk and the crawl and half a degree in the trot (which is still
+  settling at 20 s), and keeps the heading he started with within a
+  degree or two.
+- The weight target is kept: the plan's least margin is the same with
+  and without (the solver plans the trimmed feet like any other).
+- What the bent steps cost: the walk rocks 0.05 to 0.3° more a cycle,
+  the crawl about 1° more (its roll swing 10.5° against 9.4°, its
+  largest tilt 6.6° against 5.1°), the trot's prediction error 0.25°
+  more. That is the price of a 0.4 to 0.5 steer on this made-up body;
+  on Kilo it is whatever steer straightens him.
+- The tests (`mind/tests/test_heading.py`, 11 cases) also check: the
+  same body mirrored learns the trim the other way; a steer of 4 s turns
+  him and he then holds the new heading; a walk starting from a learned
+  trim goes straight from its first step; a hold whose model of the
+  steering is wrong by half or by double still settles; a gyro offset
+  nobody took off curves him by just that offset (why the offset is
+  learned). `kernel/host/tests/test_engine.cpp` and `test_walker.cpp`
+  check the bounds and the walker's glue.
+
+### 17.4 What the owner should see, and what is not known
+
+**On the floor** (not yet tried): C4, B4 and A4 go straight, or nearly:
+within the first two or three steps he may curve a little left, then he
+straightens and keeps the heading he started with. With his left side
+as it is, the walk will probably need a trim near the bound (boot 19's
+6 to 7°/s against the 0.13 the model says a steer turns him: about
+-0.5): his right-side steps then visibly shorter than the left's. The
+end-of-walk log line says how much. A6 and C6 steer as before; when the
+steer is taken back, he walks straight in the new direction.
+
+**Not known:**
+
+- How strongly a steer turns him in the engine's gaits (0.13 is from the
+  old walks); if it is much weaker, the trim reaches its bound and he
+  still turns a little (the log warns).
+- Whether shorter right steps change the tip onto the left front corner
+  for better or worse (the simulators have no tip-and-turn).
+- The cause itself: a left leg that gives. Measuring each leg's give
+  (docs/movement-engine.md, "Each servo") and planning the weight with
+  it would straighten him at the source; the hold would then learn a
+  smaller trim.

@@ -5,12 +5,14 @@
 // the planned stop and the quick stop end on four feet at home; a gait
 // change goes through home; the clock waits for the gate and for the weight;
 // a catch lands the foot; a copy of a solver solves the same ticks (the
-// walker's quick stop relies on it); the paw wash is made. How well the
+// walker's quick stop relies on it); the paw wash is made; the heading hold
+// bends the strides against a turn, within its bounds. How well the
 // walks rock and predict is the judge's (mind/tests/enginejudge.py), not
 // this file's.
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/solve.h"
 #include "tests/check.h"
@@ -287,6 +289,49 @@ void test_the_paw_wash() {
   CHECKF(quick < slow * 3 / 4, "tempo 2: %u ticks against %u", (unsigned)quick, (unsigned)slow);
 }
 
+// The heading hold on its own (the walker's glue is test_walker's, the closed loop on the virtual
+// body mind/tests/test_heading.py's): a turn to the left bends the strides right, never past
+// kTrimMax; an error past kErrMaxDeg is followed; no hold turning in place; the gyro's offset.
+void test_the_heading_hold() {
+  Solver& s = g_s;
+  const BodyModel& m = s.model();
+  s.start(*find_gait("walk"), Direction::Forward, 58, 0);
+  HeadingHold h;
+  h.start(0);
+  for (int t = 0; t < 100; t++) {  // 2 s at 1 deg/s to the left
+    h.add(1, engine::kTickS);
+    h.apply(s, m.track_mm, m.steer_turn_frac);
+    s.next();
+  }
+  CHECKF(h.holding() && h.trim() < -0.05 && h.learned() < 0 && s.trim() == h.trim(), "trim %.3f learned %.3f",
+         (double)h.trim(), (double)h.learned());
+  CHECKF(s.strides()[0] > s.strides()[1] + 2, "strides %.1f %.1f", (double)s.strides()[0], (double)s.strides()[1]);
+  for (int t = 0; t < 1000; t++) {  // 20 s at 10 deg/s: more than the hold may answer
+    h.add(10, engine::kTickS);
+    h.apply(s, m.track_mm, m.steer_turn_frac);
+    s.next();
+  }
+  CHECKF(h.trim() == -kTrimMax && h.learned() == -kTrimMax && h.at_bound(), "trim %.3f", (double)h.trim());
+  CHECKF(h.error() <= kErrMaxDeg + 1e-3 && h.heading() > 150, "error %.1f heading %.1f", (double)h.error(),
+         (double)h.heading());
+  real longer = s.strides()[0] > s.strides()[1] ? s.strides()[0] : s.strides()[1];
+  CHECKF(longer <= find_gait("walk")->stride_mm + 1e-3, "the longer stride %.1f", (double)longer);
+  s.set_direction(Direction::Left);  // a turn in place: no hold
+  h.add(10, engine::kTickS);
+  h.apply(s, m.track_mm, m.steer_turn_frac);
+  CHECK(!h.holding() && h.error() == 0);
+  // the gyro's offset: still readings teach it, a twitch counts little, a turn or moving not at all
+  GyroBias b;
+  for (int i = 0; i < 200; i++) b.add((real)-0.5, (real)0.3, (real)-0.2);
+  CHECKF(b.known() && std::fabs(b.bias() + 0.5) < 1e-3, "offset %.3f", (double)b.bias());
+  b.add(30, 0, 0);
+  CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
+  b.add(0, 5, 0);
+  CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
+  b.add((real)0.5, 0, 0);
+  CHECK(b.bias() > (real)-0.5 && b.bias() < (real)-0.47);
+}
+
 }  // namespace
 
 int main() {
@@ -299,5 +344,6 @@ int main() {
   test_the_clock_waits_for_the_gate_and_lands_a_caught_foot();
   test_a_copy_solves_the_same_ticks();
   test_the_paw_wash();
+  test_the_heading_hold();
   return report("test_engine");
 }
