@@ -13,6 +13,12 @@
 
 namespace kilo {
 
+// Every FakeCard's calls so far: MindRig counts them per pass of the mind (as engine::work()).
+inline uint32_t& fake_card_calls() {
+  static uint32_t n = 0;
+  return n;
+}
+
 class FakeCard final : public RecordCard {
  public:
   void set_clock(FakeClock& clock) { clock_ = &clock; }
@@ -155,6 +161,7 @@ class FakeCard final : public RecordCard {
  private:
   void tick(uint64_t us) {
     calls++;
+    fake_card_calls()++;
     if (us > max_call_us) max_call_us = us;
     if (clock_ != nullptr) clock_->t += us;
   }

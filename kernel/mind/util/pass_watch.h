@@ -4,17 +4,29 @@
 // longer than a tick while the link is up is worth a warning that names what
 // ran (boot 19: working out a posture move held the loop 574 ms).
 //
+// Except in a quiet pass: one in which the Mind lets the card saver stall the
+// loop (Mind::safe_for_card: nothing streams or moves, nothing is about to,
+// for 2 s). There a card call of up to kQuietUs is what the saver is for (an
+// SD write busy-waits in the driver: 29-34 ms after a run save on boot 20,
+// 95.6 ms the slowest), and with no stream there is no look-ahead to eat
+// into; the link's heartbeat waits at most that long and the board's
+// watchdog is 500 ms. Such passes are counted (quiet_stalls()), and one
+// longer than kQuietUs is warned of as any other (the saver's own limit:
+// it backs off after a card call that slow).
+//
 //   w.begin(now);  ...  w.part("walker", now);  ...  w.part("intent", now);
-//   if (w.end(now, link_up)) logf(... w.total_us(), w.worst(), w.worst_us() ...)
+//   if (w.end(now, link_up, quiet)) logf(... w.total_us(), w.worst(), w.worst_us() ...)
 #ifndef KILO_MIND_UTIL_PASS_WATCH_H
 #define KILO_MIND_UTIL_PASS_WATCH_H
 #include <stdint.h>
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 
 class PassWatch {
  public:
   static constexpr uint64_t kLongUs = 20000;      // a tick of the board's
+  static constexpr uint64_t kQuietUs = KILO_HOST_RECORD_SLOW_WRITE_MS * 1000ull;  // a quiet pass's allowance
   static constexpr uint64_t kWarnEveryUs = 1000000;  // at most one warning a second (the rest are counted)
 
   void begin(uint64_t now) {
@@ -31,12 +43,16 @@ class PassWatch {
     }
     at_ = now;
   }
-  // The pass ends now: true when it should be warned of (longer than kLongUs, the link up, the first such
-  // pass this second; long_passes() counts them all).
-  bool end(uint64_t now, bool link_up) {
+  // The pass ends now: true when it should be warned of (longer than kLongUs, or than kQuietUs in a quiet
+  // pass; the link up; the first such pass this second; long_passes() counts them all).
+  bool end(uint64_t now, bool link_up, bool quiet) {
     total_us_ = now - start_;
     if (total_us_ > max_us_) max_us_ = total_us_;
     if (total_us_ <= kLongUs || !link_up) return false;
+    if (quiet) {
+      quiet_++;
+      if (total_us_ <= kQuietUs) return false;
+    }
     long_++;
     if (warned_ && now - warned_at_ < kWarnEveryUs) return false;
     warned_ = true;
@@ -46,13 +62,14 @@ class PassWatch {
   uint64_t total_us() const { return total_us_; }
   const char* worst() const { return worst_; }
   uint64_t worst_us() const { return worst_us_; }
-  uint32_t long_passes() const { return long_; }
+  uint32_t long_passes() const { return long_; }    // warned of, or would have been (one a second)
+  uint32_t quiet_stalls() const { return quiet_; }  // over a tick in a quiet pass, the link up
   uint64_t max_us() const { return max_us_; }
 
  private:
   uint64_t start_ = 0, at_ = 0, total_us_ = 0, worst_us_ = 0, max_us_ = 0, warned_at_ = 0;
   const char* worst_ = "";
-  uint32_t long_ = 0;
+  uint32_t long_ = 0, quiet_ = 0;
   bool warned_ = false;
 };
 

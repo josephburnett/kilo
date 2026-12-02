@@ -4,10 +4,17 @@
 // The body link's Serial (see kernel/README.md, "Body link"):
 //   Pl011Serial  the SoC UART on GPIO14/15 (ttyS1), interrupt driven
 //
+// The screen behind CLogger: CScreenHold, which holds every line back while
+// the body link is up (util/line_hold.h).
+//
 #ifndef KILO_SRC_SEAMS_H
 #define KILO_SRC_SEAMS_H
 
 #include "platform.h"		// the core's seams (mind/platform.h, -I mind)
+#include "link/uart_errors.h"
+#include "util/line_hold.h"
+#include <circle/device.h>
+#include <circle/spinlock.h>
 #include <circle/gpiopin.h>
 #include <circle/interrupt.h>
 #include <circle/logger.h>
@@ -40,9 +47,13 @@ public:
 	// 250000 baud is 82 ms.
 	static const unsigned DrainUs = 100000;
 
-	// Receive errors reported by the driver, per SERIAL_ERROR_* (1..4:
-	// break, overrun, framing, parity). Overrun also counts a full RX ring.
-	unsigned m_nLineErrors[5];
+	// The RX ring's size (Circle's SERIAL_BUF_SIZE; it holds one byte less).
+	static const unsigned RxRingBytes = SERIAL_BUF_SIZE;
+
+	// Receive errors reported by the driver, by kind, the overruns split
+	// into the FIFO's (the interrupt too late) and the RX ring's (the loop
+	// too late), and how full the ring was at the reads.
+	kilo::UartErrors m_Errors;
 	// set_baud() went ahead after DrainUs with bytes still queued.
 	unsigned m_nDrainTimeouts;
 
@@ -52,6 +63,7 @@ private:
 	public:
 		CPL011 (CInterruptSystem *pInterrupt) : CSerialDevice (pInterrupt) {}
 		unsigned TxFree (void) { return AvailableForWrite (); }
+		unsigned RxFill (void) { return AvailableForRead (); }
 	};
 
 
@@ -95,6 +107,53 @@ public:
 private:
 	CLogger *m_pLogger;
 	kilo::LogLevel m_Min;
+};
+
+// The screen as CLogger's target, with a gate in front: every line Circle's
+// logger prints (ours, through CircleLog, and Circle's own: USB, the
+// network, a panic) comes here. While the gate is shut (CKernel::Run: the
+// body link is up, or the flasher or the bridge has the UART) the text is
+// held (util/line_hold.h, 16 KB; what does not fit is dropped and counted)
+// and nothing touches the screen; while it is open, held lines go out one a
+// pass (Release) and new ones straight through once none is held. A panic
+// (Circle marks it "\x1b[1m") goes out at once with all that is held: the
+// kernel stops after it.
+//
+// Why: a line on the screen scrolls the frame buffer (a copy of the whole
+// screen), and on boot 20 each one written while the body was talking cost
+// a PL011 overrun, 2-5 lost TELEMETRY frames (docs/movement-engine-results.md,
+// "Boot 20"). Circle's screen path keeps interrupts on (its terminal lock is
+// task level; CLogger's interrupt-level lock covers only the copy into its
+// text buffer), so why exactly the interrupt came late is not known: the
+// screen is simply not written while the link is up.
+class CScreenHold final : public CDevice, private kilo::LineOut, private kilo::LineGate
+{
+public:
+	static const unsigned HoldBytes = 16384;
+
+	// pScreen: the screen, or a null device (SetScreen: once it is known).
+	CScreenHold (CDevice *pScreen);
+	void SetScreen (CDevice *pScreen)	{ m_pScreen = pScreen; }
+
+	int Write (const void *pBuffer, size_t nCount) override;
+
+	// The gate: open (the screen may be written) or shut. Main loop only.
+	void SetOpen (boolean bOpen)	{ set_open (bOpen); }
+	boolean IsOpen (void) const	{ return is_open (); }
+	// While open: one held line onto the screen (after a note of what was
+	// dropped, if anything was). Main loop only.
+	void Release (void)		{ release (); }
+
+	unsigned Held (void) const	{ return held (); }	// texts held since the start
+	unsigned Dropped (void) const	{ return dropped (); }	// ... never shown: no room
+
+private:
+	void out (const char *pText, uint32_t nLength) override;
+	void lock (void) override	{ m_Lock.Acquire (); }
+	void unlock (void) override	{ m_Lock.Release (); }
+
+	CDevice *m_pScreen;
+	CSpinLock m_Lock;		// interrupt level: Circle's drivers may log from an interrupt
 };
 
 // The kernel's platform Log, behind the Mind's RAM ring (mind.log(): the

@@ -217,8 +217,10 @@ servers (compiled from the submodule as they are):
   therefore only visible in the router.
 - **DHCP hostname `kilo-netboot`** instead of `raspberrypi`.
 
-The mind kernel logs the same way: to the screen if there is one, else to a
-null device; and into a RAM ring that `kilo log --host IP` reads.
+The mind kernel logs into a RAM ring that `kilo log --host IP` reads (and
+the card's log, when saving is on), and to the screen if there is one,
+else to a null device; but the screen only while the body link is quiet
+("Body link: the PL011", "The screen").
 
 ## Circle without a C library
 
@@ -671,6 +673,37 @@ names it.
   `Read()` once, negative, with the data still queued: counted, logged with
   the stats, and the read repeated. `tx_free()` is the TX ring's free space.
   `set_baud()` changes the rate in place ("Baud switching" below).
+- **Two kinds of overrun.** The receive path is interrupt driven: the
+  PL011's 16-byte FIFO raises an interrupt at 4 bytes, and Circle's
+  handler moves the bytes into the 2048-byte RX ring, which the link reads
+  once a pass. A byte is lost either in the FIFO (the interrupt came more
+  than about 0.5 ms late) or in the ring (the loop did not read it for
+  long: 82 ms at the line's full rate, seconds at the body's ~4 kB/s).
+  Circle calls both "overrun"; `Pl011Serial` tells them apart
+  (`mind/link/uart_errors.h`): only reads empty the ring, so an overrun
+  reported by a read that found the ring full is the ring's, any other the
+  FIFO's. Once a second the `link ...` status line gives the ring's
+  fullest at a read (`RX ring peak N B`), and while there are errors
+  `PL011 line errors: break B overrun O (FIFO F, RX ring full R) ...`
+  follows, a warning in the seconds it grew.
+- **The screen.** A line on the HDMI screen (Circle's `CScreenDevice`, even
+  with no monitor: the firmware gives a frame buffer) scrolls the whole
+  frame buffer. On boot 20 each such line written while the body was
+  talking cost one FIFO overrun, 2-5 lost TELEMETRY frames; and since the
+  line-errors report is itself a warning, each report caused the next
+  overrun, once a second for up to 45 s
+  (docs/movement-engine-results.md, "Boot 20"). Circle's screen path does
+  not switch interrupts off for long (its terminal lock is task level;
+  CLogger's interrupt-level lock covers only a copy into its text buffer),
+  so exactly why the interrupt came late is not known **[not measured]**.
+  The kernel therefore keeps the screen out of the way: CLogger writes to
+  `CScreenHold` (`src/seams.h`, on `mind/util/line_hold.h`), a gate that is
+  shut while anything talks on the UART (the body alive, the flasher, the
+  bridge) and holds the text (16 KB; more is dropped and counted); when
+  the body is silent, held lines go to the screen one a pass, with a note
+  of how many were dropped. A panic goes out at once. So no log line can
+  cost an overrun while the link is up, and the loop cannot start. Every
+  line is still in the RAM log and the card's log.
 
 **Ring sizes** (PL011): Circle's `SERIAL_BUF_SIZE`, 2048 bytes each way,
 kept. Needs: RX is TELEMETRY (<= 66 B wire) at 25-50 Hz plus events and
@@ -1192,7 +1225,19 @@ busy-waits, so every write stops the main loop, and the body's watchdog
   2 s;
 - makes **one card call a pass**, a write of at most 4 KB, so the
   heartbeats keep going between them;
-- **times every call** and keeps the slowest (`kilo record status`,
+- so its stall lands only in a **quiet pass**: nothing streams to the
+  body, so no look-ahead is eaten. A card call cannot be cut finer: the
+  time is the card's own (on boot 20, 29-34 ms a call after a run was
+  saved, 95.6 ms the slowest), spent waiting in the driver. The loop's
+  watch (`mind/util/pass_watch.h`) counts such a pass (`quiet_stalls` in
+  the `record:` metrics line) and warns only of one over 100 ms; a pass
+  over 20 ms while something streams is a warning as before. A key pressed
+  during a save starts its walk or move in the next pass: the save waits
+  until all is quiet again. The laptop tests hold every pass of every
+  Mind test to this, counted (`kernel/host/tests/mind_rig.h`: card calls
+  only in quiet passes, at most 2 a pass);
+- **times every call** and keeps the slowest, with its name
+  (`write_max_what` in the `card:` metrics line; `kilo record status`,
   `kilo metrics`); a call slower than 100 ms logs a warning and makes it
   wait 30 s (doubling, up to 10 minutes) before the next; five failures in
   a row stop it until `kilo record save on`;

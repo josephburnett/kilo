@@ -103,6 +103,7 @@ private:
 	void DrainCircleLog (void);
 	void LogStats (void);
 	void UpdateLED (uint64_t nNowUs);
+	void GateScreen (uint64_t nNowUs);
 	void LightSleep (unsigned nUs);
 
 private:
@@ -114,6 +115,7 @@ private:
 	CDeviceNameService	m_DeviceNameService;
 	CScreenDevice		m_Screen;
 	CNullDevice		m_Null;
+	CScreenHold		m_ScreenHold;	// CLogger's target: the screen (or m_Null), shut while the link is up
 	CExceptionHandler	m_ExceptionHandler;
 	CInterruptSystem	m_Interrupt;
 	CTimer			m_Timer;

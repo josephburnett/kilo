@@ -785,6 +785,51 @@ void test_saver() {
   }
 }
 
+// The card at boot 20's speed (30 ms a call after a run save, the slowest 95.6 ms): the saver's calls fall
+// only in quiet passes, so they are no warning (util/pass_watch.h), and a key pressed in the middle of a save
+// starts the walk at once: no card call from then until the walk is over and quiet again, then the save
+// goes on and ends.
+void test_saver_yields_to_a_walk() {
+  MindConfig cfg;
+  cfg.remote = true;
+  FakeCard card;
+  card.write_us = 30000;
+  card.sync_us = 30000;
+  CardRig r(cfg, card, true);
+  r.start();
+  r.run_ms(3000);
+  walk_once(r);
+  card.slow_once_us = 95600;
+  for (int k = 0; k < 5000 && !card.busy(); k++) r.pass();  // a save under way: a file open
+  CHECK(card.busy() && card.count_ext(".tmp") == 1);
+  uint32_t calls = card.calls;
+  size_t poses = r.body.count(KILO_MSG_POSE);
+  r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: a trot
+  r.pass();
+  CHECK(r.mind.walker().active() && !r.mind.card_safe());
+  int k = 0;
+  for (; k < 500 && r.body.count(KILO_MSG_POSE) == poses; k++) r.pass();
+  int during_save = k;
+  CHECKF(r.body.count(KILO_MSG_POSE) > poses, "no POSE 2 s after the key");
+  r.run_ms(3000);
+  CHECKF(card.calls == calls, "%u card calls during the walk", card.calls - calls);
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6
+  for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
+  r.run_ms(12000);  // the post-roll, 2 s of quiet, then the save goes on
+  CHECKF(card.calls > calls && !card.busy() && card.count_ext(".tmp") == 0, "%u calls since", card.calls - calls);
+  CHECKF(r.saver.write_max_us() >= 95600 && std::strcmp(r.saver.write_max_what(), "writing blocks") == 0, "%s %u",
+         r.saver.write_max_what(), (unsigned)r.saver.write_max_us());
+  CHECK(!r.ring_has("loop: a pass took") && !r.ring_has("loop: a quiet pass took"));
+  // The same key with no save under way: the walk starts no sooner.
+  poses = r.body.count(KILO_MSG_POSE);
+  r.body.event(KILO_EVENT_IR_KEY, 0x68);
+  k = 0;
+  for (; k < 500 && r.body.count(KILO_MSG_POSE) == poses; k++) r.pass();
+  std::printf("  the trot's first POSE %d ms after the key with a save under way, %d ms without\n",
+              4 * (during_save + 1), 4 * (k + 1));
+  CHECKF(during_save <= k + 1, "%d passes against %d", during_save, k);
+}
+
 void test_saver_failures() {
   MindConfig cfg;
   cfg.remote = true;
@@ -857,6 +902,7 @@ int main() {
   test_rear_up_stages();
   test_play_session_log();
   test_saver();
+  test_saver_yields_to_a_walk();
   test_saver_failures();
   test_hello_lost_at_boot();
   std::printf("  sizeof(Recorder) %zu B, sizeof(Saver) %zu B, sizeof(Mind) %zu B, LogEntry %zu B\n",

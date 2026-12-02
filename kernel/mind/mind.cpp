@@ -273,15 +273,23 @@ void Mind::poll() {
 void Mind::lap(const char* what) { watch_.part(what, clock_.now_us()); }
 
 // A pass longer than a tick while the link is up: a warning naming its longest part (util/pass_watch.h).
+// In a quiet pass (the card saver's: nothing streams or moves) only one longer than the saver's own limit.
 void Mind::pass_end() {
   uint64_t now = clock_.now_us();
   const BodyState& b = link_.state();
-  if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs))) return;
-  logf(log_, LogLevel::Warn,
-       "loop: a pass took %u ms with the link up (the board plays 60 ms ahead, its watchdog stops him after "
-       "500 ms): %u ms of it in %s; %u such passes since the start",
-       (unsigned)(watch_.total_us() / 1000u), (unsigned)(watch_.worst_us() / 1000u), watch_.worst(),
-       (unsigned)watch_.long_passes());
+  if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs), card_safe_)) return;
+  if (card_safe_)
+    logf(log_, LogLevel::Warn,
+         "loop: a quiet pass took %u ms with the link up (nothing streaming; its watchdog stops him after "
+         "500 ms): %u ms of it in %s; %u such passes since the start",
+         (unsigned)(watch_.total_us() / 1000u), (unsigned)(watch_.worst_us() / 1000u), watch_.worst(),
+         (unsigned)watch_.long_passes());
+  else
+    logf(log_, LogLevel::Warn,
+         "loop: a pass took %u ms with the link up (the board plays 60 ms ahead, its watchdog stops him after "
+         "500 ms): %u ms of it in %s; %u such passes since the start",
+         (unsigned)(watch_.total_us() / 1000u), (unsigned)(watch_.worst_us() / 1000u), watch_.worst(),
+         (unsigned)watch_.long_passes());
 }
 
 // ---- low battery ----------------------------------------------------------------------------
@@ -713,10 +721,10 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
     case 7: {
       const record::FlightStore& f = recorder_.flight();
       format(out, n, "record: ram_used=%u ram_capacity=%u blocks=%u dropped_blocks=%u records=%u heartbeats=%u "
-                     "runs=%u loop_max_us=%u period_max_us=%u",
+                     "runs=%u loop_max_us=%u period_max_us=%u long_passes=%u quiet_stalls=%u",
              (unsigned)f.used_bytes(), (unsigned)f.capacity(), (unsigned)f.blocks(), (unsigned)f.dropped_blocks(),
              (unsigned)f.records(), (unsigned)f.skipped(), (unsigned)recorder_.runs_total(), (unsigned)m.loop_max_us,
-             (unsigned)m.loop_period_max_us);
+             (unsigned)m.loop_period_max_us, (unsigned)watch_.long_passes(), (unsigned)watch_.quiet_stalls());
       return;
     }
     case 8: {
@@ -728,11 +736,16 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       mem_zero(&st, sizeof st);
       saver_->fill_status(st);
       static const char* const kState[] = {"none", "off", "idle", "saving", "backoff", "failed"};
+      char slowest[40];  // the slowest card call's name, one token
+      uint32_t k = 0;
+      for (const char* c = saver_->write_max_what(); *c != 0 && k + 1 < sizeof slowest; c++) slowest[k++] = *c == ' ' ? '_' : *c;
+      slowest[k] = 0;
       format(out, n, "card: state=%s save_on=%u boot=%u saved_seq=%u unsaved=%u bytes=%u files=%u writes=%u "
-                     "write_max_us=%u slow=%u errors=%u",
+                     "write_max_us=%u write_max_what=%s slow=%u errors=%u",
              st.card_state < 6 ? kState[st.card_state] : "?", (unsigned)st.save_on, (unsigned)saver_->boot(),
              (unsigned)st.saved_seq, (unsigned)st.unsaved_bytes, (unsigned)st.card_bytes, (unsigned)st.card_files,
-             (unsigned)st.writes, (unsigned)st.write_max_us, (unsigned)st.slow_writes, (unsigned)st.card_errors);
+             (unsigned)st.writes, (unsigned)st.write_max_us, k != 0 ? slowest : "-", (unsigned)st.slow_writes,
+             (unsigned)st.card_errors);
       return;
     }
     case 9:

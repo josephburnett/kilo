@@ -5,6 +5,7 @@
 // retries. Cases follow kilo/link/serial_link.py's behaviour.
 #include <string>
 #include "link/serial_link.h"
+#include "link/uart_errors.h"
 #include "tests/check.h"
 #include "tests/fakes.h"
 #include "util/mem.h"
@@ -466,7 +467,33 @@ void test_hello_lost_asked_again() {
 
 }  // namespace
 
+// The UART's error accounting (link/uart_errors.h, the Pi's Pl011Serial): kinds counted, an overrun split
+// into the ring's (the read found it full) and the FIFO's (any other), the ring's peak per period, and
+// "grew" once per period for the line-errors report.
+void test_uart_errors() {
+  UartErrors e;
+  const uint32_t cap = 2048;
+  e.read(5, 40, cap);
+  CHECK(e.total() == 0 && !e.grew() && e.fill_peak == 40);
+  e.read(-2, 60, cap);  // an overrun with room in the ring: the FIFO's (the interrupt came late)
+  e.read(12, 0, cap);   // the data read again
+  CHECK(e.overruns() == 1 && e.fifo_overruns() == 1 && e.ring_full == 0);
+  e.read(-2, cap - 1, cap);  // the ring full: the loop read too late
+  CHECK(e.overruns() == 2 && e.ring_full == 1 && e.fifo_overruns() == 1);
+  e.read(-1, 3, cap);  // a break
+  e.read(-3, 3, cap);  // framing
+  e.read(-4, 3, cap);  // parity
+  e.read(-9, 3, cap);  // unknown: other
+  CHECK(e.kind[UartErrors::kBreak] == 1 && e.kind[UartErrors::kFraming] == 1 && e.kind[UartErrors::kParity] == 1 &&
+        e.kind[UartErrors::kOther] == 1 && e.total() == 6);
+  CHECK(e.grew() && !e.grew());  // reported once
+  CHECK(e.take_peak() == cap - 1 && e.take_peak() == 0 && e.fill_max == cap - 1);
+  e.read(0, 100, cap);
+  CHECK(!e.grew() && e.take_peak() == 100);
+}
+
 int main() {
+  test_uart_errors();
   test_hello_good();
   test_hello_wrong_major();
   test_decode_errors();

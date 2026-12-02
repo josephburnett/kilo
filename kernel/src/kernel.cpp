@@ -29,6 +29,8 @@
 //   link.connect() again once a second if the Serial failed
 //   a planner bench step: once, after the first laptop client
 //   Circle's log events into the ring
+//   the screen's gate: shut while the body link is up (CScreenHold), else
+//                      one held line onto the screen
 //   the stats lines once a second, the ACT LED
 //   a laptop's REBOOT, or a kernel update installed: 200 ms on (the
 //                      answer leaves, REST goes out), then Run() returns
@@ -39,9 +41,10 @@
 //                      sleep.h) LightSleep(10 ms) instead: the other tasks'
 //                      turns and wfi between them
 //
-// Logs go into the Mind's RAM ring, which `kilo log --host` reads, and to
-// the HDMI screen if the firmware gives us a frame buffer, else nowhere
-// (Kilo has no monitor). The LED:
+// Logs go into the Mind's RAM ring, which `kilo log --host` reads (and the
+// card's log, when saving is on), and to the HDMI screen if the firmware
+// gives us a frame buffer, else nowhere (Kilo has no monitor): the
+// screen only while the body link is down (CScreenHold, seams.h). The LED:
 //
 //   steady on      starting up
 //   0.5 Hz blink   no body: no HELLO yet, or no TELEMETRY for 300 ms
@@ -136,6 +139,7 @@ void CLinkWatch::on_telemetry (const kilo_telemetry_t &rTelemetry)
 
 CKernel::CKernel (void)
 :	m_Screen (m_Options.GetWidth (), m_Options.GetHeight ()),
+	m_ScreenHold (&m_Null),
 	m_Timer (&m_Interrupt),
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer),	// no plug-and-play: one scan
@@ -173,13 +177,14 @@ CKernel::CKernel (void)
 
 boolean CKernel::Initialize (void)
 {
-	CDevice *pLog = &m_Null;
+	// CLogger writes through the screen's gate (open until the body link
+	// is up: GateScreen).
 	if (m_Screen.Initialize ())
 	{
-		pLog = &m_Screen;
+		m_ScreenHold.SetScreen (&m_Screen);
 	}
 
-	if (   !m_Logger.Initialize (pLog)
+	if (   !m_Logger.Initialize (&m_ScreenHold)
 	    || !m_Interrupt.Initialize ()
 	    || !m_Timer.Initialize ())
 	{
@@ -357,12 +362,12 @@ TShutdownMode CKernel::Run (void)
 	uint64_t nRebootAt = 0;			// 0: no REBOOT asked
 	unsigned nLastPass = CTimer::GetClockTicks ();
 
-	// From here only warnings and errors reach the screen. A line on the
-	// screen holds interrupts off for milliseconds (CScreenDevice's lock,
-	// more when it scrolls), longer than the PL011's 16-byte FIFO lasts at
-	// 250000 baud (0.64 ms): on the Pi the stats lines cost one overrun,
-	// one lost frame, every second (docs/fast-boot-first-boot-results.md).
-	// The ring keeps every line for `kilo log --host`.
+	// From here only warnings and errors go towards the screen, and only
+	// while the body link is down (GateScreen): a line on the screen costs
+	// a PL011 overrun when the body is talking (the stats lines, one a
+	// second, docs/fast-boot-first-boot-results.md; on boot 20 a warning,
+	// which made the next second's line-errors warning: a loop). The ring
+	// keeps every line for `kilo log --host`.
 	m_CircleLog.set_min (LogLevel::Warn);
 
 	for (;;)
@@ -447,6 +452,7 @@ TShutdownMode CKernel::Run (void)
 		}
 
 		DrainCircleLog ();
+		GateScreen (nNow);
 
 		if (nNow >= nNextStats)
 		{
@@ -622,27 +628,44 @@ void CKernel::LogStats (void)
 	const LinkStats &s = m_pMind->link ().stats ();
 	const BodyState &b = m_pMind->link ().state ();
 	Log &Status = m_pMind->log ().status ();	// in the RAM log only while a laptop reads it
+	// the RX ring's fullest at a read this second: how near the loop came to losing bytes
+	unsigned nPeak = m_pPl011 != 0 ? U (m_pPl011->m_Errors.take_peak ()) : 0;
 	logf (Status, LogLevel::Info,
 	      "link %s: telemetry %u/s (total %u) rx %u frames, tx %u (%u heartbeats) "
-	      "decode errors %u (crc %u cobs %u overflow %u) tx deferred %u short %u",
+	      "decode errors %u (crc %u cobs %u overflow %u) tx deferred %u short %u; RX ring peak %u B",
 	      m_pSerialName, m_Watch.m_nTelemetry, U (b.telemetry_count), U (s.frames_rx),
 	      U (s.frames_tx), U (s.heartbeats), U (s.decode_error_total ()),
 	      U (s.decode_errors[KILO_FRAME_BAD_CRC]), U (s.decode_errors[KILO_FRAME_BAD_COBS]),
-	      U (s.decode_errors[KILO_FRAME_OVERFLOW]), U (s.tx_deferred), U (s.tx_short));
+	      U (s.decode_errors[KILO_FRAME_OVERFLOW]), U (s.tx_deferred), U (s.tx_short), nPeak);
 	if (m_pPl011 != 0)
 	{
-		const unsigned *e = m_pPl011->m_nLineErrors;
-		unsigned nErrors = e[1] + e[2] + e[3] + e[4] + e[0] + m_pPl011->m_nDrainTimeouts;
-		if (nErrors != 0)
+		// The line errors, a warning when they grew this second (into the
+		// ring and the card's log: the screen is shut while the link is up,
+		// so the report cannot cost an overrun of its own). Overruns split:
+		// the FIFO's (the interrupt came too late) and the RX ring's (the
+		// loop read too late); the ring's fullest since the start.
+		UartErrors &e = m_pPl011->m_Errors;
+		static unsigned s_nDrains = 0;
+		boolean bGrew = e.grew () || m_pPl011->m_nDrainTimeouts != s_nDrains;
+		s_nDrains = m_pPl011->m_nDrainTimeouts;
+		if (e.total () + m_pPl011->m_nDrainTimeouts != 0)
 		{
-			// A warning (the screen, Run()) only when the count grew: a
-			// line on the screen can itself cost an overrun.
-			static unsigned s_nLast = 0;
-			LogLevel Level = nErrors != s_nLast ? LogLevel::Warn : LogLevel::Info;
-			s_nLast = nErrors;
-			logf (Status, Level, "PL011 line errors: break %u overrun %u framing %u parity %u; "
-			      "baud switches with bytes still queued %u", e[1], e[2], e[3], e[4], m_pPl011->m_nDrainTimeouts);
+			logf (Status, bGrew ? LogLevel::Warn : LogLevel::Info,
+			      "PL011 line errors: break %u overrun %u (FIFO %u, RX ring full %u) framing %u parity %u "
+			      "other %u; baud switches with bytes still queued %u; RX ring at most %u of %u bytes",
+			      U (e.kind[UartErrors::kBreak]), U (e.overruns ()), U (e.fifo_overruns ()), U (e.ring_full),
+			      U (e.kind[UartErrors::kFraming]), U (e.kind[UartErrors::kParity]),
+			      U (e.kind[UartErrors::kOther]), m_pPl011->m_nDrainTimeouts, U (e.fill_max),
+			      Pl011Serial::RxRingBytes - 1);
 		}
+	}
+	static unsigned s_nHeld = 0;
+	if (m_ScreenHold.Held () != s_nHeld)
+	{
+		s_nHeld = m_ScreenHold.Held ();
+		logf (Status, LogLevel::Info, "screen: %u lines held while the body link was up, %u of them dropped "
+		      "(no room); the gate %s", m_ScreenHold.Held (), m_ScreenHold.Dropped (),
+		      m_ScreenHold.IsOpen () ? "open" : "shut");
 	}
 	if (b.has_telemetry)
 	{
@@ -687,6 +710,21 @@ void CKernel::LogStats (void)
 	m_Period.Reset ();
 	m_Work.Reset ();
 	m_MindPoll.Reset ();
+}
+
+// The screen's gate (CScreenHold, seams.h): shut while anything talks on
+// the UART (the body alive: TELEMETRY within BodyLostUs; the flasher; the
+// raw bridge), so no line reaches the screen then; open otherwise, and then
+// one held line a pass goes out. A line costs at most a lost byte of a
+// silent link, which the link asks again for (HELLO_REQ).
+void CKernel::GateScreen (uint64_t nNowUs)
+{
+	const BodyState &b = m_pMind->link ().state ();
+	boolean bQuiet =    !b.alive (nNowUs, BodyLostUs)
+			 && !m_pFlasher->busy ()
+			 && !m_pMind->host ().link_paused ();
+	m_ScreenHold.SetOpen (bQuiet);
+	m_ScreenHold.Release ();
 }
 
 void CKernel::UpdateLED (uint64_t nNowUs)

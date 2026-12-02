@@ -12,12 +12,14 @@
 // Boot numbers: one more than the highest on the card, found when the card
 // is first read (the scan); until then blocks carry boot 0.
 //
-// The card stalls the loop while it works (the SD driver busy-waits), and
-// its write times on Kilo's card are not known, so:
+// The card stalls the loop while it works (the SD driver busy-waits; on
+// boot 20 29-34 ms a call after a run save, 95.6 ms the slowest: the card's
+// own time, which no smaller write would cut), so:
 // - nothing touches the card unless poll() is told it is safe (the Mind: no
-//   walk or trick, nothing moving, no update or flash, quiet for a moment);
+//   walk or trick, nothing moving, no update or flash, quiet for a moment):
+//   a quiet pass, where a stall eats no POSE look-ahead (util/pass_watch.h);
 // - one card call a pass, writes of at most KILO_HOST_RECORD_WRITE_CHUNK;
-// - every call is timed: the slowest is kept, and one slower than
+// - every call is timed: the slowest is kept with its name, and one slower than
 //   KILO_HOST_RECORD_SLOW_WRITE_MS is a warning and a back-off (30 s,
 //   doubling to 10 min); five failures in a row stop saving (FAILED);
 // - saving is off unless the build or the card's SAVE_ON says on; the
@@ -129,6 +131,7 @@ class Saver {
   // Saves that put a run's end on the card (its post-roll included): the eyes' long white flash.
   uint32_t run_saves() const { return run_saves_; }
   uint32_t write_max_us() const { return write_max_us_; }
+  const char* write_max_what() const { return write_max_what_; }  // that card call ("" before the first)
   uint32_t slow_writes() const { return slow_; }
   uint32_t errors() const { return errors_; }
   uint64_t card_bytes() const { return card_bytes_; }
@@ -186,6 +189,7 @@ class Saver {
   uint64_t backoff_us_ = 0;
   uint32_t failures_ = 0;
   uint32_t writes_ = 0, write_max_us_ = 0, slow_ = 0, errors_ = 0;
+  const char* write_max_what_ = "";
   uint32_t run_saves_ = 0;
   bool file_open_ = false;
   bool safe_ = false;          // the last poll()'s: reads wait for it too
