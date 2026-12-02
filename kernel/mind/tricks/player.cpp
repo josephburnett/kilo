@@ -93,8 +93,7 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
 // The next key is held back while the gate before its frame is closed. A gate opens when its condition
 // holds (kGateRollPast: as soon as it did, even before its frame's pose was reached), when he stalled, or
 // max_ticks after its frame's last key; the keys after it then move by the wait.
-bool TrickPlayer::gate_blocks(const TrickKey& k, int64_t cur, uint64_t now) {
-  (void)now;
+bool TrickPlayer::gate_blocks(const TrickKey& k, int64_t cur) {
   const Trick& t = *trick_;
   if (gate_ >= t.n_gates || t.gates == nullptr || k.frame <= t.gates[gate_].frame) return false;
   const TrickGate& g = t.gates[gate_];
@@ -291,7 +290,7 @@ void TrickPlayer::poll() {
     if (st.has_telemetry) gate_feed(st.telemetry);
   }
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
-    if (sent_ != 0 && gate_blocks(key_, cur, now)) break;
+    if (sent_ != 0 && gate_blocks(key_, cur)) break;
     if (!send_key(key_)) return fail("POSE could not be sent");
     have_key_ = seq_.next(&key_);
     all_sent_ = !have_key_;

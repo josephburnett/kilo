@@ -17,7 +17,8 @@
 // The pop is rc's three poses, made here from the body model each time, with
 // that knife edge closed by the IMU:
 //   1. WIND (rc's first pose): the legs to the standing angles, the throwing
-//      side's legs cocked back by `windup`, its hind knee folded, the head
+//      side's legs drawn the other way by `windup` (the front one back, the
+//      hind one forward: a longer throw), its hind knee folded, the head
 //      tucked and turned a little away from the throwing side. From a side
 //      this rolls him onto his back (3 of 3 recorded). The player then waits
 //      until he is still (gate kGateStill) before the throw.
@@ -40,11 +41,14 @@
 // Checked here, each build: every angle inside the joint limits and the
 // pulse window of Kilo's calibration (engine/rest.h applied()); the head
 // clear of the front legs (the head's outline in [model.head], ESTIMATES,
-// turned by the pan both ways a positive pan may turn it); the throw no
-// faster than the safety slew. The dynamics (the roll, the servo loads) are
+// turned the way its pan_sign says, both ways when it is 0: then the turn
+// comes down to what clears); the throw no faster than the safety slew. The dynamics (the roll, the servo loads) are
 // judged on the laptop (mind/kilo/intent/pop.py, docs/righting-results.md).
-// Behind KILO_RIGHTING: B1 only. Any key, the guard or a fall of the
-// player's own stops it: the stop goes to STAND over kPopStopTicks.
+// Behind KILO_RIGHTING: B1 only. What stops any trick stops it (the trick
+// player's stop: STAND over kPopStopTicks, then the body's fall reflex lays
+// him down): any key but B1, a laptop client taking the body, a posture
+// someone else asks for without intents; the body's joint limits and
+// safety slew apply to every pose, and SET_POSTURE LIMP still ends it.
 #ifndef KILO_MIND_ENGINE_POP_H
 #define KILO_MIND_ENGINE_POP_H
 #include <stdint.h>

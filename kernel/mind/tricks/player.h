@@ -166,7 +166,7 @@ class TrickPlayer {
 
   GuardWatch watch_;
   // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
-  bool gate_blocks(const TrickKey& k, int64_t cur, uint64_t now);
+  bool gate_blocks(const TrickKey& k, int64_t cur);
   void gate_feed(const kilo_telemetry_t& t);
   uint8_t gate_ = 0;         // the next gate
   int64_t shift_ = 0;        // ticks the keys after the gates opened late are pushed back

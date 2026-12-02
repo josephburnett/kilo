@@ -64,8 +64,9 @@ All from the body model each time it is asked; "over his right side" here,
 mirrored for the left.
 
 1. **Wind-up** (rc's first pose, 0.2 seconds, then held 0.6): legs to the
-   standing angles, the right legs cocked further back (more for a bigger
-   wind-up), the right hind knee folded, the head tucked and turned 30
+   standing angles, the right legs drawn the other way first (front leg
+   back, hind leg forward: more for a bigger wind-up, a longer throw), the
+   right hind knee folded, the head tucked and turned 30
    degrees to his left. From a side this rolls him onto his back, as rc
    did. Then the mind waits until he lies still (at most half a second
    more).

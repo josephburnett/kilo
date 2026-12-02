@@ -113,7 +113,8 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal) {
   auto reach = [&](Joints* j) {
     for (int k = 0; k < kJoints; k++) j->a[k] = (real)round_i(applied(m, Servos::Reseated, k, j->a[k]));
   };
-  // 1. wind: standing angles, the throwing (right) side cocked back, its hind knee folded, the head tucked
+  // 1. wind: standing angles, the throwing (right) side's legs drawn the other way (front back, hind forward),
+  //    its hind knee folded, the head tucked
   Joints wind = stand;
   wind.a[kPan] = kPopPanWind;
   wind.a[kTilt] = kPopTiltWind;
@@ -138,8 +139,8 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal) {
   cat.a[kTilt] = kPopTiltCatch;
   cat.a[kTailJ] = 0;
   reach(&cat);
-  // the head clear of the front legs in every pose and on the way between them, either way the pan may turn:
-  // where it is not, the pan comes down until it is (rc's turn is kept only when it is safe both ways)
+  // the head clear of the front legs in every pose and on the way between them, the way [model.head] says a
+  // positive pan looks (either way when it does not say): where it is not, the pan comes down until it is
   Joints* poses[3] = {&wind, &thr, &cat};
   head_clear_ = (real)1e9;
   for (int i = 0; i < 3; i++) {

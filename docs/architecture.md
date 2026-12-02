@@ -1720,7 +1720,9 @@ the servos follow (`servo_lag_ms`, `servo_tau_ms`); Kilo's servo zeros
 and how the body turns an angle into a servo pulse, which decides the
 angles a joint really reaches (`[model.servo]`), his tail (`[model.tail]`),
 the outline of his frame (what he sits and lies on: the haunches, the belly)
-(`[model.outline]`), the frame's inertia, where the distance sensor sits,
+(`[model.outline]`), the head's size and which way it turns (`[model.head]`:
+estimates, the turn inferred from the recorded get-ups), the frame's inertia,
+where the distance sensor sits,
 how far the body goes for the feet's push (`[model.travel]`, 1 until it is
 measured against a wall: `docs/wall-walk.md`); and
 `[model.correction]`: the corrections a self-measurement finds (centre of
