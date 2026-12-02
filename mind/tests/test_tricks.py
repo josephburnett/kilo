@@ -326,3 +326,12 @@ def test_packed_header_layout():
               repeats=4, balance=True, fall_ok=True, end_posture=Posture.SIT, expected_roll=-3, expected_pitch=5)
     assert t.begin(7).pack() == bytes([7, 3, 1, 2, 4, 0x07, 0xFF, 3, int(Posture.SIT), 0xFD, 5])
     assert TrickFlags.BALANCE | TrickFlags.FALL_OK == t.flags == 3
+
+
+def test_engine_skills_match_the_mind():
+    """library.ENGINE_SKILLS is the mind's table (kernel/mind/engine/skill_table.cpp), name and token, in order."""
+    import re
+    src = (Path(__file__).resolve().parents[2] / "kernel/mind/engine/skill_table.cpp").read_text()
+    rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]*", original::\w+\}', src)
+    assert rows == list(library.ENGINE_SKILLS.items())
+    assert all(t in legacy.parse_file() for t in library.ENGINE_SKILLS.values())

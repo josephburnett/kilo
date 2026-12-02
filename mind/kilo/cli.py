@@ -48,9 +48,9 @@ from kilo.protocol import kilo_protocol as P
 EXIT_USAGE = 2
 
 # The original firmware's tricks the mind plays (kernel/mind/engine/skill_table.cpp, docs/tricks.md): kilo trick NAME.
-TRICK_NAMES = ("angry", "boxing", "cheers", "check_around", "come_here", "dig", "high_five", "good_boy", "handstand",
-               "hug", "hi", "handshake", "hands_up", "kick", "nod", "play_dead", "push_up", "scratch", "sniff",
-               "table", "wave_head", "butt_up")
+from kilo.tricks.library import ENGINE_SKILLS  # noqa: E402
+
+TRICK_NAMES = tuple(ENGINE_SKILLS)
 
 
 # ---- argument parsing -------------------------------------------------------------
