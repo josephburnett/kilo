@@ -2774,6 +2774,10 @@ MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
 MODEL_TRAVEL_WALK_GROUND_FRAC = 1.0
 MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
+MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
+MODEL_TRAVEL_WALK_STEER_TRIM = 0.0
+MODEL_TRAVEL_TROT_STEER_TRIM = 0.0
+MODEL_TRAVEL_CRAWL_STEER_TRIM = 0.0
 MODEL_VIEW_TROT_COM_X_MM = 3.5
 MODEL_VIEW_TROT_COM_H_MM = 79.0
 MODEL_VIEW_TROT_EXTRA_MS = 120.0
@@ -2838,6 +2842,10 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'assumed, not measured (kilo log wall)'),
     'travel.trot_ground_frac': ('the trot: the same', '', 'assumed, not measured (kilo log wall)'),
     'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed, not measured (kilo log wall)'),
+    'travel.steer_turn_frac': ('a steer turns him this share of what it would turn two wheels his feet apart', '', "the walk's steering on boots 16 and 18"),
+    'travel.walk_steer_trim': ("the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", '', 'not measured with the hold yet'),
+    'travel.trot_steer_trim': ('the trot: the same', '', 'not measured with the hold yet'),
+    'travel.crawl_steer_trim': ('the crawl: the same', '', 'not measured with the hold yet'),
     'views.trot': ("the trot's own fit of how he rocks on a diagonal", '', 'floor recordings of 2026-11-15..17'),
     'views.tricks_rigid': ("the rear-up's first, rigid fit, before the right hind shoulder was re-seated", '', 'the two falls of 2026-11-17'),
 }

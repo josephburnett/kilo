@@ -63,6 +63,7 @@ struct Rig : LinkListener {
   bool enter_gait = true;  // the body starts the stream on the first POSE
   bool alive = true;       // the mind's loop stamps its liveness
   uint64_t body_t0 = 0;    // the clock at body tick 0
+  int16_t rate_yaw = 0;    // what the gyro reads about the up axis (a16, + left)
   std::vector<kilo_pose_t> feet;
   std::vector<Sent> other;
 
@@ -88,7 +89,14 @@ struct Rig : LinkListener {
     if (walker_too) walker.poll();
     collect();
   }
-  void telemetry() { serial.feed_telemetry(body_seq++, tick++, epoch, mode); }
+  void telemetry() {
+    kilo_telemetry_t t = {};
+    t.tick = tick++;
+    t.mode = mode;
+    t.epoch = epoch;
+    t.rate_yaw = rate_yaw;
+    serial.feed_frame(KILO_MSG_TELEMETRY, body_seq++, &t, sizeof t);
+  }
   void event(uint8_t code, int16_t arg) { serial.feed_event(body_seq++, code, arg, epoch); }
   // Time passes in 4 ms steps; the body sends TELEMETRY 1 ms after each of its ticks.
   void run_ms(uint32_t ms, bool walker_too = true) {
@@ -323,6 +331,67 @@ void test_refusals() {
          s.walker.ended() ? s.walker.ended() : "(null)");
 }
 
+// The heading hold (engine/heading.h): the gyro's offset learned standing, then a turn to the left
+// read while walking bends the strides right; a steer asked stops the hold, the learned trim stays;
+// the walk's end logs it and the next walk in the gait starts from it.
+void test_heading_hold() {
+  Rig r;
+  r.up();
+  r.rate_yaw = -8;  // -0.5 deg/s standing still: the offset
+  r.run_ms(5000);
+  CHECKF(r.walker.gyro_bias().known() && std::fabs(r.walker.gyro_bias().bias() + 0.5) < 0.02, "offset %.3f",
+         (double)r.walker.gyro_bias().bias());
+  WalkGoal g;
+  g.gait = find_gait("walk");
+  g.speed_mm_s = 58;
+  r.walk(g);
+  CHECK(r.walker.learned_trim(*g.gait) == 0);
+  r.rate_yaw = (int16_t)((3.0 - 0.5) * 16);  // walking: 3 deg/s to the left
+  r.run_ms(3000);
+  const HeadingHold& h = r.walker.heading();
+  CHECKF(h.holding() && h.heading() > 7 && h.heading() < 10, "heading %.2f", (double)h.heading());
+  CHECKF(r.walker.solver().trim() < -0.1 && r.walker.solver().trim() == h.trim(), "trim %.3f",
+         (double)r.walker.solver().trim());
+  CHECK(h.learned() < -0.02 && h.trim() >= -kTrimMax);
+  const real* s = r.walker.solver().strides();
+  CHECKF(s[0] > s[1] + 3, "strides left %.1f right %.1f", (double)s[0], (double)s[1]);  // bent right
+  // a steer asked: no hold, the heading he has is the one held after; the learned trim stays on
+  real learned = h.learned();
+  g.steer = (real)0.25;
+  CHECK(r.walker.start(g) == nullptr);
+  r.run_ms(400);
+  CHECKF(!h.holding() && h.trim() == h.learned() && r.walker.solver().trim() == h.learned() &&
+             std::fabs(h.learned() - learned) < 0.01,
+         "holding %d trim %.4f learned %.4f then %.4f", (int)h.holding(), (double)h.trim(), (double)learned,
+         (double)h.learned());
+  g.steer = 0;
+  CHECK(r.walker.start(g) == nullptr);
+  r.rate_yaw = -8;  // straight again (only the offset)
+  r.run_ms(200);
+  CHECKF(h.holding() && std::fabs(h.error()) < 0.5, "error %.2f", (double)h.error());
+  r.walker.abort("test", true);
+  CHECK(r.log.has("walk heading: walk turned") && r.log.has("(model 0.00)"));
+  CHECKF(std::fabs(r.walker.learned_trim(*g.gait) - h.learned()) < 1e-6 && r.walker.learned_trim(*g.gait) < -0.02,
+         "learned %.3f", (double)r.walker.learned_trim(*g.gait));
+  CHECK(r.walker.learned_trim(*find_gait("trot")) == 0);  // each gait its own
+  // the next walk in the gait starts from it
+  learned = r.walker.learned_trim(*g.gait);
+  r.mode = KILO_MODE_IDLE;
+  r.run_ms(100);
+  const Sent* back = r.last_of(KILO_MSG_SET_STREAM);  // the telemetry rate put back: ACK it
+  CHECK(back != nullptr);
+  if (back != nullptr) {
+    kilo_ack_t a = {back->seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK};
+    r.serial.feed_frame(KILO_MSG_ACK, r.body_seq++, &a, sizeof a);
+  }
+  r.run_ms(100);
+  r.other.clear();
+  r.walk(g);
+  r.run_ms(100);
+  CHECKF(std::fabs(r.walker.solver().trim() - learned) < 0.05, "trim %.3f, learned %.3f",
+         (double)r.walker.solver().trim(), (double)learned);
+}
+
 }  // namespace
 
 int main() {
@@ -340,5 +409,6 @@ int main() {
   test_balance_off_for_the_walk_and_restored();
   test_changes_while_walking_and_a_start_during_the_stop();
   test_refusals();
+  test_heading_hold();
   return report("walker");
 }

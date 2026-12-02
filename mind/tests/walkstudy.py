@@ -106,6 +106,7 @@ def drift(paths) -> None:
     from kilo.logs import flight
     from kilo.logs import walkrec as W
     seen = set()
+    held = []  # the heading hold's end of walk (mark "heading", kernel/mind/engine/heading.h)
     print("| recording | gait | direction | speed | steer | seconds | heading change | °/s |")
     print("|---|---|---|---|---|---|---|---|")
     for path in paths:
@@ -122,6 +123,9 @@ def drift(paths) -> None:
             if run.kind != "walk":
                 continue
             w = flight.walk_of(s, run)
+            hm = w.mark("heading")
+            if hm is not None and (os.path.basename(path), hm.fields.get("learned")) not in held:
+                held.append((os.path.basename(path), hm.fields.get("learned"), hm.fields))
             segs = [(int(m.fields["tick"]), m.fields.get("pattern"), m.fields.get("dir"), m.fields.get("speed"),
                      m.fields.get("steer", "0"), m.fields.get("pending")) for m in w.marks if m.word in ("stream", "timing")]
             segs += [(int(m.fields["tick"]), None, None, None, None, None) for m in w.marks if m.word == "stop"]
@@ -143,6 +147,14 @@ def drift(paths) -> None:
                 T = len(ks) * 0.02
                 print(f"| {os.path.basename(path)} | {sg[1]} | {sg[2]} | {float(sg[3]):.1f} | {sg[4]} | {T:.1f} "
                       f"| {yaw:+.1f}° | {yaw / T:+.2f} |")
+    if held:
+        print("\nthe heading hold at each walk's end (learned: the steer that walks him straight, "
+              "[model.travel] *_steer_trim):")
+        for name, _, f in held:
+            print(f"  {name}: {f.get('gait')} learned {f.get('learned')} trim {f.get('trim')}, turned "
+                  f"{f.get('turned_deg')}° in {f.get('held_s')} s held, then {f.get('settled_dps', '-')} °/s; "
+                  f"gyro offset {f.get('gyro_offset_dps')} (known {f.get('offset_known')}), "
+                  f"at bound {f.get('at_bound')}")
 
 
 def main(argv=None) -> int:

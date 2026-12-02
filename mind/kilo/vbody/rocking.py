@@ -76,7 +76,7 @@ class RockingPhysics(Physics):
 
     def _step_split(self) -> None:
         from kilo.vbody.physics import SUBSTEPS, TICK_S
-        p0, r0 = self.pitch, self.roll
+        p0, r0, h0 = self.pitch, self.roll, self.heading
         dt = TICK_S / SUBSTEPS
         a_s = self._alphas(dt)
         a_w = self._alphas(dt, self.swing_tau_ms)
@@ -94,6 +94,7 @@ class RockingPhysics(Physics):
             if self.fallen:
                 break
         self.rates = ((self.pitch - p0) / TICK_S, (self.roll - r0) / TICK_S)
+        self.yaw_rate = (self.heading - h0) / TICK_S
         self.max_tilt = max(self.max_tilt, abs(self.pitch), abs(self.roll))
 
     def _substep(self, dt: float) -> None:
