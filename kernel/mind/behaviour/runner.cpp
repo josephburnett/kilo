@@ -122,7 +122,7 @@ const TickRecord& Runner::step() {
     was_paused_ = paused;
     lib_.root().halt();  // pause: stop what runs; resume: start afresh
     ctx_.data.forget_goals();
-    logf(log_, LogLevel::Info, "behaviour: %s", paused ? "paused (a laptop client holds the body)" : "resumed");
+    logf(log_, LogLevel::Info, "behaviour: %s", paused ? "paused (a laptop client or an asked trick has the body)" : "resumed");
     logged_choice_ = -2;
   }
   ctx_.state = snap;

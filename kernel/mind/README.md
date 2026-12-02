@@ -643,25 +643,35 @@ move, he does one of the original Nybble's tricks:
   same trick twice in a row.
 - How fast: `trick_speed: 0.75`, three quarters of the original's pace (a first,
   careful setting; 1.0 is the original's).
-- A5 while the random mode runs (however it started): one trick at random at
-  once. If a small move or another trick is playing, the new one waits for it to
-  end (it is not cut short); one waits at most, so a press while one is already
-  waiting is refused (the log says so). If he is napping or busy with another
-  behaviour, it waits up to 10 s for him to sit or stand, then is dropped.
+- A5 while the random mode runs (however it started): one trick per press
+  (the owner, 2026-12-01), each a different one from the trick before it.
+  - Sitting or standing with nothing playing: at once.
+  - A small move, a trick or a posture change playing: right after it (nothing
+    is cut short).
+  - Napping, greeting or startled: the random mode pauses, he sits up (or,
+    standing, stays up) by the engine's move, does the trick, and the random
+    mode goes on where it was (a nap: he lies down again).
+  - At most one trick under way (playing, or being got up for) and one next:
+    a press beyond that is refused (the log says so, the eyes show it).
+  - Never over a safety choice (fallen, low battery): the trick waits up to
+    10 s for him to sit or stand, then is dropped (the log says so).
 - B6, A7 and C7 stop a trick as they stop the random mode. For the rest of the
   mind a trick is a trick: he is quiet during it, and the distance guard waits
   for its end (6 s at the longest, wash_face) before it acts.
 
-To try it on Kilo (nothing here has been tried on the robot; the model checks
-are a rigid, slow-motion model without inertia):
+To try it on Kilo (the trick-per-press rule is tried only on the laptop's
+scripted body; the tricks themselves played on the floor in boot 19,
+docs/movement-engine-results.md "Boot 19"):
 
 1. Put Kilo on the floor, away from edges, and press **A5**. He sits and looks
    around, shifting now and then.
 2. Wait. Within about a minute he does one of the tricks above, then goes on
    with the small moves.
 3. Press **A5** again: he does a trick at once (or right after the move he is
-   in). Press it again for another.
-4. **B6** stops it all and he stands.
+   in). Press it again during that trick: one more follows it.
+4. When he lies down for a nap, press **A5**: he sits up and does a trick,
+   then lies down again.
+5. **B6** stops it all and he stands.
 
 ## Remote
 

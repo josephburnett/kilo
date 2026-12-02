@@ -177,6 +177,7 @@ struct Rig : MindRig {
   int last_posture = -1;    // the SET_POSTURE code last seen (the goal is refreshed at 5 Hz: only a change moves him)
 
   explicit Rig(bool intent) : MindRig(cfg(intent)) {}
+  explicit Rig(const MindConfig& c) : MindRig(c) {}
   static MindConfig cfg(bool intent) {
     MindConfig c = remote_cfg();
     c.intent = intent;
@@ -493,6 +494,67 @@ void test_dropped_by_another_trick() {
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
 }
 
+// The random mode's A5 (behaviour/alive.h; the owner, 2026-12-01: one trick per press, every press),
+// intents on as on Kilo, with a personality that always naps: A5 starts the runner and he lies down;
+// a press while that move plays is kept, not dropped; napping, the asked trick gets him up (the tree
+// paused, SITTING by the engine's move) and plays; a press while he gets up is the next one, a third
+// is refused; each unlike the one before; once they are done the tree naps again (RESTING).
+void test_random_mode_trick_per_press() {
+  static behaviour::Personality napper = behaviour::kPersonality;
+  napper.n_weights[behaviour::kNap] = 1;
+  napper.weights[behaviour::kNap][0] = {1, {behaviour::kBase, 0, 0}, 10.0};
+  napper.alive_trick_every_s = 0;  // no occasional tricks: only the asked ones
+  MindConfig c = Rig::cfg(true);
+  c.personality = &napper;
+  c.seed = 3;
+  Rig r(c);
+  r.start();
+  r.put(KILO_POSTURE_STAND, "stand");
+  const uint16_t A5 = 0xE0;
+  r.key(A5, 300);  // the runner: the tree naps, he lies down by the engine's move
+  CHECKF(r.mind.behaviour_active() && r.mind.intent().active() && r.mind.intent().goal() == State::Resting,
+         "behaviour %d intent %d", r.mind.behaviour_active(), r.mind.intent().active());
+  r.key(A5, 100);  // while that move plays: kept
+  CHECK(r.mind.alive().trick_waiting() && !r.mind.remote().last_failed());
+  // he lies down, then the asked trick gets him up: sitting, the trick
+  uint32_t before = r.mind.alive().tricks_played();
+  double t0 = (double)r.body.clock.t / 1e6;
+  bool lay = false;
+  for (int i = 0; i < 12000 / 4 && r.mind.alive().tricks_played() == before; i++) {
+    r.pass();
+    if (r.state() == State::Resting) lay = true;
+  }
+  std::printf("intent: A5 while he lies down for a nap: %s %.1f s later\n", r.mind.alive().last_trick(),
+              (double)r.body.clock.t / 1e6 - t0);
+  CHECKF(lay && r.mind.alive().tricks_played() == before + 1 && r.log.has("random mode: up for the trick asked for") &&
+             r.log.has("RESTING -> SITTING by the engine's move") &&
+             std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr,
+         "lay %d, %u tricks", lay, r.mind.alive().tricks_played() - before);
+  r.run_ms(15000);  // done: the tree naps again
+  CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked() &&
+             r.log.has("random mode: the tricks asked for are over"),
+         "state %s", state_name(r.state()));
+  // napping: A5 three times at once: the first gets him up, the second is the next, the third is refused
+  before = r.mind.alive().tricks_played();
+  r.key(A5, 100);
+  CHECK(r.log.has("once he sits or stands for it") && r.mind.alive().trick_waiting());
+  r.key(A5, 100);
+  CHECK(r.log.has(" asked for") && !r.mind.remote().last_failed());
+  r.key(A5, 100);
+  CHECK(r.log.has("is next already") && r.mind.remote().last_failed());
+  std::string first;
+  for (int i = 0; i < 30000 / 4 && r.mind.alive().tricks_played() < before + 2; i++) {
+    r.pass();
+    if (r.mind.alive().tricks_played() == before + 1 && first.empty()) first = r.mind.alive().last_trick();
+  }
+  std::string second = r.mind.alive().last_trick();
+  CHECKF(r.mind.alive().tricks_played() == before + 2 && first != second, "%u tricks: %s then %s",
+         r.mind.alive().tricks_played() - before, first.c_str(), second.c_str());
+  r.run_ms(15000);
+  CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked(), "state %s", state_name(r.state()));
+  CHECK(r.mind.alive().trick_failures() == 0 && !r.log.has("dropped"));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -511,5 +573,6 @@ int main(int argc, char** argv) {
   test_from_limp();
   test_cancelled_by_a_walk();
   test_dropped_by_another_trick();
+  test_random_mode_trick_per_press();
   return report("intent");
 }

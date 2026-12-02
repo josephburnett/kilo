@@ -1114,7 +1114,7 @@ void test_alive_through_the_mind() {
 // one of them among the small moves, rare next to them, never twice the same in a row, at the
 // personality's speed, the sitting variant while sitting and the standing one (STANCE again
 // after) while standing; (b) A5 while the runner runs plays one at once, a press while one plays
-// queues the next, a press while one waits is refused; B6 stops the one playing with the runner.
+// queues the next, a press beyond that is refused; B6 stops the one playing with the runner.
 void test_alive_tricks_through_the_mind() {
   const behaviour::Personality& p = behaviour::kPersonality;
   CHECK(p.n_alive_tricks >= 3 && p.alive_trick_every_s >= 20 && p.alive_trick_speed > 0 && p.alive_trick_speed <= 1);
@@ -1194,8 +1194,8 @@ void test_alive_tricks_through_the_mind() {
   std::string first = r.mind.alive().last_trick();
   r.key(A5);  // while it plays: queued behind it
   CHECK(r.mind.alive().trick_waiting() && r.log.has(" after the ") && r.mind.alive().tricks_played() == before + 1);
-  r.key(A5);  // one waits already: refused
-  CHECK(r.log.has("is already waiting") && r.mind.remote().last_failed() && r.mind.behaviour_active());
+  r.key(A5);  // one plays and one is next already: refused
+  CHECK(r.log.has("is next already") && r.mind.remote().last_failed() && r.mind.behaviour_active());
   r.run_ms(1300);  // the first ends (the rig plays a trick to its end 1 s after its first key): the queued one plays
   CHECKF(r.mind.alive().tricks_played() == before + 2 && !r.mind.alive().trick_waiting() &&
              first != r.mind.alive().last_trick(),
