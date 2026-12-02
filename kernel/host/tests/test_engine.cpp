@@ -330,20 +330,34 @@ void test_the_pop() {
   g.windup = 1;
   g.left = true;
   CHECK(p.build(m, g) && p.mirror() && p.trick().frames[0].ang[3 + planner::RF] == 60 && p.throw_ticks() == 16);
-  // the plan: rc's side first (on his back the side he leans to; on a side that side), then the other, then the better
+  // the plan: try 1 over the side the record favours (even: the side he leans to; on a side that side),
+  // then the other, then the better
   PopHistory h;
-  CHECK(!pop_plan(true, false, -177 * 16, h).left && pop_plan(true, false, 177 * 16, h).left);
-  CHECK(pop_plan(false, true, 100 * 16, h).left && !pop_plan(false, false, -100 * 16, h).left);
-  CHECK(pop_plan(true, false, -177 * 16, h).windup == 1);
+  PopRecord even;  // no record either way: the side he leans to (rc's rule)
+  CHECK(!pop_plan(true, false, -177 * 16, h, even).left && pop_plan(true, false, 177 * 16, h, even).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, even).left && !pop_plan(false, false, -100 * 16, h, even).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, even).windup == 1);
+  // Kilo's record ([model.getup]: his right 4 of 4, his left 1 of 4): from his back over his right, also
+  // leaning to his left (boot 20's start: roll +176.8); lying on his left side, still over his left
+  PopRecord kilo = pop_record(planner::BodyModel());
+  CHECK(kilo.tries[0] == 4 && kilo.up[0] == 1 && kilo.tries[1] == 4 && kilo.up[1] == 4);
+  CHECK(kilo.odds(false) > kilo.odds(true));
+  CHECK(!pop_plan(true, false, 2829, h, kilo).left && !pop_plan(true, false, -177 * 16, h, kilo).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, kilo).left && !pop_plan(false, false, -100 * 16, h, kilo).left);
+  PopRecord lefty;  // a record the other way round picks the left
+  lefty.up[0] = 3;
+  lefty.tries[0] = 3;
+  lefty.tries[1] = 3;
+  CHECK(pop_plan(true, false, -177 * 16, h, lefty).left);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
-  PopGoal g2 = pop_plan(true, false, -177 * 16, h);
+  PopGoal g2 = pop_plan(true, false, -177 * 16, h, even);
   CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
-  PopGoal g3 = pop_plan(true, false, -177 * 16, h);
+  PopGoal g3 = pop_plan(true, false, -177 * 16, h, even);
   CHECK(g3.left && g3.windup == 0);
 }
 

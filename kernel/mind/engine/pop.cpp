@@ -82,10 +82,21 @@ real head_clear_mm(const BodyModel& m, const Joints& j) {
   return best;
 }
 
-PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h) {
+PopRecord pop_record(const BodyModel& m) {
+  PopRecord r;
+  for (int i = 0; i < 2; i++) {
+    r.up[i] = m.getup_up[i];
+    r.tries[i] = m.getup_tries[i];
+  }
+  return r;
+}
+
+PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopRecord& rec) {
   PopGoal g;
-  // try 1, rc's rule: over the side he lies on or leans to (roll > 0: his left side down)
-  bool first = on_back ? roll_a16 > 0 : lying_left;
+  // try 1: on a side, over it; on his back, over the side with the better record, else the side he
+  // leans to (roll > 0: his left side down)
+  real l = rec.odds(true), r = rec.odds(false);
+  bool first = !on_back ? lying_left : l != r ? l > r : roll_a16 > 0;
   if (h.n == 0) {
     g.left = first;
     g.windup = 1;

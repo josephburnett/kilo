@@ -515,6 +515,29 @@ void test_on_his_side() {
   CHECK(r.plays == 0);
 }
 
+// The righting experiment from his back, leaning 3 degrees to his left (boot 20's start): the first try
+// goes over his right side, the side with the better record ([model.getup]), not the one he leans to; he
+// is up after it, and the log has the running record with this try in it.
+void test_getup_side_and_record() {
+  MindConfig c = Rig::cfg(true);
+  c.righting = true;
+  Rig r(c);
+  r.start();
+  r.put(KILO_POSTURE_STAND, "stand");
+  r.body.roll = 177 * kDeg;
+  r.body.mode = KILO_MODE_FALLEN;
+  r.body.event(KILO_EVENT_FELL, 1);
+  r.run_ms(1500);
+  CHECKF(r.state() == State::OnBack, "state %s", state_name(r.state()));
+  r.key(0x4A, 300);  // B1
+  for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+  CHECK(r.plays >= 1);
+  CHECK(r.log.has("by the get-up: a throw over his right side, wind-up 100% (try 1 of 3"));
+  CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
+  CHECK(r.log.has("intent: get-up record: over his left 1 of 4 up, his right 5 of 5 (this boot 0/0, 1/1; "
+                  "[model.getup] 1/4, 4/4)"));
+}
+
 // LIMP (after A7's light sleep): REST first, then the move.
 void test_from_limp() {
   Rig r(true);
@@ -648,6 +671,7 @@ int main(int argc, char** argv) {
   test_vectors(path);
   test_table();
   test_table_righting();
+  test_getup_side_and_record();
   test_estimate_in_the_mind();
   test_off_is_as_before();
   test_engine_moves();

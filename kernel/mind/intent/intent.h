@@ -26,7 +26,10 @@
 //               the catch timed by the IMU), played as a FALL_OK trick whose
 //               POSE stream takes the joints from the body's fall reflex.
 //               Each try is planned from where he lies and what the tries
-//               before did (engine::pop_plan: the other side, more wind-up).
+//               before did (engine::pop_plan: try 1 over the side with the
+//               better record, [model.getup] plus this boot's tries; then
+//               the other side). After each try the log has the running
+//               record ("intent: get-up record"), for the model.
 //               At most kMaxRightings of them per intent; then, or when it
 //               gives up while he is down, he is sent LIMP and the host says
 //               so (the eyes, docs/signals.md).
@@ -159,6 +162,7 @@ class Intent {
   void give_up(State st, const char* why);
   void mark(const char* line);
   void pop_tried(const tricks::PlayResult& r);
+  void pop_judged(State st);
 
   SerialLink& link_;
   Clock& clock_;
@@ -183,6 +187,8 @@ class Intent {
   engine::Pop pop_;                 // the get-up under way (Right edges)
   engine::PopGoal pop_goal_;
   engine::PopHistory pop_history_;  // ...and what the tries before it did
+  engine::PopRecord pop_boot_;      // every try of this boot, by side, and how many got him up
+  bool pop_judge_ = false;          // a try has ended: Check says whether he is up (pop_judged)
   bool righting_ = false;
   int rightings_ = 0;               // righting moves this intent
   bool move_started_ = false;       // the trick player took the move

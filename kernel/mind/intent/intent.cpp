@@ -59,6 +59,7 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   if (!active()) {
     steps_ = fails_ = rightings_ = 0;
     pop_history_ = engine::PopHistory();
+    pop_judge_ = false;  // a try whose end was never checked (cancelled): not counted
     asked_at_ = now;
     known_play_ = player_.result().play;
     // a posture takes the legs from the stream: end a walk first, so no POSE restarts the stream under the move
@@ -182,7 +183,12 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
       // the engine's get-up for this try: which side and how hard, from where he lies and the tries before
       const BodyState& b = link_.state();
       int16_t roll = b.has_telemetry ? b.telemetry.roll : 0;
-      pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_);
+      engine::PopRecord rec = engine::pop_record(model_);  // the model's record and this boot's tries
+      for (int i = 0; i < 2; i++) {
+        rec.up[i] += pop_boot_.up[i];
+        rec.tries[i] += pop_boot_.tries[i];
+      }
+      pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_, rec);
       if (!pop_.build(model_, pop_goal_)) {
         give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
         return;
@@ -256,6 +262,7 @@ void Intent::pop_tried(const tricks::PlayResult& r) {
     pop_history_.n = i + 1;
   }
   // degrees short of upright, going round through the throwing side: 180 on his back, 90 on that side
+  pop_judge_ = true;  // up or not: Check says, once the estimate has followed
   int from = (int)(r.to_go_start_a16 / 16), best = (int)(r.to_go_best_a16 / 16);
   logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %d deg to go at the start, %d at best; catch %s +%u ms",
        rightings_, mirror_ ? "left" : "right", from, best, tricks::gate_how_name(r.gate_how[1]),
@@ -264,6 +271,31 @@ void Intent::pop_tried(const tricks::PlayResult& r) {
   format(l, sizeof l, "intent pop try=%d side=%s windup=%d from=%d best=%d still=%s catch=%s catch_ms=%u", rightings_,
          mirror_ ? "left" : "right", planner::round_i(pop_goal_.windup * 100), from, best,
          tricks::gate_how_name(r.gate_how[0]), tricks::gate_how_name(r.gate_how[1]), (unsigned)r.gate_wait_ms[1]);
+  mark(l);
+}
+
+// A try's outcome (he is up when the estimate no longer says he lies), added to this boot's record; the
+// running record, the model's ([model.getup]) and this boot's, logged for the model.
+void Intent::pop_judged(State st) {
+  pop_judge_ = false;
+  const int side = mirror_ ? 0 : 1;
+  const bool up = !fallen(st) && st != State::Moving && st != State::Unknown;
+  pop_boot_.tries[side]++;
+  if (up) pop_boot_.up[side]++;
+  engine::PopRecord m = engine::pop_record(model_);
+  int t[2], u[2];
+  for (int i = 0; i < 2; i++) {
+    t[i] = m.tries[i] + pop_boot_.tries[i];
+    u[i] = m.up[i] + pop_boot_.up[i];
+  }
+  logf(log_, LogLevel::Info,
+       "intent: get-up record: over his left %d of %d up, his right %d of %d (this boot %d/%d, %d/%d; [model.getup] "
+       "%d/%d, %d/%d)",
+       u[0], t[0], u[1], t[1], pop_boot_.up[0], pop_boot_.tries[0], pop_boot_.up[1], pop_boot_.tries[1], m.up[0],
+       m.tries[0], m.up[1], m.tries[1]);
+  char l[120];
+  format(l, sizeof l, "intent pop result=%s side=%s left_up=%d left_tries=%d right_up=%d right_tries=%d",
+         up ? "up" : "down", mirror_ ? "left" : "right", u[0], t[0], u[1], t[1]);
   mark(l);
 }
 
@@ -411,6 +443,7 @@ void Intent::poll() {
       char l[96];
       format(l, sizeof l, "intent step=%d ended=%s meant=%s", steps_, state_name(st), state_name(to_));
       mark(l);
+      if (pop_judge_) pop_judged(st);
       if (st == State::Moving) {  // never settled: nothing to plan from
         give_up(st, "he did not come to rest");
         return;
