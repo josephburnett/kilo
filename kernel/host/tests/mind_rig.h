@@ -11,6 +11,7 @@
 #include "mind.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
+#include "tests/fake_card.h"
 #include "tests/fake_net.h"
 #include "util/logring.h"
 
@@ -49,8 +50,11 @@ struct MindRig {
   virtual void pass() {
     body.step();
     engine::WorkCount before = engine::work();
+    uint32_t card_before = fake_card_calls();
+    bool quiet_before = mind.card_safe();
     mind.poll();
     pass_work(before);
+    pass_card(fake_card_calls() - card_before, quiet_before || mind.card_safe());
     body.react();
   }
   // Every pass of every Mind test is held to the engine's budget, counted, not timed (engine/work.h): the
@@ -71,15 +75,34 @@ struct MindRig {
              (unsigned)solver, (unsigned)kRestStepsMax, (unsigned)kSolverTicksMax);
     }
   }
+  // The card saver's share, counted too: an SD card call busy-waits in the Pi's driver (29-34 ms after a run
+  // save on boot 20, 95.6 ms the slowest), so it is made only in a quiet pass (Mind::safe_for_card: nothing
+  // streams or moves, util/pass_watch.h), and few a pass. quiet: this pass's or the one before's (the
+  // laptop's read-back runs first in a pass, on the last pass's word).
+  static constexpr uint32_t kCardCallsMax = 2;  // SAVE_ON: create and close; a read-back: close one file, open the next
+  void pass_card(uint32_t calls, bool quiet) {
+    WorkMax& w = work_max();
+    if (calls > w.card) w.card = calls;
+    if (calls != 0) w.card_passes++;
+    if ((calls > kCardCallsMax || (calls != 0 && !quiet)) && !w.card_said) {
+      w.card_said = true;
+      CHECKF(false, "a pass of the mind made %u card calls%s (at most %u, and only in a quiet pass)",
+             (unsigned)calls, quiet ? "" : " in a pass that was not quiet", (unsigned)kCardCallsMax);
+    }
+  }
   struct WorkMax {
-    uint32_t passes = 0, rest = 0, solver = 0;
-    bool over_said = false;
+    uint32_t passes = 0, rest = 0, solver = 0, card = 0, card_passes = 0;
+    bool over_said = false, card_said = false;
     ~WorkMax() {
       if (passes > 0)
         std::printf("engine work per pass of the mind (%u passes): at most %u rest steps (the budget %u), %u solver "
                     "ticks (%u)\n",
                     (unsigned)passes, (unsigned)rest, (unsigned)kRestStepsMax, (unsigned)solver,
                     (unsigned)kSolverTicksMax);
+      if (card_passes > 0)
+        std::printf("card calls per pass of the mind (%u passes made any): at most %u (%u), %s\n",
+                    (unsigned)card_passes, (unsigned)card, (unsigned)kCardCallsMax,
+                    card_said ? "NOT all in quiet passes" : "all in quiet passes");
     }
   };
   static WorkMax& work_max() {

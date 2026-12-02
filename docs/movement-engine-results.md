@@ -945,10 +945,55 @@ overrun lost 2-5 TELEMETRY frames (40-120 ms of readings); 93 frames
 failed their check in all (boot 19: 5). It happened 12 times in the wall
 walk; the board's pose queue stayed full and nothing else noticed, but
 the state estimate, the guard and the recordings lose those readings.
-**Not fixed** (this was an analysis): the line-errors report should not
-go to the screen every time it grows (or the screen should get no
-warnings while the link is up), and the card saver's slow write is what
-starts each run.
+The fix is below ("The overrun loop, fixed").
+
+### The overrun loop, fixed (2026-12-01; not yet run on Kilo)
+
+What was found in the code (read, not measured): the receive path was
+already interrupt driven into Circle's 2048-byte ring (seconds of the
+body's input), and Circle's screen path does not switch interrupts off
+for long, so the comment in `kernel.cpp` that blamed a held-off interrupt
+was a guess; why a screen line makes the interrupt late is still unknown
+**[not measured]**. What the recording does show is that a screen line
+while the body talked cost an overrun. So:
+
+1. **No screen while the link is up.** All logging to the screen now
+   passes a gate (`CScreenHold`), shut while the body is alive or the
+   flasher or bridge has the UART; held lines go out when the body is
+   silent. The line-errors report is still a warning in the log when the
+   count grows, but it cannot reach the screen, so it cannot cause the next
+   overrun. On the laptop: the gate's code under a model of boot 20 (a
+   screen write while the body talks costs an overrun) feeds itself every
+   second with the gate open (an overrun in every one of 60 seconds) and
+   makes none with it shut (`kernel/host/tests/test_fmt.cpp`).
+2. **Overruns split by cause**: the FIFO's (the interrupt too late) and
+   the ring's (the loop too late), and the ring's fullest per second.
+3. **The saver's stalls**: a card call cannot be made shorter (the time
+   is the card's), and the saver already wrote only when nothing streams.
+   That is now the rule the loop's watch uses: such a quiet pass is
+   counted, warned of only over 100 ms. The laptop tests hold every pass
+   of every Mind test to it (card calls only in quiet passes, at most 2 a
+   pass), and a trot pressed in the middle of a save at boot 20's card
+   speed (30 ms a call, one of 95.6 ms) sends its first POSE as soon as
+   with no save under way (612 against 616 ms, simulated).
+
+The worst pass afterwards **[reasoned]**: while anything streams, no card
+call at all (boot 20: under 4 ms); while quiet, one card call, as long as
+the card takes (boot 20: 95.6 ms), with the board holding its pose itself
+and its watchdog at 500 ms.
+
+What the next boot's log should show, for the owner to check (`kilo log
+--host` or the card's `b000NN.log`):
+
+- `PL011 line errors: ... overrun N (FIFO F, RX ring full R)`: N near 0
+  (boot 19: 4, boot 20: 92); none growing once a second.
+- no `loop: a pass took ...` warnings during walks or moves; no `loop: a
+  quiet pass took ...` unless the card took over 100 ms (then also a
+  `card: ... took N ms` warning).
+- the `M record:` line's `quiet_stalls=` counts the saver's long passes,
+  `long_passes=` stays 0; the `M card:` line names the slowest call in
+  `write_max_what=`.
+- the `link ...` status line's `RX ring peak` stays far below 2047.
 
 ### The random mode (A5): every press a trick
 

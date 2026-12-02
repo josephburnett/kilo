@@ -175,7 +175,8 @@ it, the walks on the virtual body).
   held to this budget, counted rather than timed
   (`kernel/host/tests/mind_rig.h`), and the Pi logs a warning naming the
   part of the loop when a pass takes longer than a tick (20 ms) while the
-  link is up (`util/pass_watch.h`).
+  link is up (`util/pass_watch.h`); in a quiet pass, when nothing streams
+  and the card saver may write, only one over 100 ms.
 - **Who uses it**: the intents (`kernel/mind/intent/`, docs/intent.md),
   which play the engine's move for every step between standing, sitting
   and resting; the Python-planned moves (`kilo.intent.moves` and its JSON)

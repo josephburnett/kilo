@@ -106,7 +106,10 @@ int32_t Saver::oldest_file() const { return n_files_ > 0 ? 0 : -1; }
 void Saver::timed(uint64_t t0, const char* what) {
   uint64_t now = clock_.now_us();
   uint32_t dt = (uint32_t)(now - t0);
-  if (dt > write_max_us_) write_max_us_ = dt;
+  if (dt > write_max_us_) {
+    write_max_us_ = dt;
+    write_max_what_ = what;
+  }
   if (dt > kSlowUs) {
     slow_++;
     backoff_us_ = backoff_us_ == 0 ? kBackoffUs : (backoff_us_ * 2 > kBackoffMaxUs ? kBackoffMaxUs : backoff_us_ * 2);
@@ -722,7 +725,10 @@ void Saver::step_bench(bool limp) {
       r = card_.write(pattern, size);
       uint32_t dt = (uint32_t)(clock_.now_us() - t0);
       writes_++;
-      if (dt > write_max_us_) write_max_us_ = dt;
+      if (dt > write_max_us_) {
+        write_max_us_ = dt;
+        write_max_what_ = "bench: write";
+      }
       if (r != RecordCard::Result::Ok) {
         card_.close();
         file_open_ = false;

@@ -20,8 +20,7 @@
 // ---- PL011 ------------------------------------------------------------------
 
 Pl011Serial::Pl011Serial (CInterruptSystem *pInterrupt)
-:	m_nLineErrors {0, 0, 0, 0, 0},
-	m_nDrainTimeouts (0),
+:	m_nDrainTimeouts (0),
 	m_Device (pInterrupt),
 	m_nBaud (0)
 {
@@ -50,16 +49,17 @@ int32_t Pl011Serial::read (uint8_t *pBuffer, uint32_t nCount)
 	// A negative result is a line error (break, overrun, framing, parity),
 	// reported once and cleared, with the received bytes still in the ring:
 	// counted, then read again. The link sees the damage as a bad frame.
+	// The bytes waiting before the read tell a full ring's overrun from the
+	// FIFO's (link/uart_errors.h).
+	unsigned nFill = m_Device.RxFill ();
 	for (unsigned i = 0; i < 2; i++)
 	{
 		int nResult = m_Device.Read (pBuffer, nCount);
+		m_Errors.read (nResult, i == 0 ? nFill : 0, RxRingBytes);
 		if (nResult >= 0)
 		{
 			return nResult;
 		}
-
-		unsigned nError = (unsigned) -nResult;
-		m_nLineErrors[nError < 5 ? nError : 0]++;
 	}
 
 	return 0;
@@ -150,8 +150,6 @@ bool Pl011Serial::set_baud (uint32_t nBaud)
 	return true;
 }
 
-// ---- clock, log, GPIO4 ------------------------------------------------------
-
 // ---- randomness --------------------------------------------------------------
 
 bool CircleRandom::fill (uint8_t *pBuffer, uint32_t nLength)
@@ -186,7 +184,7 @@ bool CircleRandom::fill (uint8_t *pBuffer, uint32_t nLength)
 	return true;
 }
 
-// ---- clock -------------------------------------------------------------------
+// ---- clock, log --------------------------------------------------------------
 
 uint64_t CircleClock::now_us (void)
 {
@@ -210,6 +208,29 @@ void CircleLog::write (kilo::LogLevel Level, const char *pLine)
 	// No CString, no heap: the line is already formatted.
 	m_pLogger->WriteNoAlloc ("kilo", Severity[(unsigned) Level & 3], pLine);
 }
+
+// ---- the screen's gate --------------------------------------------------------
+
+CScreenHold::CScreenHold (CDevice *pScreen)
+:	LineGate (new char[HoldBytes], HoldBytes, *this),
+	m_pScreen (pScreen),
+	m_Lock (IRQ_LEVEL)
+{
+}
+
+int CScreenHold::Write (const void *pBuffer, size_t nCount)
+{
+	write ((const char *) pBuffer, (uint32_t) nCount);
+
+	return (int) nCount;
+}
+
+void CScreenHold::out (const char *pText, uint32_t nLength)
+{
+	m_pScreen->Write (pText, nLength);
+}
+
+// ---- GPIO4 -------------------------------------------------------------------
 
 CircleResetGpio::CircleResetGpio (void)
 :	m_Pin (4, GPIOModeInput)		// released: input, pull off
