@@ -68,7 +68,9 @@ double stop_timeout_s(double period_ms) {
 
 RemoteControl::RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Clock& clock,
                              Log& log)
-    : link_(link), walker_(walker), player_(player), clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {}
+    : link_(link), walker_(walker), player_(player), clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {
+  skills_.set_log(&log_);
+}
 
 bool RemoteControl::direction(engine::Direction* d) const {
   if (!walking_ || !walker_.active()) return false;
@@ -296,6 +298,10 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
   switch (key.kind) {
     case Kind::Posture:
       measure_next_ = second_c5;
+      if (posture_hook_ != nullptr && !walking() && posture_hook_->on_its_way(key.name)) {
+        done("posture: already on its way there (the engine's move goes on)", false);  // boot 22: a second B6
+        return;
+      }
       stop_then_act(now);
       return;
     case Kind::Behaviour:

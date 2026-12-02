@@ -91,6 +91,25 @@ void test_sign_and_zero_by_the_model() {
 }
 
 // The screen: which tricks the model calls risky, and that the keys and the random mode follow from it.
+// Boot 22: butt_up asked the left front leg 17.5 and 27.75 degrees past its servo's travel. Made, every row's
+// leg angle is what its joint reaches (clamped there), and the log says so once.
+void test_rows_clamped_to_reach() {
+  planner::BodyModel m;
+  static Skills sk;
+  CaptureLog log;
+  sk.set_log(&log);
+  CHECK(sk.build(m, "butt_up"));
+  CHECK(sk.reach_cuts() > 0 && log.has("skill butt_up: ") && log.has("past what the joint reaches"));
+  const tricks::Trick& t = sk.trick();
+  for (int f = sk.first_row(); f < sk.rows_end(); f++)
+    for (int k = 3; k < kJoints; k++) {
+      real a = t.frames[f].ang[k];
+      CHECKF(planner::m_fabs(applied(m, Servos::Reseated, k, a) - a) <= (real)1.0, "frame %d joint %d: %d", f, k, (int)a);
+    }
+  size_t lines = log.lines.size();
+  CHECK(sk.build(m, "butt_up", Use::Laptop, KILO_POSTURE_SIT) && log.lines.size() == lines);  // once
+}
+
 void test_the_screen_decides() {
   planner::BodyModel m;
   static Skills sk;
@@ -317,6 +336,7 @@ void test_the_tree_plays_one() {
 int main() {
   test_conversion();
   test_sign_and_zero_by_the_model();
+  test_rows_clamped_to_reach();
   test_the_screen_decides();
   test_each_is_made();
   test_every_trick_plays_to_its_end();

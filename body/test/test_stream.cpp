@@ -775,6 +775,29 @@ static void test_sparse() {
 }
 
 // ---- Joint angles, the head, the joint-space balance, limits --------------------------------
+// Boot 22: a trick's first key from SIT (26 deg nose up), joint angles with BALANCE and the model's attitude:
+// the reference starts there, not at level, so the joint-space correction does not run toward level.
+static void test_the_reference_starts_at_the_first_key() {
+  posture(POSTURE_SIT);
+  tick(40);
+  in.att.pitch = (int16_t)(-26 * 16);
+  in.att.roll = 8;
+  tick(20);
+  Pose j;
+  j.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
+  for (int l = 0; l < 4; l++)
+    j.sh[l] = posture_angle(POSTURE_SIT, (uint8_t)(3 + l)) / 16.0, j.kn[l] = posture_angle(POSTURE_SIT, (uint8_t)(7 + l)) / 16.0;
+  j.pitch = -26, j.roll = 0.5;
+  feet((uint16_t)(b.tick + 40), j);
+  tick();
+  CHECKF(b.stream.cur.pitch == -26 * 16 && b.stream.cur.roll == 8, "the reference starts at %d %d", b.stream.cur.pitch,
+         b.stream.cur.roll);
+  tick(60);
+  CHECKF(std::abs(b.bal.ax[BAL_PITCH].corr) < 16 && tlog.back().ref_pitch == -26 * 16, "corr %d ref %d",
+         b.bal.ax[BAL_PITCH].corr, tlog.back().ref_pitch);
+  in.att.pitch = in.att.roll = 0;
+}
+
 static void test_joints() {
   // The original's SIT's legs as joint angles (its hind shoulders -90, past their -80 limit), the pan
   // driven: reached on the key's tick, tail and tilt left to IDLE (STANCE: STAND's 0).
@@ -1268,6 +1291,7 @@ int main() {
   test_settle_plane();
   test_end();
   test_sparse();
+  test_the_reference_starts_at_the_first_key();
   test_joints();
   test_travel();
   test_shares();

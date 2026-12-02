@@ -423,6 +423,10 @@ void test_rest_to_stand() {
                                     "then front shoulders+front knees; tempo 100%"),
          "plays %d", r.plays);
   CHECK(r.posture_goal() == -1);  // the trick has the body: no posture goal under it
+  // B6 again while the move plays (boot 22: the second press stopped it and the body's own STAND took him
+  // up): nothing changes, the engine's move goes on
+  r.key(0x02, 100);
+  CHECK(r.log.has("already on its way there") && r.mind.player().busy() && r.stops == 0 && r.plays == 1);
   r.run_ms(3000);
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "phase %d, ended %s", (int)r.mind.intent().phase(),
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");

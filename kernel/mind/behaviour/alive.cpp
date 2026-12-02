@@ -56,6 +56,7 @@ Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64
   trick_.legacy = "";
   trick_.frames = frames_;
   for (int k = 0; k < pers_.n_alive_tricks; k++) has_stretch_ = has_stretch_ || str_eq(pers_.alive_tricks[k], "stretch");
+  skills_.set_log(&log_);
 }
 
 Alive::Variant Alive::wanted() const {

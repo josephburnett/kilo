@@ -188,11 +188,13 @@ class BehaviourHook {
   ~BehaviourHook() = default;
 };
 
-// A posture key's action, when the owner wants it (the Mind's, with intents on: docs/intent.md): in
-// place of the SET_POSTURE goal the remote latches itself. False: refused.
+// A posture key's action, the Mind's (stand, sit and rest are intents: docs/intent.md): in place of the
+// SET_POSTURE goal the remote latches itself. False: refused. on_its_way(name): the engine's move to that
+// posture plays now (the key again changes nothing: it is not stopped for the body's own change).
 class PostureHook {
  public:
   virtual bool posture(const char* name, const char* who) = 0;
+  virtual bool on_its_way(const char* /*name*/) { return false; }
 
  protected:
   ~PostureHook() = default;

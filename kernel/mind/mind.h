@@ -63,6 +63,7 @@
 #include "behaviour/runner.h"
 #include "guard/guard.h"
 #include "intent/intent.h"
+#include "util/str.h"
 #include "link/serial_link.h"
 #include "measure/measure.h"
 #include "net/host_server.h"
@@ -243,7 +244,7 @@ class Mind final : public LinkListener,
   // the behaviour layer's body (behaviour/body.h BodyIface) and percepts (behaviour/runner.h PerceptSource)
   class Body final : public behaviour::BodyIface, public behaviour::PerceptSource {
    public:
-    explicit Body(Mind& m) : m_(m) {}
+    explicit Body(Mind& m) : m_(m) { skills_.set_log(&m.log_); }
     void snapshot(behaviour::Snapshot& out) override;
     bool posture(const char* name, int8_t balance) override;
     bool set_balance(bool enable) override;
@@ -285,6 +286,11 @@ class Mind final : public LinkListener,
    public:
     explicit PostureHookImpl(Mind& m) : m_(m) {}
     bool posture(const char* name, const char* who) override { return m_.posture(name, -1, who); }
+    bool on_its_way(const char* name) override {
+      intent::State g = str_eq(name, "stand") ? intent::State::Standing : str_eq(name, "rest") ? intent::State::Resting
+                        : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
+      return g != intent::State::Unknown && m_.intent_.active() && m_.intent_.goal() == g;
+    }
 
    private:
     Mind& m_;

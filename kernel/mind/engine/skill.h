@@ -42,6 +42,7 @@
 #include "engine/posture.h"
 #include "engine/rest.h"
 #include "tricks/model.h"
+#include "util/log.h"
 
 namespace kilo {
 namespace engine {
@@ -158,6 +159,9 @@ class Skills {
   int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
   int rows_end() const { return row_end_; }  // ...and the frame after its last row (the way back starts)
   const Screen& made_screen() const { return made_screen_; }  // the prediction of the trick as made
+  // Where the log line goes that says a skill's rows asked joints past what they reach (once a skill).
+  void set_log(Log* l) { log_ = l; }
+  int reach_cuts() const { return reach_cuts_; }  // angles the trick as made asked past its servo's travel
 
   // The seam for the path watch (docs/tricks.md): how far the reading may leave the prediction before the
   // trick stops. None yet (0): a skill plays to its end, its prediction logged against the reading; the
@@ -203,6 +207,13 @@ class Skills {
   Screen made_screen_;
   const char* why_ = nullptr;
   char why_buf_[96] = {};
+  // the rows' angles past what each joint reaches (its servo's travel, Kilo's calibration): clamped there
+  // when made (boot 22: butt_up asked the left front leg 17.5 and 27.75 deg past it), logged once a skill
+  Log* log_ = nullptr;
+  uint32_t reach_logged_ = 0;
+  int reach_cuts_ = 0;
+  real reach_worst_ = 0;
+  int reach_joint_ = -1;
 };
 
 }  // namespace engine

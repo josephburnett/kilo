@@ -251,6 +251,9 @@ void test_stop_and_endings() {
   static engine::Rear rear;  // a trick with a slow stop to SIT (the engine's rear-up; in its look: no landing)
   CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
   const Trick* ru = &rear.trick();
+  uint8_t stand[4] = {0, KILO_POSTURE_STAND, 0, 0};  // where he starts (the hold's first segment from it)
+  r.link.set_goal(KILO_MSG_SET_POSTURE, stand, sizeof stand);
+  r.run_ms(40);
   r.player.start(*ru);
   r.run_ms(300);
   CHECK(r.player.playing());
@@ -259,7 +262,11 @@ void test_stop_and_endings() {
   r.player.stop();
   r.run_ms(40);
   std::vector<kilo_pose_t> k = r.keys();
-  CHECK(k.size() == before + 1 && r.player.busy());
+  // the keys the body had queued and not reached: sent again for their ticks as where it is now (boot 22:
+  // a stop in the last 60 ms before a step still played it), then the way back
+  CHECK(k.size() >= before + 2 && r.player.busy() && r.log.has("queued on the body replaced by where it is"));
+  for (size_t i = before; i + 1 < k.size(); i++)
+    CHECK(std::memcmp(k[i].leg, k[before].leg, sizeof k[i].leg) == 0 && (int16_t)(k[i].tick - at) > 0);
   const kilo_pose_t& last = k.back();
   engine::Joints sit;
   planner::real sp = 0, sr = 0;

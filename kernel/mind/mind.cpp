@@ -662,6 +662,12 @@ void Mind::ir_key(const kilo_event_t& e) {
   if (intent_.active() && intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
     intent_.cancel("a key was pressed while righting");  // any other key stops the experiment
   remote_.perform(*key, arg);
+  // the remote ignored it by design (frozen, the runner active, a steer at its end ...): counted as ignored
+  const char* last = remote_.last();
+  if (last != nullptr && str_starts(last, "ignored")) {
+    metrics_.keys_acted--;
+    metrics_.keys_ignored++;
+  }
 }
 
 // ---- the session metrics (METRICS, kilo metrics --host; saved with the log) --------------

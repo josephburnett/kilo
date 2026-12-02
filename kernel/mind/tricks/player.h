@@ -258,6 +258,14 @@ class TrickPlayer {
   uint8_t adapt_n_ = 0;
   uint64_t held_us_ = 0;
   void stop_stream(uint8_t ticks, uint64_t now);
+  void cancel_queued(int64_t cur);  // the keys queued on the body, not reached: replaced by the last reached
+  struct Sent {
+    int64_t tick;
+    kilo_pose_t m;
+  };
+  static constexpr uint32_t kRing = 8;
+  Sent ring_[kRing] = {};
+  uint32_t ring_n_ = 0;
   // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
   bool gate_blocks(const TrickKey& k, int64_t cur);
   void gate_feed(const kilo_telemetry_t& t);

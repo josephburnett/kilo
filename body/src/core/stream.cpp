@@ -111,7 +111,10 @@ bool stream_push(Stream& s, const uint8_t* p, uint16_t now, const int16_t out[DR
     c.tick = now;
     c.flags = POSE_JOINT_LEGS;
     c.support = 0xF;
-    c.pitch = c.roll = 0;
+    // the reference starts at the first key's predicted attitude, never at level: from SIT (26 deg nose up)
+    // a level start had the correction run to its cap on boot 22
+    c.pitch = s.q[i].pitch;
+    c.roll = s.q[i].roll;
     s.support = 0xF;
     s.state = ST_PLAY;
     s.share = 0x4444;  // from STANCE: every leg carries its whole share

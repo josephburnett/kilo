@@ -346,11 +346,35 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       // no way within the posture margin: the straight line, the original's own move to its first row
       row0_ = n_;
       bool in_made = n_ > 0;
+      reach_cuts_ = 0;
+      reach_worst_ = 0;
+      reach_joint_ = -1;
       for (int r = 0; r < c_.rows; r++) {
         if (n_ >= tricks::kMaxFrames - 1) return fail("too many frames");
         uint8_t dur = c_.dur[r];
         if (r == 0 && in_made) dur = c_.loop_start == 0 && c_.repeats > 1 ? c_.dur[0] : 1;
-        add(kRowNames[r], c_.pose[r], dur, c_.hold[r], c_.ease[r]);
+        Joints j = c_.pose[r];
+        for (int k = 3; k < kJoints; k++) {  // the legs: each as far as its servo goes
+          real reach = applied(m, kServos, k, j.a[k]);
+          real cut = m_fabs(reach - j.a[k]);
+          if (cut > kTravelSlackDeg) {
+            reach_cuts_++;
+            if (cut > reach_worst_) {
+              reach_worst_ = cut;
+              reach_joint_ = k;
+            }
+            j.a[k] = reach;
+          }
+        }
+        add(kRowNames[r], j, dur, c_.hold[r], c_.ease[r]);
+      }
+      if (reach_cuts_ > 0 && log_ != nullptr && !(reach_logged_ >> want_ & 1u)) {
+        reach_logged_ |= 1u << want_;
+        logf(*log_, LogLevel::Info,
+             "skill %s: %d angle%s of its rows past what the joint reaches, clamped there (the most: canonical joint "
+             "%d, %d tenths of a degree)",
+             kSkills[want_].name, reach_cuts_, reach_cuts_ == 1 ? "" : "s", reach_joint_,
+             round_i(reach_worst_ * 10));
       }
       row_end_ = n_;
       step_ = Step::Out;

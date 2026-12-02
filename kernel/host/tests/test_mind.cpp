@@ -84,6 +84,11 @@ void test_behaviour_through_the_mind() {
   r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: trot, ignored while the runner runs
   r.run_ms(40);
   CHECK(r.log.has("remote A4 (0x68, trot): ignored (behaviour runner active)") && !r.mind.walker().active());
+  {  // counted as ignored, not as acted on (boot 22's session said ignored=0 after two ignored keys)
+    char line[256];
+    r.mind.metric_line(1, line, sizeof line);
+    CHECKF(std::strstr(line, "ignored=1") != nullptr, "%s", line);
+  }
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5 again: one of the random mode's tricks
   r.run_ms(40);
   CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: "));
