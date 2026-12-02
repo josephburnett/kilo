@@ -308,14 +308,16 @@ void test_the_pop() {
         th.ang[7 + planner::LF] == 81);
   CHECK(p.throw_ticks() == 13 && th.dur == 13 && th.hold == 0 && (th.flags & tricks::kEasingMask) == tricks::kLinear);
   for (int k = 0; k < kJoints; k++) CHECK(std::abs(th.ang[k] - w.ang[k]) <= th.dur * 10);
-  // the head: rc turned it 30 then 62; with the turn's direction not known it comes down to what clears either way
-  CHECKF(p.head_clear_mm() >= 0 && th.ang[0] > 0 && th.ang[0] < kPopPanThrow, "clear %.2f pan %d",
+  // the head: rc's turn (30, then 62 away from the throwing legs: [model.head] pan_sign +1, inferred); not
+  // known which way it turns, it comes down to what clears either way; toward the throwing legs, further
+  CHECKF(p.head_clear_mm() > 0 && w.ang[0] == kPopPanWind && th.ang[0] == kPopPanThrow, "clear %.2f pan %d",
          (double)p.head_clear_mm(), th.ang[0]);
-  planner::BodyModel known = m;
-  known.head.pan_sign = 1;  // a positive pan looks left, away from the throwing (right) legs: rc's turn is kept
-  CHECK(p.build(known, PopGoal()) && p.trick().frames[1].ang[0] == kPopPanThrow && p.head_clear_mm() > 0);
-  known.head.pan_sign = -1;  // ...toward them: it comes down
-  CHECK(p.build(known, PopGoal()) && p.trick().frames[1].ang[0] <= 20);
+  planner::BodyModel other = m;
+  other.head.pan_sign = 0;
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[1].ang[0] > 0 && p.trick().frames[1].ang[0] < kPopPanThrow &&
+        p.head_clear_mm() >= 0);
+  other.head.pan_sign = -1;
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[1].ang[0] <= 20 && p.head_clear_mm() >= 0);
   // the gates: still before the throw, past his side (85 deg, the servos' dead time and the link ahead) before the catch
   CHECK(p.build(m, PopGoal()));
   CHECK(t.gates[0].frame == 0 && t.gates[0].kind == tricks::kGateStill && t.gates[1].frame == 1 &&
@@ -329,17 +331,17 @@ void test_the_pop() {
   PopHistory h;
   CHECK(!pop_plan(true, false, -177 * 16, h).left && pop_plan(true, false, 177 * 16, h).left);
   CHECK(pop_plan(false, true, 100 * 16, h).left && !pop_plan(false, false, -100 * 16, h).left);
-  CHECK(pop_plan(true, false, -177 * 16, h).windup == 0);
+  CHECK(pop_plan(true, false, -177 * 16, h).windup == 1);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
   PopGoal g2 = pop_plan(true, false, -177 * 16, h);
-  CHECK(g2.left && g2.windup == (real)0.5);
+  CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
   PopGoal g3 = pop_plan(true, false, -177 * 16, h);
-  CHECK(g3.left && g3.windup == 1);
+  CHECK(g3.left && g3.windup == 0);
 }
 
 }  // namespace

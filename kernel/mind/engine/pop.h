@@ -87,8 +87,10 @@ struct PopHistory {
 };
 
 // The plan for the next try from where he lies: on_back, or on a side (lying_left: his left side down);
-// roll_a16 his TELEMETRY roll now. Try 1 over the side he lies on or leans to (rc's rule), wind-up 0;
-// try 2 over the other side, wind-up 0.5; try 3 over the side that came closer, wind-up 1.
+// roll_a16 his TELEMETRY roll now. Try 1 over the side he lies on or leans to (rc's rule), the full wind-up
+// (on the fitted lying model it gets him up more often than rc's own: docs/righting-results.md); try 2 over
+// the other side, the full wind-up; try 3 over the side that came closer, rc's own wind-up (0: the pose seen
+// to get him up on Kilo).
 PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h);
 
 class Pop {

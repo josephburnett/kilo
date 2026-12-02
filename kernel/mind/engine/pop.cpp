@@ -88,14 +88,14 @@ PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHisto
   bool first = on_back ? roll_a16 > 0 : lying_left;
   if (h.n == 0) {
     g.left = first;
-    g.windup = 0;
+    g.windup = 1;
   } else if (h.n == 1) {
     g.left = !h.left[0];
-    g.windup = (real)0.5;
-  } else {
-    // the side that came closer to upright (the smaller roll still to go), the bigger wind-up
-    g.left = h.best_a16[1] < h.best_a16[0] ? h.left[1] : h.left[0];
     g.windup = 1;
+  } else {
+    // the side that came closer to upright (the smaller roll still to go), with rc's own wind-up
+    g.left = h.best_a16[1] < h.best_a16[0] ? h.left[1] : h.left[0];
+    g.windup = 0;
   }
   return g;
 }

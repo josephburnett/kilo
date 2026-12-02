@@ -86,6 +86,21 @@ RC_ROWS = (
 RC_TICKS = ((11, 30), (5, 25), (18, 0))
 
 
+# The slow kick from his back that B1 played on boots 16 and 19 (the quasi-static righting move, deleted on
+# 2026-12-01 when the engine's get-up replaced it), kept for its recordings: rows as RC_ROWS, (dur, hold) as
+# RC_TICKS, cosine moves, from REST ("REST first"). On Kilo, 9 tries from his back (roll +177): the kick turned
+# him 31 to 33 degrees toward his right side (roll -148 to -150), he stopped dead there, and the last row let
+# him roll back onto his back (docs/righting-results.md).
+KICK_ROWS = (
+    (0, 0, 0, -90, 30, -30, 90, 70, 30, -30, -70),
+    (0, 0, 0, -90, 30, -30, 90, 0, 30, -30, 0),
+    (0, -80, 0, 60, 60, -60, -60, -45, -45, 45, 45),
+)
+KICK_TICKS = ((30, 25), (3, 25), (25, 25))
+KICK_START_ROLL = 177.0
+KICK_TURN_DEG = (31.0, 33.0)     # how far the kick turned him toward his right side, past his back
+
+
 def mirror(row: tuple) -> tuple:
     """A canonical-order row with left and right swapped, pan and tail negated (rc's mirror)."""
     pan, tilt, tail, lf, rf, rb, lb, klf, krf, krb, klb = row
@@ -206,7 +221,7 @@ class Lying:
     head_g: float = 25.0       # the head's moving part (tilt servo, ultrasonic sensor, shell), out of the frame's lump
     head_com_x: float = 18.0   # ...its centre ahead of the neck
     head_com_z: float = 8.0    # ...and above it
-    pan_sign: float = 1.0      # +1: a positive pan turns the nose LEFT. NOT KNOWN
+    pan_sign: float = _HEAD.pan_sign or 1.0  # +1: a positive pan turns the nose LEFT ([model.head]: inferred)
     tilt_sign: float = 1.0     # +1: a positive tilt lifts the nose (REST has -80 and the head down)
 
     def with_(self, **kw) -> "Lying":
@@ -620,6 +635,20 @@ def rest_check(p: D.Params = D.NOMINAL, ly: Lying | None = None) -> list[tuple[s
     return out
 
 
+def kick_replay(p: D.Params = D.NOMINAL, ly: Lying | None = None) -> tuple[float, float]:
+    """Boots 16 and 19's kick in the model from his back (KICK_ROWS): (how far it turned him toward his right
+    side past his back at most, deg; the roll angle at the end)."""
+    fr = [(dict(zip(JOINTS, (float(v) for v in row))), d, h) for row, (d, h) in zip(KICK_ROWS, KICK_TICKS)]
+    total = sum(d + h for _, d, h in fr) * TICK_S
+    rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
+    a = math.radians(KICK_START_ROLL)
+    pr = D.simulate(fr, p, start=rest, settle_s=1.0, t_end=total + 1.0, R0=r0_for(np.array([0.0, -math.sin(a),
+                    math.cos(a)])), kin=KinLying(p, ly))
+    rx = [roll_angle(u) for u in pr.up]
+    turn = max(-(((180.0 - x + 180.0) % 360.0) - 180.0) for x in rx)
+    return float(turn), float(rx[-1])
+
+
 # ---- the engine's get-up (kernel/mind/engine/pop.h) in the lying model ------------------------------
 @dataclass
 class PopRun:
@@ -632,12 +661,13 @@ class PopRun:
     up: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))
 
 
-def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True):
+def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_sign: float | None = None):
     """The engine's get-up as the trick player plays it: (frames as (joints, dur, hold, easing), the gates
-    or () for none, mirrored). Without the gates every frame plays at its own time (rc's way)."""
+    or () for none, mirrored). Without the gates every frame plays at its own time (rc's way); ``pan_sign``
+    as kilo.engine.pop's."""
     from kilo import engine as E
 
-    info = E.pop(left, windup)
+    info = E.pop(left, windup, pan_sign)
     frames = []
     for js, d, h, ease in info["frames"]:
         if info["mirror"]:
@@ -698,8 +728,166 @@ def phases_table(rows: list[dict]) -> str:
     return "\n".join(out)
 
 
+# ---- the fit: the unmeasured outline against every recorded floor try (2026-12-01) -------------------
+# Everything the lying model cannot take from the one body model (the back's outline, the head, which way
+# the head and tail turn, the centre of mass's height, the friction) searched at once against what the
+# recordings show: rc's six floor tries (where he was after each of its three poses, and whether he got up)
+# and the slow kick of boots 16 and 19 (how far it turned him, and that he rolled back). FIT holds the
+# variants that came closest (``python -m kilo.tricks.righting --fit N``); the get-up is judged on them.
+FIT = Path(__file__).resolve().parent / "lying_fit.json"
+FIT_BOUNDS = {"top_z": (20, 65), "top_y": (8, 34), "hip_r": (6, 28), "knee_r": (3, 14), "ear_z": (20, 70),
+              "neck_z": (2, 24), "head_len": (30, 60), "head_g": (8, 45), "ridge_z": (0, 90), "ridge_y": (4, 22),
+              "com_dz": (-12, 12), "mu": (0.25, 1.1)}
+FIT_P = ("tail_sign", "com_dz", "mu")   # dynamics.Params; the rest are Lying's
+
+
+def _wrap(a: float) -> float:
+    return (a + 180.0) % 360.0 - 180.0
+
+
+def fit_one(v: dict) -> dict:
+    """One variant ({name: value}, Lying's and FIT_P's) against the recordings: its replay of rc (roll after each
+    pose, upright or not, per floor try), the kick (how far, where it ended), the rms of the pose angles off
+    Kilo's, and its score (fit_score)."""
+    ly = Lying().with_(**{k: x for k, x in v.items() if k not in FIT_P})
+    p = D.NOMINAL.with_(**{k: x for k, x in v.items() if k in FIT_P})
+    model, kilo, ups = [], [], []
+    for f, n in tries():
+        if not f.get("floor", True):
+            continue
+        r = replay(f, n, p, ly)
+        rec = np.array(f["tries"][n - 1]["trace"], float)
+        kilo.append([roll_angle(up_of(*rec[int(np.argmin(abs(rec[:, 0] - t))), 1:3])) for t in PHASE_ENDS_S])
+        model.append([roll_angle(r.up[min(int(np.searchsorted(r.t, t)), len(r.t) - 1)]) for t in PHASE_ENDS_S])
+        ups.append(bool(r.righted))
+    turn, end = kick_replay(p, ly)
+    rms = float(np.sqrt(np.mean([_wrap(a - b) ** 2 for m, k in zip(model, kilo) for a, b in zip(m, k)])))
+    out = {"v": v, "rc_model": [[round(x) for x in m] for m in model], "rc_kilo": [[round(x) for x in k] for k in kilo],
+           "rc_up": ups, "rms": round(rms, 1), "kick": round(turn, 1), "kick_end": round(end, 1)}
+    out["score"] = round(fit_score(out), 3)
+    return out
+
+
+def fit_score(r: dict) -> float:
+    """Higher is closer to Kilo: every rc try that got him up gets him up in the model (3, and 0.5 each), one
+    of the two that did not stays down (1: they began alike, the knife edge), the kick turns him 20-45 deg and
+    he rolls back (2), less the kick's distance from 32 deg / 100 and the pose angles' rms / 100."""
+    rec = [t["righted"] for f in fixture()["falls"] if f.get("floor", True) for t in f["tries"]]
+    up = [m for m, k in zip(r["rc_up"], rec) if k]
+    down = [m for m, k in zip(r["rc_up"], rec) if not k]
+    s = 3.0 * all(up) + 0.5 * sum(up) + 1.0 * (not all(down))
+    s += 2.0 * (20.0 <= r["kick"] <= 45.0 and abs(abs(r["kick_end"]) - 178.0) < 15.0) - abs(r["kick"] - 32.0) / 100
+    return s - r["rms"] / 100
+
+
+def fit_sample(rng, around: dict | None = None) -> dict:
+    """A variant at random within FIT_BOUNDS, or (``around``) a step from one."""
+    import random as _r
+    rng = rng or _r.Random()
+    if around is None:
+        v = {k: rng.uniform(*FIT_BOUNDS[k]) for k in ("top_z", "top_y", "hip_r", "knee_r", "ear_z", "neck_z",
+                                                      "head_len", "head_g", "com_dz", "mu")}
+        v["pan_sign"] = rng.choice((1.0, -1.0))
+        v["tail_sign"] = rng.choice((1.0, -1.0))
+        if rng.random() < 0.5:
+            v["ridge_z"] = rng.uniform(v["top_z"], v["top_z"] + 20)
+            v["ridge_y"] = rng.uniform(5, 20)
+        return v
+    v = dict(around)
+    for k, (lo, hi) in FIT_BOUNDS.items():
+        if k in v and rng.random() < 0.6:
+            v[k] = min(hi, max(lo, v[k] + rng.gauss(0, (hi - lo) / 12)))
+    if "ridge_z" in v and v["ridge_z"] < v["top_z"]:
+        v.pop("ridge_z")
+        v.pop("ridge_y", None)
+    if rng.random() < 0.1:
+        v["tail_sign"] = -v["tail_sign"]
+    return v
+
+
+def fit(n: int, seed: int = 1, workers: int = 4, keep: int = 6, rounds: int = 2) -> list[dict]:
+    """A random search of n variants, then ``rounds`` rounds of n // 2 steps around the best eight; the
+    ``keep`` best (fit_score), best first."""
+    import random as _r
+    import multiprocessing as mp
+    rng = _r.Random(seed)
+    with mp.get_context("fork").Pool(workers) as pool:
+        rows = pool.map(fit_one, [fit_sample(rng) for _ in range(n)], chunksize=1)
+        for _ in range(rounds):
+            best = sorted(rows, key=lambda r: r["score"], reverse=True)[:8]
+            rows += pool.map(fit_one, [fit_sample(rng, best[i % len(best)]["v"]) for i in range(n // 2)], chunksize=1)
+    return sorted(rows, key=lambda r: r["score"], reverse=True)[:keep]
+
+
+def fit_variants() -> list[tuple[str, D.Params, Lying]]:
+    """The fitted variants (FIT) as (name, Params, Lying), best first."""
+    rows = json.loads(FIT.read_text())["variants"]
+    out = []
+    for i, r in enumerate(rows):
+        v = r["v"]
+        out.append((f"fit {i + 1}", D.NOMINAL.with_(**{k: x for k, x in v.items() if k in FIT_P}),
+                    Lying().with_(**{k: x for k, x in v.items() if k not in FIT_P})))
+    return out
+
+
+# ---- the get-up judged on the fitted variants --------------------------------------------------------
+# Starts as the recordings show him lying (roll angle; the joints REST, as "REST first" leaves them).
+# Starts as the recordings show him lying (TELEMETRY pitch and roll; the joints REST, as "REST first" leaves them):
+# on his back as on boot 2 (rc got him up) and boot 19 (the slow kick did not), on each side as on boot 8.
+POP_STARTS = (("on his back (boot 2)", -172.7, -177.4), ("on his back (boot 19)", -179.0, 177.0),
+              ("on his right side (boot 8)", 179.0, -116.0), ("on his left side (boot 8)", 177.0, 118.0))
+# What is compared, per start (the throw over the side the first try picks: engine::pop_plan):
+#   "pop"           the engine's get-up as the player plays it (the gates);
+#   "no gates"      the same poses at their own times (rc's way: the catch at a fixed moment);
+#   "head unknown"  the gates, the head's turn as the engine makes it when which way it looks is not known
+#                   ([model.head] pan_sign 0: no more than clears the front legs either way)
+POP_CASES = ("pop", "no gates", "head unknown")
+
+
+def _pop_job(a) -> dict:
+    vname, p, ly, sname, pitch, roll, case, windup = a
+    left = roll > 0  # (engine::pop_plan's first try: the side he lies on or leans to)
+    up0 = up_of(pitch, roll)
+    rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
+    frames = pop_frames(left, windup, gated=case != "no gates", pan_sign=0.0 if case == "head unknown" else None)
+    r = play_pop(up0, rest, p, ly, frames=frames)
+    return {"variant": vname, "start": sname, "case": case, "windup": windup, "righted": r.righted,
+            "end": round(r.end_roll), "best": round(r.best_to_go), "torque": round(r.torque, 2),
+            "gates": [e[1] for e in r.events]}
+
+
+def pop_check(workers: int = 4, windups=(0.0,), cases=POP_CASES) -> list[dict]:
+    """The get-up from every POP_STARTS on every fitted variant, for each case (POP_CASES)."""
+    import multiprocessing as mp
+    jobs = [(vn, p, ly, sn, pt, roll, c, w) for vn, p, ly in fit_variants() for sn, pt, roll in POP_STARTS for c in cases
+            for w in windups]
+    with mp.get_context("fork").Pool(workers) as pool:
+        return pool.map(_pop_job, jobs, chunksize=1)
+
+
+def pop_table(rows: list[dict]) -> str:
+    out = []
+    for case in dict.fromkeys(r["case"] for r in rows):
+        for w in sorted({r["windup"] for r in rows}):
+            sel = [r for r in rows if r["case"] == case and r["windup"] == w]
+            if not sel:
+                continue
+            out.append(f"{case} (wind-up {w:g}): upright in {sum(r['righted'] for r in sel)} of {len(sel)} runs; "
+                       f"leg servos at most {max(r['torque'] for r in sel):.2f} kg cm")
+            for sn, _, _ in POP_STARTS:
+                s = [r for r in sel if r["start"] == sn]
+                out.append(f"    {sn:28s} " + " ".join(("U" if r["righted"] else ".") + f"{r['best']:>4}" for r in s))
+    out.append("(per start one entry per fitted variant: U upright at the end; the number is the closest he came to "
+               "upright through the throwing side, deg)")
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m kilo.tricks.righting", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--fit", type=int, metavar="N", help="fit the unmeasured outline to the recordings (N variants "
+                    "at random, then 2 x N/2 around the best) and write lying_fit.json")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--pop", action="store_true", help="the engine's get-up on the fitted variants")
     ap.add_argument("--falls", action="store_true")
     ap.add_argument("--rest", action="store_true")
     ap.add_argument("--replay", action="store_true")
@@ -713,6 +901,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--doing", default="")
     ap.add_argument("--saw", default="nothing reported", help="with --extract: what the owner saw")
     a = ap.parse_args(argv)
+    if a.fit:
+        rows = fit(a.fit, a.seed, a.workers)
+        FIT.write_text(json.dumps({"about": "kilo.tricks.righting fit(): the lying model's unmeasured outline fitted to "
+                                            "rc's floor tries and the kick of boots 16 and 19, best first",
+                                   "n": a.fit, "seed": a.seed, "variants": rows}, indent=1) + "\n")
+        for r in rows:
+            print(f"score {r['score']:6.2f} rc up {''.join('U' if u else '.' for u in r['rc_up'])} rms {r['rms']:5.1f} "
+                  f"kick {r['kick']:5.1f} ends {r['kick_end']:+6.0f}  {r['v']}")
+        return 0
+    if a.pop:
+        print(pop_table(pop_check(a.workers, windups=(0.0, 1.0))))
+        return 0
     if a.extract:
         falls = [f for path in a.extract for f in falls_in(path, a.date, a.doing, a.saw)]
         json.dump({"falls": falls}, sys.stdout, separators=(",", ":"))

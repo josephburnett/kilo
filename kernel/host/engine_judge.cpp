@@ -6,7 +6,7 @@
 //
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
-//   engine-judge --trick pop [--left 0|1] [--windup W]
+//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S]
 //   engine-judge --posture FROM TO [--tempo T]
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
 //
@@ -181,12 +181,14 @@ int stretch(int argc, char** argv) {
 
 int pop(int argc, char** argv) {
   PopGoal g;
+  planner::BodyModel m;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--left")) g.left = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--windup")) g.windup = (real)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--pan-sign")) m.head.pan_sign = (real)atof(argv[i + 1]);  // a study: else the model's
   }
   static Pop p;
-  if (!p.build(planner::BodyModel(), g)) {
+  if (!p.build(m, g)) {
     fprintf(stderr, "engine-judge: no pop: %s\n", p.why());
     return 1;
   }
