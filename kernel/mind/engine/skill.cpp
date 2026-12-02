@@ -372,7 +372,10 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
 }
 
 void Skills::watch(tricks::Trick* t, const Screen& s) {
-  t->track_band_a16 = 0;  // no path band yet: the pee's watch (or its successor) sets one here
+  // no band of its own: the player watches its pitch and roll paths (track_a16, track_roll_a16) with the
+  // watch's band (tricks/model.h kWatchBandA16, plus the predictor's widening), OFF BALANCE after kWatchOver
+  // readings, and stops it (tricks/player.h, docs/movement-engine.md "Every move is watched")
+  t->track_band_a16 = 0;
   t->roll_max_a16 = (int16_t)round_i((s.roll_most + kWatchRollDeg) * 16);
 }
 

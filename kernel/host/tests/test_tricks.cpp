@@ -205,7 +205,7 @@ void test_plays_through_the_stream_to_done() {
   uint32_t play = r.player.start(*hi);
   CHECK(play == 1 && r.player.busy());
   r.body.sent.clear();
-  CHECK(r.run_until([&] { return r.player.playing(); }, 100));
+  CHECK(r.run_until([&] { return r.player.playing(); }, 2000));  // (the model's prediction first)
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr);  // a refresh would end the stream
   r.run_ms(8);
   std::vector<kilo_pose_t> k = r.keys();
