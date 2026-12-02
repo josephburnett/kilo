@@ -471,7 +471,7 @@ void RemoteControl::step() {
       const char* why = measure_ != nullptr ? measure_->start() : "no self-measurement";
       char what[112];
       if (why == nullptr) {
-        done("standing, measuring (about 80 s; any key stops it)", false);
+        done("standing, measuring (about 2 minutes; any key stops it)", false);
       } else if (now >= deadline_) {
         format(what, sizeof what, "standing, measure refused: %s", why);
         done(what, true);

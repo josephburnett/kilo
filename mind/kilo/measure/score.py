@@ -56,8 +56,9 @@ MAX_TILT_DEG = 20.0    # readings past this are a fall or a hand, not a pose the
 SEGMENT_CAP = 1000     # in the fit a segment counts as at most this many ticks (the routine's 4000 would swamp it)
 
 # The held-out recordings: never seen by the fit. Boot 14 (old trot, long trot, crawl, walk), 16 and 17 (the
-# new walk and trot of 2026-11-22), and the second self-measurement run of boot 15 (Kilo turned round).
-HOLDOUT = ((14, None), (16, None), (17, None), (15, 2))
+# new walk and trot of 2026-11-22), the second self-measurement run of boot 15 (Kilo turned round), and boot
+# 21 (the engine's walks and trots of 2026-12-01, the newest; boots 18 to 20 are in the fit set since 2026-12-02).
+HOLDOUT = ((14, None), (16, None), (17, None), (15, 2), (21, None))
 # Boots left out altogether: boot 3 (2026-11-17) was walked with Kilo held in a hand
 # (docs/movement-engine-results.md §3), so what his feet did says nothing about the floor.
 EXCLUDE_BOOTS = (3,)
@@ -252,14 +253,15 @@ class Judge:
     inset_mm: float = 0.0        # how far inside three feet the mass must be before they hold it
     line_lag_ms: float = 55.0    # RockingPhysics' support lag
     legs_give: bool = True       # the legs give as the model says (sag_deg_per_kg_cm, servo_give)
+    sway: bool = True            # the body sways on its feet as the model says (sway_*)
 
     def make(self, model: BodyModel, **kw):
         from kilo.vbody.physics import Physics
         from kilo.vbody.rocking import RockingPhysics
         if self.physics == "physics":
-            return Physics(model, inset_mm=self.inset_mm, legs_give=self.legs_give, **kw)
+            return Physics(model, inset_mm=self.inset_mm, legs_give=self.legs_give, sway=self.sway, **kw)
         return RockingPhysics(model, inset_mm=self.inset_mm, line_lag_ms=self.line_lag_ms, legs_give=self.legs_give,
-                              **kw)
+                              sway=self.sway, **kw)
 
 
 def replay(seg: Segment, model: BodyModel, judge: Judge = Judge()) -> np.ndarray:
@@ -341,6 +343,11 @@ PARAMS = {
     "lag": (5.0, "every servo's dead time (ms)"),
     "tau": (5.0, "every servo's time constant (ms)"),
     "sag": (0.5, "every leg servo's give (deg per kg cm)"),
+    "twist": (0.2, "LF and RB legs longer than RF and LB (mm in all: +t/2 and -t/2, leg_dz_mm)"),
+    "sway_p_hz": (1.0, "the body's sway nose up and down: natural frequency (Hz; 0: none)"),
+    "sway_p_damp": (0.1, "...its damping ratio (1: no overshoot)"),
+    "sway_r_hz": (0.5, "the body's sway side to side: natural frequency (Hz; 0: none)"),
+    "sway_r_damp": (0.1, "...its damping ratio"),
     "inset": (0.5, "the judge: mm inside three feet before they hold the weight"),
     "line_lag": (10.0, "the judge: the feet on the ground lag the plan this much more than the swing (ms)"),
 }
@@ -357,9 +364,12 @@ def values_of(model: BodyModel, judge: Judge) -> dict[str, float]:
     v = {"com_x": model.com_dx_mm, "com_y": model.com_dy_mm, "com_z": model.com_dz_mm, "length": model.length_mm,
          "track": model.track_mm, "imu_pitch": model.imu_pitch_deg, "imu_roll": model.imu_roll_deg,
          "lag": model.servo_lag_ms, "tau": model.servo_tau_ms, "sag": model.sag_deg_per_kg_cm,
-         "inset": judge.inset_mm, "line_lag": judge.line_lag_ms}
+         "sway_p_hz": model.sway_pitch_hz, "sway_p_damp": model.sway_pitch_damp, "sway_r_hz": model.sway_roll_hz,
+         "sway_r_damp": model.sway_roll_damp, "inset": judge.inset_mm, "line_lag": judge.line_lag_ms}
+    dz = model.leg_dz_mm
+    v["twist"] = (dz[0] + dz[2] - dz[1] - dz[3]) / 2
     for leg, i in LEG_IDX.items():
-        v[f"dz_{leg}"] = model.leg_dz_mm[i]
+        v[f"dz_{leg}"] = dz[i]
         v[f"give_{leg}"] = (model.servo_give[SHOULDER[i]] + model.servo_give[KNEE[i]]) / 2
         v[f"lag_{leg}"] = (model.servo_lag_d_ms[SHOULDER[i]] + model.servo_lag_d_ms[KNEE[i]]) / 2
     return v
@@ -370,11 +380,16 @@ def with_values(model: BodyModel, judge: Judge, v: dict[str, float]) -> tuple[Bo
     kw: dict[str, Any] = {}
     simple = {"com_x": "com_dx_mm", "com_y": "com_dy_mm", "com_z": "com_dz_mm", "length": "length_mm",
               "track": "track_mm", "imu_pitch": "imu_pitch_deg", "imu_roll": "imu_roll_deg", "lag": "servo_lag_ms",
-              "tau": "servo_tau_ms", "sag": "sag_deg_per_kg_cm"}
+              "tau": "servo_tau_ms", "sag": "sag_deg_per_kg_cm", "sway_p_hz": "sway_pitch_hz",
+              "sway_p_damp": "sway_pitch_damp", "sway_r_hz": "sway_roll_hz", "sway_r_damp": "sway_roll_damp"}
     for k, f in simple.items():
         if k in v:
             kw[f] = float(v[k])
     dz, give, lag = list(model.leg_dz_mm), list(model.servo_give), list(model.servo_lag_d_ms)
+    if "twist" in v:  # the twist part of the legs' lengths set, the rest kept
+        t0 = (dz[0] + dz[2] - dz[1] - dz[3]) / 2
+        d = (float(v["twist"]) - t0) / 2
+        dz = [dz[0] + d, dz[1] - d, dz[2] + d, dz[3] - d]
     for leg, i in LEG_IDX.items():
         if f"dz_{leg}" in v:
             dz[i] = float(v[f"dz_{leg}"])
@@ -461,6 +476,7 @@ def weighted_residuals(segs: list[Segment], preds: list[np.ndarray]) -> np.ndarr
 # ---- the fit --------------------------------------------------------------------------------------------
 # Where a number may go (outside: not physical, or the judge would not run)
 BOUNDS = {"inset": (0.0, 20.0), "sag": (0.0, 10.0), "lag": (20.0, 200.0), "tau": (10.0, 300.0),
+          "sway_p_hz": (1.0, 20.0), "sway_r_hz": (1.0, 20.0), "sway_p_damp": (0.05, 2.0), "sway_r_damp": (0.05, 2.0),
           "line_lag": (0.0, 200.0), **{f"give_{leg}": (0.2, 5.0) for leg in LEG_IDX}}
 
 

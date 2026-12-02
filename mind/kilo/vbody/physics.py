@@ -80,7 +80,7 @@ class Physics:
     def __init__(self, model: BodyModel | None = None, lag_ms: float | None = None, contact_mm: float = 0.6,
                  fall_deg: float = 35.0, settle_s: float = 0.02, feet=None, inset_mm: float = 5.0,
                  tau_ms: float | None = None, inertia: bool | None = None, inertia_ms: float = 20.0,
-                 legs_give: bool = False, turn_frac: float | None = None, grip=None):
+                 legs_give: bool = False, turn_frac: float | None = None, grip=None, sway: bool = False):
         self.model = model or BodyModel()
         self.inertia = Physics.INERTIA if inertia is None else inertia
         self.inertia_ms = inertia_ms
@@ -109,6 +109,13 @@ class Physics:
         if legs_give and m.sag_deg_per_kg_cm > 0:
             self.give = [(m.joint_sag(SHOULDER[leg]) * SAG_UNIT, m.joint_sag(KNEE[leg]) * SAG_UNIT) for leg in LEGS]
         self.sink = [0.0] * 4  # mm each foot on the ground has sunk under its load
+        # the body's sway on its feet (``sway``: the model's sway_*): standing, the attitude goes to the
+        # plane of the feet as a damped oscillator, not by settle_s (None: settle_s, the default)
+        self.sway = None
+        if sway and m.sway_pitch_hz > 0 and m.sway_roll_hz > 0:
+            self.sway = ((2 * math.pi * m.sway_pitch_hz, m.sway_pitch_damp),
+                         (2 * math.pi * m.sway_roll_hz, m.sway_roll_damp))
+        self._v = [0.0, 0.0]   # deg/s, pitch and roll: the last substep's
         self.contact_mm = contact_mm
         self.fall_deg = fall_deg
         self.settle_s = settle_s
@@ -226,12 +233,32 @@ class Physics:
                 yz[leg] += (uz[leg] - yz[leg]) * a
             self._legs_now(yx, yz, dt)
             self._motion(dt)
-            self._substep(dt)
+            self._substep_v(dt)
             if self.fallen:
                 break
         self.rates = ((self.pitch - p0) / TICK_S, (self.roll - r0) / TICK_S)
         self.yaw_rate = (self.heading - h0) / TICK_S
         self.max_tilt = max(self.max_tilt, abs(self.pitch), abs(self.roll))
+
+    def _substep_v(self, dt: float) -> None:
+        """_substep, keeping the attitude's rate for the sway."""
+        p, r = self.pitch, self.roll
+        self._substep(dt)
+        self._v = [(self.pitch - p) / dt, (self.roll - r) / dt]
+
+    def _settle(self, fp: float, fr: float, dt: float) -> None:
+        """Standing on the plane (fp, fr): there at once over settle_s, or with the sway as a damped
+        oscillator (natural frequency, damping ratio) per axis, from the attitude's rate now."""
+        if self.sway is None:
+            a = min(1.0, dt / self.settle_s)
+            self.pitch += (fp - self.pitch) * a
+            self.roll += (fr - self.roll) * a
+            return
+        (wp, zp), (wr, zr) = self.sway
+        vp = self._v[0] + (wp * wp * (fp - self.pitch) - 2 * zp * wp * self._v[0]) * dt
+        vr = self._v[1] + (wr * wr * (fr - self.roll) - 2 * zr * wr * self._v[1]) * dt
+        self.pitch += vp * dt
+        self.roll += vr * dt
 
     def _motion(self, dt: float) -> None:
         """The body's speed over the ground (its feet on the ground move back
@@ -291,9 +318,7 @@ class Physics:
                     poly = hull([(feet2[leg][0], feet2[leg][1]) for leg in contacts])
                     mg = margin((com2[0], com2[1]), poly) - self.inset_mm
                     if mg >= 0:
-                        a = min(1.0, dt / self.settle_s)
-                        self.pitch += (fp - self.pitch) * a
-                        self.roll += (fr - self.roll) * a
+                        self._settle(fp, fr, dt)
                         self.rate = 0.0
                         self.axis_n = None
                         self._set_contacts(contacts, mg)

@@ -1,8 +1,9 @@
 # The body model, judged by prediction: results
 
 What the recordings from Kilo say the body model's numbers should be, if
-the model is to **predict** what his body does. Done 2026-11-22 on the
-laptop from the recordings already there; nothing was tried on Kilo.
+the model is to **predict** what his body does. Done on the laptop from
+the recordings already there (2026-11-22, then 2026-12-02 with the engine's
+recordings); nothing was tried on Kilo for it.
 
 The owner's test for the model: "If you have a model with specific values
 that works for you, that allows you to program movements and *predict*
@@ -44,7 +45,149 @@ kilo model score --fit com_x,sag        # ...find the numbers that predict the f
 (`mind/kilo/measure/score.py`; its test with a small piece of the
 recordings is `mind/tests/test_model_score.py`.)
 
-## The recordings
+## 2026-12-02: the engine's recordings (boots 18 to 21), and what is left
+
+**The recordings.** All of `~/kilo-logs` as before, plus boots 18 to 21
+(2026-11-22 to 12-01: the engine's walks, trots and crawls; 27 runs with
+feet, about 18 000 scored ticks). The fit set is now the old one plus boots 18, 19
+and 20; held out are the old held-out runs plus **boot 21** (the newest:
+the engine's walks and trots, 4 861 ticks), which no fit has seen
+(`kilo.measure.score.HOLDOUT`). The engine's posture moves ("?" runs, a
+few dozen ticks each) are left out of the comparisons below.
+
+**One number changed: a twist of the legs, 0.34 mm.** The left front and
+right back legs stand 0.17 mm longer than commanded, the right front and
+left back 0.17 mm shorter (`[model.correction] leg_dz_mm`, from 0). A
+wobbly table: on four feet he rests on one diagonal, and lifting a foot of
+the other lets him settle onto it. It is what the corners say (below) and
+what every boot whose fit has a best value agrees on: boot by boot 0.22 to
+0.82 mm, all the same way (8 boots: median 0.33 +- 0.08; boots 2 to 11 have
+no best value inside 0 to 0.8). The first self-measurement (boot 13) found
+0.3 +- 0.1 in its own way. The opposite way is clearly worse.
+
+| pitch / roll, degrees rms | fit set (31 560 ticks) | held out (13 761) | of which boot 21 (4 861) | held-out walks |
+|---|---|---|---|---|
+| before (no twist) | 0.74 / 1.21 | 0.82 / 1.15 | 1.07 / 1.21 | 0.98 / 1.16 |
+| **after (twist 0.34 mm)** | **0.73 / 1.19** | **0.79 / 1.13** | **1.06 / 1.21** | **0.96 / 1.14** |
+
+A small gain (2 to 3 %), the same in the fit set and the held-out runs,
+and the walk's predicted rock grows from 0.52 to 0.58 of what he really
+rocks (the median over the walks of the roll's 5 to 95 % range,
+predicted against read). On the planner and the engine it changes nothing
+(they do not use `leg_dz_mm`); the virtual body (the walks' tests, the
+judge) stands on the twisted legs.
+
+**Tried and not applied** (each scored on the held-out runs; none helped
+them, so none is in the model):
+
+| what | fit set | held out | verdict |
+|---|---|---|---|
+| each leg's own give (left front 0.2, left back 2.5 times the others) and a leg-length pattern, fitted together with 12 other numbers | 1.21 -> 1.11 roll | 1.15 -> 1.16 roll; boot 21 1.21 -> 1.26 | **does not carry over**: the fit's way of bending the walks, not Kilo's legs. The quick lifts measure each leg directly (below) |
+| centre of mass 8 mm lower (`com_dz_mm` -8) | 1.21 -> 1.20 | 1.15 -> 1.14; boot 21 a little worse | as on 2026-11-22: always "lower", never settled. The kitchen scale measures it |
+| legs' give 2 instead of 4 | 1.21 -> 1.22 | 1.15 -> 1.21 | worse |
+| tilt sensor offset 2.45 / 0.39 instead of 2.3 / 0.5 | 0.74 -> 0.75 pitch | 0.82 -> 0.83 | no gain: the 2.3 / 0.5 stay |
+| the judge's support lag 46 ms instead of 55 | 1.21 -> 1.22 | 1.15 -> 1.16 | no gain |
+| a sway (the body ringing on its feet: 5 Hz side to side, damping 0.25; 9 Hz nose up and down) | 1.21 -> 1.26 | 1.15 -> 1.20 | worse; also with the stairs' faster servo timing (75 + 40 ms): 1.29 held out. A fitted search went to 3 to 3.5 Hz and stayed worse than none |
+
+**The walk's rock is still about half of what he does.** Predicted against
+read (the roll's 5 to 95 % range): walks 0.58, trots 0.59, crawls 1.00
+(the crawl rocks on purpose and the model has it). Where the rest is, by
+which foot is in the air (the ten walks of boots 19 to 21, read less
+predicted by the model without the twist; degrees, the median, and in how
+many walks it has that sign; pitch + nose down, roll + left side down):
+
+| foot up | pitch | roll | |
+|---|---|---|---|
+| left front | +0.9 (8 of 10) | +0.7 (9 of 10) | he drops onto the left front corner further than predicted |
+| right back | -0.3 (8 of 10) | -1.0 (10 of 10) | ...and onto the right back corner: the same diagonal |
+| right front | +0.2 (7 of 10) | -0.5 (10 of 10) | little beyond the roll every foot shares |
+| left back | -0.1 | -0.5 (8 of 10) | none toward it |
+
+(All four share about -0.4 of roll: on these floors he stood a little
+less to his right than the 0.5 offset says.)
+
+The twist is the static part of this (the left front / right back
+diagonal); what is left is larger in motion than at rest. **Seen in the
+self-measurement's stairs** (boot 15, the 4 mm and 7 degree roll jumps,
+averaged): after a quick roll change he overshoots by about 13 % and
+rings back at about **5 Hz** (a period of 10 ticks), damped within a
+quarter second; nose up and down he does not overshoot. The judge has no
+such ringing; but adding one (the "sway", now in the virtual body and the
+model at 0: off) made the walks' prediction worse, not better: the
+ringing alone does not make the walk's rock. So the missing piece is still
+not identified from these recordings. What could be: each leg's give
+differing (the quick lifts below measure exactly that, one corner at a
+time, with nothing else moving), his turning as he tips (the model has no
+yaw; docs/walking-and-balance.md §17), or the feet slipping. These
+recordings cannot separate them; the new self-calibration run is built to.
+
+### The self-calibration: script 3 (C5 twice), built 2026-12-02, not yet run on Kilo
+
+The self-measurement routine (docs/self-measurement.md) now has three
+more parts, before its check: **quick lifts** of each foot (5 mm in 60 ms,
+held half a second, twice at each of two distances of his weight from the
+edge of the other three feet: about 25 s in all), and **the head turned
+and the tail swung** 45 degrees each way three times with the legs still
+(12 s). Two minutes in all instead of 76 to 89 s. Then on the laptop
+`kilo model fit RUN.krec` (`mind/kilo/measure/calib.py`) replays the whole
+run in the virtual body and fits **each leg's give** (`give_lf` ..
+`give_lb`), **the sway** (side to side and nose up and down: frequency and
+damping) and **the servos' timing**; each with a +- from blocks of 5 s of
+the run; and reads **which way the head and the tail go** from the roll
+between the two sides. It prints the table and writes
+`RUN.model-fit.json` and the change it proposes to `protocol/spec.toml` as
+`RUN.model.diff` (only the numbers more than 2 +- from the model's;
+`--apply` writes it and regenerates). `--walks` adds the floor recordings
+to the replay.
+
+**Checked in simulation only** (`kilo model fit --simulate`): runs made by
+the same virtual body with planted numbers (each 25 % off at random from
+left front 1.6, right front 0.7, right back 1.0, left back 1.3 times the
+legs' give; sway 4.5 Hz / 0.25 and 8 Hz / 0.6; servos 70 + 45 ms; the head
++0.08 and the tail -0.04 degrees of roll at 45 degrees), the IMU's noise
+and 1/16 degree steps, then fitted from the model's numbers:
+
+SIMTABLE
+
+This checks the chain and that the script separates the numbers; it
+cannot check that the virtual body is Kilo, and the real servos' play
+(half a degree from hold to hold) is not in it, so the +- on Kilo will be
+larger. The head's and tail's signs rest on a small signal (a tenth of a
+degree at most, estimated): if Kilo's legs do not answer a mass that small
+(the servos' dead band), the fit says "not called", and the owner's eyes
+(docs/self-measurement.md, "With you", 3) decide.
+
+### What only the owner can give, and what each buys
+
+The list is in docs/self-measurement.md, "With you" (numbered steps):
+
+1. **The kitchen scale** (10 minutes, a scale and some books): the centre
+   of mass's height to about a millimetre, and its side to a few tenths
+   (`kilo model scale`). Today: not measured; nothing else he has can.
+2. **A phone's level on his frame** (2 minutes): whether the 2.3 degrees
+   is the tilt sensor's mounting or his front legs. Until then the board
+   is not told (below).
+3. **Watching the head and the tail** during the self-calibration: a check
+   on the head's and tail's directions.
+
+### The tilt sensor's offset on the board: described, not done
+
+The 2.3 / 0.5 degrees are applied only in the mind's predictions; the
+board's own balance loop still leans against them (it holds him about a
+degree nose up when he stands). Doing it on the board is small in code:
+`body_tick` (`body/src/core/body.cpp`) would subtract
+`KILO_MODEL_CORRECTION_IMU_*_DEG` (already in the body's generated header)
+from the attitude before the balance, the reflexes and TELEMETRY see it.
+It is not done, for two reasons: it is right only if the 2.3 is the
+sensor's mounting (the level on the frame, above, decides); and every
+prediction of a reading in the mind adds the offset today (the replay,
+the state estimate's table, the tricks' checks, the stream's predicted
+attitude being changed now by other work), so the change has to take the
+offset out of all of them at once, and the recordings made before it keep
+the offset in (the replay would have to know which boot read what). One
+place, one switch, after the level reading.
+
+## The recordings (2026-11-22, the first fit: this section and the ones after it are that day's)
 
 Every `.krec` in `~/kilo-logs` (each piece of each boot counted once): 42
 runs with foot streams, 27 153 scored ticks (9 minutes), boots 2 to 17
@@ -276,25 +419,12 @@ Simulated and reasoned, not seen:
   (the sensor's offset) and 0.5 of roll, sitting and resting likewise.
 - **The board**: nothing until it is flashed; then its roll lever is 70.
 
-## What the owner could do on the robot to pin down what the recordings cannot
+## What the owner could do on the robot
 
-None of this is urgent and none is timed.
-
-1. **Level on the frame.** With Kilo standing (B6) on a floor you know is
-   level, put the phone's level app flat on the top of the frame, along
-   his length; read it. Turn the phone end for end on the same spot and
-   read again; then turn Kilo round and do both again. The mean of the
-   four is the frame's own tilt. Frame level: the 2.3 degrees is the
-   sensor's mounting, and it can be corrected on the board. Frame nose
-   down about 2.3: it is the front legs, a calibration job.
-2. **A slow-motion video from the front, at foot height, of one walk
-   (C4)**, a metre or two: whether the left front leg bends more than the
-   right when it carries him. That separates "left front leg gives" from
-   "left front leg is fine and something else turns him".
-3. **The feet against the shoulders.** In the calibration posture (C5,
-   once), a photo straight from the side with a ruler: whether the upper
-   legs hang straight down. If they lean outward (front ones forward,
-   back ones back) the feet's 133 mm is calibration; if straight, the
-   spacing in the model is wrong.
-4. **The height of the centre of mass**: the kitchen-scale tilt test in
-   docs/self-measurement-results.md, if you ever have the scale out.
+Superseded on 2026-12-02 by the list above ("What only the owner can
+give") and docs/self-measurement.md, "With you": the level on the frame
+and the kitchen scale remain; the slow-motion video of the left front leg
+is replaced by the self-calibration's quick lifts (each leg's give, from
+his own sensor); the photo of the feet against the shoulders (123 or 133
+mm front to back) is not needed for prediction (the replay cannot tell the
+two apart).

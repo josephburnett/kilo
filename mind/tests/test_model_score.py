@@ -76,7 +76,7 @@ def test_values_by_name_round_trip():
     w = S.values_of(m2, j2)
     assert (w["com_x"], w["give_lf"], w["lag_lf"], w["dz_rb"], w["inset"]) == (1.5, 1.4, 20.0, -0.5, 7.0)
     assert m2.servo_give[8] == m2.servo_give[12] == 1.4 and m2.servo_lag_d_ms[12] == 20.0
-    assert all(w[k] == v[k] for k in v if k not in ("com_x", "give_lf", "lag_lf", "dz_rb", "inset"))
+    assert all(w[k] == v[k] for k in v if k not in ("com_x", "give_lf", "lag_lf", "dz_rb", "inset", "twist"))
 
 
 # ---- the virtual body's legs --------------------------------------------------------------------------
@@ -103,7 +103,8 @@ def test_rigid_legs_by_default():
 def test_legs_that_give_sink_toward_the_mass():
     """The centre of mass 5 mm to the left on legs that give: the left feet carry more and sink more,
     so he rolls left side down (roll +), and more with a softer left front leg."""
-    soft = replace(M, sag_deg_per_kg_cm=4.0, com_dy_mm=5.0, servo_give=(1.0,) * 16)
+    flat = replace(M, leg_dz_mm=(0.0, 0.0, 0.0, 0.0))  # no twist: the give alone
+    soft = replace(flat, sag_deg_per_kg_cm=4.0, com_dy_mm=5.0, servo_give=(1.0,) * 16)
     ph = _stand(soft)
     assert ph.sink[0] > ph.sink[1] and ph.sink[3] > ph.sink[2]
     assert ph.roll > 0.05
@@ -112,7 +113,7 @@ def test_legs_that_give_sink_toward_the_mass():
     ph2 = _stand(replace(soft, servo_give=tuple(lf)))
     assert ph2.roll > ph.roll and ph2.sink[0] > ph.sink[0]
     # rigid legs with the same mass: level
-    assert abs(_stand(replace(M, com_dy_mm=5.0), give=False).roll) < 1e-9
+    assert abs(_stand(replace(flat, com_dy_mm=5.0), give=False).roll) < 1e-9
 
 
 def test_a_slower_leg_answers_later():

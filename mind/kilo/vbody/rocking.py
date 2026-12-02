@@ -90,7 +90,7 @@ class RockingPhysics(Physics):
                 yz[leg] += (uz[leg] - yz[leg]) * a
             self._legs_now(yx, yz, dt)
             self._motion(dt)
-            self._substep(dt)
+            self._substep_v(dt)
             if self.fallen:
                 break
         self.rates = ((self.pitch - p0) / TICK_S, (self.roll - r0) / TICK_S)
@@ -125,9 +125,7 @@ class RockingPhysics(Physics):
                     poly = hull([(feet2[leg][0], feet2[leg][1]) for leg in contacts])
                     mg = margin((com2[0], com2[1]), poly) - self.inset_mm
                     if mg >= 0:
-                        a = min(1.0, dt / self.settle_s)
-                        self.pitch += (fp - self.pitch) * a
-                        self.roll += (fr - self.roll) * a
+                        self._settle(fp, fr, dt)
                         self.rock_rate = 0.0
                         self.pair = None
                         self.rate = 0.0

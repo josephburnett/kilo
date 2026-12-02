@@ -256,7 +256,7 @@ void test_posture_keys() {
     r.key("C5", 8);
     CHECK(r.remote.busy() && r.posture_goal() == KILO_POSTURE_STAND && !r.measure.on);
     for (int i = 0; i < 3000 && r.remote.busy(); i++) r.pass();
-    CHECKF(std::strcmp(r.remote.last(), "standing, measuring (about 80 s; any key stops it)") == 0, "%s",
+    CHECKF(std::strcmp(r.remote.last(), "standing, measuring (about 2 minutes; any key stops it)") == 0, "%s",
            r.remote.last());
     CHECK(r.measure.on && r.measure.asks == 3 && !r.remote.last_failed());
     // a key while it runs: stops it; C5 only that, and no calibration posture

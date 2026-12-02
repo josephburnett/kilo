@@ -164,6 +164,12 @@ class BodyModel:
     servo_lag_d_ms: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_SERVO_LAG_D_MS)  # later than servo_lag_ms
     servo_tau_d_ms: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_SERVO_TAU_D_MS)  # slower than servo_tau_ms
     servo_give: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_SERVO_GIVE)  # times sag_deg_per_kg_cm
+    # the body's sway on its feet: standing, it comes to the feet's plane as a damped oscillator of this
+    # natural frequency and damping ratio, nose up and down and side to side (0 Hz: at once; kilo.vbody.physics)
+    sway_pitch_hz: float = float(P.MODEL_CORRECTION_SWAY_PITCH_HZ)
+    sway_pitch_damp: float = float(P.MODEL_CORRECTION_SWAY_PITCH_DAMP)
+    sway_roll_hz: float = float(P.MODEL_CORRECTION_SWAY_ROLL_HZ)
+    sway_roll_damp: float = float(P.MODEL_CORRECTION_SWAY_ROLL_DAMP)
     # ---- the rest of the body (spec [model.servo], .tail, .outline, .inertia, .sensor) ----
     czp: tuple = tuple(P.MODEL_SERVO_CZP)  # Kilo's servo zeros by legacy joint id (EEPROM, 2026-10-10)
     reseated_rb_shoulder_czp: int = P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP  # ...the right hind shoulder's, re-seated

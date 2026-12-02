@@ -1,5 +1,5 @@
 """Kilo measures himself (kilo.measure; docs/self-measurement.md): the
-script (script 2, and script 1 still loading), its tip rule, the statics,
+script (script 3, and scripts 1 and 2 still loading), its tip rule, the statics,
 the poses' joint angles, and the fit getting back the numbers that made a
 run, on its own measurement model with noise and backlash and on the
 virtual body's physics (an independent model: rigid legs, a real tip)."""
@@ -31,7 +31,7 @@ def _phase_start(ticks, exp: int, phase: str) -> int:
 # ---- the script ----------------------------------------------------------------------------------
 def test_script_length_and_order():
     ticks = SC.poses()
-    assert len(ticks) == SC.max_ticks() <= 90 * 50  # at most 90 s of poses, no sweep ending early
+    assert len(ticks) == SC.max_ticks() <= 130 * 50  # at most 130 s of poses, no sweep ending early
     names = [SC.EXPERIMENTS[SC.STEPS[t.step].exp].name for t in ticks]
     order = list(dict.fromkeys(names))
     assert order == [e.name for e in SC.EXPERIMENTS]
@@ -49,7 +49,7 @@ def test_script_length_and_order():
     assert all(st.ticks >= 25 for st in SC.STEPS if st.phase == "lifted")
     assert all(st.ticks >= 25 for st in SC.STEPS if st.phase in ("hold", "up_hold") and st.exp != E("check")
                or st.phase == "up_hold")
-    assert len(SC.STEPS) <= 224  # kernel/mind/measure/script.h kMaxSteps
+    assert len(SC.STEPS) <= 320  # kernel/mind/measure/script.h kMaxSteps
 
 
 def test_stairs_reach_every_level_from_both_sides():
@@ -430,7 +430,7 @@ def test_cli_simulate_write_and_fit(tmp_path, capsys):
     p = tmp_path / "sim.json"
     assert cli.main(["measure", "simulate", "--write", str(p), "--seed", "3"]) == 0
     runs = R.load(p)
-    assert len(runs) == 1 and len(runs[0]) > 3000 and "truth" in runs[0].meta and runs[0].script.version == 2
+    assert len(runs) == 1 and len(runs[0]) > 3000 and "truth" in runs[0].meta and runs[0].script.version == 3
     out = tmp_path / "fit.json"
     assert cli.main(["measure", "fit", str(p), "--out", str(out)]) == 0
     text = capsys.readouterr().out
@@ -449,5 +449,5 @@ def test_cli_plan(capsys):
     assert cli.main(["measure", "plan"]) == 0
     text = capsys.readouterr().out
     for name in ("level", "stairs_pitch", "twist", "splay", "edge_lf", "edge_lf_toward", "edge_lb_toward", "check",
-                 "dropped", "tail swing", "script 2"):
+                 "dropped", "tail swing", "script 3", "quick_lf", "head"):
         assert name in text
