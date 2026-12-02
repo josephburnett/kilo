@@ -2,6 +2,82 @@
 
 Runs of [walk-trial.md](walk-trial.md). Newest first.
 
+## Boot 22 (2026-12-02, card build d893a7e7: the trot's top levels; the heading hold started blind)
+
+What the instruments recorded (`~/kilo-logs/rec-card-b22.krec`, its walk
+runs 1, 11 and 16, `kilo-card-b22.log`), read with `python -m kilo.logs
+boot`, `run` and `wall`, and the gyro's readings. Times are the
+recording's (the card log's are 0.8 s behind). The rest of the boot is in
+movement-engine-results.md, "Boot 22".
+
+**What was asked.** Only the trot. 20.4 s A4: forward at 144 mm/s; B7 at
+22.1 s to 180 (level +4, a 10-tick swing, 41.4 mm strides) and at 22.5 s to
+201.6 (+5, 11 ticks, 50.4 mm), then ten more B7 presses ("already the
+fastest forward"); B6 at 27.9 s. 75.7 s C6 from standing: turning right in
+place at 144, B6 at 78.9 s. 97.1 s A6: turning left in place, C6 at 103.9 s
+(turning right), B6 at 108.3 s. No C4 or B4: the walk's and the crawl's
+five levels were not tried. 3 walks, 0 holds, 0 catches, 0 underruns,
+`limited` never set, the board's correction at most 1.9 degrees.
+
+**The trot at +4 and +5 on the floor for the first time**: nothing
+happened that the model did not predict. The reading against the level
+body the trot plans: pitch rms 1.97 (0.71 once the tilt sensor's own +1.8
+offset is taken off), roll 1.66, the largest 3.1 and 4.0 degrees. The
+model's replay (`kilo model score`) 0.65 / 1.11, better than boot 21's
+trots at 201.6 (0.76 / 1.39 and 1.64 / 1.32).
+
+### The heading hold started with the wrong gyro offset [recording, reading the code, replayed]
+
+The first trot's log: "trot turned -1.6 deg, held 7 s ... gyro offset
+3.23". But resting, the gyro read -0.65 degrees a second all through the
+boot (17-20 s, 80 s, 96 s, 110 s), and the distance check (`kilo log
+wall`, with the resting offset) has him turning **+25.9 degrees (left)**
+over the trot, about 4 degrees a second. The hold took off an offset 3.9
+degrees a second too large, saw him going straight, and held nothing.
+
+Why (`kernel/mind/engine/heading.cpp`, `GyroBias::add`): the offset starts
+from the first still reading, and once it has 25 readings it ignores any
+reading more than 3 degrees a second from it ("he is turning"). Its first
+still reading came at 2.4 s, as the boot flash began, at +3.75; the true
+offset was then always more than 3 away, so every one of the 208 still
+readings before the trot was thrown out as a turn. Replayed on the
+recording with the same rule, the laptop gets 3.23 at the trot's start,
+the mind's number exactly, and -0.53 and -0.56 at the two later walks
+(the mind: -0.51, -0.57), after the readings around the first trot's end
+pulled it back. So:
+
+- the first walk after every boot can run with no heading hold if the
+  first reading is off (a fix in the mind: start the offset from several
+  readings once the body is up, or start again when every reading is
+  "turning"; not made here);
+- the trim this trot learned (0.077) was learned against the wrong offset:
+  it does not count toward `trot_steer_trim` (it stays +0.04).
+
+**How far he went** (`kilo log wall`, walk 1): NOT a wall measurement (he
+turned 26 degrees). On its steady stretch at 201.6 the readings give 158 ±
+4 mm/s against the feet's 194, a share of 0.82, the same as boot 20's hint
+(0.82) and near boot 21's (0.77); all three from runs the tool refuses, so
+`trot_ground_frac` stays 1.
+
+### Turning in place: left three times faster than right
+
+The gyro, less the resting -0.65:
+
+| walk | turn at 144 mm/s | seconds | turned | degrees a second |
+|---|---|---|---|---|
+| 11 | right | 3.6 | -36 (the mind: -36.1) | -10 |
+| 16 | left | 6.1 | +205 | **+33** |
+| 16 | right, straight after | 5.4 | -45 | -8 |
+
+The same strides both ways (27.4 mm, 0.8 of it a side). **[reasoned]**
+Without slip, a side's 21.9 mm push about feet 71 mm from the middle turns
+him about 18 degrees a 0.36 s cycle: 49 degrees a second. Left he got two
+thirds of that, right a fifth. Boot 21's walk turned 17 left and 12 right;
+boot 20's trot 20 right. Why right is so slow is not known (the floor, a
+leg that slips, the turn's own lean); the turn in place has no hold, so it
+only makes his turns uneven. The roll is worst in these turns (model score
+1.39 / 1.67 for walk 16).
+
 ## 2026-12-02: five walk and crawl levels each way (no new run; simulation)
 
 The owner: "five walk and crawl speeds sounds good" (accepting quicker,

@@ -423,6 +423,16 @@ Now:
    the same predictor (through `engine-judge --predict`) with the joint
    angles the mind sent; for boots up to 18 (no poses recorded) it judges
    the roll from where the trick started.
+6. **After every floor run, the whole boot at once.** `python -m kilo.logs
+   boot rec-card-bNN.krec --card-log kilo-card-bNN.log` checks every move of
+   the boot, not only the ones in question: each trick, posture move and
+   walk with its measured minus model nose up and roll (largest and rms),
+   how it ended and why, the board's JOINT_TRAVEL, POSE_UNDERRUN, `limited`
+   ticks and largest balance correction during it, the body's own posture
+   moves (which the model does not predict), every key and what it did
+   (ignored or refused presses marked), the flash, the link, the Pi's loop
+   and the battery; and at the end one table, move by move, with a verdict
+   (matches within 4 degrees / off but inside the band / OFF BALANCE).
 
 What the owner should see (not yet tried): nothing new while all goes
 well. If a move goes over, he stops it and goes back to sitting or standing

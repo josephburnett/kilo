@@ -7,6 +7,8 @@
     python -m kilo.logs walk FILE.kwalk|FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json]
     python -m kilo.logs trick FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json] [--threshold DEG]
     python -m kilo.logs run FILE.krec [--run ID] ...   walk or trick, whichever the run is
+    python -m kilo.logs boot FILE.krec [--card-log LOG] [--json]   the whole boot's check: every move (tricks,
+                              postures, walks) against the model in one table, every key, the link, the loop
     python -m kilo.logs tricks FILE.krec [--json]   every trick played against the one body model's attitude:
                               OFF BALANCE plays loudly (kilo.logs.watch; summary and trick show it too)
     python -m kilo.logs wall FILE.krec [--run ID] [--json] [--tape START END]   how far he went, by the
@@ -61,6 +63,11 @@ def build_parser() -> argparse.ArgumentParser:
         t.add_argument("--json", action="store_true", help="the analysis as JSON")
         t.add_argument("--threshold", type=float, default=8.0, metavar="DEG",
                        help="tricks: the error that counts as a tip-over (default 8 deg for 0.2 s)")
+    bt = sub.add_parser("boot", help="a whole boot (.krec): every move against the model in one table, every key, "
+                                     "the link and the loop (kilo.logs.boot)")
+    bt.add_argument("file")
+    bt.add_argument("--card-log", metavar="LOG", help="the boot's card log (kilo-card-bNN.log): its session counts")
+    bt.add_argument("--json", action="store_true")
     tw = sub.add_parser("tricks", help="every trick in a .krec against the model's attitude: OFF BALANCE loudly")
     tw.add_argument("file")
     tw.add_argument("--json", action="store_true")
@@ -89,7 +96,7 @@ def run_main(args: argparse.Namespace) -> int:
         print(f"{args.file}: no {want or 'run'}{'' if args.run is None else f' {args.run}'} in it (runs: "
               f"{', '.join(r.label for r in s.runs) or 'none'})", file=sys.stderr)
         return 1
-    run = runs[0]
+    run = _default_run(s, runs) if args.run is None else runs[0]
     if run.kind == "walk":
         from kilo.logs import walkrec
 
@@ -105,6 +112,15 @@ def run_main(args: argparse.Namespace) -> int:
     if args.plot:
         print(trickrec.plot(rows, args.plot, title=str(args.file))[1], file=sys.stderr)
     return 0
+
+
+def _default_run(s, runs: list) -> object:
+    """The run a one-run file was saved for (its meta's ``run``), else the first that begins in the file: a run file
+    starts a little before its run, so it also holds the end of the run before (boot 22's walk files began with the
+    previous trick's end, and ``run`` analysed that trick)."""
+    want = s.meta.get("run")
+    return (next((r for r in runs if r.id == want), None)
+            or next((r for r in runs if r.begin_us is not None), runs[0]))
 
 
 def _watch_of_run(s, run) -> dict | None:
@@ -186,6 +202,10 @@ def main(argv: list[str] | None = None) -> int:
         return wall.main(args)
     if args.cmd == "tricks":
         return tricks_main(args)
+    if args.cmd == "boot":
+        from kilo.logs import boot
+
+        return boot.main(args)
     try:
         data = reader.load(args.file)
     except (OSError, ValueError) as e:
