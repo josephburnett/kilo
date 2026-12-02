@@ -217,6 +217,8 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
     run = 0
     onset = None
     worst: dict[str, Any] | None = None
+    axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
+                                       "roll": {"worst": 0.0, "at_s": 0.0, "sq": 0.0}}
     for t, m in tel:
         at = _unwrap(m.tick, keys[0].tick) - LAG_TICKS
         # the prediction at `at`: from the key before (or the first reading) to the next along its ease
@@ -236,6 +238,11 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
         dn = (-m.pitch / 16) - (-mp)
         dr = m.roll / 16 - mr
         d = max(abs(dn), abs(dr))
+        for ax, v in (("nose_up", dn), ("roll", dr)):
+            a = axes[ax]
+            a["sq"] += v * v
+            if abs(v) > abs(a["worst"]):
+                a["worst"], a["at_s"] = round(v, 1), round((t - p.t_us) / 1e6, 2)
         row = {"at_s": round((t - p.t_us) / 1e6, 2), "roll": round(m.roll / 16, 1), "model_roll": round(mr, 1),
                "nose_up": round(-m.pitch / 16, 1), "model_nose_up": round(-mp, 1), "off": round(d, 1)}
         if worst is None or d > worst["off"]:
@@ -247,6 +254,10 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
         else:
             run = 0
     out["worst"] = worst
+    # each axis on its own (measured - model, deg): the largest (signed, and when) and the rms over the play
+    for a in axes.values():
+        a["rms"] = round(math.sqrt(a.pop("sq") / len(tel)), 2)
+    out["axes"] = axes
     if onset is not None:
         out["off_balance"] = True
         out["onset"] = onset

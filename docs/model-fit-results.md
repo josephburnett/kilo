@@ -45,6 +45,26 @@ kilo model score --fit com_x,sag        # ...find the numbers that predict the f
 (`mind/kilo/measure/score.py`; its test with a small piece of the
 recordings is `mind/tests/test_model_score.py`.)
 
+## 2026-12-02: boot 22, nothing to fit, no number changed
+
+- **No self-measurement**: C5 was not pressed on boot 22, so `kilo model
+  fit` has nothing new.
+- **The score on boot 22's three trots** (never in a fit): the gaits 1.11 /
+  1.45 (pitch / roll rms, degrees), against 1.05 / 1.35 (boot 19), 0.94 /
+  1.03 (20) and 1.07 / 1.21 (21). The forward trot at 144 to 201.6 scored
+  0.65 / 1.11; the two turns in place 0.72 / 1.29 and 1.39 / 1.67, where
+  the roll is worst. Details: movement-engine-results.md, "Boot 22".
+- **No `[model]` value changed.** The two candidates do not have a second
+  measurement that agrees: the trot's learned trim (0.077) was learned
+  against a wrong gyro offset (walk-trial-results.md, "Boot 22"), and the
+  trot's share of its push over the floor (0.82) comes, like boots 20 and
+  21's hints, from a run the wall check refuses (he turned 26 degrees).
+- **The tricks' prediction got worse, but not because of a model number**:
+  the board's balance, newly on in the tricks, corrects toward a reference
+  that starts at level, and pushes the moves from sitting about 4 degrees
+  ahead of the model (movement-engine-results.md, "Boot 22"). Fitting the
+  model to those moves would fit that fault.
+
 ## 2026-12-02: the engine's recordings (boots 18 to 21), and what is left
 
 **The recordings.** All of `~/kilo-logs` as before, plus boots 18 to 21

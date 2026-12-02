@@ -1337,3 +1337,187 @@ less than the model. Nothing cheap to fix there; the get-ups from lying
   and twitching, puts it down. The log: `trick pee_sit: DONE after ...; off
   the model at most N deg ...`, N well under 8.
 - `python -m kilo.logs tricks` on the boot's `.krec`: no `OFF BALANCE`.
+
+## Boot 22: every move checked against the model (2026-12-02, from the recordings)
+
+Build d893a7e7 on the card (mind and body): the first floor run of the
+predicted attitude on every pose with the OFF BALANCE watch, the original
+firmware's tricks as engine moves, the engine's pee, the five speed levels,
+the servo-travel report (protocol 3.1, EVENT `JOINT_TRAVEL`) and the new
+rear-up. The owner's standing rule after the pee: **every** move of the
+boot is checked against the model, not only the ones in question. The
+rear-up has its own write-up (rear-up-trick-results.md, "boot 22"), the
+walks theirs (walk-trial-results.md, "Boot 22"). What the instruments
+recorded (`~/kilo-logs/kilo-card-b22.log`, `rec-card-b22.krec`,
+`run-b22-*`), read with the new one-command check:
+
+    python -m kilo.logs boot ~/kilo-logs/rec-card-b22.krec --card-log ~/kilo-logs/kilo-card-b22.log
+
+Times are the recording's, seconds after the Pi started (the card log's
+are 0.8 s behind). Guesses say **[inferred]**.
+
+### Every move, against the model
+
+"Off the model" is the reading minus the model's prediction at the same
+moment (the mind's own prediction for each pose, followed between poses
+along their ease, 120 ms late, as the mind's watch does), the largest over
+all plays of that move, nose up and roll apart. The band is 8 degrees (OFF
+BALANCE: 5 readings in a row beyond it); "matches": every reading within 4
+degrees. The walks' prediction is a level body; their nose-up error
+includes the tilt sensor's own offset (about 2 degrees).
+
+| move | times played | worst off the model, nose up / roll (deg) | verdict | ended | note |
+|---|---|---|---|---|---|
+| be_sitting (stand to sit) | 2 | 2.0 / 2.2 | matches | 2 DONE | |
+| be_standing (sit to stand) | 4 | 7.2 / 1.6 | off but inside band | 3 DONE, 1 STOPPED (a second B6) | **7 degrees ahead of the model every time**, at +0.35 s: the board's balance pushing (below) |
+| alive_sit (the small sitting moves) | 5 | 3.4 / 3.9 | matches | 4 DONE, 1 STOPPED (B6) | the right hind knee at the end of its travel by 0 to 1 degree while sitting |
+| stretch_sit | 2 | 3.8 / 1.6 | matches | 2 DONE | held 25.7 to 26.7 nose down, as boot 21 |
+| wave_head (new) | 1 | 6.5 / 1.2 | off but inside band | STOPPED after 0.45 of 1.94 s | cut by the random mode's own startle (below) |
+| dig (new) | 1 | 7.2 / 12.3 | off but inside band | DONE, on time | the 12.3 is the model's: one-tick poses it rolls to -11.6, which the servos never reach (he rolled -6 at most); the left front shoulder asked 3.75 degrees past its travel |
+| butt_up (new) | 1 | 6.5 / 11.2 | off but inside band | DONE, on time | the planned roll (-16.6) came true (-16.8 to -17.0, held 2 s); the 11.2 is 0.2 s of lag on the way back; the left front leg (in the air) asked 17.5 and 27.75 degrees past its servos' travel |
+| rear_up | 2 | 13.0 / 22.5 | OFF BALANCE (the laptop's watch) | 2 STOPPED by its roll guard | rear-up-trick-results.md |
+| trot forward, 144 to 201.6 mm/s | 1 | 3.1 / 4.0 | matches | stopped (B6) | turned about 26 degrees left unnoticed: the heading hold's gyro offset was wrong (walk-trial-results.md) |
+| trot turning right in place | 1 | 3.6 / 3.8 | matches | stopped (B6) | 10 degrees a second |
+| trot turning left, then right, in place | 1 | 3.6 / 3.7 | matches | stopped (B6) | left 33 degrees a second, right 8 |
+| the body's own STAND from sitting | 1 | (not modelled) | - | - | after the second B6 cut the engine's stand: 26.7 to -1.3 nose up in 0.8 s, level |
+| the body's own SIT after each rear-up | 2 | (not modelled) | - | - | the rear-up's landing |
+
+Nothing tipped. Nothing but the rear-up left the band (its own guard
+stopped both plays at a roll of 12.6 and 13.6 degrees). The session line's
+`off_balance=0 model_refused=0` is right for the mind's watch, which leaves
+the rear-up to its own guard. The pee did not come up: the random mode drew
+5 tricks (stretch twice, wave_head, dig, butt_up), so the engine's pee is
+still untried on the floor.
+
+### What a person watching would have seen
+
+1. **He stood up with a lurch** (be_standing, all four times)
+   **[inferred from the numbers]**: 0.35 s into the 0.6 s move his nose
+   was 7 degrees lower than the model (5.9 against 13.1), against 2.4 to
+   3.8 on boots 20 and 21 with the same move. Not dangerous.
+2. **The wave_head trick stopped almost at once**: he leaned forward to
+   start it, the head's distance sensor saw the floor coming (`percept
+   approaching`; the guard 40 ms later: "seen=floor"), and the random mode
+   took that for something approaching and "startled": stood up
+   (be_standing), asked to sit 0.1 s after that and to stand again 0.1 s
+   later. A startle also cut boot 21's face wash. **[inferred]** The random
+   mode reacts to his own head going down: 19 `approaching` percepts this
+   boot, most at the start of a move that tips the head down.
+3. **The first trot drifted left** about 26 degrees in 7 s while the log
+   said "turned -1.6 deg" (walk-trial-results.md).
+4. **Turning right in place was slow**: 8 to 10 degrees a second, against
+   33 turning left at the same speed.
+
+### Why he stood up ahead of the model: the board's balance on a wrong reference [recording, reading the code]
+
+Since build d893a7e7 the trick player sets the BALANCE flag on every pose
+the model has on four feet (`kernel/mind/tricks/player.cpp`, `send_key`),
+so the board's balance now corrects during the moves, toward the attitude
+the mind predicted for each pose (TELEMETRY `ref_pitch`, `ref_roll`). On
+boots 20 and 21 it did not (correction 0 in every move).
+
+But the board starts a stream's reference at level
+(`body/src/core/stream.cpp`: `c.pitch = c.roll = 0` when a stream starts)
+and moves it from there to the first pose's prediction. Sitting, he is 26.7
+degrees nose up, and the reference said 0 at the move's start. The
+recording, be_standing at 49.5 s: the reference 0.0, -0.3, -0.8 ... -2.3
+nose up while the reading went 26.7, 25.8, 21.4, 13.9 ...; the correction
+the legs carried rose 2 degrees a reading to **12.6** and fell back as he
+got there. In the stretch from sitting it reached **14.8, against its
+15-degree cap** (`max_corr_deg`).
+
+| move from sitting | correction at most (deg) | nose up off the model at +0.35 s, boot 22 | the same, boots 20 and 21 (no correction) |
+|---|---|---|---|
+| be_standing | 12.6 to 13.3 | -6.9 to -7.2 | -2.4 to -3.8 (9 plays) |
+| stretch_sit | 14.6, 14.8 | -3.4, -3.8 | -2.8 |
+| wave_head, butt_up (their first pose stands him up) | 13.0, 13.1 | -6.5, -6.5 | (new) |
+| be_sitting (from standing: he starts near level) | 5.0, 5.1 | +2.0, +1.7 | -2.1 to +1.6 |
+
+So the correction pushed him through the first pose faster than planned,
+about 4 degrees on top of the model's old error. Inside the band, so the
+watch let it pass; but the model no longer predicts these moves as well as
+on boot 21, and in the stretch the correction was at its limit. The fix
+belongs in the stream (the first key's reference from where the body is,
+or the mind's prediction for the pose he starts in) or in the player (no
+BALANCE on a move's first key). It is the owner's choice and is not made
+here.
+
+### The rest of the boot, by the instruments
+
+- **The boot flash**: c2b90661 to d893a7e7, 216 pages, one attempt, 8.8 s,
+  verified; the body back with reset cause FLASHED and protocol 3.1.
+- **WATCHDOG twice**, at 2.4 and 13.0 s: the card's mount and the USB scan
+  (the Pi's loop waited 1.5 and 1.6 s), as on boots 19 to 21. Expected.
+- **The link**: 1 frame failing its check, 1 receive overrun (at 13 s, in
+  the USB scan; the receive ring at most 84 % full), 3 line breaks (the
+  flasher's resets). `SET_STREAM: no answer, retry 1` at the start of each
+  of the 3 walks: the retry went out in the same millisecond as the first
+  try and both were answered. **[inferred]** A retry timer that fires at
+  once; harmless.
+- **The Pi's loop** after start-up: no pass over 4.7 ms. At 65.8-66.8 s it
+  ran 300-377 passes a second for two seconds (its work 2.3 ms a pass on
+  average) while the mind predicted butt_up's 14 poses before playing it.
+  The card's slowest call was 50 ms (renaming a block file; boot 21: 98 ms).
+- **The board's tick**: at most 8.8 ms of its 20, 0 overruns, 0 poses
+  dropped, 4 POSE_UNDERRUNs, each at the end of a move (dig, a stretch, a
+  rear-up's landing, a stand), as on boot 21.
+- **Battery**: 7.47 V at the flash, 7.37 V at the lowest (the first stand,
+  15.6 s), 7.6 to 7.7 V for the rest.
+- **The servo-travel report works**: 16 JOINT_TRAVEL events. The right hind
+  knee (joint 14) 0 to 1 degree past the end of its travel while sitting
+  (the hind legs' `limited` while sitting, seen since boot 19, now named);
+  the left front knee (joint 12) 2.75 degrees in STAND; the left front
+  shoulder (joint 8) 3.75 in dig; in butt_up the left front leg 17.5
+  (shoulder) and 27.75 (knee) degrees past its servos' travel: the
+  original's pose asks more than Kilo's servos give. That leg was in the
+  air, so the attitude still came out as the model said.
+- **No self-measurement**: C5 was not pressed, so there is nothing to fit.
+
+### The keys
+
+34 presses (52 repeats ignored, as they should be), each doing what the key
+table says but these:
+
+| press | what it did | against the table |
+|---|---|---|
+| C6 at 67.3 and 72.6 s | `ignored (behaviour runner active)` | by design (the random mode silences the remote but for B6, A7, C7, A5); but the session counts `ignored=0`: a bookkeeping slip |
+| B6 at 73.9 s, B6 again at 74.7 s | the first stopped the random mode and started the engine's stand from sitting; the second, 0.8 s later, stopped that stand after 96 ms (`the move be_standing did not finish: STOPPED`), and the stopped move's end posture took him up by the body's own STAND (40 ticks), not by the model | he ended standing, as B6 asks, but by a move the model neither planned nor watched |
+| C6 at 103.9 s, while turning left in place | turned right in place | the table says only "from standing: turn; walking: steer"; switching the turn is sensible but unwritten |
+| A1 (twice) | one continuous rear-up, up to 48.2 degrees | `kernel/mind/README.md`'s table still describes the staged rear-up (28, 40, 54 degrees, A1 again for the next stage) |
+
+The trot's speed keys: A4 started it at 144 mm/s; B7 to 180 (level +4, a
+10-tick swing) and 201.6 (+5, 11 ticks), then "already the fastest forward"
+ten times. The walk's and the crawl's new levels were not tried (no C4, no
+B4).
+
+### The model on unseen data
+
+`kilo model score --tricks` on boot 22's runs (none of them in any fit).
+Pitch / roll rms of the reading against the model's replay, degrees:
+
+| segment | ticks | the model | the planner's own |
+|---|---|---|---|
+| trot 1 (144 to 201.6, forward) | 342 | 0.65 / 1.11 | 0.87 / 1.53 |
+| trot 11 (turning right in place) | 161 | 0.72 / 1.29 | 0.63 / 1.16 |
+| trot 16 (turning left, then right) | 546 | 1.39 / 1.67 | 1.23 / 1.46 |
+| **the gaits** | 1049 | **1.11 / 1.45** | |
+
+Against boots 19 (1.05 / 1.35), 20 (0.94 / 1.03) and 21 (1.07 / 1.21):
+the pitch as before, the roll the worst of the four, from the turns in
+place (the forward trot scored better than boot 21's trots). The tricks'
+segments in that score are too short to compare (15 to 55 ticks each: it
+keeps only readings under 20 degrees of tilt, after a move's first 25
+ticks); the table above is the tricks' measure.
+
+### What it means
+
+- The model predicts every move of the boot within its band; the new
+  tricks (wave_head, dig, butt_up) did what the model said, butt_up's
+  planned 17-degree roll included.
+- The board's new balance in the tricks pushes the moves from sitting
+  toward a reference that starts at level: the one change that made the
+  model's prediction worse this boot.
+- The random mode startles at his own head going down, and the heading
+  hold started blind (walk-trial-results.md). Neither tipped him.
+- Still untried on the floor: the engine's pee, the walk's and the crawl's
+  five levels, C5 C5, B1, the engine's paw wash.
