@@ -233,6 +233,34 @@ real applied(const BodyModel& m, Servos s, int k, real a) {
   return m_min(hi, m_max(lo, a));
 }
 
+real applied_played(const BodyModel& m, Servos s, int k, real a, bool mirror) {
+  if (!mirror) return applied(m, s, k, a);
+  real sign = k == kPan || k == kTailJ ? (real)-1 : (real)1;
+  return sign * applied(m, s, tricks::kMirror[k], sign * a);
+}
+
+TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool mirror) {
+  TravelCut c;
+  real worst = kTravelSlackDeg;
+  for (int f = 0; f < t.n_frames; f++) {
+    for (int k = 0; k < kJoints; k++) {
+      int8_t v = t.frames[f].ang[k];
+      if (v == tricks::kAngleUnchanged) continue;
+      real r = applied_played(m, s, k, (real)v, mirror);
+      real d = m_fabs((real)v - r);
+      if (d > worst) {
+        worst = d;
+        real sign = mirror && (k == kPan || k == kTailJ) ? (real)-1 : (real)1;
+        c.frame = f;
+        c.k = mirror ? tricks::kMirror[k] : k;
+        c.asked = sign * (real)v;
+        c.reached = sign * r;
+      }
+    }
+  }
+  return c;
+}
+
 V3 com(const BodyModel& m, Servos s, const Joints& j) {
   // the frame's lump is the body lump less the tail at servo 0, moved so that the whole robot's centre of
   // mass moves by the correction (sagittal.masses / stance.masses)

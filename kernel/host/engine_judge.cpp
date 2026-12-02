@@ -6,7 +6,7 @@
 //
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
-//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S]
+//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S] [--set czpN=V]
 //   engine-judge --trick rear [--tempo T] [--pitch-max P] [--look 0|1] [--paw 0|1] [--set com_dx=V]...
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
 //   engine-judge --posture FROM TO [--tempo T]
@@ -18,7 +18,8 @@
 //
 // --trick stretch prints "trick margin M pitch P shake_from F end stand|sit", then the frames.
 // --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", the frames (over his right
-// side: the player mirrors them for the left), then "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
+// side: the player mirrors them for the left; each angle what the servo that plays it reaches), then
+// "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
 // --trick rear prints "trick rear_up top F" and the top (engine/rear.h RearTop: TELEMETRY nose up, margin,
 // the hind servos' loads, the paws' clearance), tall's nose up, the most any leg servo carries along the
 // move (kg cm, its joint, where) and the seconds past [model.servo] hold_kgcm up and down, the least margin
@@ -218,6 +219,8 @@ int stretch(int argc, char** argv) {
   return 0;
 }
 
+void model_set(planner::BodyModel* m, const char* kv);
+
 int pop(int argc, char** argv) {
   PopGoal g;
   planner::BodyModel m;
@@ -225,6 +228,7 @@ int pop(int argc, char** argv) {
     if (!strcmp(argv[i], "--left")) g.left = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--windup")) g.windup = (real)atof(argv[i + 1]);
     else if (!strcmp(argv[i], "--pan-sign")) m.head.pan_sign = (real)atof(argv[i + 1]);  // a study: else the model's
+    else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);  // a study: czpN=V, a servo's zero
   }
   static Pop p;
   if (!p.build(m, g)) {
@@ -241,12 +245,15 @@ int pop(int argc, char** argv) {
   return 0;
 }
 
-// a study's change to the model: com_dx=, com_dz=, tail_len=, tail_droop=
+// a study's change to the model: com_dx=, com_dz=, tail_len=, tail_droop=, czpN= (joint N's servo zero)
 void model_set(planner::BodyModel* m, const char* kv) {
   const char* eq = strchr(kv, '=');
   if (eq == nullptr) return;
   real v = (real)atof(eq + 1);
-  if (!strncmp(kv, "com_dx", 6)) m->com_dx_mm = v;
+  if (!strncmp(kv, "czp", 3)) {
+    int id = atoi(kv + 3);
+    if (id >= 0 && id < 16) m->czp[id] = v;
+  } else if (!strncmp(kv, "com_dx", 6)) m->com_dx_mm = v;
   else if (!strncmp(kv, "com_dz", 6)) m->com_dz_mm = v;
   else if (!strncmp(kv, "tail_len", 8)) m->tail.len = v;
   else if (!strncmp(kv, "tail_droop", 10)) m->tail.droop_deg = v;

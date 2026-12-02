@@ -176,16 +176,21 @@ def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, path: s
     return t, info
 
 
-def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, path: str | None = None) -> dict:
+def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, czp: dict | None = None,
+        path: str | None = None) -> dict:
     """The engine's get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;
-    the player mirrors them for the left) and its gates: {frames: [(joints dict, dur, hold, easing)],
-    gates: [(frame, kind, past_deg, lead_ms, max_ticks)], mirror, throw_ticks, head_clear, lead_ms}.
-    ``pan_sign``: which way a positive head turn looks, instead of the model's ([model.head]; a study)."""
+    the player mirrors them for the left; every angle what the servo that plays it reaches) and its gates:
+    {frames: [(joints dict, dur, hold, easing)], gates: [(frame, kind, past_deg, lead_ms, max_ticks)],
+    mirror, throw_ticks, head_clear, lead_ms}. ``pan_sign``: which way a positive head turn looks, instead
+    of the model's ([model.head]; a study); ``czp``: {joint id: servo zero} instead of [model.servo]'s (a
+    study: a servo re-seated or recalibrated)."""
     from kilo.tricks.model import CANONICAL, JOINT_NAMES
 
     args = [binary(path), "--trick", "pop", "--left", str(int(left)), "--windup", str(windup)]
     if pan_sign is not None:
         args += ["--pan-sign", str(pan_sign)]
+    for j, z in (czp or {}).items():
+        args += ["--set", f"czp{int(j)}={z}"]
     out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split("\n")
     lines = [ln.split() for ln in out if ln.strip()]
     h = lines[0]

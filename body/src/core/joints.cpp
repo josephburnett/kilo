@@ -61,15 +61,34 @@ int16_t joint_hi_a16(uint8_t j) { return (int16_t)(PGM_I8(&JOINTS[j].hi) * 16); 
 // the value is positive wherever it is not clamped to 500 anyway.
 #define SCALE ((int32_t)16000)
 
-KILO_NOINLINE uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16) {
+KILO_NOINLINE uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16, int16_t* cut) {
   // The servo angle fits int16 for any configuration that passed
   // config_slot_valid() (|zero| <= 360 deg) and any clamped joint angle.
-  int16_t servo = (int16_t)(cal.zero_a16[j] + joint_dir(j) * angle_a16);
+  int8_t dir = joint_dir(j);
+  int16_t servo = (int16_t)(cal.zero_a16[j] + dir * angle_a16);
+  int16_t a2p = cal.a2p[j];
+  int32_t b = (int32_t)cal.b_offset_counts * SCALE;
   // int16 x int16 -> int32: avr-gcc's cheap 16x16 multiply.
-  int32_t num = (int32_t)cal.a2p[j] * servo + (int32_t)cal.b_offset_counts * SCALE;
-  if (num < 500 * SCALE) return 500;
-  int32_t c = num / SCALE;
-  return c > 2500 ? 2500 : (uint16_t)c;
+  int32_t num = (int32_t)a2p * servo + b;
+  uint16_t out;
+  int16_t s = servo;  // the servo angle the pulse sent stands for
+  if (num < 500 * SCALE) {
+    // clamped: the smallest servo angle whose pulse reaches 500
+    int32_t n = 500 * SCALE - b;
+    s = (int16_t)(n / a2p);
+    if ((int32_t)s * a2p < n) s++;
+    out = 500;
+  } else {
+    int32_t c = num / SCALE;
+    out = (uint16_t)c;
+    if (c > 2500) {
+      // clamped: the largest servo angle whose pulse stays within 2500
+      s = (int16_t)((2501 * SCALE - 1 - b) / a2p);
+      out = 2500;
+    }
+  }
+  if (cut) *cut = (int16_t)(dir * (servo - s));
+  return out;
 }
 
 int16_t joint_angle_from_counts(const JointCal& cal, uint8_t j, uint16_t counts) {

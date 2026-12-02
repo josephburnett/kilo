@@ -831,6 +831,62 @@ static void test_joints() {
   in.att.roll = 0;
 }
 
+// ---- The end of a servo's travel ------------------------------------------------------------
+// Kilo's left hind shoulder (joint 11, servo zero 82 in his EEPROM, a2p
+// 10.963, b 600) ends its pulse range at 91.375 deg: the get-up's throw
+// mirrored asked it for 97 and it stopped there, unreported (boot 20,
+// docs/righting-results.md). Within the joint limits (-80..100) and the
+// slew, so only the pulse clamp cuts it: TELEMETRY limited says LB while it
+// is cut, and one EVENT JOINT_TRAVEL per run says joint 11, 5.625 deg (22
+// quarter degrees). At 90 nothing is cut.
+static void test_travel() {
+  stance();
+  cfg.img.cal.zero_a16[11] = 82 * 16;
+  for (uint8_t id = 0; id < 16; id++) cfg.img.cal.a2p[id] = 10963;
+  cfg.img.cal.b_offset_counts = 600;
+  int16_t cut = 0;
+  CHECK(joint_counts(cfg.img.cal, 11, 91 * 16, &cut) < 2500 && cut == 0);
+  CHECK(joint_counts(cfg.img.cal, 11, 97 * 16, &cut) == 2500 && cut == 90);
+  CHECK(joint_counts(cfg.img.cal, 11, -80 * 16, &cut) > 500 && cut == 0);
+  Pose j;
+  j.flags = 0x0F;
+  for (int l = 0; l < 4; l++) j.sh[l] = 30, j.kn[l] = -30;
+  auto travel_events = [] {
+    int n = 0;
+    for (const Ev& e : evlog) n += e.code == KILO_EVENT_JOINT_TRAVEL;
+    return n;
+  };
+  j.sh[3] = 90;
+  feet((uint16_t)(b.tick + 20), j);
+  tick(30);
+  CHECK(b.arb.out[6] == 90 * 16 && (tlog.back().limited & KILO_LIMITED_FLAGS_LB) == 0 && travel_events() == 0);
+  j.sh[3] = 97;
+  feet((uint16_t)(b.tick + 3), j);
+  tick(2);
+  size_t mark = evlog.size();
+  tick(40);
+  // the stream's output is the asked angle; the servo stops at its end
+  CHECK(b.arb.out[6] == 97 * 16 && counts[joint_channel(11)] == 2500);
+  CHECK((tlog.back().limited & 0xF) == KILO_LIMITED_FLAGS_LB);
+  CHECKF(travel_events() == 1, "%d JOINT_TRAVEL", travel_events());
+  for (size_t i = mark; i < evlog.size(); i++) {
+    const Ev& e = evlog[i];
+    if (e.code != KILO_EVENT_JOINT_TRAVEL) continue;
+    uint16_t a = (uint16_t)e.arg;
+    int16_t q = (int16_t)(int16_t)(a << 4) >> 4;
+    CHECKF((a >> 12) == 11 && q == 22, "arg %04x", a);
+  }
+  // back within it: told, nothing more; a second run past it is told again
+  j.sh[3] = 90;
+  feet((uint16_t)(b.tick + 3), j);
+  tick(10);
+  CHECK((tlog.back().limited & KILO_LIMITED_FLAGS_LB) == 0 && travel_events() == 1);
+  j.sh[3] = 97;
+  feet((uint16_t)(b.tick + 3), j);
+  tick(10);
+  CHECK(travel_events() == 2);
+}
+
 // ---- The correction's shares --------------------------------------------------------------
 // With the balance on and the body reading a steady 6 deg of roll, the
 // correction builds on four feet. Then LB's support bit clears (the same
@@ -1208,6 +1264,7 @@ int main() {
   test_end();
   test_sparse();
   test_joints();
+  test_travel();
   test_shares();
   test_budget();
   test_plant_tip();

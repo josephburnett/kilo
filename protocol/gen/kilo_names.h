@@ -155,6 +155,7 @@ static inline const char *kilo_event_name(unsigned v)
     case KILO_EVENT_TX_DROPPED: return "TX_DROPPED";
     case KILO_EVENT_IR_KEY: return "IR_KEY";
     case KILO_EVENT_POSE_UNDERRUN: return "POSE_UNDERRUN";
+    case KILO_EVENT_JOINT_TRAVEL: return "JOINT_TRAVEL";
     default: return "?";
     }
 }

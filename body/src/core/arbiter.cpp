@@ -37,6 +37,34 @@ static inline int16_t balance_layer(uint8_t k, uint8_t own, int16_t base, const 
   if (!bal || own == OWN_REFLEX) return base;
   return (int16_t)(base + balance_joint(*bal, k));
 }
+// Travel (step 4): joint k's cut this tick (0: within its servo's travel, or
+// limp). A run past the travel is told once: when its cut stops growing
+// (the pose is held there, or backs off), with its largest cut, or when it
+// ends still growing.
+KILO_NOINLINE static void travel_track(Arbiter& a, uint8_t k, int16_t cut, EventQueue* ev, uint16_t tick,
+                                       uint8_t epoch) {
+  int16_t peak = a.travel[k];
+  uint16_t bit = (uint16_t)(1u << k);
+  int16_t ac = cut < 0 ? (int16_t)-cut : cut, ap = peak < 0 ? (int16_t)-peak : peak;
+  bool tell = false;
+  if (cut == 0) {
+    tell = peak != 0;
+    a.travel[k] = 0;
+  } else if (ac > ap) {
+    a.travel[k] = cut;
+  } else {
+    tell = true;
+  }
+  if (tell && !(a.travel_told & bit) && ev) {
+    int16_t q = (int16_t)(peak >> 2);  // quarter degrees
+    if (q > 2047) q = 2047;
+    if (q < -2048) q = -2048;
+    events_push(*ev, EV_JOINT_TRAVEL, (int16_t)((uint16_t)joint_id(k) << 12 | ((uint16_t)q & 0xFFFu)), tick,
+                epoch);
+  }
+  if (cut == 0) a.travel_told = (uint16_t)(a.travel_told & ~bit);
+  else if (tell) a.travel_told |= bit;
+}
 // ---------------------------------------------------------------------------
 
 // a + (b - a) * e, e in Q14. The difference of two a16 angles fits 17 bits,
@@ -68,6 +96,7 @@ KILO_NOINLINE static int16_t mover_angle(const Mover& m, uint8_t k, const int16_
 void arbiter_init(Arbiter& a, const int16_t* warm) {
   a.reflex_active = 0;
   a.head_ttl = 0;
+  a.travel_told = 0;
   for (uint8_t k = 0; k < DRIVEN_COUNT; k++) {
     int16_t v = warm ? warm[k] : JOINT_OFF;
     a.out[k] = v;
@@ -76,6 +105,7 @@ void arbiter_init(Arbiter& a, const int16_t* warm) {
     a.last_on[k] = v == JOINT_OFF ? posture_angle(POSTURE_REST, k) : v;
     a.owner[k] = warm ? OWN_REFLEX : OWN_IDLE;
     a.xn[k] = a.xi[k] = 0;
+    a.travel[k] = 0;
   }
   // Cold: IDLE is LIMP. Warm: IDLE and REFLEX both hold the read-back pose,
   // REFLEX owning it until the warm-boot hold ends.
@@ -102,7 +132,7 @@ bool arbiter_reflex_settled(const Arbiter& a) { return a.reflex.i >= a.reflex.n;
 
 
 void arbiter_run(Arbiter& a, const JointCal& cal, uint16_t counts[JOINT_COUNT], const Balance* bal,
-                 const int16_t* j, bool stream) {
+                 const int16_t* j, bool stream, EventQueue* ev, uint16_t tick, uint8_t epoch) {
   const int16_t* legs = (j && !stream) ? j + 3 : 0;  // STANCE's
   a.limited = 0;
   // Unused channels (joints 3-7) stay full-off; driven ones are set below.
@@ -155,19 +185,23 @@ void arbiter_run(Arbiter& a, const JointCal& cal, uint16_t counts[JOINT_COUNT], 
     // 4. Safety: limits, then slew against the last powered output, then
     //    counts. Limits come first so the slew never chases an angle the
     //    joint may not reach.
+    //    The counts' pulse clamp is the end of the servo's travel: what it
+    //    cuts is a limit too (`limited`, EVENT JOINT_TRAVEL).
+    int16_t cut = 0;
     if (b == JOINT_OFF) {
       a.out[k] = JOINT_OFF;
-      continue;
+    } else {
+      int16_t t = joint_clamp(id, b);
+      int16_t d = (int16_t)(t - a.last_on[k]);
+      int16_t slew = PARAM(SLEW_MAX_A16);
+      if (d > slew) d = slew;
+      if (d < -slew) d = (int16_t)-slew;
+      int16_t o = (int16_t)(a.last_on[k] + d);
+      a.last_on[k] = a.out[k] = o;
+      counts[joint_channel(id)] = joint_counts(cal, id, o, &cut);
+      if (o != b || cut) a.limited |= (uint8_t)(k < 3 ? 0x10u : 1u << ((k - 3) & 3u));
     }
-    int16_t t = joint_clamp(id, b);
-    int16_t d = (int16_t)(t - a.last_on[k]);
-    int16_t slew = PARAM(SLEW_MAX_A16);
-    if (d > slew) d = slew;
-    if (d < -slew) d = (int16_t)-slew;
-    int16_t o = (int16_t)(a.last_on[k] + d);
-    if (o != b) a.limited |= (uint8_t)(k < 3 ? 0x10u : 1u << ((k - 3) & 3u));
-    a.last_on[k] = a.out[k] = o;
-    counts[joint_channel(id)] = joint_counts(cal, id, o);
+    travel_track(a, k, cut, ev, tick, epoch);
   }
   // The hold lasts head_ttl runs from the last SET_HEAD (HEAD_HOLD_MS).
   if (a.head_ttl) a.head_ttl--;

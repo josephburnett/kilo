@@ -27,6 +27,24 @@ void Intent::mark(const char* line) {
   if (host_ != nullptr) host_->intent_mark(line);
 }
 
+// The move about to play, against what each joint reaches (the joint limits and the end of each servo's
+// travel with the model's calibration, the right hind re-seated: engine::travel_cut). The get-up is built
+// inside it; the posture table's REST asks the left front knee for -45, which its servo (zero 141) stops
+// at -32.3, and the engine's rest model plans with -32.3. The body cuts it all the same (TELEMETRY
+// limited, EVENT JOINT_TRAVEL); the log and the recording say so before the key goes out, so the
+// prediction can be held against the body's report.
+void Intent::travel_check() {
+  engine::TravelCut c = engine::travel_cut(model_, engine::Servos::Reseated, *move_, mirror_);
+  if (c.frame < 0) return;
+  int id = tricks::kCanonical[c.k], reach10 = planner::round_i(c.reached * 10);
+  logf(log_, LogLevel::Info, "intent: the move %s asks joint %d for %d deg in frame %d: it reaches %d tenths", move_->name,
+       id, planner::round_i(c.asked), c.frame, reach10);
+  char l[120];
+  format(l, sizeof l, "intent travel move=%s frame=%d joint=%d asked=%d reaches_x10=%d", move_->name, c.frame, id,
+         planner::round_i(c.asked), reach10);
+  mark(l);
+}
+
 void Intent::enter(Phase p, uint64_t now) {
   phase_ = p;
   phase_at_ = now;
@@ -188,7 +206,8 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
         rec.up[i] += pop_boot_.up[i];
         rec.tries[i] += pop_boot_.tries[i];
       }
-      pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_, rec);
+      pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
+                                   engine::pop_reach(model_), rec);
       if (!pop_.build(model_, pop_goal_)) {
         give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
         return;
@@ -396,6 +415,7 @@ void Intent::poll() {
         format(l, sizeof l, "intent step=%d kind=move move=%s from=%s to=%s play=%u", steps_, move_->name,
                state_name(from_), state_name(to_), (unsigned)play_);
         mark(l);
+        travel_check();
         return;
       }
       if (player_.busy()) return;

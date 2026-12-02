@@ -420,7 +420,11 @@ void SerialLink::on_event(const kilo_event_t& e) {
   if (e.code == KILO_EVENT_IR_KEY)  // a held key repeats every ~110 ms: those lines go to the quiet log
     logf(remote::key_repeat((uint16_t)e.arg) && quiet_ != nullptr ? *quiet_ : log_, LogLevel::Info,
          "event IR_KEY 0x%04x epoch=%u", (unsigned)(uint16_t)e.arg, e.epoch);
-  else
+  else if (e.code == KILO_EVENT_JOINT_TRAVEL) {
+    int c = joint_travel_cut_q4(e.arg) * 25, a = c < 0 ? -c : c;  // hundredths of a degree
+    logf(log_, LogLevel::Warn, "event JOINT_TRAVEL joint %u asked %d.%02d deg past the %s end of its servo's travel epoch=%u",
+         (unsigned)joint_travel_joint(e.arg), a / 100, a % 100, c < 0 ? "low" : "high", e.epoch);
+  } else
     logf(log_, LogLevel::Info, "event %s arg=%d epoch=%u", ev, e.arg, e.epoch);
   int16_t prev_epoch = state_.epoch;
   state_.epoch = e.epoch;
