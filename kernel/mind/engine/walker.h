@@ -31,6 +31,12 @@
 // stream not started
 // within 0.6 s, and the mind's loop stalling (mark_alive) for 0.5 s.
 //
+// The heading hold (engine/heading.h): every TELEMETRY outside a walk that finds him still teaches
+// the gyro's offset; in the stream each one's yaw rate, less that offset, goes to the hold, and
+// before each wake's ticks the hold sets the solver's trim. The walker keeps each gait's learned
+// trim from walk to walk (starting from the model's [model.travel] *_steer_trim) and logs it at
+// the end ("walk heading").
+//
 // The owner forwards its LinkListener's on_telemetry and on_event here
 // (the link has one listener); time comes from the Clock it is given.
 //
@@ -41,6 +47,7 @@
 #define KILO_MIND_ENGINE_WALKER_H
 #include <stdint.h>
 #include "link/serial_link.h"
+#include "engine/heading.h"
 #include "engine/solve.h"
 #include "planner/errors.h"
 #include "platform.h"
@@ -182,6 +189,11 @@ class Walker {
   const Solver& solver() const { return solver_; }
   const ErrorTracker& tracker() const { return tracker_; }
   const BodyClock& body_clock() const { return clock_est_; }
+  const HeadingHold& heading() const { return hold_; }
+  const GyroBias& gyro_bias() const { return bias_; }
+  // The steer that walks him straight in this gait, as learned so far this boot (the model's until a
+  // walk in it has run).
+  real learned_trim(const Gait& g) const;
   // One log line: gait, speed, what the stream did, the model's error.
   void log_status(LogLevel level) const;
 
@@ -204,6 +216,7 @@ class Walker {
   void teardown(bool streamed);
   void posture_stance(bool balance);
   void send_stream_divs_step();
+  void hold_gait();
 
   void mark(WalkMark m) {
     if (obs_ != nullptr) obs_->on_walk_mark(*this, m);
@@ -215,6 +228,13 @@ class Walker {
   WalkObserver* obs_ = nullptr;
   Solver solver_;
   ErrorTracker tracker_;
+  GyroBias bias_;
+  HeadingHold hold_;
+  real learned_[kGaits] = {};
+  int hold_gait_ = -1;        // the gait whose trim the hold has (kGaitTable index)
+  bool has_yaw_tick_ = false;
+  int64_t yaw_tick_ = 0;      // the last STREAM TELEMETRY's tick (the hold's time step)
+  bool bound_logged_ = false;
   BodyClock clock_est_;
 
   WalkPhase phase_ = WalkPhase::Idle;

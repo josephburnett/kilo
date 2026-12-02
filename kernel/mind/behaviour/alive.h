@@ -45,14 +45,20 @@
 // alive.trick_speed x the original's pace; the wait between two is drawn
 // from 0.5 to 1.5 x alive.trick_every_s, and the same trick never comes
 // twice in a row. request_trick() (the remote's A5 while the runner runs,
-// however it was started) plays one at once: when nothing plays, at the
+// however it was started) asks for one, every press (the owner, 2026-12-01:
+// "one trick per press, every press"): when nothing plays, it plays at the
 // next pass (a standing pose move under way is levelled and dropped); while
-// a sitting move or another trick plays, it waits for that to end (one
-// waits at most; a press then is refused). Not sitting or standing in the
-// runner (napping, greeting, a posture still settling), it waits up to
-// kTrickWaitS and is dropped. Standing, the trick ends in STAND and the
-// layer takes STANCE again. The tricks count as tricks for the rest of
-// the mind (Mind::trick_playing: quiet, the distance guard waits for its
+// a sitting move or a trick plays, or while he gets up for the one asked
+// before, it is the next, played as soon as that ends. One trick under way
+// (playing or being got ready for) and one next: a press beyond that is
+// refused. Each is drawn unlike the one before it. Napping, greeting or
+// startled (the tree's choice not calm), the mind pauses the tree and sits
+// him up (or keeps him standing) for it: trick_asked() (Mind::alive_wake);
+// a posture move under way (moving) is waited for. Not sitting or standing
+// in kTrickWaitS (a safety choice of the tree holds him, a posture
+// refused), the asked tricks are dropped. Standing, the trick ends in STAND
+// and the layer takes STANCE again. The tricks count as tricks for the rest
+// of the mind (Mind::trick_playing: quiet, the distance guard waits for its
 // end), and stop() stops them as it stops a sitting move.
 //
 // Timing and choice come from a seeded RNG (the runner's seed): a pause of
@@ -80,6 +86,7 @@ namespace behaviour {
 
 constexpr double kMinMarginMm = 20;  // the centre of mass at least this far inside the feet (standing)
 constexpr double kTrickWaitS = 10;   // a trick asked for (A5) waits this long for sitting or standing
+constexpr double kAskedSettleS = 0.6;  // ...and starts no sooner than this after the layer took the pose
 
 // A standing pose on top of STANCE (SET_BODY_POSE): degrees (pitch nose
 // down +, roll right side up +, as TELEMETRY) and mm.
@@ -115,19 +122,24 @@ class Alive {
   Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
 
-  // Every pass. running: the runner runs (not paused, not stopped); calm:
-  // its choice is idle or explore; head_pan: the pan the tree holds the
+  // Every pass. running: the runner is on (not stopped, no laptop client
+  // holds the body); moving: a posture move (an intent) has the body, the
+  // layer waits; calm: the tree's choice is idle or explore, or the mind
+  // got him up for an asked trick; head_pan: the pan the tree holds the
   // head at (0 when not held). now in seconds.
-  void poll(double now, bool running, bool calm, double head_pan);
+  void poll(double now, bool running, bool moving, bool calm, double head_pan);
   // At once: level the pose, stop a move's trick (the runner stopped).
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the
   // player is busy or refused it.
   bool flinch();
   // A5 while the runner runs: one of the tricks, now or after what plays (see above). *what: the
-  // remote's log line. False: refused (one already waits, or the personality has none).
+  // remote's log line. False: refused (one under way and one next already, or the personality has none).
   bool request_trick(double now, const char** what);
+  // An asked trick waits to start (the next, or one he is got up for).
   bool trick_waiting() const { return pending_; }
+  // Asked tricks still owed: one waiting, one after it, or the asked one playing.
+  bool trick_asked() const { return pending_ || queued_ || (asked_playing_ && trick_playing()); }
   // One of ours plays (the player busy with it).
   bool trick_playing() const;
   // The last trick started (its library name, "" before the first), how many, how many failed.
@@ -170,7 +182,8 @@ class Alive {
   void sit_look(double now);
   void send_pose(const BodyPose& p);
   void stand_step(double now);
-  int pick_trick();
+  int pick_trick(int avoid);
+  void drop_asked(const char* why);
   bool play_trick(double now);
   bool trick_due(double now) const;
 
@@ -204,8 +217,8 @@ class Alive {
   engine::Stretch stretch_;             // the stretch, standing or sitting: the engine's, made when asked
   const tricks::Trick* lib_ = nullptr;  // the last one started
   uint32_t lib_play_ = 0;
-  int last_trick_ = -1, pending_k_ = -1;
-  bool pending_ = false, restance_ = false;
+  int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
+  bool pending_ = false, queued_ = false, asked_playing_ = false, restance_ = false;
   double trick_at_ = 0, pending_at_ = 0;
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};

@@ -45,7 +45,19 @@ geometry of kilo.planner.model.BodyModel, at 2 ms steps:
   on four, determinate on three, the lever rule on two); the sink follows
   them over ``settle_s``. The body then stands on the sunk feet.
 
-Yaw and sliding are not modelled; the ground is flat and level.
+- **Turning** (``turn_frac``, off by default; the heading hold's tests,
+  mind/tests/test_heading.py). Each side's speed over the ground is the
+  speed at which its feet on the ground move back under it, each foot's
+  push counted ``grip`` of it (1: all of it; a leg that slips less); the
+  body turns ``turn_frac`` of what two wheels ``track_mm`` apart would at
+  those speeds (``heading``, ``yaw_rate``: degrees and deg/s, + = the nose
+  left). Kinematic only, scaled to the floor's steering ([model.travel]
+  steer_turn_frac); it is NOT how Kilo turns on the floor (the recordings
+  say he turns as he tips onto his left front corner,
+  docs/walking-and-balance.md §17), only a body whose two sides travel
+  differently, for a loop that must straighten it.
+
+Sliding is not modelled; the ground is flat and level.
 """
 
 from __future__ import annotations
@@ -68,7 +80,7 @@ class Physics:
     def __init__(self, model: BodyModel | None = None, lag_ms: float | None = None, contact_mm: float = 0.6,
                  fall_deg: float = 35.0, settle_s: float = 0.02, feet=None, inset_mm: float = 5.0,
                  tau_ms: float | None = None, inertia: bool | None = None, inertia_ms: float = 20.0,
-                 legs_give: bool = False):
+                 legs_give: bool = False, turn_frac: float | None = None, grip=None):
         self.model = model or BodyModel()
         self.inertia = Physics.INERTIA if inertia is None else inertia
         self.inertia_ms = inertia_ms
@@ -79,6 +91,10 @@ class Physics:
         self._shift = 0.0      # the inertia's shift of the centre of mass, mm forward
         self._prev = None      # xs of the last substep
         self._age = [0, 0, 0, 0]  # substeps each foot has been on the ground
+        self.turn_frac = turn_frac  # None: no turning (the default)
+        self.grip = tuple(grip) if grip is not None else (1.0, 1.0, 1.0, 1.0)
+        self.heading = 0.0     # degrees turned (+ = the nose left)
+        self.yaw_rate = 0.0    # deg/s, the last tick
         self.lag_ms = self.model.servo_lag_ms if lag_ms is None else float(lag_ms)
         self.tau_ms = self.model.servo_tau_ms if tau_ms is None else float(tau_ms)
         m = self.model
@@ -198,7 +214,7 @@ class Physics:
 
     def step(self) -> None:
         """One body tick (20 ms) in SUBSTEPS steps."""
-        p0, r0 = self.pitch, self.roll
+        p0, r0, h0 = self.pitch, self.roll, self.heading
         dt = TICK_S / SUBSTEPS
         al = self._alphas(dt)
         for k in range(SUBSTEPS):
@@ -214,6 +230,7 @@ class Physics:
             if self.fallen:
                 break
         self.rates = ((self.pitch - p0) / TICK_S, (self.roll - r0) / TICK_S)
+        self.yaw_rate = (self.heading - h0) / TICK_S
         self.max_tilt = max(self.max_tilt, abs(self.pitch), abs(self.roll))
 
     def _motion(self, dt: float) -> None:
@@ -231,6 +248,12 @@ class Physics:
             return
         v = -sum(self.xs[leg] - prev[leg] for leg in down) / len(down) / dt
         self.dist_mm += v * dt
+        if self.turn_frac:
+            left = [leg for leg in down if self.model.hip(leg)[1] > 0]
+            side = [left, [leg for leg in down if leg not in left]]
+            if side[0] and side[1]:
+                vs = [-sum((self.xs[leg] - prev[leg]) * self.grip[leg] for leg in s) / len(s) / dt for s in side]
+                self.heading += math.degrees(self.turn_frac * (vs[1] - vs[0]) / self.model.track_mm * dt)
         a = (v - self.v_body) / dt
         self.v_body = v
         k = min(1.0, dt * 1000.0 / self.inertia_ms) if self.inertia_ms > 0 else 1.0

@@ -72,8 +72,12 @@ not measured for this):
 - With the head moving (the A5 behaviour looking around), 15 to 34 % of
   readings were stray: they are useless, and the laptop leaves them out.
 - In all three gaits he turned while walking: 2 to 3.6 degrees a second to
-  the left at the walk (`docs/walk-trial-results.md`). Over 40 cm at the
-  walk that is 15 to 25 degrees, which is why the walks below are short.
+  the left at the walk (`docs/walk-trial-results.md`), and on boot 19 (the
+  engine's gaits) 6 to 7 at the walk and 1.3 to 2.1 at the crawl, so both
+  of that boot's walks toward a wall turned past 15 degrees and did not
+  count. Since 2026-12-01 the heading hold keeps him on the heading he
+  started with (`docs/walking-and-balance.md` §17); until it has been seen
+  on the floor, keep the walks short.
 
 ## How he stops (the distance guard)
 

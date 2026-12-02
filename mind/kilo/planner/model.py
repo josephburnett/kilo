@@ -177,9 +177,20 @@ class BodyModel:
                           ("trot", float(P.MODEL_TRAVEL_TROT_GROUND_FRAC)),
                           ("crawl", float(P.MODEL_TRAVEL_CRAWL_GROUND_FRAC)))
 
+    # ...how he turns: a steer turns him this share of what it would turn two wheels track_mm apart, and the
+    # steer that walks him straight by gait (the heading hold's learned trim, kernel/mind/engine/heading.h)
+    steer_turn_frac: float = float(P.MODEL_TRAVEL_STEER_TURN_FRAC)
+    steer_trim: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_STEER_TRIM)),
+                         ("trot", float(P.MODEL_TRAVEL_TROT_STEER_TRIM)),
+                         ("crawl", float(P.MODEL_TRAVEL_CRAWL_STEER_TRIM)))
+
     def ground_frac_of(self, gait: str) -> float | None:
         """[model.travel]: the share of the feet's push the body goes in this gait (None: not a gait)."""
         return dict(self.ground_frac).get(gait)
+
+    def steer_trim_of(self, gait: str) -> float | None:
+        """[model.travel]: the steer that walks him straight in this gait (None: not a gait)."""
+        return dict(self.steer_trim).get(gait)
 
     # ---- derived -------------------------------------------------------------------
     @property

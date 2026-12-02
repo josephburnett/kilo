@@ -26,6 +26,12 @@
 // --set changes the solver's config (SolverConfig's fields) or the gait's (margin, roll_max, roll_cost,
 // swing, cycle) for a study.
 //
+// --hold LEARNED: the heading hold (engine/heading.h) in the loop, starting from this learned trim, with
+// the yaw the body reads coming in on stdin: before each tick one line "y [DPS ...]", each DPS one
+// TELEMETRY's yaw rate (less the gyro's offset, + left) for 20 ms, as the walker hands them to the hold;
+// each tick's line then ends with "trim T heading H learned L". The tests' closed loop
+// (mind/tests/test_heading.py) plays the virtual body against it.
+//
 // CMD: speed=V, steer=S, dir=D, gait=G, stop, halt. Each line printed:
 //   tick support lifting x0 z0 x1 z1 x2 z2 x3 z3 pitch roll plan_pitch plan_roll margin lean_dx lean_roll
 // feet in quarter millimetres (the POSE's units), angles in degrees, the margin in mm;
@@ -33,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pop.h"
 #include "engine/posture.h"
@@ -219,6 +226,8 @@ int main(int argc, char** argv) {
   static Gait custom;
   SolverConfig cfg;
   bool have_custom = false;
+  bool hold = false;
+  real learned0 = 0;
   int n_at = 0;
   for (int i = 1; i < argc; i++) {
     const char* a = argv[i];
@@ -233,6 +242,9 @@ int main(int argc, char** argv) {
       if (!find_direction(v, &dir)) return usage();
     } else if (!strcmp(a, "--steer")) {
       steer = (real)atof(v);
+    } else if (!strcmp(a, "--hold")) {
+      hold = true;
+      learned0 = (real)atof(v);
     } else if (!strcmp(a, "--ticks")) {
       ticks = atoi(v);
     } else if (!strcmp(a, "--set")) {
@@ -272,14 +284,35 @@ int main(int argc, char** argv) {
   if (have_custom) gait = &custom;
   static Solver s(planner::BodyModel(), cfg);
   s.start(*gait, dir, speed, 0, -1, steer);
+  static HeadingHold h;
+  h.start(learned0);
+  char line[4096];
   for (int t = 0; t < ticks && !s.done(); t++) {
     for (int k = 0; k < n_at; k++)
       if (ats[k].tick == t) apply(s, ats[k].cmd);
+    if (hold) {  // the readings since the last tick, then the trim for this one
+      if (fgets(line, sizeof line, stdin) == nullptr) break;
+      char* q = line[0] == 'y' ? line + 1 : line;
+      for (;;) {
+        char* end;
+        double v = strtod(q, &end);
+        if (end == q) break;
+        h.add((real)v, engine::kTickS);
+        q = end;
+      }
+      h.apply(s, s.model().track_mm, s.model().steer_turn_frac);
+    }
     const TickPlan& p = s.next();
     printf("%u %u %u", (unsigned)p.tick, (unsigned)p.support, (unsigned)p.lifting);
     for (int leg = 0; leg < kLegs; leg++) printf(" %d %d", (int)p.xq[leg], (int)p.zq[leg]);
-    printf(" %.4f %.4f %.4f %.4f %.3f %.3f %.3f\n", (double)p.pitch, (double)p.roll, (double)p.plan_pitch,
+    printf(" %.4f %.4f %.4f %.4f %.3f %.3f %.3f", (double)p.pitch, (double)p.roll, (double)p.plan_pitch,
            (double)p.plan_roll, (double)p.margin, (double)p.lean_dx, (double)p.lean_roll);
+    if (hold) {
+      printf(" trim %.4f heading %.3f learned %.4f\n", (double)h.trim(), (double)h.heading(), (double)h.learned());
+      fflush(stdout);
+    } else {
+      printf("\n");
+    }
   }
   const SolverStats& st = s.stats();
   printf("stats holds %u catches %u waits %u min_margin %.3f\n", (unsigned)st.holds, (unsigned)st.catches,

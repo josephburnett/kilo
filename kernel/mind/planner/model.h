@@ -112,6 +112,12 @@ struct BodyModel {
   // each servo's own performance, by legacy joint id 0..15 (model.py; none measured yet: all as the robot's)
   real servo_lag_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_LAG_D_MS_INIT;  // later than servo_lag_ms
   real servo_tau_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_TAU_D_MS_INIT;  // slower than servo_tau_ms
+  // how he turns (spec [model.travel]; the heading hold, engine/heading.h): a steer turns him this share
+  // of what it would turn two wheels track_mm apart; the steer that walks him straight, by gait (walk,
+  // trot, crawl: engine/gait.h's table order)
+  real steer_turn_frac = (real)KILO_MODEL_TRAVEL_STEER_TURN_FRAC;
+  real steer_trim[3] = {(real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM, (real)KILO_MODEL_TRAVEL_TROT_STEER_TRIM,
+                        (real)KILO_MODEL_TRAVEL_CRAWL_STEER_TRIM};
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

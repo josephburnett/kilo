@@ -306,7 +306,12 @@ class Mind final : public LinkListener,
     uint32_t slots() const override { return 0; }
   };
 
-  static bool paused(void* arg) { return static_cast<Mind*>(arg)->host_controls(); }
+  // The tree is paused while a laptop client holds the body, and while an asked trick has him up from a nap
+  // (alive_wake).
+  static bool paused(void* arg) {
+    const Mind* m = static_cast<Mind*>(arg);
+    return m->host_controls() || m->trick_wake_;
+  }
   static double seconds(void* arg) { return (double)static_cast<Mind*>(arg)->clock_.now_us() / 1e6; }
   bool liveness(uint64_t now);
   void ir_key(const kilo_event_t& e);
@@ -369,6 +374,7 @@ class Mind final : public LinkListener,
   bool head_centred_ = false;     // the head held straight ahead for a walk (head_for_walk)
   bool flinch_pending_ = false;   // the guard's lean back, once the sitting move it stopped has ended
   void head_for_walk();
+  bool alive_wake(bool calm);
   uint16_t posture_seen_ = 0xFFFFu;  // the SET_POSTURE goal last seen (code, flags): a change moves the body
   void posture_moves();
   void sound_events();
@@ -398,6 +404,7 @@ class Mind final : public LinkListener,
   uint64_t runner_started_us_ = 0;  // ...at this time: the first tick's grace runs from here
   bool stamping_ = true;
   bool paused_ = false;  // the last pass found the UART taken (bridge or flasher)
+  bool trick_wake_ = false;  // an asked trick (A5) has him up: the tree paused until the asked tricks are done
   bool stats_asked_ = false;
   uint8_t stats_seq_ = 0;
   uint64_t next_stats_us_ = 0;
