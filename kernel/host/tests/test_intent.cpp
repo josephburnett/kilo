@@ -23,7 +23,7 @@
 #include "remote/client.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
-#include "tricks/library.h"
+#include "tests/moves.h"
 
 using namespace kilo;
 using namespace kilo::intent;
@@ -159,13 +159,8 @@ struct Rig : MindRig {
   int plays = 0;
   int last_posture = -1;    // the SET_POSTURE code last seen (the goal is refreshed at 5 Hz: only a change moves him)
 
-  explicit Rig(bool intent) : MindRig(cfg(intent)) {}
-  explicit Rig(const MindConfig& c) : MindRig(c) {}
-  static MindConfig cfg(bool intent) {
-    MindConfig c = remote_cfg();
-    c.intent = intent;
-    return c;
-  }
+  Rig() : MindRig(remote_cfg()) { body.posture_model = false; }  // (attitude_of() below scripts it)
+  explicit Rig(const MindConfig& c) : MindRig(c) { body.posture_model = false; }
   void attitude_of(uint8_t posture) {
     if (!obey) {
       body.pitch = stuck_pitch;
@@ -190,6 +185,7 @@ struct Rig : MindRig {
         if (!playing) {
           playing = true;
           plays++;
+          if (obey && body.mode != KILO_MODE_FALLEN) body.pitch = body.roll = 0;  // the keys carry the attitude now
           body.mode = KILO_MODE_STREAM;  // (from FALLEN too: a FALL_OK stream takes the joints)
           last_posture = -1;
         }
@@ -226,12 +222,12 @@ struct Rig : MindRig {
 };
 
 void test_estimate_in_the_mind() {
-  Rig r(false);
+  Rig r;
   r.attach_recorder();
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   CHECKF(r.state() == State::Standing, "state %s", state_name(r.state()));
-  CHECK(r.log.has("state estimate on; intents off"));
+  CHECK(r.log.has("state estimate on; stand, sit and rest are the engine's moves"));
   CHECK(r.log.has("-> STANDING (pitch +2.3 roll +0.5, asked stand, confidence 100)"));
   // on his left side while told to stand: the commanded posture is not the answer
   r.body.roll = 88 * kDeg;
@@ -253,23 +249,8 @@ void test_estimate_in_the_mind() {
              std::strstr(line, " STANDING=1") != nullptr,
          "%s", line);
   r.mind.metric_line(n - 1, line, 201);
-  CHECKF(std::strncmp(line, "intents: on=0 asked=0 reached=0 ", 32) == 0, "%s", line);
+  CHECKF(std::strncmp(line, "intents: asked=0 reached=0 ", 27) == 0, "%s", line);
   CHECK(!r.mind.intent().active() && r.plays == 0);
-}
-
-// Intents off: B6 and A7 latch the body's posture at once, no trick, exactly as before.
-void test_off_is_as_before() {
-  Rig r(false);
-  r.start();
-  r.put(KILO_POSTURE_REST, "rest");
-  CHECK(r.state() == State::Resting);
-  r.key(0x02, 400);  // B6
-  CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.plays == 0 && r.body.count(KILO_MSG_POSE) == 0);
-  CHECK(r.log.has("remote B6 (0x02, stand): posture stand"));
-  r.run_ms(1500);
-  r.key(0xA2, 400);  // A7
-  CHECK(r.posture_goal() == KILO_POSTURE_REST && r.plays == 0);
-  CHECK(r.mind.intent().counters().asked == 0);
 }
 
 // The engine's moves between the postures (engine/posture.h), from each posture to each other.
@@ -403,7 +384,7 @@ void test_sliced_planning() {
 
 // The way not yet worked out when B6 comes: he holds still, the link stays alive, the move then plays.
 void test_plan_phase_in_the_mind() {
-  Rig r(true);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_REST, "rest");
   r.mind.intent().forget_moves();
@@ -428,10 +409,10 @@ void test_plan_phase_in_the_mind() {
 }
 
 void test_rest_to_stand() {
-  Rig r(true);
+  Rig r;
   r.attach_recorder();
   r.start();
-  CHECK(r.log.has("intents ON"));
+  CHECK(r.log.has("stand, sit and rest are the engine's moves from the model"));
   r.put(KILO_POSTURE_REST, "rest");
   CHECKF(r.state() == State::Resting, "state %s", state_name(r.state()));
   r.key(0x02, 200);  // B6: be STANDING
@@ -442,6 +423,10 @@ void test_rest_to_stand() {
                                     "then front shoulders+front knees; tempo 100%"),
          "plays %d", r.plays);
   CHECK(r.posture_goal() == -1);  // the trick has the body: no posture goal under it
+  // B6 again while the move plays (boot 22: the second press stopped it and the body's own STAND took him
+  // up): nothing changes, the engine's move goes on
+  r.key(0x02, 100);
+  CHECK(r.log.has("already on its way there") && r.mind.player().busy() && r.stops == 0 && r.plays == 1);
   r.run_ms(3000);
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "phase %d, ended %s", (int)r.mind.intent().phase(),
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
@@ -472,7 +457,7 @@ void test_rest_to_stand() {
 // cannot be seen: STANDING and RESTING are both level, told apart only by what was asked; the
 // estimate's known limit, docs/intent.md.)
 void test_failed_steps() {
-  Rig r(true);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_REST, "rest");
   r.obey = false;
@@ -490,7 +475,7 @@ void test_failed_steps() {
 // On his side: the estimate says so although STAND was asked, and be(STANDING) waits for the body's
 // fall reflex (the placeholder edge) instead of playing a move.
 void test_on_his_side() {
-  Rig r(true);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   r.body.roll = -89 * kDeg;
@@ -528,7 +513,7 @@ void test_on_his_side() {
 // goes over his right side, the side with the better record ([model.getup]), not the one he leans to; he
 // is up after it, and the log has the running record with this try in it.
 void test_getup_side_and_record() {
-  MindConfig c = Rig::cfg(true);
+  MindConfig c = Rig::remote_cfg();
   c.righting = true;
   Rig r(c);
   r.start();
@@ -551,7 +536,7 @@ void test_getup_side_and_record() {
 
 // LIMP (after A7's light sleep): REST first, then the move.
 void test_from_limp() {
-  Rig r(true);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_REST, "rest");
   client_posture(r.mind.link(), nullptr, "limp");
@@ -567,15 +552,15 @@ void test_from_limp() {
 
 // A walk key while a move plays: the move is stopped and the intent dropped.
 void test_cancelled_by_a_walk() {
-  Rig r(true);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   r.mind.posture("sit", -1, "test");
   r.run_ms(300);
   CHECK(r.plays == 1 && r.mind.intent().active());
   r.mind.intent().cancel("test");
-  r.run_ms(600);
-  CHECK(!r.mind.intent().active() && r.stops == 1 && !r.playing);
+  r.run_ms(1500);  // (the stop: streamed to its end posture, then latched)
+  CHECK(!r.mind.intent().active() && !r.playing && r.log.has("trick be_sitting: stopping: back to sit over"));
   CHECK(r.mind.intent().counters().cancelled == 1);
   // another posture (CALIB, C5) is the body's own change and drops a pending intent
   r.mind.posture("stand", -1, "test");
@@ -587,7 +572,7 @@ void test_cancelled_by_a_walk() {
 // Someone else starts a trick while an intent waits: the intent is dropped. A trick that was already
 // there when the intent was asked (still being stopped) is not a reason.
 void test_dropped_by_another_trick() {
-  Rig r(true);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   r.body.roll = 89 * kDeg;  // on his side (this body has no fall reflex: the wait would run its 15 s)
@@ -596,17 +581,23 @@ void test_dropped_by_another_trick() {
   r.run_ms(300);
   CHECK(r.mind.intent().phase() == Phase::Reflex);
   const char* why = nullptr;
-  const tricks::Trick* hi = tricks::find_trick("wash_face");
+  // a slow move with no roll limit of its own (a skill's stops at once on his side): 3 s to SIT's joints
+  static const tricks::Keyframe kSlow[] = {{150, 0, tricks::kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
+  static const tricks::Trick kSlowMove = {"slow", "", 1, 0, 0, 0, 0xFF07, 0, KILO_POSTURE_SIT, 0, 0, kSlow, 0};
+  const tricks::Trick* hi = &kSlowMove;
   CHECK(hi != nullptr && r.mind.player().start(*hi, false, tricks::kSpeedUnity, &why) != 0);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.log.has("intent: STANDING dropped (a trick started)"));
-  // asked while that trick still plays: the intent waits for it instead of dropping itself
+  // asked while that trick still plays: the posture waits for its end (as a SET_POSTURE goal always has),
+  // then the intent goes
   r.body.roll = 0;
   r.run_ms(100);
   CHECK(r.mind.player().busy());
-  r.mind.posture("stand", -1, "test");
+  CHECK(r.mind.posture("stand", -1, "test"));
   r.run_ms(200);
-  CHECK(r.mind.intent().active());
+  CHECK(!r.mind.intent().active() && r.mind.player().busy());
+  for (int i = 0; i < 1500 && !r.mind.intent().active(); i++) r.pass();
+  CHECK(r.mind.intent().active() && !r.mind.player().busy());
   r.run_ms(9000);
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "ended %s",
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
@@ -622,7 +613,7 @@ void test_random_mode_trick_per_press() {
   napper.n_weights[behaviour::kNap] = 1;
   napper.weights[behaviour::kNap][0] = {1, {behaviour::kBase, 0, 0}, 10.0};
   napper.alive_trick_every_s = 0;  // no occasional tricks: only the asked ones
-  MindConfig c = Rig::cfg(true);
+  MindConfig c = Rig::remote_cfg();
   c.personality = &napper;
   c.seed = 3;
   Rig r(c);
@@ -684,7 +675,6 @@ int main(int argc, char** argv) {
   test_table_righting();
   test_getup_side_and_record();
   test_estimate_in_the_mind();
-  test_off_is_as_before();
   test_engine_moves();
   test_sliced_planning();
   test_plan_phase_in_the_mind();

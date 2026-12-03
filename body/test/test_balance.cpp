@@ -105,7 +105,7 @@ static void test_legacy_mapping() {
         worst = std::fmax(worst, std::fabs(got - want));
         CHECKF(std::fabs(got - want) <= 0.07, "map k=%d cr=%d cp=%d: %.3f vs legacy %.3f", k, cr, cp, got, want);
       }
-  // The whole controller in STAND (expected 0/0), Kp = 255/256 (the largest
+  // The whole controller toward level (legacy STAND's expected 0/0), Kp = 255/256 (the largest
   // kp_q8), Kd 0, clamp 30 deg, settled: the legacy adjust() for the same
   // tilt, with legacy's own dead bands (roll 5, pitch 3 deg) where only one
   // axis is tilted, and a shared one otherwise. Within 1 deg (doc §7).
@@ -128,7 +128,7 @@ static void test_legacy_mapping() {
     Attitude att = {};
     att.roll = (int16_t)std::lround(c.roll * 16);
     att.pitch = (int16_t)std::lround(c.pitch * 16);
-    for (int t = 0; t < 400; t++) balance_step(bal, true, att, posture_roll(POSTURE_STAND), posture_pitch(POSTURE_STAND));
+    for (int t = 0; t < 400; t++) balance_step(bal, true, att, 0, 0);  // legacy's STAND reference: level
     double tolR = c.legacy_tol ? TOL[0] : c.db, tolP = c.legacy_tol ? TOL[1] : c.db;
     double yprR = LEGACY_ROLL_SIGN * c.roll, yprP = LEGACY_PITCH_SIGN * c.pitch;
     double devR = legacy_dev(yprR, 0, tolR), devP = legacy_dev(yprP, 0, tolP);
@@ -309,9 +309,11 @@ static bool at(uint8_t p) {
     if (b.arb.out[k] != joint_clamp(joint_id((uint8_t)k), posture_angle(p, (uint8_t)k))) return false;
   return true;
 }
+// Tilted this far from level: the sensor reads that on top of what it reads level, STAND's attitude by
+// the model (spec [[postures]]: Kilo's 2.3 deg nose down, 0.5 right up), STAND's reference.
 static void tilt(double roll, double pitch) {
-  in.att.roll = (int16_t)std::lround(roll * 16);
-  in.att.pitch = (int16_t)std::lround(pitch * 16);
+  in.att.roll = (int16_t)(std::lround(roll * 16) + posture_roll(POSTURE_STAND));
+  in.att.pitch = (int16_t)(std::lround(pitch * 16) + posture_pitch(POSTURE_STAND));
 }
 
 static void test_gating() {
@@ -339,9 +341,10 @@ static void test_gating() {
   tick(23);
   CHECK(!b.bal.active);
   tick(2);
-  CHECK(b.bal.active);  // settled in SIT; ref is -30 deg (nose up, legacy header verbatim)
-  CHECK(posture_pitch(POSTURE_SIT) == -30 * 16);
-  tilt(0, -30);
+  CHECK(b.bal.active);  // settled in SIT; ref is the model's SIT attitude (about 26 deg nose up)
+  CHECK(posture_pitch(POSTURE_SIT) < -20 * 16);
+  in.att.pitch = posture_pitch(POSTURE_SIT);
+  in.att.roll = posture_roll(POSTURE_SIT);
   tick(60);
   CHECK(b.bal.ax[BAL_PITCH].corr == 0 && at(POSTURE_SIT));
   // REST, CALIB, ZERO, LIMP: never.

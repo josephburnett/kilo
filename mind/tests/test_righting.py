@@ -131,7 +131,7 @@ def test_start_joints():
     fx = R.fixture()
     assert R.start_joints(fx["falls"][0], 1) == R.REAR_UP_READY
     b8 = next(f for f in fx["falls"] if f["uptime_s"] == 114.44)
-    assert R.start_joints(b8, 1)["rb_shoulder"] == -90            # he was sitting
+    assert R.start_joints(b8, 1)["rb_shoulder"] == -80            # he was sitting (SIT's hind shoulders at their limit)
     b8b = next(f for f in fx["falls"] if f["uptime_s"] == 119.82)
     assert R.start_joints(b8b, 1)["lf_knee"] == 30                # standing
     assert R.start_joints(b8b, 2) == R.rc_frames(True)[-1][0]     # after a try: rc's last frame, as mirrored

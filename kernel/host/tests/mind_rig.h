@@ -121,6 +121,17 @@ struct MindRig {
     const Goal* g = mind.link().goal(KILO_MSG_SET_POSTURE);
     return g == nullptr ? -1 : g->payload[1];
   }
+  // Passes until the SET_POSTURE goal is `code` (stand, sit and rest are the engine's moves: the posture is
+  // latched once he is there), at most ms; true if it got there.
+  bool until_posture(int code, uint32_t ms = 6000) {
+    for (uint32_t t = 0; t < ms && posture_goal() != code; t += 4) pass();
+    return posture_goal() == code;
+  }
+  // Passes until the trick player is free (a move ends, a stop's way back), at most ms.
+  bool until_player_free(uint32_t ms = 6000) {
+    for (uint32_t t = 0; t < ms && mind.player().busy(); t += 4) pass();
+    return !mind.player().busy();
+  }
 };
 
 }  // namespace kilo

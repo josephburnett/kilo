@@ -1,4 +1,4 @@
-"""Trick model, legacy importer and the first-version library (§5, §3e)."""
+"""The trick model (§3e) and the reader of the original firmware's skill file (legacy/InstinctNybble.h)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import pytest
 
 from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
-from kilo.tricks import import_legacy, legacy, library
+from kilo.tricks import legacy
+from kilo.tricks.skills import ENGINE_SKILLS
 from kilo.tricks.model import (CANONICAL, JOINT_LIMITS, JOINT_NAMES, KEYFRAME_SIZE, MAX_FRAMES, UNUSED, Easing,
                                Keyframe, Posture, Trick, TrickError, TrickFlags, TrickHeader, Trigger, WireKeyframe,
                                pose, trick_id_for)
@@ -24,10 +25,24 @@ def skills():
     return legacy.parse_file()
 
 
+def _from_rows(s) -> Trick:
+    """The original's rows as keyframes (whole degrees, in the joint limits; any timing): for the model's
+    own tests (mirror, speed, the wire). The engine plays the original's tricks itself (engine/skill.h)."""
+    frames = []
+    for k in range(len(s.frames)):
+        a: list = [None] * 16
+        for j in CANONICAL:
+            lo, hi = JOINT_LIMITS[j]
+            a[j] = min(hi, max(lo, s.angles(k)[j]))
+        frames.append(Keyframe(tuple(a), dur=5, hold=2))
+    return Trick(s.name, tuple(frames))
+
+
 @pytest.fixture(scope="module")
-def lib():
-    """The first-version (legacy) tricks."""
-    return {n: library.load(n) for n in library.FIRST_VERSION}
+def lib(skills):
+    """A few of the original's tricks as keyframes."""
+    return {n: _from_rows(skills[t]) for n, t in (("hi", "hi"), ("sniff", "snf"), ("wash_face", "wsf"),
+                                                    ("pee", "pee"), ("stand", "up"))}
 
 
 def kf(angles=UP, **kw):
@@ -86,27 +101,6 @@ def test_parser_rejects_bad_length():
         legacy.LegacySkill.from_array("x", [-1, 0, 0, 1, 0, 0, 0] + [0] * 16)
 
 
-def test_synthetic_mapping():
-    s = legacy.parse_text(SYNTHETIC)
-    b = legacy.to_trick(s["bh"], skills={"up": legacy.LegacySkill("up", 1, 0, 0, 1, None, [list(UP)])})
-    # frame 0 from `up`: maxDelta 75 (rb knee 45 vs -30)
-    assert b.frames[0].dur == legacy.speed_to_ticks(75, 8)
-    assert b.frames[0].hold == 3                       # 1 x 50 ms = 2.5 ticks -> 3
-    assert b.frames[1].easing == Easing.STEP and b.frames[1].dur == 1   # speed 0 = jump
-    assert b.frames[1].hold == 10
-    assert b.frames[1].trigger == Trigger(-2, 30)
-    assert (b.loop_start, b.loop_end, b.repeats) == (1, 2, 255)         # 200 cycles = int8 -> forever
-    assert b.frames[1].angles[8] == -75 and b.frames[1].angles[4] is None
-    with pytest.raises(TrickError, match="trigger"):
-        b.validate()
-    g = legacy.to_trick(s["gt"])
-    assert (g.loop_start, g.loop_end, g.repeats) == (0, 1, 255)
-    assert g.joint_mask == 0xFF00 and g.balance
-    p = legacy.to_trick(s["pst"])
-    assert p.expected_roll == -5 and p.expected_pitch == 12
-    assert p.frames[0].angles[14] == -32
-
-
 def test_speed_delay_mapping():
     assert legacy.speed_to_ticks(60, 0) == 1
     assert legacy.speed_to_ticks(0, 8) == 1
@@ -119,30 +113,6 @@ def test_speed_delay_mapping():
     assert legacy.delay_to_ticks(-4) == 10
 
 
-def test_behaviours_take_the_original_s_time(lib, skills):
-    """Each library behaviour, frame by frame, as long as the original firmware plays it from `up`
-    (legacy.legacy_timing: steps + 1 passes of LEGACY_STEP_MS, maxDiff over all 16 joints from
-    where the row before left them, a loop's repeats entered from its last row), to the tick."""
-    up = skills["up"].angles(0)
-    for name, t in lib.items():
-        s = skills[t.source["legacy_name"]]
-        if s.kind != "behaviour":
-            continue
-        timing = legacy.legacy_timing(s, up)
-        assert len(t.frames) == len(timing), name
-        for f, (row, move_ms, delay_ms) in zip(t.frames, timing):
-            # (a move under a tick, one pass: no move, is the body's shortest, 1 tick)
-            assert abs(f.dur * 20 - move_ms) <= 10 or (f.dur == 1 and move_ms < 20), (name, row, f.dur, move_ms)
-            assert abs(f.hold * 20 - delay_ms) <= 10, (name, row, f.hold, delay_ms)
-        assert abs(t.duration_ticks * 20 - legacy.legacy_ms(s, up)) <= 20 * len(t.frames), name
-    # the two the owner named: wash_face 4.0 s and pee 2.6 s at the central 7.4 ms a pass (both were
-    # 0.3-0.5 s short before 2026-11-22: 5.5 ms a pass, steps not steps + 1, the loops sized once)
-    assert lib["wash_face"].duration_ticks == 202 and lib["pee"].duration_ticks == 133
-    # a posture the original held until the next command is held 2 s (stretch was a flick: P1, 2026-10-11)
-    assert lib["stretch"].frames[0].hold == legacy.POSTURE_HOLD_TICKS
-    assert lib["sit"].frames[0].hold == lib["stand"].frames[0].hold == 0
-
-
 def test_legacy_file_facts(skills):
     """What the legacy Nybble table holds (Appendix C5)."""
     assert len(skills) == 47
@@ -152,69 +122,10 @@ def test_legacy_file_facts(skills):
     assert counts[-3:] == [(10, "hds"), (11, "dg"), (22, "cmh")]
 
 
-# ---------------------------------------------------------------------------
-# First-version library
-
-EXPECTED = {
-    # name: (legacy, frames, loop_start, loop_end, repeats, roll, pitch, end_posture)
-    "sit": ("sit", 1, 0, 0, 0, 0, -30, Posture.SIT),
-    "rest": ("rest", 1, 0, 0, 0, 0, 0, Posture.REST),
-    "stand": ("up", 1, 0, 0, 0, 0, 0, Posture.STAND),
-    "stretch": ("str", 1, 0, 0, 0, 0, 15, Posture.STAND),
-    "balance": ("balance", 1, 0, 0, 0, 0, 0, Posture.STAND),
-    # the behaviours' finite loops are unrolled (legacy.play_order): 2 + 2 x 3 + 2 rows ...
-    "wash_face": ("wsf", 10, 0, 0, 0, 0, 0, Posture.SIT),
-    "pee": ("pee", 7, 0, 0, 0, 0, 0, Posture.STAND),
-}
-
-
-def test_library_contents(lib):
-    assert list(lib) == list(EXPECTED)
-    assert sorted(p.stem for p in library.LIBRARY_DIR.glob("*.json")) == sorted([*EXPECTED, *library.AUTHORED])
-    assert library.names() == [*EXPECTED, *library.AUTHORED] and list(library.load_all()) == library.names()
-    for name, (leg, n, ls, le, rep, roll, pitch, end) in EXPECTED.items():
-        t = lib[name]
-        assert t.source["legacy_name"] == leg
-        assert (len(t.frames), t.loop_start, t.loop_end, t.repeats) == (n, ls, le, rep), name
-        assert (t.expected_roll, t.expected_pitch, t.end_posture) == (roll, pitch, end), name
-        assert t.joint_mask == 0xFF07
-        assert t.balance == (n == 1)
-        assert t.notes
-        t.validate()
-
-
-def test_library_known_frames(lib, skills):
-    wsf = lib["wash_face"]
-    # legacy rb, lb shoulder -90 are clamped to their -80 limit
-    assert wsf.frames[0].angles == pose((95, -30, -82, 0, -5, -5, 20, 20, 30, 30, -80, -80, 60, 60, 45, 45))
-    assert wsf.frames[0].hold == legacy.delay_to_ticks(2)
-    # the loop's first row (2) entered from row 1 the first time, from row 3 after
-    assert wsf.frames[4].angles == wsf.frames[2].angles and wsf.frames[4].dur < wsf.frames[2].dur
-    assert lib["stand"].frames[0].angles == pose(UP)
-    assert lib["rest"].frames[0].angles == pose((-30, -80, -45, 0, -3, -3, 3, 3,
-                                                  60, 60, -60, -60, -45, -45, 45, 45))
-    assert library.load("wsf") == lib["wash_face"] and library.load("up") == lib["stand"]
-    # every unclamped angle equals the legacy number
-    for t in lib.values():
-        s = skills[t.source["legacy_name"]]
-        rows = legacy.play_order(s) if s.kind == "behaviour" else range(len(s.frames))
-        for f, k in zip(t.frames, rows, strict=True):
-            for j in CANONICAL:
-                lo, hi_ = JOINT_LIMITS[j]
-                assert f.angles[j] == min(hi_, max(lo, s.angles(k)[j]))
-
-
-def test_library_up_to_date():
-    files = import_legacy.build()
-    for path, text in files.items():
-        assert path.read_text() == text, f"{path.name} is stale: run python -m kilo.tricks.import_legacy"
-    assert import_legacy.main(["--check"]) == 0
-
-
 def test_json_round_trip(lib):
     for t in lib.values():
         again = Trick.from_json(t.to_json())
-        assert again == t and again.notes == t.notes and again.source == t.source
+        assert again == t and again.notes == t.notes
         assert json.loads(t.to_json())["name"] == t.name
 
 
@@ -242,9 +153,8 @@ def test_mirror_matches_legacy_rule(skills):
         r[0], r[2] = -r[0], -r[2]
         for col in range(2, 8):
             r[2 * col], r[2 * col + 1] = r[2 * col + 1], r[2 * col]
-    t = legacy.to_trick(s).mirror()
-    for k, row in enumerate(legacy.play_order(s)):  # the loop is unrolled
-        r = rows[row]
+    t = _from_rows(s).mirror()
+    for k, r in enumerate(rows):
         for j in CANONICAL:
             lo, hi = JOINT_LIMITS[j]
             assert t.frames[k].angles[j] == min(hi, max(lo, r[j]))  # pairs share limits
@@ -303,8 +213,8 @@ def test_frame_encode_decode():
 
 
 def test_trick_encode_decode(lib):
-    """The packed header and frames the kernel's tables are generated from
-    (kernel/mind/tricks/gen_library.py) round-trip, with their identity."""
+    """The packed header and frames (as the flight recorder keeps a trick's) round-trip, with their
+    identity."""
     for t in lib.values():
         begin = t.begin(9)
         data = t.encode_frames()
@@ -329,9 +239,10 @@ def test_packed_header_layout():
 
 
 def test_engine_skills_match_the_mind():
-    """library.ENGINE_SKILLS is the mind's table (kernel/mind/engine/skill_table.cpp), name and token, in order."""
+    """kilo.tricks.skills.ENGINE_SKILLS is the mind's table (kernel/mind/engine/skill_table.cpp), name and
+    token, in order."""
     import re
     src = (Path(__file__).resolve().parents[2] / "kernel/mind/engine/skill_table.cpp").read_text()
     rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]*", original::\w+\}', src)
-    assert rows == list(library.ENGINE_SKILLS.items())
-    assert all(t in legacy.parse_file() for t in library.ENGINE_SKILLS.values())
+    assert rows == list(ENGINE_SKILLS.items())
+    assert all(t in legacy.parse_file() for t in ENGINE_SKILLS.values())

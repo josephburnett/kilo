@@ -36,11 +36,11 @@ def test_joint_table_matches_joints_cpp():
         assert got[j] == (C.JOINT_CHANNEL[j], C.JOINT_DIR[j], C.JOINT_MID[j]), j
 
 
-def test_postures_match_posture_cpp():
+def test_postures_are_the_spec_table():
+    # posture.cpp builds its table from the spec's (KILO_POSTURE_TABLE_INIT), as the mind's engine does
     src = (BODY / "posture.cpp").read_text()
-    rows = [tuple(int(x) for x in r.split(",")) for r in re.findall(r"\{\{([-\d, ]+)\}, -?\d+, -?\d+\}", src)]
-
-    assert rows == [C.POSTURES[n] for n in ("rest", "sit", "stand", "calib")]
+    assert "KILO_POSTURE_TABLE_INIT" in src and "{{" not in src.split("KILO_POSTURE_TABLE_INIT")[0].split("POSTURES")[-1]
+    assert list(C.POSTURES) == ["rest", "sit", "stand", "calib"]
 
 
 def test_reach_is_the_stance_models():

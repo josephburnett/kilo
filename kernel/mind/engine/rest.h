@@ -133,6 +133,9 @@ struct WorstLoad {
   int joint = 0;
 };
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
+// The same standing on all four feet under the shoulders at body height h (mm; STANCE's IK stand, a walk's
+// stance): the load a walk starts from (the walker logs it at each start against hold_kgcm).
+WorstLoad stance_load(const BodyModel& m, real h);
 // TELEMETRY's pitch (nose DOWN +) and roll (right side up +) at rest r, degrees.
 real telemetry_pitch(const BodyModel& m, const Rest& r);
 real telemetry_roll(const BodyModel& m, const Rest& r);

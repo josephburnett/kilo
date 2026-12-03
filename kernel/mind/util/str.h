@@ -24,6 +24,16 @@ inline bool str_eq(const char* a, const char* b) {
   return *a == *b;
 }
 
+// a begins with prefix.
+inline bool str_starts(const char* a, const char* prefix) {
+  if (a == nullptr || prefix == nullptr) return false;
+  while (*prefix != '\0' && *a == *prefix) {
+    a++;
+    prefix++;
+  }
+  return *prefix == '\0';
+}
+
 // strcmp: < 0, 0 or > 0 as a sorts before, with or after b (by unsigned char).
 inline int str_cmp(const char* a, const char* b) {
   while (*a != '\0' && *a == *b) {

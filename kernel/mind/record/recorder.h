@@ -94,6 +94,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void poll(const tricks::TrickPlayer& player);
   // The remote refused to start a trick (battery, USB power, the player busy).
   void trick_refused(const char* trick, const char* why);
+  void watch_mark(const tricks::PlayResult& r, uint64_t now);
   // A remote key's line: a MARK into the open runs (and remembered: a trick
   // started within 5 s of one is "by=remote").
   void key(const char* text);

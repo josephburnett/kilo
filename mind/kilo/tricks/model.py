@@ -1,14 +1,13 @@
 """Trick model: keyframes, mirror, speed, validation and the packed tables.
 
-A trick is a list of keyframes in joint space (§3e), designed here (the
-library, alive_set, righting) and played by the C++
-mind as a stream of POSE keys with joint-mode legs (docs/movement-engine.md;
-the body has no trick store since protocol 3.0). The kernel's trick tables
-are generated from this module (kernel/mind/tricks/gen_library.py,
-kernel/mind/intent/gen_intent.py): each trick as an 11 B header
-(``Trick.begin``: ``TrickHeader``) and 14 B frames (``Keyframe.to_wire``:
-``WireKeyframe``), the layout the body's trick store had, with ``crc16`` and
-``trick_id_for`` as their identity.
+A trick is a list of keyframes in joint space (§3e), made by the C++ mind's
+movement engine from the one body model when it is asked for, and played as a
+stream of POSE keys with joint-mode legs (docs/movement-engine.md; there is no
+recorded library). This module reads them back from the flight recorder and
+holds the laptop's simulators' moves (kilo.tricks.righting, dynamics): each
+trick as an 11 B header (``Trick.begin``: ``TrickHeader``) and 14 B frames
+(``Keyframe.to_wire``: ``WireKeyframe``), with ``crc16`` and ``trick_id_for``
+as their identity, as the C++ computes them (kernel/mind/tricks/model.h).
 
 Joints use the legacy 16-slot numbering (0 head pan, 1 head tilt, 2 tail,
 3-7 unused, 8-11 shoulders LF RF RB LB, 12-15 knees LF RF RB LB). A packed

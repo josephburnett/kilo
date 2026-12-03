@@ -40,10 +40,11 @@ both the same frames and compares the replies:
   CALIB, or another reflex). The first key accepted starts the stream (a
   stream of feet makes the posture STANCE): mode STREAM, flag STREAM, leg
   owner STREAM, TELEMETRY's measured attitude from the physics (plus
-  ``imu_offset``), ref_* (0 while the balance is off), corr_*, pose_queued,
+  ``imu_offset``), ref_* (the keys' prediction, the balance on or not), corr_*, pose_queued,
   support and limited from the player, flag BALANCE_HELD while a foot is
   up. Outside a stream, support is all four in SIT, STAND and STANCE, else
-  0. A stream ends with EVENT STREAM_STOPPED: arg 0 on a SET_POSTURE (the
+  0, and ref_* the model's attitude for the posture held (spec [[postures]];
+  STANCE's with the body pose on top; 0 in LIMP and under a reflex). A stream ends with EVENT STREAM_STOPPED: arg 0 on a SET_POSTURE (the
   posture takes the legs), an epoch bump (watchdog, fall, low battery) or a
   reflex (at once), arg 1 the tick the settle after an underrun has every
   foot down (posture STANCE, mode IDLE; a stream with a joint-mode leg keeps
@@ -582,6 +583,14 @@ class VirtualBody:
         elif self.posture == "STANCE":
             pitch += self.pose[0] / 16.0  # the body pose tilts the body (IK, §3d pose terms)
             roll += self.pose[1] / 16.0
+        if g is None and self.xfade is None and not self.reflex and self.posture != "LIMP":
+            # holding a posture: the model's attitude there is the reference, the balance on or not (as the
+            # board: spec [[postures]]); STANCE's with the body pose on top
+            name = {"ZERO": "calib"}.get(self.posture, self.posture.lower())
+            a = P.POSTURE_ATTITUDE.get(name)
+            if a is not None:
+                ref = (a[0] + (self.pose[0] / 16.0 if name == "stance" else 0.0),
+                       a[1] + (self.pose[1] / 16.0 if name == "stance" else 0.0))
         if g is None and self.posture in ("SIT", "STAND", "STANCE") and not self.reflex:
             support = 0xF  # IDLE standing or sitting: all four
         if self.fall_until is not None:

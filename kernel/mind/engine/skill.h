@@ -42,6 +42,7 @@
 #include "engine/posture.h"
 #include "engine/rest.h"
 #include "tricks/model.h"
+#include "util/log.h"
 
 namespace kilo {
 namespace engine {
@@ -59,7 +60,7 @@ extern const SkillInfo kSkills[kSkillCount];  // in the original's order
 int find_skill(const char* name);
 
 constexpr int kSkillRows = 32;           // the most rows a skill plays (unrolled); more keeps its loop
-constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s, as the library held it
+constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s (the original held it until the next command)
 // The original firmware's pace (mind/README.md "The original firmware's trick timing").
 constexpr int kLegacyStepUs = 7400;      // one transform() pass
 constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
@@ -95,6 +96,9 @@ struct Screen {
   real roll_most = 0;        // the largest roll, degrees (either side)
   real margin = 0;           // the least margin of the centre of mass inside what carries him, mm
   real drop = 0;             // the largest topple, mm
+  real load = 0;             // the most a leg servo holds along it, kg cm (worst_load)
+  real over_s = 0;           // ...and about how long past [model.servo] hold_kgcm (its share of the samples x
+                             // the trick's length at the original's pace: the player's check is the exact one)
   uint32_t contacts = 0;     // everything that touched the floor
   uint8_t from = KILO_POSTURE_STAND;
   real start_pitch = 0;      // nose up in the posture it starts from (sitting: about 28)
@@ -155,6 +159,9 @@ class Skills {
   int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
   int rows_end() const { return row_end_; }  // ...and the frame after its last row (the way back starts)
   const Screen& made_screen() const { return made_screen_; }  // the prediction of the trick as made
+  // Where the log line goes that says a skill's rows asked joints past what they reach (once a skill).
+  void set_log(Log* l) { log_ = l; }
+  int reach_cuts() const { return reach_cuts_; }  // angles the trick as made asked past its servo's travel
 
   // The seam for the path watch (docs/tricks.md): how far the reading may leave the prediction before the
   // trick stops. None yet (0): a skill plays to its end, its prediction logged against the reading; the
@@ -166,7 +173,7 @@ class Skills {
   PlanState fail(const char* why);
   void finish(const BodyModel& m);
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
-  static void judge(Screen* s);
+  static void judge(Screen* s, const BodyModel& m);
 
   // the screen, a skill at a time
   Screen screens_[kSkillCount];
@@ -200,6 +207,13 @@ class Skills {
   Screen made_screen_;
   const char* why_ = nullptr;
   char why_buf_[96] = {};
+  // the rows' angles past what each joint reaches (its servo's travel, Kilo's calibration): clamped there
+  // when made (boot 22: butt_up asked the left front leg 17.5 and 27.75 deg past it), logged once a skill
+  Log* log_ = nullptr;
+  uint32_t reach_logged_ = 0;
+  int reach_cuts_ = 0;
+  real reach_worst_ = 0;
+  int reach_joint_ = -1;
 };
 
 }  // namespace engine

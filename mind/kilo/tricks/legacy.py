@@ -28,22 +28,20 @@ Array layout (legacy/skill.h dataLen()/formatSkill(), all int8):
   from loop_end's pose, not from the frame before it.
 - After a behaviour the last frame is held as a posture.
 
-Mapping onto Kilo keyframes (50 Hz tick, 20 ms) is in `to_trick()` and in
-mind/README.md "Tricks".
+The mind's movement engine plays the original's rows itself (kernel/mind/engine/skill.h: the same
+timing); this module reads the file for the laptop's tools (the calibration's table of asked angles,
+kilo.calibration; the tests that hold the engine's table of skills to the file).
 """
 
 from __future__ import annotations
 
-import math
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Sequence
 
 from kilo.protocol import kilo_protocol as P
 
-from .model import (CANONICAL, JOINT_LIMITS, JOINT_NAMES, JOINT_SLOTS, REPEAT_FOREVER,
-                    MAX_FRAMES, TICK_MS, UNUSED, Easing, Keyframe, Posture, Trick, Trigger, _round)
+from .model import TICK_MS, _round
 
 DOF = 16
 WALKING_DOF = 8
@@ -57,27 +55,10 @@ WALKING_DOF = 8
 LEGACY_STEP_MS = 7.4
 # Legacy delay byte unit: delay(|delay| * 50) ms.
 LEGACY_DELAY_MS = 50
-# The legacy firmware's angleLimit[] (OpenCat.h, in git history), all 16 slots: calibratedPWM()
-# clamps every write to them, so they are where a joint is left for the next frame's maxDiff.
-LEGACY_ANGLE_LIMITS = ((-120, 120), (-80, 45), (-120, 120), (-120, 120), (-90, 60), (-90, 60), (-90, 90),
-                       (-90, 90), (-100, 80), (-100, 80), (-80, 100), (-80, 100), (-60, 120), (-60, 120),
-                       (-120, 60), (-120, 60))
 # Legacy postures move from wherever the robot is at 2 deg/step; the start is
 # unknown, so a posture trick uses the body's default posture transition.
 POSTURE_DUR_TICKS = P.PARAMS_BY_NAME["POSTURE_TICKS"].default  # the body's default posture transition
-# A legacy posture that is not one of the body's (stretch, butt_up) was held until the next
-# command; as a trick it holds this long before the body takes its end posture (STAND).
-POSTURE_HOLD_TICKS = 100  # 2 s
-# Gait frames: legacy writes one joint per loop() pass, 12 passes a frame
-# (head + 8 legs), ≈ one 20 ms tick at Kilo's rate (est.).
-GAIT_FRAME_TICKS = 1
-# The pose a behaviour is assumed to start from when sizing frame 0's dur.
-START_POSTURE = "up"
-
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "legacy" / "InstinctNybble.h"
-
-POSTURE_TABLES = (("up", Posture.STAND), ("sit", Posture.SIT), ("rest", Posture.REST))
-
 
 @dataclass
 class LegacySkill:
@@ -188,7 +169,7 @@ def parse_file(path: str | Path = DEFAULT_PATH) -> dict[str, LegacySkill]:
 
 
 # ---------------------------------------------------------------------------
-# Mapping to Kilo tricks
+# The original firmware's timing (the engine's, kernel/mind/engine/skill.cpp, is the same)
 
 def transform_passes(max_diff: float, speed: int) -> int:
     """Passes legacy transform() makes for a frame whose largest joint change
@@ -213,186 +194,3 @@ def speed_to_ticks(max_diff: float, speed: int) -> int:
 def delay_to_ticks(delay: int) -> int:
     """Legacy delay(|delay|·50 ms) → hold ticks, rounded half up."""
     return _round(abs(delay) * LEGACY_DELAY_MS / TICK_MS)
-
-
-def _legacy_clamp(angles: Sequence) -> tuple:
-    return tuple(None if v is None else min(LEGACY_ANGLE_LIMITS[j][1], max(LEGACY_ANGLE_LIMITS[j][0], v))
-                 for j, v in enumerate(angles))
-
-
-def _max_diff(frm: Sequence, to: Sequence) -> float:
-    """transform()'s maxDiff: the largest change over all 16 slots."""
-    return max((abs(t - f) for f, t in zip(frm, to) if f is not None and t is not None), default=0.0)
-
-
-def play_order(skill: LegacySkill) -> list[int]:
-    """The rows a legacy behaviour plays, in order, as perform() walks them;
-    an endless loop (cycles >= 129) is cut after one pass of its section."""
-    ls, le, cycles = skill.loop
-    repeat = 0 if cycles < 2 or cycles >= 129 else cycles - 1
-    out, c = [], 0
-    while c < abs(skill.period):
-        out.append(c)
-        if repeat and c != 0 and c == le:
-            repeat -= 1
-            c = ls
-            continue
-        c += 1
-    return out
-
-
-def legacy_timing(skill: LegacySkill, start: Sequence) -> list[tuple[int, float, float]]:
-    """(row, move ms, delay ms) for each row a legacy behaviour plays, from
-    the 16-slot pose ``start``: what the original firmware takes."""
-    cur = _legacy_clamp(start)
-    out = []
-    for c in play_order(skill):
-        target = skill.angles(c)
-        speed, delay = skill.extras[c][0], skill.extras[c][1]
-        passes = transform_passes(_max_diff(cur, target), speed)
-        out.append((c, passes * LEGACY_STEP_MS, abs(delay) * LEGACY_DELAY_MS))
-        cur = _legacy_clamp(target)
-    return out
-
-
-def legacy_ms(skill: LegacySkill, start: Sequence) -> float:
-    """The original firmware's time for one play of a behaviour from ``start`` (ms)."""
-    return sum(m + d for _, m, d in legacy_timing(skill, start))
-
-
-def _nearest_posture(angles: tuple, tables: dict) -> tuple[Posture, float]:
-    best, best_d = Posture.STAND, math.inf
-    for name, posture in POSTURE_TABLES:
-        ref = tables.get(name)
-        if ref is None:
-            continue
-        d = max(abs(angles[j] - ref[j]) for j in range(8, 16))
-        if d < best_d:              # ties keep the earlier (STAND first)
-            best, best_d = posture, d
-    return best, best_d
-
-
-def to_trick(skill: LegacySkill, name: str | None = None,
-             skills: dict[str, LegacySkill] | None = None,
-             source_file: str = "legacy/InstinctNybble.h", start: Sequence | None = None) -> Trick:
-    """Map a legacy skill onto a Kilo Trick. `skills` (the whole file) supplies
-    the start pose (`up`; `start`, 16 slots, overrides it) and the posture
-    tables used for end_posture."""
-    skills = skills or {}
-    notes: list[str] = []
-    tables = {n: skills[n].angles(0) for n, _ in POSTURE_TABLES if n in skills}
-    if start is None:
-        start = tables.get(START_POSTURE) or (None,) * JOINT_SLOTS
-    kind = skill.kind
-
-    dropped = sorted({j for k in range(len(skill.frames)) for j, v in enumerate(skill.angles(k))
-                      if j in UNUSED and v})
-    if dropped:
-        notes.append(f"dropped nonzero values on unused joints {dropped}")
-
-    def angles_of(k: int) -> tuple:
-        raw = skill.angles(k)
-        a: list = [None] * JOINT_SLOTS
-        for j in CANONICAL:
-            v = raw[j]
-            if v is None:
-                continue
-            lo, hi = JOINT_LIMITS[j]
-            if not lo <= v <= hi:
-                clamped.add(JOINT_NAMES[j])
-                v = min(hi, max(lo, v))
-            a[j] = v
-        return tuple(a)
-
-    clamped: set = set()
-    loop_start = loop_end = repeats = 0
-    if kind == "behaviour":
-        # The rows in the order perform() plays them, a finite loop unrolled: on a repeat the
-        # loop's first row is entered from its last row's pose, so it moves a different distance
-        # (and takes a different time) than the first time; one keyframe per play keeps each exact.
-        ls, le, cycles = skill.loop
-        order = play_order(skill)
-        forever = le != 0 and cycles >= 129
-        if forever or len(order) > MAX_FRAMES:
-            order = list(range(len(skill.frames)))
-            if le != 0 and cycles >= 2:
-                loop_start, loop_end = ls, le
-                repeats = REPEAT_FOREVER if forever else cycles  # int8 wrap
-        timing = []
-        cur = _legacy_clamp(start)
-        for k in order:
-            timing.append(transform_passes(_max_diff(cur, skill.angles(k)), skill.extras[k][0]))
-            cur = _legacy_clamp(skill.angles(k))
-    else:
-        order = list(range(len(skill.frames)))
-
-    frames: list[Keyframe] = []
-    for i, k in enumerate(order):
-        a = angles_of(k)
-        if kind == "posture":
-            kf = Keyframe(a, dur=POSTURE_DUR_TICKS, hold=0, easing=Easing.COSINE, balance=True)
-        elif kind == "gait":
-            kf = Keyframe(a, dur=GAIT_FRAME_TICKS, hold=0, easing=Easing.LINEAR, balance=True)
-        else:
-            speed, delay, axis, angle = skill.extras[k]
-            dur = 1 if speed <= 0 else passes_to_ticks(timing[i])
-            hold = delay_to_ticks(delay)
-            if dur > 255 or hold > 255:
-                notes.append(f"frame {i}: dur {dur} / hold {hold} clipped to 255")
-                dur, hold = min(dur, 255), min(hold, 255)
-            kf = Keyframe(a, dur=dur, hold=hold,
-                          easing=Easing.STEP if speed <= 0 else Easing.COSINE,
-                          trigger=Trigger(axis, angle) if axis else None)
-        frames.append(kf)
-    if clamped:
-        notes.append(f"clamped to joint limits (legacy clamps too): {sorted(clamped)}")
-
-    if kind == "posture":
-        notes.append(f"posture: dur {POSTURE_DUR_TICKS} ticks (legacy moves from the current pose "
-                     "at 2 deg/step), balance on (legacy gyro balance applies to postures)")
-    elif kind == "gait":
-        loop_start, loop_end, repeats = 0, len(frames) - 1, REPEAT_FOREVER
-        notes.append(f"gait: {GAIT_FRAME_TICKS} tick/frame linear (est.), loops until stopped, "
-                     "legs only (head bob/wag is the body's)")
-    else:
-        unrolled = repeats == 0 and len(order) != len(skill.frames)
-        notes.append(f"behaviour: dur = round((round(maxDiff/(speed/4)) + 1) * {LEGACY_STEP_MS} ms / 20 ms), "
-                     f"maxDiff over all 16 joints from where the last row left them (frame 0 from "
-                     f"`{START_POSTURE}`); hold = round(|delay| * 50 ms / 20 ms); loop {list(skill.loop)} -> "
-                     + (f"unrolled, rows {order}" if unrolled else
-                        f"start {loop_start} end {loop_end} repeats {repeats}")
-                     + "; balance off (legacy perform() never balances behaviours)")
-        if any(f.trigger for f in frames):
-            notes.append("uses IMU-trigger columns: not supported by the body")
-
-    # end_posture: what IDLE holds afterwards. Legacy holds the last frame;
-    # Kilo returns to a built-in posture. Behaviours take the nearest one by
-    # leg angles; posture tricks only their own (sit, rest, up), else STAND.
-    end, d = Posture.STAND, None
-    last = skill.angles(len(skill.frames) - 1)
-    if kind != "gait":
-        end, d = _nearest_posture(last, tables)
-        if kind == "posture" and d != 0:
-            end, d = Posture.STAND, None
-            frames[0] = replace(frames[0], hold=POSTURE_HOLD_TICKS)
-            notes.append(f"held {POSTURE_HOLD_TICKS} ticks (legacy held a posture until the next command)")
-    if d is None:
-        notes.append(f"end_posture {end.name} (default)")
-    else:
-        notes.append(f"end_posture {end.name} (nearest built-in posture, max leg diff {d:g} deg)")
-
-    fall_ok = abs(skill.roll) > 45 or abs(skill.pitch) > 45
-    if fall_ok:
-        notes.append("FALL_OK: expected tilt > 45 deg")
-
-    return Trick(
-        name=name or skill.name,
-        frames=tuple(frames),
-        loop_start=loop_start, loop_end=loop_end, repeats=repeats,
-        expected_roll=skill.roll, expected_pitch=skill.pitch,
-        balance=kind != "behaviour", fall_ok=fall_ok, end_posture=end,
-        source={"file": source_file, "legacy_name": skill.name, "kind": kind,
-                "period": skill.period, "angle_ratio": skill.angle_ratio,
-                **({"loop": list(skill.loop)} if skill.loop else {})},
-        notes=tuple(notes),
-    )

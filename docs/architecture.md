@@ -41,7 +41,7 @@ operations notes and test tables. The main body links to them.
 | Arbitration | Owners REFLEX > STREAM > IDLE per joint, a 200 ms crossfade out of STREAM and REFLEX, then head and balance layers, then limits and slew. | 3c |
 | Stale goals | A goal epoch byte. Reflex takeovers and watchdog trips bump it, and goals carrying an old epoch are refused. | 3c, 4 |
 | Movement | The mind moves the joints through one stream of poses, `POSE`: each key is the pose to reach by a given body tick (a foot or two joint angles per leg, the head, the attitude the mind predicts, which feet are on the ground). The body queues 5 keys and moves from where it is toward the next one, reaching it exactly on its tick (in a straight line or along a cosine), through a per-leg planar 2-link IK (fixed point) and the safety slew; it holds, then settles, if the stream stops. A walk sends a key every tick, 3 ticks (60 ms) ahead; a trick one key per keyframe. Protocol 3.0 (2026-11-22). | 3d |
-| Tricks | Keyframes on the mind (compiled into the kernel), turned by the mind into `POSE` keys with speed and mirror applied; the trick ends with its end posture as a `SET_POSTURE`. The body stores no tricks. | 3e, 5 |
+| Movement | One path for every move (§2 "One path"): an intent or a trick becomes an engine goal; the movement engine makes the move from the one body model when it is asked, predicts the attitude of every pose and the servos' load, refuses what tips him or overloads a servo, and streams the poses as `POSE` keys with the predicted attitude; the body reports measured against that reference, always; the mind holds a move whose error grows and stops one that leaves the band. No recorded tricks; the body stores none. | 2, 3e, 5 |
 | Balance | `corr = −(Kp·e + Kd·rate)` at 50 Hz. Geometric (through IK) for a stream of feet and STANCE, legacy joint gains for joint-space owners (IDLE SIT and STAND, and a stream of joint angles while its next key asks for balance). Under a stream the reference is the mind's predicted attitude; under a stream of feet the corrections go through the feet on the ground and are held while any foot is up. | 3f |
 | Attitude | Integer pitch/roll from the DMP quaternion, keeping the legacy pitch reflection. The DMP is dropped in P5. | 3f |
 | Fall | 75° on 6 consecutive samples (120 ms) trips it: epoch bump, REFLEX holds the pose, `FELL`; once still, REST, `LYING`, LIMP 2 s later. The body does not get up by itself: getting up is the mind's, a `POSE` stream with `FALL_OK` (owner's decision 2026-11-22). | 3g |
@@ -50,7 +50,7 @@ operations notes and test tables. The main body links to them.
 | Protocol | COBS + CRC-16/CCITT-FALSE at 250000 baud. Goals unacked and refreshed at 5 Hz; queries answered by their data reply; other commands acked and de-duplicated. | 4 |
 | IR remote | **Relayed** (owner's request, 2026-10-11; was dropped). Received on the body: NEC decoded on D4 from a pin-change interrupt shared with the ultrasonic, no library (≈450 B flash, 17 B RAM); relayed as `EVENT IR_KEY`; mapped to actions on the mind (kernel/mind/remote). | 3a, 4, 5 |
 | Buzzer | **Kept, Pi-driven.** A `BEEP` note queue plus built-in reflex chirps. ISR-toggled on D5. | 3a, 4 |
-| First tricks | Basics: sit, rest, stand, stretch, balance. Social: hi, wash face, check around, sniff, scratch, pee, push-up, butt-up. Athletic tricks (backflip, roll, jump) are not ported. | 5 |
+| Tricks | The original Nybble's 22 behaviours, played from its own file by the engine (docs/tricks.md), and the engine's own designed moves: the paw wash, the stretch, the pee, the rear-up, the get-up. Athletic tricks (backflip, roll, jump) are not ported. | 5 |
 | Behaviour | An in-house behaviour tree under a utility selector over drives, ticked at 10 Hz. | 5 |
 | Testing | Host g++ tests with sanitizers, a virtual body (Python, cross-checked against the C dispatch) and one built from the C core, a size/symbol harness, and a HIL checklist. Planned, not done: the same tests under simavr. | 6 |
 
@@ -92,7 +92,7 @@ operations notes and test tables. The main body links to them.
 
 ```
              +------------------- Raspberry Pi 2 B ("MIND", C++ bare-metal kernel on Circle) ----------+
-             |  perception   behaviour tree + drives   walking planner   trick library   IR remote map |
+             |  perception   behaviour tree + drives   intents   movement engine + predictor   IR remote map  |
              |  flight recorder   host channel to the laptop (`kilo --host`)   body flasher (STK500v1) |
              |                         link/serial_link  (PL011 on GPIO14/15, 250000 8N1)              |
              +---------------------------------------|---------------------------------------------+
@@ -129,6 +129,37 @@ operations notes and test tables. The main body links to them.
 | Camera percept → head motion | 150-350 ms **(est.)**. Servo mechanics (≈100-150 ms per 60°) usually dominate. |
 
 Rule: anything that must react within about 100 ms runs on the body.
+
+### One path for every movement
+
+Every move goes the same way, top to bottom (docs/movement-engine.md "How
+every move goes now" has the detail):
+
+1. **Intent**: a remote key, the behaviour tree, the random mode, the
+   distance guard or the laptop asks for a state ("be sitting") or a move
+   ("sniff", "walk at 40 mm/s").
+2. **Engine goal**: the mind's movement engine (`kernel/mind/engine/`) makes
+   the move from the one body model (`protocol/spec.toml [model]`) when it
+   is asked: a posture move, a walk, a trick, the get-up.
+3. **Predicted poses**: the predictor follows the move on the model and
+   gives every pose the attitude the tilt sensor should read there, and the
+   whole move its servo load; a move that tips him or overloads a servo is
+   refused before anything moves.
+4. **Board**: the poses go out as `POSE` keys, each with its time and its
+   predicted attitude; the body reaches them by itself, balancing against
+   that attitude.
+5. **Error stream**: every TELEMETRY carries the measured attitude and the
+   reference: the key's prediction in a stream, the model's attitude for
+   the posture the body holds otherwise (`[[postures]]` in the spec).
+6. **Mind**: the player compares each reading with the predicted path: a
+   growing error holds the move until it settles, one past the band stops
+   it (OFF BALANCE) and streams him back; every move's log line, the
+   session summary and the flight recorder say how far off the model it got.
+
+The body moves on its own only in its own states (the fall reflex, LIMP,
+waking from LIMP, a posture from UNKNOWN, CALIB, STANCE, the link
+watchdog), listed with why in docs/movement-engine.md; it reports the
+model's reference there too, or 0 where there is none (fallen, limp).
 
 ---
 
@@ -801,21 +832,24 @@ IK:  d² = x² + z²   (clamp d to [d_min, 0.95(L1+L2)])
 
 ### 3e. Tricks
 
-The body stores and plays no tricks. A trick is a list of keyframes on the
-mind (`kernel/mind/tricks/`, compiled in from
-`mind/kilo/tricks/library/*.json`; §5 "Tricks"), and the mind's trick
-player turns them into `POSE` keys with every leg as joint angles: one key
+The body stores and plays no tricks. A trick is a list of keyframes the
+mind's movement engine makes from the model when it is asked
+(`kernel/mind/engine/`; §5 "Tricks"; no recorded library), and the mind's
+trick player turns them into `POSE` keys with every leg as joint angles: one key
 at the end of each keyframe's move (cosine moves with `EASE`), one at the
 end of its hold, the head joints the trick sets (the others left to the
-body's posture), `BALANCE` on frames that ask for it with the trick's
-expected attitude as the reference, and `FALL_OK` for a get-up. Mirror and
-speed are applied on the mind. The body moves toward each key and reaches
-it on its tick (3d); the trick ends when the mind sends its end posture as
-a `SET_POSTURE`, which ends the stream (3c, 3d).
+body's posture), the attitude the model predicts at each key as its
+reference, `BALANCE` where the model has him on his four feet, and
+`FALL_OK` for a get-up. Mirror and speed are applied on the mind. The body
+moves toward each key and reaches it on its tick (3d); when it is there the
+mind latches the end posture (`SET_POSTURE`, no move: the joints are there),
+which ends the stream (3c, 3d). A stopped trick streams its way back first.
 
-**Built-in postures** (PROGMEM, `core/posture.cpp`): `rest`, `sit`, `up`
-(STAND), `calib` and `zero`, plus STANCE from the IK. The body has no other
-built-in movement.
+**Built-in postures** (PROGMEM, `core/posture.cpp`, built from the spec's
+`[[postures]]`): `rest`, `sit`, `up` (STAND), `calib` and `zero`, plus
+STANCE from the IK, each with the attitude the model predicts there (the
+balance reference and TELEMETRY's `ref_*` while the body holds it). The
+body has no other built-in movement.
 
 ### 3f. Balance
 
@@ -1558,12 +1592,11 @@ laptop for three jobs:
 - the reference: its link, planner, tricks, perception and behaviour are
   what the C++ is checked against. Generators run the Python on the Python
   tests' cases and write golden vectors that the C++ tests must reproduce
-  (`kernel/host/tests/gen_*_vectors.py`; `kernel/mind/tricks/gen_library.py`
-  and `kernel/mind/behaviour/gen_personality.py` compile the trick library
-  and the personality from the same files);
+  (`kernel/host/tests/gen_*_vectors.py`; `kernel/mind/behaviour/gen_personality.py`
+  compiles the personality from the same files);
 - the tools that stay off the robot: the virtual bodies (§6), the log and
-  recording tools, the trick importer and the random mode's trick designs
-  (`kilo/tricks/alive_set.py`).
+  recording tools, the laptop's rigid check of the engine's moves
+  (`kilo/tricks/checks.py`). The engine itself is C++ only.
 
 **Body link** (`kernel/mind/link/serial_link`, from `kilo/link/serial_link.py`).
 One non-blocking state machine polled from the mind's main loop. It decodes
@@ -1625,61 +1658,31 @@ percentage from a resting 2S curve.
   `gen_personality.py`). The active path is logged when it changes.
 
 **Tricks.**
-- Tricks are JSON keyframes named by joint, with a model, validation, mirror
-  and time-scaling. The mind plays them as `POSE` keys (§3e); the body
-  stores none.
-- The first-version library is imported from `legacy/InstinctNybble.h`:
-  - basics: `sit`, `rest`, `up`, `str` (stretch), `balance`;
-  - social: `hi`, `wsf` (wash face), `ck` (check around), `snf` (sniff),
-    `scrh` (scratch), `pee`, `pu` (push-up), `buttUp`.
-
-  Athletic tricks (backflip, roll, jump) are not ported, nor is the legacy
-  get-up `rc`: getting up after a fall is the mind's (§3g).
-- Import rules:
-  - `dur = round((round(maxΔ / (speed/4)) + 1) · LEGACY_STEP_MS / 20)`, maxΔ
-    over all 16 slots from the row played before, finite loops unrolled, where
-    `LEGACY_STEP_MS` (7.4 ms **(est.)**, mind/README.md "Importer") is
-    calibrated by filming both firmwares doing `hi`.
-  - Legacy speed 0 ("jump to") → `dur = 1`; the body's slew limit absorbs the
-    jump.
-  - `hold = delay·50/20`.
-  - A finite `loopCycle` is unrolled; an endless one maps to the loop fields. Joints 3-7 are dropped.
-  - On mirror, `expectedRollPitch[0]` (roll) is negated.
-  - `FALL_OK` is set for tricks whose expected or reached tilt exceeds 45°.
-- Found while writing the importer (`mind/kilo/tricks/`, details in
-  `mind/README.md` "Tricks"):
-  - `loopCycle[2]` counts **total** plays of `loop_start..loop_end`: 0 and 1
-    both play it once, N plays it N times, and ≥ 129 wraps the legacy `int8`
-    counter negative and loops forever. A `loop_end` of 0 never loops. The
-    importer copies the count into the trick's `repeats` (255 = forever),
-    which the player reads as total plays, not extra ones.
-  - Legacy `perform()` never balances during a behaviour; only postures and
-    gaits get `adjust()`. Imported behaviours have `BALANCE` off.
-  - Six of the thirteen tricks ask for angles beyond the joint limits (`sit`,
-    `hi`, `wsf`, `scrh`: back shoulders to −85/−90; `buttUp`, `wsf`: front
-    shoulders to 87/90; `str`: head tilt 70 > 45). Legacy clamps them in
-    `calibratedPWM()`; the importer clamps at import and notes it.
-  - The legacy file also has a `stand` array: a 6-frame behaviour, not the
-    standing posture. "stand" in the first-version list is `up`.
-  - Frame 0 moves from wherever the robot is, so its legacy speed has no
-    fixed `maxΔ`; the importer sizes it from `up`.
-  - `Skill::info()` prints the header as "pitch,roll"; the order is roll,
-    pitch (`expectedRollPitch[0]` pairs with `ypr[2]`, roll). Mirroring is
-    selected by a trailing `R` on the skill name (or at random for `X`);
-    there is no mirror token (`m` is the indexed joint move).
-- The player (`kernel/mind/tricks/player`; the library is compiled in
-  from `mind/kilo/tricks/library/*.json` by `gen_library.py`):
-  1. It waits for the body to be heard, its epoch and its clock (from
+- Every trick is made by the movement engine when it is asked for
+  (docs/movement-engine.md, docs/tricks.md): the original Nybble's 22
+  behaviours from its own file (`legacy/InstinctNybble.h`, read at build
+  time: `engine/skill.h`), with its timing, the way in from his posture and
+  back being the engine's posture moves; and the engine's own designed moves
+  (`engine/paw.h`, `stretch.h`, `pee.h`, `rear.h`, `pop.h`). Athletic tricks
+  (backflip, roll, jump) are not ported. There is no recorded library.
+- The player (`kernel/mind/tricks/player`):
+  1. It has the predictor (`engine/predict.h`) follow the move on the model
+     from the posture he holds, a slice a loop pass; a move the model says
+     tips him, or that asks a leg servo to hold more than it can for longer
+     than it can, is refused before anything moves.
+  2. It waits for the body to be heard, its epoch and its clock (from
      TELEMETRY), clears the latched `SET_POSTURE` goal and holds any new
      one back while the trick plays (`SerialLink::hold_goal`; a refresh
      would end the stream on the body; LIMP is never held), so a posture
      asked for meanwhile takes effect when the trick ends.
-  2. It turns the keyframes into keys (one per keyframe move, a step's
+  3. It turns the keyframes into keys (one per keyframe move, a step's
      jump, a hold's end; mirror and speed applied), every leg as joint
-     angles, the first key reached from wherever the joints are. Each key
-     goes out once the one before it is within the look-ahead (3 ticks) of
-     the body's tick, so the body always has the next one.
-  3. When the body's tick reaches the last key it sends the trick's end
+     angles and the predicted attitude, the first key reached from wherever
+     the joints are. Each key goes out once the one before it is within the
+     look-ahead (3 ticks) of the body's tick, so the body always has the
+     next one. A reading growing off the predicted path holds the next keys
+     until it settles; one past the band stops the trick.
+  4. When the body's tick reaches the last key it latches the trick's end
      posture as a `SET_POSTURE` goal, which ends the stream, and the play
      is done.
 
@@ -1783,16 +1786,16 @@ estimate all read the model itself.
 
 Deleting a view's table makes its user read the model.
 
-**What is not on the model yet.** The postures (stand, sit, rest), the 13
-stock tricks, the random mode's pee, sniff, check_around and sitting face
-wash, and the sitting fidgets are still tables of joint angles
-(`body/src/core/posture.cpp`, the trick library); the random mode's stretch
-and standing face wash are made from the model (`kernel/mind/engine/`). The body no longer gets
-up after a fall; the engine's get-up (the B1 experiment,
-`kernel/mind/engine/pop.h`, `docs/righting.md`) is the only one.
-The way from one posture to another is made from it, in the movement
-engine (`kernel/mind/engine/posture.h`, docs/movement-engine.md step 3),
-each time it is asked for, behind the intents' switch (below).
+**What is on the model.** Every move: the postures' moves, the walks, the
+original's tricks (their poses are the original's angles, their attitudes
+and loads the model's), the paw wash, stretch, pee, rear-up and get-up. The
+postures themselves are a table of joint angles (the original's), with the
+attitude the model predicts in each beside them (`[[postures]]`, checked
+against the model by `kernel/host/tests/test_engine.cpp`). The random
+mode's small sitting moves are angles drawn around SIT, predicted and
+watched like any move. The get-up (B1, `engine/pop.h`, docs/righting.md)
+still keeps its own record of tries (`[model.getup]`) and its own lying
+simulator on the laptop (`kilo.tricks.righting`).
 
 **The state estimate and intents** (`docs/intent.md`, `mind/kilo/intent/`,
 `kernel/mind/intent/`). Two things read the model at build time and are
@@ -1809,26 +1812,25 @@ generated into the mind (`kernel/mind/intent/gen_intent.py`):
   conventions (`body/src/core/attitude.h`). Each change is a log line
   (`state: A -> B (...)`), a MARK in the flight recorder and a counter.
   STANDING and RESTING are both level: only the prior tells them apart.
-- *Intents*, with `KILO_INTENT=1` (default 0, until tried on Kilo): the
-  remote's B6 and A7, the behaviour's stand, sit and rest and the guard's
-  sit become `be(STANDING | SITTING | RESTING)`: read the state, take the
-  first step toward the goal from a generated table, play it, read the
+- *Intents*, the only way to stand, sit or rest: the remote's B6 and A7,
+  the behaviour's stand, sit and rest, the guard's sit and the laptop's
+  POSTURE become `be(STANDING | SITTING | RESTING)`: read the state, take
+  the first step toward the goal from a generated table, play it, read the
   state again, go on from where he is; three failed steps and it gives up
-  (REST). A step between the upright states is the movement engine's
+  (he stays as he is). A step between the upright states is the movement engine's
   move, made from the model when asked (`engine/posture.h`: the order of
   the leg joints that keeps the centre of mass furthest inside what
   carries him, at least 7.5 mm in the engine's rest finder `engine/rest.h`,
   through another posture when that keeps more; checked on the laptop over
   every band of `kilo.tricks.dynamics`, `mind/tests/test_engine_postures.py`),
   played by the trick player; or the body's own posture change from
-  UNKNOWN (or if the engine finds no way); or,
+  UNKNOWN (the mind does not know the joints to plan from); or,
   from a fallen state, waiting for the body's fall reflex to lay him down
   (`EVENT LYING`: the intent gives up, he needs a hand), or, with the
   righting experiment (`KILO_RIGHTING`), the engine's get-up
   (`engine/pop.h`: a throw over one side, the catch timed by the IMU,
   up to three different tries), a `FALL_OK` stream that takes the joints
-  from the fall reflex (`RIGHTING` in `mind/kilo/intent/graph.py`). The end
-  postures are still the body's tables.
+  from the fall reflex (`RIGHTING` in `mind/kilo/intent/graph.py`).
 
 **How a measurement gets in.** Remote key C5 pressed twice (Kilo measures himself,
 `docs/self-measurement.md`) → `kilo measure fetch` or `kilo measure fit`
@@ -2597,8 +2599,9 @@ mind/                     the Python side (pip install -e mind): the laptop's `k
     planner/              the body model and the model's error from the telemetry
     engine/               walking: the gaits, the step clock, the tick solver, the walker
                           estimates, the POSE stream
-    tricks/               trick model and timing, legacy importer, library/*.json (generated), the body
-                          models (sagittal, stance, dynamics), rear_up, righting
+    tricks/               trick model and timing (to read the recorder's), the original's file reader, the
+                          engine's move names (skills.py), the rigid check of its moves (checks.py), the
+                          body models (sagittal, stance, dynamics), righting
     behaviour/            behaviour tree, drives, utility selector, personality.yaml, runner
     perception/           ultrasonic + IMU detectors, Percepts aggregator, ring buffer
     logs/                 log reader (JSONL, .kilolog, .krec, .kwalk), summary/replay/plot/walk/trick/run

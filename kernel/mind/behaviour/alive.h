@@ -33,16 +33,16 @@
 // flinch(): the distance guard's "very close while sitting": shoulders and
 // knees back, the head pulled up, the tail up, held 0.9 s, back to SIT.
 //
-// The original Nybble's tricks (2026-11-22, the owner: "keep those as
-// occasional movements in the random mode"): now and then, sitting or
-// standing, one of the personality's alive.tricks instead of a small move
-// (the library's alive_<name>_sit or alive_<name>_stand, mind/kilo/tricks/
-// alive_set.py: from that pose and back to it, held to the body model; the
-// engine's instead for the stretch, sitting or standing, front down and rear up
-// with the rear's shake, engine/stretch.h, and standing for the face wash, a
-// front paw lifted on three feet, engine/paw.h, either side, two to four
-// strokes), at
-// alive.trick_speed x the original's pace; the wait between two is drawn
+// The tricks (2026-11-22, the owner: "keep those as occasional movements in
+// the random mode"): now and then, sitting or standing, one of the
+// personality's alive.tricks instead of a small move, every one the movement
+// engine's, made when drawn from the pose he holds and back to it: the
+// stretch (front down and rear up with the rear's shake, engine/stretch.h),
+// the face wash (a front paw lifted on three feet, engine/paw.h, either side,
+// two to four strokes; sitting, he stands up for it first), the pee
+// (engine/pee.h), and sniff and check around (the original's rows,
+// engine/skill.h), with the original's other tricks the model passes. The
+// engine's own moves at alive.trick_speed x their pace; the wait between two is drawn
 // from 0.5 to 1.5 x alive.trick_every_s, and the same trick never comes
 // twice in a row. request_trick() (the remote's A5 while the runner runs,
 // however it was started) asks for one, every press (the owner, 2026-12-01:
@@ -144,7 +144,7 @@ class Alive {
   bool trick_asked() const { return pending_ || queued_ || (asked_playing_ && trick_playing()); }
   // One of ours plays (the player busy with it).
   bool trick_playing() const;
-  // The last trick started (its library name, "" before the first), how many, how many failed.
+  // The last trick started (its name, "" before the first), how many, how many failed.
   const char* last_trick() const { return lib_ != nullptr ? lib_->name : ""; }
   uint32_t tricks_played() const { return tricks_; }
   uint32_t trick_failures() const { return trick_failures_; }

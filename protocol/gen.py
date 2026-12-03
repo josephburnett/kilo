@@ -336,6 +336,22 @@ def validate_shared(spec: dict) -> None:
     for j in joints:
         if not -128 <= j["lo"] <= j["hi"] <= 127:
             raise SpecError(f"joint {j['name']}: need int8 lo <= hi")
+    postures = spec["postures"]
+    if [p["name"] for p in postures] != POSTURE_ROWS:
+        raise SpecError(f"postures: {', '.join(POSTURE_ROWS)}, in that order")
+    driven = [j for j in joints if j["driven"]]
+    for p in postures:
+        has = "angles" in p
+        if set(p) != {"name", "pitch_deg", "roll_deg"} | ({"angles"} if has else set()):
+            raise SpecError(f"posture {p['name']}: unexpected or missing keys")
+        if has != (p["name"] != "stance"):
+            raise SpecError("postures: every posture has angles but STANCE (the body's IK)")
+        if has and (len(p["angles"]) != link["joint_count"]
+                    or any(not j["lo"] <= a <= j["hi"] for a, j in zip(p["angles"], driven))):
+            raise SpecError(f"posture {p['name']}: {link['joint_count']} angles inside the joints' limits")
+        for k in ("pitch_deg", "roll_deg"):
+            if not -30 <= p[k] <= 30:
+                raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
     b = spec["balance"]
     if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg"}:
         raise SpecError("balance: unexpected or missing keys")
@@ -410,6 +426,16 @@ def validate_shared(spec: dict) -> None:
     if not 0 < md["reach_frac"] < 1 or not 90 < md["knee_max_deg"] < 180:
         raise SpecError("model: reach_frac in (0, 1), knee_max_deg in (90, 180)")
 
+
+# [[postures]]: the rows the body's posture table holds, in this order (rest, sit, stand, calib: its rows 0..3),
+# then STANCE (no angles: the body's IK), whose attitude only is shared.
+POSTURE_ROWS = ["rest", "sit", "stand", "calib", "stance"]
+
+
+def a16(deg: float) -> int:
+    """Degrees as the wire's 1/16 degree, rounded half away from zero."""
+    v = abs(deg) * 16
+    return int(v + 0.5) * (1 if deg >= 0 else -1)
 
 MODEL_KEYS = {"foot_r_mm", "reach_frac", "knee_max_deg", "stand_com_x_mm", "body_mass", "battery_mass", "pi_mass",
               "upper_leg_g", "upper_leg_at", "lower_leg_g", "lower_leg_at", "servo_lag_ms", "servo_tau_ms"}
@@ -786,6 +812,22 @@ def gen_c_shared(spec: dict, w) -> None:
     for j in spec["joints"]:
         w(f"    {{{j['lo']}, {j['hi']}}}, /* {j['id']} {j['name']} */ \\")
     w("}")
+    w("/* The postures the body holds (spec [[postures]]): per row the driven joints' angles (whole degrees,")
+    w("   canonical order) and the attitude the one body model predicts TELEMETRY reads there (a16, roll then")
+    w("   pitch): the body's balance reference and the zero of the error it reports. Rows rest, sit, stand,")
+    w("   calib; STANCE (the IK posture) has only its attitude. */")
+    w(f"#define KILO_POSTURE_ROWS {len(POSTURE_ROWS) - 1}")
+    for i, name in enumerate(POSTURE_ROWS[:-1]):
+        w(f"#define KILO_POSTURE_ROW_{name.upper()} {i}")
+    w("#define KILO_POSTURE_TABLE_INIT { \\")
+    for p in spec["postures"]:
+        if "angles" in p:
+            w(f"    {{{{{', '.join(str(a) for a in p['angles'])}}}, {a16(p['roll_deg'])}, {a16(p['pitch_deg'])}}}, "
+              f"/* {p['name']} */ \\")
+    w("}")
+    st = spec["postures"][-1]
+    w(f"#define KILO_POSTURE_STANCE_ROLL_A16 {num(a16(st['roll_deg']))}")
+    w(f"#define KILO_POSTURE_STANCE_PITCH_A16 {num(a16(st['pitch_deg']))}")
     b = spec["balance"]
     w("/* SET_BALANCE state at boot; dead band and clamp above LIMIT_DEG are BAD_ARG. */")
     for k in ("kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg"):
@@ -1454,6 +1496,17 @@ def gen_py_shared(spec: dict, w) -> None:
     for j in spec["joints"]:
         w(f"    {j['id']}: JointInfo({j['id']}, {j['name']!r}, {bool(j['driven'])}, {j['lo']}, {j['hi']}),")
     w("}")
+    w("# The postures the body holds (spec [[postures]]): name -> the driven joints' angles, whole degrees,")
+    w("# canonical order (STANCE has none: the body's IK) ...")
+    w("POSTURE_ANGLES: dict[str, tuple[int, ...]] = {")
+    for p in spec["postures"]:
+        if "angles" in p:
+            w(f"    {p['name']!r}: ({', '.join(str(a) for a in p['angles'])}),")
+    w("}")
+    w("# ... and the attitude the one body model predicts TELEMETRY reads there: (pitch nose down +, roll right")
+    w("# side up +), degrees: the body's balance reference and the zero of the error it reports.")
+    w("POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {"
+      + ", ".join(f"{p['name']!r}: ({p['pitch_deg']!r}, {p['roll_deg']!r})" for p in spec["postures"]) + "}")
     b = spec["balance"]
     w("# SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.")
     w("BALANCE_DEFAULTS: dict[str, int] = {"

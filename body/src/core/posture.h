@@ -30,11 +30,11 @@ enum PostureId : uint8_t {
 // Angle of canonical joint k (0..10) in posture id, a16.
 int16_t posture_angle(uint8_t id, uint8_t k);
 
-// Expected body attitude while in the posture (the balance reference), a16:
-// the legacy header bytes verbatim. Kilo's attitude IS the legacy ypr
-// (doc §3f "Sign conventions", measured 2026-10-10): nose DOWN = +pitch,
-// RIGHT side up = +roll, so "sit" (nose up) expects pitch -30 deg, exactly
-// as its legacy header says. The gain signs live in balance.h.
+// The attitude the one body model predicts TELEMETRY reads in the posture
+// (protocol/spec.toml [[postures]]; STANCE's too), a16: the balance
+// reference there and TELEMETRY ref_* while the body holds it. Nose DOWN =
+// +pitch, RIGHT side up = +roll (doc §3f "Sign conventions"): "sit" (nose
+// up) expects about -26 deg. The gain signs live in balance.h. LIMP: 0.
 int16_t posture_pitch(uint8_t id);
 int16_t posture_roll(uint8_t id);
 

@@ -91,6 +91,25 @@ void test_sign_and_zero_by_the_model() {
 }
 
 // The screen: which tricks the model calls risky, and that the keys and the random mode follow from it.
+// Boot 22: butt_up asked the left front leg 17.5 and 27.75 degrees past its servo's travel. Made, every row's
+// leg angle is what its joint reaches (clamped there), and the log says so once.
+void test_rows_clamped_to_reach() {
+  planner::BodyModel m;
+  static Skills sk;
+  CaptureLog log;
+  sk.set_log(&log);
+  CHECK(sk.build(m, "butt_up"));
+  CHECK(sk.reach_cuts() > 0 && log.has("skill butt_up: ") && log.has("past what the joint reaches"));
+  const tricks::Trick& t = sk.trick();
+  for (int f = sk.first_row(); f < sk.rows_end(); f++)
+    for (int k = 3; k < kJoints; k++) {
+      real a = t.frames[f].ang[k];
+      CHECKF(planner::m_fabs(applied(m, Servos::Reseated, k, a) - a) <= (real)1.0, "frame %d joint %d: %d", f, k, (int)a);
+    }
+  size_t lines = log.lines.size();
+  CHECK(sk.build(m, "butt_up", Use::Laptop, KILO_POSTURE_SIT) && log.lines.size() == lines);  // once
+}
+
 void test_the_screen_decides() {
   planner::BodyModel m;
   static Skills sk;
@@ -101,7 +120,7 @@ void test_the_screen_decides() {
     CHECK(s.done);
     // the verdict is the prediction's: recomputed from its numbers here
     bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > kRiskRollDeg || s.nose_up_lo < -kRiskNoseDownDeg ||
-             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm;
+             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm || s.over_s > m.hold_over_s;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
     std::printf("skills: %-13s %-5s worst lean %5.1f deg%s%s\n", kSkills[i].name,
@@ -109,6 +128,9 @@ void test_the_screen_decides() {
   }
   // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
+  // and too heavy for a servo (the player refuses them, the random mode never draws them): high five's hind
+  // shoulder 1.04 kg cm for over a second
+  CHECK(sk.screen(find_skill("high_five")).risky && sk.screen(find_skill("high_five")).load > m.hold_kgcm);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {
@@ -217,6 +239,16 @@ void test_every_trick_plays_to_its_end() {
       // mind's watch finds it off the model there and stops it, as it should a body that did not go where the
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
+      // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
+      // engine/predict.h, the player's load check) is refused before anything moves: boxing, high five and
+      // hands up, all three with a hind shoulder carrying more than a servo holds for over a second.
+      bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
+      if (p.state == tricks::PlayState::Failed || heavy) {
+        CHECKF(heavy && p.state == tricks::PlayState::Failed && p.refused && p.error != nullptr &&
+                   std::strstr(p.error, "a servo gives way") != nullptr && p.over_s > 1.0f,
+               "%s: state %d %s", name, (int)p.state, p.error ? p.error : "");
+        continue;
+      }
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
         beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||
@@ -304,6 +336,7 @@ void test_the_tree_plays_one() {
 int main() {
   test_conversion();
   test_sign_and_zero_by_the_model();
+  test_rows_clamped_to_reach();
   test_the_screen_decides();
   test_each_is_made();
   test_every_trick_plays_to_its_end();

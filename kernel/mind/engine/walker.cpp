@@ -1,4 +1,5 @@
 #include "engine/walker.h"
+#include "engine/rest.h"
 #include "link/names.h"
 #include "util/fmt.h"
 #include "util/log.h"
@@ -83,7 +84,7 @@ bool BodyClock::now(uint64_t t_us, double* tick) const {
   return true;
 }
 
-void pack_pose(uint8_t epoch, const TickPlan& tp, kilo_pose_t* out) {
+void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_t* out) {
   out->epoch = epoch;
   out->tick = (uint16_t)(tp.tick & 0xFFFF);
   out->flags = 0;  // four feet
@@ -92,7 +93,8 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, kilo_pose_t* out) {
     out->leg[2 * i + 1] = tp.zq[i];
   }
   for (int k = 0; k < 3; k++) out->head[k] = KILO_HEAD_NOT_HELD;  // the head and tail: IDLE's (STANCE: STAND's)
-  int p = round_i(to_a16(tp.pitch)), r = round_i(to_a16(tp.roll));
+  // what TELEMETRY should read: the plan's attitude as the sensor reads it (the model's imu_*_deg level)
+  int p = round_i(to_a16(tp.pitch + m.imu_pitch_deg)), r = round_i(to_a16(tp.roll + m.imu_roll_deg));
   out->pitch = (int16_t)(p < -480 ? -480 : p > 480 ? 480 : p);
   out->roll = (int16_t)(r < -480 ? -480 : r > 480 ? 480 : r);
   out->support = tp.support;
@@ -133,7 +135,8 @@ void Walker::on_telemetry(const kilo_telemetry_t& t) {
   if (seen_n_ < kClockWindow) seen_n_++;
   else seen_head_ = (seen_head_ + 1) % kClockWindow;
   if (phase_ != WalkPhase::Streaming) {  // still between walks: the gyro's offset
-    bias_.add(from_a16((real)t.rate_yaw), from_a16((real)t.rate_pitch), from_a16((real)t.rate_roll));
+    bias_.add(from_a16((real)t.rate_yaw), from_a16((real)t.rate_pitch), from_a16((real)t.rate_roll),
+              t.mode == KILO_MODE_IDLE);
     return;
   }
   if (tel_n_ == kQueue) {  // a wake very late: the oldest goes (BodyState.history keeps the newest too)
@@ -352,6 +355,16 @@ bool Walker::begin_stream(uint64_t now) {
   char v[16];
   format_fixed(v, sizeof v, fixed_i(solver_.timing().speed_mm_s, 1), 1);
   logf(log_, LogLevel::Info, "walk %s %s at %s mm/s", goal_.gait->name, direction_name(goal_.direction), v);
+  // the servo load it starts from (the model's, four feet at the gait's height): logged; past what a servo
+  // holds a warning (walks are known to work on the floor: never refused for it)
+  {
+    const BodyModel& m = solver_.model();
+    WorstLoad w = stance_load(m, m.stance_height(goal_.gait->body_h_256));
+    int l = round_i(w.kgcm * 100), h = round_i(m.hold_kgcm * 100);
+    logf(log_, w.kgcm > m.hold_kgcm ? LogLevel::Warn : LogLevel::Info,
+         "walk %s: servo load standing %d.%02d kg cm (joint %d; a servo holds %d.%02d)%s", goal_.gait->name, l / 100,
+         l % 100, w.joint, h / 100, h % 100, w.kgcm > m.hold_kgcm ? ": MORE THAN A SERVO HOLDS" : "");
+  }
   mark(WalkMark::Stream);
   return true;
 }
@@ -572,7 +585,7 @@ bool Walker::wake(uint64_t now) {
     }
     behind++;
     kilo_pose_t f;
-    pack_pose((uint8_t)epoch_, tp, &f);
+    pack_pose((uint8_t)epoch_, tp, solver_.model(), &f);
     bool sent = link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&f, sizeof f);
     if (sent) {
       stats_.sent++;

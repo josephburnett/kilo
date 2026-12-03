@@ -507,8 +507,6 @@ def regenerate(tree: Path, say=print) -> list[str]:
     if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
         return failed
     step("protocol/vendor.py", _run(tree, ["protocol/vendor.py"]))
-    say("  the mind's trick table (kernel/mind/tricks/gen_library.py)")
-    step("gen_library.py", _run(tree, ["kernel/mind/tricks/gen_library.py"]))
     say("  the state estimate's table and the intents (kernel/mind/intent/gen_intent.py)")
     step("gen_intent.py", _run(tree, ["kernel/mind/intent/gen_intent.py"]))
     for name in VECTORS:

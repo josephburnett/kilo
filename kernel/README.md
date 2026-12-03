@@ -774,7 +774,6 @@ Ethernet ("Network bring-up").
 | `balance_kp` | 0.99 | SET_BALANCE on at start, logged `balance on by default (Kp 253/256)` |
 | `behaviour` | off; `make -C kernel KILO_BEHAVIOUR=1` turns it on | the remote's A5 starts the runner at run time either way. While it runs, A5 plays one of its tricks and the remote's keys other than B6, A7 and C7 (which stop it) are ignored. Built in, the kernel logs `Kilo mind, build ... (behaviour runner on)` |
 | `rear_up_key` | 0 (off); `make -C kernel KILO_REAR_UP=1` turns it on | the remote's A1 plays the rear-up (one continuous move made by the engine from the model, `kernel/mind/engine/rear.h`, docs/rear-up-trick.md); off, A1 does nothing like the other keys of rows 1-3. `kilo-mind-host`'s switch is `--rear-up`. Built in, the kernel logs `Kilo mind, build ... (rear-up key A1 on: one continuous rear-up)` |
-| `intent` | off; `make -C kernel KILO_INTENT=1` turns it on | stand, sit and rest as intents (docs/intent.md): the remote's B6 and A7, the behaviour's postures and the guard's sit go through the state estimate and the moves planned from the body model, instead of the body's own posture change. Off until the first floor try. The state estimate itself always runs and only logs (`state: MOVING -> STANDING (...)`). `kilo-mind-host`'s switch is `--intent`. Built in, the kernel logs `Kilo mind, build ... (intents on: stand, sit and rest are moves from the model)`; either way the mind logs `state estimate on; intents ON ...` or `... intents off ...` |
 | `seed` | 32 bits from the hardware RNG | the behaviour runner logs it (`seed N`, at boot or in the remote's A5 line), so a run can be replayed on the laptop |
 | `stats_period_ms` | 1000 | a STATS_REQ to the body each second, logged `body STATS: ...`, as `kilo-mind-host` does |
 | `sounds`, `sound_output` | `make -C kernel KILO_SOUND=0` leaves them out | Kilo's sounds on the 3.5 mm jack (docs/sound.md, `src/sound.h`, `mind/sound/`): the sounds `tools/pack_sounds.py` packs from `kernel/sounds/*.wav` and Circle's PWM sound device. Logged at boot: `sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped` and `sound: N sounds (S s) in the image, on, volume 70`. `KILO_SOUNDS_DIR=DIR` packs another directory. `kilo sound on|off|volume N --host` switches them at run time (not kept over a reboot) |
@@ -1446,7 +1445,7 @@ card, the slices' time, the 4 MB heap buffer, the reboot into the new
 kernel and `kilo update` seeing it come back. The
 `Mind` on the Pi: IR remote keys through the kernel (the body's
 `EVENT IR_KEY` reaching the remote; walks and postures from the keys);
-tricks from the compiled-in library (played as POSE keys on the real body);
+tricks (played as POSE keys on the real body; made by the engine since 2026-12-02);
 perception's percept lines from the real IMU and ultrasonic; balance on
 at start (Kp 0.99); the body's STATS line each second; `mind.poll`'s
 cost; the behaviour runner with `KILO_BEHAVIOUR=1` (never run on the

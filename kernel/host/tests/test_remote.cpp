@@ -10,6 +10,7 @@
 // by default, like rows 1-3; switched on: start, the toggle, the slow stop,
 // the battery guard).
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -21,7 +22,7 @@
 #include "engine/work.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
-#include "tricks/library.h"
+#include "tests/moves.h"
 #include "tricks/player.h"
 
 using namespace kilo;
@@ -34,6 +35,7 @@ uint8_t cmd_of(const char* grid) {
     if (std::strcmp(k.grid, grid) == 0) return k.command;
   return 0;
 }
+
 
 void test_key_table(bool rear_up) {
   // the rear-up key: off, or A1 plays the engine's rear-up (engine/rear.h)
@@ -65,7 +67,7 @@ void test_key_table(bool rear_up) {
     // engine/skill.h), none from the library
     if (k.kind == Kind::Trick)
       CHECKF((is_a1 ? std::strcmp(k.name, "rear_up") == 0 : engine::find_skill(k.name) >= 0) &&
-                 tricks::find_trick(k.name) == nullptr && on_a_key(k.name),
+                 on_a_key(k.name),
              "trick %s", k.name);
     CHECKF((k.grid[1] == '2' || k.grid[1] == '3') == (k.kind == Kind::Trick && !is_a1), "%s", k.grid);
     // only C1 does nothing (and A1 with its switch off)
@@ -189,8 +191,8 @@ struct Rig : LinkListener {
     player.on_event(e);
   }
   // A trick playing (the behaviour runner's, say): its keys going out.
-  void playing(const char* name = "wash_face") {
-    player.start(*tricks::find_trick(name));
+  void playing(const char* name = "sniff") {
+    player.start(test::skill(name));
     for (int i = 0; i < 500 && !player.playing(); i++) run_ms(4);  // (the model's prediction first)
     run_ms(100);
     body.sent.clear();
@@ -237,6 +239,20 @@ struct Rig : LinkListener {
   engine::Direction dir() { return walker.solver().direction(); }
   double speed() { return (double)walker.solver().timing().speed_mm_s; }
 };
+
+// The rear-up stopped where it has no landing: its last key, SIT's joints with the model's attitude there, at
+// least its stop's ticks on (tricks/player.h stop_stream); SIT latched once he is there.
+bool stopped_to_sit(Rig& r, uint8_t stop) {
+  const char* a = "trick rear_up: stopping: back to sit over ";
+  for (const std::string& l : r.log.lines) {
+    size_t i = l.find(a);
+    if (i != std::string::npos) return std::atoi(l.c_str() + i + std::strlen(a)) >= (int)stop;
+  }
+  return false;
+}
+void until_free(Rig& r, uint32_t ms = 4000) {
+  for (uint32_t t = 0; t < ms && r.player.busy(); t += 4) r.pass();
+}
 
 #define LAST_IS(r, grid, want)                                                            \
   do {                                                                                    \
@@ -301,8 +317,8 @@ void test_posture_keys() {
   }
   {  // a playing trick is stopped first (its end posture), then the posture
     Rig r;
-    r.playing("wash_face");
-    CHECK(std::strcmp(r.key("B6", 100), "posture stand") == 0 && r.stopped());
+    r.playing("sniff");
+    CHECK(std::strcmp(r.key("B6", 1000), "posture stand") == 0 && r.stopped());  // (its stop: 0.8 s to SIT)
     CHECK(r.posture_goal() == KILO_POSTURE_STAND);
   }
   {  // a walk is stopped the planned way first, also by C5
@@ -465,7 +481,7 @@ void test_speed_ladder() {
     r.run_ms(800);
     CHECK(r.walker.active() && r.dir() == engine::Direction::Forward);
     Rig t;
-    t.playing("wash_face");
+    t.playing("sniff");
     t.key("B5", 2000);
     CHECK(t.stopped() && t.walker.active() && t.dir() == engine::Direction::Back && t.remote.level() == -1);
     CHECK(std::strcmp(t.remote.last(), "walk back (walk) 23.2 mm/s") == 0);
@@ -629,9 +645,9 @@ void test_freeze() {
   }
   {  // a trick playing (the behaviour runner's): stopped
     Rig r;
-    r.playing("wash_face");
+    r.playing("sniff");
     LAST_IS(r, "C7", "frozen (trick stopped): only B6 or A7 act now");
-    r.run_ms(100);
+    until_free(r);
     CHECK(r.stopped());
   }
   {  // ahead of a stop under way: that key is cancelled, the ones behind it dropped
@@ -683,7 +699,7 @@ void test_behaviour_key() {
   CHECK(r.log.has("remote A5 (0xE0, behaviour): behaviour runner started"));
 }
 
-uint8_t stop_ticks_sent(const Rig& r) { return r.posture_ticks(KILO_POSTURE_SIT); }  // the rear-up ends in SIT
+
 
 void test_rear_up_key_off() {
   // the default: A1 is a row 1-3 key
@@ -733,7 +749,9 @@ void test_rear_up_key() {
     // pressed again while it plays (still in the look): down, the straight line to SIT over its stop_ticks
     LAST_IS(r, "A1", "trick stopped: coming down");
     r.run_ms(40);
-    CHECK(r.stopped() && stop_ticks_sent(r) == stop);
+    CHECK(stopped_to_sit(r, stop));
+    until_free(r);
+    CHECK(r.stopped() && r.posture_ticks(KILO_POSTURE_SIT) != 0xFF);
   }
   {  // B6 while it plays: the end posture over the stop's ticks, the transition (to SIT) waited for, then STAND
     Rig r;
@@ -741,10 +759,10 @@ void test_rear_up_key() {
     for (int i = 0; i < 200 && !r.player.playing(); i++) r.pass();
     r.run_ms(40);
     r.key("B6", 40);
-    CHECK(stop_ticks_sent(r) == stop && r.remote.busy());
+    CHECK(stopped_to_sit(r, stop) && r.remote.busy());
     r.run_ms(stop * 20 - 200);
     CHECK(r.remote.busy() && r.posture_goal() != KILO_POSTURE_STAND);
-    r.run_ms(600);
+    r.run_ms(800);
     CHECK(!r.remote.busy() && r.posture_goal() == KILO_POSTURE_STAND && std::strcmp(r.remote.last(), "posture stand") == 0);
   }
   {  // C7 while it plays: stopped the same way (it comes down), frozen; A1 does not unfreeze
@@ -753,7 +771,7 @@ void test_rear_up_key() {
     for (int i = 0; i < 200 && !r.player.playing(); i++) r.pass();
     r.run_ms(40);
     LAST_IS(r, "C7", "frozen (trick stopped): only B6 or A7 act now");
-    CHECK(stop_ticks_sent(r) == stop);
+    CHECK(stopped_to_sit(r, stop));
     LAST_IS(r, "A1", "ignored (frozen: B6 or A7 to go on)");
   }
   {  // walking: the quick stop first, then the rear-up
@@ -827,7 +845,8 @@ void test_rear_up_key() {
     r.run_ms(40);
     r.key_done("A1");
     r.run_ms(300);
-    CHECKF(r.log.has("trick rear_up: roll 10.0 deg past 9.0: stopping") && r.stopped() && stop_ticks_sent(r) == stop,
+    until_free(r);
+    CHECKF(r.log.has("trick rear_up: roll 10.0 deg past 9.0: stopping") && r.stopped() && stopped_to_sit(r, stop),
            "the roll watch at the start");
   }
   {  // pushed: his nose 6 deg further down all along than the model has it (a hand on his back, a soft

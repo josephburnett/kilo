@@ -135,12 +135,11 @@ void Intent::finish(bool reached, const char* why) {
 }
 
 void Intent::give_up(State st, const char* why) {
-  // leave him in the safest posture he can reach: upright, the body's own REST; fallen, as he lies, and
-  // with the righting experiment limp (no servo left pushing against the floor), with a sound
-  if (!fallen(st) && st != State::Resting) {
-    bool ok = latch(KILO_POSTURE_REST, false);
-    logf(log_, LogLevel::Warn, "intent: he is left in REST (the body's own change)%s", ok ? "" : ": REFUSED by the link");
-  } else if (fallen(st) && righting_) {
+  // upright: he is left as he is (no move the model has not planned); fallen, as he lies, and with the
+  // righting experiment limp (no servo left pushing against the floor), with a signal
+  if (!fallen(st)) {
+    logf(log_, LogLevel::Warn, "intent: he is left as he is (%s)", state_name(st));
+  } else if (righting_) {
     if (phase_ == Phase::Move && move_started_ && player_.busy()) player_.stop();
     bool ok = latch(KILO_POSTURE_LIMP, false);
     n_.left_limp++;
@@ -258,7 +257,7 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
   if (ps != engine::PlanState::Ready) {
     logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s: %s", state_name(from_),
          state_name(to_), posture_.why() != nullptr ? posture_.why() : "?");
-    body_posture(to_, now, "the engine found no way");
+    give_up(from_, "the engine found no way");
     return;
   }
   move_ = &posture_.trick();
@@ -321,8 +320,13 @@ void Intent::pop_judged(State st) {
 void Intent::decide(State st, uint64_t now) {
   const BodyState& b = link_.state();
   if (st == goal_) {
-    // there: the goal's posture latched, as a posture key does today (the body is in it or takes it)
-    bool ok = latch(posture_of(goal_), balance_);
+    // there: the goal's posture latched (the body is in it or takes it), unless it holds it already: STANCE
+    // is standing too while the random mode stands in it (keep_stance), and taking STAND would undo it
+    const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
+    uint8_t want = posture_of(goal_), flags = balance_ ? (uint8_t)KILO_POSTURE_FLAGS_BALANCE : (uint8_t)0;
+    bool held = g != nullptr && g->payload[3] == flags &&
+                (g->payload[1] == want || (want == KILO_POSTURE_STAND && g->payload[1] == KILO_POSTURE_STANCE && keep_stance_));
+    bool ok = held || latch(want, balance_);
     finish(ok, ok ? "there" : "the link refused SET_POSTURE");
     return;
   }
@@ -367,7 +371,7 @@ void Intent::poll() {
       }
       if (st == State::Moving) {
         if (now - phase_at_ < kSettleWaitUs) return;
-        body_posture(goal_, now, "he did not come to rest");  // as a posture key does today
+        give_up(st, "he did not come to rest: nothing to plan a move from");
         return;
       }
       decide(st, now);
@@ -383,8 +387,7 @@ void Intent::poll() {
       if (!move_started_) {
         if (player_.busy()) {
           if (now - phase_at_ < kPlayerWaitUs) return;
-          steps_--;
-          body_posture(to_, now, "the trick player stayed busy");
+          give_up(from_, "the trick player stayed busy");
           return;
         }
         const char* why = nullptr;
@@ -392,8 +395,7 @@ void Intent::poll() {
         play_ = player_.start(*move_, mirror_, tricks::kSpeedUnity, &why);
         if (play_ == 0) {
           logf(log_, LogLevel::Warn, "intent: the move %s was refused: %s", move_->name, why != nullptr ? why : "?");
-          steps_--;
-          body_posture(to_, now, "the move was refused");
+          give_up(from_, "the move was refused");
           return;
         }
         move_started_ = true;

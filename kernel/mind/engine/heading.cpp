@@ -9,15 +9,40 @@ using planner::m_fabs;
 using planner::m_max;
 using planner::m_min;
 
-void GyroBias::add(real yaw, real pitch_rate, real roll_rate) {
-  if (m_fabs(pitch_rate) >= kStillDps || m_fabs(roll_rate) >= kStillDps) return;
-  if (n_ == 0) {
-    bias_ = yaw;
-  } else {
-    real d = yaw - bias_;
-    if (known() && m_fabs(d) > 3 * kBiasClip) return;  // he is turning: not the offset
-    bias_ += clamp(d, -kBiasClip, kBiasClip) * kBiasStep;
+void GyroBias::add(real yaw, real pitch_rate, real roll_rate, bool normal) {
+  if (!normal || m_fabs(pitch_rate) >= kStillDps || m_fabs(roll_rate) >= kStillDps) {
+    run_n_ = 0;  // a run of still readings is broken
+    return;
   }
+  auto run_add = [&](real v) {
+    if (run_n_ == 0) run_sum_ = 0, run_lo_ = run_hi_ = v;
+    run_sum_ += v;
+    run_lo_ = m_min(run_lo_, v);
+    run_hi_ = m_max(run_hi_, v);
+    run_n_++;
+  };
+  if (!known()) {  // the seed: the mean of kBiasKnown still readings in a row
+    run_add(yaw);
+    if (run_n_ >= kBiasKnown) {
+      bias_ = run_sum_ / (real)run_n_;
+      n_ = run_n_;
+      run_n_ = 0;
+    }
+    return;
+  }
+  real d = yaw - bias_;
+  if (m_fabs(d) > 3 * kBiasClip) {  // a turn, or a bad offset: a consistent run of them replaces it
+    run_add(yaw);
+    if (run_hi_ - run_lo_ > 2 * kBiasClip) run_n_ = 0;  // they disagree: he turns
+    else if (run_n_ >= kBiasReseed) {
+      bias_ = run_sum_ / (real)run_n_;
+      reseeds_++;
+      run_n_ = 0;
+    }
+    return;
+  }
+  run_n_ = 0;
+  bias_ += clamp(d, -kBiasClip, kBiasClip) * kBiasStep;
   n_++;
 }
 

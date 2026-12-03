@@ -1,5 +1,5 @@
 // predict: what the body model says a move will do to his attitude, for EVERY move the mind plays
-// (the library's recorded keyframes, the engine's goals, the posture moves): the one predictor behind the
+// (the original's tricks, the engine's goals, the posture moves): the one predictor behind the
 // watch on every trick (tricks/model.h GuardWatch) and behind the attitude every POSE carries, which is the
 // board's balance reference and the zero of the error it reports (docs/movement-engine.md, "Every move is
 // watched").
@@ -20,6 +20,11 @@
 //   frames' predictions;
 //   per frame, whether the nominal model has him on his four feet and nothing else (the board may
 //   correct there: its joint-space balance is made for four feet);
+//   the servo load (engine/rest.h worst_load, the nominal model): the most any leg servo carries along the
+//   whole move, which joint and frame, and how long, at the move's own pace, it carries more than
+//   [model.servo] hold_kgcm (moves and holds, a loop counted as often as it plays). The player logs it at
+//   the start and refuses a move past hold_over_s there (the model's servo gives way), docs/movement-engine.md
+//   "The servo load of every move";
 //   the verdict: he TIPS (the trick is refused before it is played) when, in any of the models, something
 //   but his feet, knees, haunches, belly and tail touches, a topple drops a point more than kTipDropMm,
 //   or a corner's attitude leaves the nominal by more than kTipDeg (within what the model does not know,
@@ -55,6 +60,10 @@ struct Prediction {
   int margin_frame = 0;
   real spread = 0;                               // the corners' largest departure from the nominal, deg
   int spread_frame = 0;
+  real load_kgcm = 0;                            // the most any leg servo carries along it (nominal), kg cm
+  int load_joint = 0;                            // ...which (canonical: shoulders 3..6, knees 7..10)
+  int load_frame = 0;                            // ...in the move into this frame
+  real over_s = 0;                               // seconds past hold_kgcm at the trick's own pace (1x)
 };
 
 class Predictor {
@@ -98,6 +107,7 @@ class Predictor {
   real a0p_ = 0, a0r_ = 0;   // the nominal's prediction at the move's start (TELEMETRY, deg)
   real lo_p_ = 0, hi_p_ = 0, lo_r_ = 0, hi_r_ = 0;  // ...and its range along the move
   real wide_ = 0;            // this move's widening so far
+  void add_load(int f, bool back);  // the move into frame f just followed: its load into p_
   char why_buf_[112] = {};
 };
 

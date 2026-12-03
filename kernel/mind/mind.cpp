@@ -3,7 +3,6 @@
 #include "link/names.h"
 #include "remote/client.h"
 #include "remote/keys.h"
-#include "tricks/library.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -42,6 +41,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       measure_hook_(*this),
       intent_(link_, clock, log_, player_, walker_, estimator_),
       posture_hook_(*this),
+      host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, walker_, clock, log_),
       guard_(link_, walker_, clock, log_),
@@ -59,7 +59,8 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote_.set_measure(&measure_hook_);
   measure_.set_observer(this);
   intent_.set_host(this);
-  if (cfg.intent) remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
+  remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
+  host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE and its hold's end: the same
   intent_.set_righting(cfg.righting);
   remote_.set_righting(&righting_hook_);
   recorder_.set_metrics(&metrics_);
@@ -142,9 +143,7 @@ void Mind::start() {
          personality(cfg_).name);
   if (cfg_.remote) logf(log_, LogLevel::Info, "IR remote on");
   logf(log_, LogLevel::Info,
-       "state estimate on; intents %s (docs/intent.md)",
-       cfg_.intent ? "ON: stand, sit and rest are moves planned from the model (B6, A7, the behaviour, the guard)"
-                   : "off: postures change as before (KILO_INTENT=1 turns them on)");
+       "state estimate on; stand, sit and rest are the engine's moves from the model (docs/intent.md)");
   logf(log_, LogLevel::Info, "righting experiment %s (docs/righting.md)",
        cfg_.righting ? "ON: B1 rights him from a side or his back"
                      : "off: after a fall he lies still (KILO_RIGHTING=1 turns it on)");
@@ -220,14 +219,20 @@ void Mind::poll() {
   lap("the trick player");
   if (intent_.active()) {
     // someone else took the body: the intent is dropped (a move under way is stopped)
-    if (host_controls()) intent_.cancel("a laptop client took the body");
-    else if (measure_.active()) intent_.cancel("the self-measurement started");
+    if (host_controls() && !host_intent_) intent_.cancel("a laptop client took the body");
+    else if (measure_.active() && measure_.phase() != measure::Phase::Ending) intent_.cancel("the self-measurement started");
     else if (walker_.active()) intent_.cancel("a walk started");
     else if (player_.busy() && player_.result().play != intent_.known_play()) intent_.cancel("a trick started");
   }
+  if (deferred_.on && !player_.busy()) {  // a posture asked while a trick played: now
+    deferred_.on = false;
+    if (intent_.be(deferred_.goal, deferred_.balance, deferred_who_, nullptr, (planner::real)deferred_.tempo))
+      host_intent_ = str_eq(deferred_who_, "laptop");
+  }
+  intent_.keep_stance(alive_.standing());
   intent_.poll();
   lap("the intent (a posture move worked out)");
-  if (cfg_.intent) intent_.warm();
+  intent_.warm();
   lap("the posture moves worked out ahead");
   if (flinch_pending_ && !player_.busy()) {
     flinch_pending_ = false;
@@ -257,7 +262,7 @@ void Mind::poll() {
   lap("the card saver");
   power::Activity act;  // after the saver: a save it was asked for has started by now
   act.busy = walker_.active() || player_.busy() || remote_.busy() || measure_.active() || behaviour_active() ||
-             intent_.active();
+             intent_.moving();
   act.host_events = host_.stats().accepted + host_.stats().requests;
   act.host_clients = listener_ != nullptr ? host_.clients() : 0;
   act.host_holds = host_controls();
@@ -514,19 +519,30 @@ const char* Mind::RightingHookImpl::start() {
   return nullptr;
 }
 
-// A posture by name (mind.h): an intent when they are on and the name is one of the three states.
+// A posture by name (mind.h): stand, sit and rest (and balance: stand with the board's balance on) are
+// intents, the engine's moves from the model; the rest are the board's own states (docs/movement-engine.md,
+// "Board-owned states"): CALIB (every joint at its zero, for the owner's calibration), LIMP (servos off),
+// STANCE (the IK stand a walk and the random mode's standing poses start from).
 bool Mind::posture(const char* name, int8_t balance, const char* who, double tempo) {
-  if (cfg_.intent) {
-    intent::State goal = str_eq(name, "stand") || str_eq(name, "balance") ? intent::State::Standing
-                         : str_eq(name, "sit") ? intent::State::Sitting
-                         : str_eq(name, "rest") ? intent::State::Resting
-                                                : intent::State::Unknown;
-    if (goal != intent::State::Unknown) {
-      if (str_eq(name, "balance") && balance < 0) balance = 1;
-      return intent_.be(goal, balance, who, nullptr, (planner::real)tempo);
+  intent::State goal = str_eq(name, "stand") || str_eq(name, "balance") ? intent::State::Standing
+                       : str_eq(name, "sit") ? intent::State::Sitting
+                       : str_eq(name, "rest") ? intent::State::Resting
+                                              : intent::State::Unknown;
+  if (goal != intent::State::Unknown) {
+    if (str_eq(name, "balance") && balance < 0) balance = 1;
+    // a trick playing (not an intent's move): the posture waits for its end, as a SET_POSTURE goal always
+    // has (the player holds it back), then goes the same way (deferred_posture_, poll())
+    if (player_.busy() && !intent_.active()) {
+      deferred_ = {true, goal, balance, tempo};
+      format(deferred_who_, sizeof deferred_who_, "%s", who != nullptr ? who : "");
+      return true;
     }
-    intent_.cancel("another posture was asked for");
+    deferred_.on = false;
+    bool ok = intent_.be(goal, balance, who, nullptr, (planner::real)tempo);
+    if (ok) host_intent_ = str_eq(who, "laptop");
+    return ok;
   }
+  intent_.cancel("another posture was asked for");
   return client_posture(link_, &walker_, name, balance);
 }
 
@@ -536,13 +552,20 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   walker_.on_telemetry(t);
   measure_.on_telemetry(t);
   sleep_.on_telemetry(t);
-  guard_.on_telemetry(t, head_held(4), lying(t));
+  double tilt = head_tilt_now();
+  guard_.on_telemetry(t, tilt, lying(t));
   if (t.batt_mv != 0 && !(t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) {
     metrics_.battery_mv = t.batt_mv;
     if (metrics_.battery_min_mv == 0 || t.batt_mv < metrics_.battery_min_mv) metrics_.battery_min_mv = t.batt_mv;
   }
   // every TELEMETRY, at its arrival time
-  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6);
+  // the distance sensor sees the floor when the head points down (a trick's head, SIT's, a look): where the
+  // model has the floor, the reading is the floor, not someone near (boot 22: wave_head startled him and
+  // was cut after 0.45 s); the guard ignores it the same way (guard.h)
+  kilo_telemetry_t tp = t;
+  double floor = guard_.floor_mm();
+  if (tp.dist_mm != 0 && (floor < 0 || (floor > 0 && tp.dist_mm >= floor))) tp.dist_mm = 0;
+  const perception::PerceptEvents& ev = percepts_.update(tp, (double)link_.state().telemetry_at_us / 1e6);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
@@ -646,6 +669,12 @@ void Mind::ir_key(const kilo_event_t& e) {
   if (intent_.active() && intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
     intent_.cancel("a key was pressed while righting");  // any other key stops the experiment
   remote_.perform(*key, arg);
+  // the remote ignored it by design (frozen, the runner active, a steer at its end ...): counted as ignored
+  const char* last = remote_.last();
+  if (last != nullptr && str_starts(last, "ignored")) {
+    metrics_.keys_acted--;
+    metrics_.keys_ignored++;
+  }
 }
 
 // ---- the session metrics (METRICS, kilo metrics --host; saved with the log) --------------
@@ -694,6 +723,8 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       named(out, n, &len, m.off_balance);
       len += format(out + len, n - len, " | model_refused=%u", (unsigned)m.model_refused.total());
       named(out, n, &len, m.model_refused);
+      len += format(out + len, n - len, " | adapted=%u", (unsigned)m.adapted.total());
+      named(out, n, &len, m.adapted);
       len += format(out + len, n - len, " |");
       named(out, n, &len, m.trick_names);
       return;
@@ -767,9 +798,9 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       } else if (i == 13 + power::Sleep::kMetricLines) {
         const intent::Intent::Counters& c = intent_.counters();
         format(out, n,
-               "intents: on=%u asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u reflex_waits=%u "
+               "intents: asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u reflex_waits=%u "
                "failed_steps=%u",
-               cfg_.intent ? 1u : 0u, (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
+               (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
                (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.reflex_waits,
                (unsigned)c.failed_steps);
       }
@@ -780,6 +811,22 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
 // ---- the distance guard ---------------------------------------------------------------------
 
 // The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held.
+// Where the head's tilt is now (degrees, + nose up): a trick's (the last key the player sent that holds it),
+// else the SET_HEAD hold, else the posture's own (SIT -20, REST -80: spec [[postures]]).
+double Mind::head_tilt_now() const {
+  double d = 0;
+  if (player_.busy() && player_.head_tilt(&d)) return d;
+  const Goal* h = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
+  if (h != nullptr && h->payload[1] == KILO_HEAD_MODE_HOLD) {
+    int16_t v = (int16_t)(h->payload[4] | (h->payload[5] << 8));
+    if (v != KILO_HEAD_NOT_HELD) return from_a16((double)v);
+  }
+  const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_POSTURE);
+  engine::Joints j;
+  if (g != nullptr && engine::posture_joints(g->payload[1], &j)) return (double)j.a[1];
+  return 0;
+}
+
 double Mind::head_held(int field) const {
   const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
   if (g == nullptr || g->payload[1] != KILO_HEAD_MODE_HOLD) return 0;
@@ -1077,11 +1124,6 @@ bool Mind::Body::look(double pan, double tilt) {
 }
 
 uint32_t Mind::Body::play(const char* trick) {
-  const tricks::Trick* t = tricks::find_trick(trick);
-  if (t != nullptr) {
-    m_.percepts_.notify_self_motion(seconds(&m_), kTrickMoveS);
-    return m_.player_.start(*t);
-  }
   // one of the original's (engine/skill.h): from the posture the tree holds, made a slice a pass
   uint8_t at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
   engine::PlanState s = skills_.ask(model_, trick, engine::Use::Random, at);

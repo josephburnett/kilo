@@ -19,7 +19,7 @@
 #include "tests/check.h"
 #include "tests/fake_card.h"
 #include "tests/mind_rig.h"
-#include "tricks/library.h"
+#include "tests/moves.h"
 
 using namespace kilo;
 using record::FlightStore;
@@ -328,9 +328,11 @@ void test_trick_runs() {
   CHECK(r.mind.player().playing());
   r.run_ms(100);
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6
-  r.run_ms(100);
-  CHECK(!r.mind.player().playing());  // stopped: its end posture
-  r.run_ms(4000);
+  for (int i = 0; i < 750 && r.mind.player().playing() && r.mind.player().trick() != nullptr &&
+                  std::strcmp(r.mind.player().trick()->name, "rear_up") == 0; i++)
+    r.pass();
+  CHECK(std::strcmp(r.mind.player().trick()->name, "rear_up") != 0 || !r.mind.player().playing());  // stopped
+  r.run_ms(4000);  // (then B6's stand: the engine's move up from SIT, a run of its own)
   rs = r.records();
   const Rec* t2 = mark(rs, "trick", end_i + 1);
   CHECK(t2 != nullptr && t2->payload.find("trick id=2 ") == 0);
@@ -346,15 +348,18 @@ void test_trick_runs() {
   r.run_ms(21000);
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.run_ms(100);
-  const record::Run* run3 = rec.find(3);
+  const record::Run* run3 = rec.find(rec.runs_total());  // (run 3 was B6's stand)
   CHECK(run3 != nullptr && std::string(run3->text, run3->text_len) == "trick=rear_up end=REFUSED" &&
         !(run3->flags & KILO_WALK_FLAGS_STREAMED));
   rs = r.records();
-  const Rec* e3 = mark(rs, "end", (size_t)(mark(rs, "trick id=3") - rs.data()));
+  char id3[24];
+  std::snprintf(id3, sizeof id3, "trick id=%u", (unsigned)rec.runs_total());
+  const Rec* e3 = mark(rs, "end", (size_t)(mark(rs, id3) - rs.data()));
   CHECK(e3 != nullptr && e3->payload.find("end reason=REFUSED") == 0 &&
         e3->payload.find("why=battery 7000 mV at rest (needs 7400)") != std::string::npos);
   std::string tm = r.metric(3), rf = r.metric(4);
-  CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | rear_up=3") == 0, "%s", tm.c_str());
+  CHECKF(tm.find("tricks: started=4 DONE=2 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | adapted=0 | "
+                 "rear_up=3 be_standing=1") == 0, "%s", tm.c_str());
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
   CHECK(r.metric(5).find("battery_mv=7000 battery_min_mv=7000") != std::string::npos);
 }
@@ -384,9 +389,13 @@ void test_rear_up_run() {
       if (x.kind == KILO_WALK_RECORD_MARK && x.payload.find(text) != std::string::npos) return true;
     return false;
   };
-  auto label = [](Rig& r) {  // the newest run's text
-    const record::Run* x = r.mind.recorder().find(r.mind.recorder().runs_total());
-    return x == nullptr ? std::string("-") : std::string(x->text, x->text_len);
+  auto label = [](Rig& r) {  // the newest rear-up run's text (B6's stand after it is a run of its own)
+    for (uint32_t id = r.mind.recorder().runs_total(); id >= 1; id--) {
+      const record::Run* x = r.mind.recorder().find(id);
+      if (x != nullptr && std::string(x->text, x->text_len).rfind("trick=rear_up", 0) == 0)
+        return std::string(x->text, x->text_len);
+    }
+    return std::string("-");
   };
   Rig r(cfg);
   r.start();

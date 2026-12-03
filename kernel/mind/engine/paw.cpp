@@ -1,4 +1,5 @@
 #include "engine/paw.h"
+#include "engine/posture.h"
 
 namespace kilo {
 namespace engine {
@@ -75,6 +76,10 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Pose& p, int pan, int 
 
 bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   why_ = nullptr;
+  if (g.from != KILO_POSTURE_STAND && g.from != KILO_POSTURE_SIT) {
+    why_ = "from STAND or SIT only";
+    return false;
+  }
   real tempo = clamp(g.tempo, kPawTempoMin, kPawTempoMax);
   int strokes = g.strokes < 1 ? 1 : g.strokes > kPawStrokesMax ? kPawStrokesMax : g.strokes;
   auto T = [&](int n) { return round_i((real)n / tempo) > 1 ? round_i((real)n / tempo) : 1; };
@@ -129,31 +134,38 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks)
   // before the paw leaves the floor, whatever the tempo
   int settle = m.settle_ticks() + 2;
-  frame(&frames_[0], m, lean, 0, 0, 0, T(20), T(4) > settle ? T(4) : settle, &ok);
-  frame(&frames_[1], m, off, 0, 0, 0, T(16), 0, &ok);
-  frame(&frames_[2], m, up, 0, kHeadTilt, 0, T(15), 20, &ok);
-  frame(&frames_[3], m, top, 0, kHeadTilt + kNodDeg, 0, T(8), 0, &ok);
-  frame(&frames_[4], m, up, 0, kHeadTilt, 0, T(8), 0, &ok);
-  frame(&frames_[5], m, lean, 0, 0, 0, T(15), 0, &ok);
-  frame(&frames_[6], m, base, 0, 0, 0, T(20) > kPostureTicks ? T(20) : kPostureTicks, 0, &ok);
+  const bool sitting = g.from == KILO_POSTURE_SIT;
+  int n = 0;
+  if (sitting && !posture_frame(KILO_POSTURE_STAND, T(25) > kPostureTicks ? T(25) : kPostureTicks, &frames_[n++]))
+    ok = false;
+  const int o = n;  // the frames from STAND on
+  frame(&frames_[n++], m, lean, 0, 0, 0, T(20), T(4) > settle ? T(4) : settle, &ok);
+  frame(&frames_[n++], m, off, 0, 0, 0, T(16), 0, &ok);
+  frame(&frames_[n++], m, up, 0, kHeadTilt, 0, T(15), 20, &ok);
+  frame(&frames_[n++], m, top, 0, kHeadTilt + kNodDeg, 0, T(8), 0, &ok);
+  frame(&frames_[n++], m, up, 0, kHeadTilt, 0, T(8), 0, &ok);
+  frame(&frames_[n++], m, lean, 0, 0, 0, T(15), 0, &ok);
+  frame(&frames_[n++], m, base, 0, 0, 0, T(20) > kPostureTicks ? T(20) : kPostureTicks, 0, &ok);
+  if (sitting && !posture_frame(KILO_POSTURE_SIT, T(25) > kPostureTicks ? T(25) : kPostureTicks, &frames_[n++]))
+    ok = false;
   if (!ok) {
     why_ = "a pose outside the leg's reach";
     return false;
   }
   // the guard: on three feet, still, the roll and the pitch where the lean puts him (TELEMETRY nose up = -pitch)
   real r = m_fabs(roll);
-  guard_ = {2, (int16_t)(-6 * 16), (int16_t)(6 * 16), (int16_t)round_i((r + 6) * 16), "three feet", 0};
+  guard_ = {(uint8_t)(o + 2), (int16_t)(-6 * 16), (int16_t)(6 * 16), (int16_t)round_i((r + 6) * 16), "three feet", 0};
   trick_ = {};
-  trick_.name = "paw_wash";
+  trick_.name = sitting ? "paw_wash_sit" : "paw_wash";
   trick_.legacy = "";
-  trick_.n_frames = 7;
-  trick_.loop_start = 3;
-  trick_.loop_end = 4;
+  trick_.n_frames = (uint8_t)n;
+  trick_.loop_start = (uint8_t)(o + 3);
+  trick_.loop_end = (uint8_t)(o + 4);
   trick_.repeats = (uint8_t)strokes;
   trick_.joint_mask = 0;
   for (int k = 0; k < (int)KILO_JOINT_COUNT; k++) trick_.joint_mask = (uint16_t)(trick_.joint_mask | (1u << tricks::kCanonical[k]));
   trick_.flags = 0;  // no balance: the board's joint-space correction stays off on three feet
-  trick_.end_posture = KILO_POSTURE_STAND;
+  trick_.end_posture = sitting ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
   trick_.exp_roll = (int8_t)round_i(roll);
   trick_.exp_pitch = 0;
   trick_.frames = frames_;

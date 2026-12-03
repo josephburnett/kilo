@@ -138,6 +138,7 @@ void GuardWatch::reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch, c
   roll_ = roll;
   wide_ = wide;
   off_path_ = false;
+  have_off_ = false;
   have_worst_ = false;
   worst_ = Worst();
   roll_track_over_ = 0;
@@ -285,6 +286,9 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
     bool have_roll = predicted_roll(t_us, &rpred);
     int dn = (int)nose - pred, dr = have_roll ? (int)roll_a16 - rpred : 0;
     int adn = dn < 0 ? -dn : dn, adr = dr < 0 ? -dr : dr;
+    have_off_ = watching && band > 0 && !own;
+    last_band_ = band;
+    last_off_ = (int16_t)((adn > adr ? adn : adr) > 32767 ? 32767 : (adn > adr ? adn : adr));
     if (watching && band > 0) {
       int big = adn > adr ? adn : adr;
       if (!have_worst_ || big > worst_.d) {

@@ -2706,6 +2706,17 @@ JOINT_INFO: dict[int, JointInfo] = {
     14: JointInfo(14, 'rb_knee', True, -120, 60),
     15: JointInfo(15, 'lb_knee', True, -120, 60),
 }
+# The postures the body holds (spec [[postures]]): name -> the driven joints' angles, whole degrees,
+# canonical order (STANCE has none: the body's IK) ...
+POSTURE_ANGLES: dict[str, tuple[int, ...]] = {
+    'rest': (-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45),
+    'sit': (10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45),
+    'stand': (0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30),
+    'calib': (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+}
+# ... and the attitude the one body model predicts TELEMETRY reads there: (pitch nose down +, roll right
+# side up +), degrees: the body's balance reference and the zero of the error it reports.
+POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {'rest': (2.3, -7.8), 'sit': (-26.1, 0.5), 'stand': (2.3, 0.5), 'calib': (2.3, 0.5), 'stance': (2.3, 0.5)}
 # SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.
 BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 128, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
 BALANCE_LIMIT_DEG = 30

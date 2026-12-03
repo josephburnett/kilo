@@ -22,9 +22,8 @@ The protocol does not report them; they change only with a new EEPROM.
 What is asked (``ASKED``): every angle the body is sent, after the joint
 limits, from
 
-- the postures (body/src/core/posture.cpp: REST, SIT, STAND, CALIB;
-  ``POSTURES`` below, checked against the C table by
-  mind/tests/test_calibration.py),
+- the postures (REST, SIT, STAND, CALIB: the one table of protocol/spec.toml [[postures]],
+  ``POSTURES`` below, which the body's posture.cpp and the mind's engine/posture.cpp are built from),
 - the gaits: the engine (kilo.engine: the kernel's own solver) at every remote level the walk, the
   trot and the crawl have, forward, backward, turning and steering as the
   remote drives them (the trot backward to -3 and at +4, +5 steering one
@@ -32,7 +31,8 @@ limits, from
   the furthest back its feet go), through
   the body's IK (body/src/core/ik.h: shoulder = -theta1, knee = -(theta2 -
   sigma 90)),
-- the trick library (kilo.tricks.library, the tricks the mind ships),
+- the original firmware's tricks the movement engine plays (kernel/mind/engine/skill.h: their
+  rows as written; every other move the engine makes from the model inside the joint limits),
 
 computed by ``compute_asked()`` (a few seconds) and kept here as a table;
 the test recomputes it. Not in it: the head's look commands and the alive
@@ -68,14 +68,9 @@ B_US = int(P.MODEL_SERVO_B_US)
 PULSE_MIN, PULSE_MAX = (int(v) for v in P.MODEL_SERVO_PULSE_US)
 OFFSET_MAX = 25.0      # the body's CAL_SET range, degrees (+-400 a16)
 
-# ---- the postures (body/src/core/posture.cpp POSTURES, canonical order: pan, tilt, tail,
-# shoulders LF RF RB LB, knees LF RF RB LB) ---------------------------------------------------------
-POSTURES = {
-    "rest": (-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45),
-    "sit": (10, -20, -60, 30, 30, -90, -90, 60, 60, 45, 45),
-    "stand": (0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30),
-    "calib": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-}
+# ---- the postures (protocol/spec.toml [[postures]], canonical order: pan, tilt, tail, shoulders LF RF
+# RB LB, knees LF RF RB LB): rest, sit, stand, calib ------------------------------------------------
+POSTURES: dict[str, tuple[int, ...]] = dict(P.POSTURE_ANGLES)
 
 
 def offset_from_czp(j: int, czp: float) -> float:
@@ -187,8 +182,6 @@ def compute_asked(ticks: int = 200) -> dict[str, dict[int, Asked]]:
     asked angle (degrees, after the joint limits) and what asks it."""
     from kilo import engine
     from kilo.planner.model import BodyModel
-    from kilo.tricks import library
-
     cats: dict[str, dict] = {c: {} for c in CATEGORIES}
     acc = cats["postures"]
     for name, row in POSTURES.items():
@@ -208,15 +201,11 @@ def compute_asked(ticks: int = 200) -> dict[str, dict[int, Asked]]:
                 _note(acc, 8 + leg, -math.degrees(t1), label)
                 _note(acc, 12 + leg, -(math.degrees(t2) - sigma * 90.0), label)
     acc = cats["tricks"]
-    for name, trick in library.load_all().items():
-        for fr in trick.frames:
-            for j, a in enumerate(fr.angles):
-                if a is not None and j in LIMITS:
-                    _note(acc, j, float(a), name)
     # the original's tricks the engine plays (docs/tricks.md): their rows as written, in the joint limits
     from kilo.tricks import legacy
+    from kilo.tricks.skills import ENGINE_SKILLS
     skills = legacy.parse_file()
-    for name, token in library.ENGINE_SKILLS.items():
+    for name, token in ENGINE_SKILLS.items():
         s = skills[token]
         for k in range(len(s.frames)):
             for j, a in enumerate(s.angles(k)):
@@ -253,13 +242,13 @@ ASKED: dict[str, dict[int, Asked]] = {
         15: Asked(-33.1, 25.2, 'trot +5 steer -0.25', 'crawl +5 steer -1'),
     },
     'tricks': {
-        0: Asked(-84.0, 95.0, 'play_dead', 'wash_face'),
-        1: Asked(-80.0, 45.0, 'rest', 'stretch'),
+        0: Asked(-84.0, 92.0, 'play_dead', 'scratch'),
+        1: Asked(-79.0, 45.0, 'play_dead', 'angry'),
         2: Asked(-98.0, 120.0, 'angry', 'cheers'),
-        8: Asked(-99.0, 80.0, 'cheers', 'wash_face'),
-        9: Asked(-75.0, 80.0, 'stretch', 'handstand'),
-        10: Asked(-80.0, 95.0, 'sit', 'push_up'),
-        11: Asked(-80.0, 95.0, 'sit', 'push_up'),
+        8: Asked(-99.0, 80.0, 'cheers', 'handstand'),
+        9: Asked(-70.0, 80.0, 'push_up', 'handstand'),
+        10: Asked(-80.0, 95.0, 'boxing', 'push_up'),
+        11: Asked(-80.0, 95.0, 'boxing', 'push_up'),
         12: Asked(-60.0, 108.0, 'handstand', 'boxing'),
         13: Asked(-60.0, 108.0, 'angry', 'boxing'),
         14: Asked(-92.0, 60.0, 'handstand', 'hi'),

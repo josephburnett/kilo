@@ -98,6 +98,26 @@ void Predictor::finish(int f, bool back) {
   }
 }
 
+// The nominal's load along the move into frame f (its along_[0]) and over the frame's hold after it: the
+// peak, and the seconds past hold_kgcm (the move's share of samples over it times its length; the hold
+// whole when the end pose is over it). A loop's frames count as often as the loop plays (forever: once).
+void Predictor::add_load(int f, bool back) {
+  const Along& a = along_[0];
+  if (a.load_hi > p_.load_kgcm) {
+    p_.load_kgcm = a.load_hi;
+    p_.load_joint = a.load_joint;
+    p_.load_frame = f;
+  }
+  const tricks::Keyframe& kf = t_->frames[f];
+  real tick_s = (real)KILO_TICK_MS / 1000;
+  real over = a.over_frac() * (real)kf.dur * tick_s;
+  if (!back && worst_load(m_[0], Servos::Reseated, to_, cur_[0]).kgcm > m_[0].hold_kgcm) over += (real)kf.hold * tick_s;
+  bool in_loop = t_->loop_end > t_->loop_start && f >= t_->loop_start && f <= t_->loop_end;
+  int times = in_loop && t_->repeats > 1 && t_->repeats != tricks::kRepeatForever ? t_->repeats : 1;
+  if (back) times = times > 1 ? times - 1 : 1;  // the way back is played once less than the loop
+  p_.over_s += over * (real)times;
+}
+
 PlanState Predictor::plan(uint32_t steps) {
   if (state_ != PlanState::Planning) return state_;
   Budget b(steps);
@@ -120,8 +140,10 @@ PlanState Predictor::plan(uint32_t steps) {
           along_[v] = Along();
           along_[v].add(cur_[v]);  // (the set-down from level is no topple of his)
         }
+        along_[0].add_load(worst_load(m_[0], Servos::Reseated, to_, cur_[0]), m_[0].hold_kgcm);
         wide_ = 0;
         finish(0, false);
+        add_load(0, false);
         mi_++;
       }
       continue;
@@ -172,6 +194,7 @@ PlanState Predictor::plan(uint32_t steps) {
     out = m_max(out, hi_r_ - m_max(a0r_, nr));
     wide_ = m_max(wide_, out);
     finish(f, back);
+    add_load(f, back);
     sn_ = 0;
     mi_++;
   }

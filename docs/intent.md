@@ -1,17 +1,20 @@
 # Intents: what state Kilo is in, and "be standing"
 
-Two new things in Kilo's mind (the program on the Pi), from 2026-11-21:
+Two things in Kilo's mind (the program on the Pi), from 2026-11-21:
 
 1. **The state estimate. Always on.** The mind keeps an opinion of where
    Kilo is: standing, sitting, resting, on his left or right side, on his
    back, on his nose or tail, moving, or "don't know". It only watches: it
    changes nothing he does. Every time the opinion changes it writes a line
    in the log, so every run on Kilo now tells us how good it is.
-2. **Intents. Off unless built in.** With the switch on, the stand key (B6),
-   the rest key (A7) and the behaviour's stand, sit and rest are no longer
-   "send the body this posture". They are "be standing", "be resting", "be
-   sitting": the mind looks where Kilo is, picks the next move toward that,
-   plays it, looks again where he ended up, and goes on from there.
+2. **Intents. Always on** (a build switch until 2026-12-02; tried on the
+   floor in boots 19 to 22). The stand key (B6), the rest key (A7), the
+   behaviour's stand, sit and rest, the distance guard's sit and the laptop's
+   `kilo posture` are not "send the body this posture". They are "be
+   standing", "be resting", "be sitting": the mind looks where Kilo is, picks
+   the next move toward that, plays it (a move the engine makes from the
+   model, predicted and watched like every move: docs/movement-engine.md),
+   looks again where he ended up, and goes on from there.
 
 Remote keys are named by their place on the remote: columns A B C from the
 left, rows 1 to 7 from the bottom.
@@ -32,8 +35,9 @@ left, rows 1 to 7 from the bottom.
   side, the estimate says "on his side".
 - **Move**: a short sequence of joint angles that takes him from one
   posture to another, played by the same player as the tricks.
-- **Fall reflex**: the body's own getting up after a fall (the board does
-  it by itself, without the Pi).
+- **Fall reflex**: what the body does by itself when he falls: it holds him,
+  lays him down once he is still, and lets the legs go limp. It does not get
+  him up; the righting experiment (B1, docs/righting.md) does that.
 
 ## How to see what he thinks
 
@@ -57,7 +61,7 @@ every saved log) have two lines:
 
 ```
 state: now=STANDING confidence=90 changes=14 MOVING=7 STANDING=4 RESTING=2 SITTING=1
-intents: on=0 asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 reflex_waits=0 failed_steps=0
+intents: asked=3 reached=3 gave_up=0 cancelled=0 moves=3 body_postures=0 reflex_waits=0 failed_steps=0
 ```
 
 The flight recorder gets a mark for each change too, so a recording can be
@@ -112,24 +116,16 @@ when he was being handled (`python -m kilo.intent.replay`). The recordings
 have him on his side only while you held him there in the calibration
 posture; a real fall has not been recorded with the estimate running.
 
-## What the switch changes (KILO_INTENT=1)
+## Who asks
 
-Build with it and write the card:
-
-```
-kilo card /mnt/e KILO_INTENT=1
-```
-
-The log's first lines then say `intents ON`. Without it (the default):
-`intents off`, and everything below moves exactly as before.
-
-| Who asks | Without the switch | With KILO_INTENT=1 |
-|---|---|---|
-| **B6** (stand) | the body turns every joint straight to STAND | "be STANDING": see below |
-| **A7** (rest, then sleep) | the body turns every joint straight to REST | "be RESTING"; the servos still go off a few seconds after he lies still |
-| the behaviour runner (A5) asking for stand, sit or rest | the body's own change | the same intents |
-| the distance guard sitting him down | the body's own change to SIT | "be SITTING" |
-| **C5** (calibration posture; twice: the self-measurement), walking keys, the rear-up (A1) | unchanged | unchanged; they drop an intent that is still on its way |
+| Who asks | What it becomes |
+|---|---|
+| **B6** (stand) | "be STANDING": see below |
+| **A7** (rest, then sleep) | "be RESTING"; the servos go off a few seconds after he lies still |
+| the behaviour runner (A5) asking for stand, sit or rest | the same intents (asked while a trick plays: once it ends) |
+| the distance guard sitting him down | "be SITTING" |
+| the laptop's `kilo posture stand / sit / rest` | the same intents (the laptop's hold does not cancel them) |
+| **C5** (calibration posture; twice: the self-measurement), walking keys, the rear-up (A1) | not intents; they drop one that is still on its way |
 
 There is no sit key on the remote; sitting comes from the behaviour runner
 and the guard.
@@ -137,22 +133,25 @@ and the guard.
 **What "be STANDING" does.**
 
 1. It waits until he is settled (up to 3 seconds) and reads the state.
-2. Already standing: it latches STAND as before. Done.
+2. Already standing: it latches STAND. Done.
 3. Otherwise it takes the first step toward standing:
 
    | From | Step |
    |---|---|
    | RESTING | the movement engine's move, worked out from the model when it is asked: the hind legs first, then the front ones |
-   | SITTING | the engine's move: every joint at once, as the body's own change |
+   | SITTING | the engine's move: every joint at once |
    | servos off (after A7's sleep, or at power-on) | REST first (the body refuses a move with the servos off), 1.5 seconds, then as from RESTING |
-   | on a side, on his back, on end | wait for the body's fall reflex to right him (up to 15 seconds). With the righting experiment built in (`KILO_RIGHTING=1`, docs/righting.md): the engine's get-up instead, from a side or his back (a throw over one side, caught on his feet; up to three tries); on end, nothing |
-   | UNKNOWN | the body's own change to STAND, as before |
+   | on a side, on his back, on end | wait for a hand to right him (up to 15 seconds; the body's fall reflex only lays him down). With the righting experiment built in (`KILO_RIGHTING=1`, docs/righting.md): the engine's get-up instead, from a side or his back (a throw over one side, caught on his feet; up to three tries); on end, nothing |
+   | UNKNOWN | the body's own change to STAND (the mind does not know his joints, so it has nothing to plan a move from; the body reports the model's attitude for STAND as its reference all the same) |
 
 4. When the step is over and he is settled, it reads the state again.
    Standing: done (`intent: STANDING reached (1 step, 2403 ms)`). Somewhere
    else: that step failed; it goes on from where he is.
 5. After three failed steps (or six steps in all) it gives up, says why in
-   the log, and if he is upright leaves him in REST.
+   the log, and leaves him as he is. It also gives up, and leaves him as he
+   is, when the engine finds no move or the model refuses the one it found
+   (it would tip him, or a servo could not hold it): no move the model has
+   not planned is ever played instead.
 
 "Be RESTING" and "be SITTING" work the same way. From REST to SIT and back
 the engine's move goes through standing (one move: no straight way keeps
@@ -217,14 +216,13 @@ stretch. That is what to watch on the floor.
 Nothing here is timed. Do each step when you are ready; stop any time with
 B6 (stand) or A7 (rest), or pick him up.
 
-**Part 1: the estimate only. Any build from 2026-11-21 on, no switch.**
+**Part 1: the estimate. Any build from 2026-11-21 on.**
 
 1. Flat floor, battery charged. Power on. Leave him lying until his eyes
    turn steady green (ready; dark until then; `docs/signals.md`).
 2. B6 (stand). Wait until he stands still. A7 (rest). B6 again.
 3. With him standing: tip him gently onto his left side with your hand and
-   hold him there for two or three seconds. He will try to get up by himself
-   (the body's fall reflex): let him, or set him back on his feet.
+   hold him there for two or three seconds, then set him back on his feet.
 4. If you like: A5 (the behaviour runner) for a minute, so he sits; B6 to
    stop it.
 5. Power off, card into the laptop, and:
@@ -241,11 +239,8 @@ B6 (stand) or A7 (rest), or pick him up.
 What to look for yourself (answers like "don't know" are fine): nothing.
 The estimate changes nothing he does; this part is only for the log.
 
-**Part 2: intents. A build with the switch.**
-
-```
-kilo card /mnt/e KILO_INTENT=1
-```
+**Part 2: intents. Any build since 2026-12-02 (before: built with the
+switch, as boots 19 to 22 were).**
 
 1. Flat floor, about 30 cm clear around him. Power on; he lies limp. Wait
    for his eyes to turn steady green (ready).
@@ -258,18 +253,15 @@ kilo card /mnt/e KILO_INTENT=1
 4. **B6** again (now from limp once more), then **A5** to let the behaviour
    runner sit him down and stand him up for a minute; **B6** stops it.
    Look: does sitting down and standing up look as before? (Those two moves
-   follow the same path as the body's own change, over 0.5 seconds.)
+   go every joint at once, over 0.5 seconds.)
 5. If you want to try the fall: standing, tip him onto a side by hand.
-   Press **B6** while he lies there. Nothing new should happen: the body's
-   reflex gets him up as before, and the log should say the mind saw him on
-   his side and waited.
+   Press **B6** while he lies there. The log should say the mind saw him on
+   his side and waited for a hand; set him back on his feet.
 6. Card into the laptop, `make mount`, `kilo card /mnt/e --fetch`.
 
 If something looks wrong: A7, or pick him up. If he ends up in a heap, the
 log's `intent:` lines say what the mind thought was happening.
 
-To go back: `kilo card /mnt/e` (no switch) writes a kernel that changes
-postures as before.
 
 ## Where the code is
 

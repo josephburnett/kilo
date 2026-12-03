@@ -116,6 +116,17 @@ class TrickHook {
   ~TrickHook() = default;
 };
 
+// Who moves him to a posture the laptop asks for (POSTURE; the end of a client's hold): the Mind's posture(),
+// stand, sit and rest the engine's moves (intent/intent.h), the board's own states (calib, limp, stance,
+// zero) its posture change. False: refused. Without one (the unit tests' bare server) the body's own change.
+class HostPostureHook {
+ public:
+  virtual bool posture(const char* name, int8_t balance) = 0;
+
+ protected:
+  ~HostPostureHook() = default;
+};
+
 class HostServer final : public record::BenchSink {
  public:
   static constexpr uint32_t kMaxClients = KILO_HOST_MAX_CLIENTS;
@@ -188,6 +199,7 @@ class HostServer final : public record::BenchSink {
   void attach_tricks(TrickHook& t) { tricks_ = &t; }
   // CAL's gate (the mind: no calibration change while a walk or trick runs).
   void attach_cal_gate(CalGate& g) { cal_gate_ = &g; }
+  void set_posture_hook(HostPostureHook* h) { posture_hook_ = h; }
   // Right after link.poll(), before anyone else uses the command slot: a
   // CAL's answer from the body is taken here (the slot holds one answer
   // until the next request).
@@ -410,6 +422,8 @@ class HostServer final : public record::BenchSink {
   };
   CalJob cal_ = {-1, 0, 0, 0, 0, CalStep::None, 0, 0, 0, false};
   CalGate* cal_gate_ = nullptr;
+  HostPostureHook* posture_hook_ = nullptr;
+  bool posture(uint8_t code, uint8_t ticks, uint8_t flags);  // through the hook, else SET_POSTURE
 };
 
 }  // namespace kilo

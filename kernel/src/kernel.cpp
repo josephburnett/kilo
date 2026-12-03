@@ -201,7 +201,6 @@ boolean CKernel::Initialize (void)
 	Config.remote = RemoteOn;
 	Config.behaviour = KILO_BEHAVIOUR != 0;
 	Config.rear_up_key = (uint8_t) KILO_REAR_UP;
-	Config.intent = KILO_INTENT != 0;
 	Config.righting = KILO_RIGHTING != 0;
 	Config.balance_kp = BalanceKp;
 	// The behaviour RNG's seed: 32 bits, so that the logged seed (the
@@ -232,10 +231,8 @@ boolean CKernel::Initialize (void)
 	m_pMind->set_tap (&m_Watch);
 
 	static const char *const RearUp[] = {"", " (rear-up key A1 on: one continuous rear-up)"};
-	logf (*m_pLog, LogLevel::Info, "Kilo mind, build %08x%s%s%s (%s)", (unsigned) KILO_BUILD,
-	      KILO_BEHAVIOUR ? " (behaviour runner on)" : "", RearUp[KILO_REAR_UP],
-	      KILO_INTENT ? " (intents on: stand, sit and rest are moves from the model)" : "",
-	      KiloMindKernelMarker);
+	logf (*m_pLog, LogLevel::Info, "Kilo mind, build %08x%s%s (%s)", (unsigned) KILO_BUILD,
+	      KILO_BEHAVIOUR ? " (behaviour runner on)" : "", RearUp[KILO_REAR_UP], KiloMindKernelMarker);
 	for (unsigned i = 0; i < kAuthorizedKeyCount; i++)
 	{
 		char Fingerprint[17];

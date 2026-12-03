@@ -179,7 +179,7 @@ leg is caught under him or a servo buzzes loudly, pick him up at once.
 
    ```
    make mount
-   kilo card /mnt/e KILO_RIGHTING=1 KILO_INTENT=1 KILO_RECORD_SAVE=1
+   kilo card /mnt/e KILO_RIGHTING=1 KILO_RECORD_SAVE=1
    ```
 
 2. Card into Kilo, switch on, wait for steady green eyes (a new card

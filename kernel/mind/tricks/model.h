@@ -1,15 +1,13 @@
-// model: a trick as recorded keyframes, and their timing as the mind plays
-// them through the POSE stream (tricks/player.h). Python counterparts:
-// kilo/tricks/model.py (Trick.begin, crc16, problems, trick_id_for).
-//
-// The mind ships its trick library compiled in (tricks/library.gen.cpp,
-// made by tricks/gen_library.py from mind/kilo/tricks/library/*.json): the
-// header fields and the 14 B keyframes exactly as Python's Trick.begin()
-// and Keyframe.to_wire() make them (angles rounded half away from zero,
-// -128 = unchanged, canonical joint order). Python's float angles, JSON,
-// mirror() and speed() stay on the laptop: the player mirrors and changes
-// speed as it makes the stream's keys. (Until engine step 4 rewrites them
-// as goals: docs/movement-engine.md.)
+// model: a move as keyframes, and their timing as the mind plays them through
+// the POSE stream (tricks/player.h). Every Trick is made by the movement
+// engine from the one body model when it is asked for (engine/posture.h,
+// skill.h, paw.h, stretch.h, pee.h, rear.h, pop.h): there is no recorded
+// library. Python reads the same keyframes from the flight recorder
+// (kilo/tricks/model.py: Trick.begin, crc16, problems, trick_id_for): the
+// header fields and the 14 B keyframes as Python's Trick.begin() and
+// Keyframe.to_wire() make them (angles whole degrees, -128 = unchanged,
+// canonical joint order). The player mirrors and changes speed as it makes
+// the stream's keys.
 #ifndef KILO_MIND_TRICKS_MODEL_H
 #define KILO_MIND_TRICKS_MODEL_H
 #include <stdint.h>
@@ -90,8 +88,8 @@ const char* gate_how_name(uint8_t how);
 int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
 
 struct Trick {
-  const char* name;    // the Kilo name (library.names())
-  const char* legacy;  // the legacy token library.load() also accepts ("up", "wsf"); "" for an authored trick
+  const char* name;    // the Kilo name ("sniff", "be_standing", "paw_wash")
+  const char* legacy;  // the original's token ("snf"), "" for the engine's own moves
   uint8_t n_frames;
   uint8_t loop_start;
   uint8_t loop_end;
@@ -106,7 +104,7 @@ struct Trick {
   const TrickGuard* guards = nullptr;  // Trick.guards
   uint8_t n_guards = 0;
   int16_t roll_max_a16 = 0;            // Trick.roll_max (0 = none), a16
-  const TrickGate* gates = nullptr;    // the engine's closed-loop waits (none in the library's tricks)
+  const TrickGate* gates = nullptr;    // the engine's closed-loop waits (the get-up's)
   uint8_t n_gates = 0;
   // The engine's continuous moves (engine/rear.h), watched while they play (GuardWatch, TrickPlayer):
   //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its
@@ -182,6 +180,13 @@ class GuardWatch {
   }
   bool fired() const { return fired_; }
   const char* why() const { return why_; }
+  // The last reading's distance from the model's path (a16, the larger axis) and the band it is held to
+  // there; false when that reading was not watched (the player adapts on it: tricks/player.h).
+  bool last_off(int16_t* off_a16, int16_t* band_a16) const {
+    *off_a16 = last_off_;
+    *band_a16 = last_band_;
+    return have_off_;
+  }
   // The path watch fired (he left the model's attitude path: off balance, or the rear-up off its path).
   bool off_path() const { return off_path_; }
   // How far he got from the model's path at most (a16, measured minus model), where and when; false
@@ -235,6 +240,8 @@ class GuardWatch {
   uint8_t last_frame_ = 0;
   bool have_pred_ = false;
   bool off_path_ = false;
+  int16_t last_off_ = 0, last_band_ = 0;
+  bool have_off_ = false;
   Worst worst_;
   bool have_worst_ = false;
   int16_t nose_at(uint8_t frame) const;  // the predicted nose up at frame's end (a16)

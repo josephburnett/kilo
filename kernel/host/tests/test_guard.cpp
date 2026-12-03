@@ -37,7 +37,7 @@
 #include "remote/client.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
-#include "tricks/library.h"
+#include "tests/moves.h"
 #include "tricks/model.h"
 #include "util/str.h"
 
@@ -709,13 +709,15 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     r.run_ms(200);
     const Goal* h = r.mind.link().goal(KILO_MSG_SET_HEAD);
     CHECK(h != nullptr && r.mind.sitting_variant() && r.log.has("guard: looks at it"));
-    CHECK(r.posture_goal() == KILO_POSTURE_SIT || r.mind.alive().sitting());
+    CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) || r.mind.alive().sitting());  // (the engine's move down)
+    r.run_ms(300);
     size_t tricks_before = r.body.streams;
     r.fixed_mm = 60;
     t = run_until(r, 2000, [&] { return r.mind.guard().hisses() == 1; });
     r.run_ms(1500);
     CHECKF(t >= 0 && t < 0.4 && r.log.has("guard: leans back"), "sitting RED: %.2f s", t);
-    CHECK(r.body.streams > tricks_before && r.mind.alive().last_move() == behaviour::AliveMove::Flinch);
+    CHECK(r.body.streams > tricks_before && r.log.has("alive: flinch (leaning back") &&
+          r.mind.alive().moves_of(behaviour::AliveMove::Flinch) == 1);  // (the next sitting move may follow it)
     std::printf("guard: standing, a hand (BLUE): looks and sits after %.2f s; sitting, closer (RED): leans back\n", t);
   }
   {  // standing, RED at once: a short back-off, then he sits
@@ -1098,14 +1100,20 @@ void test_alive_through_the_mind() {
   CHECKF(moves >= 6 && !repeat, "%u moves in 60 s, repeat %d", moves, repeat);
   CHECK(r.body.streams >= 3 && r.log.has("alive: sitting"));
   // standing: put the tree's posture to STAND (as explore does) and let the layer take it
-  CHECK(client_posture(r.mind.link(), nullptr, "stand"));
+  CHECK(r.mind.posture("stand", -1, "test"));  // (the engine's move up; a direct latch would race an intent under way)
   r.run_ms(15000);
+  // (the tree goes on choosing: idle sits him down again, explore stands him up; the layer takes STANCE
+  // whenever the tree stands him without the balance)
+  for (int i = 0; i < 15000 && (r.mind.player().busy() || r.posture_goal() != KILO_POSTURE_STANCE); i++) {
+    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy()) r.mind.posture("stand", -1, "test");
+    r.pass();
+  }
   size_t poses = r.body.count(KILO_MSG_SET_BODY_POSE);
-  CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE && poses > 10, "poses %zu", poses);
+  CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE && poses > 10, "poses %zu standing %d posture %d intent %d goal %d", poses, (int)r.mind.alive().standing(), r.posture_goal(), (int)r.mind.intent().active(), (int)r.mind.intent().goal());
   r.key(B6);  // stops it: the pose back to level, then stand
   r.run_ms(200);
   const Goal* g = r.mind.link().goal(KILO_MSG_SET_BODY_POSE);
-  CHECK(!r.mind.behaviour_active() && r.posture_goal() == KILO_POSTURE_STAND);
+  CHECK(!r.mind.behaviour_active() && r.until_posture(KILO_POSTURE_STAND, 2000));
   CHECK(g != nullptr && g->payload[1] == 0 && g->payload[2] == 0 && g->payload[3] == 0 && g->payload[4] == 0 &&
         g->payload[5] == 0 && g->payload[6] == 0);
   size_t after = r.body.count(KILO_MSG_SET_BODY_POSE) + r.body.streams;
@@ -1137,42 +1145,39 @@ void test_alive_through_the_mind() {
 void test_alive_tricks_through_the_mind() {
   const behaviour::Personality& p = behaviour::kPersonality;
   CHECK(p.n_alive_tricks >= 3 && p.alive_trick_every_s >= 20 && p.alive_trick_speed > 0 && p.alive_trick_speed <= 1);
+  // every one the engine makes, from SIT and from STAND, ending where it began (no recorded trick left)
   for (int i = 0; i < p.n_alive_tricks; i++)
-    for (const char* base : {"sit", "stand"}) {
-      char name[48];
-      std::snprintf(name, sizeof name, "alive_%s_%s", p.alive_tricks[i], base);
-      if (std::strcmp(name, "alive_wash_face_stand") == 0) {  // the engine's (engine/paw.h), made when asked
-        static engine::PawWash w;
-        CHECKF(w.build(planner::BodyModel(), engine::PawGoal()) && tricks::trick_problem(w.trick()) == nullptr &&
-                   w.trick().end_posture == KILO_POSTURE_STAND,
-               "the engine's paw wash: %s", w.why() ? w.why() : "");
-        continue;
-      }
-      if (std::strncmp(name, "alive_pee_", 10) == 0) {  // the engine's (engine/pee.h), made when asked
-        static engine::Pee e;
+    for (uint8_t from : {KILO_POSTURE_SIT, KILO_POSTURE_STAND}) {
+      const char* name = p.alive_tricks[i];
+      const tricks::Trick* t = nullptr;
+      const char* why = "no engine move of that name";
+      static engine::PawWash w;
+      static engine::Pee e;
+      static engine::Stretch st;
+      static engine::Skills sk;
+      if (std::strcmp(name, "wash_face") == 0) {
+        engine::PawGoal g;
+        g.from = from;
+        if (w.build(planner::BodyModel(), g)) t = &w.trick();
+        else why = w.why();
+      } else if (std::strcmp(name, "pee") == 0) {
         engine::PeeGoal g;
-        g.from = base[1] == 'i' ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+        g.from = from;
         g.tempo = (planner::real)p.alive_trick_speed;
-        CHECKF(e.build(planner::BodyModel(), g) && tricks::trick_problem(e.trick()) == nullptr &&
-                   e.trick().end_posture == g.from,
-               "the engine's pee: %s", e.why() ? e.why() : "");
-        continue;
-      }
-      if (std::strncmp(name, "alive_stretch_", 14) == 0) {  // the engine's (engine/stretch.h), made when asked
-        static engine::Stretch s;
+        if (e.build(planner::BodyModel(), g)) t = &e.trick();
+        else why = e.why();
+      } else if (std::strcmp(name, "stretch") == 0) {
         engine::StretchGoal g;
-        g.from = base[1] == 'i' ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+        g.from = from;
         g.tempo = (planner::real)p.alive_trick_speed;
-        CHECKF(s.build(planner::BodyModel(), g) && tricks::trick_problem(s.trick()) == nullptr &&
-                   s.trick().end_posture == g.from,
-               "the engine's stretch: %s", s.why() ? s.why() : "");
-        continue;
+        if (st.build(planner::BodyModel(), g)) t = &st.trick();
+        else why = st.why();
+      } else if (engine::find_skill(name) >= 0) {
+        if (sk.build(planner::BodyModel(), name, engine::Use::Random, from)) t = &sk.trick();
+        else why = sk.why();
       }
-      const tricks::Trick* t = tricks::find_trick(name);
-      CHECKF(t != nullptr && tricks::trick_problem(*t) == nullptr, "%s", name);
-      if (t != nullptr)
-        CHECKF(t->end_posture == (base[1] == 'i' ? KILO_POSTURE_SIT : KILO_POSTURE_STAND), "%s ends in %u", name,
-               (unsigned)t->end_posture);
+      CHECKF(t != nullptr && tricks::trick_problem(*t) == nullptr && t->end_posture == from, "%s from %u: %s", name,
+             (unsigned)from, t != nullptr ? "ends elsewhere" : why ? why : "?");
     }
   const uint8_t q6 = (uint8_t)(p.alive_trick_speed * 64 + 0.5);
   auto plays_at = [](WallRig& r, uint8_t speed) -> uint32_t {  // tricks played at this speed (the small moves: 1x)
@@ -1200,8 +1205,8 @@ void test_alive_tricks_through_the_mind() {
       if (now == last) repeat = true;
       const char* variant = r.mind.alive().standing() ? "_stand" : "_sit";  // the tree explores now and then
       size_t vn = std::strlen(variant);
-      // the library's (alive_NAME_sit), the engine's own (stretch_sit, pee_sit; standing, paw_wash) and the
-      // original's tricks as skills (engine/skill.h: at their own pace)
+      // the engine's own (stretch_sit, pee_sit, paw_wash_sit; standing: stretch_stand, pee_stand, paw_wash)
+      // and the original's tricks as skills (engine/skill.h)
       bool ok_name = now == "paw_wash" ? variant[1] == 's' && variant[2] == 't'
                                        : now.size() >= vn && now.compare(now.size() - vn, vn, variant) == 0;
       if (engine::find_skill(now.c_str()) >= 0)
@@ -1212,21 +1217,21 @@ void test_alive_tricks_through_the_mind() {
     }
   }
   uint32_t moves = r.mind.alive().moves(), looks = r.mind.alive().looks();
-  std::printf("alive: %u tricks, %u small moves and %u looks in 300 s (the first trick at %.0f s)\n", n, moves, looks,
-              first_at);
+  std::printf("alive: %u tricks (%u of the original's), %u small moves and %u looks in 300 s (the first trick at %.0f s)\n",
+              n, originals, moves, looks, first_at);
   CHECKF(n >= 3 && n <= 15 && !repeat && !wrong, "%u tricks, repeat %d, wrong %d", n, repeat, wrong);
   CHECKF(moves >= 5 * n && moves + looks >= 15 * n, "%u moves, %u looks, %u tricks: the tricks are not rare", moves,
          looks, n);
   CHECK(r.mind.alive().trick_failures() == 0 && r.log.has("alive: trick "));
-  // the library's tricks at the personality's speed; the engine's (the stretch, the pee, the paw wash, the
-  // original's skills) carry their tempo in their frames and play at 1x
-  CHECKF(q6 != tricks::kSpeedUnity && plays_at(r, q6) >= 1 && plays_at(r, q6) + originals <= n,
-         "%u plays at %u/64, %u tricks",
-         plays_at(r, q6), (unsigned)q6, n);
+  // every one the engine's (the stretch, the pee, the paw wash, the original's skills): their tempo is in
+  // their frames, made at the personality's pace (q6), and they play at 1x
+  CHECKF(q6 != tricks::kSpeedUnity && plays_at(r, q6) == 0 && plays_at(r, tricks::kSpeedUnity) >= n,
+         "%u plays at %u/64, %u at 1x, %u tricks", plays_at(r, q6), (unsigned)q6, plays_at(r, tricks::kSpeedUnity), n);
   // (b) A5 while it runs: a trick now (the next pass that the player is free)
   while (r.mind.player().busy()) r.pass();
   uint32_t before = r.mind.alive().tricks_played();
   r.key(A5, 200);
+  for (int i = 0; i < 750 && r.mind.alive().tricks_played() == before; i++) r.pass();  // (made a slice a pass)
   CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.alive().tricks_played() == before + 1 &&
              r.mind.alive().trick_playing(),
          "%u -> %u", before, r.mind.alive().tricks_played());
@@ -1235,27 +1240,39 @@ void test_alive_tricks_through_the_mind() {
   CHECK(r.mind.alive().trick_waiting() && r.log.has(" after the ") && r.mind.alive().tricks_played() == before + 1);
   r.key(A5);  // one plays and one is next already: refused
   CHECK(r.log.has("is next already") && r.mind.remote().last_failed() && r.mind.behaviour_active());
-  r.run_ms(1300);  // the first ends (the rig plays a trick to its end 1 s after its first key): the queued one plays
+  // the first ends (the rig plays a trick to its end 1 s after its first key): the queued one plays, once
+  // the engine has made it (a slice a pass)
+
+  for (int i = 0; i < 40 && r.mind.alive().tricks_played() < before + 2; i++) r.run_ms(100);
+
   CHECKF(r.mind.alive().tricks_played() == before + 2 && !r.mind.alive().trick_waiting() &&
              first != r.mind.alive().last_trick(),
          "%u, %s then %s", r.mind.alive().tricks_played(), first.c_str(), r.mind.alive().last_trick());
   // B6 while one plays: stopped (its end posture), the runner stopped, standing
   CHECK(r.mind.alive().trick_playing());
+  std::string stopped = std::string("trick ") + r.mind.alive().last_trick() + ": STOPPED after";
   r.key(B6, 300);
-  CHECK(r.mind.player().result().reason == tricks::kStopped && !r.mind.behaviour_active());
-  r.run_ms(1500);  // the stop's transition
+  for (int i = 0; i < 750 && !r.log.has(stopped.c_str()); i++) r.pass();  // (its way back, streamed)
+  CHECK(r.log.has(stopped.c_str()) && !r.mind.behaviour_active());
+  r.run_ms(2500);  // then B6's stand (the engine's move up)
   CHECK(!r.mind.alive().trick_playing() && r.posture_goal() == KILO_POSTURE_STAND);
   CHECK(r.log.has("remote B6 (0x02, stand): behaviour runner stopped"));
   // standing (the tree's explore): A5 plays the standing variant, then STANCE again
   r.key(A5, 2000);
   CHECK(r.mind.behaviour_active());
   // (the tree may already have stood him up and the layer taken STANCE: then STAND again would only undo it)
-  if (!r.mind.alive().standing()) CHECK(client_posture(r.mind.link(), nullptr, "stand"));
+  if (!r.mind.alive().standing()) CHECK(r.mind.posture("stand", -1, "test"));
   r.run_ms(4000);
-  CHECK(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE);
+  for (int i = 0; i < 15000 && (r.mind.player().busy() || !r.mind.alive().standing() ||
+                                r.posture_goal() != KILO_POSTURE_STANCE); i++) {
+    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy()) r.mind.posture("stand", -1, "test");
+    r.pass();
+  }
+  CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE, "standing %d posture %d intent %d phase %d trick %d", (int)r.mind.alive().standing(), r.posture_goal(), (int)r.mind.intent().active(), (int)r.mind.intent().phase(), (int)r.mind.player().busy());
   while (r.mind.player().busy()) r.pass();
   before = r.mind.alive().tricks_played();
   r.key(A5, 200);
+  for (int i = 0; i < 750 && r.mind.alive().tricks_played() == before; i++) r.pass();  // (made a slice a pass)
   CHECKF(r.mind.alive().tricks_played() == before + 1 &&
              (std::strstr(r.mind.alive().last_trick(), "_stand") != nullptr ||
               std::strcmp(r.mind.alive().last_trick(), "paw_wash") == 0 ||
@@ -1263,7 +1280,7 @@ void test_alive_tricks_through_the_mind() {
          "%s", r.mind.alive().last_trick());
   // done (in STAND): the layer takes STANCE again and goes on (looked at as soon as the trick is over: the
   // tree may decide on a nap soon after)
-  for (int i = 0; i < 1500 / 4; i++) {
+  for (int i = 0; i < 6000 / 4; i++) {
     r.pass();
     if (!r.mind.alive().trick_playing() && r.posture_goal() == KILO_POSTURE_STANCE) break;
   }

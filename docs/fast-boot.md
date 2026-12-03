@@ -121,8 +121,8 @@ they exist:
 1. `body/` (client, state)
 2. `planner/` (model, patterns, plan, walker): the 50 Hz `POSE` stream, 3 ticks
    ahead of the body's 5-key queue
-3. `tricks/` (model, player); the trick library ships as data on SD or
-   compiled in
+3. `tricks/` (model, player); the moves are the movement engine's, made
+   from the body model when asked (`engine/`; no trick library)
 4. `perception/` (imu, ultrasonic, events, ring)
 5. `behaviour/` (tree, selector, drives, personality, runner) at 10 Hz;
    `personality.yaml` converted on the laptop to a simple format the mind reads

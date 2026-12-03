@@ -67,9 +67,15 @@ constexpr real kPostureTempoMin = (real)0.5;
 constexpr real kPostureTempoMax = (real)1.5;
 constexpr int kMaxStages = 6;                 // two moves (through another posture) of three stages
 
-// The joints of a body posture (KILO_POSTURE_STAND, _SIT, _REST): the body's tables inside the joint
-// limits (the library's stand, sit and rest, body/src/core/posture.cpp). False for another posture.
+// The joints of a body posture (KILO_POSTURE_STAND, _SIT, _REST, _CALIB, _ZERO): the body's table, the
+// spec's [[postures]] (KILO_POSTURE_TABLE_INIT, body/src/core/posture.cpp). False for another posture.
 bool posture_joints(uint8_t posture, Joints* j);
+// The attitude the one model predicts TELEMETRY reads there (spec [[postures]], STANCE's too), degrees:
+// pitch nose down +, roll right side up +. The body's reference while it holds the posture. False for LIMP.
+bool posture_attitude(uint8_t posture, real* pitch, real* roll);
+// A trick's frame into a body posture, every joint (cosine, `dur` ticks, no hold): the way a move made
+// on STAND starts from SIT and comes back to it (the pee, the paw wash). False for another posture.
+bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f);
 const char* posture_word(uint8_t posture);  // "stand", "sit", "rest"
 
 struct PostureGoal {

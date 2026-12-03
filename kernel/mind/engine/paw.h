@@ -2,7 +2,7 @@
 // decision 4): lift a front paw on three feet and wash the face with it.
 //
 // Not a recording: the trick is worked out from the body model each time it
-// is asked for, at the tempo and the number of strokes asked, from STAND:
+// is asked for, at the tempo and the number of strokes asked, from STAND (or SIT):
 // 1. the weight onto the three feet that stay down: the solver's weight
 //    target (the centre of mass kMarginMm inside the triangle of the other
 //    front foot and the two hind feet, with the paw already where it will be
@@ -15,6 +15,7 @@
 // 3. the strokes: the paw down the face and back up, the head nodding with it,
 //    `strokes` times at the tempo (a loop of the trick);
 // 4. the paw down where it was, the weight back, STAND.
+// From SIT (the random mode sitting) he stands up first and sits back down after, the pee's way.
 // The left paw; the player mirrors it for the right (TrickPlayer::start).
 // The head's clearance from the paw (at least 10 mm, either way the pan
 // turns) and the statics along the whole trick are checked on the laptop
@@ -48,6 +49,7 @@ constexpr int kPawStrokesMax = 8;
 struct PawGoal {
   real tempo = 1;   // 0.5..2: the trick's moves this many times as fast
   int strokes = 3;  // 1..kPawStrokesMax
+  uint8_t from = KILO_POSTURE_STAND;  // STAND or SIT (up to STAND first, and back down after): where he is
 };
 
 class PawWash {
@@ -62,7 +64,7 @@ class PawWash {
   real margin() const { return margin_; }   // the least margin with the paw up (and stroking), mm
 
  private:
-  tricks::Keyframe frames_[8] = {};
+  tricks::Keyframe frames_[9] = {};
   tricks::TrickGuard guard_ = {};
   tricks::Trick trick_ = {};
   const char* why_ = nullptr;

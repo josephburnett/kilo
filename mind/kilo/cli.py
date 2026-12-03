@@ -48,7 +48,7 @@ from kilo.protocol import kilo_protocol as P
 EXIT_USAGE = 2
 
 # The original firmware's tricks the mind plays (kernel/mind/engine/skill_table.cpp, docs/tricks.md): kilo trick NAME.
-from kilo.tricks.library import ENGINE_SKILLS  # noqa: E402
+from kilo.tricks.skills import ENGINE_SKILLS  # noqa: E402
 
 TRICK_NAMES = tuple(ENGINE_SKILLS)
 

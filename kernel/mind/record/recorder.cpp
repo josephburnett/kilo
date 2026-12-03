@@ -1,6 +1,5 @@
 #include "record/recorder.h"
 #include "link/names.h"
-#include "tricks/library.h"
 #include "util/fmt.h"
 #include "util/mem.h"
 #include "util/str.h"
@@ -149,11 +148,50 @@ bool Recorder::span(const Run& r, uint32_t* first_seq, uint32_t* last_seq) const
   return true;
 }
 
+// What the watch saw of a play that is over: how far off the model's attitude he got at most (tenths of a
+// degree), whether that was OFF BALANCE (the trick stopped) or the model refused the trick, and the servo
+// load it predicted (hundredths of a kg cm; the seconds past hold_kgcm in hundredths).
+void Recorder::watch_mark(const tricks::PlayResult& r, uint64_t now) {
+  if (!r.has_worst && !r.refused) return;
+  Line l("watch");
+  l.unum("off_balance", r.off_balance ? 1u : 0u);
+  l.unum("refused", r.refused ? 1u : 0u);
+  if (r.has_worst) {
+    l.num("worst", r.worst.d * 10 / 16);
+    l.unum("at_ms", r.worst.at_ms);
+    l.unum("frame", r.worst.frame);
+    l.num("roll", r.worst.roll * 10 / 16);
+    l.num("model_roll", r.worst.roll_model * 10 / 16);
+    l.num("nose_up", r.worst.nose * 10 / 16);
+    l.num("model_nose_up", r.worst.nose_model * 10 / 16);
+  }
+  if (r.predicted) {
+    l.unum("load", (unsigned)(r.load_kgcm * 100 + 0.5f));
+    l.unum("over", (unsigned)(r.over_s * 100 + 0.5f));
+    l.unum("adapted", r.adapted);
+  }
+  mark_line(l.text(), now);
+}
+
 void Recorder::poll(const tricks::TrickPlayer& p) {
   uint64_t now = clock_.now_us();
   const tricks::PlayResult& r = p.result();
   if (r.play != 0 && r.play != trick_play_) {  // a new play
-    if (trick_ != 0) end_trick("FAILED", "another play began", 0, 0, now);
+    if (trick_ != 0) {
+      // the one recorded ended and the next began in the same pass: how it ended (the player keeps it);
+      // still running when the next began: FAILED
+      const tricks::PlayResult& q = p.previous();
+      if (q.play == trick_play_ && q.state == tricks::PlayState::Done) {
+        watch_mark(q, now);
+        end_trick(tricks::done_reason_name(q.reason), q.guard != nullptr ? q.guard : "", q.elapsed_ms,
+                  q.expected_ticks, now);
+      } else if (q.play == trick_play_ && q.state == tricks::PlayState::Failed) {
+        watch_mark(q, now);
+        end_trick(q.refused ? "REFUSED" : "FAILED", q.error != nullptr ? q.error : "?", 0, q.expected_ticks, now);
+      } else {
+        end_trick("FAILED", "another play began", 0, 0, now);
+      }
+    }
     const tricks::Trick* t = p.trick();
     if (t != nullptr && str_eq(t->name, "alive_sit")) {
       // the alive layer's small sitting moves (behaviour/alive.h, every few seconds): a MARK, not a run
@@ -180,23 +218,7 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       model_marks(p, at);
     }
     bool over = r.state == tricks::PlayState::Done || r.state == tricks::PlayState::Failed;
-    if (over && (r.has_worst || r.refused)) {
-      // what the watch saw: how far off the model's attitude he got at most (tenths of a degree), and
-      // whether that was OFF BALANCE (the trick stopped) or the model refused the trick
-      Line l("watch");
-      l.unum("off_balance", r.off_balance ? 1u : 0u);
-      l.unum("refused", r.refused ? 1u : 0u);
-      if (r.has_worst) {
-        l.num("worst", r.worst.d * 10 / 16);
-        l.unum("at_ms", r.worst.at_ms);
-        l.unum("frame", r.worst.frame);
-        l.num("roll", r.worst.roll * 10 / 16);
-        l.num("model_roll", r.worst.roll_model * 10 / 16);
-        l.num("nose_up", r.worst.nose * 10 / 16);
-        l.num("model_nose_up", r.worst.nose_model * 10 / 16);
-      }
-      mark_line(l.text(), now);
-    }
+    if (over) watch_mark(r, now);
     if (r.state == tricks::PlayState::Done)
       end_trick(tricks::done_reason_name(r.reason), r.guard != nullptr ? r.guard : "", r.elapsed_ms, r.expected_ticks,
                 now);
@@ -295,6 +317,7 @@ void Recorder::judge(const tricks::TrickPlayer& p, uint64_t now) {
   const char* name = p.trick() != nullptr ? p.trick()->name : "?";
   if (r.off_balance) metrics_->off_balance.add(name);
   if (r.refused) metrics_->model_refused.add(name);
+  for (uint8_t i = 0; i < r.adapted; i++) metrics_->adapted.add(name);
 }
 
 void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {
@@ -351,10 +374,7 @@ void Recorder::trick_refused(const char* trick, const char* why) {
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   trick_ = r->id;
   trick_name_ = trick;
-  const tricks::Trick* t = tricks::find_trick(trick);
-  if (t != nullptr) {
-    trick_header(*t, r->id, tricks::kSpeedUnity, false, now);
-  } else {  // a trick the engine makes (the rear-up): refused before it was made
+  {  // refused before it was made (every move is the engine's): its name only
     Line l("trick");
     l.unum("id", (unsigned)r->id);
     l.unum("format", KILO_HOST_WALK_FORMAT);

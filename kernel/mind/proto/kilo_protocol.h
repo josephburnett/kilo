@@ -1388,6 +1388,23 @@ enum kilo_param_id {
     {-120, 60}, /* 14 rb_knee */ \
     {-120, 60}, /* 15 lb_knee */ \
 }
+/* The postures the body holds (spec [[postures]]): per row the driven joints' angles (whole degrees,
+   canonical order) and the attitude the one body model predicts TELEMETRY reads there (a16, roll then
+   pitch): the body's balance reference and the zero of the error it reports. Rows rest, sit, stand,
+   calib; STANCE (the IK posture) has only its attitude. */
+#define KILO_POSTURE_ROWS 4
+#define KILO_POSTURE_ROW_REST 0
+#define KILO_POSTURE_ROW_SIT 1
+#define KILO_POSTURE_ROW_STAND 2
+#define KILO_POSTURE_ROW_CALIB 3
+#define KILO_POSTURE_TABLE_INIT { \
+    {{-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45}, -125, 37}, /* rest */ \
+    {{10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}, 8, -418}, /* sit */ \
+    {{0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}, 8, 37}, /* stand */ \
+    {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 8, 37}, /* calib */ \
+}
+#define KILO_POSTURE_STANCE_ROLL_A16 8
+#define KILO_POSTURE_STANCE_PITCH_A16 37
 /* SET_BALANCE state at boot; dead band and clamp above LIMIT_DEG are BAD_ARG. */
 #define KILO_BALANCE_KP_Q8 128
 #define KILO_BALANCE_KD_MS 30

@@ -136,14 +136,14 @@ def pack_pose_feet(epoch: int, tick: int, x_mm, z_mm, pitch_a16: int, roll_a16: 
     return P.Pose._FMT.pack(epoch, tick & 0xFFFF, 0, *q, HEAD_IDLE, HEAD_IDLE, HEAD_IDLE, pitch_a16, roll_a16, support)
 
 
-def paw_wash(tempo: float = 1.0, strokes: int = 3, path: str | None = None):
+def paw_wash(tempo: float = 1.0, strokes: int = 3, path: str | None = None, base: str = "stand"):
     """The engine's paw wash (kernel/mind/engine/paw.h: the left paw lifted on three feet, the face
-    washed with it) as a kilo.tricks.model.Trick, and the lean it chose: (trick, {lean_dx, lean_roll,
-    margin})."""
+    washed with it) from ``base`` (stand; sit: up to STAND first and back down after) as a
+    kilo.tricks.model.Trick, and the lean it chose: (trick, {lean_dx, lean_roll, margin})."""
     from kilo.tricks.model import Guard, Posture, Trick
 
-    out = subprocess.run([binary(path), "--trick", "paw_wash", "--tempo", str(tempo), "--strokes", str(strokes)],
-                         check=True, capture_output=True, text=True).stdout.split("\n")
+    out = subprocess.run([binary(path), "--trick", "paw_wash", "--tempo", str(tempo), "--strokes", str(strokes),
+                          "--from", base], check=True, capture_output=True, text=True).stdout.split("\n")
     lines = [ln.split() for ln in out if ln.strip()]
     guards, info, loop = [], {}, (0, 0, 0)
     for f in lines:
@@ -153,8 +153,9 @@ def paw_wash(tempo: float = 1.0, strokes: int = 3, path: str | None = None):
         elif f[0] == "guard":
             guards.append(Guard(int(f[1]), (int(f[2]) / 16, int(f[3]) / 16), int(f[4]) / 16, "three feet"))
     frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick("paw_wash", tuple(frames), loop_start=loop[0], loop_end=loop[1], repeats=loop[2],
-              expected_roll=round(info["lean_roll"]), end_posture=Posture.STAND, stop_ticks=25, guards=tuple(guards),
+    t = Trick("paw_wash" if base == "stand" else "paw_wash_sit", tuple(frames), loop_start=loop[0],
+              loop_end=loop[1], repeats=loop[2], expected_roll=round(info["lean_roll"]),
+              end_posture=Posture.STAND if base == "stand" else Posture.SIT, stop_ticks=25, guards=tuple(guards),
               roll_max=round(abs(info["lean_roll"]) + 10, 4))
     return t, info
 
@@ -204,7 +205,8 @@ def _prediction(lines) -> dict:
         return {"failed": True, "frames": []}
     w = h.index("why")
     return {"name": h[1], "n": int(h[3]), "tips": h[5] == "1", "margin": float(h[7]), "margin_frame": int(h[9]),
-            "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "why": " ".join(h[w + 1:]),
+            "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "load_kgcm": float(h[17]),
+            "load_joint": int(h[19]), "load_frame": int(h[21]), "over_s": float(h[23]), "why": " ".join(h[w + 1:]),
             "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1"}
                        for f in lines[1:] if f[0] == "frame"]}
 

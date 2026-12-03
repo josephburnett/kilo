@@ -238,7 +238,10 @@ static void test_stance_pose() {
 // board plus the body's attitude relative to it, which the feet make:
 // pitch = atan((z_back - z_front) / Lb), roll = atan((z_right - z_left) / W),
 // with the commanded feet through a first-order lag (servo, tau 0.15 s) and
-// a gain `k` (legs that answer less than the model, or more).
+// a gain `k` (legs that answer less than the model, or more). Level, the
+// sensor reads what the model says it reads in STANCE (spec [[postures]]:
+// Kilo's 2.3 deg nose down, 0.5 right up), the reference STANCE holds to.
+static const double IMU_P = KILO_POSTURE_STANCE_PITCH_A16 / 16.0, IMU_R = KILO_POSTURE_STANCE_ROLL_A16 / 16.0;
 static double run_board(double slope_p, double slope_r, double k, int ticks, bool flip, double* out_r) {
   double fp = 0, fr = 0;
   for (int t = 0; t < ticks; t++) {
@@ -248,7 +251,7 @@ static double run_board(double slope_p, double slope_r, double k, int ticks, boo
     double cr = std::atan2((z[LEG_RF] + z[LEG_RB] - z[LEG_LF] - z[LEG_LB]) / 2, PARAM(LEG_W_MM)) / D2R;
     fp += (cp - fp) / 7.5;
     fr += (cr - fr) / 7.5;
-    double mp = slope_p + k * fp, mr = slope_r + k * fr;
+    double mp = slope_p + k * fp + IMU_P, mr = slope_r + k * fr + IMU_R;
     if (flip) mp = -mp;
     in.att.pitch = (int16_t)std::lround(mp * 16);
     in.att.roll = (int16_t)std::lround(mr * 16);
@@ -269,7 +272,7 @@ static void test_stance_balance() {
     double r, p = run_board(-10, 10, k, 50, false, &r);  // nose up 10, right up 10
     std::printf("stream: STANCE balance, leg response %.1fx: 10 deg slope -> pitch %+.2f roll %+.2f after 1 s\n", k, p,
                 r);
-    CHECK(std::fabs(p) <= 3 && std::fabs(r) <= 3);  // H13
+    CHECK(std::fabs(p - IMU_P) <= 3 && std::fabs(r - IMU_R) <= 3);  // H13
     CHECK(b.bal.active && b.stream.geo && !body_balance_held(b));
     // No joint-space corrections: the legs are exactly the IK's.
     int16_t legs[DRIVEN_COUNT];
@@ -278,10 +281,11 @@ static void test_stance_balance() {
     for (int l = 3; l < (int)DRIVEN_COUNT; l++) ik_only = ik_only && b.arb.out[l] == legs[l];
     CHECK(ik_only && b.arb.out[1] == 0);
     p = run_board(-10, 10, k, 200, false, &r);
-    CHECKF(std::fabs(p) <= 2.5 && std::fabs(r) <= 2.5, "settled %.2f %.2f", p, r);
-    // TELEMETRY: the reference (the pose, 0), the correction, all four feet.
+    CHECKF(std::fabs(p - IMU_P) <= 2.5 && std::fabs(r - IMU_R) <= 2.5, "settled %.2f %.2f", p, r);
+    // TELEMETRY: the reference (the pose, 0, on STANCE's attitude), the correction, all four feet.
     const kilo_telemetry_t& m = tlog.back();
-    CHECK(m.ref_pitch == 0 && m.ref_roll == 0 && m.support == 0xF && m.pose_queued == 0);
+    CHECK(m.ref_pitch == KILO_POSTURE_STANCE_PITCH_A16 && m.ref_roll == KILO_POSTURE_STANCE_ROLL_A16 &&
+          m.support == 0xF && m.pose_queued == 0);
     CHECKF(m.corr_pitch == b.bal.ax[BAL_PITCH].corr && m.corr_roll == b.bal.ax[BAL_ROLL].corr && m.corr_roll < -64,
            "corr %d %d / %d %d", m.corr_pitch, m.corr_roll, b.bal.ax[BAL_PITCH].corr, b.bal.ax[BAL_ROLL].corr);
   }
@@ -295,9 +299,9 @@ static void test_stance_balance() {
   stance(KILO_POSTURE_FLAGS_BALANCE);
   CHECK(pose(96, 0, 0, 0) == GOAL_OK);
   p = run_board(0, 0, 1.0, 150, false, &r);
-  CHECKF(std::fabs(p - 6) < 0.3 && b.bal.ax[BAL_PITCH].corr == 0, "pose pitch: %.2f, corr %d", p,
+  CHECKF(std::fabs(p - 6 - IMU_P) < 0.3 && b.bal.ax[BAL_PITCH].corr == 0, "pose pitch: %.2f, corr %d", p,
          b.bal.ax[BAL_PITCH].corr);
-  CHECK(tlog.back().ref_pitch == 96);
+  CHECK(tlog.back().ref_pitch == 96 + KILO_POSTURE_STANCE_PITCH_A16);
   // Leaving the geometric balance for a joint-space posture zeroes it.
   posture(POSTURE_STAND);
   tick();
@@ -771,14 +775,40 @@ static void test_sparse() {
 }
 
 // ---- Joint angles, the head, the joint-space balance, limits --------------------------------
+// Boot 22: a trick's first key from SIT (26 deg nose up), joint angles with BALANCE and the model's attitude:
+// the reference starts there, not at level, so the joint-space correction does not run toward level.
+static void test_the_reference_starts_at_the_first_key() {
+  posture(POSTURE_SIT);
+  tick(40);
+  in.att.pitch = (int16_t)(-26 * 16);
+  in.att.roll = 8;
+  tick(20);
+  Pose j;
+  j.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
+  for (int l = 0; l < 4; l++)
+    j.sh[l] = posture_angle(POSTURE_SIT, (uint8_t)(3 + l)) / 16.0, j.kn[l] = posture_angle(POSTURE_SIT, (uint8_t)(7 + l)) / 16.0;
+  j.pitch = -20, j.roll = 0.5;  // the key's end: where the move takes him
+  feet((uint16_t)(b.tick + 40), j);
+  tick();
+  // from where he is: SIT's attitude by the model, on toward the key's
+  CHECKF(std::abs(b.stream.cur.pitch - posture_pitch(POSTURE_SIT)) <= 4 && std::abs(b.stream.cur.roll - 8) <= 1,
+         "the reference starts at %d %d", b.stream.cur.pitch, b.stream.cur.roll);
+  in.att.pitch = (int16_t)(-20 * 16);  // he went where the model said
+  tick(60);
+  CHECKF(std::abs(b.bal.ax[BAL_PITCH].corr) < 16 && tlog.back().ref_pitch == -20 * 16, "corr %d ref %d",
+         b.bal.ax[BAL_PITCH].corr, tlog.back().ref_pitch);
+  in.att.pitch = in.att.roll = 0;
+}
+
 static void test_joints() {
-  // SIT's legs as joint angles, the pan driven: reached on the key's tick,
-  // tail and tilt left to IDLE (STANCE: STAND's 0).
+  // The original's SIT's legs as joint angles (its hind shoulders -90, past their -80 limit), the pan
+  // driven: reached on the key's tick, tail and tilt left to IDLE (STANCE: STAND's 0).
   stance();
   Pose j;
   j.flags = 0x0F;
   for (int l = 0; l < 4; l++)
     j.sh[l] = posture_angle(POSTURE_SIT, (uint8_t)(3 + l)) / 16.0, j.kn[l] = posture_angle(POSTURE_SIT, (uint8_t)(7 + l)) / 16.0;
+  j.sh[LEG_RB] = j.sh[LEG_LB] = -90;
   j.head[0] = 25;
   feet((uint16_t)(b.tick + 30), j);
   tick(30);
@@ -787,7 +817,7 @@ static void test_joints() {
     sit = sit && b.arb.out[k] == joint_clamp(joint_id(k), posture_angle(POSTURE_SIT, k));
   CHECK(sit && b.arb.out[0] == 25 * 16 && b.arb.out[2] == 0 && b.arb.owner[0] == OWN_STREAM &&
         b.arb.owner[2] == OWN_IDLE);
-  // SIT asks the back shoulders for -90, below their -80 limit: TELEMETRY
+  // The back shoulders asked for -90, below their -80 limit: TELEMETRY
   // limited says so (RB, LB).
   CHECK((tlog.back().limited & 0xF) == (KILO_LIMITED_FLAGS_RB | KILO_LIMITED_FLAGS_LB));
   // The last key reached with joint-angle legs: held, never settled or ended.
@@ -1263,6 +1293,7 @@ int main() {
   test_settle_plane();
   test_end();
   test_sparse();
+  test_the_reference_starts_at_the_first_key();
   test_joints();
   test_travel();
   test_shares();

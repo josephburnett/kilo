@@ -1,8 +1,6 @@
-// The trick model, the compiled-in library, the keys a trick becomes and the
-// player streaming them to a scripted body (tricks/player.h). The library's
-// CRC, trick_id and duration are checked against what Python computed
-// (kLibraryCheck, from gen_library.py); the guard cases follow
-// mind/tests (kilo.tricks.model).
+// The trick model, the keys a trick becomes and the player streaming them to a scripted body
+// (tricks/player.h), with the engine's moves (every move is one); the guard cases follow mind/tests
+// (kilo.tricks.model).
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -11,9 +9,10 @@
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "engine/pee.h"
+#include "engine/posture.h"
 #include "engine/pop.h"
 #include "engine/rear.h"
-#include "tricks/library.h"
+#include "tests/moves.h"
 #include "tricks/player.h"
 
 using namespace kilo;
@@ -33,32 +32,20 @@ uint32_t key_ticks(const Trick& t, uint8_t speed, std::vector<TrickKey>* out = n
   return last;
 }
 
-void test_library_matches_python() {
-  // the 13 first-version tricks less those the engine plays now (engine/skill.h) and the random mode's (the
-  // stretch, the pee and, standing, the face wash are the engine's: engine/stretch.h, engine/pee.h, engine/paw.h;
-  // so is the rear-up, engine/rear.h)
-  CHECK(kLibrarySize == 12);
-  for (uint32_t i = 0; i < kLibrarySize; i++) {
-    const Trick& t = kLibrary[i];
-    const char* p = trick_problem(t);
-    CHECKF(p == nullptr, "%s: %s", t.name, p ? p : "");
-    CHECKF(trick_crc16(t) == kLibraryCheck[i].crc16, "%s crc %04x", t.name, trick_crc16(t));
-    CHECKF(trick_id_for(t) == kLibraryCheck[i].trick_id, "%s id %u", t.name, trick_id_for(t));
-    uint32_t ticks = 0;
-    CHECK(total_ticks(t, kSpeedUnity, &ticks) && ticks == kLibraryCheck[i].total_ticks);
-    for (uint8_t speed : {32, 64, 96}) {  // the keys end where the model's duration says
-      uint32_t want = 0;
-      total_ticks(t, speed, &want);
-      CHECKF(key_ticks(t, speed) == want, "%s at %u: %u vs %u", t.name, speed, key_ticks(t, speed), want);
+void test_engine_tricks_keep_their_time() {
+  // every move is the engine's (no recorded library since 2026-12-02): the keys of a few, made from SIT and
+  // STAND, end where the model's duration says, at any speed
+  for (const char* name : {"sniff", "check_around", "hi", "scratch"})
+    for (uint8_t at : {KILO_POSTURE_SIT, KILO_POSTURE_STAND}) {
+      const Trick& t = test::skill(name, at);
+      const char* p = trick_problem(t);
+      CHECKF(p == nullptr && t.end_posture == at, "%s: %s", name, p ? p : "");
+      for (uint8_t speed : {32, 64, 96}) {
+        uint32_t want = 0;
+        total_ticks(t, speed, &want);
+        CHECKF(key_ticks(t, speed) == want, "%s at %u: %u vs %u", name, speed, key_ticks(t, speed), want);
+      }
     }
-  }
-  CHECK(find_trick("stand") == find_trick("up") && find_trick("up") != nullptr);
-  CHECK(find_trick("wsf") != nullptr && std::strcmp(find_trick("wsf")->name, "wash_face") == 0);
-  CHECK(find_trick("nope") == nullptr);
-  CHECK(find_trick("rear_up") == nullptr && find_trick("") == nullptr && find_trick("stand")->stop_ticks == 0);
-  CHECK(find_trick("stand")->n_guards == 0);
-  const Trick* s = find_trick("stretch");  // the expected attitude: the balance's reference in its keys
-  CHECK(s->exp_roll == 0 && s->exp_pitch == 15);
 }
 
 // Every leg set in frame 0 (the stream drives every leg), pan moving.
@@ -198,7 +185,7 @@ struct Rig : LinkListener {
 
 void test_plays_through_the_stream_to_done() {
   Rig r;
-  const Trick* hi = find_trick("wash_face");
+  const Trick* hi = &test::skill("sniff");
   uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
   r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
   r.run_ms(40);
@@ -243,37 +230,61 @@ void test_plays_through_the_stream_to_done() {
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr && r.body.mode == KILO_MODE_IDLE);
   uint32_t ms = r.player.result().elapsed_ms;
   CHECKF(ms + 40 >= total * 20 && ms <= total * 20 + 120, "elapsed %u ms for %u ticks", ms, total);
-  CHECK(r.log.has("trick wash_face: DONE after"));
+  CHECK(r.log.has("trick sniff: DONE after"));
   // again, mirrored and faster: legs L/R, pan negated, phases at 1.5x
   r.body.sent.clear();
   CHECK(r.player.start(*hi, true, 96) == 2);
   CHECK(r.player.start(*hi) == 0);  // still playing
   r.run_ms(500);  // (mirrored: a new prediction first)
   k = r.keys();
+  std::vector<TrickKey> fast;
+  key_ticks(*hi, 96, &fast);
   CHECKF(k.size() >= 2 && k[0].head[0] == -hi->frames[0].ang[0] * 16 && k[0].leg[0] == hi->frames[0].ang[4] * 16 &&
-        (uint16_t)(k[1].tick - k[0].tick) == phase_ticks(hi->frames[0].hold, 96), "%zu keys, head %d leg %d dt %u", k.size(), k.size() ? k[0].head[0] : 0, k.size() ? k[0].leg[0] : 0, k.size() > 1 ? (unsigned)(uint16_t)(k[1].tick - k[0].tick) : 0u);
+        (uint16_t)(k[1].tick - k[0].tick) == fast[1].at - fast[0].at, "%zu keys, head %d leg %d dt %u", k.size(), k.size() ? k[0].head[0] : 0, k.size() ? k[0].leg[0] : 0, k.size() > 1 ? (unsigned)(uint16_t)(k[1].tick - k[0].tick) : 0u);
   CHECK(r.run_until([&] { return !r.player.busy(); }, 6000) && r.player.result().reason == tricks::kDone);
 }
 
 void test_stop_and_endings() {
-  // stop(): the end posture over the trick's stop_ticks, then STOPPED once the body has left the stream
+  // stop(): one last key, the end posture's joints with the model's attitude there, stop_ticks on; once the
+  // body is there the end posture latched (no move: it is there), then STOPPED once it has left the stream
   Rig r;
   static engine::Rear rear;  // a trick with a slow stop to SIT (the engine's rear-up; in its look: no landing)
   CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
   const Trick* ru = &rear.trick();
+  uint8_t stand[4] = {0, KILO_POSTURE_STAND, 0, 0};  // where he starts (the hold's first segment from it)
+  r.link.set_goal(KILO_MSG_SET_POSTURE, stand, sizeof stand);
+  r.run_ms(40);
   r.player.start(*ru);
   r.run_ms(300);
   CHECK(r.player.playing());
+  size_t before = r.keys().size();
+  uint16_t at = r.body.tick;
   r.player.stop();
-  r.run_ms(100);
+  r.run_ms(40);
+  std::vector<kilo_pose_t> k = r.keys();
+  // the keys the body had queued and not reached: sent again for their ticks as where it is now (boot 22:
+  // a stop in the last 60 ms before a step still played it), then the way back
+  CHECK(k.size() >= before + 2 && r.player.busy() && r.log.has("queued on the body replaced by where it is"));
+  for (size_t i = before; i + 1 < k.size(); i++)
+    CHECK(std::memcmp(k[i].leg, k[before].leg, sizeof k[i].leg) == 0 && (int16_t)(k[i].tick - at) > 0);
+  const kilo_pose_t& last = k.back();
+  engine::Joints sit;
+  planner::real sp = 0, sr = 0;
+  CHECK(engine::posture_joints(KILO_POSTURE_SIT, &sit) && engine::posture_attitude(KILO_POSTURE_SIT, &sp, &sr));
+  CHECKF(last.leg[0] == (int16_t)(sit.a[3] * 16) && last.leg[1] == (int16_t)(sit.a[7] * 16) &&
+             last.pitch == (int16_t)planner::round_i(sp * 16) && last.roll == (int16_t)planner::round_i(sr * 16) &&
+             (last.flags & KILO_POSE_FLAGS_EASE) && (int16_t)(last.tick - at) >= (int)ru->stop_ticks - 2,
+         "the stop key: tick +%d, pitch %d", (int)(int16_t)(last.tick - at), last.pitch);
+  CHECK(r.log.has("trick rear_up: stopping: back to sit over"));
+  CHECK(r.run_until([&] { return !r.player.busy(); }, 3000));
   auto p = r.postures();
-  CHECK(!p.empty() && p.back().first == KILO_POSTURE_SIT && p.back().second == ru->stop_ticks);
+  CHECK(!p.empty() && p.back().first == KILO_POSTURE_SIT);
   CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kStopped);
   size_t n = r.keys().size();
   r.run_ms(200);
   CHECK(r.keys().size() == n);  // no key after the stop
   // a fall: FELL, no posture (the reflex holds the joints)
-  r.player.start(*find_trick("wash_face"));
+  r.player.start(test::skill("sniff"));
   r.run_ms(200);
   size_t np = r.postures().size();
   r.body.mode = KILO_MODE_FALLEN;
@@ -283,13 +294,13 @@ void test_stop_and_endings() {
         r.postures().size() == np);
   r.body.mode = KILO_MODE_IDLE;
   // someone else's posture ended the stream: PREEMPTED
-  r.player.start(*find_trick("wash_face"));
+  r.player.start(test::skill("sniff"));
   r.run_ms(200);
   r.body.event(KILO_EVENT_STREAM_STOPPED, 0);
   r.run_ms(40);
   CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kPreempted);
   // POSE refused: Failed with the reason
-  r.player.start(*find_trick("wash_face"));
+  r.player.start(test::skill("sniff"));
   r.run_ms(200);
   r.body.event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_LOW_BATT));
   r.run_ms(40);
@@ -299,7 +310,10 @@ void test_stop_and_endings() {
 void test_the_body_never_gets_there() {
   // the body's clock stops (no TELEMETRY): Failed kDoneMarginUs after the last key's tick
   Rig r;
-  const Trick* sit = find_trick("sit");  // 25 ticks
+  // one frame to SIT's joints over 25 ticks
+  static const Keyframe kToSit[] = {{25, 0, kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
+  static const Trick kSitMove = {"to_sit", "", 1, 0, 0, 0, 0xFF07, 0, KILO_POSTURE_SIT, 0, 0, kToSit, 0};
+  const Trick* sit = &kSitMove;
   r.player.start(*sit);
   r.run_ms(60);
   CHECK(r.player.playing());
@@ -424,11 +438,50 @@ void test_every_move_is_watched() {
            "reason %d guard %s", (int)res.reason, res.guard ? res.guard : "-");
     CHECK(r.log.has("trick pee_sit: OFF BALANCE at ") && r.log.has(": stopping"));
     auto ps = r.postures();
-    CHECK(!ps.empty() && ps.back().first == KILO_POSTURE_SIT && ps.back().second == pee.trick().stop_ticks);
+    CHECK(!ps.empty() && ps.back().first == KILO_POSTURE_SIT && r.log.has("trick pee_sit: stopping: back to sit"));
   }
 }
 
 }  // namespace
+
+// The mind uses the error stream (tricks/player.h adapt): a body pushed 7 degrees off the model's roll (more
+// than three quarters of the 8-degree band, less than the band) while a move plays: the move holds (no new key, the body
+// keeps the last pose), the push goes, the error settles and it goes on, every key after that much later,
+// DONE in the end; the log and the result say so. Pushed for longer than kAdaptMaxUs: it goes on anyway.
+// Beyond the band the watch still stops it (test_every_move_is_watched).
+void test_the_error_stream_adapts_the_move() {
+  const Trick& t = test::skill("sniff");
+  uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
+  for (int longer = 0; longer < 2; longer++) {
+    Rig r;
+    r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
+    r.run_ms(40);
+    uint32_t total = 0;
+    CHECK(total_ticks(t, kSpeedUnity, &total));
+    CHECK(r.player.start(t) != 0);
+    CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
+    r.run_ms(600);
+    uint64_t pushed_at = r.body.clock.t;
+    r.body.roll = (int16_t)(7 * 16);  // a hand on his side
+    CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: holding at "); }, 400));
+    r.run_ms(100);
+    size_t n = r.keys().size();
+    r.run_ms(longer ? 1300 : 500);
+    if (!longer) CHECK(r.keys().size() == n);  // held: nothing new goes out
+    r.body.roll = 0;
+    CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: "); }, 800));
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
+    const PlayResult& res = r.player.result();
+    CHECKF(res.state == PlayState::Done && res.reason == tricks::kDone && res.adapted >= 1 && (longer || res.adapted == 1) && !res.off_balance,
+           "reason %d adapted %u", (int)res.reason, (unsigned)res.adapted);
+    CHECK(r.log.has(longer ? "ADAPT: not settled after 1000 ms" : "ADAPT: settled after"));
+    CHECK(longer || r.log.has("; adapted 1 time ("));
+    // the whole move: its own length and the hold, later than it would have ended
+    CHECKF(res.elapsed_ms > total * 20 + 300, "elapsed %u ms, the move %u ms", (unsigned)res.elapsed_ms,
+           (unsigned)(total * 20));
+    (void)pushed_at;
+  }
+}
 
 // kilo.tricks.model.GuardWatch's cases (TELEMETRY: pitch nose down +, a16)
 const tricks::Keyframe kGuardFrames[] = {
@@ -615,7 +668,7 @@ void test_path_watch() {
 
 int main() {
   test_path_watch();
-  test_library_matches_python();
+  test_engine_tricks_keep_their_time();
   test_gates();
   test_timing();
   test_plays_through_the_stream_to_done();
@@ -624,5 +677,6 @@ int main() {
   test_guard_watch();
   test_guard_watch_push_roll();
   test_every_move_is_watched();
+  test_the_error_stream_adapts_the_move();
   return report("tricks");
 }

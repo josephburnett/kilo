@@ -1,5 +1,137 @@
 # One movement engine
 
+## How every move goes now: one path (2026-12-02)
+
+Every move Kilo makes, from a sit to a walk to a trick, goes the same way.
+There is no second way: no recorded tricks, no build switch that turns the
+engine off, no posture change the mind asks the board for without saying
+what the body should do. In words, top to bottom:
+
+1. **Intent.** Something asks for a state or a move: a remote key, the
+   behaviour tree, the random mode, the distance guard, the laptop
+   (`kilo posture`, `kilo trick`). Stand, sit and rest are *intents*
+   ("be standing"), whoever asks (`kernel/mind/intent/intent.h`,
+   docs/intent.md).
+2. **Engine goal.** The mind's movement engine (`kernel/mind/engine/`)
+   turns it into a goal and makes the move from the one body model
+   (`protocol/spec.toml [model]`) each time it is asked: a posture move,
+   a walk, one of the original firmware's tricks, the paw wash, the
+   stretch, the pee, the rear-up, the get-up. Nothing is played from a
+   recording.
+3. **Predicted poses.** Before the first key goes out, the predictor
+   (`engine/predict.h`) follows the whole move on the model and says, for
+   each pose, what the tilt sensor should read there, how far the
+   model's doubt about the centre of mass could take it, and what each
+   leg servo must hold. A move the model says tips him over, or that asks
+   a servo to hold more than it can for longer than it can, is refused
+   before anything moves (the log says why).
+4. **The board.** The mind streams the poses (`POSE`), each with the time
+   to reach it and the predicted attitude. The board (the NyBoard) moves
+   to each pose by itself, corrects its own balance against that
+   predicted attitude, and holds the last pose if the stream stops.
+5. **Error stream.** Every TELEMETRY (25 to 50 a second) the board reports
+   the attitude it measured and the reference it holds to: the pose's
+   predicted attitude in a stream, and the model's attitude for the
+   posture whenever it holds one (the table `[[postures]]` in the spec),
+   balance on or off. Measured minus reference is the error against the
+   model, always.
+6. **The mind uses it.** The player (`kernel/mind/tricks/player.h`)
+   compares every reading with the predicted path:
+   - error past three quarters of the band (the band is 8 degrees plus the
+     model's doubt there) for 0.2 s: the move **holds** (no new
+     pose goes out, the board keeps the one it has) until the error
+     settles back within a third of the band, or one second, then goes
+     on, everything after that much later ("ADAPT" in the log; counted
+     as `adapted=` in the session's `tricks:` line and in the flight
+     recorder's `watch` mark);
+   - error past the band for 0.2 s: **OFF BALANCE**, the move stops and
+     streams its way back to the posture it started from, the end pose
+     again with the model's attitude for it;
+   - walking, the step clock does the same in its own way: a foot waits
+     to lift while the body is more than 5 degrees off the plan, and a
+     swinging foot comes down early when he tips toward it.
+
+### What boot 22 found in this path, and the fixes (2026-12-02)
+
+- **The board's reference started at level** with every stream: from
+  sitting (26 degrees nose up) its correction ran to its 15-degree cap and
+  every stand-up ran ahead of the model. A stream's reference now starts
+  where he is, the model's attitude for the posture the board held (a
+  get-up from the fall reflex: the first key's), then follows the keys.
+- **A stop played the step already queued** on the board (the rear-up went
+  on to 43 degrees nose up after its roll guard fired). A stop or a landing
+  now sends every queued key again as the pose the body is at now, so the
+  body holds there until the way back begins.
+- **A second B6 stopped the engine's stand-up** and the board's own STAND
+  took him up. A posture key whose engine move is already on its way now
+  changes nothing (`posture: already on its way there`).
+- **The heading hold's gyro offset** was seeded from one reading taken while
+  the board was being flashed and then refused every true still reading;
+  the first trot turned 26 degrees left. The offset is now seeded only from
+  25 still readings in a row with the board running normally, and 50 still
+  readings in a row that agree with each other replace a bad one.
+- **The random mode startled at his own head going down**: the distance
+  sensor saw the floor. The mind knows where the head points (a trick's
+  keys, a look, the posture's own tilt) and the model where the floor is:
+  a reading from there on is the floor, for the percepts as for the guard.
+- **butt_up asked the left front leg past its servo's travel**: the
+  original's rows are clamped to what each joint reaches when the trick is
+  made, logged once a trick.
+- **Turning right in place ran 8-10 degrees a second against 33 turning
+  left.** Not fixed: the engine's in-place turn strides are equal left and
+  right, and the heading hold's trim is not applied to them; the difference
+  looks like the robot's own left drift (the walk's learned trim -0.23)
+  adding to a left turn and taking from a right one. Applying the trim to
+  turns would be a guess until a floor run with the gyro logged shows it.
+
+### The board's own states
+
+A few things the board does by itself. The mind never moves the legs
+outside the path above; these are the board's, listed with why:
+
+| State | When | Reference it reports |
+|---|---|---|
+| The fall reflex's hold | he fell (75 degrees for 120 ms): it holds the pose, lays him down, goes limp | 0: he is down, the model has no prediction for lying |
+| LIMP | the remote's A7 after he lies still, light sleep, a get-up that failed | 0: nothing is held |
+| Waking from LIMP into REST | a key after LIMP: the servos come back on in REST before any move (a stream is refused in LIMP) | REST's model attitude |
+| A posture from UNKNOWN | stand, sit or rest asked while the state estimate cannot say where he is (the mind does not know the joints to plan from) | that posture's model attitude |
+| CALIB | the remote's C5: every joint at its zero, for the owner's calibration | CALIB's model attitude |
+| STANCE | the board's IK stand: before and after a walk and the self-measurement, and the random mode's standing poses (`SET_BODY_POSE` on top) | STANCE's model attitude plus the body pose asked |
+| The link watchdog | the Pi went quiet: stop at 0.5 s, REST at 1.5 s, LIMP 10 s later | REST's model attitude, then 0 |
+| REST before a reboot or kernel update | the laptop asked for one: the mind is about to go away | REST's model attitude |
+
+### The servo load of every move
+
+The predictor's follow of a move also gives, at every sample, what each
+leg servo holds (`engine/rest.h` `worst_load`: his weight shared among
+what touches the floor, times each foot's distance from the joint). The
+player logs the most and how long it is past `[model.servo] hold_kgcm`
+(0.9 kg cm, an estimate) at the start of every move:
+
+`trick sniff: servo load: at most 0.42 kg cm (the rf knee, frame 7); past 0.90 for 0.00 s`
+
+Past it, a warning. Past it for longer than `hold_over_s` (1.0 s, fitted
+to the rear-ups of boots 20 and 21: a servo gives way after that), the
+move is refused. Every move played on the floor in boots 19 to 22 is far
+under it (postures 0.26 to 0.44, stretch 0.53, pee 0.54, paw wash 0.44,
+the original's dig and butt-up 0.50 and 0.40); the rear-up peaks at 1.06
+for 0.45 s and is checked by its own tighter limits instead
+(`engine/rear.h`). Refused today by this rule: three of the original's
+tricks that never played on Kilo, boxing (1.06 kg cm for 1.4 s), high five
+(1.04 for 1.6 s) and hands up (1.10 for 2.1 s). The walk is warn-only (it
+was walked on the floor in every boot): at each start the walker logs the
+load of its stance (`walk walk: servo load standing 0.27 kg cm ...`; the
+crawl's lower stance 0.32); the steps on three feet are not summed yet.
+
+### Where the history is
+
+The sections below record how the engine was built, step by step, as
+written at the time. Where they speak of a recorded trick library, the
+`KILO_INTENT` switch or the body's own posture changes from the mind, those
+are gone (2026-12-02, this section).
+
+## How it was built
+
 Written 2026-11-22 as a design; **steps 1 and 2 are built** (step 1 the
 same day, step 2 on 2026-11-23: "What exists now" just below), **step 3**
 (postures as goals, 2026-11-23, used by the intents), **step 4 in part**
@@ -41,7 +173,7 @@ it, the walks on the virtual body).
   moves as poses the fall reflex hands the legs over to.
 - **The mind** sends the walk's and the self-measurement's feet as before
   (whole millimetres), 3 ticks (60 ms) ahead instead of 5 (results §1).
-  The trick player (`kernel/mind/tricks/player.h`) turns each library
+  The trick player (`kernel/mind/tricks/player.h`) turns each
   trick into poses: mirror and speed applied in the mind, the end posture
   sent when the body's tick reaches the last pose, the guards as before.
   While a trick plays it holds other posture requests back until the end
@@ -186,10 +318,8 @@ it, the walks on the virtual body).
 - **Who uses it**: the intents (`kernel/mind/intent/`, docs/intent.md),
   which play the engine's move for every step between standing, sitting
   and resting; the Python-planned moves (`kilo.intent.moves` and its JSON)
-  are deleted. The intents are still behind the `KILO_INTENT=1` switch
-  (their first floor try, docs/intent.md, has not been done): **without
-  the switch B6 and A7 change posture as before**, the board turning
-  every joint at once.
+  are deleted. (They were behind a build switch until 2026-12-02; since
+  then they are the only way.)
 - **Judged in simulation** (`mind/tests/test_engine_postures.py`; results,
   "Step 3"): standing to sitting and back stay as they were (all at
   once, 0.5 s, 34 mm inside). Lying down goes front legs first, then the
@@ -200,7 +330,7 @@ it, the walks on the virtual body).
   servos' lag and the legs' give, in the fit and at every corner of what
   the recordings allow: no fall, no stop, no servo over its limit, and he
   ends where the state estimate reads the posture asked for.
-- **What the owner should see** (with `KILO_INTENT=1`, not yet tried):
+- **What the owner should see** (tried on the floor in boots 19 to 22):
   lying down (A7), the front folds first and then the rear, about 1.2 s in
   all instead of 0.5 s; getting up (B6), the rear rises first (the nose
   dips for a moment, like a cat's stretch), then the front; from sitting
@@ -235,8 +365,8 @@ it, the walks on the virtual body).
   the fit or at any of the 19 corners of what the recordings allow.
 - **Where it plays**: the random mode's face wash when he stands (A5, then
   A5 again for a trick: the trick drawn is the face wash one time in five).
-  Sitting, the face wash is the library's as before. The library's standing
-  face wash (it sat down first) is deleted.
+  Sitting, since 2026-12-02 he stands up for it first and sits back down
+  after (`PawGoal.from`); the recorded face washes are deleted.
 - **What the owner should see** (not yet tried): standing in the random
   mode, now and then he leans back and a little to one side, lifts a front
   paw up beside his face, dips his head to it and wipes a few times, then
@@ -254,10 +384,10 @@ it, the walks on the virtual body).
   he goes straight into the stretch and straight back to sitting, instead
   of standing up first and sitting down after. Judged on the laptop
   (`mind/tests/test_engine_tricks.py`; results, "Step 4"): as far inside
-  his feet as the library stretch it replaces (34.4 mm), the head further
-  from the front legs (30.3 mm; the library's 27.6, the rule 10), no fall,
-  stop or overload in the dynamics. The library's `alive_stretch_sit` and
-  `_stand` are deleted.
+  his feet as the recorded stretch it replaced (34.4 mm), the head further
+  from the front legs (30.3 mm; the recorded one's 27.6, the rule 10), no
+  fall, stop or overload in the dynamics. The recorded stretches are
+  deleted.
 - **What the owner should see** (not yet tried): the stretch looks as
   before, a degree less deep (the model's leg stops at 95 % of its length,
   the original's at 97 %); from sitting he no longer stands up first: the
@@ -289,11 +419,10 @@ it, the walks on the virtual body).
   and then he stands (if sitting), shifts forward and leans to one side,
   lifts the other hind leg up beside his belly, looks back at it with his
   tail up and twitching, then puts it down (and sits again).
-- **Not built in step 4**: the random mode's own sitting and standing
-  variants of the sniff, check_around and the sitting face wash
-  (`kilo.tricks.alive_set`) stay the library's keyframes, played as poses
-  and watched like every move (below). The original firmware's other
-  tricks are the engine's since 2026-12-02 (below).
+- **Since 2026-12-02** the random mode's sniff and check around are the
+  original's tricks as the engine makes them (below), from the posture he
+  holds and back to it; its face wash is the paw wash, from sitting too.
+  Nothing it plays is recorded.
 
 ## What exists now (the original firmware's tricks, 2026-12-02)
 
@@ -312,9 +441,9 @@ it, the walks on the virtual body).
   the laptop (`kilo trick NAME --host IP`); seven are today (angry, boxing,
   push-ups, hands up, handstand, hug, play dead). Rows 2 and 3 of the remote
   play six of the others; the random mode draws from the rest.
-- **The library's copies of the same tricks are deleted** (hi, scratch,
-  push-ups, check_around, sniff, butt_up). The library keeps the postures,
-  the original's pee and face wash and the random mode's own variants.
+- **The recorded copies of the same tricks are deleted** (hi, scratch,
+  push-ups, check_around, sniff, butt_up); since the same day the rest of
+  the recorded library is gone too (the top of this page).
 - **The B2 meow is gone** (the speaker is not wired): B2 is the kick.
 
 ## What exists now (the rear-up and the servo load, 2026-12-02)
@@ -750,7 +879,7 @@ Deleted outright once its step lands (git keeps it):
   `engine/walker.*`; `kernel/mind/intent/intent.*`, `intent.gen.*`,
   `gen_intent.py`, `table.h` (the posture graph and its moves;
   `estimate.*` moves to the observer); `kernel/mind/tricks/{player,library,library.gen}.*`,
-  `gen_library.py`; the righting moves in `intent/`.
+  `gen_library.py` (all deleted by 2026-12-02); the righting moves in `intent/`.
 - Mind, Python references: `mind/kilo/planner/{patterns,plan,walker}.py`
   (**done in step 2**, with their tests and the walk simulations
   `walksim.py`, `stridesim.py`, `stopsim.py`),
@@ -807,12 +936,11 @@ what it replaces.
 3. **Postures as goals (built 2026-11-23, not yet tried on the floor).**
    Stand, sit, rest from the state he is in, the move made from the model
    each time at a tempo; the intents' Python-planned moves are gone (the
-   intents' graph stays for the fallen states). Floor try (a `KILO_INTENT=1`
-   build, docs/intent.md "First floor try"): B6, A7, the random mode's
-   sitting and lying down, from odd starts.
+   intents' graph stays for the fallen states). Tried on the floor in boots
+   19 to 22 (docs/intent-results.md); the only way since 2026-12-02.
 4. **Tricks as goals (begun 2026-11-23: the paw lift on three feet and the
    face wash, standing; the stretch; 2026-12-02 the pee).** The kept tricks (item 11) rewritten as tasks with
-   a tempo; the keyframe library goes. Floor try: A5 twice, A1 (rear up as
+   a tempo; the keyframe library went (2026-12-02). Floor try: A5 twice, A1 (rear up as
    "nose up to N degrees").
 5. **Closed-loop getting up (begun 2026-12-01: the pop, `engine/pop.h`).**
    The old firmware's rc made from the model each try: a throw over one

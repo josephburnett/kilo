@@ -96,9 +96,11 @@ class BodyClock {
 };
 
 // POSE for one solved tick: four feet (quarter mm), the head left to
-// IDLE; pitch and roll kept inside the field's range (the body refuses a
-// POSE beyond it: BAD_ARG ends the walk).
-void pack_pose(uint8_t epoch, const TickPlan& tp, kilo_pose_t* out);
+// IDLE; the attitude the model predicts TELEMETRY reads (the plan's, on the
+// sensor's level reading m.imu_*_deg, as every move's key carries), kept
+// inside the field's range (the body refuses a POSE beyond it: BAD_ARG ends
+// the walk).
+void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_t* out);
 
 struct WalkGoal {
   const Gait* gait = &default_gait();

@@ -17,10 +17,10 @@
 #      its body.bin at start (a good flash, the same build, a failed one not retried), kilo card
 #      --status reads body-result.txt, and kilo card --fetch the flight recorder's saved files.
 
-#   5. P3: the generated trick and personality tables and the perception and behaviour golden
+#   5. P3: the generated personality table and the perception and behaviour golden
 #      vectors up to date with the Python reference in mind/kilo (their unit tests run in 1.); IR keys, the
 #      behaviour runner and perception against the virtual body (vbody.core --control).
-#   6. Intents (docs/intent.md): the generated tables and vectors up to date; kilo-mind-host --intent
+#   6. Intents (docs/intent.md): the generated tables and vectors up to date; kilo-mind-host
 #      against the virtual body: B6 from LIMP and A7 are the model's moves, a fall onto his side is
 #      seen by the state estimate and waited out (the body's fall reflex), then he stands.
 #
@@ -696,9 +696,8 @@ expect "$CR/write2.txt" "removed body-result.txt \(it said: failed" "kilo card a
 echo "   card route: flashed at start, the same build left alone, a failure recorded and not retried"
 
 # ---- P3 (docs/fast-boot.md): tricks, perception, behaviour, remote and the Mind ----------------
-echo "== P3: generated tables up to date (tricks, personality)"
-"$PYTHON" "$REPO/kernel/mind/tricks/gen_library.py" --check  # (each generator imports this checkout's mind/)
-"$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check
+echo "== P3: generated tables up to date (personality, intents)"
+"$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
 "$PYTHON" "$REPO/kernel/mind/intent/gen_intent.py" --check
 echo "== P3: golden vectors up to date with the Python reference (perception, behaviour, measure, intent)"
 for v in perception behaviour measure intent; do
@@ -1016,7 +1015,7 @@ F="127.0.0.1:$FPORT"
 # The card is scanned about 2 s into the boot: wait for its listing, not a fixed time.
 for _ in $(seq 1 40); do grep -q "runs of earlier boots listed" "$OUT/host_flight2.log" && break; sleep 0.25; done
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight2_runs.txt"
-expect "$OUT/flight2_runs.txt" "1 from earlier boots" "the next boot lists the first boot's run"
+expect "$OUT/flight2_runs.txt" "2 from earlier boots" "the next boot lists the first boot's runs (the trick, then the REST the laptop's hold ends with: the engine's move)"
 expect "$OUT/flight2_runs.txt" "^b1:1 .*trick +rear_up .*card +STOPPED" "the first boot's trick, on the card"
 KPY -m kilo.cli log --host "$F" --previous > "$OUT/flight2_prev.txt"
 head -3 "$OUT/flight2_prev.txt"
@@ -1029,9 +1028,9 @@ trap - EXIT
 KPY -m kilo.cli card "$REC/card" --force-dir --force --status --lines 1000 > "$OUT/card_status.txt" 2> /dev/null
 expect "$OUT/card_status.txt" "boot 1: [0-9]+ block files, [0-9.]+ MB, a saved log" "kilo card --status: boot 1's files"
 expect "$OUT/card_status.txt" "the last [0-9]+ lines of boot 2's saved log" "kilo card --status: the newest saved log"
-expect "$OUT/card_status.txt" "card: 1 runs of earlier boots listed" "kilo card --status: the saved log's tail"
+expect "$OUT/card_status.txt" "card: 2 runs of earlier boots listed" "kilo card --status: the saved log's tail"
 KPY -m kilo.cli card "$REC/card" --force-dir --force --fetch --out "$REC/cardfetch" 2> /dev/null | tee "$OUT/card_fetch.txt"
-expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 1 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
+expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 2 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
 CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
 expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
@@ -1061,9 +1060,9 @@ grep -E "remote C5|measure" "$OUT/host_measure.log" | sed 's/^/   /' | head -12
 expect "$OUT/host_measure.log" "remote C5 \(0x90, calibration posture\): standing, measuring \(about 2 minutes; any key stops it\)" "C5 twice started it"
 expect "$OUT/host_measure.log" "measure: done \([0-9]+ ticks, [0-9]+ s, 8 tips\)" "it ran to its end, every sweep tipped"
 expect "$OUT/measure_runs.txt" "self-measurement \(C5 twice\)" "kilo runs lists it"
-expect "$OUT/measure_fit.txt" "measure 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-measure-1\.krec" "fetched"
+expect "$OUT/measure_fit.txt" "measure [0-9]+: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-measure-[0-9]+\.krec" "fetched (the run after the engine's move up to STAND)"
 expect "$OUT/measure_fit.txt" "^com_x +mm" "the fit's table"
-"$PYTHON" - "$(ls "$MEAS"/run-*-measure-1.fit.json)" "$DCOM_X" <<'EOF'
+"$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.fit.json)" "$DCOM_X" <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1]))
 dx = float(sys.argv[2])
@@ -1099,10 +1098,10 @@ assert [(x["name"], x["address"], x["port"], x["build"]) for x in f] == [("kilo.
 print(f"   kilo find: {f[0]['name']} {f[0]['address']} port {f[0]['port']} build {f[0]['build']} ({f[0]['via']})")
 EOF
 
-echo "== intents: kilo-mind-host --intent against the virtual body (B6 from LIMP, A7, B6, a fall onto his left side, B6, righted)"
+echo "== intents: kilo-mind-host against the virtual body (B6 from LIMP, A7, B6, a fall onto his left side, B6, righted)"
 start_ctl_body "$OUT/vbody_intent.log"
 trap stop_body EXIT
-run_mind "$OUT/host_intent.log" --remote --intent --seed 3 --duration 34
+run_mind "$OUT/host_intent.log" --remote --seed 3 --duration 34
 sleep 2
 ctl ir 0x02                   # B6 from LIMP: REST first (a move is refused in LIMP), then the engine's move
 sleep 6
@@ -1119,7 +1118,7 @@ wait_mind "$OUT/host_intent.log"
 stop_body
 trap - EXIT
 grep -E " state: | intent: " "$OUT/host_intent.log"
-expect "$OUT/host_intent.log" "state estimate on; intents ON" "intents on"
+expect "$OUT/host_intent.log" "state estimate on; stand, sit and rest are the engine's moves" "intents, always"
 expect "$OUT/host_intent.log" "state: MOVING -> RESTING \(pitch \+0\.0 roll \+0\.0, asked none" "limp at the start reads RESTING"
 expect "$OUT/host_intent.log" "intent: be STANDING \(remote B6; he is RESTING\)" "B6 is an intent"
 expect "$OUT/host_intent.log" "intent: the servos are off: REST first" "REST before a move from LIMP"
@@ -1145,10 +1144,10 @@ echo "   intents: stood from LIMP and from REST by the model's moves, rested, a 
 echo "== righting: kilo-mind-host --righting against the virtual body (B1 standing; a fall onto his right side, B1, the get-up over his right side, caught, standing; again, left down: three tries, limp)"
 start_ctl_body "$OUT/vbody_righting.log"
 trap stop_body EXIT
-run_mind "$OUT/host_righting.log" --remote --righting --seed 3 --duration 44
+run_mind "$OUT/host_righting.log" --remote --righting --seed 3 --duration 48
 sleep 2
-ctl ir 0x02                   # B6: stand (the body's own change: no intents)
-sleep 2
+ctl ir 0x02                   # B6: be STANDING (from LIMP: REST first, then the engine's move up)
+sleep 6
 ctl ir 0x4A                   # B1 standing: refused
 sleep 1
 ctl att 0 -100                # he falls onto his right side: FELL; still: LYING (REST, then LIMP)
