@@ -93,6 +93,9 @@ void SerialLink::poll() {
       if (st != KILO_FRAME_NONE) handle(st, f, now);  // f points into rx_: handle it before the next push
     }
   }
+  // the clock again: handling the frames may have taken time and asked a command (stamped then); an older
+  // `now` would make its age negative, a huge unsigned one, and retry it at once (boot 23: SET_STREAM)
+  now = clock_.now_us();
   request_timer(now);
   housekeeping(now);
 }
