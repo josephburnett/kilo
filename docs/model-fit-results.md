@@ -45,6 +45,177 @@ kilo model score --fit com_x,sag        # ...find the numbers that predict the f
 (`mind/kilo/measure/score.py`; its test with a small piece of the
 recordings is `mind/tests/test_model_score.py`.)
 
+## 2026-12-03: boot 23, the first script-3 self-calibration, fitted; nothing applied
+
+Build 8760b01f (mind and body). C5 C5 twice, both runs to their end:
+`measure: done (5905 ticks, 118 s, 5 tips)` and `(5893 ticks, 118 s, 5
+tips)`, 7.82 to 7.33 V. Between the two the gyro turned about 164 degrees
+in a few seconds (peaks of 447 degrees a second) **[recording]**: he was
+picked up and turned round, so the second run is the "turned" run
+(self-measurement.md, "Turned round") and the floor's slope comes out on
+its own. Recordings (not in git): `~/kilo-logs/run-b23-41s-trick-2.krec`,
+`~/kilo-logs/run-b23-177s-trick-3.krec`, and the whole boot
+`rec-card-b23.krec`.
+
+**`kilo model fit` saw nothing, now fixed.** It said "no self-calibration
+run (C5 twice)" for both runs. The kernel records the self-measurement as a
+run of kind TRICK (`kernel/mind/record/recorder.cpp` `measure_begin`, so
+since 2026-11-21) that streams four feet a tick; since the original
+tricks became engine moves (1d45799, 2026-12-02) the model's segments
+(`kilo.measure.score.segments_of`) skipped every TRICK run unless asked
+for tricks, and as a trick it has no joint-angle keys either. So `kilo
+model fit` and `kilo model score` lost every self-measurement, boots 13 and
+15's too (`kilo measure fit` reads runs its own way and was not affected).
+A run with a `measure` MARK is now the measure segment whatever its kind.
+Tests: `mind/tests/test_model_score.py` (a stream of the recording's
+shape), and `kernel/host/test.sh` now reads the kernel's own recorded
+self-measurement (the virtual body's C5 C5) through the same segments and
+`calib.from_recordings`, so the two cannot drift apart again.
+
+Also changed: `kilo measure fit` compared the IMU offset, the legs' give
+and the twist with 0 ("not a number of the model"); since 2026-11-22 the
+model has them (`[model.correction]`), and its "today's model" in the
+held-out check now stands on them (`mind/kilo/measure/fit.py`
+`model_values`).
+
+### The numbers (`kilo measure fit`: the statics, the stairs, the tips)
+
+"Turned" is both runs fitted together with the second turned round
+(`kilo measure fit RUN1 --turned RUN2`), the floor's slope fitted apart.
++- is one standard deviation, as the fit says. "Boot 15" is the turned pair
+of 2026-11-22 (script 2), docs/self-measurement-results.md.
+
+| number | model now | run 1 | run 2 | turned | boot 15 | verdict |
+|---|---|---|---|---|---|---|
+| IMU pitch offset, nose down (deg) | 2.3 | 1.83 +- 0.10 | 2.49 +- 0.10 | **2.16 +- 0.06** | 2.39 +- 0.04 | the runs differ by the floor (below); together 0.14 under the model |
+| IMU roll offset, right side up (deg) | 0.5 | -0.30 +- 0.15 | -0.11 +- 0.16 | **-0.22 +- 0.09** | 0.29 +- 0.04 | **0.7 under the model, and 0.5 under boot 15** |
+| floor slope, nose down / left down (deg) | | | | -0.34 / -0.08 (+- 0.05) | -0.26 / +0.09 | small |
+| centre of mass ahead of the shoulders' middle (mm) | 4.4 | 9.2 +- 3.4 | 12.1 +- 4.8 | 11.7 +- 2.8 | 4.3 +- 1.2 | from the tips only, which were weak (below): not trusted |
+| centre of mass to the left (mm) | 0 | -3.3 +- 2.2 | -4.3 +- 3.4 | -4.0 +- 1.8 | -0.7 +- 0.6 | the same |
+| centre of mass height (`com_dz_mm` 3.4 in the model) | +0.6 above the axles | -40 (at limit) | -40 (at limit) | -40 (at limit) | at limit | **not measured** |
+| feet, front to back (mm) | 123 | 134 +- 6 | 132 +- 6 | **132.8 +- 4.0** | 132.3 +- 3.3 | 132-133 again (the tape: 133) |
+| feet, left to right (mm) | 70 | 69.6 +- 2.6 | 70.7 +- 2.8 | **69.4 +- 1.7** | 72.3 | matches |
+| legs' give, sag (deg per kg cm) | 4 | 8.2 +- 1.2 | 6.1 +- 0.7 | 5.9 +- 0.6 | 4.3 +- 0.4 | more than the model; the runs 1.5 +- apart |
+| twist: LF+RB longer than RF+LB (mm; `leg_dz_mm` 0.17 each way = 0.34) | 0.34 | -1.15 +- 0.23 | -0.60 +- 0.14 | **-0.71 +- 0.11** | 0.00 +- 0.08 | **the other way round from the model** |
+| servo dead time (ms) | 50 | 73 +- 13 | 76 +- 12 | 74 +- 9 | 75 +- 7 | as boot 15 |
+| servo time constant (ms) | 70 | 61 +- 16 | 61 +- 15 | 61 +- 11 | 50 +- 8 | matches |
+| tip delay | | at limit | at limit | at limit | | not measured |
+
+**The fit's own test fails, as on boot 15.** The held-out poses (16 over
+both runs, never used by the fit): the model as it is, given the fitted
+IMU offset, predicts them to **0.58** degrees rms; the fitted model to
+**0.86**. Run by run: 0.67 against 1.05, and 0.47 against 0.75. The
+fitted set explains the runs' own ticks (0.64 degrees rms against the
+routine's rigid prediction's 1.99) but does worse on poses it did not see:
+it is bending the model to the run, not finding Kilo.
+
+**The tips: 5 in each run, all real, all weak.** A tip is the measurement
+itself: a sweep slides the body over three feet until he tips onto the
+lifted foot, the routine sees the jump and ends the sweep. Run 1 tipped in
+the left front, right front, left back, left front leaning away and left
+back leaning toward sweeps; run 2 the same but the left front, and the
+right front leaning away tipped as its foot came up (already 3 degrees
+over while lifted: `how=up`, the sweep cut to 3 mm). The right back sweep
+never tipped in either run (a slow lean) and the left front leaning
+toward never did either. They did not hurt the data: no fall, the body
+caught each on the lifted foot, and the end of the run was normal. What
+hurt is how they fell: 1.0 to 3.5 of the 5 degrees a clean tip falls,
+under 60 % in 7 of the 9 crossings **[recording]**; lifting the left
+front foot leaned the body 1.5 to 1.9 degrees at once. **[inferred]** The
+lifted foot does not clear the floor by much, or the legs give under the
+three-foot load (the fit's sag of 6 to 8 says they give more than the
+model's 4). Weak tips put the crossings 6 to 13 mm ahead of the model's
+in the flat sweeps, which is all the centre of mass "11.7 mm ahead" rests
+on; boot 15's cleaner tips said 4.3, which is in the model.
+
+**The centre of gravity's height is still not measured.** `com_dz_mm` 3.4
+(2026-12-02, fitted to the righting pop, not measured) stays as it is:
+both runs run to the fit's stop (-40 mm), as every run has. The height is
+read from the sweeps leaning sideways against the flat ones; of the four
+leaning sweeps two tipped in run 1 and three in run 2 (one of them as the
+foot came up, which gives no crossing), 31 to 58 % of a clean tip, and the left front leaning
+toward its foot was a slow lean both times. It cannot be had from
+this routine until the lifted foot clears; the kitchen scale (`kilo model
+scale`) measures it in 10 minutes.
+
+**The twist disagrees with the walks.** The walks' replay put 0.34 mm
+into the model (2026-12-02: the left front and right back legs longer);
+the self-measurement's twist sweep (both runs, each significant) says 0.7
+mm the other way, and boot 15's said 0. **[inferred]** Either the walks'
+0.34 is the diagonal rocking the replay cannot otherwise make (that
+section said the dynamic part is larger than the static), or something
+changed on Kilo between boot 15 and 23; the roll offset moving 0.5 degrees
+in the same time (0.29 to -0.22, both turned pairs) points the same way.
+Neither is applied.
+
+### The legs' give and the sway (`kilo model fit`: the quick lifts, the head and the tail)
+
+| number | model | run 1 | run 2 | both | +- (both) | verdict |
+|---|---|---|---|---|---|---|
+| left front leg's give (times the others) | 1 | 0.20 (the search's floor) | 0.70 | 0.20 | 0.39 | weak: at the floor in two fits |
+| right front | 1 | 1.33 | 1.70 | 1.43 | 0.39 | within 2 +- |
+| right back | 1 | 2.50 | 2.50 | 2.50 | 0.47 | the one give both runs call different |
+| left back | 1 | 0.83 | 0.45 | 0.70 | 0.47 | within 2 +- |
+| sway side to side, Hz (0: none) | 0 | 7.0 | 6.5 | 7.5 | 0.8 | both runs |
+| ...its damping | 1 | 0.40 | 0.39 | 0.37 | 0.11 | both runs |
+| sway nose up and down, Hz | 0 | 11.0 | 11.0 | 8.4 | 2.0 | rough |
+| ...its damping | 1 | 0.75 | 0.90 | 0.70 | 0.15 | within 2 +- |
+| head: roll at +45 less at -45 (deg) | | +0.007 +- 0.006 | +0.010 +- 0.016 | +0.009 +- 0.007 | | not called: within its noise |
+| tail | | -0.074 +- 0.046 | -0.038 +- 0.016 | -0.056 +- 0.023 | | not called |
+
+The two runs agree with each other within their +- on every number. On
+the runs themselves the fitted numbers bring the roll from 1.30 to 0.87
+degrees rms (the pitch 0.57 to 0.63: worse). The head's and the tail's
+directions are too small to call (hundredths of a degree): `pan_sign` and
+the tail's `sign` stay unverified; the owner's eyes (self-measurement.md,
+"With you", 3) remain the way.
+
+### Replayed on everything else: neither fit carries over
+
+`kilo model score` over all of `~/kilo-logs` (now with the
+self-measurements in it again: boots 13, 15 and 23), the model as it is
+against each candidate. Pitch / roll rms, degrees:
+
+| | b23 self-measurement, run 1 / run 2 | b23 trot (unseen) | b22 trots | fit set (45 372 ticks) | held out (13 761) |
+|---|---|---|---|---|---|
+| **the model as it is** | 0.63 / 1.35, 0.51 / 1.24 | **0.50 / 0.91** | 0.64 / 1.11, 0.72 / 1.30, 1.41 / 1.44 | **0.70 / 1.22** | **0.79 / 1.13** |
+| `kilo model fit` (both): gives LF 0.2, RB 2.5, sway 7.5 Hz / 0.37, 8.4 Hz | 0.47 / 0.93, 0.79 / 0.85 | 0.66 / 1.10 | 0.85 / 1.55, 0.52 / 1.59, 0.93 / 1.31 | 0.83 / 1.23 | 0.90 / 1.39 |
+| ...only its two significant ones: RB 2.5, side sway 7.5 Hz / 0.37 | 0.57 / 0.94, 0.73 / 0.85 | 0.61 / 0.99 | 0.77 / 1.35, 0.62 / 1.61, 1.20 / 1.39 | 0.79 / 1.20 | 0.88 / 1.28 |
+| `kilo measure fit` (turned): sag 5.9, twist -0.71, IMU 2.17 / -0.23 | 0.60 / 0.83, 0.68 / 0.86 | 0.69 / 1.28 | 0.77 / 1.78, 0.60 / 1.44, 1.41 / 1.41 | 0.80 / 1.37 | 0.91 / 1.54 |
+
+Every candidate explains the self-measurement better and every walk and
+trot worse, the held-out ones most (the roll 1.13 to 1.28-1.54). The same
+happened with the sway and the per-leg give on 2026-12-02. **So nothing is
+applied**: the two runs agree with each other, but what they fit is not
+what the body does when it walks. `protocol/spec.toml` is unchanged.
+
+**[inferred] Why.** The self-measurement holds still poses and slow
+slides with quick 5 mm lifts; on those the legs' give and a ringing at
+6.5-7.5 Hz show. In a trot the feet are rarely all down long enough to
+ring, and the judge's rocking already makes the support change; adding a
+sway or a soft right back leg there adds motion he does not make. The
+model would need the give and the sway only where the body is still, or a
+judge whose contacts are springs, to use these numbers. That is a model
+change, not a number.
+
+### What the next floor run should include, and why
+
+1. **The kitchen scale for the centre of mass's height** (10 minutes,
+   `kilo model scale`): the routine has never measured it in five runs,
+   and `com_dz_mm` 3.4 is a fit to the righting pop. Nothing else settles
+   it.
+2. **C5 C5 turned round again, with the owner watching each lifted foot**
+   ("does it leave the floor?", self-measurement.md step 4): 7 of 9
+   crossings fell under 60 % of a clean tip; whether the foot clears or
+   the legs give decides whether the 11.7 mm centre of mass and the 6-8
+   sag mean anything. If the feet do not clear, the routine's lift (5 mm)
+   should grow before the next fit.
+3. **A phone's level on his back, both ways round** (2 minutes): the roll
+   offset moved 0.5 degrees since boot 15 (and the twist 0.7 mm); a level
+   says whether the frame or the sensor moved.
+4. **A trot, a walk and a crawl at their levels** on the same floor: the
+   numbers above are judged on walks, and boot 23 had one trot.
+
 ## 2026-12-02: boot 22, nothing to fit, no number changed
 
 - **No self-measurement**: C5 was not pressed on boot 22, so `kilo model

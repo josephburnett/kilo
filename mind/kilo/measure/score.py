@@ -204,10 +204,16 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
     from kilo.vbody.pose import key_of
     out = []
     for run in s.runs:
-        is_trick = run.kind == "trick"
+        lo, hi = flight.span_of(s, run)
+        begin = run.begin_us if run.begin_us is not None else lo
+        end = run.end_us if run.end_us is not None else hi
+        marks = [m for m in s.marks if begin <= m.t_us <= end]
+        # the self-measurement is recorded as a run of kind TRICK (kernel/mind/record/recorder.cpp
+        # measure_begin) but streams four feet a tick, as a walk does: its "measure" MARK says which it is
+        measuring = any(m.word == "measure" for m in marks)
+        is_trick = run.kind == "trick" and not measuring
         if is_trick and not tricks:
             continue
-        lo, hi = flight.span_of(s, run)
         feet: dict[int, Feet] = {}
         keys: dict[int, Any] = {}
         tel: dict[int, Any] = {}
@@ -255,14 +261,11 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
                 if t.mode == P.Mode.STREAM:
                     meas[i] = (t.pitch / A16, t.roll / A16)
             corr[i] = c
-        begin = run.begin_us if run.begin_us is not None else lo
-        end = run.end_us if run.end_us is not None else hi
-        marks = [m for m in s.marks if begin <= m.t_us <= end]
         if is_trick:
             name = next((m.fields.get("trick") for m in marks if m.word == "trick" and m.fields.get("trick")), "?")
             what = f"trick:{name}"
         else:
-            what = "measure" if any(m.word == "measure" for m in marks) else _patterns(marks)
+            what = "measure" if measuring else _patterns(marks)
         seg = Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, feet, meas, corr, keys=keys)
         seg.plan = _plan_of(seg)
         out.append(seg)

@@ -136,8 +136,10 @@ class Param:
 
 
 PARAMS = (
-    Param("imu_pitch", "deg", "IMU pitch offset (+ floor slope, + front/back legs)", 0.01, statics=False),
-    Param("imu_roll", "deg", "IMU roll offset (+ floor slope, + left/right legs)", 0.01, statics=False),
+    Param("imu_pitch", "deg", "IMU pitch offset (+ floor slope, + front/back legs)", 0.01, statics=False,
+          where="[model.correction] imu_pitch_deg"),
+    Param("imu_roll", "deg", "IMU roll offset (+ floor slope, + left/right legs)", 0.01, statics=False,
+          where="[model.correction] imu_roll_deg"),
     Param("com_x", "mm", "centre of mass, ahead of the shoulders' middle", 0.05, -40, 40,
           where="[model] stand_com_x_mm, *_mass", fine=3.0),
     Param("com_y", "mm", "centre of mass, to the left", 0.05, -20, 20, where="[model] *_mass (y)", fine=3.0),
@@ -149,8 +151,10 @@ PARAMS = (
           where="LEG_W_MM", fine=3.0),
     Param("x_scale", "mm/mm", "a foot's travel per mm of x commanded (against the legs' z)", 0.01, 0.5, 1.5,
           where="LEG_L1_MM, LEG_L2_MM (the IK)", fine=0.1),
-    Param("sag", "deg/kg cm", "leg servos' give under load", 0.05, ST.SAG_MIN, 20, lo_is_value=True),
-    Param("twist", "mm", "LF+RB legs longer than RF+LB (each pair by half)", 0.02, -6, 6),
+    Param("sag", "deg/kg cm", "leg servos' give under load", 0.05, ST.SAG_MIN, 20, lo_is_value=True,
+          where="[model.correction] sag_deg_per_kg_cm"),
+    Param("twist", "mm", "LF+RB legs longer than RF+LB (each pair by half)", 0.02, -6, 6,
+          where="[model.correction] leg_dz_mm"),
     Param("lag_ms", "ms", "servo dead time (with the IMU's own delay)", 0.5, 0, 300, statics=False,
           where="[model] servo_lag_ms", fine=15.0),
     Param("tau_ms", "ms", "servo time constant", 0.5, 2, 400, statics=False, where="[model] servo_tau_ms",
@@ -165,14 +169,16 @@ TIP_DEG = math.hypot(37, 70) / 16.0  # the model's tip onto a lifted foot (LIFT_
 
 
 def model_values(model: BodyModel | None = None) -> dict[str, float]:
-    """What the walks' model says today for each parameter (tip_ms: its
-    servo alone, a step's response half way; no pendulum)."""
+    """What the one model (protocol/spec.toml [model], its [model.correction] included) says today for each
+    parameter (tip_ms: its servo alone, a step's response half way; no pendulum). The twist is the
+    diagonal part of leg_dz_mm (LF - RF + RB - LB, halved: 0.34 for 0.17 each way)."""
     m = model or BodyModel()
     cx, cy, cz = m.com([0.0] * 4, [float(SC.HOME_Z)] * 4)
     tip = m.servo_lag_ms + m.servo_tau_ms * math.log(2.0)
-    return {"imu_pitch": 0.0, "imu_roll": 0.0, "com_x": cx, "com_y": cy, "com_z": cz, "length": m.length_mm,
-            "track": m.track_mm, "x_scale": 1.0, "sag": 0.0, "twist": 0.0,
-            "lag_ms": m.servo_lag_ms, "tau_ms": m.servo_tau_ms, "tip_ms": tip}
+    lf, rf, rb, lb = (float(v) for v in m.leg_dz_mm)
+    return {"imu_pitch": m.imu_pitch_deg, "imu_roll": m.imu_roll_deg, "com_x": cx, "com_y": cy, "com_z": cz,
+            "length": m.length_mm, "track": m.track_mm, "x_scale": 1.0, "sag": m.sag_deg_per_kg_cm,
+            "twist": 0.5 * (lf - rf + rb - lb), "lag_ms": m.servo_lag_ms, "tau_ms": m.servo_tau_ms, "tip_ms": tip}
 
 
 def body_of(v: dict[str, float], model: BodyModel) -> ST.Body:

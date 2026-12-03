@@ -1521,3 +1521,167 @@ ticks); the table above is the tricks' measure.
   hold started blind (walk-trial-results.md). Neither tipped him.
 - Still untried on the floor: the engine's pee, the walk's and the crawl's
   five levels, C5 C5, B1, the engine's paw wash.
+
+## Boot 23: every move checked against the model (2026-12-03, from the recordings)
+
+Build 8760b01f on the card (mind and body): one path for every move, the
+stand-up's reference from where he is (boot 22's fix), the get-up on the
+one model. What the owner did: B6 stand; C5 C5 twice (the first
+self-measurement of script 3, turned round in between: model-fit-results.md,
+"2026-12-03"); B6 and A7 four times; one trot (A4, B7 up to 201.6 mm/s,
+about 21 s); A7. Read with
+
+    python -m kilo.logs boot ~/kilo-logs/rec-card-b23.krec --card-log ~/kilo-logs/kilo-card-b23.log
+
+Times are the recording's (the card log's are 0.77 s behind).
+**[inferred]** marks a guess.
+
+### Every move, against the model
+
+| move | plays | worst nose up / roll off the model (deg), the watch's straight line | the same through the model's bend (this change) | ended |
+|---|---|---|---|---|
+| be_standing (from lying) | 4 | 2.3 / 5.7 (roll rms 1.6 to 2.0) | 2.1 / 2.4 (roll rms 0.3 to 0.9) | 4 DONE |
+| be_resting (lying down) | 4 | 1.5 / 5.9 (roll rms 1.8 to 2.0) | 1.7 / 1.5 (roll rms 0.3 to 0.5) | 4 DONE |
+| trot forward, 144 to 201.6 mm/s | 1 | 2.4 / 2.8 (rms 0.90 / 1.22) | the same (a walk) | stopped (B6) |
+| the self-measurement, twice | 2 | replay: 0.63 / 1.35 and 0.51 / 1.24 rms | | 2 DONE |
+| the body's own REST at boot | 1 | not modelled | | |
+
+The stand-up's nose error is 2.1 degrees at most (boot 22: 7.2, the board
+pushing toward a reference that started at level): that fix worked. The
+worst stand-up after the change (2.4 degrees of roll) is the first one,
+from the body's own REST at boot.
+
+### The roll "off the model" on every lie-down and stand-up was the watch's straight line [recording, the model followed on the laptop]
+
+Lying down (be_resting, two moves of 25 ticks): in the first move the
+left front knee (joint 12) is asked for -45 degrees and stops at -32.25,
+the end of its servo's travel with Kilo's calibration (the board's
+`JOINT_TRAVEL j12 -12.75` on every REST; `limited` set from then on).
+**The model has that cut**: its rest finder (engine/rest.h) takes every
+joint as the servos reach it, the predictor's pose included, and the
+predicted end of that move is roll -7.0, read -7.3. What the model also
+has, and the watch did not use: the knee reaches its stop only 83 % of the
+way through the move (from +30 to -45 degrees, stopping at -32.3), and
+until then he stands level on four feet; then the left back foot lifts and
+he rolls 7.5 degrees onto his right side in the last sixth
+(`stance.follow` on the laptop, and the predictor's own samples). The
+recording, lying down at 343.5 s: the roll -0.8, -0.7 ... +0.7 to 0.46 s,
+then -1.4, -3.9, -6.3, -7.3 by 0.66 s. The watch (and the boot check on
+the laptop) drew the attitude in a straight line between the two ends of
+the move, so it had him rolling from the start: 5 to 6 degrees off at
++0.5 s. Standing up is the same backwards: level again a fifth of the way
+into the last move, the straight line still half rolled at +0.9 s.
+
+So the model predicted what the body did, joint that cannot reach
+included; the comparison did not ask it. **Fixed** (`kernel/mind/engine/predict.h`):
+
+- the predictor keeps its path along each move and records the **knot**,
+  the point where the path is furthest from the straight line between the
+  move's ends, when 1 degree or more (how far along, the pitch and roll
+  there);
+- the mind's watch (`tricks/model.cpp` `GuardWatch::path_at`) draws its
+  line through the knot; the band's widening is now what the path departs
+  from that line (the code said "the straight line" and measured only a
+  path going beyond its ends, so a path that bends inside its range, as
+  this one, widened nothing: wide 0.0 on every lie-down);
+- the recorder writes the knots (`model knot=frame:thousandths:pitch:roll`),
+  engine-judge prints them, and `kilo.logs` (watch, boot) follows them; on
+  a recording from before (boots up to 23) it asks the predictor again for
+  the knots alone, from the posture nearest the first reading.
+
+Tests: `kernel/host/tests/test_tricks.cpp` (the knot of REST to STAND and
+back where boot 23 had it, the watch's line through it),
+`mind/tests/test_watch.py` (the same readings off by 5 degrees on the
+straight line, within 1 through the knot). Boot 23 re-checked: the roll's
+worst 0.8 to 1.5 lying down and 0.8 to 0.9 standing up (2.4 the first,
+from the body's own REST), rms 0.3; the nose up 1.6 to 2.1, rms 0.7 to 0.9
+(lying down a little worse than the straight line's 0.6: the pitch's knot
+is small and the servos' lag is not in the line).
+
+**Still straight: the board's reference.** The POSE keys carry only the
+frames' ends, and the board moves its balance reference in a straight
+line between them. In the stand-up's last move (the BALANCE flag on) the
+reference lagged the real roll by up to 2.5 degrees, and the board's
+correction rose to 1.2 degrees of roll and 1.4 of pitch against it (0.82
+to 0.98 s into the stand-up at 346.5 s; 1.4 to 1.6 degrees at most in
+every stand-up) **[recording]**: it pushed against the
+body doing what the model said. Small, and it ends with the move. Sending
+the knot to the board (an extra key on the same joint-space line) would
+change the move's ease; it is a design choice, not made here.
+
+### The trot [recording]
+
+A4 at 371.0 s: 144 mm/s (stride 27.4 mm, period 360 ms); B7 at 378.5 s:
+180 (41.4 mm, 440 ms, a 10-tick swing); B7 at 379.4 s: 201.6 (50.4 mm,
+480 ms, 11 ticks); three more B7, "already the fastest forward"; B6 at
+391.8 s. 1039 ticks sent, 0 skipped, 0 underruns, 0 holds, 0 catches; the
+board's correction at most 0.1 degrees.
+
+- **The heading**: the hold's own line "trot turned -1.1 deg, held 20 s,
+  then -0.16 deg/s; trim 0.03 learned 0.03 (model 0.04); gyro offset
+  -0.05", the offset known from the start (`offset_known=1`). The gyro over
+  the whole run: -3.0 degrees raw, -2.0 less the hold's offset, -4.2 less
+  the +0.06 degrees a second it read standing just before and after. The
+  resting readings moved between -0.06 and +0.07 degrees a second over the
+  boot, so the turn is 2 to 4 degrees right in 21 s, against boot 22's 26
+  degrees left in 7 s: the heading fix works. No ground truth (nobody
+  measured where he ended).
+- **The odometry**: "feet pushed 3558.8 mm in 21 s, x 1.00 (model) = went
+  3558.8 mm, 171.8 mm/s; at 3556.0 ahead, -25.4 left". The ground fraction
+  is still the model's 1.00, not measured; a tape on the floor would make
+  it a measurement.
+- **Against the model**: nose up -2.4 / roll 2.8 at most, rms 0.90 / 1.22
+  against the walk's level plan; the replay 0.50 / 0.91, the best trot
+  scored so far (boot 22's forward trot: 0.65 / 1.11).
+
+### Health, by the instruments [recording, card log]
+
+- **The boot flash**: d893a7e7 to 8760b01f, 217 pages, one attempt, 8.8 s,
+  verified, back with reset cause FLASHED.
+- **WATCHDOG at 2.4 and 13.0 s**: the card's mount (the loop waited 1.5 s)
+  and the USB scan (1.6 s) at boot, as on boots 19 to 22. Expected.
+- **3 line breaks**, all in the flash (2.4, 2.8 and 10.8 s: the flasher's
+  resets of the board).
+- **STATS_REQ no answer** (4 tries, 10.8 to 11.0 s): during the flash, the
+  board rebooting (its HELLO at 11.3 s). One episode; the boot check
+  counted its warning twice (the card log and the recording).
+- **SET_STREAM retry at 370.97 s**, at the trot's start, as at every walk's
+  start on boot 22: a plain bug, **fixed**. The link took its clock once
+  at the start of a pass, handed the frames to the mind (here the remote's
+  key, which started the trot and asked SET_STREAM, stamped with a later
+  clock reading), then ran the retry timer with the older time: the age
+  came out negative, as an unsigned number huge, and the retry went at
+  once. `kernel/mind/link/serial_link.cpp` `poll` reads the clock again
+  before its timers; test `test_link.cpp`
+  `test_a_command_asked_in_the_poll_is_not_retried_at_once`. Harmless
+  before (the board acks a repeated seq without running it twice).
+- **8 POSE_UNDERRUNs**: not at the start of the moves but at their end,
+  each one tick after the last key (the move's own hold) was reached, 3 ms
+  before the mind's SET_POSTURE that ends the stream (32 to 38 ms after
+  each self-measurement's end). 6 of the 8 posture moves and both
+  self-measurements; the other 2 had the posture in time. The board holds
+  the last key meanwhile: harmless, by design ("reaching its last key with
+  none queued, the body holds it").
+- **The Pi's loop**: 99 ms passes at 396.9 and 397.8 s, and passes under
+  800 a second at 39.8, 164.8, 299.8, 362.8 and 396.8 s: each a card save
+  of a run just ended (`card: write_max_us=98061
+  write_max_what=renaming_a_block_file`) **[inferred for all but the last,
+  whose save the log shows]**, while he stood. Not a fault while
+  still; a 99 ms pause in a walk would be (the board holds 2 keys). The
+  saves come after a run ends, so none fell in a move.
+- **The board's tick**: at most 9.2 ms of 20, 0 overruns, 0 poses dropped.
+- **Battery**: 7.53 V at the flash, 6.54 V at the lowest; "tired" (4 %)
+  at 392 s, after the trot.
+
+### What it means
+
+- The model predicted every move of the boot. The lie-down's and the
+  stand-up's roll was the watch's straight line, not the model; with the
+  knot the posture moves are within 1 to 2.4 degrees all the way.
+- The left front knee cannot reach REST's -45 degrees on Kilo's
+  calibration; the model knows, and REST lies 8 degrees onto his right side
+  because of it. Whether REST should ask for what the knee can reach is the
+  owner's question (the posture table is the original firmware's).
+- The trot held its heading to a few degrees.
+- Still untried on the floor: the engine's pee, the walk's and the crawl's
+  five levels, the engine's paw wash.

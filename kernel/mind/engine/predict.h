@@ -15,9 +15,15 @@
 // again in kCorners more models whose centre of mass sits kComUncertainMm off the nominal (left, right,
 // forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). Out of it:
 //   per frame, the TELEMETRY pitch and roll at the end of its move (the nominal model's);
+//   per frame, the move's knot: where the nominal path into the frame departs most from the straight line
+//   between the two frames' predictions, when that is kKnotDeg or more (how far along the move, and the
+//   TELEMETRY pitch and roll there). The watch goes through it. Why (boot 23, 2026-12-03): lying down, the
+//   left front knee reaches the end of its servo's travel (the j12 cut, in the model's pose) five sixths of
+//   the way through the first move, and only then does he roll 7 degrees onto his right; the model's path
+//   has that, the straight line between the frame ends had him rolling from the start: +5 to +6 degrees
+//   "off the model" on every lie-down and stand-up;
 //   per frame, how much wider the watch's band must be there: the most the corners' attitude (those that
-//   do not go over) or the nominal path between two frames departs from the straight line between the
-//   frames' predictions;
+//   do not go over) or the nominal path departs from the line the watch draws (through the knot);
 //   per frame, whether the nominal model has him on his four feet and nothing else (the board may
 //   correct there: its joint-space balance is made for four feet);
 //   the servo load (engine/rest.h worst_load, the nominal model): the most any leg servo carries along the
@@ -46,6 +52,7 @@ constexpr real kTipDeg = 10;         // a corner this far off the nominal: he go
 constexpr real kTipDropMm = 6;       // a topple this far at once is not a rock onto another foot (alive_set)
 constexpr real kWatchBandDeg = 8;    // the watch's band about the prediction (trickrec's tip-over threshold)
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
+constexpr real kKnotDeg = 1;         // a move's path this far off the straight line between its ends: a knot
 
 struct Prediction {
   uint8_t n = 0;                                 // frames predicted (0: none)
@@ -53,6 +60,12 @@ struct Prediction {
   int16_t roll[tricks::kMaxFrames] = {};         // TELEMETRY roll (right side up +), a16
   int16_t wide[tricks::kMaxFrames] = {};         // the band's widening along the move to frame f, a16
   bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, kBalanceMarginMm inside them
+  // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
+  // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll
+  // there (a16)
+  uint8_t knot_u[tricks::kMaxFrames] = {};
+  int16_t knot_pitch[tricks::kMaxFrames] = {};
+  int16_t knot_roll[tricks::kMaxFrames] = {};
   bool tips = false;                             // the model says he goes over: refuse it
   int tip_frame = -1;
   const char* why = nullptr;                     // tips: why, in words
@@ -105,8 +118,13 @@ class Predictor {
   Rest at_end_[kModels] = {};  // each model's rest at the loop's end frame
   Along along_[kModels];
   real a0p_ = 0, a0r_ = 0;   // the nominal's prediction at the move's start (TELEMETRY, deg)
-  real lo_p_ = 0, hi_p_ = 0, lo_r_ = 0, hi_r_ = 0;  // ...and its range along the move
+  // the nominal's path along the move under way (every stride_-th sample, at most kPathSamples): how far
+  // along, the TELEMETRY pitch and roll (deg); the knot and the widening are read from it at the move's end
+  static constexpr int kPathSamples = 64;
+  real path_u_[kPathSamples] = {}, path_p_[kPathSamples] = {}, path_r_[kPathSamples] = {};
+  int n_path_ = 0, stride_ = 1;
   real wide_ = 0;            // this move's widening so far
+  void knot(int f, bool back, real end_p, real end_r);  // the move into frame f is followed: its knot, its widening
   void add_load(int f, bool back);  // the move into frame f just followed: its load into p_
   char why_buf_[112] = {};
 };

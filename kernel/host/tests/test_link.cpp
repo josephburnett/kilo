@@ -413,6 +413,33 @@ void test_query_and_commands() {
   CHECK(!r.link.request(KILO_MSG_SET_STREAM, (const uint8_t*)&ss, 2));  // wrong length
 }
 
+// A command asked while the link hands a frame to the mind (the remote's key, an EVENT IR_KEY, starts a
+// trot, which asks SET_STREAM), with time passing in between: the retry timer must count from when it was
+// sent. Boot 23 (370.97 s): "SET_STREAM seq=190: no answer, retry 1" in the same pass that sent it, the poll's
+// clock read before the frames were handled and the request's after it (unsigned: a huge age).
+struct AskOnEvent : Rig {
+  void on_event(const kilo_event_t& e) override {
+    Rig::on_event(e);
+    clock.advance_ms(1);  // the mind's work on the key takes time
+    kilo_set_stream_t ss = {1, 0, 0};
+    link.request(KILO_MSG_SET_STREAM, (const uint8_t*)&ss, sizeof ss);
+  }
+};
+
+void test_a_command_asked_in_the_poll_is_not_retried_at_once() {
+  AskOnEvent r;
+  uint16_t tick = 0;
+  r.up(1, &tick);
+  r.event(KILO_EVENT_IR_KEY, 0x68, 1);
+  r.step();
+  std::vector<Sent> s = r.serial.take_sent();
+  CHECKF(count_type(s, KILO_MSG_SET_STREAM) == 1 && r.link.stats().retries == 0, "%zu sent, %u retries",
+         count_type(s, KILO_MSG_SET_STREAM), (unsigned)r.link.stats().retries);
+  CHECK(!r.log.has("SET_STREAM seq="));
+  r.ack(r.link.req().seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK);
+  r.step();
+  CHECK(r.link.req().state == RequestState::Done && r.link.stats().retries == 0);
+}
 
 void test_serial_trouble() {
   Rig r;
@@ -514,6 +541,7 @@ int main() {
   test_body_lost_and_polled();
   test_goal_refused();
   test_query_and_commands();
+  test_a_command_asked_in_the_poll_is_not_retried_at_once();
   test_serial_trouble();
   test_tx_deferred();
   test_hello_lost_asked_again();

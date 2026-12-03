@@ -44,7 +44,9 @@ struct FakeBody {
     serial.feed_hello(seq++, h);
   }
   // A body that does what the model says: from a trick's first key (joint angles) until a posture ends the
-  // stream, the attitude it reports is the POSE keys' (the mind's prediction), along the key's ease,
+  // stream, the attitude it reports is the POSE keys' (the mind's prediction; the first key's move from the
+  // posture's attitude it held), along the key's ease, in straight lines (the model's bends, engine/predict.h
+  // knots, are not in it),
   // kFollowLagTicks late as the servos are, plus `pitch` and `roll` (what a test adds: a push, a tip);
   // otherwise `pitch` and `roll` plus the attitude the model predicts for the posture it holds (the spec's
   // [[postures]]: SIT about 26 deg nose up, REST rolled on three feet, the sensor's 2.3 deg nose down level),
@@ -137,9 +139,11 @@ struct FakeBody {
       if (s.type == KILO_MSG_POSE && s.payload.size() == sizeof(kilo_pose_t)) {
         kilo_pose_t k;
         std::memcpy(&k, s.payload.data(), sizeof k);
-        if ((k.flags & 0x0F) == 0x0F)  // joint angles: a trick
+        if ((k.flags & 0x0F) == 0x0F) {  // joint angles: a trick
+          // the first key's move starts where he is (the posture's attitude), not at its end
+          if (model_keys.empty()) model_keys.push_back({(int32_t)tick, posture_att, posture_att_roll, false});
           model_keys.push_back({tick_unwrapped(k.tick), k.pitch, k.roll, (k.flags & KILO_POSE_FLAGS_EASE) != 0});
-        else
+        } else
           model_keys.clear();  // a walk's feet
       }
       if (s.type == KILO_MSG_SET_POSTURE) model_keys.clear();  // a posture ends the stream

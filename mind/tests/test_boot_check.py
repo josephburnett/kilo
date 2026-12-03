@@ -28,6 +28,7 @@ def _play(s: flight.Stream, t0: int, tick0: int, end: str, end_after_ticks: int,
     s.logs.append(flight.LogRec(t0, 1, f"trick be_standing: playing (id 215, speed 64/64), from body tick {tick0}"))
     s.marks.append(walkrec.Mark(t0, "model", {"pitch": "23"}))
     s.marks.append(walkrec.Mark(t0, "model", {"roll": "0"}))
+    s.marks.append(walkrec.Mark(t0, "model", {"knot": ""}))  # a straight move: no knot (engine/predict.h)
     s.frames.append(_frame(t0 + 1000, "tx", P.Pose(epoch=7, tick=tick0 + 30, flags=0x1F, leg=[0] * 8,
                                                   head=[0, 0, 0], pitch=round(2 * 16), roll=1, support=0)))
     for i in range(0, end_after_ticks + 1, 2):

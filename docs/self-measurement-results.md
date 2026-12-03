@@ -17,6 +17,16 @@ Words used below:
 - **the walk's margin**: how far inside the triangle of the three feet on
   the ground the centre of mass stays while one foot is in the air.
 
+## 2026-12-03: boot 23, two script-3 runs, the second turned round
+
+Both runs fitted, both fits' tables, the tips and why nothing was applied:
+docs/model-fit-results.md, "2026-12-03". In short: the IMU pitch 2.16 +-
+0.06 (model 2.3), the roll -0.22 +- 0.09 (model 0.5, boot 15 0.29), the
+feet 132.8 mm front to back again, the twist 0.7 mm the other way from the
+model's, the height not measured (at the fit's stop again); the held-out
+poses predicted better by the model as it is (0.58 deg) than by the fit
+(0.86), and every fitted set makes the walks' replay worse.
+
 ## 2026-11-22: two runs, the second turned round
 
 **What was done.** Build 4eb35a20 (mind and body), boot 15 of the card.

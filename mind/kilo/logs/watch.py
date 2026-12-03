@@ -14,7 +14,10 @@ between them, every TELEMETRY):
    (``kilo.engine.predict``: kernel/mind/engine/predict.h through engine-judge) with the keys' joint
    angles, from the posture he started in (sitting when the nose was up more than 15 deg);
 2. between two keys the prediction moves along the key's ease, kLagTicks (120 ms) late, as the mind's
-   watch has it (tricks/model.h GuardWatch);
+   watch has it (tricks/model.h GuardWatch), through the move's knot where the model's path bends
+   (engine/predict.h: the mind's "model knot=" MARK, or for a recording without it the predictor asked
+   again for the knots alone; boot 23: lying down, the roll comes only once the left front knee is at the
+   end of its travel, five sixths of the way through the move);
 3. OFF BALANCE: WATCH_OVER readings in a row with roll or nose up more than BAND_DEG (plus the
    prediction's widening for that key) off the model. The worst difference, and the model's verdict
    (it tips) are reported too. A play with no keys (protocol 2 recordings, boots up to 18) is judged
@@ -39,7 +42,6 @@ from kilo.protocol import kilo_protocol as P
 BAND_DEG = 8.0          # tricks/model.h kWatchBandA16
 WATCH_OVER = 5          # tricks/model.h kWatchOver: readings in a row (0.2 s at 25 a second)
 LAG_TICKS = 6           # tricks/model.h kTrackLagUs: 120 ms
-SIT_NOSE_UP_DEG = 15.0  # a start with the nose up more than this is sitting
 MAX_FRAMES = 24         # the predictor's frames at once
 # Moves with their own path, planned on the model with their own checks (engine/rear.h): the mind does
 # not refuse them on the predictor's corners (a rock back onto the haunches is their design), and the
@@ -70,7 +72,7 @@ class Play:
     base_tick: int | None = None
     keys: list[Key] = field(default_factory=list)
     telemetry: list[tuple[int, Any]] = field(default_factory=list)
-    model: dict[str, list[float]] = field(default_factory=dict)  # the mind's "model" marks (deg)
+    model: dict[str, Any] = field(default_factory=dict)  # the mind's "model" marks (deg; knot: frame -> (u, p, r))
     watch: dict[str, str] = field(default_factory=dict)          # the mind's "watch" mark
 
 
@@ -122,6 +124,9 @@ def plays(s: flight.Stream) -> list[Play]:
                     for kk, v in mk.fields.items():
                         if kk in ("pitch", "roll", "wide"):
                             p.model[kk] = [int(x) / 10 for x in v.split(",") if x.strip().lstrip("-").isdigit()]
+                        elif kk == "knot":  # frame:thousandths of the way:pitch:roll (tenths), the bent moves only
+                            p.model["knot"] = {int(f): (int(u) / 1000, int(a) / 10, int(b) / 10)
+                                               for f, u, a, b in (x.split(":") for x in v.split(",") if x.count(":") == 3)}
                 elif mk.word == "watch":
                     p.watch = dict(mk.fields)
     return out
@@ -143,37 +148,74 @@ def _frames(keys: list[Key]) -> list[tuple[int, int, int, list]]:
     return out
 
 
-def predict_keys(p: Play, start: str | None) -> tuple[list[tuple[float, float, float]], dict[str, Any]]:
-    """(per key: TELEMETRY pitch, roll and the band's widening, deg) and the predictor's verdict, from the
-    recording's own prediction or the predictor asked again."""
-    if p.model.get("pitch") and p.keys and all(k.pitch or k.roll for k in p.keys[:1]):
-        wide = p.model.get("wide") or []
-        # the keys carry the mind's prediction (per key); the widening is per frame: the largest
-        w = max(wide) if wide else 0.0
-        return [(k.pitch / 16, k.roll / 16, w) for k in p.keys], {"source": "the mind's"}
-    from kilo import engine
+def start_posture(nose_up: float, roll: float) -> str:
+    """The posture a move starts from, by the first reading: the one whose attitude the model predicts
+    (kilo_protocol POSTURE_ATTITUDE: on Kilo REST has the right side 8 deg down, the left front knee short
+    of its pose) is nearest."""
+    names = ("stand", "sit", "rest")
+    return min(names, key=lambda n: math.hypot(nose_up + P.POSTURE_ATTITUDE[n][0], roll - P.POSTURE_ATTITUDE[n][1]))
 
-    frames = _frames(p.keys)
-    # each key to its frame (a pose per change)
+
+def _key_frames(keys: list[Key]) -> list[int]:
+    """Each key's frame (a pose per change)."""
     idx, f = [], -1
     prev = None
-    for k in p.keys:
+    for k in keys:
         if prev is None or k.angles != prev:
             f += 1
         idx.append(f)
         prev = k.angles
-    per_frame: list[tuple[float, float, float]] = []
+    return idx
+
+
+Pred = tuple[float, float, float, Any]  # TELEMETRY pitch, roll, the band's widening (deg), the knot into it or None
+
+
+def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The predictor asked again for the keys' frames (in chunks of MAX_FRAMES): its frames, its verdict."""
+    from kilo import engine
+
+    frames = _frames(p.keys)
+    out: list[dict[str, Any]] = []
     verdict: dict[str, Any] = {"source": "the predictor, asked again (engine-judge)", "tips": False}
     first = True
     for lo in range(0, len(frames), MAX_FRAMES):
         chunk = frames[lo:lo + MAX_FRAMES]
         frm: Any = start if first else frames[lo - 1][3]
         r = engine.predict(frames=chunk, start=frm, mirror=False)
-        first = False
         if r.get("tips") and not verdict["tips"]:
             verdict.update(tips=True, why=r.get("why"), at_frame=lo + int(r.get("margin_frame", 0)))
-        per_frame += [(x["pitch"], x["roll"], x["wide"]) for x in r["frames"]]
-    return [per_frame[i] for i in idx], verdict
+        first = False
+        out += r["frames"]
+    return out, verdict
+
+
+def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]]:
+    """(per key: TELEMETRY pitch, roll, the band's widening, deg, and the knot of the move into it) and the
+    predictor's verdict, from the recording's own prediction or the predictor asked again. A knot belongs
+    to the first key of its frame, the move into it."""
+    idx = _key_frames(p.keys)
+    first_of = [i == 0 or idx[i] != idx[i - 1] for i in range(len(idx))]
+    if p.model.get("pitch") and p.keys and all(k.pitch or k.roll for k in p.keys[:1]):
+        wide = p.model.get("wide") or []
+        # the keys carry the mind's prediction (per key); the widening is per frame: the largest
+        w = max(wide) if wide else 0.0
+        verdict: dict[str, Any] = {"source": "the mind's"}
+        knots = p.model.get("knot")
+        if knots is None:  # recorded before the knots (boots up to 23): the predictor's, asked again
+            try:
+                fr, _ = _asked(p, start)
+                knots = {f: x["knot"] for f, x in enumerate(fr) if x.get("knot")}
+                verdict["source"] = "the mind's, its knots the predictor's asked again"
+            except Exception:  # noqa: BLE001 - no engine-judge here: straight lines
+                knots = {}
+        elif idx and idx[-1] + 1 != len(p.model["pitch"]):
+            knots = {}  # the keys' poses are not the trick's frames one to one (a loop played out): not placed
+        return [(k.pitch / 16, k.roll / 16, w, knots.get(idx[i]) if first_of[i] else None)
+                for i, k in enumerate(p.keys)], verdict
+    per_frame, verdict = _asked(p, start)
+    return [(per_frame[i]["pitch"], per_frame[i]["roll"], per_frame[i]["wide"],
+             per_frame[i].get("knot") if first_of[n] else None) for n, i in enumerate(idx)], verdict
 
 
 def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, Any]:
@@ -202,7 +244,7 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
     if any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
         out["source"] = "a get-up from lying: not watched (its gates are its closed loop)"
         return out
-    start = "sit" if nose0 > SIT_NOSE_UP_DEG else "stand"
+    start = start_posture(nose0, t0.roll / 16)
     try:
         pred, verdict = predict_keys(p, start)
     except Exception as e:  # noqa: BLE001 - no engine-judge here: say so, judge nothing
@@ -224,16 +266,24 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
         # the prediction at `at`: from the key before (or the first reading) to the next along its ease
         j = next((i for i, k in enumerate(keys) if k.tick > at), None)
         if j is None:
-            mp, mr, w = pred[-1]
+            mp, mr, w, _ = pred[-1]
         else:
             a = (-nose0 if j == 0 else pred[j - 1][0], t0.roll / 16 if j == 0 else pred[j - 1][1])
+            b = (pred[j][0], pred[j][1])
             prev_tick = keys[j - 1].tick if j > 0 else (p.base_tick and _unwrap(p.base_tick, keys[0].tick)) or keys[0].tick - 1
             span = max(1, keys[j].tick - prev_tick)
             u = min(1.0, max(0.0, (at - prev_tick) / span))
             if keys[j].flags & int(P.PoseFlags.EASE):
                 u = (1 - math.cos(math.pi * u)) / 2
-            mp = a[0] + (pred[j][0] - a[0]) * u
-            mr = a[1] + (pred[j][1] - a[1]) * u
+            kn = pred[j][3]
+            if kn is not None:  # the move's knot (tricks/model.cpp GuardWatch::path_at): through it
+                ku = kn[0]
+                if u <= ku:
+                    b, u = (kn[1], kn[2]), u / ku
+                else:
+                    a, u = (kn[1], kn[2]), (u - ku) / (1 - ku)
+            mp = a[0] + (b[0] - a[0]) * u
+            mr = a[1] + (b[1] - a[1]) * u
             w = pred[j][2]
         dn = (-m.pitch / 16) - (-mp)
         dr = m.roll / 16 - mr

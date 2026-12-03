@@ -36,6 +36,40 @@ def test_the_boot_21_pee_is_flagged_off_balance():
     assert "1 OFF BALANCE" in text and "!!! OFF BALANCE" in text and "THE MODEL SAYS HE TIPS" in text
 
 
+def _lie_down(knot: str | None) -> watch.Play:
+    """Boot 23's lie-down, simplified: one eased move of 30 ticks, level until 5/6 of the way (the left front knee
+    at the end of its travel), then over 7 degrees onto his right side; the mind's model marks, with or without
+    the knot (`model knot=0:833:213:5`: frame 0, 0.833 of the way, pitch 21.3 nose down, roll 0.5)."""
+    from kilo.protocol import kilo_protocol as P
+
+    p = watch.Play("be_resting", 0, end_us=1_400_000, reason="DONE", base_tick=1000)
+    ang = [-30, -80, -45, 60, 60, -30, -30, -45, -45, -30, -30]
+    p.keys = [watch.Key(1030, 0x4F, ang, round(21.3 * 16), round(-7.0 * 16)),
+              watch.Key(1035, 0x0F, ang, round(21.3 * 16), round(-7.0 * 16))]
+    p.model = {"pitch": [21.3], "roll": [-7.0], "wide": [0.0]}
+    if knot is not None:
+        p.model["knot"] = {0: (0.833, 21.3, 0.5)} if knot else {}
+    for i in range(0, 40):
+        at = i - watch.LAG_TICKS
+        u = min(1.0, max(0.0, at / 30))
+        u = (1 - np.cos(np.pi * u)) / 2  # the move's ease
+        roll = 0.5 if u <= 0.833 else 0.5 + (-7.0 - 0.5) * (u - 0.833) / (1 - 0.833)
+        m = P.Telemetry(tick=1000 + i, pitch=round(2.3 * 16), roll=round(roll * 16), mode=3)
+        p.telemetry.append((i * 20_000, m))
+    return p
+
+
+def test_the_watch_follows_the_models_bend():
+    """Boot 23 (2026-12-03): every lie-down and stand-up 5 to 6 degrees of roll "off the model" for a moment,
+    because the watch drew a straight line between the frame ends where the model's path bends (the left front
+    knee reaching the end of its servo's travel). Through the knot the same readings are on the model."""
+    bent = watch.judge(_lie_down("0:833:213:5"))
+    straight = watch.judge(_lie_down(""))
+    assert abs(straight["axes"]["roll"]["worst"]) > 4.0, straight["axes"]
+    assert abs(bent["axes"]["roll"]["worst"]) < 1.0, bent["axes"]
+    assert bent["axes"]["roll"]["rms"] < 0.3 < straight["axes"]["roll"]["rms"]
+
+
 def test_a_play_near_the_model_is_not_flagged():
     # the same boot's sitting face wash (a front paw up beside the face): within a few degrees of the model
     p = watch.from_fixture(json.loads((FIXTURE.parent / "wash_face_2026_12_01_b21.json").read_text()))
