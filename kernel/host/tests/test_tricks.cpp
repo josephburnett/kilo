@@ -403,7 +403,7 @@ void test_every_move_is_watched() {
     const PlayResult& res = r.player.result();
     CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.refused && !res.off_balance,
            "state %d reason %d guard %s", (int)res.state, (int)res.reason, res.guard ? res.guard : "-");
-    CHECKF(res.has_worst && res.worst.d < 3 * 16, "worst %d", res.worst.d);
+    CHECKF(res.has_worst && res.worst.d < 3 * 16, "worst %d frame %d roll %d/%d nose %d/%d at %u", res.worst.d, res.worst.frame, res.worst.roll, res.worst.roll_model, res.worst.nose, res.worst.nose_model, (unsigned)res.worst.at_ms);
     const engine::Prediction& p = r.player.prediction();
     bool all_match = true, balance_on_four = true;
     for (const kilo_pose_t& k : r.keys()) {
@@ -706,7 +706,56 @@ void test_path_watch() {
   }
 }
 
+// The move's knot (engine/predict.h). Boot 23: lying down from standing, the left front knee (j12) reaches
+// the end of its servo's travel about five sixths of the way through the posture move's first move, and only
+// then does he roll about 7 degrees onto his right side; standing up he is level again a fifth of the way
+// into the last move. The model's path has both; the straight line between the frame ends had the roll
+// from the start, 5 to 6 degrees off what he did on every lie-down and stand-up. The predictor puts a knot
+// where the path bends, the watch's line goes through it, and the band's widening is what is left.
+void test_the_watch_follows_the_bend() {
+  planner::BodyModel m;
+  for (int down = 0; down < 2; down++) {
+    static engine::PostureMove mv;
+    mv = engine::PostureMove();
+    engine::PostureGoal g;
+    g.posture = down ? KILO_POSTURE_REST : KILO_POSTURE_STAND;
+    CHECK(mv.build_from(m, down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, g));
+    const Trick& t = mv.trick();
+    engine::Joints from;
+    CHECK(engine::posture_joints(down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, &from));
+    static engine::Predictor pr;
+    CHECK(pr.build(m, t, false, &from));
+    const engine::Prediction& p = pr.result();
+    CHECKF(p.n == 2, "%d frames", p.n);
+    int f = down ? 0 : 1;  // the move with the roll in it
+    planner::real ku = (planner::real)p.knot_u[f] / 255;
+    CHECKF(down ? ku > 0.75f && ku < 0.95f : ku > 0.05f && ku < 0.3f, "%s: the knot at %.2f", down ? "down" : "up",
+           (double)ku);
+    // at the knot he is still level side to side (the model's stand roll, the IMU's offset in it)
+    CHECKF(planner::m_fabs((planner::real)p.knot_roll[f] / 16 - m.imu_roll_deg) < 1.5f, "knot roll %.2f", p.knot_roll[f] / 16.0);
+    CHECKF(p.wide[f] < 2 * 16, "the band widened %.2f deg past the knot", p.wide[f] / 16.0);
+    // the watch: half way through the move (before the knot lying down, after it standing up) the line
+    // through the knot is level lying down and already level standing up; the line without it was half way
+    GuardWatch w;
+    Knots k;
+    k.u = p.knot_u;
+    k.pitch = p.knot_pitch;
+    k.roll = p.knot_roll;
+    w.reset(t, kSpeedUnity, p.pitch, p.roll, p.wide, &k);
+    int16_t level = (int16_t)planner::round_i(m.imu_roll_deg * 16);
+    CHECK(w.feed(0, 0, down ? level : (int16_t)(-8 * 16)) == nullptr);  // lying: the right side 8 deg down
+    uint64_t from_us = 0;
+    for (int i = 0; i < f; i++) from_us += (uint64_t)(t.frames[i].dur + t.frames[i].hold) * KILO_TICK_MS * 1000u;
+    uint64_t mid = from_us + kTrackLagUs + (uint64_t)t.frames[f].dur * KILO_TICK_MS * 1000u / 2;
+    int16_t r = 0;
+    CHECK(w.predicted_roll(mid, &r));
+    CHECKF(std::abs(r - level) < 2 * 16, "%s: the roll half way %.2f, level %.2f", down ? "down" : "up", r / 16.0,
+           level / 16.0);
+  }
+}
+
 int main() {
+  test_the_watch_follows_the_bend();
   test_path_watch();
   test_engine_tricks_keep_their_time();
   test_gates();

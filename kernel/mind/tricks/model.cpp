@@ -138,11 +138,12 @@ int32_t wrap_a16(int32_t d) {
 }
 
 void GuardWatch::reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll,
-                       const int16_t* wide) {
+                       const int16_t* wide, const Knots* knots) {
   t_ = &t;
   pitch_ = pitch;
   roll_ = roll;
   wide_ = wide;
+  knots_ = knots != nullptr ? *knots : Knots();
   off_path_ = false;
   have_off_ = false;
   have_worst_ = false;
@@ -242,6 +243,21 @@ bool GuardWatch::path_at(uint64_t t_us, int which, int16_t* a16, uint8_t* frame)
     planner::real u = 1;
     if (t < s.to && s.to > s.from) u = t <= s.from ? 0 : (planner::real)(t - s.from) / (planner::real)(s.to - s.from);
     if ((t_->frames[f].flags & kEasingMask) == kCosine) u = ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2;
+    // the move's knot (the predictor's path for the move from the frame before, or from where he started):
+    // the line goes through it
+    bool knot = knots_.u != nullptr && knots_.u[f] != 0 && (i == 0 || seg_[i - 1].frame + 1 == f) &&
+                (which == 1 || t_->track_a16 == nullptr);
+    if (knot) {
+      planner::real ku = (planner::real)knots_.u[f] / 255;
+      int32_t k = which == 0 ? -(int32_t)knots_.pitch[f] : (int32_t)knots_.roll[f];
+      if (u <= ku) {
+        b = k;
+        u = u / ku;
+      } else {
+        a = k;
+        u = (u - ku) / (1 - ku);
+      }
+    }
     // the shorter way round (lying, the roll and the reflected pitch go through +-180)
     int32_t d = wrap_a16(b - a);
     *a16 = (int16_t)wrap_a16(a + (int32_t)((planner::real)d * u));

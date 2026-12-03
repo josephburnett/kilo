@@ -289,8 +289,8 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
 }
 
 // The model's attitude path the player watches (engine/predict.h), once it plays: per frame the TELEMETRY
-// pitch (nose down +) and roll at the frame's end and the band's widening, tenths of a degree, and the
-// watch's band. `kilo.logs` reads it (trickrec: measured against the model on both axes).
+// pitch (nose down +) and roll at the frame's end and the band's widening, tenths of a degree, the
+// watch's band, and the moves' knots. `kilo.logs` reads it (trickrec: measured against the model on both axes).
 void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
   const tricks::PlayResult& r = p.result();
   const tricks::Trick* t = p.trick();
@@ -305,6 +305,17 @@ void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
     if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)tricks::kWatchBandA16 * 10 / 16);
     mark_line(buf, now);
   }
+  // the moves' knots (engine/predict.h), only the frames that have one: frame:thousandths of the way:pitch:roll
+  // (the line always, empty when none: a recording without it is from before the knots)
+  size_t n = format(buf, sizeof buf, "model knot=");
+  bool any = false;
+  for (uint8_t i = 0; i < pr.n; i++) {
+    if (pr.knot_u[i] == 0) continue;
+    n += format(buf + n, sizeof buf - n, any ? ",%u:%d:%d:%d" : "%u:%d:%d:%d", (unsigned)i,
+                (int)pr.knot_u[i] * 1000 / 255, (int)pr.knot_pitch[i] * 10 / 16, (int)pr.knot_roll[i] * 10 / 16);
+    any = true;
+  }
+  mark_line(buf, now);
 }
 
 // A play over (any trick, the alive layer's sitting moves too): the session's counts of what the watch saw.

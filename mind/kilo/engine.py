@@ -199,7 +199,8 @@ def pee(base: str = "stand", tempo: float = 1.0, twitches: int = 2, path: str | 
 
 def _prediction(lines) -> dict:
     """engine-judge's "predict ..." and per-frame lines as {tips, why, margin, spread, steps, frames: [{pitch,
-    roll, wide, four_feet}]} (TELEMETRY degrees: pitch nose down +, roll right side up +)."""
+    roll, wide, four_feet, knot}]} (TELEMETRY degrees: pitch nose down +, roll right side up +; knot: the
+    move's bend (how far along, pitch, roll) or None)."""
     h = lines[0]
     if len(h) < 3 or h[2] == "failed":
         return {"failed": True, "frames": []}
@@ -207,7 +208,8 @@ def _prediction(lines) -> dict:
     return {"name": h[1], "n": int(h[3]), "tips": h[5] == "1", "margin": float(h[7]), "margin_frame": int(h[9]),
             "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "load_kgcm": float(h[17]),
             "load_joint": int(h[19]), "load_frame": int(h[21]), "over_s": float(h[23]), "why": " ".join(h[w + 1:]),
-            "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1"}
+            "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1",
+                        "knot": (float(f[11]), float(f[12]), float(f[13])) if float(f[11]) > 0 else None}
                        for f in lines[1:] if f[0] == "frame"]}
 
 

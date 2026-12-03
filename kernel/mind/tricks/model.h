@@ -172,15 +172,24 @@ constexpr uint8_t kMaxSegments = 64;  // the watch follows this many frame plays
 // The path watch compares the measured attitude with the model's along the trick, both axes: the nose up
 // from Trick.track_a16 (the rear-up's own, with its band) or else from the predicted pitch given to
 // reset(), the roll from the predicted roll; between two frames along the frame's easing, kTrackLagUs late.
+// Where the model's path into each frame bends (engine/predict.h Prediction knot_u, knot_pitch, knot_roll):
+// u[f] / 255 of the way along the move into frame f (0: none), the TELEMETRY pitch and roll there, a16.
+struct Knots {
+  const uint8_t* u = nullptr;
+  const int16_t* pitch = nullptr;
+  const int16_t* roll = nullptr;
+};
+
 class GuardWatch {
  public:
   static constexpr uint8_t kMaxGuards = 8;
   static constexpr uint32_t kEarlyTicks = 2;  // player.py GUARD_EARLY_TICKS
   // pitch, roll: the model's TELEMETRY pitch (nose down +) and roll (right side up +) at each frame's end,
-  // a16, as the trick plays (mirrored with it); wide: per frame, how much wider the band is for its move.
-  // Null: none (the rear-up's own nose-up track still watches).
+  // a16, as the trick plays (mirrored with it); wide: per frame, how much wider the band is for its move;
+  // knots: where each move's path bends (the path goes through it; only with pitch and roll both the
+  // predictor's). Null: none (the rear-up's own nose-up track still watches).
   void reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch = nullptr, const int16_t* roll = nullptr,
-             const int16_t* wide = nullptr);
+             const int16_t* wide = nullptr, const Knots* knots = nullptr);
   // rate_pitch_a16: TELEMETRY's pitch rate (nose down +, a16 per second; the rate guard).
   const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16, int16_t rate_pitch_a16 = 0);
   // The path watch: the nose up the model predicts at t_us (a16), the frame it is in.
@@ -248,6 +257,7 @@ class GuardWatch {
   const int16_t* pitch_ = nullptr;  // the predicted path (reset())
   const int16_t* roll_ = nullptr;
   const int16_t* wide_ = nullptr;
+  Knots knots_;
   int16_t start_a16_ = 0, start_roll_ = 0;
   bool have_start_ = false;
   uint8_t track_over_ = 0, pitch_over_ = 0, rate_over_ = 0, roll_track_over_ = 0;

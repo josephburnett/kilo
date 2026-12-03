@@ -484,7 +484,11 @@ bool TrickPlayer::begin(uint64_t now) {
       own_roll_[f] = mirror_ ? (int16_t)-trick_->track_roll_a16[f] : trick_->track_roll_a16[f];
     watch_.reset(*trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr);
   } else if (result_.predicted) {
-    watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide);
+    Knots k;
+    k.u = pred_.knot_u;
+    k.pitch = pred_.knot_pitch;
+    k.roll = pred_.knot_roll;
+    watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide, &k);
   } else {
     watch_.reset(*trick_, speed_);
   }

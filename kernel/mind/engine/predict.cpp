@@ -7,7 +7,6 @@ namespace engine {
 
 using planner::m_fabs;
 using planner::m_max;
-using planner::m_min;
 using planner::round_i;
 
 namespace {
@@ -98,6 +97,49 @@ void Predictor::finish(int f, bool back) {
   }
 }
 
+// The move into frame f is followed (end_p, end_r: the nominal's TELEMETRY pitch and roll at its end): the
+// sample of its path furthest from the straight line between its ends is the knot, when kKnotDeg or more
+// (not for the loop's way back: the watch draws that move without one); the widening is the most the path
+// departs from the line the watch draws, through the knot.
+void Predictor::knot(int f, bool back, real end_p, real end_r) {
+  auto off = [](real u0, real p0, real r0, real u1, real p1, real r1, real u, real p, real r) {
+    real s = u1 > u0 ? (u - u0) / (u1 - u0) : (real)1;
+    return m_max(m_fabs(p - (p0 + (p1 - p0) * s)), m_fabs(r - (r0 + (r1 - r0) * s)));
+  };
+  int best = -1;
+  real most = 0;
+  for (int i = 0; i < n_path_; i++) {
+    real d = off(0, a0p_, a0r_, 1, end_p, end_r, path_u_[i], path_p_[i], path_r_[i]);
+    if (d > most) {
+      most = d;
+      best = i;
+    }
+  }
+  bool has = !back && best >= 0 && most >= kKnotDeg && path_u_[best] < (real)1;
+  if (!back) {
+    p_.knot_u[f] = 0;
+    if (has) {
+      int u = round_i(path_u_[best] * 255);
+      p_.knot_u[f] = (uint8_t)(u < 1 ? 1 : u > 254 ? 254 : u);
+      p_.knot_pitch[f] = a16(path_p_[best]);
+      p_.knot_roll[f] = a16(path_r_[best]);
+    }
+  }
+  real out = 0;
+  for (int i = 0; i < n_path_; i++) {
+    real u = path_u_[i], d;
+    if (!has) d = off(0, a0p_, a0r_, 1, end_p, end_r, u, path_p_[i], path_r_[i]);
+    else {
+      // the line the watch draws: through the knot as sent (a16), from the start to it, from it to the end
+      real ku = (real)p_.knot_u[f] / 255, kp = (real)p_.knot_pitch[f] / 16, kr = (real)p_.knot_roll[f] / 16;
+      d = u <= ku ? off(0, a0p_, a0r_, ku, kp, kr, u, path_p_[i], path_r_[i])
+                  : off(ku, kp, kr, 1, end_p, end_r, u, path_p_[i], path_r_[i]);
+    }
+    out = m_max(out, d);
+  }
+  wide_ = m_max(wide_, out);
+}
+
 // The nominal's load along the move into frame f (its along_[0]) and over the frame's hold after it: the
 // peak, and the seconds past hold_kgcm (the move's share of samples over it times its length; the hold
 // whole when the end pose is over it). A loop's frames count as often as the loop plays (forever: once).
@@ -160,6 +202,8 @@ PlanState Predictor::plan(uint32_t steps) {
       a0p_ = telemetry_pitch(m_[0], cur_[0]);
       a0r_ = telemetry_roll(m_[0], cur_[0]);
       wide_ = 0;
+      n_path_ = 0;
+      stride_ = (sn_ + kPathSamples - 1) / kPathSamples;
     }
     for (int v = 0; v < n_models_; v++) follow_sample(m_[v], Servos::Reseated, from_, to_, si_, sn_, &cur_[v], &along_[v]);
     real np = telemetry_pitch(m_[0], cur_[0]), nr = telemetry_roll(m_[0], cur_[0]);
@@ -173,26 +217,15 @@ PlanState Predictor::plan(uint32_t steps) {
       if (d > kTipDeg) tip("within the model's uncertainty he goes over: degrees off the nominal", f, d, kTipDeg);
       else wide_ = m_max(wide_, d);
     }
-    // the nominal path's departure from the straight line between the two frames' predictions: its range
-    // against the ends' (the end is known once the move is done)
-    if (si_ == 1) {
-      lo_p_ = m_min(a0p_, np);
-      hi_p_ = m_max(a0p_, np);
-      lo_r_ = m_min(a0r_, nr);
-      hi_r_ = m_max(a0r_, nr);
-    } else {
-      lo_p_ = m_min(lo_p_, np);
-      hi_p_ = m_max(hi_p_, np);
-      lo_r_ = m_min(lo_r_, nr);
-      hi_r_ = m_max(hi_r_, nr);
+    // the nominal's path, kept for the knot (the end is known once the move is done)
+    if ((si_ % stride_ == 0 || si_ == sn_) && n_path_ < kPathSamples) {
+      path_u_[n_path_] = (real)si_ / (real)sn_;
+      path_p_[n_path_] = np;
+      path_r_[n_path_] = nr;
+      n_path_++;
     }
     if (++si_ <= sn_) continue;
-    real out = 0;
-    out = m_max(out, m_min(a0p_, np) - lo_p_);
-    out = m_max(out, hi_p_ - m_max(a0p_, np));
-    out = m_max(out, m_min(a0r_, nr) - lo_r_);
-    out = m_max(out, hi_r_ - m_max(a0r_, nr));
-    wide_ = m_max(wide_, out);
+    knot(f, back, np, nr);
     finish(f, back);
     add_load(f, back);
     sn_ = 0;
