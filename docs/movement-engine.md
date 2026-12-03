@@ -51,6 +51,39 @@ what the body should do. In words, top to bottom:
      to lift while the body is more than 5 degrees off the plan, and a
      swinging foot comes down early when he tips toward it.
 
+### What boot 22 found in this path, and the fixes (2026-12-02)
+
+- **The board's reference started at level** with every stream: from
+  sitting (26 degrees nose up) its correction ran to its 15-degree cap and
+  every stand-up ran ahead of the model. A stream's reference now starts
+  where he is, the model's attitude for the posture the board held (a
+  get-up from the fall reflex: the first key's), then follows the keys.
+- **A stop played the step already queued** on the board (the rear-up went
+  on to 43 degrees nose up after its roll guard fired). A stop or a landing
+  now sends every queued key again as the pose the body is at now, so the
+  body holds there until the way back begins.
+- **A second B6 stopped the engine's stand-up** and the board's own STAND
+  took him up. A posture key whose engine move is already on its way now
+  changes nothing (`posture: already on its way there`).
+- **The heading hold's gyro offset** was seeded from one reading taken while
+  the board was being flashed and then refused every true still reading;
+  the first trot turned 26 degrees left. The offset is now seeded only from
+  25 still readings in a row with the board running normally, and 50 still
+  readings in a row that agree with each other replace a bad one.
+- **The random mode startled at his own head going down**: the distance
+  sensor saw the floor. The mind knows where the head points (a trick's
+  keys, a look, the posture's own tilt) and the model where the floor is:
+  a reading from there on is the floor, for the percepts as for the guard.
+- **butt_up asked the left front leg past its servo's travel**: the
+  original's rows are clamped to what each joint reaches when the trick is
+  made, logged once a trick.
+- **Turning right in place ran 8-10 degrees a second against 33 turning
+  left.** Not fixed: the engine's in-place turn strides are equal left and
+  right, and the heading hold's trim is not applied to them; the difference
+  looks like the robot's own left drift (the walk's learned trim -0.23)
+  adding to a left turn and taking from a right one. Applying the trim to
+  turns would be a guess until a floor run with the gyro logged shows it.
+
 ### The board's own states
 
 A few things the board does by itself. The mind never moves the legs
