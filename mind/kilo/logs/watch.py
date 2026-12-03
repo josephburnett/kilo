@@ -209,6 +209,8 @@ def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]
                 verdict["source"] = "the mind's, its knots the predictor's asked again"
             except Exception:  # noqa: BLE001 - no engine-judge here: straight lines
                 knots = {}
+        elif idx and idx[-1] + 1 != len(p.model["pitch"]):
+            knots = {}  # the keys' poses are not the trick's frames one to one (a loop played out): not placed
         return [(k.pitch / 16, k.roll / 16, w, knots.get(idx[i]) if first_of[i] else None)
                 for i, k in enumerate(p.keys)], verdict
     per_frame, verdict = _asked(p, start)
