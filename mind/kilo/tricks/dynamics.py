@@ -228,7 +228,7 @@ class Kin:
                           if not lb.startswith(("lf_", "rf_", "rb_", "lb_")) and lb != T.TAIL]
         self.labels = ([f"{leg}_foot" for leg in LEGS] + [f"{leg}_knee" for leg in LEGS] + [T.TAIL]
                        + [lb for lb, _, _ in self.fixed_pts])
-        self.radius = np.array([self.r] * 4 + [0.0] * 4 + [0.0] + [rr for _, _, rr in self.fixed_pts])
+        self.radius = np.array([self.r] * 4 + [b.outline.knee_r_mm] * 4 + [0.0] + [rr for _, _, rr in self.fixed_pts])
         self.n = len(self.labels)
         self.fixed_P = np.array([q for _, q, _ in self.fixed_pts])
         # the frame lump as a box (the model's frame_box_mm, an ESTIMATE: 130 x 60 x 45 mm), the rest as points
@@ -438,7 +438,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     # the gates: each frame's last tick in the (growing) schedule
     gate_q = list(gates)
     frame_end = list(np.cumsum([d + h for _, d, h, _ in fr_all]))
-    gw = {"met": False, "still": 0, "last_to_go": None, "tk": -1, "wait": 0, "next_tel": 0.0}
+    gw = {"met": False, "still": 0, "last_to_go": None, "tk": -1, "wait": 0, "next_tel": 0.0, "n": 0}
     gwin = {}  # guard frame -> (first tick, end tick, guard): the second half of its hold
     pwin = {}  # guard frame -> (its move's first tick, guard) for a push_roll
     for gd in guards:
@@ -547,7 +547,9 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                 elif waited and gw["wait"] >= max_t:
                     how = "timed out"
                 if how is not None:
-                    events.append((round(t, 2), f"gate {fr_g} {how} after {gw['wait'] * 20} ms"))
+                    # (the gate's number, as the player counts them, not its frame's)
+                    events.append((round(t, 2), f"gate {gw['n']} {how} after {gw['wait'] * 20} ms"))
+                    gw["n"] += 1
                     gate_q.pop(0)
                     gw.update(met=False, still=0, wait=0)
                 elif waited:  # held: the frame's pose one tick more, everything after it a tick later

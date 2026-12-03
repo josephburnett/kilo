@@ -77,7 +77,7 @@ struct BodyModel {
   // finder's attitudes as TELEMETRY shows them, engine/rest.h)
   real imu_pitch_deg = (real)KILO_MODEL_CORRECTION_IMU_PITCH_DEG;
   real imu_roll_deg = (real)KILO_MODEL_CORRECTION_IMU_ROLL_DEG;
-  // the tail (spec [model.tail]) and the frame's outline ([model.outline], ESTIMATES): what may touch
+  // the tail (spec [model.tail]) and the frame's outline ([model.outline]; some fitted): what may touch
   // the floor sitting and lying, for the rest finder (engine/rest.h)
   struct Tail {
     real pivot_x = (real)KILO_MODEL_TAIL_PIVOT_X_MM, pivot_z = (real)KILO_MODEL_TAIL_PIVOT_Z_MM;
@@ -91,7 +91,8 @@ struct BodyModel {
     real back_z = (real)KILO_MODEL_OUTLINE_BACK_Z_MM, pi_rear_x = (real)KILO_MODEL_OUTLINE_PI_REAR_X_MM;
     real pi_top_z = (real)KILO_MODEL_OUTLINE_PI_TOP_Z_MM, nose_x = (real)KILO_MODEL_OUTLINE_NOSE_X_MM;
     real nose_z = (real)KILO_MODEL_OUTLINE_NOSE_Z_MM, half_width = (real)KILO_MODEL_OUTLINE_HALF_WIDTH_MM;
-    real hip_r = (real)KILO_MODEL_OUTLINE_HIP_R_MM;
+    real hip_r = (real)KILO_MODEL_OUTLINE_HIP_R_MM, knee_r = (real)KILO_MODEL_OUTLINE_KNEE_R_MM;
+    real top_half_width = (real)KILO_MODEL_OUTLINE_TOP_HALF_WIDTH_MM;  // the top edges he rolls over (pi_top_z)
   } outline;
   // the head ([model.head], ESTIMATES): what the get-up keeps clear of the front legs (engine/pop.h)
   struct Head {
@@ -125,10 +126,6 @@ struct BodyModel {
   // odometry, engine/walker.h; `kilo log wall` measures it)
   real ground_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_GROUND_FRAC, (real)KILO_MODEL_TRAVEL_TROT_GROUND_FRAC,
                          (real)KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC};
-  // the get-up's record (spec [model.getup], measured): tries over his left and right side, and how
-  // many got him up (engine/pop.h pop_plan)
-  int getup_up[2] = {(int)KILO_MODEL_GETUP_LEFT_UP, (int)KILO_MODEL_GETUP_RIGHT_UP};
-  int getup_tries[2] = {(int)KILO_MODEL_GETUP_LEFT_TRIES, (int)KILO_MODEL_GETUP_RIGHT_TRIES};
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

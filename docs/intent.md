@@ -281,5 +281,6 @@ log's `intent:` lines say what the mind thought was happening.
   vectors (`kernel/host/tests/gen_intent_vectors.py`); the engine's moves
   follow the model by themselves.
 - The righting experiment: the engine's get-up, `kernel/mind/engine/pop.h`
-  (judged on the laptop by `python -m kilo.tricks.righting --pop`), wired in
+  (its throw judged on the laptop by `python -m kilo.tricks.righting --check`
+  and `--pop`, on the one model), wired in
   at one place: `RIGHTING` in `mind/kilo/intent/graph.py`.

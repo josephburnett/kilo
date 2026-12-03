@@ -7,10 +7,14 @@ recordings point to: the last part, putting his feet down, waits until his
 tilt sensor says he is over his side. It replaces the slow kick of boots
 16 and 19, which turned him about 32 degrees and stopped dead every time.
 Up to three different tries, then he goes limp. It is still an
-experiment, off unless you build it in, and **nothing of it has been tried
-on Kilo yet**: the evidence is the old recordings and a simulator fitted
-to them (docs/righting-results.md, 2026-12-01). The next step is a session
-on a blanket ("Trying it", below).
+experiment, off unless you build it in. Two tries were played on Kilo
+(boot 20: over his left he stalled at his side, over his right he got up);
+everything since is simulation. Since 2026-12-02 it is made like every
+other move, from the one body model: where he lies, each pose's attitude,
+the servo load, the watch, all from `[model]` in `protocol/spec.toml`,
+and the laptop's simulator of the throw uses the same numbers (no
+separate fit file). The next step is a session on a blanket ("Trying it",
+below).
 
 ## Words used here
 
@@ -31,8 +35,11 @@ on a blanket ("Trying it", below).
   legs go limp 2 seconds later. It does not get him up. The pop takes the
   legs from it.
 - **The simulator**: the laptop program that plays a move on a made-up
-  Kilo lying on the floor (`mind/kilo/tricks/righting.py`). Its shape of
-  his back and head is guessed, then fitted to the recordings.
+  Kilo lying on the floor (`mind/kilo/tricks/righting.py`), with the
+  momentum of the throw. Every number it uses is the body model's; the
+  shape of his back, sides and head as he rolls on them was fitted to the
+  recorded get-ups (2026-12-01) and is in the model, each number marked
+  "fitted" with where it came from.
 
 ## What the recordings say
 
@@ -74,7 +81,10 @@ front leg goes to 99, where the right one stops at 90.
    right hind knee folded, the head tucked and turned 30
    degrees to his left. From a side this rolls him onto his back, as rc
    did. Then the mind waits until he lies still (at most half a second
-   more).
+   more). For the last 0.3 seconds of the hold it compares the tilt
+   sensor with where the model says he lies: more than 20 degrees off,
+   the try stops before the throw (the throw is planned from his back),
+   and the next try starts from where he is.
 2. **Throw** (rc's second pose, about a quarter of a second: as fast as
    the body lets a servo turn): the right legs flat along his body, as far
    as their servos reach (front forward, hind back); the left legs
@@ -97,26 +107,23 @@ front leg goes to 99, where the right one stops at 90.
   91). In the refitted simulator the boot 20 throw over his left (hind
   asked for 97, stopped at 91; front at 90) stalled, and with the left
   hind reaching 97 it got him up (simulation, docs/righting-results.md).
-  The floor agrees: he gets up over his right side much more often than
-  over his left, 4 tries of 4 against 1 of 4 so far (`[model.getup]` in
-  `protocol/spec.toml`, measured). The left throw as now built (front to
-  99) has not been tried on the floor; the simulator gets him up with it
-  (2026-12-02 in the results). If the two sides ever push within a degree of each other (a
-  servo re-seated or recalibrated), the better record decides; only when
-  the records are even too does he go over the side he leans to (the old
-  rule: on boot 20 a 3-degree lean sent try 1 over his left, and it
-  stalled).
+  The floor agrees: he got up over his right side much more often than
+  over his left, 4 tries of 4 against 1 of 4 (rc and boot 20,
+  docs/righting-results.md). The left throw as now built (front to 99)
+  has not been tried on the floor; the simulator gets him up with it
+  (2026-12-02 in the results). If the two sides ever push within a degree
+  of each other (a servo re-seated or recalibrated), he goes over the side
+  he leans to (the old rule).
 
 Try 2 over the other side, full wind-up. Try 3 over whichever side got him
 closer, with rc's own wind-up. Then limp. Each try is logged with how close
-it got him, and after each one the log has the running record, the model's
-and this boot's together:
+it got him and whether it got him up:
 
-    intent: get-up record: over his left 1 of 4 up, his right 5 of 5 (this boot 0/0, 1/1; [model.getup] 1/4, 4/4)
+    intent: get-up try 1 over his right side: up (he is STANDING)
 
-After a session, the boot's tries go into `[model.getup]` (Claude does this
-with you from the log), so the record, and the side he tries first, follow
-what he really does.
+After a session, Claude replays the boot's tries in the simulator
+(`--pops` from the recording, then `--check`): where the model and Kilo
+part, the model's numbers are what change.
 
 **Why the head matters.** In the fitted simulator, what starts the roll is
 the head coming up while turned away from the throwing side: the top of
@@ -150,8 +157,10 @@ the head only as far as is safe either way (20 degrees).
 - The throw no faster than the body's own safety limit for any servo (10
   degrees every 20 milliseconds); rc did this move routinely on this
   hardware.
-- Servo load in the simulator at most 1.6 kg cm (the stall is thought to be
-  about 3).
+- Servo load: the mind logs the model's most at the start of every try
+  (`trick pop: servo load: at most 0.31 kg cm`, without the throw's
+  momentum); in the simulator, with it, at most 0.9 kg cm (the stall is
+  thought to be about 3).
 - **Any other key stops it** (the legs go to standing, then the fall reflex
   lays him down and lets go). Or pick him up.
 - At most three tries per press of B1, then limp, a log line
@@ -210,14 +219,15 @@ from the throwing side). "Don't know" is fine. The log lines starting
 `intent: get-up try` say how close each try came; the recording has the
 roll through every try, which is what the simulator is fitted to.
 
-## Measuring him (makes the simulator better; Kilo switched off)
+## Measuring him (makes the model better; Kilo switched off)
 
 With a ruler: lying on his back, how high the highest point of the head is
 above the line through the shoulder axles with the head tucked and with it
 straight; the head's length from the neck and its width; lying on his
-side, what touches at the top (the Pi's corner? a connector?). Write them
-in docs/righting-results.md. Photos from the side and the front with a
-ruler in each do as well.
+side, what touches at the top (the Pi's corner? a connector?). Claude
+puts them in `[model.head]` and `[model.outline]`, replacing the fitted
+numbers, and runs `--check` again. Photos from the side and the front
+with a ruler in each do as well.
 
 ## Where things are
 
@@ -225,13 +235,18 @@ ruler in each do as well.
   the plan for each try). The waits: `TrickGate` in
   `kernel/mind/tricks/model.h`, played by `kernel/mind/tricks/player.cpp`.
   The tries: `kernel/mind/intent/intent.cpp` (the Right step).
-- The simulator: `mind/kilo/tricks/righting.py` (`--pop` plays the move on
-  the fitted variants, `--fit N` refits them; `lying_fit.json` the fit),
-  `mind/kilo/tricks/dynamics.py` (the physics, with the gates).
+- The numbers: `[model]` in `protocol/spec.toml` (the shape he lies and
+  rolls on and the friction under him in `[model.outline]`, the head in
+  `[model.head]`, the centre of mass's height in `[model.correction]`,
+  each marked with where it came from).
+- The simulator: `mind/kilo/tricks/righting.py` (`--check` holds the model
+  to every recorded floor try, `--pop` plays the move from each recorded
+  start), `mind/kilo/tricks/dynamics.py` (the physics, with the gates).
 - The laptop's view of the move: `engine-judge --trick pop`
   (`kernel/host/engine_judge.cpp`), read by `kilo.engine.pop()`.
-- Tests: `kernel/host/tests/test_engine.cpp` (the move),
-  `test_tricks.cpp` (the gates), `mind/tests/test_righting.py` (the fit and
-  the move in the simulator), `kernel/host/test.sh` "righting" (B1 against
+- Tests: `kernel/host/tests/test_engine.cpp` (the move, its attitudes and
+  load), `test_tricks.cpp` (the gates, the watch), `mind/tests/test_righting.py`
+  (the model against the recordings, the move in the simulator),
+  `kernel/host/test.sh` "righting" (B1 against
   the real body logic on the laptop: caught past his side and standing;
   three different tries, then limp).

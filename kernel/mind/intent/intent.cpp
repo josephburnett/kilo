@@ -200,14 +200,13 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
       // the engine's get-up for this try: which side and how hard, from where he lies and the tries before
       const BodyState& b = link_.state();
       int16_t roll = b.has_telemetry ? b.telemetry.roll : 0;
-      engine::PopRecord rec = engine::pop_record(model_);  // the model's record and this boot's tries
-      for (int i = 0; i < 2; i++) {
-        rec.up[i] += pop_boot_.up[i];
-        rec.tries[i] += pop_boot_.tries[i];
-      }
       pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
-                                   engine::pop_reach(model_), rec);
-      if (!pop_.build(model_, pop_goal_)) {
+                                   engine::pop_reach(model_));
+      // the move from where he lies (without a reading: on his back, as on boots 19 and 20)
+      bool ok = b.has_telemetry ? pop_.build(model_, pop_goal_, (planner::real)b.telemetry.pitch / 16,
+                                             (planner::real)roll / 16)
+                                : pop_.build(model_, pop_goal_);
+      if (!ok) {
         give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
         return;
       }
@@ -292,28 +291,15 @@ void Intent::pop_tried(const tricks::PlayResult& r) {
   mark(l);
 }
 
-// A try's outcome (he is up when the estimate no longer says he lies), added to this boot's record; the
-// running record, the model's ([model.getup]) and this boot's, logged for the model.
+// A try's outcome: he is up when the estimate no longer says he lies.
 void Intent::pop_judged(State st) {
   pop_judge_ = false;
-  const int side = mirror_ ? 0 : 1;
   const bool up = !fallen(st) && st != State::Moving && st != State::Unknown;
-  pop_boot_.tries[side]++;
-  if (up) pop_boot_.up[side]++;
-  engine::PopRecord m = engine::pop_record(model_);
-  int t[2], u[2];
-  for (int i = 0; i < 2; i++) {
-    t[i] = m.tries[i] + pop_boot_.tries[i];
-    u[i] = m.up[i] + pop_boot_.up[i];
-  }
-  logf(log_, LogLevel::Info,
-       "intent: get-up record: over his left %d of %d up, his right %d of %d (this boot %d/%d, %d/%d; [model.getup] "
-       "%d/%d, %d/%d)",
-       u[0], t[0], u[1], t[1], pop_boot_.up[0], pop_boot_.tries[0], pop_boot_.up[1], pop_boot_.tries[1], m.up[0],
-       m.tries[0], m.up[1], m.tries[1]);
-  char l[120];
-  format(l, sizeof l, "intent pop result=%s side=%s left_up=%d left_tries=%d right_up=%d right_tries=%d",
-         up ? "up" : "down", mirror_ ? "left" : "right", u[0], t[0], u[1], t[1]);
+  logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %s (he is %s)", rightings_,
+       mirror_ ? "left" : "right", up ? "up" : "not up", state_name(st));
+  char l[96];
+  format(l, sizeof l, "intent pop result=%s side=%s try=%d", up ? "up" : "down", mirror_ ? "left" : "right",
+         rightings_);
   mark(l);
 }
 

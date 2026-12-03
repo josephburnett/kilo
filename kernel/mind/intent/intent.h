@@ -29,14 +29,15 @@
 //               the engine's get-up (engine/pop.h: a throw over one side,
 //               the catch timed by the IMU), played as a FALL_OK trick whose
 //               POSE stream takes the joints from the body's fall reflex.
-//               Each try is planned from where he lies and what the tries
-//               before did (engine::pop_plan: try 1 over the side whose
-//               throw pushes further with the servos' travel, else the
-//               side with the better record, [model.getup] plus this
-//               boot's tries; then the other side). Every move is checked
-//               against what each joint reaches before it plays
-//               (travel_check: a Warn and an "intent travel" mark). After each try the log has the running
-//               record ("intent: get-up record"), for the model.
+//               Each try is made from where he lies (TELEMETRY: the model's
+//               attitude for each pose starts there, engine/pop.h) and
+//               planned from what the tries before did (engine::pop_plan:
+//               try 1 over the side whose throw pushes further with the
+//               servos' travel, else the side he leans to; then the other
+//               side). Every move is checked against what each joint
+//               reaches before it plays (travel_check: a Warn and an
+//               "intent travel" mark). After each try the log says whether
+//               it got him up ("intent: get-up try N ... up").
 //               At most kMaxRightings of them per intent; then, or when it
 //               gives up while he is down, he is sent LIMP and the host says
 //               so (the eyes, docs/signals.md).
@@ -201,7 +202,6 @@ class Intent {
   engine::Pop pop_;                 // the get-up under way (Right edges)
   engine::PopGoal pop_goal_;
   engine::PopHistory pop_history_;  // ...and what the tries before it did
-  engine::PopRecord pop_boot_;      // every try of this boot, by side, and how many got him up
   bool pop_judge_ = false;          // a try has ended: Check says whether he is up (pop_judged)
   bool righting_ = false;
   bool keep_stance_ = false;

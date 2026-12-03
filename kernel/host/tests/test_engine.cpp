@@ -345,15 +345,15 @@ void test_the_pop() {
   planner::BodyModel m;
   CHECKF(p.build(m, PopGoal()), "%s", p.why() ? p.why() : "");
   const tricks::Trick& t = p.trick();
-  CHECK(tricks::trick_problem(t) == nullptr && t.n_frames == 3 && (t.flags & tricks::kTrickFallOk) &&
+  CHECK(tricks::trick_problem(t) == nullptr && t.n_frames == kPopFrames && (t.flags & tricks::kTrickFallOk) &&
         t.end_posture == KILO_POSTURE_STAND && t.roll_max_a16 == 0 && !p.mirror());
-  for (int f = 0; f < 3; f++)
+  for (int f = 0; f < kPopFrames; f++)
     for (int k = 0; k < kJoints; k++)
       CHECKF(applied(m, Servos::Reseated, k, t.frames[f].ang[k]) == (real)t.frames[f].ang[k], "frame %d joint %d", f, k);
   // the throw: the right legs flat along the body as far as they reach (rc asked -99 and 115), the left straight
   // up, at the safety slew (the largest travel, 120 deg for the right front, in 13 ticks)
   const tricks::Keyframe& w = t.frames[0];
-  const tricks::Keyframe& th = t.frames[1];
+  const tricks::Keyframe& th = t.frames[2];
   CHECK(th.ang[3 + planner::RF] == -90 && th.ang[3 + planner::RB] == 97 && th.ang[3 + planner::LF] == -3 &&
         th.ang[7 + planner::LF] == 81);
   CHECK(p.throw_ticks() == 13 && th.dur == 13 && th.hold == 0 && (th.flags & tricks::kEasingMask) == tricks::kLinear);
@@ -364,13 +364,13 @@ void test_the_pop() {
          (double)p.head_clear_mm(), th.ang[0]);
   planner::BodyModel other = m;
   other.head.pan_sign = 0;
-  CHECK(p.build(other, PopGoal()) && p.trick().frames[1].ang[0] > 0 && p.trick().frames[1].ang[0] < kPopPanThrow &&
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[2].ang[0] > 0 && p.trick().frames[2].ang[0] < kPopPanThrow &&
         p.head_clear_mm() >= 0);
   other.head.pan_sign = -1;
-  CHECK(p.build(other, PopGoal()) && p.trick().frames[1].ang[0] <= 20 && p.head_clear_mm() >= 0);
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[2].ang[0] <= 20 && p.head_clear_mm() >= 0);
   // the gates: still before the throw, past his side (85 deg, the servos' dead time and the link ahead) before the catch
   CHECK(p.build(m, PopGoal()));
-  CHECK(t.gates[0].frame == 0 && t.gates[0].kind == tricks::kGateStill && t.gates[1].frame == 1 &&
+  CHECK(t.gates[0].frame == 1 && t.gates[0].kind == tricks::kGateStill && t.gates[1].frame == 2 &&
         t.gates[1].kind == tricks::kGateRollPast && t.gates[1].past_a16 == 85 * 16 && t.gates[1].lead_ms == 80);
   // more wind-up: the right legs cocked further back, a longer throw
   PopGoal g;
@@ -380,7 +380,7 @@ void test_the_pop() {
   // over his left the poses play mirrored and the left legs' servos decide: the left hind shoulder (joint
   // 11, servo zero 82) stops at 91.4, so the throw asks it for 91, not the right's 97; the left front reaches
   // -99 (rc's) where the right stops at -90. Nothing either way asks a joint past what it reaches.
-  const tricks::Keyframe& lt = p.trick().frames[1];
+  const tricks::Keyframe& lt = p.trick().frames[2];
   CHECKF(lt.ang[3 + planner::RB] == 91 && lt.ang[3 + planner::RF] == -99, "left throw %d %d", lt.ang[3 + planner::RB],
          lt.ang[3 + planner::RF]);
   CHECK(travel_cut(m, Servos::Reseated, p.trick(), true).frame < 0);
@@ -388,55 +388,62 @@ void test_the_pop() {
   // the throw as built for his right, played over his left (what boot 20's try 1 did): known before it is
   // sent, joint 11 asked for 97 where it reaches 91.4
   TravelCut c = travel_cut(m, Servos::Reseated, p.trick(), true);
-  CHECKF(c.frame == 1 && tricks::kCanonical[c.k] == 11 && c.asked == 97 && c.reached > (real)91.3 &&
+  CHECKF(c.frame == 2 && tricks::kCanonical[c.k] == 11 && c.asked == 97 && c.reached > (real)91.3 &&
              c.reached < (real)91.4,
          "frame %d joint %d asked %.1f reaches %.2f", c.frame, c.k, (double)c.asked, (double)c.reached);
   // how far each side pushes, from the calibration: his left 91.4, his right 97.1
   PopReach reach = pop_reach(m);
   CHECKF(reach.hind[0] > (real)91.3 && reach.hind[0] < (real)91.4 && reach.hind[1] > 97 && reach.hind[1] < (real)97.2,
          "reach %.2f %.2f", (double)reach.hind[0], (double)reach.hind[1]);
-  // the plan: try 1 over the side that pushes further, else the side the record favours (even: the side
-  // he leans to; on a side that side), then the other, then the better
-  PopReach same;  // both sides alike: the record decides
+  // the plan: try 1 over the side that pushes further, else the side he leans to; on a side that side; then
+  // the other, then the better
+  PopReach same;  // both sides alike: the lean decides (rc's rule)
   PopHistory h;
-  PopRecord even;  // no record either way: the side he leans to (rc's rule)
-  CHECK(!pop_plan(true, false, -177 * 16, h, same, even).left && pop_plan(true, false, 177 * 16, h, same, even).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, same, even).left && !pop_plan(false, false, -100 * 16, h, same, even).left);
-  CHECK(pop_plan(true, false, -177 * 16, h, same, even).windup == 1);
-  // Kilo's record ([model.getup]: his right 4 of 4, his left 1 of 4): from his back over his right, also
-  // leaning to his left (boot 20's start: roll +176.8); lying on his left side, still over his left
-  PopRecord kilo = pop_record(planner::BodyModel());
-  CHECK(kilo.tries[0] == 4 && kilo.up[0] == 1 && kilo.tries[1] == 4 && kilo.up[1] == 4);
-  CHECK(kilo.odds(false) > kilo.odds(true));
-  CHECK(!pop_plan(true, false, 2829, h, same, kilo).left && !pop_plan(true, false, -177 * 16, h, same, kilo).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, same, kilo).left && !pop_plan(false, false, -100 * 16, h, same, kilo).left);
-  PopRecord lefty;  // a record the other way round picks the left
-  lefty.up[0] = 3;
-  lefty.tries[0] = 3;
-  lefty.tries[1] = 3;
-  CHECK(pop_plan(true, false, -177 * 16, h, same, lefty).left);
-  // Kilo's reach: over his right from his back whatever the record or the lean (and a side's reach a
-  // degree apart is the same push); lying on a side, still over that side
-  CHECK(!pop_plan(true, false, 2829, h, reach, even).left && !pop_plan(true, false, 2829, h, reach, lefty).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, reach, even).left);
+  CHECK(!pop_plan(true, false, -177 * 16, h, same).left && pop_plan(true, false, 177 * 16, h, same).left);
+  CHECK(pop_plan(false, true, 100 * 16, h, same).left && !pop_plan(false, false, -100 * 16, h, same).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, same).windup == 1);
+  // Kilo's reach: over his right from his back, also leaning to his left (boot 20's start: roll +176.8; a side's
+  // reach a degree apart is the same push); lying on a side, still over that side
+  CHECK(!pop_plan(true, false, 2829, h, reach).left && pop_plan(false, true, 100 * 16, h, reach).left);
   PopReach close;
   close.hind[0] = 97;
   close.hind[1] = (real)97.8;
-  CHECK(pop_plan(true, false, -177 * 16, h, close, lefty).left);
+  CHECK(pop_plan(true, false, 177 * 16, h, close).left && !pop_plan(true, false, -177 * 16, h, close).left);
   PopReach flipped;  // the left pushes further: over his left
   flipped.hind[0] = 97;
   flipped.hind[1] = 91;
-  CHECK(pop_plan(true, false, -177 * 16, h, flipped, kilo).left);
+  CHECK(pop_plan(true, false, -177 * 16, h, flipped).left);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
-  PopGoal g2 = pop_plan(true, false, -177 * 16, h, reach, even);
+  PopGoal g2 = pop_plan(true, false, -177 * 16, h, reach);
   CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
-  PopGoal g3 = pop_plan(true, false, -177 * 16, h, reach, even);
+  PopGoal g3 = pop_plan(true, false, -177 * 16, h, reach);
   CHECK(g3.left && g3.windup == 0);
+  // what the model says of it, from where he lies (boot 20: on his back, roll +176.8): the wind-up on his back
+  // (TELEMETRY pitch about +-180, reflected; roll about 180), the throw's mark on his right side (85 from
+  // upright), the catch standing as STAND's model attitude; the watch on the wind-up only, its band; the load
+  CHECK(p.build(m, PopGoal(), (real)-179.4, (real)176.8));
+  const tricks::Trick& pt = p.trick();
+  CHECKF(std::abs(p.lie_roll()) > 170 && std::abs(p.lie_pitch()) > 165 && std::abs(p.roll(0)) > 170 &&
+             std::abs(p.pitch(0)) > 165,
+         "lie %.1f %.1f wind %.1f %.1f", (double)p.lie_pitch(), (double)p.lie_roll(), (double)p.pitch(0),
+         (double)p.roll(0));
+  CHECK(p.roll(1) == p.roll(0) && p.pitch(1) == p.pitch(0) && p.roll(2) == -kPopCatchDeg &&
+        std::abs(p.pitch(3) - m.imu_pitch_deg) < 1 && std::abs(p.roll(3) - m.imu_roll_deg) < 1);
+  CHECK(pt.track_a16 != nullptr && pt.track_roll_a16 != nullptr && pt.watch_from == 1 && pt.watch_until == 2 &&
+        pt.track_band_a16 == kPopWatchBandDeg * 16 && pt.track_a16[0] == -(int)std::lround(p.pitch(0) * 16));
+  CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < m.hold_kgcm && pt.load->over_s == 0,
+         "load %.2f over %.2f", (double)pt.load->kgcm, (double)pt.load->over_s);
+  // from a side the model has the wind-up roll him onto his back, as rc's first pose did 3 of 3 (boot 8)
+  CHECK(p.build(m, PopGoal(), (real)178.6, (real)-115.8) && std::abs(p.roll(0)) > 170);
+  // over his left: as built over his right in a mirrored world (the player mirrors the roll back)
+  g.left = true;
+  g.windup = 1;
+  CHECK(p.build(m, g, (real)-179.4, (real)176.8) && std::abs(p.roll(0)) > 170 && p.roll(2) == -kPopCatchDeg);
 }
 
 // The heading hold on its own (the walker's glue is test_walker's, the closed loop on the virtual
@@ -779,7 +786,9 @@ void test_the_levels_are_honest() {
         for (int k = 0; k < 8; k++) {
           real tr = k < 4 ? trims[k] : kTrim, st = k < 4 ? 0 : steers[k - 4];
           Level c = k == 1 ? l : level_walk(g, d, v, tr, st);
-          CHECKF(c.fastest <= 10.25, "%s %+d trim %.2f steer %.2f: a joint turned %.2f deg in a tick", name, sign * m,
+          // (the body's safety slew is 10 a tick: 10.3 is a tick it cuts by a third of a degree; the walk +4 with a
+          // trim of 0.30 asks 10.26 since the centre of mass is 3.4 mm higher, [model.correction] com_dz_mm)
+          CHECKF(c.fastest <= 10.3,"%s %+d trim %.2f steer %.2f: a joint turned %.2f deg in a tick", name, sign * m,
                  (double)tr, (double)st, c.fastest);
           CHECKF(c.room >= 0 && c.inside, "%s %+d trim %.2f steer %.2f: a joint %.1f deg inside its limit, inside %d",
                  name, sign * m, (double)tr, (double)st, c.room, (int)c.inside);

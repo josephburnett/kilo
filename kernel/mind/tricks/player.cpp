@@ -87,8 +87,14 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
   result_.has_expected = total_ticks(trick, speed_q6, &ticks);
   result_.expected_ticks = ticks;
   // the prediction: from the posture he holds (the latched goal's; STANCE is STAND's legs), mirrored as it
-  // plays; a get-up from lying (FALL_OK) has none (its gates are its closed loop)
+  // plays; a get-up from lying (FALL_OK) is made with its own (engine/pop.h: its path and its load)
   pred_ = engine::Prediction();
+  if (trick.load != nullptr) {
+    pred_.load_kgcm = trick.load->kgcm;
+    pred_.load_joint = trick.load->joint;
+    pred_.load_frame = trick.load->frame;
+    pred_.over_s = trick.load->over_s;
+  }
   predicting_ = false;
   from_posture_ = 0;
   if (!(trick.flags & kTrickFallOk)) {
@@ -422,7 +428,7 @@ bool TrickPlayer::predict_step(uint64_t now) {
     fail(error_);
     return false;
   }
-  return result_.predicted ? load_check() : true;
+  return result_.predicted || trick_->load != nullptr ? load_check() : true;
 }
 
 // The servo load the model predicts (engine/predict.h): logged at every start; past [model.servo] hold_kgcm a
@@ -590,8 +596,13 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   // own path where it has one (the rear-up's nose up with the legs' give; a skill's pitch and roll,
   // engine/skill.h), else the predictor's; the trick's one expected attitude only without either (the get-up)
   if (t.track_a16 != nullptr && t.track_roll_a16 != nullptr) {
-    m.pitch = clamp480(-t.track_a16[k.frame]);
-    m.roll = clamp480(mirror_ ? -t.track_roll_a16[k.frame] : t.track_roll_a16[k.frame]);
+    int p = -t.track_a16[k.frame], r = mirror_ ? -t.track_roll_a16[k.frame] : t.track_roll_a16[k.frame];
+    if ((t.flags & kTrickFallOk) && (p < -480 || p > 480 || r < -480 || r > 480)) {
+      p = r = 0;  // lying (the get-up): past what POSE carries (+-30 deg); the board's "no reference", and the
+                  // watch holds the readings to the model's in the mind
+    }
+    m.pitch = clamp480(p);
+    m.roll = clamp480(r);
   } else if (result_.predicted) {
     m.pitch = clamp480(t.track_a16 != nullptr ? -t.track_a16[k.frame] : pred_.pitch[k.frame]);
     m.roll = clamp480(pred_.roll[k.frame]);

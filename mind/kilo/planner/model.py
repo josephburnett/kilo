@@ -93,26 +93,37 @@ class Tail:
 
 @dataclass(frozen=True)
 class Outline:
-    """The frame's outline (spec [model.outline]): what may touch the floor. ESTIMATES."""
+    """The frame's outline (spec [model.outline]): what may touch the floor. ESTIMATES, but the top edges,
+    the servos' housings and the friction under him: fitted to how he rolled on the floor."""
     rear_x_mm: float = float(P.MODEL_OUTLINE_REAR_X_MM)        # the back end of the frame
     belly_z_mm: float = float(P.MODEL_OUTLINE_BELLY_Z_MM)      # the underside (battery pack)
     back_z_mm: float = float(P.MODEL_OUTLINE_BACK_Z_MM)        # the top of the frame at the rear
     pi_rear_x_mm: float = float(P.MODEL_OUTLINE_PI_REAR_X_MM)  # the Pi's rear edge
-    pi_top_z_mm: float = float(P.MODEL_OUTLINE_PI_TOP_Z_MM)    # the Pi's highest point
+    pi_top_z_mm: float = float(P.MODEL_OUTLINE_PI_TOP_Z_MM)    # the top edges he rolls over (the Pi's, the front's)
+    top_half_width_mm: float = float(P.MODEL_OUTLINE_TOP_HALF_WIDTH_MM)  # ...how far out to each side
     nose_x_mm: float = float(P.MODEL_OUTLINE_NOSE_X_MM)
     nose_z_mm: float = float(P.MODEL_OUTLINE_NOSE_Z_MM)
     half_width_mm: float = float(P.MODEL_OUTLINE_HALF_WIDTH_MM)  # half the frame's width
-    hip_r_mm: float = float(P.MODEL_OUTLINE_HIP_R_MM)  # the shoulder servo's housing about its axle
+    hip_r_mm: float = float(P.MODEL_OUTLINE_HIP_R_MM)  # the shoulder servo's housing about its axle's end
+    knee_r_mm: float = float(P.MODEL_OUTLINE_KNEE_R_MM)  # the knee servo about the knee
+    floor_mu: float = float(P.MODEL_OUTLINE_FLOOR_MU)    # his frame, head and feet sliding on what he lies on
 
 
 @dataclass(frozen=True)
 class Head:
-    """The head (spec [model.head]): what the get-up keeps clear of the front legs. ESTIMATES."""
+    """The head (spec [model.head]): what the get-up keeps clear of the front legs, and what he lies and rolls
+    on. ESTIMATES, but the neck's and the ears' height and the head's grams: fitted to the get-ups."""
     neck_x_mm: float = float(P.MODEL_HEAD_NECK_X_MM)  # the pan axis, forward of the shoulders' middle
     neck_z_mm: float = float(P.MODEL_HEAD_NECK_Z_MM)  # ...and above the axles
     len_mm: float = float(P.MODEL_HEAD_LEN_MM)        # neck to the end of the muzzle
     half_width_mm: float = float(P.MODEL_HEAD_HALF_WIDTH_MM)
     pan_sign: float = float(P.MODEL_HEAD_PAN_SIGN)    # +1 a positive pan looks left, -1 right, 0 NOT KNOWN
+    ear_x_mm: float = float(P.MODEL_HEAD_EAR_X_MM)    # the tops of the ears, ahead of the neck
+    ear_z_mm: float = float(P.MODEL_HEAD_EAR_Z_MM)    # ...and above it
+    chin_z_mm: float = float(P.MODEL_HEAD_CHIN_Z_MM)  # the underside of the chin, below the neck (negative)
+    g: float = float(P.MODEL_HEAD_G)                  # the head's moving part, out of body_mass's frame
+    com_x_mm: float = float(P.MODEL_HEAD_COM_X_MM)    # ...its centre ahead of the neck
+    com_z_mm: float = float(P.MODEL_HEAD_COM_Z_MM)    # ...and above it
 
 
 # A view's keys that are BodyModel fields (the others are the view's own: view_numbers).

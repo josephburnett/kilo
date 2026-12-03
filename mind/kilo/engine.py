@@ -233,11 +233,14 @@ def predict(name: str | None = None, frames=None, start=None, mirror: bool = Fal
 
 
 def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, czp: dict | None = None,
-        path: str | None = None) -> dict:
+        path: str | None = None, start: tuple[float, float] | None = None) -> dict:
     """The engine's get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;
     the player mirrors them for the left; every angle what the servo that plays it reaches) and its gates:
     {frames: [(joints dict, dur, hold, easing)], gates: [(frame, kind, past_deg, lead_ms, max_ticks)],
-    mirror, throw_ticks, head_clear, lead_ms}. ``pan_sign``: which way a positive head turn looks, instead
+    mirror, throw_ticks, head_clear, lead_ms, lie (where the model has him lying at the start: TELEMETRY pitch,
+    roll), attitudes (TELEMETRY pitch and roll the model predicts at each pose, as built), load (kgcm, joint,
+    frame, over_s: the most a leg servo carries)}. ``start``: where he lies (TELEMETRY pitch, roll; default on
+    his back as on boots 19 and 20). ``pan_sign``: which way a positive head turn looks, instead
     of the model's ([model.head]; a study); ``czp``: {joint id: servo zero} instead of [model.servo]'s (a
     study: a servo re-seated or recalibrated)."""
     from kilo.tricks.model import CANONICAL, JOINT_NAMES
@@ -245,6 +248,8 @@ def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, 
     args = [binary(path), "--trick", "pop", "--left", str(int(left)), "--windup", str(windup)]
     if pan_sign is not None:
         args += ["--pan-sign", str(pan_sign)]
+    if start is not None:
+        args += ["--pitch", str(start[0]), "--roll", str(start[1])]
     for j, z in (czp or {}).items():
         args += ["--set", f"czp{int(j)}={z}"]
     out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split("\n")
@@ -254,6 +259,10 @@ def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, 
     info["frames"] = [({JOINT_NAMES[j]: float(f[4 + k]) for k, j in enumerate(CANONICAL)}, int(f[1]), int(f[2]),
                        int(f[3]) & 3) for f in lines if f[0] == "frame"]
     info["gates"] = [(int(f[1]), int(f[2]), int(f[3]) / 16, int(f[4]), int(f[5])) for f in lines if f[0] == "gate"]
+    lie = next(f for f in lines if f[0] == "lie")
+    info["lie"] = (float(lie[2]), float(lie[4]))
+    info["load"] = {"kgcm": float(lie[6]), "joint": int(lie[8]), "frame": int(lie[10]), "over_s": float(lie[12])}
+    info["attitudes"] = [(float(f[3]), float(f[5])) for f in lines if f[0] == "attitude"]
     return info
 
 

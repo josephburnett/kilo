@@ -270,7 +270,8 @@ def _truth(**kw):
 
 def test_fit_recovers_perturbed_parameters():
     mv = F.model_values()
-    truth = _truth(imu_pitch=1.2, imu_roll=-2.0, com_x=mv["com_x"] - 4, com_y=-3.0, com_z=mv["com_z"] + 6, sag=3.0,
+    # (com_z: 6 mm above the hand-measured height, as before the model's went 3.4 up: 2026-12-02)
+    truth = _truth(imu_pitch=1.2, imu_roll=-2.0, com_x=mv["com_x"] - 4, com_y=-3.0, com_z=mv["com_z"] + 2.6, sag=3.0,
                    twist=0.8, lag_ms=60, tau_ms=80, length=133.0, track=69.0)
     run = SM.synth_run(truth, noise=SM.IMU_NOISE_DEG, seed=5)
     res = F.Fitter([run]).run()
