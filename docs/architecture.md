@@ -1794,8 +1794,13 @@ attitude the model predicts in each beside them (`[[postures]]`, checked
 against the model by `kernel/host/tests/test_engine.cpp`). The random
 mode's small sitting moves are angles drawn around SIT, predicted and
 watched like any move. The get-up (B1, `engine/pop.h`, docs/righting.md)
-still keeps its own record of tries (`[model.getup]`) and its own lying
-simulator on the laptop (`kilo.tricks.righting`).
+too: its lying rest, each pose's attitude and its servo load from the
+model, the settling after its wind-up watched; its throw, which no rest
+finder follows, is checked on the laptop by the dynamics on the same
+`[model]` (`kilo.tricks.righting --check`: the shape he lies and rolls
+on, the head, the friction under him and the centre of mass's height are
+model numbers, fitted to the recorded get-ups, each with where it came
+from).
 
 **The state estimate and intents** (`docs/intent.md`, `mind/kilo/intent/`,
 `kernel/mind/intent/`). Two things read the model at build time and are

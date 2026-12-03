@@ -1,60 +1,32 @@
-"""righting: Kilo lying on the floor in the trick simulator, and the body's
-``rc`` recovery replayed there against every recorded fall (docs/righting.md).
+"""righting: Kilo lying on the floor in the dynamics, on the one body model, against every recorded try of
+getting him up (docs/righting.md, docs/righting-results.md).
 
+    python -m kilo.tricks.righting --check      the model against every recorded floor try: rc's six, the slow
+                                                kick of boots 16 and 19, the pop's (boot 20 on)
+    python -m kilo.tricks.righting --pop        the engine's get-up (kernel/mind/engine/pop.h) from each recorded
+                                                start, over each side, on the model
     python -m kilo.tricks.righting --falls      every recorded fall and each try of rc after it
-    python -m kilo.tricks.righting --rest       how the model lies against how Kilo lay
-    python -m kilo.tricks.righting --replay     rc in the model from each recorded start, against the recording
-    python -m kilo.tricks.righting --bands      ...across the uncertain numbers (a minute or two)
-    python -m kilo.tricks.righting --phases     where the model has him at the end of each rc frame, against Kilo
-    python -m kilo.tricks.righting --fit N      fit the unmeasured outline to the recordings (writes lying_fit.json; long)
-    python -m kilo.tricks.righting --refit N    ...starting from lying_fit.json's variants
-    python -m kilo.tricks.righting --pop        the engine's get-up (kernel/mind/engine/pop.h) on the fitted variants
-    python -m kilo.tricks.righting --pops F.krec  the get-up's tries in a recording, as POPS's entries
+    python -m kilo.tricks.righting --pops F.krec   the get-up's tries in a recording, as POPS's entries
+    python -m kilo.tricks.righting --extract F.krec  the falls in a recording, as the falls fixture's entries
 
-WHAT THIS IS FOR. The body's own getting-up (the three ``rc`` rows of the old
-firmware) is gone; the mind's is the engine's get-up, rc's poses made from
-the model with the catch timed by the IMU (docs/righting.md). Before a
-getting-up can be judged in the model, the model has
-to show that it can tell a getting-up that works from one that does not.
-The only evidence is the recorded falls (mind/tests/fixtures/falls_2026_11.json:
-8 tries of rc from lying down, 4 that ended upright and 4 that did not, and
-4 played from upright). ``verdict`` holds the model to them by a criterion
-fixed before the first replay (CRITERION below).
+WHAT THIS IS. The movement engine makes the get-up (the pop) from the one body model (protocol/spec.toml
+[model]) and checks it there quasi-statically: the lying rest he starts from and winds up in, the standing
+pose he lands in, the servo load, each pose's predicted attitude (engine/pop.h). The throw itself is a
+throw: he rolls over on his momentum, which no rest finder follows. This module follows it: the rigid-body
+dynamics (kilo.tricks.dynamics) with Kilo lying on his back and sides, every number from the same [model]:
+the outline he lies and rolls on and the friction under him ([model.outline]), the head that moves on its
+servos ([model.head]), the centre of mass and each servo's give ([model.correction]), the servos' reach
+([model.servo]). There is no separate fit file: what the recordings fitted (2026-12-01) is in [model],
+each number with where it came from, and ``check`` holds the model to the recordings again.
 
-WHAT IS ADDED TO kilo.tricks.dynamics FOR IT (``KinLying``, ``Lying``):
+WHAT IT ADDS TO kilo.tricks.dynamics (``KinLying``): a start in any attitude (dynamics.simulate ``R0``);
+the head, its points and its mass moving on the pan and tilt servos; the shoulder servos' housings; the
+moving parts' momentum (a leg, the head or the tail swung one way turns the frame the other way).
 
-- a start in any attitude (dynamics.simulate ``R0``);
-- the head: a box on the neck that the pan and tilt servos move, as contact
-  points, and its mass (``head_g``, out of the frame's lump) moving with it;
-- the moving parts' momentum (dynamics.Kin ``internal``): a leg, the head
-  or the tail swung one way turns the frame the other way (2026-11-22);
-- how far the shoulder and knee servos stick out sideways from the legs'
-  plane, the top edges he lies against on his side and on his back, and a
-  higher middle of the back (``ridge_z``, off by default);
-- which way the tail swings (dynamics.Params ``tail_sign``), not known.
-
-WHY IT FAILS (2026-11-22, ``--phases`` and docs/righting-results.md): rc's
-three frames test three different things. Frame 1 (from a side, he rolls
-onto his back on Kilo, 3 of 3) holds only with the back's top edges lower
-than estimated (top_z 30); frame 2 (from his back over one side) goes the
-way Kilo went only with a higher, rounded middle of the back that the feet
-cannot out-reach, and then only unmirrored; frame 3 (from the side up onto
-his feet) falls short in nearly every variant. No one outline of the 200
-tried does all three: the outline of his back and head, never measured, is
-what the outcome hangs on. The friction, the servos' speed and the legs'
-give change little.
-
-NONE OF THOSE DIMENSIONS IS MEASURED. ``Lying``'s defaults are estimates,
-three of them (``hip_r``, ``ear_z``, ``top_z``) set so that the model lies
-the way the recordings show Kilo lying (``rest_check``), which uses up the
-recorded resting attitudes: only the outcomes and the motion of the tries
-test the model. docs/righting.md lists what to measure.
-
-Conventions: kilo.tricks.dynamics's (body x forward, y LEFT, z up, mm; the
-world's z up). ``up`` is the world's up in the body frame, a unit vector:
-(0, 0, 1) standing, (0, 0, -1) on his back, (0, -1, 0) on his left side.
-TELEMETRY's pitch (nose DOWN +, reflected when upside down) and roll (left
-side down +) are turned into it by ``up_of`` (body/src/core/attitude.cpp).
+Conventions: kilo.tricks.dynamics's (body x forward, y LEFT, z up, mm; the world's z up). ``up`` is the
+world's up in the body frame, a unit vector: (0, 0, 1) standing, (0, 0, -1) on his back, (0, -1, 0) on his
+left side. TELEMETRY's pitch (nose DOWN +, reflected when upside down) and roll (left side down +) are
+turned into it by ``up_of`` (body/src/core/attitude.cpp).
 """
 
 from __future__ import annotations
@@ -114,31 +86,6 @@ RC_MOVES_S = sum(d + h for d, h in RC_TICKS) * TICK_S   # 1.78 s
 CHECK_S = 1.0             # then the body waits this long for upright (FALL_CHECK_TICKS)
 LEVEL_DEG = 20.0          # "upright": |pitch| and |roll| under this (FALL_LEVEL_DEG)...
 LEVEL_S = 0.5             # ...for this long (FALL_LEVEL_TICKS)
-
-# THE CRITERION, written before the first replay (2026-11-21). The model is credible for designing
-# a getting-up only if, with the fitted parameters and nothing tuned on the outcomes:
-#   (a) REST: from each recorded lying attitude, with the joints he had, the model stays within
-#       REST_TOL_DEG of it (it lies the way Kilo lay);
-#   (b) OUTCOME: it ends upright for every recorded try that ended upright (4 from lying, 4 from
-#       upright), and does not for at least 3 of the 4 that did not [amended, below]. Two recorded tries began the
-#       same way within 1 degree (boot 8, on his left side rolled toward his back, mirrored rc)
-#       and ended differently, so for that start the outcome must also flip somewhere inside the
-#       bands of the uncertain numbers (he is on a knife edge there, and the model must say so);
-#   (c) MOTION: for the tries that ended upright, the model passes through "on his side" (up's z
-#       through 0) within SIDE_TOL_S of when Kilo did, and the angle between the model's and the
-#       recorded up, rms over the try's moves, is under TRACE_TOL_DEG.
-#
-# AMENDED after the first replay, the same day, and why: all four tries "from upright" and two of
-# the tries from lying down belong to falls around which the mind's picked_up percept or the
-# guard's picked-up state fired (the fixture's "floor": false). Kilo was in a hand: the first
-# replay showed why it matters (rc's second frame lifts both legs of one side; a Kilo standing
-# free must go over on that side, and the recordings stay within 8 degrees of level). A try in a
-# hand tests nothing about the floor, so (a), (b) and (c) are judged on the FLOOR tries only:
-# 6 from lying down, 4 that ended upright and 2 that did not, and (b) asks for all 4 and both.
-# The tries in a hand are still replayed and shown.
-REST_TOL_DEG = 15.0
-SIDE_TOL_S = 0.25
-TRACE_TOL_DEG = 30.0
 
 
 # ---- TELEMETRY's attitude as a vector ---------------------------------------------------------------
@@ -202,30 +149,26 @@ def r0_for(up: np.ndarray) -> np.ndarray:
     return np.vstack([x, y, z])
 
 
-# ---- the geometry the model lacks: ESTIMATES --------------------------------------------------------
-_HEAD = BodyModel().head
+# ---- the head, as the model has it -----------------------------------------------------------------
+_BODY = BodyModel()
+_HEAD = _BODY.head
+
+
 @dataclass(frozen=True)
 class Lying:
-    """What touches the floor when Kilo is not on his feet. Every number is an ESTIMATE (mm, body
-    frame; nothing here has been measured: docs/righting.md "What to measure"); ``hip_r``,
-    ``ear_z`` and ``top_z`` were set on the recorded resting attitudes (rest_check)."""
-    hip_r: float = 18.0        # the shoulder servo and its horn, as a ball about the axle's end (stance has 8)
-    knee_r: float = 9.0        # the knee servo, as a ball about the knee's axle (stance has 0)
-    top_z: float = 36.0        # the top edges he lies against (the model's pi_top_z), and
-    top_y: float = 30.0        # ...their half width (the model's half_width)
-    ridge_z: float = 0.0       # a higher middle of the back (the Pi's connectors), at +-ridge_y; 0: none
-    ridge_y: float = 10.0
-    # the head: a box on the neck. The pan servo's axis is vertical through the neck, the tilt's across it.
-    neck_x: float = _HEAD.neck_x_mm  # the neck, ahead of the middle of the shoulders ([model.head])
+    """The head as [model.head] has it (mm, body frame; from the neck at pan 0 and tilt 0), the knee servo's
+    size ([model.outline]), and which way the head's servos turn it."""
+    neck_x: float = _HEAD.neck_x_mm  # the neck, ahead of the middle of the shoulders
     neck_z: float = _HEAD.neck_z_mm  # ...and above the axles
     head_len: float = _HEAD.len_mm   # neck to the muzzle's end
     head_half_w: float = _HEAD.half_width_mm
-    ear_z: float = 45.0        # the top of the ears above the neck
-    ear_x: float = 12.0        # ...and ahead of it
-    chin_z: float = -17.0      # the underside of the muzzle below the neck
-    head_g: float = 25.0       # the head's moving part (tilt servo, ultrasonic sensor, shell), out of the frame's lump
-    head_com_x: float = 18.0   # ...its centre ahead of the neck
-    head_com_z: float = 8.0    # ...and above it
+    ear_z: float = _HEAD.ear_z_mm    # the top of the ears above the neck
+    ear_x: float = _HEAD.ear_x_mm    # ...and ahead of it
+    chin_z: float = _HEAD.chin_z_mm  # the underside of the muzzle below the neck
+    head_g: float = _HEAD.g          # the head's moving part, out of the frame's lump
+    head_com_x: float = _HEAD.com_x_mm  # ...its centre ahead of the neck
+    head_com_z: float = _HEAD.com_z_mm  # ...and above it
+    knee_r: float = _BODY.outline.knee_r_mm  # the knee servo, as a ball about the knee
     pan_sign: float = _HEAD.pan_sign or 1.0  # +1: a positive pan turns the nose LEFT ([model.head]: inferred)
     tilt_sign: float = 1.0     # +1: a positive tilt lifts the nose (REST has -80 and the head down)
 
@@ -243,34 +186,24 @@ class Lying:
 
 HEAD_LABELS = tuple(lb for lb, _, _ in Lying().head_points())
 
+# The dynamics' parameters lying down: the one model's, with the friction of what he lies on.
+LYING = D.NOMINAL.with_(mu=_BODY.outline.floor_mu)
+
 
 class KinLying(D.Kin):
-    """dynamics.Kin with the head moving on its two servos and the sideways bulk of the leg
-    servos: the points of ``Lying``. The fixed nose points of the side view are replaced by the
-    head's; the top edges take ``Lying``'s height and width."""
+    """dynamics.Kin with the head moving on its two servos and the shoulder servos' housings: the fixed nose
+    points of the standing outline are replaced by the head's."""
 
     def __init__(self, p: D.Params, ly: Lying | None = None):
         super().__init__(p)
         self.ly = ly or Lying()
         ly = self.ly
-        keep = [i for i, (lb, _, _) in enumerate(self.fixed_pts) if not lb.startswith("nose_")]
-        fixed = []
-        for i in keep:
-            lb, q, rr = self.fixed_pts[i]
-            q = q.copy()
-            if lb.startswith(("pi_", "top_")):
-                q[2] = ly.top_z
-                q[1] = math.copysign(ly.top_y, q[1])
-            fixed.append((lb, q, rr))
-        if ly.ridge_z > 0:  # the ridge: four points over the Pi's length
-            for sx in (-40.0, 20.0):
-                for sy in (-1.0, 1.0):
-                    fixed.append((f"ridge_{'l' if sy > 0 else 'r'}{'f' if sx > 0 else 'b'}",
-                                  np.array([sx, sy * ly.ridge_y, ly.ridge_z]), 0.0))
-        # the shoulder servos' ends (dynamics.Kin leaves stance's hip points out: on his feet they never touch)
+        fixed = [(lb, q.copy(), rr) for lb, q, rr in self.fixed_pts if not lb.startswith("nose_")]
+        # the shoulder servos' housings (dynamics.Kin leaves stance's hip points out: on his feet they never touch)
         for leg in D.LEGS:
             hx = self.hx if T.FRONT[leg] else -self.hx
-            fixed.append((f"{leg}_hip", np.array([hx, self.ty if T.LEFT[leg] else -self.ty, 0.0]), ly.hip_r))
+            fixed.append((f"{leg}_hip", np.array([hx, self.ty if T.LEFT[leg] else -self.ty, 0.0]),
+                          _BODY.outline.hip_r_mm))
         self.fixed_pts = fixed
         self.fixed_P = np.array([q for _, q, _ in fixed])
         self.head = [(lb, np.array(q, float), rr) for lb, q, rr in ly.head_points()]
@@ -358,28 +291,20 @@ def start_joints(fall: dict, n: int) -> dict:
     return dict(zip(JOINTS, (float(v) for v in POSTURES["stand"])))
 
 
-# ---- a try in the model ------------------------------------------------------------------------------
+# ---- a try of rc in the model ------------------------------------------------------------------------
+PHASE_ENDS_S = (0.88, 1.42, 1.95)   # just after rc's first, second and third frame (RC_TICKS, the lag)
+
+
 @dataclass
 class Replay:
     label: str
-    floor: bool                   # False: a hand had him (the fixture's picked-up lines): no test
-    start_lying: str
     mirrored: bool
     recorded_righted: bool
     righted: bool                 # the model: upright (the body's test) for LEVEL_S before the check ran out
     rest_err: float               # deg: the model's attitude after settling against the recorded start
-    trace_rms: float              # deg: model against recording over the moves
-    side_t: float | None          # s: when the model's up z last rose through 0 (None: it did not)
-    side_t_rec: float | None
-    end_lying: str
+    kilo: list                    # the roll angle after each of rc's three frames (PHASE_ENDS_S), Kilo's
+    model: list                   # ...and the model's
     torque: float                 # the largest load on a leg servo, kg cm (0.1 s mean)
-    t: np.ndarray = field(default_factory=lambda: np.zeros(0))
-    up: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))
-
-
-def _rise_through_zero(t: np.ndarray, z: np.ndarray) -> float | None:
-    i = np.nonzero((z[:-1] < 0) & (z[1:] >= 0))[0]
-    return float(t[i[-1] + 1]) if len(i) else None
 
 
 # Boot 2 (2026-11-17) was before the right hind shoulder was re-seated (docs/rear-up-trick.md section 2: the
@@ -388,46 +313,41 @@ def _rise_through_zero(t: np.ndarray, z: np.ndarray) -> float | None:
 PRE_RESEAT = ("rec-card-b2.krec",)
 
 
-def replay(fall: dict, n: int, p: D.Params = D.NOMINAL, ly: Lying | None = None, settle_s: float = 1.0) -> Replay:
+def label_of(fall: dict, n: int) -> str:
+    return f"{fall['file'].replace('rec-card-', '').replace('.krec', '')}@{fall['uptime_s']:.0f}s try {n}"
+
+
+def replay(fall: dict, n: int, p: D.Params = LYING, ly: Lying | None = None, settle_s: float = 1.0) -> Replay:
     """Try ``n`` (1..) of a recorded fall in the model: from the recorded attitude with the joints
     of start_joints, settled, then rc as the body mirrored it; against the recording."""
     if fall["file"] in PRE_RESEAT:
         p = p.with_(czp=tuple(BodyModel().czp))
     tr = fall["tries"][n - 1]
     rec = np.array(tr["trace"], float)
-    rec_t = rec[:, 0]
-    rec_up = np.array([up_of(a, b) for a, b in rec[:, 1:3]])
     up0 = up_of(*tr["start"])
-    kin = KinLying(p, ly)
-    start = start_joints(fall, n)
-    frames = rc_frames(tr["mirrored"])
-    t_end = RC_MOVES_S + CHECK_S
-    pr = D.simulate(frames, p, start=start, settle_s=settle_s, t_end=t_end, R0=r0_for(up0), kin=kin)
+    pr = D.simulate(rc_frames(tr["mirrored"]), p, start=start_joints(fall, n), settle_s=settle_s,
+                    t_end=RC_MOVES_S + CHECK_S, R0=r0_for(up0), kin=KinLying(p, ly))
     up = np.array(pr.up)
-    rest_err = angle(up[0], up0)
-    # the model's up at the recording's sample times, over the moves
-    sel = (rec_t >= 0) & (rec_t <= min(RC_MOVES_S + 0.4, pr.t[-1]))
-    k = np.clip(np.searchsorted(pr.t, rec_t[sel]), 0, len(pr.t) - 1)
-    errs = np.array([angle(up[i], u) for i, u in zip(k, rec_up[sel])])
     ok = np.array([upright(u) for u in up])
     righted = False
     run = 0.0
-    for i in range(1, len(ok)):   # as the body judges it: level for LEVEL_S once the moves are over
+    for i in range(1, len(ok)):   # as the body judged it: level for LEVEL_S once the moves are over
         run = run + (pr.t[i] - pr.t[i - 1]) if ok[i] and pr.t[i] >= RC_MOVES_S else 0.0
         if run >= LEVEL_S - 1e-9:
             righted = True
             break
+    kilo = [roll_angle(up_of(*rec[int(np.argmin(abs(rec[:, 0] - t))), 1:3])) for t in PHASE_ENDS_S]
+    model = [roll_angle(up[min(int(np.searchsorted(pr.t, t)), len(pr.t) - 1)]) for t in PHASE_ENDS_S]
     torque = max((v for v, _ in pr.torque.values()), default=0.0)
-    return Replay(label=f"{fall['file'].replace('rec-card-', '').replace('.krec', '')}@{fall['uptime_s']:.0f}s try {n}",
-                  floor=bool(fall.get("floor", True)), start_lying=tr["start_lying"], mirrored=tr["mirrored"], recorded_righted=tr["righted"],
-                  righted=righted, rest_err=rest_err, trace_rms=float(np.sqrt(np.mean(errs ** 2))) if len(errs) else 0.0,
-                  side_t=_rise_through_zero(pr.t, up[:, 2]), side_t_rec=_rise_through_zero(rec_t[rec_t >= 0], rec_up[rec_t >= 0][:, 2]),
-                  end_lying=lying(up[-1]), torque=torque, t=pr.t, up=up)
+    return Replay(label=label_of(fall, n), mirrored=tr["mirrored"], recorded_righted=tr["righted"],
+                  righted=righted, rest_err=angle(up[0], up0), kilo=kilo, model=model, torque=torque)
 
 
-def tries(fx: dict | None = None) -> list[tuple[dict, int]]:
+def tries(fx: dict | None = None, floor_only: bool = True) -> list[tuple[dict, int]]:
+    """The recorded tries of rc as (fall, n): on the floor only (a hand had him in the others: they test
+    nothing about the floor; the fixture's "floor": false)."""
     fx = fx or fixture()
-    return [(f, t["n"]) for f in fx["falls"] for t in f["tries"]]
+    return [(f, t["n"]) for f in fx["falls"] for t in f["tries"] if f.get("floor", True) or not floor_only]
 
 
 def fixture(path: Path = FIXTURE) -> dict:
@@ -505,113 +425,6 @@ def falls_in(path, date: str = "", doing: str = "", owner: str = "nothing report
     return out
 
 
-def _job(job) -> Replay:
-    fall, n, p, ly = job
-    r = replay(fall, n, p, ly)
-    r.t, r.up = np.zeros(0), np.zeros((0, 3))     # not sent back
-    return r
-
-
-def replay_all(p: D.Params = D.NOMINAL, ly: Lying | None = None, workers: int = 4,
-               floor_only: bool = False) -> list[Replay]:
-    jobs = [(f, n, p, ly) for f, n in tries() if f.get("floor", True) or not floor_only]
-    return _map(jobs, workers)
-
-
-def _map(jobs, workers: int) -> list[Replay]:
-    if workers <= 1:
-        return [_job(j) for j in jobs]
-    import multiprocessing as mp
-    with mp.get_context("fork").Pool(min(workers, 4)) as pool:
-        return pool.map(_job, jobs, chunksize=1)
-
-
-def bands(p: D.Params | None = None, ly: Lying | None = None) -> list[tuple[str, D.Params, Lying]]:
-    """The uncertain numbers one at a time: dynamics.bands (the centre of mass, the legs' give,
-    the servos, the friction 0.3 and 1.0), the friction 0.4, 0.6 and 0.8, and each estimate of
-    ``Lying`` a quarter either way (its signs both ways)."""
-    p = p or D.NOMINAL
-    ly = ly or Lying()
-    out = [(name, q, ly) for name, q in D.bands(p)]
-    for mu in (0.4, 0.6, 0.8):
-        out.append((f"mu={mu}", p.with_(mu=mu), ly))
-    for k in ("hip_r", "knee_r", "top_z", "top_y", "head_len", "head_half_w", "ear_z", "neck_x", "neck_z"):
-        v = getattr(ly, k)
-        for s in (0.75, 1.25):
-            out.append((f"{k} x{s:g}", p, ly.with_(**{k: v * s})))
-    out.append(("pan the other way", p, ly.with_(pan_sign=-ly.pan_sign)))
-    out.append(("tilt the other way", p, ly.with_(tilt_sign=-ly.tilt_sign)))
-    out.append(("tail the other way", p.with_(tail_sign=-p.tail_sign), ly))
-    out.append(("no head mass", p, ly.with_(head_g=0.0)))
-    out.append(("a rounded back (ridge 42 mm at +-14, edges 26)", p, ly.with_(ridge_z=42.0, ridge_y=14.0, top_z=26.0,
-                                                                           ear_z=55.0)))
-    out.append(("no head", p, ly.with_(head_len=1.0, head_half_w=1.0, ear_z=1.0, ear_x=0.0, chin_z=-1.0)))
-    return out
-
-
-# ---- the verdict -------------------------------------------------------------------------------------
-@dataclass
-class Verdict:
-    rest_ok: bool
-    outcome_ok: bool
-    motion_ok: bool
-    knife_edge_flips: bool | None   # None: the bands were not run
-    lines: list
-
-    @property
-    def credible(self) -> bool:
-        return bool(self.rest_ok and self.outcome_ok and self.motion_ok and self.knife_edge_flips)
-
-
-KNIFE = ("b8@120s try 1", "b8@120s try 3")   # the two that began alike and ended differently
-
-
-def verdict(rs: Sequence[Replay], banded: Mapping[str, Sequence[Replay]] | None = None) -> Verdict:
-    """CRITERION against the replays with the fitted parameters (``rs``) and, for the knife edge,
-    across the bands (``banded``: band name -> its replays)."""
-    lines = []
-    rs = [r for r in rs if r.floor]
-    lyingdown = [r for r in rs if r.start_lying != "upright"]
-    worst_rest = max(r.rest_err for r in lyingdown)
-    rest_ok = worst_rest <= REST_TOL_DEG
-    lines.append(f"(a) rest: the model moved at most {worst_rest:.0f} deg from where Kilo lay "
-                 f"(allowed {REST_TOL_DEG:g}): {'met' if rest_ok else 'NOT met'}")
-    ups = [r for r in rs if r.recorded_righted]
-    downs = [r for r in rs if not r.recorded_righted]
-    got_up = sum(r.righted for r in ups)
-    stayed = sum(not r.righted for r in downs)
-    outcome_ok = got_up == len(ups) and stayed == len(downs)
-    lines.append(f"(b) outcome: upright in the model for {got_up} of the {len(ups)} floor tries that ended upright, "
-                 f"not upright for {stayed} of the {len(downs)} that did not (needs all of both): "
-                 f"{'met' if outcome_ok else 'NOT met'}")
-    mot = [r for r in ups if r.start_lying != "upright"]
-    bad = [r for r in mot if r.trace_rms > TRACE_TOL_DEG or r.side_t is None or r.side_t_rec is None
-           or abs(r.side_t - r.side_t_rec) > SIDE_TOL_S]
-    motion_ok = not bad
-    lines.append(f"(c) motion: {len(mot) - len(bad)} of the {len(mot)} recorded gettings-up are followed (through "
-                 f"his side within {SIDE_TOL_S:g} s, rms under {TRACE_TOL_DEG:g} deg): {'met' if motion_ok else 'NOT met'}")
-    flips = None
-    if banded is not None:
-        outs = [r.righted for name, band in banded.items() for r in band if r.label in KNIFE]
-        frac = sum(outs) / max(len(outs), 1)
-        flips = 0.1 <= frac <= 0.9
-        lines.append(f"(b') the knife edge: upright in {100 * frac:.0f} % of the bands for the start that went both "
-                     f"ways on Kilo (needs 10..90 %): {'met' if flips else 'NOT met'}")
-    return Verdict(rest_ok, outcome_ok, motion_ok, flips, lines)
-
-
-def table(rs: Sequence[Replay]) -> str:
-    out = ["try                        began                                      rc        Kilo      model     rest  rms   through his side (Kilo / model)  ends (model)                torque",
-           "                                                                                                     deg   deg   s                                                            kg cm"]
-    for r in rs:
-        f = lambda v: "   - " if v is None else f"{v:5.2f}"
-        out.append(f"{r.label + ('' if r.floor else ' (hand)'):26s} {r.start_lying:42s} {'mirrored' if r.mirrored else 'as is   '}  "
-                   f"{'upright' if r.recorded_righted else 'not    '}   {'upright' if r.righted else 'not    '}  "
-                   f"{r.rest_err:5.0f} {r.trace_rms:5.0f}   {f(r.side_t_rec)} / {f(r.side_t)}                    "
-                   f"{r.end_lying:27s} {r.torque:4.1f}")
-    return "\n".join(out)
-
-
 def falls_table(fx: dict | None = None) -> str:
     fx = fx or fixture()
     out = []
@@ -630,25 +443,7 @@ def falls_table(fx: dict | None = None) -> str:
     return "\n".join(out)
 
 
-def rest_check(p: D.Params = D.NOMINAL, ly: Lying | None = None) -> list[tuple[str, float, tuple, tuple]]:
-    """(try, degrees the model moved from the recorded lying attitude while settling, the recorded
-    (pitch, roll), the model's) for each try that began lying down."""
-    out = []
-    for f, n in tries():
-        tr = f["tries"][n - 1]
-        if tr["start_lying"] == "upright":
-            continue
-        up0 = up_of(*tr["start"])
-        kin = KinLying(p, ly)
-        st = start_joints(f, n)
-        pr = D.simulate([(st, 1, 0)], p, start=st, settle_s=1.5, t_end=0.1, R0=r0_for(up0), kin=kin)
-        up = np.array(pr.up)[-1]
-        out.append((f"{f['file'].replace('rec-card-', '').replace('.krec', '')}@{f['uptime_s']:.0f}s try {n}",
-                    angle(up, up0), tuple(tr["start"]), tuple(round(v, 1) for v in telemetry_of(up))))
-    return out
-
-
-def kick_replay(p: D.Params = D.NOMINAL, ly: Lying | None = None) -> tuple[float, float]:
+def kick_replay(p: D.Params = LYING, ly: Lying | None = None) -> tuple[float, float]:
     """Boots 16 and 19's kick in the model from his back (KICK_ROWS): (how far it turned him toward his right
     side past his back at most, deg; the roll angle at the end)."""
     fr = [(dict(zip(JOINTS, (float(v) for v in row))), d, h) for row, (d, h) in zip(KICK_ROWS, KICK_TICKS)]
@@ -695,7 +490,7 @@ def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_
     return frames, (tuple(info["gates"]) if gated else ()), info["mirror"]
 
 
-def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = D.NOMINAL, ly: Lying | None = None,
+def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = LYING, ly: Lying | None = None,
              left: bool = False, windup: float = 0.0, gated: bool = True, after_s: float = 1.5,
              frames=None) -> PopRun:
     """The get-up from attitude ``start_up`` with the joints ``start_js`` (settled first), in the lying model;
@@ -715,65 +510,9 @@ def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = D.NOMINAL, l
                   events=[e for e in pr.events if "gate" in e[1]], torque=torque, t=pr.t, up=up)
 
 
-# ---- rc frame by frame ------------------------------------------------------------------------------
-PHASE_ENDS_S = (0.88, 1.42, 1.95)   # just after rc's first, second and third frame (RC_TICKS, the lag)
-
-
 def roll_angle(u: np.ndarray) -> float:
     """The roll about the long axis, deg: 0 upright, -90 on his right side, +-180 on his back."""
     return math.degrees(math.atan2(-u[1], u[2]))
-
-
-def phases(p: D.Params = D.NOMINAL, ly: Lying | None = None, workers: int = 4) -> list[dict]:
-    """Per floor try: the roll angle at the end of each rc frame, Kilo's and the model's."""
-    fl = [(f, n) for f, n in tries() if f.get("floor", True)]
-    rs = [replay(f, n, p, ly) for f, n in fl]
-    out = []
-    for (f, n), r in zip(fl, rs):
-        rec = np.array(f["tries"][n - 1]["trace"], float)
-        kilo = [roll_angle(up_of(*rec[int(np.argmin(abs(rec[:, 0] - t))), 1:3])) for t in PHASE_ENDS_S]
-        model = [roll_angle(r.up[min(int(np.searchsorted(r.t, t)), len(r.t) - 1)]) for t in PHASE_ENDS_S]
-        out.append({"try": r.label, "mirrored": r.mirrored, "kilo": kilo, "model": model})
-    return out
-
-
-def phases_table(rows: list[dict]) -> str:
-    out = ["try                 rc        Kilo after frame 1, 2, 3     model after frame 1, 2, 3   (deg: 0 upright, "
-           "-90 right side, +-180 back)"]
-    for r in rows:
-        out.append(f"{r['try']:19s} {'mirrored' if r['mirrored'] else 'as is   '}  "
-                   + " ".join(f"{v:+5.0f}" for v in r["kilo"]) + "             "
-                   + " ".join(f"{v:+5.0f}" for v in r["model"]))
-    return "\n".join(out)
-
-
-# ---- the fit: the unmeasured outline against every recorded floor try (2026-12-01) -------------------
-# Everything the lying model cannot take from the one body model (the back's outline, the head, which way
-# the head and tail turn, the centre of mass's height, the friction) searched at once against what the
-# recordings show: rc's six floor tries (where he was after each of its three poses, and whether he got up)
-# and the slow kick of boots 16 and 19 (how far it turned him, and that he rolled back). FIT holds the
-# variants that came closest (``python -m kilo.tricks.righting --fit N``); the get-up is judged on them.
-FIT = Path(__file__).resolve().parent / "lying_fit.json"
-FIT_BOUNDS = {"top_z": (20, 65), "top_y": (8, 34), "hip_r": (6, 28), "knee_r": (3, 14), "ear_z": (20, 70),
-              "neck_z": (2, 24), "head_len": (30, 60), "head_g": (8, 45), "ridge_z": (0, 90), "ridge_y": (4, 22),
-              "com_dz": (-12, 12), "mu": (0.25, 1.1), "give_lb": (0.5, 3.0)}
-# dynamics.Params's; the rest are Lying's. give_lb: the left hind leg's servos (shoulder and knee) give this many
-# times the others under load (the one model's [model.correction] servo_give on joints 11 and 15)
-FIT_P = ("tail_sign", "com_dz", "mu", "give_lb")
-
-
-def variant(v: Mapping) -> tuple[D.Params, Lying]:
-    """A fitted variant ({name: value}) as the dynamics' Params and the lying outline."""
-    ly = Lying().with_(**{k: x for k, x in v.items() if k not in FIT_P})
-    p = D.NOMINAL.with_(**{k: x for k, x in v.items() if k in FIT_P and k != "give_lb"})
-    g = float(v.get("give_lb", 1.0))
-    if g != 1.0:
-        p = p.with_(give=tuple({**dict(p.give), "lb_shoulder": g, "lb_knee": g}.items()))
-    return p, ly
-
-
-def _wrap(a: float) -> float:
-    return (a + 180.0) % 360.0 - 180.0
 
 
 # ---- the engine's get-up as Kilo played it (boot 20 on) ------------------------------------------------
@@ -835,7 +574,7 @@ def push_rate(ts: Sequence[float], to_go: Sequence[float]) -> float:
     return max(d) if d else 0.0
 
 
-def pop_replay(pop: dict, p: D.Params = D.NOMINAL, ly: Lying | None = None) -> dict:
+def pop_replay(pop: dict, p: D.Params = LYING, ly: Lying | None = None) -> dict:
     """A recorded try of the get-up in the model: from where he lay, the joints in REST ("REST first"), the
     same side, the full wind-up, the poses as boot 20 played them (pop_frames as_boot20); his roll to go at
     POP_TRACE_S from the throw's start."""
@@ -848,106 +587,49 @@ def pop_replay(pop: dict, p: D.Params = D.NOMINAL, ly: Lying | None = None) -> d
             "push": round(push_rate(POP_TRACE_S, tg))}
 
 
-def fit_one(v: dict) -> dict:
-    """One variant ({name: value}, Lying's and FIT_P's) against the recordings: its replay of rc (roll after each
-    pose, upright or not, per floor try), the kick (how far, where it ended), the rms of the pose angles off
-    Kilo's, the recorded tries of the get-up (POPS: up or not, the roll to go through the throw against
-    Kilo's), and its score (fit_score)."""
-    p, ly = variant(v)
-    model, kilo, ups = [], [], []
-    for f, n in tries():
-        if not f.get("floor", True):
-            continue
-        r = replay(f, n, p, ly)
-        rec = np.array(f["tries"][n - 1]["trace"], float)
-        kilo.append([roll_angle(up_of(*rec[int(np.argmin(abs(rec[:, 0] - t))), 1:3])) for t in PHASE_ENDS_S])
-        model.append([roll_angle(r.up[min(int(np.searchsorted(r.t, t)), len(r.t) - 1)]) for t in PHASE_ENDS_S])
-        ups.append(bool(r.righted))
-    turn, end = kick_replay(p, ly)
-    rms = float(np.sqrt(np.mean([_wrap(a - b) ** 2 for m, k in zip(model, kilo) for a, b in zip(m, k)])))
-    out = {"v": v, "rc_model": [[round(x) for x in m] for m in model], "rc_kilo": [[round(x) for x in k] for k in kilo],
-           "rc_up": ups, "rms": round(rms, 1), "kick": round(turn, 1), "kick_end": round(end, 1)}
-    pr = [pop_replay(pp, p, ly) for pp in pops()]
-    out["pop_up"] = [x["righted"] for x in pr]
-    out["pop_best"] = [x["best"] for x in pr]
-    out["pop_push"] = [x["push"] for x in pr]
-    out["pop_model"] = [x["to_go"] for x in pr]
-    out["pop_rms"] = round(float(np.sqrt(np.mean([(a - b) ** 2 for x, pp in zip(pr, pops())
-                                                  for a, b in zip(x["to_go"], kilo_pop_to_go(pp))]))), 1)
-    out["score"] = round(fit_score(out), 3)
+# ---- the model against every recorded floor try --------------------------------------------------------
+def check(workers: int = 4) -> dict:
+    """The one model against what was recorded on the floor: rc's six floor tries (upright or not, the roll
+    after each of its poses), the slow kick of boots 16 and 19 (how far it turned him, where he ended), and
+    each recorded try of the pop (POPS: upright or not, the closest he came, the fastest turn in the push, the
+    roll still to go through the throw against Kilo's, 40 ms at a time)."""
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(workers) as pool:
+        rc = pool.starmap(replay, tries(), chunksize=1)
+        kick = pool.apply_async(kick_replay)
+        pr = pool.map(pop_replay, pops(), chunksize=1)
+        turn, end = kick.get()
+    out = {"rc": rc, "kick": (turn, end), "pops": []}
+    for x, pp in zip(pr, pops()):
+        k = kilo_pop_to_go(pp)
+        rms = float(np.sqrt(np.mean([(a - b) ** 2 for a, b in zip(x["to_go"], k)])))
+        out["pops"].append({**x, "said": pp["said"], "left": pp["left"], "kilo_righted": pp["righted"],
+                            "kilo_best": pp["best_to_go"], "kilo_push": round(push_rate(POP_TRACE_S, k)),
+                            "rms": round(rms, 1)})
     return out
 
 
-def fit_score(r: dict) -> float:
-    """Higher is closer to Kilo: every rc try that got him up gets him up in the model (3, and 0.5 each), one
-    of the two that did not stays down (1: they began alike, the knife edge), the kick turns him 20-45 deg and
-    he rolls back (2), less the kick's distance from 32 deg / 100 and the pose angles' rms / 100; each recorded
-    try of the get-up ending as it did on Kilo (2.5 each: boot 20's left try stalled at his side, the right got
-    him up), less the rms of the roll to go through the throw against Kilo's / 20 (how fast and how far the throw
-    turned him: the push). The get-up's tries weigh most: they are the move being designed, recorded at 25 Hz
-    from the same start both ways (2026-12-01: with 1.5 and / 50 the fit kept variants that get him up over
-    both sides at half Kilo's push)."""
-    rec = [t["righted"] for f in fixture()["falls"] if f.get("floor", True) for t in f["tries"]]
-    up = [m for m, k in zip(r["rc_up"], rec) if k]
-    down = [m for m, k in zip(r["rc_up"], rec) if not k]
-    s = 3.0 * all(up) + 0.5 * sum(up) + 1.0 * (not all(down))
-    s += 2.0 * (20.0 <= r["kick"] <= 45.0 and abs(abs(r["kick_end"]) - 178.0) < 15.0) - abs(r["kick"] - 32.0) / 100
-    if "pop_up" in r:
-        s += 2.5 * sum(m == pp["righted"] for m, pp in zip(r["pop_up"], pops())) - r["pop_rms"] / 20
-    return s - r["rms"] / 100
+def check_table(c: dict) -> str:
+    out = ["rc's floor tries (the roll after each of its poses: 0 upright, -90 right side, +-180 back):",
+           "  try                 rc        Kilo                  model                 Kilo     model    lay  torque"]
+    for r in c["rc"]:
+        f3 = lambda v: " ".join(f"{x:+5.0f}" for x in v)  # noqa: E731
+        out.append(f"  {r.label:19s} {'mirrored' if r.mirrored else 'as is   '}  {f3(r.kilo)}   {f3(r.model)}   "
+                   f"{'up  ' if r.recorded_righted else 'down'}     {'up  ' if r.righted else 'down'}   "
+                   f"{r.rest_err:4.0f} {r.torque:5.2f}")
+    turn, end = c["kick"]
+    out.append(f"the slow kick (boots 16, 19; Kilo turned {KICK_TURN_DEG[0]:g}-{KICK_TURN_DEG[1]:g} deg and rolled back): "
+               f"the model turns him {turn:.0f} deg, ends at roll {end:+.0f}")
+    out.append("the pop's tries (to go: degrees short of upright through the throwing side):")
+    for x in c["pops"]:
+        out.append(f"  over his {'left ' if x['left'] else 'right'}: Kilo {'up' if x['kilo_righted'] else 'down'}, "
+                   f"best {x['kilo_best']:.0f} to go, push {x['kilo_push']} deg/s; the model "
+                   f"{'up' if x['righted'] else 'down'}, best {x['best']}, push {x['push']} deg/s; through the throw "
+                   f"{x['rms']} deg rms off Kilo's")
+    return "\n".join(out)
 
 
-def fit_sample(rng, around: dict | None = None) -> dict:
-    """A variant at random within FIT_BOUNDS, or (``around``) a step from one."""
-    import random as _r
-    rng = rng or _r.Random()
-    if around is None:
-        v = {k: rng.uniform(*FIT_BOUNDS[k]) for k in ("top_z", "top_y", "hip_r", "knee_r", "ear_z", "neck_z",
-                                                      "head_len", "head_g", "com_dz", "mu")}
-        v["pan_sign"] = rng.choice((1.0, -1.0))
-        v["tail_sign"] = rng.choice((1.0, -1.0))
-        if rng.random() < 0.5:
-            v["ridge_z"] = rng.uniform(v["top_z"], v["top_z"] + 20)
-            v["ridge_y"] = rng.uniform(5, 20)
-        v["give_lb"] = rng.uniform(*FIT_BOUNDS["give_lb"])
-        return v
-    v = dict(around)
-    v.setdefault("give_lb", 1.0)
-    for k, (lo, hi) in FIT_BOUNDS.items():
-        if k in v and rng.random() < 0.6:
-            v[k] = min(hi, max(lo, v[k] + rng.gauss(0, (hi - lo) / 12)))
-    if "ridge_z" in v and v["ridge_z"] < v["top_z"]:
-        v.pop("ridge_z")
-        v.pop("ridge_y", None)
-    if rng.random() < 0.1:
-        v["tail_sign"] = -v["tail_sign"]
-    return v
-
-
-def fit(n: int, seed: int = 1, workers: int = 4, keep: int = 6, rounds: int = 2,
-        start: Sequence[dict] | None = None) -> list[dict]:
-    """A random search of n variants (``start``: those variants, then n steps around them), then ``rounds``
-    rounds of n // 2 steps around the best eight; the ``keep`` best (fit_score), best first."""
-    import random as _r
-    import multiprocessing as mp
-    rng = _r.Random(seed)
-    first = ([fit_sample(rng) for _ in range(n)] if not start else
-             list(start) + [fit_sample(rng, start[i % len(start)]) for i in range(n)])
-    with mp.get_context("fork").Pool(workers) as pool:
-        rows = pool.map(fit_one, first, chunksize=1)
-        for _ in range(rounds):
-            best = sorted(rows, key=lambda r: r["score"], reverse=True)[:8]
-            rows += pool.map(fit_one, [fit_sample(rng, best[i % len(best)]["v"]) for i in range(n // 2)], chunksize=1)
-    return sorted(rows, key=lambda r: r["score"], reverse=True)[:keep]
-
-
-def fit_variants() -> list[tuple[str, D.Params, Lying]]:
-    """The fitted variants (FIT) as (name, Params, Lying), best first."""
-    rows = json.loads(FIT.read_text())["variants"]
-    return [(f"fit {i + 1}", *variant(r["v"])) for i, r in enumerate(rows)]
-
-
-# ---- the get-up judged on the fitted variants --------------------------------------------------------
+# ---- the get-up on the model, from each recorded start --------------------------------------------------
 # Starts as the recordings show him lying (TELEMETRY pitch and roll; the joints REST, as "REST first" leaves them):
 # on his back as on boot 2 (rc got him up) and boots 19 and 20 (the slow kick did not; the pop did on its second
 # try), on each side as on boot 8.
@@ -965,7 +647,8 @@ LB_97_CZP = 76           # [model.servo] czp of joint 11 that ends its window at
 
 
 def _pop_job(a) -> dict:
-    vname, p, ly, sname, pitch, roll, case, windup, left = a
+    sname, pitch, roll, case, windup, left = a
+    p, ly = LYING, None
     up0 = up_of(pitch, roll)
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
     czp = None
@@ -975,16 +658,16 @@ def _pop_job(a) -> dict:
     frames = pop_frames(left, windup, gated=case != "no gates", pan_sign=0.0 if case == "head unknown" else None,
                         czp=czp)
     r = play_pop(up0, rest, p, ly, frames=frames)
-    return {"variant": vname, "start": sname, "case": case, "windup": windup, "left": left, "righted": r.righted,
+    return {"start": sname, "case": case, "windup": windup, "left": left, "righted": r.righted,
             "end": round(r.end_roll), "best": round(r.best_to_go), "torque": round(r.torque, 2),
             "gates": [e[1] for e in r.events]}
 
 
 def pop_check(workers: int = 4, windups=(0.0,), cases=POP_CASES, sides=(False, True)) -> list[dict]:
-    """The get-up from every POP_STARTS over each side on every fitted variant, for each case (POP_CASES)."""
+    """The get-up from every POP_STARTS over each side on the model, for each case (POP_CASES) and wind-up."""
     import multiprocessing as mp
-    jobs = [(vn, p, ly, sn, pt, roll, c, w, left) for vn, p, ly in fit_variants() for sn, pt, roll in POP_STARTS
-            for c in cases for w in windups for left in sides]
+    jobs = [(sn, pt, roll, c, w, left) for sn, pt, roll in POP_STARTS for c in cases for w in windups
+            for left in sides]
     with mp.get_context("fork").Pool(workers) as pool:
         return pool.map(_pop_job, jobs, chunksize=1)
 
@@ -1000,62 +683,33 @@ def pop_table(rows: list[dict]) -> str:
                        f"leg servos at most {max(r['torque'] for r in sel):.2f} kg cm")
             for sn, _, _ in POP_STARTS:
                 for left in (False, True):
-                    s = [r for r in sel if r["start"] == sn and r["left"] == left]
-                    if s:
+                    for r in (r for r in sel if r["start"] == sn and r["left"] == left):
                         out.append(f"    {sn:27s} over his {'left ' if left else 'right'} "
-                                   + " ".join(("U" if r["righted"] else ".") + f"{r['best']:>4}" for r in s))
-    out.append("(per start and side one entry per fitted variant: U upright at the end; the number is the closest he "
-               "came to upright through the throwing side, deg)")
+                                   f"{'up  ' if r['righted'] else 'down'} best {r['best']:>4} to go; "
+                                   f"{', '.join(r['gates'])}")
+    out.append("(best: the closest he came to upright through the throwing side, deg)")
     return "\n".join(out)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m kilo.tricks.righting", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--fit", type=int, metavar="N", help="fit the unmeasured outline to the recordings (N variants "
-                    "at random, then 2 x N/2 around the best) and write lying_fit.json")
-    ap.add_argument("--refit", type=int, metavar="N", help="the same, starting from lying_fit.json's variants (N "
-                    "steps around them, then 2 x N/2 around the best)")
+    ap.add_argument("--check", action="store_true", help="the model against every recorded floor try")
+    ap.add_argument("--pop", action="store_true", help="the engine's get-up from each recorded start on the model")
+    ap.add_argument("--falls", action="store_true", help="every recorded fall and each try of rc after it")
     ap.add_argument("--pops", nargs="+", metavar="FILE.krec", help="instead: the get-up's tries in these flight "
                     "recordings as JSON (POPS's entries)")
-    ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--pop", action="store_true", help="the engine's get-up on the fitted variants")
-    ap.add_argument("--falls", action="store_true")
-    ap.add_argument("--rest", action="store_true")
-    ap.add_argument("--replay", action="store_true")
-    ap.add_argument("--bands", action="store_true")
-    ap.add_argument("--phases", action="store_true")
-    ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--extract", nargs="+", metavar="FILE.krec",
                     help="instead: the falls in these flight recordings as JSON (the fixture's entries), to add to "
                          "mind/tests/fixtures/falls_*.json with the date, what he was doing and what you saw")
     ap.add_argument("--date", default="")
     ap.add_argument("--doing", default="")
     ap.add_argument("--saw", default="nothing reported", help="with --extract: what the owner saw")
+    ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args(argv)
     if a.pops:
         out = [p for path in a.pops for p in pops_in(path, a.date)]
         json.dump({"pops": out}, sys.stdout, separators=(",", ":"))
         print()
-        return 0
-    if a.fit or a.refit:
-        start = None
-        if a.refit:  # the variants in FIT (without a left hind leg's give: as the others, half as soft again, twice)
-            start = [r["v"] if "give_lb" in r["v"] else {**r["v"], "give_lb": g}
-                     for r in json.loads(FIT.read_text())["variants"] for g in (1.0, 1.5, 2.0)]
-            start = list({json.dumps(v, sort_keys=True): v for v in start}.values())
-        rows = fit(a.fit or a.refit, a.seed, a.workers, start=start)
-        FIT.write_text(json.dumps({"about": "kilo.tricks.righting fit(): the lying model's unmeasured outline and the "
-                                            "left hind leg's give fitted to rc's floor tries, the kick of boots 16 and "
-                                            "19 and the get-up's tries of boot 20 (POPS), best first",
-                                   "n": a.fit or a.refit, "seed": a.seed, "from": "refit" if a.refit else "random",
-                                   "variants": rows}, indent=1) + "\n")
-        for r in rows:
-            print(f"score {r['score']:6.2f} rc up {''.join('U' if u else '.' for u in r['rc_up'])} rms {r['rms']:5.1f} "
-                  f"kick {r['kick']:5.1f} ends {r['kick_end']:+6.0f} pops {''.join('U' if u else '.' for u in r['pop_up'])}"
-                  f" best {r['pop_best']} push {r['pop_push']} rms {r['pop_rms']}  {r['v']}")
-        return 0
-    if a.pop:
-        print(pop_table(pop_check(a.workers, windups=(1.0, 0.0))))
         return 0
     if a.extract:
         falls = [f for path in a.extract for f in falls_in(path, a.date, a.doing, a.saw)]
@@ -1063,30 +717,12 @@ def main(argv: list[str] | None = None) -> int:
         print()
         print(falls_table({"falls": falls}), file=sys.stderr)
         return 0
-    if a.phases:
-        print(phases_table(phases()))
-        return 0
-    if a.falls or not (a.rest or a.replay or a.bands):
+    if a.check:
+        print(check_table(check(a.workers)))
+    if a.pop:
+        print(pop_table(pop_check(a.workers, windups=(1.0, 0.0))))
+    if a.falls or not (a.check or a.pop):
         print(falls_table())
-    if a.rest:
-        for label, err, rec, mod in rest_check():
-            print(f"{label:20s} Kilo lay at pitch {rec[0]:+7.1f} roll {rec[1]:+7.1f}; the model settles at "
-                  f"{mod[0]:+7.1f} {mod[1]:+7.1f}: {err:4.0f} deg apart")
-    if a.replay or a.bands:
-        rs = replay_all(workers=a.workers)
-        print(table(rs))
-        banded = None
-        if a.bands:
-            banded = {}
-            for name, p, ly in bands():
-                banded[name] = _map([(f, n, p, ly) for f, n in tries() if f.get("floor", True)], a.workers)
-                got = "".join("U" if r.righted else "." for r in banded[name])
-                print(f"  {name:28s} {got}")
-            print("  (one letter per floor try, in the table's order: U upright in the model)")
-        v = verdict(rs, banded)
-        print("\n".join(v.lines))
-        print("credible for designing a getting-up: " + ("yes" if v.credible else
-              "no" if banded is not None else "not decided without --bands" if (v.rest_ok and v.outcome_ok and v.motion_ok) else "no"))
     return 0
 
 

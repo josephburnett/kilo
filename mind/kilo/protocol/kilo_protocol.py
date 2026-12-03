@@ -2749,7 +2749,7 @@ MODEL_SERVO_TAU_MS = 70
 # model (spec [model.views]), also as MODEL_VIEWS; MODEL_ABOUT: key -> (what, unit, source).
 MODEL_CORRECTION_COM_DX_MM = -3.0
 MODEL_CORRECTION_COM_DY_MM = 0.0
-MODEL_CORRECTION_COM_DZ_MM = 0.0
+MODEL_CORRECTION_COM_DZ_MM = 3.4
 MODEL_CORRECTION_SAG_DEG_PER_KG_CM = 4.0
 MODEL_CORRECTION_LEG_DZ_MM = (0.17, -0.17, 0.17, -0.17)
 MODEL_CORRECTION_IMU_PITCH_DEG = 2.3
@@ -2783,16 +2783,25 @@ MODEL_OUTLINE_REAR_X_MM = -88.0
 MODEL_OUTLINE_BELLY_Z_MM = -24.0
 MODEL_OUTLINE_BACK_Z_MM = 34.0
 MODEL_OUTLINE_PI_REAR_X_MM = -55.0
-MODEL_OUTLINE_PI_TOP_Z_MM = 36.0
+MODEL_OUTLINE_PI_TOP_Z_MM = 22.0
+MODEL_OUTLINE_TOP_HALF_WIDTH_MM = 21.0
 MODEL_OUTLINE_NOSE_X_MM = 110.0
 MODEL_OUTLINE_NOSE_Z_MM = -5.0
 MODEL_OUTLINE_HALF_WIDTH_MM = 30.0
-MODEL_OUTLINE_HIP_R_MM = 8.0
+MODEL_OUTLINE_HIP_R_MM = 23.0
+MODEL_OUTLINE_KNEE_R_MM = 4.5
+MODEL_OUTLINE_FLOOR_MU = 0.29
 MODEL_HEAD_NECK_X_MM = 72.0
-MODEL_HEAD_NECK_Z_MM = 12.0
+MODEL_HEAD_NECK_Z_MM = 19.0
 MODEL_HEAD_LEN_MM = 45.0
 MODEL_HEAD_HALF_WIDTH_MM = 22.0
 MODEL_HEAD_PAN_SIGN = 1.0
+MODEL_HEAD_EAR_X_MM = 12.0
+MODEL_HEAD_EAR_Z_MM = 62.0
+MODEL_HEAD_CHIN_Z_MM = -17.0
+MODEL_HEAD_G = 18.0
+MODEL_HEAD_COM_X_MM = 18.0
+MODEL_HEAD_COM_Z_MM = 8.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
@@ -2803,10 +2812,6 @@ MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
 MODEL_TRAVEL_WALK_STEER_TRIM = -0.23
 MODEL_TRAVEL_TROT_STEER_TRIM = 0.04
 MODEL_TRAVEL_CRAWL_STEER_TRIM = 0.0
-MODEL_GETUP_LEFT_UP = 1
-MODEL_GETUP_LEFT_TRIES = 4
-MODEL_GETUP_RIGHT_UP = 4
-MODEL_GETUP_RIGHT_TRIES = 4
 MODEL_VIEW_TROT_COM_X_MM = 3.5
 MODEL_VIEW_TROT_COM_H_MM = 79.0
 MODEL_VIEW_TROT_EXTRA_MS = 120.0
@@ -2832,20 +2837,16 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'lower_leg_at': ('...its centre this share of the way from knee to foot', '', 'estimate'),
     'servo_lag_ms': ('a leg starts moving this long after it is told', 'ms', 'fitted to the floor recordings of 2026-11-15'),
     'servo_tau_ms': ('...and then closes 63 % of the gap in this time', 'ms', 'fitted to the floor recordings of 2026-11-15'),
-    'getup.left_up': ('get-up tries over his left side that got him up', '', 'measured: the floor recordings of rc (boot 8) and the pop (boot 20), docs/righting-results.md'),
-    'getup.left_tries': ('get-up tries over his left side', '', 'measured: the floor recordings of rc (boot 8) and the pop (boot 20)'),
-    'getup.right_up': ('get-up tries over his right side that got him up', '', 'measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)'),
-    'getup.right_tries': ('get-up tries over his right side', '', 'measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)'),
     'correction.com_dx_mm': ('centre of mass further forward than the model above', 'mm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say (docs/model-fit-results.md)'),
-    'correction.com_dz_mm': ('centre of mass higher', 'mm', 'not measured: the floor recordings cannot separate it (docs/model-fit-results.md)'),
+    'correction.com_dz_mm': ('centre of mass higher', 'mm', 'fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md); the standing recordings cannot separate it (docs/model-fit-results.md)'),
     'correction.sag_deg_per_kg_cm': ('how much the leg servos give under load', 'deg per kg cm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02 (docs/model-fit-results.md)'),
     'correction.imu_pitch_deg': ('what the tilt sensor reads nose-down when he stands level', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.imu_roll_deg': ('...and rolled (right side up +)', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
     'correction.servo_lag_d_ms': ('each servo (joint id 0..15) starts this much later than servo_lag_ms', 'ms', 'nothing measured per servo yet'),
     'correction.servo_tau_d_ms': ('...and closes the gap this much slower than servo_tau_ms', 'ms', 'nothing measured per servo yet'),
-    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md); the self-calibration's quick lifts measure them (kilo model fit)"),
+    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md; the rear-up of boot 20 rules out a much softer left hind, docs/righting-results.md 2026-12-02); the self-calibration's quick lifts measure them (kilo model fit)"),
     'correction.sway_pitch_hz': ("standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", 'Hz', "not measured: the self-calibration's quick lifts (kilo model fit)"),
     'correction.sway_pitch_damp': ('...with this damping ratio (1: no overshoot)', '', 'not measured'),
     'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better (docs/model-fit-results.md)'),
@@ -2872,16 +2873,25 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'outline.belly_z_mm': ('the underside (battery)', 'mm', 'estimate'),
     'outline.back_z_mm': ('the top of the frame at the rear', 'mm', 'estimate'),
     'outline.pi_rear_x_mm': ("the Pi's rear edge", 'mm', 'estimate'),
-    'outline.pi_top_z_mm': ("the Pi's highest point", 'mm', 'estimate'),
+    'outline.pi_top_z_mm': ('the top edges he rolls over, height', 'mm', 'fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md)'),
+    'outline.top_half_width_mm': ('...and how far out to each side', 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
     'outline.nose_x_mm': ('the nose, forward', 'mm', 'estimate'),
     'outline.nose_z_mm': ('the nose, height', 'mm', 'estimate'),
     'outline.half_width_mm': ("half the frame's width", 'mm', 'estimate'),
-    'outline.hip_r_mm': ("the shoulder servo's housing, as a ball this big about the axle", 'mm', 'estimate'),
+    'outline.hip_r_mm': ("the shoulder servo's housing and horn, as a ball this big about the axle's end", 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
+    'outline.knee_r_mm': ('the knee servo, as a ball this big about the knee', 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
+    'outline.floor_mu': ('friction of what he lies on: frame, head and feet sliding', '', 'fitted to the get-ups on the floor, 2026-12-01 (boot 20 on a blanket)'),
     'head.neck_x_mm': ("the neck (the head's pan axis), forward of the shoulders' middle", 'mm', 'estimate'),
-    'head.neck_z_mm': ('...and above the shoulder axles', 'mm', 'estimate'),
+    'head.neck_z_mm': ('...and above the shoulder axles', 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
     'head.len_mm': ('the head, neck to the end of the muzzle', 'mm', 'estimate'),
     'head.half_width_mm': ("half the head's width", 'mm', 'estimate'),
     'head.pan_sign': ('+1: a positive head turn looks left, -1 right, 0 not known', '', 'inferred from the lying fit to the recorded get-ups (2026-12-01), not seen'),
+    'head.ear_x_mm': ('the tops of the ears, ahead of the neck', 'mm', 'estimate'),
+    'head.ear_z_mm': ('...and above it', 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
+    'head.chin_z_mm': ('the underside of the chin, below the neck', 'mm', 'estimate'),
+    'head.g': ("the head's moving part (tilt servo, sensor, shell)", 'g', 'fitted to the get-ups on the floor, 2026-12-01'),
+    'head.com_x_mm': ('...its centre ahead of the neck', 'mm', 'estimate'),
+    'head.com_z_mm': ('...and above it', 'mm', 'estimate'),
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),

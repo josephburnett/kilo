@@ -89,7 +89,9 @@ def test_played_on_the_dynamics(tricks, band):
     assert pr.fell is None and pr.stopped is None, (pr.fell, pr.stopped)
     up = [c for c in pr.contacts if "lf_foot" not in c]
     assert len(up) * 0.02 > 1.0  # the paw up over a second, on the three other feet
-    assert all({"rf_foot", "rb_foot", "lb_foot"} <= c for c in up)
+    # on the three other feet; at the corner with the centre of mass 4 mm forward, since it is 3.4 mm higher
+    # ([model.correction] com_dz_mm, 2026-12-02), he rocks onto the diagonal for one sample (20 ms)
+    assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (1 if band == "com_dx+4" else 0)
     assert np.max(np.abs(pr.roll)) < abs(info["lean_roll"]) + 2.0
 
 

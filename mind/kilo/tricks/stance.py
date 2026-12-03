@@ -180,17 +180,17 @@ def points(g3: Geometry3, js: Mapping) -> list[tuple[str, np.ndarray, float]]:
     for leg in LEGS:
         h, k, f = _leg(g3, js, leg)
         out.append((FOOT[leg], np.array(f), r))
-        out.append((KNEE[leg], np.array(k), 0.0))
+        out.append((KNEE[leg], np.array(k), g.body.outline.knee_r_mm))  # the knee servo
         out.append((f"{leg}_hip", np.array(h), g.body.outline.hip_r_mm))  # the shoulder servo's housing
     out.append((TAIL, np.array(S.tail_point(g, g3.joint(js, "tail"))), 0.0))
-    w = g3.half_width
-    for side, y in (("l", w), ("r", -w)):
+    w, wt = g3.half_width, g.body.outline.top_half_width_mm
+    for side, y, yt in (("l", w, wt), ("r", -w, -wt)):
         out.append((f"butt_{side}", np.array((g.rear_x, y, g.belly_z)), 0.0))
         out.append((f"back_{side}", np.array((g.rear_x, y, g.back_z)), 0.0))
-        out.append((f"pi_{side}", np.array((g.pi_rear_x, y, g.pi_top_z)), 0.0))
+        out.append((f"pi_{side}", np.array((g.pi_rear_x, yt, g.pi_top_z)), 0.0))
         out.append((f"nose_{side}", np.array((g.nose_x, y * 0.5, g.nose_z)), 0.0))
         out.append((f"belly_{side}", np.array((g.body.length_mm / 2, y, g.belly_z)), 0.0))
-        out.append((f"top_{side}", np.array((g.body.length_mm / 2, y, g.pi_top_z)), 0.0))
+        out.append((f"top_{side}", np.array((g.body.length_mm / 2, yt, g.pi_top_z)), 0.0))
     return out
 
 

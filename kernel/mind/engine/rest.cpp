@@ -100,7 +100,7 @@ void points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r
   for (int leg = 0; leg < kLegs; leg++) {
     leg_points(m, s, j, leg, &p[kHipLF + leg], &p[kKneeLF + leg], &p[kFootLF + leg]);
     r[kFootLF + leg] = m.foot_r_mm;
-    r[kKneeLF + leg] = 0;
+    r[kKneeLF + leg] = m.outline.knee_r;
     r[kHipLF + leg] = m.outline.hip_r;
   }
   p[kTailTip] = tail_point(m, applied(m, s, kTailJ, j.a[kTailJ]), 1);
@@ -109,12 +109,13 @@ void points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r
   real w = o.half_width;
   for (int side = 0; side < 2; side++) {
     real y = side == 0 ? w : -w;
+    real yt = side == 0 ? o.top_half_width : -o.top_half_width;  // the top edges he rolls over
     p[kHaunchL + side] = {o.rear_x, y, o.belly_z};
     p[kBellyL + side] = {m.length_mm / 2, y, o.belly_z};
     p[kBackL + side] = {o.rear_x, y, o.back_z};
-    p[kPiL + side] = {o.pi_rear_x, y, o.pi_top_z};
+    p[kPiL + side] = {o.pi_rear_x, yt, o.pi_top_z};
     p[kNoseL + side] = {o.nose_x, y * (real)0.5, o.nose_z};
-    p[kTopL + side] = {m.length_mm / 2, y, o.pi_top_z};
+    p[kTopL + side] = {m.length_mm / 2, yt, o.pi_top_z};
   }
   for (int i = kHaunchL; i < kPoints; i++) r[i] = 0;
 }
@@ -395,7 +396,7 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
   out.clear_mm = (real)1e9;
   for (int leg = a; leg <= b; leg += b - a) {
     out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kFootLF + leg]).z - rad[kFootLF + leg] - floor);
-    out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kKneeLF + leg]).z - floor);
+    out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kKneeLF + leg]).z - rad[kKneeLF + leg] - floor);
   }
   // what shares his weight: the points on the floor, and those within kShareMm of it (the legs give that
   // much under load, so a foot the rigid rest finder has a hair off the floor still carries)
@@ -491,6 +492,45 @@ void Along::add_load(const WorstLoad& w, real hold) {
 
 real telemetry_pitch(const BodyModel& m, const Rest& r) { return -r.pitch + m.imu_pitch_deg; }
 real telemetry_roll(const BodyModel& m, const Rest& r) { return r.roll + m.imu_roll_deg; }
+
+namespace {
+real wrap180(real a) {
+  while (a > 180) a -= 360;
+  while (a <= -180) a += 360;
+  return a;
+}
+}  // namespace
+
+void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll) {
+  // the world's up in the body frame: the third row of body -> world (kilo.tricks.righting telemetry_of)
+  real ux = r.R[2][0], uy = r.R[2][1], uz = r.R[2][2];
+  real p = degrees(m_atan2(-ux, m_sqrt(uy * uy + uz * uz))) + m.imu_pitch_deg;
+  *roll = wrap180(degrees(m_atan2(-uy, uz)) + m.imu_roll_deg);
+  if (uz < 0) p = p > 0 ? 180 - p : -180 - p;  // attitude.cpp's reflection upside down
+  *pitch = p;
+}
+
+void orientation_of(real pitch, real roll, Rest* out) {
+  // kilo.tricks.righting up_of and r0_for
+  real rr = radians(roll), p = pitch;
+  // undo the reflection (a reflected pitch is past +-90; one within it was not reflected: the virtual body's)
+  if (m_cos(rr) < 0 && m_fabs(p) > 90) p = p > 0 ? 180 - p : -180 - p;
+  real pr = radians(p);
+  V3 z = {-m_sin(pr), -m_cos(pr) * m_sin(rr), m_cos(pr) * m_cos(rr)};
+  V3 e = m_fabs(z.x) < (real)0.9 ? V3{1, 0, 0} : V3{0, 1, 0};
+  real d = e.x * z.x + e.y * z.y + e.z * z.z;
+  V3 x = {e.x - d * z.x, e.y - d * z.y, e.z - d * z.z};
+  real L = m_sqrt(x.x * x.x + x.y * x.y + x.z * x.z);
+  x = {x.x / L, x.y / L, x.z / L};
+  V3 y = {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+  const V3 rows[3] = {x, y, z};
+  *out = Rest();
+  for (int a = 0; a < 3; a++) {
+    out->R[a][0] = rows[a].x;
+    out->R[a][1] = rows[a].y;
+    out->R[a][2] = rows[a].z;
+  }
+}
 
 void Along::add(const Rest& r) {
   margin = m_min(margin, r.margin);

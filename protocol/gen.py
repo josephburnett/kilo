@@ -451,13 +451,14 @@ MODEL_TABLES = {
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,
              "com_frac": 0, "servo_kgcm": 0, "mu": 0},
     "outline": {"rear_x_mm": 0, "belly_z_mm": 0, "back_z_mm": 0, "pi_rear_x_mm": 0, "pi_top_z_mm": 0,
-                "nose_x_mm": 0, "nose_z_mm": 0, "half_width_mm": 0, "hip_r_mm": 0},
-    "head": {"neck_x_mm": 0, "neck_z_mm": 0, "len_mm": 0, "half_width_mm": 0, "pan_sign": 0},
+                "top_half_width_mm": 0, "nose_x_mm": 0, "nose_z_mm": 0, "half_width_mm": 0, "hip_r_mm": 0,
+                "knee_r_mm": 0, "floor_mu": 0},
+    "head": {"neck_x_mm": 0, "neck_z_mm": 0, "len_mm": 0, "half_width_mm": 0, "pan_sign": 0, "ear_x_mm": 0,
+             "ear_z_mm": 0, "chin_z_mm": 0, "g": 0, "com_x_mm": 0, "com_z_mm": 0},
     "inertia": {"frame_box_mm": 3},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "steer_turn_frac": 0,
                "walk_steer_trim": 0, "trot_steer_trim": 0, "crawl_steer_trim": 0},
-    "getup": {"left_up": 0, "left_tries": 0, "right_up": 0, "right_tries": 0},
 }
 
 

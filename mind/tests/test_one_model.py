@@ -115,7 +115,7 @@ def test_a_view_replaces_the_models_numbers():
 # view from protocol/spec.toml (its user then reads the model) or changing the model fails here
 # until this table says the same: one visible edit.
 VIEWS = {
-    "trot": {"com_x_mm": (3.5, 4.43), "com_h_mm": (79.0, 79.24), "extra_ms": (120.0, None),
+    "trot": {"com_x_mm": (3.5, 4.43), "com_h_mm": (79.0, 82.64), "extra_ms": (120.0, None),
                  "clamp_deg": (2.3, None)},
     "tricks_rigid": {"com_dx_mm": (0.0, -3.0), "com_dy_mm": (-2.0, 0.0), "imu_pitch_deg": (1.9, 2.3)},
 }

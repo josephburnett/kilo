@@ -510,9 +510,9 @@ void test_on_his_side() {
 }
 
 // The righting experiment from his back, leaning 3 degrees to his left (boot 20's start): the first try
-// goes over his right side, the side with the better record ([model.getup]), not the one he leans to; he
-// is up after it, and the log has the running record with this try in it.
-void test_getup_side_and_record() {
+// goes over his right side, the side whose throw pushes further (the servos' reach), not the one he leans to;
+// he is up after it, and the log says so.
+void test_getup_side() {
   MindConfig c = Rig::remote_cfg();
   c.righting = true;
   Rig r(c);
@@ -528,8 +528,7 @@ void test_getup_side_and_record() {
   CHECK(r.plays >= 1);
   CHECK(r.log.has("by the get-up: a throw over his right side, wind-up 100% (try 1 of 3"));
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
-  CHECK(r.log.has("intent: get-up record: over his left 1 of 4 up, his right 5 of 5 (this boot 0/0, 1/1; "
-                  "[model.getup] 1/4, 4/4)"));
+  CHECK(r.log.has("intent: get-up try 1 over his right side: up (he is "));
   // the throw asks no joint past what it reaches: the intent's travel check is quiet
   CHECK(!r.log.has("intent: the move pop asks joint"));
 }
@@ -673,7 +672,7 @@ int main(int argc, char** argv) {
   test_vectors(path);
   test_table();
   test_table_righting();
-  test_getup_side_and_record();
+  test_getup_side();
   test_estimate_in_the_mind();
   test_engine_moves();
   test_sliced_planning();

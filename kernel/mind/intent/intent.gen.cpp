@@ -9,7 +9,7 @@ namespace intent {
 const Row kRows[kRowCount] = {
     {State::Standing, 37, 8, 190, 190},  // pitch +2.3 roll +0.5 deg, +-11.9 / 11.9; the model: margin 35.0 mm on lb_foot, lf_foot, rb_foot, rf_foot
     {State::Sitting, -417, 8, 190, 190},  // pitch -26.1 roll +0.5 deg, +-11.9 / 11.9; the model: margin 34.4 mm on lb_foot, lf_foot, rb_foot, rf_foot
-    {State::Resting, 37, -125, 190, 190},  // pitch +2.3 roll -7.8 deg, +-11.9 / 11.9; the model: margin 8.7 mm on lf_foot, rb_foot, rf_foot
+    {State::Resting, 37, -125, 190, 190},  // pitch +2.3 roll -7.8 deg, +-11.9 / 11.9; the model: margin 9.1 mm on lf_foot, rb_foot, rf_foot
 };
 
 const Edge kEdges[kEdgeCount] = {

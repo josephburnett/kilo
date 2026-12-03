@@ -1,6 +1,7 @@
 // The trick model, the keys a trick becomes and the player streaming them to a scripted body
 // (tricks/player.h), with the engine's moves (every move is one); the guard cases follow mind/tests
 // (kilo.tricks.model).
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -557,9 +558,13 @@ void test_gates() {
         roll_to_go_a16(90 * 16, false) == 270 * 16 && roll_to_go_a16(90 * 16, true) == 90 * 16);
   static engine::Pop pop;
   CHECK(pop.build(planner::BodyModel(), engine::PopGoal()));
-  const Trick& t = pop.trick();
+  // the gates alone: the move without its watch (test_pop_watch has it), the scripted body lying anywhere
+  static Trick t;
+  t = pop.trick();
+  t.track_a16 = nullptr;
+  t.track_roll_a16 = nullptr;
   CHECK(t.n_gates == 2 && trick_problem(t) == nullptr);
-  // the tick of the catch's key (frame 2) less the throw's (frame 1), and how the gates opened, for a body
+  // the tick of the catch's key (frame 3) less the throw's (frame 2), and how the gates opened, for a body
   // lying at `roll` turning at `rate` (a16)
   struct Out {
     int gap;
@@ -574,11 +579,12 @@ void test_gates() {
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     std::vector<kilo_pose_t> k = r.keys();
     Out o = {-1, {r.player.result().gate_how[0], r.player.result().gate_how[1]}, r.player.result().to_go_best_a16};
-    if (k.size() >= 4) o.gap = (int16_t)(k[3].tick - k[2].tick);  // (the wind: its move and its hold)
-    CHECKF(k.size() == 4 && r.player.result().reason == kDone, "%zu keys", k.size());
+    // (the wind-up: its move and its hold; its settling: its move and its hold; the throw; the catch)
+    if (k.size() >= 6) o.gap = (int16_t)(k[5].tick - k[4].tick);
+    CHECKF(k.size() == 6 && r.player.result().reason == kDone, "%zu keys", k.size());
     return o;
   };
-  const int dur = t.frames[2].dur, wait = t.gates[1].max_ticks;
+  const int dur = t.frames[3].dur, wait = t.gates[1].max_ticks;
   // past his side already (rolling over his right side): the catch at once
   Out a = play(-40 * 16, 0, false);
   CHECKF(a.gap == dur && a.how[0] == kGateMet && a.how[1] == kGateMet && a.best == 40 * 16, "gap %d how %u %u", a.gap,
@@ -596,6 +602,40 @@ void test_gates() {
   // mirrored, the same roll is the wrong side: over his left side he still has 320 deg to go
   Out e = play(-40 * 16, 0, true);
   CHECKF(e.how[1] == kGateStalled && e.best == 320 * 16, "how %u best %d", e.how[1], (int)e.best);
+}
+
+// The get-up's watch (engine/pop.h): the wind-up held to the model's lying rest from where he lies. A body
+// lying where the model says plays the move through (each key that the wire can carry with the model's
+// attitude: the catch's, standing; lying, 0); one still on his side where the model has the wind-up roll him
+// onto his back is stopped, off the path in the wind-up, before the throw.
+void test_pop_watch() {
+  static engine::Pop pop;
+  CHECK(pop.build(planner::BodyModel(), engine::PopGoal(), (planner::real)-179.4, (planner::real)176.8));
+  const Trick& t = pop.trick();
+  auto a16 = [](double d) { return (int16_t)std::lround(d * 16); };
+  {
+    Rig r;
+    r.body.pitch = a16(pop.pitch(0));
+    r.body.roll = a16(pop.roll(0));
+    CHECK(r.player.start(t, false) != 0);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
+    std::vector<kilo_pose_t> k = r.keys();
+    CHECKF(k.size() == 6 && r.player.result().reason == kDone && r.player.result().guard == nullptr, "%zu keys %s",
+           k.size(), r.player.result().guard ? r.player.result().guard : "-");
+    CHECK(k.size() == 6 && k[0].pitch == 0 && k[0].roll == 0 && k[5].pitch == a16(pop.pitch(3)) &&
+          k[5].roll == a16(pop.roll(3)));
+    CHECK(r.log.has("trick pop: servo load: at most"));
+  }
+  {
+    Rig r;
+    r.body.pitch = a16(178.6);
+    r.body.roll = a16(-115.8);  // on his right side (boot 8), and stays there
+    CHECK(r.player.start(t, false) != 0);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
+    const char* g = r.player.result().guard;
+    CHECKF(g != nullptr && std::strstr(g, "OFF BALANCE at 0.5") != nullptr && r.player.result().reason == kStopped, "%s",
+           g != nullptr ? g : "-");
+  }
 }
 
 // The engine's path watch (Trick.track_a16, the rear-up): the nose up predicted along the frames (cosine,
@@ -670,6 +710,7 @@ int main() {
   test_path_watch();
   test_engine_tricks_keep_their_time();
   test_gates();
+  test_pop_watch();
   test_timing();
   test_plays_through_the_stream_to_done();
   test_stop_and_endings();

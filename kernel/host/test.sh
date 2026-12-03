@@ -1141,7 +1141,7 @@ if grep -E "intent: .*(given up|meant to end)" "$OUT/host_intent.log" | grep -vq
 fi
 echo "   intents: stood from LIMP and from REST by the model's moves, rested, a fall: laid down by the reflex, righted by hand, stood"
 
-echo "== righting: kilo-mind-host --righting against the virtual body (B1 standing; a fall onto his right side, B1, the get-up over his right side, caught, standing; again, left down: three tries, limp)"
+echo "== righting: kilo-mind-host --righting against the virtual body (B1 standing; a fall onto his right side, B1, the get-up over his right side, caught, standing; again, left down and staying there: three tries stopped by the watch, limp)"
 start_ctl_body "$OUT/vbody_righting.log"
 trap stop_body EXIT
 run_mind "$OUT/host_righting.log" --remote --righting --seed 3 --duration 48
@@ -1153,14 +1153,17 @@ sleep 1
 ctl att 0 -100                # he falls onto his right side: FELL; still: LYING (REST, then LIMP)
 sleep 4
 ctl ir 0x4A                   # B1 limp on his side: REST first, the fall reflex holds him, then the get-up
-sleep 2.0
-ctl att 0 -40                 # (the virtual body cannot roll: the script puts him past his side as the throw begins)
+sleep 1.7
+ctl att 173 -179              # (the virtual body cannot roll: the script puts him where the model has the wind-up
+sleep 0.8                     # roll him, on his back, then past his side as the throw ends: 1.5 s REST
+ctl att 0 -40                 # first, 0.82 s of wind-up, 0.32 s of throw)
 sleep 1.0
 ctl att 0 0
-sleep 8.5
+sleep 8.0
 ctl att 0 100                 # onto his left side, and he stays there
 sleep 2
-ctl ir 0x4A                   # B1: three tries (the catch waits, sees him stall), then limp
+ctl ir 0x4A                   # B1: three tries (each wind-up leaves him on his side, where the model has him
+                              # on his back: the watch stops it before the throw), then limp
 wait_mind "$OUT/host_righting.log"
 stop_body
 trap - EXIT
@@ -1179,9 +1182,9 @@ expect "$OUT/host_righting.log" "intent: STANDING reached" "STANDING reached"
 expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his left side, wind-up 100% \(try 1 of 3" "then over his left side"
 expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his right side, wind-up 100% \(try 2 of 3" "try 2 over the other side"
 expect "$OUT/host_righting.log" "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his left side, wind-up 0% \(try 3 of 3" "try 3 over the side that came closer, rc's own wind-up"
-expect "$OUT/host_righting.log" "trick pop: gate 1 \(past his side\) stalled" "a stall ends the catch's wait"
+expect "$OUT/host_righting.log" "trick pop: (off the path in the wind-up|OFF BALANCE at 0\.[5-9][0-9] s in frame [01])" "a wind-up that leaves him off the model's lying rest stops the try before the throw"
 expect "$OUT/host_righting.log" "intent: righting gave up: he is left LIMP on the floor" "limp after three"
 expect "$OUT/host_righting.log" "signal gave_up why=righting gave up" "the eyes say it gave up"
-echo "   righting: refused standing, got up from the right side over it (caught past his side), stood; from the left three different tries, then limp"
+echo "   righting: refused standing, got up from the right side over it (on his back as the model said, caught past his side), stood; from the left three different tries, each stopped off the model, then limp"
 
 echo "== all kernel host tests passed"

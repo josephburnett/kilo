@@ -6,7 +6,7 @@
 //
 //   engine-judge --trick paw_wash [--tempo T] [--strokes N] [--from stand|sit]
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
-//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S] [--set czpN=V]
+//   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S] [--set czpN=V] [--pitch P --roll R]
 //   engine-judge --trick pee [--tempo T] [--twitches N] [--from stand|sit] [--mirror 0|1] [--set KEY=V]...
 //   engine-judge --trick rear [--tempo T] [--pitch-max P] [--look 0|1] [--paw 0|1] [--set com_dx=V]...
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
@@ -261,19 +261,26 @@ int pee(int argc, char** argv) {
 int pop(int argc, char** argv) {
   PopGoal g;
   planner::BodyModel m;
+  real pitch = kPopOnBackPitch, roll = kPopOnBackRoll;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--left")) g.left = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--windup")) g.windup = (real)atof(argv[i + 1]);
     else if (!strcmp(argv[i], "--pan-sign")) m.head.pan_sign = (real)atof(argv[i + 1]);  // a study: else the model's
     else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);  // a study: czpN=V, a servo's zero
+    else if (!strcmp(argv[i], "--pitch")) pitch = (real)atof(argv[i + 1]);  // where he lies (TELEMETRY)
+    else if (!strcmp(argv[i], "--roll")) roll = (real)atof(argv[i + 1]);
   }
   static Pop p;
-  if (!p.build(m, g)) {
+  if (!p.build(m, g, pitch, roll)) {
     fprintf(stderr, "engine-judge: no pop: %s\n", p.why());
     return 1;
   }
   printf("trick pop mirror %d throw_ticks %d head_clear %.3f lead_ms %d\n", p.mirror() ? 1 : 0, p.throw_ticks(),
          (double)p.head_clear_mm(), p.lead_ms());
+  const tricks::TrickLoad& ld = p.load();
+  printf("lie pitch %.2f roll %.2f load %.3f joint %u frame %u over_s %.3f\n", (double)p.lie_pitch(),
+         (double)p.lie_roll(), (double)ld.kgcm, (unsigned)ld.joint, (unsigned)ld.frame, (double)ld.over_s);
+  for (int i = 0; i < kPopFrames; i++) printf("attitude %d pitch %.2f roll %.2f\n", i, (double)p.pitch(i), (double)p.roll(i));
   print_frames(p.trick());
   const tricks::Trick& t = p.trick();
   for (int i = 0; i < t.n_gates; i++)

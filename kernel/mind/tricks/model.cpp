@@ -131,6 +131,12 @@ const char* deg(char* buf, int a16) {
 
 const char* fmt_a16(char* buf, int a16) { return deg(buf, a16); }
 
+int32_t wrap_a16(int32_t d) {
+  while (d > 180 * 16) d -= 360 * 16;
+  while (d <= -180 * 16) d += 360 * 16;
+  return d;
+}
+
 void GuardWatch::reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll,
                        const int16_t* wide) {
   t_ = &t;
@@ -236,7 +242,9 @@ bool GuardWatch::path_at(uint64_t t_us, int which, int16_t* a16, uint8_t* frame)
     planner::real u = 1;
     if (t < s.to && s.to > s.from) u = t <= s.from ? 0 : (planner::real)(t - s.from) / (planner::real)(s.to - s.from);
     if ((t_->frames[f].flags & kEasingMask) == kCosine) u = ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2;
-    *a16 = (int16_t)(a + (int32_t)((planner::real)(b - a) * u));
+    // the shorter way round (lying, the roll and the reflected pitch go through +-180)
+    int32_t d = wrap_a16(b - a);
+    *a16 = (int16_t)wrap_a16(a + (int32_t)((planner::real)d * u));
     *frame = f;
     return true;
   }
@@ -284,7 +292,7 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16,
     uint8_t need = own ? kTrackOver : kWatchOver;
     int16_t rpred = 0;
     bool have_roll = predicted_roll(t_us, &rpred);
-    int dn = (int)nose - pred, dr = have_roll ? (int)roll_a16 - rpred : 0;
+    int dn = (int)wrap_a16((int32_t)nose - pred), dr = have_roll ? (int)wrap_a16((int32_t)roll_a16 - rpred) : 0;
     int adn = dn < 0 ? -dn : dn, adr = dr < 0 ? -dr : dr;
     have_off_ = watching && band > 0 && !own;
     last_band_ = band;

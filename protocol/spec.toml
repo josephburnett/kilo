@@ -1183,7 +1183,11 @@ servo_tau_ms = 70
 # sent): whether the 2.3 deg is the sensor's mounting or the front legs is not
 # known yet. If the board is ever told, these go to 0 (correct it in one place).
 #   com_d*_mm          the whole robot's centre of mass, moved forward / to the
-#                      left / up (body frame)
+#                      left / up (body frame). Up: 3.4, FITTED to the get-ups on
+#                      the floor (2026-12-01, docs/righting-results.md): his roll
+#                      over a side hangs on it (at 0 the pop's left try of boot 20
+#                      gets him up; Kilo stalled); the standing recordings cannot
+#                      see it
 #   sag_deg_per_kg_cm  how much every leg servo gives under load
 #   leg_dz_mm          each leg longer than commanded, LF RF RB LB (a twist t
 #                      is +t/2 on LF and RB, -t/2 on RF and LB)
@@ -1196,7 +1200,12 @@ servo_tau_ms = 70
 #   servo_lag_d_ms     this servo starts moving this much later than servo_lag_ms
 #   servo_tau_d_ms     ...and closes the gap this much slower than servo_tau_ms
 #   servo_give         it gives under load this many times sag_deg_per_kg_cm
-#                      (1 = like the others; 1.5 = half as stiff again)
+#                      (1 = like the others; 1.5 = half as stiff again). All 1:
+#                      the get-ups on the floor would take the left hind's (11,
+#                      15) at 1.3 to 2.1 (boot 20's pop over his left stalled 88.6
+#                      short of upright; the model, 91 with 1.9, 58 with 1), but
+#                      boot 20's rear-up rules that out (on the tripod 1.9 rolls
+#                      him 16 deg where he rolled 3.5: mind/tests/test_engine_rear.py)
 # How the body comes to rest on its feet (the virtual body's judge, kilo.measure.score):
 #   sway_*_hz, sway_*_damp  standing, the body goes to the plane of its feet as a damped
 #                      oscillator of this natural frequency and damping ratio, nose up
@@ -1205,7 +1214,7 @@ servo_tau_ms = 70
 [model.correction]
 com_dx_mm = -3.0
 com_dy_mm = 0.0
-com_dz_mm = 0.0
+com_dz_mm = 3.4
 sag_deg_per_kg_cm = 4.0
 leg_dz_mm = [0.17, -0.17, 0.17, -0.17]
 imu_pitch_deg = 2.3
@@ -1292,10 +1301,21 @@ mu = 0.5
 
 # The frame's outline, for what may touch the floor in a trick, sitting and
 # lying. ESTIMATES (docs/rear-up-trick.md T3, T4): rear end, underside
-# (battery), top at the rear, the Pi's rear edge and highest point, the nose,
-# half the frame's width, the shoulder servo's housing (a ball this big about
-# each shoulder axle). The haunches are the underside's rear corners (rear_x,
-# belly_z); the belly the underside's front corners, under the front axles.
+# (battery), top at the rear, the Pi's rear edge, the nose, half the frame's
+# width. The haunches are the underside's rear corners (rear_x, belly_z); the
+# belly the underside's front corners, under the front axles.
+# FITTED to how he rolled on the floor (2026-12-01; rc's six floor tries, the
+# slow kick of boots 16 and 19, the pop's two tries of boot 20:
+# docs/righting-results.md), the shape of his back and sides as he lies and
+# rolls on them:
+#   pi_top_z_mm, top_half_width_mm  the top edges he rolls over, at the Pi's
+#                      rear edge and over the front axles (were 36 and 30,
+#                      estimates: no fit with them rolls as he did)
+#   hip_r_mm           the shoulder servo's housing and horn, a ball this big
+#                      about the end of each shoulder axle (was 8)
+#   knee_r_mm          the knee servo, a ball this big about the knee (was 0)
+#   floor_mu           his frame, head and feet sliding on the floor he lies on
+#                      (boot 20: a blanket)
 # The movement engine's rest finder (kernel/mind/engine/rest.h) and the
 # tricks' (kilo.tricks.stance) put him down on these, the feet, the knees and
 # the tail tip (docs/movement-engine.md, step 3).
@@ -1304,17 +1324,26 @@ rear_x_mm = -88.0
 belly_z_mm = -24.0
 back_z_mm = 34.0
 pi_rear_x_mm = -55.0
-pi_top_z_mm = 36.0
+pi_top_z_mm = 22.0
+top_half_width_mm = 21.0
 nose_x_mm = 110.0
 nose_z_mm = -5.0
 half_width_mm = 30.0
-hip_r_mm = 8.0
+hip_r_mm = 23.0
+knee_r_mm = 4.5
+floor_mu = 0.29
 
-# The head (ESTIMATES, nothing measured: docs/righting.md "Measuring him"):
-# the pan servo's axis (the neck) ahead of the shoulders' middle and above
-# the axles; neck to the end of the muzzle; half the head's width. What the
-# get-up (kernel/mind/engine/pop.h) keeps clear of the front legs, and the
-# lying simulator's head (kilo.tricks.righting).
+# The head (nothing measured: docs/righting.md "Measuring him"): the pan
+# servo's axis (the neck) ahead of the shoulders' middle and above the axles;
+# neck to the end of the muzzle; half the head's width; the tops of the ears
+# (ahead of the neck and above it), the underside of the chin below it; the
+# head's moving part (tilt servo, ultrasonic sensor, shell: its grams, out of
+# the frame's) and its centre from the neck. What the get-up
+# (kernel/mind/engine/pop.h) keeps clear of the front legs, what the tricks'
+# checks keep clear of them (kilo.tricks.checks), and the head he lies and
+# rolls on (kilo.tricks.righting). neck_z_mm (19, was 12), ear_z_mm and g are
+# FITTED to the get-ups on the floor (2026-12-01, as [model.outline]); the
+# rest ESTIMATES.
 #   pan_sign  +1: a positive pan turns the nose LEFT, -1 right; 0: not known
 #             (the get-up then keeps the head clear either way). +1 is
 #             INFERRED, not seen: fitting the lying simulator to the
@@ -1323,10 +1352,16 @@ hip_r_mm = 8.0
 #             (docs/righting-results.md, 2026-12-01)
 [model.head]
 neck_x_mm = 72.0
-neck_z_mm = 12.0
+neck_z_mm = 19.0
 len_mm = 45.0
 half_width_mm = 22.0
 pan_sign = 1.0
+ear_x_mm = 12.0
+ear_z_mm = 62.0
+chin_z_mm = -17.0
+g = 18.0
+com_x_mm = 18.0
+com_z_mm = 8.0
 
 # The frame lump's moment of inertia, as a box of this size (x, y, z mm). ESTIMATE.
 [model.inertia]
@@ -1373,25 +1408,6 @@ walk_steer_trim = -0.23
 trot_steer_trim = 0.04
 crawl_steer_trim = 0.0
 
-# How the get-up (kernel/mind/engine/pop.h, B1) has done over each side: of
-# the recorded tries that threw him over his left / right side, how many got
-# him up. MEASURED from 8 tries on the floor: the old firmware's rc over his
-# right 3 of 3 (boots 2 and 8), over his left 1 of 3 (boot 8, rc mirrored);
-# the pop's first two (boot 20) over his left 0 of 1, over his right 1 of 1
-# (docs/righting-results.md). The mirror images in the lying simulator say
-# the same for both sides; Kilo does not: his left side throws weaker (the
-# left hind shoulder's servo stops at 91.4 where the right reaches 97: [model.servo]).
-# The get-up's first try from his back goes over the side whose hind leg pushes
-# further ([model.servo], pop_reach), and over the side with the better record
-# only when both push as far (pop_plan): these numbers are the evidence, and
-# the tie-break. The mind logs the running record after every try ("intent:
-# get-up record"): add each boot's tries here.
-[model.getup]
-left_up = 1
-left_tries = 4
-right_up = 4
-right_tries = 4
-
 # VIEWS: numbers a part of Kilo's software fitted for itself that DISAGREE with
 # the model above, kept as they are until a self-measurement settles them
 # (`kilo model show` lists each against the model; mind/tests/test_one_model.py
@@ -1402,7 +1418,7 @@ right_tries = 4
 # an inverted pendulum about the diagonal, fitted to the floor recordings of
 # 2026-11-15..17 (mind/tests/stridesim.py).
 #   com_x_mm   the centre of mass ahead of the shoulders' middle (the model: 7.4 at STANCE)
-#   com_h_mm   its height above the floor (the model: 79.2 at STANCE)
+#   com_h_mm   its height above the floor (the model: 82.6 at STANCE)
 #   extra_ms, clamp_deg   the pendulum's own: the diagonal rocks as if it lasted
 #              this much longer; the tip's clamp. No counterpart in the model.
 [model.views.trot]
@@ -1438,20 +1454,16 @@ lower_leg_g = ["one lower leg and foot", "g", "estimate"]
 lower_leg_at = ["...its centre this share of the way from knee to foot", "", "estimate"]
 servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
 servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted to the floor recordings of 2026-11-15"]
-"getup.left_up" = ["get-up tries over his left side that got him up", "", "measured: the floor recordings of rc (boot 8) and the pop (boot 20), docs/righting-results.md"]
-"getup.left_tries" = ["get-up tries over his left side", "", "measured: the floor recordings of rc (boot 8) and the pop (boot 20)"]
-"getup.right_up" = ["get-up tries over his right side that got him up", "", "measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)"]
-"getup.right_tries" = ["get-up tries over his right side", "", "measured: the floor recordings of rc (boots 2 and 8) and the pop (boot 20)"]
 "correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
 "correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0: what the floor recordings say (docs/model-fit-results.md)"]
-"correction.com_dz_mm" = ["centre of mass higher", "mm", "not measured: the floor recordings cannot separate it (docs/model-fit-results.md)"]
+"correction.com_dz_mm" = ["centre of mass higher", "mm", "fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md); the standing recordings cannot separate it (docs/model-fit-results.md)"]
 "correction.sag_deg_per_kg_cm" = ["how much the leg servos give under load", "deg per kg cm", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
 "correction.leg_dz_mm" = ["each leg longer than commanded (left front, right front, right back, left back)", "mm", "a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02 (docs/model-fit-results.md)"]
 "correction.imu_pitch_deg" = ["what the tilt sensor reads nose-down when he stands level", "deg", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
 "correction.imu_roll_deg" = ["...and rolled (right side up +)", "deg", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
 "correction.servo_lag_d_ms" = ["each servo (joint id 0..15) starts this much later than servo_lag_ms", "ms", "nothing measured per servo yet"]
 "correction.servo_tau_d_ms" = ["...and closes the gap this much slower than servo_tau_ms", "ms", "nothing measured per servo yet"]
-"correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md); the self-calibration's quick lifts measure them (kilo model fit)"]
+"correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md; the rear-up of boot 20 rules out a much softer left hind, docs/righting-results.md 2026-12-02); the self-calibration's quick lifts measure them (kilo model fit)"]
 "correction.sway_pitch_hz" = ["standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", "Hz", "not measured: the self-calibration's quick lifts (kilo model fit)"]
 "correction.sway_pitch_damp" = ["...with this damping ratio (1: no overshoot)", "", "not measured"]
 "correction.sway_roll_hz" = ["...and side to side at this frequency (0: at once)", "Hz", "not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better (docs/model-fit-results.md)"]
@@ -1478,16 +1490,25 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "outline.belly_z_mm" = ["the underside (battery)", "mm", "estimate"]
 "outline.back_z_mm" = ["the top of the frame at the rear", "mm", "estimate"]
 "outline.pi_rear_x_mm" = ["the Pi's rear edge", "mm", "estimate"]
-"outline.pi_top_z_mm" = ["the Pi's highest point", "mm", "estimate"]
+"outline.pi_top_z_mm" = ["the top edges he rolls over, height", "mm", "fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md)"]
+"outline.top_half_width_mm" = ["...and how far out to each side", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
 "outline.nose_x_mm" = ["the nose, forward", "mm", "estimate"]
 "outline.nose_z_mm" = ["the nose, height", "mm", "estimate"]
 "outline.half_width_mm" = ["half the frame's width", "mm", "estimate"]
-"outline.hip_r_mm" = ["the shoulder servo's housing, as a ball this big about the axle", "mm", "estimate"]
+"outline.hip_r_mm" = ["the shoulder servo's housing and horn, as a ball this big about the axle's end", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
+"outline.knee_r_mm" = ["the knee servo, as a ball this big about the knee", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
+"outline.floor_mu" = ["friction of what he lies on: frame, head and feet sliding", "", "fitted to the get-ups on the floor, 2026-12-01 (boot 20 on a blanket)"]
 "head.neck_x_mm" = ["the neck (the head's pan axis), forward of the shoulders' middle", "mm", "estimate"]
-"head.neck_z_mm" = ["...and above the shoulder axles", "mm", "estimate"]
+"head.neck_z_mm" = ["...and above the shoulder axles", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
 "head.len_mm" = ["the head, neck to the end of the muzzle", "mm", "estimate"]
 "head.half_width_mm" = ["half the head's width", "mm", "estimate"]
 "head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "inferred from the lying fit to the recorded get-ups (2026-12-01), not seen"]
+"head.ear_x_mm" = ["the tops of the ears, ahead of the neck", "mm", "estimate"]
+"head.ear_z_mm" = ["...and above it", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
+"head.chin_z_mm" = ["the underside of the chin, below the neck", "mm", "estimate"]
+"head.g" = ["the head's moving part (tilt servo, sensor, shell)", "g", "fitted to the get-ups on the floor, 2026-12-01"]
+"head.com_x_mm" = ["...its centre ahead of the neck", "mm", "estimate"]
+"head.com_z_mm" = ["...and above it", "mm", "estimate"]
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]

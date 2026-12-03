@@ -2,6 +2,72 @@
 
 For docs/righting.md. Newest first. "Don't know" is a fine answer.
 
+## 2026-12-02, later: the get-up on the one model
+
+No new tries; [simulation] only. The pop is now made like every other move,
+from `[model]` in `protocol/spec.toml`; the lying simulator's separate fit
+file (`lying_fit.json`) and the get-up's separate record (`[model.getup]`)
+are gone. What the fit of 2026-12-01 found went into `[model]`, each number
+marked "fitted" with where it came from (its best variant, rounded):
+
+| | in `[model]` | was |
+|---|---|---|
+| the top edges he rolls over: height, half width | `outline.pi_top_z_mm` 22, `outline.top_half_width_mm` 21 | 36, 30 (estimates) |
+| the shoulder servos' housings, the knee servos | `outline.hip_r_mm` 23, `outline.knee_r_mm` 4.5 | 8, 0 |
+| friction under him lying | `outline.floor_mu` 0.29 | the fit's own |
+| the neck's height, the ears', the head's grams | `head.neck_z_mm` 19, `head.ear_z_mm` 62, `head.g` 18 | 12, the fit's own |
+| the centre of mass, higher | `correction.com_dz_mm` 3.4 | 0 ("the standing recordings cannot see it") |
+
+Two of the fit's numbers did not go in, because the model already had its
+own and they made no difference: the tail's direction (the fit's -1, the
+model's +1: the same result) and the head's length (47 against 45: the
+same). Two did matter, and the model takes the fit's: with the centre of
+mass at 0, boot 20's left try gets him up (Kilo stalled); with the neck at
+12, the throw turns him at half Kilo's rate.
+
+One did not go in because another recording rules it out: the left hind
+leg giving 1.9 times as much as the others (the fit allowed 1.3 to 2.1).
+In the one model it rolls the rear-up of boot 20 16 degrees on the tripod,
+where Kilo rolled 1.5 to 3.6 (`mind/tests/test_engine_rear.py`). Without
+it, the pop over his left still stalls, but 58 short of upright where Kilo
+stalled 88.6 short: the stop at 91.3 (the servo's travel) is what the model
+needs to reproduce the failure; how far short it ends, it does not get
+right.
+
+**The model against every recorded floor try** (`python -m
+kilo.tricks.righting --check`):
+
+| | Kilo [recording] | the model [simulation] |
+|---|---|---|
+| boot 20, the pop over his left | stalled 88.6 short of upright, push 260 deg/s | **stalls 58 short**, push 320; the roll through the throw 6.6 deg rms off Kilo's |
+| boot 20, the pop over his right | up, push 313 deg/s | **up**, push 343; 4.4 deg rms off |
+| rc, boots 2 and 8, the four that got him up | up | up, all four |
+| rc, boot 8, the two mirrored ones that failed | down (110 and 101 from upright after the throw) | **up** (74): not reproduced |
+| the slow kick, boots 16 and 19 | turned 31-33 deg | turns 65: not reproduced |
+| where he lay before each rc try | | within 8 deg of it |
+
+So the model reproduces how the pop ended on both sides, the left's failure
+included (the left hind shoulder stopping at 91.3), not how far short the
+left one stalled. rc's
+two left failures (one began within 2 degrees of a try that worked: a
+knife edge) and the kick's short turn it does not.
+
+**The pop as built now** (`--pop`: from his back as on boots 2, 19 and 20
+and from each side as on boot 8, both wind-ups): **up over both sides
+from every start** (over his left the front shoulder now goes to -99, as
+of the morning); the same poses at fixed times (no gates) and the head's
+turn capped (direction unknown) never. Leg servos at most 0.9 kg cm.
+
+**What the mind now says of each try** [simulation, engine-judge]: lying
+on his back as on boot 20, the model's rest is TELEMETRY pitch +173.5,
+roll -179.5: 7 to 11 degrees nose-lower than Kilo lay (its rest finder
+has no head to lie on, so the front of his back rests on the top edges);
+from his side (boot 8) the wind-up rolls him onto his back, as rc did 3 of
+3. The watch on the wind-up's settling, 20 degrees, against rc's six
+recorded floor tries: the furthest off 18 (boot 8's last, which rolled 16
+past his back and back), none stopped. The servo load the mind logs: 0.31
+kg cm at most (the right hind shoulder in the throw, without its momentum).
+
 ## 2026-12-02: each side's throw built to its own servos' reach
 
 No new tries; [calibration] and [simulation] only. The body now reports a

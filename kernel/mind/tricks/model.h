@@ -86,6 +86,20 @@ const char* gate_how_name(uint8_t how);
 // The distance (a16, 0..360 deg) from upright of roll `roll_a16` (TELEMETRY), going round through his
 // right side (mirrored: his left): 0 upright, 90 on that side, 180 on his back, 270 on the other side.
 int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
+// An angle difference (a16) the shorter way round: -180 (exclusive) .. 180 degrees.
+int32_t wrap_a16(int32_t d);
+
+// The servo load a move made with its own checks carries (the get-up, engine/pop.h: it is not followed by the
+// predictor, engine/predict.h, whose rest finder cannot follow a throw): the most any leg servo carries along
+// it (kg cm), which joint (canonical: shoulders 3..6, knees 7..10, as built), in the move into which frame,
+// and seconds past [model.servo] hold_kgcm. The player logs it at the start and refuses the move past
+// hold_over_s, as it does for every predicted move.
+struct TrickLoad {
+  float kgcm;
+  uint8_t joint;
+  uint8_t frame;
+  float over_s;
+};
 
 struct Trick {
   const char* name;    // the Kilo name ("sniff", "be_standing", "paw_wash")
@@ -139,6 +153,7 @@ struct Trick {
   int8_t tail_trim_max = 0;
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
+  const TrickLoad* load = nullptr;  // a move with its own load (the get-up); null: the predictor's
 };
 constexpr uint8_t kNoLanding = 0xFF;
 constexpr uint64_t kTrackLagUs = 120000;  // the model's servo dead time + lag (50 + 70 ms)

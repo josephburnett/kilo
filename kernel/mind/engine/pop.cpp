@@ -82,15 +82,6 @@ real head_clear_mm(const BodyModel& m, const Joints& j) {
   return best;
 }
 
-PopRecord pop_record(const BodyModel& m) {
-  PopRecord r;
-  for (int i = 0; i < 2; i++) {
-    r.up[i] = m.getup_up[i];
-    r.tries[i] = m.getup_tries[i];
-  }
-  return r;
-}
-
 PopReach pop_reach(const BodyModel& m) {
   PopReach r;
   const int k = shoulder(kRB);  // the throwing hind shoulder as built (over his right); mirrored, the left's
@@ -99,16 +90,13 @@ PopReach pop_reach(const BodyModel& m) {
   return r;
 }
 
-PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach,
-                 const PopRecord& rec) {
+PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach) {
   PopGoal g;
-  // try 1: on a side, over it; on his back, over the side whose throw pushes further, else the side with
-  // the better record, else the side he leans to (roll > 0: his left side down)
-  real l = rec.odds(true), r = rec.odds(false);
+  // try 1: on a side, over it; on his back, over the side whose throw pushes further, else the side he leans
+  // to (roll > 0: his left side down)
   real dh = reach.hind[0] - reach.hind[1];
   bool first = !on_back                     ? lying_left
                : m_fabs(dh) > kPopReachTieDeg ? dh > 0
-               : l != r                     ? l > r
                                             : roll_a16 > 0;
   if (h.n == 0) {
     g.left = first;
@@ -124,7 +112,7 @@ PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHisto
   return g;
 }
 
-bool Pop::build(const BodyModel& m, const PopGoal& goal) {
+bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real start_roll) {
   why_ = nullptr;
   mirror_ = goal.left;
   real windup = clamp(goal.windup, 0, 1);
@@ -206,20 +194,63 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal) {
   for (int k = 0; k < kJoints; k++) travel = m_max(travel, m_fabs(thr.a[k] - wind.a[k]));
   throw_ticks_ = (int)(travel / m.slew_deg_per_tick + (real)0.999);
   if (throw_ticks_ < (int)KILO_POSE_LOOKAHEAD_TICKS) throw_ticks_ = (int)KILO_POSE_LOOKAHEAD_TICKS;
+  // what the model says of it: each pose's attitude and the servo load (pop.h). The poses are as built (over
+  // his right side) and already what the servos that play them reach (Servos::Asked); over his left the
+  // world is mirrored instead: where he lies, with the roll the other way.
+  {
+    Joints rest_js;
+    if (!posture_joints(KILO_POSTURE_REST, &rest_js)) {
+      why_ = "no resting pose";
+      return false;
+    }
+    Rest lie;
+    orientation_of(start_pitch, goal.left ? -start_roll : start_roll, &lie);
+    lie = rest(m, Servos::Asked, rest_js, &lie);
+    telemetry_any(m, lie, &lie_pitch_, &lie_roll_);
+    if (goal.left) lie_roll_ = -lie_roll_;
+    Along a[3];
+    Rest cur = lie;
+    follow(m, Servos::Asked, rest_js, wind, &cur, &a[0], kPopFollowDeg);
+    real p = 0, r = 0;
+    telemetry_any(m, cur, &p, &r);
+    track_pitch_[0] = track_pitch_[1] = (int16_t)round_i(p * 16);  // the wind-up and its settling
+    track_roll_[0] = track_roll_[1] = (int16_t)round_i(r * 16);
+    follow(m, Servos::Asked, wind, thr, &cur, &a[1], kPopFollowDeg);  // quasi-static: the load of the push, not where he goes
+    track_pitch_[2] = (int16_t)round_i(m.imu_pitch_deg * 16);  // the gate's mark: on his right side, nose level
+    track_roll_[2] = (int16_t)round_i(-kPopCatchDeg * 16);
+    cur = rest(m, Servos::Asked, cat);  // landed: from level
+    a[2].add(cur);
+    a[2].add_load(worst_load(m, Servos::Asked, cat, cur), m.hold_kgcm);
+    track_pitch_[3] = (int16_t)round_i(telemetry_pitch(m, cur) * 16);
+    track_roll_[3] = (int16_t)round_i(telemetry_roll(m, cur) * 16);
+    for (int i = 0; i < kPopFrames; i++) track_a16_[i] = (int16_t)-track_pitch_[i];
+    load_ = {};
+    real tick_s = (real)KILO_TICK_MS / 1000;
+    const int dur[3] = {kPopWindTicks + kPopWindHoldTicks + 1 + kPopSettleTicks, throw_ticks_, kPopCatchTicks};
+    for (int i = 0; i < 3; i++) {
+      if (a[i].load_hi > load_.kgcm) {
+        load_.kgcm = (float)a[i].load_hi;
+        load_.joint = (uint8_t)a[i].load_joint;
+        load_.frame = (uint8_t)(i == 0 ? 0 : i + 1);  // the wind-up, the throw (frame 2), the catch (3)
+      }
+      load_.over_s += (float)(a[i].over_frac() * (real)dur[i] * tick_s);
+    }
+  }
   pose_[0] = wind;
   pose_[1] = thr;
   pose_[2] = cat;
   frames_[0] = frame_of(wind, kPopWindTicks, kPopWindHoldTicks, tricks::kCosine);
-  frames_[1] = frame_of(thr, throw_ticks_, 0, tricks::kLinear);
-  frames_[2] = frame_of(cat, kPopCatchTicks, 0, tricks::kCosine);
+  frames_[1] = frame_of(wind, 1, kPopSettleTicks, tricks::kCosine);  // the same pose: he settles (watched)
+  frames_[2] = frame_of(thr, throw_ticks_, 0, tricks::kLinear);
+  frames_[3] = frame_of(cat, kPopCatchTicks, 0, tricks::kCosine);
   // the waits: still before the throw; past his side (where he will be when the catch's legs move) before the catch
-  gates_[0] = {0, tricks::kGateStill, 0, 0, (uint8_t)kPopStillWaitTicks};
-  gates_[1] = {1, tricks::kGateRollPast, (int16_t)round_i(kPopCatchDeg * 16),
+  gates_[0] = {1, tricks::kGateStill, 0, 0, (uint8_t)kPopStillWaitTicks};
+  gates_[1] = {2, tricks::kGateRollPast, (int16_t)round_i(kPopCatchDeg * 16),
                (uint16_t)round_i(m.servo_lag_ms + (real)kPopLinkMs), (uint8_t)kPopCatchWaitTicks};
   trick_ = {};
   trick_.name = "pop";
   trick_.legacy = "";
-  trick_.n_frames = 3;
+  trick_.n_frames = kPopFrames;
   trick_.loop_start = 0;
   trick_.loop_end = 0;
   trick_.repeats = 0;
@@ -236,6 +267,17 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal) {
   trick_.roll_max_a16 = 0;  // FALL_OK: he is meant to roll right over
   trick_.gates = gates_;
   trick_.n_gates = 2;
+  // the model's attitude at each pose (above): the watch holds him to it while he settles from the wind-up,
+  // until the throw begins (the wind-up's own move rocks him: boot 8's last try rolled 16 degrees past his
+  // back and back again; it is not watched)
+  static const char* const kNames[kPopFrames] = {"the wind-up", "the wind-up, settling", "the throw", "the catch"};
+  trick_.track_a16 = track_a16_;
+  trick_.track_roll_a16 = track_roll_;
+  trick_.track_band_a16 = (int16_t)round_i(kPopWatchBandDeg * 16);
+  trick_.watch_from = 1;
+  trick_.watch_until = 2;
+  trick_.frame_names = kNames;
+  trick_.load = &load_;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
     why_ = p;

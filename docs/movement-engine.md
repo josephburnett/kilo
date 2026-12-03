@@ -78,11 +78,56 @@ what the body should do. In words, top to bottom:
   original's rows are clamped to what each joint reaches when the trick is
   made, logged once a trick.
 - **Turning right in place ran 8-10 degrees a second against 33 turning
-  left.** Not fixed: the engine's in-place turn strides are equal left and
-  right, and the heading hold's trim is not applied to them; the difference
-  looks like the robot's own left drift (the walk's learned trim -0.23)
-  adding to a left turn and taking from a right one. Applying the trim to
-  turns would be a guess until a floor run with the gyro logged shows it.
+  left.** Not fixed; the cause is not in the commands. Read again
+  (2026-12-02, the recording): the gyro says -12 and -15 deg/s for the two
+  right turns (trot, 144 mm/s) and +34 for the left; the POSE feet were
+  mirror images of each other within a millimetre (each side's feet over
+  23-24 mm, the same heights), nothing was cut (TELEMETRY `limited` 0 and
+  no JOINT_TRAVEL through all three), the heading hold's trim is not
+  applied to a turn in place ("held 0 s"), and the twisted-leg correction
+  (`[model.correction] leg_dz_mm`, 0.17 mm) is only in the model, never in
+  the commands. A straight drift does not explain it either: the trot's
+  own learned trim is +0.03 to +0.08 (it drifts slightly to his RIGHT), and
+  his straight trots turn under 1 deg/s with the hold. Other boots: boot
+  20's trot right turned 16.5 deg/s; boot 21's walk turned 12.2 left and
+  9.5 right. So the commands are symmetric and the body does not turn
+  them alike: the feet slip or grip differently one way (the left hind
+  leg, its servo seated off, is the first suspect) [inferred]. To confirm: turns in place left and right
+  back to back on the same spot, two each, recorded, filmed from above
+  (which feet slide).
+
+### The get-up on the one model (2026-12-02)
+
+The get-up (B1, `engine/pop.h`, docs/righting.md) is an engine move like
+the others. Each try is made from where he lies (TELEMETRY's attitude):
+
+- **Each pose's attitude from the model.** The rest finder puts him down
+  lying where the IMU says, with REST's joints, and follows the wind-up
+  from there: on his back (from a side too: the wind-up rolls him onto his
+  back, as rc's first pose did 3 times of 3). The throw's attitude is its
+  gate's mark (on the throwing side, 85 degrees from upright): the throw
+  is a throw, carried by his momentum, which no rest finder follows. The
+  catch's is the standing pose's.
+- **Watched.** The wind-up is held twice: the second hold (he settles) is
+  watched against the model's lying rest with a 20-degree band (the
+  model has him 7 to 11 degrees nose-lower on his back than the
+  recordings, having no head to lie on; rc's six recorded tries settled
+  within 18 of it). Off it, the try stops before the throw (`OFF
+  BALANCE`), and the next is planned from where he is. The throw's watch
+  is its gate. POSE carries each pose's attitude where its +-30 degrees can
+  (the catch); lying keys carry 0, the board's "no reference" (it does not
+  balance him lying), and the log has measured against the model.
+- **Servo load logged at the start**, as for every move: along the
+  wind-up, the throw (what the legs push without his momentum) and the
+  catch: `trick pop: servo load: at most 0.31 kg cm (the rb shoulder,
+  frame 2)`.
+- **The throw on the laptop.** `python -m kilo.tricks.righting --check`
+  plays rc's six floor tries, the slow kick and the pop's two tries of
+  boot 20 in the rigid-body dynamics, every number from `[model]`: it
+  reproduces how both pops ended (the left stalls, 58 short of upright
+  where Kilo stalled 88.6 short; the right gets up), not rc's two mirrored
+  failures nor the kick's 32 degrees (it says 65).
+  docs/righting-results.md, 2026-12-02.
 
 ### The board's own states
 
@@ -513,8 +558,8 @@ Now:
    mm to the right the model has him over onto the lifting leg). Not
    refused on this ground: the rear-up (its own path, planned on the same
    model with its own checks: its rock back onto the haunches is its
-   design) and the get-up from lying (not watched at all; its gates are its
-   closed loop).
+   design) and the get-up from lying (its own checks and watch, below:
+   "The get-up on the one model").
 3. **Every pose carries the prediction, and the board always reports the
    error.** Each POSE key carries the pitch and roll the model predicts
    there (it used to carry one fixed attitude per trick: 0 for the recorded
@@ -947,9 +992,10 @@ what it replaces.
    side at the servos' full speed, the catch onto his feet held back until
    the IMU says he is over his side (the trick player's gates), up to three
    different tries (the other side, more wind-up), then limp. It replaced
-   the quasi-static righting moves. Floor try: B1 from each side and the
-   back on a blanket (docs/righting.md); then the same as a goal the
-   engine sets itself after a fall.
+   the quasi-static righting moves. Since 2026-12-02 on the one model like
+   every move (above, "The get-up on the one model"). Floor try: B1 from
+   each side and the back on a blanket (docs/righting.md); then the same as
+   a goal the engine sets itself after a fall.
 6. **Live adaptation.** The observer's offsets feed the engine within
    bounds; slope lean; a changed step after a push. Floor try: item 13
    again, before and after.

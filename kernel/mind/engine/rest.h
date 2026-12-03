@@ -16,10 +16,14 @@
 // down, until the centre of mass is over the support polygon.
 //
 // The points, body frame (x forward, y left, z up, mm, origin midway between
-// the shoulder axles): the four feet (discs foot_r_mm), knees and shoulder
-// housings (hip_r_mm); the tail's tip; and the frame's outline ([model.outline],
-// ESTIMATES): the haunches (the underside's rear corners), the belly (its front
-// corners), the back's and the Pi's rear corners, the nose, the top.
+// the shoulder axles): the four feet (discs foot_r_mm), knees (knee_r_mm) and
+// shoulder housings (hip_r_mm); the tail's tip; and the frame's outline
+// ([model.outline], ESTIMATES but the top edges and the servos' housings, fitted
+// to how he rolled on the floor): the haunches (the underside's rear corners),
+// the belly (its front corners), the back's rear corners, the top edges (at the
+// Pi's rear edge and over the front axles, top_half_width_mm out), the nose. No
+// head: lying on his back the model has him 7 to 11 degrees nose-lower than
+// Kilo lay (the laptop's lying dynamics have the head, kilo.tricks.righting).
 // Attitude here: pitch NOSE UP +, roll LEFT side down + (stance's); TELEMETRY
 // reads telemetry_pitch()/telemetry_roll() (nose down +, with the IMU's
 // offsets).
@@ -139,6 +143,13 @@ WorstLoad stance_load(const BodyModel& m, real h);
 // TELEMETRY's pitch (nose DOWN +) and roll (right side up +) at rest r, degrees.
 real telemetry_pitch(const BodyModel& m, const Rest& r);
 real telemetry_roll(const BodyModel& m, const Rest& r);
+// The same for any attitude, on his feet or not (the get-up, engine/pop.h): as the body's attitude.cpp
+// reports it, the pitch reflected when he is upside down (on his back about +-180), the roll wrapped to
+// -180..180; the IMU's offsets added before the reflection. On his feet: telemetry_pitch(), telemetry_roll().
+void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll);
+// A body orientation (Rest::R, for rest()'s `from`) whose up is what TELEMETRY's pitch and roll (degrees, as
+// above) say; the heading free. rest() from it finds where he comes to rest lying there.
+void orientation_of(real pitch, real roll, Rest* out);
 
 // What a straight move in joint space does (the body's ease along it changes the timing, not the path).
 struct Along {
