@@ -1,1 +1,0 @@
-{ "name": "waiting-on-you", "version": "0.1.0", "description": "A pane beside the chat that keeps Claude's open questions for you in one place", "types": "./types/index.d.ts" }
