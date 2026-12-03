@@ -574,9 +574,15 @@ Now:
    rule for the walks).
 4. **The mind watches the error.** On every reading, the player compares
    the measured roll and nose-up with the model's path between the
-   keyframes (120 ms late, as the servos are). Five readings in a row (0.2
-   s) more than 8 degrees off on either axis (plus the corners' spread
-   there) is **OFF BALANCE**: a warning line
+   keyframes (120 ms late, as the servos are): a straight line between
+   their predictions, along the key's ease, bent through the move's
+   **knot** where the model's own path bends by a degree or more (boot 23:
+   lying down, the left front knee stops at the end of its servo's travel
+   five sixths of the way and only then does he roll 7 degrees; the
+   straight line had him 5 to 6 degrees off on every lie-down and
+   stand-up). Five readings in a row (0.2 s) more than 8 degrees off on
+   either axis (plus the corners' spread there and what the path departs
+   from that line) is **OFF BALANCE**: a warning line
 
    `trick pee_sit: OFF BALANCE at 1.62 s in frame 3: roll -22.9 deg (the model 5.5), nose up 20.0 (the model -2.3), band 8.0: stopping`
 
