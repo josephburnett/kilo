@@ -111,8 +111,8 @@ bool stream_push(Stream& s, const uint8_t* p, uint16_t now, const int16_t out[DR
     c.tick = now;
     c.flags = POSE_JOINT_LEGS;
     c.support = 0xF;
-    // the reference starts at the first key's predicted attitude, never at level: from SIT (26 deg nose up)
-    // a level start had the correction run to its cap on boot 22
+    // the reference: the first key's predicted attitude, never level (body.cpp then sets where he is: the
+    // posture IDLE held)
     c.pitch = s.q[i].pitch;
     c.roll = s.q[i].roll;
     s.support = 0xF;

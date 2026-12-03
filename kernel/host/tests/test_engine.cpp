@@ -480,6 +480,23 @@ void test_the_heading_hold() {
   CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
   b.add((real)0.5, 0, 0);
   CHECK(b.bias() > (real)-0.5 && b.bias() < (real)-0.47);
+  // boot 22: one reading during the board's flash must not seed it, and a bad seed gives way to a
+  // consistent run of true still readings
+  GyroBias c;
+  c.add(25, 0, 0, false);  // the board not running normally (flashing, booting): not a reading
+  CHECK(!c.known());
+  for (int i = 0; i < 10; i++) c.add((real)8, 0, 0);  // a short still run, then movement
+  c.add(0, 5, 0);
+  CHECK(!c.known());
+  for (uint32_t i = 0; i < kBiasKnown; i++) c.add((real)8, 0, 0);  // a seed from a run (as bad as boot 22's)
+  CHECK(c.known() && std::fabs(c.bias() - 8) < 1e-3);
+  for (uint32_t i = 0; i + 1 < kBiasReseed; i++) c.add((real)-0.7, 0, 0);
+  CHECK(std::fabs(c.bias() - 8) < 1e-3);  // not yet
+  c.add((real)-0.7, 0, 0);
+  CHECKF(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1, "offset %.3f", (double)c.bias());
+  // a turn's readings disagree with each other: they do not replace it
+  for (int i = 0; i < 100; i++) c.add((real)(i % 2 ? 20 : 40), 0, 0);
+  CHECK(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1);
 }
 
 // The heading hold's trim bends the strides; walking straight the feet still push at the speed asked

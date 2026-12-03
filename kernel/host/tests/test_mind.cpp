@@ -10,6 +10,7 @@
 #include "tests/mind_rig.h"
 #include "util/pass_watch.h"
 #include "tests/moves.h"
+#include "remote/client.h"
 
 using namespace kilo;
 
@@ -167,6 +168,17 @@ void test_percepts_and_snapshot() {
   CHECK(!r.mind.percepts().tilted() && r.log.has("percept level"));
   double d;
   CHECK(r.mind.link().state().distance_mm(&d) && d == 300.0);
+  // boot 22: the head tilted down, the sensor sees the floor; where the model has the floor (here about 70
+  // mm with the head 60 deg down) that is not someone near, for the percepts as for the guard
+  CHECK(client_look(r.mind.link(), 0, -60));
+  r.body.dist_mm = 75;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
+  r.run_ms(1500);
+  CHECKF(!r.mind.percepts().near() && r.mind.guard().floor_mm() > 60, "floor %.0f", r.mind.guard().floor_mm());
+  CHECK(client_look(r.mind.link(), 0, 0));  // the head level: the same reading is near
+  r.run_ms(1500);
+  CHECK(r.mind.percepts().near());
+  r.body.dist_mm = 0;
 }
 
 // A pass longer than a tick while the link is up is warned of, naming its longest part, at most once a

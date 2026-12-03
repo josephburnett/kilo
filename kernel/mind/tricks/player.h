@@ -168,6 +168,14 @@ class TrickPlayer {
 
   // A play is running (starting, playing or ending).
   bool busy() const { return step_ != Step::Idle; }
+  // The head's tilt (degrees) of the last key sent that holds it; false when none does.
+  bool head_tilt(double* deg) const {
+    if (ring_n_ == 0) return false;
+    int16_t v = ring_[(ring_n_ - 1) % kRing].m.head[1];
+    if (v == (int16_t)KILO_HEAD_NOT_HELD) return false;
+    *deg = (double)v / 16;
+    return true;
+  }
   // Stopped, on its way back: the last key (the end posture, its predicted attitude) is out, not reached.
   bool stopping() const { return stopping_ && step_ == Step::Playing; }
   const PlayResult& result() const { return result_; }

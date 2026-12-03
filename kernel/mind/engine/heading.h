@@ -46,16 +46,27 @@ constexpr real kHoldMinSpeed = 5;     // mm/s: slower, no hold
 constexpr real kSettleS = 3;          // the walk's end reports the turn after this much of the hold
 
 // The gyro's resting offset about the up axis (deg/s), learned while he is still.
+// The offset is seeded from the mean of kBiasKnown still readings in a row taken while the board runs
+// normally (mode IDLE: not booting, not being flashed), never from one; once known, a reading more than
+// 3 kBiasClip from it is a turn and does not count, but kBiasReseed still readings in a row that agree with
+// each other (within 2 kBiasClip) and not with the offset replace it: a bad seed does not stick (boot 22: one
+// reading at 2.4 s during the board's flash, then 208 true still readings refused; the first trot turned 26
+// deg left while the hold said -1.6).
+constexpr uint32_t kBiasReseed = 50;
 class GyroBias {
  public:
-  // One TELEMETRY's rates (deg/s), outside a walk.
-  void add(real yaw, real pitch_rate, real roll_rate);
+  // One TELEMETRY's rates (deg/s), outside a walk; normal: the board in its normal running (mode IDLE).
+  void add(real yaw, real pitch_rate, real roll_rate, bool normal = true);
   bool known() const { return n_ >= kBiasKnown; }
   real bias() const { return bias_; }
+  uint32_t reseeds() const { return reseeds_; }
 
  private:
   real bias_ = 0;
   uint32_t n_ = 0;
+  real run_sum_ = 0, run_lo_ = 0, run_hi_ = 0;  // still readings in a row: the seed's, or those refused
+  uint32_t run_n_ = 0;
+  uint32_t reseeds_ = 0;
 };
 
 class HeadingHold {

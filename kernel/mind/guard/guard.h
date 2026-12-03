@@ -244,6 +244,7 @@ class DistanceGuard {
   Action action() const { return action_; }
   const DistanceFilter& filter() const { return filter_; }
   double blue_now() const { return blue_; }  // the thresholds in force
+  double floor_mm() const { return floor_mm_; }  // where the floor is in view now (0: not; < 0: every reading)
   double red_now() const { return red_; }
   double speed_now() const { return v_; }
   // Low battery (the Mind's rule): orange eyes while the zone is green.

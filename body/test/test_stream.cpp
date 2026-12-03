@@ -787,13 +787,15 @@ static void test_the_reference_starts_at_the_first_key() {
   j.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
   for (int l = 0; l < 4; l++)
     j.sh[l] = posture_angle(POSTURE_SIT, (uint8_t)(3 + l)) / 16.0, j.kn[l] = posture_angle(POSTURE_SIT, (uint8_t)(7 + l)) / 16.0;
-  j.pitch = -26, j.roll = 0.5;
+  j.pitch = -20, j.roll = 0.5;  // the key's end: where the move takes him
   feet((uint16_t)(b.tick + 40), j);
   tick();
-  CHECKF(b.stream.cur.pitch == -26 * 16 && b.stream.cur.roll == 8, "the reference starts at %d %d", b.stream.cur.pitch,
-         b.stream.cur.roll);
+  // from where he is: SIT's attitude by the model, on toward the key's
+  CHECKF(std::abs(b.stream.cur.pitch - posture_pitch(POSTURE_SIT)) <= 4 && std::abs(b.stream.cur.roll - 8) <= 1,
+         "the reference starts at %d %d", b.stream.cur.pitch, b.stream.cur.roll);
+  in.att.pitch = (int16_t)(-20 * 16);  // he went where the model said
   tick(60);
-  CHECKF(std::abs(b.bal.ax[BAL_PITCH].corr) < 16 && tlog.back().ref_pitch == -26 * 16, "corr %d ref %d",
+  CHECKF(std::abs(b.bal.ax[BAL_PITCH].corr) < 16 && tlog.back().ref_pitch == -20 * 16, "corr %d ref %d",
          b.bal.ax[BAL_PITCH].corr, tlog.back().ref_pitch);
   in.att.pitch = in.att.roll = 0;
 }

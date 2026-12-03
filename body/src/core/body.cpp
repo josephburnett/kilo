@@ -459,8 +459,15 @@ GoalResult body_pose(Body& b, const uint8_t* p) {
   // (Past, too far ahead or no room: dropped and counted, not refused.)
   if (!stream_push(b.stream, p, b.tick, b.arb.last_on) || !first) return GOAL_OK;
   // A new stream starts from the corrected output; the corrections restart
-  // from zero under it.
+  // from zero under it, and its reference from where he is: the model's
+  // attitude for the posture IDLE held (a get-up from the fall reflex: the
+  // first key's), never level (boot 22: from SIT, 26 deg nose up, a level
+  // start ran the correction to its cap).
   balance_reset(b.bal);
+  if (!fall_ok) {
+    b.stream.cur.pitch = posture_pitch(idle);
+    b.stream.cur.roll = posture_roll(idle);
+  }
   if (stream_feet_key(p) && idle != POSTURE_STANCE) {
     // A stream of feet: IDLE's posture is STANCE (STAND's head and tail now,
     // STANCE's legs when the stream ends).

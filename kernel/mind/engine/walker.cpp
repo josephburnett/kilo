@@ -135,7 +135,8 @@ void Walker::on_telemetry(const kilo_telemetry_t& t) {
   if (seen_n_ < kClockWindow) seen_n_++;
   else seen_head_ = (seen_head_ + 1) % kClockWindow;
   if (phase_ != WalkPhase::Streaming) {  // still between walks: the gyro's offset
-    bias_.add(from_a16((real)t.rate_yaw), from_a16((real)t.rate_pitch), from_a16((real)t.rate_roll));
+    bias_.add(from_a16((real)t.rate_yaw), from_a16((real)t.rate_pitch), from_a16((real)t.rate_roll),
+              t.mode == KILO_MODE_IDLE);
     return;
   }
   if (tel_n_ == kQueue) {  // a wake very late: the oldest goes (BodyState.history keeps the newest too)

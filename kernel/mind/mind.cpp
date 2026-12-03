@@ -552,13 +552,20 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   walker_.on_telemetry(t);
   measure_.on_telemetry(t);
   sleep_.on_telemetry(t);
-  guard_.on_telemetry(t, head_held(4), lying(t));
+  double tilt = head_tilt_now();
+  guard_.on_telemetry(t, tilt, lying(t));
   if (t.batt_mv != 0 && !(t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) {
     metrics_.battery_mv = t.batt_mv;
     if (metrics_.battery_min_mv == 0 || t.batt_mv < metrics_.battery_min_mv) metrics_.battery_min_mv = t.batt_mv;
   }
   // every TELEMETRY, at its arrival time
-  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6);
+  // the distance sensor sees the floor when the head points down (a trick's head, SIT's, a look): where the
+  // model has the floor, the reading is the floor, not someone near (boot 22: wave_head startled him and
+  // was cut after 0.45 s); the guard ignores it the same way (guard.h)
+  kilo_telemetry_t tp = t;
+  double floor = guard_.floor_mm();
+  if (tp.dist_mm != 0 && (floor < 0 || (floor > 0 && tp.dist_mm >= floor))) tp.dist_mm = 0;
+  const perception::PerceptEvents& ev = percepts_.update(tp, (double)link_.state().telemetry_at_us / 1e6);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
@@ -804,6 +811,22 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
 // ---- the distance guard ---------------------------------------------------------------------
 
 // The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held.
+// Where the head's tilt is now (degrees, + nose up): a trick's (the last key the player sent that holds it),
+// else the SET_HEAD hold, else the posture's own (SIT -20, REST -80: spec [[postures]]).
+double Mind::head_tilt_now() const {
+  double d = 0;
+  if (player_.busy() && player_.head_tilt(&d)) return d;
+  const Goal* h = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
+  if (h != nullptr && h->payload[1] == KILO_HEAD_MODE_HOLD) {
+    int16_t v = (int16_t)(h->payload[4] | (h->payload[5] << 8));
+    if (v != KILO_HEAD_NOT_HELD) return from_a16((double)v);
+  }
+  const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_POSTURE);
+  engine::Joints j;
+  if (g != nullptr && engine::posture_joints(g->payload[1], &j)) return (double)j.a[1];
+  return 0;
+}
+
 double Mind::head_held(int field) const {
   const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
   if (g == nullptr || g->payload[1] != KILO_HEAD_MODE_HOLD) return 0;
