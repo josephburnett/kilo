@@ -184,6 +184,42 @@ def test_trick_runs_are_fitting_data_when_asked(tmp_path):
     assert np.allclose(S.replay(again[0], M), pred)
 
 
+def _measure_stream(n: int = 80):
+    """A self-measurement as the kernel records it (boot 23, build 8760b01f: kernel/mind/record/recorder.cpp
+    measure_begin): a run of kind TRICK labelled by its "measure" MARK, its POSE keys every tick with four feet
+    (flags 0, not joint angles), STREAM telemetry, the "end" MARK."""
+    from kilo.logs import flight
+    from kilo.protocol import kilo_protocol as P
+    from test_flight import T0, TEL_US, blocks, frame, mark, run_mark, tel
+
+    recs = [run_mark(T0, 2, P.RunKind.TRICK, P.RunEvent.BEGIN),
+            mark(T0 + 1, "measure id=2 format=1 mind_build=8760b01f body_build=8760b01f script=3 tick0=1000 "
+                         "steps=306 max_ticks=6331 home_z=76 lift_mm=5"),
+            mark(T0 + 2, "model com_x=4.43 com_y=0.00 com_z=0.57 mass_g=358.00 lag_ms=50 tau_ms=70")]
+    for j in range(n):
+        z = 76 * 4 + (8 if j >= n // 2 else 0)  # q2: the front legs 2 mm longer half way
+        msg = P.Pose(epoch=4, tick=1000 + j, flags=0, leg=[0, z, 0, z, 0, 304, 0, 304], head=[-32768] * 3,
+                     pitch=0, roll=0, support=15)
+        recs.append(frame(P.WalkRecord.TX, T0 + 3 + j * TEL_US, msg))
+        recs.append(tel(T0 + 4 + j * TEL_US, 1000 + j, mode=P.Mode.STREAM))
+    recs.append(mark(T0 + (n + 1) * TEL_US, f"end reason=DONE ticks={n} sent={n} late=0 tips=0 battery_mv=7602 why=done"))
+    recs.append(run_mark(T0 + (n + 2) * TEL_US, 2, P.RunKind.TRICK, P.RunEvent.END))
+    return flight.parse_blocks(blocks(recs))
+
+
+def test_the_self_measurement_is_a_segment_of_its_own():
+    """Boot 23 (2026-12-03): `kilo model fit` said "no self-calibration run" of the first two ever recorded:
+    the kernel records the self-measurement as a TRICK run, and the segments skipped every trick run unless
+    asked for tricks (and as a trick it has no joint-angle keys). It is the measure segment, tricks or not."""
+    s = _measure_stream()
+    for tricks in (False, True):
+        segs = S.segments_of(23, s, tricks=tricks)
+        assert [g.what for g in segs] == ["measure"], tricks
+        g = segs[0]
+        assert g.n == 80 and len(g.feet) == 80 and not g.keys
+        assert g.feet[g.k0 + 79].z_mm[0] == pytest.approx(78.0) and np.isfinite(g.meas).all()
+
+
 # The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07 on 2026-11-22; the
 # model before that day's numbers: 2.57 / 1.26): see docs/model-fit-results.md.
 SCORE_PITCH = 0.65

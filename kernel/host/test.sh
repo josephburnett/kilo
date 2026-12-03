@@ -1081,6 +1081,22 @@ print(f"   fit: imu {p['imu_pitch']:+.2f} {p['imu_roll']:+.2f} deg (1.5, -2), co
       f"({model['com_x'] + dx:.2f}), com_y {p['com_y']:+.2f} (-3), com_z {p['com_z']:+.1f} +- {sd['com_z']:.1f} "
       f"({model['com_z']:+.1f}), lag {p['lag_ms']:.0f} ms, tau {p['tau_ms']:.0f} ms, sag {p['sag']:.2f}")
 EOF
+# kilo model fit reads the same recording through the model's segments (kilo.measure.score, calib): the run the
+# kernel recorded must be a "measure" segment there too (boot 23: the kernel's TRICK run was skipped, "no
+# self-calibration run").
+PYTHONPATH="$REPO/mind" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" <<'EOF'
+import sys
+from kilo.measure import calib, score
+segs = [s for s in score.load_segments(sys.argv[1:]) if s.what == "measure"]
+if len(segs) != 1 or segs[0].n < 4000 or len(segs[0].feet) < 4000:
+    print(f"FAILED: kilo model fit's segments of the kernel's self-measurement: {[(s.what, s.n) for s in segs]}")
+    sys.exit(1)
+found, _ = calib.from_recordings(sys.argv[1:])
+if len(found) != 1:
+    print(f"FAILED: kilo model fit finds {len(found)} self-calibration runs in the kernel's recording")
+    sys.exit(1)
+print(f"   kilo model fit sees it: one measure segment, {segs[0].n} ticks, {len(segs[0].feet)} with feet")
+EOF
 
 echo "== finding Kilo by name: kilo find --ask against the mind's mDNS responder (build/mdns-host, loopback)"
 MDNS_OUT="$OUT/mdns_host.out"
