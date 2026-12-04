@@ -802,13 +802,13 @@ floor only, never on a desk.**
 | Key | Code | What it does |
 |---|---|---|
 | A7 | 0xA2 | sleep: the quick stop (below), then lie down (REST). With light sleep on, 3 s after he lies still the servos go off (LIMP: inert, no fall reflex) until a key moves him, and 30 s of nothing after it puts the Pi to sleep (docs/power.md) |
-| B7 | 0x62 | faster: one speed level up, while walking. While turning in place: stop turning and walk straight forward. Standing: nothing |
+| B7 | 0x62 | faster. Walking forward: one speed level up (to +5); walking backward: one level slower (to -1, never a stop). While turning in place: stop turning and walk straight forward at level +1. Standing, sitting or lying: walk forward at level +1 (the walk 23.2 mm/s) in the gait last used. Every press sets the steer back to straight |
 | C7 | 0xE2 | freeze: at once, ahead of any key still waiting. The quick stop, stop a trick and the behaviour runner; standing, Kilo keeps his posture. Then every key but B6 and A7 is ignored |
-| A6 | 0x22 | standing: turn left in place, in the gait last chosen, at 1×. Walking forward or backward: steer one step more to the left |
+| A6 | 0x22 | standing: turn left in place, in the gait last chosen, at 1×, at the rate the model plans (the walk about 15°/s, the trot about 27°/s), held there on the gyro (the heading hold, `mind/engine/heading.h`). Walking forward or backward: steer one step more to the left |
 | B6 | 0x02 | stand: the quick stop, then stand |
 | C6 | 0xC2 | the same as A6, to the right |
 | A5 | 0xE0 | start the behaviour runner (Kilo acting on his own, `mind/behaviour/`). While it runs, B6, A7 and C7 stop it and then do their own job, A5 again makes him do one of the original Nybble's tricks at random (kernel/mind/README.md "The random mode's tricks"), and the other keys are ignored (the distance guard's sitting lets the walking keys through: docs/distance-guard.md) |
-| B5 | 0xA8 | slower: one speed level down, past the slowest into backward. While turning in place: stop turning and walk straight backward |
+| B5 | 0xA8 | slower. Walking forward: one speed level down (to +1, never a stop); walking backward: one level faster backward (to -5, the trot -3). While turning in place: stop turning and walk straight backward at level -1. Standing, sitting or lying: walk backward at level -1 in the gait last used. Every press sets the steer back to straight |
 | C5 | 0x90 | the quick stop, then the calibration posture (CALIB). C5 again, with no other key pressed in between: Kilo measures himself (below) |
 | A4 | 0x68 | trot |
 | B4 | 0x98 | crawl |
@@ -831,8 +831,9 @@ pressed in between makes him stand, and once he is still (from 1.5 s on, at
 most 6 s) about 2 minutes of small poses start on a flat floor; then he stands.
 Any key stops it at once (C5 again too) and he stands; B6, A7 and C7 then
 also do their own job. A key pressed while he is getting still cancels it.
-Refused (he stays standing, the log says why) below 7400 mV at rest, on USB
-power, or when he does not stand level and still.
+Refused (he stays standing, the log says why) below 7400 mV at rest (the
+heaviest move's battery, as the rear-up's; the eyes purple and orange in
+turn), on USB power, or when he does not stand level and still.
 
 **Gait keys** (A4, B4, C4). Standing: walk forward in that gait at level
 +3. Walking in another gait: change to it and keep the speed level, the
@@ -859,8 +860,11 @@ round slowly).
 **Speed levels.** Levels +1 to +5 walk forward at 0.4, 0.7, 1, 1.25 and
 1.4 times the trot's default speed (the walk's and the crawl's: 0.4, 0.7,
 1, 1.15, 1.25), and -1 to -5 walk backward at the same factors (the trot to
--3). There is no level 0: from +1, B5 goes to -1, and from -1, B7 goes to
-+1. B7 stops at +5 and B5 at -5. The engine limits each gait's speed
+-3). There is no level 0, and the speed keys never stop or reverse a walk
+(the owner's driving rules, 2026-12-01): forward, B5 stops at +1 and B7 at
++5; backward, B7 stops at -1 and B5 at -5 (each press at the end logs
+"already the slowest forward" and the like). The direction changes only
+through a stop (B6 or another posture). The engine limits each gait's speed
 (mind/engine/gait.cpp), and the log line shows the real speed. In mm/s, levels 1
 to 5: crawl 8.9, 15.6, 22.2, 25.6, 26.9; walk 23.2, 40.6, 58, 66.7, 72.5 (since
 2026-11-22; the walk of docs/walking-and-balance.md §16); trot 57.6,
@@ -871,8 +875,8 @@ bends the path one step further that way, up to 3 each way; the other key
 steps back through straight. The steps shorten the inner side's stride (how
 far a foot travels per step) by 0.25, 0.5 and 1 of it and lengthen the
 outer side's as much: a circle of about 1 m, 0.5 m and 0.25 m radius. The
-nose turns toward the key's side, walking forward or backward. B7 and B5
-keep the steer; the gait key in use straightens it; every stop forgets it.
+nose turns toward the key's side, walking forward or backward. B7, B5 and
+the gait key in use set it back to straight; every stop forgets it.
 
 **Stops.** B6, A7, C5 and C7 stop a walk with the quick stop: the feet go
 down where they are, the body stops in about 0.2 s, and the legs square up
@@ -886,8 +890,9 @@ to 0. A playing trick is stopped first (its end posture).
 docs/rear-up-trick.md). Switched on, A1 stops a walk and rears Kilo up to
 stage 1. A1 again while he goes up to or holds a stage's top takes him on
 to the next stage, up to the one built in; A1 at any other moment, B6 or C7
-bring him down to SIT. A1 is refused below 7400 mV (the highest battery
-reading of the last 20 s at rest) and on USB power.
+bring him down to SIT. A1 is refused below the battery its predicted servo
+load needs (1.01 kg cm: 7400 mV; the highest battery reading of the last
+20 s at rest; docs/power.md "A move's battery") and on USB power.
 
 ### Boot probe
 

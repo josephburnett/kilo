@@ -38,7 +38,8 @@ What you need to do, in short:
    other key pressed between the two C5s makes the next C5 a first press
    again (the calibration posture). (B1 started it until 2026-11-22.) If
    his eyes give **three quick purple flashes** instead, it was refused
-   (below: the battery, USB power, not still); he just stands.
+   (below: USB power, not still; **purple and orange in turn**: the
+   battery); he just stands.
 4. Watch. It is longer than before: **about two minutes** (115 to 130
    seconds). Stop him
    whenever you like (below). Picking him up is fine: he stops and stands.
@@ -186,7 +187,8 @@ at rest; he is on USB power; he is still tilted more than 10 degrees, or
 moving more than 3 degrees within a second, 6 s after the second C5
 (settling, in a hand, on a slope). A key pressed while he settles cancels
 it. While the behaviour runner (A5) runs, C5 is ignored: B6 first. A
-refusal shows as three quick purple flashes of his eyes; the
+refusal shows as three quick purple flashes of his eyes (for the battery,
+purple and orange in turn); the
 remote's log line says why (`kilo log --host ...`): `remote C5 (0x90,
 calibration posture): standing, measure refused: ...`.
 

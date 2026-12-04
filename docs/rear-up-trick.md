@@ -188,7 +188,8 @@ Nothing here is timed; every step waits for you.
    At boot the log says `(rear-up key A1 on: one continuous rear-up)`.
 2. **Before each try**: a hard, flat floor that the feet do not slide on;
    the battery at least 7.8 V (`kilo --host kilo.local status`; A1 refuses
-   below 7.4 V at rest, with three quick purple flashes of the eyes); foam
+   below 7.4 V at rest, the voltage its predicted servo load of 1.01 kg cm
+   needs, with purple and orange flashes of the eyes in turn); foam
    or folded cardboard over the Pi; the tail firmly on its servo.
 3. **The camera**: this time from **behind**, level with his hips, about a
    metre away, the whole of him and the floor around him in the picture: the

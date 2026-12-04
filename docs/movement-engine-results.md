@@ -1685,3 +1685,121 @@ board's correction at most 0.1 degrees.
 - The trot held its heading to a few degrees.
 - Still untried on the floor: the engine's pee, the walk's and the crawl's
   five levels, the engine's paw wash.
+
+## Boot 24: turns in place, a tired pack, every move checked (2026-12-03, from the recordings)
+
+Build 9b353a0b on the card (mind and body). What the owner did: B6; A6
+from standing (the walk turning left in place) a full circle, B6; C6 a
+full circle the other way, B6; A5 (the random mode, 30 s: he sat, the
+sitting fidget, lay down); B6; every trick key of rows 2 and 3 and A1:
+all refused for the battery; B7 from standing (the walk forward at
+level 1, 4.8 s), B6; A3, A1 twice (refused), B1 (refused: he stood);
+A7. Read with
+
+    python -m kilo.logs boot ~/kilo-logs/rec-card-b24.krec --card-log ~/kilo-logs/kilo-card-b24.log
+
+The turns and the level-1 walk are in walk-trial-results.md, "Boot 24".
+**[inferred]** marks a guess; nothing here is verified on Kilo.
+
+### Every move, against the model [recording]
+
+| move | plays | worst nose up / roll off the model (deg) | verdict | ended | note |
+|---|---|---|---|---|---|
+| the body's own REST at boot | 1 | - | not modelled | | j12 cut 12.75 (the left front knee, known: boot 23) |
+| be_standing | 2 | 2.0 / 2.9 | matches | 2 DONE | |
+| walk left (in place) | 1 | 1.7 / 4.4 | inside the band | stopped (B6) | turned +362 deg (the hold's offset off) |
+| walk right (in place) | 1 | 2.2 / 3.9 | matches | stopped (B6) | turned -352 deg |
+| be_sitting | 1 | 3.0 / 2.7 | matches | DONE | the board's correction up to 4.2 deg; j14 cut 0.25 |
+| alive_sit | 1 | 0.2 / 2.0 | matches | DONE | |
+| be_resting | 2 | 2.1 / 1.7 | matches | 2 DONE | j12 cut 12.75 |
+| walk forward, level 1 | 1 | 1.4 / 2.7 | matches | stopped (B6) | +10 deg, the trim at its bound |
+
+No fall, no catch, no hold of the walk's lift gate, no move off balance.
+What stood out, each read in the recording:
+
+- **be_sitting's balance correction, 4.2 degrees.** The move goes from
+  standing (pitch +2.3) to sitting (-26.1) in 0.45 s, 60 degrees a second
+  of nose up. The board's reference (the POSE keys' attitude, moved in a
+  straight line between them) leads the body by the servos' lag: the
+  model's 50 ms dead time and 70 ms to close 63 % say 7 degrees at that
+  rate; the recording has the reference 9.3 degrees ahead at 147.33 s
+  (ref -18.0, read -8.7), and the board's correction there -4.2 (nose
+  up), falling to 0 as the body arrives at -25.8 with no overshoot. So it
+  is the board chasing a reference without the servos' lag, the same
+  thing boot 23 saw in the stand-up (1.2 to 1.4 degrees). The watch, which
+  has the lag, saw at most 3.0 degrees. Not a fault; giving the board's
+  reference the lag (or a knot) is the design choice boot 23 left open.
+- **JOINT_TRAVEL j14 +0.25 in be_sitting**: the right hind knee asked a
+  quarter of a degree past its servo's travel in the sit; the model takes
+  each joint as the servo reaches it. Nothing to do.
+- **The left turn's roll, -4.4 at worst**: its mean error -0.64 degrees
+  (right side lower than the plan) with the board correcting +1.05 on
+  average, where the right turn's mean error is +0.09 and the board's
+  -0.07. One more left-right difference, in the same turns that run left
+  1.5 times as fast **[inferred: the same cause]**; inside the band.
+- **The level-1 walk**: the trim at its bound at 1.1 s (see the walk
+  results); against the model 1.4 / 2.7, matching.
+
+### The distance sensor's dropouts: no echo, not a failing sensor [recording]
+
+The guard's line at the end: 1055 readings, 525 dropouts, 1018 floor
+readings ignored. The floor filter is the third number (readings at or
+beyond where the beam meets the floor); a dropout is a reading of 0 (no
+echo) or beyond 2.5 m. All of boot 24's were 0, in long unbroken
+stretches: 89 to 95 s (standing up, the turn starting), 110 to 120 s
+(the end of the left turn and the start of the right: facing the open
+room), 143 to 173 s (sitting nose up 26 degrees, then lying). Standing
+still from 178 to 220 s there was none, and the readings held within 8
+mm (592 to 600). A sensor that fails gives scattered zeros among good
+readings; these are the beam with nothing in front of it, or pointed
+up. To be sure: stand him facing a wall at 50 cm and at 1.5 m for 10 s
+each; the guard's line should count no dropouts.
+
+### The battery, and a refusal that says why [recording, this change]
+
+7345 mV at switch-on, 7534 at its best (standing up), 6587 at the
+lowest (lying down at the end), "tired" at 212 s (6992 mV at rest, 4 %).
+Every trick key was refused under the single 7400 mV threshold while
+walks ran: the owner saw only the generic purple and took the tricks as
+done. Now (`docs/power.md`, "A move's battery"): a move's battery at rest
+follows its predicted servo load, 6600 mV up to the posture moves' 0.44
+kg cm, then a line to 7400 at the rear-up's 1.01 (as the model predicts
+it today). On boot 24 every trick of rows 2 and 3 would have played (hi
+needs about 6840 mV, kick 6990, the others 6600 to 6770; they were
+refused at 7036 to 7233); the rear-up would still have been refused. A
+refusal for the battery now shows as **purple and orange in turn,
+three times** (`docs/signals.md`), its log line `signal refused_battery
+why=key refused: battery`, and the remote's line names the load and the
+voltage it needs (`hi refused: battery 6700 mV at rest (needs 6839 for
+0.61 kg cm)`). The session's `refusals:` line already counted them by
+reason (`total=11 battery=11`); the boot check now prints it.
+
+Also seen: lying in the body's REST after switch-on the reading fell from
+7229 to 7078 mV, and rose to 7534 within 4 s of standing up; from 170 s
+the pack fell about 10 mV a second standing still. Both in
+docs/power.md.
+
+### The boot check itself: three key presses were missing [fixed]
+
+`python -m kilo.logs boot` listed 21 of the 24 presses: a key's label
+with parentheses (A3's "hi (wave)") did not match its pattern, so all
+three A3 presses were left out. Fixed (`mind/kilo/logs/boot.py`, test
+`mind/tests/test_boot_check.py`); it also prints the session's refusals
+by reason and, for a walk recorded from this change on, the heading
+hold's own account (the rate it turned against the plan's, its own turn,
+whether the trim reached its bound).
+
+### Health [recording, card log]
+
+- **The boot flash**: 8760b01f to 9b353a0b, 8.8 s, back with reset
+  cause FLASHED.
+- **WATCHDOG at 2.4 and 13.0 s**, **3 line breaks** and **4 STATS_REQ
+  with no answer** at 10 s: the flash and the card's mount and USB scan
+  at boot, as on boots 19 to 23. Expected.
+- **The Pi's loop**: its longest pass after start-up 79.8 ms at 217.8 s,
+  as he lay down at the end (A7) **[inferred: a card save; the card's
+  slowest write was 78.7 ms, renaming a block file]**; no long pass in
+  any move.
+- **The board's tick**: at most 9.0 ms of 20, no overrun, no pose
+  dropped; two POSE_UNDERRUNs, at the end of be_resting (154.1 s) and
+  be_standing (177.0 s), each the move's last key held.
