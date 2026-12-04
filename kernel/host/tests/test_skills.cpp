@@ -130,11 +130,12 @@ void test_the_screen_decides() {
   }
   // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
-  // high five: too heavy for a servo (its hind shoulder past hold_kgcm for over a second), which alone is no
-  // longer risky (the player warns and plays it), and it tips on the way: risky for that
+  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches); its hind
+  // shoulder past hold_kgcm only for an instant since the rear corners went up 24 mm (boot 25; it was over a
+  // second, too heavy for a servo)
   const Screen& five = sk.screen(find_skill("high_five"));
-  CHECK(five.risky && five.load > m.hold_kgcm && five.over_s > m.hold_over_s && five.drop > kRiskDropMm &&
-        std::strcmp(five.why, "tips over on the way") == 0);
+  CHECKF(five.risky && five.load > m.hold_kgcm && five.over_s < (real)0.2 && five.drop > kRiskDropMm, "%s %.2f",
+         five.why, (double)five.over_s);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {
@@ -227,6 +228,25 @@ bool play_out(Rig& r, uint32_t ms) {
 // Every trick through the laptop's way in (TRICK: the remote, as a key), from standing (from sitting: made in
 // test_each_is_made), played to its end and back to the posture it started from.
 void test_every_trick_plays_to_its_end() {
+  {  // the OVERLOAD warning, on a model whose servos give way almost at once (no trick is overloaded on the
+     // body model since boot 25's rear corners): the trick plays, warned and counted, never refused
+    planner::BodyModel weak;
+    weak.hold_over_s = (real)0.01;
+    Rig r(remote_on());
+    r.attach_recorder();
+    r.mind.player().set_model(&weak);
+    r.key(0x02, 40);
+    r.run_ms(200);
+    CHECK(r.mind.laptop_trick("hands_up") == nullptr);
+    CHECK(play_out(r, 60000));
+    const tricks::PlayResult& p = r.mind.player().result();
+    CHECKF(p.overload && !p.refused && r.log.has("trick hands_up: OVERLOAD: the model says a servo gives way"),
+           "overload %d refused %d over %.2f", (int)p.overload, (int)p.refused, (double)p.over_s);
+    char line[204];
+    r.mind.metric_line(3, line, sizeof line);
+    CHECKF(std::string(line).find(" | overload=1 ") != std::string::npos && std::string(line).find("hands_up=1") !=
+               std::string::npos, "%s", line);
+  }
   {
 
     for (int i = 0; i < kSkillCount; i++) {

@@ -165,9 +165,10 @@ for 0.45 s and is checked by its own tighter limits instead
 refused by it either since 2026-12-04 (the owner wants their data): past
 it they play with a warning, `trick boxing: OVERLOAD: the model says a
 servo gives way: ... playing it anyway, for the data`, counted in the
-session summary (`overload=` on the `tricks:` line). Three are, at the
+session summary (`overload=` on the `tricks:` line). Three were, at the
 half pace: boxing (1.03 kg cm for 5.7 s), high five (1.01 for 2.2 s) and
-hands up (1.12 for 2.1 s). The walk is warn-only (it
+hands up (1.12 for 2.1 s); since the model's rear corners went up 24 mm
+(boot 25's rear-ups) they sit back onto them and none is (0.02 to 0.06 s). The walk is warn-only (it
 was walked on the floor in every boot): at each start the walker logs the
 load of its stance (`walk walk: servo load standing 0.27 kg cm ...`; the
 crawl's lower stance 0.32); the steps on three feet are not summed yet.

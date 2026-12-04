@@ -23,7 +23,10 @@ Words used here:
   servo gives way: the rb shoulder holds 1.03 kg cm, past 0.90 for 5.70 s
   ...: playing it anyway, for the data`) and the session summary counts it
   (`overload=1 boxing=1` on the `tricks:` line). Until 2026-12-04 it was
-  refused.
+  refused. Since the model's rear corners went up 24 mm (boot 25's rear-ups,
+  `docs/rear-up-trick-results.md`) no trick is too heavy: boxing, high five
+  and hands up, the three that were, now sit back onto them, their hind
+  shoulders past 0.9 kg cm for 0.02 to 0.06 s.
 
 ## Which trick is where
 
