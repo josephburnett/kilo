@@ -46,8 +46,8 @@
 //     (engine/rest.h applied_played: the servo that plays it, mirrored); the head clear of the front legs
 //     ([model.head], turned the way its pan_sign says, both ways when 0: then the turn comes down to what
 //     clears); the throw no faster than the safety slew.
-// Behind KILO_RIGHTING: B1 only. What stops any trick stops it (a get-up stops into STAND at once, then the
-// body's fall reflex lays him down): any key but B1, a laptop client taking the body, the watch; the body's
+// The mind asks for it by itself once he lies still on a side or his back (Mind::righting_step), and B1.
+// What stops any trick stops it (a get-up stops into STAND at once, then the body's fall reflex lays him down): any key but B1, a laptop client taking the body, the watch; the body's
 // joint limits and safety slew apply to every pose, and SET_POSTURE LIMP still ends it.
 #ifndef KILO_MIND_ENGINE_POP_H
 #define KILO_MIND_ENGINE_POP_H

@@ -1803,3 +1803,129 @@ whether the trim reached its bound).
 - **The board's tick**: at most 9.0 ms of 20, no overrun, no pose
   dropped; two POSE_UNDERRUNs, at the end of be_resting (154.1 s) and
   be_standing (177.0 s), each the move's last key held.
+
+## Boot 25: the rear-up, the walk through its speeds, a recording that stops early (2026-12-04, from the recordings)
+
+Build ccca4295 on the card (mind and body; the body flashed from the card
+at boot, 9b353a0b to ccca4295 in 8.8 s). What the owner did, as far as the
+recording shows: B6, A7 (light sleep for 74 s), B6, C4 (the walk) with B7
+and B5 through all five speed levels, B6, A1 three times (the rear-up),
+B6. What he reported doing after that, of which nothing is on the card:
+the tricks of rows 2 and 3, and the righting. His words: "The rear up
+trick is looking really good. But the rear feet start too far back.
+Should be directly under the knees. And the tricks look really good. But
+play way too fast. I think you can go ahead and make the righting move
+automatic now. Seems to work reliably." Read with
+
+    python -m kilo.logs boot ~/kilo-logs/rec-card-b25.krec --card-log ~/kilo-logs/kilo-card-b25.log
+
+The rear-up is in rear-up-trick-results.md, "Boot 25". **[inferred]**
+marks a guess; nothing here is verified on Kilo.
+
+### Why the recording stops at 225.5 s [recording, card log, reproduced on the laptop]
+
+The card's blocks end at 225.5 s (block 40, sealed early: a save began
+there), its log at 168.5 s (the save before the walk), and there is no
+boot 26. No card error: the last metrics say `state=saving ...
+errors=0`. What the saver did then (`record/saver.h` before 2026-12-04):
+
+- it wrote only after a run's 2 s post-roll **and** 2 s more with nothing
+  moving, or standing still once 8 blocks or 5 minutes had gathered;
+- a save wrote the blocks first, then the run index, the log last; the
+  log file's new lines exist on the card only once it is closed.
+
+From 168.8 s nothing was ever quiet for 4 s until 225.5 s: the walk, B6,
+three rear-ups 5 s apart, B6. At 225.5 s a save began and wrote blocks
+23 to 40 (18 blocks, some 76 card calls at about 30 ms each). The log is
+the last part of a save, and it never reached the card, nor did anything
+later. **[inferred]** The next keys (the tricks, the owner says, back to
+back) came before the save got to the log, and no 4 s of quiet came again
+before he was switched off; the open log file's lines and everything
+since were in RAM only. The other explanation the task named, saving
+that stopped by itself, finds no support: no error, no slow call, and
+the same rule reproduces it. On the laptop the same session (stand, three
+rear-ups 5 s apart, B6, the six row 2-3 tricks back to back, power off)
+with the old saver kept nothing on the card after the start, the log not
+at all (`test_record.cpp` `test_saver_boot25_session`, run against the
+saver of ccca429).
+
+**Fixed** (kernel/README.md "Saving to the SD card"): saved once a second
+whenever nothing streams to the body (0.2 s after a move, the post-roll
+included), at once after a run; the blocks appended to one file per boot,
+closed after each save. Standing still the laptop test holds the card to
+within 1.04 s of now, the log to 0.98 s; in the boot 25 session the card
+held everything up to 1.46 s before the cut, 1.3 s into the last trick. A
+move under way is still lost if the power goes in it (the card cannot be
+written while a move streams). A save that fails or falls 30 s behind is
+never silent any more: a warning in the log saying why, tried again for as
+long as it takes (an eye signal for it, white-red pairs, was made and then
+removed the same day at the owner's word: nothing to do about it then;
+docs/signals.md).
+
+### Every move, against the model [recording]
+
+| move | plays | worst nose up / roll off the model (deg) | verdict | ended | note |
+|---|---|---|---|---|---|
+| the body's own REST (from LIMP) | 1 | - | not modelled | | j12 cut 12.75 (the left front knee, known) |
+| be_standing | 3 | 3.5 / 3.2 | matches | 3 DONE | |
+| be_resting | 1 | 2.0 / 1.7 | matches | DONE | j12 cut 12.75 |
+| walk forward, five speeds | 1 | 2.1 / 2.9 | matches | stopped (B6) | turned +5.7 deg (the mind's), the trim at its bound |
+| rear_up | 3 | 36.1 / 13.2 | OFF BALANCE | 3 STOPPED | rear-up-trick-results.md |
+| the body's own SIT (after each rear-up stop) | 3 | - | not modelled | | +54 to +27 nose up in 10 ticks |
+
+What stood out, each read in the recording:
+
+- **The walk through the speeds.** 34 s, B7 to 1.1x (63.8 mm/s asked,
+  61.0 walked: the planner's cap) and 21 more B7 presses at the top, B5
+  down to 0.4x (23.2 mm/s) and 12 presses at the bottom, B7 back to 1x.
+  The model held (rms 0.71 / 1.13 deg, no hold, no catch, no underrun,
+  the smallest margin with a leg up 2.5 mm, the planner's 2.5). The
+  heading: he turned **+5.7 deg (left)** in 36 s by the mind's account
+  (`walk heading: walk straight turned 5.7 deg, held 32 s at 0.15 deg/s
+  (plan 0.00); trim -0.18, own 2.22 (model 3.30); gyro offset -0.24`).
+  The trim reached its bound (-0.60) at 190.4 s, at 0.4x: the walk's own
+  turn is about the same deg/s at every speed while the trim's reach
+  shrinks with the speed, so at 23 mm/s the bound cannot steer it off
+  **[inferred from heading.h's gain, not measured per speed]**. Not a
+  fault of the hold; whether to let the trim reach further at slow speeds
+  (kTrimMax 0.6, the remote's own steer goes to 1) is the owner's call.
+- **The boot check said "turned -3 deg"** for the same walk: it summed the
+  raw gyro, whose resting offset (-0.24 deg/s, 8.6 deg over the walk) it
+  did not take off. **Fixed**: it takes off the offset the walk's heading
+  mark carries (`mind/kilo/logs/boot.py` `_yaw`, test
+  `test_a_walks_turn_less_the_gyro_offset`); it now says +5.
+- **The Pi's loop "slow" from 88 to 161 s** was **light sleep**: A7 at
+  56.1 s, the servos off at 60.4, light sleep at 87.7 s ("the loop idles
+  10 ms a pass": 98-99 passes a second, each 10.1 ms, work under 0.2 ms),
+  until B6 woke him at 161.4. Nothing else ran: no client, the PHY
+  powered down. By design. The boot check counted those seconds as slow;
+  **fixed**: light sleep is a stretch of its own (`light sleep (10 ms a
+  pass by design, not counted): 87.8-161.8 s`; test
+  `test_light_sleep_is_not_a_slow_loop`). What is left: 61.8 s (a card
+  save while still) and 168.8 s, a 95.9 ms pass as C4 was pressed during
+  the save at 168.5 s (its slowest call: 94.8 ms, renaming a block file):
+  the walk started one card call late, as designed. Also seen in light
+  sleep: **8,300-8,400 wfi wake-ups a second**, so the idle loop sleeps
+  for about 0.1 ms at a time **[inferred: the USB host controller's
+  8 kHz microframe interrupt; not measured]**. A question for docs/power.md,
+  not a fault.
+- **"servo lag +120 ms vs the model"** in the boot summary (`kilo log`)
+  pools every streamed move of the boot; in the walk the predicted roll
+  hardly swings, and no 8 s window of it gives a lag at all; the walk's
+  own tracker (the mind's, its last 4 s) says 140 ms at quality 0.84
+  against the model's 50 ms dead time. The rear-ups, where the measured
+  nose ran well ahead of the model's (rear-up-trick-results.md), dominate
+  the pooled number. **[inferred]** Not a servo measurement; the
+  self-measurement's fit (70 + 69 ms) and the earlier walks (median 123 ms
+  from the plan without lag, section 4 above) stand.
+
+### Health [recording, card log]
+
+- **The boot flash**: 9b353a0b to ccca4295, 8.8 s, reset cause FLASHED.
+  WATCHDOG at 2.4 and 13.0 s, 3 line breaks, 4 STATS_REQ with no answer
+  at 10.8-11.0 s: the flash, the card's mount and the USB scan. Expected.
+- **The link**: no decode error, no overrun.
+- **The board's tick**: at most 8.8 ms of 20, no overrun, no pose
+  dropped, two POSE_UNDERRUNs (a move's last key held).
+- **Battery**: 7470 mV at the flash, 7190 at the lowest (asleep), 7474
+  in the last reading saved (225 s).

@@ -1,13 +1,17 @@
-// saver: the flight recorder onto the SD card, so a power-off loses only
-// what was not saved yet (kernel/README.md "The flight recorder"). Files in
-// kilorec/ on the card's FAT partition:
-//   bBBBBB-sSSSSSSS.krc  blocks of boot B from block S on, back to back
-//                        (written as .tmp, renamed when whole: a power
-//                        cut leaves a .tmp, which the next boot deletes)
+// saver: the flight recorder onto the SD card, so a power-off loses about a
+// second of what he did while he is not moving, and the move under way while
+// he is (kernel/README.md "The flight recorder"). Files in kilorec/ on the
+// card's FAT partition:
+//   bBBBBB-sSSSSSSS.krc  blocks of boot B from block S on, back to back. The
+//                        file is appended to at every save and closed (its
+//                        size on the card) after each one, so a power cut
+//                        leaves it as the last save closed it; a new file
+//                        after kFileBytes
 //   bBBBBB.run           boot B's run index (Run structs; written as .rtm,
 //                        the old one removed, then renamed)
 //   bBBBBB.log           boot B's log history, "t_ms L text" a line, and the
-//                        session metrics ("t_ms M ...") at each save, appended
+//                        session metrics ("t_ms M ...") at most once a
+//                        minute and after each run, appended
 //   SAVE_ON              saving is on (REC_SAVE 1 makes it, 0 removes it)
 // Boot numbers: one more than the highest on the card, found when the card
 // is first read (the scan); until then blocks carry boot 0.
@@ -15,21 +19,30 @@
 // The card stalls the loop while it works (the SD driver busy-waits; on
 // boot 20 29-34 ms a call after a run save, 95.6 ms the slowest: the card's
 // own time, which no smaller write would cut), so:
-// - nothing touches the card unless poll() is told it is safe (the Mind: no
-//   walk or trick, nothing moving, no update or flash, quiet for a moment):
-//   a quiet pass, where a stall eats no POSE look-ahead (util/pass_watch.h);
+// - nothing touches the card unless poll() is told it is safe (the Mind:
+//   nothing streams to the body, no walk, trick, move or measurement, no
+//   update or flash, quiet for 0.2 s): a quiet pass, where a stall
+//   eats no POSE look-ahead (util/pass_watch.h);
 // - one card call a pass, writes of at most KILO_HOST_RECORD_WRITE_CHUNK;
-// - every call is timed: the slowest is kept with its name, and one slower than
-//   KILO_HOST_RECORD_SLOW_WRITE_MS is a warning and a back-off (30 s,
-//   doubling to 10 min); five failures in a row stop saving (FAILED);
-// - saving is off unless the build or the card's SAVE_ON says on; the
-//   bench (REC_BENCH, `kilo bench sd`) measures the card first.
-// When: after a run's post-roll (the open block sealed, so the run's tail
-// goes too), at REC_SAVE 2, and while idle when 8 sealed blocks wait or
-// 5 minutes passed. A save writes the unsaved sealed blocks (64 at most a
-// file), the run index if it changed, the new log lines and the metrics,
-// then deletes the oldest files while the card holds more than
-// KILO_HOST_RECORD_CARD_CAP_MB.
+// - every call is timed: the slowest is kept with its name, and one slower
+//   than KILO_HOST_RECORD_SLOW_WRITE_MS is a warning (one every 10 s at most).
+// When: once a second while there is anything new (the open block sealed
+// for it), at once after a run ends, and at REC_SAVE 2. A save writes the
+// unsaved blocks, the run index if it changed, the new log lines (the
+// metrics with them once a minute and after a run), then deletes the oldest
+// files while the card holds more than KILO_HOST_RECORD_CARD_CAP_MB.
+//
+// Never silent in the log (boot 25: nothing after 225.5 s reached the card,
+// the log nothing after 168.5 s, and nothing said so); no eye signal: the
+// person next to him can do nothing about it then (the owner, 2026-12-04):
+// - a card call that fails: a warning, troubles() counts it (the card:
+//   metrics line), and the save is tried again after kRetryUs,
+//   doubling to kRetryMaxUs, for as long as it takes;
+// - nothing saved for kBehindUs (kBehindMovingUs while a move streams, which
+//   the save waits for by design) with data waiting: BEHIND, a warning that
+//   says why (no card, failing, no safe moment and what the Mind is busy
+//   with, a save that cannot finish), troubles() again, and again every
+//   kBehindRepeatUs while it lasts; a line when it is over.
 //
 // Reading back (the host server's fetch of an earlier boot, or of this
 // boot's blocks the RAM ring no longer has, or a saved log): one reader at a
@@ -77,22 +90,32 @@ class Saver {
   static constexpr uint64_t kCapBytes = (uint64_t)KILO_HOST_RECORD_CARD_CAP_MB << 20;
   static constexpr uint32_t kMaxFiles = 1024;
   static constexpr uint32_t kMaxCardRuns = 256;
-  static constexpr uint32_t kBlocksPerFile = 64;
-  static constexpr uint32_t kIdleBlocks = 8;          // sealed blocks waiting: save while idle
-  static constexpr uint64_t kIdleUs = 300000000ull;   // ... or this long since the last save
-  static constexpr uint64_t kBackoffUs = 30000000ull;
-  static constexpr uint64_t kBackoffMaxUs = 600000000ull;
-  static constexpr uint32_t kMaxFailures = 5;
+  static constexpr uint32_t kFileBytes = 1u << 20;      // a block file grows to about this, then the next
+  static constexpr uint64_t kSaveEveryUs = 1000000ull;  // anything new: saved this often (the loss's bound)
+  static constexpr uint64_t kMetricsEveryUs = 60000000ull;  // the metrics into the log this often (and after a run)
+  static constexpr uint64_t kRetryUs = 2000000ull;      // a failed card call: the save again after this ...
+  static constexpr uint64_t kRetryMaxUs = 60000000ull;  // ... doubling up to this, for as long as it takes
+  static constexpr uint64_t kSlowSayUs = 10000000ull;   // a slow call's warning at most this often
+  static constexpr uint64_t kBehindUs = 30000000ull;    // nothing saved this long with data waiting: BEHIND
+  static constexpr uint64_t kBehindMovingUs = 120000000ull;  // ... while a move streams (the save waits for it)
+  static constexpr uint64_t kBehindRepeatUs = 60000000ull;   // BEHIND said again this often while it lasts
   static constexpr uint32_t kBenchSizes = 3;          // 512 B, 4 KB, 16 KB a write
+
+  // What the Mind says about this pass.
+  struct Moment {
+    bool safe;          // the card may stall this pass (a quiet one)
+    bool moving;        // a walk, trick, move or measurement streams: the save waits for it by design
+    bool limp;          // the body is limp or off (the bench needs it)
+    const char* busy;   // when not safe: what with ("a walk", ...), for the BEHIND warning
+  };
 
   Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, bool save_on);
   void set_metrics(MetricsSource* m) { metrics_ = m; }
   // The card's cap (the tests; KILO_HOST_RECORD_CARD_CAP_MB otherwise).
   void set_cap(uint64_t bytes) { cap_bytes_ = bytes; }
 
-  // One pass: at most one card call, only when safe. limp: the body is
-  // limp or off (the bench needs it).
-  void poll(bool safe, bool limp);
+  // One pass: at most one card call, only when m.safe.
+  void poll(const Moment& m);
 
   // REC_SAVE: 0 off, 1 on (SAVE_ON written at the next safe moment), 2 now.
   void set_mode(uint8_t mode);
@@ -128,21 +151,26 @@ class Saver {
   bool scanned() const { return phase_ != Phase::Scan && phase_ != Phase::NoCard; }
   uint32_t boot() const { return boot_; }
   uint32_t writes() const { return writes_; }
-  // Saves that put a run's end on the card (its post-roll included): the eyes' long white flash.
+  // Saves that put a run's end on the card (its post-roll included).
   uint32_t run_saves() const { return run_saves_; }
   uint32_t write_max_us() const { return write_max_us_; }
   const char* write_max_what() const { return write_max_what_; }  // that card call ("" before the first)
   uint32_t slow_writes() const { return slow_; }
   uint32_t errors() const { return errors_; }
+  // Failed card calls and BEHIND warnings (each repeat too): the card: metrics line's troubles=.
+  uint32_t troubles() const { return troubles_; }
+  bool behind() const { return behind_; }
+  // The longest stretch with data waiting and nothing saved, whole seconds (moves included).
+  uint32_t behind_max_s() const { return (uint32_t)(behind_max_us_ / 1000000u); }
   uint64_t card_bytes() const { return card_bytes_; }
   uint32_t files() const { return n_files_; }
   bool save_on() const { return save_on_; }
 
  private:
-  enum class Phase : uint8_t { NoCard, Scan, Idle, Failed };
+  enum class Phase : uint8_t { NoCard, Scan, Idle };
   enum class Job : uint8_t {
     None, ScanDir, ScanList, ScanClean, ScanRuns,
-    BlocksCreate, BlocksWrite, BlocksSync, BlocksClose, BlocksRename,
+    BlocksOpen, BlocksWrite, BlocksClose,
     RunsCreate, RunsWrite, RunsClose, RunsRemove, RunsRename,
     LogOpen, LogWrite, LogClose, Cap, Flag, Delete,
     BenchCreate, BenchWrite, BenchSync, BenchClose, BenchRemove,
@@ -159,6 +187,10 @@ class Saver {
   void step_bench(bool limp);
   void step_delete();
   bool want_save(uint64_t now) const;
+  bool data_waiting() const;
+  uint32_t unsaved_bytes() const;
+  void watch_behind(const Moment& m, uint64_t now);
+  void saved_ok(uint64_t now);
   void begin_save();
   void next_save_part();
   void add_file(uint32_t boot, uint32_t seq, uint32_t size);
@@ -185,10 +217,18 @@ class Saver {
   uint32_t boot_ = 0;
   uint64_t last_save_us_ = 0;
   uint64_t last_run_saved_us_ = 0;
+  uint64_t last_metrics_us_ = 0;
   uint64_t backoff_until_ = 0;
   uint64_t backoff_us_ = 0;
-  uint32_t failures_ = 0;
+  uint32_t failures_ = 0;                   // in a row
   uint32_t writes_ = 0, write_max_us_ = 0, slow_ = 0, errors_ = 0;
+  uint64_t slow_said_us_ = 0;
+  bool slow_said_ = false;
+  uint32_t troubles_ = 0;
+  uint64_t ok_us_ = 0;                      // nothing waited unsaved at this time (a save ended, or no data)
+  bool behind_ = false;
+  uint64_t behind_said_us_ = 0;
+  uint64_t behind_max_us_ = 0;
   const char* write_max_what_ = "";
   uint32_t run_saves_ = 0;
   bool file_open_ = false;
@@ -211,10 +251,13 @@ class Saver {
   uint32_t scan_off_ = 0;
 
   // a save
+  static constexpr uint32_t kNoFile = 0xFFFFFFFFu;
   uint32_t saved_seq_ = 0;
-  uint32_t save_first_ = 0, save_end_ = 0;  // blocks [first, end) into this file
-  uint32_t save_seq_ = 0, save_off_ = 0;   // where the write is
-  uint32_t save_size_ = 0;
+  uint32_t save_end_ = 0;                   // blocks [saved_seq_, end) into the block file in this save
+  uint32_t save_seq_ = 0, save_off_ = 0;    // where the write is
+  uint32_t save_size_ = 0;                  // bytes of whole blocks written in this save
+  uint32_t file_seq_ = kNoFile;             // the block file appended to: its first seq (kNoFile: a new one next)
+  uint32_t file_size_ = 0;                  // ... its size on the card (as the last close left it)
   uint32_t runs_saved_ = 0xFFFFFFFFu;       // rec_.runs_changed() at the last run index written
   uint32_t runs_off_ = 0;
   uint32_t log_seq_ = 0;                    // the next history line to append

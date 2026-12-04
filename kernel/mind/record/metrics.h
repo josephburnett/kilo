@@ -42,6 +42,7 @@ struct Metrics {
   NamedCounts off_balance;  // plays the watch found off the model's attitude path (and stopped), by trick
   NamedCounts model_refused;  // tricks refused because the model says he tips (or a servo gives way), by trick
   NamedCounts adapted;        // holds the error stream asked for (tricks/player.h adapt), by trick
+  NamedCounts overload;       // plays the model said a servo gives way in, played anyway (kTrickLoadWarn), by trick
   // the body
   uint32_t falls = 0, lying = 0, watchdogs = 0, low_battery = 0, events = 0, body_reboots = 0;
   uint32_t battery_mv = 0, battery_min_mv = 0;  // 0: no reading yet

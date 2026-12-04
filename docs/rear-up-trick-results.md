@@ -23,6 +23,112 @@ Video: from his left side / from behind / both
 
 Anything else:
 
+## 2026-12-04, boot 25: three plays, all stopped by the watch; he sat back further than the model said
+
+Build ccca4295, `KILO_REAR_UP=1` (the move of 2026-12-02 evening: tail -90, top +52). Three A1 presses,
+standing each time, at 205, 210 and 215 s; battery 7510, 7333 and 7322 mV at the plays' starts (7264 at the
+third's end). No video. Recordings (not in git): `~/kilo-logs/rec-card-b25.krec` (runs 5, 6 and 7; the
+`run-b25-205s-trick-5.krec` .. `-215s-trick-7.krec` files hold them too, each with its neighbours); the
+numbers the tests use are in `mind/tests/fixtures/rear_up_2026_12_04_b25.json`. The owner (his words): "The
+rear up trick is looking really good. But the rear feet start too far back. Should be directly under the
+knees." And, asked earlier: when he sits, his tail tip lies on his left.
+
+### What the recordings show (measured)
+
+Times from the start of the play on the body; the model's frames: crouch to 1.90 s, "tall" 1.90 to 2.50
+(its move to 2.30), "up" from 2.50 (its move to 2.78). The servos follow about 0.12 s late.
+
+| | play 1 | play 2 | play 3 | the model then |
+|---|---|---|---|---|
+| end of the crouch (1.85 s) | +17.6 | +17.6 | +17.6 | +18.0 |
+| "tall": the nose first dips to (2.2 s) | +14.2 | +15.0 | +14.7 | (+14 on the rest finder's path) |
+| ...then falls back onto his rear, fastest | 208 deg/s | 187 deg/s | 231 deg/s | |
+| ...to (2.45 s), and sits at (2.48 s) | +43.8, +43.7 | +45.1, +44.6 | +43.4, +43.0 | +30.3 |
+| the path watch (from "up", band 12) | stopped: "off the path in tall: nose up 42.8, the model 30.3" | the same, 44.2 | not fired (42.2 against 30.8 + 12) | |
+| "up" (already sent: 3 ticks ahead) | to +48.8 | to +47.0 | rose at 128 deg/s: the rate guard (90) fired at +50.3 | +52.1 |
+| then | sank to +41.5, rose to +60.4 and the board's own SIT took over | the same | **sat still at +59.6, roll -12.4, from 2.9 to 3.9 s**, then the way down | |
+
+- The roll stayed within 3 degrees until the top in every play; the third's -12.4 at the top was steady,
+  not a fall (the roll guard would have fired had the rate guard not fired first).
+- The rock back in "tall" came at the same moment in all three (2.25 to 2.45 s), the end of "tall"'s move:
+  the centre of mass passing behind the hind feet before his rear reached the floor, as the model said,
+  but 13 degrees further back.
+- No joint was cut in "tall"; JOINT_TRAVEL on the tail (joint 2, -2.5 to -4.75 degrees past its end) during
+  the landings.
+
+### What the model had wrong (the replay; simulation against measured)
+
+The crouch matched within half a degree; "tall" and the top did not, both short by the same kind of
+error. What was tried, each on the rest finder with boot 25's frames as played (TELEMETRY nose up, "tall" /
+the top; recorded about +43 / +59.6):
+
+| the model | "tall" | top | what carries him in "tall" |
+|---|---|---|---|
+| as it was (rear corners at the battery's underside, -24 mm) | +30.2 | +52.0 | all four feet and the rear corners |
+| the rear corners 12 mm higher | +37.2 | +56.3 | hind feet, rear corners |
+| **the rear corners 24 mm higher (0 mm, the shoulder axles' height)** | **+39.6** | **+59.8** | hind feet, the hind servos' housings |
+| the same, the servos' housings 18 mm instead of 23 | +42.8 | +59.8 | hind feet, rear corners |
+| the rear corners 8 mm further forward instead | +33.9 | +56.7 | |
+| the hind servos' housings alone smaller | +30.2 | +52.0 | (no change) |
+
+- **The tail** was off the floor (39 mm by the model then): it can only have held him up, not let him sit
+  lower. **The hind feet** were where the frames put them (no joint cut in "tall"); moving the rear
+  corners forward instead of up fits worse (the table).
+- **The rear corners 24 mm higher** fit both: within 3 degrees in "tall" and 0.2 at the top, and they are
+  the same 24 mm boot 22's replay needed (below, and its section). On the trick dynamics, the three plays
+  from the crouch to the end of "up": nose up rms **7.2 degrees before, 4.3 now**; "tall" +30.4 before,
+  +40.5 now (recorded +43.0 to +44.6). In the model since: [model.outline] `haunch_z_mm` = 0 (the haunches
+  only; the belly's front corners stay at the battery's underside).
+- **The 3 degrees left in "tall"**: the model then sits him on the housings of his hind shoulder servos (a
+  ball of 23 mm about each axle, fitted to how he rolls on the floor); with 18 mm the fit is exact (+42.8).
+  Not changed: it would move the rolling fits, and a sphere is a rough shape for a servo's housing.
+  Inferred, not seen.
+- **The tail's side**: the owner reports the tip on his left when he sits (SIT turns it to -60). That is
+  [model.tail] `sign` -1, the side boot 22's roll needed. The model keeps +1 for now: at -1 the posture
+  planner no longer finds REST to STAND (its test fails), which needs its own look. The rear-up keeps the
+  tail off the floor, so it does not depend on the sign.
+- **The third play's roll** (-12.4, steady at the top): not explained. The corrected model rests that pose
+  level, and a tail tip on the floor on his left would roll him that way (boot 22), but at -90 the model
+  has the tip clear. **[not known]**
+
+### The replays of boots 21, 22 and 25 on the corrected model (simulation against measured)
+
+- **Boot 25**: above (rest finder "tall" +39.6 and top +59.8 against +43 and +59.6; dynamics rms 4.3).
+- **Boot 22** (two plays, the trick dynamics): before, he rocked back only to +30.2 (rms 6.0); now to
+  **+38.8, as recorded (+38.8)**, rms 4.2; with the tail tip on his left he rolls right to -14.3 (recorded
+  -22 after "up" opened his hind legs too), roll rms 5.1; with it on his right he does not roll.
+- **Boots 20 and 21** (seven plays, the servo-load model from the paws folding to the stop): rms **2.7
+  degrees now** (boot 20 3.1, boot 21 2.3) against 1.9 before (2.5 and 1.6); without the servo load 5.5. A
+  little worse: their folded-leg sitting poses rest differently with the rear corners higher. The fitted
+  `hold_over_s` stays 1.0 s.
+- The original firmware's boxing, high five and hands up: with the rear corners higher the model now has
+  them sit back onto them, and no hind servo past `hold_kgcm` for more than 0.03 s (before: 1.0 to 1.7 s,
+  refused). Simulation only.
+
+### The new start (docs/rear-up-trick.md; simulation only)
+
+- **The crouch** is now searched like "tall": on all four feet, each hind foot within 5 mm (along the floor)
+  of under its knee, the rear as low as that allows, the least load: hind shoulders -75, knees 0; the
+  feet 2 mm behind the knees (boot 25's crouch: 50 mm behind, the shins nearly flat); +11 nose up; each
+  hind shoulder 0.60 kg cm, each hind knee 0.02 (an upright shin turns no knee).
+- **"tall"** from the crouch's rest: hind shoulders -75, knees -20 (the front feet still carrying a fifth
+  of him); +37; the hind feet 35 mm in front of the knees, as he has sat back over them; the fall back
+  onto his rear 22 mm (no "tall" from such a crouch is without one: 21 mm and more); at most 1.08 kg cm on
+  a hind shoulder for 0.07 s.
+- **"up"** to the top: hind shoulders -65, knees -10 (hips and knees 10 degrees each); +51.4, on his rear
+  and hind feet, each hind shoulder 0.77, each hind knee 0.34 kg cm; checked to get there on his rear alone
+  without a topple. The way down: no servo past `hold_kgcm` (boot 25's design: 0.28 s).
+- **The rate guard**: 90 deg/s past the fastest rise the path plans (80 by the model: so 170).
+  The roll guard (9 degrees), the pitch guard (top + 10) and a real fall stop it as before.
+- **The tail**: -100 (was -90), its tip at least 31 mm off the floor along every move and stop.
+- **A stop in "tall"** (the straight line to SIT) and the last move of the way down tip him forward
+  onto his front feet: the model's largest topple there is 53 mm at some point of him (boot 25's stops
+  came down from +54..60 to +27 at up to 257 deg/s and he took them). Not changed; worth watching.
+- The battery: the peak load 1.08 kg cm needs about 7.49 V at rest (was 7.40 for 1.01).
+- On the trick dynamics with the corrected model it runs to its planned end (paws up, look, bat, down to
+  SIT) with no guard firing: the path inside its band, the nose under the pitch and rate guards, the roll
+  inside 9, ending on all four feet. **Not yet run on Kilo.**
+
 ## 2026-12-02, boot 22: the new rear-up twice; the lift worked, he rolled right both times
 
 Build d893a7e7, `KILO_REAR_UP=1` (the move of 2026-12-02 morning: tail aside at -60, top +48). Two A1

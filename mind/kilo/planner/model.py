@@ -84,7 +84,7 @@ class Tail:
     len_mm: float = float(P.MODEL_TAIL_LEN_MM)           # pivot to the tip
     droop_deg: float = float(P.MODEL_TAIL_DROOP_DEG)     # below straight back at servo 0
     axis_deg: float = float(P.MODEL_TAIL_AXIS_DEG)       # the servo's axis above straight back
-    sign: float = float(P.MODEL_TAIL_SIGN)               # +1: a positive servo angle swings the tip LEFT. NOT KNOWN
+    sign: float = float(P.MODEL_TAIL_SIGN)               # +1: a positive servo angle swings the tip LEFT. NOT KNOWN (the owner's report says -1)
     g: float = float(P.MODEL_TAIL_G)                     # the moving part (ESTIMATE)
     com_frac: float = float(P.MODEL_TAIL_COM_FRAC)
     servo_kgcm: float = float(P.MODEL_TAIL_SERVO_KGCM)   # what its servo holds turned aside (ESTIMATE)
@@ -96,7 +96,8 @@ class Outline:
     """The frame's outline (spec [model.outline]): what may touch the floor. ESTIMATES, but the top edges,
     the servos' housings and the friction under him: fitted to how he rolled on the floor."""
     rear_x_mm: float = float(P.MODEL_OUTLINE_REAR_X_MM)        # the back end of the frame
-    belly_z_mm: float = float(P.MODEL_OUTLINE_BELLY_Z_MM)      # the underside (battery pack)
+    belly_z_mm: float = float(P.MODEL_OUTLINE_BELLY_Z_MM)      # the underside (battery pack), at the front
+    haunch_z_mm: float = float(P.MODEL_OUTLINE_HAUNCH_Z_MM)    # its rear corners, the haunches (FITTED)
     back_z_mm: float = float(P.MODEL_OUTLINE_BACK_Z_MM)        # the top of the frame at the rear
     pi_rear_x_mm: float = float(P.MODEL_OUTLINE_PI_REAR_X_MM)  # the Pi's rear edge
     pi_top_z_mm: float = float(P.MODEL_OUTLINE_PI_TOP_Z_MM)    # the top edges he rolls over (the Pi's, the front's)

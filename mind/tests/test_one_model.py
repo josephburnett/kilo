@@ -45,9 +45,9 @@ def code(path: str) -> str:
 TYPED_AGAIN = {
     "mind/kilo/tricks/dynamics.py": [r"lag_ms: float = \d", r"tau_ms: float = \d", r"SLEW_DEG_TICK = \d",
                                      r"FITTED = Params\(com_dx=", r"tail_len: float = \d",
-                                     r"tail_droop_deg: float = \d", r"belly_z: float = -?\d", r"130 \*\* 2",
+                                     r"tail_droop_deg: float = \d", r"(belly|haunch)_z: float = -?\d", r"130 \*\* 2",
                                      r"imu_pitch: float = -?\d", r"^STAND = \{", r"^SIT = \{", r"\b88 if j =="],
-    "mind/kilo/tricks/sagittal.py": [r"tail_\w+: float = -?\d", r"(rear_x|belly_z|back_z|pi_rear_x|pi_top_z|nose_x"
+    "mind/kilo/tricks/sagittal.py": [r"tail_\w+: float = -?\d", r"(rear_x|belly_z|haunch_z|back_z|pi_rear_x|pi_top_z|nose_x"
                                      r"|nose_z): float = -?\d"],
     "mind/kilo/tricks/stance.py": [r"KILO_CZP = \(", r"half_width: float = \d", r"imu_pitch: float = -?\d"],
     "kernel/mind/engine/gait.h": [r"kFit\w+ = \(real\)\d", r"kFit\w+ = \d"],
@@ -69,8 +69,8 @@ def test_the_consumers_read_the_model():
     assert (g.tail_pivot_x, g.tail_pivot_z, g.tail_len, g.tail_droop_deg, g.tail_axis_deg, g.tail_sign, g.tail_g,
             g.tail_com_frac) == (M.tail.pivot_x_mm, M.tail.pivot_z_mm, M.tail.len_mm, M.tail.droop_deg,
                                  M.tail.axis_deg, M.tail.sign, M.tail.g, M.tail.com_frac)
-    assert (g.rear_x, g.belly_z, g.back_z, g.pi_rear_x, g.pi_top_z, g.nose_x, g.nose_z) == (
-        M.outline.rear_x_mm, M.outline.belly_z_mm, M.outline.back_z_mm, M.outline.pi_rear_x_mm,
+    assert (g.rear_x, g.belly_z, g.haunch_z, g.back_z, g.pi_rear_x, g.pi_top_z, g.nose_x, g.nose_z) == (
+        M.outline.rear_x_mm, M.outline.belly_z_mm, M.outline.haunch_z_mm, M.outline.back_z_mm, M.outline.pi_rear_x_mm,
         M.outline.pi_top_z_mm, M.outline.nose_x_mm, M.outline.nose_z_mm)
     assert S.Geometry.of(M) == g and T.Geometry3().half_width == M.outline.half_width_mm
     assert T.KILO_CZP == tuple(P.MODEL_SERVO_CZP) == M.czp

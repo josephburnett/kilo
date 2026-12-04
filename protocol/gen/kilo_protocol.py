@@ -330,7 +330,7 @@ class RecordCardState(enum.IntEnum):
     IDLE = 2
     SAVING = 3
     BACKOFF = 4
-    FAILED = 5
+    BEHIND = 5
 
 
 class GuardZone(enum.IntEnum):
@@ -2786,6 +2786,7 @@ MODEL_TAIL_SERVO_KGCM = 2.5
 MODEL_TAIL_MU = 0.5
 MODEL_OUTLINE_REAR_X_MM = -88.0
 MODEL_OUTLINE_BELLY_Z_MM = -24.0
+MODEL_OUTLINE_HAUNCH_Z_MM = 0.0
 MODEL_OUTLINE_BACK_Z_MM = 34.0
 MODEL_OUTLINE_PI_REAR_X_MM = -55.0
 MODEL_OUTLINE_PI_TOP_Z_MM = 22.0
@@ -2875,13 +2876,14 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'tail.len_mm': ('the tail, pivot to tip', 'mm', "the owner's ruler, 2026-11-16"),
     'tail.droop_deg': ('the tail points this far below straight back at rest', 'deg', "the owner's ruler, 2026-11-16"),
     'tail.axis_deg': ("the tail servo's axis above straight back", 'deg', "the owner's description, 2026-11-16"),
-    'tail.sign': ('+1: a positive tail angle swings the tip left', '', 'NOT KNOWN'),
+    'tail.sign': ('+1: a positive tail angle swings the tip left, -1 right', '', "NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1"),
     'tail.g': ("the tail's moving part", 'g', 'estimate'),
     'tail.com_frac': ('...its centre this share of the way along', '', 'estimate'),
     'tail.servo_kgcm': ("what the tail's servo holds turned aside (at 0 the load goes through its shaft)", 'kg cm', "estimate (the leg servos' stall, about 3, less a margin)"),
     'tail.mu': ("the tail tip's friction on the floor", '', "estimate (the trick dynamics' 0.5)"),
     'outline.rear_x_mm': ("the frame's back end", 'mm', 'estimate'),
-    'outline.belly_z_mm': ('the underside (battery)', 'mm', 'estimate'),
+    'outline.belly_z_mm': ('the underside (battery), under the front axles', 'mm', 'estimate'),
+    'outline.haunch_z_mm': ("the underside's rear corners (the haunches), height", 'mm', 'fitted to the rear-ups of boots 22 and 25 (2026-12-04)'),
     'outline.back_z_mm': ('the top of the frame at the rear', 'mm', 'estimate'),
     'outline.pi_rear_x_mm': ("the Pi's rear edge", 'mm', 'estimate'),
     'outline.pi_top_z_mm': ('the top edges he rolls over, height', 'mm', 'fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md)'),
@@ -3078,6 +3080,7 @@ HOST_RECORD_BLOCK_MAGIC = 826427979
 HOST_RECORD_WRITE_CHUNK = 4096
 HOST_RECORD_SLOW_WRITE_MS = 100
 HOST_RECORD_CARD_CAP_MB = 64
+HOST_TRICK_PACE_PCT = 50
 
 
 class HostMsgId(enum.IntEnum):

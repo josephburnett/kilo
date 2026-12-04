@@ -22,7 +22,7 @@ util/fmt, log     a small printf (%d %u %x %s %c %%, width, '0') and log lines t
 util/logring      the RAM log: 4096 lines of history for `kilo log --host`; status lines live only, and every line to the recorder
 record/flight     the flight recorder's RAM: a ring of 16 KB blocks (header, CRC-32, records), the oldest dropped
 record/recorder   everything into it from boot: link frames, log lines, walks and tricks as runs, the run index
-record/saver      the recorder onto the SD card at safe moments, a 4 KB call a pass; earlier boots' runs; the bench
+record/saver      the recorder onto the SD card once a second at safe moments, a 4 KB call a pass; never silent; earlier boots' runs; the bench
 record/metrics.h  the session's counters (METRICS)
 net/host_frame    the laptop channel's framing: len u16 | type | seq | payload | crc16
 net/host_server   the laptop interface (P2): commands, telemetry and log streams, the raw bridge
@@ -439,10 +439,13 @@ run is RECORDING until 2 s after its end, and its fetch covers 2 s before
 its start to 2 s after its end.
 
 **The card** (`record/saver.h`, the `RecordCard` seam in `platform.h`):
-see `kernel/README.md` "Saving to the SD card". In short: only at safe
-moments (the Mind's `card_safe()`), one call of at most 4 KB a pass, each
-timed, a back-off after a slow one, `.tmp` files renamed when whole,
-64 MB kept, off until switched on. kilo-mind-host takes `--card DIR`
+see `kernel/README.md` "Saving to the SD card". In short: once a second
+while anything new waits, only at safe moments (the Mind's
+`card_moment()`: nothing streams to the body), one call of at most 4 KB a
+pass, each timed; the blocks appended to one file per boot and closed
+after each save; a failed call retried (2 s doubling to 60 s, never given
+up), nothing saved for 30 s BEHIND; both a warning in the log (no eye
+signal); 64 MB kept, off until switched on. kilo-mind-host takes `--card DIR`
 (`DirRecordCard`, DIR/kilorec); `tests/test_record.cpp` runs it on a fake
 card (`tests/fake_card.h`) with slow writes, refusals and a power cut in
 the middle of a save, then the next boot's scan.
@@ -698,7 +701,7 @@ behaviour runner (`remote/remote.h` says what each key does):
 | A1 | an experiment key (row 1: one experiment a key): off unless built with `KILO_REAR_UP=1`: the rear-up (`engine/rear.h`, docs/rear-up-trick.md), one continuous move made from the model: from standing he crouches, pushes his chest up onto his haunches, sits up on haunches, hind feet and tail, holds, looks round, bats the air once and comes down to SIT. A1 again, B6 or C7 while it plays: down at once, the planned way; refused below 7400 mV at rest (the highest reading of the last 20 s). A2 until 2026-11-22, B2 until 2026-11-17 |
 | A3, B3, C3 | the original firmware's tricks (`engine/skill.h`, docs/tricks.md): A3 hi (waves), B3 table, C3 handshake. Each made from the model when pressed: from the posture he is in (standing, or sitting after a sit), through the original's poses at the original's pace, and back to that posture. The same key again (or any trick key, B6, A7, a walk, C7) stops it and he goes back to that posture. Refused (logged) below 7400 mV at rest, on USB power, or when the model predicts it puts him on his side, back or nose, or over |
 | A2, B2, C2 | the same: A2 scratch, B2 kick, C2 come here. (The owner asked for push-ups on B3 and boxing on C2; the model has push-ups roll him onto his side and boxing fall back, so those two play only from the laptop, `kilo trick NAME --host IP`, and the two safest others took their keys. B2 was a meow 2026-11-19 to 12-02: the speaker is not wired) |
-| B1 | the righting experiment (docs/righting.md), only in a kernel built with `KILO_RIGHTING=1`: lying on a side or his back, the engine's get-up (`engine/pop.h`: a throw over one side, caught on his feet once the IMU says he is over it; up to three different tries, then limp), played as POSE streams that take the joints from the body's fall reflex; otherwise refused with a log line; any other key stops it. The body has no get-up of its own: without this he lies where he fell |
+| B1 | the get-up by hand (docs/righting.md): lying on a side or his back, the engine's get-up (`engine/pop.h`: a throw over one side, caught on his feet once the IMU says he is over it; up to three different tries, then limp), played as POSE streams that take the joints from the body's fall reflex; otherwise refused with a log line; any other key stops it. Since 2026-12-04 the mind starts the same move by itself once he has lain still on a side or his back for 2 s (`Mind::righting_step`; not while carried, in the first 10 s, during the self-measurement, while a laptop holds control; the battery judged per try); B1 asks again after a spell's tries are over. The body has no get-up of its own |
 | C1 | an experiment key, free; nothing (logged as ignored) |
 
 The posture of B6 and of A7 is not a SET_POSTURE goal but `be(STANDING)` and `be(RESTING)`

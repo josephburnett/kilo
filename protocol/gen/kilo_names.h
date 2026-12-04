@@ -415,7 +415,7 @@ static inline const char *kilo_record_card_state_name(unsigned v)
     case KILO_RECORD_CARD_STATE_IDLE: return "IDLE";
     case KILO_RECORD_CARD_STATE_SAVING: return "SAVING";
     case KILO_RECORD_CARD_STATE_BACKOFF: return "BACKOFF";
-    case KILO_RECORD_CARD_STATE_FAILED: return "FAILED";
+    case KILO_RECORD_CARD_STATE_BEHIND: return "BEHIND";
     default: return "?";
     }
 }

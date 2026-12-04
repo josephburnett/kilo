@@ -55,9 +55,8 @@ enum class EdgeKind : uint8_t {
   None = 0,
   Engine = 1,      // stand, sit, rest: the move the engine makes from the model when asked (engine/posture.h)
   Posture = 2,     // the body's own posture change (SET_POSTURE)
-  WaitReflex = 3,  // fallen: wait for the body's fall reflex (without the righting experiment)
-  Right = 4,       // a side or his back: the engine's get-up (engine/pop.h), a FALL_OK trick (the experiment,
-                   // docs/righting.md)
+  Right = 4,       // a side or his back: the engine's get-up (engine/pop.h), a FALL_OK trick (docs/righting.md)
+                   // (3 was WaitReflex, the wait for a hand of builds without the get-up, gone 2026-12-04)
 };
 struct Edge {
   State from, to;

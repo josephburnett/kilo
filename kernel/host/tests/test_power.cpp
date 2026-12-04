@@ -619,7 +619,9 @@ void test_recorder_flushed_first() {
   r.run_ms(5000);  // the saver scans the card
   CHECK(saver.scanned());
   r.key(kA7);
-  r.run_ms(29000);
+  // 29 s by the clock (the card's slow calls move it on: the saver saves once a second)
+  for (uint64_t until = r.body.clock.t + 29000000; r.body.clock.t < until;) r.pass();
+  logf(r.mind.log(), LogLevel::Info, "a line just before the sleep");  // something for the flush to save
   uint32_t writes_before = card.writes;
   CHECK(r.state() == State::Drowsy);
   // run until asleep, watching that the saver is never mid-save when sleep begins

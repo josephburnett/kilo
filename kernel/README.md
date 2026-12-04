@@ -820,7 +820,7 @@ floor only, never on a desk.**
 | B2 | 0x38 | a trick: kick. (A meow until 2026-12-02: the speaker is not wired) |
 | C2 | 0x5A | a trick: come here (he beckons) |
 | A1 | 0x42 | experiment key ("A"): rear up, only when switched on (below); otherwise nothing. A2 until 2026-11-22 |
-| B1 | 0x4A | experiment key ("B"): the righting experiment, with `make -C kernel KILO_RIGHTING=1` (docs/righting.md): rights him from a side or his back. Off (the default): nothing; after a fall he lies still, since the body has no get-up of its own |
+| B1 | 0x4A | experiment key ("B"): the get-up by hand (docs/righting.md): rights him from a side or his back. Since 2026-12-04 he also does it by himself once he has lain still there for 2 s; the body has no get-up of its own |
 | C1 | 0x52 | experiment key, free: nothing |
 
 Row 1 holds the owner's experiments, one experiment a key.
@@ -832,8 +832,8 @@ most 6 s) about 2 minutes of small poses start on a flat floor; then he stands.
 Any key stops it at once (C5 again too) and he stands; B6, A7 and C7 then
 also do their own job. A key pressed while he is getting still cancels it.
 Refused (he stays standing, the log says why) below 7400 mV at rest (the
-heaviest move's battery, as the rear-up's; the eyes purple and orange in
-turn), on USB power, or when he does not stand level and still.
+heaviest move's battery, as the rear-up's; the eyes three quick orange
+flashes), on USB power, or when he does not stand level and still.
 
 **Gait keys** (A4, B4, C4). Standing: walk forward in that gait at level
 +3. Walking in another gait: change to it and keep the speed level, the
@@ -1227,10 +1227,11 @@ not saved yet. The card's write times are the danger: Circle's SD driver
 busy-waits, so every write stops the main loop, and the body's watchdog
 (500 ms without a heartbeat) must never fire because of it. So the saver:
 
-- writes only at a **safe moment**: no walk, trick or run's 2 s post-roll,
-  the body not walking, playing a trick or fallen, no flash,
-  update or bridge, the behaviour runner not running, and all of that for
-  2 s;
+- writes only at a **safe moment**: nothing streams to the body (no walk,
+  trick, posture move, get-up or self-measurement), the body not in a mode
+  of its own (stream, fallen, calibration, boot), no flash, update or
+  bridge, and all of that for 0.2 s. A run's 2 s post-roll is a safe
+  moment (it only records);
 - makes **one card call a pass**, a write of at most 4 KB, so the
   heartbeats keep going between them;
 - so its stall lands only in a **quiet pass**: nothing streams to the
@@ -1240,25 +1241,40 @@ busy-waits, so every write stops the main loop, and the body's watchdog
   watch (`mind/util/pass_watch.h`) counts such a pass (`quiet_stalls` in
   the `record:` metrics line) and warns only of one over 100 ms; a pass
   over 20 ms while something streams is a warning as before. A key pressed
-  during a save starts its walk or move in the next pass: the save waits
-  until all is quiet again. The laptop tests hold every pass of every
+  during a save starts its walk or move in the next pass (after the card
+  call under way, at most one): the save waits until all is quiet again. The laptop tests hold every pass of every
   Mind test to this, counted (`kernel/host/tests/mind_rig.h`: card calls
   only in quiet passes, at most 2 a pass);
 - **times every call** and keeps the slowest, with its name
   (`write_max_what` in the `card:` metrics line; `kilo record status`,
-  `kilo metrics`); a call slower than 100 ms logs a warning and makes it
-  wait 30 s (doubling, up to 10 minutes) before the next; five failures in
-  a row stop it until `kilo record save on`;
-- writes each file under a `.tmp` name and renames it when it is whole, so
-  a power cut in the middle leaves a `.tmp`, which the next boot deletes;
+  `kilo metrics`); a call slower than 100 ms logs a warning (one every
+  10 s at most) and the saving goes on;
+- is **never silent** about trouble: a card call that fails logs a
+  warning (no eye signal: nothing to do about it then, docs/signals.md), and the
+  save is tried again after 2 s, doubling up to 60 s, for as long as it
+  takes (it never stops by itself). Nothing saved for 30 s with data
+  waiting (120 s while a walk or move streams, which the save waits for by
+  design) is **BEHIND**: a warning that says why (no card, card calls
+  failing, no quiet moment and what the Mind was busy with, a save that
+  does not end), the same eyes, again every minute while it lasts, and a
+  line when it is over (`card: saving again`). `kilo record status` shows
+  the state; the `card:` metrics line counts `troubles=` and the longest
+  stretch with data unsaved, `unsaved_max_s=`;
+- appends the blocks to one file per boot (a new one each 1 MB) and
+  closes it after every save, so the size on the card is what the last
+  save closed it at: a power cut in the middle of a save leaves every
+  earlier save whole (what the cut save had written is not in the file);
 - keeps at most 64 MB on the card: the oldest files go first.
 
-What a save writes: the blocks sealed since the last save
-(`b00007-s0000123.krc`: boot 7, blocks from 123 on), the boot's run index
-(`b00007.run`) and the new log lines with the session metrics
-(`b00007.log`). It saves after every run (the run's last block is sealed
-for it), and while idle when 8 blocks wait or 5 minutes have passed. Boot
-numbers count up from the highest found on the card at start.
+What a save writes: the open block sealed and every block not yet saved
+(appended to `b00007-s0000123.krc`: boot 7, blocks from 123 on), the
+boot's run index (`b00007.run`) if it changed, and the new log lines
+(`b00007.log`), with the session metrics once a minute and after every
+run. It saves **once a second** while anything new waits and Kilo is not
+moving, and at once when a run ends. Sealing a block every second costs
+RAM (a 16 KB slot each, about an hour of standing in the 64 MB; walks
+fill their blocks anyway); the card keeps the rest. Boot numbers count up
+from the highest found on the card at start.
 
 **Saving is off** until the card has been measured: `make -C kernel
 KILO_RECORD_SAVE=1` turns it on from the start; otherwise `kilo record
@@ -1272,13 +1288,20 @@ the sync, close and delete. If the longest 4 KB write is well under
 100 ms, saving is safe to turn on.
 
 How much a power-off loses: with saving on, what was recorded since the
-last save: at most the last run if Kilo is switched off within about 2 s
-of it ending (before the safe moment), otherwise the last few minutes of
-standing still (at most 8 blocks, 128 KB). `kilo record status` shows it
-(`unsaved`).
+last save ended: while Kilo is not moving about a second (the laptop test
+holds it under 1.5 s, the stream and the log, `test_record.cpp`
+`test_saver`); while a walk, trick or move streams, that move so far plus
+the second before it (the card cannot be written while a move streams:
+a call stalls the loop up to 95 ms, more than the board's 60 ms of
+look-ahead). The log's lines are also in the stream, so the saved blocks
+hold them even where the `.log` file is a save behind. `kilo record
+status` shows it (`unsaved`). Before 2026-12-04 a save came only after a
+run's 2 s post-roll and 2 s more of quiet, or after 8 blocks or 5 minutes
+standing still, and the log only at a save's end: boot 25 lost everything
+after 225.5 s that way (docs/movement-engine-results.md, boot 25).
 
 On boot the saver reads `kilorec/` once, at the first safe moment: it
-deletes torn files, takes the next boot number, and loads the earlier
+deletes torn files (a cut run index or bench file), takes the next boot number, and loads the earlier
 boots' run indexes, so `kilo runs --host IP` lists their runs next to this
 boot's (an earlier boot's run has the id `boot << 20 | id`) and fetches
 them from the card. `kilo log --host IP --previous` shows an earlier

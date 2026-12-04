@@ -40,6 +40,17 @@ STARTUP_S = 15.0  # the loop's numbers before this are the boot's (the card's mo
 
 # a key's label may hold parentheses ("hi (wave)": boot 24's three A3 presses were missing from the list)
 _KEY = re.compile(r"^remote (\w\d) \((0x[0-9A-Fa-f]+), (.*?)\)( repeat)?: (.*)$")
+def _spans(secs: list[float]) -> list[tuple[float, float]]:
+    """Seconds (one loop line a second) as stretches: a gap over 1.5 s starts a new one."""
+    out: list[tuple[float, float]] = []
+    for x in secs:
+        if out and x - out[-1][1] <= 1.5:
+            out[-1] = (out[-1][0], x)
+        else:
+            out.append((x, x))
+    return out
+
+
 _LOOP = re.compile(r"^loop (\d+)/s: period max (\d+) mean (\d+) us, work max (\d+)")
 _STATS = re.compile(r"^body STATS: .*overruns (\d+) max tick (\d+) us .*pose_dropped (\d+) pose_underruns (\d+)")
 _LINK = re.compile(r"decode errors (\d+) \(crc (\d+) cobs (\d+) overflow (\d+)\)")
@@ -163,8 +174,15 @@ def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
                "roll": {"worst": e.get("max_roll"), "rms": e.get("rms_roll"), "offset": e.get("offset_roll"),
                         "rms_less_offset": e.get("rms_roll_less_offset")},
                "holds": res.get("holds"), "catches": res.get("catches"), "walk_underruns": res.get("underruns"),
-               "turned_deg": _yaw(s, r.begin_us, r.end_us or r.begin_us)}
+               "turned_deg": None}
         hm = w.mark("heading")  # the heading hold's own account (engine/heading.h): the turn against the plan
+        # the gyro's resting offset the mind learned (boot 25: -0.24 deg/s, 8.6 deg over the walk's 36 s:
+        # the raw sum said -3, the mind +5.7): taken off when the walk's heading mark has it
+        offset = None
+        if hm is not None and hm.fields.get("offset_known") == "1" and hm.fields.get("gyro_offset_dps"):
+            offset = float(hm.fields["gyro_offset_dps"])
+        row["turned_deg"] = _yaw(s, r.begin_us, r.end_us or r.begin_us, offset or 0.0)
+        row["turned_raw"] = offset is None
         if hm is not None:
             row["heading"] = {k: hm.fields.get(k) for k in ("motion", "settled_dps", "plan_dps", "own_dps", "trim",
                                                             "at_bound")}
@@ -173,13 +191,14 @@ def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
     return out
 
 
-def _yaw(s: flight.Stream, lo: int, hi: int) -> float:
-    """The gyro's turn over a span, degrees (+ = the nose to the left), its resting offset not taken off."""
+def _yaw(s: flight.Stream, lo: int, hi: int, offset_dps: float = 0.0) -> float:
+    """The gyro's turn over a span, degrees (+ = the nose to the left), less its resting offset (deg/s: the
+    mind's GyroBias, from the walk's heading mark; 0 when not known)."""
     y, prev = 0.0, None
     for t, m in s.telemetry():
         if lo <= t <= hi:
             if prev is not None:
-                y += _deg(m.rate_yaw) * (t - prev) / 1e6
+                y += (_deg(m.rate_yaw) - offset_dps) * (t - prev) / 1e6
             prev = t
     return round(y, 1)
 
@@ -253,6 +272,7 @@ def health(s: flight.Stream) -> dict[str, Any]:
     work_max = (0, 0.0)
     slow_s: list[float] = []
     first_key = None
+    sleep_s: list[float] = []
     for g in s.logs:
         u = s.uptime_s(g.t_us)
         t = g.text
@@ -265,7 +285,10 @@ def health(s: flight.Stream) -> dict[str, Any]:
         if first_key is None and _KEY.match(t):
             first_key = u
         if m := _LOOP.match(t):
-            if u > STARTUP_S:
+            if u > STARTUP_S and t.endswith("(light sleep)"):
+                # the loop idles 10 ms a pass by design (power/sleep.h): about 100 passes a second, not slow
+                sleep_s.append(round(u, 1))
+            elif u > STARTUP_S:
                 per, work = int(m.group(2)), int(m.group(4))
                 if per > loop_max[0]:
                     loop_max = (per, u)
@@ -290,7 +313,7 @@ def health(s: flight.Stream) -> dict[str, Any]:
             h["watchdog_s"].append(round(s.uptime_s(f.t_us), 1))
     h["loop_after_startup"] = {"period_max_us": loop_max[0], "at_s": round(loop_max[1], 1),
                                "work_max_us": work_max[0], "work_at_s": round(work_max[1], 1),
-                               "seconds_below_800_passes": slow_s}
+                               "seconds_below_800_passes": slow_s, "light_sleep_s": _spans(sleep_s)}
     bat = [m.batt_mv for _, m in s.telemetry() if m.batt_mv]
     if bat:
         h["battery_mv"] = {"first": bat[0], "min": min(bat), "last": bat[-1]}
@@ -396,7 +419,9 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
     lp = h["loop_after_startup"]
     L.append(f"  Pi loop after {STARTUP_S:.0f} s: longest pass period {lp['period_max_us']} us at {lp['at_s']} s, "
              f"work {lp['work_max_us']} us at {lp['work_at_s']} s; seconds under 800 passes: "
-             f"{lp['seconds_below_800_passes'] or 'none'}")
+             f"{lp['seconds_below_800_passes'] or 'none'}"
+             + (f"; light sleep (10 ms a pass by design, not counted): "
+                + ", ".join(f"{a:.1f}-{b:.1f} s" for a, b in lp["light_sleep_s"]) if lp.get("light_sleep_s") else ""))
     if "board" in h:
         b = h["board"]
         L.append(f"  board: tick at most {b['max_tick_us']} us of 20000, overruns {b['overruns']}, "
@@ -432,7 +457,8 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
             line += (f" from nose up {r['from']['nose_up']:+.1f} roll {r['from']['roll']:+.1f} to "
                      f"{r['to']['nose_up']:+.1f} / {r['to']['roll']:+.1f} in {r['transition_ticks']} ticks (no model)")
         if r["kind"] == "walk":
-            line += f" turned {r['turned_deg']:+.0f} deg; holds {r['holds']} catches {r['catches']};"
+            line += (f" turned {r['turned_deg']:+.0f} deg{' (raw gyro)' if r.get('turned_raw') else ''}; "
+                     f"holds {r['holds']} catches {r['catches']};")
             hd = r.get("heading") or {}
             if hd.get("settled_dps") is not None and hd.get("plan_dps") is not None:
                 line += (f" held at {hd['settled_dps']} deg/s (plan {hd['plan_dps']}), own {hd.get('own_dps')}"

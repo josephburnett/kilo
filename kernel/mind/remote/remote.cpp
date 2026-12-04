@@ -715,7 +715,7 @@ void RemoteControl::act() {
     }
     case Kind::Righting: {
       why = righting_ != nullptr ? righting_->start() : "no righting";
-      if (why == nullptr) format(what, sizeof what, "righting (the experiment; any key but B1 stops it)");
+      if (why == nullptr) format(what, sizeof what, "righting (the get-up; any key but B1 stops it)");
       else format(what, sizeof what, "righting refused: %s", why);
       done(what, why != nullptr);
       return;

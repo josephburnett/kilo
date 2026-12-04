@@ -1279,12 +1279,19 @@ void test_alive_tricks_through_the_mind() {
               engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%s", r.mind.alive().last_trick());
   // done (in STAND): the layer takes STANCE again and goes on (looked at as soon as the trick is over: the
-  // tree may decide on a nap soon after)
-  for (int i = 0; i < 6000 / 4; i++) {
+  // tree may decide on a nap or a sit soon after, which is going on too)
+  size_t lines = r.log.lines.size();
+  auto tree_moved = [&] {
+    for (size_t i = lines; i < r.log.lines.size(); i++)
+      if (r.log.lines[i].rfind("behaviour: posture ", 0) == 0) return true;
+    return false;
+  };
+  for (int i = 0; i < 15000 / 4; i++) {  // (a trick at the tricks' pace takes up to about 10 s, docs/tricks.md)
     r.pass();
-    if (!r.mind.alive().trick_playing() && r.posture_goal() == KILO_POSTURE_STANCE) break;
+    if (!r.mind.alive().trick_playing() && (r.posture_goal() == KILO_POSTURE_STANCE || tree_moved())) break;
   }
-  CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE && !r.mind.alive().trick_playing(),
+  CHECKF(!r.mind.alive().trick_playing() &&
+             ((r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE) || tree_moved()),
          "standing %d, posture %d", r.mind.alive().standing(), r.posture_goal());
   r.key(C7);  // C7: frozen, the runner stopped
   CHECK(!r.mind.behaviour_active() && !r.mind.alive().trick_playing());

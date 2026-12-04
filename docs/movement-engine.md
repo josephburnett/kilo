@@ -161,9 +161,14 @@ move is refused. Every move played on the floor in boots 19 to 22 is far
 under it (postures 0.26 to 0.44, stretch 0.53, pee 0.54, paw wash 0.44,
 the original's dig and butt-up 0.50 and 0.40); the rear-up peaks at 1.06
 for 0.45 s and is checked by its own tighter limits instead
-(`engine/rear.h`). Refused today by this rule: three of the original's
-tricks that never played on Kilo, boxing (1.06 kg cm for 1.4 s), high five
-(1.04 for 1.6 s) and hands up (1.10 for 2.1 s). The walk is warn-only (it
+(`engine/rear.h`). The original's tricks (`engine/skill.h`) are not
+refused by it either since 2026-12-04 (the owner wants their data): past
+it they play with a warning, `trick boxing: OVERLOAD: the model says a
+servo gives way: ... playing it anyway, for the data`, counted in the
+session summary (`overload=` on the `tricks:` line). Three were, at the
+half pace: boxing (1.03 kg cm for 5.7 s), high five (1.01 for 2.2 s) and
+hands up (1.12 for 2.1 s); since the model's rear corners went up 24 mm
+(boot 25's rear-ups) they sit back onto them and none is (0.02 to 0.06 s). The walk is warn-only (it
 was walked on the floor in every boot): at each start the walker logs the
 load of its stance (`walk walk: servo load standing 0.27 kg cm ...`; the
 crawl's lower stance 0.32); the steps on three feet are not summed yet.
@@ -214,7 +219,7 @@ it, the walks on the virtual body).
 - **The board's trick player and its get-up (rc) are deleted**, as
   decided. After a fall the body holds him until he is still, lays him
   down and lets the legs go limp 2 s later (EVENT LYING). He does not get
-  up by himself; B1 (in a `KILO_RIGHTING=1` build) runs the righting
+  up by himself; B1 (and since 2026-12-04 the mind by itself) runs the righting
   moves as poses the fall reflex hands the legs over to.
 - **The mind** sends the walk's and the self-measurement's feet as before
   (whole millimetres), 3 ticks (60 ms) ahead instead of 5 (results §1).
@@ -477,7 +482,9 @@ it, the walks on the virtual body).
   docs/tricks.md): the poses are the original's own keyframes, read from
   `legacy/InstinctNybble.h` (built into the mind), taken as written (Kilo's
   joints are the original's, numbered, turned and zeroed the same; each
-  angle kept in its joint's limits); the timing is the original's; the way
+  angle kept in its joint's limits); the timing is the original's at half
+  its speed (`[host] trick_pace_pct`, 2026-12-04) and never quicker than
+  the board's slew (docs/tricks.md "The pace"); the way
   in from his posture and back to it are the posture moves (step 3); and
   the rest finder predicts each pose's pitch and roll, which go to the
   board as each pose's expected attitude, into the log against the reading,
@@ -695,7 +702,7 @@ of 2026-11-17 to 11-21.
 
 **B. Needs Kilo on the floor** (keys after the pending merges: C4 walk,
 A4 the trot, C5 twice the self-measurement, A1 rear-up, B1 the righting
-experiment in a `KILO_RIGHTING` build, A5 the random mode; no step is
+get-up (by himself since 2026-12-04), A5 the random mode; no step is
 timed). No trial is needed for the link delay or the battery lag (A1, A4).
 
 8. **The new walk** (C4 at each level, B7/B5; docs/walk-trial.md, with a
@@ -974,8 +981,8 @@ what it replaces.
    the tricks and intent moves go as one joint-mode pose per keyframe
    phase (the board interpolates between them). Floor try: every key looks
    as before; tricks at the same timing (compare the recordings of item
-   11); after a fall he lies soft and reports, and B1 (a `KILO_RIGHTING=1`
-   build) runs the righting experiment's moves through the new stream.
+   11); after a fall he lies soft and reports, and the mind's get-up (by
+   himself, or B1) runs through the new stream.
    *Why first*: every later step needs it, it gives the board back the RAM
    the rest needs, and it changes no movement, so a difference on the
    floor is the transport's fault and easy to find.

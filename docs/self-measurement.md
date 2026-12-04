@@ -38,7 +38,7 @@ What you need to do, in short:
    other key pressed between the two C5s makes the next C5 a first press
    again (the calibration posture). (B1 started it until 2026-11-22.) If
    his eyes give **three quick purple flashes** instead, it was refused
-   (below: USB power, not still; **purple and orange in turn**: the
+   (below: USB power, not still; **three quick orange flashes**: the
    battery); he just stands.
 4. Watch. It is longer than before: **about two minutes** (115 to 130
    seconds). Stop him
@@ -57,13 +57,13 @@ What you need to do, in short:
    that does not clear is the one thing the recording cannot tell from
    legs that give.
 5. On the laptop, either:
-   - by the card: wait for **one long white flash** of his eyes (a few
-     seconds after the end: the recording is saved on the card), then
+   - by the card: wait a few seconds after the end, with him still (the
+     recording is saved on the card within about a second), then
      switch Kilo off, card into the laptop, then
      `kilo card CARD --fetch` and `kilo measure fit FILE` with the
      `run-...krec` it names for the measurement (it needs saving on: a
      kernel built with `KILO_RECORD_SAVE=1`, or `kilo record save on`;
-     without it there is no white flash and nothing on the card);
+     without it there is nothing on the card);
    - over the network: `kilo measure fetch --host kilo.local`.
    Then `kilo model fit FILE` with the same `run-...krec` (it takes some
    minutes): each leg's give, the sway, and the head's and tail's
@@ -188,7 +188,7 @@ moving more than 3 degrees within a second, 6 s after the second C5
 (settling, in a hand, on a slope). A key pressed while he settles cancels
 it. While the behaviour runner (A5) runs, C5 is ignored: B6 first. A
 refusal shows as three quick purple flashes of his eyes (for the battery,
-purple and orange in turn); the
+three quick orange flashes); the
 remote's log line says why (`kilo log --host ...`): `remote C5 (0x90,
 calibration posture): standing, measure refused: ...`.
 

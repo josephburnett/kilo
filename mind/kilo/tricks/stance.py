@@ -185,7 +185,7 @@ def points(g3: Geometry3, js: Mapping) -> list[tuple[str, np.ndarray, float]]:
     out.append((TAIL, np.array(S.tail_point(g, g3.joint(js, "tail"))), 0.0))
     w, wt = g3.half_width, g.body.outline.top_half_width_mm
     for side, y, yt in (("l", w, wt), ("r", -w, -wt)):
-        out.append((f"butt_{side}", np.array((g.rear_x, y, g.belly_z)), 0.0))
+        out.append((f"butt_{side}", np.array((g.rear_x, y, g.haunch_z)), 0.0))
         out.append((f"back_{side}", np.array((g.rear_x, y, g.back_z)), 0.0))
         out.append((f"pi_{side}", np.array((g.pi_rear_x, yt, g.pi_top_z)), 0.0))
         out.append((f"nose_{side}", np.array((g.nose_x, y * 0.5, g.nose_z)), 0.0))

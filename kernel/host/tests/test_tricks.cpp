@@ -477,8 +477,9 @@ void test_the_error_stream_adapts_the_move() {
            "reason %d adapted %u", (int)res.reason, (unsigned)res.adapted);
     CHECK(r.log.has(longer ? "ADAPT: not settled after 1000 ms" : "ADAPT: settled after"));
     CHECK(longer || r.log.has("; adapted 1 time ("));
-    // the whole move: its own length and the hold, later than it would have ended
-    CHECKF(res.elapsed_ms > total * 20 + 300, "elapsed %u ms, the move %u ms", (unsigned)res.elapsed_ms,
+    // the whole move: its own length and the hold, later than it would have ended (by less than the hold when
+    // the hold falls in a long move whose next key was not due yet: the tricks' pace, docs/tricks.md)
+    CHECKF(res.elapsed_ms > total * 20 + 100, "elapsed %u ms, the move %u ms", (unsigned)res.elapsed_ms,
            (unsigned)(total * 20));
     (void)pushed_at;
   }

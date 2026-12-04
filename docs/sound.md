@@ -27,11 +27,11 @@ Only the C++ mind that runs on Kilo makes sounds.
 | The laptop asks (`kilo sound play meow --host ADDR`) | a meow | one of `meow1`, `meow2`, `meow3`, picked at random, never the same one twice in a row. It moves nothing, so it works at any time, also while he walks or runs the A5 behaviour. The eyes show nothing for it. (B2 meowed until 2026-12-02; it is a trick now: docs/tricks.md) |
 | Kilo is ready after switching on (the body answers the Pi, the SD card's flash check is over) | `mew` | once per boot; the eyes: dark until then, then steady green |
 | He wakes from light sleep (any key, or a laptop) | `mew` | the eyes: steady green again |
-| Done: the self-measurement finished, the righting experiment got him up | `trill` | the eyes: three green flashes |
+| Done: the self-measurement finished, the get-up got him up | `trill` | the eyes: three green flashes |
 | Refused: a key he cannot do now, a forward key with something ahead, the card's body firmware refused | `hiss` | the eyes: three purple flashes |
-| Refused for the battery: a trick key whose servo load needs more battery than he has at rest | `hiss` | the eyes: purple and orange in turn, three times |
-| Failed: the card's body firmware failed, the self-measurement stopped by itself, the righting experiment failed | `hiss` | the eyes: three red flashes |
-| The righting experiment gave up and left him limp | a meow | the eyes: three red flashes (`docs/righting.md`) |
+| Refused for the battery: a trick key whose servo load needs more battery than he has at rest | `hiss` | the eyes: three orange flashes |
+| Failed: the card's body firmware failed, the self-measurement stopped by itself, the get-up failed | `hiss` | the eyes: three red flashes |
+| The get-up gave up and left him limp | a meow | the eyes: three red flashes (`docs/righting.md`) |
 | The A5 behaviour, sitting | now and then `purr`, more rarely `trill` or a meow | the first one 20 to 60 s after he settles, then one every 45 to 120 s at most; sometimes nothing |
 | The A5 behaviour, standing or looking around | rarely `trill` or a meow | one every 90 to 240 s at most, often nothing |
 | The distance guard sees something very close (red) and backs him off | `hiss` | once each time it backs off |

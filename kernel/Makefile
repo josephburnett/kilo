@@ -52,10 +52,6 @@ OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/
 #   KILO_BEHAVIOUR=0|1      run the behaviour runner from boot (default 0; the remote's A5 starts it too)
 #   KILO_REAR_UP=0|1        the remote's A1 plays the rear-up (engine/rear.h, docs/rear-up-trick.md)
 #                           (default 0: A1 does nothing)
-#   KILO_RIGHTING=0|1       the righting experiment (docs/righting.md): lying on a side or his back, the
-#                           remote's B1 rights him by moves planned on the body model (default 0: B1 does
-#                           nothing, until the first try of docs/righting.md is done; the body has no
-#                           get-up of its own since protocol 3: after a fall he lies still either way)
 #   KILO_RECORD_SAVE=0|1    save the flight recorder to the SD card from the start (default 0: off until
 #                           `kilo bench sd --host` has measured the card and `kilo record save on --host`)
 #   KILO_LIGHT_SLEEP=1|0    light sleep: the servos off 3 s after the remote's A7 (or 2 min lying idle in REST),
@@ -68,21 +64,17 @@ KILO_PLANNER_BENCH ?= 1
 KILO_MDNS ?= 1
 KILO_BEHAVIOUR ?= 0
 KILO_REAR_UP ?= 0
-KILO_RIGHTING ?= 0
 KILO_RECORD_SAVE ?= 0
 KILO_LIGHT_SLEEP ?= 1
 KILO_SOUND ?= 1
 ifeq ($(filter 0 1,$(KILO_REAR_UP)),)
 $(error KILO_REAR_UP must be 0 or 1)
 endif
-ifeq ($(filter 0 1,$(KILO_RIGHTING)),)
-$(error KILO_RIGHTING must be 0 or 1)
-endif
 ifeq ($(filter 0 1,$(KILO_SOUND)),)
 $(error KILO_SOUND must be 0 or 1)
 endif
 KILO_DEFS := -DKILO_BOOT_PROBE=$(KILO_BOOT_PROBE) -DKILO_PLANNER_BENCH=$(KILO_PLANNER_BENCH) -DKILO_MDNS=$(KILO_MDNS) \
-	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_REAR_UP=$(KILO_REAR_UP) -DKILO_RIGHTING=$(KILO_RIGHTING) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
+	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_REAR_UP=$(KILO_REAR_UP) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
 	-DKILO_SOUND=$(KILO_SOUND)
 
 # Kilo's sounds (docs/sound.md): the PWM sound device (src/sound.cpp, Circle's lib/sound) and the

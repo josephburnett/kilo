@@ -1,22 +1,38 @@
 # Rear-up: sitting up on the haunches (A1)
 
-Kilo crouches, pushes his chest up with straight front legs, and then, in one
-quick move, folds his front paws up and sits up on his haunches (the rear
-corners of his underside), his hind feet in front of them, like a cat sitting
-up; his tail is swung far to one side, off the floor. He holds there, looks
-left and right, bats the air once with his left paw, and comes down the way he
-went up, ending sitting. One key starts it: **A1** (column A, the bottom row).
-Any key brings him down.
+Kilo crouches with his hind feet under his knees, pushes his chest up with
+straight front legs and sits back onto his rear, and then, in one quick move,
+folds his front paws up and sits up on his haunches (the rear corners of his
+underside), his hind feet in front of them, like a cat sitting up; his tail is
+swung far to one side, off the floor. He holds there, looks left and right,
+bats the air once with his left paw, and comes down the way he went up, ending
+sitting. One key starts it: **A1** (column A, the bottom row). Any key brings
+him down.
 
-**What changed after boot 22 (2026-12-02).** The move of the morning ran on
-the floor twice (section 5): the lift worked, and both times, as he rocked
-back onto his rear, he rolled to his right and the roll guard brought him
-down. The tail, swung aside as in SIT, is the likely cause (section 5), so it
-now goes further aside, its tip at least 25 mm off the floor everywhere; the
-quick moves are as long as the body's speed limit makes them anyway; the top
-is a little higher (52 instead of 48). **This version has not run on Kilo
-yet.** Every number below is from the model (simulation) unless it says
-"recorded".
+**What changed after boot 25 (2026-12-04).** The owner: "The rear up trick is
+looking really good. But the rear feet start too far back. Should be directly
+under the knees." All three plays were stopped by the Pi's watch, although
+nothing went wrong: he sat back 13 degrees further in "tall" than the model
+said, and 8 further at the top (section 5). Now:
+
+- **The crouch** is found by a search on the model, as "tall" and the top
+  are: the hind feet under the knees (within 5 mm along the floor; boot 25's
+  were 50 mm behind them, the shins nearly flat on the floor), on all four
+  feet, the rear as low as that allows. Then "tall" is found from the
+  crouch.
+- **The model**: the rear corners of his underside are 24 mm higher than the
+  battery's underside, where the model had them ([model.outline]
+  `haunch_z_mm`, fitted to boots 22 and 25: section 5). What he sits back
+  onto in "tall" is then, by the model, the housings of his hind shoulder
+  servos (the model's "hip balls", fitted to how he rolls on the floor); they
+  are now allowed to carry him in this move.
+- **The rate guard** allows the rise the plan itself asks for: 90 degrees a
+  second past the fastest rise the path plans (section 3).
+- The tail goes a little further aside (-100 instead of -90), to keep its tip
+  25 mm off the floor on the corrected model.
+
+**This version has not run on Kilo yet.** Every number below is from the
+model (simulation) unless it says "recorded".
 
 Words used below:
 
@@ -38,34 +54,41 @@ Words used below:
 
 ## 1. What he does
 
-At the remote's tempo, about 7 seconds in all. The pitch numbers are the
+At the remote's tempo, about 7.2 seconds in all. The pitch numbers are the
 model's TELEMETRY nose up at the end of each step; "most load" is the most
 any leg servo carries during the step, by the model.
 
 | # | Step | What you see | Nose up | Most load (kg cm) | Ends at |
 |---|---|---|---|---|---|
 | 0 | look | the head comes up; nothing else moves | -2 | 0.24 | 0.3 s |
-| 1 | crouch | the hind knees fold under him, his rear comes down; the tail swings far aside, its tip off the floor | +18 | 0.46 | 1.9 s |
-| 2 | tall | the front legs straighten and push the chest up; he rocks back onto his haunches, all four feet still down | +30 | 1.05 for an instant | 2.5 s |
-| 3 | up | in 0.28 s: the paws fold up, the hind legs open, he sits up on his haunches and hind feet; held 1 s | +52 | 1.04 on the way, 0.73 held | 3.8 s |
-| 4-6 | look_l, look_r, look | the head turns left, right, back | +52 | 0.73 | 5.7 s |
-| 7, 8 | paw, unpaw | the left paw bats forward once and folds back | +52 | 0.73 | 6.3 s |
-| 9 | down | in 0.28 s: the paws come down to the floor, the hind legs fold back to "tall" | +30 | 1.04 | 6.6 s |
-| 10 | sit | SIT | +26 | 1.03 for an instant | 7.0 s |
+| 1 | crouch | slowly: the hind legs fold, each hind foot right under its knee, his rear comes down a little; the tail swings far aside, its tip off the floor | +11 | 0.60 | 2.1 s |
+| 2 | tall | the front legs straighten and push the chest up; he sits back onto his rear (by the model the hind servos' housings), the front feet still carrying a fifth of him | +37 | 1.08 for an instant | 2.7 s |
+| 3 | up | in 0.28 s: the paws fold up, the hind legs open a little (hips and knees 10 degrees each), he sits up on his rear and hind feet; held 1 s | +51 | 0.90 on the way, 0.77 held | 3.9 s |
+| 4-6 | look_l, look_r, look | the head turns left, right, back | +51 | 0.77 | 5.8 s |
+| 7, 8 | paw, unpaw | the left paw bats forward once and folds back | +51 | 0.77 | 6.5 s |
+| 9 | down | in 0.28 s: the paws come down to the floor, the hind legs back to "tall" | +37 | 0.90 | 6.8 s |
+| 10 | sit | SIT | +26 | 0.88 | 7.2 s |
 
-**At the top** (the model): TELEMETRY 52 nose up, the front paws 120 mm off
-the floor; his weight on the haunches and the hind feet (each hind shoulder
-0.74 kg cm, each hind knee 0.35); the centre of mass 32 mm inside what
-carries him; the tail tip 39 mm or more off the floor.
+**The hind feet** (the model, along the floor): in the crouch 2 mm behind the
+knees (boot 25's crouch: 50 mm behind them); in "tall" 35 mm in front of
+them, as he has sat back over them; the crouch's hind shoulders carry 0.60
+kg cm each and its knees almost nothing (an upright shin turns no knee).
 
-**The rock back in "tall" is a short fall.** The centre of mass passes behind
-the hind feet before the haunches reach the floor, so for the last part of
-"tall" he tips back onto them by himself (the model: a drop of 8 mm at the
-rear). On boot 22 that came at 170 to 180 degrees a second and carried him 8
-degrees further back than the model says (section 5). No pose of the front
-and hind legs avoids it (every one tried, 2026-12-02); what made it a
-problem was what touched the floor behind him, which is now only the
-haunches.
+**At the top** (the model): TELEMETRY 51 nose up, the front paws 100 mm off
+the floor; his weight on the hind feet and his rear (the hind servos'
+housings, by the model; each hind shoulder 0.77 kg cm, each hind knee 0.34);
+the centre of mass 31 mm inside what carries him; the tail tip 31 mm or more
+off the floor.
+
+**The sit back in "tall" is a short fall.** The centre of mass passes behind
+the hind feet before his rear reaches the floor, so for the last part of
+"tall" he tips back onto it by himself (the model: a drop of 22 mm at the
+rear, at most 25 allowed). On boot 25 that came at 160 to 230 degrees a
+second (boot 22: 170 to 180) and he took it without harm. From a crouch with
+the feet under the knees no "tall" gets him onto his rear without it (every
+pose tried, 2026-12-04: 21 mm or more); the search takes the least loaded one
+whose fall is at most 25 mm. What made it a problem on boot 22 was what
+touched the floor behind him, which is now only his rear.
 
 **Why this shape, and not rising on the hind legs.** A hind shoulder servo
 has to hold his weight times how far the centre of mass is in front of the
@@ -79,32 +102,30 @@ the hips: the worst place to start. Now the front legs carry him as high as
 they reach (about 30 degrees), and the hind legs take over only from there,
 quickly, up to where they hold less than they can for as long as needed.
 
-**Why 52 degrees.** The engine tries every hind leg pose (5 degree steps)
-with the paws folded and takes the highest rest on the haunches and hind feet
+**Why 51 degrees.** The engine tries every hind leg pose (5 degree steps)
+with the paws folded and takes the highest rest on his rear and hind feet
 whose servos all stay under what they hold (`hold_kgcm`, section 2) with the
-centre of mass at least 8 mm inside, up to the height asked: 52 unless
-something asks otherwise (`RearGoal.pitch_max`, at most 60). The servos would
-hold him up to 58, but boot 22 rocked back 8 degrees further than the model,
-so the top stays lower. Below 52 the way down from the top keeps the hind
-servos past what they hold for longer than the checks allow, and below about
-45 the top itself loads them more: lower is not safer here. It is worked out
-again from the model each time, so a better-measured model changes it by
-itself.
+centre of mass at least 8 mm inside, up to the height asked (52 unless
+something asks otherwise, `RearGoal.pitch_max`, at most 60), and of those the
+first that "up" gets him to from "tall" on his rear alone, without a topple.
+Boot 25's third play sat still at +59.6 for a second, and the corrected model
+puts that pose at +59.8; the top stays at 52 until a play shows the new one
+holds. It is worked out again from the model each time, so a better-measured
+model changes it by itself.
 
-**The honest limit.** On the way between "tall" (30 degrees, the front feet
-still down) and the top (52), there is no pose in which the hind servos
-carry less than about 1.0 to 1.1 kg cm: that is the geometry of his body,
-not of the move. The design spends as little time there as the servos can
-move: 0.19 s on the way up and 0.30 s on the way down by the model, against
-the 1.0 s the recordings say they hold that much (section 2). A move that
-never passes 0.9 would need him to throw himself up (a dynamic move, using
-momentum to get past 30 to 45 degrees) or a lighter front.
+**The honest limit.** Sitting back onto his rear in "tall" loads the hind
+shoulders past what they hold for an instant (1.08 kg cm, by the model): that
+is the geometry of his body, not of the move. The design spends as little
+time past `hold_kgcm` as the servos can move: 0.07 s on the way up and none
+on the way down by the model (boot 25's design: 0.16 and 0.28), against the
+1.0 s the recordings say they hold that much (section 2).
 
 ## 2. The model, and what is checked before he moves
 
 **The servo load** (`kernel/mind/engine/rest.h`: `leg_load`, `worst_load`).
-For any pose, wherever he rests (the feet, knees, haunches, belly and tail
-tip that touch the floor), the model shares his weight (358 g) among the
+For any pose, wherever he rests (the feet, knees, haunches, belly, the hind
+servos' housings and tail tip that touch the floor), the model shares his
+weight (358 g) among the
 contacts as if each were a spring of the same stiffness under a rigid body
 (the tail half as stiff: a thin stick; anything within 3 mm of the floor
 shares too, as the legs give that much). Each leg servo's load is its
@@ -123,7 +144,10 @@ foot's share times the foot's distance from the joint along the floor.
 
 **Checked before he moves.** Every move of the whole trick is followed by
 the rest finder (a sample every 2 degrees of joint movement): only the
-feet, knees, haunches, belly and tail may touch; no leg servo past 1.35 x
+feet, knees, haunches, belly, the hind servos' housings and tail may touch;
+the crouch's hind feet within 5 mm of under the knees; the sit back in "tall"
+a fall of at most 25 mm; "up" on his rear alone, no topple; no leg servo past
+1.35 x
 `hold_kgcm` anywhere (1.2 kg cm: the old design failed at 1.27 to 1.30);
 past `hold_kgcm` for at most 0.3 s on the way up and again on the way down;
 at the top the centre of mass 8 mm inside, the paws 15 mm off the floor,
@@ -154,8 +178,13 @@ The board plays the poses; the Pi watches every report from it:
   predicts him level all the way, so this is the same as "9 degrees off the
   model". On boot 22 it caught both rolls at -12.6 and -13.6 and he ended
   sitting.)
-- **Going over backward**: the nose rising faster than **90 degrees a
-  second**, or more than 10 degrees past the top's pitch: down at once.
+- **Going over backward**: the nose rising more than **90 degrees a
+  second** faster than the path itself plans to rise (the cosine ease's
+  peak of its quickest watched move, "up": 80 deg/s by the model, so the
+  guard is 170), or more than 10 degrees past the top's pitch: down at once.
+  (Boot 25's third play rose at 128 deg/s in "up" against a plan of 122,
+  the guard then 90, and then sat still at the top: rising as planned is
+  not going over backward.)
 - **Any key** (A1 again, B6, A7, a walk, C7): down.
 
 **The way down.** Before "up" a stop is a straight move to SIT over 1.8 s.
@@ -167,10 +196,10 @@ already sent; the body plays "up" to its end and only then the way down
 (both plays: the paws folded and the hind legs opened after the guard had
 fired, and the roll went on to -22 before he came down).
 
-**What it logs.** When it starts: `rear_up started: up to 51.9 deg nose up
-(the model), 7 s` and `rear_up loads (the model): at most 1.05 kg cm (hind
-shoulders, in tall); 189 ms past 0.90 on the way up, 296 ms down`. Every 0.2
-s: `trick rear_up: 3.21 s up: nose up +50.1 (model +52.1), roll +1.2, ...`;
+**What it logs.** When it starts: `rear_up started: up to 51.4 deg nose up
+(the model), 7 s` and `rear_up loads (the model): at most 1.08 kg cm (hind
+shoulders, in tall); 74 ms past 0.90 on the way up, 0 ms down`. Every 0.2
+s: `trick rear_up: 3.21 s up: nose up +50.1 (model +51.4), roll +1.2, ...`;
 the guard that stopped it; `landing: from up the planned way down`. The
 recording keeps each step's name and predicted pitch.
 
@@ -188,8 +217,8 @@ Nothing here is timed; every step waits for you.
    At boot the log says `(rear-up key A1 on: one continuous rear-up)`.
 2. **Before each try**: a hard, flat floor that the feet do not slide on;
    the battery at least 7.8 V (`kilo --host kilo.local status`; A1 refuses
-   below 7.4 V at rest, the voltage its predicted servo load of 1.01 kg cm
-   needs, with purple and orange flashes of the eyes in turn); foam
+   below about 7.5 V at rest, the voltage its predicted servo load of 1.08 kg
+   cm needs, with three quick orange flashes of the eyes); foam
    or folded cardboard over the Pi; the tail firmly on its servo.
 3. **The camera**: this time from **behind**, level with his hips, about a
    metre away, the whole of him and the floor around him in the picture: the
@@ -201,7 +230,8 @@ Nothing here is timed; every step waits for you.
    catch him; do not push.
 5. Stand him up (B6), let him settle, press **A1** once and let it play.
    Watch for:
-   - the crouch and the push up onto straight front legs ("tall");
+   - the crouch: are the hind feet under the knees now (seen from the side)?
+   - the push up onto straight front legs ("tall") and the sit back;
    - whether, at "up", he **sits up on his haunches and stays there** for
      the second at the top, or sinks forward onto his paws (the hind legs
      giving way: then the model's `hold_kgcm` is too high);
@@ -235,7 +265,36 @@ Nothing here is timed; every step waits for you.
   right side down). Which side was the tail on, and did anything at his
   rear touch the floor on one side first?
 
-## 5. What boots 20, 21 and 22 taught (2026-12-01, 2026-12-02)
+## 5. What boots 20, 21, 22 and 25 taught (2026-12-01 to 2026-12-04)
+
+**Boot 25** (the move of boot 22's evening, three plays; recorded;
+`docs/rear-up-trick-results.md`). The owner: it looks really good; the hind
+feet start too far back. Every play crouched on the model's path (+17.6
+against +18.0), dipped to +14 in "tall" and then fell back onto his rear at
+160 to 230 degrees a second, to +43..45, and sat there at +42..43 (the model:
++30.3). The path watch stopped the first two as "up" began ("off the path in
+tall: nose up 42.8, the model 30.3"); the third went on, rose at 128 degrees a
+second in "up" (the rate guard fired) and sat still at +59.6 for a second
+(the model: +52.1) before the way down. So he sat 13 degrees further back in
+"tall" and 8 at the top than the model said, the same direction as boot 22
+(8 degrees in "tall"). Which contact was wrong: the hind feet's position and
+the tail cannot do it (the tail was off the floor by 39 mm, and nothing in
+the hind legs' pose lets him sit lower); the rear corners can: 24 mm higher
+than the battery's underside, the model puts boot 25's "tall" at +39.6 (on the
+hind servos' housings) and the top at +59.8, and boot 22's "tall" on the trick
+dynamics at +38.8 (recorded +38.8). The same 24 mm, from two boots and two
+tail positions, so it went into the model ([model.outline] `haunch_z_mm`).
+The 3 degrees left in "tall" are the hind servos' housings: the model's ball
+of 23 mm about each shoulder axle (fitted to how he rolls on the floor) stops
+him at +39.6; a ball of 18 mm or less would put him at +42.8, but that is not
+changed here, as it would move the rolling fits. Inferred, not seen: nobody
+looked under him to see what touched.
+
+**The tail** (the owner's report, 2026-12-04): sitting, his tail tip lies on
+**his left**. SIT turns it to -60, so -60 swings it left: [model.tail] `sign`
+-1, and the side boot 22's roll needed. The model still has +1 (changing it
+breaks the posture planner's REST to STAND, which needs its own look); the
+rear-up keeps the tail off the floor, so it does not depend on it.
 
 **Boot 22** (the morning's version of this move, twice; no video;
 `docs/rear-up-trick-results.md`). Recorded: the crouch followed the model
@@ -289,10 +348,12 @@ rests on that.
   move, the top and the loads; `--rest A0 .. A10 [--from P]` where any pose
   rests and what each servo carries; `--tripod` the old tripod's numbers.
 - `mind/kilo/measure/hold.py`: the servo load against the recordings, and
-  boot 22 replayed on the trick dynamics (`boot22`).
+  boots 22 and 25 replayed on the trick dynamics (`boot22`, `boot25`) and
+  boot 25's poses on the rest finder (`b25_static`).
 - Tests: `kernel/host/tests/test_engine.cpp` (the loads, the move),
   `test_remote.cpp` (A1, the keys, the landing, the guards),
   `test_record.cpp` (the recording); `mind/tests/test_engine_rear.py` (the
   move on the trick dynamics at every corner of what the recordings allow,
-  the stops, boots 20, 21 and 22 against the model;
-  `mind/tests/fixtures/rear_up_2026_12_02_b22.json` holds boot 22's numbers).
+  the stops, boots 20, 21, 22 and 25 against the model;
+  `mind/tests/fixtures/rear_up_2026_12_02_b22.json` and
+  `rear_up_2026_12_04_b25.json` hold boot 22's and 25's numbers).

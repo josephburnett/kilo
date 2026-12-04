@@ -36,7 +36,7 @@ void test_names_and_sounds() {
   CHECK(std::strcmp(signal_sound(Signal::Ready), "mew") == 0 && std::strcmp(signal_sound(Signal::Done), "trill") == 0);
   CHECK(std::strcmp(signal_sound(Signal::Refused), "hiss") == 0 && std::strcmp(signal_sound(Signal::Failed), "hiss") == 0);
   CHECK(std::strcmp(signal_sound(Signal::GaveUp), "meow") == 0 && std::strcmp(signal_sound(Signal::GuardRed), "hiss") == 0);
-  CHECK(signal_sound(Signal::Saved) == nullptr && signal_sound(Signal::Flashing) == nullptr);
+  CHECK(signal_sound(Signal::Flashing) == nullptr && std::strcmp(signal_sound(Signal::RefusedBattery), "hiss") == 0);
   CHECK(std::strcmp(signal_name(Signal::GaveUp), "gave_up") == 0);
   // the colours: the guard's own levels, every one distinct
   const Look all[] = {kOff, kGreen, kBlue, kRed, kOrange, kWhite, kPurple, kDimGreen};
@@ -78,8 +78,8 @@ void test_patterns() {
       Signal s;
       const char* colour;
     };
-    const C cases[] = {{Signal::Done, "green"}, {Signal::Refused, "purple"}, {Signal::Failed, "red"},
-                       {Signal::GaveUp, "red"}};
+    const C cases[] = {{Signal::Done, "green"}, {Signal::Refused, "purple"}, {Signal::RefusedBattery, "orange"},
+                       {Signal::Failed, "red"}, {Signal::GaveUp, "red"}};
     for (const C& c : cases) {
       EyeLanguage e;
       e.show(Signal::Ready, 0);
@@ -90,12 +90,6 @@ void test_patterns() {
       CHECK(e.shown() == 1 && e.dropped() == 0);
       CHECK(EyeLanguage::length(c.s) == 900 * kMs);
     }
-  }
-  {  // saved: one long white flash
-    EyeLanguage e;
-    e.show(Signal::Ready, 0);
-    e.show(Signal::Saved, 0);
-    CHECK(looks(e, kCalm, 0, 2000 * kMs) == std::vector<std::string>({"white", "off", "green"}));
   }
   {  // a one-shot over busy and over sleep, which come back after it
     EyeLanguage e;
@@ -263,13 +257,13 @@ void test_mind_ready_and_refused_key() {
   CHECKF(l.back() == "green" && (l.size() == 1 || (l.size() == 2 && l[0] == "off")),
          "%zu looks after the first HELLO (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
   CHECK(r.log.has("signal ready why=ready") && r.mind.ready() && r.mind.eyes().shown() == 0);
-  // a key refused for the battery (A1's rear-up on a low battery): purple and orange in turn, three times
+  // a key refused for the battery (A1's rear-up on a low battery): three quick orange flashes
   size_t from = r.body.count(KILO_MSG_SET_EYES);
   r.key(0x42, 4000);
   l = r.sent_looks(from);
   while (!l.empty() && l[0] == "green") l.erase(l.begin());  // the green's own repeats (EyeDriver::kRepeatUs)
-  CHECKF(l.size() == 10 && l[0] == "purple" && l[1] == "orange" && l[2] == "off" && l[3] == "purple" &&
-             l[4] == "orange" && l[6] == "purple" && l[7] == "orange" && l[9] == "green",
+  CHECKF(l.size() == 7 && l[0] == "orange" && l[1] == "off" && l[2] == "orange" && l[3] == "off" &&
+             l[4] == "orange" && l[5] == "off" && l[6] == "green",
          "%zu looks after a key refused for the battery (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
   CHECK(r.log.has("signal refused_battery why=key refused: battery") && !r.log.has("signal refused why="));
   // refused for anything else (on USB power): three purple flashes

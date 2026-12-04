@@ -54,8 +54,9 @@ void test_conversion() {
   for (int k = 3; k < kJoints; k++) most = std::fmax(most, std::fabs(c.pose[c.rows - 1].a[k] - stand.a[k]));
   CHECKF(most <= 11, "%.1f", (double)most);
   // timing, the original's transform(): row 1 from row 0 moves the left hind knee 40 deg at speed 8:
-  // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms = 8 ticks; its delay 2 x 50 ms = 5 ticks
-  CHECK(c.dur[1] == 8 && c.hold[1] == 5 && c.ease[1] == tricks::kCosine);
+  // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms; its delay 2 x 50 ms; at the pace (test_the_pace)
+  CHECK(c.dur[1] == (155 * 100 / KILO_HOST_TRICK_PACE_PCT + 10) / 20 &&
+        c.hold[1] == (100 * 100 / KILO_HOST_TRICK_PACE_PCT + 10) / 20 && c.ease[1] == tricks::kCosine);
   // the loop written out: rows 2 and 3 three times (2 + 2 x 3 + 2 rows); a repeat of row 2 from row 3 is
   // quicker than the first from row 1
   CHECK(c.rows == 10 && c.repeats == 0 && c.dur[4] < c.dur[2]);
@@ -123,15 +124,18 @@ void test_the_screen_decides() {
              s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm || s.over_s > m.hold_over_s;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
-    std::printf("skills: %-13s %-5s worst lean %5.1f deg, servo load %.2f kg cm%s%s\n", kSkills[i].name,
-                s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(), (double)s.load,
-                s.risky ? ", risky: " : "", s.why);
+    std::printf("skills: %-13s %-5s worst lean %5.1f deg, topple %4.1f mm, servo load %.2f kg cm for %.1f s past "
+                "what it holds%s%s\n", kSkills[i].name, s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(),
+                (double)s.drop, (double)s.load, (double)s.over_s, s.risky ? ", risky: " : "", s.why);
   }
   // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
-  // and too heavy for a servo (the player refuses them, the random mode never draws them): high five's hind
-  // shoulder 1.04 kg cm for over a second
-  CHECK(sk.screen(find_skill("high_five")).risky && sk.screen(find_skill("high_five")).load > m.hold_kgcm);
+  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches); its hind
+  // shoulder past hold_kgcm only for an instant since the rear corners went up 24 mm (boot 25; it was over a
+  // second, too heavy for a servo)
+  const Screen& five = sk.screen(find_skill("high_five"));
+  CHECKF(five.risky && five.load > m.hold_kgcm && five.over_s < (real)0.2 && five.drop > kRiskDropMm, "%s %.2f",
+         five.why, (double)five.over_s);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {
@@ -224,6 +228,25 @@ bool play_out(Rig& r, uint32_t ms) {
 // Every trick through the laptop's way in (TRICK: the remote, as a key), from standing (from sitting: made in
 // test_each_is_made), played to its end and back to the posture it started from.
 void test_every_trick_plays_to_its_end() {
+  {  // the OVERLOAD warning, on a model whose servos give way almost at once (no trick is overloaded on the
+     // body model since boot 25's rear corners): the trick plays, warned and counted, never refused
+    planner::BodyModel weak;
+    weak.hold_over_s = (real)0.01;
+    Rig r(remote_on());
+    r.attach_recorder();
+    r.mind.player().set_model(&weak);
+    r.key(0x02, 40);
+    r.run_ms(200);
+    CHECK(r.mind.laptop_trick("hands_up") == nullptr);
+    CHECK(play_out(r, 60000));
+    const tricks::PlayResult& p = r.mind.player().result();
+    CHECKF(p.overload && !p.refused && r.log.has("trick hands_up: OVERLOAD: the model says a servo gives way"),
+           "overload %d refused %d over %.2f", (int)p.overload, (int)p.refused, (double)p.over_s);
+    char line[204];
+    r.mind.metric_line(3, line, sizeof line);
+    CHECKF(std::string(line).find(" | overload=1 ") != std::string::npos && std::string(line).find("hands_up=1") !=
+               std::string::npos, "%s", line);
+  }
   {
 
     for (int i = 0; i < kSkillCount; i++) {
@@ -241,15 +264,16 @@ void test_every_trick_plays_to_its_end() {
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
       // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
-      // engine/predict.h, the player's load check) is refused before anything moves: boxing, high five and
-      // hands up, all three with a hind shoulder carrying more than a servo holds for over a second.
+      // engine/predict.h, the player's load check) plays, with the OVERLOAD warning and counted (kTrickLoadWarn:
+      // the owner wants their data, 2026-12-04). None is overloaded now: boxing, high five and hands up were (a
+      // hind shoulder past what it holds for over a second) until the rear corners went up 24 mm
+      // ([model.outline] haunch_z_mm, boot 25's rear-ups): sitting back he rests on them.
       bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
-      if (p.state == tricks::PlayState::Failed || heavy) {
-        CHECKF(heavy && p.state == tricks::PlayState::Failed && p.refused && p.error != nullptr &&
-                   std::strstr(p.error, "a servo gives way") != nullptr && p.over_s > 1.0f,
-               "%s: state %d %s", name, (int)p.state, p.error ? p.error : "");
-        continue;
-      }
+      if (heavy) std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
+      char over[64];
+      std::snprintf(over, sizeof over, "trick %s: OVERLOAD: the model says a servo gives way", name);
+      CHECKF(!p.overload && !r.log.has(over) && p.over_s < 0.5f && !p.refused,
+             "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
         beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||
@@ -332,9 +356,59 @@ void test_the_tree_plays_one() {
   CHECK(std::strcmp(r.mind.player().trick()->name, "hi") == 0);
 }
 
+// A trick's ticks, frames [from, to), its kept loop played as often as it repeats.
+uint32_t ticks_of(const tricks::Trick& t, int from, int to) {
+  uint32_t n = 0;
+  for (int f = from; f < to; f++) {
+    uint32_t one = (uint32_t)t.frames[f].dur + t.frames[f].hold;
+    int reps = t.repeats > 1 && f >= t.loop_start && f <= t.loop_end ? t.repeats : 1;
+    n += one * (uint32_t)reps;
+  }
+  return n;
+}
+
+// The pace (docs/tricks.md "The pace"): every row of every trick takes the original's time over
+// [host] trick_pace_pct (50: twice as long), its moves and its pauses; a jump stays a jump; and no eased
+// step asks a joint to move faster than the board's slew limit (SLEW_MAX_A16 a tick). Prints each trick's
+// length (its rows, and with the way in and out) for docs/tricks.md.
+void test_the_pace() {
+  CHECK(KILO_HOST_TRICK_PACE_PCT > 0 && KILO_HOST_TRICK_PACE_PCT <= 100);
+  // hi's row 1 (40 deg at speed 8: 21 passes of 7.4 ms, 155 ms; its delay 100 ms), at the pace
+  Converted c;
+  CHECK(convert(kSkills[find_skill("hi")], &c));
+  int want_dur = (155 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  int want_hold = (100 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  CHECKF(c.dur[1] == want_dur && c.hold[1] == want_hold, "hi row 1: %d + %d ticks (want %d + %d)", c.dur[1],
+         c.hold[1], want_dur, want_hold);
+  planner::BodyModel m;
+  static Skills sk;
+  const real slew = (real)160 / 16;  // SLEW_MAX_A16: 10 deg a tick
+  std::printf("skills: the pace %u%% of the original's speed; seconds: the original's rows, then with the way in "
+              "and out\n", (unsigned)KILO_HOST_TRICK_PACE_PCT);
+  for (int i = 0; i < kSkillCount; i++) {
+    const char* name = kSkills[i].name;
+    CHECKF(sk.build(m, name), "%s", name);
+    const tricks::Trick& t = sk.trick();
+    for (int f = sk.first_row(); f < sk.rows_end(); f++) {
+      if ((t.frames[f].flags & tricks::kEasingMask) == tricks::kStep || f == 0) continue;
+      real most = 0;
+      for (int k = 0; k < kJoints; k++)
+        most = planner::m_max(most, planner::m_fabs((real)t.frames[f].ang[k] - (real)t.frames[f - 1].ang[k]));
+      // a cosine ease's steepest tick is pi/2 times its mean
+      real rate = most / t.frames[f].dur * (real)1.5708;
+      CHECKF(rate <= slew + (real)0.01 || t.frames[f].dur == 255, "%s frame %d: %.1f deg a tick", name, f,
+             (double)rate);
+    }
+    std::printf("skills: %-13s rows %5.2f s, whole %5.2f s\n", name,
+                (double)ticks_of(t, sk.first_row(), sk.rows_end()) * KILO_TICK_MS / 1000,
+                (double)ticks_of(t, 0, t.n_frames) * KILO_TICK_MS / 1000);
+  }
+}
+
 }  // namespace
 
 int main() {
+  test_the_pace();
   test_conversion();
   test_sign_and_zero_by_the_model();
   test_rows_clamped_to_reach();

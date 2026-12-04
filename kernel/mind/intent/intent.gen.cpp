@@ -19,39 +19,23 @@ const Edge kEdges[kEdgeCount] = {
     {State::Sitting, State::Resting, EdgeKind::Engine, 0},  // 3
     {State::Resting, State::Standing, EdgeKind::Engine, 0},  // 4
     {State::Resting, State::Sitting, EdgeKind::Engine, 0},  // 5
-    {State::OnLeftSide, State::Standing, EdgeKind::WaitReflex, 0},  // 6
-    {State::OnRightSide, State::Standing, EdgeKind::WaitReflex, 0},  // 7
-    {State::OnBack, State::Standing, EdgeKind::WaitReflex, 0},  // 8
-    {State::OnEnd, State::Standing, EdgeKind::WaitReflex, 0},  // 9
-    {State::OnRightSide, State::Standing, EdgeKind::Right, 0},  // 10
-    {State::OnLeftSide, State::Standing, EdgeKind::Right, 0},  // 11
-    {State::OnBack, State::Standing, EdgeKind::Right, 0},  // 12
-    {State::Unknown, State::Standing, EdgeKind::Posture, 3},  // 13
-    {State::Unknown, State::Sitting, EdgeKind::Posture, 2},  // 14
-    {State::Unknown, State::Resting, EdgeKind::Posture, 1},  // 15
+    {State::OnRightSide, State::Standing, EdgeKind::Right, 0},  // 6
+    {State::OnLeftSide, State::Standing, EdgeKind::Right, 0},  // 7
+    {State::OnBack, State::Standing, EdgeKind::Right, 0},  // 8
+    {State::Unknown, State::Standing, EdgeKind::Posture, 3},  // 9
+    {State::Unknown, State::Sitting, EdgeKind::Posture, 2},  // 10
+    {State::Unknown, State::Resting, EdgeKind::Posture, 1},  // 11
 };
 
 const int8_t kNext[kStates][kGoals] = {
-    {13, 14, 15},  // UNKNOWN
+    {9, 10, 11},  // UNKNOWN
     {-1, -1, -1},  // MOVING
     {-1, 0, 1},  // STANDING
     {2, -1, 3},  // SITTING
     {4, 5, -1},  // RESTING
-    {6, 6, 6},  // ON_LEFT_SIDE
-    {7, 7, 7},  // ON_RIGHT_SIDE
+    {7, 7, 7},  // ON_LEFT_SIDE
+    {6, 6, 6},  // ON_RIGHT_SIDE
     {8, 8, 8},  // ON_BACK
-    {9, 9, 9},  // ON_END
-};
-
-const int8_t kNextRighting[kStates][kGoals] = {
-    {13, 14, 15},  // UNKNOWN
-    {-1, -1, -1},  // MOVING
-    {-1, 0, 1},  // STANDING
-    {2, -1, 3},  // SITTING
-    {4, 5, -1},  // RESTING
-    {11, 11, 11},  // ON_LEFT_SIDE
-    {10, 10, 10},  // ON_RIGHT_SIDE
-    {12, 12, 12},  // ON_BACK
     {-1, -1, -1},  // ON_END
 };
 

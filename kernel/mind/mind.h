@@ -89,8 +89,6 @@ struct MindConfig {
   bool remote = false;          // the IR remote's keys act (the kernel turns it on)
   bool behaviour = false;       // the behaviour runner from the start (the remote's A5 starts it too)
   uint8_t rear_up_key = 0;      // 1: the remote's A1 plays the rear-up (KILO_REAR_UP; remote/keys.h), 0 off
-  bool righting = false;        // the righting experiment: B1 rights him from a side or his back by a move planned
-                                // on the model, the body's own rc off (KILO_RIGHTING; docs/righting.md)
   double balance_kp = -1;       // >= 0: SET_BALANCE on with this Kp from the start
   uint64_t seed = 0;            // the behaviour RNG's seed (logged)
   const behaviour::Personality* personality = nullptr;  // null: behaviour::kPersonality
@@ -203,6 +201,7 @@ class Mind final : public LinkListener,
   // intent::IntentHost
   void intent_moves() override;
   void intent_gave_up_down() override;
+  bool battery_allows(const char* move, double load_kgcm, char* why, uint32_t n) override;
   void intent_mark(const char* line) override { recorder_.note(line); }
   intent::Estimator& estimator() { return estimator_; }
   intent::Intent& intent() { return intent_; }
@@ -316,7 +315,7 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
-  // the remote's B1 (remote.h RightingHook): the righting experiment
+  // the remote's B1 (remote.h RightingHook): the get-up asked by hand (docs/righting.md)
   class RightingHookImpl final : public remote::RightingHook {
    public:
     explicit RightingHookImpl(Mind& m) : m_(m) {}
@@ -350,7 +349,7 @@ class Mind final : public LinkListener,
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();
-  bool safe_for_card(uint64_t now);
+  record::Saver::Moment card_moment(uint64_t now);
   bool body_limp() const;
 
   Clock& clock_;
@@ -406,11 +405,28 @@ class Mind final : public LinkListener,
   signals::EyeDriver eye_driver_;  // ... sent as SET_EYES
   uint32_t key_failures_seen_ = 0;  // the remote's refused or failed keys signalled
   uint32_t key_battery_seen_ = 0;  // the remote's battery refusals signalled (Signal::RefusedBattery)
-  uint32_t run_saves_seen_ = 0;     // the saver's saves with a run's end in them signalled
-  bool righting_on_ = false;        // B1's righting intent runs (its end: done or failed)
+  bool righting_on_ = false;        // a righting intent runs (B1's or the automatic one; its end: done or failed)
   uint32_t righting_cancels_ = 0;   // ... the intents' cancelled count when it started
   bool gave_up_said_ = false;       // ... it gave up on the floor (GaveUp already signalled)
-  void signal_events();             // the remote's refusals, B1's righting, the saves: once a pass
+  bool righting_battery_ = false;   // ... the battery refused it (RefusedBattery already signalled)
+  void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
+  // The get-up from a side or his back (docs/righting.md): who asks ("remote B1", "automatic"); null when it
+  // starts, else why not.
+  const char* right_him(const char* who);
+  char right_why_[96] = {};
+  // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
+  static constexpr uint64_t kAutoRightBootUs = 10000000;  // not in the first 10 s after the start
+  static constexpr uint64_t kAutoRightStillUs = 2000000;  // lying this long, still as on a floor ...
+  static constexpr int16_t kAutoRightRateA16 = 4 * 16;    // ... every rate under 4 deg/s (a16/s) ...
+  static constexpr int16_t kAutoRightDriftA16 = 2 * 16;   // ... and the attitude within 2 deg of where it began
+  static constexpr uint8_t kAutoRightConfidence = 80;     // the state estimate this sure of where he lies
+  void righting_step();
+  uint64_t lie_still_since_ = 0;    // the strict stillness began (0: not lying still)
+  int16_t lie_pitch_ = 0, lie_roll_ = 0;  // ... the attitude then
+  uint32_t lie_tel_ = 0;            // the TELEMETRY count it last looked at
+  bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped)
+  const char* lie_held_ = nullptr;  // why it waits (logged once a spell, on a change)
+  uint32_t auto_rightings_ = 0;     // automatic get-ups started
   void eyes_step();
   bool head_centred_ = false;     // the head held straight ahead for a walk (head_for_walk)
   bool flinch_pending_ = false;   // the guard's lean back, once the sitting move it stopped has ended

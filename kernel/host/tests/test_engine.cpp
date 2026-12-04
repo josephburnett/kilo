@@ -692,9 +692,10 @@ void test_the_servo_loads() {
   }
 }
 
-// The rear-up (engine/rear.h) from the model: crouch, tall on all four feet and the haunches, then up onto
-// the haunches, hind feet and tail in one quick move; the top the highest rest there that the servos hold;
-// made a slice at a time, the same at every slice size; quicker at a higher tempo.
+// The rear-up (engine/rear.h) from the model: the crouch with the hind feet under the knees (the owner after
+// boot 25), tall sat back on the rear with the front feet still carrying a share, then up onto the haunches
+// and hind feet in one quick move; the top the highest rest there that the servos hold; made a slice at a
+// time, the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
   planner::BodyModel m;
   static Rear whole, sliced, quick;
@@ -707,14 +708,23 @@ void test_the_rear_up() {
   // clear, every servo under what it holds
   CHECKF(top.pitch > 40 && top.pitch <= kRearPitchCap, "top %.1f", (double)top.pitch);
   const uint32_t hind = (1u << (kFootLF + planner::RB)) | (1u << (kFootLF + planner::LB));
-  CHECK((top.contacts & hind) == hind && (top.contacts & kHaunches) != 0 &&
-        (top.contacts & ~(hind | kHaunches | kTail)) == 0);
+  const uint32_t hips = (1u << (kHipLF + planner::RB)) | (1u << (kHipLF + planner::LB));  // the hind servos' housings
+  CHECKF((top.contacts & hind) == hind && (top.contacts & (kHaunches | hips)) != 0 &&
+             (top.contacts & ~(hind | kHaunches | hips | kTail)) == 0,
+         "%x", (unsigned)top.contacts);
+  // the crouch: the hind feet under the knees (boot 25's were 50 mm behind them), on all four feet, below
+  // "tall"; "tall": the feet ahead of the knees, the front feet still carrying, sat back on the rear
+  CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kRearShankMm, "%.1f", (double)whole.crouch_shank_mm());
+  CHECKF(whole.crouch_pitch() > 5 && whole.crouch_pitch() < whole.tall_pitch() - 10, "%.1f %.1f",
+         (double)whole.crouch_pitch(), (double)whole.tall_pitch());
+  CHECKF(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm && whole.tall_shank_mm() > 0,
+         "%.2f %.2f %.1f", (double)whole.crouch_sh_kgcm(), (double)whole.crouch_kn_kgcm(), (double)whole.tall_shank_mm());
   CHECK(top.margin >= kRearSideMm && top.paw_mm >= 100 && top.sh_kgcm <= m.hold_kgcm && top.kn_kgcm <= m.hold_kgcm);
   // the servos along the whole move: under kRearPeakFrac x hold, past hold only briefly, up and down
   CHECKF(whole.load_peak() > m.hold_kgcm && whole.load_peak() <= m.hold_kgcm * kRearPeakFrac, "%.3f",
          (double)whole.load_peak());
   CHECK(whole.load_joint() == shoulder(planner::RB));
-  CHECKF(whole.over_up_s() > 0 && whole.over_up_s() <= m.hold_over_s * kRearOverShare && whole.over_down_s() > 0 &&
+  CHECKF(whole.over_up_s() > 0 && whole.over_up_s() <= m.hold_over_s * kRearOverShare && whole.over_down_s() >= 0 &&
              whole.over_down_s() <= m.hold_over_s * kRearOverShare,
          "%.3f %.3f", (double)whole.over_up_s(), (double)whole.over_down_s());
   CHECK(whole.stop_margin() >= 0);
@@ -722,8 +732,8 @@ void test_the_rear_up() {
   // far aside from the crouch on, its tip off the floor along every move and stop; the one topple on the way up
   // is the rock back onto the haunches in "tall"; every eased move inside the body's slew at its fastest
   CHECKF(whole.tail_clear() >= kRearTailClearMm, "%.1f", (double)whole.tail_clear());
-  CHECKF(std::strcmp(whole.up_drop_where(), "tall") == 0 && whole.up_drop() > 4, "%s %.1f", whole.up_drop_where(),
-         (double)whole.up_drop());
+  CHECKF(std::strcmp(whole.up_drop_where(), "tall") == 0 && whole.up_drop() > 4 && whole.up_drop() <= kRearRockMm,
+         "%s %.1f", whole.up_drop_where(), (double)whole.up_drop());
   for (int f = 1; f < whole.trick().n_frames; f++) {
     const tricks::Keyframe& a = whole.trick().frames[f - 1];
     const tricks::Keyframe& b = whole.trick().frames[f];
@@ -745,6 +755,10 @@ void test_the_rear_up() {
   for (int i = 3; i < t.n_frames - 2; i++) CHECK(t.land_to[i] == t.n_frames - 2);
   for (int i = t.n_frames - 2; i < t.n_frames; i++) CHECK(t.land_to[i] == i);
   CHECK(t.pitch_max_a16 > t.track_a16[whole.top_frame()] && t.rate_max_a16 > 0 && t.roll_max_a16 > 0);
+  // the rate guard: kRearRateMaxDps past the fastest rise the path plans ("up"); the roll guard as it was
+  CHECKF(whole.rate_plan() > 20 && t.rate_max_a16 == (int16_t)std::lround(((double)kRearRateMaxDps + whole.rate_plan()) * 16),
+         "%.1f %d", (double)whole.rate_plan(), (int)t.rate_max_a16);
+  CHECK(t.roll_max_a16 == (int16_t)std::lround((double)kRearRollMaxDeg * 16));
   CHECK(t.watch_from == 3 && t.watch_until == t.n_frames - 1 && t.tail_trim == 0);
   // a slice at a time: no call past its budget (and the rest() under way), the same trick
   CHECK(sliced.ask(m, RearGoal()) == PlanState::Planning);

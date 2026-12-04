@@ -1150,9 +1150,13 @@ Reflexes are pure state machines in `core/reflex.*`, with full host tests.
 The body does not get up by itself (owner's decision 2026-11-22,
 `docs/movement-engine.md` decision 1): getting up is the mind's, a `POSE`
 stream with `FALL_OK`, which takes the joints from the fall reflex
-(`docs/righting.md`, the B1 righting experiment: the engine's get-up, a
-throw over one side caught on his feet). Without it he lies still after a
-fall until someone rights him.
+(`docs/righting.md`: the engine's get-up, a throw over one side caught on
+his feet). Since 2026-12-04 the mind asks for it by itself once he has lain
+still on a side or his back for 2 s (`Mind::righting_step`: not while
+carried or held, in the first 10 s, during the self-measurement, while a
+laptop holds control; the battery judged per try), and B1 asks for it by
+hand. It is the mind's planned move on the one model; the board gains no
+righting reflex.
 
 Fall detection is disabled in CALIB and LIMP, under `IMU_FAULT`, while a
 stream with `FALL_OK` plays, and while another reflex holds the joints.
@@ -1776,7 +1780,7 @@ that it and the mind compute the same leg (within 0.15 degrees; measured
 themselves that disagree with the model, as named views (`[model.views]`),
 so the disagreement is visible in one place. The tricks' own view (its
 centre of mass 5 mm to the right) was deleted on 2026-11-22: the tricks, the
-rear-up, the moves between postures, the righting experiment and the state
+rear-up, the moves between postures, the get-up and the state
 estimate all read the model itself.
 
 | View | Used by | What disagrees |
@@ -1830,9 +1834,7 @@ generated into the mind (`kernel/mind/intent/gen_intent.py`):
   every band of `kilo.tricks.dynamics`, `mind/tests/test_engine_postures.py`),
   played by the trick player; or the body's own posture change from
   UNKNOWN (the mind does not know the joints to plan from); or,
-  from a fallen state, waiting for the body's fall reflex to lay him down
-  (`EVENT LYING`: the intent gives up, he needs a hand), or, with the
-  righting experiment (`KILO_RIGHTING`), the engine's get-up
+  from a side or his back, the engine's get-up
   (`engine/pop.h`: a throw over one side, the catch timed by the IMU,
   up to three different tries), a `FALL_OK` stream that takes the joints
   from the fall reflex (`RIGHTING` in `mind/kilo/intent/graph.py`).

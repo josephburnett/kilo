@@ -375,17 +375,20 @@ def posture(frm: str, to: str, tempo: float = 1.0, path: str | None = None):
     return t, info
 
 
-def rest(angles, servos: str = "eeprom", path: str | None = None, start_pitch: float | None = None) -> dict:
+def rest(angles, servos: str = "eeprom", path: str | None = None, start_pitch: float | None = None,
+         sets: dict | None = None) -> dict:
     """Where the engine's rest finder (kernel/mind/engine/rest.h) puts the body for joint ``angles``
     (eleven, the tricks' canonical order, degrees), with the servos ``asked`` (no pulse clamp),
     ``eeprom`` (Kilo's calibration) or ``reseated`` (the right hind shoulder re-seated): pitch (nose up
     +), roll (left side down +), margin, com_h, topples, telemetry (pitch, roll), contacts, and
     what the legs carry there (engine/rest.h leg_load): hind and front (grams on the pair's feet, each
     shoulder's and knee's servo in kg cm) and clear (the front paws above the floor). ``start_pitch``: start
-    pitched this far nose up instead of level."""
+    pitched this far nose up instead of level. ``sets``: the model changed for a study (engine-judge --set)."""
     args = [binary(path), "--rest", servos, *[str(float(a)) for a in angles]]
     if start_pitch is not None:
         args += ["--from", str(start_pitch)]
+    for k, v in (sets or {}).items():
+        args += ["--set", f"{k}={v}"]
     out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split()
     v = dict(zip(out[1:12:2], out[2:13:2]))
     i, h, f = out.index("contacts"), out.index("hind"), out.index("front")

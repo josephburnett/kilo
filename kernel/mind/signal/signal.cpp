@@ -11,7 +11,6 @@ const char* signal_name(Signal s) {
     case Signal::RefusedBattery: return "refused_battery";
     case Signal::Failed: return "failed";
     case Signal::GaveUp: return "gave_up";
-    case Signal::Saved: return "saved";
     case Signal::Flashing: return "flashing";
     case Signal::GuardRed: return "guard_red";
   }
@@ -27,7 +26,6 @@ const char* signal_sound(Signal s) {
     case Signal::Failed:
     case Signal::GuardRed: return "hiss";
     case Signal::GaveUp: return "meow";
-    case Signal::Saved:
     case Signal::Flashing: return nullptr;
   }
   return nullptr;
@@ -48,9 +46,7 @@ const char* look_name(const Look& l) {
   return "other";
 }
 
-uint64_t EyeLanguage::length(Signal s) {
-  if (s == Signal::Saved) return kSavedOnUs + kSavedOffUs;
-  if (s == Signal::RefusedBattery) return (uint64_t)kFlashes * (kPairPurpleUs + kPairOrangeUs + kPairOffUs);
+uint64_t EyeLanguage::length(Signal) {
   return (uint64_t)kFlashes * (kFlashOnUs + kFlashOffUs);
 }
 
@@ -75,15 +71,11 @@ void EyeLanguage::show(Signal s, uint64_t now) {
 }
 
 Look EyeLanguage::frame(Signal s, uint64_t t) {
-  if (s == Signal::Saved) return t < kSavedOnUs ? kWhite : kOff;
-  if (s == Signal::RefusedBattery) {
-    uint64_t in = t % (kPairPurpleUs + kPairOrangeUs + kPairOffUs);
-    return in < kPairPurpleUs ? kPurple : in < kPairPurpleUs + kPairOrangeUs ? kOrange : kOff;
-  }
   uint64_t in = t % (kFlashOnUs + kFlashOffUs);
   if (in >= kFlashOnUs) return kOff;
   switch (s) {
     case Signal::Refused: return kPurple;
+    case Signal::RefusedBattery: return kOrange;  // three quick flashes: no; orange: the battery
     case Signal::Failed:
     case Signal::GaveUp: return kRed;
     default: return kGreen;

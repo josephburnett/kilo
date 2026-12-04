@@ -61,7 +61,6 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   intent_.set_host(this);
   remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
   host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE and its hold's end: the same
-  intent_.set_righting(cfg.righting);
   remote_.set_righting(&righting_hook_);
   recorder_.set_metrics(&metrics_);
   host_.attach_metrics(*this);
@@ -112,20 +111,38 @@ bool Mind::body_limp() const {
 // The card stalls the loop: only with nothing moving, no run open or in its
 // post-roll, nothing that needs the loop (a flash, an update, the bridge),
 // and so for kCardQuietUs.
-bool Mind::safe_for_card(uint64_t now) {
-  constexpr uint64_t kCardQuietUs = 2000000;
+// The card saver's moment (record/saver.h): a card call stalls the loop (29-95 ms on the Pi), so only in a
+// quiet pass: nothing streams to the body or moves, for kCardQuietUs. A run's post-roll is quiet (only
+// recording); a key pressed during a save starts its move in the next pass (the save waits for quiet again).
+record::Saver::Moment Mind::card_moment(uint64_t now) {
+  constexpr uint64_t kCardQuietUs = 200000;
   constexpr uint64_t kCardHelloWaitUs = 3000000;  // as the boot flash check (flash/cardflash.h kHelloWaitUs)
   const BodyState& b = link_.state();
   // Not before the body's first HELLO (or 3 s without one): the card's first call mounts it,
   // which stalls the loop (1.5 s on the Pi), and the HELLO's answer was lost in that stall.
   bool booting = !b.has_hello && now - started_us_ < kCardHelloWaitUs;
-  bool moving = b.has_telemetry && (b.telemetry.mode == KILO_MODE_STREAM || b.telemetry.mode == KILO_MODE_FALLEN ||
-                                    b.telemetry.mode == KILO_MODE_CALIB || b.telemetry.mode == KILO_MODE_BOOT);
-  bool busy = booting || moving || walker_.active() || player_.busy() || remote_.busy() || measure_.active() ||
-              recorder_.recording() ||
-              host_.link_paused() || host_.flashing() || host_.updating() || behaviour_active();
-  if (busy) unsafe_at_us_ = now;
-  return !busy && now - unsafe_at_us_ >= kCardQuietUs;
+  bool body_moving = b.has_telemetry && (b.telemetry.mode == KILO_MODE_STREAM || b.telemetry.mode == KILO_MODE_FALLEN ||
+                                         b.telemetry.mode == KILO_MODE_CALIB || b.telemetry.mode == KILO_MODE_BOOT);
+  bool streams = walker_.active() || player_.busy() || measure_.active() || intent_.moving() || recorder_.in_run();
+  const char* busy = booting                ? "waiting for the body's HELLO"
+                     : walker_.active()     ? "a walk"
+                     : player_.busy()       ? "a trick or move"
+                     : intent_.moving()     ? "a posture move"
+                     : measure_.active()    ? "the self-measurement"
+                     : recorder_.in_run()   ? "a run"
+                     : body_moving          ? "the body moving by itself (stream, fallen, calibration or boot)"
+                     : remote_.busy()       ? "a remote key's action"
+                     : host_.link_paused()  ? "the raw bridge or the flasher has the link"
+                     : host_.flashing()     ? "a body flash"
+                     : host_.updating()     ? "a kernel update"
+                                            : nullptr;
+  if (busy != nullptr) unsafe_at_us_ = now;
+  record::Saver::Moment m;
+  m.safe = busy == nullptr && now - unsafe_at_us_ >= kCardQuietUs;
+  m.moving = streams;
+  m.limp = body_limp();
+  m.busy = busy != nullptr ? busy : "settling after a move";
+  return m;
 }
 
 void Mind::start() {
@@ -144,9 +161,10 @@ void Mind::start() {
   if (cfg_.remote) logf(log_, LogLevel::Info, "IR remote on");
   logf(log_, LogLevel::Info,
        "state estimate on; stand, sit and rest are the engine's moves from the model (docs/intent.md)");
-  logf(log_, LogLevel::Info, "righting experiment %s (docs/righting.md)",
-       cfg_.righting ? "ON: B1 rights him from a side or his back"
-                     : "off: after a fall he lies still (KILO_RIGHTING=1 turns it on)");
+  logf(log_, LogLevel::Info,
+       "righting: lying still on a side or his back for %u s he gets up by himself (the engine's get-up, "
+       "%d tries, then limp); B1 asks for it too (docs/righting.md)",
+       (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
        "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d; "
        "docs/distance-guard.md)",
@@ -254,11 +272,15 @@ void Mind::poll() {
   battery_step();
   head_for_walk();
   posture_moves();
+  righting_step();
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);
-  card_safe_ = safe_for_card(clock_.now_us());
-  if (saver_ != nullptr) saver_->poll(card_safe_, body_limp());
+  {
+    record::Saver::Moment cm = card_moment(clock_.now_us());
+    card_safe_ = cm.safe;
+    if (saver_ != nullptr) saver_->poll(cm);
+  }
   lap("the card saver");
   power::Activity act;  // after the saver: a save it was asked for has started by now
   act.busy = walker_.active() || player_.busy() || remote_.busy() || measure_.active() || behaviour_active() ||
@@ -408,12 +430,9 @@ void Mind::signal_events() {
   if (righting_on_ && !intent_.active()) {
     righting_on_ = false;
     if (intent_.reached()) signal(signals::Signal::Done, "righting done");
-    else if (!gave_up_said_ && intent_.counters().cancelled == righting_cancels_)
-      signal(signals::Signal::Failed, "righting failed");  // (a key that stopped it: nothing; gave up: GaveUp)
-  }
-  if (saver_ != nullptr && saver_->run_saves() != run_saves_seen_) {
-    run_saves_seen_ = saver_->run_saves();
-    signal(signals::Signal::Saved, "run saved");
+    else if (!gave_up_said_ && !righting_battery_ && intent_.counters().cancelled == righting_cancels_)
+      signal(signals::Signal::Failed, "righting failed");  // (a key that stopped it: nothing; gave up: GaveUp;
+                                                           // the battery: RefusedBattery, said already)
   }
 }
 
@@ -501,24 +520,113 @@ void Mind::intent_gave_up_down() {
   signal(signals::Signal::GaveUp, "righting gave up");
 }
 
-// ---- the righting experiment (docs/righting.md) --------------------------------------------
+// ---- righting (docs/righting.md) ------------------------------------------------------------
 
 // The body has no get-up of its own (protocol 3): after a fall its reflex holds him, lays him down and
-// lets go; a righting move is a FALL_OK stream, which takes the joints from the reflex.
-const char* Mind::RightingHookImpl::start() {
-  Mind& m = m_;
-  if (!m.cfg_.righting) return "the righting experiment is not built in (KILO_RIGHTING=1, docs/righting.md)";
-  intent::State st = m.estimator_.state();
+// lets go; a righting move is a FALL_OK stream, which takes the joints from the reflex. The mind's own
+// planned move on the one model: the intent "be standing" from a side or his back (intent/intent.h Right),
+// asked by B1 or by righting_step().
+const char* Mind::right_him(const char* who) {
+  intent::State st = estimator_.state();
   if (st != intent::State::OnLeftSide && st != intent::State::OnRightSide && st != intent::State::OnBack) {
-    format(why_, sizeof why_, "he is %s: B1 rights him only from a side or his back", intent::state_name(st));
-    return why_;
+    format(right_why_, sizeof right_why_, "he is %s: the get-up is only from a side or his back",
+           intent::state_name(st));
+    return right_why_;
   }
   const char* why = nullptr;
-  if (!m.intent_.be(intent::State::Standing, -1, "remote B1", &why)) return why != nullptr ? why : "refused";
-  m.righting_on_ = true;  // the eyes: busy until it ends, then done or failed (signal_events)
-  m.gave_up_said_ = false;
-  m.righting_cancels_ = m.intent_.counters().cancelled;
+  if (!intent_.be(intent::State::Standing, -1, who, &why)) return why != nullptr ? why : "refused";
+  righting_on_ = true;  // the eyes: busy until it ends, then done or failed (signal_events)
+  gave_up_said_ = false;
+  righting_battery_ = false;
+  righting_cancels_ = intent_.counters().cancelled;
+  lie_spent_ = true;  // this lying spell's get-up is asked for: not again by itself until he is up
   return nullptr;
+}
+
+const char* Mind::RightingHookImpl::start() { return m_.right_him("remote B1"); }
+
+// The battery for one get-up try, as for every move a key starts (power/battery.h move_min_mv, the
+// battery at rest): refused, the eyes' orange flashes and a log line with the numbers.
+bool Mind::battery_allows(const char* move, double load_kgcm, char* why, uint32_t n) {
+  const BodyState& b = link_.state();
+  if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power
+  uint16_t mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
+  uint16_t rested = 0;
+  bool at_rest = sleep_.rested_mv(&rested);
+  if (at_rest) mv = rested;
+  uint16_t need = power::move_min_mv(load_kgcm);
+  if (b.has_telemetry && mv >= need) return true;
+  int l = planner::round_i((planner::real)load_kgcm * 100);
+  format(why, n, "battery %u mV%s (needs %u for %d.%02d kg cm)", (unsigned)mv, at_rest ? " at rest" : "",
+         (unsigned)need, l / 100, l % 100);
+  recorder_.trick_refused(move, why);
+  metrics_.refusals.add("battery");
+  righting_battery_ = true;
+  signal(signals::Signal::RefusedBattery, "get-up refused: battery");
+  return false;
+}
+
+// Automatic righting, once a pass: lying on a side or his back, settled, as still as on a floor for
+// kAutoRightStillUs, he gets up by himself with the same move as B1. Not: in the first kAutoRightBootUs, with
+// the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
+// laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
+// refused for the battery, stopped by a key) until he is up again. The battery is judged per try (the
+// intent asks battery_allows). Why it waits is logged once a spell and on each change.
+void Mind::righting_step() {
+  uint64_t now = clock_.now_us();
+  const intent::Estimate& e = estimator_.estimate();
+  bool down = e.state == intent::State::OnLeftSide || e.state == intent::State::OnRightSide ||
+              e.state == intent::State::OnBack;
+  if (!down) {
+    if (!intent::fallen(e.state) && e.state != intent::State::Moving && e.state != intent::State::Unknown) {
+      lie_spent_ = false;  // up again: the next fall's get-up is his own again
+      lie_held_ = nullptr;
+    }
+    lie_still_since_ = 0;
+    return;
+  }
+  // stillness as on a floor: every rate small and the attitude steady, every TELEMETRY
+  const BodyState& b = link_.state();
+  if (b.has_telemetry && b.telemetry_count != lie_tel_) {
+    lie_tel_ = b.telemetry_count;
+    const kilo_telemetry_t& t = b.telemetry;
+    auto small = [](int16_t v, int16_t lim) { return v < lim && v > -lim; };
+    bool still = small(t.rate_pitch, kAutoRightRateA16) && small(t.rate_roll, kAutoRightRateA16) &&
+                 small(t.rate_yaw, kAutoRightRateA16);
+    if (still && lie_still_since_ != 0)
+      still = small((int16_t)(t.pitch - lie_pitch_), kAutoRightDriftA16) &&
+              small((int16_t)(t.roll - lie_roll_), kAutoRightDriftA16);
+    if (!still) lie_still_since_ = 0;
+    else if (lie_still_since_ == 0) {
+      lie_still_since_ = now;
+      lie_pitch_ = t.pitch;
+      lie_roll_ = t.roll;
+    }
+  }
+  const char* held = lie_spent_                               ? "this spell's get-up is over: B1 asks again"
+                     : now - started_us_ < kAutoRightBootUs   ? "just after the start"
+                     : e.confidence < kAutoRightConfidence    ? "the state estimate is not sure"
+                     : measure_.active() || remote_.measure_pending() ? "the self-measurement"
+                     : host_controls()                        ? "a laptop holds control"
+                     : intent_.active() || player_.busy() || walker_.active() ? "another move"
+                     : lie_still_since_ == 0 || !estimator_.settled() ? "not lying still (carried or held?)"
+                     : now - lie_still_since_ < kAutoRightStillUs ? "lying still, not long enough yet"
+                                                                  : nullptr;
+  if (held != nullptr) {
+    bool quiet = held == lie_held_ || str_starts(held, "lying still");
+    if (!quiet) logf(log_, LogLevel::Info, "righting: he is %s, not by himself yet: %s", intent::state_name(e.state), held);
+    lie_held_ = held;
+    return;
+  }
+  logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
+       intent::state_name(e.state), (unsigned)((now - lie_still_since_) / 1000u));
+  const char* why = right_him("automatic");
+  if (why != nullptr) {
+    logf(log_, LogLevel::Warn, "righting: the automatic get-up did not start: %s", why);
+    lie_spent_ = true;
+    return;
+  }
+  auto_rightings_++;
 }
 
 // A posture by name (mind.h): stand, sit and rest (and balance: stand with the board's balance on) are
@@ -582,7 +690,6 @@ void Mind::on_event(const kilo_event_t& e) {
   measure_.on_event(e);
   host_.on_body_event(e);
   player_.on_event(e);
-  intent_.on_event(e);
   // the state estimate's prior when no posture goal is latched (intent_cmd())
   if (e.code == KILO_EVENT_FELL) {
     prior_ = intent::Cmd::None;
@@ -668,8 +775,8 @@ void Mind::ir_key(const kilo_event_t& e) {
   metrics_.keys_acted++;
   guard_.key_took_over();  // a key the guard lets through overrides what it was doing (it keeps holding)
   recorder_.key(text);  // into a trick or walk run: which key stopped it
-  if (intent_.active() && intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
-    intent_.cancel("a key was pressed while righting");  // any other key stops the experiment
+  if (intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
+    intent_.cancel("a key was pressed while righting");  // any other key stops it (and he stays down: B1 again)
   remote_.perform(*key, arg);
   // the remote ignored it by design (frozen, the runner active, a steer at its end ...): counted as ignored
   const char* last = remote_.last();
@@ -725,6 +832,8 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       named(out, n, &len, m.off_balance);
       len += format(out + len, n - len, " | model_refused=%u", (unsigned)m.model_refused.total());
       named(out, n, &len, m.model_refused);
+      len += format(out + len, n - len, " | overload=%u", (unsigned)m.overload.total());
+      named(out, n, &len, m.overload);
       len += format(out + len, n - len, " | adapted=%u", (unsigned)m.adapted.total());
       named(out, n, &len, m.adapted);
       len += format(out + len, n - len, " |");
@@ -766,17 +875,17 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       kilo_host_rec_status_t st;
       mem_zero(&st, sizeof st);
       saver_->fill_status(st);
-      static const char* const kState[] = {"none", "off", "idle", "saving", "backoff", "failed"};
+      static const char* const kState[] = {"none", "off", "idle", "saving", "backoff", "behind"};
       char slowest[40];  // the slowest card call's name, one token
       uint32_t k = 0;
       for (const char* c = saver_->write_max_what(); *c != 0 && k + 1 < sizeof slowest; c++) slowest[k++] = *c == ' ' ? '_' : *c;
       slowest[k] = 0;
       format(out, n, "card: state=%s save_on=%u boot=%u saved_seq=%u unsaved=%u bytes=%u files=%u writes=%u "
-                     "write_max_us=%u write_max_what=%s slow=%u errors=%u",
+                     "write_max_us=%u write_max_what=%s slow=%u errors=%u troubles=%u unsaved_max_s=%u",
              st.card_state < 6 ? kState[st.card_state] : "?", (unsigned)st.save_on, (unsigned)saver_->boot(),
              (unsigned)st.saved_seq, (unsigned)st.unsaved_bytes, (unsigned)st.card_bytes, (unsigned)st.card_files,
              (unsigned)st.writes, (unsigned)st.write_max_us, k != 0 ? slowest : "-", (unsigned)st.slow_writes,
-             (unsigned)st.card_errors);
+             (unsigned)st.card_errors, (unsigned)saver_->troubles(), (unsigned)saver_->behind_max_s());
       return;
     }
     case 9:
@@ -800,11 +909,11 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       } else if (i == 13 + power::Sleep::kMetricLines) {
         const intent::Intent::Counters& c = intent_.counters();
         format(out, n,
-               "intents: asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u reflex_waits=%u "
-               "failed_steps=%u",
+               "intents: asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u failed_steps=%u "
+               "get_ups=%u automatic=%u left_limp=%u battery_refused=%u",
                (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
-               (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.reflex_waits,
-               (unsigned)c.failed_steps);
+               (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.failed_steps,
+               (unsigned)c.rightings, (unsigned)auto_rightings_, (unsigned)c.left_limp, (unsigned)c.battery_refused);
       }
       return;
   }

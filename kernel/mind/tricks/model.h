@@ -38,6 +38,9 @@ constexpr uint8_t kFrameTailTrim = 0x08;  // the player trims the tail with the 
 // Trick flags.
 constexpr uint8_t kTrickBalance = 0x01;
 constexpr uint8_t kTrickFallOk = 0x02;  // played while the fall reflex holds him: the get-up (righting)
+constexpr uint8_t kTrickLoadWarn = 0x04;  // a servo past [model.servo] hold_kgcm for longer than hold_over_s: a
+                                          // warning, not a refusal (the original's tricks, engine/skill.h: the owner
+                                          // wants their data, 2026-12-04)
 
 // Wire order of the 11 driven joints as legacy slots (model.py CANONICAL).
 extern const uint8_t kCanonical[KILO_JOINT_COUNT];

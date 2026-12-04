@@ -14,22 +14,18 @@ SITTING and RESTING. An EDGE is one step:
   POSTURE      the body's own posture change (SET_POSTURE): every joint
                straight to the posture's angle. From UNKNOWN (settled,
                upright enough, but in no pose the model knows);
-  WAIT_REFLEX  from a fallen state: wait for the body's fall reflex (it lays
-               him down, EVENT LYING: given up, he needs a hand; the body has
-               no get-up of its own) or for a hand to right him. What the mind
-               does unless it is built with the righting experiment;
-  RIGHT        from a side or his back, with the righting experiment
-               (KILO_RIGHTING=1, docs/righting.md): the get-up the movement
-               engine makes from the model for each try (the pop,
+  RIGHT        from a side or his back (docs/righting.md): the get-up the
+               movement engine makes from the model for each try (the pop,
                kernel/mind/engine/pop.h: a throw over one side, caught on his
-               feet), played by the trick player as a FALL_OK trick.
+               feet), played by the trick player as a FALL_OK trick. Nose or
+               tail down (ON_END): no step (the intent gives up).
 
-``next_edge(state, goal, righting=...)`` is the first edge of the shortest
-chain (fewest edges; ENGINE before POSTURE among equals; the table's order
-after that), without the RIGHT edges or, with ``righting``, without the
-WAIT_REFLEX ones. kernel/mind/intent/gen_intent.py writes the edges and both
-next-step tables into the mind (intent.gen.cpp), so the C++ only looks them
-up.
+``next_edge(state, goal)`` is the first edge of the shortest chain (fewest
+edges; ENGINE before POSTURE among equals; the table's order after that).
+kernel/mind/intent/gen_intent.py writes the edges and the next-step table
+into the mind (intent.gen.cpp), so the C++ only looks them up. (Until
+2026-12-04 a build without the righting experiment had a WAIT_REFLEX edge
+instead: wait for a hand. The get-up is standard now.)
 """
 
 from __future__ import annotations
@@ -49,8 +45,7 @@ class Kind(IntEnum):
     NONE = 0
     ENGINE = 1
     POSTURE = 2
-    WAIT_REFLEX = 3
-    RIGHT = 4
+    RIGHT = 4               # (3 was WAIT_REFLEX, gone 2026-12-04)
 
 
 @dataclass(frozen=True)
@@ -62,9 +57,7 @@ class Edge:
     posture: int = 0        # POSTURE: the SET_POSTURE code
 
 
-# Without the righting experiment a fallen state waits for the body's fall reflex, which ends standing.
-REFLEX = (Kind.WAIT_REFLEX, "", State.STANDING)
-# With it: from a side or his back, the get-up the engine makes from the model each try (the pop,
+# From a side or his back, the get-up the engine makes from the model each try (the pop,
 # kernel/mind/engine/pop.h: a throw over one side, caught on his feet), meaning to leave him standing;
 # which side and how hard is the engine's choice per try. Nose or tail down: nothing (the intent gives up).
 RIGHTING = ((State.ON_RIGHT_SIDE, "pop", State.STANDING),
@@ -74,8 +67,6 @@ RIGHTING = ((State.ON_RIGHT_SIDE, "pop", State.STANDING),
 
 def edges() -> list[Edge]:
     out = [Edge(a, b, Kind.ENGINE) for a in GOALS for b in GOALS if a != b]
-    for s in E.FALLEN:
-        out.append(Edge(s, REFLEX[2], REFLEX[0], move=REFLEX[1]))
     for s, name, to in RIGHTING:
         out.append(Edge(s, to, Kind.RIGHT, move=name))
     for b in GOALS:
@@ -83,15 +74,14 @@ def edges() -> list[Edge]:
     return out
 
 
-def next_edge(state: State, goal: State, es: list[Edge] | None = None, righting: bool = False) -> int:
+def next_edge(state: State, goal: State, es: list[Edge] | None = None) -> int:
     """The index (in edges()) of the first step from ``state`` to ``goal``; -1: none (already
-    there, MOVING, or no way). ``righting``: the RIGHT edges instead of the WAIT_REFLEX ones."""
+    there, MOVING, or no way)."""
     es = es if es is not None else edges()
     if state == goal or state == State.MOVING:
         return -1
-    skip = Kind.WAIT_REFLEX if righting else Kind.RIGHT
-    # breadth first over the edges, each state's edges in (ENGINE, POSTURE, WAIT_REFLEX, RIGHT), then table order
-    order = sorted((i for i in range(len(es)) if es[i].kind != skip), key=lambda i: (int(es[i].kind), i))
+    # breadth first over the edges, each state's edges in (ENGINE, POSTURE, RIGHT), then table order
+    order = sorted(range(len(es)), key=lambda i: (int(es[i].kind), i))
     first = {state: -1}
     queue = [state]
     while queue:
@@ -107,10 +97,10 @@ def next_edge(state: State, goal: State, es: list[Edge] | None = None, righting:
     return -1
 
 
-def next_table(es: list[Edge] | None = None, righting: bool = False) -> list[list[int]]:
+def next_table(es: list[Edge] | None = None) -> list[list[int]]:
     """next_edge for every state (rows, E.State order) and goal (columns, GOALS order)."""
     es = es if es is not None else edges()
-    return [[next_edge(s, g, es, righting) for g in GOALS] for s in State]
+    return [[next_edge(s, g, es) for g in GOALS] for s in State]
 
 
 def posture_name(code: int) -> str:
@@ -123,15 +113,12 @@ def describe(es: list[Edge] | None = None) -> str:
     for i, e in enumerate(es):
         what = {Kind.ENGINE: "the engine's move (made from the model when asked)",
                 Kind.POSTURE: f"the body's own change to {posture_name(e.posture)}",
-                Kind.WAIT_REFLEX: "wait for the body's fall reflex",
-                Kind.RIGHT: f"the engine's get-up ({e.move}; the experiment)"}[e.kind]
+                Kind.RIGHT: f"the engine's get-up ({e.move})"}[e.kind]
         out.append(f"{i:2d} {e.src.name:14s} -> {e.dst.name:13s} {what}")
-    for righting in (False, True):
-        t = next_table(es, righting)
-        out.append(f"first step{' with the righting experiment' if righting else ''}, by state and goal ("
-                   + ", ".join(g.name for g in GOALS) + "):")
-        for s in State:
-            out.append(f"   {s.name:14s} " + " ".join(f"{v:3d}" for v in t[int(s)]))
+    t = next_table(es)
+    out.append("first step, by state and goal (" + ", ".join(g.name for g in GOALS) + "):")
+    for s in State:
+        out.append(f"   {s.name:14s} " + " ".join(f"{v:3d}" for v in t[int(s)]))
     return "\n".join(out)
 
 

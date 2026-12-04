@@ -363,9 +363,10 @@ def _release(hl: HostLink) -> None:
 
 # ---- kilo record ------------------------------------------------------------------------
 
-CARD_STATE_HELP = {"NONE": "no SD card", "OFF": "saving is off (kilo record save on)", "IDLE": "on, up to date or "
-                   "waiting for Kilo to be still", "SAVING": "writing", "BACKOFF": "a write was slow: waiting",
-                   "FAILED": "the card refused: saving stopped (kilo record save on to retry)"}
+CARD_STATE_HELP = {"NONE": "no SD card", "OFF": "saving is off (kilo record save on)", "IDLE": "on, saved once a "
+                   "second while Kilo is not moving", "SAVING": "writing", "BACKOFF": "a card call failed: trying "
+                   "again shortly", "BEHIND": "nothing saved for 30 s or more with data waiting (the log says why; "
+                   "the card: line's troubles= counts them); it keeps trying"}
 
 
 def recorder_line(rs: Any) -> str:

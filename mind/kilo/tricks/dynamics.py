@@ -137,8 +137,8 @@ class Params:
     czp: tuple = DESIGN_CZP      # the servo zeros: the pulse clamp (stance.KILO_CZP: before the re-seat)
     tail_len: float = BODY.tail.len_mm
     tail_droop_deg: float = BODY.tail.droop_deg
-    tail_sign: float = BODY.tail.sign  # +1: a positive tail angle swings the tip LEFT. NOT KNOWN
-    belly_z: float = BODY.outline.belly_z_mm  # the frame's underside at its rear corner (an ESTIMATE)
+    tail_sign: float = BODY.tail.sign  # +1: a positive tail angle swings the tip LEFT. NOT KNOWN (owner: -1)
+    haunch_z: float = BODY.outline.haunch_z_mm  # the frame's underside at its rear corner (FITTED: boots 22, 25)
     offsets: tuple = ()          # (joint, deg): the joint really sits this far off what it is sent
     # each servo's own performance (the body model's [model.correction] servo_*): (joint, value) for the
     # servos that differ from the others; empty = all alike, the model as it was
@@ -160,7 +160,7 @@ class Params:
         servo zeros as re-seated."""
         d = dict(com_dx=body.com_dx_mm, com_dy=body.com_dy_mm, com_dz=body.com_dz_mm, sag=body.sag_deg_per_kg_cm,
                  lag_ms=body.servo_lag_ms, tau_ms=body.servo_tau_ms, czp=body.czp_reseated,
-                 tail_len=body.tail.len_mm, tail_droop_deg=body.tail.droop_deg, belly_z=body.outline.belly_z_mm,
+                 tail_len=body.tail.len_mm, tail_droop_deg=body.tail.droop_deg, haunch_z=body.outline.haunch_z_mm,
                  imu_pitch=-body.imu_pitch_deg, imu_roll=body.imu_roll_deg,
                  lag_d=_per_joint(body.servo_lag_d_ms, 0.0), tau_d=_per_joint(body.servo_tau_d_ms, 0.0),
                  give=_per_joint(body.servo_give, 1.0))
@@ -172,7 +172,7 @@ class Params:
 
     def g3(self) -> T.Geometry3:
         g = S.Geometry(com_dx=self.com_dx, com_dz=self.com_dz, tail_len=self.tail_len,
-                       tail_droop_deg=self.tail_droop_deg, belly_z=self.belly_z,
+                       tail_droop_deg=self.tail_droop_deg, haunch_z=self.haunch_z,
                        tail_sign=self.tail_sign)
         return T.Geometry3(g=g, czp=self.czp, com_dy=self.com_dy, imu_pitch=self.imu_pitch)
 
@@ -194,7 +194,7 @@ def bands(p: Params | None = None) -> list[tuple[str, Params]]:
     out.append(("mu=0.3", p.with_(mu=0.3)))
     out.append(("mu=1.0", p.with_(mu=1.0)))
     out.append(("slow servos 70+100ms", p.with_(lag_ms=70.0, tau_ms=100.0)))
-    out.append(("rear corner 10 mm higher", p.with_(belly_z=p.belly_z + 10.0)))
+    out.append(("rear corner 10 mm higher", p.with_(haunch_z=p.haunch_z + 10.0)))
     # the gather fixes only a mix of the two: the ends of that line
     out.append(("stiffer, further back", p.with_(sag=p.sag - 1.0, com_dx=p.com_dx - 3.0)))
     out.append(("softer, further forward", p.with_(sag=p.sag + 1.0, com_dx=p.com_dx + 3.0)))

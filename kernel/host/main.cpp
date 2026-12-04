@@ -151,8 +151,6 @@ int usage() {
           "  --record-save  save it to --card DIR/kilorec at safe moments from the start (else REC_SAVE)\n"
           "  --rear-up      the remote's A1 plays the rear-up (engine/rear.h; off: A1 does nothing;\n"
           "                 KILO_REAR_UP=1 on the Pi)\n"
-          "  --righting     the righting experiment: B1 rights him from a side or his back\n"
-          "                 (docs/righting.md; KILO_RIGHTING on the Pi)\n"
           "  --authorized-keys FILE  the laptops' public keys --listen accepts (default %s)\n"
           "  --card DIR  take kernel updates (kilo update --host) into DIR as if it were the SD card, and\n"
           "              flash DIR/body.bin at start if the body runs another build (DIR/body-result.txt)\n"
@@ -217,8 +215,6 @@ int main(int argc, char** argv) {
       cfg.remote = true;
     } else if (strcmp(argv[i], "--behaviour") == 0) {
       cfg.behaviour = true;
-    } else if (strcmp(argv[i], "--righting") == 0) {
-      cfg.righting = true;
     } else if (strcmp(argv[i], "--rear-up") == 0) {
       cfg.rear_up_key = 1;
     } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {

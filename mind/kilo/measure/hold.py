@@ -26,9 +26,15 @@ onto his rear; mind/tests/fixtures/rear_up_2026_12_02_b22.json): a roll is a mat
 which side touches first, which the rest finder cannot follow, so ``boot22`` replays the frames as they
 were played on the trick dynamics (kilo.tricks.dynamics) and scores the nose up and the roll from the
 crouch's end to the landing (B22_WINDOW). ``B22_TAIL_LEFT`` is the change that reproduces the roll: the
-tail's tip on his LEFT at servo -60 ([model.tail] sign -1) and the frame's rear corners 24 mm higher than
-[model.outline] has them (belly_z 0), so that he rocks back past the model's haunches onto the tail tip.
-Both are inferred from these two plays, not measured: they are not in the body model.
+tail's tip on his LEFT at servo -60 ([model.tail] sign -1, which the owner reported on 2026-12-04: sitting,
+the tip lies on his left; the model still has +1); with the rear corners as the model had them before boot
+25 (``OLD_HAUNCH``, 24 mm lower) he does not rock back far enough to reach it.
+
+Boot 25 (the rear-up of 2026-12-02 evening, three plays; mind/tests/fixtures/rear_up_2026_12_04_b25.json):
+every play rocked back in "tall" to +43..45 and sat at +42..43 (the model of then: +30.3), and the third sat
+still at the top at +59.6 (the model: +52.1). ``boot25`` replays them on the trick dynamics, ``b25_static``
+puts "tall"'s and the top's poses down with the rest finder. Both put the rear corners 24 mm higher than
+the battery's underside ([model.outline] haunch_z_mm 0, since 2026-12-04), the same 24 mm boot 22 needed.
 
     python -m kilo.measure.hold            the scores, the fit, the old and new rear-up's loads, boot 22
 """
@@ -55,7 +61,11 @@ NEAR_MM = 20.0    # front paws or knees this near the floor count as carrying (s
 B20_STOP_S = 4.92  # boot 20's guard stopped each play here (docs/rear-up-trick-results.md)
 B22 = FIXTURES / "rear_up_2026_12_02_b22.json"
 B22_WINDOW = (1.6, 3.1)  # s: from the end of the crouch to the landing's sit
-B22_TAIL_LEFT = {"tail_sign": -1.0, "belly_z": 0.0}
+B22_TAIL_LEFT = {"tail_sign": -1.0}
+OLD_HAUNCH = {"haunch_z": -24.0}  # [model.outline] before boot 25: the rear corners at the battery's underside
+B25 = FIXTURES / "rear_up_2026_12_04_b25.json"
+B25_WINDOW = (1.6, 2.95)  # s: from the end of the crouch to the end of "up"'s move (before any stop's way down)
+B25_TALL_S, B25_UP_S = 2.48, 2.92  # "tall"'s hold's end; "up" settled
 
 
 @dataclass
@@ -248,6 +258,50 @@ def boot22(**params) -> dict:
             "tall": float(np.interp(2.26, pr.t, pr.nose_up)), "rec_tall": float(np.mean(rec_tall))}
 
 
+def b25_frames() -> tuple[list, dict]:
+    fx = json.loads(B25.read_text())
+    return fx["frames"], fx
+
+
+def boot25(**params) -> dict:
+    """Boot 25's three plays replayed on the trick dynamics with ``params`` changed from the body model: the
+    nose up rms against TELEMETRY over B25_WINDOW (the three together), and the nose up at the end of "tall"
+    and once "up" settled (the model's; the plays' each)."""
+    import dataclasses
+
+    from kilo.tricks import dynamics as D
+    from kilo.tricks.model import Keyframe, Trick
+
+    frames, fx = b25_frames()
+    kfs = []
+    for f in frames[:4]:  # look .. up (every play was stopped in or after "up")
+        a: list = [None] * 16
+        for k, j in enumerate(CANONICAL):
+            a[j] = f["angles"][k]
+        kfs.append(Keyframe(tuple(a), dur=f["dur"], hold=f["hold"]))
+    pr = D.simulate(Trick("rear_up_b25", tuple(kfs)), dataclasses.replace(D.NOMINAL, **params),
+                    t_end=B25_WINDOW[1] + 0.2)
+    dn, rec_tall, rec_up = [], [], []
+    for p in fx["plays"]:
+        a = np.array(p["t_nose_up_roll_rate"])
+        w = (a[:, 0] >= B25_WINDOW[0]) & (a[:, 0] <= B25_WINDOW[1])
+        dn.append(np.interp(a[w, 0], pr.t, pr.nose_up) - a[w, 1])
+        rec_tall.append(float(np.interp(B25_TALL_S, a[:, 0], a[:, 1])))
+        rec_up.append(float(np.interp(B25_UP_S, a[:, 0], a[:, 1])))
+    return {"nose_rms": float(np.sqrt(np.mean(np.concatenate(dn) ** 2))),
+            "tall": float(np.interp(B25_TALL_S, pr.t, pr.nose_up)), "rec_tall": rec_tall,
+            "up": float(np.interp(B25_UP_S, pr.t, pr.nose_up)), "rec_up": rec_up}
+
+
+def b25_static(sets: dict | None = None) -> dict:
+    """Boot 25's "tall" and top poses put down by the engine's rest finder (TELEMETRY nose up): "tall" from
+    the crouch's pitch, the top from 40."""
+    frames, _ = b25_frames()
+    by = {f["name"]: f["angles"] for f in frames}
+    return {"tall": -E.rest(by["tall"], "reseated", start_pitch=18.0, sets=sets)["telemetry"][0],
+            "up": -E.rest(by["up"], "reseated", start_pitch=40.0, sets=sets)["telemetry"][0]}
+
+
 def main() -> None:
     m = BodyModel()
     before = score(None, m)
@@ -267,12 +321,20 @@ def main() -> None:
         print(f"the rear-up now: at most {info['load_peak']:.2f} kg cm (in {info['top']['at']}), "
               f"{info['over_up']:.2f} s past {m.hold_kgcm} up and {info['over_down']:.2f} down")
     b = {}
-    for name, params in (("the body model", {}), ("the tail on his left, the rear corners 24 mm higher", B22_TAIL_LEFT)):
+    for name, params in (("the model before boot 25 (rear corners 24 mm lower)", OLD_HAUNCH), ("the body model", {}),
+                         ("the body model, the tail on his left", B22_TAIL_LEFT)):
         b = boot22(**params)
         print(f"boot 22 on the trick dynamics, {name}: nose up rms {b['nose_rms']:.2f} deg, roll rms "
               f"{b['roll_rms']:.2f}; the least roll {b['roll_min']:+.1f}, nose up at the end of tall {b['tall']:+.1f}")
     print(f"  recorded: the least roll {b['rec_roll_min'][0]:+.1f} and {b['rec_roll_min'][1]:+.1f}, "
           f"nose up at the end of tall {b['rec_tall']:+.1f}")
+    for name, params, sets in (("the model before boot 25", OLD_HAUNCH, {"haunch_z": -24}), ("the body model", {}, None)):
+        b = boot25(**params)
+        s = b25_static(sets)
+        print(f"boot 25, {name}: the dynamics' nose up rms {b['nose_rms']:.2f} deg, tall {b['tall']:+.1f}, up "
+              f"{b['up']:+.1f}; the rest finder: tall {s['tall']:+.1f}, up {s['up']:+.1f}")
+    print(f"  recorded: tall {', '.join(f'{x:+.1f}' for x in b['rec_tall'])}; up "
+          f"{', '.join(f'{x:+.1f}' for x in b['rec_up'])} (the third sat still at +59.6 from 2.9 s to 3.9 s)")
 
 
 if __name__ == "__main__":

@@ -96,12 +96,13 @@ class Geometry:
     tail_len: float = _TAIL.len_mm        # pivot to the tip, straight line
     tail_droop_deg: float = _TAIL.droop_deg  # at servo 0 the tail points this far below straight back
     tail_axis_deg: float = _TAIL.axis_deg   # the servo's axis: tipped 40 deg back from vertical, 50 up from straight back
-    tail_sign: float = _TAIL.sign        # +1: a positive servo angle swings the tip LEFT (+y). NOT KNOWN
+    tail_sign: float = _TAIL.sign        # +1: a positive servo angle swings the tip LEFT (+y). NOT KNOWN (owner's report: -1)
     tail_g: float = _TAIL.g           # the moving part (taken out of the frame's lump): ESTIMATE
     tail_com_frac: float = _TAIL.com_frac
     # ---- the outline: ESTIMATES (docs/rear-up-trick.md T3, T4) ----
     rear_x: float = _OUT.rear_x_mm         # the back end of the frame
-    belly_z: float = _OUT.belly_z_mm        # the underside (battery pack)
+    belly_z: float = _OUT.belly_z_mm        # the underside (battery pack), under the front axles
+    haunch_z: float = _OUT.haunch_z_mm      # its rear corners, the haunches (FITTED to boots 22 and 25)
     back_z: float = _OUT.back_z_mm          # the top of the frame at the rear (the tail servo, its axis 24 mm up)
     pi_rear_x: float = _OUT.pi_rear_x_mm      # the Pi's rear edge (board, connectors)
     pi_top_z: float = _OUT.pi_top_z_mm        # the Pi's highest point (header pins, USB/Ethernet)
@@ -115,7 +116,7 @@ class Geometry:
         t, o = body.tail, body.outline
         d = dict(body=body, com_dx=body.com_dx_mm, com_dz=body.com_dz_mm, tail_pivot_x=t.pivot_x_mm, tail_pivot_z=t.pivot_z_mm, tail_len=t.len_mm,
                  tail_droop_deg=t.droop_deg, tail_axis_deg=t.axis_deg, tail_sign=t.sign, tail_g=t.g,
-                 tail_com_frac=t.com_frac, rear_x=o.rear_x_mm, belly_z=o.belly_z_mm, back_z=o.back_z_mm,
+                 tail_com_frac=t.com_frac, rear_x=o.rear_x_mm, belly_z=o.belly_z_mm, haunch_z=o.haunch_z_mm, back_z=o.back_z_mm,
                  pi_rear_x=o.pi_rear_x_mm, pi_top_z=o.pi_top_z_mm, nose_x=o.nose_x_mm, nose_z=o.nose_z_mm)
         d.update(kw)
         return cls(**d)
@@ -302,7 +303,7 @@ def outline(g: Geometry, p: Pose) -> list[tuple[str, float, float]]:
         pts.append((FRONT_KNEE if front else HIND_KNEE, kx, kz))
     tx, tz = tail_tip(g, p.tail)
     pts.append((TAIL, tx, tz))
-    pts.append((BUTT, g.rear_x, g.belly_z))
+    pts.append((BUTT, g.rear_x, g.haunch_z))
     pts.append((BACK, g.rear_x, g.back_z))
     pts.append((PI, g.pi_rear_x, g.pi_top_z))
     pts.append((NOSE, g.nose_x, g.nose_z))

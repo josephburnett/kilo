@@ -76,7 +76,7 @@ struct MindRig {
     }
   }
   // The card saver's share, counted too: an SD card call busy-waits in the Pi's driver (29-34 ms after a run
-  // save on boot 20, 95.6 ms the slowest), so it is made only in a quiet pass (Mind::safe_for_card: nothing
+  // save on boot 20, 95.6 ms the slowest), so it is made only in a quiet pass (Mind::card_moment: nothing
   // streams or moves, util/pass_watch.h), and few a pass. quiet: this pass's or the one before's (the
   // laptop's read-back runs first in a pass, on the last pass's word).
   static constexpr uint32_t kCardCallsMax = 2;  // SAVE_ON: create and close; a read-back: close one file, open the next
