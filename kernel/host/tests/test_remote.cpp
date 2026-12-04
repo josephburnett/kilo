@@ -804,10 +804,10 @@ void test_rear_up_key() {
     CHECK(r.remote.battery_refusals() == 1);
     r.key_done("A3");  // again: stops it
     r.run_ms(3000);
-    r.body.batt_mv = 6700;  // under what hi needs (about 6840 mV), above what table needs (6600)
+    r.body.batt_mv = 6650;  // under what hi needs (about 6690 mV since boot 25's haunches), above table's (6600)
     r.run_ms(40);
     got = r.key_done("A3");
-    CHECKF(std::strncmp(got, "hi refused: battery 6700 mV (needs 68", 37) == 0, "%s", got);
+    CHECKF(std::strncmp(got, "hi refused: battery 6650 mV (needs 66", 37) == 0, "%s", got);
     CHECK(r.remote.battery_refusals() == 2);
     r.body.batt_mv = 0;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;

@@ -28,7 +28,7 @@
 // along the move and on a stop's way down and where; "watch ..." (the path watch: band, from frame, pitch
 // and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P land L load
 // K" (TELEMETRY nose up at its end, its landing frame, the most a leg servo carries in its move). --tripod
-// prints the hind feet and tail tripod's statics of those joint angles (the design of 2026-12-01). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop).
+// prints the hind feet and tail tripod's statics of those joint angles (the design of 2026-12-01). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r).
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
 // joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N plan TEXT",
 // then the frames as for a trick, or "no posture move: WHY" (exit 1).
@@ -303,6 +303,9 @@ void model_set(planner::BodyModel* m, const char* kv) {
   else if (!strncmp(kv, "com_dz", 6)) m->com_dz_mm = v;
   else if (!strncmp(kv, "tail_len", 8)) m->tail.len = v;
   else if (!strncmp(kv, "tail_droop", 10)) m->tail.droop_deg = v;
+  else if (!strncmp(kv, "haunch_z", 8)) m->outline.haunch_z = v;
+  else if (!strncmp(kv, "rear_x", 6)) m->outline.rear_x = v;
+  else if (!strncmp(kv, "hip_r", 5)) m->outline.hip_r = v;
 }
 
 void print_tripod(const Tripod& t) {
@@ -343,9 +346,13 @@ int rear(int argc, char** argv) {
   printf(" load_peak %.3f joint %d at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
          r.load_joint(), r.load_where(), (double)r.over_up_s(), (double)r.over_down_s(), (double)m.hold_kgcm,
          (double)m.hold_over_s);
-  printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d up_drop %.1f drop_in %s tail_clear %.1f\n",
+  printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d up_drop %.1f drop_in %s tail_clear %.1f",
          (double)r.margin(), r.margin_where(), (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(),
          r.drop_where(), r.pawed() ? 1 : 0, (double)r.up_drop(), r.up_drop_where(), (double)r.tail_clear());
+  printf(" crouch_pitch %.2f crouch_shank %.1f crouch_sh %.3f crouch_kn %.3f tall_shank %.1f tall_sh %.3f tall_kn %.3f"
+         " rate_plan %.1f\n",
+         (double)r.crouch_pitch(), (double)r.crouch_shank_mm(), (double)r.crouch_sh_kgcm(), (double)r.crouch_kn_kgcm(),
+         (double)r.tall_shank_mm(), (double)r.tall_sh_kgcm(), (double)r.tall_kn_kgcm(), (double)r.rate_plan());
   printf("work rest_steps %u\n", (unsigned)steps);
   printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
          (int)t.track_band_a16, (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16,

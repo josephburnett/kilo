@@ -57,7 +57,7 @@ inline int knee(int leg) { return 7 + leg; }
 enum Point : uint8_t {
   kFootLF = 0, kKneeLF = 4, kHipLF = 8,  // + leg (LF RF RB LB)
   kTailTip = 12,
-  kHaunchL = 13, kHaunchR = 14,  // the underside's rear corners (rear_x, +-half_width, belly_z)
+  kHaunchL = 13, kHaunchR = 14,  // the underside's rear corners (rear_x, +-half_width, haunch_z)
   kBellyL = 15, kBellyR = 16,    // ...its front corners, under the front axles
   kBackL = 17, kBackR = 18,      // the top of the frame at the rear
   kPiL = 19, kPiR = 20,          // the Pi's rear edge, at its highest

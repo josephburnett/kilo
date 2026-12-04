@@ -455,7 +455,7 @@ MODEL_TABLES = {
               "hold_kgcm": 0, "hold_over_s": 0},
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,
              "com_frac": 0, "servo_kgcm": 0, "mu": 0},
-    "outline": {"rear_x_mm": 0, "belly_z_mm": 0, "back_z_mm": 0, "pi_rear_x_mm": 0, "pi_top_z_mm": 0,
+    "outline": {"rear_x_mm": 0, "belly_z_mm": 0, "haunch_z_mm": 0, "back_z_mm": 0, "pi_rear_x_mm": 0, "pi_top_z_mm": 0,
                 "top_half_width_mm": 0, "nose_x_mm": 0, "nose_z_mm": 0, "half_width_mm": 0, "hip_r_mm": 0,
                 "knee_r_mm": 0, "floor_mu": 0},
     "head": {"neck_x_mm": 0, "neck_z_mm": 0, "len_mm": 0, "half_width_mm": 0, "pan_sign": 0, "ear_x_mm": 0,

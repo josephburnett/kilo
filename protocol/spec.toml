@@ -1290,7 +1290,12 @@ hold_over_s = 1.0
 #               shoulder axles, 24 mm above them)
 #   len_mm      pivot to tip        droop_deg  below straight back at servo 0
 #   axis_deg    the axis above straight back
-#   sign        +1: a positive servo angle swings the tip LEFT. NOT KNOWN
+#   sign        +1: a positive servo angle swings the tip LEFT, -1 RIGHT. NOT MEASURED, and +1 is
+#               CONTRADICTED by the owner's report (2026-12-04): sitting (SIT, tail -60) the tip lies on
+#               HIS LEFT, which is -1 (and what boot 22's roll needed: docs/rear-up-trick-results.md). Left
+#               at +1 for now: at -1 the posture planner no longer finds REST -> STAND (the REST tail,
+#               -45, then on his lower, right side; kernel/host/tests/test_intent.cpp), which needs its own
+#               look. The rear-up keeps the tail off the floor, so it does not depend on it.
 #   g, com_frac the moving part's mass and where along it (ESTIMATES)
 #   servo_kgcm  what the tail's servo holds (ESTIMATE: the same size of servo as the legs', whose stall the
 #               tricks take as about 3 kg cm; this is that less a margin). At servo 0 the floor's push on the
@@ -1319,8 +1324,16 @@ mu = 0.5
 # The frame's outline, for what may touch the floor in a trick, sitting and
 # lying. ESTIMATES (docs/rear-up-trick.md T3, T4): rear end, underside
 # (battery), top at the rear, the Pi's rear edge, the nose, half the frame's
-# width. The haunches are the underside's rear corners (rear_x, belly_z); the
-# belly the underside's front corners, under the front axles.
+# width. The haunches are the underside's rear corners (rear_x, haunch_z); the
+# belly the underside's front corners, under the front axles (belly_z).
+#   haunch_z_mm        the rear corners' height: FITTED to the rear-ups of boots
+#                      22 and 25 (2026-12-04, docs/rear-up-trick-results.md):
+#                      at belly_z (-24, the battery's underside) the rest finder
+#                      had him 13 deg lower in "tall" and 8 lower at the top than
+#                      the three plays of boot 25 held still; 24 mm higher (0,
+#                      the shoulder axles' height: the battery does not reach the
+#                      rear) gives both within 3 deg, and is the same 24 mm boot
+#                      22's roll needed on the trick dynamics
 # FITTED to how he rolled on the floor (2026-12-01; rc's six floor tries, the
 # slow kick of boots 16 and 19, the pop's two tries of boot 20:
 # docs/righting-results.md), the shape of his back and sides as he lies and
@@ -1339,6 +1352,7 @@ mu = 0.5
 [model.outline]
 rear_x_mm = -88.0
 belly_z_mm = -24.0
+haunch_z_mm = 0.0
 back_z_mm = 34.0
 pi_rear_x_mm = -55.0
 pi_top_z_mm = 22.0
@@ -1529,13 +1543,14 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "tail.len_mm" = ["the tail, pivot to tip", "mm", "the owner's ruler, 2026-11-16"]
 "tail.droop_deg" = ["the tail points this far below straight back at rest", "deg", "the owner's ruler, 2026-11-16"]
 "tail.axis_deg" = ["the tail servo's axis above straight back", "deg", "the owner's description, 2026-11-16"]
-"tail.sign" = ["+1: a positive tail angle swings the tip left", "", "NOT KNOWN"]
+"tail.sign" = ["+1: a positive tail angle swings the tip left, -1 right", "", "NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1"]
 "tail.g" = ["the tail's moving part", "g", "estimate"]
 "tail.com_frac" = ["...its centre this share of the way along", "", "estimate"]
 "tail.servo_kgcm" = ["what the tail's servo holds turned aside (at 0 the load goes through its shaft)", "kg cm", "estimate (the leg servos' stall, about 3, less a margin)"]
 "tail.mu" = ["the tail tip's friction on the floor", "", "estimate (the trick dynamics' 0.5)"]
 "outline.rear_x_mm" = ["the frame's back end", "mm", "estimate"]
-"outline.belly_z_mm" = ["the underside (battery)", "mm", "estimate"]
+"outline.belly_z_mm" = ["the underside (battery), under the front axles", "mm", "estimate"]
+"outline.haunch_z_mm" = ["the underside's rear corners (the haunches), height", "mm", "fitted to the rear-ups of boots 22 and 25 (2026-12-04)"]
 "outline.back_z_mm" = ["the top of the frame at the rear", "mm", "estimate"]
 "outline.pi_rear_x_mm" = ["the Pi's rear edge", "mm", "estimate"]
 "outline.pi_top_z_mm" = ["the top edges he rolls over, height", "mm", "fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md)"]

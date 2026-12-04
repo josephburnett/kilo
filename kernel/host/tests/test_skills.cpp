@@ -245,20 +245,15 @@ void test_every_trick_plays_to_its_end() {
       const tricks::Trick* tr = r.mind.player().trick();
       // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
       // engine/predict.h, the player's load check) plays, with the OVERLOAD warning and counted (kTrickLoadWarn:
-      // the owner wants their data, 2026-12-04): boxing, high five and hands up, a hind shoulder past what it
-      // holds for over a second each.
+      // the owner wants their data, 2026-12-04). None is overloaded now: boxing, high five and hands up were (a
+      // hind shoulder past what it holds for over a second) until the rear corners went up 24 mm
+      // ([model.outline] haunch_z_mm, boot 25's rear-ups): sitting back he rests on them.
       bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
+      if (heavy) std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
       char over[64];
       std::snprintf(over, sizeof over, "trick %s: OVERLOAD: the model says a servo gives way", name);
-      CHECKF(p.overload == heavy && r.log.has(over) == heavy && (!heavy || p.over_s > 1.0f) && !p.refused,
+      CHECKF(!p.overload && !r.log.has(over) && p.over_s < 0.5f && !p.refused,
              "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
-      if (heavy) {
-        char line[204];
-        r.mind.metric_line(3, line, sizeof line);
-        std::string tl = line;
-        CHECKF(tl.find(" | overload=1 ") != std::string::npos && tl.find(std::string(name) + "=1") != std::string::npos,
-               "%s", tl.c_str());
-      }
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
         beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||

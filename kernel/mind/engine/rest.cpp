@@ -110,7 +110,7 @@ void points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r
   for (int side = 0; side < 2; side++) {
     real y = side == 0 ? w : -w;
     real yt = side == 0 ? o.top_half_width : -o.top_half_width;  // the top edges he rolls over
-    p[kHaunchL + side] = {o.rear_x, y, o.belly_z};
+    p[kHaunchL + side] = {o.rear_x, y, o.haunch_z};
     p[kBellyL + side] = {m.length_mm / 2, y, o.belly_z};
     p[kBackL + side] = {o.rear_x, y, o.back_z};
     p[kPiL + side] = {o.pi_rear_x, yt, o.pi_top_z};
