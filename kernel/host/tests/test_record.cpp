@@ -359,7 +359,7 @@ void test_trick_runs() {
              e3->payload.find("why=battery 7000 mV at rest (needs 74") != std::string::npos,
          "%s", e3 != nullptr ? e3->payload.c_str() : "-");
   std::string tm = r.metric(3), rf = r.metric(4);
-  CHECKF(tm.find("tricks: started=4 DONE=2 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | adapted=0 | "
+  CHECKF(tm.find("tricks: started=4 DONE=2 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
                  "rear_up=3 be_standing=1") == 0, "%s", tm.c_str());
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
   CHECK(r.metric(5).find("battery_mv=7000 battery_min_mv=7000") != std::string::npos);

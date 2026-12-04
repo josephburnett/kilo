@@ -36,7 +36,10 @@
 //    over (kRiskRollDeg, kRiskNoseDownDeg, kRiskNoseUpDeg, kRiskDropMm, or
 //    anything but his feet, knees, haunches, belly and tail on the floor) is
 //    "risky": played only when the laptop asks (Use::Laptop), never from a key
-//    or the random mode.
+//    or the random mode. One the model says loads a servo past [model.servo]
+//    hold_kgcm for longer than hold_over_s plays, with a warning and counted
+//    (tricks::kTrickLoadWarn: the player's OVERLOAD line, the session's
+//    overload=): the owner wants their data (2026-12-04).
 //
 // Nothing here is tuned per skill: what the original wrote is played, and the
 // model's prediction says how it should go. Made a slice at a time

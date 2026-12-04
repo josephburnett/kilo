@@ -124,15 +124,17 @@ void test_the_screen_decides() {
              s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm || s.over_s > m.hold_over_s;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
-    std::printf("skills: %-13s %-5s worst lean %5.1f deg, servo load %.2f kg cm%s%s\n", kSkills[i].name,
-                s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(), (double)s.load,
-                s.risky ? ", risky: " : "", s.why);
+    std::printf("skills: %-13s %-5s worst lean %5.1f deg, topple %4.1f mm, servo load %.2f kg cm for %.1f s past "
+                "what it holds%s%s\n", kSkills[i].name, s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(),
+                (double)s.drop, (double)s.load, (double)s.over_s, s.risky ? ", risky: " : "", s.why);
   }
   // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
-  // and too heavy for a servo (the player refuses them, the random mode never draws them): high five's hind
-  // shoulder 1.04 kg cm for over a second
-  CHECK(sk.screen(find_skill("high_five")).risky && sk.screen(find_skill("high_five")).load > m.hold_kgcm);
+  // high five: too heavy for a servo (its hind shoulder past hold_kgcm for over a second), which alone is no
+  // longer risky (the player warns and plays it), and it tips on the way: risky for that
+  const Screen& five = sk.screen(find_skill("high_five"));
+  CHECK(five.risky && five.load > m.hold_kgcm && five.over_s > m.hold_over_s && five.drop > kRiskDropMm &&
+        std::strcmp(five.why, "tips over on the way") == 0);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {
@@ -242,14 +244,20 @@ void test_every_trick_plays_to_its_end() {
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
       // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
-      // engine/predict.h, the player's load check) is refused before anything moves: boxing, high five and
-      // hands up, all three with a hind shoulder carrying more than a servo holds for over a second.
+      // engine/predict.h, the player's load check) plays, with the OVERLOAD warning and counted (kTrickLoadWarn:
+      // the owner wants their data, 2026-12-04): boxing, high five and hands up, a hind shoulder past what it
+      // holds for over a second each.
       bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
-      if (p.state == tricks::PlayState::Failed || heavy) {
-        CHECKF(heavy && p.state == tricks::PlayState::Failed && p.refused && p.error != nullptr &&
-                   std::strstr(p.error, "a servo gives way") != nullptr && p.over_s > 1.0f,
-               "%s: state %d %s", name, (int)p.state, p.error ? p.error : "");
-        continue;
+      char over[64];
+      std::snprintf(over, sizeof over, "trick %s: OVERLOAD: the model says a servo gives way", name);
+      CHECKF(p.overload == heavy && r.log.has(over) == heavy && (!heavy || p.over_s > 1.0f) && !p.refused,
+             "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
+      if (heavy) {
+        char line[204];
+        r.mind.metric_line(3, line, sizeof line);
+        std::string tl = line;
+        CHECKF(tl.find(" | overload=1 ") != std::string::npos && tl.find(std::string(name) + "=1") != std::string::npos,
+               "%s", tl.c_str());
       }
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)

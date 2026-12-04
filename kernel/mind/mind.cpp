@@ -840,6 +840,8 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       named(out, n, &len, m.off_balance);
       len += format(out + len, n - len, " | model_refused=%u", (unsigned)m.model_refused.total());
       named(out, n, &len, m.model_refused);
+      len += format(out + len, n - len, " | overload=%u", (unsigned)m.overload.total());
+      named(out, n, &len, m.overload);
       len += format(out + len, n - len, " | adapted=%u", (unsigned)m.adapted.total());
       named(out, n, &len, m.adapted);
       len += format(out + len, n - len, " |");

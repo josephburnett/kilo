@@ -161,9 +161,13 @@ move is refused. Every move played on the floor in boots 19 to 22 is far
 under it (postures 0.26 to 0.44, stretch 0.53, pee 0.54, paw wash 0.44,
 the original's dig and butt-up 0.50 and 0.40); the rear-up peaks at 1.06
 for 0.45 s and is checked by its own tighter limits instead
-(`engine/rear.h`). Refused today by this rule: three of the original's
-tricks that never played on Kilo, boxing (1.06 kg cm for 1.4 s), high five
-(1.04 for 1.6 s) and hands up (1.10 for 2.1 s). The walk is warn-only (it
+(`engine/rear.h`). The original's tricks (`engine/skill.h`) are not
+refused by it either since 2026-12-04 (the owner wants their data): past
+it they play with a warning, `trick boxing: OVERLOAD: the model says a
+servo gives way: ... playing it anyway, for the data`, counted in the
+session summary (`overload=` on the `tricks:` line). Three are, at the
+half pace: boxing (1.03 kg cm for 5.7 s), high five (1.01 for 2.2 s) and
+hands up (1.12 for 2.1 s). The walk is warn-only (it
 was walked on the floor in every boot): at each start the walker logs the
 load of its stance (`walk walk: servo load standing 0.27 kg cm ...`; the
 crawl's lower stance 0.32); the steps on three feet are not summed yet.

@@ -168,6 +168,7 @@ void Recorder::watch_mark(const tricks::PlayResult& r, uint64_t now) {
   if (r.predicted) {
     l.unum("load", (unsigned)(r.load_kgcm * 100 + 0.5f));
     l.unum("over", (unsigned)(r.over_s * 100 + 0.5f));
+    l.unum("overload", r.overload ? 1u : 0u);
     l.unum("adapted", r.adapted);
   }
   mark_line(l.text(), now);
@@ -328,6 +329,7 @@ void Recorder::judge(const tricks::TrickPlayer& p, uint64_t now) {
   const char* name = p.trick() != nullptr ? p.trick()->name : "?";
   if (r.off_balance) metrics_->off_balance.add(name);
   if (r.refused) metrics_->model_refused.add(name);
+  if (r.overload) metrics_->overload.add(name);
   for (uint8_t i = 0; i < r.adapted; i++) metrics_->adapted.add(name);
 }
 
