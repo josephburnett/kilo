@@ -92,3 +92,34 @@ def test_a_run_file_is_read_for_its_own_run():
     assert logs_main._default_run(s, s.runs).id == 11
     s.meta = {}
     assert logs_main._default_run(s, s.runs).id == 10  # the first that begins in the file, not run 9's end
+
+
+def test_light_sleep_is_not_a_slow_loop():
+    """Boot 25: 74 seconds 'under 800 passes' were light sleep, where the loop idles 10 ms a pass by design
+    (the loop line says '(light sleep)'): those are a stretch of their own, the slow seconds only the rest."""
+    s = flight.Stream(meta={"boot": 99})
+    s.logs.append(flight.LogRec(20 * S, 1, "loop 969/s: period max 1094 mean 1032 us, work max 92 mean 31 us, "
+                                           "mind.poll max 90 mean 29 us (bench); 0 clients"))
+    for k in range(21, 31):
+        s.logs.append(flight.LogRec(k * S, 1, "loop 99/s: period max 10167 mean 10123 us, work max 108 mean 47 us, "
+                                              "mind.poll max 92 mean 44 us (bench); 0 clients (light sleep)"))
+    s.logs.append(flight.LogRec(31 * S, 1, "loop 700/s: period max 95859 mean 1400 us, work max 94859 mean 300 us, "
+                                           "mind.poll max 94000 mean 290 us (bench); 0 clients"))
+    c = boot.check(s)
+    lp = c["health"]["loop_after_startup"]
+    assert lp["seconds_below_800_passes"] == [31.0]
+    assert lp["light_sleep_s"] == [(21.0, 30.0)]
+    assert lp["period_max_us"] == 95859
+    assert "light sleep (10 ms a pass by design, not counted): 21.0-30.0 s" in boot.format_check(c, "b99")
+
+
+def test_a_walks_turn_less_the_gyro_offset():
+    """Boot 25's walk: the raw gyro summed to -3 deg, the mind (its resting offset -0.24 deg/s taken off) +5.7:
+    the turn is the gyro less the offset the walk's heading mark carries."""
+    s = flight.Stream(meta={"boot": 99})
+    for i in range(0, 501):  # 10 s at 50 Hz, the gyro reading -0.25 deg/s (-4 a16) while he turns 0
+        m = _tel(100 + i, 0.0)
+        m.rate_yaw = -4
+        s.frames.append(_frame(i * 20_000, "rx", m))
+    assert boot._yaw(s, 0, 10 * S) == -2.5
+    assert boot._yaw(s, 0, 10 * S, -0.25) == 0.0
