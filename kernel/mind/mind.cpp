@@ -401,7 +401,9 @@ void Mind::ready_step() {
 void Mind::signal_events() {
   if (remote_.failures() != key_failures_seen_) {
     key_failures_seen_ = remote_.failures();
-    signal(signals::Signal::Refused, "key refused");
+    if (remote_.battery_refusals() != key_battery_seen_) signal(signals::Signal::RefusedBattery, "key refused: battery");
+    else signal(signals::Signal::Refused, "key refused");
+    key_battery_seen_ = remote_.battery_refusals();
   }
   if (righting_on_ && !intent_.active()) {
     righting_on_ = false;

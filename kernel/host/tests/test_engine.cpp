@@ -448,34 +448,37 @@ void test_the_pop() {
 
 // The heading hold on its own (the walker's glue is test_walker's, the closed loop on the virtual
 // body mind/tests/test_heading.py's): a turn to the left bends the strides right, never past
-// kTrimMax; an error past kErrMaxDeg is followed; no hold turning in place; the gyro's offset.
+// kTrimMax, and is learned as an own turn to the left; an error past kErrMaxDeg is followed; marching
+// is not held; the gyro's offset.
 void test_the_heading_hold() {
   Solver& s = g_s;
-  const BodyModel& m = s.model();
   s.start(*find_gait("walk"), Direction::Forward, 58, 0);
   HeadingHold h;
   h.start(0);
   for (int t = 0; t < 100; t++) {  // 2 s at 1 deg/s to the left
     h.add(1, engine::kTickS);
-    h.apply(s, m.track_mm, m.steer_turn_frac);
+    h.apply(s);
     s.next();
   }
-  CHECKF(h.holding() && h.trim() < -0.05 && h.learned() < 0 && s.trim() == h.trim(), "trim %.3f learned %.3f",
-         (double)h.trim(), (double)h.learned());
+  CHECKF(h.holding() && h.motion() == Motion::Straight && h.plan_dps() == 0 && h.trim() < -0.05 &&
+             h.learned() > 0 && s.trim() == h.trim(),
+         "trim %.3f learned %.3f", (double)h.trim(), (double)h.learned());
   CHECKF(s.strides()[0] > s.strides()[1] + 2, "strides %.1f %.1f", (double)s.strides()[0], (double)s.strides()[1]);
   for (int t = 0; t < 1000; t++) {  // 20 s at 10 deg/s: more than the hold may answer
     h.add(10, engine::kTickS);
-    h.apply(s, m.track_mm, m.steer_turn_frac);
+    h.apply(s);
     s.next();
   }
-  CHECKF(h.trim() == -kTrimMax && h.learned() == -kTrimMax && h.at_bound(), "trim %.3f", (double)h.trim());
+  // at the bound the own turn learns no further that way: no wind-up
+  CHECKF(h.trim() == -kTrimMax && h.at_bound() && h.learned() > 0 && h.learned() < kTrimMax * hold_plan(s).gain_dps,
+         "trim %.3f learned %.2f", (double)h.trim(), (double)h.learned());
   CHECKF(h.error() <= kErrMaxDeg + 1e-3 && h.heading() > 150, "error %.1f heading %.1f", (double)h.error(),
          (double)h.heading());
   real longer = s.strides()[0] > s.strides()[1] ? s.strides()[0] : s.strides()[1];
   CHECKF(longer <= find_gait("walk")->stride_mm + 1e-3, "the longer stride %.1f", (double)longer);
-  s.set_direction(Direction::Left);  // a turn in place: no hold
+  s.set_direction(Direction::March);  // marching in place: no hold
   h.add(10, engine::kTickS);
-  h.apply(s, m.track_mm, m.steer_turn_frac);
+  h.apply(s);
   CHECK(!h.holding() && h.error() == 0);
   // the gyro's offset: still readings teach it, a twitch counts little, a turn or moving not at all
   GyroBias b;
@@ -504,6 +507,72 @@ void test_the_heading_hold() {
   // a turn's readings disagree with each other: they do not replace it
   for (int i = 0; i < 100; i++) c.add((real)(i % 2 ? 20 : 40), 0, 0);
   CHECK(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1);
+}
+
+// Turning in place is held like walking straight: the plan's rate is the model's ([model.travel]
+// walk_turn_frac of what two wheels turn for the sides' push), the held heading moves at it, and the
+// own turn ([model.travel] walk_turn_yaw_dps) is steered off by the same trim both ways (boots 21 and 24:
+// +18 deg/s left and -12 right where the plan is 15). A body that turns as the model says turns at the
+// plan's rate from the start; one whose own turn is twice the model's is learned and steered off.
+void test_the_turn_in_place_is_held() {
+  const BodyModel& m = g_s.model();
+  const real v = 58;
+  const real wheels = 2 * kTurnFrac * v / m.track_mm * (real)(180.0 / 3.14159265358979);
+  const real plan = m.turn_frac[0] * wheels;
+  CHECKF(plan > 14 && plan < 16.5, "the walk's turn at 58 mm/s: %.2f deg/s", (double)plan);
+  for (int left = 0; left < 2; left++)
+    for (int twice = 0; twice < 2; twice++) {
+      Solver& s = g_s;
+      s.start(*find_gait("walk"), left ? Direction::Left : Direction::Right, v, 0);
+      HeadingHold h;
+      h.start(model_own_dps(m, 0, Motion::Turn));
+      const real own = model_own_dps(m, 0, Motion::Turn) * (twice ? 2 : 1);  // the body's own turn
+      real turned = 0, planned = 0;
+      for (int t = 0; t < 1500; t++) {  // 30 s: the body turns as the plan's strides and its own turn say
+        h.apply(s);
+        HoldPlan p = hold_plan(s);
+        real yaw = p.rate_dps + own + p.gain_dps * h.trim();
+        h.add(yaw, engine::kTickS);
+        if (t >= 1000) {
+          turned += yaw * engine::kTickS;
+          planned += p.rate_dps * engine::kTickS;
+        }
+        s.next();
+      }
+      HoldPlan p = hold_plan(s);
+      CHECKF(h.holding() && h.motion() == Motion::Turn && p.hold &&
+                 std::fabs(p.rate_dps - (left ? plan : -plan)) < (real)0.05 && std::fabs(p.gain_dps - plan) < (real)1e-3,
+             "left %d plan %.2f gain %.2f", left, (double)p.rate_dps, (double)p.gain_dps);
+      // the last 10 s at the plan's rate, the own turn learned, the same trim both ways
+      CHECKF(std::fabs(turned - planned) < (real)1.5 && std::fabs(h.learned() - own) < (real)0.3 &&
+                 std::fabs(h.trim() + own / plan) < (real)0.03 && !h.at_bound(),
+             "left %d twice %d: turned %.1f planned %.1f learned %.2f trim %.3f", left, twice, (double)turned,
+             (double)planned, (double)h.learned(), (double)h.trim());
+      // the trim on a turn: both sides the same size; a trim to the right (an own turn left) makes the left
+      // turn's strides shorter and the right turn's longer
+      const real* st = s.strides();
+      const real t0 = kTurnFrac * s.timing().stride_mm;
+      CHECKF(std::fabs(std::fabs(st[0]) - std::fabs(st[1])) < (real)0.01 &&
+                 (left ? st[0] < 0 && st[1] > 0 : st[0] > 0 && st[1] < 0) &&
+                 (left ? std::fabs(st[1]) < t0 - 1 : std::fabs(st[1]) > t0 + 1),
+             "strides %.2f %.2f", (double)st[0], (double)st[1]);
+      real rate, rp;
+      CHECK(h.settled_rate(&rate, &rp) && std::fabs(rate - rp) < (real)0.3);
+    }
+  // a turn reversing (A6 then C6): the plan's rate follows the strides through zero, the hold goes on
+  Solver& s = g_s;
+  s.start(*find_gait("walk"), Direction::Left, v, 0);
+  for (int t = 0; t < 200; t++) s.next();
+  s.set_direction(Direction::Right);
+  s.next();
+  HoldPlan p = hold_plan(s);
+  CHECKF(p.hold && p.rate_dps > 0, "reversing: still turning left at first (%.2f)", (double)p.rate_dps);
+  for (int t = 0; t < 200; t++) s.next();
+  p = hold_plan(s);
+  CHECKF(std::fabs(p.rate_dps + plan) < (real)0.05, "then right: %.2f", (double)p.rate_dps);
+  // stopping: no hold
+  s.stop();
+  CHECK(!hold_plan(s).hold);
 }
 
 // The heading hold's trim bends the strides; walking straight the feet still push at the speed asked
@@ -823,6 +892,7 @@ int main() {
   test_the_servo_loads();
   test_the_rear_up();
   test_the_heading_hold();
+  test_the_turn_in_place_is_held();
   test_the_trim_keeps_the_speed();
   test_the_odometry();
   test_the_levels_are_honest();

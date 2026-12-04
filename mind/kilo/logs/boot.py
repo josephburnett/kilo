@@ -38,7 +38,8 @@ from kilo.protocol import kilo_protocol as P
 MATCH_DEG = 4.0   # every reading within this of the model: "matches"
 STARTUP_S = 15.0  # the loop's numbers before this are the boot's (the card's mount, the USB scan)
 
-_KEY = re.compile(r"^remote (\w\d) \((0x[0-9A-Fa-f]+), ([^)]*)\)( repeat)?: (.*)$")
+# a key's label may hold parentheses ("hi (wave)": boot 24's three A3 presses were missing from the list)
+_KEY = re.compile(r"^remote (\w\d) \((0x[0-9A-Fa-f]+), (.*?)\)( repeat)?: (.*)$")
 _LOOP = re.compile(r"^loop (\d+)/s: period max (\d+) mean (\d+) us, work max (\d+)")
 _STATS = re.compile(r"^body STATS: .*overruns (\d+) max tick (\d+) us .*pose_dropped (\d+) pose_underruns (\d+)")
 _LINK = re.compile(r"decode errors (\d+) \(crc (\d+) cobs (\d+) overflow (\d+)\)")
@@ -163,6 +164,10 @@ def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
                         "rms_less_offset": e.get("rms_roll_less_offset")},
                "holds": res.get("holds"), "catches": res.get("catches"), "walk_underruns": res.get("underruns"),
                "turned_deg": _yaw(s, r.begin_us, r.end_us or r.begin_us)}
+        hm = w.mark("heading")  # the heading hold's own account (engine/heading.h): the turn against the plan
+        if hm is not None:
+            row["heading"] = {k: hm.fields.get(k) for k in ("motion", "settled_dps", "plan_dps", "own_dps", "trim",
+                                                            "at_bound")}
         row.update(_span_events(s, r.begin_us, r.end_us or r.begin_us))
         out.append(row)
     return out
@@ -402,7 +407,7 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
     for w, n in sorted(h["warnings"].items(), key=lambda x: -x[1]):
         L.append(f"  warning x{n}: {w[:110]}")
     if session:
-        for k in ("keys", "tricks", "body", "link", "record", "intents"):
+        for k in ("keys", "tricks", "refusals", "body", "link", "record", "intents"):
             if k in session:
                 L.append(f"  session {k}: {session[k][:150]}")
     k = c["keys"]
@@ -428,6 +433,10 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
                      f"{r['to']['nose_up']:+.1f} / {r['to']['roll']:+.1f} in {r['transition_ticks']} ticks (no model)")
         if r["kind"] == "walk":
             line += f" turned {r['turned_deg']:+.0f} deg; holds {r['holds']} catches {r['catches']};"
+            hd = r.get("heading") or {}
+            if hd.get("settled_dps") is not None and hd.get("plan_dps") is not None:
+                line += (f" held at {hd['settled_dps']} deg/s (plan {hd['plan_dps']}), own {hd.get('own_dps')}"
+                         + (", AT ITS BOUND" if hd.get("at_bound") == "1" else "") + ";")
         if r.get("why"):
             line += f" stopped: {r['why']};"
         ev = []

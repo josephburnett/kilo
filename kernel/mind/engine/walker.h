@@ -34,8 +34,9 @@
 // The heading hold (engine/heading.h): every TELEMETRY outside a walk that finds him still teaches
 // the gyro's offset; in the stream each one's yaw rate, less that offset, goes to the hold, and
 // before each wake's ticks the hold sets the solver's trim. The walker keeps each gait's learned
-// trim from walk to walk (starting from the model's [model.travel] *_steer_trim) and logs it at
-// the end ("walk heading").
+// own turn, walking straight and turning in place, from walk to walk (starting from the model's
+// [model.travel] *_yaw_dps and *_turn_yaw_dps) and logs it at the end with the turn the plan asked
+// and the turn he made ("walk heading").
 //
 // The owner forwards its LinkListener's on_telemetry and on_event here
 // (the link has one listener); time comes from the Clock it is given.
@@ -226,9 +227,11 @@ class Walker {
   const GyroBias& gyro_bias() const { return bias_; }
   // How far this walk (or the last) took him: the plan's push and the model's share of it on the floor.
   const Odometer& odometry() const { return odo_; }
-  // The steer that walks him straight in this gait, as learned so far this boot (the model's until a
-  // walk in it has run).
-  real learned_trim(const Gait& g) const;
+  // The gait's own turn (deg/s, + left) walking straight or turning in place, as learned so far this boot
+  // (the model's until a walk in it has run).
+  real learned_own(const Gait& g, Motion mo) const;
+  // The trim walking straight in this gait at this speed starts from: its own turn steered off.
+  real straight_trim(const Gait& g, real speed_mm_s) const;
   // The log lines: gait, speed, what the stream did, the model's error, the heading, the odometry.
   void log_status(LogLevel level) const;
 
@@ -251,7 +254,7 @@ class Walker {
   void teardown(bool streamed);
   void posture_stance(bool balance);
   void send_stream_divs_step();
-  void hold_gait();
+  void hold_key();
 
   void mark(WalkMark m) {
     if (obs_ != nullptr) obs_->on_walk_mark(*this, m);
@@ -266,8 +269,8 @@ class Walker {
   GyroBias bias_;
   HeadingHold hold_;
   Odometer odo_;
-  real learned_[kGaits] = {};
-  int hold_gait_ = -1;        // the gait whose trim the hold has (kGaitTable index)
+  real learned_[kGaits][2] = {};  // each gait's own turn, straight and turning (Motion), deg/s
+  int hold_key_ = -1;         // the gait and motion whose own turn the hold has (gait index x 2 + motion)
   bool has_yaw_tick_ = false;
   int64_t yaw_tick_ = 0;      // the last STREAM TELEMETRY's tick (the hold's time step)
   bool bound_logged_ = false;

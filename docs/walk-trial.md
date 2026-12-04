@@ -95,8 +95,9 @@ Take as long as you like between the steps; nothing is waiting on a timer.
 - Does the drift differ between the default and the top speed, or
   between the walk, the crawl and the trot?
 - Claude reads from the recording how much correction each gait needed
-  (the "walk heading" line); after two or three walks agree, that number
-  goes into the model so every walk starts straight.
+  (the "walk heading" line: the own turn it learned, in deg/s); after two
+  or three walks agree, that number goes into the model so every walk
+  starts straight.
 
 Write in the results file: the date, what you saw for each point above,
 the distances from step 6, and where any video is.

@@ -20,6 +20,15 @@
 namespace kilo {
 namespace power {
 
+// A move's battery (spec [battery] move_*; docs/power.md "A move's battery"): the lowest pack voltage at
+// rest (RestedBattery) a move the remote starts may begin at, from the servo load the model predicts for
+// it (its peak, kg cm: engine/rest.h worst_load, as each start logs it). Up to KILO_BATTERY_MOVE_LIGHT_KGCM
+// (the posture moves, which play whenever the mind is not empty) KILO_BATTERY_MOVE_LIGHT_MV; then the
+// straight line through KILO_BATTERY_MOVE_HEAVY_KGCM at KILO_BATTERY_MOVE_HEAVY_MV (the rear-up's, kept
+// from the single threshold of before), on past it. A heavy move needs a full pack for its servos'
+// strength; a light one asks no more of the pack than standing up does.
+uint16_t move_min_mv(double load_kgcm);
+
 // The battery as it would read at rest (2026-11-19: at a wall the guard
 // backed Kilo off, then the behaviour runner's low-battery branch laid him
 // down in REST: lying still he read 7408 mV, above the 20 % mark of
@@ -35,8 +44,8 @@ namespace power {
 //
 // What judges the battery uses it: the behaviour runner's low and critical
 // battery (Mind::Body::snapshot), the eyes' orange (Mind, the guard). What
-// shows the reading (kilo status, the metrics' mv=, the trend) and the
-// rear-up's 7400 mV refusal keep the raw reading.
+// shows the reading (kilo status, the metrics' mv=, the trend) keeps the
+// raw reading; a move's refusal (move_min_mv) judges this one.
 class RestedBattery {
  public:
   static constexpr uint32_t kWindowS = 20;

@@ -2724,9 +2724,14 @@ BALANCE_LIMIT_DEG = 30
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180
 HEAD_NOT_HELD = -32768
-# Battery, the mind's side (the body's trips are the BATT_* params): A2's rear-up and the card flash
-# refuse below these pack mV; the resting curve, (pack mV, percent) ascending, interpolated and clamped.
-BATTERY_TRICK_MIN_MV = 7400
+# Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses
+# below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to
+# MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses below
+# FLASH_MIN_MV; the resting curve, (pack mV, percent) ascending, interpolated and clamped.
+BATTERY_MOVE_LIGHT_KGCM = 0.44
+BATTERY_MOVE_LIGHT_MV = 6600
+BATTERY_MOVE_HEAVY_KGCM = 1.01
+BATTERY_MOVE_HEAVY_MV = 7400
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;
@@ -2809,9 +2814,15 @@ MODEL_TRAVEL_WALK_GROUND_FRAC = 0.73
 MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
 MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
-MODEL_TRAVEL_WALK_STEER_TRIM = -0.23
-MODEL_TRAVEL_TROT_STEER_TRIM = 0.04
-MODEL_TRAVEL_CRAWL_STEER_TRIM = 0.0
+MODEL_TRAVEL_WALK_TURN_FRAC = 0.2
+MODEL_TRAVEL_TROT_TURN_FRAC = 0.145
+MODEL_TRAVEL_CRAWL_TURN_FRAC = 0.2
+MODEL_TRAVEL_WALK_YAW_DPS = 3.3
+MODEL_TRAVEL_TROT_YAW_DPS = -1.6
+MODEL_TRAVEL_CRAWL_YAW_DPS = 0.0
+MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.2
+MODEL_TRAVEL_TROT_TURN_YAW_DPS = 7.9
+MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
 MODEL_VIEW_TROT_COM_X_MM = 3.5
 MODEL_VIEW_TROT_COM_H_MM = 79.0
 MODEL_VIEW_TROT_EXTRA_MS = 120.0
@@ -2899,9 +2910,15 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.trot_ground_frac': ('the trot: the same', '', 'assumed, not measured (kilo log wall)'),
     'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed, not measured (kilo log wall)'),
     'travel.steer_turn_frac': ('a steer turns him this share of what it would turn two wheels his feet apart', '', "the walk's steering on boots 16 and 18"),
-    'travel.walk_steer_trim': ("the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", '', "the heading hold's learned trim on two walks of boot 20 (-0.219 and -0.244)"),
-    'travel.trot_steer_trim': ('the trot: the same', '', "the heading hold's learned trim on three straight trots at 201.6 mm/s, boots 20 and 21 (+0.032, +0.030, +0.056)"),
-    'travel.crawl_steer_trim': ('the crawl: the same', '', 'not measured with the hold yet'),
+    'travel.walk_turn_frac': ('the walk turning in place: he turns this share of what two wheels his feet apart turn (the mean of left and right)', '', 'boots 21 and 24: four turns at 58 mm/s (0.205, 0.198)'),
+    'travel.trot_turn_frac': ('the trot: the same', '', 'boots 20 to 22: one left turn and three right at 144 mm/s'),
+    'travel.crawl_turn_frac': ('the crawl: the same', '', "not measured: the walk's (the same legs' order)"),
+    'travel.walk_yaw_dps': ("the walk's own turn walking straight (+ left): what the heading hold steers off", 'deg/s', "the hold's learned steer on three walks of boots 20 and 21 at 23.2, 58 and 72.5 mm/s (+3.4, +3.0, +3.4)"),
+    'travel.trot_yaw_dps': ('the trot: the same', 'deg/s', "the hold's learned steer on four straight trots at 201.6 mm/s, boots 20, 21, 23"),
+    'travel.crawl_yaw_dps': ('the crawl: the same', 'deg/s', '0 until two walks agree (one: +1.3, boot 20)'),
+    'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left): half its left turn less its right", 'deg/s', 'boots 21 and 24 (+3.3, +3.0)'),
+    'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"),
+    'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
     'views.trot': ("the trot's own fit of how he rocks on a diagonal", '', 'floor recordings of 2026-11-15..17'),
     'views.tricks_rigid': ("the rear-up's first, rigid fit, before the right hind shoulder was re-seated", '', 'the two falls of 2026-11-17'),
 }

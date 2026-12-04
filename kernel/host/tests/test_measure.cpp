@@ -435,6 +435,10 @@ void test_refusals() {
       for (const std::string& l : r.log.lines)
         if (l.find("remote B") != std::string::npos) std::printf("    %s\n", l.c_str());
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && r.mind.recorder().runs_total() == 0);
+    // the battery's refusal has its own eye signal (purple and orange); the others the plain purple
+    bool battery = std::string(c.name) == "battery";
+    CHECKF(r.ring_has(battery ? "signal refused_battery why=key refused: battery" : "signal refused why=key refused"),
+           "%s: its signal", c.name);
   }
   {  // C5 once: the calibration posture, nothing measured
     Rig r(cfg());

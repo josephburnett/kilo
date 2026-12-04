@@ -1,7 +1,17 @@
 #include "power/battery.h"
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace power {
+
+uint16_t move_min_mv(double load_kgcm) {
+  const double l0 = KILO_BATTERY_MOVE_LIGHT_KGCM, l1 = KILO_BATTERY_MOVE_HEAVY_KGCM;
+  const double v0 = KILO_BATTERY_MOVE_LIGHT_MV, v1 = KILO_BATTERY_MOVE_HEAVY_MV;
+  if (!(load_kgcm > l0)) return (uint16_t)v0;
+  double v = v0 + (v1 - v0) * (load_kgcm - l0) / (l1 - l0);
+  if (v > 65535.0) v = 65535.0;
+  return (uint16_t)(v + 0.5);
+}
 
 const BatteryTrend::Sample& BatteryTrend::sample(uint32_t i) const { return ring_[(head_ + i) % kSamples]; }
 

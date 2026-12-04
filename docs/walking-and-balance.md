@@ -2154,38 +2154,62 @@ the **trim** is a steer the mind adds by itself.
    (the trot's at its fast swing). If something turns him by more than
    20° (a hand, a bump), the hold follows rather than swinging him back.
 6. **Steering.** A6 or C6 while walking: the hold lets go (the learned
-   trim stays on the strides, so the steering itself is even), and when
+   turn stays steered off, so the steering itself is even), and when
    the walk is straight again (the other key back to no steer), the
-   heading he has then is the one he holds. Turning in place, marching
-   and stopping: no hold.
-7. **What it reports.** At the end of every walk the mind's log has a line
-   `walk heading: walk turned +2.1 deg, held 9 s, then +0.04 deg/s; trim
-   -0.43 learned -0.42 (model 0.00); gyro offset -0.06`, and the walk's
-   recording a `heading` mark with the same numbers
-   (`walkstudy.py drift` lists them). If the trim reaches its bound, a
-   warning says so: he turns more than the hold may correct.
+   heading he has then is the one he holds. Marching and stopping: no
+   hold.
+7. **Turning in place** (A6, C6 from standing; since 2026-12-03). The
+   same loop, with the held heading moving at the rate the plan says:
+   the model's `[model.travel] *_turn_frac` of what two wheels his feet
+   apart would turn for the sides' push (the walk at 58 mm/s: 0.20 of
+   76 deg/s, 15.2 deg/s; the trot at 144: 0.145 of 189, 27.4 deg/s), as
+   far as the strides have come to it. The trim bends the turn's strides
+   the same way it bends a straight walk's (+ turns more to the left),
+   so a left turn that runs ahead of the plan and a right turn that
+   lags it both get the same trim to the right: boots 21 and 24 turned
+   +18 deg/s left and -12 right where the plan is 15, an own turn of +3
+   deg/s to the left (`*_turn_yaw_dps`), learned and steered off apart
+   from walking straight's.
+8. **What it reports.** At the end of every walk the mind's log has a line
+   `walk heading: walk turning turned 362.3 deg, held 21 s at 15.10 deg/s
+   (plan 15.19); trim -0.21, own 3.15 (model 3.20); gyro offset -0.33`
+   (the own turn in deg/s; `straight` and `plan 0.00` walking straight; the
+   rate is the mean after the hold's first 3 s), and the
+   walk's recording a `heading` mark with the same numbers
+   (`walkstudy.py drift` lists them; the boot check `python -m kilo.logs
+   boot` prints them per walk). If the trim reaches its bound, a warning
+   says so: he turns more than the hold may correct.
 
 The code: `kernel/mind/engine/heading.h` (the hold and the offset),
 `Solver::set_trim` (engine/solve.h), the walker's glue
 (engine/walker.cpp).
 
-### 17.2 The learned trim is a measurement, and where it lives
+### 17.2 The learned turn is a measurement, and where it lives
 
-The learned trim is the robot's own left-right difference, measured
-every walk: a walk on Kilo that ends with `learned -0.42` says "the walk
-needs a steer of 0.42 to the right to go straight". It lives in the one
-model, `protocol/spec.toml` `[model.travel]`, as `walk_steer_trim`,
-`trot_steer_trim` and `crawl_steer_trim` (beside how far the body goes
-for its push, the same table: how his steps carry him over the floor).
-Boot 20 ran the first walks with the hold: the walk learned -0.219 and
--0.244 on two walks, so `walk_steer_trim` is -0.23 since; the crawl
-(one walk, -0.226) and the trot (+0.03 and -0.04, short walks) stay 0
-until two walks agree (walk-trial-results.md, "Boot 20"). The mind
-remembers each gait's learned trim from walk to walk until it is
-restarted, so the second walk of a boot starts straight; once two or
-three walks on the floor agree, write the number into the spec (and
-`python3 protocol/gen.py; python3 protocol/vendor.py`), and every boot
-starts from it.
+What the hold learns is the robot's own left-right difference, measured
+every walk, as the gait's **own turn** in degrees a second (+ left):
+what he turns that his strides do not ask for. The trim that steers it
+off is that turn over what a steer turns at the walk's speed. Until
+2026-12-03 it was learned as the trim itself (`walk_steer_trim` -0.23);
+the floor then showed the trim the walk needs grows as the speed falls
+(-0.22 at 72.5 mm/s, -0.24 at 58, past the 0.6 bound at 23.2: boots 20,
+21, 24), the same deg/s at every speed, so a walk at the slowest level
+started from a trim a third of what it needed and drifted left. It
+lives in the one model, `protocol/spec.toml` `[model.travel]`, as
+`walk_yaw_dps`, `trot_yaw_dps`, `crawl_yaw_dps` walking straight and
+`*_turn_yaw_dps` turning in place, beside `*_turn_frac` (beside how far
+the body goes for its push, the same table: how his steps carry him
+over the floor). The mind remembers each gait's learned turn, straight
+and turning, from walk to walk until it is restarted, so the second
+walk of a boot starts straight; once two or three walks on the floor
+agree, write the number into the spec (and `python3 protocol/gen.py;
+python3 protocol/vendor.py`), and every boot starts from it.
+
+Walking straight the learned turn is read through the model's steer
+gain (`steer_turn_frac`), so it is only as right as that gain; the
+trim it gives is right at every speed whatever the gain. Boot 19's
+gyro, before the hold, says the gain is about 0.31, not 0.13
+(walk-trial-results.md, "Boot 24").
 
 If the learned trim moves from day to day, or grows, that is the leg
 itself changing (a servo wearing, a loose horn): worth a look at the

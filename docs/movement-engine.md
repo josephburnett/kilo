@@ -305,10 +305,12 @@ it, the walks on the virtual body).
   started with: the gyro's turn (less its offset, learned while he stands
   still) trims the left and right strides through `Solver::set_trim`,
   slowly (about 2 s) and bounded (a steer of at most 0.6). Its learned
-  part, the steer that walks him straight, is logged at each walk's end
-  and belongs in the model (`[model.travel]` `*_steer_trim`); the next
-  walk in that gait starts from it. A6 and C6 steer as before and set the
-  heading he holds after. `kernel/mind/engine/heading.h`.
+  part, the gait's own turn in deg/s, is logged at each walk's end and
+  belongs in the model (`[model.travel]` `*_yaw_dps`); the next walk in
+  that gait starts from it. A6 and C6 steer as before and set the
+  heading he holds after. Since 2026-12-03 a turn in place is held the
+  same way, at the rate the model plans (`*_turn_frac`, `*_turn_yaw_dps`).
+  `kernel/mind/engine/heading.h`.
 
 ## What exists now (step 3, postures as goals, 2026-11-23)
 

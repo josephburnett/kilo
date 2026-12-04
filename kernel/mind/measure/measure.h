@@ -9,7 +9,7 @@
 // start() refuses (and nothing moves) when: the body's protocol is not
 // ours or its TELEMETRY is older than KILO_BODY_LOST_MS; it is on USB power;
 // the battery (at rest, the highest of the last 20 s, as the tricks') is
-// under kMinMv (spec battery.trick_min_mv); it is not IDLE in STAND or
+// under kMinMv (refused_battery()); it is not IDLE in STAND or
 // STANCE; it is not level and still (|pitch|, |roll| over kLevelMaxDeg, or
 // either moved more than kStillPtpDeg over the last second's TELEMETRY:
 // picked up, on a slope, still settling).
@@ -67,7 +67,10 @@ enum class Phase : uint8_t { Idle, SetStream, Stance, Streaming, Finish, Ending 
 
 class Measure {
  public:
-  static constexpr uint16_t kMinMv = KILO_BATTERY_TRICK_MIN_MV;
+  // The heaviest move's battery at rest (spec [battery] move_heavy_mv, the rear-up's): its poses' loads are
+  // not predicted one by one (a foot lifted, three carry him), and a measurement wants the servos at their
+  // full strength, as the rear-up does.
+  static constexpr uint16_t kMinMv = KILO_BATTERY_MOVE_HEAVY_MV;
   static constexpr uint64_t kStanceWaitUs = 600000;
   static constexpr uint64_t kSetStreamWaitUs = 1000000;
   static constexpr uint64_t kEndWaitUs = 1500000;
@@ -87,6 +90,7 @@ class Measure {
 
   // Begin a run: null, or why not (nothing sent then). rested: the battery at rest, if known.
   const char* start(bool has_rested, uint16_t rested_mv);
+  bool refused_battery() const { return refused_battery_; }  // the last start() refused under kMinMv
   // Stop now (into STAND); why: for the log and the run's end ("B6 (0x02, stand)").
   void stop(const char* why);
   // The run's work. Never blocks.
@@ -186,6 +190,7 @@ class Measure {
   char ended_buf_[112] = {};
   bool ok_ = false;
   char why_[112] = {};
+  bool refused_battery_ = false;
 };
 
 }  // namespace measure

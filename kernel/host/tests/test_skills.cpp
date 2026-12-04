@@ -123,8 +123,9 @@ void test_the_screen_decides() {
              s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm || s.over_s > m.hold_over_s;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
-    std::printf("skills: %-13s %-5s worst lean %5.1f deg%s%s\n", kSkills[i].name,
-                s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(), s.risky ? ", risky: " : "", s.why);
+    std::printf("skills: %-13s %-5s worst lean %5.1f deg, servo load %.2f kg cm%s%s\n", kSkills[i].name,
+                s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(), (double)s.load,
+                s.risky ? ", risky: " : "", s.why);
   }
   // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);

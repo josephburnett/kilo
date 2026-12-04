@@ -241,7 +241,8 @@ below is a choice, not a measurement; none has run on the robot yet.
 | Body: critical (held 1 s) | 6300 mV | 6000 mV | limp until the next power-on |
 
 6000 mV is 3.0 V per cell under load, the usual lowest figure for Li-ion
-cells. Not lowered: the rear-up refusal (7400 mV at rest) and the card
+cells. Not lowered: the rear-up refusal (7400 mV at rest; since 2026-12-03
+every trick key's by its own servo load, "A move's battery" below) and the card
 flash refusal (6600 mV). So 6600 mV now means three things: the body's LOW
 clear level, the card flash refusal floor and the mind's 0 % mark. The mind's two limits come with the kernel; the
 body's three need the body firmware flashed. What to watch: weak or slow legs near the end, and whether
@@ -262,3 +263,84 @@ a reading of 6.87 V).
 3. Standing holds every servo too, and the balance controller keeps
    making small corrections. Comparing a standing stretch with balance on
    and off (Test A twice) would show what balance costs.
+
+## A move's battery (since 2026-12-03)
+
+Until boot 24 every trick key (rows 1 to 3) was refused below one battery
+reading at rest, 7400 mV, chosen for the rear-up, the heaviest move he
+has. On boot 24 the battery was at 7345 mV at switch-on and fell: every
+trick was refused, a paw wave (hi) as much as the rear-up, while walks,
+which have no such gate, ran on down to a reading of 6587 mV under load.
+
+Now each move asks for what its own servo load needs. Every move's start
+already logs the most any leg servo carries along it, by the model
+(`trick hi: servo load: at most 0.61 kg cm`, `rear_up loads (the model):
+at most 1.06 kg cm`). The battery at rest (the highest reading of the last
+20 s) must be at least:
+
+- **6600 mV** for a load up to **0.44 kg cm**: what standing up and lying
+  down carry (be_standing, be_resting), moves the mind plays at any
+  battery above its empty mark (0 %, 6600 mV at rest);
+- then a straight line up to **7400 mV at 1.01 kg cm**, the rear-up's
+  as the model predicts it today (1.06 on boot 22's model), which keeps
+  exactly the margin it had; and on along that line for a heavier move.
+  A test fails if a change to the model takes the rear-up below 7400
+  (`kernel/host/tests/test_remote.cpp`).
+
+| move (key) | predicted peak load (kg cm, the model today) | needs at rest (mV) | refused on boot 24 at |
+|---|---|---|---|
+| come_here (C2) | 0.33 | 6600 | 7126 |
+| table (B3) | 0.36 | 6600 | 7220 |
+| scratch (A2) | 0.43 | 6600 | 7181 |
+| handshake (C3) | 0.56 | 6768 | 7204 |
+| hi (A3) | 0.61 | 6839 | 7233, 7227, 7036 |
+| kick (B2) | 0.72 | 6993 | 7170 |
+| rear_up (A1) | 1.01 | 7400 | 7111, 7032, 7004 |
+
+(The loads are the engine's screen of each trick from standing, or
+sitting for hi and handshake: `kernel/host/tests/test_skills.cpp` prints
+them; the key uses the load of the trick as it is made from where he
+is.) With this rule every trick of rows 2 and 3 would have played on boot
+24; the rear-up would still have been refused.
+
+**The numbers in `protocol/spec.toml` [battery]**: `move_light_kgcm`,
+`move_light_mv`, `move_heavy_kgcm`, `move_heavy_mv`; the code
+`kernel/mind/power/battery.h` `move_min_mv()`, used by the remote when the
+move is made (`RemoteControl::battery_allows`). The self-measurement keeps
+the heavy end, 7400 mV (its poses' loads are not predicted one by one).
+
+**What the recordings say** (the battery reading in TELEMETRY is the
+board's own, filtered over about 1.6 s) **[recording]**:
+
+- The rear-up of boot 22 (1.06 kg cm on that day's model) took the reading
+  from 7767 and 7760 mV down by 253 and 242 mV.
+- The posture moves (0.44 kg cm) sag 30 to 180 mV each (boots 23 and
+  24); one after another they add up (boot 23: 7383 at rest, 7065 after
+  seven of them).
+- A walk at 58 mm/s sags 260 to 330 mV over 20 to 30 s, the level-1 walk
+  of boot 24 370 mV (from 6915 to 6743, the pack near empty), boot 23's
+  trot 667 mV (from 7207 to 6540). None reached the board's LOW trip (6200
+  mV, filtered, held 5 s); boot 24's lowest reading was 6587 mV, lying
+  down after the last walk.
+
+So a light trick sags no more than a walk does, and less than the trot:
+wherever a walk runs, it runs. The rear-up's 7400 mV is not about the
+sag (from 7400 its 250 mV would leave 950 mV above the LOW trip): it is
+the servos' strength. The rear-up's hind shoulders are asked for about
+1.0 kg cm, past what a servo holds for long (0.90), and servos gave way at 1.27
+to 1.30 kg cm on boots 20 and 21 **[recording]**; a servo's torque falls
+with its supply voltage **[inferred: hobby servos' torque is rated per
+supply voltage; not measured on Kilo]**. That is why the line rises with
+the load.
+
+**Seen on boot 24, worth knowing [recording]**:
+
+- Lying in the body's REST after switch-on the reading was 7229 falling to
+  7078 mV in 70 s; standing up it rose to 7534 within 4 s. REST loads the
+  pack more than standing does (item 2 of the list above): the battery
+  "at rest" read while lying in REST is low.
+- From 170 s on the reading fell about 10 mV a second while he stood
+  still (7225 to 6929 mV in 30 s), against about 1.5 mV a second
+  (90 mV a minute) on a fuller pack: the pack near its end, where a
+  Li-ion cell's voltage drops fast **[inferred]**. Charge him when the
+  eyes turn orange.

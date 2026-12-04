@@ -1,5 +1,6 @@
 #include "remote/remote.h"
 #include "behaviour/tree.h"
+#include "power/battery.h"
 #include "remote/client.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
@@ -84,7 +85,8 @@ double RemoteControl::speed_mm_s() const {
 
 // What the level walks at, with the trim the gait walks straight with (the log's real mm/s).
 engine::Timing RemoteControl::timing_now() const {
-  return engine::timing(*pattern_, (planner::real)speed_mm_s(), dir(), 0, walker_.learned_trim(*pattern_));
+  const planner::real v = (planner::real)speed_mm_s();
+  return engine::timing(*pattern_, v, dir(), 0, walker_.straight_trim(*pattern_, v));
 }
 
 // The steer levels allowed now: the trot's long swing (+4, +5) at most kTrotFastSteerSteps.
@@ -519,6 +521,7 @@ void RemoteControl::step() {
         done("standing, measuring (about 2 minutes; any key stops it)", false);
       } else if (now >= deadline_) {
         format(what, sizeof what, "standing, measure refused: %s", why);
+        if (measure_ != nullptr && measure_->refused_battery()) battery_refusals_++;
         done(what, true);
       }
       return;
@@ -534,10 +537,33 @@ void RemoteControl::stop_trick() {
   settle_us_ = !player_.stopping() && ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;
 }
 
+// The battery for a move of this predicted peak load (kg cm), at rest (the highest reading of the last 20 s:
+// right after a walk the reading sags): power/battery.h move_min_mv. Refused: logged with the load and
+// the voltage it needs, a REFUSED trick run, the battery refusal counted (its eye signal).
+bool RemoteControl::battery_allows(const char* name, double load_kgcm) {
+  const BodyState& s = link_.state();
+  uint16_t mv = s.has_telemetry ? s.telemetry.batt_mv : 0;
+  uint16_t rested = 0;
+  bool at_rest = notes_ != nullptr && notes_->rested_mv(&rested);
+  if (at_rest) mv = rested;
+  uint16_t need = power::move_min_mv(load_kgcm);
+  if (s.has_telemetry && mv >= need) return true;
+  int l = planner::round_i((planner::real)load_kgcm * 100);
+  char why[80], what[128];
+  format(why, sizeof why, "battery %u mV%s (needs %u for %d.%02d kg cm)", (unsigned)mv, at_rest ? " at rest" : "",
+         (unsigned)need, l / 100, l % 100);
+  format(what, sizeof what, "%s refused: %s", name, why);
+  if (notes_ != nullptr) notes_->refused(name, why);
+  battery_refusals_++;
+  done(what, true);
+  return false;
+}
+
 // The rear-up made: play it.
 void RemoteControl::play_rear() {
   char what[128];
   const char* why = "the player is busy";
+  if (!battery_allows(key_->name, (double)rear_.load_peak())) return;
   const tricks::Trick& t = rear_.trick();
   if (player_.start(t, false, tricks::kSpeedUnity, &why) == 0) {
     format(what, sizeof what, "rear_up failed: %s", why);
@@ -574,24 +600,13 @@ void RemoteControl::start_trick() {
     done(what, true);
     return;
   }
-  // the battery at rest (the highest reading of the last 20 s): right after a walk the reading sags
-  uint16_t mv = s.has_telemetry ? s.telemetry.batt_mv : 0;
-  uint16_t rested = 0;
-  bool at_rest = notes_ != nullptr && notes_->rested_mv(&rested);
-  if (at_rest) mv = rested;
-  if (!s.has_telemetry || mv < kTrickMinMv) {
-    if (s.has_telemetry) format(what, sizeof what, "%s refused: battery %u mV%s (needs %u)", key_->name, (unsigned)mv,
-                                at_rest ? " at rest" : "", (unsigned)kTrickMinMv);
-    else format(what, sizeof what, "%s refused: battery None mV (needs %u)", key_->name, (unsigned)kTrickMinMv);
-    if (notes_ != nullptr) {
-      char why[48];
-      format(why, sizeof why, "battery %u mV%s (needs %u)", (unsigned)mv, at_rest ? " at rest" : "",
-             (unsigned)kTrickMinMv);
-      notes_->refused(key_->name, why);
-    }
+  if (!s.has_telemetry) {
+    format(what, sizeof what, "%s refused: no TELEMETRY from the body", key_->name);
+    if (notes_ != nullptr) notes_->refused(key_->name, "no TELEMETRY");
     done(what, true);
     return;
   }
+  // the battery is judged once the move is made: by the load the model predicts for it (battery_allows())
   if (str_eq(key_->name, "rear_up")) {  // the engine's (engine/rear.h): made now, a slice a pass
     engine::RearGoal g;
     if (rear_.ask(model_, g) == engine::PlanState::Failed) {
@@ -620,6 +635,7 @@ void RemoteControl::start_trick() {
 void RemoteControl::play_skill() {
   char what[160];
   const char* why = "the player is busy";
+  if (!battery_allows(key_->name, (double)skills_.made_screen().load)) return;
   const tricks::Trick& t = skills_.trick();
   if (player_.start(t, false, tricks::kSpeedUnity, &why) == 0) {
     format(what, sizeof what, "%s failed: %s", key_->name, why);

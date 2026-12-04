@@ -419,8 +419,8 @@ What the stream holds (`record/recorder.h`):
   run is open: which key stopped it), and `end` (`reason=DONE`,
   `STOPPED`, `PREEMPTED`, `FELL`, `FAILED` or `REFUSED`, the elapsed and
   expected time, battery, mode, `why=` the refusal or failure). A trick
-  the remote refuses (the battery under 7400 mV, USB power, the player
-  busy) is a run too: `trick`, `frames`, `end reason=REFUSED`;
+  the remote refuses (the battery under what its servo load needs,
+  power/battery.h move_min_mv; USB power, the player busy) is a run too: `trick`, `frames`, `end reason=REFUSED`;
 - `RUN` records (`run_mark`: id, kind, BEGIN or END) around each run.
 
 **The blocks** (`record/flight.h`): the stream is a ring of 16 KB blocks

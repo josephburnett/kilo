@@ -2,6 +2,150 @@
 
 Runs of [walk-trial.md](walk-trial.md). Newest first.
 
+## Boot 24 (2026-12-03, card build 9b353a0b: two full turns in place, the level-1 walk)
+
+What the instruments recorded (`~/kilo-logs/rec-card-b24.krec`, its walk
+runs 2, 3 and 15, `kilo-card-b24.log`), read with `python -m kilo.logs
+boot` and the gyro's readings (its yaw rate less the resting offset the
+walker had learned, + = the nose turning left), with boots 20 to 23 read
+again the same way. The rest of the boot is in
+movement-engine-results.md, "Boot 24". Nothing below is verified on
+Kilo; **[inferred]** marks a guess.
+
+**What was asked.** B6, then A6 from standing (the walk turning left in
+place at 58 mm/s) for a full circle, B6; C6 (three presses, the last two
+"unchanged") for a full circle the other way, B6. Later B7 from standing:
+a forward walk at level 1 (23.2 mm/s) for 4.8 s, B6.
+
+### Turns in place: planned against measured, boots 20 to 24
+
+Each turn's steady rate is over its streaming time after its first
+1.5 s, to the stop. "Wheels": what two wheels as far apart as his feet
+(70 mm) would turn for the sides' push (each side 0.8 of the gait's
+stride, one forward, one back): the walk at 58 mm/s 76.0 deg/s, the
+trot at 144 mm/s 188.9. Until this change the model planned no turn
+rate at all, and nothing compared one with the gyro.
+
+| boot | gait | way | seconds | measured (deg/s) | share of wheels | the model now: plan / without the hold |
+|---|---|---|---|---|---|---|
+| 21 | walk | left | 3.5 | +18.87 | 0.248 | +15.2 / +18.4 |
+| 21 | walk | right | 6.2 | -12.25 | 0.161 | -15.2 / -12.0 |
+| 24 | walk | left | 19.1 | **+18.04** | 0.237 | +15.2 / +18.4 |
+| 24 | walk | right | 28.7 | **-12.00** | 0.158 | -15.2 / -12.0 |
+| 20 | trot | right | 7.7 | -21.04 | 0.111 | -27.4 / -19.5 |
+| 21 | trot | right | 5.2 | -18.67 | 0.099 | -27.4 / -19.5 |
+| 22 | trot | right | 3.0 | -18.81 | 0.100 | -27.4 / -19.5 |
+| 22 | trot | left | 4.6 | +35.31 | 0.187 | +27.4 / +35.3 |
+
+(Boot 22's first right trot turn, 1.1 s steady, -15.4; boot 21's walk
+run 14 and trot run 20, under 0.5 s: left out.) Over whole turns, as the
+owner timed them on boot 24: left 362 degrees in 21.4 s, right 352 in
+31.4 s (the log's own lines). The two boots that turned the walk both
+ways agree within 5 %: he turns left 1.5 times as fast as right, the
+trot 1.8 times.
+
+**What the model says now** (`protocol/spec.toml` `[model.travel]`):
+`walk_turn_frac` 0.20 and `trot_turn_frac` 0.145 (the mean of each
+gait's left and right shares), `walk_turn_yaw_dps` +3.2 and
+`trot_turn_yaw_dps` +7.9 (half the left turn less the right: a turn of
+his own to the left on top of what the strides ask), the crawl the
+walk's share and no own turn (never turned in place). So it predicts
+the walk +18.4 left and -12.0 right with nothing correcting (measured
++18.0 to +18.9 and -12.0 to -12.3), the trot +35.3 and -19.5.
+
+**What a turn does now** (`kernel/mind/engine/heading.h`, one loop with
+the straight walk's hold): the plan says a rate, the same both ways
+(15.2 deg/s for the walk at 58, 27.4 for the trot at 144); the held
+heading moves at it; the gyro's error bends the turn's strides within
+the same 0.6 bound (+ turns more to the left); what it learns is the
+turn's own turn in deg/s, kept apart from walking straight's, and the
+walk's end logs the rate he turned against the plan's. Starting from the
+model's own turn, the walk's first turn begins with a trim of -0.21:
+the left turn's strides 0.79 of before, the right turn's 1.21. With a
+trot turn needing -0.29 and a left-slipping body in the simulator
+needing +0.31 left and -0.45 right, all inside the bound. In the
+virtual body (`mind/tests/test_heading.py`, its left feet carrying 0.4
+of their travel) a walk turning in place reaches 15.09 deg/s left and
+-15.03 right against a plan of 15.19, where without the hold it turned
+11.7 and -10.9 **[simulation]**. On Kilo: not yet run.
+
+### The forward walk's drift and the turns: one cause? [recording, inferred]
+
+The level-1 walk (23.2 mm/s): the trim at its bound (-0.60) 1.1 s in,
++10.2 degrees in 4.8 s, the walk ended with the trim at -0.47. Boot 21's
+level-1 walk did the same (at the bound for 9 s and still +0.44 deg/s
+left). The steer that walks him straight, read from every held straight
+walk:
+
+| boot | speed (mm/s) | steer learned | steer x speed |
+|---|---|---|---|
+| 20 | 72.5 | -0.219 | 15.9 |
+| 20 | 58 | -0.244 | 14.2 |
+| 21 | 23.2 | -0.60 at the bound, +0.44 deg/s left over | 16.0 (with what was left) |
+
+The steer needed goes as one over the speed, so what it steers off is
+the same degrees a second at every speed: not a weaker push on one side
+(that would need the same steer at every speed: -0.23 at 23.2, which
+would have been plenty), but something that turns him left about the
+same amount every cycle whatever the stride (the walk's cycle is 960 ms
+at every level) **[inferred]**. That is why the model's single trim
+(-0.23, fitted at 58 to 72.5) was a third of what the slowest level
+needs. The hold now learns the turn in deg/s (`walk_yaw_dps`), so the
+level-1 walk starts from -0.67 of trim, at its bound, where it belongs.
+
+How many degrees a second depends on how much a steer turns him, and
+there the model disagrees with the floor:
+
+- through the model's steer gain (0.13 of the wheels, from boots 16 and
+  18) the trims say +3.0 to +3.4 deg/s;
+- boot 19's walks, before the hold, turned **+6.1 and +7.3 deg/s** at 58
+  by the gyro, and boot 20's -0.23 took that to zero: the steer gain for
+  this walk is about 0.31, and the straight walk's own turn about +7
+  deg/s **[inferred: two boots of the same day]**. Boots 16 and 18
+  measured 0.13 without taking off the walk's own left turn (+2.0, +4.6
+  deg/s then): with it off they say 0.21 and 0.27.
+
+So, turning in place he turns +3.0 to +3.3 deg/s more to the left than
+the strides ask (the gyro, no model needed), and walking straight about
++7 (boot 19's gyro) or +3.3 (through the model's gain). Both are to the
+left and neither grows with the speed, which fits one cause; with the
+gain at 0.31 they differ by two, which one constant cannot explain. The
+model holds them as two numbers (`walk_yaw_dps`, `walk_turn_yaw_dps`)
+and the hold learns each. The first suspect stays a left leg: the
+commanded feet are mirror images, no joint is limited, and a fixed turn
+per cycle points at something that happens once a cycle, a foot that
+scuffs as it swings or lands off its mark **[inferred]**.
+
+**What would settle it** (the next floor run; no new tool needed, the
+log and the boot check say all of it):
+
+1. The steer gain: C4 walk straight 15 s (the hold learns), then A6
+   once and keep it 6 s (a steer of +0.25 on top of the learned trim),
+   C6 once (straight again) 6 s, C6 once more (-0.25) 6 s, B6. The turn
+   under each press is the steer's alone: 0.13 says 3.1 deg/s at 58,
+   0.31 says 7.4.
+2. The turns with the hold: A6 a full circle, B6, C6 a full circle, B6,
+   at the walk; then the same at the trot (A4 first, B6, then A6). The
+   log's `walk heading: walk turning ... at X deg/s (plan Y)` should
+   read X within half a degree a second of Y both ways, and the own turn
+   learned should agree with the model's +3.2 (the trot's +7.9 is one
+   turn: this is its second).
+3. The level-1 walk again (B7 from standing, 10 s, along a tape): it
+   should start straight now; the log's own turn against the level-3
+   walk's says whether the turn really is the same deg/s at both.
+4. Slow motion, from the side, of the walk's left feet: a foot dragging
+   at the swing's end would be the per-cycle cause.
+
+### Is B7 from standing starting a walk at level 1 intended?
+
+Yes. The owner's driving rules of 2026-12-01 (`kernel/mind/remote/remote.h`,
+commit 2dabb8e): from a still posture B7 starts walking forward and B5
+backward at the slowest level in the gait last used; the speed keys
+never stop or reverse a walk. The README's key table still said "B7:
+Standing: nothing", B5 "past the slowest into backward", and that B7 and
+B5 keep the steer: the docs were wrong, fixed (`kernel/README.md`, "The
+remote's keys", B7, B5, the speed levels and the steering).
+
 ## Boot 22 (2026-12-02, card build d893a7e7: the trot's top levels; the heading hold started blind)
 
 What the instruments recorded (`~/kilo-logs/rec-card-b22.krec`, its walk

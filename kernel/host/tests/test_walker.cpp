@@ -332,8 +332,9 @@ void test_refusals() {
 }
 
 // The heading hold (engine/heading.h): the gyro's offset learned standing, then a turn to the left
-// read while walking bends the strides right; a steer asked stops the hold, the learned trim stays;
-// the walk's end logs it and the next walk in the gait starts from it.
+// read while walking bends the strides right and is learned as the walk's own turn; a steer asked stops
+// the hold, the own turn stays steered off; the walk's end logs it and the next walk in the gait starts
+// from it; a turn in place is held at the plan's rate, its own turn kept apart from walking straight's.
 void test_heading_hold() {
   Rig r;
   r.up();
@@ -345,23 +346,24 @@ void test_heading_hold() {
   g.gait = find_gait("walk");
   g.speed_mm_s = 58;
   r.walk(g);
-  CHECK(r.walker.learned_trim(*g.gait) == (real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM);  // the model's
+  CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS);  // the model's
   r.rate_yaw = (int16_t)((3.0 - 0.5) * 16);  // walking: 3 deg/s to the left
   r.run_ms(3000);
   const HeadingHold& h = r.walker.heading();
   CHECKF(h.holding() && h.heading() > 7 && h.heading() < 10, "heading %.2f", (double)h.heading());
   CHECKF(r.walker.solver().trim() < -0.1 && r.walker.solver().trim() == h.trim(), "trim %.3f",
          (double)r.walker.solver().trim());
-  CHECK(h.learned() < (real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM - 0.02 && h.trim() >= -kTrimMax);
+  CHECK(h.learned() > (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS + 0.02 && h.trim() >= -kTrimMax);
   const real* s = r.walker.solver().strides();
   CHECKF(s[0] > s[1] + 3, "strides left %.1f right %.1f", (double)s[0], (double)s[1]);  // bent right
-  // a steer asked: no hold, the heading he has is the one held after; the learned trim stays on
+  // a steer asked: no hold, the heading he has is the one held after; the own turn stays steered off
   real learned = h.learned();
   g.steer = (real)0.25;
   CHECK(r.walker.start(g) == nullptr);
   r.run_ms(400);
-  CHECKF(!h.holding() && h.trim() == h.learned() && r.walker.solver().trim() == h.learned() &&
-             std::fabs(h.learned() - learned) < 0.01,
+  const real off = r.walker.straight_trim(*g.gait, r.walker.solver().timing().speed_mm_s);
+  CHECKF(!h.holding() && std::fabs(h.trim() - off) < 1e-4 && r.walker.solver().trim() == h.trim() &&
+             std::fabs(h.learned() - learned) < 0.01 && off < -0.1,
          "holding %d trim %.4f learned %.4f then %.4f", (int)h.holding(), (double)h.trim(), (double)learned,
          (double)h.learned());
   g.steer = 0;
@@ -370,13 +372,15 @@ void test_heading_hold() {
   r.run_ms(200);
   CHECKF(h.holding() && std::fabs(h.error()) < 0.5, "error %.2f", (double)h.error());
   r.walker.abort("test", true);
-  CHECK(r.log.has("walk heading: walk turned") && r.log.has("(model -0.23)"));
-  CHECKF(std::fabs(r.walker.learned_trim(*g.gait) - h.learned()) < 1e-6 &&
-             r.walker.learned_trim(*g.gait) < (real)KILO_MODEL_TRAVEL_WALK_STEER_TRIM - 0.02,
-         "learned %.3f", (double)r.walker.learned_trim(*g.gait));
-  CHECK(r.walker.learned_trim(*find_gait("trot")) == (real)KILO_MODEL_TRAVEL_TROT_STEER_TRIM);  // each gait its own
+  CHECK(r.log.has("walk heading: walk straight turned") && r.log.has("(model 3.30)"));
+  CHECKF(std::fabs(r.walker.learned_own(*g.gait, Motion::Straight) - h.learned()) < 1e-6 &&
+             r.walker.learned_own(*g.gait, Motion::Straight) > (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS + 0.02,
+         "learned %.3f", (double)r.walker.learned_own(*g.gait, Motion::Straight));
+  // each gait and motion its own
+  CHECK(r.walker.learned_own(*find_gait("trot"), Motion::Straight) == (real)KILO_MODEL_TRAVEL_TROT_YAW_DPS);
+  CHECK(r.walker.learned_own(*g.gait, Motion::Turn) == (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS);
   // the next walk in the gait starts from it
-  learned = r.walker.learned_trim(*g.gait);
+  learned = r.walker.straight_trim(*g.gait, 58);
   r.mode = KILO_MODE_IDLE;
   r.run_ms(100);
   const Sent* back = r.last_of(KILO_MSG_SET_STREAM);  // the telemetry rate put back: ACK it
@@ -391,6 +395,40 @@ void test_heading_hold() {
   r.run_ms(100);
   CHECKF(std::fabs(r.walker.solver().trim() - learned) < 0.05, "trim %.3f, learned %.3f",
          (double)r.walker.solver().trim(), (double)learned);
+}
+
+// A turn in place (A6 from standing): held at the model's rate; a body that turns slower than the plan
+// asks gets longer turn strides, and that is learned as an own turn the other way (the turning one, not
+// walking straight's); turning more than the hold may answer is a warning; the end's line says it all.
+void test_turn_in_place_hold() {
+  Rig r;
+  r.up();
+  r.rate_yaw = 0;
+  r.run_ms(3000);
+  WalkGoal g;
+  g.gait = find_gait("walk");
+  g.speed_mm_s = 58;
+  g.direction = Direction::Left;
+  r.walk(g);
+  r.rate_yaw = (int16_t)(15 * 16);  // turning as planned
+  r.run_ms(1500);
+  const HeadingHold& h = r.walker.heading();
+  CHECKF(h.holding() && h.motion() == Motion::Turn && h.plan_dps() > 14 && h.plan_dps() < 16.5, "plan %.2f",
+         (double)h.plan_dps());
+  // the model's own turn steered off from the start: a trim to the right
+  CHECKF(r.walker.solver().trim() < -0.15, "trim %.3f", (double)r.walker.solver().trim());
+  r.rate_yaw = (int16_t)(5 * 16);  // he turns only 5 deg/s to the left: far short of the plan
+  r.run_ms(6000);
+  CHECKF(h.learned() < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3 && r.walker.solver().trim() > 0,
+         "own %.2f trim %.3f", (double)h.learned(), (double)r.walker.solver().trim());
+  const real* s = r.walker.solver().strides();
+  CHECKF(s[0] < 0 && s[1] > 0 && s[1] > kTurnFrac * r.walker.solver().timing().stride_mm, "strides %.1f %.1f",
+         (double)s[0], (double)s[1]);
+  CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS);  // not this one
+  CHECK(r.log.has("walk heading: the trim is at its bound (0.60) turning"));
+  r.walker.abort("test", true);
+  CHECK(r.log.has("walk heading: walk turning turned") && r.log.has("(plan 15.") && r.log.has("(model 3.20)"));
+  CHECK(r.walker.learned_own(*g.gait, Motion::Turn) < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3);
 }
 
 }  // namespace
@@ -411,5 +449,6 @@ int main() {
   test_changes_while_walking_and_a_start_during_the_stop();
   test_refusals();
   test_heading_hold();
+  test_turn_in_place_hold();
   return report("walker");
 }

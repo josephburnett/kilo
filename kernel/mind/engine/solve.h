@@ -161,6 +161,7 @@ class Solver {
   int leg_swing_ticks(int leg) const { return k_.w[leg]; }
   bool swinging(int leg) const { return k_.j[leg] > 0; }
   const real* strides() const { return k_.s; }
+  const real* stride_targets() const { return s_tgt_; }  // what the strides move toward (aim_strides())
   real height() const { return k_.h; }
   real foot_x(int leg) const { return k_.x[leg]; }
 

@@ -2,12 +2,13 @@
 the kernel's own engine (engine-judge --hold) walks the virtual body (the judge's RockingPhysics, its
 legs giving as the model says, the body's balance loop on), and the body turns: one side's feet push
 less than the other's (``grip``), and a stride difference turns him the model's steer_turn_frac of
-what it would turn wheels. The gyro's yaw rate goes back to the hold tick by tick, three ticks
-behind the plan as on Kilo.
+what it would turn wheels (turning in place, the model's walk_turn_frac). The gyro's yaw rate goes
+back to the hold tick by tick, three ticks behind the plan as on Kilo.
 
 What it shows (simulation only; the virtual body's turn is kinematic, not the floor's tip onto the
 left front corner): with the hold the yaw rate goes to near zero, without it the body keeps turning;
-the roll and pitch, the plan's margins and the error against the prediction stay as without it.
+the roll and pitch, the plan's margins and the error against the prediction stay as without it;
+turning in place he turns at the plan's rate both ways although his left feet slip.
 
     PYTHONPATH=mind python mind/tests/test_heading.py          # the study's table (docs, §17)
 """
@@ -37,11 +38,15 @@ GRIP_RIGHT = (1.0, 0.4, 0.4, 1.0)
 
 
 def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: float | None = None,
-        model: BodyModel = SOFT_LEFT, ticks: int = 1500, at=(), learned: float = 0.0, bias: float = 0.0) -> dict:
+        model: BodyModel = SOFT_LEFT, ticks: int = 1500, at=(), learned: float = 0.0, bias: float = 0.0,
+        direction: str = "forward") -> dict:
     """One walk of ``ticks`` on the turning virtual body: per tick the yaw rate, attitude, the plan's
-    margin and the hold's trim. ``hold`` False: the readings never reach the hold (no trim: the
-    engine as before). ``bias``: the gyro's offset left in the readings."""
-    tf = M.steer_turn_frac if turn_frac is None else turn_frac
+    margin, the hold's trim and own turn learned (deg/s), the turn the plan asks. ``hold`` False: the
+    readings never reach the hold (its trim from ``learned`` only). ``bias``: the gyro's offset left in
+    the readings. ``turn_frac`` None: the model's (steer_turn_frac walking straight, the gait's turn_frac
+    turning in place)."""
+    turning = direction in ("left", "right")
+    tf = (dict(M.turn_frac)[gait] if turning else M.steer_turn_frac) if turn_frac is None else turn_frac
     judge = Judge()
     old = PosePlayer.PHYSICS
     PosePlayer.PHYSICS = lambda m, **a: judge.make(m, turn_frac=tf, grip=grip, **a)
@@ -51,10 +56,10 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
         PosePlayer.PHYSICS = old
     bal = dict(BALANCE_DEFAULTS, enable=1, kp_q8=253)
     ph = g.physics
-    w = E.HeldWalk(gait, speed, ticks=ticks + LOOKAHEAD + 20, at=at, learned=learned)
+    w = E.HeldWalk(gait, speed, ticks=ticks + LOOKAHEAD + 20, at=at, learned=learned, direction=direction)
     k0 = 10
     out = {k: [] for k in ("tick", "yaw", "heading", "roll", "pitch", "err_p", "err_r", "trim", "learned", "margin",
-                           "lifting")}
+                           "lifting", "plan")}
     out["fell"] = False
     pred, info, plans = {}, {}, {}
     planned = 0
@@ -68,9 +73,9 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
                 if r is None:
                     done = True
                     break
-                row, trim, _, learned_now = r
+                row, trim, _, learned_now, plan_now = r
                 plans[row.tick] = row
-                info[row.tick] = (trim, learned_now)
+                info[row.tick] = (trim, learned_now, plan_now)
                 pred[row.tick] = (row.pitch, row.roll)
                 g.queue.append(Key(row.tick + k0, 0, row.support, list(row.x), list(row.z), pitch=row.pitch,
                                    roll=row.roll))
@@ -90,6 +95,7 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
                 out["err_r"].append(ph.roll - pred[t][1])
                 out["trim"].append(info[t][0])
                 out["learned"].append(info[t][1])
+                out["plan"].append(info[t][2])
                 out["margin"].append(plans[t].margin if bin(plans[t].lifting).count("1") == 1 else math.nan)
                 out["lifting"].append(plans[t].lifting)
             if ph.fallen:
@@ -112,6 +118,7 @@ def window(o: dict, t0: int, t1: int | None = None) -> dict:
     secs = len(idx) * 0.02
     mg = [o["margin"][i] for i in idx if not math.isnan(o["margin"][i])]
     return {"yaw": (o["heading"][idx[-1]] - o["heading"][idx[0]]) / secs, "turned": o["heading"][idx[-1]],
+            "plan": statistics.mean(o["plan"][i] for i in idx),
             "roll_swing": sw("roll"), "pitch_swing": sw("pitch"),
             "err": (rms([o["err_p"][i] for i in idx]), rms([o["err_r"][i] for i in idx])),
             "tilt": max(max(abs(o["roll"][i]), abs(o["pitch"][i])) for i in idx),
@@ -141,7 +148,7 @@ def test_the_hold_brings_the_yaw_rate_near_zero(walk58):
     f, h = window(free, 450), window(held, 450)
     assert abs(h["yaw"]) < 0.15 * f["yaw"] and abs(h["yaw"]) < 0.4, (f["yaw"], h["yaw"])
     assert abs(held["heading"][-1]) < 10.0  # the heading it started with, within a few degrees
-    assert h["learned"] < -0.05  # it bends the strides right: the learned trim measures the left side's slip
+    assert h["learned"] > 0.5  # deg/s: the own turn learned to the left (the left side's slip), steered off
     assert abs(h["trim"]) < 0.6
 
 
@@ -176,7 +183,7 @@ def test_every_gait_and_a_wrong_turn_gain_settle(gait, speed, turn_frac):
 
 def test_mirrored_body_turns_the_trim_the_other_way():
     held = run("walk", 58.0, grip=GRIP_RIGHT, ticks=700)
-    assert window(held, 400)["learned"] > 0.05
+    assert window(held, 400)["learned"] < -0.5
 
 
 def test_a_steer_changes_the_heading_held():
@@ -189,7 +196,7 @@ def test_a_steer_changes_the_heading_held():
 
 
 def test_a_learned_trim_starts_straight():
-    """A walk that starts from the last walk's learned trim does not turn while the hold learns."""
+    """A walk that starts from the last walk's learned own turn does not turn while the hold learns."""
     first = run("walk", 58.0, ticks=900)
     learned = window(first, 450)["learned"]
     again = run("walk", 58.0, ticks=400, learned=learned)
@@ -201,6 +208,33 @@ def test_a_gyro_offset_left_in_is_walked_off():
     walker learns it while he stands still."""
     held = run("walk", 58.0, ticks=1300, bias=0.5)
     assert abs(window(held, 800)["yaw"] + 0.5) < 0.3
+
+
+@pytest.fixture(scope="module")
+def turn_body():
+    """The virtual body's turn in place made the model's: its kinematic turn (each side's mean foot travel,
+    the swinging foot's too) is about 0.6 of the wheels' with every foot gripping, so its turn_frac is
+    scaled until, with no trim and full grip, it turns the plan's rate."""
+    frac = dict(M.turn_frac)["walk"]
+    w = window(run("walk", 58.0, hold=False, ticks=700, direction="left", grip=(1.0, 1.0, 1.0, 1.0),
+                   turn_frac=frac), 300)
+    return frac * w["plan"] / w["yaw"]
+
+
+@pytest.mark.parametrize("direction", ["left", "right"])
+def test_a_turn_in_place_comes_out_as_planned(turn_body, direction):
+    """Turning in place (A6, C6) on the body whose left feet slip: without the hold he turns short of the
+    plan's rate (the slipping side's feet carry 0.4 of their travel), with it at the plan's rate, both
+    ways, and the plan's rate is the model's (walk_turn_frac of what wheels turn: 15 deg/s at 58 mm/s)."""
+    sign = 1 if direction == "left" else -1
+    free = window(run("walk", 58.0, hold=False, ticks=700, direction=direction, turn_frac=turn_body), 300)
+    held = run("walk", 58.0, ticks=1300, direction=direction, turn_frac=turn_body)
+    assert not held["fell"]
+    h = window(held, 800)
+    assert 14.0 < sign * h["plan"] < 16.5, h["plan"]
+    assert abs(h["yaw"] - h["plan"]) < 0.7, (h["yaw"], h["plan"], h["trim"])
+    assert sign * free["yaw"] < sign * h["plan"] - 2.0, (free["yaw"], h["plan"])  # the slip without the hold
+    assert abs(h["trim"]) < 0.6
 
 
 # ---- the study ------------------------------------------------------------------------------------

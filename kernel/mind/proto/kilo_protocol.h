@@ -1415,9 +1415,14 @@ enum kilo_param_id {
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180
 #define KILO_HEAD_NOT_HELD ((int16_t)(-32767 - 1))
-/* Battery, the mind's side (the body's trips are the BATT_* params): A2's rear-up and the card flash
-   refuse below these pack mV; the resting curve, pack mV -> percent, interpolated and clamped. */
-#define KILO_BATTERY_TRICK_MIN_MV 7400u
+/* Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses
+   below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to
+   MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses
+   below FLASH_MIN_MV; the resting curve, pack mV -> percent, interpolated and clamped. */
+#define KILO_BATTERY_MOVE_LIGHT_KGCM 0.44
+#define KILO_BATTERY_MOVE_LIGHT_MV 6600u
+#define KILO_BATTERY_MOVE_HEAVY_KGCM 1.01
+#define KILO_BATTERY_MOVE_HEAVY_MV 7400u
 #define KILO_BATTERY_FLASH_MIN_MV 6600u
 #define KILO_BATTERY_CURVE_LEN 11
 /* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */
@@ -1502,9 +1507,15 @@ enum kilo_param_id {
 #define KILO_MODEL_TRAVEL_TROT_GROUND_FRAC 1.0
 #define KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC 1.0
 #define KILO_MODEL_TRAVEL_STEER_TURN_FRAC 0.13
-#define KILO_MODEL_TRAVEL_WALK_STEER_TRIM (-0.23)
-#define KILO_MODEL_TRAVEL_TROT_STEER_TRIM 0.04
-#define KILO_MODEL_TRAVEL_CRAWL_STEER_TRIM 0.0
+#define KILO_MODEL_TRAVEL_WALK_TURN_FRAC 0.2
+#define KILO_MODEL_TRAVEL_TROT_TURN_FRAC 0.145
+#define KILO_MODEL_TRAVEL_CRAWL_TURN_FRAC 0.2
+#define KILO_MODEL_TRAVEL_WALK_YAW_DPS 3.3
+#define KILO_MODEL_TRAVEL_TROT_YAW_DPS (-1.6)
+#define KILO_MODEL_TRAVEL_CRAWL_YAW_DPS 0.0
+#define KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS 3.2
+#define KILO_MODEL_TRAVEL_TROT_TURN_YAW_DPS 7.9
+#define KILO_MODEL_TRAVEL_CRAWL_TURN_YAW_DPS 0.0
 #define KILO_MODEL_VIEW_TROT_COM_X_MM 3.5
 #define KILO_MODEL_VIEW_TROT_COM_H_MM 79.0
 #define KILO_MODEL_VIEW_TROT_EXTRA_MS 120.0
