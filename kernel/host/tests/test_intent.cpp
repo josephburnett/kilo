@@ -539,7 +539,7 @@ void test_automatic_righting() {
     for (int i = 0; i < 100 && r.plays == 0; i++) r.run_ms(50);
     CHECK(r.plays >= 1);
   }
-  {  // the battery too low for the get-up: refused with the numbers, the eyes' purple-orange, he stays down,
+  {  // the battery too low for the get-up: refused with the numbers, the eyes' orange flashes, he stays down,
      // and not again by himself (B1 asks again)
     Rig r;
     r.body.batt_mv = 6500;  // (the light moves' least is 6600 mV: spec [battery] move_light_mv)

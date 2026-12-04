@@ -661,7 +661,7 @@ void test_saver() {
     s.fill_status(st);
     CHECK(st.card_state == KILO_RECORD_CARD_STATE_IDLE || st.card_state == KILO_RECORD_CARD_STATE_SAVING);
     CHECKF((double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5, "behind after a slow write");
-    CHECK(s.troubles() == 0 && !r.ring_has("signal card_trouble"));
+    CHECK(s.troubles() == 0);
 
     // the bench, the body limp
     r.body.flags = 0;  // no servo power
@@ -847,8 +847,8 @@ void test_saver_boot25_session() {
   CHECK(r.saver.troubles() == 0);
 }
 
-// A card that fails is never silent: each failed call a warning and the eyes' white-red (Signal::CardTrouble),
-// and the save tried again (2 s, doubling to 60 s) for as long as it takes; nothing saved for 30 s is BEHIND,
+// A card that fails is never silent in the log: each failed call a warning (the card: metrics line's troubles=),
+// no eye signal (the owner, 2026-12-04: nothing to do about it then), and the save tried again (2 s, doubling to 60 s) for as long as it takes; nothing saved for 30 s is BEHIND,
 // said with its reason (and again every minute), until a save ends.
 void test_saver_failures() {
   MindConfig cfg;
@@ -863,7 +863,8 @@ void test_saver_failures() {
     CHECK(r.saver.troubles() == 0);
     card->fail_writes = 1000000;  // the card refuses every write
     r.run_ms(3000);
-    CHECKF(r.saver.errors() >= 1 && r.ring_has("card: writing blocks failed") && r.ring_has("signal card_trouble"),
+    CHECKF(r.saver.errors() >= 1 && r.saver.troubles() >= 1 && r.ring_has("card: writing blocks failed") &&
+               !r.ring_has("signal card"),
            "errors %u", (unsigned)r.saver.errors());
     kilo_host_rec_status_t st = {};
     r.saver.fill_status(st);
@@ -893,8 +894,7 @@ void test_saver_failures() {
     r.run_ms(3000);
     r.body.mode = KILO_MODE_CALIB;
     r.run_ms(40000);
-    CHECKF(r.saver.behind() && r.ring_has("no quiet moment to write in (the body moving by itself") &&
-               r.ring_has("signal card_trouble why=card: behind"),
+    CHECKF(r.saver.behind() && r.ring_has("no quiet moment to write in (the body moving by itself"),
            "behind %d", (int)r.saver.behind());
     r.body.mode = KILO_MODE_IDLE;
     r.run_ms(2000);
@@ -910,7 +910,7 @@ void test_saver_failures() {
     n.run_ms(3000);
     CHECK(!n.saver.scanned() && none->calls == 0 && n.mind.recorder().flight().records() > 100);
     n.run_ms(30000);
-    CHECK(n.saver.behind() && n.ring_has("no SD card") && n.ring_has("signal card_trouble"));
+    CHECK(n.saver.behind() && n.ring_has("no SD card") && n.saver.troubles() >= 1);
   }
 }
 

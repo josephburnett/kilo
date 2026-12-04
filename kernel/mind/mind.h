@@ -405,8 +405,6 @@ class Mind final : public LinkListener,
   signals::EyeDriver eye_driver_;  // ... sent as SET_EYES
   uint32_t key_failures_seen_ = 0;  // the remote's refused or failed keys signalled
   uint32_t key_battery_seen_ = 0;  // the remote's battery refusals signalled (Signal::RefusedBattery)
-  uint32_t run_saves_seen_ = 0;     // the saver's saves with a run's end in them signalled
-  uint32_t card_troubles_seen_ = 0; // the saver's troubles (failed calls, BEHIND) signalled
   bool righting_on_ = false;        // a righting intent runs (B1's or the automatic one; its end: done or failed)
   uint32_t righting_cancels_ = 0;   // ... the intents' cancelled count when it started
   bool gave_up_said_ = false;       // ... it gave up on the floor (GaveUp already signalled)

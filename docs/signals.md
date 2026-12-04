@@ -1,5 +1,9 @@
 # What Kilo shows you: his eyes
 
+**The rule (the owner, 2026-12-04): an eye signal exists only if the person
+next to him can do something about it right then; everything else goes to
+the log and the SD card.**
+
 Kilo's "eyes" are the six small coloured lights around the distance
 sensor on his head. They are how he tells you what is going on: that he
 is ready, busy, done, or that something did not work. This page is the
@@ -18,19 +22,17 @@ the eyes, not your ears.
 
 ## The eye language
 
-There are five kinds of signal, and they are easy to tell apart:
+There are four kinds of signal, and they are easy to tell apart:
 
 - **dark** after switching on: not ready yet; **steady green**: ready;
-- **steady** colour: how he is right now;
+- **steady** colour: how he is right now (orange: the battery);
 - **white blinking slowly**: he is busy with a job; keep your hands off and wait;
 - **three quick flashes** (about one second in all): an answer. The colour
-  says which: green good, purple refused, red failed. Then the eyes go back
-  to their steady colour;
-- **purple, orange, purple, orange, purple, orange** (one and a half
-  seconds): refused *because the battery is too low for it*. Purple says
-  refused, orange is the low-battery colour. Charge him, or pick a
-  lighter trick: each trick asks the battery for as much as its servos
-  will need (`docs/power.md`, "A move's battery").
+  says which: green good, purple refused, **orange refused because the
+  battery is too low for it** (charge him, or pick a lighter trick: each
+  trick asks the battery for as much as its servos will need,
+  `docs/power.md`, "A move's battery"), red failed. Then the eyes go back
+  to their steady colour.
 
 | The eyes | What it means | When you see it |
 |---|---|---|
@@ -43,11 +45,16 @@ There are five kinds of signal, and they are easy to tell apart:
 | **white, blinking slowly** (half a second on, half a second off) | busy: hands off, wait | after the second C5: while he stands still before the self-measurement and all through it (`docs/self-measurement.md`); while the get-up (by himself after a fall, or B1) is trying to get him up (`docs/righting.md`) |
 | steady **white** | his board is being reprogrammed from the SD card | at switch-on, when the card has a new body firmware (`docs/laptop-setup.md`); 10 to 20 seconds, then steady green when it worked (ready). The Pi's green light gives two short flashes a second meanwhile |
 | **3 quick green** flashes | done | the self-measurement finished; the get-up got him on his feet |
-| **purple and orange in turn**, three times (0.2 s purple, 0.2 s orange, 0.1 s dark; 1.5 s) | refused: the battery is too low for it | a trick key (rows 1 to 3) whose servo load needs more battery than he has at rest (`docs/power.md`, "A move's battery": hi needs about 6840 mV, kick 6990, the rear-up 7400); the self-measurement under 7400 mV; a get-up (by himself or B1) under 6600 mV at rest (he stays as he lies). Since 2026-12-03; before, the plain purple below |
+| **3 quick orange** flashes | refused: the battery is too low for it | a trick key (rows 1 to 3) whose servo load needs more battery than he has at rest (`docs/power.md`, "A move's battery": the rear-up about 7490 mV); the self-measurement under 7400 mV; a get-up (by himself or B1) under 6600 mV at rest (he stays as he lies). Since 2026-12-04 (2026-12-03: purple and orange in turn) |
 | **3 quick purple** flashes | refused: it did not start | a key he cannot do now for any reason but the battery (the self-measurement while he is tilted, an experiment the kernel was built without, a walk the planner refused, a trick the model says tips him over); a forward key while something is ahead of him; at switch-on, the board's new firmware refused (battery too low, or the files on the card damaged): then dark, then green when he is ready |
 | **3 quick red** flashes | failed, or gave up | at switch-on, reprogramming the board failed: then dark, then green if the board still answers (he is usable, with his old firmware); the self-measurement stopped by itself (tipped too far, a fall, the link dropped); the get-up failed or gave up (when it gives up he is left limp on the floor) |
-| **1 long white** flash (one second) | a recording is safe on the SD card | after a walk, a trick or the self-measurement, about a second after it ends, once it is saved. Only when saving to the card is on (`kilo record save on --host`, or a kernel built with `KILO_RECORD_SAVE=1`). After it, switching him off loses nothing of that run |
-| **white and red in turn**, three times (0.2 s white, 0.2 s red, 0.1 s dark; 1.5 s) | saving to the SD card is in trouble: what he did since is only in his memory | a card write failed (it tries again in 2 s, then 4, 8, ... up to a minute, for as long as it takes), or nothing could be saved for 30 seconds (2 minutes during a walk) with something waiting: the card is missing, failing, or he was never still long enough. Again every minute while it lasts. The log says which: `card: ... failed` or `card: BEHIND: ...`; `card: saving again` when it is over. Switching him off meanwhile loses what is unsaved. Since 2026-12-04 |
+
+No signal says anything about the SD card's recording (removed 2026-12-04,
+by the rule above: the long white flash for a saved run, and white and red
+in turn for a failing or late save). The saver's warnings are in the log
+and its metrics (`card: ... failed`, `card: BEHIND: ...`, `card: saving
+again`; the `card:` line's `troubles=`), which `kilo card CARD --status` and
+the boot check show.
 
 Why a key was refused or what failed is always in his log
 (`kilo log --host kilo.local`, or on the card: `kilo card CARD --status`):
@@ -62,7 +69,7 @@ rear_up refused: battery ...`).
 2. Once he is ready: **blue and red** from the distance guard. What is in
    front of his face always shows, also while he walks and in the middle
    of an answer.
-3. An **answer** (the quick flashes, the long white flash). One at a time;
+3. An **answer** (the quick flashes). One at a time;
    if another comes while one shows, it follows it (and if a third comes
    meanwhile, it replaces the second). An answer that comes while the
    eyes are blue or red waits until they are green again, but at most 3
@@ -125,7 +132,7 @@ If a speaker is connected, each answer also plays a sound: ready (and
 waking from light sleep) a `mew`, done a `trill`, refused and failed a `hiss`, the get-up
 giving up a `meow`. The distance guard hisses when it pulls him back from
 something very close (its red shows on the eyes already). The steady
-colours, busy, light sleep and the saved recording have no sound.
+colours, busy and light sleep have no sound.
 `docs/sound.md` lists every sound.
 
 ## How it works
@@ -133,7 +140,7 @@ colours, busy, light sleep and the saved recording have no sound.
 `kernel/mind/signal/signal.h` is the eye language and its only
 implementation. Everything that tells the owner something calls one
 function, `Mind::signal()`, with the signal's name (ready, done, refused,
-refused battery, failed, gave up, saved, flashing, guard red); it writes the log line
+refused battery, failed, gave up, flashing, guard red); it writes the log line
 (`signal refused_battery why=key refused: battery` for a key refused for the
 battery: the remote counts those apart, `RemoteControl::battery_refusals()`),
 plays the sound, and hands the signal to the eyes. Ready is said once
@@ -165,15 +172,14 @@ an answer waiting for green and being dropped, the colours sent to a
 simulated board (each change three times, then the 5 Hz refresh), and in
 the whole mind on a simulated board: dark then green at switch-on (and
 dark for as long as the card's flash check holds ready), white then green
-after a flash from the card (`kernel/host/test.sh`), a refused key's purple, a key refused for the battery's purple and orange, the busy blink after C5 twice, the red flashes when
+after a flash from the card (`kernel/host/test.sh`), a refused key's purple, a key refused for the battery's orange, the busy blink after C5 twice, the red flashes when
 the self-measurement stops itself, and light sleep's dark eyes.
 
 Not yet seen on Kilo:
 
 1. That the flashes are easy to see and to tell apart (purple from blue
-   and red, in daylight), at the guard's brightness (`0x30` of 255); and
-   the battery's purple and orange from the plain purple (the orange is
-   the dim one the tired eyes show).
+   and red, orange from red, in daylight), at the guard's brightness (`0x30`
+   of 255).
 2. That the steady white stays on while his board is reprogrammed, and
    that the lights are dark at switch-on before the Pi reaches the board.
 3. That no flash is lost or visibly stretched while the distance sensor

@@ -218,7 +218,7 @@ Nothing here is timed; every step waits for you.
 2. **Before each try**: a hard, flat floor that the feet do not slide on;
    the battery at least 7.8 V (`kilo --host kilo.local status`; A1 refuses
    below about 7.5 V at rest, the voltage its predicted servo load of 1.08 kg
-   cm needs, with purple and orange flashes of the eyes in turn); foam
+   cm needs, with three quick orange flashes of the eyes); foam
    or folded cardboard over the Pi; the tail firmly on its servo.
 3. **The camera**: this time from **behind**, level with his hips, about a
    metre away, the whole of him and the floor around him in the picture: the

@@ -208,7 +208,7 @@ holds control, or nose or tail down (no move for that: given up, limp).
 "A move's battery"): the get-up's predicted servo load (about 0.3 kg cm,
 a light move: at least 6600 mV at rest). Too low: no try, the log says
 `intent: the get-up refused: battery N mV at rest (needs N for N kg cm)`,
-the eyes flash purple and orange (refused: the battery), and he stays as
+the eyes flash orange three times (refused: the battery), and he stays as
 he lies.
 
 **What you see.** The log line `righting: he has lain ON_RIGHT_SIDE and

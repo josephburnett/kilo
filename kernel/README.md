@@ -832,8 +832,8 @@ most 6 s) about 2 minutes of small poses start on a flat floor; then he stands.
 Any key stops it at once (C5 again too) and he stands; B6, A7 and C7 then
 also do their own job. A key pressed while he is getting still cancels it.
 Refused (he stays standing, the log says why) below 7400 mV at rest (the
-heaviest move's battery, as the rear-up's; the eyes purple and orange in
-turn), on USB power, or when he does not stand level and still.
+heaviest move's battery, as the rear-up's; the eyes three quick orange
+flashes), on USB power, or when he does not stand level and still.
 
 **Gait keys** (A4, B4, C4). Standing: walk forward in that gait at level
 +3. Walking in another gait: change to it and keep the speed level, the
@@ -1250,7 +1250,7 @@ busy-waits, so every write stops the main loop, and the body's watchdog
   `kilo metrics`); a call slower than 100 ms logs a warning (one every
   10 s at most) and the saving goes on;
 - is **never silent** about trouble: a card call that fails logs a
-  warning, the eyes flash white-red three times (docs/signals.md), and the
+  warning (no eye signal: nothing to do about it then, docs/signals.md), and the
   save is tried again after 2 s, doubling up to 60 s, for as long as it
   takes (it never stops by itself). Nothing saved for 30 s with data
   waiting (120 s while a walk or move streams, which the save waits for by

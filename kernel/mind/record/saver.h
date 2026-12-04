@@ -32,10 +32,11 @@
 // metrics with them once a minute and after a run), then deletes the oldest
 // files while the card holds more than KILO_HOST_RECORD_CARD_CAP_MB.
 //
-// Never silent (boot 25: nothing after 225.5 s reached the card, the log
-// nothing after 168.5 s, and nothing said so):
-// - a card call that fails: a warning, troubles() counts it (the Mind's eyes:
-//   Signal::CardTrouble), and the save is tried again after kRetryUs,
+// Never silent in the log (boot 25: nothing after 225.5 s reached the card,
+// the log nothing after 168.5 s, and nothing said so); no eye signal: the
+// person next to him can do nothing about it then (the owner, 2026-12-04):
+// - a card call that fails: a warning, troubles() counts it (the card:
+//   metrics line), and the save is tried again after kRetryUs,
 //   doubling to kRetryMaxUs, for as long as it takes;
 // - nothing saved for kBehindUs (kBehindMovingUs while a move streams, which
 //   the save waits for by design) with data waiting: BEHIND, a warning that
@@ -150,13 +151,13 @@ class Saver {
   bool scanned() const { return phase_ != Phase::Scan && phase_ != Phase::NoCard; }
   uint32_t boot() const { return boot_; }
   uint32_t writes() const { return writes_; }
-  // Saves that put a run's end on the card (its post-roll included): the eyes' long white flash.
+  // Saves that put a run's end on the card (its post-roll included).
   uint32_t run_saves() const { return run_saves_; }
   uint32_t write_max_us() const { return write_max_us_; }
   const char* write_max_what() const { return write_max_what_; }  // that card call ("" before the first)
   uint32_t slow_writes() const { return slow_; }
   uint32_t errors() const { return errors_; }
-  // Failed card calls and BEHIND warnings (each repeat too): the Mind's eyes (Signal::CardTrouble).
+  // Failed card calls and BEHIND warnings (each repeat too): the card: metrics line's troubles=.
   uint32_t troubles() const { return troubles_; }
   bool behind() const { return behind_; }
   // The longest stretch with data waiting and nothing saved, whole seconds (moves included).

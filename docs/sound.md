@@ -29,7 +29,7 @@ Only the C++ mind that runs on Kilo makes sounds.
 | He wakes from light sleep (any key, or a laptop) | `mew` | the eyes: steady green again |
 | Done: the self-measurement finished, the get-up got him up | `trill` | the eyes: three green flashes |
 | Refused: a key he cannot do now, a forward key with something ahead, the card's body firmware refused | `hiss` | the eyes: three purple flashes |
-| Refused for the battery: a trick key whose servo load needs more battery than he has at rest | `hiss` | the eyes: purple and orange in turn, three times |
+| Refused for the battery: a trick key whose servo load needs more battery than he has at rest | `hiss` | the eyes: three orange flashes |
 | Failed: the card's body firmware failed, the self-measurement stopped by itself, the get-up failed | `hiss` | the eyes: three red flashes |
 | The get-up gave up and left him limp | a meow | the eyes: three red flashes (`docs/righting.md`) |
 | The A5 behaviour, sitting | now and then `purr`, more rarely `trill` or a meow | the first one 20 to 60 s after he settles, then one every 45 to 120 s at most; sometimes nothing |

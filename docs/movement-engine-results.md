@@ -1857,8 +1857,10 @@ within 1.04 s of now, the log to 0.98 s; in the boot 25 session the card
 held everything up to 1.46 s before the cut, 1.3 s into the last trick. A
 move under way is still lost if the power goes in it (the card cannot be
 written while a move streams). A save that fails or falls 30 s behind is
-never silent any more: a warning saying why, the eyes' white-red pairs
-(docs/signals.md), tried again for as long as it takes.
+never silent any more: a warning in the log saying why, tried again for as
+long as it takes (an eye signal for it, white-red pairs, was made and then
+removed the same day at the owner's word: nothing to do about it then;
+docs/signals.md).
 
 ### Every move, against the model [recording]
 

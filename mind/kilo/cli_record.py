@@ -366,7 +366,7 @@ def _release(hl: HostLink) -> None:
 CARD_STATE_HELP = {"NONE": "no SD card", "OFF": "saving is off (kilo record save on)", "IDLE": "on, saved once a "
                    "second while Kilo is not moving", "SAVING": "writing", "BACKOFF": "a card call failed: trying "
                    "again shortly", "BEHIND": "nothing saved for 30 s or more with data waiting (the log says why; "
-                   "the eyes flashed white-red); it keeps trying"}
+                   "the card: line's troubles= counts them); it keeps trying"}
 
 
 def recorder_line(rs: Any) -> str:

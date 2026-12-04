@@ -89,7 +89,7 @@ the random mode's own), pee (its own engine move), getting up after a fall
 A key or the laptop is refused (the log says why, his eyes flash purple)
 on USB power, and, for a key or the random mode, when it is risky (a too
 heavy one plays, with its warning); and when the battery at rest is below what the
-trick's servo load needs (his eyes flash purple and orange in turn): no
+trick's servo load needs (his eyes flash orange three times): no
 more than for standing up up to 0.44 kg cm (6600 mV), then more for a
 heavier trick, 7400 mV for the rear-up's 1.01 (`docs/power.md`, "A move's
 battery"; since 2026-12-03, before every trick key needed 7400). Every trick's start logs the

@@ -434,14 +434,6 @@ void Mind::signal_events() {
       signal(signals::Signal::Failed, "righting failed");  // (a key that stopped it: nothing; gave up: GaveUp;
                                                            // the battery: RefusedBattery, said already)
   }
-  if (saver_ != nullptr && saver_->run_saves() != run_saves_seen_) {
-    run_saves_seen_ = saver_->run_saves();
-    signal(signals::Signal::Saved, "run saved");
-  }
-  if (saver_ != nullptr && saver_->troubles() != card_troubles_seen_) {  // the saver's warning says what
-    card_troubles_seen_ = saver_->troubles();
-    signal(signals::Signal::CardTrouble, saver_->behind() ? "card: behind" : "card: a call failed");
-  }
 }
 
 // The eyes: what the eye language says now, as SET_EYES (when the body has eyes).
@@ -554,7 +546,7 @@ const char* Mind::right_him(const char* who) {
 const char* Mind::RightingHookImpl::start() { return m_.right_him("remote B1"); }
 
 // The battery for one get-up try, as for every move a key starts (power/battery.h move_min_mv, the
-// battery at rest): refused, the eyes' purple-orange and a log line with the numbers.
+// battery at rest): refused, the eyes' orange flashes and a log line with the numbers.
 bool Mind::battery_allows(const char* move, double load_kgcm, char* why, uint32_t n) {
   const BodyState& b = link_.state();
   if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power

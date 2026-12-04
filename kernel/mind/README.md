@@ -444,8 +444,8 @@ while anything new waits, only at safe moments (the Mind's
 `card_moment()`: nothing streams to the body), one call of at most 4 KB a
 pass, each timed; the blocks appended to one file per boot and closed
 after each save; a failed call retried (2 s doubling to 60 s, never given
-up), nothing saved for 30 s BEHIND; both a warning and the eyes'
-white-red; 64 MB kept, off until switched on. kilo-mind-host takes `--card DIR`
+up), nothing saved for 30 s BEHIND; both a warning in the log (no eye
+signal); 64 MB kept, off until switched on. kilo-mind-host takes `--card DIR`
 (`DirRecordCard`, DIR/kilorec); `tests/test_record.cpp` runs it on a fake
 card (`tests/fake_card.h`) with slow writes, refusals and a power cut in
 the middle of a save, then the next boot's scan.
