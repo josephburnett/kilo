@@ -1901,10 +1901,10 @@ END = 2                        # its end (its post-roll follows)
 [enums.record_card_state]      # REC_STATUS.card_state
 NONE = 0                       # no SD card (or it did not mount)
 OFF = 1                        # saving is off (REC_SAVE 1 turns it on)
-IDLE = 2                       # on, nothing to save or waiting for a safe moment
-SAVING = 3                     # writing, a chunk a pass
-BACKOFF = 4                    # a write was slow or failed: waiting before the next
-FAILED = 5                     # the card refused too often: saving stopped until REC_SAVE
+IDLE = 2                       # on, nothing to save or waiting for a safe moment (saves once a second)
+SAVING = 3                     # writing, a card call a pass
+BACKOFF = 4                    # a card call failed: the save is tried again shortly (2 s, doubling to 60 s)
+BEHIND = 5                     # nothing saved for 30 s with data waiting (failing, or no safe moment): the eyes said so; it keeps trying
 
 [enums.guard_zone]             # GUARD_STATUS.zone
 GREEN = 0                      # clear (or nothing seen)

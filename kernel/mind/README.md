@@ -22,7 +22,7 @@ util/fmt, log     a small printf (%d %u %x %s %c %%, width, '0') and log lines t
 util/logring      the RAM log: 4096 lines of history for `kilo log --host`; status lines live only, and every line to the recorder
 record/flight     the flight recorder's RAM: a ring of 16 KB blocks (header, CRC-32, records), the oldest dropped
 record/recorder   everything into it from boot: link frames, log lines, walks and tricks as runs, the run index
-record/saver      the recorder onto the SD card at safe moments, a 4 KB call a pass; earlier boots' runs; the bench
+record/saver      the recorder onto the SD card once a second at safe moments, a 4 KB call a pass; never silent; earlier boots' runs; the bench
 record/metrics.h  the session's counters (METRICS)
 net/host_frame    the laptop channel's framing: len u16 | type | seq | payload | crc16
 net/host_server   the laptop interface (P2): commands, telemetry and log streams, the raw bridge
@@ -439,10 +439,13 @@ run is RECORDING until 2 s after its end, and its fetch covers 2 s before
 its start to 2 s after its end.
 
 **The card** (`record/saver.h`, the `RecordCard` seam in `platform.h`):
-see `kernel/README.md` "Saving to the SD card". In short: only at safe
-moments (the Mind's `card_safe()`), one call of at most 4 KB a pass, each
-timed, a back-off after a slow one, `.tmp` files renamed when whole,
-64 MB kept, off until switched on. kilo-mind-host takes `--card DIR`
+see `kernel/README.md` "Saving to the SD card". In short: once a second
+while anything new waits, only at safe moments (the Mind's
+`card_moment()`: nothing streams to the body), one call of at most 4 KB a
+pass, each timed; the blocks appended to one file per boot and closed
+after each save; a failed call retried (2 s doubling to 60 s, never given
+up), nothing saved for 30 s BEHIND; both a warning and the eyes'
+white-red; 64 MB kept, off until switched on. kilo-mind-host takes `--card DIR`
 (`DirRecordCard`, DIR/kilorec); `tests/test_record.cpp` runs it on a fake
 card (`tests/fake_card.h`) with slow writes, refusals and a power cut in
 the middle of a save, then the next boot's scan.

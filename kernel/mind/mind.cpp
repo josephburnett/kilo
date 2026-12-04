@@ -112,20 +112,38 @@ bool Mind::body_limp() const {
 // The card stalls the loop: only with nothing moving, no run open or in its
 // post-roll, nothing that needs the loop (a flash, an update, the bridge),
 // and so for kCardQuietUs.
-bool Mind::safe_for_card(uint64_t now) {
-  constexpr uint64_t kCardQuietUs = 2000000;
+// The card saver's moment (record/saver.h): a card call stalls the loop (29-95 ms on the Pi), so only in a
+// quiet pass: nothing streams to the body or moves, for kCardQuietUs. A run's post-roll is quiet (only
+// recording); a key pressed during a save starts its move in the next pass (the save waits for quiet again).
+record::Saver::Moment Mind::card_moment(uint64_t now) {
+  constexpr uint64_t kCardQuietUs = 200000;
   constexpr uint64_t kCardHelloWaitUs = 3000000;  // as the boot flash check (flash/cardflash.h kHelloWaitUs)
   const BodyState& b = link_.state();
   // Not before the body's first HELLO (or 3 s without one): the card's first call mounts it,
   // which stalls the loop (1.5 s on the Pi), and the HELLO's answer was lost in that stall.
   bool booting = !b.has_hello && now - started_us_ < kCardHelloWaitUs;
-  bool moving = b.has_telemetry && (b.telemetry.mode == KILO_MODE_STREAM || b.telemetry.mode == KILO_MODE_FALLEN ||
-                                    b.telemetry.mode == KILO_MODE_CALIB || b.telemetry.mode == KILO_MODE_BOOT);
-  bool busy = booting || moving || walker_.active() || player_.busy() || remote_.busy() || measure_.active() ||
-              recorder_.recording() ||
-              host_.link_paused() || host_.flashing() || host_.updating() || behaviour_active();
-  if (busy) unsafe_at_us_ = now;
-  return !busy && now - unsafe_at_us_ >= kCardQuietUs;
+  bool body_moving = b.has_telemetry && (b.telemetry.mode == KILO_MODE_STREAM || b.telemetry.mode == KILO_MODE_FALLEN ||
+                                         b.telemetry.mode == KILO_MODE_CALIB || b.telemetry.mode == KILO_MODE_BOOT);
+  bool streams = walker_.active() || player_.busy() || measure_.active() || intent_.moving() || recorder_.in_run();
+  const char* busy = booting                ? "waiting for the body's HELLO"
+                     : walker_.active()     ? "a walk"
+                     : player_.busy()       ? "a trick or move"
+                     : intent_.moving()     ? "a posture move"
+                     : measure_.active()    ? "the self-measurement"
+                     : recorder_.in_run()   ? "a run"
+                     : body_moving          ? "the body moving by itself (stream, fallen, calibration or boot)"
+                     : remote_.busy()       ? "a remote key's action"
+                     : host_.link_paused()  ? "the raw bridge or the flasher has the link"
+                     : host_.flashing()     ? "a body flash"
+                     : host_.updating()     ? "a kernel update"
+                                            : nullptr;
+  if (busy != nullptr) unsafe_at_us_ = now;
+  record::Saver::Moment m;
+  m.safe = busy == nullptr && now - unsafe_at_us_ >= kCardQuietUs;
+  m.moving = streams;
+  m.limp = body_limp();
+  m.busy = busy != nullptr ? busy : "settling after a move";
+  return m;
 }
 
 void Mind::start() {
@@ -257,8 +275,11 @@ void Mind::poll() {
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);
-  card_safe_ = safe_for_card(clock_.now_us());
-  if (saver_ != nullptr) saver_->poll(card_safe_, body_limp());
+  {
+    record::Saver::Moment cm = card_moment(clock_.now_us());
+    card_safe_ = cm.safe;
+    if (saver_ != nullptr) saver_->poll(cm);
+  }
   lap("the card saver");
   power::Activity act;  // after the saver: a save it was asked for has started by now
   act.busy = walker_.active() || player_.busy() || remote_.busy() || measure_.active() || behaviour_active() ||
@@ -414,6 +435,10 @@ void Mind::signal_events() {
   if (saver_ != nullptr && saver_->run_saves() != run_saves_seen_) {
     run_saves_seen_ = saver_->run_saves();
     signal(signals::Signal::Saved, "run saved");
+  }
+  if (saver_ != nullptr && saver_->troubles() != card_troubles_seen_) {  // the saver's warning says what
+    card_troubles_seen_ = saver_->troubles();
+    signal(signals::Signal::CardTrouble, saver_->behind() ? "card: behind" : "card: a call failed");
   }
 }
 
@@ -766,17 +791,17 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       kilo_host_rec_status_t st;
       mem_zero(&st, sizeof st);
       saver_->fill_status(st);
-      static const char* const kState[] = {"none", "off", "idle", "saving", "backoff", "failed"};
+      static const char* const kState[] = {"none", "off", "idle", "saving", "backoff", "behind"};
       char slowest[40];  // the slowest card call's name, one token
       uint32_t k = 0;
       for (const char* c = saver_->write_max_what(); *c != 0 && k + 1 < sizeof slowest; c++) slowest[k++] = *c == ' ' ? '_' : *c;
       slowest[k] = 0;
       format(out, n, "card: state=%s save_on=%u boot=%u saved_seq=%u unsaved=%u bytes=%u files=%u writes=%u "
-                     "write_max_us=%u write_max_what=%s slow=%u errors=%u",
+                     "write_max_us=%u write_max_what=%s slow=%u errors=%u troubles=%u unsaved_max_s=%u",
              st.card_state < 6 ? kState[st.card_state] : "?", (unsigned)st.save_on, (unsigned)saver_->boot(),
              (unsigned)st.saved_seq, (unsigned)st.unsaved_bytes, (unsigned)st.card_bytes, (unsigned)st.card_files,
              (unsigned)st.writes, (unsigned)st.write_max_us, k != 0 ? slowest : "-", (unsigned)st.slow_writes,
-             (unsigned)st.card_errors);
+             (unsigned)st.card_errors, (unsigned)saver_->troubles(), (unsigned)saver_->behind_max_s());
       return;
     }
     case 9:

@@ -97,6 +97,17 @@ void test_patterns() {
     e.show(Signal::Saved, 0);
     CHECK(looks(e, kCalm, 0, 2000 * kMs) == std::vector<std::string>({"white", "off", "green"}));
   }
+  {  // the card in trouble: white and red in turn, three times (nothing else pairs white with red)
+    EyeLanguage e;
+    e.show(Signal::Ready, 0);
+    e.show(Signal::CardTrouble, 0);
+    std::vector<std::string> l = looks(e, kCalm, 0, 2000 * kMs);
+    CHECKF(l.size() == 10 && l[0] == "white" && l[1] == "red" && l[2] == "off" && l[3] == "white" && l[4] == "red" &&
+               l[6] == "white" && l[7] == "red" && l[9] == "green",
+           "%zu looks", l.size());
+    CHECK(EyeLanguage::length(Signal::CardTrouble) == 1500 * kMs && signal_sound(Signal::CardTrouble) == nullptr &&
+          std::strcmp(signal_name(Signal::CardTrouble), "card_trouble") == 0);
+  }
   {  // a one-shot over busy and over sleep, which come back after it
     EyeLanguage e;
     e.show(Signal::Ready, 0);

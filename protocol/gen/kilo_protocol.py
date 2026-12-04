@@ -330,7 +330,7 @@ class RecordCardState(enum.IntEnum):
     IDLE = 2
     SAVING = 3
     BACKOFF = 4
-    FAILED = 5
+    BEHIND = 5
 
 
 class GuardZone(enum.IntEnum):

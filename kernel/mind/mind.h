@@ -350,7 +350,7 @@ class Mind final : public LinkListener,
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();
-  bool safe_for_card(uint64_t now);
+  record::Saver::Moment card_moment(uint64_t now);
   bool body_limp() const;
 
   Clock& clock_;
@@ -407,6 +407,7 @@ class Mind final : public LinkListener,
   uint32_t key_failures_seen_ = 0;  // the remote's refused or failed keys signalled
   uint32_t key_battery_seen_ = 0;  // the remote's battery refusals signalled (Signal::RefusedBattery)
   uint32_t run_saves_seen_ = 0;     // the saver's saves with a run's end in them signalled
+  uint32_t card_troubles_seen_ = 0; // the saver's troubles (failed calls, BEHIND) signalled
   bool righting_on_ = false;        // B1's righting intent runs (its end: done or failed)
   uint32_t righting_cancels_ = 0;   // ... the intents' cancelled count when it started
   bool gave_up_said_ = false;       // ... it gave up on the floor (GaveUp already signalled)

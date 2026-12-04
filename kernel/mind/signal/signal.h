@@ -16,8 +16,9 @@
 //      in front of his face always shows, also while walking (guard/guard.h);
 //   3. a one-shot: three quick flashes (green: done; purple: refused; red:
 //      failed or gave up), three purple-orange pairs (refused: the battery
-//      is too low for it), or one long white flash (a run's recording is on
-//      the SD card). One at a time; one more may wait (the newer replaces
+//      is too low for it), three white-red pairs (saving to the SD card
+//      failed or fell behind), or one long white flash (a run's recording is
+//      on the SD card). One at a time; one more may wait (the newer replaces
 //      it). Once he is ready a one-shot starts only while the guard is green
 //      and is dropped if that has not happened within kWaitUs (before, at
 //      once: a refused or failed card flash);
@@ -56,6 +57,8 @@ enum class Signal : uint8_t {
   Failed,    // red x3, "hiss": it went wrong (the body flash failed, the measurement stopped itself)
   GaveUp,    // red x3, "meow": the righting gave up and left him limp on the floor
   Saved,     // one long white flash, no sound: a run's recording is on the SD card
+  CardTrouble,  // white-red x3, no sound: saving to the SD card failed or is BEHIND (record/saver.h): what
+                // happened since is only in RAM; the log says why, and the saver keeps trying
   Flashing,  // steady white, no sound: the body is about to be reprogrammed from the SD card (until Ready or Failed)
   GuardRed,  // no pattern (the guard's own red shows), "hiss": the guard pulled him back
 };

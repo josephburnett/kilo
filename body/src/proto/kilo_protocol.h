@@ -343,7 +343,7 @@ enum kilo_record_card_state {
     KILO_RECORD_CARD_STATE_IDLE = 2,
     KILO_RECORD_CARD_STATE_SAVING = 3,
     KILO_RECORD_CARD_STATE_BACKOFF = 4,
-    KILO_RECORD_CARD_STATE_FAILED = 5,
+    KILO_RECORD_CARD_STATE_BEHIND = 5,
 };
 
 enum kilo_guard_zone {
