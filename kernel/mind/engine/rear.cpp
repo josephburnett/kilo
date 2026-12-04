@@ -162,7 +162,7 @@ Tripod rigid(const BodyModel& m, const Joints& j) {
 }  // namespace
 
 PlanState Rear::fail_at(const char* why, int frame, real value) {
-  format(why_buf_, sizeof why_buf_, "%s (from %s: %d)", why, frame_names_[frame], round_i(value));
+  format(why_buf_, sizeof why_buf_, "%s (from %s: %d)", why, frame_names_[frame], (int)round_i(value));
   return fail(why_buf_);
 }
 
@@ -335,7 +335,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (ci_ >= n_cand_)
         {
           if (rock_best_ <= 0) return fail("no tall he gets to from the crouch");
-          format(why_buf_, sizeof why_buf_, "every tall drops him onto his rear (at least %d mm)", round_i(rock_best_));
+          format(why_buf_, sizeof why_buf_, "every tall drops him onto his rear (at least %d mm)", (int)round_i(rock_best_));
           return fail(why_buf_);
         }
         const TallCand& c = cand_[ci_];
