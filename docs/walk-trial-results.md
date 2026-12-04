@@ -126,7 +126,7 @@ log and the boot check say all of it):
    0.31 says 7.4.
 2. The turns with the hold: A6 a full circle, B6, C6 a full circle, B6,
    at the walk; then the same at the trot (A4 first, B6, then A6). The
-   log's `walk heading: walk turning ... then X deg/s (plan Y)` should
+   log's `walk heading: walk turning ... at X deg/s (plan Y)` should
    read X within half a degree a second of Y both ways, and the own turn
    learned should agree with the model's +3.2 (the trot's +7.9 is one
    turn: this is its second).

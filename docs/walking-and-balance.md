@@ -2171,9 +2171,10 @@ the **trim** is a steer the mind adds by itself.
    deg/s to the left (`*_turn_yaw_dps`), learned and steered off apart
    from walking straight's.
 8. **What it reports.** At the end of every walk the mind's log has a line
-   `walk heading: walk turning turned +362.3 deg, held 21 s, then 15.10
-   deg/s (plan 15.19); trim -0.21, own 3.15 deg/s (model 3.20); gyro
-   offset -0.33` (`straight` and `plan 0.00` walking straight), and the
+   `walk heading: walk turning turned 362.3 deg, held 21 s at 15.10 deg/s
+   (plan 15.19); trim -0.21, own 3.15 (model 3.20); gyro offset -0.33`
+   (the own turn in deg/s; `straight` and `plan 0.00` walking straight; the
+   rate is the mean after the hold's first 3 s), and the
    walk's recording a `heading` mark with the same numbers
    (`walkstudy.py drift` lists them; the boot check `python -m kilo.logs
    boot` prints them per walk). If the trim reaches its bound, a warning

@@ -694,7 +694,7 @@ void Walker::log_status(LogLevel level) const {
   fixed(model, sizeof model, model_own_dps(solver_.model(), k / 2, (Motion)(k % 2)), 2);
   fixed(bias, sizeof bias, bias_.bias(), 2);
   logf(log_, level,
-       "walk heading: %s %s turned %s deg, held %d s, then %s deg/s (plan %s); trim %s, own %s deg/s (model %s); "
+       "walk heading: %s %s turned %s deg, held %d s at %s deg/s (plan %s); trim %s, own %s (model %s); "
        "gyro offset %s%s",
        kGaitTable[k / 2].name, k % 2 ? "turning" : "straight", turned, (int)round_i(h.held_s()), rate, plan, trim,
        learned, model, bias, bias_.known() ? "" : " (not known)");
