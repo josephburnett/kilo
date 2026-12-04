@@ -124,8 +124,9 @@ def drift(paths) -> None:
                 continue
             w = flight.walk_of(s, run)
             hm = w.mark("heading")
-            if hm is not None and (os.path.basename(path), hm.fields.get("learned")) not in held:
-                held.append((os.path.basename(path), hm.fields.get("learned"), hm.fields))
+            key = hm.fields.get("own_dps", hm.fields.get("learned")) if hm is not None else None
+            if hm is not None and (os.path.basename(path), key) not in held:
+                held.append((os.path.basename(path), key, hm.fields))
             segs = [(int(m.fields["tick"]), m.fields.get("pattern"), m.fields.get("dir"), m.fields.get("speed"),
                      m.fields.get("steer", "0"), m.fields.get("pending")) for m in w.marks if m.word in ("stream", "timing")]
             segs += [(int(m.fields["tick"]), None, None, None, None, None) for m in w.marks if m.word == "stop"]
@@ -148,10 +149,12 @@ def drift(paths) -> None:
                 print(f"| {os.path.basename(path)} | {sg[1]} | {sg[2]} | {float(sg[3]):.1f} | {sg[4]} | {T:.1f} "
                       f"| {yaw:+.1f}° | {yaw / T:+.2f} |")
     if held:
-        print("\nthe heading hold at each walk's end (learned: the steer that walks him straight, "
-              "[model.travel] *_steer_trim):")
+        print("\nthe heading hold at each walk's end (own: the gait's own turn, deg/s, + left, "
+              "[model.travel] *_yaw_dps, *_turn_yaw_dps; until 2026-12-03 learned: the steer that walked him "
+              "straight):")
         for name, _, f in held:
-            print(f"  {name}: {f.get('gait')} learned {f.get('learned')} trim {f.get('trim')}, turned "
+            print(f"  {name}: {f.get('gait')} {f.get('motion', '')} own {f.get('own_dps', '-')} learned "
+                  f"{f.get('learned', '-')} plan {f.get('plan_dps', '-')} trim {f.get('trim')}, turned "
                   f"{f.get('turned_deg')}° in {f.get('held_s')} s held, then {f.get('settled_dps', '-')} °/s; "
                   f"gyro offset {f.get('gyro_offset_dps')} (known {f.get('offset_known')}), "
                   f"at bound {f.get('at_bound')}")

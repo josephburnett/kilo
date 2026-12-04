@@ -152,8 +152,10 @@ inline real step_height(const Gait& g, real) { return g.step_h_mm; }
 // (left, right) stride, + = the feet push the body forward: forward and back
 // both sides, bent by steer (-1..1, + left: the left side's stride less steer
 // x its size, the right's plus it, both scaled down together when the longer
-// passes cap > 0); left and right turn in place (kTurnFrac of the stride),
-// march in place (steer ignored for these).
+// passes cap > 0); left and right turn in place (kTurnFrac of the stride, the
+// left side back and the right forward turning left), bent the same way (the
+// heading hold's trim: + turns left more, right less); march in place (steer
+// ignored).
 void side_strides(Direction d, real stride, real out[2], real steer = 0, real cap = 0);
 
 }  // namespace engine

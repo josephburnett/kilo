@@ -40,10 +40,11 @@
 // --set changes the solver's config (SolverConfig's fields) or the gait's (margin, roll_max, roll_cost,
 // swing, cycle) for a study.
 //
-// --hold LEARNED: the heading hold (engine/heading.h) in the loop, starting from this learned trim, with
-// the yaw the body reads coming in on stdin: before each tick one line "y [DPS ...]", each DPS one
+// --hold OWN: the heading hold (engine/heading.h) in the loop, starting from this own turn (deg/s, + left),
+// with the yaw the body reads coming in on stdin: before each tick one line "y [DPS ...]", each DPS one
 // TELEMETRY's yaw rate (less the gyro's offset, + left) for 20 ms, as the walker hands them to the hold;
-// each tick's line then ends with "trim T heading H learned L". The tests' closed loop
+// each tick's line then ends with "trim T heading H learned L plan R" (L the own turn learned, deg/s; R
+// the turn the plan asks, deg/s: 0 straight, the model's turning in place). The tests' closed loop
 // (mind/tests/test_heading.py) plays the virtual body against it.
 //
 // CMD: speed=V, steer=S, dir=D, gait=G, stop, halt. Each line printed:
@@ -558,7 +559,7 @@ int main(int argc, char** argv) {
         h.add((real)v, engine::kTickS);
         q = end;
       }
-      h.apply(s, s.model().track_mm, s.model().steer_turn_frac);
+      h.apply(s);
     }
     const TickPlan& p = s.next();
     printf("%u %u %u", (unsigned)p.tick, (unsigned)p.support, (unsigned)p.lifting);
@@ -566,7 +567,8 @@ int main(int argc, char** argv) {
     printf(" %.4f %.4f %.4f %.4f %.3f %.3f %.3f", (double)p.pitch, (double)p.roll, (double)p.plan_pitch,
            (double)p.plan_roll, (double)p.margin, (double)p.lean_dx, (double)p.lean_roll);
     if (hold) {
-      printf(" trim %.4f heading %.3f learned %.4f\n", (double)h.trim(), (double)h.heading(), (double)h.learned());
+      printf(" trim %.4f heading %.3f learned %.4f plan %.3f\n", (double)h.trim(), (double)h.heading(),
+             (double)h.learned(), (double)h.plan_dps());
       fflush(stdout);
     } else {
       printf("\n");

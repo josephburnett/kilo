@@ -220,9 +220,18 @@ void side_strides(Direction d, real stride, real out[2], real steer, real cap) {
       return;
     case Direction::Left:
     case Direction::Right: {
+      // each side kTurnFrac of the stride, bent as walking straight (steer + left: the left side's stride
+      // less steer x its size, the right's plus it): turning left more, turning right less
       real t = kTurnFrac * stride;
-      out[0] = d == Direction::Left ? -t : t;
-      out[1] = d == Direction::Left ? t : -t;
+      real w = m_max((real)-1.0, m_min((real)1.0, steer)) * t;
+      real left = (d == Direction::Left ? -t : t) - w, right = (d == Direction::Left ? t : -t) + w;
+      real m = m_max(m_fabs(left), m_fabs(right));
+      if (cap > 0 && m > cap) {
+        left = left * cap / m;
+        right = right * cap / m;
+      }
+      out[0] = left;
+      out[1] = right;
       return;
     }
   }

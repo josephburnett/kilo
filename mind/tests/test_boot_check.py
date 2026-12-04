@@ -52,6 +52,9 @@ def _stream() -> flight.Stream:
     s.logs.append(flight.LogRec(1 * S + 100_000, 0, "remote B6 (0x02, stand) repeat: ignored"))
     s.logs.append(flight.LogRec(2 * S, 1, "remote C6 (0xC2, turn right): ignored (behaviour runner active)"))
     s.logs.append(flight.LogRec(3 * S, 1, "remote A5 (0xE0, behaviour): random mode: dig now"))
+    # a label with parentheses (boot 24: the three A3 presses were missing)
+    s.logs.append(flight.LogRec(4 * S, 1, "remote A3 (0x30, hi (wave)): hi refused: battery 6700 mV at rest "
+                                          "(needs 6819 for 0.61 kg cm)"))
     _play(s, 10 * S, 500, "DONE", 36, nose_off=-2.0)
     _play(s, 20 * S, 1000, "STOPPED", 12, nose_off=-6.0)
     return s
@@ -73,8 +76,9 @@ def test_every_move_and_key_in_one_table():
     assert "1 DONE, 1 STOPPED" in t["ended"]
     assert "j12 -2.8" in t["note"] and "balance correction up to 12.0" in t["note"]
     k = c["keys"]
-    assert [p["key"] for p in k["presses"]] == ["B6", "C6", "A5"] and k["repeats"] == {"B6": 1}
+    assert [p["key"] for p in k["presses"]] == ["B6", "C6", "A5", "A3"] and k["repeats"] == {"B6": 1}
     assert k["presses"][1]["flag"] == "IGNORED" and k["random_mode_asked"] == ["dig"]
+    assert k["presses"][3]["what"] == "hi (wave)" and k["presses"][3]["flag"] == "REFUSED"
     text = boot.format_check(c, "b99")
     assert "| be_standing | 2 | 6.0 / 0.1 | off but inside band |" in text
     assert "<-- IGNORED" in text

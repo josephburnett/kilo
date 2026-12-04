@@ -1110,15 +1110,32 @@ not_held = -32768
 #                 curve for Kilo's ZCF503060 pack). kilo.body.state.battery_percent
 #                 and the kernel's battery_percent (link/body_state.cpp) read it;
 #                 the personality's safety.*_battery_pct marks are percents on it.
-#   trick_min_mv  the remote's rear-up key (A2) refuses below this pack voltage at
-#                 rest, so that the body's low-battery reflex does not fire half way
-#                 up (docs/rear-up-trick.md; kernel remote/remote.h)
+#   move_*        a move the remote starts (a trick key, the rear-up) refuses below
+#                 a pack voltage at rest that follows its predicted peak servo load
+#                 (the model's worst_load, logged at every start): move_light_mv up to
+#                 move_light_kgcm, then a straight line through move_heavy_kgcm at
+#                 move_heavy_mv, on beyond it (kernel power/battery.h move_min_mv;
+#                 docs/power.md "A move's battery"). The light end: the posture moves
+#                 (be_standing, be_resting: 0.44 kg cm) play whenever the mind is not
+#                 empty, the curve's 0 % (6600 mV at rest); boot 24 lay down at 6957 mV
+#                 at rest, the reading sagging to 6587 and the board's LOW trip
+#                 (BATT_LOW_MV, filtered, held 5 s) 387 mV below. The heavy end: the
+#                 rear-up (1.01 kg cm, the hind shoulders, as the model predicts it
+#                 today; 1.06 on boot 22's model) keeps the 7400 mV it had when one
+#                 threshold held for every trick (its sag on boot 22: 242 and 253 mV
+#                 from 7760): its margin is a servo's strength, not the sag (servos
+#                 gave way at 1.27 to 1.30 kg cm, [model.servo]); a test fails if a
+#                 model change takes the rear-up's below 7400 (test_remote.cpp). Until
+#                 2026-12-03 one trick_min_mv of 7400 held for every trick key.
 #   flash_min_mv  the card flash (kernel flash/cardflash.h) refuses below this: a
 #                 flash wants margin above the body's LOW trip (BATT_LOW_MV)
 [battery]
 curve_mv = [6600, 7000, 7200, 7300, 7400, 7500, 7600, 7800, 8000, 8200, 8400]
 curve_pct = [0, 5, 12, 20, 30, 40, 50, 65, 80, 90, 100]
-trick_min_mv = 7400
+move_light_kgcm = 0.44
+move_light_mv = 6600
+move_heavy_kgcm = 1.01
+move_heavy_mv = 7400
 flash_min_mv = 6600
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
@@ -1384,29 +1401,60 @@ ultrasonic_floor_tilt_deg = 12
 # crawl: not measured yet (1).
 #
 # How he turns (the heading hold, kernel/mind/engine/heading.h; docs/walking-and-balance.md
-# §17). steer_turn_frac: a steer (the left and right strides made unequal)
-# turns him this share of what it would turn a pair of wheels as far apart as
-# his feet (LEG_W_MM): steer -0.25 at 72.5 mm/s turned the walk 4.3 deg/s
-# right on boot 16 and 3.5 on boot 18, where wheels would turn 29.7: 0.13.
-# *_steer_trim: the steer that walks him straight in that gait (+ bends left),
-# the heading hold's learned trim: the robot's own left-right difference. A
-# walk starts from it and the hold learns on from there; the mind logs what it
-# learned at the end of every walk ("walk heading"). The walk: -0.23, the
-# mean of two walks of boot 20 that learned -0.219 (30 s, from 0) and -0.244
-# (10.5 s); boot 19, before the hold, drifted left about 6-7 deg/s (boot 21's
-# walks at 23.2 mm/s ran the trim to its 0.6 bound: not a straight walk's
-# trim, the hold short of room at short strides). The trot: +0.04, the mean
-# of three straight trots at 201.6 mm/s that learned +0.032 (boot 20, 9.5 s),
-# +0.030 (boot 21, 9.8 s) and +0.056 (boot 21, 17.5 s). The crawl (one walk:
-# -0.226): 0 until two agree.
+# §17). "Wheels": what a pair of wheels as far apart as his feet (LEG_W_MM)
+# would turn for the left and right feet's push, (v_right - v_left) / LEG_W_MM.
+#
+# steer_turn_frac: walking forward or back, a steer (the left and right strides
+# made unequal) turns him this share of what it turns wheels: steer -0.25 at
+# 72.5 mm/s turned the walk 4.3 deg/s right on boot 16 and 3.5 on boot 18,
+# where wheels would turn 29.7: 0.13.
+#
+# *_turn_frac: turning in place (A6, C6 from standing; each side's stride
+# engine/gait.h kTurnFrac of the gait's, one side forward, the other back),
+# he turns this share of what it turns wheels, the mean of a left and a right
+# turn. The walk at 58 mm/s (wheels 76.0 deg/s): 0.20, the mean of boot 21
+# (+18.9 and -12.25 deg/s, 3.5 and 6.2 s) and boot 24 (+18.0 and -12.0 deg/s,
+# 19 and 29 s): 0.205 and 0.198. The trot at 144 mm/s (wheels 188.9 deg/s):
+# 0.145, one left turn (boot 22, +35.3 deg/s, 4.6 s) and the mean of three
+# right turns (boots 20, 21, 22: -21.0, -18.7, -18.8 deg/s, 3 to 8 s). The
+# crawl: never turned in place on the floor: the walk's (the same legs' order).
+#
+# *_yaw_dps and *_turn_yaw_dps: the gait's own turn (deg/s, + left), what he
+# turns that his strides do not ask for, walking straight and turning in place.
+# The heading hold learns it on every walk ("walk heading: ... own"), starting
+# from these, and steers it off within its bound (a trim of -own / the gain).
+# Walking straight it is read through the hold's gain, so it is in the units
+# of steer_turn_frac above: the hold's learned steer x what that steer turns.
+# The walk, straight: +3.3, on three walks: boot 20 -0.219 at 72.5 mm/s (+3.4),
+# -0.244 at 58 (+3.0), boot 21 -0.60 at its bound at 23.2 and still +0.44
+# deg/s left (+3.4). The same at 23 and at 72.5 mm/s: the steer that walks him
+# straight goes as 1 / speed, a turn of the same deg/s whatever the stride,
+# not a weaker push on one side (that would need the same steer at every
+# speed). Boot 19's walks, before the hold, turned +6.1 and +7.3 deg/s at 58
+# by the gyro: twice what these say, so steer_turn_frac is likely about 0.31
+# for this walk, not 0.13; the trim each walk starts from is right at every
+# speed either way (docs/walk-trial-results.md, "Boot 24"). The walk, turning
+# in place: +3.2 by the gyro, half the difference of the left and right turns
+# above (boot 21 +3.3, boot 24 +3.0). The trot, straight: -1.6, four straight
+# trots at 201.6 mm/s that learned +0.032 (boot 20), +0.030, +0.056 (boot 21),
+# +0.03 (boot 23); turning in place: +7.9, half the difference of its left and
+# right turns above (one left turn: to be measured again). The crawl: one
+# straight walk learned -0.226 at 26.9 mm/s (+1.3, boot 20): 0 until two
+# agree; never turned in place.
 [model.travel]
 walk_ground_frac = 0.73
 trot_ground_frac = 1.0
 crawl_ground_frac = 1.0
 steer_turn_frac = 0.13
-walk_steer_trim = -0.23
-trot_steer_trim = 0.04
-crawl_steer_trim = 0.0
+walk_turn_frac = 0.20
+trot_turn_frac = 0.145
+crawl_turn_frac = 0.20
+walk_yaw_dps = 3.3
+trot_yaw_dps = -1.6
+crawl_yaw_dps = 0.0
+walk_turn_yaw_dps = 3.2
+trot_turn_yaw_dps = 7.9
+crawl_turn_yaw_dps = 0.0
 
 # VIEWS: numbers a part of Kilo's software fitted for itself that DISAGREE with
 # the model above, kept as they are until a self-measurement settles them
@@ -1516,9 +1564,15 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.trot_ground_frac" = ["the trot: the same", "", "assumed, not measured (kilo log wall)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed, not measured (kilo log wall)"]
 "travel.steer_turn_frac" = ["a steer turns him this share of what it would turn two wheels his feet apart", "", "the walk's steering on boots 16 and 18"]
-"travel.walk_steer_trim" = ["the walk: the steer that walks him straight (+ left; the heading hold's learned trim)", "", "the heading hold's learned trim on two walks of boot 20 (-0.219 and -0.244)"]
-"travel.trot_steer_trim" = ["the trot: the same", "", "the heading hold's learned trim on three straight trots at 201.6 mm/s, boots 20 and 21 (+0.032, +0.030, +0.056)"]
-"travel.crawl_steer_trim" = ["the crawl: the same", "", "not measured with the hold yet"]
+"travel.walk_turn_frac" = ["the walk turning in place: he turns this share of what two wheels his feet apart turn (the mean of left and right)", "", "boots 21 and 24: four turns at 58 mm/s (0.205, 0.198)"]
+"travel.trot_turn_frac" = ["the trot: the same", "", "boots 20 to 22: one left turn and three right at 144 mm/s"]
+"travel.crawl_turn_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
+"travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "the hold's learned steer on three walks of boots 20 and 21 at 23.2, 58 and 72.5 mm/s (+3.4, +3.0, +3.4)"]
+"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "the hold's learned steer on four straight trots at 201.6 mm/s, boots 20, 21, 23"]
+"travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "0 until two walks agree (one: +1.3, boot 20)"]
+"travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left): half its left turn less its right", "deg/s", "boots 21 and 24 (+3.3, +3.0)"]
+"travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"]
+"travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "views.trot" = ["the trot's own fit of how he rocks on a diagonal", "", "floor recordings of 2026-11-15..17"]
 "views.tricks_rigid" = ["the rear-up's first, rigid fit, before the right hind shoulder was re-seated", "", "the two falls of 2026-11-17"]
 

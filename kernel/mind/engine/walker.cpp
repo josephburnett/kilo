@@ -104,7 +104,8 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_
 
 Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const SolverConfig& config)
     : link_(link), clock_(clock), log_(log), solver_(model, config) {
-  for (int g = 0; g < kGaits; g++) learned_[g] = model.steer_trim[g];
+  for (int g = 0; g < kGaits; g++)
+    for (int mo = 0; mo < 2; mo++) learned_[g][mo] = model_own_dps(model, g, (Motion)mo);
 }
 
 static int gait_index(const Gait& g) {
@@ -113,20 +114,29 @@ static int gait_index(const Gait& g) {
   return 0;
 }
 
-real Walker::learned_trim(const Gait& g) const {
-  int i = gait_index(g);
-  if (phase_ == WalkPhase::Streaming && i == hold_gait_) return hold_.learned();
-  return learned_[i];
+real Walker::learned_own(const Gait& g, Motion mo) const {
+  int k = gait_index(g) * 2 + (int)mo;
+  if (phase_ == WalkPhase::Streaming && k == hold_key_) return hold_.learned();
+  return learned_[k / 2][k % 2];
 }
 
-// The hold has the trim of the gait the solver walks now (a gait change under way keeps the old one
-// until the new gait starts: through home, no hold meanwhile).
-void Walker::hold_gait() {
-  int i = gait_index(solver_.gait());
-  if (i == hold_gait_) return;
-  if (hold_gait_ >= 0) learned_[hold_gait_] = hold_.learned();
-  hold_gait_ = i;
-  hold_.start(learned_[i]);
+real Walker::straight_trim(const Gait& g, real speed_mm_s) const {
+  return trim_for(learned_own(g, Motion::Straight), straight_gain_dps(solver_.model(), g, speed_mm_s));
+}
+
+// The hold has the own turn of the gait the solver walks now and of its motion (straight, turning in place;
+// a gait change under way keeps the old one until the new gait starts: through home, no hold meanwhile).
+// A walk's first: start(); a change within the walk keeps the heading turned so far.
+void Walker::hold_key() {
+  int k = gait_index(solver_.gait()) * 2 + (int)motion_of(solver_.direction());
+  if (k == hold_key_) return;
+  if (hold_key_ >= 0) {
+    learned_[hold_key_ / 2][hold_key_ % 2] = hold_.learned();
+    hold_.relearn(learned_[k / 2][k % 2]);
+  } else {
+    hold_.start(learned_[k / 2][k % 2]);
+  }
+  hold_key_ = k;
 }
 
 void Walker::on_telemetry(const kilo_telemetry_t& t) {
@@ -336,8 +346,8 @@ bool Walker::begin_stream(uint64_t now) {
   tracker_.reset();
   solver_.start(*goal_.gait, goal_.direction, goal_.speed_mm_s, (uint32_t)(first + kLookahead), -1, goal_.steer,
                 goal_.cadence);
-  hold_gait_ = -1;
-  hold_gait();
+  hold_key_ = -1;
+  hold_key();
   has_yaw_tick_ = false;
   bound_logged_ = false;
   const BodyState& st = link_.state();
@@ -379,7 +389,7 @@ void Walker::end(const char* why, bool ok) {
   // The walk's summary (kept in the RAM log: Info): what the solver and the
   // error tracker made of it. A walk that ended in its setup has none.
   if (phase_ == WalkPhase::Streaming) {
-    if (hold_gait_ >= 0) learned_[hold_gait_] = hold_.learned();  // the next walk in this gait starts there
+    if (hold_key_ >= 0) learned_[hold_key_ / 2][hold_key_ % 2] = hold_.learned();  // the next walk starts there
     log_status(LogLevel::Info);
   }
   mark(WalkMark::End);
@@ -559,13 +569,16 @@ bool Walker::wake(uint64_t now) {
     return false;
   }
   // the heading hold's trim for the ticks planned now
-  hold_gait();
-  hold_.apply(solver_, solver_.model().track_mm, solver_.model().steer_turn_frac);
+  hold_key();
+  hold_.apply(solver_);
   if (hold_.at_bound() && !bound_logged_) {
     bound_logged_ = true;
-    char t[16];
+    char t[16], own[16];
     format_fixed(t, sizeof t, fixed_i(hold_.trim(), 2), 2);
-    logf(log_, LogLevel::Warn, "walk heading: the trim is at its bound (%s): he turns more than the hold corrects", t);
+    format_fixed(own, sizeof own, fixed_i(hold_.learned(), 1), 1);
+    logf(log_, LogLevel::Warn,
+         "walk heading: the trim is at its bound (%s) %s: he turns more than the hold corrects (own %s deg/s)", t,
+         hold_.motion() == Motion::Turn ? "turning" : "walking straight", own);
   }
   int64_t target = cur + kLookahead;
   uint32_t behind = 0;
@@ -661,22 +674,30 @@ void Walker::log_status(LogLevel level) const {
     logf(log_, level, "walk error: %u samples offset pitch %s roll %s deg, lag %s, spike %s deg", (unsigned)e.samples,
          off_p, off_r, lag, spike);
   }
-  // The heading (engine/heading.h): how far he turned, the turn once the hold had settled, the trim
-  // and its learned part (the steer that walks him straight: [model.travel] *_steer_trim), the gyro's offset.
+  // The heading (engine/heading.h): how far he turned, the turn once the hold had settled against the
+  // plan's, the trim and its learned part (the gait's own turn: [model.travel] *_yaw_dps walking straight,
+  // *_turn_yaw_dps turning in place), the gyro's offset.
   const HeadingHold& h = hold_;
-  char turned[16], rate[16], trim[16], learned[16], model[16], bias[16];
+  char turned[16], rate[16], plan[16], trim[16], learned[16], model[16], bias[16];
   fixed(turned, sizeof turned, h.heading(), 1);
-  real r;
-  if (h.settled_rate(&r)) fixed(rate, sizeof rate, r, 2);
-  else format(rate, sizeof rate, "-");
+  real r, rp;
+  if (h.settled_rate(&r, &rp)) {
+    fixed(rate, sizeof rate, r, 2);
+    fixed(plan, sizeof plan, rp, 2);
+  } else {
+    format(rate, sizeof rate, "-");
+    format(plan, sizeof plan, "-");
+  }
   fixed(trim, sizeof trim, h.trim(), 2);
   fixed(learned, sizeof learned, h.learned(), 2);
-  int gi = hold_gait_ >= 0 ? hold_gait_ : 0;
-  fixed(model, sizeof model, solver_.model().steer_trim[gi], 2);
+  int k = hold_key_ >= 0 ? hold_key_ : 0;
+  fixed(model, sizeof model, model_own_dps(solver_.model(), k / 2, (Motion)(k % 2)), 2);
   fixed(bias, sizeof bias, bias_.bias(), 2);
-  logf(log_, level, "walk heading: %s turned %s deg, held %d s, then %s deg/s; trim %s learned %s (model %s); gyro offset %s%s",
-       kGaitTable[gi].name, turned, (int)round_i(h.held_s()), rate, trim, learned, model, bias,
-       bias_.known() ? "" : " (not known)");
+  logf(log_, level,
+       "walk heading: %s %s turned %s deg, held %d s, then %s deg/s (plan %s); trim %s, own %s deg/s (model %s); "
+       "gyro offset %s%s",
+       kGaitTable[k / 2].name, k % 2 ? "turning" : "straight", turned, (int)round_i(h.held_s()), rate, plan, trim,
+       learned, model, bias, bias_.known() ? "" : " (not known)");
   // The odometry: the feet's push, and what the model's ground fraction makes of it (an estimate).
   const Odometer& o = odo_;
   real secs = (real)o.ticks() * kTickS;

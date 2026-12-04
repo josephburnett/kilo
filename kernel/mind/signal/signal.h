@@ -15,7 +15,8 @@
 //   2. once he is ready: the distance guard's blue and red, steady: what is
 //      in front of his face always shows, also while walking (guard/guard.h);
 //   3. a one-shot: three quick flashes (green: done; purple: refused; red:
-//      failed or gave up), or one long white flash (a run's recording is on
+//      failed or gave up), three purple-orange pairs (refused: the battery
+//      is too low for it), or one long white flash (a run's recording is on
 //      the SD card). One at a time; one more may wait (the newer replaces
 //      it). Once he is ready a one-shot starts only while the guard is green
 //      and is dropped if that has not happened within kWaitUs (before, at
@@ -50,6 +51,8 @@ enum class Signal : uint8_t {
              // again after light sleep (the mew only: the eyes are green again by themselves)
   Done,      // green x3, "trill": a job finished well (measured, righted)
   Refused,   // purple x3, "hiss": not started (a key refused, a flash refused, the build lacks it)
+  RefusedBattery,  // purple-orange x3, "hiss": not started because the battery is too low for it (a move's
+                   // battery at rest, power/battery.h move_min_mv; the self-measurement's)
   Failed,    // red x3, "hiss": it went wrong (the body flash failed, the measurement stopped itself)
   GaveUp,    // red x3, "meow": the righting gave up and left him limp on the floor
   Saved,     // one long white flash, no sound: a run's recording is on the SD card
@@ -92,6 +95,9 @@ class EyeLanguage {
   static constexpr uint64_t kFlashOnUs = 150000;   // a quick flash: on ...
   static constexpr uint64_t kFlashOffUs = 150000;  // ... then off
   static constexpr int kFlashes = 3;
+  static constexpr uint64_t kPairPurpleUs = 200000;  // refused for the battery: purple ...
+  static constexpr uint64_t kPairOrangeUs = 200000;  // ... then orange (the tired colour) ...
+  static constexpr uint64_t kPairOffUs = 100000;     // ... then dark; kFlashes times
   static constexpr uint64_t kSavedOnUs = 1000000;  // the long white flash ...
   static constexpr uint64_t kSavedOffUs = 300000;  // ... then dark
   static constexpr uint64_t kWaitUs = 3000000;     // a one-shot waits at most this long for the guard's green

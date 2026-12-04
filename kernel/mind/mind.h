@@ -310,6 +310,7 @@ class Mind final : public LinkListener,
     explicit MeasureHookImpl(Mind& m) : m_(m) {}
     bool active() override { return m_.measure_.active(); }
     const char* start() override;
+    bool refused_battery() override { return m_.measure_.refused_battery(); }
     void stop(const char* why) override { m_.measure_.stop(why); }
 
    private:
@@ -404,6 +405,7 @@ class Mind final : public LinkListener,
   signals::EyeLanguage eyes_;     // what the eyes show (signal/)
   signals::EyeDriver eye_driver_;  // ... sent as SET_EYES
   uint32_t key_failures_seen_ = 0;  // the remote's refused or failed keys signalled
+  uint32_t key_battery_seen_ = 0;  // the remote's battery refusals signalled (Signal::RefusedBattery)
   uint32_t run_saves_seen_ = 0;     // the saver's saves with a run's end in them signalled
   bool righting_on_ = false;        // B1's righting intent runs (its end: done or failed)
   uint32_t righting_cancels_ = 0;   // ... the intents' cancelled count when it started

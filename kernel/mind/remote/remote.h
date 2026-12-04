@@ -99,11 +99,14 @@
 //   (B6, A7, a walk) and C7 stop it: on the tripod he comes down the way he
 //   went up (the trick's landing, tricks/model.h land_to), before that the
 //   straight line to SIT. The trick's own watch (the predicted path, the
-//   roll, the nose's rate) stops it the same way. Refused below kTrickMinMv
-//   at rest (the highest reading of the last 20 s, TrickNotes::rested_mv: a
-//   walk just stopped sags the reading for a moment) or on USB power
-//   (NO_BATTERY), so that the body's low-battery reflex does not take Kilo
-//   to REST half way up.
+//   roll, the nose's rate) stops it the same way. Refused, once made, below
+//   its battery at rest (power/battery.h move_min_mv of the servo load the
+//   model predicts for it: about 7400 mV; the highest reading of the last
+//   20 s, TrickNotes::rested_mv: a walk just stopped sags the reading for a
+//   moment) or on USB power (NO_BATTERY). The keys of rows 2 and 3 the
+//   same, each by its own predicted load (a paw wave asks less of the pack
+//   than the rear-up). A battery refusal counts in battery_refusals() (the
+//   Mind's eyes: Signal::RefusedBattery).
 // - Stopping a trick (A1, the posture keys, a walk from standing, C7) sends
 //   its end posture over the trick's stop_ticks (or plays its landing, the
 //   rear-up's way down), not the body's 0.2 s; a key that then takes a
@@ -156,7 +159,6 @@ int default_level(const engine::Gait& p);
 int matching_level(const engine::Gait& from, const engine::Gait& to, int level);
 constexpr int kSteerSteps = 3;
 extern const double kSteerLevels[kSteerSteps];   // the steer's magnitudes, level 1..3
-constexpr uint16_t kTrickMinMv = KILO_BATTERY_TRICK_MIN_MV;  // spec [battery]: A1 refuses below this pack voltage
 constexpr uint64_t kMeasureSettleUs = 1500000;    // the second C5: STAND, then the routine asked from this on ...
 constexpr uint64_t kMeasureWaitUs = 6000000;      // ... until it starts or this has passed
 
@@ -206,6 +208,8 @@ class MeasureHook {
   virtual bool active() { return false; }
   // Start it: null, or why not.
   virtual const char* start() { return "no self-measurement"; }
+  // The last start() refused for the battery.
+  virtual bool refused_battery() { return false; }
   // Stop it now (into STAND); why: the key, for its log.
   virtual void stop(const char* /*why*/) {}
 
@@ -260,6 +264,7 @@ class RemoteControl {
   // row 2-3 key, risky ones too. False (a log line) when the queue is full or no such trick.
   bool laptop_trick(const char* name);
   const engine::Skills& skills() const { return skills_; }
+  const engine::Rear& rear() const { return rear_; }  // the rear-up as last made (its loads)
   void poll();
   bool busy() const { return phase_ != Phase::Idle || n_ > 0; }
   // The second C5's stand: waiting for him to be still before the self-measurement starts (the eyes: busy).
@@ -280,6 +285,9 @@ class RemoteControl {
   // Actions done, and failed or refused, since start (the session metrics).
   uint32_t actions() const { return actions_; }
   uint32_t failures() const { return failures_; }
+  // ...of them, refused for the battery (a move's battery at rest, power/battery.h move_min_mv; the
+  // self-measurement's): its own eye signal
+  uint32_t battery_refusals() const { return battery_refusals_; }
   // The speed asked for: the level's factor of the gait's default speed (a magnitude).
   double speed_mm_s() const;
 
@@ -310,6 +318,8 @@ class RemoteControl {
   void stop_then_act(uint64_t now);
   void play_rear();
   void play_skill();
+  // The battery for a move of this predicted peak load: true when it may start; else the key refused (done).
+  bool battery_allows(const char* name, double load_kgcm);
 
   SerialLink& link_;
   engine::Walker& walker_;
@@ -349,7 +359,7 @@ class RemoteControl {
   char text_[48] = {};
   char last_[112] = {};
   bool last_failed_ = false;
-  uint32_t actions_ = 0, failures_ = 0;
+  uint32_t actions_ = 0, failures_ = 0, battery_refusals_ = 0;
   TrickNotes* notes_ = nullptr;
   MeasureHook* measure_ = nullptr;
   RightingHook* righting_ = nullptr;

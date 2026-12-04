@@ -18,6 +18,7 @@
 #include "link/serial_link.h"
 #include "engine/walker.h"
 #include "remote/client.h"
+#include "power/battery.h"
 #include "remote/remote.h"
 #include "engine/work.h"
 #include "tests/body_rig.h"
@@ -783,16 +784,37 @@ void test_rear_up_key() {
     CHECKF(r.player.playing() && std::strcmp(r.player.trick()->name, "rear_up") == 0 && r.remote.level() == 3,
            "playing %d level %d", (int)r.player.playing(), r.remote.level());
   }
-  {  // a flat pack, USB power: refused, nothing moves
+  {  // a flat pack, USB power: refused, nothing moves. The battery is judged once the move is made, by the
+     // servo load the model predicts for it (power/battery.h move_min_mv): the rear-up's (1.01 kg cm) needs
+     // 7400 mV, never less (the margin it had), a paw wave's (hi) far less: it plays where the rear-up is
+     // refused (boot 24 refused both)
     Rig r;
     r.body.batt_mv = 7300;
     r.run_ms(40);
-    LAST_IS(r, "A1", "rear_up refused: battery 7300 mV (needs 7400)");
+    const char* got = r.key_done("A1");
+    CHECKF(std::strncmp(got, "rear_up refused: battery 7300 mV (needs 74", 42) == 0 && std::strstr(got, " kg cm)"),
+           "%s", got);
+    CHECKF(power::move_min_mv((double)r.remote.rear().load_peak()) >= 7400, "the rear-up's %.2f kg cm",
+           (double)r.remote.rear().load_peak());
+    CHECK(r.remote.battery_refusals() == 1 && r.remote.failures() == 1);
+    CHECK(power::move_min_mv(1.01) == 7400 && power::move_min_mv(0.44) == 6600 && power::move_min_mv(0.2) == 6600);
+    CHECK(power::move_min_mv(0.61) > 6820 && power::move_min_mv(0.61) < 6860);
+    got = r.key_done("A3");
+    CHECKF(std::strncmp(got, "trick hi started", 16) == 0, "%s", got);
+    CHECK(r.remote.battery_refusals() == 1);
+    r.key_done("A3");  // again: stops it
+    r.run_ms(3000);
+    r.body.batt_mv = 6700;  // under what hi needs (about 6840 mV), above what table needs (6600)
+    r.run_ms(40);
+    got = r.key_done("A3");
+    CHECKF(std::strncmp(got, "hi refused: battery 6700 mV (needs 68", 37) == 0, "%s", got);
+    CHECK(r.remote.battery_refusals() == 2);
     r.body.batt_mv = 0;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.run_ms(40);
     LAST_IS(r, "A1", "rear_up refused: on USB power (no battery)");
-    CHECK(r.body.count(KILO_MSG_POSE) == 0 && !r.player.busy());
+    CHECK(r.remote.battery_refusals() == 2);  // not a battery refusal
+    CHECK(r.body.count(KILO_MSG_POSE) == 0);
   }
   {  // a body that stays level (pushed down, or the model wrong): off the path in "up", the planned way down
     Rig r;

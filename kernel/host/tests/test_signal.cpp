@@ -263,11 +263,24 @@ void test_mind_ready_and_refused_key() {
   CHECKF(l.back() == "green" && (l.size() == 1 || (l.size() == 2 && l[0] == "off")),
          "%zu looks after the first HELLO (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
   CHECK(r.log.has("signal ready why=ready") && r.mind.ready() && r.mind.eyes().shown() == 0);
-  // a refused key (A1's rear-up on a low battery): three purple flashes
+  // a key refused for the battery (A1's rear-up on a low battery): purple and orange in turn, three times
   size_t from = r.body.count(KILO_MSG_SET_EYES);
+  r.key(0x42, 4000);
+  l = r.sent_looks(from);
+  while (!l.empty() && l[0] == "green") l.erase(l.begin());  // the green's own repeats (EyeDriver::kRepeatUs)
+  CHECKF(l.size() == 10 && l[0] == "purple" && l[1] == "orange" && l[2] == "off" && l[3] == "purple" &&
+             l[4] == "orange" && l[6] == "purple" && l[7] == "orange" && l[9] == "green",
+         "%zu looks after a key refused for the battery (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
+  CHECK(r.log.has("signal refused_battery why=key refused: battery") && !r.log.has("signal refused why="));
+  // refused for anything else (on USB power): three purple flashes
+  r.body.batt_mv = 0;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
+  r.run_ms(500);
+  from = r.body.count(KILO_MSG_SET_EYES);
   r.key(0x42, 1500);
   l = r.sent_looks(from);
-  CHECKF(l.size() == 7 && l[0] == "purple" && l[2] == "purple" && l[4] == "purple" && l[6] == "green",
+  while (!l.empty() && l[0] == "green") l.erase(l.begin());
+  CHECKF(l.size() == 7 && l[0] == "purple" && l[1] == "off" && l[2] == "purple" && l[4] == "purple" && l[6] == "green",
          "%zu looks after a refused key (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
   CHECK(r.log.has("signal refused why=key refused"));
 }

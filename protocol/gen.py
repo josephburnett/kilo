@@ -375,7 +375,8 @@ def validate_shared(spec: dict) -> None:
     if h["not_held"] != -32768 or not 0 < h["max_deg"] * 16 <= 32767 or not 0 <= h["speed_dps"] <= 0xFFFF:
         raise SpecError("head: not_held -32768, max_deg * 16 within i16, speed_dps u16")
     bt = spec["battery"]
-    if set(bt) != {"curve_mv", "curve_pct", "trick_min_mv", "flash_min_mv"}:
+    if set(bt) != {"curve_mv", "curve_pct", "move_light_kgcm", "move_light_mv", "move_heavy_kgcm", "move_heavy_mv",
+                   "flash_min_mv"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -385,8 +386,12 @@ def validate_shared(spec: dict) -> None:
     if not (0 <= pct[0] and pct[-1] <= 100 and 0 < mv[0] and mv[-1] <= 0xFFFF):
         raise SpecError("battery: percent 0..100, mV u16")
     low = next(p["default"] for p in spec["params"] if p["name"] == "BATT_LOW_MV")
-    if not (low < bt["flash_min_mv"] <= 0xFFFF and 0 < bt["trick_min_mv"] <= 0xFFFF):
-        raise SpecError("battery: flash_min_mv above BATT_LOW_MV's default; both u16")
+    if not (low < bt["flash_min_mv"] <= 0xFFFF):
+        raise SpecError("battery: flash_min_mv above BATT_LOW_MV's default, u16")
+    if not (low < bt["move_light_mv"] < bt["move_heavy_mv"] <= 0xFFFF and isinstance(bt["move_light_mv"], int)
+            and isinstance(bt["move_heavy_mv"], int) and 0 < bt["move_light_kgcm"] < bt["move_heavy_kgcm"]):
+        raise SpecError("battery: move_light_mv above BATT_LOW_MV's default and below move_heavy_mv (u16), "
+                        "0 < move_light_kgcm < move_heavy_kgcm")
     md = spec["model"]
     if set(md) != MODEL_KEYS | set(MODEL_TABLES) | {"views", "about"}:
         raise SpecError("model: unexpected or missing keys")
@@ -458,7 +463,8 @@ MODEL_TABLES = {
     "inertia": {"frame_box_mm": 3},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "steer_turn_frac": 0,
-               "walk_steer_trim": 0, "trot_steer_trim": 0, "crawl_steer_trim": 0},
+               "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
+               "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0},
 }
 
 
@@ -839,9 +845,14 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_HEAD_MAX_DEG {h['max_deg']}")
     w(f"#define KILO_HEAD_NOT_HELD ((int16_t)({h['not_held'] + 1} - 1))")
     bt = spec["battery"]
-    w("/* Battery, the mind's side (the body's trips are the BATT_* params): A2's rear-up and the card flash")
-    w("   refuse below these pack mV; the resting curve, pack mV -> percent, interpolated and clamped. */")
-    w(f"#define KILO_BATTERY_TRICK_MIN_MV {bt['trick_min_mv']}u")
+    w("/* Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses")
+    w("   below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to")
+    w("   MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses")
+    w("   below FLASH_MIN_MV; the resting curve, pack mV -> percent, interpolated and clamped. */")
+    w(f"#define KILO_BATTERY_MOVE_LIGHT_KGCM {bt['move_light_kgcm']}")
+    w(f"#define KILO_BATTERY_MOVE_LIGHT_MV {bt['move_light_mv']}u")
+    w(f"#define KILO_BATTERY_MOVE_HEAVY_KGCM {bt['move_heavy_kgcm']}")
+    w(f"#define KILO_BATTERY_MOVE_HEAVY_MV {bt['move_heavy_mv']}u")
     w(f"#define KILO_BATTERY_FLASH_MIN_MV {bt['flash_min_mv']}u")
     w(f"#define KILO_BATTERY_CURVE_LEN {len(bt['curve_mv'])}")
     w("/* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */")
@@ -1519,9 +1530,14 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"HEAD_MAX_DEG = {h['max_deg']}")
     w(f"HEAD_NOT_HELD = {h['not_held']}")
     bt = spec["battery"]
-    w("# Battery, the mind's side (the body's trips are the BATT_* params): A2's rear-up and the card flash")
-    w("# refuse below these pack mV; the resting curve, (pack mV, percent) ascending, interpolated and clamped.")
-    w(f"BATTERY_TRICK_MIN_MV = {bt['trick_min_mv']}")
+    w("# Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses")
+    w("# below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to")
+    w("# MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses below")
+    w("# FLASH_MIN_MV; the resting curve, (pack mV, percent) ascending, interpolated and clamped.")
+    w(f"BATTERY_MOVE_LIGHT_KGCM = {bt['move_light_kgcm']}")
+    w(f"BATTERY_MOVE_LIGHT_MV = {bt['move_light_mv']}")
+    w(f"BATTERY_MOVE_HEAVY_KGCM = {bt['move_heavy_kgcm']}")
+    w(f"BATTERY_MOVE_HEAVY_MV = {bt['move_heavy_mv']}")
     w(f"BATTERY_FLASH_MIN_MV = {bt['flash_min_mv']}")
     w("BATTERY_CURVE: tuple[tuple[int, int], ...] = ("
       + ", ".join(f"({v}, {p})" for v, p in zip(bt["curve_mv"], bt["curve_pct"])) + ")")

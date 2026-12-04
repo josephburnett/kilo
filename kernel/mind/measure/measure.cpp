@@ -178,6 +178,7 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
 }
 
 const char* Measure::start(bool has_rested, uint16_t rested_mv) {
+  refused_battery_ = false;
   if (active()) return "already measuring";
   const BodyState& st = link_.state();
   uint64_t now = clock_.now_us();
@@ -188,6 +189,7 @@ const char* Measure::start(bool has_rested, uint16_t rested_mv) {
   if (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) return "on USB power (no battery)";
   uint16_t mv = has_rested ? rested_mv : t.batt_mv;
   if (mv < kMinMv) {
+    refused_battery_ = true;
     format(why_, sizeof why_, "battery %u mV%s (needs %u)", (unsigned)mv, has_rested ? " at rest" : "",
            (unsigned)kMinMv);
     return why_;

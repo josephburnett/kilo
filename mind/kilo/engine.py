@@ -98,7 +98,9 @@ class HeldWalk:
     """A walk with the heading hold (kernel/mind/engine/heading.h) in the loop: engine-judge --hold,
     fed the gyro's yaw rate tick by tick, as the walker feeds it. ``next(yaws)`` gives the readings
     since the last tick (deg/s, less the offset, + left: one per 20 ms) and returns the next tick's Row
-    with the hold's (trim, heading, learned)."""
+    with the hold's (trim, heading, learned, plan): learned the gait's own turn (deg/s, + left), plan the
+    turn the plan asks (deg/s: 0 straight, the model's turning in place). ``learned``: the own turn the
+    hold starts from."""
 
     def __init__(self, gait: str, speed: float | None = None, ticks: int = 3000, learned: float = 0.0,
                  at=(), direction: str = "forward", steer: float = 0.0, path: str | None = None):
@@ -110,7 +112,7 @@ class HeldWalk:
             args += ["--at", a]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 
-    def next(self, yaws=()) -> tuple[Row, float, float, float] | None:
+    def next(self, yaws=()) -> tuple[Row, float, float, float, float] | None:
         """None once the walk is done (the planned stop over)."""
         self.proc.stdin.write("y " + " ".join(f"{y:.4f}" for y in yaws) + "\n")
         self.proc.stdin.flush()
@@ -118,7 +120,7 @@ class HeldWalk:
         if not f or f[0] in ("stats", "done"):
             return None
         i = f.index("trim")
-        return _row([float(x) for x in f[:i]]), float(f[i + 1]), float(f[i + 3]), float(f[i + 5])
+        return _row([float(x) for x in f[:i]]), float(f[i + 1]), float(f[i + 3]), float(f[i + 5]), float(f[i + 7])
 
     def close(self) -> None:
         try:

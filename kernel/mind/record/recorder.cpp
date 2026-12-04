@@ -706,12 +706,16 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
         const engine::HeadingHold& h = w.heading();
         Line x("heading");
         x.str("gait", w.solver().gait().name);
+        x.str("motion", h.motion() == engine::Motion::Turn ? "turning" : "straight");
         x.fixed("turned_deg", h.heading(), 1);
         x.fixed("held_s", h.held_s(), 1);
-        real rate;
-        if (h.settled_rate(&rate)) x.fixed("settled_dps", rate, 2);
+        real rate, plan;
+        if (h.settled_rate(&rate, &plan)) {
+          x.fixed("settled_dps", rate, 2);
+          x.fixed("plan_dps", plan, 2);
+        }
         x.fixed("trim", h.trim(), 3);
-        x.fixed("learned", h.learned(), 3);
+        x.fixed("own_dps", h.learned(), 2);
         x.fixed("gyro_offset_dps", w.gyro_bias().bias(), 3);
         x.unum("offset_known", w.gyro_bias().known() ? 1u : 0u);
         x.unum("at_bound", h.at_bound() ? 1u : 0u);
