@@ -477,7 +477,9 @@ it, the walks on the virtual body).
   docs/tricks.md): the poses are the original's own keyframes, read from
   `legacy/InstinctNybble.h` (built into the mind), taken as written (Kilo's
   joints are the original's, numbered, turned and zeroed the same; each
-  angle kept in its joint's limits); the timing is the original's; the way
+  angle kept in its joint's limits); the timing is the original's at half
+  its speed (`[host] trick_pace_pct`, 2026-12-04) and never quicker than
+  the board's slew (docs/tricks.md "The pace"); the way
   in from his posture and back to it are the posture moves (step 3); and
   the rest finder predicts each pose's pitch and roll, which go to the
   board as each pose's expected attitude, into the log against the reading,

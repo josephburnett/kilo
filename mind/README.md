@@ -328,7 +328,10 @@ slow): `hi` 1.71 / 2.21 / 3.00, `pu` 3.65 / 4.76 / 6.48, `pee` 2.12 / 2.64 /
 about 0.3-0.4 s and hold it until the next command. To calibrate the 7.4 ms:
 film the old firmware doing `hi` from the side, count the frames from the
 first move to the last, and change `kLegacyStepUs` (`engine/skill.h`) and
-`LEGACY_STEP_MS` (`legacy.py`).
+`LEGACY_STEP_MS` (`legacy.py`). The engine plays the tricks at `[host]
+trick_pace_pct` of that pace (50 since 2026-12-04: the owner found them
+"way too fast"), and no move quicker than the board's slew (docs/tricks.md
+"The pace").
 
 ## Perception
 

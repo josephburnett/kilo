@@ -6,6 +6,7 @@ namespace kilo {
 namespace engine {
 
 using planner::clamp;
+using planner::kPi;
 using planner::m_fabs;
 using planner::m_max;
 using planner::round_i;
@@ -32,17 +33,48 @@ void row_slots(const int8_t* d, int r, int* a, int* speed, int* delay) {
   *delay = period < 0 ? row[kSlots + 1] : 0;
 }
 
-// The original firmware's transform() for a move whose largest change is max_diff degrees at `speed`:
-// round(max_diff / (speed / 4)) + 1 passes of kLegacyStepUs, in ticks (at least 1); a jump for speed <= 0.
-int move_ticks(int max_diff, int speed) {
-  if (speed <= 0) return 1;
-  int passes = round_div(4 * max_diff, speed) + 1;
-  int t = round_div(passes * kLegacyStepUs, KILO_TICK_MS * 1000);
+// The ticks the board's safety slew (SLEW_MAX_A16 a tick, every joint) needs for a move whose largest joint
+// change in Kilo's joints is `change` degrees: along a cosine ease its steepest tick is pi/2 times its mean;
+// a jump (speed 0) goes at the slew itself.
+int slew_ticks(real change, bool cosine) {
+  real per_tick = (real)KILO_PARAM_SLEW_MAX_A16_DEFAULT / 16;
+  real t = change / per_tick * (cosine ? kPi / 2 : (real)1);
+  int n = (int)t;
+  if ((real)n < t - (real)1e-4) n++;
+  return n < 1 ? 1 : n;
+}
+
+// The original firmware's transform() for a move whose largest change is max_diff degrees (its 16 slots) at
+// `speed`: round(max_diff / (speed / 4)) + 1 passes of kLegacyStepUs, at kPacePct of its speed, in ticks; never
+// quicker than the board's slew lets the largest change of Kilo's own joints go (`change`); a jump for
+// speed <= 0, as long as the slew takes it.
+int move_ticks(int max_diff, int speed, real change) {
+  int t;
+  if (speed <= 0) {
+    t = slew_ticks(change, false);
+  } else {
+    int passes = round_div(4 * max_diff, speed) + 1;
+    t = round_div(passes * kLegacyStepUs * 100, KILO_TICK_MS * 1000 * kPacePct);
+    int slew = slew_ticks(change, true);
+    if (t < slew) t = slew;
+  }
   return t < 1 ? 1 : t > 255 ? 255 : t;
 }
 int hold_ticks(int delay) {
-  int t = round_div((delay < 0 ? -delay : delay) * kLegacyDelayMs, KILO_TICK_MS);
+  int t = round_div((delay < 0 ? -delay : delay) * kLegacyDelayMs * 100, KILO_TICK_MS * kPacePct);
   return t > 255 ? 255 : t;
+}
+
+// The largest change of Kilo's joints between two rows (clamped slots).
+real joint_change(const int* a, const int* b) {
+  int m = 0;
+  for (int k = 0; k < kJoints; k++) {
+    int s = tricks::kCanonical[k];
+    int d = clamp_slot(s, a[s]) - clamp_slot(s, b[s]);
+    if (d < 0) d = -d;
+    if (d > m) m = d;
+  }
+  return (real)m;
 }
 
 int max_diff(const int* a, const int* b) {
@@ -114,7 +146,7 @@ bool convert(const SkillInfo& s, Converted* c) {
     c->posture = true;
     c->rows = 1;
     c->pose[0] = joints_of_slots(a, &c->clamped);
-    c->dur[0] = (uint8_t)move_ticks(max_diff(cur, a), 8);
+    c->dur[0] = (uint8_t)move_ticks(max_diff(cur, a), 8, joint_change(cur, a));
     c->hold[0] = (uint8_t)kSkillPostureHold;
     c->ease[0] = tricks::kCosine;
     return true;
@@ -152,7 +184,7 @@ bool convert(const SkillInfo& s, Converted* c) {
   for (int i = 0; i < m; i++) {
     row_slots(d, order[i], a, &speed, &delay);
     c->pose[i] = joints_of_slots(a, &c->clamped);
-    c->dur[i] = (uint8_t)move_ticks(max_diff(clamped_cur, a), speed);
+    c->dur[i] = (uint8_t)move_ticks(max_diff(clamped_cur, a), speed, joint_change(clamped_cur, a));
     c->hold[i] = (uint8_t)hold_ticks(delay);
     c->ease[i] = speed <= 0 ? tricks::kStep : tricks::kCosine;
     for (int j = 0; j < kSlots; j++) clamped_cur[j] = clamp_slot(j, a[j]);
@@ -164,7 +196,7 @@ bool convert(const SkillInfo& s, Converted* c) {
     row_slots(d, le, last, &sp, &de);
     for (int j = 0; j < kSlots; j++) last[j] = clamp_slot(j, last[j]);
     row_slots(d, ls, b, &sp, &de);
-    int again = move_ticks(max_diff(last, b), sp);
+    int again = move_ticks(max_diff(last, b), sp, joint_change(last, b));
     if (again > c->dur[ls]) c->dur[ls] = (uint8_t)again;
   }
   return true;
@@ -365,6 +397,12 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
             }
             j.a[k] = reach;
           }
+        }
+        if (n_ > 0) {  // as made (the way in's end, the legs cut to their reach): no quicker than the slew
+          real most = 0;
+          for (int k = 0; k < kJoints; k++) most = m_max(most, m_fabs(j.a[k] - poses_[n_ - 1].a[k]));
+          int slew = slew_ticks(most, c_.ease[r] == tricks::kCosine);
+          if (dur < slew) dur = (uint8_t)(slew > 255 ? 255 : slew);
         }
         add(kRowNames[r], j, dur, c_.hold[r], c_.ease[r]);
       }

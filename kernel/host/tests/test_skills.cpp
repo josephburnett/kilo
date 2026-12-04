@@ -54,8 +54,9 @@ void test_conversion() {
   for (int k = 3; k < kJoints; k++) most = std::fmax(most, std::fabs(c.pose[c.rows - 1].a[k] - stand.a[k]));
   CHECKF(most <= 11, "%.1f", (double)most);
   // timing, the original's transform(): row 1 from row 0 moves the left hind knee 40 deg at speed 8:
-  // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms = 8 ticks; its delay 2 x 50 ms = 5 ticks
-  CHECK(c.dur[1] == 8 && c.hold[1] == 5 && c.ease[1] == tricks::kCosine);
+  // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms; its delay 2 x 50 ms; at the pace (test_the_pace)
+  CHECK(c.dur[1] == (155 * 100 / KILO_HOST_TRICK_PACE_PCT + 10) / 20 &&
+        c.hold[1] == (100 * 100 / KILO_HOST_TRICK_PACE_PCT + 10) / 20 && c.ease[1] == tricks::kCosine);
   // the loop written out: rows 2 and 3 three times (2 + 2 x 3 + 2 rows); a repeat of row 2 from row 3 is
   // quicker than the first from row 1
   CHECK(c.rows == 10 && c.repeats == 0 && c.dur[4] < c.dur[2]);
@@ -332,9 +333,59 @@ void test_the_tree_plays_one() {
   CHECK(std::strcmp(r.mind.player().trick()->name, "hi") == 0);
 }
 
+// A trick's ticks, frames [from, to), its kept loop played as often as it repeats.
+uint32_t ticks_of(const tricks::Trick& t, int from, int to) {
+  uint32_t n = 0;
+  for (int f = from; f < to; f++) {
+    uint32_t one = (uint32_t)t.frames[f].dur + t.frames[f].hold;
+    int reps = t.repeats > 1 && f >= t.loop_start && f <= t.loop_end ? t.repeats : 1;
+    n += one * (uint32_t)reps;
+  }
+  return n;
+}
+
+// The pace (docs/tricks.md "The pace"): every row of every trick takes the original's time over
+// [host] trick_pace_pct (50: twice as long), its moves and its pauses; a jump stays a jump; and no eased
+// step asks a joint to move faster than the board's slew limit (SLEW_MAX_A16 a tick). Prints each trick's
+// length (its rows, and with the way in and out) for docs/tricks.md.
+void test_the_pace() {
+  CHECK(KILO_HOST_TRICK_PACE_PCT > 0 && KILO_HOST_TRICK_PACE_PCT <= 100);
+  // hi's row 1 (40 deg at speed 8: 21 passes of 7.4 ms, 155 ms; its delay 100 ms), at the pace
+  Converted c;
+  CHECK(convert(kSkills[find_skill("hi")], &c));
+  int want_dur = (155 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  int want_hold = (100 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  CHECKF(c.dur[1] == want_dur && c.hold[1] == want_hold, "hi row 1: %d + %d ticks (want %d + %d)", c.dur[1],
+         c.hold[1], want_dur, want_hold);
+  planner::BodyModel m;
+  static Skills sk;
+  const real slew = (real)160 / 16;  // SLEW_MAX_A16: 10 deg a tick
+  std::printf("skills: the pace %u%% of the original's speed; seconds: the original's rows, then with the way in "
+              "and out\n", (unsigned)KILO_HOST_TRICK_PACE_PCT);
+  for (int i = 0; i < kSkillCount; i++) {
+    const char* name = kSkills[i].name;
+    CHECKF(sk.build(m, name), "%s", name);
+    const tricks::Trick& t = sk.trick();
+    for (int f = sk.first_row(); f < sk.rows_end(); f++) {
+      if ((t.frames[f].flags & tricks::kEasingMask) == tricks::kStep || f == 0) continue;
+      real most = 0;
+      for (int k = 0; k < kJoints; k++)
+        most = planner::m_max(most, planner::m_fabs((real)t.frames[f].ang[k] - (real)t.frames[f - 1].ang[k]));
+      // a cosine ease's steepest tick is pi/2 times its mean
+      real rate = most / t.frames[f].dur * (real)1.5708;
+      CHECKF(rate <= slew + (real)0.01 || t.frames[f].dur == 255, "%s frame %d: %.1f deg a tick", name, f,
+             (double)rate);
+    }
+    std::printf("skills: %-13s rows %5.2f s, whole %5.2f s\n", name,
+                (double)ticks_of(t, sk.first_row(), sk.rows_end()) * KILO_TICK_MS / 1000,
+                (double)ticks_of(t, 0, t.n_frames) * KILO_TICK_MS / 1000);
+  }
+}
+
 }  // namespace
 
 int main() {
+  test_the_pace();
   test_conversion();
   test_sign_and_zero_by_the_model();
   test_rows_clamped_to_reach();

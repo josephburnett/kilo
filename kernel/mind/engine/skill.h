@@ -10,11 +10,16 @@
 //    each clamped to the joint's limits (the original clamped the same way).
 //    The rows are played in the order the original played them: a finite loop
 //    written out in full.
-// 2. The timing is the original's: a row's move takes as long as the original
-//    firmware's transform() took for it (round(largest joint change / (speed
-//    / 4)) + 1 steps of about 7.4 ms, the largest change over all 16 slots
-//    from where the row before left them) and its hold is its delay (x 50
-//    ms); a speed of 0 is a jump (the board's slew limits it).
+// 2. The timing is the original's, at the pace: a row's move takes as long as
+//    the original firmware's transform() took for it (round(largest joint
+//    change / (speed / 4)) + 1 steps of about 7.4 ms, the largest change over
+//    all 16 slots from where the row before left them) and its hold is its
+//    delay (x 50 ms), both over kPacePct ([host] trick_pace_pct: 50, twice as
+//    long; the owner found the original's pace "way too fast", 2026-12-04).
+//    No move is quicker than the board's safety slew lets its largest joint
+//    change go along its ease (the original's fastest rows asked up to 45 deg
+//    a tick, which the board cut to 10: the body fell behind the prediction).
+//    A speed of 0 is a jump, as long as the slew takes it.
 // 3. It starts from a known posture and returns to it: STAND or SIT, the one
 //    nearer the first row by the legs. The way from the posture to the first
 //    row and from the last row back are the engine's posture moves
@@ -64,6 +69,7 @@ constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s
 // The original firmware's pace (mind/README.md "The original firmware's trick timing").
 constexpr int kLegacyStepUs = 7400;      // one transform() pass
 constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
+constexpr int kPacePct = KILO_HOST_TRICK_PACE_PCT;  // the share of the original's speed the tricks play at
 
 // A skill converted to this body: its rows in play order.
 struct Converted {

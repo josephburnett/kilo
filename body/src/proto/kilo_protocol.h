@@ -1569,6 +1569,7 @@ enum kilo_param_id {
 #define KILO_HOST_RECORD_WRITE_CHUNK 4096u
 #define KILO_HOST_RECORD_SLOW_WRITE_MS 100u
 #define KILO_HOST_RECORD_CARD_CAP_MB 64u
+#define KILO_HOST_TRICK_PACE_PCT 50u
 
 enum kilo_host_msg_id {
     KILO_HOST_MSG_STATUS_REQ = 0x01,

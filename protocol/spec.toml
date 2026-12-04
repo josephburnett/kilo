@@ -1766,6 +1766,7 @@ record_block_magic = 826427979 # record_block_header.magic: 0x3152464B, "KFR1" l
 record_write_chunk = 4096      # B: the most the card saver writes in one pass of the main loop
 record_slow_write_ms = 100     # a card write (or sync, close) slower than this: a warning, and saving backs off
 record_card_cap_mb = 64        # MB of recordings the card keeps (the oldest blocks' files go first)
+trick_pace_pct = 50            # the original firmware's tricks (kernel/mind/engine/skill.h) play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (the owner, 2026-12-04: "way too fast"; docs/tricks.md "The pace")
 
 [enums.host_result_code]       # RESULT.code
 OK = 0

@@ -97,8 +97,10 @@ servo load the model predicts (`trick dig: servo load: at most 0.50 kg cm
   written, each angle kept inside its joint's limits as the original did.
   A repeated part is written out in full (come here's 106 poses keep their
   repeat instead).
-- **The timing is the original's**: each move takes as long as the original
-  firmware took for it, each pause as long as it paused.
+- **The timing is the original's, at half its speed**: each move takes
+  twice as long as the original firmware took for it, each pause twice as
+  long as it paused, and no move is quicker than the board's slew lets it
+  go ("The pace", below).
 - **The way in and out are the engine's posture moves**: from his posture
   to the first pose and from the last pose back, worked out from the model
   so his weight stays over what carries him (where no such way exists, a
@@ -110,6 +112,73 @@ servo load the model predicts (`trick dig: servo load: at most 0.50 kg cm
 
 Nothing is tuned by hand. What the original wrote is played; the model
 says how it should go; the run says how it went.
+
+## The pace
+
+You saw the tricks of boot 25's build play "way too fast". What was
+checked (2026-12-04, from the code, nothing timed on Kilo):
+
+- **What the original firmware did per step** (read from its source:
+  `legacy/motion.h` `transform()`, `legacy/skill.h` `perform()`, and from
+  git history its `OpenCat.ino` and `src/PCA9685servo.h`): a row's move is
+  `round(largest change / (speed / 4)) + 1` passes of `transform()`; every
+  pass writes all 16 servo channels, each with a `cos()`, a float division
+  and an I2C write to the servo chip (the bus at 500 kHz,
+  `Wire.setClock(500000L)`); there is no clock, so a pass lasts as long as
+  that work. After the row, `delay(|delay| x 50 ms)`. Our reading of that
+  is the same formula, and a pass of about 7.4 ms is an estimate of that
+  work on the ATmega328P (5.6 to 10.2 ms; never timed: `mind/README.md`,
+  "The original firmware's trick timing"). **No error found in the
+  reading.** So the original was this fast too, as far as the code says.
+- **What was wrong**: many of the original's rows ask a joint to move far
+  quicker than the board lets it (its safety slew: 10 degrees a tick,
+  500 degrees a second): up to 45 degrees in a 20 ms tick (dig, boxing,
+  cheers' paw). The board cut those moves to its slew, so he fell behind
+  the keys and the model's predicted path ran ahead of him. Now no move is
+  planned quicker than the slew lets its largest joint change go along its
+  ease (a jump: as long as the slew takes it), and the prediction follows
+  the trick as it will really play.
+- **Your pace**: every move and every pause takes twice the original's
+  time: `[host] trick_pace_pct = 50` in `protocol/spec.toml` (100 would
+  be the original's pace). The ways in and out (the posture moves) are
+  unchanged: they play at the posture moves' pace, as standing up does.
+  The model's prediction (the path, the servo load and how long it is past
+  what a servo holds) is worked out on the trick as made, so it follows
+  the new pace.
+
+How long each trick takes now (seconds; "rows": the original's part,
+"whole": with the way in from standing or sitting and back; the
+laptop's `make -C kernel/host check` prints this table, test_skills):
+
+| Key | Trick | Rows before | Rows now | Whole before | Whole now |
+|---|---|---|---|---|---|
+| A3 | `hi` | 1.98 | 3.88 | 2.88 | 4.78 |
+| B3 | `table` | 2.16 | 4.54 | 3.12 | 5.50 |
+| C3 | `handshake` | 1.36 | 2.62 | 1.96 | 3.22 |
+| A2 | `scratch` | 1.44 | 2.84 | 2.04 | 3.44 |
+| B2 | `kick` | 0.84 | 2.12 | 1.44 | 2.72 |
+| C2 | `come_here` | 2.42 | 5.26 | 2.74 | 5.58 |
+| A5 | `cheers` | 1.58 | 3.88 | 3.38 | 5.68 |
+| A5 | `dig` | 0.86 | 3.52 | 1.46 | 4.12 |
+| refused (too heavy) | `high_five` | 2.78 | 5.68 | 3.38 | 6.28 |
+| A5 | `good_boy` | 1.14 | 2.70 | 2.14 | 3.70 |
+| A5 | `nod` | 1.54 | 3.74 | 2.30 | 4.50 |
+| A5 | `wave_head` | 0.84 | 3.12 | 1.50 | 3.78 |
+| A5 | `butt_up` | 2.02 | 2.10 | 4.08 | 4.16 |
+| A5 | `sniff` | 1.88 | 3.86 | 2.18 | 4.16 |
+| A5 | `check_around` | 1.82 | 3.60 | 3.48 | 5.26 |
+| laptop | `angry` | 3.18 | 6.28 | 3.78 | 6.88 |
+| refused (too heavy) | `boxing` | 2.42 | 7.54 | 3.02 | 8.14 |
+| refused (too heavy) | `hands_up` | 2.76 | 5.68 | 3.36 | 6.28 |
+| laptop | `handstand` | 2.86 | 6.02 | 3.46 | 6.62 |
+| laptop | `hug` | 3.22 | 6.38 | 4.08 | 7.24 |
+| laptop | `play_dead` | 4.08 | 8.24 | 5.00 | 9.16 |
+| laptop | `push_up` | 4.32 | 8.54 | 5.38 | 9.60 |
+
+More than twice as long (dig, wave head, kick, boxing): rows the board's
+slew had cut. `butt_up` is a pose held 2 s, not the original's timing.
+If they now feel too slow, the one number to change is
+`trick_pace_pct`.
 
 ## The loop: every run is data for the model
 
