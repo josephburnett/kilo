@@ -21,17 +21,19 @@
 //   A1 0x42 rear up (the engine's, engine/rear.h; again or any key: down
 //           the way he went up), only with the rear-up key on (below); A2
 //           until 2026-11-22, B2 until 2026-11-17
-//   B1 0x4A the righting experiment (Kind::Righting, docs/righting.md):
-//           lying on a side or his back, he rights himself by moves planned
-//           on the body model; refused (a log line) when he is not lying
-//           there or the mind is built without KILO_RIGHTING=1; 2026-11-22
+//   B1 0x4A the get-up (Kind::Righting, docs/righting.md): lying on a side
+//           or his back, he rights himself by moves planned on the body
+//           model; refused (a log line) when he is not lying there. Since
+//           2026-12-04 he does it by himself once he has lain still for 2 s
+//           (Mind::righting_step); B1 asks for it by hand (again after the
+//           tries gave up, or a key stopped it); 2026-11-22
 //   C1 0x52: nothing (logged as ignored)
 //
 // C5 pressed twice with no key between: the calibration posture, then the
 // self-measurement (remote.h; docs/self-measurement.md).
 //
 // Row 1 holds the owner's experiments, one a key, the owner calling A1 "A"
-// and B1 "B": A1 the rear-up, B1 the righting experiment, C1 free.
+// and B1 "B": A1 the rear-up, B1 the get-up by hand, C1 free.
 //
 // The rear-up key is OFF unless switched on (docs/rear-up-trick.md, the
 // switch): off, A1 does nothing, like C1. The

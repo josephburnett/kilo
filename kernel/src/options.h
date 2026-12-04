@@ -8,10 +8,6 @@
 //   KILO_BEHAVIOUR      the behaviour runner from boot
 //   KILO_REAR_UP        the remote's A1 rear-up key, 0 off
 //                       (docs/rear-up-trick.md, the switch)
-//   KILO_RIGHTING       the righting experiment: B1 rights him from a side
-//                       or his back by moves planned on the body model
-//                       (docs/righting.md; 0: B1 does nothing, he lies
-//                       still after a fall: the body has no get-up)
 //   KILO_RECORD_SAVE    the flight recorder's card saver from the start
 //                       (mind/record/saver.h; else off until `kilo record
 //                       save on --host`, remembered as kilorec/SAVE_ON)
@@ -29,7 +25,6 @@
 #define KILO_SRC_OPTIONS_H
 
 #if !defined(KILO_PLANNER_BENCH) || !defined(KILO_BEHAVIOUR) || !defined(KILO_REAR_UP) || \
-	!defined(KILO_RIGHTING) || \
 	!defined(KILO_RECORD_SAVE) || !defined(KILO_LIGHT_SLEEP) || !defined(KILO_SOUND) || \
 	!defined(KILO_MDNS) || !defined(KILO_BOOT_PROBE)
 #error "a KILO_ build switch is missing: kernel/Makefile defines them all (KILO_DEFS)"
@@ -37,10 +32,6 @@
 
 #if KILO_REAR_UP < 0 || KILO_REAR_UP > 1
 #error "KILO_REAR_UP must be 0 or 1"
-#endif
-
-#if KILO_RIGHTING < 0 || KILO_RIGHTING > 1
-#error "KILO_RIGHTING must be 0 or 1"
 #endif
 
 #endif

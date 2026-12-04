@@ -61,7 +61,6 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   intent_.set_host(this);
   remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
   host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE and its hold's end: the same
-  intent_.set_righting(cfg.righting);
   remote_.set_righting(&righting_hook_);
   recorder_.set_metrics(&metrics_);
   host_.attach_metrics(*this);
@@ -162,9 +161,10 @@ void Mind::start() {
   if (cfg_.remote) logf(log_, LogLevel::Info, "IR remote on");
   logf(log_, LogLevel::Info,
        "state estimate on; stand, sit and rest are the engine's moves from the model (docs/intent.md)");
-  logf(log_, LogLevel::Info, "righting experiment %s (docs/righting.md)",
-       cfg_.righting ? "ON: B1 rights him from a side or his back"
-                     : "off: after a fall he lies still (KILO_RIGHTING=1 turns it on)");
+  logf(log_, LogLevel::Info,
+       "righting: lying still on a side or his back for %u s he gets up by himself (the engine's get-up, "
+       "%d tries, then limp); B1 asks for it too (docs/righting.md)",
+       (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
        "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d; "
        "docs/distance-guard.md)",
@@ -272,6 +272,7 @@ void Mind::poll() {
   battery_step();
   head_for_walk();
   posture_moves();
+  righting_step();
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);
@@ -429,8 +430,9 @@ void Mind::signal_events() {
   if (righting_on_ && !intent_.active()) {
     righting_on_ = false;
     if (intent_.reached()) signal(signals::Signal::Done, "righting done");
-    else if (!gave_up_said_ && intent_.counters().cancelled == righting_cancels_)
-      signal(signals::Signal::Failed, "righting failed");  // (a key that stopped it: nothing; gave up: GaveUp)
+    else if (!gave_up_said_ && !righting_battery_ && intent_.counters().cancelled == righting_cancels_)
+      signal(signals::Signal::Failed, "righting failed");  // (a key that stopped it: nothing; gave up: GaveUp;
+                                                           // the battery: RefusedBattery, said already)
   }
   if (saver_ != nullptr && saver_->run_saves() != run_saves_seen_) {
     run_saves_seen_ = saver_->run_saves();
@@ -526,24 +528,113 @@ void Mind::intent_gave_up_down() {
   signal(signals::Signal::GaveUp, "righting gave up");
 }
 
-// ---- the righting experiment (docs/righting.md) --------------------------------------------
+// ---- righting (docs/righting.md) ------------------------------------------------------------
 
 // The body has no get-up of its own (protocol 3): after a fall its reflex holds him, lays him down and
-// lets go; a righting move is a FALL_OK stream, which takes the joints from the reflex.
-const char* Mind::RightingHookImpl::start() {
-  Mind& m = m_;
-  if (!m.cfg_.righting) return "the righting experiment is not built in (KILO_RIGHTING=1, docs/righting.md)";
-  intent::State st = m.estimator_.state();
+// lets go; a righting move is a FALL_OK stream, which takes the joints from the reflex. The mind's own
+// planned move on the one model: the intent "be standing" from a side or his back (intent/intent.h Right),
+// asked by B1 or by righting_step().
+const char* Mind::right_him(const char* who) {
+  intent::State st = estimator_.state();
   if (st != intent::State::OnLeftSide && st != intent::State::OnRightSide && st != intent::State::OnBack) {
-    format(why_, sizeof why_, "he is %s: B1 rights him only from a side or his back", intent::state_name(st));
-    return why_;
+    format(right_why_, sizeof right_why_, "he is %s: the get-up is only from a side or his back",
+           intent::state_name(st));
+    return right_why_;
   }
   const char* why = nullptr;
-  if (!m.intent_.be(intent::State::Standing, -1, "remote B1", &why)) return why != nullptr ? why : "refused";
-  m.righting_on_ = true;  // the eyes: busy until it ends, then done or failed (signal_events)
-  m.gave_up_said_ = false;
-  m.righting_cancels_ = m.intent_.counters().cancelled;
+  if (!intent_.be(intent::State::Standing, -1, who, &why)) return why != nullptr ? why : "refused";
+  righting_on_ = true;  // the eyes: busy until it ends, then done or failed (signal_events)
+  gave_up_said_ = false;
+  righting_battery_ = false;
+  righting_cancels_ = intent_.counters().cancelled;
+  lie_spent_ = true;  // this lying spell's get-up is asked for: not again by itself until he is up
   return nullptr;
+}
+
+const char* Mind::RightingHookImpl::start() { return m_.right_him("remote B1"); }
+
+// The battery for one get-up try, as for every move a key starts (power/battery.h move_min_mv, the
+// battery at rest): refused, the eyes' purple-orange and a log line with the numbers.
+bool Mind::battery_allows(const char* move, double load_kgcm, char* why, uint32_t n) {
+  const BodyState& b = link_.state();
+  if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power
+  uint16_t mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
+  uint16_t rested = 0;
+  bool at_rest = sleep_.rested_mv(&rested);
+  if (at_rest) mv = rested;
+  uint16_t need = power::move_min_mv(load_kgcm);
+  if (b.has_telemetry && mv >= need) return true;
+  int l = planner::round_i((planner::real)load_kgcm * 100);
+  format(why, n, "battery %u mV%s (needs %u for %d.%02d kg cm)", (unsigned)mv, at_rest ? " at rest" : "",
+         (unsigned)need, l / 100, l % 100);
+  recorder_.trick_refused(move, why);
+  metrics_.refusals.add("battery");
+  righting_battery_ = true;
+  signal(signals::Signal::RefusedBattery, "get-up refused: battery");
+  return false;
+}
+
+// Automatic righting, once a pass: lying on a side or his back, settled, as still as on a floor for
+// kAutoRightStillUs, he gets up by himself with the same move as B1. Not: in the first kAutoRightBootUs, with
+// the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
+// laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
+// refused for the battery, stopped by a key) until he is up again. The battery is judged per try (the
+// intent asks battery_allows). Why it waits is logged once a spell and on each change.
+void Mind::righting_step() {
+  uint64_t now = clock_.now_us();
+  const intent::Estimate& e = estimator_.estimate();
+  bool down = e.state == intent::State::OnLeftSide || e.state == intent::State::OnRightSide ||
+              e.state == intent::State::OnBack;
+  if (!down) {
+    if (!intent::fallen(e.state) && e.state != intent::State::Moving && e.state != intent::State::Unknown) {
+      lie_spent_ = false;  // up again: the next fall's get-up is his own again
+      lie_held_ = nullptr;
+    }
+    lie_still_since_ = 0;
+    return;
+  }
+  // stillness as on a floor: every rate small and the attitude steady, every TELEMETRY
+  const BodyState& b = link_.state();
+  if (b.has_telemetry && b.telemetry_count != lie_tel_) {
+    lie_tel_ = b.telemetry_count;
+    const kilo_telemetry_t& t = b.telemetry;
+    auto small = [](int16_t v, int16_t lim) { return v < lim && v > -lim; };
+    bool still = small(t.rate_pitch, kAutoRightRateA16) && small(t.rate_roll, kAutoRightRateA16) &&
+                 small(t.rate_yaw, kAutoRightRateA16);
+    if (still && lie_still_since_ != 0)
+      still = small((int16_t)(t.pitch - lie_pitch_), kAutoRightDriftA16) &&
+              small((int16_t)(t.roll - lie_roll_), kAutoRightDriftA16);
+    if (!still) lie_still_since_ = 0;
+    else if (lie_still_since_ == 0) {
+      lie_still_since_ = now;
+      lie_pitch_ = t.pitch;
+      lie_roll_ = t.roll;
+    }
+  }
+  const char* held = lie_spent_                               ? "this spell's get-up is over: B1 asks again"
+                     : now - started_us_ < kAutoRightBootUs   ? "just after the start"
+                     : e.confidence < kAutoRightConfidence    ? "the state estimate is not sure"
+                     : measure_.active() || remote_.measure_pending() ? "the self-measurement"
+                     : host_controls()                        ? "a laptop holds control"
+                     : intent_.active() || player_.busy() || walker_.active() ? "another move"
+                     : lie_still_since_ == 0 || !estimator_.settled() ? "not lying still (carried or held?)"
+                     : now - lie_still_since_ < kAutoRightStillUs ? "lying still, not long enough yet"
+                                                                  : nullptr;
+  if (held != nullptr) {
+    bool quiet = held == lie_held_ || str_starts(held, "lying still");
+    if (!quiet) logf(log_, LogLevel::Info, "righting: he is %s, not by himself yet: %s", intent::state_name(e.state), held);
+    lie_held_ = held;
+    return;
+  }
+  logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
+       intent::state_name(e.state), (unsigned)((now - lie_still_since_) / 1000u));
+  const char* why = right_him("automatic");
+  if (why != nullptr) {
+    logf(log_, LogLevel::Warn, "righting: the automatic get-up did not start: %s", why);
+    lie_spent_ = true;
+    return;
+  }
+  auto_rightings_++;
 }
 
 // A posture by name (mind.h): stand, sit and rest (and balance: stand with the board's balance on) are
@@ -607,7 +698,6 @@ void Mind::on_event(const kilo_event_t& e) {
   measure_.on_event(e);
   host_.on_body_event(e);
   player_.on_event(e);
-  intent_.on_event(e);
   // the state estimate's prior when no posture goal is latched (intent_cmd())
   if (e.code == KILO_EVENT_FELL) {
     prior_ = intent::Cmd::None;
@@ -693,8 +783,8 @@ void Mind::ir_key(const kilo_event_t& e) {
   metrics_.keys_acted++;
   guard_.key_took_over();  // a key the guard lets through overrides what it was doing (it keeps holding)
   recorder_.key(text);  // into a trick or walk run: which key stopped it
-  if (intent_.active() && intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
-    intent_.cancel("a key was pressed while righting");  // any other key stops the experiment
+  if (intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
+    intent_.cancel("a key was pressed while righting");  // any other key stops it (and he stays down: B1 again)
   remote_.perform(*key, arg);
   // the remote ignored it by design (frozen, the runner active, a steer at its end ...): counted as ignored
   const char* last = remote_.last();
@@ -825,11 +915,11 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       } else if (i == 13 + power::Sleep::kMetricLines) {
         const intent::Intent::Counters& c = intent_.counters();
         format(out, n,
-               "intents: asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u reflex_waits=%u "
-               "failed_steps=%u",
+               "intents: asked=%u reached=%u gave_up=%u cancelled=%u moves=%u body_postures=%u failed_steps=%u "
+               "get_ups=%u automatic=%u left_limp=%u battery_refused=%u",
                (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
-               (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.reflex_waits,
-               (unsigned)c.failed_steps);
+               (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.failed_steps,
+               (unsigned)c.rightings, (unsigned)auto_rightings_, (unsigned)c.left_limp, (unsigned)c.battery_refused);
       }
       return;
   }

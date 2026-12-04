@@ -34,13 +34,14 @@ void test_remote_through_the_mind() {
   CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote A7 (0xA2, sleep) repeat: ignored") && r.log.has("remote ? (0x45): ignored"));
   CHECK(r.log.has("remote C1 (0x52, none): ignored (no action on this key)"));
-  // A1 with the rear-up key off (the default, MindConfig::rear_up_key): like C1; B1 without the
-  // righting experiment (MindConfig::righting): refused, saying so
+  // A1 with the rear-up key off (the default, MindConfig::rear_up_key): like C1; B1 standing: refused, saying
+  // why (the get-up is from a side or his back)
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.body.event(KILO_EVENT_IR_KEY, 0x4A);
   r.run_ms(40);
   CHECK(r.log.has("remote A1 (0x42, none): ignored (no action on this key)") && r.body.count(KILO_MSG_POSE) == 0);
-  CHECK(r.log.has("remote B1 (0x4A, right himself): righting refused: the righting experiment is not built in"));
+  CHECK(r.log.has("remote B1 (0x4A, right himself): righting refused: he is ") &&
+        r.log.has(": the get-up is only from a side or his back"));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: rest (the engine's move there, then latched)
   r.run_ms(40);
   CHECK(r.until_posture(KILO_POSTURE_REST) && r.body.count(KILO_MSG_POSE) >= 1);

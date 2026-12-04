@@ -26,7 +26,7 @@ const Key kKeyTable[kKeys] = {
     {0x38, "B2", "push-up", Kind::Trick, "kick", "kick"},    // a meow 2026-11-19 to 12-02 (the speaker is not wired)
     {0x5A, "C2", "pee", Kind::Trick, "come_here", "come here"},  // boxing's place: the model has it fall back
     {0x42, "A1", "wash face", Kind::Trick, "rear_up", "rear up"},  // A2 until 2026-11-22, B2 until 2026-11-17
-    {0x4A, "B1", "butt-up", Kind::Righting, "righting", "right himself"},  // docs/righting.md; the experiment, 2026-11-22
+    {0x4A, "B1", "butt-up", Kind::Righting, "righting", "right himself"},  // docs/righting.md; automatic since 2026-12-04
     {0x52, "C1", "last skill", Kind::Ignore, "", "none"},
 };
 

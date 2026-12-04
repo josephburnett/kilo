@@ -13,7 +13,6 @@ current). Lines:
     s T_US PITCH ROLL RP RR RY MODE CMD -> CHANGED STATE CONF SINCE_US ERRP ERRR
     edge I FROM TO KIND POSTURE                     the edges
     next STATE I0 I1 I2                             the first step to STANDING, SITTING, RESTING
-    nextr STATE I0 I1 I2                            ...with the righting experiment
 (the moves are the engine's, made when asked: kernel/mind/engine/posture.h, pop.h)
 
 States, priors and kinds are their numbers (estimate.py State and Cmd, graph.py Kind).
@@ -135,8 +134,6 @@ def main() -> int:
         out.append(f"edge {i} {int(e.src)} {int(e.dst)} {int(e.kind)} {e.posture}")
     for s, row in zip(E.State, G.next_table(edges)):
         out.append(f"next {int(s)} " + " ".join(str(v) for v in row))
-    for s, row in zip(E.State, G.next_table(edges, righting=True)):
-        out.append(f"nextr {int(s)} " + " ".join(str(v) for v in row))
     sys.stdout.write("\n".join(out) + "\n")
     return 0
 

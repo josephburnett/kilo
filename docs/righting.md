@@ -1,4 +1,12 @@
-# Getting up after a fall: the righting experiment (B1)
+# Getting up after a fall: righting (by himself, and B1)
+
+**Since 2026-12-04 he does it by himself.** You said after boot 25 that
+the righting works reliably and can be automatic, so it is standard now:
+no build switch (`KILO_RIGHTING` is gone). Lying still on a side or his
+back for 2 seconds, he gets up with the same move B1 plays ("When he gets
+up by himself", below); B1 still asks for it by hand. It is the mind's
+move, planned on the body model, watched and logged like any other; the
+board has no get-up of its own and gets none.
 
 **Short answer (2026-12-01).** B1 now plays the **pop**: the old
 firmware's get-up (rc), the one move ever seen to get Kilo up, remade by
@@ -6,8 +14,7 @@ the mind from the body model each time, with one change that the
 recordings point to: the last part, putting his feet down, waits until his
 tilt sensor says he is over his side. It replaces the slow kick of boots
 16 and 19, which turned him about 32 degrees and stopped dead every time.
-Up to three different tries, then he goes limp. It is still an
-experiment, off unless you build it in. Two tries were played on Kilo
+Up to three different tries, then he goes limp. Two tries were played on Kilo
 (boot 20: over his left he stalled at his side, over his right he got up);
 everything since is simulation. Since 2026-12-02 it is made like every
 other move, from the one body model: where he lies, each pose's attitude,
@@ -163,22 +170,67 @@ the head only as far as is safe either way (20 degrees).
   thought to be about 3).
 - **Any other key stops it** (the legs go to standing, then the fall reflex
   lays him down and lets go). Or pick him up.
-- At most three tries per press of B1, then limp, a log line
-  `righting gave up: he is left LIMP on the floor, he needs a hand`, and
+- At most three tries per lying spell (or press of B1), then limp, a log line
+  `righting gave up: he is left LIMP on the floor, he needs a hand (or B1)`, and
   three quick red flashes.
 
-## How it is switched on
+## When he gets up by himself
 
-1. A kernel built with `KILO_RIGHTING=1`. Without it B1 does nothing but
-   log that the experiment is not built in (three quick purple flashes:
-   refused).
-2. B1 acts only when he is on a side or his back (else refused, purple
-   flashes). Nose or tail down: nothing.
-3. The eyes (`docs/signals.md`): white, blinking slowly, while it works;
-   then three quick green flashes if he is on his feet, three quick red
-   ones if he gave up.
+The mind looks at it on every pass (`Mind::righting_step`,
+`kernel/mind/mind.cpp`). He gets up by himself when all of this holds:
+
+- the state estimate says he lies **on a side or his back**
+  (ON_LEFT_SIDE, ON_RIGHT_SIDE, ON_BACK), settled, and at least 80 %
+  sure of it;
+- he has lain there **still as on a floor for 2 seconds**: every turning
+  rate under 4 degrees a second and his attitude within 2 degrees of
+  where it was when the 2 seconds began. (The estimate's own "still" is
+  20 degrees a second; lying on the floor in the recordings of boots 20 to
+  25 the largest rate over 2 seconds was mostly 0.2 to 0.8, once 3.7
+  degrees a second. A hand holding him moves him more than that: that is
+  an inference, not measured);
+- more than **10 seconds since the mind started** (the estimate has had
+  time to read him);
+- **nothing else** has him: no walk, trick, posture move or intent under
+  way, no self-measurement (nor one waiting after the second C5), no
+  laptop holding control;
+- this lying spell's get-up has not been used yet. One spell is from
+  lying down until he is up again: after the tries gave up (limp, three
+  red flashes), after a key stopped it, or after the battery refused it,
+  he stays down until he is up again (a hand, or **B1**, which asks
+  again).
+
+He does not get up by himself while carried or held (not still enough),
+just after switching on, during the self-measurement, while a laptop
+holds control, or nose or tail down (no move for that: given up, limp).
+
+**The battery.** Each try is judged like every key's move (`docs/power.md`,
+"A move's battery"): the get-up's predicted servo load (about 0.3 kg cm,
+a light move: at least 6600 mV at rest). Too low: no try, the log says
+`intent: the get-up refused: battery N mV at rest (needs N for N kg cm)`,
+the eyes flash purple and orange (refused: the battery), and he stays as
+he lies.
+
+**What you see.** The log line `righting: he has lain ON_RIGHT_SIDE and
+still for 2004 ms: he gets up by himself (as B1)`, then the same as for B1:
+the eyes blink white slowly while it works, three quick green flashes if he
+is on his feet, three quick red ones and limp if he gave up. While it
+waits it says why once (`righting: he is ON_LEFT_SIDE, not by himself
+yet: not lying still (carried or held?)`). The `intents:` metrics line
+counts `get_ups=` (tries), `automatic=`, `left_limp=` and
+`battery_refused=`.
+
+## B1
+
+B1 asks for the same get-up by hand: when he is on a side or his back
+(else refused, purple flashes; nose or tail down: nothing). The eyes as
+above.
 
 ## Trying it (on a blanket; no step is timed)
+
+(Written for B1 when it was an experiment; since 2026-12-04 he starts by
+himself 2 seconds after he lies still, so B1 in step 4 is only needed
+after a spell's tries are over.)
 
 Before: a charged battery; a folded blanket or rug with a hand's width of
 room all round. Stop any time with B6 or A7, or by picking him up. If a
@@ -188,7 +240,7 @@ leg is caught under him or a servo buzzes loudly, pick him up at once.
 
    ```
    make mount
-   kilo card /mnt/e KILO_RIGHTING=1 KILO_RECORD_SAVE=1
+   kilo card /mnt/e KILO_RECORD_SAVE=1
    ```
 
 2. Card into Kilo, switch on, wait for steady green eyes (a new card
@@ -247,6 +299,7 @@ with a ruler in each do as well.
 - Tests: `kernel/host/tests/test_engine.cpp` (the move, its attitudes and
   load), `test_tricks.cpp` (the gates, the watch), `mind/tests/test_righting.py`
   (the model against the recordings, the move in the simulator),
-  `kernel/host/test.sh` "righting" (B1 against
+  `kernel/host/test.sh` "righting" (by himself against
   the real body logic on the laptop: caught past his side and standing;
-  three different tries, then limp).
+  three different tries, then limp, and no fourth), `test_intent.cpp`
+  `test_automatic_righting` (when it fires and every case it must not).

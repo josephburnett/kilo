@@ -21,13 +21,11 @@ constexpr int kRowCount = 3;
 // The upright states as the body model predicts them (TELEMETRY's a16) and their tolerance.
 extern const Row kRows[kRowCount];
 
-constexpr int kEdgeCount = 16;
+constexpr int kEdgeCount = 12;
 extern const Edge kEdges[kEdgeCount];
 // The first step from a state (row, State order) to a goal (column: Standing, Sitting, Resting):
 // an index into kEdges, -1 for none (already there, moving, or no way).
 extern const int8_t kNext[kStates][kGoals];
-// The same with the righting experiment (Intent::set_righting): the Right edges for the WaitReflex ones.
-extern const int8_t kNextRighting[kStates][kGoals];
 
 }  // namespace intent
 }  // namespace kilo

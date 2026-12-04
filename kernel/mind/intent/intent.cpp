@@ -107,11 +107,6 @@ void Intent::cancel(const char* why) {
   phase_ = Phase::Idle;
 }
 
-void Intent::on_event(const kilo_event_t& e) {
-  if (phase_ != Phase::Reflex) return;
-  if (e.code == KILO_EVENT_LYING) lying_ = true;
-}
-
 void Intent::finish(bool reached, const char* why) {
   uint64_t now = clock_.now_us();
   unsigned ms = (unsigned)((now - asked_at_) / 1000u);
@@ -135,15 +130,15 @@ void Intent::finish(bool reached, const char* why) {
 }
 
 void Intent::give_up(State st, const char* why) {
-  // upright: he is left as he is (no move the model has not planned); fallen, as he lies, and with the
-  // righting experiment limp (no servo left pushing against the floor), with a signal
+  // upright: he is left as he is (no move the model has not planned); fallen, limp (no servo left pushing
+  // against the floor), with a signal
   if (!fallen(st)) {
     logf(log_, LogLevel::Warn, "intent: he is left as he is (%s)", state_name(st));
-  } else if (righting_) {
+  } else {
     if (phase_ == Phase::Move && move_started_ && player_.busy()) player_.stop();
     bool ok = latch(KILO_POSTURE_LIMP, false);
     n_.left_limp++;
-    logf(log_, LogLevel::Warn, "intent: righting gave up: he is left LIMP on the floor, he needs a hand%s",
+    logf(log_, LogLevel::Warn, "intent: righting gave up: he is left LIMP on the floor, he needs a hand (or B1)%s",
          ok ? "" : ": LIMP REFUSED by the link");
     if (host_ != nullptr) host_->intent_gave_up_down();
   }
@@ -168,28 +163,6 @@ void Intent::body_posture(State to, uint64_t now, const char* why) {
   enter(Phase::Posture, now);
 }
 
-bool Intent::reflex_busy() const {
-  const BodyState& b = link_.state();
-  return b.has_telemetry && b.telemetry.mode == KILO_MODE_FALLEN;
-}
-
-// The placeholder step from a fallen state: wait for the body's fall reflex to let go (it lays him
-// down: no get-up of its own), or for a hand to right him.
-void Intent::wait_reflex(State st, uint64_t now) {
-  from_ = st;
-  if (!fallen(st)) to_ = State::Standing;
-  move_ = nullptr;
-  lying_ = false;
-  steps_++;
-  n_.reflex_waits++;
-  logf(log_, LogLevel::Info, "intent: step %d: he is %s: waiting for a hand to right him (the body has no get-up)", steps_,
-       fallen(st) ? state_name(st) : "fallen (the body says)");
-  char l[96];
-  format(l, sizeof l, "intent step=%d kind=wait_reflex from=%s", steps_, state_name(st));
-  mark(l);
-  enter(Phase::Reflex, now);
-}
-
 void Intent::start_edge(const Edge& e, State st, uint64_t now) {
   switch (e.kind) {
     case EdgeKind::Right: {
@@ -208,6 +181,14 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
                                 : pop_.build(model_, pop_goal_);
       if (!ok) {
         give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
+        return;
+      }
+      // the battery for this try's predicted servo load (a move's battery, as every key's trick)
+      char why[96] = "";
+      if (host_ != nullptr && !host_->battery_allows("pop", (double)pop_.load().kgcm, why, sizeof why)) {
+        n_.battery_refused++;
+        logf(log_, LogLevel::Warn, "intent: the get-up refused: %s; he stays as he lies", why);
+        finish(false, "the battery is too low for the get-up");
         return;
       }
       rightings_++;
@@ -237,10 +218,6 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
     }
     case EdgeKind::Posture:
       body_posture(e.to, now, "no pose the model knows");
-      return;
-    case EdgeKind::WaitReflex:
-      to_ = e.to;
-      wait_reflex(st, now);
       return;
     default:
       give_up(st, "no step leads from there");
@@ -324,9 +301,9 @@ void Intent::decide(State st, uint64_t now) {
     give_up(st, "three steps did not end where the model said");
     return;
   }
-  if (b.has_telemetry && b.telemetry.mode == KILO_MODE_LIMP && (!fallen(st) || righting_)) {
-    // the servos are off: REST first (a trick is refused in LIMP), then look again. Down, with the
-    // righting experiment: the body's fall reflex trips on it and holds him; the move then takes over
+  if (b.has_telemetry && b.telemetry.mode == KILO_MODE_LIMP) {
+    // the servos are off: REST first (a trick is refused in LIMP), then look again. Down: the body's fall
+    // reflex trips on it and holds him; the get-up then takes over
     bool ok = latch(KILO_POSTURE_REST, false);
     logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: the servos are off: REST first%s",
          ok ? "" : ": REFUSED by the link");
@@ -335,7 +312,7 @@ void Intent::decide(State st, uint64_t now) {
     return;
   }
   int g = goal_index(goal_);
-  int idx = (int)st < kStates && g >= 0 ? (righting_ ? kNextRighting : kNext)[(int)st][g] : -1;
+  int idx = (int)st < kStates && g >= 0 ? kNext[(int)st][g] : -1;
   if (idx < 0) {
     give_up(st, "no step leads from there");
     return;
@@ -351,10 +328,6 @@ void Intent::poll() {
     case Phase::Idle:
       return;
     case Phase::Settle:
-      if (reflex_busy() && !righting_) {  // the reflex has the joints and refuses every goal: wait for it
-        wait_reflex(st, now);
-        return;
-      }
       if (st == State::Moving) {
         if (now - phase_at_ < kSettleWaitUs) return;
         give_up(st, "he did not come to rest: nothing to plan a move from");
@@ -389,8 +362,7 @@ void Intent::poll() {
         n_.moves++;
         if (fallen(from_))
           logf(log_, LogLevel::Info,
-               "intent: step %d: %s -> %s by the get-up: a throw over his %s side, wind-up %d%% (try %d of %d; the "
-               "experiment)",
+               "intent: step %d: %s -> %s by the get-up: a throw over his %s side, wind-up %d%% (try %d of %d)",
                steps_, state_name(from_), state_name(to_), mirror_ ? "left" : "right",
                planner::round_i(pop_goal_.windup * 100), rightings_, kMaxRightings);
         else
@@ -426,17 +398,6 @@ void Intent::poll() {
     case Phase::Posture:
       if (now - phase_at_ < kPostureMinUs) return;
       enter(Phase::Check, now);
-      return;
-    case Phase::Reflex:
-      if (lying_) {
-        give_up(st, "the body's fall reflex laid him down (no get-up without the righting experiment): he needs a hand");
-        return;
-      }
-      if (!reflex_busy() && !fallen(st) && st != State::Moving && st != State::Unknown) {
-        enter(Phase::Check, now);  // righted by a hand
-        return;
-      }
-      if (now - phase_at_ >= kReflexWaitUs) give_up(st, "nothing righted him: he needs a hand");
       return;
     case Phase::Check: {
       if (now - phase_at_ < kCheckMinUs) return;  // the estimate needs this long to follow

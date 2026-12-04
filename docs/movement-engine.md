@@ -214,7 +214,7 @@ it, the walks on the virtual body).
 - **The board's trick player and its get-up (rc) are deleted**, as
   decided. After a fall the body holds him until he is still, lays him
   down and lets the legs go limp 2 s later (EVENT LYING). He does not get
-  up by himself; B1 (in a `KILO_RIGHTING=1` build) runs the righting
+  up by himself; B1 (and since 2026-12-04 the mind by itself) runs the righting
   moves as poses the fall reflex hands the legs over to.
 - **The mind** sends the walk's and the self-measurement's feet as before
   (whole millimetres), 3 ticks (60 ms) ahead instead of 5 (results §1).
@@ -695,7 +695,7 @@ of 2026-11-17 to 11-21.
 
 **B. Needs Kilo on the floor** (keys after the pending merges: C4 walk,
 A4 the trot, C5 twice the self-measurement, A1 rear-up, B1 the righting
-experiment in a `KILO_RIGHTING` build, A5 the random mode; no step is
+get-up (by himself since 2026-12-04), A5 the random mode; no step is
 timed). No trial is needed for the link delay or the battery lag (A1, A4).
 
 8. **The new walk** (C4 at each level, B7/B5; docs/walk-trial.md, with a
@@ -974,8 +974,8 @@ what it replaces.
    the tricks and intent moves go as one joint-mode pose per keyframe
    phase (the board interpolates between them). Floor try: every key looks
    as before; tricks at the same timing (compare the recordings of item
-   11); after a fall he lies soft and reports, and B1 (a `KILO_RIGHTING=1`
-   build) runs the righting experiment's moves through the new stream.
+   11); after a fall he lies soft and reports, and the mind's get-up (by
+   himself, or B1) runs through the new stream.
    *Why first*: every later step needs it, it gives the board back the RAM
    the rest needs, and it changes no movement, so a difference on the
    floor is the transport's fault and easy to find.

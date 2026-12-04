@@ -37,7 +37,7 @@ void test_vectors(const char* path) {
   if (f == nullptr) return;
   char line[512];
   Estimator est;
-  int rows = 0, cs = 0, ss = 0, edges = 0, nexts = 0, nextrs = 0;
+  int rows = 0, cs = 0, ss = 0, edges = 0, nexts = 0;
   while (std::fgets(line, sizeof line, f) != nullptr) {
     if (line[0] == '#') continue;
     int a[16];
@@ -74,10 +74,6 @@ void test_vectors(const char* path) {
       CHECK(a[0] < kEdgeCount);
       const Edge& e = kEdges[a[0]];
       CHECKF((int)e.from == a[1] && (int)e.to == a[2] && (int)e.kind == a[3] && e.posture == a[4], "edge %d", a[0]);
-    } else if (std::sscanf(line, "nextr %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4) {
-      nextrs++;
-      CHECK(a[0] < kStates);
-      for (int g = 0; g < kGoals; g++) CHECKF(kNextRighting[a[0]][g] == a[1 + g], "nextr %d %d", a[0], g);
     } else if (std::sscanf(line, "next %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4) {
       nexts++;
       CHECK(a[0] < kStates);
@@ -85,17 +81,18 @@ void test_vectors(const char* path) {
     }
   }
   std::fclose(f);
-  CHECKF(rows == kRowCount && cs > 5000 && ss > 800 && edges == kEdgeCount && nexts == kStates && nextrs == kStates,
+  CHECKF(rows == kRowCount && cs > 5000 && ss > 800 && edges == kEdgeCount && nexts == kStates,
          "vectors read: %d rows, %d classify, %d samples, %d edges, %d next", rows, cs, ss, edges, nexts);
 }
 
 // Every table entry leads somewhere sensible: following kNext from any state reaches the goal within
-// kMaxSteps, never through MOVING, and a fallen state's step is the one placeholder kind.
+// kMaxSteps, never through MOVING; a side or his back by a Right edge (the engine's get-up, meaning to end
+// STANDING), nose or tail down nothing; up and on within four steps.
 void test_table() {
   for (int s = 0; s < kStates; s++) {
     for (int g = 0; g < kGoals; g++) {
       State st = (State)s, goal = kGoalStates[g];
-      if (st == State::Moving) {
+      if (st == State::Moving || st == State::OnEnd) {
         CHECK(kNext[s][g] == -1);
         continue;
       }
@@ -106,42 +103,12 @@ void test_table() {
         if (idx < 0) break;
         const Edge& e = kEdges[idx];
         CHECK(e.from == st && e.to != State::Moving);
-        if (fallen(st)) CHECK(e.kind == EdgeKind::WaitReflex);
+        if (fallen(st)) CHECK(e.kind == EdgeKind::Right && e.to == State::Standing);
         if (e.kind == EdgeKind::Engine) CHECK(!fallen(e.from) && e.from != State::Unknown);
         st = e.to;
         steps++;
       }
-      CHECKF(st == goal && steps <= 3, "%s to %s: %d steps", state_name((State)s), state_name(goal), steps);
-    }
-  }
-}
-
-// The righting experiment's table: the same for upright states; a side or his back by a Right edge (the
-// engine's get-up, meaning to end STANDING), nose or tail down nothing; up within four steps.
-void test_table_righting() {
-  for (int s = 0; s < kStates; s++) {
-    for (int g = 0; g < kGoals; g++) {
-      State st = (State)s, goal = kGoalStates[g];
-      if (!fallen(st)) {
-        CHECK(kNextRighting[s][g] == kNext[s][g]);
-        continue;
-      }
-      if (st == State::OnEnd) {
-        CHECK(kNextRighting[s][g] == -1);
-        continue;
-      }
-      int steps = 0;
-      while (st != goal && steps <= Intent::kMaxSteps) {
-        int idx = kNextRighting[(int)st][g];
-        CHECKF(idx >= 0 && idx < kEdgeCount, "no righting step from %s to %s", state_name(st), state_name(goal));
-        if (idx < 0) break;
-        const Edge& e = kEdges[idx];
-        CHECK(e.from == st);
-        if (fallen(st)) CHECK(e.kind == EdgeKind::Right && e.to == State::Standing);
-        st = e.to;
-        steps++;
-      }
-      CHECKF(st == goal && steps <= 4, "righting %s to %s: %d steps", state_name((State)s), state_name(goal), steps);
+      CHECKF(st == goal && steps <= 4, "%s to %s: %d steps", state_name((State)s), state_name(goal), steps);
     }
   }
 }
@@ -160,7 +127,7 @@ struct Rig : MindRig {
   int last_posture = -1;    // the SET_POSTURE code last seen (the goal is refreshed at 5 Hz: only a change moves him)
 
   Rig() : MindRig(remote_cfg()) { body.posture_model = false; }  // (attitude_of() below scripts it)
-  explicit Rig(const MindConfig& c) : MindRig(c) { body.posture_model = false; }
+  explicit Rig(const MindConfig& c, bool listener = false) : MindRig(c, listener) { body.posture_model = false; }
   void attitude_of(uint8_t posture) {
     if (!obey) {
       body.pitch = stuck_pitch;
@@ -472,8 +439,8 @@ void test_failed_steps() {
   CHECK(r.mind.intent().counters().failed_steps == 3 && r.mind.intent().counters().gave_up == 1);
 }
 
-// On his side: the estimate says so although STAND was asked, and be(STANDING) waits for the body's
-// fall reflex (the placeholder edge) instead of playing a move.
+// On his side: the estimate says so although STAND was asked, and be(STANDING) (B6) gets him up with the
+// engine's get-up, as B1 does; nose down (ON_END) there is no step: given up, limp, the eyes say so.
 void test_on_his_side() {
   Rig r;
   r.start();
@@ -484,38 +451,186 @@ void test_on_his_side() {
   r.run_ms(1500);
   CHECK(r.state() == State::OnRightSide);
   r.key(0x02, 300);
-  CHECK(r.log.has("he is ON_RIGHT_SIDE: waiting for a hand to right him (the body has no get-up)"));
-  CHECK(r.mind.intent().phase() == Phase::Reflex && r.plays == 0);
-  // a hand rights him while the reflex holds him (the body has no get-up of its own): he stands
-  r.run_ms(800);
+  for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+  CHECK(r.log.has("ON_RIGHT_SIDE -> STANDING by the get-up: a throw over his right side") && r.plays >= 1);
+  CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
+  // nose down: no step leads from there
+  r.body.pitch = 89 * kDeg;
   r.body.roll = 0;
-  r.body.mode = KILO_MODE_IDLE;
-  r.body.support = 0xF;
-  r.run_ms(2500);
-  CHECKF(!r.mind.intent().active() && r.mind.intent().reached() && r.state() == State::Standing && r.plays == 0,
-         "phase %d state %s", (int)r.mind.intent().phase(), state_name(r.state()));
-  CHECK(r.posture_goal() == KILO_POSTURE_STAND);
-  // again, and the reflex lays him down: given up, nothing sent to a fallen body
-  r.body.roll = 91 * kDeg;
   r.body.mode = KILO_MODE_FALLEN;
-  r.body.event(KILO_EVENT_FELL, 1);
+  r.body.event(KILO_EVENT_FELL, 0);
   r.run_ms(1500);
-  CHECK(r.state() == State::OnLeftSide);
+  CHECKF(r.state() == State::OnEnd, "state %s", state_name(r.state()));
+  int plays = r.plays;
   r.key(0x02, 300);
-  r.body.event(KILO_EVENT_LYING, 0);
-  r.run_ms(300);
-  CHECK(!r.mind.intent().active() && !r.mind.intent().reached());
-  CHECK(r.log.has("the body's fall reflex laid him down (no get-up without the righting experiment): he needs a hand"));
-  CHECK(r.plays == 0);
+  CHECK(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == plays);
+  CHECK(r.log.has("no step leads from there") && r.log.has("intent: righting gave up: he is left LIMP"));
 }
 
-// The righting experiment from his back, leaning 3 degrees to his left (boot 20's start): the first try
-// goes over his right side, the side whose throw pushes further (the servos' reach), not the one he leans to;
-// he is up after it, and the log says so.
+// ---- automatic righting (docs/righting.md): lying still on a side or his back he gets up by himself ----
+
+// He falls onto his side (the board's fall reflex: FELL, FALLEN) at `at_s` after the start and lies there;
+// rate_roll_a16 jitters his roll rate (a hand holding him) when not 0.
+void fall_right(Rig& r, double at_s, int16_t rate_roll_a16 = 0) {
+  while ((double)r.body.clock.t / 1e6 < at_s) r.run_ms(100);
+  r.body.roll = -89 * kDeg;
+  r.body.rate_roll = rate_roll_a16;
+  r.body.mode = KILO_MODE_FALLEN;
+  r.body.event(KILO_EVENT_FELL, -1);
+}
+
+std::string intents_line(Rig& r) {
+  char line[204];
+  for (uint32_t i = 0; i < r.mind.metric_lines(); i++) {
+    r.mind.metric_line(i, line, sizeof line);
+    if (std::strncmp(line, "intents:", 8) == 0) return line;
+  }
+  return "";
+}
+
+void test_automatic_righting() {
+  {  // lying still on his side: after 2 s still he gets up by himself, the same move as B1, and stands
+    Rig r;
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    fall_right(r, 11);
+    r.run_ms(1500);
+    CHECK(r.state() == State::OnRightSide && r.plays == 0 && !r.mind.intent().active());
+    for (int i = 0; i < 100 && !r.mind.intent().active(); i++) r.run_ms(50);
+    CHECK(r.log.has("righting: he has lain ON_RIGHT_SIDE and still for "));
+    CHECK(r.log.has("he gets up by himself (as B1)"));
+    for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+    CHECK(r.log.has("intent: be STANDING (automatic; he is ON_RIGHT_SIDE)"));
+    CHECK(r.log.has("ON_RIGHT_SIDE -> STANDING by the get-up: a throw over his right side, wind-up 100% (try 1 of 3)"));
+    CHECKF(r.state() == State::Standing && r.mind.intent().reached() && r.plays >= 1, "state %s",
+           state_name(r.state()));
+    CHECK(r.log.has("signal done why=righting done"));
+    CHECKF(intents_line(r).find(" get_ups=1 automatic=1 ") != std::string::npos, "%s", intents_line(r).c_str());
+    // he falls again: up again by himself (the spell's get-up is his again once he stood)
+    int plays = r.plays;
+    fall_right(r, (double)r.body.clock.t / 1e6 + 2);
+    for (int i = 0; i < 200 && r.plays == plays; i++) r.run_ms(50);
+    CHECK(r.plays > plays);
+  }
+  {  // right after the start: not before the estimate has had 10 s; then he does
+    Rig r;
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    fall_right(r, 2);
+    r.run_ms(5000);
+    CHECK(r.state() == State::OnRightSide && r.plays == 0 && !r.mind.intent().active());
+    CHECK(r.log.has("righting: he is ON_RIGHT_SIDE, not by himself yet: just after the start"));
+    for (int i = 0; i < 200 && r.plays == 0; i++) r.run_ms(50);
+    CHECKF(r.plays >= 1 && (double)r.body.clock.t / 1e6 > 10, "plays %d at %.1f s", r.plays,
+           (double)r.body.clock.t / 1e6);
+  }
+  {  // held in a hand: his roll rate 6 deg/s (the estimate's 20 deg/s calls that still; a floor does not
+     // move him so): never by himself
+    Rig r;
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    fall_right(r, 11, 6 * kDeg);
+    r.run_ms(15000);
+    CHECKF(r.state() == State::OnRightSide && r.plays == 0 && !r.mind.intent().active(), "state %s plays %d",
+           state_name(r.state()), r.plays);
+    CHECK(r.log.has("not by himself yet: not lying still (carried or held?)"));
+    // put down: lying still, he gets up
+    r.body.rate_roll = 0;
+    for (int i = 0; i < 100 && r.plays == 0; i++) r.run_ms(50);
+    CHECK(r.plays >= 1);
+  }
+  {  // the battery too low for the get-up: refused with the numbers, the eyes' purple-orange, he stays down,
+     // and not again by himself (B1 asks again)
+    Rig r;
+    r.body.batt_mv = 6500;  // (the light moves' least is 6600 mV: spec [battery] move_light_mv)
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    fall_right(r, 11);
+    r.run_ms(6000);
+    CHECKF(r.plays == 0 && r.log.has("intent: the get-up refused: battery ") && r.log.has("(needs "),
+           "plays %d", r.plays);
+    CHECK(r.log.has("signal refused_battery why=get-up refused: battery") && !r.log.has("signal failed"));
+    CHECK(r.log.has("righting: he is ON_RIGHT_SIDE, not by himself yet: this spell's get-up is over"));
+    r.run_ms(20000);
+    CHECKF(r.plays == 0 && intents_line(r).find(" battery_refused=1") != std::string::npos, "%s",
+           intents_line(r).c_str());
+    r.body.batt_mv = 8000;  // charged (and the reading at rest follows within 20 s): B1 asks again
+    r.run_ms(21000);
+    r.key(0x4A, 300);
+    for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+    CHECK(r.plays >= 1 && r.state() == State::Standing);
+  }
+  {  // a key stops it: he stays down, and does not start again by himself
+    Rig r;
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    fall_right(r, 11);
+    for (int i = 0; i < 500 && r.plays == 0; i++) r.run_ms(20);
+    CHECK(r.plays == 1);
+    r.key(0x02, 40);  // B6 while it plays
+    CHECK(r.log.has("intent: STANDING dropped (a key was pressed while righting)"));
+    r.run_ms(10000);
+    CHECKF(r.plays == 1 || r.state() == State::Standing, "plays %d", r.plays);
+  }
+  {  // the self-measurement (C5 twice): while it runs, no get-up by himself, whatever he reads
+    Rig r;
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    while ((double)r.body.clock.t / 1e6 < 11) r.run_ms(100);
+    r.key(0x90, 300);  // C5: the calibration posture
+    r.key(0x90, 300);  // C5 again: standing, then the self-measurement
+    for (int i = 0; i < 300 && !r.mind.measure().active(); i++) r.run_ms(20);
+    CHECK(r.mind.measure().active());
+    r.body.roll = -89 * kDeg;  // he reads as on his side, still
+    bool fired_measuring = false;
+    for (int i = 0; i < 300; i++) {
+      r.run_ms(20);
+      fired_measuring =
+          fired_measuring || (r.mind.measure().active() && r.log.has("he gets up by himself (as B1)"));
+    }
+    CHECK(!fired_measuring);
+  }
+  {  // a laptop holds control: not by himself (the laptop decides)
+    MindConfig c = Rig::remote_cfg();
+    uint32_t nkeys;
+    c.authorized_keys = test_keys(&nkeys);
+    c.authorized_key_count = nkeys;
+    FakeRandom rnd;
+    c.random = &rnd;
+    Rig r(c, true);
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    FakeConn& a = r.listener.connect(0);
+    for (int k = 0; k < 40 && !a.established; k++) {
+      r.pass();
+      a.pump();
+    }
+    CHECK(a.established);
+    uint8_t take[2] = {1, 1};
+    a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
+    r.run_ms(100);
+    CHECK(r.mind.host_controls());
+    while ((double)r.body.clock.t / 1e6 < 11) {  // the CLI's KEEPALIVE every 500 ms
+      r.run_ms(500);
+      a.send(KILO_HOST_MSG_KEEPALIVE, 0);
+      a.pump();
+    }
+    fall_right(r, 11);
+    for (int k = 0; k < 20; k++) {  // 10 s more
+      r.run_ms(500);
+      a.send(KILO_HOST_MSG_KEEPALIVE, 0);
+      a.pump();
+    }
+    CHECKF(r.plays == 0 && r.state() == State::OnRightSide && r.log.has("not by himself yet: a laptop holds control"),
+           "plays %d state %s", r.plays, state_name(r.state()));
+  }
+}
+
+// B1 from his back, leaning 3 degrees to his left (boot 20's start): the first try goes over his right side,
+// the side whose throw pushes further (the servos' reach), not the one he leans to; he is up after it, and
+// the log says so.
 void test_getup_side() {
-  MindConfig c = Rig::remote_cfg();
-  c.righting = true;
-  Rig r(c);
+  Rig r;
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   r.body.roll = 177 * kDeg;
@@ -574,11 +689,11 @@ void test_dropped_by_another_trick() {
   Rig r;
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
-  r.body.roll = 89 * kDeg;  // on his side (this body has no fall reflex: the wait would run its 15 s)
+  r.body.rate_roll = 30 * kDeg;  // a hand moves him: the estimate says MOVING, the intent waits for him to settle
   r.run_ms(1500);
   r.mind.posture("stand", -1, "test");
   r.run_ms(300);
-  CHECK(r.mind.intent().phase() == Phase::Reflex);
+  CHECK(r.mind.intent().phase() == Phase::Settle);
   const char* why = nullptr;
   // a slow move with no roll limit of its own (a skill's stops at once on his side): 3 s to SIT's joints
   static const tricks::Keyframe kSlow[] = {{150, 0, tricks::kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
@@ -589,7 +704,7 @@ void test_dropped_by_another_trick() {
   CHECK(!r.mind.intent().active() && r.log.has("intent: STANDING dropped (a trick started)"));
   // asked while that trick still plays: the posture waits for its end (as a SET_POSTURE goal always has),
   // then the intent goes
-  r.body.roll = 0;
+  r.body.rate_roll = 0;
   r.run_ms(100);
   CHECK(r.mind.player().busy());
   CHECK(r.mind.posture("stand", -1, "test"));
@@ -671,7 +786,6 @@ int main(int argc, char** argv) {
     if (std::strstr(argv[i], "intent_vectors")) path = argv[i];
   test_vectors(path);
   test_table();
-  test_table_righting();
   test_getup_side();
   test_estimate_in_the_mind();
   test_engine_moves();
@@ -680,6 +794,7 @@ int main(int argc, char** argv) {
   test_rest_to_stand();
   test_failed_steps();
   test_on_his_side();
+  test_automatic_righting();
   test_from_limp();
   test_cancelled_by_a_walk();
   test_dropped_by_another_trick();

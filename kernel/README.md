@@ -820,7 +820,7 @@ floor only, never on a desk.**
 | B2 | 0x38 | a trick: kick. (A meow until 2026-12-02: the speaker is not wired) |
 | C2 | 0x5A | a trick: come here (he beckons) |
 | A1 | 0x42 | experiment key ("A"): rear up, only when switched on (below); otherwise nothing. A2 until 2026-11-22 |
-| B1 | 0x4A | experiment key ("B"): the righting experiment, with `make -C kernel KILO_RIGHTING=1` (docs/righting.md): rights him from a side or his back. Off (the default): nothing; after a fall he lies still, since the body has no get-up of its own |
+| B1 | 0x4A | experiment key ("B"): the get-up by hand (docs/righting.md): rights him from a side or his back. Since 2026-12-04 he also does it by himself once he has lain still there for 2 s; the body has no get-up of its own |
 | C1 | 0x52 | experiment key, free: nothing |
 
 Row 1 holds the owner's experiments, one experiment a key.

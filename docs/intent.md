@@ -37,7 +37,7 @@ left, rows 1 to 7 from the bottom.
   posture to another, played by the same player as the tricks.
 - **Fall reflex**: what the body does by itself when he falls: it holds him,
   lays him down once he is still, and lets the legs go limp. It does not get
-  him up; the righting experiment (B1, docs/righting.md) does that.
+  him up; the mind's get-up does (by itself, or B1: docs/righting.md).
 
 ## How to see what he thinks
 
@@ -61,7 +61,7 @@ every saved log) have two lines:
 
 ```
 state: now=STANDING confidence=90 changes=14 MOVING=7 STANDING=4 RESTING=2 SITTING=1
-intents: asked=3 reached=3 gave_up=0 cancelled=0 moves=3 body_postures=0 reflex_waits=0 failed_steps=0
+intents: asked=3 reached=3 gave_up=0 cancelled=0 moves=3 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
 ```
 
 The flight recorder gets a mark for each change too, so a recording can be
@@ -141,7 +141,8 @@ and the guard.
    | RESTING | the movement engine's move, worked out from the model when it is asked: the hind legs first, then the front ones |
    | SITTING | the engine's move: every joint at once |
    | servos off (after A7's sleep, or at power-on) | REST first (the body refuses a move with the servos off), 1.5 seconds, then as from RESTING |
-   | on a side, on his back, on end | wait for a hand to right him (up to 15 seconds; the body's fall reflex only lays him down). With the righting experiment built in (`KILO_RIGHTING=1`, docs/righting.md): the engine's get-up instead, from a side or his back (a throw over one side, caught on his feet; up to three tries); on end, nothing |
+   | on a side, on his back | the engine's get-up (docs/righting.md: a throw over one side, caught on his feet; up to three tries, then limp). Since 2026-12-04 the mind also asks for it by itself once he has lain still there for 2 s |
+   | on end (nose or tail down) | nothing: given up, limp |
    | UNKNOWN | the body's own change to STAND (the mind does not know his joints, so it has nothing to plan a move from; the body reports the model's attitude for STAND as its reference all the same) |
 
 4. When the step is over and he is settled, it reads the state again.
@@ -205,11 +206,10 @@ stretch. That is what to watch on the floor.
 - **The end postures themselves.** STAND, SIT and REST are still the
   body's joint-angle tables. The moves end exactly in them.
 - **The 13 stock tricks** (hi, wash face, ...) and the sitting fidgets.
-- **Getting up after a fall.** Still the body's fall reflex, unless the
-  kernel is built with the righting experiment (`KILO_RIGHTING=1`,
-  docs/righting.md): then B1 tries to get him up with the engine's get-up
-  (a throw, as the old firmware's rc did, caught on his feet when the IMU
-  says he is over his side). Not yet tried on Kilo.
+- **Getting up after a fall.** The engine's get-up (docs/righting.md: a
+  throw, as the old firmware's rc did, caught on his feet when the IMU says
+  he is over his side), by himself once he lies still, or B1. The body's
+  fall reflex only lays him down.
 
 ## First floor try
 
@@ -280,7 +280,7 @@ log's `intent:` lines say what the mind thought was happening.
 - After a change to the model: `kernel/mind/intent/gen_intent.py`, then the
   vectors (`kernel/host/tests/gen_intent_vectors.py`); the engine's moves
   follow the model by themselves.
-- The righting experiment: the engine's get-up, `kernel/mind/engine/pop.h`
+- Righting: the engine's get-up, `kernel/mind/engine/pop.h`
   (its throw judged on the laptop by `python -m kilo.tricks.righting --check`
   and `--pop`, on the one model), wired in
   at one place: `RIGHTING` in `mind/kilo/intent/graph.py`.

@@ -121,12 +121,12 @@
 //   those: laptop_trick()), and as A1 on the battery. The same key again (or
 //   any trick key, B6, A7, a walk, C7) stops it: back to its posture over the
 //   trick's stop_ticks.
-// - B1 Kind::Righting, docs/righting.md: the righting experiment
-//   (RightingHook: the Mind's intent "be standing" from a side or his back
-//   by the righting moves); its refusals (not lying there, not built in)
-//   fail the key.
+// - B1 Kind::Righting, docs/righting.md: the get-up by hand (RightingHook:
+//   the Mind's intent "be standing" from a side or his back by the engine's
+//   get-up, which the Mind also starts by itself once he lies still); its
+//   refusal (not lying there) fails the key.
 // - C1 (and A1 unless switched on) does nothing (Mind::ir_key logs it as ignored). Row 1 holds the
-//   owner's experiments, one a key (A1 the rear-up; B1 the righting experiment; C1 free).
+//   owner's experiments, one a key (A1 the rear-up; B1 the get-up by hand; C1 free).
 // Every key leaves one log line, "remote <grid> (0x.., <label>): <outcome>".
 // Which keys never reach perform() (repeats, other remotes' keys, C1,
 // a laptop client holding the body) is the caller's call (Mind::ir_key).

@@ -129,36 +129,22 @@ def test_graph_first_steps():
     # there already, or moving: no step
     for g in G.GOALS:
         assert G.next_edge(g, g, es) == -1 and G.next_edge(S.MOVING, g, es) == -1
-        # fallen: the one placeholder, whatever the goal; unknown: the body's own change
-        for s in E.FALLEN:
-            assert kind(s, g) == G.Kind.WAIT_REFLEX and step(s, g).dst == S.STANDING
+        # a side or his back: the engine's get-up (the pop) straight to STANDING, whatever the goal; nose or
+        # tail down: no step (the intent gives up); unknown: the body's own change
+        for s in (S.ON_RIGHT_SIDE, S.ON_LEFT_SIDE, S.ON_BACK):
+            assert (step(s, g).kind, step(s, g).move, step(s, g).dst) == (G.Kind.RIGHT, "pop", S.STANDING)
+        assert G.next_edge(S.ON_END, g, es) == -1
         assert kind(S.UNKNOWN, g) == G.Kind.POSTURE and step(S.UNKNOWN, g).posture == int(G.END[g])
-    # every state reaches every goal in at most three steps
+    # no wait for a hand any more (the get-up is standard since 2026-12-04)
+    assert not hasattr(G.Kind, "WAIT_REFLEX") and not hasattr(G, "REFLEX")
+    # every state but MOVING and ON_END reaches every goal in at most four steps (a side: up, then on)
     for s in S:
-        if s == S.MOVING:
+        if s in (S.MOVING, S.ON_END):
             continue
         for g in G.GOALS:
             cur, n = s, 0
             while cur != g:
                 cur = es[G.next_edge(cur, g, es)].dst
-                n += 1
-                assert n <= 3
-    # without the righting experiment the fallen states wait for the body's reflex
-    assert G.REFLEX == (G.Kind.WAIT_REFLEX, "", S.STANDING)
-    # with it: a side or his back by the engine's get-up (the pop) straight to STANDING, nose or tail down
-    # nothing; the rest of the table is the same
-    for g in G.GOALS:
-        r = lambda s: es[G.next_edge(s, g, es, righting=True)]  # noqa: E731
-        for s in (S.ON_RIGHT_SIDE, S.ON_LEFT_SIDE, S.ON_BACK):
-            assert (r(s).kind, r(s).move, r(s).dst) == (G.Kind.RIGHT, "pop", S.STANDING)
-        assert G.next_edge(S.ON_END, g, es, righting=True) == -1
-        for s in S:
-            if s not in E.FALLEN:
-                assert G.next_edge(s, g, es, righting=True) == G.next_edge(s, g, es)
-        for s in (S.ON_RIGHT_SIDE, S.ON_LEFT_SIDE, S.ON_BACK):  # up within four steps
-            cur, n = s, 0
-            while cur != g:
-                cur = es[G.next_edge(cur, g, es, righting=True)].dst
                 n += 1
                 assert n <= 4
 
