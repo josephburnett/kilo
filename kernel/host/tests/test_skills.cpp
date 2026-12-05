@@ -457,6 +457,17 @@ void test_hi_keeps_its_margin() {
   const tricks::PlayResult& p = r.mind.player().result();
   CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped && r.log.has("trick hi: landing: from r") &&
              r.log.has("the planned way down, from r8"), "%d %d", (int)p.state, (int)p.reason);
+  // sat down by something else than a posture key (boot 26: the rear-up, which ends sitting; here the mind's
+  // own posture move): A3 makes hi from sitting, where the state estimate has him, and back to sitting
+  Rig s(remote_on());
+  s.key(0x02, 200);  // B6
+  CHECK(s.mind.posture("sit", -1, "test"));
+  for (int i = 0; i < 4000 && (s.mind.intent().active() || s.mind.estimator().state() != intent::State::Sitting); i++)
+    s.pass();
+  CHECK(s.mind.estimator().state() == intent::State::Sitting);
+  s.key(0x30, 40);  // A3
+  for (int i = 0; i < 4000 && !s.log.has("trick hi started from"); i++) s.pass();
+  CHECK(s.log.has("trick hi started from sit") && s.mind.player().trick()->end_posture == KILO_POSTURE_SIT);
 }
 
 int main() {

@@ -375,6 +375,8 @@ they stop A5, and so do the turning and backing keys.
   not echo: the guard sees nothing there.
 - Only what is in front of his head counts: a table edge above the beam
   or a step down below it is not seen; with the head turned by the A5
-  behaviour (standing or sitting) he sees what the head looks at.
+  behaviour (standing or sitting) or by a look while he stands idle
+  (docs/movement-engine.md, "Alive while standing") he sees what the head
+  looks at.
 - The guard acts on the mind's own walks and postures; a walk a laptop
   drives is not stopped (the laptop holds the body then).

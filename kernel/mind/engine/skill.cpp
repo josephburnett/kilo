@@ -458,13 +458,13 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       }
       if (log_ != nullptr && !(trim_logged_ >> want_ & 1u)) {
         trim_logged_ |= 1u << want_;
+        int was = (int)round_i(m_max(trim_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
+        int way = (int)round_i(posture_.margin() * 10);
         logf(*log_, LogLevel::Info,
              "skill %s: its row %s, the original's way back, keeps %d.%d mm in the model (the posture margin %d.%d): "
              "the engine's way back from %s keeps %d.%d, played that way",
-             kSkills[want_].name, kRowNames[last_], round_i(m_max(trim_margin_, 0) * 10) / 10,
-             round_i(m_max(trim_margin_, 0) * 10) % 10, round_i(kPostureMarginMm * 10) / 10,
-             round_i(kPostureMarginMm * 10) % 10, kRowNames[last_ - 1], round_i(posture_.margin() * 10) / 10,
-             round_i(posture_.margin() * 10) % 10);
+             kSkills[want_].name, kRowNames[last_], was / 10, was % 10, keep / 10, keep % 10, kRowNames[last_ - 1],
+             way / 10, way % 10);
       }
       n_--;  // the row left out
       last_--;
@@ -636,12 +636,11 @@ void Skills::finish(const BodyModel& m) {
   judge(&s, m);
   if (log_ != nullptr && back_margin_ < kPostureMarginMm && !(thin_logged_ >> want_ & 1u)) {
     thin_logged_ |= 1u << want_;
-    int mm = round_i(m_max(back_margin_, 0) * 10);
+    int mm = (int)round_i(m_max(back_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
     logf(*log_, LogLevel::Info,
          "skill %s: its way back to %s keeps %d.%d mm in the model, less than a posture move keeps (%d.%d): no planned "
          "way does; the straight line, as the original",
-         kSkills[want_].name, posture_word(home_), mm / 10, mm % 10, round_i(kPostureMarginMm * 10) / 10,
-         round_i(kPostureMarginMm * 10) % 10);
+         kSkills[want_].name, posture_word(home_), mm / 10, mm % 10, keep / 10, keep % 10);
   }
   for (int i = 0; i < n_; i++) {
     out_[i] = frames_[i];
