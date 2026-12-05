@@ -1261,6 +1261,23 @@ void test_alive_standing_idle() {
   CHECK(r.mind.guard().action() != guard::Action::Watch);
   CHECK(r.mind.alive().mode() != behaviour::Alive::Mode::Standing && !r.mind.alive().standing());
   r.fixed_mm = -1;
+  // very close while a standing move plays: the move gives way, he backs off as standing
+  WallRig r2(cfg);
+  r2.wall = false;
+  r2.key(B6);
+  CHECK(r2.until_posture(KILO_POSTURE_STAND, 6000));
+  for (int i = 0; i < 30000 / 4 && !r2.mind.alive().move_playing(); i++) r2.pass();
+  CHECK(r2.mind.alive().move_playing());
+  r2.fixed_mm = 60;
+  for (int i = 0; i < 1500 / 4 && !r2.log.has("guard action=backing"); i++) r2.pass();
+  r2.fixed_mm = -1;
+  r2.run_ms(300);
+  CHECKF(r2.log.has("very close while standing: backing off") && !r2.mind.alive().move_playing() &&
+             r2.mind.walker().active(),
+         "playing %d walking %d", (int)r2.mind.alive().move_playing(), (int)r2.mind.walker().active());
+  uint32_t moves2 = r2.mind.alive().moves();
+  r2.run_ms(3000);  // backing off, then sitting (the guard's sitting variant): no standing move meanwhile
+  CHECK(r2.mind.alive().moves() == moves2 || r2.mind.behaviour_active());
 }
 
 // A look down while standing (the head's lowest tilt): the floor the beam meets is beyond the still guard's

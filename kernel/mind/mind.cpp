@@ -277,6 +277,11 @@ void Mind::poll() {
   head_for_walk();
   posture_moves();
   righting_step();
+  // something close while a standing move of the alive layer plays: the move gives way first (back to
+  // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops)
+  if (player_.busy() && player_.trick() == &alive_.stand_trick() && guard_.zone() != guard::Zone::Green &&
+      !player_.stopping())
+    alive_.stop();
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);
@@ -388,6 +393,7 @@ bool Mind::idle_standing() {
   bool busy = keys != idle_keys_ || !powered || remote_.busy() || remote_.frozen() || walker_.active() || intent_.active() ||
               measure_.active() || host_controls() || guard_.action() != guard::Action::Watch ||
               sleep_.state() != power::State::Awake || (player_.busy() && !alive_.move_playing()) ||
+              guard_.zone() != guard::Zone::Green ||
               behaviour_active();
   idle_keys_ = keys;
   if (busy || idle_since_us_ == 0) idle_since_us_ = now;
@@ -1061,9 +1067,9 @@ guard::Still Mind::still() {
   const BodyState& b = link_.state();
   if (!b.has_telemetry) return guard::Still::None;
   if (player_.busy())  // the alive layer's small moves: he sits or stands still all the same
-    return player_.trick() == &alive_.sit_trick()     ? guard::Still::Sitting
-           : player_.trick() == &alive_.stand_trick() ? guard::Still::Standing
-                                                      : guard::Still::None;
+    return player_.trick() == &alive_.sit_trick()                             ? guard::Still::Sitting
+           : player_.trick() == &alive_.stand_trick() && !player_.stopping() ? guard::Still::Standing
+                                                                              : guard::Still::None;
   if (b.telemetry.mode != KILO_MODE_IDLE) return guard::Still::None;
   const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
   uint8_t posture = 0xFF;

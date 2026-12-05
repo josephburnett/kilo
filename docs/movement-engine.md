@@ -89,7 +89,8 @@ alive." What there is now (`kernel/mind/behaviour/alive.h`):
   walk key walks from there (in the tests the walk starts in the same
   loop pass). It does not run while frozen (C7), in the calibration
   posture or the self-measurement (C5), while the guard does anything but
-  watch, while a laptop holds the body, lying or asleep, during a walk,
+  watch, while a laptop holds the body, with the servos off, lying or
+  asleep, during a walk,
   a posture move or another trick, or in the random mode (which has its
   own, the same standing moves among them).
 - **Waits for the posture.** A small move, standing or sitting, starts
@@ -105,7 +106,10 @@ alive." What there is now (`kernel/mind/behaviour/alive.h`):
   runs.
 - **The distance guard.** It watches him as standing all the while (the
   same distances), and takes the head's tilt from the move as it does from
-  any trick. At the lowest look (18 degrees down, with standing's 2.3 nose
+  any trick. Something close while a move plays: the move gives way first
+  (back to standing over a few ticks), then the guard does what it does
+  for him standing (looks and sits, or backs off), and no new move starts
+  while anything is closer than its green. At the lowest look (18 degrees down, with standing's 2.3 nose
   down) the beam meets the floor about 230 mm ahead, beyond the 120 mm
   at which it acts standing, so a look never shows him the floor as
   something close (the test `test_alive_look_does_not_fool_the_guard`).
