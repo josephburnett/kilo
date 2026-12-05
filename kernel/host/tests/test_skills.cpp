@@ -316,7 +316,7 @@ void test_the_keys() {
     Rig r(remote_on());
     r.key(0x02, 200);  // B6
     r.key(k.cmd, 40);
-    for (int i = 0; i < 1000 && !r.mind.player().playing(); i++) r.pass();
+    for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
     CHECKF(r.mind.player().playing() && std::strcmp(r.mind.player().trick()->name, k.name) == 0, "%s", k.name);
     r.run_ms(300);
     r.key(k.cmd, 40);  // again: stop
@@ -407,6 +407,58 @@ void test_the_pace() {
 
 }  // namespace
 
+// Boot 26 (2026-12-05): hi tipped him over onto his left side twice, once on its own last row (the original's
+// way up from its three-legged sit, 0.1 mm inside the tripod in the model) and once on a stop's straight line
+// from the raised paw to standing. Now: the last row is left out for the engine's way back from the paw put
+// down (it keeps the posture margin); a stop while the paw waves lands through the paw put down; and from
+// sitting the same. Every trick: the moves into its last rows keep the posture margin where the engine's way
+// back can, and a stop lands only where that keeps more margin than the straight line.
+void test_hi_keeps_its_margin() {
+  planner::BodyModel m;
+  static Skills sk;
+  const uint8_t from[2] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT};
+  for (uint8_t at : from) {
+    CHECK(sk.build(m, "hi", Use::Key, at));
+    const tricks::Trick& t = sk.trick();
+    const Screen& s = sk.made_screen();
+    CHECKF(sk.trimmed() == 1 && !s.risky && s.margin >= kPostureMarginMm && s.back_margin >= kPostureMarginMm,
+           "from %u: trimmed %d margin %.1f back %.1f", (unsigned)at, sk.trimmed(), (double)s.margin,
+           (double)s.back_margin);
+    int last = sk.rows_end() - 1;
+    CHECKF(std::strcmp(t.frame_names[last], "r8") == 0, "%s", t.frame_names[last]);  // the paw put down
+    int waves = 0;
+    for (int f = sk.first_row(); f < last; f++) {
+      if (t.frame_names[f][1] < '2') continue;  // r0, r1: before the paw goes up
+      CHECKF(t.land_to != nullptr && t.land_to[f] == last, "frame %s lands %u", t.frame_names[f], (unsigned)t.land_to[f]);
+      waves++;
+    }
+    CHECK(waves == 6 && s.stop_margin >= kPostureMarginMm);
+    for (int f = last; f < t.n_frames; f++) CHECK(t.land_to[f] == f);  // the way back goes on
+  }
+  // every trick a key may play: the way back keeps the posture margin, or the log says it does not
+  CaptureLog log;
+  sk.set_log(&log);
+  for (int i = 0; i < kSkillCount; i++) {
+    if (!sk.build(m, kSkills[i].name, Use::Laptop, KILO_POSTURE_STAND)) continue;
+    const Screen& s = sk.made_screen();
+    char want[64];
+    std::snprintf(want, sizeof want, "skill %s: its way back to stand keeps", kSkills[i].name);
+    CHECKF(s.back_margin >= kPostureMarginMm || log.has(want), "%s", kSkills[i].name);
+    if (s.back_margin < kPostureMarginMm) std::printf("skills: %s: its way back keeps %.1f mm\n", kSkills[i].name, (double)s.back_margin);
+  }
+  // on the scripted body: the second A3 while the paw waves lands through the paw put down, then stands
+  Rig r(remote_on());
+  r.key(0x02, 200);  // B6
+  r.key(0x30, 40);   // A3
+  for (int i = 0; i < 4000 && !r.log.has("trick hi: playing"); i++) r.pass();
+  for (int i = 0; i < 2000 && !r.log.has(" s r3:") && !r.log.has(" s r4:"); i++) r.pass();
+  r.key(0x30, 40);  // again: stop
+  CHECK(play_out(r, 20000));
+  const tricks::PlayResult& p = r.mind.player().result();
+  CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped && r.log.has("trick hi: landing: from r") &&
+             r.log.has("the planned way down, from r8"), "%d %d", (int)p.state, (int)p.reason);
+}
+
 int main() {
   test_the_pace();
   test_conversion();
@@ -416,6 +468,7 @@ int main() {
   test_each_is_made();
   test_every_trick_plays_to_its_end();
   test_the_keys();
+  test_hi_keeps_its_margin();
   test_the_tree_plays_one();
   return report("test_skills");
 }

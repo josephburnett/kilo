@@ -197,6 +197,10 @@ class PostureHook {
  public:
   virtual bool posture(const char* name, const char* who) = 0;
   virtual bool on_its_way(const char* /*name*/) { return false; }
+  // The posture the state estimate has him in now (KILO_POSTURE_STAND, _SIT, _REST), else 0 (moving, fallen,
+  // not known): where a trick starts from, over the last posture key (boot 26: after the rear-up, which
+  // ends sitting, hi was made from standing).
+  virtual uint8_t where() { return 0; }
 
  protected:
   ~PostureHook() = default;

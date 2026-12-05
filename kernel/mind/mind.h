@@ -290,6 +290,11 @@ class Mind final : public LinkListener,
                         : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
       return g != intent::State::Unknown && m_.intent_.active() && m_.intent_.goal() == g;
     }
+    uint8_t where() override {
+      intent::State s = m_.estimator_.state();
+      return s == intent::State::Standing ? (uint8_t)KILO_POSTURE_STAND : s == intent::State::Sitting ? (uint8_t)KILO_POSTURE_SIT
+             : s == intent::State::Resting ? (uint8_t)KILO_POSTURE_REST : (uint8_t)0;
+    }
 
    private:
     Mind& m_;
