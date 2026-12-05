@@ -828,7 +828,7 @@ void test_saver_boot25_session() {
   for (uint16_t k : keys) {
     last_start = r.body.clock.t;
     r.key(k, 20);
-    for (int i = 0; i < 250 && !r.mind.player().busy(); i++) r.pass();
+    for (int i = 0; i < 1500 && !r.mind.player().busy(); i++) r.pass();  // (hi is made in about 2.5 s of 4 ms passes)
     CHECK(r.until_player_free(15000));
     r.run_ms(300);
   }

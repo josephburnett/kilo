@@ -1929,3 +1929,75 @@ What stood out, each read in the recording:
   dropped, two POSE_UNDERRUNs (a move's last key held).
 - **Battery**: 7470 mV at the flash, 7190 at the lowest (asleep), 7474
   in the last reading saved (225 s).
+
+## Boot 26: hi tips him over, the rest on the model, the stand that should seem alive (2026-12-05, from the recordings)
+
+Build 9b22dc86 on the card (mind and body; the body flashed from the card
+at boot in 8.8 s). Battery 7508 mV at the start, 6701 lowest. Read with
+
+    python -m kilo.logs boot ~/kilo-logs/rec-card-b26.krec --card-log ~/kilo-logs/kilo-card-b26.log
+
+The owner's words: "He tips over with one of the tricks. And it seems like
+sometimes he leans down and startles himself by seeing the ground too
+close. Also when he's standing I would like some random twitching movement
+like when he's in random mode." The trick is hi (docs/tricks.md, "Boot 26:
+hi tipped him over"); the startle at 159.5 s, at the trot's top speed, was
+the owner's hand in front of his face (he says so): the guard's quick stop,
+red eyes and back-off were right. The standing life is new
+(docs/movement-engine.md, "Alive while standing"). **[inferred]** marks a
+guess.
+
+### Every move against the model [recording]
+
+Measured minus the model, the largest (degrees, nose up / roll), as the
+boot check prints it; "band" is the watch's 8 degrees plus the model's
+doubt.
+
+| Move | Played | Off the model at most | Ended | What it says about the model |
+|---|---|---|---|---|
+| stand (the engine's, from the board's own REST and SIT) | 2 | 1.8 / 3.2 | DONE | matches |
+| trot forward, 0.4x to 1.4x (57.6 to 201.6 mm/s) | 4 | -2.6 to -3.0 / 4.3, rms under 0.9 / 1.6 | stopped by keys, the last by the guard | matches; straight runs turned -0 to -2 degrees; the first (+39) was steered left with A6 on purpose. The +32.6 of the last is the guard's sit after it, not the trot |
+| turn left in place (trot) | 2 | 1.8 / 3.5 | stopped | matches; held at 27.9 deg/s against the plan's 27.3 |
+| turn right in place (trot) | 2 | 1.4 / 2.7 | stopped | matches; turned -82 and -73 degrees |
+| walk back (the guard's back-off) | 1 | 32.6 / 3.9 (the sit that ended it) | the body's SIT took the legs | 7 holds, 1 catch, 3.6 mm the least margin |
+| rear-up | 2 | +5.9 at "tall" (43.0 against 37.1); "up" 52.4 against 50.8, held 52.5 to 52.8 against 51.3 | DONE both | see below |
+| rear-up, a third press | - | - | refused: 7128 mV at rest, it needs 7494 for 1.08 kg cm | the battery rule doing its job |
+| hi | 2 | roll 6.5 less onto his right while the paw waves, then over onto his left | OFF BALANCE both, then ON_BACK | the model's tripod roll is wrong for this pose (docs/tricks.md) |
+| table | 1 | 0.6 / 1.4 | DONE | matches |
+| handshake | 2 | 4.0 / 2.0 | DONE | matches |
+| scratch | 2 | 6.1 / 5.9, inside the band | DONE | holds 2.4 more onto his right than the model (-15 / -12.6); the -6.5 / -11.0 at 1.4 s is him lagging the model's quick topple onto the right front foot, not the hi error |
+| kick | 3 | 3.4 / 3.0 | DONE | matches |
+| come here | 2 | 2.2 / 6.4 (roll, at 2.2 s) | DONE, then stopped by a key | inside the band |
+| pop (the get-up) | 2 | 7.9 and 7.8 at the wind-up | DONE, up at once both times | docs/righting-results.md |
+| the random mode's sitting moves (alive_sit) | 12 | 11 within 1.4 / 2.8 (rms under 0.9 / 1.9) | 11 DONE, 1 OFF BALANCE | the one off by 28 degrees started while he was still standing (below); the rest match |
+| good_boy (random mode) | 1 | 5.4 while it played | stopped when the tree chose to nap | the 24.9 the table shows is its straight way back to SIT, after the stop |
+| rest (the engine's, three times) | 3 | 3.0 / 2.1 | DONE | matches (JOINT_TRAVEL on joint 12, the left front knee, -12.75: the known cut) |
+| sit (the engine's), stretch_sit, paw_wash_sit | 1 each | 1.8 / 2.0; 10.2 / 1.2; 1.3 / 1.9 | DONE | the stretch dips 10 degrees further nose down than the model at 3.5 s, inside its band |
+
+**The rear-up goes higher in "tall" than planned.** In "tall" (the quick
+rock back onto his haunches, at up to 175 degrees a second) he reached 43.0
+and 42.6 nose up where the model's path said 37.1; at "up" he was 1.6
+higher than the model, and held 1.2 to 1.5 higher. Boot 25, before the
+model's rear corners went up 24 mm, sat at 43.4 to 45.1 in "tall" against
+the model's 30.3: the same place on Kilo both boots, and the model's
+correction closed half the gap (30.3 to 37.1). **[inferred]** What is left
+is still the model's rest in "tall" (he sits back about 6 degrees further
+than the rigid model puts him, on his haunches), not momentum: the
+measured stays at 43 after the rise, it does not swing back. Not changed:
+the watch's band (12) holds it, the top matches within 1.5 degrees, and
+fitting the haunches further from two boots of one pose would be a guess;
+a side photo of him in "tall" would settle where his rear corners touch.
+
+**A sitting move began while he stood** (160.1 s). The guard's quick stop
+asked for SIT (the behaviour runner's sitting variant) and its back-off
+then started a walk back; between the two the body was IDLE and still
+standing, and the alive layer saw SIT asked and played a sitting move:
+28 degrees off the model, stopped by the watch. Now a small move starts
+only when the state estimate has him settled in that posture, or his own
+move before ended there, and never while a walk is under way
+(`test_alive_waits_for_the_posture`).
+
+**The distance sensor's drop-outs**: 172 of 3607 fresh readings: 124 with
+no echo (0) and 48 beyond its 2.5 m (the room's far walls, and nothing
+ahead). None caused anything. No guard action in boot 26 was caused by the
+floor: the one stop was the owner's hand.

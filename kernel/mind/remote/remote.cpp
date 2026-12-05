@@ -315,7 +315,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       stop_then_act(now);
       return;
     case Kind::Trick:
-      if (player_.busy()) {
+      if (player_.busy() && !(behaviour_ != nullptr && behaviour_->small_move())) {
         stop_trick();  // the toggle: a second press brings it down (the rear-up: the way he went up)
         done("trick stopped: coming down", false);
         return;

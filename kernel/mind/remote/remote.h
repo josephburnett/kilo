@@ -185,6 +185,10 @@ class BehaviourHook {
     *what = "no tricks";
     return false;
   }
+  // The trick playing is one of the alive layer's small moves (behaviour/alive.h: standing idle, or the
+  // random mode's): stopped like any for a key's action, but no trick of the owner's (a trick key then plays
+  // its trick, it does not "stop the trick").
+  virtual bool small_move() { return false; }
 
  protected:
   ~BehaviourHook() = default;

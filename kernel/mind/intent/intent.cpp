@@ -283,12 +283,10 @@ void Intent::pop_judged(State st) {
 void Intent::decide(State st, uint64_t now) {
   const BodyState& b = link_.state();
   if (st == goal_) {
-    // there: the goal's posture latched (the body is in it or takes it), unless it holds it already: STANCE
-    // is standing too while the random mode stands in it (keep_stance), and taking STAND would undo it
+    // there: the goal's posture latched (the body is in it or takes it), unless it holds it already
     const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
     uint8_t want = posture_of(goal_), flags = balance_ ? (uint8_t)KILO_POSTURE_FLAGS_BALANCE : (uint8_t)0;
-    bool held = g != nullptr && g->payload[3] == flags &&
-                (g->payload[1] == want || (want == KILO_POSTURE_STAND && g->payload[1] == KILO_POSTURE_STANCE && keep_stance_));
+    bool held = g != nullptr && g->payload[3] == flags && g->payload[1] == want;
     bool ok = held || latch(want, balance_);
     finish(ok, ok ? "there" : "the link refused SET_POSTURE");
     return;

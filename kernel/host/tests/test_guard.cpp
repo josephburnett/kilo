@@ -21,6 +21,8 @@
 // The alive layer: its standing poses inside the margin, its sitting
 // tricks inside the joint limits, its choice seeded and never the same
 // move twice in a row, and everything stopped by B6.
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -47,6 +49,7 @@ using namespace kilo::guard;
 namespace {
 
 // keys (remote/keys.h)
+constexpr uint16_t A7 = 0xA2, C5 = 0x90;
 constexpr uint16_t A4 = 0x68, B4 = 0x98, C4 = 0xB0, B7 = 0x62, B5 = 0xA8, A6 = 0x22, C6 = 0xC2, B6 = 0x02, A5 = 0xE0, C7 = 0xE2;
 constexpr int kLagTicks = 6;  // the servos: 50 ms dead time + 70 ms (model.h), about 6 ticks
 
@@ -283,6 +286,7 @@ struct WallRig : MindRig {
 struct Approach {
   double gap, v, blue;
   bool held, sitting;
+  bool early;  // a sitting move of the alive layer began while he was not sitting (boot 26: during the back-off)
 };
 
 struct Run {
@@ -309,7 +313,16 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
     }
     a.held = r.mind.guard().action() == Action::Holding;
   }
-  r.run_ms(1500);
+  for (int i = 0; i < 1500 / 4; i++) {
+    bool before = r.mind.player().busy();
+    r.pass();
+    // a small sitting move (not the guard's lean back) that starts while the walk back runs or before the
+    // state estimate has him sitting
+    if (!before && r.mind.player().busy() && r.mind.player().trick() == &r.mind.alive().sit_trick() &&
+        r.mind.alive().last_move() != behaviour::AliveMove::Flinch &&
+        (r.mind.walker().active() || r.mind.estimator().state() != intent::State::Sitting))
+      a.early = true;
+  }
   a.gap = r.gap();
   // SIT, or the alive layer's sitting move (its trick clears the posture goal while it plays)
   a.sitting = (r.posture_goal() == KILO_POSTURE_SIT || r.mind.alive().sitting()) && r.mind.behaviour_active() &&
@@ -346,7 +359,8 @@ void test_approach_each_gait_at_top_speed() {
       else
         std::snprintf(what, sizeof what, "%s +%d steer %s %d", g.name, g.level, g.steer > 0 ? "left" : "right",
                       g.steer > 0 ? g.steer : -g.steer);
-      CHECKF(a.held && a.sitting, "%s%s: held %d sitting %d", what, noisy ? " (noisy)" : "", a.held, a.sitting);
+      CHECKF(a.held && a.sitting && !a.early, "%s%s: held %d sitting %d early %d", what, noisy ? " (noisy)" : "", a.held,
+             a.sitting, a.early);
       CHECKF(a.gap >= 100, "%s%s: stopped %.0f mm from the wall", what, noisy ? " (noisy)" : "", a.gap);
       std::printf("guard: %-20s at %5.1f mm/s%s: BLUE below %3.0f mm, stopped %3.0f mm short of the wall\n", what,
                   a.v, noisy ? " (noise +-12 mm, 5 % outliers, 3 % dropouts)" : "", a.blue, a.gap);
@@ -1046,6 +1060,29 @@ void test_rested_battery() {
 
 // ---- the alive layer ---------------------------------------------------------------------
 
+// The four feet's places on the floor at joints j (as the rest finder sets him down), each less the four's
+// middle: the same for two poses means the feet did not move against each other (the body only moved over
+// them: no foot slid or left the floor). *lift: the highest foot above the lowest (mm).
+void feet_on_floor(const planner::BodyModel& m, const engine::Joints& j, double xy[4][2], double* lift) {
+  engine::Rest r = engine::rest(m, engine::Servos::Reseated, j);
+  double w[4][3], cx = 0, cy = 0, lo = 1e9, hi = -1e9;
+  for (int leg = 0; leg < 4; leg++) {
+    planner::V3 h, k, f;
+    engine::leg_at(m, engine::Servos::Reseated, j, leg, &h, &k, &f);
+    for (int a = 0; a < 3; a++)
+      w[leg][a] = (double)(r.R[a][0] * f.x + r.R[a][1] * f.y + r.R[a][2] * f.z);
+    cx += w[leg][0] / 4;
+    cy += w[leg][1] / 4;
+    lo = w[leg][2] < lo ? w[leg][2] : lo;
+    hi = w[leg][2] > hi ? w[leg][2] : hi;
+  }
+  for (int leg = 0; leg < 4; leg++) {
+    xy[leg][0] = w[leg][0] - cx;
+    xy[leg][1] = w[leg][1] - cy;
+  }
+  *lift = hi - lo;
+}
+
 void test_alive_moves() {
   FakeBody body;
   CaptureLog log;
@@ -1054,19 +1091,64 @@ void test_alive_moves() {
   tricks::TrickPlayer player(link, body.clock, ring);
   behaviour::Alive a(link, player, ring, 3);
   planner::BodyModel model;
-  // every standing pose the planner can draw stays inside the margin; every sitting trick inside the limits
-  double worst = 1e9;
+  engine::Joints stand;
+  engine::posture_joints(KILO_POSTURE_STAND, &stand);
+  double stand_xy[4][2], lift0;
+  feet_on_floor(model, stand, stand_xy, &lift0);
+  double ang[KILO_JOINT_COUNT];
+  CHECK(behaviour::stand_legs(model, {0, 0, 0, 0}, ang));
+  for (int k = 3; k < (int)KILO_JOINT_COUNT; k++) CHECKF(ang[k] == stand.a[k], "joint %d: %.0f", k, ang[k]);
+  // every standing move the layer can draw: no foot moves (each foot's place on the floor within a millimetre
+  // of STAND's, every foot on the floor), the centre of mass kStandMarginMm inside the feet, no servo past a
+  // light move's load, the head only in a look (and only where no tree holds it), within the look's range
+  double worst_feet = 0, worst_lift = 0, worst_margin = 1e9, worst_load = 0, most_roll = 0, most_dh = 0;
+  int looks = 0;
+  for (int i = 0; i < 600; i++) {
+    behaviour::AliveMove m = (behaviour::AliveMove)(i % (int)behaviour::AliveMove::kCount);
+    bool look = (i / (int)behaviour::AliveMove::kCount) % 2 == 0;
+    behaviour::BodyPose pose;
+    const tricks::Trick& t = a.plan_stand_move(m, look, &pose);
+    const char* why = tricks::trick_problem(t);
+    CHECKF(why == nullptr && t.end_posture == KILO_POSTURE_STAND, "%s: %s", behaviour::alive_move_name(m), why ? why : "");
+    bool head = (t.joint_mask & 0x3u) != 0;
+    CHECKF(!head || (m == behaviour::AliveMove::Look && look), "%s: the head", behaviour::alive_move_name(m));
+    looks += head ? 1 : 0;
+    most_roll = std::max(most_roll, std::fabs(pose.roll));
+    most_dh = std::min(most_dh, pose.dh);
+    for (int f = 0; f < t.n_frames; f++) {
+      engine::Joints j = stand;
+      for (int k = 0; k < (int)KILO_JOINT_COUNT; k++)
+        if (t.frames[f].ang[k] != tricks::kAngleUnchanged) j.a[k] = t.frames[f].ang[k];
+      if (head) {
+        CHECK(j.a[0] >= -behaviour::kLookPanDeg - 0.5 && j.a[0] <= behaviour::kLookPanDeg + 0.5 &&
+              j.a[1] >= behaviour::kLookTiltLoDeg - 0.5 && j.a[1] <= behaviour::kLookTiltHiDeg + 0.5);
+      }
+      double xy[4][2], lift;
+      feet_on_floor(model, j, xy, &lift);
+      for (int leg = 0; leg < 4; leg++)
+        for (int c = 0; c < 2; c++) worst_feet = std::max(worst_feet, std::fabs(xy[leg][c] - stand_xy[leg][c]));
+      worst_lift = std::max(worst_lift, lift);
+      engine::Rest r = engine::rest(model, engine::Servos::Reseated, j);
+      worst_margin = std::min(worst_margin, (double)engine::support_margin(model, engine::Servos::Reseated, j, r));
+      worst_load = std::max(worst_load, (double)engine::worst_load(model, engine::Servos::Reseated, j, r).kgcm);
+    }
+    if (i < 24) {  // the one predictor (as the player has it) from STAND: never tips, on his four feet
+      static engine::Predictor p;
+      CHECK(p.build(model, t, false, &stand) && !p.result().tips);
+    }
+  }
+  CHECKF(worst_feet <= 1.0 && worst_lift <= 1.0, "a foot moved %.2f mm, lifted %.2f mm (STAND %.2f)", worst_feet,
+         worst_lift, lift0);
+  CHECKF(worst_margin >= behaviour::kStandMarginMm - 0.5, "margin %.1f", worst_margin);
+  CHECKF(worst_load <= KILO_BATTERY_MOVE_LIGHT_KGCM, "load %.2f", worst_load);
+  CHECK(looks > 0 && most_roll >= 1.5 && most_dh <= -3);
+  std::printf("alive: standing moves: the feet within %.2f mm of STAND's, %.2f mm off the floor at most, the least margin %.1f mm (at least %.0f), "
+              "the most load %.2f kg cm (a light move %.2f), roll up to %.1f deg, down to %.1f mm\n",
+              worst_feet, worst_lift, worst_margin, behaviour::kStandMarginMm, worst_load, KILO_BATTERY_MOVE_LIGHT_KGCM, most_roll,
+              -most_dh);
+  // every sitting trick inside the limits, never the head
   for (int i = 0; i < 400; i++) {
     behaviour::AliveMove m = (behaviour::AliveMove)(i % (int)behaviour::AliveMove::kCount);
-    behaviour::BodyPose ps[behaviour::Alive::kMaxSteps];
-    int n = a.plan_stand_move(m, (i % 7 - 3) * 15.0, ps, behaviour::Alive::kMaxSteps);
-    for (int k = 0; k < n; k++) {
-      double mg = behaviour::stance_margin_mm(model, ps[k]);
-      if (mg < worst) worst = mg;
-      CHECKF(mg >= behaviour::kMinMarginMm, "%s: margin %.1f", behaviour::alive_move_name(m), mg);
-      CHECK(ps[k].pitch <= 6 && ps[k].pitch >= -3 && ps[k].roll <= 3 && ps[k].roll >= -3 && ps[k].dh >= -7 &&
-            ps[k].dh <= 3 && ps[k].xs >= -6 && ps[k].xs <= 6);
-    }
     const tricks::Trick& t = a.plan_sit_move(m);
     const char* why = tricks::trick_problem(t);
     CHECKF(why == nullptr, "%s: %s", behaviour::alive_move_name(m), why ? why : "");
@@ -1074,8 +1156,134 @@ void test_alive_moves() {
     uint32_t ticks = 0;
     CHECK(tricks::total_ticks(t, tricks::kSpeedUnity, &ticks) && ticks >= 50 && ticks <= 400);
   }
-  std::printf("alive: the smallest standing margin over 400 drawn moves %.1f mm (minimum %.0f)\n", worst,
-              behaviour::kMinMarginMm);
+}
+
+// Boot 26 (160.1 s): the guard's quick stop latched SIT for the runner's sitting variant and its back-off
+// started a walk back; the body was still standing (IDLE between the two), and the layer played a sitting
+// move from there: 28 degrees off the model. A small move waits for the state estimate to have him in the
+// posture (or for its own move before to have ended there).
+struct AliveRig : LinkListener {
+  FakeBody body;
+  CaptureLog log;
+  SerialLink link{body.serial, body.clock, log};
+  LogRing ring{body.clock, &log};
+  tricks::TrickPlayer player{link, body.clock, ring};
+  behaviour::Alive a{link, player, ring, 5};
+  AliveRig() {
+    link.set_listener(this);
+    link.connect();
+    for (int i = 0; i < 15; i++) pass(behaviour::Alive::Mode::Off, 0);
+  }
+  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_event(const kilo_event_t& e) override { player.on_event(e); }
+  void pass(behaviour::Alive::Mode mode, uint8_t where) {
+    engine::begin_pass();
+    body.step();
+    link.mark_alive();
+    link.poll();
+    player.poll();
+    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, where);
+    body.react();
+  }
+};
+
+void test_alive_waits_for_the_posture() {
+  AliveRig r;
+  CHECK(client_posture(r.link, nullptr, "sit"));
+  for (int i = 0; i < 6000 / 4; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);  // still standing
+  CHECKF(r.a.moves() == 0 && !r.player.busy(), "%u moves while standing", r.a.moves());
+  for (int i = 0; i < 6000 / 4 && r.a.moves() == 0; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_SIT);
+  CHECK(r.a.moves() == 1 && r.player.busy() && r.player.trick() == &r.a.sit_trick());
+}
+
+// Standing idle (behaviour/alive.h, the Standing mode; the owner, 2026-12-05): after B6 he stands, and once
+// nothing has been asked of him for a few seconds the small standing moves begin by themselves, each an
+// engine move (alive_stand, the player's, predicted and watched), none while frozen, in the calibration
+// posture, lying, or while the guard acts; a walk key stops the one playing at once and walks; the state
+// estimate still finds him standing between them (what waits for him to stand still).
+void test_alive_standing_idle() {
+  MindConfig cfg = WallRig::remote_cfg();
+  cfg.seed = 13;
+  WallRig r(cfg);
+  r.wall = false;
+  r.key(B6);
+  CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
+  bool standing_seen = false;
+  for (int i = 0; i < 30000 / 4 && r.mind.alive().moves() < 3; i++) {
+    r.pass();
+    standing_seen = standing_seen || (r.mind.estimator().state() == intent::State::Standing && r.mind.alive().moves() > 0);
+  }
+  CHECKF(r.mind.alive().moves() >= 3 && r.mind.alive().mode() == behaviour::Alive::Mode::Standing &&
+             r.log.has("alive: standing (idle)") && !r.mind.behaviour_active(),
+         "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
+  CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
+  // not before he has stood idle kIdleStandS: B6 again, the moves wait
+  for (int i = 0; i < 10000 && !r.mind.alive().move_playing(); i++) r.pass();
+  CHECK(r.mind.alive().move_playing());
+  uint32_t moves = r.mind.alive().moves();
+  // a walk key while a move plays: it stops at once and the walk starts from STAND
+  r.key(A4, 0);
+  uint64_t t0 = r.body.clock.t;
+  for (int i = 0; i < 2000 && !r.mind.walker().active(); i++) r.pass();
+  double waited = (double)(r.body.clock.t - t0) / 1e6;
+  CHECKF(r.mind.walker().active() && waited < 1.0, "the walk after %.2f s", waited);
+  CHECK(!r.mind.alive().move_playing() && r.mind.alive().mode() == behaviour::Alive::Mode::Off);
+  std::printf("alive: a walk key during a standing move: walking after %.2f s\n", waited);
+  r.key(B6);  // stop the walk: standing again
+  r.run_ms(3000);
+  // frozen (C7): nothing moves him
+  r.key(C7);
+  moves = r.mind.alive().moves();
+  r.run_ms(20000);
+  CHECKF(r.mind.alive().moves() == moves && r.mind.remote().frozen(), "%u -> %u", moves, r.mind.alive().moves());
+  r.key(B6);  // unfrozen, standing
+  r.run_ms(15000);
+  CHECK(r.mind.alive().moves() > moves);
+  // lying (A7): none
+  r.key(A7);
+  r.run_ms(4000);
+  moves = r.mind.alive().moves();
+  r.run_ms(15000);
+  CHECK(r.mind.alive().moves() == moves);
+  // the calibration posture (C5): none
+  r.key(B6);
+  r.run_ms(15000);
+  r.key(C5);
+  r.run_ms(2000);
+  moves = r.mind.alive().moves();
+  r.run_ms(15000);
+  CHECKF(r.mind.alive().moves() == moves, "%u -> %u", moves, r.mind.alive().moves());
+  // the guard acting (something close while standing: it looks at it and sits him down): no standing moves
+  r.key(B6);
+  r.run_ms(15000);
+  r.fixed_mm = 100;  // a hand held in front of him
+  r.run_ms(400);
+  CHECK(r.mind.guard().action() != guard::Action::Watch);
+  CHECK(r.mind.alive().mode() != behaviour::Alive::Mode::Standing && !r.mind.alive().standing());
+  r.fixed_mm = -1;
+}
+
+// A look down while standing (the head's lowest tilt): the floor the beam meets is beyond the still guard's
+// BLUE, and a reading of it does not make the guard act.
+void test_alive_look_does_not_fool_the_guard() {
+  MindConfig cfg = WallRig::remote_cfg();
+  cfg.seed = 13;
+  WallRig r(cfg);
+  r.wall = false;
+  r.key(B6);
+  CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
+  // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
+  double down = -behaviour::kLookTiltLoDeg + 2.3;
+  double floor_mm = kSensorHeightMm / std::sin(down * 3.14159265358979 / 180.0);
+  CHECKF(floor_mm > kBlueStillMm + kBlueStillExitMm, "the floor at %.0f mm", floor_mm);
+  r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
+  uint32_t looks = 0;
+  for (int i = 0; i < 90000 / 4; i++) {
+    r.pass();
+    looks = r.mind.alive().moves_of(behaviour::AliveMove::Look);
+  }
+  CHECKF(looks >= 1 && r.mind.guard().action() == guard::Action::Watch && !r.log.has("guard action=holding"),
+         "%u looks", looks);
 }
 
 // Through the Mind: A5, the tree sits (idle), the alive layer plays sitting moves, seeded and
@@ -1099,27 +1307,25 @@ void test_alive_through_the_mind() {
   }
   CHECKF(moves >= 6 && !repeat, "%u moves in 60 s, repeat %d", moves, repeat);
   CHECK(r.body.streams >= 3 && r.log.has("alive: sitting"));
-  // standing: put the tree's posture to STAND (as explore does) and let the layer take it
+  // standing: put the tree's posture to STAND (as explore does) and let the layer take it: its standing moves
+  // (alive_stand, the player's), never the head (the tree has it), no SET_BODY_POSE
   CHECK(r.mind.posture("stand", -1, "test"));  // (the engine's move up; a direct latch would race an intent under way)
-  r.run_ms(15000);
-  // (the tree goes on choosing: idle sits him down again, explore stands him up; the layer takes STANCE
-  // whenever the tree stands him without the balance)
-  for (int i = 0; i < 15000 && (r.mind.player().busy() || r.posture_goal() != KILO_POSTURE_STANCE); i++) {
-    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy()) r.mind.posture("stand", -1, "test");
+  uint32_t before = r.mind.alive().moves();
+  bool stood = false;
+  for (int i = 0; i < 30000 / 4; i++) {
+    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy() &&
+        r.posture_goal() != KILO_POSTURE_STAND)
+      r.mind.posture("stand", -1, "test");
     r.pass();
+    if (r.mind.alive().move_playing() && r.mind.player().trick() == &r.mind.alive().stand_trick()) {
+      stood = true;
+      CHECK((r.mind.player().trick()->joint_mask & 0x3u) == 0);
+    }
   }
-  size_t poses = r.body.count(KILO_MSG_SET_BODY_POSE);
-  CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE && poses > 10, "poses %zu standing %d posture %d intent %d goal %d", poses, (int)r.mind.alive().standing(), r.posture_goal(), (int)r.mind.intent().active(), (int)r.mind.intent().goal());
-  r.key(B6);  // stops it: the pose back to level, then stand
+  CHECKF(stood && r.mind.alive().moves() > before && r.body.count(KILO_MSG_SET_BODY_POSE) == 0, "stood %d", (int)stood);
+  r.key(B6);  // stops it: B6's stand
   r.run_ms(200);
-  const Goal* g = r.mind.link().goal(KILO_MSG_SET_BODY_POSE);
   CHECK(!r.mind.behaviour_active() && r.until_posture(KILO_POSTURE_STAND, 2000));
-  CHECK(g != nullptr && g->payload[1] == 0 && g->payload[2] == 0 && g->payload[3] == 0 && g->payload[4] == 0 &&
-        g->payload[5] == 0 && g->payload[6] == 0);
-  size_t after = r.body.count(KILO_MSG_SET_BODY_POSE) + r.body.streams;
-  r.run_ms(5000);
-  CHECK(r.body.count(KILO_MSG_SET_BODY_POSE) + r.body.streams <= after + 25);  // refreshes only
-  CHECK(r.mind.alive().moves() == moves + (r.mind.alive().moves() - moves));
   // C7 during a sitting move: frozen, the move's trick stopped
   r.key(A5);
   r.run_ms(12000);
@@ -1251,6 +1457,7 @@ void test_alive_tricks_through_the_mind() {
   // B6 while one plays: stopped (its end posture), the runner stopped, standing
   CHECK(r.mind.alive().trick_playing());
   std::string stopped = std::string("trick ") + r.mind.alive().last_trick() + ": STOPPED after";
+  for (int i = 0; i < 750 && !r.mind.player().playing(); i++) r.pass();  // (its prediction made first)
   r.key(B6, 300);
   for (int i = 0; i < 750 && !r.log.has(stopped.c_str()); i++) r.pass();  // (its way back, streamed)
   CHECK(r.log.has(stopped.c_str()) && !r.mind.behaviour_active());
@@ -1260,15 +1467,16 @@ void test_alive_tricks_through_the_mind() {
   // standing (the tree's explore): A5 plays the standing variant, then STANCE again
   r.key(A5, 2000);
   CHECK(r.mind.behaviour_active());
-  // (the tree may already have stood him up and the layer taken STANCE: then STAND again would only undo it)
   if (!r.mind.alive().standing()) CHECK(r.mind.posture("stand", -1, "test"));
   r.run_ms(4000);
-  for (int i = 0; i < 15000 && (r.mind.player().busy() || !r.mind.alive().standing() ||
-                                r.posture_goal() != KILO_POSTURE_STANCE); i++) {
-    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy()) r.mind.posture("stand", -1, "test");
+  for (int i = 0; i < 15000 && (r.mind.player().busy() || !r.mind.alive().standing()); i++) {
+    if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy() && !r.mind.alive().standing())
+      r.mind.posture("stand", -1, "test");
     r.pass();
   }
-  CHECKF(r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE, "standing %d posture %d intent %d phase %d trick %d", (int)r.mind.alive().standing(), r.posture_goal(), (int)r.mind.intent().active(), (int)r.mind.intent().phase(), (int)r.mind.player().busy());
+  // (STAND latched, or cleared by the trick that ended in it)
+  CHECKF(r.mind.alive().standing() && (r.posture_goal() == KILO_POSTURE_STAND || r.posture_goal() < 0), "standing %d posture %d intent %d phase %d trick %d", (int)r.mind.alive().standing(), r.posture_goal(), (int)r.mind.intent().active(), (int)r.mind.intent().phase(), (int)r.mind.player().busy());
+  while (r.mind.player().busy()) r.pass();
   while (r.mind.player().busy()) r.pass();
   before = r.mind.alive().tricks_played();
   r.key(A5, 200);
@@ -1278,8 +1486,8 @@ void test_alive_tricks_through_the_mind() {
               std::strcmp(r.mind.alive().last_trick(), "paw_wash") == 0 ||
               engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%s", r.mind.alive().last_trick());
-  // done (in STAND): the layer takes STANCE again and goes on (looked at as soon as the trick is over: the
-  // tree may decide on a nap or a sit soon after, which is going on too)
+  // done (in STAND): the layer goes on standing (looked at as soon as the trick is over: the tree may decide
+  // on a nap or a sit soon after, which is going on too)
   size_t lines = r.log.lines.size();
   auto tree_moved = [&] {
     for (size_t i = lines; i < r.log.lines.size(); i++)
@@ -1288,10 +1496,10 @@ void test_alive_tricks_through_the_mind() {
   };
   for (int i = 0; i < 15000 / 4; i++) {  // (a trick at the tricks' pace takes up to about 10 s, docs/tricks.md)
     r.pass();
-    if (!r.mind.alive().trick_playing() && (r.posture_goal() == KILO_POSTURE_STANCE || tree_moved())) break;
+    if (!r.mind.alive().trick_playing() && (r.posture_goal() == KILO_POSTURE_STAND || tree_moved())) break;
   }
   CHECKF(!r.mind.alive().trick_playing() &&
-             ((r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STANCE) || tree_moved()),
+             ((r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STAND) || tree_moved()),
          "standing %d, posture %d", r.mind.alive().standing(), r.posture_goal());
   r.key(C7);  // C7: frozen, the runner stopped
   CHECK(!r.mind.behaviour_active() && !r.mind.alive().trick_playing());
@@ -1318,6 +1526,9 @@ int main() {
   test_sag_does_not_send_the_runner_to_rest();
   test_low_at_rest_rests_and_the_eyes_are_orange();
   test_alive_moves();
+  test_alive_waits_for_the_posture();
+  test_alive_standing_idle();
+  test_alive_look_does_not_fool_the_guard();
   test_alive_through_the_mind();
   test_alive_tricks_through_the_mind();
   return report("guard");

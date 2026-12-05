@@ -51,6 +51,65 @@ what the body should do. In words, top to bottom:
      to lift while the body is more than 5 degrees off the plan, and a
      swinging foot comes down early when he tips toward it.
 
+### Alive while standing, and the small moves are engine moves (2026-12-05)
+
+The owner, after boot 26: "when he's standing I would like some random
+twitching movement like when he's in random mode ... nothing that would move
+his position, just head and tail and maybe shifting his weight. So he seems
+alive." What there is now (`kernel/mind/behaviour/alive.h`):
+
+- **Standing idle.** After he has stood still for 4 seconds with nothing
+  asked of him (after B6, or a walk that ended standing), the small standing
+  moves start by themselves, every 2 to 6 seconds, one at a time, drawn at
+  random and never the same twice in a row: a weight shift to one side, a
+  lean forward or back, a crouch and up again, a shoulder dip, a sway, a
+  small stretch, a tail swish, and a look (the head turned up to 35 degrees
+  to a side and tilted up to 10 degrees up or 18 down, held a second or
+  two, back). No key starts it and there is no key or setting for it.
+- **His feet stay where they are.** Every pose of the body is worked out
+  over the four feet where standing puts them (the body moved over them, all
+  four on the flat floor): on the model no foot moves by more than 0.6 mm
+  or lifts by more than 0.7 mm (the whole degrees the servos are sent), so
+  his place and heading do not change. Every pose keeps his weight at least
+  20 mm inside the four feet (30.7 at the worst on the model) and no leg
+  servo carries more than 0.31 kg cm, under the 0.44 up to which a move asks
+  no more of the battery than standing up does.
+- **They are engine moves like every other.** Each is a short trick
+  (`alive_stand` in the log; the sitting ones `alive_sit`) played by the
+  trick player: predicted on the one model, every pose carrying the
+  predicted attitude, watched (ADAPT, OFF BALANCE), and one line each in the
+  log (`alive: shift (standing, 2 frames, 248 ticks; the body pitch 0 roll
+  15 lower 0 forward 0, tenths)`). The flight recorder marks them as it
+  marks the sitting ones (not a run each). The random mode's standing moves
+  are the same moves (the head left to the behaviour tree); the old way
+  (the board's IK stand, STANCE, with `SET_BODY_POSE` eased on top, and the
+  intent's special case for it) is gone.
+- **What stops it.** Any key (one that does nothing too) or a laptop move
+  stops the move under way at once, back to standing over a few ticks; a
+  walk key walks from there (in the tests the walk starts in the same
+  loop pass). It does not run while frozen (C7), in the calibration
+  posture or the self-measurement (C5), while the guard does anything but
+  watch, while a laptop holds the body, lying or asleep, during a walk,
+  a posture move or another trick, or in the random mode (which has its
+  own, the same standing moves among them).
+- **Waits for the posture.** A small move, standing or sitting, starts
+  only when the state estimate has him settled in that posture (or the
+  move before was one of these and ended there). Boot 26 played a sitting
+  move while the guard's back-off still had him standing (the sitting
+  posture asked, the walk back not yet streaming): 28 degrees off the
+  model, stopped by the watch.
+- **What needs him still.** The state estimate's "settled" (0.4 s without
+  moving) and the heading hold's gyro offset (rates under 2 degrees a
+  second) come between the moves, which are 2 to 6 seconds apart; the
+  automatic righting and light sleep are for lying, where none of this
+  runs.
+- **The distance guard.** It watches him as standing all the while (the
+  same distances), and takes the head's tilt from the move as it does from
+  any trick. At the lowest look (18 degrees down, with standing's 2.3 nose
+  down) the beam meets the floor about 230 mm ahead, beyond the 120 mm
+  at which it acts standing, so a look never shows him the floor as
+  something close (the test `test_alive_look_does_not_fool_the_guard`).
+
 ### What boot 22 found in this path, and the fixes (2026-12-02)
 
 - **The board's reference started at level** with every stream: from
@@ -141,7 +200,7 @@ outside the path above; these are the board's, listed with why:
 | Waking from LIMP into REST | a key after LIMP: the servos come back on in REST before any move (a stream is refused in LIMP) | REST's model attitude |
 | A posture from UNKNOWN | stand, sit or rest asked while the state estimate cannot say where he is (the mind does not know the joints to plan from) | that posture's model attitude |
 | CALIB | the remote's C5: every joint at its zero, for the owner's calibration | CALIB's model attitude |
-| STANCE | the board's IK stand: before and after a walk and the self-measurement, and the random mode's standing poses (`SET_BODY_POSE` on top) | STANCE's model attitude plus the body pose asked |
+| STANCE | the board's IK stand: before and after a walk and the self-measurement | STANCE's model attitude |
 | The link watchdog | the Pi went quiet: stop at 0.5 s, REST at 1.5 s, LIMP 10 s later | REST's model attitude, then 0 |
 | REST before a reboot or kernel update | the laptop asked for one: the mind is about to go away | REST's model attitude |
 

@@ -570,7 +570,9 @@ void test_automatic_righting() {
     r.key(0x02, 40);  // B6 while it plays
     CHECK(r.log.has("intent: STANDING dropped (a key was pressed while righting)"));
     r.run_ms(10000);
-    CHECKF(r.plays == 1 || r.state() == State::Standing, "plays %d", r.plays);
+    // (standing, the alive layer's idle moves stream too: behaviour/alive.h)
+    int ups = r.plays - (int)r.mind.alive().moves();
+    CHECKF(ups == 1 || r.state() == State::Standing, "plays %d, of them get-ups %d", r.plays, ups);
   }
   {  // the self-measurement (C5 twice): while it runs, no get-up by himself, whatever he reads
     Rig r;
