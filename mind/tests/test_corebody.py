@@ -377,7 +377,7 @@ def test_cal_set_moves_the_held_calibration_pose(rig):
     the joint's direction applied (joint 10, the right hind shoulder, on PCA channel 6, dir -1)."""
     core, link, client = rig()
     client.posture("calib")
-    assert core.run_until(lambda: not core.dump()["idle_moving"] and core.dump()["posture"] == P.Posture.CALIB, 2)
+    assert core.run_until(lambda: not core.dump()["idle_moving"] and core.dump()["posture"] == P.Posture.CALIB, 2) is not None
     before = client.pca_counts()[6]
     old = client.cal_get()[10]
     client.cal_set(10, old + 8 * 16)
