@@ -47,6 +47,10 @@ int matching_level(const engine::Gait& from, const engine::Gait& to, int level) 
 namespace {
 constexpr uint64_t kTrickStopWaitUs = 6000000;  // a stopped trick's end (the body leaving the stream; the rear-up lands the way it went up)
 constexpr uint64_t kRearPlanUs = 3000000;  // the rear-up made within this, or the key fails
+// One of the original's tricks made within this, or the key fails. The most work one takes: hi, about 40000
+// rest steps (its way in, the engine's way back from its paw put down, the landings), at most kPassRestSteps
+// a loop pass: about 0.8 s on the Pi (19 us a step), 2.5 s in the host tests' 4 ms passes.
+constexpr uint64_t kSkillPlanUs = 6000000;
 
 int iabs(int v) { return v < 0 ? -v : v; }
 
@@ -311,7 +315,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       stop_then_act(now);
       return;
     case Kind::Trick:
-      if (player_.busy()) {
+      if (player_.busy() && !(behaviour_ != nullptr && behaviour_->small_move())) {
         stop_trick();  // the toggle: a second press brings it down (the rear-up: the way he went up)
         done("trick stopped: coming down", false);
         return;
@@ -621,6 +625,8 @@ void RemoteControl::start_trick() {
   }
   // the original firmware's (engine/skill.h): made from the model now, a slice a pass
   use_ = key_ == &laptop_key_ ? engine::Use::Laptop : engine::Use::Key;
+  uint8_t seen = posture_hook_ != nullptr ? posture_hook_->where() : 0;
+  if (seen != 0) at_ = seen;  // where the state estimate has him, over the last posture key
   if (skills_.ask(model_, key_->name, use_, at_) == engine::PlanState::Failed) {
     format(what, sizeof what, "%s refused: %s", key_->name, skills_.why());
     if (notes_ != nullptr) notes_->refused(key_->name, skills_.why());
@@ -628,7 +634,7 @@ void RemoteControl::start_trick() {
     return;
   }
   phase_ = Phase::PlanSkill;
-  deadline_ = clock_.now_us() + kRearPlanUs;
+  deadline_ = clock_.now_us() + kSkillPlanUs;
 }
 
 // One of the original's tricks made: play it.

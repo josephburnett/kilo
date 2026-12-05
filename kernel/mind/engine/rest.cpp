@@ -457,6 +457,27 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
   return out;
 }
 
+real support_margin(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
+  V3 P[kPoints];
+  real rad[kPoints];
+  points(m, s, j, P, rad);
+  V3 W[kPoints];
+  real floor = (real)1e18;
+  for (int i = 0; i < kPoints; i++) {
+    W[i] = mul(r.R, P[i]);
+    floor = m_min(floor, W[i].z - rad[i]);
+  }
+  HullPt pts[kPoints], poly[kPoints];
+  int n = 0;
+  for (int i = 0; i < kPoints; i++)
+    if ((r.contacts >> i & 1) || ((kMayCarry >> i & 1) && W[i].z - rad[i] - floor <= kShareMm))
+      pts[n++] = {W[i].x, W[i].y, (int8_t)i};
+  V3 c = mul(r.R, com(m, s, j));
+  int np = hull(pts, n, poly);
+  int fa = 0, fb = -1;
+  return poly_margin(poly, np, c.x, c.y, &fa, &fb);
+}
+
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
   WorstLoad w;
   for (int f = 0; f < 2; f++) {

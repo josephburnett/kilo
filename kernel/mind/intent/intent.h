@@ -116,8 +116,6 @@ class Intent {
          const Estimator& estimator)
       : link_(link), clock_(clock), log_(log), player_(player), walker_(walker), est_(estimator) {}
   void set_host(IntentHost* h) { host_ = h; }
-  // STANCE counts as standing (the random mode stands in it, its poses on top): asked to stand then, he is there.
-  void keep_stance(bool k) { keep_stance_ = k; }
   // A righting move is playing or about to.
   bool righting_now() const { return active() && fallen(from_) && phase_ == Phase::Move; }
   // The intent works on getting him up from a side or his back (a try under way or the next one coming).
@@ -200,7 +198,6 @@ class Intent {
   engine::PopGoal pop_goal_;
   engine::PopHistory pop_history_;  // ...and what the tries before it did
   bool pop_judge_ = false;          // a try has ended: Check says whether he is up (pop_judged)
-  bool keep_stance_ = false;
   int rightings_ = 0;               // righting moves this intent
   bool move_started_ = false;       // the trick player took the move
   uint32_t play_ = 0;

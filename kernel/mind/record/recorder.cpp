@@ -194,11 +194,11 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       }
     }
     const tricks::Trick* t = p.trick();
-    if (t != nullptr && str_eq(t->name, "alive_sit")) {
-      // the alive layer's small sitting moves (behaviour/alive.h, every few seconds): a MARK, not a run
+    if (t != nullptr && (str_eq(t->name, "alive_sit") || str_eq(t->name, "alive_stand"))) {
+      // the alive layer's small moves (behaviour/alive.h, every few seconds): a MARK, not a run
       // (the random mode's tricks, alive_pee_sit and the rest, are runs like any trick)
       trick_play_ = r.play;
-      mark_line("alive trick=alive_sit", now);
+      mark_line(str_eq(t->name, "alive_sit") ? "alive trick=alive_sit" : "alive trick=alive_stand", now);
     } else {
       begin_trick(p, now);
     }

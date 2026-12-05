@@ -1,73 +1,90 @@
-// alive: small, slow body moves while the behaviour runner idles or
-// explores (the remote's A5), so Kilo reads as alive: the owner's request
-// of 2026-11-17 ("the head moves ... but the body should shift a little").
-// It runs next to the runner, outside its tree (whose choices match the
-// Python runner's tick for tick), and only touches the body pose and the
-// legs; the tree keeps the head (its look ranges were widened in
-// personality.yaml for "a little more head").
+// alive: small, slow body moves so Kilo reads as alive: the owner's request
+// of 2026-11-17 ("the head moves ... but the body should shift a little"),
+// and of 2026-12-05 for standing ("some random twitching movement like when
+// he's in random mode ... nothing that would move his position, just head
+// and tail and maybe shifting his weight").
 //
-// Standing (the tree latched STAND without the balance flag): the posture
-// becomes STANCE (the body's IK stand, the one walks start from, where
-// SET_BODY_POSE applies) and the mind eases SET_BODY_POSE between small
-// poses at 10 Hz, cosine, over 1.5-4 s each: a weight shift to one side
-// (roll), a lean forward or back (x-shift, a little pitch), lower or
-// higher, a shoulder dip (pitch and roll together), a slow sway (roll one
-// way, the other, back), the body following the head when it glances (a
-// lean toward its pan), and now and then a stretch (nose down, lower,
-// held). Every pose keeps the centre of mass at least kMinMarginMm inside
-// the four feet (stance_margin_mm; checked for the whole menu by the tests).
-// The body slews the pose itself (0.5 deg and 1 mm a tick), faster than
-// these ramps, so the ramp is what Kilo shows.
+// Two modes (poll()):
+// - Random: the behaviour runner runs (the remote's A5). The layer runs next
+//   to the runner, outside its tree (whose choices match the Python runner's
+//   tick for tick); the tree keeps the head (its looks), the layer the legs
+//   and the tail. Sitting and standing moves, and now and then one of the
+//   tricks (below).
+// - Standing: the runner is off and he has stood idle a while (the Mind:
+//   nothing asked of him for kIdleStandS, standing, no laptop holding the
+//   body, not frozen, not measuring, the guard only watching, awake).
+//   Standing moves only, the head's looks among them; no tricks, no sitting.
 //
-// Sitting (SIT latched): SIT has no IK, so each move is a short trick built
-// here and played on the legs and tail (kSitMoves in alive.cpp, up to three
-// keyframes off SIT and back to it): a lean to one side (the front knees and
-// shoulders against each other), the shoulders forward or back, one
-// shoulder dipping, a sway, a stretch of the front legs, the hips lowering,
-// a tail swish, a front paw lifted (the weight on the other side first),
-// a shrug. Livelier since 2026-11-19: larger (4-14 degrees, the tail 15-30),
-// quicker frames, and mostly short pauses (0.3-2 s, one in five a rest of
-// 3-5 s). Between and during them the head looks around (SET_HEAD, a new
-// look every 0.8-3 s, 45 degrees to each side). Every move inside what the
-// joints reach and statically stable on Kilo (mind/tests/test_alive_sit.py).
-// flinch(): the distance guard's "very close while sitting": shoulders and
-// knees back, the head pulled up, the tail up, held 0.9 s, back to SIT.
+// Every move is a short trick of the movement engine played by the trick
+// player like any other (predicted on the one body model, every POSE carrying
+// the model's attitude, watched, OFF BALANCE stops it, logged): sitting
+// "alive_sit", standing "alive_stand". The next waits for it to end, a pause,
+// and for the state estimate to have him settled in the posture
+// (intent/estimate.h: SITTING, STANDING), or for the move before to be one of
+// ours that ended where it began. Why (boot 26): a sitting move started while
+// the guard's back-off still had him standing (SIT latched, the walk back not
+// yet streaming) and was 28 degrees off the model.
 //
-// The tricks (2026-11-22, the owner: "keep those as occasional movements in
-// the random mode"): now and then, sitting or standing, one of the
-// personality's alive.tricks instead of a small move, every one the movement
-// engine's, made when drawn from the pose he holds and back to it: the
-// stretch (front down and rear up with the rear's shake, engine/stretch.h),
-// the face wash (a front paw lifted on three feet, engine/paw.h, either side,
-// two to four strokes; sitting, he stands up for it first), the pee
-// (engine/pee.h), and sniff and check around (the original's rows,
+// Standing (STAND latched): each move is up to three keyframes off STAND and
+// back to it (plan_stand): a weight shift to a side, a lean forward or back,
+// a crouch and rise, a shoulder dip, a sway, a small stretch, a tail swish,
+// and (Standing mode, where no tree has the head) a look: the head turned and
+// tilted, held, back. The legs of every frame come from the body's pose over
+// the feet where STAND has them (stand_legs: the body shifted fore or aft,
+// pitched, rolled, lowered, every foot on the flat floor), so no foot leaves
+// the floor or slides and his place and heading do not change (the feet stay
+// where they were within a millimetre: kernel/host/tests/test_guard.cpp).
+// Each pose keeps the centre of mass kStandMarginMm inside the four feet (the
+// model's stability) and no leg servo carries more than a light move does
+// (power/battery.h: KILO_BATTERY_MOVE_LIGHT_KGCM, what standing up needs of
+// the battery); a pose past either is scaled down until it fits. The looks
+// stay above kLookTiltLoDeg: the beam then meets the floor beyond the still
+// guard's BLUE (guard.h), and the guard takes the look's tilt from the trick
+// (Mind::head_tilt_now).
+//
+// Sitting (SIT latched): each move is a short trick off SIT (kSitMoves): a
+// lean to one side (the front knees and shoulders against each other), the
+// shoulders forward or back, one shoulder dipping, a sway, a stretch of the
+// front legs, the hips lowering, a tail swish, a front paw lifted (the weight
+// on the other side first), a shrug. Lively since 2026-11-19: larger (4-14
+// degrees, the tail 15-30), quicker frames, and mostly short pauses (0.3-2 s,
+// one in five a rest of 3-5 s). Between and during them the head looks around
+// (SET_HEAD, a new look every 0.8-3 s, 45 degrees to each side). Every move
+// inside what the joints reach and statically stable on Kilo
+// (mind/tests/test_alive_sit.py). flinch(): the distance guard's "very close
+// while sitting": shoulders and knees back, the head pulled up, the tail up,
+// held 0.9 s, back to SIT.
+//
+// The tricks (Random mode only; 2026-11-22, the owner: "keep those as
+// occasional movements in the random mode"): now and then, sitting or
+// standing, one of the personality's alive.tricks instead of a small move,
+// every one the movement engine's, made when drawn from the pose he holds and
+// back to it: the stretch (engine/stretch.h), the face wash (engine/paw.h,
+// either side, two to four strokes; sitting, he stands up for it first), the
+// pee (engine/pee.h), and sniff and check around (the original's rows,
 // engine/skill.h), with the original's other tricks the model passes. The
-// engine's own moves at alive.trick_speed x their pace; the wait between two is drawn
-// from 0.5 to 1.5 x alive.trick_every_s, and the same trick never comes
-// twice in a row. request_trick() (the remote's A5 while the runner runs,
-// however it was started) asks for one, every press (the owner, 2026-12-01:
-// "one trick per press, every press"): when nothing plays, it plays at the
-// next pass (a standing pose move under way is levelled and dropped); while
-// a sitting move or a trick plays, or while he gets up for the one asked
+// engine's own moves at alive.trick_speed x their pace; the wait between two
+// is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
+// comes twice in a row. request_trick() (the remote's A5 while the runner
+// runs) asks for one, every press (the owner, 2026-12-01: "one trick per
+// press, every press"): when nothing plays, it plays at the next pass; while
+// a small move or a trick plays, or while he gets up for the one asked
 // before, it is the next, played as soon as that ends. One trick under way
-// (playing or being got ready for) and one next: a press beyond that is
-// refused. Each is drawn unlike the one before it. Napping, greeting or
-// startled (the tree's choice not calm), the mind pauses the tree and sits
-// him up (or keeps him standing) for it: trick_asked() (Mind::alive_wake);
-// a posture move under way (moving) is waited for. Not sitting or standing
-// in kTrickWaitS (a safety choice of the tree holds him, a posture
-// refused), the asked tricks are dropped. Standing, the trick ends in STAND
-// and the layer takes STANCE again. The tricks count as tricks for the rest
-// of the mind (Mind::trick_playing: quiet, the distance guard waits for its
-// end), and stop() stops them as it stops a sitting move.
+// and one next: a press beyond that is refused. Each is drawn unlike the one
+// before it. Napping, greeting or startled (the tree's choice not calm), the
+// mind pauses the tree and sits him up (or keeps him standing) for it:
+// trick_asked() (Mind::alive_wake); a posture move under way (moving) is
+// waited for. Not sitting or standing in kTrickWaitS, the asked tricks are
+// dropped. The tricks count as tricks for the rest of the mind
+// (Mind::trick_playing: quiet, the distance guard waits for its end); the
+// small moves do not (the guard watches him as sitting or standing).
 //
 // Timing and choice come from a seeded RNG (the runner's seed): a pause of
-// 1.5-6 s between standing moves, never the same move twice in a row, the
-// sizes and sides drawn each time; the tricks' choice and timing (and the
-// pause after one) from a second one, so the moves draw what they drew
-// before the tricks came. All of it stops at
-// once with the runner (the remote's B6, A7, C7: stop()): the pose goes back
-// to level, a move's trick or the trick is stopped.
+// kPauseMinS-kPauseMaxS between standing moves, never the same move twice in
+// a row, the sizes and sides drawn each time; the tricks' choice and timing
+// from a second one. All of it stops at once with stop() (the runner stopped,
+// a key, the laptop, the guard acting): a move under way stops back to its
+// posture (the player's stop).
 #ifndef KILO_MIND_BEHAVIOUR_ALIVE_H
 #define KILO_MIND_BEHAVIOUR_ALIVE_H
 #include <stdint.h>
@@ -86,21 +103,24 @@
 namespace kilo {
 namespace behaviour {
 
-constexpr double kMinMarginMm = 20;  // the centre of mass at least this far inside the feet (standing)
-constexpr double kTrickWaitS = 10;   // a trick asked for (A5) waits this long for sitting or standing
+constexpr double kTrickWaitS = 10;     // a trick asked for (A5) waits this long for sitting or standing
 constexpr double kAskedSettleS = 0.6;  // ...and starts no sooner than this after the layer took the pose
+constexpr double kStandMarginMm = 20;  // standing moves: the centre of mass at least this far inside the feet
+constexpr double kLookPanDeg = 35;     // standing looks: this far to each side ...
+constexpr double kLookTiltLoDeg = -18, kLookTiltHiDeg = 10;  // ...this far down and up (STAND's head: level)
+constexpr double kIdleStandS = 4;      // the Standing mode: he has stood idle this long first (the Mind's)
 
-// A standing pose on top of STANCE (SET_BODY_POSE): degrees (pitch nose
-// down +, roll right side up +, as TELEMETRY) and mm.
+// The body's pose over STAND's feet: degrees (pitch nose down +, roll right side up +, as TELEMETRY) and mm
+// (lower -, forward +).
 struct BodyPose {
   double pitch, roll, dh, xs;
 };
-// How far the centre of mass stays inside the four feet's rectangle in
-// STANCE with this pose (mm; the model's lengths and the measured centre of
-// mass, the shift taken at full CoM height: an upper bound on the shift).
-double stance_margin_mm(const planner::BodyModel& m, const BodyPose& p);
+// The feet where STAND has them, the body in pose p over them (planner::leg_lengths: every foot on the flat
+// floor), as the legs' joint angles (canonical joints 3..10, degrees; the paw wash's IK) into ang; false when
+// a foot is out of reach. p all 0 gives STAND's own angles.
+bool stand_legs(const planner::BodyModel& m, const BodyPose& p, double ang[KILO_JOINT_COUNT]);
 
-enum class AliveMove : uint8_t { Shift, Lean, Height, Dip, Sway, Follow, Stretch, Hips, Tail, Paw, Shrug, Flinch, kCount };
+enum class AliveMove : uint8_t { Shift, Lean, Height, Dip, Sway, Look, Stretch, Hips, Tail, Paw, Shrug, Flinch, kCount };
 const char* alive_move_name(AliveMove m);
 
 // A sitting move (alive.cpp kSitMoves): per keyframe, each joint's change from SIT in percent of
@@ -119,18 +139,19 @@ const SitMoveDef* sit_move_def(AliveMove m);
 
 class Alive {
  public:
-  static constexpr int kMaxSteps = 4;  // poses in one move (a sway: there, the other way, back)
+  static constexpr int kMaxSteps = 4;  // keyframes in one move, the one back included
+  enum class Mode : uint8_t { Off, Random, Standing };
 
   Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
 
-  // Every pass. running: the runner is on (not stopped, no laptop client
-  // holds the body); moving: a posture move (an intent) has the body, the
-  // layer waits; calm: the tree's choice is idle or explore, or the mind
-  // got him up for an asked trick; head_pan: the pan the tree holds the
-  // head at (0 when not held). now in seconds.
-  void poll(double now, bool running, bool moving, bool calm, double head_pan);
-  // At once: level the pose, stop a move's trick (the runner stopped).
+  // Every pass. mode: Random (the runner on, no laptop client holding the body), Standing (the Mind's idle
+  // standing), Off; moving: a posture move (an intent) or a walk has the body, the layer waits; calm: the
+  // tree's choice is idle or explore, or the mind got him up for an asked trick (Random only); head_pan: the
+  // pan the tree holds the head at (0 when not held); where: the posture the state estimate has him settled
+  // in (KILO_POSTURE_STAND, _SIT, else 0). now in seconds.
+  void poll(double now, Mode mode, bool moving, bool calm, double head_pan, uint8_t where);
+  // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the
   // player is busy or refused it.
@@ -142,8 +163,10 @@ class Alive {
   bool trick_waiting() const { return pending_; }
   // Asked tricks still owed: one waiting, one after it, or the asked one playing.
   bool trick_asked() const { return pending_ || queued_ || (asked_playing_ && trick_playing()); }
-  // One of ours plays (the player busy with it).
+  // One of the tricks plays (the player busy with it).
   bool trick_playing() const;
+  // One of the small moves plays (sitting, standing or the flinch).
+  bool move_playing() const { return player_.busy() && (player_.trick() == &trick_ || player_.trick() == &stand_); }
   // The last trick started (its name, "" before the first), how many, how many failed.
   const char* last_trick() const { return lib_ != nullptr ? lib_->name : ""; }
   uint32_t tricks_played() const { return tricks_; }
@@ -153,16 +176,21 @@ class Alive {
 
   bool standing() const { return variant_ == Variant::Stand; }
   bool sitting() const { return variant_ == Variant::Sit; }
+  Mode mode() const { return mode_; }
   uint32_t moves() const { return moves_; }
   uint32_t moves_of(AliveMove m) const { return counts_[(int)m]; }
   AliveMove last_move() const { return last_; }
-  const BodyPose& pose() const { return cur_; }  // the pose sent last (standing)
-  // The trick the last sitting move played (for the tests).
+  // The tricks the small moves play.
   const tricks::Trick& sit_trick() const { return trick_; }
+  const tricks::Trick& stand_trick() const { return stand_; }
   void metrics_line(char* out, uint32_t n) const;
-  // For the tests: plan one move as poll() would (standing: the poses, after
-  // the margin check; sitting: the trick), without sending anything.
-  int plan_stand_move(AliveMove m, double head_pan, BodyPose* out, int cap);
+  // For the tests: plan one move as poll() would, nothing sent (standing: look as in the Standing mode, the
+  // head's looks among the moves; the pose drawn into *pose when not null).
+  const tricks::Trick& plan_stand_move(AliveMove m, bool look, BodyPose* pose = nullptr) {
+    plan_stand(m, look);
+    if (pose != nullptr) *pose = stand_pose_;
+    return stand_;
+  }
   const tricks::Trick& plan_sit_move(AliveMove m) {
     plan_sit(m);
     return trick_;
@@ -170,20 +198,17 @@ class Alive {
 
  private:
   enum class Variant : uint8_t { None, Stand, Sit };
-  struct Step {
-    BodyPose to;
-    double dur, hold;
-  };
   Variant wanted() const;
   void enter(Variant v, double now);
   void leave();
-  AliveMove pick(bool standing);
-  void plan_stand(AliveMove m, double head_pan);
+  AliveMove pick(bool standing, bool look);
+  void plan_stand(AliveMove m, bool look);
+  bool stand_fits(const BodyPose& p) const;
   void plan_sit(AliveMove m);
   void build_sit(const SitMoveDef& d, double a, bool mirror, bool head);
   void sit_look(double now);
-  void send_pose(const BodyPose& p);
-  void stand_step(double now);
+  bool play_move(const tricks::Trick& t, AliveMove m, double now, bool standing);
+  bool ready(uint8_t where, uint8_t posture) const;
   int pick_trick(int avoid);
   const char* trick_name(int k) const;  // k < the personality's count: its trick; past it, skill k - count
   bool in_pool(int skill) const;        // a skill the random mode may draw now (engine/skill.h)
@@ -198,19 +223,15 @@ class Alive {
   PyRandom rng_;
   planner::BodyModel model_;
   Variant variant_ = Variant::None;
+  Mode mode_ = Mode::Off;
   double entered_ = 0, next_at_ = 0;
-  bool pose_sent_ = false;
-  bool own_stance_ = false;  // we turned the tree's STAND into STANCE
   AliveMove last_ = AliveMove::kCount;
-  // a standing move under way
-  Step steps_[kMaxSteps] = {};
-  int n_steps_ = 0, step_ = 0;
-  double step_at_ = 0, sent_at_ = -1;
-  BodyPose from_ = {0, 0, 0, 0}, cur_ = {0, 0, 0, 0};
-  double last_pan_ = 0;
-  // a sitting move: its trick
+  // the small moves: their tricks (sitting, standing)
   tricks::Keyframe frames_[kMaxSteps] = {};
   tricks::Trick trick_ = {};
+  tricks::Keyframe stand_frames_[kMaxSteps] = {};
+  tricks::Trick stand_ = {};
+  BodyPose stand_pose_ = {0, 0, 0, 0};  // the last standing move's largest pose
   uint32_t play_ = 0;
   uint32_t moves_ = 0, counts_[(int)AliveMove::kCount] = {}, sit_failures_ = 0, looks_ = 0;
   double look_at_ = 0;
@@ -227,7 +248,7 @@ class Alive {
   const tricks::Trick* lib_ = nullptr;  // the last one started
   uint32_t lib_play_ = 0;
   int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
-  bool pending_ = false, queued_ = false, asked_playing_ = false, restance_ = false;
+  bool pending_ = false, queued_ = false, asked_playing_ = false;
   double trick_at_ = 0, pending_at_ = 0;
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};

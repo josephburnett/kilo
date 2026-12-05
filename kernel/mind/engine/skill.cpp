@@ -9,6 +9,7 @@ using planner::clamp;
 using planner::kPi;
 using planner::m_fabs;
 using planner::m_max;
+using planner::m_min;
 using planner::round_i;
 
 namespace {
@@ -111,6 +112,15 @@ real leg_distance(const Joints& a, const Joints& b) {
   real d = 0;
   for (int k = 3; k < kJoints; k++) d = m_max(d, m_fabs(a.a[k] - b.a[k]));
   return d;
+}
+
+// How far a pose is from the nearer of STAND and SIT, by the legs.
+real posture_distance(const Joints& j) {
+  Joints stand, sit;
+  posture_joints(KILO_POSTURE_STAND, &stand);
+  posture_joints(KILO_POSTURE_SIT, &sit);
+  real a = leg_distance(j, stand), b = leg_distance(j, sit);
+  return a < b ? a : b;
 }
 
 const char* const kRowNames[kSkillRows] = {
@@ -236,6 +246,40 @@ bool PathFollow::step(const BodyModel& m, const Budget& b) {
   return true;
 }
 
+// ---- Straight ---------------------------------------------------------------------------------
+
+void Straight::begin(const Joints& a, const Joints& b, const Rest* at) {
+  a_ = a;
+  b_ = b;
+  have_at_ = at != nullptr;
+  if (have_at_) cur_ = *at;
+  i_ = -1;
+  n_ = 0;
+  margin_ = 0;
+}
+
+bool Straight::step(const BodyModel& m, const Budget& bud) {
+  while (i_ < n_) {
+    if (!bud.left()) return false;
+    if (i_ < 0) {
+      if (!have_at_) cur_ = rest(m, kServos, a_);
+      margin_ = support_margin(m, kServos, a_, cur_);
+      n_ = follow_samples(m, kServos, a_, b_);
+      i_ = 1;
+      continue;
+    }
+    Along al;
+    follow_sample(m, kServos, a_, b_, i_, n_, &cur_, &al);
+    Joints j;
+    real u = (real)i_ / (real)n_;
+    for (int k = 0; k < kJoints; k++) j.a[k] = a_.a[k] + (b_.a[k] - a_.a[k]) * u;
+    margin_ = m_min(margin_, support_margin(m, kServos, j, cur_));
+    if ((al.contacts & ~kMayCarry) != 0 || al.drop > kDropMaxMm) margin_ = (real)-1e9;
+    i_++;
+  }
+  return true;
+}
+
 // ---- Skills ---------------------------------------------------------------------------------
 
 // Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip. A servo past what it
@@ -266,6 +310,8 @@ void fill_screen(Screen* s, const PathFollow& p, uint8_t from, uint32_t ticks) {
   s->margin = al.margin;
   s->drop = al.drop;
   s->contacts = al.contacts;
+  s->back_margin = 1e9f;
+  s->stop_margin = 1e9f;
   s->from = from;
   s->done = true;
 }
@@ -363,11 +409,68 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
   for (;;) {
     if (step_ == Step::Path) {
       if (!path_.step(m, b)) return state_;
+      step_ = Step::Land;
+      lf_ = 0;
+      lphase_ = 0;
+      ltraced_ = false;
+      back_margin_ = stop_margin_ = 1e9f;
+      continue;
+    }
+    if (step_ == Step::Land) {
+      if (!land_step(m, b)) return state_;
       finish(m);
       return state_;
     }
+    if (step_ == Step::Trim && !trim_asked_) {
+      // the last row, when it is a way back to a posture (nearer STAND or SIT by the legs than the row before
+      // it; not in a loop kept, not the only row): the straight move into it, in the model
+      bool can = last_ >= 1 && !(c_.repeats > 1 && last_ <= c_.loop_end) &&
+                 posture_distance(c_.pose[last_]) < posture_distance(c_.pose[last_ - 1]);
+      if (!can) {
+        go_out(m);
+        continue;
+      }
+      if (!trim_traced_) {
+        // (from the row before as he rests there coming from his posture: the trick's path is not followed yet)
+        Rest home = rest(m, kServos, base_);
+        Rest at = rest(m, kServos, poses_[row0_ + last_ - 1], &home);
+        trace_.begin(poses_[row0_ + last_ - 1], poses_[row0_ + last_], &at);
+        trim_traced_ = true;
+      }
+      if (!trace_.step(m, b)) return state_;
+      trim_traced_ = false;
+      trim_margin_ = trace_.margin();
+      if (trim_margin_ >= kPostureMarginMm) {
+        go_out(m);
+        continue;
+      }
+      trim_asked_ = true;
+      posture_.ask_to(m, c_.pose[last_ - 1], base_, pg_);
+      continue;
+    }
     PlanState ps = posture_.plan(m, b.remaining());
     if (ps == PlanState::Planning) return state_;
+    if (step_ == Step::Trim) {
+      trim_asked_ = false;
+      if (ps != PlanState::Ready) {
+        go_out(m);
+        continue;
+      }
+      if (log_ != nullptr && !(trim_logged_ >> want_ & 1u)) {
+        trim_logged_ |= 1u << want_;
+        int was = (int)round_i(m_max(trim_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
+        int way = (int)round_i(posture_.margin() * 10);
+        logf(*log_, LogLevel::Info,
+             "skill %s: its row %s, the original's way back, keeps %d.%d mm in the model (the posture margin %d.%d): "
+             "the engine's way back from %s keeps %d.%d, played that way",
+             kSkills[want_].name, kRowNames[last_], was / 10, was % 10, keep / 10, keep % 10, kRowNames[last_ - 1],
+             way / 10, way % 10);
+      }
+      n_--;  // the row left out
+      last_--;
+      trimmed_++;
+      continue;
+    }
     if (step_ == Step::In) {
       if (ps == PlanState::Ready) {  // the posture move's way to the first row, then the row (a tick: it is there)
         const tricks::Trick& t = posture_.trick();
@@ -417,11 +520,14 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
              round_i(reach_worst_ * 10));
       }
       row_end_ = n_;
-      step_ = Step::Out;
-      posture_.ask_to(m, c_.pose[c_.rows - 1], base_, pg_);
+      last_ = c_.rows - 1;
+      trimmed_ = 0;
+      trim_traced_ = trim_asked_ = false;
+      step_ = Step::Trim;
       continue;
     }
     // Step::Out: back to the posture
+    back_planned_ = ps == PlanState::Ready;
     if (ps == PlanState::Ready) {
       const tricks::Trick& t = posture_.trick();
       if (n_ + t.n_frames > tricks::kMaxFrames) return fail("too many frames");
@@ -442,6 +548,76 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
   }
 }
 
+void Skills::go_out(const BodyModel& m) {
+  row_end_ = n_;
+  step_ = Step::Out;
+  posture_.ask_to(m, c_.pose[last_], base_, pg_);
+}
+
+// The landings, a frame at a time (the moves traced in the model as the way back's are): a stop while row
+// frame f plays goes on from the last row (the planned way back's start) when the straight move from f
+// there keeps more margin than the straight line from f to the posture (the player's stop without a
+// landing); from the last row on the way back goes on. And the way back's margin: the planned way's, or,
+// where none kept the posture margin, its straight line's, traced.
+bool Skills::land_step(const BodyModel& m, const Budget& b) {
+  int last = row_end_ - 1;
+  while (lf_ < n_) {
+    int f = lf_;
+    if (f < row0_ || f >= last) {
+      land_[f] = f < row0_ ? tricks::kNoLanding : (uint8_t)f;
+      lf_++;
+      continue;
+    }
+    int same = -1;  // a row played before at the same pose (a loop written out): its answer
+    for (int g = row0_; g < f && same < 0; g++) {
+      bool eq = true;
+      for (int k = 0; k < kJoints && eq; k++) eq = poses_[g].a[k] == poses_[f].a[k];
+      if (eq) same = g;
+    }
+    if (same >= 0) {
+      land_[f] = land_[same];
+      lmargin_[f] = lmargin_[same];
+      lf_++;
+      continue;
+    }
+    if (!ltraced_) {
+      trace_.begin(poses_[f], lphase_ == 0 ? poses_[last] : base_, &path_.end(f));
+      ltraced_ = true;
+    }
+    if (!trace_.step(m, b)) return false;
+    ltraced_ = false;
+    if (lphase_ == 0) {
+      lm_to_row_ = trace_.margin();
+      if (lm_to_row_ < kPostureMarginMm) {  // (keeping the posture margin there, the straight line need not be seen)
+        lphase_ = 1;
+        continue;
+      }
+      lm_straight_ = -1e9f;
+    } else {
+      lm_straight_ = trace_.margin();
+    }
+    lphase_ = 0;
+    bool to_row = lm_to_row_ > lm_straight_;
+    land_[f] = to_row ? (uint8_t)last : tricks::kNoLanding;
+    lmargin_[f] = to_row ? lm_to_row_ : lm_straight_;
+    lf_++;
+  }
+  for (int f = row0_; f < last; f++) stop_margin_ = m_min(stop_margin_, lmargin_[f]);
+  if (back_planned_) {
+    back_margin_ = posture_.margin();
+    return true;
+  }
+  // no planned way back: the straight line from the last row (the trick's "back" frame)
+  if (!ltraced_) {
+    trace_.begin(poses_[last], base_, &path_.end(last));
+    ltraced_ = true;
+  }
+  if (!trace_.step(m, b)) return false;
+  ltraced_ = false;
+  back_margin_ = trace_.margin();
+  return true;
+}
+
 void Skills::watch(tricks::Trick* t, const Screen& s) {
   // no band of its own: the player watches its pitch and roll paths (track_a16, track_roll_a16) with the
   // watch's band (tricks/model.h kWatchBandA16, plus the predictor's widening), OFF BALANCE after kWatchOver
@@ -455,9 +631,20 @@ void Skills::finish(const BodyModel& m) {
   uint32_t ticks = 0;
   for (int i = 0; i < n_; i++) ticks += (uint32_t)frames_[i].dur + frames_[i].hold;
   fill_screen(&s, path_, home_, ticks);
+  s.back_margin = back_margin_;
+  s.stop_margin = stop_margin_;
   judge(&s, m);
+  if (log_ != nullptr && back_margin_ < kPostureMarginMm && !(thin_logged_ >> want_ & 1u)) {
+    thin_logged_ |= 1u << want_;
+    int mm = (int)round_i(m_max(back_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
+    logf(*log_, LogLevel::Info,
+         "skill %s: its way back to %s keeps %d.%d mm in the model, less than a posture move keeps (%d.%d): no planned "
+         "way does; the straight line, as the original",
+         kSkills[want_].name, posture_word(home_), mm / 10, mm % 10, keep / 10, keep % 10);
+  }
   for (int i = 0; i < n_; i++) {
     out_[i] = frames_[i];
+    land_out_[i] = land_[i];
     const Rest& r = path_.end(i);
     track_[i] = (int16_t)clamp((real)round_i(-telemetry_pitch(m, r) * 16), -32000, 32000);
     track_roll_[i] = (int16_t)clamp((real)round_i(telemetry_roll(m, r) * 16), -32000, 32000);
@@ -483,6 +670,7 @@ void Skills::finish(const BodyModel& m) {
   t.frame_names = names_;
   t.watch_from = 0;
   t.watch_until = 0;
+  t.land_to = land_out_;
   watch(&t, s);
   const char* p = tricks::trick_problem(t);
   if (p != nullptr) {

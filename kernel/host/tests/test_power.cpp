@@ -129,7 +129,9 @@ void test_cancel_and_restart() {
     CHECK(r.state() == State::Awake && r.until_posture(KILO_POSTURE_STAND));  // (the engine's move up)
     CHECK(r.log.has("power: light sleep called off (key:B6 moves Kilo)"));
     r.run_ms(40000);
-    CHECK(r.state() == State::Awake && r.posture_goal() == KILO_POSTURE_STAND && r.mind.sleep().sleeps() == 0);
+    // (standing, the alive layer's idle moves clear the posture goal while one plays: behaviour/alive.h)
+    CHECK(r.state() == State::Awake && (r.posture_goal() == KILO_POSTURE_STAND || r.mind.alive().move_playing()) &&
+          r.mind.sleep().sleeps() == 0);
   }
   {  // C1 (a key that does nothing) after 20 s: the count starts again
     Rig r(sleep_cfg());
@@ -415,7 +417,9 @@ void test_idle_sleep() {
     r.key(kB6);  // B6 stands him up: awake, and standing he never sleeps on his own
     r.body.support = 0xF;
     r.run_ms(300000);
-    CHECK(r.state() == State::Awake && r.posture_goal() == KILO_POSTURE_STAND && r.mind.sleep().idle_sleeps() == 1);
+    // (standing, the alive layer's idle moves clear the posture goal while one plays: behaviour/alive.h)
+    CHECK(r.state() == State::Awake && (r.posture_goal() == KILO_POSTURE_STAND || r.mind.alive().move_playing()) &&
+          r.mind.sleep().idle_sleeps() == 1);
   }
   {  // REST asked by the remote (A7) with light sleep on is the A7 path; a REST from a laptop then
      // released: the idle path. Standing (the real body's support 0xF): never.

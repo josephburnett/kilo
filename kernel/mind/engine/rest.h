@@ -132,6 +132,12 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
 // The servo load check every move can use: the most any leg servo carries at rest r, kg cm, and which
 // joint (canonical index: shoulders 3..6, knees 7..10). Compare it with BodyModel::hold_kgcm (what a servo
 // holds as long as asked) and hold_over_s (how long it holds more).
+// How far the centre of mass is inside what carries him at rest r, counting what may carry him (feet, knees,
+// haunches, belly, tail) within kShareMm of the floor as on it, as leg_load() does (mm; < 0: outside). The
+// rigid rest finder stops toppling as soon as the centre of mass is inside three points, so standing square
+// it may rest on three feet with the fourth a hair up and a margin of 2 mm to their triangle; on Kilo the
+// fourth carries too (the legs give).
+real support_margin(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 struct WorstLoad {
   real kgcm = 0;
   int joint = 0;

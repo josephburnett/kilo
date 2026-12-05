@@ -2,6 +2,25 @@
 
 For docs/righting.md. Newest first. "Don't know" is a fine answer.
 
+## 2026-12-05, boot 26: two falls from hi, up by himself both times
+
+[recording] `~/kilo-logs/rec-card-b26.krec` and the card log. The trick hi
+(A3) put him over twice (docs/tricks.md, "Boot 26: hi tipped him over"):
+both times over his left side and on onto his back, the second at up to 420
+degrees a second. Both times the automatic righting did what it should:
+
+| | fell (on his back by the state estimate) | lain still 2 s, then | the get-up | up (STANDING) |
+|---|---|---|---|---|
+| first (68 s hi) | 75.6 s | 77.6 s: the servos were off (the fall reflex): REST first | 79.1 s, try 1, over his right side, 182 degrees to go, 18 at best | 82.0 s, the trill |
+| second (131 s hi) | 141.2 s | 143.2 s | 144.7 s, try 1, over his right side, 181 to go, 19 at best | 147.5 s, the trill |
+
+The pop's attitude was within 7.8 to 7.9 degrees of the model's at its
+worst moment (the wind-up), both times. One thing in the log was wrong and
+is fixed: as each get-up began, the log said `righting: he is ON_BACK, not
+by himself yet: this spell's get-up is over: B1 asks again`, which reads
+like a refusal; it is now said only if he is still down after the get-up
+ends.
+
 ## 2026-12-02, later: the get-up on the one model
 
 No new tries; [simulation] only. The pop is now made like every other move,

@@ -24,7 +24,13 @@
 //    nearer the first row by the legs. The way from the posture to the first
 //    row and from the last row back are the engine's posture moves
 //    (engine/posture.h), made from the model; where no way keeps the posture
-//    margin, the straight line at the posture pace.
+//    margin, the straight line at the posture pace. The original's last rows are mostly its own way back to
+//    its posture (hi's stand-up from its three-legged sit): where the straight move into the last row keeps
+//    less than the posture margin in the model and the engine's way back from the row before keeps it, the
+//    row is left out and the engine's way taken (the trim; boot 26: hi's stand-up kept 0.1 mm and tipped him
+//    onto his left side). A stop while a row plays lands through the last row (Trick.land_to: the keys go on
+//    from there, the planned way back) when the straight move there keeps more margin than the straight line
+//    to the posture (the player's stop without a landing): hi's raised paw is put down first.
 // 4. The model predicts it: the rest finder (engine/rest.h) follows the whole
 //    trick, and each frame carries what TELEMETRY should read at its end
 //    (pitch and roll, Trick.track_a16 and track_roll_a16): the player streams
@@ -111,6 +117,11 @@ struct Screen {
   uint32_t contacts = 0;     // everything that touched the floor
   uint8_t from = KILO_POSTURE_STAND;
   real start_pitch = 0;      // nose up in the posture it starts from (sitting: about 28)
+  // The way back to his posture, as made (Skills::finish; the screen of every skill before it is made: the
+  // straight line): the least margin along it (from the last row on), and along the way a stop takes from
+  // each row (a landing, else the straight line to the posture), the least of them.
+  real back_margin = 1e9f;
+  real stop_margin = 1e9f;
   // The worst lean, one number: how far the body tips away from how it sits or stands in its posture,
   // nose up or down or to a side (degrees), the larger.
   real worst() const {
@@ -144,6 +155,24 @@ class PathFollow {
   Rest ends_[tricks::kMaxFrames];
 };
 
+// A straight move in joint space followed through the rest finder a sample at a time, its least
+// support_margin() (engine/rest.h: what is within kShareMm of the floor carries too): -1e9 when something
+// but his feet, knees, haunches, belly or tail touches, or a topple drops a point more than kDropMaxMm.
+class Straight {
+ public:
+  // From a, at rest `at` (the orientation the trick's path has him in there; null: a's rest from level), to b.
+  void begin(const Joints& a, const Joints& b, const Rest* at = nullptr);
+  bool step(const BodyModel& m, const Budget& bud);  // true when done
+  real margin() const { return margin_; }
+
+ private:
+  Joints a_ = {}, b_ = {};
+  bool have_at_ = false;
+  int i_ = -1, n_ = 0;
+  Rest cur_ = {};
+  real margin_ = 0;
+};
+
 class Skills {
  public:
   // Screen skill i (or every skill: screen_all), at most `steps` rest steps; true when done.
@@ -166,6 +195,7 @@ class Skills {
   const char* why() const { return why_; }
   int skill() const { return made_; }  // the skill trick() is (-1: none)
   int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
+  int trimmed() const { return trimmed_; }  // the original's last rows left out for the engine's way back
   int rows_end() const { return row_end_; }  // ...and the frame after its last row (the way back starts)
   const Screen& made_screen() const { return made_screen_; }  // the prediction of the trick as made
   // Where the log line goes that says a skill's rows asked joints past what they reach (once a skill).
@@ -178,8 +208,10 @@ class Skills {
   static void watch(tricks::Trick* t, const Screen& s);
 
  private:
-  enum class Step : uint8_t { In, Out, Path, Ready };
+  enum class Step : uint8_t { In, Trim, Out, Path, Land, Ready };
   PlanState fail(const char* why);
+  void go_out(const BodyModel& m);
+  bool land_step(const BodyModel& m, const Budget& b);  // the landings and the way back's margin: true when done
   void finish(const BodyModel& m);
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
   static void judge(Screen* s, const BodyModel& m);
@@ -202,6 +234,26 @@ class Skills {
   PostureMove posture_;
   PostureGoal pg_;
   int n_ = 0, row0_ = 0, row_end_ = 0;
+  // The trim (Step::Trim): where the straight move into the original's last row keeps less than
+  // kPostureMarginMm and the engine's way back to the posture from the row before keeps that margin, the
+  // row is left out and the engine's way back taken from the row before (again for the row before, while
+  // that holds). The original's last rows are mostly its own way back to its posture (hi's stand-up).
+  int last_ = 0, trimmed_ = 0;
+  bool trim_traced_ = false, trim_asked_ = false;
+  real trim_margin_ = 0;
+  uint32_t trim_logged_ = 0, thin_logged_ = 0;
+  bool back_planned_ = false;
+  // The landings (Step::Land): a stop while a row plays goes on from the last row (the way back's start)
+  // when the straight move there keeps more margin than the straight line to the posture; from the last
+  // row on, the way back goes on. Traced a frame at a time: lf_ the frame, lphase_ 0 to the last row, 1 to
+  // the posture, 2 the way back's straight line (no planned way).
+  Straight trace_;
+  int lf_ = 0, lphase_ = 0;
+  bool ltraced_ = false;
+  real lm_to_row_ = 0, lm_straight_ = 0, back_margin_ = 1e9f, stop_margin_ = 1e9f;
+  real lmargin_[tricks::kMaxFrames] = {};
+  uint8_t land_[tricks::kMaxFrames] = {};
+  uint8_t land_out_[tricks::kMaxFrames] = {};
   Joints poses_[tricks::kMaxFrames] = {};
   tricks::Keyframe frames_[tricks::kMaxFrames] = {};
   const char* label_[tricks::kMaxFrames] = {};  // "in", "r3" (the original's row 3), "back": the log's frame names

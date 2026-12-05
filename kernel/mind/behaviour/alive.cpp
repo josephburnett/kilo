@@ -1,4 +1,5 @@
 #include "behaviour/alive.h"
+#include "engine/rest.h"
 #include "link/consts.h"
 #include "remote/client.h"
 #include "remote/keys.h"
@@ -16,13 +17,12 @@ namespace behaviour {
 namespace {
 
 constexpr double kSettleS = 1.2;        // after the posture is latched, before the first move
-constexpr double kPauseMinS = 1.5, kPauseMaxS = 6.0;  // standing: between two moves
+constexpr double kStandPauseMinS = 2.0, kStandPauseMaxS = 6.0;  // standing: between two moves (calm)
 // sitting (livelier, 2026-11-19): mostly short pauses, now and then a longer rest
 constexpr double kSitPauseMinS = 0.3, kSitPauseMaxS = 2.0, kSitRestChance = 0.2, kSitRestMinS = 3.0, kSitRestMaxS = 5.0;
 constexpr double kLookMinS = 0.8, kLookMaxS = 3.0;  // sitting: a new look this often
 constexpr double kSitLookPanDeg = 45;               // ... this far to each side
 constexpr double kSitLookTiltLo = -32, kSitLookTiltHi = -5;  // ... around SIT's -20 (- = down)
-constexpr double kSendEveryS = 0.1;     // the pose's ramp, sent at 10 Hz
 // SIT as the body holds it (body/src/core/posture.cpp; the rear shoulders' -90 clamped to their -80 limit),
 // canonical order: pan, tilt, tail, shoulders LF RF RB LB, knees LF RF RB LB.
 const int8_t kSit[KILO_JOINT_COUNT] = {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45};
@@ -30,23 +30,12 @@ enum : int { kTail = 2, kShLF = 3, kShRF = 4, kShRB = 5, kShLB = 6, kKnLF = 7, k
 // legs and tail (legacy slots 2, 8-15): the head stays the tree's
 constexpr uint16_t kSitMask = (1u << 2) | 0xFF00u;
 
-double sgn(double v) { return v < 0 ? -1.0 : 1.0; }
-
 }  // namespace
 
 const char* alive_move_name(AliveMove m) {
-  static const char* const kNames[] = {"shift", "lean",  "height", "dip",   "sway",  "follow",
+  static const char* const kNames[] = {"shift", "lean",  "height", "dip",   "sway",  "look",
                                        "stretch", "hips", "tail",   "paw",   "shrug", "flinch"};
   return (int)m < (int)AliveMove::kCount ? kNames[(int)m] : "none";
-}
-
-double stance_margin_mm(const planner::BodyModel& m, const BodyPose& p) {
-  double h = (double)m.stance_height(KILO_GAIT_STANCE_H_256) + (p.dh > 0 ? p.dh : 0);  // the CoM's height, at most
-  double fore = (double)m.stand_com_x_mm + h * d_sin(p.pitch * 3.14159265358979 / 180.0) - p.xs;
-  double side = h * d_sin(p.roll * 3.14159265358979 / 180.0);
-  double mf = (double)m.length_mm / 2 - (fore < 0 ? -fore : fore);
-  double ms = (double)m.track_mm / 2 - (side < 0 ? -side : side);
-  return mf < ms ? mf : ms;
 }
 
 Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64_t seed, const Personality& personality)
@@ -55,48 +44,47 @@ Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64
   trick_.name = "alive_sit";
   trick_.legacy = "";
   trick_.frames = frames_;
+  stand_.name = "alive_stand";
+  stand_.legacy = "";
+  stand_.frames = stand_frames_;
   for (int k = 0; k < pers_.n_alive_tricks; k++) has_stretch_ = has_stretch_ || str_eq(pers_.alive_tricks[k], "stretch");
   skills_.set_log(&log_);
 }
 
 Alive::Variant Alive::wanted() const {
-  SerialLink& l = link_;
-  const Goal* g = l.goal(KILO_MSG_SET_POSTURE);
-  // a standing trick of ours to its end (the end posture the player latches meanwhile is the trick's)
-  if (variant_ == Variant::Stand && trick_playing()) return Variant::Stand;
-  if (g == nullptr) {  // a sit move's trick or one of the tricks cleared it (a standing one: STANCE again after)
-    if (variant_ == Variant::Sit) return Variant::Sit;
-    return variant_ == Variant::Stand && (restance_ || trick_playing()) ? Variant::Stand : Variant::None;
-  }
-  uint8_t code = g->payload[1], flags = g->payload[3];
-  if (code == KILO_POSTURE_STAND && flags == 0) return Variant::Stand;
-  if (code == KILO_POSTURE_STANCE && own_stance_) return Variant::Stand;
+  // a move or a trick of ours to its end (the player clears the posture goal while it plays, and latches its
+  // end posture after)
+  if (player_.busy() && player_.trick() == &trick_) return Variant::Sit;  // (the flinch too)
+  if (player_.busy() && player_.trick() == &stand_) return Variant::Stand;
+  if (trick_playing()) return variant_;
+  const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
+  uint8_t code = g != nullptr ? g->payload[1] : 0;
+  // a trick that ended cleared the goal: the body holds its end posture (Mind::still() reads it the same way)
+  if (g == nullptr && player_.trick() != nullptr && player_.result().state == tricks::PlayState::Done)
+    code = player_.trick()->end_posture;
+  if (code == KILO_POSTURE_STAND) return Variant::Stand;
   if (code == KILO_POSTURE_SIT) return Variant::Sit;
   return Variant::None;
 }
 
-void Alive::send_pose(const BodyPose& p) {
-  kilo_set_body_pose_t g;
-  g.epoch = 0;  // the link stamps it
-  g.pitch = (int16_t)d_iround(to_a16(p.pitch));
-  g.roll = (int16_t)d_iround(to_a16(p.roll));
-  g.dheight_mm = (int8_t)d_iround(p.dh);
-  g.xshift_mm = (int8_t)d_iround(p.xs);
-  if (link_.set_goal(KILO_MSG_SET_BODY_POSE, (const uint8_t*)&g, sizeof g)) pose_sent_ = true;
-  cur_ = p;
+// Settled in the posture by the state estimate, or our own move before ended where it began.
+bool Alive::ready(uint8_t where, uint8_t posture) const {
+  if (where == posture) return true;
+  const tricks::PlayResult& r = player_.result();
+  const tricks::Trick* t = player_.trick();
+  bool ours = t == &trick_ || t == &stand_ || (lib_ != nullptr && t == lib_);
+  return ours && t->end_posture == posture && r.state == tricks::PlayState::Done && r.reason == tricks::kDone &&
+         (r.play == play_ || r.play == lib_play_);
 }
 
 void Alive::enter(Variant v, double now) {
   variant_ = v;
   entered_ = now;
   next_at_ = now + kSettleS + rng_.uniform(0, 2.0);
-  n_steps_ = 0;
-  from_ = cur_ = {0, 0, 0, 0};
   if (trick_at_ == 0 && pers_.n_alive_tricks > 0 && pers_.alive_trick_every_s > 0)
     trick_at_ = now + pers_.alive_trick_every_s * trick_rng_.uniform(0.5, 1.5);
-  if (v == Variant::Stand && !own_stance_) {
-    own_stance_ = client_posture(link_, nullptr, "stance");
-    logf(log_, LogLevel::Info, "alive: standing (STANCE, the body pose on top)%s", own_stance_ ? "" : ": refused");
+  if (v == Variant::Stand) {
+    logf(log_, LogLevel::Info, "alive: standing (%s)", mode_ == Mode::Random ? "the random mode" : "idle");
   } else if (v == Variant::Sit) {
     next_at_ = now + 0.6 + rng_.uniform(0, 1.0);  // sitting: the first move soon
     look_at_ = now + rng_.uniform(0.3, 1.5);
@@ -105,14 +93,10 @@ void Alive::enter(Variant v, double now) {
 }
 
 void Alive::stop() {
-  if (pose_sent_ && (cur_.pitch != 0 || cur_.roll != 0 || cur_.dh != 0 || cur_.xs != 0)) send_pose({0, 0, 0, 0});
   if (looked_) client_look(link_, 0, 0);  // the sitting looks: the head back to straight ahead
   looked_ = false;
-  if (player_.busy() && (player_.trick() == &trick_ || trick_playing())) player_.stop();
-  n_steps_ = 0;
+  if (move_playing() || trick_playing()) player_.stop();
   variant_ = Variant::None;
-  own_stance_ = false;
-  restance_ = false;
 }
 
 // ---- the tricks: every one the engine's, from the pose he holds and back to it -------------------
@@ -306,98 +290,238 @@ bool Alive::play_trick(double now) {
   tricks::total_ticks(*t, q6, &ticks);
   double end = now + ticks * kTickS;
   trick_at_ = every > 0 ? end + every * trick_rng_.uniform(0.5, 1.5) : 0;
-  next_at_ = end + (standing ? trick_rng_.uniform(kPauseMinS, kPauseMaxS)
+  next_at_ = end + (standing ? trick_rng_.uniform(kStandPauseMinS, kStandPauseMaxS)
                               : trick_rng_.uniform(kSitPauseMinS, kSitPauseMaxS));
-  if (standing) {  // the body pose back to level; STANCE again once the trick is done (in STAND)
-    n_steps_ = 0;
-    if (cur_.pitch != 0 || cur_.roll != 0 || cur_.dh != 0 || cur_.xs != 0) send_pose({0, 0, 0, 0});
-    restance_ = true;
-  }
   logf(log_.status(), LogLevel::Info, "alive: trick %s (%s, %u ticks at %u/64%s)", trick_name(k),
        standing ? "standing" : "sitting", (unsigned)ticks, (unsigned)q6, asked ? ", asked for" : "");
   return true;
 }
 
-void Alive::leave() {
-  bool stance = own_stance_;
-  stop();
-  if (stance) {  // the tree still thinks STAND: give it back, unless it latched something else since
-    const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
-    if (g != nullptr && g->payload[1] == KILO_POSTURE_STANCE) client_posture(link_, nullptr, "stand");
-  }
-}
+void Alive::leave() { stop(); }
 
-AliveMove Alive::pick(bool standing) {
-  // weights: shift, lean, height, dip, sway, follow, stretch, hips, tail, paw, shrug, flinch (the guard's only)
-  static const double kStand[] = {3, 3, 2, 2, 2, 2, 0.7, 0, 0, 0, 0, 0};
+AliveMove Alive::pick(bool standing, bool look) {
+  // weights: shift, lean, height, dip, sway, look, stretch, hips, tail, paw, shrug, flinch (the guard's only);
+  // standing, the look only where no tree holds the head
+  static const double kStandW[] = {3, 2.5, 2, 2, 2, 4, 0.7, 0, 2.5, 0, 0, 0};
   static const double kSitW[] = {3, 2.5, 0, 2, 2, 0, 1, 1.5, 3, 1.5, 1.5, 0};
-  const double* w = standing ? kStand : kSitW;
+  const double* w = standing ? kStandW : kSitW;
+  auto weight = [&](int i) { return i == (int)AliveMove::Look && standing && !look ? 0.0 : w[i]; };
   double total = 0;
   for (int i = 0; i < (int)AliveMove::kCount; i++)
-    if (i != (int)last_) total += w[i];
+    if (i != (int)last_) total += weight(i);
   double r = rng_.uniform(0, total);
   for (int i = 0; i < (int)AliveMove::kCount; i++) {
     if (i == (int)last_) continue;
-    if (r < w[i]) return (AliveMove)i;
-    r -= w[i];
+    if (r < weight(i)) return (AliveMove)i;
+    r -= weight(i);
   }
   return AliveMove::Shift;
 }
 
-int Alive::plan_stand_move(AliveMove m, double head_pan, BodyPose* out, int cap) {
-  plan_stand(m, head_pan);
-  int n = n_steps_ < cap ? n_steps_ : cap;
-  for (int i = 0; i < n; i++) out[i] = steps_[i].to;
-  n_steps_ = 0;
-  return n;
+// ---- standing: the body over STAND's feet ----------------------------------------------------------
+
+namespace {
+// STAND as the body holds it (spec [[postures]] stand), canonical order
+const int8_t kStand[KILO_JOINT_COUNT] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};
+// legs and tail (legacy slots 2, 8-15); the head (0, 1) too for a look
+constexpr uint16_t kStandMask = (1u << 2) | 0xFF00u;
+
+double leg_sigma(int leg) { return planner::kFront[leg] ? 1.0 : -1.0; }
+int floor_i(double v) {
+  int i = (int)v;
+  return (double)i > v ? i - 1 : i;
 }
 
-void Alive::plan_stand(AliveMove m, double head_pan) {
+// The foot of a leg at whole-degree joint angles (the frames' resolution), body frame (x, z down).
+void foot_at(const planner::BodyModel& m, int leg, int sh, int kn, double* x, double* z) {
+  planner::real fx, fz;
+  m.fk(planner::radians((planner::real)-sh), planner::radians((planner::real)(leg_sigma(leg) * 90 - kn)), &fx, &fz);
+  *x = (double)fx;
+  *z = (double)fz;
+}
+}  // namespace
+
+bool stand_legs(const planner::BodyModel& m, const BodyPose& p, double ang[KILO_JOINT_COUNT]) {
+  planner::real xs[planner::kLegs], zs[planner::kLegs], h = 0;
+  for (int leg = 0; leg < planner::kLegs; leg++) {
+    double x, z;
+    foot_at(m, leg, kStand[3 + leg], kStand[7 + leg], &x, &z);
+    xs[leg] = (planner::real)(x - p.xs);  // the body forward by xs over the feet
+    h += (planner::real)z / planner::kLegs;
+  }
+  planner::leg_lengths(m, xs, h + (planner::real)p.dh, (planner::real)p.pitch, (planner::real)p.roll, zs);
+  bool ok = true;
+  struct Cand {
+    int s, k;
+    double ex, ez;
+  } cand[planner::kLegs][4];
+  for (int leg = 0; leg < planner::kLegs; leg++) {
+    if (!m.reachable(xs[leg], zs[leg])) ok = false;
+    planner::real t1, t2;
+    m.ik(leg, xs[leg], zs[leg], &t1, &t2);
+    double sh = -(double)planner::degrees(t1), kn = -((double)planner::degrees(t2) - leg_sigma(leg) * 90);
+    // the whole degrees (a frame's) about it: each leg's four nearest
+    for (int a = 0; a < 2; a++)
+      for (int b = 0; b < 2; b++) {
+        Cand& c = cand[leg][a * 2 + b];
+        c.s = floor_i(sh) + a;
+        c.k = floor_i(kn) + b;
+        double x, z;
+        foot_at(m, leg, c.s, c.k, &x, &z);
+        c.ex = x - (double)xs[leg];
+        c.ez = z - (double)zs[leg];
+      }
+  }
+  // the four legs' choice that keeps the feet on one plane (the errors' twist across the four: a common
+  // shift or tilt of the plane is the body a hair elsewhere, a twist lifts a foot) and each foot near its place
+  double best = 1e18;
+  int pick[planner::kLegs] = {0, 0, 0, 0};
+  for (int n = 0; n < 256; n++) {
+    int c[planner::kLegs] = {n & 3, (n >> 2) & 3, (n >> 4) & 3, (n >> 6) & 3};
+    double tz = cand[0][c[0]].ez - cand[1][c[1]].ez + cand[2][c[2]].ez - cand[3][c[3]].ez;
+    double tx = cand[0][c[0]].ex - cand[1][c[1]].ex + cand[2][c[2]].ex - cand[3][c[3]].ex;
+    double e = tz * tz + tx * tx;
+    for (int leg = 0; leg < planner::kLegs; leg++)
+      e += 0.25 * (cand[leg][c[leg]].ex * cand[leg][c[leg]].ex + cand[leg][c[leg]].ez * cand[leg][c[leg]].ez);
+    if (e < best) {
+      best = e;
+      for (int leg = 0; leg < planner::kLegs; leg++) pick[leg] = c[leg];
+    }
+  }
+  for (int leg = 0; leg < planner::kLegs; leg++) {
+    ang[3 + leg] = cand[leg][pick[leg]].s;
+    ang[7 + leg] = cand[leg][pick[leg]].k;
+  }
+  ang[0] = kStand[0];
+  ang[1] = kStand[1];
+  ang[2] = kStand[2];
+  return ok;
+}
+
+// A standing pose the layer may take: the feet in reach, the centre of mass kStandMarginMm inside the four
+// feet, no leg servo past what a light move asks of the battery (the model's rest and its loads).
+bool Alive::stand_fits(const BodyPose& p) const {
+  double a[KILO_JOINT_COUNT];
+  if (!stand_legs(model_, p, a)) return false;
+  planner::real xs[planner::kLegs], zs[planner::kLegs];
+  engine::Joints j;
+  for (int k = 0; k < (int)KILO_JOINT_COUNT; k++) j.a[k] = (planner::real)a[k];
+  for (int leg = 0; leg < planner::kLegs; leg++) {
+    double x, z;
+    foot_at(model_, leg, (int)a[3 + leg], (int)a[7 + leg], &x, &z);
+    xs[leg] = (planner::real)x;
+    zs[leg] = (planner::real)z;
+  }
+  if ((double)planner::stability(model_, xs, zs, 0xF, (planner::real)p.pitch, (planner::real)p.roll) < kStandMarginMm)
+    return false;
+  engine::Rest r = engine::rest(model_, engine::Servos::Reseated, j);
+  if ((r.contacts & engine::kFeet) != engine::kFeet && engine::support_margin(model_, engine::Servos::Reseated, j, r) <
+                                                          (planner::real)kStandMarginMm)
+    return false;
+  return (double)engine::worst_load(model_, engine::Servos::Reseated, j, r).kgcm <= KILO_BATTERY_MOVE_LIGHT_KGCM;
+}
+
+// A standing move: up to three keyframes off STAND, then STAND again. look: the head's looks may be drawn
+// (the Standing mode: no tree holds the head). The poses drawn are scaled down until they fit.
+void Alive::plan_stand(AliveMove m, bool look) {
   double side = rng_.random() < 0.5 ? -1 : 1;
-  double dur = rng_.uniform(1.5, 3.0), hold = rng_.uniform(0.8, 2.5);
-  n_steps_ = 0;
+  double dur = rng_.uniform(1.2, 2.2), hold = rng_.uniform(0.8, 2.0);
+  struct F {
+    BodyPose p;
+    double pan, tilt, tail, dur, hold;
+    bool head;
+  };
+  F f[kMaxSteps];
+  int n = 0;
+  if (m == AliveMove::Look && !look) m = AliveMove::Shift;  // the tree has the head
   auto add = [&](BodyPose p, double d, double h) {
-    if (n_steps_ < kMaxSteps) steps_[n_steps_++] = {p, d, h};
+    if (n < kMaxSteps - 1) f[n++] = {p, 0, 0, 0, d, h, false};
   };
   switch (m) {
-    case AliveMove::Shift:
+    case AliveMove::Shift:  // the weight onto one side's feet
       add({0, side * rng_.uniform(1.5, 3.0), 0, 0}, dur, hold);
       break;
-    case AliveMove::Lean:
+    case AliveMove::Lean:  // forward or back over the feet
       add({side * rng_.uniform(0.8, 2.0), 0, 0, side * rng_.uniform(3, 6)}, dur, hold);
       break;
-    case AliveMove::Height:
+    case AliveMove::Height:  // a crouch, or up a little
       add({0, 0, side < 0 ? -rng_.uniform(3, 7) : rng_.uniform(1, 2.5), 0}, dur, hold);
       break;
-    case AliveMove::Dip:
+    case AliveMove::Dip:  // a shoulder dipping
       add({rng_.uniform(1.5, 3.0), side * rng_.uniform(1.5, 2.5), -rng_.uniform(0, 2), 0}, dur, hold);
       break;
     case AliveMove::Sway: {
       double a = rng_.uniform(1.5, 2.5);
-      add({0, side * a, 0, 0}, rng_.uniform(2.0, 3.0), 0.3);
-      add({0, -side * a, 0, 0}, rng_.uniform(3.0, 4.0), 0.3);
+      add({0, side * a, 0, 0}, rng_.uniform(1.5, 2.5), 0.3);
+      add({0, -side * a, 0, 0}, rng_.uniform(2.5, 3.5), 0.3);
       break;
     }
-    case AliveMove::Follow: {  // lean toward where the head looks (pan + = left, assumed: roll right side up)
-      double s = head_pan == 0 ? side : sgn(head_pan);
-      add({0, s * d_clamp(1.0 + (head_pan < 0 ? -head_pan : head_pan) / 25.0, 1.0, 2.5), 0, rng_.uniform(1, 3)}, dur,
-          hold);
-      break;
-    }
-    case AliveMove::Stretch:
-      add({rng_.uniform(4.0, 5.5), 0, -rng_.uniform(3, 5), -rng_.uniform(3, 5)}, rng_.uniform(2.5, 3.5),
+    case AliveMove::Stretch:  // nose down, lower, held
+      add({rng_.uniform(3.0, 4.5), 0, -rng_.uniform(3, 5), -rng_.uniform(3, 5)}, rng_.uniform(2.0, 3.0),
           rng_.uniform(1.5, 2.5));
       break;
+    case AliveMove::Tail: {  // a swish: one way, the other, a little back
+      double a = rng_.uniform(15, 30);
+      add({0, 0, 0, 0}, rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3));
+      f[n - 1].tail = side * a;
+      add({0, 0, 0, 0}, rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3));
+      f[n - 1].tail = -side * a;
+      add({0, 0, 0, 0}, rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3));
+      f[n - 1].tail = side * a * 0.6;
+      break;
+    }
+    case AliveMove::Look: {  // the head turned and tilted, held; now and then the other way too
+      add({0, 0, 0, 0}, rng_.uniform(0.8, 1.4), rng_.uniform(1.0, 2.5));
+      f[n - 1].head = true;
+      f[n - 1].pan = side * rng_.uniform(10, kLookPanDeg);
+      f[n - 1].tilt = rng_.uniform(kLookTiltLoDeg, kLookTiltHiDeg);
+      if (rng_.random() < 0.4) {
+        add({0, 0, 0, 0}, rng_.uniform(1.2, 2.0), rng_.uniform(1.0, 2.0));
+        f[n - 1].head = true;
+        f[n - 1].pan = -side * rng_.uniform(10, kLookPanDeg);
+        f[n - 1].tilt = rng_.uniform(kLookTiltLoDeg, kLookTiltHiDeg);
+      }
+      break;
+    }
     default:
       add({0, side * 2.0, 0, 0}, dur, hold);
       break;
   }
-  add({0, 0, 0, 0}, rng_.uniform(1.5, 3.0), 0);  // back to level
-  for (int i = 0; i < n_steps_; i++)  // never outside the margin: scale the pose down until it fits
-    for (int k = 0; k < 4 && stance_margin_mm(model_, steps_[i].to) < kMinMarginMm; k++) {
-      BodyPose& p = steps_[i].to;
-      p = {p.pitch / 2, p.roll / 2, p.dh / 2, p.xs / 2};
-    }
+  stand_pose_ = {0, 0, 0, 0};
+  bool head = false;
+  for (int i = 0; i < n; i++) {
+    BodyPose& p = f[i].p;
+    for (int k = 0; k < 4 && !stand_fits(p); k++) p = {p.pitch / 2, p.roll / 2, p.dh / 2, p.xs / 2};
+    if (!stand_fits(p)) p = {0, 0, 0, 0};
+    if (d_fabs(p.pitch) + d_fabs(p.roll) + d_fabs(p.dh) + d_fabs(p.xs) >
+        d_fabs(stand_pose_.pitch) + d_fabs(stand_pose_.roll) + d_fabs(stand_pose_.dh) + d_fabs(stand_pose_.xs))
+      stand_pose_ = p;
+    head = head || f[i].head;
+  }
+  f[n++] = {{0, 0, 0, 0}, 0, 0, 0, rng_.uniform(1.2, 2.2), 0, head};  // back to STAND
+  for (int i = 0; i < n; i++) {
+    tricks::Keyframe& kf = stand_frames_[i];
+    mem_zero(&kf, sizeof kf);
+    kf.dur = (uint8_t)d_clamp(f[i].dur * kTicksPerS, 1, 255);
+    kf.hold = (uint8_t)d_clamp(f[i].hold * kTicksPerS, 0, 255);
+    kf.flags = tricks::kCosine;
+    double a[KILO_JOINT_COUNT];
+    stand_legs(model_, f[i].p, a);
+    for (int k = 3; k < (int)KILO_JOINT_COUNT; k++) kf.ang[k] = (int8_t)d_iround(a[k]);
+    kf.ang[0] = head ? (int8_t)d_iround(kStand[0] + f[i].pan) : tricks::kAngleUnchanged;
+    kf.ang[1] = head ? (int8_t)d_iround(kStand[1] + f[i].tilt) : tricks::kAngleUnchanged;
+    kf.ang[2] = (int8_t)d_iround(kStand[2] + f[i].tail);
+  }
+  stand_.n_frames = (uint8_t)n;
+  stand_.loop_start = 0;
+  stand_.loop_end = (uint8_t)(n - 1);
+  stand_.repeats = 1;
+  stand_.joint_mask = head ? (uint16_t)(kStandMask | 0x3u) : kStandMask;
+  stand_.flags = 0;
+  stand_.end_posture = KILO_POSTURE_STAND;
+  stand_.exp_roll = 0;
+  stand_.exp_pitch = 0;
+  stand_.stop_ticks = 0;
 }
 
 // The sitting moves (2026-11-19, the owner: "he doesn't move nearly enough in the sitting
@@ -518,133 +642,101 @@ void Alive::sit_look(double now) {
   }
 }
 
-void Alive::stand_step(double now) {
-  if (n_steps_ == 0) return;
-  const Step& s = steps_[step_];
-  double t = now - step_at_;
-  BodyPose p = s.to;
-  if (t < s.dur) {
-    double u = (1 - d_cos(3.14159265358979 * t / s.dur)) / 2;
-    p.pitch = from_.pitch + (s.to.pitch - from_.pitch) * u;
-    p.roll = from_.roll + (s.to.roll - from_.roll) * u;
-    p.dh = from_.dh + (s.to.dh - from_.dh) * u;
-    p.xs = from_.xs + (s.to.xs - from_.xs) * u;
-  } else if (t >= s.dur + s.hold) {
-    from_ = s.to;
-    step_at_ = now;
-    if (++step_ >= n_steps_) {
-      n_steps_ = 0;
-      next_at_ = now + rng_.uniform(kPauseMinS, kPauseMaxS);
-    }
+// A small move's trick to the player; the next after it and a pause.
+bool Alive::play_move(const tricks::Trick& t, AliveMove m, double now, bool standing) {
+  const char* why = nullptr;
+  const char* problem = tricks::trick_problem(t);
+  play_ = problem == nullptr ? player_.start(t, false, tricks::kSpeedUnity, &why) : 0;
+  uint32_t ticks = 0;
+  tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
+  double pause = standing ? rng_.uniform(kStandPauseMinS, kStandPauseMaxS)
+                 : rng_.random() < kSitRestChance ? rng_.uniform(kSitRestMinS, kSitRestMaxS)
+                                                  : rng_.uniform(kSitPauseMinS, kSitPauseMaxS);
+  next_at_ = now + ticks * kTickS + pause;
+  last_ = m;
+  if (play_ == 0) {
+    sit_failures_++;
+    logf(log_, LogLevel::Warn, "alive: %s (%s) not played: %s", alive_move_name(m), standing ? "standing" : "sitting",
+         problem != nullptr ? problem : why != nullptr ? why : "?");
+    return false;
   }
-  if (n_steps_ != 0 && t < s.dur && now - sent_at_ < kSendEveryS) return;
-  sent_at_ = now;
-  send_pose(p);
+  moves_++;
+  counts_[(int)m]++;
+  if (standing)
+    logf(log_.status(), LogLevel::Info,
+         "alive: %s (standing, %u frames, %u ticks; the body pitch %d roll %d lower %d forward %d, tenths)",
+         alive_move_name(m), (unsigned)t.n_frames, (unsigned)ticks, d_iround(stand_pose_.pitch * 10),
+         d_iround(stand_pose_.roll * 10), d_iround(-stand_pose_.dh * 10), d_iround(stand_pose_.xs * 10));
+  else
+    logf(log_.status(), LogLevel::Info, "alive: %s (sitting, %u frames, %u ticks)", alive_move_name(m),
+         (unsigned)t.n_frames, (unsigned)ticks);
+  return true;
 }
 
-void Alive::poll(double now, bool running, bool moving, bool calm, double head_pan) {
+void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, uint8_t where) {
+  (void)head_pan;
   // the engine's stretch: the one asked for made a slice a pass; else the personality's made ahead of time
   if (stretch_.state() == engine::PlanState::Planning) stretch_.plan(model_, engine::slice_left());
   else if (has_stretch_) stretch_.warm(model_, stretch_goal(true), engine::slice_left());
   // the original's tricks: the one drawn made a slice a pass; else every one screened by the model, ahead
   if (skills_.state() == engine::PlanState::Planning) skills_.plan(model_, engine::slice_left());
   else skills_.screen_all(model_, engine::slice_left());
-  if (!running) {  // the runner stopped (or a laptop client holds the body): the tricks' timer starts again with it
+  if (mode != mode_) {  // another mode: what plays of ours stops, the layer starts again
     if (variant_ != Variant::None) leave();
+    mode_ = mode;
+  }
+  if (mode == Mode::Off) {  // the runner stopped (or a laptop client holds the body), nor idle standing
     drop_asked("the random mode stopped");
     trick_at_ = 0;
     making_k_ = -1;
     return;
+  }
+  bool random = mode == Mode::Random;
+  if (!random) {
+    drop_asked("the random mode stopped");
+    calm = true;
   }
   if (pending_ && now - pending_at_ > kTrickWaitS && (variant_ == Variant::None || !calm || moving)) {
     char why[48];
     format(why, sizeof why, "not sitting or standing in %d s", (int)kTrickWaitS);
     drop_asked(why);
   }
-  if (moving || !calm) {  // a posture move under way, or the tree naps, greets, startles: wait
+  if (moving || !calm) {  // a posture move or a walk under way, or the tree naps, greets, startles: wait
     if (variant_ != Variant::None) leave();
     return;
   }
   Variant v = wanted();
+  if (!random && v == Variant::Sit) v = Variant::None;  // idle: standing only
   if (v != variant_) {
     if (variant_ != Variant::None) leave();
     if (v == Variant::None) return;
     enter(v, now);
   }
   const BodyState& b = link_.state();
-  bool idle = b.has_telemetry && (b.telemetry.mode == KILO_MODE_IDLE || b.telemetry.mode == KILO_MODE_STREAM);
+  bool idle = b.has_telemetry && b.telemetry.mode == KILO_MODE_IDLE;
   if (variant_ == Variant::Stand) {
-    if (restance_ && !trick_playing()) {  // the trick is over: STANCE again (it ended in STAND)
-      restance_ = false;
-      const tricks::PlayResult& r = player_.result();
-      bool done = r.play == lib_play_ && r.state == tricks::PlayState::Done && r.reason == tricks::kDone;
-      own_stance_ = done && client_posture(link_, nullptr, "stance");
-      if (!own_stance_) {
-        logf(log_, LogLevel::Info, "alive: standing left (the trick ended %s)",
-             done ? "but STANCE was refused" : tricks::done_reason_name(r.reason));
-        leave();
-        return;
-      }
-      next_at_ = now + kSettleS + trick_rng_.uniform(kPauseMinS, kPauseMaxS);
-      if (trick_at_ > 0 && trick_at_ < next_at_) trick_at_ = next_at_;
+    if (player_.busy() || !idle) return;
+    if (!ready(where, KILO_POSTURE_STAND)) return;
+    if (random && ((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) &&
+        play_trick(now))
       return;
-    }
-    if (pending_ && n_steps_ > 0) {  // asked for: the pose move is dropped (levelled) for it
-      n_steps_ = 0;
-      send_pose({0, 0, 0, 0});
-    }
-    if (n_steps_ > 0) {
-      stand_step(now);
-      return;
-    }
-    if (!idle || b.telemetry.mode != KILO_MODE_IDLE || player_.busy()) return;
-    if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
     if (making_k_ >= 0) return;  // the stretch is being made: nothing else meanwhile
     if (now < next_at_) return;
-    double pan_jump = head_pan - last_pan_;
-    last_pan_ = head_pan;
-    AliveMove m = (pan_jump > 10 || pan_jump < -10) && last_ != AliveMove::Follow ? AliveMove::Follow : pick(true);
-    plan_stand(m, head_pan);
-    step_ = 0;
-    step_at_ = now;
-    from_ = cur_;
-    last_ = m;
-    moves_++;
-    counts_[(int)m]++;
-    char line[96];
-    format(line, sizeof line, "alive: %s (standing; pitch %d roll %d dh %d xs %d, tenths)", alive_move_name(m),
-           d_iround(steps_[0].to.pitch * 10), d_iround(steps_[0].to.roll * 10), d_iround(steps_[0].to.dh * 10),
-           d_iround(steps_[0].to.xs * 10));
-    logf(log_.status(), LogLevel::Info, "%s", line);
+    AliveMove m = pick(true, !random);
+    plan_stand(m, !random);
+    play_move(stand_, m, now, true);
     return;
   }
   // sitting: a move is a trick; the next waits for it and the pause; the head looks around meanwhile
   if (b.has_telemetry && (b.telemetry.mode == KILO_MODE_IDLE || b.telemetry.mode == KILO_MODE_STREAM)) sit_look(now);
-  if (player_.busy() || !b.has_telemetry || b.telemetry.mode != KILO_MODE_IDLE) return;
+  if (player_.busy() || !idle) return;
+  if (!ready(where, KILO_POSTURE_SIT)) return;
   if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
   if (making_k_ >= 0) return;  // the stretch is being made: nothing else meanwhile
   if (now < next_at_) return;
-  AliveMove m = pick(false);
+  AliveMove m = pick(false, false);
   plan_sit(m);
-  const char* why = nullptr;
-  const char* problem = tricks::trick_problem(trick_);
-  play_ = problem == nullptr ? player_.start(trick_, false, tricks::kSpeedUnity, &why) : 0;
-  uint32_t ticks = 0;
-  tricks::total_ticks(trick_, tricks::kSpeedUnity, &ticks);
-  double pause = rng_.random() < kSitRestChance ? rng_.uniform(kSitRestMinS, kSitRestMaxS)
-                                                : rng_.uniform(kSitPauseMinS, kSitPauseMaxS);
-  next_at_ = now + ticks * kTickS + pause;
-  last_ = m;
-  if (play_ == 0) {
-    sit_failures_++;
-    logf(log_, LogLevel::Warn, "alive: %s (sitting) not played: %s", alive_move_name(m),
-         problem != nullptr ? problem : why != nullptr ? why : "?");
-    return;
-  }
-  moves_++;
-  counts_[(int)m]++;
-  logf(log_.status(), LogLevel::Info, "alive: %s (sitting, %u frames, %u ticks)", alive_move_name(m),
-       (unsigned)trick_.n_frames, (unsigned)ticks);
+  play_move(trick_, m, now, false);
 }
 
 void Alive::metrics_line(char* out, uint32_t n) const {

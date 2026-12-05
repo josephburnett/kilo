@@ -275,6 +275,7 @@ class Mind final : public LinkListener,
     void stop() override;
     bool yields(const remote::Key& key) override;
     bool trick(const char** what) override;
+    bool small_move() override { return m_.alive_.move_playing(); }
 
    private:
     Mind& m_;
@@ -289,6 +290,11 @@ class Mind final : public LinkListener,
       intent::State g = str_eq(name, "stand") ? intent::State::Standing : str_eq(name, "rest") ? intent::State::Resting
                         : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
       return g != intent::State::Unknown && m_.intent_.active() && m_.intent_.goal() == g;
+    }
+    uint8_t where() override {
+      intent::State s = m_.estimator_.state();
+      return s == intent::State::Standing ? (uint8_t)KILO_POSTURE_STAND : s == intent::State::Sitting ? (uint8_t)KILO_POSTURE_SIT
+             : s == intent::State::Resting ? (uint8_t)KILO_POSTURE_REST : (uint8_t)0;
     }
 
    private:
@@ -422,6 +428,10 @@ class Mind final : public LinkListener,
   static constexpr uint8_t kAutoRightConfidence = 80;     // the state estimate this sure of where he lies
   void righting_step();
   uint64_t lie_still_since_ = 0;    // the strict stillness began (0: not lying still)
+  // the alive layer's Standing mode (idle_standing()): nothing asked of him since (0: not yet looked), and
+  // the keys pressed then
+  uint64_t idle_since_us_ = 0;
+  uint32_t idle_keys_ = 0;
   int16_t lie_pitch_ = 0, lie_roll_ = 0;  // ... the attitude then
   uint32_t lie_tel_ = 0;            // the TELEMETRY count it last looked at
   bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped)
@@ -443,7 +453,8 @@ class Mind final : public LinkListener,
   // The battery at rest in percent (what the behaviour runner and the eyes judge by); false if none.
   bool rested_pct(double* pct) const;
  private:
-  bool trick_playing() const;     // a trick other than the alive layer's sitting moves
+  bool trick_playing() const;     // a trick other than the alive layer's small moves
+  bool idle_standing();           // the alive layer's Standing mode may run (behaviour/alive.h)
   record::Recorder recorder_;
   record::Metrics metrics_;
   record::Saver* saver_ = nullptr;

@@ -247,7 +247,6 @@ void Mind::poll() {
     if (intent_.be(deferred_.goal, deferred_.balance, deferred_who_, nullptr, (planner::real)deferred_.tempo))
       host_intent_ = str_eq(deferred_who_, "laptop");
   }
-  intent_.keep_stance(alive_.standing());
   intent_.poll();
   lap("the intent (a posture move worked out)");
   intent_.warm();
@@ -265,14 +264,24 @@ void Mind::poll() {
     const behaviour::Choice* c = runner_.record().choice;
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
     calm = alive_wake(calm);
-    alive_.poll((double)clock_.now_us() / 1e6, behaviour_active() && !host_controls(), intent_.active(), calm,
-                head_held(2));
+    behaviour::Alive::Mode mode = behaviour_active() && !host_controls() ? behaviour::Alive::Mode::Random
+                                  : idle_standing()                     ? behaviour::Alive::Mode::Standing
+                                                                        : behaviour::Alive::Mode::Off;
+    intent::State st = estimator_.state();
+    uint8_t where = st == intent::State::Standing ? (uint8_t)KILO_POSTURE_STAND
+                    : st == intent::State::Sitting ? (uint8_t)KILO_POSTURE_SIT : (uint8_t)0;
+    alive_.poll((double)clock_.now_us() / 1e6, mode, intent_.active() || walker_.active(), calm, head_held(2), where);
   }
   lap("the alive layer (a trick made)");
   battery_step();
   head_for_walk();
   posture_moves();
   righting_step();
+  // something close while a standing move of the alive layer plays: the move gives way first (back to
+  // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops)
+  if (player_.busy() && player_.trick() == &alive_.stand_trick() && guard_.zone() != guard::Zone::Green &&
+      !player_.stopping())
+    alive_.stop();
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);
@@ -368,7 +377,27 @@ void Mind::battery_step() {
 // ---- Kilo's sounds (docs/sound.md) ----------------------------------------------------------
 
 bool Mind::trick_playing() const {
-  return player_.busy() && player_.trick() != &alive_.sit_trick();
+  return player_.busy() && !alive_.move_playing();
+}
+
+// The alive layer's Standing mode (behaviour/alive.h): the runner off, nothing asked of him for
+// behaviour::kIdleStandS (no key, no walk, no posture move, no trick but the layer's own moves, the remote
+// idle, the guard only watching), no laptop holding the body, not frozen, not measuring, awake. Whether he
+// is standing is the layer's (the posture latched) and the state estimate's.
+bool Mind::idle_standing() {
+  uint64_t now = clock_.now_us();
+  uint32_t keys = metrics_.keys + metrics_.key_repeats;
+  const BodyState& b = link_.state();
+  bool powered = b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0 &&
+                 b.telemetry.mode != KILO_MODE_LIMP;
+  bool busy = keys != idle_keys_ || !powered || remote_.busy() || remote_.frozen() || walker_.active() || intent_.active() ||
+              measure_.active() || host_controls() || guard_.action() != guard::Action::Watch ||
+              sleep_.state() != power::State::Awake || (player_.busy() && !alive_.move_playing()) ||
+              guard_.zone() != guard::Zone::Green ||
+              behaviour_active();
+  idle_keys_ = keys;
+  if (busy || idle_since_us_ == 0) idle_since_us_ = now;
+  return now - idle_since_us_ >= (uint64_t)(behaviour::kIdleStandS * 1e6);
 }
 
 uint8_t Mind::say(const char* name, const char* why, bool always) {
@@ -613,7 +642,9 @@ void Mind::righting_step() {
                      : now - lie_still_since_ < kAutoRightStillUs ? "lying still, not long enough yet"
                                                                   : nullptr;
   if (held != nullptr) {
-    bool quiet = held == lie_held_ || str_starts(held, "lying still");
+    // (the spell's own get-up under way is not "over": boot 26 logged that line as each get-up began)
+    bool quiet = held == lie_held_ || str_starts(held, "lying still") || (lie_spent_ && intent_.active());
+    if (quiet && lie_spent_ && intent_.active()) return;  // said once it has ended, if he is still down
     if (!quiet) logf(log_, LogLevel::Info, "righting: he is %s, not by himself yet: %s", intent::state_name(e.state), held);
     lie_held_ = held;
     return;
@@ -641,7 +672,9 @@ bool Mind::posture(const char* name, int8_t balance, const char* who, double tem
   if (goal != intent::State::Unknown) {
     if (str_eq(name, "balance") && balance < 0) balance = 1;
     // a trick playing (not an intent's move): the posture waits for its end, as a SET_POSTURE goal always
-    // has (the player holds it back), then goes the same way (deferred_posture_, poll())
+    // has (the player holds it back), then goes the same way (deferred_posture_, poll()); one of the alive
+    // layer's small moves is stopped for it at once (back to its posture over a few ticks)
+    if (alive_.move_playing()) alive_.stop();
     if (player_.busy() && !intent_.active()) {
       deferred_ = {true, goal, balance, tempo};
       format(deferred_who_, sizeof deferred_who_, "%s", who != nullptr ? who : "");
@@ -1033,7 +1066,10 @@ guard::Still Mind::still() {
   if (walker_.active()) return guard::Still::None;
   const BodyState& b = link_.state();
   if (!b.has_telemetry) return guard::Still::None;
-  if (player_.busy()) return player_.trick() == &alive_.sit_trick() ? guard::Still::Sitting : guard::Still::None;
+  if (player_.busy())  // the alive layer's small moves: he sits or stands still all the same
+    return player_.trick() == &alive_.sit_trick()                             ? guard::Still::Sitting
+           : player_.trick() == &alive_.stand_trick() && !player_.stopping() ? guard::Still::Standing
+                                                                              : guard::Still::None;
   if (b.telemetry.mode != KILO_MODE_IDLE) return guard::Still::None;
   const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
   uint8_t posture = 0xFF;

@@ -35,7 +35,7 @@ he is already about 28 degrees nose up; the lean counts from there.
 
 | Key | The trick | Name for the laptop | Starts from (by itself) | Worst lean (model) |
 |---|---|---|---|---|
-| A3 | waves hello | `hi` | sitting | 29 (he sits, waves, stands up) |
+| A3 | waves hello | `hi` | sitting | 29 (he sits and waves; up again by the engine's way, since boot 26) |
 | B3 | table (stands still, flat) | `table` | standing | 0 |
 | C3 | shakes a paw | `handshake` | sitting | 5 |
 | A2 | scratches with a hind leg | `scratch` | standing | 28 |
@@ -160,7 +160,7 @@ laptop's `make -C kernel/host check` prints this table, test_skills):
 
 | Key | Trick | Rows before | Rows now | Whole before | Whole now |
 |---|---|---|---|---|---|
-| A3 | `hi` | 1.98 | 3.88 | 2.88 | 4.78 |
+| A3 | `hi` | 1.98 | 3.50 | 2.88 | 4.46 |
 | B3 | `table` | 2.16 | 4.54 | 3.12 | 5.50 |
 | C3 | `handshake` | 1.36 | 2.62 | 1.96 | 3.22 |
 | A2 | `scratch` | 1.44 | 2.84 | 2.04 | 3.44 |
@@ -183,6 +183,8 @@ laptop's `make -C kernel/host check` prints this table, test_skills):
 | laptop | `play_dead` | 4.08 | 8.24 | 5.00 | 9.16 |
 | laptop | `push_up` | 4.32 | 8.54 | 5.38 | 9.60 |
 
+hi is shorter since 2026-12-05: its last row (the original's own stand-up) is left out for the
+engine's way back (below, "Boot 26: hi tipped him over").
 More than twice as long (dig, wave head, kick, boxing): rows the board's
 slew had cut. `butt_up` is a pose held 2 s, not the original's timing.
 If they now feel too slow, the one number to change is
@@ -212,16 +214,115 @@ legs giving). That is what the next measurement should fix.
 
 ## Stopping a trick that goes wrong
 
-There is no "off the predicted path" stop yet: a trick plays to its end
-whatever the reading, so that every run gives its data. Two guards are on:
-the roll (each trick stops, back to its posture, when he rolls 15 degrees
-more than the model's most for it) and the body's fall reflex. The place a
-path watch plugs in (the pee's work, when it lands) is one function,
-`Skills::watch()` in `kernel/mind/engine/skill.h`.
+Every trick is watched against the model (docs/movement-engine.md, "Every
+move is watched"): off the model past three quarters of the band for 0.2 s,
+it holds (ADAPT) until he settles; past the band, OFF BALANCE, it stops.
+The same key again, B6, C7 or a walk key stop it too.
+
+How it stops (since 2026-12-05): while one of the original's rows plays, a
+stop goes on from the trick's last row (where the planned way back starts),
+then the planned way back, when the model says the straight move from where
+he is to that last row keeps more margin than the straight line from there
+to his posture; otherwise the straight line to his posture, as before. For
+hi that is: the raised paw is put down first (22.9 mm inside what carries
+him, on the model), then the engine's way up (12.5 mm). The log says
+`trick hi: landing: from r3 the planned way down, from r8`. The way in and
+the way back themselves are the engine's posture moves, and a stop in them
+goes on along them or straight back.
+
+## Boot 26: hi tipped him over (2026-12-05)
+
+What the recordings show (`~/kilo-logs/rec-card-b26.krec`, the card log):
+
+- hi ran twice, at 67.8 s and 130.8 s of the boot. Both times he went
+  over onto his **left** side (TELEMETRY roll positive, right side up),
+  both times on the way from the three-legged sit up to standing, and the
+  automatic righting got him up both times (docs/righting-results.md).
+- **The wave itself held.** With the left front paw up he leaned 2.6 to
+  3.6 degrees onto his right; the model said 8.4 to 9.9. He sat steady
+  (nose up 26.3 to 26.6, the model 26.1 to 26.6): the difference is in the
+  roll only, about 6.5 degrees, steady, and the watch saw it (ADAPT four
+  times: "off the model 6.1 to 7.0 deg").
+- **Second run**: the trick's own last row (r9: both hind legs straighten
+  from the sit, the left front paw still off the floor) took him from nose
+  up 23 to 12 in 0.2 s while he rolled from -2.7 to +13, then +31 at 4.53 s
+  (OFF BALANCE), and he kept rolling at up to 420 degrees a second onto his
+  back (ON_BACK at 141.2 s).
+- **First run**: he had been sat down by the rear-up just before; the key
+  made hi from standing anyway (the remote's last posture key). OFF BALANCE
+  came at 2.33 s while the paw was up (roll +2.0 against the model's -9.3:
+  he was drifting left during the ADAPT hold), and the stop then went the
+  straight line from the raised paw to standing over 40 ticks: he rolled
+  from +3 to +42 on it and lay on his left side.
+
+Why (the model, inference from it): r9's straight move passes his centre of
+mass across the edge of the three feet carrying him (the right front and the
+two hind feet) with **0.1 mm** to spare on the model (3.9 mm counting a
+foot within 3 mm of the floor as carrying), the hind legs straightening at
+the board's top speed. On Kilo he sat 6.5 degrees further onto his left
+than the model: at the centre of mass's height (75 mm) that is about 9 mm,
+so in reality the centre of mass went some 9 mm past that edge with the
+hind legs pushing: a fall, not a rock onto the left front foot. The stop's
+straight line from the raised paw to standing kept 3.3 mm on the model:
+the same edge, the same way. The ADAPT hold froze him in the wave pose
+while he drifted left (first run); it did not cause the fall, the way out
+did.
+
+Why the check did not catch it: the original's tricks are refused only by
+their own screen (`Skills::judge`), which looks at where he ends up (on his
+side, back or nose, a topple dropping a point more than 15 mm) and never
+at how close the centre of mass passes an edge on the way; its least margin
+(0.1 mm) was computed and not used. The predictor's corners (the centre of
+mass 3 mm off each way) are not applied to these tricks at all (they rock
+onto another foot on purpose: scratch, kick and come here pass within a
+millimetre of an edge and played fine on boot 26). And a stop went the
+straight line, never checked.
+
+What changed (for every trick, not only hi; `kernel/mind/engine/skill.h`):
+
+- **The way back is the engine's where the original's loses the margin.**
+  Where the straight move into the trick's last row keeps less than a
+  posture move keeps (7.5 mm, `kPostureMarginMm`), and the row is a way
+  back to a posture (nearer standing or sitting than the row before), and
+  the engine's way back from the row before keeps that margin, the row is
+  left out and the engine's way taken. Such a row is in hi (from standing
+  and from sitting), in scratch and dig made from sitting (their last row
+  stands him up before the way back down) and in the handstand (risky,
+  laptop only). hi's way up now goes from the paw
+  put down via sitting square (12.5 mm at the worst, three stages: the
+  right front shoulder back, then the rest, then up). He still sits, waves
+  three times and puts the paw down; only the stand-up is the engine's.
+  The log says it once (`skill hi: its row r9, the original's way back,
+  keeps 3.9 mm in the model (the posture margin 7.5): the engine's way back
+  from r8 keeps 12.5, played that way`).
+- **A stop lands where it keeps more margin** (above).
+- **A trick starts from where the state estimate has him**: sitting, hi is
+  made from sitting (and comes back to it), whatever the last posture key
+  was.
+- **The margins are said.** A trick whose way back keeps less than 7.5 mm
+  (only come here's straight line back to standing, 3.9 mm, which played
+  fine twice on boot 26) logs it when made; the screen keeps both numbers
+  (`Screen.back_margin`, `stop_margin`). It is not refused for it: the
+  measured runs say a way back of 4 mm works when the model is right about
+  the pose. hi's wave is where the model is wrong.
+- Making hi now takes about 40000 rest steps (about 0.8 s on the Pi before
+  it starts; the engine's way back is kept, so the second press is at once).
+
+What is still not known: why he sits 6.5 degrees less onto his right with
+the left paw up than the rigid model says. On a rigid three-legged stance
+the roll comes from the feet's places alone, so the model has one of them
+wrong there: the tucked left hind leg (knee at 6 degrees, nearly straight)
+standing lower than the model's, a leg giving under the load, or a haunch
+touching. scratch is not the same: it leans 2.4 degrees **more** onto its
+right than the model when it holds (-15 against -12.6); its -6.5 against
+-11.0 at 1.4 s is the measured lagging the prediction while the weight
+goes over (the model's topple onto the right front foot comes at the start
+of the move, the body's later). A photo from behind, square on, of hi's
+wave pose would tell which (a question for the owner).
 
 ## What is simulation only
 
-Everything on this page is from the laptop: the conversion (checked against
+Everything on this page but "Boot 26" is from the laptop: the conversion (checked against
 the sit, the stand and hi's wave), the model's predictions, and each trick
 played to its end through the mind against a scripted body that has no
 physics (`kernel/host/tests/test_skills.cpp`). None has run on Kilo. The
