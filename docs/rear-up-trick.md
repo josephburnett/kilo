@@ -9,6 +9,81 @@ bats the air once with his left paw, and comes down the way he went up, ending
 sitting. One key starts it: **A1** (column A, the bottom row). Any key brings
 him down.
 
+**The stand on the hind feet and the tail (2026-12-06): built, not on yet.**
+The owner after boot 27: "the rear up trick does well, but he sits on his
+haunches. He should try to stand up after that! Rotate his rear hips and
+knees to get as much height as possible, and move the tail in to support.
+The whole point is that he sees something he wants high up, gathers himself
+and reaches up and stretches out to bat at it!", and "that's the idea behind
+using the knees and hips. To spread out the load." The engine now plans it
+every time A1 is pressed (`engine/rear.h`, "The stand"), after the top on the
+haunches:
+
+- **tail_in**: on the haunches the tail swings in as far as its tip stays
+  25 mm off the floor (-90 by the model, from -100).
+- **gather**: the tail swings in straight back under him (servo 0) while the
+  hind legs fold a little; he leans forward onto his hind feet and the tail
+  tip, the haunches off the floor (the model: down to about 39 nose up).
+- **rise**: the hind hips and knees open to the stand, held 1 s; there he
+  looks left and right and bats the air with one paw and then the other.
+- **the way down**: back to the gather pose, onto the haunches (the tail out
+  aside again), tall, SIT.
+
+The stand is the highest the model allows: every hind shoulder and knee
+angle (5 degree steps) whose rest is on the hind feet and the tail tip
+alone, the centre of mass at least 8 mm inside, at most 57 nose up, every
+hind servo under what it holds (0.9 kg cm); the highest by the front paws
+(to 5 mm), and of those the one whose larger hind load (shoulder or knee) is
+the least, so the hip and the knee share the load as evenly as that height
+allows. What limits the height is the legs' length and the steepness (57 nose
+up, under the 60 the rear-up never passes): the loads at the top are well
+under what the servos hold. By the model:
+
+| | On the haunches (today) | On the hind feet and the tail |
+|---|---|---|
+| nose up | 51.6 | 56 |
+| front paws above the floor | 153 mm | 226 mm (73 mm higher) |
+| hind shoulder axles above the floor | 23 mm | 86 mm |
+| each hind shoulder (hip) servo | 0.77 kg cm | 0.73 |
+| each hind knee servo | 0.34 kg cm | 0.25 |
+| the tail servo | - | 0.001 kg cm: the tip's push goes through its shaft (the tail tip carries 44 g of his 358) |
+| the most on the way (any servo) | 1.08 (in "tall") | 1.08 in "tall"; 1.01 on the gather |
+
+**Why it is not on: the time past what a servo holds.** Leaning forward onto
+the hind feet and the tail at about 39 nose up loads each hind shoulder to
+about 1.0 kg cm, past the 0.9 it holds, until the rise has him above about
+47. By the model the way up then spends 356 ms past 0.9 kg cm in all (tall's
+74 and the gather's and rise's 282); the rear-up's rule is at most 300 ms
+each way (30 % of the 1.0 s the recordings say a servo holds that much,
+section 2). The servos' moves are already as quick as the body lets them
+(its slew); every stand and gather pose the search tries is over. So the
+engine logs why (`rear_up stand not made: every way onto the hind feet and
+the tail keeps a servo past what it holds for N ms at the least (300
+allowed)`) and the top stays on the haunches. With the rule at 360 ms the
+stand is made and passes every other check (`kernel/host/tests/test_engine.cpp`
+`test_the_rear_up`). The peak (1.01 kg cm) is under the 1.08 of today's
+"tall", so the battery the rear-up needs stays 7494 mV.
+
+**The tail as a support, honestly.** At servo 0 the tail points straight
+back under him and the model has the floor's push through its servo's shaft:
+the tail servo holds next to nothing, whatever the tip carries. What the
+tail's plastic and its mount take is not measured, and the share the tip
+carries comes from the load model's guess (the tip half as stiff as a foot).
+The tail's sign ([model.tail] sign, which the owner's report contradicts)
+does not matter at 0; it does on the way in from the side (-90 to 0), where
+the tip is kept off the floor until the gather.
+
+**The way down drops him at the end, by the model too.** Boot 27 ended 15
+degrees above the model in "sit" and the body's own SIT then took him from
+56.6 to 27.2 nose up in a tenth of a second. The model shows the same: from
+"tall" every way to SIT tried (straight, the front legs first, the hind legs
+first, through the crouch) rocks him back further on his haunches (to about
+54 nose up, the front feet off the floor) and then forward onto his front
+feet, a topple of 52 mm. The engine now logs it at the start (`rear_up way
+down (the model): the largest topple 52 mm, in sit`), "sit" is slower and
+held so that the trick ends where the model has him, but a way down without
+the topple is not found yet.
+
 **What changed after boot 25 (2026-12-04).** The owner: "The rear up trick is
 looking really good. But the rear feet start too far back. Should be directly
 under the knees." All three plays were stopped by the Pi's watch, although
@@ -54,7 +129,7 @@ Words used below:
 
 ## 1. What he does
 
-At the remote's tempo, about 7.2 seconds in all. The pitch numbers are the
+At the remote's tempo, about 8.1 seconds in all. The pitch numbers are the
 model's TELEMETRY nose up at the end of each step; "most load" is the most
 any leg servo carries during the step, by the model.
 
@@ -67,7 +142,7 @@ any leg servo carries during the step, by the model.
 | 4-6 | look_l, look_r, look | the head turns left, right, back | +51 | 0.77 | 5.8 s |
 | 7, 8 | paw, unpaw | the left paw bats forward once and folds back | +51 | 0.77 | 6.5 s |
 | 9 | down | in 0.28 s: the paws come down to the floor, the hind legs back to "tall" | +37 | 0.90 | 6.8 s |
-| 10 | sit | SIT | +26 | 0.88 | 7.2 s |
+| 10 | sit | SIT, at the slow pace, held 0.2 s (at its end he rocks forward off the haunches onto his front feet: "The way down drops him" above) | +26 | 0.88 | 8.1 s |
 
 **The hind feet** (the model, along the floor): in the crouch 2 mm behind the
 knees (boot 25's crouch: 50 mm behind them); in "tall" 35 mm in front of

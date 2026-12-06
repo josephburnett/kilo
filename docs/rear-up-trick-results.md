@@ -23,6 +23,21 @@ Video: from his left side / from behind / both
 
 Anything else:
 
+## 2026-12-06, boot 27: one play, done; sat back further in "tall" again; the end drops him
+
+Build e5fef4ae, `KILO_REAR_UP=1`, one A1 press standing at 86.0 s, battery 7507 mV at boot; a second press at
+233.3 s refused (7381 mV at rest, it needs 7494 for 1.08 kg cm). Recording `~/kilo-logs/rec-card-b27.krec`
+(run 5), card log `~/kilo-logs/kilo-card-b27.log`.
+
+- DONE after 7187 ms, off the model at most 4.5 deg (at 2.74 s, in "tall": 41.6 nose up against 37.1). Boot
+  26 had 43.0 and 42.6 there, boot 25 43.4 to 45.1: the same place on Kilo three boots running.
+- "up" held 51.5 to 52.7 against the model's 51.3; roll at most -1.8.
+- **The end**: in "sit" (7.02 s) he was at 49.6 nose up against the model's 34.3, still rising; the body's
+  own SIT then took him from 56.6 to 27.2 in 10 ticks (the drop). The model shows the same topple
+  (docs/rear-up-trick.md, "The way down drops him").
+- Not yet played: the stand on the hind feet and the tail (docs/rear-up-trick.md): the engine logs why it is
+  not made.
+
 ## 2026-12-04, boot 25: three plays, all stopped by the watch; he sat back further than the model said
 
 Build ccca4295, `KILO_REAR_UP=1` (the move of 2026-12-02 evening: tail -90, top +52). Three A1 presses,
