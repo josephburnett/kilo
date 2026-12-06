@@ -627,22 +627,22 @@ void RemoteControl::play_rear() {
        planner::round_i(rear_.load_peak() * 100) / 100, planner::round_i(rear_.load_peak() * 100) % 100,
        jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear_.load_where(), planner::round_i(rear_.over_up_s() * 1000),
        planner::round_i(model_.hold_kgcm * 100) / 100, planner::round_i(model_.hold_kgcm * 100) % 100,
-       planner::round_i(rear_.over_down_s() * 1000));
+       (int)planner::round_i(rear_.over_down_s() * 1000));
   // the stand on the hind feet and the tail (engine/rear.h): made, or why not; and the way down's topple
   if (rear_.standing()) {
     const engine::RearStand& st = rear_.stand();
     logf(log_, LogLevel::Info,
          "rear_up stand (the model): the paws %d mm higher than on the haunches, %d deg nose up; hind shoulders %d.%02d, "
          "knees %d.%02d, tail %d.%02d kg cm (the tail tip carries %d g)",
-         planner::round_i(st.paw_gain_mm), planner::round_i(st.pitch), planner::round_i(st.sh_kgcm * 100) / 100,
-         planner::round_i(st.sh_kgcm * 100) % 100, planner::round_i(st.kn_kgcm * 100) / 100,
-         planner::round_i(st.kn_kgcm * 100) % 100, planner::round_i(st.tail_kgcm * 100) / 100,
-         planner::round_i(st.tail_kgcm * 100) % 100, planner::round_i(st.tail_g));
+         (int)planner::round_i(st.paw_gain_mm), (int)planner::round_i(st.pitch), (int)planner::round_i(st.sh_kgcm * 100) / 100,
+         (int)planner::round_i(st.sh_kgcm * 100) % 100, (int)planner::round_i(st.kn_kgcm * 100) / 100,
+         (int)planner::round_i(st.kn_kgcm * 100) % 100, (int)planner::round_i(st.tail_kgcm * 100) / 100,
+         (int)planner::round_i(st.tail_kgcm * 100) % 100, (int)planner::round_i(st.tail_g));
   } else {
     logf(log_, LogLevel::Info, "rear_up stand not made: %s; the top is on the haunches", rear_.why_no_stand());
   }
   logf(log_, LogLevel::Info, "rear_up way down (the model): the largest topple %d mm, in %s",
-       planner::round_i(rear_.down_drop()), rear_.down_drop_where());
+       (int)planner::round_i(rear_.down_drop()), rear_.down_drop_where());
 }
 
 void RemoteControl::start_trick() {
