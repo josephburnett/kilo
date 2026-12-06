@@ -179,6 +179,9 @@ class TrickPlayer {
   }
   // Stopped, on its way back: the last key (the end posture, its predicted attitude) is out, not reached.
   bool stopping() const { return stopping_ && step_ == Step::Playing; }
+  // Stopped (a guard, a key): on the planned way down (a landing) or on the way back to the end posture;
+  // the keys after it no longer follow the frames' times from the play.
+  bool stopped() const { return (landing_ || stopping_) && step_ == Step::Playing; }
   const PlayResult& result() const { return result_; }
   // The play before the last start() (a play that ended and a new one started in the same loop pass: how
   // the first ended).

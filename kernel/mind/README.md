@@ -416,7 +416,9 @@ What the stream holds (`record/recorder.h`):
   remote key started it), `frames` (each keyframe's `dur` and `hold` in
   ticks at 1x, and the loop), `play` (the trick's start on the body: the
   keyframes' times count from it), `key` (a remote key acted on while the
-  run is open: which key stopped it), and `end` (`reason=DONE`,
+  run is open: which key stopped it), `stop` (the play stopped by a
+  guard or a key: from here its keys are the landing's or the way
+  back's, not the frames at their times from the play), and `end` (`reason=DONE`,
   `STOPPED`, `PREEMPTED`, `FELL`, `FAILED` or `REFUSED`, the elapsed and
   expected time, battery, mode, `why=` the refusal or failure). A trick
   the remote refuses (the battery under what its servo load needs,

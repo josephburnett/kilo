@@ -344,6 +344,13 @@ void test_trick_runs() {
   CHECKF(k2 != nullptr && e2 != nullptr && k2->payload.find("key B6 (0x02, stand)") == 0 && k2->t_us <= e2->t_us &&
              e2->payload.find("end reason=STOPPED") == 0,
          "%s / %s", k2 ? k2->payload.c_str() : "-", e2 ? e2->payload.c_str() : "-");
+  // the stop marked once, after the key, before the end (the landing's keys after it); none in run 1
+  const Rec* s2 = mark(rs, "stop", from);
+  CHECK(s2 != nullptr && s2->payload == "stop" && k2 != nullptr && e2 != nullptr && s2->t_us >= k2->t_us &&
+        s2->t_us <= e2->t_us);
+  const Rec* s2b = s2 != nullptr ? mark(rs, "stop", (size_t)(s2 - rs.data()) + 1) : nullptr;
+  CHECK(s2b == nullptr || e2 == nullptr || s2b->t_us > e2->t_us);
+  CHECK(mark(rs, "stop") == s2);
 
   // 3. a low battery: A1 refused, a REFUSED run (the battery at rest: 7000 mV for 20 s)
   r.body.batt_mv = 7000;

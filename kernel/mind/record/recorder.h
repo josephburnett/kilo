@@ -28,6 +28,8 @@
 //                           predicts at the frame's end (tenths of a degree), the band the player holds
 //   MARK "play speed=.."    at the trick's start on the body: the keyframes' times count from here
 //   MARK "key ..."          a remote key while the run is open (which key stopped it)
+//   MARK "stop"             the play stopped (a guard, a key): from here its keys are the landing's or the
+//                           way back's, not the frames at their times from the play
 //   MARK "end reason=DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED elapsed_ms=.. expected_ticks=..
 //                    battery_mv=.. mode=.. why=..", RUN END
 // The self-measurement (C5 twice, measure/measure.h; docs/self-measurement.md): a run of kind TRICK (the
@@ -169,6 +171,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void model_marks(const tricks::TrickPlayer& p, uint64_t now);
   const char* trick_name_ = "";
   bool play_marked_ = false;
+  bool stop_marked_ = false;
   engine::SolverStats last_ = {};
 };
 
