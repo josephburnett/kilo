@@ -185,7 +185,10 @@ The board plays the poses; the Pi watches every report from it:
   (Boot 25's third play rose at 128 deg/s in "up" against a plan of 122,
   the guard then 90, and then sat still at the top: rising as planned is
   not going over backward.)
-- **Any key** (A1 again, B6, A7, a walk, C7): down.
+- **A key that moves him** (B6, A7, a walk key, another trick key) and
+  **C7**: down. A1 again changes nothing: the rear-up goes on (since
+  2026-12-06: one press is one action; boots 26 and 27 had a second press,
+  queued while a trick was made, stop it the moment it started).
 
 **The way down.** Before "up" a stop is a straight move to SIT over 1.8 s.
 From "up" on it is the planned way down: the paws to the floor and back to

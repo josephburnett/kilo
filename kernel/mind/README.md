@@ -514,10 +514,12 @@ runner is on: a tick within 1 s (10 s of grace before its first tick), because i
 could stall while the loop runs.
 
 **Who drives.** A laptop client holding control (`CONTROL take=1`) pauses
-the behaviour runner and silences the remote. The remote's A5 starts the runner at run time;
-while it runs, B6, A7 and C7 stop it (`Runner::stop()` halts the running
-behaviour, which cancels its trick), A5 again plays one of the random mode's tricks
-("The random mode's tricks" below) and its other keys are ignored.
+the behaviour runner, and the remote's keys are refused meanwhile (the refused signal). The
+remote's A5 starts the runner at run time; while it runs, A5 again plays one of the random
+mode's tricks ("The random mode's tricks" below), a trick key plays its trick (the runner paused
+until it is over: `RemoteControl::trick_under_way()`), and every other key stops it
+(`Runner::stop()` halts the running behaviour, which cancels its trick) and then does its own
+action. No key is ever ignored: docs/architecture.md, "Who may ask for what".
 `MindConfig` defaults: remote and behaviour off (the kernel turns on the
 remote and the balance at Kp 0.99, kernel/README.md "The Mind's settings"),
 so without `--behaviour` the runner is off until A5.
@@ -698,11 +700,11 @@ behaviour runner (`remote/remote.h` says what each key does):
 | A6, C6 | from standing: turn left, right in place; walking forward or backward: steer one step left or right (0.25, 0.5, 1 of the stride off the inner side), each press one step, back through straight and out the other side, at most 3 each way (the trot at +4 and +5 one), without stopping (docs/walking-and-balance.md §13) |
 | C7 | freeze: the quick stop of the walk (as B6, ending in STANCE, powered), a trick and the behaviour runner stopped; then only B6 and A7 act |
 | A5 | start the behaviour runner (the random mode); while it runs: one of its tricks at random, at once or after the move playing ("The random mode's tricks") |
-| A1 | an experiment key (row 1: one experiment a key): off unless built with `KILO_REAR_UP=1`: the rear-up (`engine/rear.h`, docs/rear-up-trick.md), one continuous move made from the model: from standing he crouches, pushes his chest up onto his haunches, sits up on haunches, hind feet and tail, holds, looks round, bats the air once and comes down to SIT. A1 again, B6 or C7 while it plays: down at once, the planned way; refused below 7400 mV at rest (the highest reading of the last 20 s). A2 until 2026-11-22, B2 until 2026-11-17 |
-| A3, B3, C3 | the original firmware's tricks (`engine/skill.h`, docs/tricks.md): A3 hi (waves), B3 table, C3 handshake. Each made from the model when pressed: from the posture he is in (standing, or sitting after a sit), through the original's poses at the original's pace, and back to that posture. The same key again (or any trick key, B6, A7, a walk, C7) stops it and he goes back to that posture. Refused (logged) below 7400 mV at rest, on USB power, or when the model predicts it puts him on his side, back or nose, or over |
+| A1 | an experiment key (row 1: one experiment a key): off unless built with `KILO_REAR_UP=1`: the rear-up (`engine/rear.h`, docs/rear-up-trick.md), one continuous move made from the model: from standing he crouches, pushes his chest up onto his haunches, sits up on haunches, hind feet and tail, holds, looks round, bats the air once and comes down to SIT. B6, C7, a walk key or another trick key while it plays: down at once, the planned way (A1 again: it goes on); refused below 7400 mV at rest (the highest reading of the last 20 s). A2 until 2026-11-22, B2 until 2026-11-17 |
+| A3, B3, C3 | the original firmware's tricks (`engine/skill.h`, docs/tricks.md): A3 hi (waves), B3 table, C3 handshake. Each made from the model when pressed: from the posture he is in (standing, or sitting after a sit), through the original's poses at the original's pace, and back to that posture. The same key again changes nothing (it goes on); another trick key replaces it (this one comes down safely first); B6, A7, a walk key or C7 stop it and he goes back to that posture. In the random mode a trick key plays its trick and the random mode goes on after it. Refused (logged) below 7400 mV at rest, on USB power, or when the model predicts it puts him on his side, back or nose, or over |
 | A2, B2, C2 | the same: A2 scratch, B2 kick, C2 come here. (The owner asked for push-ups on B3 and boxing on C2; the model has push-ups roll him onto his side and boxing fall back, so those two play only from the laptop, `kilo trick NAME --host IP`, and the two safest others took their keys. B2 was a meow 2026-11-19 to 12-02: the speaker is not wired) |
 | B1 | the get-up by hand (docs/righting.md): lying on a side or his back, the engine's get-up (`engine/pop.h`: a throw over one side, caught on his feet once the IMU says he is over it; up to three different tries, then limp), played as POSE streams that take the joints from the body's fall reflex; otherwise refused with a log line; any other key stops it. Since 2026-12-04 the mind starts the same move by itself once he has lain still on a side or his back for 2 s (`Mind::righting_step`; not while carried, in the first 10 s, during the self-measurement, while a laptop holds control; the battery judged per try); B1 asks again after a spell's tries are over. The body has no get-up of its own |
-| C1 | an experiment key, free; nothing (logged as ignored) |
+| C1 | an experiment key, free; no action (logged) |
 
 The posture of B6 and of A7 is not a SET_POSTURE goal but `be(STANDING)` and `be(RESTING)`
 (`intent/intent.h`, through the remote's `PostureHook`; docs/intent.md): the log line is

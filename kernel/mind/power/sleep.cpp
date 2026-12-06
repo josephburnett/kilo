@@ -91,7 +91,8 @@ void Sleep::key(uint16_t arg, bool acts) {
   bool moves = k != nullptr && !a7 &&
                (k->kind == remote::Kind::Posture || k->kind == remote::Kind::Gait || k->kind == remote::Kind::Turn ||
                 k->kind == remote::Kind::Speed ||  // B7 / B5 from standing start a walk
-                k->kind == remote::Kind::Behaviour || k->kind == remote::Kind::Trick);
+                k->kind == remote::Kind::Behaviour || k->kind == remote::Kind::Trick ||
+                k->kind == remote::Kind::Righting);
   char why[24];
   format(why, sizeof why, "key:%s%s", k != nullptr ? k->grid : "?", remote::key_repeat(arg) ? "_repeat" : "");
   if (k == nullptr && !remote::key_repeat(arg)) {

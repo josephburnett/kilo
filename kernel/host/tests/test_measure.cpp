@@ -336,12 +336,11 @@ void test_stops() {
       {0x90, "remote C5 (0x90, calibration posture): measurement stopped: standing", KILO_POSTURE_STAND},
       {0xA2, "remote A7 (0xA2, sleep): measurement stopped, posture rest", KILO_POSTURE_REST},
       {0xE2, "remote C7 (0xE2, freeze): frozen (measurement stopped: standing)", KILO_POSTURE_STAND},
-      {0x68, "remote A4 (0x68, trot): measurement stopped: standing (only B6, A7 and C7 act after it)",
-       KILO_POSTURE_STAND},
-      {0x52, "remote C1 (0x52, none): measurement stopped: standing (only B6, A7 and C7 act after it)",
-       KILO_POSTURE_STAND},  // a key that does nothing else stops it too
-      {0x38, "remote B2 (0x38, kick): measurement stopped: standing (only B6, A7 and C7 act after it)",
-       KILO_POSTURE_STAND},
+      // every other key stops it too, then does its own action once it has ended (2026-12-06: a key always
+      // does what it says): A4 walks (no posture goal: -1), C1 has none, B2 kicks
+      {0x68, "remote A4 (0x68, trot): measurement stopped, walk forward (trot) 144.0 mm/s", -1},
+      {0x52, "remote C1 (0x52, none): measurement stopped, no action on this key", KILO_POSTURE_STAND},
+      {0x38, "remote B2 (0x38, kick): measurement stopped, trick kick started from stand", -2},
   };
   for (const Case& c : cases) {
     Rig r(cfg());
@@ -351,9 +350,20 @@ void test_stops() {
     CHECK(r.measuring());
     size_t feet = r.body.count(KILO_MSG_POSE);
     r.key(c.key, 60);
+    for (int i = 0; i < 2000 && !r.ring_has(c.line); i++) r.pass();  // (after its end; a trick is made first)
     CHECKF(r.ring_has(c.line), "key 0x%02x: no '%s'", c.key, c.line);
-    r.run_ms(1600);
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
+    CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
+    CHECK(r.marked("end reason=STOPPED"));
+    if (c.posture == -1) {  // the walk key: walking
+      CHECK(r.mind.walker().active());
+      continue;
+    }
+    if (c.posture == -2) {  // the trick key: playing
+      CHECK(r.mind.player().busy());
+      continue;
+    }
+    r.run_ms(1600);
     CHECK(r.body.count(KILO_MSG_POSE) <= feet + 8);  // at once: what was in flight at most
     CHECK(!r.mind.walker().active());
     r.until_posture(c.posture);

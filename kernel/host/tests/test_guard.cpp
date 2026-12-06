@@ -1100,29 +1100,43 @@ void test_alive_moves() {
   for (int k = 3; k < (int)KILO_JOINT_COUNT; k++) CHECKF(ang[k] == stand.a[k], "joint %d: %.0f", k, ang[k]);
   // every standing move the layer can draw: no foot moves (each foot's place on the floor within a millimetre
   // of STAND's, every foot on the floor), the centre of mass kStandMarginMm inside the feet, no servo past a
-  // light move's load, the head only in a look (and only where no tree holds it), within the look's range
+  // light move's load, the head within the look's range; and (boot 27, the owner: "his head and tail remain
+  // still ... Body just a little") every move carries the head and the tail, most of them move the head or
+  // the tail clearly, and the body's poses are small
   double worst_feet = 0, worst_lift = 0, worst_margin = 1e9, worst_load = 0, most_roll = 0, most_dh = 0;
-  int looks = 0;
+  int looks = 0, lively = 0, n_moves = 0;
+  double most_pan = 0, most_tail = 0;
   for (int i = 0; i < 600; i++) {
     behaviour::AliveMove m = (behaviour::AliveMove)(i % (int)behaviour::AliveMove::kCount);
-    bool look = (i / (int)behaviour::AliveMove::kCount) % 2 == 0;
     behaviour::BodyPose pose;
-    const tricks::Trick& t = a.plan_stand_move(m, look, &pose);
+    const tricks::Trick& t = a.plan_stand_move(m, &pose);
     const char* why = tricks::trick_problem(t);
     CHECKF(why == nullptr && t.end_posture == KILO_POSTURE_STAND, "%s: %s", behaviour::alive_move_name(m), why ? why : "");
-    bool head = (t.joint_mask & 0x3u) != 0;
-    CHECKF(!head || (m == behaviour::AliveMove::Look && look), "%s: the head", behaviour::alive_move_name(m));
-    looks += head ? 1 : 0;
+    CHECKF((t.joint_mask & 0x7u) == 0x7u, "%s: the head and the tail in every move", behaviour::alive_move_name(m));
+    n_moves++;
+    double pan = 0, tilt = 0, tail = 0;
+    for (int f = 0; f < t.n_frames; f++) {
+      pan = std::max(pan, std::fabs((double)t.frames[f].ang[0]));
+      tilt = std::max(tilt, std::fabs((double)t.frames[f].ang[1]));
+      tail = std::max(tail, std::fabs((double)t.frames[f].ang[2]));
+    }
+    CHECKF(t.frames[t.n_frames - 1].ang[0] == 0 && t.frames[t.n_frames - 1].ang[2] == 0, "%s: back to STAND's head and tail",
+           behaviour::alive_move_name(m));
+    if (pan >= 10 || tilt >= 8 || tail >= 10) lively++;
+    looks += pan >= 10 ? 1 : 0;
+    most_pan = std::max(most_pan, pan);
+    most_tail = std::max(most_tail, tail);
     most_roll = std::max(most_roll, std::fabs(pose.roll));
     most_dh = std::min(most_dh, pose.dh);
+    CHECKF(std::fabs(pose.roll) <= 2.0 && std::fabs(pose.pitch) <= 3.0 && pose.dh >= -4.0, "%s: the body only a little",
+           behaviour::alive_move_name(m));
     for (int f = 0; f < t.n_frames; f++) {
       engine::Joints j = stand;
       for (int k = 0; k < (int)KILO_JOINT_COUNT; k++)
         if (t.frames[f].ang[k] != tricks::kAngleUnchanged) j.a[k] = t.frames[f].ang[k];
-      if (head) {
-        CHECK(j.a[0] >= -behaviour::kLookPanDeg - 0.5 && j.a[0] <= behaviour::kLookPanDeg + 0.5 &&
-              j.a[1] >= behaviour::kLookTiltLoDeg - 0.5 && j.a[1] <= behaviour::kLookTiltHiDeg + 0.5);
-      }
+      CHECK(j.a[0] >= -behaviour::kLookPanDeg - 0.5 && j.a[0] <= behaviour::kLookPanDeg + 0.5 &&
+            j.a[1] >= behaviour::kLookTiltLoDeg - 0.5 && j.a[1] <= behaviour::kLookTiltHiDeg + 0.5 &&
+            j.a[2] >= -behaviour::kTailSideDeg - 0.5 && j.a[2] <= behaviour::kTailSideDeg + 0.5);
       double xy[4][2], lift;
       feet_on_floor(model, j, xy, &lift);
       for (int leg = 0; leg < 4; leg++)
@@ -1141,11 +1155,12 @@ void test_alive_moves() {
          worst_lift, lift0);
   CHECKF(worst_margin >= behaviour::kStandMarginMm - 0.5, "margin %.1f", worst_margin);
   CHECKF(worst_load <= KILO_BATTERY_MOVE_LIGHT_KGCM, "load %.2f", worst_load);
-  CHECK(looks > 0 && most_roll >= 1.5 && most_dh <= -3);
+  CHECK(looks > 0 && most_roll >= 1.0 && most_dh <= -2 && most_pan >= 40 && most_tail >= 35);
+  CHECKF(lively == n_moves, "%d of %d moves turn the head or the tail clearly", lively, n_moves);
   std::printf("alive: standing moves: the feet within %.2f mm of STAND's, %.2f mm off the floor at most, the least margin %.1f mm (at least %.0f), "
-              "the most load %.2f kg cm (a light move %.2f), roll up to %.1f deg, down to %.1f mm\n",
+              "the most load %.2f kg cm (a light move %.2f), roll up to %.1f deg, down to %.1f mm, the head to %.0f deg, the tail to %.0f\n",
               worst_feet, worst_lift, worst_margin, behaviour::kStandMarginMm, worst_load, KILO_BATTERY_MOVE_LIGHT_KGCM, most_roll,
-              -most_dh);
+              -most_dh, most_pan, most_tail);
   // every sitting trick inside the limits, never the head
   for (int i = 0; i < 400; i++) {
     behaviour::AliveMove m = (behaviour::AliveMove)(i % (int)behaviour::AliveMove::kCount);
@@ -1182,7 +1197,7 @@ struct AliveRig : LinkListener {
     link.mark_alive();
     link.poll();
     player.poll();
-    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, where);
+    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, where);
     body.react();
   }
 };
@@ -1217,6 +1232,23 @@ void test_alive_standing_idle() {
              r.log.has("alive: standing (idle)") && !r.mind.behaviour_active(),
          "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
   CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
+  // the mix (boot 27, the owner: "his head and tail remain still ... Body just a little"): over a few minutes
+  // mostly the head's and the tail's moves, the body's rare; none the model says tips him reached the player
+  for (int i = 0; i < 240000 / 4; i++) r.pass();
+  {
+    uint32_t head = 0, tail = 0, all = r.mind.alive().moves();
+    for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {
+      behaviour::AliveMove m = (behaviour::AliveMove)k;
+      if (behaviour::head_move(m)) head += r.mind.alive().moves_of(m);
+      if (behaviour::tail_move(m)) tail += r.mind.alive().moves_of(m);
+    }
+    uint32_t body = all - head - tail;
+    std::printf("alive: standing idle, 4 minutes: %u moves, %u the head's, %u the tail's, %u the body's (each with a look)\n",
+                (unsigned)all, (unsigned)head, (unsigned)tail, (unsigned)body);
+    CHECKF(all >= 30 && body * 4 <= all && head >= body && tail >= body, "%u moves: head %u tail %u body %u", all, head,
+           tail, body);
+    CHECK(!r.log.has("trick alive_stand: refused"));
+  }
   // not before he has stood idle kIdleStandS: B6 again, the moves wait
   for (int i = 0; i < 10000 && !r.mind.alive().move_playing(); i++) r.pass();
   CHECK(r.mind.alive().move_playing());
@@ -1325,7 +1357,8 @@ void test_alive_through_the_mind() {
   CHECKF(moves >= 6 && !repeat, "%u moves in 60 s, repeat %d", moves, repeat);
   CHECK(r.body.streams >= 3 && r.log.has("alive: sitting"));
   // standing: put the tree's posture to STAND (as explore does) and let the layer take it: its standing moves
-  // (alive_stand, the player's), never the head (the tree has it), no SET_BODY_POSE
+  // (alive_stand, the player's), the head and the tail in every one (the tree's hold between them), no
+  // SET_BODY_POSE
   CHECK(r.mind.posture("stand", -1, "test"));  // (the engine's move up; a direct latch would race an intent under way)
   uint32_t before = r.mind.alive().moves();
   bool stood = false;
@@ -1336,7 +1369,7 @@ void test_alive_through_the_mind() {
     r.pass();
     if (r.mind.alive().move_playing() && r.mind.player().trick() == &r.mind.alive().stand_trick()) {
       stood = true;
-      CHECK((r.mind.player().trick()->joint_mask & 0x3u) == 0);
+      CHECK((r.mind.player().trick()->joint_mask & 0x7u) == 0x7u);
     }
   }
   CHECKF(stood && r.mind.alive().moves() > before && r.body.count(KILO_MSG_SET_BODY_POSE) == 0, "stood %d", (int)stood);
@@ -1445,7 +1478,7 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(n >= 3 && n <= 15 && !repeat && !wrong, "%u tricks, repeat %d, wrong %d", n, repeat, wrong);
   CHECKF(moves >= 5 * n && moves + looks >= 15 * n, "%u moves, %u looks, %u tricks: the tricks are not rare", moves,
          looks, n);
-  CHECK(r.mind.alive().trick_failures() == 0 && r.log.has("alive: trick "));
+  CHECKF(r.mind.alive().trick_failures() == 0 && r.log.has("alive: trick "), "%u failures", r.mind.alive().trick_failures());
   // every one the engine's (the stretch, the pee, the paw wash, the original's skills): their tempo is in
   // their frames, made at the personality's pace (q6), and they play at 1x
   CHECKF(q6 != tricks::kSpeedUnity && plays_at(r, q6) == 0 && plays_at(r, tricks::kSpeedUnity) >= n,

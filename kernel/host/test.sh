@@ -738,7 +738,7 @@ ctl ir 0x68                   # A4: trot forward again, at 1x
 sleep 2
 ctl ir 0xE2                   # C7: freeze (the quick stop, the body in STANCE)
 sleep 1
-ctl ir 0x62                   # B7: ignored while frozen
+ctl ir 0x62                   # B7: refused while frozen
 sleep 0.3
 ctl ir 0xA2                   # A7: rest
 sleep 1.5
@@ -757,13 +757,14 @@ expect "$OUT/host_ir.log" "walk trot forward at 144\.0 mm/s" "the trot started"
 expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7 sped up"
 expect "$OUT/host_ir.log" "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
 expect "$OUT/host_ir.log" "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
-expect "$OUT/host_ir.log" "remote C1 \(0x52, none\): ignored \(no action on this key\)" "C1 did nothing"
-expect "$OUT/host_ir.log" "remote A1 \(0x42, none\): ignored \(no action on this key\)" "A1 did nothing (rear-up key off)"
+expect "$OUT/host_ir.log" "remote C1 \(0x52, none\): no action on this key" "C1 did nothing"
+expect "$OUT/host_ir.log" "remote A1 \(0x42, none\): no action on this key" "A1 did nothing (rear-up key off)"
 expect "$OUT/host_ir.log" "walk ended: stopped" "the quick stop"
 expect "$OUT/host_ir.log" "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
 [ "$(grep -c "I walk ended: stopped" "$OUT/host_ir.log")" -ge 2 ] ||
     { echo "FAILED: the freeze's quick stop did not end the walk (stopped)"; cat "$OUT/host_ir.log"; exit 1; }
-expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): ignored \(frozen: B6 or A7 to go on\)" "B7 ignored while frozen"
+expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): refused: frozen \(C7\): only B6 or A7 act now" "B7 refused while frozen"
+expect "$OUT/host_ir.log" "signal refused why=key refused" "the refused signal"
 expect "$OUT/host_ir.log" "remote A7 \(0xA2, sleep\): unfrozen, posture rest" "A7 rested"
 expect "$OUT/host_ir.log" "remote C5 \(0x90, calibration posture\): posture calib \(C5 again: measure himself\)" "C5 took the calibration posture"
 expect "$OUT/host_ir.log" "remote A5 \(0xE0, behaviour\): behaviour runner started" "A5 started the runner"
