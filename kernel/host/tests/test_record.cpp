@@ -322,8 +322,10 @@ void test_trick_runs() {
       tel_in++;
   CHECKF(tel_in >= 15, "%zu TELEMETRY during the play", tel_in);
 
-  // 2. A1 again, then B6: stopped by B6, the key marked in the run
+  // 2. A1 again, then B6: stopped by B6, the key marked in the run (the rear-up is made first: the stand's
+  // search too, about half a second of passes)
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
+  for (int i = 0; i < 750 && !r.mind.player().playing(); i++) r.pass();
   r.run_ms(300);
   CHECK(r.mind.player().playing());
   r.run_ms(100);
@@ -828,7 +830,8 @@ void test_saver_boot25_session() {
   for (uint16_t k : keys) {
     last_start = r.body.clock.t;
     r.key(k, 20);
-    for (int i = 0; i < 1500 && !r.mind.player().busy(); i++) r.pass();  // (hi is made in about 2.5 s of 4 ms passes)
+    // its trick under way (hi is made in about 2.5 s of 4 ms passes; a key pressed meanwhile would replace it)
+    for (int i = 0; i < 1500 && (r.mind.remote().busy() || !r.mind.remote().trick_under_way()); i++) r.pass();
     CHECK(r.until_player_free(15000));
     r.run_ms(300);
   }
