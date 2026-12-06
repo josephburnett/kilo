@@ -2001,3 +2001,108 @@ move before ended there, and never while a walk is under way
 no echo (0) and 48 beyond its 2.5 m (the room's far walls, and nothing
 ahead). None caused anything. No guard action in boot 26 was caused by the
 floor: the one stop was the owner's hand.
+
+## Boot 27: keys ignored in the random mode, a stand that only leaned, every move checked (2026-12-06, from the recordings)
+
+Build e5fef4ae on the card (mind and body; the body flashed from the card
+at boot in 8.8 s). Battery 7507 mV at the start, 7038 lowest. Read with
+
+    python -m kilo.logs boot ~/kilo-logs/rec-card-b27.krec --card-log ~/kilo-logs/kilo-card-b27.log
+
+The owner's words: "When he's standing his posture shifts, but his head and
+tail remain still! I would rather have his head and tail shift. Body just a
+little. And while he was in random mode he just wouldn't do any tricks! No
+feedback or anything!" **[inferred]** marks a guess.
+
+### The keys in the random mode: 31 presses ignored, silently [card log, fixed]
+
+From 98.8 s (A5) to 195.1 s (B6) every key but A5 and the stop keys was
+logged `ignored (behaviour runner active)` and nothing showed on him: 31
+presses (A3 2, B3 3, C3 7, C2 5, A2 5, B2 2, A4 1, B4 2, C4 2, A1 2). The
+remote's rule then was that only B6, A7, C7 and A5 act while the runner
+runs. Now a trick key plays its trick and the random mode goes on after
+it; every other key ends the random mode and does its own action; a key
+that cannot act gives the refused signal (docs/architecture.md, "Who may
+ask for what"; the host test `test_every_key_in_every_mode`).
+
+**come here played twice (225.15 s and 226.14 s).** Two real presses, 0.8 s
+apart (boot 26 had the same, 0.9 s apart). Making come_here takes about 1.4 s;
+the second press waited in the queue, and when the first started the
+second was taken as "the same key again: stop it", then played it anew.
+Now the same key while its trick is under way changes nothing ("is playing
+already").
+
+### The stand that only leaned [recording, fixed]
+
+The standing idle moves (alive_stand, 4 played) left the head to the body
+in every frame but the look, and the tail in every frame but the tail
+swish; the random mode excluded the head altogether; and the body's moves
+(shift, lean, dip, sway, stretch) were drawn about 65 per cent of the time
+standing idle and 83 per cent in the random mode. The recordings have no
+joint angles, so how still the head and tail were is not measured; the
+frames the mind sent say so. Now most standing moves are the head's (a
+look, a scan, a glance, a head cock) and the tail's (a swish, a wave, a
+twitch, held to one side), often together; the body's are rare, half as
+large as before, and always come with a look; every move is checked on the
+model before it plays and drawn again smaller if it would tip him (the
+sitting move refused at 144.1 s, "a topple, mm, in frame 1 (6.6 against
+6)", could not happen now). Sitting was not at fault: his head moved there
+every 0.8 to 3 s (38 looks).
+
+### Every move against the model [recording, card log]
+
+| Move | Played | Off the model at most (nose up / roll, deg) | Ended | What it says about the model |
+|---|---|---|---|---|
+| stand (be_standing) | 6 | 3.9 / 3.7 | DONE | matches |
+| sit (be_sitting) | 4 | 3.3 / 2.0 | DONE | matches |
+| rest (be_resting) | 1 | 1.5 / 6.8 | DONE | inside the band; JOINT_TRAVEL j12 -12.75, the known cut |
+| walk forward, 0.4x to 1.1x (23.2 to 63.8 mm/s), then trot with steering right 1 to 3 and 1.25x | 1 run | 2.8 / 5.5 | stopped by B6 | inside the band; turned -52 deg, most of it the steering asked; walking straight he turned 3.3 deg/s on his own and the heading trim sat at its bound (-0.60) from the start |
+| trot right in place | 1 | 1.6 / 3.8 | stopped | matches; held -26.2 deg/s against the plan's -27.3 |
+| trot forward 0.4x to 1.4x (57.6 to 201.6 mm/s), steering right 1 | 1 | 2.7 / 3.8 | stopped | matches; own turn -3.6 deg/s against the model's -1.6 |
+| rear-up | 1 | 22.8 / 4.8 (the end, below) | DONE | "tall" 41.6 against 37.1, "up" held 51.5 to 52.7 against 51.3: see below |
+| rear-up, the second | - | - | refused: 7381 mV at rest, it needs 7494 for 1.08 kg cm | the battery rule |
+| table | 1 | 0.4 / 1.4 | DONE | matches |
+| handshake | 1 | 3.7 / 2.2 | DONE | matches |
+| scratch | 1 | 5.2 / 6.1 | DONE | see below |
+| kick | 1 | 2.9 / 3.2 | DONE | matches |
+| come here | 2 (the first stopped at its start) | 2.4 / 5.8 | DONE | inside the band |
+| butt_up (random mode) | 1 | 12.5 at 4.41 s (roll 1.6 against -10.8) | DONE, adapted once | the held pose matched within 0.3 deg (-21.3 / -16.5 against -21.2 / -16.5); the 12.5 and the hold (ADAPT, 8.1 of 8.8 at 1.13 s, settled in 160 ms) are the roll moving at a different moment than the model's ease, on the way in and out; JOINT_TRAVEL j8 +17.5 and j12 -27.75 twice, see below |
+| check_around (random mode) | 1 | 5.1 / 2.1 | stopped by the tree (startle) | inside the band |
+| paw_wash (random mode) | 1 | 0.4 / 1.6 | DONE | matches |
+| alive_sit (random mode) | 12 (1 refused) | 1.7 / 2.8 | 8 DONE, 4 stopped | matches |
+| alive_stand | 4 | 0.4 / 1.3 | 2 DONE, 2 stopped by keys | matches (small leans: see above) |
+
+**Scratch: the same as boot 26, a different sample.** Boot 27 reported
+-18.8 against -12.6, boot 26 -6.5 against -11.0. Frame by frame the two
+plays are the same: both settle onto his right at -15.0 to -15.8 while the
+leg scratches, against the model's -12.6 (2.4 to 3.2 deg more), and both
+rise and come back on the same path within a degree. The "worst" is only
+where the largest gap fell: in boot 26 at 1.49 s, while he was still
+lagging the model's quick topple onto the right front foot; in boot 27 at
+1.69 s, as he overshot it on the way to his lean. **[inferred]** The
+steady 2.4 to 3.2 is the three loaded legs giving under his weight (the
+model's legs are rigid); not fitted from one pose.
+
+**Rear-up "tall" 41.6 against 37.1** (boot 26: 43.0 and 42.6, boot 25 43.4
+to 45.1 against 30.3). The same place on Kilo for three boots; boot 26's
+reading of it stands (he sits back further on his haunches than the rigid
+model). **The end of the rear-up is not on the model:** in "sit" (7.02 s)
+he was at 49.6 nose up against the model's 34.3, still rising, and the
+body's own SIT then took him from 56.6 to 27.2 in 10 ticks: the drop the
+owner sees. The rear-up's way down is being rebuilt (docs/rear-up-trick.md).
+
+**butt_up asks the left front leg past its servo** (JOINT_TRAVEL joint 8
++17.5, joint 12 -27.75, twice, the same as boot 22). The engine clamps the
+original's rows to what each joint reaches by the model's calibration
+(`engine/skill.cpp`), so the model believes these angles reachable and the
+body's servo travel does not: the model's reach for the left front leg is
+off. **[inferred]** The same as the left front knee's known -12.75 cut on
+every REST. Not changed: it needs the leg's travel measured.
+
+### Health [recording, card log]
+
+Body flashed from the card at boot (8.8 s). Link: 0 decode errors, 3 line
+breaks. Pi loop: the longest pass 164 ms at 124.8 s (the card log's
+write; warnings "writing the log took N ms"). Board: tick at most 8.9 ms of
+20, no overruns, 15 underruns. Battery 7507 mV first, 7038 lowest, 7394
+last.
