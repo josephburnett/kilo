@@ -192,27 +192,54 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 
 ## Learned from every run
 
-Each recording holds more than the tilt the model is checked against. These
-are not fed back yet.
+Each recording holds more than the tilt the model is checked against. The
+after-run check reads items 19 to 22 from every recording (`kilo log
+learn`, and the boot check for its own boot); none of them changes the
+model yet, because the recordings are too few.
 
 19. **Servo strength against voltage.** A servo is weaker on a low pack and
-    the model's `hold_kgcm` has no voltage in it. Each time a move sags off
-    the model under load, the recording has the pack voltage. To close:
-    collect those, fit strength against voltage, use it in the load check.
+    the model's `hold_kgcm` has no voltage in it. The check lists every play
+    with a predicted servo load, the pack at rest before it and whether it
+    held or sagged, and fits where a servo gives way against the voltage
+    once there are five plays of each at half of `hold_kgcm` or more, over
+    300 mV. There are two that held (0.88 kg cm at 7.46 and 7.51 V) and
+    three that sagged (1.43 kg cm at 7.83 to 7.94 V): too few, and no play
+    held near the load that sagged. To close: loaded moves (the rear-up,
+    the original's tricks) played on a full and on a low pack, then the fit
+    in the load check if its slope is larger than its uncertainty.
 
 20. **Tipping margin.** The margin a move must keep from the tipping edge
-    (7.5 mm for a posture move, 3 mm for the rear-up, reported only for the
-    original's tricks) was chosen. Every play logs the margin the model gave
-    it, and whether he fell. To close: fit the margin that separates the
-    plays that held from those that fell, and use one rule for every move.
+    (7.5 mm for a posture move, 3 mm for the rear-up) was chosen. The check
+    lists each play's least margin by the model (the mind's watch logs it;
+    for older plays the predictor is asked again) and whether it held, went
+    off balance or fell. One play with a margin known held (3.5 mm); nineteen
+    went over, at 1.4 to 6.2 mm, nearly all of them rear-ups stopped by
+    their guards. Nothing can be separated yet. To close: plays of many
+    moves that held, with their margin logged; the check proposes one rule
+    once five held and five went over and no margin is on both sides.
 
 21. **The pack's charge curve.** `[battery] curve_mv` is an estimate for a
-    pack of this kind. The resting voltage over each run against the work
-    done gives the real curve and the pack's capacity.
+    pack of this kind. The check fits the fall of the pack at rest per
+    state (asleep, limp, lying, sitting, standing, walking, a move) over
+    every boot recorded from its start. Standing it falls about 65 mV a
+    minute, which by the estimated curve is about 19 minutes of standing on
+    a full pack (16 to 25). The longest boot covers 0.5 V of the curve's
+    1.8 V; measuring the curve needs one boot over 70 % of it, and item 32
+    needs two minutes or more lying with the servos on. To close: a long
+    run from a full pack to the low warning, recorded from the boot on.
 
-22. **The board's corrections.** The board reports how far it corrected his
-    balance in each pose. A correction that always goes the same way in a
-    pose is a model error in that direction. Nothing reads them for that.
+22. **The board's corrections.** The check lists per held pose (standing,
+    sitting, lying, each walk by gait and speed, a trick's held frames) the
+    board's balance correction and how far he is from its reference, and
+    names the poses whose mean stays off zero beyond its spread. The
+    recordings are of an older protocol, in which the board's reference may
+    not be the model's. In them, standing and sitting alike he reads 3.4°
+    more nose down than the board's reference and the board pushes the nose
+    up by about 1°; in walks 2.0° more nose down. The same offset in two
+    postures points at the sensor rather than the legs' lengths (item 6);
+    the roll stays inside its spread (nothing for item 14), and no held
+    three-legged frame was recorded (nothing for item 16). To close: the
+    same reading from recordings of the current protocol.
 
 23. **Getting up from his back.** The model of the get-up does not
     reproduce two recorded failures over his left side. Each attempt is

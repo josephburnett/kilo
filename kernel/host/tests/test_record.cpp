@@ -425,6 +425,7 @@ void test_rear_up_run() {
   r.body.batt_mv = 8000;
   r.run_ms(100);
   CHECKF(label(r) == "trick=rear_up", "%s", label(r).c_str());
+  r.run_ms(1500);  // the watch has readings to judge
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6 brings him down
   r.run_ms(4000);
   std::vector<Rec> rs = r.records();
@@ -433,6 +434,15 @@ void test_rear_up_run() {
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
   CHECK(has_mark(rs, " band=120") && has_mark(rs, "end reason=STOPPED"));
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
+  // the watch's account of the play: the model's servo load, which servo and the least margin it gave it
+  // (kilo.logs.learn: strength against voltage, the tipping margin)
+  const Rec* w = mark(rs, "watch");
+  CHECK(w != nullptr);
+  if (w != nullptr) {
+    const std::string& t = w->payload;
+    CHECKF(t.find(" load=") != std::string::npos && t.find(" joint=") != std::string::npos &&
+               t.find(" margin=") != std::string::npos, "%s", t.c_str());
+  }
 }
 
 void test_play_session_log() {
