@@ -1449,8 +1449,7 @@ enum kilo_param_id {
 #define KILO_MODEL_SERVO_LAG_MS 50
 #define KILO_MODEL_SERVO_TAU_MS 70
 /* One model: the corrections a self-measurement finds (CORRECTION_*), Kilo's servo zeros, tail,
-   outline, inertia box and sensor, and the VIEW_<name>_* numbers a part of the mind fitted for
-   itself that disagree with the model (spec [model.views]). Used by the mind only. */
+   outline, head, inertia box, sensor and travel. Used by the mind only. */
 #define KILO_MODEL_CORRECTION_COM_DX_MM (-3.0)
 #define KILO_MODEL_CORRECTION_COM_DY_MM 0.0
 #define KILO_MODEL_CORRECTION_COM_DZ_MM 3.4
@@ -1523,13 +1522,7 @@ enum kilo_param_id {
 #define KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS 3.2
 #define KILO_MODEL_TRAVEL_TROT_TURN_YAW_DPS 7.9
 #define KILO_MODEL_TRAVEL_CRAWL_TURN_YAW_DPS 0.0
-#define KILO_MODEL_VIEW_TROT_COM_X_MM 3.5
-#define KILO_MODEL_VIEW_TROT_COM_H_MM 79.0
-#define KILO_MODEL_VIEW_TROT_EXTRA_MS 120.0
-#define KILO_MODEL_VIEW_TROT_CLAMP_DEG 2.3
-#define KILO_MODEL_VIEW_TRICKS_RIGID_COM_DX_MM 0.0
-#define KILO_MODEL_VIEW_TRICKS_RIGID_COM_DY_MM (-2.0)
-#define KILO_MODEL_VIEW_TRICKS_RIGID_IMU_PITCH_DEG 1.9
+#define KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS 86.0
 /* The body's IK limits in integers: d <= REACH_256 / 256 (L1 + L2); d^2 >= L1^2 + L2^2 - L1 L2 KNEE_2COS_Q12
    / 4096, the knee bend <= KNEE_MAX_DEG. */
 #define KILO_MODEL_REACH_256 243

@@ -16,7 +16,7 @@
 //   them; the swing grows with the speed (8 ticks to 150 mm/s, a tick more
 //   every 18 mm/s, at most 11), each pair lands where the body, falling about
 //   the line between its two feet as an inverted pendulum, ends the diagonal
-//   upright (fit_land_x(): the pendulum fitted to the floor recordings of the trot).
+//   upright (pendulum_land_x(): the body model's centre of mass and its trot rock).
 //   No weight target: two feet carry him, the landing balances him.
 // - crawl: one leg at a time (backward reversed, as the walk), a 15-tick
 //   swing, the stance from the speed (the longer side's stride up to 60 mm,
@@ -72,10 +72,6 @@ constexpr real kSwingMmPerTick = (real)5.45;
 // A swing longer than the gait's own (for a longer stride) only with the strides bent at most this
 // much (the heading trim's size): the walk's +5 has room for a trim to 0.3, past that it is slower.
 constexpr real kLongSwingBendMax = (real)0.3;
-// The pendulum: the "trot" view of the body model (protocol/spec.toml [model.views.trot]).
-constexpr real kFitComXMm = (real)KILO_MODEL_VIEW_TROT_COM_X_MM;
-constexpr real kFitExtraMs = (real)KILO_MODEL_VIEW_TROT_EXTRA_MS;
-constexpr real kFitComHMm = (real)KILO_MODEL_VIEW_TROT_COM_H_MM;
 
 struct Gait {
   const char* name;
@@ -128,11 +124,21 @@ struct Timing {
 // pushed 0.69-0.88 of its speed, the crawl 0.76-0.84, the body model's simulation).
 void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse = false);
 
-// The trot's swing at |speed| (the build-up's target), the pendulum's gain for a w-tick swing and
-// where a pair walking at v (+ forward) lands for no tip (mm ahead of its shoulder).
+// The trot's swing at |speed| (the build-up's target).
 int trot_swing_for(real speed_mm_s);
-real fit_k(int swing_ticks);
-real fit_land_x(int swing_ticks, real speed_mm_s);
+// The trot's pendulum: on a diagonal pair the body falls sideways about the line between the two feet
+// down, an inverted pendulum from upright at the diagonal's start. Its mass is the body model's centre
+// of mass standing at the gait's height (mm ahead of the shoulders' middle, mm above the floor), and it
+// rocks as if each diagonal lasted the model's trot_rock_extra_ms longer than the plan's two-foot
+// ticks (the rotation runs on through the touchdown).
+struct Pendulum {
+  real com_x_mm, com_h_mm, extra_ms;
+};
+Pendulum trot_pendulum(const planner::BodyModel& m, const Gait& g);
+// Its gain for a w-tick swing, and where a pair walking at v (+ forward) lands for no tip (mm ahead
+// of its shoulder): com_x + k v tau.
+real pendulum_k(const Pendulum& p, int swing_ticks);
+real pendulum_land_x(const Pendulum& p, int swing_ticks, real speed_mm_s);
 
 real default_speed(const Gait& g);
 // The longest stride a side may take in a w-tick swing: the gait's longest, at most kSwingMmPerTick a

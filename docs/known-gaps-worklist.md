@@ -127,14 +127,24 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
     - To close: the owner measures them with a ruler and a scale; watching
       which way the head turns for a positive pan settles `pan_sign`.
 
-12. **Views.**
-    - Gap: `[model.views.trot]` (centre of mass 3.5 mm ahead of the
-      shoulders' middle and 79 mm high; the model says 7.4 and 82.6) and
-      `[model.views.tricks_rigid]` hold numbers that disagree with the
-      model.
-    - Why it matters: two parts of the software plan on a different body.
-    - To close: delete a view's table, which makes its user read the model,
-      once the trots and the tests that use it pass on the model.
+12. **Centre of mass to the side.**
+    - Gap: `[model.correction] com_dy_mm` is 0 and has not been measured.
+      The two falls of the first rear-up design
+      (`mind/tests/fixtures/rear_up_2026_11_17.json`, played with the
+      servo zeros of the EEPROM dump) say it is to his right. Played on the
+      model, he sinks onto the wrong three feet: the model lifts the right
+      hind foot where Kilo lifted the left, and rolls him up to 19 degrees
+      where he stayed level. With the centre of mass between 4 and 6 mm to
+      his right (the dynamics; between 2 and 4 mm in the rigid model) the
+      model lifts the left one and follows both falls to the end of the
+      step within about 2 degrees. This is a yes-or-no observation: it
+      bounds the offset, it does not measure it, and a leg that gives more
+      on one side could do the same.
+    - Why it matters: every three-legged move and every tip to the side.
+      The pull to the left (14) and the lean on three legs (16) may share
+      this cause.
+    - To close: a held three-legged pose per leg in the self-measurement
+      (as for 16), then `kilo model fit`; the falls are the check.
 
 13. **Height of the centre of mass.**
     - Gap: `[model.correction] com_dz_mm` is 3.4, fitted to the get-ups from
@@ -193,11 +203,11 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 ## Learned from every run
 
 Each recording holds more than the tilt the model is checked against. The
-after-run check reads items 19 to 22 from every recording (`kilo log
+after-run check reads items 18 to 21 from every recording (`kilo log
 learn`, and the boot check for its own boot); none of them changes the
 model yet, because the recordings are too few.
 
-19. **Servo strength against voltage.** A servo is weaker on a low pack and
+18. **Servo strength against voltage.** A servo is weaker on a low pack and
     the model's `hold_kgcm` has no voltage in it. The check lists every play
     with a predicted servo load, the pack at rest before it and whether it
     held or sagged, and fits where a servo gives way against the voltage
@@ -208,7 +218,7 @@ model yet, because the recordings are too few.
     the original's tricks) played on a full and on a low pack, then the fit
     in the load check if its slope is larger than its uncertainty.
 
-20. **Tipping margin.** The margin a move must keep from the tipping edge
+19. **Tipping margin.** The margin a move must keep from the tipping edge
     (7.5 mm for a posture move, 3 mm for the rear-up) was chosen. The check
     lists each play's least margin by the model (the mind's watch logs it;
     for older plays the predictor is asked again) and whether it held, went
@@ -218,17 +228,17 @@ model yet, because the recordings are too few.
     moves that held, with their margin logged; the check proposes one rule
     once five held and five went over and no margin is on both sides.
 
-21. **The pack's charge curve.** `[battery] curve_mv` is an estimate for a
+20. **The pack's charge curve.** `[battery] curve_mv` is an estimate for a
     pack of this kind. The check fits the fall of the pack at rest per
     state (asleep, limp, lying, sitting, standing, walking, a move) over
     every boot recorded from its start. Standing it falls about 65 mV a
     minute, which by the estimated curve is about 19 minutes of standing on
     a full pack (16 to 25). The longest boot covers 0.5 V of the curve's
-    1.8 V; measuring the curve needs one boot over 70 % of it, and item 32
+    1.8 V; measuring the curve needs one boot over 70 % of it, and item 29
     needs two minutes or more lying with the servos on. To close: a long
     run from a full pack to the low warning, recorded from the boot on.
 
-22. **The board's corrections.** The check lists per held pose (standing,
+21. **The board's corrections.** The check lists per held pose (standing,
     sitting, lying, each walk by gait and speed, a trick's held frames) the
     board's balance correction and how far he is from its reference, and
     names the poses whose mean stays off zero beyond its spread. The
@@ -241,9 +251,18 @@ model yet, because the recordings are too few.
     three-legged frame was recorded (nothing for item 16). To close: the
     same reading from recordings of the current protocol.
 
-23. **Getting up from his back.** The model of the get-up does not
+22. **Getting up from his back.** The model of the get-up does not
     reproduce two recorded failures over his left side. Each attempt is
     recorded with its side, the pack voltage and the outcome.
+
+23. **The trot's rock.** `[model.travel] trot_rock_extra_ms` is fitted to
+    trots with an 8-tick swing landing half a stride ahead. At speed the
+    trot swings longer and lands where that pendulum says the diagonal ends
+    upright, and no recording of such a trot has been checked against it.
+    Each trot recording holds the tip every diagonal ends with. To close:
+    fold the tips of the recorded trots by speed, add them to
+    `mind/tests/fixtures/trot_rock_2026_11.json` and refit
+    `trot_rock_extra_ms`.
 
 
 ## The system
@@ -253,15 +272,15 @@ model yet, because the recordings are too few.
     on the floor), so no key plays it; it plays only from the laptop.
     Boxing sits him back on his hind legs (nose up 57 to 59) and brings him
     down onto his front feet: the predictor and the trick dynamics say it
-    holds, the keys' screen does not (item 30). To close: redesign the
+    holds, the keys' screen does not (item 27). To close: redesign the
     push-up on the model, or drop it.
 25. **A bad kernel has no fallback.** The card keeps no previous kernel. A
     kernel that boots but does not work can only be replaced in a card
     reader. To close: a design for a fallback, or accept and remove this
     item.
-28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
+26. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
-30. **The keys' screen is a second verdict.** A key and the random mode
+27. **The keys' screen is a second verdict.** A key and the random mode
     play the original's tricks that their own screen passes
     (`engine/skill.h`: the nominal model alone, with limits of its own: on
     his side past 30 degrees, nose down 45, nose up 60, a topple of 15 mm,
@@ -274,26 +293,26 @@ model yet, because the recordings are too few.
     centre of mass 3 mm to his left it puts him on his back. To close: the
     owner decides scratch's key, then the screen takes the predictor's
     verdict.
-31. **The mind's loop got slower.** One pass of the mind's loop on the
+28. **The mind's loop got slower.** One pass of the mind's loop on the
     laptop took 46 to 49 microseconds before the rear-up stand and 77 to 84
     after, and the cause is not found. It is far inside the 1 ms budget.
-32. **Lying draws more than standing.** In REST with the servos on, the pack
+29. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.
-33. **The model's params can be set on the body.** The leg geometry, the
+30. **The model's params can be set on the body.** The leg geometry, the
     slew limit and the posture and crossfade times (`model = true` in
     `[[params]]`) are body params the laptop can set, but the mind plans
     with their defaults, so a set value makes the body and the model
     disagree; the mind only logs a warning. To close: decide whether those
     params stay settable on the body, or read the body's values into the
     model, or refuse a value other than the default.
-34. **The posture planner judges on one model.** It follows each way it
+31. **The posture planner judges on one model.** It follows each way it
     tries in the body model alone; the predictor then follows the chosen
     way again with the centre of mass 3 mm off each way and refuses it if
     any of those tips him. A refused way is asked again and refused again
     (three tries, then the goal is given up). To close: the planner checks
     its best way in the same models before it takes it.
-35. **What the battery table cannot tell apart.**
+32. **What the battery table cannot tell apart.**
     - The pack is known by a boot number. The battery table
       (`[battery.pack]`) counts plays from the boot the pack went in, and the
       boot number is the SD card's count of its recordings. A new or emptied
@@ -310,7 +329,7 @@ model yet, because the recordings are too few.
     - To close: a boot number that survives the card, or the pack named in
       the recording; and a design number each made move carries into its
       play's log line, kept in the table with the move's entry.
-36. **The idle layer sits with no posture held.** After one of its small
+33. **The idle layer sits with no posture held.** After one of its small
     sitting moves is refused (the model says it tips), no posture is
     latched and the layer goes on in its sitting branch without having
     entered sitting: it draws moves and tricks from sitting on the state

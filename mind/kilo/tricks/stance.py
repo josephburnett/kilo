@@ -128,7 +128,7 @@ class Geometry3:
 
     @classmethod
     def of(cls, body: BodyModel, **kw) -> "Geometry3":
-        """The 3-D geometry of ``body`` (the body model or one of its views):
+        """The 3-D geometry of ``body`` (a BodyModel):
         its servo zeros, width, centre-of-mass correction and IMU pitch
         offset (the model's is TELEMETRY's, nose down +; here nose up +)."""
         d = dict(g=S.Geometry.of(body), czp=body.czp, half_width=body.outline.half_width_mm,

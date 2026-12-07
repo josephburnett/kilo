@@ -63,19 +63,29 @@ int trot_swing_for(real speed_mm_s) {
   return w < kTrotWMax ? w : kTrotWMax;
 }
 
-static real fit_x(int w) {  // the effective time on one diagonal over the pendulum's time constant
-  real tau = m_sqrt(kFitComHMm / planner::kGmmS2);
-  return ((real)(w - 1) * kTickMs + kFitExtraMs) / (real)1000.0 / tau;
+Pendulum trot_pendulum(const planner::BodyModel& m, const Gait& g) {
+  real xs[kLegs] = {0, 0, 0, 0};
+  real z = m.stance_height(g.body_h_256);
+  real zs[kLegs] = {z, z, z, z};
+  planner::V3 c = m.com(xs, zs);
+  return {c.x, z + m.foot_r_mm + c.z, m.trot_rock_extra_ms};
 }
 
-real fit_k(int w) {
-  real x = fit_x(w);
+static real pendulum_x(const Pendulum& p, int w) {  // the effective time on one diagonal over the pendulum's time constant
+  real tau = m_sqrt(p.com_h_mm / planner::kGmmS2);
+  return ((real)(w - 1) * kTickMs + p.extra_ms) / (real)1000.0 / tau;
+}
+
+real pendulum_k(const Pendulum& p, int w) {
+  real x = pendulum_x(p, w);
   real e = m_exp(x), ei = (real)1.0 / e;
   real sh = (e - ei) / 2, ch = (e + ei) / 2;
   return (sh - x) / (ch - (real)1.0);
 }
 
-real fit_land_x(int w, real v) { return kFitComXMm + fit_k(w) * v * m_sqrt(kFitComHMm / planner::kGmmS2); }
+real pendulum_land_x(const Pendulum& p, int w, real v) {
+  return p.com_x_mm + pendulum_k(p, w) * v * m_sqrt(p.com_h_mm / planner::kGmmS2);
+}
 
 void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse) {
   real total = 0;

@@ -220,6 +220,58 @@ def test_the_self_measurement_is_a_segment_of_its_own():
         assert g.feet[g.k0 + 79].z_mm[0] == pytest.approx(78.0) and np.isfinite(g.meas).all()
 
 
+
+# ---- the trot's rock ------------------------------------------------------------------------------
+TROT_ROCK = Path(__file__).parent / "fixtures" / "trot_rock_2026_11.json"
+
+
+def trot_tip(m: BodyModel, swing_ticks: int, speed_mm_s: float, land_mm: float, extra_ms: float,
+             catch_deg: float) -> float:
+    """The tip a diagonal ends with (deg of roll, + toward the front foot in the air) in the trot's
+    pendulum (kernel/mind/engine/gait.h Pendulum: the model's centre of mass at STANCE, rocking as if
+    the diagonal lasted extra_ms longer than its two-foot ticks), for a pair landing land_mm ahead of
+    its shoulders at speed_mm_s (+ forward); softly held at catch_deg, where the lifted feet catch him."""
+    from kilo.planner.model import G_MM_S2
+    cx, _, ch = m.stance_com()
+    tau = math.sqrt(ch / G_MM_S2)
+    x = ((swing_ticks - 1) * 20.0 + extra_ms) / 1000.0 / tau
+    diag = math.hypot(m.track_mm, m.length_mm)
+    # the mass starts the diagonal (cx - land) from its line, scaled to the line's normal, and crosses it
+    # with the walk; the tip is the fall about the line, seen as roll
+    fall = m.track_mm / diag * ((cx - land_mm) * (math.cosh(x) - 1.0) + speed_mm_s * tau * (math.sinh(x) - x))
+    a = math.degrees(m.length_mm / diag * fall / ch)
+    return catch_deg * math.tanh(a / catch_deg)
+
+
+def _trot_rms(m: BodyModel, extra_ms: float) -> tuple[float, float]:
+    """(rms, catch) over the 8 mm lift's speeds: the tips the pendulum gives against the recorded ones,
+    with the catch that fits them best (the feet's catch is the referee's own: the engine lands each
+    pair where the tip is 0, which no catch changes)."""
+    import json
+    groups = [g for g in json.loads(TROT_ROCK.read_text())["groups"] if g["speed_mm_s"] < 200]
+    best = None
+    for c in np.arange(1.5, 4.01, 0.05):
+        e = []
+        for g in groups:
+            v = g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1)
+            land = g["stride_mm"] / 2 * (1 if g["dir"] == "forward" else -1)
+            e.append(g["tip_deg"] - trot_tip(m, g["swing_ticks"], v, land, extra_ms, float(c)))
+        r = math.sqrt(sum(x * x for x in e) / len(e))
+        if best is None or r < best[0]:
+            best = (r, float(c))
+    return best
+
+
+def test_the_trot_pendulum_predicts_the_recorded_rock():
+    """The trot lands each pair where its pendulum ends the diagonal upright, on the model's centre of
+    mass and trot_rock_extra_ms. On the recorded trots (eight speeds, forward and back, 137 diagonals)
+    that pendulum predicts the tip each diagonal ended with within 0.45 deg rms. The servos' dead time
+    and response (50 + 70 ms) in its place miss by more than twice as much: it is a number of its own."""
+    rms, catch = _trot_rms(M, M.trot_rock_extra_ms)
+    assert rms < 0.45 and 1.5 < catch < 4.0, (rms, catch)
+    assert _trot_rms(M, M.servo_lag_ms + M.servo_tau_ms)[0] > 2 * rms
+
+
 # The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07).
 SCORE_PITCH = 0.65
 SCORE_ROLL = 1.15

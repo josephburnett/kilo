@@ -1,0 +1,86 @@
+{
+ "what": "The trot's rock on the floor: every straight trot of ~/kilo-logs with an 8-tick swing whose pairs land half a stride ahead (forward) or behind (back), at least 30 ticks after its speed was set; the measured roll from a tick before each diagonal's first two-foot tick to ten after, signed + toward the front foot in the air, its mean taken out, averaged over the diagonals at one speed (each diagonal once: some runs are in two files). tip_deg: half the averaged roll's swing, signed by where it ends; tip_sd_deg: its spread over 400 resamplings of the diagonals. The 230 mm/s trot lifted its feet 6 mm, the others 8.",
+ "groups": [
+  {
+   "dir": "back",
+   "speed_mm_s": 42.1,
+   "stride_mm": 8.0,
+   "swing_ticks": 8,
+   "slots": 12,
+   "tip_deg": 2.54,
+   "tip_sd_deg": 0.4
+  },
+  {
+   "dir": "back",
+   "speed_mm_s": 57.6,
+   "stride_mm": 10.9,
+   "swing_ticks": 8,
+   "slots": 6,
+   "tip_deg": 2.38,
+   "tip_sd_deg": 0.24
+  },
+  {
+   "dir": "back",
+   "speed_mm_s": 144.0,
+   "stride_mm": 27.4,
+   "swing_ticks": 8,
+   "slots": 7,
+   "tip_deg": 2.33,
+   "tip_sd_deg": 0.14
+  },
+  {
+   "dir": "forward",
+   "speed_mm_s": 100.8,
+   "stride_mm": 19.2,
+   "swing_ticks": 8,
+   "slots": 11,
+   "tip_deg": 2.26,
+   "tip_sd_deg": 0.14
+  },
+  {
+   "dir": "forward",
+   "speed_mm_s": 144.0,
+   "stride_mm": 27.4,
+   "swing_ticks": 8,
+   "slots": 27,
+   "tip_deg": -0.6,
+   "tip_sd_deg": 0.24
+  },
+  {
+   "dir": "forward",
+   "speed_mm_s": 165.6,
+   "stride_mm": 31.5,
+   "swing_ticks": 8,
+   "slots": 18,
+   "tip_deg": -1.36,
+   "tip_sd_deg": 0.18
+  },
+  {
+   "dir": "forward",
+   "speed_mm_s": 180.0,
+   "stride_mm": 34.2,
+   "swing_ticks": 8,
+   "slots": 52,
+   "tip_deg": -2.27,
+   "tip_sd_deg": 0.02
+  },
+  {
+   "dir": "forward",
+   "speed_mm_s": 187.2,
+   "stride_mm": 35.6,
+   "swing_ticks": 8,
+   "slots": 4,
+   "tip_deg": -2.13,
+   "tip_sd_deg": 0.06
+  },
+  {
+   "dir": "forward",
+   "speed_mm_s": 230.4,
+   "stride_mm": 43.8,
+   "swing_ticks": 8,
+   "slots": 8,
+   "tip_deg": -1.32,
+   "tip_sd_deg": 0.03
+  }
+ ]
+}

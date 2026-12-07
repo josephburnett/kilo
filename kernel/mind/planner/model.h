@@ -132,6 +132,9 @@ struct BodyModel {
   // odometry, engine/walker.h; `kilo log wall` measures it)
   real ground_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_GROUND_FRAC, (real)KILO_MODEL_TRAVEL_TROT_GROUND_FRAC,
                          (real)KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC};
+  // the trot's rock (engine/gait.h Pendulum): each diagonal rocks him as if it lasted this much longer
+  // than the plan's two-foot ticks
+  real trot_rock_extra_ms = (real)KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS;
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

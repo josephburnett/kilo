@@ -2753,9 +2753,8 @@ MODEL_LOWER_LEG_G = 4
 MODEL_LOWER_LEG_AT = 0.5
 MODEL_SERVO_LAG_MS = 50
 MODEL_SERVO_TAU_MS = 70
-# One model: the corrections a self-measurement finds, Kilo's servo zeros, tail, outline, inertia box
-# and sensor; MODEL_VIEW_<NAME>_*: numbers a part of the mind fitted for itself that disagree with the
-# model (spec [model.views]), also as MODEL_VIEWS; MODEL_ABOUT: key -> (what, unit, source).
+# One model: the corrections a self-measurement finds, Kilo's servo zeros, tail, outline, head,
+# inertia box, sensor and travel; MODEL_ABOUT: key -> (what, unit, source).
 MODEL_CORRECTION_COM_DX_MM = -3.0
 MODEL_CORRECTION_COM_DY_MM = 0.0
 MODEL_CORRECTION_COM_DZ_MM = 3.4
@@ -2828,17 +2827,7 @@ MODEL_TRAVEL_CRAWL_YAW_DPS = 0.0
 MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.2
 MODEL_TRAVEL_TROT_TURN_YAW_DPS = 7.9
 MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
-MODEL_VIEW_TROT_COM_X_MM = 3.5
-MODEL_VIEW_TROT_COM_H_MM = 79.0
-MODEL_VIEW_TROT_EXTRA_MS = 120.0
-MODEL_VIEW_TROT_CLAMP_DEG = 2.3
-MODEL_VIEW_TRICKS_RIGID_COM_DX_MM = 0.0
-MODEL_VIEW_TRICKS_RIGID_COM_DY_MM = -2.0
-MODEL_VIEW_TRICKS_RIGID_IMU_PITCH_DEG = 1.9
-MODEL_VIEWS: dict[str, dict[str, float]] = {
-    'trot': {'com_x_mm': 3.5, 'com_h_mm': 79.0, 'extra_ms': 120.0, 'clamp_deg': 2.3},
-    'tricks_rigid': {'com_dx_mm': 0.0, 'com_dy_mm': -2.0, 'imu_pitch_deg': 1.9},
-}
+MODEL_TRAVEL_TROT_ROCK_EXTRA_MS = 86.0
 MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'foot_r_mm': ("the floor is this far below the centre of a foot's disc", 'mm', 'measured 2026-10-11'),
     'reach_frac': ('a leg stretches to at most this share of its full length', '', "the body's limit (core/ik.h)"),
@@ -2925,8 +2914,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left): half its left turn less its right", 'deg/s', 'boots 21 and 24 (+3.3, +3.0)'),
     'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
-    'views.trot': ("the trot's own fit of how he rocks on a diagonal", '', 'floor recordings of 2026-11-15..17'),
-    'views.tricks_rigid': ("the rear-up's first, rigid fit, before the right hind shoulder was re-seated", '', 'the two falls of 2026-11-17'),
+    'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 137 diagonals of 8-tick trots at eight speeds (mind/tests/fixtures/trot_rock_2026_11.json): 0.39 deg rms"),
 }
 
 
