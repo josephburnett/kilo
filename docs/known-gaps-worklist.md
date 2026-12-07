@@ -252,3 +252,9 @@ are not fed back yet.
 32. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.
+33. **The posture planner judges on one model.** It follows each way it
+    tries in the body model alone; the predictor then follows the chosen
+    way again with the centre of mass 3 mm off each way and refuses it if
+    any of those tips him. A refused way is asked again and refused again
+    (three tries, then the goal is given up). To close: the planner checks
+    its best way in the same models before it takes it.
