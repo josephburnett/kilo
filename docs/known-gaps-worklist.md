@@ -32,9 +32,9 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 
 2. **What a leg servo holds.**
    - Gap: `[model.servo] hold_kgcm` is 0.9, an estimate. Standing (0.47 by
-     the model) always held. The rear-ups of boots 20 and 21 gave way with
-     the hind shoulders at a give load of 1.25 (boot 20, in "up") and 1.29
-     (boot 21, in "rise1"): what they carry by the model in the first pose
+     the model) always held. The two recorded designs of the rear-up gave way
+     with the hind shoulders at a give load of 1.25 (in "up") and 1.29
+     (in "rise1"): what they carry by the model in the first pose
      with nothing in front of the hips on the floor (`kilo.measure.hold`).
      Their peak load, 1.43 in "back" (item 18), is not where they gave way:
      there the video has the front knees on the floor, which the model has
@@ -226,8 +226,8 @@ model yet, because the recordings are too few.
     it held or sagged, and fits where a servo gives way against the voltage
     once there are five plays of each at a peak of half of `hold_kgcm` or
     more, over 300 mV. There are two that held (peak 0.88 kg cm at 7.46 and
-    7.51 V) and three that sagged (peak 1.43 kg cm at 7.83 to 7.94 V, boot
-    21; they gave way later, at a give load of 1.29: item 2): too few, and
+    7.51 V) and three that sagged (peak 1.43 kg cm at 7.83 to 7.94 V;
+    they gave way later, at a give load of 1.29: item 2): too few, and
     no play held near the load that sagged. The peak of a play that sagged
     is not where it gave way; the fit reads the peak. To close: loaded
     moves (the rear-up, the original's tricks) played on a full and on a low pack, then the fit

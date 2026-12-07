@@ -1333,8 +1333,8 @@ sway_roll_damp = 1.0
 #                      and 1.2 was ever held for long on the floor
 #   hold_over_s        past hold_kgcm a servo holds this long, then gives way:
 #                      the joint folds back against its command until something
-#                      else (the front knees) takes the weight. FITTED to boot
-#                      20's "up" and boot 21's rise1 (the hind shoulders' give
+#                      else (the front knees) takes the weight. FITTED to the
+#                      recorded rear-ups' "up" and rise1 (the hind shoulders' give
 #                      load 1.25 and 1.29 kg cm by the model; their peak load
 #                      earlier in the move, 1.43, held), seven plays, counted
 #                      from the start of the move that loaded them
