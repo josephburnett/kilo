@@ -2727,15 +2727,17 @@ HEAD_MAX_DEG = 180
 HEAD_NOT_HELD = -32768
 # The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
 ALIVE_STAND_LOAD_KGCM = 0.44
+# Each move's design number by its name (spec [designs]).
+MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 1, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
 # Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
 # less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
-# needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on) (spec
-# [battery.pack.moves], kilo.logs.battery); the card flash refuses below FLASH_MIN_MV; the resting
-# curve, (pack mV, percent) ascending, interpolated and clamped.
+# needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on, their design)
+# (spec [battery.pack.moves], kilo.logs.battery); the card flash refuses below FLASH_MIN_MV; the
+# resting curve, (pack mV, percent) ascending, interpolated and clamped.
 BATTERY_MOVE_FLOOR_MV = 6000
 BATTERY_MOVE_UNRUN_MV = 7400
 BATTERY_PACK_SINCE_BOOT = 1
-BATTERY_MOVES: dict[str, tuple[int, int]] = {}
+BATTERY_MOVES: dict[str, tuple[int, int, int]] = {}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;

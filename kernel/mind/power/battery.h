@@ -24,17 +24,22 @@ namespace power {
 // (RestedBattery) the move `move` may start at, by the name the key table and the log use ("hi",
 // "rear_up", "pop"). A move starts if the pack at rest, less the dip the move causes, stays at or above
 // KILO_BATTERY_MOVE_FLOOR_MV; the table holds per move the limit its recorded plays on this pack give
-// (kilo log battery: each play moves it halfway toward the floor plus that play's dip) and how many plays
-// that rests on (*plays). A move with none: KILO_BATTERY_MOVE_UNRUN_MV, *plays 0.
+// (kilo log battery: each play moves it halfway toward the floor plus that play's dip), how many plays
+// that rests on (*plays) and the move's design they were of. A move with none, or whose entry is of
+// another design than the move's (tricks/model.h move_design: the move was redesigned since):
+// KILO_BATTERY_MOVE_UNRUN_MV, *plays 0.
 uint16_t move_min_mv(const char* move, uint16_t* plays = nullptr);
 // One move's entry (spec [battery.pack.moves]: KILO_BATTERY_MOVES_INIT), and the lookup in a given table
-// (the one above reads the spec's; tests give their own).
+// for a move of design `design` (the one above reads the spec's with the move's current design; tests
+// give their own).
 struct MoveLimit {
   const char* name;
   uint16_t limit_mv;
   uint16_t plays;
+  uint16_t design;
 };
-uint16_t move_min_mv(const MoveLimit* table, uint32_t n, const char* move, uint16_t* plays = nullptr);
+uint16_t move_min_mv(const MoveLimit* table, uint32_t n, const char* move, uint16_t design,
+                     uint16_t* plays = nullptr);
 // A refusal's why, for the log: "battery 7000 mV at rest (needs 7400: no play on this pack)", "... (needs
 // 6376: 3 plays on this pack)"; " at rest" when mv is RestedBattery's.
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays);

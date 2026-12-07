@@ -19,8 +19,9 @@
 //   MARK "change ..." / "timing ..." / "stop ..." / "queued ..."
 //   MARK "result ..." "error ..." "end ok=.. reason=..", RUN END
 // A trick's (the trick player, polled):
-//   RUN BEGIN, MARK "trick id=N format=2 trick=NAME tid=.. crc=.. frames=.. speed=.. mirror=..
+//   RUN BEGIN, MARK "trick id=N format=2 trick=NAME tid=.. crc=.. frames=.. design=.. speed=.. mirror=..
 //                    mind_build=.. body_build=.. battery_mv=.. mode=.. by=remote|other"
+//                    (design: the move's design number, spec [designs]; none for a move without one)
 //                    (recordings before 2026-12-01: "stage=S of=N" after the name, the staged rear-up)
 //   MARK "frames dur=a,b,.. hold=x,y,.. loop=start,end,repeats"   each keyframe's ticks at 1x
 //   MARK "path names=a,b,.."  MARK "path predicted=p,q,.. band=B"   a move the model predicts the path of

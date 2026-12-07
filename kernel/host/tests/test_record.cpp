@@ -303,6 +303,10 @@ void test_trick_runs() {
   CHECKF(t != nullptr && t->payload.find("trick id=1 format=2 trick=rear_up tid=") == 0 &&
              t->payload.find(" battery_mv=8000 mode=") != std::string::npos && t->payload.find(" by=remote") != std::string::npos,
          "%s", t ? t->payload.c_str() : "none");
+  // the move's design number (spec [designs]), as kilo log battery reads it
+  CHECKF(t != nullptr && t->payload.find(" design=" + std::to_string(tricks::move_design("rear_up")) + " ") !=
+                             std::string::npos,
+         "%s", t ? t->payload.c_str() : "none");
   const Rec* fr = mark(rs, "frames");
   const tricks::Trick* trick = r.mind.player().trick();  // the engine's
   CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0);

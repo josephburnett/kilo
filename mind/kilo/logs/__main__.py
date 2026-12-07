@@ -13,8 +13,8 @@
                               OFF BALANCE plays loudly (kilo.logs.watch; summary and trick show it too)
     python -m kilo.logs wall FILE.krec [--run ID] [--json] [--tape START END]   how far he went, by the
                               distance sensor against a wall ahead (kilo.logs.wall)
-    python -m kilo.logs battery FILE|DIR ... [--write] [--new-pack BOOT] [--json]   each play's dip in the
-                              pack and the battery each move needs to start (kilo.logs.battery)
+    python -m kilo.logs battery FILE|DIR ... [--write] [--new-pack BOOT | --card-reset BOOT] [--json]   each
+                              play's dip in the pack and the battery each move needs to start (kilo.logs.battery)
     python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections] [--no-fixtures] [--json]
                               what every recording can still teach the model: servo strength against the pack's
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose
@@ -90,6 +90,10 @@ def build_parser() -> argparse.ArgumentParser:
     ba.add_argument("--write", action="store_true", help="write the table into protocol/spec.toml")
     ba.add_argument("--new-pack", type=int, default=None, metavar="BOOT",
                     help="a new pack, in Kilo since boot BOOT: the table starts empty")
+    ba.add_argument("--card-reset", type=int, default=None, metavar="BOOT",
+                    help="the card's boot count started again (a new or emptied card) and the pack is the same: the "
+                         "table is kept and counts the plays from boot BOOT of the new count on (pass only the new "
+                         "card's recordings)")
     ba.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
     ba.add_argument("--json", action="store_true")
     le = sub.add_parser("learn", help="what the recordings (.krec files or folders) still teach the model: servo "

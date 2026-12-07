@@ -105,3 +105,14 @@ def test_the_random_modes_own_tricks_are_not_refused(name, base):
     holds): neither tips him nor overloads a servo by the predictor."""
     p = engine.predict(name, start=base)
     assert not p["tips"] and p["over_s"] == 0 and p["load_kgcm"] < 0.9
+
+
+def test_the_play_line_with_and_without_its_design():
+    """The mind's play line carries the move's design number (spec [designs]) when it has one."""
+    for text, name, mirrored, tick in [
+        ("trick hi: playing (id 3, speed 64/64, design 1), from body tick 812", "hi", None, "812"),
+        ("trick rear_up: playing (id 4, speed 64/64, mirrored, design 2), from body tick 9", "rear_up", ", mirrored", "9"),
+        ("trick be_standing: playing (id 215, speed 64/64), from body tick 7", "be_standing", None, "7"),
+    ]:
+        m = watch._PLAY.search(text)
+        assert m is not None and m.group(1) == name and m.group(4) == mirrored and m.group(5) == tick

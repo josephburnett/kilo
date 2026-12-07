@@ -1121,6 +1121,45 @@ not_held = -32768
 [alive]
 stand_load_kgcm = 0.44
 
+# Each move's design number, by the name it is asked for (the key table, `kilo trick`, the log): the
+# original's tricks (kernel engine/skill_table.cpp), the rear-up (engine/rear.h), the face wash
+# (engine/paw.h), the pee (engine/pee.h), the stretch (engine/stretch.h), the get-up (engine/pop.h). The
+# move's engine sets it into each move it makes (tricks/model.h Trick.design); the play's log line and its
+# recording's trick MARK carry it, and [battery.pack.moves] keeps it with each entry: a recorded play
+# counts toward the entry of its own design only (kilo.logs.battery), and the kernel's move_min_mv judges
+# a move by an entry of its current design only. Raise a move's number in the change that redesigns it:
+# its frames, or the way it is made (its engine source; for the original's tricks skill.cpp's way, which
+# makes every one of them). Not when the body model changes: each play is made from the model of the day,
+# and a move made from another model is the same design.
+[designs]
+angry = 1
+boxing = 1
+cheers = 1
+check_around = 1
+come_here = 1
+dig = 1
+high_five = 1
+good_boy = 1
+handstand = 1
+hug = 1
+hi = 1
+handshake = 1
+hands_up = 1
+kick = 1
+nod = 1
+play_dead = 1
+push_up = 1
+scratch = 1
+sniff = 1
+table = 1
+wave_head = 1
+butt_up = 1
+rear_up = 1
+wash_face = 1
+pee = 1
+stretch = 1
+pop = 1
+
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv.
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
@@ -1135,24 +1174,26 @@ stand_load_kgcm = 0.44
 #                 remote or the laptop starts (the original's tricks, the rear-up) and
 #                 the get-up start if the pack at rest (the highest reading of the last
 #                 20 s), less the dip the move causes, stays at or above move_floor_mv
-#                 (the body's CRITICAL trip, BATT_CRIT_MV). A move with no play on this
-#                 pack starts at move_unrun_mv. The postures are not judged.
+#                 (the body's CRITICAL trip, BATT_CRIT_MV). A move with no play of its design
+#                 on this pack starts at move_unrun_mv. The postures are not judged.
 # [battery.pack]  the pack in Kilo and what each move took from it.
 #   since_boot    the boot the pack went in (the card's boot count, the boot number of
 #                 every recording): a recording from an earlier boot does not count.
 #   moves         per move (the name the key table and the log use): limit_mv, the
 #                 battery at rest it needs; plays, how many recorded plays it rests on;
 #                 first_boot, last_boot and last_ms (the mind's clock at the start), the
-#                 first and the last of them. Each play that ran to its end (DONE) moves
-#                 the limit halfway toward move_floor_mv plus the dip measured in it, from
+#                 first and the last of them; design, the move's design ([designs]) they
+#                 were all of. Each play that ran to its end (DONE) moves the limit
+#                 halfway toward move_floor_mv plus the dip measured in it, from
 #                 move_unrun_mv; a play that fell, was stopped or refused took less than
-#                 the whole move and does not count. A move redesigned under its old name
-#                 is a new move: delete its entry in the same change (nothing in a
-#                 recording tells the designs apart, docs/known-gaps-worklist.md).
+#                 the whole move and does not count, nor does a play of another design.
+#                 An entry of a design older than the move's in [designs] is not used:
+#                 the move is unrun, and the next write starts its entry again.
 #                 Written by `kilo log battery --write RECORDINGS` (kilo.logs.battery:
 #                 how a dip is measured), which adds only plays after last_ms.
 #                 A new pack: `kilo log battery --new-pack BOOT --write`, which sets
-#                 since_boot and empties moves.
+#                 since_boot and empties moves. A card whose count started again (a new
+#                 or emptied card) with the same pack: `--card-reset BOOT --write`.
 [battery]
 curve_mv = [6600, 7000, 7200, 7300, 7400, 7500, 7600, 7800, 8000, 8200, 8400]
 curve_pct = [0, 5, 12, 20, 30, 40, 50, 65, 80, 90, 100]

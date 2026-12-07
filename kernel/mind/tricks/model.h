@@ -156,6 +156,10 @@ struct Trick {
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
   const TrickLoad* load = nullptr;  // a move with its own load (the get-up); null: the predictor's
+  // The move's design number (spec [designs], move_design): its engine sets it into every move it makes;
+  // the play's log line and its recording's trick MARK carry it. 0: a move with none (the postures, the
+  // idle layer's small moves).
+  uint16_t design = 0;
 };
 constexpr uint8_t kNoLanding = 0xFF;
 constexpr uint64_t kTrackLagUs = 120000;  // the model's servo dead time + lag (50 + 70 ms)
@@ -285,6 +289,10 @@ uint16_t trick_crc16(const Trick& t);
 // model.py trick_id_for: a stable 1..254 tag, crc_hqx(header(0)[1:] + frames,
 // 0xFFFF) % 254 + 1, the header packed as the 11 B the body's store took.
 uint8_t trick_id_for(const Trick& t);
+// The design number of the move asked for by `name` (spec [designs]: "hi", "rear_up", "wash_face", "pop"):
+// raised when the move is redesigned, so its battery (power/battery.h move_min_mv) and kilo log battery
+// count only plays of its current design. 0: no such move.
+uint16_t move_design(const char* name);
 // model.py problems(): null when the player can play it, else the first
 // problem. Checks the frame count, loop, joint mask (every leg joint is
 // the stream's: a trick drives all eight; the head joints it may leave),

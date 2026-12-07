@@ -921,10 +921,10 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = ("strength", "m
                      f"walking fall holds its sag)")
             lying, stand = ch["slopes"].get("lying"), ch["slopes"].get("standing")
             if lying and stand:
-                L.append(f"lying with the servos on against standing (item 32): {lying['mv_per_min']:.1f} against "
+                L.append(f"lying with the servos on against standing (item 29): {lying['mv_per_min']:.1f} against "
                          f"{stand['mv_per_min']:.1f} mV/min")
             else:
-                L.append(f"lying with the servos on against standing (item 32): {ch['seconds'].get('lying', 0)} s lying, "
+                L.append(f"lying with the servos on against standing (item 29): {ch['seconds'].get('lying', 0)} s lying, "
                          f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
             if "standing_minutes" in ch:
                 lo, hi = ch["standing_minutes_range"]

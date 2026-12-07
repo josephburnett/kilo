@@ -227,6 +227,7 @@ PlanState Stretch::finish() {
     return fail("the stretch comes too close to the edge of his feet, or puts something else on the floor");
   tricks::Trick t = {};
   t.name = g_.from == KILO_POSTURE_SIT ? "stretch_sit" : "stretch_stand";
+  t.design = tricks::move_design("stretch");
   t.legacy = "";
   t.n_frames = (uint8_t)n_;
   t.loop_start = 0;

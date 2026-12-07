@@ -249,6 +249,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
                (uint16_t)round_i(m.servo_lag_ms + (real)kPopLinkMs), (uint8_t)kPopCatchWaitTicks};
   trick_ = {};
   trick_.name = "pop";
+  trick_.design = tricks::move_design("pop");
   trick_.legacy = "";
   trick_.n_frames = kPopFrames;
   trick_.loop_start = 0;

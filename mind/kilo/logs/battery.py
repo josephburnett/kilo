@@ -5,14 +5,20 @@ The rule (kernel power/battery.h move_min_mv): a move may start if the pack at r
 causes, stays at or above ``move_floor_mv``. A move with no play on this pack starts at ``move_unrun_mv``.
 After each recorded play that ran to its end (DONE) the move's limit moves halfway toward the floor plus the
 dip measured in that play. A play that fell, was stopped (a key, the watch: OFF BALANCE) or failed took less
-from the pack than the whole move does: it is listed, not counted. A move redesigned under its old name is a
-new move: its entry is deleted by hand (nothing in a recording tells the designs apart). The table holds per move its limit and how many plays it rests on; it belongs to one pack ([battery.pack]
+from the pack than the whole move does: it is listed, not counted. The table holds per move its limit, how
+many plays it rests on and the move's design they were of; it belongs to one pack ([battery.pack]
 ``since_boot``: the boot the pack went in), and a new pack starts it empty (``--new-pack BOOT``).
+
+A move's design (spec [designs]) is raised when the move is redesigned under its old name. A play counts
+only toward its move's current design: a play of another design is listed, not counted, and a table entry
+of an older design is dropped (the kernel already treats that move as unrun): the move's entry starts again
+from ``move_unrun_mv`` with its first play of the current design.
 
 A play's dip, from a flight recording (.krec, kilo.logs.flight):
 
 - the play: a trick run (its ``trick`` MARK names the move, as the key table, the log and the battery gate
-  name it: ``hi``, ``rear_up``, ``pop``) that reached its ``play`` MARK and whose end is in the recording;
+  name it: ``hi``, ``rear_up``, ``pop``, and carries its design, ``design=N``; a MARK without the field is
+  of design 1) that reached its ``play`` MARK and whose end is in the recording;
 - at rest before it: the highest TELEMETRY ``batt_mv`` of the 20 s before its start (the kernel's
   RestedBattery, what the gate judged). The recording must hold those 20 s, or the boot's start (then, as
   for the kernel, what there is since the boot);
@@ -29,6 +35,14 @@ clock at the start. They are applied in that order. The table's ``last_boot``/``
 applied: a play at or before it is not applied again, so running this again over the same recordings, or
 over a machine's share of them, changes nothing it has already counted. A recording from before the pack's
 ``since_boot`` does not count.
+
+The boot number is the SD card's count, and a new or emptied card starts it again: its plays would all seem
+to come before the table's ("counted already", "before the pack"). So when the newest recording read is of
+a boot before the table's last (``since_boot`` or a move's ``last_boot``), the report says so and ``--write``
+is refused, unless ``--new-pack`` or ``--card-reset`` says where the count stands: either these are older
+recordings (nothing in them is new), or the card's count started again. Then ``--card-reset BOOT`` keeps the table for the same pack and counts the plays from boot BOOT of the new
+count on (pass only the new card's recordings: the old card's would count again), or ``--new-pack BOOT``
+empties it for a new pack.
 """
 
 from __future__ import annotations
@@ -65,6 +79,7 @@ class Play:
     low_at_s: float      # when the lowest reading came, s after the end (negative: before it)
     cut_by_next: bool    # the window ended at the next move's start
     source: str
+    design: int = 1      # the move's design (spec [designs]) the play was of
 
     @property
     def dip_mv(self) -> int:
@@ -88,6 +103,7 @@ class Skip:
 class Entry:
     limit_mv: int
     plays: int
+    design: int
     first_boot: int
     last_boot: int
     last_ms: int
@@ -99,6 +115,11 @@ class Table:
     unrun_mv: int
     since_boot: int
     moves: dict[str, Entry] = field(default_factory=dict)
+
+    @property
+    def last_boot(self) -> int:
+        """The latest boot the table knows of: the pack's, or a move's last play."""
+        return max([self.since_boot] + [e.last_boot for e in self.moves.values()])
 
 
 # ---- plays out of one recording ----------------------------------------------------------------
@@ -157,8 +178,13 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
         t_low, low = min(during, key=lambda x: (x[1], x[0]))
         end_mark = next((e for e in s.marks if e.word == "end" and begin <= e.t_us <= end + 1000), None)
         reason = end_mark.fields.get("reason", "?") if end_mark is not None else "?"
+        try:
+            design = int(m.fields.get("design", "1"))  # no field: design 1
+        except ValueError:
+            skips.append(Skip(name, boot, begin, f"its design is not a number: {m.fields['design']!r}", source))
+            continue
         plays.append(Play(name, boot, begin, end, reason, max(before), low, round((t_low - end) / 1e6, 2), cut,
-                          source))
+                          source, design))
     return plays, skips
 
 
@@ -173,20 +199,25 @@ def recordings(paths: list[str | Path]) -> list[Path]:
     return sorted(out)
 
 
-def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str]]:
+def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str], int | None]:
     """Every play in the recordings, each once, in time order (boot, then the mind's clock); the plays that
-    could not be measured (and were measured in no other file); the files that could not be read."""
+    could not be measured (and were measured in no other file); the files that could not be read; the newest
+    boot any recording read is of (None: no boot number in them)."""
     from kilo.logs import flight
 
     best: dict[tuple[int, int], Play] = {}
     skipped: dict[tuple[int, int], Skip] = {}
     bad: list[str] = []
+    newest: int | None = None
     for path in recordings(paths):
         try:
             s = flight.load(path)
         except (OSError, ValueError) as e:
             bad.append(f"{path}: {e}")
             continue
+        for b in s.blocks:  # boot 0: the card not read yet, no number
+            if b.boot and (not b.problem or b.problem == "cut"):
+                newest = b.boot if newest is None else max(newest, b.boot)
         ps, ss = plays_of(s, str(path))
         for p in ps:
             # copies of one play measure the same; a file with less around it can cut the window: keep the
@@ -197,7 +228,7 @@ def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str]]
         for k in ss:
             skipped.setdefault((k.boot, k.t_us), k)
     skips = [k for key, k in sorted(skipped.items()) if key not in best]
-    return [best[k] for k in sorted(best)], skips, bad
+    return [best[k] for k in sorted(best)], skips, bad, newest
 
 
 def _width(p: Play) -> int:
@@ -215,10 +246,20 @@ def step(limit_mv: int, dip_mv: int, floor_mv: int) -> int:
     return (limit_mv + floor_mv + dip_mv + 1) // 2
 
 
-def apply(table: Table, plays: list[Play]) -> tuple[Table, list[tuple[Play, int | None, str]]]:
-    """The table after the plays (in time order). Per play: the limit after it, or None and why it did not
-    count (before the pack, or at or before the move's last play already counted)."""
-    moves = {k: Entry(**asdict(v)) for k, v in table.moves.items()}
+def apply(table: Table, plays: list[Play], designs: dict[str, int] | None = None
+          ) -> tuple[Table, list[tuple[Play, int | None, str]], dict[str, Entry]]:
+    """The table after the plays (in time order), each move's design as in ``designs`` (default the spec's
+    [designs]). Per play: the limit after it, or None and why it did not count (another design, before the
+    pack, or at or before the move's last play already counted). And the entries dropped: of an older design
+    than the move's (a play of the current design then starts the move's entry again)."""
+    designs = P.MOVE_DESIGNS if designs is None else designs
+    moves: dict[str, Entry] = {}
+    dropped: dict[str, Entry] = {}
+    for k, v in table.moves.items():
+        if v.design == designs.get(k):
+            moves[k] = Entry(**asdict(v))
+        else:
+            dropped[k] = Entry(**asdict(v))
     out: list[tuple[Play, int | None, str]] = []
     for p in sorted(plays, key=lambda p: p.key):
         if p.move not in GATED:
@@ -226,6 +267,10 @@ def apply(table: Table, plays: list[Play]) -> tuple[Table, list[tuple[Play, int 
             continue
         if p.reason != "DONE":
             out.append((p, None, f"ended {p.reason}: less than the whole move"))
+            continue
+        cur = designs.get(p.move)
+        if p.design != cur:
+            out.append((p, None, f"of design {p.design}, the move is of design {cur}"))
             continue
         if p.boot < table.since_boot:
             out.append((p, None, f"before the pack (since boot {table.since_boot})"))
@@ -235,12 +280,32 @@ def apply(table: Table, plays: list[Play]) -> tuple[Table, list[tuple[Play, int 
             out.append((p, None, "counted already"))
             continue
         if e is None:
-            e = moves[p.move] = Entry(table.unrun_mv, 0, p.boot, p.boot, 0)
+            e = moves[p.move] = Entry(table.unrun_mv, 0, cur, p.boot, p.boot, 0)
         e.limit_mv = step(e.limit_mv, p.dip_mv, table.floor_mv)
         e.plays += 1
         e.last_boot, e.last_ms = p.boot, p.t_us // 1000
         out.append((p, e.limit_mv, ""))
-    return Table(table.floor_mv, table.unrun_mv, table.since_boot, dict(sorted(moves.items()))), out
+    return Table(table.floor_mv, table.unrun_mv, table.since_boot, dict(sorted(moves.items()))), out, dropped
+
+
+def card_reset(table: Table, boot: int) -> Table:
+    """The table of the same pack on a card whose count started again: the plays from boot ``boot`` of the
+    new count on are after every play in it. Each entry keeps its limit, plays and design; the boots of the
+    old count mean nothing on the new one, so ``since_boot`` and each entry's ``first_boot`` and
+    ``last_boot`` become ``boot`` (``last_ms`` 0: every play of that boot is later)."""
+    return Table(table.floor_mv, table.unrun_mv, boot,
+                 {k: Entry(e.limit_mv, e.plays, e.design, boot, boot, 0) for k, e in table.moves.items()})
+
+
+def behind(table: Table, newest: int | None) -> str | None:
+    """Why the recordings' newest boot cannot follow the table, or None when it can (or none is known)."""
+    if newest is None or newest >= table.last_boot:
+        return None
+    return (f"the newest recording here is of boot {newest}, before the table's last (boot {table.last_boot}): "
+            "these are older recordings (nothing in them is new), or the card's count started again (a new or "
+            "emptied card). Same pack, new count: --card-reset BOOT, BOOT the new count's first boot with this "
+            "pack, and pass only the new card's recordings (the old card's would count again). A new pack: "
+            "--new-pack BOOT.")
 
 
 # ---- the spec ----------------------------------------------------------------------------------
@@ -261,8 +326,8 @@ def table_text(t: Table) -> str:
     """[battery.pack] as the spec holds it."""
     lines = ["[battery.pack]", f"since_boot = {t.since_boot}", "", "[battery.pack.moves]"]
     for name, e in t.moves.items():
-        lines.append(f"{name} = {{ limit_mv = {e.limit_mv}, plays = {e.plays}, first_boot = {e.first_boot}, "
-                     f"last_boot = {e.last_boot}, last_ms = {e.last_ms} }}")
+        lines.append(f"{name} = {{ limit_mv = {e.limit_mv}, plays = {e.plays}, design = {e.design}, "
+                     f"first_boot = {e.first_boot}, last_boot = {e.last_boot}, last_ms = {e.last_ms} }}")
     return "\n".join(lines) + "\n"
 
 
@@ -281,11 +346,12 @@ def _when(boot: int, t_us: int) -> str:
 
 
 def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None, str]], skips: list[Skip],
-                  bad: list[str]) -> str:
+                  bad: list[str], dropped: dict[str, Entry] | None = None, warning: str | None = None) -> str:
     out = [f"A move's battery: it starts if the pack at rest less its dip stays at or above {table.floor_mv} mV; "
            f"a move with no play on this pack needs {table.unrun_mv} mV; the pack since boot {table.since_boot}.",
            f"A play: at rest = the highest batt_mv of the {RESTED_S} s before its start; lowest = from the start to "
-           f"{POST_S:g} s after its end or the next move's start; dip = the difference; only a play that ended DONE counts."]
+           f"{POST_S:g} s after its end or the next move's start; dip = the difference; only a play that ended DONE counts, "
+           "and only of the move's design (dN: the play's)."]
     by_move: dict[str, list[tuple[Play, int | None, str]]] = {}
     for a in applied:
         by_move.setdefault(a[0].move, []).append(a)
@@ -295,7 +361,7 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
         for p, limit, why in by_move[name]:
             low_at = f"{p.low_at_s:+.1f} s" + (" (cut at the next move)" if p.cut_by_next else "")
             tail = f"limit {limit} mV" if limit is not None else f"not counted: {why}"
-            out.append(f"  {_when(p.boot, p.t_us)}  {p.reason:8s} at rest {p.rested_mv} mV, lowest {p.low_mv} mV "
+            out.append(f"  {_when(p.boot, p.t_us)}  d{p.design} {p.reason:8s} at rest {p.rested_mv} mV, lowest {p.low_mv} mV "
                        f"(end {low_at}), dip {p.dip_mv:4d} mV  -> {tail}   {Path(p.source).name}")
     if skips:
         out.append("")
@@ -304,6 +370,15 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
             out.append(f"  {k.move:12s} {_when(k.boot, k.t_us)}  {k.why}   {Path(k.source).name}")
     for b in bad:
         out.append(f"unreadable: {b}")
+    if dropped:
+        out.append("")
+        out.append("dropped (an older design than the move's: the move is unrun until a play of its design):")
+        for name, e in sorted(dropped.items()):
+            out.append(f"  {name:12s} design {e.design} ({e.plays} play{'' if e.plays == 1 else 's'}, limit "
+                       f"{e.limit_mv} mV), the move is of design {P.MOVE_DESIGNS.get(name)}")
+    if warning:
+        out.append("")
+        out.append(f"NOTE: {warning}")
     out.append("")
     out.append("the table (protocol/spec.toml):" + ("" if new.moves != table.moves else " unchanged"))
     out.append(table_text(new).rstrip())
@@ -314,18 +389,32 @@ def main(args: Any) -> int:
     spec = Path(args.spec) if args.spec else SPEC
     text = spec.read_text()
     table = read_table(text)
+    card_boot = args.card_reset
+    if args.new_pack is not None and card_boot is not None:
+        print("--new-pack and --card-reset: one or the other (a new pack empties the table; a card reset keeps it)",
+              file=sys.stderr)
+        return 2
     if args.new_pack is not None:
         table = Table(table.floor_mv, table.unrun_mv, args.new_pack, {})
-    plays, skips, bad = collect(args.files)
-    new, applied = apply(table, plays)
+    elif card_boot is not None:
+        table = card_reset(table, card_boot)
+    plays, skips, bad, newest = collect(args.files)
+    # told where the count stands (a new pack, a card reset): nothing to doubt
+    warning = behind(table, newest) if args.new_pack is None and card_boot is None else None
+    new, applied, dropped = apply(table, plays)
     if args.json:
         print(json.dumps({"floor_mv": table.floor_mv, "unrun_mv": table.unrun_mv, "since_boot": new.since_boot,
+                          "newest_boot": newest, "behind": warning,
                           "plays": [dict(asdict(p), dip_mv=p.dip_mv, limit_mv=lim, not_counted=why)
                                     for p, lim, why in applied],
                           "not_measured": [asdict(k) for k in skips], "unreadable": bad,
+                          "dropped": {k: asdict(v) for k, v in dropped.items()},
                           "moves": {k: asdict(v) for k, v in new.moves.items()}}, indent=1))
     else:
-        print(format_report(table, new, applied, skips, bad))
+        print(format_report(table, new, applied, skips, bad, dropped, warning))
+    if args.write and warning is not None:
+        print(f"not written: {warning}", file=sys.stderr)
+        return 1
     if args.write:
         out = with_table(text, new)
         if out != text:

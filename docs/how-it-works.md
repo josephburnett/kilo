@@ -116,7 +116,9 @@ Every move takes the same path, whoever asked for it.
    pack at rest, less the dip the move causes, must stay at or above 6.0 V.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
-   no play on this pack needs 7.4 V.
+   no play on this pack needs 7.4 V. Each move has a design number
+   (`[designs]` in the spec), raised when the move is redesigned: only plays
+   of its current design count toward its battery.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
    walker sends the poses as `POSE` keys, each with its tick and predicted
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
