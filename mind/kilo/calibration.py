@@ -233,12 +233,12 @@ ASKED: dict[str, dict[int, Asked]] = {
     'gaits': {
         8: Asked(4.7, 71.7, 'walk -5', 'crawl +5 steer -0.25'),
         9: Asked(-4.0, 67.6, 'crawl -3 steer 1', 'crawl +1 steer 1'),
-        10: Asked(-76.7, -5.5, 'crawl -5 steer 0.25', 'trot +5 steer 0.25'),
+        10: Asked(-76.7, -6.1, 'crawl -5 steer 0.25', 'trot +5 steer 0.25'),
         11: Asked(-71.1, -5.2, 'crawl +4', 'crawl +3 steer -1'),
         12: Asked(-22.4, 34.2, 'crawl -2 steer 0.25', 'walk -5'),
-        13: Asked(-23.4, 33.2, 'crawl -5', 'walk +5'),
-        14: Asked(-35.1, 24.2, 'walk -4 steer 0.25', 'crawl +2'),
-        15: Asked(-33.1, 24.8, 'trot +5 steer -0.25', 'crawl +5 steer -1'),
+        13: Asked(-23.4, 33.9, 'crawl -5', 'trot -2 steer 1'),
+        14: Asked(-36.8, 24.2, 'trot -3 steer 0.25', 'crawl +2'),
+        15: Asked(-33.1, 24.8, 'trot turn 5', 'crawl +5 steer -1'),
     },
     'tricks': {
         0: Asked(-84.0, 92.0, 'play_dead', 'scratch'),
