@@ -1,5 +1,5 @@
 #!/bin/bash
-# Static worst-case stack estimate for the body firmware (doc §3h, §6).
+# Static worst-case stack estimate for the body firmware.
 #
 # Builds body/ with arduino-cli with the same size flags as size_check.sh and
 # `kilo flash` (-mcall-prologues, -Wl,--relax) plus -fstack-usage at link

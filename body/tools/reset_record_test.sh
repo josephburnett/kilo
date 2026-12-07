@@ -2,7 +2,7 @@
 # Test of the reset record's fixed place (body/src/hal/sys.h), run by
 # host_tests.sh: build_flags.sh puts the record where sys.h says and the
 # stack just below it, and reset_record_check (size_check.sh's check of a
-# built ELF) refuses the layout that broke the boot-16 card flash (the
+# built ELF) refuses the layout that breaks a card flash (the
 # record in .noinit, moving with the globals) and a stack over the record,
 # and accepts the fixed layout. A fake nm prints symbol lists, so no AVR
 # toolchain is needed.
@@ -23,7 +23,7 @@ case " $LDFLAGS " in *" $want_stk "*) ;; *) echo "FAIL: LDFLAGS lack $want_stk: 
 fake="$OUT/fake_nm.sh"
 printf '#!/bin/sh\ncat "$1"\n' > "$fake"
 chmod +x "$fake"
-# The 7e92703c layout (boot 16): the record in .noinit after .bss.
+# The broken layout: the record in .noinit after .bss.
 printf '008006f7 B __bss_end\n008006f9 b sys_reset_record\n000008ff W __stack\n' > "$OUT/syms_noinit"
 # The record placed, but the stack still starting at the top of RAM, over it.
 printf '008008f6 A sys_reset_record\n000008ff W __stack\n' > "$OUT/syms_stack"

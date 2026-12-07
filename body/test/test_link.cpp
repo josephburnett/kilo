@@ -2,7 +2,7 @@
 // protocol/vectors/frames.json is fed to the real dispatch and must produce
 // the expected reply type / ACK status / event; plus de-dup, the query rules,
 // GOAL_REFUSED mapping and rate limit, HELLO, the streams and the TX drop
-// priority, calibration, params and EEPROM reads (doc §4, Appendix E).
+// priority, calibration, params and EEPROM reads.
 #include <cstring>
 #include <fstream>
 #include <map>

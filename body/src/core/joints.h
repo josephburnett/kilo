@@ -1,7 +1,7 @@
 // joints: the robot model (PROGMEM) and the angle -> PCA9685 count transfer
 // function that reproduces the legacy firmware exactly.
 //
-// Joint ids 0..15 are the legacy OpenCat indices (doc §3b): 0 head pan,
+// Joint ids 0..15 are the legacy OpenCat indices: 0 head pan,
 // 1 head tilt, 2 tail, 3-7 unused 12-DoF slots, 8-11 shoulders, 12-15 knees,
 // legs in the order LF, RF, RB, LB. Only 11 joints are driven; the protocol
 // and most of the body use the "canonical" order of those 11 (k = 0..10).
@@ -44,7 +44,7 @@ int16_t joint_hi_a16(uint8_t j);
 // cut (if not null): how far the pulse clamp cut the angle, a16, asked -
 // reached as a joint angle (+: asked past the end a positive angle turns
 // toward), 0 within the pulse range: the end of this servo's travel with
-// this calibration (docs/architecture.md §3b).
+// this calibration.
 uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16, int16_t* cut = 0);
 
 // Inverse, for the warm-boot read-back: the smallest servo angle whose count
@@ -52,7 +52,7 @@ uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16, int16_t
 // strictly inside the clamp range. Full-off counts give JOINT_OFF.
 int16_t joint_angle_from_counts(const JointCal& cal, uint8_t j, uint16_t counts);
 
-// Clamp to the joint's limits (doc §3b table). JOINT_OFF passes through.
+// Clamp to the joint's limits. JOINT_OFF passes through.
 int16_t joint_clamp(uint8_t j, int16_t angle_a16);
 
 // Legacy setPWMFreq() prescaler: (uint8_t)(osc / (freq * 4096.0) + 0.5 - 1),

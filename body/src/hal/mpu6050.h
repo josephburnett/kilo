@@ -24,7 +24,7 @@ uint8_t mpu_set_offsets(const int16_t offsets[6]);
 // Boot convenience: up to `attempts` full bring-ups, blocking (~300 ms each).
 bool mpu_init_blocking(const int16_t offsets[6], uint8_t attempts);
 
-// The tick's FIFO read (doc §3a step 1, Appendix B2): read FIFO_COUNT,
+// The tick's FIFO read: read FIFO_COUNT,
 // then floor(count/28) whole packets, keeping the last in pkt. Never waits
 // for a packet. Resets the FIFO if count > 200, or if count % 28 != 0 three
 // ticks in a row (a packet boundary was lost). Returns core/body.h ImuStatus:

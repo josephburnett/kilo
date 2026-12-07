@@ -1,10 +1,10 @@
-// balance: the joint-space balance layer (doc §3f, §3c layer 2). P1.
+// balance: the joint-space balance layer.
 //
 // Per axis (roll, pitch), once per 50 Hz tick:
 //   e    = deadband(measured - ref, DB)                 DB default 2 deg
 //   u    = Kp*e + Kd*rate                               rate = DMP gyro on that axis
 //   corr = clamp(slew(lowpass(-u, 1/4), 1 deg/tick), +-max)   max default 15 deg
-// Convention (measured 2026-10-10, = legacy ypr): nose DOWN = +pitch, RIGHT
+// Convention (measured on Kilo, = legacy ypr): nose DOWN = +pitch, RIGHT
 // side up = +roll. corr is in the same frame: positive corr_pitch lowers the
 // nose (raises the measured pitch), positive corr_roll raises the right side.
 // Nose high (pitch < ref, e < 0) gives corr > 0, which lowers the nose:
@@ -28,7 +28,7 @@
 #include "../proto/kilo_protocol.h"
 #include "attitude.h"
 
-// SET_BALANCE defaults (doc §3f, est.; spec [balance]): Kp 0.5, Kd 0.03 s,
+// SET_BALANCE defaults (est.; spec [balance]): Kp 0.5, Kd 0.03 s,
 // DB 2 deg, 15 deg.
 #define BAL_KP_Q8 KILO_BALANCE_KP_Q8
 #define BAL_KD_MS KILO_BALANCE_KD_MS
@@ -38,12 +38,12 @@
 #define BAL_SLEW_A16 16       // 1 deg per tick
 // The geometric balance under a FEET stream holds its corrections while a
 // foot is off the ground (a support bit clear) and for this many ticks
-// after (body.cpp; doc §3f "Held off four feet").
+// after (body.cpp).
 #define BAL_HOLD_TICKS 2
 
 // Sign of the deviation fed to the legacy gains (balance_map), relative to
 // Kilo's attitude. Kilo reads nose DOWN = +pitch and RIGHT side up = +roll
-// (measured 2026-10-10; identical to legacy ypr).
+// (measured on Kilo; identical to legacy ypr).
 //  - Pitch, +1: the legacy pitch gains move the legs away from SIT (front
 //    folds, back extends: nose down) on a negative (nose-up) deviation, so
 //    they are negative feedback in this convention as they stand.

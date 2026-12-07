@@ -1,7 +1,7 @@
 // The body's real link dispatch (core/link.cpp + core/) on the host, driven
 // line by line from stdin, for the cross-check against the mind's virtual
-// body (mind/tests/test_crosscheck.py; doc §6 "the virtual body agrees with
-// the real body logic").
+// body (mind/tests/test_crosscheck.py: the virtual body agrees with
+// the real body logic).
 //
 //   reset CONFIG_STATE BATT_LEVEL   fresh boot state (epoch 0, cold, limp)
 //   rx HEX                          feed wire bytes; run link_poll, the

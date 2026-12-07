@@ -1,5 +1,5 @@
 // config: per-robot configuration in two EEPROM slots, with migration from
-// the legacy OpenCat layout (doc §3b, Appendix C4).
+// the legacy OpenCat layout.
 //
 // Why two slots: an EEPROM byte takes 3.4 ms to write, so a 128 B save takes
 // up to half a second and power can fail half way. Each save goes into the
@@ -20,7 +20,7 @@
 #define CFG_SLOT_SIZE 128
 #define CFG_REGION_START CFG_SLOT_A
 #define CFG_REGION_END (CFG_SLOT_B + CFG_SLOT_SIZE)  // exclusive: 960
-// Version 2 (proto 1.4, P2): the 8 reserved bytes became params 16..19. A
+// Version 2: the 8 reserved bytes of version 1 are params 16..19. A
 // version 1 slot is still accepted (those params read as default) and is
 // rewritten as version 2 on the next save, so a saved calibration survives
 // the upgrade and the original firmware's EEPROM stays untouched.

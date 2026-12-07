@@ -1,5 +1,5 @@
 // The body's real core (core/ + core/link.cpp) on the host as a virtual
-// body: the doc §6 "body/test/vbody" (real core on stub HALs). Driven line by
+// body (the real core on stub HALs). Driven line by
 // line from stdin by mind/kilo/vbody/core.py, which puts it on a pty or an
 // in-process transport for the mind's SerialLink.
 //

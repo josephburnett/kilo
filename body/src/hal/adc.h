@@ -1,4 +1,4 @@
-// adc: battery voltage on A7 (doc §3g), non-blocking.
+// adc: battery voltage on A7, non-blocking.
 //
 // A conversion takes 13 ADC clocks at 125 kHz = 104 us. Rather than wait,
 // the tick starts one (adc_start) and collects it on a later tick

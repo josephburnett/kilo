@@ -9,9 +9,9 @@
 // with the stack starting just below it (__stack = 0x8F5); both are set by
 // the linker flags in body/tools/build_flags.sh and checked by
 // size_check.sh. It must not move between builds: the new firmware reads
-// the record the old one wrote. (Until 2026-11-22 it was in .noinit, right
-// after .bss, so any build whose .data + .bss changed size read the old
-// record a few bytes off and called a flash a cold boot; docs/architecture.md §3a.)
+// the record the old one wrote. (In .noinit, right after .bss, any build
+// whose .data + .bss changed size would read the old record a few bytes
+// off and call a flash a cold boot.)
 #define SYS_RESET_RECORD_ADDR 0x8F6
 extern ResetRecord sys_reset_record;
 

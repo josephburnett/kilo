@@ -1,6 +1,6 @@
-// body: the logic half of the 50 Hz tick (doc §3a steps 2, 4, 5, 6) plus
-// the reflexes: battery, link watchdog, IMU health, warm-boot hold (P0) and
-// the fall reflex (P1; core/reflex.h, fall_step in body.cpp).
+// body: the logic half of the 50 Hz tick plus
+// the reflexes: battery, link watchdog, IMU health, warm-boot hold and
+// the fall reflex (core/reflex.h, fall_step in body.cpp).
 //
 // Pure C++: the caller (src/app/main.cpp) does the hardware steps (IMU FIFO
 // read, PCA9685 burst, ADC, ultrasonic) and passes the results in TickIn.
@@ -44,7 +44,7 @@ enum GoalResult : uint8_t {
   GOAL_LOW_BATT = 7,
   GOAL_FALLEN = 8,  // the fall reflex holds the joints (ACK REFUSED_FALLEN)
   GOAL_STALE = 10,
-  GOAL_UNCALIBRATED = 11,  // STAND refused while CONFIG_DEFAULTED (doc §3b)
+  GOAL_UNCALIBRATED = 11,  // STAND refused while CONFIG_DEFAULTED
 };
 
 struct TickIn {
@@ -97,8 +97,8 @@ void body_link_frame(Body& b);
 // SET_POSTURE goal. Ends a POSE stream (STREAM_STOPPED arg 0): IDLE takes
 // the joints into the posture from where they are, over `ticks`.
 GoalResult body_goal_posture(Body& b, uint8_t epoch, uint8_t posture, uint8_t ticks, uint8_t flags);
-// SET_HEAD goal (payload: epoch, mode, pan, tilt, tail, max_speed_dps; doc
-// §3c layer 1). mode 0 releases (never stale); mode 1 holds: STALE, FALLEN,
+// SET_HEAD goal (payload: epoch, mode, pan, tilt, tail, max_speed_dps).
+// mode 0 releases (never stale); mode 1 holds: STALE, FALLEN,
 // LOW_BATT; BAD_ARG for mode > 1. The safety stage clamps the targets;
 // -32768 leaves that joint to its owner.
 GoalResult body_goal_head(Body& b, const uint8_t* p);
@@ -127,18 +127,18 @@ inline bool body_fallen(const Body& b) { return b.fall.state != FS_UPRIGHT; }
 // Live, not persisted. BAD_ARG if enable > 1 or a band/clamp > 30 deg.
 GoalResult body_goal_balance(Body& b, const uint8_t p[5]);
 // Balance runs this tick: requested (posture flag or SET_BALANCE enable),
-// eligible (doc §3c: IDLE SIT or STAND, settled, no REFLEX) and no IMU_FAULT.
+// eligible (IDLE SIT or STAND, settled, no REFLEX) and no IMU_FAULT.
 // TELEMETRY flags bit 0.
 inline bool body_balance_active(const Body& b) { return b.bal.active; }
 // The geometric balance holds its corrections this tick (a support bit
 // clear, or just after; body_tick).
 inline bool body_balance_held(const Body& b) { return b.bal.active && b.bal.hold; }
-// Fall detection must stay off: a FALL_OK stream is on (the mind's get-up,
-// doc §3g).
+// Fall detection must stay off: a FALL_OK stream is on (the mind's
+// get-up).
 inline bool body_fall_suppressed(const Body& b) { return stream_on(b.stream) && b.stream.fall_ok; }
 // IMU re-initialised (hal finished a runtime DMP upload while LIMP).
 void body_imu_recovered(Body& b);
-// TELEMETRY.mode (§4): 1 LIMP, 2 IDLE, 3 STREAM (a POSE stream: moving,
+// TELEMETRY.mode: 1 LIMP, 2 IDLE, 3 STREAM (a POSE stream: moving,
 // holding or settling), 5 FALLEN, 7 LOW_BATT, 9 LINK_LOST.
 uint8_t body_mode(const Body& b);
 // TELEMETRY.support: the feet the balance corrects through this tick. The
@@ -147,7 +147,7 @@ uint8_t body_mode(const Body& b);
 // there).
 uint8_t body_support(const Body& b);
 
-// A new goal epoch (doc §3c): clears the latched motion goals and ends a
+// A new goal epoch: clears the latched motion goals and ends a
 // stream (STREAM_STOPPED 0, carrying the new epoch).
 void body_epoch_bump(Body& b);
 

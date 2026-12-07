@@ -1,4 +1,4 @@
-// The body firmware's entry point: boot sequence (doc §3a "Boot sequence")
+// The body firmware's entry point: boot sequence
 // and the polled 50 Hz loop.
 //
 // We define main() ourselves, so the Arduino core's main()/init() are never
@@ -125,7 +125,7 @@ static void background(void) {
   if (ir_poll(&key)) events_push(g_body.ev, EV_IR_KEY, (int16_t)key, g_body.tick, g_body.epoch);
 #endif
   // IMU re-init only while limp: the upload takes seconds of I2C, and
-  // nothing may depend on attitude meanwhile (doc §3a, §3g).
+  // nothing may depend on attitude meanwhile.
   if (g_body.imu_fault && body_mode(g_body) == 1) {
     if (!imu_reinit) {
       if ((int32_t)(now - imu_retry_at) < 0) return;  // back off: a missing IMU

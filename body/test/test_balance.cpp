@@ -1,5 +1,4 @@
-// The balance layer (doc §3f, Appendix H "balance" and the balance gating of
-// "arbiter"):
+// The balance layer, and the balance gating of the arbiter:
 //   1. the per-joint gain table == legacy adaptiveParameterArray (motion.h
 //      constants) == Kilo's EEPROM ADAPT_PARAM;
 //   2. balance_map() reproduces legacy adjust() (float, transcribed from
@@ -108,7 +107,7 @@ static void test_legacy_mapping() {
   // The whole controller toward level (legacy STAND's expected 0/0), Kp = 255/256 (the largest
   // kp_q8), Kd 0, clamp 30 deg, settled: the legacy adjust() for the same
   // tilt, with legacy's own dead bands (roll 5, pitch 3 deg) where only one
-  // axis is tilted, and a shared one otherwise. Within 1 deg (doc §7).
+  // axis is tilted, and a shared one otherwise. Within 1 deg.
   struct Case {
     double roll, pitch;  // Kilo convention, degrees
     uint8_t db;

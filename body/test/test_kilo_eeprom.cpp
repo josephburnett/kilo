@@ -1,8 +1,8 @@
 // Regression: the real legacy EEPROM (0..282) dumped from Kilo, a Nybble
 // calibrated with the Petoi setup sketch and legacy firmware, just before the
 // first flash of the new body firmware. It must always import as MIGRATED.
-// On 2026-10-10 it came up DEFAULTED (reason DIRECTION): joint 2 (tail) is
-// +1 in Kilo's ROTATION_DIRECTION, and the model table had -1.
+// With joint 2 (tail) at -1 in the model table it comes up DEFAULTED (reason
+// DIRECTION): Kilo's ROTATION_DIRECTION has +1.
 #include "fake_eeprom.h"
 #include "check.h"
 

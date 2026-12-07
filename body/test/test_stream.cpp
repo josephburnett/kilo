@@ -1,6 +1,6 @@
 // The POSE stream, STANCE and the body pose (core/stream.*), as wired into
 // body_tick, the arbiter and the link, and the balance of a stream of feet
-// (doc §3f) against a plant that tips (test/tip_plant.h). Every POSE goes
+// against a plant that tips (test/tip_plant.h). Every POSE goes
 // through the real link path (COBS, CRC, dispatch) and every tick runs as
 // app/main.cpp's run_tick: link_poll, body_tick, link_poll, link_tick.
 //   STANCE: the IK posture, the pose terms, the foot nudge; the geometric
@@ -621,7 +621,7 @@ static int settle_run(const Pose& p, int16_t lb = 0) {
   return n;
 }
 static void test_settle_plane() {
-  // The walk's lean (6 deg pitch, 14 deg roll; doc §3d): support depths
+  // The walk's lean (6 deg pitch, 14 deg roll): support depths
   // z = 70 + tan(6) X - tan(14) Y (X forward, Y right of the body's centre).
   double lb = PARAM(LEG_LB_MM), w = PARAM(LEG_W_MM);
   Pose p;
@@ -775,7 +775,7 @@ static void test_sparse() {
 }
 
 // ---- Joint angles, the head, the joint-space balance, limits --------------------------------
-// Boot 22: a trick's first key from SIT (26 deg nose up), joint angles with BALANCE and the model's attitude:
+// A trick's first key from SIT (26 deg nose up), joint angles with BALANCE and the model's attitude:
 // the reference starts there, not at level, so the joint-space correction does not run toward level.
 static void test_the_reference_starts_at_the_first_key() {
   posture(POSTURE_SIT);
@@ -864,8 +864,7 @@ static void test_joints() {
 // ---- The end of a servo's travel ------------------------------------------------------------
 // Kilo's left hind shoulder (joint 11, servo zero 82 in his EEPROM, a2p
 // 10.963, b 600) ends its pulse range at 91.375 deg: the get-up's throw
-// mirrored asked it for 97 and it stopped there, unreported (boot 20,
-// docs/righting-results.md). Within the joint limits (-80..100) and the
+// mirrored asks it for 97 and it stops there. Within the joint limits (-80..100) and the
 // slew, so only the pulse clamp cuts it: TELEMETRY limited says LB while it
 // is cut, and one EVENT JOINT_TRAVEL per run says joint 11, 5.625 deg (22
 // quarter degrees). At 90 nothing is cut.
@@ -1061,7 +1060,7 @@ static void test_plant_tip() {
   CHECK(plant.tips == 0 && std::fabs(plant.roll) < 1e-6 && std::fabs(plant.pitch) < 1e-6);
 }
 
-// A static walk planned the way the mind is to plan it (doc §3d): the legs
+// A static walk planned the way the mind is to plan it: the legs
 // swing one at a time in the lateral sequence LB, LF, RB, RF (each 19
 // ticks, 0.38 s), stride S, step height 15 mm, over a 2.4 s cycle; before
 // the two left legs swing the body rolls right by A (the mass ~13 mm right
@@ -1162,7 +1161,7 @@ static void test_walk_plant() {
               w.A, on.fell ? "FELL" : "up", on.max_tilt, on.max_res, on.max_corr, on.tips, off.fell ? "FELL" : "up",
               off.max_tilt, off.tips);
   CHECK(!on.fell && !off.fell && on.tips == 0 && off.tips == 0);
-  // residual 3: 2.7 with the 70 mm track (2026-11-22; the plan's lean is the same angle over wider feet)
+  // residual 3: 2.7 with the 70 mm track (the plan's lean is the same angle over wider feet)
   CHECKF(on.max_corr <= 2.0 && on.max_res <= 3.0, "corrections %.2f, residual %.2f", on.max_corr, on.max_res);
   Walk w0 = w;
   w0.A = 0;

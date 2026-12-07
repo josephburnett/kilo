@@ -53,7 +53,7 @@ void body_epoch_bump(Body& b) {
   b.balance_req = 0;
   // SET_BALANCE's enable is a goal too (spec: goals go stale at a bump); a
   // client that set balance on and died must not leave every later STAND
-  // balancing (P1 hardware finding B1). The gains stay: not motion.
+  // balancing. The gains stay: not motion.
   b.bal.enable = 0;
   arbiter_head_release(b.arb);
 }
@@ -96,7 +96,7 @@ static void limp_timer_step(Body& b, uint8_t who, uint16_t* timer) {
   if (*timer && --*timer == 0 && b.holder == who) limp_now(b, who);
 }
 
-// ---- The fall reflex (doc §3g; the state machine is described in reflex.h) ----
+// ---- The fall reflex (the state machine is described in reflex.h) ----
 static void fall_lying(Body& b) {
   b.fall.state = FS_LYING;
   rest_then_limp(b, RH_FALL, &b.fall.timer, FALL_LIMP_TICKS);
@@ -240,7 +240,7 @@ static void imu_step(Body& b, const TickIn& in) {
     if (b.imu_stale_total < 0xFFFF) b.imu_stale_total++;
   }
   if (!b.imu_fault && (b.imu_stale_run >= IMU_STALE_TICKS || b.imu_err_run >= IMU_ERR_RUN)) {
-    // Balance and fall detection switch off (P1); re-init only while LIMP.
+    // Balance and fall detection switch off; re-init only while LIMP.
     b.imu_fault = 1;
     event(b, EV_IMU_FAULT, 0);
   }
@@ -277,7 +277,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   }
   uint8_t p = arbiter_idle_posture(b.arb);
   bool on = stream_on(f);
-  // The balance (doc §3c layer 2, §3f). Joint-space for IDLE SIT and STAND
+  // The balance. Joint-space for IDLE SIT and STAND
   // once their move has settled; never under REFLEX (which also covers the
   // warm-boot hold) and never in LIMP, CALIB, ZERO or REST (lying on the
   // belly there is nothing to balance). Outside those the corrections are
@@ -289,7 +289,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // key has BALANCE, against the key's predicted attitude; otherwise the
   // corrections decay through the filter and slew.
   //
-  // A stream of feet and IDLE STANCE balance geometrically (§3f): the
+  // A stream of feet and IDLE STANCE balance geometrically: the
   // corrections tilt the body through the IK's leg lengths instead of being
   // added to joints. The controller sees the residual: what the body reads
   // less the correction's own effect and the attitude the legs are told to
@@ -306,7 +306,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // lag or a model error carries the mass over the triangle's edge. Then
   // what it reads is the tip (90 ms time constant), and the corrections,
   // which can only act through the feet it is pivoting on, push it further
-  // over (the floor, 2026-10-14; the tipping plant, test_stream.cpp "three
+  // over (seen on the floor; the tipping plant, test_stream.cpp "three
   // feet"). So the corrections are held while any foot is up, neither
   // updated nor decayed, and for BAL_HOLD_TICKS after all four are down
   // again (the body still settles from the step). bal.hold counts that
@@ -357,8 +357,8 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // the legs, the controller on or not: a stream's key, STANCE's pose on
   // its attitude, a posture's (or the one IDLE moves into) from the spec's
   // table. So the error (measured - ref) is always there to read, whatever
-  // moves him (boot 21: a trick streamed with the balance off reported 0
-  // while he rolled 23 deg). 0 only under a reflex (the fall's hold: he is
+  // moves him (a trick streamed with the balance off must not report 0
+  // while he rolls). 0 only under a reflex (the fall's hold: he is
   // down, no model of it) and in LIMP (nothing is held).
   b.bal.ref[BAL_ROLL] = ref_r;
   b.bal.ref[BAL_PITCH] = ref_p;
@@ -461,8 +461,8 @@ GoalResult body_pose(Body& b, const uint8_t* p) {
   // A new stream starts from the corrected output; the corrections restart
   // from zero under it, and its reference from where he is: the model's
   // attitude for the posture IDLE held (a get-up from the fall reflex: the
-  // first key's), never level (boot 22: from SIT, 26 deg nose up, a level
-  // start ran the correction to its cap).
+  // first key's), never level (from SIT, 26 deg nose up, a level
+  // start runs the correction to its cap).
   balance_reset(b.bal);
   if (!fall_ok) {
     b.stream.cur.pitch = posture_pitch(idle);

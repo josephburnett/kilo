@@ -1,7 +1,7 @@
-// params: the live tuning parameters (PARAM_GET / PARAM_SET, doc §4).
+// params: the live tuning parameters (PARAM_GET / PARAM_SET).
 //
 // Ids, defaults and bounds come from protocol/spec.toml [[params]] through
-// the generated header (KILO_PARAM_*), so the body, the mind and the doc
+// the generated header (KILO_PARAM_*), so the body and the mind
 // share one table. The live values are plain RAM (g_param); a persisted
 // value lives in the config slot's params[] (0x7FFF = "use the default")
 // and is applied at boot. Setting a value without persisting it changes

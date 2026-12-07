@@ -1,4 +1,4 @@
-// reset: why did we boot? (doc §3a "Reset cause")
+// reset: why did we boot?
 //
 // The stock Uno bootloader (optiboot) clears MCUSR, the register that says
 // whether the last reset was power-on, watchdog or the reset pin. So the
@@ -6,7 +6,7 @@
 // (at a fixed address at the top of RAM: hal/sys.h). Power loss scrambles RAM,
 // so a valid magic number means "RAM survived": some kind of warm reset.
 //
-// Boot epoch (doc §3c): the record also carries the goal epoch, written every
+// Boot epoch: the record also carries the goal epoch, written every
 // tick, so the epoch counter keeps running across resets. A boot starts at
 // the previous run's last epoch + 1 (skipping 0), so every goal the mind
 // stamped before the reset (the UART buffers refreshes sent during the init)

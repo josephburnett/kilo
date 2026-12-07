@@ -1,5 +1,5 @@
-// ultrasonic: the RGB ultrasonic module on D6, timed by a pin-change ISR
-// (doc §3a, Appendix B3).
+// ultrasonic: the RGB ultrasonic module on D6, timed by a pin-change
+// ISR.
 //
 // The module has one signal pin for both trigger and echo (legacy
 // RgbUltrasonic(6, 7): signal on D6, the RGB LEDs on D7). Legacy used

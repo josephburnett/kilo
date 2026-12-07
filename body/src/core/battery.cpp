@@ -2,7 +2,7 @@
 #include "params.h"
 #include "pgm.h"
 
-// Thresholds (doc §3g table) are live params: BATT_WARN_MV, BATT_LOW_MV,
+// Thresholds are live params: BATT_WARN_MV, BATT_LOW_MV,
 // BATT_CRIT_MV and the two clear levels.
 #define NOBATT_BELOW 3000
 #define NOBATT_ABOVE 5000

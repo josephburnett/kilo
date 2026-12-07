@@ -1,6 +1,6 @@
 // A plant that tips: Kilo's body as a point mass on four position-controlled
-// legs, for the host tests of the FEET player and the balance (doc §3f
-// "The tipping plant"). Double precision, host only.
+// legs, for the host tests of the stream of feet and the balance.
+// Double precision, host only.
 //
 // What it models:
 //   - the servos: each leg joint follows its commanded angle (the
@@ -28,8 +28,8 @@
 //     L its distance from the edge), until another foot reaches the floor:
 //     an inelastic impact (the turn stops) and it rests again if it can;
 //     with the mass ~76 mm above the feet the time constant is
-//     sqrt(L/g) ~ 90 ms: from 2 to 30 deg of tilt in ~0.2 s (the floor,
-//     2026-10-14: about 30 deg in 0.2 s once it went);
+//     sqrt(L/g) ~ 90 ms: from 2 to 30 deg of tilt in ~0.2 s (seen on
+//     the floor: about 30 deg in 0.2 s once it went);
 //   - fallen: more than 80 deg from level (it stays there: past the fall
 //     reflex's 75 deg);
 //   - the IMU: the world pitch and roll (Kilo's convention: nose down +,

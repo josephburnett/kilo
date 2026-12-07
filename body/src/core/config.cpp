@@ -2,7 +2,7 @@
 #include "../proto/crc16.h"
 #include "pgm.h"
 
-// Legacy addresses (the legacy src/OpenCat.h, in git history; Appendix C4).
+// Legacy addresses (the original firmware's src/OpenCat.h).
 #define L_PWM_PIN 0
 #define L_CALIB 16
 #define L_MID_SHIFT 32
@@ -27,7 +27,7 @@ void config_defaults(ConfigSlot& s) {
   for (uint8_t i = 0; i < CFG_SLOT_SIZE; i++) p[i] = 0;
   for (uint8_t j = 0; j < JOINT_COUNT; j++) {
     // Servo neutral (90 deg) shifted by the model's midShift, the same as
-    // the setup sketch with zero calibration offsets (Appendix C2).
+    // the setup sketch with zero calibration offsets.
     s.cal.zero_a16[j] = (int16_t)((90 + joint_dir(j) * joint_mid_shift(j)) * 16);
     s.cal.a2p[j] = 11000;  // (2500-500)/180 in integer maths = 11, x1000
   }

@@ -1,4 +1,4 @@
-// buzzer: square wave on D5 from a Timer2 compare ISR (doc §3a).
+// buzzer: square wave on D5 from a Timer2 compare ISR.
 //
 // Why not tone(): it blocks callers in places, pulls in the Arduino core,
 // and is the only user of some timer code. Here Timer2 runs in CTC mode at

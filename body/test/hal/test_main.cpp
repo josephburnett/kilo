@@ -234,7 +234,7 @@ int main() {
     CHECK(held);
     CHECK(pca_bursts() >= 29);
     // After 1 s the hold ends and, with no mind talking, the link-lost
-    // policy takes the joints (doc §3a step 5, §3g): the pose moves.
+    // policy takes the joints: the pose moves.
     g_feed_dmp = true;
     run_more(1500000);
     CHECK(body_mode(g_body) == 9);

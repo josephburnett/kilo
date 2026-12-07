@@ -1,4 +1,4 @@
-// Kilo body firmware (NyBoard V1_2, ATmega328P). See docs/architecture.md.
+// Kilo body firmware (NyBoard V1_2, ATmega328P). See docs/how-it-works.md.
 //
 // This file is intentionally empty of code. arduino-cli needs a .ino named
 // after the folder, and it compiles everything under src/ recursively:

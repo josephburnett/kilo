@@ -5,7 +5,7 @@
 // loop (in, or, out) could be interrupted half way and undo a toggle. So
 // PORTD/DDRD bits are only changed with single-instruction sbi/cbi, which is
 // what avr-gcc emits for `PORTD |= _BV(n)` / `PORTD &= ~_BV(n)` with a
-// constant n, and the buzzer toggles with a write to PIND (doc §3a).
+// constant n, and the buzzer toggles with a write to PIND.
 #ifndef KILO_HAL_GPIO_H
 #define KILO_HAL_GPIO_H
 #include <avr/io.h>

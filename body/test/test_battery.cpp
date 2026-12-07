@@ -1,4 +1,4 @@
-// Battery filter and hysteresis (doc §3g table, Appendix H "reflex").
+// Battery filter and hysteresis.
 #include "../src/core/battery.h"
 #include "check.h"
 

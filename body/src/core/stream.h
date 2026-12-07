@@ -1,4 +1,4 @@
-// stream: the mind's stream of poses (POSE, docs/movement-engine.md) and
+// stream: the mind's stream of poses (POSE) and
 // STANCE, IDLE's IK posture. The one way the mind moves the joints: a walk,
 // the self-measurement, a trick and a get-up are all keys of this stream.
 //
@@ -45,7 +45,7 @@
 // keeps holding (until a SET_POSTURE, an epoch bump or a reflex). A key
 // that arrives meanwhile is played toward from the held pose.
 //
-// The balance (doc §3f; body.cpp runs the controller). Every leg a foot:
+// The balance (body.cpp runs the controller). Every leg a foot:
 // geometric, the reference the key's pitch and roll (plus SET_BODY_POSE),
 // the corrections lengthening or shortening only the legs whose foot is
 // down; each leg's share ramps 1/4 per tick toward 4 while its support bit

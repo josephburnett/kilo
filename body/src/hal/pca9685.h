@@ -12,7 +12,7 @@
 #define PCA_ADDR 0x40
 
 // The legacy prescaler: setPWMFreq(240) with the nominal 25 MHz oscillator
-// gives 24, i.e. a 244 Hz frame and ~1 us per count (Appendix C2).
+// gives 24, i.e. a 244 Hz frame and ~1 us per count.
 //
 // Why not compute it from the stored PCA9685_FREQ (the calibrated
 // oscillator)? Because legacy never did: Petoi_PWMServoDriver::setup() calls

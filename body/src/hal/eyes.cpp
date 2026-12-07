@@ -7,7 +7,7 @@
 // D7 = PD7. PORTD is shared with the buzzer ISR's D5 toggle: only sbi/cbi
 // here (hal/gpio.h). Then dark: after a reset (a flash from the SD card, the
 // watchdog) the LEDs, still powered, would keep the colour they last had
-// until the mind sends one; dark is "not ready" (docs/signals.md).
+// until the mind sends one; dark is "not ready".
 void eyes_init(void) {
   DDRD |= _BV(7);
   eyes_show(0, 0, 0, 0);
