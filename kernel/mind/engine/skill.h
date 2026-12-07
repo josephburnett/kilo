@@ -195,13 +195,17 @@ class Skills {
   PlanState state() const { return state_; }
   bool build(const BodyModel& m, const char* name, Use use = Use::Laptop, uint8_t at = kOwnPosture);  // tests, tools
 
-  const tricks::Trick& trick() const { return trick_; }
+  const tricks::Trick& trick() const { return made_[cur_].trick; }
   const char* why() const { return why_; }
-  int skill() const { return made_; }  // the skill trick() is (-1: none)
+  int skill() const { return made_[cur_].skill; }  // the skill trick() is (-1: none)
   int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
   int trimmed() const { return trimmed_; }  // the original's last rows left out for the engine's way back
   int rows_end() const { return row_end_; }  // ...and the frame after its last row (the way back starts)
-  const Screen& made_screen() const { return made_screen_; }  // the prediction of the trick as made
+  const Screen& made_screen() const { return made_[cur_].screen; }  // the prediction of the trick as made
+  // The trick a make must not write: the one the player last started (null: none), playing or ended (the
+  // mind reads its end posture after). The tricks made are kept in two places, so a make goes on while one
+  // of them plays (engine/maker.h: one Skills for every asker).
+  void keep(const tricks::Trick* t) { keep_ = t; }
   // Where the log line goes that says a skill's rows asked joints past what they reach (once a skill).
   void set_log(Log* l) { log_ = l; }
   int reach_cuts() const { return reach_cuts_; }  // angles the trick as made asked past its servo's travel
@@ -257,19 +261,25 @@ class Skills {
   real lm_to_row_ = 0, lm_straight_ = 0, back_margin_ = 1e9f, stop_margin_ = 1e9f;
   real lmargin_[tricks::kMaxFrames] = {};
   uint8_t land_[tricks::kMaxFrames] = {};
-  uint8_t land_out_[tricks::kMaxFrames] = {};
   Joints poses_[tricks::kMaxFrames] = {};
   tricks::Keyframe frames_[tricks::kMaxFrames] = {};
   const char* label_[tricks::kMaxFrames] = {};  // "in", "r3" (the original's row 3), "back": the log's frame names
   PathFollow path_;
-  // the trick made (only finish() writes it: a trick that plays is never written)
-  int made_ = -1;
-  uint8_t made_at_ = 0;
-  tricks::Keyframe out_[tricks::kMaxFrames] = {};
-  int16_t track_[tricks::kMaxFrames] = {}, track_roll_[tricks::kMaxFrames] = {};
-  const char* names_[tricks::kMaxFrames] = {};
-  tricks::Trick trick_ = {};
-  Screen made_screen_;
+  // the tricks made, the last two (only finish() writes one, never the one keep() names: a trick that plays
+  // is never written); trick() is made_[cur_]
+  struct Made {
+    int skill = -1;
+    uint8_t at = 0;
+    tricks::Keyframe frames[tricks::kMaxFrames] = {};
+    int16_t track[tricks::kMaxFrames] = {}, track_roll[tricks::kMaxFrames] = {};
+    const char* names[tricks::kMaxFrames] = {};
+    uint8_t land[tricks::kMaxFrames] = {};
+    tricks::Trick trick = {};
+    Screen screen;
+  };
+  Made made_[2];
+  int cur_ = 0;
+  const tricks::Trick* keep_ = nullptr;
   const char* why_ = nullptr;
   char why_buf_[96] = {};
   // the rows' angles past what each joint reaches (its servo's travel, Kilo's calibration): clamped there

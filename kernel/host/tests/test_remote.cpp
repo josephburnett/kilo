@@ -169,7 +169,8 @@ struct Rig : LinkListener {
   SerialLink link{body.serial, body.clock, log};
   engine::Walker walker{link, body.clock, log};
   tricks::TrickPlayer player{link, body.clock, log};
-  RemoteControl remote{link, walker, player, body.clock, log};
+  engine::Maker maker{player, &log};
+  RemoteControl remote{link, walker, player, maker, body.clock, log};
   FakeRunner runner;
   FakeMeasure measure;
 
@@ -215,6 +216,7 @@ struct Rig : LinkListener {
     link.poll();
     walker.poll();
     player.poll();
+    maker.poll();
     remote.poll();
     body.react();
   }

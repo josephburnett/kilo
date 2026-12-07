@@ -234,11 +234,6 @@ are not fed back yet.
     item.
 28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
-29. **Three planners for one job.** The remote, the idle moves and the laptop's
-    play each hold their own skills planner, and the idle layer makes its
-    paw, pee and stretch moves by its own code. To close: one planner that
-    every asker shares, with a rule for whose move it holds while another
-    is landing.
 30. **The keys' screen is a second verdict.** A key and the random mode
     play the original's tricks that their own screen passes
     (`engine/skill.h`: the nominal model alone, with limits of its own: on
@@ -288,3 +283,9 @@ are not fed back yet.
     - To close: a boot number that survives the card, or the pack named in
       the recording; and a design number each made move carries into its
       play's log line, kept in the table with the move's entry.
+36. **The idle layer sits with no posture held.** After one of its small
+    sitting moves is refused (the model says it tips), no posture is
+    latched and the layer goes on in its sitting branch without having
+    entered sitting: it draws moves and tricks from sitting on the state
+    estimate alone (its tricks are then made from sitting). To close:
+    decide what the layer holds after a refused move, and test it.

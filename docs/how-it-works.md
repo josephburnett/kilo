@@ -97,7 +97,9 @@ Every move takes the same path, whoever asked for it.
    `legacy/InstinctNybble.h` at build time (`skill.h`), and the designed
    moves: paw wash, stretch, pee, rear-up, get-up (`paw.h`, `stretch.h`,
    `pee.h`, `rear.h`, `pop.h`). Nothing is recorded and replayed, and the
-   body stores no moves.
+   body stores no moves. The tricks (the original's, the paw wash, the
+   stretch, the pee, the rear-up) are made by one maker (`maker.h`) for
+   whoever asks, one at a time, a slice of each loop pass.
 3. **Check.** The predictor (`engine/predict.h`) follows the move on the
    model with the rest finder (`engine/rest.h`), and again with the centre of
    mass moved 3 mm each way. It gives each pose its predicted attitude and
@@ -166,6 +168,13 @@ behaviour and the idle moves.
 - **Trick over trick.** The same trick's key while it plays changes nothing.
   Another trick's key brings the playing one down by its landing and plays
   the new one.
+- **One maker.** The maker makes one trick at a time. Its order: a key,
+  then the laptop, then the behaviour, then the idle moves. An ask replaces
+  the move of anyone later in that order that is still being made or not
+  yet played; that asker is told and never plays it. An ask is refused while
+  someone earlier has a move being made or not yet played. A made move waits
+  for its asker to play it, also while the trick before it lands, and the
+  trick that plays or lands is never written over.
 - **The laptop.** A laptop that takes control owns the body: keys are
   refused and the behaviour pauses until it lets go.
 

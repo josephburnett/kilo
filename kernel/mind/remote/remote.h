@@ -99,7 +99,7 @@
 // - A1 rear up (Kind::Trick), only with the rear-up key switched on (keys.h
 //   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
 //   reaches perform()): not playing a trick, stop a walk, then make the
-//   rear-up from the model (engine/rear.h, a slice a loop pass:
+//   rear-up from the model (engine/rear.h, by the Mind's maker, engine/maker.h, a slice a loop pass:
 //   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
 //   up onto the hind feet and the tail, a hold at the top, and down to SIT.
 //   The key is done once its play starts. Any key that moves him (B6, A7,
@@ -121,7 +121,7 @@
 // - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
 //   firmware's tricks (engine/skill.h). As A1: not playing a
 //   trick, stop a walk, then make the trick from the model (Phase::PlanSkill,
-//   a slice a pass, at most kRearPlanUs) and play it: from its posture (STAND
+//   a slice a pass by the maker, at most kSkillPlanUs) and play it: from its posture (STAND
 //   or SIT, taken by the engine's posture move) through the original's poses
 //   and back. Refused (a log line, a REFUSED run) when the model predicts it
 //   puts him on his side or back, his nose, or over (only the laptop plays
@@ -150,8 +150,7 @@
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
 #include "link/serial_link.h"
-#include "engine/rear.h"
-#include "engine/skill.h"
+#include "engine/maker.h"
 #include "engine/walker.h"
 #include "remote/keys.h"
 #include "tricks/player.h"
@@ -266,7 +265,8 @@ class RemoteControl {
  public:
   static constexpr int kQueue = 4;
 
-  RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Clock& clock, Log& log);
+  RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, engine::Maker& maker,
+                Clock& clock, Log& log);
   void set_behaviour(BehaviourHook* hook) { behaviour_ = hook; }
   void set_trick_notes(TrickNotes* notes) { notes_ = notes; }
   void set_measure(MeasureHook* hook) { measure_ = hook; }
@@ -283,8 +283,6 @@ class RemoteControl {
   // The laptop asks for one of the original's tricks by name (host TRICK, kilo trick NAME --host): as a
   // row 2-3 key, risky ones too. False (a log line) when the queue is full or no such trick.
   bool laptop_trick(const char* name);
-  const engine::Skills& skills() const { return skills_; }
-  const engine::Rear& rear() const { return rear_; }  // the rear-up as last made (its loads)
   void poll();
   bool busy() const { return phase_ != Phase::Idle || n_ > 0; }
   // A trick a key (or the laptop) asked for is under way: being made, waited for, or playing. The behaviour
@@ -350,6 +348,7 @@ class RemoteControl {
   SerialLink& link_;
   engine::Walker& walker_;
   tricks::TrickPlayer& player_;
+  engine::Maker& maker_;  // makes the tricks (engine/maker.h): the rear-up and the original's, for the keys and the laptop
   Clock& clock_;
   Log& log_;
   BehaviourHook* behaviour_ = nullptr;
@@ -360,12 +359,7 @@ class RemoteControl {
   int steer_ = 0;
   bool walking_ = false;  // the remote started the walker's walk
   bool frozen_ = false;
-  // A1's rear-up (engine/rear.h), made from the model each time
-  planner::BodyModel model_;
-  engine::Rear rear_;
-  // the original firmware's tricks (engine/skill.h): rows 2 and 3, and the laptop's (laptop_trick)
-  engine::Skills skills_;
-  engine::Use use_ = engine::Use::Key;
+  uint32_t ticket_ = 0;  // the maker's ticket for the trick being made or made (0: none)
   uint8_t at_ = KILO_POSTURE_STAND;  // the posture he was last put in (a trick starts there and comes back)
   Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
 

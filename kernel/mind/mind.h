@@ -5,6 +5,8 @@
 //   SerialLink   the body link (link/)
 //   Walker       the walk's POSE stream (planner/)
 //   TrickPlayer  every move the engine makes, as POSE keys with its prediction (tricks/)
+//   Maker        makes the tricks for everyone who asks: the keys, the laptop, the behaviour, the idle
+//                moves (engine/maker.h)
 //   Percepts     fed by every TELEMETRY (perception/)
 //   Runner       the behaviour layer at 10 Hz, when enabled (behaviour/)
 //   RemoteControl  EVENT IR_KEY -> actions, when enabled (remote/)
@@ -62,6 +64,7 @@
 #include "behaviour/alive.h"
 #include "behaviour/runner.h"
 #include "guard/guard.h"
+#include "engine/maker.h"
 #include "intent/intent.h"
 #include "util/str.h"
 #include "link/serial_link.h"
@@ -152,6 +155,7 @@ class Mind final : public LinkListener,
   SerialLink& link() { return link_; }
   engine::Walker& walker() { return walker_; }
   tricks::TrickPlayer& player() { return player_; }
+  engine::Maker& maker() { return maker_; }
   perception::Percepts& percepts() { return percepts_; }
   remote::RemoteControl& remote() { return remote_; }
   HostServer& host() { return host_; }
@@ -243,7 +247,7 @@ class Mind final : public LinkListener,
   // the behaviour layer's body (behaviour/body.h BodyIface) and percepts (behaviour/runner.h PerceptSource)
   class Body final : public behaviour::BodyIface, public behaviour::PerceptSource {
    public:
-    explicit Body(Mind& m) : m_(m) { skills_.set_log(&m.log_); }
+    explicit Body(Mind& m) : m_(m) {}
     void snapshot(behaviour::Snapshot& out) override;
     bool posture(const char* name, int8_t balance) override;
     bool set_balance(bool enable) override;
@@ -254,17 +258,16 @@ class Mind final : public LinkListener,
     void beep(const uint16_t (*notes)[2], int n) override;
     void provide(behaviour::BehaviourPercepts& p, double* startle) override;
     uint32_t unsupported_beeps = 0;
-    // A trick the tree asks for that is one of the original firmware's (the greet's "hi": engine/skill.h),
-    // made a slice a pass (Mind::poll), then played; its handle stands for the play until then.
+    // A trick the tree asks for (the greet's "hi", one of the original firmware's), made by the maker
+    // (engine/maker.h) a slice a pass, then played; its handle stands for the play until then.
     void poll();
 
    private:
     static constexpr uint32_t kMadeHandle = 0x80000000u;  // handles of tricks being made (the player's are small)
     uint32_t real(uint32_t handle) const { return handle != 0 && handle == made_for_ ? play_ : handle; }
     Mind& m_;
-    planner::BodyModel model_;
-    engine::Skills skills_;
     uint32_t seq_ = 0, making_ = 0, failed_ = 0, made_for_ = 0, play_ = 0;
+    uint32_t ticket_ = 0;  // the maker's, for the trick being made
   };
   // the remote's A5 / B6 / A7 / C7 (remote.h)
   class RunnerHook final : public remote::BehaviourHook {
@@ -370,6 +373,7 @@ class Mind final : public LinkListener,
   HostServer host_;
   engine::Walker walker_;
   tricks::TrickPlayer player_;
+  engine::Maker maker_;  // every trick made (engine/maker.h), for the keys, the laptop, the behaviour and the idle moves
   perception::Percepts percepts_;
   Body body_;
   behaviour::Runner runner_;

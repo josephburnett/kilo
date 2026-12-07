@@ -33,10 +33,11 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       host_(listener != nullptr ? *listener : no_listener_, link_, serial, clock, log_, log_, cfg.mind_build),
       walker_(link_, clock, log_),
       player_(link_, clock, log_),
+      maker_(player_, &log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
-      remote_(link_, walker_, player_, clock, log_),
+      remote_(link_, walker_, player_, maker_, clock, log_),
       measure_(link_, clock, log_),
       measure_hook_(*this),
       intent_(link_, clock, log_, player_, walker_, estimator_),
@@ -45,7 +46,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       righting_hook_(*this),
       sleep_(link_, walker_, clock, log_),
       guard_(link_, walker_, clock, log_),
-      alive_(link_, player_, log_, cfg.seed, personality(cfg)),
+      alive_(link_, player_, maker_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
       eye_driver_(link_),
@@ -254,9 +255,11 @@ void Mind::poll() {
     flinch_pending_ = false;
     if (!alive_.flinch()) logf(log_, LogLevel::Warn, "guard: the lean back was not played");
   }
+  maker_.poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
+  lap("the maker (a trick made)");
   if (cfg_.remote) remote_.poll();
   lap("the remote");
-  body_.poll();  // a trick the tree asked for that the engine makes (engine/skill.h)
+  body_.poll();  // a trick the tree asked for, made by the maker
   if (behaviour_on_) runner_.poll((double)clock_.now_us() / 1e6);
   lap("the behaviour runner");
   {
@@ -1261,9 +1264,16 @@ uint32_t Mind::Body::play(const char* trick) {
   // the posture the tree holds; made a slice a pass
   uint8_t at = m_.posture_hook_.where();
   if (at != KILO_POSTURE_STAND && at != KILO_POSTURE_SIT) at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
-  engine::PlanState s = skills_.ask(model_, trick, engine::Use::Random, at);
-  if (s == engine::PlanState::Failed) {
-    logf(m_.log_, LogLevel::Warn, "behaviour: trick %s not played: %s", trick, skills_.why());
+  engine::MoveAsk a;
+  a.name = trick;
+  a.who = engine::Asker::Behaviour;
+  a.at = at;
+  m_.maker_.release(ticket_);  // a trick asked before and not yet played: this one in its place
+  ticket_ = m_.maker_.ask(a);
+  if (m_.maker_.state(ticket_) == engine::PlanState::Failed) {
+    logf(m_.log_, LogLevel::Warn, "behaviour: trick %s not played: %s", trick, m_.maker_.why(ticket_));
+    m_.maker_.release(ticket_);
+    ticket_ = 0;
     return 0;
   }
   m_.percepts_.notify_self_motion(seconds(&m_), kTrickMoveS);
@@ -1274,12 +1284,14 @@ uint32_t Mind::Body::play(const char* trick) {
 
 void Mind::Body::poll() {
   if (making_ == 0) return;
-  engine::PlanState s = skills_.state() == engine::PlanState::Planning ? skills_.plan(model_, engine::slice_left())
-                                                                          : skills_.state();
+  engine::PlanState s = m_.maker_.state(ticket_);
   if (s == engine::PlanState::Planning) return;
   uint32_t h = making_;
   making_ = 0;
-  play_ = s == engine::PlanState::Ready ? m_.player_.start(skills_.trick()) : 0;
+  const engine::Made* made = m_.maker_.ready(ticket_);
+  play_ = made != nullptr ? m_.player_.start(*made->trick) : 0;
+  m_.maker_.release(ticket_);
+  ticket_ = 0;
   if (play_ != 0) made_for_ = h;
   else failed_ = h;
 }
@@ -1298,6 +1310,8 @@ behaviour::Status Mind::Body::play_status(uint32_t handle) {
 void Mind::Body::play_cancel(uint32_t handle) {
   if (handle != 0 && handle == making_) {  // not made yet: never played
     making_ = 0;
+    m_.maker_.release(ticket_);
+    ticket_ = 0;
     return;
   }
   handle = real(handle);

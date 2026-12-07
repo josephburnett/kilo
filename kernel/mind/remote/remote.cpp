@@ -71,11 +71,10 @@ double stop_timeout_s(double period_ms) {
   return 2 * period_ms / 1000.0 + 3.5;  // walker.py stop_timeout(): the stride's ramp-down is up to 2 s
 }
 
-RemoteControl::RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Clock& clock,
-                             Log& log)
-    : link_(link), walker_(walker), player_(player), clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {
-  skills_.set_log(&log_);
-}
+RemoteControl::RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player,
+                             engine::Maker& maker, Clock& clock, Log& log)
+    : link_(link), walker_(walker), player_(player), maker_(maker), clock_(clock), log_(log),
+      pattern_(engine::find_gait("walk")) {}
 
 bool RemoteControl::direction(engine::Direction* d) const {
   if (!walking_ || !walker_.active()) return false;
@@ -193,6 +192,8 @@ void RemoteControl::poll() {
 
 void RemoteControl::done(const char* what, bool failed) {
   phase_ = Phase::Idle;
+  maker_.release(ticket_);  // played, refused or cancelled: the maker holds nothing more for this key
+  ticket_ = 0;
   last_failed_ = failed;
   actions_++;
   if (failed) failures_++;
@@ -522,12 +523,12 @@ void RemoteControl::step() {
       if (now < deadline_) return;
       act();
       return;
-    case Phase::PlanRear: {  // the rear-up made a slice a pass (engine/work.h)
-      engine::PlanState s = rear_.plan(model_, engine::slice_left());
+    case Phase::PlanRear: {  // the rear-up made a slice a pass (engine/maker.h)
+      engine::PlanState s = maker_.state(ticket_);
       if (s == engine::PlanState::Planning && now < deadline_) return;
       if (s != engine::PlanState::Ready) {
         char what[128];
-        const char* why = s == engine::PlanState::Planning ? "not made in time" : rear_.why();
+        const char* why = s == engine::PlanState::Planning ? "not made in time" : maker_.why(ticket_);
         format(what, sizeof what, "rear_up failed: %s", why);
         if (notes_ != nullptr) notes_->refused(key_->name, why);
         done(what, true);
@@ -536,12 +537,12 @@ void RemoteControl::step() {
       play_rear();
       return;
     }
-    case Phase::PlanSkill: {  // one of the original's tricks made a slice a pass (engine/skill.h)
-      engine::PlanState s = skills_.plan(model_, engine::slice_left());
+    case Phase::PlanSkill: {  // one of the original's tricks made a slice a pass (engine/maker.h)
+      engine::PlanState s = maker_.state(ticket_);
       if (s == engine::PlanState::Planning && now < deadline_) return;
       if (s != engine::PlanState::Ready) {
         char what[160];
-        const char* why = s == engine::PlanState::Planning ? "not made in time" : skills_.why();
+        const char* why = s == engine::PlanState::Planning ? "not made in time" : maker_.why(ticket_);
         format(what, sizeof what, "%s refused: %s", key_->name, why);
         if (notes_ != nullptr) notes_->refused(key_->name, why);
         done(what, true);
@@ -599,8 +600,10 @@ bool RemoteControl::battery_allows(const char* name) {
 void RemoteControl::play_rear() {
   char what[128];
   const char* why = "the player is busy";
+  const engine::Made& made = *maker_.ready(ticket_);
   if (!battery_allows(key_->name)) return;
-  const tricks::Trick& t = rear_.trick();
+  const tricks::Trick& t = *made.trick;
+  const engine::Rear& rear = maker_.rear();
   uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
   if (play == 0) {
     format(what, sizeof what, "rear_up failed: %s", why);
@@ -612,7 +615,7 @@ void RemoteControl::play_rear() {
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
   char top[12];
-  tricks::fmt_a16(top, rear_.trick().track_a16[rear_.top_frame()]);
+  tricks::fmt_a16(top, t.track_a16[rear.top_frame()]);
   format(what, sizeof what, "rear_up started: up to %s deg nose up (the model), %u s; B6, C7, a walk or another trick key bring him down",
          top, (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
   done(what, false);
@@ -620,15 +623,15 @@ void RemoteControl::play_rear() {
   static const char* const kJointWords[] = {"pan", "tilt", "tail", "left front shoulder", "right front shoulder",
                                             "hind shoulders", "hind shoulders", "left front knee", "right front knee",
                                             "hind knees", "hind knees"};
-  int jn = rear_.load_joint();
+  int jn = rear.load_joint();
   logf(log_, LogLevel::Info,
        "rear_up loads (the model): at most %d.%02d kg cm (%s, in %s); %d ms past %d.%02d on the way up, %d ms down",
-       planner::round_i(rear_.load_peak() * 100) / 100, planner::round_i(rear_.load_peak() * 100) % 100,
-       jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear_.load_where(), planner::round_i(rear_.over_up_s() * 1000),
-       planner::round_i(model_.hold_kgcm * 100) / 100, planner::round_i(model_.hold_kgcm * 100) % 100,
-       (int)planner::round_i(rear_.over_down_s() * 1000));
+       planner::round_i(rear.load_peak() * 100) / 100, planner::round_i(rear.load_peak() * 100) % 100,
+       jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear.load_where(), planner::round_i(rear.over_up_s() * 1000),
+       planner::round_i(maker_.model().hold_kgcm * 100) / 100, planner::round_i(maker_.model().hold_kgcm * 100) % 100,
+       (int)planner::round_i(rear.over_down_s() * 1000));
   // the stand on the hind feet and the tail (engine/rear.h), and how near an edge or a fall the model has him
-  const engine::RearStand& st = rear_.stand();
+  const engine::RearStand& st = rear.stand();
   logf(log_, LogLevel::Info,
        "rear_up stand (the model): %d deg nose up, the paws %d mm up (%d stretched), hind shoulders %d.%02d, knees "
        "%d.%02d kg cm, the tail tip carries %d g",
@@ -638,8 +641,8 @@ void RemoteControl::play_rear() {
        (int)planner::round_i(st.tail_g));
   logf(log_, LogLevel::Info,
        "rear_up margins (the model): nearest an edge %d mm (in %s), the largest topple %d mm (in %s), on a stop %d mm",
-       (int)planner::round_i(rear_.edge()), rear_.edge_where(), (int)planner::round_i(rear_.drop()), rear_.drop_where(),
-       (int)planner::round_i(rear_.stop_drop()));
+       (int)planner::round_i(rear.edge()), rear.edge_where(), (int)planner::round_i(rear.drop()), rear.drop_where(),
+       (int)planner::round_i(rear.stop_drop()));
 }
 
 void RemoteControl::start_trick() {
@@ -658,11 +661,15 @@ void RemoteControl::start_trick() {
     return;
   }
   // the battery is judged once the move is made (battery_allows())
+  engine::MoveAsk a;
+  a.name = key_->name;
+  a.who = key_ == &laptop_key_ ? engine::Asker::Laptop : engine::Asker::Key;
   if (str_eq(key_->name, "rear_up")) {  // the engine's (engine/rear.h): made now, a slice a pass
-    engine::RearGoal g;
-    if (rear_.ask(model_, g) == engine::PlanState::Failed) {
-      format(what, sizeof what, "rear_up failed: %s", rear_.why());
-      if (notes_ != nullptr) notes_->refused(key_->name, rear_.why());
+    ticket_ = maker_.ask(a);
+    if (maker_.state(ticket_) == engine::PlanState::Failed) {
+      const char* why = maker_.why(ticket_);
+      format(what, sizeof what, "rear_up failed: %s", why);
+      if (notes_ != nullptr) notes_->refused(key_->name, why);
       done(what, true);
       return;
     }
@@ -671,12 +678,14 @@ void RemoteControl::start_trick() {
     return;
   }
   // the original firmware's (engine/skill.h): made from the model now, a slice a pass
-  use_ = key_ == &laptop_key_ ? engine::Use::Laptop : engine::Use::Key;
   uint8_t seen = posture_hook_ != nullptr ? posture_hook_->where() : 0;
   if (seen != 0) at_ = seen;  // where the state estimate has him, over the last posture key
-  if (skills_.ask(model_, key_->name, use_, at_) == engine::PlanState::Failed) {
-    format(what, sizeof what, "%s refused: %s", key_->name, skills_.why());
-    if (notes_ != nullptr) notes_->refused(key_->name, skills_.why());
+  a.at = at_;
+  ticket_ = maker_.ask(a);
+  if (maker_.state(ticket_) == engine::PlanState::Failed) {
+    const char* why = maker_.why(ticket_);
+    format(what, sizeof what, "%s refused: %s", key_->name, why);
+    if (notes_ != nullptr) notes_->refused(key_->name, why);
     done(what, true);
     return;
   }
@@ -688,8 +697,9 @@ void RemoteControl::start_trick() {
 void RemoteControl::play_skill() {
   char what[160];
   const char* why = "the player is busy";
+  const engine::Made& made = *maker_.ready(ticket_);
   if (!battery_allows(key_->name)) return;
-  const tricks::Trick& t = skills_.trick();
+  const tricks::Trick& t = *made.trick;
   uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
   if (play == 0) {
     format(what, sizeof what, "%s failed: %s", key_->name, why);
@@ -700,7 +710,7 @@ void RemoteControl::play_skill() {
   played(play);
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
-  const engine::Screen& s = skills_.made_screen();
+  const engine::Screen& s = made.screen;
   char lean[16];
   format_fixed(lean, sizeof lean, planner::fixed_i(s.worst(), 1), 1);
   format(what, sizeof what, "trick %s started from %s (%u s, the model's worst lean %s deg%s; B6 or C7 stop it)",
