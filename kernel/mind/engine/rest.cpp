@@ -577,7 +577,10 @@ void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& 
   for (int k = 0; k < kJoints; k++) j.a[k] = a.a[k] + (b.a[k] - a.a[k]) * f;
   *cur = rest(m, s, j, cur);
   along->add(*cur);
-  if (cur->topples == 0) along->share_margin = m_min(along->share_margin, support_margin(m, s, j, *cur));
+  // (support_margin() counts more supports than the rigid rest: never less than its margin; the hull only
+  // where that is under kEdgeMm)
+  if (cur->topples == 0)
+    along->share_margin = m_min(along->share_margin, cur->margin >= kEdgeMm ? cur->margin : support_margin(m, s, j, *cur));
   along->add_load(worst_load(m, s, j, *cur), m.hold_kgcm);
 }
 

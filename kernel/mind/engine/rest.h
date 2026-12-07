@@ -165,9 +165,13 @@ void orientation_of(real pitch, real roll, Rest* out);
 // both, as the load does). The one rule every move is judged by (engine/predict.h kEdgeMm): at least the
 // centre of mass's uncertainty inside, else within what the model does not know he goes over that edge (the
 // stand's first gather, 2026-12-06: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
+// The edge every move keeps (engine/predict.h, engine/rear.h): the centre of mass's uncertainty each way.
+constexpr real kEdgeMm = 3;
 struct Along {
   real margin = 1e9f;    // the least margin
-  real share_margin = 1e9f;  // the least support_margin() where no topple moves him (above)
+  // the least support_margin() where no topple moves him (above); where the rigid margin is kEdgeMm or more,
+  // that (support_margin() is never less)
+  real share_margin = 1e9f;
   real drop = 0;         // the largest single topple's drop
   uint32_t contacts = 0; // everything that touched
   real roll_max = 0;     // the largest |roll|

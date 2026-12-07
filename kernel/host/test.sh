@@ -960,7 +960,7 @@ KPY -m kilo.cli --host "$F" runs --fetch last --out "$REC/runs" | tee "$OUT/flig
 expect "$OUT/flight_fetch.txt" "trick 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-trick-1\.krec" "fetch: the trick run written"
 expect "$OUT/flight_fetch.txt" "trick run 1: rear_up, mind" "the trick analysis"
 expect "$OUT/flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
-expect "$OUT/flight_fetch.txt" "^ +2  tall " "the analysis: keyframe 2, tall"
+expect "$OUT/flight_fetch.txt" "^ +2  settle " "the analysis: keyframe 2, settle"
 KREC="$(ls "$REC"/runs/run-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$KREC" --csv "$OUT/trick1.csv" --json > "$OUT/trick1.json"
 KPY -m kilo.cli --host "$F" record status | tee "$OUT/flight_status.txt"
@@ -997,7 +997,7 @@ def check(cond, what):
 check(a["trick"] == "rear_up" and a["played"] and a["end"]["reason"] == "STOPPED", "rear_up, played, STOPPED by its guard")
 check(a["has_prediction"] and len(a["keyframes"]) >= 10 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
 check(all(k["reached"] for k in a["keyframes"][:3]) and not any(k["reached"] for k in a["keyframes"][4:]),
-      "the keyframes up to the path watch in up seen in the telemetry, none after it")
+      "the keyframes up to the settle (where the path watch stops it) seen in the telemetry, none after it")
 check(sum(1 for r in rows if r["mode"] == "STREAM") > 25, "the trick's stream in the CSV")  # stopped in up, about 3 s in
 check(any(r["trick"] == "rear_up" for r in rng) and any(r["key"] for r in rng), "the decoded range: the trick, the key")
 print(f"   kilo log trick: {len(a['keyframes'])} keyframes, {a['telemetry']} telemetry ticks, end {a['end']['reason']}, "

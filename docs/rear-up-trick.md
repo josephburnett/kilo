@@ -146,8 +146,11 @@ movement), and every stop's way down too:
   on a stop's way down;
 - the centre of mass at least **3 mm** inside what carries him wherever he
   rests (the edge margin; 3 mm is how far the model's centre of mass may be
-  off, the predictor's corners). The model: 8.4 mm at the least (in
-  "settle");
+  off, the predictor's corners). The model reports at least 3.9 mm, in
+  "resettle": the rigid rest's own margin, which is never more than the
+  margin counting everything within 3 mm of the floor. That second margin
+  takes a hull per sample, so it is worked out only where the rigid one is
+  under 3 mm (none here), to keep the mind's loop short;
 - a servo past `hold_kgcm` for at most `hold_over_s` in all, counted as the
   player counts it. The model: 1.25 kg cm at the most (a hind shoulder, in
   the quick "rear" and in "lower"), 0.27 s past 0.9 on the way up and 0.37
@@ -217,7 +220,7 @@ moves; none drops him more than 3.0 mm.
 shoulders, in rear); 268 ms past 0.90 on the way up, 373 ms down`,
 `rear_up stand (the model): 57 deg nose up, the paws 229 mm up (257
 stretched), hind shoulders 0.71, knees 0.48 kg cm, the tail tip carries 53 g`
-and `rear_up margins (the model): nearest an edge 8 mm (in settle), the
+and `rear_up margins (the model): nearest an edge 4 mm (in resettle), the
 largest topple 2 mm (in lower), on a stop 3 mm`. Every 0.2 s the pitch and
 the model's; the guard that stopped it; the landing.
 

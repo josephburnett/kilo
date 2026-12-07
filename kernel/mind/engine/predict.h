@@ -59,7 +59,7 @@ constexpr real kComUncertainMm = 3;  // the centre of mass's uncertainty each wa
 constexpr int kCorners = 4;          // left, right, forward, back
 constexpr real kTipDeg = 10;         // a corner this far off the nominal: he goes over
 constexpr real kTipDropMm = 6;       // a topple this far at once is not a rock onto another foot (alive_set)
-constexpr real kEdgeMm = kComUncertainMm;  // the centre of mass at least this inside what carries him (above)
+static_assert(kEdgeMm == kComUncertainMm, "the edge is the centre of mass's uncertainty (engine/rest.h)");
 constexpr real kWatchBandDeg = 8;    // the watch's band about the prediction (trickrec's tip-over threshold)
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
 constexpr real kKnotDeg = 1;         // a move's path this far off the straight line between its ends: a knot
