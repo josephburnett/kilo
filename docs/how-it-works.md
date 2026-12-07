@@ -99,7 +99,13 @@ Every move takes the same path, whoever asked for it.
 3. **Check.** The predictor (`engine/predict.h`) follows the move on the
    model with the rest finder (`engine/rest.h`), and again with the centre of
    mass moved 3 mm each way. It gives each pose its predicted attitude and
-   the move its servo load. It says he tips when, in any of those models,
+   the move its peak servo load: the most any leg servo carries at any
+   point along it (`worst_load`: his weight shared among what touches the
+   floor, times each foot's horizontal distance from the joint; the laptop's
+   tools ask the kernel for it, and the trick dynamics' load is within
+   0.08 kg cm under it at rest on the hind feet and the tail, the legs'
+   give), and how long a servo is past what it holds. It says he tips
+   when, in any of those models,
    he comes to rest on something he only touches once he has gone over: his
    nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
    the laptop (`mind/kilo/tricks/dynamics.py`: momentum, the servos' lag,
@@ -127,12 +133,12 @@ Every move takes the same path, whoever asked for it.
    band stop the move as OFF BALANCE and bring him to its end posture or its
    landing.
 6. **Log.** Every move leaves a log line saying how far off the model it
-   got, the servo load and the least margin from the tipping edge the model
+   got, the peak servo load and the least margin from the tipping edge the model
    gave it, and the flight recorder keeps every frame. After a floor run,
    `python -m kilo.logs boot FILE.krec` checks every move of the boot against
    the model in one table, and `kilo log battery --write RECORDINGS` adds
    each play's dip to the battery table. The boot check also prints what the
-   boot teaches the model, one table each: each play's servo load against
+   boot teaches the model, one table each: each play's peak servo load against
    the pack's voltage and whether it held or sagged; the margin each play
    had and whether it held, went off balance or fell; the pack at rest
    against the time spent lying, sitting, standing, walking and asleep; and

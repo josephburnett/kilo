@@ -17,7 +17,7 @@ What it prints, from the boot's flight recording (and the card log's session lin
    `limited` ticks during it, its largest balance correction; and SET_POSTUREs outside them (the body's own
    posture moves, which the model does not predict);
 4. the table: move | times played | worst |measured - model| nose up / roll | verdict | note;
-5. what the boot teaches the model (kilo.logs.learn, one table each): each play's predicted servo load
+5. what the boot teaches the model (kilo.logs.learn, one table each): each play's predicted peak servo load
    against the pack's voltage and whether it held or sagged; the least margin the model gave each play and
    how it ended; the rested voltage against the time in each power state; the board's balance correction
    and measured - reference per held pose. ``kilo log learn`` reads the same over every recording and fits

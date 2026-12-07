@@ -1,8 +1,8 @@
 """A planar (side view) static model of Kilo on flat ground, for tricks.
 
 Given the 11 joint angles of a keyframe, where does Kilo rest, on what, how
-far is its centre of mass from tipping, and what torque does each servo
-hold? This is for tricks whose support is not the four feet (rear_up: the
+far is its centre of mass from tipping? (What each servo carries is the
+kernel's alone: kernel/mind/engine/rest.h leg_load.) This is for tricks whose support is not the four feet (rear_up: the
 hind feet and the tail), which the planner's model (kilo.planner.model)
 does not cover. The masses and leg geometry come from that model; the tail
 is measured with a ruler (read as below); the outline of the
@@ -55,9 +55,6 @@ from kilo.planner.model import BodyModel, Outline, Tail
 
 _BODY = BodyModel()  # the model (protocol/spec.toml [model]): its tail, outline and centre-of-mass correction
 _TAIL, _OUT = _BODY.tail, _BODY.outline
-
-# Forces are in grams-force and torques in g mm; 1 kg cm = 1000 g x 10 mm.
-G_MM_PER_KG_CM = 10000.0
 
 # Contacts: what may touch the floor. ALLOWED ones are supports a trick may
 # use; the others mean the motion has gone wrong.
@@ -452,92 +449,6 @@ def rest(g: Geometry, p: Pose, phi_prev: float = 0.0, max_rolls: int = 12) -> Re
                 rolls=tuple(rolls), clear=clear, contacts=contacts)
 
 
-# ---- torques ---------------------------------------------------------------------------------
-@dataclass(frozen=True)
-class Load:
-    """Static servo torques (kg cm, the larger of the two sides is the same:
-    symmetric), and the share of the weight on each support."""
-    hind_shoulder: float
-    hind_knee: float
-    front_shoulder: float
-    front_knee: float
-    tail: float
-    on_rear: float  # grams on the rear support
-    on_front: float
-
-
-def _point_world(g, x, z, phi):
-    return to_world(x, z, phi)[0]
-
-
-def load(g: Geometry, p: Pose, r: Rest) -> Load:
-    """Static torques for rest r. On two supports the weight is shared as a
-    beam's; each leg of a pair takes half its pair's share; a support that
-    is not a foot or the tail (the butt, a knee) takes its share through the
-    frame. On three or more (statically indeterminate: it depends on the
-    servos' compliance) every pair of supports that could carry the robot
-    alone is tried and each joint gets its worst case."""
-    labels = sorted(r.contacts.items(), key=lambda t: t[1]) or [(r.rear, r.x_rear), (r.front, r.x_front)]
-    pairs = [(a, b) for i, a in enumerate(labels) for b in labels[i + 1:]
-             if a[1] - 1e-6 <= r.x_com <= b[1] + 1e-6 and a[0] != b[0]]
-    if not pairs:
-        pairs = [((r.rear, r.x_rear), (r.front, r.x_front))]
-    worst = None
-    for (ra, xa), (fb, xb) in pairs:
-        one = _load_pair(g, p, r, ra, xa, fb, xb)
-        worst = one if worst is None else Load(*(max(u, v) for u, v in zip(worst.__dict__.values(), one.__dict__.values())))
-    return worst
-
-
-def _load_pair(g: Geometry, p: Pose, r: Rest, rear: str, x_rear: float, front: str, x_front: float) -> Load:
-    W = g.body.total_g
-    span = x_front - x_rear
-    on_front = W * (r.x_com - x_rear) / span if span > 1e-6 else W / 2
-    on_rear = W - on_front
-    react = {rear: on_rear, front: on_front} if rear != front else {rear: W}
-    phi = r.phi
-    ms = {name: (w, x, z) for name, w, x, z in masses(g, p)}
-    out = {}
-    for front, sh, kn in ((True, p.front_shoulder, p.front_knee), (False, p.back_shoulder, p.back_knee)):
-        tag = "front" if front else "hind"
-        (hx, hz), (kx, kz), (fx, fz) = leg_points(g, front, sh, kn)
-        foot = FRONT_FOOT if front else HIND_FOOT
-        R = react.get(foot, 0.0) / 2  # per leg
-        Xh, Xk, Xf = (_point_world(g, *q, phi) for q in ((hx, hz), (kx, kz), (fx, fz)))
-        wu, ux, uz = ms[f"{tag}_upper"]
-        wl, lx, lz = ms[f"{tag}_lower"]
-        Xu, Xl = _point_world(g, ux, uz, phi), _point_world(g, lx, lz, phi)
-        # moments of the floor force (up) and the link weights (down) about each axle
-        knee = R * (Xf - Xk) - wl / 2 * (Xl - Xk)
-        shoulder = R * (Xf - Xh) - wl / 2 * (Xl - Xh) - wu / 2 * (Xu - Xh)
-        out[f"{tag}_knee"] = abs(knee) / G_MM_PER_KG_CM
-        out[f"{tag}_shoulder"] = abs(shoulder) / G_MM_PER_KG_CM
-    tail = _tail_torque(g, p, react.get(TAIL, 0.0), phi)
-    return Load(hind_shoulder=out["hind_shoulder"], hind_knee=out["hind_knee"],
-                front_shoulder=out["front_shoulder"], front_knee=out["front_knee"],
-                tail=abs(tail) / G_MM_PER_KG_CM, on_rear=on_rear, on_front=on_front)
-
-
-def _tail_torque(g: Geometry, p: Pose, on_tip: float, phi: float) -> float:
-    """The torque about the tail servo's axis (g mm) from the floor pushing
-    up on the tip (``on_tip`` grams) and the tail's own weight. World up, in
-    the body frame, is (sin phi, 0, cos phi). Both forces lie in the
-    mid-plane, as does the axis, when the tail is at 0: there the servo holds
-    nothing and the load goes into its bearing; turned sideways, the load
-    pushes the tip further out (0 is the lowest point of its circle)."""
-    (ax, az), _, _, _ = _tail_basis(g)
-    up = (math.sin(_rad(phi)), 0.0, math.cos(_rad(phi)))
-    piv = (g.tail_pivot_x, 0.0, g.tail_pivot_z)
-
-    def moment(pt, f):
-        r = (pt[0] - piv[0], pt[1] - piv[1], pt[2] - piv[2])
-        F = tuple(f * u for u in up)
-        m = (r[1] * F[2] - r[2] * F[1], r[2] * F[0] - r[0] * F[2], r[0] * F[1] - r[1] * F[0])
-        return m[0] * ax + m[2] * az
-
-    return moment(tail_point(g, p.tail), on_tip) - moment(tail_point(g, p.tail, g.tail_com_frac), g.tail_g)
-
-
 def lateral_margin(g: Geometry, r: Rest, p: Pose | None = None) -> float | None:
     """On the hind feet and the tail (a triangle on the floor: the feet
     track_mm apart, the tail tip where the tail's angle puts it, on the
@@ -589,40 +500,6 @@ def leg_gap(g: Geometry, p: Pose) -> float:
     fh, fk, ff = leg_points(g, True, p.front_shoulder, p.front_knee)
     hh, hk, hf = leg_points(g, False, p.back_shoulder, p.back_knee)
     return min(_seg_dist(a, b, c, d) for a, b in ((fh, fk), (fk, ff)) for c, d in ((hh, hk), (hk, hf)))
-
-
-# ---- following a motion ----------------------------------------------------------------------
-@dataclass(frozen=True)
-class Sample:
-    frame: int
-    s: float
-    pose: Pose
-    rest: Rest
-    load: Load
-    lateral: float | None
-
-
-def follow(g: Geometry, poses: Sequence[Pose], start_phi: float = 0.0, steps: int = 20,
-           start: Pose | None = None) -> list[Sample]:
-    """Rest states along straight joint-space moves through ``poses`` (the
-    keyframe player interpolates every joint with the same easing, so the
-    path is a straight line in joint space whatever the easing). ``start``
-    is the pose before frame 0 (frame 0 moves from it)."""
-    out: list[Sample] = []
-    phi = start_phi
-    prev = start if start is not None else poses[0]
-    r = rest(g, prev, phi)
-    phi = r.phi
-    out.append(Sample(-1, 1.0, prev, r, load(g, prev, r), lateral_margin(g, r, prev)))
-    for k, target in enumerate(poses):
-        for i in range(1, steps + 1):
-            s = i / steps
-            p = prev.lerp(target, s)
-            r = rest(g, p, phi)
-            phi = r.phi
-            out.append(Sample(k, s, p, r, load(g, p, r), lateral_margin(g, r, p)))
-        prev = target
-    return out
 
 
 # ---- the photograph as a check on a geometry ---------------------------------------------------

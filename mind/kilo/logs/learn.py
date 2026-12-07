@@ -4,7 +4,9 @@ command reads them over every recording it is handed (whole boots and run files,
 counted once) and says when they are too few to fit.
 
 1. **strength**: a servo is weaker on a low pack, and ``[model.servo] hold_kgcm`` has no voltage in it. Per
-   play with a predicted servo load: the most a leg servo carries by the model, which servo, the seconds
+   play with a predicted servo load: its peak load (the most any leg servo carries at any point along the
+   move by the model, the number the player logs; not the load where a sagging play gave way, which may
+   be lower and later: kilo.measure.hold's give load), which servo, the seconds
    past hold_kgcm, the pack at rest before it and its lowest during it, and whether it held (never left the
    model's band) or gave way (OFF BALANCE, a guard's stop on its attitude, a fall). A play that held bounds
    the strength from below at its voltage; one that gave way bounds it from above only if the load caused
@@ -396,8 +398,8 @@ def strength(plays: list[PlayFact], hold_kgcm: float) -> dict[str, Any]:
     out["bounds"] = bounds
     if len(held) < STRENGTH_MIN_EACH or len(gave) < STRENGTH_MIN_EACH or out["mv_span"] < SPAN_MV:
         out["fit"] = None
-        out["why"] = (f"{len(held)} plays held and {len(gave)} sagged at {hi:.2f} kg cm or more with the pack "
-                      f"known, over {out['mv_span']} mV: too few to fit (a fit needs {STRENGTH_MIN_EACH} of each over "
+        out["why"] = (f"{len(held)} plays held and {len(gave)} sagged with a peak load of {hi:.2f} kg cm or more "
+                      f"with the pack known, over {out['mv_span']} mV: too few to fit (a fit needs {STRENGTH_MIN_EACH} of each over "
                       f"{SPAN_MV} mV)")
         return out
     out["fit"] = _logistic([(p.load_kgcm, p.rested_mv, held_or_sagged(p) == "sagged") for p in held + gave])
@@ -871,24 +873,26 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = ("strength", "m
     if "strength" in sections:
         st = d["strength"]
         L += ["", f"strength against voltage ([model.servo] hold_kgcm {st['hold_kgcm']}): "
-                  + ("the plays with a predicted load" if st["plays"] else "no play with a predicted load")]
+                  + ("the plays with a predicted peak load (the most any leg servo carries along the move by the "
+                     "model; a play that sagged may have given way at less, later)" if st["plays"]
+                     else "no play with a predicted load")]
         if st["plays"]:
-            L += ["| play | move | load kg cm | servo | s past hold | at rest mV | lowest mV | outcome | strength | "
+            L += ["| play | move | peak load kg cm | servo | s past hold | at rest mV | lowest mV | outcome | strength | "
                   "numbers from |", "|---|---|---|---|---|---|---|---|---|---|"]
         for p in st["plays"]:
             L.append(f"| {_who(p)} | {p['move']} | {_f(p['load_kgcm'])} | {p['load_joint'] or '-'} | {_f(p['over_s'])} | "
                      f"{_f(p['rested_mv'], '{}')} | {_f(p['low_mv'], '{}')} | {p['outcome']}"
                      f"{' (' + p['why'][:48] + ')' if p['why'] else ''} | {p['strength']} | {p['numbers_from']} |")
         b = st["bounds"]
-        L.append(f"with the pack known, at {HIGH_LOAD * st['hold_kgcm']:.2f} kg cm or more: held up to "
-                 f"{_f(b.get('held_most_kgcm'))} kg cm, sagged from {_f(b.get('gave_least_kgcm'))}")
+        L.append(f"with the pack known, a peak load of {HIGH_LOAD * st['hold_kgcm']:.2f} kg cm or more: held with a "
+                 f"peak up to {_f(b.get('held_most_kgcm'))} kg cm, sagged with a peak from {_f(b.get('gave_least_kgcm'))}")
         f = st.get("fit")
         if f is None:
             L.append(st["why"])
         elif f.get("separates"):
-            L.append("the plays separate cleanly by load: no finite fit; the bracket above is the answer")
+            L.append("the plays separate cleanly by peak load: no finite fit; the bracket above is the answer")
         else:
-            L.append(f"fit: gives way at {f['kgcm_at_7400']} +- {f['kgcm_at_7400_sd']} kg cm at 7400 mV, "
+            L.append(f"fit: sags with a peak load of {f['kgcm_at_7400']} +- {f['kgcm_at_7400_sd']} kg cm at 7400 mV, "
                      f"{f['kgcm_per_volt']:+} +- {f['kgcm_per_volt_sd']} kg cm per volt")
     if "margin" in sections:
         mg = d["margin"]

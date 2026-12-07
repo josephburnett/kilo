@@ -32,9 +32,19 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 
 2. **What a leg servo holds.**
    - Gap: `[model.servo] hold_kgcm` is 0.9, an estimate. Standing (0.47 by
-     the model) always held. Loads of 1.27 to 1.30 gave way. Nothing between
-     0.5 and 1.2 was held for long on the floor. `hold_over_s` (1.0) is
-     fitted to seven plays of one move.
+     the model) always held. The rear-ups of boots 20 and 21 gave way with
+     the hind shoulders at a give load of 1.25 (boot 20, in "up") and 1.29
+     (boot 21, in "rise1"): what they carry by the model in the first pose
+     with nothing in front of the hips on the floor (`kilo.measure.hold`).
+     Their peak load, 1.43 in "back" (item 18), is not where they gave way:
+     there the video has the front knees on the floor, which the model has
+     18 mm up, so the model's load is more than they carried. Nothing
+     between 0.5 and 1.2 was held for long on the floor. `hold_over_s` (1.0)
+     is fitted to seven plays of one move (the fit's best is 1.05, within
+     its 0.05 grid step). The load itself is the rigid rest finder's: it
+     leaves out the legs' give (the trick dynamics, which has it, puts the
+     rear-up's top 0.07 kg cm lower), and on four feet it shares his weight
+     as equal springs, unmeasured (the dynamics differ by up to 0.1 in SIT).
    - Why it matters: the engine refuses any move that keeps a servo above
      `hold_kgcm` for longer than `hold_over_s`. Too low refuses moves he can
      do; too high plays moves that fold a leg.
@@ -44,9 +54,11 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 3. **Rear-up stand.**
    - Gap: the rear-up stands on the hind feet and the tail tip. It has not
      run on Kilo. By the model he reaches 57 degrees nose up, each hind
-     shoulder servo holds 0.71 kg cm there and 1.25 at the peak, and the
-     servos spend 0.64 s above `hold_kgcm` in all. The A1 key is off unless
-     the kernel is built with `KILO_REAR_UP=1`.
+     shoulder servo holds 0.71 kg cm there, its peak load is 1.25 (in the
+     quick move up onto the hind feet and again on the way down; the number
+     the player will log), and the servos spend 0.64 s above `hold_kgcm` in
+     all. That 1.25 is this move's peak, not a load anything gave way under.
+     The A1 key is off unless the kernel is built with `KILO_REAR_UP=1`.
    - Why it matters: the move rests on two unmeasured things: what a servo
      holds (item 2), and the tail servo's zero pointing straight back. If
      the zero is off, the tail tip lands to one side and he leans.
@@ -209,13 +221,16 @@ model yet, because the recordings are too few.
 
 18. **Servo strength against voltage.** A servo is weaker on a low pack and
     the model's `hold_kgcm` has no voltage in it. The check lists every play
-    with a predicted servo load, the pack at rest before it and whether it
-    held or sagged, and fits where a servo gives way against the voltage
-    once there are five plays of each at half of `hold_kgcm` or more, over
-    300 mV. There are two that held (0.88 kg cm at 7.46 and 7.51 V) and
-    three that sagged (1.43 kg cm at 7.83 to 7.94 V): too few, and no play
-    held near the load that sagged. To close: loaded moves (the rear-up,
-    the original's tricks) played on a full and on a low pack, then the fit
+    with its peak load (the most any leg servo carries along it by the
+    model, as the player logs it), the pack at rest before it and whether
+    it held or sagged, and fits where a servo gives way against the voltage
+    once there are five plays of each at a peak of half of `hold_kgcm` or
+    more, over 300 mV. There are two that held (peak 0.88 kg cm at 7.46 and
+    7.51 V) and three that sagged (peak 1.43 kg cm at 7.83 to 7.94 V, boot
+    21; they gave way later, at a give load of 1.29: item 2): too few, and
+    no play held near the load that sagged. The peak of a play that sagged
+    is not where it gave way; the fit reads the peak. To close: loaded
+    moves (the rear-up, the original's tricks) played on a full and on a low pack, then the fit
     in the load check if its slope is larger than its uncertainty.
 
 19. **Tipping margin.** The margin a move must keep from the tipping edge
