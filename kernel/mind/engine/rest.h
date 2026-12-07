@@ -1,7 +1,7 @@
 // rest: how Kilo's rigid body comes to rest on flat ground for a set of joint
 // angles: on which points (the feet, the knees, the haunches, the belly, the
 // tail ...), at what pitch and roll, and how far the centre of mass is inside
-// what carries him (docs/movement-engine.md, step 3: what the engine needs to
+// what carries him (step 3: what the engine needs to
 // reason about sitting and lying, where the haunches and the belly may carry
 // him, not only the feet).
 //
@@ -78,7 +78,7 @@ const char* point_name(int p);  // "lf_foot", "haunch_l" (stance's labels; "butt
 // Which calibration the servos' pulse windows come from.
 enum class Servos : uint8_t {
   Asked,     // none: every joint reaches what is asked within its limits
-  Eeprom,    // BodyModel::czp: Kilo's EEPROM of 2026-10-10 (the right hind shoulder stops at -57 deg)
+  Eeprom,    // BodyModel::czp: Kilo's EEPROM (the right hind shoulder stops at -57 deg)
   Reseated,  // ...with the right hind shoulder re-seated (reseated_rb_shoulder_czp): what the tricks are designed for
 };
 
@@ -164,7 +164,7 @@ void orientation_of(real pitch, real roll, Rest* out);
 // of two supports takes over from the other, a foot lifting a hair as the tail lands; support_margin() counts
 // both, as the load does). The one rule every move is judged by (engine/predict.h kEdgeMm): at least the
 // centre of mass's uncertainty inside, else within what the model does not know he goes over that edge (the
-// stand's first gather, 2026-12-06: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
+// stand's first gather: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
 // The edge every move keeps (engine/predict.h, engine/rear.h): the centre of mass's uncertainty each way.
 constexpr real kEdgeMm = 3;
 struct Along {

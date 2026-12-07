@@ -1,8 +1,5 @@
-// alive: small, slow body moves so Kilo reads as alive: the owner's request
-// of 2026-11-17 ("the head moves ... but the body should shift a little"),
-// and of 2026-12-05 for standing ("some random twitching movement like when
-// he's in random mode ... nothing that would move his position, just head
-// and tail and maybe shifting his weight").
+// alive: small, slow moves so Kilo reads as alive: the head, the tail and
+// small shifts of his weight, nothing that moves him from his place.
 //
 // Two modes (poll()):
 // - Random: the behaviour runner runs (the remote's A5). The layer runs next
@@ -21,21 +18,17 @@
 // "alive_sit", standing "alive_stand". The next waits for it to end, a pause,
 // and for the state estimate to have him settled in the posture
 // (intent/estimate.h: SITTING, STANDING), or for the move before to be one of
-// ours that ended where it began. Why (boot 26): a sitting move started while
-// the guard's back-off still had him standing (SIT latched, the walk back not
-// yet streaming) and was 28 degrees off the model.
+// ours that ended where it began. Why: a sitting move started while
+// the guard's back-off still has him standing (SIT latched, the walk back not
+// yet streaming) is 28 degrees off the model.
 //
 // Standing (STAND latched): each move is up to five keyframes off STAND and
-// back to it (plan_stand). Since boot 27 (the owner, 2026-12-06: "his posture
-// shifts, but his head and tail remain still! I would rather have his head
-// and tail shift. Body just a little"; the recording: of the first three idle
-// moves two were body shifts whose frames left the head to the posture and
-// the tail at STAND's, so nothing but the body moved) mostly the head (a look
+// back to it (plan_stand): mostly the head (a look
 // turned and tilted and held, a quick glance, a slow scan side to side, the
 // head cocked up or down) and the tail (a swish, a slow wave, two quick
 // twitches, laid to one side and held), often both, at once or one after the
 // other; the body's moves (a weight shift, a lean, a crouch, a shoulder dip, a
-// sway, a stretch) about one in six, half as large as before, and each with a
+// sway, a stretch) about one in six, small, and each with a
 // look. Every frame carries the head and the tail (in both modes: the head
 // starts and ends where a SET_HEAD hold has it). The legs of every frame come from the body's pose over
 // the feet where STAND has them (stand_legs: the body shifted fore or aft,
@@ -54,8 +47,8 @@
 // lean to one side (the front knees and shoulders against each other), the
 // shoulders forward or back, one shoulder dipping, a sway, a stretch of the
 // front legs, the hips lowering, a tail swish, a front paw lifted (the weight
-// on the other side first), a shrug. Lively since 2026-11-19: larger (4-14
-// degrees, the tail 15-30), quicker frames, and mostly short pauses (0.3-2 s,
+// on the other side first), a shrug. Lively: 4-14
+// degrees (the tail 15-30), quick frames, and mostly short pauses (0.3-2 s,
 // one in five a rest of 3-5 s). Between and during them the head looks around
 // (SET_HEAD, a new look every 0.8-3 s, 45 degrees to each side). Every move
 // inside what the joints reach and statically stable on Kilo
@@ -63,8 +56,7 @@
 // while sitting": shoulders and knees back, the head pulled up, the tail up,
 // held 0.9 s, back to SIT.
 //
-// The tricks (Random mode only; 2026-11-22, the owner: "keep those as
-// occasional movements in the random mode"): now and then, sitting or
+// The tricks (Random mode only): now and then, sitting or
 // standing, one of the personality's alive.tricks instead of a small move,
 // every one the movement engine's, made when drawn from the pose he holds and
 // back to it: the stretch (engine/stretch.h), the face wash (engine/paw.h,
@@ -74,8 +66,7 @@
 // engine's own moves at alive.trick_speed x their pace; the wait between two
 // is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
 // comes twice in a row. request_trick() (the remote's A5 while the runner
-// runs) asks for one, every press (the owner, 2026-12-01: "one trick per
-// press, every press"): when nothing plays, it plays at the next pass; while
+// runs) asks for one, every press: when nothing plays, it plays at the next pass; while
 // a small move or a trick plays, or while he gets up for the one asked
 // before, it is the next, played as soon as that ends. One trick under way
 // and one next: a press beyond that is refused. Each is drawn unlike the one

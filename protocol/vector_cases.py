@@ -2,14 +2,14 @@
 
 Frame vectors are built from field values with the generated Python bindings
 and the Python codec, then checked byte for byte against literals where an
-independent source exists (the doc's worked examples, published COBS examples).
+independent source exists (hand-worked examples, published COBS examples).
 The C tests re-derive every frame independently and must agree.
 """
 from __future__ import annotations
 
 import random
 
-# Worked examples. These literals are also in docs/architecture.md Appendix E.
+# Hand-worked examples.
 DOC_WORKED = [
     {"name": "doc_hello_req_seq0", "msg": "HELLO_REQ", "seq": 0, "fields": {},
      "decoded": "01003e2e", "wire": "0201033e2e00"},

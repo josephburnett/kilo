@@ -8,9 +8,8 @@
 // heading (straight, or left / right: turning in place) and the steer
 // (-3..+3, + left, while walking straight). Levels +1..+5 walk forward, -1..-5
 // backward, at speed_factor() x the gait's default speed; there is no level 0.
-// The trot +1..+5 at 0.4, 0.7, 1, 1.25, 1.4 x 144 (57.6 to 201.6 mm/s, since
-// 2026-11-22), backward only to -3 at the same factors. The walk and the crawl
-// (since 2026-12-02, the owner: "five walk and crawl speeds sounds good"):
+// The trot +1..+5 at 0.4, 0.7, 1, 1.25, 1.4 x 144 (57.6 to 201.6 mm/s),
+// backward only to -3 at the same factors. The walk and the crawl:
 // the walk 0.4, 0.6, 0.8, 1, 1.1 x 58 (23.2 to 63.8 mm/s), the crawl 0.4,
 // 0.6, 0.8, 1, 1.15 x 22.2 (8.9 to 25.6), both ways. Each level's feet push
 // faster than the one below's with the heading trim Kilo walks straight with,
@@ -23,7 +22,7 @@
 // to the gait's 1 x (default_level(): the trot's +3, the walk's and the
 // crawl's +4), the heading straight and the steer to 0.
 //
-// The trot (docs/walking-and-balance.md §15, planner/trot.h) swings a leg
+// The trot (planner/trot.h) swings a leg
 // 8 ticks up to 150 mm/s, so up to +3 it steps as the trot always did; at
 // +4 (180 mm/s) and +5 (201.6) its swing is 10 and 11 ticks and its stride
 // 41 and 50 mm, built up a tick a step. Its pendulum was fitted to straight
@@ -31,7 +30,7 @@
 // / C6 go no further there). Backward it stops at -3 (144 mm/s, the 8-tick
 // swing): its long swing backward never walked on the floor.
 //
-// The owner's driving rules (2026-12-01): the direction (forward or
+// The driving rules: the direction (forward or
 // backward) changes only through a stop (B6 or another posture), so he never
 // has to count presses; B7 and B5 always set the steer back to neutral.
 //
@@ -66,7 +65,7 @@
 //   they are, the body stopped in about 0.2 s, the legs squared up) and wait
 //   for it (up to stop_timeout), stop a playing trick, then take the posture.
 // - C5 again, with no other key between and the posture still CALIB: the
-//   self-measurement (MeasureHook; measure/measure.h, docs/self-measurement.md).
+//   self-measurement (MeasureHook; measure/measure.h).
 //   It starts only from STAND or STANCE, level and still, so the remote
 //   first takes STAND (Phase::MeasureStand), then from kMeasureSettleUs on
 //   asks the routine to start every pass until it does or kMeasureWaitUs
@@ -76,11 +75,10 @@
 //   C5 only that, every other key then does its own action.
 //
 // A key always does what it says, through this one path, whatever mode he is
-// in (the owner, 2026-12-06: "When I push a button that's what I want to
-// happen"). When it cannot (frozen, the battery, he lies on a side or his
+// in. When it cannot (frozen, the battery, he lies on a side or his
 // back, the model says the move tips him, the distance guard), the outcome is
-// a refusal: done(..., failed), which the Mind shows as the refused signal
-// (docs/signals.md), and the log line says why. Never silence. Only C1 (no
+// a refusal: done(..., failed), which the Mind shows as the refused signal,
+// and the log line says why. Never silence. Only C1 (no
 // action on it) is a log line alone (Mind::ir_key).
 //
 // - C7 freeze: at once, ahead of any key waiting (the action under way is
@@ -98,8 +96,7 @@
 //   layer hold off while it is under way: trick_under_way()); every other key
 //   stops the runner first and then does its own action (B6 stands, a walk
 //   key walks, C5 the calibration posture, B1 the get-up).
-// - A1 rear up (Kind::Trick, docs/rear-up-trick.md; A2 until 2026-11-22, B2
-//   until 2026-11-17), only with the rear-up key switched on (keys.h
+// - A1 rear up (Kind::Trick), only with the rear-up key switched on (keys.h
 //   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
 //   reaches perform()): not playing a trick, stop a walk, then make the
 //   rear-up from the model (engine/rear.h, a slice a loop pass:
@@ -122,7 +119,7 @@
 //   rear-up's way down), not the body's 0.2 s; a key that then takes a
 //   posture or walks waits for that first (Phase::StopTrick, Settle).
 // - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
-//   firmware's tricks (engine/skill.h, docs/tricks.md). As A1: not playing a
+//   firmware's tricks (engine/skill.h). As A1: not playing a
 //   trick, stop a walk, then make the trick from the model (Phase::PlanSkill,
 //   a slice a pass, at most kRearPlanUs) and play it: from its posture (STAND
 //   or SIT, taken by the engine's posture move) through the original's poses
@@ -130,7 +127,7 @@
 //   puts him on his side or back, his nose, or over (only the laptop plays
 //   those: laptop_trick()), and as A1 on the battery; refused too while he
 //   lies on a side or his back (PostureHook::down()).
-// - A trick key while a trick is under way (2026-12-06; boots 26 and 27: one
+// - A trick key while a trick is under way (one
 //   C2 press queued while come_here was being made, 1.4 s, then stopped it
 //   the moment it started, so one press read as two): the same trick's key
 //   again changes nothing ("playing already"; a press queued behind it the
@@ -139,12 +136,12 @@
 //   A7, a walk key and C7 stop a trick (B6 and C7 are the stop keys).
 // - A trick or a walk key while he lies on a side or his back: refused (the
 //   refused signal); B6 and B1 get him up.
-// - B1 Kind::Righting, docs/righting.md: the get-up by hand (RightingHook:
+// - B1 Kind::Righting: the get-up by hand (RightingHook:
 //   the Mind's intent "be standing" from a side or his back by the engine's
 //   get-up, which the Mind also starts by itself once he lies still); its
 //   refusal (not lying there) fails the key.
-// - C1 (and A1 unless switched on) has no action (Mind::ir_key logs it). Row 1 holds the
-//   owner's experiments, one a key (A1 the rear-up; B1 the get-up by hand; C1 free).
+// - C1 (and A1 unless switched on) has no action (Mind::ir_key logs it). Row 1 holds
+//   experiments, one a key (A1 the rear-up; B1 the get-up by hand; C1 free).
 // Every key leaves one log line, "remote <grid> (0x.., <label>): <outcome>".
 // Which keys never reach perform() (repeats, other remotes' keys, C1, a laptop client holding the
 // body, a forward key the distance guard refuses: the last two with the refused signal) is the
@@ -206,7 +203,7 @@ class BehaviourHook {
   ~BehaviourHook() = default;
 };
 
-// A posture key's action, the Mind's (stand, sit and rest are intents: docs/intent.md): in place of the
+// A posture key's action, the Mind's (stand, sit and rest are intents): in place of the
 // SET_POSTURE goal the remote latches itself. False: refused. on_its_way(name): the engine's move to that
 // posture plays now (the key again changes nothing: it is not stopped for the body's own change).
 class PostureHook {
@@ -214,7 +211,7 @@ class PostureHook {
   virtual bool posture(const char* name, const char* who) = 0;
   virtual bool on_its_way(const char* /*name*/) { return false; }
   // The posture the state estimate has him in now (KILO_POSTURE_STAND, _SIT, _REST), else 0 (moving, fallen,
-  // not known): where a trick starts from, over the last posture key (boot 26: after the rear-up, which
+  // not known): where a trick starts from, over the last posture key (after the rear-up, which
   // ends sitting, hi was made from standing).
   virtual uint8_t where() { return 0; }
   // Why he cannot take a move off his feet now (he lies on a side or his back: "he is on his back"), or
@@ -240,7 +237,7 @@ class MeasureHook {
   ~MeasureHook() = default;
 };
 
-// The righting experiment, as B1 starts it (the Mind's: docs/righting.md).
+// The get-up by hand, as B1 starts it (the Mind's).
 class RightingHook {
  public:
   // Start it: null, or why not (he is not lying on a side or his back, it is not built in).

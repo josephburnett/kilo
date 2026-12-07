@@ -17,9 +17,10 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
    - Gap: `[model.tail] sign` is +1 (a positive servo angle swings the tip
      to his left) and was never measured. The owner saw the tip lie on his
      left when sitting with the tail at -60, which is -1.
-   - Why it matters: sitting and rearing up, the model rests him partly on
-     the tail tip. With the wrong sign it puts the tip on the wrong side and
-     predicts his roll the wrong way.
+   - Why it matters: sitting, the model rests him partly on the tail tip.
+     With the wrong sign it puts the tip on the wrong side and predicts his
+     roll the wrong way. (The rear-up keeps the tail straight back, so it
+     does not depend on the sign.)
    - To close: set the sign to -1. At -1 the posture planner finds no way
      from REST to STAND (`kernel/host/tests/test_intent.cpp`), so that
      planning problem has to be solved in the same change.
@@ -36,15 +37,16 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
      (`kilo.measure.hold`).
 
 3. **Rear-up stand.**
-   - Gap: the engine plans a stand on the hind feet and tail, but the way
-     onto it keeps a hind servo above `hold_kgcm` for longer than
-     `hold_over_s`, so it is not played; the rear-up stops on the haunches
-     and logs why. The A1 key is off unless the kernel is built with
-     `KILO_REAR_UP=1`.
-   - Why it matters: the rear-up does not reach the pose it was designed
-     for.
-   - To close: a way up within what the servos hold, or item 2 showing they
-     hold more.
+   - Gap: the rear-up stands on the hind feet and the tail tip. It has not
+     run on Kilo. By the model he reaches 57 degrees nose up, each hind
+     shoulder servo holds 0.71 kg cm there and 1.25 at the peak, and the
+     servos spend 0.64 s above `hold_kgcm` in all. The A1 key is off unless
+     the kernel is built with `KILO_REAR_UP=1`.
+   - Why it matters: the move rests on two unmeasured things: what a servo
+     holds (item 2), and the tail servo's zero pointing straight back. If
+     the zero is off, the tail tip lands to one side and he leans.
+   - To close: play it on Kilo and compare the recording with the model
+     (`kilo log trick`).
 
 4. **Ground travel of the trot and the crawl.**
    - Gap: `[model.travel] trot_ground_frac` and `crawl_ground_frac` are 1

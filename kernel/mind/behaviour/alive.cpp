@@ -19,7 +19,7 @@ namespace {
 
 constexpr double kSettleS = 1.2;        // after the posture is latched, before the first move
 constexpr double kStandPauseMinS = 2.0, kStandPauseMaxS = 6.0;  // standing: between two moves (calm)
-// sitting (livelier, 2026-11-19): mostly short pauses, now and then a longer rest
+// sitting (livelier): mostly short pauses, now and then a longer rest
 constexpr double kSitPauseMinS = 0.3, kSitPauseMaxS = 2.0, kSitRestChance = 0.2, kSitRestMinS = 3.0, kSitRestMaxS = 5.0;
 constexpr double kLookMinS = 0.8, kLookMaxS = 3.0;  // sitting: a new look this often
 constexpr double kSitLookPanDeg = 45;               // ... this far to each side
@@ -122,7 +122,7 @@ const char* Alive::trick_name(int k) const {
   return k < pers_.n_alive_tricks ? pers_.alive_tricks[k] : engine::kSkills[k - pers_.n_alive_tricks].name;
 }
 
-// The original firmware's tricks the random mode draws from (docs/tricks.md): every one the model passes
+// The original firmware's tricks the random mode draws from: every one the model passes
 // (engine/skill.h Skills::allowed), but those on a key and those the personality has its own version of.
 // Each is made from the posture he holds (sitting or standing) and comes back to it.
 bool Alive::in_pool(int skill) const {
@@ -319,8 +319,8 @@ void Alive::leave() { stop(); }
 
 AliveMove Alive::pick(bool standing) {
   // weights: shift, lean, height, dip, sway, look, stretch, hips, tail, paw, shrug, flinch (the guard's only),
-  // glance, scan, cock, wave, twitch, tail_side. Standing (the owner, 2026-12-06: "I would rather have his
-  // head and tail shift. Body just a little"): mostly the head (looks, glances, a slow scan, a cock of the
+  // glance, scan, cock, wave, twitch, tail_side. Standing:
+  // mostly the head (looks, glances, a slow scan, a cock of the
   // head) and the tail (a swish, a slow wave, a twitch, held to a side); a body move about one in six, and
   // it carries a look with it (plan_stand).
   static const double kStandW[] = {1.0, 0.6, 0.3, 0.3, 0.4, 3.0, 0.3, 0, 2.0, 0, 0, 0, 2.5, 2.0, 1.5, 2.0, 1.5, 1.0};
@@ -629,8 +629,7 @@ void Alive::plan_stand(AliveMove m, double scale) {
   stand_.stop_ticks = 0;
 }
 
-// The sitting moves (2026-11-19, the owner: "he doesn't move nearly enough in the sitting
-// position"). Each is up to three keyframes off SIT and then back to it; a frame's change of each
+// The sitting moves. Each is up to three keyframes off SIT and then back to it; a frame's change of each
 // joint is its percentage of the move's amplitude a (degrees, drawn from a_lo..a_hi), in the
 // canonical order: pan, tilt, tail, shoulders LF RF RB LB, knees LF RF RB LB. A sided move is
 // mirrored half the time (LF <-> RF, RB <-> LB, the tail negated). The head stays the tree's
@@ -712,8 +711,7 @@ void Alive::plan_sit(AliveMove m, double scale) {
 }
 
 // A small move drawn: predicted on the one model (engine/predict.h, as the player will predict it) before it
-// is played. Boot 27 (144.1 s): a sitting move the model said tips him (a topple of 6.6 mm against 6) reached
-// the player and was refused there; the layer draws only what the model allows: one it says tips him is
+// is played. The layer draws only what the model allows (the player would refuse the rest): one it says tips him is
 // drawn again, smaller (half the body's share each time), and after three tries none plays this time.
 void Alive::draw(AliveMove m, bool standing, double now) {
   drawn_move_ = m;

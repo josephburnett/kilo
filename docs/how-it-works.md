@@ -101,7 +101,8 @@ Every move takes the same path, whoever asked for it.
    the move its servo load. A move that tips him in any of those models is
    refused before anything moves. So is a move that asks a servo to hold
    more than it can for longer than it can, except the original Nybble's
-   tricks, which play with an OVERLOAD warning in the log. A move also
+   tricks and the rear-up, which play with an OVERLOAD warning in the log. A
+   move also
    needs enough battery at rest for its predicted load.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
    walker sends the poses as `POSE` keys, each with its tick and predicted

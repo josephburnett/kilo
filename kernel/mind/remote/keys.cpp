@@ -18,15 +18,15 @@ const Key kKeyTable[kKeys] = {
     {0x68, "A4", "stepping", Kind::Gait, "trot", "trot"},
     {0x98, "B4", "crawl", Kind::Gait, "crawl", "crawl"},
     {0xB0, "C4", "walk", Kind::Gait, "walk", "walk"},
-    // rows 3 and 2: the original firmware's tricks (engine/skill.h, docs/tricks.md), since 2026-12-02
+    // rows 3 and 2: the original firmware's tricks (engine/skill.h)
     {0x30, "A3", "trot", Kind::Trick, "hi", "hi (wave)"},
     {0x18, "B3", "sit", Kind::Trick, "table", "table"},      // push_up's place: the model has it roll onto his side
     {0x7A, "C3", "stretch", Kind::Trick, "handshake", "handshake"},
-    {0x10, "A2", "hi", Kind::Trick, "scratch", "scratch"},   // the rear-up until 2026-11-22
-    {0x38, "B2", "push-up", Kind::Trick, "kick", "kick"},    // a meow 2026-11-19 to 12-02 (the speaker is not wired)
+    {0x10, "A2", "hi", Kind::Trick, "scratch", "scratch"},
+    {0x38, "B2", "push-up", Kind::Trick, "kick", "kick"},
     {0x5A, "C2", "pee", Kind::Trick, "come_here", "come here"},  // boxing's place: the model has it fall back
-    {0x42, "A1", "wash face", Kind::Trick, "rear_up", "rear up"},  // A2 until 2026-11-22, B2 until 2026-11-17
-    {0x4A, "B1", "butt-up", Kind::Righting, "righting", "right himself"},  // docs/righting.md; automatic since 2026-12-04
+    {0x42, "A1", "wash face", Kind::Trick, "rear_up", "rear up"},
+    {0x4A, "B1", "butt-up", Kind::Righting, "righting", "right himself"},  // also automatic, once he has lain still
     {0x52, "C1", "last skill", Kind::Ignore, "", "none"},
 };
 

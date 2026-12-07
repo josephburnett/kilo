@@ -692,8 +692,8 @@ void test_the_servo_loads() {
   }
 }
 
-// The rear-up (engine/rear.h) from the model (2026-12-06): the crouch with the hind feet under the knees (the
-// owner after boot 25), the tail put down centred under him with the four feet still carrying, the quick
+// The rear-up (engine/rear.h) from the model: the crouch with the hind feet under the knees,
+// the tail put down centred under him with the four feet still carrying, the quick
 // gather over the hind feet and the tail tip, the stand on them alone (held), the stretch and the bats, and
 // down the way it went up, ending standing; never nearer than kEdgeMm to the edge of what carries him, no
 // topple over kDropMaxMm, the servos past what they hold at most hold_over_s in all; made a slice at a time,
@@ -713,7 +713,7 @@ void test_the_rear_up() {
   CHECKF(st.paw_mm > 200 && st.reach_mm > st.paw_mm, "%.0f %.0f", (double)st.paw_mm, (double)st.reach_mm);
   CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,
          "%.2f %.2f %.4f %.0f g", (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g);
-  // the crouch: the hind feet under the knees (boot 25's were 50 mm behind them), on all four feet
+  // the crouch: the hind feet under the knees, on all four feet
   CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kRearShankMm, "%.1f", (double)whole.crouch_shank_mm());
   CHECK(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm);
   // the gather within 5 deg of the settle (the front feet stay down), kRearSideMm inside the hind feet and the tail tip once the paws lift

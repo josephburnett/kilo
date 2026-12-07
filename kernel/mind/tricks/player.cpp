@@ -229,7 +229,7 @@ void TrickPlayer::stop(int transition_ticks) {
 }
 
 // A stop or a landing: the keys the body has queued but not reached yet (at most the look-ahead) would
-// still play (boot 22: the rear-up went on to 43 deg nose up after its roll guard fired). Each is sent
+// still play (the rear-up went on to 43 deg nose up after its roll guard fired). Each is sent
 // again for its tick as the pose the body is at now (on its way from the last key reached to the next: a
 // key for a queued tick replaces it), so the body holds where it is until the way back or down begins.
 void TrickPlayer::cancel_queued(int64_t cur) {

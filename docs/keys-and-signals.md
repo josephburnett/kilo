@@ -50,8 +50,10 @@ low for its predicted load, and while he lies on a side or his back. Tricks
 that are on no key play from the laptop: `kilo trick NAME --host IP`.
 
 **A1, rear up.** Off unless the kernel is built with `KILO_REAR_UP=1`; off,
-A1 does nothing. On, it plays the rear-up; any key that moves him brings him
-down.
+A1 does nothing. On, he crouches, puts the tail tip on the floor behind him,
+rears up onto his hind feet with the tail as a prop, bats with each front
+paw, and comes down the same way to standing; any key that moves him brings
+him down.
 
 **B1, get up.** Lying on a side or his back, he rights himself. The mind
 also does this by itself once he has lain still for 2 s. Refused when he is

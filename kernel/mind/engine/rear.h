@@ -1,25 +1,20 @@
-// rear: the rear-up as one continuous move made from the model (docs/rear-up-trick.md; A1, KILO_REAR_UP):
+// rear: the rear-up as one continuous move made from the model (A1, KILO_REAR_UP):
 // he sees something high up, gathers himself, rears up onto his hind feet with the tail as a prop, stretches
 // up and bats at it, and comes down the way he went up, ending standing.
 //
-// The owner after boot 27 (2026-12-06): "the rear up trick does well, but he sits on his haunches. He should
-// try to stand up after that! Rotate his rear hips and knees to get as much height as possible, and move the
-// tail in to support. The whole point is that he sees something he wants high up, gathers himself and reaches
-// up and stretches out to bat at it!"; and on the servos: "that's the idea behind using the knees and hips. To
-// spread out the load."
+// The hind hips and knees open for as much height as the servos hold, sharing the load between them.
 //
 // The tail stays straight back (servo 0, kRearTail) the whole time: it is put down on the floor under him
-// before any weight goes onto it and never swings across the floor. The first stand (2026-12-06, not played)
-// sat up on the haunches with the tail far aside and then swung it in under him as the hind legs folded: its
-// tip landed off to one side and was dragged in; on the rigid model he stayed level, but 1.2 mm from the edge
-// of what carried him, and on the trick dynamics he rolled over his left hind foot onto his back in every
-// band. With the tail centred nothing about the move depends on which side a negative tail angle swings it
-// ([model.tail] sign, which the owner's report contradicts).
+// before any weight goes onto it and never swings across the floor. (A tail swung in from the side lands
+// off centre and is dragged in: on the rigid model he stays level, 1.2 mm from the edge of what carries him,
+// and on the trick dynamics he rolls over his left hind foot onto his back in every band.) With the tail
+// centred nothing about the move depends on which side a negative tail angle swings it ([model.tail] sign,
+// which is not measured).
 //
 // The frames (each pose found by a search on the model each time A1 is pressed; every move between them
 // followed by the rest finder, engine/rest.h, a sample every 2 degrees of joint movement):
 //   look     standing, the head comes up: he has seen it;
-//   crouch   the rear comes down on all four feet, the hind feet under the knees (the owner after boot 25),
+//   crouch   the rear comes down on all four feet, the hind feet under the knees,
 //            the rear as low as that allows, the least load;
 //   settle   the front legs push his chest up until the tail's tip is on the floor, centred under him, his
 //            weight still on all four feet: the tail is placed, not loaded;
@@ -80,7 +75,7 @@ constexpr real kRearStandPitchMax = 57;
 constexpr real kRearTail = 0;            // the tail straight back, centred under him, in every frame
 constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
 // "crouch": each hind foot at most this far (along the floor, either way) from under its knee: the shin
-// upright, as a sitting animal's (the owner after boot 25: "directly under the knees")
+// upright, as a sitting animal's
 constexpr real kRearShankMm = 5;
 // The centre of mass inside the hind feet and the tail tip on the stand and the gather: 12 (at 8 the stand of
 // shoulder 15, knee -60 had 9 mm; with the centre of mass 10 mm lower, the dynamics' com_dz-10 band, it sat
@@ -95,9 +90,9 @@ constexpr real kRearQuickDps = 450;      // ...while the hind legs carry more th
 // dynamics at 450, with a grippy floor, mu 1.0, the hind feet caught and he came down nose first to +4.6)
 constexpr real kRearLowerDps = 225;
 // Every eased move is at least long enough that its fastest moment (pi/2 x the mean speed, the cosine ease)
-// stays inside the body's safety slew (BodyModel::slew_deg_per_tick): boot 22's quick moves asked the front
-// knees for 13 deg a tick at the middle; the body cut them to 10, so the move ran later than its plan.
-// The path band: 12 (boot 22 came out of "tall" 8 deg ahead of the path; sinking back, the failure the band
+// stays inside the body's safety slew (BodyModel::slew_deg_per_tick): a quick move that asks a knee
+// for 13 deg a tick at the middle is cut to 10 by the body, so the move runs later than its plan.
+// The path band: 12 (a recorded play ran 8 deg ahead of its path; sinking back, the failure the band
 // is for, goes 20 below).
 constexpr real kRearTrackBandDeg = 12, kRearRateMaxDps = 90, kRearPitchOverDeg = 10, kRearRollMaxDeg = 9;
 constexpr real kRearReach[2] = {-50, 10};  // the stretch: a front leg forward and up, opened
@@ -113,7 +108,7 @@ struct RearGoal {
 };
 
 // The tripod's statics (both hind legs alike: the right one's angles): the hind feet and the tail tip on
-// the floor, nothing else. The design of 2026-12-01 stood on it; it stays as a model tool for the
+// the floor, nothing else. A model tool for the
 // recordings of boots 20 and 21 (engine-judge --tripod, mind/tests/test_engine_rear.py).
 struct Tripod {
   bool ok = false;

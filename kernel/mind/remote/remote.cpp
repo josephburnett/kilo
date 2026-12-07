@@ -11,7 +11,7 @@ namespace kilo {
 namespace remote {
 
 const double kTrotSpeedFactors[kSpeedSteps] = {0.4, 0.7, 1.0, 1.25, 1.4};  // 57.6 .. 201.6 mm/s: 8, 8, 8, 10, 11-tick swings
-// The walk and the crawl (2026-12-02; remote.h; the feet's push with the trim -0.23 in the engine's
+// The walk and the crawl (remote.h; the feet's push with the trim -0.23 in the engine's
 // own solver: kernel/host/tests/test_engine.cpp test_the_levels_are_honest prints it).
 const double kWalkSpeedFactors[kSpeedSteps] = {0.4, 0.6, 0.8, 1.0, 1.1};
 const double kCrawlSpeedFactors[kSpeedSteps] = {0.4, 0.6, 0.8, 1.0, 1.15};
@@ -239,7 +239,7 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
     walker_.halt();
     part("walk: the quick stop");
   }
-  if (measure_ != nullptr && measure_->active()) {  // into STAND (docs/self-measurement.md)
+  if (measure_ != nullptr && measure_->active()) {  // into STAND
     measure_->stop(text_);
     part("measurement stopped: standing");
   }
@@ -333,7 +333,7 @@ void RemoteControl::dispatch(uint64_t now) {
   switch (key.kind) {
     case Kind::Posture:
       if (posture_hook_ != nullptr && !walking() && posture_hook_->on_its_way(key.name)) {
-        done("posture: already on its way there (the engine's move goes on)", false);  // boot 22: a second B6
+        done("posture: already on its way there (the engine's move goes on)", false);  // a second B6 does not stop the move
         return;
       }
       stop_then_act(now);
@@ -410,7 +410,7 @@ void RemoteControl::dispatch(uint64_t now) {
       break;
     }
     case Kind::Speed: {
-      // The owner's driving rules (2026-12-01): the direction changes only through a stop, so the
+      // The driving rules: the direction changes only through a stop, so the
       // speed keys never stop or reverse a walk; and every press sets the steer back to neutral.
       bool up = str_eq(key.name, "faster");
       if (!walking()) {  // standing or another still posture: B7 forward, B5 backward, at the slowest level

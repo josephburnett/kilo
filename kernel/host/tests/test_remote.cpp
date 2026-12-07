@@ -855,7 +855,7 @@ void test_rear_up_key() {
            "reason %u guard %s", (unsigned)r.player.result().reason,
            r.player.result().guard != nullptr ? r.player.result().guard : "-");
     CHECK(r.log.has("trick rear_up: ") && r.log.has(" rear: nose up"));  // the path's log, on the stand
-    // the stand on the hind feet and the tail plays (Kilo's model, 2026-12-06), its numbers logged
+    // the stand on the hind feet and the tail plays (Kilo's model), its numbers logged
     CHECK(r.log.has("rear_up stand (the model): ") && r.log.has("rear_up margins (the model): nearest an edge "));
     CHECK(r.posture_ticks(KILO_POSTURE_STAND) != 0xFF);
     // the servo loads the model predicts, logged when it starts (engine/rear.h load_peak)
@@ -914,7 +914,7 @@ void test_rear_up_key() {
                (r.log.has(" the planned way down") || stopped_to_stand(r, stop)),
            "pushed 12");
   }
-  {  // the hind legs give way on the stand (boots 20 and 21: the nose sank 18 deg/s): off the path, he
+  {  // the hind legs give way on the stand (the nose sank 18 deg/s): off the path, he
      // lands the planned way
     Rig r;
     r.key_done("A1");

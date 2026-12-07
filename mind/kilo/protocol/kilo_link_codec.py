@@ -1,4 +1,4 @@
-"""Kilo link framing: COBS + CRC-16/CCITT-FALSE (docs/architecture.md §4).
+"""Kilo link framing: COBS + CRC-16/CCITT-FALSE.
 
     decoded: type u8 | seq u8 | payload (0..60) | crc16 u16 LE   (4..64 B)
     wire:    COBS(decoded) | 0x00                                (<= 66 B)
@@ -188,7 +188,7 @@ def decode_message(wire: bytes):
 
 
 class StreamDecoder:
-    """Incremental receiver following §4's receiver rules.
+    """Incremental receiver.
 
     feed(bytes) yields Frame objects and FrameError objects (not raised) in
     arrival order. Empty segments (back-to-back delimiters) are ignored, so a
@@ -227,7 +227,7 @@ class StreamDecoder:
 
 
 # ---------------------------------------------------------------------------
-# Host channel framing (the laptop <-> mind TCP link; spec [host], docs/fast-boot.md §5)
+# Host channel framing (the laptop <-> mind TCP link; spec [host])
 #
 #     len u16 LE | type u8 | seq u8 | payload (0..HOST_MAX_PAYLOAD) | crc16 u16 LE
 #

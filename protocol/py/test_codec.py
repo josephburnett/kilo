@@ -94,7 +94,7 @@ def test_cobs_random_roundtrip():
 # --- frames ------------------------------------------------------------------
 
 def test_doc_worked_examples_literal():
-    # Literals from docs/architecture.md Appendix E, independent of the vectors.
+    # Hand-worked literals, independent of the vectors.
     assert C.build_frame(0x01, 0, b"") == bytes.fromhex("0201033e2e00")
     assert C.build_decoded(0x01, 0) == bytes.fromhex("01003e2e")
     msg = P.SetPosture(epoch=0, posture=P.Posture.STAND, transition_ticks=0, flags=P.PostureFlags.BALANCE)

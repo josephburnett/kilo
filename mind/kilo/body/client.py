@@ -177,7 +177,7 @@ class BodyClient:
         """Stop asserting a posture (the body keeps what it is doing)."""
         self.link.clear_goal("SET_POSTURE")
 
-    # ---- head (goal; docs §3c layer 1) ---------------------------------------------
+    # ---- head (goal) -----------------------------------------------------------------
     def look(self, pan_deg: float, tilt_deg: float, tail_deg: float | None = None,
              speed_dps: float = HEAD_SPEED_DPS) -> dict[str, int]:
         """Latch SET_HEAD mode=HOLD: point the head (pan, tilt, and the tail
