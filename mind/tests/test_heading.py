@@ -1,4 +1,4 @@
-"""The heading hold (kernel/mind/engine/heading.h, docs/walking-and-balance.md §17) in a closed loop:
+"""The heading hold (kernel/mind/engine/heading.h) in a closed loop:
 the kernel's own engine (engine-judge --hold) walks the virtual body (the judge's RockingPhysics, its
 legs giving as the model says, the body's balance loop on), and the body turns: one side's feet push
 less than the other's (``grip``), and a stride difference turns him the model's steer_turn_frac of
@@ -10,7 +10,7 @@ left front corner): with the hold the yaw rate goes to near zero, without it the
 the roll and pitch, the plan's margins and the error against the prediction stay as without it;
 turning in place he turns at the plan's rate both ways although his left feet slip.
 
-    PYTHONPATH=mind python mind/tests/test_heading.py          # the study's table (docs, §17)
+    PYTHONPATH=mind python mind/tests/test_heading.py          # the study's table
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from kilo.vbody.sim import BALANCE_DEFAULTS
 
 LOOKAHEAD = 3
 M = BodyModel()
-# a robot whose left legs give more (the fit's probable left hind, docs/model-fit-results.md) and slip:
+# a robot whose left legs give more (the fit's probable left hind) and slip:
 # their push carries the body 0.4 of what the right legs' does
 SOFT_LEFT = replace(M, servo_give=tuple(1.6 if j in (11, 15, 8, 12) else 1.0 for j in range(16)))
 GRIP_LEFT = (0.4, 1.0, 1.0, 0.4)   # LF RF RB LB
@@ -158,7 +158,7 @@ def test_the_hold_does_not_upset_the_balance(walk58):
     assert h["roll_swing"] < f["roll_swing"] + 0.5 and h["pitch_swing"] < f["pitch_swing"] + 0.5
     # The largest tilt: no more than the free walk's or the held walk's own plan, plus 0.5. The trimmed
     # walk leans, and the engine plans it to: its strides bent (trim -0.42, the left side's longer), the
-    # plan's roll is +0.71 on average where the free walk's is 0, up to +2.0 (2026-12-02, main at b0b062c).
+    # plan's roll is +0.71 on average where the free walk's is 0, up to +2.0 (main at b0b062c).
     # So the reading's largest is 1.91 against the free walk's 0.76; with legs alike (no soft left) it
     # still leans +0.82. Until the leg twist (leg_dz_mm, merge 42e5fb9) it read 1.61 against 0.65, under
     # the old bound free + 1.0 by 0.04; the twist, only in the virtual body, rocks both walks more (roll

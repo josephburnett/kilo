@@ -1,4 +1,4 @@
-"""The ``.kilolog`` raw frame log (docs/architecture.md §5 "Logging").
+"""The ``.kilolog`` raw frame log.
 
 A binary file of wire frames exactly as they crossed the UART, so a session
 can be replayed through the codec. ``kilo runs --fetch`` writes one per walk
@@ -27,7 +27,7 @@ writer thread for a sync point; ``close()`` drains the queue first.
 
 A record is 6 B + the frame: a TELEMETRY frame is 32-33 B on the wire, so
 25 Hz telemetry is ≈39 B x 25 x 3600 ≈ 3.5 MB/h raw. Gzip brings that to
-≈1 MB/h (the §5 estimate); the writer and reader handle ``*.kilolog.gz``
+≈1 MB/h; the writer and reader handle ``*.kilolog.gz``
 transparently. A truncated last record (crash mid-write) is ignored.
 """
 

@@ -14,7 +14,7 @@ override PREFIX := $(TOOLCHAIN)/bin/arm-none-eabi-
 override RASPPI := 2
 override AARCH  := 32
 # Circle's default: link libgcc and the toolchain's libm, nothing else.
-# No libc, no libstdc++, no exceptions or RTTI (see README).
+# No libc, no libstdc++, no exceptions or RTTI.
 override STDLIB_SUPPORT := 1
 
 BUILD  := build
@@ -44,20 +44,18 @@ MIND_OBJS := $(patsubst %.c,$(BUILD)/%.o,$(patsubst %.cpp,$(BUILD)/%.o,$(MIND_SR
 OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/src/bootprobe.o \
 	$(BUILD)/src/net.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/power.o $(MIND_OBJS)
 
-# Build options (README "Body link", "Boot probe", "Planner bench", "mDNS",
-# "The Mind's settings"):
+# Build options:
 #   KILO_BOOT_PROBE=1|0     GPIO21 (header pin 40) marks the boot for a scope (default 1)
 #   KILO_PLANNER_BENCH=1|0  time the walking planner once at boot, no body involved (default 1)
 #   KILO_MDNS=1|0           answer mDNS queries for kilo.local and the _kilo._tcp service (default 1)
 #   KILO_BEHAVIOUR=0|1      run the behaviour runner from boot (default 0; the remote's A5 starts it too)
-#   KILO_REAR_UP=0|1        the remote's A1 plays the rear-up (engine/rear.h, docs/rear-up-trick.md)
+#   KILO_REAR_UP=0|1        the remote's A1 plays the rear-up (engine/rear.h)
 #                           (default 0: A1 does nothing)
 #   KILO_RECORD_SAVE=0|1    save the flight recorder to the SD card from the start (default 0: off until
 #                           `kilo bench sd --host` has measured the card and `kilo record save on --host`)
 #   KILO_LIGHT_SLEEP=1|0    light sleep: the servos off 3 s after the remote's A7 (or 2 min lying idle in REST),
-#                           the Pi's idle loop after 30 s more of nothing (default 1; 0: A7 is plain rest,
-#                           the awake baseline of docs/power.md)
-#   KILO_SOUND=1|0          Kilo's sounds on the 3.5 mm jack (docs/sound.md): kernel/sounds/*.wav packed into the
+#                           the Pi's idle loop after 30 s more of nothing (default 1; 0: A7 is plain rest)
+#   KILO_SOUND=1|0          Kilo's sounds on the 3.5 mm jack: kernel/sounds/*.wav packed into the
 #                           image, Circle's PWM sound device (default 1; 0: no sound code, no sounds, no libsound)
 KILO_BOOT_PROBE ?= 1
 KILO_PLANNER_BENCH ?= 1
@@ -77,7 +75,7 @@ KILO_DEFS := -DKILO_BOOT_PROBE=$(KILO_BOOT_PROBE) -DKILO_PLANNER_BENCH=$(KILO_PL
 	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_REAR_UP=$(KILO_REAR_UP) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
 	-DKILO_SOUND=$(KILO_SOUND)
 
-# Kilo's sounds (docs/sound.md): the PWM sound device (src/sound.cpp, Circle's lib/sound) and the
+# Kilo's sounds: the PWM sound device (src/sound.cpp, Circle's lib/sound) and the
 # table tools/pack_sounds.py packs from sounds/*.wav into build/gen/sounds.gen.cpp, every build (it
 # rewrites the table only when it changed, prints the size report, and stops the build when a file
 # cannot be used or the sounds are over the budget). KILO_SOUND=0: none of it.
@@ -121,7 +119,7 @@ KILO_BUILD := $(BUILD_ID)
 $(BUILD)/src/kernel.o: CPPFLAGS += -DKILO_BUILD=0x$(KILO_BUILD)
 $(BUILD)/src/kernel.o: $(BUILD)/build-id
 
-# Who may talk to Kilo (README "Who may talk to Kilo: keys"): the laptops'
+# Who may talk to Kilo: the laptops'
 # public keys, compiled into kernel.o from KILO_AUTHORIZED_KEYS (default
 # keys/authorized_keys, committed; a path relative to kernel/, or absolute:
 # a test build uses a throwaway list). keys/gen_keys.py runs every build,
@@ -164,7 +162,7 @@ $(shell mkdir -p $(BUILD) && (echo $(OBJS) | cmp -s - $(BUILD)/objs || echo $(OB
 $(TARGET).img: $(BUILD)/objs
 
 toolchain:
-	@test -x $(PREFIX)gcc || { echo "no toolchain at $(TOOLCHAIN) (see kernel/README.md)"; exit 1; }
+	@test -x $(PREFIX)gcc || { echo "no toolchain at $(TOOLCHAIN)"; exit 1; }
 
 # Circle's Config.mk is git-ignored inside the submodule. Generated here,
 # rewritten only when its content changes.

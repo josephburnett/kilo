@@ -371,7 +371,7 @@ void test_keys_from_limp() {
   }
 }
 
-// turned over after A7 before the limp (the recording of 2026-11-21): the body's fall reflex rights
+// turned over after A7 before the limp (the recording): the body's fall reflex rights
 // him and leaves him STANDING; the sleep is called off, never a LIMP from standing
 void test_righted_before_limp() {
   for (int late = 0; late < 2; late++) {
@@ -712,9 +712,9 @@ void test_metric_lines() {
 
 }  // namespace
 
-// The calibration hold over the host channel (docs/rear-up-trick.md section 2):
+// The calibration hold over the host channel:
 // a laptop holds the calibration posture (kilo posture calib --host: control
-// with keepalive, POSTURE CALIB) for as long as the owner needs, with light
+// with keepalive, POSTURE CALIB) for as long as it takes, with light
 // sleep, the remote and the behaviour layer on: nothing drops the pose, A7 is
 // ignored while the laptop holds the body, and a second client's CAL SET
 // (kilo cal nudge) reaches the body while the pose is held.

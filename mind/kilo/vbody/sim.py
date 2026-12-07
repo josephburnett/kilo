@@ -1,11 +1,11 @@
-"""A simulated body for testing the mind without hardware (§6).
+"""A simulated body for testing the mind without hardware.
 
-§6's virtual body on the real firmware ``core/`` is ``kilo.vbody.core``
+The virtual body on the real firmware ``core/`` is ``kilo.vbody.core``
 (body/test/core_harness.cpp); this module is the Python stand-in, and
 tests/test_corebody.py lists where the two differ (the core is right). It
 speaks the real protocol (the vendored COBS/CRC codec and the generated message dataclasses) and
-implements the P0 body's message-level contract, the same one the C link layer
-implements (docs/architecture.md §4 "P0 dispatch"); a cross-check test feeds
+implements the body's message-level contract, the same one the C link layer
+implements; a cross-check test feeds
 both the same frames and compares the replies:
 
 - every CRC-valid frame feeds the link watchdog (armed by the first one);
@@ -15,17 +15,16 @@ both the same frames and compares the replies:
 - goals are never acked. SET_POSTURE: BAD_ARG / STALE / FALLEN / LOW_BATT /
   UNCALIBRATED refusals, LIMP and REST never stale, every posture but LIMP
   refused FALLEN while the fall reflex holds the joints (LIMP ends it; any
-  posture ends a stream at once); STANCE (P2) accepted like SIT (refused
+  posture ends a stream at once); STANCE accepted like SIT (refused
   UNCALIBRATED like STAND); BEEP
-  accepted; SET_BALANCE (P1) accepted (BAD_ARG if enable > 1 or a band/clamp
-  > 30 deg); SET_HEAD (P1, §3c layer 1): BAD_ARG for mode > 1, mode 0
+  accepted; SET_BALANCE accepted (BAD_ARG if enable > 1 or a band/clamp
+  > 30 deg); SET_HEAD: BAD_ARG for mode > 1, mode 0
   releases (never stale), mode 1 holds (STALE, FALLEN, LOW_BATT) until
   HEAD_HOLD_MS without a refresh or an epoch bump: TELEMETRY flag HEAD_HELD
   and head owner PI_HOLD (unless a reflex holds it); SET_EYES is kept as `eyes` (mask, r, g, b; HELLO caps EYES), or
-  refused UNKNOWN_TYPE with eyes=False (a firmware before the eyes,
-  2026-11-17). At most one GOAL_REFUSED per goal
+  refused UNKNOWN_TYPE with eyes=False (a firmware without the eyes). At most one GOAL_REFUSED per goal
   type per second;
-- the POSE stream (protocol 3.0, docs/movement-engine.md): the body plays
+- the POSE stream (protocol 3.0): the body plays
   the mind's stream of poses (kilo.vbody.pose: the queue in tick order, the
   drops, the move toward each key that reaches it on its tick, straight or
   cosine, foot-mode and joint-mode legs, the hold and the settle on an
@@ -55,7 +54,7 @@ both the same frames and compares the replies:
   LOW_BATT (the spec gives its fields no range: no BAD_ARG); the pose tilts
   the reported pitch/roll in STANCE; an epoch bump resets it;
 - JOINTS at the SET_STREAM joints divider: fake angles (LIMP: -32768);
-- balance (P1): the SET_POSTURE balance flag or SET_BALANCE enable (both
+- balance: the SET_POSTURE balance flag or SET_BALANCE enable (both
   cleared by an epoch bump; SET_BALANCE's gains stay) turns it on in SIT and
   STAND outside any reflex; TELEMETRY
   flags bit 0 mirrors that, and the simulated pitch/roll wobble shrinks. The
@@ -77,7 +76,7 @@ both the same frames and compares the replies:
   after a reboot the body is silent for that long (no tick, no telemetry) and
   the bytes that arrive meanwhile are buffered, as in the UART's RX buffer,
   and handled right after the boot HELLO.
-- boot epoch (doc §3c): the first power-on starts at epoch 0 (the link
+- boot epoch: the first power-on starts at epoch 0 (the link
   harness's fresh body); every ``reboot()`` starts at the previous run's
   last epoch + 1, skipping 0 (``boot_epoch``, the body's reset_boot_epoch),
   so goals stamped before the reboot are STALE after it.
@@ -307,7 +306,7 @@ class VirtualBody:
 
     @property
     def balance_active(self) -> bool:
-        """TELEMETRY flags bit 0, as the body gates it (§3c): requested, SIT, STAND or a stream, no reflex."""
+        """TELEMETRY flags bit 0, as the body gates it: requested, SIT, STAND or a stream, no reflex."""
         return ((self.balance_req or bool(self.balance["enable"]))
                 and (self.posture in BALANCE_POSTURES or self.stream is not None) and not self.reflex)
 
@@ -315,8 +314,8 @@ class VirtualBody:
         self.epoch = (self.epoch + 1) & 0xFF
         self.goals.clear()
         self.balance_req = False  # the posture flag is a motion goal
-        # SET_BALANCE's enable is a goal too (body.cpp body_epoch_bump, P1
-        # finding B1): off until the mind's next refresh. The gains stay.
+        # SET_BALANCE's enable is a goal too (body.cpp body_epoch_bump):
+        # off until the mind's next refresh. The gains stay.
         self.balance["enable"] = 0
         self.head_until = None    # the head hold too
         self.pose = (0, 0, 0, 0)  # and the body pose
@@ -581,7 +580,7 @@ class VirtualBody:
             if g.support != 0xF and self.balance_active and g.feet_only:
                 flags |= F.BALANCE_HELD  # held while a foot is up
         elif self.posture == "STANCE":
-            pitch += self.pose[0] / 16.0  # the body pose tilts the body (IK, §3d pose terms)
+            pitch += self.pose[0] / 16.0  # the body pose tilts the body (IK, the pose terms)
             roll += self.pose[1] / 16.0
         if g is None and self.xfade is None and not self.reflex and self.posture != "LIMP":
             # holding a posture: the model's attitude there is the reference, the balance on or not (as the

@@ -1,5 +1,5 @@
 """The fit: Kilo's measured tilt through the self-measurement routine,
-explained by a few numbers about his body (docs/self-measurement.md).
+explained by a few numbers about his body.
 
 THE MEASUREMENT MODEL. For the feet the routine commanded at each tick:
 
@@ -893,8 +893,8 @@ class Fitter:
         """The parameters that ended at a limit of their range: within
         LIMIT_FRACTION of it, or (given their +- ``sd``) within one +- of
         it. A value one +- from its stop is held there by the stop, not by
-        the data, and the curvature's +- means nothing (Kilo's runs of
-        2026-11-22: com_z -39.0 +- 8.1 against the stop at -40 read as
+        the data, and the curvature's +- means nothing (on Kilo's
+        runs: com_z -39.0 +- 8.1 against the stop at -40 read as
         "differs")."""
         out = {}
         for j, n in enumerate(self.names):
@@ -1093,7 +1093,7 @@ class Fitter:
 
 
 def tip_rates(runs: list[Run], v: dict) -> dict:
-    """The owner's tip rate: how fast each tip grows. The tilt toward the
+    """The tip rate: how fast each tip grows. The tilt toward the
     lifted foot (above the lifted hold's) between 10 % and 60 % of the
     model's tip, fitted with an exponential e^(t / tau) (an inverted
     pendulum's), tau in ms. A point mass on a pendulum of length l grows so

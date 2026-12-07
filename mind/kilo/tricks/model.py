@@ -1,8 +1,8 @@
 """Trick model: keyframes, mirror, speed, validation and the packed tables.
 
-A trick is a list of keyframes in joint space (§3e), made by the C++ mind's
+A trick is a list of keyframes in joint space, made by the C++ mind's
 movement engine from the one body model when it is asked for, and played as a
-stream of POSE keys with joint-mode legs (docs/movement-engine.md; there is no
+stream of POSE keys with joint-mode legs (there is no
 recorded library). This module reads them back from the flight recorder and
 holds the laptop's simulators' moves (kilo.tricks.righting, dynamics): each
 trick as an 11 B header (``Trick.begin``: ``TrickHeader``) and 14 B frames
@@ -131,7 +131,7 @@ JOINT_LIMITS = {j.id: (j.lo, j.hi) for j in P.JOINT_INFO.values() if j.driven}
 MIRROR_NEGATE = (0, 2)
 MIRROR_PAIRS = ((8, 9), (10, 11), (12, 13), (14, 15))
 
-MAX_FRAMES = 24          # frames per trick (the body's old store, docs §3h)
+MAX_FRAMES = 24          # frames per trick (the body's old store)
 TICK_MS = P.TICK_MS      # 50 Hz body tick
 REPEAT_FOREVER = 255
 SPEED_UNITY_Q6 = 64      # a play's speed, Q6: 64 = 1x
@@ -179,7 +179,7 @@ class Guard:
     much from the last reading before the move (the roll he brings into it,
     whatever it is); past it on two readings in a row the mind stops the
     trick. It catches a tip while the legs push, before it gathers speed
-    (the rear-up of 2026-11-22: the roll grew 9 deg in 0.35 s)."""
+    (the rear-up: the roll grew 9 deg in 0.35 s)."""
     frame: int
     nose_up: tuple
     roll_max: float
@@ -298,7 +298,7 @@ class Keyframe:
 class Trick:
     """A keyframe trick. `loop_start..loop_end` (inclusive frame indices) is
     played `repeats` times in total: 0 and 1 both mean once, 255 until
-    stopped (legacy loopCycle semantics, see README "Tricks")."""
+    stopped (legacy loopCycle semantics)."""
     name: str
     frames: tuple
     loop_start: int = 0

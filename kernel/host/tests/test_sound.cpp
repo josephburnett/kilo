@@ -496,7 +496,7 @@ void test_mind_ready_and_b2() {
   CHECK(r.log.has("sound: 7 sounds (3.9 s) in the image, on, volume 70"));
   CHECK(r.marked("sound play name=mew asked=mew why=ready"));
   r.run_ms(2000);
-  // (no key meows since 2026-12-02: B2 is a trick, the speaker not wired; a sound asked as the events ask)
+  // (no key meows: B2 is a trick, the speaker not wired; a sound asked as the events ask)
   uint8_t asked = r.mind.sound().request("meow", "test");
   CHECK(asked == KILO_SOUND_RESULT_OK || asked == KILO_SOUND_RESULT_QUEUED);
   r.run_ms(1500);

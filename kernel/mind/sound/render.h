@@ -1,5 +1,5 @@
 // render: one sound at a time into the output's sample buffers, and the
-// seam to the platform's output (docs/sound.md).
+// seam to the platform's output.
 //
 // Renderer is the part that runs in the audio interrupt on the Pi (the PWM
 // sound device's chunk callback, src/sound.cpp): integer arithmetic only,

@@ -1,5 +1,5 @@
 """The virtual body's POSE player: the mind's stream of poses as the firmware
-plays it (protocol/spec.toml POSE, docs/movement-engine.md, doc §3f;
+plays it (protocol/spec.toml POSE;
 body/src/core/stream.h and body.cpp body_tick), on kilo.vbody.physics.
 
 - **Queue.** Up to ``POSE_DEPTH`` keys in tick order. A key for tick T
@@ -41,7 +41,7 @@ body/src/core/stream.h and body.cpp body_tick), on kilo.vbody.physics.
   a cosine) to the STANCE feet (x 0, STANCE's height, no lean), the safety
   slew after it (``handover``). A reflex takes the legs at once instead
   (the sim drops the player).
-- **Balance** (doc §3f, as body/src/core/balance.h and the geometric loop
+- **Balance** (as body/src/core/balance.h and the geometric loop
   of body.cpp): with the balance on (SET_BALANCE enable or the posture
   flag) and every leg a foot, per axis the ground slope s = measured -
   correction - reference, e = deadband(s), u = Kp e + Kd rate, the

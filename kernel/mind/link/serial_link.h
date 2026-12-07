@@ -1,5 +1,4 @@
-// serial_link: the mind's end of the body link (docs/architecture.md §4,
-// §5). A port of kilo/link/serial_link.py to one cooperative, non-blocking
+// serial_link: the mind's end of the body link. A port of kilo/link/serial_link.py to one cooperative, non-blocking
 // state machine: the Python reader and writer threads become poll(), called
 // from the mind's main loop (a few ms apart; it never blocks).
 //
@@ -21,7 +20,7 @@
 //   so a stalled mind trips the body's watchdog (stop at 0.5 s, REST at
 //   1.5 s, LIMP 10 s later) instead of being masked by the link.
 //
-// Goals and the epoch rule (§3c, §4, §5): epoch goals (SET_POSTURE,
+// Goals and the epoch rule: epoch goals (SET_POSTURE,
 // SET_HEAD, SET_BODY_POSE) carry the epoch current when the mind set them.
 // On any epoch change seen in TELEMETRY, EVENT or HELLO, on EVENT FELL /
 // WATCHDOG / LOW_BATTERY, and on a body reboot, motion goals from older

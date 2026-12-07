@@ -1,7 +1,7 @@
 """The movement engine's walks, seen from the laptop.
 
 The engine is written once, in C++ (kernel/mind/engine: the step clock and
-the solver, docs/movement-engine.md); there is no Python copy of it. The
+the solver); there is no Python copy of it. The
 laptop asks the kernel's own code: ``engine-judge`` (kernel/host, built by
 ``make -C kernel/host build/engine-judge``, built here when missing) plans a
 walk tick by tick with no body and prints every tick. ``plan()`` runs it and
@@ -245,7 +245,7 @@ def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, 
     mirror, throw_ticks, head_clear, lead_ms, lie (where the model has him lying at the start: TELEMETRY pitch,
     roll), attitudes (TELEMETRY pitch and roll the model predicts at each pose, as built), load (kgcm, joint,
     frame, over_s: the most a leg servo carries)}. ``start``: where he lies (TELEMETRY pitch, roll; default on
-    his back as on boots 19 and 20). ``pan_sign``: which way a positive head turn looks, instead
+    his back). ``pan_sign``: which way a positive head turn looks, instead
     of the model's ([model.head]; a study); ``czp``: {joint id: servo zero} instead of [model.servo]'s (a
     study: a servo re-seated or recalibrated)."""
     from kilo.tricks.model import CANONICAL, JOINT_NAMES
@@ -287,8 +287,8 @@ def _pairs(f: list[str]) -> dict:
 
 
 def tripod(angles, path: str | None = None) -> dict:
-    """The hind feet and tail tripod's statics of eleven joint angles (canonical order; engine/rear.h tripod(),
-    the design of 2026-12-01): {pitch, hip_h, ..., sh, kn, given}."""
+    """The hind feet and tail tripod's statics of eleven joint angles (canonical order; engine/rear.h tripod()):
+    {pitch, hip_h, ..., sh, kn, given}."""
     out = subprocess.run([binary(path), "--tripod", *[str(float(a)) for a in angles]], check=True,
                          capture_output=True, text=True).stdout.split()
     return {out[i]: float(out[i + 1]) for i in range(1, len(out) - 1, 2)}

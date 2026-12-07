@@ -92,7 +92,7 @@ void Solver::Kin::step(const Ctx& c, bool wait) {
 }
 
 // The trot's landing: this step's pendulum point, its shift from half a stride scaled with the
-// stride as it slews (plan.cpp's target_x, as the trot the owner saw).
+// stride as it slews (as the trot walked on the floor).
 real Solver::Kin::trot_land(int leg) const {
   int side = kLeft[leg] ? 0 : 1;
   real st = slot_s[side];
@@ -303,7 +303,7 @@ bool Solver::swing_ok(int leg, real to, int w) const {
   return true;
 }
 
-// The trot's swing for the pair lifting now (plan.cpp's start_slot, as the trot the owner saw): the
+// The trot's swing for the pair lifting now (as the trot walked on the floor): the
 // speed's, at most a tick longer than the last pair's (the build-up) and at most a tick shorter,
 // long enough for the step it carries, and away from the steady trot long enough for no joint to
 // pass kTrotJointDegPerTick a tick. Sets this step's landing.

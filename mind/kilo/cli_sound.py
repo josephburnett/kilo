@@ -1,4 +1,4 @@
-"""``kilo sound``: Kilo's sounds, over --host (a C++ mind; docs/sound.md).
+"""``kilo sound``: Kilo's sounds, over --host (a C++ mind).
 
     kilo sound [status] --host IP [--json]   on or off, the volume, the sounds in the image, what
                                              played last, the counters since boot
@@ -38,9 +38,8 @@ RESULT_TEXT = {
 
 
 def add_parser(sub: Any) -> None:
-    s = sub.add_parser("sound", help="Kilo's sounds over --host: status, list, play NAME, on, off, volume N "
-                                     "(docs/sound.md)",
-                       description="Kilo's sounds on a C++ mind (docs/sound.md): what is in the image, play one, "
+    s = sub.add_parser("sound", help="Kilo's sounds over --host: status, list, play NAME, on, off, volume N",
+                       description="Kilo's sounds on a C++ mind: what is in the image, play one, "
                                    "switch them on or off, set the volume. Neither on/off nor the volume survives "
                                    "a reboot.")
     s.add_argument("action", nargs="?", choices=ACTIONS, default="status")
@@ -90,7 +89,7 @@ def cmd_sound(args: argparse.Namespace, hl: Any) -> int:
         if args.json:
             print(json.dumps(rows, indent=2))
         elif not rows:
-            print("no sounds in this image (kernel/sounds/*.wav are packed by `make -C kernel`; docs/sound.md)")
+            print("no sounds in this image (kernel/sounds/*.wav are packed by `make -C kernel`)")
         else:
             for r in rows:
                 print(f"{r['name']:<15} {r['seconds']:6.2f} s  {r['rate']} Hz")

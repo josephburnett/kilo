@@ -10,7 +10,7 @@
 // JOINT_OFF), and supplies this tick's angles in j[] (body_tick's
 // stream_joints). The crossfade, layers and safety stage then apply
 // unchanged.
-// Head layer (P1, doc §3c layer 1): a held head joint (k = 0..2) under IDLE
+// Head layer: a held head joint (k = 0..2) under IDLE
 // steps toward the Pi's target from its last output, at most head_step a16
 // per tick (the safety slew still applies after). A head joint the stream's
 // pose drives is the stream's (a trick moving the head beats the hold); one
@@ -27,7 +27,7 @@ static inline int16_t head_layer(const Arbiter& a, uint8_t k) {
   if (t < from - s) return (int16_t)(from - s);
   return t;
 }
-// Balance layer (doc §3c layer 2, §3f): joint-space owners only. IDLE holds
+// Balance layer: joint-space owners only. IDLE holds
 // the built-in postures, STREAM joint-angle legs (body.cpp runs the
 // controller while the next key has BALANCE and lets the corrections decay
 // otherwise); a stream of feet and STANCE get the geometric balance through

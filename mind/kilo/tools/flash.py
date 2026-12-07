@@ -1,5 +1,5 @@
 """`kilo flash`: build the body firmware and flash it through the C++ mind
-(docs/fast-boot.md §6, phase P4), or put it on the mind's boot card.
+or put it on the mind's boot card.
 
 1. Build (``prepare_image``, unless ``--image``): ``arduino-cli compile --fqbn
    arduino:avr:uno --output-dir DIR`` with the size flags of
@@ -73,7 +73,7 @@ def run_command(cmd: Sequence[str], what: str, run: Callable[..., Any] = subproc
         raise error(f"{what}: {e}") from None
 
 
-# The size flags for the body build (doc §3h), defined once for this and
+# The size flags for the body build, defined once for this and
 # body/tools/size_check.sh and stack_check.sh, which source it.
 BUILD_FLAGS_FILE = REPO_DIR / "body" / "tools" / "build_flags.sh"
 
@@ -115,7 +115,7 @@ def build_body(sketch: Path, build_dir: Path, size_check: bool, sh: Callable[[Se
     return int(build_hash, 16) if build_hash else None
 
 
-# ---- through a C++ mind (P4) --------------------------------------------------------------
+# ---- through a C++ mind --------------------------------------------------------------
 
 @dataclass
 class ImageOptions:

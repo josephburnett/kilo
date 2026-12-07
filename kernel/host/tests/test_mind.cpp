@@ -225,9 +225,7 @@ void test_pass_watch() {
         std::strcmp(w.worst(), "the card saver") == 0);
 }
 
-// Every key in every mode (2026-12-06, the owner after boot 27: "while he was in random mode he just
-// wouldn't do any tricks! No feedback or anything! ... When I push a button that's what I want to
-// happen"): a press either does what the key says or is refused with the refused signal, never neither.
+// Every key in every mode: a press either does what the key says or is refused with the refused signal, never neither.
 // Table-driven: a new key (remote::kKeyTable) or a new mode (kModes) is in it at once.
 struct KeyRig : Rig {
   explicit KeyRig(const MindConfig& cfg) : Rig(cfg) {}

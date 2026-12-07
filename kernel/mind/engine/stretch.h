@@ -1,4 +1,4 @@
-// stretch: the random mode's stretch as a goal (docs/movement-engine.md, step 4).
+// stretch: the random mode's stretch as a goal.
 //
 // The original Nybble's "str" posture, as wishes on the body model, made each
 // time it is asked for at the tempo and depth asked: from STAND (or from SIT,
@@ -11,8 +11,8 @@
 //    share of the way (the front feet stop on the straight line there);
 // 2. held, the last part of the hold the shake: an overlay on the held pose
 //    (Shake): both hind feet amp_mm forward and back together, the tail with
-//    them, `cycles` swings (the owner, 2026-11-22: "make him shake a little
-//    before coming back up");
+//    them, `cycles` swings: a little shake
+//    before he comes back up;
 // 3. back to STAND (or SIT) no quicker than the body's own posture change.
 // The joints come from the model's leg (IK, BodyModel::ik); the rest finder
 // (engine/rest.h) follows the whole trick and refuses it when the centre of

@@ -83,7 +83,7 @@ def test_check_card_refusals(tmp_path):
 def test_write_kernel_and_body(tmp_path, no_key, capsys):
     card = make_card(tmp_path)
     (card / "body-result.txt").write_text("kilo-body-result 1\noutcome: failed\nimage: none\n")
-    (card / "kernel7.old").write_bytes(b"previous")  # left by an update before 2026-11-22
+    (card / "kernel7.old").write_bytes(b"previous")  # left by an earlier update
     (card / "kernel7.bad").write_bytes(b"bad")       # the old recovery advice's name
     kernel = tmp_path / "kernel7.img"
     kernel.write_bytes(b"new " + MARK + b"\1" * 5000)

@@ -26,7 +26,7 @@ bool attitude_from_quat(const int16_t q[4], Attitude& out) {
     n += mul(q[i], q[i]);
   }
   if (n < (int32_t)214748365 || n > (int32_t)322122547) return false;  // 0.8 .. 1.2 in Q28
-  // Each sum is shifted back to Q14 BEFORE squaring (doc §3f), so the
+  // Each sum is shifted back to Q14 BEFORE squaring, so the
   // squares below are Q28 again and their sum (<= 2^29) still fits int32.
   int16_t gx = q14(2 * (mul(x, z) - mul(w, y)));
   int16_t gy = q14(2 * (mul(w, x) + mul(y, z)));

@@ -1,5 +1,4 @@
-"""What the floor recordings say about the movement engine (docs/movement-engine.md, Part one A;
-results in docs/movement-engine-results.md).
+"""What the floor recordings say about the movement engine.
 
     PYTHONPATH=mind python mind/tests/enginestudy.py inventory   # the boots, builds and runs found
     PYTHONPATH=mind python mind/tests/enginestudy.py link        # 1. how late the link is, how short the look-ahead can be

@@ -1,15 +1,14 @@
 #!/bin/bash
-# Size and symbol harness for the body firmware (doc §6).
+# Size and symbol harness for the body firmware.
 #
 # Builds body/ with arduino-cli exactly as `kilo flash` does (same size flags:
-# -mcall-prologues for C and C++, -Wl,--relax for the link; doc §3h), prints
+# -mcall-prologues for C and C++, -Wl,--relax for the link), prints
 # flash and RAM, and FAILS if:
 #   - a forbidden symbol is linked (the libraries and features this firmware
 #     replaced: HardwareSerial/Print, Wire, I2Cdev, pulseIn, tone, the heap,
 #     String, soft float, libm);
-#   - flash > FLASH_MAX (default 30720, the P2 ceiling of doc §3h, set by the
-#     owner 2026-10-11 after docs/firmware-size-report.md: the hardware allows
-#     32256 (32 KB - 512 B optiboot); P0 was 20480, P1 24576);
+#   - flash > FLASH_MAX (default 30720; the hardware allows 32256: 32 KB less
+#     512 B of optiboot);
 #   - globals (.data + .bss + .noinit + the RAM above the stack, i.e. the
 #     reset record) > GLOBALS_MAX (default 1540);
 #   - the reset record (sys_reset_record) is not at its fixed address 0x8F6,

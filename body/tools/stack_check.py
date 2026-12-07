@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static worst-case stack estimate for the body firmware (doc §3h).
+"""Static worst-case stack estimate for the body firmware.
 
 Inputs: the ELF's disassembly (`avr-objdump -d -C`), the GCC stack-usage
 files (`-fstack-usage`; with LTO they come from the link-time ltrans step),

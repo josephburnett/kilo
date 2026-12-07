@@ -1,5 +1,5 @@
-// link: the body's end of the protocol (doc §4, Appendix E): COBS/CRC
-// receive, dispatch of every P0 message, ACK with de-duplication, HELLO,
+// link: the body's end of the protocol: COBS/CRC
+// receive, dispatch of every message, ACK with de-duplication, HELLO,
 // the TELEMETRY / JOINTS / IMU_RAW streams and the EVENT queue, with the
 // TX drop priority.
 //
@@ -9,8 +9,7 @@
 // the exact dispatch that runs on Kilo also runs in the host tests and in the
 // cross-check against the mind's virtual body.
 //
-// Dispatch contract (per CRC-valid frame from the Pi; doc §4 "Acks and
-// errors"):
+// Dispatch contract (per CRC-valid frame from the Pi):
 //   * every CRC-valid frame feeds the link watchdog (body_link_frame);
 //   * unknown type -> ACK UNKNOWN_TYPE; wrong payload length -> ACK BAD_LEN
 //     for a command, EVENT GOAL_REFUSED(type, BAD_LEN) for a goal;

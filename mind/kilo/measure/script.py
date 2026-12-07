@@ -1,5 +1,5 @@
 """The self-measurement routine's script: which poses, in which order, for
-how long (docs/self-measurement.md). kernel/mind/measure/script.cpp is its
+how long. kernel/mind/measure/script.cpp is its
 port, tick for tick (kernel/host/tests/measure_vectors.txt, made by
 gen_measure_vectors.py from this module, checks they agree).
 
@@ -9,7 +9,7 @@ routine sends whole mm, times 4 in q2). Every pose is the home pose (x 0, z HOME
 body's STANCE) plus each step's offsets. Moving the feet back (x < 0) moves
 the body forward over them.
 
-SCRIPT 3 (what the routine plays today, 2026-12-02; EXPERIMENTS, STEPS): script 2's
+SCRIPT 3 (what the routine plays today; EXPERIMENTS, STEPS): script 2's
 parts, and before its check the quick lifts and the head and the tail:
 
   level          stand still: the IMU's offset (with the floor's slope)
@@ -50,7 +50,7 @@ parts, and before its check the quick lifts and the head and the tail:
                  predicts for them, against today's model, is the verdict
   level_end      stand still again: did the IMU drift
 
-SCRIPTS 1 and 2 (2026-11-21 and -22; SCRIPTS[1], SCRIPTS[2]) are kept so
+SCRIPTS 1 and 2 (SCRIPTS[1], SCRIPTS[2]) are kept so
 that their recordings still fit. Script 1: level, steps, four flat sweeps,
 two rolled ones on different feet, level_end; script 2: the above without
 the quick lifts, the head and the tail.
@@ -182,7 +182,7 @@ ZERO = (0, 0, 0, 0)
 # checks these): the feet's x where the centre of mass is over the edge, at the model's centre of mass.
 # A sweep starts SWEEP_SPAN_MM on the side where the tripod stands and ends at most as far past it
 # (ROLL_SPAN_MM rolled: the feet's reach); room for the centre of mass 7 mm off sideways or 15 mm
-# fore-aft (the by-hand fit of 2026-11-21 had it 5 mm back and 5 mm right of its model).
+# fore-aft (the by-hand fit had it 5 mm back and 5 mm right of its model).
 SWEEP_SPAN_MM = 20
 ROLL_SPAN_MM = 16
 RB_BACK_MM = 6              # edge_rb: its sweep starts this much further back, and ends at RB_MAX_X
@@ -212,7 +212,7 @@ def _edge(exp: int, leg: int, x0: int, x1: int, roll_mm: int = 0, lifted_ticks: 
     ]
 
 
-# ---- script 1 (2026-11-21) ----------------------------------------------------------------------------
+# ---- script 1 ----------------------------------------------------------------------------
 EXPERIMENTS_1 = (
     Experiment("level", measures="the IMU's offsets (with the floor's slope)"),
     Experiment("steps", measures="servo dead time and time constant; leg sag"),

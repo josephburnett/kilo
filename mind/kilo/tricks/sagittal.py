@@ -5,9 +5,8 @@ far is its centre of mass from tipping, and what torque does each servo
 hold? This is for tricks whose support is not the four feet (rear_up: the
 hind feet and the tail), which the planner's model (kilo.planner.model)
 does not cover. The masses and leg geometry come from that model; the tail
-is the owner's measurement (2026-11-16, read as below); the outline of the
-frame and the Pi are ESTIMATES (docs/rear-up-trick.md section 2 lists what
-is still to measure), so every check runs over ranges of them. The owner's
+is measured with a ruler (read as below); the outline of the
+frame and the Pi are ESTIMATES, so every check runs over ranges of them. A
 photo of Kilo standing by itself at 54 deg (PHOTO_POSE, photo_check) is a
 check on the centre of mass: it agrees with the model as it is, and rules
 out part of those ranges.
@@ -24,8 +23,8 @@ Frames and conventions:
 - Legs as body/src/core/ik.h: theta1 from straight down (+ = foot forward),
   theta2 the knee bend; OpenCat angles: front shoulder = -theta1, front knee
   = 90 - theta2; back shoulder = -theta1, back knee = -(theta2 + 90).
-- The tail (kilo.tricks.sagittal.tail_point; MEASURED and described by the
-  owner 2026-11-16, docs/rear-up-trick.md section 2): a straight 94 mm lever
+- The tail (kilo.tricks.sagittal.tail_point; MEASURED with a
+  ruler): a straight 94 mm lever
   whose servo turns it LEFT AND RIGHT, not up and down. The servo's axis
   lies in the body's mid-plane, tipped 40 deg back from vertical, so it
   points backward and up ``tail_axis_deg`` (50) above straight back; at
@@ -71,8 +70,8 @@ TOUCH_MM = 1.0  # a point this close to the floor counts as a support
 # foot goes in steps of 360/FOOT_POINTS deg; the polygon's corner is within
 # r sin(180/FOOT_POINTS) = 0.8 mm of the circle's contact). A foot on the
 # floor supports at the point under its centre, whatever the polygon's
-# corners: the margins are measured to that point (until 2026-11-16 they
-# were measured to the furthest corner within TOUCH_MM, up to 3 mm more).
+# corners: the margins are measured to that point, not to the
+# furthest corner within TOUCH_MM.
 FOOT_POINTS = 24
 
 
@@ -90,16 +89,16 @@ class Geometry:
     # a self-measurement is applied); ``masses`` uses these, not ``body``'s.
     com_dx: float = _BODY.com_dx_mm
     com_dz: float = _BODY.com_dz_mm
-    # ---- the tail: MEASURED 2026-11-16 (the owner, a ruler; docs/rear-up-trick.md §2) ----
+    # ---- the tail: MEASURED (a ruler) ----
     tail_pivot_x: float = _TAIL.pivot_x_mm   # the tail servo's axis meets the mid-plane 9 mm behind the back shoulder axles
     tail_pivot_z: float = _TAIL.pivot_z_mm    # ...and 24 mm above them
     tail_len: float = _TAIL.len_mm        # pivot to the tip, straight line
     tail_droop_deg: float = _TAIL.droop_deg  # at servo 0 the tail points this far below straight back
     tail_axis_deg: float = _TAIL.axis_deg   # the servo's axis: tipped 40 deg back from vertical, 50 up from straight back
-    tail_sign: float = _TAIL.sign        # +1: a positive servo angle swings the tip LEFT (+y). NOT KNOWN (owner's report: -1)
+    tail_sign: float = _TAIL.sign        # +1: a positive servo angle swings the tip LEFT (+y). NOT KNOWN (seen on Kilo: -1)
     tail_g: float = _TAIL.g           # the moving part (taken out of the frame's lump): ESTIMATE
     tail_com_frac: float = _TAIL.com_frac
-    # ---- the outline: ESTIMATES (docs/rear-up-trick.md T3, T4) ----
+    # ---- the outline: ESTIMATES ----
     rear_x: float = _OUT.rear_x_mm         # the back end of the frame
     belly_z: float = _OUT.belly_z_mm        # the underside (battery pack), under the front axles
     haunch_z: float = _OUT.haunch_z_mm      # its rear corners, the haunches (FITTED to boots 22 and 25)
@@ -146,8 +145,8 @@ class Pose:
                 self.head_pan, self.head_tilt)
 
 
-# ---- the photograph of 2026-11-16 (docs/rear-up-trick.md section 2) ---------------------------
-# The owner posed the unpowered Kilo by hand and it stood free on the two
+# ---- the photograph ---------------------------
+# The unpowered Kilo was posed by hand and it stood free on the two
 # hind feet and the tail tip (a pen wedged between the front of the body
 # and the hind knee kept the limp knee from folding; it touches nothing
 # else and weighs ~40 g with its centre ~5 mm ahead of the hind feet, so
@@ -156,7 +155,7 @@ class Pose:
 # so the scale does not enter):
 # - pitch 54 deg nose up: the line through the near front and hind
 #   shoulder axles (54.1), the Pi's board (53.6) and the tail (72 deg
-#   below level less its 18 deg droop: 54) agree; the owner's "about 60"
+#   below level less its 18 deg droop: 54) agree; "about 60"
 #   was by eye. Uncertainty +-4 deg (camera tilt and yaw).
 # - the near hind leg: the thigh 39 deg below level from the hip forward
 #   to the knee, the shank 73 deg below level from the knee forward to the
@@ -231,7 +230,7 @@ def tail_tip(g: Geometry, tail: float) -> tuple[float, float]:
 
 
 def tail_cone(g: Geometry) -> dict:
-    """The sweep, for the docs: the circle the tip goes round (its radius
+    """The sweep: the circle the tip goes round (its radius
     and its centre, the distance along the axis), and the tip at 0 and at
     +-90 deg relative to the pivot and to the hind shoulder axles."""
     (ax, az), _, ca, sa = _tail_basis(g)

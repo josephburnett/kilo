@@ -1,5 +1,5 @@
 //
-// bootprobe.h: a GPIO for timing the boot with a scope (docs/fast-boot.md P6).
+// bootprobe.h: a GPIO for timing the boot with a scope.
 //
 // GPIO21, header pin 40 (pin 39 next to it is ground): outside the pins 1-10
 // the NyBoard's socket mates, and used by nothing else here. It goes high

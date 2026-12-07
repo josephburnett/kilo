@@ -1,15 +1,15 @@
-// reflex: the fall reflex's pure parts (doc §3g "Fall"). P1.
+// reflex: the fall reflex's pure parts.
 //
 // The detector and the attitude tests are pure functions of the attitude,
 // host-tested on their own; body.cpp runs the state machine around them
 // (owner, epoch, events). The body does not get up by itself: getting up
-// is the mind's (a POSE stream with FALL_OK; decided 2026-11-22, the body's
-// built-in get-up `rc` is gone).
+// is the mind's (a POSE stream with FALL_OK): a get-up needs the model,
+// which the body does not have.
 //
 //   UPRIGHT -> FALLEN   |roll| or |pitch| > FALL_DEG (75 deg) on FALL_SAMPLES
 //                       (6) consecutive fresh IMU samples (120 ms at 50 Hz);
-//                       one sample never trips it (P0 finding 8: a handled
-//                       sample read -70 deg). Epoch bump (a stream ends),
+//                       one sample never trips it (a single handled
+//                       sample has read -70 deg). Epoch bump (a stream ends),
 //                       REFLEX holds the pose, EVENT FELL (+-1 roll / +-2
 //                       pitch, the angle's sign), a chirp. Then waits until
 //                       still: every body rate < 20 deg/s on

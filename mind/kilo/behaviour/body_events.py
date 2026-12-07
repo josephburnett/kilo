@@ -1,7 +1,6 @@
 """BodyEvents: body events for the behaviour layer, from the snapshot alone.
 
-BodyClient has no event callback yet (docs/architecture.md §5 "Mind
-integration backlog"). Until it does, the runner watches what every
+BodyClient has no event callback, so the runner watches what every
 ``BodyState.snapshot()`` already carries: the epoch and the last 8 EVENTs.
 ``update(snapshot)`` returns what is new since the previous call:
 

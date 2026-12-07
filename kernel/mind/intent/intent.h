@@ -1,9 +1,9 @@
-// intent: "be standing", "be sitting", "be resting" (docs/intent.md). The
+// intent: "be standing", "be sitting", "be resting". The
 // mind is asked for a state, not for a move: it looks where Kilo is (the
 // state estimate, intent/estimate.h), takes the first step toward the goal
 // from the generated table (intent.gen.h kNext, kEdges: mind/kilo/intent/
 // graph.py), plays it, waits until he is settled, looks again, and goes on
-// from where he really is. Since engine step 3 (docs/movement-engine.md)
+// from where he really is. Since engine step 3
 // this is how stand, sit and rest are always reached: the remote's B6 and A7,
 // the behaviour, the guard.
 //
@@ -19,8 +19,8 @@
 //   Posture     the body's own posture change (SET_POSTURE): only from UNKNOWN,
 //               where the mind does not know the joints to plan from (a
 //               board-owned move: the board reports the posture's predicted
-//               attitude as its reference, docs/movement-engine.md);
-//   Right       from a side or his back (docs/righting.md): the engine's
+//               attitude as its reference);
+//   Right       from a side or his back: the engine's
 //               get-up (engine/pop.h: a throw over one side,
 //               the catch timed by the IMU), played as a FALL_OK trick whose
 //               POSE stream takes the joints from the body's fall reflex.
@@ -38,10 +38,10 @@
 //               refused, the intent ends there, he stays as he lies.
 //               At most kMaxRightings of them per intent; then, or when it
 //               gives up while he is down, he is sent LIMP and the host says
-//               so (the eyes, docs/signals.md). Nose or tail down (ON_END):
+//               so (the eyes). Nose or tail down (ON_END):
 //               no step, given up.
 // The Mind starts it by itself once he has lain still on a side or his back
-// for a moment (Mind::righting_step, docs/righting.md), and B1 starts it too.
+// for a moment (Mind::righting_step), and B1 starts it too.
 //
 // be(goal):
 //   Settle   wait (up to kSettleWaitUs) for the estimate to leave MOVING;
@@ -86,7 +86,7 @@ class IntentHost {
   virtual void intent_moves() {}
   // A line for the flight recorder ("intent goal=STANDING ...").
   virtual void intent_mark(const char* /*line*/) {}
-  // The get-up gave up and left him limp: a signal for the owner.
+  // The get-up gave up and left him limp: a signal for the person beside him.
   virtual void intent_gave_up_down() {}
   // The battery for a move of this predicted peak servo load (kg cm): false (and why, for the log) when it
   // is too low; the host signals the refusal. Without a host: allowed.

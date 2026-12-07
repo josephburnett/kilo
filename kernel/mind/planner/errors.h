@@ -1,6 +1,6 @@
 // errors: the model's error, from what the body reports every tick while it
-// walks. A port of mind/kilo/planner/errors.py (docs/walking-and-balance.md
-// §9 item 4, §10): measured minus predicted attitude gives
+// walks. A port of mind/kilo/planner/errors.py:
+// measured minus predicted attitude gives
 // - a steady offset (the mean): a mass or the IMU placed differently from the model;
 // - a lag (the shift that best lines the predicted roll up with the
 //   measured one, by cross-correlation): + = the servos are slower than the

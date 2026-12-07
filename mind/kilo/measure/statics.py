@@ -10,7 +10,7 @@ ports it (kernel/host/tests/measure_vectors.txt checks the two agree).
 COMPLIANT (``rest``): what the fit uses. Each leg is a spring along the
 body's vertical: its foot sinks ``c`` mm per gram it carries, where ``c``
 comes from the servos giving ``sag`` degrees per kg cm of torque (the
-by-hand diagnosis of 2026-11-21 found about 3) through the leg's levers:
+by-hand diagnosis found about 3) through the leg's levers:
 
     c = sag' (x^2 + (L2 sin(t1 + t2))^2)
 

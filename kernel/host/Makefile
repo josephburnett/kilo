@@ -34,7 +34,7 @@ TESTS := test_fmt test_frames test_link test_names test_engine test_walker
 # The Noise layer's known answers (tests/gen_noise_vectors.py; test.sh checks they are current).
 NOISE_VECTORS := tests/noise_vectors.txt
 
-# The laptop interface (docs/fast-boot.md P2): POSIX sockets for --listen, its
+# The laptop interface: POSIX sockets for --listen, its
 # unit tests, and the build id STATUS reports (kernel/build-id.mk, as
 # kernel/Makefile's KILO_BUILD).
 HOST_SRCS += net_posix.cpp
@@ -47,13 +47,13 @@ $(B)/obj/host/main.o: CXXFLAGS += -DKILO_MIND_BUILD=0x$(MIND_BUILD)
 $(B)/obj/host/main.o: CXXFLAGS += -DKILO_AUTHORIZED_KEYS='"$(abspath $(KERNEL)/keys/authorized_keys)"'
 $(B)/obj/host/main.o: $(B)/mind-build-id
 
-# Body flashing (docs/fast-boot.md P4): the image, CRC-32, manifest and the
+# Body flashing: the image, CRC-32, manifest and the
 # STK500 flasher against a scripted optiboot, and the host channel's flash
 # messages (the core sources are in mind/sources.mk).
 TESTS += test_flash
 # The mind's kernel onto its SD card (UPDATE_*): the updater against an in-memory card.
 TESTS += test_update
-# P3: tricks, perception, behaviour, remote and the Mind (their block is at the end;
+# Tricks, perception, behaviour, remote and the Mind (their block is at the end;
 # TESTS must be complete here, before `check:` reads it for its prerequisites).
 TESTS += test_tricks test_perception test_behaviour test_remote test_mind
 # The flight recorder (record/): its blocks, the recorder in the Mind, what the RAM log keeps, the card saver.
@@ -66,7 +66,7 @@ TESTS += test_power
 TESTS += test_guard
 # Kilo's sounds (sound/): the renderer, the player, the events' hooks in the Mind, SOUND over the host channel.
 TESTS += test_sound
-# What Kilo tells the owner (signal/): the eye language, its priorities over the guard, SET_EYES, the Mind's call sites.
+# The eye signals (signal/): the eye language, its priorities over the guard, SET_EYES, the Mind's call sites.
 TESTS += test_signal
 # Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
 TESTS += test_measure
@@ -95,7 +95,7 @@ $(B)/obj/host/%.o: %.cpp
 $(B)/kilo-mind-host: $(CORE_OBJS) $(HOST_OBJS) $(B)/obj/gen/sounds.gen.o
 	$(CXX) $^ -o $@
 
-# Kilo's sounds (docs/sound.md): kernel/sounds/*.wav packed as kernel/Makefile packs them, for
+# Kilo's sounds: kernel/sounds/*.wav packed as kernel/Makefile packs them, for
 # kilo-mind-host's sound list (the tool runs every build and rewrites the table only when it changed).
 # KILO_SOUNDS_DIR (as kernel/Makefile's, but absolute or relative to kernel/host): another directory of .wav files.
 KILO_SOUNDS_DIR ?= $(KERNEL)/sounds
@@ -189,7 +189,7 @@ clean:
 
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 
-# ---- P3 (docs/fast-boot.md): tricks, perception, behaviour, remote and the Mind --------
+# ---- tricks, perception, behaviour, remote and the Mind ------------
 # Perception and behaviour compute in double as Python does (util/dmath.h):
 # the drives' arousal decay needs exp, their optional gaussian noise log, sin
 # and cos (GCC fuses the pair into sincos). Circle links libm, which has them.

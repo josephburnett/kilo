@@ -1,5 +1,5 @@
 // flight: the flight recorder's RAM store, a ring of fixed-size blocks
-// (protocol/spec.toml "The flight recorder", kernel/README.md). Every record
+// (protocol/spec.toml "The flight recorder"). Every record
 // the recorder makes (record/recorder.h: link frames, log lines, a walk's
 // plans and marks, a trick's marks, the RUN marks that delimit runs) is
 // appended to the open block; a block that cannot take the next record is

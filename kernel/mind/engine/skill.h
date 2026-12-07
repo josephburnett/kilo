@@ -1,5 +1,5 @@
-// skill: the original Nybble firmware's tricks ("skills") as engine moves
-// (docs/tricks.md). One mechanism for all of them:
+// skill: the original Nybble firmware's tricks ("skills") as engine moves.
+// One mechanism for all of them:
 //
 // 1. The poses are the original's own keyframes, read from
 //    legacy/InstinctNybble.h itself (skill_table.cpp includes the file), each
@@ -15,7 +15,7 @@
 //    change / (speed / 4)) + 1 steps of about 7.4 ms, the largest change over
 //    all 16 slots from where the row before left them) and its hold is its
 //    delay (x 50 ms), both over kPacePct ([host] trick_pace_pct: 50, twice as
-//    long; the owner found the original's pace "way too fast", 2026-12-04).
+//    long: the original's pace is too fast for him).
 //    No move is quicker than the board's safety slew lets its largest joint
 //    change go along its ease (the original's fastest rows asked up to 45 deg
 //    a tick, which the board cut to 10: the body fell behind the prediction).
@@ -27,7 +27,7 @@
 //    margin, the straight line at the posture pace. The original's last rows are mostly its own way back to
 //    its posture (hi's stand-up from its three-legged sit): where the straight move into the last row keeps
 //    less than the posture margin in the model and the engine's way back from the row before keeps it, the
-//    row is left out and the engine's way taken (the trim; boot 26: hi's stand-up kept 0.1 mm and tipped him
+//    row is left out and the engine's way taken (the trim: hi's own stand-up keeps 0.1 mm and tips him
 //    onto his left side). A stop while a row plays lands through the last row (Trick.land_to: the keys go on
 //    from there, the planned way back) when the straight move there keeps more margin than the straight line
 //    to the posture (the player's stop without a landing): hi's raised paw is put down first.
@@ -45,7 +45,7 @@
 //    or the random mode. One the model says loads a servo past [model.servo]
 //    hold_kgcm for longer than hold_over_s plays, with a warning and counted
 //    (tricks::kTrickLoadWarn: the player's OVERLOAD line, the session's
-//    overload=): the owner wants their data (2026-12-04).
+//    overload=): the recording of such a play is wanted.
 //
 // Nothing here is tuned per skill: what the original wrote is played, and the
 // model's prediction says how it should go. Made a slice at a time
@@ -75,7 +75,7 @@ int find_skill(const char* name);
 
 constexpr int kSkillRows = 32;           // the most rows a skill plays (unrolled); more keeps its loop
 constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s (the original held it until the next command)
-// The original firmware's pace (mind/README.md "The original firmware's trick timing").
+// The original firmware's pace.
 constexpr int kLegacyStepUs = 7400;      // one transform() pass
 constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
 constexpr int kPacePct = KILO_HOST_TRICK_PACE_PCT;  // the share of the original's speed the tricks play at
@@ -202,7 +202,7 @@ class Skills {
   void set_log(Log* l) { log_ = l; }
   int reach_cuts() const { return reach_cuts_; }  // angles the trick as made asked past its servo's travel
 
-  // The seam for the path watch (docs/tricks.md): how far the reading may leave the prediction before the
+  // The seam for the path watch: how far the reading may leave the prediction before the
   // trick stops. None yet (0): a skill plays to its end, its prediction logged against the reading; the
   // roll's limit is the screen's, kept. The one place a band (a pitch band, a roll band) is set.
   static void watch(tricks::Trick* t, const Screen& s);
@@ -269,7 +269,7 @@ class Skills {
   const char* why_ = nullptr;
   char why_buf_[96] = {};
   // the rows' angles past what each joint reaches (its servo's travel, Kilo's calibration): clamped there
-  // when made (boot 22: butt_up asked the left front leg 17.5 and 27.75 deg past it), logged once a skill
+  // when made (butt_up asked the left front leg 17.5 and 27.75 deg past it), logged once a skill
   Log* log_ = nullptr;
   uint32_t reach_logged_ = 0;
   int reach_cuts_ = 0;

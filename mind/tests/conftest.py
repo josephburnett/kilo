@@ -213,7 +213,7 @@ def pytest_collection_modifyitems(config, items):
 
 
 # ---- the host channel's key (kilo.hostkey) ----------------------------------------
-# Every test gets a throwaway laptop key in $KILO_HOST_KEY (never the owner's
+# Every test gets a throwaway laptop key in $KILO_HOST_KEY (never the user's
 # ~/.config/kilo/host_key); the fake minds know its public key (host_key fixture).
 
 @pytest.fixture(scope="session")

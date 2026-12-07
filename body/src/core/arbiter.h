@@ -1,4 +1,4 @@
-// arbiter: who moves each joint, and the safety stage (doc §3c).
+// arbiter: who moves each joint, and the safety stage.
 //
 // Each tick, for each of the 11 driven joints:
 //   1. owner  = the highest-priority active owner that holds the joint
@@ -91,7 +91,7 @@ void arbiter_reflex_release(Arbiter& a);
 // True once the active mover has reached its target.
 bool arbiter_reflex_settled(const Arbiter& a);
 
-// Head layer (doc §3c layer 1). A hold (body_goal_head sets head_tgt,
+// Head layer. A hold (body_goal_head sets head_tgt,
 // head_step, head_ttl): joints 0-2 follow head_tgt (JOINT_OFF = not held) at
 // most head_step a16 per tick from their last output, for head_ttl ticks
 // unless refreshed, whenever their owner is IDLE (a stream whose pose

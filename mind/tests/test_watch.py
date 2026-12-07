@@ -60,7 +60,7 @@ def _lie_down(knot: str | None) -> watch.Play:
 
 
 def test_the_watch_follows_the_models_bend():
-    """Boot 23 (2026-12-03): every lie-down and stand-up 5 to 6 degrees of roll "off the model" for a moment,
+    """Boot 23: every lie-down and stand-up 5 to 6 degrees of roll "off the model" for a moment,
     because the watch drew a straight line between the frame ends where the model's path bends (the left front
     knee reaching the end of its servo's travel). Through the knot the same readings are on the model."""
     bent = watch.judge(_lie_down("0:833:213:5"))

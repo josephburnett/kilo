@@ -44,7 +44,7 @@ float atanf(float x) { return x; }
 float atan2f(float y, float x);
 float atan2f(float y, float x) { return y + x; }
 
-/* P3: perception and behaviour compute in double (mind/util/dmath.h). */
+/* Perception and behaviour compute in double (mind/util/dmath.h). */
 double exp(double x);
 double exp(double x) { return x; }
 double log(double x);

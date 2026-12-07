@@ -1,4 +1,4 @@
-"""``kilo model``: Kilo's one body model (docs/architecture.md "One model").
+"""``kilo model``: Kilo's one body model.
 
     kilo model show [--fit FILE.fit.json]   every number of the model in plain words: what it is, its
                                             unit, where it came from; then the numbers that disagree
@@ -128,7 +128,7 @@ def add_parser(sub: Any) -> None:
     fp.add_argument("-n", type=int, default=2, help="--simulate: how many runs")
     fp.add_argument("--procs", type=int, default=0, help="processes (default: half the CPUs, at most 8)")
     kp = ms.add_parser("scale", help="the kitchen-scale run: the centre of mass's height from the scale's readings "
-                                     "(docs/self-measurement.md; kilo.measure.scale)")
+                                     "(kilo.measure.scale)")
     kp.add_argument("--weight", type=float, required=True, help="all of Kilo on the scale, grams")
     kp.add_argument("--reading", action="append", default=[], metavar="SIDE,GRAMS,ROLL",
                     help="one reading: the side on the scale (left or right), what the scale read, the roll kilo "

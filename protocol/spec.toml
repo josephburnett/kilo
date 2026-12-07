@@ -1,7 +1,7 @@
 # Kilo body <-> mind protocol: the single source of truth.
 #
-# docs/architecture.md §4 and Appendix E describe this file in prose; where
-# they disagree with it, fix the document. After editing, run
+# protocol/README.md describes this file in prose; where
+# they disagree, fix the document. After editing, run
 #     python3 protocol/gen.py
 # to regenerate protocol/gen/ and protocol/vectors/, then protocol/test.sh.
 #
@@ -35,8 +35,8 @@
 #   * epoch = true: the payload begins with the goal epoch byte.
 
 [meta]
-proto_major = 3                # 3.0 (2026-11-22): one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 1                # 3.1 (2026-12-02): TELEMETRY.limited also counts the end of a servo's travel (the pulse clamp after calibration); EVENT JOINT_TRAVEL says which joint and by how much
+proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
+proto_minor = 1                # 3.1: TELEMETRY.limited also counts the end of a servo's travel (the pulse clamp after calibration); EVENT JOINT_TRAVEL says which joint and by how much
 
 # ---------------------------------------------------------------------------
 [link]
@@ -58,7 +58,7 @@ telemetry_default_div = 2      # SET_STREAM telem_div default: 50 Hz / 2 (= para
 telemetry_default_hz = 25      # tick_hz / telemetry_default_div
 goal_refresh_hz = 5            # mind re-sends active goals at this rate (and on change)
 pose_depth = 5                 # POSE keys the body queues; one already past, more than pose_max_ahead_ticks ahead, or later than every queued key with the queue full is dropped (STATS pose_dropped)
-pose_lookahead_ticks = 3       # how far ahead of the body's tick the mind streams a pose it sends every tick (60 ms: the recordings never used more than 23 ms of the old 100, docs/movement-engine-results.md section 1)
+pose_lookahead_ticks = 3       # how far ahead of the body's tick the mind streams a pose it sends every tick (60 ms: the recordings never used more than 23 ms)
 pose_hold_ticks = 5            # the last key reached and none queued: hold this long before the swing feet settle (100 ms)
 pose_max_ahead_ticks = 250     # a key at most this far ahead of the body's tick (5 s): a slow move may be one key
 heartbeat_idle_ms = 100        # mind sends HEARTBEAT after this long with nothing sent
@@ -184,7 +184,7 @@ OVERRUN = 8
 NO_BATTERY = 9
 EEPROM_PENDING = 10
 DIST_FRESH = 11
-BALANCE_HELD = 12              # the geometric balance holds its corrections (a support bit clear, and just after; doc §3f)
+BALANCE_HELD = 12              # the geometric balance holds its corrections (a support bit clear, and just after)
 
 [flags.hello_caps]
 BUZZER = 0
@@ -314,7 +314,7 @@ id = 0x11
 dir = "pi_to_body"
 kind = "stream"
 epoch = true
-doc = "One key of the mind's stream of poses (docs/movement-engine.md): the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."
+doc = "One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."
 fields = [
   { name = "epoch", type = "u8" },
   { name = "tick", type = "u16", unit = "tick", note = "the body tick by which the pose is reached (TELEMETRY.tick's clock)" },
@@ -362,7 +362,7 @@ name = "SET_BALANCE"
 id = 0x14
 dir = "pi_to_body"
 kind = "goal"
-doc = "Balance enable and gains, live (not persisted; §3f). enable 1 balances eligible postures even without the SET_POSTURE flag. Out of range: GOAL_REFUSED BAD_ARG."
+doc = "Balance enable and gains, live (not persisted). enable 1 balances eligible postures even without the SET_POSTURE flag. Out of range: GOAL_REFUSED BAD_ARG."
 fields = [
   { name = "enable", type = "u8", range = [0, 1] },
   { name = "kp_q8", type = "u8", unit = "1", scale = 0.00390625, note = "default 128 = 0.5" },
@@ -698,11 +698,8 @@ fields = [
 # ---------------------------------------------------------------------------
 # Live parameters (PARAM_GET / PARAM_SET). Ids are stable: append, never
 # renumber. id < link.param_slots (each id has a persisted slot in the body's
-# config block). value/min/max/default are i16 in `unit`. These are the
-# params the P0 body implements; P1 adds FALL_DEG, BAL_KP_Q8, BAL_KD_MS,
-# BAL_DB_A16, BAL_MAX_A16, HEAD_HOLD_MS (and P2 the geometry and bob/wag
-# amplitudes) with the next free ids. `brief` is the Meaning column of the
-# params table gen.py writes into docs/architecture.md (Appendix E).
+# config block). value/min/max/default are i16 in `unit`. `brief` is a
+# one-line meaning.
 
 [[params]]
 name = "WD_STOP_MS"
@@ -834,8 +831,8 @@ unit = "tick"
 doc = "Ultrasonic ranging cadence (4 = 80 ms)."
 brief = "Ultrasonic cadence"
 
-# Leg geometry for the P2 IK and gait (doc §3d, Appendix B7). Defaults are
-# Kilo's, measured by the owner with calipers on 2026-10-11 (Appendix B7);
+# Leg geometry for the IK and gait. Defaults are
+# Kilo's, measured with calipers;
 # PARAM_SET (persist) overrides them, no reflash needed.
 # The feet are 6 mm radius discs: L2 ends at the disc centre, the floor is
 # 6 mm lower, so body_h_mm (shoulder axle to the foot centres) + 6 = the
@@ -877,7 +874,7 @@ default = 70
 min = 30
 max = 150
 unit = "mm"
-doc = "Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (the owner's tape 2026-10-15, and what predicts the recordings best: docs/model-fit-results.md; 65 until 2026-11-22)."
+doc = "Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (measured with a tape, and what predicts the recordings best)."
 brief = "Left-right foot track (Kilo's, measured and fitted)"
 
 [[params]]
@@ -902,13 +899,13 @@ brief = "Knee bend at joint angle 0 (θ2_0)"
 
 # ---------------------------------------------------------------------------
 # Shared defaults and limits. Not wire layout: numbers that the body, the mind
-# (kilo.body.client, kilo.tricks.model), the virtual body (kilo.vbody.sim) and
-# the docs (architecture.md §3b, §3d, §3f; mind/README.md "Walking") all use.
+# (kilo.body.client, kilo.tricks.model) and the virtual body (kilo.vbody.sim)
+# all use.
 # gen.py emits them as #defines and flash-table initializers (C, so they cost
 # no RAM) and as plain data (Python); protocol/doc_check.py fails when the
 # docs' tables disagree. Changing one here changes the body's binary: reflash.
 
-# Gait (doc §3d). The steps themselves are the mind's: the body plays its
+# Gait. The steps themselves are the mind's: the body plays its
 # POSE stream. What the body still needs:
 [gait]
 stance_h_256 = 205             # STANCE's body height when IDLE enters it from another posture, and the settle height after an underrun with no foot down: /256 of (L1 + L2), 0.80
@@ -926,7 +923,7 @@ stance_h_256 = 205             # STANCE's body height when IDLE enters it from a
 #              rests on three feet, rolled; kernel/host/tests/test_engine.cpp checks these against
 #              the model, so they change when [model] does). The body's balance reference in that
 #              posture and, always, its TELEMETRY ref_*: measured minus ref is the error against the
-#              model whatever holds the legs (docs/movement-engine.md, "One path").
+#              model whatever holds the legs.
 [[postures]]
 name = "rest"
 angles = [-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45]
@@ -956,7 +953,7 @@ name = "stance"
 pitch_deg = 2.3
 roll_deg = 0.5
 
-# Joint limits (doc §3b), whole degrees in the joint (OpenCat) convention, by
+# Joint limits, whole degrees in the joint (OpenCat) convention, by
 # legacy joint id 0..15 (every id, in order; from the legacy src/OpenCat.h angleLimit[], git history).
 # The body clamps every output to them (the last stage before the slew); the
 # mind's trick validator refuses keyframes outside them.
@@ -1078,7 +1075,7 @@ driven = true
 lo = -120
 hi = 60
 
-# Balance (doc §3f): the body's SET_BALANCE state at boot, and the mind's
+# Balance: the body's SET_BALANCE state at boot, and the mind's
 # defaults for BodyClient.set_balance (which converts Kp and
 # Kd from these raw values: Kp = kp_q8 / 256, Kd = kd_ms / 1000 s). Keys are
 # the SET_BALANCE field names; all (est.).
@@ -1094,7 +1091,7 @@ deadband_deg = 2
 max_corr_deg = 15
 limit_deg = 30
 
-# Head (SET_HEAD, doc §3c layer 1): the mind's defaults and limits.
+# Head (SET_HEAD): the mind's defaults and limits.
 #   speed_dps  default look() / `kilo head` slew, deg/s (0 = only the body's 500 deg/s safety slew)
 #   max_deg    the mind refuses a target beyond +-this (the body clamps to the joint limits anyway)
 #   not_held   the i16 a16 value that leaves a joint to its owner (= the body's JOINT_OFF)
@@ -1114,8 +1111,8 @@ not_held = -32768
 #                 a pack voltage at rest that follows its predicted peak servo load
 #                 (the model's worst_load, logged at every start): move_light_mv up to
 #                 move_light_kgcm, then a straight line through move_heavy_kgcm at
-#                 move_heavy_mv, on beyond it (kernel power/battery.h move_min_mv;
-#                 docs/power.md "A move's battery"). The light end: the posture moves
+#                 move_heavy_mv, on beyond it (kernel power/battery.h move_min_mv).
+#                 The light end: the posture moves
 #                 (be_standing, be_resting: 0.44 kg cm) play whenever the mind is not
 #                 empty, the curve's 0 % (6600 mV at rest); boot 24 lay down at 6957 mV
 #                 at rest, the reading sagging to 6587 and the board's LOW trip
@@ -1125,8 +1122,7 @@ not_held = -32768
 #                 threshold held for every trick (its sag on boot 22: 242 and 253 mV
 #                 from 7760): its margin is a servo's strength, not the sag (servos
 #                 gave way at 1.27 to 1.30 kg cm, [model.servo]); a test fails if a
-#                 model change takes the rear-up's below 7400 (test_remote.cpp). Until
-#                 2026-12-03 one trick_min_mv of 7400 held for every trick key.
+#                 model change takes the rear-up's below 7400 (test_remote.cpp).
 #   flash_min_mv  the card flash (kernel flash/cardflash.h) refuses below this: a
 #                 flash wants margin above the body's LOW trip (BATT_LOW_MV)
 [battery]
@@ -1151,7 +1147,7 @@ flash_min_mv = 6600
 #                   shoulder axles, so this far ahead of the origin (and about 3 mm
 #                   below the axles, centred left to right)
 #   *_mass          lumped masses {grams, x, y, z}, a fit to that measurement: the
-#                   battery weighed (58 g, 2026-10-15) about 16 mm below the axles;
+#                   battery weighed (58 g) about 16 mm below the axles;
 #                   the Pi 2 B the catalogue 45 g, about 20 mm above, on the back;
 #                   the body (frame, NyBoard, shoulder, head and tail servos; the
 #                   head makes it nose-heavy) is the rest, placed so that com() at
@@ -1159,9 +1155,9 @@ flash_min_mv = 6600
 #   upper_leg_g/_at upper link with the knee servo (est.), its centre this fraction
 #                   of L1 from the shoulder (the servo sits at the knee)
 #   lower_leg_g/_at lower link and foot (est.)
-#   servo_lag_ms, servo_tau_ms  fitted to the floor recordings of 2026-11-15: the
+#   servo_lag_ms, servo_tau_ms  fitted to the floor recordings: the
 #                   attitude follows the legs' commands as a dead time then a
-#                   first-order lag (docs/walking-and-balance.md §12; 50 + 70 ms
+#                   first-order lag (50 + 70 ms
 #                   fits at rms 1.15 deg, the best pure delay, 140 ms, at 1.55)
 [model]
 foot_r_mm = 6
@@ -1178,30 +1174,28 @@ lower_leg_at = 0.5
 servo_lag_ms = 50
 servo_tau_ms = 70
 
-# ---- One model (docs/architecture.md "One model") ---------------------------
-# Everything below is also Kilo's body, and until 2026-11-21 was typed by hand
-# in the code that used it. It reaches code only through the generated
-# bindings (MODEL_* / KILO_MODEL_*) and BodyModel. The numbers are the ones
-# the code had: moving them here changed nothing Kilo does.
+# ---- One model ---------------------------
+# Everything below is also Kilo's body. It reaches code only through the
+# generated bindings (MODEL_* / KILO_MODEL_*) and BodyModel.
 #
 # The foot rectangle. The model takes the feet at x 0 to stand LEG_LB_MM x
 # LEG_W_MM apart (123 x 70: the shoulder axles' spacing and the track). The
-# track is 70 since 2026-11-22: the owner's tape (2026-10-15) and what predicts
-# the floor recordings best (docs/model-fit-results.md; 65 before). Front to
+# track is 70: measured with a tape, and what predicts
+# the floor recordings best. Front to
 # back the tape said 133 (the feet) and the self-measurement 132, but the
 # recordings' replay cannot tell 123 from 133 apart: left at the axles' 123.
 
 # Corrections to the model above for this robot: what a self-measurement
 # finds (`kilo model apply FIT.json` writes them), or what predicts the floor
-# recordings best (`kilo model score`, docs/model-fit-results.md: the values
-# below since 2026-11-22). BodyModel adds them (com() moves by com_d*).
+# recordings best (`kilo model score`: the values
+# below). BodyModel adds them (com() moves by com_d*).
 # imu_*_deg are what TELEMETRY reads, for everything in the mind that predicts
 # a reading; the board does not correct its sensor (IMU_OFFSETS_SET is not
 # sent): whether the 2.3 deg is the sensor's mounting or the front legs is not
 # known yet. If the board is ever told, these go to 0 (correct it in one place).
 #   com_d*_mm          the whole robot's centre of mass, moved forward / to the
 #                      left / up (body frame). Up: 3.4, FITTED to the get-ups on
-#                      the floor (2026-12-01, docs/righting-results.md): his roll
+#                      the floor: his roll
 #                      over a side hangs on it (at 0 the pop's left try of boot 20
 #                      gets him up; Kilo stalled); the standing recordings cannot
 #                      see it
@@ -1213,7 +1207,7 @@ servo_tau_ms = 70
 # Each servo's own performance, by legacy joint id 0..15 (as [model.servo] czp;
 # ids 3..7 are not driven). Nothing measured per servo yet: every servo is
 # taken as the whole robot's (servo_lag_ms, servo_tau_ms, sag_deg_per_kg_cm),
-# which is what the defaults below say. docs/movement-engine.md "Each servo".
+# which is what the defaults below say.
 #   servo_lag_d_ms     this servo starts moving this much later than servo_lag_ms
 #   servo_tau_d_ms     ...and closes the gap this much slower than servo_tau_ms
 #   servo_give         it gives under load this many times sag_deg_per_kg_cm
@@ -1245,12 +1239,12 @@ sway_roll_hz = 0.0
 sway_roll_damp = 1.0
 
 # The servo zeros of Kilo's calibration, by legacy joint id 0..15 (the EEPROM
-# dump of 2026-10-10, kept byte for byte in body/test/test_kilo_eeprom.cpp): servo angle at joint angle 0. They decide where each
+# dump, kept byte for byte in body/test/test_kilo_eeprom.cpp): servo angle at joint angle 0. They decide where each
 # servo's pulse is clamped (the right hind shoulder stops at -57 degrees).
 #   reseated_rb_shoulder_czp  the right hind shoulder's zero after its upper
-#                      leg was re-seated (docs/rear-up-trick.md section 2:
-#                      offset +12, may end +7..+25): what the rear-up is
-#                      designed for; read from the plays since 2026-11-19, not
+#                      leg was re-seated (offset +12, may end +7..+25):
+#                      what the rear-up is
+#                      designed for; read from recorded plays, not
 #                      confirmed with `kilo cal show`
 #   dir, a2p_x1000, b_us, pulse_us  what the body does with a joint angle
 #                      (body/src/core/joints.cpp): servo = czp + dir * angle
@@ -1258,7 +1252,7 @@ sway_roll_damp = 1.0
 #                      microseconds, clamped to pulse_us. Past the clamp the
 #                      servo goes no further: the angles a joint really reaches
 #                      (kilo.calibration angle_window, engine/rest.h). a2p and b
-#                      from Kilo's legacy EEPROM dump of 2026-10-10, dir from the
+#                      from Kilo's legacy EEPROM dump, dir from the
 #                      body's joint table (0 for the joints 3..7 it never drives)
 #   hold_kgcm          what a leg servo holds for as long as it is asked: the
 #                      most the engine plans a pose to need (engine/rest.h
@@ -1271,8 +1265,7 @@ sway_roll_damp = 1.0
 #                      20's "up" and boot 21's rise (the hind shoulders at 1.27
 #                      to 1.30 kg cm by the model), seven plays, counted from
 #                      the start of the move that loaded them (kilo.measure.hold:
-#                      the nose up predicted within 1.9 deg rms, 5.4 without;
-#                      docs/rear-up-trick-results.md, boot 21)
+#                      the nose up predicted within 1.9 deg rms, 5.4 without; boot 21)
 [model.servo]
 czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59]
 reseated_rb_shoulder_czp = 88
@@ -1283,7 +1276,7 @@ pulse_us = [500, 2500]
 hold_kgcm = 0.9
 hold_over_s = 1.0
 
-# The tail: the owner's ruler, 2026-11-16 (docs/rear-up-trick.md section 2).
+# The tail: measured with a ruler.
 # A straight lever whose servo turns it left and right about an axis tipped
 # back; lowest at servo 0.
 #   pivot_*_mm  where the servo's axis meets the mid-plane (9 mm behind the back
@@ -1291,11 +1284,11 @@ hold_over_s = 1.0
 #   len_mm      pivot to tip        droop_deg  below straight back at servo 0
 #   axis_deg    the axis above straight back
 #   sign        +1: a positive servo angle swings the tip LEFT, -1 RIGHT. NOT MEASURED, and +1 is
-#               CONTRADICTED by the owner's report (2026-12-04): sitting (SIT, tail -60) the tip lies on
-#               HIS LEFT, which is -1 (and what boot 22's roll needed: docs/rear-up-trick-results.md). Left
+#               CONTRADICTED by what was seen: sitting (SIT, tail -60) the tip lies on
+#               HIS LEFT, which is -1 (and what boot 22's roll needed). Left
 #               at +1 for now: at -1 the posture planner no longer finds REST -> STAND (the REST tail,
 #               -45, then on his lower, right side; kernel/host/tests/test_intent.cpp), which needs its own
-#               look. The rear-up keeps the tail off the floor, so it does not depend on it.
+#               look. The rear-up keeps the tail straight back (servo 0), so it does not depend on it.
 #   g, com_frac the moving part's mass and where along it (ESTIMATES)
 #   servo_kgcm  what the tail's servo holds (ESTIMATE: the same size of servo as the legs', whose stall the
 #               tricks take as about 3 kg cm; this is that less a margin). At servo 0 the floor's push on the
@@ -1304,7 +1297,7 @@ hold_over_s = 1.0
 #               F x (the tip's circle radius) x sin(phi) x cos(axis_deg): at the rear-up's largest trim
 #               (15 deg) and 2.5 kg cm, F up to 1.7 kg, five times Kilo's weight (engine/rear.h)
 #   mu          the tip on the floor, sliding (ESTIMATE: the dynamics' 0.5; not measured on hardwood)
-# How the tail carries him in the rear-up, and what boot 20 showed (2026-12-01; docs/rear-up-trick.md):
+# How the tail carries him in the rear-up, and what boot 20 showed:
 # on the tripod the model has it carrying 26 to 39 g of his 358 (the centre of mass 12 mm behind the
 # hind feet by design); sitting back on his folded hind legs with the paws up the model has the tip and the
 # haunches touching within a degree of each other, at TELEMETRY +11.1 nose up (recorded +10.9: the owner saw
@@ -1322,21 +1315,21 @@ servo_kgcm = 2.5
 mu = 0.5
 
 # The frame's outline, for what may touch the floor in a trick, sitting and
-# lying. ESTIMATES (docs/rear-up-trick.md T3, T4): rear end, underside
+# lying. ESTIMATES: rear end, underside
 # (battery), top at the rear, the Pi's rear edge, the nose, half the frame's
 # width. The haunches are the underside's rear corners (rear_x, haunch_z); the
 # belly the underside's front corners, under the front axles (belly_z).
 #   haunch_z_mm        the rear corners' height: FITTED to the rear-ups of boots
-#                      22 and 25 (2026-12-04, docs/rear-up-trick-results.md):
+#                      22 and 25:
 #                      at belly_z (-24, the battery's underside) the rest finder
 #                      had him 13 deg lower in "tall" and 8 lower at the top than
 #                      the three plays of boot 25 held still; 24 mm higher (0,
 #                      the shoulder axles' height: the battery does not reach the
 #                      rear) gives both within 3 deg, and is the same 24 mm boot
 #                      22's roll needed on the trick dynamics
-# FITTED to how he rolled on the floor (2026-12-01; rc's six floor tries, the
-# slow kick of boots 16 and 19, the pop's two tries of boot 20:
-# docs/righting-results.md), the shape of his back and sides as he lies and
+# FITTED to how he rolled on the floor (rc's six floor tries, the
+# slow kick of boots 16 and 19, the pop's two tries of boot 20),
+# the shape of his back and sides as he lies and
 # rolls on them:
 #   pi_top_z_mm, top_half_width_mm  the top edges he rolls over, at the Pi's
 #                      rear edge and over the front axles (were 36 and 30,
@@ -1348,7 +1341,7 @@ mu = 0.5
 #                      (boot 20: a blanket)
 # The movement engine's rest finder (kernel/mind/engine/rest.h) and the
 # tricks' (kilo.tricks.stance) put him down on these, the feet, the knees and
-# the tail tip (docs/movement-engine.md, step 3).
+# the tail tip.
 [model.outline]
 rear_x_mm = -88.0
 belly_z_mm = -24.0
@@ -1364,7 +1357,7 @@ hip_r_mm = 23.0
 knee_r_mm = 4.5
 floor_mu = 0.29
 
-# The head (nothing measured: docs/righting.md "Measuring him"): the pan
+# The head (nothing measured): the pan
 # servo's axis (the neck) ahead of the shoulders' middle and above the axles;
 # neck to the end of the muzzle; half the head's width; the tops of the ears
 # (ahead of the neck and above it), the underside of the chin below it; the
@@ -1373,14 +1366,13 @@ floor_mu = 0.29
 # (kernel/mind/engine/pop.h) keeps clear of the front legs, what the tricks'
 # checks keep clear of them (kilo.tricks.checks), and the head he lies and
 # rolls on (kilo.tricks.righting). neck_z_mm (19, was 12), ear_z_mm and g are
-# FITTED to the get-ups on the floor (2026-12-01, as [model.outline]); the
+# FITTED to the get-ups on the floor (as [model.outline]); the
 # rest ESTIMATES.
 #   pan_sign  +1: a positive pan turns the nose LEFT, -1 right; 0: not known
 #             (the get-up then keeps the head clear either way). +1 is
 #             INFERRED, not seen: fitting the lying simulator to the
 #             recorded get-ups of the old firmware, every variant that got
 #             him up from his back as it did on Kilo (13 of 574) has it
-#             (docs/righting-results.md, 2026-12-01)
 [model.head]
 neck_x_mm = 72.0
 neck_z_mm = 19.0
@@ -1409,13 +1401,13 @@ ultrasonic_floor_tilt_deg = 12
 # feet's travel under the hips (FEET, tick by tick) that the body goes over
 # the floor, by gait. 1 = no slip, which is what the planner takes today.
 # `kilo log wall FILE.krec` measures it on a walk toward a wall
-# (docs/wall-walk.md) and says the value to put here. The walk: 0.73, the
+# and says the value to put here. The walk: 0.73, the
 # mean of two walks of boot 20 at 58 mm/s (0.779 +- 0.012 over 1315 mm and
-# 0.687 +- 0.031 over 387 mm; docs/walk-trial-results.md). The trot and the
+# 0.687 +- 0.031 over 387 mm). The trot and the
 # crawl: not measured yet (1).
 #
-# How he turns (the heading hold, kernel/mind/engine/heading.h; docs/walking-and-balance.md
-# §17). "Wheels": what a pair of wheels as far apart as his feet (LEG_W_MM)
+# How he turns (the heading hold, kernel/mind/engine/heading.h).
+# "Wheels": what a pair of wheels as far apart as his feet (LEG_W_MM)
 # would turn for the left and right feet's push, (v_right - v_left) / LEG_W_MM.
 #
 # steer_turn_frac: walking forward or back, a steer (the left and right strides
@@ -1447,7 +1439,7 @@ ultrasonic_floor_tilt_deg = 12
 # speed). Boot 19's walks, before the hold, turned +6.1 and +7.3 deg/s at 58
 # by the gyro: twice what these say, so steer_turn_frac is likely about 0.31
 # for this walk, not 0.13; the trim each walk starts from is right at every
-# speed either way (docs/walk-trial-results.md, "Boot 24"). The walk, turning
+# speed either way. The walk, turning
 # in place: +3.2 by the gyro, half the difference of the left and right turns
 # above (boot 21 +3.3, boot 24 +3.0). The trot, straight: -1.6, four straight
 # trots at 201.6 mm/s that learned +0.032 (boot 20), +0.030, +0.056 (boot 21),
@@ -1489,7 +1481,7 @@ com_h_mm = 79.0
 extra_ms = 120.0
 clamp_deg = 2.3
 
-# The rigid 3-D model's fit of the two falls of 2026-11-17, before the right
+# The rigid 3-D model's fit of the two falls, before the right
 # hind shoulder was re-seated (kilo.tricks.rear_up AS_RECORDED, with [model.servo] czp):
 # a record of that day. Its centre of mass is the hand measurement's (com_dx_mm 0:
 # the one model's 3 mm back puts its sink 5 deg higher than Kilo was; that rigid
@@ -1516,19 +1508,19 @@ lower_leg_g = ["one lower leg and foot", "g", "estimate"]
 lower_leg_at = ["...its centre this share of the way from knee to foot", "", "estimate"]
 servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
 servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted to the floor recordings of 2026-11-15"]
-"correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
-"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0: what the floor recordings say (docs/model-fit-results.md)"]
-"correction.com_dz_mm" = ["centre of mass higher", "mm", "fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md); the standing recordings cannot separate it (docs/model-fit-results.md)"]
-"correction.sag_deg_per_kg_cm" = ["how much the leg servos give under load", "deg per kg cm", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
-"correction.leg_dz_mm" = ["each leg longer than commanded (left front, right front, right back, left back)", "mm", "a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02 (docs/model-fit-results.md)"]
-"correction.imu_pitch_deg" = ["what the tilt sensor reads nose-down when he stands level", "deg", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
-"correction.imu_roll_deg" = ["...and rolled (right side up +)", "deg", "fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)"]
+"correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0: what the floor recordings say"]
+"correction.com_dz_mm" = ["centre of mass higher", "mm", "fitted to the get-ups on the floor, 2026-12-01; the standing recordings cannot separate it"]
+"correction.sag_deg_per_kg_cm" = ["how much the leg servos give under load", "deg per kg cm", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.leg_dz_mm" = ["each leg longer than commanded (left front, right front, right back, left back)", "mm", "a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02"]
+"correction.imu_pitch_deg" = ["what the tilt sensor reads nose-down when he stands level", "deg", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.imu_roll_deg" = ["...and rolled (right side up +)", "deg", "fitted by prediction to the floor recordings, 2026-11-22"]
 "correction.servo_lag_d_ms" = ["each servo (joint id 0..15) starts this much later than servo_lag_ms", "ms", "nothing measured per servo yet"]
 "correction.servo_tau_d_ms" = ["...and closes the gap this much slower than servo_tau_ms", "ms", "nothing measured per servo yet"]
-"correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md; the rear-up of boot 20 rules out a much softer left hind, docs/righting-results.md 2026-12-02); the self-calibration's quick lifts measure them (kilo model fit)"]
+"correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "all alike: the floor recordings cannot tell the legs apart (the rear-up of boot 20 rules out a much softer left hind); the self-calibration's quick lifts measure them (kilo model fit)"]
 "correction.sway_pitch_hz" = ["standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", "Hz", "not measured: the self-calibration's quick lifts (kilo model fit)"]
 "correction.sway_pitch_damp" = ["...with this damping ratio (1: no overshoot)", "", "not measured"]
-"correction.sway_roll_hz" = ["...and side to side at this frequency (0: at once)", "Hz", "not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better (docs/model-fit-results.md)"]
+"correction.sway_roll_hz" = ["...and side to side at this frequency (0: at once)", "Hz", "not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better"]
 "correction.sway_roll_damp" = ["...with this damping ratio", "", "not measured"]
 "servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "Kilo's EEPROM, read 2026-10-10"]
 "servo.reseated_rb_shoulder_czp" = ["the right hind shoulder's zero after it was re-seated", "servo deg", "read from the plays since 2026-11-19, not confirmed"]
@@ -1553,7 +1545,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "outline.haunch_z_mm" = ["the underside's rear corners (the haunches), height", "mm", "fitted to the rear-ups of boots 22 and 25 (2026-12-04)"]
 "outline.back_z_mm" = ["the top of the frame at the rear", "mm", "estimate"]
 "outline.pi_rear_x_mm" = ["the Pi's rear edge", "mm", "estimate"]
-"outline.pi_top_z_mm" = ["the top edges he rolls over, height", "mm", "fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md)"]
+"outline.pi_top_z_mm" = ["the top edges he rolls over, height", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
 "outline.top_half_width_mm" = ["...and how far out to each side", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
 "outline.nose_x_mm" = ["the nose, forward", "mm", "estimate"]
 "outline.nose_z_mm" = ["the nose, height", "mm", "estimate"]
@@ -1592,7 +1584,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "views.tricks_rigid" = ["the rear-up's first, rigid fit, before the right hind shoulder was re-seated", "", "the two falls of 2026-11-17"]
 
 # ---------------------------------------------------------------------------
-# Laptop interface: the host channel (docs/fast-boot.md §5, phase P2).
+# Laptop interface: the host channel.
 #
 # The mind (the Circle kernel on the Pi, or kilo-mind-host on the laptop)
 # listens on one TCP port; the laptop's `kilo --host <ip>` (mind/kilo/hostlink.py)
@@ -1600,7 +1592,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # these messages, and they cost its firmware nothing (types, #defines and
 # inline functions it never uses).
 #
-# Security (version 2; kernel/README.md "Who may talk to Kilo: keys"): every
+# Security (version 2): every
 # byte after the handshake is encrypted and authenticated with the Noise
 # protocol host.noise_protocol, pattern KN: the laptop has a static X25519
 # key pair, whose public key must be in the list built into the mind
@@ -1651,7 +1643,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 #        stream  = one-way, never answered (KEEPALIVE, BRIDGE_TX, TELEM, ...);
 #        event   = mind -> client reply (RESULT, STATUS).
 # 0x40..0x4F and 0xC0..0xCF are the image channel: FLASH_* (the body's
-# firmware, P4, §6) and UPDATE_* (the mind's own kernel on its SD card); only
+# firmware) and UPDATE_* (the mind's own kernel on its SD card); only
 # they may use them (gen.py checks).
 #
 # Rules: any number of clients up to host.max_clients; each may read STATUS
@@ -1675,7 +1667,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # then reboots (the Circle kernel: within about 200 ms; kilo-mind-host exits
 # with its own status instead). The client sees OK, then the connection drop.
 #
-# Flash (P4, docs/fast-boot.md §6): the controller sends FLASH_BEGIN (the
+# Flash: the controller sends FLASH_BEGIN (the
 # manifest: build, image_size, crc32, flags), the image in FLASH_DATA chunks in
 # order, then FLASH_COMMIT. The mind checks size and CRC-32 (zlib's) and
 # answers COMMIT with RESULT OK (flashing has started) or IMAGE_BAD; then it
@@ -1703,8 +1695,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # other (FLASHING, UPDATING); while the update writes, POSTURE, PARAM_SET,
 # REBOOT and the bridge get UPDATING.
 #
-# The flight recorder (kernel/mind/record/, kernel/README.md "The flight
-# recorder"): from boot the mind records, in a RAM ring of
+# The flight recorder (kernel/mind/record/): from boot the mind records, in a RAM ring of
 # host.record_block_bytes blocks, every body link frame both ways (TELEMETRY,
 # EVENT, JOINTS in; POSE, goals, commands out; HEARTBEAT only counted, in
 # record_block_header.skipped), every log line (LOG, the status lines
@@ -1735,7 +1726,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # UNKNOWN_TYPE, which a client reports as "not supported by this mind"
 # (WALK_* came after version 2 so).
 #
-# Addressing (decided in P2): on a direct cable nothing serves DHCP. The mind
+# Addressing: on a direct cable nothing serves DHCP. The mind
 # asks DHCP for host.dhcp_timeout_ms; with no lease it takes the fixed
 # link-local address host.fallback_ip/host.fallback_prefix (169.254.75.73,
 # "KI"). The laptop sets its cable interface to link-local
@@ -1781,7 +1772,7 @@ record_block_magic = 826427979 # record_block_header.magic: 0x3152464B, "KFR1" l
 record_write_chunk = 4096      # B: the most the card saver writes in one pass of the main loop
 record_slow_write_ms = 100     # a card write (or sync, close) slower than this: a warning, and saving backs off
 record_card_cap_mb = 64        # MB of recordings the card keeps (the oldest blocks' files go first)
-trick_pace_pct = 50            # the original firmware's tricks (kernel/mind/engine/skill.h) play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (the owner, 2026-12-04: "way too fast"; docs/tricks.md "The pace")
+trick_pace_pct = 50            # the original firmware's tricks (kernel/mind/engine/skill.h) play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
 [enums.host_result_code]       # RESULT.code
 OK = 0
@@ -1856,7 +1847,7 @@ BAD_RESET_CAUSE = 15           # HELLO.reset_cause after the flash is not FLASHE
 CONTROL_LOST = 16              # the controller let go while receiving: the image is dropped
 
 [flags.flash_flags]            # FLASH_BEGIN.flags
-PERSIST = 0                    # after DONE the platform writes body.bin + body.json to SD (kernel/mind/README.md "Flashing")
+PERSIST = 0                    # after DONE the platform writes body.bin + body.json to SD
 
 [enums.update_phase]           # UPDATE_STATUS.phase
 IDLE = 0
@@ -2525,7 +2516,7 @@ id = 0x8A
 dir = "mind_to_client"
 kind = "event"
 reply_to = "GUARD"
-doc = "The distance guard (docs/distance-guard.md): on or off, the zone, what it does, the eye colour, the filtered and the last raw range, the thresholds at the speed now, and its counters since boot."
+doc = "The distance guard: on or off, the zone, what it does, the eye colour, the filtered and the last raw range, the thresholds at the speed now, and its counters since boot."
 fields = [
   { name = "enabled", type = "u8", note = "1 on (the kernel's default), 0 off" },
   { name = "zone", type = "u8", enum = "guard_zone" },
@@ -2549,7 +2540,7 @@ id = 0x5A
 dir = "client_to_mind"
 kind = "command"
 query = true
-doc = "Kilo's sounds (docs/sound.md): ask, play a sound or a family by name, on, off, or set the volume. Answered by SOUND_STATUS (result says what a PLAY did); BAD_ARG for an unknown op or a volume over 100. Any client (kilo sound ... --host). Neither on/off nor the volume survives a reboot."
+doc = "Kilo's sounds: ask, play a sound or a family by name, on, off, or set the volume. Answered by SOUND_STATUS (result says what a PLAY did); BAD_ARG for an unknown op or a volume over 100. Any client (kilo sound ... --host). Neither on/off nor the volume survives a reboot."
 fields = [
   { name = "op", type = "u8", enum = "sound_op" },
   { name = "volume", type = "u8", note = "VOLUME: 0..100; else 0" },
@@ -2572,7 +2563,7 @@ name = "TRICK"
 id = 0x5C
 dir = "client_to_mind"
 kind = "command"
-doc = "One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."
+doc = "One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."
 fields = [
   { name = "name", type = "bytes", min = 1, max = 15, note = "Kilo's name or the original's token (ASCII, no null)" },
 ]

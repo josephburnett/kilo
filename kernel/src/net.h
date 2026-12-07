@@ -1,10 +1,10 @@
 //
-// net.h: the laptop interface's network on Circle (docs/fast-boot.md §5,
-// phase P2): Ethernet bring-up in a background task, and the core's network
+// net.h: the laptop interface's network on Circle:
+// Ethernet bring-up in a background task, and the core's network
 // seams (mind/platform_net.h) served from per-connection rings.
 //
-// The control loop never waits for the network (docs/fast-boot.md §3 rule
-// 1). CKernel starts CKiloNet last, after the body link; it first runs when
+// The control loop never waits for the network.
+// CKernel starts CKiloNet last, after the body link; it first runs when
 // the main loop sleeps (CScheduler::usSleep) and then shares the CPU with it
 // cooperatively. Every call it makes into Circle's TCP/IP stack is
 // non-blocking (see net.cpp), so it hands the CPU back within one pass.
@@ -89,7 +89,7 @@ struct CByteRing
 class CircleConn final : public kilo::Conn
 {
 public:
-	// Ring sizes (kernel/README.md, "The net task"). RX: Circle's Receive()
+	// Ring sizes. RX: Circle's Receive()
 	// hands over one whole TCP segment (up to FRAME_BUFFER_SIZE) and drops
 	// what does not fit the buffer it is given, so the task receives only
 	// when a full segment fits: 2 segments and a margin. The laptop sends
@@ -208,7 +208,7 @@ private:
 // mDNS (KILO_MDNS=1, the default): kilo.local answers with the kernel's
 // address, and the laptop service "kilo" of type _kilo._tcp on
 // KILO_HOST_PORT (TXT build=...) answers service queries, so the laptop
-// finds Kilo with `kilo find` or `--host kilo.local` and the owner needs no
+// finds Kilo with `kilo find` or `--host kilo.local` and nobody needs the router's
 // lease table. What is answered, and to whom, is the core's responder
 // (mind/net/mdns.h, tested on the host); this task owns its UDP socket on
 // port 5353 (bound, in the 224.0.0.251 group, not connected: it hears

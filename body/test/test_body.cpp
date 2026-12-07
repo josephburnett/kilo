@@ -1,6 +1,6 @@
 // The tick logic: arbiter (IDLE postures, crossfade, limits, slew), goal
 // epoch, battery reflex with its LIMP timer, link watchdog stages, warm and
-// cold boot, IMU health (Appendix H "arbiter", "reflex").
+// cold boot, IMU health.
 #include <cstdlib>
 #include "../src/core/body.h"
 #include "../src/core/posture.h"
@@ -197,7 +197,7 @@ int main() {
     CHECK(same);
   }
 
-  // ---- Boot epoch (doc §3c): a goal stamped before a warm reboot is STALE
+  // ---- Boot epoch: a goal stamped before a warm reboot is STALE
   //      after it, consecutive boots never repeat an epoch.
   {
     ResetRecord rec = {0, 0, 0, 0, 0};
@@ -238,7 +238,7 @@ int main() {
     CHECK(body_goal_posture(b, 0, POSTURE_STAND, 0, 0) == GOAL_STALE);
   }
 
-  // ---- epoch bump clears the SET_BALANCE enable (P1 hardware finding B1):
+  // ---- epoch bump clears the SET_BALANCE enable:
   // a dead client that set balance on must not leave later STANDs balancing.
   // The gains survive (they are not a motion goal).
   reset();

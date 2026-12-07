@@ -1,7 +1,6 @@
 """Protocol 2 recordings: reading the frames of recordings made before protocol 3.0.
 
-The recordings on the laptop (~/kilo-logs, the evidence of
-docs/movement-engine-results.md) were made with protocol 2: the mind
+The older recordings on the laptop (~/kilo-logs) were made with protocol 2: the mind
 streamed FEET (type 0x11, 16 B) where it now streams POSE (0x11, 31 B), and
 the body kept a trick store (TRICK_BEGIN .. TRICK_STOP, 0x20..0x24). This
 module is the one place that knows those layouts and numbers, for the

@@ -1,4 +1,4 @@
-// measure: Kilo measures himself (docs/self-measurement.md), the remote's B1.
+// measure: Kilo measures himself, the remote's B1.
 // The script's poses (measure/script.h) streamed to the body as POSE (four feet) at
 // 50 Hz with the body's balance off, so the tilt the IMU reads is the
 // body's own answer to each pose; every frame and a mark per step go into

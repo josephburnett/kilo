@@ -1,5 +1,4 @@
-// ik: planar two-link leg kinematics in fixed point (doc §3d "Planar IK",
-// Appendix B6). P2.
+// ik: planar two-link leg kinematics in fixed point.
 //
 // Leg frame: origin at the shoulder axle, x forward, z DOWN, lengths in q2
 // (0.25 mm: 50 mm = 200). theta1 is the upper link's angle from straight
@@ -23,7 +22,7 @@
 // the knee bend at most 150 deg (cos 150 = -0.866).
 //
 // Integers only (no float on the AVR path); every intermediate fits int32
-// for L1, L2 up to the params' 120 mm (Appendix B6).
+// for L1, L2 up to the params' 120 mm.
 #ifndef KILO_CORE_IK_H
 #define KILO_CORE_IK_H
 #include <stdint.h>
@@ -36,13 +35,12 @@ inline bool leg_left(uint8_t leg) { return leg == LEG_LF || leg == LEG_LB; }
 
 // ---- Joint sign conventions -----------------------------------------------
 // There is no position feedback, so these come from the legacy posture
-// tables, checked on Kilo on 2026-10-11 with the foot-nudge test (STANCE,
+// tables, checked on Kilo with the foot-nudge test (STANCE,
 // then SET_BODY_POSE x-shift +20 mm: the planted feet pushed the body back,
 // i.e. each foot moved FORWARD in the body frame; signs unchanged). What the tables say: in "up" (STAND) the front
 // legs are shoulder +30 / knee +30 and the back legs -30 / -30, i.e. front
 // and back are mirror images (Nybble's front "elbows" point back, its back
-// knees forward, as in a cat; the owner confirmed this on Kilo 2026-10-11:
-// "front knees bend back, back knees bend forward"), and left and right share the same OpenCat
+// knees forward, as in a cat; confirmed on Kilo), and left and right share the same OpenCat
 // angles (joints.h's dir handles the mirrored servos). Taking a positive
 // OpenCat shoulder angle as "foot backward" for every leg, and a positive
 // knee angle as "less bend" for the front legs, puts "up" at t1 = -30 deg,

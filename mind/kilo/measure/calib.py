@@ -1,4 +1,4 @@
-"""The self-calibration's own numbers (docs/self-measurement.md, script 3): what
+"""The self-calibration's own numbers (script 3): what
 the quick lifts, the head's turns and the tail's swings say about Kilo, fitted
 from the recording with errors, and the change to protocol/spec.toml [model]
 they propose (written as a diff, never applied).

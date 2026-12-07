@@ -1,4 +1,4 @@
-"""The movement engine's postures as goals (docs/movement-engine.md, step 3), as the mind makes them
+"""The movement engine's postures as goals, as the mind makes them
 (kernel/mind/engine/rest.h and posture.h, through kernel/host's engine-judge, kilo.engine):
 
 - the engine's rest finder (where the body comes to rest on its feet, knees, haunches, belly or tail)
@@ -78,8 +78,8 @@ def test_rest_finder_is_the_tricks(servos):
 
 
 def test_sitting_and_lying_as_the_recordings_have_them():
-    """TELEMETRY's attitude in SIT and REST, by the engine's model, against Kilo's recordings
-    (docs/movement-engine-results.md, "Step 3"): sitting 26.8 nose up (13 runs, 26.1 to 27.2), level;
+    """TELEMETRY's attitude in SIT and REST, by the engine's model, against Kilo's recordings:
+    sitting 26.8 nose up (13 runs, 26.1 to 27.2), level;
     lying 1.4 nose down, either level or rolled 7.6 to his right."""
     sit = EN.rest(angles("sit"), "reseated")
     assert abs(-sit["telemetry"][0] - 26.8) < 1.5 and abs(sit["telemetry"][1]) < 2.0
@@ -182,7 +182,7 @@ def test_played_on_the_dynamics(moves, tempo):
         if tempo == 1.0:
             # rolls about as much as the body's own change: lying down both end rolled 6 deg onto three
             # feet (REST's left hind knee stops short), the engine's way 1.0 deg past that on the way, the
-            # same elsewhere (docs/movement-engine-results.md, "Step 3")
+            # same elsewhere
             old = _judge(_all_at_once(a, b), a, b, D.NOMINAL)
             assert r["max_roll"] <= old["max_roll"] + 1.5, (a, b, r["max_roll"], old["max_roll"])
 

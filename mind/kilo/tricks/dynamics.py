@@ -14,7 +14,7 @@ kilo.tricks.stance, on a flat floor:
 - the servos: the keyframe player's commands per 20 ms tick (its easing, the
   body's 10 deg per tick safety slew, the pulse clamp for the calibration in
   ``Params.czp``), a dead time and a first-order response (50 + 70 ms, the
-  planner's, fitted to the floor recordings of 2026-11-15), and a
+  planner's, fitted to the floor recordings), and a
   COMPLIANCE: each leg joint gives ``sag`` degrees per kg cm of the load its
   leg's contacts put on it;
 - the moving legs move the centre of mass (the momentum is the whole
@@ -30,15 +30,15 @@ rolling on its disc, a soft floor, a servo running out of torque (stall ~3
 kg cm, an ESTIMATE), backlash.
 
 WHAT IT IS HELD TO (fixtures/rear_up_2026_11_21.json, the second design's
-plays of 2026-11-19..21; ``validate``): every play that reached "gather"
+plays; ``validate``): every play that reached "gather"
 rocked back onto the tail, the nose up passing +5 deg 0.5-0.6 s into the
 0.6 s move and settling at +22.5..+23.1 with the roll -1..-2; at "lift_r"
 (the right hind foot in the air) 3 of 7 plays went over the left-hind /
 right-front diagonal (+12..+14 nose up, roll -9..-12) and 4 did not.
 
-What the plays said about Kilo (the fit of 2026-11-21; since 2026-11-22 the
+What the plays said about Kilo (the fit; the
 model is the one body model, NOMINAL, whose numbers predict the floor
-recordings best, docs/model-fit-results.md):
+recordings best):
 
 - Kilo is compliant: under load each leg servo gives about 4 deg per kg
   cm (3.5..4.5 reproduce the rock's timing; the walks' recordings say the
@@ -57,13 +57,13 @@ recordings best, docs/model-fit-results.md):
 - the IMU reads about +2 deg of roll (left side down) in the trick poses
   that load the hind legs; the sensor's own offset is 0.5: the rest is the
   body sitting lower on the left (the walks suggest the left hind leg gives
-  more, docs/model-fit-results.md; not in the model yet).
+  more; not in the model).
 
 Not separated by the data: com_dx, com_dz and sag trade against each other
 at gather (``bands`` has the ends of that line); com_dy against a left /
 right difference in the legs; the servo lag against sag; the friction.
 
-The numerics (2026-11-21): the joints' compliance moves the contact points;
+The numerics: the joints' compliance moves the contact points;
 that motion is NOT fed into the contact dampers (only the commanded joints'
 motion is). Fed in, the stiff contact dampers and the compliance form a
 loop that rings at the time step on a three-point stance (the loads summed
@@ -106,13 +106,13 @@ FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "rear_up_
 STAND = dict(zip(JOINTS, POSTURES["stand"]))
 SIT = dict(zip(JOINTS, POSTURES["sit"]))
 
-# The right hind shoulder's servo zero after its upper leg was re-seated (docs/rear-up-trick.md
-# section 2: calibration offset +12, the range it may end in +7..+25): it reaches -80 like the left.
+# The right hind shoulder's servo zero after its upper leg was re-seated
+# (calibration offset +12, the range it may end in +7..+25): it reaches -80 like the left.
 assert M.JOINT_IDS["rb_shoulder"] == 10  # BodyModel.czp_reseated's joint
 DESIGN_CZP = BODY.czp_reseated
 # The rigid geometry the tricks are checked on as designed (the right hind shoulder re-seated), and Kilo
-# before the re-seat (the EEPROM dump of 2026-10-10: the right hind shoulder stops at -57) as the rigid
-# model fitted the falls of 2026-11-17 ([model.views.tricks_rigid]).
+# before the re-seat (the EEPROM dump: the right hind shoulder stops at -57) as the rigid
+# model fitted the falls ([model.views.tricks_rigid]).
 DESIGN = T.Geometry3(czp=DESIGN_CZP)
 AS_RECORDED = T.Geometry3.of(BODY.view("tricks_rigid"), czp=T.KILO_CZP)
 
@@ -132,7 +132,7 @@ class Params:
     com_dz: float = BODY.com_dz_mm  # ...up
     sag: float = BODY.sag_deg_per_kg_cm  # deg per kg cm: every leg servo's compliance under load
     mu: float = 0.5              # friction, feet and tail on the floor
-    lag_ms: float = BODY.servo_lag_ms  # servo dead time (the body model's, fitted 2026-11-15: 50)
+    lag_ms: float = BODY.servo_lag_ms  # servo dead time (the body model's: 50)
     tau_ms: float = BODY.servo_tau_ms  # servo first-order time constant (ditto: 70)
     czp: tuple = DESIGN_CZP      # the servo zeros: the pulse clamp (stance.KILO_CZP: before the re-seat)
     tail_len: float = BODY.tail.len_mm
@@ -178,7 +178,7 @@ class Params:
 
 
 # The one body model (protocol/spec.toml [model], with its corrections): what every trick is designed
-# and checked on (docs/model-fit-results.md: the numbers that predict the recordings best).
+# and checked on (the numbers that predict the recordings best).
 NOMINAL = Params()
 
 

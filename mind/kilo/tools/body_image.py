@@ -1,4 +1,4 @@
-"""The body image the C++ mind flashes (docs/fast-boot.md §6, phase P4).
+"""The body image the C++ mind flashes.
 
 Two files, next to each other in the build directory and on the SD card:
 

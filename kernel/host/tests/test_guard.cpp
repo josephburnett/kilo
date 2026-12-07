@@ -133,7 +133,7 @@ void test_zones() {
 
 // The quick stop's way in the real planner (its support feet's travel from halt() to done()),
 // against the guard's v^2 / 2a; at several moments of the cycle (the worst counts), and the
-// planned stop's for comparison (docs/walking-and-balance.md §14).
+// planned stop's for comparison.
 void test_stop_way_against_the_planner() {
   for (const char* g : {"walk", "trot", "crawl"}) {
     const engine::Gait* pat = engine::find_gait(g);
@@ -286,7 +286,7 @@ struct WallRig : MindRig {
 struct Approach {
   double gap, v, blue;
   bool held, sitting;
-  bool early;  // a sitting move of the alive layer began while he was not sitting (boot 26: during the back-off)
+  bool early;  // a sitting move of the alive layer began while he was not sitting (during the back-off)
 };
 
 struct Run {
@@ -508,7 +508,7 @@ void test_steering_while_the_guard_acts() {
 }
 
 // Light sleep (power/sleep.h): after A7 Kilo lies in REST, then LIMP, the head down, and the sensor
-// reads the floor at 55-63 mm (the recordings of 2026-11-17), with the odd dropout and outlier. The
+// reads the floor at 55-63 mm (the recordings), with the odd dropout and outlier. The
 // guard must not act, wake him or count refusals, and the eyes must not flap between colours.
 void test_light_sleep_floor() {
   MindConfig c = WallRig::remote_cfg();
@@ -631,7 +631,7 @@ void test_eyes() {
   }
 }
 
-// ---- a hand in his face, in every state (2026-11-19: "he should always react") -------------
+// ---- a hand in his face, in every state ("he should always react") -------------
 
 // Run until pred (or ms pass); the time it took, or -1.
 template <typename P>
@@ -809,11 +809,11 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
   }
 }
 
-// ---- not walking forward: the closer thresholds (2026-11-21: "maybe the threshold can be lowered
+// ---- not walking forward: the closer thresholds ("maybe the threshold can be lowered
 // when he's not moving forward"), and the moves between them and the walking ones -------------
 
 void test_still_thresholds() {
-  {  // standing (B6) with something at 190 mm (the owner's floor): nothing; at 110: looks at it and sits
+  {  // standing (B6) with something at 190 mm: nothing; at 110: looks at it and sits
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
     r.key(B6);
@@ -918,7 +918,7 @@ void test_still_thresholds() {
 
 // ---- the battery at rest, and the eyes' orange --------------------------------------------
 
-// The owner's wall of 2026-11-19: the legs' load sags the reading below the 5 % mark (7000 mV) while
+// At a wall: the legs' load sags the reading below the 5 % mark (7000 mV) while
 // he walks and for a moment after; at rest the pack holds 7450 mV. The guard stops him and starts the
 // sitting runner: it must sit, not take the low-battery REST, and the eyes stay the zone's.
 void test_sag_does_not_send_the_runner_to_rest() {
@@ -1100,8 +1100,8 @@ void test_alive_moves() {
   for (int k = 3; k < (int)KILO_JOINT_COUNT; k++) CHECKF(ang[k] == stand.a[k], "joint %d: %.0f", k, ang[k]);
   // every standing move the layer can draw: no foot moves (each foot's place on the floor within a millimetre
   // of STAND's, every foot on the floor), the centre of mass kStandMarginMm inside the feet, no servo past a
-  // light move's load, the head within the look's range; and (boot 27, the owner: "his head and tail remain
-  // still ... Body just a little") every move carries the head and the tail, most of them move the head or
+  // light move's load, the head within the look's range; and
+  // every move carries the head and the tail, most of them move the head or
   // the tail clearly, and the body's poses are small
   double worst_feet = 0, worst_lift = 0, worst_margin = 1e9, worst_load = 0, most_roll = 0, most_dh = 0;
   int looks = 0, lively = 0, n_moves = 0;
@@ -1173,7 +1173,7 @@ void test_alive_moves() {
   }
 }
 
-// Boot 26 (160.1 s): the guard's quick stop latched SIT for the runner's sitting variant and its back-off
+// The guard's quick stop latched SIT for the runner's sitting variant and its back-off
 // started a walk back; the body was still standing (IDLE between the two), and the layer played a sitting
 // move from there: 28 degrees off the model. A small move waits for the state estimate to have him in the
 // posture (or for its own move before to have ended there).
@@ -1211,7 +1211,7 @@ void test_alive_waits_for_the_posture() {
   CHECK(r.a.moves() == 1 && r.player.busy() && r.player.trick() == &r.a.sit_trick());
 }
 
-// Standing idle (behaviour/alive.h, the Standing mode; the owner, 2026-12-05): after B6 he stands, and once
+// Standing idle (behaviour/alive.h, the Standing mode): after B6 he stands, and once
 // nothing has been asked of him for a few seconds the small standing moves begin by themselves, each an
 // engine move (alive_stand, the player's, predicted and watched), none while frozen, in the calibration
 // posture, lying, or while the guard acts; a walk key stops the one playing at once and walks; the state
@@ -1232,7 +1232,7 @@ void test_alive_standing_idle() {
              r.log.has("alive: standing (idle)") && !r.mind.behaviour_active(),
          "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
   CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
-  // the mix (boot 27, the owner: "his head and tail remain still ... Body just a little"): over a few minutes
+  // the mix: over a few minutes
   // mostly the head's and the tail's moves, the body's rare; none the model says tips him reached the player
   for (int i = 0; i < 240000 / 4; i++) r.pass();
   {
@@ -1544,7 +1544,7 @@ void test_alive_tricks_through_the_mind() {
       if (r.log.lines[i].rfind("behaviour: posture ", 0) == 0) return true;
     return false;
   };
-  for (int i = 0; i < 15000 / 4; i++) {  // (a trick at the tricks' pace takes up to about 10 s, docs/tricks.md)
+  for (int i = 0; i < 15000 / 4; i++) {  // (a trick at the tricks' pace takes up to about 10 s)
     r.pass();
     if (!r.mind.alive().trick_playing() && (r.posture_goal() == KILO_POSTURE_STAND || tree_moved())) break;
   }

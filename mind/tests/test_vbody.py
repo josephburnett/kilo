@@ -1,5 +1,5 @@
 """Link + client against the virtual body (real codec and messages over a
-loopback), and the virtual body's P0 dispatch contract driven synchronously.
+loopback), and the virtual body's dispatch contract driven synchronously.
 
 ``rig(stepped=True)``: the link and the virtual body share one StepClock;
 ``link.clock.step(dt)`` returns once the link's writer has run at the new
@@ -261,7 +261,7 @@ def test_reboot_detected(rig):
 
 
 def test_reboot_starts_a_new_epoch():
-    """Boot epoch (docs §3c): each reboot starts at the last epoch + 1,
+    """Boot epoch: each reboot starts at the last epoch + 1,
     skipping 0, HELLO reports it, and a goal from before the reboot is STALE."""
     from kilo.vbody.sim import boot_epoch
 
@@ -299,7 +299,7 @@ def test_pty_round_trip():
         os.close(slave)
 
 
-# ---- the P0 dispatch contract, synchronously ---------------------------------------------
+# ---- the dispatch contract, synchronously ------------------------------------------------
 
 class Sync:
     """A VirtualBody without a transport or thread, driven by process()."""
@@ -370,7 +370,7 @@ def test_contract_d_goals():
     assert s.send("SET_POSTURE", epoch=0, posture=P.Posture.STAND) == []
     assert s.vb.posture == "STAND"
     assert events(s.send("SET_POSTURE", epoch=0, posture=7)) == [refused(M.SET_POSTURE, R.BAD_ARG)]
-    assert s.send("SET_POSTURE", epoch=0, posture=P.Posture.STANCE) == []  # P2: the IK standing posture
+    assert s.send("SET_POSTURE", epoch=0, posture=P.Posture.STANCE) == []  # the IK standing posture
     assert s.vb.posture == "STANCE"
     s.now += 1.1
     assert events(s.send("SET_POSTURE", epoch=9, posture=P.Posture.SIT)) == [refused(M.SET_POSTURE, R.STALE)]
@@ -378,7 +378,7 @@ def test_contract_d_goals():
     assert s.send("SET_POSTURE", epoch=9, posture=P.Posture.SIT) == []
     assert s.send("SET_POSTURE", epoch=9, posture=P.Posture.REST) == []  # REST is never stale
     assert s.vb.posture == "REST"
-    cls = P.MESSAGES[M.SET_EYES]  # the eyes (2026-11-17): kept, never refused
+    cls = P.MESSAGES[M.SET_EYES]  # the eyes: kept, never refused
     assert events(s.raw(cls.ID, cls(led_mask=0x3F, g=0x30).pack())) == []
     assert s.vb.eyes == (0x3F, 0, 0x30, 0)
     # SET_BODY_POSE is accepted; POSE (a stream: never acked) is refused STALE for another epoch
@@ -386,7 +386,7 @@ def test_contract_d_goals():
     assert events(s.raw(M.POSE, P.Pose(epoch=9, tick=s.vb.tick + 2, leg=[0, 304] * 4).pack())) == [
         refused(M.POSE, R.STALE)]
     assert s.send("BEEP", notes=[P.Note(note=12, dur_10ms=10)]) == []
-    # SET_BALANCE (P1): accepted silently, BAD_ARG out of range, never stale.
+    # SET_BALANCE: accepted silently, BAD_ARG out of range, never stale.
     assert s.send("SET_BALANCE", enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15) == []
     assert s.vb.balance["enable"] == 1
     assert events(s.send("SET_BALANCE", enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=31)) == [
@@ -403,7 +403,7 @@ def test_contract_d_goals():
 
 
 def test_contract_d_head():
-    """SET_HEAD (P1, docs §3c layer 1) in the body's order: BAD_ARG, release
+    """SET_HEAD in the body's order: BAD_ARG, release
     never stale, STALE, FALLEN, LOW_BATT; the hold lapses after HEAD_HOLD_MS
     and on an epoch bump; TELEMETRY HEAD_HELD and the PI_HOLD head owner."""
     s = Sync()
@@ -520,7 +520,7 @@ def test_contract_g_watchdog_stages_and_params():
     assert s.vb.wd_stage == 2 and s.vb.posture == "REST"
     s.vb._tick(t0 + 12.49)  # the 1 s REST move counts before the 10 s LIMP timer
     assert s.vb.wd_stage == 2 and s.vb.posture == "REST"
-    s.vb._tick(t0 + 12.5)  # 12.5 s, as measured on Kilo (P1, 2026-10-11)
+    s.vb._tick(t0 + 12.5)  # 12.5 s, as measured on Kilo
     assert s.vb.wd_stage == 3 and s.vb.posture == "LIMP"
     # already limp stays limp; WD_STOP_MS is live
     s2 = Sync()

@@ -320,7 +320,7 @@ KILO_NOINLINE static int16_t half_sin_q2(int16_t len_mm, int16_t a) {
 void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT]) {
   bool play = s.state != ST_OFF;
   const PoseKey& c = s.cur;
-  // Pose terms (doc §3d): the raised end or side gets the longer legs.
+  // Pose terms: the raised end or side gets the longer legs.
   // STANCE: pose and correction together on all four legs. A stream's
   // feet: the pose on all four, the correction on each leg by its share.
   int16_t pitch = s.pose[0], roll = s.pose[1];

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Kilo's SD card from WSL when it is NOT mounted in Linux (no sudo password at
 # hand, or the /mnt/e mount went stale): the same thing as `kilo card`, with
-# Windows doing the copying. docs/laptop-setup.md, "Windows and macOS".
+# Windows doing the copying.
 #
 #   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_REAR_UP=1)
 #   tools/card-via-windows.sh status                   what the Pi left on the card
@@ -16,9 +16,9 @@
 # kernel7.bad left from earlier is removed), then body.bin and body.json;
 # body-result.txt is removed, as `kilo card` does.
 #
-# `write` builds the Pi kernel from an empty build folder: on 2026-11-21 an
-# incremental build put a kernel on the card whose pieces disagreed about a
-# header (docs/laptop-setup.md, "If the new kernel misbehaves").
+# `write` builds the Pi kernel from an empty build folder: an
+# incremental build can produce a kernel whose objects disagree about a
+# header.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"

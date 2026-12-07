@@ -1,4 +1,4 @@
-// fx vs libm (Appendix H "fx").
+// fx vs libm.
 #include <cmath>
 #include <cstdlib>
 #include "../src/core/fx.h"
@@ -22,8 +22,7 @@ static void atan_case(int32_t y, int32_t x) {
   if (e > max_atan_err) max_atan_err = e;
   // The output is a16, so half an LSB (1/32 = 0.031 deg) is the floor.
   // Ratio rounding (~0.002), table rounding (0.002) and interpolation
-  // (0.001) add the rest. (Appendix H asks for 0.02 deg, which an a16
-  // result cannot meet.)
+  // (0.001) add the rest. (An a16 result cannot meet 0.02 deg.)
   CHECKF(e <= 0.04, "atan2(%d, %d) = %.4f, libm %.4f", y, x, got, ref);
 }
 

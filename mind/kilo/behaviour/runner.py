@@ -1,4 +1,4 @@
-"""The behaviour runner: a 10 Hz asyncio ticker (docs/architecture.md §5).
+"""The behaviour runner: a 10 Hz asyncio ticker.
 
 Each tick:
 

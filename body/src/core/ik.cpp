@@ -14,8 +14,8 @@ KILO_NOINLINE bool ik_leg(uint8_t leg, int16_t x_q2, int16_t z_q2, int16_t* shou
   int32_t l1l2 = l1 * l2;
   int32_t sq = l1 * l1 + l2 * l2;
   // Workspace (spec [model]): d <= 0.95 (L1 + L2) (243/256 = 0.949; the knee keeps >= ~36
-  // deg of bend for L1 = L2, so the c/s error amplification stays small:
-  // Appendix B6), and d^2 >= L1^2 + L2^2 - 2 L1 L2 cos 30 deg (bend <= 150
+  // deg of bend for L1 = L2, so the c/s error amplification stays small),
+  // and d^2 >= L1^2 + L2^2 - 2 L1 L2 cos 30 deg (bend <= 150
   // deg; 7094/4096 = 1.732 = 2 cos 30). With L <= 480 q2 these are < 2^20.
   int32_t dmax = ((l1 + l2) * KILO_MODEL_REACH_256) >> 8;
   int32_t d2max = dmax * dmax;
@@ -39,7 +39,7 @@ KILO_NOINLINE bool ik_leg(uint8_t leg, int16_t x_q2, int16_t z_q2, int16_t* shou
   int32_t s = fx_isqrt32((uint32_t)((int32_t)4096 * 4096 - c * c));  // Q12, >= 0
   int8_t sigma = ik_sigma(leg);
   // t2 = sigma atan2(s, c); t1 = atan2(x, z) - sigma atan2(L2 s, L1 + L2 c).
-  // (atan2 normalises both arguments by a shared shift: Appendix B6.)
+  // (atan2 normalises both arguments by a shared shift.)
   int16_t t2 = fx_atan2(s, c);
   int16_t t1 = (int16_t)(fx_atan2(x_q2, z_q2) - fx_atan2(l2 * s, l1 * 4096 + l2 * c) * sigma);
   t2 = (int16_t)(t2 * sigma);

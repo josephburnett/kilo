@@ -1,13 +1,13 @@
 //
 // plannerbench.h: the walking engine's cost on the Pi 2 B, measured at boot
-// with no body involved (docs/fast-boot.md §7: "check the 20 ms budget early
-// in P3"). A Solver of its own (engine/solve.h), not the walker's: nothing is sent to the
+// with no body involved (a check of the 20 ms budget).
+// A Solver of its own (engine/solve.h), not the walker's: nothing is sent to the
 // body. One solver call per main-loop pass, so the loop keeps its 1 ms
 // cadence; one log line per gait. The host's counterpart is
 // `make -C kernel/host bench` (kernel/host/tests/bench_engine.cpp).
 //
-// Then the host channel's Noise handshake (kernel/README.md "Who may talk to
-// Kilo: keys") between two fixed test keys, one X25519 per pass as the host
+// Then the host channel's Noise handshake
+// between two fixed test keys, one X25519 per pass as the host
 // server does it, and the cost of sealing and opening a full record; one line:
 //   noise bench: X25519 keygen N us, ee N us, se N us (the mind's three passes); ...
 // The host's counterpart: kernel/host/tests/bench_noise.cpp.

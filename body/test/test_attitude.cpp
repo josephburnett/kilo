@@ -122,7 +122,7 @@ int main() {
   CHECK(attitude_from_packet(pkt, a));
   CHECKF(std::abs(a.rate_roll - 320) <= 1 && std::abs(a.rate_pitch - 320) <= 1 && std::abs(a.rate_yaw - 160) <= 1,
          "rates %d %d %d", a.rate_roll, a.rate_pitch, a.rate_yaw);
-  // ---- P1 A/B vs the legacy ypr (doc §7: within 1 deg static). Random
+  // ---- A/B vs the legacy ypr (within 1 deg static). Random
   // orientations with legacy |pitch|, |roll| <= 60 deg (any yaw), float32
   // legacy maths against the integer firmware.
   {

@@ -1,4 +1,4 @@
-// player: what Kilo says and when (docs/sound.md). The main loop's side of
+// player: what Kilo says and when. The main loop's side of
 // the sounds: play requests by name, the queue, the families, the gap,
 // the volume, on and off, light sleep, the counters; the output is behind
 // render.h's SoundOutput (the Pi's PWM device, kilo-mind-host's and the

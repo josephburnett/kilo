@@ -423,7 +423,7 @@ void test_the_pop() {
   h.best_a16[1] = 120 * 16;
   PopGoal g3 = pop_plan(true, false, -177 * 16, h, reach);
   CHECK(g3.left && g3.windup == 0);
-  // what the model says of it, from where he lies (boot 20: on his back, roll +176.8): the wind-up on his back
+  // what the model says of it, from where he lies (on his back, roll +176.8): the wind-up on his back
   // (TELEMETRY pitch about +-180, reflected; roll about 180), the throw's mark on his right side (85 from
   // upright), the catch standing as STAND's model attitude; the watch on the wind-up only, its band; the load
   CHECK(p.build(m, PopGoal(), (real)-179.4, (real)176.8));
@@ -438,7 +438,7 @@ void test_the_pop() {
         pt.track_band_a16 == kPopWatchBandDeg * 16 && pt.track_a16[0] == -(int)std::lround(p.pitch(0) * 16));
   CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < m.hold_kgcm && pt.load->over_s == 0,
          "load %.2f over %.2f", (double)pt.load->kgcm, (double)pt.load->over_s);
-  // from a side the model has the wind-up roll him onto his back, as rc's first pose did 3 of 3 (boot 8)
+  // from a side the model has the wind-up roll him onto his back, as rc's first pose did 3 of 3
   CHECK(p.build(m, PopGoal(), (real)178.6, (real)-115.8) && std::abs(p.roll(0)) > 170);
   // over his left: as built over his right in a mirrored world (the player mirrors the roll back)
   g.left = true;
@@ -576,7 +576,7 @@ void test_the_turn_in_place_is_held() {
 }
 
 // The heading hold's trim bends the strides; walking straight the feet still push at the speed asked
-// (boot 20: with the walk's -0.23 the longer side was cut at the gait's longest stride, and the walk
+// (with the walk's -0.23 the longer side was cut at the gait's longest stride, and the walk
 // pushed 60 mm/s at its 72.5 setting, the crawl 0.70-0.73 of its own). The walk at 58 looks as before:
 // the same swing, its cycle within half a tick.
 void test_the_trim_keeps_the_speed() {
@@ -651,7 +651,7 @@ void test_the_odometry() {
 }  // namespace
 
 // The servo loads (engine/rest.h leg_load, worst_load, Along's load): standing and sitting the leg servos
-// carry well under what they hold; the old rear-up's poses on the folded hind legs (boot 21: the hind feet
+// carry well under what they hold; the old rear-up's poses on the folded hind legs (the hind feet
 // 80 to 90 mm in front of the hips) load the hind shoulders past it; a pose whose feet are off the floor
 // carries nothing; a move's Along keeps its most and the share of it past hold_kgcm.
 void test_the_servo_loads() {
@@ -692,8 +692,8 @@ void test_the_servo_loads() {
   }
 }
 
-// The rear-up (engine/rear.h) from the model (2026-12-06): the crouch with the hind feet under the knees (the
-// owner after boot 25), the tail put down centred under him with the four feet still carrying, the quick
+// The rear-up (engine/rear.h) from the model: the crouch with the hind feet under the knees,
+// the tail put down centred under him with the four feet still carrying, the quick
 // gather over the hind feet and the tail tip, the stand on them alone (held), the stretch and the bats, and
 // down the way it went up, ending standing; never nearer than kEdgeMm to the edge of what carries him, no
 // topple over kDropMaxMm, the servos past what they hold at most hold_over_s in all; made a slice at a time,
@@ -713,7 +713,7 @@ void test_the_rear_up() {
   CHECKF(st.paw_mm > 200 && st.reach_mm > st.paw_mm, "%.0f %.0f", (double)st.paw_mm, (double)st.reach_mm);
   CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,
          "%.2f %.2f %.4f %.0f g", (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g);
-  // the crouch: the hind feet under the knees (boot 25's were 50 mm behind them), on all four feet
+  // the crouch: the hind feet under the knees, on all four feet
   CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kRearShankMm, "%.1f", (double)whole.crouch_shank_mm());
   CHECK(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm);
   // the gather within 5 deg of the settle (the front feet stay down), kRearSideMm inside the hind feet and the tail tip once the paws lift
@@ -812,7 +812,7 @@ void test_the_rear_up() {
   }
 }
 
-// The remote's five levels of the walk and the crawl, each way (remote/remote.h, 2026-12-02): every
+// The remote's five levels of the walk and the crawl, each way (remote/remote.h): every
 // level's feet push measurably faster than the one below (8 % at least, the weight's waits counted:
 // the floor takes the same share of each, [model.travel]), with the heading trim Kilo walks straight
 // with (-0.23, boot 20; the crawl learned the same); and nothing clips once the walk is under way: no

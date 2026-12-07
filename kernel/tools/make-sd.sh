@@ -7,8 +7,8 @@
 #   --kernel   the mind kernel, build/kernel7.img: the production card
 #   --body DIR also copy the body image DIR/body.bin and DIR/body.json (what
 #              `kilo flash` builds, ~/.cache/kilo-build by default): the mind
-#              kernel flashes it at boot if the body runs another build
-#              (kernel/README.md "Flashing the body"). Both files or neither.
+#              kernel flashes it at boot if the body runs another build.
+#              Both files or neither.
 #
 # Never partitions or formats anything. Refuses unless <mountpoint> is the root
 # of a mounted vfat filesystem that is empty or holds only Pi boot files. A
@@ -67,7 +67,7 @@ while IFS= read -r name; do
 	case $name in
 	bootcode.bin|start*.elf|fixup*.dat|config.txt|kernel*.img|armstub*.bin|*.dtb) ;;
 	LICENCE.broadcom|COPYING.linux) ;;
-	body.bin|body.json) ;;  # the body image, `kilo flash --sd` (kernel/mind/README.md "Flashing")
+	body.bin|body.json) ;;  # the body image, `kilo flash --sd`
 	kernel7.old|kernel7.bad|kernel7.new) ;;  # left from earlier updates and recovery advice, an unfinished write
 	"System Volume Information"|.Trashes|.fseventsd|.Spotlight-V100) ;;
 	*) bad="$bad '$name'" ;;

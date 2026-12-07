@@ -1,5 +1,4 @@
-"""The flight recorder over --host (kilo.logs.flight; kernel/README.md "The
-flight recorder"): runs, time ranges, the card saver, the SD bench, metrics.
+"""The flight recorder over --host (kilo.logs.flight): runs, time ranges, the card saver, the SD bench, metrics.
 
     kilo runs --host IP [--json]                    this boot's and earlier boots' walks and tricks
     kilo runs --host IP --fetch [N|all|last] [--out DIR]   download them (DIR/run-....krec) and analyse each

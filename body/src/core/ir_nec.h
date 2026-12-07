@@ -3,7 +3,7 @@
 // The IR receiver's output idles high and goes low during a mark, so every
 // NEC symbol starts with a falling edge and the decoder only needs the times
 // of the falling edges (hal/ir.cpp stamps them in the pin-change ISR and
-// calls ir_nec_edge there; doc §3a). Intervals between falling edges:
+// calls ir_nec_edge there). Intervals between falling edges:
 //
 //   leader  9 + 4.5   = 13.5  ms   window 12..15    ms
 //   bit 0   0.56+0.56 =  1.125 ms  window  0.8..1.5 ms

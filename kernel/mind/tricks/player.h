@@ -1,6 +1,6 @@
 // player: plays any move the engine made (a posture move, a trick, a get-up) through the body's
-// POSE stream, as a cooperative state machine (docs/movement-engine.md,
-// step 1: the body no longer stores or plays tricks; the mind sends each
+// POSE stream, as a cooperative state machine (the body
+// stores and plays no tricks; the mind sends each
 // keyframe as a pose for the body to reach by its tick, and the body moves
 // there by itself, in a straight line or along a cosine as the frame says,
 // correcting its balance where the frame asks for it).
@@ -41,7 +41,7 @@
 //    last one's tick: Failed.
 // cancel() stops a play not yet done.
 //
-// The error stream adapts the move (docs/movement-engine.md, "The mind uses the error stream"): while a move
+// The error stream adapts the move: while a move
 // the general watch follows plays (not a get-up, not the rear-up with its own band), a reading more than
 // kAdaptStartPct of the band off the model's path, kAdaptOver readings in a row (0.2 s), HOLDS it: no further key
 // goes out (the body finishes the keys it has, at most the look-ahead, and holds that pose), the watch's clock
@@ -50,7 +50,7 @@
 // watch still stops it (OFF BALANCE). Each hold is a log line ("ADAPT"), result().adapted counts them, the
 // flight recorder's watch mark and the session's tricks line carry the count.
 //
-// Every move is watched (docs/movement-engine.md, "Every move is watched"). Before step 2 the player has
+// Every move is watched. Before step 2 the player has
 // the one predictor (engine/predict.h) work out, a slice per pass, what the body model says the trick
 // does to his attitude, from the posture he is in (the latched SET_POSTURE goal's), mirrored as it plays
 // (kept for the last kCacheSize tricks). Then:

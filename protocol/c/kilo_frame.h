@@ -1,4 +1,4 @@
-/* Kilo link frames (docs/architecture.md §4). C99, no allocation, no floats.
+/* Kilo link frames. C99, no allocation, no floats.
  *
  *   decoded: type u8 | seq u8 | payload (0..60) | crc16 u16 LE   (4..64 B)
  *   wire:    COBS(decoded) | 0x00                                (<= 66 B)
@@ -51,7 +51,7 @@ uint8_t kilo_frame_encode(uint8_t type, uint8_t seq, const uint8_t *payload,
  * Returns a kilo_frame_status (never OVERFLOW or NONE). */
 uint8_t kilo_frame_decode(uint8_t *buf, uint8_t n, kilo_frame_t *out);
 
-/* Byte-at-a-time receiver following §4's receiver rules. */
+/* Byte-at-a-time receiver. */
 typedef struct kilo_rx {
     uint8_t buf[KILO_MAX_ENCODED];
     uint8_t n;

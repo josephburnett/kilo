@@ -1,5 +1,5 @@
 """Kilo's Python package: the laptop's kilo command, the reference implementations
-the C++ mind is tested against, the virtual bodies and the log tools (mind/README.md)."""
+the C++ mind is tested against, the virtual bodies and the log tools."""
 
 __version__ = "0.0.1"
 

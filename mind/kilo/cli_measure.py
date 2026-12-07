@@ -1,4 +1,4 @@
-"""``kilo measure``: Kilo's self-measurement (docs/self-measurement.md; the
+"""``kilo measure``: Kilo's self-measurement (the
 routine is the remote's C5 pressed twice, kernel/mind/measure/).
 
     kilo measure plan                         the experiments, their signals against the IMU, the time

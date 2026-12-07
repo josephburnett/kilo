@@ -1,5 +1,5 @@
 // battery: filtered pack voltage and the WARN / LOW / CRITICAL levels with
-// hysteresis (doc §3g). Pure logic: one call per 10 Hz ADC sample.
+// hysteresis. Pure logic: one call per 10 Hz ADC sample.
 //
 // Why filter: servos pull amps when they move, and the pack sags by several
 // hundred mV for a moment. Thresholds on raw samples would trip on every

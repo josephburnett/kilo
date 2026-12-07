@@ -34,7 +34,7 @@ uint32_t key_ticks(const Trick& t, uint8_t speed, std::vector<TrickKey>* out = n
 }
 
 void test_engine_tricks_keep_their_time() {
-  // every move is the engine's (no recorded library since 2026-12-02): the keys of a few, made from SIT and
+  // every move is the engine's (no recorded library): the keys of a few, made from SIT and
   // STAND, end where the model's duration says, at any speed
   for (const char* name : {"sniff", "check_around", "hi", "scratch"})
     for (uint8_t at : {KILO_POSTURE_SIT, KILO_POSTURE_STAND}) {
@@ -342,8 +342,8 @@ void test_the_body_never_gets_there() {
   CHECK(s.player.result().state == PlayState::Failed && !s.player.busy() && s.keys().empty());
 }
 
-// The random mode's pee as the library played it until 2026-12-02 (kilo.tricks.alive_set from the original
-// Nybble's `pee`: alive_pee_sit, crc 3d86), which tipped him over at every play (boots 17, 20 and 21).
+// The random mode's pee as a recorded library once played it (kilo.tricks.alive_set from the original
+// Nybble's `pee`: alive_pee_sit, crc 3d86), which tipped him over at every play.
 const Keyframe kOldPee[] = {
     {25, 0, 1, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
     {29, 0, 1, {30, 20, 0, 40, 40, 85, -45, 10, 60, 15, -45}},
@@ -418,7 +418,7 @@ void test_every_move_is_watched() {
     CHECK(balance_on_four);
     CHECK(r.log.has("trick pee_sit: DONE after") && r.log.has("off the model at most"));
   }
-  {  // the same pee on a body that goes over to its right as the leg lifts (as the old pee did on boot 21):
+  {  // the same pee on a body that goes over to its right as the leg lifts (as the old pee did):
      // OFF BALANCE, stopped, back to SIT
     static engine::Pee pee;
     engine::PeeGoal g;
@@ -478,7 +478,7 @@ void test_the_error_stream_adapts_the_move() {
     CHECK(r.log.has(longer ? "ADAPT: not settled after 1000 ms" : "ADAPT: settled after"));
     CHECK(longer || r.log.has("; adapted 1 time ("));
     // the whole move: its own length and the hold, later than it would have ended (by less than the hold when
-    // the hold falls in a long move whose next key was not due yet: the tricks' pace, docs/tricks.md)
+    // the hold falls in a long move whose next key was not due yet: the tricks' pace)
     CHECKF(res.elapsed_ms > total * 20 + 100, "elapsed %u ms, the move %u ms", (unsigned)res.elapsed_ms,
            (unsigned)(total * 20));
     (void)pushed_at;
@@ -630,7 +630,7 @@ void test_pop_watch() {
   {
     Rig r;
     r.body.pitch = a16(178.6);
-    r.body.roll = a16(-115.8);  // on his right side (boot 8), and stays there
+    r.body.roll = a16(-115.8);  // on his right side, and stays there
     CHECK(r.player.start(t, false) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     const char* g = r.player.result().guard;

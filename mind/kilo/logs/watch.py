@@ -1,10 +1,8 @@
 """Every trick a flight recording holds, against the one body model's attitude (the mind's watch, on the
 laptop), so that the analysis of a boot cannot miss a move that went over again.
 
-Why (boot 21, 2026-12-01): the random mode's recorded pee played twice; both times he rolled to -23 deg
-(the right side down) and hung there 3 s, while the model's rest had him at +6..+15; the log said DONE,
-the session summary had no trick in it (the recorder made no run of the random mode's tricks) and
-nothing compared the body with the model. The same happened on boots 17 and 20.
+Why: a trick can end DONE in the log while he hung 23 deg over to one side and the model had him leaning
+the other way. Only a comparison of every play with the model shows it.
 
 What it does, per trick play (the mind's "trick NAME: playing ..." and end lines, the POSE keys sent
 between them, every TELEMETRY):
@@ -16,7 +14,7 @@ between them, every TELEMETRY):
 2. between two keys the prediction moves along the key's ease, kLagTicks (120 ms) late, as the mind's
    watch has it (tricks/model.h GuardWatch), through the move's knot where the model's path bends
    (engine/predict.h: the mind's "model knot=" MARK, or for a recording without it the predictor asked
-   again for the knots alone; boot 23: lying down, the roll comes only once the left front knee is at the
+   again for the knots alone; lying down, the roll comes only once the left front knee is at the
    end of its travel, five sixths of the way through the move);
 3. OFF BALANCE: WATCH_OVER readings in a row with roll or nose up more than BAND_DEG (plus the
    prediction's widening for that key) off the model. The worst difference, and the model's verdict

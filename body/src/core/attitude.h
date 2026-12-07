@@ -1,4 +1,4 @@
-// attitude: DMP packet -> pitch, roll and body rates, in integers (doc §3f).
+// attitude: DMP packet -> pitch, roll and body rates, in integers.
 //
 // The DMP (the MPU6050's on-chip motion processor) fuses gyro and
 // accelerometer into an orientation quaternion. We only need which way is
@@ -6,7 +6,7 @@
 //   g = (2(qx qz - qw qy), 2(qw qx + qy qz), qw^2 - qx^2 - qy^2 + qz^2)
 //   pitch = atan2(gx, sqrt(gy^2 + gz^2)),  roll = atan2(gy, gz)
 // plus the legacy "pitch reflection" when the body is upside down (gz < 0),
-// kept so tricks, the fall classifier and the P1 A/B test against the old
+// kept so tricks, the fall classifier and the A/B test against the original
 // firmware all see the same numbers.
 #ifndef KILO_CORE_ATTITUDE_H
 #define KILO_CORE_ATTITUDE_H

@@ -1,11 +1,11 @@
-"""The first behaviours (P3), written against a duck-typed body interface.
+"""The first behaviours, written against a duck-typed body interface.
 
 The body interface (``ctx.body``) the behaviours call:
 
 - ``posture(name, balance=None)``: latch a posture goal (rest, sit, stand,
   balance); BodyClient has it.
 - ``set_balance(enable)``: BodyClient has it.
-- ``look(pan_deg, tilt_deg)``: head target. Not in the body yet (P2).
+- ``look(pan_deg, tilt_deg)``: head target. Not in the body yet.
 - ``play(trick, mirror=False)``: returns an awaitable that resolves when
   the trick ends (SUCCESS if it ended DONE, else FAILURE). The C++ mind
   plays it as a stream of POSE keys; BodyClient has no play.
@@ -114,8 +114,8 @@ def idle(cfg: dict[str, Any]) -> Behaviour:
 
 def explore(cfg: dict[str, Any]) -> Behaviour:
     b = cfg["behaviours"]["explore"]
-    # Stand and look around. No behaviour walks until the owner allows
-    # autonomous walking.
+    # Stand and look around. No behaviour walks: autonomous walking is
+    # not allowed.
     scan = Repeat(Sequence("scan", [look_random(b["look_pan_deg"], b["look_tilt_deg"]),
                                     Wait(b["look_every_s"])]), times=int(b["looks"]))
     return Behaviour("explore", Sequence("explore_seq", [posture(b["posture"]), scan,

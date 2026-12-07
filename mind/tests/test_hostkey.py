@@ -1,7 +1,7 @@
 """kilo.hostkey and `kilo key`: the laptop's key file (where it is, its modes,
 never overwritten, refused when others can read it) and the public line and
 fingerprint the mind's list and log use. Every key here is a throwaway in a
-tmp dir; the owner's ~/.config/kilo/host_key is never touched."""
+tmp dir; the user's ~/.config/kilo/host_key is never touched."""
 
 from __future__ import annotations
 

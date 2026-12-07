@@ -1,4 +1,4 @@
-"""A fixed-capacity ring buffer of telemetry rows for detectors (§5 "Body state").
+"""A fixed-capacity ring buffer of telemetry rows for detectors.
 
 Columns are floats; missing values are NaN. Uses numpy when it is importable
 (optional), else ``array('d')`` columns,

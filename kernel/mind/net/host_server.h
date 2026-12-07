@@ -1,4 +1,4 @@
-// host_server: the laptop interface (docs/fast-boot.md §5, phase P2): one
+// host_server: the laptop interface: one
 // TCP listener, the channel protocol/spec.toml [host] defines, served to up
 // to KILO_HOST_MAX_CLIENTS connections by a cooperative poll() from the
 // mind's main loop (non-blocking, no threads, fixed buffers). Its client
@@ -6,7 +6,7 @@
 //
 // What it serves:
 // - commands, one reply each (RESULT, or STATUS for STATUS_REQ): STATUS_REQ,
-//   CONTROL, POSTURE, PARAM_GET/PARAM_SET (UNSUPPORTED until P3), TELEM_SUB,
+//   CONTROL, POSTURE, PARAM_GET/PARAM_SET (UNSUPPORTED), TELEM_SUB,
 //   LOG_SUB, BRIDGE_OPEN, BRIDGE_CLOSE, REBOOT;
 // - TELEM: the link's latest TELEMETRY and counters, at each client's rate;
 // - LOG_LINE: the RAM log (util/logring.h), the last lines then live;
@@ -15,7 +15,7 @@
 // - REBOOT (controller only): REST latched on the link, RESULT OK sent,
 //   then reboot_requested() is true; the platform restarts (the Circle
 //   kernel returns ShutdownReboot once the answer had time to leave).
-// - flashing the body (P4, docs/fast-boot.md §6), with a Flasher and a
+// - flashing the body, with a Flasher and a
 //   FlashImage attached (attach_flasher()): FLASH_BEGIN, FLASH_DATA and
 //   FLASH_COMMIT fill the image and start the flasher, which this server
 //   then polls; FLASH_STATUS goes to the client that committed. While the
@@ -39,8 +39,7 @@
 //   controller REC_SAVE, REC_DELETE and REC_BENCH (BENCH_RESULT back to
 //   it). Card reads go through the saver, a card call a pass when safe.
 //
-// Who may connect (kernel/README.md "Who may talk to Kilo: keys", the spec's
-// [host] comments): every connection starts with a clear hello naming the
+// Who may connect (the spec's [host] comments): every connection starts with a clear hello naming the
 // laptop's static public key, which must be in the list set_keys() gives,
 // then the Noise KN handshake (net/noise.h), then encrypted records that
 // carry the frames below. The responder's three X25519 operations run one
@@ -52,7 +51,7 @@
 // makes more than kMaxClients open, the oldest one that is not yet a client
 // is closed (the new one itself if every other is a client).
 //
-// - Kilo's sounds (sound/player.h, docs/sound.md): SOUND asks, plays a
+// - Kilo's sounds (sound/player.h): SOUND asks, plays a
 //   sound or family by name, switches them on or off or sets the volume,
 //   answered by SOUND_STATUS; SOUND_LIST by SOUND_INFO, one sound each.
 //   Any client: a sound moves nothing.

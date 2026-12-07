@@ -1,13 +1,13 @@
 """A 3-D static model of Kilo on flat ground: each leg on its own, the body
 free to pitch AND roll, and the joint angles the servos really reach.
 
-Why it exists (docs/rear-up-trick-results.md, 2026-11-17): the side-view
+Why it exists: the side-view
 model (kilo.tricks.sagittal) takes the left and right legs of a pair as one
 and the joint angles as given. Both were wrong for the rear_up trick:
 
 - The body turns a joint angle into a servo pulse and clamps the pulse to
   500..2500 us (body/src/core/joints.cpp joint_counts). With Kilo's
-  calibration (the EEPROM dump of 2026-10-10, body/test/test_kilo_eeprom.cpp)
+  calibration (the EEPROM dump, body/test/test_kilo_eeprom.cpp)
   the right hind shoulder's pulse reaches 2500 us at -57.3 deg: any angle
   below that (rear_up's sink and step ask for -80 and -77, SIT for -80)
   leaves the right hind leg at -57.3 while the left one goes to -80. The
@@ -57,8 +57,8 @@ from .model import JOINT_IDS, JOINT_LIMITS
 # body/src/core/joints.cpp: servo = zero + dir * angle (degrees), counts =
 # floor((a2p * servo + b * 1000) / 1000), clamped to 500..2500 (us). The
 # zeros, slopes and b come from the legacy EEPROM (config_migrate): Kilo's
-# dump of 2026-10-10 (body/test/test_kilo_eeprom.cpp:
-# CZP, a2p 0x2ad3 = 10963 for every joint, b 60 x 10). If the owner
+# dump (body/test/test_kilo_eeprom.cpp:
+# CZP, a2p 0x2ad3 = 10963 for every joint, b 60 x 10). If someone
 # recalibrates (kilo cal set ...), `kilo cal show` gives the new offsets and
 # CZP = 90 + dir * mid + dir * offset.
 # JOINT_DIR and the a2p, b and pulse range: kilo.calibration's table (angle_window).

@@ -2,11 +2,10 @@
 //
 // The reflexes push here; the link layer (integration round) pops and sends
 // them, and only pops once the frame fits in the TX ring, so events are never
-// dropped (doc §4 "TX priority"): they wait here instead. If more than 8
+// dropped: they wait here instead. If more than 8
 // pile up, the oldest is kept and the newest is counted as lost.
 //
-// The codes mirror Appendix E. The integration round should static_assert
-// them against the generated protocol header rather than keep two lists.
+// The codes mirror the generated protocol header's.
 #ifndef KILO_CORE_EVENTS_H
 #define KILO_CORE_EVENTS_H
 #include <stdint.h>

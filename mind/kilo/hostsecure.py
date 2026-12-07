@@ -1,5 +1,5 @@
 """The host channel's secure layer, the laptop's side (protocol/spec.toml
-[host] comments; kernel/README.md "Who may talk to Kilo: keys").
+[host] comments).
 
 On a fresh TCP connection to the mind, ``open_channel()`` sends the clear
 hello (magic, version, this laptop's static public key) and Noise message 1,

@@ -1,4 +1,4 @@
-// uart: USART0 at 250000 baud 8N1 with interrupt-driven rings (doc §3a, §4).
+// uart: USART0 at 250000 baud 8N1 with interrupt-driven rings.
 //
 // Why not HardwareSerial: its 64 B RX buffer is smaller than one 66 B frame,
 // and it costs 157 B of RAM for features we do not use. Here the RX ring is
@@ -26,7 +26,7 @@ uint8_t uart_tx_free(void);
 
 // Queue `len` bytes, all or nothing. On refusal the drop hook (if set) is
 // called with `prio` so the link layer can count the drop and raise a
-// rate-limited TX_DROPPED event. Priority policy (doc §4): the link layer
+// rate-limited TX_DROPPED event. Priority policy: the link layer
 // queues ACK/EVENT first, then TELEMETRY, JOINTS, IMU_RAW, so whatever is
 // refused is always the least important frame of the tick.
 bool uart_write(const uint8_t* data, uint8_t len, uint8_t prio);

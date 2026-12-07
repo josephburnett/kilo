@@ -49,8 +49,8 @@ WALKING_DOF = 8
 # Duration of one legacy transform() pass: 16 x (a cos(), float maths,
 # calibratedPWM()'s EEPROM reads and one PCA9685 write at 500 kHz I2C), with
 # the IR receiver's 50 us timer interrupt taking its share. From the code
-# with typical ATmega328P costs: 5.6 / 7.4 / 10.2 ms (fast / central / slow,
-# mind/README.md "The original firmware's trick timing"). The central figure; no film of the
+# with typical ATmega328P costs: 5.6 / 7.4 / 10.2 ms (fast / central / slow).
+# The central figure; no film of the
 # legacy firmware has calibrated it.
 LEGACY_STEP_MS = 7.4
 # Legacy delay byte unit: delay(|delay| * 50) ms.

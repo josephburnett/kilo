@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate kernel/mind/intent/intent.gen.{h,cpp}: what the mind's state estimate and intents know.
 
-From the Python reference in mind/kilo/intent (docs/intent.md):
+From the Python reference in mind/kilo/intent:
 
 - the state estimate's table: the attitude the body model predicts for each
   upright state and its tolerance (kilo.intent.estimate.table(), computed

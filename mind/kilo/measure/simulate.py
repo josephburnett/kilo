@@ -41,7 +41,7 @@ from kilo.measure import statics as ST
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel, Mass
 
-IMU_NOISE_DEG = 0.03        # sd of a TELEMETRY pitch or roll standing still (2026-11-21)
+IMU_NOISE_DEG = 0.03        # sd of a TELEMETRY pitch or roll standing still
 IMU_STEP_DEG = 1.0 / 16     # TELEMETRY's resolution
 RESOLVE_DEG = 3 * IMU_STEP_DEG  # an experiment is kept only if its signal is at least this (0.19 deg)
 BACKLASH_DEG = 0.3          # what a hold's own offset is like on Kilo (the first run's returns to home)

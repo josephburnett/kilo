@@ -1,10 +1,9 @@
 // predict: what the body model says a move will do to his attitude, for EVERY move the mind plays
 // (the original's tricks, the engine's goals, the posture moves): the one predictor behind the
 // watch on every trick (tricks/model.h GuardWatch) and behind the attitude every POSE carries, which is the
-// board's balance reference and the zero of the error it reports (docs/movement-engine.md, "Every move is
-// watched").
+// board's balance reference and the zero of the error it reports.
 //
-// Why (boot 21, 2026-12-01): the recorded pee was played twice; both times he went over to his right
+// Why: the recorded pee was played twice; both times he went over to his right
 // (roll -23 deg, nose up 23) while the model's quasi-static rest had him leaning the other way (roll +6 to
 // +15), and nothing compared the two: the player sent the trick's one fixed attitude (0, 0) with the
 // board's balance off, the board reported reference 0 and correction 0, and the log said DONE.
@@ -17,7 +16,7 @@
 //   per frame, the TELEMETRY pitch and roll at the end of its move (the nominal model's);
 //   per frame, the move's knot: where the nominal path into the frame departs most from the straight line
 //   between the two frames' predictions, when that is kKnotDeg or more (how far along the move, and the
-//   TELEMETRY pitch and roll there). The watch goes through it. Why (boot 23, 2026-12-03): lying down, the
+//   TELEMETRY pitch and roll there). The watch goes through it. Why: lying down, the
 //   left front knee reaches the end of its servo's travel (the j12 cut, in the model's pose) five sixths of
 //   the way through the first move, and only then does he roll 7 degrees onto his right; the model's path
 //   has that, the straight line between the frame ends had him rolling from the start: +5 to +6 degrees
@@ -29,22 +28,21 @@
 //   the servo load (engine/rest.h worst_load, the nominal model): the most any leg servo carries along the
 //   whole move, which joint and frame, and how long, at the move's own pace, it carries more than
 //   [model.servo] hold_kgcm (moves and holds, a loop counted as often as it plays). The player logs it at
-//   the start and refuses a move past hold_over_s there (the model's servo gives way), docs/movement-engine.md
-//   "The servo load of every move";
+//   the start and refuses a move past hold_over_s there (the model's servo gives way);
 //   the verdict: he TIPS (the trick is refused before it is played) when, in any of the models, something
 //   but his feet, knees, haunches, belly and tail touches, a topple drops a point more than kTipDropMm,
 //   or a corner's attitude leaves the nominal by more than kTipDeg (within what the model does not know,
-//   he goes over: the boot-21 pee, at the lift, with the centre of mass 3 mm to the right: roll -24, nose
+//   he goes over: the recorded pee, at the lift, with the centre of mass 3 mm to the right: roll -24, nose
 //   up 16..24 while the nominal says +1..+7; the recording: -23 and 23);
 //   the edge: how near the nominal takes him, while it holds him, to the edge of what carries him
 //   (Along::share_margin: the points within a few mm of the floor counted as carrying, as the load does),
 //   reported, not a verdict. The corners do not see it: a corner past the edge topples onto the next point
 //   down by the rigid finder (a haunch, a knee), a small turn, while on the trick dynamics (the servos' lag,
-//   the legs' give, his momentum) he may go on over: the stand's first gather (2026-12-06, the tail swinging
-//   in under him on the hind feet), 1.2 mm on the nominal, the corners within 8 deg of it, rolled him over
+//   the legs' give, his momentum) he may go on over: a gather with the tail swinging
+//   in under him on the hind feet, 1.2 mm on the nominal, the corners within 8 deg of it, rolls him over
 //   his left hind foot onto his back in every band of the trick dynamics. As a verdict it would also refuse
 //   dig (1.2 mm), kick (2.2) and sniff (0.0 standing), which hold in every band of the dynamics; so the
-//   planners that make moves (engine/rear.h) keep kEdgeMm, and the tricks the owner chose are told by it.
+//   planners that make moves (engine/rear.h) keep kEdgeMm, and the tricks on the keys are told by it.
 #ifndef KILO_MIND_ENGINE_PREDICT_H
 #define KILO_MIND_ENGINE_PREDICT_H
 #include <stdint.h>

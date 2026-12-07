@@ -1,4 +1,4 @@
-"""SerialLink: the Python end of the body link (docs/architecture.md §4), the one
+"""SerialLink: the Python end of the body link, the one
 BodyClient drives the virtual bodies with (the C++ mind's is kernel/mind/link/).
 
 Threads:
@@ -38,7 +38,7 @@ further byte is written (a write in progress finishes first and is the
 ``last_tx`` it returns). A ``request()`` waiting for its reply is woken with
 ``LinkError`` (its frame may have been dropped), not left to time out.
 
-Goals and the epoch rule (§3c, §4, §5):
+Goals and the epoch rule:
 
 - ``set_goal(name, **fields)`` latches a goal. Epoch-bearing goals (SET_POSTURE,
   SET_HEAD, SET_BODY_POSE) are stamped with the epoch current when
@@ -62,7 +62,7 @@ Goals and the epoch rule (§3c, §4, §5):
   fw_build) differs from the previous HELLO's. Goals set meanwhile stay
   latched and go out once contact is back. (A body that reboots without the
   mind noticing within 300 ms still sees the refreshes sent meanwhile; it
-  boots at a new epoch, so they are STALE: docs §3c "Boot epoch".)
+  boots at a new epoch, so they are STALE.)
 
 Streams (POSE, the stream of poses; the C++ mind's engine/walker): ``send_stream()``
 writes the frame at once on the caller's thread, under the same transmit
@@ -126,12 +126,12 @@ class CommandError(LinkError):
 
 @dataclass
 class LinkConfig:
-    heartbeat_idle_s: float = 0.100   # §4: HEARTBEAT after 100 ms of silence
-    liveness_window_s: float = 1.0    # §4/§5: only while the mind proved alive < 1 s ago
-    goal_refresh_s: float = 0.200     # §4: active goals re-sent at 5 Hz
-    ack_timeout_s: float = 0.050      # §4: retry after 50 ms
-    retries: int = 3                  # §4: up to 3 times
-    hello_poll_s: float = 0.500       # §4: HELLO_REQ at 2 Hz while lost
+    heartbeat_idle_s: float = 0.100   # HEARTBEAT after 100 ms of silence
+    liveness_window_s: float = 1.0    # only while the mind proved alive < 1 s ago
+    goal_refresh_s: float = 0.200     # active goals re-sent at 5 Hz
+    ack_timeout_s: float = 0.050      # retry after 50 ms
+    retries: int = 3                  # up to 3 times
+    hello_poll_s: float = 0.500       # HELLO_REQ at 2 Hz while lost
     hello_solicit_window_s: float = 1.0  # a HELLO within this of a HELLO_REQ is solicited
     reconnect_min_s: float = 0.1
     reconnect_max_s: float = 2.0
@@ -321,7 +321,7 @@ class SerialLink:
         return self.clock() - self._mind_alive_at < self.cfg.liveness_window_s
 
     def attach_asyncio(self, loop: Any, period_s: float = 0.2) -> None:
-        """Deliver callbacks on ``loop`` and stamp liveness from a task on it (§5)."""
+        """Deliver callbacks on ``loop`` and stamp liveness from a task on it."""
         import asyncio
 
         self._dispatch_fn = loop.call_soon_threadsafe

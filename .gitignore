@@ -8,7 +8,7 @@
 .claude/worktrees/
 .venv/
 
-# Raw data and recordings stay out of the repository (owner, 2026-11-21): they
+# Raw data and recordings stay out of the repository: they
 # live in ~/kilo-logs on each machine. Test inputs under mind/tests/fixtures/ are kept.
 kilo-logs/
 kilorec/

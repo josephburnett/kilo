@@ -8,7 +8,7 @@ the calibration's table of asked angles use the names, the personality's alive.t
 from __future__ import annotations
 
 # The original firmware's tricks the engine plays from legacy/InstinctNybble.h (kernel/mind/engine/
-# skill_table.cpp, docs/tricks.md): Kilo name -> the original's token, in that table's order
+# skill_table.cpp): Kilo name -> the original's token, in that table's order
 # (mind/tests/test_tricks.py holds the two equal).
 ENGINE_SKILLS = {
     "angry": "ang", "boxing": "bx", "cheers": "chr", "check_around": "ck", "come_here": "cmh", "dig": "dg",

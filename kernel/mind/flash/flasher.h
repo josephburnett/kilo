@@ -1,5 +1,5 @@
 // flasher: program the body's ATmega328P through its optiboot bootloader
-// over the body link's UART (docs/fast-boot.md §6, phase P4), the way
+// over the body link's UART, the way
 // avrdude -c arduino does it on Linux; `kilo flash` (mind/kilo/tools/flash.py)
 // sends the image. One cooperative, non-blocking state machine driven by poll() from the
 // mind's main loop, like the link.
@@ -20,7 +20,7 @@
 //     the bridge), and wait for the new firmware's HELLO: fw_build must be
 //     the image's build and reset_cause FLASHED (WARM_UNEXPECTED is also
 //     taken when the body already ran this build: an identical image
-//     leaves the body's reset record unchanged, docs/architecture.md §3a).
+//     leaves the body's reset record unchanged).
 //     The link is the main loop's again from here (owns_uart() false).
 //
 // An attempt that fails in step 3 (no sync, no or a bad answer, a verify

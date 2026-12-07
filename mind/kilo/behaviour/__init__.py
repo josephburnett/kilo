@@ -1,4 +1,4 @@
-"""Behaviour: a minimal behaviour tree under a utility drive selector (§5).
+"""Behaviour: a minimal behaviour tree under a utility drive selector.
 
 - tree.py         the engine (Sequence, Selector, Parallel, decorators, Action, Condition)
 - drives.py       energy, curiosity, sociability, arousal

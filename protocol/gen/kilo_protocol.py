@@ -1119,7 +1119,7 @@ class SetPosture:
 
 @dataclass
 class Pose:
-    """0x11 POSE (stream). One key of the mind's stream of poses (docs/movement-engine.md): the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."""
+    """0x11 POSE (stream). One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."""
     ID: ClassVar[int] = 0x11
     NAME: ClassVar[str] = 'POSE'
     KIND: ClassVar[Kind] = Kind.STREAM
@@ -1291,7 +1291,7 @@ class SetBodyPose:
 
 @dataclass
 class SetBalance:
-    """0x14 SET_BALANCE (goal). Balance enable and gains, live (not persisted; §3f). enable 1 balances eligible postures even without the SET_POSTURE flag. Out of range: GOAL_REFUSED BAD_ARG."""
+    """0x14 SET_BALANCE (goal). Balance enable and gains, live (not persisted). enable 1 balances eligible postures even without the SET_POSTURE flag. Out of range: GOAL_REFUSED BAD_ARG."""
     ID: ClassVar[int] = 0x14
     NAME: ClassVar[str] = 'SET_BALANCE'
     KIND: ClassVar[Kind] = Kind.GOAL
@@ -2665,7 +2665,7 @@ PARAMS: dict[int, ParamInfo] = {
     15: ParamInfo(15, 'LEG_LB_MM', 123, 50, 200, 'mm',
                          'Front-to-back shoulder axle spacing (pitch lever arm for the pose/balance height terms). Kilo: 123 (measured 2026-10-11).'),
     16: ParamInfo(16, 'LEG_W_MM', 70, 30, 150, 'mm',
-                         "Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (the owner's tape 2026-10-15, and what predicts the recordings best: docs/model-fit-results.md; 65 until 2026-11-22)."),
+                         'Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (measured with a tape, and what predicts the recordings best).'),
     17: ParamInfo(17, 'LEG_SH_ZERO_DEG', 0, -45, 45, 'deg',
                          'Upper link angle from straight down (+ = foot forward) at joint angle 0 (the calibration posture). Petoi: upper leg vertical = 0; verify on Kilo.'),
     18: ParamInfo(18, 'LEG_KN_ZERO_DEG', 90, 30, 150, 'deg',
@@ -2849,19 +2849,19 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'lower_leg_at': ('...its centre this share of the way from knee to foot', '', 'estimate'),
     'servo_lag_ms': ('a leg starts moving this long after it is told', 'ms', 'fitted to the floor recordings of 2026-11-15'),
     'servo_tau_ms': ('...and then closes 63 % of the gap in this time', 'ms', 'fitted to the floor recordings of 2026-11-15'),
-    'correction.com_dx_mm': ('centre of mass further forward than the model above', 'mm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
-    'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say (docs/model-fit-results.md)'),
-    'correction.com_dz_mm': ('centre of mass higher', 'mm', 'fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md); the standing recordings cannot separate it (docs/model-fit-results.md)'),
-    'correction.sag_deg_per_kg_cm': ('how much the leg servos give under load', 'deg per kg cm', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
-    'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02 (docs/model-fit-results.md)'),
-    'correction.imu_pitch_deg': ('what the tilt sensor reads nose-down when he stands level', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
-    'correction.imu_roll_deg': ('...and rolled (right side up +)', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22 (docs/model-fit-results.md)'),
+    'correction.com_dx_mm': ('centre of mass further forward than the model above', 'mm', 'fitted by prediction to the floor recordings, 2026-11-22'),
+    'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say'),
+    'correction.com_dz_mm': ('centre of mass higher', 'mm', 'fitted to the get-ups on the floor, 2026-12-01; the standing recordings cannot separate it'),
+    'correction.sag_deg_per_kg_cm': ('how much the leg servos give under load', 'deg per kg cm', 'fitted by prediction to the floor recordings, 2026-11-22'),
+    'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02'),
+    'correction.imu_pitch_deg': ('what the tilt sensor reads nose-down when he stands level', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22'),
+    'correction.imu_roll_deg': ('...and rolled (right side up +)', 'deg', 'fitted by prediction to the floor recordings, 2026-11-22'),
     'correction.servo_lag_d_ms': ('each servo (joint id 0..15) starts this much later than servo_lag_ms', 'ms', 'nothing measured per servo yet'),
     'correction.servo_tau_d_ms': ('...and closes the gap this much slower than servo_tau_ms', 'ms', 'nothing measured per servo yet'),
-    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (docs/model-fit-results.md; the rear-up of boot 20 rules out a much softer left hind, docs/righting-results.md 2026-12-02); the self-calibration's quick lifts measure them (kilo model fit)"),
+    'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (the rear-up of boot 20 rules out a much softer left hind); the self-calibration's quick lifts measure them (kilo model fit)"),
     'correction.sway_pitch_hz': ("standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", 'Hz', "not measured: the self-calibration's quick lifts (kilo model fit)"),
     'correction.sway_pitch_damp': ('...with this damping ratio (1: no overshoot)', '', 'not measured'),
-    'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better (docs/model-fit-results.md)'),
+    'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better'),
     'correction.sway_roll_damp': ('...with this damping ratio', '', 'not measured'),
     'servo.czp': ("each servo's zero, by joint id 0..15", 'servo deg', "Kilo's EEPROM, read 2026-10-10"),
     'servo.reseated_rb_shoulder_czp': ("the right hind shoulder's zero after it was re-seated", 'servo deg', 'read from the plays since 2026-11-19, not confirmed'),
@@ -2886,7 +2886,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'outline.haunch_z_mm': ("the underside's rear corners (the haunches), height", 'mm', 'fitted to the rear-ups of boots 22 and 25 (2026-12-04)'),
     'outline.back_z_mm': ('the top of the frame at the rear', 'mm', 'estimate'),
     'outline.pi_rear_x_mm': ("the Pi's rear edge", 'mm', 'estimate'),
-    'outline.pi_top_z_mm': ('the top edges he rolls over, height', 'mm', 'fitted to the get-ups on the floor, 2026-12-01 (docs/righting-results.md)'),
+    'outline.pi_top_z_mm': ('the top edges he rolls over, height', 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
     'outline.top_half_width_mm': ('...and how far out to each side', 'mm', 'fitted to the get-ups on the floor, 2026-12-01'),
     'outline.nose_x_mm': ('the nose, forward', 'mm', 'estimate'),
     'outline.nose_z_mm': ('the nose, height', 'mm', 'estimate'),
@@ -3038,7 +3038,7 @@ def from_dict(cls: type, d: dict) -> Any:
     return cls(**kw)
 
 
-# ---- Laptop interface: the host channel (spec [host], [[host_messages]]; docs/fast-boot.md §5) ----
+# ---- Laptop interface: the host channel (spec [host], [[host_messages]]) ----
 # Frame on TCP: len u16 LE (bytes after it) | type | seq | payload | crc16 LE over type..payload
 # (kilo_link_codec.build_host_frame, HostStreamDecoder).
 HOST_VERSION = 2
@@ -4931,7 +4931,7 @@ class HostBenchResult:
 
 @dataclass
 class HostGuardStatus:
-    """host 0x8A GUARD_STATUS (event). The distance guard (docs/distance-guard.md): on or off, the zone, what it does, the eye colour, the filtered and the last raw range, the thresholds at the speed now, and its counters since boot."""
+    """host 0x8A GUARD_STATUS (event). The distance guard: on or off, the zone, what it does, the eye colour, the filtered and the last raw range, the thresholds at the speed now, and its counters since boot."""
     ID: ClassVar[int] = 0x8A
     NAME: ClassVar[str] = 'GUARD_STATUS'
     KIND: ClassVar[Kind] = Kind.EVENT
@@ -5010,7 +5010,7 @@ class HostGuardStatus:
 
 @dataclass
 class HostSound:
-    """host 0x5A SOUND (command). Kilo's sounds (docs/sound.md): ask, play a sound or a family by name, on, off, or set the volume. Answered by SOUND_STATUS (result says what a PLAY did); BAD_ARG for an unknown op or a volume over 100. Any client (kilo sound ... --host). Neither on/off nor the volume survives a reboot."""
+    """host 0x5A SOUND (command). Kilo's sounds: ask, play a sound or a family by name, on, off, or set the volume. Answered by SOUND_STATUS (result says what a PLAY did); BAD_ARG for an unknown op or a volume over 100. Any client (kilo sound ... --host). Neither on/off nor the volume survives a reboot."""
     ID: ClassVar[int] = 0x5A
     NAME: ClassVar[str] = 'SOUND'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -5097,7 +5097,7 @@ class HostSoundList:
 
 @dataclass
 class HostTrick:
-    """host 0x5C TRICK (command). One of the original firmware's tricks by name (docs/tricks.md, kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."""
+    """host 0x5C TRICK (command). One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."""
     ID: ClassVar[int] = 0x5C
     NAME: ClassVar[str] = 'TRICK'
     KIND: ClassVar[Kind] = Kind.COMMAND

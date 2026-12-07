@@ -1,5 +1,5 @@
 #!/bin/bash
-# Host unit tests for body/src/core (doc §6): g++ with sanitizers, plus the
+# Host unit tests for body/src/core: g++ with sanitizers, plus the
 # bare-type lint. Usage: body/tools/host_tests.sh   (exit status = failures)
 set -u
 BODY="$(cd "$(dirname "$0")/.." && pwd)"
@@ -85,7 +85,7 @@ fi
 
 # 5. The reset record's fixed place (hal/sys.h): the linker flags put it
 #    where sys.h says, and reset_record_check (size_check.sh's check of a
-#    built ELF) refuses the layout that broke the boot-16 card flash (the
+#    built ELF) refuses the layout that breaks a card flash (the
 #    record in .noinit, moving with the globals) and accepts the fixed one.
 #    A fake nm prints the symbols, so no AVR toolchain is needed.
 echo "== reset record at a fixed address"

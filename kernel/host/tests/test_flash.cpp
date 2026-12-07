@@ -1,4 +1,4 @@
-// Body flashing (docs/fast-boot.md P4): the CRC-32 against zlib's vectors
+// Body flashing: the CRC-32 against zlib's vectors
 // (protocol/vectors/host_frames.json "crc32", flattened), body.json parsing
 // and writing, FlashImage, the STK500 flasher against a scripted optiboot
 // on a fake UART and clock (sync after the LED blink, pages, verify, the

@@ -3,11 +3,10 @@ kilo.engine.rear), judged on the trick dynamics (kilo.tricks.dynamics: the servo
 friction, every contact including the tail tip and the haunches), and the body model with the servo load
 ([model.servo] hold_kgcm, hold_over_s; kilo.measure.hold) held against the recorded plays of the designs it
 replaced: boot 20's staged rear-up, boot 21's continuous one, boot 22's and boot 25's (mind/tests/fixtures).
-The move now (2026-12-06): onto the hind feet with the tail centred under him as a prop, a stretch and two
+The move now: onto the hind feet with the tail centred under him as a prop, a stretch and two
 bats, and down the way it went up, ending standing; never played on Kilo.
 
-Simulation only, except the fixtures: nothing here was tried on Kilo. What the recordings say is in
-docs/rear-up-trick-results.md.
+Simulation only, except the fixtures: nothing here was tried on Kilo.
 """
 
 from __future__ import annotations
@@ -70,7 +69,7 @@ def test_the_move_as_made(rear):
                                                                                          "recrouch", "stand"]
     assert info["top_frame"] == 4 and info["down_frame"] == names.index("lower")
     top = info["top"]
-    # the stand (the model, 2026-12-06): about 57 deg nose up (TELEMETRY) on the hind feet and the tail tip
+    # the stand (the model): about 57 deg nose up (TELEMETRY) on the hind feet and the tail tip
     # alone, the centre of mass 12 mm or more inside them, the paws folded over 20 cm off the floor and
     # stretched higher, every hind servo under what it holds there, the hip carrying more than the knee
     assert 50 < top["pitch"] <= 57 and top["top_margin"] >= 12 and top["paw"] > 200 and top["reach"] > top["paw"]
@@ -78,7 +77,7 @@ def test_the_move_as_made(rear):
     # the tail: centred in every frame, its servo next to nothing (the floor's push goes through its shaft)
     assert all(f.angles[2] == 0 for f in t.frames), [f.angles[2] for f in t.frames]  # joint 2: the tail
     assert top["tail_kgcm"] < 0.01 and 10 < top["tail_g"] < 80
-    # the crouch (the owner after boot 25: the hind feet "directly under the knees"), on all four feet
+    # the crouch (the hind feet under the knees), on all four feet
     assert abs(top["crouch_shank"]) <= 5 and top["crouch_sh"] <= MODEL.hold_kgcm and top["crouch_kn"] <= MODEL.hold_kgcm
     # the settle puts the tail down with the front feet still on the floor; the gather is no higher (the
     # front legs reach down, the weight goes back over the hind feet and the tail tip)
@@ -246,7 +245,7 @@ def boot22():
 
 
 def test_boot22_rolled_right_as_he_rocked_back_onto_his_rear(boot22):
-    """Recorded (the fixture; docs/rear-up-trick-results.md, boot 22). Both plays alike: the crouch on the model's
+    """Recorded (the fixture). Both plays alike: the crouch on the model's
     path (+17.4 against +18.0); in "tall" (1.66 to 2.26 s, 0.12 s late) the nose first dips to +14 (the rest
     finder's path dips to +13.9 there) and then, from about 2.0 s, rises at 170 to 180 deg/s to +38..39 by
     2.25 s, 8 deg past the model's +30.4: he fell back onto his rear. The roll stays level until the nose
@@ -274,7 +273,7 @@ def test_boot22_the_model_rolls_him_right_only_with_the_tail_on_his_left():
     """The two plays replayed on the trick dynamics (kilo.measure.hold.boot22). The model before boot 25 (the
     rear corners 24 mm lower) rocks him back only to +30 (the haunches stop him): nose up rms 6.0. The body
     model rocks him back to +38.8, as recorded (nose up rms 4.2), and never rolls him; with the tail's tip (at
-    -60) on his LEFT (the owner's report, 2026-12-04) it is the first thing behind him to touch: he rolls right
+    -60) on his LEFT (the owner's report) it is the first thing behind him to touch: he rolls right
     to -14 (recorded -22 after "up" opened his hind legs too), roll rms 5.1. With the tip on his right he does
     not roll right (below)."""
     old = H.boot22(**H.OLD_HAUNCH)
@@ -307,14 +306,14 @@ def test_the_new_move_on_the_boot22_bodies(rear, band):
     assert {"lb_foot", "rb_foot", "lf_foot", "rf_foot"} <= pr.contacts[-1]
 
 
-# ---- boot 25: the move of 2026-12-02 evening on the floor, three plays, stopped by the watch -----------------
+# ---- boot 25: the move on the floor, three plays, stopped by the watch -----------------
 @pytest.fixture(scope="module")
 def boot25():
     return json.loads(H.B25.read_text())
 
 
 def test_boot25_sat_back_further_than_the_model_of_then(boot25):
-    """Recorded (the fixture; docs/rear-up-trick-results.md, boot 25). Every play: the crouch on the model's
+    """Recorded (the fixture). Every play: the crouch on the model's
     path (+17.6 against +18.0); in "tall" a dip to +14 and then the fall back onto his rear at 160 to 230
     deg/s to +43..45, held at +42..43 to the end of "tall" (the model then: +30.3, so the path watch stopped
     the first two "off the path in tall" as "up" began); the third went on, rose at 128 deg/s in "up" (the
@@ -410,7 +409,7 @@ def test_boot20_the_model_predicts_the_rise_not_the_slump(boot20):
 
 def test_boot20_roll_rejects_a_much_softer_left_hind_leg(boot20):
     """Recorded on the tripod: the roll +1.5..+3.6 (from +0.1 and -0.6 standing). With the left hind leg
-    1.5 times as soft and the right 0.5 (docs/model-fit-results.md's guess) the dynamics roll him +13 to
+    1.5 times as soft and the right 0.5 (a fit's guess) the dynamics roll him +13 to
     +14 there: boot 20 rules that out. Both legs alike (the model) reads +0.5 throughout: Kilo leans a
     little more to the left than that, 1 to 3 degrees."""
     t, fx = boot20

@@ -1,4 +1,4 @@
-"""A minimal behaviour-tree engine (docs/architecture.md §5 "Behaviour").
+"""A minimal behaviour-tree engine.
 
 Every node has ``tick(ctx) -> Status`` (RUNNING, SUCCESS or FAILURE) and
 ``halt()``, which resets a node (and cancels a running coroutine) when a

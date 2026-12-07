@@ -1,4 +1,4 @@
-"""Log reader, .kilolog format, summary/replay/plot (docs/architecture.md §5 "Logging")."""
+"""Log reader, .kilolog format, summary/replay/plot."""
 
 from __future__ import annotations
 

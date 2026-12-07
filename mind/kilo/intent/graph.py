@@ -5,7 +5,7 @@ SITTING and RESTING. An EDGE is one step:
 
   ENGINE       between standing, sitting and resting: the move the movement
                engine works out from the body model when it is asked
-               (kernel/mind/engine/posture.h, docs/movement-engine.md step 3:
+               (kernel/mind/engine/posture.h:
                from the posture he is in, staged so that his weight stays
                furthest inside what carries him, through another posture
                when that keeps more, at the tempo asked), played by the trick
@@ -14,7 +14,7 @@ SITTING and RESTING. An EDGE is one step:
   POSTURE      the body's own posture change (SET_POSTURE): every joint
                straight to the posture's angle. From UNKNOWN (settled,
                upright enough, but in no pose the model knows);
-  RIGHT        from a side or his back (docs/righting.md): the get-up the
+  RIGHT        from a side or his back: the get-up the
                movement engine makes from the model for each try (the pop,
                kernel/mind/engine/pop.h: a throw over one side, caught on his
                feet), played by the trick player as a FALL_OK trick. Nose or
@@ -23,9 +23,7 @@ SITTING and RESTING. An EDGE is one step:
 ``next_edge(state, goal)`` is the first edge of the shortest chain (fewest
 edges; ENGINE before POSTURE among equals; the table's order after that).
 kernel/mind/intent/gen_intent.py writes the edges and the next-step table
-into the mind (intent.gen.cpp), so the C++ only looks them up. (Until
-2026-12-04 a build without the righting experiment had a WAIT_REFLEX edge
-instead: wait for a hand. The get-up is standard now.)
+into the mind (intent.gen.cpp), so the C++ only looks them up.
 """
 
 from __future__ import annotations
@@ -45,7 +43,7 @@ class Kind(IntEnum):
     NONE = 0
     ENGINE = 1
     POSTURE = 2
-    RIGHT = 4               # (3 was WAIT_REFLEX, gone 2026-12-04)
+    RIGHT = 4               # (3 is not used)
 
 
 @dataclass(frozen=True)

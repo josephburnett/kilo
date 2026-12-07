@@ -17,7 +17,7 @@
 //   SoundPlayer  what Kilo says and when (sound/): B2, waking, the
 //                behaviour's purrs, the guard's hiss; the output from the
 //                platform (MindConfig.sound_output), the sounds the build packed
-//   Signals      what Kilo tells the owner (signal/, docs/signals.md): one call,
+//   Signals      the eye signals (signal/): one call,
 //                signal(), shows it on the eyes and plays its sound; the eyes'
 //                SET_EYES (the guard's colour, busy, asleep, the one-shots)
 //   Estimator    the state estimate (intent/estimate.h): STANDING, SITTING,
@@ -25,8 +25,8 @@
 //                and only reads (a log line, a MARK and a counter per change)
 //   Intent       "be standing / sitting / resting" (intent/intent.h): the
 //                only way to stand, sit or rest: the remote's B6 and A7, the
-//                behaviour's postures, the guard's sit, the laptop's POSTURE
-//                (docs/intent.md); each step the engine's move from the model
+//                behaviour's postures, the guard's sit, the laptop's POSTURE;
+//                each step the engine's move from the model
 //
 //   static Mind mind(serial, clock, platform_log, &listener, cfg);  // ~150 KB: static
 //   mind.attach_log(new LogEntry[LogRing::kLines], LogRing::kLines);  // the log's history, once
@@ -41,7 +41,7 @@
 // anyone may send another, and run the walker, the trick player, the
 // remote and the behaviour runner.
 //
-// Liveness (kernel/mind/README.md, the link's open question 3): poll()
+// Liveness: poll()
 // stamps link.mark_alive() once per pass. One cooperative loop runs every
 // part, so a pass that returns is the proof that nothing is stuck: a hung
 // component never returns and the stamp stops, which is what the body's
@@ -55,8 +55,7 @@
 // runner paused meanwhile. The runner runs from the start with
 // MindConfig.behaviour, and the remote's A5 starts it at run time; while it
 // runs a trick key plays its trick (the runner paused meanwhile) and every
-// other key but A5 stops it and does its own action (remote/remote.h;
-// docs/architecture.md, "Who may ask for what").
+// other key but A5 stops it and does its own action (remote/remote.h).
 #ifndef KILO_MIND_MIND_H
 #define KILO_MIND_MIND_H
 #include <stdint.h>
@@ -97,7 +96,7 @@ struct MindConfig {
   bool record_save = false;     // the card saver on from the start (KILO_RECORD_SAVE; the card's SAVE_ON also turns it on)
   bool light_sleep = false;     // A7: LIMP once still, light sleep after 30 s of nothing (power/sleep.h; KILO_LIGHT_SLEEP)
   bool guard = guard::kDefaultOn;  // the distance guard (guard/guard.h; kilo guard on|off --host at run time)
-  // Kilo's sounds (sound/player.h, docs/sound.md): the table the build packed (sound::kSounds) and the
+  // Kilo's sounds (sound/player.h): the table the build packed (sound::kSounds) and the
   // platform's output; without either every play request is a counted no-op.
   const sound::Sound* sounds = nullptr;
   uint32_t sound_count = 0;
@@ -223,7 +222,7 @@ class Mind final : public LinkListener,
   // Ask for a sound (the events' hooks): not while a trick plays (but the alive layer's small sitting moves) or a
   // laptop holds the body, unless always. why: for the log ("wake", "guard red").
   uint8_t say(const char* name, const char* why, bool always = false);
-  // Tell the owner (signal/signal.h, docs/signals.md): the eyes' pattern and the signal's sound, if it has
+  // A signal (signal/signal.h): the eyes' pattern and the signal's sound, if it has
   // one (played as say(..., always)), from this one call. why: for the log and the sound's why.
   void signal(signals::Signal s, const char* why);
   signals::EyeLanguage& eyes() { return eyes_; }
@@ -325,7 +324,7 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
-  // the remote's B1 (remote.h RightingHook): the get-up asked by hand (docs/righting.md)
+  // the remote's B1 (remote.h RightingHook): the get-up asked by hand
   class RightingHookImpl final : public remote::RightingHook {
    public:
     explicit RightingHookImpl(Mind& m) : m_(m) {}
@@ -419,7 +418,7 @@ class Mind final : public LinkListener,
   bool gave_up_said_ = false;       // ... it gave up on the floor (GaveUp already signalled)
   bool righting_battery_ = false;   // ... the battery refused it (RefusedBattery already signalled)
   void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
-  // The get-up from a side or his back (docs/righting.md): who asks ("remote B1", "automatic"); null when it
+  // The get-up from a side or his back: who asks ("remote B1", "automatic"); null when it
   // starts, else why not.
   const char* right_him(const char* who);
   char right_why_[96] = {};

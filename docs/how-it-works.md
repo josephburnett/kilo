@@ -1,0 +1,204 @@
+# How Kilo works
+
+Kilo is a Petoi Nybble with a Raspberry Pi 2 B mounted on its NyBoard. Two
+programs run on him. The board's firmware (`body/`, called the body) moves
+the joints and keeps him safe. The Pi's kernel (`kernel/`, called the mind)
+decides what he does. They talk over a serial line with the messages defined
+in `protocol/spec.toml`.
+
+Units used below: a tick is 20 ms, one pass of the body's 50 Hz loop.
+
+## The layers
+
+| Layer | Where | What it does |
+|---|---|---|
+| Body | ATmega328P on the NyBoard, `body/` | The 50 Hz loop: reads the IMU, reaches the poses the mind sends, balances, enforces joint limits and slew, runs the reflexes, times the ultrasonic echo, decodes the IR remote, drives the eyes and buzzer. |
+| Mind | Pi 2 B, bare-metal C++ on Circle, `kernel/` | Plans every move on the body model, streams it, watches it, maps remote keys to actions, runs the distance guard and the behaviour, records everything, serves the laptop. |
+| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, holds the simulator and the reference code the kernel's tests are checked against. |
+
+Anything that must react within about 100 ms, or must still work when the Pi
+hangs, runs on the body.
+
+The mind's portable core is `kernel/mind/`. It builds into the Pi kernel
+(`kernel/src/` holds the Circle glue) and into a Linux program,
+`kilo-mind-host` (`kernel/host/`), which the tests run against a virtual
+body built from the body's own C++ core.
+
+## The board is an independent layer
+
+The body is given poses to reach, and it reaches them by itself. The mind
+sends `POSE` keys: each key is a pose (a foot position or two joint angles
+per leg, optionally the head and tail), the body tick to reach it on, the
+attitude the mind predicts there, and which feet are on the ground. The body
+queues up to 5 keys and moves from where it is to the next key, arriving
+exactly on its tick, in a straight line or along a cosine ease.
+
+The body corrects error itself. Its balance layer compares the measured
+pitch and roll with the key's predicted attitude and adjusts the legs. Every
+`TELEMETRY` frame reports the measured attitude, the reference, and the
+correction, so the mind sees the error and what the body did about it.
+
+The body never depends on the mind for safety:
+
+- **Owners.** Each joint is moved by the highest-priority owner that holds
+  it: REFLEX, then STREAM (the mind's poses), then IDLE (the built-in
+  postures). A hand-over out of STREAM or REFLEX is crossfaded so the joint
+  never jumps. Limits and the slew limit apply to every owner.
+- **Epoch.** Goals carry an epoch byte. A reflex taking the joints bumps the
+  epoch, and the body refuses goals with an old one, so a command sent
+  before a fall cannot act after it.
+- **Link watchdog.** After 0.5 s without a valid frame the body stops
+  motion, after 1.5 s it lies down (REST), and 10 s later it goes limp.
+- **Fall.** Pitch or roll past 75° on 6 consecutive samples trips the fall
+  reflex: it holds the pose, reports `FELL`, and once still lies down and
+  goes limp. The body has no get-up of its own. Getting up is a move the
+  mind plans and streams with the `FALL_OK` flag.
+- **Battery.** The body warns below 6.5 V, lies down and refuses motion
+  below 6.2 V, and goes limp below 6.0 V.
+- **Boot.** A cold boot stays limp because the pose is unknown. The body
+  never stands without the mind.
+
+The thresholds are live parameters with their defaults in the spec
+(`[[params]]`).
+
+## One model
+
+Everything the software knows about Kilo's body is in `protocol/spec.toml`:
+the leg parameters and the `[model]` section (masses, centre of mass, servo
+lag and strength, calibration zeros, tail, outline, head, the corrections
+fitted to recordings). `[model.about]` says for each number what it is and
+whether it was measured, fitted or estimated; `kilo model show` prints it.
+`protocol/gen.py` turns the spec into constants for C and Python, and
+`BodyModel` (`kernel/mind/planner/model.h`, `mind/kilo/planner/model.py`)
+is the model built from them.
+
+No other file may hold a body number. `mind/tests/test_one_model.py` fails
+if one does. When Kilo does something the model did not predict, the fix is
+to the model, or the gap is written in `docs/known-gaps-worklist.md`. A constant that
+makes one move work would hide the error from every other move.
+
+`[model.views]` holds two sets of numbers that disagree with the model and
+are kept visible there until a measurement settles them: the trot's foot
+placement fit, and a record of the body before a shoulder was re-seated.
+
+## One path for every move
+
+Every move takes the same path, whoever asked for it.
+
+1. **Request.** A remote key, the laptop, the distance guard, the behaviour
+   or the automatic get-up asks for a state ("be sitting") or a move ("walk",
+   "hi").
+2. **Plan.** The movement engine (`kernel/mind/engine/`) makes the move from
+   the model when it is asked. Posture changes (`posture.h`), walks
+   (`gait.h`, `solve.h`, `walker.h`), the original Nybble's tricks read from
+   `legacy/InstinctNybble.h` at build time (`skill.h`), and the designed
+   moves: paw wash, stretch, pee, rear-up, get-up (`paw.h`, `stretch.h`,
+   `pee.h`, `rear.h`, `pop.h`). Nothing is recorded and replayed, and the
+   body stores no moves.
+3. **Check.** The predictor (`engine/predict.h`) follows the move on the
+   model with the rest finder (`engine/rest.h`), and again with the centre of
+   mass moved 3 mm each way. It gives each pose its predicted attitude and
+   the move its servo load. A move that tips him in any of those models is
+   refused before anything moves. So is a move that asks a servo to hold
+   more than it can for longer than it can, except the original Nybble's
+   tricks and the rear-up, which play with an OVERLOAD warning in the log. A
+   move also
+   needs enough battery at rest for its predicted load.
+4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
+   walker sends the poses as `POSE` keys, each with its tick and predicted
+   attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
+   one key per keyframe.
+5. **Watch.** The player compares every `TELEMETRY` reading with the
+   predicted path. A reading drifting off the path holds the next keys until
+   it settles (at most 3 holds a play). Five readings in a row outside the
+   band stop the move as OFF BALANCE and bring him to its end posture or its
+   landing.
+6. **Log.** Every move leaves a log line saying how far off the model it
+   got, and the flight recorder keeps every frame. After a floor run,
+   `python -m kilo.logs boot FILE.krec` checks every move of the boot against
+   the model in one table.
+
+Standing, sitting and resting are reached through intents
+(`kernel/mind/intent/`). The mind reads the state estimate (standing,
+sitting, resting, on a side, on his back, on end, moving, unknown), takes
+the first step toward the goal from a generated table, plays it, and reads
+the state again. It gives up after three failed steps and leaves him as he
+is. From a side or his back the step is the get-up, at most three tries,
+then limp.
+
+## Who may ask, and what happens when two ask
+
+Priority: a person's key, then the guard's safety reaction, then the
+behaviour and the idle moves.
+
+- **A key always acts or signals refusal.** A key press does what the key
+  says in every mode, or the eyes flash the refused signal and the log says
+  why. It is never silent. `test_every_key_in_every_mode`
+  (`kernel/host/tests/test_mind.cpp`) presses every key in every mode and
+  checks this.
+- **Refusals.** C7's freeze (only B6 and A7 act), a laptop holding the body,
+  a move the model says tips him, too little battery, a walk or trick while
+  he lies on a side or his back, and a forward walk into something the guard
+  sees ahead.
+- **The guard** overrides a key only for walking forward into an obstacle.
+  Turning, backing up and B6 go through. While a key's trick plays the guard
+  waits.
+- **The behaviour and the idle moves give way.** A key during an idle move
+  stops the move and acts. A trick key during the random mode plays its
+  trick and the random mode goes on after. Any other key ends the random
+  mode and acts.
+- **Trick over trick.** The same trick's key while it plays changes nothing.
+  Another trick's key brings the playing one down by its landing and plays
+  the new one.
+- **The laptop.** A laptop that takes control owns the body: keys are
+  refused and the behaviour pauses until it lets go.
+
+`docs/keys-and-signals.md` lists the keys and what the eyes show.
+
+## The other parts of the mind
+
+- **Link** (`link/`). One non-blocking state machine. It keeps one latched
+  goal per type, re-sends active goals at 5 Hz, retries commands, and drops
+  motion goals from before an epoch change. Everything it sends on its own
+  stops when the main loop stops passing, so a hung mind trips the body's
+  watchdog.
+- **Distance guard** (`guard/`). Reads the ultrasonic range, filters it, and
+  sorts it into green, blue and red zones with hysteresis. Walking forward
+  it stops him (blue) or backs him off (red); standing or sitting he looks,
+  sits or leans back. The thresholds are in `guard.h`.
+- **Behaviour** (`behaviour/`). The random mode: a behaviour tree under a
+  selector scored from four drives (energy, curiosity, sociability,
+  arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
+  tail and body. Each is planned and watched like any move.
+- **Flight recorder** (`record/`). Keeps every frame, log line and move in
+  64 MB of RAM and can save to the SD card. `kilo runs --fetch` and
+  `kilo card PATH --fetch` copy recordings to `~/kilo-logs`.
+- **Host channel** (`net/`). The laptop's `kilo --host` over TCP port 5300.
+  Frames travel inside a Noise KN channel. The kernel has the laptops'
+  public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
+- **Flashing and updates** (`flash/`, `update/`). At boot the mind reads
+  `body.json` on the card and reprograms the board if it runs another
+  build. `kilo update --host` writes a new kernel to the card and reboots.
+- **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
+  off and then the Pi idles between passes. A key wakes him.
+- **Self-measurement** (`measure/`). C5 twice runs a routine of small
+  standing moves. `kilo measure fit` turns its recording into corrections
+  and `kilo model apply` writes them to the spec.
+- **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
+  speaker is wired, so nothing may depend on being heard.
+
+## Rules that constrain changes
+
+- Plan every move on the one model. No special-case constants.
+- The body takes poses and corrects error itself. Do not make the mind drive
+  joints tick by tick around the body's balance, and do not move decisions
+  that need the model onto the body.
+- A key press acts or gives the refused signal. Nothing is silent:
+  diagnostics go to the log.
+- An eye signal exists only for something the person beside Kilo can act on.
+- New replaces old. A replaced gait, move or kernel is deleted; git keeps it.
+- After changing `protocol/spec.toml`, run `protocol/gen.py` and
+  `protocol/vendor.py`. The generated copies in `body/src/proto`,
+  `kernel/mind/proto` and `mind/kilo/protocol` are never edited by hand.
+- The mind's main loop never blocks. Long work (planning a move, saving to
+  the card) is done a slice per pass.

@@ -59,7 +59,7 @@ int main() {
   CHECK(reset_classify(r, 78, last) == RESET_REQUESTED && last == 9);
   r.alive_tick = 4242;
   CHECK(reset_classify(r, 78, last) == RESET_WARM_UNEXPECTED && last == 4242);
-  // ---- boot epoch (doc §3c): the epoch counter runs on across resets.
+  // ---- boot epoch: the epoch counter runs on across resets.
   CHECK(reset_boot_epoch(0) == 1 && reset_boot_epoch(7) == 8 && reset_boot_epoch(254) == 255);
   CHECK(reset_boot_epoch(255) == 1);  // wraps, skipping 0
   for (uint16_t e = 0; e < 256; e++) CHECK(reset_boot_epoch((uint8_t)e) != (uint8_t)e && reset_boot_epoch((uint8_t)e) != 0);

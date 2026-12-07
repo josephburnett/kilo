@@ -31,7 +31,7 @@ GOAL_TYPES = frozenset(n for n, c in _CLS.items() if c.KIND is P.Kind.GOAL)
 COMMAND_TYPES = frozenset(n for n, c in _CLS.items() if c.KIND is P.Kind.COMMAND)
 # Goals and commands whose payload starts with the epoch byte.
 EPOCH_GOALS = frozenset(n for n in GOAL_TYPES if _CLS[n].HAS_EPOCH)
-# Desired motion goals cleared on an epoch change (§5).
+# Desired motion goals cleared on an epoch change.
 MOTION_GOALS = EPOCH_GOALS
 # Queries: answered by their data reply only (an ACK only on failure), never
 # de-duplicated by the body, retried with a fresh seq.

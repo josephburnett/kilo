@@ -94,7 +94,7 @@ void SerialLink::poll() {
     }
   }
   // the clock again: handling the frames may have taken time and asked a command (stamped then); an older
-  // `now` would make its age negative, a huge unsigned one, and retry it at once (boot 23: SET_STREAM)
+  // `now` would make its age negative, a huge unsigned one, and retry it at once (SET_STREAM)
   now = clock_.now_us();
   request_timer(now);
   housekeeping(now);

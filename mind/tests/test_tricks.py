@@ -1,4 +1,4 @@
-"""The trick model (§3e) and the reader of the original firmware's skill file (legacy/InstinctNybble.h)."""
+"""The trick model and the reader of the original firmware's skill file (legacy/InstinctNybble.h)."""
 
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def test_speed_delay_mapping():
 
 
 def test_legacy_file_facts(skills):
-    """What the legacy Nybble table holds (Appendix C5)."""
+    """What the legacy Nybble table holds."""
     assert len(skills) == 47
     assert all(s.angle_ratio == 1 for s in skills.values())
     assert not any(e[2] for s in skills.values() for e in s.extras)   # no IMU triggers
@@ -173,7 +173,7 @@ def test_speed(lib):
 
 
 def test_validation():
-    good = Trick("ok", [kf()] * MAX_FRAMES)  # 24 (the body's old store, docs §3h)
+    good = Trick("ok", [kf()] * MAX_FRAMES)  # 24 (the body's old store)
     good.validate()
     with pytest.raises(TrickError, match=f"{MAX_FRAMES + 1} frames"):
         Trick("big", [kf()] * (MAX_FRAMES + 1)).validate()

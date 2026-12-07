@@ -8,8 +8,8 @@
 #
 # Why: a newly flashed firmware reads the record the previous one wrote. When
 # the record lived in .noinit its address moved with the size of .data +
-# .bss, and on boot 16 (2026-11-22) a build with 2 bytes more .data read the
-# old record 2 bytes off: the flash was reported as a cold boot.
+# .bss, and a build with 2 bytes more .data read the old record 2 bytes off:
+# the flash was reported as a cold boot.
 RESET_RECORD_ADDR=0x8008f6
 RESET_STACK_TOP=0x8f5
 RAM_END=0x8ff

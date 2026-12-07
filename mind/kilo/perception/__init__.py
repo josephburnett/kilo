@@ -1,4 +1,4 @@
-"""Perception from body telemetry (docs/architecture.md §5 "Perception").
+"""Perception from body telemetry.
 
 - ``ultrasonic.UltrasonicDetector``: near / approaching / clear;
 - ``imu.ImuDetector``: tilted, picked_up / put_down, tap, pet, startle;

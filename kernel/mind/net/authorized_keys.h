@@ -1,5 +1,5 @@
-// authorized_keys: the laptops' public keys the host channel accepts
-// (kernel/README.md "Who may talk to Kilo: keys"). The Circle kernel has
+// authorized_keys: the laptops' public keys the host channel accepts.
+// The Circle kernel has
 // them built in: kernel/keys/gen_keys.py turns kernel/keys/authorized_keys
 // into a generated table at build time. kilo-mind-host reads the same file
 // format at run time (--authorized-keys FILE, kernel/host/posix.h).

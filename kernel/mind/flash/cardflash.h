@@ -1,6 +1,5 @@
 // cardflash: the body firmware from the SD card, once, at boot (the card
-// route of docs/laptop-setup.md, `kilo card PATH`; kernel/README.md
-// "Flashing the body"). The laptop puts body.bin and body.json next to
+// route, `kilo card PATH`). The laptop puts body.bin and body.json next to
 // kernel7.img; at the next boot the mind compares the manifest with what
 // the body reports in its HELLO, flashes it with the same Flasher the
 // laptop's FLASH_* use, and writes what happened to body-result.txt on the
@@ -37,7 +36,7 @@
 // FLASHED or SAME for this image (so a good flash's record, with its log,
 // stays until the next image). See format_card_result() for the layout.
 //
-// The signals (CardFlashHost::card_signal, signal/signal.h, docs/signals.md):
+// The signals (CardFlashHost::card_signal, signal/signal.h):
 // before a flash Flashing (the eyes steady white), then kAnnounceUs for the
 // Mind to send it before the flasher takes the line (the body cannot drive
 // its lights while it is reprogrammed: they keep that white); after it

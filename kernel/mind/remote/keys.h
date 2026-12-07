@@ -2,9 +2,9 @@
 // address 0x00) and relays each key as EVENT IR_KEY, arg = the command byte
 // | 0x100 for a held-key repeat.
 //
-// Keys are named by grid, as the owner reads the remote: columns A B C left
-// to right, rows 1-7 bottom to top (B7 is the top middle). The owner's map
-// of 2026-11-15 (remote.h says what each key does):
+// Keys are named by grid, as one reads the remote: columns A B C left
+// to right, rows 1-7 bottom to top (B7 is the top middle). The map
+// (remote.h says what each key does):
 //
 //   A7 0xA2 sleep (rest)      B7 0x62 faster            C7 0xE2 freeze
 //   A6 0x22 turn left / steer B6 0x02 stand and stop    C6 0xC2 turn right / steer
@@ -12,32 +12,29 @@
 //   A4 0x68 trot              B4 0x98 crawl             C4 0xB0 walk
 //   A3 0x30 hi (wave)         B3 0x18 table             C3 0x7A handshake
 //   A2 0x10 scratch           B2 0x38 kick              C2 0x5A come here
-//           rows 3 and 2 (Kind::Trick, 2026-12-02): the original firmware's
-//           tricks, made from the model (engine/skill.h, docs/tricks.md);
-//           again: back to the posture it started from. The owner asked for
-//           push-ups on B3 and boxing on C2; the model has push-ups roll him
-//           onto his side and boxing fall back, so they play only from the
-//           laptop and the two safest others took their keys.
+//           rows 3 and 2 (Kind::Trick): the original firmware's
+//           tricks, made from the model (engine/skill.h);
+//           again: back to the posture it started from. Push-ups and boxing
+//           are on no key: the model has push-ups roll him onto his side and
+//           boxing fall back, so they play only from the laptop.
 //   A1 0x42 rear up (the engine's, engine/rear.h; again or any key: down
-//           the way he went up), only with the rear-up key on (below); A2
-//           until 2026-11-22, B2 until 2026-11-17
-//   B1 0x4A the get-up (Kind::Righting, docs/righting.md): lying on a side
+//           the way he went up), only with the rear-up key on (below)
+//   B1 0x4A the get-up (Kind::Righting): lying on a side
 //           or his back, he rights himself by moves planned on the body
-//           model; refused (a log line) when he is not lying there. Since
-//           2026-12-04 he does it by himself once he has lain still for 2 s
+//           model; refused (a log line) when he is not lying there. He
+//           also does it by himself once he has lain still for 2 s
 //           (Mind::righting_step); B1 asks for it by hand (again after the
-//           tries gave up, or a key stopped it); 2026-11-22
+//           tries gave up, or a key stopped it)
 //   C1 0x52: nothing (logged as ignored)
 //
 // C5 pressed twice with no key between: the calibration posture, then the
-// self-measurement (remote.h; docs/self-measurement.md).
+// self-measurement (remote.h).
 //
-// Row 1 holds the owner's experiments, one a key, the owner calling A1 "A"
-// and B1 "B": A1 the rear-up, B1 the get-up by hand, C1 free.
+// Row 1 holds experiments, one a key: A1 the rear-up, B1 the get-up by
+// hand, C1 free.
 //
-// The rear-up key is OFF unless switched on (docs/rear-up-trick.md, the
-// switch): off, A1 does nothing, like C1. The
-// switch is KILO_REAR_UP: make -C kernel KILO_REAR_UP=1
+// The rear-up key is OFF unless switched on: off, A1 does nothing, like C1.
+// The switch is KILO_REAR_UP: make -C kernel KILO_REAR_UP=1
 // (MindConfig::rear_up_key, which the Mind passes to set_rear_up_key());
 // kilo-mind-host --rear-up.
 //

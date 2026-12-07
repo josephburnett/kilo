@@ -1,4 +1,4 @@
-// sched: the 50 Hz deadline (doc §3a). The main loop polls this instead of
+// sched: the 50 Hz deadline. The main loop polls this instead of
 // using a timer interrupt: nearly all tick work is I2C, which cannot run in
 // an ISR, so an ISR could only set a flag anyway.
 //

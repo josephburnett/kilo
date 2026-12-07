@@ -1,4 +1,4 @@
-"""kilo log wall (kilo.logs.wall, docs/wall-walk.md): how far Kilo went,
+"""kilo log wall (kilo.logs.wall): how far Kilo went,
 measured with the distance sensor against a wall ahead.
 
 Synthetic recordings built byte for byte as the mind records (the blocks of
@@ -7,7 +7,7 @@ body goes a known share of that push a few ticks late, turns slowly, pitches
 with the steps, and the sensor reads the wall from where the body is (with
 noise, stray echoes and missed ones); then the quick stop and a sit. The
 analysis must find the travel, the share, the heading and the speed it was
-built with. Then the real recordings of 2026-11-22 if they are on this
+built with. Then the real recordings if they are on this
 laptop (~/kilo-logs; not a wall walk: the tool must say so)."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 //
-// sound.h: Kilo's sounds on the Pi 2 B's 3.5 mm jack (docs/sound.md): the
+// sound.h: Kilo's sounds on the Pi 2 B's 3.5 mm jack: the
 // mind core's sound output (mind/sound/render.h SoundOutput) on Circle's
 // PWM sound device, which drives the jack's two channels (GPIO40 and 45)
 // with PWM, fed by DMA from two buffers; the DMA's interrupt asks for the

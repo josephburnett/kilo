@@ -1,4 +1,4 @@
-// Planar leg IK/FK (core/ik.*, doc §3d "Planar IK", Appendix H "ik"):
+// Planar leg IK/FK (core/ik.*):
 // round trips on a 1 mm grid over the workspace against a double-precision
 // reference (<= 0.25 mm, <= 0.25 deg), several leg geometries (the
 // sanitizers catch any int32 overflow), the workspace clamp, and FK of the
@@ -43,7 +43,7 @@ struct Stats {
 // Every q2 point on a 1 mm grid strictly inside the workspace (with a 0.5 mm
 // margin to the clamp), all four legs.
 // bound: the position criterion. The a16 output step (1/16 deg) alone moves
-// the foot up to (L1 + L2) * 1.1e-3 mm, so the 0.25 mm target of §3d holds
+// the foot up to (L1 + L2) * 1.1e-3 mm, so the 0.25 mm target holds
 // for real Nybble legs (L1 + L2 ~ 100 mm) with room to spare, but not for
 // the 2 x 120 mm extreme of the params' range, which only checks overflow.
 static void grid(Stats& st, double bound = 0.25) {

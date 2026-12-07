@@ -1,5 +1,5 @@
 """kilo.tricks.righting: Kilo lying down in the dynamics on the one body model, the recorded falls and get-ups,
-and what the model reproduces of them (docs/righting.md, docs/righting-results.md)."""
+and what the model reproduces of them."""
 
 import math
 from pathlib import Path
@@ -121,7 +121,7 @@ def test_kin_lying_has_a_head_that_moves_and_hips():
 
 
 def test_on_his_back_the_model_lies_as_kilo_lay():
-    """The rear-up falls of 2026-11-17 ended on his back, 7 degrees nose up: the model stays there."""
+    """The rear-up falls ended on his back, 7 degrees nose up: the model stays there."""
     fall = R.fixture()["falls"][0]
     tr = fall["tries"][0]
     up0 = R.up_of(*tr["start"])
@@ -146,9 +146,9 @@ def test_start_joints():
 
 # ---- the slow kick of boots 16 and 19, kept for its recordings ----------------------------------------
 def test_the_kick_is_the_one_played_on_kilo():
-    """KICK_ROWS: the back move B1 played on boots 16 and 19 (intent.gen.cpp's kRightingBack until
-    2026-12-01), and how far the model turns him with it: about twice what Kilo turned (31-33 deg): a thing
-    the model does not reproduce (docs/righting-results.md)."""
+    """KICK_ROWS: the back move B1 played on boots 16 and 19 (the quasi-static righting move the get-up
+    replaced), and how far the model turns him with it: about twice what Kilo turned (31-33 deg): a thing
+    the model does not reproduce."""
     assert R.KICK_ROWS[0] == (0, 0, 0, -90, 30, -30, 90, 70, 30, -30, -70)
     assert R.KICK_ROWS[1][7] == 0 and R.KICK_ROWS[1][10] == 0 and R.KICK_TICKS == ((30, 25), (3, 25), (25, 25))
     turn, end = R.kick_replay()
@@ -157,7 +157,7 @@ def test_the_kick_is_the_one_played_on_kilo():
 
 # ---- the model against every recorded floor try ----------------------------------------------------------
 def test_the_model_against_the_recordings():
-    """docs/righting-results.md (2026-12-02, the fit's numbers in [model]), pinned: the pop's two tries of boot
+    """The fit's numbers in [model], pinned: the pop's two tries of boot
     20 end as Kilo's did (over his left he stalls, 58 short of upright where Kilo stalled 88.6 short; over his
     right he gets up), the roll through each throw within 7 deg rms of Kilo's, the push's fastest turn within
     25 % of Kilo's; rc's four floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of
@@ -202,7 +202,7 @@ def test_the_left_hind_stops_short():
     from kilo import engine as E
     from kilo.tricks import stance as T
     assert E.pop(windup=1.0)["frames"][2][0]["rb_shoulder"] == 97.0
-    # since 2026-12-02 the engine builds each side to the reach of the servos that play it: over his left the
+    # the engine builds each side to the reach of the servos that play it: over his left the
     # throw asks the left hind for 91 (and the left front for -99, rc's); boot 20 asked it for 97
     left_thr = E.pop(left=True, windup=1.0)["frames"][2][0]
     assert (left_thr["rb_shoulder"], left_thr["rf_shoulder"]) == (91.0, -99.0)
@@ -260,7 +260,7 @@ def test_the_gates_in_the_dynamics():
 
 
 def test_the_pop_on_the_model():
-    """docs/righting-results.md, pinned: from his back as on boot 2, the get-up as built rights him over either
+    """Pinned: from his back as on boot 2, the get-up as built rights him over either
     side; the same poses at fixed times (rc's way, no gates) do not."""
     rest = dict(zip(R.JOINTS, map(float, POSTURES["rest"])))
     up0 = R.up_of(-172.7, -177.4)

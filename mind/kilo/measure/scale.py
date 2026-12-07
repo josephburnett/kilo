@@ -1,5 +1,4 @@
-"""The kitchen-scale run (docs/self-measurement.md, "With you: the kitchen
-scale"): how high Kilo's centre of mass is, and how far to the side, from what
+"""The kitchen-scale run: how high Kilo's centre of mass is, and how far to the side, from what
 a kitchen scale under one side's feet reads while that side is level with the
 other and while the other side stands a little higher.
 

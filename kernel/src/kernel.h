@@ -1,7 +1,7 @@
 //
 // kernel.h: the Kilo mind kernel: the whole mind core (kilo::Mind: the body
 // link, the walker, tricks, perception, the IR remote, the behaviour runner
-// and the laptop interface) on Circle, flashing the body (P4), and updating
+// and the laptop interface) on Circle, flashing the body, and updating
 // this kernel on the SD card from the laptop (`kilo update --host`).
 //
 #ifndef KILO_KERNEL_H
@@ -148,10 +148,10 @@ private:
 	CPlannerBench		*m_pBench;	// 0 once done, or built without it
 	CKiloPower		*m_pPower;	// light sleep's hardware (mind/power/sleep.h)
 #if KILO_SOUND
-	CKiloSound		*m_pSound;	// Kilo's sounds on the 3.5 mm jack (sound.h, docs/sound.md)
+	CKiloSound		*m_pSound;	// Kilo's sounds on the 3.5 mm jack (sound.h)
 #endif
 
-	// Flashing the body (P4): the laptop's FLASH_* through the Mind's host
+	// Flashing the body: the laptop's FLASH_* through the Mind's host
 	// server, and the image on the SD card at boot (mind/flash/cardflash.h).
 	kilo::Flasher		*m_pFlasher;	// polled by the host server
 	CBootCard		*m_pBootCard;	// the FAT partition: body.bin, body.json, body-result.txt, kernel7.*

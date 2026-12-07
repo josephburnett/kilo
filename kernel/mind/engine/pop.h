@@ -1,5 +1,5 @@
-// pop: getting up from his back or a side by a throw that uses momentum (docs/righting.md; engine step 5,
-// "a get-up that reacts", docs/movement-engine.md). An engine move like every other: made from the one body
+// pop: getting up from his back or a side by a throw that uses momentum (engine step 5,
+// "a get-up that reacts"). An engine move like every other: made from the one body
 // model (protocol/spec.toml [model]) each time it is asked, each pose with the attitude the model predicts
 // there, watched against the readings, its servo load logged at the start.
 //
@@ -8,8 +8,7 @@
 // flat along his body while the other side's legs go straight up and the head comes up from tucked; he
 // rolls over that side at 150-400 deg/s and carries on to his feet as the legs come down into the
 // standing pose. rc's two failures on the floor were caught too early (the standing pose began short of his
-// side); the slow kick that replaced it turned him 31-33 degrees and stopped dead, 9 times of 9
-// (docs/righting-results.md).
+// side); the slow kick that replaced it turned him 31-33 degrees and stopped dead, 9 times of 9.
 //
 // The pop is rc's three poses, made here from the model, the catch timed by the IMU:
 //   1. WIND (rc's first pose): the legs to the standing angles, the throwing side's legs drawn the other
@@ -35,8 +34,8 @@
 //     kilo.tricks.righting, held to every recorded floor try); the CATCH's, the rest finder's standing rest.
 //     The watch (tricks/model.h GuardWatch) holds the readings to the wind's while he settles, until the
 //     throw begins (kPopWatchBandDeg): a wind-up that leaves him somewhere else than the model says stops the
-//     try (the throw is planned from his back). The wind-up's own move is not watched: it rocks him (boot 8's
-//     last try rolled 16 degrees past his back and back again). The throw's own watch is its gate. The POSE stream carries each
+//     try (the throw is planned from his back). The wind-up's own move is not watched: it rocks him (a
+//     recorded try rolled 16 degrees past his back and back again). The throw's own watch is its gate. The POSE stream carries each
 //     pose's attitude where the wire's +-30 degrees can hold it (the catch); lying, 0 (the board's "no
 //     reference": it does not balance a lying body), and the mind's log has measured against the model.
 //   - the servo load: worst_load along the wind (from the lying rest), the throw (quasi-static: what the
@@ -83,13 +82,13 @@ constexpr real kPopLegClearMm = 6;     // a front leg's half thickness beside it
 // The watch on the wind-up's settling: the readings this far from the model's lying rest, kTrackOver readings
 // in a row, stop the try. Wider than a standing move's 8: the model has him 7 to 11 degrees nose-lower on his
 // back than the recordings (its rest finder has no head to lie on, engine/rest.h), and the recorded rc tries,
-// settling, came up to 18 off it (boot 8's last; none of the six went past 20).
+// settling, came up to 18 off it (none of the six went past 20).
 constexpr real kPopWatchBandDeg = 20;
 // The rest finder follows the wind-up and the throw every this many degrees of the largest joint's travel
 // (the others' 2): the pop is made in the loop pass that asks for it, inside the mind's budget of rest steps
 // per pass (engine/work.h), and what it needs from them is where he ends and the load's peak.
 constexpr real kPopFollowDeg = 12;
-// Where he lies when nothing says (engine-judge, a test): on his back, as on boots 19 and 20.
+// Where he lies when nothing says (engine-judge, a test): on his back, as.
 constexpr real kPopOnBackPitch = -179.4, kPopOnBackRoll = 176.8;
 
 struct PopGoal {
@@ -108,8 +107,8 @@ struct PopHistory {
 // angle (rc's 115, back along his body) as that servo reaches it, from the calibration in the model
 // ([model.servo]; the right hind re-seated). Kilo's: over his left 91.3 (joint 11, servo zero 82: the end
 // of its travel), over his right 97.1. The model's dynamics say this stop decides the throw over his left
-// (kilo.tricks.righting, docs/righting-results.md): reaching 97 it gets him up, stopping at 91.3 it stalls
-// short of his side, as boot 20's left try did. A side whose push stops more than kPopReachTieDeg short is the
+// (kilo.tricks.righting): reaching 97 it gets him up, stopping at 91.3 it stalls
+// short of his side. A side whose push stops more than kPopReachTieDeg short is the
 // weaker side.
 struct PopReach {
   real hind[2] = {};

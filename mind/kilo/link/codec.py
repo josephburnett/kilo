@@ -1,7 +1,7 @@
 """Codec interface: framing of (type, seq, payload) records on the wire.
 
 This is the seam between the link and the framing implementation. The real
-framing (COBS + CRC-16/CCITT-FALSE, docs/architecture.md §4) is protocol/'s
+framing (COBS + CRC-16/CCITT-FALSE) is protocol/'s
 ``kilo_link_codec.py``, vendored byte for byte into ``kilo.protocol`` by
 ``protocol/vendor.py``; ``KiloCodec`` adapts it to this interface. Tests may
 plug in other codecs (e.g. a trivial length-prefixed one) to exercise the
@@ -32,7 +32,7 @@ from typing import Any, NamedTuple, Protocol, runtime_checkable
 
 from kilo.protocol import kilo_link_codec as _C
 
-MAX_PAYLOAD = _C.MAX_PAYLOAD  # §4: payload 0..60 B
+MAX_PAYLOAD = _C.MAX_PAYLOAD  # payload 0..60 B
 
 
 class Frame(NamedTuple):
@@ -116,7 +116,7 @@ class KiloDecoder:
 
 
 class KiloCodec:
-    """The real §4 framing: COBS(type | seq | payload | crc16 LE) | 0x00."""
+    """The link's framing: COBS(type | seq | payload | crc16 LE) | 0x00."""
 
     def encode(self, type: int, seq: int, payload: bytes) -> bytes:
         return _C.build_frame(type, seq, bytes(payload))

@@ -1,5 +1,5 @@
-// The original Nybble firmware's skills, read from its own file: legacy/InstinctNybble.h, unchanged
-// (legacy/README.md). Its arrays are plain int8_t tables in PROGMEM, which means nothing here.
+// The original Nybble firmware's skills, read from its own file: legacy/InstinctNybble.h, unchanged.
+// Its arrays are plain int8_t tables in PROGMEM, which means nothing here.
 #include "engine/skill.h"
 #include "util/str.h"
 

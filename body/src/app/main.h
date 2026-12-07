@@ -5,7 +5,7 @@
 #include "../core/body.h"
 #include "../core/config.h"
 
-// Counters for STATS and TELEMETRY (§4); filled by the loop, read by
+// Counters for STATS and TELEMETRY; filled by the loop, read by
 // app/link_hal.cpp.
 struct BodyStats {
   uint16_t max_tick_us;   // longest tick since boot (STATS)

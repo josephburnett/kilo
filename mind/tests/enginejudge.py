@@ -1,5 +1,4 @@
-"""The engine's judge (docs/movement-engine.md, step 2; results in
-docs/movement-engine-results.md, "Step 2: the solver judged"): the engine's
+"""The engine's judge: the engine's
 walks, planned by the kernel's own C++ (kernel/host's engine-judge, no body),
 played tick by tick on the virtual body with the judge's physics
 (kilo.measure.score.Judge: RockingPhysics, the weight held by three feet as
@@ -31,8 +30,7 @@ What each number is:
   model wrong (the centre of mass 3 mm back, 5 mm ahead, 3 mm right; the
   feet 133 x 69 mm; the servos slower and faster), and the falls among them.
 
-All of it is simulation: a rigid body on point feet (docs/righting-results.md
-says how far the simulators are from the floor).
+All of it is simulation: a rigid body on point feet.
 """
 
 from __future__ import annotations

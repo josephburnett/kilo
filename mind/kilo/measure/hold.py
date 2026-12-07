@@ -21,20 +21,20 @@ and scores each against TELEMETRY (rms, degrees) from the paws folding to the gu
 finds the hold_over_s that predicts best. ``path_loads`` gives a trick's most loaded servo along its
 moves and the seconds past hold_kgcm.
 
-Boot 22 (the engine's rear-up of 2026-12-02, two plays, both stopped by the roll guard as he rocked back
+Boot 22 (the engine's rear-up, two plays, both stopped by the roll guard as he rocked back
 onto his rear; mind/tests/fixtures/rear_up_2026_12_02_b22.json): a roll is a matter of momentum and of
 which side touches first, which the rest finder cannot follow, so ``boot22`` replays the frames as they
 were played on the trick dynamics (kilo.tricks.dynamics) and scores the nose up and the roll from the
 crouch's end to the landing (B22_WINDOW). ``B22_TAIL_LEFT`` is the change that reproduces the roll: the
-tail's tip on his LEFT at servo -60 ([model.tail] sign -1, which the owner reported on 2026-12-04: sitting,
+tail's tip on his LEFT at servo -60 ([model.tail] sign -1, which was seen on Kilo: sitting,
 the tip lies on his left; the model still has +1); with the rear corners as the model had them before boot
 25 (``OLD_HAUNCH``, 24 mm lower) he does not rock back far enough to reach it.
 
-Boot 25 (the rear-up of 2026-12-02 evening, three plays; mind/tests/fixtures/rear_up_2026_12_04_b25.json):
+Boot 25 (the rear-up, three plays; mind/tests/fixtures/rear_up_2026_12_04_b25.json):
 every play rocked back in "tall" to +43..45 and sat at +42..43 (the model of then: +30.3), and the third sat
 still at the top at +59.6 (the model: +52.1). ``boot25`` replays them on the trick dynamics, ``b25_static``
 puts "tall"'s and the top's poses down with the rest finder. Both put the rear corners 24 mm higher than
-the battery's underside ([model.outline] haunch_z_mm 0, since 2026-12-04), the same 24 mm boot 22 needed.
+the battery's underside ([model.outline] haunch_z_mm 0), the same 24 mm boot 22 needed.
 
     python -m kilo.measure.hold            the scores, the fit, the old and new rear-up's loads, boot 22
 """
@@ -58,7 +58,7 @@ B21 = FIXTURES / "rear_up_2026_12_02_b21.json"
 TICK_S = 0.02
 LAG_S = 0.12      # the servos' lag the path watch takes (tricks/model.h kTrackLagUs)
 NEAR_MM = 20.0    # front paws or knees this near the floor count as carrying (see above)
-B20_STOP_S = 4.92  # boot 20's guard stopped each play here (docs/rear-up-trick-results.md)
+B20_STOP_S = 4.92  # boot 20's guard stopped each play here
 B22 = FIXTURES / "rear_up_2026_12_02_b22.json"
 B22_WINDOW = (1.6, 3.1)  # s: from the end of the crouch to the landing's sit
 B22_TAIL_LEFT = {"tail_sign": -1.0}

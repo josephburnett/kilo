@@ -1,8 +1,8 @@
-"""One model (docs/architecture.md "One model"): every number that describes
+"""One model: every number that describes
 Kilo's body is in protocol/spec.toml and reaches code through the generated
 bindings and kilo.planner.model.BodyModel.
 
-- no body number typed again in the code that used to have its own;
+- no body number is typed again in code;
 - the body's fixed-point IK (body/src/core/ik.cpp) and BodyModel.ik are the
   same leg;
 - the VIEWS (numbers a part of the mind fitted for itself that disagree with
@@ -41,7 +41,7 @@ def code(path: str) -> str:
 
 
 # ---- (a) no body number typed outside the spec again ----------------------------------------------
-# file -> patterns that were there before 2026-11-21 (each a hand-typed copy of a model number)
+# file -> patterns that must not come back (each a hand-typed copy of a model number)
 TYPED_AGAIN = {
     "mind/kilo/tricks/dynamics.py": [r"lag_ms: float = \d", r"tau_ms: float = \d", r"SLEW_DEG_TICK = \d",
                                      r"FITTED = Params\(com_dx=", r"tail_len: float = \d",

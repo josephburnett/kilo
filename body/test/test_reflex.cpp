@@ -1,5 +1,5 @@
-// The fall reflex (core/reflex.*, body.cpp; doc §3g) and the head layer
-// (SET_HEAD, arbiter.cpp; doc §3c layer 1) (Appendix H "reflex", "arbiter"):
+// The fall reflex (core/reflex.*, body.cpp) and the head layer
+// (SET_HEAD, arbiter.cpp):
 // the detector needs FALL_SAMPLES consecutive samples (a dip restarts it,
 // a single bad sample never trips), both sides and pitch falls, the hold
 // until still, then LYING (REST, LIMP, the reflex lets go), FALL_OK
@@ -120,7 +120,7 @@ static void test_detector() {
   for (int i = 0; i < 5; i++) CHECK(feed(-80, 0) == 0);
   CHECK(feed(-80, 0) == -1);  // the sixth consecutive one
   CHECK(over == 0);
-  // A single bad sample (P0 finding 8 read -70.5 deg; here even -170) never trips.
+  // A single bad sample (-70.5 deg has been read on Kilo; here even -170) never trips.
   for (int i = 0; i < 100; i++) CHECK(feed(i % 3 == 0 ? -170 : 10, 0) == 0);
   // Both sides, on the back, and nose/tail down (pitch folded about 90 deg).
   struct Case {
@@ -279,7 +279,7 @@ static void test_gating_and_streams() {
   CHECK(pose(KILO_POSE_FLAGS_FALL_OK, JOINT_OFF, 20, e0) == GOAL_STALE);
 }
 
-// The mind's get-up (decided 2026-11-22: the body has no built-in one): a
+// The mind's get-up (the body has no built-in one): a
 // FALL_OK stream takes the joints from the fall reflex, FALLEN or LYING;
 // any other is refused; no fall is detected while it is on; once a posture
 // ends it, a body still down falls again.

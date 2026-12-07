@@ -5,9 +5,9 @@
 // --remote the IR remote, with --behaviour the behaviour runner; it logs
 // link statistics once a second, with a STATS_REQ to the body each second
 // to exercise the command path. With --listen it also serves the laptop
-// channel of phase P2 (mind/net/host_server.h) on a TCP port, for
+// channel (mind/net/host_server.h) on a TCP port, for
 // `kilo --host 127.0.0.1:PORT`; it logs "listening on port N" (port 0
-// picks a free one). The laptop channel includes flashing the body (P4,
+// picks a free one). The laptop channel includes flashing the body (
 // mind/flash/flasher.h): the body's RESET line is the named pipe given by
 // --reset-fifo (posix.h FifoResetGpio), which the fake optiboot body of
 // kernel/host/tests/fake_optiboot.py reads. With --card DIR it also takes
@@ -18,8 +18,7 @@
 // cardflash.h): DIR/body.json and DIR/body.bin flashed once if the body
 // runs another build, the outcome in DIR/body-result.txt.
 //
-// The laptop channel needs a key (kernel/README.md "Who may talk to Kilo:
-// keys"), as on the Pi: the clients' public keys come from
+// The laptop channel needs a key, as on the Pi: the clients' public keys come from
 // --authorized-keys FILE (default: the checkout's kernel/keys/authorized_keys,
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
@@ -255,7 +254,7 @@ int main(int argc, char** argv) {
     cfg.authorized_key_count = n_keys;
     cfg.random = &random;
   }
-  // Kilo's sounds (docs/sound.md): the build packed kernel/sounds/*.wav (tools/pack_sounds.py) as for the
+  // Kilo's sounds: the build packed kernel/sounds/*.wav (tools/pack_sounds.py) as for the
   // kernel; they "play" into a buffer for as long as they would on the Pi (no audio here).
   static sound::TimedOutput sound_out(clock);
   cfg.sounds = sound::kSounds;

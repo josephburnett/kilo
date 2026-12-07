@@ -1,6 +1,6 @@
 // noise: the Noise Protocol Framework (revision 34) for the host channel,
-// exactly one protocol: Noise_KN_25519_ChaChaPoly_BLAKE2b
-// (kernel/README.md "Who may talk to Kilo: keys"). The primitives are
+// exactly one protocol: Noise_KN_25519_ChaChaPoly_BLAKE2b.
+// The primitives are
 // Monocypher's (third_party/monocypher): X25519, BLAKE2b, the IETF
 // ChaCha20-Poly1305 AEAD; HMAC-BLAKE2b and HKDF are written here as the
 // spec defines them (RFC 2104 HMAC over BLAKE2b, block 128, not keyed BLAKE2b).

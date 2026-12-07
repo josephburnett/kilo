@@ -52,7 +52,7 @@ class StderrLog final : public Log {
   bool started_ = false;
 };
 
-// The body's RESET line on the laptop (docs/fast-boot.md P4). There is no
+// The body's RESET line on the laptop. There is no
 // GPIO4 here: with a path (kilo-mind-host --reset-fifo PATH) each edge is
 // one byte written to that named pipe, 'L' for reset_assert() and 'H' for
 // reset_release(), which a fake body reads

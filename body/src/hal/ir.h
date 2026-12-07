@@ -5,7 +5,7 @@
 // stamped with clock_micros() and fed to the pure decoder core/ir_nec in the
 // ISR itself (a few 32-bit compares and a shift, no loops), so nothing is
 // buffered; background() collects a decoded key with ir_poll() and pushes
-// EVENT IR_KEY. The mind maps keys to actions (doc §0, §3a).
+// EVENT IR_KEY. The mind maps keys to actions.
 #ifndef KILO_HAL_IR_H
 #define KILO_HAL_IR_H
 #include <stdint.h>

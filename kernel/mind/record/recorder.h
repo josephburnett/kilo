@@ -32,7 +32,7 @@
 //                           way back's, not the frames at their times from the play
 //   MARK "end reason=DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED elapsed_ms=.. expected_ticks=..
 //                    battery_mv=.. mode=.. why=..", RUN END
-// The self-measurement (C5 twice, measure/measure.h; docs/self-measurement.md): a run of kind TRICK (the
+// The self-measurement (C5 twice, measure/measure.h): a run of kind TRICK (the
 // host protocol has walks and tricks; its label tells it apart), label "measure=self end=REASON":
 //   RUN BEGIN, MARK "measure id=N format=1 mind_build=.. body_build=.. script=1 tick0=.. ..."
 //   MARK "model ...", "step i=.. exp=.. phase=.. t=.. tick=..", "tip exp=.. seen=.. x=..", "key ..."

@@ -1,5 +1,4 @@
-// paw: the first trick as a goal (docs/movement-engine.md, step 4; the owner's
-// decision 4): lift a front paw on three feet and wash the face with it.
+// paw: a trick as a goal: lift a front paw on three feet and wash the face with it.
 //
 // Not a recording: the trick is worked out from the body model each time it
 // is asked for, at the tempo and the number of strokes asked, from STAND (or SIT):

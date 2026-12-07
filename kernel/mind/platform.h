@@ -60,7 +60,7 @@ class Log {
 
 // The body's RESET line: GPIO4 on the Pi, an emulated open drain (only ever
 // driven low or released, never driven high). For
-// flashing the body (docs/fast-boot.md P4); nothing in the link uses it.
+// flashing the body; nothing in the link uses it.
 class Gpio {
  public:
   virtual void reset_assert() = 0;   // drive low: the 328P is held in reset

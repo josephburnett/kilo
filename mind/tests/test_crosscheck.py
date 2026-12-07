@@ -1,4 +1,4 @@
-"""The virtual body agrees with the real body logic, message by message (§6).
+"""The virtual body agrees with the real body logic, message by message.
 
 Every case is played twice from the same fresh state: through the body's
 actual C dispatch (core/link.cpp and core/, built for the host by
@@ -225,7 +225,7 @@ def test_goals(harness):
         wire("SET_POSTURE", 2, epoch=7, posture=S.SIT, transition_ticks=0, flags=0),     # STALE
         wire("SET_POSTURE", 3, epoch=7, posture=S.SIT, transition_ticks=0, flags=0),     # rate-limited
         wire("SET_POSTURE", 4, epoch=7, posture=S.REST, transition_ticks=0, flags=0),    # never stale
-        wire("SET_POSTURE", 5, epoch=0, posture=S.STANCE, transition_ticks=0, flags=0),  # P1: BAD_ARG
+        wire("SET_POSTURE", 5, epoch=0, posture=S.STANCE, transition_ticks=0, flags=0),  # BAD_ARG
         pose(6, 0),                                                                       # past: dropped
         wire("BEEP", 7, notes=[{"note": 12, "dur_10ms": 10}]),
         wire("HEARTBEAT", 8),
@@ -294,7 +294,7 @@ def _ticks_with_heartbeats(n: int, seq: int) -> tuple[list, int]:
     return steps, seq
 
 
-# ---- head (P1, docs §3c layer 1) ----------------------------------------------------------
+# ---- head -----------------------------------------------------------------------------
 def test_head_goal(harness):
     S = P.Posture
     hold = dict(mode=1, pan=30 * 16, tilt=-10 * 16, tail=-32768, max_speed_dps=120)
@@ -324,7 +324,7 @@ def test_head_goal(harness):
 
 
 def test_pose_stream(harness):
-    """Protocol 3.0 (docs/movement-engine.md): POSE is refused STALE for
+    """Protocol 3.0: POSE is refused STALE for
     another epoch and BUSY in LIMP, never acked; the first POSE for a coming
     tick starts the stream; keys every tick are played on their tick, a key
     far ahead is one slow move, one too far ahead is dropped; when the queue
