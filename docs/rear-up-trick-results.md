@@ -13,11 +13,11 @@ Video: from his left side / from behind / both
 
 | Step | Nose up from `kilo log trick` (model) | What you saw |
 |---|---|---|
-| look, crouch | (-2, +18) | the rear down, the tail aside? |
-| tall | (+30) | straight front legs, rocked back onto his haunches? |
-| up | (+48) | paws up and sitting up on his haunches in one go? held for the second? sinking forward? |
-| look_l, look_r, look, paw | (+48) | head turned? the bat? the tail tip on the floor? |
-| down, sit | (+30, +26) | paws to the floor, then sitting? |
+| look, crouch | (-2, +11) | the tail straight back? the hind feet under the knees? |
+| settle | (+23) | front legs straight, the tail tip on the floor under his middle? |
+| gather, rear | (+20, +57) | onto the hind feet and the tail, paws folded, in one go? held for the second? sinking? tipping back? |
+| stretch, bat_l, bat_r, fold | (+57) | both paws up? one bat each side? |
+| lower, resettle, recrouch, stand | (+20, +23, +11, -2) | front feet down gently? standing at the end? |
 | stopped? the log line (`off the path`, `roll`, `nose rising`, `landing`) | | |
 | the loads line at the start (`rear_up loads (the model): ...`) | | |
 
@@ -35,8 +35,33 @@ Build e5fef4ae, `KILO_REAR_UP=1`, one A1 press standing at 86.0 s, battery 7507 
 - **The end**: in "sit" (7.02 s) he was at 49.6 nose up against the model's 34.3, still rising; the body's
   own SIT then took him from 56.6 to 27.2 in 10 ticks (the drop). The model shows the same topple
   (docs/rear-up-trick.md, "The way down drops him").
-- Not yet played: the stand on the hind feet and the tail (docs/rear-up-trick.md): the engine logs why it is
-  not made.
+- After this boot the move was replaced (docs/rear-up-trick.md, 2026-12-06; not played on Kilo): no sit-up on
+  the haunches; the tail straight back throughout, put down under him before any weight goes onto it, and up
+  onto the hind feet and the tail tip from there; down the way he went up, ending standing.
+
+### The stand: simulation only (2026-12-06)
+
+The first stand (after the haunches, the tail swung in under him) rolled him onto his back in every band of
+the trick dynamics; the rigid model had him 1.2 mm inside the edge of what carried him there. The edge margin
+is now reported by the one predictor (`engine/predict.h`, `Along::share_margin`) and kept at 3 mm or more by
+the rear-up's planner. The one predictor (with the centre of mass's corners) against the trick dynamics:
+
+| Move | Predictor | Least edge margin (mm) | Dynamics | Worst roll (deg) |
+|---|---|---|---|---|
+| posture stand->sit, sit->stand | plays | (one frame) | holds (8 bands) | 0.7 |
+| posture stand->rest, sit->rest | plays | (one frame) | holds (8 bands) | 7.8 |
+| posture rest->stand, rest->sit | plays | (one frame) | holds (8 bands) | 7.1 |
+| paw wash | plays | 6.7 | holds (8 bands) | 4.8 |
+| stretch | plays | 34.4 | holds (8 bands) | 0.9 |
+| pee | plays | 10.2 | holds (8 bands) | 5.8 |
+| the haunch rear-up (boots 22 to 27) | TIPS: a corner 20.9 deg off in "tall" (its designed 22 mm fall) | - | holds (its bands; boot 27 recorded: done) | - |
+| the first stand | plays on the corners (8 deg) | 1.2 | FELL in every band | 180 |
+| the stand now | plays (corners within 0.6 deg) | 8.4 | holds (all 20 bands) | 6.2 |
+| the original's 22 tricks | 8 play, 11 TIP (corners, contacts or topples); 3 more would on the edge alone: dig 1.2, kick 2.2, sniff 0.0 | | 5 FELL (angry, handstand, hug, play_dead, scratch), every one a TIP | |
+
+The predictor and the dynamics disagree only one way: it refuses moves the dynamics hold (boxing, cheers, come
+here, high five, hands up, push up, and the three edge-only ones), never the other way round. The edge margin
+is therefore reported, not a verdict, for the original's tricks (they play with warnings, the owner's choice).
 
 ## 2026-12-04, boot 25: three plays, all stopped by the watch; he sat back further than the model said
 

@@ -255,7 +255,16 @@ void HostServer::pump_fetch(uint32_t i) {
         uint32_t used = c.fetch_seq == c.fetch_last ? c.fetch_last_used : f.used(c.fetch_seq);
         uint32_t m = used - c.fetch_boff < sizeof d.data ? used - c.fetch_boff : (uint32_t)sizeof d.data;
         mem_copy(d.data, f.block(c.fetch_seq) + c.fetch_boff, m);
-        if (c.fetch_boff == 0 && c.fetch_seq == c.fetch_last && m >= 16) mem_copy(d.data + 12, &used, 4);  // its used as sent
+        // the last block as sent: its used when the fetch was planned; if it has been sealed since (the next run
+        // filling it), its CRC covers more than is sent, so it goes as still open (crc 0: the laptop checks none);
+        // otherwise the laptop reads that block as damaged and loses the run's end.
+        if (c.fetch_boff == 0 && c.fetch_seq == c.fetch_last && m >= sizeof(kilo_record_block_header_t)) {
+          mem_copy(d.data + offsetof(kilo_record_block_header_t, used), &used, 4);
+          if (used != f.used(c.fetch_seq)) {
+            uint32_t open = 0;
+            mem_copy(d.data + offsetof(kilo_record_block_header_t, crc32), &open, 4);
+          }
+        }
         c.fetch_boff += m;
         if (c.fetch_boff >= used) {
           c.fetch_seq++;

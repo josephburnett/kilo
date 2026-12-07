@@ -209,7 +209,8 @@ def _prediction(lines) -> dict:
     w = h.index("why")
     return {"name": h[1], "n": int(h[3]), "tips": h[5] == "1", "margin": float(h[7]), "margin_frame": int(h[9]),
             "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "load_kgcm": float(h[17]),
-            "load_joint": int(h[19]), "load_frame": int(h[21]), "over_s": float(h[23]), "why": " ".join(h[w + 1:]),
+            "load_joint": int(h[19]), "load_frame": int(h[21]), "over_s": float(h[23]), "edge": float(h[25]),
+            "edge_frame": int(h[27]), "why": " ".join(h[w + 1:]),
             "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1",
                         "knot": (float(f[11]), float(f[12]), float(f[13])) if float(f[11]) > 0 else None}
                        for f in lines[1:] if f[0] == "frame"]}
@@ -293,21 +294,21 @@ def tripod(angles, path: str | None = None) -> dict:
     return {out[i]: float(out[i + 1]) for i in range(1, len(out) - 1, 2)}
 
 
-def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, paw: bool = True,
-         sets: dict | None = None, path: str | None = None):
+def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, sets: dict | None = None,
+         path: str | None = None):
     """The engine's rear-up (kernel/mind/engine/rear.h) as a kilo.tricks.model.Trick, and what the engine
-    says of it: (trick, info) with info = {top: {pitch (TELEMETRY nose up), margin, sh, kn (the hind servos'
-    kg cm), paw (the front paws' clearance), tall (tall's nose up), load_peak, joint, at (the most any leg
-    servo carries along the move, which, in which frame), over_up, over_down (seconds past hold_kgcm), hold,
-    hold_over, margin, stop_margin, stop_drop, pawed, up_drop, drop_in (the largest topple on the way up, mm, and
-    its frame), tail_clear (the tail tip's least height above the floor, mm), ...}, top_frame, names, predicted (TELEMETRY nose up at
-    each frame's end), land (each frame's landing frame, None: the straight line to SIT), loads (each frame's
-    most), watch: {band, from, until, pitch_max, rate_max, roll_max, tail_trim, tail_trim_max, stop_ticks}}.
-    ``sets``: the model changed for a study (com_dx, com_dz, tail_len, tail_droop). None and {"why"} when the
-    engine makes none."""
+    says of it: (trick, info) with info = {top: {pitch (TELEMETRY nose up on the stand), top_margin, sh, kn (the
+    hind servos' kg cm there), tail_kgcm, tail_g, paw, reach (the front paws' height folded, stretched), nose,
+    hip, stand_sh, stand_kn, gather_sh, gather_kn, gather_pitch, gather_margin, gather_kgcm, settle_pitch, ...},
+    load_peak, over_up, over_down (seconds past hold_kgcm), hold, hold_over, edge (the least share margin along
+    the move, mm), drop (the largest topple), stop_margin, stop_drop, pawed, top_frame, down_frame, names,
+    predicted (TELEMETRY nose up at each frame's end), land (each frame's landing frame, None: the straight line
+    to STAND), loads (each frame's most), watch: {band, from, until, pitch_max, rate_max, roll_max, tail_trim,
+    tail_trim_max, stop_ticks}}. ``sets``: the model changed for a study (com_dx, com_dz, tail_len,
+    tail_droop). None and {"why"} when the engine makes none."""
     from kilo.tricks.model import Posture, Trick
 
-    args = [binary(path), "--trick", "rear", "--tempo", str(tempo), "--look", str(int(look)), "--paw", str(int(paw))]
+    args = [binary(path), "--trick", "rear", "--tempo", str(tempo), "--paw", str(int(paw))]
     if pitch_max is not None:
         args += ["--pitch-max", str(pitch_max)]
     for k, v in (sets or {}).items():
@@ -318,9 +319,8 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
     lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
     h = lines[0]
     top = _pairs(h[4:])
-    info: dict = {"top_frame": int(h[3]), "top": top}
-    for k in ("load_peak", "over_up", "over_down", "hold", "hold_over", "margin", "stop_margin", "stop_drop", "up_drop",
-              "tail_clear"):
+    info: dict = {"top_frame": int(h[3]), "top": top, "down_frame": int(top["down"])}
+    for k in ("load_peak", "over_up", "over_down", "hold", "hold_over", "edge", "drop", "stop_margin", "stop_drop"):
         info[k] = top[k]
     info["pawed"] = top["pawed"] == 1
     w = next(f for f in lines if f[0] == "watch")
@@ -333,7 +333,7 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, look: bool = True, 
     info["land"] = [None if int(f[6]) == 255 else int(f[6]) for f in poses]
     info["loads"] = [float(f[8]) for f in poses]
     frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick("rear_up", tuple(frames), end_posture=Posture.SIT, stop_ticks=info["watch"]["stop_ticks"],
+    t = Trick("rear_up", tuple(frames), end_posture=Posture.STAND, stop_ticks=info["watch"]["stop_ticks"],
               roll_max=info["watch"]["roll_max"])
     return t, info
 

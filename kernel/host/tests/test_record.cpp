@@ -334,7 +334,7 @@ void test_trick_runs() {
                   std::strcmp(r.mind.player().trick()->name, "rear_up") == 0; i++)
     r.pass();
   CHECK(std::strcmp(r.mind.player().trick()->name, "rear_up") != 0 || !r.mind.player().playing());  // stopped
-  r.run_ms(4000);  // (then B6's stand: the engine's move up from SIT, a run of its own)
+  r.run_ms(4000);  // (the rear-up ends standing: B6 has nothing more to do)
   rs = r.records();
   const Rec* t2 = mark(rs, "trick", end_i + 1);
   CHECK(t2 != nullptr && t2->payload.find("trick id=2 ") == 0);
@@ -357,7 +357,7 @@ void test_trick_runs() {
   r.run_ms(21000);
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.run_ms(3000);  // refused once made: by the load the model predicts for it (power/battery.h move_min_mv)
-  const record::Run* run3 = rec.find(rec.runs_total());  // (run 3 was B6's stand)
+  const record::Run* run3 = rec.find(rec.runs_total());  // (B6 after the stop: he is standing already, no run)
   CHECK(run3 != nullptr && std::string(run3->text, run3->text_len) == "trick=rear_up end=REFUSED" &&
         !(run3->flags & KILO_WALK_FLAGS_STREAMED));
   rs = r.records();
@@ -365,11 +365,11 @@ void test_trick_runs() {
   std::snprintf(id3, sizeof id3, "trick id=%u", (unsigned)rec.runs_total());
   const Rec* e3 = mark(rs, "end", (size_t)(mark(rs, id3) - rs.data()));
   CHECKF(e3 != nullptr && e3->payload.find("end reason=REFUSED") == 0 &&
-             e3->payload.find("why=battery 7000 mV at rest (needs 74") != std::string::npos,
+             e3->payload.find("why=battery 7000 mV at rest (needs 77") != std::string::npos,
          "%s", e3 != nullptr ? e3->payload.c_str() : "-");
   std::string tm = r.metric(3), rf = r.metric(4);
-  CHECKF(tm.find("tricks: started=4 DONE=2 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
-                 "rear_up=3 be_standing=1") == 0, "%s", tm.c_str());
+  CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
+                 "rear_up=3") == 0, "%s", tm.c_str());
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
   CHECK(r.metric(5).find("battery_mv=7000 battery_min_mv=7000") != std::string::npos);
 }
@@ -422,7 +422,7 @@ void test_rear_up_run() {
   r.run_ms(4000);
   std::vector<Rec> rs = r.records();
   CHECK(has_mark(rs, "trick id=1 format=2 trick=rear_up tid="));
-  CHECK(has_mark(rs, "path names=look,crouch,tall,up,"));
+  CHECK(has_mark(rs, "path names=look,crouch,settle,gather,rear,"));
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
   CHECK(has_mark(rs, " band=120") && has_mark(rs, "end reason=STOPPED"));
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());

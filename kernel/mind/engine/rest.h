@@ -123,6 +123,7 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from = null
 // falls in a straight line along the body and carries his weight at the centre of mass; a contact that
 // would have to pull lifts off. Points within 3 mm of the floor count as on it (the legs give that much
 // under load). Feet off the floor carry nothing.
+constexpr real kShareMm = 3;  // a point this near the floor shares his weight (the legs give that much)
 struct LegLoad {
   real feet_g = 0;                 // on both feet together
   real sh_kgcm = 0, kn_kgcm = 0;   // each shoulder's and knee's servo
@@ -158,8 +159,19 @@ void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll);
 void orientation_of(real pitch, real roll, Rest* out);
 
 // What a straight move in joint space does (the body's ease along it changes the timing, not the path).
+// share_margin: the least support_margin() at the samples where he rests without a topple: how near the edge
+// of what carries him the move takes him while it holds him (the rigid margin there can read near 0 where one
+// of two supports takes over from the other, a foot lifting a hair as the tail lands; support_margin() counts
+// both, as the load does). The one rule every move is judged by (engine/predict.h kEdgeMm): at least the
+// centre of mass's uncertainty inside, else within what the model does not know he goes over that edge (the
+// stand's first gather, 2026-12-06: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
+// The edge every move keeps (engine/predict.h, engine/rear.h): the centre of mass's uncertainty each way.
+constexpr real kEdgeMm = 3;
 struct Along {
   real margin = 1e9f;    // the least margin
+  // the least support_margin() where no topple moves him (above); where the rigid margin is kEdgeMm or more,
+  // that (support_margin() is never less)
+  real share_margin = 1e9f;
   real drop = 0;         // the largest single topple's drop
   uint32_t contacts = 0; // everything that touched
   real roll_max = 0;     // the largest |roll|
