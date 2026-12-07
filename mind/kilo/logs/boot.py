@@ -1,7 +1,7 @@
 """A whole boot's check in one command: every move against the model, every key, the link and the loop.
 
-The owner's standing instruction (2026-12-02, after a tipped trick went unnoticed for three boots): after
-every floor run, every move in the recording is checked against the model, not only the ones in question.
+After every floor run, every move in the recording is checked against the model, not only the ones in
+question: a tipped trick that nobody was looking at would otherwise go unnoticed.
 
     python -m kilo.logs boot rec-card-bNN.krec [--card-log kilo-card-bNN.log] [--json]
 
@@ -38,7 +38,7 @@ from kilo.protocol import kilo_protocol as P
 MATCH_DEG = 4.0   # every reading within this of the model: "matches"
 STARTUP_S = 15.0  # the loop's numbers before this are the boot's (the card's mount, the USB scan)
 
-# a key's label may hold parentheses ("hi (wave)": boot 24's three A3 presses were missing from the list)
+# a key's label may hold parentheses ("hi (wave)")
 _KEY = re.compile(r"^remote (\w\d) \((0x[0-9A-Fa-f]+), (.*?)\)( repeat)?: (.*)$")
 def _spans(secs: list[float]) -> list[tuple[float, float]]:
     """Seconds (one loop line a second) as stretches: a gap over 1.5 s starts a new one."""
@@ -176,8 +176,8 @@ def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
                "holds": res.get("holds"), "catches": res.get("catches"), "walk_underruns": res.get("underruns"),
                "turned_deg": None}
         hm = w.mark("heading")  # the heading hold's own account (engine/heading.h): the turn against the plan
-        # the gyro's resting offset the mind learned (boot 25: -0.24 deg/s, 8.6 deg over the walk's 36 s:
-        # the raw sum said -3, the mind +5.7): taken off when the walk's heading mark has it
+        # the gyro's resting offset the mind learned (-0.24 deg/s is 8.6 deg over a walk of 36 s):
+        # taken off when the walk's heading mark has it
         offset = None
         if hm is not None and hm.fields.get("offset_known") == "1" and hm.fields.get("gyro_offset_dps"):
             offset = float(hm.fields["gyro_offset_dps"])

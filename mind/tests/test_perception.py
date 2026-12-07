@@ -1,4 +1,4 @@
-"""Perception detectors on synthetic traces (docs/architecture.md §5 "Perception").
+"""Perception detectors on synthetic traces.
 
 Noise model of a quiet robot: attitude ±0.3° (uniform) and gyro ±2 °/s at
 25 Hz, ultrasonic ±5 mm at 12.5 Hz. Attitude convention: nose down = +pitch,

@@ -98,7 +98,7 @@ def event(t_us: int, code: int, arg: int = 0) -> tuple[int, int, bytes]:
 # ---- a trick run: rear_up_2, tipping over backwards at "rise" --------------------------
 # (as protocol 2 recorded it: TRICK_PLAY, mode TRICK, the body's keyframe in
 # TELEMETRY's trick_frame byte, now `limited`: kilo.logs.proto2). The staged rear-up's tricks are not
-# made any more (the engine makes the rear-up since 2026-12-01): their definitions as played are
+# made any more (the engine makes the rear-up): their definitions as played are
 # fixtures, and the run carries its own prediction as the mind's `path` MARKs do now. Any other name: four
 # frames of no prediction (a recording made before every move carried one).
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -283,7 +283,7 @@ def test_trick_without_a_tip_and_stopped_by_a_key(tmp_path):
 
 
 def test_a_trick_with_a_roll_prediction_and_two_line_marks():
-    """The original firmware's tricks (engine/skill.h, 2026-12-02): the frames MARK on two lines, the path
+    """The original firmware's tricks (engine/skill.h): the frames MARK on two lines, the path
     on one line each, with the roll predicted at each frame's end; the rows and the analysis carry it."""
     begin = T0 + 1_000_000
     play = begin + 200_000
@@ -317,7 +317,7 @@ def test_a_trick_with_a_roll_prediction_and_two_line_marks():
 
 
 def test_a_stopped_trick_s_landing_is_not_its_keyframes():
-    """A play stopped (the mind's `stop` MARK, 2026-12-06): the TELEMETRY after it is the landing's, not
+    """A play stopped (the mind's `stop` MARK): the TELEMETRY after it is the landing's, not
     the frames' at their times from the play (the host suite's rear-up: a slow landing ran past the
     looks' times and they read as reached)."""
     begin = T0 + 1_000_000
@@ -373,7 +373,7 @@ def test_a_refused_trick():
 
 
 def test_the_stage_reached_labels_a_staged_trick():
-    # the mind since 2026-11-21: the stage allowed at the start, each rise (A1) and top reached, the end's
+    # the mind: the stage allowed at the start, each rise (A1) and top reached, the end's
     recs = [run_mark(T0, 9, P.RunKind.TRICK, P.RunEvent.BEGIN),
             mark(T0, "trick id=9 format=2 trick=rear_up_3 stage=1 of=3 tid=5 crc=0 frames=12 speed=64 mirror=0 "
                      "battery_mv=7900 mode=IDLE by=remote"),

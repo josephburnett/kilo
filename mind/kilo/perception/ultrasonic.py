@@ -1,4 +1,4 @@
-"""Ultrasonic percepts: near / approaching / clear (docs/architecture.md §5 "Perception").
+"""Ultrasonic percepts: near / approaching / clear.
 
 Fed with ``(t, distance_mm)`` samples, one per fresh range (the body ranges at
 12.5 Hz, every other 25 Hz TELEMETRY, and flags the fresh ones with

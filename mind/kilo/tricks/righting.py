@@ -52,7 +52,7 @@ FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "falls_20
 JOINTS = D.JOINTS
 TICK_S = D.TICK_S
 
-# The body's old rc, deleted from the firmware with protocol 3 (2026-11-22) and kept here for the
+# The body's old rc, deleted from the firmware with protocol 3 and kept here for the
 # recordings of the falls it played: three rows (canonical order: pan, tilt, tail, shoulders
 # LF RF RB LB, knees LF RF RB LB, whole degrees), each a cosine move over ``dur`` ticks and a hold.
 RC_ROWS = (
@@ -63,11 +63,11 @@ RC_ROWS = (
 RC_TICKS = ((11, 30), (5, 25), (18, 0))
 
 
-# The slow kick from his back that B1 played on boots 16 and 19 (the quasi-static righting move, deleted on
-# 2026-12-01 when the engine's get-up replaced it), kept for its recordings: rows as RC_ROWS, (dur, hold) as
+# The slow kick from his back that B1 played on boots 16 and 19 (the quasi-static righting move
+# that the engine's get-up replaced), kept for its recordings: rows as RC_ROWS, (dur, hold) as
 # RC_TICKS, cosine moves, from REST ("REST first"). On Kilo, 9 tries from his back (roll +177): the kick turned
 # him 31 to 33 degrees toward his right side (roll -148 to -150), he stopped dead there, and the last row let
-# him roll back onto his back (docs/righting-results.md).
+# him roll back onto his back.
 KICK_ROWS = (
     (0, 0, 0, -90, 30, -30, 90, 70, 30, -30, -70),
     (0, 0, 0, -90, 30, -30, 90, 0, 30, -30, 0),
@@ -267,7 +267,7 @@ def stance_joints(model: BodyModel | None = None) -> dict:
     return js
 
 
-# the first rear-up design's "ready" frame: what the legs were doing when he went over on 2026-11-17
+# the first rear-up design's "ready" frame: what the legs were doing when he went over
 REAR_UP_READY = {"head_pan": 0.0, "head_tilt": -20.0, "tail": 0.0, "lf_shoulder": 50.0, "rf_shoulder": 50.0,
                  "rb_shoulder": -65.0, "lb_shoulder": -65.0, "lf_knee": 49.0, "rf_knee": 49.0, "rb_knee": -43.0,
                  "lb_knee": -43.0}
@@ -307,7 +307,7 @@ class Replay:
     torque: float                 # the largest load on a leg servo, kg cm (0.1 s mean)
 
 
-# Boot 2 (2026-11-17) was before the right hind shoulder was re-seated (docs/rear-up-trick.md section 2: the
+# Boot 2 was before the right hind shoulder was re-seated (the
 # plays since 2026-11-19 read as re-seated [inferred]): its servo zeros are the EEPROM's, where rc's throw takes
 # that shoulder to 100 (the joint limit), not 97.
 PRE_RESEAT = ("rec-card-b2.krec",)

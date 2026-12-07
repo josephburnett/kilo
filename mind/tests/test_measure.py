@@ -1,4 +1,4 @@
-"""Kilo measures himself (kilo.measure; docs/self-measurement.md): the
+"""Kilo measures himself (kilo.measure): the
 script (script 3, and scripts 1 and 2 still loading), its tip rule, the statics,
 the poses' joint angles, and the fit getting back the numbers that made a
 run, on its own measurement model with noise and backlash and on the
@@ -68,15 +68,15 @@ def test_stairs_reach_every_level_from_both_sides():
 
 def test_script_1_is_kept_for_its_recordings():
     s1 = SC.SCRIPTS[1]
-    assert s1.version == 1 and len(s1.steps) == 72 and s1.max_ticks() == 2431  # as recorded on 2026-11-21
+    assert s1.version == 1 and len(s1.steps) == 72 and s1.max_ticks() == 2431  # as recorded
     assert [e.name for e in s1.experiments] == ["level", "steps", "edge_lf", "edge_rf", "edge_lb", "edge_rb",
                                                 "edge_rf_roll", "edge_rb_roll", "level_end"]
     ticks = SC.poses(script=s1)
     assert len(ticks) == 2431 and ticks[-1].x == (0, 0, 0, 0)
 
 
-# The model the routine's sweeps were placed on (2026-11-21): before the corrections the recordings
-# predict best with (docs/model-fit-results.md), which move the crossings by 1 to 3 mm.
+# The model the routine's sweeps were placed on: before the corrections the recordings
+# predict best with, which move the crossings by 1 to 3 mm.
 DESIGN_MODEL = replace(M, com_dx_mm=0.0, com_dy_mm=0.0, com_dz_mm=0.0, track_mm=65.0)
 
 
@@ -181,7 +181,7 @@ def _watch(tilt) -> tuple:
 
 
 def test_a_tripods_lean_is_not_a_tip():
-    """Kilo's first run (2026-11-21): LF up leaned the tripod 1.8 deg at once, and it crept on along the
+    """Kilo's first run: LF up leaned the tripod 1.8 deg at once, and it crept on along the
     sweep. Script 1's rule (40 % of the tip from the settle hold's tilt) called that a tip."""
     def lean(phase, into):
         return {"settle": 0.0, "lift": 1.8 * into / 10}.get(phase, 1.8) + (0.5 * into / 240 if phase == "sweep" else 0)
@@ -270,7 +270,7 @@ def _truth(**kw):
 
 def test_fit_recovers_perturbed_parameters():
     mv = F.model_values()
-    # (com_z: 6 mm above the hand-measured height, as before the model's went 3.4 up: 2026-12-02)
+    # (com_z: 6 mm above the hand-measured height, as before the model's went 3.4 up)
     truth = _truth(imu_pitch=1.2, imu_roll=-2.0, com_x=mv["com_x"] - 4, com_y=-3.0, com_z=mv["com_z"] + 2.6, sag=3.0,
                    twist=0.8, lag_ms=60, tau_ms=80, length=133.0, track=69.0)
     run = SM.synth_run(truth, noise=SM.IMU_NOISE_DEG, seed=5)
@@ -337,7 +337,7 @@ def test_limits_and_unmeasured_are_said():
     th[f.names.index("com_z")] = -40.0   # where Kilo's first run ended: the end of the range
     th[f.names.index("sag")] = ST.SAG_MIN  # rigid legs are a value, not a limit
     assert f.limits(th) == {"com_z": True}
-    # within one +- of the stop is at the stop too (Kilo's runs of 2026-11-22: -39.0 +- 8.1 against -40)
+    # within one +- of the stop is at the stop too (Kilo's runs: -39.0 +- 8.1 against -40)
     th[f.names.index("com_z")] = -39.0
     assert f.limits(th) == {} and f.limits(th, {"com_z": 8.1}) == {"com_z": True}
     assert f.limits(th, {"com_z": 0.5}) == {}
@@ -403,7 +403,7 @@ def test_a_walk_error_stream_adds_to_the_servo_response():
 
 
 def test_a_script_1_run_still_loads_and_fits(tmp_path):
-    """Script 1's recordings (Kilo's first run, 2026-11-21) stay readable: the run says which script it
+    """Script 1's recordings (Kilo's first run) stay readable: the run says which script it
     played, the fit takes its steps and experiments from that one, and uses the lean of a tripod whose
     sweep never tipped."""
     mv = F.model_values()

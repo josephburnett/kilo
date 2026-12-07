@@ -1,4 +1,4 @@
-"""Flashing the body through a C++ mind (docs/fast-boot.md §6, P4), the
+"""Flashing the body through a C++ mind, the
 laptop's side: kilo.tools.body_image (Intel HEX -> body.bin, the manifest),
 `kilo flash --sd`, and `kilo flash --host` with HostLink.flash against a
 fake mind. The mind's side is kernel/host/tests/test_flash.cpp; both

@@ -1,4 +1,4 @@
-"""Percepts: the perception aggregator the behaviour layer reads (§5 "Perception").
+"""Percepts: the perception aggregator the behaviour layer reads.
 
 ``Percepts.update(snapshot, t)`` takes one telemetry sample in any of these
 duck-typed shapes:

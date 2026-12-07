@@ -1,4 +1,4 @@
-"""The mind against the real body core (docs §6 "Virtual body").
+"""The mind against the real body core.
 
 kilo.vbody.core runs body/test/core_harness.cpp (the firmware's core/ and
 link dispatch on host fakes) as a subprocess and keeps it in lockstep with a
@@ -328,8 +328,8 @@ def test_balance_enable_cleared_by_epoch_bump_and_restored_by_refresh(rig):
     d = core.dump()
     assert d["balance_enable"] == 1 and d["balance_active"] == 1
     assert "balance_active" in link.state.flags
-    # A fall bumps the epoch: the body clears SET_BALANCE's enable (P1 finding
-    # B1). SET_BALANCE is not an epoch goal, so the link keeps it latched and
+    # A fall bumps the epoch: the body clears SET_BALANCE's enable.
+    # SET_BALANCE is not an epoch goal, so the link keeps it latched and
     # its 5 Hz refresh turns it back on within 200 ms.
     core.set_attitude(roll_deg=85)
     assert core.run_until(lambda: core.dump()["fall_state"] == 1, 1) == 6
@@ -372,7 +372,7 @@ def test_realtime_on_a_pty(binary):
 # ---- calibration: a CAL_SET moves the held pose at once -----------------------------------
 
 def test_cal_set_moves_the_held_calibration_pose(rig):
-    """kilo cal nudge relies on it (docs/rear-up-trick.md section 2): with CALIB held, CAL_SET
+    """kilo cal nudge relies on it: with CALIB held, CAL_SET
     changes the joint's pulse from the next tick, by the offset times the counts per degree,
     the joint's direction applied (joint 10, the right hind shoulder, on PCA channel 6, dir -1)."""
     core, link, client = rig()

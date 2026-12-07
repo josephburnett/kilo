@@ -1,4 +1,4 @@
-"""The laptop's end of the host channel (docs/fast-boot.md §5, phase P2).
+"""The laptop's end of the host channel.
 
 The mind (the Circle kernel on the Pi, or ``kilo-mind-host --listen`` on the
 laptop, kernel/mind/net/host_server.h) serves one TCP port; ``kilo --host
@@ -13,7 +13,7 @@ in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
     hl.command(P.HostPosture(posture=P.Posture.STAND))
     hl.subscribe_telem(10, on_telem)            # P.HostTelem at 10 Hz
     hl.subscribe_log(on_line, tail=20)          # P.HostLogLine: the last 20, then live
-    hl.flash(image, manifest, on_status)        # P4: flash the body through the mind (controller)
+    hl.flash(image, manifest, on_status)        # flash the body through the mind (controller)
     hl.update(kernel_image, progress=...)       # write a new mind kernel onto its SD card (controller)
     hl.reboot()                                 # restart the mind (controller): OK, then it goes away
     hl.walks()                                  # [P.HostWalkInfo]: the walks the mind recorded (any client)
@@ -252,7 +252,7 @@ class HostLink:
 
     def flash(self, image: bytes, build: int, crc32: int, persist: bool = False,
               on_status: Callable[[Any], None] | None = None, timeout: float = FLASH_TIMEOUT_S) -> Any:
-        """Flash the body through the mind (docs/fast-boot.md §6): take
+        """Flash the body through the mind: take
         control (keepalive), FLASH_BEGIN, the image in FLASH_DATA chunks,
         FLASH_COMMIT, then wait for FLASH_STATUS DONE or FAILED and return
         that P.HostFlashStatus. ``on_status`` sees every FLASH_STATUS. Raises
@@ -397,7 +397,7 @@ class HostLink:
         return r
 
     def trick(self, name: str) -> str:
-        """TRICK: one of the original firmware's tricks by name (docs/tricks.md), the risky ones too; while a
+        """TRICK: one of the original firmware's tricks by name, the risky ones too; while a
         trick plays, any TRICK stops it. The RESULT's text ("asked"); HostRefused BAD_ARG (no such trick),
         BUSY (the remote's queue is full, or a client holds the body), UNKNOWN_TYPE (a mind without it)."""
         r = self.command(P.HostTrick(name=name.encode("ascii", "replace")[:15]))

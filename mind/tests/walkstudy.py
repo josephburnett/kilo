@@ -2,7 +2,7 @@
 the walk does on the floor, folded by its cycle, and the heading the gyro saw.
 
     PYTHONPATH=mind python mind/tests/walkstudy.py floor      # the recorded walks (~/kilo-logs), folded by cycle
-    PYTHONPATH=mind python mind/tests/walkstudy.py drift      # the heading the gyro saw in every straight walk (§16.9)
+    PYTHONPATH=mind python mind/tests/walkstudy.py drift      # the heading the gyro saw in every straight walk
 
 Both read the recordings of whichever walk they hold. The engine's walks in
 the virtual body are mind/tests/enginejudge.py's (the judge).
@@ -97,7 +97,7 @@ def floor(paths) -> None:
               f"{statistics.mean(rms):.1f}°/s; the plan predicted a flat body (0° of roll)")
 
 
-# ---- the heading (§16.9) ----------------------------------------------------------------------------
+# ---- the heading ----------------------------------------------------------------------------
 
 def drift(paths) -> None:
     """The gyro's yaw rate (TELEMETRY rate_yaw, the raw gyro about the body's up axis; + = the nose

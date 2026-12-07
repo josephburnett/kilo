@@ -1,4 +1,4 @@
-"""The four drives (docs/architecture.md §5): energy, curiosity, sociability,
+"""The four drives: energy, curiosity, sociability,
 arousal, each in [0, 1].
 
 - energy drains while active (and slowly while awake and still), recovers

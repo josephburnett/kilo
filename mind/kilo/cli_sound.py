@@ -1,4 +1,4 @@
-"""``kilo sound``: Kilo's sounds, over --host (a C++ mind; docs/sound.md).
+"""``kilo sound``: Kilo's sounds, over --host (a C++ mind).
 
     kilo sound [status] --host IP [--json]   on or off, the volume, the sounds in the image, what
                                              played last, the counters since boot

@@ -1,4 +1,4 @@
-"""The state estimate and the intent graph (kilo.intent, docs/intent.md); the moves between the
+"""The state estimate and the intent graph (kilo.intent); the moves between the
 postures are the engine's (mind/tests/test_engine_postures.py). The C++ port is checked against
 this reference by kernel/host/tests/test_intent.cpp (intent_vectors.txt)."""
 
@@ -24,12 +24,12 @@ def a16(deg):
 def test_table_is_the_models_and_covers_kilos_recordings():
     rows = {r.state: r for r in E.table()}
     assert set(rows) == {S.STANDING, S.SITTING, S.RESTING}
-    # standing level the sensor reads the model's IMU offset (2026-11-22: 2.3 nose down, 0.5 roll), and
+    # standing level the sensor reads the model's IMU offset (2.3 nose down, 0.5 roll), and
     # sitting the model is within 1 deg of what Kilo read (-25.7; the body's own posture.cpp says -30)
     assert (rows[S.STANDING].pitch, rows[S.STANDING].roll) == (a16(BodyModel().imu_pitch_deg),
                                                                a16(BodyModel().imu_roll_deg))
     assert abs(rows[S.SITTING].pitch / 16 + 25.7) < 1.0
-    # what Kilo read, still, in each posture he was told to hold (the recordings of 2026-11-17..21:
+    # what Kilo read, still, in each posture he was told to hold (the recordings:
     # kilo.intent.replay; pitch nose down +, roll): the estimate must name it, and with room to spare
     recorded = {C.STAND: (2.4, 0.2), C.SIT: (-25.7, 2.1), C.REST: (0.7, -1.7)}
     for cmd, (p, r) in recorded.items():
@@ -135,7 +135,7 @@ def test_graph_first_steps():
             assert (step(s, g).kind, step(s, g).move, step(s, g).dst) == (G.Kind.RIGHT, "pop", S.STANDING)
         assert G.next_edge(S.ON_END, g, es) == -1
         assert kind(S.UNKNOWN, g) == G.Kind.POSTURE and step(S.UNKNOWN, g).posture == int(G.END[g])
-    # no wait for a hand any more (the get-up is standard since 2026-12-04)
+    # no wait for a hand: the get-up
     assert not hasattr(G.Kind, "WAIT_REFLEX") and not hasattr(G, "REFLEX")
     # every state but MOVING and ON_END reaches every goal in at most four steps (a side: up, then on)
     for s in S:

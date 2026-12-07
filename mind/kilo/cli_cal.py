@@ -1,5 +1,5 @@
 """`kilo cal`: joint calibration, over --host (the C++ mind relays CAL to the
-body). docs/calibration.md.
+body).
 
     kilo cal [show] [--host H]           the 16 offsets, and per joint what it reaches with its
                                          offset against what the postures, gaits and tricks ask

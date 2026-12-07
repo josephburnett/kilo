@@ -1,5 +1,5 @@
 """`kilo --host <ip[:port]> COMMAND`: the CLI over the mind's host channel
-(docs/fast-boot.md §5, kilo.hostlink).
+(kilo.hostlink).
 
 What a C++ mind (the Circle kernel, or kernel/host's kilo-mind-host) serves
 today, and so what works here:
@@ -10,17 +10,15 @@ today, and so what works here:
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
                                                    the mind's log: all it kept (or the last N lines), then live
     kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
-    kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body (P4)
+    kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
     kilo reboot --host IP                          restart the mind (on the Pi: back to the SD card's boot,
                                                    e.g. the netboot loader); the body gets REST first
     kilo update --host IP [--image PATH] [--force] [--wait S]   write a new kernel onto the mind's SD card;
                                                    it reboots into it, and this waits for it to come back
-    kilo guard [on|off|status] --host IP [--json]  the distance guard (docs/distance-guard.md)
-    kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too (docs/tricks.md)
-    kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound,
-                                                   docs/sound.md)
-    kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal,
-                                                   docs/calibration.md)
+    kilo guard [on|off|status] --host IP [--json]  the distance guard
+    kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
+    kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
+    kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal)
     kilo runs --host IP [--json] | --fetch ... | --delete ...   the walks and tricks recorded (kilo.cli_record;
                                                    kilo walks is the same), record, bench sd, metrics
 
@@ -157,7 +155,7 @@ def cmd_guard(args: argparse.Namespace, hl: HostLink) -> int:
 
 
 def cmd_trick(args: argparse.Namespace, hl: HostLink) -> int:
-    """`kilo trick NAME --host IP`: TRICK, the original firmware's tricks (docs/tricks.md)."""
+    """`kilo trick NAME --host IP`: TRICK, the original firmware's tricks."""
     name = args.name.strip()
     if not 1 <= len(name.encode()) <= P.HostTrick.MAX_LEN:
         print(f"kilo trick: {name!r}: a trick's name is 1 to {P.HostTrick.MAX_LEN} characters", file=sys.stderr)

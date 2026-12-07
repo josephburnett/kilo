@@ -1,4 +1,4 @@
-"""The real body core as a virtual body (docs/architecture.md §6 "Virtual body").
+"""The real body core as a virtual body.
 
 ``body/test/core_harness.cpp`` links the firmware's ``core/`` (the exact
 dispatch, reflexes, POSE stream player and arbiter that run on Kilo) with
@@ -70,7 +70,7 @@ BUILD_SCRIPT = BODY / "tools" / "build_link_harness.sh"
 CORE_BUILD = 0x45524F43  # HELLO.fw_build of the host core ("CORE")
 BATT_MV_PER_64 = 646     # config_defaults' ADC scale (core/config.cpp)
 LOCKSTEP_TIMEOUT_S = 5.0
-BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload (doc §3a)
+BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload
 
 
 def build_harness(out: Path | str | None = None) -> Path:

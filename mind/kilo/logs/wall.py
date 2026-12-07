@@ -1,5 +1,5 @@
 """``kilo log wall FILE.krec``: how far Kilo really went, measured against a
-wall with the distance sensor in his eyes (docs/wall-walk.md).
+wall with the distance sensor in his eyes.
 
 A forward walk toward a flat wall is recorded like any other walk (``kilo
 runs --fetch``): every new reading of the ultrasonic sensor (TELEMETRY
@@ -35,8 +35,8 @@ neighbours) are left out.
 
 What it cannot know: whether he started square to the wall (taken as up to
 3 degrees off), the speed of sound the sensor assumes (taken as right to
-1.5 %, about 10 degrees C of air temperature; ``--tape START END``, the
-owner's tape measure from the wall to the front of the eyes before and
+1.5 %, about 10 degrees C of air temperature; ``--tape START END``, a
+tape measure from the wall to the front of the eyes before and
 after, replaces it), and whether the wall echoes cleanly.
 """
 

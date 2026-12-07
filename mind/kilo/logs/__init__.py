@@ -1,4 +1,4 @@
-"""Kilo log replay and analysis (docs/architecture.md §5 "Logging").
+"""Kilo log replay and analysis.
 
 - ``reader.load(path)``: link JSONL (``kilo.log``), monitor JSONL, or a raw
   ``.kilolog`` -> ``LogData`` (telemetry samples, events, link counters);

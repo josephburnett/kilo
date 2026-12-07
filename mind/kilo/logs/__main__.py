@@ -12,7 +12,7 @@
     python -m kilo.logs tricks FILE.krec [--json]   every trick played against the one body model's attitude:
                               OFF BALANCE plays loudly (kilo.logs.watch; summary and trick show it too)
     python -m kilo.logs wall FILE.krec [--run ID] [--json] [--tape START END]   how far he went, by the
-                              distance sensor against a wall ahead (kilo.logs.wall, docs/wall-walk.md)
+                              distance sensor against a wall ahead (kilo.logs.wall)
 
 FILE is a link JSONL log (``kilo.log``), a ``kilo monitor`` JSONL capture,
 a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
@@ -116,8 +116,8 @@ def run_main(args: argparse.Namespace) -> int:
 
 def _default_run(s, runs: list) -> object:
     """The run a one-run file was saved for (its meta's ``run``), else the first that begins in the file: a run file
-    starts a little before its run, so it also holds the end of the run before (boot 22's walk files began with the
-    previous trick's end, and ``run`` analysed that trick)."""
+    starts a little before its run, so it also holds the end of the run before (a walk's file may begin with the
+    previous trick's end)."""
     want = s.meta.get("run")
     return (next((r for r in runs if r.id == want), None)
             or next((r for r in runs if r.begin_us is not None), runs[0]))

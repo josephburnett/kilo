@@ -8,10 +8,10 @@ their own (mind/tests/test_one_model.py). Where a part of the mind fitted a
 number for itself that disagrees with the model, it is a named VIEW in the
 same place (spec [model.views]; ``BodyModel.view``, ``view_numbers``,
 ``disagreements``), until a self-measurement settles it (``kilo model``).
-The lengths are measured (2026-10-11), the total mass and the centre of
-gravity too (2026-11-14, with the Pi mounted; the split into parts is a
+The lengths are measured, the total mass and the centre of
+gravity too (with the Pi mounted; the split into parts is a
 fit, see below). The servo lag is an ESTIMATE until a servo step test with
-the IMU recording (docs/walking-and-balance.md §9, §10). The numbers are
+the IMU recording. The numbers are
 protocol/spec.toml's (the LEG_* params and [model]), which this and its C++
 port kernel/mind/planner/model.h read from the generated bindings: change
 them there and regenerate.
@@ -25,7 +25,7 @@ Frames and conventions:
   shoulder (the leg's length, the body height at that leg), to the centre
   of the foot disc; the ground is ``foot_r_mm`` lower.
 - Attitude as TELEMETRY reports it: pitch nose DOWN positive, roll RIGHT
-  side up positive (docs/architecture.md §3f). The rotation from body to
+  side up positive. The rotation from body to
   world is R = Ry(pitch) Rx(-roll): a nose-down pitch lowers the front, a
   positive roll lowers the left side and raises the right.
 - The leg is planar (two servos, shoulder and knee): theta1 is the upper
@@ -84,7 +84,7 @@ class Tail:
     len_mm: float = float(P.MODEL_TAIL_LEN_MM)           # pivot to the tip
     droop_deg: float = float(P.MODEL_TAIL_DROOP_DEG)     # below straight back at servo 0
     axis_deg: float = float(P.MODEL_TAIL_AXIS_DEG)       # the servo's axis above straight back
-    sign: float = float(P.MODEL_TAIL_SIGN)               # +1: a positive servo angle swings the tip LEFT. NOT KNOWN (the owner's report says -1)
+    sign: float = float(P.MODEL_TAIL_SIGN)               # +1: a positive servo angle swings the tip LEFT. NOT KNOWN (seen on Kilo: -1)
     g: float = float(P.MODEL_TAIL_G)                     # the moving part (ESTIMATE)
     com_frac: float = float(P.MODEL_TAIL_COM_FRAC)
     servo_kgcm: float = float(P.MODEL_TAIL_SERVO_KGCM)   # what its servo holds turned aside (ESTIMATE)
@@ -147,7 +147,7 @@ class BodyModel:
     foot_r_mm: float = float(P.MODEL_FOOT_R_MM)  # the floor is this far below the foot disc's centre
     length_mm: float = _param("LEG_LB_MM")  # front to back shoulder axle
     track_mm: float = _param("LEG_W_MM")    # left to right foot centre
-    # ---- masses: a fit to the centre of gravity measured 2026-11-14 ----
+    # ---- masses: a fit to the measured centre of gravity ----
     stand_com_x_mm: float = float(P.MODEL_STAND_COM_X_MM)  # measured: ahead of the origin at STAND
     body: Mass = _mass(P.MODEL_BODY_MASS)        # frame, NyBoard, shoulder, head and tail servos
     battery: Mass = _mass(P.MODEL_BATTERY_MASS)  # the 2S pack under the belly
@@ -156,7 +156,7 @@ class BodyModel:
     upper_leg_at: float = float(P.MODEL_UPPER_LEG_AT)  # ...its centre this fraction of L1 from the shoulder
     lower_leg_g: float = float(P.MODEL_LOWER_LEG_G)    # lower link and foot (est.)
     lower_leg_at: float = float(P.MODEL_LOWER_LEG_AT)
-    # ---- servos: fitted to the floor recordings of 2026-11-15 ----
+    # ---- servos: fitted to the floor recordings ----
     servo_lag_ms: float = float(P.MODEL_SERVO_LAG_MS)  # dead time, command to the start of the motion
     servo_tau_ms: float = float(P.MODEL_SERVO_TAU_MS)  # then a first-order response with this time constant
     slew_deg_per_tick: float = _param("SLEW_MAX_A16") / 16  # the body's safety slew
@@ -183,10 +183,10 @@ class BodyModel:
     sway_roll_hz: float = float(P.MODEL_CORRECTION_SWAY_ROLL_HZ)
     sway_roll_damp: float = float(P.MODEL_CORRECTION_SWAY_ROLL_DAMP)
     # ---- the rest of the body (spec [model.servo], .tail, .outline, .inertia, .sensor) ----
-    czp: tuple = tuple(P.MODEL_SERVO_CZP)  # Kilo's servo zeros by legacy joint id (EEPROM, 2026-10-10)
+    czp: tuple = tuple(P.MODEL_SERVO_CZP)  # Kilo's servo zeros by legacy joint id (EEPROM)
     reseated_rb_shoulder_czp: int = P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP  # ...the right hind shoulder's, re-seated
     hold_kgcm: float = float(P.MODEL_SERVO_HOLD_KGCM)      # what a leg servo holds for as long as asked (ESTIMATE)
-    hold_over_s: float = float(P.MODEL_SERVO_HOLD_OVER_S)  # ...past it, how long before it gives way (boots 20, 21)
+    hold_over_s: float = float(P.MODEL_SERVO_HOLD_OVER_S)  # ...past it, how long before it gives way
     tail: Tail = Tail()
     outline: Outline = Outline()
     head: Head = Head()
@@ -194,7 +194,7 @@ class BodyModel:
     ultrasonic_height_mm: float = float(P.MODEL_SENSOR_ULTRASONIC_HEIGHT_MM)
     ultrasonic_floor_tilt_deg: float = float(P.MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG)
     # [model.travel]: the share of the support feet's push the body really goes, by gait (1 = no slip;
-    # not measured yet: kilo log wall, docs/wall-walk.md)
+    # not measured yet: kilo log wall)
     ground_frac: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_GROUND_FRAC)),
                           ("trot", float(P.MODEL_TRAVEL_TROT_GROUND_FRAC)),
                           ("crawl", float(P.MODEL_TRAVEL_CRAWL_GROUND_FRAC)))

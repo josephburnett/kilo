@@ -1,4 +1,4 @@
-"""BodyState: the mind's view of the body (docs/architecture.md §5 "Body state").
+"""BodyState: the mind's view of the body.
 
 Updated by SerialLink from its reader thread under ``state.lock``; readers on
 other threads should take ``snapshot()`` or hold the lock while reading
@@ -10,8 +10,8 @@ several fields. Holds:
   speed, battery percentage from a resting 2S curve;
 - owner/mode/flags decoded; the goal epoch;
 - the last HELLO (versions, reset cause), reboot count, last events;
-- a 10 s ring buffer of telemetry for detectors (a deque; the numpy ring
-  buffer in §5 arrives with the detectors in P3, numpy is not a P0 dependency).
+- a 10 s ring buffer of telemetry for detectors (a deque: numpy is not a
+  dependency).
 """
 
 from __future__ import annotations

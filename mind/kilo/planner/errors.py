@@ -4,7 +4,7 @@ In mode STREAM the body's TELEMETRY carries the attitude it measured, the
 reference it balanced toward (the planner's prediction for that tick, from
 POSE; 0 while its balance is off, so the walker compares with its own
 prediction for the tick) and the correction it applied. Measured minus
-predicted is the model's error (docs/walking-and-balance.md §9 item 4, §10):
+predicted is the model's error:
 
 - a **steady offset** (the mean of measured - predicted): a mass or the
   IMU placed differently from the model; learn it once;

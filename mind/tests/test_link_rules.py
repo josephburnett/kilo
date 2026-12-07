@@ -1,4 +1,4 @@
-"""Link rules settled in the P0 integration round: query replies, liveness
+"""Link rules: query replies, liveness
 gating of every autonomous frame, epoch changes on any event, random seq."""
 
 import pytest

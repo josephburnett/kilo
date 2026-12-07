@@ -292,7 +292,7 @@ def test_bridge_transport(mind):
 
 # ---- the CLI over --host ----------------------------------------------------------------
 def test_trick_over_the_host_channel(mind, capsys):
-    """TRICK (the original firmware's tricks, docs/tricks.md): any client; RESULT OK "asked", BAD_ARG unknown."""
+    """TRICK (the original firmware's tricks): any client; RESULT OK "asked", BAD_ARG unknown."""
     with HostLink.connect(mind.addr) as hl:
         assert hl.trick("push_up") == "asked"
         with pytest.raises(HostRefused) as ei:

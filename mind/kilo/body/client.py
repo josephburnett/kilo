@@ -1,13 +1,12 @@
-"""BodyClient: the mind's API to the body (docs/architecture.md §5, §7).
+"""BodyClient: the mind's API to the body.
 
 Thin and synchronous: goals go through ``SerialLink.set_goal`` (latched,
 refreshed at 5 Hz, epoch-stamped, cleared on an epoch change); commands go
 through ``SerialLink.request`` (seq, 50 ms wait, 3 retries; queries answered
 by their data reply, other commands by an ACK, de-dup safe). Message layouts
-and field names are the generated ones (protocol/spec.toml, Appendix E).
+and field names are the generated ones (protocol/spec.toml).
 
-Movement beyond the postures is a stream of POSE keys (protocol 3.0,
-docs/movement-engine.md): the walker streams them (the C++ engine's,
+Movement beyond the postures is a stream of POSE keys: the walker streams them (the C++ engine's,
 ``SerialLink.send_stream``); the C++ mind plays tricks the same way. The
 body keeps no tricks.
 
@@ -35,7 +34,7 @@ class ProtocolMismatch(LinkError):
 
 CAL_LIMIT_A16 = 400  # CAL_SET offset_a16 range: ±25°
 
-# SET_BALANCE defaults and limits (spec [balance], docs §3f; the body boots
+# SET_BALANCE defaults and limits (spec [balance]; the body boots
 # with the same raw values). Kp and Kd are derived here, in the mind's units.
 BALANCE_KP = P.BALANCE_DEFAULTS["kp_q8"] / 256         # Kp 0.5, sent as kp_q8 (Q8, 0..255/256)
 BALANCE_KD_S = P.BALANCE_DEFAULTS["kd_ms"] / 1000      # Kd 0.03 s, sent as kd_ms (0..255 ms)
@@ -43,7 +42,7 @@ BALANCE_DEADBAND = P.BALANCE_DEFAULTS["deadband_deg"]  # degrees
 BALANCE_CLAMP = P.BALANCE_DEFAULTS["max_corr_deg"]     # degrees
 BALANCE_MAX_DEG = P.BALANCE_LIMIT_DEG                  # dead band and clamp limit
 
-# SET_HEAD (docs §3c layer 1; spec [head]): an i16 a16 of -32768 leaves that
+# SET_HEAD (spec [head]): an i16 a16 of -32768 leaves that
 # joint to its owner; targets beyond the joint limits are clamped by the body.
 HEAD_NOT_HELD = P.HEAD_NOT_HELD
 HEAD_MAX_DEG = P.HEAD_MAX_DEG
@@ -83,7 +82,7 @@ class BodyClient:
         """Wait for the port, a HELLO and (optionally) live telemetry.
 
         Raises LinkTimeout if the body does not show up, ProtocolMismatch if
-        its protocol major differs (the mind then refuses to drive; §4).
+        its protocol major differs (the mind then refuses to drive).
         """
         link = self.link
         a = self.stamp_liveness

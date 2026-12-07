@@ -1,6 +1,6 @@
 """The self-calibration's own numbers (kilo.measure.calib: script 3's quick lifts, head and tail; kilo model fit)
 and the kitchen-scale run (kilo.measure.scale; kilo model scale). The full replay fit takes minutes: it is
-checked by ``kilo model fit --simulate`` (docs/model-fit-results.md), here only its parts."""
+checked by ``kilo model fit --simulate``, here only its parts."""
 
 import math
 from dataclasses import replace

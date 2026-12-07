@@ -1,4 +1,4 @@
-"""The body model judged by prediction (kilo.measure.score, docs/model-fit-results.md): recorded FEET
+"""The body model judged by prediction (kilo.measure.score): recorded FEET
 replayed through the model and the virtual body against what the tilt sensor read; and the virtual
 body's legs with their own servo timing and give (kilo.vbody.physics)."""
 
@@ -208,7 +208,7 @@ def _measure_stream(n: int = 80):
 
 
 def test_the_self_measurement_is_a_segment_of_its_own():
-    """Boot 23 (2026-12-03): `kilo model fit` said "no self-calibration run" of the first two ever recorded:
+    """Boot 23: `kilo model fit` said "no self-calibration run" of the first two ever recorded:
     the kernel records the self-measurement as a TRICK run, and the segments skipped every trick run unless
     asked for tricks (and as a trick it has no joint-angle keys). It is the measure segment, tricks or not."""
     s = _measure_stream()
@@ -220,7 +220,6 @@ def test_the_self_measurement_is_a_segment_of_its_own():
         assert g.feet[g.k0 + 79].z_mm[0] == pytest.approx(78.0) and np.isfinite(g.meas).all()
 
 
-# The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07 on 2026-11-22; the
-# model before that day's numbers: 2.57 / 1.26): see docs/model-fit-results.md.
+# The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07).
 SCORE_PITCH = 0.65
 SCORE_ROLL = 1.15

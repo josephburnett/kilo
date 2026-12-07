@@ -1,4 +1,4 @@
-"""Structured JSON-lines logging off the control path (§5 "Logger").
+"""Structured JSON-lines logging off the control path.
 
 ``JsonlLogger.log(kind, **fields)`` only enqueues; a writer thread serialises
 and writes, so a disk stall never delays the link or the behaviour loop. When

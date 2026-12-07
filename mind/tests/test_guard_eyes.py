@@ -1,5 +1,5 @@
 """The distance guard's lines in `kilo guard` and `kilo status --host`: the
-eyes orange for low battery, and why (kernel/mind/guard/guard.h, docs/distance-guard.md)."""
+eyes orange for low battery, and why (kernel/mind/guard/guard.h)."""
 
 from __future__ import annotations
 

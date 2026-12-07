@@ -1,6 +1,5 @@
 """Joint calibration: which angles each joint can reach with its offset, and
-which angles Kilo's postures, gaits and tricks ask of it (`kilo cal show`,
-docs/calibration.md).
+which angles Kilo's postures, gaits and tricks ask of it (`kilo cal show`).
 
 What the body does with a joint angle (body/src/core/joints.cpp,
 config.cpp): the servo angle is ``zero + dir * angle`` with ``zero = 90 +
@@ -15,8 +14,8 @@ body's joint limits clamp first. So a joint reaches
 and a larger offset moves the whole pulse window by the offset, the joint's
 angles the same way (+ offset: the joint at angle 0 sits further toward +).
 
-a2p and b are Kilo's (the legacy EEPROM dump of 2026-10-10, kept by the body
-since; kilo.tricks.stance): 10.963 us per degree for every joint, b 600 us.
+a2p and b are Kilo's (from his legacy EEPROM, which the body keeps;
+kilo.tricks.stance): 10.963 us per degree for every joint, b 600 us.
 The protocol does not report them; they change only with a new EEPROM.
 
 What is asked (``ASKED``): every angle the body is sent, after the joint
@@ -201,7 +200,7 @@ def compute_asked(ticks: int = 200) -> dict[str, dict[int, Asked]]:
                 _note(acc, 8 + leg, -math.degrees(t1), label)
                 _note(acc, 12 + leg, -(math.degrees(t2) - sigma * 90.0), label)
     acc = cats["tricks"]
-    # the original's tricks the engine plays (docs/tricks.md): their rows as written, in the joint limits
+    # the original's tricks the engine plays: their rows as written, in the joint limits
     from kilo.tricks import legacy
     from kilo.tricks.skills import ENGINE_SKILLS
     skills = legacy.parse_file()

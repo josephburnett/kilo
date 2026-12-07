@@ -6,7 +6,7 @@ geometry of kilo.planner.model.BodyModel, at 2 ms steps:
 - **Servo lag.** The feet follow the slew-limited commands ``lag_ms``
   later (a dead time) through a first-order response of time constant
   ``tau_ms`` (both from the body model unless given; fitted to the floor
-  recordings of 2026-11-15: 50 ms + 70 ms; either may differ from the model
+  recordings: 50 ms + 70 ms; either may differ from the model
   the planner uses: the error the mind then sees is that difference).
 - **Standing.** The feet within ``contact_mm`` of the lowest one carry the
   body. On three or more of them with the centre of mass's projection
@@ -20,7 +20,7 @@ geometry of kilo.planner.model.BodyModel, at 2 ms steps:
   until a foot on that side reaches the ground and the mass is supported
   again, which stops it (the landing absorbs the motion). From a few
   degrees past the edge at 80 mm this goes 30 degrees in about 0.2 s, as
-  the floor traces of 2026-10-14 show.
+  the floor traces show.
 - **Fallen.** Past ``fall_deg`` of pitch or roll the body reports a fall.
 - **Momentum** (``inertia``, off by default; on for the stopping study,
   the stopping study of 2026-11). The body's speed over the ground is the speed
@@ -53,8 +53,7 @@ geometry of kilo.planner.model.BodyModel, at 2 ms steps:
   those speeds (``heading``, ``yaw_rate``: degrees and deg/s, + = the nose
   left). Kinematic only, scaled to the floor's steering ([model.travel]
   steer_turn_frac); it is NOT how Kilo turns on the floor (the recordings
-  say he turns as he tips onto his left front corner,
-  docs/walking-and-balance.md §17), only a body whose two sides travel
+  say he turns as he tips onto his left front corner), only a body whose two sides travel
   differently, for a loop that must straighten it.
 
 Sliding is not modelled; the ground is flat and level.

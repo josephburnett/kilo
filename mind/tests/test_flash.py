@@ -14,7 +14,7 @@ def test_commands():
 
 
 def test_compile_cmd_carries_the_size_flags():
-    """-mcall-prologues for C and C++ and -Wl,--relax for the link (doc §3h), and the reset record at
+    """-mcall-prologues for C and C++ and -Wl,--relax for the link, and the reset record at
     its fixed address at the top of RAM with the stack below it (hal/sys.h: a flashed firmware must find
     the record the old one left), with or without a build hash, and the same flags size_check.sh
     expects (body/tools/build_flags.sh)."""

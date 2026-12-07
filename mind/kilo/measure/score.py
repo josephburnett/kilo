@@ -59,11 +59,11 @@ MAX_TILT_DEG = 20.0    # readings past this are a fall or a hand, not a pose the
 SEGMENT_CAP = 1000     # in the fit a segment counts as at most this many ticks (the routine's 4000 would swamp it)
 
 # The held-out recordings: never seen by the fit. Boot 14 (old trot, long trot, crawl, walk), 16 and 17 (the
-# new walk and trot of 2026-11-22), the second self-measurement run of boot 15 (Kilo turned round), and boot
-# 21 (the engine's walks and trots of 2026-12-01, the newest; boots 18 to 20 are in the fit set since 2026-12-02).
+# new walk and trot), the second self-measurement run of boot 15 (Kilo turned round), and boot
+# 21 (the engine's walks and trots, the newest; boots 18 to 20 are in the fit set).
 HOLDOUT = ((14, None), (16, None), (17, None), (15, 2), (21, None))
-# Boots left out altogether: boot 3 (2026-11-17) was walked with Kilo held in a hand
-# (docs/movement-engine-results.md §3), so what his feet did says nothing about the floor.
+# Boots left out altogether: boot 3 was walked with Kilo held in a hand,
+# so what his feet did says nothing about the floor.
 EXCLUDE_BOOTS = (3,)
 
 
@@ -299,7 +299,7 @@ def save_segments(segs: list[Segment], path) -> Path:
 class Judge:
     """The virtual body's physics the model is judged on."""
     physics: str = "rocking"     # "rocking" (RockingPhysics) or "physics" (Physics)
-    # the judge's own two numbers, fitted with the model's (docs/model-fit-results.md): the weight is held
+    # the judge's own two numbers, fitted with the model's: the weight is held
     # by three feet as soon as it is inside them, and the feet on the ground lag the plan 55 ms more than
     # the swing (the long-trot study's line_lag_ms, there 50)
     inset_mm: float = 0.0        # how far inside three feet the mass must be before they hold it

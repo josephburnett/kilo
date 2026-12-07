@@ -1,4 +1,4 @@
-"""``kilo power``: light sleep and the battery (docs/power.md; the mind's
+"""``kilo power``: light sleep and the battery (the mind's
 side is kernel/mind/power/sleep.h).
 
     kilo power --host IP [--json]   the power state now, the time in each state, the battery's
@@ -94,7 +94,7 @@ def print_power(d: dict[str, Any]) -> None:
     p, hw, b = d.get("power", {}), d.get("power_hw", {}), d.get("battery", {})
     print(f"state       {p.get('state')} for {_hms(p.get('for_s'))}  (light sleep {p.get('light_sleep')}; "
           f"{p.get('sleeps')} sleeps, {p.get('wakes')} wakes, last wake {p.get('last_wake')})")
-    if "servos" in p:  # kernels from 2026-11-21 on: the servos apart from the Pi's state
+    if "servos" in p:  # absent from older kernels: the servos apart from the Pi's state
         print(f"servos      {p.get('servos')}  ({p.get('limps')} LIMPs sent by light sleep, "
               f"{p.get('idle_sleeps')} sleeps after lying idle in REST)")
     print(f"time        awake {_hms(p.get('awake_s'))}  drowsy {_hms(p.get('drowsy_s'))}  "

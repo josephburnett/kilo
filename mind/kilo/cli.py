@@ -1,4 +1,4 @@
-"""The `kilo` command line (docs/architecture.md Appendix G): the laptop's
+"""The `kilo` command line: the laptop's
 tool for Kilo's C++ mind, over its host channel (kilo.cli_host), and for
 what is done on this machine (keys, SD cards, downloaded recordings).
 
@@ -6,9 +6,9 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo posture {limp,rest,sit,stand,stance,calib,zero} [--transition TICKS] [--for S]
     kilo cal show | set JOINT DEGREES | nudge JOINT DEGREES | save | revert   (kilo.cli_cal)
-    kilo guard [on|off|status]   the distance guard (docs/distance-guard.md)
+    kilo guard [on|off|status]   the distance guard
     kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT   the body firmware, through
-                                   the mind or onto its boot card (docs/fast-boot.md §6)
+                                   the mind or onto its boot card
     kilo reboot   restart the mind (the Pi: back to its SD card's boot, e.g. the netboot loader)
     kilo update [--image kernel7.img] [--force] [--wait S]   a new kernel onto the mind's SD card
     kilo card PATH [NAME=VALUE ...] [--no-build] | --status | --fetch   the kernel and the body firmware onto Kilo's
@@ -18,12 +18,11 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo record status|fetch [--last 10m|--all ...]|save on|off|now   the flight recorder (kilo.cli_record)
     kilo record decode FILE [--csv OUT] [--json] [--log] [--plot PNG]   a downloaded recording, readable
     kilo bench sd   the SD card's write times;   kilo metrics   the session's counters
-    kilo power | FILE.krec   light sleep and the battery's trend (kilo.cli_power, docs/power.md)
-    kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound, docs/sound.md)
-    kilo trick NAME              one of the original firmware's tricks, risky ones too (docs/tricks.md)
+    kilo power | FILE.krec   light sleep and the battery's trend (kilo.cli_power)
+    kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound)
+    kilo trick NAME              one of the original firmware's tricks, risky ones too
     kilo model show [--fit FILE] | apply FILE.fit.json [--dry-run]   the one body model (kilo.cli_model)
-    kilo measure plan|fit FILE...|fetch|simulate   Kilo's self-measurement, C5 twice (kilo.cli_measure,
-                                   docs/self-measurement.md)
+    kilo measure plan|fit FILE...|fetch|simulate   Kilo's self-measurement, C5 twice (kilo.cli_measure)
     kilo log summary|replay|plot|walk|trick|run|wall FILE ...   (walk, trick, run, wall: a .krec from kilo runs --fetch)
     kilo log [--lines N] [--previous [BOOT]] ... --host IP   the mind's log (kilo.cli_host)
     kilo key init [--name NAME] | show   this laptop's key for the mind (kilo.hostkey); --key PATH / $KILO_HOST_KEY
@@ -47,7 +46,7 @@ from kilo.protocol import kilo_protocol as P
 
 EXIT_USAGE = 2
 
-# The original firmware's tricks the mind plays (kernel/mind/engine/skill_table.cpp, docs/tricks.md): kilo trick NAME.
+# The original firmware's tricks the mind plays (kernel/mind/engine/skill_table.cpp): kilo trick NAME.
 from kilo.tricks.skills import ENGINE_SKILLS  # noqa: E402
 
 TRICK_NAMES = tuple(ENGINE_SKILLS)

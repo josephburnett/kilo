@@ -1,5 +1,4 @@
-"""This laptop's key for the mind's host channel (kernel/README.md "Who may
-talk to Kilo: keys").
+"""This laptop's key for the mind's host channel.
 
 The mind (the Circle kernel, or kilo-mind-host) serves its TCP port only to
 laptops whose public key is in the list built into it

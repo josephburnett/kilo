@@ -13,9 +13,9 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 KERNEL_DIR = REPO_DIR / "kernel"
 # The mind kernel `make -C kernel` builds in this checkout: the default image of both.
 DEFAULT_KERNEL = KERNEL_DIR / "build" / "kernel7.img"
-# On the card: the kernel the Pi boots and the one being written. No previous kernel is kept (the
-# owner, 2026-11-22: "This is all in Git"): KERNEL_STALE are the names earlier updates and the old
-# recovery advice left (the previous kernel, the one renamed away), removed when a kernel is written.
+# On the card: the kernel the Pi boots and the one being written. No previous kernel is kept (git
+# has every kernel): KERNEL_STALE are the names earlier updates left (the previous kernel, the one
+# renamed away), removed when a kernel is written.
 KERNEL_FILE, KERNEL_NEW = "kernel7.img", "kernel7.new"
 KERNEL_STALE = ("kernel7.old", "kernel7.bad")
 

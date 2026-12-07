@@ -1,4 +1,4 @@
-"""The utility root (docs/architecture.md §5): safety branches, then a scored
+"""The utility root: safety branches, then a scored
 choice among the top-level behaviours, with hysteresis.
 
 Each tick:

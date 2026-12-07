@@ -1,4 +1,4 @@
-"""The movement engine's tricks (docs/movement-engine.md, step 4), as the mind makes them
+"""The movement engine's tricks, as the mind makes them
 (kernel/mind/engine/paw.h through kernel/host's engine-judge, kilo.engine), judged on the body
 model by the laptop's rigid check (kilo.tricks.checks):
 
@@ -12,7 +12,7 @@ model by the laptop's rigid check (kilo.tricks.checks):
   with its guard: no fall and no stop, in the fit and at the corners of what the recordings allow;
 - the stretch (front down, rear up, held, the shake of the rear, back), from STAND and from SIT, at
   every tempo: the same checks, and at least as far inside his feet, with the head at least as far
-  from the front legs, as the recorded stretch it replaced (2026-11-23).
+  from the front legs, as the recorded stretch it replaced.
 
 Simulation only: nothing here was tried on Kilo.
 """
@@ -90,7 +90,7 @@ def test_played_on_the_dynamics(tricks, band):
     up = [c for c in pr.contacts if "lf_foot" not in c]
     assert len(up) * 0.02 > 1.0  # the paw up over a second, on the three other feet
     # on the three other feet; at the corner with the centre of mass 4 mm forward, since it is 3.4 mm higher
-    # ([model.correction] com_dz_mm, 2026-12-02), he rocks onto the diagonal for one sample (20 ms)
+    # ([model.correction] com_dz_mm), he rocks onto the diagonal for one sample (20 ms)
     assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (1 if band == "com_dx+4" else 0)
     assert np.max(np.abs(pr.roll)) < abs(info["lean_roll"]) + 2.0
 
@@ -125,7 +125,7 @@ def test_the_stretch_from_its_base_and_back(stretches):
 @pytest.mark.parametrize("base", A.BASES)
 def test_the_stretch_shakes_its_rear_gently(stretches, base):
     """At the end of the hold both hind feet go a few mm forward and back together, the tail with them,
-    everything else held (the owner, 2026-11-22)."""
+    everything else held."""
     t, info = stretches[(base, 1.0)]
     hold = t.frames[info["shake_from"] - 1]
     shake = t.frames[info["shake_from"]:-1]
@@ -149,7 +149,7 @@ def test_the_stretch_shakes_its_rear_gently(stretches, base):
     assert all(a * b < 0 for a, b in zip(swings, swings[1:]))
 
 
-# the recorded stretch it replaced (2026-11-23): its least margin and the head's least gap
+# the recorded stretch it replaced: its least margin and the head's least gap
 ORIGINAL = {("as designed", "stand"): 34.4, ("as designed", "sit"): 34.4, ("as recorded", "stand"): 32.4,
             ("as recorded", "sit"): 0.1}
 

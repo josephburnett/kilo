@@ -50,7 +50,7 @@ The tolerance is
 
 MODEL_ERROR_DEG = 8: the largest difference between the model's attitude
 and the mean of what Kilo's recordings show for a posture he was told to
-hold (2026-11-17..21, python -m kilo.intent.replay: REST rolls 9.0 deg in
+hold (python -m kilo.intent.replay: REST rolls 9.0 deg in
 the model, where the left front knee stops short of its angle, and -1.7 on
 Kilo: 7.3; SIT 28.4 nose up against 25.7; STAND 0 against 2.4 nose down,
 the IMU's offset). SPREAD_DEG = 1.3: how much one posture's reading varies
@@ -127,7 +127,7 @@ class Row:
     roll: int
     tol_pitch: int
     tol_roll: int
-    margin_mm: float = 0.0     # the model's: the centre of mass inside the support (for the docs)
+    margin_mm: float = 0.0     # the model's: the centre of mass inside the support
     contacts: tuple = ()
 
 

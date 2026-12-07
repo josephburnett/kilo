@@ -1,4 +1,4 @@
-"""The head goal (SET_HEAD, docs §3c layer 1): BodyClient.look / release_head
+"""The head goal (SET_HEAD): BodyClient.look / release_head
 against the virtual body."""
 
 import pytest
