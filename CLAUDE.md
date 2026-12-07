@@ -1,0 +1,57 @@
+# Working on Kilo
+
+Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `mind/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/spec.toml` defines the link between board and Pi and holds the one body model. The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
+
+## The owner
+
+- He has never read the code or the docs and will not. Explain in plain words every time. Put what you need from him first and keep it short.
+- He cannot see what you did. Say what changed, what was tested, and what has not run on Kilo yet.
+- What he tells you about Kilo is a report from the room. A recording is evidence of what the sensors saw. Say which one you are relying on, and label inference as inference.
+- Anything you need from him goes into the Todoist project "Kilo" as a task: a short title, the full steps in the description, no pointers to docs or commands, no due dates. Use sub-tasks for bigger jobs. Tick tasks off when he answers or a recording shows them done. Say in one line in chat that you added them.
+- Never give him a deadline or a timed step. He gets to things when he gets to them.
+- Decisions about how Kilo looks or behaves are his. Ask before building, with options and a recommendation. Plain improvements (tests, diagnostics, honest error reports) need no permission; do them and say so.
+- Name remote keys by grid: columns A to C, rows 1 to 7 counted from the bottom.
+
+## The goal
+
+One clean system: one path for every request, one body model, nothing silent. Kilo learns his own body from data. After every floor run, check each move in the recording against what the model predicted, and feed what it shows back into the model. Finish this before adding features.
+
+## Rules for the system
+
+- Every move is planned on the model in `protocol/spec.toml`, checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or record the gap in the open-gaps list.
+- A remote key always does what it says, in every mode. If it cannot, Kilo gives the refused signal and the log says why. A new mode must be checked against every key.
+- Keys, the laptop, his behaviour and the distance guard all ask for moves through the same request path. Do not build a second one.
+- Eye signals are for the person standing next to him, and only for things that person can act on then. Diagnostics go to the log. Do not add signals or sounds without asking. No speaker is wired.
+- The board is its own layer. It takes a pose, corrects its own error and reports what it corrected. The Pi does not steer its servos directly.
+- New replaces old. Delete what is no longer used; git keeps it.
+- Docs and comments say what a thing is and why. No history, dates or run numbers. When a change makes a sentence false, fix it in the same commit. Do not write status, plan or results documents.
+- When something breaks, look first at what changed last in your own work. Hardware that nobody touched is the last suspect.
+
+## Machines
+
+- The SD card (Windows drive `E:` on this laptop) may be written without asking when it is in the reader and the merged work passes every suite. Fetch recordings first, write, then report the build. Use `tools/card-via-windows.sh fetch` and `tools/card-via-windows.sh write KILO_REAR_UP=1`.
+- Ask before touching anything else: the Pi over the network, a server, the robot.
+- Nothing counts as working until it has run on Kilo. Say so in every report.
+
+## Git and agents
+
+- Work lands on `main`. Push after every merge. Never force-push. Commit messages say what changed and why.
+- Heavy work goes to sub-agents in their own worktrees, each with a complete written brief. The main session reviews, merges, runs every suite, writes the card and talks to the owner.
+- A sub-agent does not push, merge, or touch the card or any machine. It does not start agents of its own.
+- Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once.
+
+## Commands
+
+Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/mind`. In a fresh worktree copy `kernel/circle` from the main checkout; it is a third-party library and is not committed.
+
+| What | Command | Time |
+|---|---|---|
+| Protocol tests | `bash protocol/test.sh` | seconds |
+| Board tests | `bash body/tools/host_tests.sh` | seconds |
+| Board size and stack | `bash body/tools/size_check.sh` | seconds |
+| Kernel tests on the laptop | `PYTHON=/home/joe/kilo/.venv/bin/python bash kernel/host/test.sh` | minutes |
+| Python tests | `cd mind && python -m pytest -q` | 20 min; once, at the end |
+| Pi kernel, clean | `rm -rf kernel/build && make -C kernel KILO_REAR_UP=1` | minutes |
+
+Recordings from the card land in `~/kilo-logs` and stay out of git. To check a whole run against the model:
+`python -m kilo.logs boot ~/kilo-logs/rec-card-bNN.krec --card-log ~/kilo-logs/kilo-card-bNN.log`
