@@ -542,7 +542,7 @@ void test_automatic_righting() {
   {  // the battery too low for the get-up: refused with the numbers, the eyes' orange flashes, he stays down,
      // and not again by himself (B1 asks again)
     Rig r;
-    r.body.batt_mv = 6500;  // (the light moves' least is 6600 mV: spec [battery] move_light_mv)
+    r.body.batt_mv = 6500;  // under the get-up's battery (power/battery.h move_min_mv("pop"))
     r.start();
     r.put(KILO_POSTURE_STAND, "stand");
     fall_right(r, 11);

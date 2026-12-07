@@ -36,9 +36,8 @@
 // the floor or slides and his place and heading do not change (the feet stay
 // where they were within a millimetre: kernel/host/tests/test_guard.cpp).
 // Each pose keeps the centre of mass kStandMarginMm inside the four feet (the
-// model's stability) and no leg servo carries more than a light move does
-// (power/battery.h: KILO_BATTERY_MOVE_LIGHT_KGCM, what standing up needs of
-// the battery); a pose past either is scaled down until it fits. The looks
+// model's stability) and no leg servo carries more than KILO_ALIVE_STAND_LOAD_KGCM (spec
+// [alive]); a pose past either is scaled down until it fits. The looks
 // stay above kLookTiltLoDeg: the beam then meets the floor beyond the still
 // guard's BLUE (guard.h), and the guard takes the look's tilt from the trick
 // (Mind::head_tilt_now).

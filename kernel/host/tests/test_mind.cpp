@@ -305,7 +305,7 @@ const Mode kModes[] = {
     {"the battery too low for the move",
      [](KeyRig& r) {
        if (!stand_up(r)) return false;
-       r.body.batt_mv = 6300;  // under what every trick needs (power/battery.h move_min_mv: 6600 at the least)
+       r.body.batt_mv = 6300;  // under what the moves need (power/battery.h move_min_mv), above the body's LOW trip
        r.run_ms(25000);        // the battery at rest follows (power/battery.h RestedBattery)
        return true;
      }},

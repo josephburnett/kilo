@@ -678,6 +678,42 @@ void test_battery_trend() {
   CHECK(b.last_mv() == 7000);
 }
 
+// A move's battery (power/battery.h move_min_mv): the spec's table by the move's name, the limit of a move
+// that has not run for any other, and the refusal's words.
+void test_move_battery() {
+#if KILO_BATTERY_MOVE_COUNT > 0
+  static const power::MoveLimit kSpec[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
+  for (const power::MoveLimit& m : kSpec) {  // the spec's table, whatever it holds
+    uint16_t plays = 0;
+    CHECKF(power::move_min_mv(m.name, &plays) == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
+    CHECKF(m.limit_mv >= KILO_BATTERY_MOVE_FLOOR_MV, "%s", m.name);
+  }
+#endif
+  // a table of the test's own: a tabled move by its whole name, any other the unrun limit
+  static const power::MoveLimit kTable[] = {{"hi", 6650, 2}, {"rear_up", 6900, 1}};
+  uint16_t plays = 0;
+  CHECK(power::move_min_mv(kTable, 2, "hi", &plays) == 6650 && plays == 2);
+  CHECK(power::move_min_mv(kTable, 2, "rear_up", &plays) == 6900 && plays == 1);
+  plays = 9;
+  CHECK(power::move_min_mv(kTable, 2, "kick", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(kTable, 2, "rear_u") == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(kTable, 1, "rear_up") == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
+  CHECK(power::move_min_mv(nullptr, 0, "hi") == KILO_BATTERY_MOVE_UNRUN_MV);
+  plays = 9;
+  CHECK(power::move_min_mv("no_such_move", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  plays = 9;
+  CHECK(power::move_min_mv(nullptr, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv("rear_u") == KILO_BATTERY_MOVE_UNRUN_MV);  // the whole name, not a prefix
+  CHECK(KILO_BATTERY_MOVE_FLOOR_MV < KILO_BATTERY_MOVE_UNRUN_MV);
+  char why[96];
+  power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);
+  CHECKF(std::strcmp(why, "battery 7000 mV at rest (needs 7400: no play on this pack)") == 0, "%s", why);
+  power::battery_refusal(why, sizeof why, 6300, false, 6376, 3);
+  CHECKF(std::strcmp(why, "battery 6300 mV (needs 6376: 3 plays on this pack)") == 0, "%s", why);
+  power::battery_refusal(why, sizeof why, 6300, true, 6700, 1);
+  CHECKF(std::strcmp(why, "battery 6300 mV at rest (needs 6700: 1 play on this pack)") == 0, "%s", why);
+}
+
 // the metrics lines (`kilo power --host`): key=value, under the METRICS 200-byte line
 void test_metric_lines() {
   Rig r(sleep_cfg());
@@ -780,6 +816,7 @@ int main() {
   test_network_policy();
   test_recorder_flushed_first();
   test_battery_trend();
+  test_move_battery();
   test_metric_lines();
   test_calibration_hold_over_the_host();
   return report("test_power");

@@ -421,7 +421,7 @@ bool stand_legs(const planner::BodyModel& m, const BodyPose& p, double ang[KILO_
 }
 
 // A standing pose the layer may take: the feet in reach, the centre of mass kStandMarginMm inside the four
-// feet, no leg servo past what a light move asks of the battery (the model's rest and its loads).
+// feet, no leg servo past KILO_ALIVE_STAND_LOAD_KGCM (the model's rest and its loads).
 bool Alive::stand_fits(const BodyPose& p) const {
   double a[KILO_JOINT_COUNT];
   if (!stand_legs(model_, p, a)) return false;
@@ -440,7 +440,7 @@ bool Alive::stand_fits(const BodyPose& p) const {
   if ((r.contacts & engine::kFeet) != engine::kFeet && engine::support_margin(model_, engine::Servos::Reseated, j, r) <
                                                           (planner::real)kStandMarginMm)
     return false;
-  return (double)engine::worst_load(model_, engine::Servos::Reseated, j, r).kgcm <= KILO_BATTERY_MOVE_LIGHT_KGCM;
+  return (double)engine::worst_load(model_, engine::Servos::Reseated, j, r).kgcm <= KILO_ALIVE_STAND_LOAD_KGCM;
 }
 
 // A standing move: up to five keyframes off STAND, then STAND again. Every move carries the head and the

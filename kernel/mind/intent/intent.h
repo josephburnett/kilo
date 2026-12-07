@@ -33,8 +33,8 @@
 //               reaches before it plays (travel_check: a Warn and an
 //               "intent travel" mark). After each try the log says whether
 //               it got him up ("intent: get-up try N ... up"). Before a
-//               try the host judges the battery for its predicted servo load
-//               (IntentHost::battery_allows: power/battery.h move_min_mv);
+//               try the host judges the battery for the get-up
+//               (IntentHost::battery_allows: power/battery.h move_min_mv("pop"));
 //               refused, the intent ends there, he stays as he lies.
 //               At most kMaxRightings of them per intent; then, or when it
 //               gives up while he is down, he is sent LIMP and the host says
@@ -88,9 +88,9 @@ class IntentHost {
   virtual void intent_mark(const char* /*line*/) {}
   // The get-up gave up and left him limp: a signal for the person beside him.
   virtual void intent_gave_up_down() {}
-  // The battery for a move of this predicted peak servo load (kg cm): false (and why, for the log) when it
-  // is too low; the host signals the refusal. Without a host: allowed.
-  virtual bool battery_allows(const char* /*move*/, double /*load_kgcm*/, char* /*why*/, uint32_t /*n*/) {
+  // The battery for the move `move` (power/battery.h move_min_mv): false (and why, for the log) when it is
+  // too low; the host signals the refusal. Without a host: allowed.
+  virtual bool battery_allows(const char* /*move*/, char* /*why*/, uint32_t /*n*/) {
     return true;
   }
 

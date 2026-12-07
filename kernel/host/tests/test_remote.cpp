@@ -804,32 +804,33 @@ void test_rear_up_key() {
            "playing %d level %d", (int)r.player.playing(), r.remote.level());
   }
   {  // a flat pack, USB power: refused, nothing moves. The battery is judged once the move is made, by the
-     // servo load the model predicts for it (power/battery.h move_min_mv): the rear-up's (1.25 kg cm, the
-     // quick rise onto the stand) needs 7400 mV, the most any move needs, a paw wave's (hi) far less: it
-     // plays where the rear-up is refused (boot 24 refused both)
+     // move's name (power/battery.h move_min_mv): what its recorded plays on this pack left, or the limit of
+     // a move that has not run; the refusal says the voltage, the limit and the plays it rests on
     Rig r;
-    r.body.batt_mv = 7300;
+    uint16_t rear_plays = 0, hi_plays = 0;
+    uint16_t rear_need = power::move_min_mv("rear_up", &rear_plays), hi_need = power::move_min_mv("hi", &hi_plays);
+    auto refused = [](const char* got, const char* name, uint16_t mv, uint16_t need, uint16_t plays) {
+      char why[96];
+      power::battery_refusal(why, sizeof why, mv, false, need, plays);
+      return std::string(got) == std::string(name) + " refused: " + why;
+    };
+    uint16_t low = (uint16_t)((rear_need < hi_need ? rear_need : hi_need) - 50);
+    r.body.batt_mv = low;
     r.run_ms(40);
     const char* got = r.key_done("A1");
-    CHECKF(std::strncmp(got, "rear_up refused: battery 7300 mV (needs 7", 41) == 0 && std::strstr(got, " kg cm)"),
-           "%s", got);
-    CHECKF(power::move_min_mv((double)r.remote.rear().load_peak()) == 7400, "the rear-up's %.2f kg cm",
-           (double)r.remote.rear().load_peak());
+    CHECKF(refused(got, "rear_up", low, rear_need, rear_plays), "%s", got);
     CHECK(r.remote.battery_refusals() == 1 && r.remote.failures() == 1);
-    CHECK(power::move_min_mv(1.01) == 7400 && power::move_min_mv(0.44) == 6600 && power::move_min_mv(0.2) == 6600);
-    CHECK(power::move_min_mv(1.25) == 7400 && power::move_min_mv(3.0) == 7400);
-    CHECK(power::move_min_mv(0.61) > 6820 && power::move_min_mv(0.61) < 6860);
+    got = r.key_done("A3");
+    CHECKF(refused(got, "hi", low, hi_need, hi_plays), "%s", got);
+    CHECK(r.remote.battery_refusals() == 2);
+    r.body.batt_mv = hi_need;  // at its limit: it plays
+    r.run_ms(40);
     got = r.key_done("A3");
     CHECKF(std::strncmp(got, "trick hi started", 16) == 0, "%s", got);
-    CHECK(r.remote.battery_refusals() == 1);
+    CHECK(r.remote.battery_refusals() == 2);
     LAST_IS(r, "A3", "hi is playing already (B6 or C7 stop it)");  // again: it goes on
     r.key_done("B6");  // B6 stops it (and stands)
     r.run_ms(3000);
-    r.body.batt_mv = 6650;  // under what hi needs (about 6690 mV since boot 25's haunches), above table's (6600)
-    r.run_ms(40);
-    got = r.key_done("A3");
-    CHECKF(std::strncmp(got, "hi refused: battery 6650 mV (needs 66", 37) == 0, "%s", got);
-    CHECK(r.remote.battery_refusals() == 2);
     until_free(r);
     r.body.batt_mv = 0;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;

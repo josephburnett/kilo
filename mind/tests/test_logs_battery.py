@@ -1,0 +1,218 @@
+"""kilo.logs.battery: a play's dip from a flight recording, the halving rule, the spec's table."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from kilo.logs import battery as B
+from kilo.logs import flight, walkrec
+from kilo.protocol import kilo_protocol as P
+
+S = 1_000_000
+SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
+
+
+def _stream(boot: int = 5, seq0: bool = False) -> flight.Stream:
+    s = flight.Stream(meta={"boot": boot})
+    s.blocks.append(flight.Block(0 if seq0 else 3, boot, 0, 100, 1, 0, 0, 0, 100))
+    return s
+
+
+def _tel(s: flight.Stream, t0: float, t1: float, mv, no_battery: bool = False) -> None:
+    """TELEMETRY every 40 ms from t0 to t1 (s), batt_mv = mv(t) (or the constant)."""
+    t = t0
+    while t < t1:
+        v = mv(t) if callable(mv) else mv
+        flags = int(P.TelemetryFlags.NO_BATTERY) if no_battery else 0
+        s.frames.append(walkrec.Frame(int(t * S), "rx", 0, 0, b"", P.Telemetry(batt_mv=int(v), flags=flags)))
+        t += 0.04
+
+
+def _play(s: flight.Stream, run_id: int, name: str, t0: float, t1: float, played: bool = True,
+          reason: str = "DONE") -> None:
+    s.run_marks.append((int(t0 * S), P.RunMark(run_id, P.RunKind.TRICK, P.RunEvent.BEGIN)))
+    s.marks.append(walkrec.Mark(int(t0 * S), "trick", {"id": str(run_id), "trick": name, "by": "remote"}))
+    if played:
+        s.marks.append(walkrec.Mark(int(t0 * S) + 20_000, "play", {"speed": "64"}))
+    s.marks.append(walkrec.Mark(int(t1 * S), "end", {"reason": reason, "why": ""}))
+    s.run_marks.append((int(t1 * S), P.RunMark(run_id, P.RunKind.TRICK, P.RunEvent.END)))
+
+
+def _sorted(s: flight.Stream) -> flight.Stream:
+    s.frames.sort(key=lambda f: f.t_us)
+    s.marks.sort(key=lambda m: m.t_us)
+    s.run_marks.sort(key=lambda r: r[0])
+    return s
+
+
+def _sag(t: float) -> int:
+    """8000 mV at rest, 7900 for 30 s before (walking), a dip to 7700 at 33 s (1 s after a play's end), back."""
+    if t < 10:
+        return 8000
+    if t < 30:
+        return 7900
+    if t < 33:
+        return int(7900 - (t - 30) / 3 * 200)
+    return int(min(7950, 7700 + (t - 33) * 100))
+
+
+def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
+    s = _stream()
+    _tel(s, 0, 45, _sag)
+    _play(s, 1, "hi", 30, 32)
+    ps, skips = B.plays_of(_sorted(s), "x.krec")
+    assert not skips and len(ps) == 1
+    p = ps[0]
+    # the 20 s before 30 s: from 10 s on, 7900 (the 8000 before 10 s is older than 20 s)
+    assert p.move == "hi" and p.boot == 5 and p.rested_mv == 7900
+    assert p.low_mv == 7700 and p.dip_mv == 200 and abs(p.low_at_s - 1.0) < 0.05
+    assert p.reason == "DONE" and not p.cut_by_next
+
+
+def test_the_window_ends_post_s_after_the_end_or_at_the_next_move():
+    s = _stream()
+    # the reading falls until 40 s: only what falls within POST_S of the end counts
+    _tel(s, 0, 50, lambda t: 8000 if t < 30 else 8000 - (t - 30) * 50)
+    _play(s, 1, "hi", 30, 32)
+    p = B.plays_of(_sorted(s))[0][0]
+    assert p.low_mv == pytest.approx(8000 - (32 + B.POST_S - 30) * 50, abs=3)
+    # the next move 1 s after the end cuts it
+    s2 = _stream()
+    _tel(s2, 0, 50, lambda t: 8000 if t < 30 else 8000 - (t - 30) * 50)
+    _play(s2, 1, "hi", 30, 32)
+    _play(s2, 2, "kick", 33, 35)
+    ps = B.plays_of(_sorted(s2))[0]
+    hi = next(p for p in ps if p.move == "hi")
+    assert hi.cut_by_next and hi.low_mv == pytest.approx(8000 - 3 * 50, abs=3)
+    # ...and an alive move as well
+    s3 = _stream()
+    _tel(s3, 0, 50, lambda t: 8000 if t < 30 else 8000 - (t - 30) * 50)
+    _play(s3, 1, "hi", 30, 32)
+    s3.marks.append(walkrec.Mark(int(34 * S), "alive", {"trick": "alive_stand"}))
+    assert B.plays_of(_sorted(s3))[0][0].low_mv == pytest.approx(8000 - 4 * 50, abs=3)
+
+
+def test_what_is_not_a_measurable_play():
+    # refused before it played: nothing at all
+    s = _stream()
+    _tel(s, 0, 45, 7900)
+    _play(s, 1, "hi", 30, 30, played=False, reason="REFUSED")
+    assert B.plays_of(_sorted(s)) == ([], [])
+    # less than 20 s before it in the recording (a run file's short pre-roll), not from the boot's start
+    s = _stream()
+    _tel(s, 25, 45, 7900)
+    _play(s, 1, "hi", 30, 32)
+    ps, skips = B.plays_of(_sorted(s))
+    assert not ps and "less than 20 s" in skips[0].why
+    # ...from the boot's start: what there is, as the kernel had it
+    s = _stream(seq0=True)
+    _tel(s, 1, 45, 7900)
+    _play(s, 1, "hi", 8, 10)
+    ps, skips = B.plays_of(_sorted(s))
+    assert len(ps) == 1 and not skips
+    # the recording ends before the window does
+    s = _stream()
+    _tel(s, 0, 33, 7900)
+    _play(s, 1, "hi", 30, 32)
+    ps, skips = B.plays_of(_sorted(s))
+    assert not ps and "ends before" in skips[0].why
+    # its end not in the recording
+    s = _stream()
+    _tel(s, 0, 45, 7900)
+    s.run_marks.append((30 * S, P.RunMark(1, P.RunKind.TRICK, P.RunEvent.BEGIN)))
+    s.marks.append(walkrec.Mark(30 * S, "trick", {"id": "1", "trick": "hi"}))
+    ps, skips = B.plays_of(_sorted(s))
+    assert not ps and "end is not" in skips[0].why
+    # USB power: no reading counts
+    s = _stream()
+    _tel(s, 0, 45, 0, no_battery=True)
+    _play(s, 1, "hi", 30, 32)
+    ps, skips = B.plays_of(_sorted(s))
+    assert not ps and skips
+
+
+def test_the_halving_rule():
+    assert B.step(7400, 200, 6000) == 6800
+    assert B.step(6800, 200, 6000) == 6500
+    assert B.step(6500, 201, 6000) == 6351  # rounded up
+    # from the unrun limit, it converges on the floor plus the dip
+    lim = 7400
+    for _ in range(30):
+        lim = B.step(lim, 250, 6000)
+    assert lim == 6251  # a millivolt above it: rounded up, never under the rule
+
+
+def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE") -> B.Play:
+    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f")
+
+
+def test_only_a_play_that_ran_to_its_end_counts():
+    # fell, stopped (a key, OFF BALANCE), failed: less than the whole move took from the pack
+    t = B.Table(6000, 7400, 1, {})
+    plays = [_p("rear_up", 2, 10, 300, "FELL"), _p("rear_up", 2, 20, 200, "STOPPED"),
+             _p("hi", 2, 30, 100, "FAILED"), _p("hi", 2, 40, 150)]
+    new, applied = B.apply(t, plays)
+    assert list(new.moves) == ["hi"] and new.moves["hi"].plays == 1 and new.moves["hi"].limit_mv == 6775
+    why = [w for _, lim, w in applied if lim is None]
+    assert why == ["ended FELL: less than the whole move", "ended STOPPED: less than the whole move",
+                   "ended FAILED: less than the whole move"]
+    # the reason comes from the play's end mark
+    s = _stream()
+    _tel(s, 0, 45, 7900)
+    _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
+    ps = B.plays_of(_sorted(s))[0]
+    assert ps[0].reason == "STOPPED" and B.apply(t, ps)[0].moves == {}
+
+
+def test_apply_in_time_order_per_move_once():
+    t = B.Table(6000, 7400, 3, {})
+    plays = [_p("hi", 4, 50, 300), _p("hi", 4, 10, 200), _p("rear_up", 5, 1, 400), _p("hi", 2, 99, 999),
+             _p("alive_stand", 4, 20, 50)]
+    new, applied = B.apply(t, plays)
+    assert new.moves["hi"] == B.Entry(B.step(6800, 300, 6000), 2, 4, 4, 50_000)
+    assert new.moves["hi"].limit_mv == 6550 and new.moves["rear_up"].limit_mv == 6900
+    assert "alive_stand" not in new.moves
+    why = {(p.move, p.boot): w for p, lim, w in applied if lim is None}
+    assert why[("hi", 2)].startswith("before the pack") and why[("alive_stand", 4)].startswith("not a move")
+    # again over the same plays: nothing changes (each counted already)
+    again, applied2 = B.apply(new, plays)
+    assert again == new and all(lim is None for _, lim, _ in applied2)
+    # a later play adds to it
+    more, _ = B.apply(new, plays + [_p("hi", 6, 1, 100)])
+    assert more.moves["hi"].plays == 3 and more.moves["hi"].limit_mv == B.step(6550, 100, 6000)
+
+
+def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
+    # a boot's whole recording, a copy of it in a folder, and a run file with a short pre-roll
+    whole, run_file = _stream(), _stream()
+    _tel(whole, 0, 45, _sag)
+    _play(whole, 1, "hi", 30, 32)
+    _tel(run_file, 28, 45, _sag)
+    _play(run_file, 1, "hi", 30, 32)
+    streams = {"rec-b5.krec": _sorted(whole), "copy/rec-b5.krec": whole, "run-b5-30s-trick-1.krec": _sorted(run_file)}
+    for name in streams:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(flight, "load", lambda p: streams[str(Path(p).relative_to(tmp_path))])
+    plays, skips, bad = B.collect([tmp_path])
+    assert len(plays) == 1 and plays[0].dip_mv == 200 and not skips and not bad
+
+
+def test_the_spec_table_round_trips():
+    text = SPEC.read_text()
+    t = B.read_table(text)
+    assert t.floor_mv == P.BATTERY_MOVE_FLOOR_MV and t.unrun_mv == P.BATTERY_MOVE_UNRUN_MV
+    assert t.since_boot == P.BATTERY_PACK_SINCE_BOOT
+    assert {k: (e.limit_mv, e.plays) for k, e in t.moves.items()} == P.BATTERY_MOVES
+    assert B.with_table(text, t) == text  # the spec holds the table exactly as the command writes it
+    assert set(t.moves) <= B.GATED
+    t2 = B.Table(t.floor_mv, t.unrun_mv, t.since_boot, {"hi": B.Entry(6700, 2, t.since_boot, t.since_boot + 1, 5)})
+    out = B.with_table(text, t2)
+    assert B.read_table(out) == t2
+    # a new pack: since_boot set, the table empty, the rest of the spec as it was
+    t3 = B.Table(t.floor_mv, t.unrun_mv, 40, {})
+    out3 = B.with_table(out, t3)
+    assert B.read_table(out3) == t3
+    assert out3.replace(B.table_text(t3), "") == text.replace(B.table_text(t), "")

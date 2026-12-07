@@ -13,6 +13,7 @@
 #include <vector>
 #include "flash/crc32.h"
 #include "mind.h"
+#include "power/battery.h"
 #include "record/flight.h"
 #include "record/recorder.h"
 #include "record/saver.h"
@@ -352,11 +353,14 @@ void test_trick_runs() {
   CHECK(s2b == nullptr || e2 == nullptr || s2b->t_us > e2->t_us);
   CHECK(mark(rs, "stop") == s2);
 
-  // 3. a low battery: A1 refused, a REFUSED run (the battery at rest: 7000 mV for 20 s)
-  r.body.batt_mv = 7000;
+  // 3. a low battery: A1 refused, a REFUSED run (the battery at rest under the rear-up's for 20 s)
+  uint16_t plays = 0;
+  uint16_t need = power::move_min_mv("rear_up", &plays);
+  uint16_t low = need - 100 < 7000 ? (uint16_t)(need - 100) : (uint16_t)7000;
+  r.body.batt_mv = low;
   r.run_ms(21000);
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
-  r.run_ms(3000);  // refused once made: by the load the model predicts for it (power/battery.h move_min_mv)
+  r.run_ms(3000);  // refused once made (power/battery.h move_min_mv)
   const record::Run* run3 = rec.find(rec.runs_total());  // (B6 after the stop: he is standing already, no run)
   CHECK(run3 != nullptr && std::string(run3->text, run3->text_len) == "trick=rear_up end=REFUSED" &&
         !(run3->flags & KILO_WALK_FLAGS_STREAMED));
@@ -364,14 +368,17 @@ void test_trick_runs() {
   char id3[24];
   std::snprintf(id3, sizeof id3, "trick id=%u", (unsigned)rec.runs_total());
   const Rec* e3 = mark(rs, "end", (size_t)(mark(rs, id3) - rs.data()));
+  char why3[96];
+  power::battery_refusal(why3, sizeof why3, low, true, need, plays);
   CHECKF(e3 != nullptr && e3->payload.find("end reason=REFUSED") == 0 &&
-             e3->payload.find("why=battery 7000 mV at rest (needs 7400") != std::string::npos,
+             e3->payload.find(std::string("why=") + why3) != std::string::npos,
          "%s", e3 != nullptr ? e3->payload.c_str() : "-");
   std::string tm = r.metric(3), rf = r.metric(4);
   CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
                  "rear_up=3") == 0, "%s", tm.c_str());
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
-  CHECK(r.metric(5).find("battery_mv=7000 battery_min_mv=7000") != std::string::npos);
+  std::string mv5 = "battery_mv=" + std::to_string(low) + " battery_min_mv=" + std::to_string(low);
+  CHECKF(r.metric(5).find(mv5) != std::string::npos, "%s", r.metric(5).c_str());
 }
 
 // ---- the log of a play session ----------------------------------------------------------

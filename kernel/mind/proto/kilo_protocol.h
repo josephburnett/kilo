@@ -1417,14 +1417,18 @@ enum kilo_param_id {
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180
 #define KILO_HEAD_NOT_HELD ((int16_t)(-32767 - 1))
-/* Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses
-   below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to
-   MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses
-   below FLASH_MIN_MV; the resting curve, pack mV -> percent, interpolated and clamped. */
-#define KILO_BATTERY_MOVE_LIGHT_KGCM 0.44
-#define KILO_BATTERY_MOVE_LIGHT_MV 6600u
-#define KILO_BATTERY_MOVE_HEAVY_KGCM 1.01
-#define KILO_BATTERY_MOVE_HEAVY_MV 7400u
+/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */
+#define KILO_ALIVE_STAND_LOAD_KGCM 0.44
+/* Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
+   less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
+   needs MOVE_UNRUN_MV; MOVES_INIT: {name, the mV at rest it needs, the plays that rests on} per move
+   (spec [battery.pack.moves]); the card flash refuses below FLASH_MIN_MV; the resting curve, pack mV
+   -> percent, interpolated and clamped. */
+#define KILO_BATTERY_MOVE_FLOOR_MV 6000u
+#define KILO_BATTERY_MOVE_UNRUN_MV 7400u
+#define KILO_BATTERY_PACK_SINCE_BOOT 1u
+#define KILO_BATTERY_MOVE_COUNT 0
+#define KILO_BATTERY_MOVES_INIT {  }
 #define KILO_BATTERY_FLASH_MIN_MV 6600u
 #define KILO_BATTERY_CURVE_LEN 11
 /* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */

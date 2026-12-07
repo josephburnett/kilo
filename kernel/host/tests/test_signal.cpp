@@ -250,7 +250,7 @@ void test_mind_ready_and_refused_key() {
   MindConfig c = MindRig::remote_cfg();
   c.rear_up_key = 1;  // A1 on (KILO_REAR_UP=1)
   EyeRig r(c);
-  r.body.batt_mv = 7300;  // under the rear-up's 7400 mV, above tired
+  r.body.batt_mv = 7300;  // under the rear-up's 7400 mV (no play on this pack: power/battery.h), above tired
   r.start(1500);
   std::vector<std::string> l = r.sent_looks(0);
   // dark until ready (the HELLO, then TELEMETRY), then steady green: no flashes

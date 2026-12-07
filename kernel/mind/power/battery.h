@@ -20,14 +20,24 @@
 namespace kilo {
 namespace power {
 
-// A move's battery (spec [battery] move_*): the lowest pack voltage at
-// rest (RestedBattery) a move the remote starts may begin at, from the servo load the model predicts for
-// it (its peak, kg cm: engine/rest.h worst_load, as each start logs it). Up to KILO_BATTERY_MOVE_LIGHT_KGCM
-// (the posture moves, which play whenever the mind is not empty) KILO_BATTERY_MOVE_LIGHT_MV; then the
-// straight line through KILO_BATTERY_MOVE_HEAVY_KGCM at KILO_BATTERY_MOVE_HEAVY_MV (the rear-up's, kept
-// from the single threshold of before), and no higher past it: neither point is measured. A heavy move needs a full pack for its servos'
-// strength; a light one asks no more of the pack than standing up does.
-uint16_t move_min_mv(double load_kgcm);
+// A move's battery (spec [battery] move_*, [battery.pack.moves]): the lowest pack voltage at rest
+// (RestedBattery) the move `move` may start at, by the name the key table and the log use ("hi",
+// "rear_up", "pop"). A move starts if the pack at rest, less the dip the move causes, stays at or above
+// KILO_BATTERY_MOVE_FLOOR_MV; the table holds per move the limit its recorded plays on this pack give
+// (kilo log battery: each play moves it halfway toward the floor plus that play's dip) and how many plays
+// that rests on (*plays). A move with none: KILO_BATTERY_MOVE_UNRUN_MV, *plays 0.
+uint16_t move_min_mv(const char* move, uint16_t* plays = nullptr);
+// One move's entry (spec [battery.pack.moves]: KILO_BATTERY_MOVES_INIT), and the lookup in a given table
+// (the one above reads the spec's; tests give their own).
+struct MoveLimit {
+  const char* name;
+  uint16_t limit_mv;
+  uint16_t plays;
+};
+uint16_t move_min_mv(const MoveLimit* table, uint32_t n, const char* move, uint16_t* plays = nullptr);
+// A refusal's why, for the log: "battery 7000 mV at rest (needs 7400: no play on this pack)", "... (needs
+// 6376: 3 plays on this pack)"; " at rest" when mv is RestedBattery's.
+void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays);
 
 // The battery as it would read at rest (at a wall the guard
 // backed Kilo off, then the behaviour runner's low-battery branch laid him

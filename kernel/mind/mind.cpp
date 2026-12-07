@@ -575,20 +575,19 @@ const char* Mind::right_him(const char* who) {
 
 const char* Mind::RightingHookImpl::start() { return m_.right_him("remote B1"); }
 
-// The battery for one get-up try, as for every move a key starts (power/battery.h move_min_mv, the
+// The battery for one get-up try, as for every move a key starts (power/battery.h move_min_mv("pop"), the
 // battery at rest): refused, the eyes' orange flashes and a log line with the numbers.
-bool Mind::battery_allows(const char* move, double load_kgcm, char* why, uint32_t n) {
+bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
   const BodyState& b = link_.state();
   if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power
   uint16_t mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
   uint16_t rested = 0;
   bool at_rest = sleep_.rested_mv(&rested);
   if (at_rest) mv = rested;
-  uint16_t need = power::move_min_mv(load_kgcm);
+  uint16_t plays = 0;
+  uint16_t need = power::move_min_mv(move, &plays);
   if (b.has_telemetry && mv >= need) return true;
-  int l = planner::round_i((planner::real)load_kgcm * 100);
-  format(why, n, "battery %u mV%s (needs %u for %d.%02d kg cm)", (unsigned)mv, at_rest ? " at rest" : "",
-         (unsigned)need, l / 100, l % 100);
+  power::battery_refusal(why, n, mv, at_rest, need, plays);
   recorder_.trick_refused(move, why);
   metrics_.refusals.add("battery");
   righting_battery_ = true;

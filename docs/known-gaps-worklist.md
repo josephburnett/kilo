@@ -190,18 +190,6 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 Each recording holds more than the tilt the model is checked against. These
 are not fed back yet.
 
-18. **A move's battery.**
-    - Gap: a move may start above a pack voltage set by a straight line
-      between two chosen points, capped at 7400 mV. Neither point was
-      measured.
-    - The rule to build: a move may start if the pack at rest, less the dip
-      the move causes, stays at or above 6000 mV. A move that has not run
-      starts at 7400. After each run the limit moves halfway toward 6000 plus
-      the dip measured in that run. The table is kept per move and per pack,
-      and starts again with a new pack.
-    - To close: fit the dips from the recordings, put the table in the spec,
-      replace `move_min_mv`.
-
 19. **Servo strength against voltage.** A servo is weaker on a low pack and
     the model's `hold_kgcm` has no voltage in it. Each time a move sags off
     the model under load, the recording has the pack voltage. To close:
@@ -266,3 +254,20 @@ are not fed back yet.
     any of those tips him. A refused way is asked again and refused again
     (three tries, then the goal is given up). To close: the planner checks
     its best way in the same models before it takes it.
+35. **What the battery table cannot tell apart.**
+    - The pack is known by a boot number. The battery table
+      (`[battery.pack]`) counts plays from the boot the pack went in, and the
+      boot number is the SD card's count of its recordings. A new or emptied
+      card starts the count again, and the table's plays would then all seem
+      later than the new boots: `kilo log battery` would say "counted
+      already" or "before the pack" for every new play.
+    - A move is known by its name only. When a move is redesigned and keeps
+      its name, the old design's plays would set the new design's battery.
+      Nothing in a recording tells two designs apart: the frames, their
+      count and length can change between plays of one design (each is made
+      from where he stands, the side he lies on, the model of the day), and
+      the build number changes with every build. Today the rule is to delete
+      the move's entry by hand in the change that redesigns it.
+    - To close: a boot number that survives the card, or the pack named in
+      the recording; and a design number each made move carries into its
+      play's log line, kept in the table with the move's entry.

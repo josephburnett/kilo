@@ -1114,6 +1114,13 @@ speed_dps = 120
 max_deg = 180
 not_held = -32768
 
+# The alive layer (kernel/mind/behaviour/alive.h; its tastes are the personality's alive.*).
+#   stand_load_kgcm  a standing idle move keeps every leg servo at or under this load (kg
+#                    cm, the model's rest; a pose past it is scaled down). Chosen, not
+#                    measured: about half of [model.servo] hold_kgcm, a light move.
+[alive]
+stand_load_kgcm = 0.44
+
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv.
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
@@ -1121,34 +1128,42 @@ not_held = -32768
 #                 curve for Kilo's ZCF503060 pack). kilo.body.state.battery_percent
 #                 and the kernel's battery_percent (link/body_state.cpp) read it;
 #                 the personality's safety.*_battery_pct marks are percents on it.
-#   move_*        a move the remote starts (a trick key, the rear-up) refuses below
-#                 a pack voltage at rest that follows its predicted peak servo load
-#                 (the model's worst_load, logged at every start): move_light_mv up to
-#                 move_light_kgcm, then a straight line through move_heavy_kgcm at
-#                 move_heavy_mv, and no higher beyond it (kernel power/battery.h move_min_mv).
-#                 Neither point is measured: docs/known-gaps-worklist.md, "A move's battery".
-#                 The light end: the posture moves
-#                 (be_standing, be_resting: 0.44 kg cm) play whenever the mind is not
-#                 empty, the curve's 0 % (6600 mV at rest); boot 24 lay down at 6957 mV
-#                 at rest, the reading sagging to 6587 and the board's LOW trip
-#                 (BATT_LOW_MV, filtered, held 5 s) 387 mV below. The heavy end: the
-#                 rear-up (1.01 kg cm, the hind shoulders, as the model predicts it
-#                 today; 1.06 on boot 22's model) keeps the 7400 mV it had when one
-#                 threshold held for every trick (its sag on boot 22: 242 and 253 mV
-#                 from 7760): its margin is a servo's strength, not the sag (servos
-#                 gave way at 1.27 to 1.30 kg cm, [model.servo]); a test fails if a
-#                 model change takes the rear-up's below 7400 (test_remote.cpp).
 #   flash_min_mv  the card flash (kernel flash/cardflash.h) and a laptop's flash
 #                 (FLASH_COMMIT, FLASH_ROLLBACK) refuse below this: a flash wants
 #                 margin above the body's LOW trip (BATT_LOW_MV)
+#   move_*        a move's battery (kernel power/battery.h move_min_mv): a move the
+#                 remote or the laptop starts (the original's tricks, the rear-up) and
+#                 the get-up start if the pack at rest (the highest reading of the last
+#                 20 s), less the dip the move causes, stays at or above move_floor_mv
+#                 (the body's CRITICAL trip, BATT_CRIT_MV). A move with no play on this
+#                 pack starts at move_unrun_mv. The postures are not judged.
+# [battery.pack]  the pack in Kilo and what each move took from it.
+#   since_boot    the boot the pack went in (the card's boot count, the boot number of
+#                 every recording): a recording from an earlier boot does not count.
+#   moves         per move (the name the key table and the log use): limit_mv, the
+#                 battery at rest it needs; plays, how many recorded plays it rests on;
+#                 first_boot, last_boot and last_ms (the mind's clock at the start), the
+#                 first and the last of them. Each play that ran to its end (DONE) moves
+#                 the limit halfway toward move_floor_mv plus the dip measured in it, from
+#                 move_unrun_mv; a play that fell, was stopped or refused took less than
+#                 the whole move and does not count. A move redesigned under its old name
+#                 is a new move: delete its entry in the same change (nothing in a
+#                 recording tells the designs apart, docs/known-gaps-worklist.md).
+#                 Written by `kilo log battery --write RECORDINGS` (kilo.logs.battery:
+#                 how a dip is measured), which adds only plays after last_ms.
+#                 A new pack: `kilo log battery --new-pack BOOT --write`, which sets
+#                 since_boot and empties moves.
 [battery]
 curve_mv = [6600, 7000, 7200, 7300, 7400, 7500, 7600, 7800, 8000, 8200, 8400]
 curve_pct = [0, 5, 12, 20, 30, 40, 50, 65, 80, 90, 100]
-move_light_kgcm = 0.44
-move_light_mv = 6600
-move_heavy_kgcm = 1.01
-move_heavy_mv = 7400
 flash_min_mv = 6600
+move_floor_mv = 6000
+move_unrun_mv = 7400
+
+[battery.pack]
+since_boot = 1
+
+[battery.pack.moves]
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
 # kernel/mind/planner/model.h; the IK limits also body/src/core/ik.cpp). The

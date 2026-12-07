@@ -105,8 +105,11 @@ Every move takes the same path, whoever asked for it.
    refused before anything moves. So is a move that asks a servo to hold
    more than it can for longer than it can, except the original Nybble's
    tricks and the rear-up, which play with an OVERLOAD warning in the log. A
-   move also
-   needs enough battery at rest for its predicted load.
+   trick, the rear-up and the get-up also need enough battery at rest: the
+   pack at rest, less the dip the move causes, must stay at or above 6.0 V.
+   Each move's dip is learned from its recorded plays on the pack in Kilo
+   (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
+   no play on this pack needs 7.4 V.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
    walker sends the poses as `POSE` keys, each with its tick and predicted
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
@@ -119,7 +122,8 @@ Every move takes the same path, whoever asked for it.
 6. **Log.** Every move leaves a log line saying how far off the model it
    got, and the flight recorder keeps every frame. After a floor run,
    `python -m kilo.logs boot FILE.krec` checks every move of the boot against
-   the model in one table.
+   the model in one table, and `kilo log battery --write RECORDINGS` adds
+   each play's dip to the battery table.
 
 Standing, sitting and resting are reached through intents
 (`kernel/mind/intent/`). The mind reads the state estimate (standing,
