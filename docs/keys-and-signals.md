@@ -40,7 +40,9 @@ them is pressed.
 
 **Random mode.** A5 starts the behaviour. A5 again asks for one of its
 tricks. A trick key plays its trick and the random mode goes on after. Any
-other key ends it and does its own action.
+other key ends it and does its own action. When the battery is too low for
+one of its tricks (the same rule as a trick key's, below), the random mode
+skips it without a signal and draws another later; its small moves go on.
 
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
 the model when asked. The same key again while it plays changes nothing.

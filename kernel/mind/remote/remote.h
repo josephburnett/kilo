@@ -106,12 +106,13 @@
 //   a walk, another trick key) and C7 stop it: on the tripod he comes down
 //   the way he went up (the trick's landing, tricks/model.h land_to), before
 //   that the straight line to SIT. The trick's own watch (the predicted path, the
-//   roll, the nose's rate) stops it the same way. Refused, once made, below
-//   its battery at rest (power/battery.h move_min_mv("rear_up"): what its
-//   recorded plays on this pack left after their dips, or the limit of a
-//   move that has not run; the highest reading of the last 20 s,
-//   TrickNotes::rested_mv: a walk just stopped sags the reading for a
-//   moment) or on USB power (NO_BATTERY). The keys of rows 2 and 3 the
+//   roll, the nose's rate) stops it the same way. Refused on USB power
+//   (NO_BATTERY; the key's own refusal, not the battery's), and, as it is asked for, below
+//   its battery at rest (the maker's judge, Mind::move_battery, the rule
+//   every named move is judged by: power/battery.h move_min_mv("rear_up"),
+//   what its recorded plays on this pack left after their dips, or the limit
+//   of a move that has not run; the highest reading of the last 20 s: a walk
+//   just stopped sags the reading for a moment). The keys of rows 2 and 3 the
 //   same, each by its own name. A battery refusal counts in
 //   battery_refusals() (the Mind's eyes: Signal::RefusedBattery).
 // - Stopping a trick (A1, the posture keys, a walk from standing, C7) sends
@@ -251,8 +252,6 @@ class RightingHook {
 class TrickNotes {
  public:
   virtual void refused(const char* /*trick*/, const char* /*why*/) {}
-  // The battery at rest (power/battery.h RestedBattery), false if none: the trick's refusal.
-  virtual bool rested_mv(uint16_t* /*mv*/) { return false; }
 
  protected:
   ~TrickNotes() = default;
@@ -341,9 +340,8 @@ class RemoteControl {
   void stop_then_act(uint64_t now);
   void play_rear();
   void play_skill();
-  // The battery for the move `name` (power/battery.h move_min_mv): true when it may start; else the key
-  // refused (done).
-  bool battery_allows(const char* name);
+  // The maker refused the key's ask: the key refused (done), a battery refusal counted.
+  void refused_ask();
 
   SerialLink& link_;
   engine::Walker& walker_;

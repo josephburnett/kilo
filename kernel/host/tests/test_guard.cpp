@@ -1558,6 +1558,48 @@ void test_alive_tricks_through_the_mind() {
   CHECK(!r.mind.behaviour_active() && !r.mind.alive().trick_playing());
 }
 
+// The random mode on a pack under the named moves' limit (Mind::move_battery, the maker judges every ask):
+// the idle layer's tricks are refused, one refusal a drawn trick (a refusal is a draw: the layer waits its
+// 0.5 to 1.5 x alive.trick_every_s before the next), the same why in its log line, no signal; its small moves
+// and the postures go on (they are not named moves: not judged). The worst case: the personality's energy not
+// capped by the battery (drives.energy.battery_*_pct), so the tree stays awake and the layer draws as often
+// as it ever does (with the personality's own cap he naps most of the time at this charge).
+void test_random_mode_on_a_low_battery() {
+  static behaviour::Personality awake = behaviour::kPersonality;
+  awake.battery_empty_pct = 0;
+  awake.battery_full_pct = 1;
+  MindConfig cfg = WallRig::remote_cfg();
+  cfg.seed = 5;
+  cfg.personality = &awake;
+  uint16_t low = (uint16_t)(power::move_min_mv("stretch") - 100);  // above the tree's low-battery mark
+  WallRig r(cfg);
+  r.wall = false;
+  r.body.batt_mv = low;
+  r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)
+  r.key(0xE0);      // A5
+  const double secs = 300;
+  for (int i = 0; i < (int)(secs * 1000 / 4); i++) r.pass();
+  const behaviour::Alive& al = r.mind.alive();
+  size_t refused = 0, idle_refused = 0;
+  for (const std::string& l : r.log.lines) {
+    if (l.find(" not played: battery ") == std::string::npos) continue;
+    refused++;
+    idle_refused += l.find("alive: trick ") != std::string::npos;
+  }
+  std::printf("random mode at %u mV for %.0f s: %zu battery refusals (%zu of the idle layer's), %u tricks failed, "
+              "%u played, %u small moves (%.2f refusals a minute, %.2f a failed trick)\n",
+              (unsigned)low, secs, refused, idle_refused, (unsigned)al.trick_failures(), (unsigned)al.tricks_played(),
+              (unsigned)al.moves(), refused * 60.0 / secs,
+              al.trick_failures() > 0 ? (double)idle_refused / al.trick_failures() : 0.0);
+  CHECKF(al.tricks_played() == 0 && idle_refused >= 2 && idle_refused == al.trick_failures(),
+         "%u played, %zu refused, %u failed", (unsigned)al.tricks_played(), idle_refused, (unsigned)al.trick_failures());
+  // one a draw, and the draws at most one per half of alive.trick_every_s
+  double every = behaviour::kPersonality.alive_trick_every_s;
+  CHECKF(idle_refused <= (size_t)(secs / (0.5 * every)) + 1, "%zu refusals in %.0f s", idle_refused, secs);
+  CHECKF(al.moves() >= 10, "%u small moves", (unsigned)al.moves());  // the small moves are not judged
+  CHECK(!r.log.has("signal refused_battery"));
+}
+
 }  // namespace
 
 int main() {
@@ -1584,5 +1626,6 @@ int main() {
   test_alive_look_does_not_fool_the_guard();
   test_alive_through_the_mind();
   test_alive_tricks_through_the_mind();
+  test_random_mode_on_a_low_battery();
   return report("guard");
 }

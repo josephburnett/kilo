@@ -1,6 +1,5 @@
 #include "remote/remote.h"
 #include "behaviour/tree.h"
-#include "power/battery.h"
 #include "remote/client.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
@@ -575,33 +574,11 @@ void RemoteControl::stop_trick() {
   settle_us_ = !player_.stopping() && ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;
 }
 
-// The battery for the move `name`, at rest (the highest reading of the last 20 s: right after a walk the
-// reading sags): power/battery.h move_min_mv. Refused: logged with the voltage, the limit and the plays it
-// rests on (power::battery_refusal), a REFUSED trick run, the battery refusal counted (its eye signal).
-bool RemoteControl::battery_allows(const char* name) {
-  const BodyState& s = link_.state();
-  uint16_t mv = s.has_telemetry ? s.telemetry.batt_mv : 0;
-  uint16_t rested = 0;
-  bool at_rest = notes_ != nullptr && notes_->rested_mv(&rested);
-  if (at_rest) mv = rested;
-  uint16_t plays = 0;
-  uint16_t need = power::move_min_mv(name, &plays);
-  if (s.has_telemetry && mv >= need) return true;
-  char why[96], what[144];
-  power::battery_refusal(why, sizeof why, mv, at_rest, need, plays);
-  format(what, sizeof what, "%s refused: %s", name, why);
-  if (notes_ != nullptr) notes_->refused(name, why);
-  battery_refusals_++;
-  done(what, true);
-  return false;
-}
-
 // The rear-up made: play it.
 void RemoteControl::play_rear() {
   char what[128];
   const char* why = "the player is busy";
   const engine::Made& made = *maker_.ready(ticket_);
-  if (!battery_allows(key_->name)) return;
   const tricks::Trick& t = *made.trick;
   const engine::Rear& rear = maker_.rear();
   uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
@@ -645,6 +622,20 @@ void RemoteControl::play_rear() {
        (int)planner::round_i(rear.stop_drop()));
 }
 
+// The maker refused the key's ask (ticket_): "<name> refused: <why>" ("rear_up failed: <why>" but for the
+// battery). The battery (the maker's judge, which recorded the refused trick) counts in battery_refusals()
+// (the Mind's eyes); any other why is recorded here.
+void RemoteControl::refused_ask() {
+  char what[160];
+  const char* why = maker_.why(ticket_);
+  bool battery = maker_.battery_refused(ticket_);
+  if (battery) battery_refusals_++;
+  else if (notes_ != nullptr) notes_->refused(key_->name, why);
+  if (!battery && str_eq(key_->name, "rear_up")) format(what, sizeof what, "rear_up failed: %s", why);
+  else format(what, sizeof what, "%s refused: %s", key_->name, why);
+  done(what, true);
+}
+
 void RemoteControl::start_trick() {
   const BodyState& s = link_.state();
   char what[96];
@@ -660,17 +651,14 @@ void RemoteControl::start_trick() {
     done(what, true);
     return;
   }
-  // the battery is judged once the move is made (battery_allows())
+  // the move's battery is judged as it is asked for (the maker's judge: Mind::move_battery)
   engine::MoveAsk a;
   a.name = key_->name;
   a.who = key_ == &laptop_key_ ? engine::Asker::Laptop : engine::Asker::Key;
   if (str_eq(key_->name, "rear_up")) {  // the engine's (engine/rear.h): made now, a slice a pass
     ticket_ = maker_.ask(a);
     if (maker_.state(ticket_) == engine::PlanState::Failed) {
-      const char* why = maker_.why(ticket_);
-      format(what, sizeof what, "rear_up failed: %s", why);
-      if (notes_ != nullptr) notes_->refused(key_->name, why);
-      done(what, true);
+      refused_ask();
       return;
     }
     phase_ = Phase::PlanRear;
@@ -683,10 +671,7 @@ void RemoteControl::start_trick() {
   a.at = at_;
   ticket_ = maker_.ask(a);
   if (maker_.state(ticket_) == engine::PlanState::Failed) {
-    const char* why = maker_.why(ticket_);
-    format(what, sizeof what, "%s refused: %s", key_->name, why);
-    if (notes_ != nullptr) notes_->refused(key_->name, why);
-    done(what, true);
+    refused_ask();
     return;
   }
   phase_ = Phase::PlanSkill;
@@ -698,7 +683,6 @@ void RemoteControl::play_skill() {
   char what[160];
   const char* why = "the player is busy";
   const engine::Made& made = *maker_.ready(ticket_);
-  if (!battery_allows(key_->name)) return;
   const tricks::Trick& t = *made.trick;
   uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
   if (play == 0) {

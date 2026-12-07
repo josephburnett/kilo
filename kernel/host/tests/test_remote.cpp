@@ -18,7 +18,6 @@
 #include "link/serial_link.h"
 #include "engine/walker.h"
 #include "remote/client.h"
-#include "power/battery.h"
 #include "remote/remote.h"
 #include "engine/work.h"
 #include "tests/body_rig.h"
@@ -805,41 +804,15 @@ void test_rear_up_key() {
     CHECKF(r.player.playing() && std::strcmp(r.player.trick()->name, "rear_up") == 0 && r.remote.level() == 3,
            "playing %d level %d", (int)r.player.playing(), r.remote.level());
   }
-  {  // a flat pack, USB power: refused, nothing moves. The battery is judged once the move is made, by the
-     // move's name (power/battery.h move_min_mv): what its recorded plays on this pack left, or the limit of
-     // a move that has not run; the refusal says the voltage, the limit and the plays it rests on
+  {  // USB power: refused, nothing moves, and not a battery refusal (the battery of every named move is the
+     // maker's judge's, Mind::move_battery: test_mind.cpp test_battery_judges_every_asker)
     Rig r;
-    uint16_t rear_plays = 0, hi_plays = 0;
-    uint16_t rear_need = power::move_min_mv("rear_up", &rear_plays), hi_need = power::move_min_mv("hi", &hi_plays);
-    auto refused = [](const char* got, const char* name, uint16_t mv, uint16_t need, uint16_t plays) {
-      char why[96];
-      power::battery_refusal(why, sizeof why, mv, false, need, plays);
-      return std::string(got) == std::string(name) + " refused: " + why;
-    };
-    uint16_t low = (uint16_t)((rear_need < hi_need ? rear_need : hi_need) - 50);
-    r.body.batt_mv = low;
-    r.run_ms(40);
-    const char* got = r.key_done("A1");
-    CHECKF(refused(got, "rear_up", low, rear_need, rear_plays), "%s", got);
-    CHECK(r.remote.battery_refusals() == 1 && r.remote.failures() == 1);
-    got = r.key_done("A3");
-    CHECKF(refused(got, "hi", low, hi_need, hi_plays), "%s", got);
-    CHECK(r.remote.battery_refusals() == 2);
-    r.body.batt_mv = hi_need;  // at its limit: it plays
-    r.run_ms(40);
-    got = r.key_done("A3");
-    CHECKF(std::strncmp(got, "trick hi started", 16) == 0, "%s", got);
-    CHECK(r.remote.battery_refusals() == 2);
-    LAST_IS(r, "A3", "hi is playing already (B6 or C7 stop it)");  // again: it goes on
-    r.key_done("B6");  // B6 stops it (and stands)
-    r.run_ms(3000);
-    until_free(r);
     r.body.batt_mv = 0;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.run_ms(40);
     r.body.sent.clear();
     LAST_IS(r, "A1", "rear_up refused: on USB power (no battery)");
-    CHECK(r.remote.battery_refusals() == 2);  // not a battery refusal
+    CHECK(r.remote.battery_refusals() == 0 && r.remote.failures() == 1);
     CHECK(r.body.count(KILO_MSG_POSE) == 0);
   }
   {  // a body that stays level (pushed down, or the model wrong): off the path once he should be up, down

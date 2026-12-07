@@ -66,7 +66,10 @@
 // maker's screen). The engine's own moves at alive.trick_speed x their pace (the stretch made
 // ahead at it); the wait between two
 // is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
-// comes twice in a row. request_trick() (the remote's A5 while the runner
+// comes twice in a row. A trick the maker refuses (its battery, as every
+// named move's: Mind::move_battery) is not played: a log line, no signal, and
+// the next is drawn after the same wait. The small moves are not judged for
+// the battery. request_trick() (the remote's A5 while the runner
 // runs) asks for one, every press: when nothing plays, it plays at the next pass; while
 // a small move or a trick plays, or while he gets up for the one asked
 // before, it is the next, played as soon as that ends. One trick under way
