@@ -21,6 +21,7 @@
 #include "engine/stretch.h"
 #include "intent/estimate.h"
 #include "intent/intent.h"
+#include "power/battery.h"
 #include "remote/client.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
@@ -624,13 +625,20 @@ void test_automatic_righting() {
   {  // the battery too low for the get-up: refused with the numbers, the eyes' orange flashes, he stays down,
      // and not again by himself (B1 asks again)
     Rig r;
+    r.attach_recorder();
     r.body.batt_mv = 6500;  // under the get-up's battery (power/battery.h move_min_mv("pop"))
     r.start();
     r.put(KILO_POSTURE_STAND, "stand");
     fall_right(r, 11);
     r.run_ms(6000);
-    CHECKF(r.plays == 0 && r.log.has("intent: the get-up refused: battery ") && r.log.has("(needs "),
+    uint16_t plays = 0;
+    uint16_t need = power::move_min_mv("pop", &plays);
+    char why[96];
+    power::battery_refusal(why, sizeof why, 6500, true, need, plays);  // the wording every asker's refusal has
+    CHECKF(r.plays == 0 && r.log.has((std::string("intent: the get-up refused: ") + why + "; he stays as he lies").c_str()),
            "plays %d", r.plays);
+    const record::Run* run = r.mind.recorder().find(r.mind.recorder().runs_total());
+    CHECK(run != nullptr && std::string(run->text, run->text_len) == "trick=pop end=REFUSED");
     CHECK(r.log.has("signal refused_battery why=get-up refused: battery") && !r.log.has("signal failed"));
     CHECK(r.log.has("righting: he is ON_RIGHT_SIDE, not by himself yet: this spell's get-up is over"));
     r.run_ms(20000);
@@ -641,6 +649,16 @@ void test_automatic_righting() {
     r.key(0x4A, 300);
     for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
     CHECK(r.plays >= 1 && r.state() == State::Standing);
+  }
+  for (int usb = 0; usb < 2; usb++) {  // at the get-up's battery, and on USB power (no pack to judge): he gets up
+    Rig r;
+    r.body.batt_mv = usb ? 0 : power::move_min_mv("pop");
+    if (usb) r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
+    r.start();
+    r.put(KILO_POSTURE_STAND, "stand");
+    fall_right(r, 11);
+    for (int i = 0; i < 300 && r.plays == 0; i++) r.run_ms(50);
+    CHECKF(r.plays >= 1 && !r.log.has("intent: the get-up refused"), "usb %d: plays %d", usb, r.plays);
   }
   {  // a key stops it: he stays down, and does not start again by himself
     Rig r;

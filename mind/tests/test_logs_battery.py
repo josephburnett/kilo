@@ -9,7 +9,7 @@ import pytest
 from kilo.logs import battery as B
 from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
-from kilo.tricks.skills import ENGINE_MOVES
+from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES
 
 S = 1_000_000
 SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
@@ -228,10 +228,28 @@ def test_the_spec_table_round_trips():
 
 
 def test_every_gated_move_has_a_design():
-    """The spec's [designs] names every move the battery gate judges, and the engine's own moves (the face
-    wash, the pee, the stretch): nothing else."""
-    assert set(P.MOVE_DESIGNS) == B.GATED | set(ENGINE_MOVES)
+    """The spec's [designs] names every move the battery gate judges (the engine's own moves, the face wash,
+    the pee and the stretch, among them): nothing else."""
+    assert set(ENGINE_MOVES) <= B.GATED
+    assert set(P.MOVE_DESIGNS) == B.GATED
     assert all(isinstance(d, int) and d >= 1 for d in P.MOVE_DESIGNS.values())
+
+
+def test_the_engine_moves_count_under_the_name_they_are_asked_for():
+    # the random mode's face wash plays as paw_wash_sit (its trick MARK), the gate judges it as wash_face
+    s = _stream()
+    _tel(s, 0, 60, 7900)
+    _play(s, 1, "paw_wash_sit", 25, 27)
+    _play(s, 2, "stretch_stand", 40, 42)
+    ps = B.plays_of(_sorted(s))[0]
+    assert [p.move for p in ps] == ["wash_face", "stretch"]
+    new, applied, _ = B.apply(B.Table(6000, 7400, 1, {}), ps, D1)
+    assert set(new.moves) == {"wash_face", "stretch"} and all(lim is not None for _, lim, _ in applied)
+    # every variant name is one the kernel's engine sets (engine/paw.cpp, pee.cpp, stretch.cpp)
+    engine = Path(__file__).resolve().parents[2] / "kernel" / "mind" / "engine"
+    src = "".join((engine / f).read_text() for f in ("paw.cpp", "pee.cpp", "stretch.cpp"))
+    for variant, asked in ENGINE_MOVE_VARIANTS.items():
+        assert f'"{variant}"' in src and asked in ENGINE_MOVES
 
 
 def test_the_play_carries_its_design():

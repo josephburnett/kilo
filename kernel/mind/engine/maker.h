@@ -10,7 +10,10 @@
 // flinch).
 //
 // The way of every ask:
-// 1. ask() gives a ticket. The move is Ready at once when it is made already (a skill made before from the
+// 1. ask() gives a ticket. Every ask that may be made (2.: no asker before it holds a move) is judged by the
+//    move's battery first (BatteryJudge: the Mind's move_battery, the one rule for every named move, spec
+//    [battery] move_*): refused, the ticket is Failed with the judge's why and battery_refused() says so; nothing else changes.
+//    The move is Ready at once when it is made already (a skill made before from the
 //    same posture, the stretch made ahead) or quick to make (the face wash, the pee); else Planning: one
 //    move is made at a time, a slice a loop pass (poll(), engine/work.h); else Failed, and why() says why
 //    (no such move, the model says it tips him, ...). Asked again for the same, it goes on: the same ticket.
@@ -54,6 +57,16 @@ struct MoveAsk {
   int count = 0;             // the face wash's strokes, the pee's tail twitches
 };
 
+// Whether a named move may start on the battery now (the Mind's move_battery): false and why (for the
+// asker's log line) when it may not. The judge records the refusal itself (a REFUSED trick run, counted).
+class BatteryJudge {
+ public:
+  virtual bool battery_allows(const char* move, char* why, uint32_t n) = 0;
+
+ protected:
+  ~BatteryJudge() = default;
+};
+
 // A move made, for its asker to play.
 struct Made {
   const tricks::Trick* trick = nullptr;
@@ -65,10 +78,13 @@ struct Made {
 class Maker {
  public:
   explicit Maker(const tricks::TrickPlayer& player, Log* log = nullptr);
+  // The judge of every ask's battery (null: none, every move may start).
+  void set_battery(BatteryJudge* judge) { battery_ = judge; }
 
   uint32_t ask(const MoveAsk& a);  // the ticket (never 0)
   PlanState state(uint32_t ticket) const;  // Planning, Ready, Failed (why()); Failed for a ticket let go
   const char* why(uint32_t ticket) const;
+  bool battery_refused(uint32_t ticket) const;  // Failed because the battery judge refused it
   const Made* ready(uint32_t ticket) const;  // Ready: the move; else null
   void release(uint32_t ticket);  // the asker is done with it: played, or not wanted (a make under way stops)
   // Once a loop pass: the move being made, then the work ahead, a slice (engine/work.h).
@@ -88,6 +104,7 @@ class Maker {
     Kind kind = Kind::None;
     MoveAsk a;
     const char* why = nullptr;
+    bool battery = false;  // refused by the battery judge
     char why_buf[96] = {};
     Made made;
   };
@@ -105,6 +122,7 @@ class Maker {
   const Entry* entry(uint32_t ticket) const;
 
   const tricks::TrickPlayer& player_;
+  BatteryJudge* battery_ = nullptr;
   BodyModel model_;
   Skills skills_;
   Rear rear_;

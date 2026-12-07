@@ -12,6 +12,10 @@
 #include "util/pass_watch.h"
 #include "tests/moves.h"
 #include "remote/client.h"
+#include "engine/maker.h"
+#include "power/battery.h"
+#include "remote/keys.h"
+#include <string>
 
 using namespace kilo;
 
@@ -368,6 +372,159 @@ void test_every_key_in_every_mode() {
               sizeof kModes / sizeof kModes[0], remote::kKeys, acted, refused);
 }
 
+// ---- the battery of a named move: one rule, whoever asks ------------------------------------
+
+uint16_t key_code(const char* grid) {
+  for (int k = 0; k < remote::kKeys; k++)
+    if (std::strcmp(remote::kKeyTable[k].grid, grid) == 0) return remote::kKeyTable[k].command;
+  return 0;
+}
+
+// The refusal's why for `move` at `mv` at rest (power/battery.h battery_refusal), as every asker logs it.
+std::string battery_why(const char* move, uint16_t mv) {
+  uint16_t plays = 0;
+  uint16_t need = power::move_min_mv(move, &plays);
+  char why[96];
+  power::battery_refusal(why, sizeof why, mv, true, need, plays);
+  return why;
+}
+
+size_t log_count(const CaptureLog& log, const std::string& text) {
+  size_t n = 0;
+  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos;
+  return n;
+}
+
+std::string last_run(MindRig& r) {
+  const record::Run* x = r.mind.recorder().find(r.mind.recorder().runs_total());
+  return x != nullptr ? std::string(x->text, x->text_len) : std::string("-");
+}
+
+// Every named move is judged by the one rule (Mind::move_battery), whoever asks: a key (A3's hi, A1's
+// rear-up), the laptop (its TRICK, through the remote: judged once), the behaviour tree (Body::play), the
+// idle layer (the maker's Asker::Idle), the get-up (test_intent.cpp). Under the move's limit at rest each
+// is refused with the same why (power::battery_refusal) and a REFUSED trick run; the keys' and the
+// laptop's refusal flashes the battery's signal, the behaviour's and the idle layer's none. At the limit each
+// starts. On USB power the battery passes every move (a key is refused for USB power by the remote itself).
+void test_battery_judges_every_asker() {
+  uint16_t hi_need = power::move_min_mv("hi"), rear_need = power::move_min_mv("rear_up");
+  uint16_t wash_need = power::move_min_mv("wash_face");
+  uint16_t low = hi_need < rear_need ? hi_need : rear_need;
+  if (wash_need < low) low = wash_need;
+  low = (uint16_t)(low - 100);
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.rear_up_key = 1;
+  MindRig r(cfg);
+  r.attach_recorder();
+  r.body.batt_mv = low;  // from the start: the battery at rest is this
+  r.start();
+  r.key(0x02, 3000);  // B6: stand (a posture: not judged)
+  CHECKF(r.posture_goal() == KILO_POSTURE_STAND, "posture %d", r.posture_goal());
+  auto signals = [&]() { return log_count(r.log, "signal refused_battery"); };
+  const std::string hi_why = battery_why("hi", low);
+
+  // a key: A3's hi and A1's rear-up
+  size_t sig0 = signals();
+  uint32_t runs0 = r.mind.recorder().runs_total();
+  size_t poses = r.body.count(KILO_MSG_POSE);
+  r.key(key_code("A3"), 200);
+  CHECKF(std::string(r.mind.remote().last()) == "hi refused: " + hi_why, "%s", r.mind.remote().last());
+  CHECKF(r.mind.recorder().runs_total() == runs0 + 1 && last_run(r) == "trick=hi end=REFUSED", "%s",
+         last_run(r).c_str());
+  r.run_ms(500);
+  CHECK(signals() == sig0 + 1 && r.body.count(KILO_MSG_POSE) == poses);
+  r.key(key_code("A1"), 200);
+  CHECKF(std::string(r.mind.remote().last()) == "rear_up refused: " + battery_why("rear_up", low), "%s",
+         r.mind.remote().last());
+  CHECK(r.mind.recorder().runs_total() == runs0 + 2 && last_run(r) == "trick=rear_up end=REFUSED");
+  r.run_ms(500);
+  CHECK(signals() == sig0 + 2);
+
+  // the laptop's TRICK: through the remote, judged once (one REFUSED run, one line)
+  size_t lines = log_count(r.log, "hi refused: " + hi_why);
+  CHECK(r.mind.laptop_trick("hi") == nullptr);
+  r.run_ms(200);
+  CHECKF(std::string(r.mind.remote().last()) == "hi refused: " + hi_why, "%s", r.mind.remote().last());
+  CHECK(log_count(r.log, "hi refused: " + hi_why) == lines + 1);
+  CHECK(r.mind.recorder().runs_total() == runs0 + 3 && last_run(r) == "trick=hi end=REFUSED");
+  r.run_ms(500);
+  CHECK(signals() == sig0 + 3);
+
+  // the behaviour tree: its play fails (the status it has), the same why logged, no signal
+  behaviour::BodyIface& b = r.mind.behaviour_body();
+  CHECK(b.play("hi") == 0);
+  CHECK(r.log.has(("behaviour: trick hi not played: " + hi_why).c_str()));
+  CHECK(r.mind.recorder().runs_total() == runs0 + 4 && last_run(r) == "trick=hi end=REFUSED");
+  // the idle layer's ask (behaviour/alive.cpp play_trick; test_random_mode_on_a_low_battery: the layer's own)
+  engine::MoveAsk a;
+  a.name = "wash_face";
+  a.who = engine::Asker::Idle;
+  a.at = KILO_POSTURE_STAND;
+  a.count = 2;
+  uint32_t t = r.mind.maker().ask(a);
+  CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().battery_refused(t));
+  CHECKF(std::string(r.mind.maker().why(t)) == battery_why("wash_face", low), "%s", r.mind.maker().why(t));
+  r.mind.maker().release(t);
+  CHECK(r.mind.recorder().runs_total() == runs0 + 5 && last_run(r) == "trick=wash_face end=REFUSED");
+  r.run_ms(500);
+  CHECK(signals() == sig0 + 3);  // neither the behaviour's nor the idle layer's flashes
+
+  // at the limit: each starts
+  uint16_t at = hi_need > rear_need ? hi_need : rear_need;
+  r.body.batt_mv = wash_need > at ? wash_need : at;
+  r.run_ms(200);
+  t = r.mind.maker().ask(a);
+  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
+  r.mind.maker().release(t);
+  uint32_t h = b.play("hi");
+  behaviour::Status st = h != 0 ? behaviour::Status::Running : behaviour::Status::Failure;
+  for (int i = 0; i < 20000 && st == behaviour::Status::Running; i++) {
+    r.pass();
+    st = b.play_status(h);
+  }
+  CHECKF(h != 0 && st == behaviour::Status::Success, "the behaviour's hi: %d", (int)st);
+  r.run_ms(1000);
+  r.key(key_code("A3"), 40);
+  for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
+  CHECKF(std::strncmp(r.mind.remote().last(), "trick hi started", 16) == 0, "%s", r.mind.remote().last());
+  r.key(0x02, 3000);  // B6 stops it
+  while (r.mind.player().busy()) r.pass();
+  CHECK(r.mind.laptop_trick("hi") == nullptr);
+  for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
+  CHECKF(std::strncmp(r.mind.remote().last(), "trick hi started", 16) == 0, "%s", r.mind.remote().last());
+  r.key(0x02, 3000);
+  while (r.mind.player().busy()) r.pass();
+  r.key(key_code("A1"), 40);
+  for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
+  CHECKF(std::strncmp(r.mind.remote().last(), "rear_up started", 15) == 0, "%s", r.mind.remote().last());
+  r.key(0x02, 6000);
+  while (r.mind.player().busy()) r.pass();
+  CHECK(signals() == sig0 + 3);
+
+  // USB power: the battery passes every move (the behaviour's and the idle layer's play; a key is refused by
+  // the remote for USB power, not for the battery)
+  r.body.batt_mv = 0;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
+  r.run_ms(200);
+  t = r.mind.maker().ask(a);
+  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
+  r.mind.maker().release(t);
+  a.name = "hi";
+  a.who = engine::Asker::Key;
+  a.count = 0;
+  t = r.mind.maker().ask(a);
+  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
+  r.mind.maker().release(t);
+  h = b.play("hi");
+  CHECK(h != 0);
+  r.run_ms(500);
+  b.play_cancel(h);
+  r.run_ms(3000);
+  r.key(key_code("A3"), 200);
+  CHECKF(std::string(r.mind.remote().last()) == "hi refused: on USB power (no battery)", "%s", r.mind.remote().last());
+  CHECK(signals() == sig0 + 3);
+}
+
 }  // namespace
 
 int main() {
@@ -377,6 +534,7 @@ int main() {
   test_percepts_and_snapshot();
   test_pass_watch();
   test_every_key_in_every_mode();
+  test_battery_judges_every_asker();
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
   return report("mind");
 }

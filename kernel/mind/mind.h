@@ -181,8 +181,18 @@ class Mind final : public LinkListener,
   void on_refused(uint8_t goal_type, uint8_t reason) override;
   // remote::TrickNotes
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
-
-  bool rested_mv(uint16_t* mv) override;
+  // The battery at rest (power/battery.h RestedBattery), false if none or on USB power: what the
+  // self-measurement's refusal judges.
+  bool rested_mv(uint16_t* mv);
+  // Whether the named move `move` may start on the battery now: the one rule for every named move, whoever
+  // asks (spec [battery] move_*). The maker judges every ask by it (engine/maker.h BatteryJudge), the
+  // intent's get-up each try (battery_allows). On USB power (NO_BATTERY) every move may: there is no pack
+  // to judge. Else the pack at rest (power/battery.h RestedBattery; without that, the last reading; without
+  // TELEMETRY, none: refused) at or above the move's limit (power/battery.h move_min_mv). Refused: why
+  // (power::battery_refusal) for the asker's log line, and a REFUSED trick run in the recording (counted in
+  // the metrics' refusals). The eye signal is the asker's: a key's and the get-up's, never the behaviour's
+  // or the idle layer's.
+  bool move_battery(const char* move, char* why, uint32_t n);
   // record::MetricsSource
   uint32_t metric_lines() override;
   void metric_line(uint32_t i, char* out, uint32_t n) override;
@@ -327,6 +337,15 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
+  // the maker's battery judge (engine/maker.h BatteryJudge): move_battery
+  class MakerBattery final : public engine::BatteryJudge {
+   public:
+    explicit MakerBattery(Mind& m) : m_(m) {}
+    bool battery_allows(const char* move, char* why, uint32_t n) override { return m_.move_battery(move, why, n); }
+
+   private:
+    Mind& m_;
+  };
   // the remote's B1 (remote.h RightingHook): the get-up asked by hand
   class RightingHookImpl final : public remote::RightingHook {
    public:
@@ -374,6 +393,7 @@ class Mind final : public LinkListener,
   engine::Walker walker_;
   tricks::TrickPlayer player_;
   engine::Maker maker_;  // every trick made (engine/maker.h), for the keys, the laptop, the behaviour and the idle moves
+  MakerBattery maker_battery_;
   perception::Percepts percepts_;
   Body body_;
   behaviour::Runner runner_;

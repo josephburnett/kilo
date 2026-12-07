@@ -1170,12 +1170,15 @@ pop = 1
 #   flash_min_mv  the card flash (kernel flash/cardflash.h) and a laptop's flash
 #                 (FLASH_COMMIT, FLASH_ROLLBACK) refuse below this: a flash wants
 #                 margin above the body's LOW trip (BATT_LOW_MV)
-#   move_*        a move's battery (kernel power/battery.h move_min_mv): a move the
-#                 remote or the laptop starts (the original's tricks, the rear-up) and
-#                 the get-up start if the pack at rest (the highest reading of the last
-#                 20 s), less the dip the move causes, stays at or above move_floor_mv
-#                 (the body's CRITICAL trip, BATT_CRIT_MV). A move with no play of its design
-#                 on this pack starts at move_unrun_mv. The postures are not judged.
+#   move_*        a move's battery (kernel power/battery.h move_min_mv, judged by
+#                 Mind::move_battery): every move asked for by name (the original's
+#                 tricks, the rear-up, the face wash, the pee, the stretch), whoever asks
+#                 (a key, the laptop, the behaviour, the random mode), and the get-up start
+#                 if the pack at rest (the highest reading of the last 20 s), less the dip
+#                 the move causes, stays at or above move_floor_mv (the body's CRITICAL
+#                 trip, BATT_CRIT_MV). A move with no play of its design on this pack
+#                 starts at move_unrun_mv. On USB power (no pack) every move may start. The
+#                 postures and the random mode's small moves are not judged.
 # [battery.pack]  the pack in Kilo and what each move took from it.
 #   since_boot    the boot the pack went in (the card's boot count, the boot number of
 #                 every recording): a recording from an earlier boot does not count.

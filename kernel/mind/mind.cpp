@@ -34,6 +34,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       walker_(link_, clock, log_),
       player_(link_, clock, log_),
       maker_(player_, &log_),
+      maker_battery_(*this),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
@@ -55,6 +56,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote::set_rear_up_key(cfg.rear_up_key);
   link_.set_listener(this);
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
+  maker_.set_battery(&maker_battery_);
   remote_.set_behaviour(&runner_hook_);
   remote_.set_trick_notes(this);
   remote_.set_measure(&measure_hook_);
@@ -344,7 +346,6 @@ bool Mind::rested_pct(double* pct) const {
   return true;
 }
 
-// The remote's trick refusal (remote.h A1): the battery at rest, not the sag right after a walk.
 bool Mind::rested_mv(uint16_t* mv) {
   const BodyState& b = link_.state();
   if (!b.has_telemetry || (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return false;
@@ -578,9 +579,7 @@ const char* Mind::right_him(const char* who) {
 
 const char* Mind::RightingHookImpl::start() { return m_.right_him("remote B1"); }
 
-// The battery for one get-up try, as for every move a key starts (power/battery.h move_min_mv("pop"), the
-// battery at rest): refused, the eyes' orange flashes and a log line with the numbers.
-bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
+bool Mind::move_battery(const char* move, char* why, uint32_t n) {
   const BodyState& b = link_.state();
   if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power
   uint16_t mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
@@ -592,7 +591,13 @@ bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
   if (b.has_telemetry && mv >= need) return true;
   power::battery_refusal(why, n, mv, at_rest, need, plays);
   recorder_.trick_refused(move, why);
-  metrics_.refusals.add("battery");
+  return false;
+}
+
+// The battery for one get-up try (move_battery("pop")): refused, the eyes' orange flashes; the intent logs
+// the numbers.
+bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
+  if (move_battery(move, why, n)) return true;
   righting_battery_ = true;
   signal(signals::Signal::RefusedBattery, "get-up refused: battery");
   return false;

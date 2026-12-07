@@ -119,9 +119,16 @@ Every move takes the same path, whoever asked for it.
    Nybble's tricks: a key and the random mode play only those their own
    screen (`engine/skill.h`) passes. So is a move that asks a servo to hold
    more than it can for longer than it can, except the original Nybble's
-   tricks and the rear-up, which play with an OVERLOAD warning in the log. A
-   trick, the rear-up and the get-up also need enough battery at rest: the
+   tricks and the rear-up, which play with an OVERLOAD warning in the log.
+   Every move asked for by name (the original Nybble's tricks, the rear-up,
+   the face wash, the pee, the stretch) and the get-up also need enough
+   battery at rest, whoever asks for it: a key, the laptop, the behaviour or
+   the random mode. One check judges them all as they are asked for: the
    pack at rest, less the dip the move causes, must stay at or above 6.0 V.
+   On USB power there is no pack to judge. The postures and the random
+   mode's small moves are not judged. A refusal is logged with the numbers
+   and recorded as a refused trick; only a key's, the laptop's and the
+   get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
    no play on this pack needs 7.4 V. Each move has a design number

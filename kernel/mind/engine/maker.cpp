@@ -53,6 +53,11 @@ const char* Maker::why(uint32_t ticket) const {
   return e->why != nullptr ? e->why : "";
 }
 
+bool Maker::battery_refused(uint32_t ticket) const {
+  const Entry* e = entry(ticket);
+  return e != nullptr && e->state == PlanState::Failed && e->battery;
+}
+
 const Made* Maker::ready(uint32_t ticket) const {
   const Entry* e = entry(ticket);
   return e != nullptr && e->state == PlanState::Ready ? &e->made : nullptr;
@@ -81,6 +86,7 @@ uint32_t Maker::ask(const MoveAsk& a) {
   e.a = a;
   e.kind = kind_of(a.name);
   e.why = nullptr;
+  e.battery = false;
   e.made = Made();
   // an asker before this one with a move being made or made and not yet played: refused; after it: it gives way
   for (int o = 0; o < kAskers; o++) {
@@ -93,6 +99,12 @@ uint32_t Maker::ask(const MoveAsk& a) {
       fail(e, e.why_buf);
       return e.ticket;
     }
+  }
+  // the move's battery, for every asker alike: refused, nothing else changes
+  if (e.kind != Kind::None && battery_ != nullptr && !battery_->battery_allows(a.name, e.why_buf, sizeof e.why_buf)) {
+    e.battery = true;
+    fail(e, e.why_buf);
+    return e.ticket;
   }
   for (int o = who + 1; o < kAskers; o++) {
     Entry& x = entries_[o];
