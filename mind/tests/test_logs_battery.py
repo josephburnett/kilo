@@ -144,8 +144,26 @@ def test_the_halving_rule():
     assert lim == 6251  # a millivolt above it: rounded up, never under the rule
 
 
-def _p(move: str, boot: int, t_s: float, dip: int) -> B.Play:
-    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, "DONE", 8000, 8000 - dip, 1.0, False, "f")
+def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE") -> B.Play:
+    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f")
+
+
+def test_only_a_play_that_ran_to_its_end_counts():
+    # fell, stopped (a key, OFF BALANCE), failed: less than the whole move took from the pack
+    t = B.Table(6000, 7400, 1, {})
+    plays = [_p("rear_up", 2, 10, 300, "FELL"), _p("rear_up", 2, 20, 200, "STOPPED"),
+             _p("hi", 2, 30, 100, "FAILED"), _p("hi", 2, 40, 150)]
+    new, applied = B.apply(t, plays)
+    assert list(new.moves) == ["hi"] and new.moves["hi"].plays == 1 and new.moves["hi"].limit_mv == 6775
+    why = [w for _, lim, w in applied if lim is None]
+    assert why == ["ended FELL: less than the whole move", "ended STOPPED: less than the whole move",
+                   "ended FAILED: less than the whole move"]
+    # the reason comes from the play's end mark
+    s = _stream()
+    _tel(s, 0, 45, 7900)
+    _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
+    ps = B.plays_of(_sorted(s))[0]
+    assert ps[0].reason == "STOPPED" and B.apply(t, ps)[0].moves == {}
 
 
 def test_apply_in_time_order_per_move_once():

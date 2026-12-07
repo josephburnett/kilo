@@ -2724,6 +2724,8 @@ BALANCE_LIMIT_DEG = 30
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180
 HEAD_NOT_HELD = -32768
+# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
+ALIVE_STAND_LOAD_KGCM = 0.44
 # Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
 # less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
 # needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on) (spec
@@ -2732,7 +2734,7 @@ HEAD_NOT_HELD = -32768
 BATTERY_MOVE_FLOOR_MV = 6000
 BATTERY_MOVE_UNRUN_MV = 7400
 BATTERY_PACK_SINCE_BOOT = 1
-BATTERY_MOVES: dict[str, tuple[int, int]] = {'rear_up': (6376, 3)}
+BATTERY_MOVES: dict[str, tuple[int, int]] = {}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;

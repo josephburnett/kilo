@@ -3,8 +3,10 @@ needs to start (protocol/spec.toml [battery] move_*, [battery.pack]).
 
 The rule (kernel power/battery.h move_min_mv): a move may start if the pack at rest, less the dip the move
 causes, stays at or above ``move_floor_mv``. A move with no play on this pack starts at ``move_unrun_mv``.
-After each recorded play the move's limit moves halfway toward the floor plus the dip measured in that play.
-The table holds per move its limit and how many plays it rests on; it belongs to one pack ([battery.pack]
+After each recorded play that ran to its end (DONE) the move's limit moves halfway toward the floor plus the
+dip measured in that play. A play that fell, was stopped (a key, the watch: OFF BALANCE) or failed took less
+from the pack than the whole move does: it is listed, not counted. A move redesigned under its old name is a
+new move: its entry is deleted by hand (nothing in a recording tells the designs apart). The table holds per move its limit and how many plays it rests on; it belongs to one pack ([battery.pack]
 ``since_boot``: the boot the pack went in), and a new pack starts it empty (``--new-pack BOOT``).
 
 A play's dip, from a flight recording (.krec, kilo.logs.flight):
@@ -17,8 +19,8 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
 - the lowest: the lowest ``batt_mv`` from the start to ``POST_S`` after the end, or to the next move's start
   if that comes sooner. ``batt_mv`` is the body's filtered reading (an IIR of time constant about 1.6 s,
   body/src/core/battery.h), the reading the body's own low-battery trips judge, so it lags the load: in the
-  recordings the lowest reading came up to 2.9 s after the end (a rear-up that fell, the body righting
-  itself after it). ``POST_S`` is 2.5 time constants past the end. The next move's start cuts it: a
+  recordings the lowest reading came 2.1 s after the end of rear-ups that were stopped, 2.9 s after ones
+  that fell (the body righting itself after it). ``POST_S`` is 2.5 time constants past the end. The next move's start cuts it: a
   later play's draw is not this one's.
 
 The same play in several files (a boot's whole recording and its run files, copies in other folders) counts
@@ -222,6 +224,9 @@ def apply(table: Table, plays: list[Play]) -> tuple[Table, list[tuple[Play, int 
         if p.move not in GATED:
             out.append((p, None, "not a move the battery gate judges"))
             continue
+        if p.reason != "DONE":
+            out.append((p, None, f"ended {p.reason}: less than the whole move"))
+            continue
         if p.boot < table.since_boot:
             out.append((p, None, f"before the pack (since boot {table.since_boot})"))
             continue
@@ -280,7 +285,7 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
     out = [f"A move's battery: it starts if the pack at rest less its dip stays at or above {table.floor_mv} mV; "
            f"a move with no play on this pack needs {table.unrun_mv} mV; the pack since boot {table.since_boot}.",
            f"A play: at rest = the highest batt_mv of the {RESTED_S} s before its start; lowest = from the start to "
-           f"{POST_S:g} s after its end or the next move's start; dip = the difference."]
+           f"{POST_S:g} s after its end or the next move's start; dip = the difference; only a play that ended DONE counts."]
     by_move: dict[str, list[tuple[Play, int | None, str]]] = {}
     for a in applied:
         by_move.setdefault(a[0].move, []).append(a)

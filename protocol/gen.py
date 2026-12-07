@@ -372,6 +372,9 @@ def validate_shared(spec: dict) -> None:
         raise SpecError("head: unexpected or missing keys")
     if h["not_held"] != -32768 or not 0 < h["max_deg"] * 16 <= 32767 or not 0 <= h["speed_dps"] <= 0xFFFF:
         raise SpecError("head: not_held -32768, max_deg * 16 within i16, speed_dps u16")
+    al = spec["alive"]
+    if set(al) != {"stand_load_kgcm"} or not 0 < al["stand_load_kgcm"] < 10:
+        raise SpecError("alive: stand_load_kgcm (kg cm, 0 < it < 10)")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "move_floor_mv", "move_unrun_mv", "flash_min_mv", "pack"}:
         raise SpecError("battery: unexpected or missing keys")
@@ -855,6 +858,8 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
     w(f"#define KILO_HEAD_MAX_DEG {h['max_deg']}")
     w(f"#define KILO_HEAD_NOT_HELD ((int16_t)({h['not_held'] + 1} - 1))")
+    w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
+    w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     bt = spec["battery"]
     mvs = bt["pack"]["moves"]
     w("/* Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest")
@@ -1525,6 +1530,8 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"HEAD_SPEED_DPS = {h['speed_dps']}")
     w(f"HEAD_MAX_DEG = {h['max_deg']}")
     w(f"HEAD_NOT_HELD = {h['not_held']}")
+    w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
+    w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
     bt = spec["battery"]
     w("# Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest")
     w("# less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)")

@@ -681,19 +681,25 @@ void test_battery_trend() {
 // A move's battery (power/battery.h move_min_mv): the spec's table by the move's name, the limit of a move
 // that has not run for any other, and the refusal's words.
 void test_move_battery() {
-  struct Row {
-    const char* name;
-    uint16_t limit_mv, plays;
-  };
 #if KILO_BATTERY_MOVE_COUNT > 0
-  static const Row kTable[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
-  for (const Row& m : kTable) {
+  static const power::MoveLimit kSpec[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
+  for (const power::MoveLimit& m : kSpec) {  // the spec's table, whatever it holds
     uint16_t plays = 0;
     CHECKF(power::move_min_mv(m.name, &plays) == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
     CHECKF(m.limit_mv >= KILO_BATTERY_MOVE_FLOOR_MV, "%s", m.name);
   }
 #endif
-  uint16_t plays = 9;
+  // a table of the test's own: a tabled move by its whole name, any other the unrun limit
+  static const power::MoveLimit kTable[] = {{"hi", 6650, 2}, {"rear_up", 6900, 1}};
+  uint16_t plays = 0;
+  CHECK(power::move_min_mv(kTable, 2, "hi", &plays) == 6650 && plays == 2);
+  CHECK(power::move_min_mv(kTable, 2, "rear_up", &plays) == 6900 && plays == 1);
+  plays = 9;
+  CHECK(power::move_min_mv(kTable, 2, "kick", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(kTable, 2, "rear_u") == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(kTable, 1, "rear_up") == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
+  CHECK(power::move_min_mv(nullptr, 0, "hi") == KILO_BATTERY_MOVE_UNRUN_MV);
+  plays = 9;
   CHECK(power::move_min_mv("no_such_move", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
   plays = 9;
   CHECK(power::move_min_mv(nullptr, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);

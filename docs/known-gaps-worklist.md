@@ -240,10 +240,20 @@ are not fed back yet.
 32. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.
-33. **The pack is known by a boot number.** The battery table
-    (`[battery.pack]`) counts plays from the boot the pack went in, and the
-    boot number is the SD card's count of its recordings. A new or emptied
-    card starts the count again, and the table's plays would then all seem
-    later than the new boots: `kilo log battery` would say "counted
-    already" or "before the pack" for every new play. To close: a boot
-    number that survives the card, or the pack named in the recording.
+33. **What the battery table cannot tell apart.**
+    - The pack is known by a boot number. The battery table
+      (`[battery.pack]`) counts plays from the boot the pack went in, and the
+      boot number is the SD card's count of its recordings. A new or emptied
+      card starts the count again, and the table's plays would then all seem
+      later than the new boots: `kilo log battery` would say "counted
+      already" or "before the pack" for every new play.
+    - A move is known by its name only. When a move is redesigned and keeps
+      its name, the old design's plays would set the new design's battery.
+      Nothing in a recording tells two designs apart: the frames, their
+      count and length can change between plays of one design (each is made
+      from where he stands, the side he lies on, the model of the day), and
+      the build number changes with every build. Today the rule is to delete
+      the move's entry by hand in the change that redesigns it.
+    - To close: a boot number that survives the card, or the pack named in
+      the recording; and a design number each made move carries into its
+      play's log line, kept in the table with the move's entry.

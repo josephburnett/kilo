@@ -36,8 +36,8 @@
 // the floor or slides and his place and heading do not change (the feet stay
 // where they were within a millimetre: kernel/host/tests/test_guard.cpp).
 // Each pose keeps the centre of mass kStandMarginMm inside the four feet (the
-// model's stability) and no leg servo carries more than kStandLoadKgcm (a
-// light move); a pose past either is scaled down until it fits. The looks
+// model's stability) and no leg servo carries more than KILO_ALIVE_STAND_LOAD_KGCM (spec
+// [alive]); a pose past either is scaled down until it fits. The looks
 // stay above kLookTiltLoDeg: the beam then meets the floor beyond the still
 // guard's BLUE (guard.h), and the guard takes the look's tilt from the trick
 // (Mind::head_tilt_now).
@@ -105,8 +105,6 @@ namespace behaviour {
 constexpr double kTrickWaitS = 10;     // a trick asked for (A5) waits this long for sitting or standing
 constexpr double kAskedSettleS = 0.6;  // ...and starts no sooner than this after the layer took the pose
 constexpr double kStandMarginMm = 20;  // standing moves: the centre of mass at least this far inside the feet
-constexpr double kStandLoadKgcm = 0.44;  // ...and no leg servo carrying more than this, kg cm (chosen: about half
-                                         // of what a servo holds, [model.servo] hold_kgcm: a light move)
 constexpr double kLookPanDeg = 45;     // standing looks: this far to each side ...
 constexpr double kLookTiltLoDeg = -18, kLookTiltHiDeg = 20;  // ...this far down and up (STAND's head: level)
 constexpr double kTailSideDeg = 40;    // standing tail moves: this far to each side

@@ -7,29 +7,26 @@ namespace kilo {
 namespace power {
 
 namespace {
-struct MoveLimit {
-  const char* name;
-  uint16_t limit_mv;
-  uint16_t plays;
-};
 #if KILO_BATTERY_MOVE_COUNT > 0
 constexpr MoveLimit kMoves[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
+#else
+constexpr const MoveLimit* kMoves = nullptr;
 #endif
 }  // namespace
 
-uint16_t move_min_mv(const char* move, uint16_t* plays) {
-#if KILO_BATTERY_MOVE_COUNT > 0
-  for (const MoveLimit& m : kMoves) {
-    if (move != nullptr && str_eq(m.name, move)) {
-      if (plays != nullptr) *plays = m.plays;
-      return m.limit_mv;
+uint16_t move_min_mv(const MoveLimit* table, uint32_t n, const char* move, uint16_t* plays) {
+  for (uint32_t i = 0; table != nullptr && move != nullptr && i < n; i++) {
+    if (str_eq(table[i].name, move)) {
+      if (plays != nullptr) *plays = table[i].plays;
+      return table[i].limit_mv;
     }
   }
-#else
-  (void)move;
-#endif
   if (plays != nullptr) *plays = 0;
   return KILO_BATTERY_MOVE_UNRUN_MV;
+}
+
+uint16_t move_min_mv(const char* move, uint16_t* plays) {
+  return move_min_mv(kMoves, KILO_BATTERY_MOVE_COUNT, move, plays);
 }
 
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays) {
