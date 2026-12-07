@@ -181,7 +181,11 @@ behaviour and the idle moves.
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
 - **Flashing and updates** (`flash/`, `update/`). At boot the mind reads
   `body.json` on the card and reprograms the board if it runs another
-  build. `kilo update --host` writes a new kernel to the card and reboots.
+  build. Once a board image has run (the board answers with its build),
+  the mind keeps it on the card as the good image and the good one before
+  it as the fallback; `kilo flash --rollback` flashes the fallback. A flash
+  is refused below the flash battery mark and while he walks or plays a
+  trick. `kilo update --host` writes a new kernel to the card and reboots.
 - **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
   off and then the Pi idles between passes. A key wakes him.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small

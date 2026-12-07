@@ -1590,6 +1590,7 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_FLASH_BEGIN = 0x40,
     KILO_HOST_MSG_FLASH_DATA = 0x41,
     KILO_HOST_MSG_FLASH_COMMIT = 0x42,
+    KILO_HOST_MSG_FLASH_ROLLBACK = 0x43,
     KILO_HOST_MSG_UPDATE_BEGIN = 0x48,
     KILO_HOST_MSG_UPDATE_DATA = 0x49,
     KILO_HOST_MSG_UPDATE_COMMIT = 0x4A,
@@ -1622,6 +1623,7 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_SOUND_STATUS = 0x8C,
     KILO_HOST_MSG_SOUND_INFO = 0x8D,
     KILO_HOST_MSG_FLASH_STATUS = 0xC0,
+    KILO_HOST_MSG_FLASH_KEPT = 0xC2,
     KILO_HOST_MSG_UPDATE_STATUS = 0xC1,
 };
 
@@ -1736,8 +1738,16 @@ KILO_STATIC_ASSERT(sizeof(kilo_host_flash_data_t) == 204, kilo_sa_host_flash_dat
 KILO_STATIC_ASSERT(offsetof(kilo_host_flash_data_t, offset) == 0, kilo_sa_host_flash_data_offset);
 KILO_STATIC_ASSERT(offsetof(kilo_host_flash_data_t, data) == 4, kilo_sa_host_flash_data_data);
 
-/* host 0x42 FLASH_COMMIT: command. Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why. */
+/* host 0x42 FLASH_COMMIT: command. Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later). */
 #define KILO_HOST_FLASH_COMMIT_LEN 0u
+
+/* host 0x43 FLASH_ROLLBACK: command. The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING, BRIDGED. */
+#define KILO_HOST_FLASH_ROLLBACK_LEN 1u
+typedef struct KILO_PACKED kilo_host_flash_rollback_s {
+    uint8_t go; /* range 0..1 */
+} kilo_host_flash_rollback_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_flash_rollback_t) == 1, kilo_sa_host_flash_rollback_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_flash_rollback_t, go) == 0, kilo_sa_host_flash_rollback_go);
 
 /* host 0x48 UPDATE_BEGIN: command. Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card). */
 #define KILO_HOST_UPDATE_BEGIN_LEN 9u
@@ -2258,6 +2268,20 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_flash_status_t, build) == 12, kilo_sa_host
 KILO_STATIC_ASSERT(offsetof(kilo_host_flash_status_t, fw_build) == 16, kilo_sa_host_flash_status_fw_build);
 KILO_STATIC_ASSERT(offsetof(kilo_host_flash_status_t, reset_cause) == 20, kilo_sa_host_flash_status_reset_cause);
 
+/* host 0xC2 FLASH_KEPT: event, reply to FLASH_ROLLBACK. The body images kept on the SD card: the last good one and the fallback (build 0: none). After FLASH_ROLLBACK go 1, the fallback is the image being flashed. */
+#define KILO_HOST_FLASH_KEPT_LEN 16u
+typedef struct KILO_PACKED kilo_host_flash_kept_s {
+    uint32_t good_build; /* the last good image: what the body runs, as far as the mind knows */
+    uint32_t good_size; /* B */
+    uint32_t fallback_build; /* the good image before it, of another build: what FLASH_ROLLBACK go 1 flashes */
+    uint32_t fallback_size; /* B */
+} kilo_host_flash_kept_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_flash_kept_t) == 16, kilo_sa_host_flash_kept_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_flash_kept_t, good_build) == 0, kilo_sa_host_flash_kept_good_build);
+KILO_STATIC_ASSERT(offsetof(kilo_host_flash_kept_t, good_size) == 4, kilo_sa_host_flash_kept_good_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_flash_kept_t, fallback_build) == 8, kilo_sa_host_flash_kept_fallback_build);
+KILO_STATIC_ASSERT(offsetof(kilo_host_flash_kept_t, fallback_size) == 12, kilo_sa_host_flash_kept_fallback_size);
+
 /* host 0xC1 UPDATE_STATUS: stream. Progress of a kernel update, to the client that committed it: on every phase change and slice written or read back, last DONE (the mind reboots next) or FAILED. */
 #define KILO_HOST_UPDATE_STATUS_LEN 22u
 typedef struct KILO_PACKED kilo_host_update_status_s {
@@ -2312,6 +2336,8 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return (len >= 5u && len <= 204u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_FLASH_COMMIT:
         return len == 0u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_FLASH_ROLLBACK:
+        return len == 1u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_UPDATE_BEGIN:
         return len == 9u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_UPDATE_DATA:
@@ -2376,6 +2402,8 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return (len >= 8u && len <= 23u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_FLASH_STATUS:
         return len == 21u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_FLASH_KEPT:
+        return len == 16u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_UPDATE_STATUS:
         return len == 22u ? KILO_LEN_OK : KILO_LEN_BAD;
     default:
@@ -2399,6 +2427,7 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_BRIDGE_CLOSE:
     case KILO_HOST_MSG_FLASH_BEGIN:
     case KILO_HOST_MSG_FLASH_COMMIT:
+    case KILO_HOST_MSG_FLASH_ROLLBACK:
     case KILO_HOST_MSG_UPDATE_BEGIN:
     case KILO_HOST_MSG_UPDATE_COMMIT:
     case KILO_HOST_MSG_WALK_LIST:
@@ -2437,6 +2466,7 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_PARAM_VALUE:
     case KILO_HOST_MSG_SOUND_STATUS:
     case KILO_HOST_MSG_SOUND_INFO:
+    case KILO_HOST_MSG_FLASH_KEPT:
         return KILO_KIND_EVENT;
     default:
         return KILO_KIND_UNKNOWN;
@@ -2465,6 +2495,8 @@ static inline uint8_t kilo_host_query_reply(uint8_t type)
         return KILO_HOST_MSG_SOUND_STATUS;
     case KILO_HOST_MSG_SOUND_LIST:
         return KILO_HOST_MSG_SOUND_INFO;
+    case KILO_HOST_MSG_FLASH_ROLLBACK:
+        return KILO_HOST_MSG_FLASH_KEPT;
     default:
         return 0u;
     }

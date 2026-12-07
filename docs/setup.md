@@ -110,7 +110,9 @@ and `make unmount` releases it; `tools/card-via-windows.sh` does the same
 jobs through PowerShell when the mount is not available.
 
 With Kilo on the network, `kilo update --host IP` installs a new kernel and
-`kilo flash --host IP` a new board firmware without the card reader.
+`kilo flash --host IP` a new board firmware without the card reader. If a
+new board firmware misbehaves, `kilo flash --rollback --host IP` puts back
+the one that ran before it (`kilo status` names both).
 
 ## The Pi and the board
 

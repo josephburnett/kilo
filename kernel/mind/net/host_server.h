@@ -19,7 +19,15 @@
 //   FlashImage attached (attach_flasher()): FLASH_BEGIN, FLASH_DATA and
 //   FLASH_COMMIT fill the image and start the flasher, which this server
 //   then polls; FLASH_STATUS goes to the client that committed. While the
-//   flasher has the UART, link_paused() is true as for the bridge.
+//   flasher has the UART, link_paused() is true as for the bridge. COMMIT
+//   is refused (BUSY) under the flash battery mark or while a walk or trick
+//   runs (the ChangeGate).
+// - the body images the mind keeps on its card, with a BodyKeeper attached
+//   (attach_keeper(), flash/keeper.h): FLASH_ROLLBACK go 0 answers
+//   FLASH_KEPT (the last good image and the fallback); go 1 loads the
+//   fallback into the image and starts the flasher with persist, as COMMIT
+//   does, with COMMIT's refusals. Without a keeper FLASH_ROLLBACK and
+//   FLASH_BEGIN with PERSIST are UNSUPPORTED (kilo-mind-host without --card).
 // - updating the mind's own kernel on its SD card, with a KernelUpdater
 //   attached (attach_updater()): UPDATE_BEGIN, UPDATE_DATA and UPDATE_COMMIT
 //   fill and check the image, then this server polls the updater, which
@@ -85,6 +93,7 @@
 #include <stdint.h>
 #include "flash/flasher.h"
 #include "flash/image.h"
+#include "flash/keeper.h"
 #include "guard/guard.h"
 #include "link/serial_link.h"
 #include "net/authorized_keys.h"
@@ -183,6 +192,9 @@ class HostServer final : public record::BenchSink {
   // server). Without them FLASH_* are answered UNSUPPORTED. poll() then
   // polls the flasher: do not poll it yourself as well.
   void attach_flasher(Flasher& flasher, FlashImage& image);
+  // FLASH_ROLLBACK, and FLASH_BEGIN's PERSIST, through this keeper (it
+  // outlives the server; the platform polls it after the Mind's poll()).
+  void attach_keeper(BodyKeeper& keeper) { keeper_ = &keeper; }
   // Serve UPDATE_* with this updater (it outlives the server). Without one
   // they are answered UNSUPPORTED (kilo-mind-host without --card). poll()
   // then polls it.
@@ -335,12 +347,15 @@ class HostServer final : public record::BenchSink {
   struct Busy {
     const char *unsupported, *flashing, *persist, *updating, *rebooting;
   };
-  static const Busy kFlashBusy, kUpdateBusy;
+  static const Busy kFlashBusy, kUpdateBusy, kRollbackBusy;
   enum : unsigned { kNoBridge = 1, kNoFlash = 2, kNoPersist = 4, kNoUpdate = 8, kNoReboot = 16 };
   bool refused(uint32_t i, uint8_t seq, uint8_t type, bool have, unsigned checks, const Busy& b);
   bool send_status(int32_t client, uint8_t type, const void* st, uint32_t len, bool last, uint32_t& sent);
   void flash_begin(uint32_t i, uint8_t seq, const uint8_t* p);
   void flash_commit(uint32_t i, uint8_t seq);
+  void flash_rollback(uint32_t i, uint8_t seq, const uint8_t* p);
+  // Why the body must not be flashed now (the battery, a walk or trick), or null; why: room for the text.
+  const char* flash_refusal(char* why, uint32_t n);
   void drop_image(const char* why);
   void flash_status();
   void update_begin(uint32_t i, uint8_t seq, const uint8_t* p);
@@ -402,6 +417,7 @@ class HostServer final : public record::BenchSink {
   // The flash channel (attach_flasher()).
   Flasher* flasher_ = nullptr;
   FlashImage* image_ = nullptr;
+  BodyKeeper* keeper_ = nullptr; // attach_keeper()
   int32_t flash_client_ = -1;    // the client receiving into the image, then the one FLASH_STATUS goes to
   bool receiving_ = false;       // FLASH_BEGIN accepted, no COMMIT yet
   bool persist_ = false;         // FLASH_BEGIN.flags PERSIST

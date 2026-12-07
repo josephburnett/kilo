@@ -397,6 +397,10 @@ def host_frame_cases():
         ("sound_info", "SOUND_INFO", 31, {"index": 0, "count": 7, "rate": 22050, "samples": 20948,
                                           "name": b"hiss".hex()}, "hiss, 0.95 s"),
         ("trick", "TRICK", 32, {"name": b"push_up".hex()}, "push-ups (the model calls them risky: only from here)"),
+        ("flash_rollback", "FLASH_ROLLBACK", 33, {"go": 1}, "flash the fallback the card keeps"),
+        ("flash_kept", "FLASH_KEPT", 33,
+         {"good_build": 0x3D441EC0, "good_size": 31234, "fallback_build": 0x45524F43, "fallback_size": 30120},
+         "the good image and the fallback"),
     ]
 
 

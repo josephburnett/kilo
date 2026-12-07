@@ -270,6 +270,37 @@ class HostLink:
         self.send_streams([P.HostFlashData(offset=off, data=bytes(image[off:off + step]))
                            for off in range(0, len(image), step)])
         self.command(P.HostFlashCommit())  # OK: flashing has started
+        return self._wait_flash(timeout)
+
+    def flash_kept(self) -> Any:
+        """FLASH_ROLLBACK go 0 (any client): P.HostFlashKept, the body images the mind keeps on its
+        SD card: the last good one and the fallback (build 0: none). HostRefused UNSUPPORTED: no card."""
+        r = self.command(P.HostFlashRollback(go=0))
+        if not isinstance(r, P.HostFlashKept):
+            raise HostError(f"FLASH_ROLLBACK: unexpected reply {type(r).__name__}")
+        return r
+
+    def rollback(self, on_status: Callable[[Any], None] | None = None,
+                 on_kept: Callable[[Any], None] | None = None, timeout: float = FLASH_TIMEOUT_S) -> tuple[Any, Any]:
+        """Flash the fallback image the mind keeps on its SD card (FLASH_ROLLBACK go 1): take
+        control (keepalive), then wait for FLASH_STATUS DONE or FAILED as flash() does. Returns
+        (P.HostFlashKept naming the image flashed, the last P.HostFlashStatus). Raises HostRefused
+        (BAD_ARG: no fallback kept; IMAGE_BAD: its file is damaged; BUSY: the battery, a walk or
+        trick), HostError as flash(). on_kept sees the FLASH_KEPT as soon as it comes. Control stays
+        taken: the caller releases it."""
+        with self._flash_cond:
+            self._flash_last = None
+        self.on_flash = on_status
+        self.take_control(keepalive=True)
+        kept = self.command(P.HostFlashRollback(go=1))
+        if not isinstance(kept, P.HostFlashKept):
+            raise HostError(f"FLASH_ROLLBACK: unexpected reply {type(kept).__name__}")
+        if on_kept is not None:
+            on_kept(kept)
+        return kept, self._wait_flash(timeout)
+
+    def _wait_flash(self, timeout: float) -> Any:
+        """The flash's last FLASH_STATUS (DONE or FAILED)."""
         end = time.monotonic() + timeout
         with self._flash_cond:
             while True:

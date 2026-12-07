@@ -8,8 +8,8 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo cal show | set JOINT DEGREES | nudge JOINT DEGREES | save | revert   (kilo.cli_cal)
     kilo param [list] | get NAME | set NAME VALUE [--save]   the body's live parameters (kilo.cli_param)
     kilo guard [on|off|status]   the distance guard
-    kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT   the body firmware, through
-                                   the mind or onto its boot card
+    kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT | --rollback   the body
+                                   firmware, through the mind or onto its boot card; or the fallback it keeps
     kilo reboot   restart the mind (the Pi: back to its SD card's boot, e.g. the netboot loader)
     kilo update [--image kernel7.img] [--force] [--wait S]   a new kernel onto the mind's SD card
     kilo card PATH [NAME=VALUE ...] [--no-build] | --status | --fetch   the kernel and the body firmware onto Kilo's
@@ -149,12 +149,16 @@ def build_parser() -> argparse.ArgumentParser:
                         "to it)")
     s.add_argument("--manifest", type=Path, metavar="JSON", help="the manifest of --image")
     s.add_argument("--persist", action="store_true",
-                   help="the mind also keeps the image on its SD card after a good flash")
+                   help="after a good flash the mind also writes the image to its SD card as body.bin and "
+                        "body.json, so its boot flash check keeps the body on it")
     s.add_argument("--flash-timeout", type=float, default=None, metavar="S",
                    help="seconds to wait for the flash to end (default 60)")
     s.add_argument("--force-dir", action="store_true", help=argparse.SUPPRESS)  # --sd: tests, a plain dir
     s.add_argument("--rollback", action="store_true",
-                   help="flash the last good image kept on the mind's SD (not yet)")
+                   help="flash the fallback the mind keeps on its SD card: the good image before the one the "
+                        "body runs (an image is good once it ran on this board; kilo status names both). The "
+                        "mind keeps it as body.bin too, so the boot flash check keeps the body on it. Alone: no "
+                        "build, --image, --persist or --sd")
 
     s = sub.add_parser(
         "key", help="this laptop's key for --host: init (make it, once) or show (the line for "
@@ -242,6 +246,10 @@ def cmd_flash_sd(args: argparse.Namespace) -> int:
     from kilo.cli_card import CardError, Plan, check_card, write_card
     from kilo.tools.flash import FlashError, image_options, prepare_image
 
+    if args.rollback:
+        print("kilo flash --rollback: alone (the mind flashes the image it keeps; not with --sd, --image or "
+              "--persist)", file=sys.stderr)
+        return EXIT_ERR
     try:
         for w in check_card(args.sd, args.force, args.force_dir):
             print(f"kilo flash: warning: {w} (--force)", file=sys.stderr)

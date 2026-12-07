@@ -17,6 +17,9 @@ or put it on the mind's boot card.
 3. ``kilo flash --sd MOUNT``: the same two files onto the boot card's FAT
    partition (checked and written by kilo.cli_card, as ``kilo card``), which
    the mind compares with HELLO.fw_build at boot.
+4. ``kilo flash --rollback --host IP`` (``rollback_host``): the mind flashes
+   the fallback it keeps on its card (the good image before the one the
+   body runs; kernel/mind/flash/keeper.h) through the same flasher.
 
 ``--image body.bin [--manifest body.json]`` skips the build for either.
 """
@@ -178,38 +181,76 @@ def describe_flash_status(st: Any) -> str:
     return out
 
 
+class _Progress:
+    """FLASH_STATUS as progress lines: phase changes, every ~10% of pages."""
+
+    def __init__(self, say: Callable[[str], None]) -> None:
+        self.say = say
+        self.phase = -1
+        self.tenth = -1
+
+    def __call__(self, st: Any) -> None:
+        from kilo.protocol import kilo_protocol as P
+
+        paged = (P.FlashPhase.PROGRAMMING, P.FlashPhase.VERIFYING)
+        tenth = st.page * 10 // st.pages if st.pages else 0
+        if st.phase != self.phase and self.phase in paged and st.phase > self.phase:
+            # The flasher moves on only once every page is done; the last
+            # page's status may have been merged into the next phase's.
+            self.say(f"flash: {P.FlashPhase(self.phase).name.lower()} done, {st.pages} pages")
+        if st.phase != self.phase or (st.phase in paged and tenth != self.tenth):
+            self.phase, self.tenth = st.phase, tenth
+            self.say("flash: " + describe_flash_status(st))
+
+    def last(self, st: Any) -> None:
+        if st.phase != self.phase:
+            self.say("flash: " + describe_flash_status(st))
+
+
 def flash_host(hl: Any, data: bytes, manifest: Any, persist: bool = False,
                say: Callable[[str], None] = print, timeout: float | None = None) -> Any:
     """Flash through the mind's host channel; prints progress (phase
     changes, every ~10% of pages). Returns the final P.HostFlashStatus.
     Raises FlashError for a refusal or a lost connection."""
     from kilo.hostlink import FLASH_TIMEOUT_S, HostError, HostRefused
-    from kilo.protocol import kilo_protocol as P
 
-    shown: dict[str, int] = {"phase": -1, "tenth": -1}
-
-    paged = (P.FlashPhase.PROGRAMMING, P.FlashPhase.VERIFYING)
-
-    def on_status(st: Any) -> None:
-        tenth = st.page * 10 // st.pages if st.pages else 0
-        if st.phase != shown["phase"] and shown["phase"] in paged and st.phase > shown["phase"]:
-            # The flasher moves on only once every page is done; the last
-            # page's status may have been merged into the next phase's.
-            say(f"flash: {P.FlashPhase(shown['phase']).name.lower()} done, {st.pages} pages")
-        if st.phase != shown["phase"] or (st.phase in paged and tenth != shown["tenth"]):
-            shown["phase"], shown["tenth"] = st.phase, tenth
-            say("flash: " + describe_flash_status(st))
-
+    progress = _Progress(say)
     say(f"sending {manifest.size} bytes to the mind at {hl.address}" + (" (persist to SD)" if persist else ""))
     t0 = time.monotonic()
     try:
-        st = hl.flash(data, manifest.build, manifest.crc32, persist=persist, on_status=on_status,
+        st = hl.flash(data, manifest.build, manifest.crc32, persist=persist, on_status=progress,
                       timeout=timeout or FLASH_TIMEOUT_S)
     except HostRefused as e:
         raise FlashError(f"the mind refused: {e}") from None
     except HostError as e:
         raise FlashError(str(e)) from None
-    if st.phase != shown["phase"]:
-        say("flash: " + describe_flash_status(st))
+    progress.last(st)
     say(f"flash ended in {time.monotonic() - t0:.1f} s")
     return st
+
+
+def rollback_host(hl: Any, say: Callable[[str], None] = print, timeout: float | None = None) -> tuple[Any, Any]:
+    """`kilo flash --rollback`: the mind flashes the fallback it keeps on its SD
+    card (the good image before the one the body runs) through the same
+    flasher, and keeps it as body.bin. Prints what it flashes and the
+    progress; returns (P.HostFlashKept, the final P.HostFlashStatus). Raises
+    FlashError for a refusal (none kept, a damaged file, the battery, a walk)
+    or a lost connection."""
+    from kilo.hostlink import FLASH_TIMEOUT_S, HostError, HostRefused
+
+    progress = _Progress(say)
+    t0 = time.monotonic()
+
+    def on_kept(kept: Any) -> None:
+        say(f"rollback: the mind flashes its fallback, build {kept.fallback_build:08x} ({kept.fallback_size} bytes), "
+            f"in place of {kept.good_build:08x}")
+
+    try:
+        kept, st = hl.rollback(on_status=progress, on_kept=on_kept, timeout=timeout or FLASH_TIMEOUT_S)
+    except HostRefused as e:
+        raise FlashError(f"the mind refused the rollback: {e}") from None
+    except HostError as e:
+        raise FlashError(str(e)) from None
+    progress.last(st)
+    say(f"flash ended in {time.monotonic() - t0:.1f} s")
+    return kept, st

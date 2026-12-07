@@ -50,6 +50,7 @@
 #include <stdint.h>
 #include "flash/flasher.h"
 #include "flash/image.h"
+#include "flash/keeper.h"
 #include "link/serial_link.h"
 #include "platform.h"
 #include "signal/signal.h"
@@ -122,6 +123,9 @@ class CardFlash {
   void set_ring(const LogRing* ring) { ring_ = ring; }
   void set_host(CardFlashHost* host) { host_ = host; }
   void set_mind_build(uint32_t build) { mind_build_ = build; }
+  // The kept images (flash/keeper.h): its recover() runs in this check's
+  // card pass, and a SAME keeps the card's image as good (it is what runs).
+  void set_keeper(BodyKeeper* keeper) { keeper_ = keeper; }
 
   // The link has come up (link.connect()): the wait for the HELLO starts.
   void begin();
@@ -161,6 +165,7 @@ class CardFlash {
   Log& log_;
   const LogRing* ring_ = nullptr;
   CardFlashHost* host_ = nullptr;
+  BodyKeeper* keeper_ = nullptr;
   uint32_t mind_build_ = 0;
 
   Step step_ = Step::Idle;

@@ -74,8 +74,9 @@ class Flasher {
   Flasher(Serial& serial, Clock& clock, Gpio& gpio, SerialLink& link, Log& log);
 
   // Flash img (ready(); it must stay unchanged until busy() is false).
-  // persist: after DONE, persist_pending() asks the platform to write it to
-  // SD. False if busy or the image is not ready.
+  // persist: after DONE the image is to go onto the SD card as body.bin
+  // (persist(); flash/keeper.h writes it). False if busy or the image is not
+  // ready.
   bool start(const FlashImage& img, bool persist);
   // Advance; never blocks. Call every pass of the main loop while busy()
   // (a HostServer it is attached to does).
@@ -89,11 +90,9 @@ class Flasher {
   // Bumped on every change of status(): a reporter sends when it moves.
   uint32_t changes() const { return changes_; }
 
-  // DONE with persist: write image() to SD (body.bin, body.json), then
-  // persist_done(). The core does no file I/O. Until then HostServer
-  // refuses a new FLASH_BEGIN, so the image cannot change under the write.
-  bool persist_pending() const { return persist_pending_; }
-  void persist_done() { persist_pending_ = false; }
+  // The last flash's image and whether it asked to persist (flash/keeper.h
+  // copies the image when the flash ends DONE).
+  bool persist() const { return persist_; }
   const FlashImage* image() const { return image_; }
 
  private:
@@ -131,7 +130,6 @@ class Flasher {
 
   const FlashImage* image_ = nullptr;
   bool persist_ = false;
-  bool persist_pending_ = false;
   uint32_t prev_build_ = 0;  // HELLO.fw_build before the flash, 0 = none
 
   Step step_ = Step::Idle;

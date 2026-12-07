@@ -52,6 +52,9 @@ class FakeMind:
         self.update_data = bytearray()
         self.params = {i: p.default for i, p in P.PARAMS.items()}  # the body's values (PARAM_GET / PARAM_SET)
         self.param_saves = True  # PARAM_SET persist: EEPROM_SAVED came (False: ", save not confirmed")
+        # FLASH_ROLLBACK: the kept images (good build, size, fallback build, size); None: no card
+        self.kept: tuple[int, int, int, int] | None = (0x45524F43, 30000, 0x3D441EC0, 31234)
+        self.fw_build = 0x45524F43  # the body's HELLO.fw_build in STATUS
         self._conns: list[socket.socket] = []
         threading.Thread(target=self._accept, daemon=True).start()
 
@@ -100,7 +103,7 @@ class FakeMind:
                               state=int(P.HostState.LINK_CONNECTED | P.HostState.BODY_ALIVE | P.HostState.HAS_HELLO
                                         | P.HostState.HAS_TELEMETRY), clients=1, proto_ok=1, telemetry_age_ms=8,
                               telemetry_count=100)
-            st.hello.proto_major, st.hello.fw_build = 2, 0x45524F43
+            st.hello.proto_major, st.hello.fw_build = 2, self.fw_build
             st.telemetry.mode, st.telemetry.batt_mv, st.telemetry.pitch = int(P.Mode.IDLE), 7400, -32
             st.link.frames_rx = 120
             self._send(c, st, seq)
@@ -150,6 +153,8 @@ class FakeMind:
             self._send(c, P.HostBridgeRx(data=m.data.upper()), 0)
         elif isinstance(m, (P.HostParamGet, P.HostParamSet)):
             self._param(c, seq, m)
+        elif isinstance(m, P.HostFlashRollback):
+            self._rollback(c, seq, m)
         elif m.KIND == P.Kind.COMMAND:
             self._ok(c, seq, m, int(P.HostResultCode.UNSUPPORTED))
 
@@ -173,6 +178,30 @@ class FakeMind:
         old, self.params[p.id] = self.params[p.id], m.value
         saved = (", saved" if self.param_saves else ", save not confirmed") if m.persist else ""
         self._ok(c, seq, m, 0, f"{p.name} {old} -> {m.value}{saved}".encode())
+
+    def _rollback(self, c: socket.socket, seq: int, m: Any) -> None:
+        """FLASH_ROLLBACK as kernel/mind/net/host_server.cpp answers it: FLASH_KEPT, and for go 1 the
+        fallback flashed (FLASH_STATUS to DONE; the body then runs it, and the two kept images swap)."""
+        if self.kept is None:
+            self._ok(c, seq, m, int(P.HostResultCode.UNSUPPORTED), b"no card to keep images on")
+            return
+        good, gsize, back, bsize = self.kept
+        if m.go == 1 and not self.controller:
+            self._ok(c, seq, m, int(P.HostResultCode.NOT_CONTROLLER), b"take control first")
+            return
+        if m.go == 1 and not back:
+            self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"no fallback image on the card")
+            return
+        self._send(c, P.HostFlashKept(good_build=good, good_size=gsize, fallback_build=back, fallback_size=bsize), seq)
+        if m.go == 1:
+            for i, ph in enumerate((P.FlashPhase.RESETTING, P.FlashPhase.PROGRAMMING, P.FlashPhase.VERIFYING,
+                                    P.FlashPhase.DONE)):
+                done = ph == P.FlashPhase.DONE
+                self._send(c, P.HostFlashStatus(phase=int(ph), attempt=1, page=10, pages=10, received=bsize,
+                                                build=back, fw_build=back if done else 0,
+                                                reset_cause=int(P.ResetCause.FLASHED) if done else 0), i)
+            self.fw_build = back
+            self.kept = (back, bsize, good, gsize)
 
     def _update_commit(self, c: socket.socket, seq: int, m: Any) -> None:
         b, data = self.update_begin, bytes(self.update_data)
@@ -385,6 +414,51 @@ def test_cli_param(mind, capsys):
     mind.param_saves = False
     assert cli.main(["param", "set", "WD_STOP_MS", "500", "--save", "--host", mind.addr]) == 1
     assert "was not confirmed" in capsys.readouterr().out
+
+
+def test_rollback_over_the_host_channel(mind):
+    """FLASH_ROLLBACK: go 0 asks (any client); go 1 flashes the fallback (the controller)."""
+    with HostLink.connect(mind.addr) as hl:
+        k = hl.flash_kept()
+        assert (k.good_build, k.fallback_build, k.fallback_size) == (0x45524F43, 0x3D441EC0, 31234)
+        seen: list[Any] = []
+        kept, st = hl.rollback(on_status=seen.append, timeout=5)
+        assert kept.fallback_build == 0x3D441EC0 and st.phase == P.FlashPhase.DONE and st.fw_build == 0x3D441EC0
+        assert [s.phase for s in seen][-1] == P.FlashPhase.DONE
+        k = hl.flash_kept()
+        assert (k.good_build, k.fallback_build) == (0x3D441EC0, 0x45524F43)  # the one rolled away from
+    ctl = [(m.take, m.keepalive) for m in mind.got if isinstance(m, P.HostControl)]
+    assert ctl == [(1, 1)]
+    assert [m.go for m in mind.got if isinstance(m, P.HostFlashRollback)] == [0, 1, 0]
+
+
+def test_cli_flash_rollback(mind, capsys):
+    assert cli.main(["flash", "--rollback", "--host", mind.addr]) == 0
+    out = capsys.readouterr().out
+    assert "rollback: the mind flashes its fallback, build 3d441ec0 (31234 bytes), in place of 45524f43" in out
+    assert "flash: done; HELLO build 3d441ec0 reset FLASHED" in out
+    assert "verified: HELLO build 3d441ec0" in out and "the mind keeps the image on SD as body.bin" in out
+    assert "body images good 3d441ec0  fallback 45524f43" in out
+    assert [(m.take, m.keepalive) for m in mind.got if isinstance(m, P.HostControl)] == [(1, 1), (0, 0)]
+    # Nothing kept: refused, nothing flashed.
+    mind.kept = (0x3D441EC0, 31234, 0, 0)
+    assert cli.main(["flash", "--rollback", "--host", mind.addr]) == 1
+    assert "no fallback image on the card" in capsys.readouterr().err
+    # Not with an image, --persist or --sd: refused here.
+    n = len(mind.got)
+    for extra in (["--image", "body.bin"], ["--persist"]):
+        assert cli.main(["flash", "--rollback", "--host", mind.addr, *extra]) == 1
+        assert "--rollback: alone" in capsys.readouterr().err
+    assert cli.main(["flash", "--rollback", "--sd", "/nowhere"]) == 1
+    assert "--rollback: alone" in capsys.readouterr().err
+    assert mind.got[n:] == []
+    # kilo status names both kept images; a mind without a card: no line.
+    mind.kept = (0x3D441EC0, 31234, 0x45524F43, 30000)
+    assert cli.main(["status", "--host", mind.addr]) == 0
+    assert "body images good 3d441ec0  fallback 45524f43 (30000 bytes; kilo flash --rollback)" in capsys.readouterr().out
+    mind.kept = None
+    assert cli.main(["status", "--host", mind.addr]) == 0
+    assert "body images" not in capsys.readouterr().out
 
 
 def test_cli_status(mind, capsys):

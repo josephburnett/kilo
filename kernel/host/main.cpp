@@ -16,7 +16,10 @@
 // DirStore); without --card UPDATE_BEGIN is refused UNSUPPORTED. With --card
 // it also runs the boot-time flash check as the Pi does (mind/flash/
 // cardflash.h): DIR/body.json and DIR/body.bin flashed once if the body
-// runs another build, the outcome in DIR/body-result.txt.
+// runs another build, the outcome in DIR/body-result.txt; and it keeps the
+// body images there (mind/flash/keeper.h: DIR/body-good.img, body-prev.img
+// for FLASH_ROLLBACK, and --persist's body.bin). Without --card,
+// FLASH_ROLLBACK and FLASH_BEGIN with PERSIST are refused UNSUPPORTED.
 //
 // The laptop channel needs a key, as on the Pi: the clients' public keys come from
 // --authorized-keys FILE (default: the checkout's kernel/keys/authorized_keys,
@@ -280,6 +283,7 @@ int main(int argc, char** argv) {
   // (as on the Pi); they live until the program ends.
   KernelUpdater* updater = nullptr;
   CardFlash* card_flash = nullptr;
+  BodyKeeper* keeper = nullptr;
   if (card != nullptr) {
     DirStore* store = new DirStore(card, log);
     updater = new KernelUpdater(new uint8_t[kKernelImageMax], kKernelImageMax, *store, clock, log);
@@ -292,6 +296,10 @@ int main(int argc, char** argv) {
     card_flash->set_ring(&mind.log());
     card_flash->set_host(&card_host);
     card_flash->set_mind_build((uint32_t)KILO_MIND_BUILD);
+    // The kept body images (kilo flash --rollback) and --persist's body.bin, on the same store (as on the Pi).
+    keeper = new BodyKeeper(*store, flasher, mind.link(), log);
+    mind.host().attach_keeper(*keeper);
+    card_flash->set_keeper(keeper);
   }
   mind.set_tap(&window);
   // The flight recorder's store, on the heap, once (as on the Pi; --record-mb
@@ -334,6 +342,7 @@ int main(int argc, char** argv) {
     uint64_t t_poll = clock.now_us();
     mind.poll();
     window.add_poll(clock.now_us() - t_poll);
+    if (keeper != nullptr) keeper->poll(!mind.host().link_paused() && !updater->busy());
     if (card_flash != nullptr && !card_flash->done()) {
       card_flash->poll(!mind.host().link_paused() && !updater->busy());
       if (card_flash->done()) mind.hold_ready(false);

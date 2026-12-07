@@ -3100,6 +3100,7 @@ class HostMsgId(enum.IntEnum):
     FLASH_BEGIN = 0x40
     FLASH_DATA = 0x41
     FLASH_COMMIT = 0x42
+    FLASH_ROLLBACK = 0x43
     UPDATE_BEGIN = 0x48
     UPDATE_DATA = 0x49
     UPDATE_COMMIT = 0x4A
@@ -3132,6 +3133,7 @@ class HostMsgId(enum.IntEnum):
     SOUND_STATUS = 0x8C
     SOUND_INFO = 0x8D
     FLASH_STATUS = 0xC0
+    FLASH_KEPT = 0xC2
     UPDATE_STATUS = 0xC1
 
 
@@ -3717,7 +3719,7 @@ class HostFlashData:
 
 @dataclass
 class HostFlashCommit:
-    """host 0x42 FLASH_COMMIT (command). Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why."""
+    """host 0x42 FLASH_COMMIT (command). Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later)."""
     ID: ClassVar[int] = 0x42
     NAME: ClassVar[str] = 'FLASH_COMMIT'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3735,6 +3737,46 @@ class HostFlashCommit:
     @classmethod
     def _from_fixed(cls, v: tuple, **extra):
         kw: dict = {}
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
+class HostFlashRollback:
+    """host 0x43 FLASH_ROLLBACK (command). The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING, BRIDGED."""
+    ID: ClassVar[int] = 0x43
+    NAME: ClassVar[str] = 'FLASH_ROLLBACK'
+    KIND: ClassVar[Kind] = Kind.COMMAND
+    DIR: ClassVar[str] = 'client_to_mind'
+    IS_QUERY: ClassVar[bool] = True
+    REPLY: ClassVar[int | None] = 0xC2
+    MIN_LEN: ClassVar[int] = 1
+    MAX_LEN: ClassVar[int] = 1
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<B')
+    go: int = 0  # range 0..1
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.go)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['go'] = v[0]
         kw.update(extra)
         return cls(**kw)
 
@@ -5433,6 +5475,55 @@ class HostFlashStatus:
 
 
 @dataclass
+class HostFlashKept:
+    """host 0xC2 FLASH_KEPT (event). The body images kept on the SD card: the last good one and the fallback (build 0: none). After FLASH_ROLLBACK go 1, the fallback is the image being flashed."""
+    ID: ClassVar[int] = 0xC2
+    NAME: ClassVar[str] = 'FLASH_KEPT'
+    KIND: ClassVar[Kind] = Kind.EVENT
+    DIR: ClassVar[str] = 'mind_to_client'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 16
+    MAX_LEN: ClassVar[int] = 16
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IIII')
+    good_build: int = 0  # the last good image: what the body runs, as far as the mind knows
+    good_size: int = 0  # B
+    fallback_build: int = 0  # the good image before it, of another build: what FLASH_ROLLBACK go 1 flashes
+    fallback_size: int = 0  # B
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.good_build)
+        v.append(self.good_size)
+        v.append(self.fallback_build)
+        v.append(self.fallback_size)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['good_build'] = v[0]
+        kw['good_size'] = v[1]
+        kw['fallback_build'] = v[2]
+        kw['fallback_size'] = v[3]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
 class HostUpdateStatus:
     """host 0xC1 UPDATE_STATUS (stream). Progress of a kernel update, to the client that committed it: on every phase change and slice written or read back, last DONE (the mind reboots next) or FAILED."""
     ID: ClassVar[int] = 0xC1
@@ -5506,6 +5597,7 @@ HOST_MESSAGES: dict[int, type] = {
     0x40: HostFlashBegin,
     0x41: HostFlashData,
     0x42: HostFlashCommit,
+    0x43: HostFlashRollback,
     0x48: HostUpdateBegin,
     0x49: HostUpdateData,
     0x4A: HostUpdateCommit,
@@ -5538,6 +5630,7 @@ HOST_MESSAGES: dict[int, type] = {
     0x8C: HostSoundStatus,
     0x8D: HostSoundInfo,
     0xC0: HostFlashStatus,
+    0xC2: HostFlashKept,
     0xC1: HostUpdateStatus,
 }
 
@@ -5575,6 +5668,8 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if 5 <= n <= 204 else LEN_BAD
     if msg_type == 0x42:
         return LEN_OK if n == 0 else LEN_BAD
+    if msg_type == 0x43:
+        return LEN_OK if n == 1 else LEN_BAD
     if msg_type == 0x48:
         return LEN_OK if n == 9 else LEN_BAD
     if msg_type == 0x49:
@@ -5639,6 +5734,8 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if 8 <= n <= 23 else LEN_BAD
     if msg_type == 0xC0:
         return LEN_OK if n == 21 else LEN_BAD
+    if msg_type == 0xC2:
+        return LEN_OK if n == 16 else LEN_BAD
     if msg_type == 0xC1:
         return LEN_OK if n == 22 else LEN_BAD
     return LEN_UNKNOWN_TYPE

@@ -7,7 +7,9 @@
 // UPDATE_* (the kernel updater against an in-memory card,
 // tests/fake_store.h) with the exclusion between the two, and the boot-time
 // flash from the SD card (CardFlash: its rules, the result file, several
-// boots on one card).
+// boots on one card), and the kept images (BodyKeeper: kept on a good
+// flash only, the rollback, the card at every point a power cut can stop a
+// write) with FLASH_ROLLBACK.
 #include <cstdlib>
 #include <deque>
 #include <fstream>
@@ -18,6 +20,7 @@
 #include "flash/crc32.h"
 #include "flash/flasher.h"
 #include "flash/image.h"
+#include "flash/keeper.h"
 #include "link/serial_link.h"
 #include "net/host_frame.h"
 #include "net/host_server.h"
@@ -159,6 +162,16 @@ class FakeOptiboot final : public Serial {
     }
   }
 
+  // A TELEMETRY frame from the firmware with this battery reading (the mind's battery refusals).
+  void send_telemetry(uint16_t batt_mv) {
+    kilo_telemetry_t t;
+    std::memset(&t, 0, sizeof t);
+    t.batt_mv = batt_mv;
+    t.mode = KILO_MODE_IDLE;
+    uint8_t wire[KILO_MAX_WIRE];
+    uint8_t n = kilo_frame_encode(KILO_MSG_TELEMETRY, 1, (const uint8_t*)&t, sizeof t, wire);
+    out_.insert(out_.end(), wire, wire + n);
+  }
   void send_hello() {
     {
       kilo_hello_t h;
@@ -425,9 +438,7 @@ void test_flash_ok() {
         r.body.leaves == 1 && r.body.desyncs == 0);
   CHECK(std::memcmp(r.body.flash, r.image.page(0), 245 * 128) == 0);
   CHECK(r.body.baud == KILO_BAUD);
-  CHECK(r.flasher.persist_pending());
-  r.flasher.persist_done();
-  CHECK(!r.flasher.persist_pending() && !r.flasher.busy() && !r.flasher.owns_uart());
+  CHECK(r.flasher.persist() && r.flasher.image() == &r.image && !r.flasher.busy() && !r.flasher.owns_uart());
   CHECK(r.log.has("flash: done in"));
   // Reset 100 ms, sync after the 440 ms blink, pages in ~1 ms passes, then the HELLO 300 ms after LEAVE.
   CHECKF(ms > 840 && ms < 3000, "%u ms", ms);
@@ -455,7 +466,7 @@ void test_same_build_again() {
   const Flasher::Status& s = r.flasher.status();
   CHECKF(s.phase == KILO_FLASH_PHASE_DONE && s.reset_cause == KILO_RESET_CAUSE_WARM_UNEXPECTED, "phase %u %s",
          s.phase, flash_error_name(s.error));
-  CHECK(!r.flasher.persist_pending());
+  CHECK(!r.flasher.persist());
 }
 
 void test_no_bootloader() {
@@ -472,7 +483,7 @@ void test_no_bootloader() {
          flash_error_name(s.error));
   CHECK(s.attempt == 2 && s.stk_cmd == stk::kGetSync && r.body.resets == 2);
   CHECK(r.gpio.edges == std::vector<char>({'L', 'H', 'L', 'H'}) && !r.gpio.low);
-  CHECK(r.body.baud == KILO_BAUD && !r.flasher.persist_pending() && !r.flasher.owns_uart());
+  CHECK(r.body.baud == KILO_BAUD && !r.flasher.owns_uart());
   for (int i = 0; i < 500; i++) {
     r.clock.advance_ms(1);
     r.pass();
@@ -570,6 +581,8 @@ struct HostRig {
   FakeStore store;
   std::vector<uint8_t> kernel_buf = std::vector<uint8_t>(1u << 20);
   KernelUpdater updater{kernel_buf.data(), (uint32_t)kernel_buf.size(), store, clock, ring};
+  BodyKeeper keeper{store, flasher, link, ring};
+  bool card_free = true;  // false: the keeper waits (its pending window)
   uint8_t seq = 0;
   std::vector<HostFrame> stash;  // what command() read besides its RESULT
 
@@ -577,12 +590,15 @@ struct HostRig {
     link.connect();
     server.attach_flasher(flasher, image);
     server.attach_updater(updater);
+    server.attach_keeper(keeper);
     use_test_keys(server, random);
   }
+  // As the main loop: the Mind's poll() (the server, the link), then the keeper.
   void pass() {
     link.mark_alive();
     server.poll();
     if (!server.link_paused()) link.poll();
+    keeper.poll(card_free && !server.link_paused() && !updater.busy());
   }
   void run_ms(uint32_t ms) {
     for (uint32_t t = 0; t < ms; t++) {
@@ -690,6 +706,7 @@ void test_host_channel() {
   CHECK(r.command(a, KILO_HOST_MSG_CONTROL, take, 2) == KILO_HOST_RESULT_CODE_OK);
 
   // The good image, PERSIST: RESULT OK, the link paused, refusals while flashing, statuses to DONE.
+  r.card_free = false;  // the keeper waits: its window below
   r.send_image(a, d, 0x3D441EC0, crc, KILO_FLASH_FLAGS_PERSIST);
   r.stash.clear();
   CHECK(r.server.stats().flash_bytes_rx >= 5000);
@@ -745,11 +762,16 @@ void test_host_channel() {
     }
     CHECKF(prog >= 40 && ver >= 40, "%d programming, %d verifying statuses", prog, ver);
   }
-  CHECK(!r.server.link_paused() && r.flasher.persist_pending());
+  CHECK(!r.server.link_paused() && r.keeper.pending());
   CHECK(r.command(a, KILO_HOST_MSG_POSTURE, &q, sizeof q) == KILO_HOST_RESULT_CODE_OK);
-  // Until the platform has written the image to SD, it may not be replaced.
+  // Until the keeper has written the image to SD, no other flash or rollback.
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &b, sizeof b) == KILO_HOST_RESULT_CODE_FLASHING);
-  r.flasher.persist_done();
+  uint8_t ask = 1;
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_ROLLBACK, &ask, 1) == KILO_HOST_RESULT_CODE_FLASHING);
+  r.card_free = true;
+  r.pass();
+  CHECK(!r.keeper.pending() && r.keeper.good().m.build == 0x3D441EC0);
+  CHECK(r.store.files[kImageFile] == d && r.store.has(kManifestFile) && r.store.has(kGoodFile));
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &b, sizeof b) == KILO_HOST_RESULT_CODE_OK);
 }
 
@@ -897,6 +919,13 @@ void test_no_flasher() {
   fs = c.take();
   CHECK(fs.size() == 2 && fs[0].payload[1] == KILO_HOST_RESULT_CODE_UNSUPPORTED &&
         fs[1].payload[1] == KILO_HOST_RESULT_CODE_UNSUPPORTED);
+  if (!fs.empty()) CHECK(std::string((const char*)fs[0].payload + 2, fs[0].len - 2).find("--card") != std::string::npos);
+  // No keeper either: FLASH_ROLLBACK, asking too, is UNSUPPORTED, saying why.
+  uint8_t ask = 0;
+  c.send(KILO_HOST_MSG_FLASH_ROLLBACK, 4, &ask, 1);
+  server.poll();
+  fs = c.take();
+  CHECK(fs.size() == 1 && fs[0].payload[1] == KILO_HOST_RESULT_CODE_UNSUPPORTED);
   if (!fs.empty()) CHECK(std::string((const char*)fs[0].payload + 2, fs[0].len - 2).find("--card") != std::string::npos);
 }
 
@@ -1218,6 +1247,228 @@ void test_card_result_write_fails() {
 
 }  // namespace
 
+// ---- kept images and the rollback (flash/keeper.h) -----------------------------------------
+
+// A kept image's file as the keeper writes it.
+std::vector<uint8_t> kept_file(const std::vector<uint8_t>& img, uint32_t build) {
+  KeptHeader h = {kKeptMagic, build, (uint32_t)img.size(), crc32(img.data(), (uint32_t)img.size())};
+  std::vector<uint8_t> f((const uint8_t*)&h, (const uint8_t*)&h + sizeof h);
+  f.insert(f.end(), img.begin(), img.end());
+  return f;
+}
+
+// Flash r.image (loaded with `build`) and let the keeper see the end, as the main loop does.
+bool flash_kept(Rig& r, BodyKeeper& k, const FlashImage& img, bool persist) {
+  r.body.new_build = img.manifest().build;
+  if (!r.flasher.start(img, persist)) return false;
+  for (uint32_t t = 0; t < 30000 && (r.flasher.busy() || k.pending()); t++) {
+    r.clock.advance_ms(1);
+    r.pass();
+    k.poll(true);
+  }
+  return r.flasher.status().phase == KILO_FLASH_PHASE_DONE;
+}
+
+void load_image(FlashImage& img, uint32_t size, uint32_t build, uint32_t seed) {
+  std::vector<uint8_t> d = pattern(size, seed);
+  CHECK(img.load_from(Manifest{build, size, crc32(d.data(), size)}, d.data(), size) == KILO_FLASH_ERROR_NONE);
+}
+
+size_t creates(const FakeStore& card) {
+  size_t n = 0;
+  for (const std::string& o : card.ops) n += o.rfind("create", 0) == 0;
+  return n;
+}
+
+void test_keeper() {
+  static Rig r;
+  FakeStore card;
+  BodyKeeper k(card, r.flasher, r.link, r.log);
+  k.recover();
+  CHECK(!k.good().ok() && !k.fallback().ok());
+  static FlashImage a, b, c, back;
+  load_image(a, 3000, 0xA0000001, 1);
+  load_image(b, 2500, 0xB0000002, 2);
+  load_image(c, 2000, 0xC0000003, 3);
+  CHECK(std::string(k.load_fallback(back)) == "no fallback image on the card" && !back.ready());
+
+  // The first good flash: kept as good, no fallback yet, no body.bin (no persist).
+  CHECK(flash_kept(r, k, a, false));
+  CHECK(k.good().ok() && k.good().m.build == 0xA0000001 && !k.fallback().ok());
+  CHECK(card.has(kGoodFile) && !card.has(kGoodNewFile) && !card.has(kPrevFile) && !card.has(kImageFile));
+  CHECK(card.files[kGoodFile] == kept_file(std::vector<uint8_t>(a.page(0), a.page(0) + 3000), 0xA0000001));
+  // The second, with persist: it is good, the first the fallback; body.bin and body.json are it.
+  CHECK(flash_kept(r, k, b, true));
+  CHECK(k.good().m.build == 0xB0000002 && k.fallback().m.build == 0xA0000001);
+  CHECK(card.files[kPrevFile] == kept_file(std::vector<uint8_t>(a.page(0), a.page(0) + 3000), 0xA0000001));
+  CHECK(card.files[kImageFile] == std::vector<uint8_t>(b.page(0), b.page(0) + 2500));
+  Manifest mb;
+  std::string json = card.text(kManifestFile);
+  CHECK(parse_manifest(json.c_str(), (uint32_t)json.size(), mb) == nullptr && mb.build == 0xB0000002);
+  CHECK(r.log.has("kept images: build b0000002 is the good image, a0000001 the fallback"));
+  // The same build again: nothing is written.
+  card.ops.clear();
+  CHECK(flash_kept(r, k, b, false));
+  CHECK(creates(card) == 0 && k.fallback().m.build == 0xA0000001);
+  // A failed flash keeps nothing.
+  r.body.bootloader = false;
+  CHECK(!flash_kept(r, k, c, true));
+  r.body.bootloader = true;
+  CHECK(creates(card) == 0 && k.good().m.build == 0xB0000002 && k.fallback().m.build == 0xA0000001);
+  // The rollback: the fallback read back, flashed; then it is good and the one rolled away from the fallback.
+  CHECK(k.load_fallback(back) == nullptr && back.ready() && back.manifest().build == 0xA0000001 &&
+        std::memcmp(back.page(0), a.page(0), 3000) == 0);
+  CHECK(flash_kept(r, k, back, true));
+  CHECK(std::memcmp(r.body.flash, a.page(0), 3000) == 0);
+  CHECK(k.good().m.build == 0xA0000001 && k.fallback().m.build == 0xB0000002);
+  CHECK(card.files[kImageFile] == std::vector<uint8_t>(a.page(0), a.page(0) + 3000));
+  // A new keeper (the next boot) reads the same.
+  BodyKeeper k2(card, r.flasher, r.link, r.log);
+  k2.recover();
+  CHECK(k2.good().m.build == 0xA0000001 && k2.fallback().m.build == 0xB0000002);
+}
+
+// What the card holds at each point a power cut can stop keep(), and what the next boot makes of it.
+void test_keeper_power_cuts() {
+  static Rig r;
+  std::vector<uint8_t> g = pattern(1500, 11), p = pattern(1400, 12), n = pattern(1300, 13);
+  auto boot = [&](FakeStore& card) {
+    BodyKeeper k(card, r.flasher, r.link, r.log);
+    k.recover();
+    return std::make_pair(k.good().m.build, k.fallback().m.build);
+  };
+  // Cut while body-good.new was written: it is removed, the card keeps what it had.
+  {
+    FakeStore card;
+    card.files[kGoodFile] = kept_file(g, 0x60000001);
+    card.files[kPrevFile] = kept_file(p, 0x50000001);
+    card.files[kGoodNewFile] = kept_file(n, 0x70000001);
+    card.files[kGoodNewFile].resize(700);
+    CHECK(boot(card) == std::make_pair(0x60000001u, 0x50000001u));
+    CHECK(!card.has(kGoodNewFile) && card.has(kGoodFile) && card.has(kPrevFile));
+  }
+  // Cut after body-prev.img was removed: the whole body-good.new is installed.
+  {
+    FakeStore card;
+    card.files[kGoodFile] = kept_file(g, 0x60000001);
+    card.files[kGoodNewFile] = kept_file(n, 0x70000001);
+    CHECK(boot(card) == std::make_pair(0x70000001u, 0x60000001u));
+    CHECK(!card.has(kGoodNewFile) && card.files[kGoodFile] == kept_file(n, 0x70000001));
+  }
+  // Cut after body-good.img became body-prev.img: the same.
+  {
+    FakeStore card;
+    card.files[kPrevFile] = kept_file(g, 0x60000001);
+    card.files[kGoodNewFile] = kept_file(n, 0x70000001);
+    CHECK(boot(card) == std::make_pair(0x70000001u, 0x60000001u));
+  }
+  // A damaged kept file counts as none (its CRC); the other stays.
+  {
+    FakeStore card;
+    card.files[kGoodFile] = kept_file(g, 0x60000001);
+    card.files[kGoodFile][100] ^= 1;
+    card.files[kPrevFile] = kept_file(p, 0x50000001);
+    CHECK(boot(card) == std::make_pair(0u, 0x50000001u));
+    CHECK(r.log.has("body-good.img is damaged (its CRC-32 does not match)"));
+  }
+  // keep() itself when the card fails: a write, the read-back, the last rename (the next boot finishes it).
+  {
+    FakeStore card;
+    card.files[kGoodFile] = kept_file(g, 0x60000001);
+    card.files[kPrevFile] = kept_file(p, 0x50000001);
+    BodyKeeper k(card, r.flasher, r.link, r.log);
+    k.recover();
+    static FlashImage img;
+    img.load_from(Manifest{0x70000001, 1300, crc32(n.data(), 1300)}, n.data(), 1300);
+    std::map<std::string, std::vector<uint8_t>> before = card.files;
+    card.fail_write_after = 600;
+    CHECK(!k.keep(img) && card.files == before);
+    card.fail_write_after = -1;
+    card.corrupt_read = true;
+    CHECK(!k.keep(img) && card.files == before && r.log.has("read back differs"));
+    card.corrupt_read = false;
+    card.fail_rename_from = kGoodNewFile;
+    CHECK(!k.keep(img) && card.has(kGoodNewFile) && !card.has(kGoodFile) &&
+          card.files[kPrevFile] == kept_file(g, 0x60000001));
+    card.fail_rename_from.clear();
+    CHECK(boot(card) == std::make_pair(0x70000001u, 0x60000001u));
+  }
+}
+
+// FLASH_ROLLBACK on HostServer: asking (any client), the refusals, the rollback through the flasher.
+void test_rollback_channel() {
+  static HostRig r;
+  BodyKeeper& k = r.keeper;
+  FakeConn& a = r.connect(0);
+  FakeConn& obs = r.connect(1);
+  // Asking: FLASH_KEPT, nothing kept.
+  auto kept = [&](FakeConn& c, uint8_t g, kilo_host_flash_kept_t& out) {
+    uint8_t s = r.seq++;
+    c.send(KILO_HOST_MSG_FLASH_ROLLBACK, s, &g, 1);
+    r.pass();
+    int code = -1;
+    bool got = false;
+    for (const HostFrame& f : c.take()) {
+      if (f.type == KILO_HOST_MSG_FLASH_KEPT && f.seq == s) {
+        std::memcpy(&out, f.payload, sizeof out);
+        got = true;
+      } else if (f.type == KILO_HOST_MSG_RESULT && f.seq == s) {
+        code = f.payload[1];
+      } else {
+        r.stash.push_back(f);
+      }
+    }
+    return got ? 0 : code;
+  };
+  kilo_host_flash_kept_t kp;
+  CHECK(kept(obs, 0, kp) == 0 && kp.good_build == 0 && kp.fallback_build == 0);
+  CHECK(kept(obs, 1, kp) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
+  uint8_t two = 2;
+  CHECK(r.command(obs, KILO_HOST_MSG_FLASH_ROLLBACK, &two, 1) == KILO_HOST_RESULT_CODE_BAD_ARG);
+  uint8_t take[2] = {1, 0};
+  CHECK(r.command(a, KILO_HOST_MSG_CONTROL, take, 2) == KILO_HOST_RESULT_CODE_OK);
+  CHECK(kept(a, 1, kp) == KILO_HOST_RESULT_CODE_BAD_ARG && r.capture.has("no fallback image on the card"));
+  // Two laptop flashes: A, then B. Each is kept once it is DONE.
+  auto flash = [&](uint32_t size, uint32_t build, uint32_t seed) {
+    std::vector<uint8_t> d = pattern(size, seed);
+    r.body.new_build = build;
+    r.send_image(a, d, build, crc32(d.data(), size), 0);
+    CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_OK);
+    for (int t = 0; t < 20000 && (r.server.flashing() || k.pending()); t++) r.run_ms(1);
+    return d;
+  };
+  std::vector<uint8_t> da = flash(3000, 0xA0000001, 21);
+  flash(2000, 0xB0000002, 22);
+  CHECK(kept(obs, 0, kp) == 0 && kp.good_build == 0xB0000002 && kp.good_size == 2000 &&
+        kp.fallback_build == 0xA0000001 && kp.fallback_size == 3000);
+  // The battery under battery.flash_min_mv: BUSY, nothing flashed; COMMIT too.
+  r.run_ms(400);
+  r.body.send_telemetry(KILO_BATTERY_FLASH_MIN_MV - 1);
+  r.run_ms(5);
+  size_t edges = r.gpio.edges.size();
+  CHECK(kept(a, 1, kp) == KILO_HOST_RESULT_CODE_BUSY && r.gpio.edges.size() == edges);
+  CHECK(r.capture.has("under 6600 mV"));
+  r.body.send_telemetry(KILO_BATTERY_FLASH_MIN_MV);
+  r.run_ms(5);
+  // The rollback: FLASH_KEPT names A, FLASH_STATUS to DONE, the body runs A, and A is good again, B the fallback.
+  r.body.new_build = 0xA0000001;
+  r.stash.clear();
+  CHECK(kept(a, 1, kp) == 0 && kp.fallback_build == 0xA0000001);
+  CHECK(r.server.flashing() && r.capture.has("host: client 0: rollback to the fallback, build a0000001"));
+  kilo_host_flash_begin_t bb = {0xC0000003, 100, 0, 0};
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &bb, sizeof bb) == KILO_HOST_RESULT_CODE_FLASHING);
+  bool done = false;
+  for (int t = 0; t < 20000 && !done; t++) {
+    r.run_ms(1);
+    for (const HostFrame& f : a.take())
+      if (f.type == KILO_HOST_MSG_FLASH_STATUS && f.payload[0] == KILO_FLASH_PHASE_DONE) done = true;
+  }
+  CHECK(done && std::memcmp(r.body.flash, da.data(), 3000) == 0);
+  r.run_ms(2);
+  CHECK(k.good().m.build == 0xA0000001 && k.fallback().m.build == 0xB0000002);
+  CHECK(r.store.files[kImageFile] == da);  // persisted: the boot flash check keeps A
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) {
     std::printf("usage: test_flash VECTORS.txt\n");
@@ -1244,5 +1495,8 @@ int main(int argc, char** argv) {
   test_card_flash_refused();
   test_card_flash_failed_not_retried();
   test_card_result_write_fails();
+  test_keeper();
+  test_keeper_power_cuts();
+  test_rollback_channel();
   return report("flash");
 }

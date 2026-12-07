@@ -68,6 +68,7 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_FLASH_BEGIN: return "FLASH_BEGIN";
     case KILO_HOST_MSG_FLASH_DATA: return "FLASH_DATA";
     case KILO_HOST_MSG_FLASH_COMMIT: return "FLASH_COMMIT";
+    case KILO_HOST_MSG_FLASH_ROLLBACK: return "FLASH_ROLLBACK";
     case KILO_HOST_MSG_UPDATE_BEGIN: return "UPDATE_BEGIN";
     case KILO_HOST_MSG_UPDATE_DATA: return "UPDATE_DATA";
     case KILO_HOST_MSG_UPDATE_COMMIT: return "UPDATE_COMMIT";
@@ -100,6 +101,7 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_SOUND_STATUS: return "SOUND_STATUS";
     case KILO_HOST_MSG_SOUND_INFO: return "SOUND_INFO";
     case KILO_HOST_MSG_FLASH_STATUS: return "FLASH_STATUS";
+    case KILO_HOST_MSG_FLASH_KEPT: return "FLASH_KEPT";
     case KILO_HOST_MSG_UPDATE_STATUS: return "UPDATE_STATUS";
     default: return "?";
     }

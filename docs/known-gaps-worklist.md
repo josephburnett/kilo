@@ -231,8 +231,6 @@ are not fed back yet.
     kernel that boots but does not work can only be replaced in a card
     reader. To close: a design for a fallback, or accept and remove this
     item.
-26. **`kilo flash --rollback`** (flash the last good board image kept on
-    the card) is offered by the command and not built.
 28. **No speaker.**
  Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.

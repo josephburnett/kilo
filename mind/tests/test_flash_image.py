@@ -144,8 +144,8 @@ def test_flash_sd(tmp_path, capsys):
 
 
 def test_flash_cli_refusals(capsys):
-    assert cli.main(["flash", "--rollback"]) == 1
-    assert "not yet" in capsys.readouterr().err
+    assert cli.main(["flash", "--rollback", "--image", "body.bin", "--host", "127.0.0.1:1"]) == 1
+    assert "--rollback: alone" in capsys.readouterr().err
     assert cli.main(["flash", "--sd", "/nonexistent", "--host", "127.0.0.1:1"]) == 1
     assert "not with --host" in capsys.readouterr().err
 
