@@ -58,7 +58,9 @@ Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, engine::Maker& maker
   stand_.name = "alive_stand";
   stand_.legacy = "";
   stand_.frames = stand_frames_;
-  for (int k = 0; k < pers_.n_alive_tricks; k++) has_stretch_ = has_stretch_ || str_eq(pers_.alive_tricks[k], "stretch");
+  // the personality's stretch made ahead (the maker, a slice a pass), from STAND and from SIT
+  for (int k = 0; k < pers_.n_alive_tricks; k++)
+    if (str_eq(pers_.alive_tricks[k], "stretch")) maker_.warm_stretch((planner::real)trick_speed());
 }
 
 Alive::Variant Alive::wanted() const {
@@ -200,40 +202,31 @@ bool Alive::request_trick(double now, const char** what) {
   return true;
 }
 
-// The engine's stretch as the personality asks for it, from STAND or SIT.
-engine::StretchGoal Alive::stretch_goal(bool standing) const {
-  double speed = d_clamp(pers_.alive_trick_speed > 0 ? pers_.alive_trick_speed : 1.0, 0.25, 3.98);
-  engine::StretchGoal sg;
-  sg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
-  sg.tempo = (planner::real)d_clamp(speed, (double)engine::kStretchTempoMin, (double)engine::kStretchTempoMax);
-  return sg;
+// The personality's pace for the tricks (alive.trick_speed).
+double Alive::trick_speed() const {
+  return d_clamp(pers_.alive_trick_speed > 0 ? pers_.alive_trick_speed : 1.0, 0.25, 3.98);
 }
 
 // Plays the trick asked for or due: its variant for the pose held. False: none played (or, making_k_ set,
-// its stretch is still being made).
+// it is still being made).
 bool Alive::play_trick(double now) {
   int k = pending_ ? pending_k_ : making_k_ >= 0 ? making_k_ : pick_trick(last_trick_);
   making_k_ = -1;
-  // one of the original's (engine/skill.h; the personality's sniff and check_around too): made when drawn
+  // every one the maker's (engine/maker.h), from the pose he holds and back to it, at the personality's pace
+  engine::MoveAsk a;
+  a.name = trick_name(k);
+  a.who = engine::Asker::Idle;
+  a.at = variant_ == Variant::Sit ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+  a.tempo = (planner::real)trick_speed();
+  // the original's (engine/skill.h; the personality's sniff and check_around too) and the stretch take
+  // passes to make: asked now, made a slice a loop pass; the trick stays due, and nothing else starts meanwhile
   const bool skill = k >= pers_.n_alive_tricks || (k >= 0 && engine::find_skill(trick_name(k)) >= 0);
-  const uint8_t at = variant_ == Variant::Sit ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;  // from the pose held, back to it
-  if (skill) {
-    engine::MoveAsk a;
-    a.name = trick_name(k);
-    a.who = engine::Asker::Idle;
-    a.at = at;
+  if (skill || (k >= 0 && str_eq(trick_name(k), "stretch"))) {
     ticket_ = maker_.ask(a);
     if (maker_.state(ticket_) == engine::PlanState::Planning) {
-      making_k_ = k;  // made a slice a loop pass (the maker), as the stretch
+      making_k_ = k;
       return false;
     }
-  }
-  if (k >= 0 && str_eq(trick_name(k), "stretch") &&
-      stretch_.ask(model_, stretch_goal(variant_ == Variant::Stand)) == engine::PlanState::Planning) {
-    // the engine's stretch is made a slice a loop pass (engine/work.h; poll() goes on with it); the trick
-    // stays due, and nothing else starts meanwhile
-    making_k_ = k;
-    return false;
   }
   bool asked = pending_;
   pending_ = false;
@@ -248,49 +241,23 @@ bool Alive::play_trick(double now) {
   if (k < 0) return false;
   const char* name = trick_name(k);
   bool standing = variant_ == Variant::Stand;
-  double speed = d_clamp(pers_.alive_trick_speed > 0 ? pers_.alive_trick_speed : 1.0, 0.25, 3.98);
-  uint8_t q6 = (uint8_t)d_clamp((double)d_iround(speed * tricks::kSpeedUnity), tricks::kSpeedMin, 255);
-  const char* why = "no such move in the engine";
-  const tricks::Trick* t = nullptr;
   bool mirror = false;
-  if (skill) {
-    // the original's, as the model made it (asked above): from the posture he holds and back, at its own pace
-    const engine::Made* made = maker_.ready(ticket_);
-    if (made != nullptr) t = made->trick;
-    else why = maker_.why(ticket_);
-    q6 = tricks::kSpeedUnity;
-  } else if (str_eq(pers_.alive_tricks[k], "wash_face")) {
-    // the face wash is the engine's (engine/paw.h): a front paw lifted on three feet, made from the body
-    // model at the personality's pace, the side and the strokes drawn; sitting, he stands up for it
-    // first and sits back down after
-    engine::PawGoal pg;
-    pg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
-    pg.tempo = (planner::real)d_clamp(speed, (double)engine::kPawTempoMin, (double)engine::kPawTempoMax);
-    pg.strokes = 2 + (int)(trick_rng_.random() * 3) % 3;
+  if (str_eq(name, "wash_face")) {
+    // the face wash (engine/paw.h): a front paw lifted on three feet, the side and the strokes drawn; sitting,
+    // he stands up for it first and sits back down after
+    a.count = 2 + (int)(trick_rng_.random() * 3) % 3;
     mirror = trick_rng_.random() < 0.5;
-    if (paw_.build(model_, pg)) t = &paw_.trick();
-    else why = paw_.why();
-    q6 = tricks::kSpeedUnity;  // the tempo is in its frames
-  } else if (str_eq(pers_.alive_tricks[k], "pee")) {
-    // the pee is the engine's (engine/pee.h): the weight onto three feet first, then a hind leg lifted,
-    // held, the tail twitching, back; from the pose he holds (sitting: up to standing and back), the
-    // leg and the twitches drawn, at the personality's pace
-    engine::PeeGoal eg;
-    eg.tempo = (planner::real)d_clamp(speed, (double)engine::kPeeTempoMin, (double)engine::kPeeTempoMax);
-    eg.twitches = 1 + (int)(trick_rng_.random() * 3) % 3;
-    eg.from = standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+  } else if (str_eq(name, "pee")) {
+    // the pee (engine/pee.h): the weight onto three feet first, then a hind leg lifted, held, the tail
+    // twitching, back; from the pose he holds (sitting: up to standing and back), the leg and the twitches drawn
+    a.count = 1 + (int)(trick_rng_.random() * 3) % 3;
     mirror = trick_rng_.random() < 0.5;
-    if (pee_.build(model_, eg)) t = &pee_.trick();
-    else why = pee_.why();
-    q6 = tricks::kSpeedUnity;
-  } else if (str_eq(pers_.alive_tricks[k], "stretch")) {
-    // the stretch is the engine's (engine/stretch.h): front down, rear up, held, the rear's shake, back,
-    // made from the body model at the personality's pace, from the pose he holds
-    // (made ahead by warm(), or above over the passes before: ready now)
-    if (stretch_.ask(model_, stretch_goal(standing)) == engine::PlanState::Ready) t = &stretch_.trick();
-    else why = stretch_.why();
-    q6 = tricks::kSpeedUnity;
   }
+  if (!skill && !str_eq(name, "stretch")) ticket_ = maker_.ask(a);  // made at once
+  const engine::Made* made = maker_.ready(ticket_);
+  const tricks::Trick* t = made != nullptr ? made->trick : nullptr;
+  const char* why = t != nullptr ? nullptr : maker_.why(ticket_);
+  const uint8_t q6 = tricks::kSpeedUnity;  // the engine's moves: the personality's pace is in their frames
   uint32_t play = t != nullptr ? player_.start(*t, mirror, q6, &why) : 0;
   maker_.release(ticket_);  // played or not: the maker holds nothing more for it
   ticket_ = 0;
@@ -823,9 +790,6 @@ bool Alive::play_move(const tricks::Trick& t, AliveMove m, double now, bool stan
 void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t where) {
   head_pan_ = head_pan;
   head_tilt_ = head_tilt;
-  // the engine's stretch: the one asked for made a slice a pass; else the personality's made ahead of time
-  if (stretch_.state() == engine::PlanState::Planning) stretch_.plan(model_, engine::slice_left());
-  else if (has_stretch_) stretch_.warm(model_, stretch_goal(true), engine::slice_left());
   if (mode != mode_) {  // another mode: what plays of ours stops, the layer starts again
     if (variant_ != Variant::None) leave();
     mode_ = mode;

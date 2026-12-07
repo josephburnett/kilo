@@ -237,11 +237,6 @@ are not fed back yet.
     answer "not yet", so a board parameter cannot be tuned over the network.
 28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
-29. **Three planners for one job.** The remote, the idle moves and the laptop's
-    play each hold their own skills planner, and the idle layer makes its
-    paw, pee and stretch moves by its own code. To close: one planner that
-    every asker shares, with a rule for whose move it holds while another
-    is landing.
 30. **The predictor refuses moves that hold.** Of the original's tricks the
     kernel's predictor says 11 tip; the dynamics in `mind/` say 5 do. It
     errs only on the safe side, but it is a second verdict on the same

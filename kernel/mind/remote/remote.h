@@ -99,7 +99,7 @@
 // - A1 rear up (Kind::Trick), only with the rear-up key switched on (keys.h
 //   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
 //   reaches perform()): not playing a trick, stop a walk, then make the
-//   rear-up from the model (engine/rear.h, a slice a loop pass:
+//   rear-up from the model (engine/rear.h, by the Mind's maker, engine/maker.h, a slice a loop pass:
 //   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
 //   up onto the hind feet and the tail, a hold at the top, and down to SIT.
 //   The key is done once its play starts. Any key that moves him (B6, A7,
@@ -121,7 +121,7 @@
 // - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
 //   firmware's tricks (engine/skill.h). As A1: not playing a
 //   trick, stop a walk, then make the trick from the model (Phase::PlanSkill,
-//   a slice a pass, at most kRearPlanUs) and play it: from its posture (STAND
+//   a slice a pass by the maker, at most kSkillPlanUs) and play it: from its posture (STAND
 //   or SIT, taken by the engine's posture move) through the original's poses
 //   and back. Refused (a log line, a REFUSED run) when the model predicts it
 //   puts him on his side or back, his nose, or over (only the laptop plays
