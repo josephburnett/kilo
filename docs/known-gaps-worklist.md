@@ -382,3 +382,11 @@ model yet, because the recordings are too few.
     entered sitting: it draws moves and tricks from sitting on the state
     estimate alone (its tricks are then made from sitting). To close:
     decide what the layer holds after a refused move, and test it.
+32. **A trick asked for with A5 can be skipped without a signal.** In the
+    random mode A5 asks the idle layer for one of its tricks, and the key
+    is answered when the trick is taken ("now", or after what plays). When
+    the trick is refused afterwards (the battery under the move's limit,
+    or the model says it tips), the layer logs it and draws the next one:
+    no refused signal reaches the person who pressed the key. To close: the
+    refusal of a trick a key asked for gives the key's refused signal
+    (orange for the battery), and a test holds it.
