@@ -628,21 +628,19 @@ void RemoteControl::play_rear() {
        jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear_.load_where(), planner::round_i(rear_.over_up_s() * 1000),
        planner::round_i(model_.hold_kgcm * 100) / 100, planner::round_i(model_.hold_kgcm * 100) % 100,
        (int)planner::round_i(rear_.over_down_s() * 1000));
-  // the stand on the hind feet and the tail (engine/rear.h): made, or why not; and the way down's topple
-  if (rear_.standing()) {
-    const engine::RearStand& st = rear_.stand();
-    logf(log_, LogLevel::Info,
-         "rear_up stand (the model): the paws %d mm higher than on the haunches, %d deg nose up; hind shoulders %d.%02d, "
-         "knees %d.%02d, tail %d.%02d kg cm (the tail tip carries %d g)",
-         (int)planner::round_i(st.paw_gain_mm), (int)planner::round_i(st.pitch), (int)planner::round_i(st.sh_kgcm * 100) / 100,
-         (int)planner::round_i(st.sh_kgcm * 100) % 100, (int)planner::round_i(st.kn_kgcm * 100) / 100,
-         (int)planner::round_i(st.kn_kgcm * 100) % 100, (int)planner::round_i(st.tail_kgcm * 100) / 100,
-         (int)planner::round_i(st.tail_kgcm * 100) % 100, (int)planner::round_i(st.tail_g));
-  } else {
-    logf(log_, LogLevel::Info, "rear_up stand not made: %s; the top is on the haunches", rear_.why_no_stand());
-  }
-  logf(log_, LogLevel::Info, "rear_up way down (the model): the largest topple %d mm, in %s",
-       (int)planner::round_i(rear_.down_drop()), rear_.down_drop_where());
+  // the stand on the hind feet and the tail (engine/rear.h), and how near an edge or a fall the model has him
+  const engine::RearStand& st = rear_.stand();
+  logf(log_, LogLevel::Info,
+       "rear_up stand (the model): %d deg nose up, the paws %d mm up (%d stretched), hind shoulders %d.%02d, knees "
+       "%d.%02d kg cm, the tail tip carries %d g",
+       (int)planner::round_i(st.pitch), (int)planner::round_i(st.paw_mm), (int)planner::round_i(st.reach_mm),
+       (int)planner::round_i(st.sh_kgcm * 100) / 100, (int)planner::round_i(st.sh_kgcm * 100) % 100,
+       (int)planner::round_i(st.kn_kgcm * 100) / 100, (int)planner::round_i(st.kn_kgcm * 100) % 100,
+       (int)planner::round_i(st.tail_g));
+  logf(log_, LogLevel::Info,
+       "rear_up margins (the model): nearest an edge %d mm (in %s), the largest topple %d mm (in %s), on a stop %d mm",
+       (int)planner::round_i(rear_.edge()), rear_.edge_where(), (int)planner::round_i(rear_.drop()), rear_.drop_where(),
+       (int)planner::round_i(rear_.stop_drop()));
 }
 
 void RemoteControl::start_trick() {

@@ -318,7 +318,7 @@ def main() -> None:
           f"{lo['over_s']:.2f} s past {m.hold_kgcm}")
     t, info = E.rear()
     if t is not None:
-        print(f"the rear-up now: at most {info['load_peak']:.2f} kg cm (in {info['top']['at']}), "
+        print(f"the rear-up now: at most {info['load_peak']:.2f} kg cm (in {info['top']['load_at']}), "
               f"{info['over_up']:.2f} s past {m.hold_kgcm} up and {info['over_down']:.2f} down")
     b = {}
     for name, params in (("the model before boot 25 (rear corners 24 mm lower)", OLD_HAUNCH), ("the body model", {}),

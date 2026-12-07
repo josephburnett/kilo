@@ -8,7 +8,7 @@
 //   engine-judge --trick stretch [--from stand|sit] [--tempo T] [--depth D]
 //   engine-judge --trick pop [--left 0|1] [--windup W] [--pan-sign S] [--set czpN=V] [--pitch P --roll R]
 //   engine-judge --trick pee [--tempo T] [--twitches N] [--from stand|sit] [--mirror 0|1] [--set KEY=V]...
-//   engine-judge --trick rear [--tempo T] [--pitch-max P] [--look 0|1] [--paw 0|1] [--set com_dx=V]...
+//   engine-judge --trick rear [--tempo T] [--pitch-max P] [--paw 0|1] [--set com_dx=V]...
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
 //   engine-judge --posture FROM TO [--tempo T]
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
@@ -22,10 +22,12 @@
 // --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", the frames (over his right
 // side: the player mirrors them for the left; each angle what the servo that plays it reaches), then
 // "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
-// --trick rear prints "trick rear_up top F" and the top (engine/rear.h RearTop: TELEMETRY nose up, margin,
-// the hind servos' loads, the paws' clearance), tall's nose up, the most any leg servo carries along the
-// move (kg cm, its joint, where) and the seconds past [model.servo] hold_kgcm up and down, the least margin
-// along the move and on a stop's way down and where; "watch ..." (the path watch: band, from frame, pitch
+// --trick rear prints "trick rear_up top F" and the stand (engine/rear.h RearStand: TELEMETRY nose up, margin,
+// the hind servos' and the tail servo's loads, what the tail tip carries, the paws' heights folded and
+// stretched, the muzzle's, the hips', the stand's, the gather's and the settle's), the most any leg servo
+// carries along the move (kg cm, its joint, where), the seconds past [model.servo] hold_kgcm up and down,
+// the least share margin along the move (Along::share_margin), the largest topple, the least margin and
+// largest topple on a stop's way down, the crouch; "watch ..." (the path watch: band, from frame, pitch
 // and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P land L load
 // K" (TELEMETRY nose up at its end, its landing frame, the most a leg servo carries in its move). --tripod
 // prints the hind feet and tail tripod's statics of those joint angles (the design of 2026-12-01). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r).
@@ -321,7 +323,6 @@ int rear(int argc, char** argv) {
   for (int i = 1; i + 1 < argc; i++) {
     if (!strcmp(argv[i], "--tempo")) g.tempo = (real)atof(argv[i + 1]);
     else if (!strcmp(argv[i], "--pitch-max")) g.pitch_max = (real)atof(argv[i + 1]);
-    else if (!strcmp(argv[i], "--look")) g.look = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--paw")) g.paw = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
   }
@@ -339,20 +340,21 @@ int rear(int argc, char** argv) {
     return 1;
   }
   const tricks::Trick& t = r.trick();
-  const RearTop& top = r.top();
-  printf("trick rear_up top %d pitch %.2f top_margin %.2f sh %.3f kn %.3f paw %.1f tall %.2f", r.top_frame(),
-         (double)top.pitch, (double)top.margin, (double)top.sh_kgcm, (double)top.kn_kgcm, (double)top.paw_mm,
-         (double)r.tall_pitch());
-  printf(" load_peak %.3f joint %d at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
+  const RearStand& st = r.stand();
+  printf("trick rear_up top %d pitch %.2f top_margin %.2f sh %.3f kn %.3f tail_kgcm %.4f tail_g %.1f paw %.1f reach %.1f "
+         "nose %.1f hip %.1f stand_sh %.0f stand_kn %.0f gather_sh %.0f gather_kn %.0f gather_pitch %.2f gather_margin %.2f "
+         "gather_kgcm %.3f settle_pitch %.2f", r.top_frame(), (double)st.pitch, (double)st.margin, (double)st.sh_kgcm,
+         (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g, (double)st.paw_mm, (double)st.reach_mm,
+         (double)st.nose_mm, (double)st.hip_mm, (double)st.sh, (double)st.kn, (double)st.gather_sh, (double)st.gather_kn,
+         (double)st.gather_pitch, (double)st.gather_margin, (double)st.gather_kgcm, (double)st.settle_pitch);
+  printf(" load_peak %.3f joint %d load_at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
          r.load_joint(), r.load_where(), (double)r.over_up_s(), (double)r.over_down_s(), (double)m.hold_kgcm,
          (double)m.hold_over_s);
-  printf(" margin %.2f at %s stop_margin %.2f at %s stop_drop %.1f at %s pawed %d up_drop %.1f drop_in %s tail_clear %.1f",
-         (double)r.margin(), r.margin_where(), (double)r.stop_margin(), r.stop_where(), (double)r.stop_drop(),
-         r.drop_where(), r.pawed() ? 1 : 0, (double)r.up_drop(), r.up_drop_where(), (double)r.tail_clear());
-  printf(" crouch_pitch %.2f crouch_shank %.1f crouch_sh %.3f crouch_kn %.3f tall_shank %.1f tall_sh %.3f tall_kn %.3f"
-         " rate_plan %.1f\n",
-         (double)r.crouch_pitch(), (double)r.crouch_shank_mm(), (double)r.crouch_sh_kgcm(), (double)r.crouch_kn_kgcm(),
-         (double)r.tall_shank_mm(), (double)r.tall_sh_kgcm(), (double)r.tall_kn_kgcm(), (double)r.rate_plan());
+  printf(" edge %.2f edge_at %s drop %.1f drop_at %s stop_margin %.2f stop_drop %.1f stop_at %s pawed %d down %d", (double)r.edge(),
+         r.edge_where(), (double)r.drop(), r.drop_where(), (double)r.stop_margin(), (double)r.stop_drop(), r.stop_where(),
+         r.pawed() ? 1 : 0, r.down_frame());
+  printf(" crouch_pitch %.2f crouch_shank %.1f crouch_sh %.3f crouch_kn %.3f rate_plan %.1f\n", (double)r.crouch_pitch(),
+         (double)r.crouch_shank_mm(), (double)r.crouch_sh_kgcm(), (double)r.crouch_kn_kgcm(), (double)r.rate_plan());
   printf("work rest_steps %u\n", (unsigned)steps);
   printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
          (int)t.track_band_a16, (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16,
@@ -450,6 +452,15 @@ int predict(int argc, char** argv) {
     if (!have_from) have_from = posture_joints(t->end_posture, &from);  // its own posture
   }
   print_prediction(*t, have_from ? &from : nullptr, m, mirror);
+  // the trick itself, for the trick dynamics: "loop START END REPEATS end POSTURE" and "kf DUR HOLD FLAGS A0..A10"
+  printf("loop %u %u %u end %u\n", (unsigned)t->loop_start, (unsigned)t->loop_end, (unsigned)t->repeats,
+         (unsigned)t->end_posture);
+  for (int i = 0; i < t->n_frames; i++) {
+    const tricks::Keyframe& f = t->frames[i];
+    printf("kf %u %u %u", (unsigned)f.dur, (unsigned)f.hold, (unsigned)f.flags);
+    for (int k = 0; k < kJoints; k++) printf(" %d", (int)f.ang[k]);
+    printf("\n");
+  }
   return 0;
 }
 
@@ -461,10 +472,11 @@ void print_prediction(const tricks::Trick& t, const Joints* from, const planner:
     return;
   }
   const Prediction& r = p.result();
-  printf("predict %s n %d tips %d margin %.2f at %d spread %.2f at %d steps %u load %.3f joint %d at %d over_s %.2f why %s\n",
+  printf("predict %s n %d tips %d margin %.2f at %d spread %.2f at %d steps %u load %.3f joint %d at %d over_s %.2f "
+         "edge %.2f at %d why %s\n",
          t.name, r.n, r.tips ? 1 : 0, (double)r.margin, r.margin_frame, (double)r.spread, r.spread_frame,
          (unsigned)(work().rest_steps - before), (double)r.load_kgcm, r.load_joint, r.load_frame, (double)r.over_s,
-         r.why != nullptr ? r.why : "-");
+         (double)r.edge, r.edge_frame, r.why != nullptr ? r.why : "-");
   for (int f = 0; f < r.n; f++)
     printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d knot %.4f %.2f %.2f\n", f, r.pitch[f] / 16.0,
            r.roll[f] / 16.0, r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0, r.knot_u[f] / 255.0, r.knot_pitch[f] / 16.0,

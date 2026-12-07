@@ -35,7 +35,16 @@
 //   but his feet, knees, haunches, belly and tail touches, a topple drops a point more than kTipDropMm,
 //   or a corner's attitude leaves the nominal by more than kTipDeg (within what the model does not know,
 //   he goes over: the boot-21 pee, at the lift, with the centre of mass 3 mm to the right: roll -24, nose
-//   up 16..24 while the nominal says +1..+7; the recording: -23 and 23).
+//   up 16..24 while the nominal says +1..+7; the recording: -23 and 23);
+//   the edge: how near the nominal takes him, while it holds him, to the edge of what carries him
+//   (Along::share_margin: the points within a few mm of the floor counted as carrying, as the load does),
+//   reported, not a verdict. The corners do not see it: a corner past the edge topples onto the next point
+//   down by the rigid finder (a haunch, a knee), a small turn, while on the trick dynamics (the servos' lag,
+//   the legs' give, his momentum) he may go on over: the stand's first gather (2026-12-06, the tail swinging
+//   in under him on the hind feet), 1.2 mm on the nominal, the corners within 8 deg of it, rolled him over
+//   his left hind foot onto his back in every band of the trick dynamics. As a verdict it would also refuse
+//   dig (1.2 mm), kick (2.2) and sniff (0.0 standing), which hold in every band of the dynamics; so the
+//   planners that make moves (engine/rear.h) keep kEdgeMm, and the tricks the owner chose are told by it.
 #ifndef KILO_MIND_ENGINE_PREDICT_H
 #define KILO_MIND_ENGINE_PREDICT_H
 #include <stdint.h>
@@ -50,6 +59,7 @@ constexpr real kComUncertainMm = 3;  // the centre of mass's uncertainty each wa
 constexpr int kCorners = 4;          // left, right, forward, back
 constexpr real kTipDeg = 10;         // a corner this far off the nominal: he goes over
 constexpr real kTipDropMm = 6;       // a topple this far at once is not a rock onto another foot (alive_set)
+constexpr real kEdgeMm = kComUncertainMm;  // the centre of mass at least this inside what carries him (above)
 constexpr real kWatchBandDeg = 8;    // the watch's band about the prediction (trickrec's tip-over threshold)
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
 constexpr real kKnotDeg = 1;         // a move's path this far off the straight line between its ends: a knot
@@ -71,6 +81,8 @@ struct Prediction {
   const char* why = nullptr;                     // tips: why, in words
   real margin = 0;                               // the nominal's least margin along the whole trick, mm
   int margin_frame = 0;
+  real edge = 0;                                 // the nominal's least Along::share_margin, mm (kEdgeMm)
+  int edge_frame = 0;
   real spread = 0;                               // the corners' largest departure from the nominal, deg
   int spread_frame = 0;
   real load_kgcm = 0;                            // the most any leg servo carries along it (nominal), kg cm

@@ -23,7 +23,6 @@ namespace {
 
 const int8_t kLimits[16][2] = KILO_JOINT_LIMITS_INIT;
 constexpr real kTouchMm = (real)0.5;  // stance.TOUCH_MM: a point this close to the floor touches it
-constexpr real kShareMm = 3;  // leg_load: a point this near the floor shares the weight
 constexpr int kMaxTopples = 40;
 
 const char* const kNames[kPoints] = {
@@ -578,6 +577,7 @@ void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& 
   for (int k = 0; k < kJoints; k++) j.a[k] = a.a[k] + (b.a[k] - a.a[k]) * f;
   *cur = rest(m, s, j, cur);
   along->add(*cur);
+  if (cur->topples == 0) along->share_margin = m_min(along->share_margin, support_margin(m, s, j, *cur));
   along->add_load(worst_load(m, s, j, *cur), m.hold_kgcm);
 }
 

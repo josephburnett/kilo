@@ -692,77 +692,76 @@ void test_the_servo_loads() {
   }
 }
 
-// The rear-up (engine/rear.h) from the model: the crouch with the hind feet under the knees (the owner after
-// boot 25), tall sat back on the rear with the front feet still carrying a share, then up onto the haunches
-// and hind feet in one quick move; the top the highest rest there that the servos hold; made a slice at a
-// time, the same at every slice size; quicker at a higher tempo.
+// The rear-up (engine/rear.h) from the model (2026-12-06): the crouch with the hind feet under the knees (the
+// owner after boot 25), the tail put down centred under him with the four feet still carrying, the quick
+// gather over the hind feet and the tail tip, the stand on them alone (held), the stretch and the bats, and
+// down the way it went up, ending standing; never nearer than kEdgeMm to the edge of what carries him, no
+// topple over kDropMaxMm, the servos past what they hold at most hold_over_s in all; made a slice at a time,
+// the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
-  // the top on the haunches, the trick as it is when the model's servos refuse the stand: servos that give
-  // way after 0.3 s past what they hold (Kilo's model: 1.0 s, the stand below)
-  planner::BodyModel m;
-  m.hold_over_s = (real)0.3;
+  const planner::BodyModel m;
   static Rear whole, sliced, quick;
   CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
   const tricks::Trick& t = whole.trick();
-  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_SIT && t.track_a16 != nullptr &&
+  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.track_a16 != nullptr &&
         t.land_to != nullptr && t.frame_names != nullptr);
-  const RearTop& top = whole.top();
-  // the model's top (2026-12-02): about 48 deg nose up on the haunches, hind feet and tail, the paws well
-  // clear, every servo under what it holds
-  CHECKF(top.pitch > 40 && top.pitch <= kRearPitchCap, "top %.1f", (double)top.pitch);
-  const uint32_t hind = (1u << (kFootLF + planner::RB)) | (1u << (kFootLF + planner::LB));
-  const uint32_t hips = (1u << (kHipLF + planner::RB)) | (1u << (kHipLF + planner::LB));  // the hind servos' housings
-  CHECKF((top.contacts & hind) == hind && (top.contacts & (kHaunches | hips)) != 0 &&
-             (top.contacts & ~(hind | kHaunches | hips | kTail)) == 0,
-         "%x", (unsigned)top.contacts);
-  // the crouch: the hind feet under the knees (boot 25's were 50 mm behind them), on all four feet, below
-  // "tall"; "tall": the feet ahead of the knees, the front feet still carrying, sat back on the rear
+  const RearStand& st = whole.stand();
+  // the stand: about 57 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
+  // under what it holds there (the hip more than the knee), the tail servo next to nothing
+  CHECKF(st.pitch > 50 && st.pitch <= kRearStandPitchMax && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
+         (double)st.margin);
+  CHECKF(st.paw_mm > 200 && st.reach_mm > st.paw_mm, "%.0f %.0f", (double)st.paw_mm, (double)st.reach_mm);
+  CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,
+         "%.2f %.2f %.4f %.0f g", (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g);
+  // the crouch: the hind feet under the knees (boot 25's were 50 mm behind them), on all four feet
   CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kRearShankMm, "%.1f", (double)whole.crouch_shank_mm());
-  CHECKF(whole.crouch_pitch() > 5 && whole.crouch_pitch() < whole.tall_pitch() - 10, "%.1f %.1f",
-         (double)whole.crouch_pitch(), (double)whole.tall_pitch());
-  CHECKF(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm && whole.tall_shank_mm() > 0,
-         "%.2f %.2f %.1f", (double)whole.crouch_sh_kgcm(), (double)whole.crouch_kn_kgcm(), (double)whole.tall_shank_mm());
-  CHECK(top.margin >= kRearSideMm && top.paw_mm >= 100 && top.sh_kgcm <= m.hold_kgcm && top.kn_kgcm <= m.hold_kgcm);
-  // the servos along the whole move: under kRearPeakFrac x hold, past hold only briefly, up and down
-  CHECKF(whole.load_peak() > m.hold_kgcm && whole.load_peak() <= m.hold_kgcm * kRearPeakFrac, "%.3f",
-         (double)whole.load_peak());
+  CHECK(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm);
+  // the gather within 5 deg of the settle (the front feet stay down), kRearSideMm inside the hind feet and the tail tip once the paws lift
+  CHECKF(std::fabs((double)(st.gather_pitch - st.settle_pitch)) < 5 && st.gather_margin >= kRearSideMm, "%.1f %.1f",
+         (double)st.gather_pitch, (double)st.settle_pitch);
+  // along the whole move and every stop's way down: the one rule, no fall, the servos' time
+  CHECKF(whole.edge() >= kEdgeMm && whole.drop() <= kDropMaxMm && whole.stop_drop() <= kDropMaxMm, "%.1f %.1f %.1f",
+         (double)whole.edge(), (double)whole.drop(), (double)whole.stop_drop());
+  CHECKF(whole.load_peak() > m.hold_kgcm && whole.over_s() > 0 && whole.over_s() <= m.hold_over_s, "%.3f %.3f",
+         (double)whole.load_peak(), (double)whole.over_s());
   CHECK(whole.load_joint() == shoulder(planner::RB));
-  CHECKF(whole.over_up_s() > 0 && whole.over_up_s() <= m.hold_over_s && whole.over_down_s() >= 0 &&
-             whole.over_down_s() <= m.hold_over_s,
-         "%.3f %.3f", (double)whole.over_up_s(), (double)whole.over_down_s());
-  CHECK(whole.stop_margin() >= 0);
-  // since boot 22 (it rolled right as he rocked back onto his rear, the tail tip propping one side): the tail
-  // far aside from the crouch on, its tip off the floor along every move and stop; the one topple on the way up
-  // is the rock back onto the haunches in "tall"; every eased move inside the body's slew at its fastest
-  CHECKF(whole.tail_clear() >= kRearTailClearMm, "%.1f", (double)whole.tail_clear());
-  CHECKF(std::strcmp(whole.up_drop_where(), "tall") == 0 && whole.up_drop() > 4 && whole.up_drop() <= kRearRockMm,
-         "%s %.1f", whole.up_drop_where(), (double)whole.up_drop());
-  for (int f = 1; f < whole.trick().n_frames; f++) {
-    const tricks::Keyframe& a = whole.trick().frames[f - 1];
-    const tricks::Keyframe& b = whole.trick().frames[f];
-    CHECK(b.ang[2] == (int8_t)kRearTail);
+  // the tail centred in every frame; every eased move inside the body's slew at its fastest
+  for (int f = 0; f < t.n_frames; f++) CHECK(t.frames[f].ang[2] == (int8_t)kRearTail);
+  for (int f = 1; f < t.n_frames; f++) {
+    const tricks::Keyframe& a = t.frames[f - 1];
+    const tricks::Keyframe& b = t.frames[f];
     int big = 0;
     for (int k = 0; k < kJoints; k++) big = std::max(big, std::abs((int)b.ang[k] - (int)a.ang[k]));
     CHECKF(planner::kPi / 2 * (real)big / (real)b.dur <= m.slew_deg_per_tick + (real)0.01, "frame %d: %d deg in %d", f,
            big, (int)b.dur);
   }
-  CHECKF(top.pitch <= kRearTopDeg, "%.1f", (double)top.pitch);
-  // the frames: look, crouch, tall, up (held), ..., down, sit
-  const char* const first[] = {"look", "crouch", "tall", "up"};
-  for (int i = 0; i < 4; i++) CHECKF(std::strcmp(t.frame_names[i], first[i]) == 0, "frame %d", i);
-  CHECK(whole.top_frame() == 3 && t.frames[3].hold > 0);
-  CHECK(std::strcmp(t.frame_names[t.n_frames - 1], "sit") == 0 && std::strcmp(t.frame_names[t.n_frames - 2], "down") == 0);
-  CHECKF(t.track_a16[2] > t.track_a16[1] && t.track_a16[3] > t.track_a16[2], "the nose rises to the top");
-  // the frames before the top stop straight to SIT; from the top on, the way down
-  for (int i = 0; i < 3; i++) CHECK(t.land_to[i] == tricks::kNoLanding);
-  for (int i = 3; i < t.n_frames - 2; i++) CHECK(t.land_to[i] == t.n_frames - 2);
-  for (int i = t.n_frames - 2; i < t.n_frames; i++) CHECK(t.land_to[i] == i);
+  // the frames: look, crouch, settle, gather, rear (held), stretch, bats ..., lower, resettle, recrouch, stand
+  const char* const first[] = {"look", "crouch", "settle", "gather", "rear", "stretch"};
+  for (int i = 0; i < 6; i++) CHECKF(std::strcmp(t.frame_names[i], first[i]) == 0, "frame %d", i);
+  CHECK(whole.top_frame() == 4 && t.frames[4].hold > 0 && whole.pawed());
+  const int dn = whole.down_frame();
+  CHECK(std::strcmp(t.frame_names[dn], "lower") == 0 && dn == t.n_frames - 4);
+  CHECK(std::strcmp(t.frame_names[t.n_frames - 1], "stand") == 0);
+  CHECKF(t.track_a16[4] > t.track_a16[3] + 30 * 16, "the nose rises to the stand");
+  // before the settle a stop is the straight line to STAND; the settle goes back to the crouch; from the
+  // gather on, the way down
+  for (int i = 0; i < 2; i++) CHECK(t.land_to[i] == tricks::kNoLanding);
+  CHECK(t.land_to[2] == t.n_frames - 2);
+  for (int i = 3; i < dn; i++) CHECK(t.land_to[i] == dn);
+  for (int i = dn; i < t.n_frames; i++) CHECK(t.land_to[i] == i);
   CHECK(t.pitch_max_a16 > t.track_a16[whole.top_frame()] && t.rate_max_a16 > 0 && t.roll_max_a16 > 0);
-  // the rate guard: kRearRateMaxDps past the fastest rise the path plans ("up"); the roll guard as it was
   CHECKF(whole.rate_plan() > 20 && t.rate_max_a16 == (int16_t)std::lround(((double)kRearRateMaxDps + whole.rate_plan()) * 16),
          "%.1f %d", (double)whole.rate_plan(), (int)t.rate_max_a16);
   CHECK(t.roll_max_a16 == (int16_t)std::lround((double)kRearRollMaxDeg * 16));
-  CHECK(t.watch_from == 3 && t.watch_until == t.n_frames - 1 && t.tail_trim == 0);
+  CHECK(t.watch_from == 1 && t.watch_until == t.n_frames - 1 && t.tail_trim == 0);
+  // the one predictor (with the centre of mass's corners) agrees: he does not tip; the same time past hold
+  {
+    static Predictor p;
+    CHECK(p.build(m, t, false, nullptr));
+    CHECKF(!p.result().tips, "%s", p.result().why ? p.result().why : "");
+    CHECKF(std::fabs((double)(p.result().over_s - whole.over_s())) < 0.02, "%.3f %.3f",
+           (double)p.result().over_s, (double)whole.over_s());
+  }
   // a slice at a time: no call past its budget (and the rest() under way), the same trick
   CHECK(sliced.ask(m, RearGoal()) == PlanState::Planning);
   int passes = 0;
@@ -780,75 +779,37 @@ void test_the_rear_up() {
   uint32_t a = 0, b = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &a);
   tricks::total_ticks(quick.trick(), tricks::kSpeedUnity, &b);
-  CHECKF(b < a && quick.top().pitch == top.pitch, "%u vs %u", b, a);
-  // servos that hold less: a lower top, or none (the checks decide it)
-  planner::BodyModel weak = m;
-  weak.hold_kgcm = (real)0.8;
-  static Rear lower;
-  bool made = lower.build(weak, RearGoal());
-  CHECK(!made || lower.top().pitch > top.pitch);  // the top must be higher to load the hind servos less
-  // there every way onto the stand keeps a hind servo past what it holds too long (the gather's lean onto the
-  // tripod and the rise out of it, after tall's): the top stays on the haunches, and says why
-  CHECKF(!whole.standing() && std::strstr(whole.why_no_stand(), "past what it holds") != nullptr &&
-             std::strstr(whole.why_no_stand(), "(300 allowed") != nullptr,
-         "%s", whole.why_no_stand());
-  CHECKF(whole.down_drop() > 40 && std::strcmp(whole.down_drop_where(), "sit") == 0, "%.1f %s",
-         (double)whole.down_drop(), whole.down_drop_where());
-  // Kilo's model (2026-12-06, the rule every move has: past hold_kgcm for at most hold_over_s): the stand on
-  // the hind feet and the tail, the highest the model allows, the hip and the knee sharing the load, the
-  // tail centred under him and carrying a share through its servo's shaft
+  CHECKF(b < a && quick.stand().pitch == st.pitch, "%u vs %u", b, a);
+  // servos that give way sooner (0.2 s past what they hold): no way onto the stand keeps to it: refused, why said
   {
-    const planner::BodyModel longer;
-    static Rear tall;
-    CHECKF(tall.build(longer, RearGoal()), "%s", tall.why() ? tall.why() : "");
-    CHECKF(tall.standing(), "%s", tall.why_no_stand());
-    CHECKF(tall.over_up_s() > (real)0.3 && tall.over_up_s() <= longer.hold_over_s &&
-               tall.over_down_s() <= longer.hold_over_s,
-           "%.3f %.3f", (double)tall.over_up_s(), (double)tall.over_down_s());
-    CHECKF(tall.down_drop() > 40, "the way down still drops him: %.1f", (double)tall.down_drop());
-    const RearStand& st = tall.stand();
-    const tricks::Trick& tt = tall.trick();
-    CHECKF(st.paw_gain_mm > 50 && st.pitch <= kRearStandPitchMax && st.margin >= kRearSideMm, "+%.0f mm at %.1f",
-           (double)st.paw_gain_mm, (double)st.pitch);
-    CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.05 && st.tail_g > 20,
-           "%.2f %.2f %.3f %.0f g", (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g);
-    CHECKF(st.gather_peak <= m.hold_kgcm * kRearPeakFrac && tall.load_peak() <= m.hold_kgcm * kRearPeakFrac, "%.2f",
-           (double)st.gather_peak);
-    CHECK(std::strcmp(tt.frame_names[tall.top_frame()], "rise") == 0 &&
-          std::strcmp(tt.frame_names[tall.haunch_frame()], "tail_in") == 0);
-    CHECK(tt.frames[tall.top_frame()].ang[2] == (int8_t)kRearPropTail && tt.frames[tall.top_frame()].hold > 0);
-    CHECKF(tt.track_a16[tall.top_frame()] > tt.track_a16[tall.haunch_frame()], "the stand is higher");
-    // the way down from the stand: back through the gather and the haunches; every frame from the gather on
-    // lands there; the frames before the stand and after it inside the body's slew
-    int lower = -1;
-    for (int f = 0; f < tt.n_frames; f++)
-      if (std::strcmp(tt.frame_names[f], "lower") == 0) lower = f;
-    CHECK(lower > tall.top_frame());
-    for (int f = tall.haunch_frame() + 1; f < lower; f++) CHECK(tt.land_to[f] == lower);
-    for (int f = 1; f < tt.n_frames; f++) {
-      int big = 0;
-      for (int k = 0; k < kJoints; k++) big = std::max(big, std::abs((int)tt.frames[f].ang[k] - (int)tt.frames[f - 1].ang[k]));
-      CHECKF(planner::kPi / 2 * (real)big / (real)tt.frames[f].dur <= m.slew_deg_per_tick + (real)0.01, "frame %d", f);
-    }
-    std::printf("engine: rear-up stand: the paws +%.0f mm at %.1f deg; hind "
-                "shoulders %.2f, knees %.2f, tail %.3f kg cm (%.0f g on the tip); the gather %.2f at %.1f deg (legs %.0f/%.0f, the "
-                "tail in to %.0f first); the stand's legs %.0f/%.0f, hips %.0f mm up; over %.0f ms up, %.0f down; peak %.2f; the way down drops %.0f mm in %s\n",
-                (double)st.paw_gain_mm, (double)st.pitch, (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm,
-                (double)st.tail_g, (double)st.gather_peak, (double)st.gather_pitch, (double)st.gather_sh, (double)st.gather_kn,
-                (double)st.tail_in, (double)st.sh, (double)st.kn, (double)st.hip_mm, (double)tall.over_up_s() * 1000,
-                (double)tall.over_down_s() * 1000, (double)tall.load_peak(), (double)tall.down_drop(), tall.down_drop_where());
-    uint32_t at = 0;  // each frame: its end (the move and the hold, at 1x), the nose up and the most load
-    for (int f = 0; f < tt.n_frames; f++) {
-      at += tt.frames[f].dur + tt.frames[f].hold;
-      std::printf("engine: rear-up frame %2d %-9s ends %5.2f s, nose up %+5.1f, most load %.2f\n", f, tt.frame_names[f],
-                  (double)at * KILO_TICK_MS / 1000, (double)tt.track_a16[f] / 16, (double)tall.frame_load(f));
-    }
+    planner::BodyModel brief = m;
+    brief.hold_over_s = (real)0.2;
+    static Rear r;
+    CHECK(!r.build(brief, RearGoal()) && r.why() != nullptr && std::strstr(r.why(), "longer than it holds") != nullptr);
   }
-  // asked lower than where the servos hold him: refused (lower on the haunches they carry more)
-  static Rear capped;
-  RearGoal g;
-  g.pitch_max = 42;
-  CHECK(!capped.build(m, g) && capped.why() != nullptr);
+  // asked lower than any stand the servos hold: refused
+  {
+    static Rear capped;
+    RearGoal g;
+    g.pitch_max = kRearMinTop;
+    CHECK(!capped.build(m, g) && capped.why() != nullptr);
+  }
+  std::printf("engine: rear-up stand: %.1f deg nose up, the paws %.0f mm up (%.0f stretched), the muzzle %.0f, the hips "
+              "%.0f; hind shoulders %.2f, knees %.2f, tail %.4f kg cm (%.0f g on the tip); legs %.0f/%.0f; the gather "
+              "%.0f/%.0f at %.1f deg, %.1f mm inside, %.2f kg cm; edge %.1f mm in %s; drop %.1f mm in %s; stop drop %.1f; "
+              "over %.0f ms up, %.0f down; peak %.2f in %s\n",
+              (double)st.pitch, (double)st.paw_mm, (double)st.reach_mm, (double)st.nose_mm, (double)st.hip_mm,
+              (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g, (double)st.sh,
+              (double)st.kn, (double)st.gather_sh, (double)st.gather_kn, (double)st.gather_pitch,
+              (double)st.gather_margin, (double)st.gather_kgcm, (double)whole.edge(), whole.edge_where(),
+              (double)whole.drop(), whole.drop_where(), (double)whole.stop_drop(), (double)whole.over_up_s() * 1000,
+              (double)whole.over_down_s() * 1000, (double)whole.load_peak(), whole.load_where());
+  uint32_t at = 0;  // each frame: its end (the move and the hold, at 1x), the nose up and the most load
+  for (int f = 0; f < t.n_frames; f++) {
+    at += t.frames[f].dur + t.frames[f].hold;
+    std::printf("engine: rear-up frame %2d %-9s ends %5.2f s, nose up %+5.1f, most load %.2f\n", f, t.frame_names[f],
+                (double)at * KILO_TICK_MS / 1000, (double)t.track_a16[f] / 16, (double)whole.frame_load(f));
+  }
 }
 
 // The remote's five levels of the walk and the crawl, each way (remote/remote.h, 2026-12-02): every

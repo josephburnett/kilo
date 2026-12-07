@@ -222,9 +222,9 @@ Past it, a warning. Past it for longer than `hold_over_s` (1.0 s, fitted
 to the rear-ups of boots 20 and 21: a servo gives way after that), the
 move is refused. Every move played on the floor in boots 19 to 22 is far
 under it (postures 0.26 to 0.44, stretch 0.53, pee 0.54, paw wash 0.44,
-the original's dig and butt-up 0.50 and 0.40); the rear-up peaks at 1.06
-for 0.45 s and is checked by its own tighter limits instead
-(`engine/rear.h`). The original's tricks (`engine/skill.h`) are not
+the original's dig and butt-up 0.50 and 0.40); the rear-up peaks at 1.25
+for 0.54 s in all and keeps to the same rule when it is made, with the
+OVERLOAD warning if it ever predicts more (`engine/rear.h`). The original's tricks (`engine/skill.h`) are not
 refused by it either since 2026-12-04 (the owner wants their data): past
 it they play with a warning, `trick boxing: OVERLOAD: the model says a
 servo gives way: ... playing it anyway, for the data`, counted in the
@@ -583,15 +583,17 @@ it, the walks on the virtual body).
   [--from P]` prints it for any pose; `python -m kilo.measure.hold` scores the
   model with it against the recordings.
 - **The rear-up** (`kernel/mind/engine/rear.h`, A1 with `KILO_REAR_UP=1`;
-  docs/rear-up-trick.md): one continuous move, no stages. From standing he
-  crouches, pushes his chest up with straight front legs onto his haunches
-  ("tall", 30 degrees nose up), then in one quick move folds the paws up and
-  sits up on his haunches, hind feet and tail (48 degrees by the model); holds,
-  looks round, bats the air once; comes down through "tall" to SIT. The top is
-  the highest rest there where every servo holds at most `hold_kgcm`; along the
-  whole move no servo past 1.35 x `hold_kgcm` and past `hold_kgcm` for at most
-  0.3 s up and 0.3 s down. Made from the model each time, a slice per loop
-  pass. It logs the predicted most per joint when it starts.
+  docs/rear-up-trick.md, 2026-12-06): one continuous move, no stages, the
+  tail straight back (servo 0) throughout. From standing he crouches, pushes
+  his chest up until the tail tip is on the floor under him (all four feet
+  still carrying), quickly gathers his weight back over the hind feet and the
+  tail tip, rears up onto them (57 degrees by the model, the paws 229 mm up),
+  stretches, bats with each paw and comes down the way he went up, ending
+  standing. Every move and every stop's way down is checked by the rules
+  every move keeps: no topple over 6 mm, the centre of mass at least 3 mm
+  inside what carries him (`Along::share_margin`), a servo past `hold_kgcm`
+  for at most `hold_over_s` in all. Made from the model each time, a slice
+  per loop pass. It logs the predicted loads and margins when it starts.
 - **Closed loop while it moves** (`tricks/model.h`, the player): the path
   watch (the nose-up pitch the model predicts at every moment; more than 10
   degrees off: down), the roll (9) and the nose rising (90 degrees a second);

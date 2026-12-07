@@ -51,7 +51,7 @@ PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror
   mi_ = 0;
   si_ = sn_ = 0;
   started_ = false;
-  p_.margin = (real)1e9;
+  p_.margin = p_.edge = (real)1e9;
   state_ = PlanState::Planning;
   return state_;
 }
@@ -94,6 +94,11 @@ void Predictor::finish(int f, bool back) {
   if (along_[0].margin < p_.margin) {
     p_.margin = along_[0].margin;
     p_.margin_frame = f;
+  }
+  // (frame 0's set-down from level, without a pose he started in, is not his move)
+  if (along_[0].share_margin < p_.edge && !(f == 0 && !have_start_)) {
+    p_.edge = along_[0].share_margin;
+    p_.edge_frame = f;
   }
 }
 
