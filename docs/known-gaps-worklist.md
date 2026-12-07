@@ -246,12 +246,14 @@ model yet, because the recordings are too few.
 20. **The pack's charge curve.** `[battery] curve_mv` is an estimate for a
     pack of this kind. The check fits the fall of the pack at rest per
     state (asleep, limp, lying, sitting, standing, walking, a move) over
-    every boot recorded from its start. Standing it falls about 65 mV a
-    minute, which by the estimated curve is about 19 minutes of standing on
-    a full pack (16 to 25). The longest boot covers 0.5 V of the curve's
-    1.8 V; measuring the curve needs one boot over 70 % of it, and item 29
-    needs two minutes or more lying with the servos on. To close: a long
-    run from a full pack to the low warning, recorded from the boot on.
+    every boot recorded from its start; the posture is the one last asked
+    (SET_POSTURE), since he lies in REST as level as he stands. Standing it
+    falls about 97 mV a minute (plus or minus 18), which by the estimated
+    curve is about 14 minutes of standing on a full pack (10 to 22); the
+    standing seconds are short stretches between moves. The longest boot
+    covers 0.5 V of the curve's 1.8 V; measuring the curve needs one boot
+    over 70 % of it. To close: a long run from a full pack to the low
+    warning, recorded from the boot on.
 
 21. **The board's corrections.** The check lists per held pose (standing,
     sitting, lying, each walk by gait and speed, a trick's held frames) the
@@ -308,26 +310,64 @@ model yet, because the recordings are too few.
     centre of mass 3 mm to his left it puts him on his back. To close: the
     owner decides scratch's key, then the screen takes the predictor's
     verdict.
-28. **The mind's loop got slower.** One pass of the mind's loop on the
-    laptop took 46 to 49 microseconds before the rear-up stand and 77 to 84
-    after, and the cause is not found. It is far inside the 1 ms budget.
-29. **Lying draws more than standing.** In REST with the servos on, the pack
-    falls faster than when he stands. Light sleep wakes the processor about
-    8400 times a second. Neither is explained.
-30. **The model's params can be set on the body.** The leg geometry, the
+28. **What lying and light sleep draw.**
+    - Lying: the recorded REST spells with the servos on fell 80 mV a minute
+      (140 s, 7.63 to 7.50 V) and 79 (66 s, 7.57 to 7.52 V). No standing
+      spell longer than 25 s is recorded, so the two cannot be compared
+      yet: the fit over every boot (item 20) gives lying 60 plus or minus 7
+      and standing 97 plus or minus 18 mV a minute, with the standing
+      seconds all between moves and at a fuller pack.
+    - What the model expects: REST is a crouch on the feet, not on the
+      belly (the centre of mass 45 to 49 mm up). Each knee servo holds 0.40
+      to 0.46 kg cm there against 0.21 to 0.24 standing, each shoulder 0.05
+      to 0.09 against 0.02 (`engine/rest.h` leg_load). So lying should draw
+      more than standing. REST also asks two joints past their reach with
+      the EEPROM's zeros: the left front knee -45 (it stops at -32, its
+      pulse at the 2500 us end) and the right hind shoulder -60 (it stops at
+      -57; with the re-seated zero, item 10, it reaches). A servo held at the
+      end of its travel may press on its stop and draw stall current: not
+      measured. The model rolls REST 8 degrees on that short knee; both
+      recorded REST spells read level (roll -0.2), so the knee likely
+      reaches further than the model says (item 15).
+    - Light sleep wakes the processor 8300 to 8400 times a second with no
+      cable in, 4050 to 4100 with one. By the code: Circle's USB driver takes
+      the USB controller's start-of-frame interrupt (`USE_USB_SOF_INTR`,
+      Circle's default), once per 125 us microframe: 8000 a second whatever
+      is plugged in. The timer tick: 100. The board's link: the UART
+      interrupts at 4 bytes in its FIFO and at the end of a frame, about 11
+      per TELEMETRY (41 bytes, 25 a second): about 275. Together about 8375.
+      With a cable in, the network task polls the LAN9514 every round, and
+      interrupts during that poll are taken without a wfi between them, so
+      fewer are counted (inference).
+    - What could be quieter in light sleep: the start-of-frame interrupt
+      only starts transfers that wait for a frame (split and periodic);
+      this kernel has no USB plug-and-play and only the high-speed LAN9514,
+      so masking it while asleep (or building with `NO_USB_SOF_INTR`) would
+      remove about 8000 wake-ups, and the remote (the UART), the laptop
+      (Ethernet bulk transfers) and the timer keep waking him. A UART FIFO
+      trigger at 3/4 instead of 1/4 would save about 200 more. What either
+      saves in charge is not measured; the core does a few microseconds of
+      work per wake-up.
+    - To close: a recorded REST and a recorded STAND of three minutes or
+      more each, servos on, one after the other in one boot; then the
+      owner decides how he lies (a REST that sets him down on his belly,
+      knees inside their reach, would carry nothing on the servos). On the
+      Pi: the start-of-frame interrupt masked in light sleep, with the wake
+      count and the pack's fall asleep recorded before and after.
+29. **The model's params can be set on the body.** The leg geometry, the
     slew limit and the posture and crossfade times (`model = true` in
     `[[params]]`) are body params the laptop can set, but the mind plans
     with their defaults, so a set value makes the body and the model
     disagree; the mind only logs a warning. To close: decide whether those
     params stay settable on the body, or read the body's values into the
     model, or refuse a value other than the default.
-31. **The posture planner judges on one model.** It follows each way it
+30. **The posture planner judges on one model.** It follows each way it
     tries in the body model alone; the predictor then follows the chosen
     way again with the centre of mass 3 mm off each way and refuses it if
     any of those tips him. A refused way is asked again and refused again
     (three tries, then the goal is given up). To close: the planner checks
     its best way in the same models before it takes it.
-32. **The battery table rests on the card's boot count.** The battery table
+31. **The battery table rests on the card's boot count.** The battery table
     (`[battery.pack]`) counts plays from the boot the pack went in, and the
     boot number is the SD card's count of its recordings, which a new or
     emptied card starts again. `kilo log battery` refuses to write when the
@@ -342,7 +382,7 @@ model yet, because the recordings are too few.
     close (a decision): a boot number that survives the card (kept on the
     body, or carried over by the card writer), or the pack named in the
     recording.
-33. **The idle layer sits with no posture held.** After one of its small
+32. **The idle layer sits with no posture held.** After one of its small
     sitting moves is refused (the model says it tips), no posture is
     latched and the layer goes on in its sitting branch without having
     entered sitting: it draws moves and tricks from sitting on the state

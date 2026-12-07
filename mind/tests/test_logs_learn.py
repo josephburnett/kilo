@@ -141,6 +141,13 @@ def test_the_rested_voltage_against_time_in_each_state():
     assert not ch["curve_enough"] and ch["widest_mv"] == pytest.approx(400, abs=10)
     text = learn.format_report(dict(ch=None, charge=ch), ("charge",))
     assert re.search(r"standing (59|60|61)\.\d \+- ", text) and "not enough to measure the curve" in text
+    # REST asked and lying level (as Kilo has lain): lying, not standing by the attitude; STAND asked: standing
+    s3 = _stream()
+    s3.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50)))
+    s3.frames.append(walkrec.Frame(200 * S, "tx", 0, 0, b"", P.SetPosture(posture=int(P.Posture.REST), transition_ticks=50)))
+    _tel(s3, 0, 400)
+    seen = {st for _, st, _ in learn.states_of(_sorted(s3))[:4000]}, {st for _, st, _ in learn.states_of(s3)[6000:]}
+    assert seen == ({"standing"}, {"lying"})
     # no boot start in the recording: no charge from it
     s2 = _stream(seq0=False)
     _tel(s2, 0, 60)
