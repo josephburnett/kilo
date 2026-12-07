@@ -10,7 +10,7 @@
 //   engine-judge --trick pee [--tempo T] [--twitches N] [--from stand|sit] [--mirror 0|1] [--set KEY=V]...
 //   engine-judge --trick rear [--tempo T] [--pitch-max P] [--paw 0|1] [--set com_dx=V]...
 //   engine-judge --tripod A0 .. A10 [--set KEY=V]...
-//   engine-judge --posture FROM TO [--tempo T]
+//   engine-judge --posture FROM TO [--tempo T] [--set KEY=VALUE]...
 //   engine-judge --rest asked|eeprom|reseated A0 .. A10
 //   engine-judge --predict NAME|- [--from stand|sit|rest] [--mirror 0|1] [--set KEY=VALUE]...
 //
@@ -32,8 +32,9 @@
 // K" (TELEMETRY nose up at its end, its landing frame, the most a leg servo carries in its move). --tripod
 // prints the hind feet and tail tripod's statics of those joint angles (the design). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r).
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
-// joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N plan TEXT",
-// then the frames as for a trick, or "no posture move: WHY" (exit 1).
+// joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N exp P R
+// refused K plan TEXT" (K: the better ways set aside because the predictor says they tip him), then the
+// frames as for a trick, or "no posture move: WHY" (exit 1).
 // --rest prints where the rest finder (engine/rest.h) puts the body for those joint angles (degrees,
 // canonical order; --from P: starting pitched P nose up): "rest pitch P roll R margin M com_h H topples T
 // telemetry TP TR contacts NAME.. hind G g SH KN front G g SH KN clear C" (engine/rest.h leg_load: each
@@ -154,23 +155,28 @@ uint8_t posture_code(const char* s) {
          : !strcmp(s, "rest") ? KILO_POSTURE_REST : 0;
 }
 
+void model_set(planner::BodyModel* m, const char* kv);
+
 int posture(int argc, char** argv) {
   if (argc < 3) return usage();
   Joints from;
   PostureGoal g;
   g.posture = posture_code(argv[2]);
   if (!parse_joints(argv[1], &from) || g.posture == 0) return usage();
-  for (int i = 3; i + 1 < argc; i += 2)
+  planner::BodyModel m;
+  for (int i = 3; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--tempo")) g.tempo = (real)atof(argv[i + 1]);
+    if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
+  }
   static PostureMove mv;
-  if (!mv.build(planner::BodyModel(), from, g)) {
+  if (!mv.build(m, from, g)) {
     printf("no posture move: %s (margin %.3f)\n", mv.why(), (double)mv.margin());
     return 1;
   }
   const tricks::Trick& t = mv.trick();
-  printf("posture margin %.3f direct %.3f via %s stages %d exp %d %d plan %s\n", (double)mv.margin(),
+  printf("posture margin %.3f direct %.3f via %s stages %d exp %d %d refused %d plan %s\n", (double)mv.margin(),
          (double)mv.direct_margin(), mv.via() ? posture_word(mv.via()) : "-", mv.stages(), (int)t.exp_pitch,
-         (int)t.exp_roll, mv.plan_text());
+         (int)t.exp_roll, mv.way().refused, mv.plan_text());
   print_frames(t);
   return 0;
 }

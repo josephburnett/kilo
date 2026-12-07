@@ -306,13 +306,7 @@ model yet, because the recordings are too few.
     disagree; the mind only logs a warning. To close: decide whether those
     params stay settable on the body, or read the body's values into the
     model, or refuse a value other than the default.
-31. **The posture planner judges on one model.** It follows each way it
-    tries in the body model alone; the predictor then follows the chosen
-    way again with the centre of mass 3 mm off each way and refuses it if
-    any of those tips him. A refused way is asked again and refused again
-    (three tries, then the goal is given up). To close: the planner checks
-    its best way in the same models before it takes it.
-32. **What the battery table cannot tell apart.**
+31. **What the battery table cannot tell apart.**
     - The pack is known by a boot number. The battery table
       (`[battery.pack]`) counts plays from the boot the pack went in, and the
       boot number is the SD card's count of its recordings. A new or emptied
@@ -329,7 +323,7 @@ model yet, because the recordings are too few.
     - To close: a boot number that survives the card, or the pack named in
       the recording; and a design number each made move carries into its
       play's log line, kept in the table with the move's entry.
-33. **The idle layer sits with no posture held.** After one of its small
+32. **The idle layer sits with no posture held.** After one of its small
     sitting moves is refused (the model says it tips), no posture is
     latched and the layer goes on in its sitting branch without having
     entered sitting: it draws moves and tricks from sitting on the state

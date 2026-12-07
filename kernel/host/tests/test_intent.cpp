@@ -6,7 +6,8 @@
 // 4. the engine's moves (engine/posture.h) as the intents play them: staged where that keeps the
 //    weight further inside, through STANDING between sitting and resting, at the tempo asked; worked out
 //    a slice at a time (the same moves, the slices within budget, kept and made ahead), and in the Mind
-//    a B6 whose way is not worked out yet waits for it with the link alive;
+//    a B6 whose way is not worked out yet waits for it with the link alive; a way the predictor says tips
+//    him is set aside for the next best, and with none left there is no move, and why;
 // 5. intents on, in the Mind against the scripted body: REST -> B6 plays the engine's move and ends STANDING;
 //    a body that does not end where the model says (failed steps, then REST);
 //    Kilo on his side (the commanded posture is not believed; the fall reflex is waited for);
@@ -272,6 +273,87 @@ void test_engine_moves() {
   CHECK(mv.build_from(m, KILO_POSTURE_SIT, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
   g.posture = KILO_POSTURE_SIT;
   CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
+}
+
+// The planner takes a way only if the predictor (engine/predict.h, five models) says it holds. With Kilo's
+// uncertainty (the centre of mass 3 mm off) no way the nominal model keeps kPostureMarginMm (7.5 mm) inside
+// was found to tip in a corner: not the six moves between the postures on the centre of mass moved -6..+3 mm
+// forward and -3..+3 mm to the side, nor some 4500 moves between random poses on it moved up to 12 mm. So
+// these cases are made with the corners further off (PostureMove::judge_uncertainty) and the centre of mass
+// placed where they arise; the predictor and what counts as tipping are Kilo's own.
+void test_the_way_holds_in_every_model() {
+  using engine::Joints;
+  static engine::PostureMove nominal, judged, sliced;
+  engine::PostureGoal g;
+  // 1. from STAND to a crouch (the joints below), the centre of mass 12 mm back (Kilo's: 3), the corners 11 mm
+  // off: the nominal model's best way tips him onto his left front shoulder with the centre of mass to the
+  // left; the planner sets it aside and takes the next best, which holds in all five models
+  {
+    planner::BodyModel m;
+    m.com_dx_mm = -12;
+    m.com_dy_mm = 0;
+    Joints from, to;
+    engine::posture_joints(KILO_POSTURE_STAND, &from);
+    const planner::real a[engine::kJoints] = {0, 0, 0, 1, 1, 12, -69, 58, 28, -10, -57};
+    for (int k = 0; k < engine::kJoints; k++) to.a[k] = a[k];
+    g.posture = KILO_POSTURE_STAND;
+    nominal = engine::PostureMove();
+    judged = engine::PostureMove();
+    CHECK(nominal.build_to(m, from, to, g) && nominal.way().refused == 0);  // Kilo's 3 mm: it holds
+    // the nominal best, judged 11 mm off: it tips (the same predictor, the same trick)
+    static engine::Predictor pr;
+    CHECK(pr.ask(m, nominal.trick(), false, &from, true, 11) == engine::PlanState::Planning &&
+          pr.plan(engine::kAllSteps) == engine::PlanState::Ready && pr.result().tips && pr.result().tip_model == 1);
+    judged.judge_uncertainty(11);
+    CHECKF(judged.build_to(m, from, to, g), "%s", judged.why() != nullptr ? judged.why() : "-");
+    CHECKF(judged.way().refused == 1 && std::strcmp(judged.plan_text(), nominal.plan_text()) != 0 &&
+               judged.margin() >= engine::kPostureMarginMm && judged.margin() <= nominal.margin(),
+           "refused %d: %s (%.2f mm) against %s (%.2f mm)", judged.way().refused, judged.plan_text(),
+           (double)judged.margin(), nominal.plan_text(), (double)nominal.margin());
+    CHECKF(std::strstr(judged.way().why, "(the centre of mass 11 mm left)") != nullptr, "%s", judged.way().why);
+    std::printf("posture: the best way (%s) tips him 11 mm off (%s); taken: %s, %.1f mm inside\n",
+                nominal.plan_text(), judged.way().why, judged.plan_text(), (double)judged.margin());
+    // what it takes holds there
+    CHECK(pr.ask(m, judged.trick(), false, &from, true, 11) == engine::PlanState::Planning &&
+          pr.plan(engine::kAllSteps) == engine::PlanState::Ready && !pr.result().tips);
+    // a slice at a time: the same way, every slice within the pass's budget
+    sliced = engine::PostureMove();
+    sliced.judge_uncertainty(11);
+    engine::PlanState s = sliced.ask_to(m, from, to, g);
+    uint32_t worst = 0;
+    while (s == engine::PlanState::Planning) {
+      uint32_t w0 = engine::work().rest_steps;
+      s = sliced.plan(m, engine::kPassRestSteps);
+      uint32_t d = engine::work().rest_steps - w0;
+      if (d > worst) worst = d;
+    }
+    CHECK(s == engine::PlanState::Ready && std::strcmp(sliced.plan_text(), judged.plan_text()) == 0 &&
+          sliced.way().refused == 1);
+    CHECKF(worst <= engine::kPassRestSteps + engine::kRestCallSteps, "a slice of %u rest steps", (unsigned)worst);
+    std::printf("posture: with a way set aside, worked out in %u rest steps (%u judging the nominal best only)\n",
+                (unsigned)sliced.plan_steps(), (unsigned)nominal.plan_steps());
+  }
+  // 2. up from REST, the centre of mass 3 mm forward and 3 mm left of Kilo's, the corners 9 mm off: the one
+  // way that keeps the weight inside (the hind legs first) puts his nose down with the centre of mass forward.
+  // No move, once, and why; asked again, the same answer at once (the way is kept with its verdict)
+  {
+    planner::BodyModel m;
+    m.com_dx_mm += 3;
+    m.com_dy_mm += 3;
+    g.posture = KILO_POSTURE_STAND;
+    judged = engine::PostureMove();
+    judged.judge_uncertainty(9);
+    CHECK(!judged.build_from(m, KILO_POSTURE_REST, g) && judged.state() == engine::PlanState::Failed);
+    std::string why_s = judged.why() != nullptr ? judged.why() : "";
+    const char* why = why_s.c_str();
+    CHECKF(judged.way().refused == 1 &&
+               std::strncmp(why, "every way there that keeps the weight inside tips him (1); the best: ", 69) == 0 &&
+               std::strstr(why, "(the centre of mass 9 mm forward), his nose_l on the floor in frame 1") != nullptr,
+           "%d: %s", judged.way().refused, why);
+    std::printf("posture: no way: %s\n", why);
+    CHECK(judged.ask_from(m, KILO_POSTURE_REST, g) == engine::PlanState::Failed && judged.plan_steps() == 0 &&
+          judged.why() != nullptr && why_s == judged.why());
+  }
 }
 
 // Worked out a slice at a time (engine/work.h): the same move as all at once, no slice over its budget;
@@ -792,6 +874,7 @@ int main(int argc, char** argv) {
   test_estimate_in_the_mind();
   test_engine_moves();
   test_sliced_planning();
+  test_the_way_holds_in_every_model();
   test_plan_phase_in_the_mind();
   test_rest_to_stand();
   test_failed_steps();

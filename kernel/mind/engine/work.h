@@ -40,6 +40,9 @@ inline WorkCount& work() {
   return w;
 }
 
+// A plan worked out a slice at a time: not asked, under way, ready, or no plan to be had.
+enum class PlanState : uint8_t { None, Planning, Ready, Failed };
+
 inline void begin_pass() { work().pass_start = work().rest_steps; }
 inline uint32_t slice_left() {
   uint32_t used = work().rest_steps - work().pass_start;

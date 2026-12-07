@@ -16,6 +16,16 @@
 // through each other posture is tried (sitting from lying: up to standing
 // first, then down), and the better is taken.
 //
+// The way taken must also hold where the model is unsure: the best way found is
+// followed again by the predictor (engine/predict.h, the same code and the same
+// five models the trick player judges every move with: the nominal and the
+// centre of mass kComUncertainMm off each way). If it tips him in any of them,
+// that way is set aside and the search goes on to the next best (the ways are
+// each staging straight there and the way through each other posture); when
+// none that keeps kPostureMarginMm holds, there is no move, and why() says so
+// and how the best one tipped. The verdict does not depend on the tempo (the
+// predictor follows the joints, not the time), so a kept way stays judged.
+//
 // Tempo: at 1 a stage takes as long as the body's own posture change for its
 // largest joint (POSTURE_TICKS for the 75 degrees of STAND to SIT or REST: a
 // joint turns at most kRateDegPerTick a tick on average), never under
@@ -30,7 +40,8 @@
 // Stopped (a key, a guard), it ends in that posture over kStopTicks. The
 // player stops it past kRollMaxDeg of roll.
 //
-// Working a way out follows some 50 candidates through the rest finder,
+// Working a way out follows some 50 candidates through the rest finder and
+// the one taken through the predictor's five models,
 // thousands of rest steps (engine/work.h): 0.13 to 0.57 s on the Pi, which in
 // one go held the mind's loop long enough to trip the board's link watchdog.
 // So it is done a slice at a time: ask() for the move, then plan()
@@ -44,6 +55,7 @@
 #ifndef KILO_MIND_ENGINE_POSTURE_H
 #define KILO_MIND_ENGINE_POSTURE_H
 #include <stdint.h>
+#include "engine/predict.h"
 #include "engine/rest.h"
 #include "engine/work.h"
 #include "tricks/model.h"
@@ -66,6 +78,8 @@ constexpr real kRollMaxDeg = 25;              // the player stops the move past 
 constexpr real kPostureTempoMin = (real)0.5;
 constexpr real kPostureTempoMax = (real)1.5;
 constexpr int kMaxStages = 6;                 // two moves (through another posture) of three stages
+constexpr int kWays = 81;                     // stagings of the four leg groups in up to three stages (3^4 codes)
+constexpr int kVias = 3;                      // the postures a way may go through: STAND, SIT, REST
 
 // The joints of a body posture (KILO_POSTURE_STAND, _SIT, _REST, _CALIB, _ZERO): the body's table, the
 // spec's [[postures]] (KILO_POSTURE_TABLE_INIT, body/src/core/posture.cpp). False for another posture.
@@ -92,6 +106,8 @@ struct PostureWay {
   real direct = 0;                 // ...of all at once, straight there (the body's own way)
   uint8_t via = 0;                 // the posture it goes through (0: straight there)
   char text[176] = {};             // the stages, for the log ("hind shoulders+hind knees, then ...")
+  int refused = 0;                 // better ways set aside: the predictor says they tip him
+  char why[128] = {};              // the best one's tip, in the predictor's words
 };
 
 // A way followed through the rest finder a sample at a time (what judging a candidate takes): from `from`
@@ -142,11 +158,14 @@ class WaySearch {
   };
 
  private:
-  enum class Job : uint8_t { Idle, Direct, Seg0, Seg1, Whole, Done };
+  enum class Job : uint8_t { Idle, Direct, Seg0, Seg1, Whole, Judge, Done };
+  void search();  // (again) from the start, without the ways set aside
   void seg_begin(const Joints& a, const Joints& b);
   bool seg_run(const BodyModel& m, const Budget& b);  // true when the segment's best is found
   void next_via();
+  void whole_begin(const Plan& p1);
   void finish();
+  void judged(const Prediction* p);  // the predictor's verdict on best_: Done, or the next best searched for
 
   Job job_ = Job::Idle;
   Joints from_ = {}, to_ = {}, mid_ = {};
@@ -162,11 +181,27 @@ class WaySearch {
   // the way so far
   Plan best_, direct_best_, p0_, whole_;
   uint8_t via_ = 0;
+  int best_vi_ = 0;
   Trace trace_;
   PostureWay way_;
+  // What the search already knows, for the next best once a way is set aside: each straight staging's least
+  // margin (exact, or at most this: dropped as it fell below what it needed), each other posture's best
+  // stagings to it and on from it; and the ways set aside (straight stagings, postures gone through).
+  enum : uint8_t { kUnknown, kExact, kAtMost };
+  real tried_[kWays] = {};
+  uint8_t tried_kind_[kWays] = {};
+  bool out_[kWays] = {};
+  Plan via_p0_[kVias], via_p1_[kVias];
+  bool via_known_[kVias] = {};
+  bool via_out_[kVias] = {};
+  // the judge: best_ as the trick it plays (its angles; the time does not change the verdict)
+  Predictor judge_;
+  tricks::Keyframe judge_frames_[kMaxStages] = {};
+  tricks::Trick judge_trick_ = {};
+  bool judge_asked_ = false;
+  real uncertain_mm_ = kComUncertainMm;
+  friend class PostureMove;
 };
-
-enum class PlanState : uint8_t { None, Planning, Ready, Failed };
 
 class PostureMove {
  public:
@@ -179,7 +214,8 @@ class PostureMove {
   PlanState ask_from(const BodyModel& m, uint8_t from, const PostureGoal& g);
   PlanState ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
   // Work on the move asked for, at most `steps` rest steps more (and the rest() call under way): Ready (the
-  // trick), Planning (again next pass) or Failed (why(): no way keeps kPostureMarginMm).
+  // trick), Planning (again next pass) or Failed (why(): no way keeps kPostureMarginMm, or every one that does
+  // tips him in the predictor).
   PlanState plan(const BodyModel& m, uint32_t steps);
   PlanState state() const { return state_; }
   uint32_t plan_steps() const { return plan_steps_; }  // rest steps the move asked for took (0: kept)
@@ -188,6 +224,12 @@ class PostureMove {
   bool warm(const BodyModel& m, uint32_t steps);
   void forget() {  // (for the tests) no way kept
     for (Kept& k : kept_) k.valid = false;
+  }
+  // (for the tests) the predictor's corners this far off: a wider uncertainty than Kilo's, so that a way the
+  // nominal model keeps kPostureMarginMm inside tips in a corner (with kComUncertainMm none was found to)
+  void judge_uncertainty(real mm) {
+    search_.uncertain_mm_ = mm;
+    forget();
   }
 
   // All at once (the laptop's tools and tests; never in the mind's loop): ask, then plan with no limit.
@@ -215,6 +257,7 @@ class PostureMove {
   tricks::Keyframe frames_[kMaxStages] = {};
   tricks::Trick trick_ = {};
   const char* why_ = nullptr;
+  char why_buf_[208] = {};
   PostureWay way_;
   PlanState state_ = PlanState::None;
   Joints from_ = {}, to_ = {};

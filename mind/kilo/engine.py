@@ -380,7 +380,8 @@ def posture(frm: str, to: str, tempo: float = 1.0, path: str | None = None):
     """The engine's move (kernel/mind/engine/posture.h) from ``frm`` (stand, sit, rest, or eleven joint
     angles in the tricks' canonical order, comma-separated) to ``to`` (stand, sit, rest) as a
     kilo.tricks.model.Trick, and what the engine says of it: (trick, {margin, direct, via, stages,
-    plan}); (None, {why}) when it finds no way."""
+    plan, refused: the better ways set aside because the predictor says they tip him}); (None, {why}) when it
+    finds no way."""
     from kilo.tricks.model import Posture, Trick
 
     r = subprocess.run([binary(path), "--posture", frm, to, "--tempo", str(tempo)], capture_output=True, text=True)
@@ -389,7 +390,7 @@ def posture(frm: str, to: str, tempo: float = 1.0, path: str | None = None):
         return None, {"why": r.stdout.strip()}
     h = lines[0]
     info = {"margin": float(h[2]), "direct": float(h[4]), "via": h[6], "stages": int(h[8]),
-            "exp_pitch": int(h[10]), "exp_roll": int(h[11]), "plan": " ".join(h[13:])}
+            "exp_pitch": int(h[10]), "exp_roll": int(h[11]), "refused": int(h[13]), "plan": " ".join(h[15:])}
     frames = _frames([f for f in lines if f[0] == "frame"])
     t = Trick(f"be_{to}", tuple(frames), end_posture=Posture(POSTURE_CODE[to]), expected_roll=info["exp_roll"],
               expected_pitch=info["exp_pitch"], stop_ticks=40, roll_max=25.0)
