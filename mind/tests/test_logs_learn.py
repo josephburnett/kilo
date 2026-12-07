@@ -1,7 +1,8 @@
 """kilo.logs.learn: what every recording can still teach the model, on small made-up recordings: a play's
 servo load, servo and margin from the mind's watch MARK and its outcome; the strength fit and its refusal
 when the plays are too few; the margin's separation or overlap; the rested voltage against the time in each
-state; the board's correction per held pose; the fixtures' plays and their place beside the recordings'."""
+state; the board's correction per held pose; a trot's diagonals and their tip against the model's pendulum;
+the fixtures' plays and their place beside the recordings'."""
 
 from __future__ import annotations
 
@@ -245,12 +246,83 @@ def test_the_fixtures_plays_have_the_predictor_s_numbers():
     assert learn.merge_fixtures([rec], [pee]) == [rec]
 
 
-def test_the_boot_check_prints_the_four_readings():
+def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0) -> walkrec.Walk:
+    """A straight trot of n ticks: 8-tick swings (7 two-foot ticks, the touchdown and one more four-foot tick),
+    each pair landing `land` mm ahead and carried back at the speed, the lifted feet 8 mm up at mid-swing,
+    the roll a sine of the cycle's length (18 ticks: two diagonals of opposite sign), so that every diagonal
+    rocks alike."""
+    import math
+
+    w = walkrec.Walk()
+    w.marks.append(walkrec.Mark(0, "walk", {"mind_build": "test"}))
+    w.marks.append(walkrec.Mark(0, "stream", {"tick": "0", "pattern": "trot", "dir": "forward", "speed": str(speed),
+                                              "stride_mm": "27.4", "swing_ticks": "8"}))
+    w.marks.append(walkrec.Mark(n * 20_000, "stop", {"tick": str(n)}))
+    down_at = [0, 0, 0, 0]
+    for t in range(n):
+        ph = t % 18
+        sup = 0b0101 if ph < 7 else 0xF if ph < 9 else 0b1010 if ph < 16 else 0xF
+        xs, zs = [], []
+        for leg in range(4):
+            if sup >> leg & 1:
+                if t > 0 and not (prev >> leg & 1):
+                    down_at[leg] = t
+                xs.append(land - speed * 0.02 * (t - down_at[leg]))
+                zs.append(76.0)
+            else:
+                i = ph if ph < 7 else ph - 9
+                xs.append(0.0)
+                zs.append(76.0 - 8.0 * math.sin(math.pi * (i + 0.5) / 7))
+        prev = sup
+        roll = amp * math.sin(2 * math.pi * t / 18)
+        w.plans.append((t * 20_000, P.WalkPlan(tick=t, sent=1, lifting=0, support=sup, margin=0, plan_pitch=0,
+                                               plan_roll=0, pitch=0, roll=0)))
+        w.frames.append(walkrec.Frame(t * 20_000, "tx", 0, 0, b"", P.Pose(
+            epoch=0, tick=t, flags=0, leg=[round(v * 4) for x, z in zip(xs, zs) for v in (x, z)],
+            head=[-32768] * 3, pitch=0, roll=0, support=sup)))
+        w.frames.append(walkrec.Frame(t * 20_000 + 5000, "rx", 0, 0, b"", P.Telemetry(
+            tick=t, roll=round(roll * 16), mode=int(P.Mode.STREAM))))
+    return w
+
+
+def test_a_trot_s_diagonals_and_their_tip_against_the_model():
+    import math
+
+    ds = learn.diagonals_of(_trot(), 9, "x.krec")
+    # the diagonals from 30 ticks on whose window (k-1 .. k+11) ends before the stop's last 10 ticks
+    assert len(ds) == 9 and {d.sign for d in ds} == {1, -1}
+    d = ds[0]
+    assert (d.direction, d.speed_mm_s, d.swing_ticks, d.boot, d.build) == ("forward", 144.0, 8, 9, "test")
+    assert d.land_mm == pytest.approx(13.0) and d.lift_mm == pytest.approx(8.0, abs=0.01) and len(d.roll) == 12
+    # every diagonal rocks alike: the signed roll is the same sine from its tick before
+    k = d.tick
+    m = [math.sin(2 * math.pi * (k - 1 + i) / 18) * d.sign * 2.0 for i in range(12)]
+    m = [x - sum(m) / 12 for x in m]
+    want = (max(m) - min(m)) / 2 * (1 if m[9] > m[0] else -1)
+    assert learn.rock_tip(ds) == pytest.approx(want, abs=0.05)
+    # the same diagonal from a second file is the same key; a steered trot has none
+    assert learn.diagonals_of(_trot(), 9, "y.krec")[0].key == d.key
+    steered = _trot()
+    steered.marks[1].fields["steer"] = "0.25"
+    assert learn.diagonals_of(steered) == []
+    rk = learn.rock(ds)
+    (g,) = rk["groups"]
+    assert (g["build"], g["boots"], g["diagonals"], g["swing_ticks"], g["lift_mm"]) == ("test", [9], 9, 8, 8)
+    assert g["tip_deg"] == pytest.approx(learn.rock_tip(ds), abs=0.005)
+    from kilo.planner.model import BodyModel
+    c = rk["catch_deg"]
+    assert g["model_deg"] == pytest.approx(c * math.tanh(BodyModel().trot_rock_deg(8, 144.0, 13.0) / c), abs=0.01)
+    assert "needs 3" in rk["why"] and "short_best_extra_ms" not in rk
+    text = learn.format_report({"rock": rk}, ("rock",))
+    assert "the trot's rock" in text and "| test | 9 | forward | 144.0 |" in text
+
+
+def test_the_boot_check_prints_the_five_readings():
     s = _stream()
     _tel(s, 0, 40, 8000)
     _play(s, "rear_up", 3, 30, 32, "DONE", WATCH)
     c = boot.check(_sorted(s))
-    assert set(c["learn"]) >= {"strength", "margin", "charge", "corrections"}
+    assert set(c["learn"]) >= {"strength", "margin", "charge", "corrections", "rock"}
     assert c["learn"]["strength"]["plays"][0]["load_kgcm"] == 1.45
     text = boot.format_check(c, "b7")
     assert "what this boot teaches the model" in text and "| b7 30s | rear_up | 5.6 | held |" in text

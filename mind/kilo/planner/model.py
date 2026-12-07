@@ -289,6 +289,21 @@ class BodyModel:
             return 1.0
         return 1.0 - math.exp(-tick_ms / self.servo_tau_ms)
 
+    def trot_rock_deg(self, swing_ticks: int, speed_mm_s: float, land_mm: float, extra_ms: float | None = None,
+                      tick_ms: float = 20.0) -> float:
+        """The trot's pendulum (kernel/mind/engine/gait.h Pendulum): the tip a diagonal ends with, in degrees
+        of roll (+ toward the front foot in the air), for a pair that landed land_mm ahead of its shoulders
+        walking at speed_mm_s (+ forward). The centre of mass at STANCE starts the diagonal (com x - land)
+        from the line between the two feet down, scaled to the line's normal, crosses it with the walk and
+        falls about it for the two-foot ticks and extra_ms (the model's trot_rock_extra_ms) more."""
+        cx, _, ch = self.stance_com()
+        tau = self.tau_s(ch)
+        extra = self.trot_rock_extra_ms if extra_ms is None else extra_ms
+        x = ((swing_ticks - 1) * tick_ms + extra) / 1000.0 / tau
+        diag = math.hypot(self.track_mm, self.length_mm)
+        fall = self.track_mm / diag * ((cx - land_mm) * (math.cosh(x) - 1.0) + speed_mm_s * tau * (math.sinh(x) - x))
+        return math.degrees(self.length_mm / diag * fall / ch)
+
     def tau_s(self, com_height_mm: float) -> float:
         """The inverted pendulum's time constant: a tilt grows as e^(t / tau)
         once the mass is past the edge of its support."""

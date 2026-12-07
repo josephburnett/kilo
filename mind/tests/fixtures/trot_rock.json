@@ -1,0 +1,325 @@
+{
+ "what": "The trot's rock on the floor: every diagonal of a straight, unsteered trot in Kilo's recordings, at least 30 ticks after its speed was set (kilo.logs.learn.diagonals_of), each once (many runs are in more than one file), pooled by the kernel's trot, direction, speed, stride, swing and lift. kernel: 'planner', the tuned planner's trot (an 8-tick swing, pairs landing half a stride ahead); 'planner long trot', its long trot (the swing grows with the speed, pairs land where a fitted pendulum ended the diagonal upright); 'engine', the engine's trot (the same, its pendulum the view's numbers then). builds: the mind's builds; boots: the boot numbers the recordings give (two numberings overlap at 2 to 9; the build tells them apart), none for the walks recorded before the card. swing_ticks: the plan's two-foot ticks and the touchdown; lift_mm: the streamed feet's lift; land_mm: the standing pair's streamed x (mm ahead of its shoulders) at its touchdown, averaged. tip_deg: the measured roll from a tick before each diagonal's first two-foot tick to two after its four feet are down again (swing_ticks + 4 ticks), its mean taken out, signed + toward the front foot in the air, averaged over the diagonals; half that average's swing, signed by where it is two ticks after the touchdown against its start (kilo.logs.learn.rock_tip). tip_sd_deg: its spread over 400 resamplings of the diagonals. The spread between boots at one speed is larger than this (the 'planner' trot at 144 mm/s forward: +1.8, +1.1, -2.1, -2.4 by build).",
+ "groups": [
+  {
+   "kernel": "engine",
+   "builds": [
+    "9b22dc86",
+    "c2b90661",
+    "e5fef4ae"
+   ],
+   "boots": [
+    21,
+    26,
+    27
+   ],
+   "dir": "forward",
+   "speed_mm_s": 57.6,
+   "stride_mm": 10.9,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 7.32,
+   "slots": 47,
+   "tip_deg": 1.57,
+   "tip_sd_deg": 0.2
+  },
+  {
+   "kernel": "engine",
+   "builds": [
+    "8760b01f",
+    "c2b90661",
+    "c664a0bc",
+    "cfb01b99",
+    "d893a7e7"
+   ],
+   "boots": [
+    19,
+    20,
+    21,
+    22,
+    23
+   ],
+   "dir": "forward",
+   "speed_mm_s": 144.0,
+   "stride_mm": 27.4,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 13.23,
+   "slots": 94,
+   "tip_deg": 1.11,
+   "tip_sd_deg": 0.09
+  },
+  {
+   "kernel": "engine",
+   "builds": [
+    "e5fef4ae"
+   ],
+   "boots": [
+    27
+   ],
+   "dir": "forward",
+   "speed_mm_s": 180.0,
+   "stride_mm": 41.4,
+   "swing_ticks": 10,
+   "lift_mm": 8,
+   "land_mm": 15.92,
+   "slots": 14,
+   "tip_deg": -2.88,
+   "tip_sd_deg": 0.07
+  },
+  {
+   "kernel": "engine",
+   "builds": [
+    "8760b01f",
+    "9b22dc86",
+    "c2b90661",
+    "c664a0bc",
+    "d893a7e7"
+   ],
+   "boots": [
+    20,
+    21,
+    22,
+    23,
+    26
+   ],
+   "dir": "forward",
+   "speed_mm_s": 201.6,
+   "stride_mm": 50.4,
+   "swing_ticks": 11,
+   "lift_mm": 8,
+   "land_mm": 18.26,
+   "slots": 202,
+   "tip_deg": -2.41,
+   "tip_sd_deg": 0.03
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "21d13ba7",
+    "b684222a"
+   ],
+   "boots": [
+    6,
+    8
+   ],
+   "dir": "back",
+   "speed_mm_s": 42.1,
+   "stride_mm": 8.0,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": -3.92,
+   "slots": 12,
+   "tip_deg": 2.54,
+   "tip_sd_deg": 0.44
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "fdc41a79"
+   ],
+   "boots": [
+    2
+   ],
+   "dir": "back",
+   "speed_mm_s": 57.6,
+   "stride_mm": 10.9,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": -5.0,
+   "slots": 6,
+   "tip_deg": 2.38,
+   "tip_sd_deg": 0.22
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "fdc41a79"
+   ],
+   "boots": [
+    2
+   ],
+   "dir": "back",
+   "speed_mm_s": 144.0,
+   "stride_mm": 27.4,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": -13.43,
+   "slots": 7,
+   "tip_deg": 2.33,
+   "tip_sd_deg": 0.14
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "af5f8920",
+    "fdc41a79"
+   ],
+   "boots": [
+    2
+   ],
+   "dir": "forward",
+   "speed_mm_s": 100.8,
+   "stride_mm": 19.2,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 9.91,
+   "slots": 11,
+   "tip_deg": 2.26,
+   "tip_sd_deg": 0.14
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "af5f8920",
+    "b684222a",
+    "f3020d5e",
+    "fdc41a79"
+   ],
+   "boots": [
+    2,
+    8,
+    11
+   ],
+   "dir": "forward",
+   "speed_mm_s": 144.0,
+   "stride_mm": 27.4,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 13.81,
+   "slots": 99,
+   "tip_deg": -1.92,
+   "tip_sd_deg": 0.11
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "af5f8920",
+    "fdc41a79"
+   ],
+   "boots": [
+    2
+   ],
+   "dir": "forward",
+   "speed_mm_s": 165.6,
+   "stride_mm": 31.5,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 15.61,
+   "slots": 18,
+   "tip_deg": -1.36,
+   "tip_sd_deg": 0.18
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "af5f8920",
+    "fdc41a79"
+   ],
+   "boots": [
+    2
+   ],
+   "dir": "forward",
+   "speed_mm_s": 180.0,
+   "stride_mm": 34.2,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 17.0,
+   "slots": 52,
+   "tip_deg": -2.27,
+   "tip_sd_deg": 0.02
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "21d13ba7"
+   ],
+   "boots": [
+    6
+   ],
+   "dir": "forward",
+   "speed_mm_s": 187.2,
+   "stride_mm": 35.6,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 18.0,
+   "slots": 4,
+   "tip_deg": -2.13,
+   "tip_sd_deg": 0.06
+  },
+  {
+   "kernel": "planner",
+   "builds": [
+    "21d13ba7"
+   ],
+   "boots": [
+    6
+   ],
+   "dir": "forward",
+   "speed_mm_s": 230.4,
+   "stride_mm": 43.8,
+   "swing_ticks": 8,
+   "lift_mm": 6,
+   "land_mm": 22.0,
+   "slots": 8,
+   "tip_deg": -1.32,
+   "tip_sd_deg": 0.03
+  },
+  {
+   "kernel": "planner long trot",
+   "builds": [
+    "a4e3bf29"
+   ],
+   "boots": [
+    18
+   ],
+   "dir": "forward",
+   "speed_mm_s": 144.0,
+   "stride_mm": 27.4,
+   "swing_ticks": 8,
+   "lift_mm": 8,
+   "land_mm": 13.0,
+   "slots": 5,
+   "tip_deg": -1.14,
+   "tip_sd_deg": 0.22
+  },
+  {
+   "kernel": "planner long trot",
+   "builds": [
+    "0a4c7465"
+   ],
+   "boots": [
+    13,
+    14
+   ],
+   "dir": "forward",
+   "speed_mm_s": 160.0,
+   "stride_mm": 33.6,
+   "swing_ticks": 9,
+   "lift_mm": 8,
+   "land_mm": 14.05,
+   "slots": 22,
+   "tip_deg": -2.34,
+   "tip_sd_deg": 0.04
+  },
+  {
+   "kernel": "planner long trot",
+   "builds": [
+    "0a4c7465"
+   ],
+   "boots": [
+    13,
+    14
+   ],
+   "dir": "forward",
+   "speed_mm_s": 200.0,
+   "stride_mm": 50.0,
+   "swing_ticks": 11,
+   "lift_mm": 8,
+   "land_mm": 19.0,
+   "slots": 69,
+   "tip_deg": -2.51,
+   "tip_sd_deg": 0.04
+  }
+ ]
+}

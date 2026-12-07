@@ -222,54 +222,48 @@ def test_the_self_measurement_is_a_segment_of_its_own():
 
 
 # ---- the trot's rock ------------------------------------------------------------------------------
-TROT_ROCK = Path(__file__).parent / "fixtures" / "trot_rock_2026_11.json"
+TROT_ROCK = Path(__file__).parent / "fixtures" / "trot_rock.json"
 
 
-def trot_tip(m: BodyModel, swing_ticks: int, speed_mm_s: float, land_mm: float, extra_ms: float,
-             catch_deg: float) -> float:
-    """The tip a diagonal ends with (deg of roll, + toward the front foot in the air) in the trot's
-    pendulum (kernel/mind/engine/gait.h Pendulum: the model's centre of mass at STANCE, rocking as if
-    the diagonal lasted extra_ms longer than its two-foot ticks), for a pair landing land_mm ahead of
-    its shoulders at speed_mm_s (+ forward); softly held at catch_deg, where the lifted feet catch him."""
-    from kilo.planner.model import G_MM_S2
-    cx, _, ch = m.stance_com()
-    tau = math.sqrt(ch / G_MM_S2)
-    x = ((swing_ticks - 1) * 20.0 + extra_ms) / 1000.0 / tau
-    diag = math.hypot(m.track_mm, m.length_mm)
-    # the mass starts the diagonal (cx - land) from its line, scaled to the line's normal, and crosses it
-    # with the walk; the tip is the fall about the line, seen as roll
-    fall = m.track_mm / diag * ((cx - land_mm) * (math.cosh(x) - 1.0) + speed_mm_s * tau * (math.sinh(x) - x))
-    a = math.degrees(m.length_mm / diag * fall / ch)
-    return catch_deg * math.tanh(a / catch_deg)
+def _trot_groups(fitted: bool = True) -> list[dict]:
+    """The fixture's groups: those trot_rock_extra_ms is fitted to (an 8-tick swing lifting 8 mm), or the
+    others (the longer swings, and the 6 mm lift)."""
+    import json
+
+    from kilo.logs import learn
+    gs = json.loads(TROT_ROCK.read_text())["groups"]
+    return [g for g in gs if ((g["swing_ticks"], g["lift_mm"]) == learn.ROCK_FITTED) == fitted]
 
 
 def _trot_rms(m: BodyModel, extra_ms: float) -> tuple[float, float]:
-    """(rms, catch) over the 8 mm lift's speeds: the tips the pendulum gives against the recorded ones,
-    with the catch that fits them best (the feet's catch is the referee's own: the engine lands each
-    pair where the tip is 0, which no catch changes)."""
-    import json
-    groups = [g for g in json.loads(TROT_ROCK.read_text())["groups"] if g["speed_mm_s"] < 200]
-    best = None
-    for c in np.arange(1.5, 4.01, 0.05):
-        e = []
-        for g in groups:
-            v = g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1)
-            land = g["stride_mm"] / 2 * (1 if g["dir"] == "forward" else -1)
-            e.append(g["tip_deg"] - trot_tip(m, g["swing_ticks"], v, land, extra_ms, float(c)))
-        r = math.sqrt(sum(x * x for x in e) / len(e))
-        if best is None or r < best[0]:
-            best = (r, float(c))
-    return best
+    """(rms, catch) over the fitted groups: the tips the pendulum gives (BodyModel.trot_rock_deg, at the
+    pairs' recorded landing) against the recorded ones, with the catch that fits them best (the feet's
+    catch is the referee's own: the engine lands each pair where the tip is 0, which no catch changes)."""
+    from kilo.logs import learn
+    return learn.rock_catch(_trot_groups(), m, extra_ms)
 
 
 def test_the_trot_pendulum_predicts_the_recorded_rock():
     """The trot lands each pair where its pendulum ends the diagonal upright, on the model's centre of
-    mass and trot_rock_extra_ms. On the recorded trots (eight speeds, forward and back, 137 diagonals)
-    that pendulum predicts the tip each diagonal ended with within 0.45 deg rms. The servos' dead time
-    and response (50 + 70 ms) in its place miss by more than twice as much: it is a number of its own."""
+    mass and trot_rock_extra_ms. On every recorded 8-tick trot (eleven groups of three kernels' trots,
+    forward and back, 355 diagonals) that pendulum predicts the tip each diagonal ended with within
+    0.9 deg rms, and the number that fits them best is within 12 ms of the model's (the boots disagree
+    with each other by more than the diagonals within a boot: resampling the builds puts the best
+    number between 67 and 90 ms). The servos' dead time and response (50 + 70 ms) in its place miss by
+    more than half as much again: it is a number of its own. The longer swings are not fitted by any
+    number (worklist "The trot's rock")."""
+    # the pendulum's tip is 0 where the engine lands a pair (gait.cpp pendulum_land_x: com x + k v tau)
+    cx, _, ch = M.stance_com()
+    tau = M.tau_s(ch)
+    for w, v in ((8, 144.0), (11, 201.6), (8, -57.6)):
+        x = ((w - 1) * 20.0 + M.trot_rock_extra_ms) / 1000.0 / tau
+        land = cx + (math.sinh(x) - x) / (math.cosh(x) - 1.0) * v * tau
+        assert abs(M.trot_rock_deg(w, v, land)) < 1e-9
     rms, catch = _trot_rms(M, M.trot_rock_extra_ms)
-    assert rms < 0.45 and 1.5 < catch < 4.0, (rms, catch)
-    assert _trot_rms(M, M.servo_lag_ms + M.servo_tau_ms)[0] > 2 * rms
+    assert rms < 0.9 and 1.5 < catch < 4.0, (rms, catch)
+    best = min((_trot_rms(M, float(e))[0], e) for e in range(0, 201, 2))
+    assert abs(best[1] - M.trot_rock_extra_ms) <= 12, best
+    assert _trot_rms(M, M.servo_lag_ms + M.servo_tau_ms)[0] > 1.5 * rms
 
 
 # The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07).

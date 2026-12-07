@@ -152,14 +152,15 @@ Every move takes the same path, whoever asked for it.
    boot teaches the model, one table each: each play's peak servo load against
    the pack's voltage and whether it held or sagged; the margin each play
    had and whether it held, went off balance or fell; the pack at rest
-   against the time spent lying, sitting, standing, walking and asleep; and
-   the board's balance correction in each pose it held. `kilo log learn
+   against the time spent lying, sitting, standing, walking and asleep; the
+   board's balance correction in each pose it held; and the tip each trot's
+   diagonals end with against the model's pendulum. `kilo log learn
    RECORDINGS` reads the same over every recording (and the plays the test
    fixtures hold) and fits them: servo strength against voltage, the margin
    that separates the plays that held from those that fell, the fall of the
    pack per state and how much faster it falls as it empties, the poses
-   whose correction always goes the same way. Each fit says when the plays
-   are too few for it.
+   whose correction always goes the same way, the trot's rock number. Each
+   fit says when the plays are too few for it.
 
 Standing, sitting and resting are reached through intents
 (`kernel/mind/intent/`). The mind reads the state estimate (standing,

@@ -305,14 +305,35 @@ model yet, because the recordings are too few.
     reproduce two recorded failures over his left side. Each attempt is
     recorded with its side, the pack voltage and the outcome.
 
-23. **The trot's rock.** `[model.travel] trot_rock_extra_ms` is fitted to
-    trots with an 8-tick swing landing half a stride ahead. At speed the
-    trot swings longer and lands where that pendulum says the diagonal ends
-    upright, and no recording of such a trot has been checked against it.
-    Each trot recording holds the tip every diagonal ends with. To close:
-    fold the tips of the recorded trots by speed, add them to
-    `mind/tests/fixtures/trot_rock_2026_11.json` and refit
-    `trot_rock_extra_ms`.
+23. **The trot's rock.** The trot lands each pair where the model's
+    pendulum (`[model.travel] trot_rock_extra_ms`) says the diagonal ends
+    upright. Every recorded trot is in `mind/tests/fixtures/trot_rock.json`,
+    and `kilo log learn` reads the same from new recordings. Two misfits:
+    - The longer swings. Above 150 mm/s the swing is 9 to 11 ticks. Every
+      such trot (four groups, 307 diagonals, the tuned planner's long trot
+      and the engine's, eight boots) ends tipped 2.3 to 2.9 degrees away
+      from the front foot in the air. The pendulum says up to 1.9 toward
+      it: 2.3 to 4.8 degrees off, the wrong way in three groups of four.
+      No single `trot_rock_extra_ms` fits these and the 8-tick trots.
+      Over 9 to 11 ticks the pendulum's tip moves 2 to 3 degrees for each
+      millimetre the pair lands further forward. A centre of mass, or a
+      landing, wrong by half a millimetre is already a degree or more. Every long
+      trot landed at one place per speed, so the recordings cannot say
+      where the upright landing is.
+    - The 8-tick trot differs from boot to boot. Forward at 144 mm/s, with
+      the same plan and landing within a millimetre, the tip was +1.8 and
+      +1.1 degrees in the first boots, -2.1 and -2.4 from boot 8 to 11, and
+      +0.6 to +1.4 in the engine's boots. The board's firmware changed
+      between those boots; that it causes the difference is inference.
+      The fit's uncertainty comes from this spread: 67 to 90 ms when the
+      boots are resampled. The model reads 0.86 degrees rms over the 8-tick
+      trots.
+    To close: trots at one long-swing speed (201.6 mm/s) with the landing
+    stepped a few millimetres either side of the pendulum's, so that the
+    tip's zero crossing is measured and compared with the pendulum's; and
+    the board's balance correction (TELEMETRY corr_roll, in every
+    recording) during the 144 mm/s trot compared between those boots, to
+    tell whether the board is what differs.
 
 
 ## The system

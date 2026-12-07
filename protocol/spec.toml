@@ -1531,13 +1531,17 @@ ultrasonic_floor_tilt_deg = 12
 # diagonal rocks him as if it lasted this much longer than the plan's two-foot
 # ticks: the rotation runs on through the touchdown. The trot lands each pair
 # where this pendulum ends the diagonal upright. FITTED to the tip each
-# diagonal ends with in the recorded trots with an 8-tick swing landing half a
-# stride ahead (mind/tests/fixtures/trot_rock_2026_11.json, mind/tests/test_model_score.py):
-# 0.39 deg rms over eight speeds, 0.57 with each speed left out of the fit in
-# turn. It is not the servos' dead time and response (50 + 70 ms): with 120 the
-# pendulum misses by 1.1 deg rms. The fit trades it against where the centre
-# of mass is: 1 mm further forward fits about 40 ms less. Trots with longer
-# swings, landing where the pendulum says, have not been checked against it.
+# diagonal ends with in every recorded trot with an 8-tick swing lifting the
+# feet 8 mm (mind/tests/fixtures/trot_rock.json, mind/tests/test_model_score.py;
+# `kilo log learn` reads it from new recordings): eleven groups of three
+# kernels' trots, 0.86 deg rms; 78 fits best (0.84), and resampling the boots
+# puts the best between 67 and 90, because the boots disagree with each other
+# at one speed by up to 4 deg. It is not the servos' dead time and response
+# (50 + 70 ms): with 120 the pendulum misses by 1.5 deg rms. The fit trades it
+# against where the centre of mass is: 1 mm further forward fits about 35 ms
+# less. No value fits the longer swings (9 to 11 ticks): they end tipped
+# 2.3 to 2.9 deg away from the front foot in the air, where the pendulum says
+# up to 1.9 toward it (docs/known-gaps-worklist.md, "The trot's rock").
 [model.travel]
 walk_ground_frac = 0.73
 trot_ground_frac = 1.0
@@ -1642,7 +1646,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left): half its left turn less its right", "deg/s", "boots 21 and 24 (+3.3, +3.0)"]
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
-"travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 137 diagonals of 8-tick trots at eight speeds (mind/tests/fixtures/trot_rock_2026_11.json): 0.39 deg rms"]
+"travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
 
 # ---------------------------------------------------------------------------
 # Laptop interface: the host channel.

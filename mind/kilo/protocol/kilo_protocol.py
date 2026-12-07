@@ -2916,7 +2916,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left): half its left turn less its right", 'deg/s', 'boots 21 and 24 (+3.3, +3.0)'),
     'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
-    'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 137 diagonals of 8-tick trots at eight speeds (mind/tests/fixtures/trot_rock_2026_11.json): 0.39 deg rms"),
+    'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"),
 }
 
 

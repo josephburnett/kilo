@@ -1,7 +1,7 @@
-"""``kilo log learn FILE|DIR ...``: what every recording can still teach the body model, four readings made
+"""``kilo log learn FILE|DIR ...``: what every recording can still teach the body model, five readings made
 from the same extraction of each boot. The whole-boot check (kilo.logs.boot) prints them for its boot; this
-command reads them over every recording it is handed (whole boots and run files, each play and each stretch
-counted once) and says when they are too few to fit.
+command reads them over every recording it is handed (whole boots and run files, each play, each stretch and
+each trot diagonal counted once) and says when they are too few to fit.
 
 1. **strength**: a servo is weaker on a low pack, and ``[model.servo] hold_kgcm`` has no voltage in it. Per
    play with a predicted servo load: its peak load (the most any leg servo carries at any point along the
@@ -44,6 +44,12 @@ counted once) and says when they are too few to fit.
    (STAND, SIT, REST, STANCE held still; a walk by gait and speed; a held frame of a trick) the mean and
    spread of both over every hold, and the poses whose mean is off zero beyond its spread, with the model
    number each points at. Nose up +, roll right side up + throughout.
+5. **rock**: the trot lands each pair where the model's pendulum says the diagonal ends upright
+   (``[model.travel] trot_rock_extra_ms``). Per straight trot (by the kernel's build, direction, speed, stride,
+   swing and lift): the tip its diagonals end with (rock_tip), its spread, where its pairs landed, the
+   pendulum's tip there and the difference; the rms over the trots the number is fitted to (ROCK_FITTED) and
+   the number that fits them best, and the longer swings' mean difference apart.
+   ``mind/tests/fixtures/trot_rock.json`` holds the same over every recorded trot.
 
 Fixtures (mind/tests/fixtures: plays of boots whose recordings are on another machine) join the strength
 and margin readings unless ``--no-fixtures``: the predictor (``kilo.engine.predict``, the kernel's own,
@@ -981,6 +987,185 @@ def corrections(holds: list[Hold]) -> dict[str, Any]:
     return {"poses": rows, "holds": len(holds)}
 
 
+# ---- the trot's rock ------------------------------------------------------------------------------
+# A trot's diagonal: the plan's two-foot ticks of one pair, from a four-foot tick to the next.
+AIR_LF_RB, AIR_RF_LB = 0b1010, 0b0101   # the plan's support bits (LF RF RB LB) with that pair in the air
+ROCK_SETTLE_TICKS = 30   # a diagonal counts this long after its speed was set
+ROCK_MIN = 4             # a group's tip is read with this many diagonals or more
+ROCK_RESAMPLE = 200      # its spread: the tip over this many resamplings of its diagonals
+ROCK_FITTED = (8, 8)     # the trots trot_rock_extra_ms is fitted to: an 8-tick swing lifting the feet 8 mm
+
+
+@dataclass
+class Diagonal:
+    """One diagonal of a straight trot: the measured roll from the tick before it to two after its pair's
+    next four-foot tick (swing_ticks + 4 ticks), where its standing pair had landed and how high the pair
+    in the air lifted."""
+    boot: int | None
+    build: str
+    source: str
+    tick: int
+    direction: str
+    speed_mm_s: float
+    stride_mm: float
+    swing_ticks: int
+    lift_mm: float
+    land_mm: float
+    sign: int            # +1: LF and RB in the air (the front foot in the air is the left)
+    roll: list[float]
+
+    @property
+    def key(self) -> tuple:
+        """The same diagonal in two files (a whole boot and its run's file) has the same readings."""
+        return (self.direction, self.speed_mm_s, self.sign, tuple(round(r, 3) for r in self.roll))
+
+
+def _feet_by_tick(w: Any) -> dict[int, tuple[list, list]]:
+    """The streamed feet (x, z per leg) by body tick, as walkrec.tick_table counts the ticks."""
+    from kilo.logs import proto2, walkrec
+
+    if not w.plans:
+        return {}
+    last = w.plans[0][1].tick
+    feet: dict[int, tuple[list, list]] = {}
+    for f in w.frames:
+        if f.msg is None:
+            continue
+        if f.direction == "tx" and proto2.is_stream(f.msg):
+            feet.setdefault(walkrec._unwrap(f.msg.tick, last), proto2.feet_of(f.msg))
+        elif f.direction == "rx" and isinstance(f.msg, walkrec.P.Telemetry):
+            last = walkrec._unwrap(f.msg.tick, last)
+    return feet
+
+
+def diagonals_of(w: Any, boot: int | None = None, source: str = "") -> list[Diagonal]:
+    """Every diagonal of a straight, unsteered trot in a walk (walkrec.Walk) ROCK_SETTLE_TICKS or more after
+    its speed was set, whole and streamed. Its swing is the plan's: its two-foot ticks and the touchdown."""
+    from kilo.logs import walkrec
+
+    rows = walkrec.tick_table(w)
+    if not rows:
+        return []
+    feet = _feet_by_tick(w)
+    wm = w.mark("walk")
+    build = (wm.fields.get("mind_build") if wm else None) or str(w.meta.get("mind_build", "?"))
+    segs: list[tuple[int, dict[str, str] | None]] = sorted(
+        [(int(m.fields["tick"]), m.fields) for m in w.marks if m.word in ("stream", "timing")]
+        + [(int(m.fields["tick"]), None) for m in w.marks if m.word == "stop"], key=lambda s: s[0])
+    by = {r["tick"]: r for r in rows}
+    out: list[Diagonal] = []
+    for r in rows:
+        k, sup = r["tick"], r["support_plan"]
+        prev = by.get(k - 1)
+        if prev is None or sup not in (AIR_LF_RB, AIR_RF_LB) or prev["support_plan"] != 0xF:
+            continue
+        lab = None
+        for i, (t, f) in enumerate(segs):
+            end = segs[i + 1][0] if i + 1 < len(segs) else 1 << 62
+            if t + ROCK_SETTLE_TICKS <= k and k + 10 < end:
+                lab = f
+        if (lab is None or lab.get("pattern") not in ("trot", "longtrot") or lab.get("dir") not in ("forward", "back")
+                or float(lab.get("steer", 0) or 0) != 0):
+            continue
+        two = 0
+        while by.get(k + two) is not None and by[k + two]["support_plan"] == sup:
+            two += 1
+        swing = two + 1
+        seg = [by.get(k - 1 + i) for i in range(swing + 4)]
+        if any(s is None or s["meas_roll"] is None or s["mode"] != "STREAM" for s in seg):
+            continue
+        down = [i for i in range(4) if sup >> i & 1]
+        air = [i for i in range(4) if not sup >> i & 1]
+        touch, before = feet.get(k - 2), feet.get(k - 1)     # the standing pair's touchdown; four feet down
+        lifted = [feet.get(k + i) for i in range(two)]
+        if touch is None or before is None or any(f is None for f in lifted) \
+                or any(v is None for v in touch[0] + before[1]) or any(f[1][i] is None for f in lifted for i in air):
+            continue
+        out.append(Diagonal(
+            boot, build, source, k, lab["dir"], float(lab.get("speed", 0)), float(lab.get("stride_mm", 0)), swing,
+            sum(before[1][i] - min(f[1][i] for f in lifted) for i in air) / len(air),
+            sum(touch[0][i] for i in down) / len(down),
+            1 if sup == AIR_LF_RB else -1, [s["meas_roll"] for s in seg]))
+    return out
+
+
+def rock_tip(diags: list[Diagonal]) -> float:
+    """The tip the diagonals end with (deg of roll, + toward the front foot in the air): each one's roll, its
+    mean taken out and signed by which pair is in the air, averaged tick by tick; half that average's swing,
+    signed by where it is two ticks after the touchdown against where it started."""
+    n, w = len(diags[0].roll), diags[0].swing_ticks
+    m = [sum(d.sign * (d.roll[i] - sum(d.roll) / n) for d in diags) / len(diags) for i in range(n)]
+    return (max(m) - min(m)) / 2 * (1 if m[w + 1] > m[0] else -1)
+
+
+def rock_catch(groups: list[dict[str, Any]], model: Any, extra_ms: float | None = None) -> tuple[float, float]:
+    """(rms, catch): the pendulum's tips against the groups' at the extra_ms given (the model's), held softly
+    at the catch that fits them best, where the lifted feet catch him (catch x tanh(tip / catch))."""
+    best = (math.inf, 0.0)
+    for i in range(51):
+        c = 1.5 + 0.05 * i
+        e = [g["tip_deg"] - c * math.tanh(model.trot_rock_deg(
+            g["swing_ticks"], g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1), g["land_mm"], extra_ms) / c)
+            for g in groups]
+        r = math.sqrt(sum(x * x for x in e) / len(e)) if e else math.inf
+        if r < best[0]:
+            best = (r, c)
+    return best
+
+
+def rock(diags: list[Diagonal], model: Any = None) -> dict[str, Any]:
+    """The trot's rock against the model ([model.travel] trot_rock_extra_ms): the diagonals grouped by the
+    kernel that made them (its build), direction, speed, stride, swing and lift; per group with ROCK_MIN or
+    more its tip, the tip's spread over resamplings of its diagonals, where its pairs landed, and the
+    pendulum's tip at the model's number with the catch that fits the ROCK_FITTED groups best. Those are the
+    trots the number is fitted to: their rms, and the number that fits them best, are given apart from the
+    longer swings' (worklist "The trot's rock")."""
+    import random
+
+    from kilo.planner.model import BodyModel
+
+    m = model or BodyModel()
+    by: dict[tuple, list[Diagonal]] = {}
+    for d in diags:
+        by.setdefault((d.build, d.direction, d.speed_mm_s, d.stride_mm, d.swing_ticks, round(d.lift_mm)), []).append(d)
+    rng = random.Random(1)
+    groups = []
+    for (build, direction, v, s, w, lift), ds in sorted(by.items()):
+        if len(ds) < ROCK_MIN:
+            continue
+        tips = [rock_tip([rng.choice(ds) for _ in ds]) for _ in range(ROCK_RESAMPLE)]
+        mean = sum(tips) / len(tips)
+        groups.append({"build": build, "boots": sorted({d.boot for d in ds if d.boot is not None}), "dir": direction,
+                       "speed_mm_s": v, "stride_mm": s, "swing_ticks": w, "lift_mm": lift, "diagonals": len(ds),
+                       "land_mm": round(sum(d.land_mm for d in ds) / len(ds), 2), "tip_deg": round(rock_tip(ds), 2),
+                       "tip_sd_deg": round(math.sqrt(sum((t - mean) ** 2 for t in tips) / len(tips)), 2)})
+    out: dict[str, Any] = {"extra_ms": m.trot_rock_extra_ms, "groups": groups, "few": len(diags) - sum(
+        g["diagonals"] for g in groups)}
+    if not groups:
+        out["why"] = f"no straight trot with {ROCK_MIN} diagonals or more at one speed"
+        return out
+    short = [g for g in groups if (g["swing_ticks"], g["lift_mm"]) == ROCK_FITTED]
+    catch = rock_catch(short or groups, m)[1]   # the catch the 8-tick swing's groups give, when there are any
+    for g in groups:
+        v = g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1)
+        g["model_deg"] = round(catch * math.tanh(m.trot_rock_deg(g["swing_ticks"], v, g["land_mm"]) / catch), 2)
+        g["off_deg"] = round(g["tip_deg"] - g["model_deg"], 2)
+    out.update(catch_deg=round(catch, 2),
+               rms_deg=round(math.sqrt(sum(g["off_deg"] ** 2 for g in groups) / len(groups)), 2))
+    if short:
+        out["short_rms_deg"] = round(math.sqrt(sum(g["off_deg"] ** 2 for g in short) / len(short)), 2)
+    if len(short) >= 3:
+        fit = min((rock_catch(short, m, float(e))[0], e) for e in range(0, 201, 2))
+        out["short_best_extra_ms"] = fit[1]
+        out["short_best_rms_deg"] = round(fit[0], 2)
+    else:
+        out["why"] = f"{len(short)} group(s) of 8-tick trots: a fit of trot_rock_extra_ms needs 3 or more"
+    longer = [g for g in groups if g["swing_ticks"] > ROCK_FITTED[0]]
+    if longer:
+        out["long_mean_off_deg"] = round(sum(g["off_deg"] for g in longer) / len(longer), 2)
+    return out
+
+
 # ---- reading recordings -------------------------------------------------------------------------
 
 @dataclass
@@ -988,6 +1173,7 @@ class Readings:
     plays: list[PlayFact] = field(default_factory=list)
     charges: list[BootCharge] = field(default_factory=list)
     holds: list[Hold] = field(default_factory=list)
+    diagonals: list[Diagonal] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
     files: int = 0
 
@@ -999,6 +1185,11 @@ def read_stream(s: Any, source: str = "", judged: list | None = None) -> Reading
     if bc is not None:
         r.charges.append(bc)
     r.holds = holds_of(s, source)
+    from kilo.logs import flight
+
+    for run in s.runs:
+        if run.kind == "walk":
+            r.diagonals += diagonals_of(flight.walk_of(s, run), boot_of(s), source)
     return r
 
 
@@ -1010,6 +1201,7 @@ def collect(paths: list[str | Path]) -> Readings:
     plays: dict[tuple[int, int], PlayFact] = {}
     charges: dict[int, BootCharge] = {}
     holds: list[Hold] = []
+    diagonals: dict[tuple, Diagonal] = {}
     out = Readings()
     for path in battery.recordings(paths):
         try:
@@ -1028,9 +1220,12 @@ def collect(paths: list[str | Path]) -> Readings:
             if b.boot not in charges or b.span_s > charges[b.boot].span_s:
                 charges[b.boot] = b
         holds += r.holds
+        for d in r.diagonals:
+            diagonals.setdefault(d.key, d)
     out.plays = [plays[k] for k in sorted(plays)]
     out.charges = [charges[k] for k in sorted(charges)]
     out.holds = once_each(holds)
+    out.diagonals = list(diagonals.values())
     return out
 
 
@@ -1063,7 +1258,8 @@ def report(r: Readings, fixtures: bool = True, spec: Path | None = None) -> dict
         plays = merge_fixtures(plays, fx)
     return {"files": r.files, "unreadable": r.bad + fx_bad, "fixtures": fixtures,
             "strength": strength(plays, nums["hold_kgcm"]), "margin": margin(plays),
-            "charge": charge(r.charges, nums["battery"]), "corrections": corrections(r.holds)}
+            "charge": charge(r.charges, nums["battery"]), "corrections": corrections(r.holds),
+            "rock": rock(r.diagonals)}
 
 
 # ---- the tables -----------------------------------------------------------------------------------
@@ -1076,7 +1272,10 @@ def _who(p: dict[str, Any]) -> str:
     return f"b{p['boot']}" + (f" {p['uptime_s']:.0f}s" if p["t_us"] >= 0 else f" run {p['run']}")
 
 
-def format_report(d: dict[str, Any], sections: tuple[str, ...] = ("strength", "margin", "charge", "corrections")) -> str:
+SECTIONS = ("strength", "margin", "charge", "corrections", "rock")
+
+
+def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> str:
     L: list[str] = []
     if "strength" in sections:
         st = d["strength"]
@@ -1184,6 +1383,30 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = ("strength", "m
                      f"{ms(p.get('off_nose_up'))} | {ms(p.get('off_roll'))} | {off} |")
         if not co["poses"]:
             L.append("no held pose in these recordings")
+    if "rock" in sections and "rock" in d:
+        rk = d["rock"]
+        L += ["", f"the trot's rock against the model's pendulum ([model.travel] trot_rock_extra_ms {rk['extra_ms']}): "
+                  "the tip each diagonal ends with (deg of roll, + toward the front foot in the air)"]
+        if rk["groups"]:
+            L += ["| build | boots | dir | mm/s | stride mm | swing | lift mm | diagonals | landed mm | tip | spread | "
+                  "model | measured - model |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for g in rk["groups"]:
+            L.append(f"| {g['build']} | {','.join(map(str, g['boots'])) or '-'} | {g['dir']} | {g['speed_mm_s']:.1f} | "
+                     f"{g['stride_mm']:.1f} | {g['swing_ticks']} | {g['lift_mm']} | {g['diagonals']} | "
+                     f"{g['land_mm']:+.1f} | {g['tip_deg']:+.2f} | {g['tip_sd_deg']:.2f} | {g['model_deg']:+.2f} | "
+                     f"{g['off_deg']:+.2f} |")
+        if rk["groups"]:
+            L.append(f"all groups: {rk['rms_deg']:.2f} deg rms (the feet's catch {rk['catch_deg']:.2f} deg); the 8-tick "
+                     f"swing lifting 8 mm: {_f(rk.get('short_rms_deg'))}"
+                     + (f", best at trot_rock_extra_ms {rk['short_best_extra_ms']} ({rk['short_best_rms_deg']:.2f} rms)"
+                        if "short_best_extra_ms" in rk else ""))
+            if "long_mean_off_deg" in rk:
+                L.append(f"the longer swings: measured - model {rk['long_mean_off_deg']:+.2f} deg on average "
+                         "(worklist \"The trot's rock\")")
+        if rk.get("why"):
+            L.append(rk["why"])
+        if rk.get("few"):
+            L.append(f"{rk['few']} diagonals in groups of fewer than {ROCK_MIN} are not counted")
     for b in d.get("unreadable", []):
         L.append(f"unreadable: {b}")
     return "\n".join(L).lstrip("\n")
@@ -1195,8 +1418,9 @@ def main(args: Any) -> int:
     if args.json:
         print(json.dumps(d, indent=1, default=str))
     else:
-        only = tuple(args.only.split(",")) if args.only else ("strength", "margin", "charge", "corrections")
-        print(f"{r.files} recordings, {len(r.plays)} plays, {len(r.charges)} whole boots, {len(r.holds)} held poses"
+        only = tuple(args.only.split(",")) if args.only else SECTIONS
+        print(f"{r.files} recordings, {len(r.plays)} plays, {len(r.charges)} whole boots, {len(r.holds)} held poses, "
+              f"{len(r.diagonals)} trot diagonals"
               + (" (and the fixtures' plays)" if not args.no_fixtures else ""))
         print(format_report(d, only))
     return 0
