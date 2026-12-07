@@ -181,6 +181,13 @@ bool RemoteControl::perform(const Key& key, uint16_t arg) {
 
 void RemoteControl::poll() {
   step();
+  bool battery = false;
+  const char* refused = behaviour_ != nullptr ? behaviour_->trick_refused(&battery) : nullptr;
+  if (refused != nullptr) {  // the trick A5 asked for did not play: the key refused, as it comes
+    failures_++;
+    if (battery) battery_refusals_++;
+    logf(log_, LogLevel::Warn, "remote %s: %s", asked_text_, refused);
+  }
   while (phase_ == Phase::Idle && n_ > 0) {
     Pending p = q_[head_];
     head_ = (head_ + 1) % kQueue;
@@ -308,6 +315,7 @@ void RemoteControl::dispatch(uint64_t now) {
     if (key.kind == Kind::Behaviour) {  // A5 again: one of the random mode's tricks (behaviour/alive.h)
       const char* what = nullptr;
       bool ok = behaviour_->trick(&what);
+      format(asked_text_, sizeof asked_text_, "%s", text_);
       done(what != nullptr ? what : ok ? "random mode: a trick" : "random mode: no trick", !ok);
       return;
     }

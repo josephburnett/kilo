@@ -287,6 +287,7 @@ class Mind final : public LinkListener,
     bool start(const char** what) override;
     void stop() override;
     bool trick(const char** what) override;
+    const char* trick_refused(bool* battery) override;
 
    private:
     Mind& m_;

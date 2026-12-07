@@ -183,6 +183,13 @@ void test_stop_way_against_the_planner() {
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
 
+// Lines of the log that contain text.
+size_t log_count(const CaptureLog& log, const char* text) {
+  size_t n = 0;
+  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos ? 1 : 0;
+  return n;
+}
+
 struct WallRig : MindRig {
   double wall_mm = 2000;  // from the sensor at the start
   bool wall = true;
@@ -1494,6 +1501,7 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.alive().tricks_played() == before + 1 &&
              r.mind.alive().trick_playing(),
          "%u -> %u", before, r.mind.alive().tricks_played());
+  CHECK(!r.log.has("signal refused"));  // taken and played: no refusal
   std::string first = r.mind.alive().last_trick();
   r.key(A5);  // while it plays: queued behind it
   CHECK(r.mind.alive().trick_waiting() && r.log.has(" after the ") && r.mind.alive().tricks_played() == before + 1);
@@ -1507,6 +1515,9 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(r.mind.alive().tricks_played() == before + 2 && !r.mind.alive().trick_waiting() &&
              first != r.mind.alive().last_trick(),
          "%u, %s then %s", r.mind.alive().tricks_played(), first.c_str(), r.mind.alive().last_trick());
+  // the queued one played too: the one refused signal is the third press's own
+  CHECKF(log_count(r.log, "signal refused") == 1 && !r.log.has("asked for refused"), "%zu refused signals",
+         log_count(r.log, "signal refused"));
   // B6 while one plays: stopped (its end posture), the runner stopped, standing
   CHECK(r.mind.alive().trick_playing());
   std::string stopped = std::string("trick ") + r.mind.alive().last_trick() + ": STOPPED after";
@@ -1600,6 +1611,79 @@ void test_random_mode_on_a_low_battery() {
   CHECK(!r.log.has("signal refused_battery"));
 }
 
+// A trick A5 asked for that the battery refuses (the maker's judge, as for a trick key): the key's refusal,
+// three orange flashes once, the remote's line naming the trick and why; the tricks the layer draws itself on
+// the same pack afterwards are refused without a signal.
+void test_asked_trick_refused_for_the_battery() {
+  static behaviour::Personality awake = behaviour::kPersonality;
+  awake.battery_empty_pct = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
+  awake.battery_full_pct = 1;
+  MindConfig cfg = WallRig::remote_cfg();
+  cfg.seed = 5;
+  cfg.personality = &awake;
+  WallRig r(cfg);
+  r.wall = false;
+  r.body.batt_mv = (uint16_t)(power::move_min_mv("stretch") - 100);
+  r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)
+  r.key(A5);        // the random mode
+  r.run_ms(3000);
+  CHECK(r.mind.behaviour_active() && !r.log.has("signal refused"));
+  r.key(A5, 200);  // one of its tricks
+  CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && !r.mind.remote().last_failed());
+  for (int i = 0; i < 15000 && !r.log.has("asked for refused"); i++) r.pass();
+  CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.log.has(" asked for refused: battery "),
+         "%s", r.mind.remote().last());
+  r.run_ms(500);
+  CHECKF(log_count(r.log, "signal refused_battery why=key refused: battery") == 1 && !r.log.has("signal refused why="),
+         "%zu orange", log_count(r.log, "signal refused_battery"));
+  // the layer's own draws on the same pack: refused, silent
+  uint32_t failures = r.mind.alive().trick_failures();
+  for (int i = 0; i < 120000 / 4; i++) r.pass();
+  CHECKF(r.mind.alive().trick_failures() > failures && r.mind.alive().tricks_played() == 0 &&
+             log_count(r.log, "signal refused") == 1,
+         "%u -> %u failures, %zu refused signals", (unsigned)failures, (unsigned)r.mind.alive().trick_failures(),
+         log_count(r.log, "signal refused"));
+}
+
+// A trick A5 asked for that the model says tips him (play dead, risky: engine/skill.h): the key's refusal, three
+// purple flashes once. The personality's only trick is play dead and the layer draws none by itself
+// (alive.trick_every_s 0), so only the presses draw: each one asked plays (no refused signal) until play dead
+// is drawn.
+void test_asked_trick_refused_by_the_model() {
+  static behaviour::Personality dead = behaviour::kPersonality;
+  dead.n_alive_tricks = 1;
+  dead.alive_tricks[0] = "play_dead";
+  dead.alive_trick_every_s = 0;
+  MindConfig cfg = WallRig::remote_cfg();
+  cfg.personality = &dead;
+  WallRig r(cfg);
+  r.wall = false;
+  r.key(A5);  // the random mode
+  r.run_ms(3000);
+  bool drawn = false;
+  int presses = 0;
+  for (; presses < 40 && !drawn; presses++) {
+    for (int i = 0; i < 20000 && (r.mind.player().busy() || r.mind.alive().trick_asked()); i++) r.pass();
+    uint32_t played = r.mind.alive().tricks_played();
+    r.key(A5, 200);
+    CHECKF(!r.mind.remote().last_failed(), "%s", r.mind.remote().last());
+    drawn = std::strstr(r.mind.remote().last(), "play_dead") != nullptr;
+    if (drawn) break;
+    for (int i = 0; i < 20000 && r.mind.alive().tricks_played() == played; i++) r.pass();
+    CHECKF(r.mind.alive().tricks_played() == played + 1 && !r.log.has("signal refused"), "%s: %u played",
+           r.mind.remote().last(), (unsigned)r.mind.alive().tricks_played());
+  }
+  std::printf("alive: play dead drawn at A5's press %d\n", presses + 1);
+  CHECK(drawn);
+  for (int i = 0; i < 15000 && !r.log.has("asked for refused"); i++) r.pass();
+  r.run_ms(500);
+  CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: play_dead asked for refused: ") &&
+             !r.log.has("asked for refused: not sitting or standing"),
+         "%s", r.mind.remote().last());
+  CHECKF(log_count(r.log, "signal refused why=key refused") == 1 && !r.log.has("signal refused_battery"),
+         "%zu refused signals", log_count(r.log, "signal refused"));
+}
+
 }  // namespace
 
 int main() {
@@ -1627,5 +1711,7 @@ int main() {
   test_alive_through_the_mind();
   test_alive_tricks_through_the_mind();
   test_random_mode_on_a_low_battery();
+  test_asked_trick_refused_for_the_battery();
+  test_asked_trick_refused_by_the_model();
   return report("guard");
 }

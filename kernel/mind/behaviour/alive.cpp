@@ -158,11 +158,29 @@ bool Alive::trick_due(double now) const {
   return pending_ || (trick_at_ > 0 && now >= trick_at_ && pers_.n_alive_tricks > 0);
 }
 
-void Alive::drop_asked(const char* why) {
+// refused: the asked tricks' end is a refusal the key gives (not the random mode ended).
+void Alive::drop_asked(const char* why, bool refused) {
   if (!pending_ && !queued_) return;
   logf(log_, LogLevel::Info, "alive: the trick%s asked for %s dropped (%s)", queued_ ? "s" : "", queued_ ? "are" : "is",
        why);
+  if (refused) refuse_asked(trick_name(pending_k_), why, false);
   pending_ = queued_ = false;
+}
+
+// A trick a key asked for did not play: owed to the remote as the key's refusal (one at a time; a second before
+// the remote took the first is the same refusal to the person, its line kept, the battery kept if either was).
+void Alive::refuse_asked(const char* name, const char* why, bool battery) {
+  format(refused_, sizeof refused_, "random mode: %s asked for refused: %s", name, why != nullptr ? why : "?");
+  refused_battery_ = (refused_owed_ && refused_battery_) || battery;
+  refused_owed_ = true;
+}
+
+const char* Alive::asked_refused(bool* battery) {
+  if (!refused_owed_) return nullptr;
+  refused_owed_ = false;
+  *battery = refused_battery_;
+  refused_battery_ = false;
+  return refused_;
 }
 
 // One trick per press: one under way (playing, or waiting while he gets up or a move ends) and one next.
@@ -258,6 +276,7 @@ bool Alive::play_trick(double now) {
   const engine::Made* made = maker_.ready(ticket_);
   const tricks::Trick* t = made != nullptr ? made->trick : nullptr;
   const char* why = t != nullptr ? nullptr : maker_.why(ticket_);
+  const bool battery = t == nullptr && maker_.battery_refused(ticket_);
   const uint8_t q6 = tricks::kSpeedUnity;  // the engine's moves: the personality's pace is in their frames
   uint32_t play = t != nullptr ? player_.start(*t, mirror, q6, &why) : 0;
   maker_.release(ticket_);  // played or not: the maker holds nothing more for it
@@ -266,7 +285,9 @@ bool Alive::play_trick(double now) {
   if (play == 0) {
     trick_failures_++;
     trick_at_ = every > 0 ? now + every * trick_rng_.uniform(0.5, 1.5) : 0;
-    logf(log_, LogLevel::Warn, "alive: trick %s not played: %s", name, why != nullptr ? why : "?");
+    logf(log_, LogLevel::Warn, "alive: trick %s not played: %s%s", name, why != nullptr ? why : "?",
+         asked ? " (asked for)" : "");
+    if (asked) refuse_asked(name, why, battery);  // the key's refusal; one the layer drew itself: silent
     return false;
   }
   lib_ = t;
@@ -800,7 +821,7 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
     mode_ = mode;
   }
   if (mode == Mode::Off) {  // the runner stopped (or a laptop client holds the body), nor idle standing
-    drop_asked("the random mode stopped");
+    drop_asked("the random mode stopped", false);
     trick_at_ = 0;
     making_k_ = -1;
     maker_.release(ticket_);  // a trick being made for it: not wanted
@@ -809,13 +830,13 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
   }
   bool random = mode == Mode::Random;
   if (!random) {
-    drop_asked("the random mode stopped");
+    drop_asked("the random mode stopped", false);
     calm = true;
   }
   if (pending_ && now - pending_at_ > kTrickWaitS && (variant_ == Variant::None || !calm || moving)) {
     char why[48];
     format(why, sizeof why, "not sitting or standing in %d s", (int)kTrickWaitS);
-    drop_asked(why);
+    drop_asked(why, true);
   }
   if (moving || !calm) {  // a posture move or a walk under way, or the tree naps, greets, startles: wait
     if (variant_ != Variant::None) leave();
