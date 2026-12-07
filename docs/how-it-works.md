@@ -74,7 +74,7 @@ is the model built from them.
 
 No other file may hold a body number. `mind/tests/test_one_model.py` fails
 if one does. When Kilo does something the model did not predict, the fix is
-to the model, or the gap is written in `docs/open-gaps.md`. A constant that
+to the model, or the gap is written in `docs/known-gaps-worklist.md`. A constant that
 makes one move work would hide the error from every other move.
 
 `[model.views]` holds two sets of numbers that disagree with the model and

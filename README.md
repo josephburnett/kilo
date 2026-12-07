@@ -21,7 +21,7 @@ NyBoard. This repository is his software.
   show.
 - `protocol/README.md`: the protocol and how to change the spec.
 - `docs/setup.md`: set up a machine, build, test, write the SD card.
-- `docs/open-gaps.md`: what is known to be wrong or unmeasured.
+- `docs/known-gaps-worklist.md`: what is known to be wrong or unmeasured, as a list of work to do.
 
 `kilo --help` lists the laptop's commands.
 
