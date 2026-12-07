@@ -231,8 +231,7 @@ are not fed back yet.
     kernel that boots but does not work can only be replaced in a card
     reader. To close: a design for a fallback, or accept and remove this
     item.
-28. **No speaker.**
- Sound is built in but nothing is wired to the Pi's audio
+28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
 29. **Three planners for one job.** The remote, the idle moves and the laptop's
     play each hold their own skills planner, and the idle layer makes its
