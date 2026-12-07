@@ -3,6 +3,7 @@
 #include "proto/crc16.h"
 #include "util/fmt.h"
 #include "util/mem.h"
+#include "util/str.h"
 #include "planner/fmath.h"
 
 namespace kilo {
@@ -23,6 +24,20 @@ static_assert(sizeof(Keyframe) == 14, "Keyframe: 14 B");
 
 uint16_t trick_crc16(const Trick& t) {
   return kilo_crc16((const uint8_t*)t.frames, (uint16_t)(t.n_frames * sizeof(Keyframe)));
+}
+
+namespace {
+struct MoveDesign {
+  const char* name;
+  uint16_t design;
+};
+constexpr MoveDesign kDesigns[KILO_MOVE_DESIGN_COUNT] = KILO_MOVE_DESIGNS_INIT;
+}  // namespace
+
+uint16_t move_design(const char* name) {
+  for (const MoveDesign& d : kDesigns)
+    if (name != nullptr && str_eq(d.name, name)) return d.design;
+  return 0;
 }
 
 uint8_t trick_id_for(const Trick& t) {

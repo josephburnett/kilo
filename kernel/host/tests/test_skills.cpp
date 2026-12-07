@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "engine/maker.h"
+#include "engine/pop.h"
 #include "engine/skill.h"
 #include "engine/work.h"
 #include "remote/keys.h"
@@ -182,6 +183,8 @@ void test_each_is_made() {
     CHECKF(tricks::trick_problem(t) == nullptr && t.n_frames <= tricks::kMaxFrames && t.frame_names != nullptr &&
                std::strcmp(t.name, name) == 0 && whole.first_row() >= 0 && whole.rows_end() > whole.first_row(),
            "%s", name);
+    // its design number (spec [designs]), carried by the move as made
+    CHECKF(tricks::move_design(name) != 0 && t.design == tricks::move_design(name), "%s", name);
     // risky: a key or the random mode is refused, saying why; the laptop is not
     bool risky = whole.made_screen().risky;
     static Skills key;
@@ -457,6 +460,9 @@ void test_hi_keeps_its_margin() {
   r.key(0x02, 200);  // B6
   r.key(0x30, 40);   // A3
   for (int i = 0; i < 4000 && !r.log.has("trick hi: playing"); i++) r.pass();
+  char design[32];  // the play's log line carries the move's design number
+  std::snprintf(design, sizeof design, ", design %u), from body tick", (unsigned)tricks::move_design("hi"));
+  CHECK(r.log.has(design));
   for (int i = 0; i < 2000 && !r.log.has(" s r3:") && !r.log.has(" s r4:"); i++) r.pass();
   r.key(0x02, 40);  // B6: stop
   CHECK(play_out(r, 20000));
@@ -582,6 +588,31 @@ void test_one_maker_for_every_asker() {
   CHECK(r.maker.state(r.maker.ask(paw)) == PlanState::Failed);
 }
 
+// Every move the maker makes, and the get-up, carries its design number (spec [designs]: the battery table
+// and kilo log battery count a play toward its own design only); the spec names exactly those moves.
+void test_every_move_carries_its_design() {
+  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 5);
+  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop"})
+    CHECKF(tricks::move_design(name) != 0, "%s", name);
+  CHECK(tricks::move_design("be_standing") == 0 && tricks::move_design(nullptr) == 0);
+  MakerRig r;
+  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
+    MoveAsk a;
+    a.name = name;
+    a.who = Asker::Laptop;
+    a.at = KILO_POSTURE_STAND;
+    a.count = 2;
+    uint32_t t = r.maker.ask(a);
+    CHECKF(r.made(t) == PlanState::Ready, "%s: %s", name, r.maker.why(t));
+    const Made* m = r.maker.ready(t);
+    CHECKF(m != nullptr && m->trick->design == tricks::move_design(name), "%s", name);
+    r.maker.release(t);
+  }
+  planner::BodyModel m;
+  static Pop pop;
+  CHECK(pop.build(m, PopGoal{}) && pop.trick().design == tricks::move_design("pop"));
+}
+
 int main() {
   test_the_pace();
   test_conversion();
@@ -594,5 +625,6 @@ int main() {
   test_hi_keeps_its_margin();
   test_the_tree_plays_one();
   test_one_maker_for_every_asker();
+  test_every_move_carries_its_design();
   return report("test_skills");
 }

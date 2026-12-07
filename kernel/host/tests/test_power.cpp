@@ -13,6 +13,7 @@
 #include <vector>
 #include "mind.h"
 #include "power/battery.h"
+#include "tricks/model.h"
 #include "power/sleep.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
@@ -678,27 +679,35 @@ void test_battery_trend() {
   CHECK(b.last_mv() == 7000);
 }
 
-// A move's battery (power/battery.h move_min_mv): the spec's table by the move's name, the limit of a move
-// that has not run for any other, and the refusal's words.
+// A move's battery (power/battery.h move_min_mv): the spec's table by the move's name and design, the limit
+// of a move that has not run (or not in its current design) for any other, and the refusal's words.
 void test_move_battery() {
 #if KILO_BATTERY_MOVE_COUNT > 0
   static const power::MoveLimit kSpec[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
   for (const power::MoveLimit& m : kSpec) {  // the spec's table, whatever it holds
     uint16_t plays = 0;
-    CHECKF(power::move_min_mv(m.name, &plays) == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
+    uint16_t need = power::move_min_mv(m.name, &plays);
+    if (m.design == tricks::move_design(m.name))
+      CHECKF(need == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
+    else  // an entry of an older design: the move is unrun
+      CHECKF(need == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0, "%s", m.name);
     CHECKF(m.limit_mv >= KILO_BATTERY_MOVE_FLOOR_MV, "%s", m.name);
   }
 #endif
-  // a table of the test's own: a tabled move by its whole name, any other the unrun limit
-  static const power::MoveLimit kTable[] = {{"hi", 6650, 2}, {"rear_up", 6900, 1}};
+  // a table of the test's own: a tabled move by its whole name and its design, any other the unrun limit
+  static const power::MoveLimit kTable[] = {{"hi", 6650, 2, 1}, {"rear_up", 6900, 1, 1}};
   uint16_t plays = 0;
-  CHECK(power::move_min_mv(kTable, 2, "hi", &plays) == 6650 && plays == 2);
-  CHECK(power::move_min_mv(kTable, 2, "rear_up", &plays) == 6900 && plays == 1);
+  CHECK(power::move_min_mv(kTable, 2, "hi", 1, &plays) == 6650 && plays == 2);
+  CHECK(power::move_min_mv(kTable, 2, "rear_up", 1, &plays) == 6900 && plays == 1);
   plays = 9;
-  CHECK(power::move_min_mv(kTable, 2, "kick", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  CHECK(power::move_min_mv(kTable, 2, "rear_u") == KILO_BATTERY_MOVE_UNRUN_MV);
-  CHECK(power::move_min_mv(kTable, 1, "rear_up") == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
-  CHECK(power::move_min_mv(nullptr, 0, "hi") == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(kTable, 2, "kick", 1, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(kTable, 2, "rear_u", 1) == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(kTable, 1, "rear_up", 1) == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
+  CHECK(power::move_min_mv(nullptr, 0, "hi", 1) == KILO_BATTERY_MOVE_UNRUN_MV);
+  // the rear-up redesigned (design 2): its entry of design 1 is not its battery, it is unrun again
+  plays = 9;
+  CHECK(power::move_min_mv(kTable, 2, "rear_up", 2, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(kTable, 2, "hi", 2) == KILO_BATTERY_MOVE_UNRUN_MV);
   plays = 9;
   CHECK(power::move_min_mv("no_such_move", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
   plays = 9;

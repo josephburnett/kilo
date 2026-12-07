@@ -157,6 +157,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   guard_ = {(uint8_t)(o + 2), (int16_t)(-6 * 16), (int16_t)(6 * 16), (int16_t)round_i((r + 6) * 16), "three feet", 0};
   trick_ = {};
   trick_.name = sitting ? "paw_wash_sit" : "paw_wash";
+  trick_.design = tricks::move_design("wash_face");
   trick_.legacy = "";
   trick_.n_frames = (uint8_t)n;
   trick_.loop_start = (uint8_t)(o + 3);

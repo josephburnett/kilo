@@ -504,8 +504,10 @@ bool TrickPlayer::begin(uint64_t now) {
   } else {
     watch_.reset(*trick_, speed_);
   }
-  logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s), from body tick %u", trick_->name,
-       result_.trick_id, speed_, mirror_ ? ", mirrored" : "", (unsigned)(base_ & 0xFFFF));
+  char design[16] = "";
+  if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);
+  logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s%s), from body tick %u", trick_->name,
+       result_.trick_id, speed_, mirror_ ? ", mirrored" : "", design, (unsigned)(base_ & 0xFFFF));
   return true;
 }
 

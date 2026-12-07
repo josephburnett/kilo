@@ -258,6 +258,7 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
   format(crc, sizeof crc, "%04x", (unsigned)tricks::trick_crc16(t));
   l.str("crc", crc);
   l.unum("frames", t.n_frames);
+  if (t.design != 0) l.unum("design", t.design);
   l.unum("speed", speed);
   l.unum("mirror", mirror ? 1u : 0u);
   l.hex("mind_build", (unsigned)mind_build_);

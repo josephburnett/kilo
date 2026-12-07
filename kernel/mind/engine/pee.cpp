@@ -167,6 +167,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   }
   trick_ = {};
   trick_.name = sitting ? "pee_sit" : "pee_stand";
+  trick_.design = tricks::move_design("pee");
   trick_.legacy = "";
   trick_.n_frames = (uint8_t)n;
   trick_.loop_start = (uint8_t)loop_start;

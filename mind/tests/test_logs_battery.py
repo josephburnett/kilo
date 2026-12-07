@@ -9,6 +9,7 @@ import pytest
 from kilo.logs import battery as B
 from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
+from kilo.tricks.skills import ENGINE_MOVES
 
 S = 1_000_000
 SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
@@ -31,9 +32,12 @@ def _tel(s: flight.Stream, t0: float, t1: float, mv, no_battery: bool = False) -
 
 
 def _play(s: flight.Stream, run_id: int, name: str, t0: float, t1: float, played: bool = True,
-          reason: str = "DONE") -> None:
+          reason: str = "DONE", design: int | None = None) -> None:
     s.run_marks.append((int(t0 * S), P.RunMark(run_id, P.RunKind.TRICK, P.RunEvent.BEGIN)))
-    s.marks.append(walkrec.Mark(int(t0 * S), "trick", {"id": str(run_id), "trick": name, "by": "remote"}))
+    fields = {"id": str(run_id), "trick": name, "by": "remote"}
+    if design is not None:
+        fields["design"] = str(design)
+    s.marks.append(walkrec.Mark(int(t0 * S), "trick", fields))
     if played:
         s.marks.append(walkrec.Mark(int(t0 * S) + 20_000, "play", {"speed": "64"}))
     s.marks.append(walkrec.Mark(int(t1 * S), "end", {"reason": reason, "why": ""}))
@@ -144,8 +148,11 @@ def test_the_halving_rule():
     assert lim == 6251  # a millivolt above it: rounded up, never under the rule
 
 
-def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE") -> B.Play:
-    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f")
+def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE", design: int = 1) -> B.Play:
+    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f", design)
+
+
+D1 = {name: 1 for name in B.GATED}  # every move of design 1
 
 
 def test_only_a_play_that_ran_to_its_end_counts():
@@ -153,7 +160,7 @@ def test_only_a_play_that_ran_to_its_end_counts():
     t = B.Table(6000, 7400, 1, {})
     plays = [_p("rear_up", 2, 10, 300, "FELL"), _p("rear_up", 2, 20, 200, "STOPPED"),
              _p("hi", 2, 30, 100, "FAILED"), _p("hi", 2, 40, 150)]
-    new, applied = B.apply(t, plays)
+    new, applied, _ = B.apply(t, plays, D1)
     assert list(new.moves) == ["hi"] and new.moves["hi"].plays == 1 and new.moves["hi"].limit_mv == 6775
     why = [w for _, lim, w in applied if lim is None]
     assert why == ["ended FELL: less than the whole move", "ended STOPPED: less than the whole move",
@@ -163,24 +170,24 @@ def test_only_a_play_that_ran_to_its_end_counts():
     _tel(s, 0, 45, 7900)
     _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
     ps = B.plays_of(_sorted(s))[0]
-    assert ps[0].reason == "STOPPED" and B.apply(t, ps)[0].moves == {}
+    assert ps[0].reason == "STOPPED" and B.apply(t, ps, D1)[0].moves == {}
 
 
 def test_apply_in_time_order_per_move_once():
     t = B.Table(6000, 7400, 3, {})
     plays = [_p("hi", 4, 50, 300), _p("hi", 4, 10, 200), _p("rear_up", 5, 1, 400), _p("hi", 2, 99, 999),
              _p("alive_stand", 4, 20, 50)]
-    new, applied = B.apply(t, plays)
-    assert new.moves["hi"] == B.Entry(B.step(6800, 300, 6000), 2, 4, 4, 50_000)
+    new, applied, _ = B.apply(t, plays, D1)
+    assert new.moves["hi"] == B.Entry(B.step(6800, 300, 6000), 2, 1, 4, 4, 50_000)
     assert new.moves["hi"].limit_mv == 6550 and new.moves["rear_up"].limit_mv == 6900
     assert "alive_stand" not in new.moves
     why = {(p.move, p.boot): w for p, lim, w in applied if lim is None}
     assert why[("hi", 2)].startswith("before the pack") and why[("alive_stand", 4)].startswith("not a move")
     # again over the same plays: nothing changes (each counted already)
-    again, applied2 = B.apply(new, plays)
+    again, applied2, _ = B.apply(new, plays, D1)
     assert again == new and all(lim is None for _, lim, _ in applied2)
     # a later play adds to it
-    more, _ = B.apply(new, plays + [_p("hi", 6, 1, 100)])
+    more, _, _ = B.apply(new, plays + [_p("hi", 6, 1, 100)], D1)
     assert more.moves["hi"].plays == 3 and more.moves["hi"].limit_mv == B.step(6550, 100, 6000)
 
 
@@ -196,8 +203,8 @@ def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
     monkeypatch.setattr(flight, "load", lambda p: streams[str(Path(p).relative_to(tmp_path))])
-    plays, skips, bad = B.collect([tmp_path])
-    assert len(plays) == 1 and plays[0].dip_mv == 200 and not skips and not bad
+    plays, skips, bad, newest = B.collect([tmp_path])
+    assert len(plays) == 1 and plays[0].dip_mv == 200 and not skips and not bad and newest == 5
 
 
 def test_the_spec_table_round_trips():
@@ -205,10 +212,12 @@ def test_the_spec_table_round_trips():
     t = B.read_table(text)
     assert t.floor_mv == P.BATTERY_MOVE_FLOOR_MV and t.unrun_mv == P.BATTERY_MOVE_UNRUN_MV
     assert t.since_boot == P.BATTERY_PACK_SINCE_BOOT
-    assert {k: (e.limit_mv, e.plays) for k, e in t.moves.items()} == P.BATTERY_MOVES
+    assert {k: (e.limit_mv, e.plays, e.design) for k, e in t.moves.items()} == P.BATTERY_MOVES
     assert B.with_table(text, t) == text  # the spec holds the table exactly as the command writes it
     assert set(t.moves) <= B.GATED
-    t2 = B.Table(t.floor_mv, t.unrun_mv, t.since_boot, {"hi": B.Entry(6700, 2, t.since_boot, t.since_boot + 1, 5)})
+    assert all(1 <= e.design <= P.MOVE_DESIGNS[k] for k, e in t.moves.items())
+    t2 = B.Table(t.floor_mv, t.unrun_mv, t.since_boot,
+                 {"hi": B.Entry(6700, 2, P.MOVE_DESIGNS["hi"], t.since_boot, t.since_boot + 1, 5)})
     out = B.with_table(text, t2)
     assert B.read_table(out) == t2
     # a new pack: since_boot set, the table empty, the rest of the spec as it was
@@ -216,3 +225,103 @@ def test_the_spec_table_round_trips():
     out3 = B.with_table(out, t3)
     assert B.read_table(out3) == t3
     assert out3.replace(B.table_text(t3), "") == text.replace(B.table_text(t), "")
+
+
+def test_every_gated_move_has_a_design():
+    """The spec's [designs] names every move the battery gate judges, and the engine's own moves (the face
+    wash, the pee, the stretch): nothing else."""
+    assert set(P.MOVE_DESIGNS) == B.GATED | set(ENGINE_MOVES)
+    assert all(isinstance(d, int) and d >= 1 for d in P.MOVE_DESIGNS.values())
+
+
+def test_the_play_carries_its_design():
+    # the trick MARK's design=N; without the field, design 1
+    s = _stream()
+    _tel(s, 0, 60, 7900)
+    _play(s, 1, "hi", 25, 27)
+    _play(s, 2, "rear_up", 40, 42, design=3)
+    ps = B.plays_of(_sorted(s))[0]
+    assert [(p.move, p.design) for p in ps] == [("hi", 1), ("rear_up", 3)]
+
+
+def test_only_plays_of_the_moves_design_count():
+    d = dict(D1, rear_up=2)
+    t = B.Table(6000, 7400, 1, {})
+    plays = [_p("rear_up", 2, 10, 300, design=1), _p("rear_up", 2, 20, 200, design=2), _p("hi", 2, 30, 100)]
+    new, applied, dropped = B.apply(t, plays, d)
+    assert new.moves["rear_up"] == B.Entry(B.step(7400, 200, 6000), 1, 2, 2, 2, 20_000)
+    assert new.moves["hi"].design == 1 and not dropped
+    why = [w for p, lim, w in applied if lim is None]
+    assert why == ["of design 1, the move is of design 2"]
+    # a play of a design the tree does not have yet (a newer branch's) does not count either
+    new2, applied2, _ = B.apply(t, [_p("hi", 2, 30, 100, design=2)], D1)
+    assert new2.moves == {} and applied2[0][2] == "of design 2, the move is of design 1"
+
+
+def test_an_entry_of_an_older_design_starts_again():
+    # the rear-up's table entry is of design 1; the move is of design 2 now
+    old = B.Entry(6600, 5, 1, 3, 9, 40_000)
+    t = B.Table(6000, 7400, 3, {"rear_up": old, "hi": B.Entry(6500, 2, 1, 3, 4, 1000)})
+    d = dict(D1, rear_up=2)
+    # no play of the new design: the entry is dropped (the kernel treats the move as unrun already)
+    new, applied, dropped = B.apply(t, [], d)
+    assert "rear_up" not in new.moves and new.moves["hi"] == t.moves["hi"] and dropped == {"rear_up": old}
+    # a play of the new design starts a fresh entry from the unrun limit, even one before the old entry's last
+    new, applied, dropped = B.apply(t, [_p("rear_up", 5, 10, 300, design=2), _p("rear_up", 12, 1, 250, design=1)], d)
+    assert new.moves["rear_up"] == B.Entry(B.step(7400, 300, 6000), 1, 2, 5, 5, 10_000)
+    assert [w for _, lim, w in applied if lim is None] == ["of design 1, the move is of design 2"]
+    assert dropped == {"rear_up": old}
+    report = B.format_report(t, new, applied, [], [], dropped)
+    assert "dropped" in report and "rear_up      design 1 (5 plays, limit 6600 mV), the move is of design" in report
+
+
+def test_a_card_whose_count_started_again():
+    t = B.Table(6000, 7400, 10, {"hi": B.Entry(6500, 2, 1, 10, 14, 1000)})
+    assert t.last_boot == 14
+    # the newest recording before the table's last boot: a card reset or older recordings
+    assert B.behind(t, 14) is None and B.behind(t, 20) is None and B.behind(t, None) is None
+    why = B.behind(t, 3)
+    assert why is not None and "boot 3" in why and "boot 14" in why and "--card-reset" in why and "--new-pack" in why
+    assert B.behind(B.Table(6000, 7400, 10, {}), 9) is not None  # before the pack's boot as well
+    # --card-reset 1: the same pack on the new count, its plays from boot 1 on after every play in the table
+    r = B.card_reset(t, 1)
+    assert r.since_boot == 1 and r.moves["hi"] == B.Entry(6500, 2, 1, 1, 1, 0) and B.behind(r, 1) is None
+    new, applied, _ = B.apply(r, [_p("hi", 1, 30, 100), _p("hi", 2, 5, 100)], D1)
+    assert new.moves["hi"].plays == 4 and all(lim is not None for _, lim, _ in applied)
+    out = B.with_table(SPEC.read_text(), new)
+    assert B.read_table(out) == new
+
+
+def _args(tmp_path, files, **kw):
+    import argparse
+
+    spec = tmp_path / "spec.toml"
+    if not spec.exists():
+        spec.write_text(SPEC.read_text())
+    base = dict(spec=str(spec), files=files, new_pack=None, card_reset=None, json=False, write=True)
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, monkeypatch, capsys):
+    s = _stream(boot=2)
+    _tel(s, 0, 45, _sag)
+    _play(s, 1, "hi", 30, 32)
+    (tmp_path / "rec-card-b2.krec").write_bytes(b"")
+    monkeypatch.setattr(flight, "load", lambda p: _sorted(s))
+    args = _args(tmp_path, [str(tmp_path / "rec-card-b2.krec")])
+    text = SPEC.read_text()
+    t = B.read_table(text)
+    behind = B.Table(t.floor_mv, t.unrun_mv, 30, {})
+    Path(args.spec).write_text(B.with_table(text, behind))
+    before = Path(args.spec).read_text()
+    assert B.main(args) == 1
+    assert Path(args.spec).read_text() == before
+    err = capsys.readouterr().err
+    assert "not written" in err and "--card-reset" in err
+    # told the count started again: written, the play counted
+    assert B.main(_args(tmp_path, args.files, card_reset=1)) == 0
+    after = B.read_table(Path(args.spec).read_text())
+    assert after.since_boot == 1 and after.moves["hi"].plays == 1 and after.moves["hi"].last_boot == 2
+    # both at once: refused
+    assert B.main(_args(tmp_path, args.files, card_reset=1, new_pack=1)) == 2

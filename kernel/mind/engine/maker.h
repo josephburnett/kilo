@@ -23,6 +23,8 @@
 //    land), or not wanted any more. Nothing else is made into it meanwhile.
 // 4. A move the player plays is never written: the next one is made beside it (the skills keep their last
 //    two, and never write the one the player last started; the others are refused while theirs plays).
+// Every move made carries its design number (tricks/model.h Trick.design: spec [designs], where the rule
+// for raising it is), set by its engine, as the get-up's engine/pop.h sets its own.
 // Between makes, with what is left of the pass: the stretch made ahead (warm_stretch()) and every skill
 // screened by the model (Skills::screen_all: what the idle layer draws from).
 #ifndef KILO_MIND_ENGINE_MAKER_H

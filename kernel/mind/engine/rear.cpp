@@ -689,6 +689,7 @@ void Rear::frames() {
 void Rear::finish() {
   trick_ = {};
   trick_.name = "rear_up";
+  trick_.design = tricks::move_design("rear_up");
   trick_.legacy = "";
   trick_.n_frames = (uint8_t)n_;
   trick_.joint_mask = 0;

@@ -658,6 +658,7 @@ void Skills::finish(const BodyModel& m) {
   for (int i = 0; i < n_; i++) o.names[i] = label_[i];
   tricks::Trick t = {};
   t.name = kSkills[want_].name;
+  t.design = tricks::move_design(t.name);
   t.legacy = kSkills[want_].token;
   t.n_frames = (uint8_t)n_;
   t.loop_start = c_.repeats > 1 ? (uint8_t)(c_.loop_start + row0_) : 0;

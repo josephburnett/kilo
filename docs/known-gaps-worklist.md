@@ -312,23 +312,21 @@ model yet, because the recordings are too few.
     any of those tips him. A refused way is asked again and refused again
     (three tries, then the goal is given up). To close: the planner checks
     its best way in the same models before it takes it.
-32. **What the battery table cannot tell apart.**
-    - The pack is known by a boot number. The battery table
-      (`[battery.pack]`) counts plays from the boot the pack went in, and the
-      boot number is the SD card's count of its recordings. A new or emptied
-      card starts the count again, and the table's plays would then all seem
-      later than the new boots: `kilo log battery` would say "counted
-      already" or "before the pack" for every new play.
-    - A move is known by its name only. When a move is redesigned and keeps
-      its name, the old design's plays would set the new design's battery.
-      Nothing in a recording tells two designs apart: the frames, their
-      count and length can change between plays of one design (each is made
-      from where he stands, the side he lies on, the model of the day), and
-      the build number changes with every build. Today the rule is to delete
-      the move's entry by hand in the change that redesigns it.
-    - To close: a boot number that survives the card, or the pack named in
-      the recording; and a design number each made move carries into its
-      play's log line, kept in the table with the move's entry.
+32. **The battery table rests on the card's boot count.** The battery table
+    (`[battery.pack]`) counts plays from the boot the pack went in, and the
+    boot number is the SD card's count of its recordings, which a new or
+    emptied card starts again. `kilo log battery` refuses to write when the
+    newest recording it reads is of a boot before the table's last, and
+    `--card-reset BOOT` carries the table over to the new count. But the old
+    card's recordings, read again after that, would count again, and
+    `kilo card --fetch` names its files by the boot number, so a new card's
+    recordings overwrite the old card's of the same number in the folder
+    they are fetched to. Nothing in a recording survives the card: the Pi has
+    no clock, and the build number is a commit hash. A new pack, too, is
+    known only by the boot number given by hand (`--new-pack BOOT`). To
+    close (a decision): a boot number that survives the card (kept on the
+    body, or carried over by the card writer), or the pack named in the
+    recording.
 33. **The idle layer sits with no posture held.** After one of its small
     sitting moves is refused (the model says it tips), no posture is
     latched and the layer goes on in its sitting branch without having

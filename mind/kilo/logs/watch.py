@@ -46,7 +46,8 @@ MAX_FRAMES = 24         # the predictor's frames at once
 # get-up (its keys FALL_OK) is not watched at all.
 OWN_PATH = ("rear_up",)
 
-_PLAY = re.compile(r"trick (\S+): playing \(id (\d+), speed (\d+)/64(, mirrored)?\)(?:, from body tick (\d+))?")
+_PLAY = re.compile(r"trick (\S+): playing \(id (\d+), speed (\d+)/64(, mirrored)?(?:, design \d+)?\)"
+                   r"(?:, from body tick (\d+))?")
 _END = re.compile(r"trick (\S+): (DONE|STOPPED|PREEMPTED|FELL|TRICK_DONE \w+) after (\d+) ms")
 _FAIL = re.compile(r"trick (\S+): (refused: .*|no link.*|the body .*|POSE .*)")
 
