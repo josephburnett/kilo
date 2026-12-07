@@ -73,6 +73,12 @@ constexpr uint32_t kTail = 1u << kTailTip;
 // What may carry him in a posture and between postures: the feet, the knees, the haunches, the belly and
 // the tail (not his back, the Pi, the nose or a shoulder).
 constexpr uint32_t kMayCarry = kFeet | kKnees | kHaunches | kBelly | kTail;
+// What he may rest on without having gone over (engine/predict.h, the verdict on every move): what may carry
+// him, and the hind shoulders' housings, which come down beside the haunches when he sits back (the rear-up's
+// "tall": the model sits him on them, and Kilo sat there in every play of it without going over). A front
+// shoulder's housing, his back, the Pi, the nose or a top edge on the floor: he is on his side, back or nose.
+constexpr uint32_t kHindHips = (1u << (kHipLF + 2)) | (1u << (kHipLF + 3));
+constexpr uint32_t kNotOver = kMayCarry | kHindHips;
 const char* point_name(int p);  // "lf_foot", "haunch_l" (stance's labels; "butt_l" there for a haunch)
 
 // Which calibration the servos' pulse windows come from.

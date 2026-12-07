@@ -711,8 +711,10 @@ void Alive::plan_sit(AliveMove m, double scale) {
 }
 
 // A small move drawn: predicted on the one model (engine/predict.h, as the player will predict it) before it
-// is played. The layer draws only what the model allows (the player would refuse the rest): one it says tips him is
-// drawn again, smaller (half the body's share each time), and after three tries none plays this time.
+// is played. The layer draws only what the model allows (the player would refuse what tips him) and keeps a
+// small move small: one it says tips him, or rocks him (a topple past the posture moves' kDropMaxMm, a corner
+// in another stance), is drawn again, smaller (half the body's share each time), and after three tries none
+// plays this time.
 void Alive::draw(AliveMove m, bool standing, double now) {
   drawn_move_ = m;
   drawn_standing_ = standing;
@@ -733,11 +735,13 @@ void Alive::check_drawn(double now) {
   engine::PlanState s = pred_.state() == engine::PlanState::Planning ? pred_.plan(engine::slice_left()) : pred_.state();
   if (s == engine::PlanState::Planning) return;
   drawn_ = false;
-  if (s == engine::PlanState::Ready && pred_.result().tips) {
+  const engine::Prediction& pr = pred_.result();
+  if (s == engine::PlanState::Ready && (pr.tips || pr.rocks)) {
     redraws_++;
-    logf(log_.status(), LogLevel::Info, "alive: %s (%s) drawn again smaller: the model says it tips him (%s)",
-         alive_move_name(drawn_move_), drawn_standing_ ? "standing" : "sitting",
-         pred_.result().why != nullptr ? pred_.result().why : "?");
+    const char* why = pr.tips ? pr.why : pr.rock_why;
+    logf(log_.status(), LogLevel::Info, "alive: %s (%s) drawn again smaller: the model says it %s him (%s)",
+         alive_move_name(drawn_move_), drawn_standing_ ? "standing" : "sitting", pr.tips ? "tips" : "rocks",
+         why != nullptr ? why : "?");
     if (drawn_scale_ > 0.2) {
       drawn_scale_ *= 0.5;
       draw(drawn_move_, drawn_standing_, now);

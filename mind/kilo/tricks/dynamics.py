@@ -720,6 +720,36 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
 
 
 # ---- the recorded plays: what the model is held to --------------------------------------------------
+# What he may rest on without having gone over (the kernel's verdict, kernel/mind/engine/rest.h kNotOver): the
+# feet, the knees, the tail tip, the haunches and the belly carry here; the hind shoulders' housings (not carried
+# here) may touch too. Anything else on the floor (the nose, the back, the Pi, a top edge, a front shoulder's
+# housing) and he is on his nose, side or back.
+NOT_OVER = ("_foot", "_knee", T.TAIL, "butt_", "belly_")
+
+
+def goes_over(pr: Prediction, p: Params = NOMINAL) -> tuple[float, str] | None:
+    """Whether a play goes over, the verdict the kernel's predictor gives on the rigid model
+    (kernel/mind/engine/predict.h): (when, what) for the first sample where something but what he may rest on
+    carries him, a front shoulder's housing (``hip_r_mm`` about the end of its axle, the one model's outline,
+    which this module does not carry: its height from the body's attitude) reaches the floor, or the body's
+    fall detector fires; None when he stays up."""
+    g3 = p.g3()
+    pts = {lb: np.array(q, float) for lb, q, _ in T.points(g3, STAND)}
+    hip_r = g3.g.body.outline.hip_r_mm
+    ref = pts["belly_l"]  # a corner of the frame (radius 0): its height is the floor's from the sample's clearance
+    for i, t in enumerate(pr.t):
+        bad = sorted(lb for lb in pr.contacts[i] if not any(k in lb for k in NOT_OVER))
+        if bad:
+            return float(t), bad[0]
+        up, base = pr.up[i], pr.clear["belly_l"][i]
+        for leg in ("lf", "rf"):
+            if base + float(up @ (pts[f"{leg}_hip"] - ref)) - hip_r < 0.0:
+                return float(t), f"{leg}_hip"
+        if pr.fell is not None and t >= pr.fell:
+            return float(t), "fell"
+    return None
+
+
 def fixture(path: Path = FIXTURE) -> dict:
     return json.loads(path.read_text())
 

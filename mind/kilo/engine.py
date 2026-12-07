@@ -200,9 +200,9 @@ def pee(base: str = "stand", tempo: float = 1.0, twitches: int = 2, path: str | 
 
 
 def _prediction(lines) -> dict:
-    """engine-judge's "predict ..." and per-frame lines as {tips, why, margin, spread, steps, frames: [{pitch,
-    roll, wide, four_feet, knot}]} (TELEMETRY degrees: pitch nose down +, roll right side up +; knot: the
-    move's bend (how far along, pitch, roll) or None)."""
+    """engine-judge's "predict ..." and per-frame lines as {tips, why, rocks, rock_why, drop, margin, spread, steps,
+    frames: [{pitch, roll, wide, four_feet, knot}]} (TELEMETRY degrees: pitch nose down +, roll right side up +;
+    knot: the move's bend (how far along, pitch, roll) or None)."""
     h = lines[0]
     if len(h) < 3 or h[2] == "failed":
         return {"failed": True, "frames": []}
@@ -210,7 +210,9 @@ def _prediction(lines) -> dict:
     return {"name": h[1], "n": int(h[3]), "tips": h[5] == "1", "margin": float(h[7]), "margin_frame": int(h[9]),
             "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "load_kgcm": float(h[17]),
             "load_joint": int(h[19]), "load_frame": int(h[21]), "over_s": float(h[23]), "edge": float(h[25]),
-            "edge_frame": int(h[27]), "why": " ".join(h[w + 1:]),
+            "edge_frame": int(h[27]), "rocks": h[29] == "1", "rock_frame": int(h[31]), "drop": float(h[33]),
+            "why": " ".join(h[w + 1:]),
+            "rock_why": next((" ".join(f[1:]) for f in lines[1:] if f[0] == "rock"), None),
             "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1",
                         "knot": (float(f[11]), float(f[12]), float(f[13])) if float(f[11]) > 0 else None}
                        for f in lines[1:] if f[0] == "frame"]}
@@ -235,6 +237,25 @@ def predict(name: str | None = None, frames=None, start=None, mirror: bool = Fal
     if r.returncode != 0:
         raise ValueError(f"engine-judge --predict: {r.stderr.strip() or r.stdout.strip()}")
     return _prediction([ln.split() for ln in r.stdout.split("\n") if ln.strip()])
+
+
+def skill(name: str, path: str | None = None):
+    """One of the original's tricks as the engine makes it for the laptop (kernel/mind/engine/skill.h, from its
+    own posture) and the one predictor's view of it from that posture: (a kilo.tricks.model.Trick, its finite
+    loop written out; _prediction()'s dict)."""
+    from kilo.tricks.model import Posture, Trick
+
+    r = subprocess.run([binary(path), "--predict", name], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise ValueError(f"engine-judge --predict {name}: {r.stderr.strip() or r.stdout.strip()}")
+    lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
+    loop = next(f for f in lines if f[0] == "loop")
+    frames = _frames([["frame"] + f[1:] for f in lines if f[0] == "kf"])
+    start, end, repeats, posture = int(loop[1]), int(loop[2]), int(loop[3]), int(loop[5])
+    if repeats > 1:
+        frames = frames[:end + 1] + frames[start:end + 1] * (repeats - 1) + frames[end + 1:]
+    pred = _prediction([f for f in lines if f[0] in ("predict", "rock", "frame")])
+    return Trick(name, tuple(frames), end_posture=Posture(posture)), pred
 
 
 def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, czp: dict | None = None,

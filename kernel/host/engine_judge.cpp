@@ -381,9 +381,10 @@ int tripod_of(int argc, char** argv) {
 
 // --predict: what the one predictor (engine/predict.h) says a trick does, as the player will play it (NAME:
 // one of the original's, engine/skill.h, made from --from's posture, else its own, for the laptop):
-// "predict NAME n N tips 0|1 margin M at F spread S at F steps K load L joint J at F over_s S why TEXT" (the servo
-// load: the most a leg servo carries, kg cm, which canonical joint, in the move into which frame, and the
-// seconds past [model.servo] hold_kgcm at 1x), then per frame
+// "predict NAME n N tips 0|1 margin M at F spread S at F steps K load L joint J at F over_s S edge E at F rocks 0|1
+// at F drop D why TEXT" (the servo load: the most a leg servo carries, kg cm, which canonical joint, in the move
+// into which frame, and the seconds past [model.servo] hold_kgcm at 1x; rocks: a topple past kDropMaxMm or a
+// corner in another stance, and "rock TEXT" on the next line says which), then per frame
 // "frame F pitch P roll R wide W four_feet 0|1 knot U P R" (TELEMETRY degrees; wide: the band's widening;
 // knot: the move's bend, U of the way along (0: none) and the pitch and roll there).
 // NAME "-": the trick from stdin, as the laptop rebuilds one from the POSE keys a recording holds:
@@ -473,10 +474,11 @@ void print_prediction(const tricks::Trick& t, const Joints* from, const planner:
   }
   const Prediction& r = p.result();
   printf("predict %s n %d tips %d margin %.2f at %d spread %.2f at %d steps %u load %.3f joint %d at %d over_s %.2f "
-         "edge %.2f at %d why %s\n",
+         "edge %.2f at %d rocks %d at %d drop %.2f why %s\n",
          t.name, r.n, r.tips ? 1 : 0, (double)r.margin, r.margin_frame, (double)r.spread, r.spread_frame,
          (unsigned)(work().rest_steps - before), (double)r.load_kgcm, r.load_joint, r.load_frame, (double)r.over_s,
-         (double)r.edge, r.edge_frame, r.why != nullptr ? r.why : "-");
+         (double)r.edge, r.edge_frame, r.rocks ? 1 : 0, r.rock_frame, (double)r.drop, r.why != nullptr ? r.why : "-");
+  if (r.rocks) printf("rock %s\n", r.rock_why != nullptr ? r.rock_why : "-");
   for (int f = 0; f < r.n; f++)
     printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d knot %.4f %.2f %.2f\n", f, r.pitch[f] / 16.0,
            r.roll[f] / 16.0, r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0, r.knot_u[f] / 255.0, r.knot_pitch[f] / 16.0,
