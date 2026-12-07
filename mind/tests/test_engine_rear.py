@@ -3,6 +3,8 @@ kilo.engine.rear), judged on the trick dynamics (kilo.tricks.dynamics: the servo
 friction, every contact including the tail tip and the haunches), and the body model with the servo load
 ([model.servo] hold_kgcm, hold_over_s; kilo.measure.hold) held against the recorded plays of the designs it
 replaced: boot 20's staged rear-up, boot 21's continuous one, boot 22's and boot 25's (mind/tests/fixtures).
+The move now (2026-12-06): onto the hind feet with the tail centred under him as a prop, a stretch and two
+bats, and down the way it went up, ending standing; never played on Kilo.
 
 Simulation only, except the fixtures: nothing here was tried on Kilo. What the recordings say is in
 docs/rear-up-trick-results.md.
@@ -57,38 +59,39 @@ def predicted(t: Trick, info: dict, ts: np.ndarray, start: float) -> np.ndarray:
 
 
 def play(t: Trick, p) -> D.Prediction:
-    return D.simulate(t, p, t_end=float(D.starts(t)[-1]) + 1.0)
+    return D.simulate(t, p, end=D.STAND, t_end=float(D.starts(t)[-1]) + 1.0)
 
 
 def test_the_move_as_made(rear):
     t, info = rear
     t.validate()
     names = info["names"]
-    assert names[:4] == ["look", "crouch", "tall", "up"] and names[-2:] == ["down", "sit"]
+    assert names[:5] == ["look", "crouch", "settle", "gather", "rear"] and names[-4:] == ["lower", "resettle",
+                                                                                         "recrouch", "stand"]
+    assert info["top_frame"] == 4 and info["down_frame"] == names.index("lower")
     top = info["top"]
-    # how high (the model, 2026-12-04): about 52 deg nose up (TELEMETRY), on the haunches and the hind feet,
-    # the paws about 10 cm off the floor, every servo under what it holds there
-    assert 40 < top["pitch"] <= 60 and top["paw"] > 95 and top["top_margin"] >= 8
-    # the crouch (the owner after boot 25: the hind feet "directly under the knees"; boot 25's were 50 mm
-    # behind them): within 5 mm along the floor, on all four feet, every servo under what it holds; "tall"
-    # sat back on his rear from there, the hind feet ahead of the knees
-    assert abs(top["crouch_shank"]) <= 5 and 5 < top["crouch_pitch"] < info["top"]["tall"] - 10
-    assert top["crouch_sh"] <= MODEL.hold_kgcm and top["crouch_kn"] <= MODEL.hold_kgcm and top["tall_shank"] > 0
-    assert top["sh"] <= MODEL.hold_kgcm and top["kn"] <= MODEL.hold_kgcm
-    # along the whole move: the most any servo carries (a hind shoulder, as he rocks onto his haunches) under
-    # 1.35 x hold_kgcm and past it for at most 0.3 x hold_over_s up and again down
-    assert MODEL.hold_kgcm < info["load_peak"] <= 1.35 * MODEL.hold_kgcm
-    assert 0 < info["over_up"] <= 0.3 * MODEL.hold_over_s + 1e-6 and 0 <= info["over_down"] <= 0.3 * MODEL.hold_over_s + 1e-6
-    assert info["pawed"] and info["watch"]["band"] == 12 and info["watch"]["roll_max"] == 9
-    assert info["watch"]["from"] == 3 and info["watch"]["tail_trim"] == 0
-    # since boot 22: the tail far aside from the crouch on, its tip 25 mm off the floor or more along every
-    # move and every stop (it propped one side up behind him); the rock back onto the rear in "tall" is
-    # the one topple on the way up (the centre of mass passes behind the hind feet before the rear lands),
-    # at most kRearRockMm (25)
-    assert all(f.angles[2] == -100 for f in t.frames[1:]), [f.angles[2] for f in t.frames]  # joint 2: the tail
-    assert info["tail_clear"] >= 25
-    assert info["top"]["drop_in"] == "tall" and 4 < info["up_drop"] <= 25
-    # the rate guard: 90 deg/s past the fastest rise the path plans ("up")
+    # the stand (the model, 2026-12-06): about 57 deg nose up (TELEMETRY) on the hind feet and the tail tip
+    # alone, the centre of mass 12 mm or more inside them, the paws folded over 20 cm off the floor and
+    # stretched higher, every hind servo under what it holds there, the hip carrying more than the knee
+    assert 50 < top["pitch"] <= 57 and top["top_margin"] >= 12 and top["paw"] > 200 and top["reach"] > top["paw"]
+    assert top["sh"] <= MODEL.hold_kgcm and top["kn"] <= MODEL.hold_kgcm and top["kn"] < top["sh"]
+    # the tail: centred in every frame, its servo next to nothing (the floor's push goes through its shaft)
+    assert all(f.angles[2] == 0 for f in t.frames), [f.angles[2] for f in t.frames]  # joint 2: the tail
+    assert top["tail_kgcm"] < 0.01 and 10 < top["tail_g"] < 80
+    # the crouch (the owner after boot 25: the hind feet "directly under the knees"), on all four feet
+    assert abs(top["crouch_shank"]) <= 5 and top["crouch_sh"] <= MODEL.hold_kgcm and top["crouch_kn"] <= MODEL.hold_kgcm
+    # the settle puts the tail down with the front feet still on the floor; the gather is no higher (the
+    # front legs reach down, the weight goes back over the hind feet and the tail tip)
+    assert abs(top["gather_pitch"] - top["settle_pitch"]) < 5 and top["gather_margin"] >= 12
+    # along the whole move: never nearer than 3 mm (the centre of mass's uncertainty) to the edge of what
+    # carries him, no topple over the posture moves' 6 mm, the servos past hold_kgcm at most hold_over_s in
+    # all (the quick gather and lower), the most a hind shoulder in those
+    assert info["edge"] >= 3 and info["drop"] <= 6 and info["stop_drop"] <= 6
+    assert info["load_peak"] > MODEL.hold_kgcm  # the quick rise and lower: past it, within hold_over_s in all
+    assert 0 < info["over_up"] + info["over_down"] <= MODEL.hold_over_s
+    assert info["pawed"] and {"stretch", "bat_l", "bat_r"} <= set(names)
+    assert info["watch"]["band"] == 12 and info["watch"]["roll_max"] == 9
+    assert info["watch"]["from"] == 1 and info["watch"]["tail_trim"] == 0
     assert abs(info["watch"]["rate_max"] - (90 + top["rate_plan"])) < 0.1
     # every eased move inside the body's slew at its fastest (pi/2 x its mean): boot 22's "up" was cut
     for a, b in zip(t.frames, t.frames[1:]):
@@ -96,15 +99,26 @@ def test_the_move_as_made(rear):
         assert math.pi / 2 * big / b.dur <= D.SLEW_DEG_TICK + 1e-6, (b, big)
 
 
+def test_the_one_predictor_plays_it():
+    """The predictor every trick is judged by (engine/predict.h), with the centre of mass's corners: he does
+    not tip; the same servo time past hold_kgcm as the planner counts."""
+    t, info = E.rear()
+    fr = [(k.dur, k.hold, int(k.easing), [k.angles[j] for j in CANONICAL]) for k in t.frames]
+    p = E.predict(frames=fr, start="stand")
+    assert not p["tips"], p["why"]
+    assert p["spread"] < 5 and p["edge"] >= 3
+    assert abs(p["over_s"] - (info["over_up"] + info["over_down"])) < 0.02
+
+
 def test_the_old_path_loaded_the_hind_servos_far_longer():
     """Boot 21's move (the fixture's frames), followed the same way: the hind shoulders past hold_kgcm from
-    the rock back to the top, at most 1.4 kg cm; the new one at most 1.06, past it for a quarter second."""
+    the rock back to the top, at most 1.43 kg cm, for 5.1 s; the stand at most 1.25, 0.64 s in all."""
     old = [H.Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1)
            for f in json.loads(H.B21.read_text())["frames"]]
     lo = H.path_loads(old, MODEL.hold_kgcm, until="top")
     assert lo["peak"] > 1.35 and lo["over_s"] > 3
     t, info = E.rear()
-    assert info["load_peak"] < lo["peak"] - 0.3 and info["over_up"] < lo["over_s"] / 10
+    assert info["load_peak"] < lo["peak"] - 0.15 and info["over_up"] < lo["over_s"] / 10
 
 
 def _path_and_contacts(t, info, pr):
@@ -116,12 +130,18 @@ def _path_and_contacts(t, info, pr):
     return off, up
 
 
-@pytest.mark.parametrize("band", ["fitted", "com_dy+3", "rear corner 10 mm higher", "slow servos 70+100ms",
+def _on_the_stand(t, info, pr):
+    st = D.starts(t)
+    k = info["top_frame"]
+    return pr.contacts[int(np.argmin(np.abs(pr.t - (st[k + 1] - 0.05))))]
+
+
+@pytest.mark.parametrize("band", ["fitted", "com_dx+4", "com_dy+3", "com_dz-10", "sag+1.5", "slow servos 70+100ms",
                                   "softer, further right"])
 def test_played_on_the_dynamics(rear, band):
     """No fall, the roll inside the roll watch, the path inside the path watch's band (it would not stop
-    him), the hind feet and the haunches carrying him at the top with the paws off the floor, the hind
-    servos at most what the load model says."""
+    him), on the hind feet and the tail tip alone at the end of the stand's hold, the hind servos at most
+    what the load model says, and he ends standing on all four feet."""
     t, info = rear
     p = dict(D.bands())[band]
     pr = play(t, p)
@@ -130,13 +150,12 @@ def test_played_on_the_dynamics(rear, band):
     assert np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"]
     assert off.max() < info["watch"]["band"], (band, off.max())
     assert pr.nose_up.max() < info["watch"]["pitch_max"]
-    st = D.starts(t)
-    k = info["top_frame"]
-    at_top = int(np.argmin(np.abs(pr.t - (st[k + 1] - 0.05))))
-    c = pr.contacts[at_top]
-    assert {"rb_foot", "lb_foot"} <= c and c & {"butt_l", "butt_r", "rb_hip", "lb_hip", "tail"}, c
-    assert not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee"}), c
-    assert max(v[0] for kk, v in pr.torque.items() if "b_" in kk) < 1.3
+    c = _on_the_stand(t, info, pr)
+    assert {"rb_foot", "lb_foot", "tail"} <= c and not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee", "butt_l",
+                                                            "butt_r"}), c
+    # the load model: 1.25 at the most (both sides alike); the dynamics up to 1.54 with the centre of mass aside
+    assert max(v[0] for kk, v in pr.torque.items() if "b_" in kk) < 1.6
+    assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]
 
 
 @pytest.mark.slow
@@ -147,33 +166,35 @@ def test_played_on_the_dynamics_at_every_corner(rear):
         off, up = _path_and_contacts(t, info, pr)
         assert pr.fell is None and np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"], name
         assert off.max() < info["watch"]["band"], (name, off.max())
+        assert "tail" in _on_the_stand(t, info, pr), name
 
 
-@pytest.mark.parametrize("frm", ["up", "look_l", "paw"])
+@pytest.mark.parametrize("frm", ["settle", "gather", "rear", "stretch", "bat_l", "lower"])
 def test_a_stop_lands_the_planned_way(rear, frm):
-    """A stop at the end of a frame from the top on (a key, the roll or the path watch): the player goes on
-    from its landing (the way down). Played on the dynamics: no fall, he ends sitting."""
+    """A stop at the end of a frame from the settle on (a key, the roll or the path watch): the player goes on
+    from its landing (the way down). Played on the dynamics: no fall, he ends standing."""
     t, info = rear
     f = info["names"].index(frm)
     land = info["land"][f]
-    assert land is not None and info["predicted"][land] <= info["predicted"][f]
-    frames = list(t.frames[:f + 1]) + list(t.frames[land:])
-    pr = D.simulate(Trick("rear_up_landed", tuple(frames)), D.NOMINAL, t_end=float(D.starts(frames)[-1]) + 1.0)
+    assert land is not None
+    frames = list(t.frames[:f + 1]) + list(t.frames[land if land > f else f + 1:])
+    pr = D.simulate(Trick("rear_up_landed", tuple(frames)), D.NOMINAL, end=D.STAND,
+                    t_end=float(D.starts(frames)[-1]) + 1.0)
     assert pr.fell is None and np.max(np.abs(pr.roll)) < 9
-    assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]  # sitting: on all four feet
+    assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]
 
 
-@pytest.mark.parametrize("frm", ["crouch", "tall"])
-def test_a_stop_before_the_top_sits(rear, frm):
-    """Before the top a stop is the straight line to SIT over the trick's stop_ticks: no fall."""
+@pytest.mark.parametrize("frm", ["look", "crouch"])
+def test_a_stop_before_the_settle_stands(rear, frm):
+    """Before the settle a stop is the straight line to STAND over the trick's stop_ticks: no fall."""
     t, info = rear
     f = info["names"].index(frm)
     assert info["land"][f] is None
     stop_tick = int(sum(k.dur + k.hold for k in t.frames[:f + 1]))
-    pr = D.simulate(t, D.NOMINAL, stop_tick=stop_tick, stop_ticks=info["watch"]["stop_ticks"],
+    pr = D.simulate(t, D.NOMINAL, stop_tick=stop_tick, stop_ticks=info["watch"]["stop_ticks"], end=D.STAND,
                     t_end=stop_tick * D.TICK_S + info["watch"]["stop_ticks"] * D.TICK_S + 1.0)
     assert pr.fell is None and np.max(np.abs(pr.roll)) < 9
-    assert {"rb_foot", "lb_foot"} <= pr.contacts[-1]
+    assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]
 
 
 # ---- boots 20 and 21: the model with the servo load against the recordings --------------------------------
@@ -272,15 +293,16 @@ def test_boot22_the_tail_on_his_right_does_not_roll_him_right():
 
 @pytest.mark.parametrize("band", ["tail on his left", "further right"])
 def test_the_new_move_on_the_boot22_bodies(rear, band):
-    """The move as it is now on the bodies that reproduce boot 22: the tail off the floor, so its side does not
-    matter: inside the path watch's band and under the pitch guard, level, and ends sitting."""
+    """The move as it is now on the bodies that reproduce boot 22, the tail's tip on his left (the owner's
+    report: the model's tail sign wrong) or on his right: the tail is centred in every frame (servo 0), so its
+    sign does not move it: inside the path watch's band and under the pitch guard, level, and he ends standing."""
     t, info = rear
     p = D.NOMINAL.with_(**H.B22_TAIL_LEFT)
     if band != "tail on his left":
         p = p.with_(tail_sign=1.0, com_dy=-3.0)
     pr = play(t, p)
     off, up = _path_and_contacts(t, info, pr)
-    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < 2
+    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"]
     assert off.max() < info["watch"]["band"] and pr.nose_up.max() < info["watch"]["pitch_max"]
     assert {"lb_foot", "rb_foot", "lf_foot", "rf_foot"} <= pr.contacts[-1]
 
@@ -330,8 +352,8 @@ def test_boot25_the_corrected_model_predicts_how_far_back_he_sat():
 
 def test_the_new_move_on_the_boot25_model_runs_to_its_end(rear):
     """The move made on the corrected model, played on its trick dynamics: no guard of the player's would stop
-    it (the path within its band from "up" on, the nose under the pitch guard and rising slower than the rate
-    guard, the roll inside 9), and he ends sitting on all four feet."""
+    it (the path within its band, the nose under the pitch guard and rising slower than the rate guard, the
+    roll inside 9), and he ends standing on all four feet."""
     t, info = rear
     pr = play(t, D.NOMINAL)
     off, up = _path_and_contacts(t, info, pr)

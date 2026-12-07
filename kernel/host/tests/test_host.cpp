@@ -12,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "flash/crc32.h"
 #include "link/serial_link.h"
 #include "net/host_frame.h"
 #include "net/host_server.h"
@@ -603,7 +604,8 @@ std::vector<uint8_t> fetch_all(Rig& r, FakeConn& c, uint8_t type, const void* q,
   return got;
 }
 
-// Records of a block stream: (kind, absolute t_us, payload); false if a block is malformed.
+// Records of a block stream: (kind, absolute t_us, payload); false if a block is malformed or its CRC fails
+// (crc32 0: still being written, not checked, as the laptop reads it: mind/kilo/logs/flight.py).
 struct BRec {
   uint8_t kind;
   uint64_t t_us;
@@ -616,6 +618,8 @@ bool parse_blocks(const std::vector<uint8_t>& b, std::vector<BRec>* out, uint32_
     kilo_record_block_header_t h;
     std::memcpy(&h, b.data() + at, sizeof h);
     if (h.magic != KILO_HOST_RECORD_BLOCK_MAGIC || h.used < sizeof h || at + h.used > b.size()) return false;
+    uint32_t c = crc32(b.data() + at + sizeof h, h.used - (uint32_t)sizeof h);
+    if (h.crc32 != 0 && h.crc32 != (c == 0 ? 1u : c)) return false;
     uint64_t t0 = ((uint64_t)h.t0_us_hi << 32) | h.t0_us_lo;
     size_t p = at + sizeof h;
     while (p + KILO_WALK_RECORD_HEADER_SIZE <= at + h.used) {
@@ -708,6 +712,38 @@ void test_runs() {
   rs.clear();
   CHECK(status == KILO_WALK_DATA_STATUS_END && parse_blocks(got, &rs) && !rs.empty() &&
         rs.back().t_us >= r.clock.now_us() - 40000);
+  // the last block sealed between the fetch's plan and its sending (the next run filling it): sent as far as
+  // planned, as still open, not as damaged
+  // (blocks of marks first, so that the last block goes passes after the plan)
+  uint8_t fill[200] = {};
+  for (int i = 0; i < 250; i++) rec.flight().append(KILO_WALK_RECORD_MARK, r.clock.now_us(), fill, sizeof fill);
+  a.write_room = 0;
+  rq = {0, 0, 0xFFFFFFFFu, KILO_REC_FETCH_WHAT_BLOCKS};
+  a.send(KILO_HOST_MSG_REC_FETCH, 80, &rq, sizeof rq);
+  r.pass();
+  uint32_t sealed_seq = rec.flight().last_seq();
+  CHECK(!rec.flight().sealed(sealed_seq));
+  uint8_t more[40] = {};
+  rec.flight().append(KILO_WALK_RECORD_MARK, r.clock.now_us(), more, sizeof more);  // after the plan
+  rec.flight().seal();
+  CHECK(rec.flight().sealed(sealed_seq));
+  a.write_room = -1;
+  got.clear();
+  status = 0;
+  for (int k = 0; k < 300 && status == 0; k++) {
+    r.pass();
+    for (const HostFrame& f : a.take())
+      if (f.type == KILO_HOST_MSG_WALK_DATA) {
+        kilo_host_walk_data_t d;
+        std::memcpy(&d, f.payload, f.len);
+        if (d.status == KILO_WALK_DATA_STATUS_DATA)
+          got.insert(got.end(), d.data, d.data + (f.len - KILO_HOST_WALK_DATA_MIN_LEN));
+        else
+          status = d.status;
+      }
+  }
+  rs.clear();
+  CHECK(status == KILO_WALK_DATA_STATUS_END && parse_blocks(got, &rs) && !rs.empty());
   rq = {0, 0, 1, KILO_REC_FETCH_WHAT_LOG};  // no card: no saved log
   fetch_all(r, a, KILO_HOST_MSG_REC_FETCH, &rq, sizeof rq, 9, &status, nullptr, KILO_HOST_RESULT_CODE_BAD_ARG);
   CHECK(status == -2);

@@ -249,7 +249,7 @@ void test_stop_and_endings() {
   // stop(): one last key, the end posture's joints with the model's attitude there, stop_ticks on; once the
   // body is there the end posture latched (no move: it is there), then STOPPED once it has left the stream
   Rig r;
-  static engine::Rear rear;  // a trick with a slow stop to SIT (the engine's rear-up; in its look: no landing)
+  static engine::Rear rear;  // a trick with a slow stop to STAND (the engine's rear-up; in its look: no landing)
   CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
   const Trick* ru = &rear.trick();
   uint8_t stand[4] = {0, KILO_POSTURE_STAND, 0, 0};  // where he starts (the hold's first segment from it)
@@ -269,17 +269,17 @@ void test_stop_and_endings() {
   for (size_t i = before; i + 1 < k.size(); i++)
     CHECK(std::memcmp(k[i].leg, k[before].leg, sizeof k[i].leg) == 0 && (int16_t)(k[i].tick - at) > 0);
   const kilo_pose_t& last = k.back();
-  engine::Joints sit;
+  engine::Joints end;
   planner::real sp = 0, sr = 0;
-  CHECK(engine::posture_joints(KILO_POSTURE_SIT, &sit) && engine::posture_attitude(KILO_POSTURE_SIT, &sp, &sr));
-  CHECKF(last.leg[0] == (int16_t)(sit.a[3] * 16) && last.leg[1] == (int16_t)(sit.a[7] * 16) &&
+  CHECK(engine::posture_joints(KILO_POSTURE_STAND, &end) && engine::posture_attitude(KILO_POSTURE_STAND, &sp, &sr));
+  CHECKF(last.leg[0] == (int16_t)(end.a[3] * 16) && last.leg[1] == (int16_t)(end.a[7] * 16) &&
              last.pitch == (int16_t)planner::round_i(sp * 16) && last.roll == (int16_t)planner::round_i(sr * 16) &&
              (last.flags & KILO_POSE_FLAGS_EASE) && (int16_t)(last.tick - at) >= (int)ru->stop_ticks - 2,
          "the stop key: tick +%d, pitch %d", (int)(int16_t)(last.tick - at), last.pitch);
-  CHECK(r.log.has("trick rear_up: stopping: back to sit over"));
+  CHECK(r.log.has("trick rear_up: stopping: back to stand over"));
   CHECK(r.run_until([&] { return !r.player.busy(); }, 3000));
   auto p = r.postures();
-  CHECK(!p.empty() && p.back().first == KILO_POSTURE_SIT);
+  CHECK(!p.empty() && p.back().first == KILO_POSTURE_STAND);
   CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kStopped);
   size_t n = r.keys().size();
   r.run_ms(200);

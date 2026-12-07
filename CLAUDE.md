@@ -29,8 +29,12 @@ One clean system: one path for every request, one body model, nothing silent. Ki
 
 ## Machines
 
-- The SD card (Windows drive `E:` on this laptop) may be written without asking when it is in the reader and the merged work passes every suite. Fetch recordings first, write, then report the build. Use `tools/card-via-windows.sh fetch` and `tools/card-via-windows.sh write KILO_REAR_UP=1`.
-- Ask before touching anything else: the Pi over the network, a server, the robot.
+The owner runs sessions in two places. Find out which one you are before you touch anything: on the laptop `tools/card-via-windows.sh status` can reach a Windows drive; on the server it cannot.
+
+- **On the laptop** (Debian in WSL2), Kilo is updated through his SD card. The owner takes the card out of Kilo and puts it in the laptop's reader, where it is Windows drive `E:`. The card may be written without asking when it is in the reader and the merged work passes every suite. Fetch recordings first, write, then report the build. Use `tools/card-via-windows.sh fetch` and `tools/card-via-windows.sh write KILO_REAR_UP=1`. The laptop session does not reach Kilo over the network.
+- **On the server**, Kilo is updated over the network. Ask the owner before each update, reboot or other action on Kilo; a yes covers that one occasion.
+- Both sessions share `main` on GitHub. Pull before starting work and push after every merge, so the other place never works on stale code. Paths in this file (`/home/joe/kilo`, `~/kilo-logs`) are the laptop's; check them on the server.
+- Ask before touching any other machine.
 - Nothing counts as working until it has run on Kilo. Say so in every report.
 
 ## Git and agents
