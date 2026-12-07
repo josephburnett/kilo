@@ -494,9 +494,15 @@ class BootCharge:
 def states_of(s: Any) -> list[tuple[int, str, int]]:
     """Each TELEMETRY as (t_us, power state, batt_mv or 0): asleep (the mind's light sleep, by its power
     lines), limp (servos off), walking (a walk run or the body's STREAM), move (a trick play), and with the
-    servos on and still: lying, sitting or standing by the attitude (nearest the posture the model has)."""
+    servos on and still: lying, sitting or standing by the last SET_POSTURE (STANCE is standing), else by the
+    attitude (nearest the posture the model has). The posture asked comes first: Kilo has lain in REST level,
+    as he stands (the model has him rolled 8 deg), and the attitude alone counts that as standing."""
     from kilo.logs import proto2, watch
+    from kilo.protocol import kilo_protocol as P
 
+    asked = {int(P.Posture.REST): "lying", int(P.Posture.SIT): "sitting", int(P.Posture.STAND): "standing",
+             int(P.Posture.STANCE): "standing"}
+    sets = [(f.t_us, int(f.msg.posture)) for f in s.frames if f.direction == "tx" and isinstance(f.msg, P.SetPosture)]
     sleeps = sorted((g.t_us, g.text.startswith("power: light sleep (")) for g in s.logs
                     if g.text.startswith(("power: light sleep (", "power: awake (")))
     walks = [(r.begin_us, r.end_us) for r in s.runs if r.kind == "walk" and r.begin_us is not None]
@@ -504,10 +510,14 @@ def states_of(s: Any) -> list[tuple[int, str, int]]:
     moves += [(r.begin_us, r.end_us) for r in s.runs if r.kind == "trick" and r.begin_us is not None]
     out = []
     si, asleep = 0, False
+    pi, last_posture = 0, None
     for t, m in s.telemetry():
         while si < len(sleeps) and sleeps[si][0] <= t:
             asleep = sleeps[si][1]
             si += 1
+        while pi < len(sets) and sets[pi][0] <= t:
+            last_posture = sets[pi][1]
+            pi += 1
         mode = proto2.mode_name(int(m.mode))
         mv = 0 if (_flags(m) & NO_BATTERY) else int(m.batt_mv or 0)
         if asleep:
@@ -519,7 +529,7 @@ def states_of(s: Any) -> list[tuple[int, str, int]]:
         elif mode in ("LIMP", "LINK_LOST", "BOOT", "LOW_BATT") or not (_flags(m) & SERVOS):
             st = "limp"
         else:
-            st = _posture_of(-m.pitch / A16, m.roll / A16)
+            st = asked.get(last_posture) or _posture_of(-m.pitch / A16, m.roll / A16)
         out.append((t, st, mv))
     return out
 
@@ -921,10 +931,10 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = ("strength", "m
                      f"walking fall holds its sag)")
             lying, stand = ch["slopes"].get("lying"), ch["slopes"].get("standing")
             if lying and stand:
-                L.append(f"lying with the servos on against standing (item 32): {lying['mv_per_min']:.1f} against "
+                L.append(f"lying with the servos on against standing (worklist item 28): {lying['mv_per_min']:.1f} against "
                          f"{stand['mv_per_min']:.1f} mV/min")
             else:
-                L.append(f"lying with the servos on against standing (item 32): {ch['seconds'].get('lying', 0)} s lying, "
+                L.append(f"lying with the servos on against standing (worklist item 28): {ch['seconds'].get('lying', 0)} s lying, "
                          f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
             if "standing_minutes" in ch:
                 lo, hi = ch["standing_minutes_range"]
