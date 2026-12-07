@@ -16,14 +16,19 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 1. **Tail direction.**
    - Gap: `[model.tail] sign` is +1 (a positive servo angle swings the tip
      to his left) and was never measured. The owner saw the tip lie on his
-     left when sitting with the tail at -60, which is -1.
-   - Why it matters: sitting, the model rests him partly on the tail tip.
-     With the wrong sign it puts the tip on the wrong side and predicts his
-     roll the wrong way. (The rear-up keeps the tail straight back, so it
-     does not depend on the sign.)
-   - To close: set the sign to -1. At -1 the posture planner finds no way
-     from REST to STAND (`kernel/host/tests/test_intent.cpp`), so that
-     planning problem has to be solved in the same change.
+     left when sitting with the tail at -60, which is -1. The recorded
+     scratch says the other: at -1 the model rolls him onto his left side
+     in it, and he rolled to his right.
+   - Why it matters: by the model the tail touches the floor in neither
+     SIT nor REST, so the sign only moves its 6 g from one side to the
+     other. That shifts the centre of mass about 1 mm, enough to decide
+     which way the scratch rolls him and whether a key may play it. (The
+     rear-up keeps the tail straight back, so it does not depend on the
+     sign.)
+   - To close: the self-measurement's tail experiment, which calls the
+     sign from a recording. If it says -1, the scratch's roll has another
+     cause (the centre of mass further to his right is the first suspect)
+     and that becomes the gap.
 
 2. **What a leg servo holds.**
    - Gap: `[model.servo] hold_kgcm` is 0.9, an estimate. Standing (0.47 by
@@ -255,3 +260,9 @@ are not fed back yet.
     disagree; the mind only logs a warning. To close: decide whether those
     params stay settable on the body, or read the body's values into the
     model, or refuse a value other than the default.
+34. **The posture planner judges on one model.** It follows each way it
+    tries in the body model alone; the predictor then follows the chosen
+    way again with the centre of mass 3 mm off each way and refuses it if
+    any of those tips him. A refused way is asked again and refused again
+    (three tries, then the goal is given up). To close: the planner checks
+    its best way in the same models before it takes it.

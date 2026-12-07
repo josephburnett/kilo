@@ -12,7 +12,11 @@
 // mirrored), each move followed by the rest finder (engine/rest.h: rigid, quasi-static, the servos as
 // re-seated) from the pose before it, sampled every 2 degrees of the largest joint change, and the same
 // again in kCorners more models whose centre of mass sits kComUncertainMm off the nominal (left, right,
-// forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). Out of it:
+// forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). From a pose he is in, every
+// corner starts in the stance the nominal has him in: a pose may rest on more than one (REST: rolled right
+// onto the right front foot, or nearly level on the left front and both hind feet; Kilo's recordings have
+// him lying both ways), and a corner set down from level could start in the other one and rock across
+// between them on the first move, which is not the move's doing. Out of it:
 //   per frame, the TELEMETRY pitch and roll at the end of its move (the nominal model's);
 //   per frame, the move's knot: where the nominal path into the frame departs most from the straight line
 //   between the two frames' predictions, when that is kKnotDeg or more (how far along the move, and the

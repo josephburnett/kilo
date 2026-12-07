@@ -181,7 +181,12 @@ PlanState Predictor::plan(uint32_t steps) {
       started_ = true;
       if (have_start_) to_ = start_;
       else pose(0, &to_);
-      for (int v = 0; v < n_models_; v++) cur_[v] = rest(m_[v], Servos::Reseated, to_);
+      // the corners from where the nominal has him: he lies in one stance, and a corner set down from level
+      // may settle in another one his pose also rests on (REST: level on three feet, or rolled onto the
+      // right front foot)
+      cur_[0] = rest(m_[0], Servos::Reseated, to_);
+      for (int v = 1; v < n_models_; v++)
+        cur_[v] = rest(m_[v], Servos::Reseated, to_, have_start_ ? &cur_[0] : nullptr);
       if (!have_start_) {
         for (int v = 0; v < n_models_; v++) {
           along_[v] = Along();
