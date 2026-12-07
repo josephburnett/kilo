@@ -111,7 +111,7 @@ def test_the_one_predictor_plays_it():
 
 def test_the_old_path_loaded_the_hind_servos_far_longer():
     """Boot 21's move (the fixture's frames), followed the same way: the hind shoulders past hold_kgcm from
-    the rock back to the top, at most 1.43 kg cm, for 5.1 s; the stand at most 1.25, 0.64 s in all."""
+    the rock back to the top, a peak load of 1.43 kg cm, for 5.1 s; the stand a peak of 1.25, 0.64 s in all."""
     old = [H.Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1)
            for f in json.loads(H.B21.read_text())["frames"]]
     lo = H.path_loads(old, MODEL.hold_kgcm, until="top")
@@ -152,7 +152,7 @@ def test_played_on_the_dynamics(rear, band):
     c = _on_the_stand(t, info, pr)
     assert {"rb_foot", "lb_foot", "tail"} <= c and not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee", "butt_l",
                                                             "butt_r"}), c
-    # the load model: 1.25 at the most (both sides alike); the dynamics up to 1.54 with the centre of mass aside
+    # the kernel's peak load 1.25 (both sides alike); the dynamics up to 1.54 with the centre of mass aside
     assert max(v[0] for kk, v in pr.torque.items() if "b_" in kk) < 1.6
     assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]
 
@@ -236,6 +236,62 @@ def test_boot21_the_hind_legs_gave_way_in_rise2():
                              for f in fx["frames"]])
     r1 = names.index("rise1")
     assert states[r1]["load"] > 1.25 and states[r1]["clear"] > 40
+
+
+# ---- one servo load (engine/rest.h leg_load, worst_load): its peak, its give, and the dynamics' ---------------
+def _boot_frames(boot: int) -> list:
+    return next(p.frames for p in H.plays() if p.boot == boot)
+
+
+@pytest.mark.parametrize("boot,stop,give_at,give", [(20, "up", "up", 1.25), (21, "rise2", "rise1", 1.29)])
+def test_the_peak_load_and_the_give_load(boot, stop, give_at, give):
+    """Two readings of the one load in the same plays. The peak load (the most any leg servo carries along the
+    move: what the predictor gives, the player logs and kilo.logs.learn's strength table lists) is 1.43 kg cm
+    in "back", where boot 21's video has the front knees on the floor and the model has them 18 mm up; there
+    the hind servos held. The give load (the hind servos in the first pose past hold_kgcm with nothing in
+    front of the hips on the floor: kilo.measure.hold) is lower and later, where the legs gave way. The
+    predictor and kilo.measure.hold's following give the same peak."""
+    fr = _boot_frames(boot)
+    names = [f.name for f in fr]
+    lo = H.path_loads(fr, MODEL.hold_kgcm, until=stop)
+    assert lo["at"] == "back" and abs(lo["peak"] - 1.43) < 0.01
+    k = names.index(stop)
+    p = E.predict(frames=[(f.dur, f.hold, int(f.cosine), [round(a) for a in f.angles]) for f in fr[:k + 1]],
+                  start="stand")
+    assert abs(p["load_kgcm"] - lo["peak"]) < 0.01 and names[p["load_frame"]] == "back", p
+    g = H.give_loads(MODEL.hold_kgcm)[boot]
+    assert g["at"] == give_at and abs(g["load"] - give) < 0.01
+    assert g["load"] < lo["peak"] - 0.1
+
+
+def test_the_dynamics_load_is_the_kernels_at_rest(rear):
+    """The trick dynamics' load on a leg servo (the virtual work of the contact forces on it, kilo.tricks.dynamics)
+    and the kernel's (engine/rest.h leg_load) are one quantity of one model. Settled on the hind feet and the
+    tail, where statics alone fix the share, started at the rest finder's attitude: every hind servo's is at
+    most 0.02 kg cm over the kernel's and at most 0.08 under it. The kernel's is the larger by what the legs'
+    give (the dynamics has it, the rest finder does not) and the feet's grip take off: at the rear-up's top
+    the dynamics sits him 2 degrees lower and the hind shoulders carry 0.64 against the kernel's 0.71; in
+    boot 21's "back" 1.38 against 1.43. On four feet the share depends on the give and the grip too, and the
+    two differ by up to 0.1 kg cm (SIT), far under hold_kgcm: not held here."""
+    t, info = rear
+    top = t.frames[info["top_frame"]].angles
+    # each pose put down from about the nose up the move before it leaves him at (the rest finder follows)
+    near = {"back": 9.0, "rise1": 17.0, "rise2": 26.0, "top": 44.0}
+    poses = [(f.angles, near[f.name]) for f in _boot_frames(21) if f.name in near]
+    poses += [(next(f.angles for f in _boot_frames(20) if f.name == "up"), 23.0),
+              ([top[j] for j in CANONICAL], 57.0)]
+    for a, start_pitch in poses:
+        r = E.rest(a, "reseated", start_pitch=start_pitch)
+        assert r["contacts"] == {"rb_foot", "lb_foot", "tail"}, r["contacts"]
+        th = math.radians(r["pitch"])
+        R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
+        pose = dict(zip(D.JOINTS, a))
+        pr = D.simulate([(pose, 1, 50)], start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
+        assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
+        for side in ("rb", "lb"):
+            for joint, kernel in (("shoulder", r["hind"][1]), ("knee", r["hind"][2])):
+                dyn = pr.torque[f"{side}_{joint}"][0]
+                assert -0.08 <= dyn - kernel <= 0.02, (a, side, joint, dyn, kernel)
 
 
 # ---- boot 22: the engine's rear-up on the floor, rolled right as he rocked back in "tall" ------------------

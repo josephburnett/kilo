@@ -3,7 +3,18 @@
 The one model ([model.servo] hold_kgcm, hold_over_s; kernel/mind/engine/rest.h leg_load, worst_load) says
 what each leg servo carries in a pose (his weight shared among what touches the floor, times each foot's
 horizontal distance from the joint) and that a servo past hold_kgcm gives way after hold_over_s: its joint
-folds back against the command until something else takes the weight.
+folds back against the command until something else takes the weight. Every load here is that one
+function's, asked through engine-judge; this module computes none of its own.
+
+Two numbers are read off a play, and they are not the same:
+
+* the **peak load**: the most any leg servo carries at any point along the move (``path_loads``). It is
+  what the kernel's predictor gives a move and the player logs with each play (kilo.logs.learn reads it).
+  Boots 20 and 21 peak at 1.43 kg cm in "back", where the model has the front knees 18 mm up and boot 21's
+  video has them on the floor: the model's load there is more than the hind servos carried, and they held.
+* the **give load**: what the hind servos carry at the end of the first move that loads them past
+  hold_kgcm with nothing in front of the hips on the floor (``give_loads``): the load the legs gave way
+  under, hold_over_s after that move began. Boot 20: 1.25 in "up"; boot 21: 1.29 in "rise1".
 
 This replays the rear-ups recorded on the floor (boot 20: the staged design's stage 1, three plays; boot
 21: the continuous design, four plays; mind/tests/fixtures) through the model, twice:
@@ -18,8 +29,8 @@ This replays the rear-ups recorded on the floor (boot 20: the staged design's st
   the legs fold back to: the last pose before that load began.
 
 and scores each against TELEMETRY (rms, degrees) from the paws folding to the guard's stop. ``fit``
-finds the hold_over_s that predicts best. ``path_loads`` gives a trick's most loaded servo along its
-moves and the seconds past hold_kgcm.
+finds the hold_over_s that predicts best. ``path_loads`` gives a trick's peak load and the seconds past
+hold_kgcm; ``give_loads`` the give load of boots 20 and 21.
 
 Boot 22 (the engine's rear-up, two plays, both stopped by the roll guard as he rocked back
 onto his rear; mind/tests/fixtures/rear_up_2026_12_02_b22.json): a roll is a matter of momentum and of
@@ -36,7 +47,8 @@ still at the top at +59.6 (the model: +52.1). ``boot25`` replays them on the tri
 puts "tall"'s and the top's poses down with the rest finder. Both put the rear corners 24 mm higher than
 the battery's underside ([model.outline] haunch_z_mm 0), the same 24 mm boot 22 needed.
 
-    python -m kilo.measure.hold            the scores, the fit, the old and new rear-up's loads, boot 22
+    python -m kilo.measure.hold            the scores, the fit, the give loads, the old and new rear-up's
+                                           peak loads, boots 22 and 25
 """
 
 from __future__ import annotations
@@ -205,10 +217,24 @@ def fit(grid=np.arange(0.1, 1.51, 0.05)) -> tuple[float, dict]:
     return best
 
 
+def give_loads(hold_kgcm: float, m: BodyModel | None = None) -> dict:
+    """Per boot (20, 21): the frame the model's hind legs give way in and their give load there (see the
+    module's doc), as ``predict`` counts the give from it."""
+    out: dict = {}
+    for p in plays():
+        if p.boot in out:
+            continue
+        for f, s in zip(p.frames, frame_states(p.frames, m)):
+            if s["load"] > hold_kgcm and s["clear"] > NEAR_MM:
+                out[p.boot] = {"at": f.name, "load": s["load"]}
+                break
+    return out
+
+
 def path_loads(frames: list[Frame], hold_kgcm: float, until: str | None = None) -> dict:
-    """A trick's most loaded leg servo along its moves (followed as the engine does) and the seconds any
-    servo spends past hold_kgcm (the moves' share, and the holds of frames that end past it), up to the end
-    of frame ``until`` (None: all)."""
+    """A trick's peak load (the most any leg servo carries along its moves, followed as the engine does) and
+    the seconds any servo spends past hold_kgcm (the moves' share, and the holds of frames that end past it),
+    up to the end of frame ``until`` (None: all)."""
     peak, at, over = 0.0, "", 0.0
     for f, fl in zip(frames, follow(frames)):
         if max(fl["loads"]) > peak:
@@ -313,12 +339,15 @@ def main() -> None:
     print(f"best hold_over_s {h:.2f}: rms {best['all']:.2f} (boot 20 {best[20]:.2f}, boot 21 {best[21]:.2f})")
     b21 = json.loads(B21.read_text())
     old = [Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1) for f in b21["frames"]]
+    gl = give_loads(m.hold_kgcm, m)
+    print("the give load (the hind servos where the legs gave way): "
+          + ", ".join(f"boot {b} {g['load']:.2f} kg cm in {g['at']}" for b, g in sorted(gl.items())))
     lo = path_loads(old, m.hold_kgcm, until="top")
-    print(f"boot 21's rear-up, to its top: at most {lo['peak']:.2f} kg cm (in {lo['at']}), "
+    print(f"boot 21's rear-up, to its top: peak load {lo['peak']:.2f} kg cm (in {lo['at']}), "
           f"{lo['over_s']:.2f} s past {m.hold_kgcm}")
     t, info = E.rear()
     if t is not None:
-        print(f"the rear-up now: at most {info['load_peak']:.2f} kg cm (in {info['top']['load_at']}), "
+        print(f"the rear-up now: peak load {info['load_peak']:.2f} kg cm (in {info['top']['load_at']}), "
               f"{info['over_up']:.2f} s past {m.hold_kgcm} up and {info['over_down']:.2f} down")
     b = {}
     for name, params in (("the model before boot 25 (rear corners 24 mm lower)", OLD_HAUNCH), ("the body model", {}),
