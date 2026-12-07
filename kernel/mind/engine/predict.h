@@ -1,7 +1,8 @@
 // predict: what the body model says a move will do to his attitude, for EVERY move the mind plays
 // (the original's tricks, the engine's goals, the posture moves): the one predictor behind the
-// watch on every trick (tricks/model.h GuardWatch) and behind the attitude every POSE carries, which is the
-// board's balance reference and the zero of the error it reports.
+// watch on every trick (tricks/model.h GuardWatch), behind the attitude every POSE carries, which is the
+// board's balance reference and the zero of the error it reports, and behind the posture planner's choice of
+// way (engine/posture.h: a way it tips is set aside before it is taken).
 //
 // Why: the recorded pee was played twice; both times he went over to his right
 // (roll -23 deg, nose up 23) while the model's quasi-static rest had him leaning the other way (roll +6 to
@@ -60,8 +61,8 @@
 #ifndef KILO_MIND_ENGINE_PREDICT_H
 #define KILO_MIND_ENGINE_PREDICT_H
 #include <stdint.h>
-#include "engine/posture.h"
 #include "engine/rest.h"
+#include "engine/work.h"
 #include "tricks/model.h"
 
 namespace kilo {
@@ -89,6 +90,8 @@ struct Prediction {
   int16_t knot_roll[tricks::kMaxFrames] = {};
   bool tips = false;                             // the model says he goes over: refuse it
   int tip_frame = -1;
+  int tip_model = -1;                            // ...in which model, the first that does (0: the nominal;
+                                                 // the centre of mass 1 left, 2 right, 3 forward, 4 back)
   const char* why = nullptr;                     // tips: why, in words
   // he rocks (reported, not refused): a topple drops a point more than kDropMaxMm, or a corner stands more than
   // kStanceDeg off the nominal; what the planners of small and designed moves keep clear of
@@ -113,9 +116,10 @@ class Predictor {
   // Begin predicting trick t (mirrored as it will play) from the pose `from` he is in (null: not known,
   // frame 0's own rest from level); then plan() a slice at a time until Ready.
   // corners = false: the nominal model alone (a move planned on the model with its own checks, the
-  // rear-up: its attitude path only, a fifth of the work; no verdict from the corners).
+  // rear-up: its attitude path only, a fifth of the work; no verdict from the corners). off_mm: how far off
+  // the corners' centre of mass is (the tests' wider uncertainty; every move on Kilo kComUncertainMm).
   PlanState ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from = nullptr,
-                bool corners = true);
+                bool corners = true, real off_mm = kComUncertainMm);
   PlanState plan(uint32_t steps);
   PlanState state() const { return state_; }
   bool build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from = nullptr);  // all at once
@@ -126,6 +130,7 @@ class Predictor {
  private:
   static constexpr int kModels = 1 + kCorners;
   int n_models_ = kModels;
+  real off_mm_ = kComUncertainMm;
   void pose(int f, Joints* j) const;
   void finish(int f, bool back);
   void rock(const char* what, int f, real a, real b);
@@ -155,7 +160,7 @@ class Predictor {
   real wide_ = 0;            // this move's widening so far
   void knot(int f, bool back, real end_p, real end_r);  // the move into frame f is followed: its knot, its widening
   void add_load(int f, bool back);  // the move into frame f just followed: its load into p_
-  char why_buf_[112] = {};
+  char why_buf_[128] = {};
   char rock_buf_[128] = {};
 };
 

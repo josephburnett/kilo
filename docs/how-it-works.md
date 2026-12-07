@@ -112,8 +112,10 @@ Every move takes the same path, whoever asked for it.
    the legs' give) give the same verdict on every one of the original
    Nybble's tricks. A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
-   not refused (Kilo made such rocks in scratch and come here and held). A
-   move that tips him is refused before anything moves, except the original
+   not refused (Kilo made such rocks in scratch and come here and held). The
+   posture planner asks the predictor before it takes a way: a way that tips
+   him is set aside for its next best, and there is no move only when none
+   holds. A move that tips him is refused before anything moves, except the original
    Nybble's tricks: a key and the random mode play only those their own
    screen (`engine/skill.h`) passes. So is a move that asks a servo to hold
    more than it can for longer than it can, except the original Nybble's

@@ -231,10 +231,16 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
     logf(log_, LogLevel::Info, "intent: the way from %s to %s worked out in %u ms (%u rest steps)",
          state_name(from_), state_name(to_), (unsigned)((now - phase_at_) / 1000u), (unsigned)posture_.plan_steps());
   if (ps != engine::PlanState::Ready) {
-    logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s: %s", state_name(from_),
-         state_name(to_), posture_.why() != nullptr ? posture_.why() : "?");
+    logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s:", state_name(from_), state_name(to_));
+    logf(log_, LogLevel::Warn, "intent: %s", posture_.why() != nullptr ? posture_.why() : "?");
     give_up(from_, "the engine found no way");
     return;
+  }
+  if (posture_.way().refused > 0) {
+    logf(log_, LogLevel::Info, "intent: %d better way%s from %s to %s set aside: the model says %s him",
+         posture_.way().refused, posture_.way().refused == 1 ? "" : "s", state_name(from_), state_name(to_),
+         posture_.way().refused == 1 ? "it tips" : "they tip");
+    logf(log_, LogLevel::Info, "intent: the best: %s", posture_.way().why);
   }
   move_ = &posture_.trick();
   mirror_ = false;

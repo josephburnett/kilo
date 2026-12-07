@@ -1,4 +1,5 @@
 #include "engine/predict.h"
+#include "engine/posture.h"
 #include "engine/work.h"
 #include "util/fmt.h"
 
@@ -11,6 +12,10 @@ using planner::round_i;
 
 namespace {
 int16_t a16(real deg) { return (int16_t)round_i(deg * 16); }
+// the corners' centre of mass off the nominal, as a share of the uncertainty (forward +, left +)
+const real kDx[kCorners] = {0, 0, 1, -1};
+const real kDy[kCorners] = {1, -1, 0, 0};
+const char* const kCornerName[kCorners] = {"left", "right", "forward", "back"};
 }  // namespace
 
 bool Predictor::is_of(const tricks::Trick& t, bool mirror) const {
@@ -25,22 +30,22 @@ void Predictor::pose(int f, Joints* j) const {
   }
 }
 
-PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners) {
+PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners,
+                         real off_mm) {
   t_ = &t;
   n_models_ = corners ? kModels : 1;
+  off_mm_ = off_mm;
   have_start_ = from != nullptr;
   if (from != nullptr) start_ = *from;
   mirror_ = mirror;
   crc_ = tricks::trick_crc16(t);
   n_frames_ = t.n_frames;
   p_ = Prediction();
-  static const real kDx[kCorners] = {0, 0, kComUncertainMm, -kComUncertainMm};
-  static const real kDy[kCorners] = {kComUncertainMm, -kComUncertainMm, 0, 0};
   m_[0] = m;
   for (int c = 0; c < kCorners; c++) {
     m_[1 + c] = m;
-    m_[1 + c].com_dx_mm += kDx[c];
-    m_[1 + c].com_dy_mm += kDy[c];
+    m_[1 + c].com_dx_mm += kDx[c] * off_mm;
+    m_[1 + c].com_dy_mm += kDy[c] * off_mm;
   }
   if (t.n_frames < 1 || t.n_frames > tricks::kMaxFrames) {
     state_ = PlanState::Failed;
@@ -83,10 +88,14 @@ void Predictor::finish(int f, bool back) {
     if (bad != 0 && !p_.tips) {
       int pt = 0;
       while (pt < kPoints && !(bad & (1u << pt))) pt++;
-      format(why_buf_, sizeof why_buf_, "%shis %s on the floor in frame %d",
-             v == 0 ? "" : "within the model's uncertainty, ", point_name(pt), f);
+      if (v == 0) format(why_buf_, sizeof why_buf_, "his %s on the floor in frame %d", point_name(pt), f);
+      else
+        format(why_buf_, sizeof why_buf_,
+               "within the model's uncertainty (the centre of mass %d mm %s), his %s on the floor in frame %d",
+               round_i(off_mm_), kCornerName[v - 1], point_name(pt), f);
       p_.tips = true;
       p_.tip_frame = f;
+      p_.tip_model = v;
       p_.why = why_buf_;
     }
     if (!(f == 0 && !have_start_)) {
