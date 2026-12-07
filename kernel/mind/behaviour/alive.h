@@ -67,8 +67,8 @@
 // ahead at it); the wait between two
 // is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
 // comes twice in a row. A trick the maker refuses (its battery, as every
-// named move's: Mind::move_battery) is not played: a log line, no signal, and
-// the next is drawn after the same wait. The small moves are not judged for
+// named move's: Mind::move_battery) is not played: a log line, no signal (one a
+// key asked for: below), and the next is drawn after the same wait. The small moves are not judged for
 // the battery. request_trick() (the remote's A5 while the runner
 // runs) asks for one, every press: when nothing plays, it plays at the next pass; while
 // a small move or a trick plays, or while he gets up for the one asked
@@ -78,7 +78,15 @@
 // mind pauses the tree and sits him up (or keeps him standing) for it:
 // trick_asked() (Mind::alive_wake); a posture move under way (moving) is
 // waited for. Not sitting or standing in kTrickWaitS, the asked tricks are
-// dropped. The tricks count as tricks for the rest of the mind
+// dropped. A trick a key asked for that does not play (the maker refuses it:
+// its battery, the model says it tips, the planner busy for another asker; the
+// player refuses it; the wait for sitting or standing runs out) is the key's
+// refusal: asked_refused() hands it to the remote once (remote.h
+// BehaviourHook::trick_refused), which counts it as the key's and the Mind
+// shows the key's refused signal (orange for the battery). The ones it draws
+// itself stay silent, and so do the asked ones dropped because the random mode
+// ended (a key, the laptop, the wind-down: what ended it is the person's act or
+// says so itself). The tricks count as tricks for the rest of the mind
 // (Mind::trick_playing: quiet, the distance guard waits for its end); the
 // small moves do not (the guard watches him as sitting or standing).
 //
@@ -168,6 +176,9 @@ class Alive {
   // A5 while the runner runs: one of the tricks, now or after what plays (see above). *what: the
   // remote's log line. False: refused (one under way and one next already, or the personality has none).
   bool request_trick(double now, const char** what);
+  // The trick a key asked for that did not play, once: the remote's line ("random mode: hi asked for refused:
+  // ..."), *battery whether the maker refused it for the battery; null when none is owed.
+  const char* asked_refused(bool* battery);
   // An asked trick waits to start (the next, or one he is got up for).
   bool trick_waiting() const { return pending_; }
   // Asked tricks still owed: one waiting, one after it, or the asked one playing.
@@ -227,7 +238,8 @@ class Alive {
   int pick_trick(int avoid);
   const char* trick_name(int k) const;  // k < the personality's count: its trick; past it, skill k - count
   bool in_pool(int skill) const;        // a skill the random mode may draw now (engine/skill.h)
-  void drop_asked(const char* why);
+  void drop_asked(const char* why, bool refused);
+  void refuse_asked(const char* name, const char* why, bool battery);
   bool play_trick(double now);
   double trick_speed() const;
   bool trick_due(double now) const;
@@ -272,6 +284,8 @@ class Alive {
   double trick_at_ = 0, pending_at_ = 0;
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};
+  char refused_[160] = {};  // an asked trick's refusal, owed to the remote (asked_refused())
+  bool refused_owed_ = false, refused_battery_ = false;
 };
 
 }  // namespace behaviour

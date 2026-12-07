@@ -1218,6 +1218,9 @@ bool Mind::RunnerHook::trick(const char** what) {
   return m_.alive_.request_trick((double)m_.clock_.now_us() / 1e6, what);
 }
 
+// The trick A5 asked for, refused after it was taken: the key's refusal (its refused signal, Mind::signal_events).
+const char* Mind::RunnerHook::trick_refused(bool* battery) { return m_.alive_.asked_refused(battery); }
+
 // ---- the behaviour layer's body -------------------------------------------------------------
 
 void Mind::Body::snapshot(behaviour::Snapshot& out) {

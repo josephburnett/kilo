@@ -91,7 +91,9 @@
 //   posture key does). While it runs (however it was started: the distance
 //   guard starts it too), A5 again asks the hook for one of the random mode's
 //   tricks (trick(): behaviour/alive.h request_trick, at once or after what
-//   plays; refused while one already waits); a trick key (rows 2, 3, A1) plays
+//   plays; refused while one already waits; a trick taken that then does not
+//   play, the battery under its limit or the model saying it tips, is the
+//   key's refusal as it comes: trick_refused()); a trick key (rows 2, 3, A1) plays
 //   its trick and the random mode goes on after it (the tree and the alive
 //   layer hold off while it is under way: trick_under_way()); every other key
 //   stops the runner first and then does its own action (B6 stands, a walk
@@ -198,6 +200,9 @@ class BehaviourHook {
     *what = "no tricks";
     return false;
   }
+  // A trick taken by trick() that then did not play, once: why (the log line), *battery whether the battery
+  // refused it. The remote counts it as the key's refusal (failures(), battery_refusals()). Null: none.
+  virtual const char* trick_refused(bool* /*battery*/) { return nullptr; }
 
  protected:
   ~BehaviourHook() = default;
@@ -302,7 +307,8 @@ class RemoteControl {
   // The last action's outcome ("walk forward (trot) 55.6 mm/s", "posture stand") and whether it failed.
   const char* last() const { return last_; }
   bool last_failed() const { return last_failed_; }
-  // Actions done, and failed or refused, since start (the session metrics).
+  // Actions done, and failed or refused, since start (the session metrics). A trick A5 asked for that the
+  // random mode then could not play is its key's refusal, counted when it comes (BehaviourHook::trick_refused).
   uint32_t actions() const { return actions_; }
   uint32_t failures() const { return failures_; }
   // ...of them, refused for the battery (a move's battery at rest, power/battery.h move_min_mv; the
@@ -375,6 +381,7 @@ class RemoteControl {
   uint64_t settle_us_ = 0;  // the stopped trick's crossfade, waited for before act()
   const char* note_ = "";  // "behaviour runner stopped, ", "unfrozen, ": put before the outcome
   char text_[48] = {};
+  char asked_text_[48] = {};  // the key that asked the random mode for its trick (A5), for its refusal's line
   char last_[160] = {};
   bool last_failed_ = false;
   uint32_t actions_ = 0, failures_ = 0, battery_refusals_ = 0;
