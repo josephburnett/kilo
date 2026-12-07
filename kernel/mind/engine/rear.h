@@ -47,7 +47,7 @@
 // tail touch; the
 // centre of mass kRearSideMm inside what carries him at the top; no leg servo past kRearPeakFrac x
 // hold_kgcm anywhere; the time any servo spends past hold_kgcm, summed over the move up (and again over the
-// way down), at most kRearOverShare x hold_over_s; the front paws kRearPawClearMm off the floor at the top;
+// way down), at most the model's hold_over_s (the servo gives way past it: the rule every move has); the front paws kRearPawClearMm off the floor at the top;
 // the head kRearHeadClearMm from the front legs; every joint inside what its servo reaches; the tail tip
 // kRearTailClearMm off the floor at every sample from the crouch on (and on every stop's way down). Every stop's
 // way down is followed the same way: it may never pitch the nose up more than kRearStopRiseDeg past where
@@ -130,7 +130,6 @@ constexpr real kRearTallFrontShare = (real)0.2;  // on "tall" the front feet car
 constexpr real kRearShankMm = 5;
 constexpr real kRearSideMm = 8;          // the centre of mass inside what carries him, at the top
 constexpr real kRearPeakFrac = (real)1.35;    // no leg servo past this x hold_kgcm, anywhere
-constexpr real kRearOverShare = (real)0.3;    // ...and past hold_kgcm for at most this x hold_over_s
 constexpr real kRearPawClearMm = 15, kRearHeadClearMm = 3;
 constexpr real kRearStopRiseDeg = 4;
 constexpr real kRearSlowDps = 60;        // the largest joint's speed while the front feet carry him, at tempo 1

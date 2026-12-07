@@ -433,10 +433,9 @@ bool TrickPlayer::predict_step(uint64_t now) {
 
 // The servo load the model predicts (engine/predict.h): logged at every start; past [model.servo] hold_kgcm a
 // warning; past it for longer than hold_over_s (the model's servo gives way) the move is refused, but for a
-// move with its own load limits planned on the same model (the rear-up: Trick.track_a16, its peak and time
-// past hold_kgcm bounded tighter, engine/rear.h), and for a kTrickLoadWarn trick (the original's tricks,
-// engine/skill.h), which plays with a warning saying so (PlayResult.overload, the session's overload=). True
-// when it may play.
+// move planned on the same model with its own path (the rear-up: Trick.track_a16, engine/rear.h, whose search
+// keeps to hold_over_s) and for a kTrickLoadWarn trick (the original's tricks, engine/skill.h): those play
+// with the OVERLOAD warning saying so (PlayResult.overload, the session's overload=). True when it may play.
 bool TrickPlayer::load_check() {
   const planner::BodyModel& m = model_ != nullptr ? *model_ : default_model();
   static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
@@ -448,7 +447,7 @@ bool TrickPlayer::load_check() {
   result_.over_s = pred_.over_s;
   int load = planner::round_i(pred_.load_kgcm * 100), hold = planner::round_i(m.hold_kgcm * 100);
   int over = planner::round_i(pred_.over_s * 100), most = planner::round_i(m.hold_over_s * 100);
-  bool own = trick_->track_a16 != nullptr && trick_->track_roll_a16 == nullptr;  // the rear-up's own limits
+  bool own = trick_->track_a16 != nullptr && trick_->track_roll_a16 == nullptr;  // the rear-up's own path
   bool warn = (trick_->flags & kTrickLoadWarn) != 0;
   if (pred_.over_s > m.hold_over_s && !own && !warn) {
     result_.refused = true;
@@ -459,7 +458,7 @@ bool TrickPlayer::load_check() {
     fail(error_);
     return false;
   }
-  if (pred_.over_s > m.hold_over_s && warn) {
+  if (pred_.over_s > m.hold_over_s && (warn || own)) {
     result_.overload = true;
     logf(log_, LogLevel::Warn,
          "trick %s: OVERLOAD: the model says a servo gives way: the %s holds %d.%02d kg cm, past %d.%02d for %d.%02d s "

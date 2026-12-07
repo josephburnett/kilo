@@ -855,10 +855,17 @@ void test_rear_up_key() {
            "reason %u guard %s", (unsigned)r.player.result().reason,
            r.player.result().guard != nullptr ? r.player.result().guard : "-");
     CHECK(r.log.has("trick rear_up: ") && r.log.has("up: nose up"));  // the path's log
+    // the stand on the hind feet and the tail plays (Kilo's model, 2026-12-06): the rise, the bats, the way
+    // down through the gather and the haunches
+    bool rise = false;
+    for (int f = 0; r.player.trick() != nullptr && f < r.player.trick()->n_frames; f++)
+      rise = rise || std::strcmp(r.player.trick()->frame_names[f], "rise") == 0;
+    CHECKF(!r.log.has("rear_up stand not made") && rise && r.log.has(" rise: nose up"), "the stand");
     // the servo loads the model predicts, logged when it starts (engine/rear.h load_peak)
     CHECK(r.log.has("rear_up loads (the model): at most 1.") && r.log.has("(hind shoulders, in "));
   }
-  {  // up on his haunches, A1 again: the landing, down the way he went up (not the straight line), STOPPED
+  {  // up on his haunches (the stand's tail swing under way), C7: the landing, down the way he went up (not
+     // the straight line), STOPPED
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
@@ -866,7 +873,9 @@ void test_rear_up_key() {
     for (int f = 0; f < 4; f++) to_top += t->frames[f].dur + (f < 3 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_top * 20));
     r.key("C7", 4);  // the stop key
-    CHECK(r.log.has("trick rear_up: landing: from up"));
+    // (with the stand the keys sent ahead are already the gather's: its landing is the way down from it)
+    CHECK(r.log.has("trick rear_up: landing: from up") || r.log.has("trick rear_up: landing: from tail_in") ||
+          r.log.has("trick rear_up: landing: from gather the planned way down, from lower"));
     CHECK(r.posture_ticks(KILO_POSTURE_SIT) != stop);  // no straight line: the planned way down
     follow_path(r, 9000);
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kStopped, "reason %u",

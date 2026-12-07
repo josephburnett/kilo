@@ -9,7 +9,7 @@ bats the air once with his left paw, and comes down the way he went up, ending
 sitting. One key starts it: **A1** (column A, the bottom row). Any key brings
 him down.
 
-**The stand on the hind feet and the tail (2026-12-06): built, not on yet.**
+**The stand on the hind feet and the tail (2026-12-06): it plays (not yet run on Kilo).**
 The owner after boot 27: "the rear up trick does well, but he sits on his
 haunches. He should try to stand up after that! Rotate his rear hips and
 knees to get as much height as possible, and move the tail in to support.
@@ -39,30 +39,31 @@ allows. What limits the height is the legs' length and the steepness (57 nose
 up, under the 60 the rear-up never passes): the loads at the top are well
 under what the servos hold. By the model:
 
-| | On the haunches (today) | On the hind feet and the tail |
+| | On the haunches | On the hind feet and the tail |
 |---|---|---|
-| nose up | 51.6 | 56 |
-| front paws above the floor | 153 mm | 226 mm (73 mm higher) |
-| hind shoulder axles above the floor | 23 mm | 86 mm |
-| each hind shoulder (hip) servo | 0.77 kg cm | 0.73 |
-| each hind knee servo | 0.34 kg cm | 0.25 |
-| the tail servo | - | 0.001 kg cm: the tip's push goes through its shaft (the tail tip carries 44 g of his 358) |
-| the most on the way (any servo) | 1.08 (in "tall") | 1.08 in "tall"; 1.01 on the gather |
+| nose up | 51.6 | 56.8 |
+| front paws above the floor | 153 mm | 229 mm (76 mm higher) |
+| hind shoulder axles above the floor | 23 mm | 87 mm |
+| the stand's hind legs (shoulder, knee) | - | 40, -110 |
+| each hind shoulder (hip) servo | 0.77 kg cm | 0.71 |
+| each hind knee servo | 0.34 kg cm | 0.48 |
+| the tail servo | - | 0.001 kg cm: the tip's push goes through its shaft (the tail tip carries 52 g of his 358) |
+| the most on the way (any servo) | 1.08 (in "tall") | 1.08 in "tall"; 1.01 on the gather (legs -30/-30, 39.4 nose up) |
 
-**Why it is not on: the time past what a servo holds.** Leaning forward onto
-the hind feet and the tail at about 39 nose up loads each hind shoulder to
-about 1.0 kg cm, past the 0.9 it holds, until the rise has him above about
-47. By the model the way up then spends 356 ms past 0.9 kg cm in all (tall's
-74 and the gather's and rise's 282); the rear-up's rule is at most 300 ms
-each way (30 % of the 1.0 s the recordings say a servo holds that much,
-section 2). The servos' moves are already as quick as the body lets them
-(its slew); every stand and gather pose the search tries is over. So the
-engine logs why (`rear_up stand not made: every way onto the hind feet and
-the tail keeps a servo past what it holds for N ms at the least (300
-allowed)`) and the top stays on the haunches. With the rule at 360 ms the
-stand is made and passes every other check (`kernel/host/tests/test_engine.cpp`
-`test_the_rear_up`). The peak (1.01 kg cm) is under the 1.08 of today's
-"tall", so the battery the rear-up needs stays 7494 mV.
+**The time past what a servo holds.** Leaning forward onto the hind feet and
+the tail at about 39 nose up loads each hind shoulder to about 1.0 kg cm, past
+the 0.9 it holds, until the rise has him higher. By the model the way up
+spends 412 ms past 0.9 kg cm in all (tall's 74 and the gather's and rise's),
+and the way down 344 ms. The rear-up keeps to the rule every move has: a servo
+past what it holds for at most the model's `hold_over_s`, the 1.0 s the
+recordings say a servo holds that much (section 2); the player logs the
+predicted load at the start, with the OVERLOAD warning if a move ever predicts
+more. (Until 2026-12-06 the rear-up had a stricter rule of its own, 30 % of
+that; under it no stand was made: removed, one rule for every move.) If the
+model's own limits refuse every stand (the servos past what they hold too
+long, a topple, the steepness), the top stays on the haunches and the engine
+logs why (`rear_up stand not made: ...`). The battery the rear-up needs comes
+from its predicted peak, 1.08 kg cm in "tall", as before: 7494 mV.
 
 **The tail as a support, honestly.** At servo 0 the tail points straight
 back under him and the model has the floor's push through its servo's shaft:
@@ -82,7 +83,7 @@ first, through the crouch) rocks him back further on his haunches (to about
 feet, a topple of 52 mm. The engine now logs it at the start (`rear_up way
 down (the model): the largest topple 52 mm, in sit`), "sit" is slower and
 held so that the trick ends where the model has him, but a way down without
-the topple is not found yet.
+the topple is not found yet: with the stand it is the same 52 mm, in "sit".
 
 **What changed after boot 25 (2026-12-04).** The owner: "The rear up trick is
 looking really good. But the rear feet start too far back. Should be directly
@@ -129,7 +130,8 @@ Words used below:
 
 ## 1. What he does
 
-At the remote's tempo, about 8.1 seconds in all. The pitch numbers are the
+At the remote's tempo, about 10.2 seconds in all, with the stand on the hind
+feet and the tail (Kilo's model, 2026-12-06). The pitch numbers are the
 model's TELEMETRY nose up at the end of each step; "most load" is the most
 any leg servo carries during the step, by the model.
 
@@ -138,11 +140,20 @@ any leg servo carries during the step, by the model.
 | 0 | look | the head comes up; nothing else moves | -2 | 0.24 | 0.3 s |
 | 1 | crouch | slowly: the hind legs fold, each hind foot right under its knee, his rear comes down a little; the tail swings far aside, its tip off the floor | +11 | 0.60 | 2.1 s |
 | 2 | tall | the front legs straighten and push the chest up; he sits back onto his rear (by the model the hind servos' housings), the front feet still carrying a fifth of him | +37 | 1.08 for an instant | 2.7 s |
-| 3 | up | in 0.28 s: the paws fold up, the hind legs open a little (hips and knees 10 degrees each), he sits up on his rear and hind feet; held 1 s | +51 | 0.90 on the way, 0.77 held | 3.9 s |
-| 4-6 | look_l, look_r, look | the head turns left, right, back | +51 | 0.77 | 5.8 s |
-| 7, 8 | paw, unpaw | the left paw bats forward once and folds back | +51 | 0.77 | 6.5 s |
-| 9 | down | in 0.28 s: the paws come down to the floor, the hind legs back to "tall" | +37 | 0.90 | 6.8 s |
-| 10 | sit | SIT, at the slow pace, held 0.2 s (at its end he rocks forward off the haunches onto his front feet: "The way down drops him" above) | +26 | 0.88 | 8.1 s |
+| 3 | up | in 0.28 s: the paws fold up, the hind legs open a little, he sits up on his rear and hind feet | +51 | 0.90 | 2.9 s |
+| 4 | tail_in | on the haunches the tail swings in, its tip still off the floor | +51 | 0.77 | 3.3 s |
+| 5 | gather | quickly: the tail swings under him and the hind legs fold; he leans forward onto his hind feet and the tail tip | +39 | 1.01 | 3.6 s |
+| 6 | rise | the hind hips and knees open: he stands on the hind feet and the tail tip, the paws 229 mm up; held 1 s | +57 | 0.94 on the way, 0.71 held | 4.9 s |
+| 7-9 | look_l, look_r, look | the head turns left, right, back | +57 | 0.71 | 6.8 s |
+| 10-13 | bat_l, unbat, bat_r, unbat | each front paw bats up and out once | +57 | 0.71 | 8.1 s |
+| 14 | lower | back to the gather pose | +39 | 0.94 | 8.3 s |
+| 15 | haunches | onto the haunches, the tail out aside again | +52 | 1.01 | 8.6 s |
+| 16 | down | in 0.28 s: the paws come down to the floor, the hind legs back to "tall" | +37 | 0.90 | 8.9 s |
+| 17 | sit | SIT, at the slow pace, held 0.2 s (at its end he rocks forward off the haunches onto his front feet: "The way down drops him" above) | +26 | 0.88 | 10.2 s |
+
+When the model refuses the stand, steps 4-15 are instead "up" held 1 s on the
+haunches (+51), the looks and one bat with the left paw there, and the same
+"down" and "sit" (about 8.1 s in all).
 
 **The hind feet** (the model, along the floor): in the crouch 2 mm behind the
 knees (boot 25's crouch: 50 mm behind them); in "tall" 35 mm in front of

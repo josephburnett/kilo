@@ -35,8 +35,8 @@ Build e5fef4ae, `KILO_REAR_UP=1`, one A1 press standing at 86.0 s, battery 7507 
 - **The end**: in "sit" (7.02 s) he was at 49.6 nose up against the model's 34.3, still rising; the body's
   own SIT then took him from 56.6 to 27.2 in 10 ticks (the drop). The model shows the same topple
   (docs/rear-up-trick.md, "The way down drops him").
-- Not yet played: the stand on the hind feet and the tail (docs/rear-up-trick.md): the engine logs why it is
-  not made.
+- Not yet played on Kilo: the stand on the hind feet and the tail (docs/rear-up-trick.md); since
+  2026-12-06 the engine makes it and plays it after the haunches.
 
 ## 2026-12-04, boot 25: three plays, all stopped by the watch; he sat back further than the model said
 

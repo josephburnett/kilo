@@ -581,7 +581,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           if (over_fail_ > 0) {
             format(stand_why_, sizeof stand_why_,
                    "every way onto the hind feet and the tail keeps a servo past what it holds for %d ms at the least (%d allowed)",
-                   (int)round_i(over_least_ * 1000), (int)round_i(m.hold_over_s * kRearOverShare * 1000));
+                   (int)round_i(over_least_ * 1000), (int)round_i(m.hold_over_s * 1000));
             no_stand(m, stand_why_);
           } else {
             no_stand(m, "no way from the haunches onto the hind feet and the tail");
@@ -694,7 +694,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         real over = along_.over_frac() * (real)kf_[fi_].dur * (real)KILO_TICK_MS / 1000;
         if (worst_load(m, Servos::Reseated, poses_[fi_], cur_).kgcm > hold) over += (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000;
         over_s_[fi_ < down_frame_ ? 0 : 1] += over;
-        if (over_s_[0] > m.hold_over_s * kRearOverShare || over_s_[1] > m.hold_over_s * kRearOverShare) {
+        if (over_s_[0] > m.hold_over_s || over_s_[1] > m.hold_over_s) {  // the model's servo gives way
           if (standing_ && fi_ > haunch_frame_) {  // past it from the gather on: the next stand instead
             over_fail_ = m_max(over_s_[0], over_s_[1]);
             if (over_least_ == 0 || over_fail_ < over_least_) over_least_ = over_fail_;
