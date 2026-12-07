@@ -166,7 +166,12 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
       leans about 3 degrees more (the scratch). Which contact or which leg's
       give is wrong is not known.
     - Why it matters: tricks on three legs pass close to the tipping edge,
-      and the wave tipped him over before its way back was changed.
+      and the wave tipped him over before its way back was changed. With the
+      centre of mass anywhere within 3 mm of the model's, neither the
+      predictor nor the trick dynamics has that way back (the original's
+      stand-up, or the straight stop from the raised paw) tipping him: what
+      keeps it out is the posture margin the way back must keep
+      (`engine/skill.h`), not the verdict.
     - To close: add a held three-legged pose per leg to the self-measurement,
       then `kilo model fit`.
 
@@ -224,9 +229,12 @@ are not fed back yet.
 ## The system
 
 24. **Push-up and boxing.** The model predicts that the original's push-up
-    rolls him onto his side and its boxing tips him back, so no key plays
-    them; they play only from the laptop. To close: redesign each on the
-    model, or drop it.
+    rolls him onto his right shoulder (32 degrees, the shoulder's housing
+    on the floor), so no key plays it; it plays only from the laptop.
+    Boxing sits him back on his hind legs (nose up 57 to 59) and brings him
+    down onto his front feet: the predictor and the trick dynamics say it
+    holds, the keys' screen does not (item 30). To close: redesign the
+    push-up on the model, or drop it.
 25. **A bad kernel has no fallback.** The card keeps no previous kernel. A
     kernel that boots but does not work can only be replaced in a card
     reader. To close: a design for a fallback, or accept and remove this
@@ -242,10 +250,19 @@ are not fed back yet.
     paw, pee and stretch moves by its own code. To close: one planner that
     every asker shares, with a rule for whose move it holds while another
     is landing.
-30. **The predictor refuses moves that hold.** Of the original's tricks the
-    kernel's predictor says 11 tip; the dynamics in `mind/` say 5 do. It
-    errs only on the safe side, but it is a second verdict on the same
-    model. To close: find what the predictor lacks and give it that.
+30. **The keys' screen is a second verdict.** A key and the random mode
+    play the original's tricks that their own screen passes
+    (`engine/skill.h`: the nominal model alone, with limits of its own: on
+    his side past 30 degrees, nose down 45, nose up 60, a topple of 15 mm,
+    anything but feet, knees, haunches, belly and tail touching). The
+    predictor and the trick dynamics agree with each other on every trick,
+    and differ from the screen on four: boxing, high five and hands up
+    sit back onto the hind shoulders' housings and come down onto the front
+    feet, which both say holds, and the screen keeps them laptop-only;
+    scratch (A2) held in every play on Kilo, and both say that with the
+    centre of mass 3 mm to his left it puts him on his back. To close: the
+    owner decides scratch's key, then the screen takes the predictor's
+    verdict.
 31. **The mind's loop got slower.** One pass of the mind's loop on the
     laptop took 46 to 49 microseconds before the rear-up stand and 77 to 84
     after, and the cause is not found. It is far inside the 1 ms budget.

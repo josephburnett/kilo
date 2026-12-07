@@ -56,13 +56,13 @@ PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror
   return state_;
 }
 
-void Predictor::tip(const char* what, int f, real a, real b) {
-  if (p_.tips) return;
-  p_.tips = true;
-  p_.tip_frame = f;
+void Predictor::rock(const char* what, int f, real a, real b) {
+  if (p_.rocks) return;
+  p_.rocks = true;
+  p_.rock_frame = f;
   int t = round_i(a * 10);
-  format(why_buf_, sizeof why_buf_, "%s in frame %d (%d.%d against %d)", what, f, t / 10, t % 10, round_i(b));
-  p_.why = why_buf_;
+  format(rock_buf_, sizeof rock_buf_, "%s in frame %d (%d.%d against %d)", what, f, t / 10, t % 10, round_i(b));
+  p_.rock_why = rock_buf_;
 }
 
 // The move into frame f is followed: its prediction, its widening, the verdict.
@@ -79,17 +79,20 @@ void Predictor::finish(int f, bool back) {
   if (w > p_.wide[f]) p_.wide[f] = w;
   for (int v = 0; v < n_models_; v++) {
     const Along& a = along_[v];
-    uint32_t bad = a.contacts & ~kMayCarry;
+    uint32_t bad = a.contacts & ~kNotOver;
     if (bad != 0 && !p_.tips) {
       int pt = 0;
       while (pt < kPoints && !(bad & (1u << pt))) pt++;
-      format(why_buf_, sizeof why_buf_, "his %s on the floor in frame %d%s", point_name(pt), f,
-             v == 0 ? "" : " (within the model's uncertainty)");
+      format(why_buf_, sizeof why_buf_, "%shis %s on the floor in frame %d",
+             v == 0 ? "" : "within the model's uncertainty, ", point_name(pt), f);
       p_.tips = true;
       p_.tip_frame = f;
       p_.why = why_buf_;
     }
-    if (a.drop > kTipDropMm && !(f == 0 && !have_start_)) tip(v == 0 ? "a topple, mm," : "a topple within the model's uncertainty, mm,", f, a.drop, kTipDropMm);
+    if (!(f == 0 && !have_start_)) {
+      if (a.drop > p_.drop) p_.drop = a.drop;
+      if (a.drop > kDropMaxMm) rock(v == 0 ? "a topple, mm," : "a topple within the model's uncertainty, mm,", f, a.drop, kDropMaxMm);
+    }
   }
   if (along_[0].margin < p_.margin) {
     p_.margin = along_[0].margin;
@@ -218,8 +221,8 @@ PlanState Predictor::plan(uint32_t steps) {
         p_.spread = d;
         p_.spread_frame = f;
       }
-      // a corner that goes over is the verdict, not a wider band (the band stays the nominal's)
-      if (d > kTipDeg) tip("within the model's uncertainty he goes over: degrees off the nominal", f, d, kTipDeg);
+      // a corner in another stance is a rock, not a wider band (the band stays the nominal's)
+      if (d > kStanceDeg) rock("within the model's uncertainty he rocks onto another stance: degrees off the nominal", f, d, kStanceDeg);
       else wide_ = m_max(wide_, d);
     }
     // the nominal's path, kept for the knot (the end is known once the move is done)

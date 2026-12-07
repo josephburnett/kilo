@@ -42,7 +42,11 @@
 //    over (kRiskRollDeg, kRiskNoseDownDeg, kRiskNoseUpDeg, kRiskDropMm, or
 //    anything but his feet, knees, haunches, belly and tail on the floor) is
 //    "risky": played only when the laptop asks (Use::Laptop), never from a key
-//    or the random mode. One the model says loads a servo past [model.servo]
+//    or the random mode. The screen is the nominal model's alone, with these
+//    limits of its own; it is not the predictor's verdict (engine/predict.h:
+//    the corners, and only what he rests on once he has gone over), which
+//    passes boxing, high five and hands up and refuses scratch (a corner
+//    puts him on his back). One the model says loads a servo past [model.servo]
 //    hold_kgcm for longer than hold_over_s plays, with a warning and counted
 //    (tricks::kTrickLoadWarn: the player's OVERLOAD line, the session's
 //    overload=): the recording of such a play is wanted.

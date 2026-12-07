@@ -12,9 +12,12 @@ model by the laptop's rigid check (kilo.tricks.checks):
   with its guard: no fall and no stop, in the fit and at the corners of what the recordings allow;
 - the stretch (front down, rear up, held, the shake of the rear, back), from STAND and from SIT, at
   every tempo: the same checks, and at least as far inside his feet, with the head at least as far
-  from the front legs, as the recorded stretch it replaced.
+  from the front legs, as the recorded stretch it replaced;
+- the original's tricks (engine/skill.h): the kernel's predictor and the trick dynamics give one verdict on
+  each, he goes over or he does not; sitting back onto the hind shoulders' housings, as the recorded rear-up
+  did, is not going over.
 
-Simulation only: nothing here was tried on Kilo.
+Simulation only, but for the recorded rear-up (fixtures/rear_up_2026_12_04_b25.json): nothing else here was tried on Kilo.
 """
 
 from __future__ import annotations
@@ -179,3 +182,41 @@ def test_the_stretch_on_the_dynamics(stretches, band):
         assert pr.fell is None and pr.stopped is None, (base, pr.fell, pr.stopped)
         assert np.max(np.abs(pr.roll)) < 3.0
         assert max(v[0] for v in pr.torque.values()) < 2.4
+
+
+# ---- the original's tricks: one verdict (kernel/mind/engine/predict.h against the trick dynamics) ------------
+# The kernel's predictor (the rigid rest finder, the nominal model and the centre of mass 3 mm off each way) and
+# the trick dynamics (the servos' lag, the legs' give, momentum, friction; the centre of mass at the edges of
+# what the recordings allow) say the same of every one of the original's tricks: he goes over, or he does not.
+# The predictor's corners are the centre of mass's uncertainty; the dynamics' are its bands of it.
+VERDICT_BANDS = ("fitted", "com_dy+3", "com_dy-3", "com_dx+4", "com_dx-4")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", sorted(__import__("kilo.tricks.skills", fromlist=["x"]).ENGINE_SKILLS))
+def test_the_predictor_and_the_dynamics_agree(name):
+    t, pred = E.skill(name)
+    start = D.STAND if t.end_posture == Posture.STAND else D.SIT
+    over = {}
+    for band in VERDICT_BANDS:
+        p = dict(D.bands())[band]
+        pr = D.simulate(t, p, start=start, end=start, t_end=float(D.starts(t)[-1]) + 1.5)
+        o = D.goes_over(pr, p)
+        if o is not None:
+            over[band] = o
+    print(f"\nverdict {name}: predictor tips {int(pred['tips'])} ({pred['why']}; rock: {pred['rock_why']}); "
+          f"dynamics {over or 'holds'}")
+    assert pred["tips"] == bool(over), (name, pred["why"], over)
+
+
+def test_sitting_back_on_the_hind_housings_is_not_going_over():
+    """The recorded rear-up (fixtures/rear_up_2026_12_04_b25.json): in "tall" the model sits him on his hind
+    shoulders' housings, and Kilo sat there in all three plays without going over: the predictor does not call
+    it a tip."""
+    import json
+    from pathlib import Path
+
+    d = json.loads((Path(__file__).parent / "fixtures" / "rear_up_2026_12_04_b25.json").read_text())
+    frames = [(f["dur"], f["hold"], f["easing"], f["angles"]) for f in d["frames"]]
+    p = E.predict(frames=frames, start="stand")
+    assert not p["tips"], p["why"]

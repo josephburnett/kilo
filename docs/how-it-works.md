@@ -98,8 +98,17 @@ Every move takes the same path, whoever asked for it.
 3. **Check.** The predictor (`engine/predict.h`) follows the move on the
    model with the rest finder (`engine/rest.h`), and again with the centre of
    mass moved 3 mm each way. It gives each pose its predicted attitude and
-   the move its servo load. A move that tips him in any of those models is
-   refused before anything moves. So is a move that asks a servo to hold
+   the move its servo load. It says he tips when, in any of those models,
+   he comes to rest on something he only touches once he has gone over: his
+   nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
+   the laptop (`mind/kilo/tricks/dynamics.py`: momentum, the servos' lag,
+   the legs' give) give the same verdict on every one of the original
+   Nybble's tricks. A topple onto the next foot, or a corner that rocks onto
+   another stance, is a rock: reported, and kept out of the small idle moves,
+   not refused (Kilo made such rocks in scratch and come here and held). A
+   move that tips him is refused before anything moves, except the original
+   Nybble's tricks: a key and the random mode play only those their own
+   screen (`engine/skill.h`) passes. So is a move that asks a servo to hold
    more than it can for longer than it can, except the original Nybble's
    tricks and the rear-up, which play with an OVERLOAD warning in the log. A
    move also

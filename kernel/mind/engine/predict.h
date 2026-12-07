@@ -29,11 +29,21 @@
 //   whole move, which joint and frame, and how long, at the move's own pace, it carries more than
 //   [model.servo] hold_kgcm (moves and holds, a loop counted as often as it plays). The player logs it at
 //   the start and refuses a move past hold_over_s there (the model's servo gives way);
-//   the verdict: he TIPS (the trick is refused before it is played) when, in any of the models, something
-//   but his feet, knees, haunches, belly and tail touches, a topple drops a point more than kTipDropMm,
-//   or a corner's attitude leaves the nominal by more than kTipDeg (within what the model does not know,
-//   he goes over: the recorded pee, at the lift, with the centre of mass 3 mm to the right: roll -24, nose
-//   up 16..24 while the nominal says +1..+7; the recording: -23 and 23);
+//   the verdict: he TIPS (a move without its own path is refused before it is played) when, in any of the
+//   models, he comes to rest on something he does not rest on without having gone over (engine/rest.h
+//   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). Within
+//   what the model does not know he goes over: the recorded pee, at the lift, with the centre of mass 3 mm to
+//   the right, rolls onto his right knee (roll -24, nose up 16..24 while the nominal says +1..+7; the
+//   recording: -23 and 23) and on over onto his right shoulders. The trick dynamics (kilo.tricks.dynamics
+//   goes_over, the same corners of the centre of mass) give the same verdict on every one of the original's
+//   tricks (mind/tests/test_engine_tricks.py);
+//   he ROCKS (reported, not refused) when a topple drops a point more than kDropMaxMm or a corner stands more
+//   than kStanceDeg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
+//   the next point down however far it is, and a corner whose centre of mass is on the other side of an edge
+//   takes the other stance. On the floor such a rock is caught by the foot that comes down: scratch's topple
+//   onto the right front foot drops it 12.4 mm in the model, and Kilo made it and held in every play; come
+//   here's corner stands 10.7 deg off the nominal, and Kilo, 6.4 deg off it in roll, held in every play. So a
+//   rock is what a small move keeps clear of (behaviour/alive.cpp), as the planners keep kDropMaxMm, not a tip;
 //   the edge: how near the nominal takes him, while it holds him, to the edge of what carries him
 //   (Along::share_margin: the points within a few mm of the floor counted as carrying, as the load does),
 //   reported, not a verdict. The corners do not see it: a corner past the edge topples onto the next point
@@ -55,8 +65,7 @@ namespace engine {
 
 constexpr real kComUncertainMm = 3;  // the centre of mass's uncertainty each way (the dynamics' bands: com_dy +-3)
 constexpr int kCorners = 4;          // left, right, forward, back
-constexpr real kTipDeg = 10;         // a corner this far off the nominal: he goes over
-constexpr real kTipDropMm = 6;       // a topple this far at once is not a rock onto another foot (alive_set)
+constexpr real kStanceDeg = 10;      // a corner this far off the nominal stands in another stance: a rock
 static_assert(kEdgeMm == kComUncertainMm, "the edge is the centre of mass's uncertainty (engine/rest.h)");
 constexpr real kWatchBandDeg = 8;    // the watch's band about the prediction (trickrec's tip-over threshold)
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
@@ -77,6 +86,12 @@ struct Prediction {
   bool tips = false;                             // the model says he goes over: refuse it
   int tip_frame = -1;
   const char* why = nullptr;                     // tips: why, in words
+  // he rocks (reported, not refused): a topple drops a point more than kDropMaxMm, or a corner stands more than
+  // kStanceDeg off the nominal; what the planners of small and designed moves keep clear of
+  bool rocks = false;
+  int rock_frame = -1;
+  const char* rock_why = nullptr;
+  real drop = 0;                                 // the largest topple in any of the models, mm
   real margin = 0;                               // the nominal's least margin along the whole trick, mm
   int margin_frame = 0;
   real edge = 0;                                 // the nominal's least Along::share_margin, mm (kEdgeMm)
@@ -109,7 +124,7 @@ class Predictor {
   int n_models_ = kModels;
   void pose(int f, Joints* j) const;
   void finish(int f, bool back);
-  void tip(const char* what, int f, real a, real b);
+  void rock(const char* what, int f, real a, real b);
 
   PlanState state_ = PlanState::None;
   const tricks::Trick* t_ = nullptr;
@@ -137,6 +152,7 @@ class Predictor {
   void knot(int f, bool back, real end_p, real end_r);  // the move into frame f is followed: its knot, its widening
   void add_load(int f, bool back);  // the move into frame f just followed: its load into p_
   char why_buf_[112] = {};
+  char rock_buf_[128] = {};
 };
 
 }  // namespace engine
