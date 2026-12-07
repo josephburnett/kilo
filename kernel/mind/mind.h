@@ -5,6 +5,8 @@
 //   SerialLink   the body link (link/)
 //   Walker       the walk's POSE stream (planner/)
 //   TrickPlayer  every move the engine makes, as POSE keys with its prediction (tricks/)
+//   Maker        makes the tricks for everyone who asks: the keys, the laptop, the behaviour, the idle
+//                moves (engine/maker.h)
 //   Percepts     fed by every TELEMETRY (perception/)
 //   Runner       the behaviour layer at 10 Hz, when enabled (behaviour/)
 //   RemoteControl  EVENT IR_KEY -> actions, when enabled (remote/)
@@ -62,6 +64,7 @@
 #include "behaviour/alive.h"
 #include "behaviour/runner.h"
 #include "guard/guard.h"
+#include "engine/maker.h"
 #include "intent/intent.h"
 #include "util/str.h"
 #include "link/serial_link.h"
@@ -152,6 +155,7 @@ class Mind final : public LinkListener,
   SerialLink& link() { return link_; }
   engine::Walker& walker() { return walker_; }
   tricks::TrickPlayer& player() { return player_; }
+  engine::Maker& maker() { return maker_; }
   perception::Percepts& percepts() { return percepts_; }
   remote::RemoteControl& remote() { return remote_; }
   HostServer& host() { return host_; }
@@ -370,6 +374,7 @@ class Mind final : public LinkListener,
   HostServer host_;
   engine::Walker walker_;
   tricks::TrickPlayer player_;
+  engine::Maker maker_;  // every trick made (engine/maker.h), for the keys, the laptop, the behaviour and the idle moves
   perception::Percepts percepts_;
   Body body_;
   behaviour::Runner runner_;

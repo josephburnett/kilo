@@ -1,0 +1,122 @@
+// maker: the one place the mind's moves are made, for everyone who asks for one: the original firmware's
+// tricks (engine/skill.h), the rear-up (engine/rear.h), the face wash (engine/paw.h), the pee (engine/pee.h)
+// and the stretch (engine/stretch.h). The walk (engine/walker.h) and the moves of the posture intents (the
+// posture moves and the get-up, intent/intent.h) are not made here: they are how an intent is reached, and
+// the intent layer plans each step of its own.
+//
+// Who asks (Asker), first first: a person's key (remote/remote.h), the laptop's TRICK (through the remote),
+// the behaviour tree's tricks (the greet's "hi": Mind::Body), the idle layer's tricks (behaviour/alive.h).
+// The distance guard asks nothing here (its reactions are postures, the walk back and the idle layer's
+// flinch).
+//
+// The way of every ask:
+// 1. ask() gives a ticket. The move is Ready at once when it is made already (a skill made before from the
+//    same posture, the stretch made ahead) or quick to make (the face wash, the pee); else Planning: one
+//    move is made at a time, a slice a loop pass (poll(), engine/work.h); else Failed, and why() says why
+//    (no such move, the model says it tips him, ...). Asked again for the same, it goes on: the same ticket.
+// 2. Whose move is made: an ask replaces the one being made, or made and not yet played, of an asker after
+//    it; that asker's ticket is Failed ("gave way to ...") and it never gets that move. An ask while an
+//    asker before it has a move being made, or made and not yet played, is Failed ("the planner is
+//    making ...") and changes nothing.
+// 3. Ready: ready() is the move, held for its asker until it lets it go (release()): played through the one
+//    trick player (tricks/player.h) when the asker says so (a key's move waits for the trick before it to
+//    land), or not wanted any more. Nothing else is made into it meanwhile.
+// 4. A move the player plays is never written: the next one is made beside it (the skills keep their last
+//    two, and never write the one the player last started; the others are refused while theirs plays).
+// Between makes, with what is left of the pass: the stretch made ahead (warm_stretch()) and every skill
+// screened by the model (Skills::screen_all: what the idle layer draws from).
+#ifndef KILO_MIND_ENGINE_MAKER_H
+#define KILO_MIND_ENGINE_MAKER_H
+#include <stdint.h>
+#include "engine/paw.h"
+#include "engine/pee.h"
+#include "engine/rear.h"
+#include "engine/skill.h"
+#include "engine/stretch.h"
+#include "tricks/player.h"
+#include "util/log.h"
+
+namespace kilo {
+namespace engine {
+
+enum class Asker : uint8_t { Key, Laptop, Behaviour, Idle };  // first first
+constexpr int kAskers = 4;
+const char* asker_name(Asker a);  // "a key", "the laptop", "the behaviour", "the idle moves"
+
+struct MoveAsk {
+  const char* name = "";     // one of the original's skills ("hi"), "rear_up", "wash_face", "pee", "stretch"
+  Asker who = Asker::Key;
+  uint8_t at = kOwnPosture;  // where he is, where the move starts and ends: STAND or SIT (a skill: REST too;
+                             // kOwnPosture: the skill's own)
+  real tempo = 1;            // the face wash, the pee, the stretch: this many times their own pace
+  int count = 0;             // the face wash's strokes, the pee's tail twitches
+};
+
+// A move made, for its asker to play.
+struct Made {
+  const tricks::Trick* trick = nullptr;
+  real load = 0;      // the most a leg servo carries along it, kg cm (the model; 0: the player's prediction says)
+  bool skill = false;  // one of the original's: screen is its prediction as made
+  Screen screen;
+};
+
+class Maker {
+ public:
+  explicit Maker(const tricks::TrickPlayer& player, Log* log = nullptr);
+
+  uint32_t ask(const MoveAsk& a);  // the ticket (never 0)
+  PlanState state(uint32_t ticket) const;  // Planning, Ready, Failed (why()); Failed for a ticket let go
+  const char* why(uint32_t ticket) const;
+  const Made* ready(uint32_t ticket) const;  // Ready: the move; else null
+  void release(uint32_t ticket);  // the asker is done with it: played, or not wanted (a make under way stops)
+  // Once a loop pass: the move being made, then the work ahead, a slice (engine/work.h).
+  void poll();
+  // The stretch at this tempo made ahead, from STAND and from SIT (the idle layer's, when its personality has it).
+  void warm_stretch(real tempo);
+
+  const Skills& skills() const { return skills_; }
+  const Rear& rear() const { return rear_; }  // the rear-up as last made (its loads, its stand)
+  const BodyModel& model() const { return model_; }
+
+ private:
+  enum class Kind : uint8_t { None, Skill, Rear, Paw, Pee, Stretch };
+  struct Entry {
+    uint32_t ticket = 0;
+    PlanState state = PlanState::None;
+    Kind kind = Kind::None;
+    MoveAsk a;
+    const char* why = nullptr;
+    char why_buf[96] = {};
+    Made made;
+  };
+  static Kind kind_of(const char* name);
+  static bool same(const MoveAsk& a, const MoveAsk& b);
+  const tricks::Trick* playing() const;
+  bool plays(const tricks::Trick& t) const { return playing() == &t; }
+  void start(Entry& e);
+  void step(Entry& e);
+  void fail(Entry& e, const char* why);
+  void ready_skill(Entry& e);
+  void ready(Entry& e, const tricks::Trick& t, real load);
+  StretchGoal stretch_goal(const MoveAsk& a) const;
+  Entry* entry(uint32_t ticket);
+  const Entry* entry(uint32_t ticket) const;
+
+  const tricks::TrickPlayer& player_;
+  BodyModel model_;
+  Skills skills_;
+  Rear rear_;
+  PawWash paw_;
+  Pee pee_;
+  Stretch stretch_;
+  bool warm_ = false;
+  StretchGoal warm_goal_;
+  Entry entries_[kAskers];
+  int making_ = -1;  // the asker whose move is being made
+  uint32_t seq_ = 0;
+};
+
+}  // namespace engine
+}  // namespace kilo
+
+#endif

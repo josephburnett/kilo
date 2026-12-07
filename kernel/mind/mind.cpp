@@ -33,10 +33,11 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       host_(listener != nullptr ? *listener : no_listener_, link_, serial, clock, log_, log_, cfg.mind_build),
       walker_(link_, clock, log_),
       player_(link_, clock, log_),
+      maker_(player_, &log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
-      remote_(link_, walker_, player_, clock, log_),
+      remote_(link_, walker_, player_, maker_, clock, log_),
       measure_(link_, clock, log_),
       measure_hook_(*this),
       intent_(link_, clock, log_, player_, walker_, estimator_),
@@ -254,6 +255,8 @@ void Mind::poll() {
     flinch_pending_ = false;
     if (!alive_.flinch()) logf(log_, LogLevel::Warn, "guard: the lean back was not played");
   }
+  maker_.poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
+  lap("the maker (a trick made)");
   if (cfg_.remote) remote_.poll();
   lap("the remote");
   body_.poll();  // a trick the tree asked for that the engine makes (engine/skill.h)

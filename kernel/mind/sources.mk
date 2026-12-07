@@ -20,6 +20,7 @@ MIND_SRCS = \
 	mind/engine/rear.cpp \
 	mind/engine/skill.cpp \
 	mind/engine/skill_table.cpp \
+	mind/engine/maker.cpp \
 	mind/engine/pop.cpp \
 	mind/engine/predict.cpp \
 	mind/engine/pee.cpp \

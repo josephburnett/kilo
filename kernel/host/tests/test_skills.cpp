@@ -4,12 +4,14 @@
 // tricks it calls risky (derived, not listed here: the keys and the random mode follow from it); every
 // trick made whole and a slice at a time; every trick played to its end through the Mind on the scripted
 // body (no physics: the timing, the stream and the way back, not how he balances), from standing and from
-// sitting, and back to where it started; each key of rows 2 and 3; a second press stops it.
+// sitting, and back to where it started; each key of rows 2 and 3; a second press stops it; the one maker
+// every asker shares (engine/maker.h).
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
+#include "engine/maker.h"
 #include "engine/skill.h"
 #include "engine/work.h"
 #include "remote/keys.h"
@@ -474,6 +476,112 @@ void test_hi_keeps_its_margin() {
   CHECK(s.log.has("trick hi started from sit") && s.mind.player().trick()->end_posture == KILO_POSTURE_SIT);
 }
 
+// The one maker (engine/maker.h) for every asker: a key's ask replaces the idle layer's being made, and the
+// idle layer is told so and never gets it; an ask after a key's being made or held is refused; a key's move
+// made while the trick before it lands is held for the key until it lets go, and the trick that lands is
+// never written meanwhile.
+struct MakerRig : LinkListener {
+  FakeBody body;
+  CaptureLog log;
+  SerialLink link{body.serial, body.clock, log};
+  tricks::TrickPlayer player{link, body.clock, log};
+  Maker maker{player, &log};
+  MakerRig() {
+    body.follow_model = false;
+    link.set_listener(this);
+    link.connect();
+    for (int i = 0; i < 20; i++) pass();
+  }
+  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_event(const kilo_event_t& e) override { player.on_event(e); }
+  void pass() {
+    begin_pass();
+    body.step();
+    link.mark_alive();
+    link.poll();
+    player.poll();
+    maker.poll();
+    body.react();
+  }
+  PlanState made(uint32_t t) {
+    for (int i = 0; i < 20000 && maker.state(t) == PlanState::Planning; i++) pass();
+    return maker.state(t);
+  }
+};
+
+void test_one_maker_for_every_asker() {
+  MakerRig r;
+  MoveAsk idle;
+  idle.name = "sniff";
+  idle.who = Asker::Idle;
+  idle.at = KILO_POSTURE_STAND;
+  uint32_t i1 = r.maker.ask(idle);
+  CHECK(i1 != 0 && r.maker.state(i1) == PlanState::Planning && r.maker.ask(idle) == i1);  // again: it goes on
+  MoveAsk key;
+  key.name = "hi";
+  key.who = Asker::Key;
+  key.at = KILO_POSTURE_STAND;
+  uint32_t k1 = r.maker.ask(key);
+  CHECKF(r.maker.state(i1) == PlanState::Failed && std::strstr(r.maker.why(i1), "gave way to a key's hi") &&
+             r.maker.ready(i1) == nullptr, "%s", r.maker.why(i1));
+  uint32_t i2 = r.maker.ask(idle);
+  CHECKF(r.maker.state(i2) == PlanState::Failed && std::strstr(r.maker.why(i2), "making hi for a key"), "%s",
+         r.maker.why(i2));
+  CHECK(r.made(k1) == PlanState::Ready && r.maker.ready(k1)->skill && r.maker.state(i1) == PlanState::Failed);
+  i2 = r.maker.ask(idle);  // made and not yet played: held for the key
+  CHECKF(r.maker.state(i2) == PlanState::Failed && std::strstr(r.maker.why(i2), "holding hi for a key"), "%s",
+         r.maker.why(i2));
+  // the key plays it, then stops it: it lands; the next key's move is made meanwhile and held
+  const tricks::Trick* hi = r.maker.ready(k1)->trick;
+  CHECK(r.player.start(*hi) != 0);
+  r.maker.release(k1);
+  CHECK(r.maker.state(k1) == PlanState::Failed && r.maker.ready(k1) == nullptr);  // let go
+  for (int i = 0; i < 4000 && !r.player.playing(); i++) r.pass();
+  for (int i = 0; i < 250; i++) r.pass();  // 1 s in: the paw up
+  CHECK(r.player.playing());
+  r.player.stop();
+  CHECK(r.player.busy());
+  const uint16_t crc = tricks::trick_crc16(*hi);
+  key.name = "kick";
+  uint32_t k2 = r.maker.ask(key);
+  bool overlapped = false;
+  for (int i = 0; i < 20000 && r.maker.state(k2) == PlanState::Planning; i++) {
+    r.pass();
+    overlapped = overlapped || (r.player.busy() && r.maker.state(k2) == PlanState::Ready);
+  }
+  CHECK(r.maker.state(k2) == PlanState::Ready && r.maker.ready(k2)->trick != hi);
+  CHECK(tricks::trick_crc16(*hi) == crc && std::strcmp(hi->name, "hi") == 0);  // the trick landing: never written
+  const tricks::Trick* kick = r.maker.ready(k2)->trick;
+  for (int i = 0; i < 4000 && r.player.busy(); i++) r.pass();
+  CHECK(!r.player.busy() && r.maker.state(k2) == PlanState::Ready && r.maker.ready(k2)->trick == kick);  // held
+  std::printf("skills: the maker: kick made %s hi landed\n", overlapped ? "while" : "after");
+  CHECK(r.maker.state(r.maker.ask(idle)) == PlanState::Failed);
+  r.maker.release(k2);
+  uint32_t i3 = r.maker.ask(idle);
+  CHECK(r.made(i3) == PlanState::Ready && std::strcmp(r.maker.ready(i3)->trick->name, "sniff") == 0);
+  // the laptop's ask goes before the behaviour's and the idle moves', after a key's
+  MoveAsk laptop = idle;
+  laptop.who = Asker::Laptop;
+  laptop.name = "play_dead";  // risky by the model: the laptop's alone
+  uint32_t l1 = r.maker.ask(laptop);
+  CHECK(r.maker.state(i3) == PlanState::Failed && r.made(l1) == PlanState::Ready);
+  MoveAsk tree = idle;
+  tree.who = Asker::Behaviour;
+  tree.name = "play_dead";
+  r.maker.release(l1);
+  uint32_t b1 = r.maker.ask(tree);
+  CHECKF(r.maker.state(b1) == PlanState::Failed && std::strstr(r.maker.why(b1), "risky by the model"), "%s",
+         r.maker.why(b1));
+  // the engine's own moves, made at once; one unknown
+  MoveAsk paw = idle;
+  paw.name = "wash_face";
+  paw.count = 3;
+  uint32_t p1 = r.maker.ask(paw);
+  CHECK(r.maker.state(p1) == PlanState::Ready && std::strcmp(r.maker.ready(p1)->trick->name, "paw_wash") == 0);
+  paw.name = "nope";
+  CHECK(r.maker.state(r.maker.ask(paw)) == PlanState::Failed);
+}
+
 int main() {
   test_the_pace();
   test_conversion();
@@ -485,5 +593,6 @@ int main() {
   test_the_keys();
   test_hi_keeps_its_margin();
   test_the_tree_plays_one();
+  test_one_maker_for_every_asker();
   return report("test_skills");
 }

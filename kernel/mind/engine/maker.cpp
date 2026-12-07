@@ -1,0 +1,230 @@
+#include "engine/maker.h"
+#include "engine/work.h"
+#include "util/fmt.h"
+#include "util/str.h"
+
+namespace kilo {
+namespace engine {
+
+const char* asker_name(Asker a) {
+  switch (a) {
+    case Asker::Key: return "a key";
+    case Asker::Laptop: return "the laptop";
+    case Asker::Behaviour: return "the behaviour";
+    case Asker::Idle: return "the idle moves";
+  }
+  return "?";
+}
+
+Maker::Maker(const tricks::TrickPlayer& player, Log* log) : player_(player) { skills_.set_log(log); }
+
+Maker::Kind Maker::kind_of(const char* name) {
+  if (find_skill(name) >= 0) return Kind::Skill;
+  if (str_eq(name, "rear_up")) return Kind::Rear;
+  if (str_eq(name, "wash_face")) return Kind::Paw;
+  if (str_eq(name, "pee")) return Kind::Pee;
+  if (str_eq(name, "stretch")) return Kind::Stretch;
+  return Kind::None;
+}
+
+bool Maker::same(const MoveAsk& a, const MoveAsk& b) {
+  return str_eq(a.name, b.name) && a.at == b.at && a.tempo == b.tempo && a.count == b.count;
+}
+
+const tricks::Trick* Maker::playing() const { return player_.busy() ? player_.trick() : nullptr; }
+
+Maker::Entry* Maker::entry(uint32_t ticket) {
+  Entry& e = entries_[ticket % kAskers];
+  return ticket != 0 && e.ticket == ticket ? &e : nullptr;
+}
+const Maker::Entry* Maker::entry(uint32_t ticket) const {
+  const Entry& e = entries_[ticket % kAskers];
+  return ticket != 0 && e.ticket == ticket ? &e : nullptr;
+}
+
+PlanState Maker::state(uint32_t ticket) const {
+  const Entry* e = entry(ticket);
+  return e != nullptr ? e->state : PlanState::Failed;
+}
+
+const char* Maker::why(uint32_t ticket) const {
+  const Entry* e = entry(ticket);
+  if (e == nullptr) return "let go";
+  return e->why != nullptr ? e->why : "";
+}
+
+const Made* Maker::ready(uint32_t ticket) const {
+  const Entry* e = entry(ticket);
+  return e != nullptr && e->state == PlanState::Ready ? &e->made : nullptr;
+}
+
+void Maker::release(uint32_t ticket) {
+  Entry* e = entry(ticket);
+  if (e == nullptr) return;
+  if (making_ == (int)(ticket % kAskers)) making_ = -1;
+  e->state = PlanState::None;
+  e->ticket = 0;
+}
+
+void Maker::fail(Entry& e, const char* why) {
+  e.state = PlanState::Failed;
+  e.why = why;
+}
+
+uint32_t Maker::ask(const MoveAsk& a) {
+  const int who = (int)a.who;
+  Entry& e = entries_[who];
+  if (e.ticket != 0 && (e.state == PlanState::Planning || e.state == PlanState::Ready) && same(e.a, a))
+    return e.ticket;  // asked again for the same: it goes on
+  if (making_ == who) making_ = -1;
+  e.ticket = ++seq_ * kAskers + (uint32_t)who;
+  e.a = a;
+  e.kind = kind_of(a.name);
+  e.why = nullptr;
+  e.made = Made();
+  // an asker before this one with a move being made or made and not yet played: refused; after it: it gives way
+  for (int o = 0; o < kAskers; o++) {
+    Entry& x = entries_[o];
+    bool holds = x.ticket != 0 && (x.state == PlanState::Planning || x.state == PlanState::Ready);
+    if (o == who || !holds) continue;
+    if (o < who) {
+      format(e.why_buf, sizeof e.why_buf, "the planner is %s %s for %s",
+             x.state == PlanState::Planning ? "making" : "holding", x.a.name, asker_name((Asker)o));
+      fail(e, e.why_buf);
+      return e.ticket;
+    }
+  }
+  for (int o = who + 1; o < kAskers; o++) {
+    Entry& x = entries_[o];
+    if (x.ticket == 0 || (x.state != PlanState::Planning && x.state != PlanState::Ready)) continue;
+    format(x.why_buf, sizeof x.why_buf, "gave way to %s's %s", asker_name(a.who), a.name);
+    fail(x, x.why_buf);
+    if (making_ == o) making_ = -1;
+  }
+  start(e);
+  return e.ticket;
+}
+
+void Maker::ready(Entry& e, const tricks::Trick& t, real load) {
+  e.state = PlanState::Ready;
+  e.made.trick = &t;
+  e.made.load = load;
+}
+
+void Maker::ready_skill(Entry& e) {
+  ready(e, skills_.trick(), skills_.made_screen().load);
+  e.made.skill = true;
+  e.made.screen = skills_.made_screen();
+}
+
+StretchGoal Maker::stretch_goal(const MoveAsk& a) const {
+  StretchGoal g;
+  g.from = a.at == KILO_POSTURE_SIT ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+  g.tempo = a.tempo;
+  return g;
+}
+
+void Maker::start(Entry& e) {
+  const int who = (int)(&e - entries_);
+  switch (e.kind) {
+    case Kind::None:
+      fail(e, "no such move");
+      return;
+    case Kind::Skill: {
+      Use use = e.a.who == Asker::Laptop ? Use::Laptop : e.a.who == Asker::Key ? Use::Key : Use::Random;
+      skills_.keep(player_.trick());  // the last started, playing or ended (its end posture is read after)
+      PlanState s = skills_.ask(model_, e.a.name, use, e.a.at);
+      if (s == PlanState::Ready) ready_skill(e);
+      else if (s == PlanState::Failed) fail(e, skills_.why());
+      else {
+        e.state = PlanState::Planning;
+        making_ = who;
+      }
+      return;
+    }
+    case Kind::Rear: {
+      if (plays(rear_.trick())) return fail(e, "the rear-up plays now");
+      if (rear_.ask(model_, RearGoal()) == PlanState::Failed) return fail(e, rear_.why());
+      e.state = PlanState::Planning;
+      making_ = who;
+      return;
+    }
+    case Kind::Paw: {
+      if (plays(paw_.trick())) return fail(e, "the face wash plays now");
+      PawGoal g;
+      g.from = e.a.at == KILO_POSTURE_SIT ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+      g.tempo = e.a.tempo;
+      g.strokes = e.a.count;
+      if (paw_.build(model_, g)) ready(e, paw_.trick(), 0);
+      else fail(e, paw_.why());
+      return;
+    }
+    case Kind::Pee: {
+      if (plays(pee_.trick())) return fail(e, "the pee plays now");
+      PeeGoal g;
+      g.from = e.a.at == KILO_POSTURE_SIT ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+      g.tempo = e.a.tempo;
+      g.twitches = e.a.count;
+      if (pee_.build(model_, g)) ready(e, pee_.trick(), 0);
+      else fail(e, pee_.why());
+      return;
+    }
+    case Kind::Stretch: {
+      if (plays(stretch_.trick())) return fail(e, "the stretch plays now");
+      PlanState s = stretch_.ask(model_, stretch_goal(e.a));
+      if (s == PlanState::Ready) ready(e, stretch_.trick(), 0);
+      else if (s == PlanState::Failed) fail(e, stretch_.why());
+      else {
+        e.state = PlanState::Planning;
+        making_ = who;
+      }
+      return;
+    }
+  }
+}
+
+void Maker::step(Entry& e) {
+  PlanState s = PlanState::Failed;
+  switch (e.kind) {
+    case Kind::Skill:
+      skills_.keep(player_.trick());  // the last started, playing or ended (its end posture is read after)
+      s = skills_.plan(model_, slice_left());
+      if (s == PlanState::Ready) ready_skill(e);
+      else if (s == PlanState::Failed) fail(e, skills_.why());
+      break;
+    case Kind::Rear:
+      s = rear_.plan(model_, slice_left());
+      if (s == PlanState::Ready) ready(e, rear_.trick(), rear_.load_peak());
+      else if (s == PlanState::Failed) fail(e, rear_.why());
+      break;
+    case Kind::Stretch:
+      s = stretch_.plan(model_, slice_left());
+      if (s == PlanState::Planning) break;
+      // made (or failed, remembered): asking again sets trick(), never while the stretch before it plays
+      if (plays(stretch_.trick())) return;
+      s = stretch_.ask(model_, stretch_goal(e.a));
+      if (s == PlanState::Ready) ready(e, stretch_.trick(), 0);
+      else if (s == PlanState::Failed) fail(e, stretch_.why());
+      break;
+    default:
+      fail(e, "no such move");
+      break;
+  }
+  if (s != PlanState::Planning) making_ = -1;
+}
+
+void Maker::warm_stretch(real tempo) {
+  warm_ = true;
+  warm_goal_ = StretchGoal();
+  warm_goal_.tempo = tempo;
+}
+
+void Maker::poll() {
+  Kind k = making_ >= 0 ? entries_[making_].kind : Kind::None;
+  if (making_ >= 0) step(entries_[making_]);
+  if (k != Kind::Stretch && warm_) stretch_.warm(model_, warm_goal_, slice_left());
+  if (k != Kind::Skill) skills_.screen_all(model_, slice_left());
+}
+
+}  // namespace engine
+}  // namespace kilo

@@ -169,7 +169,8 @@ struct Rig : LinkListener {
   SerialLink link{body.serial, body.clock, log};
   engine::Walker walker{link, body.clock, log};
   tricks::TrickPlayer player{link, body.clock, log};
-  RemoteControl remote{link, walker, player, body.clock, log};
+  engine::Maker maker{player, &log};
+  RemoteControl remote{link, walker, player, maker, body.clock, log};
   FakeRunner runner;
   FakeMeasure measure;
 
@@ -215,6 +216,7 @@ struct Rig : LinkListener {
     link.poll();
     walker.poll();
     player.poll();
+    maker.poll();
     remote.poll();
     body.react();
   }
@@ -813,8 +815,8 @@ void test_rear_up_key() {
     const char* got = r.key_done("A1");
     CHECKF(std::strncmp(got, "rear_up refused: battery 7300 mV (needs 7", 41) == 0 && std::strstr(got, " kg cm)"),
            "%s", got);
-    CHECKF(power::move_min_mv((double)r.remote.rear().load_peak()) == 7400, "the rear-up's %.2f kg cm",
-           (double)r.remote.rear().load_peak());
+    CHECKF(power::move_min_mv((double)r.maker.rear().load_peak()) == 7400, "the rear-up's %.2f kg cm",
+           (double)r.maker.rear().load_peak());
     CHECK(r.remote.battery_refusals() == 1 && r.remote.failures() == 1);
     CHECK(power::move_min_mv(1.01) == 7400 && power::move_min_mv(0.44) == 6600 && power::move_min_mv(0.2) == 6600);
     CHECK(power::move_min_mv(1.25) == 7400 && power::move_min_mv(3.0) == 7400);

@@ -150,8 +150,7 @@
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
 #include "link/serial_link.h"
-#include "engine/rear.h"
-#include "engine/skill.h"
+#include "engine/maker.h"
 #include "engine/walker.h"
 #include "remote/keys.h"
 #include "tricks/player.h"
@@ -266,7 +265,8 @@ class RemoteControl {
  public:
   static constexpr int kQueue = 4;
 
-  RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Clock& clock, Log& log);
+  RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, engine::Maker& maker,
+                Clock& clock, Log& log);
   void set_behaviour(BehaviourHook* hook) { behaviour_ = hook; }
   void set_trick_notes(TrickNotes* notes) { notes_ = notes; }
   void set_measure(MeasureHook* hook) { measure_ = hook; }
@@ -283,8 +283,6 @@ class RemoteControl {
   // The laptop asks for one of the original's tricks by name (host TRICK, kilo trick NAME --host): as a
   // row 2-3 key, risky ones too. False (a log line) when the queue is full or no such trick.
   bool laptop_trick(const char* name);
-  const engine::Skills& skills() const { return skills_; }
-  const engine::Rear& rear() const { return rear_; }  // the rear-up as last made (its loads)
   void poll();
   bool busy() const { return phase_ != Phase::Idle || n_ > 0; }
   // A trick a key (or the laptop) asked for is under way: being made, waited for, or playing. The behaviour
@@ -349,6 +347,7 @@ class RemoteControl {
   SerialLink& link_;
   engine::Walker& walker_;
   tricks::TrickPlayer& player_;
+  engine::Maker& maker_;  // makes the tricks (engine/maker.h): the rear-up and the original's, for the keys and the laptop
   Clock& clock_;
   Log& log_;
   BehaviourHook* behaviour_ = nullptr;
@@ -359,12 +358,7 @@ class RemoteControl {
   int steer_ = 0;
   bool walking_ = false;  // the remote started the walker's walk
   bool frozen_ = false;
-  // A1's rear-up (engine/rear.h), made from the model each time
-  planner::BodyModel model_;
-  engine::Rear rear_;
-  // the original firmware's tricks (engine/skill.h): rows 2 and 3, and the laptop's (laptop_trick)
-  engine::Skills skills_;
-  engine::Use use_ = engine::Use::Key;
+  uint32_t ticket_ = 0;  // the maker's ticket for the trick being made or made (0: none)
   uint8_t at_ = KILO_POSTURE_STAND;  // the posture he was last put in (a trick starts there and comes back)
   Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
 

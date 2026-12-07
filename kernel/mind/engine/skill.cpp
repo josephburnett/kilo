@@ -379,9 +379,11 @@ PlanState Skills::ask(const BodyModel& m, const char* name, Use use, uint8_t at)
   }
   why_ = nullptr;
   use_ = use;
-  if (made_ == i && at == made_at_) {  // made last time: the same again
-    if (use != Use::Laptop && made_screen_.risky) {
-      format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", made_screen_.why);
+  for (int k = 0; k < 2; k++) {
+    if (made_[k].skill != i || made_[k].at != at) continue;
+    cur_ = k;  // made before: the same again
+    if (use != Use::Laptop && made_[k].screen.risky) {
+      format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", made_[k].screen.why);
       return fail(why_buf_);
     }
     return state_ = PlanState::Ready;
@@ -642,14 +644,18 @@ void Skills::finish(const BodyModel& m) {
          "way does; the straight line, as the original",
          kSkills[want_].name, posture_word(home_), mm / 10, mm % 10, keep / 10, keep % 10);
   }
+  // the place it goes: not the one the player plays; else not the one made last (kept for the same again)
+  int w = &made_[cur_].trick == keep_ ? 1 - cur_ : &made_[1 - cur_].trick == keep_ ? cur_ : 1 - cur_;
+  Made& o = made_[w];
+  o.skill = -1;
   for (int i = 0; i < n_; i++) {
-    out_[i] = frames_[i];
-    land_out_[i] = land_[i];
+    o.frames[i] = frames_[i];
+    o.land[i] = land_[i];
     const Rest& r = path_.end(i);
-    track_[i] = (int16_t)clamp((real)round_i(-telemetry_pitch(m, r) * 16), -32000, 32000);
-    track_roll_[i] = (int16_t)clamp((real)round_i(telemetry_roll(m, r) * 16), -32000, 32000);
+    o.track[i] = (int16_t)clamp((real)round_i(-telemetry_pitch(m, r) * 16), -32000, 32000);
+    o.track_roll[i] = (int16_t)clamp((real)round_i(telemetry_roll(m, r) * 16), -32000, 32000);
   }
-  for (int i = 0; i < n_; i++) names_[i] = label_[i];
+  for (int i = 0; i < n_; i++) o.names[i] = label_[i];
   tricks::Trick t = {};
   t.name = kSkills[want_].name;
   t.legacy = kSkills[want_].token;
@@ -661,27 +667,27 @@ void Skills::finish(const BodyModel& m) {
   for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
   t.flags = tricks::kTrickLoadWarn;  // past what a servo holds: played with a warning
   t.end_posture = home_;
-  t.exp_roll = (int8_t)clamp((real)round_i((real)track_roll_[n_ - 1] / 16), -127, 127);
-  t.exp_pitch = (int8_t)clamp((real)round_i((real)-track_[n_ - 1] / 16), -127, 127);
-  t.frames = out_;
+  t.exp_roll = (int8_t)clamp((real)round_i((real)o.track_roll[n_ - 1] / 16), -127, 127);
+  t.exp_pitch = (int8_t)clamp((real)round_i((real)-o.track[n_ - 1] / 16), -127, 127);
+  t.frames = o.frames;
   t.stop_ticks = (uint8_t)kStopTicks;
-  t.track_a16 = track_;
-  t.track_roll_a16 = track_roll_;
-  t.frame_names = names_;
+  t.track_a16 = o.track;
+  t.track_roll_a16 = o.track_roll;
+  t.frame_names = o.names;
   t.watch_from = 0;
   t.watch_until = 0;
-  t.land_to = land_out_;
+  t.land_to = o.land;
   watch(&t, s);
   const char* p = tricks::trick_problem(t);
   if (p != nullptr) {
-    made_ = -1;
     fail(p);
     return;
   }
-  trick_ = t;
-  made_ = want_;
-  made_at_ = want_at_;
-  made_screen_ = s;
+  o.trick = t;
+  o.skill = want_;
+  o.at = want_at_;
+  o.screen = s;
+  cur_ = w;
   screens_[want_] = s;  // the prediction as made is the skill's screen from now on
   if (use_ != Use::Laptop && s.risky) {
     format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", s.why);
