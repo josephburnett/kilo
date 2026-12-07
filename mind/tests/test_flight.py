@@ -316,6 +316,36 @@ def test_a_trick_with_a_roll_prediction_and_two_line_marks():
     assert "roll: predicted measured" in text and "roll error" in text
 
 
+def test_a_stopped_trick_s_landing_is_not_its_keyframes():
+    """A play stopped (the mind's `stop` MARK, 2026-12-06): the TELEMETRY after it is the landing's, not
+    the frames' at their times from the play (the host suite's rear-up: a slow landing ran past the
+    looks' times and they read as reached)."""
+    begin = T0 + 1_000_000
+    play = begin + 200_000
+    stop = play + 12 * TEL_US  # in r0 (from 10 ticks)
+    end_us = play + 35 * TEL_US
+    recs = [run_mark(begin, 8, P.RunKind.TRICK, P.RunEvent.BEGIN),
+            mark(begin, "trick id=8 format=2 trick=scratch tid=9 crc=abcd frames=3 speed=64 mirror=0 "
+                        "battery_mv=7900 mode=IDLE by=remote"),
+            mark(begin + 1, "frames dur=10,10,10"),
+            mark(begin + 2, "frames hold=0,5,0 loop=0,0,0"),
+            mark(begin + 3, "path names=in,r0,back"),
+            mark(begin + 4, "path predicted=0,100,0"),
+            mark(play, "play speed=64"),
+            mark(stop, "stop")]
+    for j in range(80):
+        t = begin - 400_000 + j * TEL_US
+        recs.append(tel(t, j, mode=P.Mode.STREAM if play <= t <= end_us else P.Mode.IDLE))
+    recs += [mark(end_us, "end reason=STOPPED elapsed_ms=700 expected_ticks=35 battery_mv=7900 mode=IDLE why="),
+             run_mark(end_us + 1, 8, P.RunKind.TRICK, P.RunEvent.END)]
+    tr = trickrec.trick_run(flight.parse_blocks(blocks(recs)))
+    assert tr.stop_us == stop
+    kf = {k["name"]: k for k in trickrec.analyze(tr)["keyframes"]}
+    assert kf["in"]["reached"] and kf["r0"]["reached"] and not kf["back"]["reached"]
+    assert all(r["keyframe"] is None for r in trickrec.rows(tr) if r["since_play_s"] is not None
+               and r["since_play_s"] > 12 * TEL_US / 1e6)
+
+
 def test_an_old_recording_without_a_prediction():
     """A run with no prediction of its own (a recording made before every move carried one): the
     keyframes are numbered, nothing is predicted here, and the analysis says where to look

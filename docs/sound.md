@@ -37,7 +37,7 @@ Only the C++ mind that runs on Kilo makes sounds.
 | The distance guard sees something very close (red) and backs him off | `hiss` | once each time it backs off |
 | The distance guard stops him (blue) | nothing | he stops and sits often while you walk him about; a sound every time would soon be too much |
 | A trick plays | nothing | the behaviour's purrs wait. A sound the laptop asks for still plays |
-| A laptop holds the body (`kilo posture --host`) | nothing from the behaviour | the remote is the laptop's then: every key is ignored |
+| A laptop holds the body (`kilo posture --host`) | nothing from the behaviour | the remote is the laptop's then: every key is refused (the refused signal on the eyes) |
 | Light sleep | nothing | the speaker output is switched off (see below) |
 
 ### One sound at a time

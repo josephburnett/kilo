@@ -218,6 +218,12 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       if (run_ != nullptr) run_->flags |= KILO_WALK_FLAGS_STREAMED;
       model_marks(p, at);
     }
+    if (play_marked_ && !stop_marked_ && p.stopped()) {
+      // from here the keys are the stop's (the landing's planned way down, or the way back to the end
+      // posture), no longer the frames at their times from the play
+      stop_marked_ = true;
+      mark_line("stop", now);
+    }
     bool over = r.state == tricks::PlayState::Done || r.state == tricks::PlayState::Failed;
     if (over) watch_mark(r, now);
     if (r.state == tricks::PlayState::Done)
@@ -336,6 +342,7 @@ void Recorder::judge(const tricks::TrickPlayer& p, uint64_t now) {
 void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {
   trick_play_ = p.result().play;
   play_marked_ = false;
+  stop_marked_ = false;
   const tricks::Trick* t = p.trick();
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   trick_ = r->id;

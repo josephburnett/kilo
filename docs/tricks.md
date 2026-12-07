@@ -73,8 +73,11 @@ the random mode's own), pee (its own engine move), getting up after a fall
 
 1. **From a key** (rows 2 and 3): press the key. He goes from the posture he
    is in (standing, or sitting) into the trick, plays it, and comes back to
-   that posture. Press the **same key again** while it plays and he stops
-   and goes back to that posture. B6, A7, a walk key or C7 stop it too.
+   that posture. The **same key again** while it plays changes nothing (one
+   press, one action); **another trick key** brings this one down safely and
+   plays that one; B6, A7, a walk key or C7 stop it and he goes back to that
+   posture. In the random mode (A5) a trick key plays its trick the same way
+   and the random mode goes on after it.
 2. **In the random mode** (A5, then A5 again for a trick): the tricks marked
    "A5 (random)" are drawn with the random mode's own ones.
 3. **From the laptop**, any of them, the risky and the too heavy ones too:
@@ -217,7 +220,7 @@ legs giving). That is what the next measurement should fix.
 Every trick is watched against the model (docs/movement-engine.md, "Every
 move is watched"): off the model past three quarters of the band for 0.2 s,
 it holds (ADAPT) until he settles; past the band, OFF BALANCE, it stops.
-The same key again, B6, C7 or a walk key stop it too.
+B6, C7, a walk key or another trick key stop it too.
 
 How it stops (since 2026-12-05): while one of the original's rows plays, a
 stop goes on from the trick's last row (where the planned way back starts),

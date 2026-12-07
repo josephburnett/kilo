@@ -331,7 +331,7 @@ Kilo to finish moving before the next:
 What the other keys do, for later: `kernel/README.md` "The remote's keys".
 
 If a key does nothing and no `remote` line appears, the key did not reach
-the mind: note which key. If the line says `ignored (a laptop client holds
+the mind: note which key. If the line says `refused (a laptop client holds
 the body)`, a `kilo posture` command is still running: stop it (Ctrl-C)
 and press the key again. Copy the `remote` lines into the results, and
 anything Kilo did that you did not expect.

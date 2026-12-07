@@ -20,7 +20,8 @@ recordings put the band on the ``predicted`` line),
 2026-12-02 two lines, ``frames dur=`` and ``frames hold=... loop=``, as a
 line holds at most 255 characters; older recordings one), ``play`` (the moment keyframe 0 starts: in
 protocol 2 recordings the body's ACK of TRICK_PLAY), ``key`` (each remote key that came
-while it ran, with what the remote did), ``end`` (DONE, STOPPED,
+while it ran, with what the remote did), ``stop`` (since 2026-12-06: the play stopped by a guard or
+a key; the TELEMETRY after it is the landing's, not the keyframes'), ``end`` (DONE, STOPPED,
 PREEMPTED, FELL, FAILED or REFUSED, the time from the play, the battery,
 why); and every TELEMETRY (pitch, roll, their rates, the battery, the
 mode; in protocol 2 recordings the keyframe the body said it played) and every other frame and log line,
@@ -93,6 +94,7 @@ class TrickRun:
     play_us: int | None = None
     end: dict[str, str] = field(default_factory=dict)
     end_us: int | None = None
+    stop_us: int | None = None  # the `stop` MARK: stopped by a guard or a key (the landing's keys from here)
     keys: list[tuple[int, str]] = field(default_factory=list)  # (t_us, text)
     stages: dict[str, str] = field(default_factory=dict)  # the last `stage` MARK
     path: dict[str, str] = field(default_factory=dict)    # the `path` MARKs (names, predicted, band)
@@ -152,6 +154,8 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
             tr.frames_mark.update(m.fields)  # one line, or "dur" and "hold ... loop" on two
         elif m.word == "play" and tr.play_us is None:
             tr.play_us = m.t_us
+        elif m.word == "stop" and tr.stop_us is None:
+            tr.stop_us = m.t_us
         elif m.word == "end":
             tr.end, tr.end_us = m.fields, m.t_us
         elif m.word == "key":
@@ -251,6 +255,8 @@ def rows(tr: TrickRun, source: dict[str, Any] | None = None) -> list[dict[str, A
         pred, ki = predicted_at(kfs, since) if since is not None else (None, None)
         proll = predicted_at(kfs, since, attr="pred_roll_end")[0] if since is not None else None
         if tr.end_us is not None and t > tr.end_us:  # after the end: the end posture, no prediction
+            pred, ki, proll = None, None, None
+        if tr.stop_us is not None and t > tr.stop_us:  # stopped: the landing's keys, not the frames' times
             pred, ki, proll = None, None, None
         nose = -m.pitch / A16
         roll = m.roll / A16

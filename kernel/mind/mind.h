@@ -51,11 +51,12 @@
 // grace before the first).
 //
 // Who drives the body: the laptop's controller (CONTROL take=1) owns it;
-// the remote is ignored and the behaviour runner paused meanwhile. The
-// runner runs from the start with MindConfig.behaviour, and the remote's A5
-// starts it at run time; while it runs, the remote's B6, A7 and C7 stop it
-// (then do their own action) and its other keys are ignored
-// (remote/remote.h).
+// the remote's keys are refused (the refused signal) and the behaviour
+// runner paused meanwhile. The runner runs from the start with
+// MindConfig.behaviour, and the remote's A5 starts it at run time; while it
+// runs a trick key plays its trick (the runner paused meanwhile) and every
+// other key but A5 stops it and does its own action (remote/remote.h;
+// docs/architecture.md, "Who may ask for what").
 #ifndef KILO_MIND_MIND_H
 #define KILO_MIND_MIND_H
 #include <stdint.h>
@@ -273,9 +274,7 @@ class Mind final : public LinkListener,
     bool active() override { return m_.behaviour_active(); }
     bool start(const char** what) override;
     void stop() override;
-    bool yields(const remote::Key& key) override;
     bool trick(const char** what) override;
-    bool small_move() override { return m_.alive_.move_playing(); }
 
    private:
     Mind& m_;
@@ -295,6 +294,11 @@ class Mind final : public LinkListener,
       intent::State s = m_.estimator_.state();
       return s == intent::State::Standing ? (uint8_t)KILO_POSTURE_STAND : s == intent::State::Sitting ? (uint8_t)KILO_POSTURE_SIT
              : s == intent::State::Resting ? (uint8_t)KILO_POSTURE_REST : (uint8_t)0;
+    }
+    const char* down() override {
+      intent::State s = m_.estimator_.state();
+      return s == intent::State::OnBack ? "he is on his back" : s == intent::State::OnLeftSide ? "he lies on his left side"
+             : s == intent::State::OnRightSide ? "he lies on his right side" : nullptr;
     }
 
    private:
@@ -338,11 +342,11 @@ class Mind final : public LinkListener,
     uint32_t slots() const override { return 0; }
   };
 
-  // The tree is paused while a laptop client holds the body, and while an asked trick has him up from a nap
-  // (alive_wake).
+  // The tree is paused while a laptop client holds the body, while an asked trick has him up from a nap
+  // (alive_wake), and while a trick a key asked for is under way (the random mode goes on after it).
   static bool paused(void* arg) {
     const Mind* m = static_cast<Mind*>(arg);
-    return m->host_controls() || m->trick_wake_;
+    return m->host_controls() || m->trick_wake_ || m->remote_.trick_under_way();
   }
   static double seconds(void* arg) { return (double)static_cast<Mind*>(arg)->clock_.now_us() / 1e6; }
   bool liveness(uint64_t now);
@@ -397,7 +401,6 @@ class Mind final : public LinkListener,
   guard::DistanceGuard guard_;
   behaviour::Alive alive_;
   bool sitting_variant_ = false;  // the runner's sitting variant (the guard's)
-  bool runner_by_guard_ = false;  // the guard started the runner: the remote's walking keys stop it
   sound::SoundPlayer sound_;
   sound::Chatter chatter_;        // the behaviour's own sounds (A5)
   bool was_asleep_ = false;       // light sleep, the last pass

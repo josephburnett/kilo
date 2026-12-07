@@ -1,6 +1,7 @@
-// The Mind's composition on a scripted body: the remote acting on IR_KEY
-// (rows 1-3 ignored), A5 starting the behaviour runner and B6 / A7 / C7
-// stopping it, the other keys ignored while it runs; the behaviour layer
+// The Mind's composition on a scripted body: the remote acting on IR_KEY,
+// A5 starting the behaviour runner and B6 / A7 / C7 stopping it, a trick key
+// played while it runs (the runner paused meanwhile); every key in every mode
+// acting or refused with the signal, never silent (test_every_key_in_every_mode); the behaviour layer
 // latching its posture through the link; percepts fed by every TELEMETRY;
 // liveness stamped per pass, and held back when the runner stops ticking.
 #include <cstdio>
@@ -33,13 +34,13 @@ void test_remote_through_the_mind() {
   r.run_ms(40);
   CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote A7 (0xA2, sleep) repeat: ignored") && r.log.has("remote ? (0x45): ignored"));
-  CHECK(r.log.has("remote C1 (0x52, none): ignored (no action on this key)"));
+  CHECK(r.log.has("remote C1 (0x52, none): no action on this key"));
   // A1 with the rear-up key off (the default, MindConfig::rear_up_key): like C1; B1 standing: refused, saying
   // why (the get-up is from a side or his back)
   r.body.event(KILO_EVENT_IR_KEY, 0x42);
   r.body.event(KILO_EVENT_IR_KEY, 0x4A);
   r.run_ms(40);
-  CHECK(r.log.has("remote A1 (0x42, none): ignored (no action on this key)") && r.body.count(KILO_MSG_POSE) == 0);
+  CHECK(r.log.has("remote A1 (0x42, none): no action on this key") && r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote B1 (0x4A, right himself): righting refused: he is ") &&
         r.log.has(": the get-up is only from a side or his back"));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: rest (the engine's move there, then latched)
@@ -83,14 +84,13 @@ void test_behaviour_through_the_mind() {
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);  // 10 Hz
   CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) && r.log.has("behaviour: idle (free)"));  // (once the estimate settles)
   CHECK(r.log.has("behaviour: posture sit"));
-  r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: trot, ignored while the runner runs
-  r.run_ms(40);
-  CHECK(r.log.has("remote A4 (0x68, trot): ignored (behaviour runner active)") && !r.mind.walker().active());
-  {  // counted as ignored, not as acted on (boot 22's session said ignored=0 after two ignored keys)
-    char line[256];
-    r.mind.metric_line(1, line, sizeof line);
-    CHECKF(std::strstr(line, "ignored=1") != nullptr, "%s", line);
-  }
+  r.body.event(KILO_EVENT_IR_KEY, 0x18);  // B3: table, played; the random mode goes on after it
+  for (int i = 0; i < 1500 && !r.log.has("remote B3 (0x18, table): trick table started"); i++) r.pass();
+  CHECK(r.log.has("remote B3 (0x18, table): trick table started") && r.mind.behaviour_active());
+  CHECK(r.log.has("behaviour: paused"));  // the tree holds off while the key's trick is under way
+  for (int i = 0; i < 4000 && r.mind.remote().trick_under_way(); i++) r.pass();
+  r.run_ms(300);
+  CHECK(!r.mind.remote().trick_under_way() && r.mind.behaviour_active() && r.log.has("behaviour: resumed"));
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5 again: one of the random mode's tricks
   r.run_ms(40);
   CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: "));
@@ -150,9 +150,11 @@ void test_behaviour_from_the_remote() {
   CHECK(r.body.count(KILO_MSG_POSE) >= 1 && !r.mind.player().busy() &&
         r.mind.player().result().state == tricks::PlayState::Done && r.mind.player().result().reason == tricks::kStopped);
   CHECK(r.log.has("remote C7 (0xE2, freeze): frozen (behaviour runner stopped"));
-  r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5 while frozen: ignored
+  r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5 while frozen: refused
   r.run_ms(100);
-  CHECK(!r.mind.behaviour_active() && r.log.has("remote A5 (0xE0, behaviour): ignored (frozen: B6 or A7 to go on)"));
+  CHECK(!r.mind.behaviour_active() &&
+        r.log.has("remote A5 (0xE0, behaviour): refused: frozen (C7): only B6 or A7 act now") &&
+        r.log.has("signal refused why=key refused"));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7
   r.run_ms(100);
   CHECK(!r.mind.remote().frozen() && r.until_posture(KILO_POSTURE_REST));
@@ -223,6 +225,151 @@ void test_pass_watch() {
         std::strcmp(w.worst(), "the card saver") == 0);
 }
 
+// Every key in every mode (2026-12-06, the owner after boot 27: "while he was in random mode he just
+// wouldn't do any tricks! No feedback or anything! ... When I push a button that's what I want to
+// happen"): a press either does what the key says or is refused with the refused signal, never neither.
+// Table-driven: a new key (remote::kKeyTable) or a new mode (kModes) is in it at once.
+struct KeyRig : Rig {
+  explicit KeyRig(const MindConfig& cfg) : Rig(cfg) {}
+  bool until(bool (*cond)(KeyRig&), uint32_t ms) {
+    for (uint32_t t = 0; t < ms && !cond(*this); t += 4) pass();
+    return cond(*this);
+  }
+  void press(uint8_t cmd) { body.event(KILO_EVENT_IR_KEY, cmd); }
+};
+
+struct Mode {
+  const char* name;
+  bool (*enter)(KeyRig& r);  // false: the mode could not be reached (a failed check)
+};
+
+bool stand_up(KeyRig& r) {
+  r.press(0x02);  // B6
+  return r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 8000);
+}
+
+const Mode kModes[] = {
+    {"standing idle", [](KeyRig& r) { return stand_up(r); }},
+    {"standing, an idle move playing",
+     [](KeyRig& r) { return stand_up(r) && r.until([](KeyRig& k) { return k.mind.alive().move_playing(); }, 30000); }},
+    {"sitting",
+     [](KeyRig& r) {
+       r.mind.posture("sit", -1, "test");
+       return r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_SIT && !k.mind.intent().active(); }, 8000);
+     }},
+    {"lying",
+     [](KeyRig& r) {
+       r.press(0xA2);  // A7
+       return r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_REST && !k.mind.intent().active(); }, 8000);
+     }},
+    {"random mode, sitting",
+     [](KeyRig& r) {
+       r.press(0xE0);  // A5
+       return r.until([](KeyRig& k) { return k.mind.alive().sitting() && !k.mind.intent().active(); }, 10000);
+     }},
+    {"random mode, its trick playing",
+     [](KeyRig& r) {
+       r.press(0xE0);  // A5, then A5 again: one of its tricks
+       if (!r.until([](KeyRig& k) { return k.mind.alive().sitting() && !k.mind.intent().active(); }, 10000)) return false;
+       r.press(0xE0);
+       return r.until([](KeyRig& k) { return k.mind.alive().trick_playing() && k.mind.player().playing(); }, 10000);
+     }},
+    {"a trick playing",
+     [](KeyRig& r) {
+       r.press(0x18);  // B3: table
+       return r.until([](KeyRig& k) { return k.mind.player().playing() && k.mind.remote().trick_under_way(); }, 10000);
+     }},
+    {"walking",
+     [](KeyRig& r) {
+       r.press(0xB0);  // C4
+       return r.until([](KeyRig& k) { return k.mind.walker().active() && !k.mind.remote().busy(); }, 6000);
+     }},
+    {"frozen",
+     [](KeyRig& r) {
+       if (!stand_up(r)) return false;
+       r.press(0xE2);  // C7
+       return r.until([](KeyRig& k) { return k.mind.remote().frozen(); }, 1000);
+     }},
+    {"self-measurement",
+     [](KeyRig& r) {
+       r.press(0x90);  // C5, C5: the calibration posture, then the self-measurement
+       r.run_ms(1500);
+       r.press(0x90);
+       return r.until([](KeyRig& k) { return k.mind.measure().active(); }, 12000);
+     }},
+    {"on his back",
+     [](KeyRig& r) {
+       r.body.follow_model = false;
+       r.body.posture_model = false;
+       r.body.roll = 170 * 16;
+       return r.until([](KeyRig& k) { return k.mind.estimator().state() == intent::State::OnBack; }, 3000);
+     }},
+    {"the battery too low for the move",
+     [](KeyRig& r) {
+       if (!stand_up(r)) return false;
+       r.body.batt_mv = 6300;  // under what every trick needs (power/battery.h move_min_mv: 6600 at the least)
+       r.run_ms(25000);        // the battery at rest follows (power/battery.h RestedBattery)
+       return true;
+     }},
+};
+
+void test_every_key_in_every_mode() {
+  int cells = 0, acted = 0, refused = 0;
+  for (const Mode& m : kModes) {
+    for (int k = 0; k < remote::kKeys; k++) {
+      const remote::Key& key = remote::kKeyTable[k];
+      MindConfig cfg = MindRig::remote_cfg();
+      cfg.rear_up_key = 1;
+      cfg.seed = 7;
+      KeyRig r(cfg);
+      bool in_mode = m.enter(r);
+      CHECKF(in_mode, "%s: the mode not reached", m.name);
+      if (!in_mode) continue;
+      size_t from = r.log.lines.size();
+      char head[24];
+      std::snprintf(head, sizeof head, "remote %s (", key.grid);
+      r.press(key.command);
+      // its outcome: the remote's line (a trick is made a slice a pass, a walk's stop waited for ...)
+      long at = -1;
+      for (int i = 0; i < 12000 / 4; i++) {
+        r.pass();
+        if (at < 0)
+          for (size_t j = from; j < r.log.lines.size(); j++)
+            if (r.log.lines[j].find(head) != std::string::npos && r.log.lines[j].find(" repeat") == std::string::npos &&
+                r.log.lines[j].find("standing, then the self-measurement") == std::string::npos)
+              at = (long)j;
+        if (at >= 0 && !r.mind.remote().busy()) break;
+      }
+      r.run_ms(100);  // the signal: once a pass after the outcome
+      cells++;
+      const std::string outcome = at >= 0 ? r.log.lines[(size_t)at] : std::string();
+      const std::string* line = at >= 0 ? &outcome : nullptr;
+      CHECKF(line != nullptr, "%s, %s: no outcome logged", m.name, key.grid);
+      if (line == nullptr) continue;
+      bool signalled = false;
+      for (size_t j = from; j < r.log.lines.size(); j++)
+        if (r.log.lines[j].find("signal refused") != std::string::npos) signalled = true;
+      const bool no_action = key.kind == remote::Kind::Ignore;
+      const bool worded = line->find("refused") != std::string::npos || line->find("failed") != std::string::npos;
+      const bool refusal = worded || signalled;
+      CHECKF(line->find("ignored") == std::string::npos, "%s, %s: silent: %s", m.name, key.grid, line->c_str());
+      if (no_action) {
+        CHECKF(line->find("no action on this key") != std::string::npos, "%s, %s: %s", m.name, key.grid, line->c_str());
+      } else if (refusal) {
+        refused++;
+        CHECKF(signalled, "%s, %s: refused without the refused signal: %s", m.name, key.grid, line->c_str());
+      } else {
+        acted++;
+        if (key.kind == remote::Kind::Trick)
+          CHECKF(line->find("started") != std::string::npos || line->find("playing already") != std::string::npos,
+                 "%s, %s: a trick key that neither played nor was refused: %s", m.name, key.grid, line->c_str());
+      }
+    }
+  }
+  std::printf("keys: %d presses (%zu modes x %d keys): %d acted, %d refused with the signal, none silent\n", cells,
+              sizeof kModes / sizeof kModes[0], remote::kKeys, acted, refused);
+}
+
 }  // namespace
 
 int main() {
@@ -231,6 +378,7 @@ int main() {
   test_behaviour_from_the_remote();
   test_percepts_and_snapshot();
   test_pass_watch();
+  test_every_key_in_every_mode();
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
   return report("mind");
 }

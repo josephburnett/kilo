@@ -306,7 +306,8 @@ void test_every_trick_plays_to_its_end() {
   }
 }
 
-// The keys of rows 2 and 3: each plays its trick; the same key again stops it, back to his posture.
+// The keys of rows 2 and 3: each plays its trick; the same key again changes nothing (one press, one action,
+// 2026-12-06); B6 stops it, back to his posture.
 void test_the_keys() {
   struct {
     uint8_t cmd;
@@ -319,7 +320,10 @@ void test_the_keys() {
     for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
     CHECKF(r.mind.player().playing() && std::strcmp(r.mind.player().trick()->name, k.name) == 0, "%s", k.name);
     r.run_ms(300);
-    r.key(k.cmd, 40);  // again: stop
+    r.key(k.cmd, 40);  // again: it goes on
+    r.run_ms(100);
+    CHECKF(r.mind.player().playing() && r.log.has("is playing already"), "%s", k.name);
+    r.key(0x02, 40);  // B6: stop
     CHECKF(play_out(r, 10000), "%s", k.name);
     const tricks::PlayResult& p = r.mind.player().result();
     CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped &&
@@ -452,7 +456,7 @@ void test_hi_keeps_its_margin() {
   r.key(0x30, 40);   // A3
   for (int i = 0; i < 4000 && !r.log.has("trick hi: playing"); i++) r.pass();
   for (int i = 0; i < 2000 && !r.log.has(" s r3:") && !r.log.has(" s r4:"); i++) r.pass();
-  r.key(0x30, 40);  // again: stop
+  r.key(0x02, 40);  // B6: stop
   CHECK(play_out(r, 20000));
   const tricks::PlayResult& p = r.mind.player().result();
   CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped && r.log.has("trick hi: landing: from r") &&

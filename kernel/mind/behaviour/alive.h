@@ -7,8 +7,8 @@
 // Two modes (poll()):
 // - Random: the behaviour runner runs (the remote's A5). The layer runs next
 //   to the runner, outside its tree (whose choices match the Python runner's
-//   tick for tick); the tree keeps the head (its looks), the layer the legs
-//   and the tail. Sitting and standing moves, and now and then one of the
+//   tick for tick); the tree holds the head between moves (its looks, SET_HEAD), the layer the legs
+//   and the tail, and the head while a standing move plays. Sitting and standing moves, and now and then one of the
 //   tricks (below).
 // - Standing: the runner is off and he has stood idle a while (the Mind:
 //   nothing asked of him for kIdleStandS, standing, no laptop holding the
@@ -25,11 +25,19 @@
 // the guard's back-off still had him standing (SIT latched, the walk back not
 // yet streaming) and was 28 degrees off the model.
 //
-// Standing (STAND latched): each move is up to three keyframes off STAND and
-// back to it (plan_stand): a weight shift to a side, a lean forward or back,
-// a crouch and rise, a shoulder dip, a sway, a small stretch, a tail swish,
-// and (Standing mode, where no tree has the head) a look: the head turned and
-// tilted, held, back. The legs of every frame come from the body's pose over
+// Standing (STAND latched): each move is up to five keyframes off STAND and
+// back to it (plan_stand). Since boot 27 (the owner, 2026-12-06: "his posture
+// shifts, but his head and tail remain still! I would rather have his head
+// and tail shift. Body just a little"; the recording: of the first three idle
+// moves two were body shifts whose frames left the head to the posture and
+// the tail at STAND's, so nothing but the body moved) mostly the head (a look
+// turned and tilted and held, a quick glance, a slow scan side to side, the
+// head cocked up or down) and the tail (a swish, a slow wave, two quick
+// twitches, laid to one side and held), often both, at once or one after the
+// other; the body's moves (a weight shift, a lean, a crouch, a shoulder dip, a
+// sway, a stretch) about one in six, half as large as before, and each with a
+// look. Every frame carries the head and the tail (in both modes: the head
+// starts and ends where a SET_HEAD hold has it). The legs of every frame come from the body's pose over
 // the feet where STAND has them (stand_legs: the body shifted fore or aft,
 // pitched, rolled, lowered, every foot on the flat floor), so no foot leaves
 // the floor or slides and his place and heading do not change (the feet stay
@@ -92,6 +100,7 @@
 #include "behaviour/random.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
+#include "engine/predict.h"
 #include "engine/skill.h"
 #include "engine/stretch.h"
 #include "link/serial_link.h"
@@ -106,8 +115,9 @@ namespace behaviour {
 constexpr double kTrickWaitS = 10;     // a trick asked for (A5) waits this long for sitting or standing
 constexpr double kAskedSettleS = 0.6;  // ...and starts no sooner than this after the layer took the pose
 constexpr double kStandMarginMm = 20;  // standing moves: the centre of mass at least this far inside the feet
-constexpr double kLookPanDeg = 35;     // standing looks: this far to each side ...
-constexpr double kLookTiltLoDeg = -18, kLookTiltHiDeg = 10;  // ...this far down and up (STAND's head: level)
+constexpr double kLookPanDeg = 45;     // standing looks: this far to each side ...
+constexpr double kLookTiltLoDeg = -18, kLookTiltHiDeg = 20;  // ...this far down and up (STAND's head: level)
+constexpr double kTailSideDeg = 40;    // standing tail moves: this far to each side
 constexpr double kIdleStandS = 4;      // the Standing mode: he has stood idle this long first (the Mind's)
 
 // The body's pose over STAND's feet: degrees (pitch nose down +, roll right side up +, as TELEMETRY) and mm
@@ -120,7 +130,13 @@ struct BodyPose {
 // a foot is out of reach. p all 0 gives STAND's own angles.
 bool stand_legs(const planner::BodyModel& m, const BodyPose& p, double ang[KILO_JOINT_COUNT]);
 
-enum class AliveMove : uint8_t { Shift, Lean, Height, Dip, Sway, Look, Stretch, Hips, Tail, Paw, Shrug, Flinch, kCount };
+enum class AliveMove : uint8_t {
+  Shift, Lean, Height, Dip, Sway, Look, Stretch, Hips, Tail, Paw, Shrug, Flinch,
+  Glance, Scan, Cock, Wave, Twitch, TailSide, kCount
+};
+// The standing moves' kinds (plan_stand): the head's, the tail's, the body's (rare and small).
+bool head_move(AliveMove m);
+bool tail_move(AliveMove m);
 const char* alive_move_name(AliveMove m);
 
 // A sitting move (alive.cpp kSitMoves): per keyframe, each joint's change from SIT in percent of
@@ -139,18 +155,19 @@ const SitMoveDef* sit_move_def(AliveMove m);
 
 class Alive {
  public:
-  static constexpr int kMaxSteps = 4;  // keyframes in one move, the one back included
+  static constexpr int kMaxSteps = 6;  // keyframes in one move, the one back included
   enum class Mode : uint8_t { Off, Random, Standing };
 
   Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
 
   // Every pass. mode: Random (the runner on, no laptop client holding the body), Standing (the Mind's idle
-  // standing), Off; moving: a posture move (an intent) or a walk has the body, the layer waits; calm: the
-  // tree's choice is idle or explore, or the mind got him up for an asked trick (Random only); head_pan: the
-  // pan the tree holds the head at (0 when not held); where: the posture the state estimate has him settled
-  // in (KILO_POSTURE_STAND, _SIT, else 0). now in seconds.
-  void poll(double now, Mode mode, bool moving, bool calm, double head_pan, uint8_t where);
+  // standing), Off; moving: a posture move (an intent), a walk or a key's action has the body, the layer
+  // waits; calm: the tree's choice is idle or explore, or the mind got him up for an asked trick (Random
+  // only); head_pan, head_tilt: where a SET_HEAD hold has the head (0 when not held: a standing move starts
+  // and ends there); where: the posture the state estimate has him settled in (KILO_POSTURE_STAND, _SIT,
+  // else 0). now in seconds.
+  void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t where);
   // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the
@@ -184,27 +201,33 @@ class Alive {
   const tricks::Trick& sit_trick() const { return trick_; }
   const tricks::Trick& stand_trick() const { return stand_; }
   void metrics_line(char* out, uint32_t n) const;
-  // For the tests: plan one move as poll() would, nothing sent (standing: look as in the Standing mode, the
-  // head's looks among the moves; the pose drawn into *pose when not null).
-  const tricks::Trick& plan_stand_move(AliveMove m, bool look, BodyPose* pose = nullptr) {
-    plan_stand(m, look);
+  // For the tests: plan one move as poll() would, nothing sent (the pose drawn into *pose when not null);
+  // scale: the body's share (and a sitting move's amplitude) as poll() scales it down after the model said
+  // the drawn one tips him (1: as drawn).
+  const tricks::Trick& plan_stand_move(AliveMove m, BodyPose* pose = nullptr, double scale = 1.0) {
+    plan_stand(m, scale);
     if (pose != nullptr) *pose = stand_pose_;
     return stand_;
   }
-  const tricks::Trick& plan_sit_move(AliveMove m) {
-    plan_sit(m);
+  const tricks::Trick& plan_sit_move(AliveMove m, double scale = 1.0) {
+    plan_sit(m, scale);
     return trick_;
   }
+  // The moves the model said tip him, drawn again smaller before any was played (never a refusal).
+  uint32_t redraws() const { return redraws_; }
 
  private:
   enum class Variant : uint8_t { None, Stand, Sit };
   Variant wanted() const;
   void enter(Variant v, double now);
   void leave();
-  AliveMove pick(bool standing, bool look);
-  void plan_stand(AliveMove m, bool look);
+  AliveMove pick(bool standing);
+  void plan_stand(AliveMove m, double scale);
   bool stand_fits(const BodyPose& p) const;
-  void plan_sit(AliveMove m);
+  void plan_sit(AliveMove m, double scale);
+  // the drawn move checked on the one predictor first (as the player will): drawn smaller while it tips
+  void draw(AliveMove m, bool standing, double now);
+  void check_drawn(double now);
   void build_sit(const SitMoveDef& d, double a, bool mirror, bool head);
   void sit_look(double now);
   bool play_move(const tricks::Trick& t, AliveMove m, double now, bool standing);
@@ -233,6 +256,13 @@ class Alive {
   tricks::Trick stand_ = {};
   BodyPose stand_pose_ = {0, 0, 0, 0};  // the last standing move's largest pose
   uint32_t play_ = 0;
+  engine::Predictor pred_;          // the small move drawn, predicted before it is played
+  bool drawn_ = false;              // ... one is being predicted
+  bool drawn_standing_ = false;
+  AliveMove drawn_move_ = AliveMove::kCount;
+  double drawn_scale_ = 1.0;
+  uint32_t redraws_ = 0;
+  double head_pan_ = 0, head_tilt_ = 0;  // where a SET_HEAD hold has the head (the standing moves start there)
   uint32_t moves_ = 0, counts_[(int)AliveMove::kCount] = {}, sit_failures_ = 0, looks_ = 0;
   double look_at_ = 0;
   bool looked_ = false;  // the sitting looks moved the head

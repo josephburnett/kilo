@@ -186,7 +186,8 @@ the routine is asked to start every moment from 1.5 s on. It will not start
 at rest; he is on USB power; he is still tilted more than 10 degrees, or
 moving more than 3 degrees within a second, 6 s after the second C5
 (settling, in a hand, on a slope). A key pressed while he settles cancels
-it. While the behaviour runner (A5) runs, C5 is ignored: B6 first. A
+it. While the behaviour runner (A5) runs, C5 ends it first (as every key
+but A5 and the trick keys does). A
 refusal shows as three quick purple flashes of his eyes (for the battery,
 three quick orange flashes); the
 remote's log line says why (`kilo log --host ...`): `remote C5 (0x90,

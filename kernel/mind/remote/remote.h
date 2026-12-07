@@ -72,22 +72,32 @@
 //   asks the routine to start every pass until it does or kMeasureWaitUs
 //   have passed (the last refusal fails the key: battery, not level and
 //   still). Any key meanwhile cancels it (he stands). While it runs every
-//   key stops it first (into STAND): C5 only that, B6, A7 and C7 then do
-//   their own action, the others nothing more.
+//   key stops it first (into STAND, Phase::StopMeasure waits for its end):
+//   C5 only that, every other key then does its own action.
+//
+// A key always does what it says, through this one path, whatever mode he is
+// in (the owner, 2026-12-06: "When I push a button that's what I want to
+// happen"). When it cannot (frozen, the battery, he lies on a side or his
+// back, the model says the move tips him, the distance guard), the outcome is
+// a refusal: done(..., failed), which the Mind shows as the refused signal
+// (docs/signals.md), and the log line says why. Never silence. Only C1 (no
+// action on it) is a log line alone (Mind::ir_key).
+//
 // - C7 freeze: at once, ahead of any key waiting (the action under way is
 //   cancelled, keys queued behind it dropped, each logged): the quick stop
 //   of the walk (as B6; it ends in STANCE, powered), stop a playing trick,
 //   stop the behaviour runner; not walking, Kilo keeps the posture he is in.
-//   Then every key but B6 and A7 is ignored ("frozen") until one of them is
-//   pressed.
+//   Then every key but B6 and A7 is refused ("frozen", the refused signal)
+//   until one of them is pressed; C7 again holds on.
 // - A5: start the behaviour runner (after stopping a walk and a trick as a
 //   posture key does). While it runs (however it was started: the distance
-//   guard starts it too), B6, A7 and C7 stop it first and then do their own
-//   action, A5 again asks the hook for one of the random mode's tricks
-//   (trick(): behaviour/alive.h request_trick, at once or after what plays;
-//   refused while one already waits), every other key is ignored (but those
-//   the hook yields() to: the distance guard's sitting runner gives way to
-//   the walking keys; docs/distance-guard.md).
+//   guard starts it too), A5 again asks the hook for one of the random mode's
+//   tricks (trick(): behaviour/alive.h request_trick, at once or after what
+//   plays; refused while one already waits); a trick key (rows 2, 3, A1) plays
+//   its trick and the random mode goes on after it (the tree and the alive
+//   layer hold off while it is under way: trick_under_way()); every other key
+//   stops the runner first and then does its own action (B6 stands, a walk
+//   key walks, C5 the calibration posture, B1 the get-up).
 // - A1 rear up (Kind::Trick, docs/rear-up-trick.md; A2 until 2026-11-22, B2
 //   until 2026-11-17), only with the rear-up key switched on (keys.h
 //   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
@@ -95,10 +105,10 @@
 //   rear-up from the model (engine/rear.h, a slice a loop pass:
 //   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
 //   up onto the hind feet and the tail, a hold at the top, and down to SIT.
-//   The key is done once its play starts. A1 again, any key that moves him
-//   (B6, A7, a walk) and C7 stop it: on the tripod he comes down the way he
-//   went up (the trick's landing, tricks/model.h land_to), before that the
-//   straight line to SIT. The trick's own watch (the predicted path, the
+//   The key is done once its play starts. Any key that moves him (B6, A7,
+//   a walk, another trick key) and C7 stop it: on the tripod he comes down
+//   the way he went up (the trick's landing, tricks/model.h land_to), before
+//   that the straight line to SIT. The trick's own watch (the predicted path, the
 //   roll, the nose's rate) stops it the same way. Refused, once made, below
 //   its battery at rest (power/battery.h move_min_mv of the servo load the
 //   model predicts for it: about 7400 mV; the highest reading of the last
@@ -118,18 +128,27 @@
 //   or SIT, taken by the engine's posture move) through the original's poses
 //   and back. Refused (a log line, a REFUSED run) when the model predicts it
 //   puts him on his side or back, his nose, or over (only the laptop plays
-//   those: laptop_trick()), and as A1 on the battery. The same key again (or
-//   any trick key, B6, A7, a walk, C7) stops it: back to its posture over the
-//   trick's stop_ticks.
+//   those: laptop_trick()), and as A1 on the battery; refused too while he
+//   lies on a side or his back (PostureHook::down()).
+// - A trick key while a trick is under way (2026-12-06; boots 26 and 27: one
+//   C2 press queued while come_here was being made, 1.4 s, then stopped it
+//   the moment it started, so one press read as two): the same trick's key
+//   again changes nothing ("playing already"; a press queued behind it the
+//   same); another trick's key replaces it: the playing one comes down by
+//   its safe landing (as a stop), then the new one is made and played. B6,
+//   A7, a walk key and C7 stop a trick (B6 and C7 are the stop keys).
+// - A trick or a walk key while he lies on a side or his back: refused (the
+//   refused signal); B6 and B1 get him up.
 // - B1 Kind::Righting, docs/righting.md: the get-up by hand (RightingHook:
 //   the Mind's intent "be standing" from a side or his back by the engine's
 //   get-up, which the Mind also starts by itself once he lies still); its
 //   refusal (not lying there) fails the key.
-// - C1 (and A1 unless switched on) does nothing (Mind::ir_key logs it as ignored). Row 1 holds the
+// - C1 (and A1 unless switched on) has no action (Mind::ir_key logs it). Row 1 holds the
 //   owner's experiments, one a key (A1 the rear-up; B1 the get-up by hand; C1 free).
 // Every key leaves one log line, "remote <grid> (0x.., <label>): <outcome>".
-// Which keys never reach perform() (repeats, other remotes' keys, C1,
-// a laptop client holding the body) is the caller's call (Mind::ir_key).
+// Which keys never reach perform() (repeats, other remotes' keys, C1, a laptop client holding the
+// body, a forward key the distance guard refuses: the last two with the refused signal) is the
+// caller's call (Mind::ir_key).
 #ifndef KILO_MIND_REMOTE_REMOTE_H
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
@@ -177,18 +196,11 @@ class BehaviourHook {
   }
   // Stop it now, leaving nothing it started running (its trick cancelled).
   virtual void stop() {}
-  // A key that stops it and then acts, like B6 / A7 (the distance guard's
-  // runner gives way to the walking keys: docs/distance-guard.md).
-  virtual bool yields(const Key& /*key*/) { return false; }
   // A5 while it runs: one of its tricks; *what: the key's log line. False: refused.
   virtual bool trick(const char** what) {
     *what = "no tricks";
     return false;
   }
-  // The trick playing is one of the alive layer's small moves (behaviour/alive.h: standing idle, or the
-  // random mode's): stopped like any for a key's action, but no trick of the owner's (a trick key then plays
-  // its trick, it does not "stop the trick").
-  virtual bool small_move() { return false; }
 
  protected:
   ~BehaviourHook() = default;
@@ -205,6 +217,9 @@ class PostureHook {
   // not known): where a trick starts from, over the last posture key (boot 26: after the rear-up, which
   // ends sitting, hi was made from standing).
   virtual uint8_t where() { return 0; }
+  // Why he cannot take a move off his feet now (he lies on a side or his back: "he is on his back"), or
+  // null. A trick or a walk asked then is refused (the posture keys and B1 get him up instead).
+  virtual const char* down() { return nullptr; }
 
  protected:
   ~PostureHook() = default;
@@ -275,6 +290,9 @@ class RemoteControl {
   const engine::Rear& rear() const { return rear_; }  // the rear-up as last made (its loads)
   void poll();
   bool busy() const { return phase_ != Phase::Idle || n_ > 0; }
+  // A trick a key (or the laptop) asked for is under way: being made, waited for, or playing. The behaviour
+  // runner's tree and the alive layer hold off meanwhile (Mind::paused): the random mode goes on after it.
+  bool trick_under_way() const;
   // The second C5's stand: waiting for him to be still before the self-measurement starts (the eyes: busy).
   bool measure_pending() const { return phase_ == Phase::MeasureStand; }
 
@@ -300,7 +318,7 @@ class RemoteControl {
   double speed_mm_s() const;
 
  private:
-  enum class Phase : uint8_t { Idle, StopWalk, StopTrick, Settle, MeasureStand, PlanRear, PlanSkill };
+  enum class Phase : uint8_t { Idle, StopMeasure, StopWalk, StopTrick, Settle, MeasureStand, PlanRear, PlanSkill };
   void stop_trick();  // the end posture over the trick's stop_ticks; settle_us_ for Phase::Settle
   void start_trick();
   int mode() const;
@@ -309,6 +327,8 @@ class RemoteControl {
   void reset_motion();
   engine::Direction dir() const;
   void begin(const Key& key, uint16_t arg);
+  void dispatch(uint64_t now);  // the key's own action, once a lock it met (the self-measurement) is undone
+  void played(uint32_t play);   // a trick of a key's started: what trick_under_way() follows
   void freeze(const Key& key, uint16_t arg);
   void step();
   void act();
@@ -365,7 +385,7 @@ class RemoteControl {
   uint64_t settle_us_ = 0;  // the stopped trick's crossfade, waited for before act()
   const char* note_ = "";  // "behaviour runner stopped, ", "unfrozen, ": put before the outcome
   char text_[48] = {};
-  char last_[112] = {};
+  char last_[160] = {};
   bool last_failed_ = false;
   uint32_t actions_ = 0, failures_ = 0, battery_refusals_ = 0;
   TrickNotes* notes_ = nullptr;
@@ -375,6 +395,8 @@ class RemoteControl {
   bool measure_next_ = false;  // this C5 is the second: stand, then the self-measurement
   uint64_t measure_from_ = 0;  // Phase::MeasureStand: when STAND went out
   PostureHook* posture_hook_ = nullptr;
+  uint32_t play_ = 0;             // the player's play of the last trick a key started
+  const char* play_name_ = "";    // ... and its key's trick ("hi", "rear_up")
 };
 
 }  // namespace remote

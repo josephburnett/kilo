@@ -31,10 +31,18 @@ constexpr uint32_t kRearCarry = kMayCarry | kHindHips;  // what may touch anywhe
 constexpr int kCrouchSh0 = -80, kCrouchSh1 = -30, kCrouchKn0 = -60, kCrouchKn1 = 60;
 constexpr int kTallSh0 = -80, kTallSh1 = -30, kTallKn0 = -75, kTallKn1 = 0;
 constexpr int kTopSh0 = -80, kTopSh1 = 40, kTopKn0 = -75, kTopKn1 = 60;
+// the stand's (the hind legs opened: the knees as far back as they go) and the gather poses' (in the order
+// tried: the hind shoulders least folded first, the knees least bent first: on the model the least loaded)
+constexpr int kStandSh0 = -40, kStandSh1 = 60, kStandKn0 = -110, kStandKn1 = 0;
+constexpr int kGatherSh0 = -30, kGatherSh1 = -60, kGatherKn0 = -25, kGatherKn1 = -50;
+constexpr int kStandKeep = 4;  // the stands tried (the highest), each with the first gather pose that gets there
 constexpr int kGrid = 5;
 constexpr int kCrouchN = ((kCrouchSh1 - kCrouchSh0) / kGrid + 1) * ((kCrouchKn1 - kCrouchKn0) / kGrid + 1);
 constexpr int kTallN = ((kTallSh1 - kTallSh0) / kGrid + 1) * ((kTallKn1 - kTallKn0) / kGrid + 1);
 constexpr int kTopN = ((kTopSh1 - kTopSh0) / kGrid + 1) * ((kTopKn1 - kTopKn0) / kGrid + 1);
+constexpr int kStandN = ((kStandSh1 - kStandSh0) / kGrid + 1) * ((kStandKn1 - kStandKn0) / kGrid + 1);
+constexpr int kGatherNk = (kGatherKn0 - kGatherKn1) / kGrid + 1;
+constexpr int kGatherN = ((kGatherSh0 - kGatherSh1) / kGrid + 1) * kGatherNk;
 constexpr real kTallTilt = -10, kPawsTilt = -20, kTopTilt = -35;
 
 real asin_(real x) { return m_atan2(x, m_sqrt(m_max((real)0, 1 - x * x))); }
@@ -78,6 +86,39 @@ real shank_ahead(const BodyModel& m, const Joints& j, const Rest& r) {
   leg_at(m, Servos::Reseated, j, kRB, &hip, &kn, &ft);
   real vx = ft.x - kn.x, vy = ft.y - kn.y, vz = ft.z - kn.z;
   return r.R[0][0] * vx + r.R[0][1] * vy + r.R[0][2] * vz;
+}
+
+// A point's height above the floor at rest r (the floor: under the hind feet, which carry him in every pose
+// this asks it of).
+real above_floor(const BodyModel& m, const Joints& j, const Rest& r, V3 p) {
+  V3 h, k, f;
+  leg_at(m, Servos::Reseated, j, kRB, &h, &k, &f);
+  auto z = [&](V3 q) { return r.R[2][0] * q.x + r.R[2][1] * q.y + r.R[2][2] * q.z; };
+  return z(p) - (z(f) - m.foot_r_mm);
+}
+
+// The front paws' height (the higher foot's centre) and the hind shoulder axles'.
+real paw_height(const BodyModel& m, const Joints& j, const Rest& r) {
+  V3 h, k, fl, fr;
+  leg_at(m, Servos::Reseated, j, kLF, &h, &k, &fl);
+  leg_at(m, Servos::Reseated, j, kRF, &h, &k, &fr);
+  return m_max(above_floor(m, j, r, fl), above_floor(m, j, r, fr));
+}
+real hip_height(const BodyModel& m, const Joints& j, const Rest& r) {
+  V3 h, k, f;
+  leg_at(m, Servos::Reseated, j, kRB, &h, &k, &f);
+  return above_floor(m, j, r, h);
+}
+
+// The tail servo's load when the tip carries tail_g: the floor's (vertical) push about the servo's axis
+// ([model.tail] axis_deg, in the mid-plane), kg cm. At servo 0 it goes through the shaft: next to nothing.
+real tail_servo_kgcm(const BodyModel& m, const Joints& j, const Rest& r, real tail_g) {
+  V3 T = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  real ax = -m_cos(radians(m.tail.axis_deg)), az = m_sin(radians(m.tail.axis_deg));
+  real ux = r.R[2][0], uy = r.R[2][1], uz = r.R[2][2];  // the world's up in the body's frame
+  real dx = T.x - m.tail.pivot_x, dy = T.y, dz = T.z - m.tail.pivot_z;
+  real cx = dy * uz - dz * uy, cz = dx * uy - dy * ux;  // (d x up), its x and z (the axis has no y)
+  return m_fabs((cx * ax + cz * az) * tail_g) / 10000;
 }
 
 Joints lerp(const Joints& a, const Joints& b, int i, int n) {
@@ -181,6 +222,32 @@ Joints Rear::tucked(const Joints& hind) const {
   return j;
 }
 
+// Is j at rest r a stand: on the hind feet and the tail tip alone, the centre of mass inside, not too steep,
+// every hind servo under what it holds, the paws clear? *out: what carries him there.
+bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const {
+  if ((r.contacts & (kHindFeet | kTail)) != (kHindFeet | kTail) || (r.contacts & ~(kHindFeet | kTail)) != 0) return false;
+  real pitch = -telemetry_pitch(m, r);
+  if (r.margin < kRearSideMm || m_fabs(r.roll) > 1 || pitch > kRearStandPitchMax) return false;
+  LegLoad hl = leg_load(m, Servos::Reseated, j, r, false), fl = leg_load(m, Servos::Reseated, j, r, true);
+  if (hl.sh_kgcm > m.hold_kgcm || hl.kn_kgcm > m.hold_kgcm || fl.clear_mm < kRearPawClearMm) return false;
+  out->pitch = pitch;
+  out->margin = r.margin;
+  out->sh_kgcm = hl.sh_kgcm;
+  out->kn_kgcm = hl.kn_kgcm;
+  out->tail_g = m.total_g() - hl.feet_g - fl.feet_g;
+  out->tail_kgcm = tail_servo_kgcm(m, j, r, out->tail_g);
+  out->paw_mm = paw_height(m, j, r);
+  out->hip_mm = hip_height(m, j, r);
+  out->sh = j.a[shoulder(kRB)];
+  out->kn = j.a[knee(kRB)];
+  return true;
+}
+
+// Does frame i's move put the tail under him or take it away (its tip on the floor by design)?
+bool Rear::tail_props(int i) const {
+  return poses_[i].a[kTailJ] == kRearPropTail || (i > 0 && poses_[i - 1].a[kTailJ] == kRearPropTail);
+}
+
 bool Rear::rear_only(uint32_t contacts) const {
   return (contacts & ~kRearSet) == 0 && (contacts & kHindFeet) == kHindFeet;
 }
@@ -218,6 +285,7 @@ PlanState Rear::ask(const BodyModel& m, const RearGoal& g) {
   n_ = 0;
   pawed_ = false;
   have_crouch_ = have_tall_ = have_top_ = false;
+  over_fail_ = over_least_ = 0;
   n_cand_ = 0;
   rock_best_ = 0;
   if (!posture_joints(KILO_POSTURE_SIT, &sit_)) return fail("no sitting pose");
@@ -444,22 +512,142 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           top_.paw_mm = fl.clear_mm;
         }
         top_.contacts = c.r.contacts;
-        {
-          frames();
-          if (state_ != PlanState::Planning) return state_;
-          fi_ = si_ = sn_ = 0;
-          margin_ = stop_margin_ = (real)1e9;
-          margin_at_ = stop_at_ = drop_at_ = load_at_ = 0;
-          stop_drop_ = load_peak_ = up_drop_ = 0;
-          up_drop_at_ = 0;
-          tail_clear_ = (real)1e9;
-          load_joint_ = 0;
-          over_s_[0] = over_s_[1] = 0;
-          Joints stand;
-          posture_joints(KILO_POSTURE_STAND, &stand);
-          cur_ = rest(m, Servos::Reseated, stand);
-          step_ = Step::Path;
+        top_rest_ = cur_;
+        n_cand_ = 0;
+        gi_ = 0;
+        step_ = Step::Stand;
+        break;
+      }
+      case Step::Stand: {
+        // the stand: on the hind feet and the tail tip (the tail under him), the paws up; the candidates by the
+        // front paws' height (to kRearHeightBinMm), then by the least of the larger hind servo load (the hip
+        // and the knee sharing it), for the gather and the rise (Step::Gather)
+        if (gi_ >= kStandN) {
+          if (n_cand_ == 0) {
+            no_stand(m, "no stand on the hind feet and the tail that the servos hold");
+            if (state_ != PlanState::Planning) return state_;
+            break;
+          }
+          // on the haunches the tail first swings in as far as its tip stays kRearTailClearMm off the floor
+          // (the gather's swing the shorter: the body's slew makes the tail's the gather's longest move)
+          top_in_j_ = top_j_;
+          for (real t = kRearTail + kGrid; t <= kRearPropTail; t += kGrid) {
+            Joints j = top_j_;
+            j.a[kTailJ] = t;
+            Rest r = rest(m, Servos::Reseated, j, &top_rest_);
+            if (r.contacts != top_rest_.contacts || tail_height(m, j, r) < kRearTailClearMm) break;
+            top_in_j_ = j;
+          }
+          top_rest_ = rest(m, Servos::Reseated, top_in_j_, &top_rest_);
+          ci_ = 0;
+          wi_ = 0;
+          seg_ = 0;
+          sn_ = 0;
+          step_ = Step::Gather;
+          break;
         }
+        const int nk = (kStandKn1 - kStandKn0) / kGrid + 1;
+        real sh = (real)(kStandSh0 + kGrid * (gi_ / nk)), kn = (real)(kStandKn0 + kGrid * (gi_ % nk));
+        gi_++;
+        Joints j = top_j_;
+        set_hind(&j, sh, kn);
+        j.a[kTailJ] = kRearPropTail;
+        if (!within_reach(m, j) || head_clear_mm(m, j) < kRearHeadClearMm) break;
+        Rest r = rest(m, Servos::Reseated, j, &top_rest_);
+        RearStand st;
+        if (!stand_ok(m, j, r, &st)) break;
+        TallCand c;
+        c.j = j;
+        c.r = r;
+        c.rt = r;
+        c.load = m_max(st.sh_kgcm, st.kn_kgcm);
+        c.pitch = (real)round_i(st.paw_mm / kRearHeightBinMm);  // the height, in bins
+        int at = n_cand_;
+        while (at > 0 && (c.pitch > cand_[at - 1].pitch ||
+                          (c.pitch == cand_[at - 1].pitch && c.load < cand_[at - 1].load - (real)0.0005)))
+          at--;
+        if (at >= kStandKeep) break;
+        for (int k = (n_cand_ < kStandKeep ? n_cand_ : kStandKeep - 1); k > at; k--) cand_[k] = cand_[k - 1];
+        cand_[at] = c;
+        if (n_cand_ < kStandKeep) n_cand_++;
+        break;
+      }
+      case Step::Gather: {
+        // for the stand cand_[ci_] (the best first), the gather poses in turn: from the top on the haunches the
+        // tail swings in and the hind legs fold to the gather pose (seg 0), then open to the stand (seg 1), a
+        // sample at a time; the first that keeps him on his rear, topples him at most kRearRockMm, rolls him at
+        // most kRearRollGatherDeg and loads no servo past kRearPeakFrac x hold_kgcm
+        if (ci_ >= n_cand_) {
+          if (over_fail_ > 0) {
+            format(stand_why_, sizeof stand_why_,
+                   "every way onto the hind feet and the tail keeps a servo past what it holds for %d ms at the least (%d allowed)",
+                   (int)round_i(over_least_ * 1000), (int)round_i(m.hold_over_s * kRearOverShare * 1000));
+            no_stand(m, stand_why_);
+          } else {
+            no_stand(m, "no way from the haunches onto the hind feet and the tail");
+          }
+          if (state_ != PlanState::Planning) return state_;
+          break;
+        }
+        if (wi_ >= kGatherN) {
+          ci_++;
+          wi_ = 0;
+          seg_ = 0;
+          sn_ = 0;
+          break;
+        }
+        const TallCand& c = cand_[ci_];
+        Joints w = top_j_;
+        set_hind(&w, (real)(kGatherSh0 - kGrid * (wi_ / kGatherNk)), (real)(kGatherKn0 - kGrid * (wi_ % kGatherNk)));
+        w.a[kTailJ] = kRearPropTail;
+        const Joints& a = seg_ == 0 ? top_in_j_ : w;
+        const Joints& b = seg_ == 0 ? w : c.j;
+        if (sn_ == 0) {
+          if (seg_ == 0 && !within_reach(m, w)) {
+            wi_++;
+            break;
+          }
+          sn_ = follow_samples(m, Servos::Reseated, a, b);
+          si_ = 1;
+          seg_along_[seg_] = Along();
+          if (seg_ == 0) cur_ = top_rest_;
+        }
+        follow_sample(m, Servos::Reseated, a, b, si_, sn_, &cur_, &seg_along_[seg_]);
+        if (++si_ <= sn_) break;
+        sn_ = 0;
+        const Along& al = seg_along_[seg_];
+        bool on = (al.contacts & ~kRearSet) == 0 && al.drop <= kRearRockMm && al.roll_max <= kRearRollGatherDeg &&
+                  al.load_hi <= hold * kRearPeakFrac && cur_.contacts == (kHindFeet | kTail);
+        if (on && seg_ == 1) on = m_fabs(cur_.pitch - c.r.pitch) <= 3;
+        if (!on) {
+          wi_++;
+          seg_ = 0;
+          break;
+        }
+        if (seg_ == 0) {
+          gather_rest_ = cur_;
+          seg_ = 1;
+          break;
+        }
+        seg_ = 0;
+        stand_ = RearStand();
+        if (!stand_ok(m, c.j, cur_, &stand_)) {  // the rise ends elsewhere than the stand's own rest
+          wi_++;
+          break;
+        }
+        stand_j_ = c.j;
+        gather_j_ = w;
+        stand_rest_ = cur_;
+        stand_.paw_gain_mm = stand_.paw_mm - paw_height(m, top_in_j_, top_rest_);
+        stand_.tail_in = top_in_j_.a[kTailJ];
+        stand_.gather_sh = w.a[shoulder(kRB)];
+        stand_.gather_kn = w.a[knee(kRB)];
+        stand_.gather_pitch = -telemetry_pitch(m, gather_rest_);
+        stand_.gather_peak = m_max(seg_along_[0].load_hi, seg_along_[1].load_hi);
+        standing_ = true;
+        stand_why_[0] = 0;
+        begin_path(m);
+        if (state_ != PlanState::Planning) return state_;
         break;
       }
       case Step::Path: {
@@ -473,7 +661,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           along_ = Along();
         }
         follow_sample(m, Servos::Reseated, from, poses_[fi_], si_, sn_, &cur_, &along_);
-        if (fi_ > 0) {  // from the crouch on the tail is aside: its tip stays off the floor
+        if (fi_ > 0 && !tail_props(fi_)) {  // from the crouch on the tail is aside (but under him on the stand)
           real h = tail_height(m, lerp(from, poses_[fi_], si_, sn_), cur_);
           if (h < tail_clear_) tail_clear_ = h;
           if (h < kRearTailClearMm) return fail_at("the tail tip near the floor (mm)", fi_, h);
@@ -484,6 +672,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (fi_ < down_frame_ && along_.drop > up_drop_) {
           up_drop_ = along_.drop;
           up_drop_at_ = fi_;
+        }
+        // the way down's largest topple (boot 27: in "sit" he rocks forward off the haunches onto the front
+        // feet, 52 mm on the model; no way down without it is known yet: kept and logged, not refused)
+        if (fi_ >= down_frame_ && along_.drop > down_drop_) {
+          down_drop_ = along_.drop;
+          down_drop_at_ = fi_;
         }
         if (along_.margin < margin_) {
           margin_ = along_.margin;
@@ -500,8 +694,18 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         real over = along_.over_frac() * (real)kf_[fi_].dur * (real)KILO_TICK_MS / 1000;
         if (worst_load(m, Servos::Reseated, poses_[fi_], cur_).kgcm > hold) over += (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000;
         over_s_[fi_ < down_frame_ ? 0 : 1] += over;
-        if (over_s_[0] > m.hold_over_s * kRearOverShare || over_s_[1] > m.hold_over_s * kRearOverShare)
+        if (over_s_[0] > m.hold_over_s * kRearOverShare || over_s_[1] > m.hold_over_s * kRearOverShare) {
+          if (standing_ && fi_ > haunch_frame_) {  // past it from the gather on: the next stand instead
+            over_fail_ = m_max(over_s_[0], over_s_[1]);
+            if (over_least_ == 0 || over_fail_ < over_least_) over_least_ = over_fail_;
+            ci_++;
+            wi_ = 0;
+            seg_ = sn_ = 0;
+            step_ = Step::Gather;
+            break;
+          }
           return fail_at("a leg servo past what it holds for too long (ms)", fi_, m_max(over_s_[0], over_s_[1]) * 1000);
+        }
         track_[fi_] = (int16_t)round_i(-telemetry_pitch(m, cur_) * 16);
         rests_[fi_] = cur_;
         sn_ = 0;
@@ -530,7 +734,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           cur_ = rests_[fi_];
         }
         follow_sample(m, Servos::Reseated, poses_[fi_], to, si_, sn_, &cur_, &along_);
-        {
+        if (poses_[fi_].a[kTailJ] != kRearPropTail && to.a[kTailJ] != kRearPropTail) {
           real h = tail_height(m, lerp(poses_[fi_], to, si_, sn_), cur_);
           if (h < tail_clear_) tail_clear_ = h;
           if (h < kRearTailClearMm) return fail_at("a stop would put the tail tip near the floor (mm)", fi_, h);
@@ -558,7 +762,33 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
   return state_;
 }
 
-// Every frame, once tall's hind legs and the top are found.
+// The frames made, the checks along them from the start.
+void Rear::begin_path(const BodyModel& m) {
+  frames();
+  if (state_ != PlanState::Planning) return;
+  fi_ = si_ = sn_ = 0;
+  margin_ = stop_margin_ = (real)1e9;
+  margin_at_ = stop_at_ = drop_at_ = load_at_ = 0;
+  stop_drop_ = load_peak_ = up_drop_ = down_drop_ = 0;
+  up_drop_at_ = down_drop_at_ = 0;
+  tail_clear_ = (real)1e9;
+  load_joint_ = 0;
+  over_s_[0] = over_s_[1] = 0;
+  Joints stand;
+  posture_joints(KILO_POSTURE_STAND, &stand);
+  cur_ = rest(m, Servos::Reseated, stand);
+  step_ = Step::Path;
+}
+
+// No stand the model allows: the top on the haunches is the trick's top, as before the stand (logged why).
+void Rear::no_stand(const BodyModel& m, const char* why) {
+  standing_ = false;
+  stand_ = RearStand();
+  if (why != stand_why_) format(stand_why_, sizeof stand_why_, "%s", why);
+  begin_path(m);
+}
+
+// Every frame, once tall's hind legs, the top on the haunches, the gather pose and the stand are found.
 void Rear::frames() {
   const BodyModel& m = *m_;
   real tempo = g_.tempo;
@@ -576,10 +806,82 @@ void Rear::frames() {
   const Joints& crouch = crouch_;
   add("crouch", crouch, move_ticks(look, crouch, kRearSlowDps * tempo, ticks(20, tempo)), ticks(5, tempo), ease);
   add("tall", tall_, move_ticks(crouch, tall_, kRearMidDps, 4), ticks(10, tempo), ease);
-  // up: the paws fold and the hind legs open in one quick move, the hind servos past what they hold only
-  // while it lasts
-  add("up", top_j_, move_ticks(tall_, top_j_, kRearQuickDps, 4), ticks(kRearTopHoldTicks, tempo), ease);
+  // up: the paws fold and the hind legs open in one quick move onto the haunches, the hind servos past what
+  // they hold only while it lasts; a moment there
+  add("up", top_j_, move_ticks(tall_, top_j_, kRearQuickDps, 4), standing_ ? 0 : ticks(kRearTopHoldTicks, tempo), ease);
+  if (!standing_) {
+    frames_haunches();
+    return;
+  }
+  // the tail in, on the haunches, off the floor
+  add("tail_in", top_in_j_, move_ticks(top_j_, top_in_j_, kRearSlowDps * tempo, 4), ticks(kRearHaunchHoldTicks, tempo), ease);
+  haunch_frame_ = n_ - 1;
+  // gather: the tail swings in under him and the hind legs fold under: he leans forward onto the hind feet
+  // and the tail tip, the haunches off the floor; rise: the hind hips and knees open to the stand, held
+  add("gather", gather_j_, move_ticks(top_in_j_, gather_j_, kRearQuickDps, 4), 0, ease);
+  add("rise", stand_j_, move_ticks(gather_j_, stand_j_, kRearQuickDps, 4), ticks(kRearTopHoldTicks, tempo), ease);
   top_frame_ = n_ - 1;
+  if (g_.look) {
+    int pan = kRearLookPan;
+    Joints l = stand_j_;
+    l.a[kTilt] = m_min(stand_j_.a[kTilt] + 10, (real)0);
+    for (; pan > 0; pan -= 5) {
+      l.a[kPan] = (real)pan;
+      Joints r = l;
+      r.a[kPan] = (real)-pan;
+      if (head_clear_mm(m, l) >= kRearHeadClearMm && head_clear_mm(m, r) >= kRearHeadClearMm) break;
+    }
+    if (pan > 0) {
+      Joints r = l;
+      r.a[kPan] = (real)-pan;
+      l.a[kPan] = (real)pan;
+      add("look_l", l, ticks(20, tempo), ticks(10, tempo), ease);
+      add("look_r", r, ticks(30, tempo), ticks(10, tempo), ease);
+      add("look", stand_j_, ticks(20, tempo), ticks(5, tempo), ease);
+    }
+  }
+  if (g_.paw) {
+    // the bats: one front paw stretched up and out, then the other, each only where the stand still holds
+    // him with it out (the centre of mass moves forward with the paw)
+    for (int leg = kLF; leg <= kRF; leg++) {
+      Joints p = stand_j_;
+      set_leg(&p, leg, kRearPawShoulder, kRearPawKnee);
+      Rest r = rest(m, Servos::Reseated, p, &stand_rest_);
+      RearStand st;
+      if (within_reach(m, p) && stand_ok(m, p, r, &st) && m_fabs(r.roll) <= 2 && head_clear_mm(m, p) >= kRearHeadClearMm) {
+        add(leg == kLF ? "bat_l" : "bat_r", p, ticks(12, tempo), ticks(4, tempo), ease);
+        add("unbat", stand_j_, ticks(12, tempo), ticks(4, tempo), ease);
+        pawed_ = true;
+      }
+    }
+  }
+  // the way down: the way up backwards (the gather pose, the haunches with the tail out aside, tall), then
+  // SIT at the slow pace, held, so that he is down where the model has him before the trick ends
+  down_frame_ = n_;
+  add("lower", gather_j_, move_ticks(stand_j_, gather_j_, kRearQuickDps, 4), 0, ease);
+  add("haunches", top_in_j_, move_ticks(gather_j_, top_in_j_, kRearQuickDps, 4), 0, ease);
+  int tall_at = n_;
+  add("down", tall_, move_ticks(top_in_j_, tall_, kRearQuickDps, 4), 0, ease);
+  add("sit", sit_, move_ticks(tall_, sit_, kRearSlowDps * tempo, 4), ticks(10, tempo), ease);
+  if (n_ >= kMaxFrames) {
+    fail("too many frames");
+    return;
+  }
+  // the landings: before the paws fold the straight line to SIT; on the haunches, down to tall; on the hind
+  // feet and the tail, the way down; on the way down, on
+  for (int i = 0; i < n_; i++) land_[i] = tricks::kNoLanding;
+  land_[haunch_frame_ - 1] = land_[haunch_frame_] = (uint8_t)tall_at;
+  for (int i = haunch_frame_ + 1; i < down_frame_; i++) land_[i] = (uint8_t)down_frame_;
+  for (int i = down_frame_; i < n_; i++) land_[i] = (uint8_t)i;
+}
+
+// The frames after "up" when there is no stand: held on the haunches, the looks and the bat there (as before
+// the stand), down to tall and SIT.
+void Rear::frames_haunches() {
+  const BodyModel& m = *m_;
+  real tempo = g_.tempo;
+  const uint8_t ease = tricks::kCosine;
+  haunch_frame_ = top_frame_ = n_ - 1;
   if (g_.look) {
     int pan = kRearLookPan;
     Joints l = top_j_;
@@ -614,13 +916,11 @@ void Rear::frames() {
   }
   down_frame_ = n_;
   add("down", tall_, move_ticks(top_j_, tall_, kRearQuickDps, 4), 0, ease);
-  add("sit", sit_, move_ticks(tall_, sit_, kRearMidDps, 4), 0, ease);
+  add("sit", sit_, move_ticks(tall_, sit_, kRearSlowDps * tempo, 4), ticks(10, tempo), ease);
   if (n_ >= kMaxFrames) {
     fail("too many frames");
     return;
   }
-  // the landings: before the paws fold the straight line to SIT; from the paws on, the way down; on the
-  // way down, on
   for (int i = 0; i < n_; i++) land_[i] = tricks::kNoLanding;
   for (int i = top_frame_; i < down_frame_; i++) land_[i] = (uint8_t)down_frame_;
   for (int i = down_frame_; i < n_; i++) land_[i] = (uint8_t)i;

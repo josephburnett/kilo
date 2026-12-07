@@ -60,6 +60,32 @@
 // kRearPitchOverDeg; the roll past kRearRollMaxDeg. A stop before the paws fold is the straight line to SIT;
 // after, the planned way down.
 //
+// The stand (2026-12-06, the owner after boot 27: "he sits on his haunches. He should try to stand up after
+// that! Rotate his rear hips and knees to get as much height as possible, and move the tail in to support.
+// The whole point is that he sees something he wants high up, gathers himself and reaches up and stretches
+// out to bat at it!"; and "that's the idea behind using the knees and hips. To spread out the load."): from
+// the top on his haunches he gathers (the tail swings in, straight back under him, kRearPropTail, while the
+// hind legs fold to the gather pose: the haunches leave the floor and he is on his hind feet and the tail
+// tip), rises (the hind hips and knees open to the stand), and there, on the hind feet and the tail tip
+// alone, looks round and bats the air with one paw and then the other. The stand is found by a search on
+// the model: every hind shoulder and knee angle (the tail centred, the paws up) whose rest is on the hind
+// feet and the tail tip alone, the centre of mass kRearSideMm inside, nose up at most kRearStandPitchMax,
+// every hind servo under hold_kgcm; the highest by the front paws' height (to kRearHeightBinMm), and of
+// those the one whose largest hind servo load (shoulder or knee) is the least: the hip and the knee share
+// the load as evenly as that height allows. The gather pose is the first (in kGatherSh/Kn order) whose two
+// moves keep him on his rear (hind feet, haunches, hind servos, tail), topple him at most kRearRockMm, roll
+// him at most kRearRollGatherDeg and load no servo past kRearPeakFrac x hold_kgcm. The way down is the way
+// up backwards: the gather pose, the top on the haunches (the tail out aside again), tall, SIT, the last
+// at the slow pace and held, so that the trick ends where the model has him (boot 27: it ended 15 deg above
+// the model and the body's own SIT then dropped him from 56.6 to 27.2 deg in 10 ticks).
+//
+// The tail as a support, honestly: at servo 0 the floor's push on its tip goes through the servo's shaft
+// ([model.tail] servo_kgcm), so the model has the tail servo holding next to nothing however much the tip
+// carries (RearStand::tail_kgcm, the push's moment about the servo's axis); what the tail's plastic and its
+// mount take is not measured. The tail's sign ([model.tail] sign, contradicted by the owner) does not
+// matter at 0. The tail's push is shared with the hind feet as engine/rest.h leg_load shares it (the tail
+// half as stiff as a foot: an ESTIMATE).
+//
 // Made a slice at a time (engine/work.h): ask(), then plan() once a loop pass until Ready.
 #ifndef KILO_MIND_ENGINE_REAR_H
 #define KILO_MIND_ENGINE_REAR_H
@@ -125,6 +151,14 @@ constexpr real kRearPawShoulder = -50, kRearPawKnee = 10;  // the bat: the left 
 constexpr int kRearStopTicks = 90;
 constexpr int kRearTopHoldTicks = 50;
 constexpr real kRearTempoMin = (real)0.5, kRearTempoMax = 2;
+// The stand (above): the tail straight back, under him; nose up at most this at the stand (TELEMETRY; under
+// kRearPitchCap by the rise's overshoot on the model, 2.3 deg); the height compared to this; the most roll
+// on the gather; the top on the haunches held this long on the way (ticks, tempo 1).
+constexpr real kRearPropTail = 0;
+constexpr real kRearStandPitchMax = 57;
+constexpr real kRearHeightBinMm = 5;
+constexpr real kRearRollGatherDeg = 2;
+constexpr int kRearHaunchHoldTicks = 10;
 
 struct RearGoal {
   real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)
@@ -151,6 +185,23 @@ struct Tripod {
 constexpr real kRearSagDegPerKgcm = (real)KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM;
 Tripod tripod(const BodyModel& m, const Joints& j);
 
+// Where the rest finder has him at the stand, on his hind feet and the tail tip, and what carries him there.
+struct RearStand {
+  real pitch = 0;               // TELEMETRY nose up
+  real margin = 0;              // the centre of mass inside the hind feet and the tail tip, mm
+  real sh_kgcm = 0, kn_kgcm = 0;  // each hind shoulder's and knee's servo
+  real tail_kgcm = 0;           // the tail's servo: the tip's push about its axis
+  real tail_g = 0;              // what the tail tip carries, g
+  real paw_mm = 0;              // the front paws' height above the floor
+  real paw_gain_mm = 0;         // ...above where they are at the top on the haunches
+  real hip_mm = 0;              // the hind shoulder axles above the floor
+  real sh = 0, kn = 0;          // the hind legs' angles there
+  real gather_sh = 0, gather_kn = 0;  // the gather pose's
+  real gather_pitch = 0;        // TELEMETRY nose up at the gather pose (he leans forward onto it)
+  real tail_in = 0;             // the tail on the haunches before the gather: swung in as far as its tip stays kRearTailClearMm off the floor
+  real gather_peak = 0;         // the most any leg servo carries on the gather and the rise, kg cm
+};
+
 // Where the rest finder has him at the top, and what his servos carry there.
 struct RearTop {
   real pitch = 0;          // TELEMETRY nose up
@@ -170,8 +221,12 @@ class Rear {
 
   const tricks::Trick& trick() const { return trick_; }
   const char* why() const { return why_; }
-  const RearTop& top() const { return top_; }
-  int top_frame() const { return top_frame_; }
+  const RearTop& top() const { return top_; }          // on the haunches
+  const RearStand& stand() const { return stand_; }    // on the hind feet and the tail: the highest
+  bool standing() const { return standing_; }          // the stand is the top (else the haunches: why_no_stand())
+  const char* why_no_stand() const { return stand_why_; }
+  int haunch_frame() const { return haunch_frame_; }  // "up": on the haunches
+  int top_frame() const { return top_frame_; }        // "rise": the stand
   real tall_pitch() const { return tall_pitch_; }     // TELEMETRY nose up on "tall"
   real crouch_pitch() const { return crouch_pitch_; } // ...on "crouch"
   // Each hind foot ahead (+) of its knee along the floor at the crouch's and tall's rests, mm.
@@ -209,11 +264,15 @@ class Rear {
   // reach the floor; boot 22: it came at 170 deg/s and went 8 deg past the model's pitch).
   real up_drop() const { return up_drop_; }
   const char* up_drop_where() const { return frame_names_[up_drop_at_]; }
+  // The largest topple on the way down (mm) and where: the rock forward off the haunches onto the front feet
+  // at the end ("sit"; boot 27 showed it: 56.6 to 27.2 deg in 10 ticks).
+  real down_drop() const { return down_drop_; }
+  const char* down_drop_where() const { return frame_names_[down_drop_at_]; }
   // The tail tip's least height above the floor along every move and every stop's way down, mm.
   real tail_clear() const { return tail_clear_; }
 
  private:
-  enum class Step : uint8_t { Crouch, Tall, TallRock, Top, TopPath, Path, Stops };
+  enum class Step : uint8_t { Crouch, Tall, TallRock, Top, TopPath, Stand, Gather, Path, Stops };
   struct TallCand {
     Joints j;
     Rest r, rt;  // tall's rest from the crouch, and with the paws folded
@@ -252,8 +311,23 @@ class Rear {
   Joints top_j_ = {};
   RearTop top_ = {};
   bool have_top_ = false;
+  Rest top_rest_ = {};       // the top's rest, reached from tall
+  // the stand's search: the candidates (cand_), the gather tried for each, a sample at a time
+  Joints stand_j_ = {}, gather_j_ = {}, top_in_j_ = {};  // top_in_j_: the top, the tail swung in as far as stays off the floor
+  RearStand stand_ = {};
+  int wi_ = 0, seg_ = 0;
+  real over_fail_ = 0, over_least_ = 0;  // a gather tried that kept a servo past hold_kgcm too long (s)
+  Rest gather_rest_ = {}, stand_rest_ = {};
+  Along seg_along_[2];
+  bool stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const;
+  bool tail_props(int frame) const;
+  void begin_path(const BodyModel& m);
+  void no_stand(const BodyModel& m, const char* why);
+  void frames_haunches();
+  bool standing_ = false;
+  char stand_why_[112] = {};
   // the frames as they are made
-  int n_ = 0, top_frame_ = 0, down_frame_ = 0;
+  int n_ = 0, top_frame_ = 0, down_frame_ = 0, haunch_frame_ = 0;
   Joints poses_[kMaxFrames] = {};
   tricks::Keyframe kf_[kMaxFrames] = {};
   int16_t track_[kMaxFrames] = {};
@@ -270,8 +344,8 @@ class Rear {
   real load_peak_ = 0, over_s_[2] = {};
   int load_joint_ = 0, load_at_ = 0;
   real frame_load_[kMaxFrames] = {};
-  real up_drop_ = 0, tail_clear_ = 0;
-  int up_drop_at_ = 0;
+  real up_drop_ = 0, tail_clear_ = 0, down_drop_ = 0;
+  int up_drop_at_ = 0, down_drop_at_ = 0;
   bool pawed_ = false;
   Joints sit_ = {};
   real sit_pitch_ = 0;

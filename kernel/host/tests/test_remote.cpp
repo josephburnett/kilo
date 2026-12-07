@@ -624,13 +624,17 @@ void test_freeze() {
     CHECKF(!r.walker.active() && r.walker.ended_ok() && std::strcmp(r.walker.ended(), "stopped") == 0, "ended %s",
            r.walker.ended() ? r.walker.ended() : "-");
     CHECK(r.remote.frozen() && r.posture_goal() == -1 && r.body.count(KILO_MSG_POSE) > 0);
-    // every key but B6 and A7: ignored
-    const char* others[] = {"B7", "B5", "A4", "B4", "C4", "A6", "C6", "C5", "A5", "C7"};
+    // every key but B6 and A7: refused (the refused signal: a failed key, Mind::signal_events); C7 holds on
+    const char* others[] = {"B7", "B5", "A4", "B4", "C4", "A6", "C6", "C5", "A5", "A3", "C2"};
     for (const char* g : others) {
-      LAST_IS(r, g, "ignored (frozen: B6 or A7 to go on)");
-      CHECK(!r.walker.active() && r.posture_goal() == -1 && r.runner.starts == 0);
+      uint32_t failed = r.remote.failures();
+      LAST_IS(r, g, "refused: frozen (C7): only B6 or A7 act now");
+      CHECK(r.remote.last_failed() && r.remote.failures() == failed + 1);
+      CHECK(!r.walker.active() && r.posture_goal() == -1 && r.runner.starts == 0 && !r.player.busy());
     }
-    CHECK(r.log.has("remote C5 (0x90, calibration posture): ignored (frozen: B6 or A7 to go on)"));
+    LAST_IS(r, "C7", "frozen already: only B6 or A7 act now");
+    CHECK(!r.remote.last_failed());
+    CHECK(r.log.has("remote C5 (0x90, calibration posture): refused: frozen (C7): only B6 or A7 act now"));
     CHECK(std::strcmp(r.key_done("B6"), "unfrozen, posture stand") == 0 && !r.remote.frozen());
     CHECK(r.posture_goal() == KILO_POSTURE_STAND);
     LAST_IS(r, "A4", "walk forward (trot) 144.0 mm/s");  // and the keys act again, from 1x
@@ -640,7 +644,7 @@ void test_freeze() {
     r.key("B6");
     LAST_IS(r, "C7", "frozen (holding the posture): only B6 or A7 act now");
     CHECK(r.posture_goal() == KILO_POSTURE_STAND);
-    LAST_IS(r, "C5", "ignored (frozen: B6 or A7 to go on)");
+    LAST_IS(r, "C5", "refused: frozen (C7): only B6 or A7 act now");
     CHECK(r.posture_goal() == KILO_POSTURE_STAND);
     LAST_IS(r, "A7", "unfrozen, posture rest");
   }
@@ -683,9 +687,21 @@ void test_behaviour_key() {
   LAST_IS(r, "A5", "random mode: pee is next already");
   CHECK(r.remote.last_failed() && r.runner.on && r.runner.tricks == 2);
   r.runner.refuse_trick = false;
-  const char* others[] = {"B7", "B5", "A4", "C4", "A6", "C5"};
-  for (const char* g : others) LAST_IS(r, g, "ignored (behaviour runner active)");
-  CHECK(!r.walker.active() && r.runner.on);
+  // a trick key: its trick, and the random mode goes on (the runner is not stopped; the Mind pauses its tree
+  // while the trick is under way: trick_under_way())
+  const char* got = r.key_done("B3");
+  CHECKF(std::strncmp(got, "trick table started", 19) == 0 && r.runner.on && r.runner.stops == 0, "%s", got);
+  CHECK(r.remote.trick_under_way());
+  until_free(r, 12000);
+  CHECK(!r.remote.trick_under_way() && r.runner.on);
+  // a walk key: ends the random mode and walks (as B6 ends it and stands)
+  got = r.key_done("C4");
+  CHECKF(std::strcmp(got, "behaviour runner stopped, walk forward (walk) 58.0 mm/s") == 0 && !r.runner.on &&
+             r.walker.active(),
+         "%s", got);
+  r.key_done("B6");
+  r.key_done("A5");
+  CHECK(r.runner.on);
   // B6: stops it, then stands
   CHECK(std::strcmp(r.key_done("B6"), "behaviour runner stopped, posture stand") == 0 && !r.runner.on);
   CHECK(r.posture_goal() == KILO_POSTURE_STAND);
@@ -694,9 +710,9 @@ void test_behaviour_key() {
   CHECK(std::strcmp(r.key_done("A7"), "behaviour runner stopped, posture rest") == 0 && !r.runner.on);
   // C7: stops it and freezes
   r.key_done("A5");
-  CHECK(r.runner.starts == 3);
+  CHECK(r.runner.starts == 4);
   LAST_IS(r, "C7", "frozen (behaviour runner stopped): only B6 or A7 act now");
-  CHECK(!r.runner.on && r.runner.stops == 3 && r.remote.frozen());
+  CHECK(!r.runner.on && r.runner.stops == 4 && r.remote.frozen());
   CHECK(r.log.has("remote A5 (0xE0, behaviour): behaviour runner started"));
 }
 
@@ -747,9 +763,12 @@ void test_rear_up_key() {
     CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && r.player.trick()->track_a16 != nullptr);
     CHECK(r.log.has("remote A1 (0x42, rear up): rear_up started: up to"));
     r.run_ms(40);
-    // pressed again while it plays (still in the look): down, the straight line to SIT over its stop_ticks
-    LAST_IS(r, "A1", "trick stopped: coming down");
-    r.run_ms(40);
+    // pressed again while it plays: one press is one action, the rear-up goes on (boots 26 and 27: a
+    // second press queued while the trick was made stopped it the moment it started)
+    LAST_IS(r, "A1", "rear_up is playing already (B6 or C7 stop it)");
+    CHECK(r.player.busy() && !r.remote.last_failed());
+    // C7 (in the look still): down, the straight line to SIT over its stop_ticks
+    r.key("C7", 40);
     CHECK(stopped_to_sit(r, stop));
     until_free(r);
     CHECK(r.stopped() && r.posture_ticks(KILO_POSTURE_SIT) != 0xFF);
@@ -773,7 +792,7 @@ void test_rear_up_key() {
     r.run_ms(40);
     LAST_IS(r, "C7", "frozen (trick stopped): only B6 or A7 act now");
     CHECK(stopped_to_sit(r, stop));
-    LAST_IS(r, "A1", "ignored (frozen: B6 or A7 to go on)");
+    LAST_IS(r, "A1", "refused: frozen (C7): only B6 or A7 act now");
   }
   {  // walking: the quick stop first, then the rear-up
     Rig r;
@@ -802,16 +821,19 @@ void test_rear_up_key() {
     got = r.key_done("A3");
     CHECKF(std::strncmp(got, "trick hi started", 16) == 0, "%s", got);
     CHECK(r.remote.battery_refusals() == 1);
-    r.key_done("A3");  // again: stops it
+    LAST_IS(r, "A3", "hi is playing already (B6 or C7 stop it)");  // again: it goes on
+    r.key_done("B6");  // B6 stops it (and stands)
     r.run_ms(3000);
     r.body.batt_mv = 6650;  // under what hi needs (about 6690 mV since boot 25's haunches), above table's (6600)
     r.run_ms(40);
     got = r.key_done("A3");
     CHECKF(std::strncmp(got, "hi refused: battery 6650 mV (needs 66", 37) == 0, "%s", got);
     CHECK(r.remote.battery_refusals() == 2);
+    until_free(r);
     r.body.batt_mv = 0;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.run_ms(40);
+    r.body.sent.clear();
     LAST_IS(r, "A1", "rear_up refused: on USB power (no battery)");
     CHECK(r.remote.battery_refusals() == 2);  // not a battery refusal
     CHECK(r.body.count(KILO_MSG_POSE) == 0);
@@ -843,7 +865,7 @@ void test_rear_up_key() {
     uint32_t to_top = 20;  // into the top's hold
     for (int f = 0; f < 4; f++) to_top += t->frames[f].dur + (f < 3 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_top * 20));
-    LAST_IS(r, "A1", "trick stopped: coming down");
+    r.key("C7", 4);  // the stop key
     CHECK(r.log.has("trick rear_up: landing: from up"));
     CHECK(r.posture_ticks(KILO_POSTURE_SIT) != stop);  // no straight line: the planned way down
     follow_path(r, 9000);

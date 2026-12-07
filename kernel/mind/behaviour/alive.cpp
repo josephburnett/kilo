@@ -1,4 +1,5 @@
 #include "behaviour/alive.h"
+#include "engine/posture.h"
 #include "engine/rest.h"
 #include "link/consts.h"
 #include "remote/client.h"
@@ -33,9 +34,18 @@ constexpr uint16_t kSitMask = (1u << 2) | 0xFF00u;
 }  // namespace
 
 const char* alive_move_name(AliveMove m) {
-  static const char* const kNames[] = {"shift", "lean",  "height", "dip",   "sway",  "look",
-                                       "stretch", "hips", "tail",   "paw",   "shrug", "flinch"};
+  static const char* const kNames[] = {"shift",  "lean", "height", "dip",  "sway",   "look",
+                                       "stretch", "hips", "tail",   "paw",  "shrug",  "flinch",
+                                       "glance", "scan", "cock",   "wave", "twitch", "tail_side"};
+  static_assert(sizeof kNames / sizeof kNames[0] == (int)AliveMove::kCount, "a name for every move");
   return (int)m < (int)AliveMove::kCount ? kNames[(int)m] : "none";
+}
+
+bool head_move(AliveMove m) {
+  return m == AliveMove::Look || m == AliveMove::Glance || m == AliveMove::Scan || m == AliveMove::Cock;
+}
+bool tail_move(AliveMove m) {
+  return m == AliveMove::Tail || m == AliveMove::Wave || m == AliveMove::Twitch || m == AliveMove::TailSide;
 }
 
 Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64_t seed, const Personality& personality)
@@ -95,6 +105,8 @@ void Alive::enter(Variant v, double now) {
 void Alive::stop() {
   if (looked_) client_look(link_, 0, 0);  // the sitting looks: the head back to straight ahead
   looked_ = false;
+  drawn_ = false;  // a move drawn, not yet played: not played
+  drawn_scale_ = 1.0;
   if (move_playing() || trick_playing()) player_.stop();
   variant_ = Variant::None;
 }
@@ -239,7 +251,13 @@ bool Alive::play_trick(double now) {
     if (skills_.state() == engine::PlanState::Ready && str_eq(skills_.trick().name, name) &&
         skills_.trick().end_posture == (standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT))
       t = &skills_.trick();
-    else if (skills_.state() == engine::PlanState::Ready)
+    else if (skills_.state() == engine::PlanState::Ready &&
+             skills_.ask(model_, name, engine::Use::Random, standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT) ==
+                 engine::PlanState::Planning) {
+      making_k_ = k;  // made for the other posture (he stood up or sat down meanwhile): made again for this one
+      asked_playing_ = false;
+      return false;
+    } else if (skills_.state() == engine::PlanState::Ready)
       why = "made from the other posture";
     else why = skills_.why() != nullptr ? skills_.why() : "not made";
     q6 = tricks::kSpeedUnity;
@@ -299,23 +317,27 @@ bool Alive::play_trick(double now) {
 
 void Alive::leave() { stop(); }
 
-AliveMove Alive::pick(bool standing, bool look) {
-  // weights: shift, lean, height, dip, sway, look, stretch, hips, tail, paw, shrug, flinch (the guard's only);
-  // standing, the look only where no tree holds the head
-  static const double kStandW[] = {3, 2.5, 2, 2, 2, 4, 0.7, 0, 2.5, 0, 0, 0};
-  static const double kSitW[] = {3, 2.5, 0, 2, 2, 0, 1, 1.5, 3, 1.5, 1.5, 0};
+AliveMove Alive::pick(bool standing) {
+  // weights: shift, lean, height, dip, sway, look, stretch, hips, tail, paw, shrug, flinch (the guard's only),
+  // glance, scan, cock, wave, twitch, tail_side. Standing (the owner, 2026-12-06: "I would rather have his
+  // head and tail shift. Body just a little"): mostly the head (looks, glances, a slow scan, a cock of the
+  // head) and the tail (a swish, a slow wave, a twitch, held to a side); a body move about one in six, and
+  // it carries a look with it (plan_stand).
+  static const double kStandW[] = {1.0, 0.6, 0.3, 0.3, 0.4, 3.0, 0.3, 0, 2.0, 0, 0, 0, 2.5, 2.0, 1.5, 2.0, 1.5, 1.0};
+  static const double kSitW[] = {3, 2.5, 0, 2, 2, 0, 1, 1.5, 3, 1.5, 1.5, 0, 0, 0, 0, 0, 0, 0};
+  static_assert(sizeof kStandW / sizeof kStandW[0] == (int)AliveMove::kCount, "a weight for every move");
+  static_assert(sizeof kSitW / sizeof kSitW[0] == (int)AliveMove::kCount, "a weight for every move");
   const double* w = standing ? kStandW : kSitW;
-  auto weight = [&](int i) { return i == (int)AliveMove::Look && standing && !look ? 0.0 : w[i]; };
   double total = 0;
   for (int i = 0; i < (int)AliveMove::kCount; i++)
-    if (i != (int)last_) total += weight(i);
+    if (i != (int)last_) total += w[i];
   double r = rng_.uniform(0, total);
   for (int i = 0; i < (int)AliveMove::kCount; i++) {
     if (i == (int)last_) continue;
-    if (r < weight(i)) return (AliveMove)i;
-    r -= weight(i);
+    if (r < w[i]) return (AliveMove)i;
+    r -= w[i];
   }
-  return AliveMove::Shift;
+  return standing ? AliveMove::Look : AliveMove::Shift;
 }
 
 // ---- standing: the body over STAND's feet ----------------------------------------------------------
@@ -421,84 +443,159 @@ bool Alive::stand_fits(const BodyPose& p) const {
   return (double)engine::worst_load(model_, engine::Servos::Reseated, j, r).kgcm <= KILO_BATTERY_MOVE_LIGHT_KGCM;
 }
 
-// A standing move: up to three keyframes off STAND, then STAND again. look: the head's looks may be drawn
-// (the Standing mode: no tree holds the head). The poses drawn are scaled down until they fit.
-void Alive::plan_stand(AliveMove m, bool look) {
-  double side = rng_.random() < 0.5 ? -1 : 1;
-  double dur = rng_.uniform(1.2, 2.2), hold = rng_.uniform(0.8, 2.0);
+// A standing move: up to five keyframes off STAND, then STAND again. Every move carries the head and the
+// tail (the joint mask has them): the head starts and ends where a SET_HEAD hold has it (head_pan_,
+// head_tilt_), the tail at STAND's. The head's and the tail's moves are most of them; a head move has the
+// tail with it now and then (at once, or after it, as a cat does), a tail move a look, and the rare body
+// move (a weight shift, a lean, a dip ...) always a look. The body's poses are small and scaled down until
+// they fit (stand_fits); scale: the body's share as drawn (poll() draws again smaller when the model says
+// it tips him).
+void Alive::plan_stand(AliveMove m, double scale) {
+  const double side = rng_.random() < 0.5 ? -1 : 1;
   struct F {
     BodyPose p;
     double pan, tilt, tail, dur, hold;
-    bool head;
+    bool head, tl;  // this frame sets the head / the tail (else they stay where the frame before had them)
   };
   F f[kMaxSteps];
   int n = 0;
-  if (m == AliveMove::Look && !look) m = AliveMove::Shift;  // the tree has the head
-  auto add = [&](BodyPose p, double d, double h) {
-    if (n < kMaxSteps - 1) f[n++] = {p, 0, 0, 0, d, h, false};
+  auto add = [&](double d, double h) -> F* {
+    if (n >= kMaxSteps - 1) return nullptr;
+    f[n] = {{0, 0, 0, 0}, 0, 0, 0, d, h, false, false};
+    return &f[n++];
   };
+  auto look = [&](F* k, double s, double pan_lo, double pan_hi) {
+    if (k == nullptr) return;
+    k->head = true;
+    k->pan = s * rng_.uniform(pan_lo, pan_hi);
+    k->tilt = rng_.uniform(kLookTiltLoDeg, kLookTiltHiDeg);
+  };
+  auto tail_at = [&](F* k, double deg) {
+    if (k == nullptr) return;
+    k->tl = true;
+    k->tail = d_clamp(deg, -kTailSideDeg, kTailSideDeg);
+  };
+  // a tail swish over the frames from `from` on: one way, the other, as a cat's while it looks
+  auto swish_along = [&](int from) {
+    double a = rng_.uniform(12, 28), sd = rng_.random() < 0.5 ? -1 : 1;
+    for (int i = from; i < n; i++, sd = -sd) tail_at(&f[i], sd * a);
+  };
+  const bool body = !head_move(m) && !tail_move(m);
   switch (m) {
-    case AliveMove::Shift:  // the weight onto one side's feet
-      add({0, side * rng_.uniform(1.5, 3.0), 0, 0}, dur, hold);
-      break;
-    case AliveMove::Lean:  // forward or back over the feet
-      add({side * rng_.uniform(0.8, 2.0), 0, 0, side * rng_.uniform(3, 6)}, dur, hold);
-      break;
-    case AliveMove::Height:  // a crouch, or up a little
-      add({0, 0, side < 0 ? -rng_.uniform(3, 7) : rng_.uniform(1, 2.5), 0}, dur, hold);
-      break;
-    case AliveMove::Dip:  // a shoulder dipping
-      add({rng_.uniform(1.5, 3.0), side * rng_.uniform(1.5, 2.5), -rng_.uniform(0, 2), 0}, dur, hold);
-      break;
-    case AliveMove::Sway: {
-      double a = rng_.uniform(1.5, 2.5);
-      add({0, side * a, 0, 0}, rng_.uniform(1.5, 2.5), 0.3);
-      add({0, -side * a, 0, 0}, rng_.uniform(2.5, 3.5), 0.3);
-      break;
-    }
-    case AliveMove::Stretch:  // nose down, lower, held
-      add({rng_.uniform(3.0, 4.5), 0, -rng_.uniform(3, 5), -rng_.uniform(3, 5)}, rng_.uniform(2.0, 3.0),
-          rng_.uniform(1.5, 2.5));
-      break;
-    case AliveMove::Tail: {  // a swish: one way, the other, a little back
-      double a = rng_.uniform(15, 30);
-      add({0, 0, 0, 0}, rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3));
-      f[n - 1].tail = side * a;
-      add({0, 0, 0, 0}, rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3));
-      f[n - 1].tail = -side * a;
-      add({0, 0, 0, 0}, rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3));
-      f[n - 1].tail = side * a * 0.6;
-      break;
-    }
     case AliveMove::Look: {  // the head turned and tilted, held; now and then the other way too
-      add({0, 0, 0, 0}, rng_.uniform(0.8, 1.4), rng_.uniform(1.0, 2.5));
-      f[n - 1].head = true;
-      f[n - 1].pan = side * rng_.uniform(10, kLookPanDeg);
-      f[n - 1].tilt = rng_.uniform(kLookTiltLoDeg, kLookTiltHiDeg);
-      if (rng_.random() < 0.4) {
-        add({0, 0, 0, 0}, rng_.uniform(1.2, 2.0), rng_.uniform(1.0, 2.0));
-        f[n - 1].head = true;
-        f[n - 1].pan = -side * rng_.uniform(10, kLookPanDeg);
-        f[n - 1].tilt = rng_.uniform(kLookTiltLoDeg, kLookTiltHiDeg);
-      }
+      look(add(rng_.uniform(0.8, 1.4), rng_.uniform(1.0, 2.5)), side, 15, kLookPanDeg);
+      if (rng_.random() < 0.4) look(add(rng_.uniform(1.2, 2.0), rng_.uniform(1.0, 2.0)), -side, 15, kLookPanDeg);
       break;
     }
-    default:
-      add({0, side * 2.0, 0, 0}, dur, hold);
+    case AliveMove::Glance: {  // a quick look to a side, a moment, back
+      F* k = add(rng_.uniform(0.25, 0.45), rng_.uniform(0.4, 1.2));
+      look(k, side, 25, kLookPanDeg);
+      if (k != nullptr) k->tilt = rng_.uniform(-8, 12);
       break;
+    }
+    case AliveMove::Scan: {  // a slow scan from one side to the other
+      double tilt = rng_.uniform(-8, 10);
+      F* k = add(rng_.uniform(1.0, 1.6), rng_.uniform(0.2, 0.6));
+      look(k, side, 30, kLookPanDeg);
+      if (k != nullptr) k->tilt = tilt;
+      k = add(rng_.uniform(2.5, 3.5), rng_.uniform(0.4, 1.0));
+      look(k, -side, 30, kLookPanDeg);
+      if (k != nullptr) k->tilt = tilt + rng_.uniform(-4, 4);
+      break;
+    }
+    case AliveMove::Cock: {  // the head up (or down) a little to one side, held, as at a sound
+      F* k = add(rng_.uniform(0.6, 1.0), rng_.uniform(1.0, 2.2));
+      look(k, side, 5, 20);
+      if (k != nullptr) k->tilt = rng_.random() < 0.7 ? rng_.uniform(8, kLookTiltHiDeg) : rng_.uniform(kLookTiltLoDeg, -8);
+      break;
+    }
+    case AliveMove::Tail: {  // a swish: one way, the other, a little back
+      double a = rng_.uniform(18, 35);
+      tail_at(add(rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3)), side * a);
+      tail_at(add(rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3)), -side * a);
+      tail_at(add(rng_.uniform(0.3, 0.6), rng_.uniform(0.05, 0.3)), side * a * 0.6);
+      break;
+    }
+    case AliveMove::Wave: {  // a slow wave, side to side, dying away
+      double a = rng_.uniform(20, kTailSideDeg);
+      for (int i = 0; i < 4; i++)
+        tail_at(add(rng_.uniform(0.8, 1.3), 0.1), (i % 2 == 0 ? side : -side) * a * (1 - 0.15 * i));
+      break;
+    }
+    case AliveMove::Twitch: {  // the tail flicks: two quick small ones
+      double a = rng_.uniform(10, 18);
+      tail_at(add(rng_.uniform(0.12, 0.2), 0.05), side * a);
+      tail_at(add(rng_.uniform(0.12, 0.2), rng_.uniform(0.3, 0.8)), 0);
+      tail_at(add(rng_.uniform(0.12, 0.2), 0.05), side * a);
+      break;
+    }
+    case AliveMove::TailSide: {  // the tail laid to one side, held a while
+      tail_at(add(rng_.uniform(0.8, 1.4), rng_.uniform(1.5, 3.0)), side * rng_.uniform(25, kTailSideDeg));
+      break;
+    }
+    case AliveMove::Shift: {  // the weight onto one side's feet
+      F* k = add(rng_.uniform(1.4, 2.2), rng_.uniform(0.8, 1.8));
+      if (k != nullptr) k->p = {0, side * rng_.uniform(1.0, 2.0), 0, 0};
+      break;
+    }
+    case AliveMove::Lean: {  // forward or back over the feet
+      F* k = add(rng_.uniform(1.4, 2.2), rng_.uniform(0.8, 1.8));
+      if (k != nullptr) k->p = {side * rng_.uniform(0.5, 1.2), 0, 0, side * rng_.uniform(2, 4)};
+      break;
+    }
+    case AliveMove::Height: {  // a little crouch, or up a little
+      F* k = add(rng_.uniform(1.4, 2.2), rng_.uniform(0.8, 1.8));
+      if (k != nullptr) k->p = {0, 0, side < 0 ? -rng_.uniform(2, 4) : rng_.uniform(1, 2), 0};
+      break;
+    }
+    case AliveMove::Dip: {  // a shoulder dipping
+      F* k = add(rng_.uniform(1.4, 2.2), rng_.uniform(0.8, 1.8));
+      if (k != nullptr) k->p = {rng_.uniform(1.0, 2.0), side * rng_.uniform(1.0, 1.8), -rng_.uniform(0, 1.5), 0};
+      break;
+    }
+    case AliveMove::Sway: {
+      double a = rng_.uniform(1.0, 1.6);
+      F* k = add(rng_.uniform(1.5, 2.5), 0.3);
+      if (k != nullptr) k->p = {0, side * a, 0, 0};
+      k = add(rng_.uniform(2.5, 3.5), 0.3);
+      if (k != nullptr) k->p = {0, -side * a, 0, 0};
+      break;
+    }
+    default: {  // Stretch (and any other): nose down, a little lower, held
+      F* k = add(rng_.uniform(2.0, 3.0), rng_.uniform(1.5, 2.5));
+      if (k != nullptr) k->p = {rng_.uniform(2.0, 3.0), 0, -rng_.uniform(2, 3), -rng_.uniform(2, 3)};
+      break;
+    }
+  }
+  // the companions: a body move always looks (toward the side it shifts to), often swishes too; a head move
+  // has the tail now and then, with it or after it; a tail move a look now and then
+  if (body) {
+    for (int i = 0; i < n; i++) look(&f[i], i % 2 == 0 ? side : -side, 10, kLookPanDeg);
+    if (rng_.random() < 0.5) swish_along(0);
+  } else if (head_move(m)) {
+    double r = rng_.random();
+    if (r < 0.45) {
+      swish_along(0);  // the tail with the look
+    } else if (r < 0.7) {  // the tail after it
+      double a = rng_.uniform(15, 30);
+      tail_at(add(rng_.uniform(0.35, 0.6), 0.1), side * a);
+      tail_at(add(rng_.uniform(0.35, 0.6), 0.1), -side * a * 0.7);
+    }
+  } else if (rng_.random() < 0.45) {
+    look(&f[0], side, 15, kLookPanDeg);
   }
   stand_pose_ = {0, 0, 0, 0};
-  bool head = false;
   for (int i = 0; i < n; i++) {
     BodyPose& p = f[i].p;
+    p = {p.pitch * scale, p.roll * scale, p.dh * scale, p.xs * scale};
     for (int k = 0; k < 4 && !stand_fits(p); k++) p = {p.pitch / 2, p.roll / 2, p.dh / 2, p.xs / 2};
     if (!stand_fits(p)) p = {0, 0, 0, 0};
     if (d_fabs(p.pitch) + d_fabs(p.roll) + d_fabs(p.dh) + d_fabs(p.xs) >
         d_fabs(stand_pose_.pitch) + d_fabs(stand_pose_.roll) + d_fabs(stand_pose_.dh) + d_fabs(stand_pose_.xs))
       stand_pose_ = p;
-    head = head || f[i].head;
   }
-  f[n++] = {{0, 0, 0, 0}, 0, 0, 0, rng_.uniform(1.2, 2.2), 0, head};  // back to STAND
+  f[n++] = {{0, 0, 0, 0}, 0, 0, 0, rng_.uniform(1.0, 1.8), 0, true, true};  // back to STAND, the head to its hold
+  double pan = head_pan_, tilt = head_tilt_, tail = 0;
   for (int i = 0; i < n; i++) {
     tricks::Keyframe& kf = stand_frames_[i];
     mem_zero(&kf, sizeof kf);
@@ -508,15 +605,23 @@ void Alive::plan_stand(AliveMove m, bool look) {
     double a[KILO_JOINT_COUNT];
     stand_legs(model_, f[i].p, a);
     for (int k = 3; k < (int)KILO_JOINT_COUNT; k++) kf.ang[k] = (int8_t)d_iround(a[k]);
-    kf.ang[0] = head ? (int8_t)d_iround(kStand[0] + f[i].pan) : tricks::kAngleUnchanged;
-    kf.ang[1] = head ? (int8_t)d_iround(kStand[1] + f[i].tilt) : tricks::kAngleUnchanged;
-    kf.ang[2] = (int8_t)d_iround(kStand[2] + f[i].tail);
+    if (i == n - 1) {
+      pan = head_pan_;
+      tilt = head_tilt_;
+      tail = 0;
+    } else {
+      if (f[i].head) pan = f[i].pan, tilt = f[i].tilt;
+      if (f[i].tl) tail = f[i].tail;
+    }
+    kf.ang[0] = (int8_t)d_iround(kStand[0] + d_clamp(pan, -kLookPanDeg, kLookPanDeg));
+    kf.ang[1] = (int8_t)d_iround(kStand[1] + d_clamp(tilt, kLookTiltLoDeg, kLookTiltHiDeg));
+    kf.ang[2] = (int8_t)d_iround(kStand[2] + tail);
   }
   stand_.n_frames = (uint8_t)n;
   stand_.loop_start = 0;
   stand_.loop_end = (uint8_t)(n - 1);
   stand_.repeats = 1;
-  stand_.joint_mask = head ? (uint16_t)(kStandMask | 0x3u) : kStandMask;
+  stand_.joint_mask = (uint16_t)(kStandMask | 0x3u);
   stand_.flags = 0;
   stand_.end_posture = KILO_POSTURE_STAND;
   stand_.exp_roll = 0;
@@ -599,11 +704,54 @@ void Alive::build_sit(const SitMoveDef& d, double a, bool mirror, bool head) {
   trick_.stop_ticks = 0;
 }
 
-void Alive::plan_sit(AliveMove m) {
+void Alive::plan_sit(AliveMove m, double scale) {
   const SitMoveDef* d = sit_move_def(m);
   if (d == nullptr || m == AliveMove::Flinch) d = sit_move_def(AliveMove::Tail);  // a standing move: a tail flick
   bool mirror = d->sided && rng_.random() < 0.5;
-  build_sit(*d, rng_.uniform(d->a_lo, d->a_hi), mirror, false);
+  build_sit(*d, rng_.uniform(d->a_lo, d->a_hi) * scale, mirror, false);
+}
+
+// A small move drawn: predicted on the one model (engine/predict.h, as the player will predict it) before it
+// is played. Boot 27 (144.1 s): a sitting move the model said tips him (a topple of 6.6 mm against 6) reached
+// the player and was refused there; the layer draws only what the model allows: one it says tips him is
+// drawn again, smaller (half the body's share each time), and after three tries none plays this time.
+void Alive::draw(AliveMove m, bool standing, double now) {
+  drawn_move_ = m;
+  drawn_standing_ = standing;
+  if (standing) plan_stand(m, drawn_scale_);
+  else plan_sit(m, drawn_scale_);
+  engine::Joints from;
+  engine::posture_joints(standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT, &from);
+  drawn_ = pred_.ask(model_, standing ? stand_ : trick_, false, &from) != engine::PlanState::Failed;
+  if (!drawn_) {  // (no prediction to be had: the player predicts it and decides)
+    drawn_scale_ = 1.0;
+    play_move(standing ? stand_ : trick_, m, now, standing);
+    return;
+  }
+  check_drawn(now);
+}
+
+void Alive::check_drawn(double now) {
+  engine::PlanState s = pred_.state() == engine::PlanState::Planning ? pred_.plan(engine::slice_left()) : pred_.state();
+  if (s == engine::PlanState::Planning) return;
+  drawn_ = false;
+  if (s == engine::PlanState::Ready && pred_.result().tips) {
+    redraws_++;
+    logf(log_.status(), LogLevel::Info, "alive: %s (%s) drawn again smaller: the model says it tips him (%s)",
+         alive_move_name(drawn_move_), drawn_standing_ ? "standing" : "sitting",
+         pred_.result().why != nullptr ? pred_.result().why : "?");
+    if (drawn_scale_ > 0.2) {
+      drawn_scale_ *= 0.5;
+      draw(drawn_move_, drawn_standing_, now);
+      return;
+    }
+    drawn_scale_ = 1.0;
+    last_ = drawn_move_;
+    next_at_ = now + rng_.uniform(kSitPauseMinS, kSitPauseMaxS);  // none this time
+    return;
+  }
+  drawn_scale_ = 1.0;
+  play_move(drawn_standing_ ? stand_ : trick_, drawn_move_, now, drawn_standing_);
 }
 
 bool Alive::flinch() {
@@ -673,8 +821,9 @@ bool Alive::play_move(const tricks::Trick& t, AliveMove m, double now, bool stan
   return true;
 }
 
-void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, uint8_t where) {
-  (void)head_pan;
+void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t where) {
+  head_pan_ = head_pan;
+  head_tilt_ = head_tilt;
   // the engine's stretch: the one asked for made a slice a pass; else the personality's made ahead of time
   if (stretch_.state() == engine::PlanState::Planning) stretch_.plan(model_, engine::slice_left());
   else if (has_stretch_) stretch_.warm(model_, stretch_goal(true), engine::slice_left());
@@ -721,10 +870,12 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
         play_trick(now))
       return;
     if (making_k_ >= 0) return;  // the stretch is being made: nothing else meanwhile
+    if (drawn_) {
+      check_drawn(now);
+      return;
+    }
     if (now < next_at_) return;
-    AliveMove m = pick(true, !random);
-    plan_stand(m, !random);
-    play_move(stand_, m, now, true);
+    draw(pick(true), true, now);
     return;
   }
   // sitting: a move is a trick; the next waits for it and the pause; the head looks around meanwhile
@@ -733,15 +884,17 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
   if (!ready(where, KILO_POSTURE_SIT)) return;
   if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
   if (making_k_ >= 0) return;  // the stretch is being made: nothing else meanwhile
+  if (drawn_) {
+    check_drawn(now);
+    return;
+  }
   if (now < next_at_) return;
-  AliveMove m = pick(false, false);
-  plan_sit(m);
-  play_move(trick_, m, now, false);
+  draw(pick(false), false, now);
 }
 
 void Alive::metrics_line(char* out, uint32_t n) const {
-  uint32_t len = format(out, n, "alive: moves=%u looks=%u sit_failures=%u tricks=%u trick_failures=%u",
-                        (unsigned)moves_, (unsigned)looks_, (unsigned)sit_failures_, (unsigned)tricks_,
+  uint32_t len = format(out, n, "alive: moves=%u looks=%u sit_failures=%u redraws=%u tricks=%u trick_failures=%u",
+                        (unsigned)moves_, (unsigned)looks_, (unsigned)sit_failures_, (unsigned)redraws_, (unsigned)tricks_,
                         (unsigned)trick_failures_);
   for (int i = 0; i < (int)AliveMove::kCount; i++)
     if (counts_[i] != 0) len += format(out + len, n - len, " %s=%u", alive_move_name((AliveMove)i), (unsigned)counts_[i]);

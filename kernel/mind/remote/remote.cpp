@@ -226,7 +226,7 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
   note_ = "";
   describe(arg, text_, sizeof text_);
   if (frozen_) {
-    done("ignored (frozen: B6 or A7 to go on)", false);
+    done("frozen already: only B6 or A7 act now", false);
     return;
   }
   bool trick = player_.busy();
@@ -265,28 +265,45 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
   note_ = "";
   describe(arg, text_, sizeof text_);
   uint64_t now = clock_.now_us();
-  if (frozen_) {
+  if (frozen_) {  // C7's hold: B6 and A7 end it; every other key is refused (the refused signal)
     if (!stop_key(key)) {
-      done("ignored (frozen: B6 or A7 to go on)", false);
+      done("refused: frozen (C7): only B6 or A7 act now", true);
       return;
     }
     frozen_ = false;
     note_ = "unfrozen, ";
   }
-  const bool second_c5 = calib_key(key) && calib_held();  // C5 again, no key between: the self-measurement
+  measure_next_ = calib_key(key) && calib_held();  // C5 again, no key between: the self-measurement
   calib_held_ = false;
   if (measure_ != nullptr && measure_->active()) {  // every key stops it first (into STAND)
     measure_->stop(text_);
     if (calib_key(key)) {
+      measure_next_ = false;
       done("measurement stopped: standing", false);
       return;
     }
-    if (!stop_key(key)) {
-      done("measurement stopped: standing (only B6, A7 and C7 act after it)", false);
-      return;
-    }
-    note_ = "measurement stopped, ";
+    note_ = "measurement stopped, ";  // then the key's own action, once it has ended
+    phase_ = Phase::StopMeasure;
+    deadline_ = now + kTrickStopWaitUs;
+    return;
   }
+  dispatch(now);
+}
+
+bool RemoteControl::trick_under_way() const {
+  if (key_ != nullptr && key_->kind == Kind::Trick && phase_ != Phase::Idle) return true;
+  return play_ != 0 && player_.busy() && player_.result().play == play_;
+}
+
+void RemoteControl::played(uint32_t play) {
+  play_ = play;
+  play_name_ = key_->name;
+}
+
+// The key's own action (begin(): frozen and the self-measurement dealt with).
+void RemoteControl::dispatch(uint64_t now) {
+  phase_ = Phase::Idle;
+  const Key& key = *key_;
   if (behaviour_ != nullptr && behaviour_->active()) {
     if (key.kind == Kind::Behaviour) {  // A5 again: one of the random mode's tricks (behaviour/alive.h)
       const char* what = nullptr;
@@ -294,16 +311,27 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       done(what != nullptr ? what : ok ? "random mode: a trick" : "random mode: no trick", !ok);
       return;
     }
-    if (!stop_key(key) && &key != &laptop_key_ && !behaviour_->yields(key)) {  // (the laptop's trick stops it)
-      done("ignored (behaviour runner active)", false);
-      return;
+    // a trick key plays its trick and the random mode goes on after it (the runner holds off meanwhile:
+    // trick_under_way()); every other key ends the random mode and does its own action
+    if (key.kind != Kind::Trick) {
+      behaviour_->stop();
+      note_ = "behaviour runner stopped, ";
     }
-    behaviour_->stop();
-    note_ = "behaviour runner stopped, ";
+  }
+  // a move off his feet while he lies on a side or his back: refused (B6 and B1 get him up)
+  const bool moves_him = key.kind == Kind::Trick || key.kind == Kind::Gait || key.kind == Kind::Turn ||
+                         key.kind == Kind::Speed;
+  const char* down = moves_him && posture_hook_ != nullptr && !walking() ? posture_hook_->down() : nullptr;
+  if (down != nullptr) {
+    char what[112];
+    format(what, sizeof what, "%s refused: %s (B6 or B1 gets him up)", key.kind == Kind::Trick ? key.name : "walk",
+           down);
+    if (key.kind == Kind::Trick && notes_ != nullptr) notes_->refused(key.name, down);
+    done(what, true);
+    return;
   }
   switch (key.kind) {
     case Kind::Posture:
-      measure_next_ = second_c5;
       if (posture_hook_ != nullptr && !walking() && posture_hook_->on_its_way(key.name)) {
         done("posture: already on its way there (the engine's move goes on)", false);  // boot 22: a second B6
         return;
@@ -315,12 +343,13 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       stop_then_act(now);
       return;
     case Kind::Trick:
-      if (player_.busy() && !(behaviour_ != nullptr && behaviour_->small_move())) {
-        stop_trick();  // the toggle: a second press brings it down (the rear-up: the way he went up)
-        done("trick stopped: coming down", false);
+      if (trick_under_way() && str_eq(play_name_, key.name)) {  // the same trick's key again: it goes on
+        char what[96];
+        format(what, sizeof what, "%s is playing already (B6 or C7 stop it)", key.name);
+        done(what, false);
         return;
       }
-      stop_then_act(now);
+      stop_then_act(now);  // another trick under way comes down by its landing first, then this one
       return;
     case Kind::Gait: {
       const engine::Gait* p = engine::find_gait(key.name);
@@ -429,7 +458,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg) {
       return;
     }
     default:
-      done("ignored (no action on this key)", false);
+      done("no action on this key", false);
       return;
   }
   // A walk from standing: a playing trick is stopped first
@@ -462,6 +491,10 @@ void RemoteControl::step() {
   uint64_t now = clock_.now_us();
   switch (phase_) {
     case Phase::Idle:
+      return;
+    case Phase::StopMeasure:  // the self-measurement a key stopped: its end (STAND), then the key's action
+      if (measure_ != nullptr && measure_->active() && now < deadline_) return;
+      dispatch(now);
       return;
     case Phase::StopWalk: {
       if (walker_.active() && now < deadline_) return;
@@ -569,17 +602,19 @@ void RemoteControl::play_rear() {
   const char* why = "the player is busy";
   if (!battery_allows(key_->name, (double)rear_.load_peak())) return;
   const tricks::Trick& t = rear_.trick();
-  if (player_.start(t, false, tricks::kSpeedUnity, &why) == 0) {
+  uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
+  if (play == 0) {
     format(what, sizeof what, "rear_up failed: %s", why);
     if (notes_ != nullptr) notes_->refused(key_->name, why);
     done(what, true);
     return;
   }
+  played(play);
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
   char top[12];
   tricks::fmt_a16(top, rear_.trick().track_a16[rear_.top_frame()]);
-  format(what, sizeof what, "rear_up started: up to %s deg nose up (the model), %u s; any key brings him down",
+  format(what, sizeof what, "rear_up started: up to %s deg nose up (the model), %u s; B6, C7, a walk or another trick key bring him down",
          top, (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
   done(what, false);
   // the servo loads the model predicts, for the recording to be held against (engine/rest.h worst_load)
@@ -592,7 +627,22 @@ void RemoteControl::play_rear() {
        planner::round_i(rear_.load_peak() * 100) / 100, planner::round_i(rear_.load_peak() * 100) % 100,
        jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear_.load_where(), planner::round_i(rear_.over_up_s() * 1000),
        planner::round_i(model_.hold_kgcm * 100) / 100, planner::round_i(model_.hold_kgcm * 100) % 100,
-       planner::round_i(rear_.over_down_s() * 1000));
+       (int)planner::round_i(rear_.over_down_s() * 1000));
+  // the stand on the hind feet and the tail (engine/rear.h): made, or why not; and the way down's topple
+  if (rear_.standing()) {
+    const engine::RearStand& st = rear_.stand();
+    logf(log_, LogLevel::Info,
+         "rear_up stand (the model): the paws %d mm higher than on the haunches, %d deg nose up; hind shoulders %d.%02d, "
+         "knees %d.%02d, tail %d.%02d kg cm (the tail tip carries %d g)",
+         (int)planner::round_i(st.paw_gain_mm), (int)planner::round_i(st.pitch), (int)planner::round_i(st.sh_kgcm * 100) / 100,
+         (int)planner::round_i(st.sh_kgcm * 100) % 100, (int)planner::round_i(st.kn_kgcm * 100) / 100,
+         (int)planner::round_i(st.kn_kgcm * 100) % 100, (int)planner::round_i(st.tail_kgcm * 100) / 100,
+         (int)planner::round_i(st.tail_kgcm * 100) % 100, (int)planner::round_i(st.tail_g));
+  } else {
+    logf(log_, LogLevel::Info, "rear_up stand not made: %s; the top is on the haunches", rear_.why_no_stand());
+  }
+  logf(log_, LogLevel::Info, "rear_up way down (the model): the largest topple %d mm, in %s",
+       (int)planner::round_i(rear_.down_drop()), rear_.down_drop_where());
 }
 
 void RemoteControl::start_trick() {
@@ -643,18 +693,20 @@ void RemoteControl::play_skill() {
   const char* why = "the player is busy";
   if (!battery_allows(key_->name, (double)skills_.made_screen().load)) return;
   const tricks::Trick& t = skills_.trick();
-  if (player_.start(t, false, tricks::kSpeedUnity, &why) == 0) {
+  uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
+  if (play == 0) {
     format(what, sizeof what, "%s failed: %s", key_->name, why);
     if (notes_ != nullptr) notes_->refused(key_->name, why);
     done(what, true);
     return;
   }
+  played(play);
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
   const engine::Screen& s = skills_.made_screen();
   char lean[16];
   format_fixed(lean, sizeof lean, planner::fixed_i(s.worst(), 1), 1);
-  format(what, sizeof what, "trick %s started from %s (%u s, the model's worst lean %s deg%s; again, B6 or C7 stop it)",
+  format(what, sizeof what, "trick %s started from %s (%u s, the model's worst lean %s deg%s; B6 or C7 stop it)",
          key_->name, engine::posture_word(t.end_posture), (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u), lean,
          s.risky ? ", RISKY" : "");
   done(what, false);
@@ -742,7 +794,7 @@ void RemoteControl::act() {
       return;
     }
     default:
-      done("ignored", false);
+      done("no action on this key", false);
       return;
   }
 }

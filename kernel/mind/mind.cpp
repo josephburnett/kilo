@@ -270,7 +270,9 @@ void Mind::poll() {
     intent::State st = estimator_.state();
     uint8_t where = st == intent::State::Standing ? (uint8_t)KILO_POSTURE_STAND
                     : st == intent::State::Sitting ? (uint8_t)KILO_POSTURE_SIT : (uint8_t)0;
-    alive_.poll((double)clock_.now_us() / 1e6, mode, intent_.active() || walker_.active(), calm, head_held(2), where);
+    // a key's action under way (a trick being made, a walk being stopped ...) has the body: the layer waits
+    bool moving = intent_.active() || walker_.active() || remote_.busy() || remote_.trick_under_way();
+    alive_.poll((double)clock_.now_us() / 1e6, mode, moving, calm, head_held(2), head_held(4), where);
   }
   lap("the alive layer (a trick made)");
   battery_step();
@@ -785,13 +787,14 @@ void Mind::ir_key(const kilo_event_t& e) {
     return;
   }
   if (key->kind == remote::Kind::Ignore) {  // C1 (A1 unless switched on)
-    logf(log_, LogLevel::Info, "remote %s: ignored (no action on this key)", text);
+    logf(log_, LogLevel::Info, "remote %s: no action on this key", text);
     metrics_.keys_no_action++;
     return;
   }
-  if (host_controls()) {
-    logf(log_, LogLevel::Info, "remote %s: ignored (a laptop client holds the body)", text);
+  if (host_controls()) {  // the laptop's controller has the body: refused, and the person beside him sees it
+    logf(log_, LogLevel::Info, "remote %s: refused (a laptop client holds the body)", text);
     metrics_.keys_laptop++;
+    signal(signals::Signal::Refused, "key refused: a laptop client holds the body");
     return;
   }
   char guard_why[112];
@@ -810,13 +813,7 @@ void Mind::ir_key(const kilo_event_t& e) {
   recorder_.key(text);  // into a trick or walk run: which key stopped it
   if (intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
     intent_.cancel("a key was pressed while righting");  // any other key stops it (and he stays down: B1 again)
-  remote_.perform(*key, arg);
-  // the remote ignored it by design (frozen, the runner active, a steer at its end ...): counted as ignored
-  const char* last = remote_.last();
-  if (last != nullptr && str_starts(last, "ignored")) {
-    metrics_.keys_acted--;
-    metrics_.keys_ignored++;
-  }
+  remote_.perform(*key, arg);  // its action, or its refusal (the refused signal: signal_events)
 }
 
 // ---- the session metrics (METRICS, kilo metrics --host; saved with the log) --------------
@@ -1173,7 +1170,6 @@ void Mind::sit_and_behave() {
   }
   const char* what = nullptr;
   bool ok = runner_hook_.start(&what);
-  runner_by_guard_ = ok;
   if (ok) posture("sit", -1, "guard");
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: behaviour runner %s (sitting variant%s%s)",
        ok ? "started" : "not started", what != nullptr ? ": " : "", what != nullptr ? what : "");
@@ -1209,19 +1205,11 @@ void Mind::RunnerHook::stop() {
   m_.runner_.stop();
   m_.alive_.stop();
   m_.sitting_variant_ = false;
-  m_.runner_by_guard_ = false;
 }
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).
 bool Mind::RunnerHook::trick(const char** what) {
   return m_.alive_.request_trick((double)m_.clock_.now_us() / 1e6, what);
-}
-
-// The runner the guard started gives way to the walking keys (turn, back up; a forward key the guard
-// refuses before it gets here), so Kilo can be steered away from what stopped him.
-bool Mind::RunnerHook::yields(const remote::Key& key) {
-  return m_.runner_by_guard_ && (key.kind == remote::Kind::Gait || key.kind == remote::Kind::Turn ||
-                                 key.kind == remote::Kind::Speed);
 }
 
 // ---- the behaviour layer's body -------------------------------------------------------------
@@ -1271,8 +1259,10 @@ bool Mind::Body::look(double pan, double tilt) {
 }
 
 uint32_t Mind::Body::play(const char* trick) {
-  // one of the original's (engine/skill.h): from the posture the tree holds, made a slice a pass
-  uint8_t at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+  // one of the original's (engine/skill.h): from where the state estimate has him (as a key's trick), else
+  // the posture the tree holds; made a slice a pass
+  uint8_t at = m_.posture_hook_.where();
+  if (at != KILO_POSTURE_STAND && at != KILO_POSTURE_SIT) at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
   engine::PlanState s = skills_.ask(model_, trick, engine::Use::Random, at);
   if (s == engine::PlanState::Failed) {
     logf(m_.log_, LogLevel::Warn, "behaviour: trick %s not played: %s", trick, skills_.why());

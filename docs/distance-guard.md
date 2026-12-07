@@ -361,8 +361,10 @@ The guard starts the A5 behaviour runner in its sitting form: everything
 the behaviours would do standing, Kilo does sitting (the log says
 `behaviour: posture stand: sit (the sitting variant)`), with the moves of
 the alive layer (`kernel/mind/behaviour/alive.h`: leans, shrugs, a paw
-lifted, tail swishes, the head looking around). B6, A7 and C7 stop it as
-they stop A5, and so do the turning and backing keys.
+lifted, tail swishes, the head looking around). The keys act on it as on
+the A5 random mode (docs/architecture.md, "Who may ask for what"): a trick
+key plays its trick and it goes on after; every other key ends it and does
+its own action (a forward key while something is ahead is refused).
 
 ## Known limits
 

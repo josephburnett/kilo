@@ -743,7 +743,7 @@ void test_calibration_hold_over_the_host() {
   r.run_ms(100);
   CHECK(r.mind.host().controller() == 0 && r.posture_goal() == KILO_POSTURE_CALIB);
   size_t from = r.body.sent.size();
-  r.key(kA7);  // the remote while the laptop holds the body: ignored
+  r.key(kA7);  // the remote while the laptop holds the body: refused (the refused signal)
   bool held = true;
   for (int s = 0; s < 600 * 2; s++) {  // 10 minutes, the CLI's KEEPALIVE every 500 ms
     r.run_ms(500);
@@ -758,7 +758,7 @@ void test_calibration_hold_over_the_host() {
   }
   CHECKF(held && r.state() == State::Awake, "held %d state %s behaviour %d controller %d",
          held, power::state_name(r.state()), r.mind.behaviour_active(), (int)r.mind.host().controller());
-  CHECK(r.log.has("remote A7 (0xA2, sleep): ignored (a laptop client holds the body)"));
+  CHECK(r.log.has("remote A7 (0xA2, sleep): refused (a laptop client holds the body)"));
   CHECK(r.body.cal[10] == 136 && r.body.count(KILO_MSG_CAL_SET) == 1);
   bool status = false;
   for (const HostFrame& f : b.take()) status = status || (f.type == KILO_HOST_MSG_CAL_STATUS && f.seq == 1);

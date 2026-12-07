@@ -161,6 +161,57 @@ waking from LIMP, a posture from UNKNOWN, CALIB, STANCE, the link
 watchdog), listed with why in docs/movement-engine.md; it reports the
 model's reference there too, or 0 where there is none (fallen, limp).
 
+### Who may ask for what, and what happens when two ask
+
+Since 2026-12-06 (the owner, after boot 27: "When I push a button that's
+what I want to happen"): **a person's key press always does what the key
+says, whatever mode he is in, or he gives the refused signal and the log
+says why. Never silence.** Who asks, and in what order they win:
+
+| Who asks | What | Through |
+|---|---|---|
+| A person's key (the remote) | a posture, a walk, a turn, a speed, a trick, the random mode, the get-up, freeze | `remote/remote.h`: the key's table entry is the request; postures go to the intent (`Mind::posture`), tricks are made on the model by the remote and played by the trick player, walks by the walker |
+| The laptop | a posture (`POSTURE`), one of the original's tricks (`TRICK`) | the same: `Mind::posture`, and the trick as a key would ask (`RemoteControl::laptop_trick`); every request has its RESULT |
+| The distance guard | stop a walk, back off, sit, look, lean back | its own safety reactions (`guard/guard.h`), postures through `Mind::posture` |
+| The behaviour runner and the alive layer | postures, looks, their tricks, the small idle moves | postures through `Mind::posture`, moves through the trick player, each predicted on the model first |
+| Automatic righting | the get-up | the intent "be standing" (`Mind::right_him`), as B1 |
+
+**Priorities: a person's key > the guard's safety reaction > the behaviour
+and the idle moves.**
+
+- A key while the random mode runs: A5 asks for one of its tricks; a trick
+  key (rows 2, 3, A1) plays its trick, the runner's tree and the alive
+  layer hold off while it is under way, and the random mode goes on after
+  it; every other key ends the random mode and does its own action (B6
+  stands, a walk key walks).
+- A key while an idle move plays (standing or sitting): the move stops back
+  to its posture over a few ticks and the key acts.
+- A trick key while a trick plays: the same trick's key changes nothing (one
+  press, one action); another trick's key brings the playing one down by its
+  safe landing and plays the new one. B6 and C7 are the stop keys; A7 and a
+  walk key stop a trick too.
+- Deliberate locks refuse with the signal, never silently: C7's freeze (only
+  B6 and A7 act), a laptop holding the body (every key). The
+  self-measurement is stopped by any key, which then does its own action.
+- The model and the battery: a move the model says tips him, or that needs
+  more battery than he has at rest, is refused (purple, or orange for the
+  battery). A trick or a walk while he lies on a side or his back is
+  refused; B6 and B1 get him up.
+- **Where the guard wins over a key**: a key that would walk him forward
+  into something ahead is refused (the refused signal, "distance guard" in
+  the log); turning, backing up and B6 go through. Nothing else of a key's
+  is overridden by the guard; while a key's trick plays the guard waits.
+- The behaviour and the idle moves never refuse a person: they give way.
+  The idle moves draw only what the model allows (a move it says tips him is
+  drawn again smaller), so they never produce a refusal either.
+
+The table-driven host test `test_every_key_in_every_mode`
+(`kernel/host/tests/test_mind.cpp`) presses every key in every mode
+(standing, an idle move playing, sitting, lying, the random mode sitting and
+with its trick playing, a key's trick playing, walking, frozen, measuring,
+on his back, the battery too low) and checks that each press either acts or
+is refused with the signal.
+
 ---
 
 ## 3. Body firmware design
