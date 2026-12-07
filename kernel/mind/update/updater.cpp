@@ -243,7 +243,7 @@ void KernelUpdater::install() {
     if (moved) {
       if (store_.rename(kKernelOldFile, kKernelFile) != KernelStore::Result::Ok) {
         logf(log_, LogLevel::Error, "update: cannot put %s back as %s either: the card has NO %s; rewrite it "
-             "in a card reader (kernel/README.md)", kKernelOldFile, kKernelFile, kKernelFile);
+             "in a card reader", kKernelOldFile, kKernelFile, kKernelFile);
         store_.sync();
         fail(KILO_UPDATE_ERROR_CARD_BROKEN);
         return;

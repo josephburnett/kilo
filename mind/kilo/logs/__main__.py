@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     tw.add_argument("file")
     tw.add_argument("--json", action="store_true")
     wl = sub.add_parser("wall", help="a forward walk toward a wall (.krec): distance travelled, speed, per step "
-                                     "cycle, slip, heading, with an error estimate (docs/wall-walk.md)")
+                                     "cycle, slip, heading, with an error estimate")
     wl.add_argument("file")
     wl.add_argument("--run", type=int, default=None, help="this walk (default: every forward walk in the file)")
     wl.add_argument("--json", action="store_true", help="the analysis as JSON")

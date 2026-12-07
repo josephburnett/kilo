@@ -443,7 +443,7 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
     if k["random_mode_asked"]:
         L.append(f"  the random mode asked for: {', '.join(k['random_mode_asked'])}")
     if any(p["key"] == "C5" for p in k["presses"]):
-        L.append("  C5 pressed: if the self-measurement ran, fit it (kilo model fit; docs/self-measurement.md)")
+        L.append("  C5 pressed: if the self-measurement ran, fit it (kilo model fit)")
     L += ["", "moves (measured - model, deg: largest signed at +s, rms)"]
     for r in c["moves"]:
         line = f"  {r['t_s']:8.2f}s {r['move'][:30]:30s} {r['ended']:8s}"

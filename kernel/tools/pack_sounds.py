@@ -4,7 +4,7 @@ generated C++ table (kernel/mind/sound/sound.h's kSounds: name, sample
 rate, length, samples) and a size report. kernel/Makefile runs it on every
 build (kernel/host/Makefile too, for kilo-mind-host); it rewrites the table
 only when it changes, and stops the build, saying why, when a file cannot
-be used or the sounds do not fit the budget. docs/sound.md.
+be used or the sounds do not fit the budget.
 
     python3 kernel/tools/pack_sounds.py DIR OUT.cpp [--budget BYTES] [--report]
 

@@ -85,15 +85,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     __import__("kilo.cli_cal").cli_cal.add_parser(sub)  # kilo cal (cli_cal.py)
 
-    s = sub.add_parser("guard", help="the distance guard: on, off, or how it stands (docs/distance-guard.md)")
+    s = sub.add_parser("guard", help="the distance guard: on, off, or how it stands")
     s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
     s.add_argument("--json", action="store_true")
 
     __import__("kilo.cli_sound").cli_sound.add_parser(sub)  # kilo sound (cli_sound.py)
 
     s = sub.add_parser(
-        "trick", help="play one of the original firmware's tricks over --host, the risky ones too "
-                      "(docs/tricks.md); again while it plays: stop it",
+        "trick", help="play one of the original firmware's tricks over --host, the risky ones too; "
+                      "again while it plays: stop it",
         description="Ask the mind to play one of the original Nybble firmware's tricks. The mind makes it from "
                     "the body model and plays it as a remote key would: from its posture (stand or sit), "
                     "through the original's poses and back. Only from here: the ones the model calls risky "
@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="seconds to wait for the flash to end (default 60)")
     s.add_argument("--force-dir", action="store_true", help=argparse.SUPPRESS)  # --sd: tests, a plain dir
     s.add_argument("--rollback", action="store_true",
-                   help="flash the last good image kept on the mind's SD (not yet: docs/fast-boot.md §6)")
+                   help="flash the last good image kept on the mind's SD (not yet)")
 
     s = sub.add_parser(
         "key", help="this laptop's key for --host: init (make it, once) or show (the line for "

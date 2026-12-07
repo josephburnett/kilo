@@ -162,7 +162,7 @@ $(shell mkdir -p $(BUILD) && (echo $(OBJS) | cmp -s - $(BUILD)/objs || echo $(OB
 $(TARGET).img: $(BUILD)/objs
 
 toolchain:
-	@test -x $(PREFIX)gcc || { echo "no toolchain at $(TOOLCHAIN) (see kernel/README.md)"; exit 1; }
+	@test -x $(PREFIX)gcc || { echo "no toolchain at $(TOOLCHAIN)"; exit 1; }
 
 # Circle's Config.mk is git-ignored inside the submodule. Generated here,
 # rewritten only when its content changes.

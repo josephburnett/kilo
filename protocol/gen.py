@@ -197,7 +197,7 @@ def validate(spec: dict) -> None:
         if not -32768 <= p["min"] <= p["default"] <= p["max"] <= 32767:
             raise SpecError(f"param {p['name']}: need i16 min <= default <= max")
         if not p.get("brief") or "|" in p["brief"]:
-            raise SpecError(f"param {p['name']}: a brief (the docs table's Meaning, no '|')")
+            raise SpecError(f"param {p['name']}: a brief (a one-line meaning, no '|')")
     if sorted(pids) != list(range(len(pids))):
         raise SpecError("param ids must be dense from 0")
     telem_div = next(p["default"] for p in spec["params"] if p["name"] == "TELEM_DIV")
@@ -886,7 +886,7 @@ def gen_c_host(spec: dict, w) -> None:
     """The laptop channel: constants, ids, payload structs and per-type helpers.
     Host-only (the body never calls them), so the helpers are plain switches."""
     h = spec["host"]
-    w("/* ---- Laptop interface: the host channel (spec [host], [[host_messages]]; docs/fast-boot.md §5) ----")
+    w("/* ---- Laptop interface: the host channel (spec [host], [[host_messages]]) ----")
     w(" * Frame on TCP: len u16 LE (bytes after it) | type | seq | payload | crc16 LE over type..payload. */")
     for k, v in h.items():
         if isinstance(v, list):
@@ -1347,7 +1347,7 @@ def gen_py_host(spec: dict, L: list) -> None:
     h = spec["host"]
     w("")
     w("")
-    w("# ---- Laptop interface: the host channel (spec [host], [[host_messages]]; docs/fast-boot.md §5) ----")
+    w("# ---- Laptop interface: the host channel (spec [host], [[host_messages]]) ----")
     w("# Frame on TCP: len u16 LE (bytes after it) | type | seq | payload | crc16 LE over type..payload")
     w("# (kilo_link_codec.build_host_frame, HostStreamDecoder).")
     for k, v in h.items():

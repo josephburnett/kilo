@@ -64,7 +64,7 @@ def check_offset(j: int, new_deg: float, now_deg: float | None = None) -> str | 
         if now_deg is not None:
             room = (C.OFFSET_MAX - now_deg) if new_deg > 0 else (-C.OFFSET_MAX - now_deg)
             msg += f" (now {now_deg:+.2f}; a nudge of at most {room:+.2f} fits)"
-        return msg + ". A leg that needs more sits a spline tooth off: re-seat it (docs/calibration.md)."
+        return msg + ". A leg that needs more sits a spline tooth off: re-seat it."
     return None
 
 

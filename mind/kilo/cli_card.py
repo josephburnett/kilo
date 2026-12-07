@@ -360,7 +360,7 @@ def next_boot_text(plan: Plan, built_kernel: bool) -> list[str]:
                    "three purple flashes (no white) mean refused: battery low, or the files damaged; then "
                    "green, with the old firmware. White that stays, with the ACT light blinking slowly, means "
                    "the board has no working firmware: read the card. The same build: dark, then green. A "
-                   "sound as well only if a speaker is connected (docs/signals.md).")
+                   "sound as well only if a speaker is connected.")
         out.append(f"- either way the mind writes what happened to {RESULT_FILE} on the card. Afterwards put the "
                    "card back in this laptop and run: kilo card PATH --status")
     return out

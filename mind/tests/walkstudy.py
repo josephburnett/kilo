@@ -1,4 +1,4 @@
-"""The walk's floor recordings (docs/walking-and-balance.md §16, docs/walk-trial-results.md): what
+"""The walk's floor recordings: what
 the walk does on the floor, folded by its cycle, and the heading the gyro saw.
 
     PYTHONPATH=mind python mind/tests/walkstudy.py floor      # the recorded walks (~/kilo-logs), folded by cycle

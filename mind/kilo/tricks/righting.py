@@ -1,5 +1,5 @@
 """righting: Kilo lying on the floor in the dynamics, on the one body model, against every recorded try of
-getting him up (docs/righting.md, docs/righting-results.md).
+getting him up.
 
     python -m kilo.tricks.righting --check      the model against every recorded floor try: rc's six, the slow
                                                 kick of boots 16 and 19, the pop's (boot 20 on)

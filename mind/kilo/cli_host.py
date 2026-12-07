@@ -445,7 +445,7 @@ UPDATE_ERROR_HELP = {
     "WRITE_FAILED": "writing kernel7.new failed; the card's kernel7.img is unchanged",
     "VERIFY_FAILED": "kernel7.new read back differs; the card's kernel7.img is unchanged",
     "INSTALL_FAILED": "a rename failed; the card's kernel7.img is still the old kernel",
-    "CARD_BROKEN": "the card has NO kernel7.img now: rewrite it in a card reader (docs/fast-boot-first-boot.md)",
+    "CARD_BROKEN": "the card has NO kernel7.img now: rewrite it in a card reader",
 }
 
 
@@ -630,8 +630,7 @@ def run_host(args: argparse.Namespace) -> int:
     if fn is None:
         return _unavailable(args.cmd)
     if args.cmd == "flash" and args.rollback:
-        print("kilo flash --rollback: not yet (the mind keeps no last good image on SD yet; "
-              "docs/fast-boot.md §6)", file=sys.stderr)
+        print("kilo flash --rollback: not yet (the mind keeps no last good image on SD yet)", file=sys.stderr)
         return EXIT_ERR
     if args.cmd == "flash" and args.sd is not None:
         print("kilo flash --sd: not with --host", file=sys.stderr)

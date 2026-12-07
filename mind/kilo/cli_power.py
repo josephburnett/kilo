@@ -34,7 +34,7 @@ def add_parsers(sub: Any) -> None:
                                    "whether the servos are on, "
                                    "the time in each, and the battery's trend in mV per minute. With a .krec "
                                    "(kilo record fetch): the trend per stretch of the recording (asleep, limp, "
-                                   "resting or standing, walking, a trick). docs/power.md.")
+                                   "resting or standing, walking, a trick).")
     s.add_argument("file", nargs="?", default=None, help="a recording (.krec) instead of --host")
     s.add_argument("--json", action="store_true", help="as JSON")
 

@@ -122,7 +122,7 @@ class FakeMind:
             if bytes(m.name).decode() in TRICK_NAMES:
                 self._ok(c, seq, m, 0, b"asked")
             else:
-                self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"no such trick (docs/tricks.md)")
+                self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"no such trick")
         elif isinstance(m, P.HostBridgeOpen) or isinstance(m, P.HostBridgeClose):
             self._ok(c, seq, m)
         elif isinstance(m, P.HostReboot):

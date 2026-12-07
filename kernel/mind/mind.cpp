@@ -160,14 +160,13 @@ void Mind::start() {
          personality(cfg_).name);
   if (cfg_.remote) logf(log_, LogLevel::Info, "IR remote on");
   logf(log_, LogLevel::Info,
-       "state estimate on; stand, sit and rest are the engine's moves from the model (docs/intent.md)");
+       "state estimate on; stand, sit and rest are the engine's moves from the model");
   logf(log_, LogLevel::Info,
        "righting: lying still on a side or his back for %u s he gets up by himself (the engine's get-up, "
-       "%d tries, then limp); B1 asks for it too (docs/righting.md)",
+       "%d tries, then limp); B1 asks for it too",
        (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
-       "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d; "
-       "docs/distance-guard.md)",
+       "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d)",
        guard_.enabled() ? "on" : "off", (int)guard::kBlueMinMm, (int)guard::kRedMm, (int)guard::kBlueStillMm,
        (int)guard::kRedStillMm);
   {
@@ -175,7 +174,7 @@ void Mind::start() {
     if (sound_.count() == 0)
       logf(log_, LogLevel::Info, "sound: no sounds in this image%s", cfg_.sound_output == nullptr ? " (no output)" : "");
     else
-      logf(log_, LogLevel::Info, "sound: %u sounds (%u.%u s) in the image, %s, volume %u; docs/sound.md",
+      logf(log_, LogLevel::Info, "sound: %u sounds (%u.%u s) in the image, %s, volume %u",
            (unsigned)sound_.count(), (unsigned)(ms / 1000u), (unsigned)(ms / 100u % 10u), sound_.enabled() ? "on" : "off",
            (unsigned)sound_.volume());
   }
@@ -1033,7 +1032,7 @@ bool Mind::forward_key(const remote::Key& key) const {
 const char* Mind::laptop_trick(const char* name) {
   if (!cfg_.remote) return "the remote is off in this build (the tricks go through it)";
   if (host_controls()) return "a laptop client holds the body";
-  if (engine::find_skill(name) < 0) return "no such trick (docs/tricks.md)";
+  if (engine::find_skill(name) < 0) return "no such trick";
   if (!remote_.laptop_trick(name)) return "the remote's queue is full";
   recorder_.key("laptop trick");
   return nullptr;

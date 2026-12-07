@@ -1,4 +1,4 @@
-"""A recorded walk replayed through the virtual body (docs/walking-and-balance.md §12.2).
+"""A recorded walk replayed through the virtual body.
 
 The POSE keys a C++ mind sent (FEET in protocol 2 recordings; a ``.kwalk``,
 kilo.logs.walkrec) go tick by tick through the virtual body's POSE player
