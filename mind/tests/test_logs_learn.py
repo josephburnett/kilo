@@ -100,6 +100,11 @@ def test_strength_too_few_then_a_fit():
     st = learn.strength(few, 0.9)
     assert st["fit"] is None and "too few to fit" in st["why"]
     assert st["bounds"] == {"held_most_kgcm": 1.2, "gave_least_kgcm": 1.4}
+    # enough of each, but every play that held carried less than every one that sagged: the bracket, no fit
+    parted = [_fact(0.7 + 0.08 * i, 7300 + 100 * i, "held", t=i) for i in range(5)] + \
+        [_fact(1.43, 7800 + 30 * i, "off balance", "nose up short of its window", t=10 + i) for i in range(5)]
+    st = learn.strength(parted, 0.9)
+    assert st["fit"] == {"separates": True} and st["bounds"] == {"held_most_kgcm": 1.02, "gave_least_kgcm": 1.43}
     # gives way past 1.0 kg cm at 7400 mV, 0.5 kg cm more per volt; the plays straddle it
     plays, t = [], 0
     for mv in range(7000, 8201, 200):
@@ -139,8 +144,13 @@ def test_the_rested_voltage_against_time_in_each_state():
     assert ch["slopes"]["standing"]["mv_per_min"] == pytest.approx(60, abs=3)
     assert ch["slopes"]["limp"]["mv_per_min"] == pytest.approx(20, abs=3)
     assert not ch["curve_enough"] and ch["widest_mv"] == pytest.approx(400, abs=10)
+    # one spell each, listed with its own fall
+    assert [(sp["state"], round(sp["mv_per_min"])) for sp in ch["spells"]] == [("standing", 60), ("limp", 20)]
     text = learn.format_report(dict(ch=None, charge=ch), ("charge",))
-    assert re.search(r"standing (59|60|61)\.\d \+- ", text) and "not enough to measure the curve" in text
+    assert re.search(r"standing (59|60|61)\.\d mV/min", text) and "not enough to measure the curve" in text
+    assert "too few boots for a spread" in text
+    # limp only below a full pack, at a level no other state ties to it: its own fall there, said so
+    assert ch["slopes"]["limp"]["untold_s"] > 100 and "whose factor is not told" in text
     # REST asked and lying level (as Kilo has lain): lying, not standing by the attitude; STAND asked: standing
     s3 = _stream()
     s3.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50)))
@@ -152,6 +162,30 @@ def test_the_rested_voltage_against_time_in_each_state():
     s2 = _stream(seq0=False)
     _tel(s2, 0, 60)
     assert learn.charge_of(_sorted(s2)) is None
+
+
+def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepening():
+    # the pack falls twice as fast for the same work at 7300..7500 mV as on a full pack. Standing draws 20 mV
+    # a minute's worth on a full pack (one boot) and 40 on the low one (another); light sleep, only on the low
+    # pack, falls 20 there: 10 on a full pack. A fit blind to the level gives sleep the steepening.
+    a = _stream(7)
+    _tel(a, 0, 300, lambda t: 8000 - t / 3)
+    b = _stream(8)
+    _tel(b, 0, 150, lambda t: 7490 - t * 40 / 60)
+    _tel(b, 150, 390, lambda t: 7390 - (t - 150) / 3, flags=0, mode=int(P.Mode.LIMP))
+    b.logs.append(flight.LogRec(150 * S, 1, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)"))
+    boots = [learn.charge_of(_sorted(a), "a.krec"), learn.charge_of(_sorted(b), "b.krec")]
+    assert boots[1].servo_steps == [150.0]
+    ch = learn.charge(boots, learn.spec_numbers()["battery"])
+    assert set(ch["states_fitted"]) == {"standing", "asleep"}
+    assert ch["slopes"]["standing"]["mv_per_min"] == pytest.approx(20, abs=1.5)
+    assert ch["slopes"]["asleep"]["mv_per_min"] == pytest.approx(10, abs=1.5)
+    assert ch["slopes"]["asleep"]["full_s"] == 0
+    f = {x["level"]: x for x in ch["level_factors"]}
+    assert f["7300..7500"]["fitted"] and f["7300..7500"]["factor"] == pytest.approx(2.0, abs=0.15)
+    assert not f["7500..7700"]["fitted"]
+    text = learn.format_report(dict(charge=ch), ("charge",))
+    assert "0 s on a full pack: its number there rests on the factors" in text
 
 
 def test_the_board_s_correction_per_held_pose():
@@ -169,6 +203,19 @@ def test_the_board_s_correction_per_held_pose():
     whats = {o["what"] for o in row["off_zero"]}
     assert whats == {"corr_nose_up", "off_nose_up"}
     assert "imu_pitch_deg" in row["off_zero"][0]["points_at"]
+
+
+def test_a_stretch_held_in_several_files_counts_once():
+    def hold(pose, t, s, n, boot=7, src="rec-card-b7.krec"):
+        return learn.Hold(pose, "posture", boot, int(t * S), s, n, 1.0, 0.0, -2.0, 0.0, src)
+
+    whole = hold("STAND", 100, 6.0, 150)
+    # the same stretch in a run file that starts inside it and holds no SET_POSTURE: named by the attitude
+    run = hold("STAND (by attitude)", 102, 4.0, 100, src="run-b7-102s-walk-3.krec")
+    later = hold("STAND (by attitude)", 106.5, 3.0, 75, src="run-b7-102s-walk-3.krec")  # after it: its own
+    other_boot = hold("STAND", 100, 6.0, 150, boot=8)
+    kept = learn.once_each([run, later, whole, other_boot, whole])
+    assert kept == [whole, later, other_boot]
 
 
 def test_a_recording_s_play_replaces_the_fixture_s():
@@ -190,6 +237,12 @@ def test_the_fixtures_plays_have_the_predictor_s_numbers():
     b21 = [p for p in plays if p.boot == 21 and p.move == "rear_up"]
     assert len(b21) == 4 and all(p.rested_mv for p in b21)
     assert sum(learn.held_or_sagged(p) == "sagged" for p in b21) == 3
+    # the face wash and the pee carry their play's time since boot: the card recording's own play (with its
+    # numbers) takes their place instead of counting twice
+    pee = next(p for p in plays if p.move == "alive_pee_sit")
+    assert pee.uptime_s == pytest.approx(232.78, abs=0.01)
+    rec = learn.PlayFact("alive_pee_sit", 21, 232_776_007, 232.78, "DONE", "off balance", margin_mm=2.1)
+    assert learn.merge_fixtures([rec], [pee]) == [rec]
 
 
 def test_the_boot_check_prints_the_four_readings():

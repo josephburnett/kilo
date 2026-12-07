@@ -157,8 +157,9 @@ Every move takes the same path, whoever asked for it.
    RECORDINGS` reads the same over every recording (and the plays the test
    fixtures hold) and fits them: servo strength against voltage, the margin
    that separates the plays that held from those that fell, the fall of the
-   pack per state and its capacity, the poses whose correction always goes
-   the same way. Each fit says when the plays are too few for it.
+   pack per state and how much faster it falls as it empties, the poses
+   whose correction always goes the same way. Each fit says when the plays
+   are too few for it.
 
 Standing, sitting and resting are reached through intents
 (`kernel/mind/intent/`). The mind reads the state estimate (standing,

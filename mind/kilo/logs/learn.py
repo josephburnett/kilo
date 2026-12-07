@@ -25,11 +25,19 @@ counted once) and says when they are too few to fit.
    against the time since boot in each power state (asleep, limp, lying, sitting, standing, walking, a
    move). There is no current sensor; time in a state is the work there is. The moves' dips are not
    counted: the filtered reading climbs back after each, so a dip is the load's sag, not charge used.
-   Over all boots one least-squares fit gives each state's fall in mV per minute (each boot its own start);
-   with the spec's curve the standing fall in percent per minute gives the pack's capacity in minutes of
-   standing. Each boot's curve (the rested voltage every 10 s) is in ``--json``; it can replace the
-   estimate only when one boot covers COVER_FRAC of the curve's range, and the table says whether one does
-   (nothing writes the spec: the curve's shape is read off by hand).
+   The pack falls faster for the same work the emptier it is, and the states are not spread evenly over
+   its charge (light sleep comes late in a boot, on a low pack), so a fall per state that ignores the
+   level credits the pack's steepening to whichever state sits low. The fit therefore takes each 10 s
+   step's fall as the state's fall on a full pack (the reading at LEVEL_MV[0] or more) times the
+   steepening at the step's level, one factor per band of LEVEL_MV, fitted together over every step of
+   every boot; a step across a change of the servos' power is left out (the reading steps there). The
+   spread of each number is that of the same fit over the boots drawn again (BOOTSTRAP_N times), since the
+   readings of one boot are not independent. The factors are the pack's own curve, relative: they are
+   set beside the spec's curve's steepness in the same bands. Each spell of one state of SPELL_MIN_S or
+   more (its rested readings its own) is listed with its fall: the direct evidence the fit pools. Each
+   boot's curve (the rested voltage every 10 s) is in ``--json``; it can replace the estimate only when
+   one boot covers COVER_FRAC of the curve's range, and the table says whether one does (nothing writes the
+   spec: the curve's shape is read off by hand).
 4. **corrections**: the board corrects his balance in each pose it holds and reports by how much (TELEMETRY
    corr_pitch, corr_roll), and how far he is from its reference (pitch, roll less ref_pitch, ref_roll). A
    correction that always goes the same way in a pose is a model error in that direction. Per held pose
@@ -71,8 +79,12 @@ SPAN_MV = 300
 MARGIN_MIN_EACH = 5
 # charge
 STEP_S = 10            # a rested reading every 10 s
-STATE_MIN_S = 120      # a state's slope needs this much time over all boots
+STATE_MIN_S = 120      # a state's slope (and a level's factor) needs this much time over all boots
 COVER_FRAC = 0.7       # a measured curve needs a boot spanning this share of the curve's mV range
+LEVEL_MV = (7700, 7500, 7300)  # the levels' lower edges: the full pack (the reference), then each band below
+SPELL_MIN_S = 40       # a spell of one state this long is listed (its rested readings from 20 s in)
+BOOTSTRAP_N = 200      # the fit again over the boots drawn again: the spread of its numbers
+BOOTSTRAP_MIN = 5      # with fewer boots there is no spread
 # corrections
 SETTLE_S = 1.5         # a posture counts as held this long after the last move or posture change
 WALK_SETTLE_S = 1.0    # a walk's first second (and after each change) is its start, not its stance
@@ -319,8 +331,10 @@ def fixture_plays(root: Path = FIXTURES) -> tuple[list[PlayFact], list[str]]:
             nums = j.get("numbers") or {}
             ax = j.get("axes") or {}
             off = bool(j.get("off_balance"))
-            f = PlayFact(p.name, 21, p.t_us, 0.0, p.reason, "off balance" if off else "held" if p.reason == "DONE"
-                         else "stopped", source=name, numbers_from="the predictor asked again (fixture)")
+            # the mind's clock from its start: the card's recording's uptime, so its own play replaces this
+            f = PlayFact(p.name, 21, p.t_us, round(p.t_us / 1e6, 2), p.reason,
+                         "off balance" if off else "held" if p.reason == "DONE" else "stopped", source=name,
+                         numbers_from="the predictor asked again (fixture)")
             f.load_kgcm = round(nums.get("load_kgcm", 0.0), 2) if nums else None
             f.over_s = round(nums.get("over_s", 0.0), 2) if nums else None
             lj = nums.get("load_joint")
@@ -402,6 +416,9 @@ def strength(plays: list[PlayFact], hold_kgcm: float) -> dict[str, Any]:
                       f"with the pack known, over {out['mv_span']} mV: too few to fit (a fit needs {STRENGTH_MIN_EACH} of each over "
                       f"{SPAN_MV} mV)")
         return out
+    if max(p.load_kgcm for p in held) < min(p.load_kgcm for p in gave):
+        out["fit"] = {"separates": True}  # the load alone parts them: no finite fit, the bracket is the answer
+        return out
     out["fit"] = _logistic([(p.load_kgcm, p.rested_mv, held_or_sagged(p) == "sagged") for p in held + gave])
     return out
 
@@ -478,11 +495,23 @@ def _posture_of(nose_up: float, roll: float) -> str:
 
 
 @dataclass
+class Spell:
+    state: str
+    start_s: float      # since boot
+    span_s: float
+    first_mv: int       # the rested reading RESTED_S into it (the first all its own), and at its end
+    last_mv: int
+    mv_per_min: float   # the least-squares fall of its rested readings
+
+
+@dataclass
 class BootCharge:
     boot: int
     source: str
     span_s: float
     points: list[tuple[float, int, dict[str, float]]] = field(default_factory=list)  # (s since boot, rested mV, s per state)
+    servo_steps: list[float] = field(default_factory=list)  # s since boot at which the servos' power changed
+    spells: list[Spell] = field(default_factory=list)
 
     @property
     def first_mv(self) -> int:
@@ -561,7 +590,40 @@ def charge_of(s: Any, source: str = "") -> BootCharge | None:
             if r is not None:
                 bc.points.append((round((t - t_boot) / 1e6, 1), r, {k: round(v, 1) for k, v in spent.items()}))
             nxt = t + STEP_S * 1_000_000
+    powered = [(t, bool(_flags(m) & SERVOS)) for t, m in s.telemetry()]
+    bc.servo_steps = [round((t - t_boot) / 1e6, 1) for (_, a), (t, b) in zip(powered, powered[1:]) if a != b]
+    bc.spells = _spells(st, bat, t_boot)
     return bc if bc.points else None
+
+
+def _spells(st: list[tuple[int, str, int]], bat: list[tuple[int, int]], t_boot: int) -> list[Spell]:
+    """Each stretch of one state of SPELL_MIN_S or more (a gap of more than a second ends it) with its rested
+    readings every STEP_S from RESTED_S into it (from there the window holds that state alone)."""
+    import numpy as np
+
+    runs: list[list] = []
+    for t, state, _ in st:
+        if runs and runs[-1][0] == state and t - runs[-1][2] <= 1_000_000:
+            runs[-1][2] = t
+        else:
+            runs.append([state, t, t])
+    out = []
+    for state, a, b in runs:
+        if b - a < SPELL_MIN_S * 1_000_000:
+            continue
+        pts = []
+        t = a + battery.RESTED_S * 1_000_000
+        while t <= b:
+            r = rested_at(bat, t + 1)
+            if r is not None:
+                pts.append((t / 6e7, r))
+            t += STEP_S * 1_000_000
+        if len(pts) < 3:
+            continue
+        slope = float(np.polyfit([p[0] for p in pts], [float(p[1]) for p in pts], 1)[0])
+        out.append(Spell(state, round((a - t_boot) / 1e6, 1), round((b - a) / 1e6, 1), pts[0][1], pts[-1][1],
+                         round(-slope, 1)))
+    return out
 
 
 def curve_pct(mv: float, spec: dict[str, Any]) -> float:
@@ -570,10 +632,102 @@ def curve_pct(mv: float, spec: dict[str, Any]) -> float:
     return float(np.interp(mv, spec["curve_mv"], spec["curve_pct"]))
 
 
+def level_of(mv: float) -> int:
+    """The band of LEVEL_MV a rested reading is in: 0 the full pack, then down."""
+    return next((i for i, e in enumerate(LEVEL_MV) if mv >= e), len(LEVEL_MV))
+
+
+NLEVELS = len(LEVEL_MV) + 1
+
+
+def level_names() -> list[str]:
+    return [f"{LEVEL_MV[0]}+"] + [f"{LEVEL_MV[i]}..{LEVEL_MV[i - 1]}" for i in range(1, len(LEVEL_MV))] + \
+        [f"<{LEVEL_MV[-1]}"]
+
+
+@dataclass
+class _Stretch:
+    """Rested readings of one boot with no change of the servos' power among them (the reading steps at
+    one): each reading and the minutes since the stretch's first in each state at each level."""
+    boot: int  # index into the boots
+    mv: list[float] = field(default_factory=list)
+    work: list[dict[tuple[str, int], float]] = field(default_factory=list)
+
+
+def _stretches(boots: list[BootCharge]) -> tuple[list[_Stretch], float]:
+    """Each boot's readings cut where the servos' power changed (within RESTED_S before a 10 s step's end,
+    or in it), the level of each step its mean reading's; and the seconds of the steps cut out."""
+    out, left = [], 0.0
+    for bi, b in enumerate(boots):
+        cur = None
+        for i, (t1, v1, s1) in enumerate(b.points):
+            if cur is not None:
+                t0, v0, s0 = b.points[i - 1]
+                if any(t0 - battery.RESTED_S < x <= t1 for x in b.servo_steps):
+                    left += t1 - t0
+                    cur = None
+                else:
+                    w = dict(cur.work[-1])
+                    lv = level_of((v0 + v1) / 2)
+                    for k in STATES:
+                        if s1[k] > s0[k]:
+                            w[(k, lv)] = w.get((k, lv), 0.0) + (s1[k] - s0[k]) / 60
+                    cur.mv.append(v1)
+                    cur.work.append(w)
+                    continue
+            cur = _Stretch(bi, [v1], [{}])
+            out.append(cur)
+    return [s for s in out if len(s.mv) > 1], left
+
+
+def _fit_levels(stretches: list[_Stretch], used: list[str], levels: list[int]) -> tuple[list[float], list[float]]:
+    """Each reading = its stretch's start less the sum over the steps since of the step's level's factor x
+    (each state's fall on a full pack x the minutes in it); the full pack's factor 1 and those of the levels
+    not in ``levels`` held at 1. Alternating least squares: the starts and the states' falls with the factors
+    held, then the starts and the factors with the falls held."""
+    import numpy as np
+
+    n = len(stretches)
+    rows = [(si, w) for si, s in enumerate(stretches) for w in s.work]
+    y = np.array([v for s in stretches for v in s.mv], float)
+    one = np.zeros((len(rows), n))
+    for i, (si, _) in enumerate(rows):
+        one[i, si] = 1.0
+    W = np.array([[[w.get((k, j), 0.0) for j in range(NLEVELS)] for k in used] for _, w in rows])  # rows x states x levels
+    f = np.ones(NLEVELS)
+    r = np.zeros(len(used))
+    for _ in range(100):
+        X = np.hstack([one, -(W * f[None, None, :]).sum(axis=2)])
+        r = np.linalg.lstsq(X, y, rcond=None)[0][n:]
+        old = f.copy()
+        if levels:
+            per = (W * r[None, :, None]).sum(axis=1)  # rows x levels: the work at each level, mV at a full pack
+            fixed = sum(per[:, j] for j in range(NLEVELS) if j not in levels)
+            c = np.linalg.lstsq(np.hstack([one, -per[:, levels]]), y + fixed, rcond=None)[0][n:]
+            for j, v in zip(levels, c):
+                f[j] = v
+        if np.max(np.abs(f - old)) < 1e-4:
+            break
+    return [float(x) for x in r], [float(x) for x in f]
+
+
+def _fittable(stretches: list[_Stretch], states: list[str] | None = None) -> tuple[list[str], list[int]]:
+    """The states with STATE_MIN_S over the stretches, and the levels below the full pack whose factor they
+    tell: STATE_MIN_S in that level of states that also have STATE_MIN_S on the full pack."""
+    at = {(k, j): 0.0 for k in STATES for j in range(NLEVELS)}
+    for s in stretches:
+        for key, m in s.work[-1].items():
+            at[key] += m * 60
+    used = [k for k in (states or STATES) if sum(at[(k, j)] for j in range(NLEVELS)) >= STATE_MIN_S]
+    anchored = [k for k in used if at[(k, 0)] >= STATE_MIN_S]
+    levels = [j for j in range(1, NLEVELS) if sum(at[(k, j)] for k in anchored) >= STATE_MIN_S]
+    return used, levels
+
+
 def charge(boots: list[BootCharge], spec_battery: dict[str, Any]) -> dict[str, Any]:
-    """Per boot: its span, the rested voltage first and last and the time in each state; over all: the fall
-    per state (mV a minute; and % a minute by the spec's curve), the capacity in minutes of standing, the
-    range covered."""
+    """Per boot: its span, the rested voltage first and last and the time in each state; its spells of one
+    state; over all: each state's fall on a full pack and the pack's steepening at each level below (with
+    their spread over the boots drawn again), where each state's seconds lie, the range covered."""
     import numpy as np
 
     per = []
@@ -583,49 +737,83 @@ def charge(boots: list[BootCharge], spec_battery: dict[str, Any]) -> dict[str, A
                     "last_mv": b.last_mv, "first_pct": round(curve_pct(b.first_mv, spec_battery)),
                     "last_pct": round(curve_pct(b.last_mv, spec_battery)), "seconds": {k: v for k, v in last.items() if v},
                     "curve": [(t, mv) for t, mv, _ in b.points]})
+    stretches, left = _stretches(boots)
     total = dict.fromkeys(STATES, 0.0)
-    for b in boots:
-        for k, v in b.points[-1][2].items():
-            total[k] += v
-    used = [k for k in STATES if total[k] >= STATE_MIN_S]
+    for s in stretches:
+        for (k, _), m in s.work[-1].items():
+            total[k] += m * 60
+    used, levels = _fittable(stretches)
+    names = level_names()
     out: dict[str, Any] = {"boots": per, "seconds": {k: round(v) for k, v in total.items() if v}, "slopes": {},
-                           "states_fitted": used}
+                           "states_fitted": used, "levels": names, "left_out_s": round(left),
+                           "spells": [dict(asdict(sp), boot=b.boot) for b in boots for sp in b.spells]}
     lo_mv, hi_mv = spec_battery["curve_mv"][0], spec_battery["curve_mv"][-1]
     widest = max((b.first_mv - b.last_mv for b in boots), default=0)
     out["widest_mv"] = widest
     out["curve_span_mv"] = hi_mv - lo_mv
     out["curve_enough"] = widest >= COVER_FRAC * (hi_mv - lo_mv)
-    if not used or sum(len(b.points) for b in boots) < len(used) + len(boots) + 3:
+    if not used or sum(len(s.mv) - 1 for s in stretches) < len(used) + len(levels) + 3:
         out["why"] = (f"{len(boots)} boots, no state with {STATE_MIN_S} s or more: too few to fit" if not used else
                       "too few rested readings to fit")
         return out
-    rows, ymv, ypct = [], [], []
-    for bi, b in enumerate(boots):
-        for _, mv, sp in b.points:
-            rows.append([1.0 if bj == bi else 0.0 for bj in range(len(boots))] + [-sp[k] / 60 for k in used])
-            ymv.append(mv)
-            ypct.append(curve_pct(mv, spec_battery))
-    X = np.array(rows)
-    for name, y in (("mv", np.array(ymv, float)), ("pct", np.array(ypct, float))):
-        coef, *_ = np.linalg.lstsq(X, y, rcond=None)
-        res = y - X @ coef
-        dof = max(1, len(y) - X.shape[1])
-        s2 = float(res @ res) / dof
-        try:
-            cov = s2 * np.linalg.inv(X.T @ X)
-        except np.linalg.LinAlgError:
-            cov = np.full((X.shape[1], X.shape[1]), np.nan)
-        for k, st in enumerate(used):
-            c = len(boots) + k
-            out["slopes"].setdefault(st, {})[f"{name}_per_min"] = round(float(coef[c]), 3 if name == "pct" else 1)
-            out["slopes"][st][f"{name}_per_min_sd"] = round(float(math.sqrt(max(0.0, cov[c, c]))), 3 if name == "pct" else 1)
-    stand = out["slopes"].get("standing")
-    if stand and stand["pct_per_min"] > 2 * stand["pct_per_min_sd"] and stand["pct_per_min"] > 0:
-        out["standing_minutes"] = round(100 / stand["pct_per_min"])
-        out["standing_minutes_range"] = (round(100 / (stand["pct_per_min"] + 2 * stand["pct_per_min_sd"])),
-                                         round(100 / (stand["pct_per_min"] - 2 * stand["pct_per_min_sd"])))
-    out["note"] = ("the readings 10 s apart are not independent: the uncertainties are too small by about the "
-                   "square root of the readings in a stretch over which the pack's own noise holds")
+    r, f = _fit_levels(stretches, used, levels)
+    # the spread: the same fit over the boots drawn again (a state or level a draw cannot tell: not counted);
+    # half the range of the middle 68 % of the draws (a few draws without a boot that anchors a number are
+    # wild, and a standard deviation would be theirs)
+    draws_r: list[list[float]] = []
+    draws_f: list[list[float]] = []
+    if len(boots) >= BOOTSTRAP_MIN:
+        by_boot: dict[int, list[_Stretch]] = {}
+        for s in stretches:
+            by_boot.setdefault(s.boot, []).append(s)
+        rng = np.random.default_rng(0)
+        for _ in range(BOOTSTRAP_N):
+            pick = rng.integers(0, len(boots), len(boots))
+            again = [s for bi in pick for s in by_boot.get(int(bi), [])]
+            u, lv = _fittable(again, used)
+            rr, ff = _fit_levels(again, u, lv) if u else ([], [])
+            draws_r.append([rr[u.index(k)] if k in u else math.nan for k in used])
+            draws_f.append([ff[j] if j in lv else math.nan for j in range(NLEVELS)])
+
+    def sd(draws: list[list[float]], i: int) -> float | None:
+        xs = [d[i] for d in draws if not math.isnan(d[i])]
+        if len(xs) < BOOTSTRAP_N // 2:
+            return None
+        lo, hi = np.percentile(xs, [16, 84])
+        return round(float(hi - lo) / 2, 2)
+
+    seconds_at: dict[str, list[tuple[float, float]]] = {k: [] for k in used}
+    for b in boots:
+        for (_, v0, s0), (_, v1, s1) in zip(b.points, b.points[1:]):
+            for k in used:
+                if s1[k] - s0[k] > 0:
+                    seconds_at[k].append(((v0 + v1) / 2, s1[k] - s0[k]))
+    for i, k in enumerate(used):
+        xs = sorted(seconds_at[k])
+        cum = np.cumsum([w for _, w in xs])
+
+        def q(p: float) -> int:
+            return int(round(xs[int(np.searchsorted(cum, p * cum[-1]))][0]))
+
+        full = sum(s.work[-1].get((k, 0), 0.0) * 60 for s in stretches)
+        # its seconds at a level whose factor the fit could not tell (held at 1): there its number is its
+        # fall where it was, not on a full pack
+        untold = sum(m * 60 for s in stretches for (kk, j), m in s.work[-1].items()
+                     if kk == k and j and j not in levels)
+        out["slopes"][k] = {"mv_per_min": round(r[i], 1), "mv_per_min_sd": sd(draws_r, i) if draws_r else None,
+                            "mv_quartiles": [q(0.25), q(0.5), q(0.75)], "full_s": round(full),
+                            "untold_s": round(untold)}
+    # the spec's curve's steepness in each level (mV per %), against the full pack's
+    curve = spec_battery["curve_mv"]
+    edges = [curve[-1], *LEVEL_MV, curve[0]]
+
+    def steep(hi: float, lo: float) -> float:
+        return (hi - lo) / max(1e-9, curve_pct(hi, spec_battery) - curve_pct(lo, spec_battery))
+
+    ref = steep(edges[0], edges[1])
+    out["level_factors"] = [{"level": names[j], "factor": round(f[j], 2),
+                             "sd": sd(draws_f, j) if draws_f and j else None, "fitted": j == 0 or j in levels,
+                             "spec": round(steep(edges[j], edges[j + 1]) / ref, 2)} for j in range(NLEVELS)]
     return out
 
 
@@ -816,12 +1004,12 @@ def read_stream(s: Any, source: str = "", judged: list | None = None) -> Reading
 
 def collect(paths: list[str | Path]) -> Readings:
     """Every recording named (folders searched), each play, boot and hold once: a play by (boot, its start),
-    a boot's charge from the file that spans most of it, a hold by (boot, its start)."""
+    a boot's charge from the file that spans most of it, a hold's stretch of the boot once (once_each)."""
     from kilo.logs import flight
 
     plays: dict[tuple[int, int], PlayFact] = {}
     charges: dict[int, BootCharge] = {}
-    holds: dict[tuple[int, int, str], Hold] = {}
+    holds: list[Hold] = []
     out = Readings()
     for path in battery.recordings(paths):
         try:
@@ -839,14 +1027,24 @@ def collect(paths: list[str | Path]) -> Readings:
         for b in r.charges:
             if b.boot not in charges or b.span_s > charges[b.boot].span_s:
                 charges[b.boot] = b
-        for h in r.holds:
-            k = (h.boot, h.t_us // 1_000_000, h.pose)
-            if k not in holds or h.n > holds[k].n:
-                holds[k] = h
+        holds += r.holds
     out.plays = [plays[k] for k in sorted(plays)]
     out.charges = [charges[k] for k in sorted(charges)]
-    out.holds = [holds[k] for k in sorted(holds)]
+    out.holds = once_each(holds)
     return out
+
+
+def once_each(holds: list[Hold]) -> list[Hold]:
+    """The holds with each stretch of a boot once. Files of one boot (its whole recording, its run files,
+    copies) can each hold the same stretch, starting where the file does and named by what the file holds
+    (a run file without the SET_POSTURE before it names the posture by the attitude): of the holds of a boot
+    that overlap in time, the one named by the posture asked, then the one with the most readings."""
+    kept: list[Hold] = []
+    for h in sorted(holds, key=lambda h: (h.boot, h.pose.endswith("(by attitude)"), -h.n, h.t_us, h.source)):
+        end = h.t_us + h.s * 1e6
+        if not any(k.boot == h.boot and k.t_us < end and h.t_us < k.t_us + k.s * 1e6 for k in kept):
+            kept.append(h)
+    return sorted(kept, key=lambda h: (h.boot, h.t_us, h.pose))
 
 
 def spec_numbers(spec: Path | None = None) -> dict[str, Any]:
@@ -928,24 +1126,44 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = ("strength", "m
         for b in ch["boots"]:
             L.append(f"| b{b['boot']} | {b['span_s']:.0f} | {b['first_mv']} -> {b['last_mv']} | {b['first_pct']} -> "
                      f"{b['last_pct']} | {', '.join(f'{k} {v:.0f}' for k, v in b['seconds'].items())} |")
+        if ch.get("spells"):
+            L += [f"spells of one state of {SPELL_MIN_S} s or more (the rested readings from {battery.RESTED_S} s in), "
+                  "by state and the pack's level:",
+                  "| boot | state | from s | s | rested mV first -> last | fall mV/min |", "|---|---|---|---|---|---|"]
+            for sp in sorted(ch["spells"], key=lambda x: (STATES.index(x["state"]), -x["first_mv"])):
+                L.append(f"| b{sp['boot']} | {sp['state']} | {sp['start_s']:.0f} | {sp['span_s']:.0f} | {sp['first_mv']} -> "
+                         f"{sp['last_mv']} | {sp['mv_per_min']:.0f} |")
         if ch["slopes"]:
-            L.append("the rested voltage falls (one fit over all boots, each its own start): " + "; ".join(
-                f"{k} {v['mv_per_min']:.1f} +- {v['mv_per_min_sd']:.1f} mV/min" for k, v in ch["slopes"].items()))
-            L.append(f"  ({ch['note']}; walking longer than {battery.RESTED_S} s the reading is under load, so the "
-                     f"walking fall holds its sag)")
+            names = ch["levels"]
+            sds = [v["mv_per_min_sd"] for v in ch["slopes"].values()]
+            L.append(f"the rested voltage's fall per state on a full pack ({names[0]} mV), each 10 s step's fall that "
+                     f"times its level's factor (one fit over every step of every boot; {ch['left_out_s']} s across a "
+                     "change of the servos' power left out"
+                     + ("; +- the spread over the boots drawn again)" if any(x is not None for x in sds) else
+                        "; too few boots for a spread)") + ":")
+            for k, v in ch["slopes"].items():
+                q1, q2, q3 = v["mv_quartiles"]
+                where = f"its seconds at {q1}..{q3} mV, median {q2}"
+                if v["full_s"] < STATE_MIN_S:
+                    where += f"; {v['full_s']} s on a full pack: " + (
+                        "its number there rests on the factors" if not v["untold_s"] else
+                        f"{v['untold_s']} s at a level whose factor is not told, so in part its fall where it was")
+                L.append(f"  {k} {v['mv_per_min']:.1f}" + ("" if v["mv_per_min_sd"] is None else f" +- {v['mv_per_min_sd']:.1f}")
+                         + f" mV/min ({where})")
+            L.append("the pack's fall for the same work at each level, against a full pack (fitted; the spec's curve, "
+                     "its mV per % against its full pack's): " + "; ".join(
+                         f"{x['level']} " + (f"{x['factor']:.2f}" + ("" if x["sd"] is None else f" +- {x['sd']:.2f}")
+                                             if x["fitted"] else "not told")
+                         + f" (spec {x['spec']:.2f})" for x in ch["level_factors"]))
+            L.append(f"  (walking longer than {battery.RESTED_S} s the reading is under load, so the walking fall holds "
+                     "its sag)")
             lying, stand = ch["slopes"].get("lying"), ch["slopes"].get("standing")
             if lying and stand:
                 L.append(f"lying with the servos on against standing (worklist item 28): {lying['mv_per_min']:.1f} against "
-                         f"{stand['mv_per_min']:.1f} mV/min")
+                         f"{stand['mv_per_min']:.1f} mV/min by the fit; the spells above are the direct comparison")
             else:
                 L.append(f"lying with the servos on against standing (worklist item 28): {ch['seconds'].get('lying', 0)} s lying, "
                          f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
-            if "standing_minutes" in ch:
-                lo, hi = ch["standing_minutes_range"]
-                L.append(f"capacity: about {ch['standing_minutes']} minutes of standing ({lo} to {hi}) by the spec's "
-                         f"curve, itself an estimate")
-            else:
-                L.append("capacity: the standing fall is not known beyond its uncertainty")
         elif ch.get("why"):
             L.append(ch["why"])
         L.append(f"the widest boot spans {ch['widest_mv']} mV of the curve's {ch['curve_span_mv']}"
