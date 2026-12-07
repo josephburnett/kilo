@@ -32,14 +32,19 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 
 2. **What a leg servo holds.**
    - Gap: `[model.servo] hold_kgcm` is 0.9, an estimate. Standing (0.47 by
-     the model) always held. The two recorded designs of the rear-up gave way
+     the model) always held. Two recorded designs of the rear-up gave way
      with the hind shoulders at a give load of 1.25 (in "up") and 1.29
      (in "rise1"): what they carry by the model in the first pose
      with nothing in front of the hips on the floor (`kilo.measure.hold`).
      Their peak load, 1.43 in "back" (item 18), is not where they gave way:
      there the video has the front knees on the floor, which the model has
-     18 mm up, so the model's load is more than they carried. Nothing
-     between 0.5 and 1.2 was held for long on the floor. `hold_over_s` (1.0)
+     18 mm up, so the model's load is more than they carried. No play whose
+     peak load by the model lay between 0.5 and 1.08 sagged: the kick
+     (0.72), the stretch (0.54), the handshake (0.53) and the rear-up with
+     the hind feet under the knees (1.08, 0.07 s above `hold_kgcm`) held;
+     those that went over (the pee, hi, an earlier rear-up) went over on
+     the roll or rose above the model. None kept a servo between 0.5 and 1.2
+     for long. `hold_over_s` (1.0)
      is fitted to seven plays of one move (the fit's best is 1.05, within
      its 0.05 grid step). The load itself is the rigid rest finder's: it
      leaves out the legs' give (the trick dynamics, which has it, puts the
@@ -52,8 +57,13 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
      (`kilo.measure.hold`).
 
 3. **Rear-up stand.**
-   - Gap: the rear-up stands on the hind feet and the tail tip. It has not
-     run on Kilo. By the model he reaches 57 degrees nose up, each hind
+   - Gap: the rear-up stands on the hind feet and the tail tip. This design
+     has not run on Kilo. The rear-ups recorded running to their end were of
+     the design before it, up from a crouch with the hind feet under the
+     knees: three plays, all held, at a peak load of 1.08 kg cm by the model
+     (0.07 s above `hold_kgcm`), at most 4.5 to 5.5 degrees off the model
+     (the nose up 42 where the model has 37). They say nothing of the stand
+     on the tail. By the model he reaches 57 degrees nose up, each hind
      shoulder servo holds 0.71 kg cm there, its peak load is 1.25 (in the
      quick move up onto the hind feet and again on the way down; the number
      the player will log), and the servos spend 0.64 s above `hold_kgcm` in
@@ -225,48 +235,71 @@ model yet, because the recordings are too few.
     model, as the player logs it), the pack at rest before it and whether
     it held or sagged, and fits where a servo gives way against the voltage
     once there are five plays of each at a peak of half of `hold_kgcm` or
-    more, over 300 mV. There are two that held (peak 0.88 kg cm at 7.46 and
-    7.51 V) and three that sagged (peak 1.43 kg cm at 7.83 to 7.94 V;
-    they gave way later, at a give load of 1.29: item 2): too few, and
-    no play held near the load that sagged. The peak of a play that sagged
-    is not where it gave way; the fit reads the peak. To close: loaded
-    moves (the rear-up, the original's tricks) played on a full and on a low pack, then the fit
-    in the load check if its slope is larger than its uncertainty.
+    more, over 300 mV. Sixteen held, at a peak of 0.47 to 1.08 kg cm on a
+    pack at rest between 7.28 and 8.00 V; six sagged, all rear-ups at a
+    peak of 1.43, at 7.83 to 7.94 V (they gave way later, at a give load of
+    1.29: item 2). The load alone parts them, and the plays that sagged were
+    on the fuller pack, so nothing in them shows the voltage and no fit can
+    be made: the check gives the bracket. The peak of a play that sagged is
+    not where it gave way; the fit reads the peak. To close: loaded moves
+    with peaks between 1.1 and 1.4 kg cm played on a full and on a low pack,
+    then the fit in the load check if its slope is larger than its
+    uncertainty.
 
 19. **Tipping margin.** The margin a move must keep from the tipping edge
     (7.5 mm for a posture move, 3 mm for the rear-up) was chosen. The check
     lists each play's least margin by the model (the mind's watch logs it;
     for older plays the predictor is asked again) and whether it held, went
-    off balance or fell. One play with a margin known held (3.5 mm); nineteen
-    went over, at 1.4 to 6.2 mm, nearly all of them rear-ups stopped by
-    their guards. Nothing can be separated yet. To close: plays of many
-    moves that held, with their margin logged; the check proposes one rule
-    once five held and five went over and no margin is on both sides.
+    off balance or fell. Sixty plays with a margin known held, the least at
+    0.0 mm (a sniff from sitting), then 1.9 and 3.5; twenty-three went over:
+    rear-ups stopped by their guards or fallen (1.4 to 6.2 mm), the pee
+    (2.1) and one small sit at 34.4. Plays held below margins at which
+    others went over, so no margin separates them, with or without the one
+    at 34.4. To close: plays of many moves that held, with their margin
+    logged; the check proposes one rule once five held and five went over
+    and no margin is on both sides.
 
 20. **The pack's charge curve.** `[battery] curve_mv` is an estimate for a
     pack of this kind. The check fits the fall of the pack at rest per
     state (asleep, limp, lying, sitting, standing, walking, a move) over
     every boot recorded from its start; the posture is the one last asked
-    (SET_POSTURE), since he lies in REST as level as he stands. Standing it
-    falls about 97 mV a minute (plus or minus 18), which by the estimated
-    curve is about 14 minutes of standing on a full pack (10 to 22); the
-    standing seconds are short stretches between moves. The longest boot
-    covers 0.5 V of the curve's 1.8 V; measuring the curve needs one boot
-    over 70 % of it. To close: a long run from a full pack to the low
-    warning, recorded from the boot on.
+    (SET_POSTURE), since he lies in REST as level as he stands. For the same
+    work the pack falls faster the emptier it is, so the fit takes each
+    state's fall on a full pack (7.7 V or more at rest) times a factor for
+    the level the pack is at. On a full pack: limp 27 mV a minute (plus or
+    minus 14), lying 52 (10), standing 35 (10), walking 81 (19), a move
+    171 (41); sitting is not told (21, plus or minus 48), light sleep only
+    through the factors (item 28). The factors: 1.4 (0.4) between 7.5 and
+    7.7 V, 3.2 (0.6) between 7.3 and 7.5, 6.4 (2.3) below 7.3. The spec's
+    curve has 0.7, 0.6 and 2.1 there (its mV per percent against its full
+    pack's): if a state draws the same current at every level (inference),
+    the curve is too flat in the middle and the pack's knee is higher than
+    it says. Two boots ran a full pack (8.0 to 8.1 V at rest) down: lying,
+    to 7.15 V in 9 minutes; walking and tricks, then lying and asleep, to
+    6.8 V in 11. The longest boot covers 1.2 V of the curve's 1.8 V;
+    measuring the curve needs one boot over 70 % of it. To close: a long
+    run from a full pack to the low warning, recorded from the boot on.
 
 21. **The board's corrections.** The check lists per held pose (standing,
     sitting, lying, each walk by gait and speed, a trick's held frames) the
     board's balance correction and how far he is from its reference, and
-    names the poses whose mean stays off zero beyond its spread. The
-    recordings are of an older protocol, in which the board's reference may
-    not be the model's. In them, standing and sitting alike he reads 3.4°
+    names the poses whose mean stays off zero beyond its spread. In the
+    recordings of the older protocol, in which the board's reference may
+    not be the model's, standing and sitting alike he reads 3.2 to 3.4°
     more nose down than the board's reference and the board pushes the nose
-    up by about 1°; in walks 2.0° more nose down. The same offset in two
-    postures points at the sensor rather than the legs' lengths (item 6);
-    the roll stays inside its spread (nothing for item 14), and no held
-    three-legged frame was recorded (nothing for item 16). To close: the
-    same reading from recordings of the current protocol.
+    up by about 1°; in walks 1.7° more nose down. In those of the current
+    protocol, standing as asked (three holds) he reads 0.1° from the
+    reference and the board corrects nothing; sitting (nineteen holds)
+    1.3° more nose down, spread 2.1°, the board pushing the nose up 0.6°,
+    and 1.5° rolled right side down (spread 0.6), beyond its spread; in
+    walks 0.7° more nose down and 0.2° right side up. Over all of them
+    the postures read rolled right side down beyond their spread (sitting
+    1.3°, spread 0.7, thirty holds; standing named by the attitude 1.1°,
+    nine holds); walks roll the other way, 0.3 to 0.8° right side up. Whether the older offset was the sensor or the reference is not
+    known (item 6); the sitting roll points at `imu_roll_deg` or a hind
+    leg's length (items 6, 14). No held three-legged frame was recorded
+    (nothing for item 16). To close: more held STAND poses of the current
+    protocol, and the sitting roll checked against a hind leg's zero.
 
 22. **Getting up from his back.** The model of the get-up does not
     reproduce two recorded failures over his left side. Each attempt is
@@ -311,12 +344,31 @@ model yet, because the recordings are too few.
     owner decides scratch's key, then the screen takes the predictor's
     verdict.
 28. **What lying and light sleep draw.**
-    - Lying: the recorded REST spells with the servos on fell 80 mV a minute
-      (140 s, 7.63 to 7.50 V) and 79 (66 s, 7.57 to 7.52 V). No standing
-      spell longer than 25 s is recorded, so the two cannot be compared
-      yet: the fit over every boot (item 20) gives lying 60 plus or minus 7
-      and standing 97 plus or minus 18 mV a minute, with the standing
-      seconds all between moves and at a fuller pack.
+    - Lying against standing: not settled. The fit over every boot (item
+      20) gives on a full pack lying 52 mV a minute (plus or minus 10) and
+      standing 35 (10): lying more, by less than twice the spread, and with
+      the levels cut elsewhere lying 42 to 58 and standing 25 to 41. The
+      standing seconds are short stretches between moves. No boot holds a
+      spell of each of 40 s or more. Lying spells of 40 s or more: 520 s
+      from 8.03 to 7.19 V (78 mV a minute over it, about 40 at 7.8 V, 100
+      at 7.5 V, 250 at 7.25 V), 211 s from 7.70 to 7.39 (95), 125 s from
+      7.88 to 7.79 (35), and three of 42 to 66 s (100, 162, 546). Standing:
+      56 s from 7.52 to 7.44 (161) and 48 s from 7.41 to 7.39 (57). At the
+      same level lying fell 80 to 130 mV a minute: one standing spell fell
+      more, one less.
+    - Light sleep: what it draws is not known apart from the pack's level.
+      Its 316 s recorded asleep lie at 7.2 to 7.5 V; 205 s of them are one
+      spell at the end of a boot that ran the pack down, 7.52 to 6.79 V,
+      falling from about 80 to 400 mV a minute as it went, as a lying spell
+      of another boot fell at the same levels; just before it, at 7.6 V,
+      lying fell 100 and limp 82. Of the other two spells one rose (the
+      pack recovering as the servos went off) and one fell 36 at 7.25 V, a
+      reading item 32 puts in doubt. The fit gives light sleep 52 (13) on a
+      full pack, as much as lying and more than limp (27, 14), which also
+      has the servos off; with not a second of light sleep recorded on a
+      full pack, that number rests on the factors of the low levels. The
+      recordings neither show light sleep drawing less than lying nor rule
+      it out.
     - What the model expects: REST is a crouch on the feet, not on the
       belly (the centre of mass 45 to 49 mm up). Each knee servo holds 0.40
       to 0.46 kg cm there against 0.21 to 0.24 standing, each shoulder 0.05
@@ -348,12 +400,14 @@ model yet, because the recordings are too few.
       trigger at 3/4 instead of 1/4 would save about 200 more. What either
       saves in charge is not measured; the core does a few microseconds of
       work per wake-up.
-    - To close: a recorded REST and a recorded STAND of three minutes or
-      more each, servos on, one after the other in one boot; then the
-      owner decides how he lies (a REST that sets him down on his belly,
-      knees inside their reach, would carry nothing on the servos). On the
-      Pi: the start-of-frame interrupt masked in light sleep, with the wake
-      count and the pack's fall asleep recorded before and after.
+    - To close: a recorded REST, a recorded STAND and a recorded light
+      sleep of three minutes or more each, one after the other in one boot
+      on a pack above 7.7 V at rest (lower down the pack's own steepening
+      outweighs the difference); then the owner decides how he lies (a REST
+      that sets him down on his belly, knees inside their reach, would
+      carry nothing on the servos). On the Pi: the start-of-frame interrupt
+      masked in light sleep, with the wake count and the pack's fall asleep
+      recorded before and after.
 29. **The model's params can be set on the body.** The leg geometry, the
     slew limit and the posture and crossfade times (`model = true` in
     `[[params]]`) are body params the laptop can set, but the mind plans
@@ -370,8 +424,16 @@ model yet, because the recordings are too few.
     card's recordings, read again after that, would count again, and
     `kilo card --fetch` names its files by the boot number, so a new card's
     recordings overwrite the old card's of the same number in the folder
-    they are fetched to. Nothing in a recording survives the card: the Pi has
-    no clock, and the build number is a commit hash. A new pack, too, is
+    they are fetched to. In every recording kept so far the count has not
+    started again: the copies of a boot fetched over the network and later
+    off the card, and run files of the same name fetched twice, hold the
+    same blocks (each block's boot, number and start time agree), and `kilo
+    log battery` and `kilo log learn` count each play and each held pose
+    once. Two boots of one number would not be told apart: the battery
+    table would take their plays as one boot's, in the order of the mind's
+    clock, and the charge reading would keep only the longer boot. Nothing
+    in a recording survives the card: the Pi has no clock, and the build
+    number is a commit hash. A new pack, too, is
     known only by the boot number given by hand (`--new-pack BOOT`). To
     close (a decision): a boot number that survives the card (kept on the
     body, or carried over by the card writer), or the pack named in the
@@ -382,3 +444,21 @@ model yet, because the recordings are too few.
     entered sitting: it draws moves and tricks from sitting on the state
     estimate alone (its tricks are then made from sitting). To close:
     decide what the layer holds after a refused move, and test it.
+32. **The battery reading rises when the servos go on.** The pack sags under
+    load, so the reading should fall when the servos go on and rise when
+    they go off. Of the 37 changes recorded with a few steady seconds on
+    either side, 22 went that way (100 to 250 mV down, 50 to 270 back up).
+    At 13 others, in 11 boots, it rose 230 to 470 mV when the servos went
+    on, among them the first time after the boot in each of the last nine
+    boots recorded; twice it fell about 250 when they went off within a
+    minute of the boot. With the servos off it then stays that much lower
+    (in one boot 7.2 to 7.3 V with them off, 7.5 to 7.8 with them on,
+    minutes apart). The board reads the pack against its own 5 V supply
+    (`body/src/hal/adc.cpp`, the AVCC reference), so a supply that dips
+    with the servos would lift the reading (inference). Which reading is
+    the pack's is not known. It matters because the battery gate and the
+    low-battery levels judge this reading at rest, and the charge reading
+    (item 20) has to leave out every step across a change of the servos'
+    power. To close: a voltmeter on the pack beside the reading, servos
+    off and on, just after the boot and later; or the board measuring its
+    supply (the ADC's internal 1.1 V reference read against AVCC).
