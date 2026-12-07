@@ -1,0 +1,90 @@
+# Remote keys and eye signals
+
+The code is the definition: the key table in `kernel/mind/remote/keys.cpp`,
+what each key does in `kernel/mind/remote/remote.h`, the signals in
+`kernel/mind/signal/signal.h`.
+
+## Keys
+
+Keys are named by grid: columns A, B, C from the left, rows 1 to 7 from the
+bottom. B7 is the top middle key.
+
+|   | A | B | C |
+|---|---|---|---|
+| 7 | rest (sleep) | faster | freeze |
+| 6 | turn left / steer left | stand, and stop | turn right / steer right |
+| 5 | random mode | slower | calibration posture |
+| 4 | trot | crawl | walk |
+| 3 | hi (wave) | table | handshake |
+| 2 | scratch | kick | come here |
+| 1 | rear up (only if switched on) | get up | nothing |
+
+A key press always acts, or the eyes flash the refused signal and the log
+says why. A held key's repeats are ignored. Every key leaves one log line.
+
+**Postures.** B6 stands, A7 rests, C5 takes the calibration posture. Each
+first stops a walk or a trick. From a side or his back, B6 gets him up.
+
+**Walking.** A4, B4 and C4 start walking forward in that gait, or change
+gait while walking. Each gait has speed levels 1 to 5 forward and backward
+(the trot only 3 backward). B7 and B5 change the level and never reverse
+him: the direction changes only through a stop. Not walking, B7 starts
+forward and B5 backward at the slowest level in the gait last used. A6 and
+C6 turn in place when he is not walking, and steer (up to 3 steps each way)
+when he is. B7, B5 and the gait keys put the steer back to neutral. Every
+stop resets the level, the heading and the steer.
+
+**Freeze.** C7 stops a walk, a trick and the random mode at once and keeps
+the posture he is in. Then every key but B6 and A7 is refused until one of
+them is pressed.
+
+**Random mode.** A5 starts the behaviour. A5 again asks for one of its
+tricks. A trick key plays its trick and the random mode goes on after. Any
+other key ends it and does its own action.
+
+**Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
+the model when asked. The same key again while it plays changes nothing.
+Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. A
+trick is refused when the model says it tips him, when the battery is too
+low for its predicted load, and while he lies on a side or his back. Tricks
+that are on no key play from the laptop: `kilo trick NAME --host IP`.
+
+**A1, rear up.** Off unless the kernel is built with `KILO_REAR_UP=1`; off,
+A1 does nothing. On, it plays the rear-up; any key that moves him brings him
+down.
+
+**B1, get up.** Lying on a side or his back, he rights himself. The mind
+also does this by itself once he has lain still for 2 s. Refused when he is
+not lying there.
+
+**C5 twice.** C5 pressed twice with no key between runs the
+self-measurement. Any key stops it.
+
+## Eye signals
+
+The eyes are the six lights of the distance sensor on his head. A signal
+exists only for something the person beside him can act on. Everything else
+goes to the log.
+
+What the eyes show, highest priority first:
+
+| Eyes | Meaning |
+|---|---|
+| steady white | The board is being reprogrammed from the SD card. Do not switch him off. |
+| steady blue | Something is too close in front. |
+| steady red | Something is very close in front. |
+| three quick green flashes | A job finished well (measured, got up). |
+| three quick purple flashes | Refused: the key or request did not start. |
+| three quick orange flashes | Refused because the battery is too low for it. |
+| three quick red flashes | Failed, or the get-up gave up and left him limp. |
+| dark after power-on | Not ready yet. |
+| dark with a dim green blink every 5 s | Light sleep. |
+| slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
+| steady green | Ready, nothing in front. |
+| steady orange | Ready, nothing in front, and the battery is low. |
+
+Blue and red show in every state once he is ready. A flash waits up to 3 s
+for the guard's colour to clear and is dropped after that.
+
+Each signal also names a sound (`signal_sound()`), but no speaker is wired.
+Do not add a signal or a sound without the owner asking for it.

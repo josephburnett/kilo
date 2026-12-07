@@ -1,40 +1,133 @@
-# Setting up a dev host
+# Setup: build, test, write the card
 
-The Debian dev host where Kilo's tests and builds run. The checkout is still
-called `~/OpenCat`; the tools and docs default to that name and to the venv
-in `~/OpenCat/.venv`. A laptop that also builds Kilo's two programs and puts
-them on his SD card is set up as `docs/laptop-setup.md` says; the mind on
-Kilo is the kernel in `kernel/` (`kernel/README.md`).
+Everything here runs on a Debian machine (or Debian in WSL). Nothing here
+needs Kilo switched on.
 
-## Dev host (Debian 13)
-
-| Tool | Purpose |
-|---|---|
-| `build-essential`, `g++` (gcc 14, with libasan) | body host tests, built with `-fsanitize=address,undefined` |
-| `python3`, `python3-venv` (3.11+) | the mind and its tests |
-| `git`, `jq` | |
-| `arduino-cli` 1.5.x with core `arduino:avr` 1.8.8 | build the body and run `size_check.sh` |
+## A fresh machine
 
 ```sh
-sudo apt install build-essential g++ git jq python3 python3-venv
-curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=~/.local/bin sh
-~/.local/bin/arduino-cli core update-index && ~/.local/bin/arduino-cli core install arduino:avr
-git clone git@github.com:josephburnett/kilo.git ~/OpenCat && cd ~/OpenCat
-python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -e mind pytest            # add numpy for the one skipped test
-export PATH="$HOME/OpenCat/.venv/bin:$HOME/.local/bin:$PATH"
-body/tools/host_tests.sh && body/tools/size_check.sh && protocol/test.sh && .venv/bin/python -m pytest mind/tests -q
+sudo apt install git make build-essential g++ python3 python3-venv curl jq
+git clone REPOSITORY_URL ~/kilo && cd ~/kilo
+git submodule update --init kernel/circle
 ```
 
-The four suites are the check before every commit. `size_check.sh` needs
-arduino-cli; it also runs `body/tools/stack_check.sh` (the static worst-case
-stack estimate, a second build with `-fstack-usage`, a few seconds; it fails
-below 128 B of margin; `STACK_CHECK=0` skips it); `protocol/test.sh` needs the venv on `PATH` (it runs pytest).
-`.venv/` is gitignored.
+`kernel/circle` is Circle, the third-party library the Pi kernel is built
+on.
 
-## Day-to-day loop
+The compiler for the Pi kernel is the Arm GNU Toolchain 15.2.Rel1, unpacked
+in `~/opt`, where `kernel/Makefile` looks for it (`TOOLCHAIN=/path`
+overrides):
 
-1. Edit and run the four suites on the dev host. Commit on `main`, push.
-2. Build and install the mind kernel and the body firmware from the laptop:
-   `docs/laptop-setup.md`, and `kernel/README.md` "Flashing the body".
-   Check with the owner before anything that moves Kilo.
+```sh
+mkdir -p ~/opt && cd ~/opt
+curl -LO https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz
+tar xJf arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz
+```
+
+The compiler for the board is arduino-cli with the AVR core:
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=~/.local/bin sh -s 1.5.1
+~/.local/bin/arduino-cli core update-index
+~/.local/bin/arduino-cli core install arduino:avr@1.8.8
+```
+
+Python and the `kilo` command, in a venv inside the clone:
+
+```sh
+cd ~/kilo
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -e mind pytest
+export PATH="$HOME/kilo/.venv/bin:$HOME/.local/bin:$PATH"
+```
+
+## Build
+
+```sh
+make -C kernel                 # the Pi kernel: kernel/build/kernel7.img
+body/tools/size_check.sh       # the board firmware, checked against its flash, RAM and stack limits
+```
+
+`make -C kernel` stops if `kernel/keys/authorized_keys` holds no key. Build
+options are listed at the top of `kernel/Makefile`; `KILO_REAR_UP=1`
+switches the rear-up key on. After changing a header, build from clean
+(`rm -rf kernel/build`): an incremental build has produced a kernel whose
+objects disagreed about a header.
+
+## Test
+
+Run all five before merging.
+
+```sh
+protocol/test.sh               # spec, generated files, codecs
+body/tools/host_tests.sh       # the board's core on the host, with sanitizers
+body/tools/size_check.sh       # the board image's size, symbols and stack
+kernel/host/test.sh            # the mind's unit tests and kilo-mind-host against the virtual body
+(cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools and the simulator; about 20 minutes
+```
+
+`protocol/test.sh` and `kernel/host/test.sh` take `PYTHON=/path/to/python`
+for an interpreter that has pytest and the `kilo` package's dependencies.
+
+## The laptop's key
+
+The mind serves the network only to laptops whose public key is built into
+the kernel. Once per laptop:
+
+```sh
+kilo key init
+kilo key show >> kernel/keys/authorized_keys
+```
+
+Commit the line, rebuild and install the kernel. The private key stays in
+`~/.config/kilo/host_key`.
+
+## The SD card
+
+The Pi boots `kernel7.img` from a FAT card. The card also holds the board's
+firmware (`body.bin`, `body.json`); at boot the mind reprograms the board if
+it runs another build.
+
+A new, empty FAT card, once:
+
+```sh
+make -C kernel boot                              # download the Pi's boot firmware
+kernel/tools/make-sd.sh /path/to/card --kernel   # boot files, config.txt, the kernel
+```
+
+Every update after that, with the card mounted at `CARD`:
+
+```sh
+kilo card CARD [KILO_REAR_UP=1]   # build both programs, write them, read them back
+kilo card CARD --status           # what the mind left: the last flash result, the log's end
+kilo card CARD --fetch            # copy the recordings to ~/kilo-logs
+```
+
+Eject the card before pulling it out. In WSL the reader belongs to Windows:
+`make mount` mounts drive `E:` at `/mnt/e` (`DRIVE=F` for another letter)
+and `make unmount` releases it; `tools/card-via-windows.sh` does the same
+jobs through PowerShell when the mount is not available.
+
+With Kilo on the network, `kilo update --host IP` installs a new kernel and
+`kilo flash --host IP` a new board firmware without the card reader.
+
+## The Pi and the board
+
+The Pi 2 B sits on the NyBoard's Pi socket. The socket carries the serial
+line (GPIO14/15, 250000 baud) and the board's reset line (GPIO4), which the
+mind uses to reprogram the board. Nothing is installed on the Pi: it runs
+what is on the card.
+
+Servo calibration lives in the board's EEPROM. `kilo cal show` prints it,
+`kilo cal set|nudge JOINT DEGREES` changes a joint, `kilo cal save` keeps
+it.
+
+## Checking a run
+
+After Kilo has run on the floor, fetch the recordings and check the whole
+boot against the model:
+
+```sh
+cd mind && ../.venv/bin/python -m kilo.logs boot ~/kilo-logs/rec-card-bNN.krec
+```

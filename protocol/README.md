@@ -1,163 +1,107 @@
 # Kilo protocol
 
-The body (NyBoard firmware) and the mind (the C++ kernel on the Pi,
-`kernel/`) talk over a UART at 250000 baud using COBS-framed messages with a CRC-16/CCITT-FALSE. The
-design is in `docs/architecture.md` §4 and Appendix E. **`spec.toml` is the
-single source of truth.** Everything in `gen/` and `vectors/` is generated
-from it and committed, so consumers never need to run the generator.
+`spec.toml` is the single definition of three things:
+
+- the messages between the board (the body) and the Pi (the mind);
+- the messages between the mind and the laptop (the host channel);
+- the model of Kilo's body and the defaults and limits both sides share.
+
+Everything in `gen/` and `vectors/` is generated from it and committed.
+`body/src/proto`, `kernel/mind/proto` and `mind/kilo/protocol` hold copies.
+Never edit a generated file or a copy.
 
 ```
-spec.toml              messages, enums, flags, link constants, live params, and the shared
-                       defaults and limits (gait, joint limits, balance, head, battery, body model)
-gen.py                 generator (stdlib only, Python 3.11+)
-vendor.py              copies gen/ + c/ into body/src/proto and kernel/mind/proto (kilo_names.h: the mind's only),
-                       gen/ + py/ codec into mind/kilo/protocol
-doc_check.py           fails when docs/architecture.md §3b/§3f/§3g or mind/README.md quote other numbers
+spec.toml              messages, enums, flags, link constants, live params, shared defaults, the body model
+gen.py                 the generator (standard library only, Python 3.11+)
+vendor.py              copies gen/ and the codecs into body/, kernel/mind/ and mind/
 vector_cases.py        the test-vector cases gen.py turns into vectors/*.json
-gen/kilo_protocol.h    C99/C++: ids, enums, packed payload structs, constants, length rules
-gen/kilo_names.h       C99/C++: the name of every message and enum value (kilo_<enum>_name()), for the mind
+gen/kilo_protocol.h    C: ids, enums, packed payload structs, constants, length rules
+gen/kilo_names.h       C: the name of every message and enum value (the mind only; the body has no flash for it)
 gen/kilo_protocol.py   Python: dataclasses with pack()/unpack(), enums, constants
-c/cobs.[ch]            COBS encode/decode
-c/crc16.[ch]           CRC-16/CCITT-FALSE (same semantics as avr-libc _crc_xmodem_update)
-c/kilo_frame.[ch]      frame encode/decode (frame-sized COBS, small on AVR) and a byte-at-a-time receiver
-c/test_protocol.cpp    C tests (vectors, fuzz, cross-language helpers)
-py/kilo_link_codec.py  Python COBS, CRC, frame build/parse, stream decoder
-py/test_codec.py       pytest suite
-vectors/frames.json    frames (every type, both directions), corrupt frames, streams
-vectors/cobs.json      COBS-only vectors
-vectors/host_frames.json  the laptop channel's frames, errors and length checks
+c/                     COBS, CRC-16, frame encode/decode, a byte-at-a-time receiver, and their tests
+py/                    the Python codec and its tests
+vectors/               frames of every type, corrupt frames, streams; COBS vectors; host channel frames
 test.sh                runs everything
 ```
 
-## Regenerating
+## The body link
+
+A UART at 250000 baud, 8N1, exact on both chips.
 
 ```
-python3 protocol/gen.py          # rewrite gen/, vectors/ and the docs' params table from spec.toml
-python3 protocol/vendor.py       # copy the results into body/src/proto, kernel/mind/proto and mind/kilo/protocol
-python3 protocol/gen.py --check  # exit 1 if anything committed is stale
-python3 protocol/vendor.py --check
+decoded: type u8 | seq u8 | payload (0..60) | crc16 u16 LE
+wire:    COBS(decoded) | 0x00
+CRC-16/CCITT-FALSE over type..payload
 ```
 
-Output is deterministic; running it twice changes nothing. Commit the spec
-change and the regenerated files together.
+COBS keeps 0x00 out of the frame, so every 0x00 is a certain resync point
+and a lost byte damages one frame. All multi-byte fields are little-endian.
+The payload length must match the type exactly.
 
-## Testing
+Message kinds:
 
-```
-protocol/test.sh                 # everything; must pass before merging
-FUZZ=10000 protocol/test.sh      # shorter C fuzz run (default 10^6)
-PYTHON=~/venv/bin/python protocol/test.sh   # interpreter that has pytest
-```
+- **Goal** (Pi to body). Never acked, idempotent, re-sent by the mind at
+  5 Hz. A rejected goal is reported as `EVENT GOAL_REFUSED` with
+  `arg = type << 8 | reason`, at most once per type per second. Motion goals
+  begin with the epoch byte; the body refuses a goal from an older epoch
+  (STALE).
+- **Query** (a command with `query = true`). Answered by the message whose
+  `reply_to` names it, and acked only on failure. Never de-duplicated; the
+  mind retries with a fresh `seq`.
+- **Other commands.** Exactly one `ACK`. The body remembers the last
+  executed command's `(seq, type, status)` for `dedup_window_ms` and re-acks
+  a repeat without executing it; the mind retries with the same `seq`.
+- **Stream.** Never acked or retried. Body to Pi: `TELEMETRY`, `JOINTS`,
+  `IMU_RAW`, `LOG`, dropped lowest priority first when the line is full. Pi
+  to body: `POSE`.
+- **Event** (body to Pi). Never dropped.
 
-`test.sh` runs these steps:
+`POSE` is the one way the mind moves the joints. Its `doc` in the spec is
+the full contract: the queue, the timing, the limits, the refusals, what
+happens when the stream runs out, and how balance uses the predicted
+attitude.
 
-1. `gen.py --check`: the generated files (and docs/architecture.md's params
-   table) are up to date; `vendor.py --check`: the body's and mind's copies
-   are identical to them; `doc_check.py`: the numbers in docs/architecture.md
-   §3b (joint limits), §3f (balance), §3g (battery and watchdog) and
-   mind/README.md (the look() speed) are the spec's.
-2. Builds the C codec with `-std=c99 -pedantic -Wall -Wextra -Werror` and
-   `test_protocol.cpp` with `g++ -std=c++17 -Wall -Wextra -Werror
-   -fsanitize=address,undefined`. Runs it against the vectors, then fuzzes the
-   receiver.
-3. Runs pytest on `py/`. This includes the C↔Python cross round trip: the C
-   binary writes 5000 random frames that Python decodes, and Python writes
-   5000 that C decodes (`test_protocol --emit` / `--check`).
-4. If the Arduino avr-gcc is installed, compiles the C files for the
-   ATmega328P (`-Os`) and the headers with avr-g++, then prints `avr-size`.
+The mind refuses to drive a body whose `proto_major` differs from its own.
 
-The only dependency outside the standard library is pytest, which is needed
-for the Python tests. The test suite also fails when the generated files are
-stale.
+## The host channel
 
-## Adding or changing a message
+`[host]` and `[[host_messages]]` define a separate protocol: the laptop's
+`kilo --host` to the mind over TCP port 5300. The frame is
+`len u16 LE | type | seq | payload | crc16`, with its own id space and
+version. Frames travel only inside Noise records, after a clear hello and a
+`Noise_KN_25519_ChaChaPoly_BLAKE2b` handshake that admits only laptops whose
+public key is built into the kernel. Code: `kernel/mind/net/`,
+`mind/kilo/hostlink.py`, `mind/kilo/hostsecure.py`.
 
-1. Edit `spec.toml`. Pi→body ids are 0x01-0x7F (`goal` or `command`), and
-   body→Pi ids are 0x80-0xFF (`stream` or `event`). Give the payload fields
-   with types, units, scale and ranges. Epoch-bearing goals set
-   `epoch = true` and start with `epoch u8`. A variable tail must be the last
-   field: either `type = "bytes"` with `min`/`max`, or a struct array with
-   `count_field`. The maximum payload is 60 B, and `gen.py` rejects anything
-   larger.
-2. Add at least one case for it in `vector_cases.py`. The generator asserts
-   that every message type has a vector.
-3. Run `python3 protocol/gen.py` and `python3 protocol/vendor.py`, then
-   `protocol/test.sh`, `body/tools/host_tests.sh`, `kernel/host/test.sh` and `mind/`'s pytest (its
-   `tests/test_crosscheck.py` plays every vector through the body's C dispatch
-   and the virtual body).
-4. Bump `meta.proto_minor` for additive changes. Bump `proto_major` if a
-   layout changes, because the mind refuses to drive a body with a different
-   major.
-5. Update `docs/architecture.md` §4 and Appendix E to match.
+## Params and the model
 
-## Using it
+`[[params]]` are the body's live parameters: a stable dense `id`, `default`,
+`min`, `max`, `unit`, `doc`. The body keeps the table in flash, and
+`PARAM(NAME)` reads the live value.
 
-C (body). The body compiles the vendored copies in `body/src/proto/`
-(`kilo_frame.c` and `crc16.c`; `cobs.c` is the general codec, unused by the
-frame path). Elsewhere, add `protocol/gen` and `protocol/c` to the include
-path and compile them. Feed UART bytes to `kilo_rx_push()`.
-On `KILO_FRAME_OK`, `memcpy` the payload into the matching `kilo_*_t` struct.
-On `KILO_FRAME_BAD_PAYLOAD_LEN` or `KILO_FRAME_UNKNOWN_TYPE`, the header can
-be trusted, so a command gets an `ACK` with `BAD_LEN` or `UNKNOWN_TYPE`. Send
-with `kilo_frame_encode()`. On AVR you may define `KILO_CRC16_USE_AVR_LIBC`
-to use `_crc_xmodem_update`.
+`[model]` and the `LEG_*` params are the body model that every move is
+planned on. `[model.about]` gives each number's meaning and where it came
+from. `kilo model apply FILE.fit.json` writes a self-measurement's
+corrections into `[model.correction]` and regenerates.
 
-Python (the `kilo` package: the laptop's CLI, the virtual body and the
-reference implementations). It imports the vendored package `kilo.protocol`
-(`from kilo.protocol import kilo_protocol, kilo_link_codec`); the codec
-imports its sibling. Elsewhere, put `protocol/py` and `protocol/gen` on
-`sys.path`.
+## Changing the spec
 
-```python
-import kilo_protocol as P, kilo_link_codec as C
-wire = C.encode_message(P.SetPosture(epoch=e, posture=P.Posture.STAND), seq)
-for r in C.StreamDecoder().feed(serial_bytes):
-    if isinstance(r, C.FrameError): ...          # r.kind, r.type/r.seq if trusted
-    else: msg = P.decode_payload(r.type, r.payload)
-```
+1. Edit `spec.toml`. Pi-to-body ids are 0x01-0x7F, body-to-Pi 0x80-0xFF.
+   Give each field its type, unit, scale and range. A goal that carries the
+   epoch sets `epoch = true` and starts with `epoch u8`. A variable tail
+   must be the last field. The payload is at most 60 bytes.
+2. Add a case for a new message in `vector_cases.py`; the generator insists
+   that every type has a vector.
+3. Run `python3 protocol/gen.py` and `python3 protocol/vendor.py`. Both take
+   `--check`, which fails if a committed file is stale.
+4. Bump `proto_minor` for an addition and `proto_major` for a layout change.
+5. Run `protocol/test.sh`, `body/tools/host_tests.sh`, `kernel/host/test.sh`
+   and the pytest in `mind/`. Changing a shared default changes the board's
+   image, so the board must be flashed.
 
-## Message classes
-
-- **Goals** (`kind = "goal"`) are never acked. A rejection is
-  `EVENT GOAL_REFUSED` with `arg = type << 8 | reason`, where the reason is an
-  `ack_status` code, at most once per goal type per second.
-- **Queries** (`kind = "command"`, `query = true`) are answered by the message
-  whose `reply_to` names them, and get an `ACK` only on failure. They are never
-  de-duplicated; the mind retries them with a fresh `seq`.
-- **Other commands** get exactly one `ACK`. The body caches the last executed
-  one's `(seq, type, status)` for `dedup_window_ms` and re-acks a repeat
-  without executing it; the mind retries with the same `seq`.
-
-Generated helpers: C `kilo_msg_is_goal()`, `kilo_msg_is_query()`,
-`kilo_msg_has_epoch()`, `kilo_msg_kind()`, `kilo_payload_len_check()` (a
-flash-resident table on AVR); Python `IS_QUERY`/`HAS_EPOCH`/`KIND` class
-attributes and `QUERY_REPLY`.
-
-## The laptop channel
-
-`[host]` and `[[host_messages]]` define a second, separate protocol: the
-laptop's `kilo --host` to the C++ mind over TCP (docs/fast-boot.md §5;
-`kernel/mind/net/host_server.h`, `mind/kilo/hostlink.py`). Same CRC, no
-COBS: `len u16 LE | type | seq | payload | crc16`. Its own id space
-(`KILO_HOST_MSG_*`, `HostMsgId`), kinds (command, stream, event) and
-`[host]` version (`KILO_HOST_VERSION`, in STATUS); a host message may embed
-a `[structs.*]` entry or a fixed-length body payload (HELLO, TELEMETRY,
-EVENT) as a field. The body never sees it: its copy of the header only
-gains types and inline functions it does not call. C framing is in
-`kernel/mind/net/host_frame`, Python in `kilo_link_codec.py`
-(`build_host_frame`, `HostStreamDecoder`). Since version 2 the frames
-travel only inside Noise records, after a clear hello and a
-`Noise_KN_25519_ChaChaPoly_BLAKE2b` handshake that admits only the
-laptops whose key the mind knows (the `[host]` comments;
-`kernel/mind/net/noise.*`, `host_secure.cpp`; `mind/kilo/hostsecure.py`).
-
-## Params
-
-`[[params]]` entries have a stable `id` (dense from 0, below
-`link.param_slots`), `default`, `min`, `max`, `unit`, `doc` and `brief` (the Meaning
-column of the params table gen.py writes into docs/architecture.md). C gets
-`KILO_PARAM_<NAME>` ids, `_DEFAULT`/`_MIN`/`_MAX` macros and the
-`KILO_PARAM_TABLE_INIT` / `KILO_PARAM_DEFAULTS_INIT` initialisers (the body puts
-the table in flash); Python gets `ParamId`, `PARAMS` and `PARAMS_BY_NAME`. Add a
-param by appending an entry with the next id and implementing it in
-`body/src/core` (`PARAM(NAME)` reads the live value).
+`protocol/test.sh` checks that the generated files and copies are current,
+builds and runs the C tests with sanitizers and a fuzz of the receiver
+(`FUZZ=10000` for a shorter run), runs the Python tests including a
+C-to-Python round trip, and compiles the C for the ATmega328P if the Arduino
+avr-gcc is installed. It needs pytest: `PYTHON=/path/to/python
+protocol/test.sh`.
