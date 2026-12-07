@@ -89,10 +89,10 @@
 #include <stdint.h>
 #include "behaviour/personality.h"
 #include "behaviour/random.h"
+#include "engine/maker.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
 #include "engine/predict.h"
-#include "engine/skill.h"
 #include "engine/stretch.h"
 #include "link/serial_link.h"
 #include "planner/model.h"
@@ -149,7 +149,7 @@ class Alive {
   static constexpr int kMaxSteps = 6;  // keyframes in one move, the one back included
   enum class Mode : uint8_t { Off, Random, Standing };
 
-  Alive(SerialLink& link, tricks::TrickPlayer& player, LogRing& log, uint64_t seed,
+  Alive(SerialLink& link, tricks::TrickPlayer& player, engine::Maker& maker, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
 
   // Every pass. mode: Random (the runner on, no laptop client holding the body), Standing (the Mind's idle
@@ -176,7 +176,7 @@ class Alive {
   // One of the small moves plays (sitting, standing or the flinch).
   bool move_playing() const { return player_.busy() && (player_.trick() == &trick_ || player_.trick() == &stand_); }
   // The last trick started (its name, "" before the first), how many, how many failed.
-  const char* last_trick() const { return lib_ != nullptr ? lib_->name : ""; }
+  const char* last_trick() const { return lib_name_; }
   uint32_t tricks_played() const { return tricks_; }
   uint32_t trick_failures() const { return trick_failures_; }
   double next_trick_at() const { return trick_at_; }  // the next occasional one (0: not timed yet)
@@ -233,6 +233,7 @@ class Alive {
 
   SerialLink& link_;
   tricks::TrickPlayer& player_;
+  engine::Maker& maker_;  // makes the tricks (engine/maker.h), as for every other asker
   LogRing& log_;
   PyRandom rng_;
   planner::BodyModel model_;
@@ -264,9 +265,10 @@ class Alive {
   engine::Pee pee_;                     // the pee, standing or sitting: the engine's, made when asked
   engine::Stretch stretch_;             // the stretch, standing or sitting: the engine's, made ahead or when asked
   bool has_stretch_ = false;            // the personality has it (made ahead, a slice a pass)
-  engine::Skills skills_;               // the original firmware's tricks: screened ahead, made when drawn
-  int making_k_ = -1;                   // the trick due while its stretch is being made
+  uint32_t ticket_ = 0;                 // the maker's, for the trick being made
+  int making_k_ = -1;                   // the trick due while it is being made
   const tricks::Trick* lib_ = nullptr;  // the last one started
+  const char* lib_name_ = "";
   uint32_t lib_play_ = 0;
   int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
   bool pending_ = false, queued_ = false, asked_playing_ = false;

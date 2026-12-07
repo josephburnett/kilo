@@ -1089,7 +1089,8 @@ void test_alive_moves() {
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
   tricks::TrickPlayer player(link, body.clock, ring);
-  behaviour::Alive a(link, player, ring, 3);
+  engine::Maker maker(player, &ring);
+  behaviour::Alive a(link, player, maker, ring, 3);
   planner::BodyModel model;
   engine::Joints stand;
   engine::posture_joints(KILO_POSTURE_STAND, &stand);
@@ -1183,7 +1184,8 @@ struct AliveRig : LinkListener {
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
   tricks::TrickPlayer player{link, body.clock, ring};
-  behaviour::Alive a{link, player, ring, 5};
+  engine::Maker maker{player, &ring};
+  behaviour::Alive a{link, player, maker, ring, 5};
   AliveRig() {
     link.set_listener(this);
     link.connect();
@@ -1197,6 +1199,7 @@ struct AliveRig : LinkListener {
     link.mark_alive();
     link.poll();
     player.poll();
+    maker.poll();
     a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, where);
     body.react();
   }
