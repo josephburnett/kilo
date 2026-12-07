@@ -216,7 +216,8 @@ bool Alive::play_trick(double now) {
   engine::MoveAsk a;
   a.name = trick_name(k);
   a.who = engine::Asker::Idle;
-  a.at = variant_ == Variant::Sit ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
+  // from the pose he holds: standing, else sitting (this is the sitting branch's too when no posture is latched)
+  a.at = variant_ == Variant::Stand ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
   a.tempo = (planner::real)trick_speed();
   // the original's (engine/skill.h; the personality's sniff and check_around too) and the stretch take
   // passes to make: asked now, made a slice a loop pass; the trick stays due, and nothing else starts meanwhile

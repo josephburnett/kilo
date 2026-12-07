@@ -247,3 +247,9 @@ are not fed back yet.
 32. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.
+33. **The idle layer sits with no posture held.** After one of its small
+    sitting moves is refused (the model says it tips), no posture is
+    latched and the layer goes on in its sitting branch without having
+    entered sitting: it draws moves and tricks from sitting on the state
+    estimate alone (its tricks are then made from sitting). To close:
+    decide what the layer holds after a refused move, and test it.
