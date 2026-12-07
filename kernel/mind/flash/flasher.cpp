@@ -62,7 +62,6 @@ bool Flasher::start(const FlashImage& img, bool persist) {
   if (busy() || !img.ready()) return false;
   image_ = &img;
   persist_ = persist;
-  persist_pending_ = false;
   const BodyState& b = link_.state();
   prev_build_ = b.has_hello ? b.hello.fw_build : 0u;
   status_ = {};
@@ -379,7 +378,6 @@ void Flasher::fail(uint8_t error) {
 void Flasher::finish_ok() {
   status_.error = KILO_FLASH_ERROR_NONE;
   step_ = Step::Idle;
-  if (persist_) persist_pending_ = true;
   set_phase(KILO_FLASH_PHASE_DONE);
   logf(log_, LogLevel::Info, "flash: done in %u ms: HELLO build %08x reset %s",
        (unsigned)((clock_.now_us() - start_us_) / 1000u), (unsigned)status_.fw_build,

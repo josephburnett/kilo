@@ -34,7 +34,7 @@ MIND_SRCS += \
 	mind/net/host_frame.cpp \
 	mind/net/host_server.cpp \
 	mind/net/host_secure.cpp \
-	mind/net/host_cal.cpp
+	mind/net/host_body.cpp
 
 # Who may talk to the mind:
 # Monocypher (vendored, byte-identical upstream C) under the host channel's
@@ -44,12 +44,14 @@ MIND_SRCS += \
 	mind/net/noise.cpp
 
 # Body flashing: the image, its CRC-32 and
-# manifest, the STK500v1 flasher, and the boot-time flash from the SD card.
+# manifest, the STK500v1 flasher, the boot-time flash from the SD card, and
+# the body images kept on it (keeper: kilo flash --rollback, --persist).
 MIND_SRCS += \
 	mind/flash/crc32.cpp \
 	mind/flash/image.cpp \
 	mind/flash/flasher.cpp \
-	mind/flash/cardflash.cpp
+	mind/flash/cardflash.cpp \
+	mind/flash/keeper.cpp
 
 # The mind's own kernel onto its SD card (UPDATE_*): the image, its checks
 # and the write through the platform's KernelStore.

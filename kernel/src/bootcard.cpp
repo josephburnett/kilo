@@ -1,10 +1,9 @@
 //
-// bootcard.cpp: the SD card's FAT partition: --persist's body.bin and
-// body.json, and the store of the kernel updater and the boot-time flash
-// check (see bootcard.h).
+// bootcard.cpp: the SD card's FAT partition: the store of the kernel
+// updater, the boot-time flash check and the kept body images (see
+// bootcard.h).
 //
 #include "bootcard.h"
-#include "flash/flasher.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include <circle/util.h>
@@ -30,7 +29,6 @@ CBootCard::CBootCard (CInterruptSystem *pInterrupt, CTimer *pTimer, kilo::Log *p
 	m_bKernelWriting (FALSE)
 {
 	memset (&m_FileSystem, 0, sizeof m_FileSystem);
-	memset (&m_File, 0, sizeof m_File);
 	memset (&m_KernelFile, 0, sizeof m_KernelFile);
 	m_OpenName[0] = '\0';
 }
@@ -50,7 +48,7 @@ boolean CBootCard::Mount (void)
 	if (!m_pEMMC->Initialize ())
 	{
 		logf (*m_pLog, LogLevel::Warn, "SD: the card did not initialise (%u ms): no body image from SD, "
-		      "no result file, no --persist", Elapsed (nStart));
+		      "no result file, no kept images", Elapsed (nStart));
 		return FALSE;
 	}
 	unsigned nCardMs = Elapsed (nStart);
@@ -71,83 +69,12 @@ boolean CBootCard::Mount (void)
 	return TRUE;
 }
 
-boolean CBootCard::PersistBodyImage (const FlashImage &rImage)
-{
-	if (!rImage.ready ())
-	{
-		return FALSE;
-	}
-	if (!Mount ())
-	{
-		logf (*m_pLog, LogLevel::Warn, "SD: --persist: no card to write to");
-		return FALSE;
-	}
-
-	unsigned nStart = CTimer::GetClockTicks ();
-	const Manifest &m = rImage.manifest ();
-
-	char Name[32];
-	Path (Name, sizeof Name, kManifestFile);
-	FRESULT Result = f_unlink (Name);
-	if (Result != FR_OK && Result != FR_NO_FILE)
-	{
-		logf (*m_pLog, LogLevel::Warn, "SD: --persist: cannot remove the old %s (FatFs error %u)", kManifestFile,
-		      (unsigned) Result);
-		return FALSE;
-	}
-
-	// The image is whole pages in RAM, contiguous from page 0.
-	if (!WriteFile (kImageFile, rImage.page (0), m.size))
-	{
-		return FALSE;
-	}
-
-	char Text[128];
-	uint32_t nLen = format_manifest (m, Text, sizeof Text);
-	if (nLen == 0 || !WriteFile (kManifestFile, Text, nLen))
-	{
-		return FALSE;
-	}
-
-	logf (*m_pLog, LogLevel::Info, "SD: --persist: wrote %s (%u bytes) and %s for build %08x in %u ms "
-	      "(the main loop waited)", kImageFile, (unsigned) m.size, kManifestFile, (unsigned) m.build,
-	      Elapsed (nStart));
-
-	return TRUE;
-}
-
-boolean CBootCard::WriteFile (const char *pName, const void *pData, unsigned nSize)
-{
-	char Name[32];
-	Path (Name, sizeof Name, pName);
-
-	FRESULT Result = f_open (&m_File, Name, FA_WRITE | FA_CREATE_ALWAYS);
-	if (Result != FR_OK)
-	{
-		logf (*m_pLog, LogLevel::Warn, "SD: --persist: cannot create %s (FatFs error %u%s)", pName,
-		      (unsigned) Result, Result == FR_WRITE_PROTECTED ? ": write protected" : "");
-		return FALSE;
-	}
-
-	UINT nWritten = 0;
-	Result = f_write (&m_File, pData, nSize, &nWritten);
-	FRESULT CloseResult = f_close (&m_File);	// flushes the data, the FAT and the directory entry
-	if (Result != FR_OK || nWritten != nSize || CloseResult != FR_OK)
-	{
-		logf (*m_pLog, LogLevel::Warn, "SD: --persist: writing %s failed (FatFs error %u/%u, %u of %u bytes)",
-		      pName, (unsigned) Result, (unsigned) CloseResult, (unsigned) nWritten, nSize);
-		return FALSE;
-	}
-
-	return TRUE;
-}
-
 void CBootCard::Path (char *pOut, unsigned nSize, const char *pName) const
 {
 	format (pOut, nSize, "%s/%s", Drive, pName);
 }
 
-// ---- the store of the kernel updater and the boot flash check (kilo::KernelStore) ------
+// ---- the store of the updater, the boot flash check and the keeper (kilo::KernelStore) ----
 //
 // FatFs writes the file's data at f_write (multi-sector, straight from the
 // buffer when aligned) and the FAT and directory entry at f_close; f_unlink

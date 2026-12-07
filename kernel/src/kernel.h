@@ -158,6 +158,7 @@ private:
 	kilo::FlashImage	*m_pHostImage;	// 32 KB: FLASH_BEGIN..COMMIT fills it
 	kilo::FlashImage	*m_pCardImage;	// 32 KB: the SD card's, at boot
 	kilo::CardFlash		*m_pCardFlash;	// the boot-time check and flash (body-result.txt)
+	kilo::BodyKeeper	*m_pKeeper;	// the kept images: body-good.img, body-prev.img; --persist
 	CCardFlashHost		m_CardFlashHost;
 
 	// Updating this kernel on the SD card (`kilo update --host`): the Mind's

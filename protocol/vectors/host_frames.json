@@ -1134,6 +1134,24 @@
    "note": "the offsets after the SET"
   },
   {
+   "name": "param_value",
+   "msg": "PARAM_VALUE",
+   "type": 142,
+   "dir": "mind_to_client",
+   "kind": "event",
+   "seq": 4,
+   "fields": {
+    "id": 5,
+    "value": 160,
+    "min": 16,
+    "max": 800,
+    "default": 160
+   },
+   "payload": "05a00010002003a000",
+   "wire": "0d008e0405a00010002003a0002b3b",
+   "note": "SLEW_MAX_A16 at its default"
+  },
+  {
    "name": "sound_play",
    "msg": "SOUND",
    "type": 90,
@@ -1219,6 +1237,37 @@
    "payload": "707573685f7570",
    "wire": "0b005c20707573685f7570508c",
    "note": "push-ups (the model calls them risky: only from here)"
+  },
+  {
+   "name": "flash_rollback",
+   "msg": "FLASH_ROLLBACK",
+   "type": 67,
+   "dir": "client_to_mind",
+   "kind": "command",
+   "seq": 33,
+   "fields": {
+    "go": 1
+   },
+   "payload": "01",
+   "wire": "050043210197ad",
+   "note": "flash the fallback the card keeps"
+  },
+  {
+   "name": "flash_kept",
+   "msg": "FLASH_KEPT",
+   "type": 194,
+   "dir": "mind_to_client",
+   "kind": "event",
+   "seq": 33,
+   "fields": {
+    "good_build": 1027874496,
+    "good_size": 31234,
+    "fallback_build": 1163022147,
+    "fallback_size": 30120
+   },
+   "payload": "c01e443d027a0000434f5245a8750000",
+   "wire": "1400c221c01e443d027a0000434f5245a8750000645b",
+   "note": "the good image and the fallback"
   }
  ],
  "errors": [

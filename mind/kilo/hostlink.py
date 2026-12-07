@@ -270,6 +270,37 @@ class HostLink:
         self.send_streams([P.HostFlashData(offset=off, data=bytes(image[off:off + step]))
                            for off in range(0, len(image), step)])
         self.command(P.HostFlashCommit())  # OK: flashing has started
+        return self._wait_flash(timeout)
+
+    def flash_kept(self) -> Any:
+        """FLASH_ROLLBACK go 0 (any client): P.HostFlashKept, the body images the mind keeps on its
+        SD card: the last good one and the fallback (build 0: none). HostRefused UNSUPPORTED: no card."""
+        r = self.command(P.HostFlashRollback(go=0))
+        if not isinstance(r, P.HostFlashKept):
+            raise HostError(f"FLASH_ROLLBACK: unexpected reply {type(r).__name__}")
+        return r
+
+    def rollback(self, on_status: Callable[[Any], None] | None = None,
+                 on_kept: Callable[[Any], None] | None = None, timeout: float = FLASH_TIMEOUT_S) -> tuple[Any, Any]:
+        """Flash the fallback image the mind keeps on its SD card (FLASH_ROLLBACK go 1): take
+        control (keepalive), then wait for FLASH_STATUS DONE or FAILED as flash() does. Returns
+        (P.HostFlashKept naming the image flashed, the last P.HostFlashStatus). Raises HostRefused
+        (BAD_ARG: no fallback kept; IMAGE_BAD: its file is damaged; BUSY: the battery, a walk or
+        trick), HostError as flash(). on_kept sees the FLASH_KEPT as soon as it comes. Control stays
+        taken: the caller releases it."""
+        with self._flash_cond:
+            self._flash_last = None
+        self.on_flash = on_status
+        self.take_control(keepalive=True)
+        kept = self.command(P.HostFlashRollback(go=1))
+        if not isinstance(kept, P.HostFlashKept):
+            raise HostError(f"FLASH_ROLLBACK: unexpected reply {type(kept).__name__}")
+        if on_kept is not None:
+            on_kept(kept)
+        return kept, self._wait_flash(timeout)
+
+    def _wait_flash(self, timeout: float) -> Any:
+        """The flash's last FLASH_STATUS (DONE or FAILED)."""
         end = time.monotonic() + timeout
         with self._flash_cond:
             while True:
@@ -422,12 +453,29 @@ class HostLink:
     def cal(self, op: int = 0, joint: int = 0, offset_a16: int = 0) -> Any:
         """CAL (P.CalOp GET, SET, SAVE, REVERT), relayed to the body: P.HostCalStatus with
         the 16 offsets after it (HostRefused: the mind's or the body's refusal)."""
-        # SAVE waits for the body's EEPROM_SAVED (host.cal_save_wait_ms) before answering
-        wait = REPLY_TIMEOUT_S + (P.HOST_CAL_SAVE_WAIT_MS / 1000.0 if op == P.CalOp.SAVE else 0.0)
+        # SAVE waits for the body's EEPROM_SAVED (host.save_wait_ms) before answering
+        wait = REPLY_TIMEOUT_S + (P.HOST_SAVE_WAIT_MS / 1000.0 if op == P.CalOp.SAVE else 0.0)
         r = self.command(P.HostCal(op=int(op), joint=int(joint), offset_a16=int(offset_a16)), timeout=wait)
         if not isinstance(r, P.HostCalStatus):
             raise HostError(f"CAL: unexpected reply {type(r).__name__}")
         return r
+
+    def param_get(self, pid: int) -> Any:
+        """PARAM_GET, relayed to the body: P.HostParamValue (id, value, min, max, default) as the
+        body reports it (HostRefused: BAD_ARG for an id the body does not know, NO_BODY, BUSY, ...)."""
+        r = self.command(P.HostParamGet(id=int(pid)))
+        if not isinstance(r, P.HostParamValue):
+            raise HostError(f"PARAM_GET: unexpected reply {type(r).__name__}")
+        return r
+
+    def param_set(self, pid: int, value: int, persist: bool = False) -> str:
+        """PARAM_SET (controller only), relayed to the body: the mind's text, `NAME OLD -> NEW` and
+        for persist `, saved` or `, save not confirmed` (HostRefused: the body's refusal, out of
+        range or an unknown id as BAD_ARG with its range; NOT_CONTROLLER, BUSY, NO_BODY, ...)."""
+        # three body round trips, and for persist the wait for EEPROM_SAVED (host.save_wait_ms)
+        wait = REPLY_TIMEOUT_S + (P.HOST_SAVE_WAIT_MS / 1000.0 if persist else 0.0)
+        r = self.command(P.HostParamSet(id=int(pid), value=int(value), persist=1 if persist else 0), timeout=wait)
+        return bytes(r.text).decode("ascii", "replace")
 
     def bench(self, count: int = 32, timeout: float = BENCH_TIMEOUT_S,
               on_result: Callable[[Any], None] | None = None) -> list[Any]:

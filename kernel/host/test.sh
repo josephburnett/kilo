@@ -6,7 +6,7 @@
 #   3. the freestanding build (no libc or libstdc++ beyond memcpy/memset/memcmp, libm's
 #      float sinf cosf sincosf tanf atanf atan2f);
 #   4. kilo-mind-host against the virtual body (the real body core on a pty), and
-#      against a silent pty and a protocol-1 fake body; kilo --host (status, monitor, posture,
+#      against a silent pty and a protocol-1 fake body; kilo --host (status, monitor, posture, cal, param,
 #      log, the bridge, kilo reboot: exit 3, kilo update into --card DIR: exit 3 and the
 #      card's files checked), all over the Noise channel with a throwaway key (kilo key init),
 #      and refused: a key the mind does not know, no key file, a plaintext frame;
@@ -294,6 +294,24 @@ expect "$OUT/cli_calib.txt" "holding calib" "the calibration posture held over -
 expect "$OUT/host_listen.log" "host: client [0-9]+: calibration joint 10 offset \+13\.50 deg" "the mind's log of the nudge"
 expect "$OUT/host_listen.log" "host: calibration saved \(EEPROM_SAVED\)" "the mind's log of the save"
 
+# Live params over --host: the mind relays PARAM_GET / PARAM_SET to the real body core.
+KPY -m kilo.cli param --host "$H" > "$OUT/cli_param_list.txt"
+expect "$OUT/cli_param_list.txt" "^  WD_STOP_MS +500 ms +default 500 +range 100\.\.5000$" "param list over --host"
+expect "$OUT/cli_param_list.txt" "^  LEG_L1_MM +45 mm +default 45 +range 20\.\.120  model$" "param list: a model param"
+KPY -m kilo.cli param set WD_STOP_MS 600 --host "$H" > "$OUT/cli_param_set.txt"
+expect "$OUT/cli_param_set.txt" "^WD_STOP_MS 500 -> 600 \(the body's RAM" "param set over --host"
+expect "$OUT/cli_param_set.txt" "^\* WD_STOP_MS +600 ms" "param set: the body's value read back"
+if KPY -m kilo.cli param set WD_STOP_MS 50 --host "$H" > "$OUT/cli_param_far.txt" 2>&1; then
+    echo "FAILED: param set outside the spec's range"; exit 1
+fi
+expect "$OUT/cli_param_far.txt" "the body refused: WD_STOP_MS is 100\.\.5000 ms" "param set out of range: the body's refusal"
+KPY -m kilo.cli param set wd_stop_ms 500 --save --host "$H" > "$OUT/cli_param_save.txt"
+expect "$OUT/cli_param_save.txt" "^WD_STOP_MS 600 -> 500 \(saved to the body's EEPROM\)" "param set --save (EEPROM_SAVED)"
+expect "$OUT/host_listen.log" "host: param WD_STOP_MS \(id 0\) 500 -> 600 ms, RAM only" "the mind's log of the set"
+expect "$OUT/host_listen.log" "host: param set WD_STOP_MS \(id 0\) failed: the body refused" "the mind's log of the refusal"
+expect "$OUT/host_listen.log" "host: param WD_STOP_MS \(id 0\) 600 -> 500 ms, saved to the EEPROM" "the mind's log of the save"
+
+
 KPY -m kilo.cli log --host "$H" --lines 30 --duration 1 > "$OUT/cli_log.txt"
 expect "$OUT/cli_log.txt" "[0-9]+\.[0-9]{3} I host: client [0-9]+ gave up control \(released\): REST latched" \
     "log tail over --host: the history"
@@ -538,6 +556,10 @@ EOF
 KPY -m kilo.cli --host "$H" status > "$FL/status_after.txt"
 expect "$FL/status_after.txt" "build $FLASH_BUILD +reset FLASHED" "status after: the new firmware"
 expect "$FL/status_after.txt" "link +connected=True alive=True" "status after: the link alive"
+if KPY -m kilo.cli flash --rollback --host "$H" > "$FL/rollback_nocard.txt" 2>&1; then
+    echo "FAILED: kilo flash --rollback on a mind without a card"; exit 1
+fi
+expect "$FL/rollback_nocard.txt" "no card to keep images on" "--rollback without a card: refused, saying why"
 
 echo "== integration: a CRC that does not match is refused (locally, and by the mind)"
 set +e
@@ -672,6 +694,9 @@ awk '/boot flash check: wrote body-result.txt \(outcome flashed/ {w = 1} /signal
      END {exit !(ok && !early)}' "$CR/boot1.mind.log" \
     || { echo "FAILED: boot 1: ready (the eyes green) not once after the flash"; exit 1; }
 expect "$CR/card/body-result.txt" "^body after: build $FLASH_BUILD reset FLASHED" "body-result.txt: the HELLO after"
+expect "$CR/boot1.mind.log" "kept images: build $FLASH_BUILD is the good image; no fallback yet" "boot 1: the image kept as good"
+[ -f "$CR/card/body-good.img" ] && [ ! -e "$CR/card/body-good.new" ] && [ ! -e "$CR/card/body-prev.img" ] \
+    || { echo "FAILED: boot 1: the kept images"; ls -l "$CR/card"; exit 1; }
 KPY -m kilo.cli card "$CR/card" --force-dir --status | tee "$CR/status1.txt"
 expect "$CR/status1.txt" "body-result.txt: outcome FLASHED \(about the body.json on the card now\)" "--status: flashed"
 expect "$CR/status1.txt" "body.bin matches it" "--status: the card's image checked"
@@ -693,7 +718,7 @@ expect "$CR/status4.txt" "outcome FAILED" "--status: failed"
 expect "$CR/status4.txt" "next boot: not retried" "--status: not retried"
 KPY -m kilo.cli card "$CR/card" --force-dir --no-kernel --image "$FL/body.bin" | tee "$CR/write2.txt"
 expect "$CR/write2.txt" "removed body-result.txt \(it said: failed" "kilo card again: the old result removed"
-echo "   card route: flashed at start, the same build left alone, a failure recorded and not retried"
+echo "   card route: flashed at start and kept as good, the same build left alone, a failure recorded and not retried"
 
 # ---- tricks, perception, behaviour, remote and the Mind --------------------
 echo "== P3: generated tables up to date (personality, intents)"

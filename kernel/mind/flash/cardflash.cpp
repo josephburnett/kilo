@@ -256,6 +256,7 @@ void CardFlash::load(CardFacts& f) {
 void CardFlash::decide() {
   first_seq_ = ring_ != nullptr ? ring_->next_seq() : 0;
   uint64_t t0 = clock_.now_us();
+  if (keeper_ != nullptr) keeper_->ensure();
   CardFacts f = {};
   load(f);
   const BodyState& b = link_.state();
@@ -302,6 +303,7 @@ void CardFlash::decide() {
         record(CardOutcome::Same, why_);
       else
         outcome_ = CardOutcome::Same;
+      if (keeper_ != nullptr && image_.ready() && b.proto_ok == 1) keeper_->keep(image_);  // it runs: good
       image_.clear();
       step_ = Step::Done;
       return;

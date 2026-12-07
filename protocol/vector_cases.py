@@ -386,6 +386,8 @@ def host_frame_cases():
         ("cal_status", "CAL_STATUS", 29,
          {"op": 1, "saved": 0, "offset": [0, 0, 0, 0, 0, 0, 0, 0, 32, -48, 136, 32, 16, 0, -16, 8]},
          "the offsets after the SET"),
+        ("param_value", "PARAM_VALUE", 4, {"id": 5, "value": 160, "min": 16, "max": 800, "default": 160},
+         "SLEW_MAX_A16 at its default"),
         ("sound_play", "SOUND", 30, {"op": 1, "volume": 0, "name": b"meow".hex()}, "play a meow (one of the family)"),
         ("sound_status", "SOUND_STATUS", 30,
          {"result": 1, "enabled": 1, "volume": 70, "sounds": 7, "state": 2, "played": 12, "requests": 15,
@@ -395,6 +397,10 @@ def host_frame_cases():
         ("sound_info", "SOUND_INFO", 31, {"index": 0, "count": 7, "rate": 22050, "samples": 20948,
                                           "name": b"hiss".hex()}, "hiss, 0.95 s"),
         ("trick", "TRICK", 32, {"name": b"push_up".hex()}, "push-ups (the model calls them risky: only from here)"),
+        ("flash_rollback", "FLASH_ROLLBACK", 33, {"go": 1}, "flash the fallback the card keeps"),
+        ("flash_kept", "FLASH_KEPT", 33,
+         {"good_build": 0x3D441EC0, "good_size": 31234, "fallback_build": 0x45524F43, "fallback_size": 30120},
+         "the good image and the fallback"),
     ]
 
 

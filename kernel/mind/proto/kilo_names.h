@@ -68,6 +68,7 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_FLASH_BEGIN: return "FLASH_BEGIN";
     case KILO_HOST_MSG_FLASH_DATA: return "FLASH_DATA";
     case KILO_HOST_MSG_FLASH_COMMIT: return "FLASH_COMMIT";
+    case KILO_HOST_MSG_FLASH_ROLLBACK: return "FLASH_ROLLBACK";
     case KILO_HOST_MSG_UPDATE_BEGIN: return "UPDATE_BEGIN";
     case KILO_HOST_MSG_UPDATE_DATA: return "UPDATE_DATA";
     case KILO_HOST_MSG_UPDATE_COMMIT: return "UPDATE_COMMIT";
@@ -96,9 +97,11 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_SOUND_LIST: return "SOUND_LIST";
     case KILO_HOST_MSG_TRICK: return "TRICK";
     case KILO_HOST_MSG_CAL_STATUS: return "CAL_STATUS";
+    case KILO_HOST_MSG_PARAM_VALUE: return "PARAM_VALUE";
     case KILO_HOST_MSG_SOUND_STATUS: return "SOUND_STATUS";
     case KILO_HOST_MSG_SOUND_INFO: return "SOUND_INFO";
     case KILO_HOST_MSG_FLASH_STATUS: return "FLASH_STATUS";
+    case KILO_HOST_MSG_FLASH_KEPT: return "FLASH_KEPT";
     case KILO_HOST_MSG_UPDATE_STATUS: return "UPDATE_STATUS";
     default: return "?";
     }
@@ -505,6 +508,58 @@ static inline const char *kilo_rec_fetch_what_name(unsigned v)
     switch (v) {
     case KILO_REC_FETCH_WHAT_BLOCKS: return "BLOCKS";
     case KILO_REC_FETCH_WHAT_LOG: return "LOG";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_param_name(unsigned v)
+{
+    switch (v) {
+    case KILO_PARAM_WD_STOP_MS: return "WD_STOP_MS";
+    case KILO_PARAM_WD_REST_MS: return "WD_REST_MS";
+    case KILO_PARAM_WD_LIMP_S: return "WD_LIMP_S";
+    case KILO_PARAM_XFADE_TICKS: return "XFADE_TICKS";
+    case KILO_PARAM_POSTURE_TICKS: return "POSTURE_TICKS";
+    case KILO_PARAM_SLEW_MAX_A16: return "SLEW_MAX_A16";
+    case KILO_PARAM_BATT_WARN_MV: return "BATT_WARN_MV";
+    case KILO_PARAM_BATT_WARN_CLEAR_MV: return "BATT_WARN_CLEAR_MV";
+    case KILO_PARAM_BATT_LOW_MV: return "BATT_LOW_MV";
+    case KILO_PARAM_BATT_LOW_CLEAR_MV: return "BATT_LOW_CLEAR_MV";
+    case KILO_PARAM_BATT_CRIT_MV: return "BATT_CRIT_MV";
+    case KILO_PARAM_TELEM_DIV: return "TELEM_DIV";
+    case KILO_PARAM_US_PERIOD_TICKS: return "US_PERIOD_TICKS";
+    case KILO_PARAM_LEG_L1_MM: return "LEG_L1_MM";
+    case KILO_PARAM_LEG_L2_MM: return "LEG_L2_MM";
+    case KILO_PARAM_LEG_LB_MM: return "LEG_LB_MM";
+    case KILO_PARAM_LEG_W_MM: return "LEG_W_MM";
+    case KILO_PARAM_LEG_SH_ZERO_DEG: return "LEG_SH_ZERO_DEG";
+    case KILO_PARAM_LEG_KN_ZERO_DEG: return "LEG_KN_ZERO_DEG";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_param_unit(unsigned v)
+{
+    switch (v) {
+    case KILO_PARAM_WD_STOP_MS: return "ms";
+    case KILO_PARAM_WD_REST_MS: return "ms";
+    case KILO_PARAM_WD_LIMP_S: return "s";
+    case KILO_PARAM_XFADE_TICKS: return "tick";
+    case KILO_PARAM_POSTURE_TICKS: return "tick";
+    case KILO_PARAM_SLEW_MAX_A16: return "a16/tick";
+    case KILO_PARAM_BATT_WARN_MV: return "mV";
+    case KILO_PARAM_BATT_WARN_CLEAR_MV: return "mV";
+    case KILO_PARAM_BATT_LOW_MV: return "mV";
+    case KILO_PARAM_BATT_LOW_CLEAR_MV: return "mV";
+    case KILO_PARAM_BATT_CRIT_MV: return "mV";
+    case KILO_PARAM_TELEM_DIV: return "tick";
+    case KILO_PARAM_US_PERIOD_TICKS: return "tick";
+    case KILO_PARAM_LEG_L1_MM: return "mm";
+    case KILO_PARAM_LEG_L2_MM: return "mm";
+    case KILO_PARAM_LEG_LB_MM: return "mm";
+    case KILO_PARAM_LEG_W_MM: return "mm";
+    case KILO_PARAM_LEG_SH_ZERO_DEG: return "deg";
+    case KILO_PARAM_LEG_KN_ZERO_DEG: return "deg";
     default: return "?";
     }
 }

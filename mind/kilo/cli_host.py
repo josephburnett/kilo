@@ -11,6 +11,7 @@ today, and so what works here:
                                                    the mind's log: all it kept (or the last N lines), then live
     kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
+    kilo --host IP flash --rollback                flash the fallback the mind keeps (the image before)
     kilo reboot --host IP                          restart the mind (on the Pi: back to the SD card's boot,
                                                    e.g. the netboot loader); the body gets REST first
     kilo update --host IP [--image PATH] [--force] [--wait S]   write a new kernel onto the mind's SD card;
@@ -19,6 +20,7 @@ today, and so what works here:
     kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
     kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal)
+    kilo param [list|get NAME|set NAME VALUE [--save]] --host IP   the body's live parameters (kilo.cli_param)
     kilo runs --host IP [--json] | --fetch ... | --delete ...   the walks and tricks recorded (kilo.cli_record;
                                                    kilo walks is the same), record, bench sd, metrics
 
@@ -190,13 +192,33 @@ def _extras(hl: HostLink) -> tuple[Any, list[str]]:
     return rs, lines
 
 
+def _kept(hl: HostLink) -> Any:
+    """FLASH_KEPT, or None from a mind without a card (or without kept images)."""
+    try:
+        return hl.flash_kept()
+    except (HostRefused, HostError):
+        return None
+
+
+def kept_line(k: Any) -> str:
+    """`kilo status --host`'s line and `kilo flash`'s last: the body images the mind keeps on its card."""
+    good = f"{k.good_build:08x}" if k.good_build else "none"
+    back = (f"{k.fallback_build:08x} ({k.fallback_size} bytes; kilo flash --rollback)" if k.fallback_build
+            else "none (it needs two good flashes of different builds)")
+    return f"body images good {good}  fallback {back}"
+
+
 def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     st = hl.status()
     rs, lines = _extras(hl)
     g = _guard(hl)
     snd = _sound(hl)
+    kept = _kept(hl)
     if args.json:
         d = status_dict(st)
+        if kept is not None:
+            d["body_images"] = {"good": f"{kept.good_build:08x}" if kept.good_build else None,
+                                "fallback": f"{kept.fallback_build:08x}" if kept.fallback_build else None}
         if rs is not None:
             d["recorder"] = P.to_dict(rs)
             d["recorder"]["card_state"] = enum_name(P.RecordCardState, rs.card_state)
@@ -213,6 +235,8 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
             print("\n".join(guard_lines(g)))
         if snd is not None:
             print("\n".join(cli_sound.status_lines(snd)))
+        if kept is not None:
+            print(kept_line(kept))
         if rs is not None:
             print(cli_record.recorder_line(rs))
         for ln in lines:
@@ -396,13 +420,19 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
     mind, then check the body's HELLO in STATUS. The image is prepared in
     run_host before connecting (a build takes minutes; the mind would drop
     a silent connection's keepalive)."""
-    from kilo.tools.flash import FlashError, describe_flash_status, flash_host
+    from kilo.tools.flash import FlashError, describe_flash_status, flash_host, rollback_host
 
-    data, m = args.flash_image
     try:
-        st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout)
+        if args.rollback:
+            kept, st = rollback_host(hl, timeout=args.flash_timeout)
+            build = kept.fallback_build
+        else:
+            data, m = args.flash_image
+            st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout)
+            build = m.build
     except FlashError as e:
         print(f"kilo flash: {e}", file=sys.stderr)
+        _release(hl)
         return EXIT_ERR
     if st.phase != P.FlashPhase.DONE:
         print(f"kilo flash: FAILED: {describe_flash_status(st)}", file=sys.stderr)
@@ -410,14 +440,18 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
         return EXIT_ERR
     # The end check: what the mind's link now knows of the body.
     s = hl.status()
-    ok = bool(s.state & P.HostState.HAS_HELLO) and s.hello.fw_build == m.build
+    ok = bool(s.state & P.HostState.HAS_HELLO) and s.hello.fw_build == build
     seen = (f"build {s.hello.fw_build:08x} reset {enum_name(P.ResetCause, s.hello.reset_cause)}"
             if s.state & P.HostState.HAS_HELLO else "no HELLO")
+    k = _kept(hl) if ok else None  # the image just verified is the good one now
     _release(hl)
     if not ok:
-        print(f"kilo flash: verify FAILED: the mind's link reports {seen}, want build {m.build:08x}", file=sys.stderr)
+        print(f"kilo flash: verify FAILED: the mind's link reports {seen}, want build {build:08x}", file=sys.stderr)
         return EXIT_ERR
-    print(f"verified: HELLO {seen}" + ("; the mind keeps the image on SD" if args.persist else ""))
+    kept_on_sd = args.persist or args.rollback
+    print(f"verified: HELLO {seen}" + ("; the mind keeps the image on SD as body.bin" if kept_on_sd else ""))
+    if k is not None:
+        print(kept_line(k))
     return EXIT_OK
 
 
@@ -582,6 +616,7 @@ HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_mo
                  "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
                  "cal": lambda args, hl: __import__("kilo.cli_cal").cli_cal.cmd_cal_host(args, hl),
+                 "param": lambda args, hl: __import__("kilo.cli_param").cli_param.cmd_param(args, hl),
                  "measure": lambda args, hl: __import__("kilo.cli_measure").cli_measure.cmd_host(args, hl)}
 
 
@@ -629,8 +664,9 @@ def run_host(args: argparse.Namespace) -> int:
     fn = HOST_COMMANDS.get(args.cmd)
     if fn is None:
         return _unavailable(args.cmd)
-    if args.cmd == "flash" and args.rollback:
-        print("kilo flash --rollback: not yet (the mind keeps no last good image on SD yet)", file=sys.stderr)
+    if args.cmd == "flash" and args.rollback and (args.sd is not None or args.image is not None or args.persist):
+        print("kilo flash --rollback: alone (the mind flashes the image it keeps; not with --sd, --image or "
+              "--persist)", file=sys.stderr)
         return EXIT_ERR
     if args.cmd == "flash" and args.sd is not None:
         print("kilo flash --sd: not with --host", file=sys.stderr)
@@ -643,7 +679,7 @@ def run_host(args: argparse.Namespace) -> int:
         else:
             print(f"kilo {args.cmd}: {e}", file=sys.stderr)
         return EXIT_ERR
-    if args.cmd == "flash":
+    if args.cmd == "flash" and not args.rollback:
         err = _prepare_flash(args)
         if err is not None:
             return err

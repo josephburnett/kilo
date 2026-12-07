@@ -1,10 +1,11 @@
 //
 // bootcard.h: the SD card's FAT partition. The core's KernelStore
-// (mind/platform.h) for two users that never overlap: the kernel updater
+// (mind/platform.h) for users that never overlap: the kernel updater
 // (mind/update/updater.h, `kilo update --host`: kernel7.new, kernel7.img,
-// kernel7.old) and the boot-time flash check (mind/flash/cardflash.h, the
-// card route: body.json, body.bin, body-result.txt). And the body image
-// written after `kilo flash --host --persist` (body.bin, body.json).
+// kernel7.old), the boot-time flash check (mind/flash/cardflash.h, the
+// card route: body.json, body.bin, body-result.txt) and the body images kept
+// after a flash (mind/flash/keeper.h: body-good.img, body-prev.img, and
+// --persist's body.bin and body.json).
 //
 // Circle's FatFs addon (addon/fatfs, ChaN's FatFs: long names, read and
 // write) over its SD driver (addon/SDCard; on the Pi 2 B the SDHOST
@@ -12,14 +13,14 @@
 // "body.json" is not one.
 //
 // Every call spins: the SD driver busy-waits (Circle's NO_BUSY_WAIT is off),
-// so the main loop stops for the duration. --persist logs how long it took;
-// the updater and the boot check log their own steps. Not for interrupt
-// context or a second core.
+// so the main loop stops for the duration. The updater, the boot check and
+// the keeper log their own steps. Not for interrupt context or a second
+// core.
 //
 #ifndef KILO_SRC_BOOTCARD_H
 #define KILO_SRC_BOOTCARD_H
 
-#include "flash/image.h"
+#include "util/log.h"
 #include "platform.h"
 #include <SDCard/emmc.h>
 #include <fatfs/ff.h>
@@ -36,16 +37,8 @@ public:
 	// one's result without touching the card again.
 	boolean Mount (void);
 
-	// rImage (ready) as body.bin and body.json: the old body.json is removed
-	// first and the new one written last (as `kilo flash --sd` does,
-	// kilo/tools/body_image.py), so a power cut never pairs a manifest with
-	// half an image (and the CRC is checked at boot anyway). FALSE on any
-	// failure, logged.
-	boolean PersistBodyImage (const kilo::FlashImage &rImage);
-
-	// kilo::KernelStore, for the kernel updater and the boot flash check:
-	// its own file object, so --persist (one pass) cannot disturb a file the
-	// updater keeps open across passes. The first call mounts the card.
+	// kilo::KernelStore, for the kernel updater, the boot flash check and
+	// the keeper: one file open at a time. The first call mounts the card.
 	// Failures are logged with FatFs's error and the file's name.
 	Result create (const char *pName) override;
 	Result open (const char *pName) override;
@@ -57,8 +50,6 @@ public:
 	Result sync (void) override;
 
 private:
-	boolean WriteFile (const char *pName, const void *pData, unsigned nSize);
-
 	// "SD:/name"
 	void Path (char *pOut, unsigned nSize, const char *pName) const;
 
@@ -70,7 +61,6 @@ private:
 	boolean m_bTried;
 	boolean m_bMounted;
 	FATFS m_FileSystem;
-	FIL m_File;
 	FIL m_KernelFile;		// the KernelStore's open file
 	boolean m_bKernelOpen;
 	boolean m_bKernelWriting;
@@ -81,7 +71,7 @@ private:
 
 // The flight recorder's saver (mind/record/saver.h) on the same FAT
 // partition: kilo::RecordCard with a file and a directory object of its
-// own, so neither the updater nor the body image calls disturb it. The
+// own, so the KernelStore's users never disturb it. The
 // first ready() mounts the card (CBootCard::Mount: once, at the boot flash
 // check normally). Every call spins as the SD driver does; the saver makes
 // at most one a pass and times it.

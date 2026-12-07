@@ -21,7 +21,8 @@
 //                      the UART or the updater the card: the link, the
 //                      walker, the trick player, the remote, the behaviour
 //                      runner
-//   the end of a flash: log it; --persist: write the image to SD
+//   the end of a flash: log it; the kept images (mind/flash/keeper.h): a
+//                      good image onto the SD card, and --persist's body.bin
 //   the boot flash check: once, after the first HELLO (or 3 s): the SD
 //                      card's body firmware if the body runs another build
 //                      (mind/flash/cardflash.h), the outcome in
@@ -163,6 +164,7 @@ CKernel::CKernel (void)
 	m_pHostImage (0),
 	m_pCardImage (0),
 	m_pCardFlash (0),
+	m_pKeeper (0),
 	m_pUpdater (0),
 	m_bGoAhead (FALSE),
 	m_bWasFlashing (FALSE),
@@ -288,6 +290,12 @@ boolean CKernel::Initialize (void)
 	m_pCardFlash->set_ring (&m_pMind->log ());
 	m_pCardFlash->set_host (&m_CardFlashHost);
 	m_pCardFlash->set_mind_build ((uint32_t) KILO_BUILD);
+	// The body images kept on the card for `kilo flash --rollback`, and
+	// --persist's body.bin (mind/flash/keeper.h): written after a flash
+	// ends DONE (WatchFlash), read in the boot check's card pass.
+	m_pKeeper = new BodyKeeper (*m_pBootCard, *m_pFlasher, m_pMind->link (), *m_pLog);
+	m_pMind->host ().attach_keeper (*m_pKeeper);
+	m_pCardFlash->set_keeper (m_pKeeper);
 
 	// Updating this kernel on the card (`kilo update --host`): the host
 	// server fills the updater from UPDATE_* and polls it, and while it
@@ -543,10 +551,10 @@ void CCardFlashHost::card_before_flash (void)
 	m_pMind->walker ().abort ();
 }
 
-// The end of a flash, whoever started it, and --persist: after a DONE from
-// a FLASH_BEGIN with PERSIST, write the image to the SD card (body.bin, then
-// body.json), then persist_done() whatever the outcome, so the host server
-// takes FLASH_BEGIN again (it refuses one while a persist is pending).
+// The end of a flash, whoever started it: log it, and the keeper writes a
+// DONE flash's image to the SD card as the good one (and with persist as
+// body.bin and body.json) once the card is free; the host server refuses a
+// new flash or a rollback until it has.
 void CKernel::WatchFlash (void)
 {
 	boolean bFlashing = m_pFlasher->busy ();
@@ -568,15 +576,7 @@ void CKernel::WatchFlash (void)
 	}
 	m_bWasFlashing = bFlashing;
 
-	if (m_pFlasher->persist_pending ())
-	{
-		const FlashImage *pImage = m_pFlasher->image ();
-		if (pImage == 0 || !m_pBootCard->PersistBodyImage (*pImage))
-		{
-			logf (*m_pLog, LogLevel::Warn, "--persist: the image is NOT on the SD card; the body runs it anyway");
-		}
-		m_pFlasher->persist_done ();
-	}
+	m_pKeeper->poll (!m_pMind->host ().link_paused () && !m_pUpdater->busy ());
 }
 
 // Circle's own log lines (USB, Ethernet, DHCP, TCP) into the RAM ring, so

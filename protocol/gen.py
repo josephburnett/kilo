@@ -198,6 +198,8 @@ def validate(spec: dict) -> None:
             raise SpecError(f"param {p['name']}: need i16 min <= default <= max")
         if not p.get("brief") or "|" in p["brief"]:
             raise SpecError(f"param {p['name']}: a brief (a one-line meaning, no '|')")
+        if not isinstance(p.get("model", False), bool):
+            raise SpecError(f"param {p['name']}: model is true or absent")
     if sorted(pids) != list(range(len(pids))):
         raise SpecError("param ids must be dense from 0")
     telem_div = next(p["default"] for p in spec["params"] if p["name"] == "TELEM_DIV")
@@ -741,6 +743,9 @@ def gen_c(spec: dict) -> str:
     w("}")
     w("/* Initializer for an int16_t [KILO_PARAM_COUNT] array of defaults, in id order. */")
     w("#define KILO_PARAM_DEFAULTS_INIT { " + ", ".join(str(p["default"]) for p in params) + " }")
+    mask = sum(1 << p["id"] for p in params if p.get("model"))
+    w("/* Bit id set: the mind's model and planner use this param's default, never the body's value. */")
+    w(f"#define KILO_PARAM_MODEL_MASK 0x{mask:08X}u")
     w("")
     gen_c_shared(spec, w)
     gen_c_host(spec, w)
@@ -1010,6 +1015,8 @@ def gen_names(spec: dict) -> str:
     fn("kilo_host_msg_name", [(f"KILO_HOST_MSG_{m['name']}", m["name"]) for m in spec["host_messages"]])
     for ename, vals in spec["enums"].items():
         fn(f"kilo_{ename}_name", [(f"KILO_{ename.upper()}_{vn}", vn) for vn in vals])
+    fn("kilo_param_name", [(f"KILO_PARAM_{p['name']}", p["name"]) for p in sorted(spec.get("params", []), key=lambda p: p["id"])])
+    fn("kilo_param_unit", [(f"KILO_PARAM_{p['name']}", p["unit"]) for p in sorted(spec.get("params", []), key=lambda p: p["id"])])
     w("#endif /* KILO_NAMES_H */")
     return "\n".join(L) + "\n"
 
@@ -1260,6 +1267,7 @@ def gen_py(spec: dict) -> str:
     w("    max: int")
     w("    unit: str")
     w("    doc: str")
+    w("    model: bool = False  # the mind's model uses the default, never the body's value")
     w("")
     w("")
     params = sorted(spec.get("params", []), key=lambda p: p["id"])
@@ -1271,7 +1279,7 @@ def gen_py(spec: dict) -> str:
     w("PARAMS: dict[int, ParamInfo] = {")
     for p in params:
         w(f"    {p['id']}: ParamInfo({p['id']}, {p['name']!r}, {p['default']}, {p['min']}, {p['max']}, {p['unit']!r},")
-        w(f"                         {p['doc']!r}),")
+        w(f"                         {p['doc']!r}{', model=True' if p.get('model') else ''}),")
     w("}")
     w("PARAMS_BY_NAME: dict[str, ParamInfo] = {p.name: p for p in PARAMS.values()}")
     w("")
