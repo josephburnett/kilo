@@ -20,7 +20,8 @@ What it prints, from the boot's flight recording (and the card log's session lin
 5. what the boot teaches the model (kilo.logs.learn, one table each): each play's predicted peak servo load
    against the pack's voltage and whether it held or sagged; the least margin the model gave each play and
    how it ended; the rested voltage against the time in each power state; the board's balance correction
-   and measured - reference per held pose. ``kilo log learn`` reads the same over every recording and fits
+   and measured - reference per held pose; each straight trot's rock against the model's pendulum.
+   ``kilo log learn`` reads the same over every recording and fits
    them when there are enough.
 
 Verdicts: "matches" (every reading within MATCH_DEG of the model), "off but inside band" (more, but never
