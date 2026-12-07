@@ -54,7 +54,7 @@ def _stream() -> flight.Stream:
     s.logs.append(flight.LogRec(3 * S, 1, "remote A5 (0xE0, behaviour): random mode: dig now"))
     # a label with parentheses (boot 24: the three A3 presses were missing)
     s.logs.append(flight.LogRec(4 * S, 1, "remote A3 (0x30, hi (wave)): hi refused: battery 6700 mV at rest "
-                                          "(needs 6819 for 0.61 kg cm)"))
+                                          "(needs 7400: no play on this pack)"))
     _play(s, 10 * S, 500, "DONE", 36, nose_off=-2.0)
     _play(s, 20 * S, 1000, "STOPPED", 12, nose_off=-6.0)
     return s

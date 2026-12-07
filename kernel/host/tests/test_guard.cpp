@@ -1154,12 +1154,12 @@ void test_alive_moves() {
   CHECKF(worst_feet <= 1.0 && worst_lift <= 1.0, "a foot moved %.2f mm, lifted %.2f mm (STAND %.2f)", worst_feet,
          worst_lift, lift0);
   CHECKF(worst_margin >= behaviour::kStandMarginMm - 0.5, "margin %.1f", worst_margin);
-  CHECKF(worst_load <= KILO_BATTERY_MOVE_LIGHT_KGCM, "load %.2f", worst_load);
+  CHECKF(worst_load <= behaviour::kStandLoadKgcm, "load %.2f", worst_load);
   CHECK(looks > 0 && most_roll >= 1.0 && most_dh <= -2 && most_pan >= 40 && most_tail >= 35);
   CHECKF(lively == n_moves, "%d of %d moves turn the head or the tail clearly", lively, n_moves);
   std::printf("alive: standing moves: the feet within %.2f mm of STAND's, %.2f mm off the floor at most, the least margin %.1f mm (at least %.0f), "
-              "the most load %.2f kg cm (a light move %.2f), roll up to %.1f deg, down to %.1f mm, the head to %.0f deg, the tail to %.0f\n",
-              worst_feet, worst_lift, worst_margin, behaviour::kStandMarginMm, worst_load, KILO_BATTERY_MOVE_LIGHT_KGCM, most_roll,
+              "the most load %.2f kg cm (at most %.2f), roll up to %.1f deg, down to %.1f mm, the head to %.0f deg, the tail to %.0f\n",
+              worst_feet, worst_lift, worst_margin, behaviour::kStandMarginMm, worst_load, behaviour::kStandLoadKgcm, most_roll,
               -most_dh, most_pan, most_tail);
   // every sitting trick inside the limits, never the head
   for (int i = 0; i < 400; i++) {

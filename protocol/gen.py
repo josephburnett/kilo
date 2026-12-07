@@ -373,8 +373,7 @@ def validate_shared(spec: dict) -> None:
     if h["not_held"] != -32768 or not 0 < h["max_deg"] * 16 <= 32767 or not 0 <= h["speed_dps"] <= 0xFFFF:
         raise SpecError("head: not_held -32768, max_deg * 16 within i16, speed_dps u16")
     bt = spec["battery"]
-    if set(bt) != {"curve_mv", "curve_pct", "move_light_kgcm", "move_light_mv", "move_heavy_kgcm", "move_heavy_mv",
-                   "flash_min_mv"}:
+    if set(bt) != {"curve_mv", "curve_pct", "move_floor_mv", "move_unrun_mv", "flash_min_mv", "pack"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -386,10 +385,24 @@ def validate_shared(spec: dict) -> None:
     low = next(p["default"] for p in spec["params"] if p["name"] == "BATT_LOW_MV")
     if not (low < bt["flash_min_mv"] <= 0xFFFF):
         raise SpecError("battery: flash_min_mv above BATT_LOW_MV's default, u16")
-    if not (low < bt["move_light_mv"] < bt["move_heavy_mv"] <= 0xFFFF and isinstance(bt["move_light_mv"], int)
-            and isinstance(bt["move_heavy_mv"], int) and 0 < bt["move_light_kgcm"] < bt["move_heavy_kgcm"]):
-        raise SpecError("battery: move_light_mv above BATT_LOW_MV's default and below move_heavy_mv (u16), "
-                        "0 < move_light_kgcm < move_heavy_kgcm")
+    crit = next(p["default"] for p in spec["params"] if p["name"] == "BATT_CRIT_MV")
+    floor, unrun = bt["move_floor_mv"], bt["move_unrun_mv"]
+    if not (isinstance(floor, int) and isinstance(unrun, int) and crit <= floor < unrun <= 0xFFFF):
+        raise SpecError("battery: move_floor_mv at or above BATT_CRIT_MV's default, below move_unrun_mv (u16)")
+    pack = bt["pack"]
+    if set(pack) != {"since_boot", "moves"} or not (isinstance(pack["since_boot"], int) and pack["since_boot"] >= 0):
+        raise SpecError("battery.pack: since_boot (a boot number) and moves")
+    for name, e in pack["moves"].items():
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name):
+            raise SpecError(f"battery.pack.moves.{name}: a move's name (lower case, digits, _)")
+        if set(e) != {"limit_mv", "plays", "first_boot", "last_boot", "last_ms"} or not all(
+                isinstance(v, int) for v in e.values()):
+            raise SpecError(f"battery.pack.moves.{name}: limit_mv, plays, first_boot, last_boot, last_ms (integers)")
+        if not floor <= e["limit_mv"] <= 0xFFFF or not 1 <= e["plays"] <= 0xFFFF:
+            raise SpecError(f"battery.pack.moves.{name}: limit_mv at or above move_floor_mv (u16), plays 1..65535")
+        if not pack["since_boot"] <= e["first_boot"] <= e["last_boot"] or e["last_ms"] < 0:
+            raise SpecError(f"battery.pack.moves.{name}: its plays from boot {e['first_boot']}, before the pack "
+                            f"(since_boot {pack['since_boot']}): a new pack empties moves")
     md = spec["model"]
     if set(md) != MODEL_KEYS | set(MODEL_TABLES) | {"views", "about"}:
         raise SpecError("model: unexpected or missing keys")
@@ -843,14 +856,18 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_HEAD_MAX_DEG {h['max_deg']}")
     w(f"#define KILO_HEAD_NOT_HELD ((int16_t)({h['not_held'] + 1} - 1))")
     bt = spec["battery"]
-    w("/* Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses")
-    w("   below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to")
-    w("   MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses")
-    w("   below FLASH_MIN_MV; the resting curve, pack mV -> percent, interpolated and clamped. */")
-    w(f"#define KILO_BATTERY_MOVE_LIGHT_KGCM {bt['move_light_kgcm']}")
-    w(f"#define KILO_BATTERY_MOVE_LIGHT_MV {bt['move_light_mv']}u")
-    w(f"#define KILO_BATTERY_MOVE_HEAVY_KGCM {bt['move_heavy_kgcm']}")
-    w(f"#define KILO_BATTERY_MOVE_HEAVY_MV {bt['move_heavy_mv']}u")
+    mvs = bt["pack"]["moves"]
+    w("/* Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest")
+    w("   less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)")
+    w("   needs MOVE_UNRUN_MV; MOVES_INIT: {name, the mV at rest it needs, the plays that rests on} per move")
+    w("   (spec [battery.pack.moves]); the card flash refuses below FLASH_MIN_MV; the resting curve, pack mV")
+    w("   -> percent, interpolated and clamped. */")
+    w(f"#define KILO_BATTERY_MOVE_FLOOR_MV {bt['move_floor_mv']}u")
+    w(f"#define KILO_BATTERY_MOVE_UNRUN_MV {bt['move_unrun_mv']}u")
+    w(f"#define KILO_BATTERY_PACK_SINCE_BOOT {bt['pack']['since_boot']}u")
+    w(f"#define KILO_BATTERY_MOVE_COUNT {len(mvs)}")
+    w("#define KILO_BATTERY_MOVES_INIT { "
+      + ", ".join(f"{{\"{k}\", {e['limit_mv']}u, {e['plays']}u}}" for k, e in mvs.items()) + " }")
     w(f"#define KILO_BATTERY_FLASH_MIN_MV {bt['flash_min_mv']}u")
     w(f"#define KILO_BATTERY_CURVE_LEN {len(bt['curve_mv'])}")
     w("/* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */")
@@ -1509,14 +1526,16 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"HEAD_MAX_DEG = {h['max_deg']}")
     w(f"HEAD_NOT_HELD = {h['not_held']}")
     bt = spec["battery"]
-    w("# Battery, the mind's side (the body's trips are the BATT_* params): a move the remote starts refuses")
-    w("# below a resting pack mV that follows its predicted peak servo load (kg cm): MOVE_LIGHT_MV up to")
-    w("# MOVE_LIGHT_KGCM, then the line through MOVE_HEAVY_KGCM at MOVE_HEAVY_MV; the card flash refuses below")
-    w("# FLASH_MIN_MV; the resting curve, (pack mV, percent) ascending, interpolated and clamped.")
-    w(f"BATTERY_MOVE_LIGHT_KGCM = {bt['move_light_kgcm']}")
-    w(f"BATTERY_MOVE_LIGHT_MV = {bt['move_light_mv']}")
-    w(f"BATTERY_MOVE_HEAVY_KGCM = {bt['move_heavy_kgcm']}")
-    w(f"BATTERY_MOVE_HEAVY_MV = {bt['move_heavy_mv']}")
+    w("# Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest")
+    w("# less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)")
+    w("# needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on) (spec")
+    w("# [battery.pack.moves], kilo.logs.battery); the card flash refuses below FLASH_MIN_MV; the resting")
+    w("# curve, (pack mV, percent) ascending, interpolated and clamped.")
+    w(f"BATTERY_MOVE_FLOOR_MV = {bt['move_floor_mv']}")
+    w(f"BATTERY_MOVE_UNRUN_MV = {bt['move_unrun_mv']}")
+    w(f"BATTERY_PACK_SINCE_BOOT = {bt['pack']['since_boot']}")
+    w("BATTERY_MOVES: dict[str, tuple[int, int]] = {"
+      + ", ".join(f"{k!r}: ({e['limit_mv']}, {e['plays']})" for k, e in bt["pack"]["moves"].items()) + "}")
     w(f"BATTERY_FLASH_MIN_MV = {bt['flash_min_mv']}")
     w("BATTERY_CURVE: tuple[tuple[int, int], ...] = ("
       + ", ".join(f"({v}, {p})" for v, p in zip(bt["curve_mv"], bt["curve_pct"])) + ")")

@@ -183,9 +183,9 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
         give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
         return;
       }
-      // the battery for this try's predicted servo load (a move's battery, as every key's trick)
+      // the battery for this try (a move's battery, as every key's trick)
       char why[96] = "";
-      if (host_ != nullptr && !host_->battery_allows("pop", (double)pop_.load().kgcm, why, sizeof why)) {
+      if (host_ != nullptr && !host_->battery_allows("pop", why, sizeof why)) {
         n_.battery_refused++;
         logf(log_, LogLevel::Warn, "intent: the get-up refused: %s; he stays as he lies", why);
         finish(false, "the battery is too low for the get-up");

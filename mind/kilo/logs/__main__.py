@@ -13,6 +13,8 @@
                               OFF BALANCE plays loudly (kilo.logs.watch; summary and trick show it too)
     python -m kilo.logs wall FILE.krec [--run ID] [--json] [--tape START END]   how far he went, by the
                               distance sensor against a wall ahead (kilo.logs.wall)
+    python -m kilo.logs battery FILE|DIR ... [--write] [--new-pack BOOT] [--json]   each play's dip in the
+                              pack and the battery each move needs to start (kilo.logs.battery)
 
 FILE is a link JSONL log (``kilo.log``), a ``kilo monitor`` JSONL capture,
 a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
@@ -78,6 +80,14 @@ def build_parser() -> argparse.ArgumentParser:
     wl.add_argument("--json", action="store_true", help="the analysis as JSON")
     wl.add_argument("--tape", type=float, nargs=2, metavar=("START", "END"), default=None,
                     help="the tape measure, wall to the front of the eyes, before and after (mm)")
+    ba = sub.add_parser("battery", help="each play's dip in the pack (.krec files or folders): the battery each "
+                                        "move needs to start, the spec's [battery.pack] table (kilo.logs.battery)")
+    ba.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings, or folders searched for them")
+    ba.add_argument("--write", action="store_true", help="write the table into protocol/spec.toml")
+    ba.add_argument("--new-pack", type=int, default=None, metavar="BOOT",
+                    help="a new pack, in Kilo since boot BOOT: the table starts empty")
+    ba.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
+    ba.add_argument("--json", action="store_true")
     return p
 
 
@@ -202,6 +212,10 @@ def main(argv: list[str] | None = None) -> int:
         return wall.main(args)
     if args.cmd == "tricks":
         return tricks_main(args)
+    if args.cmd == "battery":
+        from kilo.logs import battery
+
+        return battery.main(args)
     if args.cmd == "boot":
         from kilo.logs import boot
 

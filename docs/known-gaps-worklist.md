@@ -185,18 +185,6 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
 Each recording holds more than the tilt the model is checked against. These
 are not fed back yet.
 
-18. **A move's battery.**
-    - Gap: a move may start above a pack voltage set by a straight line
-      between two chosen points, capped at 7400 mV. Neither point was
-      measured.
-    - The rule to build: a move may start if the pack at rest, less the dip
-      the move causes, stays at or above 6000 mV. A move that has not run
-      starts at 7400. After each run the limit moves halfway toward 6000 plus
-      the dip measured in that run. The table is kept per move and per pack,
-      and starts again with a new pack.
-    - To close: fit the dips from the recordings, put the table in the spec,
-      replace `move_min_mv`.
-
 19. **Servo strength against voltage.** A servo is weaker on a low pack and
     the model's `hold_kgcm` has no voltage in it. Each time a move sags off
     the model under load, the recording has the pack voltage. To close:
@@ -252,3 +240,10 @@ are not fed back yet.
 32. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.
+33. **The pack is known by a boot number.** The battery table
+    (`[battery.pack]`) counts plays from the boot the pack went in, and the
+    boot number is the SD card's count of its recordings. A new or emptied
+    card starts the count again, and the table's plays would then all seem
+    later than the new boots: `kilo log battery` would say "counted
+    already" or "before the pack" for every new play. To close: a boot
+    number that survives the card, or the pack named in the recording.

@@ -201,7 +201,7 @@ class Mind final : public LinkListener,
   // intent::IntentHost
   void intent_moves() override;
   void intent_gave_up_down() override;
-  bool battery_allows(const char* move, double load_kgcm, char* why, uint32_t n) override;
+  bool battery_allows(const char* move, char* why, uint32_t n) override;
   void intent_mark(const char* line) override { recorder_.note(line); }
   intent::Estimator& estimator() { return estimator_; }
   intent::Intent& intent() { return intent_; }

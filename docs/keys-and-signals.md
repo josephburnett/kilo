@@ -46,7 +46,8 @@ other key ends it and does its own action.
 the model when asked. The same key again while it plays changes nothing.
 Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. A
 trick is refused when the model says it tips him, when the battery is too
-low for its predicted load, and while he lies on a side or his back. Tricks
+low for it (what its earlier plays on this pack took from the pack; 7.4 V
+before its first play), and while he lies on a side or his back. Tricks
 that are on no key play from the laptop: `kilo trick NAME --host IP`.
 
 **A1, rear up.** Off unless the kernel is built with `KILO_REAR_UP=1`; off,

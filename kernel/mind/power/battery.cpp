@@ -1,16 +1,44 @@
 #include "power/battery.h"
 #include "proto/kilo_protocol.h"
+#include "util/fmt.h"
+#include "util/str.h"
 
 namespace kilo {
 namespace power {
 
-uint16_t move_min_mv(double load_kgcm) {
-  const double l0 = KILO_BATTERY_MOVE_LIGHT_KGCM, l1 = KILO_BATTERY_MOVE_HEAVY_KGCM;
-  const double v0 = KILO_BATTERY_MOVE_LIGHT_MV, v1 = KILO_BATTERY_MOVE_HEAVY_MV;
-  if (!(load_kgcm > l0)) return (uint16_t)v0;
-  if (!(load_kgcm < l1)) return (uint16_t)v1;  // nothing measured says a heavier move needs more than this
-  double v = v0 + (v1 - v0) * (load_kgcm - l0) / (l1 - l0);
-  return (uint16_t)(v + 0.5);
+namespace {
+struct MoveLimit {
+  const char* name;
+  uint16_t limit_mv;
+  uint16_t plays;
+};
+#if KILO_BATTERY_MOVE_COUNT > 0
+constexpr MoveLimit kMoves[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
+#endif
+}  // namespace
+
+uint16_t move_min_mv(const char* move, uint16_t* plays) {
+#if KILO_BATTERY_MOVE_COUNT > 0
+  for (const MoveLimit& m : kMoves) {
+    if (move != nullptr && str_eq(m.name, move)) {
+      if (plays != nullptr) *plays = m.plays;
+      return m.limit_mv;
+    }
+  }
+#else
+  (void)move;
+#endif
+  if (plays != nullptr) *plays = 0;
+  return KILO_BATTERY_MOVE_UNRUN_MV;
+}
+
+void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays) {
+  if (plays == 0)
+    format(out, cap, "battery %u mV%s (needs %u: no play on this pack)", (unsigned)mv, at_rest ? " at rest" : "",
+           (unsigned)need);
+  else
+    format(out, cap, "battery %u mV%s (needs %u: %u play%s on this pack)", (unsigned)mv,
+           at_rest ? " at rest" : "", (unsigned)need, (unsigned)plays, plays == 1 ? "" : "s");
 }
 
 const BatteryTrend::Sample& BatteryTrend::sample(uint32_t i) const { return ring_[(head_ + i) % kSamples]; }

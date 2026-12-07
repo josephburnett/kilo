@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "mind.h"
+#include "power/battery.h"
 #include "signal/signal.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
@@ -250,16 +251,17 @@ void test_mind_ready_and_refused_key() {
   MindConfig c = MindRig::remote_cfg();
   c.rear_up_key = 1;  // A1 on (KILO_REAR_UP=1)
   EyeRig r(c);
-  r.body.batt_mv = 7300;  // under the rear-up's 7400 mV, above tired
+  r.body.batt_mv = 7300;  // above tired, under what hi needs while it has no play on this pack
   r.start(1500);
   std::vector<std::string> l = r.sent_looks(0);
   // dark until ready (the HELLO, then TELEMETRY), then steady green: no flashes
   CHECKF(l.back() == "green" && (l.size() == 1 || (l.size() == 2 && l[0] == "off")),
          "%zu looks after the first HELLO (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
   CHECK(r.log.has("signal ready why=ready") && r.mind.ready() && r.mind.eyes().shown() == 0);
-  // a key refused for the battery (A1's rear-up on a low battery): three quick orange flashes
+  // a key refused for the battery (A3's hi, power/battery.h move_min_mv): three quick orange flashes
+  CHECK(power::move_min_mv("hi") > 7300);
   size_t from = r.body.count(KILO_MSG_SET_EYES);
-  r.key(0x42, 4000);
+  r.key(0x30, 4000);
   l = r.sent_looks(from);
   while (!l.empty() && l[0] == "green") l.erase(l.begin());  // the green's own repeats (EyeDriver::kRepeatUs)
   CHECKF(l.size() == 7 && l[0] == "orange" && l[1] == "off" && l[2] == "orange" && l[3] == "off" &&
