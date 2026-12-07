@@ -1,6 +1,6 @@
 // saver: the flight recorder onto the SD card, so a power-off loses about a
 // second of what he did while he is not moving, and the move under way while
-// he is (kernel/README.md "The flight recorder"). Files in kilorec/ on the
+// he is. Files in kilorec/ on the
 // card's FAT partition:
 //   bBBBBB-sSSSSSSS.krc  blocks of boot B from block S on, back to back. The
 //                        file is appended to at every save and closed (its
@@ -16,8 +16,8 @@
 // Boot numbers: one more than the highest on the card, found when the card
 // is first read (the scan); until then blocks carry boot 0.
 //
-// The card stalls the loop while it works (the SD driver busy-waits; on
-// boot 20 29-34 ms a call after a run save, 95.6 ms the slowest: the card's
+// The card stalls the loop while it works (the SD driver busy-waits;
+// measured 29-34 ms a call after a run save, 95.6 ms the slowest: the card's
 // own time, which no smaller write would cut), so:
 // - nothing touches the card unless poll() is told it is safe (the Mind:
 //   nothing streams to the body, no walk, trick, move or measurement, no
@@ -32,9 +32,8 @@
 // metrics with them once a minute and after a run), then deletes the oldest
 // files while the card holds more than KILO_HOST_RECORD_CARD_CAP_MB.
 //
-// Never silent in the log (boot 25: nothing after 225.5 s reached the card,
-// the log nothing after 168.5 s, and nothing said so); no eye signal: the
-// person next to him can do nothing about it then (the owner, 2026-12-04):
+// Never silent in the log; no eye signal: the
+// person next to him can do nothing about it then:
 // - a card call that fails: a warning, troubles() counts it (the card:
 //   metrics line), and the save is tried again after kRetryUs,
 //   doubling to kRetryMaxUs, for as long as it takes;

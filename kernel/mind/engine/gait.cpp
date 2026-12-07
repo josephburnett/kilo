@@ -13,16 +13,16 @@ using planner::m_sqrt;
 using planner::round_i;
 
 // LF RF RB LB. The walk lifts LB, LF, RB, RF; the trot LF+RB, then RF+LB; the crawl as the walk,
-// slower, its four-foot time shared evenly. Heights and lifts as the walks the owner saw on the floor
-// (2026-11-22: the walk 8 mm at 205/256, the trot 8 mm, the crawl 15 mm at 179/256). The longest
-// strides (the longer side's, with the heading trim) are what the remote's fastest level needs
-// (2026-12-02): the walk's 64 mm forward (54 until then; at its 1 x, 58 mm/s, it still steps 54 on the
-// longer side in a 10-tick swing), the crawl's 60 (50); the crawl's 1 x stays the old stride over its
+// slower, its four-foot time shared evenly. Heights and lifts as walked on the floor
+// (the walk 8 mm at 205/256, the trot 8 mm, the crawl 15 mm at 179/256). The longest
+// strides (the longer side's, with the heading trim) are what the remote's fastest level needs:
+// the walk's 64 mm forward (at its 1 x, 58 mm/s, it steps 54 on the
+// longer side in a 10-tick swing), the crawl's 60; the crawl's 1 x is a 50 mm stride over its
 // stance.
 constexpr real kCrawlDefaultMmS = (real)(50.0 / ((127.5 - 15) * 0.02));
 const Gait kGaitTable[kGaits] = {
     // the walk: three shares of the four-foot time before a hind leg's lift, one before a fore leg's
-    // (the weight crosses the diagonal there: docs/walking-and-balance.md §16)
+    // (the weight crosses the diagonal there)
     {"walk", 4, 1, {{LB, 0}, {LF, 0}, {RB, 0}, {RF, 0}}, {3, 1, 3, 1}, 10, 48, 64, 8, 205, (real)3.5, 58, 1, true, false,
      false, 0, 6, 16},
     {"trot", 2, 2, {{LF, RB}, {RF, LB}, {0, 0}, {0, 0}}, {1, 1, 0, 0}, kTrotWMin, 2 * (kTrotWMin + 1), 52, 8, 205, -1,

@@ -1,5 +1,5 @@
 # Kilo's SD card on the laptop (Debian in WSL: the card reader belongs to
-# Windows, docs/laptop-setup.md "Windows and macOS"). Both ask for the sudo
+# Windows). Both ask for the sudo
 # password. Another drive letter: make mount DRIVE=F
 DRIVE ?= E
 CARD  ?= /mnt/$(shell echo $(DRIVE) | tr A-Z a-z)

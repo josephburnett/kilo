@@ -1,10 +1,10 @@
 //
-// kernel.cpp: the Kilo mind kernel (docs/fast-boot.md): the whole mind core
+// kernel.cpp: the Kilo mind kernel: the whole mind core
 // as one kilo::Mind (mind/mind.h), as kernel/host/main.cpp runs it on
-// Linux: the body link (P1), the laptop interface over Ethernet (P2), the
+// Linux: the body link, the laptop interface over Ethernet, the
 // walker, the trick player, perception, the IR remote and the behaviour
-// runner (P3, the runner off unless built with KILO_BEHAVIOUR=1),
-// flashing the body from the laptop or the SD card (P4), writing a new
+// runner (the runner off unless built with KILO_BEHAVIOUR=1),
+// flashing the body from the laptop or the SD card, writing a new
 // kernel onto the SD card from the laptop (`kilo update --host`), and the
 // flight recorder (every link frame, log line, walk and trick in RAM from
 // boot, `kilo runs --host`, `kilo record fetch --host`; saved to the SD card
@@ -194,7 +194,7 @@ boolean CKernel::Initialize (void)
 	// The mind core: the remote on, balance on at Kp 0.99 (above). The laptop interface's network seams first: the Mind's host
 	// server serves them, the net task (last, below) fills them. Nothing
 	// on the network is up yet: the net task brings it up once the main
-	// loop runs (docs/fast-boot.md §3 rule 1).
+	// loop runs: the control loop never waits for the network.
 	m_pListener = new CircleListener;
 	MindConfig Config;
 	Config.mind_build = (uint32_t) KILO_BUILD;
@@ -359,8 +359,8 @@ TShutdownMode CKernel::Run (void)
 	// From here only warnings and errors go towards the screen, and only
 	// while the body link is down (GateScreen): a line on the screen costs
 	// a PL011 overrun when the body is talking (the stats lines, one a
-	// second, docs/fast-boot-first-boot-results.md; on boot 20 a warning,
-	// which made the next second's line-errors warning: a loop). The ring
+	// second; and a warning's line would cause the next second's
+	// line-errors warning: a loop). The ring
 	// keeps every line for `kilo log --host`.
 	m_CircleLog.set_min (LogLevel::Warn);
 
@@ -531,7 +531,7 @@ void CKernel::BootFlash (void)
 
 void CCardFlashHost::card_signal (kilo::signals::Signal Signal, const char *pWhy)
 {
-	m_pMind->signal (Signal, pWhy);	// no one is connected: the owner sees (and hears) how it went
+	m_pMind->signal (Signal, pWhy);	// no one is connected: the eyes show how it went
 }
 
 // A walk the remote started in the first seconds ends before the flasher

@@ -98,10 +98,11 @@ Every move takes the same path, whoever asked for it.
 3. **Check.** The predictor (`engine/predict.h`) follows the move on the
    model with the rest finder (`engine/rest.h`), and again with the centre of
    mass moved 3 mm each way. It gives each pose its predicted attitude and
-   the move its servo load. A move that tips him in any of those models, or
-   that asks a servo to hold more than it can for longer than it can, is
-   refused before anything moves. A move also needs enough battery at rest
-   for its predicted load.
+   the move its servo load. A move that tips him in any of those models is
+   refused before anything moves. So is a move that asks a servo to hold
+   more than it can for longer than it can, except the original Nybble's
+   tricks, which play with an OVERLOAD warning in the log. A move also
+   needs enough battery at rest for its predicted load.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
    walker sends the poses as `POSE` keys, each with its tick and predicted
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send

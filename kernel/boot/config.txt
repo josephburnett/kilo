@@ -1,5 +1,5 @@
 # Kilo: Raspberry Pi 2 B, Circle kernel, AArch32.
-# circle/boot/config32.txt without its Pi 4 sections, plus fast boot (docs/fast-boot.md P5).
+# circle/boot/config32.txt without its Pi 4 sections, plus the fast-boot lines.
 
 arm_64bit=0
 initial_turbo=0

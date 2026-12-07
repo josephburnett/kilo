@@ -376,7 +376,7 @@ void Mind::battery_step() {
   guard_.set_tired(tired_);
 }
 
-// ---- Kilo's sounds (docs/sound.md) ----------------------------------------------------------
+// ---- Kilo's sounds ----------------------------------------------------------
 
 bool Mind::trick_playing() const {
   return player_.busy() && !alive_.move_playing();
@@ -428,7 +428,7 @@ void Mind::sound_events() {
   if (what != nullptr) say(what, "behaviour");
 }
 
-// ---- what Kilo tells the owner: the eyes first, the sound if a speaker is connected (docs/signals.md) ----
+// ---- the signals: the eyes first, the sound if a speaker is connected ----
 
 void Mind::signal(signals::Signal s, const char* why) {
   char l[80];
@@ -551,7 +551,7 @@ void Mind::intent_gave_up_down() {
   signal(signals::Signal::GaveUp, "righting gave up");
 }
 
-// ---- righting (docs/righting.md) ------------------------------------------------------------
+// ---- righting ------------------------------------------------------------
 
 // The body has no get-up of its own (protocol 3): after a fall its reflex holds him, lays him down and
 // lets go; a righting move is a FALL_OK stream, which takes the joints from the reflex. The mind's own
@@ -644,7 +644,7 @@ void Mind::righting_step() {
                      : now - lie_still_since_ < kAutoRightStillUs ? "lying still, not long enough yet"
                                                                   : nullptr;
   if (held != nullptr) {
-    // (the spell's own get-up under way is not "over": boot 26 logged that line as each get-up began)
+    // (the spell's own get-up under way is not "over")
     bool quiet = held == lie_held_ || str_starts(held, "lying still") || (lie_spent_ && intent_.active());
     if (quiet && lie_spent_ && intent_.active()) return;  // said once it has ended, if he is still down
     if (!quiet) logf(log_, LogLevel::Info, "righting: he is %s, not by himself yet: %s", intent::state_name(e.state), held);
@@ -663,8 +663,8 @@ void Mind::righting_step() {
 }
 
 // A posture by name (mind.h): stand, sit and rest (and balance: stand with the board's balance on) are
-// intents, the engine's moves from the model; the rest are the board's own states (docs/movement-engine.md,
-// "Board-owned states"): CALIB (every joint at its zero, for the owner's calibration), LIMP (servos off),
+// intents, the engine's moves from the model; the rest are the board's own states:
+// CALIB (every joint at its zero, for calibrating), LIMP (servos off),
 // STANCE (the IK stand a walk and the random mode's standing poses start from).
 bool Mind::posture(const char* name, int8_t balance, const char* who, double tempo) {
   intent::State goal = str_eq(name, "stand") || str_eq(name, "balance") ? intent::State::Standing
@@ -705,7 +705,7 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   }
   // every TELEMETRY, at its arrival time
   // the distance sensor sees the floor when the head points down (a trick's head, SIT's, a look): where the
-  // model has the floor, the reading is the floor, not someone near (boot 22: wave_head startled him and
+  // model has the floor, the reading is the floor, not someone near (wave_head startled him and
   // was cut after 0.45 s); the guard ignores it the same way (guard.h)
   kilo_telemetry_t tp = t;
   double floor = guard_.floor_mm();
@@ -928,7 +928,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       if (i < 11 + power::Sleep::kMetricLines) sleep_.metric_line(i - 11, out, n);  // power, power_hw, battery, power_segments
       else if (i == 11 + power::Sleep::kMetricLines) sound_.metrics_line(out, n);
       else if (i == 12 + power::Sleep::kMetricLines) {
-        // the state estimate (how often each state was entered), then the intents (docs/intent.md)
+        // the state estimate (how often each state was entered), then the intents
         const intent::Estimate& e = estimator_.estimate();
         len = format(out, n, "state: now=%s confidence=%u changes=%u", intent::state_name(e.state),
                      (unsigned)e.confidence, (unsigned)estimator_.changes());
@@ -976,7 +976,7 @@ double Mind::head_held(int field) const {
 }
 
 // Lying with the head down: the REST or LIMP posture asked (A7, light sleep) and no walk, or the
-// body LIMP by itself. The ultrasonic reads the floor then (54-63 mm, docs/distance-guard.md).
+// body LIMP by itself. The ultrasonic reads the floor then (54-63 mm).
 bool Mind::lying(const kilo_telemetry_t& t) const {
   if (t.mode == KILO_MODE_LIMP) return true;
   const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_POSTURE);
@@ -990,8 +990,8 @@ bool Mind::lying(const kilo_telemetry_t& t) const {
 // posture asked. After a mind restart there is no goal on record (the body kept the REST its watchdog
 // took, or the last one asked): then TELEMETRY alone must say it. support 0 is also the body's pose
 // held after a warm reboot (standing, perhaps) and the calibration postures CALIB and ZERO, so with
-// no goal the ultrasonic must also have read the floor under his nose (55-63 mm lying, docs/distance-
-// guard.md) within the last 2 s (a missed echo does not count against it).
+// no goal the ultrasonic must also have read the floor under his nose (55-63 mm lying)
+// within the last 2 s (a missed echo does not count against it).
 bool Mind::lying_rest() {
   constexpr uint16_t kFloorMinMm = 40, kFloorMaxMm = 90;
   constexpr uint64_t kFloorFreshUs = 2000000;
@@ -1014,9 +1014,9 @@ bool Mind::lying_rest() {
 
 // A key that would walk forward now (remote.h): the gait keys from standing, out of a turn in place
 // (the gait in use: straight forward) or while walking forward (backward they keep the direction);
-// B7 from standing, out of a turn in place (straight forward, docs/walking-and-balance.md §13.3) or
+// B7 from standing, out of a turn in place (straight forward) or
 // while walking forward (B7 backward only slows the walk backward); and A6 / C6 while walking forward
-// (a steer: the walk bends but stays forward, §13.2). A6 / C6 from standing or backward are not, nor
+// (a steer: the walk bends but stays forward). A6 / C6 from standing or backward are not, nor
 // is B5 (slower forward, or backward).
 bool Mind::forward_key(const remote::Key& key) const {
   engine::Direction d;

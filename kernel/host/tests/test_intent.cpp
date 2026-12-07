@@ -1,4 +1,4 @@
-// The state estimate and the intents (kernel/mind/intent/, docs/intent.md):
+// The state estimate and the intents (kernel/mind/intent/):
 // 1. the estimate and the generated tables against the Python reference's vectors
 //    (tests/intent_vectors.txt, made by tests/gen_intent_vectors.py from mind/kilo/intent);
 // 2. the estimate in the Mind: it always runs, logs every change and counts it;
@@ -390,7 +390,7 @@ void test_rest_to_stand() {
                                     "then front shoulders+front knees; tempo 100%"),
          "plays %d", r.plays);
   CHECK(r.posture_goal() == -1);  // the trick has the body: no posture goal under it
-  // B6 again while the move plays (boot 22: the second press stopped it and the body's own STAND took him
+  // B6 again while the move plays (the second press stopped it and the body's own STAND took him
   // up): nothing changes, the engine's move goes on
   r.key(0x02, 100);
   CHECK(r.log.has("already on its way there") && r.mind.player().busy() && r.stops == 0 && r.plays == 1);
@@ -422,7 +422,7 @@ void test_rest_to_stand() {
 // The body does not end where the model says (whatever is played, he ends sitting): three failed
 // steps, then it gives up and leaves him in REST. (A move that ends lying where it meant standing
 // cannot be seen: STANDING and RESTING are both level, told apart only by what was asked; the
-// estimate's known limit, docs/intent.md.)
+// estimate's known limit.)
 void test_failed_steps() {
   Rig r;
   r.start();
@@ -467,7 +467,7 @@ void test_on_his_side() {
   CHECK(r.log.has("no step leads from there") && r.log.has("intent: righting gave up: he is left LIMP"));
 }
 
-// ---- automatic righting (docs/righting.md): lying still on a side or his back he gets up by himself ----
+// ---- automatic righting: lying still on a side or his back he gets up by himself ----
 
 // He falls onto his side (the board's fall reflex: FELL, FALLEN) at `at_s` after the start and lies there;
 // rate_roll_a16 jitters his roll rate (a hand holding him) when not 0.
@@ -719,7 +719,7 @@ void test_dropped_by_another_trick() {
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
 }
 
-// The random mode's A5 (behaviour/alive.h; the owner, 2026-12-01: one trick per press, every press),
+// The random mode's A5 (behaviour/alive.h: one trick per press, every press),
 // intents on as on Kilo, with a personality that always naps: A5 starts the runner and he lies down;
 // a press while that move plays is kept, not dropped; napping, the asked trick gets him up (the tree
 // paused, SITTING by the engine's move) and plays; a press while he gets up is the next one, a third

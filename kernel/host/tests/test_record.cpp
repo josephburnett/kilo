@@ -810,7 +810,7 @@ void test_saver_yields_to_a_walk() {
   CHECKF(during_save <= k + 1, "%d passes against %d", during_save, k);
 }
 
-// Boot 25's session (2026-12-04): stand, three rear-ups 5 s apart, B6, then the tricks of rows 2 and 3 back to
+// Boot 25's session: stand, three rear-ups 5 s apart, B6, then the tricks of rows 2 and 3 back to
 // back, then the power off at once. With the old saver (a save only after a run's 2 s post-roll and 2 s of
 // quiet, the log only at a save's end) the card kept nothing after the last 4 s gap and the log nothing
 // after the last whole save. Now what the card holds at the cut reaches to the start of the last move or to
@@ -825,7 +825,7 @@ void test_saver_boot25_session() {
   r.run_ms(5000);
   r.key(0x02);  // B6
   r.run_ms(3000);
-  for (int i = 0; i < 3; i++) {  // A1 three times, 5 s apart (205, 210, 215 s on boot 25)
+  for (int i = 0; i < 3; i++) {  // A1 three times, 5 s apart (205, 210, 215 s)
     r.key(0x42);
     r.run_ms(5000);
   }
@@ -858,7 +858,7 @@ void test_saver_boot25_session() {
 }
 
 // A card that fails is never silent in the log: each failed call a warning (the card: metrics line's troubles=),
-// no eye signal (the owner, 2026-12-04: nothing to do about it then), and the save tried again (2 s, doubling to 60 s) for as long as it takes; nothing saved for 30 s is BEHIND,
+// no eye signal (the person beside him can do nothing about it then), and the save tried again (2 s, doubling to 60 s) for as long as it takes; nothing saved for 30 s is BEHIND,
 // said with its reason (and again every minute), until a save ends.
 void test_saver_failures() {
   MindConfig cfg;

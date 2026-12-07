@@ -1,4 +1,4 @@
-// clock: the one step clock every gait runs on (docs/movement-engine.md, step 2).
+// clock: the one step clock every gait runs on.
 //
 // One phase, 0..1 over a cycle, advancing every tick by 1 / cycle (the
 // cadence: a dial, changed at any tick). Each leg lifts when the phase passes

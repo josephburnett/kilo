@@ -215,7 +215,7 @@ HOST_IMAGE_PREFIXES = ("FLASH_", "UPDATE_")
 
 
 def validate_host(spec: dict) -> None:
-    """[host] and [[host_messages]]: the laptop channel (docs/fast-boot.md §5)."""
+    """[host] and [[host_messages]]: the laptop channel."""
     h = spec["host"]
     if h["max_frame"] != 2 + 2 + h["max_payload"] + 2:
         raise SpecError("host: max_frame != 2 + 2 + max_payload + 2")

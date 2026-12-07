@@ -3,10 +3,10 @@
 // body: the posture keys (B6, A7, C5), the gait keys (A4, B4, C4), the turn
 // keys (A6, C6: in place from standing, steering while walking, through
 // neutral), out of a turn straight on (B7, B5), the speed keys (B7, B5) by the
-// owner's driving rules (never through zero; from standing B7 forward and B5
+// driving rules (never through zero; from standing B7 forward and B5
 // backward; the steer back to neutral), the freeze (C7), the behaviour key (A5) on a fake runner, C5
 // twice (the calibration posture, then the self-measurement on a fake
-// routine) and the rear-up key (A1 since 2026-11-22, A2 and B2 before: off
+// routine) and the rear-up key (A1: off
 // by default, like rows 1-3; switched on: start, the toggle, the slow stop,
 // the battery guard).
 #include <cmath>
@@ -76,7 +76,7 @@ void test_key_table(bool rear_up) {
   }
   CHECK(cmds.size() == 21 && grids.size() == 21);
   CHECK(action_for(0x45) == nullptr);
-  // the owner's map by grid (keys.h)
+  // the key map by grid (keys.h)
   struct {
     const char* grid;
     Kind kind;
@@ -85,12 +85,12 @@ void test_key_table(bool rear_up) {
               {"A6", Kind::Turn, "left"},     {"B6", Kind::Posture, "stand"}, {"C6", Kind::Turn, "right"},
               {"A5", Kind::Behaviour, ""},    {"B5", Kind::Speed, "slower"},  {"C5", Kind::Posture, "calib"},
               {"A4", Kind::Gait, "trot"},     {"B4", Kind::Gait, "crawl"},    {"C4", Kind::Gait, "walk"},
-              {"A1", rear_up ? Kind::Trick : Kind::Ignore, trick},  // A2 until 2026-11-22
-              // rows 3 and 2 (2026-12-02): the original's tricks; push_up and boxing, which the owner named
-              // for B3 and C2, the model tips, so the two safest others are there (docs/tricks.md)
+              {"A1", rear_up ? Kind::Trick : Kind::Ignore, trick},
+              // rows 3 and 2: the original's tricks; push_up and boxing, asked
+              // for B3 and C2, the model tips, so the two safest others are there
               {"A3", Kind::Trick, "hi"},      {"B3", Kind::Trick, "table"},   {"C3", Kind::Trick, "handshake"},
               {"A2", Kind::Trick, "scratch"}, {"B2", Kind::Trick, "kick"},    {"C2", Kind::Trick, "come_here"},
-              {"B1", Kind::Righting, "righting"}};  // the righting experiment (the self-measurement until 2026-11-22, now C5 twice)
+              {"B1", Kind::Righting, "righting"}};  // the get-up by hand
   for (const auto& w : want) {
     const Key* k = action_for(cmd_of(w.grid));
     CHECKF(k != nullptr && k->kind == w.kind && std::strcmp(k->name, w.name) == 0, "%s", w.grid);
@@ -397,7 +397,7 @@ void test_gait_keys() {
   CHECK(r.remote.level() == 3);
 }
 
-// The owner's driving rules (2026-12-01) for B7 and B5: never through zero; from a still posture B7
+// The driving rules for B7 and B5: never through zero; from a still posture B7
 // forward and B5 backward at the slowest level, in the gait last used (the walk if none yet); a press
 // at a clamp is no error.
 void test_speed_ladder() {
@@ -409,7 +409,7 @@ void test_speed_ladder() {
     CHECK(r.walker.active() && r.dir() == engine::Direction::Forward && r.remote.level() == 1);
     CHECK(std::strcmp(r.walker.solver().gait().name, "walk") == 0 && std::fabs(r.speed() - 23.2) < 0.05);
     CHECK(r.log.has("remote B7 (0x62, faster): walk forward (walk) 23.2 mm/s"));
-    // B5 at the slowest forward: stays there, walking forward, not an error (boot 18: five B5 took a
+    // B5 at the slowest forward: stays there, walking forward, not an error (five B5 took a
     // forward walk down through zero to walking backward)
     const uint32_t failures = r.remote.failures();
     for (int i = 0; i < 5; i++) {
@@ -763,7 +763,7 @@ void test_rear_up_key() {
     CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && r.player.trick()->track_a16 != nullptr);
     CHECK(r.log.has("remote A1 (0x42, rear up): rear_up started: up to"));
     r.run_ms(40);
-    // pressed again while it plays: one press is one action, the rear-up goes on (boots 26 and 27: a
+    // pressed again while it plays: one press is one action, the rear-up goes on (a
     // second press queued while the trick was made stopped it the moment it started)
     LAST_IS(r, "A1", "rear_up is playing already (B6 or C7 stop it)");
     CHECK(r.player.busy() && !r.remote.last_failed());
@@ -908,7 +908,7 @@ void test_rear_up_key() {
     follow_path(r, 6000, 0, nullptr, (int16_t)(12 * 16));
     CHECKF(r.log.has("trick rear_up: off the path in ") && r.log.has(" the planned way down"), "pushed 12");
   }
-  {  // the hind legs give way at the top (boots 20 and 21: the nose sank 18 deg/s): off the path, he lands
+  {  // the hind legs give way at the top (the nose sank 18 deg/s): off the path, he lands
      // the planned way
     Rig r;
     r.key_done("A1");

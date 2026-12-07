@@ -27,7 +27,7 @@ struct FakeBody {
   uint8_t support = 0;  // TELEMETRY support: 0 as in REST (the real body: 0xF in SIT, STAND, STANCE)
   uint16_t batt_mv = 8000;
   bool telemetry_on = true;
-  bool eyes = false;  // HELLO caps EYES (the body firmware of 2026-11-17 on)
+  bool eyes = false;  // HELLO caps EYES (the body firmware on)
   bool posture_pitch = false;  // SET_POSTURE SIT tips the nose up (TELEMETRY pitch -26 deg), the others level
   uint32_t streams = 0;        // POSE streams started (a walk, a trick: the first POSE from IDLE)
   int drop_hellos = 0;

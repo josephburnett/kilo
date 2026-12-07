@@ -28,7 +28,7 @@
 // along the move and on a stop's way down and where; "watch ..." (the path watch: band, from frame, pitch
 // and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P land L load
 // K" (TELEMETRY nose up at its end, its landing frame, the most a leg servo carries in its move). --tripod
-// prints the hind feet and tail tripod's statics of those joint angles (the design of 2026-12-01). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r).
+// prints the hind feet and tail tripod's statics of those joint angles (the design). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r).
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
 // joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N plan TEXT",
 // then the frames as for a trick, or "no posture move: WHY" (exit 1).

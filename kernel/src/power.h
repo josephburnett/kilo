@@ -1,6 +1,6 @@
 //
-// power.h: light sleep's hardware on the Pi 2 B (mind/power/sleep.h,
-// docs/power.md): the Ethernet PHY's power-down and the SoC's clock,
+// power.h: light sleep's hardware on the Pi 2 B (mind/power/sleep.h):
+// the Ethernet PHY's power-down and the SoC's clock,
 // temperature and throttling.
 //
 // The Ethernet: the LAN9514 (USB hub and 10/100 Ethernet in one chip) has
@@ -16,8 +16,7 @@
 // transfers that spin (no yield: NO_BUSY_WAIT is off), so the two never
 // interleave on the cooperative scheduler.
 //
-// What is not possible here (docs/power.md "What light sleep cannot
-// switch off"): the LAN9514 as a whole (USB suspend: Circle cannot resume
+// What light sleep cannot switch off: the LAN9514 as a whole (USB suspend: Circle cannot resume
 // a suspended device, and this kernel runs without USB plug-and-play), the
 // USB host controller's power domain (the LAN9514 would not come back
 // without a new USB scan), HDMI / composite (the firmware's TV service has

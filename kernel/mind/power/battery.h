@@ -1,7 +1,7 @@
 // battery: the pack's voltage over the last half hour, from TELEMETRY, so
-// that the owner can compare how fast it falls awake and asleep (Kilo has
+// that one can compare how fast it falls awake and asleep (Kilo has
 // no current sensor: the voltage's slope is the only measure of the draw
-// there is; docs/power.md).
+// there is).
 //
 // Every TELEMETRY's batt_mv (the body's filtered reading) goes into a
 // 10 s bucket; each full bucket is one sample: its mean and the power
@@ -20,7 +20,7 @@
 namespace kilo {
 namespace power {
 
-// A move's battery (spec [battery] move_*; docs/power.md "A move's battery"): the lowest pack voltage at
+// A move's battery (spec [battery] move_*): the lowest pack voltage at
 // rest (RestedBattery) a move the remote starts may begin at, from the servo load the model predicts for
 // it (its peak, kg cm: engine/rest.h worst_load, as each start logs it). Up to KILO_BATTERY_MOVE_LIGHT_KGCM
 // (the posture moves, which play whenever the mind is not empty) KILO_BATTERY_MOVE_LIGHT_MV; then the
@@ -29,14 +29,14 @@ namespace power {
 // strength; a light one asks no more of the pack than standing up does.
 uint16_t move_min_mv(double load_kgcm);
 
-// The battery as it would read at rest (2026-11-19: at a wall the guard
+// The battery as it would read at rest (at a wall the guard
 // backed Kilo off, then the behaviour runner's low-battery branch laid him
 // down in REST: lying still he read 7408 mV, above the 20 % mark of
 // 7300 mV, so the reading that tripped it was most likely the sag while
 // the legs moved). Moving legs only pull the pack's voltage down, and it
 // comes back within about a second once they stop or between steps, so
 // the highest reading of the last kWindowS is what the pack holds at rest,
-// give or take its drain over those seconds (about 30 mV at docs/power.md's
+// give or take its drain over those seconds (about 30 mV at
 // 90 mV a minute). Kept as the highest reading of each second, for the last
 // kWindowS seconds. A body on USB power (NO_BATTERY) or no reading for
 // kWindowS: none. During a walk that never pauses for kWindowS the

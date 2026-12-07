@@ -1,4 +1,4 @@
-// heading: the heading hold (docs/walking-and-balance.md §17). Walking with no
+// heading: the heading hold. Walking with no
 // steer asked, the mind keeps the heading he started with; turning in place, it
 // turns him at the rate the plan says. One loop for both: the gyro's yaw rate
 // (TELEMETRY rate_yaw, less the gyro's resting offset) adds up to how far he
@@ -7,7 +7,7 @@
 // way a steer does (Solver::set_trim, gait.h side_strides()).
 //
 // - The gyro's offset (GyroBias): the gyro reads a small rate when nothing
-//   turns, and it wanders (boot 19: -0.75 deg/s just after power-on, +0.19
+//   turns, and it wanders (-0.75 deg/s just after power-on, +0.19
 //   four minutes later). It is learned whenever he is still between walks
 //   (the pitch and roll rates under kStillDps), the latest seconds counting
 //   most, and taken off every reading.
@@ -63,7 +63,7 @@ constexpr real kSettleS = 3;          // the walk's end reports the turn after t
 // The offset is seeded from the mean of kBiasKnown still readings in a row taken while the board runs
 // normally (mode IDLE: not booting, not being flashed), never from one; once known, a reading more than
 // 3 kBiasClip from it is a turn and does not count, but kBiasReseed still readings in a row that agree with
-// each other (within 2 kBiasClip) and not with the offset replace it: a bad seed does not stick (boot 22: one
+// each other (within 2 kBiasClip) and not with the offset replace it: a bad seed does not stick (one
 // reading at 2.4 s during the board's flash, then 208 true still readings refused; the first trot turned 26
 // deg left while the hold said -1.6).
 constexpr uint32_t kBiasReseed = 50;

@@ -92,7 +92,7 @@ void test_sign_and_zero_by_the_model() {
 }
 
 // The screen: which tricks the model calls risky, and that the keys and the random mode follow from it.
-// Boot 22: butt_up asked the left front leg 17.5 and 27.75 degrees past its servo's travel. Made, every row's
+// Butt_up asked the left front leg 17.5 and 27.75 degrees past its servo's travel. Made, every row's
 // leg angle is what its joint reaches (clamped there), and the log says so once.
 void test_rows_clamped_to_reach() {
   planner::BodyModel m;
@@ -128,10 +128,10 @@ void test_the_screen_decides() {
                 "what it holds%s%s\n", kSkills[i].name, s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(),
                 (double)s.drop, (double)s.load, (double)s.over_s, s.risky ? ", risky: " : "", s.why);
   }
-  // what the model says today (2026-12-02): play dead and the handstand among them, as the owner expected
+  // what the model says today: play dead and the handstand among them
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
   // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches); its hind
-  // shoulder past hold_kgcm only for an instant since the rear corners went up 24 mm (boot 25; it was over a
+  // shoulder past hold_kgcm only for an instant since the rear corners went up 24 mm (it was over a
   // second, too heavy for a servo)
   const Screen& five = sk.screen(find_skill("high_five"));
   CHECKF(five.risky && five.load > m.hold_kgcm && five.over_s < (real)0.2 && five.drop > kRiskDropMm, "%s %.2f",
@@ -145,7 +145,7 @@ void test_the_screen_decides() {
     CHECKF(i >= 0 && sk.allowed(i), "%s %s", k.grid, k.name);
   }
   CHECK(keyed == 6);
-  // the owner's six (A3 hi, B3 push-ups, C3 handshake, A2 scratch, B2 kick, C2 boxing), each on its key unless
+  // the six asked for (A3 hi, B3 push-ups, C3 handshake, A2 scratch, B2 kick, C2 boxing), each on its key unless
   // the model tips it; then the safest others in its place (the least worst lean), in the order of the keys
   const char* asked[6] = {"hi", "push_up", "handshake", "scratch", "kick", "boxing"};
   const char* grid[6] = {"A3", "B3", "C3", "A2", "B2", "C2"};
@@ -265,7 +265,7 @@ void test_every_trick_plays_to_its_end() {
       const tricks::Trick* tr = r.mind.player().trick();
       // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
       // engine/predict.h, the player's load check) plays, with the OVERLOAD warning and counted (kTrickLoadWarn:
-      // the owner wants their data, 2026-12-04). None is overloaded now: boxing, high five and hands up were (a
+      // the recording of such a play is wanted). None is overloaded now: boxing, high five and hands up were (a
       // hind shoulder past what it holds for over a second) until the rear corners went up 24 mm
       // ([model.outline] haunch_z_mm, boot 25's rear-ups): sitting back he rests on them.
       bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
@@ -306,8 +306,8 @@ void test_every_trick_plays_to_its_end() {
   }
 }
 
-// The keys of rows 2 and 3: each plays its trick; the same key again changes nothing (one press, one action,
-// 2026-12-06); B6 stops it, back to his posture.
+// The keys of rows 2 and 3: each plays its trick; the same key again changes nothing (one press, one action);
+// B6 stops it, back to his posture.
 void test_the_keys() {
   struct {
     uint8_t cmd;
@@ -371,10 +371,10 @@ uint32_t ticks_of(const tricks::Trick& t, int from, int to) {
   return n;
 }
 
-// The pace (docs/tricks.md "The pace"): every row of every trick takes the original's time over
+// The pace: every row of every trick takes the original's time over
 // [host] trick_pace_pct (50: twice as long), its moves and its pauses; a jump stays a jump; and no eased
 // step asks a joint to move faster than the board's slew limit (SLEW_MAX_A16 a tick). Prints each trick's
-// length (its rows, and with the way in and out) for docs/tricks.md.
+// length (its rows, and with the way in and out).
 void test_the_pace() {
   CHECK(KILO_HOST_TRICK_PACE_PCT > 0 && KILO_HOST_TRICK_PACE_PCT <= 100);
   // hi's row 1 (40 deg at speed 8: 21 passes of 7.4 ms, 155 ms; its delay 100 ms), at the pace
@@ -411,7 +411,7 @@ void test_the_pace() {
 
 }  // namespace
 
-// Boot 26 (2026-12-05): hi tipped him over onto his left side twice, once on its own last row (the original's
+// Hi tipped him over onto his left side twice, once on its own last row (the original's
 // way up from its three-legged sit, 0.1 mm inside the tripod in the model) and once on a stop's straight line
 // from the raised paw to standing. Now: the last row is left out for the engine's way back from the paw put
 // down (it keeps the posture margin); a stop while the paw waves lands through the paw put down; and from
@@ -461,7 +461,7 @@ void test_hi_keeps_its_margin() {
   const tricks::PlayResult& p = r.mind.player().result();
   CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped && r.log.has("trick hi: landing: from r") &&
              r.log.has("the planned way down, from r8"), "%d %d", (int)p.state, (int)p.reason);
-  // sat down by something else than a posture key (boot 26: the rear-up, which ends sitting; here the mind's
+  // sat down by something else than a posture key (the rear-up, which ends sitting; here the mind's
   // own posture move): A3 makes hi from sitting, where the state estimate has him, and back to sitting
   Rig s(remote_on());
   s.key(0x02, 200);  // B6

@@ -283,7 +283,7 @@ bool Straight::step(const BodyModel& m, const Budget& bud) {
 // ---- Skills ---------------------------------------------------------------------------------
 
 // Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip. A servo past what it
-// holds is not (the player warns and plays it: tricks::kTrickLoadWarn; the owner wants the data, 2026-12-04).
+// holds is not (the player warns and plays it: tricks::kTrickLoadWarn).
 void Skills::judge(Screen* s, const BodyModel& m) {
   (void)m;
   s->risky = true;
@@ -621,7 +621,7 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
 void Skills::watch(tricks::Trick* t, const Screen& s) {
   // no band of its own: the player watches its pitch and roll paths (track_a16, track_roll_a16) with the
   // watch's band (tricks/model.h kWatchBandA16, plus the predictor's widening), OFF BALANCE after kWatchOver
-  // readings, and stops it (tricks/player.h, docs/movement-engine.md "Every move is watched")
+  // readings, and stops it (tricks/player.h)
   t->track_band_a16 = 0;
   t->roll_max_a16 = (int16_t)round_i((s.roll_most + kWatchRollDeg) * 16);
 }
@@ -659,7 +659,7 @@ void Skills::finish(const BodyModel& m) {
   t.repeats = c_.repeats > 1 ? c_.repeats : 0;
   t.joint_mask = 0;
   for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
-  t.flags = tricks::kTrickLoadWarn;  // past what a servo holds: played with a warning (the owner, 2026-12-04)
+  t.flags = tricks::kTrickLoadWarn;  // past what a servo holds: played with a warning
   t.end_posture = home_;
   t.exp_roll = (int8_t)clamp((real)round_i((real)track_roll_[n_ - 1] / 16), -127, 127);
   t.exp_pitch = (int8_t)clamp((real)round_i((real)-track_[n_ - 1] / 16), -127, 127);

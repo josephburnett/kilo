@@ -1,7 +1,7 @@
-// signal: what Kilo tells the owner. The eyes first (the six lights of the
-// distance sensor on his head), and a sound as well, which is heard only if
-// a speaker is connected (none is, as of 2026-11-22). The eye language is
-// in docs/signals.md; this is its one implementation.
+// signal: what Kilo tells the person beside him. The eyes first (the six
+// lights of the distance sensor on his head), and a sound as well, which is
+// heard only if a speaker is connected (none is wired). This is the eye
+// language's one implementation; docs/keys-and-signals.md lists it.
 //
 // A named Signal is asked for at one call site (Mind::signal()), which plays
 // its sound (signal_sound()) and hands it to the eyes here.

@@ -175,7 +175,7 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
       int16_t roll = b.has_telemetry ? b.telemetry.roll : 0;
       pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
                                    engine::pop_reach(model_));
-      // the move from where he lies (without a reading: on his back, as on boots 19 and 20)
+      // the move from where he lies (without a reading: on his back)
       bool ok = b.has_telemetry ? pop_.build(model_, pop_goal_, (planner::real)b.telemetry.pitch / 16,
                                              (planner::real)roll / 16)
                                 : pop_.build(model_, pop_goal_);

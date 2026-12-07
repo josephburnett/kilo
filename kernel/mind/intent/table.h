@@ -1,7 +1,7 @@
 // table: the types of the state estimate's and the intents' generated
 // tables (intent.gen.h, made by intent/gen_intent.py from mind/kilo/intent).
 // Python counterparts: kilo/intent/estimate.py (State, Cmd, Row) and
-// kilo/intent/graph.py (Kind, Edge). docs/intent.md is the owner's description.
+// kilo/intent/graph.py (Kind, Edge).
 #ifndef KILO_MIND_INTENT_TABLE_H
 #define KILO_MIND_INTENT_TABLE_H
 #include <stdint.h>
@@ -55,8 +55,8 @@ enum class EdgeKind : uint8_t {
   None = 0,
   Engine = 1,      // stand, sit, rest: the move the engine makes from the model when asked (engine/posture.h)
   Posture = 2,     // the body's own posture change (SET_POSTURE)
-  Right = 4,       // a side or his back: the engine's get-up (engine/pop.h), a FALL_OK trick (docs/righting.md)
-                   // (3 was WaitReflex, the wait for a hand of builds without the get-up, gone 2026-12-04)
+  Right = 4,       // a side or his back: the engine's get-up (engine/pop.h), a FALL_OK trick
+                   // (3 is not used)
 };
 struct Edge {
   State from, to;

@@ -213,7 +213,7 @@ void KernelUpdater::step_verify() {
 
 // The renames, in one pass: only now does kernel7.img change. The previous kernel is kernel7.old only
 // for the swap (put back if the last rename fails), removed once the new one is kernel7.img: no kernel
-// is kept on the card (the commits are in git: docs/laptop-setup.md, a kernel that misbehaves).
+// is kept on the card (every kernel can be built again from git).
 void KernelUpdater::install() {
   uint64_t t = clock_.now_us();
   KernelStore::Result r = store_.remove(kKernelOldFile);

@@ -1,4 +1,4 @@
-// gait: what a gait is to the engine (docs/movement-engine.md, step 2): where in
+// gait: what a gait is to the engine: where in
 // one cycle of the step clock each leg lifts, how long a swing lasts, the feet's
 // lift, the body's height and the weight target the solver keeps. A gait is a
 // table row, not a program: the step clock (engine/clock.h) turns it into lifts
@@ -11,7 +11,7 @@
 //   cycle at its own cadence, three shares of the four-foot time before a
 //   hind leg's lift and one before a fore leg's (the weight crosses a
 //   diagonal there); the weight kept 3.5 mm inside the three feet that stay
-//   down (docs/movement-engine-results.md, §2 and "Step 2").
+//   down.
 // - trot: the diagonal pairs LF+RB, RF+LB, one tick on four feet between
 //   them; the swing grows with the speed (8 ticks to 150 mm/s, a tick more
 //   every 18 mm/s, at most 11), each pair lands where the body, falling about
@@ -27,11 +27,10 @@
 // from the speed and the cadence, and a stride past the gait's longest raises
 // the cadence instead, as far as the swing allows. The longest is the longer
 // side's: the heading hold's trim lengthens one side's stride and shortens the
-// other's (boot 20: -0.23, the left 1.23 x the mean), so the mean stride is at
-// most the longest / (1 + |trim|). Until 2026-12-01 the trim's longer side was
-// cut at the longest instead and both sides shortened with it: the walk's feet
-// pushed 60 mm/s at its 72.5 setting, the crawl's 0.70-0.73 of its setting
-// (docs/walk-trial-results.md, boot 20).
+// other's (-0.23, the left 1.23 x the mean), so the mean stride is at
+// most the longest / (1 + |trim|). (Cutting the trim's longer side at the
+// longest instead shortens both sides with it: the walk's feet then push
+// 60 mm/s at a 72.5 setting.)
 #ifndef KILO_MIND_ENGINE_GAIT_H
 #define KILO_MIND_ENGINE_GAIT_H
 #include <stdint.h>
@@ -56,7 +55,7 @@ constexpr real kTurnFrac = (real)0.8;  // a turn in place: each side's stride, t
 constexpr real kCadenceMin = (real)0.6;  // a goal's cadence, as a fraction of the gait's own
 constexpr real kCadenceMax = (real)1.6;
 
-// The trot's schedule and pendulum (docs/walking-and-balance.md §15).
+// The trot's schedule and pendulum.
 constexpr real kTrotVFrom = 150;   // up to this speed the swing is 8 ticks ...
 constexpr real kTrotVStep = 18;    // ... then a tick more every this many mm/s ...
 constexpr int kTrotWMin = 8;
@@ -126,7 +125,7 @@ struct Timing {
 // group after its share of the four-foot time, then its swing. reverse: the cycle played backward in
 // time (the walk and the crawl backward: RF RB LF LB, the weight crossing where it crosses forward;
 // in the forward order the walk backward waited for its weight a fifth to a third of the time and
-// pushed 0.69-0.88 of its speed, the crawl 0.76-0.84, the body model's simulation, 2026-12-02).
+// pushed 0.69-0.88 of its speed, the crawl 0.76-0.84, the body model's simulation).
 void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse = false);
 
 // The trot's swing at |speed| (the build-up's target), the pendulum's gain for a w-tick swing and

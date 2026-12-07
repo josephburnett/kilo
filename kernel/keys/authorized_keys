@@ -14,7 +14,7 @@
 #
 # then rebuild (make -C kernel) and install the kernel: `kilo update --host`
 # from a laptop whose key the running kernel already has, or the SD card in
-# a card reader (kernel/README.md "Who may talk to Kilo: keys").
+# a card reader.
 #
 # A line looks like this (an example, not a real key):
 #   9v3h1n6wqv2c2HTZcY8jOyB8kQ0uOcU7T1d6Wn7dZ0Q= joe@laptop

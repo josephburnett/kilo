@@ -7,9 +7,8 @@
 //   rest_steps    one pass of the rest finder's loop (engine/rest.h rest():
 //                 the body set down on its lowest point, or one topple), what
 //                 the posture planner and the stretch spend their time on:
-//                 about 19 us on the Pi 2 B (boot 19's slowest loop passes
-//                 against the same plans counted on the laptop:
-//                 docs/movement-engine-results.md, "The planning stall").
+//                 about 19 us on the Pi 2 B (its slowest loop passes
+//                 against the same plans counted on the laptop).
 //   solver_ticks  one Solver::next() (engine/solve.h): a tick of a walk with
 //                 its 0.8 s look-ahead.
 //

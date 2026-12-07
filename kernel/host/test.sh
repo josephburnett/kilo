@@ -11,16 +11,16 @@
 #      card's files checked), all over the Noise channel with a throwaway key (kilo key init),
 #      and refused: a key the mind does not know, no key file, a plaintext frame;
 #      walk-demo trotting the virtual body;
-#   5. body flashing (P4): kilo flash --host through kilo-mind-host to a fake optiboot
+#   5. body flashing: kilo flash --host through kilo-mind-host to a fake optiboot
 #      (tests/fake_optiboot.py), a refused CRC, a sync timeout, and kilo flash --sd; the card
 #      route: kilo card writes a directory standing for the SD card, kilo-mind-host --card flashes
 #      its body.bin at start (a good flash, the same build, a failed one not retried), kilo card
 #      --status reads body-result.txt, and kilo card --fetch the flight recorder's saved files.
 
-#   5. P3: the generated personality table and the perception and behaviour golden
+#   5. The generated personality table and the perception and behaviour golden
 #      vectors up to date with the Python reference in mind/kilo (their unit tests run in 1.); IR keys, the
 #      behaviour runner and perception against the virtual body (vbody.core --control).
-#   6. Intents (docs/intent.md): the generated tables and vectors up to date; kilo-mind-host
+#   6. Intents: the generated tables and vectors up to date; kilo-mind-host
 #      against the virtual body: B6 from LIMP and A7 are the model's moves, a fall onto his side is
 #      seen by the state estimate and waited out (the body's fall reflex), then he stands.
 #
@@ -47,7 +47,7 @@ PROTO="$(sed -n 's/^#define KILO_PROTO_MAJOR \([0-9]*\)u$/\1/p' "$REPO/kernel/mi
 VBODY_BUILD=45524f43  # the virtual body's HELLO.fw_build (kilo.vbody.core CORE_BUILD, "CORE")
 
 # The Pi kernel's Makefile must track headers (-MMD on its C++ rule): without it an incremental build keeps
-# objects compiled against old class layouts, which is the kernel that stood unasked on Kilo on 2026-11-21.
+# objects compiled against old class layouts, which is the kernel that stood unasked on Kilo.
 echo "== the Pi kernel's Makefile tracks header dependencies"
 grep -Eq '^\s*@\$\(CPP\) \$\(CPPFLAGS\) -MMD -MP -c -o \$@ \$<' "$REPO/kernel/Makefile" \
     || { echo "FAILED: kernel/Makefile's %.cpp rule has no -MMD -MP: incremental Pi builds would go stale"; exit 1; }
@@ -159,11 +159,11 @@ run_host "$OUT/host_proto1.log" --duration 2
 [ "$status" -eq 2 ] || { cat "$OUT/host_proto1.log"; echo "FAILED: exit status $status, want 2"; exit 1; }
 expect "$OUT/host_proto1.log" "protocol major 1 != expected $PROTO: refusing to drive; flash the body" "the refusal"
 
-# ---- the laptop interface (docs/fast-boot.md P2): kilo --host against kilo-mind-host --listen ----
+# ---- the laptop interface: kilo --host against kilo-mind-host --listen ----
 # The CLI and vbody come from this checkout's mind/ (PYTHONPATH), not the venv's editable install.
 echo "== integration: kilo --host against kilo-mind-host --listen and the virtual body"
 KPY() { PYTHONPATH="$REPO/mind${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" "$@"; }
-# A throwaway key for this run (never the owner's ~/.config/kilo/host_key): kilo key init makes
+# A throwaway key for this run (never the user's ~/.config/kilo/host_key): kilo key init makes
 # it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as the kernel build does.
 KEYDIR="$OUT/keys"
 rm -rf "$KEYDIR" "$KEYDIR.line"
@@ -198,7 +198,7 @@ expect "$OUT/cli_guard_off.txt" "^guard +OFF" "kilo guard off --host"
 expect "$OUT/cli_guard.json" '"enabled": 0' "kilo guard --json: still off"
 expect "$OUT/cli_guard_on.txt" "^guard +on" "kilo guard on --host"
 expect "$OUT/host_listen.log" "distance guard off" "the mind logs the guard switched"
-# Kilo's sounds (docs/sound.md): kilo-mind-host has kernel/sounds/*.wav packed as the kernel has
+# Kilo's sounds: kilo-mind-host has kernel/sounds/*.wav packed as the kernel has
 # (none is fine: every play request is then a counted no-op), "played" into a buffer by the clock.
 # KILO_SOUNDS_DIR=DIR kernel/host/test.sh: another directory (the Makefile packs the same).
 NSOUNDS="$( (find "${KILO_SOUNDS_DIR:-$REPO/kernel/sounds}" -maxdepth 1 -iname '*.wav' 2>/dev/null || true) | wc -l)"
@@ -266,7 +266,7 @@ expect "$OUT/cli_posture.txt" "holding stand" "posture stand over --host"
 expect "$OUT/cli_posture.txt" "released" "posture: control released at the end"
 expect "$OUT/host_listen.log" "host: client [0-9]+: posture 3" "the mind latched STAND"
 
-# Calibration over --host (docs/calibration.md): the mind relays CAL to the real body core.
+# Calibration over --host: the mind relays CAL to the real body core.
 KPY -m kilo.cli cal show --host "$H" > "$OUT/cli_cal_show.txt"
 expect "$OUT/cli_cal_show.txt" "^10 rb_shoulder +[+-][0-9]+\.[0-9]{2} +[+-][0-9]+\.[0-9] \.\. +[+-][0-9]+\.[0-9]" \
     "cal show over --host: joint 10's offset and reach"
@@ -481,7 +481,7 @@ cat "$OUT/walk.log"
 expect "$OUT/walk.log" "walk trot forward at 144\.0 mm/s" "the walk started"
 expect "$OUT/walk.log" "walked: .* ended: stopped$" "the planned stop"
 
-# ---- body flashing (docs/fast-boot.md P4): kilo flash --host / --sd against kilo-mind-host --reset-fifo ----
+# ---- body flashing: kilo flash --host / --sd against kilo-mind-host --reset-fifo ----
 # The body is kernel/host/tests/fake_optiboot.py: the virtual body until RESET,
 # then optiboot's STK500v1, then the virtual body again reporting --new-build.
 FL="$OUT/flash"
@@ -695,7 +695,7 @@ KPY -m kilo.cli card "$CR/card" --force-dir --no-kernel --image "$FL/body.bin" |
 expect "$CR/write2.txt" "removed body-result.txt \(it said: failed" "kilo card again: the old result removed"
 echo "   card route: flashed at start, the same build left alone, a failure recorded and not retried"
 
-# ---- P3 (docs/fast-boot.md): tricks, perception, behaviour, remote and the Mind ----------------
+# ---- tricks, perception, behaviour, remote and the Mind --------------------
 echo "== P3: generated tables up to date (personality, intents)"
 "$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
 "$PYTHON" "$REPO/kernel/mind/intent/gen_intent.py" --check
@@ -839,7 +839,7 @@ expect "$OUT/host_pc.log" "percept tilted nose_down" "the tilt seen"
 expect "$OUT/host_pc.log" "percept level" "level again"
 expect "$OUT/host_pc.log" "event FELL arg=2" "the body's fall reflex"
 expect "$OUT/host_pc.log" "behaviour: fallen \(safety\)" "the fallen safety branch"
-# ---- end P3 ---------------------------------------------------------------------------------------
+# ---- end ------------------------------------------------------------------------------------------
 
 # ---- walk recordings (kernel/mind/record/): walk by the remote, fetch over --host, analyse ----------
 # The virtual body's IMU is scripted: it reports a fixed tilt (ctl att 4 -3) whatever the legs do,
@@ -1036,7 +1036,7 @@ CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
 expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
 expect "$REC/cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
-# ---- Kilo measures himself (docs/self-measurement.md): C5 twice on the Python virtual body's walking physics --------
+# ---- Kilo measures himself: C5 twice on the Python virtual body's walking physics --------
 # Its centre of mass 4 mm behind the hand measurement (where the routine's sweeps were placed: the model's own
 # correction is taken off) and 3 mm right, and its IMU 1.5 / -2 deg off; the routine runs in kilo-mind-host,
 # kilo measure fetch downloads the run and fits it: the fit must find them.
@@ -1083,7 +1083,7 @@ print(f"   fit: imu {p['imu_pitch']:+.2f} {p['imu_roll']:+.2f} deg (1.5, -2), co
       f"({model['com_z']:+.1f}), lag {p['lag_ms']:.0f} ms, tau {p['tau_ms']:.0f} ms, sag {p['sag']:.2f}")
 EOF
 # kilo model fit reads the same recording through the model's segments (kilo.measure.score, calib): the run the
-# kernel recorded must be a "measure" segment there too (boot 23: the kernel's TRICK run was skipped, "no
+# kernel recorded must be a "measure" segment there too (the kernel's TRICK run was skipped, "no
 # self-calibration run").
 PYTHONPATH="$REPO/mind" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" <<'EOF'
 import sys

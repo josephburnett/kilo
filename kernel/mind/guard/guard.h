@@ -1,4 +1,4 @@
-// guard: the distance guard (docs/distance-guard.md). Kilo reads the
+// guard: the distance guard. Kilo reads the
 // ultrasonic range on his head; he reacts to what comes close in every state
 // but light sleep and a laptop holding him. The eyes show the zone: green
 // clear, blue too close, red very close.
@@ -48,8 +48,7 @@
 //      and slow), the quick stop, then as BLUE; the crawl and the trot
 //      only stop (their strides turn round at 0.5 and 0.75 mm a tick: 4 s,
 //      and 0.7 to 1.5 s, before they would go back; the trot's quick stop
-//      has him still in 0.2 to 0.6 s), so backing off is the walk's alone
-//      (since 2026-11-22: the trot that backed off was replaced);
+//      has him still in 0.2 to 0.6 s), so backing off is the walk's alone;
 //    - turning in place: RED only (a hand in his face): the quick stop, then
 //      sit (a wall seen while turning is not a reason to stop turning);
 //    - walking backward: nothing (he is going away; the eyes show it);
@@ -69,7 +68,7 @@
 // The eyes show the zone; while the zone is green and Kilo is tired they
 // are a dim orange instead (the Mind decides: set_tired()). The guard only
 // names the colour (eyes()); the Mind's eye language (signal/signal.h,
-// docs/signals.md) sends it, blue and red over every other signal.
+// docs/keys-and-signals.md) sends it, blue and red over every other signal.
 // The log and the flight recorder: every zone change and action is a line
 // and a MARK ("guard zone=blue mm=287 ...", "guard action=stopping ..."),
 // and every change of what the guard makes of it (the state Kilo is in and
@@ -110,7 +109,7 @@ constexpr double kBlueMinMm = 200;        // walking forward: BLUE never below t
 constexpr double kBlueExitMm = 80;        // BLUE is left this far above its threshold
 constexpr double kRedMm = 150;            // walking forward: RED, back off
 constexpr double kRedExitMm = 200;
-constexpr double kBlueStillMm = 120;      // not walking forward: BLUE below this (2026-11-21: 190 mm sat him down
+constexpr double kBlueStillMm = 120;      // not walking forward: BLUE below this (190 mm sat him down
 constexpr double kBlueStillExitMm = 40;   //   after B6 each time), left this far above it
 constexpr double kRedStillMm = 80;        // not walking forward: RED below this (the sensor reads to about 30 mm)
 constexpr double kRedStillExitMm = 120;

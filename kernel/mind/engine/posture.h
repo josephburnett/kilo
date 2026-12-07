@@ -1,4 +1,4 @@
-// posture: stand, sit and rest as goals (docs/movement-engine.md, step 3).
+// posture: stand, sit and rest as goals.
 //
 // Asked for a posture, the engine works out the way there from the joints he
 // is in, from the body model, each time: no stored move. The eight leg joints
@@ -32,8 +32,8 @@
 //
 // Working a way out follows some 50 candidates through the rest finder,
 // thousands of rest steps (engine/work.h): 0.13 to 0.57 s on the Pi, which in
-// one go held the mind's loop long enough to trip the board's link watchdog
-// (boot 19). So it is done a slice at a time: ask() for the move, then plan()
+// one go held the mind's loop long enough to trip the board's link watchdog.
+// So it is done a slice at a time: ask() for the move, then plan()
 // once a loop pass with the steps the pass may spend, until it is Ready (the
 // caller holds still meanwhile; the link stays alive). A candidate is dropped
 // as soon as its least margin so far shows it cannot beat the best one found:
@@ -52,7 +52,7 @@ namespace kilo {
 namespace engine {
 
 // The centre of mass inside what carries him, all along. The floor holds him on three feet with the weight
-// 0-3 mm inside them (docs/movement-engine-results.md §2); the best way up from REST keeps 8.0 at its worst
+// 0-3 mm inside them; the best way up from REST keeps 8.0 at its worst
 // moment (sampled every 2 degrees; the Python planner's 12 samples a stage had seen 8.7 and set 8.5).
 constexpr real kPostureMarginMm = (real)7.5;
 constexpr real kTieMm = (real)0.5;            // all at once wins over two stages no more than this better

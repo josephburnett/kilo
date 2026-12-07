@@ -2,12 +2,12 @@
 // took longest (Mind::poll). The board plays the POSE stream 3 ticks (60 ms)
 // ahead and stops everything when it hears nothing for 500 ms, so a pass
 // longer than a tick while the link is up is worth a warning that names what
-// ran (boot 19: working out a posture move held the loop 574 ms).
+// ran (working out a posture move held the loop 574 ms).
 //
 // Except in a quiet pass: one in which the Mind lets the card saver stall the
 // loop (Mind::card_moment: nothing streams or moves, nothing is about to,
 // for 2 s). There a card call of up to kQuietUs is what the saver is for (an
-// SD write busy-waits in the driver: 29-34 ms after a run save on boot 20,
+// SD write busy-waits in the driver: 29-34 ms after a run save,
 // 95.6 ms the slowest), and with no stream there is no look-ahead to eat
 // into; the link's heartbeat waits at most that long and the board's
 // watchdog is 500 ms. Such passes are counted (quiet_stalls()), and one

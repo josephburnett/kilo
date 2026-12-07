@@ -1,5 +1,5 @@
-// platform_net: the network seams for the laptop interface (docs/fast-boot.md
-// §5, net/host_server.h). The Circle kernel implements them over its TCP/IP
+// platform_net: the network seams for the laptop interface
+// (net/host_server.h). The Circle kernel implements them over its TCP/IP
 // stack; kernel/host/net_posix.h implements them with POSIX sockets, so the
 // same server runs on the laptop against the virtual body.
 //

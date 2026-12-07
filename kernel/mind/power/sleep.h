@@ -1,4 +1,4 @@
-// sleep: Kilo's light sleep (docs/power.md). Two parts, on different clocks:
+// sleep: Kilo's light sleep. Two parts, on different clocks:
 //
 //   the servos  off (SET_POSTURE LIMP: every servo output off, the fall
 //               reflex off too: he is inert) as soon as he lies still after
@@ -19,7 +19,7 @@
 //               the Ethernet PHY in its energy-detect power-down while no
 //               cable is in (below). A laptop needs the full-speed loop, so
 //               this part waits while one is connected. What it cannot switch
-//               is in docs/power.md "What light sleep cannot switch off".
+//               off is listed in kernel/src/power.h.
 //
 // He also goes to sleep on his own: awake, lying in REST with the servos
 // powered (Activity::lying_rest), and kIdleSleepUs with no remote key at
@@ -73,7 +73,7 @@
 //
 // Off (set_enabled(false), KILO_LIGHT_SLEEP=0): none of it, the servo part
 // included: A7 is plain REST and he never limps on his own (the awake
-// baseline of docs/power.md). The battery trend is kept either way.
+// baseline). The battery trend is kept either way.
 //
 // The flight recorder records all of it (the log lines below go into it;
 // every TELEMETRY too), and the metrics lines (metric_line) give the state,

@@ -1,4 +1,4 @@
-// solve: the engine's tick solver for walking (docs/movement-engine.md, step 2).
+// solve: the engine's tick solver for walking.
 // It replaces the hand-tuned gait planner: one step clock (engine/clock.h) and
 // a few wishes, solved again every tick from where the feet are now.
 //

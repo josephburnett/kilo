@@ -7,15 +7,15 @@
 //   KILO_PLANNER_BENCH  time the walking planner once at boot
 //   KILO_BEHAVIOUR      the behaviour runner from boot
 //   KILO_REAR_UP        the remote's A1 rear-up key, 0 off
-//                       (docs/rear-up-trick.md, the switch)
+//                       (the switch)
 //   KILO_RECORD_SAVE    the flight recorder's card saver from the start
 //                       (mind/record/saver.h; else off until `kilo record
 //                       save on --host`, remembered as kilorec/SAVE_ON)
 //   KILO_LIGHT_SLEEP    light sleep: the servos off 3 s after A7, the Pi's
 //                       idle loop after 30 s of nothing (mind/power/
-//                       sleep.h, docs/power.md; 0: A7 is plain rest)
-//   KILO_SOUND          the sounds on the 3.5 mm jack (src/sound.h, docs/
-//                       sound.md; 0: every play request is a counted no-op)
+//                       sleep.h; 0: A7 is plain rest)
+//   KILO_SOUND          the sounds on the 3.5 mm jack (src/sound.h;
+//                       0: every play request is a counted no-op)
 //   KILO_MDNS           mDNS answers for kilo.local (src/net.h CKiloMdns)
 //   KILO_BOOT_PROBE     GPIO21 marks the boot for a scope (src/bootprobe.h)
 //

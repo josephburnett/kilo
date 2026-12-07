@@ -1,7 +1,7 @@
 // line_hold: log text held back from an output that must not be written
 // now, and let out a line at a time when it may. The Pi kernel puts it in
 // front of the HDMI screen (kernel/src/seams.h CScreenHold): a line on the
-// screen scrolls the whole frame buffer, and on boot 20 each one written
+// screen scrolls the whole frame buffer, and each one written
 // while the body was talking cost a PL011 overrun (2-5 lost TELEMETRY
 // frames), so while the body link is up the screen gets nothing and the
 // text waits here (every line is in the RAM log and on the card anyway).

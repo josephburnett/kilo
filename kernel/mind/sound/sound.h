@@ -1,4 +1,4 @@
-// sound: the sounds built into the image (docs/sound.md). kernel/tools/
+// sound: the sounds built into the image. kernel/tools/
 // pack_sounds.py packs every kernel/sounds/NAME.wav into a generated table
 // (the kernel's build/gen/sounds.gen.cpp, kilo-mind-host's too): name,
 // sample rate, length and the samples, stored as 8-bit mu-law (G.711), one

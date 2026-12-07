@@ -1,8 +1,7 @@
-// pee: the random mode's pee as a goal (docs/movement-engine.md, step 4), made from the body model each
-// time instead of the original Nybble's recorded keyframes, which tipped him over every time they played
-// (boot 21, both plays: docs/movement-engine-results.md, "The pee").
+// pee: the random mode's pee as a goal, made from the body model each
+// time instead of the original Nybble's recorded keyframes, which tipped him over every time they played.
 //
-// Why the recording tipped him (2026-12-02): its first row swings the right hind leg from standing straight
+// Why the recording tipped him: its first row swings the right hind leg from standing straight
 // up and forward (shoulder -30 to 85) while the other legs only start to move: the right hind foot leaves
 // the floor with the weight still where standing put it, 2 mm inside the triangle of the other three feet
 // (the rest finder, engine/predict.h), less than the model knows the centre of mass to (3 mm). With it 3 mm

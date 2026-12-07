@@ -1,4 +1,4 @@
-// The laptop interface (docs/fast-boot.md P2): host framing against
+// The laptop interface: host framing against
 // protocol/vectors/host_frames.json (flattened by flatten_vectors.py), the
 // RAM log ring, and HostServer driven through fake connections, a fake UART
 // and a fake clock: replies and their seqs, the control rules (one

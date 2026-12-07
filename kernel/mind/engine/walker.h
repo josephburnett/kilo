@@ -132,7 +132,7 @@ struct StreamStats {
 // tick, the feet on the ground at both ends of it moved back under the hips by their mean: the push
 // (forward +; `kilo log wall` reckons the same from the POSE stream). The model's [model.travel]
 // *_ground_frac of it is how far the body really went over the floor (the walk 0.73, measured
-// against a wall on boot 20), along the heading the gyro says (engine/heading.h). An estimate for the
+// against a wall), along the heading the gyro says (engine/heading.h). An estimate for the
 // log and the recording only: nothing drives by it. A quick stop solves a few ticks again from an
 // earlier copy of the solver: a tick at or before the last one counted takes back the ones from it on.
 class Odometer {

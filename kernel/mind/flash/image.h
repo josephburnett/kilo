@@ -1,4 +1,4 @@
-// image: the body firmware image the mind flashes (docs/fast-boot.md §6),
+// image: the body firmware image the mind flashes,
 // held whole in RAM: body.bin (raw flash bytes from address 0, what
 // avr-objcopy -O binary makes of the build) and its manifest (build hash,
 // size, CRC-32).
@@ -8,8 +8,7 @@
 //   FLASH_DATA in order, finish() at FLASH_COMMIT (net/host_server.h);
 // - the SD card: the platform reads body.json and body.bin from the FAT
 //   partition, parse_manifest() and load_from(); needs_flash() against the
-//   body's HELLO says whether to flash at boot (kernel/mind/README.md
-//   "Flashing" has the file names and format).
+//   body's HELLO says whether to flash at boot.
 //
 // Errors are FLASH_STATUS.error codes (KILO_FLASH_ERROR_*): 0 is none.
 #ifndef KILO_MIND_FLASH_IMAGE_H

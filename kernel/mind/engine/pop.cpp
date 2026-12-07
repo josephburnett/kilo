@@ -268,7 +268,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   trick_.gates = gates_;
   trick_.n_gates = 2;
   // the model's attitude at each pose (above): the watch holds him to it while he settles from the wind-up,
-  // until the throw begins (the wind-up's own move rocks him: boot 8's last try rolled 16 degrees past his
+  // until the throw begins (the wind-up's own move rocks him, up to 16 degrees past his
   // back and back again; it is not watched)
   static const char* const kNames[kPopFrames] = {"the wind-up", "the wind-up, settling", "the throw", "the catch"};
   trick_.track_a16 = track_a16_;

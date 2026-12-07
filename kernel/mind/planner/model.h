@@ -51,7 +51,7 @@ struct BodyModel {
   real foot_r_mm = KILO_MODEL_FOOT_R_MM;
   real length_mm = KILO_PARAM_LEG_LB_MM_DEFAULT;  // front to back shoulder axle
   real track_mm = KILO_PARAM_LEG_W_MM_DEFAULT;    // left to right foot centre
-  // masses: a fit to the centre of gravity measured 2026-11-14 at STAND
+  // masses: a fit to the centre of gravity measured at STAND
   real stand_com_x_mm = (real)KILO_MODEL_STAND_COM_X_MM;  // ahead of the origin
   Mass body = KILO_MODEL_BODY_MASS_INIT;
   Mass battery = KILO_MODEL_BATTERY_MASS_INIT;
@@ -60,7 +60,7 @@ struct BodyModel {
   real upper_leg_at = (real)KILO_MODEL_UPPER_LEG_AT;
   real lower_leg_g = KILO_MODEL_LOWER_LEG_G;
   real lower_leg_at = (real)KILO_MODEL_LOWER_LEG_AT;
-  // servos: fitted to the floor recordings of 2026-11-15: a dead time, then a
+  // servos: fitted to the floor recordings: a dead time, then a
   // first-order response
   real servo_lag_ms = KILO_MODEL_SERVO_LAG_MS;
   real servo_tau_ms = KILO_MODEL_SERVO_TAU_MS;
@@ -88,7 +88,7 @@ struct BodyModel {
   } tail;
   struct Outline {
     real rear_x = (real)KILO_MODEL_OUTLINE_REAR_X_MM, belly_z = (real)KILO_MODEL_OUTLINE_BELLY_Z_MM;
-    real haunch_z = (real)KILO_MODEL_OUTLINE_HAUNCH_Z_MM;  // the rear corners' height (fitted: boots 22, 25)
+    real haunch_z = (real)KILO_MODEL_OUTLINE_HAUNCH_Z_MM;  // the rear corners' height (fitted to recorded rear-ups)
     real back_z = (real)KILO_MODEL_OUTLINE_BACK_Z_MM, pi_rear_x = (real)KILO_MODEL_OUTLINE_PI_REAR_X_MM;
     real pi_top_z = (real)KILO_MODEL_OUTLINE_PI_TOP_Z_MM, nose_x = (real)KILO_MODEL_OUTLINE_NOSE_X_MM;
     real nose_z = (real)KILO_MODEL_OUTLINE_NOSE_Z_MM, half_width = (real)KILO_MODEL_OUTLINE_HALF_WIDTH_MM;

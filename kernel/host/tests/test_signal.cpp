@@ -1,4 +1,4 @@
-// What Kilo tells the owner (signal/signal.h, docs/signals.md): the eye
+// The eye signals (signal/signal.h): the eye
 // language's patterns and its priorities (the guard's blue and red over
 // everything but the reprogramming white; a one-shot waits for green and is
 // dropped after kWaitUs; one waits behind the one playing), the SET_EYES it

@@ -1,4 +1,4 @@
-// The self-measurement routine (measure/; docs/self-measurement.md): the
+// The self-measurement routine (measure/): the
 // script against the Python's vectors (tests/measure_vectors.txt), its
 // poses' safety (every pose in the FEET ranges and the legs' reach, the
 // centre of mass inside the feet with margin under the uncertainty bands,
@@ -336,7 +336,7 @@ void test_stops() {
       {0x90, "remote C5 (0x90, calibration posture): measurement stopped: standing", KILO_POSTURE_STAND},
       {0xA2, "remote A7 (0xA2, sleep): measurement stopped, posture rest", KILO_POSTURE_REST},
       {0xE2, "remote C7 (0xE2, freeze): frozen (measurement stopped: standing)", KILO_POSTURE_STAND},
-      // every other key stops it too, then does its own action once it has ended (2026-12-06: a key always
+      // every other key stops it too, then does its own action once it has ended (a key always
       // does what it says): A4 walks (no posture goal: -1), C1 has none, B2 kicks
       {0x68, "remote A4 (0x68, trot): measurement stopped, walk forward (trot) 144.0 mm/s", -1},
       {0x52, "remote C1 (0x52, none): measurement stopped, no action on this key", KILO_POSTURE_STAND},
@@ -496,7 +496,7 @@ void test_tip() {
 }
 
 // A tripod's lean is not a tip: as the foot comes up the scripted body leans 1.8 deg toward it (legs
-// that give, a twist: Kilo's first run, 2026-11-21) and creeps 0.5 deg more along the sweep. No tip is
+// that give, a twist: Kilo's first run) and creeps 0.5 deg more along the sweep. No tip is
 // seen and the sweep runs to its end. The same lean and then a jump of 2 deg is a tip.
 void test_lean_is_not_a_tip() {
   for (int jump = 0; jump < 2; jump++) {

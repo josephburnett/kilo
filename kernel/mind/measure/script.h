@@ -1,4 +1,4 @@
-// script: the self-measurement routine's poses, tick by tick (docs/self-measurement.md).
+// script: the self-measurement routine's poses, tick by tick.
 // A port of mind/kilo/measure/script.py (the experiments, the steps and
 // Runner) and of kilo.measure.statics.rigid_rest (the model's prediction);
 // kernel/host/tests/measure_vectors.txt, made by gen_measure_vectors.py
@@ -9,7 +9,7 @@
 // pose (x 0, z kHomeZ: the body's STANCE) plus a step's offsets; a step
 // moves to its offsets (Move, linearly, in integers), holds (Hold) or
 // sweeps the feet's x 1 mm every kTicksPerMm ticks toward its offsets
-// (Sweep). This is script 3 (script.py SCRIPTS[3]; scripts 1 and 2, of 2026-11-21 and -22, live on in
+// (Sweep). This is script 3 (script.py SCRIPTS[3]; scripts 1 and 2, and -22, live on in
 // the Python only, for their recordings). A step may also hold the head and the tail (pan, tilt, tail
 // in whole degrees; else the posture's, STAND's 0 0 0). The experiments, in order:
 //

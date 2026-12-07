@@ -20,8 +20,8 @@ const char* const kGroupName[kGroups] = {"front shoulders", "front knees", "hind
 // once). Only codes whose used stages are 0, 1, .. in order count (the others are the same ways again).
 constexpr int kWayStages = 3;
 constexpr int kWays = 81;
-// Kilo's servos as he is since 2026-11-19: the right hind shoulder re-seated (what the recordings of SIT
-// since then show: level, where the EEPROM's zero would roll him 5 degrees onto his right hind foot).
+// Kilo's servos as he is: the right hind shoulder re-seated (what the recordings of SIT
+// show: level, where the EEPROM's zero would roll him 5 degrees onto his right hind foot).
 constexpr Servos kServos = Servos::Reseated;
 // The postures a way may go through, in the order they are tried.
 const uint8_t kVia[3] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};

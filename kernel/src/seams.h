@@ -1,7 +1,7 @@
 //
 // seams.h: the mind core's seams (mind/platform.h) on Circle.
 //
-// The body link's Serial (see kernel/README.md, "Body link"):
+// The body link's Serial:
 //   Pl011Serial  the SoC UART on GPIO14/15 (ttyS1), interrupt driven
 //
 // The screen behind CLogger: CScreenHold, which holds every line back while
@@ -120,9 +120,8 @@ private:
 // kernel stops after it.
 //
 // Why: a line on the screen scrolls the frame buffer (a copy of the whole
-// screen), and on boot 20 each one written while the body was talking cost
-// a PL011 overrun, 2-5 lost TELEMETRY frames (docs/movement-engine-results.md,
-// "Boot 20"). Circle's screen path keeps interrupts on (its terminal lock is
+// screen), and each one written while the body is talking costs
+// a PL011 overrun, 2-5 lost TELEMETRY frames. Circle's screen path keeps interrupts on (its terminal lock is
 // task level; CLogger's interrupt-level lock covers only the copy into its
 // text buffer), so why exactly the interrupt came late is not known: the
 // screen is simply not written while the link is up.
