@@ -25,7 +25,7 @@ namespace power {
 // it (its peak, kg cm: engine/rest.h worst_load, as each start logs it). Up to KILO_BATTERY_MOVE_LIGHT_KGCM
 // (the posture moves, which play whenever the mind is not empty) KILO_BATTERY_MOVE_LIGHT_MV; then the
 // straight line through KILO_BATTERY_MOVE_HEAVY_KGCM at KILO_BATTERY_MOVE_HEAVY_MV (the rear-up's, kept
-// from the single threshold of before), on past it. A heavy move needs a full pack for its servos'
+// from the single threshold of before), and no higher past it: neither point is measured. A heavy move needs a full pack for its servos'
 // strength; a light one asks no more of the pack than standing up does.
 uint16_t move_min_mv(double load_kgcm);
 

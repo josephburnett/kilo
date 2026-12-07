@@ -2,11 +2,11 @@
 
 These are the known ways the body model and the system are wrong, unmeasured
 or unfinished. The goal is to drive this list to empty. Any session may take
-an item.
+an item, whichever machine it runs on. Working this list down is standing
+work: it comes before new features.
 
 Remove an item in the commit that closes it. Add one when a run shows a
-disagreement with the model that the same change does not fix. Items are
-ordered by what closing them buys.
+disagreement with the model that the same change does not fix.
 
 `kilo model show` prints every model number with whether it was measured,
 fitted or estimated (`[model.about]` in `protocol/spec.toml`).
@@ -131,19 +131,124 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
     - To close: delete a view's table, which makes its user read the model,
       once the trots and the tests that use it pass on the model.
 
+13. **Height of the centre of mass.**
+    - Gap: `[model.correction] com_dz_mm` is 3.4, fitted to the get-ups from
+      his back. Nothing has measured it. The standing recordings cannot
+      separate it from how the legs give, and in the self-measurement most
+      foot lifts did not tip him far enough to show it.
+    - Why it matters: every tipping margin and every servo load scales with
+      this height.
+    - To close: the kitchen-scale measurement (the owner's task "Weigh Kilo
+      on the kitchen scale"), then `kilo model scale`.
+
+14. **He pulls to the left.**
+    - Gap: walking straight he turns about 3 degrees a second to his left
+      with no steer asked, and the heading hold's trim sits at its bound
+      (0.6) in the slow walk. The cause is not known. The left hind shoulder
+      seated one spline off is the first suspect.
+    - Why it matters: the hold spends its whole range cancelling a fault of
+      the body, and a slow walk still curves.
+    - To close: a slow walk along a line and the steering test (both are the
+      owner's tasks), then the shoulder's horn checked by eye.
+
+15. **Reach of the left front leg.**
+    - Gap: a trick that folds the front legs far (`butt_up`) ran the left
+      front shoulder and knee into the end of their travel, which the model
+      did not predict.
+    - Why it matters: the planner believes poses are reachable that are not,
+      on one leg.
+    - To close: compare that leg's stored calibration with the model's, and
+      photographs of the leg standing and resting.
+
+16. **Lean on three legs.**
+    - Gap: with one front paw lifted he leans about 6 degrees less onto the
+      other side than the model says (the wave), and holding a hind leg up he
+      leans about 3 degrees more (the scratch). Which contact or which leg's
+      give is wrong is not known.
+    - Why it matters: tricks on three legs pass close to the tipping edge,
+      and the wave tipped him over before its way back was changed.
+    - To close: add a held three-legged pose per leg to the self-measurement,
+      then `kilo model fit`.
+
+17. **The self-measurement tips him too little.**
+    - Gap: its foot lifts are meant to bring him to the tipping point, and
+      most do not. Its fit of the body (foot spacing 132.8 mm, servo lag
+      74 ms against the model's 50, the twist of the legs opposite in sign)
+      was therefore not applied; with those values the recorded walks fit
+      worse.
+    - Why it matters: this routine is how he is meant to learn his own body.
+    - To close: lifts that reach the tip (higher, or with a lean first), then
+      a fit that the walks agree with.
+
+## Learned from every run
+
+Each recording holds more than the tilt the model is checked against. These
+are not fed back yet.
+
+18. **A move's battery.**
+    - Gap: a move may start above a pack voltage set by a straight line
+      between two chosen points, capped at 7400 mV. Neither point was
+      measured.
+    - The rule to build: a move may start if the pack at rest, less the dip
+      the move causes, stays at or above 6000 mV. A move that has not run
+      starts at 7400. After each run the limit moves halfway toward 6000 plus
+      the dip measured in that run. The table is kept per move and per pack,
+      and starts again with a new pack.
+    - To close: fit the dips from the recordings, put the table in the spec,
+      replace `move_min_mv`.
+
+19. **Servo strength against voltage.** A servo is weaker on a low pack and
+    the model's `hold_kgcm` has no voltage in it. Each time a move sags off
+    the model under load, the recording has the pack voltage. To close:
+    collect those, fit strength against voltage, use it in the load check.
+
+20. **Tipping margin.** The margin a move must keep from the tipping edge
+    (7.5 mm for a posture move, 3 mm for the rear-up, reported only for the
+    original's tricks) was chosen. Every play logs the margin the model gave
+    it, and whether he fell. To close: fit the margin that separates the
+    plays that held from those that fell, and use one rule for every move.
+
+21. **The pack's charge curve.** `[battery] curve_mv` is an estimate for a
+    pack of this kind. The resting voltage over each run against the work
+    done gives the real curve and the pack's capacity.
+
+22. **The board's corrections.** The board reports how far it corrected his
+    balance in each pose. A correction that always goes the same way in a
+    pose is a model error in that direction. Nothing reads them for that.
+
+23. **Getting up from his back.** The model of the get-up does not
+    reproduce two recorded failures over his left side. Each attempt is
+    recorded with its side, the pack voltage and the outcome.
+
+
 ## The system
 
-13. **Push-up and boxing.** The model predicts that the original's push-up
+24. **Push-up and boxing.** The model predicts that the original's push-up
     rolls him onto his side and its boxing tips him back, so no key plays
     them; they play only from the laptop. To close: redesign each on the
     model, or drop it.
-14. **A bad kernel has no fallback.** The card keeps no previous kernel. A
+25. **A bad kernel has no fallback.** The card keeps no previous kernel. A
     kernel that boots but does not work can only be replaced in a card
     reader. To close: a design for a fallback, or accept and remove this
     item.
-15. **`kilo flash --rollback`** (flash the last good board image kept on
+26. **`kilo flash --rollback`** (flash the last good board image kept on
     the card) is offered by the command and not built.
-16. **Live parameters from the laptop.** The host channel's params requests
+27. **Live parameters from the laptop.** The host channel's params requests
     answer "not yet", so a board parameter cannot be tuned over the network.
-17. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
+28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
+29. **Three planners for one job.** The remote, the idle moves and the laptop's
+    play each hold their own skills planner, and the idle layer makes its
+    paw, pee and stretch moves by its own code. To close: one planner that
+    every asker shares, with a rule for whose move it holds while another
+    is landing.
+30. **The predictor refuses moves that hold.** Of the original's tricks the
+    kernel's predictor says 11 tip; the dynamics in `mind/` say 5 do. It
+    errs only on the safe side, but it is a second verdict on the same
+    model. To close: find what the predictor lacks and give it that.
+31. **The mind's loop got slower.** One pass of the mind's loop on the
+    laptop took 46 to 49 microseconds before the rear-up stand and 77 to 84
+    after, and the cause is not found. It is far inside the 1 ms budget.
+32. **Lying draws more than standing.** In REST with the servos on, the pack
+    falls faster than when he stands. Light sleep wakes the processor about
+    8400 times a second. Neither is explained.

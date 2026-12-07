@@ -14,11 +14,11 @@ Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P
 
 ## The goal
 
-One clean system: one path for every request, one body model, nothing silent. Kilo learns his own body from data. After every floor run, check each move in the recording against what the model predicted, and feed what it shows back into the model. Finish this before adding features.
+One clean system: one path for every request, one body model, nothing silent. Kilo learns his own body from data. After every floor run, check each move in the recording against what the model predicted, and feed what it shows back into the model. Finish this before adding features. `docs/known-gaps-worklist.md` lists every known way the model and the system are wrong or unmeasured. Driving that list to empty is the standing work of every session, on the laptop or the server.
 
 ## Rules for the system
 
-- Every move is planned on the model in `protocol/spec.toml`, checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or record the gap in the open-gaps list.
+- Every move is planned on the model in `protocol/spec.toml`, checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or add the gap to `docs/known-gaps-worklist.md`.
 - A remote key always does what it says, in every mode. If it cannot, Kilo gives the refused signal and the log says why. A new mode must be checked against every key.
 - Keys, the laptop, his behaviour and the distance guard all ask for moves through the same request path. Do not build a second one.
 - Eye signals are for the person standing next to him, and only for things that person can act on then. Diagnostics go to the log. Do not add signals or sounds without asking. No speaker is wired.

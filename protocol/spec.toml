@@ -1111,7 +1111,8 @@ not_held = -32768
 #                 a pack voltage at rest that follows its predicted peak servo load
 #                 (the model's worst_load, logged at every start): move_light_mv up to
 #                 move_light_kgcm, then a straight line through move_heavy_kgcm at
-#                 move_heavy_mv, on beyond it (kernel power/battery.h move_min_mv).
+#                 move_heavy_mv, and no higher beyond it (kernel power/battery.h move_min_mv).
+#                 Neither point is measured: docs/known-gaps-worklist.md, "A move's battery".
 #                 The light end: the posture moves
 #                 (be_standing, be_resting: 0.44 kg cm) play whenever the mind is not
 #                 empty, the curve's 0 % (6600 mV at rest); boot 24 lay down at 6957 mV

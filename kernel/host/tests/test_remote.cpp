@@ -805,7 +805,7 @@ void test_rear_up_key() {
   }
   {  // a flat pack, USB power: refused, nothing moves. The battery is judged once the move is made, by the
      // servo load the model predicts for it (power/battery.h move_min_mv): the rear-up's (1.25 kg cm, the
-     // quick rise onto the stand) needs about 7740 mV, never less than 7400, a paw wave's (hi) far less: it
+     // quick rise onto the stand) needs 7400 mV, the most any move needs, a paw wave's (hi) far less: it
      // plays where the rear-up is refused (boot 24 refused both)
     Rig r;
     r.body.batt_mv = 7300;
@@ -813,10 +813,11 @@ void test_rear_up_key() {
     const char* got = r.key_done("A1");
     CHECKF(std::strncmp(got, "rear_up refused: battery 7300 mV (needs 7", 41) == 0 && std::strstr(got, " kg cm)"),
            "%s", got);
-    CHECKF(power::move_min_mv((double)r.remote.rear().load_peak()) >= 7400, "the rear-up's %.2f kg cm",
+    CHECKF(power::move_min_mv((double)r.remote.rear().load_peak()) == 7400, "the rear-up's %.2f kg cm",
            (double)r.remote.rear().load_peak());
     CHECK(r.remote.battery_refusals() == 1 && r.remote.failures() == 1);
     CHECK(power::move_min_mv(1.01) == 7400 && power::move_min_mv(0.44) == 6600 && power::move_min_mv(0.2) == 6600);
+    CHECK(power::move_min_mv(1.25) == 7400 && power::move_min_mv(3.0) == 7400);
     CHECK(power::move_min_mv(0.61) > 6820 && power::move_min_mv(0.61) < 6860);
     got = r.key_done("A3");
     CHECKF(std::strncmp(got, "trick hi started", 16) == 0, "%s", got);

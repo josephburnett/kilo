@@ -365,7 +365,7 @@ void test_trick_runs() {
   std::snprintf(id3, sizeof id3, "trick id=%u", (unsigned)rec.runs_total());
   const Rec* e3 = mark(rs, "end", (size_t)(mark(rs, id3) - rs.data()));
   CHECKF(e3 != nullptr && e3->payload.find("end reason=REFUSED") == 0 &&
-             e3->payload.find("why=battery 7000 mV at rest (needs 77") != std::string::npos,
+             e3->payload.find("why=battery 7000 mV at rest (needs 7400") != std::string::npos,
          "%s", e3 != nullptr ? e3->payload.c_str() : "-");
   std::string tm = r.metric(3), rf = r.metric(4);
   CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
