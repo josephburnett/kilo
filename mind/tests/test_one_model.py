@@ -3,11 +3,10 @@ Kilo's body is in protocol/spec.toml and reaches code through the generated
 bindings and kilo.planner.model.BodyModel.
 
 - no body number is typed again in code;
+- every part of the mind that plans on a body reads this one, with no numbers
+  of its own that disagree with it;
 - the body's fixed-point IK (body/src/core/ik.cpp) and BodyModel.ik are the
-  same leg;
-- the VIEWS (numbers a part of the mind fitted for itself that disagree with
-  the model) are exactly the ones listed here, with how far each is from the
-  model: adding, changing or removing one is an edit of this file too.
+  same leg.
 """
 
 from __future__ import annotations
@@ -50,7 +49,8 @@ TYPED_AGAIN = {
     "mind/kilo/tricks/sagittal.py": [r"tail_\w+: float = -?\d", r"(rear_x|belly_z|haunch_z|back_z|pi_rear_x|pi_top_z|nose_x"
                                      r"|nose_z): float = -?\d"],
     "mind/kilo/tricks/stance.py": [r"KILO_CZP = \(", r"half_width: float = \d", r"imu_pitch: float = -?\d"],
-    "kernel/mind/engine/gait.h": [r"kFit\w+ = \(real\)\d", r"kFit\w+ = \d"],
+    "kernel/mind/engine/gait.h": [r"kFit\w+", r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d"],
+    "kernel/mind/engine/gait.cpp": [r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d", r"Pendulum\{\(?\w*\)?\d"],
     "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d"],
 }
 
@@ -86,12 +86,17 @@ def test_the_consumers_read_the_model():
     assert (D.NOMINAL.imu_pitch, D.NOMINAL.imu_roll, D.NOMINAL.tail_droop_deg) == (
         -M.imu_pitch_deg, M.imu_roll_deg, M.tail.droop_deg)
     assert T.Geometry3().imu_pitch == -M.imu_pitch_deg
-    assert D.AS_RECORDED.com_dy == PM.view_numbers("tricks_rigid")["com_dy_mm"]
-    assert D.AS_RECORDED.g.com_dx == PM.view_numbers("tricks_rigid")["com_dx_mm"]
-    # the trot's pendulum is the "trot" view: the engine reads it from the generated header
-    gait_h = code("kernel/mind/engine/gait.h")
-    for name in ("COM_X_MM", "EXTRA_MS", "COM_H_MM"):
-        assert f"KILO_MODEL_VIEW_TROT_{name}" in gait_h
+    # Kilo as recorded is the model with the EEPROM's servo zeros, nothing else of its own
+    assert D.AS_RECORDED == T.Geometry3.of(M, czp=T.KILO_CZP) and D.AS_RECORDED.czp == T.KILO_CZP
+    assert D.AS_RECORDED.with_(czp=D.DESIGN_CZP) == D.DESIGN
+    # the trot's pendulum: the model's centre of mass at the trot's height and its trot_rock_extra_ms
+    gait_cpp = code("kernel/mind/engine/gait.cpp")
+    assert "m.com(xs, zs)" in gait_cpp and "m.trot_rock_extra_ms" in gait_cpp and "m.foot_r_mm" in gait_cpp
+    assert "KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS" in code("kernel/mind/planner/model.h")
+    assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
+    # no part of the mind keeps numbers of its own beside the model
+    assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
+    assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
     # the measurement's home height is the model's STANCE
     assert M.stance_z_mm() == measure_script.HOME_Z
 
@@ -100,38 +105,6 @@ def test_kilo_czp_is_the_body_tests_table():
     src = (REPO / "body" / "test" / "test_kilo_eeprom.cpp").read_text()
     m = re.search(r"CZP\[16\] = \{([\d, ]+)\}", src)
     assert m and tuple(int(x) for x in m.group(1).split(",")) == tuple(P.MODEL_SERVO_CZP)
-
-
-def test_a_view_replaces_the_models_numbers():
-    v = M.view("tricks_rigid")
-    assert (v.com_dx_mm, v.com_dy_mm) == (0.0, -2.0) and v.sag_deg_per_kg_cm == M.sag_deg_per_kg_cm
-    assert v.com([0.0] * 4, [76.0] * 4)[0] == pytest.approx(M.com([0.0] * 4, [76.0] * 4)[0] - M.com_dx_mm)
-    assert T.Geometry3.of(v).com_dy == -2.0 and S.Geometry.of(v).com_dx == 0.0
-    assert M.view("trot") == M  # its numbers are the pendulum's own: nothing of BodyModel changes
-
-
-# ---- (c) the views, and how far each is from the model --------------------------------------------
-# view -> {key: (the view's number, the model's or None where it has no counterpart)}. Removing a
-# view from protocol/spec.toml (its user then reads the model) or changing the model fails here
-# until this table says the same: one visible edit.
-VIEWS = {
-    "trot": {"com_x_mm": (3.5, 4.43), "com_h_mm": (79.0, 82.64), "extra_ms": (120.0, None),
-                 "clamp_deg": (2.3, None)},
-    "tricks_rigid": {"com_dx_mm": (0.0, -3.0), "com_dy_mm": (-2.0, 0.0), "imu_pitch_deg": (1.9, 2.3)},
-}
-
-
-def test_the_views_are_the_listed_ones():
-    assert set(PM.VIEWS) == set(VIEWS) == set(P.MODEL_VIEWS)
-    for name, want in VIEWS.items():
-        got = {k: (v, b) for k, v, b in M.disagreements(name)}
-        assert set(got) == set(want), name
-        for k, (v, b) in want.items():
-            assert got[k][0] == v, (name, k)
-            if b is None:
-                assert got[k][1] is None, (name, k)
-            else:
-                assert got[k][1] == pytest.approx(b, abs=0.01), (name, k)
 
 
 def test_every_model_number_says_where_it_comes_from():
@@ -186,15 +159,14 @@ def test_the_bodys_reach_cap_is_the_models_within_a_quarter_mm():
 FIT = Path(__file__).parent / "fixtures" / "self_measure_2026_11_21.fit.json"  # the first run on Kilo (format 1)
 
 
-def test_model_show_says_where_every_number_comes_from_and_what_disagrees():
+def test_model_show_says_where_every_number_comes_from():
     from kilo import cli_model
 
     text = cli_model.show(cli_model.load_fit(FIT))
-    for word in ("LEG_LB_MM", "stand_com_x_mm", "the owner's ruler, 2026-11-16", "NUMBERS THAT DISAGREE",
-                 "trot", "tricks_rigid", "com_x_mm             3.5  against the model's 4.43",
-                 "the measurement says 4.35 +- 0.31"):
+    for word in ("LEG_LB_MM", "stand_com_x_mm", "the owner's ruler, 2026-11-16", "trot_rock_extra_ms",
+                 "THE MEASUREMENT AGAINST THE MODEL"):
         assert word in text, word
-    assert "42.07" not in text  # the first run's height ran into the fit's limit: it says nothing
+    assert "DISAGREE" not in text
 
 
 def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
@@ -232,7 +204,6 @@ def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     assert new["model"]["servo_lag_ms"] == 61 and new["model"]["servo_tau_ms"] == old["model"]["servo_tau_ms"]
     assert new["model"]["about"]["correction.com_dx_mm"][2] == "self-measurement test, applied today"
     assert new["model"]["about"]["correction.com_dz_mm"] == old["model"]["about"]["correction.com_dz_mm"]
-    assert new["model"]["views"] == old["model"]["views"]  # a view is deleted by hand, never by a fit
 
 
 def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
@@ -279,7 +250,7 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert rc == 0, text
     assert [p.read_bytes() for p in watched] == before
     assert "centre of mass, standing: 4.4 -> 1.3 mm ahead" in text
-    assert "crawl" in text and "trot: still off: com_x_mm 3.5 vs 1.33" in text
+    assert "crawl" in text
     assert "Dry run: nothing was changed" in text and "FAILED" not in text
     # the intent layer is made from the model too (kernel/host/test.sh checks gen_intent.py and its vectors)
     assert "gen_intent.py" in text and "the intent golden vectors" in text

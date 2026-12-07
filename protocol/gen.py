@@ -391,7 +391,7 @@ def validate_shared(spec: dict) -> None:
         raise SpecError("battery: move_light_mv above BATT_LOW_MV's default and below move_heavy_mv (u16), "
                         "0 < move_light_kgcm < move_heavy_kgcm")
     md = spec["model"]
-    if set(md) != MODEL_KEYS | set(MODEL_TABLES) | {"views", "about"}:
+    if set(md) != MODEL_KEYS | set(MODEL_TABLES) | {"about"}:
         raise SpecError("model: unexpected or missing keys")
     for t, keys in MODEL_TABLES.items():
         if set(md[t]) != set(keys):
@@ -404,22 +404,15 @@ def validate_shared(spec: dict) -> None:
                 raise SpecError(f"model.{t}.{k}: " + (f"{n} numbers" if n else "a number"))
     if any(not isinstance(x, int) or not 0 <= x <= 180 for x in md["servo"]["czp"]):
         raise SpecError("model.servo.czp: servo degrees 0..180, integers")
-    for name, view in md["views"].items():
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or not isinstance(view, dict) or not view:
-            raise SpecError(f"model.views.{name}: a table of numbers")
-        for k, v in view.items():
-            if not isinstance(v, (int, float)) or isinstance(v, bool):
-                raise SpecError(f"model.views.{name}.{k}: a number")
-    known = set(MODEL_KEYS) | {f"{t}.{k}" for t, keys in MODEL_TABLES.items() for k in keys} \
-        | {f"views.{n}" for n in md["views"]}
+    known = set(MODEL_KEYS) | {f"{t}.{k}" for t, keys in MODEL_TABLES.items() for k in keys}
     if set(md["about"]) != known:
-        raise SpecError("model.about: one entry per model number and per view; off: "
+        raise SpecError("model.about: one entry per model number; off: "
                         + ", ".join(sorted(set(md["about"]) ^ known)))
     for k, v in md["about"].items():
         if not isinstance(v, list) or len(v) != 3 or not all(isinstance(x, str) for x in v):
             raise SpecError(f"model.about.{k}: [what, unit, where it comes from]")
     for k, v in md.items():
-        if k in MODEL_TABLES or k in ("views", "about"):
+        if k in MODEL_TABLES or k == "about":
             continue
         if k.endswith("_mass"):
             if len(v) != 4 or not v[0] > 0:
@@ -442,8 +435,8 @@ def a16(deg: float) -> int:
 
 MODEL_KEYS = {"foot_r_mm", "reach_frac", "knee_max_deg", "stand_com_x_mm", "body_mass", "battery_mass", "pi_mass",
               "upper_leg_g", "upper_leg_at", "lower_leg_g", "lower_leg_at", "servo_lag_ms", "servo_tau_ms"}
-# [model.<table>]: key -> 0 for a number, n for a list of n numbers. [model.views.<name>] are free tables of
-# numbers; [model.about] has [what, unit, source] for every number and view (Python only).
+# [model.<table>]: key -> 0 for a number, n for a list of n numbers. [model.about] has [what, unit, source]
+# for every number (Python only).
 MODEL_TABLES = {
     "correction": {"com_dx_mm": 0, "com_dy_mm": 0, "com_dz_mm": 0, "sag_deg_per_kg_cm": 0, "leg_dz_mm": 4,
                    "imu_pitch_deg": 0, "imu_roll_deg": 0, "servo_lag_d_ms": 16, "servo_tau_d_ms": 16,
@@ -462,18 +455,17 @@ MODEL_TABLES = {
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "steer_turn_frac": 0,
                "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
-               "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0},
+               "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
+               "trot_rock_extra_ms": 0},
 }
 
 
 def model_flat(md: dict) -> list[tuple[str, object]]:
     """[model]'s numbers as (NAME, value) in the spec's order: the top-level keys, then TABLE_KEY for
-    each table of MODEL_TABLES, then VIEW_<NAME>_KEY for each view."""
+    each table of MODEL_TABLES."""
     out = [(k.upper(), v) for k, v in md.items() if k in MODEL_KEYS]
     for t in MODEL_TABLES:
         out += [(f"{t}_{k}".upper(), v) for k, v in md[t].items()]
-    for name, view in md["views"].items():
-        out += [(f"view_{name}_{k}".upper(), v) for k, v in view.items()]
     return out
 
 
@@ -863,8 +855,7 @@ def gen_c_shared(spec: dict, w) -> None:
     for i, (k, v) in enumerate(model_flat(md)):
         if i == top:
             w("/* One model: the corrections a self-measurement finds (CORRECTION_*), Kilo's servo zeros, tail,")
-            w("   outline, inertia box and sensor, and the VIEW_<name>_* numbers a part of the mind fitted for")
-            w("   itself that disagree with the model (spec [model.views]). Used by the mind only. */")
+            w("   outline, head, inertia box, sensor and travel. Used by the mind only. */")
         if isinstance(v, list):
             w(f"#define KILO_MODEL_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
         else:
@@ -1525,14 +1516,9 @@ def gen_py_shared(spec: dict, w) -> None:
     md = spec["model"]
     for i, (k, v) in enumerate(model_flat(md)):
         if i == len(MODEL_KEYS):
-            w("# One model: the corrections a self-measurement finds, Kilo's servo zeros, tail, outline, inertia box")
-            w("# and sensor; MODEL_VIEW_<NAME>_*: numbers a part of the mind fitted for itself that disagree with the")
-            w("# model (spec [model.views]), also as MODEL_VIEWS; MODEL_ABOUT: key -> (what, unit, source).")
+            w("# One model: the corrections a self-measurement finds, Kilo's servo zeros, tail, outline, head,")
+            w("# inertia box, sensor and travel; MODEL_ABOUT: key -> (what, unit, source).")
         w(f"MODEL_{k} = {tuple(v)!r}" if isinstance(v, list) else f"MODEL_{k} = {v!r}")
-    w("MODEL_VIEWS: dict[str, dict[str, float]] = {")
-    for name, view in md["views"].items():
-        w(f"    {name!r}: {{" + ", ".join(f"{k!r}: {v!r}" for k, v in view.items()) + "},")
-    w("}")
     w("MODEL_ABOUT: dict[str, tuple[str, str, str]] = {")
     for k, v in md["about"].items():
         w(f"    {k!r}: {tuple(v)!r},")

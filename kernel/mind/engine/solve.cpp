@@ -275,14 +275,14 @@ bool Solver::home() const {
   return true;
 }
 
-// Where this side's pair lands at the target stride: the fitted pendulum's balanced point, no
+// Where this side's pair lands at the target stride: the trot pendulum's balanced point, no
 // further out than half the stride + 6 mm, forward never behind the shoulder, backward never ahead.
 real Solver::land_for(int side) const {
   real s = s_tgt_[side];
   if (homing() || m_fabs(s) < (real)1e-6) return s / (real)2.0;
   int w = trot_swing_for(timing().speed_mm_s);
   real v = s / (((real)w + kTrotStancePlus) * kTickS);
-  real x = fit_land_x(w, v);
+  real x = pendulum_land_x(trot_pendulum(model_, *gait_), w, v);
   return s > 0 ? m_min(s / (real)2.0 + (real)6.0, m_max((real)0.0, x)) : m_max(s / (real)2.0 - (real)6.0, m_min((real)0.0, x));
 }
 

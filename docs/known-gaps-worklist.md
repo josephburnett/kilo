@@ -122,14 +122,24 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
     - To close: the owner measures them with a ruler and a scale; watching
       which way the head turns for a positive pan settles `pan_sign`.
 
-12. **Views.**
-    - Gap: `[model.views.trot]` (centre of mass 3.5 mm ahead of the
-      shoulders' middle and 79 mm high; the model says 7.4 and 82.6) and
-      `[model.views.tricks_rigid]` hold numbers that disagree with the
-      model.
-    - Why it matters: two parts of the software plan on a different body.
-    - To close: delete a view's table, which makes its user read the model,
-      once the trots and the tests that use it pass on the model.
+12. **Centre of mass to the side.**
+    - Gap: `[model.correction] com_dy_mm` is 0 and has not been measured.
+      The two falls of the first rear-up design
+      (`mind/tests/fixtures/rear_up_2026_11_17.json`, played with the
+      servo zeros of the EEPROM dump) say it is to his right. Played on the
+      model, he sinks onto the wrong three feet: the model lifts the right
+      hind foot where Kilo lifted the left, and rolls him up to 19 degrees
+      where he stayed level. With the centre of mass between 4 and 6 mm to
+      his right (the dynamics; between 2 and 4 mm in the rigid model) the
+      model lifts the left one and follows both falls to the end of the
+      step within about 2 degrees. This is a yes-or-no observation: it
+      bounds the offset, it does not measure it, and a leg that gives more
+      on one side could do the same.
+    - Why it matters: every three-legged move and every tip to the side.
+      The pull to the left (14) and the lean on three legs (16) may share
+      this cause.
+    - To close: a held three-legged pose per leg in the self-measurement
+      (as for 16), then `kilo model fit`; the falls are the check.
 
 13. **Height of the centre of mass.**
     - Gap: `[model.correction] com_dz_mm` is 3.4, fitted to the get-ups from
@@ -220,35 +230,44 @@ are not fed back yet.
     reproduce two recorded failures over his left side. Each attempt is
     recorded with its side, the pack voltage and the outcome.
 
+24. **The trot's rock.** `[model.travel] trot_rock_extra_ms` is fitted to
+    trots with an 8-tick swing landing half a stride ahead. At speed the
+    trot swings longer and lands where that pendulum says the diagonal ends
+    upright, and no recording of such a trot has been checked against it.
+    Each trot recording holds the tip every diagonal ends with. To close:
+    fold the tips of the recorded trots by speed, add them to
+    `mind/tests/fixtures/trot_rock_2026_11.json` and refit
+    `trot_rock_extra_ms`.
+
 
 ## The system
 
-24. **Push-up and boxing.** The model predicts that the original's push-up
+25. **Push-up and boxing.** The model predicts that the original's push-up
     rolls him onto his side and its boxing tips him back, so no key plays
     them; they play only from the laptop. To close: redesign each on the
     model, or drop it.
-25. **A bad kernel has no fallback.** The card keeps no previous kernel. A
+26. **A bad kernel has no fallback.** The card keeps no previous kernel. A
     kernel that boots but does not work can only be replaced in a card
     reader. To close: a design for a fallback, or accept and remove this
     item.
-26. **`kilo flash --rollback`** (flash the last good board image kept on
+27. **`kilo flash --rollback`** (flash the last good board image kept on
     the card) is offered by the command and not built.
-27. **Live parameters from the laptop.** The host channel's params requests
+28. **Live parameters from the laptop.** The host channel's params requests
     answer "not yet", so a board parameter cannot be tuned over the network.
-28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
+29. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
-29. **Three planners for one job.** The remote, the idle moves and the laptop's
+30. **Three planners for one job.** The remote, the idle moves and the laptop's
     play each hold their own skills planner, and the idle layer makes its
     paw, pee and stretch moves by its own code. To close: one planner that
     every asker shares, with a rule for whose move it holds while another
     is landing.
-30. **The predictor refuses moves that hold.** Of the original's tricks the
+31. **The predictor refuses moves that hold.** Of the original's tricks the
     kernel's predictor says 11 tip; the dynamics in `mind/` say 5 do. It
     errs only on the safe side, but it is a second verdict on the same
     model. To close: find what the predictor lacks and give it that.
-31. **The mind's loop got slower.** One pass of the mind's loop on the
+32. **The mind's loop got slower.** One pass of the mind's loop on the
     laptop took 46 to 49 microseconds before the rear-up stand and 77 to 84
     after, and the cause is not found. It is far inside the 1 ms budget.
-32. **Lying draws more than standing.** In REST with the servos on, the pack
+33. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.

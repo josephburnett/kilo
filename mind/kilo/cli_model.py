@@ -1,9 +1,8 @@
 """``kilo model``: Kilo's one body model.
 
     kilo model show [--fit FILE.fit.json]   every number of the model in plain words: what it is, its
-                                            unit, where it came from; then the numbers that disagree
-                                            (what a part of the mind fitted for itself, against the
-                                            model; with --fit, against a self-measurement too)
+                                            unit, where it came from; with --fit, what a
+                                            self-measurement would change
     kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--tricks]
                                             how well the model predicts the recordings (~/kilo-logs): the
                                             FEET Kilo was sent, replayed in the model, against what his
@@ -74,10 +73,6 @@ from kilo import EXIT_ERR, EXIT_OK
 REPO = Path(__file__).resolve().parents[2]
 SPEC = Path("protocol") / "spec.toml"
 LEG_NAMES = ("left front", "right front", "right back", "left back")
-# view key -> the fit parameter that measures the same thing
-VIEW_FIT = {"com_x_mm": "com_x", "com_dx_mm": "com_x", "com_dy_mm": "com_y", "com_dz_mm": "com_z",
-            "com_h_mm": "com_z", "sag_deg_per_kg_cm": "sag", "imu_pitch_deg": "imu_pitch",
-            "imu_roll_deg": "imu_roll"}
 # What is plausible for Kilo, by what is written: outside it a fitted number is left out (a fit that ran into
 # its own limit, or a run that went wrong).
 PLAUSIBLE = {"com": (-20.0, 20.0), "sag": (0.0, 10.0), "twist": (-4.0, 4.0), "imu": (-10.0, 10.0),
@@ -92,7 +87,7 @@ def add_parser(sub: Any) -> None:
                                      "to it",
                        description=__doc__.split("\n\n")[0])
     ms = s.add_subparsers(dest="model_cmd", required=True, metavar="ACTION")
-    sh = ms.add_parser("show", help="every number of the model, where it came from, and the numbers that disagree")
+    sh = ms.add_parser("show", help="every number of the model and where it came from")
     sh.add_argument("--fit", metavar="FILE", help="a self-measurement's numbers (kilo measure fit: FILE.fit.json) "
                                                   "to compare with")
     ap = ms.add_parser("apply", help="write a self-measurement's numbers into protocol/spec.toml, regenerate, and "
@@ -154,7 +149,7 @@ SECTIONS = (("", "Masses, reach and servo timing"), ("correction", "Corrections 
             ("servo", "Servo zeros (calibration)"), ("tail", "The tail"), ("outline", "The frame's outline"),
             ("inertia", "Inertia"), ("sensor", "The distance sensor"),
             ("travel", "How far the body goes for the feet's push (kilo log wall), how he turns (the heading "
-                        "hold)"))
+                        "hold), how the trot rocks"))
 LEG_PARAMS = (("LEG_L1_MM", "upper leg, shoulder to knee"), ("LEG_L2_MM", "lower leg, knee to the foot's centre"),
               ("LEG_LB_MM", "front feet to back feet (taken as the shoulders' spacing)"),
               ("LEG_W_MM", "left feet to right feet"))
@@ -168,7 +163,7 @@ def load_fit(path: str | Path) -> dict:
 
 
 def show(fit: dict | None = None) -> str:
-    from kilo.planner.model import VIEWS, BodyModel
+    from kilo.planner.model import BodyModel
     from kilo.protocol import kilo_protocol as P
 
     m = BodyModel()
@@ -193,49 +188,12 @@ def show(fit: dict | None = None) -> str:
     L += ["", "Worked out from the above, standing ready to walk",
           f"  weight {m.total_g:.0f} g; centre of mass {cx:.1f} mm ahead of the middle of the shoulders, "
           f"{cy:+.1f} mm to the left, {ch:.1f} mm above the floor"]
-    L += ["", "NUMBERS THAT DISAGREE",
-          "  Parts of the mind that fitted a number for themselves and still use it instead of the model's.",
-          "  Each stays until a self-measurement settles it; then its table is deleted from the spec."]
-    fp = (fit or {}).get("parameters", {})
-    for name in VIEWS:
-        what, _, src = P.MODEL_ABOUT[f"views.{name}"]
-        L += ["", f"  {name}: {what}  [{src}]"]
-        for k, v, base in m.disagreements(name):
-            if base is None:
-                L.append(f"    {k:<20} {v:g}  (its own: the model has no such number)")
-                continue
-            line = f"    {k:<20} {v:g}  against the model's {base:.2f}  (off by {v - base:+.2f})"
-            f = _fit_as(k, fp, m)
-            if f is not None:
-                line += f"; the measurement says {f[0]:.2f} +- {f[1]:.2f}"
-            L.append(line)
     if fit is not None:
         L += ["", "THE MEASUREMENT AGAINST THE MODEL  (" + ", ".join(Path(p).name for p in fit.get("inputs", [])) + ")"]
         for ch_ in plan_changes(fit, (REPO / SPEC).read_text()):
             L.append("  " + ch_.line())
         L += ["  (kilo model apply FILE.fit.json --dry-run shows what applying it would change for Kilo)"]
     return "\n".join(L)
-
-
-def _fit_as(view_key: str, fp: dict, m: Any) -> tuple[float, float] | None:
-    """A fit's number in the terms of a view's key: (value, +-), or None."""
-    p = fp.get(VIEW_FIT.get(view_key, ""))
-    if not p or not _usable(p):
-        return None
-    v, sd = float(p["value"]), float(p.get("sd", 0.0))
-    lo, hi = PLAUSIBLE["com"]
-    if VIEW_FIT[view_key].startswith("com_") and not lo <= v - float(p.get("model", v)) <= hi:
-        return None  # a fit that ran into its limit says nothing
-    if view_key in ("com_dx_mm", "com_dy_mm", "com_dz_mm"):  # a correction: fitted minus the model's then, plus ours
-        cur = {"com_dx_mm": m.com_dx_mm, "com_dy_mm": m.com_dy_mm, "com_dz_mm": m.com_dz_mm}[view_key]
-        return cur + v - float(p["model"]), sd
-    if view_key == "com_h_mm":  # above the floor: the fit's com_z is above the shoulder axles
-        return m.stance_height(205) + m.foot_r_mm + v, sd
-    return v, sd
-
-
-def _usable(p: dict) -> bool:
-    return bool(p.get("fitted", True)) and not p.get("at_limit", False)
 
 
 # ---- what a fit changes ----------------------------------------------------------------------------
@@ -451,12 +409,12 @@ def metrics() -> dict:
     and the largest lean it plans. Run by ``apply`` in the tree before and after (a subprocess: the
     model is read at import, and the engine's walks are this tree's kernel code, kilo.engine)."""
     from kilo import engine
-    from kilo.planner.model import VIEWS, BodyModel
+    from kilo.planner.model import BodyModel
 
     m = BodyModel()
     cx, cy, ch = m.stance_com()
     out: dict = {"stance_com": [round(cx, 2), round(cy, 2), round(ch, 2)], "total_g": round(m.total_g, 1),
-                 "walks": {}, "views": {}}
+                 "walks": {}}
     for name in GAITS:
         rows, _, _ = engine.plan(name, None, ticks=600)
         worst, pitch, roll = None, 0.0, 0.0
@@ -467,8 +425,6 @@ def metrics() -> dict:
         out["walks"][name] = {"static": name in STATIC,
                               "min_margin_mm": None if worst is None else round(worst, 2),
                               "max_pitch_deg": round(pitch, 2), "max_roll_deg": round(roll, 2)}
-    for name in VIEWS:
-        out["views"][name] = [[k, v, b] for k, v, b in m.disagreements(name)]
     return out
 
 
@@ -569,7 +525,7 @@ def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=pr
         if tmp is not None:
             shutil.rmtree(tmp, ignore_errors=True)
     say("")
-    say(report(before, after, changes))
+    say(report(before, after))
     for f in failed:
         say(f"FAILED: {f}")
     if dry_run:
@@ -590,7 +546,7 @@ def _changed_files(tree: Path) -> list[str]:
         return []
 
 
-def report(before: dict, after: dict, changes: list[Change]) -> str:
+def report(before: dict, after: dict) -> str:
     L = ["What changes for Kilo:"]
     b, a = before["stance_com"], after["stance_com"]
     L.append(f"  centre of mass, standing: {b[0]:.1f} -> {a[0]:.1f} mm ahead of the shoulders' middle, "
@@ -606,23 +562,6 @@ def report(before: dict, after: dict, changes: list[Change]) -> str:
         L.append(f"    {name:<9} margin {f(w0.get('min_margin_mm'))} -> {f(w['min_margin_mm'])} mm; "
                  f"pitch {f(w0.get('max_pitch_deg'))} -> {f(w['max_pitch_deg'])} deg, "
                  f"roll {f(w0.get('max_roll_deg'))} -> {f(w['max_roll_deg'])} deg" + kind)
-    sd = {c.fit: c.sd for c in changes if not c.why_not}
-    L.append("  numbers that disagree (the views), against the model now:")
-    for name, rows in after["views"].items():
-        close, far = [], []
-        for k, v, base in rows:
-            if base is None:
-                continue
-            s = sd.get(VIEW_FIT.get(k, ""))
-            (close if s is not None and abs(v - base) <= max(2 * s, 1e-9) else far).append(
-                f"{k} {v:g} vs {base:.2f}")
-        if far:
-            L.append(f"    {name}: still off: " + "; ".join(far))
-        if close:
-            L.append(f"    {name}: now within the measurement's error (2 +-): " + "; ".join(close)
-                     + ("  -> this view can be deleted" if not far else ""))
-        if not far and not close:
-            L.append(f"    {name}: nothing to compare (its numbers are its own)")
     return "\n".join(L)
 
 

@@ -1448,6 +1448,20 @@ ultrasonic_floor_tilt_deg = 12
 # right turns above (one left turn: to be measured again). The crawl: one
 # straight walk learned -0.226 at 26.9 mm/s (+1.3, boot 20): 0 until two
 # agree; never turned in place.
+#
+# trot_rock_extra_ms: on a diagonal pair the trot falls sideways about the line
+# between its two feet, an inverted pendulum (kernel/mind/engine/gait.h
+# Pendulum) whose mass is the model's centre of mass at the trot's height. Each
+# diagonal rocks him as if it lasted this much longer than the plan's two-foot
+# ticks: the rotation runs on through the touchdown. The trot lands each pair
+# where this pendulum ends the diagonal upright. FITTED to the tip each
+# diagonal ends with in the recorded trots with an 8-tick swing landing half a
+# stride ahead (mind/tests/fixtures/trot_rock_2026_11.json, mind/tests/test_model_score.py):
+# 0.39 deg rms over eight speeds, 0.57 with each speed left out of the fit in
+# turn. It is not the servos' dead time and response (50 + 70 ms): with 120 the
+# pendulum misses by 1.1 deg rms. The fit trades it against where the centre
+# of mass is: 1 mm further forward fits about 40 ms less. Trots with longer
+# swings, landing where the pendulum says, have not been checked against it.
 [model.travel]
 walk_ground_frac = 0.73
 trot_ground_frac = 1.0
@@ -1462,36 +1476,7 @@ crawl_yaw_dps = 0.0
 walk_turn_yaw_dps = 3.2
 trot_turn_yaw_dps = 7.9
 crawl_turn_yaw_dps = 0.0
-
-# VIEWS: numbers a part of Kilo's software fitted for itself that DISAGREE with
-# the model above, kept as they are until a self-measurement settles them
-# (`kilo model show` lists each against the model; mind/tests/test_one_model.py
-# fails if a view is added or changed without this file). Removing a view makes
-# its user read the model.
-#
-# The trot's rock (kilo.planner.plan TrotFit, kernel/mind/planner/trot.h):
-# an inverted pendulum about the diagonal, fitted to the floor recordings of
-# 2026-11-15..17 (mind/tests/stridesim.py).
-#   com_x_mm   the centre of mass ahead of the shoulders' middle (the model: 7.4 at STANCE)
-#   com_h_mm   its height above the floor (the model: 82.6 at STANCE)
-#   extra_ms, clamp_deg   the pendulum's own: the diagonal rocks as if it lasted
-#              this much longer; the tip's clamp. No counterpart in the model.
-[model.views.trot]
-com_x_mm = 3.5
-com_h_mm = 79.0
-extra_ms = 120.0
-clamp_deg = 2.3
-
-# The rigid 3-D model's fit of the two falls, before the right
-# hind shoulder was re-seated (kilo.tricks.rear_up AS_RECORDED, with [model.servo] czp):
-# a record of that day. Its centre of mass is the hand measurement's (com_dx_mm 0:
-# the one model's 3 mm back puts its sink 5 deg higher than Kilo was; that rigid
-# model has no give, which the one model's correction partly stands for), and the
-# tilt sensor read 1.9 nose down standing on that floor (the boots' mean: 2.3).
-[model.views.tricks_rigid]
-com_dx_mm = 0.0
-com_dy_mm = -2.0
-imu_pitch_deg = 1.9
+trot_rock_extra_ms = 86.0
 
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
 # Python only (MODEL_ABOUT); keys are "name" for [model] and "table.name" below it.
@@ -1581,8 +1566,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left): half its left turn less its right", "deg/s", "boots 21 and 24 (+3.3, +3.0)"]
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
-"views.trot" = ["the trot's own fit of how he rocks on a diagonal", "", "floor recordings of 2026-11-15..17"]
-"views.tricks_rigid" = ["the rear-up's first, rigid fit, before the right hind shoulder was re-seated", "", "the two falls of 2026-11-17"]
+"travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 137 diagonals of 8-tick trots at eight speeds (mind/tests/fixtures/trot_rock_2026_11.json): 0.39 deg rms"]
 
 # ---------------------------------------------------------------------------
 # Laptop interface: the host channel.

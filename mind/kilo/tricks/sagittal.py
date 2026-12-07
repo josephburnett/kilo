@@ -110,7 +110,7 @@ class Geometry:
 
     @classmethod
     def of(cls, body: BodyModel, **kw) -> "Geometry":
-        """The side view of ``body`` (a BodyModel, or one of its views): its
+        """The side view of ``body`` (a BodyModel): its
         tail, outline and centre-of-mass correction."""
         t, o = body.tail, body.outline
         d = dict(body=body, com_dx=body.com_dx_mm, com_dz=body.com_dz_mm, tail_pivot_x=t.pivot_x_mm, tail_pivot_z=t.pivot_z_mm, tail_len=t.len_mm,

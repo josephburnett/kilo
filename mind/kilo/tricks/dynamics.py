@@ -110,11 +110,11 @@ SIT = dict(zip(JOINTS, POSTURES["sit"]))
 # (calibration offset +12, the range it may end in +7..+25): it reaches -80 like the left.
 assert M.JOINT_IDS["rb_shoulder"] == 10  # BodyModel.czp_reseated's joint
 DESIGN_CZP = BODY.czp_reseated
-# The rigid geometry the tricks are checked on as designed (the right hind shoulder re-seated), and Kilo
-# before the re-seat (the EEPROM dump: the right hind shoulder stops at -57) as the rigid
-# model fitted the falls ([model.views.tricks_rigid]).
+# The rigid geometry the tricks are checked on: the body model with the right hind shoulder re-seated
+# (as designed), and with the servo zeros of Kilo's EEPROM dump (as recorded: the right hind shoulder
+# stops at -57).
 DESIGN = T.Geometry3(czp=DESIGN_CZP)
-AS_RECORDED = T.Geometry3.of(BODY.view("tricks_rigid"), czp=T.KILO_CZP)
+AS_RECORDED = T.Geometry3.of(BODY, czp=T.KILO_CZP)
 
 
 # ---- parameters -----------------------------------------------------------------------------------
@@ -154,7 +154,7 @@ class Params:
 
     @classmethod
     def of(cls, body: BodyModel, **kw) -> "Params":
-        """The parameters as ``body`` (the body model or one of its views) has them: its
+        """The parameters as ``body`` (a BodyModel) has them: its
         centre-of-mass correction, the legs' give, the IMU's offsets (TELEMETRY's pitch is nose
         down +, this module's nose up +), the servo response, the tail and the underside; the
         servo zeros as re-seated."""

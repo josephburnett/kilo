@@ -77,10 +77,6 @@ if one does. When Kilo does something the model did not predict, the fix is
 to the model, or the gap is written in `docs/known-gaps-worklist.md`. A constant that
 makes one move work would hide the error from every other move.
 
-`[model.views]` holds two sets of numbers that disagree with the model and
-are kept visible there until a measurement settles them: the trot's foot
-placement fit, and a record of the body before a shoulder was re-seated.
-
 ## One path for every move
 
 Every move takes the same path, whoever asked for it.

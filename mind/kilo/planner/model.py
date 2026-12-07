@@ -4,10 +4,7 @@ Everything the mind knows about Kilo's body is a field of ``BodyModel``: the
 engine (kernel/mind/engine, through the generated header), the virtual body's physics (kilo.vbody.physics),
 the self-measurement (kilo.measure) and the tricks' models (kilo.tricks:
 sagittal, stance, dynamics, rear_up) read it and keep no body number of
-their own (mind/tests/test_one_model.py). Where a part of the mind fitted a
-number for itself that disagrees with the model, it is a named VIEW in the
-same place (spec [model.views]; ``BodyModel.view``, ``view_numbers``,
-``disagreements``), until a self-measurement settles it (``kilo model``).
+their own (mind/tests/test_one_model.py).
 The lengths are measured, the total mass and the centre of
 gravity too (with the Pi mounted; the split into parts is a
 fit, see below). The servo lag is an ESTIMATE until a servo step test with
@@ -45,7 +42,7 @@ previous attitude fills in).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from kilo.protocol import kilo_protocol as P
 
@@ -127,15 +124,6 @@ class Head:
     com_z_mm: float = float(P.MODEL_HEAD_COM_Z_MM)    # ...and above it
 
 
-# A view's keys that are BodyModel fields (the others are the view's own: view_numbers).
-_VIEW_FIELDS = ("com_dx_mm", "com_dy_mm", "com_dz_mm", "sag_deg_per_kg_cm", "imu_pitch_deg", "imu_roll_deg")
-VIEWS = tuple(P.MODEL_VIEWS)
-
-
-def view_numbers(name: str) -> dict[str, float]:
-    """The numbers of view ``name`` (spec [model.views.<name>]) as floats."""
-    return {k: float(v) for k, v in P.MODEL_VIEWS[name].items()}
-
 
 @dataclass(frozen=True)
 class BodyModel:
@@ -212,6 +200,9 @@ class BodyModel:
     turn_yaw_dps: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_TURN_YAW_DPS)),
                            ("trot", float(P.MODEL_TRAVEL_TROT_TURN_YAW_DPS)),
                            ("crawl", float(P.MODEL_TRAVEL_CRAWL_TURN_YAW_DPS)))
+    # the trot's rock (kernel/mind/engine/gait.h Pendulum): each diagonal rocks him as if it lasted this
+    # much longer than the plan's two-foot ticks
+    trot_rock_extra_ms: float = float(P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS)
 
     def ground_frac_of(self, gait: str) -> float | None:
         """[model.travel]: the share of the feet's push the body goes in this gait (None: not a gait)."""
@@ -256,25 +247,6 @@ class BodyModel:
     def czp_reseated(self) -> tuple:
         """The servo zeros with the right hind shoulder's as re-seated (legacy joint id 10)."""
         return tuple(self.reseated_rb_shoulder_czp if j == 10 else v for j, v in enumerate(self.czp))
-
-    # ---- views (spec [model.views]) ----------------------------------------------------
-    def view(self, name: str) -> "BodyModel":
-        """The model as view ``name`` sees it: this model with the view's
-        numbers in place of its own (the corrections and the tail's droop;
-        a view's other numbers are its user's own: ``view_numbers``)."""
-        v = view_numbers(name)
-        kw: dict = {k: v[k] for k in _VIEW_FIELDS if k in v}
-        if "tail_droop_deg" in v:
-            kw["tail"] = replace(self.tail, droop_deg=v["tail_droop_deg"])
-        return replace(self, **kw)
-
-    def disagreements(self, name: str) -> list[tuple[str, float, float | None]]:
-        """(key, the view's number, this model's or None where it has no
-        counterpart) for every number of view ``name``."""
-        cx, _, ch = self.stance_com()
-        mine = {"com_x_mm": cx, "com_h_mm": ch, "tail_droop_deg": self.tail.droop_deg}
-        mine.update({k: getattr(self, k) for k in _VIEW_FIELDS})
-        return [(k, v, mine.get(k)) for k, v in view_numbers(name).items()]
 
     def drop_accel(self, lever_mm: float, com_height_mm: float) -> float:
         """rad/s^2 a side (or an end) of the body can drop at under gravity
