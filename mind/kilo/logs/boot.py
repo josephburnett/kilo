@@ -16,7 +16,12 @@ What it prints, from the boot's flight recording (and the card log's session lin
    (the largest and the rms), how it ended and why, the board's JOINT_TRAVEL, POSE_UNDERRUN and
    `limited` ticks during it, its largest balance correction; and SET_POSTUREs outside them (the body's own
    posture moves, which the model does not predict);
-4. the table: move | times played | worst |measured - model| nose up / roll | verdict | note.
+4. the table: move | times played | worst |measured - model| nose up / roll | verdict | note;
+5. what the boot teaches the model (kilo.logs.learn, one table each): each play's predicted servo load
+   against the pack's voltage and whether it held or sagged; the least margin the model gave each play and
+   how it ended; the rested voltage against the time in each power state; the board's balance correction
+   and measured - reference per held pose. ``kilo log learn`` reads the same over every recording and fits
+   them when there are enough.
 
 Verdicts: "matches" (every reading within MATCH_DEG of the model), "off but inside band" (more, but never
 OFF BALANCE: watch.BAND_DEG for watch.WATCH_OVER readings in a row), "OFF BALANCE". How each play ended
@@ -31,7 +36,7 @@ import re
 from collections import Counter, OrderedDict
 from typing import Any
 
-from kilo.logs import flight, walkrec, watch
+from kilo.logs import flight, learn, walkrec, watch
 from kilo.logs.decode import joint_travel
 from kilo.protocol import kilo_protocol as P
 
@@ -124,10 +129,9 @@ def _expected_ms(s: flight.Stream, p: watch.Play) -> tuple[int | None, int | Non
     return None, None
 
 
-def trick_moves(s: flight.Stream) -> list[dict[str, Any]]:
+def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
     out = []
-    for p in watch.plays(s):
-        j = watch.judge(p)
+    for p, j in judged if judged is not None else [(p, watch.judge(p)) for p in watch.plays(s)]:
         hi = p.end_us if p.end_us is not None else p.t_us + 10_000_000
         row: dict[str, Any] = {"kind": "trick", "move": p.name, "t_s": round(s.uptime_s(p.t_us), 2),
                                "ended": p.reason, "off_balance": bool(j.get("off_balance")),
@@ -351,7 +355,8 @@ def worst(rows: list[dict[str, Any]]) -> tuple[float, float] | None:
 
 
 def check(s: flight.Stream) -> dict[str, Any]:
-    tr = trick_moves(s)
+    judged = [(p, watch.judge(p)) for p in watch.plays(s)]
+    tr = trick_moves(s, judged)
     wk = walk_moves(s)
     busy: list[tuple[int, int]] = []
     for p in watch.plays(s):
@@ -362,7 +367,8 @@ def check(s: flight.Stream) -> dict[str, Any]:
             busy.append((r.begin_us - 100_000, (r.end_us or r.begin_us) + 300_000))
     po = posture_moves(s, busy)
     moves = sorted(tr + wk + po, key=lambda r: r["t_s"])
-    return {"health": health(s), "keys": keys(s), "moves": moves, "table": table(moves)}
+    lessons = learn.report(learn.read_stream(s, judged=judged), fixtures=False)
+    return {"health": health(s), "keys": keys(s), "moves": moves, "table": table(moves), "learn": lessons}
 
 
 def table(moves: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -486,6 +492,9 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
     for t in c["table"]:
         w = "-" if t["worst_nose_up"] is None else f"{t['worst_nose_up']:.1f} / {t['worst_roll']:.1f}"
         L.append(f"| {t['move']} | {t['plays']} | {w} | {t['verdict']} | {t['ended']} | {t['note']} |")
+    if c.get("learn"):
+        L += ["", "what this boot teaches the model (kilo.logs.learn; `kilo log learn` over every recording fits it)",
+              learn.format_report(c["learn"])]
     return "\n".join(L)
 
 

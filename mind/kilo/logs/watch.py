@@ -170,12 +170,16 @@ Pred = tuple[float, float, float, Any]  # TELEMETRY pitch, roll, the band's wide
 
 
 def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """The predictor asked again for the keys' frames (in chunks of MAX_FRAMES): its frames, its verdict."""
+    """The predictor asked again for the keys' frames (in chunks of MAX_FRAMES): its frames, its verdict,
+    and the numbers the mind's watch MARK carries (``numbers``: the least margin, mm, and its frame; the most a
+    leg servo carries, kg cm, which (canonical id) and the seconds past hold_kgcm)."""
     from kilo import engine
 
     frames = _frames(p.keys)
     out: list[dict[str, Any]] = []
     verdict: dict[str, Any] = {"source": "the predictor, asked again (engine-judge)", "tips": False}
+    nums: dict[str, Any] = {"margin": None, "margin_frame": None, "load_kgcm": 0.0, "load_joint": None,
+                            "over_s": 0.0}
     first = True
     for lo in range(0, len(frames), MAX_FRAMES):
         chunk = frames[lo:lo + MAX_FRAMES]
@@ -183,8 +187,14 @@ def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, 
         r = engine.predict(frames=chunk, start=frm, mirror=False)
         if r.get("tips") and not verdict["tips"]:
             verdict.update(tips=True, why=r.get("why"), at_frame=lo + int(r.get("margin_frame", 0)))
+        if r.get("margin") is not None and (nums["margin"] is None or r["margin"] < nums["margin"]):
+            nums["margin"], nums["margin_frame"] = r["margin"], lo + int(r.get("margin_frame", 0))
+        if r.get("load_kgcm", 0.0) > nums["load_kgcm"]:
+            nums["load_kgcm"], nums["load_joint"] = r["load_kgcm"], r.get("load_joint")
+        nums["over_s"] += r.get("over_s", 0.0)
         first = False
         out += r["frames"]
+    verdict["numbers"] = nums
     return out, verdict
 
 

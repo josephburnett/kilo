@@ -15,6 +15,10 @@
                               distance sensor against a wall ahead (kilo.logs.wall)
     python -m kilo.logs battery FILE|DIR ... [--write] [--new-pack BOOT] [--json]   each play's dip in the
                               pack and the battery each move needs to start (kilo.logs.battery)
+    python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections] [--no-fixtures] [--json]
+                              what every recording can still teach the model: servo strength against the pack's
+                              voltage, the tipping margin, the pack's charge, the board's corrections per pose
+                              (kilo.logs.learn; the whole-boot check prints them for its boot)
 
 FILE is a link JSONL log (``kilo.log``), a ``kilo monitor`` JSONL capture,
 a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
@@ -88,6 +92,15 @@ def build_parser() -> argparse.ArgumentParser:
                     help="a new pack, in Kilo since boot BOOT: the table starts empty")
     ba.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
     ba.add_argument("--json", action="store_true")
+    le = sub.add_parser("learn", help="what the recordings (.krec files or folders) still teach the model: servo "
+                                      "strength against voltage, the tipping margin, the pack's charge, the board's "
+                                      "corrections per pose (kilo.logs.learn)")
+    le.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings, or folders searched for them")
+    le.add_argument("--only", default=None, metavar="LIST", help="these tables: strength,margin,charge,corrections")
+    le.add_argument("--no-fixtures", action="store_true",
+                    help="leave out the plays the test fixtures hold (boots whose recordings are elsewhere)")
+    le.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
+    le.add_argument("--json", action="store_true")
     return p
 
 
@@ -216,6 +229,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import battery
 
         return battery.main(args)
+    if args.cmd == "learn":
+        from kilo.logs import learn
+
+        return learn.main(args)
     if args.cmd == "boot":
         from kilo.logs import boot
 

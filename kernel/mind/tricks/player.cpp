@@ -441,10 +441,12 @@ bool TrickPlayer::load_check() {
   static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
                                        "lb shoulder", "lf knee", "rf knee", "rb knee", "lb knee"};
   int j = pred_.load_joint;
+  if (mirror_ && j >= 3) j = (j - 3) % 2 == 0 ? j + 1 : j - 1;  // the other side's servo of the same kind
   const char* joint = j >= 0 && j < (int)KILO_JOINT_COUNT ? kJoint[j] : "?";
-  if (mirror_ && j >= 3) joint = kJoint[(j - 3) % 4 == 0 ? j + 1 : (j - 3) % 4 == 1 ? j - 1 : (j - 3) % 4 == 2 ? j + 1 : j - 1];
   result_.load_kgcm = pred_.load_kgcm;
   result_.over_s = pred_.over_s;
+  result_.load_joint = (int8_t)j;
+  result_.margin_mm = pred_.margin;
   int load = planner::round_i(pred_.load_kgcm * 100), hold = planner::round_i(m.hold_kgcm * 100);
   int over = planner::round_i(pred_.over_s * 100), most = planner::round_i(m.hold_over_s * 100);
   bool own = trick_->track_a16 != nullptr && trick_->track_roll_a16 == nullptr;  // the rear-up's own path

@@ -129,6 +129,8 @@ struct PlayResult {
   bool off_balance;
   float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
   float over_s;
+  int8_t load_joint;  // ...which servo (canonical id, as played: mirrored with the trick)
+  float margin_mm;    // the model's least margin of his weight inside what carries him along it (predicted)
   bool overload;    // played though over_s passes hold_over_s (a kTrickLoadWarn trick: warned, not refused)
   uint8_t adapted;  // holds the error stream asked for (above), and their time in all
   uint32_t adapt_ms;

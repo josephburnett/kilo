@@ -131,10 +131,21 @@ Every move takes the same path, whoever asked for it.
    band stop the move as OFF BALANCE and bring him to its end posture or its
    landing.
 6. **Log.** Every move leaves a log line saying how far off the model it
-   got, and the flight recorder keeps every frame. After a floor run,
+   got, the servo load and the least margin from the tipping edge the model
+   gave it, and the flight recorder keeps every frame. After a floor run,
    `python -m kilo.logs boot FILE.krec` checks every move of the boot against
    the model in one table, and `kilo log battery --write RECORDINGS` adds
-   each play's dip to the battery table.
+   each play's dip to the battery table. The boot check also prints what the
+   boot teaches the model, one table each: each play's servo load against
+   the pack's voltage and whether it held or sagged; the margin each play
+   had and whether it held, went off balance or fell; the pack at rest
+   against the time spent lying, sitting, standing, walking and asleep; and
+   the board's balance correction in each pose it held. `kilo log learn
+   RECORDINGS` reads the same over every recording (and the plays the test
+   fixtures hold) and fits them: servo strength against voltage, the margin
+   that separates the plays that held from those that fell, the fall of the
+   pack per state and its capacity, the poses whose correction always goes
+   the same way. Each fit says when the plays are too few for it.
 
 Standing, sitting and resting are reached through intents
 (`kernel/mind/intent/`). The mind reads the state estimate (standing,
