@@ -118,7 +118,7 @@ class Mind final : public LinkListener,
                    public sound::SoundHost,
                    public measure::MeasureObserver,
                    public intent::IntentHost,
-                   public CalGate,
+                   public ChangeGate,
                    public TrickHook {
  public:
   static constexpr uint64_t kRunnerStallUs = 1000000;       // the runner's last tick at most this old
@@ -188,8 +188,8 @@ class Mind final : public LinkListener,
   guard::Still still() override;
   void notice() override;
   bool flinch() override;
-  // CalGate: no calibration change over the host channel while a walk or trick runs.
-  const char* cal_refusal() override;
+  // ChangeGate: no calibration or param change over the host channel while a walk or trick runs.
+  const char* change_refusal() override;
   // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
   const char* laptop_trick(const char* name) override;
   void mark(const char* line) override { recorder_.note(line); }  // guard::GuardHost, sound::SoundHost

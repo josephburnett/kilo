@@ -75,7 +75,7 @@ void HostServer::poll() {
     }
   }
   if (bridge_) pump_bridge();
-  cal_step(now);
+  relay_step(now);
   if (flasher_ != nullptr) {
     flasher_->poll();
     flash_status();
@@ -287,12 +287,10 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
     case KILO_HOST_MSG_PARAM_GET:
-      return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "params: not yet (P3)");
+      return param_get(i, f.seq, p);
     case KILO_HOST_MSG_PARAM_SET:
-      if (!is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
-      if (flashing()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed");
-      if (updating()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated");
-      return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "params: not yet (P3)");
+      return param_set(i, f.seq, p);
+
     case KILO_HOST_MSG_REBOOT:
       return reboot(i, f.seq);
     case KILO_HOST_MSG_TELEM_SUB: {

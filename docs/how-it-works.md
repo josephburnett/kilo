@@ -58,8 +58,11 @@ The body never depends on the mind for safety:
 - **Boot.** A cold boot stays limp because the pose is unknown. The body
   never stands without the mind.
 
-The thresholds are live parameters with their defaults in the spec
-(`[[params]]`).
+The watchdog times and the battery thresholds are live parameters with
+their defaults and ranges in the spec (`[[params]]`); the fall angle is fixed
+in the body's code. The laptop reads and sets the parameters through the
+mind (`kilo param`); the body refuses a value outside the spec's range, and
+the mind logs every change with the value before and after.
 
 ## One model
 

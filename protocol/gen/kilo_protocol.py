@@ -2607,6 +2607,7 @@ class ParamInfo:
     max: int
     unit: str
     doc: str
+    model: bool = False  # the mind's model uses the default, never the body's value
 
 
 class ParamId(enum.IntEnum):
@@ -2639,11 +2640,11 @@ PARAMS: dict[int, ParamInfo] = {
     2: ParamInfo(2, 'WD_LIMP_S', 10, 1, 600, 's',
                          'Watchdog REST -> LIMP after this long.'),
     3: ParamInfo(3, 'XFADE_TICKS', 10, 0, 100, 'tick',
-                         'Crossfade length out of a POSE stream or REFLEX.'),
+                         'Crossfade length out of a POSE stream or REFLEX.', model=True),
     4: ParamInfo(4, 'POSTURE_TICKS', 25, 1, 255, 'tick',
-                         'Default IDLE posture transition (SET_POSTURE transition_ticks = 0).'),
+                         'Default IDLE posture transition (SET_POSTURE transition_ticks = 0).', model=True),
     5: ParamInfo(5, 'SLEW_MAX_A16', 160, 16, 800, 'a16/tick',
-                         'Safety-stage slew limit per joint per tick (160 = 10 deg/tick = 500 deg/s).'),
+                         'Safety-stage slew limit per joint per tick (160 = 10 deg/tick = 500 deg/s).', model=True),
     6: ParamInfo(6, 'BATT_WARN_MV', 6500, 5000, 8400, 'mV',
                          'Battery WARN trip (filtered, held 5 s).'),
     7: ParamInfo(7, 'BATT_WARN_CLEAR_MV', 6700, 5000, 8400, 'mV',
@@ -2659,17 +2660,17 @@ PARAMS: dict[int, ParamInfo] = {
     12: ParamInfo(12, 'US_PERIOD_TICKS', 4, 3, 50, 'tick',
                          'Ultrasonic ranging cadence (4 = 80 ms).'),
     13: ParamInfo(13, 'LEG_L1_MM', 45, 20, 120, 'mm',
-                         'Upper leg: shoulder axle centre to knee axle centre. Kilo: 45 (measured 2026-10-11).'),
+                         'Upper leg: shoulder axle centre to knee axle centre. Kilo: 45 (measured 2026-10-11).', model=True),
     14: ParamInfo(14, 'LEG_L2_MM', 50, 20, 120, 'mm',
-                         'Lower leg: knee axle centre to the centre of the round foot (radius 6 mm; the floor is 6 mm below that point). Kilo: 50 (56 to the tip; measured 2026-10-11).'),
+                         'Lower leg: knee axle centre to the centre of the round foot (radius 6 mm; the floor is 6 mm below that point). Kilo: 50 (56 to the tip; measured 2026-10-11).', model=True),
     15: ParamInfo(15, 'LEG_LB_MM', 123, 50, 200, 'mm',
-                         'Front-to-back shoulder axle spacing (pitch lever arm for the pose/balance height terms). Kilo: 123 (measured 2026-10-11).'),
+                         'Front-to-back shoulder axle spacing (pitch lever arm for the pose/balance height terms). Kilo: 123 (measured 2026-10-11).', model=True),
     16: ParamInfo(16, 'LEG_W_MM', 70, 30, 150, 'mm',
-                         'Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (measured with a tape, and what predicts the recordings best).'),
+                         'Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (measured with a tape, and what predicts the recordings best).', model=True),
     17: ParamInfo(17, 'LEG_SH_ZERO_DEG', 0, -45, 45, 'deg',
-                         'Upper link angle from straight down (+ = foot forward) at joint angle 0 (the calibration posture). Petoi: upper leg vertical = 0; verify on Kilo.'),
+                         'Upper link angle from straight down (+ = foot forward) at joint angle 0 (the calibration posture). Petoi: upper leg vertical = 0; verify on Kilo.', model=True),
     18: ParamInfo(18, 'LEG_KN_ZERO_DEG', 90, 30, 150, 'deg',
-                         'Knee bend relative to the upper link at joint angle 0 (the calibration posture). Petoi: lower leg at 90 deg; verify on Kilo.'),
+                         'Knee bend relative to the upper link at joint angle 0 (the calibration posture). Petoi: lower leg at 90 deg; verify on Kilo.', model=True),
 }
 PARAMS_BY_NAME: dict[str, ParamInfo] = {p.name: p for p in PARAMS.values()}
 
@@ -3071,7 +3072,7 @@ HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
 HOST_WALK_FORMAT = 2
 HOST_WALK_TEXT_MAX = 120
-HOST_CAL_SAVE_WAIT_MS = 2000
+HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200
 HOST_WALK_PREROLL_MS = 2000
 HOST_WALK_POSTROLL_MS = 2000
@@ -3127,6 +3128,7 @@ class HostMsgId(enum.IntEnum):
     SOUND_LIST = 0x5B
     TRICK = 0x5C
     CAL_STATUS = 0x8B
+    PARAM_VALUE = 0x8E
     SOUND_STATUS = 0x8C
     SOUND_INFO = 0x8D
     FLASH_STATUS = 0xC0
@@ -3298,13 +3300,13 @@ class HostPosture:
 
 @dataclass
 class HostParamGet:
-    """host 0x11 PARAM_GET (command). Read a body param (PARAM_GET on the link). RESULT UNSUPPORTED until P3."""
+    """host 0x11 PARAM_GET (command). Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), BRIDGED, FLASHING, UPDATING."""
     ID: ClassVar[int] = 0x11
     NAME: ClassVar[str] = 'PARAM_GET'
     KIND: ClassVar[Kind] = Kind.COMMAND
     DIR: ClassVar[str] = 'client_to_mind'
-    IS_QUERY: ClassVar[bool] = False
-    REPLY: ClassVar[int | None] = None
+    IS_QUERY: ClassVar[bool] = True
+    REPLY: ClassVar[int | None] = 0x8E
     MIN_LEN: ClassVar[int] = 1
     MAX_LEN: ClassVar[int] = 1
     _FMT: ClassVar[struct.Struct] = struct.Struct('<B')
@@ -3338,7 +3340,7 @@ class HostParamGet:
 
 @dataclass
 class HostParamSet:
-    """host 0x12 PARAM_SET (command). Set a body param (controller only). RESULT UNSUPPORTED until P3."""
+    """host 0x12 PARAM_SET (command). Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), BRIDGED, FLASHING, UPDATING."""
     ID: ClassVar[int] = 0x12
     NAME: ClassVar[str] = 'PARAM_SET'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -5138,7 +5140,7 @@ class HostTrick:
 
 @dataclass
 class HostCalStatus:
-    """host 0x8B CAL_STATUS (event). The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms."""
+    """host 0x8B CAL_STATUS (event). The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.save_wait_ms."""
     ID: ClassVar[int] = 0x8B
     NAME: ClassVar[str] = 'CAL_STATUS'
     KIND: ClassVar[Kind] = Kind.EVENT
@@ -5167,6 +5169,58 @@ class HostCalStatus:
         kw['op'] = v[0]
         kw['saved'] = v[1]
         kw['offset'] = list(v[2:18])
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
+class HostParamValue:
+    """host 0x8E PARAM_VALUE (event). A body param as the body reports it (its PARAM_VALUE): the live value, its range and its default."""
+    ID: ClassVar[int] = 0x8E
+    NAME: ClassVar[str] = 'PARAM_VALUE'
+    KIND: ClassVar[Kind] = Kind.EVENT
+    DIR: ClassVar[str] = 'mind_to_client'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 9
+    MAX_LEN: ClassVar[int] = 9
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<Bhhhh')
+    id: int = 0
+    value: int = 0
+    min: int = 0
+    max: int = 0
+    default: int = 0
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.id)
+        v.append(self.value)
+        v.append(self.min)
+        v.append(self.max)
+        v.append(self.default)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['id'] = v[0]
+        kw['value'] = v[1]
+        kw['min'] = v[2]
+        kw['max'] = v[3]
+        kw['default'] = v[4]
         kw.update(extra)
         return cls(**kw)
 
@@ -5480,6 +5534,7 @@ HOST_MESSAGES: dict[int, type] = {
     0x5B: HostSoundList,
     0x5C: HostTrick,
     0x8B: HostCalStatus,
+    0x8E: HostParamValue,
     0x8C: HostSoundStatus,
     0x8D: HostSoundInfo,
     0xC0: HostFlashStatus,
@@ -5576,6 +5631,8 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if 1 <= n <= 15 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 34 else LEN_BAD
+    if msg_type == 0x8E:
+        return LEN_OK if n == 9 else LEN_BAD
     if msg_type == 0x8C:
         return LEN_OK if 29 <= n <= 44 else LEN_BAD
     if msg_type == 0x8D:

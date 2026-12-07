@@ -34,7 +34,7 @@ MIND_SRCS += \
 	mind/net/host_frame.cpp \
 	mind/net/host_server.cpp \
 	mind/net/host_secure.cpp \
-	mind/net/host_cal.cpp
+	mind/net/host_body.cpp
 
 # Who may talk to the mind:
 # Monocypher (vendored, byte-identical upstream C) under the host channel's

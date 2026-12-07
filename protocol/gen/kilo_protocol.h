@@ -1317,6 +1317,8 @@ enum kilo_param_id {
 }
 /* Initializer for an int16_t [KILO_PARAM_COUNT] array of defaults, in id order. */
 #define KILO_PARAM_DEFAULTS_INIT { 500, 1500, 10, 10, 25, 160, 6500, 6700, 6200, 6600, 6000, 2, 4, 45, 50, 123, 70, 0, 90 }
+/* Bit id set: the mind's model and planner use this param's default, never the body's value. */
+#define KILO_PARAM_MODEL_MASK 0x0007E038u
 
 /* ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [battery], [model]) ---- */
 #define KILO_GAIT_STANCE_H_256 205 /* STANCE's body height, /256 of L1 + L2 */
@@ -1561,7 +1563,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
 #define KILO_HOST_WALK_FORMAT 2u
 #define KILO_HOST_WALK_TEXT_MAX 120u
-#define KILO_HOST_CAL_SAVE_WAIT_MS 2000u
+#define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u
 #define KILO_HOST_WALK_PREROLL_MS 2000u
 #define KILO_HOST_WALK_POSTROLL_MS 2000u
@@ -1616,6 +1618,7 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_SOUND_LIST = 0x5B,
     KILO_HOST_MSG_TRICK = 0x5C,
     KILO_HOST_MSG_CAL_STATUS = 0x8B,
+    KILO_HOST_MSG_PARAM_VALUE = 0x8E,
     KILO_HOST_MSG_SOUND_STATUS = 0x8C,
     KILO_HOST_MSG_SOUND_INFO = 0x8D,
     KILO_HOST_MSG_FLASH_STATUS = 0xC0,
@@ -1650,7 +1653,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_posture_t, posture) == 0, kilo_sa_host_pos
 KILO_STATIC_ASSERT(offsetof(kilo_host_posture_t, transition_ticks) == 1, kilo_sa_host_posture_transition_ticks);
 KILO_STATIC_ASSERT(offsetof(kilo_host_posture_t, flags) == 2, kilo_sa_host_posture_flags);
 
-/* host 0x11 PARAM_GET: command. Read a body param (PARAM_GET on the link). RESULT UNSUPPORTED until P3. */
+/* host 0x11 PARAM_GET: command. Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), BRIDGED, FLASHING, UPDATING. */
 #define KILO_HOST_PARAM_GET_LEN 1u
 typedef struct KILO_PACKED kilo_host_param_get_s {
     uint8_t id;
@@ -1658,7 +1661,7 @@ typedef struct KILO_PACKED kilo_host_param_get_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_param_get_t) == 1, kilo_sa_host_param_get_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_param_get_t, id) == 0, kilo_sa_host_param_get_id);
 
-/* host 0x12 PARAM_SET: command. Set a body param (controller only). RESULT UNSUPPORTED until P3. */
+/* host 0x12 PARAM_SET: command. Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), BRIDGED, FLASHING, UPDATING. */
 #define KILO_HOST_PARAM_SET_LEN 4u
 typedef struct KILO_PACKED kilo_host_param_set_s {
     uint8_t id;
@@ -2153,7 +2156,7 @@ typedef struct KILO_PACKED kilo_host_trick_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_trick_t) == 15, kilo_sa_host_trick_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_trick_t, name) == 0, kilo_sa_host_trick_name);
 
-/* host 0x8B CAL_STATUS: event, reply to CAL. The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms. */
+/* host 0x8B CAL_STATUS: event, reply to CAL. The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.save_wait_ms. */
 #define KILO_HOST_CAL_STATUS_LEN 34u
 typedef struct KILO_PACKED kilo_host_cal_status_s {
     uint8_t op; /* enum cal_op */
@@ -2164,6 +2167,22 @@ KILO_STATIC_ASSERT(sizeof(kilo_host_cal_status_t) == 34, kilo_sa_host_cal_status
 KILO_STATIC_ASSERT(offsetof(kilo_host_cal_status_t, op) == 0, kilo_sa_host_cal_status_op);
 KILO_STATIC_ASSERT(offsetof(kilo_host_cal_status_t, saved) == 1, kilo_sa_host_cal_status_saved);
 KILO_STATIC_ASSERT(offsetof(kilo_host_cal_status_t, offset) == 2, kilo_sa_host_cal_status_offset);
+
+/* host 0x8E PARAM_VALUE: event, reply to PARAM_GET. A body param as the body reports it (its PARAM_VALUE): the live value, its range and its default. */
+#define KILO_HOST_PARAM_VALUE_LEN 9u
+typedef struct KILO_PACKED kilo_host_param_value_s {
+    uint8_t id;
+    int16_t value;
+    int16_t min;
+    int16_t max;
+    int16_t default_;
+} kilo_host_param_value_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_param_value_t) == 9, kilo_sa_host_param_value_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_param_value_t, id) == 0, kilo_sa_host_param_value_id);
+KILO_STATIC_ASSERT(offsetof(kilo_host_param_value_t, value) == 1, kilo_sa_host_param_value_value);
+KILO_STATIC_ASSERT(offsetof(kilo_host_param_value_t, min) == 3, kilo_sa_host_param_value_min);
+KILO_STATIC_ASSERT(offsetof(kilo_host_param_value_t, max) == 5, kilo_sa_host_param_value_max);
+KILO_STATIC_ASSERT(offsetof(kilo_host_param_value_t, default_) == 7, kilo_sa_host_param_value_default);
 
 /* host 0x8C SOUND_STATUS: event, reply to SOUND. Kilo's sounds after the SOUND: what it did, on or off, the volume, how many sounds the image has, the output's state, the counters since boot, and the sound playing now or played last. */
 #define KILO_HOST_SOUND_STATUS_MIN_LEN 29u
@@ -2349,6 +2368,8 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return (len >= 1u && len <= 15u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_CAL_STATUS:
         return len == 34u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_PARAM_VALUE:
+        return len == 9u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_STATUS:
         return (len >= 29u && len <= 44u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_INFO:
@@ -2413,6 +2434,7 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_METRICS:
     case KILO_HOST_MSG_GUARD_STATUS:
     case KILO_HOST_MSG_CAL_STATUS:
+    case KILO_HOST_MSG_PARAM_VALUE:
     case KILO_HOST_MSG_SOUND_STATUS:
     case KILO_HOST_MSG_SOUND_INFO:
         return KILO_KIND_EVENT;
@@ -2437,6 +2459,8 @@ static inline uint8_t kilo_host_query_reply(uint8_t type)
         return KILO_HOST_MSG_GUARD_STATUS;
     case KILO_HOST_MSG_CAL:
         return KILO_HOST_MSG_CAL_STATUS;
+    case KILO_HOST_MSG_PARAM_GET:
+        return KILO_HOST_MSG_PARAM_VALUE;
     case KILO_HOST_MSG_SOUND:
         return KILO_HOST_MSG_SOUND_STATUS;
     case KILO_HOST_MSG_SOUND_LIST:

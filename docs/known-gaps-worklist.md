@@ -233,9 +233,8 @@ are not fed back yet.
     item.
 26. **`kilo flash --rollback`** (flash the last good board image kept on
     the card) is offered by the command and not built.
-27. **Live parameters from the laptop.** The host channel's params requests
-    answer "not yet", so a board parameter cannot be tuned over the network.
-28. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
+28. **No speaker.**
+ Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
 29. **Three planners for one job.** The remote, the idle moves and the laptop's
     play each hold their own skills planner, and the idle layer makes its
@@ -252,3 +251,10 @@ are not fed back yet.
 32. **Lying draws more than standing.** In REST with the servos on, the pack
     falls faster than when he stands. Light sleep wakes the processor about
     8400 times a second. Neither is explained.
+33. **The model's params can be set on the body.** The leg geometry, the
+    slew limit and the posture and crossfade times (`model = true` in
+    `[[params]]`) are body params the laptop can set, but the mind plans
+    with their defaults, so a set value makes the body and the model
+    disagree; the mind only logs a warning. To close: decide whether those
+    params stay settable on the body, or read the body's values into the
+    model, or refuse a value other than the default.

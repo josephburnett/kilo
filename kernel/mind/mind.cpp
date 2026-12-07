@@ -65,7 +65,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   recorder_.set_metrics(&metrics_);
   host_.attach_metrics(*this);
   host_.attach_guard(guard_);
-  host_.attach_cal_gate(*this);
+  host_.attach_change_gate(*this);
   guard_.set_host(this);
   guard_.set_enabled(cfg.guard);
   sound_.set_sounds(cfg.sounds, cfg.sound_count);
@@ -214,7 +214,7 @@ void Mind::poll() {
     if (walker_.active()) walker_.abort();
   }
   link_.poll();
-  host_.collect();  // a CAL's answer, before anyone else uses the command slot
+  host_.collect();  // a relayed CAL or PARAM_*: the body's answer, before anyone else uses the command slot
   stats(now);
   lap("the link");
   walker_.poll();
@@ -1038,7 +1038,7 @@ const char* Mind::laptop_trick(const char* name) {
   return nullptr;
 }
 
-const char* Mind::cal_refusal() {
+const char* Mind::change_refusal() {
   if (walker_.active()) return "a walk is running: stop it first";
   if (player_.busy()) return "a trick is playing";
   if (behaviour_active() && !host_controls()) return "the behaviour runner is on (B6 stops it)";

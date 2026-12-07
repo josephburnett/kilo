@@ -1134,6 +1134,24 @@
    "note": "the offsets after the SET"
   },
   {
+   "name": "param_value",
+   "msg": "PARAM_VALUE",
+   "type": 142,
+   "dir": "mind_to_client",
+   "kind": "event",
+   "seq": 4,
+   "fields": {
+    "id": 5,
+    "value": 160,
+    "min": 16,
+    "max": 800,
+    "default": 160
+   },
+   "payload": "05a00010002003a000",
+   "wire": "0d008e0405a00010002003a0002b3b",
+   "note": "SLEW_MAX_A16 at its default"
+  },
+  {
    "name": "sound_play",
    "msg": "SOUND",
    "type": 90,

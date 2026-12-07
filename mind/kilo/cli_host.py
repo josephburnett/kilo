@@ -19,6 +19,7 @@ today, and so what works here:
     kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
     kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal)
+    kilo param [list|get NAME|set NAME VALUE [--save]] --host IP   the body's live parameters (kilo.cli_param)
     kilo runs --host IP [--json] | --fetch ... | --delete ...   the walks and tricks recorded (kilo.cli_record;
                                                    kilo walks is the same), record, bench sd, metrics
 
@@ -582,6 +583,7 @@ HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_mo
                  "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
                  "cal": lambda args, hl: __import__("kilo.cli_cal").cli_cal.cmd_cal_host(args, hl),
+                 "param": lambda args, hl: __import__("kilo.cli_param").cli_param.cmd_param(args, hl),
                  "measure": lambda args, hl: __import__("kilo.cli_measure").cli_measure.cmd_host(args, hl)}
 
 

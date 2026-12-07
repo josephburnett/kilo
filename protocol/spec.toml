@@ -699,7 +699,11 @@ fields = [
 # Live parameters (PARAM_GET / PARAM_SET). Ids are stable: append, never
 # renumber. id < link.param_slots (each id has a persisted slot in the body's
 # config block). value/min/max/default are i16 in `unit`. `brief` is a
-# one-line meaning.
+# one-line meaning. min..max is the one range rule: the body refuses a
+# PARAM_SET outside it, and nothing else checks another. `model = true`: the
+# mind's model and planner use the default (they never read the body's
+# value), so a value set on the body that differs from the default makes the
+# body and the model disagree; the mind logs a warning when that happens.
 
 [[params]]
 name = "WD_STOP_MS"
@@ -740,6 +744,7 @@ max = 100
 unit = "tick"
 doc = "Crossfade length out of a POSE stream or REFLEX."
 brief = "Crossfade out of a stream or REFLEX"
+model = true
 
 [[params]]
 name = "POSTURE_TICKS"
@@ -750,6 +755,7 @@ max = 255
 unit = "tick"
 doc = "Default IDLE posture transition (SET_POSTURE transition_ticks = 0)."
 brief = "Default IDLE posture transition"
+model = true
 
 [[params]]
 name = "SLEW_MAX_A16"
@@ -760,6 +766,7 @@ max = 800
 unit = "a16/tick"
 doc = "Safety-stage slew limit per joint per tick (160 = 10 deg/tick = 500 deg/s)."
 brief = "Safety-stage slew limit"
+model = true
 
 [[params]]
 name = "BATT_WARN_MV"
@@ -832,8 +839,9 @@ doc = "Ultrasonic ranging cadence (4 = 80 ms)."
 brief = "Ultrasonic cadence"
 
 # Leg geometry for the IK and gait. Defaults are
-# Kilo's, measured with calipers;
-# PARAM_SET (persist) overrides them, no reflash needed.
+# Kilo's, measured with calipers. The mind's model is built from the
+# defaults; a PARAM_SET changes only the body's IK and balance, so a change
+# belongs in the defaults here (and both sides rebuilt), not on the body.
 # The feet are 6 mm radius discs: L2 ends at the disc centre, the floor is
 # 6 mm lower, so body_h_mm (shoulder axle to the foot centres) + 6 = the
 # shoulder axle's height above the floor.
@@ -846,6 +854,7 @@ max = 120
 unit = "mm"
 doc = "Upper leg: shoulder axle centre to knee axle centre. Kilo: 45 (measured 2026-10-11)."
 brief = "Upper leg, shoulder axle to knee axle (B7; the default is Kilo's, measured)"
+model = true
 
 [[params]]
 name = "LEG_L2_MM"
@@ -856,6 +865,7 @@ max = 120
 unit = "mm"
 doc = "Lower leg: knee axle centre to the centre of the round foot (radius 6 mm; the floor is 6 mm below that point). Kilo: 50 (56 to the tip; measured 2026-10-11)."
 brief = "Lower leg, knee axle to the round foot's centre (the floor is 6 mm lower; Kilo's, measured)"
+model = true
 
 [[params]]
 name = "LEG_LB_MM"
@@ -866,6 +876,7 @@ max = 200
 unit = "mm"
 doc = "Front-to-back shoulder axle spacing (pitch lever arm for the pose/balance height terms). Kilo: 123 (measured 2026-10-11)."
 brief = "Front-back shoulder spacing (Kilo's, measured)"
+model = true
 
 [[params]]
 name = "LEG_W_MM"
@@ -876,6 +887,7 @@ max = 150
 unit = "mm"
 doc = "Left-right foot track, foot centre to foot centre (roll lever arm). Kilo: 70 (measured with a tape, and what predicts the recordings best)."
 brief = "Left-right foot track (Kilo's, measured and fitted)"
+model = true
 
 [[params]]
 name = "LEG_SH_ZERO_DEG"
@@ -886,6 +898,7 @@ max = 45
 unit = "deg"
 doc = "Upper link angle from straight down (+ = foot forward) at joint angle 0 (the calibration posture). Petoi: upper leg vertical = 0; verify on Kilo."
 brief = "Upper link angle at joint angle 0 (θ1_0)"
+model = true
 
 [[params]]
 name = "LEG_KN_ZERO_DEG"
@@ -896,6 +909,7 @@ max = 150
 unit = "deg"
 doc = "Knee bend relative to the upper link at joint angle 0 (the calibration posture). Petoi: lower leg at 90 deg; verify on Kilo."
 brief = "Knee bend at joint angle 0 (θ2_0)"
+model = true
 
 # ---------------------------------------------------------------------------
 # Shared defaults and limits. Not wire layout: numbers that the body, the mind
@@ -1764,7 +1778,7 @@ update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), the netboot loader does not
 walk_format = 2                # WALK_DATA's bytes: 2 = flight-recorder blocks (record_block_header + records; 1 was a walk's records alone); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
-cal_save_wait_ms = 2000        # CAL SAVE: the wait for the body's EEPROM_SAVED before CAL_STATUS (saved 0 after it)
+save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 walk_preroll_ms = 2000         # a recording starts with this much of the link's traffic before the walk's setup
 walk_postroll_ms = 2000        # ... and runs on this long after the walk ended
@@ -2085,7 +2099,8 @@ name = "PARAM_GET"
 id = 0x11
 dir = "client_to_mind"
 kind = "command"
-doc = "Read a body param (PARAM_GET on the link). RESULT UNSUPPORTED until P3."
+query = true
+doc = "Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), BRIDGED, FLASHING, UPDATING."
 fields = [
   { name = "id", type = "u8" },
 ]
@@ -2095,7 +2110,7 @@ name = "PARAM_SET"
 id = 0x12
 dir = "client_to_mind"
 kind = "command"
-doc = "Set a body param (controller only). RESULT UNSUPPORTED until P3."
+doc = "Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), BRIDGED, FLASHING, UPDATING."
 fields = [
   { name = "id", type = "u8" },
   { name = "value", type = "i16" },
@@ -2575,11 +2590,26 @@ id = 0x8B
 dir = "mind_to_client"
 kind = "event"
 reply_to = "CAL"
-doc = "The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.cal_save_wait_ms."
+doc = "The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.save_wait_ms."
 fields = [
   { name = "op", type = "u8", enum = "cal_op" },
   { name = "saved", type = "u8", note = "SAVE: 1 EEPROM_SAVED came, 0 not within the wait (queued only); else 0" },
   { name = "offset", type = "i16", count = 16, unit = "deg", scale = 0.0625, note = "by legacy joint id" },
+]
+
+[[host_messages]]
+name = "PARAM_VALUE"
+id = 0x8E
+dir = "mind_to_client"
+kind = "event"
+reply_to = "PARAM_GET"
+doc = "A body param as the body reports it (its PARAM_VALUE): the live value, its range and its default."
+fields = [
+  { name = "id", type = "u8" },
+  { name = "value", type = "i16" },
+  { name = "min", type = "i16" },
+  { name = "max", type = "i16" },
+  { name = "default", type = "i16" },
 ]
 
 [[host_messages]]

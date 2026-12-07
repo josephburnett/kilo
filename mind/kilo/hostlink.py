@@ -422,12 +422,29 @@ class HostLink:
     def cal(self, op: int = 0, joint: int = 0, offset_a16: int = 0) -> Any:
         """CAL (P.CalOp GET, SET, SAVE, REVERT), relayed to the body: P.HostCalStatus with
         the 16 offsets after it (HostRefused: the mind's or the body's refusal)."""
-        # SAVE waits for the body's EEPROM_SAVED (host.cal_save_wait_ms) before answering
-        wait = REPLY_TIMEOUT_S + (P.HOST_CAL_SAVE_WAIT_MS / 1000.0 if op == P.CalOp.SAVE else 0.0)
+        # SAVE waits for the body's EEPROM_SAVED (host.save_wait_ms) before answering
+        wait = REPLY_TIMEOUT_S + (P.HOST_SAVE_WAIT_MS / 1000.0 if op == P.CalOp.SAVE else 0.0)
         r = self.command(P.HostCal(op=int(op), joint=int(joint), offset_a16=int(offset_a16)), timeout=wait)
         if not isinstance(r, P.HostCalStatus):
             raise HostError(f"CAL: unexpected reply {type(r).__name__}")
         return r
+
+    def param_get(self, pid: int) -> Any:
+        """PARAM_GET, relayed to the body: P.HostParamValue (id, value, min, max, default) as the
+        body reports it (HostRefused: BAD_ARG for an id the body does not know, NO_BODY, BUSY, ...)."""
+        r = self.command(P.HostParamGet(id=int(pid)))
+        if not isinstance(r, P.HostParamValue):
+            raise HostError(f"PARAM_GET: unexpected reply {type(r).__name__}")
+        return r
+
+    def param_set(self, pid: int, value: int, persist: bool = False) -> str:
+        """PARAM_SET (controller only), relayed to the body: the mind's text, `NAME OLD -> NEW` and
+        for persist `, saved` or `, save not confirmed` (HostRefused: the body's refusal, out of
+        range or an unknown id as BAD_ARG with its range; NOT_CONTROLLER, BUSY, NO_BODY, ...)."""
+        # three body round trips, and for persist the wait for EEPROM_SAVED (host.save_wait_ms)
+        wait = REPLY_TIMEOUT_S + (P.HOST_SAVE_WAIT_MS / 1000.0 if persist else 0.0)
+        r = self.command(P.HostParamSet(id=int(pid), value=int(value), persist=1 if persist else 0), timeout=wait)
+        return bytes(r.text).decode("ascii", "replace")
 
     def bench(self, count: int = 32, timeout: float = BENCH_TIMEOUT_S,
               on_result: Callable[[Any], None] | None = None) -> list[Any]:

@@ -6,8 +6,8 @@
 //
 // What it serves:
 // - commands, one reply each (RESULT, or STATUS for STATUS_REQ): STATUS_REQ,
-//   CONTROL, POSTURE, PARAM_GET/PARAM_SET (UNSUPPORTED), TELEM_SUB,
-//   LOG_SUB, BRIDGE_OPEN, BRIDGE_CLOSE, REBOOT;
+//   CONTROL, POSTURE, TELEM_SUB, LOG_SUB, BRIDGE_OPEN, BRIDGE_CLOSE,
+//   REBOOT;
 // - TELEM: the link's latest TELEMETRY and counters, at each client's rate;
 // - LOG_LINE: the RAM log (util/logring.h), the last lines then live;
 // - the raw bridge: BRIDGE_OPEN pauses the link (bridge_open(): the main
@@ -55,13 +55,18 @@
 //   sound or family by name, switches them on or off or sets the volume,
 //   answered by SOUND_STATUS; SOUND_LIST by SOUND_INFO, one sound each.
 //   Any client: a sound moves nothing.
-// - calibration (net/host_cal.cpp): CAL relays the body's CAL_GET, CAL_SET,
-//   CAL_SAVE and CAL_REVERT through the link's command slot, one CAL at a
-//   time, and answers CAL_STATUS with the offsets read back afterwards (for
-//   SAVE once EEPROM_SAVED came, or KILO_HOST_CAL_SAVE_WAIT_MS passed).
-//   Reading: any client. Changing: the controller, or any client while the
+// - calibration and live params, relayed to the body (net/host_body.cpp)
+//   through the link's command slot, one request at a time: CAL relays the
+//   body's CAL_GET, CAL_SET, CAL_SAVE and CAL_REVERT and answers CAL_STATUS
+//   with the offsets read back afterwards (for SAVE once EEPROM_SAVED came,
+//   or KILO_HOST_SAVE_WAIT_MS passed). PARAM_GET answers PARAM_VALUE, the
+//   body's own. PARAM_SET reads the value before, sets it (the body checks
+//   the range), waits for EEPROM_SAVED if it persists, reads it after, logs
+//   both and answers RESULT OK "NAME OLD -> NEW". Reading: any client.
+//   Changing the calibration: the controller, or any client while the
 //   calibration posture is held (`kilo posture calib --host` in one window,
-//   `kilo cal nudge` in another); never while a walk or trick runs.
+//   `kilo cal nudge` in another); a param: the controller. Neither while a
+//   walk or trick runs (the ChangeGate).
 //
 // Control: one controller, the first client to send CONTROL take=1; the
 // others are observers (STATUS, TELEM, LOG_LINE) and get NOT_CONTROLLER for
@@ -95,14 +100,14 @@
 
 namespace kilo {
 
-// What the mind tells the calibration relay: why a CAL that changes the
-// calibration must wait now (a walk, a trick), or null.
-class CalGate {
+// What the mind tells the body relay: why a CAL or PARAM_SET that changes
+// the body's calibration or params must wait now (a walk, a trick), or null.
+class ChangeGate {
  public:
-  virtual const char* cal_refusal() { return nullptr; }
+  virtual const char* change_refusal() { return nullptr; }
 
  protected:
-  ~CalGate() = default;
+  ~ChangeGate() = default;
 };
 
 // Who plays one of the original firmware's tricks the laptop asks for (TRICK; the Mind: the remote's
@@ -196,14 +201,15 @@ class HostServer final : public record::BenchSink {
   void attach_sound(sound::SoundPlayer& s) { sound_ = &s; }
   // TRICK -> RESULT: one of the original firmware's tricks (any client).
   void attach_tricks(TrickHook& t) { tricks_ = &t; }
-  // CAL's gate (the mind: no calibration change while a walk or trick runs).
-  void attach_cal_gate(CalGate& g) { cal_gate_ = &g; }
+  // The gate of CAL and PARAM_SET (the mind: no change while a walk or trick runs).
+  void attach_change_gate(ChangeGate& g) { change_gate_ = &g; }
   void set_posture_hook(HostPostureHook* h) { posture_hook_ = h; }
-  // Right after link.poll(), before anyone else uses the command slot: a
-  // CAL's answer from the body is taken here (the slot holds one answer
-  // until the next request).
+  // Right after link.poll(), before anyone else uses the command slot: the
+  // body's answer to a relayed CAL or PARAM_* is taken here (the slot holds
+  // one answer until the next request).
   void collect();
-  // Every EVENT from the body (the mind's on_event): EEPROM_SAVED ends a CAL SAVE.
+  // Every EVENT from the body (the mind's on_event): EEPROM_SAVED ends a
+  // CAL SAVE's or a PARAM_SET persist's wait.
   void on_body_event(const kilo_event_t& e);
   // record::BenchSink: REC_BENCH's results, to the client that asked.
   void bench_result(const kilo_host_bench_result_t& r) override;
@@ -312,10 +318,19 @@ class HostServer final : public record::BenchSink {
   void reboot(uint32_t i, uint8_t seq);
   void sound_request(uint32_t i, const HostFrame& f);
   void sound_list(uint32_t i, uint8_t seq, uint8_t index);
-  // Calibration (net/host_cal.cpp).
+  // Requests relayed to the body (net/host_body.cpp).
+  enum class RelayStep : uint8_t { None, Before, BeforeWait, Send, Wait, Saved, Get, GetWait };
   void cal_request(uint32_t i, uint8_t seq, const uint8_t* p);
-  void cal_step(uint64_t now);
-  void cal_fail(uint8_t code, const char* why);
+  void param_get(uint32_t i, uint8_t seq, const uint8_t* p);
+  void param_set(uint32_t i, uint8_t seq, const uint8_t* p);
+  bool relay_refused(uint32_t i, uint8_t seq, uint8_t type);
+  void relay_start(uint32_t i, uint8_t seq, uint8_t type, RelayStep first);
+  uint8_t relay_command(uint8_t* payload, uint8_t* len) const;
+  void relay_step(uint64_t now);
+  void relay_answer(const Request& r);
+  void relay_fail(uint8_t code, const char* why);
+  bool relay_saves() const;
+  const char* relay_what() const;
   // The flash and update requests' common checks and their texts (refused()), and their status pump.
   struct Busy {
     const char *unsupported, *flashing, *persist, *updating, *rebooting;
@@ -405,22 +420,26 @@ class HostServer final : public record::BenchSink {
   TrickHook* tricks_ = nullptr;
   int32_t bench_client_ = -1;
 
-  // The CAL in flight (one at a time).
-  enum class CalStep : uint8_t { None, Send, Wait, Get, GetWait, Saved };
-  struct CalJob {
+  // The relayed request in flight (one at a time): CAL, PARAM_GET or PARAM_SET.
+  struct RelayJob {
     int32_t client;
-    uint8_t seq;       // the client's CAL seq
-    uint8_t op;
+    uint8_t seq;         // the client's request seq
+    uint8_t request;     // its host type
+    uint8_t op;          // CAL: the op, joint and offset
     uint8_t joint;
     int16_t offset_a16;
-    CalStep step;
-    uint8_t req_type;  // the body command in the slot, and its seq
+    uint8_t pid;         // PARAM_*: the param id; PARAM_SET: the value and persist
+    int16_t value;
+    bool persist;
+    kilo_param_value_t before;  // PARAM_SET: the body's PARAM_VALUE before the set
+    RelayStep step;
+    uint8_t req_type;    // the body command in the slot, and its seq
     uint8_t req_seq;
     uint64_t deadline_us;
-    bool saved;
+    bool saved;          // EEPROM_SAVED came
   };
-  CalJob cal_ = {-1, 0, 0, 0, 0, CalStep::None, 0, 0, 0, false};
-  CalGate* cal_gate_ = nullptr;
+  RelayJob relay_ = {-1, 0, 0, 0, 0, 0, 0, 0, false, {}, RelayStep::None, 0, 0, 0, false};
+  ChangeGate* change_gate_ = nullptr;
   HostPostureHook* posture_hook_ = nullptr;
   bool posture(uint8_t code, uint8_t ticks, uint8_t flags);  // through the hook, else SET_POSTURE
 };

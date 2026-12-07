@@ -6,6 +6,7 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo posture {limp,rest,sit,stand,stance,calib,zero} [--transition TICKS] [--for S]
     kilo cal show | set JOINT DEGREES | nudge JOINT DEGREES | save | revert   (kilo.cli_cal)
+    kilo param [list] | get NAME | set NAME VALUE [--save]   the body's live parameters (kilo.cli_param)
     kilo guard [on|off|status]   the distance guard
     kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT   the body firmware, through
                                    the mind or onto its boot card
@@ -84,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="hold for S seconds, then exit")
 
     __import__("kilo.cli_cal").cli_cal.add_parser(sub)  # kilo cal (cli_cal.py)
+    __import__("kilo.cli_param").cli_param.add_parser(sub)  # kilo param (cli_param.py)
 
     s = sub.add_parser("guard", help="the distance guard: on, off, or how it stands")
     s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")

@@ -76,8 +76,11 @@ public key is built into the kernel. Code: `kernel/mind/net/`,
 ## Params and the model
 
 `[[params]]` are the body's live parameters: a stable dense `id`, `default`,
-`min`, `max`, `unit`, `doc`. The body keeps the table in flash, and
-`PARAM(NAME)` reads the live value.
+`min`, `max`, `unit`, `doc`, and `model = true` for those whose default the
+mind's model and planner use. The body keeps the table in flash, and
+`PARAM(NAME)` reads the live value. `min..max` is the one range rule: the
+body refuses a `PARAM_SET` outside it. The laptop reads and sets them through
+the mind (`kilo param`, the host channel's `PARAM_GET` and `PARAM_SET`).
 
 `[model]` and the `LEG_*` params are the body model that every move is
 planned on. `[model.about]` gives each number's meaning and where it came

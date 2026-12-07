@@ -6,7 +6,7 @@
 #   3. the freestanding build (no libc or libstdc++ beyond memcpy/memset/memcmp, libm's
 #      float sinf cosf sincosf tanf atanf atan2f);
 #   4. kilo-mind-host against the virtual body (the real body core on a pty), and
-#      against a silent pty and a protocol-1 fake body; kilo --host (status, monitor, posture,
+#      against a silent pty and a protocol-1 fake body; kilo --host (status, monitor, posture, cal, param,
 #      log, the bridge, kilo reboot: exit 3, kilo update into --card DIR: exit 3 and the
 #      card's files checked), all over the Noise channel with a throwaway key (kilo key init),
 #      and refused: a key the mind does not know, no key file, a plaintext frame;
@@ -293,6 +293,24 @@ wait "$CALIB_PID"
 expect "$OUT/cli_calib.txt" "holding calib" "the calibration posture held over --host"
 expect "$OUT/host_listen.log" "host: client [0-9]+: calibration joint 10 offset \+13\.50 deg" "the mind's log of the nudge"
 expect "$OUT/host_listen.log" "host: calibration saved \(EEPROM_SAVED\)" "the mind's log of the save"
+
+# Live params over --host: the mind relays PARAM_GET / PARAM_SET to the real body core.
+KPY -m kilo.cli param --host "$H" > "$OUT/cli_param_list.txt"
+expect "$OUT/cli_param_list.txt" "^  WD_STOP_MS +500 ms +default 500 +range 100\.\.5000$" "param list over --host"
+expect "$OUT/cli_param_list.txt" "^  LEG_L1_MM +45 mm +default 45 +range 20\.\.120  model$" "param list: a model param"
+KPY -m kilo.cli param set WD_STOP_MS 600 --host "$H" > "$OUT/cli_param_set.txt"
+expect "$OUT/cli_param_set.txt" "^WD_STOP_MS 500 -> 600 \(the body's RAM" "param set over --host"
+expect "$OUT/cli_param_set.txt" "^\* WD_STOP_MS +600 ms" "param set: the body's value read back"
+if KPY -m kilo.cli param set WD_STOP_MS 50 --host "$H" > "$OUT/cli_param_far.txt" 2>&1; then
+    echo "FAILED: param set outside the spec's range"; exit 1
+fi
+expect "$OUT/cli_param_far.txt" "the body refused: WD_STOP_MS is 100\.\.5000 ms" "param set out of range: the body's refusal"
+KPY -m kilo.cli param set wd_stop_ms 500 --save --host "$H" > "$OUT/cli_param_save.txt"
+expect "$OUT/cli_param_save.txt" "^WD_STOP_MS 600 -> 500 \(saved to the body's EEPROM\)" "param set --save (EEPROM_SAVED)"
+expect "$OUT/host_listen.log" "host: param WD_STOP_MS \(id 0\) 500 -> 600 ms, RAM only" "the mind's log of the set"
+expect "$OUT/host_listen.log" "host: param set WD_STOP_MS \(id 0\) failed: the body refused" "the mind's log of the refusal"
+expect "$OUT/host_listen.log" "host: param WD_STOP_MS \(id 0\) 600 -> 500 ms, saved to the EEPROM" "the mind's log of the save"
+
 
 KPY -m kilo.cli log --host "$H" --lines 30 --duration 1 > "$OUT/cli_log.txt"
 expect "$OUT/cli_log.txt" "[0-9]+\.[0-9]{3} I host: client [0-9]+ gave up control \(released\): REST latched" \
