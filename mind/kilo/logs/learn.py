@@ -69,6 +69,7 @@ from typing import Any
 from kilo.logs import battery
 
 A16 = 16.0
+POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
 SERVOS = 1 << 2        # TELEMETRY flags SERVOS_POWERED
 NO_BATTERY = 1 << 9
 STREAM_FLAG = 1 << 3
@@ -932,11 +933,15 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
             return
         ms = [m for _, m in cur]
         refd = [m for m in ms if m.ref_pitch or m.ref_roll]
+        # a reference at POSE's range (+-30 deg) is the range's end, not the model's attitude (the rear-up's
+        # stand, 57 nose up, goes out as 30): no reference for that axis
+        rp = [m for m in refd if abs(m.ref_pitch) < POSE_REF_MAX_A16]
+        rr = [m for m in refd if abs(m.ref_roll) < POSE_REF_MAX_A16]
         n = len(ms)
         out.append(Hold(cur_lab[0], cur_lab[1], boot, cur[0][0], round(span, 2), n,
                         round(sum(-m.corr_pitch for m in ms) / A16 / n, 3), round(sum(m.corr_roll for m in ms) / A16 / n, 3),
-                        round(sum(-(m.pitch - m.ref_pitch) for m in refd) / A16 / len(refd), 3) if refd else None,
-                        round(sum(m.roll - m.ref_roll for m in refd) / A16 / len(refd), 3) if refd else None, source))
+                        round(sum(-(m.pitch - m.ref_pitch) for m in rp) / A16 / len(rp), 3) if rp else None,
+                        round(sum(m.roll - m.ref_roll for m in rr) / A16 / len(rr), 3) if rr else None, source))
 
     prev_t = None
     for t, m in tel:
@@ -958,7 +963,8 @@ POINTS = {
     ("walk", "nose_up"): "[model.correction] imu_pitch_deg, com_dx_mm (item 6)",
     ("walk", "roll"): "com_dy_mm, leg_dz_mm, a leg's zero: the left pull (item 14)",
     ("frame", "nose_up"): "com_dx_mm, com_dz_mm, the give of the legs carrying him (items 13, 16)",
-    ("frame", "roll"): "com_dy_mm, the give of the legs carrying him on three legs (item 16)",
+    ("frame", "roll"): "com_dy_mm, the give of the legs carrying him on three legs, or on two and the tail "
+                       "([model.correction] tripod_lean_deg; items 12, 16)",
 }
 
 

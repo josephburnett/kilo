@@ -219,12 +219,16 @@ def _prediction(lines) -> dict:
                        for f in lines[1:] if f[0] == "frame"]}
 
 
-def predict(name: str | None = None, frames=None, start=None, mirror: bool = False, path: str | None = None) -> dict:
+def predict(name: str | None = None, frames=None, start=None, mirror: bool = False, path: str | None = None,
+            sets: dict | None = None) -> dict:
     """What the one predictor (kernel/mind/engine/predict.h, the one the trick player watches every move
     with) says a trick does to his attitude: a library trick by ``name``, or ``frames`` (a list of (dur,
     hold, flags, eleven whole-degree angles in canonical order)), from ``start`` (stand, sit, rest, eleven
-    angles, or None: frame 0's own rest), mirrored as it would play. Returns _prediction()'s dict."""
+    angles, or None: frame 0's own rest), mirrored as it would play. ``sets``: the model changed for a study
+    (engine-judge --set). Returns _prediction()'s dict."""
     args = [binary(path), "--predict", name if frames is None else "-", "--mirror", str(int(mirror))]
+    for k, v in (sets or {}).items():
+        args += ["--set", f"{k}={v}"]
     text = ""
     if isinstance(start, str):
         args += ["--from", start]
@@ -326,8 +330,8 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, s
     the move, mm), drop (the largest topple), stop_margin, stop_drop, pawed, top_frame, down_frame, names,
     predicted (TELEMETRY nose up at each frame's end), land (each frame's landing frame, None: the straight line
     to STAND), loads (each frame's most), watch: {band, from, until, pitch_max, rate_max, roll_max, tail_trim,
-    tail_trim_max, stop_ticks}}. ``sets``: the model changed for a study (com_dx, com_dz, tail_len,
-    tail_droop). None and {"why"} when the engine makes none."""
+    tail_trim_max, stop_ticks}}. ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
+    tail_len, tail_droop, tripod_lean, ...). None and {"why"} when the engine makes none."""
     from kilo.tricks.model import Posture, Trick
 
     args = [binary(path), "--trick", "rear", "--tempo", str(tempo), "--paw", str(int(paw))]

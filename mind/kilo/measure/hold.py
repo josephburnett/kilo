@@ -10,11 +10,13 @@ Two numbers are read off a play, and they are not the same:
 
 * the **peak load**: the most any leg servo carries at any point along the move (``path_loads``). It is
   what the kernel's predictor gives a move and the player logs with each play (kilo.logs.learn reads it).
-  Boots 20 and 21 peak at 1.43 kg cm in "back", where the model has the front knees 18 mm up and boot 21's
+  Boots 20 and 21 peak at 1.57 kg cm in "back" (1.43 level: the model rests him on the hind feet and the tail
+  there, and counts the lean he stands with on them, [model.correction] tripod_lean_deg), where the model has the front knees 18 mm up and boot 21's
   video has them on the floor: the model's load there is more than the hind servos carried, and they held.
 * the **give load**: what the hind servos carry at the end of the first move that loads them past
   hold_kgcm with nothing in front of the hips on the floor (``give_loads``): the load the legs gave way
-  under, hold_over_s after that move began. Boot 20: 1.25 in "up"; boot 21: 1.29 in "rise1".
+  under, hold_over_s after that move began. Boot 20: 1.47 in "up"; boot 21: 1.48 in "rise1" (1.25 and 1.29
+  level).
 
 This replays the rear-ups recorded on the floor (boot 20: the staged design's stage 1, three plays; boot
 21: the continuous design, four plays; mind/tests/fixtures) through the model, twice:
@@ -349,6 +351,8 @@ def main() -> None:
     if t is not None:
         print(f"the rear-up now: peak load {info['load_peak']:.2f} kg cm (in {info['top']['load_at']}), "
               f"{info['over_up']:.2f} s past {m.hold_kgcm} up and {info['over_down']:.2f} down")
+    else:
+        print(f"the rear-up now: {info['why']}")
     b = {}
     for name, params in (("the model before boot 25 (rear corners 24 mm lower)", OLD_HAUNCH), ("the body model", {}),
                          ("the body model, the tail on his left", B22_TAIL_LEFT)):

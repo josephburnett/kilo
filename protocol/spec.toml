@@ -1162,7 +1162,7 @@ sniff = 1
 table = 1
 wave_head = 1
 butt_up = 1
-rear_up = 2
+rear_up = 3
 wash_face = 1
 pee = 1
 stretch = 1
@@ -1305,6 +1305,18 @@ servo_tau_ms = 70
 #                      oscillator of this natural frequency and damping ratio, nose up
 #                      and down (pitch) and side to side (roll); 0 Hz: at once (not
 #                      measured yet: the self-calibration's quick lifts, kilo model fit)
+# What the rigid model does not have on the narrowest support he stands on:
+#   tripod_lean_deg    on the hind feet and the tail tip alone he stands leaned
+#                      up to this far off the model's level, to either side
+#                      (the rigid model: level). MEASURED: the rear-up's stand
+#                      (mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json)
+#                      settled 1.7, 2.7 and 3.7 deg to his right in its three
+#                      plays; an older design's tripod, 1.1 and 3.0 to his left.
+#                      Why is not known (the centre of mass aside, a hind servo
+#                      softer or its zero off: docs/known-gaps-worklist.md,
+#                      "Centre of mass to the side"). The servo load counts it
+#                      (engine/rest.h leg_load): each hind foot carries what it
+#                      does with his centre of mass leaned that far toward it.
 [model.correction]
 com_dx_mm = -3.0
 com_dy_mm = 0.0
@@ -1320,6 +1332,7 @@ sway_pitch_hz = 0.0
 sway_pitch_damp = 1.0
 sway_roll_hz = 0.0
 sway_roll_damp = 1.0
+tripod_lean_deg = 3.7
 
 # The servo zeros of Kilo's calibration, by legacy joint id 0..15 (the EEPROM
 # dump, kept byte for byte in body/test/test_kilo_eeprom.cpp): servo angle at joint angle 0. They decide where each
@@ -1346,8 +1359,10 @@ sway_roll_damp = 1.0
 #                      the joint folds back against its command until something
 #                      else (the front knees) takes the weight. FITTED to the
 #                      recorded rear-ups' "up" and rise1 (the hind shoulders' give
-#                      load 1.25 and 1.29 kg cm by the model; their peak load
-#                      earlier in the move, 1.43, held), seven plays, counted
+#                      load 1.25 and 1.29 kg cm by the model level, 1.47 and
+#                      1.48 with the lean on the hind feet and the tail; their
+#                      peak load earlier in the move, 1.43 and 1.57, held), seven
+#                      plays, counted
 #                      from the start of the move that loaded them
 #                      (kilo.measure.hold: the nose up predicted within 2.7 deg
 #                      rms, 5.5 without)
@@ -1596,13 +1611,14 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "correction.sway_pitch_damp" = ["...with this damping ratio (1: no overshoot)", "", "not measured"]
 "correction.sway_roll_hz" = ["...and side to side at this frequency (0: at once)", "Hz", "not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better"]
 "correction.sway_roll_damp" = ["...with this damping ratio", "", "not measured"]
+"correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "measured: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
 "servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "Kilo's EEPROM, read 2026-10-10"]
 "servo.reseated_rb_shoulder_czp" = ["the right hind shoulder's zero after it was re-seated", "servo deg", "read from the plays since 2026-11-19, not confirmed"]
 "servo.dir" = ["each servo turns this way for a positive joint angle, by joint id 0..15", "", "the body's joint table (body/src/core/joints.cpp)"]
 "servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.pulse_us" = ["the body clamps every pulse to this range", "us", "the body (body/src/core/joints.cpp)"]
-"servo.hold_kgcm" = ["what a leg servo holds for as long as asked", "kg cm", "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 (boots 20, 21; kilo.measure.hold)"]
+"servo.hold_kgcm" = ["what a leg servo holds for as long as asked", "kg cm", "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"]
 "servo.hold_over_s" = ["past hold_kgcm a leg servo holds this long, then gives way", "s", "fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)"]
 "tail.pivot_x_mm" = ["the tail's pivot, forward of the shoulders' middle", "mm", "the owner's ruler, 2026-11-16"]
 "tail.pivot_z_mm" = ["...and above the shoulder axles", "mm", "the owner's ruler, 2026-11-16"]

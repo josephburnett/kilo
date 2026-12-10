@@ -77,6 +77,9 @@ struct BodyModel {
   // finder's attitudes as TELEMETRY shows them, engine/rest.h)
   real imu_pitch_deg = (real)KILO_MODEL_CORRECTION_IMU_PITCH_DEG;
   real imu_roll_deg = (real)KILO_MODEL_CORRECTION_IMU_ROLL_DEG;
+  // on the hind feet and the tail tip alone he stands leaned up to this far to either side, where the rigid
+  // rest finder has him level (engine/rest.h leg_load counts it)
+  real tripod_lean_deg = (real)KILO_MODEL_CORRECTION_TRIPOD_LEAN_DEG;
   // the tail (spec [model.tail]) and the frame's outline ([model.outline]; some fitted): what may touch
   // the floor sitting and lying, for the rest finder (engine/rest.h)
   struct Tail {

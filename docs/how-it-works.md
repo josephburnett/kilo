@@ -105,10 +105,13 @@ Every move takes the same path, whoever asked for it.
    mass moved 3 mm each way. It gives each pose its predicted attitude and
    the move its peak servo load: the most any leg servo carries at any
    point along it (`worst_load`: his weight shared among what touches the
-   floor, times each foot's horizontal distance from the joint; the laptop's
-   tools ask the kernel for it, and the trick dynamics' load is within
-   0.08 kg cm under it at rest on the hind feet and the tail, the legs'
-   give), and how long a servo is past what it holds. It says he tips
+   floor, each foot its own share, along the body and across it, times the
+   foot's horizontal distance from the joint; on the hind feet and the tail
+   tip alone each hind foot's share as he stands leaned toward it, as far
+   as he was seen to lean there; the laptop's tools ask the kernel for it,
+   and the trick dynamics' load is within 0.08 kg cm under the level share
+   at rest there, the legs' give), and how long a servo is past what it
+   holds. It says he tips
    when, in any of those models,
    he comes to rest on something he only touches once he has gone over: his
    nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
