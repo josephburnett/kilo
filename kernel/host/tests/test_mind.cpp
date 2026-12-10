@@ -63,8 +63,11 @@ void test_remote_through_the_mind() {
     Rig up(on);
     CHECK(remote::rear_up_key() == 1);
     up.body.event(KILO_EVENT_IR_KEY, 0x42);
-    up.run_ms(4000);  // made a slice a pass (engine/work.h; after the posture moves worked out ahead), then played
-    CHECK(up.log.has("remote A1 (0x42, rear up): rear_up started") && !up.log.has("A1 (0x42, rear up): ignored"));
+    up.run_ms(4000);  // made a slice a pass (engine/work.h; after the posture moves worked out ahead)
+    // (on the body model no stand keeps the hind servos under what they hold: engine/rear.h refuses it)
+    CHECK(up.log.has("remote A1 (0x42, rear up): rear_up failed: no stand on the hind feet and the tail that the "
+                     "servos hold") &&
+          !up.log.has("A1 (0x42, rear up): ignored"));
   }
   {  // any other value is off
     MindConfig on;
@@ -415,6 +418,12 @@ void test_battery_judges_every_asker() {
   MindConfig cfg = MindRig::remote_cfg();
   cfg.rear_up_key = 1;
   MindRig r(cfg);
+  {  // the rear-up made on a study model whose stand the servos hold (the body model refuses it: engine/rear.h)
+    static planner::BodyModel study;
+    study.tripod_lean_deg = 0;
+    r.mind.maker().study(study);
+    r.mind.player().set_model(&study);
+  }
   r.attach_recorder();
   r.body.batt_mv = low;  // from the start: the battery at rest is this
   r.start();

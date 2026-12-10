@@ -752,11 +752,28 @@ void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, tricks::GuardWatch* w = n
   }
 }
 
+// The rear-up's player, watches and landings are held on a study model: the body model without the lean on
+// the hind feet and the tail ([model.correction] tripod_lean_deg 0), whose stand the servos hold.
+void rear_study(Rig& r) {
+  static planner::BodyModel m;
+  m.tripod_lean_deg = 0;
+  r.maker.study(m);
+  r.player.set_model(&m);
+}
+
 void test_rear_up_key() {
   set_rear_up_key(1);
   const uint8_t stop = (uint8_t)engine::kRearStopTicks;
+  {  // on the body model no stand keeps the hind servos under what they hold (he leans on the stand, and the
+     // hind shoulder on the side he leans to carries the more): refused, the refused signal, why said, nothing moves
+    Rig r;
+    const char* d = r.key_done("A1");
+    CHECKF(std::strcmp(d, "rear_up failed: no stand on the hind feet and the tail that the servos hold") == 0, "%s", d);
+    CHECK(r.remote.last_failed() && r.body.count(KILO_MSG_POSE) == 0 && !r.player.busy());
+  }
   {
     Rig r;
+    rear_study(r);
     const char* d = r.key_done("A1");
     CHECKF(std::strncmp(d, "rear_up started: up to ", 23) == 0, "%s", d);
     // the player's first keys, once the model's prediction of the move is made (a slice a pass)
@@ -776,6 +793,7 @@ void test_rear_up_key() {
   }
   {  // B6 while it plays: the end posture (STAND) over the stop's ticks, the transition waited for, then STAND
     Rig r;
+    rear_study(r);
     r.key("A1");
     for (int i = 0; i < 200 && !r.player.playing(); i++) r.pass();
     r.run_ms(40);
@@ -788,6 +806,7 @@ void test_rear_up_key() {
   }
   {  // C7 while it plays: stopped the same way (it comes down), frozen; A1 does not unfreeze
     Rig r;
+    rear_study(r);
     r.key("A1");
     for (int i = 0; i < 200 && !r.player.playing(); i++) r.pass();
     r.run_ms(40);
@@ -797,6 +816,7 @@ void test_rear_up_key() {
   }
   {  // walking: the quick stop first, then the rear-up
     Rig r;
+    rear_study(r);
     r.key("A4", 800);
     CHECK(r.walker.active());
     CHECK(std::strncmp(r.key_done("A1"), "rear_up started", 15) == 0 && !r.walker.active());
@@ -807,6 +827,7 @@ void test_rear_up_key() {
   {  // USB power: refused, nothing moves, and not a battery refusal (the battery of every named move is the
      // maker's judge's, Mind::move_battery: test_mind.cpp test_battery_judges_every_asker)
     Rig r;
+    rear_study(r);
     r.body.batt_mv = 0;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.run_ms(40);
@@ -817,6 +838,7 @@ void test_rear_up_key() {
   }
   {  // a body that stays level (pushed down, or the model wrong): off the path once he should be up, down
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     r.run_ms(4000);
     CHECKF(r.log.has("trick rear_up: off the path in "), "the path watch");
@@ -824,6 +846,7 @@ void test_rear_up_key() {
   }
   {  // a body that follows the model: the whole move, up, the hold on the stand, down, ends DONE in STAND
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     uint32_t ticks = 0;
     tricks::total_ticks(*r.player.trick(), tricks::kSpeedUnity, &ticks);
@@ -840,6 +863,7 @@ void test_rear_up_key() {
   }
   {  // up on the stand, C7: the landing, down the way he went up (not the straight line), STOPPED
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
     uint32_t to_top = 20;  // into the stand's hold
@@ -854,6 +878,7 @@ void test_rear_up_key() {
   }
   {  // a roll that grows on the stand: the roll watch stops it, and he lands the planned way
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
     uint32_t to_rise = 20;
@@ -865,6 +890,7 @@ void test_rear_up_key() {
   }
   {  // a tilted start (his left side 10 deg down): the roll watch stops it at once, the straight line to STAND
     Rig r;
+    rear_study(r);
     r.body.roll = 10 * 16;
     r.run_ms(40);
     r.key_done("A1");
@@ -876,6 +902,7 @@ void test_rear_up_key() {
   {  // pushed: his nose 6 deg further down all along than the model has it (a hand on his back, a soft
      // floor): inside the band, the whole move plays
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     uint32_t ticks = 0;
     tricks::total_ticks(*r.player.trick(), tricks::kSpeedUnity, &ticks);
@@ -885,6 +912,7 @@ void test_rear_up_key() {
   {  // pushed harder, 12 deg: off the path once it is watched (the crouch on): down (before the settle the
      // straight line to STAND, from it the planned way)
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     follow_path(r, 6000, 0, nullptr, (int16_t)(12 * 16));
     CHECKF(r.log.has("trick rear_up: off the path in ") &&
@@ -894,6 +922,7 @@ void test_rear_up_key() {
   {  // the hind legs give way on the stand (the nose sank 18 deg/s): off the path, he
      // lands the planned way
     Rig r;
+    rear_study(r);
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
     uint32_t to_rise = 20;

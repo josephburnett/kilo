@@ -133,11 +133,11 @@ void test_the_screen_decides() {
   }
   // what the model says today: play dead and the handstand among them
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
-  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches); its hind
-  // shoulder past hold_kgcm only for an instant since the rear corners went up 24 mm (it was over a
-  // second, too heavy for a servo)
+  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches); sitting
+  // back with one paw up, the hind foot on the side the weight goes to carries the more (engine/rest.h
+  // leg_load), and its shoulder is past hold_kgcm for over hold_over_s: too heavy for a servo
   const Screen& five = sk.screen(find_skill("high_five"));
-  CHECKF(five.risky && five.load > m.hold_kgcm && five.over_s < (real)0.2 && five.drop > kRiskDropMm, "%s %.2f",
+  CHECKF(five.risky && five.load > m.hold_kgcm && five.over_s > m.hold_over_s && five.drop > kRiskDropMm, "%s %.2f",
          five.why, (double)five.over_s);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
@@ -270,15 +270,19 @@ void test_every_trick_plays_to_its_end() {
       const tricks::Trick* tr = r.mind.player().trick();
       // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
       // engine/predict.h, the player's load check) plays, with the OVERLOAD warning and counted (kTrickLoadWarn:
-      // the recording of such a play is wanted). None is overloaded now: boxing, high five and hands up were (a
-      // hind shoulder past what it holds for over a second) until the rear corners went up 24 mm
-      // ([model.outline] haunch_z_mm, boot 25's rear-ups): sitting back he rests on them.
-      bool heavy = !std::strcmp(name, "boxing") || !std::strcmp(name, "high_five") || !std::strcmp(name, "hands_up");
-      if (heavy) std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
+      // the recording of such a play is wanted). Overloaded: the three whose weight goes onto one hind foot
+      // (engine/rest.h leg_load: each foot its own share): high five (sitting back, one paw up), the
+      // handstand and the push-up (rolled onto one side); every other one within hold_over_s.
+      bool heavy = !std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up");
+      std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
       char over[64];
       std::snprintf(over, sizeof over, "trick %s: OVERLOAD: the model says a servo gives way", name);
-      CHECKF(!p.overload && !r.log.has(over) && p.over_s < 0.5f && !p.refused,
-             "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
+      if (heavy)
+        CHECKF(p.overload && r.log.has(over) && p.over_s > 3 && !p.refused, "%s: overload %d refused %d over %.2f",
+               name, (int)p.overload, (int)p.refused, (double)p.over_s);
+      else
+        CHECKF(!p.overload && !r.log.has(over) && p.over_s < 0.8f && !p.refused,
+               "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
         beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||
@@ -596,6 +600,11 @@ void test_every_move_carries_its_design() {
     CHECKF(tricks::move_design(name) != 0, "%s", name);
   CHECK(tricks::move_design("be_standing") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;
+  {  // the rear-up made on a study model whose stand the servos hold (the body model refuses it: engine/rear.h)
+    static planner::BodyModel study;
+    study.tripod_lean_deg = 0;
+    r.maker.study(study);
+  }
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
     MoveAsk a;
     a.name = name;

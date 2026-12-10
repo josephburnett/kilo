@@ -31,7 +31,10 @@
 // rest is on the hind feet and the tail tip alone, the centre of mass kRearSideMm inside, nose up at most
 // RearGoal.pitch_max, every hind servo under hold_kgcm: the highest by the front paws (to kRearHeightBinMm),
 // and of those the one whose larger hind load (shoulder or knee) is the least: the hip and the knee share the
-// load as evenly as that height allows. The gather: every hind pose whose rest with the paws folded is on the
+// load as evenly as that height allows. The hind loads are each leg's as he stands leaned toward it (engine/rest.h
+// leg_load: on the hind feet and the tail tip alone he stood up to [model.correction] tripod_lean_deg off level,
+// the leg he leaned to carrying the more); with that lean no stand under kRearStandPitchMax keeps them under
+// hold_kgcm, and the rear-up is refused ("no stand on the hind feet and the tail that the servos hold"). The gather: every hind pose whose rest with the paws folded is on the
 // hind feet and the tail tip kRearSideMm inside, with the front legs (by the legs' own geometry, BodyModel::ik)
 // reaching straight down to the floor under the front shoulders; tried by the least load once the paws fold,
 // the first whose way from the settle and on to the stand passes the checks below.

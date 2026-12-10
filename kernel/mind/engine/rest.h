@@ -70,6 +70,8 @@ constexpr uint32_t kKnees = 0xF0u;
 constexpr uint32_t kHaunches = (1u << kHaunchL) | (1u << kHaunchR);
 constexpr uint32_t kBelly = (1u << kBellyL) | (1u << kBellyR);
 constexpr uint32_t kTail = 1u << kTailTip;
+// On the hind feet and the tail tip alone (the rear-up's stand): what leg_load counts his lean on.
+constexpr uint32_t kHindTripod = (1u << (kFootLF + 2)) | (1u << (kFootLF + 3)) | kTail;
 // What may carry him in a posture and between postures: the feet, the knees, the haunches, the belly and
 // the tail (not his back, the Pi, the nose or a shoulder).
 constexpr uint32_t kMayCarry = kFeet | kKnees | kHaunches | kBelly | kTail;
@@ -122,17 +124,23 @@ TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool 
 V3 com(const BodyModel& m, Servos s, const Joints& j);
 // The rest of pose j, starting from the orientation of `from` (null: level).
 Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from = nullptr);
-// What a pair of legs carries at rest r, both sides alike (seen from the side): the share of his weight on
-// their feet and each servo's load (the foot's share times its horizontal distance from the joint, kg cm).
-// With more than two contacts along the body statics alone cannot say how they share: each contact is
-// taken as a spring of the same stiffness under a rigid body (the tail tip half as stiff), so the share
-// falls in a straight line along the body and carries his weight at the centre of mass; a contact that
-// would have to pull lifts off. Points within 3 mm of the floor count as on it (the legs give that much
-// under load). Feet off the floor carry nothing.
+// What a pair of legs carries at rest r: the share of his weight on each foot and each servo's load (its
+// foot's share times the foot's horizontal distance from the joint, kg cm). With more than three contacts
+// statics alone cannot say how they share: each contact is taken as a spring of the same stiffness under a
+// rigid body (the tail tip half as stiff), so the share is a plane over the floor, along the body and
+// across it, that carries his weight at the centre of mass; a contact that would have to pull lifts off.
+// So the foot on the side the centre of mass is toward carries more (a centre of mass aside, a lean, a paw
+// lifted), and its servos with it. On the hind feet and the tail tip alone each hind foot carries the most
+// it does with him leaned [model.correction] tripod_lean_deg toward it (he stands leaned that far either way;
+// the rigid rest finder has him level). Points within 3 mm of the floor count as on it (the legs give that
+// much under load). Feet off the floor carry nothing.
 constexpr real kShareMm = 3;  // a point this near the floor shares his weight (the legs give that much)
 struct LegLoad {
-  real feet_g = 0;                 // on both feet together
-  real sh_kgcm = 0, kn_kgcm = 0;   // each shoulder's and knee's servo
+  real feet_g = 0;                 // on both feet together (level)
+  real foot_g[2] = {};             // on each (the most, leaned): the pair's first leg (LF or RB), its second
+  real sh[2] = {}, kn[2] = {};     // each leg's shoulder and knee servo, kg cm (the same order)
+  real sh_kgcm = 0, kn_kgcm = 0;   // the larger of the two shoulders' and of the two knees'
+  int sh_leg = 0, kn_leg = 0;      // ...which leg's (planner::LF .. LB)
   real clear_mm = 0;               // the lowest of these legs' feet and knees above the floor
 };
 LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, bool front);

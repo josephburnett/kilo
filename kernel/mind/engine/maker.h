@@ -95,6 +95,9 @@ class Maker {
   const Skills& skills() const { return skills_; }
   const Rear& rear() const { return rear_; }  // the rear-up as last made (its loads, its stand)
   const BodyModel& model() const { return model_; }
+  // A study: every move from here on made on `m` instead of the body model (the host tests: the rear-up's
+  // player and landings, on a model whose stand the servos hold). Kilo's mind never calls it.
+  void study(const BodyModel& m) { model_ = m; }
 
  private:
   enum class Kind : uint8_t { None, Skill, Rear, Paw, Pee, Stretch };

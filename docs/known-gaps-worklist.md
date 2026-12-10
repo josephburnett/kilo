@@ -34,22 +34,34 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
    - Gap: `[model.servo] hold_kgcm` is 0.9, an estimate. Standing (0.47 by
      the model) always held. Two recorded designs of the rear-up gave way
      with the hind shoulders at a give load of 1.25 (in "up") and 1.29
-     (in "rise1"): what they carry by the model in the first pose
+     (in "rise1") level, 1.47 and 1.48 with the lean on the hind feet and
+     the tail counted: what they carry by the model in the first pose
      with nothing in front of the hips on the floor (`kilo.measure.hold`).
-     Their peak load, 1.43 in "back" (item 18), is not where they gave way:
-     there the video has the front knees on the floor, which the model has
-     18 mm up, so the model's load is more than they carried. No play whose
+     Their peak load, 1.43 level and 1.57 leaned in "back" (item 18), is not
+     where they gave way: there the video has the front knees on the floor,
+     which the model has 18 mm up, so the model's load is more than they
+     carried. No play whose
      peak load by the model lay between 0.5 and 1.08 sagged: the kick
      (0.72), the stretch (0.54), the handshake (0.53) and the rear-up with
      the hind feet under the knees (1.08, 0.07 s above `hold_kgcm`) held;
      those that went over (the pee, hi, an earlier rear-up) went over on
-     the roll or rose above the model. None kept a servo between 0.5 and 1.2
-     for long. `hold_over_s` (1.0)
+     the roll or rose above the model. The rear-up's stand held 2.9 s in
+     one play at 0.81 kg cm by the model (its own lean), and in two plays
+     gave way 0.65 s into the stand's hold at 0.86 to 0.93 by the model (the
+     two plays' own leans, the most seen): the first recorded holds between
+     0.5 and 1.2, and they agree with 0.9 and 1.0 s without fixing either
+     closer, because the lean that sets each play's load is only bounded.
+     `hold_over_s` (1.0)
      is fitted to seven plays of one move (the fit's best is 1.05, within
      its 0.05 grid step). The load itself is the rigid rest finder's: it
      leaves out the legs' give (the trick dynamics, which has it, puts the
-     rear-up's top 0.07 kg cm lower), and on four feet it shares his weight
-     as equal springs, unmeasured (the dynamics differ by up to 0.1 in SIT).
+     rear-up's top 0.07 kg cm lower), and it shares his weight as equal
+     springs, unmeasured (the dynamics differ by up to 0.1 in SIT). Each foot
+     carries its own share, along the body and across it: where the rigid
+     rest finder puts him on three feet with the fourth more than 3 mm up,
+     the foot across from the lifted one carries the most, so the high five,
+     the handstand and the push-up are past `hold_over_s` by the model (all
+     three are refused by their screen already).
    - Why it matters: the engine refuses any move that keeps a servo above
      `hold_kgcm` for longer than `hold_over_s`. Too low refuses moves he can
      do; too high plays moves that fold a leg.
@@ -57,23 +69,36 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
      (`kilo.measure.hold`).
 
 3. **Rear-up stand.**
-   - Gap: the rear-up stands on the hind feet and the tail tip. This design
-     has not run on Kilo. The rear-ups recorded running to their end were of
-     the design before it, up from a crouch with the hind feet under the
-     knees: three plays, all held, at a peak load of 1.08 kg cm by the model
-     (0.07 s above `hold_kgcm`), at most 4.5 to 5.5 degrees off the model
-     (the nose up 42 where the model has 37). They say nothing of the stand
-     on the tail. By the model he reaches 57 degrees nose up, each hind
-     shoulder servo holds 0.71 kg cm there, its peak load is 1.25 (in the
-     quick move up onto the hind feet and again on the way down; the number
-     the player will log), and the servos spend 0.64 s above `hold_kgcm` in
-     all. That 1.25 is this move's peak, not a load anything gave way under.
-     The A1 key is off unless the kernel is built with `KILO_REAR_UP=1`.
-   - Why it matters: the move rests on two unmeasured things: what a servo
-     holds (item 2), and the tail servo's zero pointing straight back. If
-     the zero is off, the tail tip lands to one side and he leans.
-   - To close: play it on Kilo and compare the recording with the model
-     (`kilo log trick`).
+   - Gap: the rear-up stands on the hind feet and the tail tip. Its three
+     recorded plays (`mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json`)
+     all reached the stand, 53 degrees nose up where the rigid model has 57
+     (the trick dynamics, with the legs' give, 54.3). At the end of the
+     settle he was 3.7 degrees further nose up than the model (26.4 against
+     22.7); the legs' give does not explain that, and nothing in the model
+     does yet. On the stand each play leaned to his right, 1.7, 2.7 and 3.7
+     degrees off the model's level (item 12). Two of them went over to his
+     right in the stand's hold with no new frame, the roll running away
+     from 3.36 s into the play, and ended on the back; the third held the
+     stand, the stretch and both bats and rolled to 17 degrees in "lower",
+     then landed standing. The model now counts the lean
+     (`[model.correction] tripod_lean_deg`): the hind shoulder he leans to
+     carries 0.93 kg cm on the stand (0.71 level), past `hold_kgcm`, and by
+     `hold_over_s` gives way 3.39 s into the play, where the two runaways
+     began. With that, no stand the planner can reach under its 57-degree
+     limit holds, and it refuses the rear-up. The tail tip sat straight
+     behind him (the owner, and the video): a crooked tail zero would need
+     about 20 degrees to lean him this far, so it is not the cause. The
+     runaway turns mostly about his own back-to-belly axis (yaw rate about
+     five times the roll rate), which a rigid fall over the right foot and
+     the tail tip would not do: the right hind leg folding fits it; the
+     video from his right side shows that leg lower in the last frames, not
+     sharply enough to prove it.
+   - Why it matters: A1 is refused until the model has a stand the servos
+     hold with the lean counted. The model has no servo that gives way over
+     time (the trick dynamics' servos only give in proportion), so it
+     cannot say which landing would save a stand that is going over.
+   - To close: the cause of the lean (item 12), then a stand the planner can
+     hold; play it and compare (`kilo log trick`).
 
 4. **Ground travel of the trot and the crawl.**
    - Gap: `[model.travel] trot_ground_frac` and `crawl_ground_frac` are 1
@@ -109,7 +134,10 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
    - Gap: `servo_lag_d_ms`, `servo_tau_d_ms` and `servo_give` are at their
      defaults for all 16 joints. The get-ups on the floor fit a left hind
      servo 1.3 to 2.1 times as soft as the others; a recorded rear-up rules
-     that out. The two are not reconciled.
+     that out. The two are not reconciled. The rear-up's stand leaned to
+     his right as far as a right hind shoulder 1.3 times as soft would lean
+     it (item 12: so would the centre of mass aside), and its two falls
+     began where that shoulder, the more loaded one, passes what it holds.
    - Why it matters: an asymmetric servo makes him roll where the model
      predicts none.
    - To close: the self-measurement's quick lifts per leg, then `kilo model
@@ -161,7 +189,17 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
       model lifts the left one and follows both falls to the end of the
       step within about 2 degrees. This is a yes-or-no observation: it
       bounds the offset, it does not measure it, and a leg that gives more
-      on one side could do the same.
+      on one side could do the same. The rear-up's stand on the hind feet
+      and the tail leaned to his right in all three of its plays, 1.7 to 3.7
+      degrees off the model's level; on the trick dynamics the centre of mass
+      1.6 to 3.3 mm to his right gives those leans, and with `hold_kgcm`
+      the two plays that went over need it at least 1.3 mm right and the
+      one that held at most 3.8 mm. But the right hind shoulder 1.3 times as
+      soft, or its zero 1 degree off, lean the stand just as far, and an
+      older design's tripod leaned 1.1 to 3.0 degrees to his LEFT, which
+      every one of these makes a lean to the right: no single number fits
+      both tripods. The model keeps 0 and counts the lean itself
+      (`[model.correction] tripod_lean_deg`, the most seen).
     - Why it matters: every three-legged move and every tip to the side.
       The pull to the left (14) and the lean on three legs (16) may share
       this cause.
@@ -237,8 +275,9 @@ model yet, because the recordings are too few.
     once there are five plays of each at a peak of half of `hold_kgcm` or
     more, over 300 mV. Sixteen held, at a peak of 0.47 to 1.08 kg cm on a
     pack at rest between 7.28 and 8.00 V; six sagged, all rear-ups at a
-    peak of 1.43, at 7.83 to 7.94 V (they gave way later, at a give load of
-    1.29: item 2). The load alone parts them, and the plays that sagged were
+    peak of 1.43 (1.57 with the lean on the hind feet and the tail counted),
+    at 7.83 to 7.94 V (they gave way later, at a give load of 1.29, 1.48
+    leaned: item 2). The load alone parts them, and the plays that sagged were
     on the fuller pack, so nothing in them shows the voltage and no fit can
     be made: the check gives the bracket. The peak of a play that sagged is
     not where it gave way; the fit reads the peak. To close: loaded moves
