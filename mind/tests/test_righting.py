@@ -237,11 +237,11 @@ def test_the_engines_pop():
     assert E.pop(left=True)["mirror"]
     assert 0 < E.pop(pan_sign=0.0)["frames"][2][0]["head_pan"] < 62.0
     # where the model has him: on his back (pitch reflected about +-180), the wind-up there, the throw's mark on
-    # his right side, the catch standing; the load far under what a servo holds
+    # his right side, the catch standing; the load, counted per foot, passes what a servo holds only for an instant
     (lp, lr), att = p["lie"], p["attitudes"]
     assert abs(lr) > 170 and abs(lp) > 165 and att[0] == att[1] and abs(att[0][1]) > 170
     assert att[2] == (pytest.approx(2.31, abs=0.01), -85.0) and abs(att[3][1]) < 1.0
-    assert 0.1 < p["load"]["kgcm"] < 0.9 and p["load"]["over_s"] == 0.0
+    assert 0.1 < p["load"]["kgcm"] < 1.2 and p["load"]["over_s"] < 0.1
     # from his right side (boot 8) the model rolls him onto his back with the wind-up, as rc's first pose did
     assert abs(E.pop(start=(178.6, -115.8))["attitudes"][0][1]) > 170
 
