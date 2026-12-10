@@ -384,6 +384,77 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
   return out;
 }
 
+namespace {
+// The floor's push on each of a pair's feet (legs a and b, into foot_g[0] and [1]) with his centre of mass
+// over (cx, cy) of the floor, the points `near` sharing his weight (leg_load). Every contact a spring of the
+// same stiffness under a rigid body (the tail tip half as stiff: a thin stick): the push at (x, y) is
+// w (A + B x + C y), A, B and C such that the pushes carry his weight at the centre of mass, along the body
+// and across it; a contact that would have to pull lifts off, and the rest share again. Points all on one
+// line: across that line they cannot tell, so only along it (and all at one point: they share alike).
+void share(const BodyModel& m, const V3 P[kPoints], const Rest& r, uint32_t near, real cx, real cy, int a, int b,
+           real foot_g[2]) {
+  real X[kPoints], Y[kPoints], w[kPoints];
+  int n = 0;
+  int idx[kPoints];
+  for (int i = 0; i < kPoints; i++) {
+    if (!(near >> i & 1)) continue;
+    V3 q = mul(r.R, P[i]);
+    X[n] = q.x;
+    Y[n] = q.y;
+    w[n] = i == kTailTip ? (real)0.5 : (real)1;
+    idx[n++] = i;
+  }
+  real W = m.total_g(), A = 0, B = 0, C = 0;
+  for (int pass = 0; pass < kPoints && n > 0; pass++) {
+    real s0 = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
+    for (int i = 0; i < n; i++) {
+      s0 += w[i];
+      sx += w[i] * X[i];
+      sy += w[i] * Y[i];
+      sxx += w[i] * X[i] * X[i];
+      sxy += w[i] * X[i] * Y[i];
+      syy += w[i] * Y[i] * Y[i];
+    }
+    // about the contacts' own centre
+    real mx = sx / s0, my = sy / s0;
+    real vxx = sxx - s0 * mx * mx, vxy = sxy - s0 * mx * my, vyy = syy - s0 * my * my;
+    real dx = cx - mx, dy = cy - my, det = vxx * vyy - vxy * vxy;
+    B = C = 0;
+    if (det > (real)1e-3 * (vxx + vyy) * (vxx + vyy) && det > (real)1e-6) {
+      B = W * (dx * vyy - dy * vxy) / det;
+      C = W * (dy * vxx - dx * vxy) / det;
+    } else if (vxx + vyy > (real)1e-6) {  // on one line: along it (its direction e, the spread's own)
+      real ex = vxx >= vyy ? vxx : vxy, ey = vxx >= vyy ? vxy : vyy, L = m_sqrt(ex * ex + ey * ey);
+      ex /= L;
+      ey /= L;
+      real v = ex * ex * vxx + 2 * ex * ey * vxy + ey * ey * vyy, dd = ex * dx + ey * dy;
+      B = ex * W * dd / v;
+      C = ey * W * dd / v;
+    }
+    A = W / s0 - B * mx - C * my;
+    int worst = -1;
+    real low = 0;
+    for (int i = 0; i < n; i++)
+      if (A + B * X[i] + C * Y[i] < low) {
+        low = A + B * X[i] + C * Y[i];
+        worst = i;
+      }
+    if (worst < 0) break;
+    X[worst] = X[n - 1];
+    Y[worst] = Y[n - 1];
+    w[worst] = w[n - 1];
+    idx[worst] = idx[n - 1];
+    n--;
+  }
+  foot_g[0] = foot_g[1] = 0;
+  for (int i = 0; i < n; i++) {
+    int leg = idx[i] - kFootLF;
+    if (leg == a) foot_g[0] = w[i] * (A + B * X[i] + C * Y[i]);
+    else if (leg == b) foot_g[1] = w[i] * (A + B * X[i] + C * Y[i]);
+  }
+}
+}  // namespace
+
 LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, bool front) {
   LegLoad out;
   V3 P[kPoints];
@@ -404,55 +475,42 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
     if ((kMayCarry >> i & 1) && mul(r.R, P[i]).z - rad[i] - floor <= kShareMm) near |= 1u << i;
   uint32_t mine = (1u << (kFootLF + a)) | (1u << (kFootLF + b));
   if ((near & mine) == 0) return out;
-  // every contact a spring of the same stiffness under a rigid body (the tail tip half as stiff: a thin
-  // stick): the floor's push at x is w (A + B x), A and B such that the pushes carry his weight at the
-  // centre of mass; a contact that would pull lifts off, and the rest share again
-  real c = mul(r.R, com(m, s, j)).x;
-  real X[kPoints], w[kPoints];
-  int n = 0;
-  int idx[kPoints];
-  for (int i = 0; i < kPoints; i++) {
-    if (!(near >> i & 1)) continue;
-    X[n] = mul(r.R, P[i]).x;
-    w[n] = i == kTailTip ? (real)0.5 : (real)1;
-    idx[n++] = i;
-  }
-  real W = m.total_g(), A = 0, B = 0;
-  for (int pass = 0; pass < kPoints && n > 0; pass++) {
-    real s0 = 0, s1 = 0, s2 = 0;
-    for (int i = 0; i < n; i++) {
-      s0 += w[i];
-      s1 += w[i] * X[i];
-      s2 += w[i] * X[i] * X[i];
-    }
-    real det = s0 * s2 - s1 * s1;
-    if (det < (real)1e-6) {  // all at one x: they share alike
-      A = W / s0;
-      B = 0;
-    } else {
-      A = W * (s2 - c * s1) / det;
-      B = W * (c * s0 - s1) / det;
-    }
-    int worst = -1;
-    real low = 0;
-    for (int i = 0; i < n; i++)
-      if (A + B * X[i] < low) {
-        low = A + B * X[i];
-        worst = i;
+  V3 c = mul(r.R, com(m, s, j));
+  share(m, P, r, near, c.x, c.y, a, b, out.foot_g);
+  out.feet_g = out.foot_g[0] + out.foot_g[1];
+  // on the hind feet and the tail tip alone he stands leaned up to [model.correction] tripod_lean_deg off the
+  // rigid model's level, to either side: each foot (and its servos) carries the most it does with his centre
+  // of mass that far across toward it (its height above the floor times the lean's tangent); the two
+  // together still carry what they do level (feet_g)
+  if (!front && near == kHindTripod && m.tripod_lean_deg > 0) {
+    real ux = r.R[0][1], uy = r.R[1][1], L = m_sqrt(ux * ux + uy * uy);  // the body's left, along the floor
+    if (L > (real)1e-6) {
+      real lean = radians(m.tripod_lean_deg), d = (c.z - floor) * m_sin(lean) / m_cos(lean);
+      for (int sgn = -1; sgn <= 1; sgn += 2) {
+        real g[2] = {};
+        share(m, P, r, near, c.x + (real)sgn * d * ux / L, c.y + (real)sgn * d * uy / L, a, b, g);
+        for (int side = 0; side < 2; side++) out.foot_g[side] = m_max(out.foot_g[side], g[side]);
       }
-    if (worst < 0) break;
-    X[worst] = X[n - 1];
-    w[worst] = w[n - 1];
-    idx[worst] = idx[n - 1];
-    n--;
+    }
   }
-  for (int i = 0; i < n; i++)
-    if (mine >> idx[i] & 1) out.feet_g += w[i] * (A + B * X[i]);
-  V3 h, k, f;
-  leg_points(m, s, j, a, &h, &k, &f);
-  real hx = mul(r.R, h).x, kx = mul(r.R, k).x, fx = mul(r.R, f).x;
-  out.sh_kgcm = out.feet_g / 2 * m_fabs(fx - hx) / 10000;
-  out.kn_kgcm = out.feet_g / 2 * m_fabs(fx - kx) / 10000;
+  // each servo carries its own foot's push times the foot's distance along the floor from its joint
+  for (int side = 0; side < 2; side++) {
+    V3 h, k, f;
+    leg_points(m, s, j, side == 0 ? a : b, &h, &k, &f);
+    real hx = mul(r.R, h).x, kx = mul(r.R, k).x, fx = mul(r.R, f).x;
+    out.sh[side] = out.foot_g[side] * m_fabs(fx - hx) / 10000;
+    out.kn[side] = out.foot_g[side] * m_fabs(fx - kx) / 10000;
+  }
+  // the larger, the right leg's when the two are alike (as named in the log)
+  int right = front ? 1 : 0;  // RF is the front pair's second, RB the hind pair's first
+  int left = 1 - right;
+  constexpr real kAlike = (real)1e-4;
+  int s_sh = out.sh[left] > out.sh[right] + kAlike ? left : right;
+  int s_kn = out.kn[left] > out.kn[right] + kAlike ? left : right;
+  out.sh_kgcm = out.sh[s_sh];
+  out.sh_leg = s_sh == 0 ? a : b;
+  out.kn_kgcm = out.kn[s_kn];
+  out.kn_leg = s_kn == 0 ? a : b;
   return out;
 }
 
@@ -481,9 +539,8 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
   WorstLoad w;
   for (int f = 0; f < 2; f++) {
     LegLoad l = leg_load(m, s, j, r, f == 1);
-    int leg = f == 1 ? planner::RF : planner::RB;
-    if (l.sh_kgcm > w.kgcm) w = {l.sh_kgcm, shoulder(leg)};
-    if (l.kn_kgcm > w.kgcm) w = {l.kn_kgcm, knee(leg)};
+    if (l.sh_kgcm > w.kgcm) w = {l.sh_kgcm, shoulder(l.sh_leg)};
+    if (l.kn_kgcm > w.kgcm) w = {l.kn_kgcm, knee(l.kn_leg)};
   }
   return w;
 }

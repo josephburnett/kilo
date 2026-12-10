@@ -21,8 +21,6 @@ using planner::round_i;
 namespace {
 
 constexpr int kLF = planner::LF, kRF = planner::RF, kRB = planner::RB, kLB = planner::LB;
-constexpr uint32_t kHindFeet = (1u << (kFootLF + planner::RB)) | (1u << (kFootLF + planner::LB));
-constexpr uint32_t kTripod = kHindFeet | kTail;  // the stand's and the gather's support
 constexpr uint32_t kMay = kFeet | kTail;         // what may touch the floor anywhere in the move
 // The searches' grids (degrees): the hind legs of the crouch; the front legs of the settle; the hind legs of
 // the stand (the knees as far back as they go) and of the gather.
@@ -243,7 +241,7 @@ void Rear::keep(Cand* list, int* n, const Cand& c) {
 // Is j at rest r a stand: on the hind feet and the tail tip alone, the centre of mass inside, not too steep,
 // every hind servo under what it holds, the paws clear? *out: what carries him there.
 bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const {
-  if (r.contacts != kTripod) return false;
+  if (r.contacts != kHindTripod) return false;
   real pitch = -telemetry_pitch(m, r);
   if (r.margin < kRearSideMm || m_fabs(r.roll) > 1 || pitch > g_.pitch_max || pitch < kRearMinTop) return false;
   LegLoad hl = leg_load(m, Servos::Reseated, j, r, false), fl = leg_load(m, Servos::Reseated, j, r, true);
@@ -431,9 +429,9 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         break;
       }
       case Step::Stand: {
-        // the stand: on the hind feet and the tail tip, the paws folded; the candidates by the front paws'
-        // height (to kRearHeightBinMm), then by the least of the larger hind servo load (the hip and the knee
-        // sharing it)
+        // the stand: on the hind feet and the tail tip, the paws folded; the candidates by the least of the
+        // larger hind servo load (hundredths of a kg cm; the hip and the knee sharing it), then by the front
+        // paws' height
         if (gi_ >= kStandN) {
           if (n_stand_ == 0) return fail("no stand on the hind feet and the tail that the servos hold");
           gi_ = 0;
@@ -458,7 +456,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Cand c;
         c.j = j;
         c.r = r;
-        c.score = -(real)round_i(st.paw_mm / kRearHeightBinMm) + m_max(st.sh_kgcm, st.kn_kgcm) / 100;
+        c.score = (real)round_i(m_max(st.sh_kgcm, st.kn_kgcm) * 100) - st.paw_mm / 1000;
         keep(stands_, &n_stand_, c);
         break;
       }
@@ -485,12 +483,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
         Rest rt = rest(m, Servos::Reseated, t, &from);
-        if (rt.contacts != kTripod || rt.margin < kRearSideMm || m_fabs(rt.roll) > 1) break;
+        if (rt.contacts != kHindTripod || rt.margin < kRearSideMm || m_fabs(rt.roll) > 1) break;
         Joints j;
         if (!front_down(m, t, rt, &j)) break;
         j.a[kTilt] = settle_j_.a[kTilt];
         Rest r = rest(m, Servos::Reseated, j, &rt);
-        if ((r.contacts & ~kMay) != 0 || (r.contacts & kTripod) != kTripod) break;
+        if ((r.contacts & ~kMay) != 0 || (r.contacts & kHindTripod) != kHindTripod) break;
         bool near = true;
         for (int leg = kLF; leg <= kRF && near; leg++) near = height(m, j, r, kFootLF + leg) <= kShareMm;
         if (!near) break;
@@ -502,7 +500,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         break;
       }
       case Step::GatherPath: {
-        // for the stands in turn (the highest first), the gathers in turn (the least loaded first): the move
+        // for the stands in turn (the least loaded first), the gathers in turn (the least loaded first): the move
         // from the settle (seg 0), on to the stand (seg 1), a sample at a time; the first pair that keeps him
         // on his feet and tail, never near an edge, without a fall, and ends on the stand
         int s = ci_ / kKeep, w = ci_ % kKeep;
@@ -516,8 +514,8 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         const Joints& bj = seg_ == 0 ? cand_[w].j : stands_[s].j;
         if (sn_ == 0 && seg_ == 0) cur_ = settle_rest_;
         if (!follow_step(m, a, bj)) break;
-        bool ok = moved_ok(kMay) && (cur_.contacts & kTripod) == kTripod;
-        if (ok && seg_ == 1) ok = cur_.contacts == kTripod && m_fabs(cur_.pitch - stands_[s].r.pitch) <= 3;
+        bool ok = moved_ok(kMay) && (cur_.contacts & kHindTripod) == kHindTripod;
+        if (ok && seg_ == 1) ok = cur_.contacts == kHindTripod && m_fabs(cur_.pitch - stands_[s].r.pitch) <= 3;
         if (!ok) {
           ci_++;
           seg_ = 0;

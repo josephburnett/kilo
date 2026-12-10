@@ -4,9 +4,12 @@ friction, every contact including the tail tip and the haunches), and the body m
 ([model.servo] hold_kgcm, hold_over_s; kilo.measure.hold) held against the recorded plays of the designs it
 replaced: boot 20's staged rear-up, boot 21's continuous one, boot 22's and boot 25's (mind/tests/fixtures).
 The move now: onto the hind feet with the tail centred under him as a prop, a stretch and two
-bats, and down the way it went up, ending standing; never played on Kilo.
+bats, and down the way it went up, ending standing. The three plays of its first stand on the floor
+(fixtures/rear_up_stand_2026_12_10_b28.json) all leaned to his right on the stand, and two went over: the
+body model counts that lean ([model.correction] tripod_lean_deg), and the engine stands him on the stand the
+hind servos hold least loaded with it, the tallest under its cap.
 
-Simulation only, except the fixtures: nothing here was tried on Kilo.
+Simulation only, except the fixtures.
 """
 
 from __future__ import annotations
@@ -28,6 +31,9 @@ FIXTURE = Path(__file__).parent / "fixtures" / "rear_up_2026_12_01_b20.json"
 LAG_S = 0.12  # tricks/model.h kTrackLagUs
 SOFT_LEFT = (("lb_shoulder", 1.5), ("lb_knee", 1.5), ("rb_shoulder", 0.5), ("rb_knee", 0.5))
 MODEL = BodyModel()
+# A study: the body model without the lean on the hind feet and the tail ([model.correction] tripod_lean_deg 0):
+# his weight shared level, as the trick dynamics stands him.
+STUDY = {"tripod_lean": 0}
 
 
 @pytest.fixture(scope="module")
@@ -69,10 +75,10 @@ def test_the_move_as_made(rear):
                                                                                          "recrouch", "stand"]
     assert info["top_frame"] == 4 and info["down_frame"] == names.index("lower")
     top = info["top"]
-    # the stand (the model): about 57 deg nose up (TELEMETRY) on the hind feet and the tail tip
+    # the stand (the model): about 60 deg nose up (TELEMETRY) on the hind feet and the tail tip
     # alone, the centre of mass 12 mm or more inside them, the paws folded over 20 cm off the floor and
     # stretched higher, every hind servo under what it holds there, the hip carrying more than the knee
-    assert 50 < top["pitch"] <= 57 and top["top_margin"] >= 12 and top["paw"] > 200 and top["reach"] > top["paw"]
+    assert 58 < top["pitch"] <= 60 and top["top_margin"] >= 12 and top["paw"] > 200 and top["reach"] > top["paw"]
     assert top["sh"] <= MODEL.hold_kgcm and top["kn"] <= MODEL.hold_kgcm and top["kn"] < top["sh"]
     # the tail: centred in every frame, its servo next to nothing (the floor's push goes through its shaft)
     assert all(f.angles[2] == 0 for f in t.frames), [f.angles[2] for f in t.frames]  # joint 2: the tail
@@ -111,13 +117,14 @@ def test_the_one_predictor_plays_it():
 
 def test_the_old_path_loaded_the_hind_servos_far_longer():
     """Boot 21's move (the fixture's frames), followed the same way: the hind shoulders past hold_kgcm from
-    the rock back to the top, a peak load of 1.43 kg cm, for 5.1 s; the stand a peak of 1.25, 0.64 s in all."""
+    the rock back to the top, a peak load of 1.57 kg cm (leaned), for over 3 s; the stand a peak of 1.44, under
+    1 s in all."""
     old = [H.Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1)
            for f in json.loads(H.B21.read_text())["frames"]]
     lo = H.path_loads(old, MODEL.hold_kgcm, until="top")
     assert lo["peak"] > 1.35 and lo["over_s"] > 3
     t, info = E.rear()
-    assert info["load_peak"] < lo["peak"] - 0.15 and info["over_up"] < lo["over_s"] / 10
+    assert info["load_peak"] < lo["peak"] - 0.1 and info["over_up"] < lo["over_s"] / 5
 
 
 def _path_and_contacts(t, info, pr):
@@ -243,25 +250,27 @@ def _boot_frames(boot: int) -> list:
     return next(p.frames for p in H.plays() if p.boot == boot)
 
 
-@pytest.mark.parametrize("boot,stop,give_at,give", [(20, "up", "up", 1.25), (21, "rise2", "rise1", 1.29)])
+@pytest.mark.parametrize("boot,stop,give_at,give", [(20, "up", "up", 1.47), (21, "rise2", "rise1", 1.48)])
 def test_the_peak_load_and_the_give_load(boot, stop, give_at, give):
     """Two readings of the one load in the same plays. The peak load (the most any leg servo carries along the
-    move: what the predictor gives, the player logs and kilo.logs.learn's strength table lists) is 1.43 kg cm
-    in "back", where boot 21's video has the front knees on the floor and the model has them 18 mm up; there
-    the hind servos held. The give load (the hind servos in the first pose past hold_kgcm with nothing in
-    front of the hips on the floor: kilo.measure.hold) is lower and later, where the legs gave way. The
-    predictor and kilo.measure.hold's following give the same peak."""
+    move: what the predictor gives, the player logs and kilo.logs.learn's strength table lists) is 1.57 kg cm
+    in "back" (1.43 level; the model rests him on the hind feet and the tail there, so the hind foot he leans
+    to counts, [model.correction] tripod_lean_deg), where boot 21's video has the front knees on the floor and
+    the model has them 18 mm up; there the hind servos held. The give load (the hind servos in the first pose
+    past hold_kgcm with nothing in front of the hips on the floor: kilo.measure.hold) is lower and later, where
+    the legs gave way: 1.47 and 1.48 (1.25 and 1.29 level). The predictor and kilo.measure.hold's following
+    give the same peak."""
     fr = _boot_frames(boot)
     names = [f.name for f in fr]
     lo = H.path_loads(fr, MODEL.hold_kgcm, until=stop)
-    assert lo["at"] == "back" and abs(lo["peak"] - 1.43) < 0.01
+    assert lo["at"] == "back" and abs(lo["peak"] - 1.57) < 0.01
     k = names.index(stop)
     p = E.predict(frames=[(f.dur, f.hold, int(f.cosine), [round(a) for a in f.angles]) for f in fr[:k + 1]],
                   start="stand")
     assert abs(p["load_kgcm"] - lo["peak"]) < 0.01 and names[p["load_frame"]] == "back", p
     g = H.give_loads(MODEL.hold_kgcm)[boot]
     assert g["at"] == give_at and abs(g["load"] - give) < 0.01
-    assert g["load"] < lo["peak"] - 0.1
+    assert g["load"] < lo["peak"] - 0.05
 
 
 def test_the_dynamics_load_is_the_kernels_at_rest(rear):
@@ -272,7 +281,8 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     give (the dynamics has it, the rest finder does not) and the feet's grip take off: at the rear-up's top
     the dynamics sits him 2 degrees lower and the hind shoulders carry 0.64 against the kernel's 0.71; in
     boot 21's "back" 1.38 against 1.43. On four feet the share depends on the give and the grip too, and the
-    two differ by up to 0.1 kg cm (SIT), far under hold_kgcm: not held here."""
+    two differ by up to 0.1 kg cm (SIT), far under hold_kgcm: not held here. The kernel's here is the level
+    share (the study model: no lean on the tripod, as the dynamics stands him)."""
     t, info = rear
     top = t.frames[info["top_frame"]].angles
     # each pose put down from about the nose up the move before it leaves him at (the rest finder follows)
@@ -281,7 +291,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     poses += [(next(f.angles for f in _boot_frames(20) if f.name == "up"), 23.0),
               ([top[j] for j in CANONICAL], 57.0)]
     for a, start_pitch in poses:
-        r = E.rest(a, "reseated", start_pitch=start_pitch)
+        r = E.rest(a, "reseated", start_pitch=start_pitch, sets=STUDY)
         assert r["contacts"] == {"rb_foot", "lb_foot", "tail"}, r["contacts"]
         th = math.radians(r["pitch"])
         R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
@@ -476,3 +486,136 @@ def test_boot20_roll_rejects_a_much_softer_left_hind_leg(boot20):
         assert 1.0 < rec < 4.0
         assert float(np.interp(3.3, soft.t, soft.roll)) - rec > 8
         assert abs(float(np.interp(3.3, alike.t, alike.roll)) - rec) < 3.5
+
+
+# ---- the stand on the floor: three plays (fixtures/rear_up_stand_2026_12_10_b28.json) ----------------------
+B28 = Path(__file__).parent / "fixtures" / "rear_up_stand_2026_12_10_b28.json"
+
+
+@pytest.fixture(scope="module")
+def stand_plays():
+    fx = json.loads(B28.read_text())
+    return fx, {p["play"]: (np.array(p["t_nose_up_roll_rates_mv_corr"]), p) for p in fx["plays"]}
+
+
+def _played(fx: dict, n: int) -> Trick:
+    """The fixture's first n frames as played, a trick for the dynamics."""
+    from kilo.tricks.model import Easing, Keyframe
+
+    kfs = []
+    for f in fx["frames"][:n]:
+        a: list = [None] * 16
+        for k, j in enumerate(CANONICAL):
+            a[j] = f["angles"][k]
+        kfs.append(Keyframe(tuple(a), dur=f["dur"], hold=f["hold"], easing=Easing(f["easing"])))
+    return Trick("rear_up_played", tuple(kfs))
+
+
+def _onset(a: np.ndarray) -> float:
+    """When the roll began the run it did not come back from: the first reading after 3.0 s from which it
+    only falls (or stays) until it is past -9."""
+    t, roll = a[:, 0], a[:, 2]
+    k = int(np.argmax((t > 3.0) & (roll < -9)))
+    while k > 0 and t[k - 1] > 3.0 and roll[k - 1] >= roll[k]:
+        k -= 1
+    return float(t[k])
+
+
+def test_the_stand_on_the_floor(stand_plays):
+    """Recorded. All three reached the stand 53 deg nose up (the model: 57.0) and sat 3.7 deg further nose up
+    than the model at the end of the settle (26.4 against 22.7); on the stand each leaned to his right (roll
+    right side up +; the model, level, reads +0.5): play A -1.4 to -2.2, B -0.6 to -1.4, C -2.8 to -3.2. A and C
+    then went over to the right with no new frame (still in the stand's hold), the roll falling from about
+    3.36 s on, past -9 by 3.70 s, and the watch stopped them: both ended on the back. B held the stand, the
+    stretch and both bats (to 5.5 s) and rolled to -17 in "lower"; it landed standing. The board corrected
+    nothing from the settle on (up to 2.3 deg in the crouch, on four feet)."""
+    fx, plays = stand_plays
+    assert [p["ended"] for p in fx["plays"]] == ["PREEMPTED", "STOPPED", "PREEMPTED"]
+    for a, p in plays.values():
+        t, nose, roll = a[:, 0], a[:, 1], a[:, 2]
+        assert 52.5 < float(np.interp(3.2, t, nose)) < 53.8 and fx["predicted"][4] == 57.0
+        assert 25.8 < float(np.interp(2.15, t, nose)) < 26.7 and abs(fx["predicted"][2] - 22.75) < 0.1
+        assert roll[(t > 3.0) & (t < 3.3)].max() < -0.5
+        assert np.all(a[(t >= 1.4) & (t < p["stop_s"]), 7:9] == 0)  # no balance correction from the settle on
+        assert p["stopped_by"].startswith("roll -") and p["stopped_by"].endswith("past 9.0")
+    for name in ("A", "C"):
+        a, p = plays[name]
+        assert 3.3 <= _onset(a) <= 3.45 and 3.65 < p["stop_s"] < 3.75
+    a, p = plays["B"]
+    t, roll = a[:, 0], a[:, 2]
+    held = roll[(t > 3.0) & (t < 5.55)]
+    assert np.all((held > -1.7) & (held < -0.5))
+    assert roll[(t > 5.5) & (t < 6.0)].min() < -15 and abs(roll[t > 6.4]).max() < 1.5
+
+
+def test_the_stand_the_corrected_model_holds(stand_plays):
+    """On the body model he leans up to tripod_lean_deg (3.7) either way on the hind feet and the tail, and the
+    hind shoulder on that side carries the more. The stand played (hind shoulders 40, knees -110, 57 deg nose
+    up) then carries 0.93 kg cm, past hold_kgcm (0.71 level), and under 57 deg no stand holds: refused. The
+    engine stands him on the one the servos hold least loaded: the hips open 5 deg more, 59.5 deg nose up
+    (2.5 taller, the paws 7 mm higher), 0.86 kg cm on the shoulder he leans to and 0.60 on its knee; the move
+    past hold_kgcm 0.85 s in all, its peak in the rise and the lower."""
+    fx, _ = stand_plays
+    t, info = E.rear(pitch_max=57)
+    assert t is None and info["why"] == "no rear-up: no stand on the hind feet and the tail that the servos hold"
+    played = fx["frames"][4]["angles"]
+    leaned = E.rest(played, "reseated", start_pitch=55.0)
+    level = E.rest(played, "reseated", start_pitch=55.0, sets=STUDY)
+    assert leaned["contacts"] == level["contacts"] == {"rb_foot", "lb_foot", "tail"}
+    assert abs(level["hind"][1] - 0.709) < 0.005 and MODEL.hold_kgcm < leaned["hind"][1] < 0.94
+    assert leaned["hind"][0] == pytest.approx(level["hind"][0])  # the two feet carry what they do level
+    t, info = E.rear()
+    top = info["top"]
+    assert (top["stand_sh"], top["stand_kn"]) == (45, -110) and 59 < top["pitch"] <= 60
+    assert 0.85 < top["sh"] < MODEL.hold_kgcm and top["kn"] < 0.65 and top["paw"] > 233
+    assert info["over_up"] + info["over_down"] < 0.9 and info["load_peak"] < 1.45
+
+
+def test_the_corrected_model_gives_way_where_two_plays_went_over(stand_plays):
+    """The body model's predictor on the frames as played: the right hind shoulder (the side he leaned to)
+    past what it holds from the rise on, 3.6 s in all (the planner refuses it; the player would warn
+    OVERLOAD). By hold_over_s it gives way 0.65 s into the stand's hold, 3.39 s into the play: within 0.1 s of
+    where A's and C's runaway began. B held at its own lean (1.7 deg off the model's level: 0.81 kg cm by the
+    model): the lean differs from play to play, and the model's is the most seen."""
+    fx, plays = stand_plays
+    fr = [(f["dur"], f["hold"], f["easing"], f["angles"]) for f in fx["frames"]]
+    k = [f["name"] for f in fx["frames"]].index("rear")
+    whole = E.predict(frames=fr, start="stand")
+    assert whole["over_s"] > 3 and whole["load_joint"] == 5  # the rb shoulder
+    level = E.predict(frames=fr, start="stand", sets=STUDY)
+    assert abs(level["over_s"] - 0.64) < 0.02
+    move = E.predict(frames=fr[:k] + [(fr[k][0], 0, fr[k][2], fr[k][3])], start="stand")
+    starts = np.cumsum([0] + [(f["dur"] + f["hold"]) * D.TICK_S for f in fx["frames"]])
+    gives = starts[k] + fx["frames"][k]["dur"] * D.TICK_S + (MODEL.hold_over_s - move["over_s"])
+    for name in ("A", "C"):
+        assert abs(gives - _onset(plays[name][0])) < 0.1, (name, gives, _onset(plays[name][0]))
+
+
+def test_the_rigid_stand_is_high_and_the_dynamics_has_the_legs_give(stand_plays):
+    """The stand: the rest finder (rigid) 57.0 nose up, recorded 52.5 to 53.8; the trick dynamics, with the
+    legs' give, within 1.5 deg. The settle's 3.7 deg more nose up than the model is not the give: the dynamics
+    has the settle where the rest finder has it."""
+    fx, plays = stand_plays
+    pr = D.simulate(_played(fx, 5), D.NOMINAL, t_end=3.4)
+    rec_stand = np.mean([float(np.interp(3.2, a[:, 0], a[:, 1])) for a, _ in plays.values()])
+    rec_settle = np.mean([float(np.interp(2.15, a[:, 0], a[:, 1])) for a, _ in plays.values()])
+    assert abs(float(np.interp(3.2, pr.t, pr.nose_up)) - rec_stand) < 1.5
+    assert rec_settle - float(np.interp(2.15, pr.t, pr.nose_up)) > 2.5
+
+
+def test_the_lean_on_the_tripod_has_no_one_cause(stand_plays):
+    """On the trick dynamics the stand's lean to his right is reproduced by the centre of mass 2.5 mm to his
+    right, the right hind shoulder 1.3 times as soft, or its zero 1 deg off; each of them leans boot 20's
+    tripod (an older design, recorded 1.1 and 3.0 deg to his LEFT of the model) to his right as well. No one
+    of these numbers fits both: it is bounded, not measured (docs/known-gaps-worklist.md, "Centre of mass to
+    the side")."""
+    fx, _ = stand_plays
+    b20 = json.loads(FIXTURE.read_text())
+    t20 = Trick.from_dict(b20["trick"])
+    assert min(_rec_at(p, 3.3, 2) for p in b20["plays"]) > 1.0
+    for p in (D.NOMINAL.with_(com_dy=-2.5), D.NOMINAL.with_(give=(("rb_shoulder", 1.3),)),
+              D.NOMINAL.with_(offsets=(("rb_shoulder", -1.0),))):
+        pr = D.simulate(_played(fx, 5), p, t_end=3.4)
+        assert -3.6 < float(np.interp(3.3, pr.t, pr.roll)) < -1.0
+        pr20 = D.simulate(t20, p, t_end=3.5)
+        assert float(np.interp(3.3, pr20.t, pr20.roll)) < -1.0

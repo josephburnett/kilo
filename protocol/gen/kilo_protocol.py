@@ -2728,7 +2728,7 @@ HEAD_NOT_HELD = -32768
 # The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
 ALIVE_STAND_LOAD_KGCM = 0.44
 # Each move's design number by its name (spec [designs]).
-MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 2, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
+MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 3, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
 # Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
 # less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
 # needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on, their design)
@@ -2771,6 +2771,7 @@ MODEL_CORRECTION_SWAY_PITCH_HZ = 0.0
 MODEL_CORRECTION_SWAY_PITCH_DAMP = 1.0
 MODEL_CORRECTION_SWAY_ROLL_HZ = 0.0
 MODEL_CORRECTION_SWAY_ROLL_DAMP = 1.0
+MODEL_CORRECTION_TRIPOD_LEAN_DEG = 3.7
 MODEL_SERVO_CZP = (73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59)
 MODEL_SERVO_RESEATED_RB_SHOULDER_CZP = 88
 MODEL_SERVO_DIR = (1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1)
@@ -2858,13 +2859,14 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'correction.sway_pitch_damp': ('...with this damping ratio (1: no overshoot)', '', 'not measured'),
     'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better'),
     'correction.sway_roll_damp': ('...with this damping ratio', '', 'not measured'),
+    'correction.tripod_lean_deg': ("on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", 'deg', "measured: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"),
     'servo.czp': ("each servo's zero, by joint id 0..15", 'servo deg', "Kilo's EEPROM, read 2026-10-10"),
     'servo.reseated_rb_shoulder_czp': ("the right hind shoulder's zero after it was re-seated", 'servo deg', 'read from the plays since 2026-11-19, not confirmed'),
     'servo.dir': ('each servo turns this way for a positive joint angle, by joint id 0..15', '', "the body's joint table (body/src/core/joints.cpp)"),
     'servo.a2p_x1000': ('the servo pulse per servo degree, times 1000', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.b_us': ('the servo pulse at servo angle 0', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.pulse_us': ('the body clamps every pulse to this range', 'us', 'the body (body/src/core/joints.cpp)'),
-    'servo.hold_kgcm': ('what a leg servo holds for as long as asked', 'kg cm', 'estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 (boots 20, 21; kilo.measure.hold)'),
+    'servo.hold_kgcm': ('what a leg servo holds for as long as asked', 'kg cm', "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"),
     'servo.hold_over_s': ('past hold_kgcm a leg servo holds this long, then gives way', 's', 'fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)'),
     'tail.pivot_x_mm': ("the tail's pivot, forward of the shoulders' middle", 'mm', "the owner's ruler, 2026-11-16"),
     'tail.pivot_z_mm': ('...and above the shoulder axles', 'mm', "the owner's ruler, 2026-11-16"),

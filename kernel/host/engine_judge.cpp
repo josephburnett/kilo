@@ -30,7 +30,7 @@
 // largest topple on a stop's way down, the crouch; "watch ..." (the path watch: band, from frame, pitch
 // and rate limits, roll, the tail's trim); the frames; then per frame "pose I NAME predicted P land L load
 // K" (TELEMETRY nose up at its end, its landing frame, the most a leg servo carries in its move). --tripod
-// prints the hind feet and tail tripod's statics of those joint angles (the design). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r).
+// prints the hind feet and tail tripod's statics of those joint angles (the design). --set changes the model for a study (com_dx, com_dz, tail_len, tail_droop, haunch_z, rear_x, hip_r, tripod_lean).
 // --posture prints the move the engine makes (engine/posture.h) from FROM (stand, sit, rest, or eleven
 // joint angles a0,..,a10) to TO (stand, sit, rest): "posture margin M direct D via V stages N exp P R
 // refused K plan TEXT" (K: the better ways set aside because the predictor says they tip him), then the
@@ -298,7 +298,8 @@ int pop(int argc, char** argv) {
   return 0;
 }
 
-// a study's change to the model: com_dx=, com_dz=, tail_len=, tail_droop=, czpN= (joint N's servo zero)
+// a study's change to the model: com_dx=, com_dy=, com_dz=, tail_len=, tail_droop=, haunch_z=, rear_x=, hip_r=,
+// tripod_lean= ([model.correction] tripod_lean_deg), czpN= (joint N's servo zero)
 void model_set(planner::BodyModel* m, const char* kv) {
   const char* eq = strchr(kv, '=');
   if (eq == nullptr) return;
@@ -314,6 +315,7 @@ void model_set(planner::BodyModel* m, const char* kv) {
   else if (!strncmp(kv, "haunch_z", 8)) m->outline.haunch_z = v;
   else if (!strncmp(kv, "rear_x", 6)) m->outline.rear_x = v;
   else if (!strncmp(kv, "hip_r", 5)) m->outline.hip_r = v;
+  else if (!strncmp(kv, "tripod_lean", 11)) m->tripod_lean_deg = v;
 }
 
 void print_tripod(const Tripod& t) {

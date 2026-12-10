@@ -170,6 +170,9 @@ class BodyModel:
     sway_pitch_damp: float = float(P.MODEL_CORRECTION_SWAY_PITCH_DAMP)
     sway_roll_hz: float = float(P.MODEL_CORRECTION_SWAY_ROLL_HZ)
     sway_roll_damp: float = float(P.MODEL_CORRECTION_SWAY_ROLL_DAMP)
+    # on the hind feet and the tail tip alone he stands leaned up to this far to either side (the kernel's
+    # servo load counts it, engine/rest.h leg_load)
+    tripod_lean_deg: float = float(P.MODEL_CORRECTION_TRIPOD_LEAN_DEG)
     # ---- the rest of the body (spec [model.servo], .tail, .outline, .inertia, .sensor) ----
     czp: tuple = tuple(P.MODEL_SERVO_CZP)  # Kilo's servo zeros by legacy joint id (EEPROM)
     reseated_rb_shoulder_czp: int = P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP  # ...the right hind shoulder's, re-seated

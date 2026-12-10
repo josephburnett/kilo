@@ -19,7 +19,8 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
 - the play: a trick run (its ``trick`` MARK names the move, as the key table, the log and the battery gate
   name it: ``hi``, ``rear_up``, ``pop``; the face wash, the pee and the stretch by their variant's name,
   ``paw_wash_sit``, counted under the name they are asked for, ``wash_face``; and carries its design,
-  ``design=N``; a MARK without the field is of design 1) that reached its ``play`` MARK and whose end is in the recording;
+  ``design=N``; a MARK without the field is of design 1, but the rear-up on the tail, design 2, told by its
+  frames' names) that reached its ``play`` MARK and whose end is in the recording;
 - at rest before it: the highest TELEMETRY ``batt_mv`` of the 20 s before its start (the kernel's
   RestedBattery, what the gate judged). The recording must hold those 20 s, or the boot's start (then, as
   for the kernel, what there is since the boot);
@@ -61,6 +62,9 @@ from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 SPEC = Path(__file__).resolve().parents[3] / "protocol" / "spec.toml"
 RESTED_S = 20      # the kernel's RestedBattery::kWindowS
 POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s time constant)
+# The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
+# its first plays came from a build whose trick MARK has no design field.
+REAR_STAND_DESIGN = 2
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
 # The moves the battery gate judges (kernel Mind::move_battery), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
@@ -183,6 +187,10 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
         reason = end_mark.fields.get("reason", "?") if end_mark is not None else "?"
         try:
             design = int(m.fields.get("design", "1"))  # no field: design 1
+            if "design" not in m.fields and name == "rear_up" and any(
+                    "gather" in p.fields.get("names", "").split(",") for p in s.marks
+                    if p.word == "path" and begin <= p.t_us <= end):
+                design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
         except ValueError:
             skips.append(Skip(name, boot, begin, f"its design is not a number: {m.fields['design']!r}", source))
             continue

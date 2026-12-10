@@ -436,7 +436,9 @@ void test_the_pop() {
         std::abs(p.pitch(3) - m.imu_pitch_deg) < 1 && std::abs(p.roll(3) - m.imu_roll_deg) < 1);
   CHECK(pt.track_a16 != nullptr && pt.track_roll_a16 != nullptr && pt.watch_from == 1 && pt.watch_until == 2 &&
         pt.track_band_a16 == kPopWatchBandDeg * 16 && pt.track_a16[0] == -(int)std::lround(p.pitch(0) * 16));
-  CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < m.hold_kgcm && pt.load->over_s == 0,
+  // (on his side the feet underneath carry his weight, each its own share: the most past hold_kgcm only for an
+  // instant)
+  CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < (real)1.2 && pt.load->over_s < (real)0.1,
          "load %.2f over %.2f", (double)pt.load->kgcm, (double)pt.load->over_s);
   // from a side the model has the wind-up roll him onto his back, as rc's first pose did 3 of 3
   CHECK(p.build(m, PopGoal(), (real)178.6, (real)-115.8) && std::abs(p.roll(0)) > 170);
@@ -666,7 +668,8 @@ void test_the_servo_loads() {
   CHECKF(planner::m_fabs(hind.feet_g + front.feet_g - m.total_g()) < 1, "%.1f + %.1f", (double)hind.feet_g, (double)front.feet_g);
   Rest rt = rest(m, Servos::Reseated, sit);
   CHECKF(worst_load(m, Servos::Reseated, sit, rt).kgcm < m.hold_kgcm, "sit");
-  // boot 21's "paws" (shoulders -76, knees -63) and "rise1" (-70, -40): past what the hind servos hold
+  // boot 21's "paws" (shoulders -76, knees -63) and "rise1" (-70, -40): past what the hind servos hold (on the
+  // hind feet and the tail, the hind foot he leans to: 1.29 level, 1.57 leaned)
   Joints paws = {{0, -15, 0, -15, -15, -76, -76, -25, -25, -63, -63}};
   Joints rise1 = {{0, -16, 0, -15, -15, -70, -70, -25, -25, -40, -40}};
   const Joints* olds[] = {&paws, &rise1};
@@ -674,7 +677,7 @@ void test_the_servo_loads() {
   for (const Joints* j : olds) {
     r = rest(m, Servos::Reseated, *j, &r);
     WorstLoad w = worst_load(m, Servos::Reseated, *j, r);
-    CHECKF(w.kgcm > 1.2 && w.kgcm < 1.5 && (w.joint == shoulder(planner::RB)), "%.3f joint %d", (double)w.kgcm, w.joint);
+    CHECKF(w.kgcm > 1.2 && w.kgcm < 1.65 && (w.joint == shoulder(planner::RB)), "%.3f joint %d", (double)w.kgcm, w.joint);
     CHECK(leg_load(m, Servos::Reseated, *j, r, true).feet_g == 0);  // the paws carry nothing
   }
   // a move: the most along it, and the share of its samples past hold_kgcm
@@ -699,6 +702,15 @@ void test_the_servo_loads() {
 // topple over kDropMaxMm, the servos past what they hold at most hold_over_s in all; made a slice at a time,
 // the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
+  // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
+  // tripod_lean_deg): the tallest under kRearPitchCap. Under 57 deg no stand holds: refused, why said
+  {
+    static Rear low;
+    RearGoal g;
+    g.pitch_max = 57;
+    CHECK(!low.build(planner::BodyModel(), g) && low.why() != nullptr &&
+          std::strcmp(low.why(), "no stand on the hind feet and the tail that the servos hold") == 0);
+  }
   const planner::BodyModel m;
   static Rear whole, sliced, quick;
   CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
@@ -706,9 +718,9 @@ void test_the_rear_up() {
   CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.track_a16 != nullptr &&
         t.land_to != nullptr && t.frame_names != nullptr);
   const RearStand& st = whole.stand();
-  // the stand: about 57 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
+  // the stand: about 60 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
   // under what it holds there (the hip more than the knee), the tail servo next to nothing
-  CHECKF(st.pitch > 50 && st.pitch <= kRearStandPitchMax && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
+  CHECKF(st.pitch > 58 && st.pitch <= kRearPitchCap && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
   CHECKF(st.paw_mm > 200 && st.reach_mm > st.paw_mm, "%.0f %.0f", (double)st.paw_mm, (double)st.reach_mm);
   CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,
