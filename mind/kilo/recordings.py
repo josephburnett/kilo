@@ -127,12 +127,18 @@ def folder_runs(out: Path) -> dict[int, dict[int, int]]:
 
 
 def same_runs(have: dict[int, int], listed: dict[int, int]) -> bool:
-    """Whether a boot's runs as the mind lists them ({id: start s}) are the folder's runs of that number (the
-    network route, which has only the list at hand): false when the list has runs and none of them is in the
-    folder at the same start (1 s either way)."""
+    """Whether a boot's runs as the mind lists them ({id: WALK_INFO.start_ms, the mind's clock in ms modulo
+    2^32}) are the folder's runs of that number ({id: start s}, folder_runs; the network route, which has only
+    the list at hand): false when the list has runs and none of them is in the folder at the same start
+    (1.5 s either way)."""
     if not listed:
         return True
-    return any(i in have and abs(have[i] - s) <= 1 for i, s in listed.items())
+
+    def near(s: int, ms: int) -> bool:
+        d = (s * 1000 - ms) % (1 << 32)
+        return min(d, (1 << 32) - d) <= 1500
+
+    return any(i in have and near(have[i], ms) for i, ms in listed.items())
 
 
 def _replace(path: Path, write: Callable[[Path], object]) -> Path:

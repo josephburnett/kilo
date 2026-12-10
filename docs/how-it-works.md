@@ -239,7 +239,8 @@ behaviour and the idle moves.
   on the card: it flashes the board and keeps its image on the card as
   `body.bin`/`body.json`, then writes the new kernel to the card and the
   mind reboots into it; both steps are refused as a flash is. No previous
-  kernel is kept.
+  kernel is kept: a kernel that does not come back is replaced with the card
+  in a reader (`kilo card`).
 - **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
   off and then the Pi idles between passes. A key wakes him.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small

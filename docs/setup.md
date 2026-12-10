@@ -130,8 +130,9 @@ firmware on the card as `body.bin`/`body.json`, so the check at boot keeps
 the board on it; then it writes the kernel to the card and the mind reboots
 into it. It checks afterwards that both builds are the ones sent and what
 the check at boot wrote. The mind refuses both steps while the battery is
-low or Kilo is moving. No previous kernel is kept: a kernel that does not
-come back is replaced through the card reader. If a new board firmware
+low or Kilo is moving. No previous kernel is kept: if Kilo does not come
+back after an update, take his card out, put it in the reader and write a
+build that works with `kilo card`. If a new board firmware
 misbehaves, `kilo flash --rollback --host IP` puts back the one that ran
 before it (`kilo status` names both).
 

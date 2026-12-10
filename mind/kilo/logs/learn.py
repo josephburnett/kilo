@@ -1358,10 +1358,10 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                      "its sag)")
             lying, stand = ch["slopes"].get("lying"), ch["slopes"].get("standing")
             if lying and stand:
-                L.append(f"lying with the servos on against standing (worklist item 28): {lying['mv_per_min']:.1f} against "
+                L.append(f"lying with the servos on against standing (worklist item 27): {lying['mv_per_min']:.1f} against "
                          f"{stand['mv_per_min']:.1f} mV/min by the fit; the spells above are the direct comparison")
             else:
-                L.append(f"lying with the servos on against standing (worklist item 28): {ch['seconds'].get('lying', 0)} s lying, "
+                L.append(f"lying with the servos on against standing (worklist item 27): {ch['seconds'].get('lying', 0)} s lying, "
                          f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
         elif ch.get("why"):
             L.append(ch["why"])

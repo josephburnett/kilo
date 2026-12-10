@@ -17,7 +17,7 @@ it has a key), then on the card:
 - ``kernel7.new`` written and read back, then renamed over
   ``kernel7.img``; a ``kernel7.old`` or ``kernel7.bad`` left from earlier
   removed: no previous kernel is kept (a kernel that misbehaves is
-  replaced by building the wanted commit and writing it again). What ``kilo update --host`` has the mind do;
+  replaced by building a commit that works and writing it again). What ``kilo update --host`` has the mind do;
 - ``body.json`` removed, ``body.bin`` written and read back, ``body.json``
   written last (so a manifest never pairs with half an image), and
   ``body-result.txt`` removed: at the next boot the mind decides afresh

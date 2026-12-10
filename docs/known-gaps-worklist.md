@@ -269,7 +269,7 @@ model yet, because the recordings are too few.
     the level the pack is at. On a full pack: limp 27 mV a minute (plus or
     minus 14), lying 52 (10), standing 35 (10), walking 81 (19), a move
     171 (41); sitting is not told (21, plus or minus 48), light sleep only
-    through the factors (item 28). The factors: 1.4 (0.4) between 7.5 and
+    through the factors (item 27). The factors: 1.4 (0.4) between 7.5 and
     7.7 V, 3.2 (0.6) between 7.3 and 7.5, 6.4 (2.3) below 7.3. The spec's
     curve has 0.7, 0.6 and 2.1 there (its mV per percent against its full
     pack's): if a state draws the same current at every level (inference),
@@ -343,15 +343,11 @@ model yet, because the recordings are too few.
     on the floor), so no key plays it; it plays only from the laptop.
     Boxing sits him back on his hind legs (nose up 57 to 59) and brings him
     down onto his front feet: the predictor and the trick dynamics say it
-    holds, the keys' screen does not (item 27). To close: redesign the
+    holds, the keys' screen does not (item 26). To close: redesign the
     push-up on the model, or drop it.
-25. **A bad kernel has no fallback.** The card keeps no previous kernel. A
-    kernel that boots but does not work can only be replaced in a card
-    reader. To close: a design for a fallback, or accept and remove this
-    item.
-26. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
+25. **No speaker.** Sound is built in but nothing is wired to the Pi's audio
     jack. To close: the owner wires a speaker and amplifier.
-27. **The keys' screen is a second verdict.** A key and the random mode
+26. **The keys' screen is a second verdict.** A key and the random mode
     play the original's tricks that their own screen passes
     (`engine/skill.h`: the nominal model alone, with limits of its own: on
     his side past 30 degrees, nose down 45, nose up 60, a topple of 15 mm,
@@ -364,7 +360,7 @@ model yet, because the recordings are too few.
     centre of mass 3 mm to his left it puts him on his back. To close: the
     owner decides scratch's key, then the screen takes the predictor's
     verdict.
-28. **What lying and light sleep draw.**
+27. **What lying and light sleep draw.**
     - Lying against standing: not settled. The fit over every boot (item
       20) gives on a full pack lying 52 mV a minute (plus or minus 10) and
       standing 35 (10): lying more, by less than twice the spread, and with
@@ -384,7 +380,7 @@ model yet, because the recordings are too few.
       of another boot fell at the same levels; just before it, at 7.6 V,
       lying fell 100 and limp 82. Of the other two spells one rose (the
       pack recovering as the servos went off) and one fell 36 at 7.25 V, a
-      reading item 32 puts in doubt. The fit gives light sleep 52 (13) on a
+      reading item 31 puts in doubt. The fit gives light sleep 52 (13) on a
       full pack, as much as lying and more than limp (27, 14), which also
       has the servos off; with not a second of light sleep recorded on a
       full pack, that number rests on the factors of the low levels. The
@@ -429,14 +425,14 @@ model yet, because the recordings are too few.
       carry nothing on the servos). On the Pi: the start-of-frame interrupt
       masked in light sleep, with the wake count and the pack's fall asleep
       recorded before and after.
-29. **The model's params can be set on the body.** The leg geometry, the
+28. **The model's params can be set on the body.** The leg geometry, the
     slew limit and the posture and crossfade times (`model = true` in
     `[[params]]`) are body params the laptop can set, but the mind plans
     with their defaults, so a set value makes the body and the model
     disagree; the mind only logs a warning. To close: decide whether those
     params stay settable on the body, or read the body's values into the
     model, or refuse a value other than the default.
-30. **The battery table rests on the card's boot count.** The battery table
+29. **The battery table rests on the card's boot count.** The battery table
     (`[battery.pack]`) counts plays from the boot the pack went in, and the
     boot number is the SD card's count of its recordings, which a new or
     emptied card starts again. `kilo log battery` refuses to write when the
@@ -462,13 +458,13 @@ model yet, because the recordings are too few.
     close (a decision): a boot number that survives the card (kept on the
     body, or carried over by the card writer), or the pack named in the
     recording.
-31. **The idle layer sits with no posture held.** After one of its small
+30. **The idle layer sits with no posture held.** After one of its small
     sitting moves is refused (the model says it tips), no posture is
     latched and the layer goes on in its sitting branch without having
     entered sitting: it draws moves and tricks from sitting on the state
     estimate alone (its tricks are then made from sitting). To close:
     decide what the layer holds after a refused move, and test it.
-32. **The battery reading rises when the servos go on.** The pack sags under
+31. **The battery reading rises when the servos go on.** The pack sags under
     load, so the reading should fall when the servos go on and rise when
     they go off. Of the 37 changes recorded with a few steady seconds on
     either side, 22 went that way (100 to 250 mV down, 50 to 270 back up).

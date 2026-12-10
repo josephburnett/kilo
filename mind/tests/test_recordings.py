@@ -234,3 +234,11 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     import json
     d = json.loads(capsys.readouterr().out)["card"]
     assert d["body_json"] is None and d["body_result"] is None and d["folder_lacks"] == [1, 2, 3, 4, 5]
+
+
+def test_same_runs_across_the_clock_s_wrap():
+    """WALK_INFO.start_ms is the mind's clock in ms modulo 2^32 (kilo-mind-host's clock is the machine's)."""
+    assert R.same_runs({1: 6561159}, {1: 6561159200 % (1 << 32)})
+    assert R.same_runs({1: 12}, {1: 12_900, 2: 5})
+    assert not R.same_runs({1: 12}, {1: 999_000})
+    assert R.same_runs({1: 12}, {})

@@ -765,8 +765,15 @@ expect "$NU/cli.txt" "update: the mind is back after" "the mind back"
 expect "$NU/cli.txt" "update: body build $FLASH_BUILD, protocol $PROTO\.[0-9]+, the mind's protocol" "the body checked after"
 expect "$NU/cli.txt" "update: body-result.txt: outcome SAME \(about the body.json on the card now\)" "the boot flash check: the same image"
 expect "$NU/mind2.log" "boot flash check: the body runs build $FLASH_BUILD, the card has build $FLASH_BUILD .*: no flash" "the next boot: no flash"
-cmp "$NU/kernel7.img" "$NU/card/kernel7.img" && cmp "$FL/body.bin" "$NU/card/body.bin" && cmp "$FL/body.json" "$NU/card/body.json" \
+cmp "$NU/kernel7.img" "$NU/card/kernel7.img" && cmp "$FL/body.bin" "$NU/card/body.bin" \
     || { echo "FAILED: the card after kilo update: its files"; ls -l "$NU/card"; exit 1; }
+KPY - "$FL/body.json" "$NU/card/body.json" <<'EOF'
+import sys
+from kilo.tools import body_image as BI
+a, b = (BI.Manifest.from_json(open(f).read()) for f in sys.argv[1:3])
+assert (a.build, a.size, a.crc32) == (b.build, b.size, b.crc32), (a, b)  # the mind writes its own layout
+print(f"   the card's body.json: build {b.build:08x}, the image sent")
+EOF
 # Again, the body only: it runs the image and the card has it: nothing flashed.
 KPY -m kilo.cli update --host "$H" --no-kernel --image "$FL/body.bin" > "$NU/cli2.txt" 2>&1 \
     || { echo "FAILED: kilo update --no-kernel"; cat "$NU/cli2.txt"; exit 1; }

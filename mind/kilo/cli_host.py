@@ -556,7 +556,7 @@ UPDATE_ERROR_HELP = {
     "WRITE_FAILED": "writing kernel7.new failed; the card's kernel7.img is unchanged",
     "VERIFY_FAILED": "kernel7.new read back differs; the card's kernel7.img is unchanged",
     "INSTALL_FAILED": "a rename failed; the card's kernel7.img is still the old kernel",
-    "CARD_BROKEN": "the card has NO kernel7.img now: rewrite it in a card reader",
+    "CARD_BROKEN": "the card has NO kernel7.img now: take the card out and write it in a card reader (kilo card)",
 }
 
 
@@ -698,9 +698,11 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
     return _wait_for_mind(args.host, args.wait, before, getattr(args, "key", None), args.expect_build, m)
 
 
-NOT_BACK = ("The card holds the new kernel and no other: there is no previous kernel to fall back to. Switch "
-            "Kilo off and on once and run kilo status --host. If he still does not answer, his SD card has to "
-            "be written in a card reader on the laptop (kilo card, with a commit known to work).")
+# Kilo keeps no previous kernel: the recovery from a kernel that does not come back is the card in a reader.
+NOT_BACK = ("The card holds the new kernel and no other. Switch Kilo off and on once and run kilo status --host. "
+            "If he still does not answer, the recovery is his SD card: switch him off, take the card out, put it "
+            "in the laptop's card reader and write a build known to work with kilo card (on the laptop: "
+            "tools/card-via-windows.sh write).")
 
 
 def _wait_for_mind(addr: str, wait_s: float, before: int, key: Any = None, expect: int | None = None,
@@ -731,7 +733,8 @@ def _wait_for_mind(addr: str, wait_s: float, before: int, key: Any = None, expec
         print(f"update: the mind is back after {took:.1f} s: mind build {build:08x}{same}", flush=True)
         if expect is not None and build != expect:
             print(f"kilo update: the mind runs build {build:08x}, not {expect:08x}, the one sent: the Pi did not "
-                  "boot the new kernel (kilo status --host; the card holds it)", file=sys.stderr)
+                  "boot the new kernel (kilo status --host; the card holds it). If that does not change after "
+                  "switching him off and on, the recovery is the card in a reader: kilo card", file=sys.stderr)
             return EXIT_ERR
         if body is None:
             return EXIT_OK

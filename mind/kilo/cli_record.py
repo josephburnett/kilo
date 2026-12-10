@@ -388,7 +388,7 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
     listed: dict[int, dict[int, int]] = {}
     for w in listed_runs:
         b = boot_of(w) or rs.boot
-        listed.setdefault(b, {})[local_id(w)] = int(w.start_ms / 1000)
+        listed.setdefault(b, {})[local_id(w)] = w.start_ms
     folder = R.folder_runs(out)
     have, gone, clash, failed = [], [], [], []
     status = EXIT_OK
