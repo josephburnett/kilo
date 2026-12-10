@@ -28,13 +28,15 @@
 // crouch, STAND.
 //
 // The stand: every hind shoulder and knee angle (5 degree steps; the tail centred, the paws folded) whose
-// rest is on the hind feet and the tail tip alone, the centre of mass kRearSideMm inside, nose up at most
-// RearGoal.pitch_max, every hind servo under hold_kgcm: the highest by the front paws (to kRearHeightBinMm),
-// and of those the one whose larger hind load (shoulder or knee) is the least: the hip and the knee share the
-// load as evenly as that height allows. The hind loads are each leg's as he stands leaned toward it (engine/rest.h
-// leg_load: on the hind feet and the tail tip alone he stood up to [model.correction] tripod_lean_deg off level,
-// the leg he leaned to carrying the more); with that lean no stand under kRearStandPitchMax keeps them under
-// hold_kgcm, and the rear-up is refused ("no stand on the hind feet and the tail that the servos hold"). The gather: every hind pose whose rest with the paws folded is on the
+// rest is on the hind feet and the tail tip alone, the centre of mass kRearSideMm inside (along the body and
+// across it), nose up at most RearGoal.pitch_max, every hind servo under hold_kgcm: of those the one whose
+// larger hind load (shoulder or knee) is the least, and of equal loads the one with the front paws highest:
+// the stand the bones carry most of, the servos least likely to give way. The hind loads are each leg's as he
+// stands leaned toward it (engine/rest.h leg_load: on the hind feet and the tail tip alone he stood up to
+// [model.correction] tripod_lean_deg off level, the leg he leaned to carrying the more); the more upright
+// the stand, the nearer the hips come over the feet and the less they carry, so the least-loaded stand is
+// the tallest the cap allows. When none holds the rear-up is refused ("no stand on the hind feet and the tail
+// that the servos hold"). The gather: every hind pose whose rest with the paws folded is on the
 // hind feet and the tail tip kRearSideMm inside, with the front legs (by the legs' own geometry, BodyModel::ik)
 // reaching straight down to the floor under the front shoulders; tried by the least load once the paws fold,
 // the first whose way from the settle and on to the stand passes the checks below.
@@ -71,10 +73,12 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kRearPitchCap = 60;       // never higher (TELEMETRY nose up; the body's fall detector: 75)
+// Never higher (TELEMETRY nose up, the model's; the body's fall detector: 75), the stand's at most. On Kilo the
+// stand stood 4 deg under the model's (the legs' give) and the rise passed it by under 1 deg (the stand's
+// three recorded plays), so the stand at the cap stays under it, and the pitch watch (kRearPitchOverDeg past
+// the stand's) under the fall detector.
+constexpr real kRearPitchCap = 60;
 constexpr real kRearMinTop = 35;         // a stand lower than this is refused
-// The stand's nose up at most this (TELEMETRY; under kRearPitchCap by the rise's overshoot on the model)
-constexpr real kRearStandPitchMax = 57;
 constexpr real kRearTail = 0;            // the tail straight back, centred under him, in every frame
 constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
 // "crouch": each hind foot at most this far (along the floor, either way) from under its knee: the shin
@@ -102,11 +106,10 @@ constexpr real kRearReach[2] = {-50, 10};  // the stretch: a front leg forward a
 constexpr int kRearStopTicks = 90;
 constexpr int kRearTopHoldTicks = 50;
 constexpr real kRearTempoMin = (real)0.5, kRearTempoMax = 2;
-constexpr real kRearHeightBinMm = 5;
 
 struct RearGoal {
   real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)
-  real pitch_max = kRearStandPitchMax;  // the stand's nose up at most (kRearMinTop..kRearPitchCap)
+  real pitch_max = kRearPitchCap;  // the stand's nose up at most (kRearMinTop..kRearPitchCap)
   bool paw = true;              // the stretch and the bats
 };
 

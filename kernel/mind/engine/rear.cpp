@@ -429,9 +429,9 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         break;
       }
       case Step::Stand: {
-        // the stand: on the hind feet and the tail tip, the paws folded; the candidates by the front paws'
-        // height (to kRearHeightBinMm), then by the least of the larger hind servo load (the hip and the knee
-        // sharing it)
+        // the stand: on the hind feet and the tail tip, the paws folded; the candidates by the least of the
+        // larger hind servo load (hundredths of a kg cm; the hip and the knee sharing it), then by the front
+        // paws' height
         if (gi_ >= kStandN) {
           if (n_stand_ == 0) return fail("no stand on the hind feet and the tail that the servos hold");
           gi_ = 0;
@@ -456,7 +456,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Cand c;
         c.j = j;
         c.r = r;
-        c.score = -(real)round_i(st.paw_mm / kRearHeightBinMm) + m_max(st.sh_kgcm, st.kn_kgcm) / 100;
+        c.score = (real)round_i(m_max(st.sh_kgcm, st.kn_kgcm) * 100) - st.paw_mm / 1000;
         keep(stands_, &n_stand_, c);
         break;
       }
@@ -500,7 +500,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         break;
       }
       case Step::GatherPath: {
-        // for the stands in turn (the highest first), the gathers in turn (the least loaded first): the move
+        // for the stands in turn (the least loaded first), the gathers in turn (the least loaded first): the move
         // from the settle (seg 0), on to the stand (seg 1), a sample at a time; the first pair that keeps him
         // on his feet and tail, never near an edge, without a fall, and ends on the stand
         int s = ci_ / kKeep, w = ci_ % kKeep;

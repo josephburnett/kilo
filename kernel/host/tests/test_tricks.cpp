@@ -250,9 +250,7 @@ void test_stop_and_endings() {
   // body is there the end posture latched (no move: it is there), then STOPPED once it has left the stream
   Rig r;
   static engine::Rear rear;  // a trick with a slow stop to STAND (the engine's rear-up; in its look: no landing)
-  planner::BodyModel study;  // the body model refuses the rear-up (engine/rear.h): made on it without the lean
-  study.tripod_lean_deg = 0;
-  CHECK(rear.build(study, engine::RearGoal()));
+  CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
   const Trick* ru = &rear.trick();
   uint8_t stand[4] = {0, KILO_POSTURE_STAND, 0, 0};  // where he starts (the hold's first segment from it)
   r.link.set_goal(KILO_MSG_SET_POSTURE, stand, sizeof stand);

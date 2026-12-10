@@ -274,23 +274,11 @@ void test_trot_runs() {
   CHECK(r.ring_has("walk trot forward at 144.0 mm/s"));
 }
 
-// The rear-up's runs are held on a study model: the body model without the lean on the hind feet and the tail
-// ([model.correction] tripod_lean_deg 0), whose stand the servos hold; on the body model it is refused
-// (test_engine.cpp test_the_rear_up).
-template <class R>
-void rear_study(R& r) {
-  static planner::BodyModel m;
-  m.tripod_lean_deg = 0;
-  r.mind.maker().study(m);
-  r.mind.player().set_model(&m);
-}
-
 void test_trick_runs() {
   MindConfig cfg;
   cfg.remote = true;
   cfg.rear_up_key = 1;
   Rig r(cfg);
-  rear_study(r);
   r.start();
   r.run_ms(500);
   record::Recorder& rec = r.mind.recorder();
@@ -431,7 +419,6 @@ void test_rear_up_run() {
     return std::string("-");
   };
   Rig r(cfg);
-  rear_study(r);
   r.start();
   r.run_ms(500);
   r.body.batt_mv = 7300;  // the sag right after a walk: at rest it was 8000 a moment ago
@@ -468,7 +455,6 @@ void test_play_session_log() {
   cfg.rear_up_key = 1;
   cfg.stats_period_ms = 1000;
   Rig r(cfg, 8u << 20);
-  rear_study(r);
   r.start();
   LogRing& ring = r.mind.log();
   uint64_t next_stats = r.body.clock.t + 1000000;

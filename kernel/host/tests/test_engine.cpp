@@ -702,25 +702,25 @@ void test_the_servo_loads() {
 // topple over kDropMaxMm, the servos past what they hold at most hold_over_s in all; made a slice at a time,
 // the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
-  // On the body model he leans on the stand ([model.correction] tripod_lean_deg), and the hind shoulder on
-  // the side he leans to carries more than a servo holds in every stand there is: refused, why said
+  // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
+  // tripod_lean_deg): the tallest under kRearPitchCap. Under 57 deg no stand holds: refused, why said
   {
-    static Rear one;
-    CHECK(!one.build(planner::BodyModel(), RearGoal()) && one.why() != nullptr &&
-          std::strcmp(one.why(), "no stand on the hind feet and the tail that the servos hold") == 0);
+    static Rear low;
+    RearGoal g;
+    g.pitch_max = 57;
+    CHECK(!low.build(planner::BodyModel(), g) && low.why() != nullptr &&
+          std::strcmp(low.why(), "no stand on the hind feet and the tail that the servos hold") == 0);
   }
-  // the move itself, on a study model whose stand the servos hold: the body model without that lean
-  planner::BodyModel m;
-  m.tripod_lean_deg = 0;
+  const planner::BodyModel m;
   static Rear whole, sliced, quick;
   CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
   const tricks::Trick& t = whole.trick();
   CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.track_a16 != nullptr &&
         t.land_to != nullptr && t.frame_names != nullptr);
   const RearStand& st = whole.stand();
-  // the stand: about 57 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
+  // the stand: about 60 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
   // under what it holds there (the hip more than the knee), the tail servo next to nothing
-  CHECKF(st.pitch > 50 && st.pitch <= kRearStandPitchMax && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
+  CHECKF(st.pitch > 58 && st.pitch <= kRearPitchCap && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
   CHECKF(st.paw_mm > 200 && st.reach_mm > st.paw_mm, "%.0f %.0f", (double)st.paw_mm, (double)st.reach_mm);
   CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,

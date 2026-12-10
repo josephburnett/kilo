@@ -84,21 +84,28 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
      (`[model.correction] tripod_lean_deg`): the hind shoulder he leans to
      carries 0.93 kg cm on the stand (0.71 level), past `hold_kgcm`, and by
      `hold_over_s` gives way 3.39 s into the play, where the two runaways
-     began. With that, no stand the planner can reach under its 57-degree
-     limit holds, and it refuses the rear-up. The tail tip sat straight
-     behind him (the owner, and the video): a crooked tail zero would need
-     about 20 degrees to lean him this far, so it is not the cause. The
-     runaway turns mostly about his own back-to-belly axis (yaw rate about
-     five times the roll rate), which a rigid fall over the right foot and
-     the tail tip would not do: the right hind leg folding fits it; the
-     video from his right side shows that leg lower in the last frames, not
-     sharply enough to prove it.
-   - Why it matters: A1 is refused until the model has a stand the servos
-     hold with the lean counted. The model has no servo that gives way over
-     time (the trick dynamics' servos only give in proportion), so it
-     cannot say which landing would save a stand that is going over.
-   - To close: the cause of the lean (item 12), then a stand the planner can
-     hold; play it and compare (`kilo log trick`).
+     began. With that, no stand under 57 degrees holds. The planner takes
+     the stand the hind servos hold least loaded, which is the tallest
+     under its 60-degree cap: the hips 5 degrees more open, 59.5 degrees
+     nose up by the model, 0.86 kg cm on the shoulder he leans to (0.65
+     level), the move past `hold_kgcm` 0.85 s in all. That stand has not run
+     on Kilo, and its margin to `hold_kgcm` is 0.04 kg cm: the lean is only
+     bounded. Taller stands carry much less (0.6 kg cm at 69 degrees, 0.34
+     at 78), but the cap keeps the stand and the pitch watch 10 degrees
+     above it under the board's fall detector (75). The tail tip sat
+     straight behind him (the owner, and the video): a crooked tail zero
+     would need about 20 degrees to lean him this far, so it is not the
+     cause. The runaway turns mostly about his own back-to-belly axis (yaw
+     rate about five times the roll rate), which a rigid fall over the right
+     foot and the tail tip would not do: the right hind leg folding fits it;
+     the video from his right side shows that leg lower in the last frames,
+     not sharply enough to prove it.
+   - Why it matters: the stand's hind servos run close to what they hold.
+     The model has no servo that gives way over time (the trick dynamics'
+     servos only give in proportion), so it cannot say which landing would
+     save a stand that is going over.
+   - To close: play the taller stand and compare (`kilo log trick`); the
+     cause of the lean (item 12).
 
 4. **Ground travel of the trot and the crawl.**
    - Gap: `[model.travel] trot_ground_frac` and `crawl_ground_frac` are 1

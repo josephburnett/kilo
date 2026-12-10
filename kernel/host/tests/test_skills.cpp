@@ -600,11 +600,6 @@ void test_every_move_carries_its_design() {
     CHECKF(tricks::move_design(name) != 0, "%s", name);
   CHECK(tricks::move_design("be_standing") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;
-  {  // the rear-up made on a study model whose stand the servos hold (the body model refuses it: engine/rear.h)
-    static planner::BodyModel study;
-    study.tripod_lean_deg = 0;
-    r.maker.study(study);
-  }
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
     MoveAsk a;
     a.name = name;
