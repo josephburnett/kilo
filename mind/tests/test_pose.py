@@ -76,7 +76,7 @@ def test_hello_is_protocol_3_and_pose_is_never_acked():
     vb = VirtualBody(None)
     vb._boot()
     hello = [P.decode_payload(t, p) for t, _, p in vb.take_sent() if t == M.HELLO][0]
-    assert (hello.proto_major, hello.proto_minor, hello.pose_depth) == (3, 1, P.POSE_DEPTH)
+    assert (hello.proto_major, hello.proto_minor, hello.pose_depth) == (3, 2, P.POSE_DEPTH)
     b = Body()
     out = b.feet(3)
     assert out == []  # no ACK, no event
@@ -98,9 +98,9 @@ def test_pose_gating():
     f.vb.take_sent()
     assert events(f.feet()) == [(EV.GOAL_REFUSED, M.POSE << 8 | R.FALLEN)]
     r = Body()
-    assert events(r.feet(pitch=481)) == [(EV.GOAL_REFUSED, M.POSE << 8 | R.BAD_ARG)]  # +-30 deg (stream_check)
+    assert events(r.feet(pitch=1441)) == [(EV.GOAL_REFUSED, M.POSE << 8 | R.BAD_ARG)]  # pitch +-90 deg (stream_check)
     for bad in (dict(roll=-481), dict(z=[76, 76, 76, 111]), dict(z=[14, 76, 76, 76]), dict(x=[121, 0, 0, 0]),
-                dict(support=0x1F)):
+                dict(support=0x3F)):  # roll +-30 deg; support: the feet and the tail (bits 0-4)
         r.now += 1.1
         assert events(r.feet(**bad)) == [(EV.GOAL_REFUSED, M.POSE << 8 | R.BAD_ARG)], bad
     r.now += 1.1

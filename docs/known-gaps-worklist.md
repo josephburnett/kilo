@@ -539,12 +539,12 @@ model yet, because the recordings are too few.
       left foot comes up about 1 mm, worth under a degree of roll (the right
       knee has 10 degrees to its limit, about 2 mm). On the trick dynamics
       with the board's own code in the loop the stand's lean is therefore
-      only 0.3 to 0.5 degrees smaller with the balance on (the centre of
+      only 0.6 to 1.1 degrees smaller with the balance on (the centre of
       mass 3 to 5 mm to the right, or the right hind leg 1.5 times as soft),
       and a right hind leg twice as soft still goes over and is stopped by
       the roll guard at the same moment. On a stand whose hind knees can
       fold (hind legs 20 / -70, tried only in the simulator) it takes
-      about half the lean back (3.5 to 1.9 degrees, 6.3 to 2.9), without
+      about half the lean back (3.4 to 2.1 degrees, 6.4 to 2.9), without
       overshooting. Its gain, half of the mind's Kp
       (`[balance] tripod_share_256`), is chosen on the simulator alone; the
       roll the drawn-up foot gives (the model says one for one) is not

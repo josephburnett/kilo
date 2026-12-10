@@ -1288,7 +1288,7 @@ static void test_cost() {
 
 // ---- The tripod: the hind feet and the tail's tip --------------------------------------------
 // A stand on the two hind feet and the tail's tip (support RB LB TAIL), BALANCE: the front paws folded
-// up (-15, 0), the hind legs (sh, kn), 57 deg nose up as the rear-up's.
+// up (-15, 0), the hind legs (sh, kn), 59.5 deg nose up as the rear-up's.
 static Pose tripod_pose(double sh, double kn) {
   Pose s;
   s.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
@@ -1298,7 +1298,7 @@ static Pose tripod_pose(double sh, double kn) {
     s.sh[l] = front ? -15 : sh;
     s.kn[l] = front ? 0 : kn;
   }
-  s.pitch = -57;
+  s.pitch = -59.5;
   s.roll = 0.5;
   return s;
 }
@@ -1341,7 +1341,7 @@ static void onto_tripod(const Pose& s) {
   tick(19);
   // on the way from STANCE (four feet) the support is only the hind feet, not the tripod: nothing corrects
   // (the joint-space balance, made for four feet, does not take a key on the tripod for its own), though
-  // the IMU reads 57 deg nose up against a reference that only gets there on the key's tick
+  // the IMU reads 59.5 deg nose up against a reference that only gets there on the key's tick
   CHECK(!b.stream.tri && !b.bal.active && b.bal.ax[BAL_PITCH].corr == 0 && b.bal.ax[BAL_ROLL].corr == 0);
   tick(1);
   CHECK(b.stream.support == SUPPORT_TRIPOD && b.stream.tri && b.stream.geo);
@@ -1361,9 +1361,9 @@ static void test_tripod() {
   Pose s = tripod_pose(30, -60);
   onto_tripod(s);
   // The model exact: nothing corrected, the legs exactly as played; TELEMETRY says the tripod, the
-  // reference at 57 deg nose up.
+  // reference at 59.5 deg nose up.
   CHECK(b.bal.active && b.bal.ax[BAL_ROLL].corr == 0 && b.bal.ax[BAL_PITCH].corr == 0 && legs_as(s));
-  CHECKF(tlog.back().support == SUPPORT_TRIPOD && tlog.back().ref_pitch == -912 && tlog.back().ref_roll == 8 &&
+  CHECKF(tlog.back().support == SUPPORT_TRIPOD && tlog.back().ref_pitch == -952 && tlog.back().ref_roll == 8 &&
              (tlog.back().flags & KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE),
          "support %u ref %d %d", tlog.back().support, tlog.back().ref_pitch, tlog.back().ref_roll);
   // The right hind leg gives 5 deg (he leans to his right): the left hind foot comes up, under the same
@@ -1454,14 +1454,14 @@ static void test_tripod() {
     tick(60);
     CHECK(b.stream.support == SUPPORT_TRIPOD && b.bal.ax[BAL_ROLL].corr == 0 && !b.bal.active);
   }
-  // The rear-up's stand (hind legs 40 / -110: the knee bent 20 deg, nearly straight) with Kilo's
+  // The rear-up's stand (hind legs 45 / -110: the knee bent 20 deg, nearly straight) with Kilo's
   // calibration ([model.servo] czp, the right hind shoulder re-seated): his left hind knee's servo ends
-  // its travel at -115.4, so the left foot comes up less than a millimetre. Leaning right 5 deg, the
+  // its travel near -115, so the left foot comes up less than a millimetre. Leaning right 5 deg, the
   // left knee stops at its travel (TELEMETRY limited LB), the foot stays under the same x (the shoulder
   // does not swing it), the correction stops growing there (no wind-up), and he stays leaning: the
   // mind's watch sees it.
   {
-    Pose r = tripod_pose(40, -110);
+    Pose r = tripod_pose(45, -110);
     onto_tripod(r);
     static const int16_t czp[JOINT_COUNT] = KILO_MODEL_SERVO_CZP_INIT;
     for (uint8_t j = 0; j < JOINT_COUNT; j++) cfg.img.cal.zero_a16[j] = (int16_t)(czp[j] * 16);
@@ -1480,7 +1480,7 @@ static void test_tripod() {
     std::printf("stream: the rear-up's stand, the right hind leg giving 5 deg: the left knee at %.2f, the left foot "
                 "up %.2f mm (x %+.2f), corr %+.2f deg (at most %+.2f), %+.2f deg off the model\n",
                 b.arb.out[7 + LEG_LB] / 16.0, z0 - z, x - x0, b.bal.ax[BAL_ROLL].corr / 16.0, most / 16.0, off);
-    CHECKF(b.arb.out[7 + LEG_LB] > -116 * 16 && b.arb.out[7 + LEG_LB] < -114 * 16 &&
+    CHECKF(b.arb.out[7 + LEG_LB] > -116 * 16 && b.arb.out[7 + LEG_LB] < -113 * 16 &&
                (tlog.back().limited & KILO_LIMITED_FLAGS_LB) && std::fabs(x - x0) < 0.5 && z0 - z < 1.5 &&
                most < 2 * 16 && off < -3,
            "knee %d corr %d roll %d", b.arb.out[7 + LEG_LB], most, in.att.roll);

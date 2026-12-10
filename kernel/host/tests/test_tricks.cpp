@@ -758,7 +758,7 @@ void test_the_watch_follows_the_bend() {
 // The rear-up played (engine/rear.h): on the tripod of the hind feet and the tail's tip (the predictor's
 // tripod: the stand, the stretch, the bats, the fold) every key asks for the board's balance (BALANCE) and
 // says the tripod (support RB LB TAIL), so the board corrects the roll through the hind legs there; its
-// attitude is the move's own path, 57 deg nose up, past the +-30 POSE once carried (the board had no
+// attitude is the move's own path, 59.5 deg nose up, past the +-30 POSE once carried (the board had no
 // reference on the stand). Where he is on his four feet alone (the look, the crouch, the stand at the end)
 // the joint-space balance as for every trick; the frames between (the settle, the gather and the lower,
 // on the feet and the tail) without it.

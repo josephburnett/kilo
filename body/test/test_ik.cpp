@@ -167,7 +167,7 @@ int main() {
 
   // ---- ik_leg_as: the IK with the knee bent the way the joint angles bend it (either way, up to the
   // straight leg), used as a change about a pose (stream.cpp's tripod balance: the rear-up's stand bends
-  // the hind knees against ik_sigma, 40 / -110). The change between the IK of the angles' own foot and
+  // the hind knees against ik_sigma, 45 / -110). The change between the IK of the angles' own foot and
   // of that foot drawn up 1 to 4 mm moves the foot (the model in double) up by that, under the same x,
   // for knees bent 15 to 150 deg either way. (Nearer straight the foot's quarter millimetres are worth
   // degrees of knee, and the IK alone does not give the angles back.)

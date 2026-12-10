@@ -4,7 +4,7 @@ code in the loop (kilo.tricks.board: body/test/core_harness.cpp; kilo.tricks.dyn
 The rear-up's stand rests on the two hind feet and the tail's tip. The board corrects the roll there by
 drawing the raised side's hind foot up (body/src/core/stream.cpp tripod_leg), at half the mind's Kp
 ([balance] tripod_share_256). On the stand as planned the hind legs are nearly straight and the left hind
-knee is 5 deg from the end of its servo's travel (Kilo's calibration), so the board can take back under a
+knee is 5 deg from the end of its servo's travel (Kilo's calibration), so the board can take back about a
 degree: these tests hold that it acts the right way, stops at the travel without winding up or swinging the
 leg, never makes the lean worse, and leaves a leg that gives way to the mind's watch as before. On a stand
 whose hind knees can fold (sh 20, kn -70: the same frames otherwise; not a design, a probe of the mechanism)
@@ -93,7 +93,7 @@ def play(rear, case: str, kp: float | None):
 
 def test_the_stand_asks_for_the_tripods_balance(planned):
     """The predictor has him on the hind feet and the tail alone from the stand to the fold; the keys there
-    carry BALANCE and the support RB LB TAIL, and the stand's 57 deg nose up (past what POSE once carried)."""
+    carry BALANCE and the support RB LB TAIL, and the stand's 59.5 deg nose up (past what POSE once carried)."""
     t, pred, track = planned
     on = [i for i, f in enumerate(pred["frames"]) if f["tripod"]]
     assert on == list(range(4, 11)), on  # rear, stretch, bat_l, unbat, bat_r, unbat, fold
@@ -124,17 +124,17 @@ def test_the_model_exact_the_balance_does_nothing(planned):
 
 
 def test_leaning_right_on_the_planned_stand_the_left_knee_runs_out(planned):
-    """The centre of mass 5 mm right of the model's: he leans 4.6 deg right on the stand. The board draws the
+    """The centre of mass 5 mm right of the model's: he leans 4.4 deg right on the stand. The board draws the
     left hind foot up (a positive correction) until the left knee reaches the end of its servo's travel, about
-    1 mm up; there the correction stops (no wind-up), and the lean is no worse, under a degree better."""
+    1 mm up; there the correction stops (no wind-up), and the lean is no worse, about a degree better."""
     on, off = play(planned, "com 5 right", KP), play(planned, "com 5 right", None)
     lean_on, lean_off = on["roll"][-25:].mean(), off["roll"][-25:].mean()
     assert lean_off < -4
     assert on["corr"].max() > 0.3 and on["corr"].min() >= -0.07 and on["corr"].max() < 1.5
     assert on["cut_lb"].mean() > 0.5  # TELEMETRY limited LB most of the stand: the knee at its travel
     lb_knee = on["out"][:, 10]
-    assert lb_knee.min() > -116.5  # never past the travel's end (-115.4 with Kilo's calibration)
-    assert lean_off - 0.05 <= lean_on <= lean_off + 1.0
+    assert lb_knee.min() > -116.5  # never past the travel's end (about -115 with Kilo's calibration)
+    assert lean_off - 0.05 <= lean_on <= lean_off + 1.5
 
 
 def test_a_right_leg_that_gives_way_is_stopped_as_before(planned):
