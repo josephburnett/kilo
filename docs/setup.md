@@ -101,7 +101,7 @@ Every update after that, with the card mounted at `CARD`:
 ```sh
 kilo card CARD [KILO_REAR_UP=1]   # build both programs, write them, read them back
 kilo card CARD --status           # what the mind left: the last flash result, the log's end
-kilo card CARD --fetch            # copy the recordings to ~/kilo-logs
+kilo card CARD --fetch            # copy every boot ~/kilo-logs does not have yet
 ```
 
 Eject the card before pulling it out. In WSL the reader belongs to Windows:
@@ -109,10 +109,32 @@ Eject the card before pulling it out. In WSL the reader belongs to Windows:
 and `make unmount` releases it; `tools/card-via-windows.sh` does the same
 jobs through PowerShell when the mount is not available.
 
-With Kilo on the network, `kilo update --host IP` installs a new kernel and
-`kilo flash --host IP` a new board firmware without the card reader. If a
-new board firmware misbehaves, `kilo flash --rollback --host IP` puts back
-the one that ran before it (`kilo status` names both).
+## Over the network
+
+With Kilo switched on and on the network, the same three jobs need no card
+reader (`--host IP`, or Kilo found as `kilo.local` when it is left out):
+
+```sh
+kilo status --host IP [--lines N]          # both builds, the card's last flash result, the saved boots
+kilo fetch --host IP                       # every boot ~/kilo-logs does not have yet, and the one he is in
+kilo update --host IP [KILO_REAR_UP=1]     # build both programs, flash the board, install the kernel
+```
+
+`kilo fetch` writes the same files, byte for byte, that `kilo card --fetch`
+writes for the same boot, so the checks below read them alike. A boot is
+kept only whole: if the link drops, run it again. The boot Kilo is in is
+fetched again every time, until it has ended.
+
+`kilo update` flashes the board first, through the mind, and keeps that
+firmware on the card as `body.bin`/`body.json`, so the check at boot keeps
+the board on it; then it writes the kernel to the card and the mind reboots
+into it. It checks afterwards that both builds are the ones sent and what
+the check at boot wrote. The mind refuses both steps while the battery is
+low or Kilo is moving. No previous kernel is kept: if Kilo does not come
+back after an update, take his card out, put it in the reader and write a
+build that works with `kilo card`. If a new board firmware
+misbehaves, `kilo flash --rollback --host IP` puts back the one that ran
+before it (`kilo status` names both).
 
 ## The Pi and the board
 

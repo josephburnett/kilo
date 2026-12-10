@@ -44,7 +44,8 @@
 //   kBehindRepeatUs while it lasts; a line when it is over.
 //
 // Reading back (the host server's fetch of an earlier boot, or of this
-// boot's blocks the RAM ring no longer has, or a saved log): one reader at a
+// boot's blocks the RAM ring no longer has, or a saved log, or a file at the
+// card's top such as body-result.txt): one reader at a
 // time, a card call a pass, only when it is safe and no save has a file open.
 #ifndef KILO_MIND_RECORD_SAVER_H
 #define KILO_MIND_RECORD_SAVER_H
@@ -130,6 +131,8 @@ class Saver {
   // log. False if there is nothing on the card for it, or a reader runs.
   bool read_blocks(uint32_t boot, uint64_t from_us, uint64_t to_us, uint32_t below_seq, uint32_t owner);
   bool read_log(uint32_t boot, uint32_t owner);
+  // Or a file at the card's top as it is (name: a constant, e.g. body-result.txt).
+  bool read_file(const char* name, uint32_t owner);
   // Up to n bytes into out: the count; 0 at the end (the reader closes);
   // -1 failed (closed); -2 nothing this pass (wait). Only the owner reads.
   int32_t read(uint32_t owner, uint8_t* out, uint32_t n);
@@ -279,7 +282,8 @@ class Saver {
 
   // the reader
   struct Reader {
-    bool on, log;
+    bool on, log;           // log: one file as it is (the boot's log, or name)
+    const char* name;       // that file when not the boot's log
     uint32_t owner, boot;
     uint64_t from_us, to_us;
     uint32_t below_seq;

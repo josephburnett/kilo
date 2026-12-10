@@ -388,6 +388,8 @@ class SoundState(enum.IntEnum):
 class RecFetchWhat(enum.IntEnum):
     BLOCKS = 0
     LOG = 1
+    RESULT = 2
+    MANIFEST = 3
 
 
 class TelemetryFlags(enum.IntFlag):
@@ -3791,7 +3793,7 @@ class HostFlashRollback:
 
 @dataclass
 class HostUpdateBegin:
-    """host 0x48 UPDATE_BEGIN (command). Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card)."""
+    """host 0x48 UPDATE_BEGIN (command). Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs."""
     ID: ClassVar[int] = 0x48
     NAME: ClassVar[str] = 'UPDATE_BEGIN'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3881,7 +3883,7 @@ class HostUpdateData:
 
 @dataclass
 class HostUpdateCommit:
-    """host 0x4A UPDATE_COMMIT (command). Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why."""
+    """host 0x4A UPDATE_COMMIT (command). Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later)."""
     ID: ClassVar[int] = 0x4A
     NAME: ClassVar[str] = 'UPDATE_COMMIT'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -4038,7 +4040,7 @@ class HostRecStatusReq:
 
 @dataclass
 class HostRecFetch:
-    """host 0x53 REC_FETCH (command). Send the flight recorder's blocks from from_ms to to_ms (that boot's mind clock, REC_STATUS.clock_ms; to_ms 0xFFFFFFFF: up to now) as WALK_DATA id 0, or (what LOG) an earlier boot's saved log. RESULT OK (text: what is sent), the data, one WALK_DATA END (or GONE). BAD_ARG: nothing in the range. A new WALK_FETCH or REC_FETCH replaces the one running; WALK_FETCH id 0 stops it. Card reads wait for a safe moment (no walk or trick). Any client."""
+    """host 0x53 REC_FETCH (command). Send the flight recorder's blocks from from_ms to to_ms (that boot's mind clock, REC_STATUS.clock_ms; to_ms 0xFFFFFFFF: up to now) as WALK_DATA id 0, or (what LOG) a boot's saved log, or (what RESULT, MANIFEST) the card's body-result.txt or body.json as they are. RESULT OK (text: what is sent), the data, one WALK_DATA END (or GONE). BAD_ARG: nothing in the range, or no such file on the card. A new WALK_FETCH or REC_FETCH replaces the one running; WALK_FETCH id 0 stops it. Card reads wait for a safe moment (no walk or trick). Any client."""
     ID: ClassVar[int] = 0x53
     NAME: ClassVar[str] = 'REC_FETCH'
     KIND: ClassVar[Kind] = Kind.COMMAND

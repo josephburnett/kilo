@@ -1,0 +1,244 @@
+"""The recordings folder (kilo.recordings): the same boot fetched from the SD card in a reader (kilo card
+PATH --fetch) and over the network (kilo fetch --host, against a fake mind that serves the same card) gives
+the same files byte for byte; a second fetch leaves them; a dropped link keeps nothing of the boot under way
+and the next fetch goes on from it; a card whose boot numbers started again is refused; kilo status --host
+reads the card's body.json and body-result.txt."""
+
+from __future__ import annotations
+
+import socket
+import struct
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kilo import cli, recordings as R
+from kilo.logs import flight
+from kilo.protocol import kilo_protocol as P
+from kilo.tools import body_image as BI
+from test_card import make_card
+from test_flight import T0, TEL_US, blocks, log, run_mark, tel, trick_records
+from test_hostlink import FakeMind
+from test_walks import synthetic
+
+
+def walk_records(run_id: int, t0: int) -> list:
+    one = synthetic(200)
+    recs = [run_mark(t0, run_id, P.RunKind.WALK, P.RunEvent.BEGIN)]
+    i = 0
+    while i + 6 <= len(one):
+        k, ln, t = struct.unpack_from("<BBI", one, i)
+        recs.append((t0 + t, k, one[i + 6:i + 6 + ln]))
+        i += 6 + ln
+    recs.append(run_mark(recs[-1][0] + 1, run_id, P.RunKind.WALK, P.RunEvent.END))
+    return recs
+
+
+def boot_blocks(boot: int, seed: int) -> bytes:
+    """A boot's recording: a trick (run 1) and a walk (run 2), sealed blocks as the card holds them."""
+    recs, _ = trick_records(run_id=1)
+    recs += walk_records(2, T0 + 40_000_000)
+    recs += [tel(T0 + j * TEL_US, j) for j in range(40)]
+    recs.append(log(T0 + 100 + seed, f"boot {boot}'s first line"))
+    return blocks(sorted(recs, key=lambda r: r[0]), boot=boot, open_last=False)
+
+
+def card_with(tmp_path: Path, boots: dict[int, bytes]) -> Path:
+    card = make_card(tmp_path)
+    rec = card / "kilorec"
+    rec.mkdir()
+    for b, data in boots.items():
+        cut = data.index(flight._MAGIC_BYTES, len(data) // 2)  # two block files, split at a block
+        (rec / f"b{b:05d}-s{0:07d}.krc").write_bytes(data[:cut])
+        (rec / f"b{b:05d}-s{1:07d}.krc").write_bytes(data[cut:])
+        (rec / f"b{b:05d}.log").write_text(f"1000 I boot {b}\n2000 M keys: total=0\n")
+    (rec / "SAVE_ON").write_bytes(b"")
+    return card
+
+
+class CardMind(FakeMind):
+    """A fake mind on the card card_with made, answering as kernel/mind/net/host_records.cpp does: REC_STATUS
+    (this boot, the card), WALK_LIST (the card's runs), REC_FETCH of an earlier boot's blocks (its block files
+    back to back) or log, of this boot (live), of body-result.txt and body.json."""
+
+    def __init__(self, keys: list[bytes], card: Path, boot: int, live: bytes) -> None:
+        super().__init__(keys)
+        self.card, self.boot, self.live = card, boot, live
+        self.drop_at: int | None = None  # close the connection when this boot's blocks are asked for
+        self.listed: dict[int, list[tuple[int, int]]] = {}  # boot: [(run id, start ms)]
+
+    def boot_data(self, b: int) -> bytes | None:
+        files = sorted((self.card / "kilorec").glob(f"b{b:05d}-s*.krc"))
+        return b"".join(p.read_bytes() for p in files) if files else None
+
+    def _stream(self, c: socket.socket, data: bytes, gone: bool = False) -> None:
+        off = 0
+        while off < len(data):
+            chunk = data[off:off + P.HOST_WALK_CHUNK_MAX]
+            self._send(c, P.HostWalkData(id=0, offset=off, total=0, status=0, data=chunk), 0)
+            off += len(chunk)
+        end = P.WalkDataStatus.GONE if gone else P.WalkDataStatus.END
+        self._send(c, P.HostWalkData(id=0, offset=off, total=0, status=int(end)), 0)
+
+    def _handle(self, c: socket.socket, seq: int, m: Any) -> None:
+        if isinstance(m, P.HostRecStatusReq):
+            self._send(c, P.HostRecStatus(clock_ms=60_000, boot=self.boot, card_state=int(P.RecordCardState.IDLE),
+                                          save_on=1, card_boots=self.boot - 1, card_bytes=3 << 20), seq)
+        elif isinstance(m, P.HostWalkList):
+            runs = sorted(((b << 20) | i, ms) for b, rs in self.listed.items() for i, ms in rs)
+            nxt = next(((i, ms) for i, ms in runs if i > m.after), None)
+            if nxt is None:
+                self._send(c, P.HostWalkInfo(found=0), seq)
+            else:
+                self._send(c, P.HostWalkInfo(found=1, id=nxt[0], start_ms=nxt[1], flags=int(
+                    P.WalkFlags.TRICK | P.WalkFlags.SAVED | P.WalkFlags.EARLIER_BOOT)), seq)
+        elif isinstance(m, P.HostRecFetch):
+            if m.what in (P.RecFetchWhat.RESULT, P.RecFetchWhat.MANIFEST):
+                name = "body-result.txt" if m.what == P.RecFetchWhat.RESULT else "body.json"
+                self._ok(c, seq, m, 0, name.encode())
+                f = self.card / name
+                self._stream(c, f.read_bytes() if f.exists() else b"", gone=not f.exists())
+                return
+            if m.what == P.RecFetchWhat.LOG:
+                f = self.card / "kilorec" / f"b{m.boot:05d}.log"
+                if not f.exists() and m.boot != self.boot:
+                    self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"no saved log for that boot on the card")
+                    return
+                self._ok(c, seq, m, 0, b"the saved log")
+                self._stream(c, f.read_bytes() if f.exists() else b"", gone=not f.exists())
+                return
+            if m.boot != 0 and m.boot == self.drop_at:
+                self._ok(c, seq, m, 0, b"from the card")
+                self._send(c, P.HostWalkData(id=0, offset=0, total=0, status=0, data=b"x" * 100), 0)
+                c.shutdown(socket.SHUT_RDWR)
+                return
+            data = self.live if m.boot in (0, self.boot) else self.boot_data(m.boot)
+            if data is None:
+                self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"nothing recorded in that range")
+                return
+            self._ok(c, seq, m, 0, b"from the card")
+            self._stream(c, data)
+        else:
+            super()._handle(c, seq, m)
+
+
+@pytest.fixture
+def setup(tmp_path, host_key):
+    boots = {4: boot_blocks(4, 1), 5: boot_blocks(5, 2)}
+    card = card_with(tmp_path, boots)
+    live = blocks(trick_records(run_id=1)[0], boot=6)  # the boot Kilo is in: its last block open
+    m = CardMind([host_key.public], card, 6, live)
+    yield card, m, boots
+    m.close()
+
+
+def files(d: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in sorted(d.iterdir()) if p.is_file()}
+
+
+def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
+    card, mind, boots = setup
+    by_card, by_net = tmp_path / "by-card", tmp_path / "by-net"
+    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(by_card)]) == 0
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(by_net)]) == 0
+    out = capsys.readouterr().out
+    assert "not on the card (" in out and "boots 1-3" in out  # asked for, nothing there
+    a, b = files(by_card), files(by_net)
+    earlier = {n: v for n, v in b.items() if "-b6" not in n}
+    assert a == earlier  # every name and every byte
+    assert set(a) >= {"rec-card-b4.krec", "kilo-card-b4.log", "rec-card-b5.krec", "kilo-card-b5.log"}
+    assert sum(n.endswith(".kilolog") for n in a) == 2 and sum(n.startswith("run-b4-") for n in a) == 3
+    meta, data = flight.read_file(by_net / "rec-card-b4.krec")
+    assert data == boots[4] and meta == {"boot": 4, "format": P.HOST_WALK_FORMAT, "what": "blocks"}
+    meta, data = flight.read_file(by_net / "rec-card-b6.krec")
+    assert data == mind.live and meta["live"] is True
+    assert R.have_boot(by_net, 5) and not R.have_boot(by_net, 6)
+    # the analysis reads them alike
+    run = sorted(by_net.glob("run-b4-*-trick-1.krec"))[0]
+    assert cli.main(["log", "trick", str(run)]) == 0
+    assert "trick run 1: rear_up_2" in capsys.readouterr().out
+
+
+def test_a_second_fetch_leaves_whole_boots(setup, tmp_path, capsys):
+    card, mind, _ = setup
+    out_dir = tmp_path / "logs"
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
+    before = files(out_dir)
+    stamp = {p.name: p.stat().st_mtime_ns for p in out_dir.iterdir()}
+    capsys.readouterr()
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
+    out = capsys.readouterr().out
+    assert "already in" in out and "boots 4-5" in out
+    assert files(out_dir) == before
+    assert all(p.stat().st_mtime_ns == stamp[p.name] for p in out_dir.iterdir() if "-b6" not in p.name)
+    asked = [f.boot for f in mind.got if isinstance(f, P.HostRecFetch) and f.what == P.RecFetchWhat.BLOCKS]
+    assert asked.count(4) == 1 and asked.count(0) == 2  # boot 4 once; the live boot each time
+    # the card route agrees: nothing to do
+    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 0
+    assert "left as they are: boots 4-5" in capsys.readouterr().out and files(out_dir) == before
+
+
+def test_a_dropped_link_keeps_nothing_of_the_boot_and_the_next_fetch_goes_on(setup, tmp_path, capsys):
+    _, mind, boots = setup
+    out_dir = tmp_path / "logs"
+    mind.drop_at = 5
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 1
+    err = capsys.readouterr().err
+    assert "boot 5: the download broke off" in err and "fetch again" in err
+    names = {p.name for p in out_dir.iterdir()}
+    assert "rec-card-b4.krec" in names and not any("-b5" in n for n in names) and not any(".part" in n for n in names)
+    mind.drop_at = None
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
+    assert flight.read_file(out_dir / "rec-card-b5.krec")[1] == boots[5]
+
+
+def test_a_renumbered_card_is_not_mixed_in(setup, tmp_path, capsys):
+    card, mind, _ = setup
+    out_dir = tmp_path / "logs"
+    other = {4: boot_blocks(4, 9)}  # another boot 4: an earlier card's
+    (tmp_path / "old").mkdir()
+    old = card_with(tmp_path / "old", other)
+    assert cli.main(["card", str(old), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 0
+    capsys.readouterr()
+    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 1
+    out = capsys.readouterr().out
+    assert "boot 4: NOT fetched" in out and "rec-card-b5.krec" in out
+    assert flight.read_file(out_dir / "rec-card-b4.krec")[1] == other[4]
+    # over the network: the mind lists boot 4's runs at other times than the folder's
+    mind.listed = {4: [(1, 999_000)], 5: []}
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 1
+    assert "boot 4: NOT fetched" in capsys.readouterr().err
+    mind.listed = {4: [(1, R.folder_runs(out_dir)[4][1] * 1000 + 300)]}
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
+
+
+def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
+    card, mind, _ = setup
+    data = bytes(range(200)) * 10
+    m = BI.make_manifest(data, 0x3D441EC0)
+    BI.write_image(card, data, m)
+    (card / "body-result.txt").write_text(
+        f"kilo-body-result 1\noutcome: same\nimage: build {m.build:08x} size {m.size} crc32 {m.crc32:08x}\n")
+    monkeypatch.setattr("kilo.cli_record.DEFAULT_OUT", str(tmp_path / "logs"))
+    assert cli.main(["--host", mind.addr, "status", "--lines", "5"]) == 0
+    out = capsys.readouterr().out
+    assert f"body.json build {m.build:08x}, {m.size} bytes" in out
+    assert "body-result.txt: outcome SAME (about the body.json on the card now)" in out
+    assert "this is boot 6; the card holds 5 earlier boots" in out and "saving on" in out
+    assert "lacks boots 1-5" in out
+    assert "the last 1 lines of boot 5's saved log:" in out and "I boot 5" in out
+    (card / "body-result.txt").unlink()
+    (card / "body.json").unlink()
+    assert cli.main(["--host", mind.addr, "status", "--json"]) == 0
+    import json
+    d = json.loads(capsys.readouterr().out)["card"]
+    assert d["body_json"] is None and d["body_result"] is None and d["folder_lacks"] == [1, 2, 3, 4, 5]
+
+
+def test_same_runs_across_the_clock_s_wrap():
+    """WALK_INFO.start_ms is the mind's clock in ms modulo 2^32 (kilo-mind-host's clock is the machine's)."""
+    assert R.same_runs({1: 6561159}, {1: 6561159200 % (1 << 32)})
+    assert R.same_runs({1: 12}, {1: 12_900, 2: 5})
+    assert not R.same_runs({1: 12}, {1: 999_000})
+    assert R.same_runs({1: 12}, {})

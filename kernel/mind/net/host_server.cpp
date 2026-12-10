@@ -601,8 +601,9 @@ void HostServer::flash_commit(uint32_t i, uint8_t seq) {
   flash_status();  // RESETTING, right behind the RESULT
 }
 
-// The battery under the flash mark (the boot flash check's rule: a flash wants margin above the body's LOW
-// trip; no reading, as on USB power, is no refusal), or a walk or trick running (the ChangeGate).
+// The battery under the flash mark (the boot flash check's rule: a flash, or a kernel written to the card,
+// wants margin above the body's LOW trip; no reading, as on USB power, is no refusal), or a walk or trick
+// running (the ChangeGate). FLASH_COMMIT, FLASH_ROLLBACK, UPDATE_BEGIN and UPDATE_COMMIT ask it.
 const char* HostServer::flash_refusal(char* why, uint32_t n) {
   const BodyState& s = link_.state();
   if (s.has_telemetry && !(s.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) && s.telemetry.batt_mv > 0 &&
@@ -695,6 +696,11 @@ void HostServer::update_begin(uint32_t i, uint8_t seq, const uint8_t* p) {
   const uint8_t type = KILO_HOST_MSG_UPDATE_BEGIN;
   if (refused(i, seq, type, updater_ != nullptr, kNoBridge | kNoFlash | kNoPersist | kNoUpdate | kNoReboot, kUpdateBusy))
     return;
+  char busy[64];
+  if (const char* why = flash_refusal(busy, sizeof busy)) {
+    logf(log_, LogLevel::Warn, "host: client %d: kernel update refused: %s", (int)i, why);
+    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
+  }
   if (receiving_) drop_image("a kernel update began");
   kilo_host_update_begin_t b;
   mem_copy(&b, p, sizeof b);
@@ -718,6 +724,11 @@ void HostServer::update_commit(uint32_t i, uint8_t seq) {
   if (refused(i, seq, type, updater_ != nullptr, kNoUpdate, kUpdateBusy)) return;
   if (!updater_->receiving() || update_client_ != (int32_t)i)
     return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no UPDATE_BEGIN from this client");
+  char busy[64];
+  if (const char* why = flash_refusal(busy, sizeof busy)) {  // the image stays: COMMIT again later
+    logf(log_, LogLevel::Warn, "host: client %d: kernel update refused: %s", (int)i, why);
+    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
+  }
   uint8_t e = updater_->commit();
   if (e != KILO_UPDATE_ERROR_NONE) {
     update_status();  // UPDATE_STATUS FAILED first, so the client has the error when RESULT arrives

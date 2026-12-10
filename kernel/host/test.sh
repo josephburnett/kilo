@@ -377,9 +377,9 @@ expect "$OUT/cli_reboot.txt" "rebooting" "the CLI: OK, then the connection close
 expect "$OUT/host_reboot.log" "host: client [0-9]+ asked for a reboot \(REST latched\)" "REST before the reboot"
 expect "$OUT/host_reboot.log" "REBOOT from the laptop: exiting with status 3" "the host program's line"
 
-# Kernel update: kilo update --host writes a fake kernel (with the marker) into
+# Kernel update: kilo update --host --no-body writes a fake kernel (with the marker) into
 # kilo-mind-host --card DIR, which stands for the SD card. The mind installs it
-# (kernel7.img the new one, the old one kept as kernel7.old) and exits 3 as for
+# (kernel7.img the new one, no previous kernel kept) and exits 3 as for
 # REBOOT; the CLI waits for the mind to come back (restarted here on the same
 # port, without --card) and prints its build. Before that, an image without
 # the marker is refused by the CLI and by the mind, and the card is unchanged.
@@ -409,13 +409,13 @@ wait_listening "$UP/mind.log"; HPORT="$PORT"
 H="127.0.0.1:$HPORT"
 sleep 1  # HELLO
 set +e
-KPY -m kilo.cli update --host "$H" --image "$UP/loader.img" > "$UP/cli_loader.txt" 2>&1
+KPY -m kilo.cli update --host "$H" --no-body --kernel "$UP/loader.img" > "$UP/cli_loader.txt" 2>&1
 s1=$?
 set -e
 [ "$s1" -eq 1 ] || { echo "FAILED: kilo update of an image without the marker: exit $s1"; cat "$UP/cli_loader.txt"; exit 1; }
 expect "$UP/cli_loader.txt" "has no KILO-MIND-KERNEL-1: it is not the mind kernel" "the CLI's own marker check"
 set +e
-KPY -m kilo.cli update --host "$H" --image "$UP/nokey.img" > "$UP/cli_nokey.txt" 2>&1
+KPY -m kilo.cli update --host "$H" --no-body --kernel "$UP/nokey.img" > "$UP/cli_nokey.txt" 2>&1
 s1=$?
 set -e
 [ "$s1" -eq 1 ] || { echo "FAILED: kilo update of a kernel without this laptop's key: exit $s1"; cat "$UP/cli_nokey.txt"; exit 1; }
@@ -438,7 +438,7 @@ print(f"   the mind refused it: {why}")
 EOF
 [ "$(cat "$UP/card/kernel7.img")" = "OLD KERNEL" ] && [ ! -e "$UP/card/kernel7.new" ] \
     || { echo "FAILED: a refused image changed the card"; ls -l "$UP/card"; exit 1; }
-KPY -m kilo.cli update --host "$H" --image "$UP/kernel7.img" --wait 20 > "$UP/cli_update.txt" 2>&1 &
+KPY -m kilo.cli update --host "$H" --no-body --kernel "$UP/kernel7.img" --wait 20 > "$UP/cli_update.txt" 2>&1 &
 CLI_PID=$!
 set +e
 wait "$MIND_PID"
@@ -720,6 +720,71 @@ KPY -m kilo.cli card "$CR/card" --force-dir --no-kernel --image "$FL/body.bin" |
 expect "$CR/write2.txt" "removed body-result.txt \(it said: failed" "kilo card again: the old result removed"
 echo "   card route: flashed at start and kept as good, the same build left alone, a failure recorded and not retried"
 
+# ---- the network route: kilo update --host, mind and body, as kilo card writes them -----------------------
+# The body first: flashed through the mind (the fake optiboot) and kept on the card as body.bin and body.json;
+# then the kernel onto the card, the mind exits 3 (the Pi's reboot) and is started again on the same card and
+# port, where its boot flash check finds the body on the card's image (SAME). The CLI checks both after.
+echo "== network route: kilo update --host flashes the body (kept on the card), installs the kernel, checks both"
+NU="$FL/netupdate"
+rm -rf "$NU"; mkdir -p "$NU/card"
+printf 'kernel=kernel7.img\n' > "$NU/card/config.txt"
+KPY - "$NU" <<'EOF'
+import sys
+from pathlib import Path
+from kilo import hostkey
+from kilo.protocol import kilo_protocol as P
+d, key = Path(sys.argv[1]), hostkey.load()   # this run's throwaway key ($KILO_HOST_KEY)
+mark = P.HOST_UPDATE_MARKER.encode()
+(d / "card" / "kernel7.img").write_bytes(b"old kernel " + mark + b"\0" * 900)
+(d / "kernel7.img").write_bytes(b"new kernel " + mark + key.public + b"\0" * 300000)
+EOF
+start_body "$NU/body.log" env PYTHONPATH="$REPO/mind" "$PYTHON" -u "$HERE/tests/fake_optiboot.py" \
+    --reset-fifo "$NU/fifo" --new-build "$FLASH_BUILD"
+run_mind "$NU/mind.log" --authorized-keys "$KEYS" --listen 127.0.0.1:0 --reset-fifo "$NU/fifo" --card "$NU/card"
+trap stop_all EXIT
+wait_listening "$NU/mind.log"; H="127.0.0.1:$PORT"
+sleep 1  # HELLO
+KPY -m kilo.cli update --host "$H" --kernel "$NU/kernel7.img" --image "$FL/body.bin" --wait 40 > "$NU/cli.txt" 2>&1 &
+CLI_PID=$!
+set +e
+wait "$MIND_PID"
+status=$?
+set -e
+[ "$status" -eq 3 ] || { echo "FAILED: kilo-mind-host exit status $status, not 3"; cat "$NU/cli.txt" "$NU/mind.log"; exit 1; }
+run_mind "$NU/mind2.log" --authorized-keys "$KEYS" --listen "$H" --reset-fifo "$NU/fifo" --card "$NU/card"
+set +e
+wait "$CLI_PID"
+s2=$?
+set -e
+cat "$NU/cli.txt"
+[ "$s2" -eq 0 ] || { echo "FAILED: kilo update --host (mind and body) exit $s2"; cat "$NU/mind.log" "$NU/mind2.log"; exit 1; }
+expect "$NU/cli.txt" "body: does not run build $FLASH_BUILD; the card's body.json is missing or unreadable: flashing" "the body first"
+expect "$NU/cli.txt" "body: flashed and verified: HELLO build $FLASH_BUILD" "the body flashed"
+expect "$NU/cli.txt" "update: DONE: kernel7.img on the SD card is the new kernel" "the kernel installed"
+expect "$NU/cli.txt" "update: the mind is back after" "the mind back"
+expect "$NU/cli.txt" "update: body build $FLASH_BUILD, protocol $PROTO\.[0-9]+, the mind's protocol" "the body checked after"
+expect "$NU/cli.txt" "update: body-result.txt: outcome SAME \(about the body.json on the card now\)" "the boot flash check: the same image"
+expect "$NU/mind2.log" "boot flash check: the body runs build $FLASH_BUILD, the card has build $FLASH_BUILD .*: no flash" "the next boot: no flash"
+cmp "$NU/kernel7.img" "$NU/card/kernel7.img" && cmp "$FL/body.bin" "$NU/card/body.bin" \
+    || { echo "FAILED: the card after kilo update: its files"; ls -l "$NU/card"; exit 1; }
+KPY - "$FL/body.json" "$NU/card/body.json" <<'EOF'
+import sys
+from kilo.tools import body_image as BI
+a, b = (BI.Manifest.from_json(open(f).read()) for f in sys.argv[1:3])
+assert (a.build, a.size, a.crc32) == (b.build, b.size, b.crc32), (a, b)  # the mind writes its own layout
+print(f"   the card's body.json: build {b.build:08x}, the image sent")
+EOF
+# Again, the body only: it runs the image and the card has it: nothing flashed.
+KPY -m kilo.cli update --host "$H" --no-kernel --image "$FL/body.bin" > "$NU/cli2.txt" 2>&1 \
+    || { echo "FAILED: kilo update --no-kernel"; cat "$NU/cli2.txt"; exit 1; }
+expect "$NU/cli2.txt" "body: runs build $FLASH_BUILD and the card's body.json is that image: no flash" "again: no flash"
+expect "$NU/cli2.txt" "update: done; the card's body.json is build $FLASH_BUILD" "again: the card checked"
+kill -INT "$MIND_PID"
+wait "$MIND_PID" || true
+stop_body
+trap - EXIT
+echo "   network route: the body flashed and kept on the card, the kernel installed, both checked after the restart"
+
 # ---- tricks, perception, behaviour, remote and the Mind --------------------
 echo "== P3: generated tables up to date (personality, intents)"
 "$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
@@ -982,7 +1047,7 @@ KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight_runs.txt"
 expect "$OUT/flight_runs.txt" "1 runs this boot \(0 walks, 1 tricks\)" "the list: one trick"
 expect "$OUT/flight_runs.txt" "^1 +[0-9-]+ [0-9:]+ +trick +rear_up .* STOPPED" "the list: run 1, rear_up, STOPPED"
 KPY -m kilo.cli --host "$F" runs --fetch last --out "$REC/runs" | tee "$OUT/flight_fetch.txt"
-expect "$OUT/flight_fetch.txt" "trick 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-trick-1\.krec" "fetch: the trick run written"
+expect "$OUT/flight_fetch.txt" "trick 1: [0-9]+ bytes in [0-9.]+ s -> .*run-b1-[0-9]+s-trick-1\.krec" "fetch: the trick run written (the whole boot's name for it)"
 expect "$OUT/flight_fetch.txt" "trick run 1: rear_up, mind" "the trick analysis"
 expect "$OUT/flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
 expect "$OUT/flight_fetch.txt" "^ +2  settle " "the analysis: keyframe 2, settle"
@@ -1034,7 +1099,7 @@ trap - EXIT
 # The next boot on the same card: the first boot's run and log are there.
 start_ctl_body "$OUT/vbody_flight2.log"
 trap stop_body EXIT
-run_mind "$OUT/host_flight2.log" --remote --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" --duration 10
+run_mind "$OUT/host_flight2.log" --remote --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" --duration 25
 trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_flight2.log"; FPORT="$PORT"
 F="127.0.0.1:$FPORT"
@@ -1047,6 +1112,16 @@ KPY -m kilo.cli log --host "$F" --previous > "$OUT/flight2_prev.txt"
 head -3 "$OUT/flight2_prev.txt"
 expect "$OUT/flight2_prev.txt" "boot 1's log as saved on the SD card" "kilo log --previous"
 expect "$OUT/flight2_prev.txt" "remote A1 \(0x42, rear up\)" "the previous boot's log: the key"
+# Everything saved, over the network (kilo fetch): boot 1 from the card with its log, boot 2 (this one) live.
+KPY -m kilo.cli --host "$F" fetch --out "$REC/netfetch" | tee "$OUT/flight2_fetch.txt"
+expect "$OUT/flight2_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 2 runs -> .*rec-card-b1\.krec$" "kilo fetch: boot 1 from the card"
+expect "$OUT/flight2_fetch.txt" "boot 1: saved log -> .*kilo-card-b1\.log" "kilo fetch: boot 1's saved log"
+expect "$OUT/flight2_fetch.txt" "boot 2: [0-9]+ bytes, .*rec-card-b2\.krec \(live" "kilo fetch: boot 2, live"
+KPY -m kilo.cli --host "$F" fetch --out "$REC/netfetch" > "$OUT/flight2_fetch2.txt"
+expect "$OUT/flight2_fetch2.txt" "already in .*, left as they are: boot 1$" "kilo fetch again: boot 1 left as it is"
+KPY -m kilo.cli --host "$F" status > "$OUT/flight2_status.txt"
+expect "$OUT/flight2_status.txt" "saved +this is boot 2; the card holds 1 earlier boots" "kilo status --host: the card's boots"
+expect "$OUT/flight2_status.txt" "card +body.json: none" "kilo status --host: no body.json on this card"
 wait_mind "$OUT/host_flight2.log"
 stop_body
 trap - EXIT
@@ -1061,6 +1136,13 @@ CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-1.krec)"
 KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
 expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
 expect "$REC/cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
+# The same boot by card and by network: the same files, byte for byte (kilo.recordings).
+ls "$REC/cardfetch" | grep -E -- "-b1([-.])" | sort > "$OUT/card_b1.txt"
+ls "$REC/netfetch" | grep -E -- "-b1([-.])" | sort > "$OUT/net_b1.txt"
+cmp "$OUT/card_b1.txt" "$OUT/net_b1.txt" || { echo "FAILED: boot 1's files by card and by network differ"; diff "$OUT/card_b1.txt" "$OUT/net_b1.txt"; exit 1; }
+[ "$(wc -l < "$OUT/card_b1.txt")" -ge 4 ] || { echo "FAILED: boot 1: too few files"; cat "$OUT/card_b1.txt"; exit 1; }
+while read -r f; do cmp "$REC/cardfetch/$f" "$REC/netfetch/$f" || { echo "FAILED: $f differs by card and by network"; exit 1; }; done < "$OUT/card_b1.txt"
+echo "   boot 1 by card and by network: $(wc -l < "$OUT/card_b1.txt") files, the same bytes"
 # ---- Kilo measures himself: C5 twice on the Python virtual body's walking physics --------
 # Its centre of mass 4 mm behind the hand measurement (where the routine's sweeps were placed: the model's own
 # correction is taken off) and 3 mm right, and its IMU 1.5 / -2 deg off; the routine runs in kilo-mind-host,

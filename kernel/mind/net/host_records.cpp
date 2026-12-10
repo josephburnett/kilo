@@ -1,6 +1,7 @@
 // The flight recorder over the host channel (net/host_server.h): runs,
 // ranges, the card, the metrics, the bench.
 #include "net/host_server.h"
+#include "flash/cardflash.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -185,19 +186,27 @@ void HostServer::rec_fetch(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t n
   if (rec_ == nullptr) return result(i, seq, type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no recorder on this mind");
   kilo_host_rec_fetch_t q;
   mem_copy(&q, p, sizeof q);
-  if (q.what > KILO_REC_FETCH_WHAT_LOG) return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "what: 0 or 1");
-  if (q.what == KILO_REC_FETCH_WHAT_LOG) {
+  if (q.what > KILO_REC_FETCH_WHAT_MANIFEST)
+    return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "what: 0 blocks, 1 log, 2 result, 3 manifest");
+  if (q.what != KILO_REC_FETCH_WHAT_BLOCKS) {  // one file from the card, as it is
     stop_fetch(i);
-    uint32_t boot = q.boot != 0 ? q.boot : (saver_ != nullptr ? saver_->boot() : 0);
-    if (saver_ == nullptr || !saver_->read_log(boot, i))
-      return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no saved log for that boot on the card");
+    if (q.what == KILO_REC_FETCH_WHAT_LOG) {
+      uint32_t boot = q.boot != 0 ? q.boot : (saver_ != nullptr ? saver_->boot() : 0);
+      if (saver_ == nullptr || !saver_->read_log(boot, i))
+        return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no saved log for that boot on the card");
+    } else {
+      const char* name = q.what == KILO_REC_FETCH_WHAT_RESULT ? kResultFile : kManifestFile;
+      if (saver_ == nullptr || !saver_->read_file(name, i))
+        return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no card, or it is not read yet");
+    }
     Client& c = clients_[i];
     c.fetch_id = 0;
     c.fetch_off = c.fetch_total = 0;
     c.fetch_card = true;
     c.fetch_ram = false;
     c.fetch_on = true;
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_OK, "the saved log");
+    return result(i, seq, type, KILO_HOST_RESULT_CODE_OK,
+                  q.what == KILO_REC_FETCH_WHAT_LOG ? "the saved log" : q.what == KILO_REC_FETCH_WHAT_RESULT ? kResultFile : kManifestFile);
   }
   // from_ms, to_ms: the clock's ms modulo 2^32 (REC_STATUS.clock_ms): the most recent such time, for this boot
   auto unwrap = [&](uint32_t ms) -> uint64_t {

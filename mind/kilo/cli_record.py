@@ -1,7 +1,8 @@
 """The flight recorder over --host (kilo.logs.flight): runs, time ranges, the card saver, the SD bench, metrics.
 
+    kilo fetch --host IP [--out DIR]                everything saved: each boot DIR lacks, as kilo card --fetch
     kilo runs --host IP [--json]                    this boot's and earlier boots' walks and tricks
-    kilo runs --host IP --fetch [N|all|last] [--out DIR]   download them (DIR/run-....krec) and analyse each
+    kilo runs --host IP --fetch [N|all|last] [--out DIR]   download them (DIR/run-bN-....krec) and analyse each
     kilo runs --host IP --delete BOOT|all           an earlier boot's recordings off the SD card
     kilo walks ...                                  the same (its old name)
     kilo record status --host IP                    the RAM ring, what a power cut would lose, the card
@@ -46,9 +47,10 @@ def add_parsers(sub: Any) -> None:
         description="The mind records everything from boot (the flight recorder: every link frame, every log "
                     "line); a run is a walk or a trick in it. Without --fetch: the list, this boot's from RAM "
                     "and earlier boots' from the SD card. --fetch downloads a run (2 s before to 2 s after) as "
-                    "DIR/run-<time>-<kind>-<id>.krec (and a .kilolog for a walk) and prints its analysis "
-                    "(kilo log run FILE prints it again). --delete removes an earlier boot's recordings from "
-                    "the card.")
+                    "DIR/run-bN-<s>s-<kind>-<id>.krec (and a .kilolog for a walk), the file kilo fetch writes for "
+                    "it (one of a boot DIR holds whole is not downloaded again), and prints its analysis (kilo log "
+                    "run FILE prints it again); with no boot number (no card) the name is this computer's time. "
+                    "kilo fetch brings everything. --delete removes an earlier boot's recordings from the card.")
     s.add_argument("--fetch", nargs="?", const="all", default=None, metavar="N|all|last",
                    help="download run N, the last run, or every run that has ended (the default with no value)")
     s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"where --fetch writes (default {DEFAULT_OUT})")
@@ -56,6 +58,19 @@ def add_parsers(sub: Any) -> None:
     s.add_argument("--quiet", "-q", action="store_true", help="--fetch: no analysis per run")
     s.add_argument("--delete", metavar="BOOT|all", default=None,
                    help="delete an earlier boot's recordings from the SD card (takes control)")
+
+    s = sub.add_parser(
+        "fetch", help="everything Kilo saved, over --host: every boot on his SD card the recordings folder does not "
+                      "hold yet (and its saved log), and the boot he is in",
+        usage="kilo fetch [--host IP[:PORT]] [--out DIR]",
+        description="What kilo card PATH --fetch does with the SD card in a reader, over the network: every earlier "
+                    "boot on the mind's card that DIR does not hold whole yet, with its saved log, then the boot "
+                    "Kilo is in (RAM and card; written again at every fetch), as rec-card-bN.krec, "
+                    "kilo-card-bN.log and a run-bN-<s>s-<kind>-<id>.krec (+ .kilolog for a walk) per run: the same "
+                    "files, byte for byte, as the card route's for the same boot (kilo.recordings). A boot is "
+                    "kept only whole: if the link drops, fetch again and it goes on from that boot. It says which "
+                    "boots are no longer on the card and which runs the mind lists that the recording lacks.")
+    s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"the recordings folder (default {DEFAULT_OUT})")
 
     s = sub.add_parser("record", help="the flight recorder over --host: status, fetch a time range, the card "
                                       "saver; decode a recording (no Kilo needed)")
@@ -263,21 +278,51 @@ def cmd_runs(args: argparse.Namespace, hl: HostLink) -> int:
             print(f"run {w.id}: still being recorded; fetch it once it has ended", file=sys.stderr)
             status = EXIT_ERR
             continue
-        if fetch_one(hl, w, st, rs, now, out, quiet=args.quiet) != EXIT_OK:
+        if fetch_one(hl, w, st, rs, now, out, quiet=args.quiet) is None:
             status = EXIT_ERR
     return status
 
 
-def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Path, quiet: bool = False) -> int:
+def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Path,
+              quiet: bool = False) -> Path | None:
+    """Run w into out, and its analysis printed: the file (None: it failed, said on stderr). A run of a
+    numbered boot goes into the recordings folder's layout (kilo.recordings): the name and bytes a whole
+    boot's fetch gives it, so the two never stand side by side as different files; if the folder holds
+    that boot whole already, its file is the one analysed."""
+    from kilo import recordings as R
+
     d = describe(w)
+    boot = d["boot"] or (rs.boot if rs is not None else 0)
+    if boot and R.have_boot(out, boot):
+        have = sorted(out.glob(f"run-b{boot}-*s-*-{d['run']}.krec"))
+        if have:
+            print(f"{d['kind']} {w.id}: in {out} already (boot {boot} fetched whole): {have[0]}", flush=True)
+            s = flight.load(have[0])
+            if not quiet:
+                print(analysis_text(s, s.run(d["run"]), d["kind"]), flush=True)
+            return have[0]
     when = _when(w, st.uptime_ms, now)
     t = time.monotonic()
     try:
         data = hl.fetch_walk(w.id)
     except (HostError, HostRefused) as e:
         print(f"run {w.id}: {e}", file=sys.stderr)
-        return EXIT_ERR
+        return None
     took = time.monotonic() - t
+    if boot and flight.is_blocks(data):
+        s = flight.parse_blocks(data, R.boot_meta(boot))
+        run = s.run(d["run"])
+        if run is not None:
+            paths, note = R.write_run(out, boot, run, data, live=not d["boot"])
+            s = flight.load(paths[0])
+            print(f"{d['kind']} {w.id}: {len(data)} bytes in {took:.1f} s -> {paths[0]}{note}", flush=True)
+            if s.bad_blocks:
+                print(f"  {len(s.bad_blocks)} damaged blocks skipped", flush=True)
+            if not quiet:
+                print(analysis_text(s, s.run(d["run"]), d["kind"]), flush=True)
+            return paths[0]
+    # No boot number (the mind has not read its card, or has none), or the run's marks are not in the data:
+    # named by this computer's clock, never a name the recordings folder's layout gives.
     meta = dict(_meta(hl, st, rs, now), walk=walkrec.info_dict(w), kind=d["kind"])
     if when is not None:
         meta["start_wall"] = round(when, 3)
@@ -295,9 +340,8 @@ def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Pa
         print(f"walk {w.id}: {len(data)} bytes in {took:.1f} s -> {kw} (+ {kl.name})", flush=True)
         if not quiet:
             print(walkrec.format_summary(walkrec.summarize(rec)), flush=True)
-        return EXIT_OK
-    stamp = (time.strftime("%Y%m%d-%H%M%S", time.localtime(when)) if when is not None
-             else f"b{d['boot']}-{int(w.start_ms / 1000)}s")
+        return kw
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(when if when is not None else now))
     stem = out / f"run-{stamp}-{d['kind']}-{d['run']}"
     path = flight.write_file(stem.with_suffix(".krec"), meta, data)
     s = flight.parse_blocks(data, meta)
@@ -313,7 +357,100 @@ def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Pa
         print(f"  {len(s.bad_blocks)} damaged blocks skipped", flush=True)
     if not quiet:
         print(analysis_text(s, run, d["kind"]), flush=True)
-    return EXIT_OK
+    return path
+
+
+# ---- kilo fetch -------------------------------------------------------------------------
+
+def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo fetch --host`: what `kilo card PATH --fetch` brings from the card in a reader, over the network:
+    every earlier boot on the mind's card that the folder does not hold whole, with its saved log, then the
+    boot Kilo is in (RAM and card), into the same files (kilo.recordings). Each boot is whole in the folder
+    or not there: a broken link costs the boot under way, and the next fetch starts with it."""
+    from kilo import recordings as R
+
+    out = Path(args.out).expanduser()
+    try:
+        rs = hl.rec_status()
+    except HostRefused as e:
+        print(f"kilo fetch: this mind has no flight recorder ({e.code_name})", file=sys.stderr)
+        return EXIT_ERR
+    if rs.boot == 0:
+        print("kilo fetch: the mind has no boot number yet: it has not read its SD card (no card, or the boot is "
+              f"only seconds old; card {enum_name(P.RecordCardState, rs.card_state)}). Its recordings are named by "
+              "that number: fetch again in a few seconds; without a card, kilo record fetch --all takes RAM",
+              file=sys.stderr)
+        return EXIT_ERR
+    try:
+        listed_runs = hl.walks()
+    except HostRefused:
+        listed_runs = []
+    listed: dict[int, dict[int, int]] = {}
+    for w in listed_runs:
+        b = boot_of(w) or rs.boot
+        listed.setdefault(b, {})[local_id(w)] = w.start_ms
+    folder = R.folder_runs(out)
+    have, gone, clash, failed = [], [], [], []
+    status = EXIT_OK
+    print(f"boot {rs.boot} now; the card holds {rs.card_boots} earlier boots ({rs.card_bytes / 1048576:.1f} MB), "
+          f"saving {'on' if rs.save_on else 'OFF'}; into {out}", flush=True)
+    boots = list(range(1, rs.boot)) + [rs.boot]
+    for b in boots:
+        live = b == rs.boot
+        if not live and R.have_boot(out, b):
+            if R.same_runs(folder.get(b, {}), listed.get(b, {})):
+                have.append(b)
+            else:
+                clash.append(b)
+            continue
+        t = time.monotonic()
+        try:
+            data = hl.rec_fetch(0, 0xFFFFFFFF, boot=0 if live else b)
+        except HostRefused:
+            data = None  # nothing on the card for it
+        except HostError as e:
+            print(f"boot {b}: the download broke off: {e}", file=sys.stderr)
+            failed.append(b)
+            break
+        try:
+            log = hl.rec_fetch(0, 0xFFFFFFFF, boot=b, what=P.RecFetchWhat.LOG)
+        except HostRefused:
+            log = None
+        except HostError as e:
+            if hl.closed:
+                print(f"boot {b}: the download broke off: {e}", file=sys.stderr)
+                failed.append(b)
+                break
+            log = None  # the card has no log file for it
+        if data is None and log is None:
+            if not live:
+                gone.append(b)
+            continue
+        w = R.write_boot(out, b, data, log, live=live)
+        took = time.monotonic() - t
+        for line in w.lines:
+            print(line, flush=True)
+        print(f"  ({len(data or b'') + len(log or b'')} bytes in {took:.1f} s)", flush=True)
+        lost = sorted(set(listed.get(b, {})) - set(w.runs))
+        if lost and data:
+            print(f"  boot {b}: the mind lists run{'s' if len(lost) > 1 else ''} {', '.join(map(str, lost))} "
+                  "but its blocks are not in the recording (the card keeps the newest "
+                  f"{P.HOST_RECORD_CARD_CAP_MB} MB, or the run is still under way)", flush=True)
+    if have:
+        print(f"already in {out}, left as they are: {R.ranges(have)}")
+    if gone:
+        print(f"not on the card (the card keeps the newest {P.HOST_RECORD_CARD_CAP_MB} MB; deleted; or saving was "
+              f"off then): {R.ranges(gone)}")
+    for b in clash:
+        status = EXIT_ERR
+        print(f"boot {b}: NOT fetched: {R.boot_file(out, b)} is another boot of the same number (its runs are "
+              f"not the ones the mind lists: the card's boot numbers started again?); fetch into another folder: "
+              f"kilo fetch --out DIR", file=sys.stderr)
+    if failed:
+        status = EXIT_ERR
+        print(f"kilo fetch: stopped at boot {failed[0]}: nothing of it was kept; fetch again to go on from there",
+              file=sys.stderr)
+    return status
 
 
 def analysis_text(s: flight.Stream, run: flight.RunSpan | None, kind: str) -> str:
@@ -512,4 +649,4 @@ def cmd_metrics(args: argparse.Namespace, hl: HostLink) -> int:
 
 
 HOST_COMMANDS = {"runs": cmd_runs, "walks": cmd_runs, "record": cmd_record, "bench": cmd_bench,
-                 "metrics": cmd_metrics}
+                 "metrics": cmd_metrics, "fetch": cmd_fetch}

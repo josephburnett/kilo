@@ -175,7 +175,10 @@ void Saver::poll(const Moment& m) {
   }
   if (phase_ == Phase::Scan) return step_scan();
   if (bench_.on) return step_bench(m.limp);
-  if (rd_.on) return;  // the reader has the card
+  // A job under way goes on to its end even when a reader has started meanwhile: the reader waits for it
+  // (read() makes no card call while a job runs or a file is open), so neither holds the other forever.
+  // A reader that has the card holds off every new job.
+  if (rd_.on && job_ == Job::None) return;
   if (job_ != Job::None) {
     if (job_ == Job::Delete) return step_delete();
     if (job_ == Job::Flag) {
@@ -876,6 +879,16 @@ bool Saver::read_log(uint32_t boot, uint32_t owner) {
   return true;
 }
 
+bool Saver::read_file(const char* name, uint32_t owner) {
+  if (rd_.on || !scanned()) return false;
+  rd_ = {};
+  rd_.on = true;
+  rd_.log = true;
+  rd_.name = name;
+  rd_.owner = owner;
+  return true;
+}
+
 void Saver::read_cancel(uint32_t owner) {
   if (!rd_.on || rd_.owner != owner) return;
   if (rd_.opened) card_.close();
@@ -887,7 +900,8 @@ bool Saver::rd_open(uint32_t file_seq) {
   if (rd_.opened) card_.close();
   rd_.opened = false;
   uint64_t t0 = clock_.now_us();
-  if (rd_.log) boot_name(name, sizeof name, rd_.boot, "log");
+  if (rd_.log && rd_.name != nullptr) format(name, sizeof name, "%s", rd_.name);
+  else if (rd_.log) boot_name(name, sizeof name, rd_.boot, "log");
   else file_name(name, sizeof name, rd_.boot, file_seq, "krc");
   RecordCard::Result r = card_.open(name);
   timed(t0, "opening a recording");

@@ -4,7 +4,9 @@
 What a C++ mind (the Circle kernel, or kernel/host's kilo-mind-host) serves
 today, and so what works here:
 
-    kilo --host IP status [--json]                 the mind, the body's HELLO and state, link counters
+    kilo --host IP status [--json] [--lines N]     the mind and body builds, the body's HELLO and state, link
+                                                   counters, and the card: body.json, body-result.txt, the saved
+                                                   boots (what kilo card PATH --status reads)
     kilo --host IP posture NAME [--transition T] [--for S]   hold a posture; REST when it ends
     kilo --host IP monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
@@ -14,8 +16,11 @@ today, and so what works here:
     kilo --host IP flash --rollback                flash the fallback the mind keeps (the image before)
     kilo reboot --host IP                          restart the mind (on the Pi: back to the SD card's boot,
                                                    e.g. the netboot loader); the body gets REST first
-    kilo update --host IP [--image PATH] [--force] [--wait S]   write a new kernel onto the mind's SD card;
-                                                   it reboots into it, and this waits for it to come back
+    kilo update --host IP [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
+                                                   what kilo card PATH writes, through the mind: the body
+                                                   flashed and kept on the card, the kernel onto the card; it
+                                                   reboots into it, and this checks both builds when it is back
+    kilo fetch --host IP [--out DIR]               every saved boot DIR lacks, as kilo card PATH --fetch
     kilo guard [on|off|status] --host IP [--json]  the distance guard
     kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
@@ -53,14 +58,15 @@ from pathlib import Path
 from typing import Any
 
 from kilo import EXIT_ERR, EXIT_OK
-from kilo import cli_power, cli_record, cli_sound, hostkey, mdns
+from kilo import cli_power, cli_record, cli_sound, mdns
 from kilo.hostlink import REBOOT_CLOSE_WAIT_S, HostError, HostKeyRefused, HostLink, HostRefused, enum_name
-from kilo.kernel_image import DEFAULT_KERNEL, check_kernel
 from kilo.protocol import kilo_protocol as P
 
 LEVEL_TAG = "DIWE"
 # After an update: how often `kilo update` tries to reach the rebooted mind.
 UPDATE_POLL_S = 0.5
+# After the body's flash: how long `kilo update` waits for the mind to have written it to the card.
+UPDATE_CARD_WAIT_S = 15.0
 
 
 def _flags(value: int, cls: Any) -> list[str]:
@@ -208,14 +214,84 @@ def kept_line(k: Any) -> str:
     return f"body images good {good}  fallback {back}"
 
 
+def card_manifest(hl: HostLink) -> Any:
+    """The card's body.json (a body_image.Manifest), "unreadable: why", or None (none on the card, or the mind
+    cannot read it)."""
+    from kilo.tools import body_image as BI
+
+    raw = hl.card_file(P.RecFetchWhat.MANIFEST)
+    if raw is None:
+        return None
+    try:
+        return BI.Manifest.from_json(raw.decode("utf-8", "replace"))
+    except BI.ImageError as e:
+        return f"unreadable: {e}"
+
+
+def card_result(hl: HostLink) -> dict[str, str] | None:
+    """The card's body-result.txt (kilo.cli_card.parse_result), None if there is none or it is not one."""
+    from kilo.cli_card import parse_result
+
+    raw = hl.card_file(P.RecFetchWhat.RESULT)
+    return None if raw is None else parse_result(raw.decode("utf-8", "replace"))
+
+
+def card_status(hl: HostLink, rs: Any, tail: int) -> tuple[dict[str, Any], list[str]]:
+    """What `kilo card PATH --status` reads off the card, over the network: body.json, body-result.txt, the
+    saved boots and the saver, which of them the recordings folder lacks, and (tail > 0) the last lines of the
+    previous boot's saved log. As JSON and as lines."""
+    from kilo import recordings as R
+    from kilo.cli_card import result_lines, text_tail
+
+    man, r = card_manifest(hl), card_result(hl)
+    lines: list[str] = []
+    d: dict[str, Any] = {"body_json": None, "body_result": r}
+    if isinstance(man, str):
+        lines.append(f"card        body.json {man}")
+        man = None
+    elif man is None:
+        lines.append("card        body.json: none (no body firmware on the card for the boot flash check), or the "
+                     "mind cannot read its card")
+    else:
+        d["body_json"] = {"build": f"{man.build:08x}", "size": man.size, "crc32": f"{man.crc32:08x}"}
+        lines.append(f"card        body.json build {man.build:08x}, {man.size} bytes, crc32 {man.crc32:08x}: what the "
+                     "boot flash check keeps the body on")
+    if r is not None:
+        lines += ["card        " + x if i == 0 else "            " + x for i, x in enumerate(result_lines(r, man))]
+    else:
+        lines.append("card        body-result.txt: none (no boot flash check has written one since the card was "
+                     "last written), or the mind cannot read its card")
+    if rs is not None and rs.boot:
+        lacks = [b for b in range(1, rs.boot) if not R.have_boot(Path(cli_record.DEFAULT_OUT).expanduser(), b)]
+        d.update(boot=rs.boot, card_boots=rs.card_boots, save_on=bool(rs.save_on), folder_lacks=lacks)
+        lines.append(f"saved       this is boot {rs.boot}; the card holds {rs.card_boots} earlier boots "
+                     f"({rs.card_bytes / 1048576:.1f} MB); saving {'on' if rs.save_on else 'OFF (kilo record save on)'}")
+        lines.append(f"            {cli_record.DEFAULT_OUT} lacks " + (
+            f"{R.ranges(lacks)} (kilo fetch brings those still on the card)" if lacks else "no earlier boot"))
+        if tail > 0 and rs.boot > 1:
+            try:
+                text = hl.rec_fetch(0, 0xFFFFFFFF, boot=rs.boot - 1, what=P.RecFetchWhat.LOG).decode("utf-8", "replace")
+                got = text_tail(text, tail)
+                lines.append(f"the last {len(got)} lines of boot {rs.boot - 1}'s saved log:")
+                lines += ["  " + x for x in got]
+                d["previous_log_tail"] = got
+            except (HostRefused, HostError) as e:
+                if hl.closed:
+                    raise
+                lines.append(f"boot {rs.boot - 1}'s saved log: not on the card ({e})")
+    return d, lines
+
+
 def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     st = hl.status()
     rs, lines = _extras(hl)
     g = _guard(hl)
     snd = _sound(hl)
     kept = _kept(hl)
+    card, card_lines = card_status(hl, rs, getattr(args, "lines", 0))
     if args.json:
         d = status_dict(st)
+        d["card"] = card
         if kept is not None:
             d["body_images"] = {"good": f"{kept.good_build:08x}" if kept.good_build else None,
                                 "fallback": f"{kept.fallback_build:08x}" if kept.fallback_build else None}
@@ -239,6 +315,7 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
             print(kept_line(kept))
         if rs is not None:
             print(cli_record.recorder_line(rs))
+        print("\n".join(card_lines))
         for ln in lines:
             print(f"metrics     {ln}")
     return EXIT_OK
@@ -479,7 +556,7 @@ UPDATE_ERROR_HELP = {
     "WRITE_FAILED": "writing kernel7.new failed; the card's kernel7.img is unchanged",
     "VERIFY_FAILED": "kernel7.new read back differs; the card's kernel7.img is unchanged",
     "INSTALL_FAILED": "a rename failed; the card's kernel7.img is still the old kernel",
-    "CARD_BROKEN": "the card has NO kernel7.img now: rewrite it in a card reader",
+    "CARD_BROKEN": "the card has NO kernel7.img now: take the card out and write it in a card reader (kilo card)",
 }
 
 
@@ -489,14 +566,7 @@ def describe_update_status(st: Any) -> str:
     return f"{err}" + (f": {help_}" if help_ else "") + f" ({st.received} of {st.image_size} bytes received)"
 
 
-def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
-    """`kilo update --host IP`: the image (read in run_host), the mind's build
-    before, the update with progress lines, then the wait for the rebooted
-    mind and its build."""
-    data: bytes = args.update_image
-    before = hl.status().mind_build
-    print(f"update: mind build {before:08x}; sending {args.image_path} ({len(data)} bytes, crc32 "
-          f"{zlib.crc32(data):08x}){' with --force' if args.force else ''}", flush=True)
+def _update_progress(args: argparse.Namespace) -> Any:
     shown: dict[str, int] = {}
 
     def progress(st: Any) -> None:
@@ -520,75 +590,207 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
             shown[phase] = step
         shown.setdefault(phase, -1)
 
+    return progress
+
+
+def _same_image(man: Any, m: Any) -> bool:
+    return not isinstance(man, (str, type(None))) and (man.build, man.size, man.crc32) == (m.build, m.size, m.crc32)
+
+
+def _update_body(args: argparse.Namespace, hl: HostLink, st: Any, data: bytes, m: Any) -> bool:
+    """The body half of `kilo update`: flash m through the mind with PERSIST unless the body runs it and the
+    card's body.json is it already, so the boot flash check keeps the body on it. False (said why) if it
+    failed: the kernel is then left as it is."""
+    from kilo.tools.flash import FlashError, describe_flash_status, flash_host
+
+    runs = bool(st.state & P.HostState.HAS_HELLO) and st.hello.fw_build == m.build
+    man = card_manifest(hl)
+    if runs and _same_image(man, m):
+        print(f"body: runs build {m.build:08x} and the card's body.json is that image: no flash", flush=True)
+        return True
+    have = "the card's body.json is " + (f"build {man.build:08x}" if not isinstance(man, (str, type(None)))
+                                         else "missing or unreadable")
+    print(f"body: {'runs' if runs else 'does not run'} build {m.build:08x}; {have}: flashing it through the mind, "
+          "kept on the card as body.bin and body.json", flush=True)
     try:
-        st = hl.update(data, force=args.force, progress=progress)
-    except HostRefused as e:
-        if e.code == P.HostResultCode.IMAGE_BAD and e.text:
-            print(f"kilo update: FAILED: the mind refused the image: {e.text}", file=sys.stderr)
-        else:
-            print(f"kilo update: the mind refused: {e}", file=sys.stderr)
+        fs = flash_host(hl, data, m, persist=True, timeout=args.flash_timeout)
+    except FlashError as e:
+        print(f"kilo update: body: {e}; the kernel was not sent", file=sys.stderr)
+        return False
+    if fs.phase != P.FlashPhase.DONE:
+        print(f"kilo update: body: flash FAILED: {describe_flash_status(fs)}; the kernel was not sent",
+              file=sys.stderr)
+        return False
+    after = hl.status()
+    if not (after.state & P.HostState.HAS_HELLO and after.hello.fw_build == m.build):
+        print(f"kilo update: body: the mind's link does not report build {m.build:08x} after the flash; the kernel "
+              "was not sent", file=sys.stderr)
+        return False
+    print(f"body: flashed and verified: HELLO build {m.build:08x}", flush=True)
+    return True
+
+
+def _card_has_body(hl: HostLink, m: Any, wait_s: float) -> bool:
+    """Whether the card's body.json is m, waiting up to wait_s for the mind to write it (it writes after the
+    flash, at the first moment the card is free)."""
+    end = time.monotonic() + wait_s
+    while True:
+        if _same_image(card_manifest(hl), m):
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.5)
+
+
+def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo update --host IP`: what `kilo card PATH` writes onto the card, through the mind: the body
+    firmware (flashed now, kept on the card as body.bin/body.json) and the mind kernel (kernel7.img; the
+    mind reboots into it). Then the wait for the mind and the check of both builds."""
+    plan = args.update_plan
+    st = hl.status()
+    before = st.mind_build
+    body = f"{st.hello.fw_build:08x}" if st.state & P.HostState.HAS_HELLO else "unknown (no HELLO)"
+    print(f"update: mind build {before:08x}, body build {body}", flush=True)
+    m = plan.body[1] if plan.body is not None else None
+    if plan.body is not None and not _update_body(args, hl, st, plan.body[0], m):
         _release(hl)
         return EXIT_ERR
-    if st.phase != P.UpdatePhase.DONE:
-        print(f"kilo update: FAILED: {describe_update_status(st)}", file=sys.stderr)
+    if plan.kernel is None:
+        ok = _card_has_body(hl, m, UPDATE_CARD_WAIT_S)
+        _release(hl)
+        if not ok:
+            print(f"kilo update: the card's body.json is not build {m.build:08x} after {UPDATE_CARD_WAIT_S:g} s: "
+                  "the next boot's flash check would put the body back on the card's image (kilo status --host "
+                  "shows the card)", file=sys.stderr)
+            return EXIT_ERR
+        print(f"update: done; the card's body.json is build {m.build:08x}: the body stays on it at every boot")
+        return EXIT_OK
+    data = plan.kernel
+    print(f"update: sending {plan.kernel_path} ({len(data)} bytes, crc32 {zlib.crc32(data):08x})"
+          f"{' with --force' if args.force else ''}", flush=True)
+    end = time.monotonic() + UPDATE_CARD_WAIT_S
+    while True:
+        try:
+            ust = hl.update(data, force=args.force, progress=_update_progress(args))
+            break
+        except HostRefused as e:
+            if e.code == P.HostResultCode.FLASHING and time.monotonic() < end:
+                time.sleep(0.5)  # the body image just flashed is still being written to the card
+                continue
+            if e.code == P.HostResultCode.IMAGE_BAD and e.text:
+                print(f"kilo update: FAILED: the mind refused the image: {e.text}", file=sys.stderr)
+            else:
+                print(f"kilo update: the mind refused: {e}", file=sys.stderr)
+            _release(hl)
+            return EXIT_ERR
+    if ust.phase != P.UpdatePhase.DONE:
+        print(f"kilo update: FAILED: {describe_update_status(ust)}", file=sys.stderr)
         _release(hl)
         return EXIT_ERR
-    print(f"update: DONE: kernel7.img on the SD card is the new kernel ({st.image_size} bytes, crc32 "
-          f"{st.card_crc32:08x} read back)", flush=True)
+    print(f"update: DONE: kernel7.img on the SD card is the new kernel ({ust.image_size} bytes, crc32 "
+          f"{ust.card_crc32:08x} read back)", flush=True)
     print("update: the mind is rebooting into it", flush=True)
     hl.wait_closed(REBOOT_CLOSE_WAIT_S)
     hl.close()
     if args.wait <= 0:
+        print("update: not waiting (--wait 0): kilo status --host shows both builds once he is back")
         return EXIT_OK
-    return _wait_for_mind(args.host, args.wait, before, getattr(args, "key", None))
+    return _wait_for_mind(args.host, args.wait, before, getattr(args, "key", None), args.expect_build, m)
 
 
-def _wait_for_mind(addr: str, wait_s: float, before: int, key: Any = None) -> int:
-    """Poll the mind's port until it answers STATUS again (a Pi reboots and
-    boots the card in a few seconds); print its build."""
+# Kilo keeps no previous kernel: the recovery from a kernel that does not come back is the card in a reader.
+NOT_BACK = ("The card holds the new kernel and no other. Switch Kilo off and on once and run kilo status --host. "
+            "If he still does not answer, the recovery is his SD card: switch him off, take the card out, put it "
+            "in the laptop's card reader and write a build known to work with kilo card (on the laptop: "
+            "tools/card-via-windows.sh write).")
+
+
+def _wait_for_mind(addr: str, wait_s: float, before: int, key: Any = None, expect: int | None = None,
+                   body: Any = None) -> int:
+    """Poll the mind's port until it answers STATUS again (a Pi reboots and boots the card in a few seconds);
+    then check its build (expect: the build sent, when known) and, with body (the manifest sent), that the
+    body runs it, speaks the mind's protocol, and the boot flash check's body-result.txt is about it."""
     start = time.monotonic()
     while True:
         left = wait_s - (time.monotonic() - start)
         if left <= 0:
-            print(f"kilo update: the mind did not come back within {wait_s:g} s (port {addr}); the card has the "
-                  "new kernel: check the Pi (its LED, `kilo status --host`)", file=sys.stderr)
+            print(f"kilo update: the mind did not come back within {wait_s:g} s (port {addr}). {NOT_BACK}",
+                  file=sys.stderr)
             return EXIT_ERR
         try:
-            with HostLink.connect(addr, timeout=min(1.0, max(0.1, left)), key=key) as hl:
-                build = hl.status().mind_build
+            hl = HostLink.connect(addr, timeout=min(1.0, max(0.1, left)), key=key)
+            build = hl.status().mind_build
         except HostKeyRefused as e:
             print(f"kilo update: the mind is back but refuses this laptop: {e}", file=sys.stderr)
             return EXIT_ERR
         except (HostError, OSError):
             time.sleep(min(UPDATE_POLL_S, max(0.0, left)))
             continue
+        break
+    with hl:
         took = time.monotonic() - start
         same = "  (the same build as before)" if build == before else f"  (was {before:08x})"
-        print(f"update: the mind is back after {took:.1f} s: mind build {build:08x}{same}")
-        return EXIT_OK
+        print(f"update: the mind is back after {took:.1f} s: mind build {build:08x}{same}", flush=True)
+        if expect is not None and build != expect:
+            print(f"kilo update: the mind runs build {build:08x}, not {expect:08x}, the one sent: the Pi did not "
+                  "boot the new kernel (kilo status --host; the card holds it). If that does not change after "
+                  "switching him off and on, the recovery is the card in a reader: kilo card", file=sys.stderr)
+            return EXIT_ERR
+        if body is None:
+            return EXIT_OK
+        return _check_body_back(hl, body, start + wait_s)
+
+
+def _check_body_back(hl: HostLink, m: Any, deadline: float) -> int:
+    """After the reboot: the body's HELLO is m's build and the mind speaks its protocol, and the boot flash
+    check (which runs once the body has spoken) wrote body-result.txt about m."""
+    from kilo.cli_card import result_lines
+
+    st, r = None, None
+    while time.monotonic() < deadline:
+        st = hl.status()
+        if st.state & P.HostState.HAS_HELLO:
+            r = card_result(hl)
+            if r is not None and r.get("image") == f"build {m.build:08x} size {m.size} crc32 {m.crc32:08x}":
+                break
+        time.sleep(UPDATE_POLL_S)
+    if st is None or not st.state & P.HostState.HAS_HELLO:
+        print("kilo update: the mind is back but has no HELLO from the body (kilo status --host)", file=sys.stderr)
+        return EXIT_ERR
+    seen = f"body build {st.hello.fw_build:08x}, protocol {st.hello.proto_major}.{st.hello.proto_minor}"
+    if st.hello.fw_build != m.build or not st.proto_ok:
+        print(f"kilo update: {seen}: " + ("not build " + f"{m.build:08x}" if st.hello.fw_build != m.build
+                                           else "PROTOCOL MISMATCH: the mind refuses to drive it"), file=sys.stderr)
+        return EXIT_ERR
+    print(f"update: {seen}, the mind's protocol", flush=True)
+    if r is None or r.get("image") != f"build {m.build:08x} size {m.size} crc32 {m.crc32:08x}":
+        print("kilo update: the boot flash check's body-result.txt is not about the image sent (yet?): "
+              "kilo status --host shows it", file=sys.stderr)
+        return EXIT_ERR
+    for line in result_lines(r, m):
+        print("update: " + line)
+    if r.get("outcome") not in ("same", "flashed"):
+        print(f"kilo update: the boot flash check says {r.get('outcome', '?').upper()}", file=sys.stderr)
+        return EXIT_ERR
+    return EXIT_OK
 
 
 def _prepare_update(args: argparse.Namespace) -> int | None:
-    """Read and check the image for `kilo update` (args.update_image); an exit code on failure."""
-    path = Path(args.image) if args.image is not None else DEFAULT_KERNEL
-    args.image_path = path
+    """Build or read and check the kernel and the body image for `kilo update`, as `kilo card` does
+    (kilo.cli_card.prepare), before connecting (a build takes minutes): args.update_plan, and
+    args.expect_build, the kernel's build when it is this checkout's. An exit code on failure."""
+    from kilo.cli_card import CardError, kernel_build_id, prepare
+
     try:
-        data = path.read_bytes()
-    except OSError as e:
-        hint = " (build it: make -C kernel)" if args.image is None else ""
-        print(f"kilo update: cannot read {path}: {e.strerror}{hint}", file=sys.stderr)
+        plan = prepare(args)
+    except CardError as e:
+        print(f"kilo update: {e}", file=sys.stderr)
         return EXIT_ERR
-    try:
-        key = hostkey.load(getattr(args, "key", None))
-    except hostkey.HostKeyError:
-        key = None  # the connection says what is wrong with it
-    errors, warnings = check_kernel(data, path, args.force, key, verb="install")
-    if errors:
-        print(f"kilo update: {errors[0]}", file=sys.stderr)
-        return EXIT_ERR
-    for w in warnings:
+    for w in plan.warnings:
         print(f"kilo update: warning: {w}", file=sys.stderr)
-    args.update_image = data
+    build = kernel_build_id() if plan.kernel is not None and args.kernel is None else None
+    args.expect_build = int(build, 16) if build else None
+    args.update_plan = plan
     return None
 
 
