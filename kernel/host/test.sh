@@ -1137,8 +1137,8 @@ KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
 expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
 expect "$REC/cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
 # The same boot by card and by network: the same files, byte for byte (kilo.recordings).
-( cd "$REC/cardfetch" && ls *-b1*.krec *-b1*.kilolog *-b1.log 2>/dev/null | sort ) > "$OUT/card_b1.txt"
-( cd "$REC/netfetch" && ls *-b1*.krec *-b1*.kilolog *-b1.log 2>/dev/null | sort ) > "$OUT/net_b1.txt"
+ls "$REC/cardfetch" | grep -E -- "-b1([-.])" | sort > "$OUT/card_b1.txt"
+ls "$REC/netfetch" | grep -E -- "-b1([-.])" | sort > "$OUT/net_b1.txt"
 cmp "$OUT/card_b1.txt" "$OUT/net_b1.txt" || { echo "FAILED: boot 1's files by card and by network differ"; diff "$OUT/card_b1.txt" "$OUT/net_b1.txt"; exit 1; }
 [ "$(wc -l < "$OUT/card_b1.txt")" -ge 4 ] || { echo "FAILED: boot 1: too few files"; cat "$OUT/card_b1.txt"; exit 1; }
 while read -r f; do cmp "$REC/cardfetch/$f" "$REC/netfetch/$f" || { echo "FAILED: $f differs by card and by network"; exit 1; }; done < "$OUT/card_b1.txt"
