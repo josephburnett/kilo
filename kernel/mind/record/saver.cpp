@@ -175,7 +175,10 @@ void Saver::poll(const Moment& m) {
   }
   if (phase_ == Phase::Scan) return step_scan();
   if (bench_.on) return step_bench(m.limp);
-  if (rd_.on) return;  // the reader has the card
+  // A job under way goes on to its end even when a reader has started meanwhile: the reader waits for it
+  // (read() makes no card call while a job runs or a file is open), so neither holds the other forever.
+  // A reader that has the card holds off every new job.
+  if (rd_.on && job_ == Job::None) return;
   if (job_ != Job::None) {
     if (job_ == Job::Delete) return step_delete();
     if (job_ == Job::Flag) {

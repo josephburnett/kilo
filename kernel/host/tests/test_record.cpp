@@ -771,6 +771,22 @@ void test_saver() {
       if (n > 0) log.append((const char*)buf, (size_t)n);
     }
     CHECK(log.find("walk trot forward") != std::string::npos);
+    // a reader that starts while a save is under way waits for that save, which ends, and then reads
+    r.run_ms(1500);  // something new to save
+    s.set_mode(2);
+    r.pass();
+    r.pass();  // the save has begun
+    uint32_t writes0 = s.writes();
+    CHECK(s.read_log(1, 7));
+    log.clear();
+    n = -2;
+    for (int k = 0; k < 20000 && n != 0 && n != -1; k++) {
+      r.pass();
+      n = s.read(7, buf, sizeof buf);
+      if (n > 0) log.append((const char*)buf, (size_t)n);
+    }
+    CHECKF(n == 0 && log.find("walk trot forward") != std::string::npos && s.writes() > writes0,
+           "a read during a save: n %d, %u writes before, %u after", (int)n, (unsigned)writes0, (unsigned)s.writes());
     // the cap: a small one, the oldest files go
     s.set_cap(40000);
     walk_once(r);
