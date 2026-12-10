@@ -528,7 +528,7 @@ model yet, because the recordings are too few.
     power. To close: a voltmeter on the pack beside the reading, servos
     off and on, just after the boot and later; or the board measuring its
     supply (the ADC's internal 1.1 V reference read against AVCC).
-33. **The balance on the hind feet and the tail.**
+32. **The balance on the hind feet and the tail.**
     - Gap: on the hind feet and the tail's tip the board corrects the roll
       by drawing the raised side's hind foot up (its knee folds, the
       shoulder keeps the foot under the hip). On the rear-up's stand the
