@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 1u
+#define KILO_PROTO_MINOR 2u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -429,6 +429,7 @@ enum kilo_rec_fetch_what {
 #define KILO_SUPPORT_FLAGS_RF (1u << 1)
 #define KILO_SUPPORT_FLAGS_RB (1u << 2)
 #define KILO_SUPPORT_FLAGS_LB (1u << 3)
+#define KILO_SUPPORT_FLAGS_TAIL (1u << 4)
 
 #define KILO_POSE_FLAGS_JOINT_LF (1u << 0)
 #define KILO_POSE_FLAGS_JOINT_RF (1u << 1)
@@ -657,7 +658,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_set_posture_t, posture) == 1, kilo_sa_set_postu
 KILO_STATIC_ASSERT(offsetof(kilo_set_posture_t, transition_ticks) == 2, kilo_sa_set_posture_transition_ticks);
 KILO_STATIC_ASSERT(offsetof(kilo_set_posture_t, flags) == 3, kilo_sa_set_posture_flags);
 
-/* 0x11 POSE: stream, epoch. One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE. */
+/* 0x11 POSE: stream, epoch. One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch beyond +-90 deg, a roll beyond +-30 deg, a support bit above 4, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects while the next key has flag BALANCE: in joint space, or, while the support is the hind feet and the tail tip alone (RB LB TAIL), the roll only, through the hind legs (the raised side's hind foot drawn up along the body's z, through the IK about the leg's pose, no further than its knee's limit and its servo's travel allow; the pitch rests on the tail and is not corrected; a key on the tripod asks for no joint-space balance on the way onto it), and the roll's correction decays through the hind legs after the tripod ends. */
 #define KILO_POSE_LEN 31u
 typedef struct KILO_PACKED kilo_pose_s {
     uint8_t epoch;
@@ -665,9 +666,9 @@ typedef struct KILO_PACKED kilo_pose_s {
     uint8_t flags; /* flags pose_flags */
     int16_t leg[8]; /* per leg LF RF RB LB two values: foot x (+ forward of the hip) and z (below the hip) in q2 (1/4 mm), or with the leg's JOINT flag the shoulder and knee angles in a16 (1/16 deg, OpenCat convention) */
     int16_t head[3]; /* deg x 0.0625; pan, tilt, tail; -32768 = left to IDLE (the posture, or a SET_HEAD hold) */
-    int16_t pitch; /* deg x 0.0625; range -480..480; the attitude the mind predicts at tick: the balance reference (TELEMETRY conventions), +-30 deg */
+    int16_t pitch; /* deg x 0.0625; range -1440..1440; the attitude the mind predicts at tick: the balance reference (TELEMETRY conventions), +-90 deg (standing on the hind feet and the tail he is past 30) */
     int16_t roll; /* deg x 0.0625; range -480..480; +-30 deg */
-    uint8_t support; /* flags support_flags; the feet on the ground at tick; the balance corrects through these only */
+    uint8_t support; /* flags support_flags; the feet (and TAIL: the tail's tip) on the ground at tick; the balance corrects through these only */
 } kilo_pose_t;
 KILO_STATIC_ASSERT(sizeof(kilo_pose_t) == 31, kilo_sa_pose_size);
 KILO_STATIC_ASSERT(offsetof(kilo_pose_t, epoch) == 0, kilo_sa_pose_epoch);
@@ -678,8 +679,8 @@ KILO_STATIC_ASSERT(offsetof(kilo_pose_t, head) == 20, kilo_sa_pose_head);
 KILO_STATIC_ASSERT(offsetof(kilo_pose_t, pitch) == 26, kilo_sa_pose_pitch);
 KILO_STATIC_ASSERT(offsetof(kilo_pose_t, roll) == 28, kilo_sa_pose_roll);
 KILO_STATIC_ASSERT(offsetof(kilo_pose_t, support) == 30, kilo_sa_pose_support);
-#define KILO_POSE_PITCH_MIN (-480)
-#define KILO_POSE_PITCH_MAX (480)
+#define KILO_POSE_PITCH_MIN (-1440)
+#define KILO_POSE_PITCH_MAX (1440)
 #define KILO_POSE_ROLL_MIN (-480)
 #define KILO_POSE_ROLL_MAX (480)
 
@@ -903,7 +904,7 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     int16_t corr_pitch; /* deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off) */
     int16_t corr_roll; /* deg x 0.0625 */
     uint8_t pose_queued; /* POSE keys waiting in the queue (0 outside a stream) */
-    uint8_t support; /* flags support_flags; the feet the balance corrects through this tick */
+    uint8_t support; /* flags support_flags; the feet (and the tail's tip) the balance corrects through this tick */
     uint8_t tick_load; /* us x 100; max tick time since the last telemetry */
     uint8_t rx_err; /* cumulative, mod 256 */
     uint8_t epoch;
@@ -1413,6 +1414,8 @@ enum kilo_param_id {
 #define KILO_BALANCE_DEADBAND_DEG 2
 #define KILO_BALANCE_MAX_CORR_DEG 15
 #define KILO_BALANCE_LIMIT_DEG 30
+/* On the hind feet and the tail's tip the body's Kp is SET_BALANCE's x this / 256. */
+#define KILO_BALANCE_TRIPOD_SHARE_256 128
 /* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180

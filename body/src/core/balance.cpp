@@ -90,7 +90,8 @@ void balance_init(Balance& b) {
   balance_reset(b);
 }
 
-int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t measured, int16_t ref, int16_t rate) {
+int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t measured, int16_t ref, int16_t rate,
+                          int16_t kp_q8) {
   int16_t max = (int16_t)(b.max_deg * 16);
   int32_t target = 0;
   if (active) {
@@ -99,7 +100,7 @@ int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t mea
     e = e > db ? e - db : e < -db ? e + db : 0;
     // Kp*e (Q8) + Kd*rate: rate a16/s * kd ms / 1000, as * 131 / 2^17
     // (1/1000.5; |rate * 255 * 131| < 2^31).
-    int32_t u = shr_round(e * b.kp_q8, 8) + shr_round((int32_t)rate * b.kd_ms * 131, 17);
+    int32_t u = shr_round(e * (kp_q8 < 0 ? b.kp_q8 : kp_q8), 8) + shr_round((int32_t)rate * b.kd_ms * 131, 17);
     target = -u;
     if (target > max) target = max;
     if (target < -max) target = -max;
@@ -120,8 +121,9 @@ int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t mea
   return c;
 }
 
-void balance_step(Balance& b, bool active, const Attitude& att, int16_t ref_roll, int16_t ref_pitch) {
+void balance_step(Balance& b, bool active, const Attitude& att, int16_t ref_roll, int16_t ref_pitch, bool tripod) {
   b.active = active;
-  balance_axis_step(b, b.ax[BAL_ROLL], active, att.roll, ref_roll, att.rate_roll);
-  balance_axis_step(b, b.ax[BAL_PITCH], active, att.pitch, ref_pitch, att.rate_pitch);
+  int16_t kp = tripod ? (int16_t)((b.kp_q8 * BAL_TRIPOD_SHARE_256 + 128) >> 8) : -1;
+  balance_axis_step(b, b.ax[BAL_ROLL], active, att.roll, ref_roll, att.rate_roll, kp);
+  balance_axis_step(b, b.ax[BAL_PITCH], active && !tripod, att.pitch, ref_pitch, att.rate_pitch);
 }

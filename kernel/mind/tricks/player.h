@@ -60,7 +60,9 @@
 //   the zero of the error it reports (TELEMETRY ref_* while a stream plays); BALANCE (the board corrects)
 //   where the trick asks for it, and on every frame the model has him on his four feet alone,
 //   engine::kBalanceMarginMm inside them (the board's joint-space balance is made for four feet; on
-//   three it would push through the pivot, as its own geometric balance knows);
+//   three it would push through the pivot, as its own geometric balance knows), and on every frame it
+//   has him on the hind feet and the tail's tip alone, with the support RB LB TAIL (there the board
+//   corrects the roll through the hind legs). The pitch carries up to 90 deg (the rear-up's stand: 57);
 // - the watch (GuardWatch) compares every TELEMETRY with that path: kWatchOver readings in a row more
 //   than its band off on either axis is OFF BALANCE: a warning line, result().off_balance, and the trick
 //   stops (a landing, else the end posture over its stop_ticks); at the end the log line says how far

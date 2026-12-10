@@ -51,8 +51,18 @@
 // down; each leg's share ramps 1/4 per tick toward 4 while its support bit
 // is set and toward 0 while clear (bits of `share`), so a lifting foot lets
 // go of it and a landing one takes it back without a step; held while any
-// support bit is clear. A joint-mode leg: joint-space corrections (as the
-// built-in postures) while the next key has BALANCE, else they decay.
+// support bit is clear. Joint-mode legs, while the next key has BALANCE:
+// joint-space corrections (as the built-in postures), or, on the tripod of
+// the hind feet and the tail tip (support exactly RB LB TAIL: the front feet
+// up), the roll alone through the two hind legs (`tri`; stream_joints: the
+// raised side's hind foot drawn up along the body's z by the body's width
+// times sin(corr), through the IK about the leg's played pose with its knee
+// bent the way it is; the sunken side's leg stays as played: on the rear-up's
+// stand the hind legs are nearly straight and cannot push further). On the
+// tripod he rolls about the body's x axis through the tail's tip, so that
+// difference between the hind feet turns him by corr; the pitch rests on
+// the tail and is not corrected. Without BALANCE the corrections decay (on
+// the tripod's legs, until they are 0).
 //
 // Every played value then goes through the arbiter's safety stage (limits,
 // the 10 deg/tick slew): a late, missing or wild key never snaps a joint.
@@ -105,6 +115,7 @@ struct Stream {
   int16_t pose_g[2], pose[2];  // [0] pitch, [1] roll
   int8_t dh_g, xs_g, dh, xs;
   uint8_t geo;  // the geometric balance ran this tick: its corrections enter the IK
+  uint8_t tri;  // ...on the tripod (joint-mode legs): its roll enters the two hind legs
 };
 
 void stream_init(Stream& s);
@@ -117,9 +128,9 @@ void stream_pose_goal(Stream& s, const uint8_t* p);
 // The body pose slews toward its goal (every tick, streaming or not).
 void stream_pose_step(Stream& s);
 
-// POSE payload check (feet within x -480..480, z 60..440 q2; pitch and roll
-// within +-30 deg; support bits 0-3; known flags). Returns a GoalResult (OK
-// or BAD_ARG).
+// POSE payload check (feet within x -480..480, z 60..440 q2; pitch within
+// +-90 deg, roll within +-30 deg; support bits 0-4; known flags). Returns a
+// GoalResult (OK or BAD_ARG).
 uint8_t stream_check(const uint8_t* p);
 // Queue a checked POSE (p = the whole payload) after tick `now` was played.
 // out: the joints' outputs now (the first key's starting pose). False if
@@ -141,8 +152,16 @@ uint8_t stream_step(Stream& s, uint16_t tick, const int16_t out[DRIVEN_COUNT]);
 inline bool stream_on(const Stream& s) { return s.state != ST_OFF; }
 // Every leg of the pose played is a foot (the geometric balance applies).
 inline bool stream_feet(const Stream& s) { return !(s.cur.flags & POSE_JOINT_LEGS); }
-// The next key (or the pose held) asks for joint-space balance.
-bool stream_balance(const Stream& s);
+// The balance the next key (or the pose held) asks for: none, joint-space,
+// or, with the tail's tip among its supports, the tripod's (only that: on
+// the way onto the tripod, before its support holds, nothing corrects, so
+// the joint-space balance, made for four feet, never fights the rise).
+enum StreamBalance : uint8_t { BAL_NONE = 0, BAL_JOINTS = 1, BAL_TRIPOD = 2 };
+uint8_t stream_balance(const Stream& s);
+// The tripod: the hind feet and the tail's tip, nothing else.
+#define SUPPORT_TRIPOD (KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL)
+// He stands on the tripod this tick (the support of the segment played).
+inline bool stream_tripod(const Stream& s) { return s.support == SUPPORT_TRIPOD; }
 // Keys waiting in the queue.
 inline uint8_t stream_queued(const Stream& s) { return s.n; }
 // The attitude the joints are told to give the body, a16 ([0] pitch, [1]
@@ -153,7 +172,10 @@ int16_t stream_ref(const Stream& s, uint8_t axis);
 // This tick's joint angles (a16, canonical order; JOINT_OFF = not the
 // stream's) into j[11]: the stream's pose while it plays, else STANCE's legs
 // (j[0..2] JOINT_OFF). corr: the balance corrections (roll, pitch, a16),
-// used through the IK when s.geo. Sets s.ik_cut.
-void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT]);
+// used through the IK when s.geo (s.tri: the roll, through the two hind
+// legs, each knee kept within its limits and, with cal, its servo's travel).
+// Sets s.ik_cut.
+void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT],
+                   const JointCal* cal = 0);
 
 #endif

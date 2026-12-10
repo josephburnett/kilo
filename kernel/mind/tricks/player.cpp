@@ -14,7 +14,13 @@ namespace {
 constexpr int kLookahead = KILO_POSE_LOOKAHEAD_TICKS;
 constexpr int64_t kTickUs = KILO_TICK_MS * 1000;
 
-int16_t clamp480(int v) { return (int16_t)(v < -480 ? -480 : v > 480 ? 480 : v); }
+// POSE's pitch and roll ranges
+int16_t clamp_pitch(int v) {
+  return (int16_t)(v < KILO_POSE_PITCH_MIN ? KILO_POSE_PITCH_MIN : v > KILO_POSE_PITCH_MAX ? KILO_POSE_PITCH_MAX : v);
+}
+int16_t clamp_roll(int v) {
+  return (int16_t)(v < KILO_POSE_ROLL_MIN ? KILO_POSE_ROLL_MIN : v > KILO_POSE_ROLL_MAX ? KILO_POSE_ROLL_MAX : v);
+}
 
 const planner::BodyModel& default_model() {
   static const planner::BodyModel m;
@@ -311,8 +317,8 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
       m.leg[2 * l + 1] = (int16_t)planner::round_i(j.a[7 + l] * 16);
     }
     for (uint8_t k = 0; k < 3; k++) m.head[k] = (int16_t)planner::round_i(j.a[k] * 16);
-    m.pitch = clamp480(planner::round_i(pitch * 16));
-    m.roll = clamp480(planner::round_i(roll * 16));
+    m.pitch = clamp_pitch(planner::round_i(pitch * 16));
+    m.roll = clamp_roll(planner::round_i(roll * 16));
     keyed = link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m);
     if (keyed) {
       last_sent_ = tick;
@@ -586,9 +592,11 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   m.epoch = (uint8_t)epoch_;
   m.tick = (uint16_t)(tick & 0xFFFF);
   m.flags = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB | KILO_POSE_FLAGS_JOINT_LB;
-  // the board corrects where the trick asks, and where the model has him on his four feet alone
+  // the board corrects where the trick asks, and where the model has him on his four feet alone, or on the
+  // hind feet and the tail's tip alone (the tripod: the roll through the hind legs; the key's support says so)
   bool four = result_.predicted && pred_.four_feet[k.frame] && !(t.flags & kTrickFallOk);
-  if ((f.flags & kFrameBalance) || four) m.flags |= KILO_POSE_FLAGS_BALANCE;
+  bool tripod = result_.predicted && pred_.tripod[k.frame] && !(t.flags & kTrickFallOk);
+  if ((f.flags & kFrameBalance) || four || tripod) m.flags |= KILO_POSE_FLAGS_BALANCE;
   if (t.flags & kTrickFallOk) m.flags |= KILO_POSE_FLAGS_FALL_OK;
   if (k.ease == kCosine) m.flags |= KILO_POSE_FLAGS_EASE;
   for (uint8_t l = 0; l < 4; l++) {
@@ -615,20 +623,23 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   // engine/skill.h), else the predictor's; the trick's one expected attitude only without either (the get-up)
   if (t.track_a16 != nullptr && t.track_roll_a16 != nullptr) {
     int p = -t.track_a16[k.frame], r = mirror_ ? -t.track_roll_a16[k.frame] : t.track_roll_a16[k.frame];
-    if ((t.flags & kTrickFallOk) && (p < -480 || p > 480 || r < -480 || r > 480)) {
-      p = r = 0;  // lying (the get-up): past what POSE carries (+-30 deg); the board's "no reference", and the
-                  // watch holds the readings to the model's in the mind
+    if ((t.flags & kTrickFallOk) &&
+        (p < KILO_POSE_PITCH_MIN || p > KILO_POSE_PITCH_MAX || r < KILO_POSE_ROLL_MIN || r > KILO_POSE_ROLL_MAX)) {
+      p = r = 0;  // lying (the get-up): past what POSE carries (pitch +-90, roll +-30 deg); the board's "no
+                  // reference", and the watch holds the readings to the model's in the mind
     }
-    m.pitch = clamp480(p);
-    m.roll = clamp480(r);
+    m.pitch = clamp_pitch(p);
+    m.roll = clamp_roll(r);
   } else if (result_.predicted) {
-    m.pitch = clamp480(t.track_a16 != nullptr ? -t.track_a16[k.frame] : pred_.pitch[k.frame]);
-    m.roll = clamp480(pred_.roll[k.frame]);
+    m.pitch = clamp_pitch(t.track_a16 != nullptr ? -t.track_a16[k.frame] : pred_.pitch[k.frame]);
+    m.roll = clamp_roll(pred_.roll[k.frame]);
   } else {
-    m.pitch = clamp480(t.exp_pitch * 16);
-    m.roll = clamp480((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
+    m.pitch = clamp_pitch(t.exp_pitch * 16);
+    m.roll = clamp_roll((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
   }
-  m.support = 0;  // joint angles: no foot model (TELEMETRY support 0 while it plays)
+  // joint angles: no foot model (TELEMETRY support 0 while it plays), except on the tripod, which the board
+  // balances through the hind legs
+  m.support = tripod ? (uint8_t)(KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL) : 0;
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m)) return false;
   ring_[ring_n_ % kRing] = {tick, m};
   ring_n_++;

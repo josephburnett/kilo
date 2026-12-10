@@ -353,14 +353,14 @@ def validate_shared(spec: dict) -> None:
             if not -30 <= p[k] <= 30:
                 raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
     b = spec["balance"]
-    if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg"}:
+    if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256"}:
         raise SpecError("balance: unexpected or missing keys")
     for k in ("deadband_deg", "max_corr_deg"):
         if field_range(spec, "SET_BALANCE", k)[1] != b["limit_deg"]:
             raise SpecError(f"balance.limit_deg != SET_BALANCE {k} range max")
         if not 0 <= b[k] <= b["limit_deg"]:
             raise SpecError(f"balance.{k}: 0..limit_deg")
-    for k in ("kp_q8", "kd_ms"):
+    for k in ("kp_q8", "kd_ms", "tripod_share_256"):
         if not 0 <= b[k] <= 255:
             raise SpecError(f"balance.{k}: u8")
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
@@ -859,6 +859,8 @@ def gen_c_shared(spec: dict, w) -> None:
     w("/* SET_BALANCE state at boot; dead band and clamp above LIMIT_DEG are BAD_ARG. */")
     for k in ("kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg"):
         w(f"#define KILO_BALANCE_{k.upper()} {b[k]}")
+    w("/* On the hind feet and the tail's tip the body's Kp is SET_BALANCE's x this / 256. */")
+    w(f"#define KILO_BALANCE_TRIPOD_SHARE_256 {b['tripod_share_256']}")
     h = spec["head"]
     w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */")
     w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
@@ -1538,6 +1540,7 @@ def gen_py_shared(spec: dict, w) -> None:
     w("BALANCE_DEFAULTS: dict[str, int] = {"
       + ", ".join(f"{k!r}: {b[k]}" for k in ("kp_q8", "kd_ms", "deadband_deg", "max_corr_deg")) + "}")
     w(f"BALANCE_LIMIT_DEG = {b['limit_deg']}")
+    w(f"BALANCE_TRIPOD_SHARE_256 = {b['tripod_share_256']}  # the body's Kp on the hind feet and the tail: x / 256")
     h = spec["head"]
     w("# SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.")
     w(f"HEAD_SPEED_DPS = {h['speed_dps']}")

@@ -57,13 +57,12 @@ uint8_t stream_check(const uint8_t* p) {
       return 2;
     }
   }
-  // pitch, roll within +-30 deg: the reference adds SET_BODY_POSE's +-30 deg
+  // pitch within +-90 deg (on the hind feet and the tail he stands past
+  // 30), roll within +-30 deg: the reference adds SET_BODY_POSE's +-30 deg
   // and the balance subtracts it from the attitude, all in int16.
-  for (uint8_t i = 0; i < 2; i++) {
-    int16_t a = (int16_t)rd16(p + 26 + 2 * i);
-    if (a < -POSE_MAX || a > POSE_MAX) return 2;
-  }
-  return (p[30] & 0xF0u) ? 2 : 0;
+  int16_t pitch = (int16_t)rd16(p + 26), roll = (int16_t)rd16(p + 28);
+  if (pitch < KILO_POSE_PITCH_MIN || pitch > KILO_POSE_PITCH_MAX || roll < -POSE_MAX || roll > POSE_MAX) return 2;
+  return (p[30] & 0xE0u) ? 2 : 0;
 }
 
 // The payload as a key: legs from (a, b) pairs into the shoulder and knee
@@ -129,8 +128,10 @@ void stream_stop(Stream& s) {
   s.fall_ok = 0;
 }
 
-bool stream_balance(const Stream& s) {
-  return ((s.n ? s.q[0].flags : s.cur.flags) & KILO_POSE_FLAGS_BALANCE) != 0;
+uint8_t stream_balance(const Stream& s) {
+  const PoseKey& k = s.n ? s.q[0] : s.cur;
+  if (!(k.flags & KILO_POSE_FLAGS_BALANCE)) return BAL_NONE;
+  return (k.support & KILO_SUPPORT_FLAGS_TAIL) ? BAL_TRIPOD : BAL_JOINTS;
 }
 
 int16_t stream_ref(const Stream& s, uint8_t axis) {
@@ -317,7 +318,38 @@ KILO_NOINLINE static int16_t half_sin_q2(int16_t len_mm, int16_t a) {
   return (int16_t)(((int32_t)len_mm * 2 * fx_sin(a) + 8192) >> 14);
 }
 
-void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT]) {
+// The tripod's roll on a hind leg in joint mode: its foot drawn up dz (q2)
+// along the body's z from where the played angles put it, by the IK with
+// the knee bent the way it is (ik_leg_as), as the change between the two
+// feet (a correction of 0 leaves the angles as played). Drawing the foot up
+// folds the knee; where the knee would pass its limit or the end of its
+// servo's travel (cal), the foot comes up only as far as the knee folded
+// there reaches, still under the same x, so the shoulder never swings the
+// leg for a fold the knee cannot make. False when that cut it, or the foot
+// is out of the leg's reach.
+static bool tripod_leg(uint8_t leg, int16_t dz, const JointCal* cal, int16_t* sh, int16_t* kn) {
+  int16_t x, z, s0, k0, s1, k1;
+  ik_fk(leg, *sh, *kn, &x, &z);
+  ik_leg_as(leg, *kn, x, z, &s0, &k0);
+  bool ok = ik_leg_as(leg, *kn, x, (int16_t)(z - dz), &s1, &k1);
+  uint8_t id = joint_id((uint8_t)(7 + leg));
+  int16_t want = (int16_t)(*kn + k1 - k0), stop = joint_clamp(id, want), cut = 0;
+  if (cal) joint_counts(*cal, id, stop, &cut);
+  stop = (int16_t)(stop - cut);
+  if (stop != want) {
+    // the leg folded to the knee's stop (in the IK's angles), its length, the foot under the same x
+    int16_t xx, zz;
+    ik_fk(leg, 0, (int16_t)(k0 + stop - *kn), &xx, &zz);
+    int32_t d2 = (int32_t)xx * xx + (int32_t)zz * zz - (int32_t)x * x;
+    ik_leg_as(leg, *kn, x, d2 > 0 ? (int16_t)fx_isqrt32((uint32_t)d2) : z, &s1, &k1);
+    ok = false;
+  }
+  *sh = (int16_t)(*sh + s1 - s0);
+  *kn = (int16_t)(*kn + k1 - k0);
+  return ok;
+}
+
+void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT], const JointCal* cal) {
   bool play = s.state != ST_OFF;
   const PoseKey& c = s.cur;
   // Pose terms: the raised end or side gets the longer legs.
@@ -338,12 +370,17 @@ void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[D
   for (uint8_t i = 0; i < 3; i++) j[i] = play ? c.v[i] : JOINT_OFF;
   s.ik_cut = 0;
   for (uint8_t i = 0; i < 4; i++) {
+    int16_t ep = leg_front(i) ? -1 : 1, sr = leg_left(i) ? -1 : 1;
     if (play && ((c.flags >> i) & 1u)) {
       j[3 + i] = c.v[3 + i];
       j[7 + i] = c.v[7 + i];
+      // on the tripod the raised side's hind leg comes up by W sin(corr) (the right side raised by a
+      // positive correction: the left leg); the sunken side's stays as played
+      if (s.tri && !leg_front(i) && sr * dc_r < 0 &&
+          !tripod_leg(i, (int16_t)(2 * (dc_r < 0 ? -dc_r : dc_r)), cal, &j[3 + i], &j[7 + i]))
+        s.ik_cut |= (uint8_t)(1u << i);
       continue;
     }
-    int16_t ep = leg_front(i) ? -1 : 1, sr = leg_left(i) ? -1 : 1;
     int16_t x = (int16_t)(s.xs * 4);
     int16_t z = (int16_t)(s.dh * 4 + ep * dz_p + sr * dz_r);
     if (play) {

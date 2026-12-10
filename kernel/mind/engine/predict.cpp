@@ -77,6 +77,7 @@ void Predictor::finish(int f, bool back) {
     p_.pitch[f] = a16(telemetry_pitch(m_[0], r));
     p_.roll[f] = a16(telemetry_roll(m_[0], r));
     p_.four_feet[f] = r.contacts == kFeet && r.margin >= kBalanceMarginMm;
+    p_.tripod[f] = r.contacts == ((1u << (kFootLF + planner::RB)) | (1u << (kFootLF + planner::LB)) | kTail);
     if (f == t_->loop_end)
       for (int v = 0; v < n_models_; v++) at_end_[v] = cur_[v];
   }

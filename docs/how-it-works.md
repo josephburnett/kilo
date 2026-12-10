@@ -37,6 +37,10 @@ The body corrects error itself. Its balance layer compares the measured
 pitch and roll with the key's predicted attitude and adjusts the legs. Every
 `TELEMETRY` frame reports the measured attitude, the reference, and the
 correction, so the mind sees the error and what the body did about it.
+Standing on the hind feet and the tail's tip (the rear-up's stand; the key
+says so in its supports) the body corrects only the roll, and only through
+the hind legs: the foot on the side that is too high is drawn up, as far as
+that knee can still fold. The pitch rests on the tail and is left alone.
 
 The body never depends on the mind for safety:
 
@@ -137,7 +141,9 @@ Every move takes the same path, whoever asked for it.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
    walker sends the poses as `POSE` keys, each with its tick and predicted
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
-   one key per keyframe.
+   one key per keyframe. A key asks for the body's balance where the model
+   has him on his four feet alone or on the hind feet and the tail's tip
+   alone.
 5. **Watch.** The player compares every `TELEMETRY` reading with the
    predicted path. A reading drifting off the path holds the next keys until
    it settles (at most 3 holds a play). Five readings in a row outside the

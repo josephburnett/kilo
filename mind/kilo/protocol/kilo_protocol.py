@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 1
+PROTO_MINOR = 2
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -422,6 +422,7 @@ class SupportFlags(enum.IntFlag):
     RF = 1 << 1
     RB = 1 << 2
     LB = 1 << 3
+    TAIL = 1 << 4
 
 
 class PoseFlags(enum.IntFlag):
@@ -1119,7 +1120,7 @@ class SetPosture:
 
 @dataclass
 class Pose:
-    """0x11 POSE (stream). One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch or roll beyond +-30 deg, a support bit above 3, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects in joint space while the next key has flag BALANCE."""
+    """0x11 POSE (stream). One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch beyond +-90 deg, a roll beyond +-30 deg, a support bit above 4, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance: with every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f); with joint-mode legs it corrects while the next key has flag BALANCE: in joint space, or, while the support is the hind feet and the tail tip alone (RB LB TAIL), the roll only, through the hind legs (the raised side's hind foot drawn up along the body's z, through the IK about the leg's pose, no further than its knee's limit and its servo's travel allow; the pitch rests on the tail and is not corrected; a key on the tripod asks for no joint-space balance on the way onto it), and the roll's correction decays through the hind legs after the tripod ends."""
     ID: ClassVar[int] = 0x11
     NAME: ClassVar[str] = 'POSE'
     KIND: ClassVar[Kind] = Kind.STREAM
@@ -1135,9 +1136,9 @@ class Pose:
     flags: int = 0  # flags pose_flags
     leg: list[int] = field(default_factory=lambda: [0] * 8)  # per leg LF RF RB LB two values: foot x (+ forward of the hip) and z (below the hip) in q2 (1/4 mm), or with the leg's JOINT flag the shoulder and knee angles in a16 (1/16 deg, OpenCat convention)
     head: list[int] = field(default_factory=lambda: [0] * 3)  # deg x 0.0625; pan, tilt, tail; -32768 = left to IDLE (the posture, or a SET_HEAD hold)
-    pitch: int = 0  # deg x 0.0625; range -480..480; the attitude the mind predicts at tick: the balance reference (TELEMETRY conventions), +-30 deg
+    pitch: int = 0  # deg x 0.0625; range -1440..1440; the attitude the mind predicts at tick: the balance reference (TELEMETRY conventions), +-90 deg (standing on the hind feet and the tail he is past 30)
     roll: int = 0  # deg x 0.0625; range -480..480; +-30 deg
-    support: int = 0  # flags support_flags; the feet on the ground at tick; the balance corrects through these only
+    support: int = 0  # flags support_flags; the feet (and TAIL: the tail's tip) on the ground at tick; the balance corrects through these only
 
     def _fixed_values(self) -> list:
         v: list = []
@@ -1919,7 +1920,7 @@ class Telemetry:
     corr_pitch: int = 0  # deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)
     corr_roll: int = 0  # deg x 0.0625
     pose_queued: int = 0  # POSE keys waiting in the queue (0 outside a stream)
-    support: int = 0  # flags support_flags; the feet the balance corrects through this tick
+    support: int = 0  # flags support_flags; the feet (and the tail's tip) the balance corrects through this tick
     tick_load: int = 0  # us x 100; max tick time since the last telemetry
     rx_err: int = 0  # cumulative, mod 256
     epoch: int = 0
@@ -2572,7 +2573,7 @@ MESSAGES: dict[int, type] = {
 
 # (message, field) -> the field's valid raw values, inclusive (the body refuses others BAD_ARG).
 FIELD_RANGES: dict[tuple[str, str], tuple[int, int]] = {
-    ('POSE', 'pitch'): (-480, 480),
+    ('POSE', 'pitch'): (-1440, 1440),
     ('POSE', 'roll'): (-480, 480),
     ('SET_BALANCE', 'enable'): (0, 1),
     ('SET_BALANCE', 'deadband_deg'): (0, 30),
@@ -2721,6 +2722,7 @@ POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {'rest': (2.3, -7.8), 'sit': 
 # SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.
 BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 128, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
 BALANCE_LIMIT_DEG = 30
+BALANCE_TRIPOD_SHARE_256 = 128  # the body's Kp on the hind feet and the tail: x / 256
 # SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180

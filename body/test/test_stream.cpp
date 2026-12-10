@@ -408,8 +408,11 @@ static void test_refusals() {
   CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG);
   put(4, 481);
   CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG);
-  put(4, 0), m[30] = 0x10;
+  put(4, 0), m[30] = 0x20;  // a support bit above TAIL
   CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG && b.stream.n == 0 && !b.stream.state);
+  m[30] = 0x1F;  // the four feet and the tail's tip
+  CHECK(body_pose(b, m.data()) == GOAL_OK);
+  stream_stop(b.stream);
   m[30] = 0xF, m[3] = 0x80;  // an unknown flag
   CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG);
   m[3] = KILO_POSE_FLAGS_JOINT_LF, put(4, JOINT_OFF);  // a joint angle may not be left to IDLE
@@ -418,14 +421,15 @@ static void test_refusals() {
   CHECK(body_pose(b, m.data()) == GOAL_OK);
   stream_stop(b.stream);
   m[3] = 0, put(4, 0), put(6, 304);
-  // pitch and roll beyond +-30 deg (480 a16): BAD_ARG (in int16 the
-  // reference and the balance's residual could otherwise wrap).
+  // pitch beyond +-90 deg (1440 a16), roll beyond +-30 deg (480): BAD_ARG
+  // (in int16 the reference and the balance's residual could otherwise wrap).
   for (int f = 26; f <= 28; f += 2) {
-    for (int16_t a : {(int16_t)481, (int16_t)-481, (int16_t)32767, (int16_t)-32768}) {
+    int16_t lim = f == 26 ? 1440 : 480;
+    for (int16_t a : {(int16_t)(lim + 1), (int16_t)-(lim + 1), (int16_t)32767, (int16_t)-32768}) {
       m[f] = (uint8_t)a, m[f + 1] = (uint8_t)(a >> 8);
       CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG && b.stream.n == 0 && !b.stream.state);
     }
-    for (int16_t a : {(int16_t)480, (int16_t)-480}) {
+    for (int16_t a : {lim, (int16_t)-lim}) {
       m[f] = (uint8_t)a, m[f + 1] = (uint8_t)(a >> 8);
       CHECK(body_pose(b, m.data()) == GOAL_OK);
       stream_stop(b.stream);
@@ -1282,6 +1286,209 @@ static void test_cost() {
   CHECK(at == 12 && sq == 4 && sn <= s0 + 2);
 }
 
+// ---- The tripod: the hind feet and the tail's tip --------------------------------------------
+// A stand on the two hind feet and the tail's tip (support RB LB TAIL), BALANCE: the front paws folded
+// up (-15, 0), the hind legs (sh, kn), 57 deg nose up as the rear-up's.
+static Pose tripod_pose(double sh, double kn) {
+  Pose s;
+  s.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
+  s.sup = SUPPORT_TRIPOD;
+  for (int l = 0; l < 4; l++) {
+    bool front = leg_front((uint8_t)l);
+    s.sh[l] = front ? -15 : sh;
+    s.kn[l] = front ? 0 : kn;
+  }
+  s.pitch = -57;
+  s.roll = 0.5;
+  return s;
+}
+
+// A plant for the roll on the tripod: he rolls about the body's x axis through the tail's tip, so the
+// two hind feet's depths below their hips (the joints' outputs through the model's FK, against where
+// they were) turn him by asin(difference / W), right side up when the right hind foot is the deeper;
+// the servos follow with a first-order lag of 0.12 s (the model's 50 + 70 ms); `give` deg: the right
+// hind leg folding (the recorded lean). The IMU reads the key's roll plus that.
+struct TripodPlant {
+  double z0[4] = {}, lagged = 0, give = 0, last = 0;
+  void start() {
+    for (int l = 2; l < 4; l++) {
+      double x;
+      out_foot(l, &x, &z0[l]);
+    }
+    lagged = 0;
+    last = in.att.roll / 16.0;
+  }
+  void step(double ref_roll) {
+    double x, zr, zl;
+    out_foot(LEG_RB, &x, &zr);
+    out_foot(LEG_LB, &x, &zl);
+    double legs = std::asin(((zr - z0[LEG_RB]) - (zl - z0[LEG_LB])) / PARAM(LEG_W_MM)) / D2R;
+    lagged += (legs - lagged) * 0.02 / 0.12;
+    double roll = ref_roll + lagged - give;
+    in.att.roll = i16(roll * 16);
+    in.att.rate_roll = i16((roll - last) / 0.02 * 16);
+    last = roll;
+  }
+};
+
+// Onto the tripod from STANCE, the IMU reading the key's attitude.
+static void onto_tripod(const Pose& s) {
+  stance();
+  CHECK(body_goal_balance(b, BAL_KP99) == GOAL_OK);  // the mind's gains on Kilo
+  in.att.pitch = i16(s.pitch * 16);
+  in.att.roll = i16(s.roll * 16);
+  feet((uint16_t)(b.tick + 20), s);
+  tick(19);
+  // on the way from STANCE (four feet) the support is only the hind feet, not the tripod: nothing corrects
+  // (the joint-space balance, made for four feet, does not take a key on the tripod for its own), though
+  // the IMU reads 57 deg nose up against a reference that only gets there on the key's tick
+  CHECK(!b.stream.tri && !b.bal.active && b.bal.ax[BAL_PITCH].corr == 0 && b.bal.ax[BAL_ROLL].corr == 0);
+  tick(1);
+  CHECK(b.stream.support == SUPPORT_TRIPOD && b.stream.tri && b.stream.geo);
+  tick(30);
+}
+
+static bool legs_as(const Pose& s) {
+  bool as = true;
+  for (int l = 0; l < 4; l++)
+    as = as && b.arb.out[3 + l] == joint_clamp(joint_id((uint8_t)(3 + l)), i16(s.sh[l] * 16)) &&
+         b.arb.out[7 + l] == joint_clamp(joint_id((uint8_t)(7 + l)), i16(s.kn[l] * 16));
+  return as;
+}
+
+static void test_tripod() {
+  // A tripod with the hind knees bent 30 deg (room to fold either way).
+  Pose s = tripod_pose(30, -60);
+  onto_tripod(s);
+  // The model exact: nothing corrected, the legs exactly as played; TELEMETRY says the tripod, the
+  // reference at 57 deg nose up.
+  CHECK(b.bal.active && b.bal.ax[BAL_ROLL].corr == 0 && b.bal.ax[BAL_PITCH].corr == 0 && legs_as(s));
+  CHECKF(tlog.back().support == SUPPORT_TRIPOD && tlog.back().ref_pitch == -912 && tlog.back().ref_roll == 8 &&
+             (tlog.back().flags & KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE),
+         "support %u ref %d %d", tlog.back().support, tlog.back().ref_pitch, tlog.back().ref_roll);
+  // The right hind leg gives 5 deg (he leans to his right): the left hind foot comes up, under the same
+  // x (the right leg stays as played), and takes back the tripod's share of Kp of what is past the dead
+  // band (2 deg); no pitch correction; the correction's steps within the slew (1 deg a tick); then it
+  // stays put (no ringing). The same mirrored. The give gone, back to the played pose.
+  for (double give : {5.0, -5.0}) {
+    TripodPlant pl;
+    pl.start();
+    pl.give = give;
+    double xr0, zr0, xl0, zl0, xr, zr, xl, zl;
+    out_foot(LEG_RB, &xr0, &zr0);
+    out_foot(LEG_LB, &xl0, &zl0);
+    int16_t prev = b.bal.ax[BAL_ROLL].corr, lo = 32767, hi = -32768;
+    int big_step = 0;
+    for (int t = 0; t < 200; t++) {
+      pl.step(s.roll);
+      tick();
+      int16_t c = b.bal.ax[BAL_ROLL].corr;
+      big_step = std::max(big_step, std::abs(c - prev));
+      prev = c;
+      CHECK(b.bal.ax[BAL_PITCH].corr == 0);
+      if (t >= 150) lo = std::min(lo, c), hi = std::max(hi, c);
+    }
+    double off = in.att.roll / 16.0 - s.roll;
+    out_foot(LEG_RB, &xr, &zr);
+    out_foot(LEG_LB, &xl, &zl);
+    int16_t c = b.bal.ax[BAL_ROLL].corr;
+    std::printf("stream: tripod, the right hind leg giving %+.0f deg: corr %+.2f deg, %+.2f deg off the model "
+                "(the dead band 2); the hind feet drawn up RB %+.2f mm, LB %+.2f mm (x %+.2f, %+.2f); last second's "
+                "corr %d..%d a16\n",
+                give, c / 16.0, off, zr0 - zr, zl0 - zl, xr - xr0, xl - xl0, lo, hi);
+    bool right = give > 0;  // he leans right: the left foot comes up
+    double up = right ? zl0 - zl : zr0 - zr, other = right ? zr0 - zr : zl0 - zl, dx = right ? xl - xl0 : xr - xr0;
+    // the residual loop's rest: corr = Kp (give - the dead band), at the tripod's share of Kp
+    double kp = BAL_KP99[1] / 256.0 * BAL_TRIPOD_SHARE_256 / 256.0, want = kp * (std::fabs(give) - 2);
+    CHECKF(std::fabs(std::fabs(c / 16.0) - want) < 0.2 && std::fabs(std::fabs(off) - (std::fabs(give) - want)) < 0.2 &&
+               (right ? c > 0 && off < 0 : c < 0 && off > 0) && up > 1.5 && std::fabs(other) < 0.3 && std::fabs(dx) < 0.5,
+           "give %g: off %g corr %d up %g other %g dx %g", give, off, c, up, other, dx);
+    CHECK(big_step <= BAL_SLEW_A16 && hi - lo <= 1 && tlog.back().corr_roll == c && tlog.back().limited == 0);
+    pl.give = 0;
+    for (int t = 0; t < 200; t++) pl.step(s.roll), tick();
+    CHECK(std::fabs(in.att.roll / 16.0 - s.roll) <= 2.1);
+    in.att.roll = i16(s.roll * 16);
+    in.att.rate_roll = 0;
+    tick(150);
+    CHECK(b.bal.ax[BAL_ROLL].corr == 0 && legs_as(s));
+  }
+  // The nose 10 deg low: the pitch is never corrected on the tripod.
+  in.att.pitch = i16((s.pitch + 10) * 16);
+  tick(50);
+  CHECK(b.bal.ax[BAL_PITCH].corr == 0 && b.bal.ax[BAL_ROLL].corr == 0);
+  in.att.pitch = i16(s.pitch * 16);
+  // The hand-over: the next key the same pose with no BALANCE and support 0 (the player's keys off the
+  // tripod), from a correction built up: it decays through the hind legs, and ends at 0 with the legs
+  // exactly as played; only then is the tripod's balance over.
+  {
+    TripodPlant pl;
+    pl.start();
+    pl.give = 6;
+    for (int t = 0; t < 100; t++) pl.step(s.roll), tick();
+    Pose o = s;
+    o.flags = 0x0F;
+    o.sup = 0;
+    int16_t c0 = b.bal.ax[BAL_ROLL].corr;
+    int16_t prev[DRIVEN_COUNT];
+    memcpy(prev, b.arb.out, sizeof prev);
+    feet((uint16_t)(b.tick + 3), o);
+    double worst = 0;
+    int ticks_tri = 0;
+    for (int t = 0; t < 120; t++) {
+      tick();
+      worst = std::fmax(worst, max_step(prev));
+      memcpy(prev, b.arb.out, sizeof prev);
+      ticks_tri += b.stream.tri;
+    }
+    std::printf("stream: tripod hand-over: from %+.1f deg the correction decays over %d ticks, the joints' largest "
+                "step %.2f deg a tick\n", c0 / 16.0, ticks_tri, worst);
+    CHECK(c0 > 16 && ticks_tri > 3 && !b.stream.tri && !b.stream.geo && legs_as(o) && worst < 3);
+    CHECK(tlog.back().support == 0 && !(tlog.back().flags & KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE));
+  }
+  // On the tripod without BALANCE nothing is corrected.
+  {
+    Pose n = s;
+    n.flags = 0x0F;
+    feet((uint16_t)(b.tick + 3), n);
+    in.att.roll = i16((s.roll - 6) * 16);
+    tick(60);
+    CHECK(b.stream.support == SUPPORT_TRIPOD && b.bal.ax[BAL_ROLL].corr == 0 && !b.bal.active);
+  }
+  // The rear-up's stand (hind legs 40 / -110: the knee bent 20 deg, nearly straight) with Kilo's
+  // calibration ([model.servo] czp, the right hind shoulder re-seated): his left hind knee's servo ends
+  // its travel at -115.4, so the left foot comes up less than a millimetre. Leaning right 5 deg, the
+  // left knee stops at its travel (TELEMETRY limited LB), the foot stays under the same x (the shoulder
+  // does not swing it), the correction stops growing there (no wind-up), and he stays leaning: the
+  // mind's watch sees it.
+  {
+    Pose r = tripod_pose(40, -110);
+    onto_tripod(r);
+    static const int16_t czp[JOINT_COUNT] = KILO_MODEL_SERVO_CZP_INIT;
+    for (uint8_t j = 0; j < JOINT_COUNT; j++) cfg.img.cal.zero_a16[j] = (int16_t)(czp[j] * 16);
+    cfg.img.cal.zero_a16[10] = KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP * 16;
+    tick(5);
+    CHECK(legs_as(r) && b.bal.ax[BAL_ROLL].corr == 0);
+    TripodPlant pl;
+    pl.start();
+    pl.give = 5;
+    double x0, z0, x, z;
+    out_foot(LEG_LB, &x0, &z0);
+    int16_t most = 0;
+    for (int t = 0; t < 200; t++) pl.step(r.roll), tick(), most = std::max(most, b.bal.ax[BAL_ROLL].corr);
+    out_foot(LEG_LB, &x, &z);
+    double off = in.att.roll / 16.0 - r.roll;
+    std::printf("stream: the rear-up's stand, the right hind leg giving 5 deg: the left knee at %.2f, the left foot "
+                "up %.2f mm (x %+.2f), corr %+.2f deg (at most %+.2f), %+.2f deg off the model\n",
+                b.arb.out[7 + LEG_LB] / 16.0, z0 - z, x - x0, b.bal.ax[BAL_ROLL].corr / 16.0, most / 16.0, off);
+    CHECKF(b.arb.out[7 + LEG_LB] > -116 * 16 && b.arb.out[7 + LEG_LB] < -114 * 16 &&
+               (tlog.back().limited & KILO_LIMITED_FLAGS_LB) && std::fabs(x - x0) < 0.5 && z0 - z < 1.5 &&
+               most < 2 * 16 && off < -3,
+           "knee %d corr %d roll %d", b.arb.out[7 + LEG_LB], most, in.att.roll);
+    fixture_config(cfg);
+  }
+  in.att = fixture_upright().att;
+}
+
 int main() {
   test_stance_pose();
   test_stance_balance();
@@ -1294,6 +1501,7 @@ int main() {
   test_sparse();
   test_the_reference_starts_at_the_first_key();
   test_joints();
+  test_tripod();
   test_travel();
   test_shares();
   test_budget();

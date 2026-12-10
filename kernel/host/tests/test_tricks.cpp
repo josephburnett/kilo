@@ -755,6 +755,61 @@ void test_the_watch_follows_the_bend() {
   }
 }
 
+// The rear-up played (engine/rear.h): on the tripod of the hind feet and the tail's tip (the predictor's
+// tripod: the stand, the stretch, the bats, the fold) every key asks for the board's balance (BALANCE) and
+// says the tripod (support RB LB TAIL), so the board corrects the roll through the hind legs there; its
+// attitude is the move's own path, 57 deg nose up, past the +-30 POSE once carried (the board had no
+// reference on the stand). Where he is on his four feet alone (the look, the crouch, the stand at the end)
+// the joint-space balance as for every trick; the frames between (the settle, the gather and the lower,
+// on the feet and the tail) without it.
+void test_the_rear_up_balances_on_the_tripod() {
+  Rig r;
+  static engine::Rear rear;
+  CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
+  const Trick& ru = rear.trick();
+  uint8_t stand[4] = {0, KILO_POSTURE_STAND, 0, 0};
+  r.link.set_goal(KILO_MSG_SET_POSTURE, stand, sizeof stand);
+  r.run_ms(40);
+  r.body.sent.clear();
+  CHECK(r.player.start(ru) == 1);
+  CHECK(r.run_until([&] { return !r.player.busy(); }, 15000));
+  CHECKF(r.player.result().reason == tricks::kDone, "%s", r.player.result().guard ? r.player.result().guard : "-");
+  const engine::Prediction& pr = r.player.prediction();
+  std::vector<TrickKey> want;
+  key_ticks(ru, 64, &want);
+  std::vector<kilo_pose_t> k = r.keys();
+  CHECKF(k.size() == want.size(), "%zu keys of %zu", k.size(), want.size());
+  const uint8_t tripod = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL;
+  int on_tripod = 0;
+  bool top = false;
+  for (size_t i = 0; i < k.size() && i < want.size(); i++) {
+    uint8_t f = want[i].frame;
+    bool bal = (k[i].flags & KILO_POSE_FLAGS_BALANCE) != 0;
+    if (pr.tripod[f]) {
+      on_tripod++;
+      CHECKF(bal && k[i].support == tripod, "%s: flags %u support %u", ru.frame_names[f], k[i].flags, k[i].support);
+      CHECKF(k[i].pitch == -ru.track_a16[f] && k[i].pitch < -50 * 16, "%s: pitch %d", ru.frame_names[f], k[i].pitch);
+    } else {
+      CHECKF(k[i].support == 0 && bal == pr.four_feet[f], "%s: flags %u support %u", ru.frame_names[f], k[i].flags,
+             k[i].support);
+    }
+    top = top || std::strcmp(ru.frame_names[f], "rear") == 0;
+  }
+  const char* const on[] = {"rear", "stretch", "bat_l", "unbat", "bat_r", "fold"};
+  for (const char* name : on) {
+    bool found = false;
+    for (int f = 0; f < ru.n_frames; f++) found = found || (std::strcmp(ru.frame_names[f], name) == 0 && pr.tripod[f]);
+    CHECKF(found, "%s on the tripod", name);
+  }
+  for (int f = 0; f < ru.n_frames; f++) {
+    const char* n = ru.frame_names[f];
+    bool between = !std::strcmp(n, "settle") || !std::strcmp(n, "gather") || !std::strcmp(n, "lower") ||
+                   !std::strcmp(n, "resettle");
+    if (between) CHECKF(!pr.tripod[f] && !pr.four_feet[f], "%s", n);
+  }
+  CHECK(top && on_tripod >= 10);
+}
+
 int main() {
   test_the_watch_follows_the_bend();
   test_path_watch();
@@ -764,6 +819,7 @@ int main() {
   test_timing();
   test_plays_through_the_stream_to_done();
   test_stop_and_endings();
+  test_the_rear_up_balances_on_the_tripod();
   test_the_body_never_gets_there();
   test_guard_watch();
   test_guard_watch_push_roll();

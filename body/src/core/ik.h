@@ -66,8 +66,15 @@ inline int8_t ik_sigma(uint8_t leg) { return leg_front(leg) ? IK_SIGMA_FRONT : -
 // are then those of the nearest reachable foot on the same ray).
 bool ik_leg(uint8_t leg, int16_t x_q2, int16_t z_q2, int16_t* shoulder_a16, int16_t* knee_a16);
 
+// The same with the knee bent the way it is bent at knee_now_a16 (either
+// way; a leg played as joint angles may bend against ik_sigma, as the
+// rear-up's hind legs do on the stand) and the foot up to L1 + L2 from the
+// shoulder (the whole leg: a pose the joints reach), for a change about a
+// pose the joint angles give (stream.cpp's tripod balance).
+bool ik_leg_as(uint8_t leg, int16_t knee_now_a16, int16_t x_q2, int16_t z_q2, int16_t* shoulder_a16,
+               int16_t* knee_a16);
+
 // Forward kinematics of the same model (OpenCat joint angles -> foot, q2).
-// Used by the host tests; not linked into the firmware unless called.
 void ik_fk(uint8_t leg, int16_t shoulder_a16, int16_t knee_a16, int16_t* x_q2, int16_t* z_q2);
 
 // L1 + L2 in q2 (the reach), for the default heights.
