@@ -131,7 +131,8 @@ FAKE_ANGLES = {"REST": (0, 0, 0, -60, -60, 60, 60, 60, 60, -60, -60),
 FAKE_STAND = (0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30)
 HEAD_HOLD_S = P.HEAD_HOLD_MS / 1000.0
 REST_MOVE_S = 1.0  # REST_MOVE_TICKS on the body: reflex moves to REST take 1 s
-POSE_ATT_MAX = 480  # POSE pitch / roll range, 1/16 deg (+-30 deg; stream.cpp stream_check)
+POSE_PITCH = P.FIELD_RANGES[("POSE", "pitch")]  # POSE pitch range, 1/16 deg (+-90 deg; stream.cpp stream_check)
+POSE_ROLL = P.FIELD_RANGES[("POSE", "roll")]    # ...roll (+-30 deg)
 FALL_LIMP_S = 2.0   # the fall reflex: LYING's LIMP comes this long after its 1 s REST move (reflex.h)
 
 
@@ -154,9 +155,9 @@ def _pose_ok(msg: Any) -> bool:
                 return False
         elif not (-480 <= a <= 480 and 60 <= b <= 440):
             return False
-    if not (-POSE_ATT_MAX <= msg.pitch <= POSE_ATT_MAX and -POSE_ATT_MAX <= msg.roll <= POSE_ATT_MAX):
+    if not (POSE_PITCH[0] <= msg.pitch <= POSE_PITCH[1] and POSE_ROLL[0] <= msg.roll <= POSE_ROLL[1]):
         return False
-    return not msg.support & 0xF0
+    return not msg.support & 0xE0  # the four feet and the tail's tip
 
 
 def boot_epoch(last_epoch: int) -> int:

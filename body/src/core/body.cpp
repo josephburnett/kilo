@@ -286,7 +286,8 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // IMU_FAULT lets them decay through the filter and slew.
   //
   // A stream with joint-angle legs balances in joint space while its next
-  // key has BALANCE, against the key's predicted attitude; otherwise the
+  // key has BALANCE, against the key's predicted attitude (on the tripod of
+  // the hind feet and the tail: geometrically, below); otherwise the
   // corrections decay through the filter and slew.
   //
   // A stream of feet and IDLE STANCE balance geometrically: the
@@ -312,23 +313,39 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // again (the body still settles from the step). bal.hold counts that
   // down. The loop trims on four feet; on three the plan's own lean holds
   // the mass inside the triangle.
+  //
+  // On the tripod of the hind feet and the tail tip (joint-mode legs, the
+  // support played exactly RB LB TAIL: the front feet up) the balance is
+  // geometric too, the roll alone: its correction draws the raised side's
+  // hind foot up along the body's z by W sin(corr) (stream.h), which rolls
+  // him by that angle, so the controller sees the residual as above (ref:
+  // the key's roll), at a share of Kp (BAL_TRIPOD_SHARE_256: through the
+  // hind legs' lag the tripod's loop overshoots sooner). The pitch is not corrected
+  // there: he rests on the tail, and both hind legs together would only
+  // pitch him about it. It runs while the next key has BALANCE. When the
+  // tripod ends (or BALANCE goes) the roll's correction decays through the
+  // hind legs until it is 0; only then does the joint-space balance take
+  // the legs, from zero, so nothing jumps.
   bool joints = on && !stream_feet(f) && !b.arb.reflex_active;
-  bool geo = !b.arb.reflex_active && !joints && (on || (p == POSTURE_STANCE && !arbiter_idle_moving(b.arb)));
+  bool tri = joints && (stream_tripod(f) || (f.tri && b.bal.ax[BAL_ROLL].corr));
+  bool geo = !b.arb.reflex_active && (tri || (!joints && (on || (p == POSTURE_STANCE && !arbiter_idle_moving(b.arb)))));
   if (f.geo != geo) balance_reset(b.bal);
   f.geo = geo;
+  f.tri = tri;
   int16_t ref_r = 0, ref_p = 0;
-  if (joints) {
+  if (joints && !tri) {
     ref_r = f.cur.roll;
     ref_p = f.cur.pitch;
-    balance_step(b.bal, stream_balance(f) && !b.imu_fault, b.att, ref_r, ref_p);
+    balance_step(b.bal, stream_balance(f) == BAL_JOINTS && !b.imu_fault, b.att, ref_r, ref_p);
   } else if (geo) {
-    bool want = (b.balance_req || b.bal.enable) && !b.imu_fault;
-    if (on && f.support != 0xF)
+    bool want =
+        (tri ? stream_balance(f) == BAL_TRIPOD && stream_tripod(f) : b.balance_req || b.bal.enable) && !b.imu_fault;
+    if (on && !tri && (f.support & 0xF) != 0xF)
       b.bal.hold = BAL_HOLD_TICKS + 1;
     else if (b.bal.hold)
       b.bal.hold--;
-    ref_p = stream_ref(f, 0);
-    ref_r = stream_ref(f, 1);
+    ref_p = tri ? f.cur.pitch : stream_ref(f, 0);
+    ref_r = tri ? f.cur.roll : stream_ref(f, 1);
     if (!on) {  // IDLE STANCE: its pose on the model's STANCE attitude (a stream's keys carry their own)
       ref_p = (int16_t)(ref_p + posture_pitch(POSTURE_STANCE));
       ref_r = (int16_t)(ref_r + posture_roll(POSTURE_STANCE));
@@ -339,7 +356,13 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
       Attitude res = b.att;
       res.pitch = (int16_t)(res.pitch - b.bal.ax[BAL_PITCH].corr - ref_p);
       res.roll = (int16_t)(res.roll - b.bal.ax[BAL_ROLL].corr - ref_r);
-      balance_step(b.bal, want, res, 0, 0);
+      int16_t was = b.bal.ax[BAL_ROLL].corr;
+      balance_step(b.bal, want, res, 0, 0, tri);
+      // On the tripod a hind leg cut last tick (its knee at the joint's limit, TELEMETRY limited) carries
+      // no more: the roll's correction does not grow past it, so it never winds up beyond what the legs do.
+      int16_t &c = b.bal.ax[BAL_ROLL].corr;
+      if (tri && (b.arb.limited & (KILO_LIMITED_FLAGS_RB | KILO_LIMITED_FLAGS_LB)) && (c > was ? c > 0 : c < 0))
+        c = was;
     }
   } else if (b.arb.reflex_active || arbiter_idle_moving(b.arb) || !(p == POSTURE_SIT || p == POSTURE_STAND)) {
     balance_reset(b.bal);
@@ -365,7 +388,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // This tick's angles (the stream's pose, or STANCE's legs).
   int16_t j[DRIVEN_COUNT];
   bool ik = on || p == POSTURE_STANCE;
-  if (ik) stream_joints(f, b.bal.ax[BAL_ROLL].corr, b.bal.ax[BAL_PITCH].corr, j);
+  if (ik) stream_joints(f, b.bal.ax[BAL_ROLL].corr, b.bal.ax[BAL_PITCH].corr, j, &b.cfg->img.cal);
   // Steps 5-6: owners, crossfade, layers, limits, slew, counts.
   arbiter_run(b.arb, b.cfg->img.cal, counts, geo ? 0 : &b.bal, ik ? j : 0, on, &b.ev, b.tick, b.epoch);
   if (ik) b.arb.limited |= f.ik_cut;

@@ -491,7 +491,8 @@ void test_play_session_log() {
     r.body.pitch = 0;
     run_s(10);
   }
-  hold(0x42, 1);  // A1: the rear-up (a body that stays level: the path watch brings him down)
+  r.body.follow_model = false;  // a body that stays level (not the keys' attitude)
+  hold(0x42, 1);  // A1: the rear-up (the body stays level: the path watch brings him down)
   run_s(60);
   uint32_t session_lines = ring.next_seq();
   // the cable goes in: Circle's and the net task's lines

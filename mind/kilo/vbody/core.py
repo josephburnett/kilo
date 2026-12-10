@@ -186,7 +186,7 @@ class CoreBody:
         self._port: FdTransport | None = None  # pty mode
         self._running = True
         self._rt: threading.Thread | None = None
-        # real time only (start_realtime): while a stream of joint angles plays (a trick: TELEMETRY support 0)
+        # real time only (start_realtime): while a stream of joint angles plays (a trick: TELEMETRY support 0, or the tripod's)
         # the IMU reports the attitude the mind's model predicts (TELEMETRY ref_*), a tick later: a body that
         # does what the model says (the harness has no physics); off once something scripts the attitude
         self.follow_model = False
@@ -276,7 +276,9 @@ class CoreBody:
                 name, msg = str(f.type), f.payload
             self.sent.append((now, name, msg))
             if self.follow_model and name == "TELEMETRY":
-                streaming = bool(msg.flags & P.TelemetryFlags.STREAM) and msg.support == 0
+                # a trick: joint angles, no feet (support 0) or the tripod of the hind feet and the tail
+                streaming = bool(msg.flags & P.TelemetryFlags.STREAM) and (
+                    msg.support == 0 or bool(msg.support & P.SupportFlags.TAIL))
                 if streaming:
                     self._follow = (msg.ref_pitch / 16, msg.ref_roll / 16)
                 elif self._following:

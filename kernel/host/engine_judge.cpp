@@ -393,8 +393,9 @@ int tripod_of(int argc, char** argv) {
 // at F drop D why TEXT" (the servo load: the most a leg servo carries, kg cm, which canonical joint, in the move
 // into which frame, and the seconds past [model.servo] hold_kgcm at 1x; rocks: a topple past kDropMaxMm or a
 // corner in another stance, and "rock TEXT" on the next line says which), then per frame
-// "frame F pitch P roll R wide W four_feet 0|1 knot U P R" (TELEMETRY degrees; wide: the band's widening;
-// knot: the move's bend, U of the way along (0: none) and the pitch and roll there).
+// "frame F pitch P roll R wide W four_feet 0|1 knot U P R tripod 0|1" (TELEMETRY degrees; wide: the band's
+// widening; knot: the move's bend, U of the way along (0: none) and the pitch and roll there; tripod: on the
+// hind feet and the tail's tip only).
 // NAME "-": the trick from stdin, as the laptop rebuilds one from the POSE keys a recording holds:
 // "frames N" then N lines "dur hold flags a0 .. a10" (whole degrees, canonical order, -128 unchanged), and
 // optionally before them "from a0 .. a10" (the pose he started in).
@@ -488,9 +489,9 @@ void print_prediction(const tricks::Trick& t, const Joints* from, const planner:
          (double)r.edge, r.edge_frame, r.rocks ? 1 : 0, r.rock_frame, (double)r.drop, r.why != nullptr ? r.why : "-");
   if (r.rocks) printf("rock %s\n", r.rock_why != nullptr ? r.rock_why : "-");
   for (int f = 0; f < r.n; f++)
-    printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d knot %.4f %.2f %.2f\n", f, r.pitch[f] / 16.0,
-           r.roll[f] / 16.0, r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0, r.knot_u[f] / 255.0, r.knot_pitch[f] / 16.0,
-           r.knot_roll[f] / 16.0);
+    printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d knot %.4f %.2f %.2f tripod %d\n", f,
+           r.pitch[f] / 16.0, r.roll[f] / 16.0, r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0, r.knot_u[f] / 255.0,
+           r.knot_pitch[f] / 16.0, r.knot_roll[f] / 16.0, r.tripod[f] ? 1 : 0);
 }
 
 int main(int argc, char** argv) {

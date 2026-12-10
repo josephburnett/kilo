@@ -164,5 +164,36 @@ int main() {
     CHECK(joint_clamp(js, sh) == sh && joint_clamp(jk, kn) == kn);
     if (leg == 0) std::printf("ik: STANCE (default) front shoulder %.1f knee %.1f deg\n", sh / 16.0, kn / 16.0);
   }
+
+  // ---- ik_leg_as: the IK with the knee bent the way the joint angles bend it (either way, up to the
+  // straight leg), used as a change about a pose (stream.cpp's tripod balance: the rear-up's stand bends
+  // the hind knees against ik_sigma, 45 / -110). The change between the IK of the angles' own foot and
+  // of that foot drawn up 1 to 4 mm moves the foot (the model in double) up by that, under the same x,
+  // for knees bent 15 to 150 deg either way. (Nearer straight the foot's quarter millimetres are worth
+  // degrees of knee, and the IK alone does not give the angles back.)
+  {
+    double worst = 0;
+    long n = 0;
+    for (int leg = 0; leg < 4; leg++)
+      for (int sh = -60; sh <= 60; sh += 10)
+        for (int bend = -150; bend <= 150; bend += 5) {
+          if (bend > -15 && bend < 15) continue;
+          int kn = (bend - ik_sigma((uint8_t)leg) * PARAM(LEG_KN_ZERO_DEG)) * IK_SGN_KN;  // t2 = bend
+          int16_t x, z, s0, k0, s1, k1;
+          ik_fk((uint8_t)leg, (int16_t)(sh * 16), (int16_t)(kn * 16), &x, &z);
+          ik_leg_as((uint8_t)leg, (int16_t)(kn * 16), x, z, &s0, &k0);
+          for (int up = 1; up <= 4; up++) {
+            if (!ik_leg_as((uint8_t)leg, (int16_t)(kn * 16), x, (int16_t)(z - 4 * up), &s1, &k1)) continue;
+            double xa, za, xb, zb;
+            fk_ref(leg, sh, kn, &xa, &za);
+            fk_ref(leg, sh + (s1 - s0) / 16.0, kn + (k1 - k0) / 16.0, &xb, &zb);
+            worst = std::fmax(worst, std::fmax(std::fabs(xb - xa), std::fabs(za - zb - up)));
+            n++;
+          }
+        }
+    std::printf("ik: ik_leg_as about a pose, %ld moves of 1..4 mm, knees bent 15..150 deg either way: "
+                "worst %.2f mm\n", n, worst);
+    CHECK(n > 5000 && worst < 0.3);
+  }
   return report("ik");
 }

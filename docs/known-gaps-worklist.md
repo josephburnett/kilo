@@ -528,3 +528,28 @@ model yet, because the recordings are too few.
     power. To close: a voltmeter on the pack beside the reading, servos
     off and on, just after the boot and later; or the board measuring its
     supply (the ADC's internal 1.1 V reference read against AVCC).
+33. **The balance on the hind feet and the tail.**
+    - Gap: on the hind feet and the tail's tip the board corrects the roll
+      by drawing the raised side's hind foot up (its knee folds, the
+      shoulder keeps the foot under the hip). On the rear-up's stand the
+      hind legs are nearly straight (each knee bent 20 degrees), the leg on
+      the low side cannot push further, and with Kilo's calibration the left
+      hind knee's servo ends its travel 5 degrees past the stand's -110: the
+      left foot comes up about 1 mm, worth under a degree of roll (the right
+      knee has 10 degrees to its limit, about 2 mm). On the trick dynamics
+      with the board's own code in the loop the stand's lean is therefore
+      only 0.6 to 1.1 degrees smaller with the balance on (the centre of
+      mass 3 to 5 mm to the right, or the right hind leg 1.5 times as soft),
+      and a right hind leg twice as soft still goes over and is stopped by
+      the roll guard at the same moment. On a stand whose hind knees can
+      fold (hind legs 20 / -70, tried only in the simulator) it takes
+      about half the lean back (3.4 to 2.1 degrees, 6.4 to 2.9), without
+      overshooting. Its gain, half of the mind's Kp
+      (`[balance] tripod_share_256`), is chosen on the simulator alone; the
+      roll the drawn-up foot gives (the model says one for one) is not
+      measured.
+    - Why it matters: the recorded lean to the right (2 to 3 degrees, then
+      over) is more than this stand lets the hind legs correct.
+    - To close: a stand that leaves the hind knees room to fold (item 3),
+      then a play on Kilo: TELEMETRY corr_roll, limited and the roll on the
+      stand against the model.

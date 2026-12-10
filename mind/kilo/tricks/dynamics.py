@@ -416,7 +416,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
              t_end: float | None = None, dt: float = 1e-3, sample_s: float = 0.02,
              guards: Sequence[M.Guard] = (), roll_max: float | None = None,
              R0: np.ndarray | None = None, kin: "Kin | None" = None, gates: Sequence[tuple] = (),
-             gate_mirror: bool = False) -> Prediction:
+             gate_mirror: bool = False, board=None) -> Prediction:
     """Play ``frames`` (a Trick, Keyframes, or (joints, dur, hold) tuples)
     from ``start`` (held ``settle_s`` first). With ``guards`` / ``roll_max``
     the mind's checks run on the model's own TELEMETRY (a guard: the mean
@@ -430,7 +430,12 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     (kernel/mind/tricks/model.h TrickGate, as kilo.engine.pop() gives them: (frame, kind, past_deg,
     lead_ms, max_ticks)), read on the model's own TELEMETRY every 40 ms (the body's 25 a second) as
     the trick player reads them (``gate_mirror``: the trick plays mirrored); a closed gate holds the
-    commands at its frame's pose, a tick at a time (Prediction.events says how each opened)."""
+    commands at its frame's pose, a tick at a time (Prediction.events says how each opened).
+    ``board``: the board in the loop (kilo.tricks.board.Board: the body's own code playing the trick's POSE
+    keys): at each tick from the play's first it is given the IMU's reading (TELEMETRY pitch nose down +,
+    roll right side up +, and their rates from the tick before) and its joint outputs are the tick's
+    commands, instead of the keyframes'; a stop by the mind's checks is handed to it (``board.stop``). Not
+    with ``gates``."""
     kin = kin if kin is not None else Kin(p)
     cmd, idx = commands(frames, start, stop_tick, stop_ticks, end)
     n_ticks = len(cmd)
@@ -512,8 +517,24 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     stopped_by = None
     k_n, c_n = p.k_mm, p.c_mm
     assert not gate_q or t_end is not None, "a play with gates needs t_end"
+    assert board is None or not gate_q, "the board in the loop plays without gates"
+    board_tk, board_prev = -1, None
     for step in range(steps):
         t = t0 + step * dt
+        if board is not None and t >= -1e-9 and int(math.floor(t / TICK_S + 1e-9)) != board_tk:
+            # the board's tick: the IMU's reading now, the joints it sends from it
+            board_tk = int(math.floor(t / TICK_S + 1e-9))
+            bp, br = T.attitude(R)
+            tel = (-(bp + p.imu_pitch), br + p.imu_roll)
+            rate = (0.0, 0.0) if board_prev is None else tuple((a_ - b_) / TICK_S for a_, b_ in zip(tel, board_prev))
+            board_prev = tel
+            row = np.asarray(board.tick(board_tk, tel[0], tel[1], rate[0], rate[1]), float)
+            row = np.array([kin.clamp(dict(zip(JOINTS, row)))[k] for k in JOINTS])
+            while board_tk >= n_ticks:
+                sent = np.vstack([sent, sent[-1:]])
+                idx.append(-2)
+                n_ticks += 1
+            sent[board_tk] = row
         if gate_q and t >= 0:
             # the trick player's gates (kernel/mind/tricks/player.cpp gate_feed, gate_blocks)
             tk_cmd = int(math.floor(t / TICK_S))
@@ -700,7 +721,10 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                                 stopped_by = (t, f"guard {gd.name}: nose up {mn:.1f} outside "
                                                  f"{gd.nose_up[0]:g}..{gd.nose_up[1]:g}")
                             gstate[gk] = None
-                    if stopped_by is not None:
+                    if stopped_by is not None and board is not None:
+                        events.append((round(t, 2), "STOP " + stopped_by[1]))
+                        board.stop(tk_now + 1, stop_ticks, end)
+                    elif stopped_by is not None:
                         events.append((round(t, 2), "STOP " + stopped_by[1]))
                         cut = tk_now + 1
                         cmd2, idx2 = commands(frames, start, cut, stop_ticks, end)

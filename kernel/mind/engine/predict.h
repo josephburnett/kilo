@@ -29,7 +29,8 @@
 //   per frame, how much wider the watch's band must be there: the most the corners' attitude (those that
 //   do not go over) or the nominal path departs from the line the watch draws (through the knot);
 //   per frame, whether the nominal model has him on his four feet and nothing else (the board may
-//   correct there: its joint-space balance is made for four feet);
+//   correct there: its joint-space balance is made for four feet), or on the two hind feet and the tail's
+//   tip and nothing else (the tripod: the board corrects the roll there through the hind legs);
 //   the servo load (engine/rest.h worst_load, the nominal model): the most any leg servo carries along the
 //   whole move, which joint and frame, and how long, at the move's own pace, it carries more than
 //   [model.servo] hold_kgcm (moves and holds, a loop counted as often as it plays). The player logs it at
@@ -82,6 +83,7 @@ struct Prediction {
   int16_t roll[tricks::kMaxFrames] = {};         // TELEMETRY roll (right side up +), a16
   int16_t wide[tricks::kMaxFrames] = {};         // the band's widening along the move to frame f, a16
   bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, kBalanceMarginMm inside them
+  bool tripod[tricks::kMaxFrames] = {};          // on the hind feet and the tail's tip only
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll
   // there (a16)

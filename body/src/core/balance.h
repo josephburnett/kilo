@@ -36,6 +36,8 @@
 #define BAL_MAX_DEG KILO_BALANCE_MAX_CORR_DEG
 #define BAL_MAX_DEG_LIMIT KILO_BALANCE_LIMIT_DEG  // SET_BALANCE max_corr_deg / deadband_deg above this: BAD_ARG
 #define BAL_SLEW_A16 16       // 1 deg per tick
+// The tripod's Kp as a share of SET_BALANCE's (est.; spec [balance]).
+#define BAL_TRIPOD_SHARE_256 KILO_BALANCE_TRIPOD_SHARE_256
 // The geometric balance under a FEET stream holds its corrections while a
 // foot is off the ground (a support bit clear) and for this many ticks
 // after (body.cpp).
@@ -86,10 +88,15 @@ void balance_reset(Balance& b);
 // (d measured / dt). active = false drives the target to 0 (the correction
 // decays through the filter and slew). Returns the new corr. Exposed for the
 // host toy-plant test; balance_step() calls it for both axes.
-int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t measured, int16_t ref, int16_t rate);
+// kp_q8 >= 0: this gain instead of b.kp_q8.
+int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t measured, int16_t ref, int16_t rate,
+                          int16_t kp_q8 = -1);
 
-// Both axes from the attitude; sets b.active.
-void balance_step(Balance& b, bool active, const Attitude& att, int16_t ref_roll, int16_t ref_pitch);
+// Both axes from the attitude; sets b.active. tripod: on the hind feet and
+// the tail's tip (body.cpp) only the roll is corrected (the pitch's
+// correction decays as if inactive), at BAL_TRIPOD_SHARE_256 / 256 of Kp.
+void balance_step(Balance& b, bool active, const Attitude& att, int16_t ref_roll, int16_t ref_pitch,
+                  bool tripod = false);
 
 // Joint-space mapping: the a16 offset for canonical joint k (0..10) given
 // the two corrections (a16). Pure; exposed for the legacy-mapping test.
