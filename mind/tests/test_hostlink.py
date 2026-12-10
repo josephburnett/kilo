@@ -599,46 +599,46 @@ def test_update_refused(mind):
 def test_cli_update(mind, tmp_path, capsys):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(3000))
-    assert cli.main(["update", "--host", mind.addr, "--image", str(img), "--wait", "5"]) == 0
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "5"]) == 0
     out = capsys.readouterr().out
-    assert "update: mind build 1e1405f0; sending" in out and "(3000 bytes, crc32" in out
+    assert "update: mind build 1e1405f0, body build" in out and "update: sending" in out and "(3000 bytes, crc32" in out
     assert "update: writing kernel7.new: 3000 of 3000 bytes" in out
     assert "update: DONE: kernel7.img on the SD card is the new kernel (3000 bytes" in out
     assert "update: the mind is rebooting into it" in out
     assert "update: the mind is back after" in out and "mind build 1e1405f0  (the same build as before)" in out
     assert bytes(mind.update_data) == img.read_bytes()
-    assert cli.main(["--host", mind.addr, "update", "--image", str(img), "--wait", "0"]) == 0
+    assert cli.main(["--host", mind.addr, "update", "--no-body", "--kernel", str(img), "--wait", "0"]) == 0
     assert "the mind is back" not in capsys.readouterr().out
 
 
 def test_cli_update_refuses_locally(mind, tmp_path, capsys):
     loader = tmp_path / "loader.img"
     loader.write_bytes(kernel_bytes(2000, marker=False))
-    assert cli.main(["update", "--host", mind.addr, "--image", str(loader)]) == 1
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader)]) == 1
     err = capsys.readouterr().err
     assert "has no KILO-MIND-KERNEL-1" in err and "--force" in err
     empty = tmp_path / "empty.img"
     empty.write_bytes(b"")
-    assert cli.main(["update", "--host", mind.addr, "--image", str(empty)]) == 1
-    assert cli.main(["update", "--host", mind.addr, "--image", str(tmp_path / "missing.img")]) == 1
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(empty)]) == 1
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(tmp_path / "missing.img")]) == 1
     assert "cannot read" in capsys.readouterr().err
     assert mind.got == []  # nothing reached the mind
-    assert cli.main(["update", "--host", mind.addr, "--image", str(loader), "--force", "--wait", "0"]) == 0
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader), "--force", "--wait", "0"]) == 0
     cap = capsys.readouterr()
     assert "with --force" in cap.out and bytes(mind.update_data) == loader.read_bytes()
-    assert "is not the mind kernel (no KILO-MIND-KERNEL-1); installed anyway (--force)" in cap.err
+    assert "is not the mind kernel (no KILO-MIND-KERNEL-1); written anyway (--force)" in cap.err
 
 
 def test_cli_update_failures(mind, tmp_path, capsys):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(3000))
     mind.update_fail = int(P.UpdateError.WRITE_FAILED)
-    assert cli.main(["update", "--host", mind.addr, "--image", str(img)]) == 1
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img)]) == 1
     err = capsys.readouterr().err
     assert "kilo update: FAILED: WRITE_FAILED: writing kernel7.new failed; the card's kernel7.img is unchanged" in err
     mind.update_fail = None
     mind.update_store = False
-    assert cli.main(["update", "--host", mind.addr, "--image", str(img)]) == 1
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img)]) == 1
     assert "UNSUPPORTED (no kernel store (kilo-mind-host: --card DIR))" in capsys.readouterr().err
 
 
@@ -646,7 +646,7 @@ def test_cli_update_mind_does_not_come_back(mind, tmp_path, capsys):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(1000))
     mind.update_stays_down = True
-    assert cli.main(["update", "--host", mind.addr, "--image", str(img), "--wait", "0.5"]) == 1
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "0.5"]) == 1
     cap = capsys.readouterr()
     assert "update: DONE" in cap.out and "did not come back within 0.5 s" in cap.err
 
@@ -769,7 +769,7 @@ def test_every_host_command_takes_key(mind, tmp_path, capsys, monkeypatch):
     body = bytearray(kernel_bytes(3000, key=False))
     body[900:932] = other.public  # the other key built in
     img.write_bytes(bytes(body))
-    assert cli.main(["update", "--host", mind.addr, "--image", str(img), "--wait", "0", "--key", k]) == 0
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "0", "--key", k]) == 0
     capsys.readouterr()
     assert cli.main(["--host", mind.addr, "status"]) == 1  # without --key: $KILO_HOST_KEY, which is missing
     assert "kilo key init" in capsys.readouterr().err

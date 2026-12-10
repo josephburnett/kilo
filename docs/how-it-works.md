@@ -222,8 +222,10 @@ behaviour and the idle moves.
   arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line and move in
-  64 MB of RAM and can save to the SD card. `kilo runs --fetch` and
-  `kilo card PATH --fetch` copy recordings to `~/kilo-logs`.
+  64 MB of RAM and can save to the SD card. `kilo card PATH --fetch` (the
+  card in a reader) and `kilo fetch --host` (over the network) copy every
+  saved boot `~/kilo-logs` does not have yet, into the same files byte for
+  byte (`mind/kilo/recordings.py`); `kilo runs --fetch` takes one run.
 - **Host channel** (`net/`). The laptop's `kilo --host` over TCP port 5300.
   Frames travel inside a Noise KN channel. The kernel has the laptops'
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
@@ -233,7 +235,11 @@ behaviour and the idle moves.
   the mind keeps it on the card as the good image and the good one before
   it as the fallback; `kilo flash --rollback` flashes the fallback. A flash
   is refused below the flash battery mark and while he walks or plays a
-  trick. `kilo update --host` writes a new kernel to the card and reboots.
+  trick. `kilo update --host` does over the network what `kilo card` does
+  on the card: it flashes the board and keeps its image on the card as
+  `body.bin`/`body.json`, then writes the new kernel to the card and the
+  mind reboots into it; both steps are refused as a flash is. No previous
+  kernel is kept.
 - **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
   off and then the Pi idles between passes. A key wakes him.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small

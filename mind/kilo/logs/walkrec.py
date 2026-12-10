@@ -39,7 +39,6 @@ import csv
 import json
 import math
 import struct
-import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -238,7 +237,7 @@ def to_kilolog(w: Walk, path: str | Path) -> Path:
     from kilo.logs.kilolog import KilologWriter
 
     meta = {"source": "kilo walks (a C++ mind's walk recording)", "walk": w.meta.get("walk"),
-            "start_wall": w.meta.get("start_wall", time.time()), "marks": [m.word for m in w.marks]}
+            "start_wall": w.meta.get("start_wall"), "marks": [m.word for m in w.marks]}
     wr = KilologWriter(path, meta=meta, clock=lambda: 0.0, queue_size=len(w.frames) + 16)
     try:
         for f in w.frames:

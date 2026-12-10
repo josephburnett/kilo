@@ -75,7 +75,7 @@ using namespace kilo;
 extern "C" const char KiloMindKernelMarker[] __attribute__ ((used)) = KILO_HOST_UPDATE_MARKER;
 
 // The largest kernel image `kilo update --host` may send (the updater's
-// buffer, on the heap): about 8 times this kernel.
+// buffer, on the heap): over three times this kernel (about 1.2 MB).
 static const uint32_t KernelImageMax = KILO_HOST_UPDATE_MAX_IMAGE;
 
 // How Kilo runs: the IR remote live, and balance on from the start with

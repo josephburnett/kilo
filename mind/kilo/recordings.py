@@ -1,0 +1,220 @@
+"""The recordings folder (~/kilo-logs unless --out says otherwise): what each
+boot's files are called and what is in them. One function writes them,
+whichever way the boot came: ``kilo card PATH --fetch`` (the SD card in a
+reader) or ``kilo fetch --host`` (over the network). So every analysis reads
+them alike, and the same boot fetched twice, or once each way, gives the same
+bytes.
+
+For boot N (its number on the card, in every block's header):
+
+    rec-card-bN.krec                the boot's blocks back to back, as the card
+                                    holds them (kilorec/bNNNNN-s*.krc in order)
+    kilo-card-bN.log                its saved log (kilorec/bNNNNN.log) as it is
+    run-bN-<s>s-<kind>-<id>.krec    each run in it: the blocks its span touches
+                                    (kilo.logs.flight.span_of); <s> its start on
+                                    the mind's clock in whole seconds
+    run-bN-<s>s-walk-<id>.kilolog   a walk's frames (kilo.logs.walkrec.to_kilolog)
+
+The meta in each file holds only what the data says (the boot, the format,
+for a run its kind and id): no fetch time, address or card path, so the bytes
+do not depend on how or when the boot came. A boot fetched while Kilo was
+still in it (over the network, the boot he is running) carries "live": true:
+the next fetch writes it again, and once it has ended, whole.
+
+Each file is written under a temporary name and renamed into place,
+rec-card-bN.krec last: a boot whose rec-card file is there and not live is
+whole in the folder, and a fetch leaves it as it is. A fetch cut short (the
+link dropped, the card pulled) leaves no rec-card file for the boot it was
+writing, so the next fetch writes that boot again.
+
+Boot numbers count up on the card (kilorec/: one more than the highest there).
+A fresh card, or one whose kilorec/ was emptied by hand, starts again at 1:
+its boots would carry numbers the folder already has. A fetch checks that the
+boot it would skip is the one in the folder (``same_boot``) and refuses to
+mix them.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import struct
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from kilo.logs import flight, walkrec
+from kilo.protocol import kilo_protocol as P
+
+
+def boot_file(out: Path, boot: int) -> Path:
+    return out / f"rec-card-b{boot}.krec"
+
+
+def log_file(out: Path, boot: int) -> Path:
+    return out / f"kilo-card-b{boot}.log"
+
+
+def boot_meta(boot: int, live: bool = False) -> dict:
+    """A boot's meta: what the data says, nothing about the fetch."""
+    m = {"boot": boot, "format": P.HOST_WALK_FORMAT, "what": "blocks"}
+    if live:
+        m["live"] = True
+    return m
+
+
+def run_meta(boot: int, kind: str, run: int, live: bool = False) -> dict:
+    return dict(boot_meta(boot, live), kind=kind, run=run)
+
+
+def run_stem(out: Path, boot: int, start_s: int, kind: str, run: int) -> Path:
+    return out / f"run-b{boot}-{start_s}s-{kind}-{run}"
+
+
+def read_meta(path: Path) -> dict | None:
+    """A .krec's meta, reading only its header; None if it is not one."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(len(flight.FILE_MAGIC) + 2)
+            if len(head) < len(flight.FILE_MAGIC) + 2 or head[:len(flight.FILE_MAGIC)] != flight.FILE_MAGIC:
+                return None
+            (n,) = struct.unpack("<H", head[len(flight.FILE_MAGIC):])
+            return json.loads(f.read(n))
+    except (OSError, ValueError, struct.error):
+        return None
+
+
+def have_boot(out: Path, boot: int) -> bool:
+    """Whether the folder holds boot's recording whole (its rec-card file, not live)."""
+    m = read_meta(boot_file(out, boot))
+    return m is not None and not m.get("live")
+
+
+def first_block(data: bytes) -> bytes:
+    """The first block's bytes (its header and records): what tells one boot from another of the same number."""
+    if not flight.is_blocks(data) or len(data) < flight.HDR:
+        return b""
+    h = P.RecordBlockHeader.unpack(data[:flight.HDR])
+    return data[:min(len(data), max(flight.HDR, h.used))]
+
+
+def same_boot(out: Path, boot: int, first: bytes) -> bool:
+    """Whether the folder's rec-card-bN.krec starts with the block first (the same boot N; the card route,
+    which has the boot's first block at hand)."""
+    try:
+        _, have = flight.read_file(boot_file(out, boot))
+    except (OSError, ValueError):
+        return False
+    return bool(first) and have.startswith(first)
+
+
+_RUN_NAME = re.compile(r"^run-b(\d+)-(\d+)s-[a-z]+-(\d+)\.krec$")
+
+
+def folder_runs(out: Path) -> dict[int, dict[int, int]]:
+    """The runs the folder holds, from their file names: {boot: {run id: start s}}."""
+    runs: dict[int, dict[int, int]] = {}
+    try:
+        names = [p.name for p in out.iterdir()]
+    except OSError:
+        return runs
+    for n in names:
+        m = _RUN_NAME.match(n)
+        if m:
+            runs.setdefault(int(m.group(1)), {})[int(m.group(3))] = int(m.group(2))
+    return runs
+
+
+def same_runs(have: dict[int, int], listed: dict[int, int]) -> bool:
+    """Whether a boot's runs as the mind lists them ({id: start s}) are the folder's runs of that number (the
+    network route, which has only the list at hand): false when the list has runs and none of them is in the
+    folder at the same start (1 s either way)."""
+    if not listed:
+        return True
+    return any(i in have and abs(have[i] - s) <= 1 for i, s in listed.items())
+
+
+def _replace(path: Path, write: Callable[[Path], object]) -> Path:
+    """write(temporary path), then the rename onto path: path is either the old file or the whole new one."""
+    tmp = path.with_name(f".{path.name}.part")
+    tmp.unlink(missing_ok=True)
+    try:
+        write(tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return path
+
+
+@dataclass
+class Written:
+    paths: list[Path] = field(default_factory=list)
+    runs: list[int] = field(default_factory=list)   # the run ids found in the blocks
+    lines: list[str] = field(default_factory=list)  # what was done, one line each
+
+
+def write_run(out: Path, boot: int, run: flight.RunSpan, data: bytes, live: bool = False) -> tuple[list[Path], str]:
+    """One run's file (and its .kilolog for a walk) from the blocks around it; the files and a note."""
+    meta = run_meta(boot, run.kind, run.id, live)
+    s = flight.parse_blocks(data, meta)
+    start_s = int((run.begin_us if run.begin_us is not None else (s.t_first_us or 0)) / 1e6)
+    stem = run_stem(out, boot, start_s, run.kind, run.id)
+    path = _replace(stem.with_suffix(".krec"), lambda p: flight.write_file(p, meta, data))
+    paths, note = [path], ""
+    if run.kind == "walk":
+        try:
+            wk = flight.walk_of(s, s.run(run.id))
+            paths.append(_replace(stem.with_suffix(".kilolog"), lambda p: walkrec.to_kilolog(wk, p)))
+            note = f" (+ {paths[-1].name})"
+        except (ValueError, KeyError) as e:
+            note = f" (no .kilolog: {e})"
+    if run.end_us is None:
+        note += " (its end is not in the recording: cut off)" if not live else " (still running)"
+    return paths, note
+
+
+def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live: bool = False) -> Written:
+    """Boot's files from its blocks (data, None: none) and its saved log (None: none): the log, each run,
+    then rec-card-bN.krec last."""
+    out.mkdir(parents=True, exist_ok=True)
+    w = Written()
+    tag = " (live: the boot Kilo is in; fetched again next time)" if live else ""
+    if log is not None:
+        w.paths.append(_replace(log_file(out, boot), lambda p: p.write_bytes(log)))
+        w.lines.append(f"boot {boot}: saved log -> {w.paths[-1]}")
+    if not data:
+        return w
+    meta = boot_meta(boot, live)
+    s = flight.parse_blocks(data, meta)
+    good = [k for k in s.blocks if not k.problem or k.problem == "cut"]
+    run_lines = []
+    for run in s.runs:
+        lo, hi = flight.span_of(s, run)
+        # the blocks its span touches: a block runs from its t0 to the next one's
+        part = b"".join(data[k.offset:k.offset + k.have] for i, k in enumerate(good)
+                        if k.t0_us <= hi and (i + 1 == len(good) or good[i + 1].t0_us >= lo))
+        if live and run.end_us is None:
+            run_lines.append(f"  {run.kind} {run.id}: still running, not written")
+            continue
+        paths, note = write_run(out, boot, run, part, live)
+        w.paths += paths
+        w.runs.append(run.id)
+        run_lines.append(f"  {run.kind} {run.id}: -> {paths[0]}{note}")
+    rec = _replace(boot_file(out, boot), lambda p: flight.write_file(p, meta, data))
+    w.paths.append(rec)
+    w.lines.append(f"boot {boot}: {len(data)} bytes, {len(s.blocks)} blocks, {len(s.runs)} runs -> {rec}{tag}"
+                   + (f" ({len(s.bad_blocks)} damaged blocks skipped)" if s.bad_blocks else ""))
+    w.lines += run_lines
+    return w
+
+
+def ranges(boots: list[int]) -> str:
+    """[1, 2, 3, 5] -> "boots 1-3, 5"."""
+    out: list[str] = []
+    for b in sorted(set(boots)):
+        if out and out[-1].split("-")[-1] == str(b - 1):
+            out[-1] = out[-1].split("-")[0] + f"-{b}"
+        else:
+            out.append(str(b))
+    return ("boot " if len(boots) == 1 else "boots ") + ", ".join(out)

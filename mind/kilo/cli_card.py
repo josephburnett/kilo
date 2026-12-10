@@ -27,10 +27,10 @@ it has a key), then on the card:
 ``--status`` reads what the mind left: body-result.txt (what the boot-time
 flash did), the last lines of the newest saved log (kilorec/bNNNNNN.log,
 when the flight recorder saves to the card), the recordings. ``--fetch``
-copies the recordings to ~/kilo-logs in the layout the network fetch uses
-(rec-card-bN.krec per boot, run-bN-<s>s-<kind>-<id>.krec per run, a
-.kilolog per walk), for ``kilo log run|walk|trick FILE`` and ``kilo record
-decode FILE``.
+copies every boot ~/kilo-logs does not hold yet into it (kilo.recordings:
+rec-card-bN.krec per boot, kilo-card-bN.log, run-bN-<s>s-<kind>-<id>.krec
+per run, a .kilolog per walk): the same files, byte for byte, that ``kilo
+fetch --host`` writes for the same boot over the network.
 
 A PATH that does not look like Kilo's boot card is refused unless --force:
 it must hold kernel7.img and config.txt, no Raspberry Pi OS files, and some
@@ -44,7 +44,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,7 +53,6 @@ from kilo import EXIT_ERR, EXIT_OK
 from kilo import kernel_image as KI
 from kilo.kernel_image import DEFAULT_KERNEL, KERNEL_DIR, KERNEL_FILE, KERNEL_NEW, KERNEL_STALE, has_marker
 from kilo.log import DEFAULT_DIR_TEXT
-from kilo.protocol import kilo_protocol as P
 from kilo.tools.body_image import IMAGE_FILE, MANIFEST_FILE
 
 RESULT_FILE, RESULT_NEW = "body-result.txt", "body-result.new"  # kernel/mind/flash/cardflash.h
@@ -84,7 +82,8 @@ def add_parser(sub: Any) -> None:
                     "the card with read-back: kernel7.img (no previous one kept) and body.bin + "
                     "body.json. At its next boot the Pi runs the new kernel, which flashes the body if the body "
                     "runs another build and writes what happened to body-result.txt. --status reads that, the "
-                    "saved log and the recordings; --fetch copies the recordings to ~/kilo-logs.")
+                    "saved log and the recordings; --fetch copies every boot ~/kilo-logs does not hold yet into it "
+                    "(the files kilo fetch --host writes over the network).")
     s.add_argument("path", type=Path, metavar="PATH", help="the card's boot partition, mounted")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
                    help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_REAR_UP=1")
@@ -92,7 +91,7 @@ def add_parser(sub: Any) -> None:
     g.add_argument("--status", action="store_true", help="what the mind left on the card: the body flash's "
                                                          "result, the saved log's last lines, the recordings")
     g.add_argument("--fetch", action="store_true",
-                   help=f"copy the card's recordings to --out (default {DEFAULT_DIR_TEXT})")
+                   help=f"copy the card's boots that --out (default {DEFAULT_DIR_TEXT}) does not hold yet")
     s.add_argument("--out", default=DEFAULT_DIR_TEXT, metavar="DIR",
                    help=f"--fetch: where to (default {DEFAULT_DIR_TEXT})")
     s.add_argument("--lines", type=int, default=40, metavar="N", help="--status: the saved log's last N lines")
@@ -219,6 +218,11 @@ def read_result(card: Path) -> dict[str, str] | None:
         text = (card / RESULT_FILE).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
+    return parse_result(text)
+
+
+def parse_result(text: str) -> dict[str, str] | None:
+    """body-result.txt's text as read_result gives it; None if it is not one."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != RESULT_MAGIC:
         return None
@@ -399,11 +403,16 @@ def recordings(card: Path) -> dict[int, BootFiles]:
 
 def log_tail(path: Path, n: int) -> list[str]:
     """The last n log lines of a saved log ("t_ms L text"; the "M" metrics lines left out)."""
-    out: list[str] = []
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return out
+        return []
+    return text_tail(text, n)
+
+
+def text_tail(text: str, n: int) -> list[str]:
+    """log_tail of a saved log's text."""
+    out: list[str] = []
     for line in text.splitlines():
         t, _, rest = line.partition(" ")
         tag, _, msg = rest.partition(" ")
@@ -411,6 +420,24 @@ def log_tail(path: Path, n: int) -> list[str]:
             continue
         out.append(f"{int(t) / 1000:9.3f} {tag} {msg}")
     return out[-n:] if n > 0 else []
+
+
+def result_lines(r: dict[str, str], man: Any) -> list[str]:
+    """body-result.txt (parse_result) as --status and `kilo status --host` show it; man: the card's
+    body.json (a body_image.Manifest), None if there is none."""
+    about = ""
+    if man is not None:
+        now = f"build {man.build:08x} size {man.size} crc32 {man.crc32:08x}"
+        about = (" (about the body.json on the card now)" if r.get("image") == now
+                 else " (about ANOTHER image than the body.json on the card now)")
+    out = [f"{RESULT_FILE}: outcome {r.get('outcome', '?').upper()}{about}"]
+    for k in ("image", "why", "body before", "body after", "error", "battery", "mind", "next boot"):
+        if k in r:
+            out.append(f"  {k}: {r[k]}")
+    if r.get("log"):
+        out.append("  its log:")
+        out += ["    " + x for x in r["log"].splitlines()]
+    return out
 
 
 def status_lines(card: Path, lines: int = 40) -> list[str]:
@@ -441,25 +468,13 @@ def status_lines(card: Path, lines: int = 40) -> list[str]:
             good = f"body.bin does NOT match it: {e}"
         out.append(f"body.json: build {man.build:08x}, {man.size} bytes, crc32 {man.crc32:08x}; {good}")
     r = read_result(card)
-    if r is None:
-        if (card / RESULT_FILE).exists():
-            out.append(f"{RESULT_FILE}: there, but not a result file the mind wrote")
-        elif man is not None:
-            out.append(f"{RESULT_FILE}: none: the Pi has not booted from this card since kilo card wrote it (or it "
-                       "could not write to the card)")
-    else:
-        about = ""
-        if man is not None:
-            now = f"build {man.build:08x} size {man.size} crc32 {man.crc32:08x}"
-            about = (" (about the body.json on the card now)" if r.get("image") == now
-                     else " (about ANOTHER image than the body.json on the card now)")
-        out.append(f"{RESULT_FILE}: outcome {r.get('outcome', '?').upper()}{about}")
-        for k in ("image", "why", "body before", "body after", "error", "battery", "mind", "next boot"):
-            if k in r:
-                out.append(f"  {k}: {r[k]}")
-        if r.get("log"):
-            out.append("  its log:")
-            out += ["    " + x for x in r["log"].splitlines()]
+    if r is None and (card / RESULT_FILE).exists():
+        out.append(f"{RESULT_FILE}: there, but not a result file the mind wrote")
+    elif r is None and man is not None:
+        out.append(f"{RESULT_FILE}: none: the Pi has not booted from this card since kilo card wrote it (or it "
+                   "could not write to the card)")
+    elif r is not None:
+        out += result_lines(r, man)
     boots = recordings(card)
     save_on = (card / REC_DIR / "SAVE_ON").exists()
     if not boots:
@@ -480,56 +495,38 @@ def status_lines(card: Path, lines: int = 40) -> list[str]:
     return out
 
 
-def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> list[Path]:
-    """Every boot's recordings as rec-card-bN.krec, each run in them as run-bN-<s>s-<kind>-<id>.krec (+ a
-    .kilolog for a walk), each saved log as kilo-card-bN.log: the names an earlier boot's fetch over the
-    network gives."""
-    from kilo.logs import flight, walkrec
+def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> tuple[list[Path], list[int]]:
+    """Every boot on the card that the folder does not hold whole yet, in the folder's layout
+    (kilo.recordings: rec-card-bN.krec, kilo-card-bN.log, a run-bN-... file per run): the same files
+    ``kilo fetch --host`` writes for the same boot. A boot the folder has is left as it is; one of the same
+    number that is another boot (a card whose numbering started again) is refused, saying so. The files
+    written, and the boots refused."""
+    from kilo import recordings as R
 
     written: list[Path] = []
-    out.mkdir(parents=True, exist_ok=True)
-    now = time.time()
+    have, clash = [], []
     for b in recordings(card).values():
-        if b.log is not None:
-            dst = out / f"kilo-card-b{b.boot}.log"
-            dst.write_bytes(b.log.read_bytes())
-            written.append(dst)
-            say(f"boot {b.boot}: saved log -> {dst}")
-        if not b.blocks:
+        if R.have_boot(out, b.boot):
+            first = R.first_block(b.blocks[0][1].read_bytes()) if b.blocks else b""
+            if first and not R.same_boot(out, b.boot, first):
+                clash.append(b.boot)
+            else:
+                have.append(b.boot)
             continue
-        data = b"".join(p.read_bytes() for _, p in b.blocks)
-        meta = {"mind": f"sd card {card}", "source": "kilo card --fetch", "boot": b.boot, "what": "blocks",
-                "format": P.HOST_WALK_FORMAT, "fetched_wall": round(now, 3)}
-        rec = flight.write_file(out / f"rec-card-b{b.boot}.krec", meta, data)
-        written.append(rec)
-        s = flight.parse_blocks(data, meta)
-        say(f"boot {b.boot}: {len(data)} bytes, {len(s.blocks)} blocks, {len(s.runs)} runs -> {rec}"
-            + (f" ({len(s.bad_blocks)} damaged blocks skipped)" if s.bad_blocks else ""))
-        good = [k for k in s.blocks if not k.problem or k.problem == "cut"]
-        for run in s.runs:
-            lo, hi = flight.span_of(s, run)
-            # the blocks its span touches: a block runs from its t0 to the next one's
-            parts = [data[k.offset:k.offset + k.have] for i, k in enumerate(good)
-                     if k.t0_us <= hi and (i + 1 == len(good) or good[i + 1].t0_us >= lo)]
-            start_s = int((run.begin_us if run.begin_us is not None else lo) / 1e6)
-            stem = out / f"run-b{b.boot}-{start_s}s-{run.kind}-{run.id}"
-            rmeta = dict(meta, kind=run.kind, run=run.id)
-            path = flight.write_file(stem.with_suffix(".krec"), rmeta, b"".join(parts))
-            written.append(path)
-            extra = ""
-            if run.kind == "walk":
-                try:
-                    part = flight.parse_blocks(b"".join(parts), rmeta)
-                    kl = walkrec.to_kilolog(flight.walk_of(part, part.run(run.id)), stem.with_suffix(".kilolog"))
-                    written.append(kl)
-                    extra = f" (+ {kl.name})"
-                except (ValueError, KeyError) as e:
-                    extra = f" (no .kilolog: {e})"
-            end = "" if run.end_us is not None else " (its end is not on the card: cut off)"
-            say(f"  {run.kind} {run.id}: -> {path}{extra}{end}")
-    if not written:
+        data = b"".join(p.read_bytes() for _, p in b.blocks) if b.blocks else None
+        log = b.log.read_bytes() if b.log is not None else None
+        w = R.write_boot(out, b.boot, data, log)
+        written += w.paths
+        for line in w.lines:
+            say(line)
+    if have:
+        say(f"already in {out}, left as they are: {R.ranges(have)}")
+    for n in clash:
+        say(f"boot {n}: NOT fetched: {R.boot_file(out, n)} is another boot of the same number (the card's "
+            f"boot numbers started again?); fetch this card into another folder: --out DIR")
+    if not written and not have and not clash:
         say(f"no recordings on {card} ({REC_DIR}/ is empty or missing)")
-    return written
+    return written, clash
 
 
 # ---- the command ----------------------------------------------------------------------------
@@ -551,11 +548,11 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
             print("\n".join(status_lines(card, args.lines)))
             return EXIT_OK
         try:
-            fetch(card, Path(args.out).expanduser())
+            _, clash = fetch(card, Path(args.out).expanduser())
         except OSError as e:
             print(f"kilo card --fetch: {e}", file=sys.stderr)
             return EXIT_ERR
-        return EXIT_OK
+        return EXIT_ERR if clash else EXIT_OK
     try:
         plan = prepare(args, run=run)
         for w in plan.warnings:

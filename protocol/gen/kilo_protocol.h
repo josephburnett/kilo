@@ -401,6 +401,8 @@ enum kilo_sound_state {
 enum kilo_rec_fetch_what {
     KILO_REC_FETCH_WHAT_BLOCKS = 0,
     KILO_REC_FETCH_WHAT_LOG = 1,
+    KILO_REC_FETCH_WHAT_RESULT = 2,
+    KILO_REC_FETCH_WHAT_MANIFEST = 3,
 };
 
 /* ---- Bit flags (masks) ---- */
@@ -1749,7 +1751,7 @@ typedef struct KILO_PACKED kilo_host_flash_rollback_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_flash_rollback_t) == 1, kilo_sa_host_flash_rollback_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_flash_rollback_t, go) == 0, kilo_sa_host_flash_rollback_go);
 
-/* host 0x48 UPDATE_BEGIN: command. Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card). */
+/* host 0x48 UPDATE_BEGIN: command. Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs. */
 #define KILO_HOST_UPDATE_BEGIN_LEN 9u
 typedef struct KILO_PACKED kilo_host_update_begin_s {
     uint32_t image_size; /* B; range 1..4194304; bytes of kernel7.img */
@@ -1772,7 +1774,7 @@ KILO_STATIC_ASSERT(sizeof(kilo_host_update_data_t) == 204, kilo_sa_host_update_d
 KILO_STATIC_ASSERT(offsetof(kilo_host_update_data_t, offset) == 0, kilo_sa_host_update_data_offset);
 KILO_STATIC_ASSERT(offsetof(kilo_host_update_data_t, data) == 4, kilo_sa_host_update_data_data);
 
-/* host 0x4A UPDATE_COMMIT: command. Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why. */
+/* host 0x4A UPDATE_COMMIT: command. Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later). */
 #define KILO_HOST_UPDATE_COMMIT_LEN 0u
 
 /* host 0x50 WALK_LIST: command. Answered by WALK_INFO: the oldest recorded walk with an id above `after` (0: the oldest kept), or found 0. Any client; a client lists every walk by asking again with the id it got. */
@@ -1796,7 +1798,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_walk_fetch_t, offset) == 4, kilo_sa_host_w
 /* host 0x52 REC_STATUS_REQ: command. Answered by REC_STATUS: the flight recorder and the card saver. Any client. */
 #define KILO_HOST_REC_STATUS_REQ_LEN 0u
 
-/* host 0x53 REC_FETCH: command. Send the flight recorder's blocks from from_ms to to_ms (that boot's mind clock, REC_STATUS.clock_ms; to_ms 0xFFFFFFFF: up to now) as WALK_DATA id 0, or (what LOG) an earlier boot's saved log. RESULT OK (text: what is sent), the data, one WALK_DATA END (or GONE). BAD_ARG: nothing in the range. A new WALK_FETCH or REC_FETCH replaces the one running; WALK_FETCH id 0 stops it. Card reads wait for a safe moment (no walk or trick). Any client. */
+/* host 0x53 REC_FETCH: command. Send the flight recorder's blocks from from_ms to to_ms (that boot's mind clock, REC_STATUS.clock_ms; to_ms 0xFFFFFFFF: up to now) as WALK_DATA id 0, or (what LOG) a boot's saved log, or (what RESULT, MANIFEST) the card's body-result.txt or body.json as they are. RESULT OK (text: what is sent), the data, one WALK_DATA END (or GONE). BAD_ARG: nothing in the range, or no such file on the card. A new WALK_FETCH or REC_FETCH replaces the one running; WALK_FETCH id 0 stops it. Card reads wait for a safe moment (no walk or trick). Any client. */
 #define KILO_HOST_REC_FETCH_LEN 13u
 typedef struct KILO_PACKED kilo_host_rec_fetch_s {
     uint32_t boot; /* 0: this boot; else an earlier boot's number (its blocks and log on the card) */

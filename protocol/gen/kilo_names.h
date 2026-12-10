@@ -508,6 +508,8 @@ static inline const char *kilo_rec_fetch_what_name(unsigned v)
     switch (v) {
     case KILO_REC_FETCH_WHAT_BLOCKS: return "BLOCKS";
     case KILO_REC_FETCH_WHAT_LOG: return "LOG";
+    case KILO_REC_FETCH_WHAT_RESULT: return "RESULT";
+    case KILO_REC_FETCH_WHAT_MANIFEST: return "MANIFEST";
     default: return "?";
     }
 }

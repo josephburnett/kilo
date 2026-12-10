@@ -276,9 +276,11 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
     # The analysis commands take it as they take a network fetch.
     assert cli.main(["log", "trick", str(runs[0])]) == 0
     assert "trick run 3: rear_up_2" in capsys.readouterr().out
-    # Fetching again writes the same names.
+    # Fetching again leaves the boot the folder holds whole as it is (kilo.recordings).
+    before = {p.name: p.read_bytes() for p in out_dir.iterdir()}
     assert kcard(str(card), "--force-dir", "--fetch", "--out", str(out_dir)) == 0
-    assert len(list(out_dir.glob("*.krec"))) == 2
+    assert "left as they are: boot 4" in capsys.readouterr().out
+    assert {p.name: p.read_bytes() for p in out_dir.iterdir()} == before and len(before) == 3
 
 
 def test_fetch_and_status_refuse_a_foreign_folder(tmp_path, capsys):

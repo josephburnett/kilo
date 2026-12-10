@@ -11,7 +11,9 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT | --rollback   the body
                                    firmware, through the mind or onto its boot card; or the fallback it keeps
     kilo reboot   restart the mind (the Pi: back to its SD card's boot, e.g. the netboot loader)
-    kilo update [--image kernel7.img] [--force] [--wait S]   a new kernel onto the mind's SD card
+    kilo update [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
+                                   the mind kernel and the body firmware over the network, as kilo card writes them
+    kilo fetch [--out DIR]         every saved boot the recordings folder lacks, as kilo card PATH --fetch
     kilo card PATH [NAME=VALUE ...] [--no-build] | --status | --fetch   the kernel and the body firmware onto Kilo's
                                    SD card in this laptop's reader; what the mind left there (kilo.cli_card)
     kilo runs [--fetch [N|all|last] [--out DIR]] [--delete BOOT|all]   the walks and tricks the
@@ -71,8 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "~/.config/kilo/host_key; kilo key init makes it)")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
 
-    s = sub.add_parser("status", help="the mind, the body's HELLO and state, link counters")
+    s = sub.add_parser("status", help="the mind and body builds, the body's HELLO and state, link counters, and "
+                                      "what kilo card PATH --status reads off the card (body.json, body-result.txt, "
+                                      "the saved boots, the saver)")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--lines", type=int, default=0, metavar="N",
+                   help="also the last N lines of the previous boot's saved log (the live one: kilo log --host)")
 
     s = sub.add_parser("monitor", help="live telemetry table")
     s.add_argument("--rate", type=float, default=10.0, help="refresh rate in Hz (table and JSON lines)")
@@ -112,24 +118,47 @@ def build_parser() -> argparse.ArgumentParser:
                                       "(on the netboot card: the loader waits for the next kernel)")
 
     s = sub.add_parser(
-        "update", help="write a new kernel onto the mind's SD card; the Pi boots it from the card "
-                       "from then on (the mind reboots into it now), then wait for the mind to come back",
-        usage="kilo update [--host IP[:PORT]] [--image PATH] [--force] [--wait S]",
-        description="Send a mind kernel image to the mind. The mind checks its size, CRC-32 and the "
+        "update", help="update Kilo over the network as kilo card PATH does on his SD card: the body firmware and "
+                       "the mind kernel; the mind reboots into the new kernel, then both builds are checked",
+        usage="kilo update [--host IP[:PORT]] [NAME=VALUE ...] [--no-build] [--kernel IMG] "
+              "[--image BIN [--manifest JSON]] [--no-kernel] [--no-body] [--force] [--wait S]",
+        description="Build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. KILO_REAR_UP=1) and "
+                    "the body firmware (as kilo flash does) and check them, as kilo card does. Then, through the "
+                    "mind: the body first, unless it runs that build and the card's body.json is that image: "
+                    "flashed now and kept on the card as body.bin and body.json (kilo flash --persist), so the "
+                    "boot flash check keeps the body on it and mind and body never disagree. A failed flash "
+                    "stops here, the kernel unsent. Then the kernel: the mind checks its size, CRC-32 and the "
                     f"mind kernel's marker ({P.HOST_UPDATE_MARKER}), writes it to its SD card as kernel7.new, "
-                    "reads it back, renames kernel7.img to kernel7.old and kernel7.new to kernel7.img, and reboots "
-                    "into it. A failure before the renames leaves the card as it was. Before sending, this CLI "
-                    "checks that the image has this laptop's public key built in (kilo key show): a kernel without "
-                    "it would refuse this laptop afterwards. To put the netboot loader back on the card (it has no "
-                    "marker and no keys): kilo update --host IP --image kernel/build/netboot/kernel7.img --force.")
-    s.add_argument("--image", type=Path, default=None, metavar="PATH",
-                   help="the kernel image (default: kernel/build/kernel7.img of this checkout, `make -C kernel`)")
+                    "reads it back, puts it in place of kernel7.img (no previous kernel is kept) and reboots into "
+                    "it. A failure before that leaves the card's kernel as it was. The mind refuses both while "
+                    "the battery is low or a walk or trick runs. Then this waits for the mind and checks that it "
+                    "runs the build sent (when it is this checkout's), that the body runs the image sent and "
+                    "speaks the mind's protocol, and what the boot flash check wrote to body-result.txt. Before "
+                    "sending, this checks that the kernel has this laptop's public key built in (kilo key show): "
+                    "a kernel without it would refuse this laptop afterwards. To put the netboot loader back on "
+                    "the card (no marker, no keys): kilo update --host IP --kernel "
+                    "kernel/build/netboot/kernel7.img --no-body --force.")
+    s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
+                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_REAR_UP=1")
+    s.add_argument("--no-build", action="store_true",
+                   help="do not build: the last kernel (kernel/build/kernel7.img) and the last body build "
+                        "(~/.cache/kilo-build/body.bin)")
+    s.add_argument("--kernel", type=Path, metavar="IMG", help="this kernel image instead of building one")
+    s.add_argument("--image", type=Path, metavar="BIN", help="this body.bin instead of building the body")
+    s.add_argument("--manifest", type=Path, metavar="JSON", help="the manifest of --image (default: body.json "
+                                                                 "next to it)")
+    s.add_argument("--no-kernel", action="store_true", help="leave the mind's kernel as it is")
+    s.add_argument("--no-body", action="store_true", help="leave the body's firmware as it is")
+    s.add_argument("--sketch", type=Path, help=argparse.SUPPRESS)
+    s.add_argument("--build-dir", type=Path, help=argparse.SUPPRESS)
+    s.add_argument("--flash-timeout", type=float, default=None, metavar="S",
+                   help="seconds to wait for the body's flash to end (default 60)")
     s.add_argument("--force", action="store_true",
-                   help="install an image without the marker or without this laptop's key: how the netboot "
-                        "loader goes back on the card (--image kernel/build/netboot/kernel7.img --force)")
-    s.add_argument("--wait", type=float, default=30.0, metavar="S",
-                   help="seconds to wait for the mind to come back after its reboot and show its build "
-                        "(default 30; 0: do not wait)")
+                   help="install a kernel without the marker or without this laptop's key: how the netboot "
+                        "loader goes back on the card (--kernel kernel/build/netboot/kernel7.img --no-body --force)")
+    s.add_argument("--wait", type=float, default=60.0, metavar="S",
+                   help="seconds to wait for the mind to come back after its reboot and for the checks of both "
+                        "builds (default 60; 0: do not wait)")
 
     __import__("kilo.cli_record").cli_record.add_parsers(sub)  # kilo runs (walks), record, bench, metrics
     __import__("kilo.cli_power").cli_power.add_parsers(sub)  # kilo power: light sleep, the battery trend

@@ -443,9 +443,12 @@ model yet, because the recordings are too few.
     newest recording it reads is of a boot before the table's last, and
     `--card-reset BOOT` carries the table over to the new count. But the old
     card's recordings, read again after that, would count again, and
-    `kilo card --fetch` names its files by the boot number, so a new card's
-    recordings overwrite the old card's of the same number in the folder
-    they are fetched to. In every recording kept so far the count has not
+    `kilo card --fetch` and `kilo fetch --host` name the files by the boot
+    number: a boot the folder holds is not fetched again, and one of the
+    same number that is another boot is refused (the card route compares
+    its first block, the network route the mind's list of its runs), so a
+    new card's boots of an old number go into another folder only by hand
+    (`--out`). In every recording kept so far the count has not
     started again: the copies of a boot fetched over the network and later
     off the card, and run files of the same name fetched twice, hold the
     same blocks (each block's boot, number and start time agree), and `kilo

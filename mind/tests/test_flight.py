@@ -602,13 +602,17 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     assert js[0]["kind"] == "trick" and js[0]["trick"] == "rear_up_2" and js[1]["boot"] == 6
     assert cli.main(["--host", rmind.addr, "runs", "--fetch", "last", "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out
-    files = sorted(tmp_path.glob("run-*-trick-3.krec"))
+    files = sorted(tmp_path.glob("run-b7-*s-trick-3.krec"))  # the name a whole fetch of boot 7 gives it
     assert len(files) == 1 and "TIP-OVER onset" in out
     meta, data = flight.read_file(files[0])
-    assert data == rmind.data and meta["mind_t0_ms"] == 900_000 - 4321 and meta["boot"] == 7
+    # what the data says, and that it is from the boot Kilo is in: nothing of the fetch (kilo.recordings)
+    assert data == rmind.data and meta == {"boot": 7, "format": P.HOST_WALK_FORMAT, "what": "blocks",
+                                           "kind": "trick", "run": 3, "live": True}
     # an earlier boot's run (from the card: total 0)
     assert cli.main(["--host", rmind.addr, "runs", "--fetch", "b6:2", "--out", str(tmp_path), "-q"]) == 0
-    assert sorted(tmp_path.glob("run-b6-*-trick-2.krec"))
+    # the fake sends run 3's blocks: run 2's marks are not in them, so no run-b6-... name (that is the whole
+    # boot's layout, kilo.recordings): this computer's time names it
+    assert sorted(tmp_path.glob("run-2*-trick-2.krec")) and not sorted(tmp_path.glob("run-b6-*"))
     capsys.readouterr()
     assert cli.main(["--host", rmind.addr, "runs", "--delete", "6"]) == 0
     assert "deleting boot 6's recordings" in capsys.readouterr().out

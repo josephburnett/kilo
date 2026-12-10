@@ -138,16 +138,10 @@ def cmd_host(args: argparse.Namespace, hl: Any) -> int:
     w = ours[-1]
     out = Path(args.out or cli_record.DEFAULT_OUT).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    before = set(out.glob("run-*-measure-*.krec"))
     rs = cli_record._rec_status(hl)
-    if cli_record.fetch_one(hl, w, st, rs, time.time(), out, quiet=True) != EXIT_OK:
-        return EXIT_ERR
-    new = sorted(set(out.glob("run-*-measure-*.krec")) - before, key=lambda p: p.stat().st_mtime)
-    if not new:
-        new = sorted(out.glob(f"run-*-measure-{cli_record.local_id(w)}.krec"), key=lambda p: p.stat().st_mtime)
-    if not new:
-        print("kilo measure fetch: the download did not leave a file", file=sys.stderr)
+    path = cli_record.fetch_one(hl, w, st, rs, time.time(), out, quiet=True)
+    if path is None:
         return EXIT_ERR
     if args.no_fit:
         return EXIT_OK
-    return _fit([str(new[-1])], [], [], None, False)
+    return _fit([str(path)], [], [], None, False)

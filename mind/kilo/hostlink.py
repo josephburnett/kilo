@@ -391,6 +391,19 @@ class HostLink:
                                           to_ms=min(0xFFFFFFFF, int(to_ms)), what=int(what)),
                            0, progress, idle_timeout)
 
+    def card_file(self, what: int) -> bytes | None:
+        """REC_FETCH RESULT or MANIFEST: the card's body-result.txt or body.json as it is. None if the mind
+        cannot give it: the card has no such file, the mind has no card (or has not read it yet), or it is a
+        mind without the request. HostError if the connection is lost."""
+        try:
+            return self.rec_fetch(0, 0, what=what)
+        except HostRefused:
+            return None
+        except HostError:
+            if self.closed:
+                raise
+            return None  # GONE: the file is not on the card (or the card failed reading it)
+
     def rec_status(self) -> Any:
         """P.HostRecStatus (HostRefused UNKNOWN_TYPE from a mind without a flight recorder)."""
         r = self.command(P.HostRecStatusReq())
