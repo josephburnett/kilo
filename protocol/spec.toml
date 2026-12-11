@@ -1176,7 +1176,7 @@ sniff = 1
 table = 1
 wave_head = 1
 butt_up = 1
-rear_up = 3
+rear_up = 4
 wash_face = 1
 pee = 1
 stretch = 1
@@ -1331,7 +1331,9 @@ servo_tau_ms = 70
 #                      softer or its zero off: docs/known-gaps-worklist.md,
 #                      "Centre of mass to the side"). The servo load counts it
 #                      (engine/rest.h leg_load): each hind foot carries what it
-#                      does with his centre of mass leaned that far toward it.
+#                      does with his centre of mass leaned that far toward it,
+#                      and the rear-up's stand keeps its hind joints room for the
+#                      board's balance to take that lean back (engine/rear.h).
 [model.correction]
 com_dx_mm = -3.0
 com_dy_mm = 0.0

@@ -84,15 +84,21 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
      (`[model.correction] tripod_lean_deg`): the hind shoulder he leans to
      carries 0.93 kg cm on the stand (0.71 level), past `hold_kgcm`, and by
      `hold_over_s` gives way 3.39 s into the play, where the two runaways
-     began. With that, no stand under 57 degrees holds. The planner takes
-     the stand the hind servos hold least loaded, which is the tallest
-     under its 60-degree cap: the hips 5 degrees more open, 59.5 degrees
-     nose up by the model, 0.86 kg cm on the shoulder he leans to (0.65
-     level), the move past `hold_kgcm` 0.85 s in all. That stand has not run
-     on Kilo, and its margin to `hold_kgcm` is 0.04 kg cm: the lean is only
-     bounded. Taller stands carry much less (0.6 kg cm at 69 degrees, 0.34
-     at 78), but the cap keeps the stand and the pitch watch 10 degrees
-     above it under the board's fall detector (75). The tail tip sat
+     began. With that, no stand under 58 degrees holds. The planner takes,
+     of the stands that also leave the board's balance room to take that
+     lean back (item 32), the one the hind servos hold least loaded: hips
+     45, knees -80 (bent the other way from the stand played, whose knees
+     folded back to -110), 68.5 degrees nose up by the model (about 64.5
+     with the legs' give), 0.64 kg cm on the shoulder he leans to (0.47
+     level), the move past `hold_kgcm` 0.81 s in all. Its cap, 70, is the
+     board's fall limit on the tripod less the pitch watch (item 33). That
+     stand has not run on Kilo. On the trick dynamics it stands 63.8 to 66.7
+     nose up, and the hind shoulders carry 0.65 kg cm once settled where the
+     rigid model has 0.47 level; leaned 4.3 degrees without the balance,
+     0.92, past `hold_kgcm`. Put down on that stand at rest the dynamics'
+     shoulders carry 0.34: there the floor's grip between the hind feet and
+     the tail tip shares the weight by how he got there, which neither
+     model fixes (on the stand played the two agreed within 0.08). The tail tip sat
      straight behind him (the owner, and the video): a crooked tail zero
      would need about 20 degrees to lean him this far, so it is not the
      cause. The runaway turns mostly about his own back-to-belly axis (yaw
@@ -104,8 +110,8 @@ fitted or estimated (`[model.about]` in `protocol/spec.toml`).
      The model has no servo that gives way over time (the trick dynamics'
      servos only give in proportion), so it cannot say which landing would
      save a stand that is going over.
-   - To close: play the taller stand and compare (`kilo log trick`); the
-     cause of the lean (item 12).
+   - To close: play the new stand and compare (`kilo log trick`): the nose
+     up, the lean, how long it holds; the cause of the lean (item 12).
 
 4. **Ground travel of the trot and the crawl.**
    - Gap: `[model.travel] trot_ground_frac` and `crawl_ground_frac` are 1
@@ -531,25 +537,51 @@ model yet, because the recordings are too few.
 32. **The balance on the hind feet and the tail.**
     - Gap: on the hind feet and the tail's tip the board corrects the roll
       by drawing the raised side's hind foot up (its knee folds, the
-      shoulder keeps the foot under the hip). On the rear-up's stand the
-      hind legs are nearly straight (each knee bent 20 degrees), the leg on
-      the low side cannot push further, and with Kilo's calibration the left
-      hind knee's servo ends its travel 5 degrees past the stand's -110: the
-      left foot comes up about 1 mm, worth under a degree of roll (the right
-      knee has 10 degrees to its limit, about 2 mm). On the trick dynamics
-      with the board's own code in the loop the stand's lean is therefore
-      only 0.6 to 1.1 degrees smaller with the balance on (the centre of
-      mass 3 to 5 mm to the right, or the right hind leg 1.5 times as soft),
-      and a right hind leg twice as soft still goes over and is stopped by
-      the roll guard at the same moment. On a stand whose hind knees can
-      fold (hind legs 20 / -70, tried only in the simulator) it takes
-      about half the lean back (3.4 to 2.1 degrees, 6.4 to 2.9), without
-      overshooting. Its gain, half of the mind's Kp
-      (`[balance] tripod_share_256`), is chosen on the simulator alone; the
-      roll the drawn-up foot gives (the model says one for one) is not
+      shoulder keeps the foot under the hip). The rear-up's stand keeps the
+      hind joints room to draw either foot up far enough to level
+      `[model.correction] tripod_lean_deg` over the hind feet's track, inside
+      the joints' limits and their servos' travel (`engine/rear.h`). The
+      stand of hips 45, knees -80 has 20 degrees of roll's room (a knee
+      moves 19.8 degrees for the 3.7); the stand played (knees -110, 5
+      degrees from the end of the left knee's travel) had under one. On the
+      trick dynamics with the board's own code in the loop the centre of
+      mass 6 mm to either side leans the new stand 4.3 degrees without the
+      balance and about 2 with it (the rest is inside the balance's dead
+      band, `[balance] deadband_deg`), never past level, and the leaned-on
+      hind shoulder carries 0.65 kg cm settled instead of 0.92. A right hind
+      leg twice as soft rolls past the roll watch in the rise, before the
+      stand's key, with or without the balance. The gain, half of the mind's
+      Kp (`[balance] tripod_share_256`), is chosen on the simulator alone;
+      the roll the drawn-up foot gives (the model says one for one) is not
       measured.
-    - Why it matters: the recorded lean to the right (2 to 3 degrees, then
-      over) is more than this stand lets the hind legs correct.
-    - To close: a stand that leaves the hind knees room to fold (item 3),
-      then a play on Kilo: TELEMETRY corr_roll, limited and the roll on the
-      stand against the model.
+    - Why it matters: by the dynamics, without the balance the new stand's
+      loaded shoulder carries more than it holds at the most lean seen.
+    - To close: a play of the new stand on Kilo: TELEMETRY corr_roll,
+      limited and the roll on the stand against the model.
+33. **The fall limit on the hind feet and the tail.**
+    - Gap: while a stream plays on the tripod the board judges the pitch
+      against `[fall] tripod_pitch_deg` (85) instead of 75, so that the
+      rear-up's stand may be 70 nose up by the model and the mind's pitch
+      watch 10 past it. 85, and the 5 degrees between the watch and it
+      (`engine/rear.h` kRearFallRoomDeg), are chosen. No play has passed 75
+      nose up, so neither the IMU's readings there (the pitch near
+      vertical) nor how the watch and the reflex share a fall backward
+      have been seen. The planner keeps him further than the watch from
+      going over backward about the tail's tip (16 degrees past the stand
+      by the model, his centre of mass 3 mm further back): an estimate on
+      the model's centre of mass.
+    - Why it matters: too low and the stand is called a fall; too high and
+      a fall backward is held as a pose a moment longer.
+    - To close: a play of the new stand on Kilo: the highest nose up, the
+      roll's readings there, and that no `FELL` comes on the stand.
+34. **What the tail tip carries.**
+    - Gap: on the hind feet and the tail's tip the model shares his weight
+      with the tip half as stiff as a foot (`engine/rest.h`): an estimate.
+      On the new stand that puts 76 g on the tip. What the tail's plastic and
+      its mount take is not measured either (`[model.tail] servo_kgcm`: at
+      servo 0 the push goes through the shaft).
+    - Why it matters: the tip's share sets the hind feet's, and so the
+      hind servos' load and the room the planner counts on.
+    - To close: the stand on a kitchen scale under the tail's tip (the
+      hind feet on a block of the same height), or the hind servos' load
+      on the stand once item 2 has a measurement.

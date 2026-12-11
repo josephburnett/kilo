@@ -131,6 +131,60 @@ real tail_servo_kgcm(const BodyModel& m, const Joints& j, const Rest& r, real ta
   return m_fabs((cx * ax + cz * az) * tail_g) / 10000;
 }
 
+// A hind leg's joints with its foot centre at (x, z) from its shoulder axle (body frame, mm), the knee bent
+// the way kn0 bends it (leg_points' geometry); false out of the leg's reach.
+bool hind_ik(const BodyModel& m, real x, real z, real kn0, real* sh, real* kn) {
+  real l1 = m.l1_mm, l2 = m.l2_mm, d2 = x * x + z * z;
+  real c = (d2 - l1 * l1 - l2 * l2) / (2 * l1 * l2);
+  if (c > 1 || c < -1) return false;
+  real t2 = m_atan2(m_sqrt(1 - c * c), c);
+  if (-kn0 - 90 < 0) t2 = -t2;
+  real t1 = m_atan2(x, -z) - m_atan2(l2 * m_sin(t2), l1 + l2 * m_cos(t2));
+  *sh = -degrees(t1);
+  *kn = -degrees(t2) - 90;
+  return true;
+}
+
+// The board's tripod balance (body/src/core/stream.cpp tripod_leg) draws the raised side's hind foot up along
+// the body's z, the foot at the same x, by track_mm x sin(the roll it takes back). How far it can, on hind leg
+// `leg` of pose j: the roll (degrees) it takes back before that leg's knee or shoulder reaches its limit or
+// the end of its servo's travel (Kilo's calibration, Servos::Reseated), at most 20; *kn_for: how far the knee
+// folds (degrees) for `lean`.
+real draw_up_room(const BodyModel& m, const Joints& j, int leg, real lean, real* kn_for) {
+  V3 h, k, f;
+  leg_at(m, Servos::Reseated, j, leg, &h, &k, &f);
+  real x = f.x - h.x, z = f.z - h.z, kn0 = j.a[knee(leg)];
+  auto fits = [&](real deg, real* kn) {
+    real sh = 0;
+    *kn = kn0;
+    if (!hind_ik(m, x, z + m.track_mm * m_sin(radians(deg)), kn0, &sh, kn)) return false;
+    return m_fabs(applied(m, Servos::Reseated, shoulder(leg), sh) - sh) < (real)0.01 &&
+           m_fabs(applied(m, Servos::Reseated, knee(leg), *kn) - *kn) < (real)0.01;
+  };
+  real kn = kn0;
+  *kn_for = fits(lean, &kn) ? m_fabs(kn - kn0) : (real)1e9;
+  real lo = 0, hi = 20;
+  if (fits(hi, &kn)) return hi;
+  for (int i = 0; i < 12; i++) {
+    real mid = (lo + hi) / 2;
+    (fits(mid, &kn) ? lo : hi) = mid;
+  }
+  return lo;
+}
+
+// How far past rest r he pitches nose up, about the tail's tip, before his centre of mass is over it (the
+// centre of mass kEdgeMm further back than the model's): going over backward. Degrees; <= 0: already over.
+real back_tip_deg(const BodyModel& m, const Joints& j, const Rest& r) {
+  V3 C = com(m, Servos::Reseated, j);
+  V3 T = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  real fx = r.R[0][0], fy = r.R[1][0], L = m_sqrt(fx * fx + fy * fy);  // the body's forward along the floor
+  real dx = C.x - T.x, dy = C.y - T.y, dz = C.z - T.z;
+  real ahead = ((r.R[0][0] * dx + r.R[0][1] * dy + r.R[0][2] * dz) * fx +
+                (r.R[1][0] * dx + r.R[1][1] * dy + r.R[1][2] * dz) * fy) / L - kEdgeMm;
+  real up = r.R[2][0] * dx + r.R[2][1] * dy + r.R[2][2] * dz;
+  return degrees(m_atan2(ahead, up));
+}
+
 // A rest pitched `nose_up` degrees (body), level side to side: where the searches on the hind feet and the
 // tail start (rest() sets him down from it; from lower he would fall forward onto the front legs).
 Rest pitched(real nose_up) {
@@ -148,6 +202,11 @@ Rest pitched(real nose_up) {
 
 namespace {
 Tripod rigid(const BodyModel& m, const Joints& j);
+}
+
+real tripod_room_deg(const BodyModel& m, const Joints& j) {
+  real kn = 0;
+  return m_min(draw_up_room(m, j, kRB, 0, &kn), draw_up_room(m, j, kLB, 0, &kn));
 }
 
 Tripod tripod(const BodyModel& m, const Joints& j) {
@@ -246,6 +305,16 @@ bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStan
   if (r.margin < kRearSideMm || m_fabs(r.roll) > 1 || pitch > g_.pitch_max || pitch < kRearMinTop) return false;
   LegLoad hl = leg_load(m, Servos::Reseated, j, r, false), fl = leg_load(m, Servos::Reseated, j, r, true);
   if (hl.sh_kgcm > m.hold_kgcm || hl.kn_kgcm > m.hold_kgcm || fl.clear_mm < kRearPawClearMm) return false;
+  // room for the board's balance to take back the lean he stands with, on either side
+  real kn_r = 0, kn_l = 0;
+  real room = m_min(draw_up_room(m, j, kRB, m.tripod_lean_deg, &kn_r), draw_up_room(m, j, kLB, m.tripod_lean_deg, &kn_l));
+  if (room < m.tripod_lean_deg) return false;
+  // the pitch watch stops him before he goes over backward
+  real back = back_tip_deg(m, j, r);
+  if (back <= kRearPitchOverDeg) return false;
+  out->room_deg = room;
+  out->room_kn_deg = m_max(kn_r, kn_l);
+  out->back_deg = back;
   out->pitch = pitch;
   out->margin = r.margin;
   out->sh_kgcm = hl.sh_kgcm;
@@ -710,8 +779,6 @@ void Rear::finish() {
     if (rise > 0 && s > 0) rate_plan_ = m_max(rate_plan_, planner::kPi / 2 * rise / s);
   }
   trick_.rate_max_a16 = (int16_t)round_i((kRearRateMaxDps + rate_plan_) * 16);
-  trick_.tail_trim = 0;
-  trick_.tail_trim_max = 0;
   trick_.frame_names = frame_names_;
   trick_.land_to = land_;
   const char* p = tricks::trick_problem(trick_);

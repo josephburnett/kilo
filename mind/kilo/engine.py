@@ -329,8 +329,10 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, s
     load_peak, over_up, over_down (seconds past hold_kgcm), hold, hold_over, edge (the least share margin along
     the move, mm), drop (the largest topple), stop_margin, stop_drop, pawed, top_frame, down_frame, names,
     predicted (TELEMETRY nose up at each frame's end), land (each frame's landing frame, None: the straight line
-    to STAND), loads (each frame's most), watch: {band, from, until, pitch_max, rate_max, roll_max, tail_trim,
-    tail_trim_max, stop_ticks}}. ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
+    to STAND), loads (each frame's most), watch: {band, from, until, pitch_max, rate_max, roll_max, stop_ticks}};
+    top also has room (the lean the board's balance can take back on the stand, deg), room_kn (how far a hind
+    knee moves for [model.correction] tripod_lean_deg), back (how far past the stand he pitches before he goes
+    over backward) and cap (engine/rear.h kRearPitchCap). ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
     tail_len, tail_droop, tripod_lean, ...). None and {"why"} when the engine makes none."""
     from kilo.tricks.model import Posture, Trick
 
@@ -351,8 +353,7 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, s
     info["pawed"] = top["pawed"] == 1
     w = next(f for f in lines if f[0] == "watch")
     info["watch"] = {"band": int(w[2]) / 16, "from": int(w[4]), "until": int(w[6]), "pitch_max": int(w[8]) / 16,
-                     "rate_max": int(w[10]) / 16, "roll_max": int(w[12]) / 16, "tail_trim": int(w[14]),
-                     "tail_trim_max": int(w[15]), "stop_ticks": int(w[17])}
+                     "rate_max": int(w[10]) / 16, "roll_max": int(w[12]) / 16, "stop_ticks": int(w[14])}
     poses = [f for f in lines if f[0] == "pose"]
     info["names"] = [f[2] for f in poses]
     info["predicted"] = [float(f[4]) for f in poses]

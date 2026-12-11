@@ -48,7 +48,7 @@ class Board:
         self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []
         self.balance = kp is not None
-        self.log: list[dict] = []  # per tick: the core's dump (corr, active, support) and what it was told
+        self.log: list[dict] = []  # per tick: the core's dump (corr, active, support, on the tripod, fall state)
         self.epoch = self.core.dump()["epoch"]
         if czp is not None:
             for j in sorted(cal.JOINT_DIR):
@@ -118,7 +118,9 @@ class Board:
         self.core.step(1)
         d = self.core.dump()
         self.log.append({"k": k, "corr": d["balance_corr"], "active": d["balance_active"],
-                         "support": d["stream_support"], "out": d["out"], "limited": d["limited"]})
+                         "support": d["stream_support"], "out": d["out"], "limited": d["limited"],
+                         "on_tripod": d["stream_state"] != 0 and d["stream_support"] == int(TRIPOD),
+                         "fall": d["fall_state"]})
         return np.array(d["out"], float) / 16.0
 
     def stop(self, k: int, stop_ticks: int, end) -> None:

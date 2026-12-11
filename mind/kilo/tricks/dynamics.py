@@ -84,6 +84,7 @@ import numpy as np
 
 from kilo.calibration import POSTURES
 from kilo.planner.model import BodyModel
+from kilo.protocol.kilo_protocol import FALL_DEG, FALL_TRIPOD_PITCH_DEG
 
 from . import model as M
 from . import sagittal as S
@@ -377,9 +378,11 @@ class Prediction:
     slide: dict                   # label -> total distance slid on the floor, mm
     torque: dict = field(default_factory=dict)  # leg joint -> (largest load on its servo, 0.1 s mean, kg cm; when)
     events: list = field(default_factory=list)  # (t, text)
-    fell: float | None = None     # t when |pitch| or |roll| passed 75 deg for 120 ms (the body's fall)
+    fell: float | None = None     # t when the body's fall reflex would trip: |pitch| or |roll| past [fall] deg
+    #                               for 120 ms (the pitch past tripod_pitch_deg on the tripod, simulate())
     stopped: tuple | None = None  # (t, why) when the mind's checks stopped the play
     up: list = field(default_factory=list)  # the world's up in the body frame, per sample (kilo.tricks.righting)
+    servo: dict = field(default_factory=dict)  # leg joint -> its servo's load per sample (0.1 s mean, kg cm)
 
     def first(self, label: str, after: float = 0.0) -> float | None:
         for t, c in zip(self.t, self.contacts):
@@ -416,7 +419,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
              t_end: float | None = None, dt: float = 1e-3, sample_s: float = 0.02,
              guards: Sequence[M.Guard] = (), roll_max: float | None = None,
              R0: np.ndarray | None = None, kin: "Kin | None" = None, gates: Sequence[tuple] = (),
-             gate_mirror: bool = False, board=None) -> Prediction:
+             gate_mirror: bool = False, board=None, tripod: Sequence[int] = ()) -> Prediction:
     """Play ``frames`` (a Trick, Keyframes, or (joints, dur, hold) tuples)
     from ``start`` (held ``settle_s`` first). With ``guards`` / ``roll_max``
     the mind's checks run on the model's own TELEMETRY (a guard: the mean
@@ -435,7 +438,10 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     keys): at each tick from the play's first it is given the IMU's reading (TELEMETRY pitch nose down +,
     roll right side up +, and their rates from the tick before) and its joint outputs are the tick's
     commands, instead of the keyframes'; a stop by the mind's checks is handed to it (``board.stop``). Not
-    with ``gates``."""
+    with ``gates``. ``tripod``: the frames whose keys carry the tripod's support (the hind feet and the tail's
+    tip; the predictor's tripod frames, as the player sends them): the body's fall reflex judges the pitch
+    against [fall] tripod_pitch_deg while a segment between two such keys plays (the frame's hold, or its move
+    when the frame before is one too), else against [fall] deg; with ``board``, the board's own stream says."""
     kin = kin if kin is not None else Kin(p)
     cmd, idx = commands(frames, start, stop_tick, stop_ticks, end)
     n_ticks = len(cmd)
@@ -499,6 +505,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     steps = int(round(((n_ticks * TICK_S if t_end is None else t_end) - t0) / dt))
     out_t, out_nu, out_ro, out_fr, out_c = [], [], [], [], []
     out_up = []
+    out_sv: list = []
     loads: dict = {lb: [] for lb in kin.labels}
     clears: dict = {lb: [] for lb in kin.labels}
     next_sample = t0
@@ -519,6 +526,8 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     assert not gate_q or t_end is not None, "a play with gates needs t_end"
     assert board is None or not gate_q, "the board in the loop plays without gates"
     board_tk, board_prev = -1, None
+    tri_frames = frozenset(tripod)
+    hold_from = [e - h for e, (_, _, h, _) in zip(frame_end, fr_all)]  # each frame's hold's first tick
     for step in range(steps):
         t = t0 + step * dt
         if board is not None and t >= -1e-9 and int(math.floor(t / TICK_S + 1e-9)) != board_tk:
@@ -682,6 +691,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                 out_fr.append(fi)
                 out_c.append(cs)
                 out_up.append(R[2].copy())
+                out_sv.append(np.abs(load_avg))
                 for i, lb in enumerate(kin.labels):
                     loads[lb].append(F[i, 2] / G)
                     clears[lb].append(z[i])
@@ -690,7 +700,11 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                     events.append((round(t, 2), ("+" + ",".join(sorted(new)) if new else "")
                                    + (" -" + ",".join(sorted(gone)) if gone else "")))
                 contact_prev = cs
-                if abs(pitch) > 75 or abs(roll) > 75:
+                if board is not None:
+                    on_tri = bool(board.log) and board.log[-1]["on_tripod"]
+                else:
+                    on_tri = fi in tri_frames and (tk_now >= hold_from[fi] or fi - 1 in tri_frames)
+                if abs(pitch) > (FALL_TRIPOD_PITCH_DEG if on_tri else FALL_DEG) or abs(roll) > FALL_DEG:
                     over_since = t if over_since is None else over_since
                     if fall_t is None and t - over_since >= 0.12:
                         fall_t = t
@@ -740,7 +754,9 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                       clear={k: np.array(v_) for k, v_ in clears.items()},
                       slide={kin.labels[i]: float(s) for i, s in enumerate(slid) if s > 0.05},
                       torque={k: (float(v_), float(t_)) for k, v_, t_ in zip(JOINTS, torque, torque_t) if v_ > 0},
-                      events=events, fell=fall_t, stopped=stopped_by, up=out_up)
+                      events=events, fell=fall_t, stopped=stopped_by, up=out_up,
+                      servo={k: np.array([s_[i] for s_ in out_sv]) for i, k in enumerate(JOINTS)
+                             if k.endswith(("shoulder", "knee"))})
 
 
 # ---- the recorded plays: what the model is held to --------------------------------------------------
