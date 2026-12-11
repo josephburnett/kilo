@@ -36,7 +36,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 2                # 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 3                # 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -1112,6 +1112,20 @@ deadband_deg = 2
 max_corr_deg = 15
 limit_deg = 30
 tripod_share_256 = 128
+
+# The body's fall reflex (body/src/core/reflex.h): the tilt past which, on 6 IMU samples in a row,
+# he has fallen (TELEMETRY pitch and roll, deg).
+#   deg               the roll, and the pitch on every stance but the tripod.
+#   tripod_pitch_deg  the pitch while a POSE stream plays on the tripod of the hind feet and the tail's
+#                     tip (a segment between two keys whose support is exactly RB LB TAIL: the rear-up
+#                     from its stand's key to the way down). He stands nose up there by design: the
+#                     rear-up's stand is at most this less the mind's pitch watch past the stand and the
+#                     room the watch needs to stop him before the reflex does (engine/rear.h
+#                     kRearPitchCap). Under 90: past upright he goes over backward, and on his back the
+#                     roll trips the reflex. Chosen, not measured: no play has passed 75 nose up.
+[fall]
+deg = 75
+tripod_pitch_deg = 85
 
 # Head (SET_HEAD): the mind's defaults and limits.
 #   speed_dps  default look() / `kilo head` slew, deg/s (0 = only the body's 500 deg/s safety slew)

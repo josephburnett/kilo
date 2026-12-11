@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 2u
+#define KILO_PROTO_MINOR 3u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -1422,6 +1422,9 @@ enum kilo_param_id {
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180
 #define KILO_HEAD_NOT_HELD ((int16_t)(-32767 - 1))
+/* The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail. */
+#define KILO_FALL_DEG 75
+#define KILO_FALL_TRIPOD_PITCH_DEG 85
 /* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */
 #define KILO_ALIVE_STAND_LOAD_KGCM 0.44
 /* Each move's design number by its name (spec [designs]): {name, design} per move. */

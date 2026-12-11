@@ -8,8 +8,13 @@
 //
 //   UPRIGHT -> FALLEN   |roll| or |pitch| > FALL_DEG (75 deg) on FALL_SAMPLES
 //                       (6) consecutive fresh IMU samples (120 ms at 50 Hz);
-//                       one sample never trips it (a single handled
-//                       sample has read -70 deg). Epoch bump (a stream ends),
+//                       the pitch against FALL_TRIPOD_PITCH_DEG (85) while a
+//                       POSE stream plays on the tripod of the hind feet and
+//                       the tail's tip (stream_tripod: the rear-up's stand,
+//                       nose up by design; spec [fall]). One sample never trips it
+//                       (a single handled sample has read -70 deg). Over
+//                       backward from the tripod he passes upright and the
+//                       roll trips it on his back. Epoch bump (a stream ends),
 //                       REFLEX holds the pose, EVENT FELL (+-1 roll / +-2
 //                       pitch, the angle's sign), a chirp. Then waits until
 //                       still: every body rate < 20 deg/s on
@@ -28,9 +33,11 @@
 #ifndef KILO_CORE_REFLEX_H
 #define KILO_CORE_REFLEX_H
 #include <stdint.h>
+#include "../proto/kilo_protocol.h"
 #include "attitude.h"
 
-#define FALL_DEG 75           // tilt threshold, deg
+#define FALL_DEG KILO_FALL_DEG                            // tilt threshold, deg
+#define FALL_TRIPOD_PITCH_DEG KILO_FALL_TRIPOD_PITCH_DEG  // ...the pitch's on the tripod
 #define FALL_SAMPLES 6        // consecutive samples over it (120 ms)
 #define FALL_STILL_DPS 20     // "still": every body rate below this
 #define FALL_STILL_TICKS 10
@@ -47,12 +54,13 @@ struct Fall {
 };
 
 // One fresh sample through the detector. Returns 0, or the FELL arg once
-// FALL_SAMPLES consecutive samples were over FALL_DEG: a pitch fall (+-2)
-// when the body's long axis is within 15 deg of vertical (|pitch| folded
+// FALL_SAMPLES consecutive samples were over FALL_DEG (the pitch: over
+// FALL_TRIPOD_PITCH_DEG when `tripod`): a pitch fall (+-2) when the body's
+// long axis is nearer vertical than the pitch's threshold (|pitch| folded
 // about 90 deg, since the legacy reflection reports pitch past 90 deg
 // upside down), else a roll fall (+-1, the sign of roll: on a side or on
 // the back). A sample under the threshold restarts the count.
-int8_t fall_detect(uint8_t& over, const Attitude& a);
+int8_t fall_detect(uint8_t& over, const Attitude& a, bool tripod = false);
 // Every body rate under FALL_STILL_DPS.
 bool fall_still(const Attitude& a);
 
