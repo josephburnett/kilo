@@ -116,7 +116,9 @@ static void fall_step(Body& b, bool fresh) {
       return;
     }
     if (!fresh) return;
-    int8_t arg = fall_detect(f.over, b.att);
+    // on the tripod (a stream on the hind feet and the tail: nose up by design) the pitch against its own
+    // threshold
+    int8_t arg = fall_detect(f.over, b.att, stream_on(b.stream) && stream_tripod(b.stream));
     if (!arg) return;
     // Fallen: every goal sent before now is stale (a stream ends), the
     // REFLEX holds the pose until the body is still.

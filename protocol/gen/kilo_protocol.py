@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 2
+PROTO_MINOR = 3
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -2729,10 +2729,13 @@ BALANCE_TRIPOD_SHARE_256 = 128  # the body's Kp on the hind feet and the tail: x
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180
 HEAD_NOT_HELD = -32768
+# The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail.
+FALL_DEG = 75
+FALL_TRIPOD_PITCH_DEG = 85
 # The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
 ALIVE_STAND_LOAD_KGCM = 0.44
 # Each move's design number by its name (spec [designs]).
-MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 3, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
+MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 4, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
 # Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
 # less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
 # needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on, their design)

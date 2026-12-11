@@ -28,15 +28,26 @@
 // crouch, STAND.
 //
 // The stand: every hind shoulder and knee angle (5 degree steps; the tail centred, the paws folded) whose
-// rest is on the hind feet and the tail tip alone, the centre of mass kRearSideMm inside (along the body and
-// across it), nose up at most RearGoal.pitch_max, every hind servo under hold_kgcm: of those the one whose
-// larger hind load (shoulder or knee) is the least, and of equal loads the one with the front paws highest:
-// the stand the bones carry most of, the servos least likely to give way. The hind loads are each leg's as he
-// stands leaned toward it (engine/rest.h leg_load: on the hind feet and the tail tip alone he stood up to
-// [model.correction] tripod_lean_deg off level, the leg he leaned to carrying the more); the more upright
+// rest is on the hind feet and the tail tip alone and that passes all of these:
+//   - the centre of mass kRearSideMm inside the hind feet and the tail tip (along the body and across it), so
+//     the tail tip carries his weight's share;
+//   - nose up at most RearGoal.pitch_max (kRearPitchCap at most);
+//   - every hind servo under hold_kgcm, each leg's as he stands leaned toward it (engine/rest.h leg_load: on
+//     the hind feet and the tail tip alone he stood up to [model.correction] tripod_lean_deg off level, the
+//     leg he leaned to carrying the more);
+//   - room for the board's balance (body/src/core/stream.cpp tripod_leg) to take that lean back on either
+//     side: each hind foot can be drawn up along the body by track_mm x sin(tripod_lean_deg) with its knee
+//     and shoulder inside their limits and their servos' travel (Kilo's calibration). A hind knee folded
+//     back near the end of its travel has none (the stand of shoulder 45, knee -110 leaves the left one
+//     under a degree);
+//   - the pitch watch (kRearPitchOverDeg past the stand) stops him before he goes over backward: he pitches
+//     further than that about the tail tip before his centre of mass, kEdgeMm further back, is over it;
+//   - the front paws kRearPawClearMm off the floor.
+// Of those the one whose larger hind load (shoulder or knee) is the least, and of equal loads the one with the
+// front paws highest: the stand the bones carry most of, the servos least likely to give way. The more upright
 // the stand, the nearer the hips come over the feet and the less they carry, so the least-loaded stand is
-// the tallest the cap allows. When none holds the rear-up is refused ("no stand on the hind feet and the tail
-// that the servos hold"). The gather: every hind pose whose rest with the paws folded is on the
+// near the cap. When none passes the rear-up is refused ("no stand on the hind feet and the tail that the
+// servos hold"). The gather: every hind pose whose rest with the paws folded is on the
 // hind feet and the tail tip kRearSideMm inside, with the front legs (by the legs' own geometry, BodyModel::ik)
 // reaching straight down to the floor under the front shoulders; tried by the least load once the paws fold,
 // the first whose way from the settle and on to the stand passes the checks below.
@@ -73,11 +84,15 @@
 namespace kilo {
 namespace engine {
 
-// Never higher (TELEMETRY nose up, the model's; the body's fall detector: 75), the stand's at most. On Kilo the
-// stand stood 4 deg under the model's (the legs' give) and the rise passed it by under 1 deg (the stand's
-// three recorded plays), so the stand at the cap stays under it, and the pitch watch (kRearPitchOverDeg past
-// the stand's) under the fall detector.
-constexpr real kRearPitchCap = 60;
+// The steepest stand (TELEMETRY nose up, the model's): the body's fall reflex on the tripod ([fall]
+// tripod_pitch_deg) less the pitch watch past the stand (kRearPitchOverDeg) and kRearFallRoomDeg, so that the
+// watch stops him before the reflex would. On Kilo the stand stood 4 deg under the model's (the legs' give)
+// and the rise passed it by under 1 deg (the stand's three recorded plays). kRearFallRoomDeg: the watch
+// stops on its second reading past its limit (TELEMETRY's 25 a second), the reflex on its sixth sample past
+// its own (50 a second); 5 deg more is 55 ms at the rate watch's limit (kRearRateMaxDps), a margin chosen,
+// not measured.
+constexpr real kRearPitchOverDeg = 10, kRearFallRoomDeg = 5;
+constexpr real kRearPitchCap = (real)KILO_FALL_TRIPOD_PITCH_DEG - kRearPitchOverDeg - kRearFallRoomDeg;
 constexpr real kRearMinTop = 35;         // a stand lower than this is refused
 constexpr real kRearTail = 0;            // the tail straight back, centred under him, in every frame
 constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
@@ -87,21 +102,23 @@ constexpr real kRearShankMm = 5;
 // The centre of mass inside the hind feet and the tail tip on the stand and the gather: 12 (at 8 the stand of
 // shoulder 15, knee -60 had 9 mm; with the centre of mass 10 mm lower, the dynamics' com_dz-10 band, it sat
 // 54.6 nose up on the hind feet alone, the tail tip under 5 g: at the forward edge; at 57 nose up 10 mm
-// lower is 8 mm further forward)
+// lower is 8 mm further forward, at 70 9.4)
 constexpr real kRearSideMm = 12;
 constexpr real kRearPawClearMm = 15, kRearHeadClearMm = 3;
 constexpr real kRearStopRiseDeg = 4;
 constexpr real kRearSlowDps = 60;        // the largest joint's speed on all four feet, at tempo 1
 constexpr real kRearQuickDps = 450;      // ...while the hind legs carry more than they hold (gather, rear)
 // ...and "lower", off the stand onto the front feet: slower, so that he does not pitch onto them (on the
-// dynamics at 450, with a grippy floor, mu 1.0, the hind feet caught and he came down nose first to +4.6)
-constexpr real kRearLowerDps = 225;
+// dynamics at 450, with a grippy floor, mu 1.0, the hind feet caught and he came down nose first to +4.6;
+// from the stand near 70 nose up at 200, with the centre of mass 10 mm higher, the dynamics' com_dz+10
+// band, the hind feet left the floor and he came down nose first to -4)
+constexpr real kRearLowerDps = 180;
 // Every eased move is at least long enough that its fastest moment (pi/2 x the mean speed, the cosine ease)
 // stays inside the body's safety slew (BodyModel::slew_deg_per_tick): a quick move that asks a knee
 // for 13 deg a tick at the middle is cut to 10 by the body, so the move runs later than its plan.
 // The path band: 12 (a recorded play ran 8 deg ahead of its path; sinking back, the failure the band
 // is for, goes 20 below).
-constexpr real kRearTrackBandDeg = 12, kRearRateMaxDps = 90, kRearPitchOverDeg = 10, kRearRollMaxDeg = 9;
+constexpr real kRearTrackBandDeg = 12, kRearRateMaxDps = 90, kRearRollMaxDeg = 9;
 constexpr real kRearReach[2] = {-50, 10};  // the stretch: a front leg forward and up, opened
 constexpr int kRearStopTicks = 90;
 constexpr int kRearTopHoldTicks = 50;
@@ -131,6 +148,11 @@ struct Tripod {
 // way that lowers the hips. given_pitch is the tripod's pitch then.
 constexpr real kRearSagDegPerKgcm = (real)KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM;
 Tripod tripod(const BodyModel& m, const Joints& j);
+// The lean (degrees, at most 20) the board's balance on the tripod can take back on pose j: how far it can
+// draw the raised side's hind foot up (track_mm x sin of it) before that leg's knee or shoulder reaches its
+// limit or the end of its servo's travel, the hind leg with the less room. The stand keeps at least
+// [model.correction] tripod_lean_deg (Rear::stand_ok).
+real tripod_room_deg(const BodyModel& m, const Joints& j);
 
 // Where the rest finder has him on the stand, on his hind feet and the tail tip, and what carries him there;
 // and the gather's and the settle's.
@@ -144,6 +166,9 @@ struct RearStand {
   real reach_mm = 0;            // ...stretched up (0: no stretch)
   real nose_mm = 0;             // the muzzle's height above the floor
   real hip_mm = 0;              // the hind shoulder axles above the floor
+  real room_deg = 0;            // the lean the board's balance can take back (the hind leg with the less room)
+  real room_kn_deg = 0;         // ...how far a hind knee moves to take back tripod_lean_deg (the more of the two)
+  real back_deg = 0;            // how far past the stand he pitches nose up before he goes over backward
   real sh = 0, kn = 0;          // the hind legs' angles there
   real gather_sh = 0, gather_kn = 0;  // the gather pose's hind legs
   real gather_pitch = 0;        // TELEMETRY nose up at the gather

@@ -355,6 +355,8 @@ int rear(int argc, char** argv) {
          (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g, (double)st.paw_mm, (double)st.reach_mm,
          (double)st.nose_mm, (double)st.hip_mm, (double)st.sh, (double)st.kn, (double)st.gather_sh, (double)st.gather_kn,
          (double)st.gather_pitch, (double)st.gather_margin, (double)st.gather_kgcm, (double)st.settle_pitch);
+  printf(" room %.2f room_kn %.1f back %.2f cap %.1f", (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg,
+         (double)kRearPitchCap);
   printf(" load_peak %.3f joint %d load_at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
          r.load_joint(), r.load_where(), (double)r.over_up_s(), (double)r.over_down_s(), (double)m.hold_kgcm,
          (double)m.hold_over_s);
@@ -364,9 +366,9 @@ int rear(int argc, char** argv) {
   printf(" crouch_pitch %.2f crouch_shank %.1f crouch_sh %.3f crouch_kn %.3f rate_plan %.1f\n", (double)r.crouch_pitch(),
          (double)r.crouch_shank_mm(), (double)r.crouch_sh_kgcm(), (double)r.crouch_kn_kgcm(), (double)r.rate_plan());
   printf("work rest_steps %u\n", (unsigned)steps);
-  printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d tail_trim %d %d stop_ticks %u\n",
-         (int)t.track_band_a16, (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16,
-         (int)t.roll_max_a16, (int)t.tail_trim, (int)t.tail_trim_max, (unsigned)t.stop_ticks);
+  printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d stop_ticks %u\n", (int)t.track_band_a16,
+         (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16, (int)t.roll_max_a16,
+         (unsigned)t.stop_ticks);
   print_frames(t);
   for (int i = 0; i < t.n_frames; i++)
     printf("pose %d %s predicted %.2f land %d load %.3f\n", i, r.frame_name(i), (double)r.predicted(i),
@@ -383,7 +385,7 @@ int tripod_of(int argc, char** argv) {
     if (!strcmp(argv[i], "--set")) model_set(&m, argv[i + 1]);
   printf("tripod ");
   print_tripod(tripod(m, j));
-  printf("\n");
+  printf(" room %.2f\n", (double)tripod_room_deg(m, j));
   return 0;
 }
 

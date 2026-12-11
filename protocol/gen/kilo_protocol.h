@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 2u
+#define KILO_PROTO_MINOR 3u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -1422,11 +1422,14 @@ enum kilo_param_id {
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180
 #define KILO_HEAD_NOT_HELD ((int16_t)(-32767 - 1))
+/* The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail. */
+#define KILO_FALL_DEG 75
+#define KILO_FALL_TRIPOD_PITCH_DEG 85
 /* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */
 #define KILO_ALIVE_STAND_LOAD_KGCM 0.44
 /* Each move's design number by its name (spec [designs]): {name, design} per move. */
 #define KILO_MOVE_DESIGN_COUNT 27
-#define KILO_MOVE_DESIGNS_INIT { {"angry", 1u}, {"boxing", 1u}, {"cheers", 1u}, {"check_around", 1u}, {"come_here", 1u}, {"dig", 1u}, {"high_five", 1u}, {"good_boy", 1u}, {"handstand", 1u}, {"hug", 1u}, {"hi", 1u}, {"handshake", 1u}, {"hands_up", 1u}, {"kick", 1u}, {"nod", 1u}, {"play_dead", 1u}, {"push_up", 1u}, {"scratch", 1u}, {"sniff", 1u}, {"table", 1u}, {"wave_head", 1u}, {"butt_up", 1u}, {"rear_up", 3u}, {"wash_face", 1u}, {"pee", 1u}, {"stretch", 1u}, {"pop", 1u} }
+#define KILO_MOVE_DESIGNS_INIT { {"angry", 1u}, {"boxing", 1u}, {"cheers", 1u}, {"check_around", 1u}, {"come_here", 1u}, {"dig", 1u}, {"high_five", 1u}, {"good_boy", 1u}, {"handstand", 1u}, {"hug", 1u}, {"hi", 1u}, {"handshake", 1u}, {"hands_up", 1u}, {"kick", 1u}, {"nod", 1u}, {"play_dead", 1u}, {"push_up", 1u}, {"scratch", 1u}, {"sniff", 1u}, {"table", 1u}, {"wave_head", 1u}, {"butt_up", 1u}, {"rear_up", 4u}, {"wash_face", 1u}, {"pee", 1u}, {"stretch", 1u}, {"pop", 1u} }
 /* Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
    less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
    needs MOVE_UNRUN_MV; MOVES_INIT: {name, the mV at rest it needs, the plays that rests on, their

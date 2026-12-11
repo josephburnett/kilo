@@ -55,7 +55,9 @@ The body never depends on the mind for safety:
   motion, after 1.5 s it lies down (REST), and 10 s later it goes limp.
 - **Fall.** Pitch or roll past 75° on 6 consecutive samples trips the fall
   reflex: it holds the pose, reports `FELL`, and once still lies down and
-  goes limp. The body has no get-up of its own. Getting up is a move the
+  goes limp. On the hind feet and the tail's tip (a stream whose keys say
+  so: the rear-up's stand, nose up by design) the pitch's limit is 85°;
+  going over backward from there he passes upright and the roll trips it. The body has no get-up of its own. Getting up is a move the
   mind plans and streams with the `FALL_OK` flag.
 - **Battery.** The body warns below 6.5 V, lies down and refuses motion
   below 6.2 V, and goes limp below 6.0 V.
@@ -63,8 +65,8 @@ The body never depends on the mind for safety:
   never stands without the mind.
 
 The watchdog times and the battery thresholds are live parameters with
-their defaults and ranges in the spec (`[[params]]`); the fall angle is fixed
-in the body's code. The laptop reads and sets the parameters through the
+their defaults and ranges in the spec (`[[params]]`); the fall angles are
+fixed in the spec (`[fall]`). The laptop reads and sets the parameters through the
 mind (`kilo param`); the body refuses a value outside the spec's range, and
 the mind logs every change with the value before and after.
 

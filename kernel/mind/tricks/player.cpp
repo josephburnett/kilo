@@ -129,14 +129,11 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
           predictor_.ask(m, trick, mirror, have_from ? &from : nullptr, corners) == engine::PlanState::Planning;
     }
   }
-  have_roll0_ = false;
   landing_ = false;
   stopping_ = false;
   adapt_hold_ = false;
   adapt_at_ = held_us_ = 0;
   adapt_n_ = 0;
-  roll0_ = 0;
-  tail_trim_ = 0;
   track_n_ = 0;
   gate_ = 0;
   shift_ = 0;
@@ -558,8 +555,7 @@ void TrickPlayer::adapt(uint64_t at, int64_t cur) {
 }
 
 // A trick the model predicts the path of (Trick.track_a16): every kTrackLogEvery TELEMETRY a line with the
-// nose up and roll measured against the model's, and the tail's trim, so that one recording shows where a
-// move left the path.
+// nose up and roll measured against the model's, so that one recording shows where a move left the path.
 void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
   const Trick& t = *trick_;
   if (t.track_a16 == nullptr || (track_n_++ % kTrackLogEvery) != 0) return;
@@ -568,17 +564,17 @@ void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
   if (!watch_.last_predicted(&pred, &fr)) return;
   char a[12], b[12], c[12], d[12];
   const char* name = t.frame_names != nullptr ? t.frame_names[fr] : "";
-  char e[12];
   if (t.track_roll_a16 != nullptr) {  // (engine/skill.h) the roll's prediction too: the frame's, at its end
+    char e[12];
     int16_t r = t.track_roll_a16[fr];
     logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s (model %s)", t.name,
          (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch), fmt_a16(b, pred),
          fmt_a16(c, tm.roll), fmt_a16(e, mirror_ ? -r : r));
     return;
   }
-  logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s, nose rising %s deg/s, tail trim %s",
-       t.name, (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch),
-       fmt_a16(b, pred), fmt_a16(c, tm.roll), fmt_a16(d, -tm.rate_pitch), fmt_a16(e, tail_trim_));
+  logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s, nose rising %s deg/s", t.name,
+       (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch), fmt_a16(b, pred),
+       fmt_a16(c, tm.roll), fmt_a16(d, -tm.rate_pitch));
 }
 
 bool TrickPlayer::send_key(const TrickKey& k) {
@@ -606,17 +602,6 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   for (uint8_t j = 0; j < 3; j++) {
     bool driven = (t.joint_mask >> kCanonical[j]) & 1u;
     m.head[j] = driven ? trick_angle(t, k.frame, j, mirror_) : (int16_t)KILO_HEAD_NOT_HELD;
-  }
-  // the tail trimmed with the roll (Trick.tail_trim): its tip toward the side that sinks
-  tail_trim_ = 0;
-  if ((f.flags & kFrameTailTrim) && t.tail_trim != 0 && have_roll0_ && m.head[2] != (int16_t)KILO_HEAD_NOT_HELD) {
-    const BodyState& st = link_.state();
-    int32_t d = st.has_telemetry ? (int32_t)st.telemetry.roll - roll0_ : 0;  // a16, right side up +
-    int32_t trim = d * t.tail_trim;
-    int32_t cap = (int32_t)t.tail_trim_max * 16;
-    trim = trim > cap ? cap : trim < -cap ? -cap : trim;
-    tail_trim_ = (int16_t)trim;
-    m.head[2] = (int16_t)(m.head[2] + trim);
   }
   // the attitude the model predicts at this key (the board's reference and the zero of its error): a move's
   // own path where it has one (the rear-up's nose up with the legs' give; a skill's pitch and roll,
@@ -689,10 +674,6 @@ void TrickPlayer::poll() {
   if (!watch_.fired() && !stopping_ && st.telemetry_count != seen_telemetry_) {
     seen_telemetry_ = st.telemetry_count;
     uint64_t at = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
-    if (!have_roll0_) {
-      roll0_ = st.telemetry.roll;
-      have_roll0_ = true;
-    }
     // the watch's clock: the play's, less the holds (held still while one lasts)
     // (holding: it runs on to the last key sent, where the body stops, and waits there)
     uint64_t wat = at > held_us_ ? at - held_us_ : 0;

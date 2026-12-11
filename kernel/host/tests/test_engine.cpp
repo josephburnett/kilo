@@ -703,11 +703,12 @@ void test_the_servo_loads() {
 // the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
   // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
-  // tripod_lean_deg): the tallest under kRearPitchCap. Under 57 deg no stand holds: refused, why said
+  // tripod_lean_deg) with room for the board's balance to take that lean back: near kRearPitchCap. Under 58 deg
+  // no stand passes: refused, why said
   {
     static Rear low;
     RearGoal g;
-    g.pitch_max = 57;
+    g.pitch_max = 58;
     CHECK(!low.build(planner::BodyModel(), g) && low.why() != nullptr &&
           std::strcmp(low.why(), "no stand on the hind feet and the tail that the servos hold") == 0);
   }
@@ -718,10 +719,31 @@ void test_the_rear_up() {
   CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.track_a16 != nullptr &&
         t.land_to != nullptr && t.frame_names != nullptr);
   const RearStand& st = whole.stand();
-  // the stand: about 60 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
-  // under what it holds there (the hip more than the knee), the tail servo next to nothing
-  CHECKF(st.pitch > 58 && st.pitch <= kRearPitchCap && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
+  // the stand: near 70 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
+  // under what it holds there (the hip more than the knee), the tail servo next to nothing; room for the
+  // board's balance to take back the lean he stands with; the pitch watch stops him before he goes over
+  // backward, and the watch before the board's fall reflex on the tripod
+  CHECKF(st.pitch > 66 && st.pitch <= kRearPitchCap && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
+  CHECK(kRearPitchCap + kRearPitchOverDeg + kRearFallRoomDeg == (real)KILO_FALL_TRIPOD_PITCH_DEG);
+  CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kRearPitchOverDeg, "%.1f %.1f %.1f",
+         (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg);
+  CHECK(t.pitch_max_a16 <= (int16_t)((KILO_FALL_TRIPOD_PITCH_DEG - (int)kRearFallRoomDeg) * 16));
+  // a stand without that room is passed over, though its servos carry less: the hind knees folded back near
+  // the end of their travel (45 / -110: under a degree for the left), or 60 / -105 (under 2)
+  {
+    Joints j = whole.pose(whole.top_frame());
+    const real old[2][2] = {{45, -110}, {60, -105}};
+    for (const auto& hk : old) {
+      for (int leg = planner::RB; leg <= planner::LB; leg++) {
+        j.a[shoulder(leg)] = hk[0];
+        j.a[knee(leg)] = hk[1];
+      }
+      CHECKF(tripod_room_deg(m, j) < m.tripod_lean_deg, "%.0f/%.0f: %.2f", (double)hk[0], (double)hk[1],
+             (double)tripod_room_deg(m, j));
+    }
+    CHECK(tripod_room_deg(m, whole.pose(whole.top_frame())) >= m.tripod_lean_deg);
+  }
   CHECKF(st.paw_mm > 200 && st.reach_mm > st.paw_mm, "%.0f %.0f", (double)st.paw_mm, (double)st.reach_mm);
   CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,
          "%.2f %.2f %.4f %.0f g", (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g);
@@ -765,7 +787,7 @@ void test_the_rear_up() {
   CHECKF(whole.rate_plan() > 20 && t.rate_max_a16 == (int16_t)std::lround(((double)kRearRateMaxDps + whole.rate_plan()) * 16),
          "%.1f %d", (double)whole.rate_plan(), (int)t.rate_max_a16);
   CHECK(t.roll_max_a16 == (int16_t)std::lround((double)kRearRollMaxDeg * 16));
-  CHECK(t.watch_from == 1 && t.watch_until == t.n_frames - 1 && t.tail_trim == 0);
+  CHECK(t.watch_from == 1 && t.watch_until == t.n_frames - 1);
   // the one predictor (with the centre of mass's corners) agrees: he does not tip; the same time past hold
   {
     static Predictor p;
@@ -809,13 +831,14 @@ void test_the_rear_up() {
   std::printf("engine: rear-up stand: %.1f deg nose up, the paws %.0f mm up (%.0f stretched), the muzzle %.0f, the hips "
               "%.0f; hind shoulders %.2f, knees %.2f, tail %.4f kg cm (%.0f g on the tip); legs %.0f/%.0f; the gather "
               "%.0f/%.0f at %.1f deg, %.1f mm inside, %.2f kg cm; edge %.1f mm in %s; drop %.1f mm in %s; stop drop %.1f; "
-              "over %.0f ms up, %.0f down; peak %.2f in %s\n",
+              "over %.0f ms up, %.0f down; peak %.2f in %s; room %.1f deg (knee %.1f), over backward %.1f past\n",
               (double)st.pitch, (double)st.paw_mm, (double)st.reach_mm, (double)st.nose_mm, (double)st.hip_mm,
               (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g, (double)st.sh,
               (double)st.kn, (double)st.gather_sh, (double)st.gather_kn, (double)st.gather_pitch,
               (double)st.gather_margin, (double)st.gather_kgcm, (double)whole.edge(), whole.edge_where(),
               (double)whole.drop(), whole.drop_where(), (double)whole.stop_drop(), (double)whole.over_up_s() * 1000,
-              (double)whole.over_down_s() * 1000, (double)whole.load_peak(), whole.load_where());
+              (double)whole.over_down_s() * 1000, (double)whole.load_peak(), whole.load_where(), (double)st.room_deg,
+              (double)st.room_kn_deg, (double)st.back_deg);
   uint32_t at = 0;  // each frame: its end (the move and the hold, at 1x), the nose up and the most load
   for (int f = 0; f < t.n_frames; f++) {
     at += t.frames[f].dur + t.frames[f].hold;

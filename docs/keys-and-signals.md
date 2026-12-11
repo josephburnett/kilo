@@ -60,10 +60,11 @@ A1 does nothing. On, the mind makes the rear-up from the body model: he
 crouches, puts the tail tip on the floor behind him, rears up onto his hind
 feet with the tail as a prop, bats with each front paw, and comes down the
 same way to standing; any key that moves him brings him down. He stands
-on the hind feet as tall as the model lets him, where the hind servos carry
+on the hind feet up to about 70 degrees nose up, where the hind servos carry
 the least: he stands leaned to one side there, and the hind leg on that side
-carries the more. If no stand keeps the hind servos under what they hold,
-A1 gives the refused signal and the log says why.
+carries the more. The stand leaves the hind legs room for the board to take
+that lean back. If no stand keeps the hind servos under what they hold with
+that room, A1 gives the refused signal and the log says why.
 
 **B1, get up.** Lying on a side or his back, he rights himself. The mind
 also does this by itself once he has lain still for 2 s. Refused when he is

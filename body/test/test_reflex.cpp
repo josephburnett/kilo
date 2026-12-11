@@ -95,11 +95,12 @@ static uint8_t head_goal(uint8_t epoch, uint8_t mode, int16_t pan, int16_t tilt,
 
 // ---- A minimal stream: STAND's legs as joint angles, reached in `dt` ticks
 // (flags: FALL_OK for the mind's get-up), the pan driven or left to IDLE.
-static uint8_t pose(uint8_t flags, int16_t pan = JOINT_OFF, int dt = 20, uint8_t epoch = 0xFF) {
+static uint8_t pose(uint8_t flags, int16_t pan = JOINT_OFF, int dt = 20, uint8_t epoch = 0xFF,
+                    uint8_t support = 0xF) {
   uint8_t p[KILO_POSE_LEN];
   const int16_t head[3] = {pan, JOINT_OFF, JOINT_OFF};
   fixture_pose(p, epoch == 0xFF ? b.epoch : epoch, (uint16_t)(b.tick + dt), (uint8_t)(FIXTURE_ALL_JOINT | flags),
-               FIXTURE_STAND_LEGS, head);
+               FIXTURE_STAND_LEGS, head, 0, 0, support);
   return body_pose(b, p);
 }
 
@@ -134,6 +135,22 @@ static void test_detector() {
     for (int i = 0; i < FALL_SAMPLES; i++) got = feed(c.roll, c.pitch);
     CHECKF(got == c.want, "roll %d pitch %d: got %d want %d", c.roll, c.pitch, got, c.want);
   }
+  // On the tripod the pitch's threshold is FALL_TRIPOD_PITCH_DEG; the roll's stays FALL_DEG.
+  auto feed_tri = [&](int roll, int pitch) {
+    a.roll = (int16_t)(roll * 16);
+    a.pitch = (int16_t)(pitch * 16);
+    return fall_detect(over, a, true);
+  };
+  over = 0;
+  for (int i = 0; i < 20; i++) CHECK(feed_tri(0, -FALL_TRIPOD_PITCH_DEG) == 0 && feed_tri(75, -80) == 0);
+  for (int i = 0; i < FALL_SAMPLES - 1; i++) CHECK(feed_tri(0, -FALL_TRIPOD_PITCH_DEG - 1) == 0);
+  CHECK(feed_tri(0, -FALL_TRIPOD_PITCH_DEG - 1) == -2);
+  over = 0;
+  for (int i = 0; i < FALL_SAMPLES - 1; i++) CHECK(feed_tri(-76, -70) == 0);
+  CHECK(feed_tri(-76, -70) == -1);
+  over = 0;
+  for (int i = 0; i < FALL_SAMPLES - 1; i++) CHECK(feed_tri(179, -10) == 0);  // over backward: on his back
+  CHECK(feed_tri(179, -10) == 1);
   a = Attitude();
   a.rate_yaw = 20 * 16;
   CHECK(!fall_still(a));
@@ -277,6 +294,57 @@ static void test_gating_and_streams() {
   // ...and is refused while fallen, or with the old epoch.
   CHECK(pose(0) == GOAL_FALLEN);
   CHECK(pose(KILO_POSE_FLAGS_FALL_OK, JOINT_OFF, 20, e0) == GOAL_STALE);
+}
+
+// A stream on the tripod of the hind feet and the tail's tip (support RB LB TAIL): nose up past FALL_DEG
+// by design, judged against FALL_TRIPOD_PITCH_DEG; past it, and over backward onto his back, he falls as
+// on any stream. The same nose up on any other support, and after the stream ends, trips at FALL_DEG.
+// (a segment's support is what both its ends share: a key on the tripod reached, then the next)
+static void on_tripod(uint8_t tri) {
+  CHECK(pose(0, JOINT_OFF, 3, 0xFF, tri) == GOAL_OK);
+  tick(4);
+  CHECK(pose(0, JOINT_OFF, 200, 0xFF, tri) == GOAL_OK);
+  tick(2);
+  CHECK(stream_tripod(b.stream));
+}
+
+static void test_tripod_stream() {
+  const uint8_t tri = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL;
+  const int up = (FALL_DEG + FALL_TRIPOD_PITCH_DEG) / 2;  // between the two thresholds, nose up
+  reset();
+  stand();
+  on_tripod(tri);
+  att(3, -up, 0);
+  tick(50);
+  CHECK(body_stream_on(b) && b.fall.state == FS_UPRIGHT && count(EV_FELL) == 0);
+  att(3, -FALL_TRIPOD_PITCH_DEG - 2, 50);
+  tick(FALL_SAMPLES);
+  CHECK(b.fall.state == FS_FALLEN && count(EV_FELL, -2) == 1 && !body_stream_on(b));
+  // over backward: he passes upright, the roll reads his back
+  reset();
+  stand();
+  on_tripod(tri);
+  att(178, -20, 100);
+  tick(FALL_SAMPLES);
+  CHECK(b.fall.state == FS_FALLEN && count(EV_FELL, 1) == 1);
+  // on four feet the same nose up falls
+  reset();
+  stand();
+  CHECK(pose(0, JOINT_OFF, 200) == GOAL_OK);
+  tick(2);
+  att(3, -up, 0);
+  tick(FALL_SAMPLES);
+  CHECK(b.fall.state == FS_FALLEN && count(EV_FELL, -2) == 1);
+  // ...and once the tripod's stream has ended
+  reset();
+  stand();
+  on_tripod(tri);
+  att(3, -up, 0);
+  tick(20);
+  CHECK(b.fall.state == FS_UPRIGHT);
+  CHECK(body_goal_posture(b, b.epoch, POSTURE_STAND, 0, 0) == GOAL_OK);  // the posture ends the stream
+  tick(FALL_SAMPLES);
+  CHECK(!body_stream_on(b) && b.fall.state == FS_FALLEN && count(EV_FELL, -2) == 1);
 }
 
 // The mind's get-up (the body has no built-in one): a
@@ -499,6 +567,7 @@ int main() {
   test_fall_and_lie(true);
   test_pitch_fall();
   test_gating_and_streams();
+  test_tripod_stream();
   test_getup();
   test_goals_while_fallen();
   test_watchdog_takes_over();

@@ -22,8 +22,9 @@ HOW IT DECIDES, in this order:
    ON_BACK  |roll| over BACK_DEG;
    ON_LEFT_SIDE / ON_RIGHT_SIDE   |roll| from SIDE_DEG to BACK_DEG, by its
             sign (roll + is the right side up: he lies on his left).
-   The body's fall reflex trips at 75 deg (reflex.h FALL_DEG) and calls a
-   fall "pitch" within 15 deg of vertical; these classes are wider (60 deg)
+   The body's fall reflex trips at 75 deg (spec [fall] deg; the pitch at
+   tripod_pitch_deg, 85, on the rear-up's stand) and calls a fall "pitch"
+   within 15 deg of vertical; these classes are wider (60 deg)
    because they name where he has come to rest, not when to react.
 3. Otherwise he is upright, and the model says which upright state: the
    table (``table()``) has, for STANDING, SITTING and RESTING, the pitch

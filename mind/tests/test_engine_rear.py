@@ -7,7 +7,8 @@ The move now: onto the hind feet with the tail centred under him as a prop, a st
 bats, and down the way it went up, ending standing. The three plays of its first stand on the floor
 (fixtures/rear_up_stand_2026_12_10_b28.json) all leaned to his right on the stand, and two went over: the
 body model counts that lean ([model.correction] tripod_lean_deg), and the engine stands him on the stand the
-hind servos hold least loaded with it, the tallest under its cap.
+hind servos hold least loaded with it that leaves the board's balance room to take it back, near its cap
+(about 70 deg nose up: the board's fall reflex on the tripod, [fall] tripod_pitch_deg, less the pitch watch).
 
 Simulation only, except the fixtures.
 """
@@ -24,6 +25,7 @@ import pytest
 from kilo import engine as E
 from kilo.measure import hold as H
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
 from kilo.tricks.model import CANONICAL, Trick
 
@@ -75,14 +77,19 @@ def test_the_move_as_made(rear):
                                                                                          "recrouch", "stand"]
     assert info["top_frame"] == 4 and info["down_frame"] == names.index("lower")
     top = info["top"]
-    # the stand (the model): about 60 deg nose up (TELEMETRY) on the hind feet and the tail tip
+    # the stand (the model): near 70 deg nose up (TELEMETRY) on the hind feet and the tail tip
     # alone, the centre of mass 12 mm or more inside them, the paws folded over 20 cm off the floor and
-    # stretched higher, every hind servo under what it holds there, the hip carrying more than the knee
-    assert 58 < top["pitch"] <= 60 and top["top_margin"] >= 12 and top["paw"] > 200 and top["reach"] > top["paw"]
+    # stretched higher, every hind servo under what it holds there, the hip carrying more than the knee; room
+    # for the board's balance to take back the lean he stands with; the pitch watch short of going over
+    # backward and of the board's fall reflex on the tripod
+    assert 66 < top["pitch"] <= top["cap"] == 70 and top["top_margin"] >= 12 and top["paw"] > 200
+    assert top["reach"] > top["paw"]
     assert top["sh"] <= MODEL.hold_kgcm and top["kn"] <= MODEL.hold_kgcm and top["kn"] < top["sh"]
+    assert top["room"] >= MODEL.tripod_lean_deg and top["back"] > info["watch"]["pitch_max"] - top["pitch"]
+    assert info["watch"]["pitch_max"] < P.FALL_TRIPOD_PITCH_DEG
     # the tail: centred in every frame, its servo next to nothing (the floor's push goes through its shaft)
     assert all(f.angles[2] == 0 for f in t.frames), [f.angles[2] for f in t.frames]  # joint 2: the tail
-    assert top["tail_kgcm"] < 0.01 and 10 < top["tail_g"] < 80
+    assert top["tail_kgcm"] < 0.01 and 10 < top["tail_g"] < 100
     # the crouch (the hind feet under the knees), on all four feet
     assert abs(top["crouch_shank"]) <= 5 and top["crouch_sh"] <= MODEL.hold_kgcm and top["crouch_kn"] <= MODEL.hold_kgcm
     # the settle puts the tail down with the front feet still on the floor; the gather is no higher (the
@@ -96,7 +103,7 @@ def test_the_move_as_made(rear):
     assert 0 < info["over_up"] + info["over_down"] <= MODEL.hold_over_s
     assert info["pawed"] and {"stretch", "bat_l", "bat_r"} <= set(names)
     assert info["watch"]["band"] == 12 and info["watch"]["roll_max"] == 9
-    assert info["watch"]["from"] == 1 and info["watch"]["tail_trim"] == 0
+    assert info["watch"]["from"] == 1
     assert abs(info["watch"]["rate_max"] - (90 + top["rate_plan"])) < 0.1
     # every eased move inside the body's slew at its fastest (pi/2 x its mean): boot 22's "up" was cut
     for a, b in zip(t.frames, t.frames[1:]):
@@ -278,18 +285,30 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     and the kernel's (engine/rest.h leg_load) are one quantity of one model. Settled on the hind feet and the
     tail, where statics alone fix the share, started at the rest finder's attitude: every hind servo's is at
     most 0.02 kg cm over the kernel's and at most 0.08 under it. The kernel's is the larger by what the legs'
-    give (the dynamics has it, the rest finder does not) and the feet's grip take off: at the rear-up's top
-    the dynamics sits him 2 degrees lower and the hind shoulders carry 0.64 against the kernel's 0.71; in
-    boot 21's "back" 1.38 against 1.43. On four feet the share depends on the give and the grip too, and the
-    two differ by up to 0.1 kg cm (SIT), far under hold_kgcm: not held here. The kernel's here is the level
-    share (the study model: no lean on the tripod, as the dynamics stands him)."""
+    give (the dynamics has it, the rest finder does not) and the feet's grip take off: at the stand of hind
+    legs 45 / -110 the dynamics sits him 2 degrees lower and the hind shoulders carry 0.64 against the kernel's
+    0.71; in boot 21's "back" 1.38 against 1.43. On four feet the share depends on the give and the grip too,
+    and the two differ by up to 0.1 kg cm (SIT), far under hold_kgcm: not held here. The kernel's here is the
+    level share (the study model: no lean on the tripod, as the dynamics stands him).
+
+    The stand near 70 deg (hind legs 45 / -80) is where the two part: put down at rest the dynamics' hind
+    shoulders carry 0.34 against the kernel's 0.47, and on the stand the move reaches (the feet's grip holding
+    what the rise left them) 0.65 (test_rear_balance.py): the floor's grip shares the weight there, which
+    neither model fixes (docs/known-gaps-worklist.md item 3)."""
     t, info = rear
-    top = t.frames[info["top_frame"]].angles
+    top = list(t.frames[info["top_frame"]].angles[j] for j in CANONICAL)
+    old_stand = top[:9] + [-110, -110]
     # each pose put down from about the nose up the move before it leaves him at (the rest finder follows)
     near = {"back": 9.0, "rise1": 17.0, "rise2": 26.0, "top": 44.0}
     poses = [(f.angles, near[f.name]) for f in _boot_frames(21) if f.name in near]
-    poses += [(next(f.angles for f in _boot_frames(20) if f.name == "up"), 23.0),
-              ([top[j] for j in CANONICAL], 57.0)]
+    poses += [(next(f.angles for f in _boot_frames(20) if f.name == "up"), 23.0), (old_stand, 57.0)]
+    r = E.rest(top, "reseated", start_pitch=68.0, sets=STUDY)
+    th = math.radians(r["pitch"])
+    R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
+    pose = dict(zip(D.JOINTS, top))
+    pr = D.simulate([(pose, 1, 50)], start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
+    assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
+    assert -0.2 < pr.torque["rb_shoulder"][0] - r["hind"][1] < -0.08
     for a, start_pitch in poses:
         r = E.rest(a, "reseated", start_pitch=start_pitch, sets=STUDY)
         assert r["contacts"] == {"rb_foot", "lb_foot", "tail"}, r["contacts"]
@@ -551,12 +570,16 @@ def test_the_stand_on_the_floor(stand_plays):
 def test_the_stand_the_corrected_model_holds(stand_plays):
     """On the body model he leans up to tripod_lean_deg (3.7) either way on the hind feet and the tail, and the
     hind shoulder on that side carries the more. The stand played (hind shoulders 40, knees -110, 57 deg nose
-    up) then carries 0.93 kg cm, past hold_kgcm (0.71 level), and under 57 deg no stand holds: refused. The
-    engine stands him on the one the servos hold least loaded: the hips open 5 deg more, 59.5 deg nose up
-    (2.5 taller, the paws 7 mm higher), 0.86 kg cm on the shoulder he leans to and 0.60 on its knee; the move
-    past hold_kgcm 0.85 s in all, its peak in the rise and the lower."""
+    up) then carries 0.93 kg cm, past hold_kgcm (0.71 level), and under 58 deg no stand passes: refused. Its
+    hind knees, folded back to 5 deg from the end of the left one's travel, leave the board's balance under a
+    degree of roll to take back. The engine stands him on the one the servos hold least loaded among those
+    that leave the balance room to take back tripod_lean_deg: hips 45, knees -80, 68.5 deg nose up (the hips 5
+    mm higher than the stand played, the muzzle 17), 0.64 kg cm on the shoulder he leans to (0.47 level) and
+    0.26 on its knee, the knees 20 deg of room; the move past hold_kgcm 0.81 s in all (the lower slower than
+    from the stand it replaced), its peak in the rise and the lower. The stand of hips 45, knees -110 (59.5 deg, 0.86 kg cm) and the less loaded one of hips 60,
+    knees -105 (69.1, 0.60) are passed over for want of that room."""
     fx, _ = stand_plays
-    t, info = E.rear(pitch_max=57)
+    t, info = E.rear(pitch_max=58)
     assert t is None and info["why"] == "no rear-up: no stand on the hind feet and the tail that the servos hold"
     played = fx["frames"][4]["angles"]
     leaned = E.rest(played, "reseated", start_pitch=55.0)
@@ -564,11 +587,21 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
     assert leaned["contacts"] == level["contacts"] == {"rb_foot", "lb_foot", "tail"}
     assert abs(level["hind"][1] - 0.709) < 0.005 and MODEL.hold_kgcm < leaned["hind"][1] < 0.94
     assert leaned["hind"][0] == pytest.approx(level["hind"][0])  # the two feet carry what they do level
+    assert E.tripod(played)["room"] < 1.0
     t, info = E.rear()
     top = info["top"]
-    assert (top["stand_sh"], top["stand_kn"]) == (45, -110) and 59 < top["pitch"] <= 60
-    assert 0.85 < top["sh"] < MODEL.hold_kgcm and top["kn"] < 0.65 and top["paw"] > 233
-    assert info["over_up"] + info["over_down"] < 0.9 and info["load_peak"] < 1.45
+    assert (top["stand_sh"], top["stand_kn"]) == (45, -80) and 68 < top["pitch"] <= 69
+    assert 0.6 < top["sh"] < 0.7 and top["kn"] < 0.3 and top["paw"] > 250 and top["hip"] > 94
+    assert top["room"] >= MODEL.tripod_lean_deg
+    assert info["over_up"] + info["over_down"] < 0.85 and info["load_peak"] < 1.45
+    stand = list(t.frames[info["top_frame"]].angles[j] for j in CANONICAL)
+    for sh, kn, pitch in ((45, -110, 59.5), (60, -105, 69.1)):
+        a = stand[:3] + [stand[3], stand[4], sh, sh, stand[7], stand[8], kn, kn]
+        r = E.rest(a, "reseated", start_pitch=pitch)
+        assert abs(-r["telemetry"][0] - pitch) < 0.1 and r["contacts"] == {"rb_foot", "lb_foot", "tail"}
+        assert E.tripod(a)["room"] < MODEL.tripod_lean_deg
+        if sh == 60:
+            assert r["hind"][1] < top["sh"] - 0.03  # less loaded than the stand chosen
 
 
 def test_the_corrected_model_gives_way_where_two_plays_went_over(stand_plays):
