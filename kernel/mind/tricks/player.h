@@ -256,13 +256,10 @@ class TrickPlayer {
   Cached cache_[kCacheSize] = {};
   uint8_t cache_next_ = 0;
   uint8_t from_posture_ = 0;
-  // the path's log and the tail's trim (Trick.track_a16, tail_trim)
+  // the path's log (Trick.track_a16)
   static constexpr uint32_t kTrackLogEvery = 5;  // TELEMETRY readings between lines (0.2 s)
   void track_log(uint64_t at_us, const kilo_telemetry_t& tm);
   uint32_t track_n_ = 0;
-  int16_t roll0_ = 0;  // the roll at the play's first TELEMETRY
-  bool have_roll0_ = false;
-  int16_t tail_trim_ = 0;  // a16 added to the tail in the last key
   bool land();
   bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
   bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent

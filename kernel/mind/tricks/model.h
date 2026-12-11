@@ -34,7 +34,6 @@ struct Keyframe {
 enum Easing : uint8_t { kLinear = 0, kCosine = 1, kStep = 2, kEasingReserved = 3 };
 constexpr uint8_t kEasingMask = 0x03;
 constexpr uint8_t kFrameBalance = 0x04;  // the body's balance on while moving to and holding this frame
-constexpr uint8_t kFrameTailTrim = 0x08;  // the player trims the tail with the roll (Trick.tail_trim; the mind only)
 // Trick flags.
 constexpr uint8_t kTrickBalance = 0x01;
 constexpr uint8_t kTrickFallOk = 0x02;  // played while the fall reflex holds him: the get-up (righting)
@@ -132,10 +131,6 @@ struct Trick {
   //   pitch_max_a16  nose up past this on two readings in a row stops it (0: none).
   //   rate_max_a16   the nose rising faster than this (a16 per second), two readings in a row, from frame
   //                  watch_from on, stops it: going over backward (0: none).
-  //   tail_trim      on kFrameTailTrim frames the player adds tail_trim degrees of tail per degree of roll
-  //                  away from the roll at the play's start (TELEMETRY's, right side up +), at most
-  //                  tail_trim_max either way: the tail's tip swung toward the side that sinks (the sign
-  //                  includes [model.tail] sign).
   //   land_to        a stop (a guard, a key) while frame f plays goes on from frame land_to[f] instead of the
   //                  straight line to the end posture: the planned way down from there (kNoLanding: the
   //                  straight line). The player then plays to the trick's last frame and ends STOPPED.
@@ -151,8 +146,6 @@ struct Trick {
   uint8_t watch_until = 0;
   int16_t pitch_max_a16 = 0;
   int16_t rate_max_a16 = 0;
-  int8_t tail_trim = 0;
-  int8_t tail_trim_max = 0;
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
   const TrickLoad* load = nullptr;  // a move with its own load (the get-up); null: the predictor's
