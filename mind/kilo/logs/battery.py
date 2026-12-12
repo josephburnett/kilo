@@ -1,9 +1,10 @@
 """``kilo log battery FILE|DIR ...``: what each play of a move took from the pack, and the battery each move
 needs to start (protocol/spec.toml [battery] move_*, [battery.pack]).
 
-The rule (kernel power/battery.h move_min_mv): a move may start if the pack at rest, less the dip the move
-causes, stays at or above ``move_floor_mv``. A move with no play on this pack starts at ``move_unrun_mv``.
-After each recorded play the move's limit moves halfway toward the floor plus the dip measured in that play,
+The rule (kernel power/battery.h move_min_mv): a move may start if the pack at rest is at or above its limit
+and at or above empty (the resting curve's first point, ``curve_mv[0]``: the cells must not sit
+discharged); a move with no play on this pack needs only that. Each limit starts at empty; after each
+recorded play the move's limit moves halfway toward the floor (``move_floor_mv``) plus the dip measured in that play,
 when the play has had the move's hardest part: it ran to its end (DONE), or it ended otherwise (stopped by a
 key or the watch, fell) after it had played past the frame where the model puts the move's peak servo load
 (the watch MARK's ``load_frame``, ``reached``: how far it got). The draw is the servos' load, so such a play
@@ -15,7 +16,14 @@ many plays it rests on and the move's design they were of; it belongs to one pac
 A move's design (spec [designs]) is raised when the move is redesigned under its old name. A play counts
 only toward its move's current design: a play of another design is listed, not counted, and a table entry
 of an older design is dropped (the kernel already treats that move as unrun): the move's entry starts again
-from ``move_unrun_mv`` with its first play of the current design.
+from empty with its first play of the current design.
+
+The floor is the cells' bottom (``cell_floor_mv``, 2.5 V a cell, the board's limp trip) until a failure of a
+kind in ``floor_from`` is recorded: then the highest true voltage at which one happened
+(kilo.logs.lowpack, [battery.bounds], which the same run writes from every recording given). The limits
+were written against the floor in ``[battery.pack] floor_mv``; when the floor moves every limit moves by as
+much. Per boot the report gives the lowest true voltage (the board's filter undone), what played then,
+every failure sign and how the boot ended (kilo.logs.lowpack).
 
 A play's dip, from a flight recording (.krec, kilo.logs.flight):
 
@@ -143,10 +151,11 @@ class Entry:
 
 @dataclass
 class Table:
-    floor_mv: int
-    unrun_mv: int
+    floor_mv: int          # the floor the rule moves limits toward
+    unrun_mv: int          # a move with no play: empty
     since_boot: int
     moves: dict[str, Entry] = field(default_factory=dict)
+    pack_floor_mv: int = 0  # the floor the limits were written against (0: floor_mv)
 
     @property
     def last_boot(self) -> int:
@@ -389,7 +398,8 @@ def apply(table: Table, plays: list[Play], designs: dict[str, int] | None = None
         e.plays += 1
         e.last_boot, e.last_ms = p.boot, p.t_us // 1000
         out.append((p, e.limit_mv, ""))
-    return Table(table.floor_mv, table.unrun_mv, table.since_boot, dict(sorted(moves.items()))), out, dropped
+    return (Table(table.floor_mv, table.unrun_mv, table.since_boot, dict(sorted(moves.items())), table.floor_mv), out,
+            dropped)
 
 
 def card_reset(table: Table, boot: int) -> Table:
@@ -398,7 +408,18 @@ def card_reset(table: Table, boot: int) -> Table:
     old count mean nothing on the new one, so ``since_boot`` and each entry's ``first_boot`` and
     ``last_boot`` become ``boot`` (``last_ms`` 0: every play of that boot is later)."""
     return Table(table.floor_mv, table.unrun_mv, boot,
-                 {k: Entry(e.limit_mv, e.plays, e.design, boot, boot, 0) for k, e in table.moves.items()})
+                 {k: Entry(e.limit_mv, e.plays, e.design, boot, boot, 0) for k, e in table.moves.items()},
+                 table.pack_floor_mv)
+
+
+def refloor(table: Table, floor_mv: int) -> Table:
+    """The table against a new floor: every limit moves by as much as the floor (the halfway rule's limits
+    are the floor plus what the plays drew)."""
+    base = table.pack_floor_mv or table.floor_mv
+    d = floor_mv - base
+    return Table(floor_mv, table.unrun_mv, table.since_boot,
+                 {k: Entry(e.limit_mv + d, e.plays, e.design, e.first_boot, e.last_boot, e.last_ms)
+                  for k, e in table.moves.items()}, floor_mv)
 
 
 def behind(table: Table, newest: int | None) -> str | None:
@@ -420,15 +441,48 @@ def read_table(spec_text: str) -> Table:
     bt = tomllib.loads(spec_text)["battery"]
     pack = bt["pack"]
     moves = {k: Entry(**v) for k, v in pack.get("moves", {}).items()}
-    return Table(bt["move_floor_mv"], bt["move_unrun_mv"], pack["since_boot"], moves)
+    return Table(bt["move_floor_mv"], bt["curve_mv"][0], pack["since_boot"], moves, pack["floor_mv"])
+
+
+def read_bounds(spec_text: str) -> tuple[int, list[str], dict[str, Any]]:
+    """The spec's cell_floor_mv, floor_from and [battery.bounds] (kilo.logs.lowpack.Bound per kind)."""
+    import tomllib
+
+    from kilo.logs import lowpack
+
+    bt = tomllib.loads(spec_text)["battery"]
+    return (bt["cell_floor_mv"], list(bt["floor_from"]),
+            {k: lowpack.Bound(**v) for k, v in bt.get("bounds", {}).items()})
 
 
 _PACK = re.compile(r"^\[battery\.pack\]\n(?:.*\n)*?\[battery\.pack\.moves\]\n(?:[a-z0-9_]+ = \{.*\}\n)*", re.M)
+_BOUNDS = re.compile(r"^\[battery\.bounds\]\n(?:[a-z0-9_]+ = \{.*\}\n)*", re.M)
+_FLOOR = re.compile(r"^move_floor_mv = \d+$", re.M)
+
+
+def bounds_text(bnd: dict[str, Any]) -> str:
+    """[battery.bounds] as the spec holds it."""
+    lines = ["[battery.bounds]"]
+    for k, o in bnd.items():
+        lines.append(f"{k} = {{ survived_mv = {o.survived_mv}, survived_boot = {o.survived_boot}, failed_mv = "
+                     f"{o.failed_mv}, failed_boot = {o.failed_boot}, failed_ms = {o.failed_ms}, failed_move = "
+                     f"{json.dumps(o.failed_move)} }}")
+    return "\n".join(lines) + "\n"
+
+
+def with_bounds(spec_text: str, bnd: dict[str, Any], floor_mv: int) -> str:
+    """The spec with its [battery.bounds] and move_floor_mv replaced."""
+    m = _BOUNDS.search(spec_text)
+    if m is None or len(_FLOOR.findall(spec_text)) != 1:
+        raise ValueError("no [battery.bounds], or not one move_floor_mv, in the spec")
+    out = spec_text[:m.start()] + bounds_text(bnd) + spec_text[m.end():]
+    return _FLOOR.sub(f"move_floor_mv = {floor_mv}", out)
 
 
 def table_text(t: Table) -> str:
     """[battery.pack] as the spec holds it."""
-    lines = ["[battery.pack]", f"since_boot = {t.since_boot}", "", "[battery.pack.moves]"]
+    lines = ["[battery.pack]", f"since_boot = {t.since_boot}", f"floor_mv = {t.pack_floor_mv or t.floor_mv}", "",
+             "[battery.pack.moves]"]
     for name, e in t.moves.items():
         lines.append(f"{name} = {{ limit_mv = {e.limit_mv}, plays = {e.plays}, design = {e.design}, "
                      f"first_boot = {e.first_boot}, last_boot = {e.last_boot}, last_ms = {e.last_ms} }}")
@@ -450,9 +504,11 @@ def _when(boot: int, t_us: int) -> str:
 
 
 def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None, str]], skips: list[Skip],
-                  bad: list[str], dropped: dict[str, Entry] | None = None, warning: str | None = None) -> str:
-    out = [f"A move's battery: it starts if the pack at rest less its dip stays at or above {table.floor_mv} mV; "
-           f"a move with no play on this pack needs {table.unrun_mv} mV; the pack since boot {table.since_boot}.",
+                  bad: list[str], dropped: dict[str, Entry] | None = None, warning: str | None = None,
+                  changed: bool | None = None) -> str:
+    out = [f"A move's battery: it starts if the pack at rest is at or above its limit and at or above empty "
+           f"({table.unrun_mv} mV); each play moves the limit halfway toward the floor ({new.floor_mv} mV) plus its "
+           f"dip; the pack since boot {table.since_boot}.",
            f"A play: at rest = the highest batt_mv of the {RESTED_S} s before its start; lowest = from the start to "
            f"{POST_S:g} s after its end or the next move's start; dip = the difference; a play counts once it ran to its "
            "end or past the frame of the move's peak servo load, and only of the move's design (dN: the play's)."]
@@ -487,43 +543,63 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
         out.append("")
         out.append(f"NOTE: {warning}")
     out.append("")
-    out.append("the table (protocol/spec.toml):" + ("" if new.moves != table.moves else " unchanged"))
+    if changed is None:
+        changed = new.moves != table.moves
+    out.append("the table (protocol/spec.toml):" + ("" if changed else " unchanged"))
     out.append(table_text(new).rstrip())
     return "\n".join(out)
 
 
 def main(args: Any) -> int:
+    from kilo.logs import lowpack
+
     spec = Path(args.spec) if args.spec else SPEC
     text = spec.read_text()
     table = read_table(text)
+    cell, floor_from, had = read_bounds(text)
     card_boot = args.card_reset
     if args.new_pack is not None and card_boot is not None:
         print("--new-pack and --card-reset: one or the other (a new pack empties the table; a card reset keeps it)",
               file=sys.stderr)
         return 2
     if args.new_pack is not None:
-        table = Table(table.floor_mv, table.unrun_mv, args.new_pack, {})
+        table = Table(table.floor_mv, table.unrun_mv, args.new_pack, {}, table.pack_floor_mv)
     elif card_boot is not None:
         table = card_reset(table, card_boot)
+    # the hardware's bounds from every boot given, merged with the spec's; the floor from them
+    boots, _ = lowpack.of_paths(args.files)
+    lowpack.attach_restarts(boots)
+    bnd = lowpack.bounds(boots, had)
+    floor_mv = lowpack.floor(cell, floor_from, bnd)
+    table = refloor(table, floor_mv)
     plays, skips, bad, newest = collect(args.files)
     # told where the count stands (a new pack, a card reset): nothing to doubt
     warning = behind(table, newest) if args.new_pack is None and card_boot is None else None
     new, applied, dropped = apply(table, plays)
     if args.json:
-        print(json.dumps({"floor_mv": table.floor_mv, "unrun_mv": table.unrun_mv, "since_boot": new.since_boot,
-                          "newest_boot": newest, "behind": warning,
+        print(json.dumps({"floor_mv": floor_mv, "cell_floor_mv": cell, "unrun_mv": table.unrun_mv,
+                          "since_boot": new.since_boot, "newest_boot": newest, "behind": warning,
                           "plays": [dict(asdict(p), dip_mv=p.dip_mv, limit_mv=lim, not_counted=why)
                                     for p, lim, why in applied],
                           "not_measured": [asdict(k) for k in skips], "unreadable": bad,
                           "dropped": {k: asdict(v) for k, v in dropped.items()},
-                          "moves": {k: asdict(v) for k, v in new.moves.items()}}, indent=1))
+                          "moves": {k: asdict(v) for k, v in new.moves.items()},
+                          "boots": [b.to_dict() for b in boots],
+                          "bounds": {k: asdict(v) for k, v in bnd.items()}}, indent=1))
     else:
-        print(format_report(table, new, applied, skips, bad, dropped, warning))
+        print(format_report(table, new, applied, skips, bad, dropped, warning,
+                            table_text(new) != table_text(read_table(text))))
+        print()
+        print("the pack in each boot (kilo.logs.lowpack: true = the board's filter undone)")
+        for b in boots:
+            print("\n".join(lowpack.format_boot(b)))
+        print()
+        print("\n".join(lowpack.format_bounds(bnd, cell, floor_from, floor_mv)))
     if args.write and warning is not None:
         print(f"not written: {warning}", file=sys.stderr)
         return 1
     if args.write:
-        out = with_table(text, new)
+        out = with_bounds(with_table(text, new), bnd, floor_mv)
         if out != text:
             spec.write_text(out)
             print(f"wrote {spec}: regenerate the bindings (python protocol/gen.py) and rebuild", file=sys.stderr)

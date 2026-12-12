@@ -1,0 +1,142 @@
+"""kilo.logs.lowpack: the true voltage under the board's filter, the failure signs on a low pack, how a boot
+ended, the hardware's bounds and the floor they give; and kilo log battery writing them into the spec."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from kilo.logs import battery as B
+from kilo.logs import flight, lowpack
+from kilo.protocol import kilo_protocol as P
+from test_flight import T0, blocks, event, log, tel
+
+SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
+TEL_US = 40000  # TELEMETRY 25 times a second
+
+
+def _filtered(true_mv: list[int]) -> list[int]:
+    """The board's reading of a pack at true_mv (one value every 0.1 s): its IIR of alpha 1/16."""
+    out, f = [], float(true_mv[0])
+    for x in true_mv:
+        f += (x - f) / 16
+        out.append(round(f))
+    return out
+
+
+def _boot(true_mv: list[int], extra: list = (), boot: int = 7) -> flight.Stream:
+    """A boot whose pack is true_mv (one value every 0.1 s), TELEMETRY at 25 Hz carrying its filtered reading."""
+    filt = _filtered(true_mv)
+    recs = [tel(T0 + i * TEL_US, i, batt=filt[min(len(filt) - 1, i * TEL_US // 100_000)])
+            for i in range(len(true_mv) * 100_000 // TEL_US)]
+    return flight.parse_blocks(blocks(recs + list(extra), boot=boot))
+
+
+def test_the_true_voltage_undoes_the_filter():
+    # 7400 at rest, a 1 s dip to 6400, back: the filtered reading never goes under 6900; the true one does
+    pack = [7400] * 30 + [6400] * 10 + [7400] * 30
+    s = _boot(pack)
+    bat = lowpack.readings(s)
+    assert min(v for _, v in bat) > 6800
+    tru = lowpack.true_series(bat)
+    assert 6300 < min(v for _, v in tru) < 6600
+    b = lowpack.of_stream(s, "x")
+    assert b.boot == 7 and b.low is not None and 6300 < b.low.true_mv < 6600 and b.low.filtered_mv > 6800
+    assert b.low.playing == "at rest" and not b.signs
+    assert b.ending is not None and not b.ending.mid_move and b.ending.last_move == "none"
+
+
+def test_signs_with_their_voltage():
+    pack = [7000] * 20 + [5600] * 30 + [6800] * 20
+    t = T0 + 3_000_000
+    extra = [event(t, P.EventCode.LOW_BATTERY, 3),
+             log(t + 100, "body rebooted: new HELLO (reset cause WARM_UNEXPECTED)", 2),
+             log(t + 200, "power: the Pi's supply: under-voltage now (get_throttled 0x50005); pack 5700 mV", 2),
+             log(T0 + 100, "power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second"),
+             log(t + 300, "body rebooted: new HELLO (reset cause FLASHED)", 2),
+             log(t + 400, "body STATS: uptime 9 s overruns 0 max tick 9000 us rx_crc_err 0 rx_overflow 0 "
+                          "pose_dropped 0 pose_underruns 0 batt_scale 912 pm")]
+    b = lowpack.of_stream(_boot(pack, extra))
+    kinds = [x.kind for x in b.signs]
+    assert kinds == ["board_limp", "board_restart", "pi_undervoltage"]  # a flash's restart is no sign
+    assert all(x.true_mv is not None and x.true_mv < 5900 for x in b.signs)
+    assert b.flag_read and b.scale_min_pm == 912
+    assert any("scaled down to 91.2 %" in x for x in lowpack.format_boot(b))
+    # the bounds: each failure at its true voltage; survived only where no sign of the kind was near the low
+    bnd = lowpack.bounds([b])
+    assert 5500 < bnd["board_restart"].failed_mv < 5900 and bnd["board_restart"].failed_boot == 7
+    assert bnd["board_restart"].survived_mv == 0 and bnd["servo_gave_way"].survived_mv == 0
+    # the floor: the cells' bottom, or the highest failure of a kind that raises it
+    assert lowpack.floor(5000, ["board_restart"], bnd) == bnd["board_restart"].failed_mv
+    assert lowpack.floor(5000, [], bnd) == 5000
+    # merged with what the spec had: nothing lost, the lowest survived and the highest failure kept
+    had = {k: lowpack.Bound() for k in lowpack.KINDS}
+    had["board_restart"] = lowpack.Bound(6100, 3, 6000, 3, 1000, "kick")
+    m = lowpack.bounds([b], had)
+    assert m["board_restart"].failed_mv == 6000 and m["board_restart"].failed_move == "kick"
+    assert m["board_restart"].survived_mv == 6100
+
+
+def test_a_restart_with_no_reading_before_is_no_sign():
+    # the board coming up after the Pi (no reading before its HELLO) is not a restart under the Pi
+    s = flight.parse_blocks(blocks([log(T0 + 10, "body rebooted: new HELLO (reset cause COLD)", 2)]
+                                   + [tel(T0 + 2_500_000 + i * TEL_US, i) for i in range(50)], boot=3))
+    assert not lowpack.of_stream(s).signs
+
+
+def test_a_pi_restart_belongs_to_the_boot_before():
+    flag = log(T0 + 50, "power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second")
+    first = lowpack.of_stream(_boot([7200] * 40, [flag], boot=4))
+    second = lowpack.of_stream(_boot([7300] * 40, [flag, log(T0 + 1_500_000, "power: the Pi started again while "
+                                                                     "the board kept its power: ...", 2)], boot=5))
+    boots = [first, second]
+    lowpack.attach_restarts(boots)
+    sg = next(x for x in second.signs if x.kind == "pi_restart")
+    assert sg.true_mv == first.ending.true_mv and "boot 4 ended at rest" in sg.playing
+    bnd = lowpack.bounds(boots)
+    assert bnd["pi_restart"].failed_boot == 4 and bnd["pi_restart"].survived_mv == 0
+    # an update's reboot is not a failure
+    first.ending.update = True
+    second2 = lowpack.of_stream(_boot([7300] * 40, [flag, log(T0 + 1_500_000, "power: the Pi started again while "
+                                                                      "the board kept its power", 2)], boot=5))
+    boots = [first, second2]
+    lowpack.attach_restarts(boots)
+    assert not [x for x in second2.signs if x.kind == "pi_restart"]
+
+
+def test_kilo_log_battery_writes_the_bounds_and_moves_the_floor(tmp_path):
+    text = SPEC.read_text()
+    t = B.read_table(text)
+    cell, floor_from, had = B.read_bounds(text)
+    import tomllib
+
+    crit = next(p["default"] for p in tomllib.loads(text)["params"] if p["name"] == "BATT_CRIT_MV")
+    assert set(had) == set(lowpack.KINDS) and cell == crit  # the board's limp trip is the cells' bottom
+    assert B.with_bounds(text, had, t.floor_mv) == text  # the spec holds them exactly as the command writes them
+    # a failure that raises the floor: every limit moves with it
+    bnd = {k: lowpack.Bound(**vars(v)) for k, v in had.items()}
+    bnd["board_restart"] = lowpack.Bound(0, 0, 5600, 40, 1234, "rear_up frame 4 (rise)")
+    assert lowpack.floor(cell, ["board_restart"], bnd) == max(cell, 5600)
+    t2 = B.refloor(B.Table(5000, 6600, 1, {"hi": B.Entry(5300, 2, 1, 1, 2, 5)}, 5000), 5600)
+    assert t2.floor_mv == 5600 and t2.pack_floor_mv == 5600 and t2.moves["hi"].limit_mv == 5900
+    out = B.with_bounds(text, bnd, 5600)
+    assert "move_floor_mv = 5600" in out and 'failed_move = "rear_up frame 4 (rise)"' in out
+    _, _, back = B.read_bounds(out)
+    assert back["board_restart"] == bnd["board_restart"]
+
+
+def test_a_cut_save_leaves_every_earlier_block_readable():
+    """A power cut in the middle of a save leaves the file cut anywhere in its last block (FAT keeps the size
+    of the last close): every block before the cut reads whole, with nothing damaged."""
+    recs = [tel(T0 + i * 20000, i) for i in range(3000)]
+    data = blocks(recs, open_last=False)
+    whole = flight.parse_blocks(data)
+    n = len(whole.blocks)
+    assert n >= 3
+    starts = [b.offset for b in whole.blocks]
+    for cut in (starts[1] + 1, starts[1] + 37, starts[2] - 1, starts[2] + flight.HDR // 2, len(data) - 1):
+        s = flight.parse_blocks(data[:cut])
+        good = [b for b in s.blocks if not b.problem]
+        assert not s.bad_blocks
+        assert [b.seq for b in good] == [b.seq for b in whole.blocks if b.offset + b.used <= cut]
+        kept = sum(b.records for b in good)
+        assert len(s.telemetry()) >= kept

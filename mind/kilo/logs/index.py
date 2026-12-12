@@ -19,7 +19,9 @@ Each entry: ``files`` (path in the folder: bytes), ``boot``, ``mind_build``, ``o
 mind's first log line names, e.g. the rear-up key), ``body`` (each body build that said HELLO, in order, with its
 protocol: a boot that flashed the body has two), ``protocol`` (the last HELLO's), ``started`` (wall time, UTC,
 only when the data holds one, with ``started_from`` saying how), ``duration_s`` (a boot or a time range: the
-mind's clock at the last thing recorded; a run's file: the run's own length), ``battery_mv`` (the first and last TELEMETRY reading), ``moves`` (each move by name: how many times,
+mind's clock at the last thing recorded; a run's file: the run's own length), ``battery_mv`` (the first and last TELEMETRY reading), ``pack`` (a whole boot's: the lowest true voltage, the
+board's filter undone, and what played then; every failure sign with its voltages; how the boot ended: at
+rest or mid-move, the last voltages and the last move: kilo.logs.lowpack), ``moves`` (each move by name: how many times,
 and how each ended, in the mind's own words: DONE, STOPPED, FELL, REFUSED, ...), ``live`` (a boot fetched while
 Kilo was in it), ``fetched_by`` (card or network, when known), ``notes`` (free text, kept across rebuilds),
 ``observations`` (a boot's: each observations/bN-<name>.md, with its "source:" and "play:" lines; data/README.md
@@ -195,7 +197,7 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
     """What a recording (.krec), a saved log and a format-1 walk (.kwalk) say: every field but files and notes."""
     d: dict[str, Any] = {"boot": None, "mind_build": None, "options": None, "body": [], "protocol": None,
                          "started": None, "started_from": None, "duration_s": None, "battery_mv": None,
-                         "moves": [], "live": False, "fetched_by": None}
+                         "pack": None, "moves": [], "live": False, "fetched_by": None}
     lines = log_lines(log) if log is not None else []
     s = None
     meta: dict[str, Any] = {}
@@ -229,6 +231,8 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
         bat = [m.batt_mv for _, m in s.telemetry() if m.batt_mv]
         if bat:
             d["battery_mv"] = {"first": bat[0], "last": bat[-1]}
+        if one is None:  # a whole boot: the pack's lowest, every failure sign, how it ended (kilo.logs.lowpack)
+            d["pack"] = pack_of(s)
         d["live"] = bool(meta.get("live"))
         d["boot"] = meta.get("boot") or next((b.boot for b in s.blocks if b.boot), None)
         if meta.get("start_wall") is not None:
@@ -264,6 +268,24 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
         if "uptime_ms" in meta or "fetched_wall" in meta:
             d["fetched_by"] = "network"
     return d
+
+
+def pack_of(s: flight.Stream) -> dict[str, Any] | None:
+    """A boot's pack in words: its lowest true voltage and what played, each failure sign, how it ended."""
+    from kilo.logs import lowpack
+
+    b = lowpack.of_stream(s)
+    if b is None:
+        return None
+    low = b.low
+    e = b.ending
+    return {"lowest": None if low is None else {"true_mv": low.true_mv, "filtered_mv": low.filtered_mv,
+                                                "at_s": low.uptime_s, "playing": low.playing},
+            "signs": [{"kind": x.kind, "at_s": x.uptime_s, "true_mv": x.true_mv, "filtered_mv": x.filtered_mv,
+                       "playing": x.playing} for x in b.signs],
+            "ended": None if e is None else {"at_s": e.uptime_s, "mid_move": e.mid_move, "playing": e.playing,
+                                             "true_mv": e.true_mv, "filtered_mv": e.filtered_mv,
+                                             "last_move": e.last_move, "update": e.update}}
 
 
 # ---- the index -----------------------------------------------------------------------------------

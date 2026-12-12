@@ -224,20 +224,23 @@ Where the board's balance through the declared support falls short.
     - To close: trots at 201.6 mm/s with the landing stepped a few mm either
       side; corr_roll compared between boots at 144 mm/s.
 
-28. **Each move's battery near its limit.**
-    - Gap: every counted play started on a pack at rest of 7.28 V or more,
-      yet the limits reach down to 6.34 V (pop), 6.38 (kick), 6.39
-      (handshake). The dip grows as the pack falls (kick 129 mV at 7.55 V,
-      351 and 407 at 7.28; scratch 167 at 7.55, 319 at 7.28), so a play near
-      its limit likely dips more than the table expects (inference). The
-      limits of pop and kick sit less above 6.0 V than their largest
-      recorded dip (366 and 407 mV). The floor is the board's CRITICAL trip,
-      which latches him limp until a reboot; the limits under 6.5 V start
-      while the board warns.
-    - Why: a named move started near its limit can latch the board's
-      CRITICAL trip.
-    - To close: plays of the cheap moves at 6.4 to 6.8 V at rest, their dip
-      against the pack's charge; the rule then scales the dip by the charge.
+28. **Where the hardware gives out on a low pack.**
+    - Gap: nothing has failed yet; the lowest true voltage recorded is about
+      6.07 V, and the board's limp trip and the rule's floor now sit at the
+      cells' bottom, 5.0 V. From the parts (inference, from Petoi's notes
+      and the datasheets): the board's 5 V regulator and its diode drop
+      about 1.4 V, so its logic runs out of its 16 MHz rating near 5.2 V of
+      pack; the Pi's 5 V converter cannot hold 5 V under about 5.5 V, and
+      the Pi flags under-voltage when its 5 V falls under about 4.6 V; the
+      servos only weaken. The board's scale for its own supply rests on an
+      uncalibrated reference, and a board started on a pack already below
+      its regulator's drop never sees its supply regulated. Every counted
+      play started at 7.28 V or more, and the dip grows as the pack falls
+      (kick 129 mV at 7.55 V, 351 and 407 at 7.28), so a play near its limit
+      likely dips more than the table expects (inference).
+    - Why: the rule's floor and every limit rest on where he really fails.
+    - To close: the probe: play down to it; `kilo log battery --write` over
+      each run's recordings writes `[battery.bounds]` and the floor.
 
 ## The system
 
@@ -276,17 +279,17 @@ Where the board's balance through the declared support falls short.
 
 34. **The battery reading rises when the servos go on.**
     - Gap: at 13 of 37 switchings the reading rose 230 to 470 mV as the
-      servos went on.
-      The board reads the pack against its own 5 V, so a dipping supply
-      would lift it (inference).
+      servos went on. The board reads the pack against its own 5 V, so a
+      dipping supply would lift it (inference); the board now scales the
+      reading by its supply (`STATS batt_scale_pm`), not yet run on Kilo.
     - Why: the battery gate judges this reading.
-    - To close: a voltmeter on the pack beside the reading; or the board
-      measuring its supply against its 1.1 V reference.
+    - To close: the next recordings' scale at those switchings; a voltmeter
+      on the pack beside the reading.
 
 35. **Walks and postures are not on the battery rule.**
     - Gap: only moves asked for by name pass the learned limit. Walks and
-      postures meet only the body's 6.2 V trip, and the behaviour rests by
-      its own percent of the estimated curve (item 24). A fast trot drew
+      postures meet only the body's trips (5.1 and 5.0 V), and the behaviour
+      rests by its own percent of the estimated curve (item 24). A fast trot drew
       the pack lowest: 6596 mV after 10 s at 201.6 mm/s.
     - Why: one rule for every move.
     - To close (a decision): the same rule for walks and postures, their
@@ -305,3 +308,23 @@ Where the board's balance through the declared support falls short.
       first HELLO and logs the answers; its first line names every build
       option; a network fetch notes the laptop's time beside the mind's
       uptime in the index.
+
+37. **A move under way when the Pi loses power is not on the card.**
+    - Gap: the card is written only between moves (a write stalls the loop
+      for 30 to 96 ms, more than the 60 ms the poses are sent ahead), so
+      everything from about a second before a move to the power loss is
+      lost, the move itself and its dip with it. The next boot says the Pi
+      restarted while the board kept power, with the last voltage before
+      the move. A pack that cuts out, or a Pi that hangs without
+      restarting, leaves only a recording that ends at rest.
+    - Why: the voltage the Pi fails at is the bound the probe looks for.
+    - To close (a decision): the card written by another of the Pi's four
+      cores while the loop runs, or poses sent further ahead.
+
+38. **The board's trips may be values saved on it.**
+    - Gap: `kilo param set --save` keeps a trip in the board's memory over
+      the spec's default, and no recording says which values the board
+      runs with (item 36).
+    - Why: a saved 6.0 V limp trip would stop the probe a volt early.
+    - To close: the mind reads the battery trips after the first HELLO and
+      logs a value that differs from the spec.

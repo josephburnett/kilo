@@ -51,9 +51,10 @@ another is drawn later; its small moves go on.
 the model when asked. The same key again while it plays changes nothing.
 Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. A
 trick is refused when the model says it tips him, when the battery is too
-low for it (what its earlier plays on this pack took from the pack; 7.4 V
-before its first play), and while he lies on a side or his back. Tricks
-that are on no key play from the laptop: `kilo trick NAME --host IP`.
+low for it (what its earlier plays on this pack took from the pack, and
+never below 6.6 V at rest, where the pack is empty), and while he lies on
+a side or his back. Tricks that are on no key play from the laptop:
+`kilo trick NAME --host IP`.
 
 **A1, rear up.** Off unless the kernel is built with `KILO_REAR_UP=1`; off,
 A1 does nothing. On, the mind makes the rear-up from the body model: he
@@ -101,3 +102,14 @@ for the guard's colour to clear and is dropped after that.
 
 Each signal also names a sound (`signal_sound()`), but no speaker is wired.
 Do not add a signal or a sound without the owner asking for it.
+
+## When the battery gives out
+
+He plays down to what the hardware can take, so these can happen; each is
+also in the log with the voltage and what he was doing. If the board's
+battery guard trips, he goes limp where he is and stays limp until he is
+switched off and on; if the board restarts, he freezes or drops limp for a
+moment. If the Pi's supply sags, the red light on the Pi goes out; if the
+Pi stops altogether, he halts mid-move, lies down within about two seconds
+and goes limp; if the pack cuts out, every light goes dark at once. A servo
+giving way shows as one leg folding while the others hold.

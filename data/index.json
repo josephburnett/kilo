@@ -20,6 +20,24 @@
     "first": 8072,
     "last": 6956
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 6930,
+     "filtered_mv": 6957,
+     "at_s": 553.05,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 553.57,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6965,
+     "filtered_mv": 6956,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "card",
@@ -65,6 +83,24 @@
    "battery_mv": {
     "first": 8078,
     "last": 7318
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7285,
+     "filtered_mv": 7332,
+     "at_s": 367.1,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 370.77,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7302,
+     "filtered_mv": 7318,
+     "last_move": "a walk at 142.3 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -151,6 +187,24 @@
     "first": 7682,
     "last": 7690
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7360,
+     "filtered_mv": 7721,
+     "at_s": 4.58,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 485.36,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7697,
+     "filtered_mv": 7690,
+     "last_move": "a walk at 462.4 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "crawl forward",
@@ -187,6 +241,24 @@
     "first": 7673,
     "last": 8017
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7126,
+     "filtered_mv": 7447,
+     "at_s": 3.77,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 80.98,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8026,
+     "filtered_mv": 8017,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "card",
@@ -218,6 +290,24 @@
    "battery_mv": {
     "first": 8034,
     "last": 7571
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7386,
+     "filtered_mv": 7613,
+     "at_s": 312.48,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 354.04,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7584,
+     "filtered_mv": 7571,
+     "last_move": "none",
+     "update": false
+    }
    },
    "moves": [],
    "live": false,
@@ -258,6 +348,39 @@
    "battery_mv": {
     "first": 7530,
     "last": 6573
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6513,
+     "filtered_mv": 6573,
+     "at_s": 160.56,
+     "playing": "at rest"
+    },
+    "signs": [
+     {
+      "kind": "board_warn",
+      "at_s": 134.52,
+      "true_mv": 6743,
+      "filtered_mv": 6830,
+      "playing": "at rest"
+     },
+     {
+      "kind": "board_low",
+      "at_s": 160.12,
+      "true_mv": 6537,
+      "filtered_mv": 6579,
+      "playing": "at rest"
+     }
+    ],
+    "ended": {
+     "at_s": 160.56,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6513,
+     "filtered_mv": 6573,
+     "last_move": "a walk at 144.5 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -322,6 +445,24 @@
     "first": 8047,
     "last": 7914
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7901,
+     "filtered_mv": 7914,
+     "at_s": 75.91,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 75.93,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7901,
+     "filtered_mv": 7914,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "card",
@@ -373,6 +514,24 @@
    "battery_mv": {
     "first": 7931,
     "last": 7094
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7006,
+     "filtered_mv": 7068,
+     "at_s": 307.66,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 312.59,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7106,
+     "filtered_mv": 7094,
+     "last_move": "a walk at 300.5 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -474,6 +633,24 @@
     "first": 7912,
     "last": 7662
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7421,
+     "filtered_mv": 7582,
+     "at_s": 36.44,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 38.4,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7722,
+     "filtered_mv": 7662,
+     "last_move": "rear_up at 30.0 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "rear_up",
@@ -516,6 +693,24 @@
    "battery_mv": {
     "first": 7800,
     "last": 7472
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7421,
+     "filtered_mv": 7481,
+     "at_s": 71.58,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 75.78,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7485,
+     "filtered_mv": 7472,
+     "last_move": "none",
+     "update": false
+    }
    },
    "moves": [],
    "live": false,
@@ -569,6 +764,24 @@
    "battery_mv": {
     "first": 7676,
     "last": 6627
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6621,
+     "filtered_mv": 6632,
+     "at_s": 646.71,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 647.79,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6624,
+     "filtered_mv": 6627,
+     "last_move": "a walk at 266.5 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -674,6 +887,24 @@
     "first": 7956,
     "last": 7853
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7825,
+     "filtered_mv": 7946,
+     "at_s": 4.01,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 72.14,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7853,
+     "filtered_mv": 7853,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "card",
@@ -710,6 +941,24 @@
    "battery_mv": {
     "first": 7829,
     "last": 7442
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7251,
+     "filtered_mv": 7341,
+     "at_s": 132.88,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 185.26,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7424,
+     "filtered_mv": 7442,
+     "last_move": "a move at 146.0 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -774,6 +1023,24 @@
    "battery_mv": {
     "first": 7949,
     "last": 7353
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7086,
+     "filtered_mv": 7334,
+     "at_s": 141.38,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 145.86,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7346,
+     "filtered_mv": 7353,
+     "last_move": "a walk at 119.7 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -849,6 +1116,24 @@
     "first": 7816,
     "last": 7893
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7333,
+     "filtered_mv": 7438,
+     "at_s": 12.81,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 210.86,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7857,
+     "filtered_mv": 7893,
+     "last_move": "a move at 124.4 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "self-measurement",
@@ -901,6 +1186,24 @@
    "battery_mv": {
     "first": 7742,
     "last": 7761
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6067,
+     "filtered_mv": 7495,
+     "at_s": 2.49,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 166.13,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7780,
+     "filtered_mv": 7761,
+     "last_move": "intent_righting_back at 156.2 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -1001,6 +1304,24 @@
    "battery_mv": {
     "first": 7986,
     "last": 7562
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7367,
+     "filtered_mv": 7500,
+     "at_s": 161.47,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 164.55,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7610,
+     "filtered_mv": 7562,
+     "last_move": "rear_up at 157.5 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -1104,6 +1425,24 @@
     "first": 7932,
     "last": 7190
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 6943,
+     "filtered_mv": 7034,
+     "at_s": 162.01,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 169.7,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7225,
+     "filtered_mv": 7190,
+     "last_move": "a walk at 153.8 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "walk forward",
@@ -1200,6 +1539,24 @@
    "battery_mv": {
     "first": 7666,
     "last": 7880
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7325,
+     "filtered_mv": 7723,
+     "at_s": 161.19,
+     "playing": "intent_righting_back frame 0 (frame 0), 0.43 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 280.83,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7879,
+     "filtered_mv": 7880,
+     "last_move": "be_resting at 275.0 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -1350,6 +1707,46 @@
    "battery_mv": {
     "first": 7580,
     "last": 7777
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7359,
+     "filtered_mv": 7511,
+     "at_s": 12.87,
+     "playing": "at rest"
+    },
+    "signs": [
+     {
+      "kind": "servo_gave_way",
+      "at_s": 224.31,
+      "true_mv": 7514,
+      "filtered_mv": 7747,
+      "playing": "rear_up frame 5 (frame 5), 4.92 s in"
+     },
+     {
+      "kind": "servo_gave_way",
+      "at_s": 234.2,
+      "true_mv": 7493,
+      "filtered_mv": 7776,
+      "playing": "rear_up frame 5 (frame 5), 4.94 s in"
+     },
+     {
+      "kind": "servo_gave_way",
+      "at_s": 253.68,
+      "true_mv": 7541,
+      "filtered_mv": 7757,
+      "playing": "rear_up frame 5 (frame 5), 4.94 s in"
+     }
+    ],
+    "ended": {
+     "at_s": 291.36,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7825,
+     "filtered_mv": 7777,
+     "last_move": "pop at 285.5 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -1514,6 +1911,46 @@
    "battery_mv": {
     "first": 7587,
     "last": 7563
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7168,
+     "filtered_mv": 7257,
+     "at_s": 335.88,
+     "playing": "a walk"
+    },
+    "signs": [
+     {
+      "kind": "servo_gave_way",
+      "at_s": 82.19,
+      "true_mv": 7638,
+      "filtered_mv": 7855,
+      "playing": "rear_up frame 6 (rise2), 3.18 s in"
+     },
+     {
+      "kind": "servo_gave_way",
+      "at_s": 185.75,
+      "true_mv": 7436,
+      "filtered_mv": 7765,
+      "playing": "rear_up frame 6 (rise2), 3.10 s in"
+     },
+     {
+      "kind": "servo_gave_way",
+      "at_s": 220.68,
+      "true_mv": 7399,
+      "filtered_mv": 7743,
+      "playing": "rear_up frame 6 (rise2), 3.12 s in"
+     }
+    ],
+    "ended": {
+     "at_s": 344.16,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7605,
+     "filtered_mv": 7563,
+     "last_move": "be_resting at 338.9 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -1682,6 +2119,24 @@
     "first": 7474,
     "last": 7673
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7205,
+     "filtered_mv": 7504,
+     "at_s": 19.92,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 113.2,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7702,
+     "filtered_mv": 7673,
+     "last_move": "a walk at 97.1 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "trot forward",
@@ -1819,6 +2274,24 @@
     "first": 7529,
     "last": 6666
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 6494,
+     "filtered_mv": 6622,
+     "at_s": 383.19,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 408.89,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6739,
+     "filtered_mv": 6666,
+     "last_move": "be_resting at 403.6 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "be_standing",
@@ -1907,6 +2380,24 @@
    "battery_mv": {
     "first": 7345,
     "last": 6652
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6516,
+     "filtered_mv": 6614,
+     "at_s": 218.65,
+     "playing": "be_resting frame 1 (frame 1), 0.88 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 223.05,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6723,
+     "filtered_mv": 6652,
+     "last_move": "be_resting at 217.7 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -2064,6 +2555,24 @@
     "first": 7470,
     "last": 7474
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7102,
+     "filtered_mv": 7275,
+     "at_s": 217.84,
+     "playing": "rear_up frame 3 (up), 2.81 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 226.28,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7509,
+     "filtered_mv": 7474,
+     "last_move": "be_standing at 221.6 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "be_standing",
@@ -2175,6 +2684,39 @@
    "battery_mv": {
     "first": 7508,
     "last": 6803
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6592,
+     "filtered_mv": 6775,
+     "at_s": 285.58,
+     "playing": "be_resting frame 0 (frame 0), 0.52 s in"
+    },
+    "signs": [
+     {
+      "kind": "servo_gave_way",
+      "at_s": 161.69,
+      "true_mv": 7160,
+      "filtered_mv": 7263,
+      "playing": "a walk"
+     },
+     {
+      "kind": "servo_gave_way",
+      "at_s": 217.06,
+      "true_mv": 6995,
+      "filtered_mv": 7312,
+      "playing": "good_boy frame 2 (r1), 0.92 s in"
+     }
+    ],
+    "ended": {
+     "at_s": 298.22,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6796,
+     "filtered_mv": 6803,
+     "last_move": "be_resting at 285.0 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -2403,6 +2945,24 @@
     "first": 7507,
     "last": 7394
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 6911,
+     "filtered_mv": 7199,
+     "at_s": 200.36,
+     "playing": "table frame 5 (r4), 2.87 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 242.37,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7439,
+     "filtered_mv": 7394,
+     "last_move": "be_resting at 235.4 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "be_standing",
@@ -2585,6 +3145,24 @@
     "first": 7522,
     "last": 6924
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 6818,
+     "filtered_mv": 7277,
+     "at_s": 179.84,
+     "playing": "rear_up frame 4 (rear), 2.67 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 613.58,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6924,
+     "filtered_mv": 6924,
+     "last_move": "be_resting at 218.7 s",
+     "update": false
+    }
+   },
    "moves": [
     {
      "move": "be_standing",
@@ -2680,6 +3258,24 @@
     "first": 6877,
     "last": 6603
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 6592,
+     "filtered_mv": 6603,
+     "at_s": 36.22,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 36.22,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6592,
+     "filtered_mv": 6603,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "card",
@@ -2712,6 +3308,24 @@
    "battery_mv": {
     "first": 7193,
     "last": 6930
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6834,
+     "filtered_mv": 7142,
+     "at_s": 18.34,
+     "playing": "be_standing frame 0 (frame 0), 0.44 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 63.46,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 6930,
+     "filtered_mv": 6930,
+     "last_move": "rear_up at 58.0 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -2789,6 +3403,24 @@
    "battery_mv": {
     "first": 7401,
     "last": 7005
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6524,
+     "filtered_mv": 6627,
+     "at_s": 130.0,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 148.04,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7029,
+     "filtered_mv": 7005,
+     "last_move": "be_resting at 137.9 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -2925,6 +3557,7 @@
    "started_from": null,
    "duration_s": 301.2,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -2962,6 +3595,24 @@
     "first": 7956,
     "last": 7806
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7796,
+     "filtered_mv": 7805,
+     "at_s": 125.53,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 126.69,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7809,
+     "filtered_mv": 7806,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "network",
@@ -2991,6 +3642,7 @@
     "first": 7823,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -3029,6 +3681,7 @@
     "first": 7768,
     "last": 7781
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -3067,6 +3720,7 @@
     "first": 7811,
     "last": 7739
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -3105,6 +3759,7 @@
     "first": 7610,
     "last": 7749
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -3143,6 +3798,7 @@
     "first": 7612,
     "last": 7720
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -3181,6 +3837,7 @@
     "first": 7676,
     "last": 7527
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl right",
@@ -3219,6 +3876,7 @@
     "first": 7491,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -3256,6 +3914,7 @@
     "first": 7985,
     "last": 7955
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -3293,6 +3952,7 @@
     "first": 7997,
     "last": 7934
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -3330,6 +3990,7 @@
     "first": 7924,
     "last": 7935
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -3368,6 +4029,7 @@
     "first": 7970,
     "last": 7817
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -3406,6 +4068,7 @@
     "first": 7786,
     "last": 7823
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -3444,6 +4107,7 @@
     "first": 7786,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -3482,6 +4146,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -3520,6 +4185,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -3557,6 +4223,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -3594,6 +4261,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -3632,6 +4300,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -3670,6 +4339,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -3708,6 +4378,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -3746,6 +4417,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -3784,6 +4456,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -3822,6 +4495,7 @@
     "first": 7809,
     "last": 7634
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -3860,6 +4534,7 @@
     "first": 7765,
     "last": 7776
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -3898,6 +4573,7 @@
     "first": 7698,
     "last": 7690
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -3935,6 +4611,7 @@
     "first": 7214,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -3972,6 +4649,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4009,6 +4687,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4046,6 +4725,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4084,6 +4764,7 @@
     "first": 7203,
     "last": 6961
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -4122,6 +4803,7 @@
     "first": 7158,
     "last": 6853
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -4160,6 +4842,7 @@
     "first": 6854,
     "last": 6573
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -4198,6 +4881,7 @@
     "first": 7553,
     "last": 7597
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -4236,6 +4920,7 @@
     "first": 7597,
     "last": 7580
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -4273,6 +4958,7 @@
     "first": 7438,
     "last": 7629
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4311,6 +4997,7 @@
     "first": 7632,
     "last": 7614
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -4349,6 +5036,7 @@
     "first": 7614,
     "last": 7492
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -4387,6 +5075,7 @@
     "first": 7476,
     "last": 7405
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -4425,6 +5114,7 @@
     "first": 7492,
     "last": 7545
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk back",
@@ -4463,6 +5153,7 @@
     "first": 7561,
     "last": 7465
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -4501,6 +5192,7 @@
     "first": 7475,
     "last": 7351
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -4539,6 +5231,7 @@
     "first": 7264,
     "last": 7094
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -4576,6 +5269,7 @@
     "first": 7797,
     "last": 7792
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4614,6 +5308,7 @@
     "first": 7792,
     "last": 7681
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -4651,6 +5346,7 @@
     "first": 7752,
     "last": 7730
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4688,6 +5384,7 @@
     "first": 7660,
     "last": 7612
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4725,6 +5422,7 @@
     "first": 7912,
     "last": 7743
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -4761,6 +5459,24 @@
    "battery_mv": {
     "first": 7676,
     "last": 7562
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7347,
+     "filtered_mv": 7551,
+     "at_s": 294.11,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 410.27,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7562,
+     "filtered_mv": 7562,
+     "last_move": "a walk at 265.8 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -4864,6 +5580,7 @@
     "first": 7985,
     "last": 7955
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -4901,6 +5618,7 @@
     "first": 7997,
     "last": 7934
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -4938,6 +5656,7 @@
     "first": 7924,
     "last": 7935
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -4976,6 +5695,7 @@
     "first": 7970,
     "last": 7817
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -5014,6 +5734,7 @@
     "first": 7786,
     "last": 7823
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -5052,6 +5773,7 @@
     "first": 7786,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -5090,6 +5812,7 @@
     "first": 7823,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -5128,6 +5851,7 @@
     "first": 7768,
     "last": 7781
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -5166,6 +5890,7 @@
     "first": 7811,
     "last": 7739
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -5204,6 +5929,7 @@
     "first": 7610,
     "last": 7749
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -5242,6 +5968,7 @@
     "first": 7612,
     "last": 7720
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -5280,6 +6007,7 @@
     "first": 7676,
     "last": 7527
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl right",
@@ -5318,6 +6046,7 @@
     "first": 7491,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -5356,6 +6085,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -5394,6 +6124,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -5431,6 +6162,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -5468,6 +6200,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -5506,6 +6239,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -5544,6 +6278,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -5582,6 +6317,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -5620,6 +6356,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -5658,6 +6395,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -5696,6 +6434,7 @@
     "first": 7809,
     "last": 7634
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -5734,6 +6473,7 @@
     "first": 7765,
     "last": 7776
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -5772,6 +6512,7 @@
     "first": 7698,
     "last": 7690
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -5809,6 +6550,7 @@
     "first": 7214,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -5846,6 +6588,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -5883,6 +6626,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -5920,6 +6664,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -5958,6 +6703,7 @@
     "first": 7203,
     "last": 6961
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -5996,6 +6742,7 @@
     "first": 7158,
     "last": 6853
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -6034,6 +6781,7 @@
     "first": 6854,
     "last": 6573
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -6072,6 +6820,7 @@
     "first": 7553,
     "last": 7597
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -6110,6 +6859,7 @@
     "first": 7597,
     "last": 7580
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -6147,6 +6897,7 @@
     "first": 7438,
     "last": 7629
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6185,6 +6936,7 @@
     "first": 7632,
     "last": 7614
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -6223,6 +6975,7 @@
     "first": 7614,
     "last": 7492
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -6261,6 +7014,7 @@
     "first": 7476,
     "last": 7405
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -6299,6 +7053,7 @@
     "first": 7492,
     "last": 7545
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk back",
@@ -6337,6 +7092,7 @@
     "first": 7561,
     "last": 7465
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -6375,6 +7131,7 @@
     "first": 7475,
     "last": 7351
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -6413,6 +7170,7 @@
     "first": 7264,
     "last": 7094
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -6450,6 +7208,7 @@
     "first": 7797,
     "last": 7792
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6488,6 +7247,7 @@
     "first": 7792,
     "last": 7681
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -6525,6 +7285,7 @@
     "first": 7752,
     "last": 7730
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6562,6 +7323,7 @@
     "first": 7660,
     "last": 7612
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6599,6 +7361,7 @@
     "first": 7912,
     "last": 7743
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6633,6 +7396,7 @@
    "started_from": null,
    "duration_s": 410.2,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -6680,6 +7444,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -6718,6 +7483,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -6755,6 +7521,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6792,6 +7559,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -6830,6 +7598,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -6868,6 +7637,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -6906,6 +7676,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -6944,6 +7715,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -6982,6 +7754,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -7020,6 +7793,7 @@
     "first": 7809,
     "last": 7634
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -7058,6 +7832,7 @@
     "first": 7765,
     "last": 7776
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -7096,6 +7871,7 @@
     "first": 7698,
     "last": 7690
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -7133,6 +7909,7 @@
     "first": 7214,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7170,6 +7947,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7207,6 +7985,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7244,6 +8023,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7282,6 +8062,7 @@
     "first": 7203,
     "last": 6961
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -7320,6 +8101,7 @@
     "first": 7158,
     "last": 6853
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -7358,6 +8140,7 @@
     "first": 6854,
     "last": 6573
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -7396,6 +8179,7 @@
     "first": 7553,
     "last": 7597
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -7434,6 +8218,7 @@
     "first": 7597,
     "last": 7580
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -7471,6 +8256,7 @@
     "first": 7438,
     "last": 7629
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7509,6 +8295,7 @@
     "first": 7632,
     "last": 7614
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -7547,6 +8334,7 @@
     "first": 7614,
     "last": 7492
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -7585,6 +8373,7 @@
     "first": 7476,
     "last": 7405
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -7623,6 +8412,7 @@
     "first": 7492,
     "last": 7545
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk back",
@@ -7661,6 +8451,7 @@
     "first": 7561,
     "last": 7465
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -7699,6 +8490,7 @@
     "first": 7475,
     "last": 7351
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -7737,6 +8529,7 @@
     "first": 7264,
     "last": 7094
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -7774,6 +8567,7 @@
     "first": 7797,
     "last": 7792
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7812,6 +8606,7 @@
     "first": 7792,
     "last": 7681
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -7849,6 +8644,7 @@
     "first": 7752,
     "last": 7730
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7886,6 +8682,7 @@
     "first": 7660,
     "last": 7612
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7923,6 +8720,7 @@
     "first": 7912,
     "last": 7743
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -7960,6 +8758,24 @@
     "first": 7956,
     "last": 7806
    },
+   "pack": {
+    "lowest": {
+     "true_mv": 7796,
+     "filtered_mv": 7805,
+     "at_s": 125.53,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 126.69,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7809,
+     "filtered_mv": 7806,
+     "last_move": "none",
+     "update": false
+    }
+   },
    "moves": [],
    "live": false,
    "fetched_by": "network",
@@ -7989,6 +8805,7 @@
     "first": 7823,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -8027,6 +8844,7 @@
     "first": 7768,
     "last": 7781
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -8065,6 +8883,7 @@
     "first": 7811,
     "last": 7739
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -8103,6 +8922,7 @@
     "first": 7610,
     "last": 7749
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -8141,6 +8961,7 @@
     "first": 7612,
     "last": 7720
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -8179,6 +9000,7 @@
     "first": 7676,
     "last": 7527
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl right",
@@ -8217,6 +9039,7 @@
     "first": 7491,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -8254,6 +9077,7 @@
     "first": 7985,
     "last": 7955
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -8291,6 +9115,7 @@
     "first": 7997,
     "last": 7934
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -8328,6 +9153,7 @@
     "first": 7924,
     "last": 7935
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -8366,6 +9192,7 @@
     "first": 7970,
     "last": 7817
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -8404,6 +9231,7 @@
     "first": 7786,
     "last": 7823
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -8442,6 +9270,7 @@
     "first": 7786,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -8480,6 +9309,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -8518,6 +9348,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -8555,6 +9386,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -8592,6 +9424,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -8630,6 +9463,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -8668,6 +9502,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -8706,6 +9541,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -8744,6 +9580,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -8782,6 +9619,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -8820,6 +9658,7 @@
     "first": 7809,
     "last": 7634
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -8858,6 +9697,7 @@
     "first": 7765,
     "last": 7776
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -8896,6 +9736,7 @@
     "first": 7698,
     "last": 7690
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -8933,6 +9774,7 @@
     "first": 7214,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -8970,6 +9812,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9007,6 +9850,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9044,6 +9888,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9082,6 +9927,7 @@
     "first": 7203,
     "last": 6961
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -9120,6 +9966,7 @@
     "first": 7158,
     "last": 6853
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -9158,6 +10005,7 @@
     "first": 6854,
     "last": 6573
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -9196,6 +10044,7 @@
     "first": 7553,
     "last": 7597
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -9234,6 +10083,7 @@
     "first": 7597,
     "last": 7580
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -9271,6 +10121,7 @@
     "first": 7438,
     "last": 7629
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9309,6 +10160,7 @@
     "first": 7632,
     "last": 7614
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -9347,6 +10199,7 @@
     "first": 7614,
     "last": 7492
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -9385,6 +10238,7 @@
     "first": 7476,
     "last": 7405
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -9423,6 +10277,7 @@
     "first": 7492,
     "last": 7545
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk back",
@@ -9461,6 +10316,7 @@
     "first": 7561,
     "last": 7465
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -9499,6 +10355,7 @@
     "first": 7475,
     "last": 7351
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -9537,6 +10394,7 @@
     "first": 7264,
     "last": 7094
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -9574,6 +10432,7 @@
     "first": 7797,
     "last": 7792
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9612,6 +10471,7 @@
     "first": 7792,
     "last": 7681
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -9649,6 +10509,7 @@
     "first": 7752,
     "last": 7730
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9686,6 +10547,7 @@
     "first": 7660,
     "last": 7612
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9723,6 +10585,7 @@
     "first": 7912,
     "last": 7743
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -9759,6 +10622,24 @@
    "battery_mv": {
     "first": 7676,
     "last": 7562
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7347,
+     "filtered_mv": 7551,
+     "at_s": 294.11,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 410.27,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7562,
+     "filtered_mv": 7562,
+     "last_move": "a walk at 265.8 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -9862,6 +10743,7 @@
     "first": 7985,
     "last": 7955
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -9899,6 +10781,7 @@
     "first": 7997,
     "last": 7934
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -9936,6 +10819,7 @@
     "first": 7924,
     "last": 7935
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -9974,6 +10858,7 @@
     "first": 7970,
     "last": 7817
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -10012,6 +10897,7 @@
     "first": 7786,
     "last": 7823
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -10050,6 +10936,7 @@
     "first": 7786,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -10088,6 +10975,7 @@
     "first": 7823,
     "last": 7888
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -10126,6 +11014,7 @@
     "first": 7768,
     "last": 7781
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -10164,6 +11053,7 @@
     "first": 7811,
     "last": 7739
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -10202,6 +11092,7 @@
     "first": 7610,
     "last": 7749
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -10240,6 +11131,7 @@
     "first": 7612,
     "last": 7720
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -10278,6 +11170,7 @@
     "first": 7676,
     "last": 7527
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl right",
@@ -10316,6 +11209,7 @@
     "first": 7491,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -10354,6 +11248,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -10392,6 +11287,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -10429,6 +11325,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -10466,6 +11363,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -10504,6 +11402,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -10542,6 +11441,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -10580,6 +11480,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -10618,6 +11519,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -10656,6 +11558,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -10694,6 +11597,7 @@
     "first": 7809,
     "last": 7634
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -10732,6 +11636,7 @@
     "first": 7765,
     "last": 7776
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -10770,6 +11675,7 @@
     "first": 7698,
     "last": 7690
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -10807,6 +11713,7 @@
     "first": 7214,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -10844,6 +11751,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -10881,6 +11789,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -10918,6 +11827,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -10956,6 +11866,7 @@
     "first": 7203,
     "last": 6961
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -10994,6 +11905,7 @@
     "first": 7158,
     "last": 6853
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -11032,6 +11944,7 @@
     "first": 6854,
     "last": 6573
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -11070,6 +11983,7 @@
     "first": 7553,
     "last": 7597
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -11108,6 +12022,7 @@
     "first": 7597,
     "last": 7580
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -11145,6 +12060,7 @@
     "first": 7438,
     "last": 7629
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11183,6 +12099,7 @@
     "first": 7632,
     "last": 7614
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -11221,6 +12138,7 @@
     "first": 7614,
     "last": 7492
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -11259,6 +12177,7 @@
     "first": 7476,
     "last": 7405
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -11297,6 +12216,7 @@
     "first": 7492,
     "last": 7545
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk back",
@@ -11335,6 +12255,7 @@
     "first": 7561,
     "last": 7465
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -11373,6 +12294,7 @@
     "first": 7475,
     "last": 7351
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -11411,6 +12333,7 @@
     "first": 7264,
     "last": 7094
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -11448,6 +12371,7 @@
     "first": 7797,
     "last": 7792
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11486,6 +12410,7 @@
     "first": 7792,
     "last": 7681
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -11523,6 +12448,7 @@
     "first": 7752,
     "last": 7730
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11560,6 +12486,7 @@
     "first": 7660,
     "last": 7612
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11597,6 +12524,7 @@
     "first": 7912,
     "last": 7743
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11631,6 +12559,7 @@
    "started_from": null,
    "duration_s": 410.2,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "rear_up_3",
@@ -11676,6 +12605,7 @@
    "started_from": null,
    "duration_s": 301.2,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11712,6 +12642,24 @@
    "battery_mv": {
     "first": 8078,
     "last": 7497
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7417,
+     "filtered_mv": 7521,
+     "at_s": 92.15,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 299.18,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7489,
+     "filtered_mv": 7497,
+     "last_move": "a walk at 141.6 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -11790,6 +12738,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11827,6 +12776,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -11865,6 +12815,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -11903,6 +12854,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -11941,6 +12893,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -11979,6 +12932,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -12017,6 +12971,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12055,6 +13010,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12093,6 +13049,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -12131,6 +13088,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12169,6 +13127,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -12206,6 +13165,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12243,6 +13203,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12281,6 +13242,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -12319,6 +13281,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -12357,6 +13320,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -12395,6 +13359,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -12433,6 +13398,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12471,6 +13437,7 @@
     "first": 7809,
     "last": 7634
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -12509,6 +13476,7 @@
     "first": 7765,
     "last": 7776
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -12547,6 +13515,7 @@
     "first": 7698,
     "last": 7690
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -12584,6 +13553,7 @@
     "first": 7214,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12621,6 +13591,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12658,6 +13629,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12695,6 +13667,7 @@
     "first": 7203,
     "last": 7159
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12733,6 +13706,7 @@
     "first": 7203,
     "last": 6961
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -12771,6 +13745,7 @@
     "first": 7158,
     "last": 6853
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12809,6 +13784,7 @@
     "first": 6854,
     "last": 6573
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -12847,6 +13823,7 @@
     "first": 7553,
     "last": 7597
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12885,6 +13862,7 @@
     "first": 7597,
     "last": 7580
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -12922,6 +13900,7 @@
     "first": 7438,
     "last": 7629
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -12960,6 +13939,7 @@
     "first": 7632,
     "last": 7614
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -12998,6 +13978,7 @@
     "first": 7614,
     "last": 7492
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -13036,6 +14017,7 @@
     "first": 7476,
     "last": 7405
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -13074,6 +14056,7 @@
     "first": 7492,
     "last": 7545
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk back",
@@ -13112,6 +14095,7 @@
     "first": 7561,
     "last": 7465
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -13150,6 +14134,7 @@
     "first": 7475,
     "last": 7351
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13188,6 +14173,7 @@
     "first": 7264,
     "last": 7094
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -13225,6 +14211,7 @@
     "first": 7797,
     "last": 7792
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -13263,6 +14250,7 @@
     "first": 7792,
     "last": 7681
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -13300,6 +14288,7 @@
     "first": 7752,
     "last": 7730
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -13337,6 +14326,7 @@
     "first": 7660,
     "last": 7612
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -13374,6 +14364,7 @@
     "first": 7912,
     "last": 7743
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -13404,6 +14395,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 50.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13434,6 +14426,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 9.6,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -13464,6 +14457,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 35.5,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -13494,6 +14488,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 11.1,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13524,6 +14519,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -13554,6 +14550,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 22.2,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -13584,6 +14581,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -13614,6 +14612,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 8.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13644,6 +14643,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.7,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13674,6 +14674,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.8,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -13704,6 +14705,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 6.6,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -13734,6 +14736,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 50.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13764,6 +14767,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 9.6,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -13794,6 +14798,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 35.5,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
@@ -13824,6 +14829,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 11.1,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13854,6 +14860,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -13884,6 +14891,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 22.2,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -13914,6 +14922,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "walk left",
@@ -13944,6 +14953,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 8.4,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -13974,6 +14984,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.7,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -14004,6 +15015,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 3.8,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -14034,6 +15046,7 @@
    "started_from": "the walk's start on the fetching computer's clock",
    "duration_s": 6.6,
    "battery_mv": null,
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -14070,6 +15083,24 @@
    "battery_mv": {
     "first": 8078,
     "last": 7497
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7417,
+     "filtered_mv": 7521,
+     "at_s": 92.15,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 299.18,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7489,
+     "filtered_mv": 7497,
+     "last_move": "a walk at 141.6 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -14148,6 +15179,7 @@
     "first": 8027,
     "last": 7861
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -14185,6 +15217,7 @@
     "first": 7900,
     "last": 7809
    },
+   "pack": null,
    "moves": [
     {
      "move": "rear_up",
@@ -14223,6 +15256,7 @@
     "first": 7809,
     "last": 7756
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -14261,6 +15295,7 @@
     "first": 7669,
     "last": 7747
    },
+   "pack": null,
    "moves": [
     {
      "move": "walk forward",
@@ -14299,6 +15334,7 @@
     "first": 7589,
     "last": 7679
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot left",
@@ -14337,6 +15373,7 @@
     "first": 7747,
     "last": 7585
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot right",
@@ -14375,6 +15412,7 @@
     "first": 7681,
     "last": 7785
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -14413,6 +15451,7 @@
     "first": 7743,
     "last": 7671
    },
+   "pack": null,
    "moves": [
     {
      "move": "trot forward",
@@ -14451,6 +15490,7 @@
     "first": 7574,
     "last": 7638
    },
+   "pack": null,
    "moves": [
     {
      "move": "crawl forward",
