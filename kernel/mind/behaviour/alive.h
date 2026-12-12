@@ -20,7 +20,11 @@
 // (intent/estimate.h: SITTING, STANDING), or for the move before to be one of
 // ours that ended where it began. Why: a sitting move started while
 // the guard's back-off still has him standing (SIT latched, the walk back not
-// yet streaming) is 28 degrees off the model.
+// yet streaming) is 28 degrees off the model. Which of the two the layer is in
+// is the posture held: the one latched, or the end posture of the play that
+// ended; when neither (a play refused after one that ended and cleared its
+// goal), where the state estimate has him settled, as a key's trick is made
+// from; settled in neither, the layer does nothing.
 //
 // Standing (STAND latched): each move is up to five keyframes off STAND and
 // back to it (plan_stand): mostly the head (a look
@@ -221,7 +225,7 @@ class Alive {
 
  private:
   enum class Variant : uint8_t { None, Stand, Sit };
-  Variant wanted() const;
+  Variant wanted(uint8_t where) const;  // the posture the layer moves from: the one held, else the estimate's
   void enter(Variant v, double now);
   void leave();
   AliveMove pick(bool standing);

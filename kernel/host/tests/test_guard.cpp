@@ -1221,6 +1221,41 @@ void test_alive_waits_for_the_posture() {
   CHECK(r.a.moves() == 1 && r.player.busy() && r.player.trick() == &r.a.sit_trick());
 }
 
+// A play refused after one that ended (its end posture taken, the goal it latched cleared at its end): no
+// posture is latched and the player's last result is not a play that ended. The layer goes by where the
+// state estimate has him then, as the keys' tricks do: standing, its standing moves and no sitting looks;
+// sitting, its sitting moves from a sitting it has entered; neither, nothing.
+void test_alive_after_a_refusal() {
+  AliveRig r;
+  CHECK(client_posture(r.link, nullptr, "sit"));
+  for (int i = 0; i < 8000 / 4 && !(r.a.moves() == 1 && !r.player.busy()); i++)
+    r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_SIT);
+  CHECKF(r.a.moves() == 1 && !r.player.busy() && r.player.result().state == tricks::PlayState::Done &&
+             r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
+         "moves %u busy %d state %d", r.a.moves(), (int)r.player.busy(), (int)r.player.result().state);
+  static const tricks::Trick pee = test::old_pee();
+  CHECK(r.player.start(pee) != 0);
+  for (int i = 0; i < 2000 / 4 && r.player.busy(); i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
+  CHECKF(r.player.result().state == tricks::PlayState::Failed && r.player.result().refused &&
+             r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
+         "state %d refused %d", (int)r.player.result().state, (int)r.player.result().refused);
+  // not settled in either: nothing
+  uint32_t looks = r.a.looks(), moves = r.a.moves();
+  for (int i = 0; i < 4000 / 4; i++) r.pass(behaviour::Alive::Mode::Random, 0);
+  CHECKF(r.a.looks() == looks && r.a.moves() == moves && !r.a.sitting() && !r.a.standing(),
+         "looks %u -> %u, moves %u -> %u, sitting %d standing %d", looks, r.a.looks(), moves, r.a.moves(),
+         (int)r.a.sitting(), (int)r.a.standing());
+  // standing by the estimate: standing moves, no sitting look
+  bool sat = false;
+  for (int i = 0; i < 12000 / 4 && r.a.moves() == moves; i++) {
+    r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);
+    sat = sat || (r.player.busy() && r.player.trick() == &r.a.sit_trick());
+  }
+  CHECKF(r.a.standing() && r.a.moves() == moves + 1 && r.player.trick() == &r.a.stand_trick() && !sat &&
+             r.a.looks() == looks,
+         "standing %d moves %u looks %u sat %d", (int)r.a.standing(), r.a.moves(), r.a.looks(), (int)sat);
+}
+
 // Standing idle (behaviour/alive.h, the Standing mode): after B6 he stands, and once
 // nothing has been asked of him for a few seconds the small standing moves begin by themselves, each an
 // engine move (alive_stand, the player's, predicted and watched), none while frozen, in the calibration
@@ -1708,6 +1743,7 @@ int main() {
   test_low_at_rest_rests_and_the_eyes_are_orange();
   test_alive_moves();
   test_alive_waits_for_the_posture();
+  test_alive_after_a_refusal();
   test_alive_standing_idle();
   test_alive_look_does_not_fool_the_guard();
   test_alive_through_the_mind();
