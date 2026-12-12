@@ -203,13 +203,13 @@ Where the board's balance through the declared support falls short.
       the planner checking each move's turn rate against them.
 
 21. **Where nothing balances yet.**
-    - Gap: a key carries the model's support only when the move has a
-      prediction. The get-up has none and declares nothing, also on its
-      last frames on his feet. In the walks a foot is always up and on three
-      feet, so the board holds its correction without adjusting it.
+    - Gap: in the walks a foot is always up and on three feet, so the board
+      holds its correction without adjusting it. A key's roll stops at 30°,
+      so a frame the model has on its feet rolled further declares nothing
+      that pushes (the push-up's 30.75° on three feet).
     - Why: the board should balance whenever something can push.
-    - To close: a prediction for the get-up's frames on his feet; a
-      correction on three feet through the feet he does not pivot on.
+    - To close: a correction on three feet through the feet he does not
+      pivot on; a key roll wide enough for every frame on his feet.
 
 22. **The fall limit on the hind feet and the tail.**
     - Gap: on that support the fall reflex allows 85° nose up so the stand
@@ -249,9 +249,19 @@ Where the board's balance through the declared support falls short.
       7.7 V; mask that interrupt.
 
 26. **Getting up from his back.**
-    - Gap: the model does not reproduce two failures over his left side.
-    - Why: it cannot be planned.
-    - To close: more attempts recorded with side, voltage and outcome.
+    - Gap: every throw over his left stopped at his side: the get-up's once
+      (89° short of upright, the model 58), the original's three times on one
+      pack (90, 101, 110° short, up only from 90; the model 73 each time, and
+      up). Every throw over his right got him up (the get-up 5 of 5). The
+      model's throw turns him faster than Kilo's (320 to 343 against 260 to
+      327°/s). Not the pack: the left failures had the fullest (7.6 to
+      7.9 V), the right ones worked down to 7.4. A centre of mass 3 mm right,
+      the left hind shoulder 6° short or slower servos (70 to 110 ms) stall
+      the get-up's left throw where Kilo's stalled; none makes the
+      original's two fail, and the slower servos fail its right throws.
+    - Why: it cannot be planned; the left throw lands on the edge.
+    - To close: get-ups over his left with video from the front; the left
+      hind shoulder's zero (item 13) and `com_dy_mm` (item 5) measured.
 
 27. **The trot's rock.**
     - Gap: each pair lands where the model's pendulum says the diagonal ends

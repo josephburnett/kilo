@@ -224,10 +224,14 @@ def test_sitting_back_on_the_hind_housings_is_not_going_over():
 
 @pytest.mark.parametrize("name", sorted(__import__("kilo.tricks.skills", fromlist=["x"]).ENGINE_SKILLS))
 def test_every_frame_says_what_he_stands_on(name):
-    # the support every key declares is the rest's contacts (the board balances through it): a move the model
-    # plays has a foot on the floor in every frame; nothing only where nothing that can push touches it
+    # the support every key declares is what of the rest's contacts can push (the board balances through it):
+    # a foot on the floor in every frame, but where the model has him lying on his back or a side (his attitude
+    # past what POSE carries: pitch +-90, roll +-30), where it says nothing can push (0). The original's tricks
+    # play from the laptop even when the model says they tip him (their own path), so every one is checked;
+    # every move the mind makes is in kernel/host/tests/test_tricks.cpp test_every_move_says_what_he_stands_on.
     t, pred = E.skill(name)
-    if pred["tips"]:
-        return
-    sup = [f["support"] for f in pred["frames"]]
-    assert sup and all(s & 0xF for s in sup), (name, sup)
+    frames = pred["frames"]
+    assert frames, name
+    for i, f in enumerate(frames):
+        lying = abs(f["pitch"]) > 90 or abs(f["roll"]) > 30
+        assert (f["support"] == 0) if lying else (f["support"] & 0xF), (name, i, f["pitch"], f["roll"], f["support"])

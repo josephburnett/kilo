@@ -587,6 +587,14 @@ void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll) {
   *pitch = p;
 }
 
+uint8_t support_at(const BodyModel& m, const Rest& r) {
+  real p = 0, q = 0;
+  telemetry_any(m, r, &p, &q);
+  int pa = planner::round_i(p * 16), ra = planner::round_i(q * 16);
+  bool carried = pa >= KILO_POSE_PITCH_MIN && pa <= KILO_POSE_PITCH_MAX && ra >= KILO_POSE_ROLL_MIN && ra <= KILO_POSE_ROLL_MAX;
+  return carried ? support_bits(r.contacts) : kNothingPushes;
+}
+
 void orientation_of(real pitch, real roll, Rest* out) {
   // kilo.tricks.righting up_of and r0_for
   real rr = radians(roll), p = pitch;

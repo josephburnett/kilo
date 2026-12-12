@@ -149,6 +149,11 @@ struct Trick {
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
   const TrickLoad* load = nullptr;  // a move with its own load (the get-up); null: the predictor's
+  // A move the predictor does not follow (FALL_OK: the get-up) says what the model has him on at each frame's
+  // end itself (POSE support bits, as built: the player mirrors them with the trick; engine/rest.h
+  // kNothingPushes where nothing that can push is on the floor). Every other move's support is the
+  // predictor's (engine/predict.h).
+  const uint8_t* track_support = nullptr;
   // The move's design number (spec [designs], move_design): its engine sets it into every move it makes;
   // the play's log line and its recording's trick MARK carry it. 0: a move with none (the postures, the
   // idle layer's small moves).

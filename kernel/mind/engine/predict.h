@@ -84,8 +84,9 @@ struct Prediction {
   int16_t wide[tricks::kMaxFrames] = {};         // the band's widening along the move to frame f, a16
   bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, kBalanceMarginMm inside them
   bool tripod[tricks::kMaxFrames] = {};          // on the hind feet and the tail's tip only
-  // what can push on the floor at frame f's end, by the model (POSE support bits: the feet and the tail's
-  // tip among the rest's contacts): what the key declares and the board balances through
+  // what can push on the floor at frame f's end, by the model (engine/rest.h support_at: the feet and the
+  // tail's tip among the rest's contacts, kNothingPushes where the key cannot carry his attitude): what the
+  // key declares and the board balances through
   uint8_t support[tricks::kMaxFrames] = {};
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll

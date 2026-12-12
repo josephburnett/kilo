@@ -392,8 +392,6 @@ void TrickPlayer::finish() {
            result_.off_balance ? " OFF BALANCE," : "", fmt_a16(a, w.d), (unsigned)(w.at_ms / 1000u),
            (unsigned)(w.at_ms / 10u % 100u), fmt_a16(b, w.roll), fmt_a16(c, w.roll_model), fmt_a16(d, w.nose),
            fmt_a16(e, w.nose_model));
-  } else if (!result_.predicted && !(trick_->flags & kTrickFallOk)) {
-    format(off, sizeof off, "; not watched (no prediction)");
   }
   if (result_.adapted != 0) {
     uint32_t n = 0;
@@ -423,11 +421,17 @@ bool TrickPlayer::predict_step(uint64_t now) {
       c.mirror = mirror_;
       c.from = from_posture_;
       c.p = pred_;
-    } else {
-      logf(log_, LogLevel::Warn, "trick %s: no prediction from the model: not watched", trick_->name);
     }
   }
   result_.predicted = pred_.n == trick_->n_frames;
+  // every move is planned on the model: one it gives no prediction of (no attitude, no support, no verdict)
+  // does not play; the get-up (FALL_OK) brings its own (engine/pop.h)
+  if (!result_.predicted && !(trick_->flags & kTrickFallOk)) {
+    result_.refused = true;
+    format(error_, sizeof error_, "refused: no prediction from the model");
+    fail(error_);
+    return false;
+  }
   if (result_.predicted && pred_.tips && trick_->track_a16 == nullptr) {
     result_.refused = true;
     format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
@@ -603,7 +607,8 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   }
   // the attitude the model predicts at this key (the board's reference and the zero of its error): a move's
   // own path where it has one (the rear-up's nose up with the legs' give; a skill's pitch and roll,
-  // engine/skill.h), else the predictor's; the trick's one expected attitude only without either (the get-up)
+  // engine/skill.h; the get-up's), else the predictor's (every move but the get-up has one: predict_step)
+  bool fall_ok = (t.flags & kTrickFallOk) != 0;
   if (t.track_a16 != nullptr && t.track_roll_a16 != nullptr) {
     int p = -t.track_a16[k.frame], r = mirror_ ? -t.track_roll_a16[k.frame] : t.track_roll_a16[k.frame];
     if ((t.flags & kTrickFallOk) &&
@@ -613,16 +618,15 @@ bool TrickPlayer::send_key(const TrickKey& k) {
     }
     m.pitch = clamp_pitch(p);
     m.roll = clamp_roll(r);
-  } else if (result_.predicted) {
+  } else if (!fall_ok) {
     m.pitch = clamp_pitch(t.track_a16 != nullptr ? -t.track_a16[k.frame] : pred_.pitch[k.frame]);
     m.roll = clamp_roll(pred_.roll[k.frame]);
-  } else {
-    m.pitch = clamp_pitch(t.exp_pitch * 16);
-    m.roll = clamp_roll((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
-  }
+  }  // (a get-up without its own path: 0, 0, the board's "no reference")
   // what he stands on at this key, by the model: the board balances through it (all four feet in joint
-  // space, the hind legs' roll on the hind feet, held on three); without a prediction nothing is declared
-  m.support = result_.predicted ? pred_.support[k.frame] : 0;
+  // space, the hind legs' roll on the hind feet, held on three). The predictor's; the get-up's own (mirrored
+  // with it), which says where nothing that can push is on the floor (engine/rest.h kNothingPushes)
+  m.support = fall_ok ? (mirror_ ? engine::mirror_support(t.track_support[k.frame]) : t.track_support[k.frame])
+                      : pred_.support[k.frame];
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m)) return false;
   ring_[ring_n_ % kRing] = {tick, m};
   ring_n_++;

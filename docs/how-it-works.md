@@ -50,8 +50,10 @@ what the body did about it. What it can do depends on the support:
   keeping it is the plan's job, not the body's.
 - **Three feet, the front feet alone, a diagonal:** the correction is held
   as it is. Through the feet he pivots on it would push him further over.
-- **Nothing that can push on the floor** (mid-flip in the get-up): no
-  correction.
+- **Nothing that can push on the floor:** no correction. The model says so
+  where he lies on his back or a side (the get-up's wind-up, a trick that
+  rolls him over) and where he is in the air (the get-up's throw). A move
+  the model gives no prediction of does not play.
 
 The correction moves at most 1° a tick (50° a second), through a filter
 of about 0.1 s, and the servos answer about 0.12 s later: it trims slow

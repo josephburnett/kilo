@@ -516,7 +516,7 @@ def roll_angle(u: np.ndarray) -> float:
 
 
 # ---- the engine's get-up as Kilo played it (boot 20 on) ------------------------------------------------
-# Each try of the pop in a flight recording: where he lay, which side it threw him over, TELEMETRY from the
+# Each try of the pop in a flight recording: where he lay, which side it threw him over, the pack, TELEMETRY from the
 # throw's start (the "still" gate opening, the mind's log), how close he came and whether he got up.
 POPS = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "pops_2026_12.json"
 POP_TRACE_S = tuple(round(0.04 * i, 2) for i in range(23))   # 0..0.88 s after the throw began: the push and the catch
@@ -549,7 +549,11 @@ def pops_in(path, date: str = "") -> list[dict]:
         trace = [[round((tt - g0) / 1e6, 3), round(m.pitch / 16, 1), round(m.roll / 16, 1), round(m.rate_roll / 16)]
                  for tt, m in tel if g0 - 200_000 <= tt <= g0 + 1_200_000]
         best = min(to_go_of(r, left) for tt, _, r, _ in trace if tt >= 0)
+        # the pack: the most it read in the 3 s before the try (lying, the servos holding), the least in the 2 s after
+        rest_mv = max((m.batt_mv for tt, m in tel if t - 3_000_000 <= tt <= t), default=0)
+        low_mv = min((m.batt_mv for tt, m in tel if t <= tt <= g0 + 2_000_000), default=0)
         out.append({"file": Path(path).name, "date": date, "uptime_s": round(s.uptime_s(t), 2), "left": left,
+                    "batt_mv": [int(rest_mv), int(low_mv)],
                     "start": [round(before.pitch / 16, 1), round(before.roll / 16, 1)], "said": said,
                     "best_to_go": round(best, 1),
                     "righted": abs(after.pitch / 16) < LEVEL_DEG and abs(after.roll / 16) < LEVEL_DEG, "trace": trace})

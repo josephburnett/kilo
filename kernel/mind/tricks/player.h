@@ -56,14 +56,15 @@
 // does to his attitude, from the posture he is in (the latched SET_POSTURE goal's), mirrored as it plays
 // (kept for the last kCacheSize tricks). Then:
 // - a trick the model says tips him over is refused (Failed, result().refused): never played. The get-up
-//   (FALL_OK) and the rear-up (its own path, planned on the same model with its own checks) are not;
+//   (FALL_OK) and the rear-up (its own path, planned on the same model with its own checks) are not. A trick
+//   the model gives no prediction of is refused too ("no prediction from the model"): the get-up alone
+//   brings its own (engine/pop.h: its attitudes, its load, its support);
 // - every POSE carries the model's TELEMETRY pitch and roll at that key: the board's balance reference and
-//   the zero of the error it reports (TELEMETRY ref_* while a stream plays); BALANCE (the board corrects)
-//   where the trick asks for it, and on every frame the model has him on his four feet alone,
-//   engine::kBalanceMarginMm inside them (the board's joint-space balance is made for four feet; on
-//   three it would push through the pivot, as its own geometric balance knows), and on every frame it
-//   has him on the hind feet and the tail's tip alone, with the support RB LB TAIL (there the board
-//   corrects the roll through the hind legs). The pitch carries up to 90 deg (the rear-up's stand: 68.5);
+//   the zero of the error it reports (TELEMETRY ref_* while a stream plays), and the support: what of the
+//   model's contacts there can push (the feet, the tail's tip), which the board balances through (all four
+//   feet in joint space; the hind feet, with or without the tail's tip, the roll through the hind legs;
+//   three feet held; nothing that can push, engine/rest.h kNothingPushes, decaying). The pitch carries up to
+//   90 deg (the rear-up's stand: 68.5);
 // - the watch (GuardWatch) compares every TELEMETRY with that path: kWatchOver readings in a row more
 //   than its band off on either axis is OFF BALANCE: a warning line, result().off_balance, and the trick
 //   stops (a landing, else the end posture over its stop_ticks); at the end the log line says how far
