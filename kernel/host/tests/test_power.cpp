@@ -679,40 +679,62 @@ void test_battery_trend() {
   CHECK(b.last_mv() == 7000);
 }
 
-// A move's battery (power/battery.h move_min_mv): the spec's table by the move's name and design, the limit
-// of a move that has not run (or not in its current design) for any other, and the refusal's words.
+// A move's battery (power/battery.h move_min_mv): a table's limit by the move's name and design, the limit
+// of a move that has not run (or not in its current design) for any other, and the refusal's words. The
+// Mind judges by the table its MindConfig gives; on Kilo that is the spec's (KILO_BATTERY_MOVES_INIT).
 void test_move_battery() {
+  // the compiled-in table is the spec's, and a Mind made as the kernel makes it judges by it
+  power::MoveTable spec = power::spec_moves();
+  CHECK(spec.n == KILO_BATTERY_MOVE_COUNT && (spec.n == 0) == (spec.moves == nullptr));
+  MindConfig dflt;
+  CHECK(dflt.battery_moves.moves == spec.moves && dflt.battery_moves.n == spec.n);
 #if KILO_BATTERY_MOVE_COUNT > 0
   static const power::MoveLimit kSpec[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
-  for (const power::MoveLimit& m : kSpec) {  // the spec's table, whatever it holds
-    uint16_t plays = 0;
-    uint16_t need = power::move_min_mv(m.name, &plays);
-    if (m.design == tricks::move_design(m.name))
-      CHECKF(need == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
-    else  // an entry of an older design: the move is unrun
-      CHECKF(need == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0, "%s", m.name);
-    CHECKF(m.limit_mv >= KILO_BATTERY_MOVE_FLOOR_MV, "%s", m.name);
+  {
+    MindRig r(dflt);
+    for (uint32_t i = 0; i < spec.n; i++) {  // the spec's table, whatever it holds
+      const power::MoveLimit& m = kSpec[i];
+      CHECKF(std::strcmp(spec.moves[i].name, m.name) == 0 && spec.moves[i].limit_mv == m.limit_mv &&
+                 spec.moves[i].plays == m.plays && spec.moves[i].design == m.design,
+             "%s", m.name);
+      uint16_t plays = 0;
+      uint16_t need = r.mind.move_min_mv(m.name, &plays);
+      if (m.design == tricks::move_design(m.name))
+        CHECKF(need == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
+      else  // an entry of an older design: the move is unrun
+        CHECKF(need == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0, "%s", m.name);
+      CHECKF(m.limit_mv >= KILO_BATTERY_MOVE_FLOOR_MV, "%s", m.name);
+    }
   }
 #endif
   // a table of the test's own: a tabled move by its whole name and its design, any other the unrun limit
   static const power::MoveLimit kTable[] = {{"hi", 6650, 2, 1}, {"rear_up", 6900, 1, 1}};
+  const power::MoveTable table = {kTable, 2};
   uint16_t plays = 0;
-  CHECK(power::move_min_mv(kTable, 2, "hi", 1, &plays) == 6650 && plays == 2);
-  CHECK(power::move_min_mv(kTable, 2, "rear_up", 1, &plays) == 6900 && plays == 1);
+  CHECK(power::move_min_mv(table, "hi", 1, &plays) == 6650 && plays == 2);
+  CHECK(power::move_min_mv(table, "rear_up", 1, &plays) == 6900 && plays == 1);
   plays = 9;
-  CHECK(power::move_min_mv(kTable, 2, "kick", 1, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  CHECK(power::move_min_mv(kTable, 2, "rear_u", 1) == KILO_BATTERY_MOVE_UNRUN_MV);
-  CHECK(power::move_min_mv(kTable, 1, "rear_up", 1) == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
-  CHECK(power::move_min_mv(nullptr, 0, "hi", 1) == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(table, "kick", 1, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(table, "rear_u", 1) == KILO_BATTERY_MOVE_UNRUN_MV);  // the whole name, not a prefix
+  CHECK(power::move_min_mv(power::MoveTable{kTable, 1}, "rear_up", 1) == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
+  CHECK(power::move_min_mv(MindRig::kFreshPack, "hi", 1) == KILO_BATTERY_MOVE_UNRUN_MV);
+  plays = 9;
+  CHECK(power::move_min_mv(table, nullptr, 1, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
   // the rear-up redesigned (design 2): its entry of design 1 is not its battery, it is unrun again
   plays = 9;
-  CHECK(power::move_min_mv(kTable, 2, "rear_up", 2, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  CHECK(power::move_min_mv(kTable, 2, "hi", 2) == KILO_BATTERY_MOVE_UNRUN_MV);
-  plays = 9;
-  CHECK(power::move_min_mv("no_such_move", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  plays = 9;
-  CHECK(power::move_min_mv(nullptr, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  CHECK(power::move_min_mv("rear_u") == KILO_BATTERY_MOVE_UNRUN_MV);  // the whole name, not a prefix
+  CHECK(power::move_min_mv(table, "rear_up", 2, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(table, "hi", 2) == KILO_BATTERY_MOVE_UNRUN_MV);
+  {  // a Mind given that table judges by it, each move at its current design
+    MindConfig c;
+    c.battery_moves = table;
+    MindRig r(c);
+    bool hi_current = tricks::move_design("hi") == 1, rear_current = tricks::move_design("rear_up") == 1;
+    CHECK(r.mind.move_min_mv("hi", &plays) == (hi_current ? 6650 : KILO_BATTERY_MOVE_UNRUN_MV) &&
+          plays == (hi_current ? 2 : 0));
+    CHECK(r.mind.move_min_mv("rear_up") == (rear_current ? 6900 : KILO_BATTERY_MOVE_UNRUN_MV));
+    plays = 9;
+    CHECK(r.mind.move_min_mv("no_such_move", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  }
   CHECK(KILO_BATTERY_MOVE_FLOOR_MV < KILO_BATTERY_MOVE_UNRUN_MV);
   char why[96];
   power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);

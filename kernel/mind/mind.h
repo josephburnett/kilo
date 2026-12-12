@@ -74,6 +74,7 @@
 #include "engine/walker.h"
 #include "platform.h"
 #include "platform_net.h"
+#include "power/battery.h"
 #include "power/sleep.h"
 #include "record/metrics.h"
 #include "record/recorder.h"
@@ -99,6 +100,9 @@ struct MindConfig {
   bool record_save = false;     // the card saver on from the start (KILO_RECORD_SAVE; the card's SAVE_ON also turns it on)
   bool light_sleep = false;     // A7: LIMP once still, light sleep after 30 s of nothing (power/sleep.h; KILO_LIGHT_SLEEP)
   bool guard = guard::kDefaultOn;  // the distance guard (guard/guard.h; kilo guard on|off --host at run time)
+  // The battery each named move needs (Mind::move_battery): the spec's table, learned from the recordings on
+  // this pack; a host test gives one of its own.
+  power::MoveTable battery_moves = power::spec_moves();
   // Kilo's sounds (sound/player.h): the table the build packed (sound::kSounds) and the
   // platform's output; without either every play request is a counted no-op.
   const sound::Sound* sounds = nullptr;
@@ -188,11 +192,14 @@ class Mind final : public LinkListener,
   // asks (spec [battery] move_*). The maker judges every ask by it (engine/maker.h BatteryJudge), the
   // intent's get-up each try (battery_allows). On USB power (NO_BATTERY) every move may: there is no pack
   // to judge. Else the pack at rest (power/battery.h RestedBattery; without that, the last reading; without
-  // TELEMETRY, none: refused) at or above the move's limit (power/battery.h move_min_mv). Refused: why
+  // TELEMETRY, none: refused) at or above the move's limit (move_min_mv). Refused: why
   // (power::battery_refusal) for the asker's log line, and a REFUSED trick run in the recording (counted in
   // the metrics' refusals). The eye signal is the asker's: a key's and the get-up's, never the behaviour's
   // or the idle layer's.
   bool move_battery(const char* move, char* why, uint32_t n);
+  // The battery at rest `move` needs by the table this Mind judges by (MindConfig::battery_moves) for the
+  // move's current design, and the plays it rests on (power/battery.h move_min_mv).
+  uint16_t move_min_mv(const char* move, uint16_t* plays = nullptr) const;
   // record::MetricsSource
   uint32_t metric_lines() override;
   void metric_line(uint32_t i, char* out, uint32_t n) override;

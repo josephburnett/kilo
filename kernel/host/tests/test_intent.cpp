@@ -624,15 +624,17 @@ void test_automatic_righting() {
   }
   {  // the battery too low for the get-up: refused with the numbers, the eyes' orange flashes, he stays down,
      // and not again by himself (B1 asks again)
-    Rig r;
+    MindConfig c = Rig::remote_cfg();
+    c.battery_moves = MindRig::kFreshPack;
+    Rig r(c);
     r.attach_recorder();
-    r.body.batt_mv = 6500;  // under the get-up's battery (power/battery.h move_min_mv("pop"))
+    r.body.batt_mv = 6500;  // under the get-up's battery (no play on this pack: 7400)
     r.start();
     r.put(KILO_POSTURE_STAND, "stand");
     fall_right(r, 11);
     r.run_ms(6000);
     uint16_t plays = 0;
-    uint16_t need = power::move_min_mv("pop", &plays);
+    uint16_t need = r.mind.move_min_mv("pop", &plays);
     char why[96];
     power::battery_refusal(why, sizeof why, 6500, true, need, plays);  // the wording every asker's refusal has
     CHECKF(r.plays == 0 && r.log.has((std::string("intent: the get-up refused: ") + why + "; he stays as he lies").c_str()),
@@ -651,8 +653,10 @@ void test_automatic_righting() {
     CHECK(r.plays >= 1 && r.state() == State::Standing);
   }
   for (int usb = 0; usb < 2; usb++) {  // at the get-up's battery, and on USB power (no pack to judge): he gets up
-    Rig r;
-    r.body.batt_mv = usb ? 0 : power::move_min_mv("pop");
+    MindConfig c = Rig::remote_cfg();
+    c.battery_moves = MindRig::kFreshPack;
+    Rig r(c);
+    r.body.batt_mv = usb ? 0 : r.mind.move_min_mv("pop");
     if (usb) r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.start();
     r.put(KILO_POSTURE_STAND, "stand");

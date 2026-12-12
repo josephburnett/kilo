@@ -1,6 +1,5 @@
 #include "power/battery.h"
 #include "proto/kilo_protocol.h"
-#include "tricks/model.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -15,19 +14,17 @@ constexpr const MoveLimit* kMoves = nullptr;
 #endif
 }  // namespace
 
-uint16_t move_min_mv(const MoveLimit* table, uint32_t n, const char* move, uint16_t design, uint16_t* plays) {
-  for (uint32_t i = 0; table != nullptr && move != nullptr && i < n; i++) {
-    if (str_eq(table[i].name, move) && table[i].design == design) {
-      if (plays != nullptr) *plays = table[i].plays;
-      return table[i].limit_mv;
+MoveTable spec_moves() { return MoveTable{kMoves, KILO_BATTERY_MOVE_COUNT}; }
+
+uint16_t move_min_mv(const MoveTable& table, const char* move, uint16_t design, uint16_t* plays) {
+  for (uint32_t i = 0; table.moves != nullptr && move != nullptr && i < table.n; i++) {
+    if (str_eq(table.moves[i].name, move) && table.moves[i].design == design) {
+      if (plays != nullptr) *plays = table.moves[i].plays;
+      return table.moves[i].limit_mv;
     }
   }
   if (plays != nullptr) *plays = 0;
   return KILO_BATTERY_MOVE_UNRUN_MV;
-}
-
-uint16_t move_min_mv(const char* move, uint16_t* plays) {
-  return move_min_mv(kMoves, KILO_BATTERY_MOVE_COUNT, move, tricks::move_design(move), plays);
 }
 
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays) {

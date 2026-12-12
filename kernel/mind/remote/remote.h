@@ -111,7 +111,7 @@
 //   roll, the nose's rate) stops it the same way. Refused on USB power
 //   (NO_BATTERY; the key's own refusal, not the battery's), and, as it is asked for, below
 //   its battery at rest (the maker's judge, Mind::move_battery, the rule
-//   every named move is judged by: power/battery.h move_min_mv("rear_up"),
+//   every named move is judged by: Mind::move_min_mv("rear_up"),
 //   what its recorded plays on this pack left after their dips, or the limit
 //   of a move that has not run; the highest reading of the last 20 s: a walk
 //   just stopped sags the reading for a moment). The keys of rows 2 and 3 the
