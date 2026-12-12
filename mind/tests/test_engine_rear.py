@@ -294,7 +294,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     The stand near 70 deg (hind legs 45 / -80) is where the two part: put down at rest the dynamics' hind
     shoulders carry 0.34 against the kernel's 0.47, and on the stand the move reaches (the feet's grip holding
     what the rise left them) 0.65 (test_rear_balance.py): the floor's grip shares the weight there, which
-    neither model fixes (docs/known-gaps-worklist.md item 3)."""
+    neither model fixes (docs/known-gaps-worklist.md item 17)."""
     t, info = rear
     top = list(t.frames[info["top_frame"]].angles[j] for j in CANONICAL)
     old_stand = top[:9] + [-110, -110]

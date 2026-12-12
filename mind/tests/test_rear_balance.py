@@ -13,7 +13,7 @@ trips; and that a leg that gives way is still left to the mind's watch. On the s
 take back about a degree before the left knee's servo runs out.
 
 Simulation only: nothing here has run on Kilo. The dynamics do not model a servo giving way beyond its
-compliance (docs/known-gaps-worklist.md items 2, 7).
+compliance (docs/known-gaps-worklist.md items 2, 3).
 """
 
 from __future__ import annotations
