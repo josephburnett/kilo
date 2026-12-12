@@ -152,16 +152,20 @@ uint8_t stream_step(Stream& s, uint16_t tick, const int16_t out[DRIVEN_COUNT]);
 inline bool stream_on(const Stream& s) { return s.state != ST_OFF; }
 // Every leg of the pose played is a foot (the geometric balance applies).
 inline bool stream_feet(const Stream& s) { return !(s.cur.flags & POSE_JOINT_LEGS); }
-// The balance the next key (or the pose held) asks for: none, joint-space,
-// or, with the tail's tip among its supports, the tripod's (only that: on
-// the way onto the tripod, before its support holds, nothing corrects, so
-// the joint-space balance, made for four feet, never fights the rise).
-enum StreamBalance : uint8_t { BAL_NONE = 0, BAL_JOINTS = 1, BAL_TRIPOD = 2 };
+// The balance the support of the segment played allows (the support both its ends declare: the feet and
+// the tail's tip the plan has on the floor through the whole of it): none (nothing that can push on the
+// floor), joint-space (all four feet), the hind legs' (a hind foot down and neither front one: the tripod, the
+// hind feet alone; the roll only, through the hind legs), or held (three feet, the front feet alone, a
+// diagonal: a correction through the feet he pivots on would push him further over, so it stays as it is).
+enum StreamBalance : uint8_t { BAL_NONE = 0, BAL_JOINTS = 1, BAL_TRIPOD = 2, BAL_HOLD = 3 };
 uint8_t stream_balance(const Stream& s);
-// The tripod: the hind feet and the tail's tip, nothing else.
-#define SUPPORT_TRIPOD (KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL)
-// He stands on the tripod this tick (the support of the segment played).
-inline bool stream_tripod(const Stream& s) { return s.support == SUPPORT_TRIPOD; }
+#define SUPPORT_FRONT (KILO_SUPPORT_FLAGS_LF | KILO_SUPPORT_FLAGS_RF)
+#define SUPPORT_HIND (KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB)
+#define SUPPORT_TRIPOD (SUPPORT_HIND | KILO_SUPPORT_FLAGS_TAIL)  // the hind feet and the tail's tip
+// On the hind legs this tick (the support of the segment played: a hind foot, no front one, the tail's tip
+// or not): the balance corrects the roll through the hind legs, and the fall reflex judges the pitch
+// against [fall] tripod_pitch_deg.
+inline bool stream_tripod(const Stream& s) { return !(s.support & SUPPORT_FRONT) && (s.support & SUPPORT_HIND); }
 // Keys waiting in the queue.
 inline uint8_t stream_queued(const Stream& s) { return s.n; }
 // The attitude the joints are told to give the body, a16 ([0] pitch, [1]

@@ -779,7 +779,7 @@ static void test_sparse() {
 }
 
 // ---- Joint angles, the head, the joint-space balance, limits --------------------------------
-// A trick's first key from SIT (26 deg nose up), joint angles with BALANCE and the model's attitude:
+// A trick's first key from SIT (26 deg nose up), joint angles on four feet and the model's attitude:
 // the reference starts there, not at level, so the joint-space correction does not run toward level.
 static void test_the_reference_starts_at_the_first_key() {
   posture(POSTURE_SIT);
@@ -787,8 +787,9 @@ static void test_the_reference_starts_at_the_first_key() {
   in.att.pitch = (int16_t)(-26 * 16);
   in.att.roll = 8;
   tick(20);
+  CHECK(body_goal_balance(b, BAL_KP99) == GOAL_OK);
   Pose j;
-  j.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
+  j.flags = 0x0F;
   for (int l = 0; l < 4; l++)
     j.sh[l] = posture_angle(POSTURE_SIT, (uint8_t)(3 + l)) / 16.0, j.kn[l] = posture_angle(POSTURE_SIT, (uint8_t)(7 + l)) / 16.0;
   j.pitch = -20, j.roll = 0.5;  // the key's end: where the move takes him
@@ -842,15 +843,15 @@ static void test_joints() {
   posture(POSTURE_STANCE, 0, 50);
   tick();
   CHECK(!body_stream_on(b) && arbiter_idle_moving(b.arb) && b.arb.idle.n == 50);
-  // The joint-space balance: with BALANCE the correction acts toward the
-  // key's attitude (a steady 6 deg roll read: it builds), without it the
-  // correction decays.
+  // The joint-space balance: on four feet (the keys' support) the correction
+  // acts toward the key's attitude (a steady 6 deg roll read: it builds); with
+  // nothing on the floor that can push (support 0) it decays.
   stance(KILO_POSTURE_FLAGS_BALANCE);
   CHECK(body_goal_balance(b, BAL_KP99) == GOAL_OK);
   Pose s = j;
   s.head[0] = NAN;
   for (int l = 0; l < 4; l++) s.sh[l] = posture_angle(POSTURE_STAND, (uint8_t)(3 + l)) / 16.0, s.kn[l] = posture_angle(POSTURE_STAND, (uint8_t)(7 + l)) / 16.0;
-  s.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
+  s.flags = 0x0F;
   in.att.roll = 6 * 16;
   feet((uint16_t)(b.tick + 10), s);
   tick(60);
@@ -858,7 +859,16 @@ static void test_joints() {
   CHECKF(b.bal.active && c < -32 && !b.stream.geo, "joint-space corr %d", c);
   CHECK(b.arb.out[3] == joint_clamp(joint_id(3), (int16_t)(posture_angle(POSTURE_STAND, 3) + balance_joint(b.bal, 3))));
   CHECK(tlog.back().ref_roll == 0 && tlog.back().corr_roll == c);
-  s.flags = 0x0F;
+  // On three feet (the left hind one up) the correction is held as it is, neither grown nor decayed: through
+  // the feet he would pivot on it would push him further over.
+  s.sup = 0x07;
+  feet((uint16_t)(b.tick + 3), s);
+  tick(60);
+  CHECK(b.bal.ax[BAL_ROLL].corr == c && stream_balance(b.stream) == BAL_HOLD);
+  s.sup = 0x0F;
+  feet((uint16_t)(b.tick + 3), s);
+  tick(3);
+  s.sup = 0;
   feet((uint16_t)(b.tick + 3), s);
   tick(80);
   CHECK(b.bal.ax[BAL_ROLL].corr == 0 && !b.bal.active);
@@ -1287,11 +1297,11 @@ static void test_cost() {
 }
 
 // ---- The tripod: the hind feet and the tail's tip --------------------------------------------
-// A stand on the two hind feet and the tail's tip (support RB LB TAIL), BALANCE: the front paws folded
+// A stand on the two hind feet and the tail's tip (support RB LB TAIL): the front paws folded
 // up (-15, 0), the hind legs (sh, kn), 59.5 deg nose up as the rear-up's.
 static Pose tripod_pose(double sh, double kn) {
   Pose s;
-  s.flags = 0x0F | KILO_POSE_FLAGS_BALANCE;
+  s.flags = 0x0F;
   s.sup = SUPPORT_TRIPOD;
   for (int l = 0; l < 4; l++) {
     bool front = leg_front((uint8_t)l);
@@ -1339,10 +1349,11 @@ static void onto_tripod(const Pose& s) {
   in.att.roll = i16(s.roll * 16);
   feet((uint16_t)(b.tick + 20), s);
   tick(19);
-  // on the way from STANCE (four feet) the support is only the hind feet, not the tripod: nothing corrects
-  // (the joint-space balance, made for four feet, does not take a key on the tripod for its own), though
-  // the IMU reads 59.5 deg nose up against a reference that only gets there on the key's tick
-  CHECK(!b.stream.tri && !b.bal.active && b.bal.ax[BAL_PITCH].corr == 0 && b.bal.ax[BAL_ROLL].corr == 0);
+  // on the way from STANCE (four feet) the support both keys declare is the hind feet: the roll through the
+  // hind legs, never the pitch (the IMU reads 59.5 deg nose up against a reference that only gets there on
+  // the key's tick: the joint-space balance, made for four feet, does not take it); the roll as the model's
+  CHECK(b.stream.support == SUPPORT_HIND && b.stream.tri && b.bal.ax[BAL_PITCH].corr == 0 &&
+        b.bal.ax[BAL_ROLL].corr == 0);
   tick(1);
   CHECK(b.stream.support == SUPPORT_TRIPOD && b.stream.tri && b.stream.geo);
   tick(30);
@@ -1417,9 +1428,9 @@ static void test_tripod() {
   tick(50);
   CHECK(b.bal.ax[BAL_PITCH].corr == 0 && b.bal.ax[BAL_ROLL].corr == 0);
   in.att.pitch = i16(s.pitch * 16);
-  // The hand-over: the next key the same pose with no BALANCE and support 0 (the player's keys off the
-  // tripod), from a correction built up: it decays through the hind legs, and ends at 0 with the legs
-  // exactly as played; only then is the tripod's balance over.
+  // The hand-over: the next key the same pose with nothing that can push on the floor (support 0), from a
+  // correction built up: it decays through the hind legs, and ends at 0 with the legs exactly as played;
+  // only then is the tripod's balance over.
   {
     TripodPlant pl;
     pl.start();
@@ -1445,14 +1456,16 @@ static void test_tripod() {
     CHECK(c0 > 16 && ticks_tri > 3 && !b.stream.tri && !b.stream.geo && legs_as(o) && worst < 3);
     CHECK(tlog.back().support == 0 && !(tlog.back().flags & KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE));
   }
-  // On the tripod without BALANCE nothing is corrected.
+  // On the tripod with SET_BALANCE off nothing is corrected.
   {
+    static const uint8_t off[5] = {0, 253, 30, 2, 15};
+    CHECK(body_goal_balance(b, off) == GOAL_OK);
     Pose n = s;
-    n.flags = 0x0F;
     feet((uint16_t)(b.tick + 3), n);
     in.att.roll = i16((s.roll - 6) * 16);
     tick(60);
     CHECK(b.stream.support == SUPPORT_TRIPOD && b.bal.ax[BAL_ROLL].corr == 0 && !b.bal.active);
+    CHECK(body_goal_balance(b, BAL_KP99) == GOAL_OK);
   }
   // The rear-up's stand (hind legs 45 / -110: the knee bent 20 deg, nearly straight) with Kilo's
   // calibration ([model.servo] czp, the right hind shoulder re-seated): his left hind knee's servo ends

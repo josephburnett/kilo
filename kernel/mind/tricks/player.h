@@ -11,8 +11,9 @@
 // 2. Clears the latched SET_POSTURE goal (a refresh would end the stream),
 //    then sends the keys (KeySeq: per frame its move's end, a step's jump,
 //    its hold's end) as POSE with every leg as joint angles, the head joints
-//    the trick sets (the others left to the body's posture), the frame's
-//    BALANCE flag with the trick's expected attitude as the reference, EASE
+//    the trick sets (the others left to the body's posture), the attitude
+//    the model predicts as the balance's reference and the feet and tail it
+//    has on the floor as the support the body balances through, EASE
 //    for a cosine frame, FALL_OK for a get-up. The trick starts on the body's
 //    next tick: frame 0's move from wherever the joints are, its key at
 //    start + its dur (never closer than KILO_POSE_LOOKAHEAD_TICKS: a key
@@ -132,6 +133,11 @@ struct PlayResult {
   float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
   float over_s;
   int8_t load_joint;  // ...which servo (canonical id, as played: mirrored with the trick)
+  uint8_t load_frame;  // ...in the move into which frame
+  // The furthest frame whose keys went out before a stop or a landing (the last frame when it ran to its
+  // end): how far the play got. A play stopped past load_frame has had the move's hardest part
+  // (kilo.logs.battery counts its dip).
+  uint8_t reached;
   float margin_mm;    // the model's least margin of his weight inside what carries him along it (predicted)
   bool overload;    // played though over_s passes hold_over_s (a kTrickLoadWarn trick: warned, not refused)
   uint8_t adapted;  // holds the error stream asked for (above), and their time in all

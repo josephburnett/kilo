@@ -220,3 +220,14 @@ def test_sitting_back_on_the_hind_housings_is_not_going_over():
     frames = [(f["dur"], f["hold"], f["easing"], f["angles"]) for f in d["frames"]]
     p = E.predict(frames=frames, start="stand")
     assert not p["tips"], p["why"]
+
+
+@pytest.mark.parametrize("name", sorted(__import__("kilo.tricks.skills", fromlist=["x"]).ENGINE_SKILLS))
+def test_every_frame_says_what_he_stands_on(name):
+    # the support every key declares is the rest's contacts (the board balances through it): a move the model
+    # plays has a foot on the floor in every frame; nothing only where nothing that can push touches it
+    t, pred = E.skill(name)
+    if pred["tips"]:
+        return
+    sup = [f["support"] for f in pred["frames"]]
+    assert sup and all(s & 0xF for s in sup), (name, sup)

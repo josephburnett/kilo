@@ -246,7 +246,7 @@
    "fields": {
     "epoch": 7,
     "tick": 900,
-    "flags": 127,
+    "flags": 111,
     "leg": [
      480,
      480,
@@ -266,10 +266,10 @@
     "roll": 32,
     "support": 14
    },
-   "payload": "0784037fe001e00100fbc00340fc40fcc003d002f00520fe008020fe20000e",
-   "decoded": "110e0784037fe001e00100fbc00340fc40fcc003d002f00520fe008020fe20000eca8f",
-   "wire": "0b110e0784037fe001e00110fbc00340fc40fcc003d002f00520fe058020fe20040eca8f00",
-   "note": "four joint-mode legs (a paw up), balance, fall-ok, eased; the tail left to IDLE"
+   "payload": "0784036fe001e00100fbc00340fc40fcc003d002f00520fe008020fe20000e",
+   "decoded": "110e0784036fe001e00100fbc00340fc40fcc003d002f00520fe008020fe20000ec8e6",
+   "wire": "0b110e0784036fe001e00110fbc00340fc40fcc003d002f00520fe058020fe20040ec8e600",
+   "note": "four joint-mode legs (a paw up), fall-ok, eased; the tail left to IDLE"
   },
   {
    "name": "set_head_hold",

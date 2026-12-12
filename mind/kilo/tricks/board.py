@@ -4,14 +4,14 @@
 POSE stream, the balance, the arbiter's limits and slew, as on Kilo's ATmega) and plays a trick to it as
 the mind's player sends it (kernel/mind/tricks/player.cpp send_key): a key at the end of each frame's
 move (its ease) and one at the end of its hold, every leg joint angles, the attitude the predictor gives
-the frame (or the trick's own path), flag BALANCE where the frame asks or the predictor has him on his
-four feet alone or on the hind feet and the tail's tip alone, and there the support RB LB TAIL.
+the frame (or the trick's own path), and the support the predictor has him on there (the feet and the
+tail's tip it has on the floor): the board balances through it.
 kilo.tricks.dynamics.simulate(board=...) gives it the dynamics' IMU reading every tick and plays its
 joint outputs: the board's balance closes the loop through the model of his body on the floor.
 
 What it leaves out: the link's timing (each key reaches the board well before its tick), the player's
-watch (the dynamics' own checks stand for it; a stop is the straight line to the end posture without
-BALANCE, as the player's stop without a landing), and the IMU's own lag and noise.
+watch (the dynamics' own checks stand for it; a stop is the straight line to the end posture on its four
+feet, as the player's stop without a landing), and the IMU's own lag and noise.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from . import model as M
 
 FLAGS_JOINTS = P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB | P.PoseFlags.JOINT_LB
 TRIPOD = P.SupportFlags.RB | P.SupportFlags.LB | P.SupportFlags.TAIL
+FEET = P.SupportFlags.LF | P.SupportFlags.RF | P.SupportFlags.RB | P.SupportFlags.LB
 QUEUED = 4  # keys sent ahead of the one being played toward (the body queues P.POSE_DEPTH)
 
 
@@ -36,10 +37,10 @@ def _a16(deg: float) -> int:
 
 class Board:
     """The core playing ``trick`` (a kilo.tricks.model.Trick) from STAND. ``pred``: the one predictor's
-    view of it (kilo.engine.predict: per frame pitch, roll, four_feet, tripod); ``track``: the trick's own
+    view of it (kilo.engine.predict: per frame pitch, roll, support); ``track``: the trick's own
     nose-up path per frame (the rear-up's, kilo.engine.rear info["predicted"]), the keys' pitch where
-    given. ``kp``: SET_BALANCE's Kp (the mind's on Kilo: 0.99); None: the balance never on (the keys
-    without BALANCE). ``czp``: the servos' zeros by legacy joint id (the dynamics' Params.czp: the ends
+    given. ``kp``: SET_BALANCE's Kp (the mind's on Kilo: 0.99); None: SET_BALANCE never sent, the
+    balance off (a study). ``czp``: the servos' zeros by legacy joint id (the dynamics' Params.czp: the ends
     of each servo's travel), set as the calibration. Call ``tick`` once per 20 ms from the play's first
     tick."""
 
@@ -47,7 +48,6 @@ class Board:
         self.core = CoreBody()
         self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []
-        self.balance = kp is not None
         self.log: list[dict] = []  # per tick: the core's dump (corr, active, support, on the tripod, fall state)
         self.epoch = self.core.dump()["epoch"]
         if czp is not None:
@@ -82,11 +82,9 @@ class Board:
             ang = [cur[k] if a == M.ANGLE_UNCHANGED else float(a) for k, a in enumerate(wire)]
             cur = ang
             fp = pred["frames"][i]
-            tripod = bool(fp.get("tripod")) and self.balance
-            bal = self.balance and (kf.balance or fp["four_feet"] or tripod)
             pitch = -track[i] if track is not None else fp["pitch"]
-            flags = FLAGS_JOINTS | (P.PoseFlags.BALANCE if bal else 0)
-            sup = int(TRIPOD) if bool(fp.get("tripod")) else 0
+            flags = FLAGS_JOINTS
+            sup = int(fp["support"])
             move = dict(flags=int(flags | (P.PoseFlags.EASE if int(kf.easing) == 1 else 0)), support=sup)
             at += kf.dur
             self.keys.append((at, self._pose(ang, pitch, fp["roll"], **move)))
@@ -119,16 +117,16 @@ class Board:
         d = self.core.dump()
         self.log.append({"k": k, "corr": d["balance_corr"], "active": d["balance_active"],
                          "support": d["stream_support"], "out": d["out"], "limited": d["limited"],
-                         "on_tripod": d["stream_state"] != 0 and d["stream_support"] == int(TRIPOD),
+                         "on_tripod": d["stream_state"] != 0 and not d["stream_support"] & 3 and bool(d["stream_support"] & 12),
                          "fall": d["fall_state"]})
         return np.array(d["out"], float) / 16.0
 
     def stop(self, k: int, stop_ticks: int, end) -> None:
         """The mind's stop at the play's tick ``k``: the keys not sent are dropped, the queued ones held
-        where he is, then the straight line to ``end`` (joint dict) over ``stop_ticks``, no BALANCE."""
+        where he is, then the straight line to ``end`` (joint dict) over ``stop_ticks``, on its four feet."""
         self.sent = len(self.keys)
         ang = [float(end[n]) for n in JOINTS]
-        m = self._pose(ang, 0.0, 0.0, flags=int(FLAGS_JOINTS), support=0)
+        m = self._pose(ang, 0.0, 0.0, flags=int(FLAGS_JOINTS), support=int(FEET))
         m.tick = (self.t0 + k + stop_ticks) & 0xFFFF
         self._send(m)
 

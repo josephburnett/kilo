@@ -199,13 +199,15 @@ void test_plays_through_the_stream_to_done() {
   std::vector<kilo_pose_t> k = r.keys();
   CHECK(!k.empty());
   // frame 0 as joint angles: every leg, the head (hi drives it), eased, the epoch; the attitude the model
-  // predicts there (the board's reference), and the board's balance on where the model has him on four feet
+  // predicts there (the board's reference), and what the model has him standing on there (the support the
+  // board balances through)
   const uint8_t all = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB |
                       KILO_POSE_FLAGS_JOINT_LB;
   const engine::Prediction& pr = r.player.prediction();
   CHECK(r.player.result().predicted && pr.n == hi->n_frames && !pr.tips);
-  uint8_t bal = pr.four_feet[0] ? KILO_POSE_FLAGS_BALANCE : 0;
-  CHECK(k[0].epoch == 4 && k[0].flags == (all | KILO_POSE_FLAGS_EASE | bal) && k[0].support == 0);
+  CHECKF(k[0].epoch == 4 && k[0].flags == (all | KILO_POSE_FLAGS_EASE) && k[0].support == pr.support[0] &&
+             (pr.support[0] & 0xF) != 0,
+         "flags %u support %u", k[0].flags, k[0].support);
   CHECKF(k[0].pitch == pr.pitch[0] && k[0].roll == pr.roll[0] && pr.pitch[0] != 0, "pitch %d roll %d", k[0].pitch,
          k[0].roll);
   CHECK(k[0].head[0] == hi->frames[0].ang[0] * 16 && k[0].head[2] == hi->frames[0].ang[2] * 16 &&
@@ -756,12 +758,10 @@ void test_the_watch_follows_the_bend() {
 }
 
 // The rear-up played (engine/rear.h): on the tripod of the hind feet and the tail's tip (the predictor's
-// tripod: the stand, the stretch, the bats, the fold) every key asks for the board's balance (BALANCE) and
-// says the tripod (support RB LB TAIL), so the board corrects the roll through the hind legs there; its
-// attitude is the move's own path, 59.5 deg nose up, past the +-30 POSE once carried (the board had no
-// reference on the stand). Where he is on his four feet alone (the look, the crouch, the stand at the end)
-// the joint-space balance as for every trick; the frames between (the settle, the gather and the lower,
-// on the feet and the tail) without it.
+// tripod: the stand, the stretch, the bats, the fold) every key says the tripod (support RB LB TAIL), so the
+// board corrects the roll through the hind legs there; its attitude is the move's own path, past the +-30
+// POSE once carried. Every other key says what the model has him on (the four feet, with the tail's tip from
+// the settle to the resettle): no key declares nothing, so the board balances through the whole move.
 void test_the_rear_up_balances_on_the_tripod() {
   Rig r;
   static engine::Rear rear;
@@ -784,14 +784,13 @@ void test_the_rear_up_balances_on_the_tripod() {
   bool top = false;
   for (size_t i = 0; i < k.size() && i < want.size(); i++) {
     uint8_t f = want[i].frame;
-    bool bal = (k[i].flags & KILO_POSE_FLAGS_BALANCE) != 0;
+    // every key declares what the model has him standing on there, and he always stands on something
+    CHECKF(k[i].support == pr.support[f] && (pr.support[f] & 0xF) != 0, "%s: support %u", ru.frame_names[f],
+           k[i].support);
     if (pr.tripod[f]) {
       on_tripod++;
-      CHECKF(bal && k[i].support == tripod, "%s: flags %u support %u", ru.frame_names[f], k[i].flags, k[i].support);
+      CHECKF(k[i].support == tripod, "%s: support %u", ru.frame_names[f], k[i].support);
       CHECKF(k[i].pitch == -ru.track_a16[f] && k[i].pitch < -50 * 16, "%s: pitch %d", ru.frame_names[f], k[i].pitch);
-    } else {
-      CHECKF(k[i].support == 0 && bal == pr.four_feet[f], "%s: flags %u support %u", ru.frame_names[f], k[i].flags,
-             k[i].support);
     }
     top = top || std::strcmp(ru.frame_names[f], "rear") == 0;
   }
@@ -805,7 +804,9 @@ void test_the_rear_up_balances_on_the_tripod() {
     const char* n = ru.frame_names[f];
     bool between = !std::strcmp(n, "settle") || !std::strcmp(n, "gather") || !std::strcmp(n, "lower") ||
                    !std::strcmp(n, "resettle");
-    if (between) CHECKF(!pr.tripod[f] && !pr.four_feet[f], "%s", n);
+    // the front feet down with the tail's tip: all four feet (the joint-space balance); the way down's first
+    // move plays on what both its ends have, the hind feet and the tail (the hind legs' roll)
+    if (between) CHECKF(!pr.tripod[f] && (pr.support[f] & 0xF) == 0xF, "%s: support %u", n, pr.support[f]);
   }
   CHECK(top && on_tripod >= 10);
 }

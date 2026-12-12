@@ -186,10 +186,12 @@ class CoreBody:
         self._port: FdTransport | None = None  # pty mode
         self._running = True
         self._rt: threading.Thread | None = None
-        # real time only (start_realtime): while a stream of joint angles plays (a trick: TELEMETRY support 0, or the tripod's)
-        # the IMU reports the attitude the mind's model predicts (TELEMETRY ref_*), a tick later: a body that
+        # real time only (start_realtime): while a stream of joint angles plays (a trick: the mind's last POSE
+        # has a JOINT leg) the IMU reports the attitude the mind's model predicts (TELEMETRY ref_*), a tick later: a body that
         # does what the model says (the harness has no physics); off once something scripts the attitude
         self.follow_model = False
+        self._joints = False  # the mind's last POSE had a leg in joint angles
+        self._mind_decoder = default_codec().new_decoder()
         self._follow: tuple[float, float] | None = None
         self._following = False
         # Boot time: from a reset to the HELLO the body is busy (the DMP init);
@@ -276,9 +278,8 @@ class CoreBody:
                 name, msg = str(f.type), f.payload
             self.sent.append((now, name, msg))
             if self.follow_model and name == "TELEMETRY":
-                # a trick: joint angles, no feet (support 0) or the tripod of the hind feet and the tail
-                streaming = bool(msg.flags & P.TelemetryFlags.STREAM) and (
-                    msg.support == 0 or bool(msg.support & P.SupportFlags.TAIL))
+                # a trick: a stream of joint angles (the mind's keys say so)
+                streaming = bool(msg.flags & P.TelemetryFlags.STREAM) and self._joints
                 if streaming:
                     self._follow = (msg.ref_pitch / 16, msg.ref_roll / 16)
                 elif self._following:
@@ -304,6 +305,15 @@ class CoreBody:
             return  # the bytes wait (the UART's RX ring) until the core runs
         data = self._to_body.take_all()
         if data:
+            for f in self._mind_decoder.feed(data):  # what the stream is: joint angles or feet
+                if not isinstance(f, DecodeError) and f.type == P.MsgId.POSE:
+                    try:
+                        m = P.decode_payload(f.type, f.payload)
+                    except ValueError:
+                        continue
+                    joint = (P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB
+                             | P.PoseFlags.JOINT_LB)
+                    self._joints = bool(m.flags & joint)
             self._cmd("rx " + data.hex())
 
     def _pump(self) -> None:

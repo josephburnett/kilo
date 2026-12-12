@@ -316,6 +316,9 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
     for (uint8_t k = 0; k < 3; k++) m.head[k] = (int16_t)planner::round_i(j.a[k] * 16);
     m.pitch = clamp_pitch(planner::round_i(pitch * 16));
     m.roll = clamp_roll(planner::round_i(roll * 16));
+    // the end posture (STAND, SIT: on the four feet by the model, mind/tests/test_one_model.py): the board
+    // balances through what both ends of the way there have on the floor
+    m.support = (uint8_t)(KILO_SUPPORT_FLAGS_LF | KILO_SUPPORT_FLAGS_RF | KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB);
     keyed = link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m);
     if (keyed) {
       last_sent_ = tick;
@@ -449,6 +452,7 @@ bool TrickPlayer::load_check() {
   result_.load_kgcm = pred_.load_kgcm;
   result_.over_s = pred_.over_s;
   result_.load_joint = (int8_t)j;
+  result_.load_frame = (uint8_t)pred_.load_frame;
   result_.margin_mm = pred_.margin;
   int load = planner::round_i(pred_.load_kgcm * 100), hold = planner::round_i(m.hold_kgcm * 100);
   int over = planner::round_i(pred_.over_s * 100), most = planner::round_i(m.hold_over_s * 100);
@@ -579,7 +583,6 @@ void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
 
 bool TrickPlayer::send_key(const TrickKey& k) {
   const Trick& t = *trick_;
-  const Keyframe& f = t.frames[k.frame];
   kilo_pose_t m = {};
   // (a key closer than the look-ahead could arrive after its tick: it waits, and so do the ones after it)
   int64_t tick = base_ + shift_ + (int64_t)k.at;
@@ -588,11 +591,6 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   m.epoch = (uint8_t)epoch_;
   m.tick = (uint16_t)(tick & 0xFFFF);
   m.flags = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB | KILO_POSE_FLAGS_JOINT_LB;
-  // the board corrects where the trick asks, and where the model has him on his four feet alone, or on the
-  // hind feet and the tail's tip alone (the tripod: the roll through the hind legs; the key's support says so)
-  bool four = result_.predicted && pred_.four_feet[k.frame] && !(t.flags & kTrickFallOk);
-  bool tripod = result_.predicted && pred_.tripod[k.frame] && !(t.flags & kTrickFallOk);
-  if ((f.flags & kFrameBalance) || four || tripod) m.flags |= KILO_POSE_FLAGS_BALANCE;
   if (t.flags & kTrickFallOk) m.flags |= KILO_POSE_FLAGS_FALL_OK;
   if (k.ease == kCosine) m.flags |= KILO_POSE_FLAGS_EASE;
   for (uint8_t l = 0; l < 4; l++) {
@@ -622,14 +620,15 @@ bool TrickPlayer::send_key(const TrickKey& k) {
     m.pitch = clamp_pitch(t.exp_pitch * 16);
     m.roll = clamp_roll((mirror_ ? -t.exp_roll : t.exp_roll) * 16);
   }
-  // joint angles: no foot model (TELEMETRY support 0 while it plays), except on the tripod, which the board
-  // balances through the hind legs
-  m.support = tripod ? (uint8_t)(KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL) : 0;
+  // what he stands on at this key, by the model: the board balances through it (all four feet in joint
+  // space, the hind legs' roll on the hind feet, held on three); without a prediction nothing is declared
+  m.support = result_.predicted ? pred_.support[k.frame] : 0;
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&m, sizeof m)) return false;
   ring_[ring_n_ % kRing] = {tick, m};
   ring_n_++;
   last_sent_ = tick;
   last_frame_ = k.frame;
+  if (!landing_ && !stopping_ && k.frame > result_.reached) result_.reached = k.frame;
   sent_++;
   return true;
 }

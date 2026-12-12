@@ -8,7 +8,7 @@
 #define SLEW_POSE 8    // body pose pitch/roll: 0.5 deg per tick
 #define POSE_MAX 480   // +-30 deg
 #define SHARE_FULL 4u  // a leg's whole share of the correction, quarters
-#define FLAGS_KNOWN (POSE_JOINT_LEGS | KILO_POSE_FLAGS_BALANCE | KILO_POSE_FLAGS_FALL_OK | KILO_POSE_FLAGS_EASE)
+#define FLAGS_KNOWN (POSE_JOINT_LEGS | KILO_POSE_FLAGS_FALL_OK | KILO_POSE_FLAGS_EASE)
 
 static_assert(sizeof(PoseKey) == 30, "PoseKey: 30 B");
 
@@ -129,9 +129,10 @@ void stream_stop(Stream& s) {
 }
 
 uint8_t stream_balance(const Stream& s) {
-  const PoseKey& k = s.n ? s.q[0] : s.cur;
-  if (!(k.flags & KILO_POSE_FLAGS_BALANCE)) return BAL_NONE;
-  return (k.support & KILO_SUPPORT_FLAGS_TAIL) ? BAL_TRIPOD : BAL_JOINTS;
+  uint8_t f = (uint8_t)(s.support & 0xF);
+  if (f == 0xF) return BAL_JOINTS;
+  if (stream_tripod(s)) return BAL_TRIPOD;
+  return f ? BAL_HOLD : BAL_NONE;
 }
 
 int16_t stream_ref(const Stream& s, uint8_t axis) {

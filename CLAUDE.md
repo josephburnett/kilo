@@ -19,6 +19,7 @@ One clean system: one path for every request, one body model, nothing silent. Ki
 ## Rules for the system
 
 - Every move is planned on the model in `protocol/spec.toml`, checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or add the gap to `docs/known-gaps-worklist.md`.
+- Balance is always on. Every pose in every move says what he stands on, taken from the model, and the board balances through it. The only exception is when nothing that can push is on the floor. The Pi judges when the error is past what the board can take back, and then stops and lands.
 - A remote key always does what it says, in every mode. If it cannot, Kilo gives the refused signal and the log says why. A new mode must be checked against every key.
 - Keys, the laptop, his behaviour and the distance guard all ask for moves through the same request path. Do not build a second one.
 - Eye signals are for the person standing next to him, and only for things that person can act on then. Diagnostics go to the log. Do not add signals or sounds without asking. No speaker is wired.

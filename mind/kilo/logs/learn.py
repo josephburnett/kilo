@@ -959,12 +959,12 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
 # the model number each pose's lasting offset points at, by the kind of pose and the axis
 POINTS = {
     ("posture", "nose_up"): "[model.correction] imu_pitch_deg, or the legs' lengths front against hind (item 6)",
-    ("posture", "roll"): "[model.correction] imu_roll_deg or leg_dz_mm (items 6, 14)",
+    ("posture", "roll"): "[model.correction] imu_roll_deg or leg_dz_mm (items 6, 13)",
     ("walk", "nose_up"): "[model.correction] imu_pitch_deg, com_dx_mm (item 6)",
-    ("walk", "roll"): "com_dy_mm, leg_dz_mm, a leg's zero: the left pull (item 14)",
-    ("frame", "nose_up"): "com_dx_mm, com_dz_mm, the give of the legs carrying him (items 13, 16)",
+    ("walk", "roll"): "com_dy_mm, leg_dz_mm, a leg's zero: the left pull (item 13)",
+    ("frame", "nose_up"): "com_dx_mm, com_dz_mm, the give of the legs carrying him (items 12, 15)",
     ("frame", "roll"): "com_dy_mm, the give of the legs carrying him on three legs, or on two and the tail "
-                       "([model.correction] tripod_lean_deg; items 12, 16)",
+                       "([model.correction] tripod_lean_deg; items 5, 15)",
 }
 
 
@@ -1364,10 +1364,10 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                      "its sag)")
             lying, stand = ch["slopes"].get("lying"), ch["slopes"].get("standing")
             if lying and stand:
-                L.append(f"lying with the servos on against standing (worklist item 27): {lying['mv_per_min']:.1f} against "
+                L.append(f"lying with the servos on against standing (worklist item 25): {lying['mv_per_min']:.1f} against "
                          f"{stand['mv_per_min']:.1f} mV/min by the fit; the spells above are the direct comparison")
             else:
-                L.append(f"lying with the servos on against standing (worklist item 27): {ch['seconds'].get('lying', 0)} s lying, "
+                L.append(f"lying with the servos on against standing (worklist item 25): {ch['seconds'].get('lying', 0)} s lying, "
                          f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
         elif ch.get("why"):
             L.append(ch["why"])

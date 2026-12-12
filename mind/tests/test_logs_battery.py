@@ -148,29 +148,54 @@ def test_the_halving_rule():
     assert lim == 6251  # a millivolt above it: rounded up, never under the rule
 
 
-def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE", design: int = 1) -> B.Play:
-    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f", design)
+def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE", design: int = 1, reached: int = -1,
+       load_frame: int = -1) -> B.Play:
+    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f", design,
+                  reached, load_frame)
 
 
 D1 = {name: 1 for name in B.GATED}  # every move of design 1
 
 
-def test_only_a_play_that_ran_to_its_end_counts():
-    # fell, stopped (a key, OFF BALANCE), failed: less than the whole move took from the pack
+def test_a_play_counts_once_it_had_the_hardest_part():
+    # a play that ran to its end counts; one that fell, was stopped or failed counts once it played past the
+    # frame of the move's peak servo load (the hardest part: the dip is the whole move's), else not
     t = B.Table(6000, 7400, 1, {})
-    plays = [_p("rear_up", 2, 10, 300, "FELL"), _p("rear_up", 2, 20, 200, "STOPPED"),
-             _p("hi", 2, 30, 100, "FAILED"), _p("hi", 2, 40, 150)]
+    plays = [_p("rear_up", 2, 10, 300, "FELL"), _p("rear_up", 2, 20, 200, "STOPPED", reached=3, load_frame=4),
+             _p("hi", 2, 30, 100, "FAILED"), _p("hi", 2, 40, 150),
+             _p("rear_up", 2, 50, 691, "STOPPED", reached=11, load_frame=4)]
     new, applied, _ = B.apply(t, plays, D1)
-    assert list(new.moves) == ["hi"] and new.moves["hi"].plays == 1 and new.moves["hi"].limit_mv == 6775
+    assert list(new.moves) == ["hi", "rear_up"] and new.moves["hi"].plays == 1 and new.moves["hi"].limit_mv == 6775
+    assert new.moves["rear_up"].plays == 1 and new.moves["rear_up"].limit_mv == 7046
     why = [w for _, lim, w in applied if lim is None]
-    assert why == ["ended FELL: less than the whole move", "ended STOPPED: less than the whole move",
-                   "ended FAILED: less than the whole move"]
-    # the reason comes from the play's end mark
+    assert why == ["ended FELL how far it got is not recorded: less than the whole move",
+                   "ended STOPPED before the frame of its peak load (reached 3, the peak in 4): less than the whole move",
+                   "ended FAILED how far it got is not recorded: less than the whole move"]
+    # the reason comes from the play's end mark, how far it got from the watch mark
     s = _stream()
     _tel(s, 0, 45, 7900)
     _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
+    s.marks.append(walkrec.Mark(int(32 * S), "watch", {"off_balance": "0", "reached": "3", "load": "143",
+                                                        "load_frame": "4"}))
     ps = B.plays_of(_sorted(s))[0]
-    assert ps[0].reason == "STOPPED" and B.apply(t, ps, D1)[0].moves == {}
+    assert ps[0].reason == "STOPPED" and (ps[0].reached, ps[0].load_frame) == (3, 4)
+    assert B.apply(t, ps, D1)[0].moves == {}
+    s.marks[-1].fields["reached"] = "11"
+    ps = B.plays_of(_sorted(s))[0]
+    assert B.apply(t, ps, D1)[0].moves["rear_up"].plays == 1
+
+
+def test_how_far_an_older_recording_got_from_its_log():
+    # before the watch mark carried them: the load line's frame and the landing's
+    s = _stream()
+    _tel(s, 0, 45, 7900)
+    _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
+    s.marks.append(walkrec.Mark(int(30 * S), "path", {"names": "look,crouch,settle,gather,rear,lower,stand"}))
+    s.logs.append(flight.LogRec(int(30 * S) + 1000, 2, "trick rear_up: servo load: at most 1.43 kg cm (the rb "
+                                                       "shoulder, frame 4): MORE THAN A SERVO HOLDS; past 0.90 for 0.81 s"))
+    s.logs.append(flight.LogRec(int(31 * S), 1, "trick rear_up: landing: from lower the planned way down, from lower"))
+    ps = B.plays_of(_sorted(s))[0]
+    assert (ps[0].reached, ps[0].load_frame) == (5, 4) and ps[0].past_peak
 
 
 def test_apply_in_time_order_per_move_once():
@@ -343,3 +368,21 @@ def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, mon
     assert after.since_boot == 1 and after.moves["hi"].plays == 1 and after.moves["hi"].last_boot == 2
     # both at once: refused
     assert B.main(_args(tmp_path, args.files, card_reset=1, new_pack=1)) == 2
+
+
+def test_the_pack_under_a_phase_s_load_undoes_the_body_s_filter():
+    # the body samples the pack 10 times a second through an IIR of alpha 1/16; TELEMETRY carries it 25 times
+    # a second: the pack at 8000 mV, 7500 under a load from 2.0 to 2.6 s, 7800 from 2.6 to 3.2 s
+    def raw(t):
+        return 7500 if 2.0 <= t < 2.6 else 7800 if 2.6 <= t < 3.2 else 8000
+    y, tel, n = 8000.0, [], 0
+    for i in range(0, 1000):  # 4 ms steps
+        t = i * 0.004
+        if i % 25 == 0:  # a 10 Hz sample
+            y += (raw(t) - y) / 16
+        if i % 10 == 0:  # a 25 Hz TELEMETRY
+            tel.append((int(t * S), round(y)))
+    u = B._under_load(tel, int(2.0 * S), int(2.6 * S))
+    assert abs(u["load_mv"] - 7500) <= 15 and u["mean_mv"] > 7800, u  # the reading lags; the load does not
+    u = B._under_load(tel, int(2.6 * S), int(3.2 * S))
+    assert abs(u["load_mv"] - 7800) <= 15, u
