@@ -1232,6 +1232,18 @@ move_unrun_mv = 7400
 since_boot = 1
 
 [battery.pack.moves]
+butt_up = { limit_mv = 6531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
+check_around = { limit_mv = 6829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
+come_here = { limit_mv = 6637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
+dig = { limit_mv = 6864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
+handshake = { limit_mv = 6387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
+kick = { limit_mv = 6382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
+pop = { limit_mv = 6340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
+rear_up = { limit_mv = 7046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
+scratch = { limit_mv = 6420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
+stretch = { limit_mv = 6414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
+table = { limit_mv = 6660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
+wash_face = { limit_mv = 6504, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 155960 }
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
 # kernel/mind/planner/model.h; the IK limits also body/src/core/ik.cpp). The

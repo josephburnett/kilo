@@ -224,9 +224,24 @@ Where the board's balance through the declared support falls short.
     - To close: trots at 201.6 mm/s with the landing stepped a few mm either
       side; corr_roll compared between boots at 144 mm/s.
 
+28. **Each move's battery near its limit.**
+    - Gap: every counted play started on a pack at rest of 7.28 V or more,
+      yet the limits reach down to 6.34 V (pop), 6.38 (kick), 6.39
+      (handshake). The dip grows as the pack falls (kick 129 mV at 7.55 V,
+      351 and 407 at 7.28; scratch 167 at 7.55, 319 at 7.28), so a play near
+      its limit likely dips more than the table expects (inference). The
+      limits of pop and kick sit less above 6.0 V than their largest
+      recorded dip (366 and 407 mV). The floor is the board's CRITICAL trip,
+      which latches him limp until a reboot; the limits under 6.5 V start
+      while the board warns.
+    - Why: a named move started near its limit can latch the board's
+      CRITICAL trip.
+    - To close: plays of the cheap moves at 6.4 to 6.8 V at rest, their dip
+      against the pack's charge; the rule then scales the dip by the charge.
+
 ## The system
 
-28. **The keys' screen is a second verdict.**
+29. **The keys' screen is a second verdict.**
     - Gap: keys play the original's tricks only if `engine/skill.h`'s own
       screen passes them. It differs from the predictor and the dynamics on
       boxing, high five and hands up (they hold; it refuses) and scratch
@@ -236,17 +251,17 @@ Where the board's balance through the declared support falls short.
     - To close: the owner decides scratch and the push-up; the screen takes
       the predictor's verdict.
 
-29. **No speaker.**
+30. **No speaker.**
     - Gap: nothing is wired to the Pi's audio jack.
     - Why: sound cannot be used.
     - To close: the owner wires a speaker and amplifier.
 
-30. **The model's params can be set on the body.**
+31. **The model's params can be set on the body.**
     - Gap: model params set on the body are not read by the mind.
     - Why: the body and the model then disagree.
     - To close: keep, read into the model, or refuse them.
 
-31. **The battery table rests on the card's boot count.**
+32. **The battery table rests on the card's boot count.**
     - Gap: `[battery.pack]` counts plays by the card's boot number, which a
       new card restarts. Two boots of one number would not be told
       apart. A new pack is known only by `--new-pack BOOT`.
@@ -254,12 +269,12 @@ Where the board's balance through the declared support falls short.
     - To close (a decision): a boot number kept on the body or carried by
       the card writer, or the pack named in the recording.
 
-32. **The idle layer sits with no posture held.**
+33. **The idle layer sits with no posture held.**
     - Gap: after a refused sitting move it acts as if sitting.
     - Why: moves start from a wrong posture.
     - To close: decide what it holds after a refusal, and test it.
 
-33. **The battery reading rises when the servos go on.**
+34. **The battery reading rises when the servos go on.**
     - Gap: at 13 of 37 switchings the reading rose 230 to 470 mV as the
       servos went on.
       The board reads the pack against its own 5 V, so a dipping supply
@@ -268,7 +283,7 @@ Where the board's balance through the declared support falls short.
     - To close: a voltmeter on the pack beside the reading; or the board
       measuring its supply against its 1.1 V reference.
 
-34. **Walks and postures are not on the battery rule.**
+35. **Walks and postures are not on the battery rule.**
     - Gap: only moves asked for by name pass the learned limit. Walks and
       postures meet only the body's 6.2 V trip, and the behaviour rests by
       its own percent of the estimated curve (item 24). A fast trot drew
@@ -277,7 +292,7 @@ Where the board's balance through the declared support falls short.
     - To close (a decision): the same rule for walks and postures, their
       dip learned per gait and speed.
 
-35. **What Kilo does not record.**
+36. **What Kilo does not record.**
     - Gap: a recording leaves out the boot's date and time (the Pi has no
       clock), the board's servo calibration and live parameters at boot
       (`CAL_VALUES`, `PARAM_VALUE`), the board's own joint angles and raw
