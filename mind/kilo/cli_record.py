@@ -139,12 +139,12 @@ def parse_run_id(text: str) -> int:
     return int(text)
 
 
-def _index(out: Path, fetched: dict[int, str] | None = None) -> None:
+def _index(out: Path, fetched: dict[int, str] | None = None, when: dict[str, Any] | None = None) -> None:
     """The folder's index.json brought up to date with what was just written (kilo.logs.index)."""
     from kilo.logs import index
 
     if out.is_dir():
-        print(f"index: {index.refresh(out, fetched)}", flush=True)
+        print(f"index: {index.refresh(out, fetched, when=when)}", flush=True)
 
 
 def _rec_status(hl: HostLink) -> Any | None:
@@ -386,6 +386,17 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
     except HostRefused as e:
         print(f"kilo fetch: this mind has no flight recorder ({e.code_name})", file=sys.stderr)
         return EXIT_ERR
+    # The Pi has no clock: the laptop's beside the mind's uptime dates the boot he is in (the index's
+    # laptop_clock and started; never in the recording's bytes)
+    try:
+        st = hl.status()
+        when: dict[str, Any] | None = {"wall": time.time(), "boot": rs.boot, "uptime_s": st.uptime_ms / 1000}
+    except (HostRefused, HostError):
+        when = None
+    if when is not None and rs.boot:
+        print(f"clock: the laptop's {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(when['wall']))} is "
+              f"{when['uptime_s']:.1f} s into boot {rs.boot}: it started at "
+              f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(when['wall'] - when['uptime_s']))}", flush=True)
     if rs.boot == 0:
         print("kilo fetch: the mind has no boot number yet: it has not read its SD card (no card, or the boot is "
               f"only seconds old; card {enum_name(P.RecordCardState, rs.card_state)}). Its recordings are named by "
@@ -465,7 +476,7 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
     elif not clash:  # a card numbered afresh: its boot numbers are not the folder's
         for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
             print(line, flush=True)
-    _index(out, {b: "network" for b in wrote})
+    _index(out, {b: "network" for b in wrote}, when)
     return status
 
 

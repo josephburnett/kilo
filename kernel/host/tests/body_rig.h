@@ -32,6 +32,7 @@ struct FakeBody {
   uint32_t streams = 0;        // POSE streams started (a walk, a trick: the first POSE from IDLE)
   int drop_hellos = 0;
   int16_t cal[16] = {};  // the calibration offsets (a16): CAL_SET changes, CAL_GET answers (CAL_VALUES)  // this many HELLO_REQ go unanswered (the answer lost in a stalled loop)
+  int16_t params[KILO_PARAM_COUNT] = KILO_PARAM_DEFAULTS_INIT;  // PARAM_GET answers (PARAM_VALUE) with these
   uint64_t next_tel = 0;
   std::vector<Sent> sent;  // every frame the mind wrote
   // the ACK status for a command (return 0xFF: no answer)
@@ -176,6 +177,12 @@ struct FakeBody {
           serial.feed_frame(KILO_MSG_STATS, seq++, &r, sizeof r);
         }
         if (s.type == KILO_MSG_CAL_GET) serial.feed_frame(KILO_MSG_CAL_VALUES, seq++, cal, sizeof cal);
+        if (s.type == KILO_MSG_PARAM_GET && s.payload.size() == 1 && s.payload[0] < KILO_PARAM_COUNT) {
+          static const int16_t kRange[KILO_PARAM_COUNT][3] = KILO_PARAM_TABLE_INIT;  // min, max, default
+          uint8_t id = s.payload[0];
+          kilo_param_value_t v = {id, params[id], kRange[id][0], kRange[id][1], kRange[id][2]};
+          serial.feed_frame(KILO_MSG_PARAM_VALUE, seq++, &v, sizeof v);
+        }
         continue;
       }
       if (s.type == KILO_MSG_CAL_SET && st == KILO_ACK_STATUS_OK && s.payload.size() == 3)

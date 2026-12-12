@@ -292,7 +292,9 @@ void test_full_run() {
   }
   CHECK(seq && ranges);
   std::vector<Sent> ss = r.body.of(KILO_MSG_SET_STREAM);
-  CHECK(ss.size() >= 2 && ss.front().payload[0] == 1 && ss.back().payload[0] == KILO_TELEMETRY_DEFAULT_DIV);
+  // (the first is the boot reading's, link/body_reading.h); JOINTS and IMU_RAW kept once a second throughout
+  CHECK(ss.size() >= 3 && ss[ss.size() - 2].payload[0] == 1 && ss.back().payload[0] == KILO_TELEMETRY_DEFAULT_DIV);
+  for (const Sent& s : ss) CHECK(s.payload[1] == kRecordStreamDiv && s.payload[2] == kRecordStreamDiv);
   // the end: STAND, the balance goal as it was
   const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);

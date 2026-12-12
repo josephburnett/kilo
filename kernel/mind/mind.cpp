@@ -51,7 +51,8 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
       eye_driver_(link_),
-      recorder_(clock, link_) {
+      recorder_(clock, link_),
+      reading_(link_, clock, log_) {
   sleep_.set_enabled(cfg.light_sleep);
   remote::set_rear_up_key(cfg.rear_up_key);
   link_.set_listener(this);
@@ -218,6 +219,7 @@ void Mind::poll() {
   }
   link_.poll();
   host_.collect();  // a relayed CAL or PARAM_*: the body's answer, before anyone else uses the command slot
+  reading_.poll(!walker_.active() && !measure_.active());  // the slot is theirs while they set up
   stats(now);
   lap("the link");
   walker_.poll();
@@ -759,6 +761,7 @@ void Mind::on_event(const kilo_event_t& e) {
 
 void Mind::on_reboot(const kilo_hello_t* hello, const char* why) {
   metrics_.body_reboots++;
+  reading_.restart();  // the body started again: its calibration, params and streams read again
   if (tap_ != nullptr) tap_->on_reboot(hello, why);
 }
 

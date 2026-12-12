@@ -272,6 +272,34 @@ behaviour and the idle moves.
   flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
   `kilo runs --fetch` takes one run. The data is committed, so both
   machines and every later analysis have it (`data/README.md`).
+  After each board boot the mind reads the board through the link
+  (`link/body_reading.h`): its 16 calibration offsets and every param go
+  into the log and, as frames, the recording, so a re-seated servo's zero or
+  a changed param shows in the boot it happened in; a model param off the
+  spec's default is a warning. It also turns on the board's own joint
+  angles (`JOINTS`, the angles it drives after its limits, slew and balance)
+  and raw accelerometer and gyro counts (`IMU_RAW`) once a second each:
+  about 50 bytes a second on the link and 54 in the recording, against
+  about 3.4 kB a second the recording takes at rest. At every tick they
+  would cost 2.5 kB a second on the link (a tenth of its 25 kB a second)
+  and 2.7 kB a second in the recording, nearly doubling it, and with
+  `TELEMETRY` they would fill the board's 96-byte send buffer each walking
+  tick. The mind's first log line names its build and every build option.
+  The Pi has no clock: the index dates a boot by the laptop's clock, beside
+  the mind's uptime when a network fetch reaches him during the boot, or as
+  an upper bound by when the boot was first fetched.
+- **The attitude's rate.** `TELEMETRY` (the attitude, the rates, the
+  balance's correction, the support, the battery, the range) comes 25 times
+  a second, and 50 during a walk and the self-measurement. The walker plans
+  each 20 ms tick against the last reading and the self-measurement looks
+  for a tip that starts within a few ticks, so they need every tick. The
+  trick player's watch stops a move after five readings in a row off its
+  band, 0.2 s at 25 a second; at 50 it would stop 0.1 s sooner. 25 a second
+  halves the frame's cost: each is 41
+  bytes on the link and 43 in the recording, about 1 kB a second either way
+  at 25 a second, a third of the recording at rest. More than 50 a second is
+  not possible without a faster board tick: the board measures and sends
+  once a tick.
 - **Host channel** (`net/`). The laptop's `kilo --host` over TCP port 5300.
   Frames travel inside a Noise KN channel. The kernel has the laptops'
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
