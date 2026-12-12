@@ -2852,7 +2852,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'servo_lag_ms': ('a leg starts moving this long after it is told', 'ms', 'fitted to the floor recordings of 2026-11-15'),
     'servo_tau_ms': ('...and then closes 63 % of the gap in this time', 'ms', 'fitted to the floor recordings of 2026-11-15'),
     'correction.com_dx_mm': ('centre of mass further forward than the model above', 'mm', 'fitted by prediction to the floor recordings, 2026-11-22'),
-    'correction.com_dy_mm': ('centre of mass further to the left', 'mm', '0: what the floor recordings say'),
+    'correction.com_dy_mm': ('centre of mass further to the left', 'mm', "0, not applied: the predictor's verdict on the recorded pee (went over), scratch, paw wash and kick (held), boots 20 to 27, bounds it -4 to -3 (kilo log learn); not weighed"),
     'correction.com_dz_mm': ('centre of mass higher', 'mm', 'fitted to the get-ups on the floor, 2026-12-01; the standing recordings cannot separate it'),
     'correction.sag_deg_per_kg_cm': ('how much the leg servos give under load', 'deg per kg cm', 'fitted by prediction to the floor recordings, 2026-11-22'),
     'correction.leg_dz_mm': ('each leg longer than commanded (left front, right front, right back, left back)', 'mm', 'a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02'),

@@ -37,25 +37,38 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
    - To close: a held settle pose; `com_dx_mm` and the hind zeros.
 
 5. **Centre of mass to the side, and the lean on the stand.**
-   - Gap: `com_dy_mm` is 0, not measured; the first rear-up's falls bound
-     it 2 to 6 mm right. On the hind feet and the tail the lean changes
-     side with the stand: knees -110 leaned 1.7 to 3.7° right in three
-     plays, an older tripod 1.1 to 3.0° left, knees -80 4.0° left. No one
-     centre of mass or servo fits all three; a lean that follows the knees'
-     bend points at a hind knee's zero or give (inference). The model counts
-     the most lean seen (`tripod_lean_deg` 3.7).
+   - Gap: `com_dy_mm` is 0, not weighed. The predictor's verdict matches
+     every play near the edge only from -4 to -3, to his right (the pee
+     went over; the scratch, paw wash and kick held); not applied, since
+     it changes the rear-up's plan and the walks. No held
+     attitude can measure it: on rigid legs a lean on three or four feet
+     is the feet's geometry. On the hind feet and the tail the lean changes
+     side with the stand: knees -63 0.6 to 1.7° left, knees -80 3.8° left,
+     knees -110 1.6 to 3.7° right. The model's lean there moves 1.3 to 1.8°
+     per degree of a hind shoulder's zero, 0.6 to 0.9 of a hind knee's, the
+     same way at every stand, so no fixed zero leans it both ways; a hind
+     servo's give whose load turns with the knees' bend could (inference).
+     The model counts the most lean seen (`tripod_lean_deg` 3.7).
    - Why: every tip to the side.
-   - To close: a held three-legged pose per leg in the self-measurement,
-     the hind knees' zeros checked, then `kilo model fit`.
+   - To close: the kitchen scale under the left feet and the right feet
+     (`com_dy_mm` to half a millimetre); servo give in the predictor's rest,
+     fitted to the stands.
 
 6. **Tilt sensor offset, and what held poses keep.**
    - Gap: standing level the sensor reads 2.3° nose down and 0.5° roll
-     (`imu_pitch_deg`, `imu_roll_deg`): mounting or leg length, unknown. In
-     SIT he reads 0.7° more nose down than the reference and 1.3° right side
-     down; STAND 0.9° right side down; walks 0.3 to 0.8° right side up.
+     (`imu_pitch_deg`, `imu_roll_deg`): mounting or leg length, unknown.
+     Against the model, measured roll less predicted: standing -0.4 ± 0.5°
+     (18 holds), sitting -1.7 ± 0.5 (23), walks +0.3 to +0.8. The sensor is
+     one offset for all three, so the differences are the legs. No leg
+     joint's zero explains them: fitting one to three of the eight zeros
+     with the sensor's offset predicts the moves left out no better than
+     the offset alone (1.2 to 1.5° rms against 1.5), and the best set
+     changes with the moves left out. `kilo log learn` prints every held
+     pose's residual (poses).
    - Why: it is added to every prediction.
-   - To close: a reading with the frame level on blocks, legs off the
-     ground; the sitting roll against a hind leg's zero.
+   - To close: the phone's level on the frame held level on blocks, the
+     legs off the ground: the sensor's own offset, both axes; what is left
+     in each stance is then the legs'.
 
 7. **Ground travel of the trot and the crawl.**
    - Gap: the trot's and crawl's ground fractions are 1; the walk's 0.73.
@@ -105,10 +118,17 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - To close: its stored calibration against the model's; photographs.
 
 15. **Lean on three legs.**
-    - Gap: a front paw up, he leans about 6° less than the model; a hind leg
-      up, about 3° more.
+    - Gap: measured roll less the model's, a leg up: sitting, the left
+      front paw (the model leans him 9 to 11° right) +3.9 (face wash) and
+      +6.5 (hi); standing, the left front (kick) +1.6, the right front
+      (paw wash) -1.5, the left hind (scratch, model 12.3° right) -3.4,
+      (come here) -1.2. No zero within 5° of any leg joint makes the
+      scratch's: the model's lean there moves at most 0.2° per degree. The
+      compliant statics (`kilo.measure.statics`, sag 4) fits these no
+      better than the rigid rest (2.1 against 1.4° rms).
     - Why: three-legged tricks pass close to the edge.
-    - To close: a held three-legged pose per leg in the self-measurement.
+    - To close: a held three-legged pose per leg in the self-measurement;
+      servo give in the predictor's rest.
 
 16. **The self-measurement tips him too little.**
     - Gap: most lifts do not reach the tipping point; its fit (feet 132.8
@@ -185,10 +205,20 @@ Where the board's balance through the declared support falls short.
 
 23. **Tipping margin.**
     - Gap: the margins (7.5 mm for a posture, 3 mm for the rear-up) are
-      chosen. 79 plays held (from 0.0 mm), 24 went over (up to 34.4 mm): no
-      margin separates them.
+      chosen. On the one path, the rear-up apart, 145 plays held from 0.0
+      mm and 7 went over: the pee three times (2.1 mm), hi twice on its
+      old way back (0.1, 0.2), good boy (0.1) and a sitting move started
+      while he still stood (34.4). No margin separates them. The verdict
+      refuses the three pees and the three scratches, which held; with the
+      centre of mass 3.5 mm right (item 5) it refuses the pees alone. It
+      plays hi's way back
+      (sitting to standing in 0.8 s; he rolled onto his left) and good boy
+      (the model kept him up on his hind feet; he came down onto his
+      front): both leave sitting for another stance, which the rigid rest
+      puts at once where he did not go (inference).
     - Why: it decides which moves play.
-    - To close: more plays; the check proposes a rule at five of each.
+    - To close: a verdict on a change of stance out of sitting (the trick
+      dynamics', or a margin on the move into it); more plays near the edge.
 
 24. **The pack's charge curve.**
     - Gap: `[battery] curve_mv` is an estimate. On a full pack the fall at
@@ -270,9 +300,12 @@ Where the board's balance through the declared support falls short.
       the card writer, or the pack named in the recording.
 
 33. **The idle layer sits with no posture held.**
-    - Gap: after a refused sitting move it acts as if sitting.
+    - Gap: none known in the code: with no posture held (a play refused
+      after one that ended) the layer goes by where the state estimate has
+      him, and does nothing when he is settled in neither. Not yet seen on
+      Kilo.
     - Why: moves start from a wrong posture.
-    - To close: decide what it holds after a refusal, and test it.
+    - To close: a random-mode run on Kilo with a refused play in it.
 
 34. **The battery reading rises when the servos go on.**
     - Gap: at 13 of 37 switchings the reading rose 230 to 470 mV as the
