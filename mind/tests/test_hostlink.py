@@ -374,7 +374,8 @@ def test_params_over_the_host_channel(mind):
         assert ei.value.code_name == "NOT_CONTROLLER"
         hl.take_control(keepalive=False)
         assert hl.param_set(P.ParamId.WD_STOP_MS, 600) == "WD_STOP_MS 500 -> 600"
-        assert hl.param_set(P.ParamId.BATT_WARN_MV, 6600, persist=True) == "BATT_WARN_MV 6500 -> 6600, saved"
+        d = P.PARAMS_BY_NAME["BATT_WARN_MV"].default  # the spec's default, wherever the probe has it
+        assert hl.param_set(P.ParamId.BATT_WARN_MV, 6600, persist=True) == f"BATT_WARN_MV {d} -> 6600, saved"
         with pytest.raises(HostRefused) as ei:
             hl.param_set(P.ParamId.WD_STOP_MS, 50)
         assert ei.value.code_name == "BAD_ARG" and "100..5000 ms" in str(ei.value)

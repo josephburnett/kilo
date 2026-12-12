@@ -4,10 +4,12 @@
 static uint8_t pending;
 
 void adc_init(void) {
-  ADMUX = _BV(REFS0) | 7;  // AVCC (5 V) reference, channel ADC7 = A7
+  adc_select(ADC_PACK);
   // Enable, clock 16 MHz / 128 = 125 kHz (the 50-200 kHz full-accuracy band).
   ADCSRA = _BV(ADEN) | _BV(ADPS2) | _BV(ADPS1) | _BV(ADPS0);
 }
+
+void adc_select(uint8_t input) { ADMUX = _BV(REFS0) | input; }  // against AVCC (the board's 5 V)
 
 void adc_start(void) {
   ADCSRA |= _BV(ADSC);  // no ISR touches ADCSRA, so the RMW is safe

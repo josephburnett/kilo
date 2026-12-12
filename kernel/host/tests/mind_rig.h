@@ -29,10 +29,12 @@ struct MindRig {
       : mind(body.serial, body.clock, log, with_listener ? &listener : nullptr, cfg) {}
   virtual ~MindRig() = default;
 
-  // A pack with no recorded play (MindConfig::battery_moves): every named move needs
-  // KILO_BATTERY_MOVE_UNRUN_MV. A test that judges the battery gives the Mind this table, or one of its own,
-  // never the spec's, which is written from the recordings after every run.
-  static constexpr power::MoveTable kFreshPack = {nullptr, 0};
+  // A pack with no recorded play (MindConfig::battery_moves) whose untried moves these tests judge at
+  // 7400 mV: above the behaviour's low mark (7000), so a refusal shows while the tree stays awake (the spec's
+  // own untried limit is empty, 6600, where the tree winds down). A test that judges the battery gives the
+  // Mind this table, or one of its own, never the spec's, which is written from the recordings after every
+  // run.
+  static constexpr power::MoveTable kFreshPack = {nullptr, 0, 7400};
   // The remote on (kilo-mind-host --remote): the tests' usual start.
   static MindConfig remote_cfg() {
     MindConfig c;

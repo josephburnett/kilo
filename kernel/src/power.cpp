@@ -188,3 +188,17 @@ bool CKiloPower::soc (kilo::power::Soc *pOut)
 
 	return true;
 }
+
+bool CKiloPower::throttled (uint32_t *pBits)
+{
+	// One property-mailbox call (GET_THROTTLED), as soc() makes it.
+	CBcmPropertyTags Tags;
+	TPropertyTagSimple Throttled;
+	Throttled.nValue = 0xFFFF;
+	if (!Tags.GetTag (PROPTAG_GET_THROTTLED, &Throttled, sizeof Throttled, 4))
+	{
+		return false;
+	}
+	*pBits = Throttled.nValue;
+	return true;
+}

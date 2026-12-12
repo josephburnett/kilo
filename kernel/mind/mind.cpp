@@ -282,6 +282,7 @@ void Mind::poll() {
   }
   lap("the alive layer (a trick made)");
   battery_step();
+  supply_step(clock_.now_us());
   head_for_walk();
   posture_moves();
   righting_step();
@@ -358,6 +359,8 @@ bool Mind::rested_mv(uint16_t* mv) {
 // to clear), or the body in LOW_BATT; whether or not the behaviour runner is on. The eyes turn orange.
 void Mind::battery_step() {
   const BodyState& b = link_.state();
+  if (b.has_telemetry && b.telemetry.batt_mv != 0 && !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY))
+    last_batt_mv_ = b.telemetry.batt_mv;
   bool low_mode = b.has_telemetry && b.telemetry.mode == KILO_MODE_LOW_BATT;
   double pct = 0;
   bool has = rested_pct(&pct);
@@ -379,6 +382,68 @@ void Mind::battery_step() {
       logf(log_, LogLevel::Info, "battery: no longer tired (no battery reading: USB power?)");
   }
   guard_.set_tired(tired_);
+}
+
+// What plays now, for a warning: "playing rear_up (1840 ms in)", "walking", "a posture move", "at rest".
+void Mind::what_plays(char* out, uint32_t n) {
+  uint64_t now = clock_.now_us();
+  if (player_.busy() && player_.trick() != nullptr)
+    format(out, n, "playing %s (%u ms in)", player_.trick()->name,
+           player_.played_at_us() != 0 && now > player_.played_at_us()
+               ? (unsigned)((now - player_.played_at_us()) / 1000u)
+               : 0u);
+  else if (walker_.active())
+    format(out, n, "walking");
+  else if (intent_.moving())
+    format(out, n, "a posture move");
+  else
+    format(out, n, "at rest");
+}
+
+// The pack for a warning: "pack 6123 mV (filtered), 7012 mV at rest".
+void Mind::pack_now(char* out, uint32_t n) {
+  uint16_t rested = 0;
+  if (last_batt_mv_ == 0)
+    format(out, n, "no pack reading");
+  else if (sleep_.rested_mv(&rested))
+    format(out, n, "pack %u mV (filtered), %u mV at rest", (unsigned)last_batt_mv_, (unsigned)rested);
+  else
+    format(out, n, "pack %u mV (filtered)", (unsigned)last_batt_mv_);
+}
+
+// The Pi's under-voltage flag, once a second (GET_THROTTLED: bit 0 under-voltage now, 1 the ARM's frequency
+// capped, 2 throttled, 3 the soft temperature limit; bits 16..19 the same since boot). A now-bit coming on,
+// or a since-boot bit with none now (it came and went between two looks), is a warning with the pack and
+// what plays; the now-bits clearing is a line. The red power light on the Pi board goes out with bit 0.
+void Mind::supply_step(uint64_t now) {
+  if (now < throttled_next_us_) return;
+  throttled_next_us_ = now + kThrottledEveryUs;
+  uint32_t bits = 0;
+  if (!sleep_.throttled(&bits)) return;
+  constexpr uint32_t kSeen = 0xF000Fu;
+  uint32_t was = throttled_known_ ? throttled_ & kSeen : 0u;
+  bool first = !throttled_known_;
+  throttled_known_ = true;
+  throttled_ = bits;
+  if (first && bits == 0) {
+    logf(log_, LogLevel::Info, "power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second");
+    return;
+  }
+  if ((bits & kSeen) == was) return;
+  char pack[64], plays[64];
+  pack_now(pack, sizeof pack);
+  what_plays(plays, sizeof plays);
+  uint32_t now_bits = bits & 0xFu, new_since = (bits & ~was) & 0xF0000u;
+  if (now_bits & ~was)
+    logf(log_, LogLevel::Warn, "power: the Pi's supply: %s now (get_throttled 0x%x); %s; %s",
+         (bits & 1u) ? "under-voltage" : ((bits & 6u) ? "the ARM throttled" : "at its soft temperature limit"),
+         (unsigned)bits, pack, plays);
+  else if (new_since != 0 && now_bits == 0)
+    logf(log_, LogLevel::Warn, "power: the Pi's supply: %s between two looks, gone now (get_throttled 0x%x); %s; %s",
+         (new_since & 0x10000u) ? "under-voltage" : "throttled", (unsigned)bits, pack, plays);
+  else if (now_bits == 0)
+    logf(log_, LogLevel::Info, "power: the Pi's supply: back, nothing now (get_throttled 0x%x); %s; %s", (unsigned)bits,
+         pack, plays);
 }
 
 // ---- Kilo's sounds ----------------------------------------------------------
@@ -496,9 +561,23 @@ void Mind::stats(uint64_t now) {
       mem_copy(&st, r.reply, sizeof st);
       logf(log_.status(), LogLevel::Info,
            "body STATS: uptime %u s overruns %u max tick %u us rx_crc_err %u rx_overflow %u pose_dropped %u "
-           "pose_underruns %u",
+           "pose_underruns %u batt_scale %u pm",
            (unsigned)st.uptime_s, st.overruns, st.max_tick_us, st.rx_crc_err, st.rx_overflow, st.pose_dropped,
-           st.pose_underruns);
+           st.pose_underruns, (unsigned)st.batt_scale_pm);
+      // The first answer: the board up much longer than this mind kept its power while the Pi started again
+      // (its supply dipped under a load and came back, or it rebooted itself after a kernel update).
+      uint32_t mind_s = (uint32_t)((now - started_us_) / 1000000u);
+      if (!body_ahead_checked_) {
+        body_ahead_checked_ = true;
+        if (st.uptime_s > mind_s + kBodyAheadS) {
+          char pack[64];
+          pack_now(pack, sizeof pack);
+          logf(log_, LogLevel::Warn,
+               "power: the Pi started again while the board kept its power: the board is up %u s, this mind %u s "
+               "(the Pi's supply failed and came back, or a kernel update rebooted it); %s",
+               (unsigned)st.uptime_s, (unsigned)mind_s, pack);
+        }
+      }
     }
   }
   if (cfg_.stats_period_ms == 0 || now < next_stats_us_) return;
@@ -761,6 +840,16 @@ void Mind::on_event(const kilo_event_t& e) {
 
 void Mind::on_reboot(const kilo_hello_t* hello, const char* why) {
   metrics_.body_reboots++;
+  // Not flashed, not asked for: the board lost its supply or hung (a brown-out keeps its RAM and reads as
+  // WARM_UNEXPECTED, a deeper one as COLD). Its last reading and what played are the low pack's evidence.
+  if (hello != nullptr && last_batt_mv_ != 0 && (hello->reset_cause == KILO_RESET_CAUSE_COLD ||
+                           hello->reset_cause == KILO_RESET_CAUSE_WARM_UNEXPECTED)) {
+    char pack[64], plays[64];
+    pack_now(pack, sizeof pack);
+    what_plays(plays, sizeof plays);
+    logf(log_, LogLevel::Warn, "power: the board restarted under the Pi (reset %s): last %s; %s",
+         reset_cause_name(hello->reset_cause), pack, plays);
+  }
   reading_.restart();  // the body started again: its calibration, params and streams read again
   if (tap_ != nullptr) tap_->on_reboot(hello, why);
 }

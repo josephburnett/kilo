@@ -224,6 +224,7 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
       u.st.dmp_rate_hz = L.dmp_rate;
       u.st.pose_dropped = B->stream.dropped;
       u.st.pose_underruns = B->stream.underruns;
+      u.st.batt_scale_pm = battery_scale_pm(B->batt);
       rt = KILO_MSG_STATS;
       len = sizeof u.st;
       break;

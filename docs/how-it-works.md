@@ -80,8 +80,13 @@ The body never depends on the mind for safety:
   so: the rear-up's stand, nose up by design) the pitch's limit is 85°;
   going over backward from there he passes upright and the roll trips it. The body has no get-up of its own. Getting up is a move the
   mind plans and streams with the `FALL_OK` flag.
-- **Battery.** The body warns below 6.5 V, lies down and refuses motion
-  below 6.2 V, and goes limp below 6.0 V.
+- **Battery.** The body goes limp below 5.0 V (2.5 V a cell) held for a
+  second, until a restart: the one guard on the cells under load. Just above
+  it, below 5.1 V for 5 s, it lies down and refuses motion. It reads the pack
+  against its own 5 V, which sags with the pack below about 6.4 V (a guess
+  from the regulator and diode on the board), so it also reads its 1.1 V
+  reference and scales the pack's reading by how far the 5 V has sagged
+  (`STATS batt_scale_pm`).
 - **Boot.** A cold boot stays limp because the pose is unknown. The body
   never stands without the mind.
 
@@ -154,19 +159,31 @@ Every move takes the same path, whoever asked for it.
    the face wash, the pee, the stretch) and the get-up also need enough
    battery at rest, whoever asks for it: a key, the laptop, the behaviour or
    the random mode. One check judges them all as they are asked for: the
-   pack at rest, less the dip the move causes, must stay at or above 6.0 V.
+   pack at rest must be at or above the move's limit, and never below what
+   the charge curve calls empty (6.6 V), so the cells never sit discharged.
+   Each play moves its move's limit halfway toward the floor plus the dip the
+   play caused. The floor is the cells' bottom, 5.0 V, until a recording
+   shows the board restarting under the Pi: then the floor is the highest
+   voltage that happened at. Nothing else holds a move back: the probe for
+   the hardware's real limits is that he plays down to them, and the
+   recordings say where they are.
    A play counts toward its move's dip once it ran to its end, or was
    stopped after the frame where the model puts the move's peak servo load:
    by then it has drawn the pack as the whole move does.
    On USB power there is no pack to judge. The postures, the walks and the
    random mode's small moves are not judged by it: only the body's own
-   trips hold them back (it refuses motion below 6.2 V), and the behaviour
-   rests by itself when the pack is low. A refusal is logged with the numbers
-   and recorded as a refused trick; only a key's, the laptop's and the
-   get-up's flash the eyes.
+   trips hold them back, and the behaviour rests by itself when the pack is
+   low. A refusal is logged with the numbers and recorded as a refused
+   trick; only a key's, the laptop's and the get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
-   no play on this pack needs 7.4 V. The table is built into the kernel, so
+   no play on this pack needs only the pack above empty. The same command
+   reports per boot the lowest true voltage (the filter undone), what played
+   then, every sign of a failure and how the boot ended, and keeps the
+   hardware's bounds in `[battery.bounds]`: per kind of failure the lowest
+   voltage survived and the highest one it happened at
+   (`kilo.logs.lowpack` says how each shows). The table is built into the
+   kernel, so
    it is data that changes after every run: once a run's recordings are
    fetched, `kilo log battery --write` over them, then the protocol's
    generate and vendor steps, refresh it before the card is written or Kilo

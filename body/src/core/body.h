@@ -50,8 +50,10 @@ enum GoalResult : uint8_t {
 struct TickIn {
   uint8_t imu;          // ImuStatus of this tick's FIFO read
   Attitude att;         // valid when imu == IMU_FRESH
-  uint8_t batt_valid;   // a new ADC sample (10 Hz)
+  uint8_t batt_valid;   // a new ADC sample of the pack (10 Hz)
   uint16_t batt_counts;
+  uint8_t bg_valid;     // a new ADC sample of the 1.1 V bandgap against the supply (10 Hz)
+  uint16_t bg_counts;
 };
 
 struct LinkWatchdog {

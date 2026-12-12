@@ -40,6 +40,12 @@ struct FakeHw final : power::Hardware {
     phy_save = on;
     return true;
   }
+  bool has_flag = true;
+  uint32_t flag = 0;  // the Pi's GET_THROTTLED bits
+  bool throttled(uint32_t* bits) override {
+    *bits = flag;
+    return has_flag;
+  }
   bool soc(power::Soc* s) override {
     s->arm_hz = 600000000;
     s->temp_mc = 41500;
@@ -700,10 +706,11 @@ void test_move_battery() {
       uint16_t plays = 0;
       uint16_t need = r.mind.move_min_mv(m.name, &plays);
       if (m.design == tricks::move_design(m.name))
-        CHECKF(need == m.limit_mv && plays == m.plays && m.plays > 0, "%s", m.name);
+        CHECKF(need == (m.limit_mv > KILO_BATTERY_EMPTY_MV ? m.limit_mv : KILO_BATTERY_EMPTY_MV) &&
+                   plays == m.plays && m.plays > 0,
+               "%s", m.name);
       else  // an entry of an older design: the move is unrun
-        CHECKF(need == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0, "%s", m.name);
-      CHECKF(m.limit_mv >= KILO_BATTERY_MOVE_FLOOR_MV, "%s", m.name);
+        CHECKF(need == KILO_BATTERY_EMPTY_MV && plays == 0, "%s", m.name);
     }
   }
 #endif
@@ -713,29 +720,32 @@ void test_move_battery() {
   uint16_t plays = 0;
   CHECK(power::move_min_mv(table, "hi", 1, &plays) == 6650 && plays == 2);
   CHECK(power::move_min_mv(table, "rear_up", 1, &plays) == 6900 && plays == 1);
+  // a limit learned below empty: empty (the cells must not sit discharged)
+  static const power::MoveLimit kLow[] = {{"pop", 5400, 6, 1}};
+  CHECK(power::move_min_mv(power::MoveTable{kLow, 1}, "pop", 1, &plays) == KILO_BATTERY_EMPTY_MV && plays == 6);
   plays = 9;
-  CHECK(power::move_min_mv(table, "kick", 1, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  CHECK(power::move_min_mv(table, "rear_u", 1) == KILO_BATTERY_MOVE_UNRUN_MV);  // the whole name, not a prefix
-  CHECK(power::move_min_mv(power::MoveTable{kTable, 1}, "rear_up", 1) == KILO_BATTERY_MOVE_UNRUN_MV);  // only the first n
-  CHECK(power::move_min_mv(MindRig::kFreshPack, "hi", 1) == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(table, "kick", 1, &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
+  CHECK(power::move_min_mv(table, "rear_u", 1) == KILO_BATTERY_EMPTY_MV);  // the whole name, not a prefix
+  CHECK(power::move_min_mv(power::MoveTable{kTable, 1}, "rear_up", 1) == KILO_BATTERY_EMPTY_MV);  // only the first n
+  CHECK(power::move_min_mv(MindRig::kFreshPack, "hi", 1) == 7400);  // the table's own untried limit
+  CHECK(power::move_min_mv(power::MoveTable{nullptr, 0, 5000}, "hi", 1) == KILO_BATTERY_EMPTY_MV);  // never under empty
   plays = 9;
-  CHECK(power::move_min_mv(table, nullptr, 1, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+  CHECK(power::move_min_mv(table, nullptr, 1, &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
   // the rear-up redesigned (design 2): its entry of design 1 is not its battery, it is unrun again
   plays = 9;
-  CHECK(power::move_min_mv(table, "rear_up", 2, &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
-  CHECK(power::move_min_mv(table, "hi", 2) == KILO_BATTERY_MOVE_UNRUN_MV);
+  CHECK(power::move_min_mv(table, "rear_up", 2, &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
+  CHECK(power::move_min_mv(table, "hi", 2) == KILO_BATTERY_EMPTY_MV);
   {  // a Mind given that table judges by it, each move at its current design
     MindConfig c;
     c.battery_moves = table;
     MindRig r(c);
     bool hi_current = tricks::move_design("hi") == 1, rear_current = tricks::move_design("rear_up") == 1;
-    CHECK(r.mind.move_min_mv("hi", &plays) == (hi_current ? 6650 : KILO_BATTERY_MOVE_UNRUN_MV) &&
+    CHECK(r.mind.move_min_mv("hi", &plays) == (hi_current ? 6650 : KILO_BATTERY_EMPTY_MV) &&
           plays == (hi_current ? 2 : 0));
-    CHECK(r.mind.move_min_mv("rear_up") == (rear_current ? 6900 : KILO_BATTERY_MOVE_UNRUN_MV));
+    CHECK(r.mind.move_min_mv("rear_up") == (rear_current ? 6900 : KILO_BATTERY_EMPTY_MV));
     plays = 9;
-    CHECK(r.mind.move_min_mv("no_such_move", &plays) == KILO_BATTERY_MOVE_UNRUN_MV && plays == 0);
+    CHECK(r.mind.move_min_mv("no_such_move", &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
   }
-  CHECK(KILO_BATTERY_MOVE_FLOOR_MV < KILO_BATTERY_MOVE_UNRUN_MV);
   char why[96];
   power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);
   CHECKF(std::strcmp(why, "battery 7000 mV at rest (needs 7400: no play on this pack)") == 0, "%s", why);
@@ -775,6 +785,40 @@ void test_metric_lines() {
   CHECKF(got[13].find("battery: mv=7600 min_mv=7600 mv_per_min_1m=0.0 5m=0.0 ") == 0, "%s", got[13].c_str());
   CHECKF(got[14].find("power_segments: asleep:12") == 0 && got[14].find("7600-7600mV:0.0") != std::string::npos,
          "%s", got[14].c_str());
+}
+
+// The Pi's supply flag (GET_THROTTLED), read once a second: one line when first read, a warning with the
+// pack's voltage and what plays when under-voltage comes, or came and went between two looks, and a line
+// when it is gone; a platform that cannot say logs nothing.
+size_t lines_with(const CaptureLog& log, const char* text) {
+  size_t n = 0;
+  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos;
+  return n;
+}
+
+void test_the_pis_supply_flag() {
+  Rig r(MindRig::remote_cfg());
+  r.body.batt_mv = 7200;
+  r.start(1500);
+  CHECK(lines_with(r.log, "power: the Pi's supply: no under-voltage (get_throttled 0x0)") == 1);
+  r.hw.flag = 0x50005;
+  r.run_ms(1100);
+  CHECK(r.log.has("power: the Pi's supply: under-voltage now (get_throttled 0x50005); pack ") &&
+        r.log.has("; at rest"));
+  r.run_ms(3000);
+  CHECK(lines_with(r.log, "under-voltage now") == 1);  // a change is logged, not the state
+  r.hw.flag = 0x50000;
+  r.run_ms(1100);
+  CHECK(r.log.has("power: the Pi's supply: back, nothing now (get_throttled 0x50000)"));
+  Rig q(MindRig::remote_cfg());
+  q.start(1500);
+  q.hw.flag = 0x10000;
+  q.run_ms(1100);
+  CHECK(q.log.has("power: the Pi's supply: under-voltage between two looks, gone now (get_throttled 0x10000)"));
+  Rig n(MindRig::remote_cfg());
+  n.hw.has_flag = false;
+  n.start(1500);
+  CHECK(!n.log.has("the Pi's supply"));
 }
 
 }  // namespace
@@ -849,6 +893,7 @@ int main() {
   test_battery_trend();
   test_move_battery();
   test_metric_lines();
+  test_the_pis_supply_flag();
   test_calibration_hold_over_the_host();
   return report("test_power");
 }

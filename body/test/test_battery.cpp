@@ -1,5 +1,6 @@
 // Battery filter and hysteresis.
 #include "../src/core/battery.h"
+#include "../src/core/params.h"
 #include "check.h"
 
 static Battery b;
@@ -14,6 +15,29 @@ int main() {
   // Scale: legacy 99 counts per volt; 650 counts ~ 6.57 V.
   CHECK(battery_counts_to_mv(650, 646) == 6561);
   CHECK(battery_counts_to_mv(832, 646) == 8398);
+
+  // The trips are this test's own (the spec's defaults move with the probe).
+  PARAM(BATT_WARN_MV) = 6500;
+  PARAM(BATT_WARN_CLEAR_MV) = 6700;
+  PARAM(BATT_LOW_MV) = 6200;
+  PARAM(BATT_LOW_CLEAR_MV) = 6600;
+  PARAM(BATT_CRIT_MV) = 6000;
+
+  // The supply: the bandgap's counts at 5 V (225) are the lowest; as the
+  // supply sags to 4.5 V (250 counts) the pack's reading is scaled by 225/250
+  // (less the slack of a count).
+  battery_init(b);
+  CHECK(b.cut_q10 == 0 && battery_scale_pm(b) == 1000);
+  battery_supply(b, 180);  // a first sample off (the bandgap settling): not its lowest
+  for (int i = 0; i < 20; i++) battery_supply(b, 225);
+  CHECK(b.cut_q10 == 0 && b.bg_min_q4 == 225 * 16);
+  battery_supply(b, 226);  // a count of noise: not scaled
+  CHECK(b.cut_q10 == 0);
+  for (int i = 0; i < 40; i++) battery_supply(b, 250);
+  CHECKF(battery_scale_pm(b) >= 900 && battery_scale_pm(b) <= 908, "scale %u pm", battery_scale_pm(b));
+  CHECK(feed(7000, 1) == BATT_OK && battery_mv(b) >= 6300 && battery_mv(b) <= 6360);  // as read against 4.5 V
+  for (int i = 0; i < 40; i++) battery_supply(b, 225);  // back to 5 V: the reading as it is
+  CHECK(b.cut_q10 == 0);
 
   battery_init(b);
   CHECK(feed(7400, 1) == BATT_OK && battery_mv(b) == 7400);  // seeded, not ramped

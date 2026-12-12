@@ -46,6 +46,7 @@ static constexpr uint32_t BUILD_TIME_HASH = fnv(__DATE__ " " __TIME__, 216613626
 
 #define IMU_INIT_ATTEMPTS 3
 #define BATT_PERIOD_TICKS BATT_SAMPLE_TICKS
+static uint8_t adc_on_bandgap;  // the conversion under way is the bandgap's
 
 Body g_body;
 Config g_config;
@@ -72,12 +73,20 @@ static void run_tick(void) {
   }
   // 3. Goals that arrived during the IMU read.
   link_poll();
-  // The battery sample started on an earlier tick (non-blocking ADC).
+  // The sample started on an earlier tick (non-blocking ADC): the pack, then
+  // the bandgap, each followed by switching the input to the other.
   uint16_t raw;
+  in.bg_valid = 0;
   if (adc_take(&raw)) {
-    in.batt_valid = 1;
-    in.batt_counts = raw;
-    g_stats.batt_counts = raw;
+    if (adc_on_bandgap) {
+      in.bg_valid = 1;
+      in.bg_counts = raw;
+      adc_select(ADC_PACK);
+    } else {
+      in.batt_valid = 1;
+      in.batt_counts = raw;
+      adc_select(ADC_BANDGAP);
+    }
   }
   // 4-6. Reflexes, owners, crossfade, layers, limits, slew, counts.
   body_tick(b, in, g_counts);
@@ -90,7 +99,13 @@ static void run_tick(void) {
 #if KILO_ULTRASONIC
   if (b.tick % (uint8_t)PARAM(US_PERIOD_TICKS) == 0) us_trigger(clock_micros());
 #endif
-  if (b.tick % BATT_PERIOD_TICKS == 0) adc_start();
+  // The pack at phase 0 of BATT_PERIOD_TICKS, the bandgap at phase 3: each
+  // input selected at least two ticks before its conversion starts.
+  uint8_t phase = (uint8_t)(b.tick % BATT_PERIOD_TICKS);
+  if (phase == 0 || phase == 3) {
+    adc_on_bandgap = phase == 3;
+    adc_start();
+  }
 #if KILO_BUZZER
   if (notes_tick(b.notes, KILO_TICK_MS)) buzzer_set(b.notes.hz);
 #endif

@@ -9,6 +9,18 @@
 // Why hysteresis: once tripped, a level clears only well ABOVE its trip
 // voltage, for longer. A resting pack recovers a little; without the gap,
 // Kilo would lie down, recover, stand, sag and lie down again forever.
+//
+// Why the supply: the ADC reads the pack (through a divider on A7) against
+// the board's own 5 V, which an LM1117 low-dropout regulator makes from the
+// pack through a diode (Petoi's NyBoard V1 notes). Below about 6.4 V of pack
+// (the two drops; inference from the parts' datasheets) that 5 V sags with
+// the pack, and a reading against it climbs as the pack falls. So the board
+// also reads its 1.1 V bandgap against the same 5 V: the counts rise as the
+// supply sags. Their lowest (filtered) since boot is the supply regulated;
+// above that the pack's reading is scaled down by lowest / now. The bandgap
+// is not calibrated (1.0 to 1.2 V by the datasheet), so only the ratio is
+// used. A board started on a pack already below the regulator's drop never
+// sees its regulated supply, and its reading is scaled less than it should be.
 #ifndef KILO_CORE_BATTERY_H
 #define KILO_CORE_BATTERY_H
 #include <stdint.h>
@@ -21,8 +33,13 @@ struct Hyst {
   uint8_t count;  // consecutive samples beyond the threshold in play
 };
 
+// All zero is a valid start (a Body is zeroed, not battery_init'ed).
 struct Battery {
   uint16_t filt_q1;  // filtered mV x 2 (a fraction bit; x2 keeps differences in int16)
+  uint16_t bg_q4;      // the bandgap's counts against the supply, filtered, x16 (0: none yet)
+  uint16_t bg_min_q4;  // ...their lowest since boot: the supply regulated (0: none yet)
+  uint16_t cut_q10;    // the pack's reading is cut by this / 1024 (0: the supply regulated)
+  uint8_t bg_n;        // bandgap samples so far, to BG_SETTLE (the first are not trusted)
   uint8_t seeded;
   uint8_t no_battery;  // < 3 V: running from USB; battery reflexes off
   Hyst warn, low, crit;
@@ -36,8 +53,18 @@ void battery_init(Battery& b);
 // ADC counts (0..1023, A7 through the divider) -> mV with the stored scale.
 uint16_t battery_counts_to_mv(uint16_t counts, uint16_t mv_per_64);
 
-// Feed one sample. Returns the new level (BATT_OK when no_battery).
+// One reading of the 1.1 V bandgap against the board's supply (ADC counts,
+// about 225 at 5 V): updates the scale.
+void battery_supply(Battery& b, uint16_t bg_counts);
+
+// Feed one sample, as the pack reads against the supply (battery_counts_to_mv):
+// scaled, then filtered. Returns the new level (BATT_OK when no_battery).
 BattLevel battery_sample(Battery& b, uint16_t mv);
+
+// The scale in permille (STATS batt_scale_pm).
+inline uint16_t battery_scale_pm(const Battery& b) {
+  return (uint16_t)(1000u - (((uint32_t)b.cut_q10 * 1000u + 512u) >> 10));
+}
 
 inline uint16_t battery_mv(const Battery& b) { return (uint16_t)((b.filt_q1 + 1) >> 1); }
 

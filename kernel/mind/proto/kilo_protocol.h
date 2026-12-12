@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 4u
+#define KILO_PROTO_MINOR 5u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -894,7 +894,7 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     int16_t rate_roll; /* deg/s x 0.0625 */
     int16_t rate_yaw; /* deg/s x 0.0625 */
     uint16_t dist_mm; /* mm; 0 = no echo */
-    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h) */
+    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h) */
     uint8_t mode; /* enum mode */
     uint8_t owners; /* low nibble leg owner, high nibble head owner (enum owner) */
     uint16_t flags; /* flags telemetry_flags */
@@ -1036,8 +1036,8 @@ KILO_STATIC_ASSERT(sizeof(kilo_pong_t) == 4, kilo_sa_pong_size);
 KILO_STATIC_ASSERT(offsetof(kilo_pong_t, token) == 0, kilo_sa_pong_token);
 KILO_STATIC_ASSERT(offsetof(kilo_pong_t, tick) == 2, kilo_sa_pong_tick);
 
-/* 0x8A STATS: event, reply to STATS_REQ. 23 B of counters. */
-#define KILO_STATS_LEN 23u
+/* 0x8A STATS: event, reply to STATS_REQ. 25 B of counters. */
+#define KILO_STATS_LEN 25u
 typedef struct KILO_PACKED kilo_stats_s {
     uint32_t uptime_s; /* s */
     uint16_t overruns;
@@ -1050,8 +1050,9 @@ typedef struct KILO_PACKED kilo_stats_s {
     uint8_t dmp_rate_hz; /* Hz */
     uint16_t pose_dropped; /* POSE keys dropped: already past, too far ahead, or no room */
     uint16_t pose_underruns; /* times a stream reached its last key with none queued */
+    uint16_t batt_scale_pm; /* permille; the factor the battery reading is scaled by now for the board's own supply (body/src/core/battery.h): 1000 its 5 V regulated; under 1000 the supply has sagged with the pack and the reading is cut by as much */
 } kilo_stats_t;
-KILO_STATIC_ASSERT(sizeof(kilo_stats_t) == 23, kilo_sa_stats_size);
+KILO_STATIC_ASSERT(sizeof(kilo_stats_t) == 25, kilo_sa_stats_size);
 KILO_STATIC_ASSERT(offsetof(kilo_stats_t, uptime_s) == 0, kilo_sa_stats_uptime_s);
 KILO_STATIC_ASSERT(offsetof(kilo_stats_t, overruns) == 4, kilo_sa_stats_overruns);
 KILO_STATIC_ASSERT(offsetof(kilo_stats_t, max_tick_us) == 6, kilo_sa_stats_max_tick_us);
@@ -1063,6 +1064,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_stats_t, imu_stale) == 16, kilo_sa_stats_imu_st
 KILO_STATIC_ASSERT(offsetof(kilo_stats_t, dmp_rate_hz) == 18, kilo_sa_stats_dmp_rate_hz);
 KILO_STATIC_ASSERT(offsetof(kilo_stats_t, pose_dropped) == 19, kilo_sa_stats_pose_dropped);
 KILO_STATIC_ASSERT(offsetof(kilo_stats_t, pose_underruns) == 21, kilo_sa_stats_pose_underruns);
+KILO_STATIC_ASSERT(offsetof(kilo_stats_t, batt_scale_pm) == 23, kilo_sa_stats_batt_scale_pm);
 
 /* 0x8B PCA_COUNTS: event, reply to PCA_READ. 16 PCA9685 OFF counts (bit 12 = full-off). */
 #define KILO_PCA_COUNTS_LEN 32u
@@ -1111,7 +1113,7 @@ static inline uint8_t kilo_payload_len_check(uint8_t type, const uint8_t *payloa
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* 0x50 */
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* 0x60 */
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2, 0xFF,  /* 0x70 */
-        16, 35, 24, 14, 3, 6, 32, 9, 0x81, 4, 23, 32, 0xFF, 0xFF, 0xFF, 0x82,  /* 0x80 */
+        16, 35, 24, 14, 3, 6, 32, 9, 0x81, 4, 25, 32, 0xFF, 0xFF, 0xFF, 0x82,  /* 0x80 */
     };
     uint8_t e;
     if (type > KILO_MAX_MSG_ID) return KILO_LEN_UNKNOWN_TYPE;
@@ -1223,11 +1225,11 @@ enum kilo_param_id {
     KILO_PARAM_XFADE_TICKS = 3, /* tick: Crossfade length out of a POSE stream or REFLEX. */
     KILO_PARAM_POSTURE_TICKS = 4, /* tick: Default IDLE posture transition (SET_POSTURE transition_ticks = 0). */
     KILO_PARAM_SLEW_MAX_A16 = 5, /* a16/tick: Safety-stage slew limit per joint per tick (160 = 10 deg/tick = 500 deg/s). */
-    KILO_PARAM_BATT_WARN_MV = 6, /* mV: Battery WARN trip (filtered, held 5 s). */
+    KILO_PARAM_BATT_WARN_MV = 6, /* mV: Battery WARN trip (filtered, held 5 s): TELEMETRY flag BATT_WARN. Just above the CRITICAL trip: nothing above the cells' bottom holds a move back. */
     KILO_PARAM_BATT_WARN_CLEAR_MV = 7, /* mV: Battery WARN clear (held 10 s). */
-    KILO_PARAM_BATT_LOW_MV = 8, /* mV: Battery LOW trip: epoch bump, REST, LIMP 2 s later. */
+    KILO_PARAM_BATT_LOW_MV = 8, /* mV: Battery LOW trip (filtered, held 5 s): epoch bump, REST, LIMP 2 s later, motion refused. Just above the CRITICAL trip: a pack sinking there for seconds lies him down before it latches. */
     KILO_PARAM_BATT_LOW_CLEAR_MV = 9, /* mV: Battery LOW clear (held 10 s). */
-    KILO_PARAM_BATT_CRIT_MV = 10, /* mV: Battery CRITICAL trip (held 1 s, latched): LIMP now. */
+    KILO_PARAM_BATT_CRIT_MV = 10, /* mV: Battery CRITICAL trip (filtered, held 1 s, latched): LIMP now. Its default is [battery] cell_floor_mv: 2.5 V a cell. */
     KILO_PARAM_TELEM_DIV = 11, /* tick: TELEMETRY divisor at boot (SET_STREAM telem_div overrides it until the next boot); 0 = off. */
     KILO_PARAM_US_PERIOD_TICKS = 12, /* tick: Ultrasonic ranging cadence (4 = 80 ms). */
     KILO_PARAM_LEG_L1_MM = 13, /* mm: Upper leg: shoulder axle centre to knee axle centre. Kilo: 45 (measured 2026-10-11). */
@@ -1256,19 +1258,19 @@ enum kilo_param_id {
 #define KILO_PARAM_SLEW_MAX_A16_DEFAULT 160
 #define KILO_PARAM_SLEW_MAX_A16_MIN 16
 #define KILO_PARAM_SLEW_MAX_A16_MAX 800
-#define KILO_PARAM_BATT_WARN_MV_DEFAULT 6500
+#define KILO_PARAM_BATT_WARN_MV_DEFAULT 5200
 #define KILO_PARAM_BATT_WARN_MV_MIN 5000
 #define KILO_PARAM_BATT_WARN_MV_MAX 8400
-#define KILO_PARAM_BATT_WARN_CLEAR_MV_DEFAULT 6700
+#define KILO_PARAM_BATT_WARN_CLEAR_MV_DEFAULT 5400
 #define KILO_PARAM_BATT_WARN_CLEAR_MV_MIN 5000
 #define KILO_PARAM_BATT_WARN_CLEAR_MV_MAX 8400
-#define KILO_PARAM_BATT_LOW_MV_DEFAULT 6200
+#define KILO_PARAM_BATT_LOW_MV_DEFAULT 5100
 #define KILO_PARAM_BATT_LOW_MV_MIN 5000
 #define KILO_PARAM_BATT_LOW_MV_MAX 8400
-#define KILO_PARAM_BATT_LOW_CLEAR_MV_DEFAULT 6600
+#define KILO_PARAM_BATT_LOW_CLEAR_MV_DEFAULT 5400
 #define KILO_PARAM_BATT_LOW_CLEAR_MV_MIN 5000
 #define KILO_PARAM_BATT_LOW_CLEAR_MV_MAX 8400
-#define KILO_PARAM_BATT_CRIT_MV_DEFAULT 6000
+#define KILO_PARAM_BATT_CRIT_MV_DEFAULT 5000
 #define KILO_PARAM_BATT_CRIT_MV_MIN 5000
 #define KILO_PARAM_BATT_CRIT_MV_MAX 8400
 #define KILO_PARAM_TELEM_DIV_DEFAULT 2
@@ -1303,11 +1305,11 @@ enum kilo_param_id {
     {0, 100, 10}, /* XFADE_TICKS */ \
     {1, 255, 25}, /* POSTURE_TICKS */ \
     {16, 800, 160}, /* SLEW_MAX_A16 */ \
-    {5000, 8400, 6500}, /* BATT_WARN_MV */ \
-    {5000, 8400, 6700}, /* BATT_WARN_CLEAR_MV */ \
-    {5000, 8400, 6200}, /* BATT_LOW_MV */ \
-    {5000, 8400, 6600}, /* BATT_LOW_CLEAR_MV */ \
-    {5000, 8400, 6000}, /* BATT_CRIT_MV */ \
+    {5000, 8400, 5200}, /* BATT_WARN_MV */ \
+    {5000, 8400, 5400}, /* BATT_WARN_CLEAR_MV */ \
+    {5000, 8400, 5100}, /* BATT_LOW_MV */ \
+    {5000, 8400, 5400}, /* BATT_LOW_CLEAR_MV */ \
+    {5000, 8400, 5000}, /* BATT_CRIT_MV */ \
     {0, 50, 2}, /* TELEM_DIV */ \
     {3, 50, 4}, /* US_PERIOD_TICKS */ \
     {20, 120, 45}, /* LEG_L1_MM */ \
@@ -1318,7 +1320,7 @@ enum kilo_param_id {
     {30, 150, 90}, /* LEG_KN_ZERO_DEG */ \
 }
 /* Initializer for an int16_t [KILO_PARAM_COUNT] array of defaults, in id order. */
-#define KILO_PARAM_DEFAULTS_INIT { 500, 1500, 10, 10, 25, 160, 6500, 6700, 6200, 6600, 6000, 2, 4, 45, 50, 123, 70, 0, 90 }
+#define KILO_PARAM_DEFAULTS_INIT { 500, 1500, 10, 10, 25, 160, 5200, 5400, 5100, 5400, 5000, 2, 4, 45, 50, 123, 70, 0, 90 }
 /* Bit id set: the mind's model and planner use this param's default, never the body's value. */
 #define KILO_PARAM_MODEL_MASK 0x0007E038u
 
@@ -1429,16 +1431,17 @@ enum kilo_param_id {
 /* Each move's design number by its name (spec [designs]): {name, design} per move. */
 #define KILO_MOVE_DESIGN_COUNT 27
 #define KILO_MOVE_DESIGNS_INIT { {"angry", 1u}, {"boxing", 1u}, {"cheers", 1u}, {"check_around", 1u}, {"come_here", 1u}, {"dig", 1u}, {"high_five", 1u}, {"good_boy", 1u}, {"handstand", 1u}, {"hug", 1u}, {"hi", 1u}, {"handshake", 1u}, {"hands_up", 1u}, {"kick", 1u}, {"nod", 1u}, {"play_dead", 1u}, {"push_up", 1u}, {"scratch", 1u}, {"sniff", 1u}, {"table", 1u}, {"wave_head", 1u}, {"butt_up", 1u}, {"rear_up", 4u}, {"wash_face", 1u}, {"pee", 1u}, {"stretch", 1u}, {"pop", 1u} }
-/* Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
-   less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
-   needs MOVE_UNRUN_MV; MOVES_INIT: {name, the mV at rest it needs, the plays that rests on, their
-   design} per move (spec [battery.pack.moves]); the card flash refuses below FLASH_MIN_MV; the resting
-   curve, pack mV -> percent, interpolated and clamped. */
-#define KILO_BATTERY_MOVE_FLOOR_MV 6000u
-#define KILO_BATTERY_MOVE_UNRUN_MV 7400u
+/* Battery, the mind's side (the body's trips are the BATT_* params): a move named starts if the pack
+   at rest is at or above its limit and at or above EMPTY_MV (the resting curve's first point; a move
+   with no limit needs only that); MOVES_INIT: {name, the mV at rest it needs, the plays that rests on,
+   their design} per move (spec [battery.pack.moves]), the pack's since PACK_SINCE_BOOT; the self-
+   measurement needs MEASURE_MIN_MV; the card flash refuses below FLASH_MIN_MV; the resting curve, pack mV
+   -> percent, interpolated and clamped. */
+#define KILO_BATTERY_EMPTY_MV 6600u
+#define KILO_BATTERY_MEASURE_MIN_MV 7400u
 #define KILO_BATTERY_PACK_SINCE_BOOT 1u
 #define KILO_BATTERY_MOVE_COUNT 12
-#define KILO_BATTERY_MOVES_INIT { {"butt_up", 6531u, 2u, 1u}, {"check_around", 6829u, 1u, 1u}, {"come_here", 6637u, 2u, 1u}, {"dig", 6864u, 1u, 1u}, {"handshake", 6387u, 3u, 1u}, {"kick", 6382u, 4u, 1u}, {"pop", 6340u, 6u, 1u}, {"rear_up", 7046u, 1u, 4u}, {"scratch", 6420u, 3u, 1u}, {"stretch", 6414u, 3u, 1u}, {"table", 6660u, 2u, 1u}, {"wash_face", 6504u, 2u, 1u} }
+#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5531u, 2u, 1u}, {"check_around", 5829u, 1u, 1u}, {"come_here", 5637u, 2u, 1u}, {"dig", 5864u, 1u, 1u}, {"handshake", 5387u, 3u, 1u}, {"kick", 5382u, 4u, 1u}, {"pop", 5340u, 6u, 1u}, {"rear_up", 6046u, 1u, 4u}, {"scratch", 5420u, 3u, 1u}, {"stretch", 5414u, 3u, 1u}, {"table", 5660u, 2u, 1u}, {"wash_face", 5504u, 2u, 1u} }
 #define KILO_BATTERY_FLASH_MIN_MV 6600u
 #define KILO_BATTERY_CURVE_LEN 11
 /* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */
@@ -2645,6 +2648,7 @@ static const kilo_field_info_t kilo_field_table[] = {
     {KILO_MSG_STATS, "dmp_rate_hz", 18, 1, 0, 1},
     {KILO_MSG_STATS, "pose_dropped", 19, 2, 0, 1},
     {KILO_MSG_STATS, "pose_underruns", 21, 2, 0, 1},
+    {KILO_MSG_STATS, "batt_scale_pm", 23, 2, 0, 1},
     {KILO_MSG_PCA_COUNTS, "counts", 0, 2, 0, 16},
 };
 #define KILO_FIELD_TABLE_LEN (sizeof(kilo_field_table) / sizeof(kilo_field_table[0]))
@@ -2692,7 +2696,7 @@ static const kilo_msg_info_t kilo_msg_table[] = {
     {KILO_MSG_PARAM_VALUE, "PARAM_VALUE", KILO_KIND_EVENT, 9, 0, 0, 0, 255},
     {KILO_MSG_EEPROM_DATA, "EEPROM_DATA", KILO_KIND_EVENT, 2, 1, 1, 56, 255},
     {KILO_MSG_PONG, "PONG", KILO_KIND_EVENT, 4, 0, 0, 0, 255},
-    {KILO_MSG_STATS, "STATS", KILO_KIND_EVENT, 23, 0, 0, 0, 255},
+    {KILO_MSG_STATS, "STATS", KILO_KIND_EVENT, 25, 0, 0, 0, 255},
     {KILO_MSG_PCA_COUNTS, "PCA_COUNTS", KILO_KIND_EVENT, 32, 0, 0, 0, 255},
     {KILO_MSG_LOG, "LOG", KILO_KIND_STREAM, 0, 1, 1, 60, 255},
 };

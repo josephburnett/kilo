@@ -16,16 +16,17 @@
 #ifndef KILO_MIND_POWER_BATTERY_H
 #define KILO_MIND_POWER_BATTERY_H
 #include <stdint.h>
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace power {
 
-// A move's battery (spec [battery] move_*, [battery.pack.moves]): the lowest pack voltage at rest
-// (RestedBattery) the move `move` may start at, by the name the key table and the log use ("hi",
-// "rear_up", "pop"). A move starts if the pack at rest, less the dip the move causes, stays at or above
-// KILO_BATTERY_MOVE_FLOOR_MV; a table holds per move the limit its recorded plays on this pack give
-// (kilo log battery: each play moves it halfway toward the floor plus that play's dip), how many plays
-// that rests on and the move's design they were of.
+// A move's battery (spec [battery], [battery.pack.moves]): the lowest pack voltage at rest (RestedBattery)
+// the move `move` may start at, by the name the key table and the log use ("hi", "rear_up", "pop"). A
+// table holds per move the limit its recorded plays on this pack give (kilo log battery: each play moves it
+// halfway toward the spec's move_floor_mv plus that play's dip), how many plays that rests on and the
+// move's design they were of. No move starts with the pack at rest below empty (KILO_BATTERY_EMPTY_MV, the
+// resting curve's first point): the cells must not sit discharged.
 struct MoveLimit {
   const char* name;
   uint16_t limit_mv;
@@ -37,12 +38,13 @@ struct MoveLimit {
 struct MoveTable {
   const MoveLimit* moves;
   uint32_t n;
+  uint16_t unrun_mv = KILO_BATTERY_EMPTY_MV;  // what a move with no entry needs (the spec's: empty)
 };
 // The spec's table, compiled in (KILO_BATTERY_MOVES_INIT): written after every run from the recordings.
 MoveTable spec_moves();
-// The limit of a move of design `design` (tricks/model.h move_design) in `table`, and the plays it rests
-// on (*plays). A move with no entry, or whose entry is of another design (the move was redesigned since):
-// KILO_BATTERY_MOVE_UNRUN_MV, *plays 0.
+// What a move of design `design` (tricks/model.h move_design) needs in `table`: its limit, never less than
+// empty; and the plays the limit rests on (*plays). A move with no entry, or whose entry is of another design
+// (the move was redesigned since): the table's unrun_mv, *plays 0.
 uint16_t move_min_mv(const MoveTable& table, const char* move, uint16_t design, uint16_t* plays = nullptr);
 // A refusal's why, for the log: "battery 7000 mV at rest (needs 7400: no play on this pack)", "... (needs
 // 6376: 3 plays on this pack)"; " at rest" when mv is RestedBattery's.

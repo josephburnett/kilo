@@ -36,7 +36,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 4                # 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 5                # 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -531,7 +531,7 @@ fields = [
   { name = "rate_roll", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "rate_yaw", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "dist_mm", type = "u16", unit = "mm", note = "0 = no echo" },
-  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
+  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
   { name = "mode", type = "u8", enum = "mode" },
   { name = "owners", type = "u8", note = "low nibble leg owner, high nibble head owner (enum owner)" },
   { name = "flags", type = "u16", flags = "telemetry_flags" },
@@ -658,7 +658,7 @@ id = 0x8A
 dir = "body_to_pi"
 kind = "event"
 reply_to = "STATS_REQ"
-doc = "23 B of counters."
+doc = "25 B of counters."
 fields = [
   { name = "uptime_s", type = "u32", unit = "s" },
   { name = "overruns", type = "u16" },
@@ -671,6 +671,7 @@ fields = [
   { name = "dmp_rate_hz", type = "u8", unit = "Hz" },
   { name = "pose_dropped", type = "u16", note = "POSE keys dropped: already past, too far ahead, or no room" },
   { name = "pose_underruns", type = "u16", note = "times a stream reached its last key with none queued" },
+  { name = "batt_scale_pm", type = "u16", unit = "permille", note = "the factor the battery reading is scaled by now for the board's own supply (body/src/core/battery.h): 1000 its 5 V regulated; under 1000 the supply has sagged with the pack and the reading is cut by as much" },
 ]
 
 [[messages]]
@@ -771,17 +772,17 @@ model = true
 [[params]]
 name = "BATT_WARN_MV"
 id = 6
-default = 6500
+default = 5200
 min = 5000
 max = 8400
 unit = "mV"
-doc = "Battery WARN trip (filtered, held 5 s)."
+doc = "Battery WARN trip (filtered, held 5 s): TELEMETRY flag BATT_WARN. Just above the CRITICAL trip: nothing above the cells' bottom holds a move back."
 brief = "WARN trip"
 
 [[params]]
 name = "BATT_WARN_CLEAR_MV"
 id = 7
-default = 6700
+default = 5400
 min = 5000
 max = 8400
 unit = "mV"
@@ -791,17 +792,17 @@ brief = "WARN clear"
 [[params]]
 name = "BATT_LOW_MV"
 id = 8
-default = 6200
+default = 5100
 min = 5000
 max = 8400
 unit = "mV"
-doc = "Battery LOW trip: epoch bump, REST, LIMP 2 s later."
+doc = "Battery LOW trip (filtered, held 5 s): epoch bump, REST, LIMP 2 s later, motion refused. Just above the CRITICAL trip: a pack sinking there for seconds lies him down before it latches."
 brief = "LOW trip"
 
 [[params]]
 name = "BATT_LOW_CLEAR_MV"
 id = 9
-default = 6600
+default = 5400
 min = 5000
 max = 8400
 unit = "mV"
@@ -811,11 +812,11 @@ brief = "LOW clear"
 [[params]]
 name = "BATT_CRIT_MV"
 id = 10
-default = 6000
+default = 5000
 min = 5000
 max = 8400
 unit = "mV"
-doc = "Battery CRITICAL trip (held 1 s, latched): LIMP now."
+doc = "Battery CRITICAL trip (filtered, held 1 s, latched): LIMP now. Its default is [battery] cell_floor_mv: 2.5 V a cell."
 brief = "CRITICAL trip (latched)"
 
 [[params]]
@@ -1182,28 +1183,51 @@ stretch = 1
 pop = 1
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
-# Li-ion pack, mV of TELEMETRY batt_mv.
+# Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
+# supply: body/src/core/battery.h).
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack). kilo.body.state.battery_percent
 #                 and the kernel's battery_percent (link/body_state.cpp) read it;
 #                 the personality's safety.*_battery_pct marks are percents on it.
+#                 Its first point is empty: no move asked for by name starts with the
+#                 pack at rest below it, and the behaviour winds down there (the cells
+#                 must not sit discharged).
 #   flash_min_mv  the card flash (kernel flash/cardflash.h), a laptop's flash
 #                 (FLASH_COMMIT, FLASH_ROLLBACK) and a kernel update (UPDATE_BEGIN,
 #                 UPDATE_COMMIT) refuse below this: a flash or a kernel written to
-#                 the card wants margin above the body's LOW trip (BATT_LOW_MV)
-#   move_*        a move's battery (kernel power/battery.h move_min_mv, judged by
-#                 Mind::move_battery): every move asked for by name (the original's
-#                 tricks, the rear-up, the face wash, the pee, the stretch), whoever asks
-#                 (a key, the laptop, the behaviour, the random mode), and the get-up start
-#                 if the pack at rest (the highest reading of the last 20 s), less the dip
-#                 the move causes, stays at or above move_floor_mv (the body's CRITICAL
-#                 trip, BATT_CRIT_MV). A move with no play of its design on this pack
-#                 starts at move_unrun_mv. On USB power (no pack) every move may start. The
-#                 postures and the random mode's small moves are not judged.
+#                 the card wants a pack well above anything that can stop the board
+#                 or the Pi half way
+#   measure_min_mv the self-measurement's battery at rest: it measures the servos at
+#                 their full strength
+#   cell_floor_mv the cells' bottom under load: 2.5 V a cell. The board's CRITICAL
+#                 trip (BATT_CRIT_MV's default) is this number: below it for 1 s he
+#                 goes limp until a restart. The one guard on the cells under load.
+#   move_floor_mv the floor of the move rule: cell_floor_mv, or the highest true voltage
+#                 (the board's filter undone) at which a failure of a kind in floor_from
+#                 happened ([battery.bounds]), whichever is higher. Written by
+#                 `kilo log battery --write`; no margin is added.
+#   floor_from    the kinds of failure that raise the floor: the board restarting under
+#                 the Pi, which stops him and whose voltage the recording holds. The others
+#                 are recorded in [battery.bounds] and do not raise it: a servo gives way
+#                 under load at any voltage (the worklist's strength item); the Pi's
+#                 under-voltage flag is a warning that stops nothing; the board's limp trip
+#                 is the cells' guard itself; a Pi that went down under a move left no
+#                 voltage of that moment on the card (only the last before the move).
+#   The move rule (kernel power/battery.h move_min_mv, judged by Mind::move_battery):
+#                 every move asked for by name (the original's tricks, the rear-up, the
+#                 face wash, the pee, the stretch), whoever asks (a key, the laptop, the
+#                 behaviour, the random mode), and the get-up start if the pack at rest
+#                 (the highest reading of the last 20 s) is at or above the move's limit
+#                 ([battery.pack.moves]) and at or above empty (curve_mv's first point;
+#                 a move with no limit needs only that). On USB power (no pack) every
+#                 move may start. The postures, the walks and the random mode's small
+#                 moves are not judged.
 # [battery.pack]  the pack in Kilo and what each move took from it.
 #   since_boot    the boot the pack went in (the card's boot count, the boot number of
 #                 every recording): a recording from an earlier boot does not count.
+#   floor_mv      the move_floor_mv the limits were written against: when the floor
+#                 moves, `--write` moves every limit by as much.
 #   moves         per move (the name the key table and the log use): limit_mv, the
 #                 battery at rest it needs; plays, how many recorded plays it rests on;
 #                 first_boot, last_boot and last_ms (the mind's clock at the start), the
@@ -1211,7 +1235,7 @@ pop = 1
 #                 were all of. Each play that had the move's hardest part (it ran to
 #                 its end, or it played past the frame of the move's peak servo load
 #                 before it was stopped or fell) moves the limit halfway toward
-#                 move_floor_mv plus the dip measured in it, from move_unrun_mv; a play
+#                 move_floor_mv plus the dip measured in it, from empty; a play
 #                 stopped before that took less than the whole move and does not count,
 #                 nor does a play of another design.
 #                 An entry of a design older than the move's in [designs] is not used:
@@ -1221,29 +1245,51 @@ pop = 1
 #                 A new pack: `kilo log battery --new-pack BOOT --write`, which sets
 #                 since_boot and empties moves. A card whose count started again (a new
 #                 or emptied card) with the same pack: `--card-reset BOOT --write`.
+# [battery.bounds] what the hardware has survived and where it failed, per kind of failure
+#                 (kilo.logs.lowpack: how each shows in a recording): board_limp (the
+#                 board's CRITICAL trip), board_restart (the board started again while the
+#                 Pi ran), pi_undervoltage (the Pi's firmware flagged its supply low),
+#                 pi_restart (the Pi started again while the board kept power),
+#                 servo_gave_way (a play sagged below the model's path). survived_mv: the
+#                 lowest true voltage any recording reached with no failure of that kind
+#                 within lowpack.REACH_S of it (survived_boot: where; 0: no recording);
+#                 failed_mv: the highest true voltage at a failure of that kind (0: none
+#                 yet), with failed_boot, failed_ms (the mind's clock) and failed_move
+#                 (what played). Written by `kilo log battery --write` from the recordings
+#                 given, of any pack: the hardware's limits are not the pack's.
 [battery]
 curve_mv = [6600, 7000, 7200, 7300, 7400, 7500, 7600, 7800, 8000, 8200, 8400]
 curve_pct = [0, 5, 12, 20, 30, 40, 50, 65, 80, 90, 100]
 flash_min_mv = 6600
-move_floor_mv = 6000
-move_unrun_mv = 7400
+measure_min_mv = 7400
+cell_floor_mv = 5000
+move_floor_mv = 5000
+floor_from = ["board_restart"]
 
 [battery.pack]
 since_boot = 1
+floor_mv = 5000
 
 [battery.pack.moves]
-butt_up = { limit_mv = 6531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
-check_around = { limit_mv = 6829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
-come_here = { limit_mv = 6637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
-dig = { limit_mv = 6864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
-handshake = { limit_mv = 6387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
-kick = { limit_mv = 6382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
-pop = { limit_mv = 6340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
-rear_up = { limit_mv = 7046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
-scratch = { limit_mv = 6420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
-stretch = { limit_mv = 6414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
-table = { limit_mv = 6660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
-wash_face = { limit_mv = 6504, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 155960 }
+butt_up = { limit_mv = 5531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
+check_around = { limit_mv = 5829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
+come_here = { limit_mv = 5637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
+dig = { limit_mv = 5864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
+handshake = { limit_mv = 5387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
+kick = { limit_mv = 5382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
+pop = { limit_mv = 5340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
+rear_up = { limit_mv = 6046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
+scratch = { limit_mv = 5420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
+stretch = { limit_mv = 5414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
+table = { limit_mv = 5660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
+wash_face = { limit_mv = 5504, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 155960 }
+
+[battery.bounds]
+board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_undervoltage = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_restart = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+servo_gave_way = { survived_mv = 6510, survived_boot = 23, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
 # kernel/mind/planner/model.h; the IK limits also body/src/core/ik.cpp). The

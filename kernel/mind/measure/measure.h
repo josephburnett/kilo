@@ -68,10 +68,9 @@ enum class Phase : uint8_t { Idle, SetStream, Stance, Streaming, Finish, Ending 
 
 class Measure {
  public:
-  // The battery at rest of a move that has not run (spec [battery] move_unrun_mv): its poses are not one
-  // move with plays of its own to learn from (kilo log battery tables the moves the remote starts), and a
-  // measurement wants the servos at their full strength.
-  static constexpr uint16_t kMinMv = KILO_BATTERY_MOVE_UNRUN_MV;
+  // The battery at rest it needs (spec [battery] measure_min_mv): a measurement wants the servos at their
+  // full strength.
+  static constexpr uint16_t kMinMv = KILO_BATTERY_MEASURE_MIN_MV;
   static constexpr uint64_t kStanceWaitUs = 600000;
   static constexpr uint64_t kSetStreamWaitUs = 1000000;
   static constexpr uint64_t kEndWaitUs = 1500000;
