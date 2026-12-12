@@ -63,7 +63,7 @@ Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, engine::Maker& maker
     if (str_eq(pers_.alive_tricks[k], "stretch")) maker_.warm_stretch((planner::real)trick_speed());
 }
 
-Alive::Variant Alive::wanted() const {
+Alive::Variant Alive::wanted(uint8_t where) const {
   // a move or a trick of ours to its end (the player clears the posture goal while it plays, and latches its
   // end posture after)
   if (player_.busy() && player_.trick() == &trick_) return Variant::Sit;  // (the flinch too)
@@ -74,6 +74,9 @@ Alive::Variant Alive::wanted() const {
   // a trick that ended cleared the goal: the body holds its end posture (Mind::still() reads it the same way)
   if (g == nullptr && player_.trick() != nullptr && player_.result().state == tricks::PlayState::Done)
     code = player_.trick()->end_posture;
+  // nothing latched (a play refused after one that ended and cleared its goal): where the state estimate
+  // has him settled, as a key's trick is made from (remote.cpp); not settled, no posture to move from
+  if (g == nullptr && code == 0) code = where;
   if (code == KILO_POSTURE_STAND) return Variant::Stand;
   if (code == KILO_POSTURE_SIT) return Variant::Sit;
   return Variant::None;
@@ -234,7 +237,7 @@ bool Alive::play_trick(double now) {
   engine::MoveAsk a;
   a.name = trick_name(k);
   a.who = engine::Asker::Idle;
-  // from the pose he holds: standing, else sitting (this is the sitting branch's too when no posture is latched)
+  // from the pose he holds: the layer's posture (standing or sitting)
   a.at = variant_ == Variant::Stand ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
   a.tempo = (planner::real)trick_speed();
   // the original's (engine/skill.h; the personality's sniff and check_around too) and the stretch take
@@ -842,13 +845,14 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
     if (variant_ != Variant::None) leave();
     return;
   }
-  Variant v = wanted();
+  Variant v = wanted(where);
   if (!random && v == Variant::Sit) v = Variant::None;  // idle: standing only
   if (v != variant_) {
     if (variant_ != Variant::None) leave();
     if (v == Variant::None) return;
     enter(v, now);
   }
+  if (variant_ == Variant::None) return;  // no posture held to move from: nothing
   const BodyState& b = link_.state();
   bool idle = b.has_telemetry && b.telemetry.mode == KILO_MODE_IDLE;
   if (variant_ == Variant::Stand) {

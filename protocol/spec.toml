@@ -1309,7 +1309,22 @@ servo_tau_ms = 70
 #                      the floor: his roll
 #                      over a side hangs on it (at 0 the pop's left try of boot 20
 #                      gets him up; Kilo stalled); the standing recordings cannot
-#                      see it
+#                      see it. Left: 0, NOT the recordings' value: they bound it
+#                      to -4..-3 (3 to 4 mm to his RIGHT) by the
+#                      predictor's verdict (its corners 3 mm about it) on every
+#                      recorded play near the edge (kilo log learn, margin): the
+#                      pee went over to his right in all three plays (refused at
+#                      0 and below, played at +1), the scratch held in all three
+#                      (refused from -2 up, played at -3 and -4), the paw wash
+#                      held (refused at -5 and below), the kick held (refused at
+#                      +3): -4 to -3. The rear-up's falls and its stand on the
+#                      trick dynamics (2.5 right, mind/tests/test_engine_rear.py)
+#                      say the same side and size. No held attitude sees it (the
+#                      rigid rest's lean on three or four feet is the feet's
+#                      geometry): the kitchen scale under the left and right
+#                      feet measures it. Not yet applied: at -3.5 the rear-up's
+#                      plan and the walks change (the kernel's tests of their
+#                      loads and joint speeds), to be taken with them
 #   sag_deg_per_kg_cm  how much every leg servo gives under load
 #   leg_dz_mm          each leg longer than commanded, LF RF RB LB (a twist t
 #                      is +t/2 on LF and RB, -t/2 on RF and LB)
@@ -1628,7 +1643,7 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "es
 servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
 servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted to the floor recordings of 2026-11-15"]
 "correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22"]
-"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0: what the floor recordings say"]
+"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0, not applied: the predictor's verdict on the recorded pee (went over), scratch, paw wash and kick (held), boots 20 to 27, bounds it -4 to -3 (kilo log learn); not weighed"]
 "correction.com_dz_mm" = ["centre of mass higher", "mm", "fitted to the get-ups on the floor, 2026-12-01; the standing recordings cannot separate it"]
 "correction.sag_deg_per_kg_cm" = ["how much the leg servos give under load", "deg per kg cm", "fitted by prediction to the floor recordings, 2026-11-22"]
 "correction.leg_dz_mm" = ["each leg longer than commanded (left front, right front, right back, left back)", "mm", "a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02"]
