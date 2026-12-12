@@ -1,0 +1,272 @@
+0 I Kilo mind, build 21d13ba7 (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I power: ARM 600 MHz, SoC 25 C, throttled 0x0; light sleep on (A7, then 30 s of nothing)
+4 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+5 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+7 I balance on by default (Kp 253/256)
+7 I IR remote on
+8 I distance guard on (BLUE from 200 mm standing, RED below 150 mm; docs/distance-guard.md)
+9 I link connected
+10 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+10 I timer: SpeedFactor is 1.51
+13 I HELLO proto 2.0 build de6d2d7f reset COLD config OK caps 0xf epoch 223
+13 I first HELLO 0.780 s after the kernel started (answering HELLO_REQ)
+1551 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1555 I SD: no body.json: nothing to flash at boot
+1555 I sdhost: emmc1: sdhost-bcm2835 loaded
+1555 I emmc: Found a valid version 4.xx SD card
+3196 I USB scan for Ethernet: done, 1640 ms (the main loop waited)
+3196 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3197 I event LINK_RESTORED arg=0 epoch=223
+3197 I event WATCHDOG arg=0 epoch=224
+3198 I body alive
+3198 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3198 I usbdev0-1: Interface int9-0-1 found
+3198 W usbdev0-1: Function is not supported
+3198 I usbdev0-1: Interface int9-0-2 found
+3198 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3205 I usbdev0-1: Using device/interface int9-0-2
+3205 I usbdev0-1: Device ven424-ec00 found (HS)
+3205 I usbdev0-1: Using device/interface ven424-ec00
+3205 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+3244 I card: kilorec/ has 24 files (2920 KB) of earlier boots; this is boot 5; saving on (SAVE_ON)
+3248 D STATS_REQ seq=220: no answer, retry 1
+3265 I card: 12 runs of earlier boots listed (kilo runs --host)
+4010 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+5199 I Ethernet link up, 5188 ms after the net task started
+8199 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8204 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8248 D STATS_REQ seq=19: no answer, retry 1
+8968 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 21d13ba7) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9010 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+9455 W dhcp: No response from server. Retrying.
+9468 I dhcp: IP address is 192.168.88.33
+9468 I DHCP lease arrived after the link-local fallback
+9468 I listening on 192.168.88.33:5300 (DHCP lease): kilo status --host 192.168.88.33
+9468 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 21d13ba7) at 192.168.88.33: kilo find, kilo status --host kilo.local
+9947 I host: connection from 192.168.88.10:42178 (slot 0)
+9948 I host: client 0 connected (1 open)
+11478 I host: connection from 192.168.88.10:57830 (slot 1)
+11479 I host: client 1 connected (2 open)
+11592 I host: client 0 closed
+11609 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2628 us
+11609 I host: client 1 is a client (1 of 4)
+11617 I host: client 1 closed
+14245 I planner bench trot: start 10 us; next() x1451 mean 19.85 us max 41 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+14648 I host: connection from 192.168.88.10:57844 (slot 0)
+14649 I host: client 0 connected (1 open)
+14689 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2616 us
+14689 I host: client 0 is a client (1 of 4)
+14833 I host: client 0 closed
+15862 I planner bench walk: start 3 us; next() x1427 mean 20.09 us max 24 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+16624 I mDNS: first query answered, from 192.168.88.10 port 59701 (unicast reply)
+17473 I planner bench crawl: start 232 us; next() x1428 mean 30.81 us max 87 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+17522 I noise bench: X25519 keygen 2336 us, ee 2490 us, se 2611 us (the mind's handshake, a pass each); the laptop's side 2397 + 5090 us; a 1024-byte record: seal mean
+24581 I host: connection from 192.168.88.10:60926 (slot 0)
+24583 I host: client 0 connected (1 open)
+24613 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2613 us
+24613 I host: client 0 is a client (1 of 4)
+24614 I host: client 0 has control (keepalive)
+24620 I host: client 0 sends a body image: build 21d13ba7, 27492 bytes, crc32 a3bed0cd
+24667 I flash: build 21d13ba7, 27492 bytes, 215 pages; the body ran de6d2d7f
+24668 D flash: resetting (attempt 1)
+24668 I host: client 0: flashing the body (link paused)
+24868 D flash: syncing (attempt 1)
+25010 W PL011 line errors: break 2 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+25235 I flash: optiboot in sync 467 ms after release (attempt 1)
+25240 D flash: programming (attempt 1)
+29595 I flash: programmed 215 pages in 4359 ms
+29595 D flash: verifying (attempt 1)
+32982 I flash: verified 215 pages, 7747 ms in all
+33010 W PL011 line errors: break 3 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+33035 I link disconnected
+33035 I link connected
+33035 D flash: booting (attempt 1)
+33035 I body lost (no telemetry for 300 ms)
+33085 D STATS_REQ seq=203: no answer, retry 1
+33136 D STATS_REQ seq=204: no answer, retry 2
+33186 D STATS_REQ seq=205: no answer, retry 3
+33237 W STATS_REQ: no answer after 4 tries
+33560 W body rebooted: new HELLO (reset cause FLASHED)
+33563 I HELLO proto 2.0 build 21d13ba7 reset FLASHED config OK caps 0x1f epoch 225
+33564 I flash: done in 8897 ms: HELLO build 21d13ba7 reset FLASHED
+33564 I body flashed from the laptop: build 21d13ba7, HELLO build 21d13ba7 reset FLASHED
+33582 I host: client 0 gave up control (released): REST latched
+33584 I event BOOT arg=1 epoch=225
+33589 I host: client 0 closed
+33606 I body alive
+34010 W PL011 line errors: break 3 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+36577 I host: connection from 192.168.88.10:43874 (slot 0)
+36578 I host: client 0 connected (1 open)
+36627 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2623 us
+36627 I host: client 0 is a client (1 of 4)
+36827 I host: client 0 closed
+37531 I host: connection from 192.168.88.10:43884 (slot 0)
+37532 I host: client 0 connected (1 open)
+37580 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2619 us
+37580 I host: client 0 is a client (1 of 4)
+37590 I host: client 0 closed
+38144 I host: connection from 192.168.88.10:43892 (slot 0)
+38145 I host: client 0 connected (1 open)
+38205 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2616 us
+38205 I host: client 0 is a client (1 of 4)
+38232 I host: client 0 closed
+77536 M session: uptime_s=76 mind_build=21d13ba7 boot=5
+77536 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+77536 M walks: started=0 ok=0 holds=0 catches=0
+77536 M tricks: started=0 |
+77536 M refusals: total=0
+77536 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=3 reboots=1 battery_mv=7777 battery_min_mv=7773
+77536 M link: rx=1734 tx=1160 heartbeats=325 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+77536 M record: ram_used=131569 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=3039 heartbeats=325 runs=0 loop_max_us=3859 period_max_us=3184386
+77536 M card: state=saving save_on=1 boot=5 saved_seq=8 unsaved=497 bytes=3121460 files=25 writes=37 write_max_us=15784 slow=0 errors=0
+77536 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 readings=0 dropouts=292 floor_ignored=538 min_mm=-1
+77536 M alive: moves=0 sit_failures=0
+77536 M power: state=awake for_s=77 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=77 drowsy_s=0 asleep_s=0
+77536 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=28 throttled=0x0
+77536 M battery: mv=7777 min_mv=7773 mv_per_min_1m=-289.7 5m=-269.1 15m=-269.1 30m=-269.1 this_state=? samples=7
+77536 M power_segments: none
+119284 W Ethernet link down
+119288 W no Ethernet link after 10 s: is the cable in?
+120011 W PL011 line errors: break 3 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+127290 I Ethernet link up, 127280 ms after the net task started
+147558 M session: uptime_s=146 mind_build=21d13ba7 boot=5
+147558 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+147558 M walks: started=0 ok=0 holds=0 catches=0
+147558 M tricks: started=0 |
+147558 M refusals: total=0
+147558 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=3 reboots=1 battery_mv=7782 battery_min_mv=7722
+147558 M link: rx=3553 tx=2627 heartbeats=675 decode_errors=4 crc=3 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+147558 M record: ram_used=262604 ram_capacity=67108864 blocks=17 dropped_blocks=0 records=6339 heartbeats=675 runs=0 loop_max_us=15796 period_max_us=3184386
+147558 M card: state=saving save_on=1 boot=5 saved_seq=16 unsaved=460 bytes=3252201 files=26 writes=74 write_max_us=16615 slow=0 errors=0
+147558 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 readings=0 dropouts=292 floor_ignored=1412 min_mm=-1
+147558 M alive: moves=0 sit_failures=0
+147558 M power: state=awake for_s=147 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=147 drowsy_s=0 asleep_s=0
+147558 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=30 throttled=0x0
+147558 M battery: mv=7782 min_mv=7722 mv_per_min_1m=15.4 5m=-118.1 15m=-118.1 30m=-118.1 this_state=-21.7 samples=14
+147558 M power_segments: none
+158600 I host: connection from 192.168.88.10:52082 (slot 0)
+158601 I host: client 0 connected (1 open)
+158693 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2648 us
+158693 I host: client 0 is a client (1 of 4)
+158695 I host: client 0 has control (keepalive)
+158760 I host: client 0: posture 5
+158893 I guard zone=blue mm=193 raw=193 blue=200 red=150 v=0 gait=- action=watch
+159213 I guard zone=green mm=423 raw=562 blue=200 red=150 v=0 gait=- action=watch
+162643 I host: connection from 192.168.88.10:37114 (slot 1)
+162644 I host: client 1 connected (2 open)
+162762 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2614 us
+162762 I host: client 1 is a client (2 of 4)
+163350 I host: client 1 closed
+163748 I host: connection from 192.168.88.10:37128 (slot 1)
+163749 I host: client 1 connected (2 open)
+163783 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2616 us
+163783 I host: client 1 is a client (2 of 4)
+163798 I host: client 1: calibration joint 10 offset -11.00 deg
+163812 I host: client 1 closed
+165690 I host: connection from 192.168.88.10:37142 (slot 1)
+165691 I host: client 1 connected (2 open)
+165731 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2616 us
+165731 I host: client 1 is a client (2 of 4)
+165748 I host: client 1: calibration joint 10 offset -16.00 deg
+165763 I host: client 1 closed
+167636 I host: connection from 192.168.88.10:37158 (slot 1)
+167638 I host: client 1 connected (2 open)
+167748 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2615 us
+167748 I host: client 1 is a client (2 of 4)
+167761 I host: client 1: calibration joint 10 offset -11.00 deg
+167779 I host: client 1 closed
+169908 I host: connection from 192.168.88.10:37168 (slot 1)
+169909 I host: client 1 connected (2 open)
+170034 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2617 us
+170034 I host: client 1 is a client (2 of 4)
+170121 I host: client 1: calibration joint 10 offset -16.00 deg
+170217 I host: client 1 closed
+200165 I host: connection from 192.168.88.10:51092 (slot 1)
+200167 I host: client 1 connected (2 open)
+200312 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2614 us
+200312 I host: client 1 is a client (2 of 4)
+200325 I host: client 1: calibration joint 10 offset +14.00 deg
+200340 I host: client 1 closed
+213855 I guard zone=blue mm=186 raw=186 blue=200 red=150 v=0 gait=- action=watch
+214015 I guard zone=green mm=301 raw=301 blue=200 red=150 v=0 gait=- action=watch
+215738 M session: uptime_s=214 mind_build=21d13ba7 boot=5
+215738 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+215738 M walks: started=0 ok=0 holds=0 catches=0
+215738 M tricks: started=0 |
+215738 M refusals: total=0
+215738 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=3 reboots=1 battery_mv=7772 battery_min_mv=7694
+215738 M link: rx=5339 tx=4076 heartbeats=1014 decode_errors=4 crc=3 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+215738 M record: ram_used=393713 ram_capacity=67108864 blocks=25 dropped_blocks=0 records=9648 heartbeats=1014 runs=0 loop_max_us=16627 period_max_us=3184386
+215738 M card: state=saving save_on=1 boot=5 saved_seq=24 unsaved=497 bytes=3383072 files=27 writes=112 write_max_us=19301 slow=0 errors=0
+215738 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=4 stops=0 pullbacks=0 refused=0 releases=0 readings=662 dropouts=332 floor_ignored=1562 min_mm=-1
+215738 M alive: moves=0 sit_failures=0
+215738 M power: state=awake for_s=215 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=215 drowsy_s=0 asleep_s=0
+215738 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+215738 M battery: mv=7772 min_mv=7694 mv_per_min_1m=-5.7 5m=-53.0 15m=-53.0 30m=-53.0 this_state=2.5 samples=21
+215738 M power_segments: none
+267845 I host: connection from 192.168.88.10:51236 (slot 1)
+267846 I host: client 1 connected (2 open)
+267877 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2616 us
+267877 I host: client 1 is a client (2 of 4)
+267878 I host: client 1: calibration save
+268317 I event EEPROM_SAVED arg=0 epoch=225
+268320 I host: calibration saved (EEPROM_SAVED)
+268408 I host: client 1 closed
+268712 I host: connection from 192.168.88.10:51240 (slot 1)
+268713 I host: client 1 connected (2 open)
+268742 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2615 us
+268742 I host: client 1 is a client (2 of 4)
+268755 I host: client 1 closed
+285136 M session: uptime_s=284 mind_build=21d13ba7 boot=5
+285136 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+285136 M walks: started=0 ok=0 holds=0 catches=0
+285136 M tricks: started=0 |
+285136 M refusals: total=0
+285136 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=4 reboots=1 battery_mv=7727 battery_min_mv=7694
+285136 M link: rx=7148 tx=5534 heartbeats=1361 decode_errors=4 crc=3 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+285136 M record: ram_used=525013 ram_capacity=67108864 blocks=33 dropped_blocks=0 records=12953 heartbeats=1361 runs=0 loop_max_us=19313 period_max_us=3184386
+285136 M card: state=saving save_on=1 boot=5 saved_seq=32 unsaved=725 bytes=3513862 files=28 writes=149 write_max_us=28474 slow=0 errors=0
+285136 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=4 stops=0 pullbacks=0 refused=0 releases=0 readings=1506 dropouts=350 floor_ignored=1568 min_mm=-1
+285136 M alive: moves=0 sit_failures=0
+285136 M power: state=awake for_s=285 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=285 drowsy_s=0 asleep_s=0
+285136 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=33 throttled=0x0
+285136 M battery: mv=7727 min_mv=7694 mv_per_min_1m=-46.3 5m=-39.5 15m=-39.5 30m=-39.5 this_state=-10.4 samples=28
+285136 M power_segments: none
+295844 I host: client 0 gave up control (released): REST latched
+295852 I host: client 0 closed
+298110 I host: connection from 192.168.88.10:56068 (slot 0)
+298111 I host: client 0 connected (1 open)
+298144 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2614 us
+298144 I host: client 0 is a client (1 of 4)
+298463 I host: client 0 closed
+303231 I host: connection from 192.168.88.10:47840 (slot 0)
+303232 I host: client 0 connected (1 open)
+303262 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2613 us
+303262 I host: client 0 is a client (1 of 4)
+303263 I host: client 0 has control (keepalive)
+303272 I host: client 0: posture 2
+303380 I guard zone=red mm=51 raw=51 blue=200 red=150 v=0 gait=- action=watch
+303700 I guard zone=green mm=506 raw=601 blue=200 red=150 v=0 gait=- action=watch
+311298 I host: client 0 gave up control (released): REST latched
+311312 I host: client 0 closed
+313718 I host: connection from 192.168.88.10:37922 (slot 0)
+313719 I host: client 0 connected (1 open)
+313794 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2614 us
+313794 I host: client 0 is a client (1 of 4)
+314294 I host: client 0 closed
+354429 M session: uptime_s=353 mind_build=21d13ba7 boot=5
+354429 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+354429 M walks: started=0 ok=0 holds=0 catches=0
+354429 M tricks: started=0 |
+354429 M refusals: total=0
+354429 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=4 reboots=1 battery_mv=7569 battery_min_mv=7561
+354429 M link: rx=8949 tx=6992 heartbeats=1707 decode_errors=4 crc=3 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+354429 M record: ram_used=655857 ram_capacity=67108864 blocks=41 dropped_blocks=0 records=16249 heartbeats=1707 runs=0 loop_max_us=28487 period_max_us=3184386
+354429 M card: state=saving save_on=1 boot=5 saved_seq=40 unsaved=497 bytes=3644789 files=29 writes=187 write_max_us=28474 slow=0 errors=0
+354429 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=6 stops=0 pullbacks=0 refused=0 releases=0 readings=1649 dropouts=492 floor_ignored=2149 min_mm=-1
+354429 M alive: moves=0 sit_failures=0
+354429 M power: state=awake for_s=354 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=354 drowsy_s=0 asleep_s=0
+354429 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=33 throttled=0x0
+354429 M battery: mv=7569 min_mv=7561 mv_per_min_1m=-131.7 5m=-32.7 15m=-47.4 30m=-47.4 this_state=-32.8 samples=34
+354429 M power_segments: none

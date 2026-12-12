@@ -1,0 +1,66 @@
+0 I Kilo mind, build fdc41a79 (rear-up key B2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+4 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+6 I balance on by default (Kp 253/256)
+6 I IR remote on
+7 I link connected
+7 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+7 I timer: SpeedFactor is 1.51
+44 I body alive
+1008 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+2770 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+2770 I sdhost: emmc1: sdhost-bcm2835 loaded
+2770 I emmc: Found a valid version 4.xx SD card
+2771 I event WATCHDOG arg=0 epoch=220
+2784 I event LINK_RESTORED arg=0 epoch=220
+2804 I card: kilorec/ has 23 files (2793 KB) of earlier boots; this is boot 4; saving on (SAVE_ON)
+2824 I card: 12 runs of earlier boots listed (kilo runs --host)
+3008 W boot flash check: no HELLO 3000 ms after the link came up (no firmware, a broken one, or the body is off)
+3015 I SD: no body.json: nothing to flash at boot
+4659 I USB scan for Ethernet: done, 1644 ms (the main loop waited)
+4659 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+4661 I event WATCHDOG arg=0 epoch=221
+4661 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+4661 I usbdev0-1: Interface int9-0-1 found
+4662 W usbdev0-1: Function is not supported
+4662 I usbdev0-1: Interface int9-0-2 found
+4663 I usbdev0-1: Using device/interface int9-0-2
+4663 I usbdev0-1: Device ven424-ec00 found (HS)
+4663 I usbdev0-1: Using device/interface ven424-ec00
+4684 I event LINK_RESTORED arg=0 epoch=221
+6662 I Ethernet link up, 6655 ms after the net task started
+9663 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+9668 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+10424 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 169.254.75.73: kilo find, kilo status --host kilo.local
+10916 W dhcp: No response from server. Retrying.
+14926 W dhcp: No response from server. Retrying.
+14937 I dhcp: IP address is 192.168.88.33
+14937 I DHCP lease arrived after the link-local fallback
+14937 I listening on 192.168.88.33:5300 (DHCP lease): kilo status --host 192.168.88.33
+14937 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 192.168.88.33: kilo find, kilo status --host kilo.local
+15008 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+24994 I mDNS: first query answered, from 192.168.88.10 port 46707 (unicast reply)
+25841 I host: connection from 192.168.88.10:58686 (slot 0)
+25842 I host: client 0 connected (1 open)
+25887 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.0 ms, slowest step 2626 us
+25887 I host: client 0 is a client (1 of 4)
+25987 I host: client 0 closed
+27447 I host: connection from 192.168.88.10:58702 (slot 0)
+27448 I host: client 0 connected (1 open)
+27482 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2616 us
+27482 I host: client 0 is a client (1 of 4)
+27590 I host: client 0 closed
+28530 I planner bench trot: start 10 us; next() x1451 mean 19.99 us max 43 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+30149 I planner bench walk: start 3 us; next() x1436 mean 20.26 us max 25 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+31770 I planner bench crawl: start 232 us; next() x1437 mean 30.88 us max 88 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+31818 I noise bench: X25519 keygen 2328 us, ee 2485 us, se 2607 us (the mind's handshake, a pass each); the laptop's side 2391 + 5078 us; a 1024-byte record: seal mean
+81357 M session: uptime_s=80 mind_build=fdc41a79 boot=4
+81357 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+81357 M walks: started=0 ok=0 holds=0 catches=0
+81357 M tricks: started=0 |
+81357 M refusals: total=0
+81357 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=4 reboots=0 battery_mv=8017 battery_min_mv=7432
+81357 M link: rx=2016 tx=776 heartbeats=386 decode_errors=2 crc=0 cobs=2 overflow=0 tx_deferred=0 tx_short=0
+81357 M record: ram_used=131521 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=2785 heartbeats=386 runs=0 loop_max_us=1537461 period_max_us=1652778
+81357 M card: state=saving save_on=1 boot=4 saved_seq=8 unsaved=449 bytes=2990843 files=24 writes=36 write_max_us=16306 slow=0 errors=0

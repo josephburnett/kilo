@@ -1,0 +1,192 @@
+0 I Kilo mind, build 0a4c7465 (rear-up key A2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+4 I power: ARM 600 MHz, SoC 30 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+7 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+8 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+9 I balance on by default (Kp 253/256)
+10 I IR remote on
+10 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80; docs/distance-guard.md)
+12 I sound: 7 sounds (11.2 s) in the image, on, volume 70; docs/sound.md
+14 I link connected
+14 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+14 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+14 I timer: SpeedFactor is 1.51
+17 I HELLO proto 2.0 build f3020d5e reset COLD config OK caps 0x1f epoch 222
+18 I sound play name=mew asked=mew why=ready volume=70 ms=950
+18 I first HELLO 0.795 s after the kernel started (answering HELLO_REQ)
+19 I event LINK_RESTORED arg=0 epoch=222
+21 I body alive
+1559 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1564 I boot flash check: the body runs build f3020d5e, no image on the card: nothing to do (card read in 1542 ms)
+1564 I sdhost: emmc1: sdhost-bcm2835 loaded
+1564 I emmc: Found a valid version 4.xx SD card
+3218 I USB scan for Ethernet: done, 1653 ms (the main loop waited)
+3218 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3220 I event WATCHDOG arg=0 epoch=223
+3220 I guard zone=red mm=74 raw=74 blue=120 red=80 v=0 gait=- action=watch
+3220 I guard decides: zone=red mm=75 raw=75 seen=reading blue=120 floor_from=0 action=watch state=moving: eyes only (between postures)
+3221 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3221 I usbdev0-1: Interface int9-0-1 found
+3221 W usbdev0-1: Function is not supported
+3221 I usbdev0-1: Interface int9-0-2 found
+3221 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3228 I usbdev0-1: Using device/interface int9-0-2
+3228 I usbdev0-1: Device ven424-ec00 found (HS)
+3228 I usbdev0-1: Using device/interface ven424-ec00
+3272 D STATS_REQ seq=175: no answer, retry 1
+3312 I card: kilorec/ has 57 files (6874 KB) of earlier boots; this is boot 13; saving on (SAVE_ON)
+3392 I card: 47 runs of earlier boots listed (kilo runs --host)
+3541 I guard zone=green mm=none raw=75 blue=120 red=80 v=0 action=watch
+3541 I guard decides: zone=green mm=none raw=75 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+4014 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+5015 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+5221 I Ethernet link up, 5206 ms after the net task started
+6014 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+7014 W PL011 line errors: break 1 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+8014 W PL011 line errors: break 1 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+8221 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8226 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8270 D STATS_REQ seq=0: no answer, retry 1
+8990 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 0a4c7465) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9014 W PL011 line errors: break 1 overrun 8 framing 0 parity 0; baud switches with bytes still queued 0
+9476 W dhcp: No response from server. Retrying.
+9491 I dhcp: IP address is 192.168.88.34
+9491 I DHCP lease arrived after the link-local fallback
+9491 I listening on 192.168.88.34:5300 (DHCP lease): kilo status --host 192.168.88.34
+9492 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 0a4c7465) at 192.168.88.34: kilo find, kilo status --host kilo.local
+10000 I host: connection from 192.168.88.10:55550 (slot 0)
+10002 I host: client 0 connected (1 open)
+10015 W PL011 line errors: break 1 overrun 9 framing 0 parity 0; baud switches with bytes still queued 0
+10291 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2632 us
+10291 I host: client 0 is a client (1 of 4)
+10313 I host: client 0 closed
+11014 W PL011 line errors: break 1 overrun 10 framing 0 parity 0; baud switches with bytes still queued 0
+12014 W PL011 line errors: break 1 overrun 11 framing 0 parity 0; baud switches with bytes still queued 0
+12931 I planner bench trot: start 12 us; next() x1451 mean 19.72 us max 43 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+13156 I mDNS: first query answered, from 192.168.88.10 port 36134 (unicast reply)
+13211 I host: connection from 192.168.88.10:43704 (slot 0)
+13212 I host: client 0 connected (1 open)
+13418 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2634 us
+13418 I host: client 0 is a client (1 of 4)
+14549 I planner bench walk: start 5 us; next() x1427 mean 20.23 us max 25 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+15233 I host: client 0 closed
+15428 I host: connection from 192.168.88.10:43710 (slot 0)
+15429 I host: client 0 connected (1 open)
+15641 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2619 us
+15641 I host: client 0 is a client (1 of 4)
+16169 I planner bench crawl: start 232 us; next() x1428 mean 31.29 us max 90 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+16218 I noise bench: X25519 keygen 2331 us, ee 2516 us, se 2616 us (the mind's handshake, a pass each); the laptop's side 2396 + 5079 us; a 1024-byte record: seal mean
+16671 I host: client 0 closed
+16890 I host: connection from 192.168.88.10:43718 (slot 0)
+16891 I host: client 0 connected (1 open)
+17125 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2615 us
+17125 I host: client 0 is a client (1 of 4)
+71590 W card: writing blocks took 124 ms (over 100): saving waits 30 s
+75880 I host: client 0 closed
+103099 M session: uptime_s=102 mind_build=0a4c7465 boot=13
+103099 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+103099 M walks: started=0 ok=0 holds=0 catches=0
+103099 M tricks: started=0 |
+103099 M refusals: total=0
+103099 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=7719 battery_min_mv=7719
+103099 M link: rx=2620 tx=1587 heartbeats=492 decode_errors=11 crc=5 cobs=5 overflow=1 tx_deferred=0 tx_short=0
+103099 M record: ram_used=188443 ram_capacity=67108864 blocks=12 dropped_blocks=0 records=4299 heartbeats=492 runs=0 loop_max_us=128858 period_max_us=3198020
+103099 M card: state=saving save_on=1 boot=13 saved_seq=11 unsaved=8219 bytes=7218998 files=59 writes=52 write_max_us=124688 slow=1 errors=0
+103099 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=19 dropouts=0 floor_ignored=1241 min_mm=-1
+103099 M alive: moves=0 looks=0 sit_failures=0
+103099 M power: state=awake for_s=103 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=103 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+103099 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=33 throttled=0x0
+103099 M battery: mv=7719 min_mv=7719 mv_per_min_1m=-49.7 5m=-52.5 15m=-52.5 30m=-52.5 this_state=-49.8 samples=10 rested_mv=7738
+103099 M power_segments: none
+103099 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=14093 callback_max_us=70 callback_mean_us=25
+115310 W Ethernet link down
+115313 W no Ethernet link after 10 s: is the cable in?
+116866 I guard decides: zone=green mm=none raw=231 seen=floor blue=120 floor_from=-1 action=watch state=picked-up: eyes only
+120384 I event IR_KEY 0x0002 epoch=223
+120384 I remote B6 (0x02, stand): posture stand
+120467 I guard decides: zone=green mm=none raw=39 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+120548 I guard zone=red mm=39 raw=30 blue=120 red=80 v=0 gait=- action=watch
+120548 I guard action=backing zone=red mm=39 blue=120 v=0 gait=-: very close while standing: backing off
+120548 I guard decides: zone=red mm=39 raw=30 seen=reading blue=120 floor_from=0 action=backing state=standing: back off
+120548 I sound play name=hiss asked=hiss why=guard red volume=70 ms=1750
+120549 I guard decides: zone=red mm=39 raw=30 seen=reading blue=120 floor_from=0 action=backing state=walk-back: backing off
+120929 I guard zone=green mm=610 raw=817 blue=120 red=80 v=0 gait=- action=backing
+121150 I walk walk back at 40.0 mm/s
+123151 I guard action=stopping zone=green mm=0 blue=120 v=0 gait=-: backed off: the quick stop
+123152 I guard decides: zone=green mm=none raw=3138 seen=too-far blue=120 floor_from=0 action=stopping state=stopping: stopping
+123347 I event IR_KEY 0x0002 epoch=223
+123347 I guard action=holding zone=green mm=0 blue=120 v=0 gait=-: a key took over
+123347 I guard action=watch zone=green mm=0 blue=120 v=0 gait=-: clear: forward walking allowed again
+123347 I guard decides: zone=green mm=none raw=3135 seen=too-far blue=120 floor_from=0 action=watch state=stopping: clear
+123987 I event GAIT_STOPPED arg=0 epoch=223
+123990 I walk ended: stopped (sent 146 skipped 0 underruns 0)
+123990 I walk walk back 40.0 mm/s stride 12.4 mm period 460 ms stopping: max behind 5 holds 0 catches 0 waits 0 min margin -4.4 mm
+123990 I walk error: 141 samples offset pitch 1.46 roll 0.09 deg, lag -, spike 5.46 deg
+123991 I remote B6 (0x02, stand): posture stand
+123991 I guard decides: zone=green mm=none raw=3124 seen=too-far blue=120 floor_from=0 action=watch state=standing: clear
+126007 I event IR_KEY 0x0042 epoch=223
+126007 I remote A1 (0x42, long trot): walk forward (longtrot) 160.0 mm/s
+126007 D SET_STREAM seq=243: no answer, retry 1
+126007 I guard decides: zone=green mm=none raw=3127 seen=too-far blue=120 floor_from=0 action=watch state=walk-forward: clear
+126608 I walk longtrot forward at 160.0 mm/s
+129367 I event IR_KEY 0x0062 epoch=223
+129367 I remote B7 (0x62, faster): speed stage 2 (longtrot 180.0 mm/s forward)
+130347 I event IR_KEY 0x0062 epoch=223
+130347 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward)
+131187 I event IR_KEY 0x0062 epoch=223
+131187 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+131788 I event IR_KEY 0x0062 epoch=223
+131788 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+132308 I event IR_KEY 0x0062 epoch=223
+132308 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+133208 I event IR_KEY 0x0062 epoch=223
+133208 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+134627 I event IR_KEY 0x0062 epoch=223
+134628 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+137908 I event IR_KEY 0x0002 epoch=223
+137908 I guard decides: zone=green mm=1457 raw=1457 seen=reading blue=214 floor_from=0 action=watch state=stopping: clear
+138868 I event GAIT_STOPPED arg=0 epoch=223
+138868 I walk ended: stopped (sent 615 skipped 0 underruns 0)
+138868 I walk longtrot forward 200.0 mm/s stride 50.0 mm period 470 ms stopping: max behind 5 holds 0 catches 0 waits 0 min margin - mm
+138868 I walk error: 200 samples offset pitch 1.48 roll 1.62 deg, lag -, spike 4.44 deg
+138869 I remote B6 (0x02, stand): posture stand
+138869 I guard decides: zone=green mm=1422 raw=1380 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+138871 I guard decides: zone=green mm=1422 raw=1380 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+140147 I event IR_KEY 0x004a epoch=223
+140147 I measure: starting (2431 ticks at most, 49 s; battery 7714 mV)
+140147 I remote B1 (0x4A, measure): measuring (about 45 s; any key stops it)
+140147 I guard decides: zone=green mm=1397 raw=1401 seen=reading blue=120 floor_from=0 action=watch state=measuring: eyes only
+140750 I measure: streaming from body tick 14157
+142308 I event IR_KEY 0x004a epoch=223
+142308 W measure: stopped by B1 (0x4A, measure) (78 ticks, 2 s, 0 tips)
+142312 I remote B1 (0x4A, measure): measurement stopped: standing
+142328 I event GAIT_STOPPED arg=0 epoch=223
+142350 I guard decides: zone=green mm=1368 raw=1367 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+142362 D SET_STREAM seq=126: no answer, retry 1
+143014 W PL011 line errors: break 1 overrun 12 framing 0 parity 0; baud switches with bytes still queued 0
+144567 I event IR_KEY 0x004a epoch=223
+144567 I measure: starting (2431 ticks at most, 49 s; battery 7591 mV)
+144567 I remote B1 (0x4A, measure): measuring (about 45 s; any key stops it)
+144567 I guard decides: zone=green mm=1378 raw=1382 seen=reading blue=120 floor_from=0 action=watch state=measuring: eyes only
+145169 I measure: streaming from body tick 14378
+180450 I event FEET_UNDERRUN arg=5 epoch=223
+180490 I measure: done (1759 ticks, 35 s, 6 tips)
+180510 I event GAIT_STOPPED arg=0 epoch=223
+180511 I guard decides: zone=green mm=1365 raw=1365 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+186135 M session: uptime_s=185 mind_build=0a4c7465 boot=13
+186135 M keys: pressed=14 acted=14 ignored=0 no_action=0 laptop_held=0 repeats=36 failed=0 B7=7 B6=3 A1=1 B1=3
+186135 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+186135 M tricks: started=0 |
+186135 M refusals: total=0
+186135 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=57 reboots=0 battery_mv=7440 battery_min_mv=7288
+186135 M link: rx=6200 tx=5344 heartbeats=649 decode_errors=12 crc=6 cobs=5 overflow=1 tx_deferred=0 tx_short=0
+186135 M record: ram_used=509601 ram_capacity=67108864 blocks=32 dropped_blocks=0 records=12963 heartbeats=649 runs=4 loop_max_us=128858 period_max_us=3198020
+186135 M card: state=saving save_on=1 boot=13 saved_seq=31 unsaved=1697 bytes=7536006 files=60 writes=140 write_max_us=124688 slow=1 errors=0
+186135 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=4 stops=0 pullbacks=1 refused=0 releases=1 reactions=1 hisses=1 readings=719 dropouts=111 floor_ignored=1467 min_mm=1208
+186135 M alive: moves=0 looks=0 sit_failures=0
+186135 M power: state=awake for_s=186 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=186 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+186135 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=33 throttled=0x0
+186135 M battery: mv=7440 min_mv=7288 mv_per_min_1m=17.5 5m=-144.4 15m=-144.4 30m=-144.4 this_state=-192.8 samples=18 rested_mv=7488
+186135 M power_segments: none
+186135 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=2 unknown=0 dropped=0 replaced=0 stale=0 last=hiss starts=2 late=0 interval_max_us=14093 callback_max_us=71 callback_mean_us=39

@@ -1,0 +1,88 @@
+# Kilo's data
+
+Everything Kilo records lives here, in the repository, so a session on
+either machine has all of it after a pull. Keep every boot, whether or not
+anything learns from it yet: a later model may need what nobody reads
+today.
+
+## Capturing
+
+Pull first. Then fetch, before any write to the card or update:
+
+- On the laptop, with his SD card in the reader:
+  `tools/card-via-windows.sh fetch` (or `kilo card CARD --fetch`).
+- On the server, over the network: `kilo fetch --host IP`.
+
+Both bring every boot this folder does not have yet, the same files byte
+for byte, and refresh `index.json`. Then check the index, commit the new
+files and push, so the other machine has them.
+
+Never edit, rename or recompress a recording. If something in one is wrong,
+say so in an observation or in the index's notes.
+
+## What each file is
+
+For boot N (the number Kilo's card gives each boot):
+
+| File | What it is |
+|---|---|
+| `rec-card-bN.krec` | the whole boot's flight recording: every frame between the Pi and the board, every log line, every planned move |
+| `kilo-card-bN.log` | the boot's log as the Pi saved it; its first lines name the mind's build and options and the board's build |
+| `run-bN-<s>s-<kind>-<id>.krec` | one walk or trick cut from the boot, starting `<s>` seconds after the Pi started |
+| `run-bN-....kilolog` | the same walk's frames, for the walk tools |
+| `card-bN-body-result.txt`, `card-bN-body.json` | the card's own record of the last board flash, and the board firmware it keeps, as the fetch found them; N is the newest boot then |
+| `*.fit.json` | numbers a fit (`kilo measure fit`, `kilo model fit`) took from the recording beside it |
+| `rec-<date>-<time>.krec`, `run-<date>-<time>-...`, `kilo-<date>-<time>.log` | a time range, a run or a log fetched without a boot number, named by the fetching computer's clock |
+| `observations/bN-<name>.md` | what someone saw, written down (below) |
+| `older/` | copies made by earlier versions of the fetch: a folder of one day's network fetches, one machine's copy of the other's folder, the conflicting copies of an earlier card fetch, and the walk files (`.kwalk`) from before boots were numbered. Their headers say which boot each is from; the index lists them. |
+
+A boot fetched over the network while Kilo was still in it is marked live;
+the next fetch writes it again.
+
+## The index
+
+`index.json` says which build each data set is from. Every fetch refreshes
+it; `python -m kilo.logs index` rebuilds it from the files (in `mind/`, or
+with `PYTHONPATH=mind`). A test fails when the index does not list exactly
+the files here.
+
+- `boots`: one entry per boot number: its `files` (name: bytes), the
+  `mind_build` and its `options` (e.g. the rear-up key), each board build
+  that started in it (`body`, two when the boot flashed the board) and the
+  `protocol`, `started` (only when the data holds a time, with
+  `started_from` saying how), `duration_s`, `battery_mv` first and last,
+  `moves` (each move by name: how many times and how each ended, in the
+  mind's words: DONE, STOPPED, FELL, REFUSED, ...), `live`, `fetched_by`
+  (card or network, when known), `notes` and `observations`.
+- `sets`: every other file, grouped by name, with the same fields as far as
+  the file says.
+
+Anything a file does not say is null. `notes` is free text and survives a
+rebuild: a short line is enough; a fuller account is an observation.
+
+## Observations
+
+What the owner saw in the room, and anything read off a photo or a video,
+goes here as text. **Photos and videos never go into the repository**, and
+neither do their file names. Write one file per thing seen:
+`observations/bN-<short-name>.md`, N the boot, e.g.
+`observations/b28-rear-up-falls-right.md`. It starts with three lines the
+index reads:
+
+```
+boot: 28
+play: 312.4 s, rear_up
+source: the owner's spoken report
+```
+
+- `play`: when in the boot it happened, in seconds on the mind's clock as
+  `python -m kilo.logs boot` lists the moves, and the move; `whole boot`
+  if it is not one play.
+- `source`: the owner's spoken report, a video seen by a session, or a
+  photo seen by a session.
+
+Then, in plain words: what was seen. Then any numbers taken from it, each
+with how it was measured and how sure it is (e.g. "nose up about 60 deg,
+read off one video frame against the floor line, give or take 10"). Say
+what bears on Kilo's behaviour (the floor's surface, a slope, an obstacle)
+and nothing else about the room or the people in it.

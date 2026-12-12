@@ -1,0 +1,217 @@
+0 I Kilo mind, build fdc41a79 (rear-up key B2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+4 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+6 I balance on by default (Kp 253/256)
+6 I IR remote on
+7 I link connected
+7 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+7 I timer: SpeedFactor is 1.51
+9 I HELLO proto 2.0 build de6d2d7f reset COLD config OK caps 0xf epoch 219
+9 I first HELLO 0.765 s after the kernel started (answering HELLO_REQ)
+1547 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1552 I SD: no body.json: nothing to flash at boot
+1552 I sdhost: emmc1: sdhost-bcm2835 loaded
+1552 I emmc: Found a valid version 4.xx SD card
+3185 I USB scan for Ethernet: done, 1633 ms (the main loop waited)
+3185 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3187 I event WATCHDOG arg=0 epoch=220
+3188 I body alive
+3188 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3188 I usbdev0-1: Interface int9-0-1 found
+3188 W usbdev0-1: Function is not supported
+3188 I usbdev0-1: Interface int9-0-2 found
+3188 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3195 I usbdev0-1: Using device/interface int9-0-2
+3195 I usbdev0-1: Device ven424-ec00 found (HS)
+3195 I usbdev0-1: Using device/interface ven424-ec00
+3215 I card: kilorec/ has 15 files (1832 KB) of earlier boots; this is boot 3; saving on (SAVE_ON)
+3230 I card: 9 runs of earlier boots listed (kilo runs --host)
+3238 D STATS_REQ seq=52: no answer, retry 1
+4007 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+5008 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+5188 I Ethernet link up, 5181 ms after the net task started
+6008 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+7007 W PL011 line errors: break 1 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+8008 W PL011 line errors: break 1 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+8189 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8194 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8238 D STATS_REQ seq=107: no answer, retry 1
+8957 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9007 W PL011 line errors: break 1 overrun 8 framing 0 parity 0; baud switches with bytes still queued 0
+9447 W dhcp: No response from server. Retrying.
+9459 I dhcp: IP address is 192.168.88.28
+9459 I DHCP lease arrived after the link-local fallback
+9459 I listening on 192.168.88.28:5300 (DHCP lease): kilo status --host 192.168.88.28
+9459 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 192.168.88.28: kilo find, kilo status --host kilo.local
+10008 W PL011 line errors: break 1 overrun 9 framing 0 parity 0; baud switches with bytes still queued 0
+11008 W PL011 line errors: break 1 overrun 10 framing 0 parity 0; baud switches with bytes still queued 0
+12007 W PL011 line errors: break 1 overrun 11 framing 0 parity 0; baud switches with bytes still queued 0
+13008 W PL011 line errors: break 1 overrun 12 framing 0 parity 0; baud switches with bytes still queued 0
+14008 W PL011 line errors: break 1 overrun 13 framing 0 parity 0; baud switches with bytes still queued 0
+15007 W PL011 line errors: break 1 overrun 14 framing 0 parity 0; baud switches with bytes still queued 0
+16008 W PL011 line errors: break 1 overrun 15 framing 0 parity 0; baud switches with bytes still queued 0
+17008 W PL011 line errors: break 1 overrun 16 framing 0 parity 0; baud switches with bytes still queued 0
+18007 W PL011 line errors: break 1 overrun 17 framing 0 parity 0; baud switches with bytes still queued 0
+19007 W PL011 line errors: break 1 overrun 18 framing 0 parity 0; baud switches with bytes still queued 0
+20008 W PL011 line errors: break 1 overrun 19 framing 0 parity 0; baud switches with bytes still queued 0
+21007 W PL011 line errors: break 1 overrun 20 framing 0 parity 0; baud switches with bytes still queued 0
+22007 W PL011 line errors: break 1 overrun 21 framing 0 parity 0; baud switches with bytes still queued 0
+23008 W PL011 line errors: break 1 overrun 22 framing 0 parity 0; baud switches with bytes still queued 0
+24007 W PL011 line errors: break 1 overrun 23 framing 0 parity 0; baud switches with bytes still queued 0
+25007 W PL011 line errors: break 1 overrun 24 framing 0 parity 0; baud switches with bytes still queued 0
+26008 W PL011 line errors: break 1 overrun 25 framing 0 parity 0; baud switches with bytes still queued 0
+27008 W PL011 line errors: break 1 overrun 26 framing 0 parity 0; baud switches with bytes still queued 0
+28008 W PL011 line errors: break 1 overrun 27 framing 0 parity 0; baud switches with bytes still queued 0
+29008 W PL011 line errors: break 1 overrun 28 framing 0 parity 0; baud switches with bytes still queued 0
+30007 W PL011 line errors: break 1 overrun 29 framing 0 parity 0; baud switches with bytes still queued 0
+31008 W PL011 line errors: break 1 overrun 30 framing 0 parity 0; baud switches with bytes still queued 0
+32008 W PL011 line errors: break 1 overrun 31 framing 0 parity 0; baud switches with bytes still queued 0
+33007 W PL011 line errors: break 1 overrun 32 framing 0 parity 0; baud switches with bytes still queued 0
+34008 W PL011 line errors: break 1 overrun 33 framing 0 parity 0; baud switches with bytes still queued 0
+35008 W PL011 line errors: break 1 overrun 34 framing 0 parity 0; baud switches with bytes still queued 0
+36007 W PL011 line errors: break 1 overrun 35 framing 0 parity 0; baud switches with bytes still queued 0
+37007 W PL011 line errors: break 1 overrun 36 framing 0 parity 0; baud switches with bytes still queued 0
+38008 W PL011 line errors: break 1 overrun 37 framing 0 parity 0; baud switches with bytes still queued 0
+39007 W PL011 line errors: break 1 overrun 38 framing 0 parity 0; baud switches with bytes still queued 0
+40008 W PL011 line errors: break 1 overrun 39 framing 0 parity 0; baud switches with bytes still queued 0
+41008 W PL011 line errors: break 1 overrun 40 framing 0 parity 0; baud switches with bytes still queued 0
+42007 W PL011 line errors: break 1 overrun 41 framing 0 parity 0; baud switches with bytes still queued 0
+77455 M session: uptime_s=76 mind_build=fdc41a79 boot=3
+77455 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+77455 M walks: started=0 ok=0 holds=0 catches=0
+77455 M tricks: started=0 |
+77455 M refusals: total=0
+77455 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=1 reboots=0 battery_mv=8026 battery_min_mv=7500
+77455 M link: rx=1900 tx=812 heartbeats=367 decode_errors=40 crc=18 cobs=22 overflow=0 tx_deferred=0 tx_short=0
+77455 M record: ram_used=131521 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=2757 heartbeats=367 runs=0 loop_max_us=1149 period_max_us=3177733
+77455 M card: state=saving save_on=1 boot=3 saved_seq=8 unsaved=449 bytes=2007348 files=16 writes=37 write_max_us=38240 slow=0 errors=0
+104776 I mDNS: first query answered, from 192.168.88.10 port 44695 (unicast reply)
+152111 M session: uptime_s=151 mind_build=fdc41a79 boot=3
+152111 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+152111 M walks: started=0 ok=0 holds=0 catches=0
+152111 M tricks: started=0 |
+152111 M refusals: total=0
+152111 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=1 reboots=0 battery_mv=8003 battery_min_mv=7500
+152111 M link: rx=3842 tx=1633 heartbeats=740 decode_errors=40 crc=18 cobs=22 overflow=0 tx_deferred=0 tx_short=0
+152111 M record: ram_used=262747 ram_capacity=67108864 blocks=17 dropped_blocks=0 records=5523 heartbeats=740 runs=0 loop_max_us=38249 period_max_us=3177733
+152111 M card: state=saving save_on=1 boot=3 saved_seq=16 unsaved=603 bytes=2138183 files=17 writes=74 write_max_us=38240 slow=0 errors=0
+227104 M session: uptime_s=226 mind_build=fdc41a79 boot=3
+227104 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+227104 M walks: started=0 ok=0 holds=0 catches=0
+227104 M tricks: started=0 |
+227104 M refusals: total=0
+227104 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=1 reboots=0 battery_mv=7979 battery_min_mv=7500
+227104 M link: rx=5791 tx=2457 heartbeats=1114 decode_errors=40 crc=18 cobs=22 overflow=0 tx_deferred=0 tx_short=0
+227104 M record: ram_used=394229 ram_capacity=67108864 blocks=25 dropped_blocks=0 records=8297 heartbeats=1114 runs=0 loop_max_us=38249 period_max_us=3177733
+227104 M card: state=saving save_on=1 boot=3 saved_seq=24 unsaved=1013 bytes=2269008 files=18 writes=111 write_max_us=38240 slow=0 errors=0
+301639 M session: uptime_s=300 mind_build=fdc41a79 boot=3
+301639 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+301639 M walks: started=0 ok=0 holds=0 catches=0
+301639 M tricks: started=0 |
+301639 M refusals: total=0
+301639 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=1 reboots=0 battery_mv=7954 battery_min_mv=7500
+301639 M link: rx=7729 tx=3275 heartbeats=1486 decode_errors=40 crc=18 cobs=22 overflow=0 tx_deferred=0 tx_short=0
+301639 M record: ram_used=524737 ram_capacity=67108864 blocks=33 dropped_blocks=0 records=11051 heartbeats=1486 runs=0 loop_max_us=38249 period_max_us=3177733
+301639 M card: state=saving save_on=1 boot=3 saved_seq=32 unsaved=449 bytes=2399828 files=19 writes=148 write_max_us=38240 slow=0 errors=0
+353457 W Ethernet link down
+353460 W no Ethernet link after 10 s: is the cable in?
+376104 M session: uptime_s=375 mind_build=fdc41a79 boot=3
+376104 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+376104 M walks: started=0 ok=0 holds=0 catches=0
+376104 M tricks: started=0 |
+376104 M refusals: total=0
+376104 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=1 reboots=0 battery_mv=7931 battery_min_mv=7500
+376104 M link: rx=9665 tx=4093 heartbeats=1858 decode_errors=40 crc=18 cobs=22 overflow=0 tx_deferred=0 tx_short=0
+376104 M record: ram_used=656194 ram_capacity=67108864 blocks=41 dropped_blocks=0 records=13824 heartbeats=1858 runs=0 loop_max_us=38249 period_max_us=3177733
+376104 M card: state=saving save_on=1 boot=3 saved_seq=40 unsaved=834 bytes=2530571 files=20 writes=185 write_max_us=38240 slow=0 errors=0
+389390 I event IR_KEY 0x0002 epoch=220
+389390 I remote B6 (0x02, stand): posture stand
+397731 I event IR_KEY 0x0098 epoch=220
+397731 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+397731 D SET_STREAM seq=78: no answer, retry 1
+398334 I walk crawl forward at 22.2 mm/s
+410073 I event IR_KEY 0x00e2 epoch=220
+410073 I walk ended: aborted (C7 freeze) (sent 587 skipped 0 underruns 0)
+410073 I walk crawl forward 22.2 mm/s stride 50.0 mm period 2550 ms: max behind 2 holds 0 catches 1 waits 4 min margin 13.0 mm
+410074 I walk error: 200 samples offset pitch 1.13 roll -0.48 deg, lag -100 ms, spike 18.50 deg
+410075 I remote C7 (0xE2, freeze): frozen (walk aborted): only B6 or A7 act now
+410075 D SET_STREAM seq=234: no answer, retry 1
+410173 I event FEET_UNDERRUN arg=6 epoch=220
+410274 I event GAIT_STOPPED arg=1 epoch=220
+411353 I event FELL arg=-1 epoch=221
+419753 I event RECOVERED arg=0 epoch=221
+422881 M session: uptime_s=422 mind_build=fdc41a79 boot=3
+422881 M keys: pressed=3 acted=3 ignored=0 no_action=0 laptop_held=0 repeats=7 failed=0 C7=1 B6=1 B4=1
+422881 M walks: started=1 ok=1 holds=0 catches=1 aborted=1
+422881 M tricks: started=0 |
+422881 M refusals: total=0
+422881 M body: falls=1 recovered=1 watchdog=1 low_battery=0 events=15 reboots=0 battery_mv=7757 battery_min_mv=7500
+422881 M link: rx=11207 tx=5184 heartbeats=2032 decode_errors=40 crc=18 cobs=22 overflow=0 tx_deferred=0 tx_short=0
+422881 M record: ram_used=787332 ram_capacity=67108864 blocks=49 dropped_blocks=0 records=17169 heartbeats=2032 runs=1 loop_max_us=38249 period_max_us=3177733
+422881 M card: state=saving save_on=1 boot=3 saved_seq=48 unsaved=900 bytes=2657701 files=21 writes=225 write_max_us=38240 slow=0 errors=0
+428072 I event FELL arg=1 epoch=222
+435594 I event RECOVERED arg=0 epoch=222
+438093 I event IR_KEY 0x0098 epoch=222
+438093 I remote B4 (0x98, crawl): ignored (frozen: B6 or A7 to go on)
+438953 I event IR_KEY 0x0098 epoch=222
+438953 I remote B4 (0x98, crawl): ignored (frozen: B6 or A7 to go on)
+440294 I event IR_KEY 0x0098 epoch=222
+440294 I remote B4 (0x98, crawl): ignored (frozen: B6 or A7 to go on)
+442153 I event IR_KEY 0x0002 epoch=222
+442153 I remote B6 (0x02, stand): unfrozen, posture stand
+443053 I event IR_KEY 0x0002 epoch=222
+443053 I remote B6 (0x02, stand): posture stand
+444533 I event IR_KEY 0x0098 epoch=222
+444533 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+444533 D SET_STREAM seq=116: no answer, retry 1
+445134 I walk crawl forward at 22.2 mm/s
+447094 I event GAIT_STOPPED arg=0 epoch=223
+447094 W walk ended: the body stopped the gait (a posture or an epoch bump took the legs) (sent 98 skipped 0 underruns 0)
+447100 I walk crawl forward 22.2 mm/s stride 50.0 mm period 2550 ms: max behind 2 holds 17 catches 0 waits 0 min margin 13.0 mm
+447100 I walk error: 96 samples offset pitch -7.08 roll -7.68 deg, lag 200 ms, spike 167.25 deg
+447102 I event FELL arg=-1 epoch=223
+447151 D SET_STREAM seq=237: no answer, retry 1
+448008 W PL011 line errors: break 1 overrun 42 framing 0 parity 0; baud switches with bytes still queued 0
+453474 I event RECOVERED arg=0 epoch=223
+456464 M session: uptime_s=455 mind_build=fdc41a79 boot=3
+456464 M keys: pressed=9 acted=9 ignored=0 no_action=0 laptop_held=0 repeats=30 failed=0 C7=1 B6=3 B4=5
+456464 M walks: started=2 ok=1 holds=17 catches=1 aborted=1 the_body_stopped_the_ga=1
+456464 M tricks: started=0 |
+456464 M refusals: total=0
+456464 M body: falls=3 recovered=3 watchdog=1 low_battery=0 events=49 reboots=0 battery_mv=7698 battery_min_mv=7500
+456464 M link: rx=12180 tx=5663 heartbeats=2189 decode_errors=41 crc=18 cobs=23 overflow=0 tx_deferred=0 tx_short=0
+456464 M record: ram_used=868640 ram_capacity=67108864 blocks=54 dropped_blocks=0 records=18843 heartbeats=2189 runs=2 loop_max_us=38249 period_max_us=3177733
+456464 M card: state=saving save_on=1 boot=3 saved_seq=53 unsaved=288 bytes=2730481 files=22 writes=251 write_max_us=38240 slow=0 errors=0
+461674 I event IR_KEY 0x0098 epoch=223
+461674 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+461674 D SET_STREAM seq=142: no answer, retry 1
+462277 I walk crawl forward at 22.2 mm/s
+472016 I event IR_KEY 0x0002 epoch=223
+473896 I event IR_KEY 0x0002 epoch=223
+474636 I event IR_KEY 0x00a2 epoch=223
+475896 I event IR_KEY 0x00a2 epoch=223
+478075 I event IR_KEY 0x00a2 epoch=223
+479796 I event IR_KEY 0x00a2 epoch=223
+479796 W remote A7 (0xA2, sleep): dropped (4 keys waiting)
+480008 W PL011 line errors: break 1 overrun 43 framing 0 parity 0; baud switches with bytes still queued 0
+480616 W walk ended: aborted (sent 917 skipped 0 underruns 0)
+480620 I walk crawl forward 22.2 mm/s stride 50.0 mm period 2550 ms stopping: max behind 2 holds 204 catches 13 waits 99 min margin -21.1 mm
+480621 I walk error: 200 samples offset pitch 2.82 roll 1.71 deg, lag 200 ms, spike 14.74 deg
+480622 I remote B6 (0x02, stand): posture stand
+480623 I remote B6 (0x02, stand): posture stand
+480624 I remote A7 (0xA2, sleep): posture rest
+480625 I remote A7 (0xA2, sleep): posture rest
+480626 I remote A7 (0xA2, sleep): posture rest
+480636 I event GAIT_STOPPED arg=0 epoch=223
+480673 D SET_STREAM seq=156: no answer, retry 1
+481008 W PL011 line errors: break 1 overrun 44 framing 0 parity 0; baud switches with bytes still queued 0
+485745 M session: uptime_s=484 mind_build=fdc41a79 boot=3
+485745 M keys: pressed=16 acted=16 ignored=0 no_action=0 laptop_held=0 repeats=72 failed=0 A7=4 C7=1 B6=5 B4=6
+485745 M walks: started=3 ok=1 holds=221 catches=14 aborted=2 the_body_stopped_the_ga=1
+485745 M tricks: started=0 |
+485745 M refusals: total=0
+485745 M body: falls=3 recovered=3 watchdog=1 low_battery=0 events=99 reboots=0 battery_mv=7690 battery_min_mv=7500
+485745 M link: rx=13465 tx=6844 heartbeats=2243 decode_errors=43 crc=19 cobs=23 overflow=1 tx_deferred=0 tx_short=0
+485745 M record: ram_used=999923 ram_capacity=67108864 blocks=62 dropped_blocks=0 records=22769 heartbeats=2243 runs=3 loop_max_us=38249 period_max_us=3177733
+485745 M card: state=saving save_on=1 boot=3 saved_seq=61 unsaved=499 bytes=2860042 files=23 writes=291 write_max_us=38240 slow=0 errors=0

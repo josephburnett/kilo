@@ -1,0 +1,96 @@
+0 I Kilo mind, build b684222a (rear-up key A2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+4 I power: ARM 600 MHz, SoC 17 C, throttled 0x0; light sleep on (A7, then 30 s of nothing)
+6 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+7 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+9 I balance on by default (Kp 253/256)
+9 I IR remote on
+10 I distance guard on (BLUE from 200 mm standing, RED below 150 mm; docs/distance-guard.md)
+11 I sound: 7 sounds (11.2 s) in the image, on, volume 70; docs/sound.md
+12 I link connected
+13 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+13 I timer: SpeedFactor is 1.51
+17 I HELLO proto 2.0 build 21d13ba7 reset COLD config OK caps 0x1f epoch 219
+18 I sound play name=mew asked=mew why=ready volume=70 ms=950
+18 I first HELLO 0.780 s after the kernel started (answering HELLO_REQ)
+1556 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1561 I SD: no body.json: nothing to flash at boot
+1561 I sdhost: emmc1: sdhost-bcm2835 loaded
+1561 I emmc: Found a valid version 4.xx SD card
+3215 I USB scan for Ethernet: done, 1653 ms (the main loop waited)
+3215 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3216 I event WATCHDOG arg=0 epoch=220
+3217 I event IR_KEY 0x0002 epoch=220
+3217 I remote B6 (0x02, stand): posture stand
+3217 I body alive
+3218 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3218 I usbdev0-1: Interface int9-0-1 found
+3218 W usbdev0-1: Function is not supported
+3218 I usbdev0-1: Interface int9-0-2 found
+3218 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3224 I usbdev0-1: Using device/interface int9-0-2
+3224 I usbdev0-1: Device ven424-ec00 found (HS)
+3224 I usbdev0-1: Using device/interface ven424-ec00
+3224 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+3239 I event LINK_RESTORED arg=0 epoch=220
+3268 D STATS_REQ seq=65: no answer, retry 1
+3286 I card: kilorec/ has 38 files (4958 KB) of earlier boots; this is boot 9; saving on (SAVE_ON)
+3337 I card: 31 runs of earlier boots listed (kilo runs --host)
+6100 I event IR_KEY 0x0010 epoch=220
+6100 I remote A2 (0x10, rear up): trick rear_up started (18 s; A2 again, B6 or C7 bring it down)
+6123 I trick rear_up: uploaded (id 241, 15 frames, crc 41f9)
+6124 I trick rear_up: playing (id 241, speed 64/64)
+10014 W no Ethernet link after 10 s: is the cable in?
+13942 W trick rear_up: guard gather: nose up 23.0 deg outside 1.8..6.8: stopping
+13961 I event TRICK_DONE arg=497 epoch=220
+13961 I trick rear_up: TRICK_DONE STOPPED after 7837 ms (expected 921 ticks)
+17061 I event IR_KEY 0x0010 epoch=220
+17061 I remote A2 (0x10, rear up): trick rear_up started (18 s; A2 again, B6 or C7 bring it down)
+17063 I trick rear_up: playing (id 241, speed 64/64)
+24862 W trick rear_up: guard gather: nose up 22.8 deg outside 1.8..6.8: stopping
+24882 I event TRICK_DONE arg=497 epoch=220
+24882 I trick rear_up: TRICK_DONE STOPPED after 7818 ms (expected 921 ticks)
+29934 M session: uptime_s=29 mind_build=b684222a boot=9
+29934 M keys: pressed=3 acted=3 ignored=0 no_action=0 laptop_held=0 repeats=6 failed=0 B6=1 A2=2
+29934 M walks: started=0 ok=0 holds=0 catches=0
+29934 M tricks: started=2 STOPPED=2 | rear_up=2
+29934 M refusals: total=0
+29934 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=13 reboots=0 battery_mv=7733 battery_min_mv=7659
+29934 M link: rx=748 tx=443 heartbeats=128 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+29934 M record: ram_used=66411 ram_capacity=67108864 blocks=5 dropped_blocks=0 records=1282 heartbeats=128 runs=2 loop_max_us=59678 period_max_us=3199101
+29934 M card: state=saving save_on=1 boot=9 saved_seq=4 unsaved=875 bytes=5131621 files=39 writes=21 write_max_us=59646 slow=0 errors=0
+29934 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 readings=342 dropouts=0 floor_ignored=6 min_mm=-1
+29934 M alive: moves=0 sit_failures=0
+29934 M power: state=awake for_s=29 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=29 drowsy_s=0 asleep_s=0
+29934 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=20 throttled=0x0
+29934 M battery: mv=7733 min_mv=7659 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=2 rested_mv=7760
+29934 M power_segments: none
+29934 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=12806 callback_max_us=70 callback_mean_us=25
+29200 I event IR_KEY 0x0010 epoch=220
+29201 I remote A2 (0x10, rear up): trick rear_up started (18 s; A2 again, B6 or C7 bring it down)
+29204 I trick rear_up: playing (id 241, speed 64/64)
+33622 I event IR_KEY 0x0002 epoch=220
+33642 I event TRICK_DONE arg=497 epoch=220
+33642 I trick rear_up: TRICK_DONE STOPPED after 4438 ms (expected 921 ticks)
+34642 I event IR_KEY 0x0002 epoch=220
+35243 I remote B6 (0x02, stand): posture stand
+35243 I remote B6 (0x02, stand): posture stand
+36201 I event IR_KEY 0x0002 epoch=220
+36201 I remote B6 (0x02, stand): posture stand
+38547 M session: uptime_s=37 mind_build=b684222a boot=9
+38547 M keys: pressed=7 acted=7 ignored=0 no_action=0 laptop_held=0 repeats=15 failed=0 B6=4 A2=3
+38547 M walks: started=0 ok=0 holds=0 catches=0
+38547 M tricks: started=3 STOPPED=3 | rear_up=3
+38547 M refusals: total=0
+38547 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=27 reboots=0 battery_mv=7666 battery_min_mv=7579
+38547 M link: rx=988 tx=596 heartbeats=169 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+38547 M record: ram_used=98506 ram_capacity=67108864 blocks=7 dropped_blocks=0 records=1718 heartbeats=169 runs=3 loop_max_us=59678 period_max_us=3199101
+38547 M card: state=saving save_on=1 boot=9 saved_seq=6 unsaved=202 bytes=5150008 files=40 writes=34 write_max_us=59646 slow=0 errors=0
+38547 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 readings=450 dropouts=0 floor_ignored=6 min_mm=-1
+38547 M alive: moves=0 sit_failures=0
+38547 M power: state=awake for_s=38 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=38 drowsy_s=0 asleep_s=0
+38547 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=20 throttled=0x0
+38547 M battery: mv=7666 min_mv=7579 mv_per_min_1m=-272.1 5m=-272.1 15m=-272.1 30m=-272.1 this_state=? samples=3 rested_mv=7735
+38547 M power_segments: none
+38547 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=12806 callback_max_us=70 callback_mean_us=25

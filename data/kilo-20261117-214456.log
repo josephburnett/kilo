@@ -1,0 +1,364 @@
+     0.000 I Kilo mind, build fdc41a79 (rear-up key B2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+     0.001 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+     0.003 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+     0.004 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+     0.006 I balance on by default (Kp 253/256)
+     0.006 I IR remote on
+     0.007 I link connected
+     0.007 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+     0.007 I timer: SpeedFactor is 1.51
+     0.009 I HELLO proto 2.0 build de6d2d7f reset COLD config OK caps 0xf epoch 219
+     0.009 I first HELLO 0.764 s after the kernel started (answering HELLO_REQ)
+     1.547 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+     1.552 I SD: no body.json: nothing to flash at boot
+     1.552 I sdhost: emmc1: sdhost-bcm2835 loaded
+     1.552 I emmc: Found a valid version 4.xx SD card
+     3.185 I USB scan for Ethernet: done, 1633 ms (the main loop waited)
+     3.185 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+     3.187 I event WATCHDOG arg=0 epoch=220
+     3.188 I body alive
+     3.188 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+     3.188 I usbdev0-1: Interface int9-0-1 found
+     3.188 W usbdev0-1: Function is not supported
+     3.188 I usbdev0-1: Interface int9-0-2 found
+     3.188 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+     3.195 I usbdev0-1: Using device/interface int9-0-2
+     3.195 I usbdev0-1: Device ven424-ec00 found (HS)
+     3.195 I usbdev0-1: Using device/interface ven424-ec00
+     3.204 I card: kilorec/ has 7 files (894 KB) of earlier boots; this is boot 2; saving on (SAVE_ON)
+     3.238 D STATS_REQ seq=212: no answer, retry 1
+     4.008 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+    10.008 W no Ethernet link after 10 s: is the cable in?
+    12.259 I event IR_KEY 0x0002 epoch=220
+    12.259 I remote B6 (0x02, stand): posture stand
+    17.861 I event IR_KEY 0x0038 epoch=220
+    17.861 I remote B2 (0x38, rear up): trick rear_up started (12 s; B2 again, B6 or C7 bring it down)
+    17.880 I trick rear_up: uploaded (id 33, 12 frames, crc c3b2)
+    17.883 I trick rear_up: playing (id 33, speed 64/64)
+    21.300 I event TRICK_DONE arg=801 epoch=221
+    21.300 I event FELL arg=1 epoch=221
+    21.300 I trick rear_up: TRICK_DONE FELL after 3417 ms (expected 609 ticks)
+    24.762 I event RECOVERED arg=0 epoch=221
+    41.521 I event IR_KEY 0x0038 epoch=221
+    41.521 I remote B2 (0x38, rear up): trick rear_up started (12 s; B2 again, B6 or C7 bring it down)
+    41.523 I trick rear_up: playing (id 33, speed 64/64)
+    44.921 I event TRICK_DONE arg=801 epoch=222
+    44.921 I trick rear_up: TRICK_DONE FELL after 3397 ms (expected 609 ticks)
+    44.922 I event FELL arg=1 epoch=222
+    48.283 I event RECOVERED arg=0 epoch=222
+    53.242 I event IR_KEY 0x00c2 epoch=222
+    53.242 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s
+    53.242 D SET_STREAM seq=31: no answer, retry 1
+    53.844 I walk trot right at 144.0 mm/s
+    57.403 I event IR_KEY 0x0002 epoch=222
+    58.804 I event GAIT_STOPPED arg=0 epoch=222
+    58.805 I walk ended: stopped (sent 247 skipped 0 underruns 0)
+    58.805 I walk trot right 144.0 mm/s stride 27.4 mm period 340 ms stopping: max behind 2 holds 0 catches 0 waits 0 min margin - mm
+    58.805 I walk error: 200 samples offset pitch 1.89 roll 1.58 deg, lag -, spike 2.46 deg
+    58.805 I remote B6 (0x02, stand): posture stand
+    61.002 I event IR_KEY 0x00b0 epoch=222
+    61.002 I remote C4 (0xB0, walk): walk forward (walk) 80.0 mm/s
+    61.002 D SET_STREAM seq=101: no answer, retry 1
+    61.605 I walk walk forward at 80.0 mm/s
+    62.844 I event IR_KEY 0x0062 epoch=222
+    62.844 I remote B7 (0x62, faster): speed 1.15x (walk 92.0 mm/s forward)
+    64.924 I event IR_KEY 0x0068 epoch=222
+    64.924 I remote A4 (0x68, trot): walk forward (trot) 165.6 mm/s
+    67.924 I event IR_KEY 0x00c2 epoch=222
+    67.924 I remote C6 (0xC2, turn right): walk right (trot) 165.6 mm/s
+    69.544 I event IR_KEY 0x0062 epoch=222
+    69.544 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s right)
+    71.664 I event IR_KEY 0x00e0 epoch=222
+    72.823 I event IR_KEY 0x0022 epoch=222
+    73.224 I event GAIT_STOPPED arg=0 epoch=222
+    73.226 I walk ended: stopped (sent 581 skipped 0 underruns 0)
+    73.226 I walk trot right 180.0 mm/s stride 34.2 mm period 340 ms stopping: max behind 1 holds 0 catches 0 waits 0 min margin -7.5 mm
+    73.226 I walk error: 200 samples offset pitch 1.67 roll 1.49 deg, lag -, spike 2.74 deg
+    73.226 I remote A5 (0xE0, behaviour): behaviour runner started (seed 2455328647, personality kilo)
+    73.226 I remote A6 (0x22, turn left): ignored (behaviour runner active)
+    73.227 I behaviour: posture sit
+    73.227 I behaviour: idle (free) energy 80% curiosity 20% sociability 30% arousal 0%
+    73.503 I event IR_KEY 0x0022 epoch=222
+    73.503 I remote A6 (0x22, turn left): ignored (behaviour runner active)
+    75.603 I event IR_KEY 0x0002 epoch=222
+    75.603 I remote B6 (0x02, stand): behaviour runner stopped, posture stand
+    76.703 I event IR_KEY 0x0022 epoch=222
+    76.703 I remote A6 (0x22, turn left): walk left (trot) 144.0 mm/s
+    76.703 D SET_STREAM seq=54: no answer, retry 1
+    77.305 I walk trot left at 144.0 mm/s
+    78.885 I event IR_KEY 0x0062 epoch=222
+    78.885 I remote B7 (0x62, faster): speed 1.15x (trot 165.6 mm/s left)
+    79.444 I event IR_KEY 0x0002 epoch=222
+    79.844 I event IR_KEY 0x0062 epoch=222
+    80.764 I event IR_KEY 0x00c2 epoch=222
+    80.985 I event GAIT_STOPPED arg=0 epoch=222
+    80.985 I walk ended: stopped (sent 184 skipped 0 underruns 0)
+    80.985 I walk trot left 165.6 mm/s stride 31.5 mm period 340 ms stopping: max behind 2 holds 0 catches 0 waits 0 min margin - mm
+    80.985 I walk error: 183 samples offset pitch 1.49 roll -1.23 deg, lag -, spike 2.77 deg
+    80.985 I remote B6 (0x02, stand): posture stand
+    80.985 I remote B7 (0x62, faster): ignored (not walking)
+    80.985 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s
+    81.466 I event IR_KEY 0x00c2 epoch=222
+    81.466 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s: unchanged
+    81.589 I walk trot right at 144.0 mm/s
+    83.204 I event IR_KEY 0x0002 epoch=222
+    84.545 I event GAIT_STOPPED arg=0 epoch=222
+    84.550 I walk ended: stopped (sent 148 skipped 0 underruns 0)
+    84.550 I walk trot right 144.0 mm/s stride 27.4 mm period 340 ms stopping: max behind 1 holds 0 catches 0 waits 0 min margin - mm
+    84.550 I walk error: 147 samples offset pitch 1.63 roll 0.84 deg, lag -, spike 2.72 deg
+    84.550 I remote B6 (0x02, stand): posture stand
+    84.944 I event IR_KEY 0x0068 epoch=222
+    84.944 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s
+    84.944 D SET_STREAM seq=205: no answer, retry 1
+    85.545 I walk trot forward at 144.0 mm/s
+    85.705 I event IR_KEY 0x0062 epoch=222
+    85.705 I remote B7 (0x62, faster): speed 1.15x (trot 165.6 mm/s forward)
+    87.885 I event IR_KEY 0x0062 epoch=222
+    87.885 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward)
+    88.125 I event IR_KEY 0x0062 epoch=222
+    88.125 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    88.325 I event IR_KEY 0x0062 epoch=222
+    88.325 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    88.504 I event IR_KEY 0x0062 epoch=222
+    88.504 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    88.684 I event IR_KEY 0x0062 epoch=222
+    88.684 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    88.885 I event IR_KEY 0x0062 epoch=222
+    88.885 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    89.164 I event IR_KEY 0x0062 epoch=222
+    89.164 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    89.385 I event IR_KEY 0x0062 epoch=222
+    89.385 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    90.365 I event IR_KEY 0x0062 epoch=222
+    90.365 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward): already the fastest
+    93.165 I event IR_KEY 0x00e0 epoch=222
+    95.005 I event GAIT_STOPPED arg=0 epoch=222
+    95.005 I walk ended: stopped (sent 472 skipped 0 underruns 0)
+    95.005 I walk trot forward 180.0 mm/s stride 34.2 mm period 340 ms stopping: max behind 2 holds 0 catches 0 waits 0 min margin - mm
+    95.005 I walk error: 200 samples offset pitch 1.75 roll 0.17 deg, lag -, spike 2.46 deg
+    95.006 I remote A5 (0xE0, behaviour): behaviour runner started (seed 2455328647, personality kilo)
+    95.006 I behaviour: posture sit
+    95.006 I behaviour: idle (free) energy 80% curiosity 21% sociability 30% arousal 0%
+    98.124 I event IR_KEY 0x0098 epoch=222
+    98.124 I remote B4 (0x98, crawl): ignored (behaviour runner active)
+   101.485 I event IR_KEY 0x0090 epoch=222
+   101.485 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   102.285 I event IR_KEY 0x0090 epoch=222
+   102.285 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   103.264 I event IR_KEY 0x0090 epoch=222
+   103.264 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   104.064 I event IR_KEY 0x0090 epoch=222
+   104.064 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   105.724 I event IR_KEY 0x0090 epoch=222
+   105.724 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   107.005 I event IR_KEY 0x0090 epoch=222
+   107.005 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   108.285 I event IR_KEY 0x0090 epoch=222
+   108.285 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   109.266 I event IR_KEY 0x0090 epoch=222
+   109.266 I remote C5 (0x90, calibration posture): ignored (behaviour runner active)
+   111.005 I event IR_KEY 0x00e2 epoch=222
+   111.005 I remote C7 (0xE2, freeze): frozen (behaviour runner stopped): only B6 or A7 act now
+   112.505 I event IR_KEY 0x0002 epoch=222
+   112.505 I remote B6 (0x02, stand): unfrozen, posture stand
+   115.405 I event IR_KEY 0x0068 epoch=222
+   115.405 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s
+   115.405 D SET_STREAM seq=94: no answer, retry 1
+   116.008 I walk trot forward at 144.0 mm/s
+   118.246 I event IR_KEY 0x00a8 epoch=222
+   118.246 I remote B5 (0xA8, slower): speed 0.7x (trot 100.8 mm/s forward)
+   120.027 I event IR_KEY 0x00a8 epoch=222
+   120.027 I remote B5 (0xA8, slower): speed 0.4x (trot 57.6 mm/s forward)
+   120.646 I event IR_KEY 0x00a8 epoch=222
+   120.646 I remote B5 (0xA8, slower): speed -0.4x (trot 57.6 mm/s back)
+   121.086 I event IR_KEY 0x00a8 epoch=222
+   121.086 I remote B5 (0xA8, slower): speed -0.7x (trot 100.8 mm/s back)
+   121.326 I event IR_KEY 0x00a8 epoch=222
+   121.327 I remote B5 (0xA8, slower): speed -1x (trot 144.0 mm/s back)
+   123.266 I event IR_KEY 0x0062 epoch=222
+   123.266 I remote B7 (0x62, faster): speed -0.7x (trot 100.8 mm/s back)
+   123.627 I event IR_KEY 0x0062 epoch=222
+   123.627 I remote B7 (0x62, faster): speed -0.4x (trot 57.6 mm/s back)
+   125.587 I event IR_KEY 0x0062 epoch=222
+   125.587 I remote B7 (0x62, faster): speed 0.4x (trot 57.6 mm/s forward)
+   125.966 I event IR_KEY 0x0022 epoch=222
+   125.966 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s
+   126.866 I event IR_KEY 0x0022 epoch=222
+   126.866 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   127.846 I event IR_KEY 0x0022 epoch=222
+   127.846 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   128.746 I event IR_KEY 0x0022 epoch=222
+   128.746 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   129.127 I event IR_KEY 0x0022 epoch=222
+   129.127 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   129.386 I event IR_KEY 0x0022 epoch=222
+   129.386 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   131.327 I event IR_KEY 0x0022 epoch=222
+   131.327 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   132.926 I event IR_KEY 0x0022 epoch=222
+   132.926 I remote A6 (0x22, turn left): walk left (trot) 57.6 mm/s: unchanged
+   135.107 I event IR_KEY 0x0002 epoch=222
+   135.888 I event GAIT_STOPPED arg=0 epoch=222
+   135.888 I walk ended: stopped (sent 994 skipped 0 underruns 0)
+   135.888 I walk trot left 57.6 mm/s stride 10.9 mm period 340 ms stopping: max behind 2 holds 0 catches 0 waits 0 min margin - mm
+   135.888 I walk error: 200 samples offset pitch 2.86 roll -0.69 deg, lag -, spike 3.57 deg
+   135.888 I remote B6 (0x02, stand): posture stand
+   136.566 I event IR_KEY 0x0062 epoch=222
+   136.566 I remote B7 (0x62, faster): ignored (not walking)
+   137.326 I event IR_KEY 0x0062 epoch=222
+   137.326 I remote B7 (0x62, faster): ignored (not walking)
+   138.406 I event IR_KEY 0x0062 epoch=222
+   138.406 I remote B7 (0x62, faster): ignored (not walking)
+   141.546 I event IR_KEY 0x0098 epoch=222
+   141.546 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+   141.547 D SET_STREAM seq=161: no answer, retry 1
+   142.148 I walk crawl forward at 22.2 mm/s
+   152.388 I event IR_KEY 0x0002 epoch=222
+   156.809 I event GAIT_STOPPED arg=0 epoch=222
+   156.809 I walk ended: stopped (sent 732 skipped 0 underruns 0)
+   156.809 I walk crawl forward 22.2 mm/s stride 50.0 mm period 2550 ms stopping: max behind 2 holds 0 catches 0 waits 4 min margin 12.7 mm
+   156.810 I walk error: 200 samples offset pitch 1.87 roll 0.12 deg, lag 20 ms, spike 5.57 deg
+   156.811 I remote B6 (0x02, stand): posture stand
+   159.167 I event IR_KEY 0x00a2 epoch=222
+   159.167 I remote A7 (0xA2, sleep): posture rest
+   175.318 I Ethernet link up, 175311 ms after the net task started
+   178.319 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+   178.324 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+   179.079 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 169.254.75.73: kilo find, kilo status --host kilo.local
+   179.568 W dhcp: No response from server. Retrying.
+   180.008 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+   181.008 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+   182.008 W PL011 line errors: break 1 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+   183.008 W PL011 line errors: break 1 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+   183.578 W dhcp: No response from server. Retrying.
+   183.591 I dhcp: IP address is 192.168.88.24
+   183.591 I DHCP lease arrived after the link-local fallback
+   183.591 I listening on 192.168.88.24:5300 (DHCP lease): kilo status --host 192.168.88.24
+   183.592 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 192.168.88.24: kilo find, kilo status --host kilo.local
+   184.008 W PL011 line errors: break 1 overrun 7 framing 0 parity 0; baud switches with bytes still queued 0
+   185.008 W PL011 line errors: break 1 overrun 8 framing 0 parity 0; baud switches with bytes still queued 0
+   186.008 W PL011 line errors: break 1 overrun 9 framing 0 parity 0; baud switches with bytes still queued 0
+   187.007 W PL011 line errors: break 1 overrun 10 framing 0 parity 0; baud switches with bytes still queued 0
+   188.008 W PL011 line errors: break 1 overrun 11 framing 0 parity 0; baud switches with bytes still queued 0
+   189.008 W PL011 line errors: break 1 overrun 12 framing 0 parity 0; baud switches with bytes still queued 0
+   190.007 W PL011 line errors: break 1 overrun 13 framing 0 parity 0; baud switches with bytes still queued 0
+   191.008 W PL011 line errors: break 1 overrun 14 framing 0 parity 0; baud switches with bytes still queued 0
+   192.008 W PL011 line errors: break 1 overrun 15 framing 0 parity 0; baud switches with bytes still queued 0
+   193.007 W PL011 line errors: break 1 overrun 16 framing 0 parity 0; baud switches with bytes still queued 0
+   194.008 W PL011 line errors: break 1 overrun 17 framing 0 parity 0; baud switches with bytes still queued 0
+   195.008 W PL011 line errors: break 1 overrun 18 framing 0 parity 0; baud switches with bytes still queued 0
+   196.007 W PL011 line errors: break 1 overrun 19 framing 0 parity 0; baud switches with bytes still queued 0
+   197.008 W PL011 line errors: break 1 overrun 20 framing 0 parity 0; baud switches with bytes still queued 0
+   198.008 W PL011 line errors: break 1 overrun 21 framing 0 parity 0; baud switches with bytes still queued 0
+   199.008 W PL011 line errors: break 1 overrun 22 framing 0 parity 0; baud switches with bytes still queued 0
+   200.008 W PL011 line errors: break 1 overrun 23 framing 0 parity 0; baud switches with bytes still queued 0
+   201.008 W PL011 line errors: break 1 overrun 24 framing 0 parity 0; baud switches with bytes still queued 0
+   202.007 W PL011 line errors: break 1 overrun 25 framing 0 parity 0; baud switches with bytes still queued 0
+   203.008 W PL011 line errors: break 1 overrun 26 framing 0 parity 0; baud switches with bytes still queued 0
+   204.008 W PL011 line errors: break 1 overrun 27 framing 0 parity 0; baud switches with bytes still queued 0
+   205.008 W PL011 line errors: break 1 overrun 28 framing 0 parity 0; baud switches with bytes still queued 0
+   206.008 W PL011 line errors: break 1 overrun 29 framing 0 parity 0; baud switches with bytes still queued 0
+   207.008 W PL011 line errors: break 1 overrun 30 framing 0 parity 0; baud switches with bytes still queued 0
+   208.007 W PL011 line errors: break 1 overrun 31 framing 0 parity 0; baud switches with bytes still queued 0
+   209.007 W PL011 line errors: break 1 overrun 32 framing 0 parity 0; baud switches with bytes still queued 0
+   210.008 W PL011 line errors: break 1 overrun 33 framing 0 parity 0; baud switches with bytes still queued 0
+   211.008 W PL011 line errors: break 1 overrun 34 framing 0 parity 0; baud switches with bytes still queued 0
+   212.008 W PL011 line errors: break 1 overrun 35 framing 0 parity 0; baud switches with bytes still queued 0
+   213.008 W PL011 line errors: break 1 overrun 36 framing 0 parity 0; baud switches with bytes still queued 0
+   214.008 W PL011 line errors: break 1 overrun 37 framing 0 parity 0; baud switches with bytes still queued 0
+   215.008 W PL011 line errors: break 1 overrun 38 framing 0 parity 0; baud switches with bytes still queued 0
+   216.008 W PL011 line errors: break 1 overrun 39 framing 0 parity 0; baud switches with bytes still queued 0
+   217.007 W PL011 line errors: break 1 overrun 40 framing 0 parity 0; baud switches with bytes still queued 0
+   218.008 W PL011 line errors: break 1 overrun 41 framing 0 parity 0; baud switches with bytes still queued 0
+   219.008 W PL011 line errors: break 1 overrun 42 framing 0 parity 0; baud switches with bytes still queued 0
+   220.007 W PL011 line errors: break 1 overrun 43 framing 0 parity 0; baud switches with bytes still queued 0
+   221.008 W PL011 line errors: break 1 overrun 44 framing 0 parity 0; baud switches with bytes still queued 0
+   222.008 W PL011 line errors: break 1 overrun 45 framing 0 parity 0; baud switches with bytes still queued 0
+   223.007 W PL011 line errors: break 1 overrun 46 framing 0 parity 0; baud switches with bytes still queued 0
+   224.008 W PL011 line errors: break 1 overrun 47 framing 0 parity 0; baud switches with bytes still queued 0
+   225.008 W PL011 line errors: break 1 overrun 48 framing 0 parity 0; baud switches with bytes still queued 0
+   226.007 W PL011 line errors: break 1 overrun 49 framing 0 parity 0; baud switches with bytes still queued 0
+   227.008 W PL011 line errors: break 1 overrun 50 framing 0 parity 0; baud switches with bytes still queued 0
+   228.008 W PL011 line errors: break 1 overrun 51 framing 0 parity 0; baud switches with bytes still queued 0
+   229.007 W PL011 line errors: break 1 overrun 52 framing 0 parity 0; baud switches with bytes still queued 0
+   230.008 W PL011 line errors: break 1 overrun 53 framing 0 parity 0; baud switches with bytes still queued 0
+   231.008 W PL011 line errors: break 1 overrun 54 framing 0 parity 0; baud switches with bytes still queued 0
+   232.008 W PL011 line errors: break 1 overrun 55 framing 0 parity 0; baud switches with bytes still queued 0
+   233.008 W PL011 line errors: break 1 overrun 56 framing 0 parity 0; baud switches with bytes still queued 0
+   234.008 W PL011 line errors: break 1 overrun 57 framing 0 parity 0; baud switches with bytes still queued 0
+   235.007 W PL011 line errors: break 1 overrun 58 framing 0 parity 0; baud switches with bytes still queued 0
+   236.008 W PL011 line errors: break 1 overrun 59 framing 0 parity 0; baud switches with bytes still queued 0
+   237.008 W PL011 line errors: break 1 overrun 60 framing 0 parity 0; baud switches with bytes still queued 0
+   238.007 W PL011 line errors: break 1 overrun 61 framing 0 parity 0; baud switches with bytes still queued 0
+   239.007 W PL011 line errors: break 1 overrun 62 framing 0 parity 0; baud switches with bytes still queued 0
+   240.008 W PL011 line errors: break 1 overrun 63 framing 0 parity 0; baud switches with bytes still queued 0
+   241.007 W PL011 line errors: break 1 overrun 64 framing 0 parity 0; baud switches with bytes still queued 0
+   242.008 W PL011 line errors: break 1 overrun 65 framing 0 parity 0; baud switches with bytes still queued 0
+   243.008 W PL011 line errors: break 1 overrun 66 framing 0 parity 0; baud switches with bytes still queued 0
+   244.007 W PL011 line errors: break 1 overrun 67 framing 0 parity 0; baud switches with bytes still queued 0
+   245.008 W PL011 line errors: break 1 overrun 68 framing 0 parity 0; baud switches with bytes still queued 0
+   246.008 W PL011 line errors: break 1 overrun 69 framing 0 parity 0; baud switches with bytes still queued 0
+   247.008 W PL011 line errors: break 1 overrun 70 framing 0 parity 0; baud switches with bytes still queued 0
+   248.008 W PL011 line errors: break 1 overrun 71 framing 0 parity 0; baud switches with bytes still queued 0
+   249.008 W PL011 line errors: break 1 overrun 72 framing 0 parity 0; baud switches with bytes still queued 0
+   250.007 W PL011 line errors: break 1 overrun 73 framing 0 parity 0; baud switches with bytes still queued 0
+   251.007 W PL011 line errors: break 1 overrun 74 framing 0 parity 0; baud switches with bytes still queued 0
+   252.008 W PL011 line errors: break 1 overrun 75 framing 0 parity 0; baud switches with bytes still queued 0
+   253.008 W PL011 line errors: break 1 overrun 76 framing 0 parity 0; baud switches with bytes still queued 0
+   254.008 W PL011 line errors: break 1 overrun 77 framing 0 parity 0; baud switches with bytes still queued 0
+   255.008 W PL011 line errors: break 1 overrun 78 framing 0 parity 0; baud switches with bytes still queued 0
+   256.007 W PL011 line errors: break 1 overrun 79 framing 0 parity 0; baud switches with bytes still queued 0
+   257.008 W PL011 line errors: break 1 overrun 80 framing 0 parity 0; baud switches with bytes still queued 0
+   258.008 W PL011 line errors: break 1 overrun 81 framing 0 parity 0; baud switches with bytes still queued 0
+   259.007 W PL011 line errors: break 1 overrun 82 framing 0 parity 0; baud switches with bytes still queued 0
+   260.008 W PL011 line errors: break 1 overrun 83 framing 0 parity 0; baud switches with bytes still queued 0
+   261.008 W PL011 line errors: break 1 overrun 84 framing 0 parity 0; baud switches with bytes still queued 0
+   262.007 W PL011 line errors: break 1 overrun 85 framing 0 parity 0; baud switches with bytes still queued 0
+   263.008 W PL011 line errors: break 1 overrun 86 framing 0 parity 0; baud switches with bytes still queued 0
+   264.008 W PL011 line errors: break 1 overrun 87 framing 0 parity 0; baud switches with bytes still queued 0
+   265.007 W PL011 line errors: break 1 overrun 88 framing 0 parity 0; baud switches with bytes still queued 0
+   266.008 W PL011 line errors: break 1 overrun 89 framing 0 parity 0; baud switches with bytes still queued 0
+   267.008 W PL011 line errors: break 1 overrun 90 framing 0 parity 0; baud switches with bytes still queued 0
+   268.007 W PL011 line errors: break 1 overrun 91 framing 0 parity 0; baud switches with bytes still queued 0
+   269.008 W PL011 line errors: break 1 overrun 92 framing 0 parity 0; baud switches with bytes still queued 0
+   270.008 W PL011 line errors: break 1 overrun 93 framing 0 parity 0; baud switches with bytes still queued 0
+   271.007 W PL011 line errors: break 1 overrun 94 framing 0 parity 0; baud switches with bytes still queued 0
+   272.008 W PL011 line errors: break 1 overrun 95 framing 0 parity 0; baud switches with bytes still queued 0
+   273.008 W PL011 line errors: break 1 overrun 96 framing 0 parity 0; baud switches with bytes still queued 0
+   274.007 W PL011 line errors: break 1 overrun 97 framing 0 parity 0; baud switches with bytes still queued 0
+   275.008 W PL011 line errors: break 1 overrun 98 framing 0 parity 0; baud switches with bytes still queued 0
+   276.008 W PL011 line errors: break 1 overrun 99 framing 0 parity 0; baud switches with bytes still queued 0
+   277.007 W PL011 line errors: break 1 overrun 100 framing 0 parity 0; baud switches with bytes still queued 0
+   278.008 W PL011 line errors: break 1 overrun 101 framing 0 parity 0; baud switches with bytes still queued 0
+   279.008 W PL011 line errors: break 1 overrun 102 framing 0 parity 0; baud switches with bytes still queued 0
+   280.007 W PL011 line errors: break 1 overrun 103 framing 0 parity 0; baud switches with bytes still queued 0
+   281.890 I mDNS: first query answered, from 192.168.88.10 port 35608 (unicast reply)
+   289.663 I host: connection from 192.168.88.10:51110 (slot 0)
+   289.664 I host: client 0 connected (1 open)
+   289.792 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.0 ms, slowest step 2652 us
+   289.792 I host: client 0 is a client (1 of 4)
+   289.891 I host: client 0 closed
+   290.612 I host: connection from 192.168.88.10:51124 (slot 0)
+   290.614 I host: client 0 connected (1 open)
+   290.656 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2615 us
+   290.656 I host: client 0 is a client (1 of 4)
+   290.745 I host: client 0 closed
+   292.427 I planner bench trot: start 9 us; next() x1451 mean 19.82 us max 42 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+   294.046 I planner bench walk: start 3 us; next() x1436 mean 20.18 us max 25 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+   295.668 I planner bench crawl: start 232 us; next() x1437 mean 30.85 us max 88 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+   295.716 I noise bench: X25519 keygen 2328 us, ee 2478 us, se 2610 us (the mind's handshake, a pass each); the laptop's side 2390 + 5080 us; a 1024-byte record: seal mean
+   296.523 I host: connection from 192.168.88.10:51138 (slot 0)
+   296.524 I host: client 0 connected (1 open)
+   296.561 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2618 us
+   296.561 I host: client 0 is a client (1 of 4)
+   298.430 I host: client 0 closed
+   299.095 I host: connection from 192.168.88.10:51148 (slot 0)
+   299.097 I host: client 0 connected (1 open)
+   299.150 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2613 us
+   299.150 I host: client 0 is a client (1 of 4)
+   300.509 I host: client 0 closed
+   301.094 I host: connection from 192.168.88.10:52248 (slot 0)
+   301.095 I host: client 0 connected (1 open)
+   301.167 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 23.8 ms, slowest step 2619 us
+   301.167 I host: client 0 is a client (1 of 4)
+   301.201 I body STATS: uptime 303 s overruns 0 max tick 8380 us rx_crc_err 0 rx_overflow 0 feet_late 0 feet_underruns 0

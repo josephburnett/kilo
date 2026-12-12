@@ -1,0 +1,127 @@
+0 I Kilo mind, build f3020d5e (rear-up key A2 on: rear_up_3, stage 3) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+4 I power: ARM 600 MHz, SoC 22 C, throttled 0x0; light sleep on (A7, then 30 s of nothing)
+7 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+8 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+9 I balance on by default (Kp 253/256)
+9 I IR remote on
+10 I distance guard on (BLUE from 200 mm standing, RED below 150 mm; docs/distance-guard.md)
+11 I sound: 7 sounds (11.2 s) in the image, on, volume 70; docs/sound.md
+13 I link connected
+13 I guard decides: zone=green mm=none raw=0 seen=none blue=200 floor_from=0 action=watch state=moving: clear
+13 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+13 I timer: SpeedFactor is 1.51
+15 I HELLO proto 2.0 build 21d13ba7 reset COLD config OK caps 0x1f epoch 222
+16 I sound play name=mew asked=mew why=ready volume=70 ms=950
+16 I first HELLO 0.784 s after the kernel started (answering HELLO_REQ)
+23 I event LINK_RESTORED arg=0 epoch=222
+46 I body alive
+1583 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1588 I boot flash check: the body runs build 21d13ba7, no image on the card: nothing to do (card read in 1542 ms)
+1588 I sdhost: emmc1: sdhost-bcm2835 loaded
+1588 I emmc: Found a valid version 4.xx SD card
+3241 I USB scan for Ethernet: done, 1653 ms (the main loop waited)
+3241 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3243 I event WATCHDOG arg=0 epoch=223
+3244 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3244 I usbdev0-1: Interface int9-0-1 found
+3244 W usbdev0-1: Function is not supported
+3244 I usbdev0-1: Interface int9-0-2 found
+3244 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3251 I usbdev0-1: Using device/interface int9-0-2
+3251 I usbdev0-1: Device ven424-ec00 found (HS)
+3251 I usbdev0-1: Using device/interface ven424-ec00
+3285 I guard decides: zone=green mm=820 raw=819 seen=floor blue=200 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+3295 D STATS_REQ seq=161: no answer, retry 1
+3312 I card: kilorec/ has 40 files (5029 KB) of earlier boots; this is boot 10; saving on (SAVE_ON)
+3372 I card: 34 runs of earlier boots listed (kilo runs --host)
+4013 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+5245 I Ethernet link up, 5231 ms after the net task started
+8245 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8250 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8294 D STATS_REQ seq=240: no answer, retry 1
+9013 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+9019 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build f3020d5e) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9515 W dhcp: No response from server. Retrying.
+9530 I dhcp: IP address is 192.168.88.33
+9530 I DHCP lease arrived after the link-local fallback
+9530 I listening on 192.168.88.33:5300 (DHCP lease): kilo status --host 192.168.88.33
+9531 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build f3020d5e) at 192.168.88.33: kilo find, kilo status --host kilo.local
+9878 I host: connection from 192.168.88.10:51440 (slot 0)
+9879 I host: client 0 connected (1 open)
+9932 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2626 us
+9932 I host: client 0 is a client (1 of 4)
+9942 I host: client 0 closed
+12566 I planner bench trot: start 11 us; next() x1451 mean 20.44 us max 42 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+14175 I planner bench walk: start 4 us; next() x1427 mean 20.67 us max 26 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+15786 I planner bench crawl: start 233 us; next() x1428 mean 31.66 us max 88 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+15835 I noise bench: X25519 keygen 2331 us, ee 2486 us, se 2612 us (the mind's handshake, a pass each); the laptop's side 2513 + 5111 us; a 1024-byte record: seal mean
+17374 I host: connection from 192.168.88.10:47058 (slot 0)
+17375 I host: client 0 connected (1 open)
+17403 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2619 us
+17403 I host: client 0 is a client (1 of 4)
+17404 I host: client 0 has control (keepalive)
+17405 I guard decides: zone=green mm=none raw=820 seen=floor blue=200 floor_from=-1 action=watch state=laptop: eyes only
+17412 I host: client 0 sends a body image: build f3020d5e, 27472 bytes, crc32 bee75879
+17459 I flash: build f3020d5e, 27472 bytes, 215 pages; the body ran 21d13ba7
+17460 D flash: resetting (attempt 1)
+17460 I host: client 0: flashing the body (link paused)
+17659 D flash: syncing (attempt 1)
+18013 W PL011 line errors: break 2 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+18026 I flash: optiboot in sync 467 ms after release (attempt 1)
+18031 D flash: programming (attempt 1)
+18162 I mDNS: first query answered, from 192.168.88.10 port 50200 (unicast reply)
+18351 I host: connection from 192.168.88.10:47064 (slot 1)
+18352 I host: client 1 connected (2 open)
+18379 I noise: client 1: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2622 us
+18379 I host: client 1 is a client (2 of 4)
+18514 I host: client 1 closed
+22388 I flash: programmed 215 pages in 4362 ms
+22388 D flash: verifying (attempt 1)
+25777 I flash: verified 215 pages, 7750 ms in all
+25830 I link disconnected
+25830 I link connected
+25830 D flash: booting (attempt 1)
+25830 I body lost (no telemetry for 300 ms)
+25880 D STATS_REQ seq=135: no answer, retry 1
+25931 D STATS_REQ seq=136: no answer, retry 2
+25982 D STATS_REQ seq=137: no answer, retry 3
+26013 W PL011 line errors: break 3 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+26032 W STATS_REQ: no answer after 4 tries
+26357 W body rebooted: new HELLO (reset cause FLASHED)
+26361 I HELLO proto 2.0 build f3020d5e reset FLASHED config OK caps 0x1f epoch 224
+26362 I flash: done in 8903 ms: HELLO build f3020d5e reset FLASHED
+26362 I body flashed from the laptop: build f3020d5e, HELLO build f3020d5e reset FLASHED
+26403 I body alive
+26503 I host: client 0 gave up control (released): REST latched
+26503 I guard decides: zone=green mm=none raw=819 seen=floor blue=200 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+26511 I host: client 0 closed
+26524 I guard decides: zone=green mm=none raw=819 seen=floor blue=200 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+26696 I host: connection from 192.168.88.10:39836 (slot 0)
+26697 I host: client 0 connected (1 open)
+26739 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2617 us
+26739 I host: client 0 is a client (1 of 4)
+26886 I host: client 0 closed
+27013 W PL011 line errors: break 3 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+27064 I host: connection from 192.168.88.10:39838 (slot 0)
+27065 I host: client 0 connected (1 open)
+27094 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2621 us
+27094 I host: client 0 is a client (1 of 4)
+27106 I host: client 0 closed
+76288 M session: uptime_s=75 mind_build=f3020d5e boot=10
+76288 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+76288 M walks: started=0 ok=0 holds=0 catches=0
+76288 M tricks: started=0 |
+76288 M refusals: total=0
+76288 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=2 reboots=1 battery_mv=7477 battery_min_mv=7466
+76288 M link: rx=1701 tx=1276 heartbeats=317 decode_errors=4 crc=3 cobs=0 overflow=1 tx_deferred=0 tx_short=0
+76288 M record: ram_used=132180 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=3130 heartbeats=317 runs=0 loop_max_us=3872 period_max_us=3197315
+76288 M card: state=saving save_on=1 boot=10 saved_seq=8 unsaved=1108 bytes=5280779 files=41 writes=37 write_max_us=61631 slow=0 errors=0
+76288 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=19 dropouts=0 floor_ignored=797 min_mm=-1
+76288 M alive: moves=0 looks=0 sit_failures=0
+76288 M power: state=awake for_s=76 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=76 drowsy_s=0 asleep_s=0
+76288 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=26 throttled=0x0
+76288 M battery: mv=7477 min_mv=7466 mv_per_min_1m=-299.4 5m=-299.4 15m=-299.4 30m=-299.4 this_state=? samples=6 rested_mv=7538
+76288 M power_segments: none
+76288 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=15044 callback_max_us=70 callback_mean_us=25

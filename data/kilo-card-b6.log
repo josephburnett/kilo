@@ -1,0 +1,259 @@
+0 I Kilo mind, build 21d13ba7 (rear-up key A2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I power: ARM 600 MHz, SoC 33 C, throttled 0x0; light sleep on (A7, then 30 s of nothing)
+5 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+6 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+7 I balance on by default (Kp 253/256)
+8 I IR remote on
+8 I distance guard on (BLUE from 200 mm standing, RED below 150 mm; docs/distance-guard.md)
+10 I link connected
+10 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+10 I timer: SpeedFactor is 1.51
+12 I HELLO proto 2.0 build 21d13ba7 reset FLASHED config OK caps 0x1f epoch 227
+12 I first HELLO 0.789 s after the kernel started (answering HELLO_REQ)
+1550 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1555 I SD: no body.json: nothing to flash at boot
+1555 I sdhost: emmc1: sdhost-bcm2835 loaded
+1555 I emmc: Found a valid version 4.xx SD card
+3199 I USB scan for Ethernet: done, 1644 ms (the main loop waited)
+3199 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3201 I event LINK_RESTORED arg=0 epoch=227
+3201 I guard zone=red mm=89 raw=89 blue=200 red=150 v=0 gait=- action=watch
+3201 I event WATCHDOG arg=0 epoch=228
+3202 I body alive
+3202 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3202 I usbdev0-1: Interface int9-0-1 found
+3202 W usbdev0-1: Function is not supported
+3202 I usbdev0-1: Interface int9-0-2 found
+3202 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3209 I usbdev0-1: Using device/interface int9-0-2
+3209 I usbdev0-1: Device ven424-ec00 found (HS)
+3209 I usbdev0-1: Using device/interface ven424-ec00
+3209 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+3252 D STATS_REQ seq=43: no answer, retry 1
+3255 I card: kilorec/ has 29 files (3559 KB) of earlier boots; this is boot 6; saving on (SAVE_ON)
+3275 I card: 12 runs of earlier boots listed (kilo runs --host)
+5202 I Ethernet link up, 5191 ms after the net task started
+8203 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8208 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8252 D STATS_REQ seq=123: no answer, retry 1
+8972 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 21d13ba7) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9011 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+9456 W dhcp: No response from server. Retrying.
+17456 W dhcp: No response from server. Retrying.
+21496 W dhcp: No response from server. Retrying.
+21525 I dhcp: IP address is 192.168.88.33
+21525 I DHCP lease arrived after the link-local fallback
+21525 I listening on 192.168.88.33:5300 (DHCP lease): kilo status --host 192.168.88.33
+21526 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 21d13ba7) at 192.168.88.33: kilo find, kilo status --host kilo.local
+21984 I host: connection from 192.168.88.10:60772 (slot 0)
+21985 I host: client 0 connected (1 open)
+22454 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2627 us
+22454 I host: client 0 is a client (1 of 4)
+22717 I host: client 0 closed
+23184 I mDNS: first query answered, from 192.168.88.10 port 56556 (unicast reply)
+23831 I host: connection from 192.168.88.10:60786 (slot 0)
+23832 I host: client 0 connected (1 open)
+23915 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2623 us
+23915 I host: client 0 is a client (1 of 4)
+24483 I host: client 0 closed
+25097 I planner bench trot: start 10 us; next() x1451 mean 19.95 us max 43 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+26100 I host: connection from 192.168.88.10:60792 (slot 0)
+26102 I host: client 0 connected (1 open)
+26188 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2615 us
+26188 I host: client 0 is a client (1 of 4)
+26575 I host: client 0 closed
+26715 I planner bench walk: start 3 us; next() x1427 mean 20.07 us max 24 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+28326 I planner bench crawl: start 233 us; next() x1428 mean 30.92 us max 86 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+28375 I noise bench: X25519 keygen 2334 us, ee 2488 us, se 2616 us (the mind's handshake, a pass each); the laptop's side 2393 + 5086 us; a 1024-byte record: seal mean
+38055 I host: connection from 192.168.88.10:56606 (slot 0)
+38056 I host: client 0 connected (1 open)
+38092 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2617 us
+38092 I host: client 0 is a client (1 of 4)
+38303 I host: client 0 closed
+47416 I host: connection from 192.168.88.10:56614 (slot 0)
+47417 I host: client 0 connected (1 open)
+47445 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2614 us
+47445 I host: client 0 is a client (1 of 4)
+47593 I host: client 0 closed
+52914 I host: connection from 192.168.88.10:41944 (slot 0)
+52915 I host: client 0 connected (1 open)
+52945 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2617 us
+52945 I host: client 0 is a client (1 of 4)
+53075 I host: client 0 closed
+59291 I guard zone=green mm=421 raw=421 blue=200 red=150 v=0 gait=- action=watch
+62491 I guard zone=blue mm=192 raw=174 blue=200 red=150 v=0 gait=- action=watch
+62810 I guard zone=red mm=137 raw=98 blue=200 red=150 v=0 gait=- action=watch
+63851 I guard zone=green mm=371 raw=371 blue=200 red=150 v=0 gait=- action=watch
+63931 I guard zone=blue mm=174 raw=174 blue=200 red=150 v=0 gait=- action=watch
+64410 I guard zone=green mm=361 raw=555 blue=200 red=150 v=0 gait=- action=watch
+65611 I guard zone=blue mm=190 raw=137 blue=200 red=150 v=0 gait=- action=watch
+65690 I guard zone=red mm=137 raw=101 blue=200 red=150 v=0 gait=- action=watch
+66731 I guard zone=green mm=301 raw=301 blue=200 red=150 v=0 gait=- action=watch
+66971 I guard zone=blue mm=176 raw=176 blue=200 red=150 v=0 gait=- action=watch
+67130 I guard zone=red mm=136 raw=113 blue=200 red=150 v=0 gait=- action=watch
+71150 M session: uptime_s=70 mind_build=21d13ba7 boot=6
+71150 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+71150 M walks: started=0 ok=0 holds=0 catches=0
+71150 M tricks: started=0 |
+71150 M refusals: total=0
+71150 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=7343 battery_min_mv=7341
+71150 M link: rx=1796 tx=1090 heartbeats=334 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+71150 M record: ram_used=132103 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=3016 heartbeats=334 runs=0 loop_max_us=2863 period_max_us=3188282
+71150 M card: state=saving save_on=1 boot=6 saved_seq=8 unsaved=1031 bytes=3775549 files=30 writes=37 write_max_us=15838 slow=0 errors=0
+71150 M guard: on=1 zone=red action=watch eyes=red eyes_driven=1 zone_changes=12 stops=0 pullbacks=0 refused=0 releases=0 readings=854 dropouts=8 floor_ignored=0 min_mm=-1
+71150 M alive: moves=0 sit_failures=0
+71150 M power: state=awake for_s=71 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=71 drowsy_s=0 asleep_s=0
+71150 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=35 throttled=0x0
+71150 M battery: mv=7343 min_mv=7341 mv_per_min_1m=-133.1 5m=-133.1 15m=-133.1 30m=-133.1 this_state=? samples=6
+71150 M power_segments: none
+77256 W Ethernet link down
+77260 W no Ethernet link after 10 s: is the cable in?
+79531 I guard zone=blue mm=212 raw=212 blue=200 red=150 v=0 gait=- action=watch
+79771 I guard zone=red mm=128 raw=115 blue=200 red=150 v=0 gait=- action=watch
+79851 I guard zone=green mm=299 raw=299 blue=200 red=150 v=0 gait=- action=watch
+81131 I guard zone=red mm=131 raw=110 blue=200 red=150 v=0 gait=- action=watch
+100951 I event IR_KEY 0x0002 epoch=228
+100951 I remote B6 (0x02, stand): posture stand
+101373 I guard zone=green mm=435 raw=439 blue=200 red=150 v=0 gait=- action=watch
+113651 I event IR_KEY 0x0010 epoch=228
+113651 W remote A2 (0x10, rear up): rear_up refused: battery 7202 mV (needs 7400)
+114011 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+115011 W PL011 line errors: break 1 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+116010 W PL011 line errors: break 1 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+116812 I event IR_KEY 0x0010 epoch=228
+116812 W remote A2 (0x10, rear up): rear_up refused: battery 7183 mV (needs 7400)
+117011 W PL011 line errors: break 1 overrun 8 framing 0 parity 0; baud switches with bytes still queued 0
+117911 I event IR_KEY 0x0010 epoch=228
+117912 W remote A2 (0x10, rear up): rear_up refused: battery 7173 mV (needs 7400)
+118011 W PL011 line errors: break 1 overrun 9 framing 0 parity 0; baud switches with bytes still queued 0
+118411 I event IR_KEY 0x0010 epoch=228
+118412 W remote A2 (0x10, rear up): rear_up refused: battery 7164 mV (needs 7400)
+119011 W PL011 line errors: break 1 overrun 11 framing 0 parity 0; baud switches with bytes still queued 0
+120011 W PL011 line errors: break 1 overrun 12 framing 0 parity 0; baud switches with bytes still queued 0
+121010 W PL011 line errors: break 1 overrun 13 framing 0 parity 0; baud switches with bytes still queued 0
+121832 I event IR_KEY 0x00c2 epoch=228
+121832 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s
+121832 D SET_STREAM seq=9: no answer, retry 1
+122010 W PL011 line errors: break 1 overrun 14 framing 0 parity 0; baud switches with bytes still queued 0
+122433 I walk trot right at 144.0 mm/s
+123010 W PL011 line errors: break 1 overrun 15 framing 0 parity 0; baud switches with bytes still queued 0
+124010 W PL011 line errors: break 1 overrun 16 framing 0 parity 0; baud switches with bytes still queued 0
+124533 I event IR_KEY 0x0002 epoch=228
+125010 W PL011 line errors: break 1 overrun 17 framing 0 parity 0; baud switches with bytes still queued 0
+125413 I event GAIT_STOPPED arg=0 epoch=228
+125413 I walk ended: stopped (sent 148 skipped 0 underruns 0)
+125413 I walk trot right 144.0 mm/s stride 27.4 mm period 340 ms stopping: max behind 2 holds 0 catches 0 waits 0 min margin - mm
+125413 I walk error: 141 samples offset pitch 2.18 roll 1.10 deg, lag -, spike 2.66 deg
+125413 I remote B6 (0x02, stand): posture stand
+126011 W PL011 line errors: break 1 overrun 18 framing 0 parity 0; baud switches with bytes still queued 0
+126172 I event IR_KEY 0x0068 epoch=228
+126172 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s
+126172 D SET_STREAM seq=223: no answer, retry 1
+126753 I event IR_KEY 0x0062 epoch=228
+126753 I remote B7 (0x62, faster): speed 1.3x (trot 187.2 mm/s forward)
+126775 I walk trot forward at 187.2 mm/s
+127011 W PL011 line errors: break 1 overrun 19 framing 0 parity 0; baud switches with bytes still queued 0
+128010 W PL011 line errors: break 1 overrun 20 framing 0 parity 0; baud switches with bytes still queued 0
+128534 I event IR_KEY 0x0062 epoch=228
+128534 I remote B7 (0x62, faster): speed 1.6x (trot 230.4 mm/s forward)
+128773 I event IR_KEY 0x0062 epoch=228
+128773 I remote B7 (0x62, faster): speed 1.6x (trot 230.4 mm/s forward): already the fastest
+129011 W PL011 line errors: break 1 overrun 21 framing 0 parity 0; baud switches with bytes still queued 0
+129533 I event IR_KEY 0x0062 epoch=228
+129533 I remote B7 (0x62, faster): speed 1.6x (trot 230.4 mm/s forward): already the fastest
+129793 I event IR_KEY 0x0062 epoch=228
+129793 I remote B7 (0x62, faster): speed 1.6x (trot 230.4 mm/s forward): already the fastest
+130011 W PL011 line errors: break 1 overrun 22 framing 0 parity 0; baud switches with bytes still queued 0
+130955 I guard zone=red mm=116 raw=116 blue=425 red=150 v=230 gait=trot action=watch
+130955 I guard action=backing zone=red mm=116 blue=425 v=230 gait=trot: very close: backing off
+131010 W PL011 line errors: break 1 overrun 23 framing 0 parity 0; baud switches with bytes still queued 0
+131275 I guard zone=green mm=none raw=2728 blue=425 red=150 v=230 action=backing
+132011 W PL011 line errors: break 1 overrun 24 framing 0 parity 0; baud switches with bytes still queued 0
+132555 I guard zone=blue mm=356 raw=356 blue=425 red=150 v=230 gait=trot action=backing
+132956 I guard action=stopping zone=blue mm=463 blue=425 v=230 gait=trot: backed off: the planned stop
+133011 W PL011 line errors: break 1 overrun 25 framing 0 parity 0; baud switches with bytes still queued 0
+133095 I guard zone=green mm=564 raw=368 blue=425 red=150 v=230 gait=trot action=stopping
+133515 I guard zone=red mm=124 raw=115 blue=425 red=150 v=230 gait=trot action=stopping
+133694 I event GAIT_STOPPED arg=0 epoch=228
+133696 I walk ended: stopped (sent 346 skipped 0 underruns 0)
+133696 I walk trot back 42.1 mm/s stride 8.0 mm period 340 ms stopping: max behind 1 holds 0 catches 0 waits 0 min margin - mm
+133696 I walk error: 200 samples offset pitch 2.03 roll 1.00 deg, lag -, spike 4.63 deg
+133696 I guard: behaviour runner started (sitting variant: seed 872090624, personality kilo)
+133696 I guard action=holding zone=red mm=98 blue=425 v=230 gait=trot: stopped: sitting, the behaviour runner's sitting variant
+133697 I behaviour: balance off
+133697 I behaviour: posture rest
+133697 I behaviour: wind_down (safety) energy 80% curiosity 20% sociability 30% arousal 0%
+133734 I event LOW_BATTERY arg=1 epoch=228
+133798 I behaviour: body event LOW_BATTERY arg 1 epoch 228
+134011 W PL011 line errors: break 1 overrun 26 framing 0 parity 0; baud switches with bytes still queued 0
+134094 I guard zone=green mm=none raw=69 blue=425 red=150 v=230 action=holding
+135010 W PL011 line errors: break 1 overrun 27 framing 0 parity 0; baud switches with bytes still queued 0
+135095 I guard action=watch zone=green mm=0 blue=425 v=0 gait=-: clear: forward walking allowed again
+136010 W PL011 line errors: break 1 overrun 28 framing 0 parity 0; baud switches with bytes still queued 0
+137010 W PL011 line errors: break 1 overrun 29 framing 0 parity 0; baud switches with bytes still queued 0
+138011 W PL011 line errors: break 1 overrun 30 framing 0 parity 0; baud switches with bytes still queued 0
+138697 W behaviour: wind-down done: poweroff requested (seed 872090624)
+138701 W behaviour runner asked for poweroff: the kernel cannot switch the Pi off; the runner has stopped, the link stays up
+139011 W PL011 line errors: break 1 overrun 31 framing 0 parity 0; baud switches with bytes still queued 0
+140011 W PL011 line errors: break 1 overrun 32 framing 0 parity 0; baud switches with bytes still queued 0
+141017 W PL011 line errors: break 1 overrun 33 framing 0 parity 0; baud switches with bytes still queued 0
+141981 M session: uptime_s=141 mind_build=21d13ba7 boot=6
+141981 M keys: pressed=13 acted=13 ignored=0 no_action=0 laptop_held=0 repeats=48 failed=4 B7=5 B6=2 C6=1 A4=1 A2=4
+141981 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+141981 M tricks: started=4 REFUSED=4 | rear_up=4
+141981 M refusals: total=4 battery=4
+141981 M body: falls=0 recovered=0 watchdog=1 low_battery=1 events=66 reboots=0 battery_mv=6847 battery_min_mv=6809
+141981 M link: rx=3926 tx=2838 heartbeats=635 decode_errors=33 crc=11 cobs=20 overflow=2 tx_deferred=0 tx_short=0
+141981 M record: ram_used=312415 ram_capacity=67108864 blocks=20 dropped_blocks=0 records=7684 heartbeats=635 runs=6 loop_max_us=16119 period_max_us=3188282
+141981 M card: state=saving save_on=1 boot=6 saved_seq=19 unsaved=1119 bytes=3953868 files=31 writes=91 write_max_us=18916 slow=0 errors=0
+141981 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=23 stops=0 pullbacks=1 refused=0 releases=1 readings=1535 dropouts=102 floor_ignored=86 min_mm=116
+141981 M alive: moves=0 sit_failures=0
+141981 M power: state=awake for_s=141 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=141 drowsy_s=0 asleep_s=0
+141981 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=35 throttled=0x0
+141981 M battery: mv=6847 min_mv=6809 mv_per_min_1m=-435.6 5m=-216.4 15m=-216.4 30m=-216.4 this_state=-331.8 samples=13
+141981 M power_segments: none
+143692 I event IR_KEY 0x00b0 epoch=228
+143692 I remote C4 (0xB0, walk): walk forward (walk) 80.0 mm/s
+143692 D SET_STREAM seq=111: no answer, retry 1
+143756 I guard zone=red mm=51 raw=51 blue=200 red=150 v=0 gait=- action=watch
+143835 I event IR_KEY 0x00b0 epoch=228
+143835 I remote C4 (0xB0, walk): walk forward (walk) 80.0 mm/s: unchanged
+143996 I guard zone=green mm=375 raw=375 blue=200 red=150 v=0 gait=- action=watch
+144295 I walk walk forward at 80.0 mm/s
+147154 I event IR_KEY 0x0098 epoch=228
+147154 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+151596 I guard zone=red mm=72 raw=55 blue=200 red=150 v=22 gait=crawl action=watch
+151596 I guard action=backing zone=red mm=72 blue=200 v=22 gait=crawl: very close: backing off
+153596 I guard action=stopping zone=red mm=39 blue=200 v=22 gait=crawl: backed off: the planned stop
+155775 I event GAIT_STOPPED arg=0 epoch=228
+155775 I walk ended: stopped (sent 574 skipped 0 underruns 0)
+155775 I walk crawl back 26.9 mm/s stride 50.0 mm period 2160 ms stopping: max behind 2 holds 0 catches 0 waits 5 min margin -8.1 mm
+155776 I walk error: 200 samples offset pitch 2.88 roll 0.83 deg, lag 20 ms, spike 4.66 deg
+155777 W guard: behaviour runner not started (sitting variant: the wind-down asked for poweroff)
+155782 I guard action=holding zone=red mm=21 blue=200 v=22 gait=crawl: stopped: sitting, the behaviour runner's sitting variant
+157936 I guard zone=blue mm=236 raw=236 blue=200 red=150 v=22 gait=crawl action=holding
+158294 I event IR_KEY 0x00e0 epoch=228
+158294 W remote A5 (0xE0, behaviour): behaviour runner failed: the wind-down asked for poweroff
+158416 I guard zone=green mm=291 raw=296 blue=200 red=150 v=22 gait=crawl action=holding
+159011 W PL011 line errors: break 1 overrun 34 framing 0 parity 0; baud switches with bytes still queued 0
+159275 I event IR_KEY 0x00e0 epoch=228
+159275 W remote A5 (0xE0, behaviour): behaviour runner failed: the wind-down asked for poweroff
+159334 I event LOW_BATTERY arg=2 epoch=229
+159417 I guard action=watch zone=green mm=301 blue=200 v=0 gait=-: clear: forward walking allowed again
+160013 W PL011 line errors: break 1 overrun 35 framing 0 parity 0; baud switches with bytes still queued 0
+160850 M session: uptime_s=160 mind_build=21d13ba7 boot=6
+160850 M keys: pressed=18 acted=18 ignored=0 no_action=0 laptop_held=0 repeats=68 failed=6 B7=5 B6=2 C6=1 A5=2 A4=1 B4=1 C4=2 A2=4
+160850 M walks: started=3 ok=3 holds=0 catches=0 stopped=3
+160850 M tricks: started=4 REFUSED=4 | rear_up=4
+160850 M refusals: total=4 battery=4
+160850 M body: falls=0 recovered=0 watchdog=1 low_battery=2 events=93 reboots=0 battery_mv=6561 battery_min_mv=6561
+160850 M link: rx=4743 tx=3680 heartbeats=671 decode_errors=36 crc=11 cobs=23 overflow=2 tx_deferred=0 tx_short=0
+160850 M record: ram_used=393977 ram_capacity=67108864 blocks=25 dropped_blocks=0 records=10080 heartbeats=671 runs=7 loop_max_us=29642 period_max_us=3188282
+160850 M card: state=saving save_on=1 boot=6 saved_seq=24 unsaved=761 bytes=4035475 files=32 writes=120 write_max_us=29631 slow=0 errors=0
+160850 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=28 stops=0 pullbacks=2 refused=0 releases=2 readings=1706 dropouts=133 floor_ignored=117 min_mm=72
+160850 M alive: moves=0 sit_failures=0
+160850 M power: state=awake for_s=160 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=160 drowsy_s=0 asleep_s=0
+160850 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=35 throttled=0x0
+160850 M battery: mv=6561 min_mv=6561 mv_per_min_1m=-740.7 5m=-298.6 15m=-298.6 30m=-298.6 this_state=-457.6 samples=15
+160850 M power_segments: none
