@@ -279,6 +279,7 @@ void test_trick_runs() {
   MindConfig cfg;
   cfg.remote = true;
   cfg.rear_up_key = 1;
+  cfg.battery_moves = MindRig::kFreshPack;
   Rig r(cfg);
   r.start();
   r.run_ms(500);
@@ -360,7 +361,7 @@ void test_trick_runs() {
 
   // 3. a low battery: A1 refused, a REFUSED run (the battery at rest under the rear-up's for 20 s)
   uint16_t plays = 0;
-  uint16_t need = power::move_min_mv("rear_up", &plays);
+  uint16_t need = r.mind.move_min_mv("rear_up", &plays);
   uint16_t low = need - 100 < 7000 ? (uint16_t)(need - 100) : (uint16_t)7000;
   r.body.batt_mv = low;
   r.run_ms(21000);

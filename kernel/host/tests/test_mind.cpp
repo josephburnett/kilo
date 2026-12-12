@@ -309,7 +309,7 @@ const Mode kModes[] = {
     {"the battery too low for the move",
      [](KeyRig& r) {
        if (!stand_up(r)) return false;
-       r.body.batt_mv = 6300;  // under what the moves need (power/battery.h move_min_mv), above the body's LOW trip
+       r.body.batt_mv = 6300;  // under what the moves need (Mind::move_min_mv), above the body's LOW trip
        r.run_ms(25000);        // the battery at rest follows (power/battery.h RestedBattery)
        return true;
      }},
@@ -323,6 +323,7 @@ void test_every_key_in_every_mode() {
       MindConfig cfg = MindRig::remote_cfg();
       cfg.rear_up_key = 1;
       cfg.seed = 7;
+      cfg.battery_moves = MindRig::kFreshPack;  // the low-battery mode's 6300 mV is under every move's 7400
       KeyRig r(cfg);
       bool in_mode = m.enter(r);
       CHECKF(in_mode, "%s: the mode not reached", m.name);
@@ -380,10 +381,11 @@ uint16_t key_code(const char* grid) {
   return 0;
 }
 
-// The refusal's why for `move` at `mv` at rest (power/battery.h battery_refusal), as every asker logs it.
-std::string battery_why(const char* move, uint16_t mv) {
+// The refusal's why for `move` at `mv` at rest by the table `mind` judges by (power/battery.h
+// battery_refusal), as every asker logs it.
+std::string battery_why(const Mind& mind, const char* move, uint16_t mv) {
   uint16_t plays = 0;
-  uint16_t need = power::move_min_mv(move, &plays);
+  uint16_t need = mind.move_min_mv(move, &plays);
   char why[96];
   power::battery_refusal(why, sizeof why, mv, true, need, plays);
   return why;
@@ -407,21 +409,22 @@ std::string last_run(MindRig& r) {
 // laptop's refusal flashes the battery's signal, the behaviour's and the idle layer's none. At the limit each
 // starts. On USB power the battery passes every move (a key is refused for USB power by the remote itself).
 void test_battery_judges_every_asker() {
-  uint16_t hi_need = power::move_min_mv("hi"), rear_need = power::move_min_mv("rear_up");
-  uint16_t wash_need = power::move_min_mv("wash_face");
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.rear_up_key = 1;
+  cfg.battery_moves = MindRig::kFreshPack;
+  MindRig r(cfg);
+  uint16_t hi_need = r.mind.move_min_mv("hi"), rear_need = r.mind.move_min_mv("rear_up");
+  uint16_t wash_need = r.mind.move_min_mv("wash_face");
   uint16_t low = hi_need < rear_need ? hi_need : rear_need;
   if (wash_need < low) low = wash_need;
   low = (uint16_t)(low - 100);
-  MindConfig cfg = MindRig::remote_cfg();
-  cfg.rear_up_key = 1;
-  MindRig r(cfg);
   r.attach_recorder();
   r.body.batt_mv = low;  // from the start: the battery at rest is this
   r.start();
   r.key(0x02, 3000);  // B6: stand (a posture: not judged)
   CHECKF(r.posture_goal() == KILO_POSTURE_STAND, "posture %d", r.posture_goal());
   auto signals = [&]() { return log_count(r.log, "signal refused_battery"); };
-  const std::string hi_why = battery_why("hi", low);
+  const std::string hi_why = battery_why(r.mind, "hi", low);
 
   // a key: A3's hi and A1's rear-up
   size_t sig0 = signals();
@@ -434,7 +437,7 @@ void test_battery_judges_every_asker() {
   r.run_ms(500);
   CHECK(signals() == sig0 + 1 && r.body.count(KILO_MSG_POSE) == poses);
   r.key(key_code("A1"), 200);
-  CHECKF(std::string(r.mind.remote().last()) == "rear_up refused: " + battery_why("rear_up", low), "%s",
+  CHECKF(std::string(r.mind.remote().last()) == "rear_up refused: " + battery_why(r.mind, "rear_up", low), "%s",
          r.mind.remote().last());
   CHECK(r.mind.recorder().runs_total() == runs0 + 2 && last_run(r) == "trick=rear_up end=REFUSED");
   r.run_ms(500);
@@ -463,7 +466,7 @@ void test_battery_judges_every_asker() {
   a.count = 2;
   uint32_t t = r.mind.maker().ask(a);
   CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().battery_refused(t));
-  CHECKF(std::string(r.mind.maker().why(t)) == battery_why("wash_face", low), "%s", r.mind.maker().why(t));
+  CHECKF(std::string(r.mind.maker().why(t)) == battery_why(r.mind, "wash_face", low), "%s", r.mind.maker().why(t));
   r.mind.maker().release(t);
   CHECK(r.mind.recorder().runs_total() == runs0 + 5 && last_run(r) == "trick=wash_face end=REFUSED");
   r.run_ms(500);

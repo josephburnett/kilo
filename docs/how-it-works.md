@@ -164,7 +164,12 @@ Every move takes the same path, whoever asked for it.
    get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
-   no play on this pack needs 7.4 V. The reading is the body's: the pack
+   no play on this pack needs 7.4 V. The table is built into the kernel, so
+   it is data that changes after every run: once a run's recordings are
+   fetched, `kilo log battery --write` over them, then the protocol's
+   generate and vendor steps, refresh it before the card is written or Kilo
+   is updated. The tests never lean on it: each gives the mind a table of
+   its own. The reading is the body's: the pack
    sampled 10 times a second (the value changes every 0.10 s) through a
    filter of 1.55 s, carried in every `TELEMETRY` frame, 25 a second. The
    report also shows what each phase of a play drew, with the filter

@@ -35,7 +35,7 @@
 //               it got him up ("intent: get-up try N ... up"). Before a
 //               try the host judges the battery for the get-up
 //               (IntentHost::battery_allows: the rule of every named move,
-//               Mind::move_battery, power/battery.h move_min_mv("pop"));
+//               Mind::move_battery, Mind::move_min_mv("pop"));
 //               refused, the intent ends there, he stays as he lies.
 //               At most kMaxRightings of them per intent; then, or when it
 //               gives up while he is down, he is sent LIMP and the host says

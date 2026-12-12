@@ -579,6 +579,10 @@ const char* Mind::right_him(const char* who) {
 
 const char* Mind::RightingHookImpl::start() { return m_.right_him("remote B1"); }
 
+uint16_t Mind::move_min_mv(const char* move, uint16_t* plays) const {
+  return power::move_min_mv(cfg_.battery_moves, move, tricks::move_design(move), plays);
+}
+
 bool Mind::move_battery(const char* move, char* why, uint32_t n) {
   const BodyState& b = link_.state();
   if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power
@@ -587,7 +591,7 @@ bool Mind::move_battery(const char* move, char* why, uint32_t n) {
   bool at_rest = sleep_.rested_mv(&rested);
   if (at_rest) mv = rested;
   uint16_t plays = 0;
-  uint16_t need = power::move_min_mv(move, &plays);
+  uint16_t need = move_min_mv(move, &plays);
   if (b.has_telemetry && mv >= need) return true;
   power::battery_refusal(why, n, mv, at_rest, need, plays);
   recorder_.trick_refused(move, why);

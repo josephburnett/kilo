@@ -1582,8 +1582,9 @@ void test_random_mode_on_a_low_battery() {
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;
-  uint16_t low = (uint16_t)(power::move_min_mv("stretch") - 100);  // above the tree's low-battery mark
+  cfg.battery_moves = MindRig::kFreshPack;
   WallRig r(cfg);
+  uint16_t low = (uint16_t)(r.mind.move_min_mv("stretch") - 100);  // above the tree's low-battery mark
   r.wall = false;
   r.body.batt_mv = low;
   r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)
@@ -1621,9 +1622,10 @@ void test_asked_trick_refused_for_the_battery() {
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;
+  cfg.battery_moves = MindRig::kFreshPack;
   WallRig r(cfg);
   r.wall = false;
-  r.body.batt_mv = (uint16_t)(power::move_min_mv("stretch") - 100);
+  r.body.batt_mv = (uint16_t)(r.mind.move_min_mv("stretch") - 100);
   r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)
   r.key(A5);        // the random mode
   r.run_ms(3000);
