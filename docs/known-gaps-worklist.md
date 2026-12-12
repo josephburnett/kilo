@@ -335,15 +335,14 @@ Where the board's balance through the declared support falls short.
       dip learned per gait and speed.
 
 36. **What Kilo does not record.**
-    - Gap: a recording leaves out the boot's date and time (the Pi has no
-      clock), the board's servo calibration and live parameters at boot
-      (`CAL_VALUES`, `PARAM_VALUE`), the board's own joint angles and raw
-      IMU (`JOINTS`, `IMU_RAW`), and the kernel's build options beyond the
-      rear-up key and intents. The attitude comes 25 times a second, 50
-      while POSE streams.
-    - Why: a re-seated servo zero shows in no recording, and a later model
-      cannot be fitted to what was never kept.
-    - To close: the mind asks CAL_GET and every model PARAM_GET after the
-      first HELLO and logs the answers; its first line names every build
-      option; a network fetch notes the laptop's time beside the mind's
-      uptime in the index.
+    - Gap: a boot no laptop reaches over the network has no date, only an
+      upper bound (when it was fetched); the Pi has no clock. The board's
+      own joint angles and raw IMU (`JOINTS`, `IMU_RAW`) are kept once a
+      second, not every tick, and `JOINTS` are the angles the board drives,
+      not where the servos are (they report nothing back). The attitude
+      comes 25 times a second outside walks and the self-measurement.
+    - Why: a later model cannot be fitted to what was never kept.
+    - To close: the laptop sends its clock whenever it connects and the
+      mind logs it beside its uptime (a host message), or a clock module on
+      the Pi; JOINTS and IMU_RAW every tick if a fit needs them (2.5 kB a
+      second on the link, the recording nearly doubled).

@@ -47,13 +47,21 @@ with `PYTHONPATH=mind`). A test fails when the index does not list exactly
 the files here.
 
 - `boots`: one entry per boot number: its `files` (name: bytes), the
-  `mind_build` and its `options` (e.g. the rear-up key), each board build
-  that started in it (`body`, two when the boot flashed the board) and the
-  `protocol`, `started` (only when the data holds a time, with
-  `started_from` saying how), `duration_s`, `battery_mv` first and last,
-  `moves` (each move by name: how many times and how each ended, in the
-  mind's words: DONE, STOPPED, FELL, REFUSED, ...), `live`, `fetched_by`
-  (card or network, when known), `notes` and `observations`.
+  `mind_build` and its `options` (every build option as NAME=VALUE, e.g.
+  REAR_UP=1; older builds named only some, in words), the board's
+  `calibration` (its 16 offsets in degrees as it reported them after it
+  started) and `params` (how many were read, and those off the spec's
+  default), each board build that started in it (`body`, two when the boot
+  flashed the board) and the `protocol`, `started` (only when something
+  dates it, with `started_from` saying how), `duration_s`, `battery_mv`
+  first and last, `moves` (each move by name: how many times and how each
+  ended, in the mind's words: DONE, STOPPED, FELL, REFUSED, ...), `live`,
+  `fetched_by` (card or network, when known), `fetched_at` (the laptop's
+  clock when the boot was first fetched: it started before then),
+  `laptop_clock` (a network fetch during the boot: the laptop's clock beside
+  the mind's uptime, which dates its start), `notes` and `observations`.
+  The Pi has no clock, so `fetched_at` and `laptop_clock` are all that date
+  a boot; like `notes` they survive a rebuild.
 - `sets`: every other file, grouped by name, with the same fields as far as
   the file says.
 

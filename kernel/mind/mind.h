@@ -25,6 +25,8 @@
 //   Estimator    the state estimate (intent/estimate.h): STANDING, SITTING,
 //                RESTING, on a side, ... from every TELEMETRY; it always runs
 //                and only reads (a log line, a MARK and a counter per change)
+//   BodyReading  after each body boot: its calibration and params into the log and the
+//                recording, JOINTS and IMU_RAW once a second (link/body_reading.h)
 //   Intent       "be standing / sitting / resting" (intent/intent.h): the
 //                only way to stand, sit or rest: the remote's B6 and A7, the
 //                behaviour's postures, the guard's sit, the laptop's POSTURE;
@@ -66,6 +68,7 @@
 #include "guard/guard.h"
 #include "engine/maker.h"
 #include "intent/intent.h"
+#include "link/body_reading.h"
 #include "util/str.h"
 #include "link/serial_link.h"
 #include "measure/measure.h"
@@ -164,6 +167,7 @@ class Mind final : public LinkListener,
   remote::RemoteControl& remote() { return remote_; }
   HostServer& host() { return host_; }
   record::Recorder& recorder() { return recorder_; }
+  const BodyReading& body_reading() const { return reading_; }
   behaviour::Runner& runner() { return runner_; }
   power::Sleep& sleep() { return sleep_; }
   bool behaviour_active() const { return behaviour_on_ && !runner_.stopped(); }
@@ -508,6 +512,7 @@ class Mind final : public LinkListener,
   bool paused_ = false;  // the last pass found the UART taken (bridge or flasher)
   PassWatch watch_;      // each pass: how long, and its longest part
   bool trick_wake_ = false;  // an asked trick (A5) has him up: the tree paused until the asked tricks are done
+  BodyReading reading_;  // the body's calibration and params, after each of its boots
   bool stats_asked_ = false;
   uint8_t stats_seq_ = 0;
   uint64_t next_stats_us_ = 0;

@@ -3,6 +3,7 @@
 MIND_SRCS = \
 	mind/util/fmt.cpp \
 	mind/util/log.cpp \
+	mind/link/body_reading.cpp \
 	mind/link/body_state.cpp \
 	mind/link/consts.cpp \
 	mind/link/goals.cpp \

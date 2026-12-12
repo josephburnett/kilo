@@ -400,7 +400,7 @@ void Walker::teardown(bool streamed) {
     const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
     if (g != nullptr && g->payload[1] == KILO_POSTURE_STANCE) link_.clear_goal(KILO_MSG_SET_POSTURE);
   }
-  restore_divs_ = true;  // a monitor's JOINTS / IMU_RAW divisors go on
+  restore_divs_ = true;  // JOINTS / IMU_RAW go on once a second (kRecordStreamDiv)
   send_stream_divs_step();
   if (balance_changed_) {
     balance_changed_ = false;

@@ -15,7 +15,8 @@
 // picked up, on a slope, still settling).
 //
 // A run:
-// 1. SET_STREAM telem_div 1 (50 Hz TELEMETRY), its ACK waited for;
+// 1. SET_STREAM telem_div 1 (50 Hz TELEMETRY; JOINTS and IMU_RAW once a second, link/consts.h
+//    kRecordStreamDiv, as after), its ACK waited for;
 // 2. SET_BALANCE off (the goal there before put back at the end), the head
 //    released to the posture's, STANCE without the balance flag for
 //    kStanceWaitUs; then the posture goal is dropped (a refresh would end the stream);
