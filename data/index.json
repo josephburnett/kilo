@@ -2631,7 +2631,26 @@
    "live": false,
    "fetched_by": "card",
    "notes": "",
-   "observations": []
+   "observations": [
+    {
+     "file": "observations/b28-rear-up-fall-right.md",
+     "bytes": 728,
+     "source": "a video seen by a session",
+     "play": "134.7 s or 202.2 s, rear_up (one of the boot's two falls; the video does not say which)"
+    },
+    {
+     "file": "observations/b28-rear-up-held.md",
+     "bytes": 435,
+     "source": "a video seen by a session",
+     "play": "176.4 s, rear_up"
+    },
+    {
+     "file": "observations/b28-rear-up-owner-report.md",
+     "bytes": 232,
+     "source": "the owner's spoken report",
+     "play": "whole boot"
+    }
+   ]
   }
  ],
  "sets": [
