@@ -11,8 +11,17 @@
 #define CLEAR_10S 100
 #define CRIT_1S 10
 
+// The bandgap's counts wander by about a count; the scale starts this far (x16)
+// above their lowest, so noise alone never scales the reading.
+#define BG_SLACK_Q4 16
+// The first samples after power-up are not trusted (the bandgap and the
+// filter settling): its lowest counts from this many on.
+#define BG_SETTLE 8
+
 void battery_init(Battery& b) {
   b.filt_q1 = 0;
+  b.bg_q4 = b.bg_min_q4 = b.cut_q10 = 0;
+  b.bg_n = 0;
   b.seeded = 0;
   b.no_battery = 0;
   b.warn.active = b.warn.count = 0;
@@ -41,7 +50,22 @@ KILO_NOINLINE static void hyst_step(Hyst& h, uint16_t mv, uint16_t trip, uint16_
   }
 }
 
+void battery_supply(Battery& b, uint16_t bg_counts) {
+  uint16_t x = (uint16_t)(bg_counts << 4);
+  if (b.bg_n < BG_SETTLE) {  // settling: the filter starts from the last of these
+    b.bg_n++;
+    b.bg_q4 = x;
+    return;
+  }
+  // alpha 1/4: the counts' noise down, the supply's sag under a stride kept
+  b.bg_q4 = (uint16_t)(b.bg_q4 + ((int16_t)(x - b.bg_q4) >> 2));
+  if (b.bg_min_q4 == 0 || b.bg_q4 < b.bg_min_q4) b.bg_min_q4 = b.bg_q4;
+  uint16_t ref = (uint16_t)(b.bg_min_q4 + BG_SLACK_Q4);
+  b.cut_q10 = b.bg_q4 > ref ? (uint16_t)(1024u - (((uint32_t)ref << 10) / b.bg_q4)) : 0;
+}
+
 BattLevel battery_sample(Battery& b, uint16_t mv) {
+  mv = (uint16_t)(mv - (((uint32_t)mv * b.cut_q10) >> 10));
   if (!b.seeded) {
     // Start the filter at the first reading, not at 0 V, so boot does not
     // look like a dead battery for the first few seconds.

@@ -97,7 +97,13 @@ int main() {
   cfg.state = CFG_MIGRATED;
 
   // ---- Battery LOW: epoch bump, REFLEX -> REST over 1 s, LIMP 2 s later.
+  // The trips are this test's own (the spec's defaults move with the probe).
   reset();
+  PARAM(BATT_WARN_MV) = 6500;
+  PARAM(BATT_WARN_CLEAR_MV) = 6700;
+  PARAM(BATT_LOW_MV) = 6200;
+  PARAM(BATT_LOW_CLEAR_MV) = 6600;
+  PARAM(BATT_CRIT_MV) = 6000;
   body_goal_posture(b, 0, POSTURE_STAND, 1, 0);
   in.batt_valid = 1;
   in.batt_counts = 740;  // ~7.47 V

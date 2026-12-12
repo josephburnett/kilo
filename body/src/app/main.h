@@ -14,7 +14,6 @@ struct BodyStats {
   uint16_t overruns_seen; // overruns at the last TELEMETRY (flag OVERRUN)
   uint16_t dist_mm;       // last ultrasonic range, 0 = no echo
   uint8_t dist_fresh;     // set on a new range (TELEMETRY flag 11)
-  uint16_t batt_counts;   // last raw ADC sample
   uint8_t reset_cause;
   uint16_t last_alive_tick;
   uint32_t build;

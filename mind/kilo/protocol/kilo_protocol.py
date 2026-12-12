@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 4
+PROTO_MINOR = 5
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -1910,7 +1910,7 @@ class Telemetry:
     rate_roll: int = 0  # deg/s x 0.0625
     rate_yaw: int = 0  # deg/s x 0.0625
     dist_mm: int = 0  # mm; 0 = no echo
-    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)
+    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)
     mode: int = 0  # enum mode
     owners: int = 0  # low nibble leg owner, high nibble head owner (enum owner)
     flags: int = 0  # flags telemetry_flags
@@ -2378,7 +2378,7 @@ class Pong:
 
 @dataclass
 class Stats:
-    """0x8A STATS (event). 23 B of counters."""
+    """0x8A STATS (event). 25 B of counters."""
     ID: ClassVar[int] = 0x8A
     NAME: ClassVar[str] = 'STATS'
     KIND: ClassVar[Kind] = Kind.EVENT
@@ -2386,9 +2386,9 @@ class Stats:
     HAS_EPOCH: ClassVar[bool] = False
     IS_QUERY: ClassVar[bool] = False
     REPLY_TO: ClassVar[int | None] = 0x05
-    MIN_LEN: ClassVar[int] = 23
-    MAX_LEN: ClassVar[int] = 23
-    _FMT: ClassVar[struct.Struct] = struct.Struct('<IHHHHHHHBHH')
+    MIN_LEN: ClassVar[int] = 25
+    MAX_LEN: ClassVar[int] = 25
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IHHHHHHHBHHH')
     uptime_s: int = 0  # s
     overruns: int = 0
     max_tick_us: int = 0  # us
@@ -2400,6 +2400,7 @@ class Stats:
     dmp_rate_hz: int = 0  # Hz
     pose_dropped: int = 0  # POSE keys dropped: already past, too far ahead, or no room
     pose_underruns: int = 0  # times a stream reached its last key with none queued
+    batt_scale_pm: int = 0  # permille; the factor the battery reading is scaled by now for the board's own supply (body/src/core/battery.h): 1000 its 5 V regulated; under 1000 the supply has sagged with the pack and the reading is cut by as much
 
     def _fixed_values(self) -> list:
         v: list = []
@@ -2414,6 +2415,7 @@ class Stats:
         v.append(self.dmp_rate_hz)
         v.append(self.pose_dropped)
         v.append(self.pose_underruns)
+        v.append(self.batt_scale_pm)
         return v
 
     @classmethod
@@ -2430,6 +2432,7 @@ class Stats:
         kw['dmp_rate_hz'] = v[8]
         kw['pose_dropped'] = v[9]
         kw['pose_underruns'] = v[10]
+        kw['batt_scale_pm'] = v[11]
         kw.update(extra)
         return cls(**kw)
 
@@ -2647,16 +2650,16 @@ PARAMS: dict[int, ParamInfo] = {
                          'Default IDLE posture transition (SET_POSTURE transition_ticks = 0).', model=True),
     5: ParamInfo(5, 'SLEW_MAX_A16', 160, 16, 800, 'a16/tick',
                          'Safety-stage slew limit per joint per tick (160 = 10 deg/tick = 500 deg/s).', model=True),
-    6: ParamInfo(6, 'BATT_WARN_MV', 6500, 5000, 8400, 'mV',
-                         'Battery WARN trip (filtered, held 5 s).'),
-    7: ParamInfo(7, 'BATT_WARN_CLEAR_MV', 6700, 5000, 8400, 'mV',
+    6: ParamInfo(6, 'BATT_WARN_MV', 5200, 5000, 8400, 'mV',
+                         "Battery WARN trip (filtered, held 5 s): TELEMETRY flag BATT_WARN. Just above the CRITICAL trip: nothing above the cells' bottom holds a move back."),
+    7: ParamInfo(7, 'BATT_WARN_CLEAR_MV', 5400, 5000, 8400, 'mV',
                          'Battery WARN clear (held 10 s).'),
-    8: ParamInfo(8, 'BATT_LOW_MV', 6200, 5000, 8400, 'mV',
-                         'Battery LOW trip: epoch bump, REST, LIMP 2 s later.'),
-    9: ParamInfo(9, 'BATT_LOW_CLEAR_MV', 6600, 5000, 8400, 'mV',
+    8: ParamInfo(8, 'BATT_LOW_MV', 5100, 5000, 8400, 'mV',
+                         'Battery LOW trip (filtered, held 5 s): epoch bump, REST, LIMP 2 s later, motion refused. Just above the CRITICAL trip: a pack sinking there for seconds lies him down before it latches.'),
+    9: ParamInfo(9, 'BATT_LOW_CLEAR_MV', 5400, 5000, 8400, 'mV',
                          'Battery LOW clear (held 10 s).'),
-    10: ParamInfo(10, 'BATT_CRIT_MV', 6000, 5000, 8400, 'mV',
-                         'Battery CRITICAL trip (held 1 s, latched): LIMP now.'),
+    10: ParamInfo(10, 'BATT_CRIT_MV', 5000, 5000, 8400, 'mV',
+                         'Battery CRITICAL trip (filtered, held 1 s, latched): LIMP now. Its default is [battery] cell_floor_mv: 2.5 V a cell.'),
     11: ParamInfo(11, 'TELEM_DIV', 2, 0, 50, 'tick',
                          'TELEMETRY divisor at boot (SET_STREAM telem_div overrides it until the next boot); 0 = off.'),
     12: ParamInfo(12, 'US_PERIOD_TICKS', 4, 3, 50, 'tick',
@@ -2735,15 +2738,16 @@ FALL_TRIPOD_PITCH_DEG = 85
 ALIVE_STAND_LOAD_KGCM = 0.44
 # Each move's design number by its name (spec [designs]).
 MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 4, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
-# Battery, the mind's side (the body's trips are the BATT_* params): a move starts if the pack at rest
-# less its dip stays at or above MOVE_FLOOR_MV; one with no play on this pack (since PACK_SINCE_BOOT)
-# needs MOVE_UNRUN_MV; MOVES: name -> (the mV at rest it needs, the plays that rests on, their design)
-# (spec [battery.pack.moves], kilo.logs.battery); the card flash refuses below FLASH_MIN_MV; the
-# resting curve, (pack mV, percent) ascending, interpolated and clamped.
-BATTERY_MOVE_FLOOR_MV = 6000
-BATTERY_MOVE_UNRUN_MV = 7400
+# Battery, the mind's side (the body's trips are the BATT_* params): a move named starts if the pack
+# at rest is at or above its limit and at or above EMPTY_MV (the resting curve's first point; a move
+# with no limit needs only that); MOVES: name -> (the mV at rest it needs, the plays that rests on, their
+# design) (spec [battery.pack.moves], kilo.logs.battery); the self-measurement needs MEASURE_MIN_MV; the
+# card flash refuses below FLASH_MIN_MV; the resting curve, (pack mV, percent) ascending, interpolated and
+# clamped.
+BATTERY_EMPTY_MV = 6600
+BATTERY_MEASURE_MIN_MV = 7400
 BATTERY_PACK_SINCE_BOOT = 1
-BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (6531, 2, 1), 'check_around': (6829, 1, 1), 'come_here': (6637, 2, 1), 'dig': (6864, 1, 1), 'handshake': (6387, 3, 1), 'kick': (6382, 4, 1), 'pop': (6340, 6, 1), 'rear_up': (7046, 1, 4), 'scratch': (6420, 3, 1), 'stretch': (6414, 3, 1), 'table': (6660, 2, 1), 'wash_face': (6504, 2, 1)}
+BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5531, 2, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'kick': (5382, 4, 1), 'pop': (5340, 6, 1), 'rear_up': (6046, 1, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;
@@ -2998,7 +3002,7 @@ def payload_len_status(msg_type: int, payload: bytes) -> int:
     if msg_type == 0x89:
         return LEN_OK if n == 4 else LEN_BAD
     if msg_type == 0x8A:
-        return LEN_OK if n == 23 else LEN_BAD
+        return LEN_OK if n == 25 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 32 else LEN_BAD
     if msg_type == 0x8F:
