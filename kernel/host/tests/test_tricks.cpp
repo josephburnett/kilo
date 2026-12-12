@@ -6,13 +6,20 @@
 #include <cstring>
 #include <functional>
 #include <vector>
+#include <string>
+#include "behaviour/alive.h"
 #include "link/serial_link.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
+#include "engine/maker.h"
+#include "engine/paw.h"
 #include "engine/pee.h"
 #include "engine/posture.h"
 #include "engine/pop.h"
 #include "engine/rear.h"
+#include "engine/skill.h"
+#include "engine/stretch.h"
+#include "util/logring.h"
 #include "tests/moves.h"
 #include "tricks/player.h"
 
@@ -627,8 +634,29 @@ void test_pop_watch() {
            k.size(), r.player.result().guard ? r.player.result().guard : "-");
     CHECK(k.size() == 6 && k[0].pitch == 0 && k[0].roll == 0 && k[5].pitch == a16(pop.pitch(3)) &&
           k[5].roll == a16(pop.roll(3)));
+    // what each key declares: nothing that can push on his back (the wind-up's move and hold, the settling's)
+    // and in the throw; his four feet at the catch
+    for (size_t i = 0; i < k.size(); i++)
+      CHECKF(k[i].support == (i == 5 ? 0xF : engine::kNothingPushes), "key %zu: support %u", i, (unsigned)k[i].support);
     CHECK(r.log.has("trick pop: servo load: at most"));
   }
+  {  // over his left side (mirrored): the support mirrored with it
+    static engine::Pop left;
+    engine::PopGoal g;
+    g.left = true;
+    CHECK(left.build(planner::BodyModel(), g));
+    Rig r;
+    r.body.pitch = a16(left.pitch(0));
+    r.body.roll = a16(-left.roll(0));
+    CHECK(r.player.start(left.trick(), true) != 0);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
+    std::vector<kilo_pose_t> k = r.keys();
+    CHECKF(k.size() == 6 && k[5].support == 0xF && k[2].support == engine::kNothingPushes, "%zu keys", k.size());
+  }
+  // a support played mirrored: the sides swap, the tail's tip stays
+  CHECK(engine::mirror_support(KILO_SUPPORT_FLAGS_LF | KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_TAIL) ==
+            (KILO_SUPPORT_FLAGS_RF | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL) &&
+        engine::mirror_support(0xF) == 0xF && engine::mirror_support(0) == 0);
   {
     Rig r;
     r.body.pitch = a16(178.6);
@@ -811,6 +839,133 @@ void test_the_rear_up_balances_on_the_tripod() {
   CHECK(top && on_tripod >= 10);
 }
 
+// Every move the mind makes says what he stands on in every frame, from the model (every pose in every move;
+// the one exception, nothing on the floor that can push, stated by the model). The moves: the original's 22
+// tricks made from STAND, SIT and REST (Use::Laptop: the risky ones too), the rear-up, the face wash, the pee
+// (mirrored too) and the stretch from STAND and SIT, the posture moves between STAND, SIT and REST, the idle
+// layer's small moves (standing and sitting, the flinch among them), and the get-up over either side. Each
+// is predicted as the player predicts it (from the posture he is in, the corners unless it has its own path),
+// and each frame's support is what its key declares (TrickPlayer::send_key). A trick the model says tips him
+// is refused before a key goes out: listed, not checked. The only frames that declare nothing are where the
+// model has nothing that can push (engine/rest.h kNothingPushes): the get-up's on his back and in the throw
+// (engine/pop.h), and the frames of a trick where the model has him lying on his back or a side (support_at:
+// past the attitude POSE carries). Everywhere else a foot is on the floor.
+void test_every_move_says_what_he_stands_on() {
+  const planner::BodyModel m;
+  int moves = 0, frames = 0;
+  std::string refused, lying;
+  auto check = [&](const std::string& name, const Trick& t, uint8_t from_posture, bool mirror) {
+    const char* problem = trick_problem(t);
+    CHECKF(problem == nullptr && !(t.flags & kTrickFallOk), "%s: %s", name.c_str(), problem ? problem : "FALL_OK");
+    engine::Joints from;
+    bool have_from = engine::posture_joints(from_posture, &from);
+    static engine::Predictor p;
+    CHECKF(p.ask(m, t, mirror, have_from ? &from : nullptr, t.track_a16 == nullptr) == engine::PlanState::Planning &&
+               p.plan(engine::kAllSteps) == engine::PlanState::Ready,
+           "%s: no prediction", name.c_str());
+    const engine::Prediction& r = p.result();
+    CHECKF(r.n == t.n_frames, "%s: %d frames predicted of %d", name.c_str(), r.n, t.n_frames);
+    if (r.tips && t.track_a16 == nullptr) {  // refused by the player: no key goes out
+      refused += " " + name;
+      return;
+    }
+    moves++;
+    std::string none;
+    for (int f = 0; f < r.n; f++) {
+      frames++;
+      if ((r.support[f] & 0xF) != 0) continue;
+      // the exception: the model has him lying (on his back or a side: his attitude past what POSE carries),
+      // and the key says nothing can push
+      bool lying = r.pitch[f] < KILO_POSE_PITCH_MIN || r.pitch[f] > KILO_POSE_PITCH_MAX ||
+                   r.roll[f] < KILO_POSE_ROLL_MIN || r.roll[f] > KILO_POSE_ROLL_MAX;
+      CHECKF(lying && r.support[f] == engine::kNothingPushes, "%s frame %d declares %u: no foot on the floor",
+             name.c_str(), f, (unsigned)r.support[f]);
+      none += " " + std::to_string(f);
+    }
+    if (!none.empty()) lying += " " + name + " (" + none.substr(1) + ")";
+  };
+  for (int i = 0; i < engine::kSkillCount; i++)
+    for (uint8_t at : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
+      static engine::Skills sk;
+      if (!sk.build(m, engine::kSkills[i].name, engine::Use::Laptop, at)) continue;  // (not made from there)
+      check(std::string(engine::kSkills[i].name) + "@" + engine::posture_word(at), sk.trick(), at, false);
+    }
+  {
+    static engine::Rear rear;
+    CHECK(rear.build(m, engine::RearGoal()));
+    check("rear_up", rear.trick(), KILO_POSTURE_STAND, false);
+  }
+  for (uint8_t at : {KILO_POSTURE_STAND, KILO_POSTURE_SIT}) {
+    std::string w = engine::posture_word(at);
+    static engine::PawWash paw;
+    engine::PawGoal pg;
+    pg.from = at;
+    CHECK(paw.build(m, pg));
+    check("wash_face@" + w, paw.trick(), at, false);
+    static engine::Pee pee;
+    engine::PeeGoal eg;
+    eg.from = at;
+    CHECK(pee.build(m, eg));
+    check("pee@" + w, pee.trick(), at, false);
+    check("pee@" + w + " mirrored", pee.trick(), at, true);
+    static engine::Stretch st;
+    engine::StretchGoal sg;
+    sg.from = at;
+    CHECK(st.build(m, sg));
+    check("stretch@" + w, st.trick(), at, false);
+  }
+  for (uint8_t a : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST})
+    for (uint8_t b : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
+      if (a == b) continue;
+      static engine::PostureMove mv;
+      engine::PostureGoal g;
+      g.posture = b;
+      CHECK(mv.build_from(m, a, g));
+      check(std::string("posture ") + engine::posture_word(a) + "->" + engine::posture_word(b), mv.trick(), a, false);
+    }
+  {
+    FakeBody body;
+    CaptureLog log;
+    SerialLink link(body.serial, body.clock, log);
+    LogRing ring(body.clock, &log);
+    TrickPlayer player(link, body.clock, ring);
+    engine::Maker maker(player, &ring);
+    behaviour::Alive a(link, player, maker, ring, 7);
+    for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {
+      behaviour::AliveMove mv = (behaviour::AliveMove)k;
+      check(std::string("alive standing ") + behaviour::alive_move_name(mv), a.plan_stand_move(mv), KILO_POSTURE_STAND,
+            false);
+      check(std::string("alive sitting ") + behaviour::alive_move_name(mv), a.plan_sit_move(mv), KILO_POSTURE_SIT, false);
+    }
+  }
+  // the get-up over either side: nothing that can push on his back (the wind-up, its settling) and in the
+  // throw, his four feet at the catch (the keys as played: test_pop_watch)
+  for (bool left : {false, true}) {
+    static engine::Pop pop;
+    engine::PopGoal g;
+    g.left = left;
+    CHECK(pop.build(m, g));
+    const Trick& t = pop.trick();
+    CHECK(t.track_support != nullptr && trick_problem(t) == nullptr);
+    for (int f = 0; f < t.n_frames; f++) {
+      frames++;
+      uint8_t want = f == 3 ? (uint8_t)0xF : engine::kNothingPushes;
+      CHECKF(pop.support(f) == want, "pop over his %s, frame %d: %u", left ? "left" : "right", f,
+             (unsigned)pop.support(f));
+    }
+    moves++;
+  }
+  CHECK(moves > 80);
+  // lying by the model, nothing that can push: the original's play dead (on his side) and hug (the model rolls
+  // him onto his back), both risky (only from the laptop)
+  CHECKF(lying.find("play_dead") != std::string::npos && lying.find("hug") != std::string::npos &&
+             lying.find("sniff") == std::string::npos,
+         "%s", lying.c_str());
+  std::printf("every move says what he stands on: %d moves, %d frames. Nothing that can push: the get-up's wind-up, "
+              "settling and throw (on his back, in flight); lying by the model:%s. Refused by the model, no key:%s\n",
+              moves, frames, lying.c_str(), refused.empty() ? " none" : refused.c_str());
+}
+
 int main() {
   test_the_watch_follows_the_bend();
   test_path_watch();
@@ -821,6 +976,7 @@ int main() {
   test_plays_through_the_stream_to_done();
   test_stop_and_endings();
   test_the_rear_up_balances_on_the_tripod();
+  test_every_move_says_what_he_stands_on();
   test_the_body_never_gets_there();
   test_guard_watch();
   test_guard_watch_push_roll();
