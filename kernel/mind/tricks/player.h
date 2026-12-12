@@ -132,6 +132,11 @@ struct PlayResult {
   float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
   float over_s;
   int8_t load_joint;  // ...which servo (canonical id, as played: mirrored with the trick)
+  uint8_t load_frame;  // ...in the move into which frame
+  // The furthest frame whose keys went out before a stop or a landing (the last frame when it ran to its
+  // end): how far the play got. A play stopped past load_frame has had the move's hardest part
+  // (kilo.logs.battery counts its dip).
+  uint8_t reached;
   float margin_mm;    // the model's least margin of his weight inside what carries him along it (predicted)
   bool overload;    // played though over_s passes hold_over_s (a kTrickLoadWarn trick: warned, not refused)
   uint8_t adapted;  // holds the error stream asked for (above), and their time in all

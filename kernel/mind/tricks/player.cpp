@@ -449,6 +449,7 @@ bool TrickPlayer::load_check() {
   result_.load_kgcm = pred_.load_kgcm;
   result_.over_s = pred_.over_s;
   result_.load_joint = (int8_t)j;
+  result_.load_frame = (uint8_t)pred_.load_frame;
   result_.margin_mm = pred_.margin;
   int load = planner::round_i(pred_.load_kgcm * 100), hold = planner::round_i(m.hold_kgcm * 100);
   int over = planner::round_i(pred_.over_s * 100), most = planner::round_i(m.hold_over_s * 100);
@@ -630,6 +631,7 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   ring_n_++;
   last_sent_ = tick;
   last_frame_ = k.frame;
+  if (!landing_ && !stopping_ && k.frame > result_.reached) result_.reached = k.frame;
   sent_++;
   return true;
 }

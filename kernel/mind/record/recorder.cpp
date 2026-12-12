@@ -151,14 +151,16 @@ bool Recorder::span(const Run& r, uint32_t* first_seq, uint32_t* last_seq) const
 // What the watch saw of a play that is over: how far off the model's attitude he got at most (tenths of a
 // degree), whether that was OFF BALANCE (the trick stopped) or the model refused the trick, the servo
 // load it predicted (hundredths of a kg cm; the seconds past hold_kgcm in hundredths), which servo (canonical
-// id, as played) and the least margin the model gave it (tenths of a mm). kilo.logs.learn reads them: the
-// servos' strength against the pack's voltage, the margin that separates the plays that held from those
-// that fell.
+// id, as played), in the move into which frame, and the least margin the model gave it (tenths of a mm); how
+// far the play got (the furthest frame begun before a stop). kilo.logs.learn reads them: the servos' strength
+// against the pack's voltage, the margin that separates the plays that held from those that fell;
+// kilo.logs.battery counts the dip of a play stopped past the load's frame.
 void Recorder::watch_mark(const tricks::PlayResult& r, uint64_t now) {
   if (!r.has_worst && !r.refused) return;
   Line l("watch");
   l.unum("off_balance", r.off_balance ? 1u : 0u);
   l.unum("refused", r.refused ? 1u : 0u);
+  l.unum("reached", r.reached);
   if (r.has_worst) {
     l.num("worst", r.worst.d * 10 / 16);
     l.unum("at_ms", r.worst.at_ms);
@@ -174,6 +176,7 @@ void Recorder::watch_mark(const tricks::PlayResult& r, uint64_t now) {
     l.unum("overload", r.overload ? 1u : 0u);
     l.unum("adapted", r.adapted);
     l.num("joint", r.load_joint);
+    l.unum("load_frame", r.load_frame);
     l.num("margin", (int)planner::round_i(r.margin_mm * 10));
   }
   mark_line(l.text(), now);

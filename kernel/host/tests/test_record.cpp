@@ -7,6 +7,7 @@
 // the middle of a save, the next boot's scan, the cap, the bench, reading
 // back, deleting.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -446,6 +447,14 @@ void test_rear_up_run() {
     const std::string& t = w->payload;
     CHECKF(t.find(" load=") != std::string::npos && t.find(" joint=") != std::string::npos &&
                t.find(" margin=") != std::string::npos, "%s", t.c_str());
+    // how far it got, and the frame of the load's peak (the rise onto the stand): stopped before it, so
+    // kilo.logs.battery does not count this play's dip
+    size_t a = t.find(" reached="), b = t.find(" load_frame=");
+    CHECKF(a != std::string::npos && b != std::string::npos, "%s", t.c_str());
+    if (a != std::string::npos && b != std::string::npos) {
+      int reached = atoi(t.c_str() + a + 9), load_frame = atoi(t.c_str() + b + 12);
+      CHECKF(reached >= 1 && reached < load_frame && load_frame == 4, "%s", t.c_str());
+    }
   }
 }
 
