@@ -1,0 +1,112 @@
+0 I Kilo mind, build 6ccc5a92 (rear-up key A1 on: one continuous rear-up) (KILO-MIND-KERNEL-1)
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+4 I power: ARM 600 MHz, SoC 17 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+7 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+8 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+10 I balance on by default (Kp 253/256)
+10 I IR remote on
+11 I state estimate on; stand, sit and rest are the engine's moves from the model
+12 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+14 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+16 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+17 I link connected
+21 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+21 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+21 I timer: SpeedFactor is 1.51
+22 I HELLO proto 3.1 build 1cbe6def reset COLD config OK caps 0x1f epoch 6
+22 I first HELLO 0.783 s after the kernel started (answering HELLO_REQ)
+36 I body alive
+38 I battery: tired (6877 mV at rest, 3 %, below 5 %): the eyes orange while the way is clear
+38 I guard decides: zone=green mm=none raw=45 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1579 I SD: FAT partition mounted in 1540 ms (card 1539 ms; the main loop waited)
+1600 I kept images: good 00000000, fallback 00000000 (0: none)
+1624 I boot flash check: the body runs build 1cbe6def, the card has build 6ccc5a92 (29186 bytes), battery 6877 mV: flashing
+1624 I signal flashing why=card flash
+1624 I sdhost: emmc1: sdhost-bcm2835 loaded
+1624 I emmc: Found a valid version 4.xx SD card
+1626 I event WATCHDOG arg=0 epoch=7
+1626 I guard zone=red mm=45 raw=45 blue=120 red=80 v=0 gait=- action=watch
+1629 I guard decides: zone=red mm=45 raw=45 seen=reading blue=120 floor_from=0 action=watch state=moving: eyes only (between postures)
+1629 W PL011 line errors: break 1 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+1634 I event LINK_RESTORED arg=0 epoch=7
+1774 I flash: build 6ccc5a92, 29186 bytes, 229 pages; the body ran 1cbe6def
+1775 D flash: resetting (attempt 1)
+1975 D flash: syncing (attempt 1)
+2017 W PL011 line errors: break 2 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+2341 I flash: optiboot in sync 465 ms after release (attempt 1)
+2345 D flash: programming (attempt 1)
+6973 I flash: programmed 229 pages in 4631 ms
+6973 D flash: verifying (attempt 1)
+10426 I flash: verified 229 pages, 8085 ms in all
+10479 I link disconnected
+10479 I link connected
+10479 D flash: booting (attempt 1)
+10479 I body lost (no telemetry for 300 ms)
+10531 D STATS_REQ seq=38: no answer, retry 1
+10581 D STATS_REQ seq=39: no answer, retry 2
+10634 D STATS_REQ seq=40: no answer, retry 3
+10684 W STATS_REQ: no answer after 4 tries
+11004 W body rebooted: new HELLO (reset cause FLASHED)
+11004 I HELLO proto 3.3 build 6ccc5a92 reset FLASHED config OK caps 0x1f epoch 6
+11007 I flash: done in 9233 ms: HELLO build 6ccc5a92 reset FLASHED
+11010 I body flashed from the SD card (boot): build 6ccc5a92, HELLO build 6ccc5a92 reset FLASHED
+11121 I kept images: build 6ccc5a92 is the good image; no fallback yet
+11168 I boot flash check: wrote body-result.txt (outcome flashed, 2565 bytes)
+12799 I USB scan for Ethernet: done, 1624 ms (the main loop waited)
+12799 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+12799 W no Ethernet link after 10 s: is the cable in?
+12801 I HELLO proto 3.3 build 6ccc5a92 reset FLASHED config OK caps 0x1f epoch 6 (unsolicited)
+12801 I event BOOT arg=1 epoch=6
+12801 I guard zone=green mm=none raw=45 blue=120 red=80 v=0 action=watch
+12801 I event WATCHDOG arg=0 epoch=7
+12801 I guard zone=blue mm=93 raw=92 blue=120 red=80 v=0 gait=- action=watch
+12801 I guard zone=green mm=1140 raw=1140 blue=120 red=80 v=0 gait=- action=watch
+12802 I body alive
+12804 I guard decides: zone=green mm=1144 raw=1143 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+12805 I signal ready why=ready
+12806 I sound play name=mew asked=mew why=ready volume=70 ms=950
+12806 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+12806 I usbdev0-1: Interface int9-0-1 found
+12806 W usbdev0-1: Function is not supported
+12806 I usbdev0-1: Interface int9-0-2 found
+12806 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1826 of 2047
+12810 I usbdev0-1: Using device/interface int9-0-2
+12810 I usbdev0-1: Device ven424-ec00 found (HS)
+12810 I usbdev0-1: Using device/interface ven424-ec00
+12812 I event LINK_RESTORED arg=0 epoch=7
+12814 I guard decides: zone=green mm=1144 raw=93 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+13132 I state: UNKNOWN -> MOVING (pitch -13.9 roll -8.3, asked none, confidence 0)
+13327 I card: kilorec/ has 124 files (19365 KB) of earlier boots; this is boot 29; saving on (SAVE_ON)
+13530 I state: MOVING -> SITTING (pitch -14.8 roll -9.3, asked none, confidence 27)
+14598 I card: 245 runs of earlier boots listed (kilo runs --host)
+15545 M session: uptime_s=14 mind_build=6ccc5a92 boot=29
+15545 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+15545 M walks: started=0 ok=0 holds=0 catches=0
+15545 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+15545 M refusals: total=0
+15545 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=5 reboots=1 battery_mv=6815 battery_min_mv=6726
+15545 M link: rx=150 tx=55 heartbeats=11 decode_errors=1 crc=0 cobs=0 overflow=1 tx_deferred=0 tx_short=0
+15545 M record: ram_used=33044 ram_capacity=67108864 blocks=3 dropped_blocks=0 records=348 heartbeats=11 runs=0 loop_max_us=16455 period_max_us=1793181 long_passes=0 quiet_stalls=2
+15545 M card: state=saving save_on=1 boot=29 saved_seq=2 unsaved=276 bytes=19850732 files=125 writes=8 write_max_us=44425 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+15545 M guard: on=1 zone=green action=watch eyes=orange eyes_driven=1 zone_changes=4 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=30 dropouts=0 floor_ignored=37 min_mm=-1
+15545 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+15545 M power: state=awake for_s=15 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=15 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+15545 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=20 throttled=0x0
+15545 M battery: mv=6815 min_mv=6726 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=1 rested_mv=6914
+15545 M power_segments: none
+15545 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11622 callback_max_us=70 callback_mean_us=59
+15545 M state: now=SITTING confidence=28 changes=2 MOVING=1 SITTING=1
+15545 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+17770 I state: SITTING -> UNKNOWN (pitch -13.9 roll -10.1, asked none, confidence 0)
+18570 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+18650 I guard decides: zone=green mm=none raw=233 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+18890 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+18970 I guard decides: zone=green mm=none raw=236 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+19570 I state: UNKNOWN -> MOVING (pitch -32.3 roll -32.5, asked none, confidence 0)
+19849 I guard decides: zone=green mm=none raw=51 seen=floor blue=120 floor_from=-1 action=watch state=picked-up: eyes only
+25890 I state: MOVING -> RESTING (pitch +2.8 roll +2.0, asked none, confidence 59)
+26570 I guard decides: zone=green mm=none raw=45 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+33331 I state: RESTING -> MOVING (pitch -27.8 roll -85.2, asked none, confidence 0)
+33610 I guard decides: zone=green mm=none raw=487 seen=floor blue=120 floor_from=-1 action=watch state=picked-up: eyes only
+35211 I state: MOVING -> RESTING (pitch +2.9 roll +2.1, asked none, confidence 58)

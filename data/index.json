@@ -2651,6 +2651,256 @@
      "play": "whole boot"
     }
    ]
+  },
+  {
+   "files": {
+    "kilo-card-b29.log": 9025,
+    "rec-card-b29.krec": 63374
+   },
+   "boot": 29,
+   "mind_build": "6ccc5a92",
+   "options": [
+    "rear-up key A1 on: one continuous rear-up"
+   ],
+   "body": [
+    {
+     "build": "1cbe6def",
+     "protocol": "3.1"
+    },
+    {
+     "build": "6ccc5a92",
+     "protocol": "3.3"
+    }
+   ],
+   "protocol": "3.3",
+   "started": null,
+   "started_from": null,
+   "duration_s": 36.2,
+   "battery_mv": {
+    "first": 6877,
+    "last": 6603
+   },
+   "moves": [],
+   "live": false,
+   "fetched_by": "card",
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b30.log": 17279,
+    "rec-card-b30.krec": 133532,
+    "run-b30-17s-trick-1.krec": 17142,
+    "run-b30-56s-trick-2.krec": 13196,
+    "run-b30-57s-trick-3.krec": 10757
+   },
+   "boot": 30,
+   "mind_build": "6ccc5a92",
+   "options": [
+    "rear-up key A1 on: one continuous rear-up"
+   ],
+   "body": [
+    {
+     "build": "6ccc5a92",
+     "protocol": "3.3"
+    }
+   ],
+   "protocol": "3.3",
+   "started": null,
+   "started_from": null,
+   "duration_s": 63.5,
+   "battery_mv": {
+    "first": 7193,
+    "last": 6930
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 4,
+     "ended": {
+      "DONE": 4
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "REFUSED": 2
+     }
+    }
+   ],
+   "live": false,
+   "fetched_by": "card",
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "card-b31-body-result.txt": 2565,
+    "card-b31-body.json": 137,
+    "kilo-card-b31.log": 66835,
+    "rec-card-b31.krec": 539287,
+    "run-b31-100s-walk-11.kilolog": 34564,
+    "run-b31-100s-walk-11.krec": 51763,
+    "run-b31-108s-trick-12.krec": 13544,
+    "run-b31-10s-trick-1.krec": 18052,
+    "run-b31-110s-trick-13.krec": 14045,
+    "run-b31-110s-trick-14.krec": 28238,
+    "run-b31-110s-trick-15.krec": 27552,
+    "run-b31-112s-walk-16.kilolog": 128422,
+    "run-b31-112s-walk-16.krec": 183584,
+    "run-b31-137s-trick-17.krec": 32052,
+    "run-b31-27s-trick-2.krec": 33552,
+    "run-b31-47s-walk-3.kilolog": 70927,
+    "run-b31-47s-walk-3.krec": 103905,
+    "run-b31-64s-trick-4.krec": 11326,
+    "run-b31-65s-trick-5.krec": 12449,
+    "run-b31-66s-trick-6.krec": 11390,
+    "run-b31-78s-trick-7.krec": 27486,
+    "run-b31-84s-trick-8.krec": 22349,
+    "run-b31-95s-trick-9.krec": 17807,
+    "run-b31-98s-trick-10.krec": 34179
+   },
+   "boot": 31,
+   "mind_build": "6ccc5a92",
+   "options": [
+    "rear-up key A1 on: one continuous rear-up"
+   ],
+   "body": [
+    {
+     "build": "6ccc5a92",
+     "protocol": "3.3"
+    }
+   ],
+   "protocol": "3.3",
+   "started": null,
+   "started_from": null,
+   "duration_s": 148.0,
+   "battery_mv": {
+    "first": 7401,
+    "last": 7005
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 3,
+     "ended": {
+      "DONE": 1,
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 4,
+     "ended": {
+      "STOPPED": 1,
+      "REFUSED": 3
+     }
+    },
+    {
+     "move": "walk right",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "be_sitting",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "alive_sit",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "scratch",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "REFUSED": 1
+     }
+    },
+    {
+     "move": "trot forward",
+     "kind": "walk",
+     "plays": 2,
+     "ended": {
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "handshake",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "REFUSED": 2
+     }
+    },
+    {
+     "move": "kick",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "REFUSED": 1
+     }
+    },
+    {
+     "move": "come_here",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "REFUSED": 1
+     }
+    }
+   ],
+   "live": false,
+   "fetched_by": "card",
+   "notes": "",
+   "observations": [
+    {
+     "file": "observations/b31-rear-up-stand-held.md",
+     "bytes": 918,
+     "source": "a video seen by a session",
+     "play": "26.9 s, rear_up"
+    }
+   ]
   }
  ],
  "sets": [

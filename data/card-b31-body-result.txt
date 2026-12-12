@@ -1,0 +1,44 @@
+kilo-body-result 1
+outcome: flashed
+image: build 6ccc5a92 size 29186 crc32 73aa2c40
+why: flashed build 6ccc5a92; the body's HELLO after it reports build 6ccc5a92 reset FLASHED
+body before: build 1cbe6def
+body after: build 6ccc5a92 reset FLASHED
+error: none
+battery: 6877 mV
+mind: build 6ccc5a92, 11103 ms after the link came up
+next boot: nothing to do: the body runs the card's build
+log:
+  1.579 I SD: FAT partition mounted in 1540 ms (card 1539 ms; the main loop waited)
+  1.600 I kept images: good 00000000, fallback 00000000 (0: none)
+  1.624 I boot flash check: the body runs build 1cbe6def, the card has build 6ccc5a92 (29186 bytes), battery 6877 mV: flashing
+  1.624 I signal flashing why=card flash
+  1.624 I sdhost: emmc1: sdhost-bcm2835 loaded
+  1.624 I emmc: Found a valid version 4.xx SD card
+  1.626 I event WATCHDOG arg=0 epoch=7
+  1.626 I guard zone=red mm=45 raw=45 blue=120 red=80 v=0 gait=- action=watch
+  1.629 I guard decides: zone=red mm=45 raw=45 seen=reading blue=120 floor_from=0 action=watch state=moving: eyes only (between postures)
+  1.629 W PL011 line errors: break 1 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+  1.634 I event LINK_RESTORED arg=0 epoch=7
+  1.774 I flash: build 6ccc5a92, 29186 bytes, 229 pages; the body ran 1cbe6def
+  1.775 D flash: resetting (attempt 1)
+  1.975 D flash: syncing (attempt 1)
+  2.017 W PL011 line errors: break 2 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+  2.341 I flash: optiboot in sync 465 ms after release (attempt 1)
+  2.345 D flash: programming (attempt 1)
+  6.973 I flash: programmed 229 pages in 4631 ms
+  6.973 D flash: verifying (attempt 1)
+  10.426 I flash: verified 229 pages, 8085 ms in all
+  10.479 I link disconnected
+  10.479 I link connected
+  10.479 D flash: booting (attempt 1)
+  10.479 I body lost (no telemetry for 300 ms)
+  10.531 D STATS_REQ seq=38: no answer, retry 1
+  10.581 D STATS_REQ seq=39: no answer, retry 2
+  10.634 D STATS_REQ seq=40: no answer, retry 3
+  10.684 W STATS_REQ: no answer after 4 tries
+  11.004 W body rebooted: new HELLO (reset cause FLASHED)
+  11.004 I HELLO proto 3.3 build 6ccc5a92 reset FLASHED config OK caps 0x1f epoch 6
+  11.007 I flash: done in 9233 ms: HELLO build 6ccc5a92 reset FLASHED
+  11.010 I body flashed from the SD card (boot): build 6ccc5a92, HELLO build 6ccc5a92 reset FLASHED
+  11.121 I kept images: build 6ccc5a92 is the good image; no fallback yet
