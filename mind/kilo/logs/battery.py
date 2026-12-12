@@ -3,9 +3,12 @@ needs to start (protocol/spec.toml [battery] move_*, [battery.pack]).
 
 The rule (kernel power/battery.h move_min_mv): a move may start if the pack at rest, less the dip the move
 causes, stays at or above ``move_floor_mv``. A move with no play on this pack starts at ``move_unrun_mv``.
-After each recorded play that ran to its end (DONE) the move's limit moves halfway toward the floor plus the
-dip measured in that play. A play that fell, was stopped (a key, the watch: OFF BALANCE) or failed took less
-from the pack than the whole move does: it is listed, not counted. The table holds per move its limit, how
+After each recorded play the move's limit moves halfway toward the floor plus the dip measured in that play,
+when the play has had the move's hardest part: it ran to its end (DONE), or it ended otherwise (stopped by a
+key or the watch, fell) after it had played past the frame where the model puts the move's peak servo load
+(the watch MARK's ``load_frame``, ``reached``: how far it got). The draw is the servos' load, so such a play
+has dipped the pack as far as the whole move does. A play that ended before that frame is listed, not
+counted. The table holds per move its limit, how
 many plays it rests on and the move's design they were of; it belongs to one pack ([battery.pack]
 ``since_boot``: the boot the pack went in), and a new pack starts it empty (``--new-pack BOOT``).
 
@@ -24,6 +27,9 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
 - at rest before it: the highest TELEMETRY ``batt_mv`` of the 20 s before its start (the kernel's
   RestedBattery, what the gate judged). The recording must hold those 20 s, or the boot's start (then, as
   for the kernel, what there is since the boot);
+- how far it got: the watch MARK's ``reached`` and ``load_frame``; in recordings from before those fields,
+  the frame the player's landing went from (its log "landing: from NAME") and the frame its load line names
+  ("servo load: ... frame N");
 - the lowest: the lowest ``batt_mv`` from the start to ``POST_S`` after the end, or to the next move's start
   if that comes sooner. ``batt_mv`` is the body's filtered reading (an IIR of time constant about 1.6 s,
   body/src/core/battery.h), the reading the body's own low-battery trips judge, so it lags the load: in the
@@ -87,6 +93,13 @@ class Play:
     cut_by_next: bool    # the window ended at the next move's start
     source: str
     design: int = 1      # the move's design (spec [designs]) the play was of
+    reached: int = -1    # the furthest frame begun before it ended (-1: not known)
+    load_frame: int = -1  # the frame the model puts the move's peak servo load in (-1: not known)
+
+    @property
+    def past_peak(self) -> bool:
+        """It played past the frame of the move's peak servo load."""
+        return self.load_frame >= 0 and self.reached > self.load_frame
 
     @property
     def dip_mv(self) -> int:
@@ -194,9 +207,35 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
         except ValueError:
             skips.append(Skip(name, boot, begin, f"its design is not a number: {m.fields['design']!r}", source))
             continue
+        reached, load_frame = _how_far(s, begin, end)
         plays.append(Play(name, boot, begin, end, reason, max(before), low, round((t_low - end) / 1e6, 2), cut,
-                          source, design))
+                          source, design, reached, load_frame))
     return plays, skips
+
+
+_LOAD_FRAME = re.compile(r"servo load: .*, frame (\d+)\)")
+_LANDING = re.compile(r"landing: from (\S+) the planned way down")
+
+
+def _how_far(s: Any, begin: int, end: int) -> tuple[int, int]:
+    """(reached, load_frame) of the play from begin to end: the watch MARK's, else the log's."""
+    w = next((m for m in s.marks if m.word == "watch" and begin <= m.t_us <= end + 1000), None)
+    reached = load_frame = -1
+    if w is not None:
+        reached = int(w.fields.get("reached", -1))
+        load_frame = int(w.fields.get("load_frame", -1))
+    if load_frame < 0:
+        g = next((_LOAD_FRAME.search(x.text) for x in s.logs if begin <= x.t_us <= end and _LOAD_FRAME.search(x.text)),
+                 None)
+        load_frame = int(g.group(1)) if g else -1
+    if reached < 0:
+        names = next((m.fields.get("names", "").split(",") for m in s.marks
+                      if m.word == "path" and "names" in m.fields and begin <= m.t_us <= end), [])
+        g = next((_LANDING.search(x.text) for x in s.logs if begin <= x.t_us <= end and _LANDING.search(x.text)),
+                 None)
+        if g and g.group(1) in names:
+            reached = names.index(g.group(1))
+    return reached, load_frame
 
 
 def recordings(paths: list[str | Path]) -> list[Path]:
@@ -276,8 +315,10 @@ def apply(table: Table, plays: list[Play], designs: dict[str, int] | None = None
         if p.move not in GATED:
             out.append((p, None, "not a move the battery gate judges"))
             continue
-        if p.reason != "DONE":
-            out.append((p, None, f"ended {p.reason}: less than the whole move"))
+        if p.reason != "DONE" and not p.past_peak:
+            far = (f"before the frame of its peak load (reached {p.reached}, the peak in {p.load_frame})"
+                   if p.load_frame >= 0 and p.reached >= 0 else "how far it got is not recorded")
+            out.append((p, None, f"ended {p.reason} {far}: less than the whole move"))
             continue
         cur = designs.get(p.move)
         if p.design != cur:
@@ -361,8 +402,8 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
     out = [f"A move's battery: it starts if the pack at rest less its dip stays at or above {table.floor_mv} mV; "
            f"a move with no play on this pack needs {table.unrun_mv} mV; the pack since boot {table.since_boot}.",
            f"A play: at rest = the highest batt_mv of the {RESTED_S} s before its start; lowest = from the start to "
-           f"{POST_S:g} s after its end or the next move's start; dip = the difference; only a play that ended DONE counts, "
-           "and only of the move's design (dN: the play's)."]
+           f"{POST_S:g} s after its end or the next move's start; dip = the difference; a play counts once it ran to its "
+           "end or past the frame of the move's peak servo load, and only of the move's design (dN: the play's)."]
     by_move: dict[str, list[tuple[Play, int | None, str]]] = {}
     for a in applied:
         by_move.setdefault(a[0].move, []).append(a)
