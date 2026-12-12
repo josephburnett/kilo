@@ -31,10 +31,15 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
    - To close: the self-measurement's quick lifts, then `kilo model fit`.
 
 4. **The rear-up is more nose up than the model before the rise.**
-   - Gap: 3.9° at the end of the settle, 5.5° in the gather; the legs' give
-     does not explain it. The stand itself matched (67.2 against 68.5).
+   - Gap: 3.5° at the end of the settle in both stands' plays (26.4 and
+     26.6 against the dynamics' 23.1), 3° in the gather. The settle rests
+     on the tail's tip: the centre of mass, the leg zeros and the legs'
+     give move it under 1°. The tail 9° less drooped than the ruler's 18
+     fits both settles and the gather, but puts the knees -110 stand 3.8°
+     over its record.
    - Why: the rise's margin and load start from that pose.
-   - To close: a held settle pose; `com_dx_mm` and the hind zeros.
+   - To close: the tail's angle to the back in a held settle pose, by
+     photograph from the side.
 
 5. **Centre of mass to the side, and the lean on the stand.**
    - Gap: `com_dy_mm` is 0, not measured; the first rear-up's falls bound
@@ -120,9 +125,15 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - Gap: the model has the tip half as stiff as a foot, 76 g on the stand:
       an estimate. The floor's grip shares the weight by how he got there
       (the dynamics' hind shoulders 0.34 kg cm put down at rest, 0.65 risen
-      into it; the rigid model 0.47), which neither model fixes.
-    - Why: the tip's share sets the hind servos' load.
-    - To close: the stand on a kitchen scale under the tail tip.
+      into it; the rigid model 0.47), which neither model fixes. On the way
+      down the dynamics drag the tip forward: it asks up to 15 times its
+      load in friction and slides 0.2 m in a play; at a grip up to 0.9 the
+      way down is the same, at 1.1 he goes onto his nose. Its grip on wood
+      is not measured.
+    - Why: the tip's share sets the hind servos' load; its grip, the way
+      down.
+    - To close: the stand on a kitchen scale under the tail tip; the tip
+      pulled along the floor on a spring scale.
 
 ## The balance
 
@@ -131,27 +142,40 @@ Where the board's balance through the declared support falls short.
 18. **The balance on the hind feet.**
     - Gap: the board draws the raised side's hind foot up, at half the
       mind's gain (`tripod_share_256`, chosen on the simulator). On the
-      knees -80 stand it held the roll at 4.0° off the model with 1.3 to
-      1.9° of correction: what a gain of 0.5 past a 2° dead band gives. The
-      roll a drawn-up foot gives is not measured.
+      knees -80 stand its law held: from the roll (3.8 to 5.2° left) it
+      gave the correction recorded (-1.6 to -2.1°) within 0.1°, and he
+      stood still. On the dynamics the same loop, leaned past the dead
+      band, rocks him (roll swinging 4°, the correction 1.7°): there the
+      drawn-up foot rolls him 2.3° per degree. What it rolls Kilo is not
+      measured; less, or slower (inference).
     - Why: without it the leaned-on shoulder carries 0.92 kg cm (dynamics).
-    - To close: corr_roll, limited and roll on the stand over several
-      plays; then the gain and dead band from them.
+    - To close: a step in the correction on the stand and the roll it
+      gives; then the gain and dead band from it.
 
 19. **The rear-up's way down rolls him to his right.**
     - Gap: in the one play down from the knees -80 stand, the roll
-      correction let go as "lower" began, and 0.09 s in he turned at up to
-      60°/s about his long axis, still 66° nose up. Roll went from 4.4° left
-      to 13.5° right in 0.53 s, where the watch stopped him, then 19°; the
-      landing levelled him. The nose followed the plan within 9°. Letting go
-      would roll him left, so it is not the cause. The dynamics roll him at
-      most 5°, whatever the centre of mass or a soft hind leg. A slower
-      lower overloads the hind servos. The roll balance now stays on through
-      "lower"; on the dynamics that changes the roll by 1 to 2°.
+      correction let go as "lower" began; 0.05 s in he turned about the
+      vertical to his right, at up to 57°/s, still 66° nose up, 12° in
+      all, then rolled from 4.4° left to 13.5° right in 0.53 s, where the
+      watch stopped him; the landing levelled him. His rates, integrated,
+      give the recorded attitude within 2°. The dynamics, the board playing
+      the recorded keys, do not turn him: no one change tried does more
+      than a quarter of it. Ranked: a right hind knee 60 ms slower turns
+      and rolls him the right way (3°, 3.4°) but rolls the rise 10° and
+      the knees -110 stand the wrong way; a left hind shoulder 5 ms late
+      (3.5°, 2.5°) rolls the rise 7° where he rolled 4; a hind foot
+      gripping at 0.15 turns him 2° and rolls nothing; the correction
+      letting go, under 1.5°; the lean as the start, the tail's grip, a
+      front paw's zero 5° off: nothing or the wrong way. The front paws
+      are off the floor until after the stop. The dynamics' legs are rigid
+      sideways and their feet slip only at their grip (inference: what is
+      missing is how he turns on his hind feet). A slower lower overloads
+      the hind servos.
     - Why: the landing, not the plan, saved him.
-    - To close: the next plays' roll, yaw rate and corr_roll in "lower",
-      with video from the front. A hind foot slipping or one front paw landing
-      first would turn him this way (inference).
+    - To close: video from the front of the way down: whether the hind
+      feet stay put as he turns (legs giving sideways), one slides (grip)
+      or the right hind leg folds later (a slow servo); the next plays'
+      roll, yaw rate and corr_roll, the balance now on through "lower".
 
 20. **What the balance cannot take back.**
     - Gap: the correction moves at most 1° a tick (50°/s) through an 80 ms
@@ -176,8 +200,10 @@ Where the board's balance through the declared support falls short.
 
 22. **The fall limit on the hind feet and the tail.**
     - Gap: on that support the fall reflex allows 85° nose up so the stand
-      may be 70; 85 and its 5° margin are chosen. No play has passed 75 (the
-      highest 67.4).
+      may be 70; 85 and its 5° margin are chosen. No play has passed 75:
+      the highest 67.4, the knees -80 stand, which the rise reached without
+      overshoot; the knees -110 stand 53.8, where the roll, not the pitch,
+      decided its falls.
     - Why: it decides what counts as a fall.
     - To close: plays of the stand, their highest nose up and roll there.
 

@@ -133,6 +133,7 @@ class Params:
     com_dz: float = BODY.com_dz_mm  # ...up
     sag: float = BODY.sag_deg_per_kg_cm  # deg per kg cm: every leg servo's compliance under load
     mu: float = 0.5              # friction, feet and tail on the floor
+    mu_at: tuple = ()            # (contact label, mu): a contact whose grip differs from ``mu`` (e.g. ("tail", 0.2))
     lag_ms: float = BODY.servo_lag_ms  # servo dead time (the body model's: 50)
     tau_ms: float = BODY.servo_tau_ms  # servo first-order time constant (ditto: 70)
     czp: tuple = DESIGN_CZP      # the servo zeros: the pulse clamp (stance.KILO_CZP: before the re-seat)
@@ -383,6 +384,10 @@ class Prediction:
     stopped: tuple | None = None  # (t, why) when the mind's checks stopped the play
     up: list = field(default_factory=list)  # the world's up in the body frame, per sample (kilo.tricks.righting)
     servo: dict = field(default_factory=dict)  # leg joint -> its servo's load per sample (0.1 s mean, kg cm)
+    grip: dict = field(default_factory=dict)  # label -> per sample the friction its contact asks for, |F_t| / N (0 off
+    #                                           the floor): what friction coefficient it takes to hold there
+    gyro: np.ndarray | None = None  # per sample the IMU's rates as TELEMETRY gives them (deg/s): pitch (nose down
+    #                                 +), roll (right side up +), yaw (nose to his left +), about the body's axes
 
     def first(self, label: str, after: float = 0.0) -> float | None:
         for t, c in zip(self.t, self.contacts):
@@ -505,6 +510,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     steps = int(round(((n_ticks * TICK_S if t_end is None else t_end) - t0) / dt))
     out_t, out_nu, out_ro, out_fr, out_c = [], [], [], [], []
     out_up = []
+    out_gy = []
     out_sv: list = []
     loads: dict = {lb: [] for lb in kin.labels}
     clears: dict = {lb: [] for lb in kin.labels}
@@ -523,6 +529,11 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     contact_prev: frozenset = frozenset()
     stopped_by = None
     k_n, c_n = p.k_mm, p.c_mm
+    mu_v = np.full(kin.n, p.mu)
+    for lb, mu_ in p.mu_at:
+        mu_v[kin.labels.index(lb)] = mu_
+    asked = np.zeros(kin.n)
+    grips: dict = {lb: [] for lb in kin.labels}
     assert not gate_q or t_end is not None, "a play with gates needs t_end"
     assert board is None or not gate_q, "the board in the loop plays without gates"
     board_tk, board_prev = -1, None
@@ -628,6 +639,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
         z = Pw[:, 2] - kin.radius
         F = np.zeros_like(Pw)
         touching = []
+        asked[:] = 0.0
         for i in np.nonzero(z < 0.0)[0]:
             N = -k_n * z[i] - c_n * Vw[i, 2]
             if N <= 0.0:
@@ -638,7 +650,8 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                 anchors[i] = xy.copy()
             Ft = -k_n * (xy - anchors[i]) - c_n * Vw[i, :2]
             fm = float(np.hypot(*Ft))
-            lim = p.mu * N
+            asked[i] = fm / N
+            lim = mu_v[i] * N
             if fm > lim:
                 Ft = Ft * (lim / fm)
                 na = xy + Ft / k_n
@@ -691,9 +704,12 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                 out_fr.append(fi)
                 out_c.append(cs)
                 out_up.append(R[2].copy())
+                wb = np.degrees(R.T @ w)  # body x forward, y left, z up
+                out_gy.append((wb[1], -wb[0], wb[2]))
                 out_sv.append(np.abs(load_avg))
                 for i, lb in enumerate(kin.labels):
                     loads[lb].append(F[i, 2] / G)
+                    grips[lb].append(asked[i])
                     clears[lb].append(z[i])
                 if cs != contact_prev:
                     gone, new = contact_prev - cs, cs - contact_prev
@@ -754,9 +770,20 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                       clear={k: np.array(v_) for k, v_ in clears.items()},
                       slide={kin.labels[i]: float(s) for i, s in enumerate(slid) if s > 0.05},
                       torque={k: (float(v_), float(t_)) for k, v_, t_ in zip(JOINTS, torque, torque_t) if v_ > 0},
-                      events=events, fell=fall_t, stopped=stopped_by, up=out_up,
+                      events=events, fell=fall_t, stopped=stopped_by, up=out_up, gyro=np.array(out_gy),
+                      grip={k: np.array(v_) for k, v_ in grips.items()},
                       servo={k: np.array([s_[i] for s_ in out_sv]) for i, k in enumerate(JOINTS)
                              if k.endswith(("shoulder", "knee"))})
+
+
+def turn_rate(nose_up: np.ndarray, roll: np.ndarray, gyro: np.ndarray) -> np.ndarray:
+    """How fast he turns about the vertical (deg/s, to his left +) from TELEMETRY's nose up, roll and rates (the
+    rates as Prediction.gyro has them): the rates' part along the world's up. Nose up near 70 deg the yaw rate
+    is mostly a sideways tip and the roll rate mostly this turn."""
+    nu, ro = np.radians(nose_up), np.radians(roll)
+    up = np.stack([np.sin(nu), -np.cos(nu) * np.sin(ro), np.cos(nu) * np.cos(ro)], 1)
+    w = np.stack([-gyro[:, 1], gyro[:, 0], gyro[:, 2]], 1)
+    return (up * w).sum(1)
 
 
 # ---- the recorded plays: what the model is held to --------------------------------------------------
