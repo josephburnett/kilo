@@ -4,7 +4,7 @@
                                             unit, where it came from; with --fit, what a
                                             self-measurement would change
     kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--tricks]
-                                            how well the model predicts the recordings (~/kilo-logs): the
+                                            how well the model predicts the recordings (data/): the
                                             FEET Kilo was sent, replayed in the model, against what his
                                             tilt sensor read; --fit finds the numbers that predict best;
                                             --tricks adds the trick runs (each pose sent, with the
@@ -97,7 +97,7 @@ def add_parser(sub: Any) -> None:
     ap.add_argument("--repo", type=Path, default=None, help=argparse.SUPPRESS)
     sc = ms.add_parser("score", help="how well the model predicts the recordings: what Kilo was told, replayed in "
                                      "the model, against what his tilt sensor read (kilo.measure.score)")
-    sc.add_argument("files", nargs="*", help="recordings (.krec) or saved segments (.json); default: ~/kilo-logs")
+    sc.add_argument("files", nargs="*", help="recordings (.krec) or saved segments (.json); default: every one in the repository's data/")
     sc.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="score the model with this number changed (names: kilo.measure.score PARAMS), e.g. "
                          "com_x=-3; repeatable")
@@ -113,7 +113,7 @@ def add_parser(sub: Any) -> None:
                                    "and tail's signs) with +-, and the spec change they propose "
                                    "(a diff, never applied; kilo.measure.calib)")
     fp.add_argument("files", nargs="*", help="the self-calibration's recordings (.krec, C5 twice, script 3)")
-    fp.add_argument("--walks", action="store_true", help="add every floor gait of ~/kilo-logs to the replay")
+    fp.add_argument("--walks", action="store_true", help="add every floor gait of the repository's data/ to the replay")
     fp.add_argument("--names", default=None, help="the numbers to fit (default: kilo.measure.calib FIT_NAMES)")
     fp.add_argument("--out", type=Path, default=None, help="where to write FILE.model-fit.json and FILE.model.diff "
                                                            "(default: next to the first recording)")

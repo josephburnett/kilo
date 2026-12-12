@@ -5,7 +5,7 @@
 #
 #   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_REAR_UP=1)
 #   tools/card-via-windows.sh status                   what the Pi left on the card
-#   tools/card-via-windows.sh fetch                    recordings -> ~/kilo-logs
+#   tools/card-via-windows.sh fetch                    recordings -> the repository's data/
 #   DRIVE=F tools/card-via-windows.sh ...              another drive letter (default E)
 #
 # How: the card's files are copied to a staging folder, `kilo card --force`

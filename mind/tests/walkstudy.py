@@ -1,7 +1,7 @@
 """The walk's floor recordings: what
 the walk does on the floor, folded by its cycle, and the heading the gyro saw.
 
-    PYTHONPATH=mind python mind/tests/walkstudy.py floor      # the recorded walks (~/kilo-logs), folded by cycle
+    PYTHONPATH=mind python mind/tests/walkstudy.py floor      # the recorded walks (data/), folded by cycle
     PYTHONPATH=mind python mind/tests/walkstudy.py drift      # the heading the gyro saw in every straight walk
 
 Both read the recordings of whichever walk they hold. The engine's walks in
@@ -11,7 +11,6 @@ the virtual body are mind/tests/enginejudge.py's (the judge).
 from __future__ import annotations
 
 import argparse
-import glob
 import math
 import os
 import statistics
@@ -163,10 +162,11 @@ def drift(paths) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("what", choices=("floor", "drift"))
-    ap.add_argument("files", nargs="*", help="recordings (default: ~/kilo-logs, from-server too)")
+    ap.add_argument("files", nargs="*", help="recordings (default: every one in data/)")
     a = ap.parse_args(argv)
-    h = os.path.expanduser("~/kilo-logs")
-    paths = a.files or sorted(glob.glob(h + "/*.krec") + glob.glob(h + "/from-server/**/*.krec", recursive=True))
+    from kilo.measure.score import default_files
+
+    paths = a.files or default_files()
     (floor if a.what == "floor" else drift)(paths)
     return 0
 

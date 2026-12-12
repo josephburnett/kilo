@@ -10,8 +10,8 @@
     PYTHONPATH=mind python mind/tests/enginestudy.py tricks      # 7. tricks on schedule, IMU against the model
     PYTHONPATH=mind python mind/tests/enginestudy.py all
 
-Every subcommand takes recordings as arguments (default: every .krec in ~/kilo-logs and
-~/kilo-logs/from-server, recursively). The same boot is often in several files (the card's whole
+Every subcommand takes recordings as arguments (default: every .krec in the repository's data/,
+recursively: kilo.measure.score.default_files). The same boot is often in several files (the card's whole
 boot, the server's fetch of it, one file per run); every 16 KB block is used once, keyed by
 (boot, block number), the fullest copy kept, and each boot is analysed as one stream. So the
 numbers can be recomputed after the next floor runs by fetching the card and running this again.
@@ -23,7 +23,6 @@ trot, the crawl, the builds of 2026-11-17 to 11-21) except where a line says "mo
 from __future__ import annotations
 
 import argparse
-import glob
 import math
 import os
 import statistics
@@ -63,8 +62,9 @@ class Boot:
 
 
 def default_files() -> list[str]:
-    h = os.path.expanduser("~/kilo-logs")
-    return sorted(glob.glob(h + "/*.krec") + glob.glob(h + "/from-server/**/*.krec", recursive=True))
+    from kilo.measure.score import default_files as every
+
+    return every()
 
 
 def boots(paths) -> list[Boot]:
@@ -604,7 +604,7 @@ STUDIES = {"inventory": inventory, "link": link, "margin": margin, "balance": ba
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("what", choices=tuple(STUDIES) + ("all",))
-    ap.add_argument("files", nargs="*", help="recordings (default: ~/kilo-logs, from-server too)")
+    ap.add_argument("files", nargs="*", help="recordings (default: every one in data/)")
     a = ap.parse_args(argv)
     bs = boots(a.files or default_files())
     for name, fn in STUDIES.items():

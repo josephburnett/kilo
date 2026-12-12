@@ -235,8 +235,11 @@ behaviour and the idle moves.
 - **Flight recorder** (`record/`). Keeps every frame, log line and move in
   64 MB of RAM and can save to the SD card. `kilo card PATH --fetch` (the
   card in a reader) and `kilo fetch --host` (over the network) copy every
-  saved boot `~/kilo-logs` does not have yet, into the same files byte for
-  byte (`mind/kilo/recordings.py`); `kilo runs --fetch` takes one run.
+  saved boot the repository's `data/` folder does not have yet, into the
+  same files byte for byte (`mind/kilo/recordings.py`), with the card's
+  flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
+  `kilo runs --fetch` takes one run. The data is committed, so both
+  machines and every later analysis have it (`data/README.md`).
 - **Host channel** (`net/`). The laptop's `kilo --host` over TCP port 5300.
   Frames travel inside a Noise KN channel. The kernel has the laptops'
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.

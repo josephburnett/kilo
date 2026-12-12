@@ -27,10 +27,12 @@ it has a key), then on the card:
 ``--status`` reads what the mind left: body-result.txt (what the boot-time
 flash did), the last lines of the newest saved log (kilorec/bNNNNNN.log,
 when the flight recorder saves to the card), the recordings. ``--fetch``
-copies every boot ~/kilo-logs does not hold yet into it (kilo.recordings:
-rec-card-bN.krec per boot, kilo-card-bN.log, run-bN-<s>s-<kind>-<id>.krec
-per run, a .kilolog per walk): the same files, byte for byte, that ``kilo
-fetch --host`` writes for the same boot over the network.
+copies every boot the recordings folder (the repository's data/) does not
+hold yet into it (kilo.recordings: rec-card-bN.krec per boot, kilo-card-bN.log,
+run-bN-<s>s-<kind>-<id>.krec per run, a .kilolog per walk, the card's
+body-result.txt and body.json as card-bN-...) and refreshes its index.json:
+the same files, byte for byte, that ``kilo fetch --host`` writes for the same
+boot over the network.
 
 A PATH that does not look like Kilo's boot card is refused unless --force:
 it must hold kernel7.img and config.txt, no Raspberry Pi OS files, and some
@@ -82,8 +84,9 @@ def add_parser(sub: Any) -> None:
                     "the card with read-back: kernel7.img (no previous one kept) and body.bin + "
                     "body.json. At its next boot the Pi runs the new kernel, which flashes the body if the body "
                     "runs another build and writes what happened to body-result.txt. --status reads that, the "
-                    "saved log and the recordings; --fetch copies every boot ~/kilo-logs does not hold yet into it "
-                    "(the files kilo fetch --host writes over the network).")
+                    "saved log and the recordings; --fetch copies every boot the recordings folder (the repository's data/) "
+                    "does not hold yet into it, with the card's body-result.txt and body.json, and refreshes its "
+                    "index.json (the files kilo fetch --host writes over the network).")
     s.add_argument("path", type=Path, metavar="PATH", help="the card's boot partition, mounted")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
                    help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_REAR_UP=1")
@@ -526,6 +529,16 @@ def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> tuple[li
             f"boot numbers started again?); fetch this card into another folder: --out DIR")
     if not written and not have and not clash:
         say(f"no recordings on {card} ({REC_DIR}/ is empty or missing)")
+    boots = recordings(card)
+    fetched = {b: "card" for b in boots if R.boot_file(out, b) in written}
+    if boots and not clash:  # a card numbered afresh: its newest boot is not the folder's of that number
+        got = {n: (card / n).read_bytes() if (card / n).is_file() else None for n in R.CARD_FILES}
+        for line in R.write_card_files(out, max(boots), got):
+            say(line)
+    if out.is_dir():
+        from kilo.logs import index
+
+        say(f"index: {index.refresh(out, fetched)}")
     return written, clash
 
 

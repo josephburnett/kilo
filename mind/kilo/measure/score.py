@@ -31,7 +31,7 @@ small).
                                                       the mind sent, every leg as joint angles, with the attitude
                                                       the model predicted there)
 
-Recordings are read from ~/kilo-logs (recursively) unless given; the same
+Recordings are read from the repository's data/ (recursively) unless given; the same
 boot is in several files, and each block of it is used once.
 """
 
@@ -69,8 +69,10 @@ EXCLUDE_BOOTS = (3,)
 
 # ---- the recordings, one stream per boot -------------------------------------------------------------
 def default_files() -> list[str]:
-    h = os.path.expanduser("~/kilo-logs")
-    return sorted(glob.glob(h + "/**/*.krec", recursive=True))
+    """Every recording in the repository's data/ (kilo.log.DEFAULT_DIR), its sub-folders too."""
+    from kilo.log import DEFAULT_DIR
+
+    return sorted(glob.glob(str(DEFAULT_DIR) + "/**/*.krec", recursive=True))
 
 
 def boots(paths) -> dict[int, flight.Stream]:
@@ -273,7 +275,7 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
 
 
 def load_segments(paths=None, tricks: bool = False) -> list[Segment]:
-    """Every segment of the recordings (default: ~/kilo-logs), or of JSON files written by ``save_segments``;
+    """Every segment of the recordings (default: data/, default_files), or of JSON files written by ``save_segments``;
     with tricks, the trick runs of the recordings too (segments_of)."""
     paths = list(paths) if paths else default_files()
     js = [p for p in paths if str(p).endswith(".json")]

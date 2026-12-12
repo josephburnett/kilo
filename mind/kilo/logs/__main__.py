@@ -19,6 +19,8 @@
                               what every recording can still teach the model: servo strength against the pack's
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose,
                               the trot's rock against the model's pendulum (kilo.logs.learn; the whole-boot check prints them for its boot)
+    python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
+                              boot and data set is from, its moves and how they ended (kilo.logs.index)
 
 FILE is a link JSONL log (``kilo.log``), a ``kilo monitor`` JSONL capture,
 a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
@@ -106,6 +108,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="leave out the plays the test fixtures hold (boots whose recordings are elsewhere)")
     le.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
     le.add_argument("--json", action="store_true")
+    ix = sub.add_parser("index", help="rebuild the recordings folder's index.json from its files: which build each "
+                                      "data set is from, its moves (kilo.logs.index); the notes are kept")
+    ix.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
     return p
 
 
@@ -238,6 +243,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import learn
 
         return learn.main(args)
+    if args.cmd == "index":
+        from kilo.logs import index
+
+        return index.main(args)
     if args.cmd == "boot":
         from kilo.logs import boot
 

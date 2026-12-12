@@ -20,7 +20,7 @@ Two ways to make a run's data:
   centre of mass moved: a model the fit is NOT, for an honest check of
   the crossings and the tip rate.
 
-IMU noise: the recordings of 2026-11-21 (~/kilo-logs/2026-11-21-f3020d5e,
+IMU noise: the recordings of 2026-11-21 (data/older/2026-11-21-f3020d5e,
 Kilo standing still): pitch and roll come in steps of 1/16 deg and their
 standard deviation over 2 s of standing is 0 to 0.03 deg (the DMP's
 output is filtered); the rates' 0.05 deg/s.

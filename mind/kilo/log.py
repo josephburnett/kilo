@@ -22,9 +22,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-# Where every kilo log, recording and download goes by default.
-DEFAULT_DIR_TEXT = "~/kilo-logs"
-DEFAULT_DIR = Path(DEFAULT_DIR_TEXT).expanduser()
+# Where every kilo log, recording and download goes by default: the repository's data/ folder (data/README.md),
+# found from this file's place in the checkout (mind/kilo/log.py), so both machines commit what they fetch.
+DEFAULT_DIR = Path(__file__).resolve().parents[2] / "data"
+DEFAULT_DIR_TEXT = str(DEFAULT_DIR)
 
 
 class JsonlLogger:

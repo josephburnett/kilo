@@ -8,7 +8,7 @@ with the steps, and the sensor reads the wall from where the body is (with
 noise, stray echoes and missed ones); then the quick stop and a sit. The
 analysis must find the travel, the share, the heading and the speed it was
 built with. Then the real recordings if they are on this
-laptop (~/kilo-logs; not a wall walk: the tool must say so)."""
+repository (data/; not a wall walk: the tool must say so)."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from kilo import cli
+from kilo.log import DEFAULT_DIR
 from kilo.logs import flight, wall
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
@@ -253,10 +254,9 @@ def test_the_cli(tmp_path, capsys):
 
 # ---- the real recordings (not a wall walk) ---------------------------------------------------
 
-REAL = Path.home() / "kilo-logs" / "rec-card-b16.krec"
+REAL = DEFAULT_DIR / "rec-card-b16.krec"
 
 
-@pytest.mark.skipif(not REAL.exists(), reason="the recordings of 2026-11-22 are not on this laptop")
 def test_the_recorded_walk_of_boot_16_is_read_and_said_not_to_be_a_wall_walk():
     (w,) = wall.analyse(flight.load(REAL))
     # he stood still with his head straight before it (STAND, then the walk's own hold) ...

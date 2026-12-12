@@ -585,3 +585,20 @@ model yet, because the recordings are too few.
     - To close: the stand on a kitchen scale under the tail's tip (the
       hind feet on a block of the same height), or the hind servos' load
       on the stand once item 2 has a measurement.
+35. **What Kilo does not record.** `data/` keeps everything the card and
+    the network give (`data/README.md`), but the recording leaves out
+    things a later model would want:
+    - the boot's date and time (the Pi has no clock; the fetch writes
+      none, so a boot is matched to the owner's report by its number);
+    - the board's servo calibration and its live parameters at boot
+      (`CAL_VALUES`, `PARAM_VALUE`: only when the laptop asks), so a
+      re-seated zero shows in no recording;
+    - the board's own joint angles and raw IMU (`JOINTS`, `IMU_RAW`: never
+      streamed), and the attitude only at 25 a second (50 while POSE
+      streams);
+    - the kernel's build options beyond the rear-up key and intents its
+      first log line names.
+    - To close: the mind asks CAL_GET and every model PARAM_GET after the
+      first HELLO and logs the answers; its first line names every build
+      option; a fetch over the network notes the laptop's time beside the
+      mind's uptime in the index (not in the recording's bytes).
