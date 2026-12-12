@@ -1,4 +1,4 @@
-"""``kilo log learn FILE|DIR ...``: what every recording can still teach the body model, five readings made
+"""``kilo log learn FILE|DIR ...``: what every recording can still teach the body model, six readings made
 from the same extraction of each boot. The whole-boot check (kilo.logs.boot) prints them for its boot; this
 command reads them over every recording it is handed (whole boots and run files, each play, each stretch and
 each trot diagonal counted once) and says when they are too few to fit.
@@ -50,6 +50,13 @@ each trot diagonal counted once) and says when they are too few to fit.
    pendulum's tip there and the difference; the rms over the trots the number is fitted to (ROCK_FITTED) and
    the number that fits them best, and the longer swings' mean difference apart.
    ``mind/tests/fixtures/trot_rock.json`` holds the same over every recorded trot.
+6. **walks**: how he turns, goes and rocks against ``[model.travel]`` (kilo.logs.walks). Per stretch of each walk
+   at one setting: the gyro's yaw against what the streamed feet ask (the model's share of their "wheels" plus
+   the gait's own turn), the own turn the stretch shows (the left pull), the roll and nose-up swing per step
+   cycle against the plan's, the board's correction, the pack; per walk toward a wall the ground fraction
+   (kilo.logs.wall). Then per gait and motion the share and own turn fitted over the engine's walks, the own
+   turn by boot and against speed and the pack, and the ground fraction per gait.
+   ``mind/tests/fixtures/walks.json`` holds the same over every recorded walk.
 
 Fixtures (mind/tests/fixtures: plays of boots whose recordings are on another machine) join the strength
 and margin readings unless ``--no-fixtures``: the predictor (``kilo.engine.predict``, the kernel's own,
@@ -1180,6 +1187,7 @@ class Readings:
     charges: list[BootCharge] = field(default_factory=list)
     holds: list[Hold] = field(default_factory=list)
     diagonals: list[Diagonal] = field(default_factory=list)
+    walks: list[Any] = field(default_factory=list)   # kilo.logs.walks.WalkFact
     bad: list[str] = field(default_factory=list)
     files: int = 0
 
@@ -1191,12 +1199,18 @@ def read_stream(s: Any, source: str = "", judged: list | None = None) -> Reading
     if bc is not None:
         r.charges.append(bc)
     r.holds = holds_of(s, source)
-    from kilo.logs import flight
+    from kilo.logs import flight, walks
 
     for run in s.runs:
         if run.kind == "walk":
             r.diagonals += diagonals_of(flight.walk_of(s, run), boot_of(s), source)
+    r.walks = walks.facts_of(s)
     return r
+
+
+def _walk_weight(f: Any) -> tuple:
+    """Of two files' copies of one walk, the one read more fully: more stretches with a yaw, more seconds."""
+    return (sum(r.yaw_dps is not None for r in f.rows), sum(r.seconds for r in f.rows), f.wall is not None)
 
 
 def collect(paths: list[str | Path]) -> Readings:
@@ -1208,6 +1222,7 @@ def collect(paths: list[str | Path]) -> Readings:
     charges: dict[int, BootCharge] = {}
     holds: list[Hold] = []
     diagonals: dict[tuple, Diagonal] = {}
+    walks: dict[tuple, Any] = {}
     out = Readings()
     for path in battery.recordings(paths):
         try:
@@ -1228,10 +1243,15 @@ def collect(paths: list[str | Path]) -> Readings:
         holds += r.holds
         for d in r.diagonals:
             diagonals.setdefault(d.key, d)
+        for f in r.walks:   # a walk by its boot and run (a whole boot and the run's own file hold the same)
+            k = (f.boot, f.run)
+            if k not in walks or _walk_weight(f) > _walk_weight(walks[k]):
+                walks[k] = f
     out.plays = [plays[k] for k in sorted(plays)]
     out.charges = [charges[k] for k in sorted(charges)]
     out.holds = once_each(holds)
     out.diagonals = list(diagonals.values())
+    out.walks = [walks[k] for k in sorted(walks, key=lambda k: (k[0] or 0, k[1]))]
     return out
 
 
@@ -1262,10 +1282,12 @@ def report(r: Readings, fixtures: bool = True, spec: Path | None = None) -> dict
     if fixtures:
         fx, fx_bad = fixture_plays()
         plays = merge_fixtures(plays, fx)
+    from kilo.logs import walks
+
     return {"files": r.files, "unreadable": r.bad + fx_bad, "fixtures": fixtures,
             "strength": strength(plays, nums["hold_kgcm"]), "margin": margin(plays),
             "charge": charge(r.charges, nums["battery"]), "corrections": corrections(r.holds),
-            "rock": rock(r.diagonals)}
+            "rock": rock(r.diagonals), "walks": walks.report(r.walks)}
 
 
 # ---- the tables -----------------------------------------------------------------------------------
@@ -1278,7 +1300,7 @@ def _who(p: dict[str, Any]) -> str:
     return f"b{p['boot']}" + (f" {p['uptime_s']:.0f}s" if p["t_us"] >= 0 else f" run {p['run']}")
 
 
-SECTIONS = ("strength", "margin", "charge", "corrections", "rock")
+SECTIONS = ("strength", "margin", "charge", "corrections", "rock", "walks")
 
 
 def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> str:
@@ -1413,6 +1435,10 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
             L.append(rk["why"])
         if rk.get("few"):
             L.append(f"{rk['few']} diagonals in groups of fewer than {ROCK_MIN} are not counted")
+    if "walks" in sections and "walks" in d:
+        from kilo.logs import walks
+
+        L += ["", walks.format_report(d["walks"])]
     for b in d.get("unreadable", []):
         L.append(f"unreadable: {b}")
     return "\n".join(L).lstrip("\n")
@@ -1426,7 +1452,7 @@ def main(args: Any) -> int:
     else:
         only = tuple(args.only.split(",")) if args.only else SECTIONS
         print(f"{r.files} recordings, {len(r.plays)} plays, {len(r.charges)} whole boots, {len(r.holds)} held poses, "
-              f"{len(r.diagonals)} trot diagonals"
+              f"{len(r.diagonals)} trot diagonals, {len(r.walks)} walks"
               + (" (and the fixtures' plays)" if not args.no_fixtures else ""))
         print(format_report(d, only))
     return 0

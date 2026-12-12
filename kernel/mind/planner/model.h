@@ -120,11 +120,12 @@ struct BodyModel {
   // each servo's own performance, by legacy joint id 0..15 (model.py; none measured yet: all as the robot's)
   real servo_lag_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_LAG_D_MS_INIT;  // later than servo_lag_ms
   real servo_tau_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_TAU_D_MS_INIT;  // slower than servo_tau_ms
-  // how he turns (spec [model.travel]; the heading hold, engine/heading.h): walking straight a steer turns
-  // him this share of what it would turn two wheels track_mm apart; turning in place, by gait (walk, trot,
-  // crawl: engine/gait.h's table order), this share; and the gait's own turn (deg/s, + left) walking
+  // how he turns (spec [model.travel]; the heading hold, engine/heading.h), by gait (walk, trot, crawl:
+  // engine/gait.h's table order): walking straight a steer turns him this share of what it would turn two
+  // wheels track_mm apart; turning in place, this share; and the gait's own turn (deg/s, + left) walking
   // straight and turning in place, which the hold steers off
-  real steer_turn_frac = (real)KILO_MODEL_TRAVEL_STEER_TURN_FRAC;
+  real steer_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_STEER_FRAC, (real)KILO_MODEL_TRAVEL_TROT_STEER_FRAC,
+                        (real)KILO_MODEL_TRAVEL_CRAWL_STEER_FRAC};
   real turn_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_TURN_FRAC, (real)KILO_MODEL_TRAVEL_TROT_TURN_FRAC,
                        (real)KILO_MODEL_TRAVEL_CRAWL_TURN_FRAC};
   real yaw_dps[3] = {(real)KILO_MODEL_TRAVEL_WALK_YAW_DPS, (real)KILO_MODEL_TRAVEL_TROT_YAW_DPS,

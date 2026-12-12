@@ -483,8 +483,8 @@ MODEL_TABLES = {
              "ear_z_mm": 0, "chin_z_mm": 0, "g": 0, "com_x_mm": 0, "com_z_mm": 0},
     "inertia": {"frame_box_mm": 3},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
-    "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "steer_turn_frac": 0,
-               "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
+    "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
+               "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
                "trot_rock_extra_ms": 0},
 }

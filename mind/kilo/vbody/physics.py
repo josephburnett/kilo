@@ -52,7 +52,7 @@ geometry of kilo.planner.model.BodyModel, at 2 ms steps:
   body turns ``turn_frac`` of what two wheels ``track_mm`` apart would at
   those speeds (``heading``, ``yaw_rate``: degrees and deg/s, + = the nose
   left). Kinematic only, scaled to the floor's steering ([model.travel]
-  steer_turn_frac); it is NOT how Kilo turns on the floor (the recordings
+  *_steer_frac); it is NOT how Kilo turns on the floor (the recordings
   say he turns as he tips onto his left front corner), only a body whose two sides travel
   differently, for a loop that must straighten it.
 

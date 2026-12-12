@@ -2823,18 +2823,20 @@ MODEL_HEAD_COM_Z_MM = 8.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
-MODEL_TRAVEL_WALK_GROUND_FRAC = 0.73
+MODEL_TRAVEL_WALK_GROUND_FRAC = 0.76
 MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
-MODEL_TRAVEL_STEER_TURN_FRAC = 0.13
+MODEL_TRAVEL_WALK_STEER_FRAC = 0.2
+MODEL_TRAVEL_TROT_STEER_FRAC = 0.1
+MODEL_TRAVEL_CRAWL_STEER_FRAC = 0.2
 MODEL_TRAVEL_WALK_TURN_FRAC = 0.2
-MODEL_TRAVEL_TROT_TURN_FRAC = 0.145
+MODEL_TRAVEL_TROT_TURN_FRAC = 0.14
 MODEL_TRAVEL_CRAWL_TURN_FRAC = 0.2
-MODEL_TRAVEL_WALK_YAW_DPS = 3.3
-MODEL_TRAVEL_TROT_YAW_DPS = -1.6
-MODEL_TRAVEL_CRAWL_YAW_DPS = 0.0
-MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.2
-MODEL_TRAVEL_TROT_TURN_YAW_DPS = 7.9
+MODEL_TRAVEL_WALK_YAW_DPS = 4.3
+MODEL_TRAVEL_TROT_YAW_DPS = -0.3
+MODEL_TRAVEL_CRAWL_YAW_DPS = 1.7
+MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.0
+MODEL_TRAVEL_TROT_TURN_YAW_DPS = 5.3
 MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
 MODEL_TRAVEL_TROT_ROCK_EXTRA_MS = 86.0
 MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
@@ -2911,18 +2913,20 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),
-    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on two walks of boot 20 (0.78 and 0.69)'),
-    'travel.trot_ground_frac': ('the trot: the same', '', 'assumed, not measured (kilo log wall)'),
-    'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed, not measured (kilo log wall)'),
-    'travel.steer_turn_frac': ('a steer turns him this share of what it would turn two wheels his feet apart', '', "the walk's steering on boots 16 and 18"),
-    'travel.walk_turn_frac': ('the walk turning in place: he turns this share of what two wheels his feet apart turn (the mean of left and right)', '', 'boots 21 and 24: four turns at 58 mm/s (0.205, 0.198)'),
-    'travel.trot_turn_frac': ('the trot: the same', '', 'boots 20 to 22: one left turn and three right at 144 mm/s'),
+    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06): mind/tests/fixtures/walks.json'),
+    'travel.trot_ground_frac': ('the trot: the same', '', "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"),
+    'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed: one short crawl toward a wall went 1.06 over 120 mm'),
+    'travel.walk_steer_frac': ('the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart', '', "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"),
+    'travel.trot_steer_frac': ('the trot: the same', '', 'fitted to 22 straight stretches in 8 boots: 0.102 +- 0.012 (kilo.logs.walks)'),
+    'travel.crawl_steer_frac': ('the crawl: the same', '', "not measured: the walk's (the same legs' order)"),
+    'travel.walk_turn_frac': ('the walk turning in place: he turns this share of what two wheels his feet apart turn', '', 'fitted to five turns at 58 mm/s in three boots: 0.196 +- 0.003 (kilo.logs.walks)'),
+    'travel.trot_turn_frac': ('the trot: the same', '', 'fitted to nine turns at 144 mm/s in five boots: 0.140 +- 0.006 (kilo.logs.walks)'),
     'travel.crawl_turn_frac': ('the crawl: the same', '', "not measured: the walk's (the same legs' order)"),
-    'travel.walk_yaw_dps': ("the walk's own turn walking straight (+ left): what the heading hold steers off", 'deg/s', "the hold's learned steer on three walks of boots 20 and 21 at 23.2, 58 and 72.5 mm/s (+3.4, +3.0, +3.4)"),
-    'travel.trot_yaw_dps': ('the trot: the same', 'deg/s', "the hold's learned steer on four straight trots at 201.6 mm/s, boots 20, 21, 23"),
-    'travel.crawl_yaw_dps': ('the crawl: the same', 'deg/s', '0 until two walks agree (one: +1.3, boot 20)'),
-    'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left): half its left turn less its right", 'deg/s', 'boots 21 and 24 (+3.3, +3.0)'),
-    'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"),
+    'travel.walk_yaw_dps': ("the walk's own turn walking straight (+ left): what the heading hold steers off", 'deg/s', '18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)'),
+    'travel.trot_yaw_dps': ('the trot: the same', 'deg/s', '22 stretches in eight boots: sd 1.1 by boot (kilo.logs.walks)'),
+    'travel.crawl_yaw_dps': ('the crawl: the same', 'deg/s', 'two boots: +1.9 and +1.4 (kilo.logs.walks)'),
+    'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left)", 'deg/s', 'five turns in three boots: +2.6 to +3.9 by boot (kilo.logs.walks)'),
+    'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', 'nine turns in five boots: +1.0 to +9.2 by boot, sd 3.7 (kilo.logs.walks)'),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
     'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"),
 }

@@ -1,8 +1,8 @@
 """The heading hold (kernel/mind/engine/heading.h) in a closed loop:
 the kernel's own engine (engine-judge --hold) walks the virtual body (the judge's RockingPhysics, its
 legs giving as the model says, the body's balance loop on), and the body turns: one side's feet push
-less than the other's (``grip``), and a stride difference turns him the model's steer_turn_frac of
-what it would turn wheels (turning in place, the model's walk_turn_frac). The gyro's yaw rate goes
+less than the other's (``grip``), and a stride difference turns him the model's steer fraction of
+what it would turn wheels (turning in place, the model's turn fraction). The gyro's yaw rate goes
 back to the hold tick by tick, three ticks behind the plan as on Kilo.
 
 What it shows (simulation only; the virtual body's turn is kinematic, not the floor's tip onto the
@@ -43,10 +43,10 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
     """One walk of ``ticks`` on the turning virtual body: per tick the yaw rate, attitude, the plan's
     margin, the hold's trim and own turn learned (deg/s), the turn the plan asks. ``hold`` False: the
     readings never reach the hold (its trim from ``learned`` only). ``bias``: the gyro's offset left in
-    the readings. ``turn_frac`` None: the model's (steer_turn_frac walking straight, the gait's turn_frac
+    the readings. ``turn_frac`` None: the model's (the gait's steer_frac walking straight, its turn_frac
     turning in place)."""
     turning = direction in ("left", "right")
-    tf = (dict(M.turn_frac)[gait] if turning else M.steer_turn_frac) if turn_frac is None else turn_frac
+    tf = dict(M.turn_frac if turning else M.steer_frac)[gait] if turn_frac is None else turn_frac
     judge = Judge()
     old = PosePlayer.PHYSICS
     PosePlayer.PHYSICS = lambda m, **a: judge.make(m, turn_frac=tf, grip=grip, **a)

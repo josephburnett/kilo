@@ -205,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=("init", "show"))
     s.add_argument("--name", default=None, help="init: the key's name in the public line (default user@hostname)")
 
-    s = sub.add_parser("log", help="log tools: summary|replay|plot|walk|trick|run|wall|battery|learn FILE ... (kilo.logs); "
+    s = sub.add_parser("log", help="log tools: summary|replay|plot|walk|trick|run|wall|battery|learn|walks FILE ... (kilo.logs); "
                                    "with --host: the mind's log", add_help=False)
     s.add_argument("log_argv", nargs=argparse.REMAINDER, metavar="summary|replay|plot FILE ...")
     __import__("kilo.cli_find").cli_find.add_parser(sub)  # kilo find (cli_find.py)
