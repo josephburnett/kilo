@@ -11,8 +11,9 @@
 // 2. Clears the latched SET_POSTURE goal (a refresh would end the stream),
 //    then sends the keys (KeySeq: per frame its move's end, a step's jump,
 //    its hold's end) as POSE with every leg as joint angles, the head joints
-//    the trick sets (the others left to the body's posture), the frame's
-//    BALANCE flag with the trick's expected attitude as the reference, EASE
+//    the trick sets (the others left to the body's posture), the attitude
+//    the model predicts as the balance's reference and the feet and tail it
+//    has on the floor as the support the body balances through, EASE
 //    for a cosine frame, FALL_OK for a get-up. The trick starts on the body's
 //    next tick: frame 0's move from wherever the joints are, its key at
 //    start + its dur (never closer than KILO_POSE_LOOKAHEAD_TICKS: a key

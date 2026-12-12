@@ -48,7 +48,6 @@ class Board:
         self.core = CoreBody()
         self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []
-        self.balance = kp is not None
         self.log: list[dict] = []  # per tick: the core's dump (corr, active, support, on the tripod, fall state)
         self.epoch = self.core.dump()["epoch"]
         if czp is not None:
