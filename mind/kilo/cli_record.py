@@ -13,7 +13,8 @@
     kilo bench sd --host IP [--count N]             the SD card's write times (Kilo limp; takes control)
     kilo metrics --host IP                          the session's counters since boot
 
-Downloads go to ~/kilo-logs unless --out says otherwise.
+Downloads go to the recordings folder, the repository's data/ (data/README.md), unless --out says otherwise;
+each fetch refreshes its index.json (kilo.logs.index).
 """
 
 from __future__ import annotations
@@ -69,7 +70,8 @@ def add_parsers(sub: Any) -> None:
                     "kilo-card-bN.log and a run-bN-<s>s-<kind>-<id>.krec (+ .kilolog for a walk) per run: the same "
                     "files, byte for byte, as the card route's for the same boot (kilo.recordings). A boot is "
                     "kept only whole: if the link drops, fetch again and it goes on from that boot. It says which "
-                    "boots are no longer on the card and which runs the mind lists that the recording lacks.")
+                    "boots are no longer on the card and which runs the mind lists that the recording lacks. Then the "
+                    "card's body-result.txt and body.json (card-bN-...) and the folder's index.json.")
     s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"the recordings folder (default {DEFAULT_OUT})")
 
     s = sub.add_parser("record", help="the flight recorder over --host: status, fetch a time range, the card "
@@ -135,6 +137,14 @@ def parse_run_id(text: str) -> int:
         b, n = text.split(":", 1)
         return (int(b.lstrip("b")) << EARLIER_SHIFT) | int(n)
     return int(text)
+
+
+def _index(out: Path, fetched: dict[int, str] | None = None) -> None:
+    """The folder's index.json brought up to date with what was just written (kilo.logs.index)."""
+    from kilo.logs import index
+
+    if out.is_dir():
+        print(f"index: {index.refresh(out, fetched)}", flush=True)
 
 
 def _rec_status(hl: HostLink) -> Any | None:
@@ -280,6 +290,7 @@ def cmd_runs(args: argparse.Namespace, hl: HostLink) -> int:
             continue
         if fetch_one(hl, w, st, rs, now, out, quiet=args.quiet) is None:
             status = EXIT_ERR
+    _index(out)
     return status
 
 
@@ -390,7 +401,7 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         b = boot_of(w) or rs.boot
         listed.setdefault(b, {})[local_id(w)] = w.start_ms
     folder = R.folder_runs(out)
-    have, gone, clash, failed = [], [], [], []
+    have, gone, clash, failed, wrote = [], [], [], [], []
     status = EXIT_OK
     print(f"boot {rs.boot} now; the card holds {rs.card_boots} earlier boots ({rs.card_bytes / 1048576:.1f} MB), "
           f"saving {'on' if rs.save_on else 'OFF'}; into {out}", flush=True)
@@ -427,6 +438,7 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
                 gone.append(b)
             continue
         w = R.write_boot(out, b, data, log, live=live)
+        wrote.append(b)
         took = time.monotonic() - t
         for line in w.lines:
             print(line, flush=True)
@@ -450,6 +462,10 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         status = EXIT_ERR
         print(f"kilo fetch: stopped at boot {failed[0]}: nothing of it was kept; fetch again to go on from there",
               file=sys.stderr)
+    elif not clash:  # a card numbered afresh: its boot numbers are not the folder's
+        for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
+            print(line, flush=True)
+    _index(out, {b: "network" for b in wrote})
     return status
 
 
@@ -603,6 +619,7 @@ def _record_fetch(args: argparse.Namespace, hl: HostLink, rs: Any) -> int:
     s = flight.parse_blocks(data, meta)
     s.meta["path"] = str(path)
     print(decode.summary(s))
+    _index(out)
     return EXIT_OK
 
 

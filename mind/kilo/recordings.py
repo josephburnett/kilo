@@ -1,4 +1,4 @@
-"""The recordings folder (~/kilo-logs unless --out says otherwise): what each
+"""The recordings folder (the repository's data/ unless --out says otherwise): what each
 boot's files are called and what is in them. One function writes them,
 whichever way the boot came: ``kilo card PATH --fetch`` (the SD card in a
 reader) or ``kilo fetch --host`` (over the network). So every analysis reads
@@ -14,6 +14,12 @@ For boot N (its number on the card, in every block's header):
                                     (kilo.logs.flight.span_of); <s> its start on
                                     the mind's clock in whole seconds
     run-bN-<s>s-walk-<id>.kilolog   a walk's frames (kilo.logs.walkrec.to_kilolog)
+    card-bN-body-result.txt         the card's body-result.txt (what the last boot flash check did) and
+    card-bN-body.json               body.json (the body image it keeps the body on), as they were at the
+                                    fetch; N the newest boot: the one the card's kilorec/ ends with, or
+                                    over the network the boot Kilo is in
+
+index.json (kilo.logs.index) is refreshed at the end of every fetch: which build each boot is from.
 
 The meta in each file holds only what the data says (the boot, the format,
 for a run its kind and id): no fetch time, address or card path, so the bytes
@@ -54,6 +60,27 @@ def boot_file(out: Path, boot: int) -> Path:
 
 def log_file(out: Path, boot: int) -> Path:
     return out / f"kilo-card-b{boot}.log"
+
+
+# The card's own files both routes keep as they are: the name on the card, and the REC_FETCH that reads it
+CARD_FILES = {"body-result.txt": P.RecFetchWhat.RESULT, "body.json": P.RecFetchWhat.MANIFEST}
+
+
+def card_file(out: Path, boot: int, name: str) -> Path:
+    return out / f"card-b{boot}-{name}"
+
+
+def write_card_files(out: Path, boot: int, got: dict[str, bytes | None]) -> list[str]:
+    """The card's own files (CARD_FILES; None: not on the card) as they were at the fetch during or after boot:
+    what was done, one line each."""
+    out.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for name, data in got.items():
+        if data is None:
+            continue
+        p = _replace(card_file(out, boot, name), lambda q: q.write_bytes(data))
+        lines.append(f"the card's {name} -> {p}")
+    return lines
 
 
 def boot_meta(boot: int, live: bool = False) -> dict:

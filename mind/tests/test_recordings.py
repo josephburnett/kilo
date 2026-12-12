@@ -2,10 +2,12 @@
 PATH --fetch) and over the network (kilo fetch --host, against a fake mind that serves the same card) gives
 the same files byte for byte; a second fetch leaves them; a dropped link keeps nothing of the boot under way
 and the next fetch goes on from it; a card whose boot numbers started again is refused; kilo status --host
-reads the card's body.json and body-result.txt."""
+reads the card's body.json and body-result.txt, and both fetches keep them; each fetch refreshes the folder's
+index.json."""
 
 from __future__ import annotations
 
+import json
 import socket
 import struct
 from pathlib import Path
@@ -145,8 +147,14 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "not on the card (" in out and "boots 1-3" in out  # asked for, nothing there
     a, b = files(by_card), files(by_net)
+    ia, ib = json.loads(a.pop("index.json")), json.loads(b.pop("index.json"))
     earlier = {n: v for n, v in b.items() if "-b6" not in n}
     assert a == earlier  # every name and every byte
+    # each folder's index lists its boots, with the route that brought them; the live boot as live
+    assert [(e["boot"], e["fetched_by"], e["live"]) for e in ia["boots"]] == [(4, "card", False), (5, "card", False)]
+    assert [(e["boot"], e["fetched_by"], e["live"]) for e in ib["boots"]] == [
+        (4, "network", False), (5, "network", False), (6, "network", True)]
+    assert ia["boots"][0]["files"] == {n: len(v) for n, v in a.items() if "-b4" in n}
     assert set(a) >= {"rec-card-b4.krec", "kilo-card-b4.log", "rec-card-b5.krec", "kilo-card-b5.log"}
     assert sum(n.endswith(".kilolog") for n in a) == 2 and sum(n.startswith("run-b4-") for n in a) == 3
     meta, data = flight.read_file(by_net / "rec-card-b4.krec")
@@ -158,6 +166,25 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     run = sorted(by_net.glob("run-b4-*-trick-1.krec"))[0]
     assert cli.main(["log", "trick", str(run)]) == 0
     assert "trick run 1: rear_up_2" in capsys.readouterr().out
+
+
+def test_both_routes_keep_the_card_s_body_files(setup, tmp_path, capsys):
+    """body-result.txt and body.json as they are on the card, named for the newest boot (the card's last
+    boot, or the one Kilo is in): the same bytes either way."""
+    card, mind, _ = setup
+    data = bytes(range(200)) * 10
+    m = BI.make_manifest(data, 0x3D441EC0)
+    BI.write_image(card, data, m)
+    result = f"kilo-body-result 1\noutcome: same\nimage: build {m.build:08x}\n".encode()
+    (card / "body-result.txt").write_bytes(result)
+    by_card, by_net = tmp_path / "by-card", tmp_path / "by-net"
+    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(by_card)]) == 0
+    assert cli.main(["fetch", "--host", mind.addr, "--out", str(by_net)]) == 0
+    assert (by_card / "card-b5-body-result.txt").read_bytes() == result == (by_net / "card-b6-body-result.txt").read_bytes()
+    assert (by_card / "card-b5-body.json").read_bytes() == (card / "body.json").read_bytes() \
+        == (by_net / "card-b6-body.json").read_bytes()
+    ix = json.loads((by_net / "index.json").read_text())
+    assert "card-b6-body.json" in ix["boots"][-1]["files"]
 
 
 def test_a_second_fetch_leaves_whole_boots(setup, tmp_path, capsys):

@@ -9,6 +9,7 @@ kernel/host/tests/test_flash.cpp; both together in kernel/host/test.sh."""
 
 from __future__ import annotations
 
+import json
 import random
 import subprocess
 from pathlib import Path
@@ -280,7 +281,8 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
     before = {p.name: p.read_bytes() for p in out_dir.iterdir()}
     assert kcard(str(card), "--force-dir", "--fetch", "--out", str(out_dir)) == 0
     assert "left as they are: boot 4" in capsys.readouterr().out
-    assert {p.name: p.read_bytes() for p in out_dir.iterdir()} == before and len(before) == 3
+    assert {p.name: p.read_bytes() for p in out_dir.iterdir()} == before and len(before) == 4  # and index.json
+    assert json.loads(before["index.json"])["boots"][0]["fetched_by"] == "card"
 
 
 def test_fetch_and_status_refuse_a_foreign_folder(tmp_path, capsys):

@@ -1,0 +1,4 @@
+# Recordings are kept byte for byte: no line-end conversion on any machine.
+* -text
+*.krec binary
+*.kwalk binary

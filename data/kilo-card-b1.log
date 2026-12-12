@@ -1,0 +1,190 @@
+0 I Kilo mind, build fdc41a79 (rear-up key B2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+4 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+6 I balance on by default (Kp 253/256)
+6 I IR remote on
+7 I link connected
+7 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+7 I timer: SpeedFactor is 1.51
+22 I event LINK_RESTORED arg=0 epoch=222
+44 I body alive
+1008 W PL011 line errors: break 1 overrun 0 framing 0 parity 0; baud switches with bytes still queued 0
+2764 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+2778 I sdhost: emmc1: sdhost-bcm2835 loaded
+2778 I emmc: Found a valid version 4.xx SD card
+2779 I event WATCHDOG arg=0 epoch=223
+2780 I card: kilorec/ has 0 files (0 KB) of earlier boots; this is boot 1; saving off (kilo record save on)
+2783 I event LINK_RESTORED arg=0 epoch=223
+3008 W boot flash check: no HELLO 3000 ms after the link came up (no firmware, a broken one, or the body is off)
+3015 I SD: no body.json: nothing to flash at boot
+3015 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+4668 I USB scan for Ethernet: done, 1650 ms (the main loop waited)
+4668 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+4670 I event WATCHDOG arg=0 epoch=224
+4670 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+4670 I usbdev0-1: Interface int9-0-1 found
+4670 W usbdev0-1: Function is not supported
+4670 I usbdev0-1: Interface int9-0-2 found
+4670 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+4677 I usbdev0-1: Using device/interface int9-0-2
+4677 I usbdev0-1: Device ven424-ec00 found (HS)
+4677 I usbdev0-1: Using device/interface ven424-ec00
+4683 I event LINK_RESTORED arg=0 epoch=224
+6671 I Ethernet link up, 6663 ms after the net task started
+9672 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+9677 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+10431 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 169.254.75.73: kilo find, kilo status --host kilo.local
+10930 W dhcp: No response from server. Retrying.
+10945 I dhcp: IP address is 192.168.88.28
+10945 I DHCP lease arrived after the link-local fallback
+10945 I listening on 192.168.88.28:5300 (DHCP lease): kilo status --host 192.168.88.28
+10946 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build fdc41a79) at 192.168.88.28: kilo find, kilo status --host kilo.local
+11426 I host: connection from 192.168.88.10:38954 (slot 0)
+11427 I host: client 0 connected (1 open)
+11562 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.0 ms, slowest step 2627 us
+11562 I host: client 0 is a client (1 of 4)
+11572 I host: client 0 closed
+14196 I planner bench trot: start 9 us; next() x1451 mean 19.72 us max 43 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+15815 I planner bench walk: start 3 us; next() x1436 mean 19.91 us max 24 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+17436 I planner bench crawl: start 232 us; next() x1437 mean 30.94 us max 87 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+17485 I noise bench: X25519 keygen 2359 us, ee 2486 us, se 2614 us (the mind's handshake, a pass each); the laptop's side 2397 + 5080 us; a 1024-byte record: seal mean
+22845 I mDNS: first query answered, from 192.168.88.10 port 59784 (unicast reply)
+23155 I host: connection from 192.168.88.10:50396 (slot 0)
+23156 I host: client 0 connected (1 open)
+23190 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2615 us
+23190 I host: client 0 is a client (1 of 4)
+23275 I host: client 0 closed
+30878 I host: connection from 192.168.88.10:50068 (slot 0)
+30879 I host: client 0 connected (1 open)
+30919 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2613 us
+30919 I host: client 0 is a client (1 of 4)
+30928 I host: client 0 closed
+31281 I host: connection from 192.168.88.10:50082 (slot 0)
+31282 I host: client 0 connected (1 open)
+31315 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2612 us
+31315 I host: client 0 is a client (1 of 4)
+31321 I host: client 0 has control (keepalive)
+31333 I host: client 0: SD card bench, 32 writes a size
+31406 I card bench: 32 writes of 512 B: min 773 mean 946 max 2106 us, sync 6538 us
+31699 I card bench: 32 writes of 4096 B: min 7121 mean 7896 max 14504 us, sync 3986 us
+32785 I card bench: 32 writes of 16384 B: min 29314 mean 32624 max 52119 us, sync 4013 us
+32812 I card bench: close 2 us, delete 24839 us
+32841 I host: client 0 gave up control (released): REST latched
+32847 I host: client 0 closed
+33141 I host: connection from 192.168.88.10:50090 (slot 0)
+33142 I host: client 0 connected (1 open)
+33172 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2613 us
+33172 I host: client 0 is a client (1 of 4)
+33239 I host: client 0 closed
+46245 I host: connection from 192.168.88.10:57380 (slot 0)
+46246 I host: client 0 connected (1 open)
+46282 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2614 us
+46282 I host: client 0 is a client (1 of 4)
+46283 I host: client 0 has control
+46290 I host: client 0: saving on
+46296 I host: client 0 gave up control (released): REST latched
+46301 I host: client 0 closed
+66622 I host: connection from 192.168.88.10:37254 (slot 0)
+66623 I host: client 0 connected (1 open)
+66653 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2614 us
+66653 I host: client 0 is a client (1 of 4)
+66665 I host: client 0 closed
+66929 I host: connection from 192.168.88.10:37266 (slot 0)
+66930 I host: client 0 connected (1 open)
+66959 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2613 us
+66959 I host: client 0 is a client (1 of 4)
+67647 I host: client 0 closed
+67953 I host: connection from 192.168.88.10:37276 (slot 0)
+67954 I host: client 0 connected (1 open)
+67987 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2613 us
+67987 I host: client 0 is a client (1 of 4)
+73688 I host: client 0 closed
+78105 M session: uptime_s=77 mind_build=fdc41a79 boot=1
+78105 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+78105 M walks: started=0 ok=0 holds=0 catches=0
+78105 M tricks: started=0 |
+78105 M refusals: total=0
+78105 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=7878 battery_min_mv=7850
+78105 M link: rx=1936 tx=966 heartbeats=369 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+78105 M record: ram_used=131545 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=2938 heartbeats=369 runs=0 loop_max_us=1551023 period_max_us=1652018
+78105 M card: state=saving save_on=1 boot=1 saved_seq=8 unsaved=473 bytes=130673 files=1 writes=133 write_max_us=52119 slow=0 errors=0
+79831 I host: connection from 192.168.88.10:57806 (slot 0)
+79832 I host: client 0 connected (1 open)
+79876 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2612 us
+79876 I host: client 0 is a client (1 of 4)
+79886 I host: client 0 closed
+80241 I host: connection from 192.168.88.10:57820 (slot 0)
+80242 I host: client 0 connected (1 open)
+80281 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2611 us
+80281 I host: client 0 is a client (1 of 4)
+80856 I host: client 0 closed
+81162 I host: connection from 192.168.88.10:57836 (slot 0)
+81163 I host: client 0 connected (1 open)
+81203 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2754 us
+81203 I host: client 0 is a client (1 of 4)
+81294 I host: client 0 closed
+106968 I host: connection from 192.168.88.10:34964 (slot 0)
+106969 I host: client 0 connected (1 open)
+107008 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2613 us
+107008 I host: client 0 is a client (1 of 4)
+107086 I host: client 0 closed
+107479 I host: connection from 192.168.88.10:34972 (slot 0)
+107480 I host: client 0 connected (1 open)
+107522 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 9.9 ms, slowest step 2612 us
+107522 I host: client 0 is a client (1 of 4)
+107541 I host: client 0 closed
+156889 M session: uptime_s=156 mind_build=fdc41a79 boot=1
+156889 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+156889 M walks: started=0 ok=0 holds=0 catches=0
+156889 M tricks: started=0 |
+156889 M refusals: total=0
+156889 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=7816 battery_min_mv=7800
+156889 M link: rx=3905 tx=2146 heartbeats=763 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+156889 M record: ram_used=263004 ram_capacity=67108864 blocks=17 dropped_blocks=0 records=6034 heartbeats=763 runs=0 loop_max_us=1551023 period_max_us=1652018
+156889 M card: state=saving save_on=1 boot=1 saved_seq=16 unsaved=860 bytes=261531 files=2 writes=170 write_max_us=52119 slow=0 errors=0
+236102 M session: uptime_s=235 mind_build=fdc41a79 boot=1
+236102 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+236102 M walks: started=0 ok=0 holds=0 catches=0
+236102 M tricks: started=0 |
+236102 M refusals: total=0
+236102 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=7741 battery_min_mv=7728
+236102 M link: rx=5885 tx=3333 heartbeats=1158 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+236102 M record: ram_used=393646 ram_capacity=67108864 blocks=25 dropped_blocks=0 records=9122 heartbeats=1158 runs=0 loop_max_us=1551023 period_max_us=1652018
+236102 M card: state=saving save_on=1 boot=1 saved_seq=24 unsaved=430 bytes=392402 files=3 writes=207 write_max_us=52119 slow=0 errors=0
+315669 M session: uptime_s=314 mind_build=fdc41a79 boot=1
+315669 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+315669 M walks: started=0 ok=0 holds=0 catches=0
+315669 M tricks: started=0 |
+315669 M refusals: total=0
+315669 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=7633 battery_min_mv=7632
+315669 M link: rx=7874 tx=4525 heartbeats=1556 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+315669 M record: ram_used=524662 ram_capacity=67108864 blocks=33 dropped_blocks=0 records=12221 heartbeats=1556 runs=0 loop_max_us=1551023 period_max_us=1652018
+315669 M card: state=saving save_on=1 boot=1 saved_seq=32 unsaved=374 bytes=523285 files=4 writes=244 write_max_us=52119 slow=0 errors=0
+395096 M session: uptime_s=394 mind_build=fdc41a79 boot=1
+395096 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+395096 M walks: started=0 ok=0 holds=0 catches=0
+395096 M tricks: started=0 |
+395096 M refusals: total=0
+395096 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=7531 battery_min_mv=7531
+395096 M link: rx=9860 tx=5715 heartbeats=1952 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+395096 M record: ram_used=656069 ram_capacity=67108864 blocks=41 dropped_blocks=0 records=15321 heartbeats=1952 runs=0 loop_max_us=1551023 period_max_us=1652018
+395096 M card: state=saving save_on=1 boot=1 saved_seq=40 unsaved=709 bytes=654119 files=5 writes=281 write_max_us=52119 slow=0 errors=0
+474434 M session: uptime_s=473 mind_build=fdc41a79 boot=1
+474434 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+474434 M walks: started=0 ok=0 holds=0 catches=0
+474434 M tricks: started=0 |
+474434 M refusals: total=0
+474434 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=7382 battery_min_mv=7380
+474434 M link: rx=11843 tx=6903 heartbeats=2348 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+474434 M record: ram_used=786862 ram_capacity=67108864 blocks=49 dropped_blocks=0 records=18412 heartbeats=2348 runs=0 loop_max_us=1551023 period_max_us=1652018
+474434 M card: state=saving save_on=1 boot=1 saved_seq=48 unsaved=430 bytes=785020 files=6 writes=318 write_max_us=52119 slow=0 errors=0
+553916 M session: uptime_s=553 mind_build=fdc41a79 boot=1
+553916 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+553916 M walks: started=0 ok=0 holds=0 catches=0
+553916 M tricks: started=0 |
+553916 M refusals: total=0
+553916 M body: falls=0 recovered=0 watchdog=2 low_battery=0 events=5 reboots=0 battery_mv=6945 battery_min_mv=6945
+553916 M link: rx=13830 tx=8094 heartbeats=2745 decode_errors=3 crc=2 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+553916 M record: ram_used=918389 ram_capacity=67108864 blocks=57 dropped_blocks=0 records=21513 heartbeats=2745 runs=0 loop_max_us=1551023 period_max_us=1652018
+553916 M card: state=saving save_on=1 boot=1 saved_seq=56 unsaved=885 bytes=915806 files=7 writes=355 write_max_us=52119 slow=0 errors=0

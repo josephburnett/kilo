@@ -39,7 +39,7 @@ def add_parser(sub: Any) -> None:
     f.add_argument("--out", metavar="PATH", help="where the fitted numbers go (default FILE.fit.json)")
     f.add_argument("--json", action="store_true", help="print the numbers as JSON instead of the table")
     g = ms.add_parser("fetch", help="download the last self-measurement run over --host and fit it")
-    g.add_argument("--out", default=None, metavar="DIR", help="where it is written (default ~/kilo-logs)")
+    g.add_argument("--out", default=None, metavar="DIR", help="where it is written (default the repository's data/)")
     g.add_argument("--no-fit", action="store_true", help="only download")
     m = ms.add_parser("simulate", help="the identifiability check: the fit on runs made from perturbed parameters")
     m.add_argument("-n", "--trials", type=int, default=20)

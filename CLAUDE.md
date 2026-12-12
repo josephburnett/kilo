@@ -32,8 +32,9 @@ One clean system: one path for every request, one body model, nothing silent. Ki
 The owner runs sessions in two places. Find out which one you are before you touch anything: on the laptop `tools/card-via-windows.sh status` can reach a Windows drive; on the server it cannot.
 
 - **On the laptop** (Debian in WSL2), Kilo is updated through his SD card. The owner takes the card out of Kilo and puts it in the laptop's reader, where it is Windows drive `E:`. The card may be written without asking when it is in the reader and the merged work passes every suite. Fetch recordings first, write, then report the build. Use `tools/card-via-windows.sh fetch` and `tools/card-via-windows.sh write KILO_REAR_UP=1`. The laptop session does not reach Kilo over the network.
-- **On the server**, Kilo is reached over the network (`--host IP`, or `kilo.local` found by name). Ask the owner before each update, reboot or other action on Kilo; a yes covers that one occasion. Fetch first: `kilo fetch --host IP` brings every boot `~/kilo-logs` lacks, the same files the card gives, and `kilo status --host IP` shows both builds, the card's last flash result and the saved boots. Update with `kilo update --host IP KILO_REAR_UP=1`: it builds both, flashes the board, installs the kernel and checks both builds when he is back. Then report the build. Kilo keeps no fallback kernel: if he does not come back, the owner puts the card in a reader and `kilo card` writes it.
-- Both sessions share `main` on GitHub. Pull before starting work and push after every merge, so the other place never works on stale code. Paths in this file (`/home/joe/kilo`, `~/kilo-logs`) are the laptop's; check them on the server.
+- **On the server**, Kilo is reached over the network (`--host IP`, or `kilo.local` found by name). Ask the owner before each update, reboot or other action on Kilo; a yes covers that one occasion. Fetch first: `kilo fetch --host IP` brings every boot `data/` lacks, the same files the card gives, and `kilo status --host IP` shows both builds, the card's last flash result and the saved boots. Update with `kilo update --host IP KILO_REAR_UP=1`: it builds both, flashes the board, installs the kernel and checks both builds when he is back. Then report the build. Kilo keeps no fallback kernel: if he does not come back, the owner puts the card in a reader and `kilo card` writes it.
+- Both sessions share `main` on GitHub. Pull before starting work and push after every merge, so the other place never works on stale code. Paths in this file (`/home/joe/kilo`) are the laptop's; check them on the server.
+- Kilo's data lives in the repository, in `data/` (`data/README.md` says what goes there). On both machines: pull, fetch (card or network), check `data/index.json` (every fetch refreshes it; `python -m kilo.logs index` rebuilds it), commit the new data, push. Keep everything Kilo records, whether or not anything learns from it yet. Never edit a recording. What the owner saw, and anything taken from a photo or video, goes into `data/observations/` as text; photos and videos never go into the repository.
 - Ask before touching any other machine.
 - Nothing counts as working until it has run on Kilo. Say so in every report.
 
@@ -57,5 +58,5 @@ Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/mind`. In a fr
 | Python tests | `cd mind && python -m pytest -q` | 20 min; once, at the end |
 | Pi kernel, clean | `rm -rf kernel/build && make -C kernel KILO_REAR_UP=1` | minutes |
 
-Recordings from the card or the network land in `~/kilo-logs` and stay out of git. To check a whole run against the model:
-`python -m kilo.logs boot ~/kilo-logs/rec-card-bNN.krec --card-log ~/kilo-logs/kilo-card-bNN.log`
+Recordings from the card or the network land in `data/` and are committed. To check a whole run against the model:
+`python -m kilo.logs boot data/rec-card-bNN.krec --card-log data/kilo-card-bNN.log`

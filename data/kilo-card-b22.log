@@ -1,0 +1,451 @@
+0 I Kilo mind, build d893a7e7 (rear-up key A1 on: one continuous rear-up) (intents on: stand, sit and rest are moves from the model) (KILO-MIND-KERNEL-1)
+3 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 19 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+8 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+9 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+10 I balance on by default (Kp 253/256)
+11 I IR remote on
+11 I state estimate on; intents ON: stand, sit and rest are moves planned from the model (B6, A7, the behaviour, the guard) (docs/intent.md)
+13 I righting experiment ON: B1 rights him from a side or his back (docs/righting.md)
+15 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80; docs/distance-guard.md)
+17 I sound: 7 sounds (11.2 s) in the image, on, volume 70; docs/sound.md
+18 I link connected
+22 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+22 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+22 I timer: SpeedFactor is 1.51
+23 I HELLO proto 3.0 build c2b90661 reset COLD config OK caps 0x1f epoch 6
+23 I first HELLO 0.784 s after the kernel started (answering HELLO_REQ)
+27 I body alive
+29 I guard decides: zone=green mm=none raw=1426 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1569 I SD: FAT partition mounted in 1540 ms (card 1539 ms; the main loop waited)
+1598 I boot flash check: the body runs build c2b90661, the card has build d893a7e7 (27562 bytes), battery 7474 mV: flashing
+1598 I signal flashing why=card flash
+1598 I sdhost: emmc1: sdhost-bcm2835 loaded
+1598 I emmc: Found a valid version 4.xx SD card
+1599 I state: UNKNOWN -> MOVING (pitch +26.4 roll +53.8, asked none, confidence 0)
+1600 I event WATCHDOG arg=0 epoch=7
+1602 I guard decides: zone=green mm=none raw=720 seen=floor blue=120 floor_from=279 action=watch state=moving: nothing seen (the beam on the floor)
+1602 W PL011 line errors: break 1 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+1607 I event LINK_RESTORED arg=0 epoch=7
+1629 I guard decides: zone=green mm=none raw=720 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1749 I flash: build d893a7e7, 27562 bytes, 216 pages; the body ran c2b90661
+1750 D flash: resetting (attempt 1)
+1950 D flash: syncing (attempt 1)
+2019 W PL011 line errors: break 2 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+2315 I flash: optiboot in sync 465 ms after release (attempt 1)
+2319 D flash: programming (attempt 1)
+6665 I flash: programmed 216 pages in 4349 ms
+6665 D flash: verifying (attempt 1)
+9922 I flash: verified 216 pages, 7606 ms in all
+9974 I link disconnected
+9974 I link connected
+9974 D flash: booting (attempt 1)
+9974 I body lost (no telemetry for 300 ms)
+10022 W PL011 line errors: break 3 overrun 0 (FIFO 0, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1611 of 2047
+10026 D STATS_REQ seq=45: no answer, retry 1
+10077 D STATS_REQ seq=46: no answer, retry 2
+10129 D STATS_REQ seq=47: no answer, retry 3
+10181 W STATS_REQ: no answer after 4 tries
+10502 W body rebooted: new HELLO (reset cause FLASHED)
+10502 I HELLO proto 3.1 build d893a7e7 reset FLASHED config OK caps 0x1f epoch 6
+10506 I flash: done in 8757 ms: HELLO build d893a7e7 reset FLASHED
+10506 I HELLO proto 3.1 build d893a7e7 reset FLASHED config OK caps 0x1f epoch 6
+10509 I body flashed from the SD card (boot): build d893a7e7, HELLO build d893a7e7 reset FLASHED
+10578 I boot flash check: wrote body-result.txt (outcome flashed, 2858 bytes)
+12209 I USB scan for Ethernet: done, 1624 ms (the main loop waited)
+12209 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+12209 W no Ethernet link after 10 s: is the cable in?
+12210 I event BOOT arg=1 epoch=6
+12211 I event WATCHDOG arg=0 epoch=7
+12211 I body alive
+12214 I guard decides: zone=green mm=1431 raw=1431 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+12214 I signal ready why=ready
+12215 I sound play name=mew asked=mew why=ready volume=70 ms=950
+12215 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+12215 I usbdev0-1: Interface int9-0-1 found
+12215 W usbdev0-1: Function is not supported
+12215 I usbdev0-1: Interface int9-0-2 found
+12215 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1721 of 2047
+12218 I usbdev0-1: Using device/interface int9-0-2
+12218 I usbdev0-1: Device ven424-ec00 found (HS)
+12218 I usbdev0-1: Using device/interface ven424-ec00
+12226 I event LINK_RESTORED arg=0 epoch=7
+12229 I guard decides: zone=green mm=1431 raw=1431 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+12546 I state: MOVING -> STANDING (pitch +2.0 roll +6.9, asked none, confidence 37)
+13017 I card: kilorec/ has 104 files (13193 KB) of earlier boots; this is boot 22; saving on (SAVE_ON)
+13690 I card: 129 runs of earlier boots listed (kilo runs --host)
+14763 I event IR_KEY 0x0002 epoch=7
+14763 I intent: be STANDING (remote B6; he is STANDING)
+14763 I remote B6 (0x02, stand): posture stand
+14763 I intent: STANDING reached (0 steps, 0 ms)
+14786 I guard decides: zone=green mm=none raw=734 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+14805 W event JOINT_TRAVEL joint 12 asked 2.75 deg past the low end of its servo's travel epoch=7
+15226 I state: STANDING -> MOVING (pitch +2.8 roll +3.0, asked stand, confidence 0)
+16667 I state: MOVING -> STANDING (pitch +2.2 roll +0.1, asked stand, confidence 99)
+19665 I event IR_KEY 0x0068 epoch=7
+19665 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s
+19665 D SET_STREAM seq=204: no answer, retry 1
+19665 I guard decides: zone=green mm=none raw=3128 seen=too-far blue=120 floor_from=0 action=watch state=walk-forward: clear
+20268 I walk trot forward at 144.0 mm/s
+20607 I state: STANDING -> MOVING (pitch +2.7 roll +0.7, asked none, confidence 0)
+21366 I event IR_KEY 0x0062 epoch=7
+21366 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward)
+21686 I event IR_KEY 0x0062 epoch=7
+21686 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward)
+21926 I event IR_KEY 0x0062 epoch=7
+21926 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+22246 I event IR_KEY 0x0062 epoch=7
+22246 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+22506 I event IR_KEY 0x0062 epoch=7
+22506 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+22746 I event IR_KEY 0x0062 epoch=7
+22746 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+23046 I event IR_KEY 0x0062 epoch=7
+23046 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+23426 I event IR_KEY 0x0062 epoch=7
+23426 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+23726 I event IR_KEY 0x0062 epoch=7
+23726 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+24346 I event IR_KEY 0x0062 epoch=7
+24346 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+24546 I event IR_KEY 0x0062 epoch=7
+24546 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+24727 I event IR_KEY 0x0062 epoch=7
+24727 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+27147 I event IR_KEY 0x0002 epoch=7
+27147 I guard decides: zone=green mm=617 raw=601 seen=reading blue=215 floor_from=0 action=watch state=stopping: clear
+27667 I event STREAM_STOPPED arg=0 epoch=7
+27668 I walk ended: stopped (sent 372 skipped 0 underruns 0)
+27668 I walk trot forward 201.6 mm/s stride 50.4 mm period 480 ms stopping: max behind 3 holds 0 catches 0 waits 0 min margin - mm
+27668 I walk error: 200 samples offset pitch 1.65 roll 1.03 deg, lag -, spike 2.97 deg
+27668 I walk heading: trot turned -1.6 deg, held 7 s, then 0.59 deg/s; trim 0.08 learned 0.08 (model 0.04); gyro offset 3.23
+27668 I walk odometry: feet pushed 1195.062 mm in 7 s, x 1.00 (model) = went 1195.062 mm, 161.9 mm/s; at 1194.268 ahead -24.592 left
+27669 I intent: be STANDING (remote B6; he is MOVING)
+27669 I remote B6 (0x02, stand): posture stand
+27669 I guard decides: zone=green mm=856 raw=2097 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+28668 I state: MOVING -> STANDING (pitch +1.8 roll +0.0, asked none, confidence 40)
+28668 I intent: STANDING reached (0 steps, 999 ms)
+28668 I guard decides: zone=green mm=693 raw=697 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+29806 I event IR_KEY 0x00e0 epoch=7
+29806 I remote A5 (0xE0, behaviour): behaviour runner started (seed 915661016, personality kilo)
+29806 I intent: be SITTING (behaviour; he is STANDING)
+29806 I behaviour: posture sit
+29806 I behaviour: idle (free) energy 80% curiosity 20% sociability 30% arousal 0%
+29808 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+29808 I guard decides: zone=green mm=602 raw=602 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+29828 I trick be_sitting: playing (id 34, speed 64/64), from body tick 966
+30187 I state: STANDING -> MOVING (pitch -12.6 roll -1.1, asked none, confidence 0)
+30446 I event STREAM_STOPPED arg=0 epoch=7
+30468 I trick be_sitting: DONE after 599 ms (expected 30 ticks, 2 keys); off the model at most 2.0 deg at 0.39 s (roll -1.3/0.2, nose up 16.6/14.6)
+30468 I guard decides: zone=green mm=637 raw=635 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+31147 I state: MOVING -> SITTING (pitch -26.4 roll -1.1, asked sit, confidence 93)
+31268 I intent: SITTING reached (1 step, 1462 ms)
+31269 I alive: sitting
+32618 I trick alive_sit: playing (id 132, speed 64/64), from body tick 1105
+32947 I state: SITTING -> MOVING (pitch -26.6 roll -1.1, asked none, confidence 0)
+35647 I event STREAM_STOPPED arg=0 epoch=7
+35668 I trick alive_sit: DONE after 3010 ms (expected 151 ticks, 3 keys); off the model at most 1.3 deg at 3.01 s (roll -1.1/0.1, nose up 26.6/26.1)
+35988 I state: MOVING -> SITTING (pitch -26.6 roll -1.4, asked sit, confidence 92)
+37001 I trick alive_sit: playing (id 101, speed 64/64), from body tick 1324
+37347 I state: SITTING -> MOVING (pitch -21.3 roll -1.6, asked none, confidence 0)
+37606 W event JOINT_TRAVEL joint 14 asked 1.00 deg past the high end of its servo's travel epoch=7
+39687 I event STREAM_STOPPED arg=0 epoch=7
+39708 I trick alive_sit: DONE after 2668 ms (expected 134 ticks, 3 keys); off the model at most 3.8 deg at 0.54 s (roll -3.4/0.3, nose up 21.3/21.3)
+40027 I state: MOVING -> SITTING (pitch -26.5 roll -1.8, asked sit, confidence 90)
+40406 I event IR_KEY 0x00e0 epoch=7
+40406 I remote A5 (0xE0, behaviour): random mode: stretch now
+40406 I guard decides: zone=green mm=2180 raw=2180 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+40482 I trick stretch_sit: playing (id 191, speed 64/64), from body tick 1498
+40828 I state: SITTING -> MOVING (pitch +1.5 roll -0.8, asked none, confidence 0)
+44247 W event JOINT_TRAVEL joint 14 asked 0.50 deg past the high end of its servo's travel epoch=7
+44407 I event STREAM_STOPPED arg=0 epoch=7
+44429 I trick stretch_sit: DONE after 3905 ms (expected 196 ticks, 11 keys); off the model at most 5.7 deg at 0.34 s (roll -0.8/-0.8, nose up -1.5/4.1)
+44429 I guard decides: zone=green mm=622 raw=566 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+44704 I trick alive_sit: playing (id 188, speed 64/64), from body tick 1709
+44726 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+46347 I event IR_KEY 0x00e0 epoch=7
+46347 I remote A5 (0xE0, behaviour): random mode: wave_head after the move playing
+46626 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+46647 I event STREAM_STOPPED arg=0 epoch=7
+46669 I trick alive_sit: DONE after 1926 ms (expected 97 ticks, 3 keys); off the model at most 3.5 deg at 0.72 s (roll -2.0/-5.5, nose up 27.0/23.9)
+46729 I guard decides: zone=green mm=623 raw=623 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+46761 I trick wave_head: playing (id 39, speed 64/64), from body tick 1812
+46788 I trick wave_head: 0.02 s in: nose up 26.6 (model 26.6), roll -2.0 (model 0.5)
+46988 I trick wave_head: 0.22 s in: nose up 18.9 (model 23.5), roll -1.0 (model 0.5)
+47188 I trick wave_head: 0.42 s in: nose up 0.6 (model 7.0), roll -1.0 (model 0.5)
+47207 I intent: be STANDING (behaviour; he is MOVING)
+47207 I behaviour: posture stand +balance
+47207 I behaviour: startle (switch) energy 75% curiosity 25% sociability 33% arousal 60%
+47227 I event STREAM_STOPPED arg=0 epoch=7
+47230 I trick wave_head: STOPPED after 446 ms (expected 97 ticks, 2 keys); off the model at most 7.5 deg at 0.34 s (roll -1.2/-1.0, nose up 6.6/14.1)
+47230 I guard decides: zone=green mm=546 raw=507 seen=floor blue=120 floor_from=0 action=watch state=sitting: nothing seen (the beam on the floor)
+47269 I guard decides: zone=green mm=546 raw=502 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+48748 I state: MOVING -> SITTING (pitch -26.7 roll -1.5, asked sit, confidence 92)
+48749 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+48749 I guard decides: zone=green mm=1334 raw=1334 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+48750 I trick be_standing: playing (id 215, speed 64/64), from body tick 1912
+49109 I state: SITTING -> MOVING (pitch -5.8 roll -1.3, asked none, confidence 0)
+49368 I event STREAM_STOPPED arg=0 epoch=7
+49389 I trick be_standing: DONE after 597 ms (expected 30 ticks, 2 keys); off the model at most 7.4 deg at 0.35 s (roll -1.3/-0.6, nose up 5.8/13.3)
+49389 I guard decides: zone=green mm=497 raw=495 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+49406 I intent: be SITTING (behaviour; he is MOVING)
+49406 I behaviour: posture sit
+49406 I behaviour: idle (free) energy 74% curiosity 26% sociability 34% arousal 41%
+49506 I intent: be STANDING (behaviour; he is MOVING)
+49506 I behaviour: posture stand +balance
+49506 I behaviour: startle (urgent) energy 74% curiosity 26% sociability 34% arousal 60%
+50028 I state: MOVING -> STANDING (pitch +2.0 roll -0.6, asked stand, confidence 96)
+50190 I intent: STANDING reached (1 step, 2982 ms)
+51706 I intent: be SITTING (behaviour; he is STANDING)
+51706 I behaviour: posture sit
+51706 I behaviour: idle (free) energy 73% curiosity 27% sociability 34% arousal 42%
+51708 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+51708 I guard decides: zone=green mm=500 raw=500 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+51728 I trick be_sitting: playing (id 34, speed 64/64), from body tick 2060
+52068 I state: STANDING -> MOVING (pitch -11.9 roll -1.3, asked none, confidence 0)
+52327 I event STREAM_STOPPED arg=0 epoch=7
+52349 I trick be_sitting: DONE after 581 ms (expected 30 ticks, 2 keys); off the model at most 3.0 deg at 0.42 s (roll -1.8/0.1, nose up 19.4/16.3)
+52349 I guard decides: zone=green mm=565 raw=564 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+53028 I state: MOVING -> SITTING (pitch -26.3 roll -1.6, asked sit, confidence 92)
+53150 I intent: SITTING reached (1 step, 1443 ms)
+53150 I alive: sitting
+53307 I event IR_KEY 0x00e0 epoch=7
+53307 I remote A5 (0xE0, behaviour): random mode: dig now
+53827 I guard decides: zone=green mm=1337 raw=1337 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+53887 I trick dig: playing (id 118, speed 64/64), from body tick 2168
+53908 I trick dig: 0.02 s in: nose up 26.4 (model 26.4), roll -1.6 (model 0.5)
+54108 I trick dig: 0.22 s in: nose up 19.5 (model 23.6), roll -1.1 (model 0.5)
+54228 I state: SITTING -> MOVING (pitch -6.9 roll -1.1, asked none, confidence 0)
+54308 I trick dig: 0.42 s in: nose up 0.8 (model 7.5), roll -1.0 (model 0.5)
+54508 I trick dig: 0.62 s in: nose up -2.0 (model -2.3), roll -0.5 (model 0.5)
+54707 W event JOINT_TRAVEL joint 8 asked 3.75 deg past the high end of its servo's travel epoch=7
+54708 I trick dig: 0.82 s r3: nose up -18.0 (model -19.7), roll -6.0 (model 0.7)
+54908 I trick dig: 1.02 s r11: nose up -18.5 (model -16.6), roll 0.1 (model -0.5)
+54927 W event JOINT_TRAVEL joint 8 asked 3.50 deg past the high end of its servo's travel epoch=7
+55108 I trick dig: 1.22 s r19: nose up -18.5 (model -16.6), roll -1.5 (model 0.8)
+55147 W event JOINT_TRAVEL joint 8 asked 3.50 deg past the high end of its servo's travel epoch=7
+55308 I trick dig: 1.42 s r27: nose up -13.7 (model -18.1), roll 1.3 (model 0.8)
+55508 I trick dig: 1.62 s back: nose up 2.1 (model -0.3), roll -1.1 (model 0.8)
+55709 I trick dig: 1.82 s back: nose up 16.3 (model 12.0), roll -2.0 (model 0.8)
+55827 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+55909 I trick dig: 2.02 s back: nose up 26.2 (model 25.1), roll -1.6 (model 0.8)
+55946 I event POSE_UNDERRUN arg=9 epoch=7
+55968 I event STREAM_STOPPED arg=0 epoch=7
+55990 I trick dig: DONE after 2061 ms (expected 103 ticks, 33 keys); off the model at most 12.3 deg at 1.14 s (roll 0.7/-11.6, nose up -17.3/-24.8)
+55990 I guard decides: zone=green mm=541 raw=537 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+56629 I state: MOVING -> SITTING (pitch -26.5 roll -1.6, asked sit, confidence 91)
+57607 I trick alive_sit: playing (id 39, speed 64/64), from body tick 2354
+57647 I event IR_KEY 0x00e0 epoch=7
+57647 I remote A5 (0xE0, behaviour): random mode: stretch after the move playing
+57948 I state: SITTING -> MOVING (pitch -25.1 roll -1.4, asked none, confidence 0)
+60088 I event STREAM_STOPPED arg=0 epoch=7
+60110 I trick alive_sit: DONE after 2461 ms (expected 124 ticks, 7 keys); off the model at most 2.5 deg at 0.42 s (roll -2.0/0.5, nose up 26.1/26.0)
+60110 I guard decides: zone=green mm=566 raw=566 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+60186 I trick stretch_sit: playing (id 191, speed 64/64), from body tick 2483
+61867 I event IR_KEY 0x00e0 epoch=7
+61867 I remote A5 (0xE0, behaviour): random mode: butt_up after the stretch_sit playing
+63947 W event JOINT_TRAVEL joint 14 asked 0.50 deg past the high end of its servo's travel epoch=7
+64107 I event POSE_UNDERRUN arg=11 epoch=7
+64129 I event STREAM_STOPPED arg=0 epoch=7
+64149 I trick stretch_sit: DONE after 3923 ms (expected 196 ticks, 11 keys); off the model at most 6.6 deg at 0.36 s (roll -0.8/-0.6, nose up -5.2/1.3)
+64149 I guard decides: zone=green mm=560 raw=560 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+64470 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+64788 I state: MOVING -> SITTING (pitch -26.0 roll -1.1, asked sit, confidence 93)
+65982 I guard decides: zone=green mm=566 raw=566 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+66000 I trick butt_up: playing (id 106, speed 64/64), from body tick 2774
+66030 I trick butt_up: 0.03 s in: nose up 26.2 (model 26.2), roll -1.3 (model 0.5)
+66230 I trick butt_up: 0.23 s in: nose up 18.3 (model 22.9), roll -1.0 (model 0.5)
+66349 I state: SITTING -> MOVING (pitch -6.3 roll -1.2, asked none, confidence 0)
+66429 I trick butt_up: 0.42 s in: nose up 0.6 (model 6.7), roll -1.1 (model 0.5)
+66487 I event IR_KEY 0x00c2 epoch=7
+66487 I remote C6 (0xC2, turn right): ignored (behaviour runner active)
+66629 I trick butt_up: 0.62 s in: nose up -1.9 (model -2.3), roll -0.7 (model 0.5)
+66829 I trick butt_up: 0.82 s in: nose up -4.3 (model -4.1), roll -0.8 (model -16.6)
+67029 I trick butt_up: 1.02 s in: nose up -15.6 (model -14.4), roll 0.4 (model -16.6)
+67208 W event JOINT_TRAVEL joint 8 asked 17.50 deg past the high end of its servo's travel epoch=7
+67208 W event JOINT_TRAVEL joint 12 asked 27.75 deg past the low end of its servo's travel epoch=7
+67229 I trick butt_up: 1.22 s in: nose up -25.3 (model -24.1), roll -17.0 (model -16.6)
+67430 I trick butt_up: 1.43 s in: nose up -24.8 (model -25.4), roll -17.3 (model -16.5)
+67629 I trick butt_up: 1.63 s in: nose up -20.6 (model -21.2), roll -17.0 (model -16.5)
+67829 I trick butt_up: 1.82 s r0: nose up -20.7 (model -21.2), roll -17.0 (model -16.5)
+68029 I trick butt_up: 2.02 s r0: nose up -20.7 (model -21.2), roll -17.0 (model -16.5)
+68229 I trick butt_up: 2.22 s r0: nose up -20.8 (model -21.2), roll -17.0 (model -16.5)
+68429 I trick butt_up: 2.42 s r0: nose up -20.8 (model -21.2), roll -16.9 (model -16.5)
+68629 I trick butt_up: 2.62 s r0: nose up -20.9 (model -21.2), roll -16.9 (model -16.5)
+68829 I trick butt_up: 2.82 s r0: nose up -20.9 (model -21.2), roll -16.9 (model -16.5)
+69029 I trick butt_up: 3.02 s r0: nose up -20.9 (model -21.2), roll -16.8 (model -16.5)
+69229 I trick butt_up: 3.22 s r0: nose up -21.0 (model -21.2), roll -16.8 (model -16.5)
+69429 I trick butt_up: 3.42 s r0: nose up -21.0 (model -21.2), roll -16.8 (model -16.5)
+69630 I trick butt_up: 3.63 s r0: nose up -21.0 (model -21.2), roll -16.8 (model -16.5)
+69829 I trick butt_up: 3.83 s back: nose up -23.2 (model -22.3), roll -16.8 (model -16.1)
+70029 I trick butt_up: 4.03 s back: nose up -25.8 (model -25.3), roll -16.8 (model -16.1)
+70229 I trick butt_up: 4.23 s back: nose up -22.8 (model -22.8), roll -10.8 (model 0.1)
+70430 I trick butt_up: 4.43 s back: nose up -10.3 (model -12.0), roll 0.8 (model 0.1)
+70629 I trick butt_up: 4.62 s back: nose up -2.9 (model -3.1), roll 0.0 (model 0.1)
+70830 I trick butt_up: 4.83 s back: nose up -1.5 (model -2.0), roll -0.1 (model 0.1)
+71029 I trick butt_up: 5.03 s back: nose up 11.6 (model 10.0), roll -1.0 (model 0.1)
+71229 I trick butt_up: 5.23 s back: nose up 25.4 (model 24.6), roll -1.4 (model 0.1)
+71288 I event STREAM_STOPPED arg=0 epoch=7
+71310 I trick butt_up: DONE after 5269 ms (expected 264 ticks, 14 keys); off the model at most 11.6 deg at 4.34 s (roll 1.5/-10.1, nose up -14.8/-16.8)
+71310 I guard decides: zone=green mm=566 raw=533 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+71687 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+71788 I event IR_KEY 0x00c2 epoch=7
+71788 I remote C6 (0xC2, turn right): ignored (behaviour runner active)
+71989 I state: MOVING -> SITTING (pitch -26.1 roll -1.5, asked sit, confidence 92)
+72509 I trick alive_sit: playing (id 113, speed 64/64), from body tick 3100
+72869 I state: SITTING -> MOVING (pitch -23.6 roll -1.2, asked none, confidence 0)
+73127 I event IR_KEY 0x0002 epoch=7
+73149 I event STREAM_STOPPED arg=0 epoch=7
+73150 I trick alive_sit: STOPPED after 617 ms (expected 114 ticks, 2 keys); off the model at most 3.1 deg at 0.35 s (roll -1.2/-0.9, nose up 23.6/26.7)
+73150 I intent: be STANDING (remote B6; he is MOVING)
+73150 I remote B6 (0x02, stand): behaviour runner stopped, posture stand
+73869 I state: MOVING -> SITTING (pitch -26.6 roll -1.7, asked sit, confidence 91)
+73870 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+73870 I guard decides: zone=green mm=705 raw=706 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+73871 I trick be_standing: playing (id 215, speed 64/64), from body tick 3168
+73968 I event IR_KEY 0x0002 epoch=7
+73988 I event STREAM_STOPPED arg=0 epoch=7
+73990 I trick be_standing: STOPPED after 96 ms (expected 30 ticks, 1 keys); off the model at most 0.1 deg at 0.07 s (roll -1.7/-1.7, nose up 26.5/26.6)
+73990 W intent: the move be_standing did not finish: STOPPED
+73990 I guard decides: zone=green mm=705 raw=701 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+74229 I state: SITTING -> MOVING (pitch -19.9 roll -1.0, asked stand, confidence 0)
+74891 I remote B6 (0x02, stand): posture stand
+74928 I event IR_KEY 0x00c2 epoch=7
+74928 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s
+74928 D SET_STREAM seq=11: no answer, retry 1
+74928 I intent: STANDING dropped (a walk started)
+74928 I guard decides: zone=green mm=398 raw=398 seen=reading blue=120 floor_from=0 action=watch state=turn-in-place: clear
+75431 I state: MOVING -> STANDING (pitch +1.8 roll -1.0, asked stand, confidence 94)
+75529 I walk trot right at 144.0 mm/s
+75871 I state: STANDING -> MOVING (pitch +2.3 roll +0.0, asked none, confidence 0)
+78089 I event IR_KEY 0x0002 epoch=7
+78089 I guard decides: zone=green mm=897 raw=897 seen=reading blue=120 floor_from=0 action=watch state=stopping: clear
+79090 I event STREAM_STOPPED arg=0 epoch=7
+79090 I walk ended: stopped (sent 179 skipped 0 underruns 0)
+79090 I walk trot right 144.0 mm/s stride 27.4 mm period 360 ms stopping: max behind 3 holds 0 catches 0 waits 0 min margin 2.2 mm
+79090 I walk error: 176 samples offset pitch 2.10 roll 0.73 deg, lag -, spike 3.08 deg
+79090 I walk heading: trot turned -36.1 deg, held 0 s, then - deg/s; trim 0.08 learned 0.08 (model 0.04); gyro offset -0.51
+79090 I walk odometry: feet pushed 0.125 mm in 4 s, x 1.00 (model) = went 0.125 mm, 0.0 mm/s; at 0.115 ahead -0.037 left
+79090 I intent: be STANDING (remote B6; he is MOVING)
+79090 I remote B6 (0x02, stand): posture stand
+79090 I guard decides: zone=green mm=2128 raw=2128 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+79091 I guard decides: zone=green mm=2128 raw=2128 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+79471 I state: MOVING -> STANDING (pitch +1.8 roll +0.8, asked none, confidence 40)
+79471 I intent: STANDING reached (0 steps, 381 ms)
+80488 I event IR_KEY 0x0042 epoch=7
+80614 I remote A1 (0x42, rear up): rear_up started: up to 48.2 deg nose up (the model), 7 s; any key brings him down
+80614 I rear_up loads (the model): at most 1.06 kg cm (hind shoulders, in tall); 171 ms past 0.90 on the way up, 278 ms down
+80614 I guard decides: zone=green mm=2129 raw=2125 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+80637 I trick rear_up: playing (id 178, speed 64/64), from body tick 3506
+80670 I trick rear_up: 0.03 s look: nose up -2.0 (model -2.0), roll 0.1, nose rising 0.0 deg/s, tail trim 0.0
+80870 I trick rear_up: 0.23 s look: nose up -2.0 (model -2.0), roll 0.1, nose rising -0.3 deg/s, tail trim 0.0
+80990 I state: STANDING -> MOVING (pitch +2.0 roll +0.1, asked none, confidence 0)
+81069 I trick rear_up: 0.43 s crouch: nose up -2.0 (model -2.3), roll 0.1, nose rising 0.5 deg/s, tail trim 0.0
+81270 I trick rear_up: 0.63 s crouch: nose up -1.0 (model -0.9), roll 0.0, nose rising 9.5 deg/s, tail trim 0.0
+81470 I trick rear_up: 0.83 s crouch: nose up 2.1 (model 2.6), roll -0.5, nose rising 24.0 deg/s, tail trim 0.0
+81670 I trick rear_up: 1.03 s crouch: nose up 7.0 (model 7.4), roll -1.0, nose rising 21.1 deg/s, tail trim 0.0
+81870 I trick rear_up: 1.23 s crouch: nose up 12.1 (model 12.3), roll -1.5, nose rising 23.0 deg/s, tail trim 0.0
+82070 I trick rear_up: 1.43 s crouch: nose up 16.3 (model 16.1), roll -2.2, nose rising 15.3 deg/s, tail trim 0.0
+82270 I trick rear_up: 1.63 s crouch: nose up 17.3 (model 17.9), roll -1.4, nose rising 0.6 deg/s, tail trim 0.0
+82470 I trick rear_up: 1.83 s tall: nose up 16.6 (model 18.5), roll -2.2, nose rising -28.8 deg/s, tail trim 0.0
+82670 I trick rear_up: 2.03 s tall: nose up 17.5 (model 26.7), roll 0.0, nose rising 102.6 deg/s, tail trim 0.0
+82870 I trick rear_up: 2.23 s tall: nose up 38.1 (model 30.3), roll -8.5, nose rising 32.1 deg/s, tail trim 0.0
+82949 W trick rear_up: roll -12.6 deg past 9.0: stopping
+82949 I trick rear_up: landing: from up the planned way down, from down
+83708 I event POSE_UNDERRUN arg=24 epoch=7
+83729 I event STREAM_STOPPED arg=0 epoch=7
+83751 I trick rear_up: STOPPED after 3073 ms (expected 330 ticks, 8 keys); off the model at most 13.1 deg at 2.31 s (roll -12.6/0.5, nose up 39.1/30.3)
+83751 I guard decides: zone=green mm=1330 raw=1330 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+84629 I state: MOVING -> SITTING (pitch -26.8 roll -1.8, asked sit, confidence 90)
+87488 I event IR_KEY 0x0002 epoch=7
+87488 I intent: be STANDING (remote B6; he is SITTING)
+87488 I remote B6 (0x02, stand): posture stand
+87489 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+87489 I guard decides: zone=green mm=1297 raw=1297 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+87490 I trick be_standing: playing (id 215, speed 64/64), from body tick 3849
+87831 I state: SITTING -> MOVING (pitch -7.8 roll -1.1, asked none, confidence 0)
+88109 I event POSE_UNDERRUN arg=9 epoch=7
+88130 I event STREAM_STOPPED arg=0 epoch=7
+88151 I trick be_standing: DONE after 620 ms (expected 30 ticks, 2 keys); off the model at most 7.1 deg at 0.34 s (roll -1.1/-0.8, nose up 7.8/15.0)
+88151 I guard decides: zone=green mm=543 raw=540 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+88711 I state: MOVING -> STANDING (pitch +1.9 roll -0.4, asked stand, confidence 97)
+88768 I event IR_KEY 0x0042 epoch=7
+88894 I remote A1 (0x42, rear up): rear_up started: up to 48.2 deg nose up (the model), 7 s; any key brings him down
+88894 I rear_up loads (the model): at most 1.06 kg cm (hind shoulders, in tall); 171 ms past 0.90 on the way up, 278 ms down
+88894 I guard decides: zone=green mm=543 raw=543 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+88895 I trick rear_up: playing (id 178, speed 64/64), from body tick 3919
+88895 I intent: STANDING dropped (a trick started)
+88911 I trick rear_up: 0.01 s look: nose up -2.0 (model -2.0), roll -0.4, nose rising 0.0 deg/s, tail trim 0.0
+89110 I trick rear_up: 0.21 s look: nose up -2.0 (model -2.0), roll -0.3, nose rising -0.1 deg/s, tail trim 0.0
+89230 I state: STANDING -> MOVING (pitch +2.0 roll -0.3, asked none, confidence 0)
+89311 I trick rear_up: 0.41 s look: nose up -2.0 (model -2.2), roll -0.3, nose rising 0.1 deg/s, tail trim 0.0
+89511 I trick rear_up: 0.61 s crouch: nose up -1.0 (model -1.1), roll -0.5, nose rising 11.8 deg/s, tail trim 0.0
+89710 I trick rear_up: 0.81 s crouch: nose up 1.8 (model 2.1), roll -0.9, nose rising 18.0 deg/s, tail trim 0.0
+89911 I trick rear_up: 1.01 s crouch: nose up 6.6 (model 6.9), roll -1.6, nose rising 27.2 deg/s, tail trim 0.0
+90110 I trick rear_up: 1.21 s crouch: nose up 12.0 (model 11.9), roll -2.0, nose rising 20.5 deg/s, tail trim 0.0
+90310 I trick rear_up: 1.41 s crouch: nose up 16.1 (model 15.8), roll -2.6, nose rising 17.6 deg/s, tail trim 0.0
+90510 I trick rear_up: 1.61 s crouch: nose up 17.5 (model 17.8), roll -1.2, nose rising -0.5 deg/s, tail trim 0.0
+90710 I trick rear_up: 1.81 s tall: nose up 17.3 (model 18.2), roll -2.2, nose rising -15.5 deg/s, tail trim 0.0
+90910 I trick rear_up: 2.01 s tall: nose up 15.5 (model 25.8), roll -0.6, nose rising 66.5 deg/s, tail trim 0.0
+91110 I trick rear_up: 2.21 s tall: nose up 37.8 (model 30.3), roll -8.1, nose rising 9.6 deg/s, tail trim 0.0
+91190 W trick rear_up: roll -13.6 deg past 9.0: stopping
+91190 I trick rear_up: landing: from up the planned way down, from down
+91970 I event STREAM_STOPPED arg=0 epoch=7
+91992 I trick rear_up: STOPPED after 3055 ms (expected 330 ticks, 8 keys); off the model at most 14.1 deg at 2.29 s (roll -13.6/0.5, nose up 39.3/30.3)
+91992 I guard decides: zone=green mm=574 raw=563 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+92248 W event JOINT_TRAVEL joint 14 asked 0.25 deg past the high end of its servo's travel epoch=7
+92788 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+92950 I state: MOVING -> SITTING (pitch -27.4 roll -2.5, asked sit, confidence 88)
+93909 I event IR_KEY 0x0002 epoch=7
+93909 I intent: be STANDING (remote B6; he is SITTING)
+93909 I remote B6 (0x02, stand): posture stand
+93910 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+93910 I guard decides: zone=green mm=525 raw=760 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+93911 I trick be_standing: playing (id 215, speed 64/64), from body tick 4170
+94270 I state: SITTING -> MOVING (pitch -6.5 roll -1.5, asked none, confidence 0)
+94530 I event STREAM_STOPPED arg=0 epoch=7
+94551 I trick be_standing: DONE after 599 ms (expected 30 ticks, 2 keys); off the model at most 7.0 deg at 0.35 s (roll -1.5/-1.1, nose up 6.5/13.5)
+94551 I guard decides: zone=green mm=366 raw=366 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+95150 I state: MOVING -> STANDING (pitch +1.7 roll -0.8, asked stand, confidence 95)
+95352 I intent: STANDING reached (1 step, 1442 ms)
+96368 I event IR_KEY 0x0022 epoch=7
+96369 I remote A6 (0x22, turn left): walk left (trot) 144.0 mm/s
+96369 D SET_STREAM seq=162: no answer, retry 1
+96369 I guard decides: zone=green mm=361 raw=361 seen=reading blue=120 floor_from=0 action=watch state=turn-in-place: clear
+96971 I walk trot left at 144.0 mm/s
+97311 I state: STANDING -> MOVING (pitch +2.3 roll +0.1, asked none, confidence 0)
+103090 I event IR_KEY 0x00c2 epoch=7
+103090 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s
+107571 I event IR_KEY 0x0002 epoch=7
+107571 I guard decides: zone=green mm=864 raw=854 seen=reading blue=120 floor_from=0 action=watch state=stopping: clear
+108451 I event STREAM_STOPPED arg=0 epoch=7
+108451 I walk ended: stopped (sent 575 skipped 0 underruns 0)
+108451 I walk trot right 144.0 mm/s stride 27.4 mm period 360 ms stopping: max behind 2 holds 0 catches 0 waits 0 min margin - mm
+108451 I walk error: 200 samples offset pitch 1.93 roll 1.01 deg, lag -, spike 3.01 deg
+108451 I walk heading: trot turned 159.2 deg, held 0 s, then - deg/s; trim 0.08 learned 0.08 (model 0.04); gyro offset -0.57
+108451 I walk odometry: feet pushed 0.188 mm in 11 s, x 1.00 (model) = went 0.188 mm, 0.0 mm/s; at -0.037 ahead -0.064 left
+108451 I intent: be STANDING (remote B6; he is MOVING)
+108451 I remote B6 (0x02, stand): posture stand
+108451 I guard decides: zone=green mm=440 raw=440 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+108452 I guard decides: zone=green mm=409 raw=307 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+108912 I state: MOVING -> STANDING (pitch +1.7 roll +0.5, asked none, confidence 40)
+108912 I intent: STANDING reached (0 steps, 460 ms)
+114376 M session: uptime_s=113 mind_build=d893a7e7 boot=22
+114376 M keys: pressed=34 acted=34 ignored=0 no_action=0 laptop_held=0 repeats=52 failed=0 B7=12 A6=1 B6=8 C6=4 A5=6 A4=1 A1=2
+114376 M walks: started=3 ok=3 holds=0 catches=0 stopped=3
+114376 M tricks: started=13 DONE=9 STOPPED=4 | off_balance=0 | model_refused=0 | be_sitting=2 stretch_sit=2 wave_head=1 be_standing=4 dig=1 butt_up=1 rear_up=2
+114376 M refusals: total=0
+114376 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=132 reboots=1 battery_mv=7687 battery_min_mv=7370
+114376 M link: rx=3474 tx=3342 heartbeats=375 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+114376 M record: ram_used=395476 ram_capacity=67108864 blocks=25 dropped_blocks=0 records=9076 heartbeats=375 runs=16 loop_max_us=38530 period_max_us=1704265 long_passes=0 quiet_stalls=6
+114376 M card: state=saving save_on=1 boot=22 saved_seq=24 unsaved=2260 bytes=13888636 files=105 writes=108 write_max_us=50483 write_max_what=renaming_a_block_file slow=0 errors=0
+114376 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=1030 dropouts=58 floor_ignored=221 min_mm=617
+114376 M alive: moves=5 looks=19 sit_failures=0 tricks=5 trick_failures=0 shift=1 lean=1 dip=1 stretch=1 tail=1
+114376 M power: state=awake for_s=114 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=114 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+114376 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=27 throttled=0x0
+114376 M battery: mv=7687 min_mv=7370 mv_per_min_1m=-236.9 5m=2.2 15m=2.2 30m=2.2 this_state=-236.9 samples=11 rested_mv=7716
+114376 M power_segments: none
+114376 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11611 callback_max_us=71 callback_mean_us=59
+114376 M state: now=STANDING confidence=98 changes=40 MOVING=20 STANDING=9 SITTING=11
+114376 M intents: on=1 asked=12 reached=8 gave_up=0 cancelled=2 moves=6 body_postures=0 reflex_waits=0 failed_steps=0

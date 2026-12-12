@@ -1,0 +1,325 @@
+0 I Kilo mind, build 0a4c7465 (rear-up key A2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+4 I power: ARM 600 MHz, SoC 18 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+7 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+8 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+9 I balance on by default (Kp 253/256)
+10 I IR remote on
+10 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80; docs/distance-guard.md)
+12 I sound: 7 sounds (11.2 s) in the image, on, volume 70; docs/sound.md
+14 I link connected
+14 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+14 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+14 I timer: SpeedFactor is 1.51
+17 I HELLO proto 2.0 build a150383d reset COLD config OK caps 0x1f epoch 219
+18 I sound play name=mew asked=mew why=ready volume=70 ms=950
+18 I first HELLO 0.781 s after the kernel started (answering HELLO_REQ)
+39 I body alive
+39 I guard decides: zone=green mm=none raw=42 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1576 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1602 I boot flash check: the body runs build a150383d, the card has build a150383d (27472 bytes): no flash (card read in 1563 ms)
+1602 I sdhost: emmc1: sdhost-bcm2835 loaded
+1602 I emmc: Found a valid version 4.xx SD card
+3256 I USB scan for Ethernet: done, 1653 ms (the main loop waited)
+3256 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3258 I event WATCHDOG arg=0 epoch=220
+3258 I guard zone=red mm=42 raw=42 blue=120 red=80 v=0 gait=- action=watch
+3259 I guard decides: zone=red mm=43 raw=42 seen=reading blue=120 floor_from=0 action=watch state=moving: eyes only (between postures)
+3259 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3259 I usbdev0-1: Interface int9-0-1 found
+3259 W usbdev0-1: Function is not supported
+3259 I usbdev0-1: Interface int9-0-2 found
+3259 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3266 I usbdev0-1: Using device/interface int9-0-2
+3266 I usbdev0-1: Device ven424-ec00 found (HS)
+3266 I usbdev0-1: Using device/interface ven424-ec00
+3266 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+3309 D STATS_REQ seq=46: no answer, retry 1
+3361 I card: kilorec/ has 60 files (7359 KB) of earlier boots; this is boot 14; saving on (SAVE_ON)
+3400 I event IR_KEY 0x0002 epoch=220
+3400 I remote B6 (0x02, stand): posture stand
+3440 I guard action=backing zone=red mm=43 blue=120 v=0 gait=-: very close while standing: backing off
+3440 I guard decides: zone=red mm=43 raw=43 seen=floor blue=120 floor_from=0 action=backing state=standing: back off
+3441 I guard decides: zone=red mm=43 raw=43 seen=floor blue=120 floor_from=0 action=backing state=walk-back: backing off
+3862 I guard zone=green mm=570 raw=570 blue=120 red=80 v=0 gait=- action=backing
+4015 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+4041 I walk walk back at 40.0 mm/s
+4260 I sound play name=hiss asked=hiss why=guard red volume=70 ms=1750
+5015 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+6015 W PL011 line errors: break 1 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+6042 I guard action=stopping zone=green mm=665 blue=120 v=0 gait=-: backed off: the quick stop
+6043 I guard decides: zone=green mm=665 raw=665 seen=reading blue=120 floor_from=0 action=stopping state=stopping: stopping
+6880 I event GAIT_STOPPED arg=0 epoch=220
+6882 I walk ended: stopped (sent 146 skipped 0 underruns 0)
+6882 I walk walk back 40.0 mm/s stride 12.4 mm period 460 ms stopping: max behind 5 holds 0 catches 0 waits 0 min margin -4.4 mm
+6882 I walk error: 139 samples offset pitch 2.64 roll 0.36 deg, lag -, spike 3.61 deg
+6882 I guard decides: zone=green mm=669 raw=669 seen=reading blue=120 floor_from=0 action=stopping state=moving: stopping
+6882 I guard: behaviour runner started (sitting variant: seed 1614714186, personality kilo)
+6882 I guard action=holding zone=green mm=669 blue=120 v=0 gait=-: stopped: sitting, the behaviour runner's sitting variant
+6883 I behaviour: posture sit
+6883 I behaviour: idle (free) energy 80% curiosity 20% sociability 30% arousal 0%
+6883 I alive: sitting
+6883 I guard action=watch zone=green mm=669 blue=120 v=0 gait=-: clear: forward walking allowed again
+6884 I guard decides: zone=green mm=669 raw=669 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+7014 W PL011 line errors: break 1 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+7241 I guard decides: zone=green mm=679 raw=675 seen=floor blue=120 floor_from=236 action=watch state=sitting: nothing seen (the beam on the floor)
+7321 I guard decides: zone=green mm=679 raw=582 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+7686 I trick alive_sit: uploaded (id 4, 3 frames, crc 7a3b)
+7688 I trick alive_sit: playing (id 4, speed 64/64)
+10015 W no Ethernet link after 10 s: is the cable in?
+10359 I event IR_KEY 0x0002 epoch=220
+10379 I event TRICK_DONE arg=260 epoch=220
+10379 I trick alive_sit: TRICK_DONE STOPPED after 2691 ms (expected 153 ticks)
+10379 I remote B6 (0x02, stand): behaviour runner stopped, posture stand
+10379 I guard decides: zone=green mm=675 raw=675 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+10402 I guard decides: zone=green mm=675 raw=675 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+12416 I card: 51 runs of earlier boots listed (kilo runs --host)
+13431 M session: uptime_s=12 mind_build=0a4c7465 boot=14
+13431 M keys: pressed=2 acted=2 ignored=0 no_action=0 laptop_held=0 repeats=9 failed=0 B6=2
+13431 M walks: started=1 ok=1 holds=0 catches=0 stopped=1
+13431 M tricks: started=0 |
+13431 M refusals: total=0
+13431 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=14 reboots=0 battery_mv=7766 battery_min_mv=7683
+13431 M link: rx=401 tx=350 heartbeats=31 decode_errors=4 crc=2 cobs=2 overflow=0 tx_deferred=0 tx_short=0
+13431 M record: ram_used=49501 ram_capacity=67108864 blocks=4 dropped_blocks=0 records=1045 heartbeats=31 runs=1 loop_max_us=5075 period_max_us=3219108
+13431 M card: state=saving save_on=1 boot=14 saved_seq=3 unsaved=349 bytes=7577230 files=61 writes=19 write_max_us=38559 slow=0 errors=0
+13431 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=1 refused=0 releases=1 reactions=1 hisses=1 readings=131 dropouts=0 floor_ignored=9 min_mm=-1
+13431 M alive: moves=1 looks=2 sit_failures=0 sway=1
+13431 M power: state=awake for_s=13 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=13 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+13431 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=20 throttled=0x0
+13431 M battery: mv=7766 min_mv=7683 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=1 rested_mv=7949
+13431 M power_segments: none
+13431 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=2 unknown=0 dropped=0 replaced=0 stale=0 last=hiss starts=2 late=0 interval_max_us=13812 callback_max_us=71 callback_mean_us=39
+13619 I event IR_KEY 0x0042 epoch=220
+13619 I remote A1 (0x42, long trot): walk forward (longtrot) 160.0 mm/s
+13619 D SET_STREAM seq=161: no answer, retry 1
+13619 I guard decides: zone=green mm=689 raw=689 seen=reading blue=120 floor_from=0 action=watch state=walk-forward: clear
+14221 I walk longtrot forward at 160.0 mm/s
+16840 I event IR_KEY 0x0062 epoch=220
+16840 I remote B7 (0x62, faster): speed stage 2 (longtrot 180.0 mm/s forward)
+17420 I event IR_KEY 0x0062 epoch=220
+17421 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward)
+18000 I event IR_KEY 0x0062 epoch=220
+18000 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+18420 I event IR_KEY 0x0062 epoch=220
+18420 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+19220 I event IR_KEY 0x00c2 epoch=220
+19220 I remote C6 (0xC2, turn right): walk forward (longtrot) 200.0 mm/s, steering right 1
+21961 I event IR_KEY 0x0022 epoch=220
+21961 I remote A6 (0x22, turn left): walk forward (longtrot) 200.0 mm/s
+26640 I event IR_KEY 0x00c2 epoch=220
+26640 I remote C6 (0xC2, turn right): walk forward (longtrot) 200.0 mm/s, steering right 1
+28781 I event IR_KEY 0x00c2 epoch=220
+28781 I remote C6 (0xC2, turn right): walk forward (longtrot) 200.0 mm/s, steering right 1: already the tightest (the long trot steers one level)
+33721 I event IR_KEY 0x00e0 epoch=220
+33721 I guard decides: zone=green mm=889 raw=962 seen=reading blue=214 floor_from=0 action=watch state=stopping: clear
+34682 I event GAIT_STOPPED arg=0 epoch=220
+34701 I walk ended: stopped (sent 1025 skipped 0 underruns 0)
+34701 I walk longtrot forward 200.0 mm/s stride 50.0 mm period 470 ms stopping: max behind 4 holds 0 catches 0 waits 0 min margin - mm
+34701 I walk error: 200 samples offset pitch 1.02 roll 1.41 deg, lag -, spike 4.10 deg
+34701 I remote A5 (0xE0, behaviour): behaviour runner started (seed 1614714186, personality kilo)
+34701 I behaviour: posture sit
+34701 I behaviour: idle (free) energy 79% curiosity 21% sociability 31% arousal 0%
+34701 I alive: sitting
+34701 I guard decides: zone=green mm=954 raw=954 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+35988 I trick alive_sit: uploaded (id 213, 2 frames, crc 1400)
+35990 I trick alive_sit: playing (id 213, speed 64/64)
+38901 I event TRICK_DONE arg=213 epoch=220
+38901 I trick alive_sit: TRICK_DONE DONE after 2911 ms (expected 145 ticks)
+38901 I guard decides: zone=green mm=2084 raw=2084 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+38922 I guard decides: zone=green mm=2084 raw=2101 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+43337 I trick alive_sit: uploaded (id 238, 2 frames, crc 7ddb)
+43339 I trick alive_sit: playing (id 238, speed 64/64)
+45541 I event TRICK_DONE arg=238 epoch=220
+45541 I trick alive_sit: TRICK_DONE DONE after 2202 ms (expected 109 ticks)
+45541 I guard decides: zone=green mm=2095 raw=2095 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+45562 I guard decides: zone=green mm=2096 raw=2096 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+49270 I trick alive_sit: uploaded (id 50, 3 frames, crc 73e7)
+49272 I trick alive_sit: playing (id 50, speed 64/64)
+52161 I event TRICK_DONE arg=50 epoch=220
+52161 I trick alive_sit: TRICK_DONE DONE after 2888 ms (expected 144 ticks)
+52161 I guard decides: zone=green mm=898 raw=903 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+52163 I guard decides: zone=green mm=898 raw=903 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+52789 I trick alive_sit: uploaded (id 186, 4 frames, crc 94fe)
+52791 I trick alive_sit: playing (id 186, speed 64/64)
+55641 I event TRICK_DONE arg=186 epoch=220
+55641 I trick alive_sit: TRICK_DONE DONE after 2850 ms (expected 142 ticks)
+55641 I guard decides: zone=green mm=997 raw=997 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+55643 I guard decides: zone=green mm=998 raw=998 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+57226 I trick alive_sit: uploaded (id 16, 2 frames, crc f08f)
+57228 I trick alive_sit: playing (id 16, speed 64/64)
+59102 I event TRICK_DONE arg=16 epoch=220
+59102 I trick alive_sit: TRICK_DONE DONE after 1873 ms (expected 93 ticks)
+59102 I guard decides: zone=green mm=905 raw=900 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+59123 I guard decides: zone=green mm=905 raw=900 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+62651 I trick alive_sit: uploaded (id 183, 3 frames, crc d2b8)
+62653 I trick alive_sit: playing (id 183, speed 64/64)
+63905 I sound play name=purr asked=purr why=behaviour volume=70 ms=3600
+65802 I event TRICK_DONE arg=183 epoch=220
+65802 I trick alive_sit: TRICK_DONE DONE after 3148 ms (expected 157 ticks)
+65802 I guard decides: zone=green mm=880 raw=880 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+65804 I guard decides: zone=green mm=879 raw=876 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+66250 I trick alive_sit: uploaded (id 1, 2 frames, crc 801c)
+66252 I trick alive_sit: playing (id 1, speed 64/64)
+69043 I event TRICK_DONE arg=1 epoch=220
+69043 I trick alive_sit: TRICK_DONE DONE after 2790 ms (expected 139 ticks)
+69043 I guard decides: zone=green mm=908 raw=911 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+69044 I guard decides: zone=green mm=908 raw=911 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+69703 I trick alive_sit: uploaded (id 110, 3 frames, crc 0c7b)
+69705 I trick alive_sit: playing (id 110, speed 64/64)
+70742 I event IR_KEY 0x0010 epoch=220
+70742 I remote A2 (0x10, rear up): ignored (behaviour runner active)
+71482 I event IR_KEY 0x0010 epoch=220
+71482 I remote A2 (0x10, rear up): ignored (behaviour runner active)
+73983 I event TRICK_DONE arg=110 epoch=220
+73983 I trick alive_sit: TRICK_DONE DONE after 4277 ms (expected 213 ticks)
+73983 I guard decides: zone=green mm=902 raw=902 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+74004 I guard decides: zone=green mm=902 raw=902 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+75281 I trick alive_sit: uploaded (id 145, 2 frames, crc 9e4e)
+75285 I trick alive_sit: playing (id 145, speed 64/64)
+76163 I event IR_KEY 0x0098 epoch=220
+76163 I remote B4 (0x98, crawl): ignored (behaviour runner active)
+77702 I behaviour: posture stand +balance
+77702 I behaviour: startle (switch) energy 67% curiosity 34% sociability 39% arousal 60%
+77723 I event TRICK_DONE arg=401 epoch=220
+77723 I trick alive_sit: TRICK_DONE STOPPED after 2438 ms (expected 131 ticks)
+77723 I guard decides: zone=green mm=889 raw=889 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+77725 I guard decides: zone=green mm=889 raw=888 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+79782 I event IR_KEY 0x0098 epoch=220
+79782 I remote B4 (0x98, crawl): ignored (behaviour runner active)
+79901 I behaviour: posture stand
+79902 I behaviour: explore (free) energy 66% curiosity 35% sociability 40% arousal 41%
+79902 I alive: standing (STANCE, the body pose on top)
+82302 I behaviour: posture stand +balance
+82302 I behaviour: startle (urgent) energy 65% curiosity 30% sociability 40% arousal 60%
+83423 I event IR_KEY 0x0098 epoch=220
+83423 I remote B4 (0x98, crawl): ignored (behaviour runner active)
+84501 I behaviour: posture sit
+84501 I behaviour: idle (free) energy 65% curiosity 30% sociability 41% arousal 40%
+84501 I alive: sitting
+84501 I guard decides: zone=green mm=941 raw=940 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+85289 I trick alive_sit: uploaded (id 145, 2 frames, crc 3df8)
+85291 I trick alive_sit: playing (id 145, speed 64/64)
+85903 I event IR_KEY 0x0062 epoch=220
+85903 I remote B7 (0x62, faster): ignored (behaviour runner active)
+86923 I event IR_KEY 0x0002 epoch=220
+86943 I event TRICK_DONE arg=401 epoch=220
+86943 I trick alive_sit: TRICK_DONE STOPPED after 1652 ms (expected 131 ticks)
+86943 I remote B6 (0x02, stand): behaviour runner stopped, posture stand
+86943 I guard decides: zone=green mm=880 raw=880 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+86965 I guard decides: zone=green mm=880 raw=880 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+88303 I event IR_KEY 0x0098 epoch=220
+88303 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+88303 D SET_STREAM seq=8: no answer, retry 1
+88303 I guard decides: zone=green mm=938 raw=939 seen=reading blue=120 floor_from=0 action=watch state=walk-forward: clear
+88905 I walk crawl forward at 22.2 mm/s
+90844 I event IR_KEY 0x00c2 epoch=220
+90844 I remote C6 (0xC2, turn right): walk forward (crawl) 22.2 mm/s, steering right 1
+92124 I event IR_KEY 0x00c2 epoch=220
+92124 I remote C6 (0xC2, turn right): walk forward (crawl) 22.2 mm/s, steering right 2
+92443 I event IR_KEY 0x00c2 epoch=220
+92444 I remote C6 (0xC2, turn right): walk forward (crawl) 22.2 mm/s, steering right 3
+103144 I event IR_KEY 0x0062 epoch=220
+103144 I remote B7 (0x62, faster): speed 1.15x (crawl 25.6 mm/s forward, steering right 3)
+105024 I event IR_KEY 0x0022 epoch=220
+105024 I remote A6 (0x22, turn left): walk forward (crawl) 25.6 mm/s, steering right 2
+109304 I event IR_KEY 0x00b0 epoch=220
+109304 I remote C4 (0xB0, walk): walk forward (walk) 92.0 mm/s, steering right 2
+116105 I event IR_KEY 0x0022 epoch=220
+116105 I remote A6 (0x22, turn left): walk forward (walk) 92.0 mm/s, steering right 1
+117065 I event IR_KEY 0x0002 epoch=220
+117065 I guard decides: zone=green mm=838 raw=858 seen=reading blue=200 floor_from=0 action=watch state=stopping: clear
+117906 I event GAIT_STOPPED arg=0 epoch=220
+117906 I walk ended: stopped (sent 1452 skipped 0 underruns 0)
+117906 I walk walk forward 92.0 mm/s stride 28.5 mm period 460 ms stopping: max behind 4 holds 0 catches 0 waits 37 min margin -7.4 mm
+117906 I walk error: 200 samples offset pitch 1.04 roll 1.64 deg, lag -, spike 4.45 deg
+117906 I remote B6 (0x02, stand): posture stand
+117906 I guard decides: zone=green mm=819 raw=819 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+117908 I guard decides: zone=green mm=819 raw=819 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+118944 I event IR_KEY 0x0042 epoch=220
+118944 I remote A1 (0x42, long trot): walk forward (longtrot) 160.0 mm/s
+118944 D SET_STREAM seq=76: no answer, retry 1
+118944 I guard decides: zone=green mm=821 raw=825 seen=reading blue=120 floor_from=0 action=watch state=walk-forward: clear
+119546 I walk longtrot forward at 160.0 mm/s
+120885 I event IR_KEY 0x0062 epoch=220
+120885 I remote B7 (0x62, faster): speed stage 2 (longtrot 180.0 mm/s forward)
+121225 I event IR_KEY 0x0062 epoch=220
+121225 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward)
+121425 I event IR_KEY 0x0062 epoch=220
+121425 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+121625 I event IR_KEY 0x0062 epoch=220
+121626 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+121865 I event IR_KEY 0x0062 epoch=220
+121865 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+122165 I event IR_KEY 0x0062 epoch=220
+122165 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+122525 I event IR_KEY 0x0062 epoch=220
+122525 I remote B7 (0x62, faster): speed stage 3 (longtrot 200.0 mm/s forward): already the top stage
+126985 I event IR_KEY 0x00e0 epoch=220
+126985 I guard decides: zone=green mm=495 raw=482 seen=reading blue=214 floor_from=0 action=watch state=stopping: clear
+128046 I event GAIT_STOPPED arg=0 epoch=220
+128046 I walk ended: stopped (sent 428 skipped 0 underruns 0)
+128046 I walk longtrot forward 200.0 mm/s stride 50.0 mm period 470 ms stopping: max behind 5 holds 0 catches 0 waits 0 min margin - mm
+128046 I walk error: 200 samples offset pitch 1.56 roll 0.43 deg, lag -, spike 7.88 deg
+128046 I remote A5 (0xE0, behaviour): behaviour runner started (seed 1614714186, personality kilo)
+128046 I behaviour: posture sit
+128046 I behaviour: idle (free) energy 64% curiosity 31% sociability 41% arousal 23%
+128046 I alive: sitting
+128046 I guard decides: zone=green mm=454 raw=454 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+128048 I guard decides: zone=green mm=454 raw=454 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+128688 I trick alive_sit: uploaded (id 132, 3 frames, crc e499)
+128690 I trick alive_sit: playing (id 132, speed 64/64)
+132365 I event TRICK_DONE arg=132 epoch=220
+132365 I trick alive_sit: TRICK_DONE DONE after 3674 ms (expected 183 ticks)
+132365 I guard decides: zone=green mm=504 raw=504 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+132367 I guard decides: zone=green mm=504 raw=504 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+136415 I trick alive_sit: uploaded (id 79, 4 frames, crc 5beb)
+136417 I trick alive_sit: playing (id 79, speed 64/64)
+138764 I event TRICK_DONE arg=847 epoch=221
+138764 I cleared goals SET_HEAD,SET_BODY_POSE (epoch 220->221 (TRICK_DONE))
+138764 I trick alive_sit: TRICK_DONE FELL after 2347 ms (expected 120 ticks)
+138764 I guard decides: zone=green mm=876 raw=463 seen=reading blue=120 floor_from=281 action=watch state=moving: clear
+138765 I event FELL arg=-1 epoch=221
+138847 I behaviour: body epoch 220 -> 221
+138847 I behaviour: body event FELL arg -1 epoch 221
+138847 I behaviour: fallen (safety) energy 47% curiosity 34% sociability 43% arousal 90%
+138864 I event GOAL_REFUSED arg=4616 epoch=221
+138864 W goal SET_HEAD refused: REFUSED_FALLEN
+138946 I behaviour: body event GOAL_REFUSED arg 4616 epoch 221
+139505 I event GOAL_REFUSED arg=4616 epoch=221
+139505 W goal SET_HEAD refused: REFUSED_FALLEN
+139547 I behaviour: body event GOAL_REFUSED arg 4616 epoch 221
+140524 I event GOAL_REFUSED arg=4616 epoch=221
+140524 W goal SET_HEAD refused: REFUSED_FALLEN
+140546 I behaviour: body event GOAL_REFUSED arg 4616 epoch 221
+141014 W PL011 line errors: break 1 overrun 7 framing 0 parity 0; baud switches with bytes still queued 0
+141524 I event GOAL_REFUSED arg=4616 epoch=221
+141524 W goal SET_HEAD refused: REFUSED_FALLEN
+141546 I behaviour: body event GOAL_REFUSED arg 4616 epoch 221
+141887 I event RECOVERED arg=0 epoch=221
+141889 I guard decides: zone=green mm=470 raw=474 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+142014 W PL011 line errors: break 1 overrun 8 framing 0 parity 0; baud switches with bytes still queued 0
+143106 I event IR_KEY 0x00a2 epoch=221
+143106 I power: A7: light sleep in 30 s unless something happens; the servos off once he lies still (3 s)
+143106 I remote A7 (0xA2, sleep): behaviour runner stopped, posture rest
+143106 I guard decides: zone=green mm=458 raw=458 seen=reading blue=120 floor_from=0 action=watch state=lying: clear
+143167 I guard decides: zone=green mm=458 raw=454 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+146107 I power: A7, lying still: servos off (LIMP): inert until a key moves him
+146127 I guard decides: zone=green mm=none raw=454 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+147161 M session: uptime_s=146 mind_build=0a4c7465 boot=14
+147161 M keys: pressed=38 acted=38 ignored=0 no_action=0 laptop_held=0 repeats=117 failed=0 A7=1 B7=13 A6=3 B6=4 C6=6 A5=2 B4=4 C4=1 A2=2 A1=2
+147161 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+147161 M tricks: started=0 |
+147161 M refusals: total=4 goal_SET_HEAD_REFUSED_F=4
+147161 M body: falls=1 recovered=1 watchdog=1 low_battery=0 events=179 reboots=0 battery_mv=7377 battery_min_mv=7199
+147161 M link: rx=5604 tx=6266 heartbeats=407 decode_errors=6 crc=3 cobs=3 overflow=0 tx_deferred=0 tx_short=0
+147161 M record: ram_used=560029 ram_capacity=67108864 blocks=35 dropped_blocks=0 records=16012 heartbeats=407 runs=4 loop_max_us=38577 period_max_us=3219108
+147161 M card: state=saving save_on=1 boot=14 saved_seq=34 unsaved=2973 bytes=8080235 files=62 writes=154 write_max_us=39763 slow=0 errors=0
+147161 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=1 refused=0 releases=1 reactions=1 hisses=1 readings=1709 dropouts=51 floor_ignored=50 min_mm=299
+147161 M alive: moves=14 looks=31 sit_failures=0 shift=1 lean=1 dip=2 sway=4 follow=1 hips=2 tail=2 shrug=1
+147161 M power: state=drowsy for_s=3 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=143 drowsy_s=3 asleep_s=0 servos=off limps=1 idle_sleeps=0
+147161 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=27 throttled=0x0
+147161 M battery: mv=7377 min_mv=7199 mv_per_min_1m=-238.6 5m=-144.0 15m=-144.0 30m=-144.0 this_state=-252.9 samples=14 rested_mv=7447
+147161 M power_segments: none
+147161 M sound: on=1 volume=70 sounds=7 state=idle played=3 requests=3 unknown=0 dropped=0 replaced=0 stale=0 last=purr starts=3 late=0 interval_max_us=13812 callback_max_us=71 callback_mean_us=49

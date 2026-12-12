@@ -18,7 +18,7 @@ by replaying every pose of the run through the virtual body
 (kilo.measure.score: the judge, RockingPhysics with legs that give and the
 sway) and finding the numbers whose predicted tilt is nearest what the tilt
 sensor read (score.fit: one number at a time, a parabola through the
-costs). ``--walks`` adds the floor recordings' gaits (~/kilo-logs) to the
+costs). ``--walks`` adds the floor recordings' gaits (data/) to the
 replay: the sway is what the walks' rock needs, and they have far more of
 it than one run.
 
@@ -278,7 +278,7 @@ def to_json(res: Result, notes: list[str]) -> dict:
 
 # ---- recordings ------------------------------------------------------------------------------------------
 def from_recordings(paths: list, walks: bool = False) -> tuple[list, dict]:
-    """The self-calibration runs' segments (and with ``walks`` every gait segment of ~/kilo-logs), and the
+    """The self-calibration runs' segments (and with ``walks`` every gait segment of data/), and the
     head's and tail's signs from the script-3 runs."""
     from kilo.measure import record as R
 

@@ -1,0 +1,1116 @@
+{
+ "format": 2,
+ "inputs": [
+  "/home/joe/kilo-logs/run-b15-32s-trick-1.krec",
+  "turned:/home/joe/kilo-logs/run-b15-124s-trick-2.krec"
+ ],
+ "parameters": {
+  "imu_pitch": {
+   "value": 2.3866,
+   "sd": 0.0392,
+   "model": 0.0,
+   "unit": "deg",
+   "what": "IMU pitch offset (+ floor slope, + front/back legs)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "not a number of the model",
+   "verdict": "new: 2.39 +- 0.04"
+  },
+  "imu_roll": {
+   "value": 0.2869,
+   "sd": 0.0408,
+   "model": 0.0,
+   "unit": "deg",
+   "what": "IMU roll offset (+ floor slope, + left/right legs)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "not a number of the model",
+   "verdict": "new: 0.29 +- 0.04"
+  },
+  "com_x": {
+   "value": 4.2638,
+   "sd": 1.1751,
+   "model": 7.433,
+   "unit": "mm",
+   "what": "centre of mass, ahead of the shoulders' middle",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "[model] stand_com_x_mm, *_mass",
+   "verdict": "differs: 7.43 -> 4.26 +- 1.18"
+  },
+  "com_y": {
+   "value": -0.6602,
+   "sd": 0.6238,
+   "model": 0.0,
+   "unit": "mm",
+   "what": "centre of mass, to the left",
+   "fitted": true,
+   "significant": false,
+   "at_limit": false,
+   "measured": true,
+   "where": "[model] *_mass (y)",
+   "verdict": "matches (0.00; measured -0.66 +- 0.62)"
+  },
+  "com_z": {
+   "value": -39.0107,
+   "sd": 8.1253,
+   "model": -2.8307,
+   "unit": "mm",
+   "what": "centre of mass, above the shoulder axles",
+   "fitted": true,
+   "significant": false,
+   "at_limit": true,
+   "measured": false,
+   "where": "[model] *_mass (z)",
+   "verdict": "not measured (the fit ran into its limit)"
+  },
+  "length": {
+   "value": 132.2465,
+   "sd": 3.2589,
+   "model": 123.0,
+   "unit": "mm",
+   "what": "the feet's rectangle, front to back (pitch per mm of leg)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "LEG_LB_MM",
+   "verdict": "differs: 123.00 -> 132.25 +- 3.26"
+  },
+  "track": {
+   "value": 72.2937,
+   "sd": 0.118,
+   "model": 65.0,
+   "unit": "mm",
+   "what": "the feet's rectangle, left to right (roll per mm of leg)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "LEG_W_MM",
+   "verdict": "differs: 65.00 -> 72.29 +- 0.12"
+  },
+  "x_scale": {
+   "value": 1.0,
+   "sd": 0.0,
+   "model": 1.0,
+   "unit": "mm/mm",
+   "what": "a foot's travel per mm of x commanded (against the legs' z)",
+   "fitted": false,
+   "significant": false,
+   "at_limit": false,
+   "measured": false,
+   "where": "LEG_L1_MM, LEG_L2_MM (the IK)",
+   "verdict": "not resolved: the fit keeps 1.00; the splay alone says 1.10 +- 0.14"
+  },
+  "sag": {
+   "value": 4.289,
+   "sd": 0.381,
+   "model": 0.0,
+   "unit": "deg/kg cm",
+   "what": "leg servos' give under load",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "not a number of the model",
+   "verdict": "new: 4.29 +- 0.38"
+  },
+  "twist": {
+   "value": 0.0019,
+   "sd": 0.0768,
+   "model": 0.0,
+   "unit": "mm",
+   "what": "LF+RB legs longer than RF+LB (each pair by half)",
+   "fitted": true,
+   "significant": false,
+   "at_limit": false,
+   "measured": true,
+   "where": "not a number of the model",
+   "verdict": "new: 0.00 +- 0.08"
+  },
+  "lag_ms": {
+   "value": 74.8572,
+   "sd": 6.6414,
+   "model": 50.0,
+   "unit": "ms",
+   "what": "servo dead time (with the IMU's own delay)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "[model] servo_lag_ms",
+   "verdict": "differs: 50.00 -> 74.86 +- 6.64"
+  },
+  "tau_ms": {
+   "value": 50.1116,
+   "sd": 8.3893,
+   "model": 70.0,
+   "unit": "ms",
+   "what": "servo time constant",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "[model] servo_tau_ms",
+   "verdict": "differs: 70.00 -> 50.11 +- 8.39"
+  },
+  "tip_ms": {
+   "value": 380.4757,
+   "sd": 126.565,
+   "model": 98.5203,
+   "unit": "ms",
+   "what": "a tip's delay: the step over the edge to half way up the tip",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "not a number of the model",
+   "verdict": "new: 380.48 +- 126.57"
+  },
+  "floor_pitch": {
+   "value": -0.2553,
+   "sd": 0.037,
+   "model": 0.0,
+   "unit": "deg",
+   "what": "the floor's slope, nose down (turned runs)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "",
+   "verdict": "new: -0.26 +- 0.04"
+  },
+  "floor_roll": {
+   "value": 0.086,
+   "sd": 0.0369,
+   "model": 0.0,
+   "unit": "deg",
+   "what": "the floor's slope, left side down (turned runs)",
+   "fitted": true,
+   "significant": true,
+   "at_limit": false,
+   "measured": true,
+   "where": "",
+   "verdict": "new: 0.09 +- 0.04"
+  }
+ },
+ "rms_tick_deg": 0.5296,
+ "rms_model_deg": 2.0696,
+ "inflation": 33.1,
+ "ticks": 6373,
+ "holds": 160,
+ "sigma_hold_deg": 0.449,
+ "repeatability": {
+  "holds": 42,
+  "sd_pitch": 0.1432422432703069,
+  "sd_roll": 0.3000885578754895,
+  "range_pitch": 0.5520833333333333,
+  "range_roll": 0.90625
+ },
+ "hysteresis": {
+  "pitch": 0.6427083333333333,
+  "pitch_max": 0.8958333333333334,
+  "pitch_poses": 10,
+  "roll": 1.0416666666666667,
+  "roll_max": 1.8437500000000004,
+  "roll_poses": 6
+ },
+ "check": {
+  "poses": [
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "z": [
+     71,
+     75,
+     81,
+     77
+    ],
+    "measured": [
+     4.2,
+     4.79
+    ],
+    "model": [
+     4.92,
+     3.9
+    ],
+    "fitted": [
+     4.83,
+     3.66
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "z": [
+     83,
+     77,
+     69,
+     75
+    ],
+    "measured": [
+     -1.37,
+     -5.35
+    ],
+    "model": [
+     -1.57,
+     -4.9
+    ],
+    "fitted": [
+     -1.39,
+     -4.59
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     -10,
+     -10,
+     -10,
+     -10
+    ],
+    "z": [
+     73,
+     79,
+     79,
+     73
+    ],
+    "measured": [
+     2.56,
+     5.13
+    ],
+    "model": [
+     2.13,
+     5.65
+    ],
+    "fitted": [
+     2.06,
+     5.3
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     10,
+     10,
+     10,
+     10
+    ],
+    "z": [
+     74,
+     74,
+     78,
+     78
+    ],
+    "measured": [
+     3.62,
+     0.74
+    ],
+    "model": [
+     4.0,
+     0.37
+    ],
+    "fitted": [
+     4.05,
+     0.36
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     -16,
+     -16,
+     -16,
+     -16
+    ],
+    "z": [
+     76,
+     76,
+     76,
+     76
+    ],
+    "measured": [
+     2.17,
+     0.4
+    ],
+    "model": [
+     2.13,
+     0.37
+    ],
+    "fitted": [
+     2.04,
+     0.36
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     -16,
+     -16,
+     -16,
+     -16
+    ],
+    "z": [
+     76,
+     76,
+     76,
+     71
+    ],
+    "measured": [
+     2.13,
+     0.54
+    ],
+    "model": [
+     2.13,
+     0.37
+    ],
+    "fitted": [
+     1.6,
+     0.81
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     22,
+     22,
+     22,
+     22
+    ],
+    "z": [
+     74,
+     78,
+     78,
+     74
+    ],
+    "measured": [
+     1.38,
+     4.62
+    ],
+    "model": [
+     2.13,
+     3.9
+    ],
+    "fitted": [
+     2.3,
+     3.65
+    ]
+   },
+   {
+    "run": "run-b15-32s-trick-1.krec#1",
+    "x": [
+     22,
+     22,
+     22,
+     22
+    ],
+    "z": [
+     74,
+     73,
+     78,
+     74
+    ],
+    "measured": [
+     1.79,
+     3.9
+    ],
+    "model": [
+     2.14,
+     3.89
+    ],
+    "fitted": [
+     2.89,
+     3.1
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "z": [
+     71,
+     75,
+     81,
+     77
+    ],
+    "measured": [
+     4.87,
+     4.47
+    ],
+    "model": [
+     5.43,
+     3.72
+    ],
+    "fitted": [
+     5.34,
+     3.49
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "z": [
+     83,
+     77,
+     69,
+     75
+    ],
+    "measured": [
+     -0.8,
+     -5.61
+    ],
+    "model": [
+     -1.06,
+     -5.07
+    ],
+    "fitted": [
+     -0.88,
+     -4.76
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     -10,
+     -10,
+     -10,
+     -10
+    ],
+    "z": [
+     73,
+     79,
+     79,
+     73
+    ],
+    "measured": [
+     3.06,
+     4.84
+    ],
+    "model": [
+     2.64,
+     5.48
+    ],
+    "fitted": [
+     2.57,
+     5.13
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     10,
+     10,
+     10,
+     10
+    ],
+    "z": [
+     74,
+     74,
+     78,
+     78
+    ],
+    "measured": [
+     4.11,
+     0.68
+    ],
+    "model": [
+     4.51,
+     0.2
+    ],
+    "fitted": [
+     4.56,
+     0.19
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     -16,
+     -16,
+     -16,
+     -16
+    ],
+    "z": [
+     76,
+     76,
+     76,
+     76
+    ],
+    "measured": [
+     2.79,
+     0.02
+    ],
+    "model": [
+     2.64,
+     0.2
+    ],
+    "fitted": [
+     2.55,
+     0.18
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     -16,
+     -16,
+     -16,
+     -16
+    ],
+    "z": [
+     76,
+     76,
+     76,
+     71
+    ],
+    "measured": [
+     2.69,
+     0.23
+    ],
+    "model": [
+     2.64,
+     0.2
+    ],
+    "fitted": [
+     2.11,
+     0.63
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     22,
+     22,
+     22,
+     22
+    ],
+    "z": [
+     74,
+     78,
+     78,
+     74
+    ],
+    "measured": [
+     2.02,
+     4.4
+    ],
+    "model": [
+     2.64,
+     3.72
+    ],
+    "fitted": [
+     2.81,
+     3.47
+    ]
+   },
+   {
+    "run": "run-b15-124s-trick-2.krec#2",
+    "x": [
+     22,
+     22,
+     22,
+     22
+    ],
+    "z": [
+     74,
+     73,
+     78,
+     74
+    ],
+    "measured": [
+     2.39,
+     3.79
+    ],
+    "model": [
+     2.65,
+     3.72
+    ],
+    "fitted": [
+     3.4,
+     2.93
+    ]
+   }
+  ],
+  "rms_model_deg": 0.458,
+  "rms_fitted_deg": 0.647
+ },
+ "crossings": [
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_lf",
+   "measured_x": 7.57,
+   "note": "",
+   "model_x": 8.06,
+   "lean_deg": 1.82,
+   "lean_pitch_roll": [
+    1.04,
+    1.51
+   ],
+   "creep_deg": 1.25,
+   "tip_deg": 1.94,
+   "model_tip_deg": 4.95,
+   "fitted_x": 6.83
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_rf",
+   "measured_x": 6.94,
+   "note": "",
+   "model_x": 8.06,
+   "lean_deg": -0.07,
+   "lean_pitch_roll": [
+    -0.08,
+    0.04
+   ],
+   "creep_deg": 1.14,
+   "tip_deg": 4.53,
+   "model_tip_deg": 4.95,
+   "fitted_x": 7.4
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_lb",
+   "measured_x": 6.25,
+   "note": "",
+   "model_x": 8.27,
+   "lean_deg": 0.2,
+   "lean_pitch_roll": [
+    -0.13,
+    0.16
+   ],
+   "creep_deg": 0.06,
+   "tip_deg": 3.43,
+   "model_tip_deg": 4.95,
+   "fitted_x": 6.5
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_rb",
+   "measured_x": null,
+   "note": "a slow lean, not a tip (the legs give, or the lifted foot did not clear): no crossing",
+   "model_x": 8.27,
+   "lean_deg": 1.16,
+   "lean_pitch_roll": [
+    -0.81,
+    -0.88
+   ],
+   "creep_deg": 1.73,
+   "tip_deg": null,
+   "model_tip_deg": 4.95
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_lf_away",
+   "measured_x": -6.47,
+   "note": "",
+   "model_x": -11.95,
+   "lean_deg": 1.97,
+   "lean_pitch_roll": [
+    1.02,
+    1.69
+   ],
+   "creep_deg": 0.71,
+   "tip_deg": 0.96,
+   "model_tip_deg": 4.95,
+   "fitted_x": -2.57
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_lf_toward",
+   "measured_x": null,
+   "note": "a slow lean, not a tip (the legs give, or the lifted foot did not clear): no crossing",
+   "model_x": 23.16,
+   "lean_deg": 1.18,
+   "lean_pitch_roll": [
+    0.43,
+    1.11
+   ],
+   "creep_deg": 2.72,
+   "tip_deg": null,
+   "model_tip_deg": 4.89
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_rf_away",
+   "measured_x": -2.44,
+   "note": "",
+   "model_x": -11.95,
+   "lean_deg": 0.22,
+   "lean_pitch_roll": [
+    0.12,
+    -0.19
+   ],
+   "creep_deg": 0.33,
+   "tip_deg": 2.08,
+   "model_tip_deg": 4.95,
+   "fitted_x": -1.8
+  },
+  {
+   "run": "run-b15-32s-trick-1.krec#1",
+   "experiment": "edge_lb_toward",
+   "measured_x": -4.5,
+   "note": "",
+   "model_x": -6.83,
+   "lean_deg": 0.52,
+   "lean_pitch_roll": [
+    -0.19,
+    0.49
+   ],
+   "creep_deg": 0.01,
+   "tip_deg": 1.37,
+   "model_tip_deg": 4.89,
+   "fitted_x": -2.05
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_lf",
+   "measured_x": null,
+   "note": "a slow lean, not a tip (the legs give, or the lifted foot did not clear): no crossing",
+   "model_x": 8.06,
+   "lean_deg": 1.99,
+   "lean_pitch_roll": [
+    1.24,
+    1.59
+   ],
+   "creep_deg": 2.9,
+   "tip_deg": null,
+   "model_tip_deg": 4.95
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_rf",
+   "measured_x": 8.91,
+   "note": "",
+   "model_x": 8.06,
+   "lean_deg": -0.08,
+   "lean_pitch_roll": [
+    -0.11,
+    0.03
+   ],
+   "creep_deg": 1.09,
+   "tip_deg": 4.76,
+   "model_tip_deg": 4.95,
+   "fitted_x": 6.93
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_lb",
+   "measured_x": 7.99,
+   "note": "",
+   "model_x": 8.27,
+   "lean_deg": 0.12,
+   "lean_pitch_roll": [
+    -0.1,
+    0.08
+   ],
+   "creep_deg": 0.08,
+   "tip_deg": 3.57,
+   "model_tip_deg": 4.95,
+   "fitted_x": 6.22
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_rb",
+   "measured_x": null,
+   "note": "a slow lean, not a tip (the legs give, or the lifted foot did not clear): no crossing",
+   "model_x": 8.27,
+   "lean_deg": 1.2,
+   "lean_pitch_roll": [
+    -0.86,
+    -0.91
+   ],
+   "creep_deg": 1.7,
+   "tip_deg": null,
+   "model_tip_deg": 4.95
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_lf_away",
+   "measured_x": null,
+   "note": "a slow lean, not a tip (the legs give, or the lifted foot did not clear): no crossing",
+   "model_x": -11.95,
+   "lean_deg": 2.08,
+   "lean_pitch_roll": [
+    1.01,
+    1.83
+   ],
+   "creep_deg": 2.03,
+   "tip_deg": null,
+   "model_tip_deg": 4.95
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_lf_toward",
+   "measured_x": null,
+   "note": "a slow lean, not a tip (the legs give, or the lifted foot did not clear): no crossing",
+   "model_x": 23.16,
+   "lean_deg": 1.34,
+   "lean_pitch_roll": [
+    0.52,
+    1.24
+   ],
+   "creep_deg": 2.51,
+   "tip_deg": null,
+   "model_tip_deg": 4.89
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_rf_away",
+   "measured_x": -2.16,
+   "note": "",
+   "model_x": -11.95,
+   "lean_deg": 0.22,
+   "lean_pitch_roll": [
+    0.11,
+    -0.19
+   ],
+   "creep_deg": 0.43,
+   "tip_deg": 2.27,
+   "model_tip_deg": 4.95,
+   "fitted_x": -1.89
+  },
+  {
+   "run": "run-b15-124s-trick-2.krec#2",
+   "experiment": "edge_lb_toward",
+   "measured_x": -4.77,
+   "note": "",
+   "model_x": -6.83,
+   "lean_deg": 0.48,
+   "lean_pitch_roll": [
+    -0.2,
+    0.44
+   ],
+   "creep_deg": 0.1,
+   "tip_deg": 1.35,
+   "model_tip_deg": 4.89,
+   "fitted_x": -3.13
+  }
+ ],
+ "tip_rate": {
+  "events": 8,
+  "model_ms": 66.3,
+  "median_ms": 152.1,
+  "spread_ms": 60.6,
+  "pendulum_mm": 226.8,
+  "each_ms": [
+   85.8,
+   265.6,
+   157.7,
+   357.0,
+   131.4,
+   91.0,
+   154.2,
+   149.9
+  ]
+ },
+ "walks": [],
+ "notes": [
+  "tipped less than 60 % of the lifted foot's height (the lifted foot may not have cleared the floor, or the legs gave): edge_lf, edge_lf_away, edge_rf_away, edge_lb_toward, edge_rf_away, edge_lb_toward; their crossings are less sure than the +- say"
+ ],
+ "iterations": 10,
+ "battery_mv": [
+  7857.0,
+  8010.0
+ ],
+ "x_scale_check": {
+  "value": 1.1049,
+  "sd": 0.1432,
+  "holds": 12.0
+ },
+ "correlation": {
+  "imu_pitch": {
+   "imu_pitch": 1.0,
+   "imu_roll": 0.089,
+   "com_x": -0.31,
+   "com_y": -0.171,
+   "com_z": -0.117,
+   "length": 0.088,
+   "track": -0.01,
+   "sag": 0.002,
+   "twist": -0.011,
+   "lag_ms": 0.02,
+   "tau_ms": -0.028,
+   "tip_ms": -0.129
+  },
+  "imu_roll": {
+   "imu_pitch": 0.089,
+   "imu_roll": 1.0,
+   "com_x": -0.271,
+   "com_y": -0.405,
+   "com_z": 0.019,
+   "length": -0.015,
+   "track": 0.024,
+   "sag": -0.028,
+   "twist": 0.104,
+   "lag_ms": 0.003,
+   "tau_ms": -0.013,
+   "tip_ms": -0.173
+  },
+  "com_x": {
+   "imu_pitch": -0.31,
+   "imu_roll": -0.271,
+   "com_x": 1.0,
+   "com_y": 0.515,
+   "com_z": 0.318,
+   "length": 0.039,
+   "track": 0.058,
+   "sag": -0.087,
+   "twist": -0.061,
+   "lag_ms": -0.021,
+   "tau_ms": 0.017,
+   "tip_ms": 0.382
+  },
+  "com_y": {
+   "imu_pitch": -0.171,
+   "imu_roll": -0.405,
+   "com_x": 0.515,
+   "com_y": 1.0,
+   "com_z": -0.222,
+   "length": 0.027,
+   "track": 0.009,
+   "sag": -0.045,
+   "twist": -0.03,
+   "lag_ms": 0.007,
+   "tau_ms": -0.011,
+   "tip_ms": 0.361
+  },
+  "com_z": {
+   "imu_pitch": -0.117,
+   "imu_roll": 0.019,
+   "com_x": 0.318,
+   "com_y": -0.222,
+   "com_z": 1.0,
+   "length": -0.075,
+   "track": 0.106,
+   "sag": -0.099,
+   "twist": -0.046,
+   "lag_ms": -0.059,
+   "tau_ms": 0.06,
+   "tip_ms": 0.06
+  },
+  "length": {
+   "imu_pitch": 0.088,
+   "imu_roll": -0.015,
+   "com_x": 0.039,
+   "com_y": 0.027,
+   "com_z": -0.075,
+   "length": 1.0,
+   "track": -0.005,
+   "sag": -0.02,
+   "twist": -0.029,
+   "lag_ms": 0.088,
+   "tau_ms": -0.101,
+   "tip_ms": 0.002
+  },
+  "track": {
+   "imu_pitch": -0.01,
+   "imu_roll": 0.024,
+   "com_x": 0.058,
+   "com_y": 0.009,
+   "com_z": 0.106,
+   "length": -0.005,
+   "track": 1.0,
+   "sag": -0.02,
+   "twist": -0.024,
+   "lag_ms": 0.019,
+   "tau_ms": -0.049,
+   "tip_ms": 0.021
+  },
+  "sag": {
+   "imu_pitch": 0.002,
+   "imu_roll": -0.028,
+   "com_x": -0.087,
+   "com_y": -0.045,
+   "com_z": -0.099,
+   "length": -0.02,
+   "track": -0.02,
+   "sag": 1.0,
+   "twist": -0.033,
+   "lag_ms": -0.008,
+   "tau_ms": 0.074,
+   "tip_ms": -0.035
+  },
+  "twist": {
+   "imu_pitch": -0.011,
+   "imu_roll": 0.104,
+   "com_x": -0.061,
+   "com_y": -0.03,
+   "com_z": -0.046,
+   "length": -0.029,
+   "track": -0.024,
+   "sag": -0.033,
+   "twist": 1.0,
+   "lag_ms": 0.001,
+   "tau_ms": -0.007,
+   "tip_ms": -0.024
+  },
+  "lag_ms": {
+   "imu_pitch": 0.02,
+   "imu_roll": 0.003,
+   "com_x": -0.021,
+   "com_y": 0.007,
+   "com_z": -0.059,
+   "length": 0.088,
+   "track": 0.019,
+   "sag": -0.008,
+   "twist": 0.001,
+   "lag_ms": 1.0,
+   "tau_ms": -0.725,
+   "tip_ms": -0.007
+  },
+  "tau_ms": {
+   "imu_pitch": -0.028,
+   "imu_roll": -0.013,
+   "com_x": 0.017,
+   "com_y": -0.011,
+   "com_z": 0.06,
+   "length": -0.101,
+   "track": -0.049,
+   "sag": 0.074,
+   "twist": -0.007,
+   "lag_ms": -0.725,
+   "tau_ms": 1.0,
+   "tip_ms": 0.005
+  },
+  "tip_ms": {
+   "imu_pitch": -0.129,
+   "imu_roll": -0.173,
+   "com_x": 0.382,
+   "com_y": 0.361,
+   "com_z": 0.06,
+   "length": 0.002,
+   "track": 0.021,
+   "sag": -0.035,
+   "twist": -0.024,
+   "lag_ms": -0.007,
+   "tau_ms": 0.005,
+   "tip_ms": 1.0
+  }
+ }
+}

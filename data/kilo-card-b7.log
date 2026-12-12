@@ -1,0 +1,140 @@
+0 I Kilo mind, build 21d13ba7 (rear-up key A2 on: rear_up, stage 1) (KILO-MIND-KERNEL-1)
+1 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+2 I power: ARM 600 MHz, SoC 17 C, throttled 0x0; light sleep on (A7, then 30 s of nothing)
+5 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+6 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+7 I balance on by default (Kp 253/256)
+8 I IR remote on
+8 I distance guard on (BLUE from 200 mm standing, RED below 150 mm; docs/distance-guard.md)
+10 I link connected
+10 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+10 I timer: SpeedFactor is 1.51
+13 I body alive
+14 I HELLO proto 2.0 build 21d13ba7 reset COLD config OK caps 0x1f epoch 219
+14 I first HELLO 0.771 s after the kernel started (answering HELLO_REQ)
+1552 I SD: FAT partition mounted in 1537 ms (card 1536 ms; the main loop waited)
+1557 I SD: no body.json: nothing to flash at boot
+1557 I sdhost: emmc1: sdhost-bcm2835 loaded
+1557 I emmc: Found a valid version 4.xx SD card
+3201 I USB scan for Ethernet: done, 1644 ms (the main loop waited)
+3201 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3203 I event WATCHDOG arg=0 epoch=220
+3204 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3204 I usbdev0-1: Interface int9-0-1 found
+3204 W usbdev0-1: Function is not supported
+3204 I usbdev0-1: Interface int9-0-2 found
+3204 W PL011 line errors: break 1 overrun 1 framing 0 parity 0; baud switches with bytes still queued 0
+3211 I usbdev0-1: Using device/interface int9-0-2
+3211 I usbdev0-1: Device ven424-ec00 found (HS)
+3211 I usbdev0-1: Using device/interface ven424-ec00
+3212 W PL011 line errors: break 1 overrun 2 framing 0 parity 0; baud switches with bytes still queued 0
+3254 D STATS_REQ seq=173: no answer, retry 1
+3262 I card: kilorec/ has 32 files (3940 KB) of earlier boots; this is boot 7; saving on (SAVE_ON)
+3295 I card: 19 runs of earlier boots listed (kilo runs --host)
+4011 W PL011 line errors: break 1 overrun 3 framing 0 parity 0; baud switches with bytes still queued 0
+5010 W PL011 line errors: break 1 overrun 4 framing 0 parity 0; baud switches with bytes still queued 0
+5204 I Ethernet link up, 5193 ms after the net task started
+6011 W PL011 line errors: break 1 overrun 5 framing 0 parity 0; baud switches with bytes still queued 0
+7011 W PL011 line errors: break 1 overrun 6 framing 0 parity 0; baud switches with bytes still queued 0
+8011 W PL011 line errors: break 1 overrun 7 framing 0 parity 0; baud switches with bytes still queued 0
+8204 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8209 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8254 D STATS_REQ seq=252: no answer, retry 1
+8973 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 21d13ba7) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9011 W PL011 line errors: break 1 overrun 9 framing 0 parity 0; baud switches with bytes still queued 0
+9457 W dhcp: No response from server. Retrying.
+9466 I dhcp: IP address is 192.168.88.33
+9466 I DHCP lease arrived after the link-local fallback
+9466 I listening on 192.168.88.33:5300 (DHCP lease): kilo status --host 192.168.88.33
+9467 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 21d13ba7) at 192.168.88.33: kilo find, kilo status --host kilo.local
+10011 W PL011 line errors: break 1 overrun 10 framing 0 parity 0; baud switches with bytes still queued 0
+11010 W PL011 line errors: break 1 overrun 11 framing 0 parity 0; baud switches with bytes still queued 0
+12011 W PL011 line errors: break 1 overrun 12 framing 0 parity 0; baud switches with bytes still queued 0
+13010 W PL011 line errors: break 1 overrun 13 framing 0 parity 0; baud switches with bytes still queued 0
+14011 W PL011 line errors: break 1 overrun 14 framing 0 parity 0; baud switches with bytes still queued 0
+15011 W PL011 line errors: break 1 overrun 15 framing 0 parity 0; baud switches with bytes still queued 0
+16010 W PL011 line errors: break 1 overrun 16 framing 0 parity 0; baud switches with bytes still queued 0
+16492 I mDNS: first query answered, from 192.168.88.10 port 57327 (unicast reply)
+16879 I host: connection from 192.168.88.10:59598 (slot 0)
+16880 I host: client 0 connected (1 open)
+16910 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2628 us
+16911 I host: client 0 is a client (1 of 4)
+17011 W PL011 line errors: break 1 overrun 17 framing 0 parity 0; baud switches with bytes still queued 0
+17034 I host: client 0 closed
+18011 W PL011 line errors: break 1 overrun 18 framing 0 parity 0; baud switches with bytes still queued 0
+19011 W PL011 line errors: break 1 overrun 19 framing 0 parity 0; baud switches with bytes still queued 0
+19555 I planner bench trot: start 10 us; next() x1451 mean 19.76 us max 42 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+20011 W PL011 line errors: break 1 overrun 20 framing 0 parity 0; baud switches with bytes still queued 0
+21011 W PL011 line errors: break 1 overrun 21 framing 0 parity 0; baud switches with bytes still queued 0
+21174 I planner bench walk: start 5 us; next() x1427 mean 19.97 us max 39 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+22011 W PL011 line errors: break 1 overrun 22 framing 0 parity 0; baud switches with bytes still queued 0
+22789 I planner bench crawl: start 235 us; next() x1428 mean 30.77 us max 87 us (a tick is 20000 us; Python on the Pi: max 4500 us)
+22838 I noise bench: X25519 keygen 2333 us, ee 2491 us, se 2627 us (the mind's handshake, a pass each); the laptop's side 2449 + 5091 us; a 1024-byte record: seal mean
+23010 W PL011 line errors: break 1 overrun 23 framing 0 parity 0; baud switches with bytes still queued 0
+24011 W PL011 line errors: break 1 overrun 24 framing 0 parity 0; baud switches with bytes still queued 0
+25011 W PL011 line errors: break 1 overrun 25 framing 0 parity 0; baud switches with bytes still queued 0
+26010 W PL011 line errors: break 1 overrun 26 framing 0 parity 0; baud switches with bytes still queued 0
+27011 W PL011 line errors: break 1 overrun 27 framing 0 parity 0; baud switches with bytes still queued 0
+28010 W PL011 line errors: break 1 overrun 28 framing 0 parity 0; baud switches with bytes still queued 0
+29011 W PL011 line errors: break 1 overrun 29 framing 0 parity 0; baud switches with bytes still queued 0
+30011 W PL011 line errors: break 1 overrun 30 framing 0 parity 0; baud switches with bytes still queued 0
+31011 W PL011 line errors: break 1 overrun 31 framing 0 parity 0; baud switches with bytes still queued 0
+32011 W PL011 line errors: break 1 overrun 32 framing 0 parity 0; baud switches with bytes still queued 0
+33011 W PL011 line errors: break 1 overrun 33 framing 0 parity 0; baud switches with bytes still queued 0
+34010 W PL011 line errors: break 1 overrun 34 framing 0 parity 0; baud switches with bytes still queued 0
+35010 W PL011 line errors: break 1 overrun 35 framing 0 parity 0; baud switches with bytes still queued 0
+36011 W PL011 line errors: break 1 overrun 36 framing 0 parity 0; baud switches with bytes still queued 0
+37010 W PL011 line errors: break 1 overrun 37 framing 0 parity 0; baud switches with bytes still queued 0
+38011 W PL011 line errors: break 1 overrun 38 framing 0 parity 0; baud switches with bytes still queued 0
+39011 W PL011 line errors: break 1 overrun 39 framing 0 parity 0; baud switches with bytes still queued 0
+40010 W PL011 line errors: break 1 overrun 40 framing 0 parity 0; baud switches with bytes still queued 0
+41010 W PL011 line errors: break 1 overrun 41 framing 0 parity 0; baud switches with bytes still queued 0
+42011 W PL011 line errors: break 1 overrun 42 framing 0 parity 0; baud switches with bytes still queued 0
+43010 W PL011 line errors: break 1 overrun 43 framing 0 parity 0; baud switches with bytes still queued 0
+44011 W PL011 line errors: break 1 overrun 44 framing 0 parity 0; baud switches with bytes still queued 0
+45011 W PL011 line errors: break 1 overrun 45 framing 0 parity 0; baud switches with bytes still queued 0
+46010 W PL011 line errors: break 1 overrun 46 framing 0 parity 0; baud switches with bytes still queued 0
+47011 W PL011 line errors: break 1 overrun 47 framing 0 parity 0; baud switches with bytes still queued 0
+48011 W PL011 line errors: break 1 overrun 48 framing 0 parity 0; baud switches with bytes still queued 0
+49010 W PL011 line errors: break 1 overrun 49 framing 0 parity 0; baud switches with bytes still queued 0
+50011 W PL011 line errors: break 1 overrun 50 framing 0 parity 0; baud switches with bytes still queued 0
+51011 W PL011 line errors: break 1 overrun 51 framing 0 parity 0; baud switches with bytes still queued 0
+52010 W PL011 line errors: break 1 overrun 52 framing 0 parity 0; baud switches with bytes still queued 0
+53011 W PL011 line errors: break 1 overrun 53 framing 0 parity 0; baud switches with bytes still queued 0
+54011 W PL011 line errors: break 1 overrun 54 framing 0 parity 0; baud switches with bytes still queued 0
+55011 W PL011 line errors: break 1 overrun 55 framing 0 parity 0; baud switches with bytes still queued 0
+56011 W PL011 line errors: break 1 overrun 56 framing 0 parity 0; baud switches with bytes still queued 0
+57011 W PL011 line errors: break 1 overrun 57 framing 0 parity 0; baud switches with bytes still queued 0
+58010 W PL011 line errors: break 1 overrun 58 framing 0 parity 0; baud switches with bytes still queued 0
+59011 W PL011 line errors: break 1 overrun 59 framing 0 parity 0; baud switches with bytes still queued 0
+60011 W PL011 line errors: break 1 overrun 60 framing 0 parity 0; baud switches with bytes still queued 0
+61010 W PL011 line errors: break 1 overrun 61 framing 0 parity 0; baud switches with bytes still queued 0
+62011 W PL011 line errors: break 1 overrun 62 framing 0 parity 0; baud switches with bytes still queued 0
+63011 W PL011 line errors: break 1 overrun 63 framing 0 parity 0; baud switches with bytes still queued 0
+64010 W PL011 line errors: break 1 overrun 64 framing 0 parity 0; baud switches with bytes still queued 0
+65010 W PL011 line errors: break 1 overrun 65 framing 0 parity 0; baud switches with bytes still queued 0
+66011 W PL011 line errors: break 1 overrun 66 framing 0 parity 0; baud switches with bytes still queued 0
+67011 W PL011 line errors: break 1 overrun 67 framing 0 parity 0; baud switches with bytes still queued 0
+68011 W PL011 line errors: break 1 overrun 68 framing 0 parity 0; baud switches with bytes still queued 0
+69011 W PL011 line errors: break 1 overrun 69 framing 0 parity 0; baud switches with bytes still queued 0
+70010 W PL011 line errors: break 1 overrun 70 framing 0 parity 0; baud switches with bytes still queued 0
+71011 W PL011 line errors: break 1 overrun 71 framing 0 parity 0; baud switches with bytes still queued 0
+72011 W PL011 line errors: break 1 overrun 72 framing 0 parity 0; baud switches with bytes still queued 0
+73010 W PL011 line errors: break 1 overrun 73 framing 0 parity 0; baud switches with bytes still queued 0
+74011 W PL011 line errors: break 1 overrun 74 framing 0 parity 0; baud switches with bytes still queued 0
+75011 W PL011 line errors: break 1 overrun 75 framing 0 parity 0; baud switches with bytes still queued 0
+76359 M session: uptime_s=75 mind_build=21d13ba7 boot=7
+76359 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+76359 M walks: started=0 ok=0 holds=0 catches=0
+76359 M tricks: started=0 |
+76359 M refusals: total=0
+76359 M body: falls=0 recovered=0 watchdog=1 low_battery=0 events=1 reboots=0 battery_mv=7913 battery_min_mv=7913
+76359 M link: rx=1795 tx=1162 heartbeats=361 decode_errors=75 crc=38 cobs=37 overflow=0 tx_deferred=0 tx_short=0
+76359 M record: ram_used=131784 ram_capacity=67108864 blocks=9 dropped_blocks=0 records=3026 heartbeats=361 runs=0 loop_max_us=2992 period_max_us=3188158
+76359 M card: state=saving save_on=1 boot=7 saved_seq=8 unsaved=712 bytes=4166271 files=33 writes=38 write_max_us=54843 slow=0 errors=0
+76359 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 readings=0 dropouts=0 floor_ignored=861 min_mm=-1
+76359 M alive: moves=0 sit_failures=0
+76359 M power: state=awake for_s=76 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=76 drowsy_s=0 asleep_s=0
+76359 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=23 throttled=0x0
+76359 M battery: mv=7913 min_mv=7913 mv_per_min_1m=-56.2 5m=-75.4 15m=-75.4 30m=-75.4 this_state=? samples=7
+76359 M power_segments: none

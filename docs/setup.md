@@ -101,7 +101,7 @@ Every update after that, with the card mounted at `CARD`:
 ```sh
 kilo card CARD [KILO_REAR_UP=1]   # build both programs, write them, read them back
 kilo card CARD --status           # what the mind left: the last flash result, the log's end
-kilo card CARD --fetch            # copy every boot ~/kilo-logs does not have yet
+kilo card CARD --fetch            # copy every boot data/ does not have yet
 ```
 
 Eject the card before pulling it out. In WSL the reader belongs to Windows:
@@ -116,7 +116,7 @@ reader (`--host IP`, or Kilo found as `kilo.local` when it is left out):
 
 ```sh
 kilo status --host IP [--lines N]          # both builds, the card's last flash result, the saved boots
-kilo fetch --host IP                       # every boot ~/kilo-logs does not have yet, and the one he is in
+kilo fetch --host IP                       # every boot data/ does not have yet, and the one he is in
 kilo update --host IP [KILO_REAR_UP=1]     # build both programs, flash the board, install the kernel
 ```
 
@@ -124,6 +124,11 @@ kilo update --host IP [KILO_REAR_UP=1]     # build both programs, flash the boar
 writes for the same boot, so the checks below read them alike. A boot is
 kept only whole: if the link drops, run it again. The boot Kilo is in is
 fetched again every time, until it has ended.
+
+Both write into the repository's `data/` folder and refresh its index,
+`data/index.json` (which build each boot ran, what was played and how it
+ended). Commit and push what they brought, so the other machine has it;
+`data/README.md` says what belongs there.
 
 `kilo update` flashes the board first, through the mind, and keeps that
 firmware on the card as `body.bin`/`body.json`, so the check at boot keeps
@@ -161,5 +166,5 @@ After Kilo has run on the floor, fetch the recordings and check the whole
 boot against the model:
 
 ```sh
-cd mind && ../.venv/bin/python -m kilo.logs boot ~/kilo-logs/rec-card-bNN.krec
+cd mind && ../.venv/bin/python -m kilo.logs boot ../data/rec-card-bNN.krec
 ```
