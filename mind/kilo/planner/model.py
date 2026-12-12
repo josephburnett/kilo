@@ -190,10 +190,13 @@ class BodyModel:
                           ("trot", float(P.MODEL_TRAVEL_TROT_GROUND_FRAC)),
                           ("crawl", float(P.MODEL_TRAVEL_CRAWL_GROUND_FRAC)))
 
-    # ...how he turns (kernel/mind/engine/heading.h): walking straight a steer turns him this share of what it
-    # would turn two wheels track_mm apart; turning in place, by gait, this share; and each gait's own turn
-    # (deg/s, + left) walking straight and turning in place, which the heading hold steers off
-    steer_turn_frac: float = float(P.MODEL_TRAVEL_STEER_TURN_FRAC)
+    # ...how he turns (kernel/mind/engine/heading.h), by gait: walking straight a steer turns him this share of
+    # what the feet's stride difference would turn two wheels track_mm apart; turning in place, this share;
+    # and each gait's own turn (deg/s, + left) walking straight and turning in place, which the heading hold
+    # steers off (kilo.logs.walks reads all four from every walk)
+    steer_frac: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_STEER_FRAC)),
+                         ("trot", float(P.MODEL_TRAVEL_TROT_STEER_FRAC)),
+                         ("crawl", float(P.MODEL_TRAVEL_CRAWL_STEER_FRAC)))
     turn_frac: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_TURN_FRAC)),
                         ("trot", float(P.MODEL_TRAVEL_TROT_TURN_FRAC)),
                         ("crawl", float(P.MODEL_TRAVEL_CRAWL_TURN_FRAC)))

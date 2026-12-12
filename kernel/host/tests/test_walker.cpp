@@ -372,7 +372,9 @@ void test_heading_hold() {
   r.run_ms(200);
   CHECKF(h.holding() && std::fabs(h.error()) < 0.5, "error %.2f", (double)h.error());
   r.walker.abort("test", true);
-  CHECK(r.log.has("walk heading: walk straight turned") && r.log.has("(model 3.30)"));
+  char model_own[32];  // the log says the model's own turn it started from ([model.travel])
+  snprintf(model_own, sizeof model_own, "(model %.2f)", (double)KILO_MODEL_TRAVEL_WALK_YAW_DPS);
+  CHECK(r.log.has("walk heading: walk straight turned") && r.log.has(model_own));
   CHECKF(std::fabs(r.walker.learned_own(*g.gait, Motion::Straight) - h.learned()) < 1e-6 &&
              r.walker.learned_own(*g.gait, Motion::Straight) > (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS + 0.02,
          "learned %.3f", (double)r.walker.learned_own(*g.gait, Motion::Straight));
@@ -427,7 +429,9 @@ void test_turn_in_place_hold() {
   CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS);  // not this one
   CHECK(r.log.has("walk heading: the trim is at its bound (0.60) turning"));
   r.walker.abort("test", true);
-  CHECK(r.log.has("walk heading: walk turning turned") && r.log.has("(plan 15.") && r.log.has("(model 3.20)"));
+  char model_own[32];
+  snprintf(model_own, sizeof model_own, "(model %.2f)", (double)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS);
+  CHECK(r.log.has("walk heading: walk turning turned") && r.log.has("(plan 15.") && r.log.has(model_own));
   CHECK(r.walker.learned_own(*g.gait, Motion::Turn) < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3);
 }
 

@@ -15,10 +15,13 @@
                               distance sensor against a wall ahead (kilo.logs.wall)
     python -m kilo.logs battery FILE|DIR ... [--write] [--new-pack BOOT | --card-reset BOOT] [--json]   each
                               play's dip in the pack and the battery each move needs to start (kilo.logs.battery)
-    python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections,rock] [--no-fixtures] [--json]
+    python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections,rock,walks] [--no-fixtures] [--json]
                               what every recording can still teach the model: servo strength against the pack's
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose,
-                              the trot's rock against the model's pendulum (kilo.logs.learn; the whole-boot check prints them for its boot)
+                              the trot's rock against the model's pendulum, each walk's turn, ground travel and
+                              swing against [model.travel] (kilo.logs.learn; the whole-boot check prints them for its boot)
+    python -m kilo.logs walks [FILE|DIR ...] [--write] [--json]   every walk against [model.travel] and the fits
+                              (kilo.logs.walks); --write rebuilds mind/tests/fixtures/walks.json from data/
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
 
@@ -103,11 +106,17 @@ def build_parser() -> argparse.ArgumentParser:
                                       "corrections per pose, the trot's rock (kilo.logs.learn)")
     le.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings, or folders searched for them")
     le.add_argument("--only", default=None, metavar="LIST",
-                    help="these tables: strength,margin,charge,corrections,rock")
+                    help="these tables: strength,margin,charge,corrections,rock,walks")
     le.add_argument("--no-fixtures", action="store_true",
                     help="leave out the plays the test fixtures hold (boots whose recordings are elsewhere)")
     le.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
     le.add_argument("--json", action="store_true")
+    wk = sub.add_parser("walks", help="every walk against the model's travel: turning, the own turn, ground travel "
+                                      "against a wall, the swing per step, and the fits (kilo.logs.walks)")
+    wk.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings or folders (default: data/)")
+    wk.add_argument("--write", action="store_true",
+                    help="rebuild mind/tests/fixtures/walks.json from them")
+    wk.add_argument("--json", action="store_true")
     ix = sub.add_parser("index", help="rebuild the recordings folder's index.json from its files: which build each "
                                       "data set is from, its moves (kilo.logs.index); the notes are kept")
     ix.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
@@ -243,6 +252,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import learn
 
         return learn.main(args)
+    if args.cmd == "walks":
+        from kilo.logs import walks
+
+        return walks.main(args)
     if args.cmd == "index":
         from kilo.logs import index
 

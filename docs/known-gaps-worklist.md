@@ -58,20 +58,28 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
      ground; the sitting roll against a hind leg's zero.
 
 7. **Ground travel of the trot and the crawl.**
-   - Gap: the trot's and crawl's ground fractions are 1; the walk's 0.73.
+   - Gap: the trot's and crawl's ground fractions are 1, unmeasured; the
+     walk's 0.76 rests on three walks at 58 mm/s (sd 0.06) and none at
+     other speeds. Every trot toward a wall so far failed the wall's checks.
    - Why: he covers less ground than planned.
-   - To close: a trot and a crawl toward a wall, then `kilo log wall`.
+   - To close: a straight trot and a crawl, unsteered, toward a wall from
+     over 300 mm, and a walk at 23 mm/s; `kilo log learn` lists them.
 
 8. **Turning.**
-   - Gap: `steer_turn_frac` 0.13 (walks suggest 0.31); the trot's turn
-     rests on one turn, the crawl's on none.
+   - Gap: fitted to the yaw against the feet: the walk turns 0.196 ± 0.003
+     of the wheels in place, the trot 0.140 ± 0.006 in place and 0.10 ±
+     0.01 steered. The walk's steer share is taken from its turn (its
+     straight walks spread too little to fit one); the crawl never steered
+     or turned. The trot's own turn in place is +1.0 to +9.2°/s between
+     boots on the same plan.
    - Why: he curves until the heading hold has learned.
-   - To close: straight walks with a known steer, turns in place in the
-     trot and the crawl.
+   - To close: walks steered at a fixed steer both ways, crawl turns in
+     place, more trot turns in place left and right.
 
 9. **Foot rectangle length.**
    - Gap: the model has 123 mm front to back; a tape says 133, the
-     self-measurement 132.
+     self-measurement 132. The walks do not tell them apart: the trot's
+     rock fits alike from 113 to 138 mm.
    - Why: every stability margin is computed in it.
    - To close: a fore-aft lean to the tipping point.
 
@@ -93,10 +101,15 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - To close: the kitchen-scale measurement, then `kilo model scale`.
 
 13. **He pulls to the left.**
-    - Gap: walking straight he turns about 3°/s left; the heading trim sits
-      at its bound. First suspect: the left hind shoulder one spline off.
+    - Gap: the walk turns +4.3°/s left of what its feet ask (+0.9 to +6.9
+      between boots, the same from 23 to 64 mm/s), +3.0 turning in place;
+      the trot -0.3, the crawl +1.7. At 23 mm/s the trim needs 0.57 of its
+      0.6 bound. Walking backward the walk also turns left, which a shorter
+      stride on one side would not do (inference): a leg's zero, a leg's
+      length or the weight to one side remain.
     - Why: the hold spends its range on it.
-    - To close: a slow walk along a line, the steering test, the horn by eye.
+    - To close: longer backward walks at 58 mm/s, a walk at each pack level,
+      the calibration zeros read back, the floor noted for each run.
 
 14. **Reach of the left front leg.**
     - Gap: `butt_up` ran its shoulder and knee to the end of their travel,
@@ -217,9 +230,12 @@ Where the board's balance through the declared support falls short.
 27. **The trot's rock.**
     - Gap: each pair lands where the model's pendulum says the diagonal ends
       upright (`trot_rock_extra_ms` 86, 1.27° rms on 8-tick trots). Above
-      150 mm/s every trot ends 2.0 to 2.9° tipped away from the front foot
-      in the air, 2.3 to 4.8° off the model. At 144 mm/s the end varies
-      -2.4 to +2.0° between boots on the same plan.
+      150 mm/s every trot ends 2.0 to 2.7° tipped away from the front foot
+      in the air whatever the landing, 2.3 to 4.8° off the model; a fixed
+      fall time of about 210 ms fits every trot better (1.29° rms against
+      2.27). On the same plan the end differs up to 3.3° between boots, not
+      with the pack. The plan's prediction carries no rock at all: the trot
+      swings 3 to 6° of roll per cycle against 0 predicted.
     - Why: it tilts every diagonal.
     - To close: trots at 201.6 mm/s with the landing stepped a few mm either
       side; corr_roll compared between boots at 144 mm/s.
