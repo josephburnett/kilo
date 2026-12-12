@@ -287,10 +287,13 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // corrected output, so nothing jumps. Inside, a request turned off or an
   // IMU_FAULT lets them decay through the filter and slew.
   //
-  // A stream with joint-angle legs balances in joint space while its next
-  // key has BALANCE, against the key's predicted attitude (on the tripod of
-  // the hind feet and the tail: geometrically, below); otherwise the
-  // corrections decay through the filter and slew.
+  // A stream with joint-angle legs balances through the support its keys
+  // declare (stream_balance: the segment's, what both its ends have on the
+  // floor), against the key's predicted attitude: in joint space on all four
+  // feet; on the hind legs geometrically (below); on three feet, the front
+  // feet alone or a diagonal the corrections are held as they are; with
+  // nothing on the floor that can push, and when SET_BALANCE has it off,
+  // they decay through the filter and slew.
   //
   // A stream of feet and IDLE STANCE balance geometrically: the
   // corrections tilt the body through the IK's leg lengths instead of being
@@ -316,16 +319,17 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // down. The loop trims on four feet; on three the plan's own lean holds
   // the mass inside the triangle.
   //
-  // On the tripod of the hind feet and the tail tip (joint-mode legs, the
-  // support played exactly RB LB TAIL: the front feet up) the balance is
+  // On the hind legs (joint-mode legs, the support played a hind foot and
+  // no front one: the tripod of the hind feet and the tail's tip, or the
+  // hind feet alone) the balance is
   // geometric too, the roll alone: its correction draws the raised side's
   // hind foot up along the body's z by W sin(corr) (stream.h), which rolls
   // him by that angle, so the controller sees the residual as above (ref:
   // the key's roll), at a share of Kp (BAL_TRIPOD_SHARE_256: through the
   // hind legs' lag the tripod's loop overshoots sooner). The pitch is not corrected
   // there: he rests on the tail, and both hind legs together would only
-  // pitch him about it. It runs while the next key has BALANCE. When the
-  // tripod ends (or BALANCE goes) the roll's correction decays through the
+  // pitch him about it. When the hind legs' support ends (the front feet
+  // come down) the roll's correction decays through the
   // hind legs until it is 0; only then does the joint-space balance take
   // the legs, from zero, so nothing jumps.
   bool joints = on && !stream_feet(f) && !b.arb.reflex_active;
@@ -338,10 +342,11 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   if (joints && !tri) {
     ref_r = f.cur.roll;
     ref_p = f.cur.pitch;
-    balance_step(b.bal, stream_balance(f) == BAL_JOINTS && !b.imu_fault, b.att, ref_r, ref_p);
+    if (stream_balance(f) != BAL_HOLD || !b.bal.enable)
+      balance_step(b.bal, stream_balance(f) == BAL_JOINTS && b.bal.enable && !b.imu_fault, b.att, ref_r, ref_p);
   } else if (geo) {
     bool want =
-        (tri ? stream_balance(f) == BAL_TRIPOD && stream_tripod(f) : b.balance_req || b.bal.enable) && !b.imu_fault;
+        (tri ? stream_tripod(f) && b.bal.enable : b.balance_req || b.bal.enable) && !b.imu_fault;
     if (on && !tri && (f.support & 0xF) != 0xF)
       b.bal.hold = BAL_HOLD_TICKS + 1;
     else if (b.bal.hold)

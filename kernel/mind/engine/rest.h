@@ -72,6 +72,13 @@ constexpr uint32_t kBelly = (1u << kBellyL) | (1u << kBellyR);
 constexpr uint32_t kTail = 1u << kTailTip;
 // On the hind feet and the tail tip alone (the rear-up's stand): what leg_load counts his lean on.
 constexpr uint32_t kHindTripod = (1u << (kFootLF + 2)) | (1u << (kFootLF + 3)) | kTail;
+// What of contacts can push on the floor, as a POSE key's support (the feet LF RF RB LB and the tail's tip):
+// what the board balances through. A knee, a haunch or the belly carries him but the board cannot push with it.
+constexpr uint8_t support_bits(uint32_t contacts) {
+  return (uint8_t)((contacts & kFeet) | ((contacts & kTail) ? KILO_SUPPORT_FLAGS_TAIL : 0u));
+}
+static_assert(KILO_SUPPORT_FLAGS_LF == 1u << kFootLF && KILO_SUPPORT_FLAGS_LB == 1u << (kFootLF + 3),
+              "the support bits are the feet's contact bits");
 // What may carry him in a posture and between postures: the feet, the knees, the haunches, the belly and
 // the tail (not his back, the Pi, the nose or a shoulder).
 constexpr uint32_t kMayCarry = kFeet | kKnees | kHaunches | kBelly | kTail;

@@ -78,6 +78,7 @@ void Predictor::finish(int f, bool back) {
     p_.roll[f] = a16(telemetry_roll(m_[0], r));
     p_.four_feet[f] = r.contacts == kFeet && r.margin >= kBalanceMarginMm;
     p_.tripod[f] = r.contacts == kHindTripod;
+    p_.support[f] = support_bits(r.contacts);
     if (f == t_->loop_end)
       for (int v = 0; v < n_models_; v++) at_end_[v] = cur_[v];
   }

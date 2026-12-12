@@ -108,9 +108,10 @@ def play(rear, case: str, kp: float | None):
             "end_roll": float(pr.roll[settled][-10:].mean())}
 
 
-def test_the_stand_asks_for_the_tripods_balance(planned):
-    """The predictor has him on the hind feet and the tail alone from the stand to the fold; the keys there
-    carry BALANCE and the support RB LB TAIL, and the stand's 68.5 deg nose up."""
+def test_every_key_says_what_he_stands_on(planned):
+    """Every key declares what the model has him on there (the board balances through it): the hind feet and the
+    tail alone from the stand to the fold (the support RB LB TAIL, the stand's 68.5 deg nose up), the feet
+    (and the tail's tip) everywhere else; no key declares nothing."""
     t, info, pred, track = planned
     on = [i for i, f in enumerate(pred["frames"]) if f["tripod"]]
     assert on == list(range(4, 11)), on  # rear, stretch, bat_l, unbat, bat_r, unbat, fold
@@ -124,11 +125,10 @@ def test_the_stand_asks_for_the_tripods_balance(planned):
                 i += 1
         for f, keys in per.items():
             for m in keys:
-                bal = bool(m.flags & P.PoseFlags.BALANCE)
+                # every key says what the model has him on there; never nothing
+                assert m.support == pred["frames"][f]["support"] and m.support & 0xF, (f, m)
                 if f in on:
-                    assert bal and m.support == TRIPOD and m.pitch == round(-track[f] * 16) < -66 * 16, (f, m)
-                else:
-                    assert m.support == 0 and bal == pred["frames"][f]["four_feet"], (f, m)
+                    assert m.support == TRIPOD and m.pitch == round(-track[f] * 16) < -66 * 16, (f, m)
     finally:
         b.close()
 

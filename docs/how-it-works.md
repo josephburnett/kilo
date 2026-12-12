@@ -33,14 +33,33 @@ attitude the mind predicts there, and which feet are on the ground. The body
 queues up to 5 keys and moves from where it is to the next key, arriving
 exactly on its tick, in a straight line or along a cosine ease.
 
-The body corrects error itself. Its balance layer compares the measured
-pitch and roll with the key's predicted attitude and adjusts the legs. Every
-`TELEMETRY` frame reports the measured attitude, the reference, and the
-correction, so the mind sees the error and what the body did about it.
-Standing on the hind feet and the tail's tip (the rear-up's stand; the key
-says so in its supports) the body corrects only the roll, and only through
-the hind legs: the foot on the side that is too high is drawn up, as far as
-that knee can still fold. The pitch rests on the tail and is left alone.
+The body corrects error itself, and balance is always on. Every key says
+what he stands on there (its support: the feet and the tail's tip the model
+has on the floor), and the body balances through it: it compares the
+measured pitch and roll with the key's predicted attitude and adjusts the
+legs that are on the floor. Between two keys it goes by what both have on
+the floor. Every `TELEMETRY` frame reports the measured attitude, the
+reference, the correction and the support, so the mind sees the error and
+what the body did about it. What it can do depends on the support:
+
+- **All four feet:** pitch and roll, through every leg.
+- **A hind foot and no front one** (the hind feet and the tail's tip, the
+  hind feet alone): the roll only, through the hind legs: the foot on the
+  side that is too high is drawn up, as far as that knee can still fold.
+  The pitch pivots on the hind feet; nothing in front can push it back, so
+  keeping it is the plan's job, not the body's.
+- **Three feet, the front feet alone, a diagonal:** the correction is held
+  as it is. Through the feet he pivots on it would push him further over.
+- **Nothing that can push on the floor** (mid-flip in the get-up): no
+  correction.
+
+The correction moves at most 1° a tick (50° a second), through a filter
+of about 0.1 s, and the servos answer about 0.12 s later: it trims slow
+errors, a lean or a leg that gives, and cannot catch a tip that runs at
+tens of degrees a second.
+A move that turns him faster than the correction can follow is the plan's
+to keep inside what the model holds, and the mind's watch stops it when he
+leaves the model's path by more than the body can take back.
 
 The body never depends on the mind for safety:
 
@@ -134,6 +153,9 @@ Every move takes the same path, whoever asked for it.
    battery at rest, whoever asks for it: a key, the laptop, the behaviour or
    the random mode. One check judges them all as they are asked for: the
    pack at rest, less the dip the move causes, must stay at or above 6.0 V.
+   A play counts toward its move's dip once it ran to its end, or was
+   stopped after the frame where the model puts the move's peak servo load:
+   by then it has drawn the pack as the whole move does.
    On USB power there is no pack to judge. The postures and the random
    mode's small moves are not judged. A refusal is logged with the numbers
    and recorded as a refused trick; only a key's, the laptop's and the
@@ -146,9 +168,8 @@ Every move takes the same path, whoever asked for it.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
    walker sends the poses as `POSE` keys, each with its tick and predicted
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
-   one key per keyframe. A key asks for the body's balance where the model
-   has him on his four feet alone or on the hind feet and the tail's tip
-   alone.
+   one key per keyframe. Every key says what the model has him standing on
+   there, and the body balances through it.
 5. **Watch.** The player compares every `TELEMETRY` reading with the
    predicted path. A reading drifting off the path holds the next keys until
    it settles (at most 3 holds a play). Five readings in a row outside the
