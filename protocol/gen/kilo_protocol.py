@@ -1910,7 +1910,7 @@ class Telemetry:
     rate_roll: int = 0  # deg/s x 0.0625
     rate_yaw: int = 0  # deg/s x 0.0625
     dist_mm: int = 0  # mm; 0 = no echo
-    batt_mv: int = 0  # mV; filtered
+    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)
     mode: int = 0  # enum mode
     owners: int = 0  # low nibble leg owner, high nibble head owner (enum owner)
     flags: int = 0  # flags telemetry_flags

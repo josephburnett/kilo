@@ -894,7 +894,7 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     int16_t rate_roll; /* deg/s x 0.0625 */
     int16_t rate_yaw; /* deg/s x 0.0625 */
     uint16_t dist_mm; /* mm; 0 = no echo */
-    uint16_t batt_mv; /* mV; filtered */
+    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h) */
     uint8_t mode; /* enum mode */
     uint8_t owners; /* low nibble leg owner, high nibble head owner (enum owner) */
     uint16_t flags; /* flags telemetry_flags */

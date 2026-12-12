@@ -368,3 +368,21 @@ def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, mon
     assert after.since_boot == 1 and after.moves["hi"].plays == 1 and after.moves["hi"].last_boot == 2
     # both at once: refused
     assert B.main(_args(tmp_path, args.files, card_reset=1, new_pack=1)) == 2
+
+
+def test_the_pack_under_a_phase_s_load_undoes_the_body_s_filter():
+    # the body samples the pack 10 times a second through an IIR of alpha 1/16; TELEMETRY carries it 25 times
+    # a second: the pack at 8000 mV, 7500 under a load from 2.0 to 2.6 s, 7800 from 2.6 to 3.2 s
+    def raw(t):
+        return 7500 if 2.0 <= t < 2.6 else 7800 if 2.6 <= t < 3.2 else 8000
+    y, tel, n = 8000.0, [], 0
+    for i in range(0, 1000):  # 4 ms steps
+        t = i * 0.004
+        if i % 25 == 0:  # a 10 Hz sample
+            y += (raw(t) - y) / 16
+        if i % 10 == 0:  # a 25 Hz TELEMETRY
+            tel.append((int(t * S), round(y)))
+    u = B._under_load(tel, int(2.0 * S), int(2.6 * S))
+    assert abs(u["load_mv"] - 7500) <= 15 and u["mean_mv"] > 7800, u  # the reading lags; the load does not
+    u = B._under_load(tel, int(2.6 * S), int(3.2 * S))
+    assert abs(u["load_mv"] - 7800) <= 15, u

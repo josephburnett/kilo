@@ -11,7 +11,7 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
 1. **Tail direction.**
    - Gap: `[model.tail] sign` +1 is unmeasured; one sighting says -1, the
      scratch's roll +1.
-   - Why: it moves 1 mm of centre of mass, which decides the scratch's roll.
+   - Why: 1 mm of centre of mass; the scratch's roll.
    - To close: the self-measurement's tail experiment.
 
 2. **What a leg servo holds, and at what voltage.**
@@ -25,8 +25,7 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
      fit (`kilo.measure.hold`).
 
 3. **Each servo's own behaviour, and the sway.**
-   - Gap: per-servo lag, speed and give are defaults for all 16 joints;
-     sway frequency and damping are 0. The get-ups fit a left hind servo 1.3
+   - Gap: per-servo lag, speed and give are defaults; the sway is 0. The get-ups fit a left hind servo 1.3
      to 2.1 times as soft; a recorded rear-up rules that out.
    - Why: an uneven servo rolls him unpredicted.
    - To close: the self-measurement's quick lifts, then `kilo model fit`.
@@ -45,7 +44,7 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
      centre of mass or servo fits all three; a lean that follows the knees'
      bend points at a hind knee's zero or give (inference). The model counts
      the most lean seen (`tripod_lean_deg` 3.7).
-   - Why: every three-legged move, every tip to the side, the stand's load.
+   - Why: every tip to the side.
    - To close: a held three-legged pose per leg in the self-measurement,
      the hind knees' zeros checked, then `kilo model fit`.
 
@@ -54,14 +53,12 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
      (`imu_pitch_deg`, `imu_roll_deg`): mounting or leg length, unknown. In
      SIT he reads 0.7° more nose down than the reference and 1.3° right side
      down; STAND 0.9° right side down; walks 0.3 to 0.8° right side up.
-   - Why: it is added to every prediction; if it is the legs, their
-     lengths are wrong.
+   - Why: it is added to every prediction.
    - To close: a reading with the frame level on blocks, legs off the
      ground; the sitting roll against a hind leg's zero.
 
 7. **Ground travel of the trot and the crawl.**
-   - Gap: `trot_ground_frac`, `crawl_ground_frac` are 1; the walk measured
-     0.73.
+   - Gap: the trot's and crawl's ground fractions are 1; the walk's 0.73.
    - Why: he covers less ground than planned.
    - To close: a trot and a crawl toward a wall, then `kilo log wall`.
 
@@ -87,9 +84,8 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - Gap: leg link masses, the Pi's position, the frame's inertia, the
       tail's mass, servo strength and friction, most of `[model.outline]`,
       `[model.head]` and `[model.sensor]`, and `pan_sign` are estimates.
-    - Why: they decide what touches the floor when he lies and gets up.
-    - To close: a ruler and a scale; a look at which way a positive pan
-      turns the head.
+    - Why: what touches the floor when he lies.
+    - To close: a ruler, a scale, a look at the pan.
 
 12. **Height of the centre of mass.**
     - Gap: `com_dz_mm` 3.4 is fitted to the get-ups, not measured.
@@ -99,13 +95,13 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
 13. **He pulls to the left.**
     - Gap: walking straight he turns about 3°/s left; the heading trim sits
       at its bound. First suspect: the left hind shoulder one spline off.
-    - Why: the hold spends its range on a fault of the body.
+    - Why: the hold spends its range on it.
     - To close: a slow walk along a line, the steering test, the horn by eye.
 
 14. **Reach of the left front leg.**
     - Gap: `butt_up` ran its shoulder and knee to the end of their travel,
       unpredicted.
-    - Why: the planner believes poses reachable that are not.
+    - Why: unreachable poses look reachable.
     - To close: its stored calibration against the model's; photographs.
 
 15. **Lean on three legs.**
@@ -117,7 +113,7 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
 16. **The self-measurement tips him too little.**
     - Gap: most lifts do not reach the tipping point; its fit (feet 132.8
       mm apart, servo lag 74 ms) makes the walks fit worse.
-    - Why: it is how he is meant to learn his own body.
+    - Why: it is how he learns his body.
     - To close: lifts that reach the tip, then a fit the walks agree with.
 
 17. **What the tail tip carries.**
@@ -153,8 +149,8 @@ Where the board's balance through the declared support falls short.
       lower overloads the hind servos. The roll balance now stays on through
       "lower"; on the dynamics that changes the roll by 1 to 2°.
     - Why: the landing, not the plan, saved him.
-    - To close: the next plays: roll, yaw rate and corr_roll in "lower", and
-      video from the front. A hind foot slipping or one front paw landing
+    - To close: the next plays' roll, yaw rate and corr_roll in "lower",
+      with video from the front. A hind foot slipping or one front paw landing
       first would turn him this way (inference).
 
 20. **What the balance cannot take back.**
@@ -182,7 +178,7 @@ Where the board's balance through the declared support falls short.
     - Gap: on that support the fall reflex allows 85° nose up so the stand
       may be 70; 85 and its 5° margin are chosen. No play has passed 75 (the
       highest 67.4).
-    - Why: too low calls the stand a fall; too high holds a fall longer.
+    - Why: it decides what counts as a fall.
     - To close: plays of the stand, their highest nose up and roll there.
 
 ## Learned from every run
@@ -192,8 +188,7 @@ Where the board's balance through the declared support falls short.
       chosen. 79 plays held (from 0.0 mm), 24 went over (up to 34.4 mm): no
       margin separates them.
     - Why: it decides which moves play.
-    - To close: more plays with their margin; the check proposes a rule once
-      five held and five went over with no margin on both sides.
+    - To close: more plays; the check proposes a rule at five of each.
 
 24. **The pack's charge curve.**
     - Gap: `[battery] curve_mv` is an estimate. On a full pack the fall at
@@ -211,12 +206,11 @@ Where the board's balance through the declared support falls short.
       current, unmeasured). Light sleep wakes the processor 8400 times a
       second, 8000 of them the USB start-of-frame interrupt, unneeded then.
     - Why: how he lies decides how long a pack lasts.
-    - To close: three minutes each of REST, STAND and light sleep in one
-      boot above 7.7 V; the owner decides how he lies; mask that interrupt.
+    - To close: three minutes each of REST, STAND and light sleep above
+      7.7 V; mask that interrupt.
 
 26. **Getting up from his back.**
-    - Gap: the get-up's model does not reproduce two recorded failures over
-      his left side.
+    - Gap: the model does not reproduce two failures over his left side.
     - Why: it cannot be planned.
     - To close: more attempts recorded with side, voltage and outcome.
 
@@ -248,8 +242,7 @@ Where the board's balance through the declared support falls short.
     - To close: the owner wires a speaker and amplifier.
 
 30. **The model's params can be set on the body.**
-    - Gap: leg geometry, slew and posture times can be set on the body; the
-      mind plans with the defaults.
+    - Gap: model params set on the body are not read by the mind.
     - Why: the body and the model then disagree.
     - To close: keep, read into the model, or refuse them.
 
@@ -262,8 +255,8 @@ Where the board's balance through the declared support falls short.
       the card writer, or the pack named in the recording.
 
 32. **The idle layer sits with no posture held.**
-    - Gap: after a refused sitting move it carries on as if sitting.
-    - Why: moves are made from a posture he may not be in.
+    - Gap: after a refused sitting move it acts as if sitting.
+    - Why: moves start from a wrong posture.
     - To close: decide what it holds after a refusal, and test it.
 
 33. **The battery reading rises when the servos go on.**
@@ -274,3 +267,12 @@ Where the board's balance through the declared support falls short.
     - Why: the battery gate judges this reading.
     - To close: a voltmeter on the pack beside the reading; or the board
       measuring its supply against its 1.1 V reference.
+
+34. **Walks and postures are not on the battery rule.**
+    - Gap: only moves asked for by name pass the learned limit. Walks and
+      postures meet only the body's 6.2 V trip, and the behaviour rests by
+      its own percent of the estimated curve (item 24). A fast trot drew
+      the pack lowest: 6596 mV after 10 s at 201.6 mm/s.
+    - Why: one rule for every move.
+    - To close (a decision): the same rule for walks and postures, their
+      dip learned per gait and speed.

@@ -31,11 +31,21 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
   the frame the player's landing went from (its log "landing: from NAME") and the frame its load line names
   ("servo load: ... frame N");
 - the lowest: the lowest ``batt_mv`` from the start to ``POST_S`` after the end, or to the next move's start
-  if that comes sooner. ``batt_mv`` is the body's filtered reading (an IIR of time constant about 1.6 s,
-  body/src/core/battery.h), the reading the body's own low-battery trips judge, so it lags the load: in the
+  if that comes sooner. ``batt_mv`` is the body's filtered reading: the pack sampled 10 times a second (the
+  value changes every 0.10 s; TELEMETRY carries it 25 times a second, each frame with its tick) through an
+  IIR of time constant about 1.6 s (body/src/core/battery.h), the reading the body's own low-battery trips
+  judge, so it lags the load: in the
   recordings the lowest reading came 2.1 s after the end of rear-ups that were stopped, 2.9 s after ones
   that fell (the body righting itself after it). ``POST_S`` is 2.5 time constants past the end. The next move's start cuts it: a
   later play's draw is not this one's.
+
+What each part of a move draws: the play's phases (each keyframe's move and hold at its time from the play's
+``play`` MARK, as ``kilo log trick`` times them; from a stop, the landing; after the end, until the window's
+end), each with the reading's mean and lowest and the pack's voltage under that phase's load: the reading
+with its filter undone over the phase (the mean reading plus the time constant times its rise over the
+phase, divided by the phase's length). The phase's edges are known to the 0.10 s of the body's sampling, so a
+phase of 0.6 s with a 500 mV step in it comes out within about 15 mV; a shorter one less closely. Its draw is
+the pack at rest less that. Shown, not used by the rule.
 
 The same play in several files (a boot's whole recording and its run files, copies in other folders) counts
 once: plays are told apart by the boot (the block headers' boot number, the card's count) and the mind's
@@ -71,6 +81,7 @@ POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s 
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
 # its first plays came from a build whose trick MARK has no design field.
 REAR_STAND_DESIGN = 2
+BATT_TAU_S = 1.55  # the body's filter (body/src/core/battery.h): alpha 1/16 at 10 Hz is 0.1 s / ln(16/15)
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
 # The moves the battery gate judges (kernel Mind::move_battery), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
@@ -95,6 +106,7 @@ class Play:
     design: int = 1      # the move's design (spec [designs]) the play was of
     reached: int = -1    # the furthest frame begun before it ended (-1: not known)
     load_frame: int = -1  # the frame the model puts the move's peak servo load in (-1: not known)
+    phases: list[dict] = field(default_factory=list)  # what each part drew (_phases)
 
     @property
     def past_peak(self) -> bool:
@@ -209,8 +221,48 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             continue
         reached, load_frame = _how_far(s, begin, end)
         plays.append(Play(name, boot, begin, end, reason, max(before), low, round((t_low - end) / 1e6, 2), cut,
-                          source, design, reached, load_frame))
+                          source, design, reached, load_frame,
+                          _phases(s, run, tel, end, stop, max(before)) if run is not None else []))
     return plays, skips
+
+
+def _under_load(tel: list[tuple[int, int]], a: int, b: int) -> dict | None:
+    """The reading from a to b (us): its mean and lowest, and the pack under the load then (the filter undone)."""
+    ys = [v for t, v in tel if a <= t < b]
+    if not ys or b <= a:
+        return None
+    y0 = next((v for t, v in reversed(tel) if t < a), ys[0])
+    y1 = next((v for t, v in reversed(tel) if t < b), ys[-1])
+    mean = sum(ys) / len(ys)
+    return {"mean_mv": round(mean), "low_mv": min(ys),
+            "load_mv": round(mean + BATT_TAU_S * (y1 - y0) / ((b - a) / 1e6))}
+
+
+def _phases(s: Any, run: Any, tel: list[tuple[int, int]], end: int, stop: int, rested: int) -> list[dict]:
+    """The play's phases in play order: each keyframe (its name, from and to, s from the play), the landing
+    from a stop, after the end; each with _under_load and its draw (rested less the pack under the load)."""
+    from kilo.logs import trickrec  # (it reads the same recordings; imported here to keep this module light)
+
+    try:
+        tr = trickrec.trick_run(s, run)
+        kfs = trickrec.keyframes(tr)
+    except (ValueError, KeyError, IndexError):
+        return []
+    if tr.play_us is None:
+        return []
+    cut = tr.stop_us if tr.stop_us is not None else end
+    spans = [(k.name, tr.play_us + int(k.start_s * 1e6), min(cut, tr.play_us + int(k.end_s * 1e6)))
+             for k in kfs if tr.play_us + k.start_s * 1e6 < cut]
+    if tr.stop_us is not None:
+        spans.append(("landing", tr.stop_us, end))
+    spans.append(("after", end, stop))
+    out = []
+    for name, a, b in spans:
+        u = _under_load(tel, a, b)
+        if u is not None:
+            out.append(dict(name=name, from_s=round((a - tr.play_us) / 1e6, 2), to_s=round((b - tr.play_us) / 1e6, 2),
+                            draw_mv=rested - u["load_mv"], **u))
+    return out
 
 
 _LOAD_FRAME = re.compile(r"servo load: .*, frame (\d+)\)")
@@ -415,6 +467,9 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
             tail = f"limit {limit} mV" if limit is not None else f"not counted: {why}"
             out.append(f"  {_when(p.boot, p.t_us)}  d{p.design} {p.reason:8s} at rest {p.rested_mv} mV, lowest {p.low_mv} mV "
                        f"(end {low_at}), dip {p.dip_mv:4d} mV  -> {tail}   {Path(p.source).name}")
+            if p.phases:
+                out.append("      draw by phase (mV, the pack at rest less the pack under the load): " + ", ".join(
+                    f"{ph['name']} {ph['draw_mv']}" for ph in p.phases))
     if skips:
         out.append("")
         out.append("not measured:")

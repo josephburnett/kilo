@@ -531,7 +531,7 @@ fields = [
   { name = "rate_roll", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "rate_yaw", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "dist_mm", type = "u16", unit = "mm", note = "0 = no echo" },
-  { name = "batt_mv", type = "u16", unit = "mV", note = "filtered" },
+  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
   { name = "mode", type = "u8", enum = "mode" },
   { name = "owners", type = "u8", note = "low nibble leg owner, high nibble head owner (enum owner)" },
   { name = "flags", type = "u16", flags = "telemetry_flags" },

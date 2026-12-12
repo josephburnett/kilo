@@ -156,13 +156,19 @@ Every move takes the same path, whoever asked for it.
    A play counts toward its move's dip once it ran to its end, or was
    stopped after the frame where the model puts the move's peak servo load:
    by then it has drawn the pack as the whole move does.
-   On USB power there is no pack to judge. The postures and the random
-   mode's small moves are not judged. A refusal is logged with the numbers
+   On USB power there is no pack to judge. The postures, the walks and the
+   random mode's small moves are not judged by it: only the body's own
+   trips hold them back (it refuses motion below 6.2 V), and the behaviour
+   rests by itself when the pack is low. A refusal is logged with the numbers
    and recorded as a refused trick; only a key's, the laptop's and the
    get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
-   no play on this pack needs 7.4 V. Each move has a design number
+   no play on this pack needs 7.4 V. The reading is the body's: the pack
+   sampled 10 times a second (the value changes every 0.10 s) through a
+   filter of 1.55 s, carried in every `TELEMETRY` frame, 25 a second. The
+   report also shows what each phase of a play drew, with the filter
+   undone, so the costly part of a move can be seen. Each move has a design number
    (`[designs]` in the spec), raised when the move is redesigned: only plays
    of its current design count toward its battery.
 4. **Stream.** The trick player (`kernel/mind/tricks/player.h`) or the
