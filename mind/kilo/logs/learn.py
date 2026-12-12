@@ -17,9 +17,13 @@ each trot diagonal counted once) and says when they are too few to fit.
 2. **margin**: the margin a move keeps from the tipping edge is chosen per kind of move (7.5 mm a posture
    move, 3 mm the rear-up). Per play: the least margin the model gave it, how it ended (held, off balance,
    fell; a play stopped by a key says nothing and is left out of the separation) and its largest departure
-   from the model's attitude. The separation: the largest margin at which a play fell or went off balance,
-   the smallest at which one held, and how many of each; a margin that separates them is a candidate for
-   one rule for every move, an overlap says there is none.
+   from the model's attitude, and the predictor's verdict when it was asked again (it tips: the move is
+   refused today). The separation: the largest margin at which a play fell or went off balance, the smallest
+   at which one held, and how many of each, over the moves on the one path; a margin that separates them is a
+   candidate for one rule for every move, an overlap says there is none. The moves with their own path and
+   checks (the rear-up: kilo.logs.watch OWN_PATH) are listed apart: they go over by the servos giving way and
+   the stand's lean, which their own checks judge, not by the margin. The verdict's count beside it: how many
+   that went over it refuses and how many that held.
 3. **charge**: ``[battery] curve_mv/curve_pct`` is an estimate. Per boot (a recording that holds the boot's
    start): the pack at rest (the kernel's RestedBattery: the highest reading of the last 20 s) every 10 s,
    against the time since boot in each power state (asleep, limp, lying, sitting, standing, walking, a
@@ -44,7 +48,13 @@ each trot diagonal counted once) and says when they are too few to fit.
    (STAND, SIT, REST, STANCE held still; a walk by gait and speed; a held frame of a trick) the mean and
    spread of both over every hold, and the poses whose mean is off zero beyond its spread, with the model
    number each points at. Nose up +, roll right side up + throughout.
-5. **rock**: the trot lands each pair where the model's pendulum says the diagonal ends upright
+5. **poses**: every held pose of every trick, posture move and small move against today's model: per play, each
+   run of frames on one support (four feet, a foot up, the hind feet and the tail) held RUN_MIN_S or more, the
+   measured nose up and roll over it less the predictor's (asked again with the play's keys from the posture he
+   started in: kilo.engine.predict, the model in protocol/spec.toml now), by move and support: the residual
+   that the centre of mass to the side, the tilt sensor's offset and the servos' give must account for
+   (docs/known-gaps-worklist.md, "Centre of mass to the side", "Tilt sensor offset", "Lean on three legs").
+6. **rock**: the trot lands each pair where the model's pendulum says the diagonal ends upright
    (``[model.travel] trot_rock_extra_ms``). Per straight trot (by the kernel's build, direction, speed, stride,
    swing and lift): the tip its diagonals end with (rock_tip), its spread, where its pairs landed, the
    pendulum's tip there and the difference; the rms over the trots the number is fitted to (ROCK_FITTED) and
@@ -99,6 +109,10 @@ HOLD_MIN_S = 0.6       # a hold shorter than this is not counted
 STILL_DPS = 8.0        # held still: both rates under this
 MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
 MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
+# poses
+RUN_MIN_S = 0.5        # a run of frames on one support counts when held this long (from its first key, the lag on)
+SUPPORT = {0b01111: "four feet", 0b01110: "left front up", 0b01101: "right front up", 0b01011: "right hind up",
+           0b00111: "left hind up", 0b11100: "hind feet and tail", 0b01100: "hind feet"}  # POSE support bits
 
 
 def _flags(m: Any) -> int:
@@ -144,6 +158,8 @@ class PlayFact:
     worst_nose_up: float | None = None  # signed, measured - model
     worst_roll: float | None = None
     source: str = ""
+    own_path: bool = False             # a move with its own path and checks (kilo.logs.watch OWN_PATH)
+    tips: bool | None = None           # the predictor asked again: he tips (refused today); None: not asked
 
     @property
     def key(self) -> tuple[int, int]:
@@ -196,7 +212,9 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
                     if m.fields.get("trick") == p.name and m.fields.get("id", "").isdigit()
                     and p.t_us - 2_000_000 <= m.t_us <= p.t_us), None)
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
-                     rested_at(bat, p.t_us), None, source=source)
+                     rested_at(bat, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
+        if j.get("source", "").startswith("the predictor"):
+            f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
         f.low_mv = min(during) if during else None
         if "load" in w:
@@ -208,6 +226,15 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         if "margin" in w:
             f.margin_mm = int(w["margin"]) / 10
         nums = j.get("numbers")
+        if nums is None and p.keys and j.get("start") and not any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
+            # the watch went by the mind's own prediction: today's predictor asked again for the margin and verdict
+            try:
+                _, v = watch._asked(p, watch.start_posture(j["start"]["nose_up"], j["start"]["roll"]))
+                nums = v["numbers"]
+                if p.name not in watch.OWN_PATH:
+                    f.tips = bool(v.get("tips"))
+            except Exception:  # noqa: BLE001 - no engine-judge here: the mind's numbers only
+                pass
         if nums and (f.load_kgcm is None or f.margin_mm is None):
             if f.load_kgcm is None and nums.get("load_kgcm"):
                 f.load_kgcm = round(nums["load_kgcm"], 2)
@@ -276,7 +303,8 @@ def fixture_plays(root: Path = FIXTURES) -> tuple[list[PlayFact], list[str]]:
         out.append(PlayFact(move, boot, -1 if uptime is None else int(uptime * 1e6), uptime or 0.0, "?", outcome, why,
                             run, mv, None, round(r["load_kgcm"], 2), JOINT[lj] if isinstance(lj, int) and 0 <= lj < 11
                             else None, round(r["over_s"], 2), round(r["margin"], 1),
-                            "the predictor asked again (fixture)", None, None, None, src))
+                            "the predictor asked again (fixture)", None, None, None, src, own_path=move in watch.OWN_PATH,
+                            tips=bool(r.get("tips"))))
 
     def joints(f: dict) -> list:
         return [f["joints"][JOINT_NAMES[j]] for j in CANONICAL]
@@ -341,7 +369,9 @@ def fixture_plays(root: Path = FIXTURES) -> tuple[list[PlayFact], list[str]]:
             # the mind's clock from its start: the card's recording's uptime, so its own play replaces this
             f = PlayFact(p.name, 21, p.t_us, round(p.t_us / 1e6, 2), p.reason,
                          "off balance" if off else "held" if p.reason == "DONE" else "stopped", source=name,
-                         numbers_from="the predictor asked again (fixture)")
+                         numbers_from="the predictor asked again (fixture)", own_path=p.name in watch.OWN_PATH)
+            if j.get("source", "").startswith("the predictor"):
+                f.tips = bool(j.get("tips"))
             f.load_kgcm = round(nums.get("load_kgcm", 0.0), 2) if nums else None
             f.over_s = round(nums.get("over_s", 0.0), 2) if nums else None
             lj = nums.get("load_joint")
@@ -461,13 +491,25 @@ def _logistic(pts: list[tuple[float, int, bool]]) -> dict[str, Any]:
 # ---- 2. margin ------------------------------------------------------------------------------------
 
 def margin(plays: list[PlayFact]) -> dict[str, Any]:
-    rows = [p for p in plays if p.margin_mm is not None and p.outcome in ("held", "off balance", "fell")]
-    rows.sort(key=lambda p: (p.margin_mm, p.boot, p.t_us))
+    """The margin each play kept and how it ended; the separation over the moves on the one path (those with
+    their own path apart, counted), and the predictor's verdict against the outcome where it was asked."""
+    every = [p for p in plays if p.margin_mm is not None and p.outcome in ("held", "off balance", "fell")]
+    every.sort(key=lambda p: (p.margin_mm, p.boot, p.t_us))
+    rows = [p for p in every if not p.own_path]
     held = [p for p in rows if p.outcome == "held"]
     over = [p for p in rows if p.outcome != "held"]
-    out: dict[str, Any] = {"plays": [asdict(p) for p in rows], "held": len(held), "over": len(over),
+    own = [p for p in every if p.own_path]
+    out: dict[str, Any] = {"plays": [asdict(p) for p in every], "held": len(held), "over": len(over),
                            "no_margin": sum(1 for p in plays if p.margin_mm is None and p.outcome in
-                                            ("held", "off balance", "fell"))}
+                                            ("held", "off balance", "fell")),
+                           "own_path": {"held": sum(1 for p in own if p.outcome == "held"),
+                                        "over": sum(1 for p in own if p.outcome != "held")}}
+    asked = [p for p in rows if p.tips is not None]
+    out["verdict"] = {"asked": len(asked),
+                      "over_refused": sum(1 for p in asked if p.tips and p.outcome != "held"),
+                      "over_passed": sum(1 for p in asked if not p.tips and p.outcome != "held"),
+                      "held_refused": sum(1 for p in asked if p.tips and p.outcome == "held"),
+                      "held_passed": sum(1 for p in asked if not p.tips and p.outcome == "held")}
     out["over_most_mm"] = max((p.margin_mm for p in over), default=None)
     out["held_least_mm"] = min((p.margin_mm for p in held), default=None)
     if out["over_most_mm"] is not None and out["held_least_mm"] is not None:
@@ -993,6 +1035,101 @@ def corrections(holds: list[Hold]) -> dict[str, Any]:
     return {"poses": rows, "holds": len(holds)}
 
 
+# ---- 5. the held poses against today's model -----------------------------------------------------
+
+@dataclass
+class HeldRun:
+    """A run of a play's frames on one support, held: what he read over it less what today's model predicts."""
+    move: str
+    boot: int
+    t_us: int
+    frames: tuple[int, int]
+    support: int
+    s: float
+    n: int
+    model_nose_up: float
+    model_roll: float
+    d_nose_up: float
+    d_roll: float
+    outcome: str
+    source: str = ""
+
+
+def held_runs(s: Any, source: str = "") -> list[HeldRun]:
+    """Every play with keys in a recording, asked again of today's predictor from the posture he started in
+    (kilo.logs.watch._asked), cut into runs of frames on one support: each run held RUN_MIN_S or more gives
+    the mean of his readings over it (from its first key, the servos' lag on, to its last) less the mean of the
+    predictor's frames in it. A play that went over is cut where it left the model's band."""
+    from kilo.logs import watch
+    from kilo.protocol import kilo_protocol as P
+
+    boot = boot_of(s)
+    if boot is None:
+        return []
+    out: list[HeldRun] = []
+    for p in watch.plays(s):
+        if p.reason in ("FAILED", "REFUSED") or not p.keys or any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
+            continue
+        tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
+        if not tel:
+            continue
+        start = watch.start_posture(-tel[0][1].pitch / A16, tel[0][1].roll / A16)
+        try:
+            pred, verdict = watch._asked(p, start)
+        except Exception:  # noqa: BLE001 - no engine-judge here: no poses
+            return out
+        j = watch.judge(p)
+        cut = None
+        if j.get("onset"):
+            cut = p.t_us + int(j["onset"]["at_s"] * 1e6)
+        outcome = "held" if p.reason == "DONE" and not j.get("off_balance") else             "off balance" if j.get("off_balance") else "stopped"
+        idx = watch._key_frames(p.keys)
+        k0 = p.keys[0].tick
+        first: dict[int, int] = {}
+        last: dict[int, int] = {}
+        for i, k in enumerate(p.keys):
+            first.setdefault(idx[i], k.tick)
+            last[idx[i]] = k.tick
+        reads = [(watch._unwrap(m.tick, k0), -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
+        n = min(len(first), len(pred))
+        f = 0
+        while f < n:
+            sup = pred[f]["support"]
+            g = f
+            while g + 1 < n and pred[g + 1]["support"] == sup:
+                g += 1
+            lo, hi = first[f] + watch.LAG_TICKS, last[g] + watch.LAG_TICKS
+            w = [(a, b) for tk, a, b in reads if lo <= tk <= hi]
+            if (hi - lo) * 0.02 >= RUN_MIN_S and len(w) >= 3:
+                mn = sum(-pred[k]["pitch"] for k in range(f, g + 1)) / (g - f + 1)
+                mr = sum(pred[k]["roll"] for k in range(f, g + 1)) / (g - f + 1)
+                out.append(HeldRun(p.name, boot, p.t_us, (f, g), sup, round((hi - lo) * 0.02, 2), len(w), round(mn, 2),
+                                   round(mr, 2), round(sum(a for a, _ in w) / len(w) - mn, 2),
+                                   round(sum(b for _, b in w) / len(w) - mr, 2), outcome, source))
+            f = g + 1
+    return out
+
+
+def poses(runs: list[HeldRun]) -> dict[str, Any]:
+    """The held runs by move and support: plays, the model's mean attitude, measured - model (mean, spread)."""
+    by: dict[tuple[str, int], list[HeldRun]] = {}
+    for r in runs:
+        by.setdefault((r.move, r.support), []).append(r)
+    rows = []
+    for (move, sup), rs in sorted(by.items(), key=lambda x: (x[0][0], x[0][1])):
+        row: dict[str, Any] = {"move": move, "support": SUPPORT.get(sup, f"support {sup}"), "runs": len(rs),
+                               "boots": sorted({r.boot for r in rs}), "s": round(sum(r.s for r in rs), 1),
+                               "model_nose_up": round(sum(r.model_nose_up for r in rs) / len(rs), 1),
+                               "model_roll": round(sum(r.model_roll for r in rs) / len(rs), 1)}
+        for what in ("d_nose_up", "d_roll"):
+            xs = [getattr(r, what) for r in rs]
+            mean = sum(xs) / len(xs)
+            sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1)) if len(xs) > 1 else None
+            row[what] = {"mean": round(mean, 2), "sd": None if sd is None else round(sd, 2)}
+        rows.append(row)
+    return {"poses": rows, "runs": len(runs)}
+
+
 # ---- the trot's rock ------------------------------------------------------------------------------
 # A trot's diagonal: the plan's two-foot ticks of one pair, from a four-foot tick to the next.
 AIR_LF_RB, AIR_RF_LB = 0b1010, 0b0101   # the plan's support bits (LF RF RB LB) with that pair in the air
@@ -1180,6 +1317,7 @@ class Readings:
     charges: list[BootCharge] = field(default_factory=list)
     holds: list[Hold] = field(default_factory=list)
     diagonals: list[Diagonal] = field(default_factory=list)
+    runs: list[HeldRun] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
     files: int = 0
 
@@ -1191,6 +1329,7 @@ def read_stream(s: Any, source: str = "", judged: list | None = None) -> Reading
     if bc is not None:
         r.charges.append(bc)
     r.holds = holds_of(s, source)
+    r.runs = held_runs(s, source)
     from kilo.logs import flight
 
     for run in s.runs:
@@ -1208,6 +1347,7 @@ def collect(paths: list[str | Path]) -> Readings:
     charges: dict[int, BootCharge] = {}
     holds: list[Hold] = []
     diagonals: dict[tuple, Diagonal] = {}
+    runs: dict[tuple, HeldRun] = {}
     out = Readings()
     for path in battery.recordings(paths):
         try:
@@ -1228,10 +1368,13 @@ def collect(paths: list[str | Path]) -> Readings:
         holds += r.holds
         for d in r.diagonals:
             diagonals.setdefault(d.key, d)
+        for h in r.runs:
+            runs.setdefault((h.boot, h.t_us, h.frames), h)
     out.plays = [plays[k] for k in sorted(plays)]
     out.charges = [charges[k] for k in sorted(charges)]
     out.holds = once_each(holds)
     out.diagonals = list(diagonals.values())
+    out.runs = [runs[k] for k in sorted(runs)]
     return out
 
 
@@ -1265,7 +1408,7 @@ def report(r: Readings, fixtures: bool = True, spec: Path | None = None) -> dict
     return {"files": r.files, "unreadable": r.bad + fx_bad, "fixtures": fixtures,
             "strength": strength(plays, nums["hold_kgcm"]), "margin": margin(plays),
             "charge": charge(r.charges, nums["battery"]), "corrections": corrections(r.holds),
-            "rock": rock(r.diagonals)}
+            "poses": poses(r.runs), "rock": rock(r.diagonals)}
 
 
 # ---- the tables -----------------------------------------------------------------------------------
@@ -1278,7 +1421,7 @@ def _who(p: dict[str, Any]) -> str:
     return f"b{p['boot']}" + (f" {p['uptime_s']:.0f}s" if p["t_us"] >= 0 else f" run {p['run']}")
 
 
-SECTIONS = ("strength", "margin", "charge", "corrections", "rock")
+SECTIONS = ("strength", "margin", "charge", "corrections", "poses", "rock")
 
 
 def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> str:
@@ -1312,18 +1455,28 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
         L += ["", "tipping margin: " + ("the least margin the model gave each play, and how it ended" if mg["plays"]
                                         else "no play with a margin known")]
         if mg["plays"]:
-            L += ["| play | move | margin mm | outcome | worst off the model deg (nose up / roll) | numbers from |",
-                  "|---|---|---|---|---|---|"]
+            L += ["| play | move | margin mm | outcome | worst off the model deg (nose up / roll) | verdict today | "
+                  "numbers from |", "|---|---|---|---|---|---|---|"]
         for p in mg["plays"]:
             w = "-" if p["worst_deg"] is None else (
                 f"{p['worst_deg']:.1f}" + (f" ({p['worst_nose_up']:+.1f} / {p['worst_roll']:+.1f})"
                                            if p["worst_nose_up"] is not None else ""))
+            v = "own path" if p.get("own_path") else "-" if p.get("tips") is None else "tips" if p["tips"] else "plays"
             L.append(f"| {_who(p)} | {p['move']} | {p['margin_mm']:.1f} | {p['outcome']}"
-                     f"{' (' + p['why'][:40] + ')' if p['why'] else ''} | {w} | {p['numbers_from']} |")
-        L.append(f"held {mg['held']} (least margin {_f(mg['held_least_mm'], '{:.1f}')} mm), went over {mg['over']} "
-                 f"(most margin {_f(mg['over_most_mm'], '{:.1f}')} mm); {mg['no_margin']} plays with no margin known "
-                 f"(recordings without the watch's margin or the keys to ask the predictor)")
+                     f"{' (' + p['why'][:40] + ')' if p['why'] else ''} | {w} | {v} | {p['numbers_from']} |")
+        L.append(f"on the one path: held {mg['held']} (least margin {_f(mg['held_least_mm'], '{:.1f}')} mm), went over "
+                 f"{mg['over']} (most margin {_f(mg['over_most_mm'], '{:.1f}')} mm); {mg['no_margin']} plays with no "
+                 f"margin known (recordings without the watch's margin or the keys to ask the predictor)")
         L.append(mg["why"])
+        o = mg.get("own_path") or {}
+        if o.get("held") or o.get("over"):
+            L.append(f"moves with their own path and checks (the rear-up), apart: {o['held']} held, {o['over']} went over "
+                     "(by the servos giving way and the stand's lean: worklist items 2, 18 to 22)")
+        v = mg.get("verdict") or {}
+        if v.get("asked"):
+            L.append(f"the predictor's verdict today, asked again for {v['asked']} of them: of those that went over it "
+                     f"refuses {v['over_refused']} and plays {v['over_passed']}; of those that held it refuses "
+                     f"{v['held_refused']} and plays {v['held_passed']}")
     if "charge" in sections:
         ch = d["charge"]
         L += ["", "the pack's charge: the rested voltage against the time in each state since boot",
@@ -1389,6 +1542,23 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                      f"{ms(p.get('off_nose_up'))} | {ms(p.get('off_roll'))} | {off} |")
         if not co["poses"]:
             L.append("no held pose in these recordings")
+    if "poses" in sections and "poses" in d:
+        po = d["poses"]
+        L += ["", "every held pose against today's model: each run of a play's frames on one support held "
+                  f"{RUN_MIN_S} s or more, measured - model (deg, nose up + / roll right side up +; mean +- spread "
+                  "between runs)"]
+        if po["poses"]:
+            L += ["| move | support | runs | boots | model nose up | model roll | measured - model nose up | roll |",
+                  "|---|---|---|---|---|---|---|---|"]
+
+        def mr(x: dict) -> str:
+            return f"{x['mean']:+.2f}" + ("" if x["sd"] is None else f" +- {x['sd']:.2f}")
+
+        for p in po["poses"]:
+            L.append(f"| {p['move']} | {p['support']} | {p['runs']} | {','.join(map(str, p['boots']))} | "
+                     f"{p['model_nose_up']:+.1f} | {p['model_roll']:+.1f} | {mr(p['d_nose_up'])} | {mr(p['d_roll'])} |")
+        if not po["poses"]:
+            L.append("no held run in these recordings (or no engine-judge to ask)")
     if "rock" in sections and "rock" in d:
         rk = d["rock"]
         L += ["", f"the trot's rock against the model's pendulum ([model.travel] trot_rock_extra_ms {rk['extra_ms']}): "

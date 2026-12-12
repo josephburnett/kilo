@@ -133,6 +133,40 @@ def test_the_margin_separates_or_overlaps():
     assert mg["rule"] is None and "too few" in mg["why"]
 
 
+def test_the_margin_keeps_the_own_path_apart_and_counts_the_verdict():
+    """The rear-up goes over by its servos and its stand, which its own checks judge: listed, not in the
+    separation; the predictor's verdict where it was asked, against how each play ended."""
+    held = [_fact(0.5, 7800, "held", margin=m, t=i) for i, m in enumerate((8, 9, 10, 11, 12))]
+    over = [_fact(0.5, 7800, "fell", margin=m, t=10 + i) for i, m in enumerate((2, 3, 4, 5, 6))]
+    for i, p in enumerate(held + over):
+        p.move, p.tips = "kick", (i == 0 or i >= 7)  # one that held refused; three of those that went over
+    own = _fact(1.5, 7800, "off balance", "roll -13.5 deg past 9.0", margin=30.0, t=99)
+    own.own_path = True
+    mg = learn.margin(held + over + [own])
+    assert mg["rule"] == 7.0 and mg["held"] == 5 and mg["over"] == 5 and mg["own_path"] == {"held": 0, "over": 1}
+    assert mg["verdict"] == {"asked": 10, "over_refused": 3, "over_passed": 2, "held_refused": 1, "held_passed": 4}
+    text = learn.format_report({"margin": mg}, ("margin",))
+    assert "own path" in text and "apart: 0 held, 1 went over" in text
+    assert "of those that went over it refuses 3 and plays 2; of those that held it refuses 1 and plays 4" in text
+
+
+def test_the_held_poses_against_today_s_model():
+    """Each run of frames on one support held, measured - model, by move and support: the mean and spread
+    between runs, the model's attitude, the boots."""
+    def run(move, boot, sup, d_roll, t=0):
+        return learn.HeldRun(move, boot, t, (1, 4), sup, 1.2, 30, 26.0, -9.0, 0.2, d_roll, "held")
+
+    po = learn.poses([run("hi", 26, 0b01110, 6.2), run("hi", 26, 0b01110, 7.2, 1), run("scratch", 27, 0b00111, -3.4)])
+    assert po["runs"] == 3 and [(p["move"], p["support"], p["runs"]) for p in po["poses"]] == \
+        [("hi", "left front up", 2), ("scratch", "left hind up", 1)]
+    hi = po["poses"][0]
+    assert hi["d_roll"]["mean"] == pytest.approx(6.7) and hi["d_roll"]["sd"] == pytest.approx(0.71, abs=0.01)
+    assert hi["model_roll"] == -9.0 and hi["boots"] == [26] and po["poses"][1]["d_roll"]["sd"] is None
+    text = learn.format_report({"poses": po}, ("poses",))
+    assert "| hi | left front up | 2 | 26 | +26.0 | -9.0 | +0.20 +- 0.00 | +6.70 +- 0.71 |" in text
+    assert "| scratch | left hind up | 1 | 27 |" in text
+
+
 def test_the_rested_voltage_against_time_in_each_state():
     s = _stream()
     # standing 0..300 s, falling 60 mV a minute; then limp 300..600 s, falling 20 mV a minute

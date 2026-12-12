@@ -15,9 +15,10 @@
                               distance sensor against a wall ahead (kilo.logs.wall)
     python -m kilo.logs battery FILE|DIR ... [--write] [--new-pack BOOT | --card-reset BOOT] [--json]   each
                               play's dip in the pack and the battery each move needs to start (kilo.logs.battery)
-    python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections,rock] [--no-fixtures] [--json]
+    python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections,poses,rock] [--no-fixtures] [--json]
                               what every recording can still teach the model: servo strength against the pack's
-                              voltage, the tipping margin, the pack's charge, the board's corrections per pose,
+                              voltage, the tipping margin, the pack's charge, the board's corrections per pose, every held
+                              pose against today's model,
                               the trot's rock against the model's pendulum (kilo.logs.learn; the whole-boot check prints them for its boot)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
@@ -103,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
                                       "corrections per pose, the trot's rock (kilo.logs.learn)")
     le.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings, or folders searched for them")
     le.add_argument("--only", default=None, metavar="LIST",
-                    help="these tables: strength,margin,charge,corrections,rock")
+                    help="these tables: strength,margin,charge,corrections,poses,rock")
     le.add_argument("--no-fixtures", action="store_true",
                     help="leave out the plays the test fixtures hold (boots whose recordings are elsewhere)")
     le.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
