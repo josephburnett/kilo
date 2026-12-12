@@ -1310,7 +1310,8 @@ void test_params() {
   fa = a.take();
   CHECK(result_code(fa, 6) == KILO_HOST_RESULT_CODE_BAD_ARG && result_text(fa, 6) == "the body has no param id 40");
   CHECK(body.seen.size() == n + 1 && body.seen.back() == KILO_MSG_PARAM_GET);
-  // persist: waits for EEPROM_SAVED
+  // persist: waits for EEPROM_SAVED (the body's value this test's own, not the spec's default)
+  body.value[KILO_PARAM_BATT_WARN_MV] = 6500;
   kilo_host_param_set_t keep = {KILO_PARAM_BATT_WARN_MV, 6600, 1};
   a.send(KILO_HOST_MSG_PARAM_SET, 7, &keep, sizeof keep);
   body.run_ms(60);

@@ -482,6 +482,20 @@ class Mind final : public LinkListener,
   // Low battery, judged at rest (power/battery.h RestedBattery): the eyes' orange.
   bool tired_ = false;
   void battery_step();
+  // Signs of a failing supply (docs/how-it-works.md, the battery), each a warning with the pack's voltage and
+  // what played: the Pi's own under-voltage flag (asked once a second), the board restarting while the Pi
+  // ran (on_reboot), and the board up much longer than this mind at the first STATS (the Pi restarted while
+  // the board kept its power).
+  static constexpr uint64_t kThrottledEveryUs = 1000000;
+  static constexpr uint32_t kBodyAheadS = 60;  // the board up this much longer than the mind: it kept power
+  void supply_step(uint64_t now);
+  void what_plays(char* out, uint32_t n);
+  void pack_now(char* out, uint32_t n);
+  uint16_t last_batt_mv_ = 0;     // the last TELEMETRY's batt_mv (0: none), kept across a board restart
+  uint64_t throttled_next_us_ = 0;
+  uint32_t throttled_ = 0;
+  bool throttled_known_ = false;
+  bool body_ahead_checked_ = false;
  public:
   bool tired() const { return tired_; }
   // The battery at rest in percent (what the behaviour runner and the eyes judge by); false if none.

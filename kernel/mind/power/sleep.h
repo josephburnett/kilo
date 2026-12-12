@@ -131,6 +131,9 @@ class Hardware {
   virtual bool net_save(bool /*on*/) { return false; }
   // The SoC's clock, temperature, throttling; false if unknown.
   virtual bool soc(Soc* /*out*/) { return false; }
+  // The firmware's GET_THROTTLED bits alone (Soc::throttled), cheaply enough to ask once a second; false if
+  // unknown.
+  virtual bool throttled(uint32_t* /*out*/) { return false; }
 
  protected:
   ~Hardware() = default;
@@ -179,6 +182,8 @@ class Sleep {
   // The battery at rest (battery.h RestedBattery), from every TELEMETRY.
   const RestedBattery& rested() const { return rested_; }
   bool rested_mv(uint16_t* mv) const { return rested_.mv(clock_.now_us(), mv); }
+  // The Pi's GET_THROTTLED bits now (Hardware::throttled); false if the platform cannot say.
+  bool throttled(uint32_t* bits) { return hw_ != nullptr && hw_->throttled(bits); }
   const char* last_wake() const { return last_wake_; }
 
   // The metrics lines (`kilo power --host`): "power: ...", "power_hw: ...", "battery: ...",

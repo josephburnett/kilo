@@ -20,11 +20,12 @@ uint16_t move_min_mv(const MoveTable& table, const char* move, uint16_t design, 
   for (uint32_t i = 0; table.moves != nullptr && move != nullptr && i < table.n; i++) {
     if (str_eq(table.moves[i].name, move) && table.moves[i].design == design) {
       if (plays != nullptr) *plays = table.moves[i].plays;
-      return table.moves[i].limit_mv;
+      uint16_t lim = table.moves[i].limit_mv;
+      return lim > KILO_BATTERY_EMPTY_MV ? lim : (uint16_t)KILO_BATTERY_EMPTY_MV;
     }
   }
   if (plays != nullptr) *plays = 0;
-  return KILO_BATTERY_MOVE_UNRUN_MV;
+  return table.unrun_mv > KILO_BATTERY_EMPTY_MV ? table.unrun_mv : (uint16_t)KILO_BATTERY_EMPTY_MV;
 }
 
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays) {

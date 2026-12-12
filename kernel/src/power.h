@@ -40,6 +40,7 @@ public:
 	bool net_link (void) override;
 	bool net_save (bool bOn) override;
 	bool soc (kilo::power::Soc *pOut) override;
+	bool throttled (uint32_t *pBits) override;
 
 private:
 	CUSBFunction *Lan (void);	// the LAN9514's Ethernet function, or 0
