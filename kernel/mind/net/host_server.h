@@ -6,12 +6,9 @@
 //
 // What it serves:
 // - commands, one reply each (RESULT, or STATUS for STATUS_REQ): STATUS_REQ,
-//   CONTROL, POSTURE, TELEM_SUB, LOG_SUB, BRIDGE_OPEN, BRIDGE_CLOSE,
-//   REBOOT;
+//   CONTROL, POSTURE, TELEM_SUB, LOG_SUB, REBOOT;
 // - TELEM: the link's latest TELEMETRY and counters, at each client's rate;
 // - LOG_LINE: the RAM log (util/logring.h), the last lines then live;
-// - the raw bridge: BRIDGE_OPEN pauses the link (bridge_open(): the main
-//   loop stops calling link.poll()) and forwards the UART both ways;
 // - REBOOT (controller only): REST latched on the link, RESULT OK sent,
 //   then reboot_requested() is true; the platform restarts (the Circle
 //   kernel returns ShutdownReboot once the answer had time to leave).
@@ -19,7 +16,8 @@
 //   FlashImage attached (attach_flasher()): FLASH_BEGIN, FLASH_DATA and
 //   FLASH_COMMIT fill the image and start the flasher, which this server
 //   then polls; FLASH_STATUS goes to the client that committed. While the
-//   flasher has the UART, link_paused() is true as for the bridge. COMMIT
+//   flasher has the UART, link_paused() is true (the main loop stops
+//   calling link.poll()). COMMIT
 //   is refused (BUSY) under the flash battery mark or while a walk or trick
 //   runs (the ChangeGate).
 // - the body images the mind keeps on its card, with a BodyKeeper attached
@@ -78,16 +76,14 @@
 //
 // Control: one controller, the first client to send CONTROL take=1; the
 // others are observers (STATUS, TELEM, LOG_LINE) and get NOT_CONTROLLER for
-// POSTURE, PARAM_SET, REBOOT and the bridge. When the controller gives up
+// POSTURE, PARAM_SET and REBOOT. When the controller gives up
 // control, closes, goes out of step, or asked for keepalive and was silent for
-// KILO_HOST_KEEPALIVE_TIMEOUT_MS, the bridge closes (if open) and the mind
-// latches SET_POSTURE REST.
+// KILO_HOST_KEEPALIVE_TIMEOUT_MS, the mind latches SET_POSTURE REST.
 //
 // Back-pressure: each client has a kTxBytes send ring. A reply
 // that does not fit drops the client (it stopped reading); TELEM that does not
 // fit is skipped (counted); log lines wait (a client that falls more than the
-// ring behind sees a gap in LOG_LINE.seq); bridge RX is read from the UART
-// only as far as the controller's ring has room.
+// ring behind sees a gap in LOG_LINE.seq).
 #ifndef KILO_MIND_NET_HOST_SERVER_H
 #define KILO_MIND_NET_HOST_SERVER_H
 #include <stdint.h>
@@ -166,9 +162,6 @@ class HostServer final : public record::BenchSink {
     uint32_t telem_sent;
     uint32_t telem_skipped; // a client's ring was full
     uint32_t log_sent;
-    uint32_t bridge_rx_bytes;
-    uint32_t bridge_tx_bytes;
-    uint32_t bridge_tx_short;  // UART bytes from the laptop the Serial did not take
     uint32_t control_lost;     // ends of control that latched REST
     uint32_t flash_status_sent;
     uint32_t flash_bytes_rx;   // FLASH_DATA bytes taken into the image
@@ -178,13 +171,12 @@ class HostServer final : public record::BenchSink {
     uint32_t walk_fetches;     // WALK_DATA END sent: whole walks downloaded
   };
 
-  // mind_build: STATUS.mind_build (the git hash, 0 = unknown). The link and
-  // serial are the body link's; serial is read and written directly only
-  // while the bridge is open.
-  HostServer(Listener& listener, SerialLink& link, Serial& serial, Clock& clock, Log& log, LogRing& ring,
+  // mind_build: STATUS.mind_build (the git hash, 0 = unknown). The link is
+  // the body link.
+  HostServer(Listener& listener, SerialLink& link, Clock& clock, Log& log, LogRing& ring,
              uint32_t mind_build);
 
-  // Accept, read and answer requests, keepalive, bridge, streams, flush.
+  // Accept, read and answer requests, keepalive, streams, flush.
   // Never blocks; call it every pass of the main loop (a few ms apart).
   void poll();
 
@@ -230,12 +222,10 @@ class HostServer final : public record::BenchSink {
   // no keys) every hello is refused: fail closed.
   void set_keys(const AuthorizedKey* keys, uint32_t n, Random& random);
 
-  // The bridge is open: the link is paused, do not poll() or request() it.
-  bool bridge_open() const { return bridge_; }
-  // The bridge is open or the flasher has the UART: do not poll() the link,
+  // The flasher has the UART or an update writes: do not poll() the link,
   // request(), set goals that must go out, or stream POSE. The main loop
-  // tests this instead of bridge_open().
-  bool link_paused() const { return bridge_ || (flasher_ != nullptr && flasher_->owns_uart()) || updating(); }
+  // tests this.
+  bool link_paused() const { return (flasher_ != nullptr && flasher_->owns_uart()) || updating(); }
   // A flash is running (from FLASH_COMMIT until DONE or FAILED).
   bool flashing() const { return flasher_ != nullptr && flasher_->busy(); }
   // A kernel update is being checked and written (from UPDATE_COMMIT until
@@ -324,8 +314,6 @@ class HostServer final : public record::BenchSink {
   void handle(uint32_t i, const HostFrame& f, uint64_t now);
   void drop(uint32_t i, const char* why);
   void lose_control(const char* why);
-  void close_bridge(const char* why);
-  void pump_bridge();
   void streams(uint64_t now);
   void reboot(uint32_t i, uint8_t seq);
   void sound_request(uint32_t i, const HostFrame& f);
@@ -348,7 +336,7 @@ class HostServer final : public record::BenchSink {
     const char *unsupported, *flashing, *persist, *updating, *rebooting;
   };
   static const Busy kFlashBusy, kUpdateBusy, kRollbackBusy;
-  enum : unsigned { kNoBridge = 1, kNoFlash = 2, kNoPersist = 4, kNoUpdate = 8, kNoReboot = 16 };
+  enum : unsigned { kNoFlash = 1, kNoPersist = 2, kNoUpdate = 4, kNoReboot = 8 };
   bool refused(uint32_t i, uint8_t seq, uint8_t type, bool have, unsigned checks, const Busy& b);
   bool send_status(int32_t client, uint8_t type, const void* st, uint32_t len, bool last, uint32_t& sent);
   void flash_begin(uint32_t i, uint8_t seq, const uint8_t* p);
@@ -397,7 +385,6 @@ class HostServer final : public record::BenchSink {
 
   Listener& listener_;
   SerialLink& link_;
-  Serial& serial_;
   Clock& clock_;
   Log& log_;
   LogRing& ring_;
@@ -410,7 +397,6 @@ class HostServer final : public record::BenchSink {
   Random* random_ = nullptr;
   uint32_t hs_next_ = 0;  // where handshake_step() looks first (round robin)
   int32_t controller_ = -1;
-  bool bridge_ = false;
   bool reboot_ = false;
   Stats stats_ = {};
 

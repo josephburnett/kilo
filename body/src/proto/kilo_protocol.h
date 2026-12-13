@@ -228,8 +228,6 @@ enum kilo_host_result_code {
     KILO_HOST_RESULT_CODE_UNKNOWN_TYPE = 5,
     KILO_HOST_RESULT_CODE_NO_BODY = 6,
     KILO_HOST_RESULT_CODE_BUSY = 7,
-    KILO_HOST_RESULT_CODE_BRIDGED = 8,
-    KILO_HOST_RESULT_CODE_NOT_BRIDGED = 9,
     KILO_HOST_RESULT_CODE_IMAGE_BAD = 10,
     KILO_HOST_RESULT_CODE_FLASHING = 11,
     KILO_HOST_RESULT_CODE_UPDATING = 12,
@@ -458,7 +456,6 @@ enum kilo_rec_fetch_what {
 #define KILO_HOST_STATE_HAS_HELLO (1u << 2)
 #define KILO_HOST_STATE_HAS_TELEMETRY (1u << 3)
 #define KILO_HOST_STATE_CONTACT (1u << 4)
-#define KILO_HOST_STATE_BRIDGE (1u << 5)
 #define KILO_HOST_STATE_CONTROLLED (1u << 6)
 #define KILO_HOST_STATE_FLASHING (1u << 7)
 
@@ -1566,7 +1563,6 @@ enum kilo_param_id {
 #define KILO_HOST_TELEM_MAX_HZ 50u
 #define KILO_HOST_LOG_TEXT_MAX 159u
 #define KILO_HOST_LOG_RING_LINES 4096u
-#define KILO_HOST_BRIDGE_CHUNK_MAX 200u
 #define KILO_HOST_DHCP_TIMEOUT_MS 3000u
 #define KILO_HOST_FALLBACK_IP_INIT {169, 254, 75, 73}
 #define KILO_HOST_FALLBACK_PREFIX 16u
@@ -1600,9 +1596,6 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_REBOOT = 0x13,
     KILO_HOST_MSG_TELEM_SUB = 0x20,
     KILO_HOST_MSG_LOG_SUB = 0x21,
-    KILO_HOST_MSG_BRIDGE_OPEN = 0x30,
-    KILO_HOST_MSG_BRIDGE_TX = 0x31,
-    KILO_HOST_MSG_BRIDGE_CLOSE = 0x32,
     KILO_HOST_MSG_FLASH_BEGIN = 0x40,
     KILO_HOST_MSG_FLASH_DATA = 0x41,
     KILO_HOST_MSG_FLASH_COMMIT = 0x42,
@@ -1624,7 +1617,6 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_STATUS = 0x81,
     KILO_HOST_MSG_TELEM = 0x82,
     KILO_HOST_MSG_LOG_LINE = 0x83,
-    KILO_HOST_MSG_BRIDGE_RX = 0x84,
     KILO_HOST_MSG_WALK_INFO = 0x85,
     KILO_HOST_MSG_WALK_DATA = 0x86,
     KILO_HOST_MSG_REC_STATUS = 0x87,
@@ -1671,7 +1663,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_posture_t, posture) == 0, kilo_sa_host_pos
 KILO_STATIC_ASSERT(offsetof(kilo_host_posture_t, transition_ticks) == 1, kilo_sa_host_posture_transition_ticks);
 KILO_STATIC_ASSERT(offsetof(kilo_host_posture_t, flags) == 2, kilo_sa_host_posture_flags);
 
-/* host 0x11 PARAM_GET: command. Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), BRIDGED, FLASHING, UPDATING. */
+/* host 0x11 PARAM_GET: command. Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), FLASHING, UPDATING. */
 #define KILO_HOST_PARAM_GET_LEN 1u
 typedef struct KILO_PACKED kilo_host_param_get_s {
     uint8_t id;
@@ -1679,7 +1671,7 @@ typedef struct KILO_PACKED kilo_host_param_get_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_param_get_t) == 1, kilo_sa_host_param_get_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_param_get_t, id) == 0, kilo_sa_host_param_get_id);
 
-/* host 0x12 PARAM_SET: command. Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), BRIDGED, FLASHING, UPDATING. */
+/* host 0x12 PARAM_SET: command. Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), FLASHING, UPDATING. */
 #define KILO_HOST_PARAM_SET_LEN 4u
 typedef struct KILO_PACKED kilo_host_param_set_s {
     uint8_t id;
@@ -1714,22 +1706,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_log_sub_t, enable) == 0, kilo_sa_host_log_
 KILO_STATIC_ASSERT(offsetof(kilo_host_log_sub_t, tail) == 1, kilo_sa_host_log_sub_tail);
 KILO_STATIC_ASSERT(offsetof(kilo_host_log_sub_t, min_level) == 2, kilo_sa_host_log_sub_min_level);
 
-/* host 0x30 BRIDGE_OPEN: command. Pause the mind's link and forward UART bytes both ways (controller only). */
-#define KILO_HOST_BRIDGE_OPEN_LEN 0u
-
-/* host 0x31 BRIDGE_TX: stream. Bytes for the body's UART, written as they are. Not answered; dropped when the bridge is closed or the sender is not the controller. */
-#define KILO_HOST_BRIDGE_TX_MIN_LEN 1u
-#define KILO_HOST_BRIDGE_TX_MAX_LEN 200u
-typedef struct KILO_PACKED kilo_host_bridge_tx_s {
-    uint8_t data[200]; /* 1..200 B, length implied */
-} kilo_host_bridge_tx_t;
-KILO_STATIC_ASSERT(sizeof(kilo_host_bridge_tx_t) == 200, kilo_sa_host_bridge_tx_size);
-KILO_STATIC_ASSERT(offsetof(kilo_host_bridge_tx_t, data) == 0, kilo_sa_host_bridge_tx_data);
-
-/* host 0x32 BRIDGE_CLOSE: command. Resume the mind's link (it reconnects: HELLO_REQ). Controller only. */
-#define KILO_HOST_BRIDGE_CLOSE_LEN 0u
-
-/* host 0x40 FLASH_BEGIN: command. Start receiving a body image (controller only): its manifest. Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over host.flash_max_image, or build 0; FLASHING while a flash runs; UPDATING while a kernel update runs; BRIDGED while the bridge is open. */
+/* host 0x40 FLASH_BEGIN: command. Start receiving a body image (controller only): its manifest. Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over host.flash_max_image, or build 0; FLASHING while a flash runs; UPDATING while a kernel update runs. */
 #define KILO_HOST_FLASH_BEGIN_LEN 13u
 typedef struct KILO_PACKED kilo_host_flash_begin_s {
     uint32_t build; /* the image's -DKILO_BUILD (commit hash, 8 hex digits): HELLO.fw_build after the flash */
@@ -1757,7 +1734,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_flash_data_t, data) == 4, kilo_sa_host_fla
 /* host 0x42 FLASH_COMMIT: command. Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later). */
 #define KILO_HOST_FLASH_COMMIT_LEN 0u
 
-/* host 0x43 FLASH_ROLLBACK: command. The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING, BRIDGED. */
+/* host 0x43 FLASH_ROLLBACK: command. The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING. */
 #define KILO_HOST_FLASH_ROLLBACK_LEN 1u
 typedef struct KILO_PACKED kilo_host_flash_rollback_s {
     uint8_t go; /* range 0..1 */
@@ -1765,7 +1742,7 @@ typedef struct KILO_PACKED kilo_host_flash_rollback_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_flash_rollback_t) == 1, kilo_sa_host_flash_rollback_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_flash_rollback_t, go) == 0, kilo_sa_host_flash_rollback_go);
 
-/* host 0x48 UPDATE_BEGIN: command. Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs. */
+/* host 0x48 UPDATE_BEGIN: command. Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs. */
 #define KILO_HOST_UPDATE_BEGIN_LEN 9u
 typedef struct KILO_PACKED kilo_host_update_begin_s {
     uint32_t image_size; /* B; range 1..4194304; bytes of kernel7.img */
@@ -1963,15 +1940,6 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_log_line_t, seq) == 0, kilo_sa_host_log_li
 KILO_STATIC_ASSERT(offsetof(kilo_host_log_line_t, t_ms) == 4, kilo_sa_host_log_line_t_ms);
 KILO_STATIC_ASSERT(offsetof(kilo_host_log_line_t, level) == 8, kilo_sa_host_log_line_level);
 KILO_STATIC_ASSERT(offsetof(kilo_host_log_line_t, text) == 9, kilo_sa_host_log_line_text);
-
-/* host 0x84 BRIDGE_RX: stream. Bytes the body's UART received, to the controller while the bridge is open. */
-#define KILO_HOST_BRIDGE_RX_MIN_LEN 1u
-#define KILO_HOST_BRIDGE_RX_MAX_LEN 200u
-typedef struct KILO_PACKED kilo_host_bridge_rx_s {
-    uint8_t data[200]; /* 1..200 B, length implied */
-} kilo_host_bridge_rx_t;
-KILO_STATIC_ASSERT(sizeof(kilo_host_bridge_rx_t) == 200, kilo_sa_host_bridge_rx_size);
-KILO_STATIC_ASSERT(offsetof(kilo_host_bridge_rx_t, data) == 0, kilo_sa_host_bridge_rx_data);
 
 /* host 0x85 WALK_INFO: event, reply to WALK_LIST. One recorded walk (found 1) and the store's state. text: ASCII `gait=NAME dir=NAME speed=MM_S end=REASON`, end last (the reason may hold spaces; empty while recording). */
 #define KILO_HOST_WALK_INFO_MIN_LEN 48u
@@ -2340,12 +2308,6 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return len == 1u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_LOG_SUB:
         return len == 3u ? KILO_LEN_OK : KILO_LEN_BAD;
-    case KILO_HOST_MSG_BRIDGE_OPEN:
-        return len == 0u ? KILO_LEN_OK : KILO_LEN_BAD;
-    case KILO_HOST_MSG_BRIDGE_TX:
-        return (len >= 1u && len <= 200u) ? KILO_LEN_OK : KILO_LEN_BAD;
-    case KILO_HOST_MSG_BRIDGE_CLOSE:
-        return len == 0u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_FLASH_BEGIN:
         return len == 13u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_FLASH_DATA:
@@ -2388,8 +2350,6 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return len == 136u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_LOG_LINE:
         return (len >= 9u && len <= 168u) ? KILO_LEN_OK : KILO_LEN_BAD;
-    case KILO_HOST_MSG_BRIDGE_RX:
-        return (len >= 1u && len <= 200u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_WALK_INFO:
         return (len >= 48u && len <= 168u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_WALK_DATA:
@@ -2439,8 +2399,6 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_REBOOT:
     case KILO_HOST_MSG_TELEM_SUB:
     case KILO_HOST_MSG_LOG_SUB:
-    case KILO_HOST_MSG_BRIDGE_OPEN:
-    case KILO_HOST_MSG_BRIDGE_CLOSE:
     case KILO_HOST_MSG_FLASH_BEGIN:
     case KILO_HOST_MSG_FLASH_COMMIT:
     case KILO_HOST_MSG_FLASH_ROLLBACK:
@@ -2461,12 +2419,10 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_TRICK:
         return KILO_KIND_COMMAND;
     case KILO_HOST_MSG_KEEPALIVE:
-    case KILO_HOST_MSG_BRIDGE_TX:
     case KILO_HOST_MSG_FLASH_DATA:
     case KILO_HOST_MSG_UPDATE_DATA:
     case KILO_HOST_MSG_TELEM:
     case KILO_HOST_MSG_LOG_LINE:
-    case KILO_HOST_MSG_BRIDGE_RX:
     case KILO_HOST_MSG_WALK_DATA:
     case KILO_HOST_MSG_BENCH_RESULT:
     case KILO_HOST_MSG_FLASH_STATUS:

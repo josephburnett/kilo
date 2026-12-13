@@ -96,7 +96,7 @@ def print_status(st: Any) -> None:
     print(f"mind        build {st.mind_build:08x}  up {up:.1f} s  host channel v{st.host_version}  "
           f"clients {st.clients}  controller {enum_name(P.HostController, st.controller)}")
     print(f"link        connected={bool(s & P.HostState.LINK_CONNECTED)} alive={bool(s & P.HostState.BODY_ALIVE)} "
-          f"contact={bool(s & P.HostState.CONTACT)}" + ("  BRIDGED (link paused)" if s & P.HostState.BRIDGE else ""))
+          f"contact={bool(s & P.HostState.CONTACT)}")
     if s & P.HostState.HAS_HELLO:
         print(f"firmware    proto {h.proto_major}.{h.proto_minor}  build {h.fw_build:08x}  reset "
               f"{enum_name(P.ResetCause, h.reset_cause)}  config {enum_name(P.ConfigState, h.config_state)}"

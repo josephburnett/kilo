@@ -30,7 +30,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       log_(clock, &platform_log),
       link_(serial, clock, log_),
       listener_(listener),
-      host_(listener != nullptr ? *listener : no_listener_, link_, serial, clock, log_, log_, cfg.mind_build),
+      host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
       walker_(link_, clock, log_),
       player_(link_, clock, log_),
       maker_(player_, &log_),
@@ -133,7 +133,7 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
                      : recorder_.in_run()   ? "a run"
                      : body_moving          ? "the body moving by itself (stream, fallen, calibration or boot)"
                      : remote_.busy()       ? "a remote key's action"
-                     : host_.link_paused()  ? "the raw bridge or the flasher has the link"
+                     : host_.link_paused()  ? "the flasher or an update has the link"
                      : host_.flashing()     ? "a body flash"
                      : host_.updating()     ? "a kernel update"
                                             : nullptr;
@@ -207,7 +207,7 @@ void Mind::poll() {
   lap("the laptop's channel");
   recorder_.poll(player_);  // runs end their post-rolls, also while the link is paused
   lap("the flight recorder");
-  if (host_.link_paused()) {  // the bridge or the flasher has the UART: the link and everything on it pause
+  if (host_.link_paused()) {  // the flasher or an update has the UART: the link and everything on it pause
     paused_ = true;
     return;
   }

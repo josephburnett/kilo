@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from kilo import cli, hostkey
-from kilo.hostlink import (BridgeTransport, HostError, HostKeyProblem, HostKeyRefused, HostLink, HostRefused,
+from kilo.hostlink import (HostError, HostKeyProblem, HostKeyRefused, HostLink, HostRefused,
                            parse_address)
 from kilo.kernel_image import has_marker
 from kilo.protocol import kilo_link_codec as C
@@ -40,7 +40,6 @@ class FakeMind:
         self.srv.listen(4)
         self.addr = f"127.0.0.1:{self.srv.getsockname()[1]}"
         self.got: list[Any] = []
-        self.bridge_tx = bytearray()
         self.controller = False
         self.garbage_on: int | None = None  # reply to this type with bytes out of step
         self.reboot_closes = True  # after REBOOT's OK, close the connection (kilo-mind-host exiting)
@@ -128,8 +127,6 @@ class FakeMind:
                 self._ok(c, seq, m, 0, b"asked")
             else:
                 self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"no such trick")
-        elif isinstance(m, P.HostBridgeOpen) or isinstance(m, P.HostBridgeClose):
-            self._ok(c, seq, m)
         elif isinstance(m, P.HostReboot):
             if not self.controller:
                 self._ok(c, seq, m, int(P.HostResultCode.NOT_CONTROLLER), b"take control first")
@@ -148,9 +145,6 @@ class FakeMind:
                 self.update_data += m.data
         elif isinstance(m, P.HostUpdateCommit):
             self._update_commit(c, seq, m)
-        elif isinstance(m, P.HostBridgeTx):
-            self.bridge_tx += m.data
-            self._send(c, P.HostBridgeRx(data=m.data.upper()), 0)
         elif isinstance(m, (P.HostParamGet, P.HostParamSet)):
             self._param(c, seq, m)
         elif isinstance(m, P.HostFlashRollback):
@@ -325,23 +319,6 @@ def test_connect_refused():
     s.close()
     with pytest.raises(HostError, match="cannot reach the mind"):
         HostLink.connect(f"127.0.0.1:{port}", timeout=1.0)
-
-
-def test_bridge_transport(mind):
-    with HostLink.connect(mind.addr) as hl:
-        tr = BridgeTransport(hl)
-        assert mind.names()[:2] == ["CONTROL", "BRIDGE_OPEN"]
-        tr.write(b"x" * 450)  # three BRIDGE_TX frames (200 B max each)
-        assert wait_until(lambda: len(mind.bridge_tx) == 450)
-        assert mind.names().count("BRIDGE_TX") == 3
-        got = b""
-        end = time.monotonic() + 2
-        while len(got) < 450 and time.monotonic() < end:
-            got += tr.read(1000)
-        assert got == b"X" * 450
-        assert tr.read(10) == b""  # nothing: returns after the read timeout
-        tr.close()
-        assert "BRIDGE_CLOSE" in mind.names()
 
 
 # ---- the CLI over --host ----------------------------------------------------------------

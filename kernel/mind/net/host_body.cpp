@@ -59,7 +59,6 @@ bool model_param(uint8_t id) { return id < 32 && ((KILO_PARAM_MODEL_MASK >> id) 
 
 // The checks every relayed request shares; true: refused (answered).
 bool HostServer::relay_refused(uint32_t i, uint8_t seq, uint8_t type) {
-  if (bridge_) return result(i, seq, type, KILO_HOST_RESULT_CODE_BRIDGED, "the bridge is open"), true;
   if (flashing()) return result(i, seq, type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed"), true;
   if (updating()) return result(i, seq, type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated"), true;
   if (!link_.connected() || !link_.state().has_hello || link_.state().proto_ok == 0)
@@ -199,7 +198,7 @@ uint8_t HostServer::relay_command(uint8_t* payload, uint8_t* len) const {
 
 void HostServer::relay_step(uint64_t now) {
   if (relay_.step == RelayStep::None) return;
-  if (!link_.connected() || bridge_ || link_paused()) return relay_fail(KILO_HOST_RESULT_CODE_NO_BODY, "the link went away");
+  if (!link_.connected() || link_paused()) return relay_fail(KILO_HOST_RESULT_CODE_NO_BODY, "the link went away");
   const Request& r = link_.req();
   // by type: a query's retries take fresh seqs, and nobody else sends CAL_* or PARAM_* (or can
   // request at all while ours waits; collect() takes the answer before anyone could)

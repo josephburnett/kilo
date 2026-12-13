@@ -17,8 +17,8 @@
 //
 //   mind.poll()        stamp liveness, serve the laptop (and poll the
 //                      flasher and the kernel updater: a slice of SD card
-//                      writes), then unless the bridge or the flasher has
-//                      the UART or the updater the card: the link, the
+//                      writes), then unless the flasher has the UART
+//                      or the updater the card: the link, the
 //                      walker, the trick player, the remote, the behaviour
 //                      runner
 //   the end of a flash: log it; the kept images (mind/flash/keeper.h): a
@@ -404,8 +404,8 @@ TShutdownMode CKernel::Run (void)
 		nLastPass = nPass;
 
 		// The mind: this loop is alive while it runs, and Mind::poll()
-		// stamps the link's liveness for the body's watchdog. While the raw
-		// bridge is open or the flasher has the UART, it serves the laptop
+		// stamps the link's liveness for the body's watchdog. While the
+		// flasher has the UART or the updater the card, it serves the laptop
 		// only; a walk such a pause cut off is aborted when it ends.
 		m_pMind->poll ();
 		m_MindPoll.Add (CTimer::GetClockTicks () - nPass);
@@ -427,7 +427,7 @@ TShutdownMode CKernel::Run (void)
 		}
 
 		// The planner bench: one call per pass, never while the body moves
-		// (a walk, a trick) or the UART is taken (bridge, flash).
+		// (a walk, a trick) or the UART is taken (a flash).
 		if (nBenchAt == 0 && m_pMind->host ().clients () > 0)
 		{
 			nBenchAt = nNow + BenchDelayUs;
@@ -552,8 +552,8 @@ void CKernel::LightSleep (unsigned nUs)
 //
 // The card is read only after the HELLO, so neither the link nor the boot
 // probe (GPIO21 falls at the first HELLO) waits for it; the read itself
-// stalls the loop (the SD driver busy-waits), logged in ms. Never while the
-// bridge or a laptop's flash has the UART, or a kernel update the card.
+// stalls the loop (the SD driver busy-waits), logged in ms. Never while a
+// laptop's flash has the UART, or a kernel update the card.
 void CKernel::BootFlash (void)
 {
 	if (m_pCardFlash->done ())
@@ -739,8 +739,7 @@ void CKernel::LogStats (void)
 }
 
 // The screen's gate (CScreenHold, seams.h): shut while anything talks on
-// the UART (the body alive: TELEMETRY within BodyLostUs; the flasher; the
-// raw bridge), so no line reaches the screen then; open otherwise, and then
+// the UART (the body alive: TELEMETRY within BodyLostUs; the flasher), so no line reaches the screen then; open otherwise, and then
 // one held line a pass goes out. A line costs at most a lost byte of a
 // silent link, which the link asks again for (HELLO_REQ).
 void CKernel::GateScreen (uint64_t nNowUs)

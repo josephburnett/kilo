@@ -714,7 +714,6 @@ void test_host_channel() {
   CHECK(r.server.flashing() && r.server.link_paused());
   kilo_host_posture_t q = {KILO_POSTURE_STAND, 0, 0};
   CHECK(r.command(a, KILO_HOST_MSG_POSTURE, &q, sizeof q) == KILO_HOST_RESULT_CODE_FLASHING);
-  CHECK(r.command(a, KILO_HOST_MSG_BRIDGE_OPEN) == KILO_HOST_RESULT_CODE_FLASHING);
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &b, sizeof b) == KILO_HOST_RESULT_CODE_FLASHING);
   r.seq++;
   obs.send(KILO_HOST_MSG_STATUS_REQ, 0);
@@ -833,7 +832,6 @@ void test_update_channel() {
   kilo_host_posture_t q = {KILO_POSTURE_STAND, 0, 0};
   CHECK(r.command(a, KILO_HOST_MSG_POSTURE, &q, sizeof q) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(r.command(a, KILO_HOST_MSG_REBOOT) == KILO_HOST_RESULT_CODE_UPDATING);
-  CHECK(r.command(a, KILO_HOST_MSG_BRIDGE_OPEN) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(!r.server.reboot_requested());
   std::vector<kilo_host_update_status_t> sts = update_statuses(r.stash);

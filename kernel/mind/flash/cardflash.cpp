@@ -126,7 +126,7 @@ void CardFlash::poll(bool card_free) {
       } else if (!b.has_telemetry && now - hello_seen_us_ < kTelemetryWaitUs) {
         return;  // the battery reading comes with the first TELEMETRY, 40 ms after the HELLO normally
       }
-      if (!card_free || flasher_.busy()) return;  // a laptop's flash, the bridge or an update first
+      if (!card_free || flasher_.busy()) return;  // a laptop's flash or an update first
       decide();
       return;
     }

@@ -11,8 +11,7 @@ Movement beyond the postures is a stream of POSE keys: the walker streams them (
 body keeps no tricks.
 
 The C++ mind is the body's client on Kilo (kernel/mind/link); this one
-drives the virtual bodies and the real body core in tests, and the body
-behind the mind through the raw bridge (kilo.hostlink.BridgeTransport).
+drives the virtual bodies and the real body core in tests.
 """
 
 from __future__ import annotations

@@ -112,7 +112,7 @@ private:
 // The screen as CLogger's target, with a gate in front: every line Circle's
 // logger prints (ours, through CircleLog, and Circle's own: USB, the
 // network, a panic) comes here. While the gate is shut (CKernel::Run: the
-// body link is up, or the flasher or the bridge has the UART) the text is
+// body link is up, or the flasher has the UART) the text is
 // held (util/line_hold.h, 16 KB; what does not fit is dropped and counted)
 // and nothing touches the screen; while it is open, held lines go out one a
 // pass (Release) and new ones straight through once none is held. A panic

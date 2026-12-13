@@ -16,8 +16,8 @@
 //     page LOAD_ADDRESS (word address) + PROG_PAGE, then per page
 //     LOAD_ADDRESS + READ_PAGE compared with the image, LEAVE_PROGMODE.
 //     Optiboot resets into the new firmware 16 ms later.
-//  4. set_baud(link baud), restart the link (disconnect + connect, as after
-//     the bridge), and wait for the new firmware's HELLO: fw_build must be
+//  4. set_baud(link baud), restart the link (disconnect + connect: a fresh
+//     session), and wait for the new firmware's HELLO: fw_build must be
 //     the image's build and reset_cause FLASHED (WARM_UNEXPECTED is also
 //     taken when the body already ran this build: an identical image
 //     leaves the body's reset record unchanged).

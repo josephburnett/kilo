@@ -275,10 +275,6 @@ def validate_host(spec: dict) -> None:
     tm = next(m for m in spec["host_messages"] if m["name"] == "TELEM_SUB")
     if tm["fields"][0]["range"][1] != h["telem_max_hz"]:
         raise SpecError("host: TELEM_SUB hz range max != host.telem_max_hz")
-    for mn in ("BRIDGE_TX", "BRIDGE_RX"):
-        bm = next(m for m in spec["host_messages"] if m["name"] == mn)
-        if bm["fields"][-1]["max"] != h["bridge_chunk_max"]:
-            raise SpecError(f"host: {mn} data max != host.bridge_chunk_max")
     lm = next(m for m in spec["host_messages"] if m["name"] == "LOG_LINE")
     if lm["fields"][-1]["max"] != h["log_text_max"]:
         raise SpecError("host: LOG_LINE text max != host.log_text_max")

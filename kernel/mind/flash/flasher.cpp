@@ -391,7 +391,7 @@ void Flasher::restart_link() {
   // its CRC.
   const uint8_t delimiter = 0x00;
   serial_.write(&delimiter, 1);
-  // As after the bridge: a fresh session (HELLO_REQ; goals resent once the
+  // A fresh session (HELLO_REQ; goals resent once the
   // body is heard). The firmware's boot HELLO arrives unsolicited anyway.
   link_.disconnect();
   link_.connect();

@@ -7,7 +7,7 @@
 #      float sinf cosf sincosf tanf atanf atan2f);
 #   4. kilo-mind-host against the virtual body (the real body core on a pty), and
 #      against a silent pty and a protocol-1 fake body; kilo --host (status, monitor, posture, cal, param,
-#      log, the bridge, kilo reboot: exit 3, kilo update into --card DIR: exit 3 and the
+#      log, kilo reboot: exit 3, kilo update into --card DIR: exit 3 and the
 #      card's files checked), all over the Noise channel with a throwaway key (kilo key init),
 #      and refused: a key the mind does not know, no key file, a plaintext frame;
 #      walk-demo trotting the virtual body;
@@ -340,13 +340,6 @@ assert "IDLE" in after, f"no REST (IDLE) after the controller died: {modes}"
 print(f"   controller killed: modes {modes[0]} -> LIMP x{after.count('LIMP')} -> IDLE (REST)")
 EOF
 expect "$OUT/host_listen.log" "host: client [0-9]+ gave up control \(closed\): REST latched" "REST on the controller's loss"
-
-echo "== integration: the raw bridge (kilo.link through BridgeTransport)"
-KPY "$HERE/tests/bridge_client.py" "$H" | tee "$OUT/bridge.txt"
-expect "$OUT/bridge.txt" "bridge: HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD" "HELLO through the bridge"
-expect "$OUT/bridge.txt" "bridge: STATS uptime" "STATS through the bridge"
-expect "$OUT/bridge.txt" "bridge closed: the mind's link has the body again" "the link resumed"
-expect "$OUT/host_listen.log" "host: bridge closed \(BRIDGE_CLOSE\); link resumed" "the mind's bridge log"
 
 kill -INT "$MIND_PID"
 wait "$MIND_PID" || { echo "FAILED: kilo-mind-host exit status $?"; cat "$OUT/host_listen.log"; exit 1; }

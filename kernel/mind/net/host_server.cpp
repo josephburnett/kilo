@@ -14,11 +14,10 @@ constexpr uint32_t kResultTextMax = KILO_HOST_RESULT_MAX_LEN - 2;
 
 }  // namespace
 
-HostServer::HostServer(Listener& listener, SerialLink& link, Serial& serial, Clock& clock, Log& log, LogRing& ring,
+HostServer::HostServer(Listener& listener, SerialLink& link, Clock& clock, Log& log, LogRing& ring,
                        uint32_t mind_build)
     : listener_(listener),
       link_(link),
-      serial_(serial),
       clock_(clock),
       log_(log),
       ring_(ring),
@@ -74,7 +73,6 @@ void HostServer::poll() {
       lose_control("keepalive timeout");
     }
   }
-  if (bridge_) pump_bridge();
   relay_step(now);
   if (flasher_ != nullptr) {
     flasher_->poll();
@@ -189,7 +187,6 @@ void HostServer::lose_control(const char* why) {
   if (controller_ < 0) return;
   int32_t was = controller_;
   controller_ = -1;
-  if (bridge_) close_bridge("the controller let go");
   if (receiving_) drop_image("the controller let go");
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
@@ -197,16 +194,6 @@ void HostServer::lose_control(const char* why) {
   bool ok = posture(KILO_POSTURE_REST, 0, 0);
   logf(log_, LogLevel::Info, "host: client %d gave up control (%s): %s", (int)was, why,
        ok ? "REST latched" : "REST refused by the link");
-}
-
-void HostServer::close_bridge(const char* why) {
-  if (!bridge_) return;
-  bridge_ = false;
-  // The laptop spoke to the body with its own seqs and session: start over,
-  // as after a reopened port (HELLO_REQ, goals resent once the body is heard).
-  link_.disconnect();
-  link_.connect();
-  logf(log_, LogLevel::Info, "host: bridge closed (%s); link resumed", why);
 }
 
 // ---- requests -------------------------------------------------------------------
@@ -275,7 +262,6 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       kilo_host_posture_t q;
       mem_copy(&q, p, sizeof q);
       if (!is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
-      if (bridge_) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BRIDGED, "the bridge is open");
       if (flashing()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed");
       if (updating()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated");
       if (q.posture > KILO_POSTURE_ZERO) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "no such posture");
@@ -311,34 +297,6 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       c.log_status = ring_.status_next();  // status lines: live only
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
-    case KILO_HOST_MSG_BRIDGE_OPEN:
-      if (!is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
-      if (!link_.connected()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "the UART is closed");
-      if (flashing()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed");
-      if (updating()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated");
-      if (receiving_) drop_image("the bridge opened");
-      if (updater_ != nullptr && updater_->receiving()) drop_update("the bridge opened");
-      if (!bridge_) {
-        bridge_ = true;
-        logf(log_, LogLevel::Info, "host: bridge open for client %d: link paused", (int)i);
-      }
-      return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
-    case KILO_HOST_MSG_BRIDGE_TX: {
-      if (!bridge_ || !is_controller) return;  // a stream: never answered
-      int32_t w = serial_.write(p, f.len);
-      if (w < 0) {
-        close_bridge("UART write failed");  // the link's next poll() finds the failure and disconnects
-        return;
-      }
-      stats_.bridge_tx_bytes += (uint32_t)w;
-      stats_.bridge_tx_short += f.len - (uint32_t)w;
-      return;
-    }
-    case KILO_HOST_MSG_BRIDGE_CLOSE:
-      if (!is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
-      if (!bridge_) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_BRIDGED, "no bridge open");
-      close_bridge("BRIDGE_CLOSE");
-      return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     case KILO_HOST_MSG_FLASH_BEGIN:
       return flash_begin(i, f.seq, p);
     case KILO_HOST_MSG_FLASH_DATA: {
@@ -488,7 +446,6 @@ void HostServer::reboot(uint32_t i, uint8_t seq) {
   if (controller_ != (int32_t)i) return result(i, seq, type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
   if (flashing()) return result(i, seq, type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed");
   if (updating()) return result(i, seq, type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated");
-  if (bridge_) close_bridge("REBOOT");
   if (receiving_) drop_image("REBOOT");
   if (updater_ != nullptr && updater_->receiving()) drop_update("REBOOT");
   bool rest = false;
@@ -525,8 +482,6 @@ bool HostServer::refused(uint32_t i, uint8_t seq, uint8_t type, bool have, unsig
     code = KILO_HOST_RESULT_CODE_UNSUPPORTED, why = b.unsupported;
   } else if (controller_ != (int32_t)i) {
     code = KILO_HOST_RESULT_CODE_NOT_CONTROLLER, why = "take control first";
-  } else if ((checks & kNoBridge) && bridge_) {
-    code = KILO_HOST_RESULT_CODE_BRIDGED, why = "the bridge is open";
   } else if ((checks & kNoFlash) && flashing()) {
     code = KILO_HOST_RESULT_CODE_FLASHING, why = b.flashing;
   } else if ((checks & kNoPersist) && keeper_ != nullptr && keeper_->pending()) {
@@ -544,7 +499,7 @@ bool HostServer::refused(uint32_t i, uint8_t seq, uint8_t type, bool have, unsig
 
 void HostServer::flash_begin(uint32_t i, uint8_t seq, const uint8_t* p) {
   const uint8_t type = KILO_HOST_MSG_FLASH_BEGIN;
-  if (refused(i, seq, type, flasher_ != nullptr, kNoBridge | kNoFlash | kNoPersist | kNoUpdate | kNoReboot, kFlashBusy))
+  if (refused(i, seq, type, flasher_ != nullptr, kNoFlash | kNoPersist | kNoUpdate | kNoReboot, kFlashBusy))
     return;
   if (updater_ != nullptr && updater_->receiving()) drop_update("a body image began");
   kilo_host_flash_begin_t b;
@@ -621,7 +576,7 @@ void HostServer::flash_rollback(uint32_t i, uint8_t seq, const uint8_t* p) {
   uint8_t go = p[0];
   if (go > 1) return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "go: 0 ask, 1 flash the fallback");
   if (keeper_ == nullptr) return result(i, seq, type, KILO_HOST_RESULT_CODE_UNSUPPORTED, kRollbackBusy.unsupported);
-  if (go == 1 && refused(i, seq, type, flasher_ != nullptr, kNoBridge | kNoFlash | kNoPersist | kNoUpdate | kNoReboot,
+  if (go == 1 && refused(i, seq, type, flasher_ != nullptr, kNoFlash | kNoPersist | kNoUpdate | kNoReboot,
                          kRollbackBusy))
     return;
   keeper_->ensure();
@@ -694,7 +649,7 @@ void HostServer::flash_status() {
 
 void HostServer::update_begin(uint32_t i, uint8_t seq, const uint8_t* p) {
   const uint8_t type = KILO_HOST_MSG_UPDATE_BEGIN;
-  if (refused(i, seq, type, updater_ != nullptr, kNoBridge | kNoFlash | kNoPersist | kNoUpdate | kNoReboot, kUpdateBusy))
+  if (refused(i, seq, type, updater_ != nullptr, kNoFlash | kNoPersist | kNoUpdate | kNoReboot, kUpdateBusy))
     return;
   char busy[64];
   if (const char* why = flash_refusal(busy, sizeof busy)) {
@@ -788,27 +743,6 @@ void HostServer::update_reboot() {
 }
 
 // ---- streams --------------------------------------------------------------------
-
-void HostServer::pump_bridge() {
-  if (controller_ < 0) return;
-  uint32_t i = (uint32_t)controller_;
-  for (;;) {
-    uint32_t space = room(i);
-    if (space <= kHostOverhead) return;  // the controller's ring is full: leave the bytes in the UART
-    uint32_t n = space - kHostOverhead;
-    if (n > KILO_HOST_BRIDGE_CHUNK_MAX) n = KILO_HOST_BRIDGE_CHUNK_MAX;
-    uint8_t buf[KILO_HOST_BRIDGE_CHUNK_MAX];
-    int32_t got = serial_.read(buf, n);
-    if (got < 0) {
-      close_bridge("UART read failed");  // the link's next poll() finds the failure and disconnects
-      return;
-    }
-    if (got == 0) return;
-    stats_.bridge_rx_bytes += (uint32_t)got;
-    Client& c = clients_[i];
-    enqueue(i, KILO_HOST_MSG_BRIDGE_RX, c.out_seq++, buf, (uint32_t)got);
-  }
-}
 
 void HostServer::streams(uint64_t now) {
   for (uint32_t i = 0; i < kSlots; i++) {
@@ -940,7 +874,6 @@ uint8_t HostServer::state_flags(uint64_t now) const {
   if (b.has_hello) s |= KILO_HOST_STATE_HAS_HELLO;
   if (b.has_telemetry) s |= KILO_HOST_STATE_HAS_TELEMETRY;
   if (link_.contact()) s |= KILO_HOST_STATE_CONTACT;
-  if (bridge_) s |= KILO_HOST_STATE_BRIDGE;
   if (flashing()) s |= KILO_HOST_STATE_FLASHING;
   if (controller_ >= 0) s |= KILO_HOST_STATE_CONTROLLED;
   return s;
