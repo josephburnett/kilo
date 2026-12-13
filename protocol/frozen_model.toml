@@ -47,6 +47,7 @@ b_us = 600
 pulse_us = [500, 2500]
 hold_kgcm = 0.9
 hold_over_s = 1.0
+link_ms = 30
 
 [model.tail]
 pivot_x_mm = -70.5
@@ -74,6 +75,7 @@ half_width_mm = 30.0
 hip_r_mm = 23.0
 knee_r_mm = 4.5
 floor_mu = 0.29
+leg_clear_mm = 6.0
 
 [model.head]
 neck_x_mm = 72.0
@@ -112,3 +114,14 @@ walk_turn_yaw_dps = 3.0
 trot_turn_yaw_dps = 5.3
 crawl_turn_yaw_dps = 0.0
 trot_rock_extra_ms = 86.0
+walk_stop_decel_mm_s2 = 400.0
+trot_stop_decel_mm_s2 = 700.0
+stop_slack_mm = 5.0
+crawl_stop_mm = 20.0
+
+[model.lying]
+on_back_pitch_deg = -179.4
+on_back_roll_deg = 176.8
+
+[model.moves]
+rear_shank_mm = 5.0

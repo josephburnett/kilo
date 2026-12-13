@@ -288,8 +288,9 @@ def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     from kilo import cli_model as CM
 
     spec = (REPO / "protocol" / "spec.toml").read_text()
+    live = tomllib.loads(spec)["model"]["correction"]  # the spec the change is planned on, not the tests' model
     ch = {c.fit: c for c in CM.plan_changes(CM.load_fit(FIT), spec)}
-    assert ch["com_x"].applied and ch["com_x"].new == pytest.approx(M.com_dx_mm - 3.1, abs=0.05)
+    assert ch["com_x"].applied and ch["com_x"].new == pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05)
     assert "plausible" in ch["com_z"].why_not      # -40: the fit's limit (format 1 has no at_limit flag)
     assert "error" in ch["lag_ms"].why_not and "no place" in ch["tip_ms"].why_not
     # the keys script 2's fit adds, and its at_limit flag
@@ -311,7 +312,7 @@ def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     assert (params["LEG_LB_MM"], params["LEG_W_MM"]) == (133, 69)
     c = new["model"]["correction"]
     assert (c["com_dx_mm"], c["com_dy_mm"], c["com_dz_mm"], c["sag_deg_per_kg_cm"]) == (
-        pytest.approx(M.com_dx_mm - 3.1, abs=0.05), pytest.approx(M.com_dy_mm - 0.7, abs=0.05),
+        pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05), pytest.approx(live["com_dy_mm"] - 0.7, abs=0.05),
         old["model"]["correction"]["com_dz_mm"], 2.6)
     assert new["model"]["servo_lag_ms"] == 61 and new["model"]["servo_tau_ms"] == old["model"]["servo_tau_ms"]
     assert new["model"]["about"]["correction.com_dx_mm"][2] == "self-measurement test, applied today"
