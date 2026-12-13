@@ -47,8 +47,8 @@ struct Snapshot {
   bool connected = true;
   bool alive = true;
   int mode = -1;  // KILO_MODE_*, -1 none
-  bool fallen = false;
-  bool moving = false;
+  bool fallen = false;  // down: Kilo::now.posture down() (state/posture.h), the mind's one "fallen"
+  bool moving = false;  // the board reports a POSE stream (Kilo::now.activity streaming())
   // the battery as the mind judges it (Kilo::now.battery): its level (enum pack_level) and the pack at rest
   uint8_t battery_level = KILO_PACK_LEVEL_UNKNOWN;
   uint16_t battery_mv = 0;  // 0: none

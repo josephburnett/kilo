@@ -344,6 +344,8 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_PI_POWER = 18,
     KILO_WALK_RECORD_REQUEST = 19,
     KILO_WALK_RECORD_BATTERY = 20,
+    KILO_WALK_RECORD_POSTURE = 21,
+    KILO_WALK_RECORD_ACTIVITY = 22,
 };
 
 enum kilo_run_kind {
@@ -436,6 +438,33 @@ enum kilo_estimate_state {
     KILO_ESTIMATE_STATE_ON_RIGHT_SIDE = 6,
     KILO_ESTIMATE_STATE_ON_BACK = 7,
     KILO_ESTIMATE_STATE_ON_END = 8,
+};
+
+enum kilo_posture_source {
+    KILO_POSTURE_SOURCE_NONE = 0,
+    KILO_POSTURE_SOURCE_GOAL = 1,
+    KILO_POSTURE_SOURCE_PLAY_END = 2,
+    KILO_POSTURE_SOURCE_REFLEX = 3,
+};
+
+enum kilo_activity {
+    KILO_ACTIVITY_IDLE = 0,
+    KILO_ACTIVITY_FLASH = 1,
+    KILO_ACTIVITY_UPDATE = 2,
+    KILO_ACTIVITY_LAPTOP = 3,
+    KILO_ACTIVITY_MEASURE = 4,
+    KILO_ACTIVITY_GET_UP = 5,
+    KILO_ACTIVITY_POSTURE_MOVE = 6,
+    KILO_ACTIVITY_WALK = 7,
+    KILO_ACTIVITY_TRICK = 8,
+    KILO_ACTIVITY_IDLE_MOVE = 9,
+    KILO_ACTIVITY_KEY = 10,
+    KILO_ACTIVITY_BEHAVIOUR = 11,
+    KILO_ACTIVITY_BOARD = 12,
+    KILO_ACTIVITY_ASLEEP = 13,
+    KILO_ACTIVITY_LIMP = 14,
+    KILO_ACTIVITY_STREAM = 15,
+    KILO_ACTIVITY_POSTURE_CHECK = 16,
 };
 
 enum kilo_estimate_cmd {
@@ -589,6 +618,23 @@ enum kilo_rec_fetch_what {
 #define KILO_WALK_FLAGS_TRICK (1u << 4)
 #define KILO_WALK_FLAGS_SAVED (1u << 5)
 #define KILO_WALK_FLAGS_EARLIER_BOOT (1u << 6)
+
+#define KILO_ACTIVITY_FLAGS_FLASH (1u << 0)
+#define KILO_ACTIVITY_FLAGS_UPDATE (1u << 1)
+#define KILO_ACTIVITY_FLAGS_LAPTOP (1u << 2)
+#define KILO_ACTIVITY_FLAGS_MEASURE (1u << 3)
+#define KILO_ACTIVITY_FLAGS_GET_UP (1u << 4)
+#define KILO_ACTIVITY_FLAGS_POSTURE_MOVE (1u << 5)
+#define KILO_ACTIVITY_FLAGS_WALK (1u << 6)
+#define KILO_ACTIVITY_FLAGS_TRICK (1u << 7)
+#define KILO_ACTIVITY_FLAGS_IDLE_MOVE (1u << 8)
+#define KILO_ACTIVITY_FLAGS_KEY (1u << 9)
+#define KILO_ACTIVITY_FLAGS_BEHAVIOUR (1u << 10)
+#define KILO_ACTIVITY_FLAGS_BOARD (1u << 11)
+#define KILO_ACTIVITY_FLAGS_ASLEEP (1u << 12)
+#define KILO_ACTIVITY_FLAGS_LIMP (1u << 13)
+#define KILO_ACTIVITY_FLAGS_STREAM (1u << 14)
+#define KILO_ACTIVITY_FLAGS_POSTURE_CHECK (1u << 15)
 
 #define KILO_WATCH_FLAGS_WATCHED (1u << 0)
 #define KILO_WATCH_FLAGS_ROLL_MODELLED (1u << 1)
@@ -973,6 +1019,50 @@ KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, reading_ms) == 8, kilo_sa_now_ba
 KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, need_mv) == 12, kilo_sa_now_battery_need_mv);
 KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, tired_mv) == 14, kilo_sa_now_battery_tired_mv);
 KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, clear_mv) == 16, kilo_sa_now_battery_clear_mv);
+
+typedef struct KILO_PACKED kilo_now_posture_s {
+    uint8_t state; /* enum estimate_state; is: the state estimate */
+    uint8_t before; /* enum estimate_state; ... the estimate before this record's */
+    uint8_t confidence; /* %; ... how sure, when it took this state */
+    uint8_t resting; /* enum estimate_state; ... the last upright or fallen state it held (MOVING and UNKNOWN do not replace it) */
+    uint8_t down; /* 1: down (state/posture.h down(): the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving since) */
+    uint8_t reflex; /* 1: the board's fall reflex holds him (TELEMETRY mode FALLEN) */
+    uint8_t posture; /* asked: what the body was asked to hold or was left in (enum posture; 255 none) */
+    uint8_t flags; /* flags posture_flags; ... its flags (a goal's) */
+    uint8_t asked; /* enum estimate_cmd; ... as the estimate's prior */
+    uint8_t source; /* enum posture_source; ... where it comes from */
+    uint8_t asker; /* ... who asked the move or posture that put it there (enum request_asker; 255: the board, or nobody) */
+    uint8_t pad;
+    int16_t pitch; /* a16; the TELEMETRY at the change */
+    int16_t roll; /* a16 */
+} kilo_now_posture_t;
+#define KILO_NOW_POSTURE_SIZE 16u
+KILO_STATIC_ASSERT(sizeof(kilo_now_posture_t) == 16, kilo_sa_now_posture_size);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, state) == 0, kilo_sa_now_posture_state);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, before) == 1, kilo_sa_now_posture_before);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, confidence) == 2, kilo_sa_now_posture_confidence);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, resting) == 3, kilo_sa_now_posture_resting);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, down) == 4, kilo_sa_now_posture_down);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, reflex) == 5, kilo_sa_now_posture_reflex);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, posture) == 6, kilo_sa_now_posture_posture);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, flags) == 7, kilo_sa_now_posture_flags);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, asked) == 8, kilo_sa_now_posture_asked);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, source) == 9, kilo_sa_now_posture_source);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, asker) == 10, kilo_sa_now_posture_asker);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, pad) == 11, kilo_sa_now_posture_pad);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, pitch) == 12, kilo_sa_now_posture_pitch);
+KILO_STATIC_ASSERT(offsetof(kilo_now_posture_t, roll) == 14, kilo_sa_now_posture_roll);
+
+typedef struct KILO_PACKED kilo_now_activity_s {
+    uint8_t holder; /* enum activity; who has the body: the first of flags */
+    uint8_t asker; /* who asked the move under way (enum request_asker; 255: none) */
+    uint16_t flags; /* flags activity_flags; everything that has the body */
+} kilo_now_activity_t;
+#define KILO_NOW_ACTIVITY_SIZE 4u
+KILO_STATIC_ASSERT(sizeof(kilo_now_activity_t) == 4, kilo_sa_now_activity_size);
+KILO_STATIC_ASSERT(offsetof(kilo_now_activity_t, holder) == 0, kilo_sa_now_activity_holder);
+KILO_STATIC_ASSERT(offsetof(kilo_now_activity_t, asker) == 1, kilo_sa_now_activity_asker);
+KILO_STATIC_ASSERT(offsetof(kilo_now_activity_t, flags) == 2, kilo_sa_now_activity_flags);
 
 typedef struct KILO_PACKED kilo_rec_pi_power_s {
     uint8_t event; /* enum pi_power_event */
@@ -1868,6 +1958,8 @@ enum kilo_param_id {
 /* The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail. */
 #define KILO_FALL_DEG 75
 #define KILO_FALL_TRIPOD_PITCH_DEG 85
+/* Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates. */
+#define KILO_FALL_STILL_DPS 20
 /* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */
 #define KILO_ALIVE_STAND_LOAD_KGCM 0.44
 /* Each move's design number by its name (spec [designs]): {name, design} per move. */
@@ -2027,7 +2119,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 5u
+#define KILO_HOST_WALK_FORMAT 6u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u

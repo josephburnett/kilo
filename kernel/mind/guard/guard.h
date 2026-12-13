@@ -83,6 +83,7 @@
 #include "link/serial_link.h"
 #include "platform.h"
 #include "power/battery.h"
+#include "intent/table.h"
 #include "request/request.h"
 #include "proto/kilo_protocol.h"
 
@@ -193,9 +194,9 @@ class DistanceFilter {
 Zone next_zone(Zone now, bool has, double mm, double blue, double red, double blue_exit = kBlueExitMm,
                double red_exit = kRedExitMm);
 
-// Kilo, when the walker is idle (GuardHost::still()).
-enum class Still : uint8_t { None, Standing, Sitting, Lying };
-const char* still_name(Still s);
+// Kilo when the walker is idle (GuardHost::still(): what the state estimate has him, intent/table.h State),
+// in the guard's words: standing, sitting, lying (RESTING), else moving (between postures).
+const char* still_name(intent::State s);
 
 // What the guard asks of the Mind.
 class GuardHost {
@@ -205,8 +206,9 @@ class GuardHost {
   // Why the guard must not act now (a laptop holds the body, a trick plays,
   // picked up, light sleep), or null.
   virtual const char* not_now() { return nullptr; }
-  // How Kilo is when the walker is idle (None: between postures, moving).
-  virtual Still still() { return Still::None; }
+  // How Kilo is when the walker is idle: what he is (Kilo::now.posture), STANDING, SITTING or RESTING;
+  // anything else is between postures.
+  virtual intent::State still() { return intent::State::Unknown; }
   // BLUE while still: look straight at it (the head ahead).
   virtual void notice() {}
   // RED while sitting: lean back. False if it could not.
@@ -278,7 +280,7 @@ class DistanceGuard {
   bool forward_walk(double* v, const char** gait) const;
   void quick_stop(uint64_t now, const char* why);
   void back_off(uint64_t now, const char* why);
-  bool react_still(uint64_t now, Still s);
+  bool react_still(uint64_t now, intent::State s);
   void decide(const char* state, const char* reason);
   void set_action(Action a, const char* why);
   void note(const char* what);

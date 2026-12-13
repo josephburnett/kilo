@@ -39,7 +39,7 @@
 #define FALL_DEG KILO_FALL_DEG                            // tilt threshold, deg
 #define FALL_TRIPOD_PITCH_DEG KILO_FALL_TRIPOD_PITCH_DEG  // ...the pitch's on the tripod
 #define FALL_SAMPLES 6        // consecutive samples over it (120 ms)
-#define FALL_STILL_DPS 20     // "still": every body rate below this
+#define FALL_STILL_DPS KILO_FALL_STILL_DPS  // "still": every body rate below this (spec [fall] still_dps)
 #define FALL_STILL_TICKS 10
 #define FALL_LIMP_TICKS 100   // LYING: REST, then LIMP 2 s later
 

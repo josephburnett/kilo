@@ -114,8 +114,12 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
                const char* name, const char* detail) override;
   void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
               uint8_t arousal) override;
-  // The state estimate changed (enum estimate_state, estimate_cmd; the TELEMETRY's pitch and roll).
-  void estimate(uint8_t state, uint8_t before, uint8_t asked, uint8_t confidence, int16_t pitch, int16_t roll);
+  // Kilo's posture as the mind holds it, whenever it changed (state/posture.h: what was asked, what he is).
+  void posture(const kilo_now_posture_t& p) { typed(KILO_WALK_RECORD_POSTURE, &p, sizeof p); }
+  // Who has the body, whenever it changed (state/activity.h); name: the move under way.
+  void activity(const kilo_now_activity_t& a, const char* name) {
+    typed(KILO_WALK_RECORD_ACTIVITY, &a, sizeof a, name != nullptr ? name : "");
+  }
   // The Pi's supply (enum pi_power_event): its get_throttled bits; for RESTARTED both uptimes.
   void pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s = 0, uint32_t mind_up_s = 0);
   // The battery as the mind judges it now (Kilo::now.battery), whenever it changed.

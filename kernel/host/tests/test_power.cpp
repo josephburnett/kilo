@@ -539,7 +539,7 @@ void test_wake_by_host() {
     r.key(kA7);
     power::Activity a;
     a.host_events = 7;
-    a.lying_rest = true;  // the body in REST, as Mind::lying_rest() reads it
+    a.lying_rest = true;  // the body in REST, as Kilo::now.posture rest_held() reads it
     s.poll(a);
     a.host_clients = 1;  // a client connected: the count holds at 0
     for (int i = 0; i < 100; i++) {

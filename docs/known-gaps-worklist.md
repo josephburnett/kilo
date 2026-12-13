@@ -355,25 +355,23 @@ Where the code is not yet one path, one model and one stream.
     - To close: waits on the owner's decision.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
-    - Gap: no one structure holds what he is and what he is now. Fallen
-      has seven definitions (the board's mode ends after its reflex, so
-      the behaviour can start a get-up past the get-up's own checks);
-      posture now has ten readers each judging their own way (the guard
-      trusts what was asked, not what he does); busy is built per gate (a
-      flash or a calibration change passes during a get-up or the
-      self-measurement); the learning counts every stopped play as off
-      balance; distance zones exist three times and the personality's do
-      nothing; still, the tick and the servo's response are typed again
-      on the laptop; posture and active move each have several holders.
-      The battery is one place: Kilo's battery now (`state/kilo.h`)
-      holds the reading, the pack at rest, the level against the marks in
-      millivolts and the one tired latch, recorded as BATTERY.
+    - Gap: Kilo now (`state/kilo.h`) holds his battery, his posture
+      (what was asked and by whom, what he is, one rule for down, recorded
+      as POSTURE) and who has the body (one record every gate reads,
+      recorded as ACTIVITY). Still in pieces: the pose and the body are
+      not one structure the planner and the watch take and return;
+      distance zones exist three times and the personality's do nothing;
+      the tick and the servo's response are typed again on the laptop;
+      the laptop's behaviour and body copies still call him fallen by the
+      board's mode alone; the board's REST support is its own table, not
+      the model's (making it the model's costs board bytes); recordings
+      before POSTURE have their start posture guessed from the first
+      reading.
     - Why: a change misses a copy, parts act on different beliefs, and
       the analysis can mislabel what happened.
-    - To close, in order: posture asked and posture is, with one fallen
-      rule; one record of who has the body; pose and body as one
-      structure the planner and watch take and return; its changes
-      recorded; then items 41 and 42.
+    - To close, in order: pose and body as one structure the planner and
+      watch take and return; its changes recorded; the laptop's copies
+      reading the recorded posture; then items 41 and 42.
 
 48. **A setting lives only on the card.**
     - Gap: saving is switched on by a marker file on the card, which the

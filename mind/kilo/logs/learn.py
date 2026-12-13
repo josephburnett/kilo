@@ -148,7 +148,7 @@ class PlayFact:
     t_us: int
     uptime_s: float
     reason: str                 # how the mind ended it: DONE, STOPPED, FELL, PREEMPTED, FAILED, ?
-    outcome: str                # held, off balance, fell, stopped (a key, the behaviour), failed
+    outcome: str                # held, off balance (the watch), fell, stopped (asked: a key, the guard, the behaviour, the battery), failed
     why: str = ""
     run: int | None = None      # the run id (the trick MARK's), when known
     rested_mv: int | None = None
@@ -197,10 +197,13 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         why = (e.stop_why or e.why) if e is not None else ""  # the watch's words when it stopped it, else the end's
         w = p.watch or {}
         off = bool(j.get("off_balance")) or bool(w.get("off_balance"))
+        # the watch's verdict, or its stop (PLAY_STOP cause WATCH; an older run's "stopping" line): a stop asked
+        # for (a key, the distance guard, the behaviour, the battery, a new play) says nothing of his balance
+        watch_stop = e is not None and e.watch_stop_us is not None
         fell = p.reason == "FELL" or any(p.t_us <= t <= end + 500_000 for t in fell_at)
         if fell:
             outcome = "fell"
-        elif off or (why and p.reason == "STOPPED" and not why.startswith(("a key", "key"))):
+        elif off or watch_stop:
             outcome = "off balance"
         elif p.reason == "DONE":
             outcome = "held"
@@ -225,7 +228,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         if nums is None and p.keys and j.get("start") and not any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
             # the watch went by the mind's own prediction: today's predictor asked again for the margin and verdict
             try:
-                _, v = watch._asked(p, watch.start_posture(j["start"]["nose_up"], j["start"]["roll"]))
+                _, v = watch._asked(p, p.start or watch.start_posture(j["start"]["nose_up"], j["start"]["roll"]))
                 nums = v["numbers"]
                 if p.name not in watch.OWN_PATH:
                     f.tips = bool(v.get("tips"))
@@ -1067,7 +1070,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
         tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
         if not tel:
             continue
-        start = watch.start_posture(-tel[0][1].pitch / A16, tel[0][1].roll / A16)
+        start = p.start or watch.start_posture(-tel[0][1].pitch / A16, tel[0][1].roll / A16)
         try:
             pred, verdict = watch._asked(p, start)
         except Exception:  # noqa: BLE001 - no engine-judge here: no poses

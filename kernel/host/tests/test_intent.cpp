@@ -24,6 +24,7 @@
 #include "intent/intent.h"
 #include "power/battery.h"
 #include "remote/client.h"
+#include "state/activity.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "tests/moves.h"
@@ -524,7 +525,7 @@ void test_failed_steps() {
 }
 
 // On his side: the estimate says so although STAND was asked, and be(STANDING) (B6) gets him up with the
-// engine's get-up, as B1 does; nose down (ON_END) there is no step: given up, limp, the eyes say so.
+// engine's get-up, as B1 does; nose down (ON_END) there is no step: refused with the reason.
 void test_on_his_side() {
   Rig r;
   r.start();
@@ -547,8 +548,8 @@ void test_on_his_side() {
   CHECKF(r.state() == State::OnEnd, "state %s", state_name(r.state()));
   int plays = r.plays;
   r.key(0x02, 300);
-  CHECK(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == plays);
-  CHECK(r.log.has("no step leads from there") && r.log.has("intent: righting gave up: he is left LIMP"));
+  CHECK(!r.mind.intent().active() && r.plays == plays);
+  CHECK(r.log.has("posture stand refused: he is ON_END: the get-up is only from a side or his back"));
 }
 
 // ---- automatic righting: lying still on a side or his back he gets up by himself ----
@@ -889,6 +890,130 @@ void test_random_mode_trick_per_press() {
 
 }  // namespace
 
+// ---- Kilo's posture now and who has the body now (state/posture.h, state/activity.h) ----
+
+// One record of who has the body: the first holder, the asker kept only while a move has him, and every gate
+// from it. A calibration or param change, a flash or an update is refused during the self-measurement, a
+// posture move (and its checks between moves), the get-up and a key's action; the card saver and light sleep
+// wait for a move but not for a posture move's checks (nothing moves him then).
+void test_activity_gates() {
+  using state::Activity;
+  auto with = [](void (*set)(Activity::Parts&)) {
+    Activity a;
+    Activity::Parts p;
+    p.has_telemetry = true;
+    p.connected = true;
+    p.mode = KILO_MODE_IDLE;
+    p.tflags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
+    p.asker = KILO_REQUEST_ASKER_KEY;
+    p.name = "x";
+    set(p);
+    a.update(p);
+    return a;
+  };
+  Activity idle = with([](Activity::Parts&) {});
+  CHECK(idle.holder() == KILO_ACTIVITY_IDLE && idle.flags() == 0 && idle.change_refusal() == nullptr);
+  CHECK(idle.card_busy() == nullptr && !idle.sleep_busy() && !idle.alive_waits() && !idle.idle_busy());
+  CHECK(idle.now().asker == 255 && idle.name()[0] == 0);  // no move: no asker
+  struct Case {
+    void (*set)(Activity::Parts&);
+    const char* refusal;
+    bool card, sleep, alive;
+  } cases[] = {
+      {[](Activity::Parts& p) { p.measure = true; }, "the self-measurement is running (any key stops it)", true, true, false},
+      {[](Activity::Parts& p) { p.get_up = true; p.posture_move = true; }, "the get-up is under way", true, true, true},
+      {[](Activity::Parts& p) { p.get_up = true; p.posture_check = true; }, "the get-up is under way", true, true, true},
+      {[](Activity::Parts& p) { p.posture_move = true; }, "a posture move is under way", true, true, true},
+      {[](Activity::Parts& p) { p.posture_check = true; }, "a posture move is under way", false, false, true},
+      {[](Activity::Parts& p) { p.key = true; }, "a remote key's action is under way", true, true, true},
+      {[](Activity::Parts& p) { p.walk = true; }, "a walk is running: stop it first", true, true, true},
+      {[](Activity::Parts& p) { p.trick = true; }, "a trick is playing", true, true, false},
+      {[](Activity::Parts& p) { p.behaviour = true; }, "the behaviour runner is on (B6 stops it)", false, true, false},
+  };
+  for (const Case& c : cases) {
+    Activity a = with(c.set);
+    CHECKF(a.change_refusal() != nullptr && std::strcmp(a.change_refusal(), c.refusal) == 0, "%s / %s",
+           a.change_refusal() ? a.change_refusal() : "null", c.refusal);
+    CHECKF((a.card_busy() != nullptr) == c.card && a.sleep_busy() == c.sleep && a.alive_waits() == c.alive,
+           "%s: card %d sleep %d alive %d", c.refusal, a.card_busy() != nullptr, (int)a.sleep_busy(),
+           (int)a.alive_waits());
+    CHECK(a.idle_busy());
+  }
+  // the get-up is one holder (not also a posture move); the holder is the first flag
+  Activity g = with([](Activity::Parts& p) { p.get_up = true; p.posture_move = true; p.key = true; });
+  CHECK(g.holder() == KILO_ACTIVITY_GET_UP && !g.has(KILO_ACTIVITY_FLAGS_POSTURE_MOVE) &&
+        g.has(KILO_ACTIVITY_FLAGS_KEY) && g.now().asker == KILO_REQUEST_ASKER_KEY);
+  // the board by itself: its fall reflex is the card saver's and light sleep's, not a change refusal
+  Activity f = with([](Activity::Parts& p) { p.mode = KILO_MODE_FALLEN; });
+  CHECK(f.board_moving() && f.card_busy() != nullptr && f.change_refusal() == nullptr);
+  // no TELEMETRY, or the servos off: limp
+  Activity l = with([](Activity::Parts& p) { p.has_telemetry = false; });
+  CHECK(l.limp() && l.idle_busy());
+  Activity o = with([](Activity::Parts& p) { p.tflags = 0; });
+  CHECK(o.limp());
+  // the guard's: a laptop, a flash, light sleep, the measurement, a trick
+  CHECK(std::strcmp(with([](Activity::Parts& p) { p.laptop = true; }).guard_not_now(), "laptop") == 0);
+  CHECK(std::strcmp(with([](Activity::Parts& p) { p.flash = true; }).guard_not_now(), "paused") == 0);
+  CHECK(with([](Activity::Parts& p) { p.idle_move = true; }).guard_not_now() == nullptr);
+  // a change: recorded once, then not again until something changes
+  Activity r = with([](Activity::Parts& p) { p.walk = true; });
+  CHECK(r.changed());
+  r.recorded();
+  CHECK(!r.changed());
+}
+
+// Kilo's posture now in the whole mind: standing, the predicates agree; on his side after the reflex lets go
+// (the board's mode IDLE again), still down, for the behaviour's snapshot as for the righting; the down rule:
+// sit, rest or the behaviour's postures refused with the reason (FALLEN), a key's or the laptop's stand the
+// get-up; during the get-up and a posture move a calibration change or a flash is refused.
+void test_posture_now() {
+  Rig r;
+  r.start();
+  r.put(KILO_POSTURE_STAND, "stand");
+  r.run_ms(1500);
+  const state::Posture& pos = r.mind.kilo().now.posture;
+  CHECK(pos.is() == State::Standing && pos.upright() && pos.standing(state::View::Is) &&
+        pos.standing(state::View::Asked) && !pos.down() && !pos.lying(state::View::Is));
+  CHECK(pos.where() == KILO_POSTURE_STAND && pos.asked().source == KILO_POSTURE_SOURCE_GOAL);
+  CHECK(r.mind.change_refusal() == nullptr);
+  // B6 from standing to sitting: a posture move has him; the laptop's calibration change is refused
+  CHECK(r.mind.requests().posture(request::Asker::Key, "sit", -1, "remote A6").accepted);
+  bool refused = false;
+  for (int i = 0; i < 200 && r.mind.intent().active(); i++) {
+    r.run_ms(20);
+    const char* why = r.mind.change_refusal();
+    if (r.mind.intent().active()) refused = refused || (why != nullptr && std::strstr(why, "a posture move") != nullptr);
+  }
+  CHECK(refused && pos.is() == State::Sitting && pos.sitting(state::View::Is) && pos.sitting(state::View::Asked));
+  // on his side; the reflex lets go (IDLE): down all the same
+  fall_right(r, (double)r.body.clock.t / 1e6 + 1);
+  r.run_ms(300);
+  CHECK(pos.reflex() && pos.down());
+  r.body.mode = KILO_MODE_IDLE;
+  r.run_ms(1200);
+  CHECKF(!pos.reflex() && pos.down() && pos.is() == State::OnRightSide && pos.lying(state::View::Is) &&
+             !pos.upright() && pos.where() == 0,
+         "reflex %d down %d state %s", (int)pos.reflex(), (int)pos.down(), state_name(pos.is()));
+  CHECK(pos.down_words() != nullptr);
+  // down: sit, rest and the behaviour's stand are refused with the reason; nothing is sent
+  request::Answer a = r.mind.requests().posture(request::Asker::Key, "rest", -1, "remote A7");
+  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN && std::strstr(a.detail, "the get-up first") != nullptr);
+  a = r.mind.requests().posture(request::Asker::Behaviour, "stand", -1, "behaviour");
+  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN);
+  a = r.mind.requests().posture(request::Asker::Key, "sit", -1, "remote A6");
+  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN && !r.mind.intent().active());
+  // the laptop's stand: the get-up, as B1; the get-up has the body, a calibration change is refused
+  a = r.mind.requests().posture(request::Asker::Laptop, "stand", -1, "laptop");
+  CHECK(a.accepted && r.mind.intent().righting());
+  r.run_ms(20);
+  CHECKF(r.mind.change_refusal() != nullptr && std::strcmp(r.mind.change_refusal(), "the get-up is under way") == 0, "%s holder %d", r.mind.change_refusal() ? r.mind.change_refusal() : "null", (int)r.mind.kilo().now.activity.holder());
+  CHECK(r.mind.kilo().now.activity.holder() == KILO_ACTIVITY_GET_UP &&
+        r.mind.kilo().now.activity.now().asker == KILO_REQUEST_ASKER_LAPTOP);
+  for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+  CHECKF(pos.is() == State::Standing && !pos.down() && r.mind.change_refusal() == nullptr, "state %s",
+         state_name(pos.is()));
+}
+
 int main(int argc, char** argv) {
   const char* path = "tests/intent_vectors.txt";
   for (int i = 1; i < argc; i++)
@@ -905,6 +1030,8 @@ int main(int argc, char** argv) {
   test_failed_steps();
   test_on_his_side();
   test_automatic_righting();
+  test_activity_gates();
+  test_posture_now();
   test_from_limp();
   test_cancelled_by_a_walk();
   test_dropped_by_another_trick();

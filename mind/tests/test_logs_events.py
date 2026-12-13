@@ -57,7 +57,7 @@ def _verdict(run: int, v: dict) -> P.RecPlayVerdict:
 
 def _typed_twin(s: flight.Stream) -> flight.Stream:
     """The recording as a mind with the typed records would have written the same events: its frames, its
-    PLAY_* KEY STATE CHOICE records, and the "play" MARK with its tick; none of the sentences or MARKs the old
+    PLAY_* KEY POSTURE CHOICE records, and the "play" MARK with its tick; none of the sentences or MARKs the old
     reader takes them from."""
     out = []
     for f in s.frames:
@@ -87,9 +87,12 @@ def _typed_twin(s: flight.Stream) -> flight.Stream:
                                                   outcome=_enum(P.KeyOutcome, k.outcome),
                                                   reason=_enum(P.KeyReason, k.reason)), k.grid, k.label, k.detail))
     for e in events.states(s):
-        out.append(_typed(R.STATE, e.t_us, P.RecState(
-            state=_enum(P.EstimateState, e.state), before=_enum(P.EstimateState, e.before),
-            asked=_enum(P.EstimateCmd, e.asked.upper()), confidence=e.confidence,
+        asked = _enum(P.EstimateCmd, e.asked.upper())
+        posture = {1: P.Posture.STAND, 2: P.Posture.SIT, 3: P.Posture.REST, 4: P.Posture.LIMP}.get(asked, 255)
+        out.append(_typed(R.POSTURE, e.t_us, P.NowPosture(
+            state=_enum(P.EstimateState, e.state), before=_enum(P.EstimateState, e.before), confidence=e.confidence,
+            resting=_enum(P.EstimateState, e.state), posture=int(posture), asked=asked,
+            source=int(P.PostureSource.GOAL if asked else P.PostureSource.NONE), asker=255,
             pitch=int(round(e.pitch_deg * 16)), roll=int(round(e.roll_deg * 16)))))
     for c in events.choices(s):
         out.append(_typed(R.CHOICE, c.t_us, P.RecChoice(energy=c.energy, curiosity=c.curiosity,
@@ -192,6 +195,32 @@ def test_a_behaviour_choice_and_the_state_estimate_are_records() -> None:
     assert cs and cs[0].chosen == "idle" and cs[0].reason == "free"
     st = events.states(s)
     assert st and all(e.state != e.before for e in st)
+    # the posture as the mind held it, and who had the body: the behaviour runner from its start
+    ps = events.postures(s)
+    assert ps and not any(p.down for p in ps) and {p.state for p in ps} >= {e.state for e in st}
+    assert events.posture_at(ps, ps[-1].t_us + 1) is ps[-1] and events.posture_at(ps, ps[0].t_us - 1) is None
+    acts = events.activities(s)
+    assert acts and any("BEHAVIOUR" in a.flags for a in acts)
+    assert all(a.holder == (a.flags[0] if a.flags else "IDLE") for a in acts)
+
+
+def test_posture_and_activity_records_read_back() -> None:
+    """A POSTURE and an ACTIVITY record as the kernel writes them, read back by events (the reader's names)."""
+    p = P.NowPosture(state=int(P.EstimateState.ON_LEFT_SIDE), before=int(P.EstimateState.STANDING), confidence=90,
+                     resting=int(P.EstimateState.ON_LEFT_SIDE), down=1, reflex=1, posture=int(P.Posture.REST),
+                     asked=int(P.EstimateCmd.REST), source=int(P.PostureSource.REFLEX), asker=255,
+                     pitch=16, roll=-89 * 16)
+    a = P.NowActivity(holder=int(P.Activity.GET_UP), asker=int(P.RequestAsker.KEY),
+                      flags=int(P.ActivityFlags.GET_UP | P.ActivityFlags.TRICK))
+    s = flight.parse_blocks(blocks([_typed(R.POSTURE, 1000, p), _typed(R.ACTIVITY, 2000, a, "pop")], boot=1))
+    (e,) = events.postures(s)
+    assert (e.state, e.before, e.down, e.reflex, e.posture, e.asked, e.source, e.asker) == \
+           ("ON_LEFT_SIDE", "STANDING", True, True, "rest", "rest", "REFLEX", None)
+    assert e.is_posture() is None and abs(e.roll_deg + 89) < 1e-9
+    (x,) = events.activities(s)
+    assert (x.holder, x.asker, x.flags, x.name) == ("GET_UP", "KEY", ["GET_UP", "TRICK"], "pop")
+    st = events.states(s)
+    assert [(q.state, q.before) for q in st] == [("ON_LEFT_SIDE", "STANDING")]
 
 
 def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:

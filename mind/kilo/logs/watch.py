@@ -15,7 +15,8 @@ every TELEMETRY):
 1. the model's attitude at each key: the mind's own prediction when the recording has it (its "model"
    MARKs and the keys' attitude, from 2026-12-02 on), else the same predictor asked again on the laptop
    (``kilo.engine.predict``: kernel/mind/engine/predict.h through engine-judge) with the keys' joint
-   angles, from the posture he started in (sitting when the nose was up more than 15 deg); and from the
+   angles, from the posture he started in (as the mind held it, its POSTURE records; in a recording before
+   them, the posture whose predicted attitude is nearest the first reading: start_posture); and from the
    predictor asked again, per frame, what he stands on and how far he can be tipped each way before his
    centre of mass is over its edge (the room; engine/rest.h tilt_room, a landing that way unlimited);
 2. between two keys the prediction moves along the key's ease, through the move's knot where the model's
@@ -84,6 +85,7 @@ class Play:
     watch: dict[str, Any] = field(default_factory=dict)          # what the mind's watch saw at worst (events verdict)
     samples: list[Any] = field(default_factory=list)  # each reading the mind's watch compared (events.WatchSample)
     event: Any = None  # the play as kilo.logs.events reads it (its run, who asked, why it stopped and ended)
+    start: str | None = None  # the posture it starts from as the mind held it (its POSTURE records), None without
 
 
 def _unwrap(t16: int, near: int) -> int:
@@ -104,7 +106,9 @@ def plays(s: flight.Stream) -> list[Play]:
         out.append(p)
     samples = events.watch(s)
     all_tel = s.telemetry()
+    held = events.postures(s)
     for p in out:
+        p.start = recorded_start(held, p.t_us)
         end = p.end_us if p.end_us is not None else p.t_us + 30_000_000
         p.samples = [w for w in samples if p.t_us <= w.t_us <= end]
         tel = [(t, m) for t, m in all_tel if p.t_us - 200_000 <= t <= end + 500_000]
@@ -149,10 +153,22 @@ def _frames(keys: list[Key]) -> list[tuple[int, int, int, list]]:
     return out
 
 
+def recorded_start(held: list[Any], t_us: int) -> str | None:
+    """The posture a move starts from as the mind held it just before (kilo.logs.events.postures: what the
+    state estimate had him, else what was asked), None when the recording has no POSTURE records (host
+    walk_format before 6) or neither names one."""
+    e = events.posture_at(held, t_us - 1)
+    if e is None:
+        return None
+    if e.is_posture() is not None:
+        return e.is_posture()
+    return {"stand": "stand", "stance": "stand", "sit": "sit", "rest": "rest"}.get(e.posture or "")
+
+
 def start_posture(nose_up: float, roll: float) -> str:
-    """The posture a move starts from, by the first reading: the one whose attitude the model predicts
-    (kilo_protocol POSTURE_ATTITUDE: on Kilo REST has the right side 8 deg down, the left front knee short
-    of its pose) is nearest."""
+    """The posture a move starts from by its first reading, for a recording without the mind's own
+    (recorded_start): the one whose attitude the model predicts (kilo_protocol POSTURE_ATTITUDE: on Kilo
+    REST has the right side 8 deg down, the left front knee short of its pose) is nearest."""
     names = ("stand", "sit", "rest")
     return min(names, key=lambda n: math.hypot(nose_up + P.POSTURE_ATTITUDE[n][0], roll - P.POSTURE_ATTITUDE[n][1]))
 
@@ -280,7 +296,7 @@ def judge(p: Play, over: int = WATCH_OVER, rows: list[dict[str, Any]] | None = N
     if any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
         out["source"] = "a get-up from lying: not watched (its gates are its closed loop)"
         return out
-    start = start_posture(nose0, t0.roll / 16)
+    start = p.start or start_posture(nose0, t0.roll / 16)
     try:
         pred, verdict = predict_keys(p, start)
     except Exception as e:  # noqa: BLE001 - no engine-judge here: say so, judge nothing

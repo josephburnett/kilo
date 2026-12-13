@@ -83,6 +83,8 @@ MIND_SRCS += \
 	mind/power/battery.cpp \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
+	mind/state/posture.cpp \
+	mind/state/activity.cpp \
 	mind/mind.cpp
 
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run

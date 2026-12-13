@@ -407,8 +407,10 @@ def validate_shared(spec: dict) -> None:
     if h["not_held"] != -32768 or not 0 < h["max_deg"] * 16 <= 32767 or not 0 <= h["speed_dps"] <= 0xFFFF:
         raise SpecError("head: not_held -32768, max_deg * 16 within i16, speed_dps u16")
     fa = spec["fall"]
-    if set(fa) != {"deg", "tripod_pitch_deg"} or not 0 < fa["deg"] <= fa["tripod_pitch_deg"] < 90:
-        raise SpecError("fall: deg and tripod_pitch_deg, 0 < deg <= tripod_pitch_deg < 90")
+    if set(fa) != {"deg", "tripod_pitch_deg", "still_dps"} or not 0 < fa["deg"] <= fa["tripod_pitch_deg"] < 90:
+        raise SpecError("fall: deg, tripod_pitch_deg and still_dps, 0 < deg <= tripod_pitch_deg < 90")
+    if not isinstance(fa["still_dps"], int) or not 0 < fa["still_dps"] * 16 <= 32767:
+        raise SpecError("fall: still_dps, whole deg/s, * 16 within i16")
     al = spec["alive"]
     if set(al) != {"stand_load_kgcm"} or not 0 < al["stand_load_kgcm"] < 10:
         raise SpecError("alive: stand_load_kgcm (kg cm, 0 < it < 10)")
@@ -934,6 +936,8 @@ def gen_c_shared(spec: dict, w) -> None:
     w("/* The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail. */")
     w(f"#define KILO_FALL_DEG {spec['fall']['deg']}")
     w(f"#define KILO_FALL_TRIPOD_PITCH_DEG {spec['fall']['tripod_pitch_deg']}")
+    w("/* Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates. */")
+    w(f"#define KILO_FALL_STILL_DPS {spec['fall']['still_dps']}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     w("/* Each move's design number by its name (spec [designs]): {name, design} per move. */")
@@ -1632,6 +1636,8 @@ def gen_py_shared(spec: dict, w) -> None:
     w("# The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail.")
     w(f"FALL_DEG = {spec['fall']['deg']}")
     w(f"FALL_TRIPOD_PITCH_DEG = {spec['fall']['tripod_pitch_deg']}")
+    w("# Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates.")
+    w(f"FALL_STILL_DPS = {spec['fall']['still_dps']}")
     w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
     w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
     w("# Each move's design number by its name (spec [designs]).")

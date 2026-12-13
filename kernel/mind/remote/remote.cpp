@@ -665,7 +665,7 @@ bool RemoteControl::laptop_trick(const char* name) {
   return perform(laptop_key_, 0);
 }
 
-bool RemoteControl::take_posture(const char* name) {
+request::Answer RemoteControl::take_posture(const char* name) {
   int code = posture_code(name);  // where the next trick starts from (engine/skill.h): stand, sit or rest
   at_ = code == KILO_POSTURE_STAND || code == KILO_POSTURE_SIT || code == KILO_POSTURE_REST ? (uint8_t)code
                                                                                               : engine::kOwnPosture;
@@ -674,11 +674,15 @@ bool RemoteControl::take_posture(const char* name) {
     format(who, sizeof who, "remote %s", key_->grid);
     return posture_hook_->posture(name, who);
   }
-  if (code < 0) return false;
+  if (code < 0) {
+    request::Answer a;
+    a.reason = KILO_KEY_REASON_OTHER;
+    a.detail = "no such posture";
+    return a;
+  }
   return req_.ask(request::Request::goal(asker(), (uint8_t)code,
                                          code == KILO_POSTURE_LIMP ? request::Check::Limp : request::Check::Unchecked, 0,
-                                         0, true))
-      .accepted;
+                                         0, true));
 }
 
 void RemoteControl::act() {
@@ -689,8 +693,10 @@ void RemoteControl::act() {
     case Kind::Posture: {
       if (measure_next_) {  // the second C5: stand (the routine starts from STAND), then measure (step())
         measure_next_ = false;
-        if (!take_posture("stand")) {
-          done("measure failed: the link refused SET_POSTURE stand", true);
+        request::Answer a = take_posture("stand");
+        if (!a.accepted) {
+          format(what, sizeof what, "measure failed: stand refused: %s", a.detail);
+          refuse(what, a.reason);
           return;
         }
         phase_ = Phase::MeasureStand;
@@ -699,11 +705,12 @@ void RemoteControl::act() {
         logf(log_, LogLevel::Info, "remote %s: standing, then the self-measurement", text_);
         return;
       }
-      bool ok = take_posture(key_->name);
-      calib_held_ = ok && calib_key(*key_);
-      format(what, sizeof what, "posture %s%s%s", key_->name, ok ? "" : " failed: the link refused SET_POSTURE",
-             calib_held_ ? " (C5 again: measure himself)" : "");
-      done(what, !ok);
+      request::Answer a = take_posture(key_->name);
+      calib_held_ = a.accepted && calib_key(*key_);
+      format(what, sizeof what, "posture %s%s%s%s", key_->name, a.accepted ? "" : " refused: ",
+             a.accepted ? "" : a.detail, calib_held_ ? " (C5 again: measure himself)" : "");
+      if (a.accepted) done(what, false);
+      else refuse(what, a.reason);
       return;
     }
     case Kind::Trick:

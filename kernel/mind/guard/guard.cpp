@@ -53,11 +53,11 @@ const char* seen_name(Seen s) {
   }
 }
 
-const char* still_name(Still s) {
+const char* still_name(intent::State s) {
   switch (s) {
-    case Still::Standing: return "standing";
-    case Still::Sitting: return "sitting";
-    case Still::Lying: return "lying";
+    case intent::State::Standing: return "standing";
+    case intent::State::Sitting: return "sitting";
+    case intent::State::Resting: return "lying";
     default: return "moving";
   }
 }
@@ -296,8 +296,8 @@ void DistanceGuard::back_off(uint64_t now, const char* why) {
 }
 
 // Standing or sitting still (or lying), something new in BLUE or RED: true if he did something.
-bool DistanceGuard::react_still(uint64_t now, Still s) {
-  if (s == Still::None || s == Still::Lying) return false;
+bool DistanceGuard::react_still(uint64_t now, intent::State s) {
+  if (s != intent::State::Standing && s != intent::State::Sitting) return false;
   if (red_new_) {
     red_new_ = blue_new_ = false;
     if (backs_ >= kMaxBacks) {
@@ -305,7 +305,7 @@ bool DistanceGuard::react_still(uint64_t now, Still s) {
       return false;
     }
     reactions_++;
-    if (s == Still::Standing) {
+    if (s == intent::State::Standing) {
       back_off(now, "very close while standing: backing off");
       return true;
     }
@@ -319,7 +319,7 @@ bool DistanceGuard::react_still(uint64_t now, Still s) {
     blue_new_ = false;
     reactions_++;
     if (host_ != nullptr) host_->notice();
-    if (s == Still::Standing) {
+    if (s == intent::State::Standing) {
       if (host_ != nullptr) host_->sit_and_behave();
       set_action(Action::Holding, "something close while standing: looks at it, sits");
     } else {
@@ -342,7 +342,7 @@ void DistanceGuard::poll() {
   Walk wk = walk_kind(&v, &gait);
   const char* blocked = host_ != nullptr ? host_->not_now() : nullptr;
   bool may = blocked == nullptr;
-  Still still = wk == Walk::None && host_ != nullptr ? host_->still() : Still::None;
+  intent::State still = wk == Walk::None && host_ != nullptr ? host_->still() : intent::State::Unknown;
   const char* state = wk == Walk::Forward ? "walk-forward"
                       : wk == Walk::Turn  ? "turn-in-place"
                       : wk == Walk::Back  ? "walk-back"
@@ -400,8 +400,8 @@ void DistanceGuard::poll() {
           decide(state, action_ == Action::Backing ? "back off" : "react");
           return;
         }
-        decide(state, still == Still::Lying ? "eyes only (lying: the floor)"
-                      : still == Still::None ? "eyes only (between postures)"
+        decide(state, still == intent::State::Resting ? "eyes only (lying: the floor)"
+                      : still != intent::State::Standing && still != intent::State::Sitting ? "eyes only (between postures)"
                                              : "eyes only (no change of zone)");
         return;
       }

@@ -55,7 +55,7 @@ extern const uint8_t kMirror[KILO_JOINT_COUNT];
 //                  stays true: he has passed); the rate falling under kGateStillA16 for kGateStillSamples
 //                  readings in a row short of it ends the wait too (he stopped: stalled).
 enum GateKind : uint8_t { kGateStill = 1, kGateRollPast = 2 };
-constexpr int16_t kGateStillA16 = 20 * 16;  // deg/s: still (the body's FALL_STILL_DPS)
+constexpr int16_t kGateStillA16 = KILO_FALL_STILL_DPS * 16;  // a16/s: still (spec [fall] still_dps, the fall reflex's)
 constexpr uint8_t kGateStillSamples = 5;
 struct TrickGate {
   uint8_t frame;

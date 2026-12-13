@@ -7,8 +7,9 @@
 // times), nap (balance off, rest, head down; a longer dwell), greet (when a
 // face or petting is present: stand, look at it, play the greet trick;
 // cooldown), startle (stand with balance, look toward the stimulus, hold).
-// Safety, in priority order: fallen (wait for the body's own recovery, then
-// fallen_settle_s), wind_down (the battery empty: the snapshot's level from
+// Safety, in priority order: fallen (while he is down, Kilo::now.posture
+// down(), and fallen_settle_s after: the get-up is the mind's righting, never
+// a posture of the tree's), wind_down (the battery empty: the snapshot's level from
 // the mind's one battery, Kilo::now.battery; or a shutdown request: sad
 // beep, rest, wait wind_down_s, then ask for poweroff; latched),
 // low_battery (balance off, rest, while the battery's level is TIRED: the

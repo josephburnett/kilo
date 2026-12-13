@@ -1,6 +1,6 @@
 """What the mind decided, as typed events, from any flight recording: the one place that reads it.
 
-A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest):
+A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body:
 protocol/spec.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
 request and its answer, a play's begin, stop, verdict and
 end, each remote key's arrival and outcome, the state estimate's changes, the behaviour's choices, the
@@ -11,6 +11,9 @@ asks this module, and gets the same events from either; the text is read here an
     plays(s)       PlayEvent per trick play (runs, the alive layer's small moves, the refused)
     keys(s)        KeyEvent per remote key outcome (and arrival, in a typed recording)
     states(s)      StateEvent per change of the state estimate
+    postures(s)    PostureEvent per change of Kilo's posture: what was asked and by whom, what he is, down
+                   (posture_at(ps, t): the one at a moment)
+    activities(s)  ActivityEvent per change of who has the body
     choices(s)     ChoiceEvent per behaviour choice
     loops(s)       LoopEvent per second (the loop's timing, the link's and the line's errors)
     boot(s)        BootInfo: the mind's build and options
@@ -27,6 +30,7 @@ Units: angles in degrees, loads in kg cm, times in microseconds of the mind's cl
 
 from __future__ import annotations
 
+import bisect
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -410,6 +414,73 @@ def requests(s: flight.Stream) -> list[RequestEvent]:
     return out
 
 
+# ---- Kilo's posture and who has the body (kernel state/posture.h, state/activity.h) -----------------
+
+@dataclass
+class PostureEvent:
+    """One POSTURE record: the posture as the mind held it from here on."""
+    t_us: int
+    state: str               # is: the state estimate (enum estimate_state)
+    before: str              # ... the one before (at the change that set it)
+    confidence: int
+    resting: str             # ... the last upright or fallen state it held
+    down: bool               # the mind's one "down" (state/posture.h down())
+    reflex: bool             # the board's fall reflex holds him
+    posture: str | None      # asked: the posture (enum posture), None for none
+    asked: str               # ... as the estimate's prior: none stand sit rest limp
+    source: str              # ... where it comes from: NONE GOAL PLAY_END REFLEX
+    asker: str | None        # ... who asked (enum request_asker), None for the board or nobody
+    pitch_deg: float         # the reading at the estimate's change
+    roll_deg: float
+
+    def is_posture(self) -> str | None:
+        """What he is as a posture name (stand, sit, rest), None when the estimate has him in none."""
+        return {"STANDING": "stand", "SITTING": "sit", "RESTING": "rest"}.get(self.state)
+
+
+def postures(s: flight.Stream) -> list[PostureEvent]:
+    """Every POSTURE record, in time order. A recording before host.walk_format 6 has none."""
+    out = []
+    for r in s.of(R.POSTURE):
+        q = r.rec
+        out.append(PostureEvent(
+            r.t_us, P.EstimateState(q.state).name, P.EstimateState(q.before).name, q.confidence,
+            P.EstimateState(q.resting).name, bool(q.down), bool(q.reflex),
+            P.Posture(q.posture).name.lower() if q.posture in P.Posture._value2member_map_ else None,
+            P.EstimateCmd(q.asked).name.lower(), P.PostureSource(q.source).name,
+            P.RequestAsker(q.asker).name if q.asker in P.RequestAsker._value2member_map_ else None,
+            q.pitch / A16, q.roll / A16))
+    return out
+
+
+def posture_at(ps: list[PostureEvent], t_us: int) -> PostureEvent | None:
+    """The posture as the mind held it at t_us (the last record at or before it), None before the first."""
+    i = bisect.bisect_right([p.t_us for p in ps], t_us)
+    return ps[i - 1] if i > 0 else None
+
+
+@dataclass
+class ActivityEvent:
+    """One ACTIVITY record: who had the body from here on."""
+    t_us: int
+    holder: str              # enum activity: IDLE TRICK WALK POSTURE_MOVE GET_UP MEASURE ...
+    asker: str | None        # who asked the move under way (enum request_asker)
+    flags: list[str]         # everything that had the body (flags activity_flags)
+    name: str                # the move under way (the trick, the gait, the posture asked)
+
+
+def activities(s: flight.Stream) -> list[ActivityEvent]:
+    """Every ACTIVITY record, in time order. A recording before host.walk_format 6 has none."""
+    out = []
+    for r in s.of(R.ACTIVITY):
+        q = r.rec
+        flags = [f.name for f in P.ActivityFlags if int(q.flags) & int(f)]
+        out.append(ActivityEvent(r.t_us, P.Activity(q.holder).name,
+                                 P.RequestAsker(q.asker).name if q.asker in P.RequestAsker._value2member_map_ else None,
+                                 flags, r.texts.get("name", "")))
+    return out
+
+
 # ---- the state estimate, the behaviour -----------------------------------------------------------
 
 @dataclass
@@ -427,7 +498,17 @@ _STATE_LINE = re.compile(r"^state: (\S+) -> (\S+) \(pitch ([-+\d.]+) roll ([-+\d
 
 
 def states(s: flight.Stream) -> list[StateEvent]:
+    """Every change of the state estimate: from the POSTURE records (host.walk_format 6: the records where
+    its state changed), the STATE records before them, or the log's sentences before the typed records."""
     if typed(s):
+        ps = postures(s)
+        if ps:
+            out, prev = [], None
+            for e in ps:
+                if (e.state != e.before) if prev is None else (e.state != prev):
+                    out.append(StateEvent(e.t_us, e.state, e.before, e.asked, e.confidence, e.pitch_deg, e.roll_deg))
+                prev = e.state
+            return out
         return [StateEvent(r.t_us, P.EstimateState(r.rec.state).name, P.EstimateState(r.rec.before).name,
                            P.EstimateCmd(r.rec.asked).name.lower(), r.rec.confidence, r.rec.pitch / A16, r.rec.roll / A16)
                 for r in s.of(R.STATE)]

@@ -17,6 +17,12 @@ uint8_t posture_of(State s) {
   }
 }
 
+bool get_up_from(State s) {
+  if ((int)s >= kStates) return false;
+  int idx = kNext[(int)s][goal_index(State::Standing)];
+  return idx >= 0 && kEdges[idx].kind == EdgeKind::Right;
+}
+
 namespace {
 const char* posture_word(uint8_t posture) {
   return posture == KILO_POSTURE_SIT ? "sit" : posture == KILO_POSTURE_REST ? "rest" : "stand";
@@ -56,7 +62,7 @@ bool Intent::latch(uint8_t posture, bool balance, request::Check check) {
       .accepted;
 }
 
-bool Intent::be(State goal, int8_t balance, const char* who, const char** why, planner::real tempo) {
+bool Intent::be(State goal, int8_t balance, const char* who, const char** why, planner::real tempo, bool get_up) {
   if (goal_index(goal) < 0) {
     if (why != nullptr) *why = "not a state to ask for";
     return false;
@@ -71,12 +77,14 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   balance_ = balance == 1;
   tempo_ = planner::clamp(tempo, engine::kPostureTempoMin, engine::kPostureTempoMax);
   format(who_, sizeof who_, "%s", who != nullptr ? who : "");
+  if (get_up) get_up_ = true;
   if (again) return true;  // the same goal while it is on its way: nothing new
   n_.asked++;
   ended_ = nullptr;
   reached_ = false;
   if (!active()) {
     steps_ = fails_ = rightings_ = 0;
+    get_up_ = get_up;
     pop_history_ = engine::PopHistory();
     pop_judge_ = false;  // a try whose end was never checked (cancelled): not counted
     asked_at_ = now;
@@ -320,6 +328,12 @@ void Intent::decide(State st, uint64_t now) {
   int idx = (int)st < kStates && g >= 0 ? kNext[(int)st][g] : -1;
   if (idx < 0) {
     give_up(st, "no step leads from there");
+    return;
+  }
+  if (kEdges[idx].kind == EdgeKind::Right && !get_up_) {
+    // down, and this intent is not the get-up: it ends here; the get-up is the righting's (its guards)
+    logf(log_, LogLevel::Info, "intent: he is %s: the get-up is the righting's, not this intent's", state_name(st));
+    finish(false, "he is down: the get-up is the righting's");
     return;
   }
   start_edge(kEdges[idx], st, now);

@@ -67,13 +67,6 @@ void Sleep::set_state(State s, uint64_t now) {
   if (was_asleep != asleep()) battery_.power_state(now, trend_state(s));
 }
 
-bool Sleep::moving_mode() const {
-  const BodyState& b = link_.state();
-  if (!b.has_telemetry) return false;
-  uint8_t m = b.telemetry.mode;
-  return m == KILO_MODE_STREAM || m == KILO_MODE_FALLEN || m == KILO_MODE_CALIB || m == KILO_MODE_BOOT;
-}
-
 void Sleep::key(uint16_t arg, bool acts) {
   if (!enabled_) return;
   uint64_t now = clock_.now_us();
@@ -174,7 +167,7 @@ void Sleep::poll(const Activity& a) {
   }
   if (!enabled_) return;
   // nothing moving, and no laptop holding the body (it may pose him: the mind sends nothing under it)
-  bool still = !a.busy && !moving_mode() && !a.host_holds;
+  bool still = !a.busy && !a.board_moving && !a.host_holds;
   switch (state_) {
     case State::Awake:
       // lying in REST with the servos on and nothing at all happening: asleep as after A7
@@ -216,7 +209,7 @@ void Sleep::poll(const Activity& a) {
           send_limp("A7, lying still");
         }
       }
-      if (a.busy || host || a.host_clients > 0 || moving_mode()) {
+      if (a.busy || host || a.host_clients > 0 || a.board_moving) {
         quiet_since_us_ = now;
         flush_asked_ = false;
         break;
@@ -242,7 +235,7 @@ void Sleep::poll(const Activity& a) {
     }
     case State::Asleep:
       if (host || a.host_clients > 0) wake(State::Drowsy, "laptop", now);
-      else if (a.busy || moving_mode()) wake(State::Drowsy, "busy", now);
+      else if (a.busy || a.board_moving) wake(State::Drowsy, "busy", now);
       break;
   }
   network(now);

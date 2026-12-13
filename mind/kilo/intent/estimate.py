@@ -101,7 +101,7 @@ class Cmd(IntEnum):
 CMD_STATE = {Cmd.STAND: State.STANDING, Cmd.SIT: State.SITTING, Cmd.REST: State.RESTING, Cmd.LIMP: State.RESTING}
 
 # ---- the constants (generated into kernel/mind/intent/intent.gen.h) ----------------------------
-STILL_DPS = 20              # "still": every body rate under this (the body's FALL_STILL_DPS)
+STILL_DPS = P.FALL_STILL_DPS  # "still": every body rate under this (spec [fall] still_dps, the fall reflex's)
 STILL_US = 400_000          # ...for this long
 CONFIRM_US = 300_000        # a new answer holds this long before it is the state
 END_DEG = 60                # ON_END: the long axis within 30 deg of vertical
