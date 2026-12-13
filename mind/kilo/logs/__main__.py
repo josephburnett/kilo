@@ -22,6 +22,9 @@
                               swing against [model.travel] (kilo.logs.learn; the whole-boot check prints them for its boot)
     python -m kilo.logs walks [FILE|DIR ...] [--write] [--json]   every walk against [model.travel] and the fits
                               (kilo.logs.walks); --write rebuilds mind/tests/fixtures/walks.json from data/
+    python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every
+                              residual (measured - model), the surprises against the earlier boots, a score per
+                              area and boot (kilo.logs.errors)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
 
@@ -117,6 +120,12 @@ def build_parser() -> argparse.ArgumentParser:
     wk.add_argument("--write", action="store_true",
                     help="rebuild mind/tests/fixtures/walks.json from them")
     wk.add_argument("--json", action="store_true")
+    er = sub.add_parser("errors", help="how wrong the model was on each boot of a recordings folder: every residual, "
+                                       "the surprises against the earlier boots, a score per area (kilo.logs.errors)")
+    er.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
+    er.add_argument("--boot", type=int, default=None, metavar="N", help="this boot: its surprises first, then everything")
+    er.add_argument("--json", action="store_true")
+    er.add_argument("--no-cache", action="store_true", help="read every boot again (the cache: kilo.logs.errors CACHE_DIR)")
     ix = sub.add_parser("index", help="rebuild the recordings folder's index.json from its files: which build each "
                                       "data set is from, its moves (kilo.logs.index); the notes are kept")
     ix.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
@@ -256,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import walks
 
         return walks.main(args)
+    if args.cmd == "errors":
+        from kilo.logs import errors
+
+        return errors.main(args)
     if args.cmd == "index":
         from kilo.logs import index
 

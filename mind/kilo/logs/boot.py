@@ -25,7 +25,11 @@ What it prints, from the boot's flight recording (and the card log's session lin
    how it ended; the rested voltage against the time in each power state; the board's balance correction
    and measured - reference per held pose; each straight trot's rock against the model's pendulum.
    ``kilo log learn`` reads the same over every recording and fits
-   them when there are enough.
+   them when there are enough;
+6. what this run says about the model (kilo.logs.errors), at most a screen: the residuals (measured - model)
+   that are surprises against the earlier boots of the same family in the recordings folder (the file's own
+   when it has an index.json, else data/), each with the model numbers it bears on, and the areas whose score
+   moved out of the earlier boots' range. ``python -m kilo.logs errors --boot N`` lists every residual.
 
 Verdicts: "matches" (every reading within MATCH_DEG of the model), "off but inside band" (more, but never
 OFF BALANCE: the watch's rule, kilo.logs.watch), "OFF BALANCE". How each play ended
@@ -38,9 +42,10 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, OrderedDict
+from pathlib import Path
 from typing import Any
 
-from kilo.logs import flight, learn, lowpack, walkrec, watch
+from kilo.logs import errors, flight, learn, lowpack, walkrec, watch
 from kilo.logs.decode import joint_travel
 from kilo.protocol import kilo_protocol as P
 
@@ -358,7 +363,9 @@ def worst(rows: list[dict[str, Any]]) -> tuple[float, float] | None:
     return (max(n) if n else 0.0, max(ro) if ro else 0.0)
 
 
-def check(s: flight.Stream) -> dict[str, Any]:
+def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
+    """The whole boot's check. ``history``: a recordings folder with its index.json, whose earlier boots say
+    what this boot's errors against the model were expected to be (kilo.logs.errors); None: no expectation."""
     judged = [(p, watch.judge(p)) for p in watch.plays(s)]
     tr = trick_moves(s, judged)
     wk = walk_moves(s)
@@ -371,10 +378,11 @@ def check(s: flight.Stream) -> dict[str, Any]:
             busy.append((r.begin_us - 100_000, (r.end_us or r.begin_us) + 300_000))
     po = posture_moves(s, busy)
     moves = sorted(tr + wk + po, key=lambda r: r["t_s"])
-    lessons = learn.report(learn.read_stream(s, judged=judged), fixtures=False)
+    readings = learn.read_stream(s, judged=judged)
+    lessons = learn.report(readings, fixtures=False)
     pk = lowpack.of_stream(s)
     return {"health": health(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
-            "table": table(moves), "learn": lessons}
+            "table": table(moves), "learn": lessons, "errors": errors.boot_section(s, judged, readings, history)}
 
 
 def table(moves: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -504,7 +512,20 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
     if c.get("learn"):
         L += ["", "what this boot teaches the model (kilo.logs.learn; `kilo log learn` over every recording fits it)",
               learn.format_report(c["learn"])]
+    if c.get("errors"):
+        L += ["", errors.format_section(c["errors"])]
     return "\n".join(L)
+
+
+def history_of(path: str) -> Path | None:
+    """The recordings folder whose earlier boots a boot is held against: the recording's own when it has an
+    index, else the repository's data/."""
+    from kilo.log import DEFAULT_DIR
+
+    for d in (Path(path).resolve().parent, Path(DEFAULT_DIR)):
+        if (d / "index.json").exists():
+            return d
+    return None
 
 
 def main(args) -> int:
@@ -515,7 +536,7 @@ def main(args) -> int:
     except (OSError, ValueError) as e:
         print(f"cannot read {args.file}: {e}", file=sys.stderr)
         return 1
-    c = check(s)
+    c = check(s, history_of(args.file))
     sess = session_lines(args.card_log) if getattr(args, "card_log", None) else None
     if args.json:
         print(json.dumps(dict(c, session=sess), indent=1, default=str))

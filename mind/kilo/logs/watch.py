@@ -343,6 +343,8 @@ def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
         return (min(r), max(r)), (min(q), max(q))
 
     # the body's answer to that path: the servos' dead time, then their lag (first order), stepped in quarter ticks
+    frame_of = _key_frames(keys)
+    per_frame: dict[int, list[float]] = {}  # frame -> [readings, sum nose up error, sum roll error]
     fx: float | None = None
     fy = (0.0, 0.0)
     for t, m in tel:
@@ -361,6 +363,11 @@ def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
         dn = (-m.pitch / 16) - (-mp)
         dr = m.roll / 16 - mr
         d = max(abs(dn), abs(dr))
+        if onset is None:  # up to where it went off balance: after it, the stop's and the fall's
+            pf = per_frame.setdefault(frame_of[jj], [0, 0.0, 0.0])
+            pf[0] += 1
+            pf[1] += dn
+            pf[2] += dr
         for ax, v in (("nose_up", dn), ("roll", dr)):
             a = axes[ax]
             a["sq"] += v * v
@@ -400,6 +407,10 @@ def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
     for a in axes.values():
         a["rms"] = round(math.sqrt(a.pop("sq") / len(tel)), 2)
     out["axes"] = axes
+    # each frame (the readings while the model moves into it and holds it, up to where the play went off
+    # balance): the mean measured - model per axis
+    out["frames"] = [{"frame": f, "readings": n, "nose_up": round(a / n, 2), "roll": round(b / n, 2)}
+                     for f, (n, a, b) in sorted(per_frame.items())]
     if onset is not None:
         out["off_balance"] = True
         out["onset"] = onset
