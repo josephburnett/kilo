@@ -462,3 +462,10 @@ Where the board's balance through the declared support falls short.
       trot the feet deliver 0.7 to 0.9 of them.
     - Why: the hold corrects too little at speed.
     - To close: the gain from the wheels the streamed feet give.
+
+44. **The stop's own way back can tip him.**
+    - Gap: a "hi" stopped while he was level went over on the stop's way
+      back to standing.
+    - Why: a stop must leave him safer than the move would have.
+    - To close: the landing from a stop judged by the predictor like any
+      move, from where he is, and refused for a safer one when it tips.
