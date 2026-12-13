@@ -202,13 +202,13 @@ def test_joint_table_matches_spec():
 
 def test_frame_encode_decode():
     f = Keyframe.from_joints({"head_pan": 10, "tail": -5.6, "lb_knee": -120},
-                             dur=7, hold=3, easing=Easing.LINEAR, balance=True)
+                             dur=7, hold=3, easing=Easing.LINEAR)
     b = f.encode()
     assert len(b) == 14
-    assert b[:3] == bytes([7, 3, 0 | 4])
+    assert b[:3] == bytes([7, 3, 0])
     assert b[3] == 10 and b[4] == 0x80 and b[5] == (256 - 6) and b[13] == 256 - 120
     g = Keyframe.decode(b)
-    assert g.angles[2] == -6 and g.angles[1] is None and g.balance and g.easing == Easing.LINEAR
+    assert g.angles[2] == -6 and g.angles[1] is None and g.easing == Easing.LINEAR
     assert Keyframe.decode(g.encode()) == g
 
 
@@ -233,9 +233,9 @@ def test_packed_header_layout():
     kernel's table layout): trick_id, n_frames, loop_start, loop_end,
     repeats, joint_mask u16, flags, end_posture, exp_roll, exp_pitch."""
     t = Trick("v", [Keyframe.from_joints(dict.fromkeys(CANONICAL, 0), dur=1)] * 3, loop_start=1, loop_end=2,
-              repeats=4, balance=True, fall_ok=True, end_posture=Posture.SIT, expected_roll=-3, expected_pitch=5)
-    assert t.begin(7).pack() == bytes([7, 3, 1, 2, 4, 0x07, 0xFF, 3, int(Posture.SIT), 0xFD, 5])
-    assert TrickFlags.BALANCE | TrickFlags.FALL_OK == t.flags == 3
+              repeats=4, fall_ok=True, end_posture=Posture.SIT, expected_roll=-3, expected_pitch=5)
+    assert t.begin(7).pack() == bytes([7, 3, 1, 2, 4, 0x07, 0xFF, 2, int(Posture.SIT), 0xFD, 5])
+    assert TrickFlags.FALL_OK == t.flags == 2
 
 
 def test_engine_skills_match_the_mind():

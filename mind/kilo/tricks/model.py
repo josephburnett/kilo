@@ -44,14 +44,8 @@ class Easing(enum.IntEnum):
 
 
 class TrickFlags(enum.IntFlag):
-    """The header's flags."""
-    BALANCE = 1 << 0
+    """The header's flags (kernel/mind/tricks/model.h kTrick*)."""
     FALL_OK = 1 << 1
-
-
-class KeyframeFlags(enum.IntFlag):
-    """A packed frame's flag above the easing."""
-    BALANCE = 1 << 2
 
 
 class TrickDoneReason(enum.IntEnum):
@@ -64,8 +58,7 @@ class TrickDoneReason(enum.IntEnum):
 
 @dataclass
 class WireKeyframe:
-    """One packed frame, 14 B: dur, hold, flags (bits 0-1 easing, bit 2
-    balance), ang[11] (whole degrees, canonical order, -128 unchanged)."""
+    """One packed frame, 14 B: dur, hold, flags (bits 0-1 easing), ang[11] (whole degrees, canonical order, -128 unchanged)."""
     SIZE: ClassVar[int] = 14
     _FMT: ClassVar[struct.Struct] = struct.Struct("<BBB11b")
     dur: int = 0
@@ -95,7 +88,7 @@ class TrickHeader:
     joint_mask: int = 0
     flags: int = 0        # TrickFlags
     end_posture: int = 0  # enum posture
-    exp_roll: int = 0     # deg; the balance reference for frames with the balance bit (right side up +)
+    exp_roll: int = 0     # deg; the attitude expected (right side up +)
     exp_pitch: int = 0    # deg (nose down +)
 
     def pack(self) -> bytes:
@@ -175,7 +168,6 @@ class Keyframe:
     dur: int = 25
     hold: int = 0
     easing: Easing = Easing.COSINE
-    balance: bool = False
     trigger: Trigger | None = None
 
     def __post_init__(self):
@@ -205,7 +197,7 @@ class Keyframe:
 
     @property
     def flags(self) -> int:
-        return int(self.easing) | (int(KeyframeFlags.BALANCE) if self.balance else 0)
+        return int(self.easing)
 
     # -- transforms --------------------------------------------------------
     def mirror(self) -> "Keyframe":
@@ -231,8 +223,7 @@ class Keyframe:
         a: list = [None] * JOINT_SLOTS
         for j, v in zip(CANONICAL, kf.ang):
             a[j] = None if v == ANGLE_UNCHANGED else v
-        return cls(tuple(a), dur=kf.dur, hold=kf.hold, easing=Easing(kf.flags & 0x03),
-                   balance=bool(kf.flags & KeyframeFlags.BALANCE))
+        return cls(tuple(a), dur=kf.dur, hold=kf.hold, easing=Easing(kf.flags & 0x03))
 
     @classmethod
     def decode(cls, data: bytes) -> "Keyframe":
@@ -241,8 +232,6 @@ class Keyframe:
     # -- JSON --------------------------------------------------------------
     def to_dict(self) -> dict:
         d: dict = {"dur": self.dur, "hold": self.hold, "easing": self.easing.name.lower()}
-        if self.balance:
-            d["balance"] = True
         if self.trigger is not None:
             d["trigger"] = {"axis": self.trigger.axis, "angle": self.trigger.angle}
         d["joints"] = {k: _num(v) for k, v in self.joints.items()}
@@ -254,7 +243,6 @@ class Keyframe:
         return cls.from_joints(
             d["joints"], dur=d["dur"], hold=d.get("hold", 0),
             easing=Easing[d.get("easing", "cosine").upper()],
-            balance=d.get("balance", False),
             trigger=Trigger(t["axis"], t["angle"]) if t else None)
 
 
@@ -270,7 +258,6 @@ class Trick:
     repeats: int = 0
     expected_roll: float = 0
     expected_pitch: float = 0
-    balance: bool = False
     fall_ok: bool = False
     end_posture: Posture = Posture.STAND
     # Mind-side only (not in the header): the ticks a stop of this trick
@@ -297,8 +284,7 @@ class Trick:
 
     @property
     def flags(self) -> int:
-        return ((int(TrickFlags.BALANCE) if self.balance else 0)
-                | (int(TrickFlags.FALL_OK) if self.fall_ok else 0))
+        return int(TrickFlags.FALL_OK) if self.fall_ok else 0
 
     @property
     def duration_ticks(self) -> int:
@@ -406,7 +392,6 @@ class Trick:
         kw.setdefault("expected_pitch", begin.exp_pitch)
         return cls(name=name, frames=tuple(kfs), loop_start=begin.loop_start,
                    loop_end=begin.loop_end, repeats=begin.repeats,
-                   balance=bool(begin.flags & TrickFlags.BALANCE),
                    fall_ok=bool(begin.flags & TrickFlags.FALL_OK),
                    end_posture=Posture(begin.end_posture), **kw)
 
@@ -418,7 +403,6 @@ class Trick:
             "notes": list(self.notes),
             "expected": {"roll": _num(self.expected_roll), "pitch": _num(self.expected_pitch)},
             "loop": {"start": self.loop_start, "end": self.loop_end, "repeats": self.repeats},
-            "balance": self.balance,
             "fall_ok": self.fall_ok,
             "end_posture": self.end_posture.name,
             **({"stop_ticks": self.stop_ticks} if self.stop_ticks else {}),
@@ -433,7 +417,7 @@ class Trick:
                    loop_start=loop.get("start", 0), loop_end=loop.get("end", 0),
                    repeats=loop.get("repeats", 0),
                    expected_roll=exp.get("roll", 0), expected_pitch=exp.get("pitch", 0),
-                   balance=d.get("balance", False), fall_ok=d.get("fall_ok", False),
+                   fall_ok=d.get("fall_ok", False),
                    end_posture=Posture[d.get("end_posture", "STAND")],
                    stop_ticks=d.get("stop_ticks", 0),
                    source=d.get("source", {}), notes=tuple(d.get("notes", ())))

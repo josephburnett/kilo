@@ -170,12 +170,6 @@ class PosePlayer:
         """Every leg of the pose played is a foot."""
         return not self.cur.flags & JOINT_LEGS
 
-    @property
-    def balance_bit(self) -> bool:
-        """The next key (or the pose held) has BALANCE (stream_balance)."""
-        k = self.queue[0] if self.queue else self.cur
-        return bool(k.flags & F.BALANCE)
-
     # ---- queue ---------------------------------------------------------------------------
     def offer(self, msg: Any, now_tick: int) -> bool:
         """Queue a POSE (its u16 tick against the body's unwrapped tick, the
