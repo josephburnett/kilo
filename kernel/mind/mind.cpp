@@ -112,12 +112,10 @@ bool Mind::body_limp() const {
   return b.telemetry.mode == KILO_MODE_LIMP || !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED);
 }
 
-// The card stalls the loop: only with nothing moving, no run open or in its
-// post-roll, nothing that needs the loop (a flash, an update, the bridge),
-// and so for kCardQuietUs.
-// The card saver's moment (record/saver.h): a card call stalls the loop (29-95 ms on the Pi), so only in a
-// quiet pass: nothing streams to the body or moves, for kCardQuietUs. A run's post-roll is quiet (only
-// recording); a key pressed during a save starts its move in the next pass (the save waits for quiet again).
+// The card saver's moment (record/saver.h). A save's calls run on the card's own core, moving or not, while
+// no one else has the card (card_free: no kernel update, no body flash). A card call the loop makes itself
+// (the mount, the scan, a laptop's read-back, a delete, the bench) stalls it (29-95 ms on the Pi), so those
+// only in a quiet pass (safe): nothing streams to the body or moves, for kCardQuietUs.
 record::Saver::Moment Mind::card_moment(uint64_t now) {
   constexpr uint64_t kCardQuietUs = 200000;
   constexpr uint64_t kCardHelloWaitUs = 3000000;  // as the boot flash check (flash/cardflash.h kHelloWaitUs)
@@ -127,7 +125,6 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
   bool booting = !b.has_hello && now - started_us_ < kCardHelloWaitUs;
   bool body_moving = b.has_telemetry && (b.telemetry.mode == KILO_MODE_STREAM || b.telemetry.mode == KILO_MODE_FALLEN ||
                                          b.telemetry.mode == KILO_MODE_CALIB || b.telemetry.mode == KILO_MODE_BOOT);
-  bool streams = walker_.active() || player_.busy() || measure_.active() || intent_.moving() || recorder_.in_run();
   const char* busy = booting                ? "waiting for the body's HELLO"
                      : walker_.active()     ? "a walk"
                      : player_.busy()       ? "a trick or move"
@@ -143,7 +140,8 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
   if (busy != nullptr) unsafe_at_us_ = now;
   record::Saver::Moment m;
   m.safe = busy == nullptr && now - unsafe_at_us_ >= kCardQuietUs;
-  m.moving = streams;
+  m.taken = host_.updating() ? "a kernel update" : host_.flashing() ? "a body flash" : nullptr;
+  m.card_free = m.taken == nullptr;
   m.limp = body_limp();
   m.busy = busy != nullptr ? busy : "settling after a move";
   return m;
@@ -930,7 +928,7 @@ void named(char* out, uint32_t n, size_t* len, const record::NamedCounts& c) {
 }  // namespace
 
 // 0-10 the Mind's, then the power lines (11-14), then sound (15): test_power and test_guard index them.
-uint32_t Mind::metric_lines() { return 11 + power::Sleep::kMetricLines + 3; }
+uint32_t Mind::metric_lines() { return 11 + power::Sleep::kMetricLines + 4; }
 
 void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
   const record::Metrics& m = metrics_;
@@ -1046,6 +1044,13 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
                (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.gave_up,
                (unsigned)c.cancelled, (unsigned)c.moves, (unsigned)c.postures, (unsigned)c.failed_steps,
                (unsigned)c.rightings, (unsigned)auto_rightings_, (unsigned)c.left_limp, (unsigned)c.battery_refused);
+      } else if (i == 14 + power::Sleep::kMetricLines) {
+        // who made the card calls: a save's run on the card's own core (core=); the loop made the rest itself
+        // (the scan, read-backs, deletes, the bench; loop=) and waited for each, at most loop_max_us
+        if (saver_ == nullptr) format(out, n, "card_calls: none");
+        else
+          format(out, n, "card_calls: core=%u loop=%u loop_max_us=%u", (unsigned)saver_->core_calls(),
+                 (unsigned)saver_->loop_calls(), (unsigned)saver_->loop_max_us());
       }
       return;
   }

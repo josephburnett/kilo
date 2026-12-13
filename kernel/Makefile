@@ -42,7 +42,8 @@ CIRCLE_LIBDIRS := lib lib/usb lib/input lib/fs lib/sched lib/net addon/fatfs add
 MIND_OBJS := $(patsubst %.c,$(BUILD)/%.o,$(patsubst %.cpp,$(BUILD)/%.o,$(MIND_SRCS)))
 
 OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/src/bootprobe.o \
-	$(BUILD)/src/net.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/power.o $(MIND_OBJS)
+	$(BUILD)/src/net.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/cardcore.o $(BUILD)/src/power.o \
+	$(MIND_OBJS)
 
 # Build options:
 #   KILO_BOOT_PROBE=1|0     GPIO21 (header pin 40) marks the boot for a scope (default 1)
@@ -88,7 +89,7 @@ LIBS := $(CIRCLE_LIBS)
 
 NETBOOT_SRC  := $(CIRCLEHOME)/sample/38-bootloader
 NETBOOT_OBJS := $(BUILD)/netboot/main.o $(BUILD)/netboot/kernel.o \
-		$(BUILD)/netboot/httpbootserver.o $(BUILD)/netboot/tftpbootserver.o
+		$(BUILD)/netboot/httpbootserver.o $(BUILD)/netboot/tftpbootserver.o $(BUILD)/netboot/chainboot.o
 NETBOOT_GEN  := $(BUILD)/netboot/index.h $(BUILD)/netboot/style.h $(BUILD)/netboot/favicon.h
 
 .DEFAULT_GOAL := all
@@ -98,9 +99,14 @@ all: $(TARGET).img $(BUILD)/netboot/kernel7.img
 
 # Dependencies come from -MMD below, not from Rules.mk's .d rules.
 CHECK_DEPS := 0
+# Circle's compile options beyond its defaults (see circle-config below).
+CIRCLE_DEFINES := -DARM_ALLOW_MULTI_CORE -DNO_SDHOST
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE += -I mind
+# Circle's options (CONFIG_MK below) for our objects too, also in the run that
+# rewrites Config.mk (Rules.mk read the old one before it changed).
+CPPFLAGS += $(CIRCLE_DEFINES)
 
 # The whole mind core as on the host (kernel/host/Makefile FPFLAGS), so the
 # maths the host tests check is the maths that runs here: no fused
@@ -165,16 +171,31 @@ toolchain:
 	@test -x $(PREFIX)gcc || { echo "no toolchain at $(TOOLCHAIN)"; exit 1; }
 
 # Circle's Config.mk is git-ignored inside the submodule. Generated here,
-# rewritten only when its content changes.
+# rewritten only when its content changes; then every Circle library is
+# built again (Circle's own makefiles do not depend on Config.mk, and a
+# library built with other options would not match the kernel's headers).
+# The options (src/cardcore.h says why):
+#   ARM_ALLOW_MULTI_CORE  core 1 runs the card saver's SD card calls
+#   NO_SDHOST             the SD card through the EMMC controller, whose driver
+#                         polls from the calling core: with SDHOST the data
+#                         moves in an interrupt handler, and every interrupt
+#                         runs on core 0, the main loop's
 define CONFIG_MK
 RASPPI = $(RASPPI)
 AARCH = $(AARCH)
 PREFIX = $(PREFIX)
 STDLIB_SUPPORT = $(STDLIB_SUPPORT)
+DEFINE += $(CIRCLE_DEFINES)
 endef
 export CONFIG_MK
 circle-config: toolchain
-	@printf '%s\n' "$$CONFIG_MK" | cmp -s - $(CIRCLEHOME)/Config.mk || printf '%s\n' "$$CONFIG_MK" > $(CIRCLEHOME)/Config.mk
+	@if ! printf '%s\n' "$$CONFIG_MK" | cmp -s - $(CIRCLEHOME)/Config.mk; then \
+		if [ -f $(CIRCLEHOME)/Config.mk ]; then \
+			echo "  Circle's options changed: its libraries are built again"; \
+			$(MAKE) --no-print-directory circle-clean; \
+		fi; \
+		printf '%s\n' "$$CONFIG_MK" > $(CIRCLEHOME)/Config.mk; \
+	fi
 
 # The libraries the kernel and the loader link. Each directory has its own
 # up-to-date check, so this is cheap when nothing changed.
@@ -228,6 +249,16 @@ $(BUILD)/netboot/%.o: $(NETBOOT_SRC)/%.cpp
 	@$(CPP) $(CPPFLAGS) -I $(BUILD)/netboot -I $(NETBOOT_SRC) -MMD -MP -c -o $@ $<
 
 $(BUILD)/netboot/httpbootserver.o: $(NETBOOT_GEN)
+
+# The loader boots the kernel it receives by chain boot, which Circle refuses
+# (an assert) in a multi-core build: other cores might be running. The loader
+# never starts them, so it links Circle's chain boot built single-core; being
+# an object before the libraries, it keeps libcircle.a's from being linked
+# (a symbol that only the library's defines would show as a duplicate).
+$(BUILD)/netboot/chainboot.o: $(CIRCLEHOME)/lib/chainboot.cpp
+	@mkdir -p $(@D)
+	@echo "  CPP   $@ (single-core)"
+	@$(CPP) $(CPPFLAGS) -UARM_ALLOW_MULTI_CORE -MMD -MP -c -o $@ $<
 
 $(BUILD)/netboot/%.h: $(NETBOOT_SRC)/%.html | circle
 	@mkdir -p $(@D)

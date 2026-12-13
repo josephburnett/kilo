@@ -83,9 +83,11 @@ MIND_SRCS += \
 	mind/power/sleep.cpp \
 	mind/mind.cpp
 
-# The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver, the metrics.
+# The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run
+# on the card's own core through the hand-over), the metrics.
 MIND_SRCS += \
 	mind/record/flight.cpp \
+	mind/record/card_hand.cpp \
 	mind/record/saver.cpp \
 	mind/net/host_records.cpp \
 	mind/record/recorder.cpp

@@ -305,12 +305,18 @@ int main(int argc, char** argv) {
   // The flight recorder's store, on the heap, once (as on the Pi; --record-mb
   // MB here): every frame, log line, walk and trick, for `kilo runs --host`
   // and `kilo record fetch --host`. With --card DIR its saver writes
-  // DIR/kilorec (REC_SAVE turns it on, or --record-save).
+  // DIR/kilorec (REC_SAVE turns it on, or --record-save). A save's calls go
+  // through the hand-over (record/card_hand.h) as on the Pi; here the loop
+  // runs them itself, right after each pass, where the Pi's core 1 would.
   uint32_t record_bytes = (uint32_t)(record_mb << 20);
   mind.attach_recorder(new uint8_t[record_bytes], record_bytes);
+  DirRecordCard* record_card = nullptr;
+  record::CardHand* card_hand = nullptr;
   if (card != nullptr) {
-    DirRecordCard* rc = new DirRecordCard(card, log);
-    mind.attach_saver(*new record::Saver(clock, log, mind.recorder(), mind.log(), *rc, cfg.record_save));
+    record_card = new DirRecordCard(card, log);
+    card_hand = new record::CardHand;
+    mind.attach_saver(*new record::Saver(clock, log, mind.recorder(), mind.log(), *record_card, *card_hand,
+                                         cfg.record_save));
   }
   if (listen != nullptr) {
     if (!listener.open(listen)) {
@@ -342,6 +348,7 @@ int main(int argc, char** argv) {
     uint64_t t_poll = clock.now_us();
     mind.poll();
     window.add_poll(clock.now_us() - t_poll);
+    if (card_hand != nullptr) card_hand->serve(*record_card, clock);  // the card's core's turn
     if (keeper != nullptr) keeper->poll(!mind.host().link_paused() && !updater->busy());
     if (card_flash != nullptr && !card_flash->done()) {
       card_flash->poll(!mind.host().link_paused() && !updater->busy());

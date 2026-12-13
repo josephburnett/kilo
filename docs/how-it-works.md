@@ -303,7 +303,12 @@ behaviour and the idle moves.
   arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line and move in
-  64 MB of RAM and can save to the SD card. `kilo card PATH --fetch` (the
+  64 MB of RAM and can save to the SD card, once a second, moving or not: a
+  save's card calls run on the Pi's second core (`kernel/src/cardcore.h`),
+  handed over 4 KB at a time, so a card call of 30 to 100 ms never holds up
+  the main loop or a pose, and a power cut loses about the last second. The
+  status line `card_calls` counts the calls each core made, and data that
+  has waited 30 s for the card is a warning that says why. `kilo card PATH --fetch` (the
   card in a reader) and `kilo fetch --host` (over the network) copy every
   saved boot the repository's `data/` folder does not have yet, into the
   same files byte for byte (`mind/kilo/recordings.py`), with the card's
@@ -374,5 +379,6 @@ behaviour and the idle moves.
 - After changing `protocol/spec.toml`, run `protocol/gen.py` and
   `protocol/vendor.py`. The generated copies in `body/src/proto`,
   `kernel/mind/proto` and `mind/kilo/protocol` are never edited by hand.
-- The mind's main loop never blocks. Long work (planning a move, saving to
-  the card) is done a slice per pass.
+- The mind's main loop never blocks. Long work (planning a move) is done a
+  slice per pass; saving to the card runs on the second core, and the loop
+  itself reads the card only when nothing moves.

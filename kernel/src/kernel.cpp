@@ -8,7 +8,7 @@
 // kernel onto the SD card from the laptop (`kilo update --host`), and the
 // flight recorder (every link frame, log line, walk and trick in RAM from
 // boot, `kilo runs --host`, `kilo record fetch --host`; saved to the SD card
-// at safe moments when switched on, `kilo record save on --host`).
+// once a second from core 1 when switched on, `kilo record save on --host`).
 //
 // Initialize: the screen (or nothing), interrupts, timer, then the Mind
 // (so every line is in its ring), the body link's Serial, the flasher, the
@@ -166,6 +166,8 @@ CKernel::CKernel (void)
 	m_pCardFlash (0),
 	m_pKeeper (0),
 	m_pUpdater (0),
+	m_pCardHand (0),
+	m_pCardCore (0),
 	m_bGoAhead (FALSE),
 	m_bWasFlashing (FALSE),
 	m_bPoweroffLogged (FALSE),
@@ -312,12 +314,17 @@ boolean CKernel::Initialize (void)
 	// The flight recorder (mind/record/recorder.h): from here on every link
 	// frame, log line, walk and trick, in 64 MB of RAM (hours: the oldest
 	// 16 KB blocks go first), for `kilo runs --host` and `kilo record fetch
-	// --host`. Its saver writes it to the card's kilorec/ at safe moments
-	// (no walk or trick, nothing moving; a 4 KB write a pass, each timed),
-	// when saving is on (KILO_RECORD_SAVE, or the card's SAVE_ON).
+	// --host`. Its saver writes it to the card's kilorec/ once a second,
+	// moving or not, when saving is on (KILO_RECORD_SAVE, or the card's
+	// SAVE_ON): a save's card calls run on core 1 (cardcore.h, started last
+	// below), handed over 4 KB at a time; the loop only reads the card
+	// itself (the scan, a laptop's fetch) in quiet passes.
 	m_pMind->attach_recorder (new u8[record::kStoreBytes], record::kStoreBytes);
+	CRecordCard *pRecordCard = new CRecordCard (m_pBootCard);
+	m_pCardHand = new record::CardHand;
 	m_pMind->attach_saver (*new record::Saver (m_Clock, *m_pLog, m_pMind->recorder (), m_pMind->log (),
-						   *new CRecordCard (m_pBootCard), KILO_RECORD_SAVE != 0));
+						   *pRecordCard, *m_pCardHand, KILO_RECORD_SAVE != 0));
+	m_pCardCore = new CCardCore (CMemorySystem::Get (), m_pCardHand, pRecordCard);
 
 	// The clock reads nearly the same at every boot, so the core's
 	// clock-based seed would repeat (seq, type) pairs inside the body's
@@ -336,6 +343,19 @@ boolean CKernel::Initialize (void)
 	// not scanned yet, and the LAN9514 is a USB device, so the task scans
 	// first.
 	m_pNetTask = new CKiloNet (&m_Net, &m_USBHCI, &m_bGoAhead, m_pLog, m_pListener, (u32) KILO_BUILD);
+
+	// The card saver's core, truly last (Circle starts the other cores after
+	// everything else is set up). If core 1 does not start, the hand-over is
+	// closed: nothing is saved, and the saver's BEHIND says so in the log.
+	if (m_pCardCore->Start ())
+	{
+		logf (*m_pLog, LogLevel::Info, "card: core 1 runs the saver's card calls (cores 2 and 3 halted)");
+	}
+	else
+	{
+		m_pCardHand->close ();
+		logf (*m_pLog, LogLevel::Error, "card: core 1 did not start: the flight recorder is not saved to the card");
+	}
 
 	return TRUE;
 }
@@ -449,6 +469,14 @@ TShutdownMode CKernel::Run (void)
 			}
 			else if (nNow >= nRebootAt)
 			{
+				// No restart in the middle of a card call on core 1: no more
+				// are handed over, and one under way ends first (a call takes
+				// 100 ms at the most seen; 2 s is a card that hangs).
+				if (!m_pCardCore->Quiesce (2000000))
+				{
+					logf (*m_pLog, LogLevel::Warn, "rebooting with a card call of the saver's still "
+					      "under way after 2 s");
+				}
 				logf (*m_pLog, LogLevel::Warn, "rebooting (%s)",
 				      m_pUpdater->status ().phase == KILO_UPDATE_PHASE_DONE
 				      ? "a new kernel7.img on the card: kilo update" : "REBOOT from the laptop");

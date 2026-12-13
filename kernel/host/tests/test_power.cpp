@@ -624,7 +624,10 @@ void test_recorder_flushed_first() {
   Rig r(sleep_cfg(), false, true);
   card.set_clock(r.body.clock);
   card.write_us = 30000;  // slow writes: the save spans many passes
-  record::Saver saver(r.body.clock, r.mind.log(), r.mind.recorder(), r.mind.log(), card, true);
+  record::CardHand hand;
+  SimCardCore core(hand, card, r.body.clock);
+  r.card_core = &core;
+  record::Saver saver(r.body.clock, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand, true);
   r.mind.attach_saver(saver);
   r.start();
   r.run_ms(5000);  // the saver scans the card
@@ -765,7 +768,7 @@ void test_metric_lines() {
   r.run_ms(120000);
   r.key(kB6);
   uint32_t n = r.mind.metric_lines();
-  CHECK(n == 11 + power::Sleep::kMetricLines + 3);  // then the sound line (test_sound), state and intents (test_intent)
+  CHECK(n == 11 + power::Sleep::kMetricLines + 4);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record)
   std::vector<std::string> got;
   for (uint32_t i = 0; i < n; i++) {
     char line[256];

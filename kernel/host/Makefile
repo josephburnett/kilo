@@ -58,6 +58,9 @@ TESTS += test_update
 TESTS += test_tricks test_perception test_behaviour test_remote test_mind
 # The flight recorder (record/): its blocks, the recorder in the Mind, what the RAM log keeps, the card saver.
 TESTS += test_record
+# The card saver's hand-over between two real threads (the Pi's two cores), under ThreadSanitizer (its rule below;
+# run with address randomisation off: ThreadSanitizer cannot map its shadow beside a randomised layout here).
+TESTS += test_card_hand
 # The mDNS responder (net/mdns.h): what it answers, to whom, its probes and announcements.
 TESTS += test_mdns
 # Light sleep (power/): A7 then 30 s of nothing, waking, the network policy, the battery trend.
@@ -127,6 +130,8 @@ $(B)/san/%.o: $(KERNEL)/%.cpp
 $(B)/san/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -c $< -o $@
+$(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
+	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD $^ -o $@ -pthread
 $(B)/%: tests/%.cpp $(SAN_OBJS)
 	$(CXX) $(CXXFLAGS) $(SAN) -O1 -MMD $< $(SAN_OBJS) -o $@
 
@@ -136,7 +141,9 @@ $(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(REPO)/protocol/vectors/*
 	$(PYTHON) tests/flatten_vectors.py $(REPO) > $@
 
 check: $(TESTS:%=$(B)/%) $(B)/vectors.txt $(B)/test_noise
-	@fail=0; for t in $(TESTS); do $(B)/$$t $(B)/vectors.txt || fail=1; done; \
+	@fail=0; for t in $(TESTS); do \
+		run=; [ $$t = test_card_hand ] && run="setarch $$(uname -m) -R"; \
+		$$run $(B)/$$t $(B)/vectors.txt || fail=1; done; \
 	$(B)/test_noise $(NOISE_VECTORS) || fail=1; exit $$fail
 
 # ---- the engine's cost per tick (optimised as the kernel is, no sanitizers) --------

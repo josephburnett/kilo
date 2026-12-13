@@ -402,17 +402,19 @@ Where the board's balance through the declared support falls short.
       the Pi; JOINTS and IMU_RAW every tick if a fit needs them (2.5 kB a
       second on the link, the recording nearly doubled).
 
-37. **A move under way when the Pi loses power is not on the card.**
-    - Gap: the card is written only between moves (a write stalls the loop
-      for 30 to 96 ms, more than the 60 ms the poses are sent ahead), so
-      everything from about a second before a move to the power loss is
-      lost, the move itself and its dip with it. The next boot says the Pi
-      restarted while the board kept power, with the last voltage before
-      the move. A pack that cuts out, or a Pi that hangs without
-      restarting, leaves only a recording that ends at rest.
-    - Why: the voltage the Pi fails at is the bound the probe looks for.
-    - To close (a decision): the card written by another of the Pi's four
-      cores while the loop runs, or poses sent further ahead.
+37. **Saving during a move has not run on Kilo.**
+    - Gap: the card is written during moves from the Pi's second core,
+      through the SD controller whose driver needs no interrupt (Circle's
+      EMMC driver, not SDHOST). The host tests show the card within about
+      1.3 s of a power cut and no pose sent later; on Kilo the boot with
+      both, the card's speed through that controller, and whether a pose
+      ever arrives late are unmeasured.
+    - Why: the voltage the Pi fails at is the bound the probe looks for, and
+      the last second before a cut is where it is.
+    - To close: a boot on Kilo that walks and plays tricks with saving on;
+      its `card_calls` line shows the loop's calls at 0 during moves, its
+      `unsaved_max_s` about 1, its `write_max_us` against the card bench,
+      and no move ended by a POSE underrun.
 
 38. **The board's trips may be values saved on it.**
     - Gap: `kilo param set --save` keeps a trip in the board's memory over

@@ -1,14 +1,17 @@
 // A RecordCard in memory for the saver's tests: files by path, each call
-// optionally slow (the fake clock advances by write_us per write), refusals
-// on demand, and power_cut(): what a FAT card keeps when the power goes in
-// the middle of a write (the open file has what was written up to the last
-// sync, or nothing if it was never synced; renames and removes done stay).
+// optionally slow, refusals on demand, and power_cut(): what a FAT card keeps
+// when the power goes in the middle of a write (the open file has what was
+// written up to the last sync, or nothing if it was never synced; renames and
+// removes done stay). A call the loop makes moves the fake clock on by its
+// time (the loop waits for it); a call the card's core makes (SimCardCore,
+// below) does not: the simulated core takes that time instead.
 #ifndef KILO_HOST_TESTS_FAKE_CARD_H
 #define KILO_HOST_TESTS_FAKE_CARD_H
 #include <map>
 #include <string>
 #include <vector>
 #include "platform.h"
+#include "record/card_hand.h"
 #include "tests/fakes.h"
 
 namespace kilo {
@@ -29,7 +32,10 @@ class FakeCard final : public RecordCard {
   uint64_t slow_once_us = 0;    // the next write takes this long instead
   int fail_writes = 0;          // the next n writes fail
   uint32_t calls = 0, writes = 0, max_write = 0;
+  uint32_t core_calls = 0;      // of calls: those the card's core made
   uint64_t max_call_us = 0;
+  bool on_core = false;         // the call under way is the card core's (SimCardCore sets it)
+  uint64_t cost_us = 0;         // every call's time, summed
   std::map<std::string, std::vector<uint8_t>> files;   // what is on the card
   std::map<std::string, size_t> synced;                // the open file's bytes that survive a cut
 
@@ -161,8 +167,13 @@ class FakeCard final : public RecordCard {
  private:
   void tick(uint64_t us) {
     calls++;
-    fake_card_calls()++;
+    cost_us += us;
     if (us > max_call_us) max_call_us = us;
+    if (on_core) {
+      core_calls++;
+      return;
+    }
+    fake_card_calls()++;
     if (clock_ != nullptr) clock_->t += us;
   }
   FakeClock* clock_ = nullptr;
@@ -172,6 +183,45 @@ class FakeCard final : public RecordCard {
   std::map<std::string, bool> dirs_;
   std::vector<std::pair<std::string, size_t>> list_;
   size_t li_ = 0;
+};
+
+// The card's own core (the Pi's core 1, kernel/src/cardcore.h) in a test: step() once a pass, after the
+// mind's poll. It takes a posted call, runs it on the FakeCard (the clock does not move: the loop goes on)
+// and hands the result back once the rig's clock has passed the call's time (FakeCard's, plus extra_us).
+// So the loop sees each call take its time, and keeps passing meanwhile.
+struct SimCardCore {
+  record::CardHand& hand;
+  FakeCard& card;
+  FakeClock& clock;
+  uint64_t extra_us = 0;          // every call this much slower (a card that falls behind)
+  uint64_t ready_at = 0;
+  bool running = false;
+  uint32_t served = 0;
+  uint32_t last_seq = 0;          // the hand's count of the last call taken
+  uint32_t out_of_order = 0;      // a call whose count is not the one after the last
+  uint64_t longest_us = 0;
+  SimCardCore(record::CardHand& h, FakeCard& c, FakeClock& k) : hand(h), card(c), clock(k) {}
+  void step() {
+    if (!running && hand.pending()) {
+      record::CardCall& c = hand.pending_call();
+      if (c.seq != last_seq + 1) out_of_order++;
+      last_seq = c.seq;
+      uint64_t before = card.cost_us;
+      card.on_core = true;
+      record::CardHand::execute(card, c);
+      card.on_core = false;
+      uint64_t took = card.cost_us - before + extra_us;
+      if (took > longest_us) longest_us = took;
+      c.took_us = (uint32_t)took;
+      ready_at = clock.t + took;
+      running = true;
+    }
+    if (running && clock.t >= ready_at) {
+      running = false;
+      served++;
+      hand.finish();
+    }
+  }
 };
 
 }  // namespace kilo

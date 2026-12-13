@@ -18,15 +18,16 @@ The signs, by kind (the kinds of [battery.bounds]; ``board_low`` and ``board_war
 - ``pi_restart``: this boot's mind found the board up much longer than itself (the mind's "power: the Pi
   started again while the board kept its power"): the Pi lost its supply and came back, or a kernel update
   rebooted it (the previous boot's log then says so, and it is not a sign). It belongs to the previous boot;
-  its voltage is the last that boot's recording holds, which is from before the load that dropped the Pi
-  (the card is written only between moves): the true voltage at the failure was lower;
+  its voltage is the last that boot's recording holds, up to a second before the failure (a kernel that
+  wrote the card only between moves left nothing from the move that dropped the Pi): the true voltage at
+  the failure was lower;
 - ``servo_gave_way``: a play that sagged below the model's path (kilo.logs.learn.held_or_sagged); its
   voltage is the lowest during the play.
 
 How a boot ended: every boot ends by a power cut (Kilo has no shutdown), so an end alone is not a sign. The
 last reading, the last move and whether a move was under way at the last record are given; a move cut off
-is a sign only with the next boot's ``pi_restart``, as the card holds nothing of a move under way when the
-power went (kernel record/saver.h: it writes only between moves).
+is a sign only with the next boot's ``pi_restart``, as the card holds at most what was recorded a second
+before the power went (kernel record/saver.h).
 
 A failure sign is "within reach" of a low when it came no more than ``REACH_S`` after it (or before it: the
 board's trips judge the filtered reading, which lags).

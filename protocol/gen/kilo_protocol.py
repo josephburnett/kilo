@@ -4183,7 +4183,7 @@ class HostRecBench:
 
 @dataclass
 class HostRecSave:
-    """host 0x56 REC_SAVE (command). The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (at the next safe moment). Controller only. RESULT OK, or UNSUPPORTED (no card)."""
+    """host 0x56 REC_SAVE (command). The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card)."""
     ID: ClassVar[int] = 0x56
     NAME: ClassVar[str] = 'REC_SAVE'
     KIND: ClassVar[Kind] = Kind.COMMAND

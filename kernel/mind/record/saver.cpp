@@ -30,8 +30,9 @@ bool number(const char* s, uint32_t* v, const char** end) {
 
 }  // namespace
 
-Saver::Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, bool save_on)
-    : clock_(clock), log_(log), rec_(recorder), ring_(ring), card_(card), save_on_(save_on) {}
+Saver::Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand,
+             bool save_on)
+    : clock_(clock), log_(log), rec_(recorder), ring_(ring), card_(card), hand_(hand), save_on_(save_on) {}
 
 void Saver::file_name(char* out, uint32_t n, uint32_t boot, uint32_t seq, const char* ext) const {
   format(out, n, "%s/b%05u-s%07u.%s", kDir, (unsigned)boot, (unsigned)seq, ext);
@@ -107,16 +108,25 @@ int32_t Saver::oldest_file() const { return n_files_ > 0 ? 0 : -1; }
 
 // ---- timing -----------------------------------------------------------------------------
 
+// A call the loop made itself (it waited for it).
 void Saver::timed(uint64_t t0, const char* what) {
+  uint64_t dt = clock_.now_us() - t0;
+  uint32_t us = dt > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)dt;
+  loop_calls_++;
+  if (us > loop_max_us_) loop_max_us_ = us;
+  took(us, what);
+}
+
+// Any call's own time: the loop's (timed) or the card core's (its result's took_us).
+void Saver::took(uint32_t dt, const char* what) {
   uint64_t now = clock_.now_us();
-  uint32_t dt = (uint32_t)(now - t0);
   if (dt > write_max_us_) {
     write_max_us_ = dt;
     write_max_what_ = what;
   }
   if (dt > kSlowUs) {
-    // Only quiet passes make card calls (the board holds its pose, its watchdog is 500 ms): a slow one is
-    // reported, at most one line every kSlowSayUs, and the saving goes on.
+    // A save's calls are the card core's; the loop's own only in quiet passes (the board holds its pose, its
+    // watchdog is 500 ms): a slow one is reported, at most one line every kSlowSayUs, and the saving goes on.
     slow_++;
     if (!slow_said_ || now - slow_said_us_ >= kSlowSayUs) {
       slow_said_ = true;
@@ -127,20 +137,18 @@ void Saver::timed(uint64_t t0, const char* what) {
   }
 }
 
-// A card call failed: the open file closed, the save over, tried again after the back-off (kRetryUs, doubling
-// to kRetryMaxUs), for as long as it takes. Each failure a warning and a trouble (the eyes).
+// A card call failed: the save over, the file it had open closed (Abort: the card core's next call), tried
+// again after the back-off (kRetryUs, doubling to kRetryMaxUs), for as long as it takes. Each failure a
+// warning and a trouble.
 void Saver::failure(const char* what) {
   errors_++;
   failures_++;
   troubles_++;
-  if (file_open_) {
-    card_.close();
-    file_open_ = false;
-  }
   // a block file cut short in the middle of a block: the next blocks go into a new file (the torn block is the
   // old one's last; its CRC tells the laptop)
   if (job_ == Job::BlocksWrite || job_ == Job::BlocksClose) file_seq_ = kNoFile;
-  job_ = Job::None;
+  job_ = file_open_ ? Job::Abort : Job::None;
+  file_open_ = false;
   bench_.on = false;
   backoff_us_ = backoff_us_ == 0 ? kRetryUs : (backoff_us_ * 2 > kRetryMaxUs ? kRetryMaxUs : backoff_us_ * 2);
   backoff_until_ = clock_.now_us() + backoff_us_;
@@ -162,54 +170,49 @@ bool Saver::timed_ok(RecordCard::Result r, uint64_t t0, const char* what) {
 void Saver::poll(const Moment& m) {
   uint64_t now = clock_.now_us();
   safe_ = m.safe;
+  // The card core's call: nothing more until it is done; its result first.
+  if (handed_) {
+    if (!hand_.done()) {
+      watch_behind(m, now);
+      return;
+    }
+    complete_save();
+  }
   watch_behind(m, now);
-  if (!m.safe) {
-    if (bench_.on) step_bench(false);  // the body moved: the bench stops
+  if (job_ == Job::Abort) {  // a failed call's open file closed first, the back-off or not
+    if (m.card_free) issue_save();
     return;
   }
+  if (!m.safe && bench_.on) return step_bench(false);  // the body moved: the bench stops
   if (now < backoff_until_) return;
+  // The loop's own calls: only in a quiet pass.
   if (phase_ == Phase::NoCard) {
-    if (!card_.ready()) return;
+    if (!m.safe || !card_.ready()) return;  // the first ready() mounts the card
     phase_ = Phase::Scan;
     job_ = Job::ScanDir;
   }
-  if (phase_ == Phase::Scan) return step_scan();
+  if (phase_ == Phase::Scan) {
+    if (m.safe) step_scan();
+    return;
+  }
   if (bench_.on) return step_bench(m.limp);
   // A job under way goes on to its end even when a reader has started meanwhile: the reader waits for it
   // (read() makes no card call while a job runs or a file is open), so neither holds the other forever.
   // A reader that has the card holds off every new job.
   if (rd_.on && job_ == Job::None) return;
-  if (job_ != Job::None) {
-    if (job_ == Job::Delete) return step_delete();
-    if (job_ == Job::Flag) {
-      uint64_t t0 = clock_.now_us();
-      bool on = save_on_;
-      RecordCard::Result r = RecordCard::Result::Ok;
-      if (on && !flag_file_) {
-        r = card_.create(kFlag);
-        if (r == RecordCard::Result::Ok) r = card_.close();
-      } else if (!on && flag_file_) {
-        r = card_.remove(kFlag);
-        if (r == RecordCard::Result::Missing) r = RecordCard::Result::Ok;
-      }
-      job_ = Job::None;
-      if (timed_ok(r, t0, "SAVE_ON")) {
-        flag_file_ = on;
-        flag_dirty_ = false;
-      }
-      return;
-    }
-    return step_save();
-  }
+  // A save's calls: to the card's core, moving or not, while no one else has the card.
+  if (!m.card_free) return;
+  if (job_ != Job::None) return issue_save();
   if (flag_dirty_) {
     job_ = Job::Flag;
-    return;
+    return issue_save();
   }
-  if (delete_on_) {
-    job_ = Job::Delete;
-    return;
+  // A delete: the loop's, a file a quiet pass between saves.
+  if (delete_on_ && m.safe) return step_delete();
+  if (save_on_ && want_save(now)) {
+    begin_save();
+    if (job_ != Job::None) issue_save();
   }
-  if (save_on_ && want_save(clock_.now_us())) begin_save();
 }
 
 void Saver::set_mode(uint8_t mode) {
@@ -394,6 +397,7 @@ void Saver::begin_save() {
     saved_seq_ = f.first_seq();
     file_seq_ = kNoFile;  // a gap: the next blocks start a file of their own
   }
+  cap_done_ = false;
   next_save_part();
 }
 
@@ -417,7 +421,7 @@ void Saver::next_save_part() {
     job_ = Job::LogOpen;
     return;
   }
-  if (card_bytes_ > cap_bytes_ || n_files_ >= kMaxFiles) {
+  if (!cap_done_ && (card_bytes_ > cap_bytes_ || n_files_ >= kMaxFiles)) {
     job_ = Job::Cap;
     return;
   }
@@ -443,7 +447,7 @@ void Saver::saved_ok(uint64_t now) {
   ok_us_ = now;
 }
 
-// BEHIND: nothing saved for kBehindUs with data waiting (kBehindMovingUs while a move streams). Each pass.
+// BEHIND: nothing saved for kBehindUs with data waiting. Each pass.
 void Saver::watch_behind(const Moment& m, uint64_t now) {
   if (ok_us_ == 0) ok_us_ = now;  // the first pass
   if (!save_on_) {
@@ -458,15 +462,22 @@ void Saver::watch_behind(const Moment& m, uint64_t now) {
     return;
   }
   uint64_t waited = now - ok_us_;
-  uint64_t limit = m.moving ? kBehindMovingUs : kBehindUs;
-  if (behind_ ? now - behind_said_us_ < kBehindRepeatUs : waited < limit) return;
+  if (behind_ ? now - behind_said_us_ < kBehindRepeatUs : waited < kBehindUs) return;
   const char* why;
-  char busy[80];
-  if (phase_ == Phase::NoCard) why = card_.ready() ? "the card is being read" : "no SD card (it did not mount)";
+  char busy[96];
+  if (phase_ == Phase::NoCard && !m.safe) {
+    format(busy, sizeof busy, "the card is not read yet: no quiet moment to read it in (%s)",
+           m.busy != nullptr ? m.busy : "busy");
+    why = busy;
+  } else if (phase_ == Phase::NoCard) why = card_.ready() ? "the card is being read" : "no SD card (it did not mount)";
   else if (phase_ == Phase::Scan) why = "the card is still being read (kilorec/)";
   else if (now < backoff_until_ || failures_ > 0) why = "card calls fail (see the warnings above)";
-  else if (!m.safe) {
-    format(busy, sizeof busy, "no quiet moment to write in (%s)", m.busy != nullptr ? m.busy : "busy");
+  else if (hand_.closed()) why = "the card's core takes no calls (it did not start, or he restarts)";
+  else if (handed_) {
+    format(busy, sizeof busy, "a card call that does not end (%s, call %u)", pend_what_, (unsigned)hand_.posted());
+    why = busy;
+  } else if (!m.card_free) {
+    format(busy, sizeof busy, "the card is taken (%s)", m.taken != nullptr ? m.taken : "busy");
     why = busy;
   } else if (rd_.on) why = "a laptop is reading the card";
   else if (bench_.on) why = "the card bench runs";
@@ -510,58 +521,218 @@ uint32_t Saver::fill_log(uint8_t* buf, uint32_t n) {
   return len;
 }
 
-void Saver::step_save() {
+// One call to the card's core: the slot filled (a write's bytes already in it), handed over. The job it is for
+// and its name stay for the result.
+bool Saver::hand_over(CardCall::Op op, const char* path, const char* path2, uint32_t len, const char* what) {
+  CardCall& c = hand_.call();
+  c.op = op;
+  format(c.path, sizeof c.path, "%s", path != nullptr ? path : "");
+  format(c.path2, sizeof c.path2, "%s", path2 != nullptr ? path2 : "");
+  c.len = len;
+  if (!hand_.post()) return false;  // closed: the kernel restarts; the save stays where it is
+  handed_ = true;
+  core_calls_++;
+  pend_job_ = job_;
+  pend_what_ = what;
+  return true;
+}
+
+// The save's next call, handed to the card's core: the block file, the run index, the log, the cap. A step
+// that needs no call (a part done) moves on to the next in the same pass.
+void Saver::issue_save() {
+  if (handed_ || !hand_.free()) return;
   FlightStore& f = rec_.flight();
-  uint64_t t0 = clock_.now_us();
   char name[48], to[48];
-  switch (job_) {
-    case Job::BlocksOpen: {
-      // The block file of this boot grows by each save (appended, closed: its size on the card is what the
-      // last close left, so a power cut keeps every save before it whole); a new one once it holds kFileBytes.
-      bool fresh = file_seq_ == kNoFile || file_size_ >= kFileBytes;
-      uint32_t seq = fresh ? saved_seq_ : file_seq_;
-      file_name(name, sizeof name, boot_, seq, "krc");
-      if (!timed_ok(fresh ? card_.create(name) : card_.append(name), t0,
-                    fresh ? "creating a block file" : "opening the block file"))
+  for (int step = 0; step < 16; step++) {
+    switch (job_) {
+      case Job::BlocksOpen: {
+        // The block file of this boot grows by each save (appended, closed: its size on the card is what the
+        // last close left, so a power cut keeps every save before it whole); a new one once it holds kFileBytes.
+        pend_fresh_ = file_seq_ == kNoFile || file_size_ >= kFileBytes;
+        pend_seq_ = pend_fresh_ ? saved_seq_ : file_seq_;
+        file_name(name, sizeof name, boot_, pend_seq_, "krc");
+        hand_over(pend_fresh_ ? CardCall::Op::Create : CardCall::Op::Append, name, nullptr, 0,
+                  pend_fresh_ ? "creating a block file" : "opening the block file");
         return;
-      if (fresh) {
-        file_seq_ = seq;
+      }
+      case Job::BlocksWrite: {
+        bool full = save_off_ == 0 && file_size_ + save_size_ >= kFileBytes;  // the rest into the next file
+        if (save_seq_ >= save_end_ || full) {
+          job_ = Job::BlocksClose;
+          continue;
+        }
+        if (!f.has(save_seq_) || !f.sealed(save_seq_)) {  // overwritten meanwhile: the file ends here
+          if (save_off_ != 0) file_seq_ = kNoFile;          // (a block cut short: the next file starts clean)
+          logf(log_, LogLevel::Warn, "card: blocks from %u on were overwritten in RAM before they could be saved%s",
+               (unsigned)save_seq_, save_off_ != 0 ? " (the block file ends with that one cut short)" : "");
+          save_end_ = save_seq_;
+          job_ = Job::BlocksClose;
+          continue;
+        }
+        // the bytes copied into the hand-over now: the ring may reuse the block's RAM while the card writes them
+        pend_used_ = f.used(save_seq_);
+        pend_n_ = pend_used_ - save_off_ > kChunk ? kChunk : pend_used_ - save_off_;
+        mem_copy(hand_.call().data, f.block(save_seq_) + save_off_, pend_n_);
+        hand_over(CardCall::Op::Write, nullptr, nullptr, pend_n_, "writing blocks");
+        return;
+      }
+      case Job::BlocksClose:
+        hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing the block file");
+        return;
+      case Job::RunsCreate:
+        boot_name(name, sizeof name, boot_, "rtm");
+        pend_runs_ = rec_.runs_changed();
+        runs_off_ = 0;
+        hand_over(CardCall::Op::Create, name, nullptr, 0, "creating the run index");
+        return;
+      case Job::RunsWrite: {
+        // the header, then whole Run entries, a chunk at a time
+        uint8_t* buf = hand_.call().data;
+        uint32_t len = 0;
+        if (runs_off_ == 0) {
+          RunsHeader h = {kRunsMagic, kRunsVersion, boot_, rec_.runs_kept()};
+          mem_copy(buf, &h, sizeof h);
+          len = sizeof h;
+        }
+        uint32_t after = 0, k = 0;
+        const Run* r = rec_.run_after(0);
+        while (r != nullptr && k < runs_off_) {  // skip what was written
+          after = r->id;
+          r = rec_.run_after(after);
+          k++;
+        }
+        while (r != nullptr && len + sizeof(Run) <= kChunk) {
+          mem_copy(buf + len, r, sizeof(Run));
+          len += sizeof(Run);
+          runs_off_++;
+          r = rec_.run_after(r->id);
+        }
+        if (len == 0) {
+          job_ = Job::RunsClose;
+          continue;
+        }
+        pend_last_ = r == nullptr;
+        hand_over(CardCall::Op::Write, nullptr, nullptr, len, "writing the run index");
+        return;
+      }
+      case Job::RunsClose:
+        hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing the run index");
+        return;
+      case Job::RunsRemove:
+        boot_name(name, sizeof name, boot_, "run");
+        hand_over(CardCall::Op::Remove, name, nullptr, 0, "removing the old run index");
+        return;
+      case Job::RunsRename:
+        boot_name(name, sizeof name, boot_, "rtm");
+        boot_name(to, sizeof to, boot_, "run");
+        hand_over(CardCall::Op::Rename, name, to, 0, "renaming the run index");
+        return;
+      case Job::LogOpen:
+        boot_name(name, sizeof name, boot_, "log");
+        hand_over(CardCall::Op::Append, name, nullptr, 0, "opening the log");
+        return;
+      case Job::LogWrite: {
+        uint32_t len = fill_log(hand_.call().data, kChunk);
+        if (len == 0) {
+          job_ = Job::LogClose;
+          continue;
+        }
+        hand_over(CardCall::Op::Write, nullptr, nullptr, len, "writing the log");
+        return;
+      }
+      case Job::LogClose:
+        hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing the log");
+        return;
+      case Job::Cap: {
+        int32_t i = oldest_file();
+        if (i < 0 || (card_bytes_ <= cap_bytes_ && n_files_ < kMaxFiles)) {
+          cap_done_ = true;
+          next_save_part();
+          if (job_ == Job::None) return;
+          continue;
+        }
+        if ((n_files_ == 1 && files_[i].boot == boot_) ||
+            (files_[i].boot == boot_ && files_[i].seq == file_seq_)) {  // never this boot's last file, nor the open one
+          cap_done_ = true;
+          next_save_part();
+          if (job_ == Job::None) return;
+          continue;
+        }
+        pend_file_ = (uint32_t)i;
+        file_name(name, sizeof name, files_[i].boot, files_[i].seq, "krc");
+        hand_over(CardCall::Op::Remove, name, nullptr, 0, "removing the oldest recording");
+        return;
+      }
+      case Job::Flag:
+        pend_on_ = save_on_;
+        if (pend_on_ && !flag_file_) {
+          hand_over(CardCall::Op::Touch, kFlag, nullptr, 0, "SAVE_ON");
+        } else if (!pend_on_ && flag_file_) {
+          hand_over(CardCall::Op::Remove, kFlag, nullptr, 0, "SAVE_ON");
+        } else {
+          flag_dirty_ = false;
+          job_ = Job::None;
+        }
+        return;
+      case Job::Abort:
+        hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing after a failure");
+        return;
+      default:
+        return;
+    }
+  }
+}
+
+// The card core's result: the save's state moves on (the next call goes out in poll()).
+void Saver::complete_save() {
+  const CardCall& c = hand_.result();
+  RecordCard::Result r = c.result;
+  uint32_t us = c.took_us;
+  hand_.take();
+  handed_ = false;
+  const char* what = pend_what_;
+  took(us, what);
+  if (pend_job_ != job_) {  // cannot happen: one call at a time, the job waits for it
+    logf(log_, LogLevel::Error, "card: a result for another job (%s): the save starts again", what);
+    file_open_ = true;  // whatever was open is closed first
+    job_ = Job::Abort;
+    return;
+  }
+  if (r == RecordCard::Result::Missing &&
+      (job_ == Job::RunsRemove || job_ == Job::Cap || (job_ == Job::Flag && !pend_on_)))
+    r = RecordCard::Result::Ok;  // a remove of what is not there
+  if (job_ == Job::Abort) {  // the close after a failure: done whatever it says
+    job_ = Job::None;
+    return;
+  }
+  bool closing = job_ == Job::BlocksClose || job_ == Job::RunsClose || job_ == Job::LogClose;
+  if (closing) file_open_ = false;
+  if (job_ == Job::BlocksWrite || job_ == Job::BlocksClose || job_ == Job::RunsWrite || job_ == Job::RunsClose ||
+      job_ == Job::RunsRename || job_ == Job::LogWrite || job_ == Job::LogClose)
+    writes_++;
+  if (r != RecordCard::Result::Ok) {
+    failure(what);
+    return;
+  }
+  switch (job_) {
+    case Job::BlocksOpen:
+      if (pend_fresh_) {
+        file_seq_ = pend_seq_;
         file_size_ = 0;
-        add_file(boot_, seq, 0);
+        add_file(boot_, pend_seq_, 0);
       }
       file_open_ = true;
       job_ = Job::BlocksWrite;
       return;
-    }
-    case Job::BlocksWrite: {
-      bool full = save_off_ == 0 && file_size_ + save_size_ >= kFileBytes;  // the rest into the next file
-      if (save_seq_ >= save_end_ || full) {
-        job_ = Job::BlocksClose;
-        return;
-      }
-      if (!f.has(save_seq_) || !f.sealed(save_seq_)) {  // overwritten meanwhile: the file ends here
-        if (save_off_ != 0) file_seq_ = kNoFile;          // (a block cut short: the next file starts clean)
-        save_end_ = save_seq_;
-        job_ = Job::BlocksClose;
-        return;
-      }
-      uint32_t used = f.used(save_seq_);
-      uint32_t n = used - save_off_ > kChunk ? kChunk : used - save_off_;
-      RecordCard::Result r = card_.write(f.block(save_seq_) + save_off_, n);
-      writes_++;
-      if (!timed_ok(r, t0, "writing blocks")) return;
-      save_off_ += n;
-      if (save_off_ >= used) {
-        save_size_ += used;
+    case Job::BlocksWrite:
+      save_off_ += pend_n_;
+      if (save_off_ >= pend_used_) {
+        save_size_ += pend_used_;
         save_seq_++;
         save_off_ = 0;
       }
       return;
-    }
-    case Job::BlocksClose: {
-      writes_++;
-      file_open_ = false;
-      if (!timed_ok(card_.close(), t0, "closing the block file")) return;
+    case Job::BlocksClose:
       // the file's entry: its size now (the scan's and the cap's count)
       for (uint32_t i = 0; i < n_files_; i++)
         if (files_[i].boot == boot_ && files_[i].seq == file_seq_) {
@@ -572,109 +743,41 @@ void Saver::step_save() {
       saved_seq_ = save_seq_;
       next_save_part();
       return;
-    }
     case Job::RunsCreate:
-      boot_name(name, sizeof name, boot_, "rtm");
-      if (!timed_ok(card_.create(name), t0, "creating the run index")) return;
       file_open_ = true;
-      runs_saved_ = rec_.runs_changed();
-      runs_off_ = 0;
-      buf_len_ = 0;
+      runs_saved_ = pend_runs_;
       job_ = Job::RunsWrite;
       return;
-    case Job::RunsWrite: {
-      // the header, then whole Run entries, a chunk at a time
-      uint32_t len = 0;
-      if (runs_off_ == 0) {
-        RunsHeader h = {kRunsMagic, kRunsVersion, boot_, rec_.runs_kept()};
-        mem_copy(buf_, &h, sizeof h);
-        len = sizeof h;
-      }
-      uint32_t after = 0, k = 0;
-      const Run* r = rec_.run_after(0);
-      while (r != nullptr && k < runs_off_) {  // skip what was written
-        after = r->id;
-        r = rec_.run_after(after);
-        k++;
-      }
-      while (r != nullptr && len + sizeof(Run) <= kChunk) {
-        mem_copy(buf_ + len, r, sizeof(Run));
-        len += sizeof(Run);
-        runs_off_++;
-        r = rec_.run_after(r->id);
-      }
-      if (len == 0) {
-        job_ = Job::RunsClose;
-        return;
-      }
-      writes_++;
-      if (!timed_ok(card_.write(buf_, len), t0, "writing the run index")) return;
-      if (r == nullptr) job_ = Job::RunsClose;
+    case Job::RunsWrite:
+      if (pend_last_) job_ = Job::RunsClose;
       return;
-    }
     case Job::RunsClose:
-      writes_++;
-      file_open_ = false;
-      if (!timed_ok(card_.close(), t0, "closing the run index")) return;
       job_ = Job::RunsRemove;
       return;
-    case Job::RunsRemove: {
-      boot_name(name, sizeof name, boot_, "run");
-      RecordCard::Result r = card_.remove(name);
-      if (r == RecordCard::Result::Missing) r = RecordCard::Result::Ok;
-      if (!timed_ok(r, t0, "removing the old run index")) return;
+    case Job::RunsRemove:
       job_ = Job::RunsRename;
       return;
-    }
     case Job::RunsRename:
-      boot_name(name, sizeof name, boot_, "rtm");
-      boot_name(to, sizeof to, boot_, "run");
-      writes_++;
-      if (!timed_ok(card_.rename(name, to), t0, "renaming the run index")) return;
       next_save_part();
       return;
     case Job::LogOpen:
-      boot_name(name, sizeof name, boot_, "log");
-      if (!timed_ok(card_.append(name), t0, "opening the log")) return;
       file_open_ = true;
       job_ = Job::LogWrite;
       return;
-    case Job::LogWrite: {
-      uint32_t len = fill_log(buf_, kChunk);
-      if (len == 0) {
-        job_ = Job::LogClose;
-        return;
-      }
-      writes_++;
-      if (!timed_ok(card_.write(buf_, len), t0, "writing the log")) return;
+    case Job::LogWrite:
       return;
-    }
     case Job::LogClose:
-      writes_++;
-      file_open_ = false;
-      if (!timed_ok(card_.close(), t0, "closing the log")) return;
       job_ = Job::None;
       next_save_part();
       return;
-    case Job::Cap: {
-      int32_t i = oldest_file();
-      if (i < 0 || (card_bytes_ <= cap_bytes_ && n_files_ < kMaxFiles)) {
-        next_save_part();
-        if (job_ == Job::Cap) job_ = Job::None;
-        return;
-      }
-      if ((n_files_ == 1 && files_[i].boot == boot_) ||
-          (files_[i].boot == boot_ && files_[i].seq == file_seq_)) {  // never this boot's last file, nor the open one
-        job_ = Job::None;
-        return;
-      }
-      file_name(name, sizeof name, files_[i].boot, files_[i].seq, "krc");
-      RecordCard::Result r = card_.remove(name);
-      if (r == RecordCard::Result::Missing) r = RecordCard::Result::Ok;
-      if (!timed_ok(r, t0, "removing the oldest recording")) return;
-      drop_file((uint32_t)i);
+    case Job::Cap:
+      drop_file(pend_file_);
       return;
-    }
+    case Job::Flag:
+      flag_file_ = pend_on_;
+      flag_dirty_ = save_on_ != flag_file_;
+      job_ = Job::None;
+      return;
     default:
       job_ = Job::None;
       return;
@@ -714,7 +817,6 @@ void Saver::step_delete() {
     if (!all && card_runs_[i].boot != delete_boot_) card_runs_[w++] = card_runs_[i];
   n_card_runs_ = w;
   delete_on_ = false;
-  job_ = Job::None;
   logf(log_, LogLevel::Info, "card: deleted the recordings of %s", all ? "every earlier boot" : "one boot");
 }
 
@@ -924,7 +1026,7 @@ bool Saver::rd_next_file() {
 
 int32_t Saver::read(uint32_t owner, uint8_t* out, uint32_t n) {
   if (!rd_.on || rd_.owner != owner) return -1;
-  if (!safe_ || file_open_ || job_ != Job::None) return -2;  // not safe, or a save or the bench has the card
+  if (!safe_ || file_open_ || handed_ || job_ != Job::None) return -2;  // not safe, or a save or the bench has the card
   int32_t r = rd_step(out, n);
   if (r == 0 || r == -1) {
     if (rd_.opened) card_.close();
