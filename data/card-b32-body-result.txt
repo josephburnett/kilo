@@ -1,0 +1,51 @@
+kilo-body-result 1
+outcome: flashed
+image: build d057cb46 size 29504 crc32 60782045
+why: flashed build d057cb46; the body's HELLO after it reports build d057cb46 reset FLASHED
+body before: build 6ccc5a92
+body after: build d057cb46 reset FLASHED
+error: none
+battery: 7427 mV
+mind: build d057cb46, 11237 ms after the link came up
+next boot: nothing to do: the body runs the card's build
+log:
+  1.571 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+  1.605 I kept images: good 6ccc5a92, fallback 00000000 (0: none)
+  1.630 I boot flash check: the body runs build 6ccc5a92, the card has build d057cb46 (29504 bytes), battery 7427 mV: flashing
+  1.630 I signal flashing why=card flash
+  1.630 I emmc: Found a valid version 4.xx SD card
+  1.631 I event WATCHDOG arg=0 epoch=7
+  1.632 I guard zone=red mm=57 raw=57 blue=120 red=80 v=0 gait=- action=watch
+  1.635 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+  1.654 I event LINK_RESTORED arg=0 epoch=7
+  1.782 I flash: build d057cb46, 29504 bytes, 231 pages; the body ran 6ccc5a92
+  1.783 D flash: resetting (attempt 1)
+  1.983 D flash: syncing (attempt 1)
+  2.032 W PL011 line errors: break 2 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 686 of 2047 
+  2.349 I flash: optiboot in sync 466 ms after release (attempt 1)
+  2.353 D flash: programming (attempt 1)
+  7.039 I flash: programmed 231 pages in 4689 ms
+  7.039 D flash: verifying (attempt 1)
+  10.528 I flash: verified 231 pages, 8178 ms in all
+  10.580 I link disconnected
+  10.580 I link connected
+  10.580 D flash: booting (attempt 1)
+  10.580 I body lost (no telemetry for 300 ms)
+  10.631 D PARAM_GET seq=74: no answer, retry 1
+  10.681 D PARAM_GET seq=75: no answer, retry 2
+  10.733 D PARAM_GET seq=76: no answer, retry 3
+  10.785 W PARAM_GET: no answer after 4 tries
+  10.785 W body reading: PARAM_GET BATT_WARN_MV (id 6) no answer
+  10.835 D PARAM_GET seq=79: no answer, retry 1
+  10.887 D PARAM_GET seq=80: no answer, retry 2
+  10.938 D PARAM_GET seq=81: no answer, retry 3
+  10.990 W PARAM_GET: no answer after 4 tries
+  10.990 W body reading: PARAM_GET BATT_WARN_CLEAR_MV (id 7) no answer
+  11.035 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 686 of 2047 
+  11.043 D PARAM_GET seq=84: no answer, retry 1
+  11.093 D PARAM_GET seq=85: no answer, retry 2
+  11.105 W body rebooted: new HELLO (reset cause FLASHED)
+  11.105 I HELLO proto 3.5 build d057cb46 reset FLASHED config OK caps 0x1f epoch 6
+  11.109 I flash: done in 9326 ms: HELLO build d057cb46 reset FLASHED
+  11.112 I body flashed from the SD card (boot): build d057cb46, HELLO build d057cb46 reset FLASHED
+  11.255 I kept images: build d057cb46 is the good image, 6ccc5a92 the fallback (kilo flash --rollback)

@@ -3667,6 +3667,225 @@
      "play": "26.9 s, rear_up"
     }
    ]
+  },
+  {
+   "files": {
+    "card-b32-body-result.txt": 2978,
+    "card-b32-body.json": 137,
+    "kilo-card-b32.log": 418198,
+    "rec-card-b32.krec": 908004,
+    "run-b32-100s-trick-9.krec": 78906,
+    "run-b32-110s-trick-10.krec": 77906,
+    "run-b32-119s-trick-11.krec": 45004,
+    "run-b32-126s-trick-12.krec": 17002,
+    "run-b32-128s-trick-13.krec": 20550,
+    "run-b32-129s-trick-14.krec": 17122,
+    "run-b32-132s-trick-15.krec": 27706,
+    "run-b32-133s-trick-16.krec": 29102,
+    "run-b32-134s-trick-17.krec": 26288,
+    "run-b32-135s-trick-18.krec": 34476,
+    "run-b32-25s-trick-1.krec": 30931,
+    "run-b32-39s-trick-2.krec": 93163,
+    "run-b32-51s-trick-3.krec": 28916,
+    "run-b32-61s-trick-4.krec": 59126,
+    "run-b32-67s-trick-5.krec": 46486,
+    "run-b32-71s-trick-6.krec": 36640,
+    "run-b32-74s-walk-7.kilolog": 64198,
+    "run-b32-74s-walk-7.krec": 149448,
+    "run-b32-86s-walk-8.kilolog": 67015,
+    "run-b32-86s-walk-8.krec": 159064
+   },
+   "boot": 32,
+   "mind_build": "d057cb46",
+   "options": [
+    "BEHAVIOUR=0",
+    "RECORD_SAVE=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "6ccc5a92",
+     "protocol": "3.3"
+    },
+    {
+     "build": "d057cb46",
+     "protocol": "3.5"
+    }
+   ],
+   "protocol": "3.5",
+   "started": null,
+   "started_from": null,
+   "duration_s": 142.4,
+   "battery_mv": {
+    "first": 7483,
+    "last": 7124
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 6537,
+     "filtered_mv": 6667,
+     "at_s": 92.41,
+     "playing": "a walk"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 142.37,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7173,
+     "filtered_mv": 7124,
+     "last_move": "be_resting at 135.0 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "be_sitting",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "alive_sit",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 1,
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "butt_up",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "walk right",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "trot forward",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "hi",
+     "kind": "trick",
+     "plays": 4,
+     "ended": {
+      "DONE": 2,
+      "FAILED": 2
+     }
+    },
+    {
+     "move": "kick",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "come_here",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "FAILED": 1
+     }
+    },
+    {
+     "move": "handshake",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "FAILED": 1
+     }
+    },
+    {
+     "move": "table",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "FAILED": 2
+     }
+    }
+   ],
+   "live": false,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-13T18:38:39Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
   }
  ],
  "sets": [
