@@ -80,11 +80,11 @@ constexpr int kPopFrames = 4;
 constexpr int kPopWindTicks = 11, kPopWindHoldTicks = 14, kPopSettleTicks = 15;
 constexpr int kPopStillWaitTicks = 25;  // ...then up to this long more for him to lie still
 constexpr real kPopCatchDeg = 85;      // the catch starts once he will be this close to upright (side: 90)
-constexpr int kPopLinkMs = 30;         // TELEMETRY's age and a key's way to the body
+constexpr int kPopLinkMs = KILO_MODEL_SERVO_LINK_MS;  // TELEMETRY's age and a key's way to the body (spec)
 constexpr int kPopCatchWaitTicks = 40; // the throw held at most this long (rc held 25 after its move)
 constexpr int kPopCatchTicks = 18;     // rc's
 constexpr int kPopStopTicks = 25;      // stopped: to STAND over this
-constexpr real kPopLegClearMm = 6;     // a front leg's half thickness beside its plane, and room
+constexpr real kPopLegClearMm = KILO_MODEL_OUTLINE_LEG_CLEAR_MM;  // a front leg's half thickness, and room (spec)
 // The watch on the wind-up's settling: the readings this far from the model's lying rest, kTrackOver readings
 // in a row, stop the try. Wider than a standing move's 8: the model has him 7 to 11 degrees nose-lower on his
 // back than the recordings (its rest finder has no head to lie on, engine/rest.h), and the recorded rc tries,
@@ -95,7 +95,7 @@ constexpr real kPopWatchBandDeg = 20;
 // per pass (engine/work.h), and what it needs from them is where he ends and the load's peak.
 constexpr real kPopFollowDeg = 12;
 // Where he lies when nothing says (engine-judge, a test): on his back, as.
-constexpr real kPopOnBackPitch = -179.4, kPopOnBackRoll = 176.8;
+constexpr real kPopOnBackPitch = KILO_MODEL_LYING_ON_BACK_PITCH_DEG, kPopOnBackRoll = KILO_MODEL_LYING_ON_BACK_ROLL_DEG;
 
 struct PopGoal {
   bool left = false;  // over his left side (the trick plays mirrored)

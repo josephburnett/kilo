@@ -79,6 +79,15 @@ constexpr int kMaxStages = 6;                 // two moves (through another post
 constexpr int kWays = 81;                     // stagings of the four leg groups in up to three stages (3^4 codes)
 constexpr int kVias = 3;                      // the postures a way may go through: STAND, SIT, REST
 
+// The body's postures as the spec's [[postures]] gives them (KILO_POSTURE_TABLE_INIT), by row
+// (KILO_POSTURE_ROW_REST, _SIT, _STAND, _CALIB): whole degrees, canonical order, and the attitude the
+// model predicts there (a16).
+struct PostureRow {
+  int8_t ang[kJoints];
+  int16_t roll, pitch;  // a16
+};
+extern const PostureRow kPostureRows[KILO_POSTURE_ROWS];
+
 // The joints of a body posture (KILO_POSTURE_STAND, _SIT, _REST, _CALIB, _ZERO): the body's table, the
 // spec's [[postures]] (KILO_POSTURE_TABLE_INIT, body/src/core/posture.cpp). False for another posture.
 bool posture_joints(uint8_t posture, Joints* j);

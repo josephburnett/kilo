@@ -2789,6 +2789,7 @@ MODEL_SERVO_B_US = 600
 MODEL_SERVO_PULSE_US = (500, 2500)
 MODEL_SERVO_HOLD_KGCM = 0.9
 MODEL_SERVO_HOLD_OVER_S = 1.0
+MODEL_SERVO_LINK_MS = 30
 MODEL_TAIL_PIVOT_X_MM = -70.5
 MODEL_TAIL_PIVOT_Z_MM = 24.0
 MODEL_TAIL_LEN_MM = 94.0
@@ -2812,6 +2813,7 @@ MODEL_OUTLINE_HALF_WIDTH_MM = 30.0
 MODEL_OUTLINE_HIP_R_MM = 23.0
 MODEL_OUTLINE_KNEE_R_MM = 4.5
 MODEL_OUTLINE_FLOOR_MU = 0.29
+MODEL_OUTLINE_LEG_CLEAR_MM = 6.0
 MODEL_HEAD_NECK_X_MM = 72.0
 MODEL_HEAD_NECK_Z_MM = 19.0
 MODEL_HEAD_LEN_MM = 45.0
@@ -2823,6 +2825,9 @@ MODEL_HEAD_CHIN_Z_MM = -17.0
 MODEL_HEAD_G = 18.0
 MODEL_HEAD_COM_X_MM = 18.0
 MODEL_HEAD_COM_Z_MM = 8.0
+MODEL_LYING_ON_BACK_PITCH_DEG = -179.4
+MODEL_LYING_ON_BACK_ROLL_DEG = 176.8
+MODEL_MOVES_REAR_SHANK_MM = 5.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
@@ -2842,6 +2847,10 @@ MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.0
 MODEL_TRAVEL_TROT_TURN_YAW_DPS = 5.3
 MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
 MODEL_TRAVEL_TROT_ROCK_EXTRA_MS = 86.0
+MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2 = 400.0
+MODEL_TRAVEL_TROT_STOP_DECEL_MM_S2 = 700.0
+MODEL_TRAVEL_STOP_SLACK_MM = 5.0
+MODEL_TRAVEL_CRAWL_STOP_MM = 20.0
 MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'foot_r_mm': ("the floor is this far below the centre of a foot's disc", 'mm', 'measured 2026-10-11'),
     'reach_frac': ('a leg stretches to at most this share of its full length', '', "the body's limit (core/ik.h)"),
@@ -2878,6 +2887,15 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'servo.b_us': ('the servo pulse at servo angle 0', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.pulse_us': ('the body clamps every pulse to this range', 'us', 'the body (body/src/core/joints.cpp)'),
     'servo.hold_kgcm': ('what a leg servo holds for as long as asked', 'kg cm', "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"),
+    'servo.link_ms': ("TELEMETRY's age plus a key's way to the body, added to the servo's dead time", 'ms', "estimate: the link's 20 ms tick and the board's"),
+    'outline.leg_clear_mm': ("a front leg's half thickness beside its plane, and room", 'mm', 'estimate'),
+    'lying.on_back_pitch_deg': ("on his back: what TELEMETRY's pitch reads", 'deg', 'the recorded get-ups from his back'),
+    'lying.on_back_roll_deg': ('...and its roll', 'deg', 'the recorded get-ups from his back'),
+    'moves.rear_shank_mm': ("the rear-up's crouch: a hind foot at most this far from under its knee", 'mm', 'a design choice (the shin upright)'),
+    'travel.walk_stop_decel_mm_s2': ("the distance guard's quick stop in the walk: its deceleration", 'mm/s^2', "the planner's stop, its way at least doubled"),
+    'travel.trot_stop_decel_mm_s2': ('...in the trot', 'mm/s^2', "the planner's stop, its way at least doubled"),
+    'travel.stop_slack_mm': ('...plus this way at any speed (the swing that lands)', 'mm', 'estimate'),
+    'travel.crawl_stop_mm': ("the crawl's stop: its lean as the legs square up", 'mm', "the crawl's lean, up to 18 mm"),
     'servo.hold_over_s': ('past hold_kgcm a leg servo holds this long, then gives way', 's', 'fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)'),
     'tail.pivot_x_mm': ("the tail's pivot, forward of the shoulders' middle", 'mm', "the owner's ruler, 2026-11-16"),
     'tail.pivot_z_mm': ('...and above the shoulder axles', 'mm', "the owner's ruler, 2026-11-16"),

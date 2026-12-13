@@ -128,7 +128,7 @@ EYES_GOALS = frozenset({P.MsgId.SET_EYES})  # the WS2812 eyes (body/src/hal/eyes
 FAKE_ANGLES = {"REST": (0, 0, 0, -60, -60, 60, 60, 60, 60, -60, -60),
                "SIT": (0, 20, 0, 30, 30, 75, 75, -30, -30, 60, 60),
                "CALIB": (0,) * 11, "ZERO": (0,) * 11}
-FAKE_STAND = (0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30)
+FAKE_STAND = tuple(P.POSTURE_ANGLES["stand"])  # every other posture: the spec's STAND
 HEAD_HOLD_S = P.HEAD_HOLD_MS / 1000.0
 REST_MOVE_S = 1.0  # REST_MOVE_TICKS on the body: reflex moves to REST take 1 s
 POSE_PITCH = P.FIELD_RANGES[("POSE", "pitch")]  # POSE pitch range, 1/16 deg (+-90 deg; stream.cpp stream_check)
