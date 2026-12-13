@@ -541,17 +541,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: the study starts from the spec's STAND (its numbers pinned
       in `test_engine_rear.py` move with it).
 
-51. **Unused code and builds.**
-    - Gap: the netboot loader's sources (`kernel/netboot/`,
-      `kernel/tools/netboot.sh`, `tftp_put.py`), no longer built or named;
-      `KILO_REAR_UP=1`, accepted and ignored while the instructions pass
-      it; readers of old recording formats in every analysis; hand-made
-      fixtures for boots now in `data/`; the sound system with no speaker
-      (the owner's to decide).
-    - Why: build time, false help text, and code nobody runs.
-    - To close: delete the loader's files and the switch from the
-      instructions; old recordings converted once to the current form
-      beside the originals.
+51. **Unused code.**
+    - Gap: hand-made fixtures for boots now in `data/`; the sound system
+      with no speaker (the owner's to decide).
+    - Why: two sources for what happened, and code nobody runs.
+    - To close: the fixtures read from `data/`; the sound system deleted
+      or kept on his word.
 
 52. **The board has no room, and solves legs the mind also solves.**
     - Gap: 29,504 of 30,720 bytes. About 2 KB is its own leg geometry for

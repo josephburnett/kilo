@@ -57,7 +57,6 @@ OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/
 #                           the Pi's idle loop after 30 s more of nothing (default 1; 0: A7 is plain rest)
 #   KILO_SOUND=1|0          Kilo's sounds on the 3.5 mm jack: kernel/sounds/*.wav packed into the
 #                           image, Circle's PWM sound device (default 1; 0: no sound code, no sounds, no libsound)
-# KILO_REAR_UP=1 is accepted and ignored: the rear-up key is always built.
 KILO_BOOT_PROBE ?= 1
 KILO_PLANNER_BENCH ?= 0
 KILO_MDNS ?= 1
