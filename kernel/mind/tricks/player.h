@@ -80,6 +80,10 @@
 #include "tricks/model.h"
 
 namespace kilo {
+namespace request {
+class Requests;  // the one path that starts a move (request/request.h)
+}
+struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace tricks {
 
 constexpr uint64_t kDoneMarginUs = 1000000;  // the last key not reached this long after its tick: Failed
@@ -160,10 +164,6 @@ class TrickPlayer {
   void on_telemetry(const kilo_telemetry_t& t);
   void on_event(const kilo_event_t& e);
 
-  // Play trick. Returns the play's number (> 0), or 0 with *why set: an
-  // invalid trick or speed, or a play still running (stop or cancel it first).
-  uint32_t start(const Trick& trick, bool mirror = false, uint8_t speed_q6 = kSpeedUnity,
-                 const char** why = nullptr);
   // The end posture over transition_ticks (kTrickStopTicks: the trick's own
   // stop_ticks; 0: XFADE_TICKS). A play still starting is abandoned
   // (Failed "stopped").
@@ -223,6 +223,14 @@ class TrickPlayer {
   }
 
  private:
+  // Play trick. Returns the play's number (> 0), or 0 with *why set: an
+  // invalid trick or speed, or a play still running (stop or cancel it first). Only the request path
+  // starts a play (request/request.h); the host tests of the player itself through EngineTestAccess.
+  friend class request::Requests;
+  friend struct kilo::EngineTestAccess;
+  uint32_t start(const Trick& trick, bool mirror = false, uint8_t speed_q6 = kSpeedUnity,
+                 const char** why = nullptr);
+
   enum class Step : uint8_t { Idle, Starting, Playing, Ending };
 
   bool begin(uint64_t now);

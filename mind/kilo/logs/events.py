@@ -1,7 +1,8 @@
 """What the mind decided, as typed events, from any flight recording: the one place that reads it.
 
-A recording made by a mind with the typed records (host.walk_format 3: protocol/spec.toml "The typed
-records", kernel/mind/record/recorder.h) holds each decision as data: a play's begin, stop, verdict and
+A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request:
+protocol/spec.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
+request and its answer, a play's begin, stop, verdict and
 end, each remote key's arrival and outcome, the state estimate's changes, the behaviour's choices, the
 loop's second, the build, the Pi's supply, and what the watch compared on every reading. A recording made
 before them (boots 1 to 31 in data/) holds the same facts as log sentences and MARK lines. Every analysis
@@ -319,6 +320,11 @@ _KEY_MARK = re.compile(r"^(\S+) \((0x[0-9A-Fa-f]+)(?:, (.*?))?\)( repeat)?$")
 _KEY_LINE = re.compile(r"^remote (\S+) \((0x[0-9A-Fa-f]+)(?:, (.*?))?\)( repeat)?: (.*)$")
 
 
+# A key's move the model refused: "<trick> refused: <why>"; older minds' rear-up said "rear_up failed: <why>"
+# (their recordings only: a mind with the one request path words every trick key's refusal alike).
+_MODEL_REFUSED_OLD = ("rear_up failed",)
+
+
 def _key_outcome_text(did: str) -> tuple[str, str]:
     low = did.lower()
     if low.startswith("ignored"):
@@ -337,7 +343,7 @@ def _key_outcome_text(did: str) -> tuple[str, str]:
                       ("battery", "BATTERY"), ("walk failed", "WALK")):
         if word in low:
             return "REFUSED", why
-    return "REFUSED", "MODEL" if " refused: " in low or "rear_up failed" in low else "OTHER"
+    return "REFUSED", "MODEL" if " refused: " in low or any(w in low for w in _MODEL_REFUSED_OLD) else "OTHER"
 
 
 def keys(s: flight.Stream) -> list[KeyEvent]:
@@ -370,6 +376,37 @@ def keys_in_log(lines: list[tuple[int, str]]) -> list[KeyEvent]:
         grid, code, label, rep, did = m.groups()
         outcome, reason = _key_outcome_text(did)
         out.append(KeyEvent(g.t_us, grid, label or "", outcome, reason, did, int(code, 16), bool(rep), "text"))
+    return out
+
+
+# ---- the requests: every move asked of the one path ----------------------------------------------
+
+@dataclass
+class RequestEvent:
+    t_us: int
+    asker: str         # KEY LAPTOP BEHAVIOUR IDLE INTENT GUARD SLEEP MEASURE MIND
+    what: str          # PLAY WALK POSTURE MAKE
+    accepted: bool
+    reason: str        # NONE when accepted; else as a key's (enum key_reason)
+    check: str         # PLANNED HELD UNCHECKED LIMP: what judged the motion it makes
+    name: str          # the trick, the gait, the posture, the move made
+    detail: str = ""   # refused: why
+    posture: str | None = None  # POSTURE: which (enum posture)
+    id: int = 0        # PLAY: the player's play; MAKE: the maker's ticket
+
+
+def requests(s: flight.Stream) -> list[RequestEvent]:
+    """Every move asked of the request path (kernel/mind/request/request.h), in time order: who asked, what, the
+    answer, and what judged the motion (UNCHECKED: the board's own posture change, no prediction or watch). A
+    recording before host.walk_format 4 has none."""
+    out = []
+    for r in s.of(R.REQUEST):
+        q = r.rec
+        out.append(RequestEvent(r.t_us, P.RequestAsker(q.asker).name, P.RequestWhat(q.what).name, bool(q.accepted),
+                                P.KeyReason(q.reason).name, P.RequestCheck(q.check).name, r.texts.get("name", ""),
+                                r.texts.get("detail", ""),
+                                P.Posture(q.posture).name if q.what == P.RequestWhat.POSTURE and q.posture != 255 else None,
+                                q.id))
     return out
 
 

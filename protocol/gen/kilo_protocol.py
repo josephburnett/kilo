@@ -321,6 +321,7 @@ class WalkRecord(enum.IntEnum):
     LOOP = 16
     BOOT = 17
     PI_POWER = 18
+    REQUEST = 19
 
 
 class RunKind(enum.IntEnum):
@@ -375,6 +376,32 @@ class KeyReason(enum.IntEnum):
     MODEL = 8
     NO_BODY = 9
     WALK = 10
+
+
+class RequestAsker(enum.IntEnum):
+    KEY = 0
+    LAPTOP = 1
+    BEHAVIOUR = 2
+    IDLE = 3
+    INTENT = 4
+    GUARD = 5
+    SLEEP = 6
+    MEASURE = 7
+    MIND = 8
+
+
+class RequestWhat(enum.IntEnum):
+    PLAY = 0
+    WALK = 1
+    POSTURE = 2
+    MAKE = 3
+
+
+class RequestCheck(enum.IntEnum):
+    PLANNED = 0
+    HELD = 1
+    UNCHECKED = 2
+    LIMP = 3
 
 
 class EstimateState(enum.IntEnum):
@@ -1472,6 +1499,55 @@ class RecPiPower:
 
 
 @dataclass
+class RecRequest:
+    SIZE: ClassVar[int] = 10
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBBBI')
+    asker: int = 0  # enum request_asker
+    what: int = 0  # enum request_what
+    accepted: int = 0  # 1: accepted; 0: refused (reason, detail)
+    reason: int = 0  # enum key_reason; refused: why
+    check: int = 0  # enum request_check
+    posture: int = 0  # POSTURE: enum posture; else 255
+    id: int = 0  # PLAY: the player's play; MAKE: the maker's ticket; else 0
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.asker)
+        v.append(self.what)
+        v.append(self.accepted)
+        v.append(self.reason)
+        v.append(self.check)
+        v.append(self.posture)
+        v.append(self.id)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['asker'] = v[0]
+        kw['what'] = v[1]
+        kw['accepted'] = v[2]
+        kw['reason'] = v[3]
+        kw['check'] = v[4]
+        kw['posture'] = v[5]
+        kw['id'] = v[6]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class HostLinkStats:
     SIZE: ClassVar[int] = 80
     _FMT: ClassVar[struct.Struct] = struct.Struct('<IIIIIIIIIIIIIIIIIIII')
@@ -1571,6 +1647,7 @@ RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
     WalkRecord.LOOP: (RecLoop, ()),
     WalkRecord.BOOT: (RecBoot, ('marker',)),
     WalkRecord.PI_POWER: (RecPiPower, ()),
+    WalkRecord.REQUEST: (RecRequest, ('name', 'detail',)),
 }
 
 
@@ -3836,7 +3913,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 3
+HOST_WALK_FORMAT = 4
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200

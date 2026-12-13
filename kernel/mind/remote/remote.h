@@ -99,9 +99,8 @@
 //   layer hold off while it is under way: trick_under_way()); every other key
 //   stops the runner first and then does its own action (B6 stands, a walk
 //   key walks, C5 the calibration posture, B1 the get-up).
-// - A1 rear up (Kind::Trick): not playing a trick, stop a walk, then make the
-//   rear-up from the model (engine/rear.h, by the Mind's maker, engine/maker.h, a slice a loop pass:
-//   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
+// - A1 rear up (Kind::Trick): a trick key as rows 2 and 3 (below), its move the rear-up made from the
+//   model (engine/rear.h): one continuous move
 //   up onto the hind feet and the tail, a hold at the top, and down to SIT.
 //   The key is done once its play starts. Any key that moves him (B6, A7,
 //   a walk, another trick key) and C7 stop it: on the tripod he comes down
@@ -121,11 +120,11 @@
 //   rear-up's way down), not the body's 0.2 s; a key that then takes a
 //   posture or walks waits for that first (Phase::StopTrick, Settle).
 // - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
-//   firmware's tricks (engine/skill.h). As A1: not playing a
-//   trick, stop a walk, then make the trick from the model (Phase::PlanSkill,
-//   a slice a pass by the maker, at most kSkillPlanUs) and play it: from its posture (STAND
+//   firmware's tricks (engine/skill.h). Every trick key (A1 too): not playing a
+//   trick, stop a walk, then ask the request path (request/request.h) for the move made from the model
+//   (Phase::Plan, a slice a pass by the maker, at most kPlanUs) and for its play: a skill from its posture (STAND
 //   or SIT, taken by the engine's posture move) through the original's poses
-//   and back. Refused (a log line, a REFUSED run) when the model predicts it
+//   and back. Refused ("<trick> refused: <why>", a log line, a REFUSED run) when the model predicts it
 //   puts him on his side or back, his nose, or over (only the laptop plays
 //   those: laptop_trick()), and as A1 on the battery; refused too while he
 //   lies on a side or his back (PostureHook::down()).
@@ -152,11 +151,9 @@
 #define KILO_MIND_REMOTE_REMOTE_H
 #include <stdint.h>
 #include "link/serial_link.h"
-#include "engine/maker.h"
-#include "engine/walker.h"
 #include "record/events.h"
 #include "remote/keys.h"
-#include "tricks/player.h"
+#include "request/request.h"
 
 namespace kilo {
 namespace remote {
@@ -269,15 +266,15 @@ class RemoteControl {
  public:
   static constexpr int kQueue = 4;
 
-  RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, engine::Maker& maker,
-                Clock& clock, Log& log);
+  RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log);
   void set_behaviour(BehaviourHook* hook) { behaviour_ = hook; }
   void set_trick_notes(TrickNotes* notes) { notes_ = notes; }
   // Each key's outcome as a typed record (record/events.h; null: none).
   void set_events(record::EventLog* events) { events_ = events; }
   void set_measure(MeasureHook* hook) { measure_ = hook; }
   void set_righting(RightingHook* hook) { righting_ = hook; }
-  // The posture keys' action goes to hook (null, the default: the remote's own SET_POSTURE).
+  // The posture keys' action goes to hook (null, the default: the board's own posture change, unchecked,
+  // through the request path).
   void set_posture_hook(PostureHook* hook) { posture_hook_ = hook; }
 
   // Carry out a key's action (now, or after the ones queued; C7 at once).
@@ -320,7 +317,7 @@ class RemoteControl {
   double speed_mm_s() const;
 
  private:
-  enum class Phase : uint8_t { Idle, StopMeasure, StopWalk, StopTrick, Settle, MeasureStand, PlanRear, PlanSkill };
+  enum class Phase : uint8_t { Idle, StopMeasure, StopWalk, StopTrick, Settle, MeasureStand, Plan };
   void stop_trick();  // the end posture over the trick's stop_ticks; settle_us_ for Phase::Settle
   void start_trick();
   int mode() const;
@@ -346,15 +343,17 @@ class RemoteControl {
   void steer_text(char* buf, uint32_t cap) const;
   engine::WalkGoal walk_goal() const;
   void stop_then_act(uint64_t now);
-  void play_rear();
-  void play_skill();
-  // The maker refused the key's ask: the key refused (done), a battery refusal counted.
-  void refused_ask();
+  void play_made();
+  // The key's move refused (why, reason enum key_reason): "<trick> refused: <why>", the key refused (done);
+  // a battery refusal counted (the maker's judge recorded it), any other why recorded here.
+  void refused_trick(const char* why, uint8_t reason);
+  request::Asker asker() const;  // the key's, or the laptop's TRICK
 
   SerialLink& link_;
-  engine::Walker& walker_;
-  tricks::TrickPlayer& player_;
-  engine::Maker& maker_;  // makes the tricks (engine/maker.h): the rear-up and the original's, for the keys and the laptop
+  request::Requests& req_;  // every move the keys ask for (request/request.h)
+  const engine::Walker& walker_;
+  const tricks::TrickPlayer& player_;
+  const engine::Maker& maker_;
   Clock& clock_;
   Log& log_;
   BehaviourHook* behaviour_ = nullptr;

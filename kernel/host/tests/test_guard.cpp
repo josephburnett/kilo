@@ -28,6 +28,7 @@
 #include <map>
 #include <string>
 #include "behaviour/alive.h"
+#include "engine_access.h"
 #include "guard/guard.h"
 #include "mind.h"
 #include "engine/paw.h"
@@ -343,6 +344,8 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   CHECK((r.posture_goal() == KILO_POSTURE_SIT || r.mind.alive().sitting()) && r.mind.sitting_variant());
   CHECKF(r.back_travel > 5 && r.back_travel < 120, "backed %.0f mm", r.back_travel);
   CHECK(r.log.has("guard action=backing") && r.log.has("guard zone=red"));
+  // its walk back asked of the one request path as the guard's, and its sit as the guard's (request/request.h)
+  CHECK(r.mind.requests().asked(request::Asker::Guard) >= 2 && r.mind.requests().refused(request::Asker::Guard) == 0);
   std::printf("guard: RED at walk: backed off %.0f mm, then sat (final gap %.0f mm)\n", r.back_travel,
               r.wall_mm - r.travel);
   // the runner the guard started is the random mode too: A5 plays one of its tricks
@@ -708,7 +711,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
   {  // the release rule: a hand that comes and goes while he sits backs him off at most kMaxBacks times
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
-    CHECK(client_posture(r.mind.link(), nullptr, "sit"));
+    CHECK(test::latch_posture(r.mind.link(), "sit"));
     r.run_ms(1500);
     for (int i = 0; i < 5; i++) {
       r.fixed_mm = 60;
@@ -753,7 +756,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
   {  // no echo right after very close (a hand closer than the sensor measures): still red for a second
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
-    CHECK(client_posture(r.mind.link(), nullptr, "sit"));
+    CHECK(test::latch_posture(r.mind.link(), "sit"));
     r.run_ms(1500);
     r.fixed_mm = 70;
     r.run_ms(500);
@@ -793,7 +796,7 @@ void test_still_thresholds() {
   {  // sitting with something at 150 mm: B6 stands him up, and he stays standing; a forward key is refused
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
-    CHECK(client_posture(r.mind.link(), nullptr, "sit"));
+    CHECK(test::latch_posture(r.mind.link(), "sit"));
     r.run_ms(1500);
     r.fixed_mm = 150;
     r.run_ms(1000);
@@ -858,7 +861,7 @@ void test_still_thresholds() {
      // after the first look and lean)
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
-    CHECK(client_posture(r.mind.link(), nullptr, "sit"));
+    CHECK(test::latch_posture(r.mind.link(), "sit"));
     r.run_ms(1500);
     struct S {
       double mm;
@@ -1046,8 +1049,9 @@ void test_alive_moves() {
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
   tricks::TrickPlayer player(link, body.clock, ring);
-  engine::Maker maker(player, &ring);
-  behaviour::Alive a(link, player, maker, ring, 3);
+  engine::Walker walker(link, body.clock, ring);
+  request::Requests req(link, walker, player, ring);
+  behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
   engine::Joints stand;
   engine::posture_joints(KILO_POSTURE_STAND, &stand);
@@ -1141,8 +1145,9 @@ struct AliveRig : LinkListener {
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
   tricks::TrickPlayer player{link, body.clock, ring};
-  engine::Maker maker{player, &ring};
-  behaviour::Alive a{link, player, maker, ring, 5};
+  engine::Walker walker{link, body.clock, ring};
+  request::Requests req{link, walker, player, ring};
+  behaviour::Alive a{link, req, ring, 5};
   AliveRig() {
     link.set_listener(this);
     link.connect();
@@ -1156,7 +1161,7 @@ struct AliveRig : LinkListener {
     link.mark_alive();
     link.poll();
     player.poll();
-    maker.poll();
+    req.maker().poll();
     a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, where);
     body.react();
   }
@@ -1164,7 +1169,7 @@ struct AliveRig : LinkListener {
 
 void test_alive_waits_for_the_posture() {
   AliveRig r;
-  CHECK(client_posture(r.link, nullptr, "sit"));
+  CHECK(test::latch_posture(r.link, "sit"));
   for (int i = 0; i < 6000 / 4; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);  // still standing
   CHECKF(r.a.moves() == 0 && !r.player.busy(), "%u moves while standing", r.a.moves());
   for (int i = 0; i < 6000 / 4 && r.a.moves() == 0; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_SIT);
@@ -1177,14 +1182,14 @@ void test_alive_waits_for_the_posture() {
 // sitting, its sitting moves from a sitting it has entered; neither, nothing.
 void test_alive_after_a_refusal() {
   AliveRig r;
-  CHECK(client_posture(r.link, nullptr, "sit"));
+  CHECK(test::latch_posture(r.link, "sit"));
   for (int i = 0; i < 8000 / 4 && !(r.a.moves() == 1 && !r.player.busy()); i++)
     r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_SIT);
   CHECKF(r.a.moves() == 1 && !r.player.busy() && r.player.result().state == tricks::PlayState::Done &&
              r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
          "moves %u busy %d state %d", r.a.moves(), (int)r.player.busy(), (int)r.player.result().state);
   static const tricks::Trick pee = test::old_pee();
-  CHECK(r.player.start(pee) != 0);
+  CHECK(test::play(r.player, pee) != 0);
   for (int i = 0; i < 2000 / 4 && r.player.busy(); i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
   CHECKF(r.player.result().state == tricks::PlayState::Failed && r.player.result().refused &&
              r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
@@ -1354,13 +1359,13 @@ void test_alive_through_the_mind() {
   // standing: put the tree's posture to STAND (as explore does) and let the layer take it: its standing moves
   // (alive_stand, the player's), the head and the tail in every one (the tree's hold between them), no
   // SET_BODY_POSE
-  CHECK(r.mind.posture("stand", -1, "test"));  // (the engine's move up; a direct latch would race an intent under way)
+  CHECK(r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted);  // (the engine's move up; a direct latch would race an intent under way)
   uint32_t before = r.mind.alive().moves();
   bool stood = false;
   for (int i = 0; i < 30000 / 4; i++) {
     if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy() &&
         r.posture_goal() != KILO_POSTURE_STAND)
-      r.mind.posture("stand", -1, "test");
+      r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
     r.pass();
     if (r.mind.alive().move_playing() && r.mind.player().trick() == &r.mind.alive().stand_trick()) {
       stood = true;
@@ -1516,11 +1521,11 @@ void test_alive_tricks_through_the_mind() {
   // standing (the tree's explore): A5 plays the standing variant, then STANCE again
   r.key(A5, 2000);
   CHECK(r.mind.behaviour_active());
-  if (!r.mind.alive().standing()) CHECK(r.mind.posture("stand", -1, "test"));
+  if (!r.mind.alive().standing()) CHECK(r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted);
   r.run_ms(4000);
   for (int i = 0; i < 15000 && (r.mind.player().busy() || !r.mind.alive().standing()); i++) {
     if (i % 1000 == 999 && !r.mind.intent().active() && !r.mind.player().busy() && !r.mind.alive().standing())
-      r.mind.posture("stand", -1, "test");
+      r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
     r.pass();
   }
   // (STAND latched, or cleared by the trick that ended in it)

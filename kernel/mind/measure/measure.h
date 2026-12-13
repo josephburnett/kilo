@@ -47,6 +47,7 @@
 #include "measure/script.h"
 #include "engine/walker.h"
 #include "platform.h"
+#include "request/request.h"
 
 namespace kilo {
 namespace measure {
@@ -81,7 +82,10 @@ class Measure {
   static constexpr real kAbortTiltDeg = 25;   // stop: a tilt past this (the body's fall reflex: 75)
   static constexpr real kAbortOffDeg = 10;    // stop: this far from the model's prediction (less the start's offset)
 
-  Measure(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model = planner::BodyModel());
+  // Its STANCE before the stream and its STAND at the end are asked of the request path (request/request.h)
+  // as the Measure's: the board's own changes, unchecked.
+  Measure(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
+          const planner::BodyModel& model = planner::BodyModel());
   void set_observer(MeasureObserver* o) { obs_ = o; }
 
   // From the owner's LinkListener.
@@ -126,6 +130,7 @@ class Measure {
   void watch(const kilo_telemetry_t& t, int64_t tick);
 
   SerialLink& link_;
+  request::Requests& req_;
   Clock& clock_;
   Log& log_;
   planner::BodyModel model_;

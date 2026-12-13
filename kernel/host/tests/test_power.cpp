@@ -232,6 +232,8 @@ void test_wake_by_key() {
       if (feet_at == 0 && s.type == KILO_MSG_POSE) feet_at = i;
     }
     CHECKF(rest_at != 0 && feet_at != 0 && rest_at < feet_at, "rest at %zu feet at %zu", rest_at, feet_at);
+    // the REST out of LIMP (light sleep's, the board's own change: unchecked) and the LIMP before it
+    CHECK(r.mind.requests().asked(request::Asker::Sleep) >= 2 && r.mind.requests().unchecked() >= 1);
   }
   {  // A7 asleep: wakes, rests (the remote's own posture), asleep again after 30 s
     Rig r(sleep_cfg());
@@ -331,6 +333,8 @@ void test_keys_from_limp() {
     CHECK(r.posture_goal() == KILO_POSTURE_REST);
     r.run_ms(1500);
     CHECK(r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().limps() == 2);
+    // each LIMP asked of the one request path as light sleep's (request/request.h)
+    CHECK(r.mind.requests().asked(request::Asker::Sleep) >= 2);
   }
   {  // B6 from limp: the engine's move up to STAND (on Kilo the servos wake into REST first: the board's own,
      // from limp there is no pose to plan from)

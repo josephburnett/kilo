@@ -105,12 +105,11 @@
 #include <stdint.h>
 #include "behaviour/personality.h"
 #include "behaviour/random.h"
-#include "engine/maker.h"
 #include "engine/predict.h"
 #include "link/serial_link.h"
 #include "planner/model.h"
 #include "platform.h"
-#include "tricks/player.h"
+#include "request/request.h"
 #include "util/logring.h"
 
 namespace kilo {
@@ -162,7 +161,8 @@ class Alive {
   static constexpr int kMaxSteps = 6;  // keyframes in one move, the one back included
   enum class Mode : uint8_t { Off, Random, Standing };
 
-  Alive(SerialLink& link, tricks::TrickPlayer& player, engine::Maker& maker, LogRing& log, uint64_t seed,
+  // Its moves and tricks are asked of the request path (request/request.h) as the Idle layer's.
+  Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
 
   // Every pass. mode: Random (the runner on, no laptop client holding the body), Standing (the Mind's idle
@@ -249,8 +249,9 @@ class Alive {
   bool trick_due(double now) const;
 
   SerialLink& link_;
-  tricks::TrickPlayer& player_;
-  engine::Maker& maker_;  // makes the tricks (engine/maker.h), as for every other asker
+  request::Requests& req_;
+  const tricks::TrickPlayer& player_;
+  engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;
   PyRandom rng_;
   planner::BodyModel model_;

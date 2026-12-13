@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include "mind.h"
+#include "engine_access.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "util/pass_watch.h"
@@ -76,8 +77,8 @@ void test_behaviour_through_the_mind() {
   CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) && r.log.has("behaviour: idle (free)"));  // (once the estimate settles)
   CHECK(r.log.has("behaviour: posture sit"));
   r.body.event(KILO_EVENT_IR_KEY, 0x18);  // B3: table, played; the random mode goes on after it
-  for (int i = 0; i < 1500 && !r.log.has("remote B3 (0x18, table): trick table started"); i++) r.pass();
-  CHECK(r.log.has("remote B3 (0x18, table): trick table started") && r.mind.behaviour_active());
+  for (int i = 0; i < 1500 && !r.log.has("remote B3 (0x18, table): table started"); i++) r.pass();
+  CHECK(r.log.has("remote B3 (0x18, table): table started") && r.mind.behaviour_active());
   CHECK(r.log.has("behaviour: paused"));  // the tree holds off while the key's trick is under way
   for (int i = 0; i < 4000 && r.mind.remote().trick_under_way(); i++) r.pass();
   r.run_ms(300);
@@ -131,7 +132,7 @@ void test_behaviour_from_the_remote() {
   r.mind.runner().restart();
   r.run_ms(100);
   CHECK(r.until_player_free());
-  uint32_t play = r.mind.player().start(test::skill("sniff"));
+  uint32_t play = test::play(r.mind.player(), test::skill("sniff"));
   CHECK(play != 0);
   r.run_ms(200);
   r.body.event(KILO_EVENT_IR_KEY, 0xE2);  // C7
@@ -243,7 +244,7 @@ const Mode kModes[] = {
      [](KeyRig& r) { return stand_up(r) && r.until([](KeyRig& k) { return k.mind.alive().move_playing(); }, 30000); }},
     {"sitting",
      [](KeyRig& r) {
-       r.mind.posture("sit", -1, "test");
+       r.mind.requests().posture(request::Asker::Key, "sit", -1, "test");
        return r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_SIT && !k.mind.intent().active(); }, 8000);
      }},
     {"lying",
@@ -317,6 +318,12 @@ void test_every_key_in_every_mode() {
       size_t from = r.log.lines.size();
       char head[24];
       std::snprintf(head, sizeof head, "remote %s (", key.grid);
+      auto asked_all = [&r]() {
+        uint32_t n = 0;
+        for (int w = 0; w < request::kAskers; w++) n += r.mind.requests().asked((request::Asker)w);
+        return n;
+      };
+      const uint32_t asked = asked_all();
       r.press(key.command);
       // its outcome: the remote's line (a trick is made a slice a pass, a walk's stop waited for ...)
       long at = -1;
@@ -352,6 +359,16 @@ void test_every_key_in_every_mode() {
         if (key.kind == remote::Kind::Trick)
           CHECKF(line->find("started") != std::string::npos || line->find("playing already") != std::string::npos,
                  "%s, %s: a trick key that neither played nor was refused: %s", m.name, key.grid, line->c_str());
+        // a key that moved him asked the one request path for it (request/request.h), itself or through
+        // what it stopped (C5 in the self-measurement: the measurement's own end STAND): a trick, a walk, a
+        // posture, the get-up (not one that left a move going on: "playing already", "unchanged", "already")
+        const bool kept = line->find("already") != std::string::npos || line->find("unchanged") != std::string::npos;
+        const bool moved = !kept && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
+                                     key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed ||
+                                     key.kind == remote::Kind::Posture || key.kind == remote::Kind::Righting);
+        if (moved)
+          CHECKF(asked_all() > asked, "%s, %s: moved him without a request: %s",
+                 m.name, key.grid, line->c_str());
       }
     }
   }
@@ -449,7 +466,7 @@ void test_battery_judges_every_asker() {
   a.who = engine::Asker::Idle;
   a.at = KILO_POSTURE_STAND;
   a.count = 2;
-  uint32_t t = r.mind.maker().ask(a);
+  uint32_t t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
   CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().battery_refused(t));
   CHECKF(std::string(r.mind.maker().why(t)) == battery_why(r.mind, "wash_face", low), "%s", r.mind.maker().why(t));
   r.mind.maker().release(t);
@@ -461,7 +478,7 @@ void test_battery_judges_every_asker() {
   uint16_t at = hi_need > rear_need ? hi_need : rear_need;
   r.body.batt_mv = wash_need > at ? wash_need : at;
   r.run_ms(200);
-  t = r.mind.maker().ask(a);
+  t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
   CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
   r.mind.maker().release(t);
   uint32_t h = b.play("hi");
@@ -474,12 +491,12 @@ void test_battery_judges_every_asker() {
   r.run_ms(1000);
   r.key(key_code("A3"), 40);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(std::strncmp(r.mind.remote().last(), "trick hi started", 16) == 0, "%s", r.mind.remote().last());
+  CHECKF(std::strncmp(r.mind.remote().last(), "hi started", 10) == 0, "%s", r.mind.remote().last());
   r.key(0x02, 3000);  // B6 stops it
   while (r.mind.player().busy()) r.pass();
   CHECK(r.mind.laptop_trick("hi") == nullptr);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(std::strncmp(r.mind.remote().last(), "trick hi started", 16) == 0, "%s", r.mind.remote().last());
+  CHECKF(std::strncmp(r.mind.remote().last(), "hi started", 10) == 0, "%s", r.mind.remote().last());
   r.key(0x02, 3000);
   while (r.mind.player().busy()) r.pass();
   r.key(key_code("A1"), 40);
@@ -494,13 +511,13 @@ void test_battery_judges_every_asker() {
   r.body.batt_mv = 0;
   r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
   r.run_ms(200);
-  t = r.mind.maker().ask(a);
+  t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
   CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
   r.mind.maker().release(t);
   a.name = "hi";
   a.who = engine::Asker::Key;
   a.count = 0;
-  t = r.mind.maker().ask(a);
+  t = r.mind.requests().ask(request::Request::making(request::Asker::Key, a)).id;
   CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
   r.mind.maker().release(t);
   h = b.play("hi");
@@ -511,6 +528,14 @@ void test_battery_judges_every_asker() {
   r.key(key_code("A3"), 200);
   CHECKF(std::string(r.mind.remote().last()) == "hi refused: on USB power (no battery)", "%s", r.mind.remote().last());
   CHECK(signals() == sig0 + 3);
+  // each of them asked the one request path (request/request.h), the refusals answered there with the battery's
+  // reason: the keys, the laptop, the behaviour, the idle layer, and the intents B6 asked for
+  const request::Requests& q = r.mind.requests();
+  for (request::Asker who : {request::Asker::Key, request::Asker::Laptop, request::Asker::Behaviour,
+                             request::Asker::Idle, request::Asker::Intent})
+    CHECKF(q.asked(who) > 0, "%s asked nothing", request::asker_name(who));
+  for (request::Asker who : {request::Asker::Key, request::Asker::Laptop, request::Asker::Behaviour, request::Asker::Idle})
+    CHECKF(q.refused(who) > 0, "%s: no refusal answered", request::asker_name(who));
 }
 
 // After each body boot the mind reads the body (link/body_reading.h): JOINTS and IMU_RAW once a second, the

@@ -33,7 +33,8 @@
 //   PLAY_VERDICT            what the watch saw at worst, the servo load, how far it got
 //   PLAY_END (DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED, elapsed, expected ticks, battery, mode, why), RUN END
 // The alive layer's small moves (alive_sit, alive_stand) are plays without a run: the same records, run 0.
-// Anywhere in the stream: KEY (a remote key: ACCEPTED when it goes to its action, then its outcome), STATE
+// Anywhere in the stream: REQUEST (every move asked of the request path, its asker and its answer: request/
+// request.h), KEY (a remote key: ACCEPTED when it goes to its action, then its outcome), STATE
 // (the state estimate changed), CHOICE (the behaviour's), LOOP (the loop and link once a second), BOOT,
 // PI_POWER. The log lines say the same for a person; the tools read these.
 // The self-measurement (C5 twice, measure/measure.h): a run of kind TRICK (the
@@ -108,6 +109,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   // EventLog: a key's outcome, the behaviour's choice.
   void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
                    const char* detail) override;
+  void request(uint8_t asker, uint8_t what, bool accepted, uint8_t reason, uint8_t check, uint8_t posture, uint32_t id,
+               const char* name, const char* detail) override;
   void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
               uint8_t arousal) override;
   // The state estimate changed (enum estimate_state, estimate_cmd; the TELEMETRY's pitch and roll).

@@ -125,12 +125,15 @@ class TrickHook {
   ~TrickHook() = default;
 };
 
-// Who moves him to a posture the laptop asks for (POSTURE; the end of a client's hold): the Mind's posture(),
-// stand, sit and rest the engine's moves (intent/intent.h), the board's own states (calib, limp, stance,
-// zero) its posture change. False: refused. Without one (the unit tests' bare server) the body's own change.
+// Who moves him to a posture the laptop asks for (POSTURE; the end of a client's hold; REST before a restart):
+// the Mind's, through the request path (request/request.h) as the Laptop's: stand, sit and rest the engine's
+// moves (intent/intent.h), the board's own states (calib, limp, stance, zero) its posture change. False:
+// refused. Without one nothing moves (the unit tests' bare server gives its own).
 class HostPostureHook {
  public:
   virtual bool posture(const char* name, int8_t balance) = 0;
+  // REST at once, before a restart (REBOOT, an update's reboot): the board's own change.
+  virtual bool rest_before_restart() = 0;
 
  protected:
   ~HostPostureHook() = default;
@@ -443,7 +446,8 @@ class HostServer final : public record::BenchSink {
   RelayJob relay_ = {-1, 0, 0, 0, 0, 0, 0, 0, false, {}, RelayStep::None, 0, 0, 0, false};
   ChangeGate* change_gate_ = nullptr;
   HostPostureHook* posture_hook_ = nullptr;
-  bool posture(uint8_t code, uint8_t ticks, uint8_t flags);  // through the hook, else SET_POSTURE
+  bool posture(uint8_t code, uint8_t flags);  // through the hook (false without one)
+  bool rest_before_restart();                // through the hook (false without one or a link)
 };
 
 }  // namespace kilo

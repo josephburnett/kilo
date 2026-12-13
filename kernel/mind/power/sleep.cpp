@@ -1,5 +1,4 @@
 #include "power/sleep.h"
-#include "remote/client.h"
 #include "remote/keys.h"
 #include "util/fmt.h"
 #include "util/log.h"
@@ -50,8 +49,8 @@ const char* net_name(Net n) {
   return "?";
 }
 
-Sleep::Sleep(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log)
-    : link_(link), walker_(walker), clock_(clock), log_(log) {}
+Sleep::Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log)
+    : link_(link), req_(requests), clock_(clock), log_(log) {}
 
 uint64_t Sleep::time_in_us(State s) const {
   uint64_t t = time_us_[(int)s];
@@ -123,7 +122,8 @@ void Sleep::key(uint16_t arg, bool acts) {
     if (state_ == State::Awake) return;
     if (limp_ && k->kind != remote::Kind::Posture) {
       // a walk, a trick or the runner from LIMP: the servos take REST first (POSE is refused BUSY in LIMP)
-      client_posture(link_, &walker_, "rest");
+      // (the board's own change out of LIMP: no prediction, no watch)
+      req_.ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_REST, request::Check::Unchecked, 0, 0, true));
     }
     limp_ = false;
     limp_pending_ = false;
@@ -142,7 +142,8 @@ void Sleep::key(uint16_t arg, bool acts) {
 }
 
 bool Sleep::send_limp(const char* why) {
-  bool ok = client_posture(link_, &walker_, "limp");
+  bool ok = req_.ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_LIMP, request::Check::Limp, 0, 0, true))
+                .accepted;
   limp_pending_ = false;
   limp_ = ok;  // refused: enter() tries again
   limps_++;

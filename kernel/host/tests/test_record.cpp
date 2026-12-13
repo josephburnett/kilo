@@ -302,7 +302,7 @@ void test_walk_run() {
   CHECK(rec.span(*run, &a, &b) && a <= b);
   std::vector<Rec> rs = r.records();
   const Rec* w = mark(rs, "walk");
-  CHECK(w != nullptr && w->payload.find("walk id=1 format=3 t0_us_hi=") == 0 &&
+  CHECK(w != nullptr && w->payload.find("walk id=1 format=" + std::to_string(KILO_HOST_WALK_FORMAT) + " t0_us_hi=") == 0 &&
         w->payload.find("mind_build=12345678") != std::string::npos);
   const char* words[] = {"setup", "stream", "config", "model", "masses", "change", "timing", "stop", "result", "error", "end"};
   for (const char* x : words) CHECKF(mark(rs, x) != nullptr, "no MARK %s", x);

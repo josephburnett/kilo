@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include "link/serial_link.h"
+#include "engine_access.h"
 #include "engine/walker.h"
 #include "remote/client.h"
 #include "remote/remote.h"
@@ -155,8 +156,8 @@ struct Rig : LinkListener {
   SerialLink link{body.serial, body.clock, log};
   engine::Walker walker{link, body.clock, log};
   tricks::TrickPlayer player{link, body.clock, log};
-  engine::Maker maker{player, &log};
-  RemoteControl remote{link, walker, player, maker, body.clock, log};
+  request::Requests req{link, walker, player, log};
+  RemoteControl remote{link, req, body.clock, log};
   FakeRunner runner;
   FakeMeasure measure;
 
@@ -180,7 +181,7 @@ struct Rig : LinkListener {
   }
   // A trick playing (the behaviour runner's, say): its keys going out.
   void playing(const char* name = "sniff") {
-    player.start(test::skill(name));
+    test::play(player, test::skill(name));
     for (int i = 0; i < 500 && !player.playing(); i++) run_ms(4);  // (the model's prediction first)
     run_ms(100);
     body.sent.clear();
@@ -202,7 +203,7 @@ struct Rig : LinkListener {
     link.poll();
     walker.poll();
     player.poll();
-    maker.poll();
+    req.maker().poll();
     remote.poll();
     body.react();
   }
@@ -678,7 +679,7 @@ void test_behaviour_key() {
   // a trick key: its trick, and the random mode goes on (the runner is not stopped; the Mind pauses its tree
   // while the trick is under way: trick_under_way())
   const char* got = r.key_done("B3");
-  CHECKF(std::strncmp(got, "trick table started", 19) == 0 && r.runner.on && r.runner.stops == 0, "%s", got);
+  CHECKF(std::strncmp(got, "table started", 13) == 0 && r.runner.on && r.runner.stops == 0, "%s", got);
   CHECK(r.remote.trick_under_way());
   until_free(r, 12000);
   CHECK(!r.remote.trick_under_way() && r.runner.on);
