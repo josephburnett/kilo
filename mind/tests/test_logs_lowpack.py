@@ -8,7 +8,7 @@ from pathlib import Path
 from kilo.logs import battery as B
 from kilo.logs import flight, lowpack
 from kilo.protocol import kilo_protocol as P
-from test_flight import T0, blocks, event, log, tel
+from test_flight import T0, blocks, event, frame, log, tel
 
 SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
 TEL_US = 40000  # TELEMETRY 25 times a second
@@ -45,14 +45,21 @@ def test_the_true_voltage_undoes_the_filter():
     assert b.ending is not None and not b.ending.mid_move and b.ending.last_move == "none"
 
 
+def _hello(t_us: int, cause: int) -> tuple[int, int, bytes]:
+    """The body's HELLO as the mind records it, after a restart."""
+    return frame(P.WalkRecord.RX, t_us, P.Hello(proto_major=3, proto_minor=0, fw_build=0x45524F43, reset_cause=int(cause),
+                                                last_alive_tick=0, caps=0, max_payload=64, pose_depth=4,
+                                                joint_count=16, config_state=0, epoch=4))
+
+
 def test_signs_with_their_voltage():
     pack = [7000] * 20 + [5600] * 30 + [6800] * 20
     t = T0 + 3_000_000
     extra = [event(t, P.EventCode.LOW_BATTERY, 3),
-             log(t + 100, "body rebooted: new HELLO (reset cause WARM_UNEXPECTED)", 2),
+             _hello(t + 100, P.ResetCause.WARM_UNEXPECTED),
              log(t + 200, "power: the Pi's supply: under-voltage now (get_throttled 0x50005); pack 5700 mV", 2),
              log(T0 + 100, "power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second"),
-             log(t + 300, "body rebooted: new HELLO (reset cause FLASHED)", 2),
+             _hello(t + 300, P.ResetCause.FLASHED),
              log(t + 400, "body STATS: uptime 9 s overruns 0 max tick 9000 us rx_crc_err 0 rx_overflow 0 "
                           "pose_dropped 0 pose_underruns 0 batt_scale 912 pm")]
     b = lowpack.of_stream(_boot(pack, extra))

@@ -205,6 +205,8 @@ class TrickPlayer {
   // The local time of the trick's start tick on the body (0 before it).
   uint64_t played_at_us() const { return played_at_; }
   uint8_t speed() const { return speed_; }
+  // The body tick the play's keys count from (its low 16 bits, TELEMETRY.tick's clock).
+  uint16_t base_tick() const { return (uint16_t)(base_ & 0xFFFF); }
   bool mirrored() const { return mirror_; }
   // POSE keys sent in this play.
   uint32_t keys_sent() const { return sent_; }

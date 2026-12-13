@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Every check of the mind core on the Linux host:
 #   1. the C++ unit tests (sanitizers): formatter, framing vectors, names, link state machine,
-#      the engine (step clock and solver), the walker;
+#      the engine (step clock and solver), the walker; and the laptop's reader on the recordings
+#      test_record makes (mind/tests/test_logs_events.py);
 #   2. the engine's cost per tick on this machine;
 #   3. the freestanding build (no libc or libstdc++ beyond memcpy/memset/memcmp, libm's
 #      float sinf cosf sincosf tanf atanf atan2f);
@@ -59,7 +60,12 @@ echo "== build"
 make -s -C "$HERE" -j"$JOBS" all
 
 echo "== unit tests"
-make -s -C "$HERE" -j"$JOBS" check
+# test_record writes the recordings it makes to $KILO_RECORD_OUT: the laptop's reader is checked on them next
+rm -rf "$OUT/records" && mkdir -p "$OUT/records"
+KILO_RECORD_OUT="$OUT/records" make -s -C "$HERE" -j"$JOBS" check
+
+echo "== the laptop reads the mind's typed records (kilo.logs.events, the watch against its samples)"
+KILO_RECORD_OUT="$OUT/records" "$PYTHON" -m pytest -q -p no:cacheprovider "$REPO/mind/tests/test_logs_events.py"
 
 echo "== engine cost per tick"
 make -s -C "$HERE" -j"$JOBS" bench

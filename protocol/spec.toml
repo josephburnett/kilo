@@ -2095,16 +2095,16 @@ RX = 1                         # a body link frame the mind received: type u8, s
 TX = 2                         # a body link frame the mind wrote (POSE, goals, commands, HEARTBEAT): type, seq, payload
 PLAN = 3                       # walk_plan: one tick the planner planned, sent as POSE or skipped
 PLANNER = 4                    # walk_planner: the planner's hold, catch or wait counters moved
-MARK = 5                       # ASCII "word key=value ...": walk, setup, stream, config, model, change, stop, end, result; trick, frames, play, key, end
+MARK = 5                       # ASCII "word key=value ...": walk, setup, stream, config, model, change, stop, end, result; frames, path, play, model; measure
 LOG = 6                        # one log line: level u8 (enum log_level), then its text (no null)
 RUN = 7                        # run_mark: a run began or ended
 # The typed records: what the mind decided, as data (each a [structs.rec_*] below, its `record` naming the
 # kind; after the struct come its `texts`, each ASCII ended by a 0 byte, the last one by the record's end).
-PLAY_BEGIN = 8                 # rec_play_begin: a trick's run opened (or a trick refused before it was made)
+PLAY_BEGIN = 8                 # rec_play_begin: a trick's run opened, or an alive move began (run 0), or a trick refused before it was made
 PLAY_END = 9                   # rec_play_end: how it ended
 PLAY_STOP = 10                 # rec_play_stop: the play was stopped (the watch, or a stop asked); the landing if one
 PLAY_VERDICT = 11              # rec_play_verdict: what the watch saw of a play that is over, and the servo load
-KEY = 12                       # rec_key: a remote key's outcome
+KEY = 12                       # rec_key: a remote key's arrival at its action (ACCEPTED), then its outcome
 STATE = 13                     # rec_state: the state estimate changed
 CHOICE = 14                    # rec_choice: the behaviour chose another activity
 WATCH = 15                     # rec_watch: one reading the watch judged (each TELEMETRY while a predicted move plays)

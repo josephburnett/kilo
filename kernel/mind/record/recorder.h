@@ -24,13 +24,15 @@
 //   MARK "path names=a,b,.."  MARK "path predicted=p,q,.. band=B"   a move the model predicts the path of
 //                           (the rear-up, engine/rear.h): each frame's name, the TELEMETRY nose up it
 //                           predicts at the frame's end (tenths of a degree), the band the player holds
-//   MARK "play speed=.."    at the trick's start on the body: the keyframes' times count from here
+//   MARK "play speed=.. tick=.."  at the trick's start on the body: the keyframes' times count from here
+//                           (tick: the body tick they count from, its low 16 bits)
 //   MARK "model pitch=.." "model roll=.." "model wide=.. band=.." "model knot=.."   the model's path
 //   WATCH                   each reading the watch judged: what it expected, the projection, the room
 //   PLAY_STOP               the play stopped (the watch, or a stop asked; the landing): from here its keys
 //                           are the landing's or the way back's, not the frames at their times from the play
 //   PLAY_VERDICT            what the watch saw at worst, the servo load, how far it got
 //   PLAY_END (DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED, elapsed, expected ticks, battery, mode, why), RUN END
+// The alive layer's small moves (alive_sit, alive_stand) are plays without a run: the same records, run 0.
 // Anywhere in the stream: KEY (a remote key: ACCEPTED when it goes to its action, then its outcome), STATE
 // (the state estimate changed), CHOICE (the behaviour's), LOOP (the loop and link once a second), BOOT,
 // PI_POWER. The log lines say the same for a person; the tools read these.
@@ -195,6 +197,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   uint32_t watch_seen_ = 0;               // the player's watch samples already recorded
 
   uint32_t trick_play_ = 0;   // the player's play the trick run is for
+  bool alive_ = false;        // following an alive layer's small move (a play without a run: run 0)
+  bool following() const { return trick_ != 0 || alive_; }
   uint32_t judged_play_ = 0;  // the last play whose watch (off balance, refused) was counted
   void judge(const tricks::TrickPlayer& p, uint64_t now);
   void model_marks(const tricks::TrickPlayer& p, uint64_t now);

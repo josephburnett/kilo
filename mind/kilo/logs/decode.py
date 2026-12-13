@@ -59,7 +59,7 @@ import math
 from pathlib import Path
 from typing import Any, Iterator
 
-from kilo.logs import flight, proto2, trickrec
+from kilo.logs import events, flight, proto2, trickrec
 from kilo.protocol import kilo_protocol as P
 
 CSV_FIELDS = ("t_s", "uptime_s", "mode", "flags", "pitch_deg", "nose_up_deg", "roll_deg", "rate_pitch_dps",
@@ -127,13 +127,16 @@ def _command(f: Any) -> str:
 
 
 def keys(s: flight.Stream) -> list[dict[str, Any]]:
-    """Every IR_KEY EVENT with what the remote did (its next "remote ..." log line)."""
-    remote = [g for g in s.logs if g.text.startswith("remote ")]
+    """Every IR_KEY EVENT with what the remote did (its outcome, kilo.logs.events)."""
+    outcomes = [k for k in events.keys(s) if k.outcome != "ACCEPTED"]
     out = []
     for f in s.frames:
         if f.direction == "rx" and isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.IR_KEY:
-            line = next((g.text for g in remote if 0 <= g.t_us - f.t_us <= KEY_OUTCOME_US), "")
-            out.append({"t_us": f.t_us, "code": f"0x{f.msg.arg & 0xFFFF:04x}", "outcome": line})
+            k = next((k for k in outcomes if 0 <= k.t_us - f.t_us <= KEY_OUTCOME_US), None)
+            line = "" if k is None else (f"remote {k.grid} (0x{(k.arg or 0) & 0xFF:02X}{', ' + k.label if k.label else ''})"
+                                         f"{' repeat' if k.repeat else ''}: {k.detail or k.outcome.lower()}")
+            out.append({"t_us": f.t_us, "code": f"0x{f.msg.arg & 0xFFFF:04x}", "outcome": line,
+                        "result": None if k is None else k.outcome, "reason": None if k is None else k.reason})
     return out
 
 
@@ -218,6 +221,10 @@ def json_rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
     for m in s.marks:
         out.append((m.t_us, {"type": "mark", "t_s": round((m.t_us - t0) / 1e6, 3), "word": m.word,
                              "fields": m.fields}))
+    for x in s.typed:  # what the mind decided (spec "The typed records"), as they are
+        if x.kind != P.WalkRecord.KEY:  # (the keys: above, with their EVENT)
+            out.append((x.t_us, {"type": "record", "t_s": round((x.t_us - t0) / 1e6, 3), "kind": P.WalkRecord(x.kind).name,
+                                 "fields": P.to_dict(x.rec), **({"texts": x.texts} if x.texts else {})}))
     for t, r in s.run_marks:
         out.append((t, {"type": "run", "t_s": round((t - t0) / 1e6, 3), "id": r.id,
                         "kind": "trick" if r.kind == P.RunKind.TRICK else "walk",

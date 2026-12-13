@@ -210,7 +210,7 @@ void Recorder::stop_record(const tricks::TrickPlayer& p, uint64_t now) {
 void Recorder::watch_sample(const tricks::TrickPlayer& p, uint64_t now) {
   if (p.watch_samples() == watch_seen_) return;
   watch_seen_ = p.watch_samples();
-  if (trick_ == 0 || !p.watch().has_sample()) return;
+  if (!following() || !p.watch().has_sample()) return;
   const tricks::GuardWatch::Sample& x = p.watch().sample();
   kilo_rec_watch_t w;
   w.tick = p.watch_tick();
@@ -231,7 +231,7 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
   uint64_t now = clock_.now_us();
   const tricks::PlayResult& r = p.result();
   if (r.play != 0 && r.play != trick_play_) {  // a new play
-    if (trick_ != 0) {
+    if (following()) {
       // the one recorded ended and the next began in the same pass: how it ended (the player keeps it);
       // still running when the next began: FAILED
       const tricks::PlayResult& q = p.previous();
@@ -248,22 +248,27 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
     }
     const tricks::Trick* t = p.trick();
     if (t != nullptr && (str_eq(t->name, "alive_sit") || str_eq(t->name, "alive_stand"))) {
-      // the alive layer's small moves (behaviour/alive.h, every few seconds): a MARK, not a run
+      // the alive layer's small moves (behaviour/alive.h, every few seconds): a play, not a run (run 0)
       // (the random mode's tricks, alive_pee_sit and the rest, are runs like any trick)
       trick_play_ = r.play;
-      mark_line(str_eq(t->name, "alive_sit") ? "alive trick=alive_sit" : "alive trick=alive_stand", now);
+      alive_ = true;
+      play_marked_ = false;
+      stop_marked_ = false;
+      trick_name_ = t->name;
+      play_begin(t->name, 0, r.play, now, t, p.speed(), p.mirrored());
     } else {
       begin_trick(p, now);
     }
   }
   judge(p, now);
   watch_sample(p, now);
-  if (trick_ != 0) {
+  if (following()) {
     bool acked = p.playing() || (r.state == tricks::PlayState::Done);
     if (acked && !play_marked_) {
       play_marked_ = true;
       Line l("play");
       l.unum("speed", p.speed());
+      l.unum("tick", p.base_tick());
       Run* run_ = run(trick_);
       // (the play may have begun in the pass that opened the run: never before the run's start)
       uint64_t at = p.played_at_us() != 0 ? p.played_at_us() : now;
@@ -362,7 +367,7 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, 
 void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
   const tricks::PlayResult& r = p.result();
   const tricks::Trick* t = p.trick();
-  if (!r.predicted || t == nullptr || trick_ == 0) return;
+  if (!r.predicted || t == nullptr || !following()) return;
   const engine::Prediction& pr = p.prediction();
   char buf[250];
   const int16_t* rows[3] = {pr.pitch, pr.roll, pr.wide};
@@ -427,6 +432,10 @@ void Recorder::end_trick(uint8_t reason, const char* why, uint32_t elapsed_ms, u
   e.elapsed_ms = elapsed_ms;
   e.expected_ticks = expected;
   typed_at(now, KILO_WALK_RECORD_PLAY_END, &e, sizeof e, trick_name_, why);
+  if (alive_) {  // a play without a run
+    alive_ = false;
+    return;
+  }
   const char* name = kilo_play_end_name(reason);
   Run* r = run(trick_);
   if (r != nullptr) {
@@ -450,7 +459,7 @@ void Recorder::trick_text(Run* r) {
 void Recorder::trick_refused(const char* trick, const char* why) {
   if (!attached()) return;
   uint64_t now = clock_.now_us();
-  if (trick_ != 0) end_trick(KILO_PLAY_END_FAILED, "another play began", 0, 0, now);
+  if (following()) end_trick(KILO_PLAY_END_FAILED, "another play began", 0, 0, now);
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   trick_ = r->id;
   trick_name_ = trick;

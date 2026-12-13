@@ -194,6 +194,19 @@ struct Rig : MindRig {
     return false;
   }
   std::vector<Rec> records() { return ram_records(mind.recorder().flight()); }
+  // The recording's blocks as the card would hold them, to $KILO_RECORD_OUT/<name>.blocks when that is set:
+  // mind/tests/test_logs_events.py reads them with the laptop's reader (kernel/host/test.sh sets it).
+  void dump(const char* name) {
+    const char* dir = std::getenv("KILO_RECORD_OUT");
+    const FlightStore& f = mind.recorder().flight();
+    if (dir == nullptr || f.empty()) return;
+    std::string path = std::string(dir) + "/" + name + ".blocks";
+    FILE* out = std::fopen(path.c_str(), "wb");
+    CHECKF(out != nullptr, "cannot write %s", path.c_str());
+    if (out == nullptr) return;
+    for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) std::fwrite(f.block(s), 1, f.used(s), out);
+    std::fclose(out);
+  }
   std::string metric(uint32_t i) {
     char line[204];
     mind.metric_line(i, line, sizeof line);
@@ -257,6 +270,7 @@ void test_choice_and_state_records() {
   }
   CHECKF(choices >= 1 && choices == choice_lines && idle, "%zu CHOICE, %zu lines", choices, choice_lines);
   CHECKF(states >= 1 && states == state_lines, "%zu STATE, %zu lines", states, state_lines);
+  r.dump("behaviour");
 }
 
 void test_walk_run() {
@@ -392,7 +406,7 @@ void test_trick_runs() {
   CHECK(holds);
   const Rec* play = mark(rs, "play");
   const Rec* end = typed(rs, KILO_WALK_RECORD_PLAY_END);
-  CHECK(play != nullptr && play->payload == "play speed=64" && play->t_us == r.mind.player().played_at_us());
+  CHECK(play != nullptr && play->payload.rfind("play speed=64 tick=", 0) == 0 && play->t_us == r.mind.player().played_at_us());
   CHECK(end != nullptr && fields<kilo_rec_play_end_t>(*end).reason == KILO_PLAY_END_DONE &&
         fields<kilo_rec_play_end_t>(*end).battery_mv == 8000 && fields<kilo_rec_play_end_t>(*end).elapsed_ms > 0 &&
         texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "rear_up");
@@ -482,6 +496,7 @@ void test_trick_runs() {
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
   std::string mv5 = "battery_mv=" + std::to_string(low) + " battery_min_mv=" + std::to_string(low);
   CHECKF(r.metric(5).find(mv5) != std::string::npos, "%s", r.metric(5).c_str());
+  r.dump("tricks");
 }
 
 // ---- the log of a play session ----------------------------------------------------------
@@ -551,6 +566,7 @@ void test_rear_up_run() {
     CHECKF(v.reached >= 1 && v.reached < v.load_frame && v.load_frame == 4, "reached %u load_frame %u",
            (unsigned)v.reached, (unsigned)v.load_frame);
   }
+  r.dump("rear_up");
 }
 
 void test_play_session_log() {

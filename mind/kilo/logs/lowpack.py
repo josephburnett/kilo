@@ -39,6 +39,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from kilo.logs import events
 from kilo.protocol import kilo_protocol as P
 
 BATT_TAU_S = 1.55  # the board's filter (body/src/core/battery.h): alpha 1/16 at 10 Hz
@@ -46,11 +47,7 @@ WINDOW_S = 0.3     # the slope of the reading: fitted over this either side
 REACH_S = 5.0      # a sign this close to a low is the low's
 KINDS = ("board_limp", "board_restart", "pi_undervoltage", "pi_restart", "servo_gave_way")
 SHOWN = ("board_low", "board_warn")
-_REBOOT = re.compile(r"^body rebooted: .*\(reset cause (\w+)\)")
-_PI_RESTART = re.compile(r"^power: the Pi started again while the board kept its power")
-_PI_FLAG = re.compile(r"^power: the Pi's supply: (.*?) (?:now|between two looks, gone now) \(get_throttled (0x[0-9a-f]+)\)")
-_PI_FLAG_READ = "power: the Pi's supply"
-_SCALE = re.compile(r"^body STATS: .* batt_scale (\d+) pm")
+# a restart someone asked for: the update's and the reboot's log lines (they have no typed record)
 _UPDATE = re.compile(r"update.*(DONE|reboot)|asked for a reboot|^rebooting \(", re.I)  # a restart someone asked for
 
 
@@ -154,8 +151,7 @@ def _lowest_near(series: list[tuple[int, int]], t_us: int, before_s: float, afte
 # ---- what played ----------------------------------------------------------------------------------------
 
 def _trick_name(s: Any, run_id: int) -> str:
-    m = next((m for m in s.marks if m.word == "trick" and m.fields.get("id") == str(run_id)), None)
-    return m.fields.get("trick", "a move") if m is not None else "a move"
+    return next((p.trick for p in events.plays(s) if p.run == run_id), "a move")
 
 
 def playing(s: Any, t_us: int) -> str:
@@ -224,31 +220,32 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
             k = levels.get(int(f.msg.arg))
             if k:
                 sign(k, f.t_us, f"the board's {k.split('_')[1].upper()} trip (EVENT LOW_BATTERY {int(f.msg.arg)})")
-    for g in s.logs:
-        if (m := _REBOOT.match(g.text)) and m.group(1) in ("COLD", "WARM_UNEXPECTED") and any(
-                g.t_us - 2_000_000 <= t <= g.t_us for t, _ in bat):
-            sign("board_restart", g.t_us, g.text)  # it had been reading the pack: a restart under the Pi
-        elif _PI_RESTART.match(g.text):
-            sign("pi_restart", g.t_us, g.text)
-        elif (m := _PI_FLAG.match(g.text)) and "under-voltage" in m.group(1):
-            sign("pi_undervoltage", g.t_us, g.text)
-        if g.text.startswith(_PI_FLAG_READ):
+    for h in events.hellos(s):
+        if h.reset_cause in ("COLD", "WARM_UNEXPECTED") and any(h.t_us - 2_000_000 <= t < h.t_us for t, _ in bat):
+            # it had been reading the pack: a restart under the Pi
+            sign("board_restart", h.t_us, f"body rebooted (reset cause {h.reset_cause})")
+    for e in events.pi_power(s):
+        if e.event == "RESTARTED":
+            sign("pi_restart", e.t_us, e.text or "the Pi started again while the board kept its power")
+        else:
             out.flag_read = True
-        if (m := _SCALE.search(g.text)) and int(m.group(1)) > 0 and (
-                out.scale_min_pm is None or int(m.group(1)) < out.scale_min_pm):
-            out.scale_min_pm, out.scale_min_s = int(m.group(1)), round(s.uptime_s(g.t_us), 1)
+            if e.under_voltage:
+                sign("pi_undervoltage", e.t_us, e.text or f"the Pi's supply: under-voltage (get_throttled {e.throttled:#x})")
+    for st in events.body_stats(s):
+        if st.batt_scale_pm > 0 and (out.scale_min_pm is None or st.batt_scale_pm < out.scale_min_pm):
+            out.scale_min_pm, out.scale_min_s = st.batt_scale_pm, round(s.uptime_s(st.t_us), 1)
     try:
         from kilo.logs import learn
 
         runs = {r.id: r for r in s.runs}
+        stops = {e.play_us: e.watch_stop_us for e in events.plays(s) if e.play_us is not None}
         for p in learn.plays_of(s, source):
             r = runs.get(p.run) if p.run is not None else None
             end = r.end_us if r is not None and r.end_us is not None else p.t_us + int(REACH_S * 1e6)
             v = min((x for t, x in tru if p.t_us <= t <= end), default=None)
             hs = learn.held_or_sagged(p)
             if hs == "sagged":
-                at = next((g.t_us for g in s.logs if p.t_us <= g.t_us <= end and g.text.startswith(f"trick {p.move}:")
-                           and "stopping" in g.text), end)  # the guard's stop, else the play's end
+                at = stops.get(p.t_us) or end  # the watch's stop, else the play's end
                 sign("servo_gave_way", at, f"{p.move} sagged below the model's path: {p.why or p.outcome}", v)
             elif hs == "held" and v is not None and (out.held_low_mv is None or v < out.held_low_mv):
                 out.held_low_mv = v

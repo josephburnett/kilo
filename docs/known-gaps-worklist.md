@@ -488,15 +488,21 @@ Where the code is not yet one path, one model and one stream.
       alone may start the player, the walker and a posture goal.
 
 46. **What the Pi decides is recorded as sentences.**
-    - Gap: a play's start and end, a key's outcome, a stop, the servo load,
-      the behaviour's choices and the link's statistics are log lines the
-      laptop reads back with patterns; the watch's expected attitude and
-      room per reading are not recorded, so the laptop keeps a copy of the
-      watch. A frame is stamped when the loop polls, about 1 ms late.
-    - Why: a reworded line silently drops plays from the learning, and the
-      laptop's copy can disagree with what ran.
-    - To close: records in the spec for each of these, written as they
-      happen and read as data; the stamp taken where the bytes arrive.
+    - Gap: plays, keys, stops, verdicts, the state estimate, the behaviour's
+      choices, the loop, the build and the Pi's supply are typed records
+      now, read by `kilo.logs.events`, but some facts are still only
+      sentences: light sleep's start and end, an update's or a reboot's
+      restart, and the order of the random mode (in the key's detail).
+      `kilo.logs.battery` still finds plays by the MARKs the recorder no
+      longer writes, so it sees no play in a new recording. A frame is
+      stamped when the Pi reads it, up to one loop pass late: on boots 28
+      to 31 the worst pass in a typical second took 5 to 24 ms, the worst
+      of a boot 1.7 to 3.2 s. None of it has run on Kilo yet.
+    - Why: a reworded line silently drops facts from the learning, and a
+      late stamp blurs the time between a reading and the move.
+    - To close: typed records for sleep and restarts; the battery reader on
+      `kilo.logs.events`; the stamp taken in the line's interrupt (Circle's
+      driver) or the pass's lateness recorded with each frame.
 
 47. **The kernel's engine answers the laptop in printed text.**
     - Gap: `engine-judge` prints and `kilo/engine.py` splits the lines.

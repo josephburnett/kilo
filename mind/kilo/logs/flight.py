@@ -23,7 +23,10 @@ Record kinds (``P.WalkRecord``): RX/TX a body link frame (type, seq,
 payload), PLAN/PLANNER a walk's planned tick and the planner's counters,
 MARK a text line ("word key=value ..."), LOG one line of the mind's log
 (level, text), RUN the start or end of a run (``P.RunMark``: id, kind
-walk/trick, begin/end).
+walk/trick, begin/end), and the typed records (PLAY_BEGIN .. PI_POWER,
+``P.RECORDS``: a struct and its texts) in ``s.typed``: what the mind
+decided, as data. ``kilo.logs.events`` reads them (and, for recordings
+made before them, the same facts from the text).
 
 The file this writes (``.krec``): magic ``b"KILOREC\\n"``, u16 LE meta
 length, meta (UTF-8 JSON: what was fetched, from which mind and when, the
@@ -59,7 +62,7 @@ _MAGIC_BYTES = struct.pack("<I", BLOCK_MAGIC)
 
 
 def is_blocks(data: bytes) -> bool:
-    """Whether data starts with a flight-recorder block (host.walk_format 2)."""
+    """Whether data starts with a flight-recorder block (host.walk_format 2 on)."""
     return len(data) >= 4 and data[:4] == _MAGIC_BYTES
 
 
@@ -91,6 +94,15 @@ class LogRec:
 
 
 @dataclass
+class Typed:
+    """A typed record: its kind (``P.WalkRecord``), its struct (``P.RECORDS``) and its texts by name."""
+    t_us: int
+    kind: int
+    rec: Any
+    texts: dict[str, str]
+
+
+@dataclass
 class RunSpan:
     id: int
     kind: str            # "walk" or "trick"
@@ -112,6 +124,7 @@ class Stream:
     plans: list[tuple[int, Any]] = field(default_factory=list)
     planner: list[tuple[int, Any]] = field(default_factory=list)
     run_marks: list[tuple[int, Any]] = field(default_factory=list)  # (t_us, P.RunMark)
+    typed: list[Typed] = field(default_factory=list)
     bad_records: int = 0
     garbage: int = 0     # bytes between blocks that were not a block
 
@@ -177,7 +190,12 @@ class Stream:
         s.plans = [p for p in self.plans if inside(p[0])]
         s.planner = [p for p in self.planner if inside(p[0])]
         s.run_marks = [r for r in self.run_marks if inside(r[0])]
+        s.typed = [r for r in self.typed if inside(r.t_us)]
         return s
+
+    def of(self, kind: int) -> list[Typed]:
+        """The typed records of one kind (``P.WalkRecord.KEY``, ...), in time order."""
+        return [r for r in self.typed if r.kind == kind]
 
     def telemetry(self) -> list[tuple[int, Any]]:
         return [(f.t_us, f.msg) for f in self.frames
@@ -214,6 +232,12 @@ def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
                 s.logs.append(LogRec(ta, payload[0], payload[1:].decode("utf-8", "replace")))
             elif kind == P.WalkRecord.RUN:
                 s.run_marks.append((ta, P.RunMark.unpack(payload)))
+            elif kind in P.RECORDS:
+                cls, names = P.RECORDS[kind]
+                rec = cls.unpack(bytes(payload[:cls.SIZE]))
+                parts = bytes(payload[cls.SIZE:]).split(b"\0") if names else []
+                texts = {k: (parts[i].decode("ascii", "replace") if i < len(parts) else "") for i, k in enumerate(names)}
+                s.typed.append(Typed(ta, kind, rec, texts))
             else:
                 s.bad_records += 1
         except (IndexError, P.PayloadError, struct.error):
@@ -294,6 +318,7 @@ def parse_blocks(data: bytes, meta: dict[str, Any] | None = None) -> Stream:
     s.plans.sort(key=lambda x: x[0])
     s.planner.sort(key=lambda x: x[0])
     s.run_marks.sort(key=lambda x: x[0])
+    s.typed.sort(key=lambda x: x.t_us)
     return s
 
 
