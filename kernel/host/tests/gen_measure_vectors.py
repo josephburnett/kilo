@@ -1,6 +1,7 @@
 """Golden vectors for the C++ self-measurement script (kernel/mind/measure/script.cpp),
 from the Python one (mind/kilo/measure/script.py script 3, statics.rigid_rest):
-every tick of two runs, as lines that kernel/host/tests/test_measure.cpp replays.
+every tick of two runs, as lines that kernel/host/tests/test_measure.cpp replays. On the frozen model
+(protocol/frozen_model.toml), as the C++ unit tests are built: a change to the live model changes no line.
 
     .venv/bin/python kernel/host/tests/gen_measure_vectors.py > kernel/host/tests/measure_vectors.txt
 
@@ -15,11 +16,19 @@ Line format (space separated):
     end TICKS                                        the run's length
 """
 
+import importlib.util
 import sys
+from pathlib import Path
 
-from kilo.measure import script as SC
-from kilo.measure import statics as ST
-from kilo.planner.model import BodyModel
+_spec = importlib.util.spec_from_file_location("kilo_frozen_model",
+                                               Path(__file__).resolve().parents[3] / "protocol" / "frozen.py")
+_frozen = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_frozen)
+_frozen.install()
+
+from kilo.measure import script as SC  # noqa: E402
+from kilo.measure import statics as ST  # noqa: E402
+from kilo.planner.model import BodyModel  # noqa: E402
 
 M = BodyModel()
 

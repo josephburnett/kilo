@@ -27,7 +27,7 @@ Everything about Kilo's body is in protocol/spec.toml ([model] and the LEG_*
 params); the code reads it through the generated bindings and
 kilo.planner.model.BodyModel. ``apply`` is the only way a measurement gets
 in: it edits that one file and regenerates the bindings, the vendored
-copies, the planner's and the other golden vectors
+copies, the golden vectors made from the live model
 and the mind's trick table, and the intent layer's state estimate's table and
 steps (the moves themselves the engine makes in the mind from the model). It never commits and never touches Kilo or his
 card: the owner looks at ``git diff``, runs the test suites and decides.
@@ -447,7 +447,8 @@ def _metrics_of(tree: Path) -> dict:
     return json.loads(r.stdout)
 
 
-VECTORS = ("measure", "behaviour", "perception", "intent")
+# (the measure vectors are made on the frozen model, as their test is built: a change to the live model leaves them)
+VECTORS = ("behaviour", "perception", "intent")
 
 
 def regenerate(tree: Path, say=print) -> list[str]:

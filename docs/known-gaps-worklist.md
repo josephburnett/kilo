@@ -519,13 +519,17 @@ Where the code is not yet one path, one model and one stream.
     - To close: item 47, the kernel generating its own vectors, then the
       copies deleted. The trick dynamics stay: they are another model.
 
-49. **Tests pin the live model, and learned tables sit in the protocol.**
-    - Gap: tests assert today's predictions (57 bounds in one rear-up
-      file), so each learning step breaks them; each learned number means
-      generate, vendor, rebuild and commit.
-    - Why: it slows the learning and tempts tuning tests to the model.
-    - To close: behaviour tested on a frozen model; today's numbers
-      reported by `kilo.logs errors`; learned tables in their own file.
+49. **Learned numbers sit in the protocol, and old fits are tests.**
+    - Gap: the learned model and battery table are in `protocol/spec.toml`,
+      so each learned number means generate, vendor, rebuild and commit; the
+      intent layer's table is generated from the live model and committed.
+      Tests of the model's fit to old plays (boots 20 to 28 in
+      `test_engine_rear`, `test_righting`, `test_rear_way_down`) run on the
+      frozen model, so they check the analysis code, not today's fit.
+    - Why: it slows the learning; the live model's fit to those plays is
+      seen only boot by boot.
+    - To close: learned tables in their own file read at build; the intent
+      table made at build; those fits reported by `kilo.logs errors`.
 
 50. **Body numbers typed outside the spec.**
     - Gap: the rear-up study's start pose (`kilo.measure.hold` STAND) has

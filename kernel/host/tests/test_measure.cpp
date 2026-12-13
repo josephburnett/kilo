@@ -1,8 +1,7 @@
 // The self-measurement routine (measure/): the
-// script against the Python's vectors (tests/measure_vectors.txt), its
-// poses' safety (every pose in the FEET ranges and the legs' reach, the
-// centre of mass inside the feet with margin under the uncertainty bands,
-// the worst tilt a tip can give), and C5 twice in the whole Mind on a scripted
+// script against the Python's vectors (tests/measure_vectors.txt, made on the
+// frozen model as this test is built; its poses' safety on Kilo's own body is a
+// requirement: test_requirements.cpp), and C5 twice in the whole Mind on a scripted
 // body: a run to its end (the stream, the balance off and back, the run in
 // the flight recorder, STAND), every key stopping it, a fall, the
 // refusals (battery, USB, not standing, not level, not still), a tip
@@ -105,65 +104,6 @@ void test_vectors(const char* path) {
   }
   std::printf("measure vectors (%s): %ld runs, %ld ticks, rest within %.4f deg\n", path, runs, ticks, worst);
   CHECK(runs == 2 && ticks > 11500);
-}
-
-// ---- the poses' safety ------------------------------------------------------------------------------
-planner::BodyModel moved(real dx, real dy, real dz) {
-  planner::BodyModel m;
-  real k = m.total_g() / m.body.grams;
-  m.body.x += dx * k;
-  m.body.y += dy * k;
-  m.body.z += dz * k;
-  return m;
-}
-
-void test_safety() {
-  Script s;
-  planner::BodyModel m;
-  Pose p;
-  bool f;
-  uint32_t n = 0;
-  int xmin = 99, xmax = -99, zmin = 999, zmax = -1;
-  real reach_margin = 1e9, min_four = 1e9, max_tilt = 0;
-  // the centre of mass's uncertainty bands: +-10 mm fore-aft, +-7 sideways, +-15 up and down
-  const real band[][3] = {{0, 0, 0},     {10, 0, 0},   {-10, 0, 0},    {0, 7, 0},    {0, -7, 0},
-                          {10, 7, 15},   {-10, -7, 15}, {10, -7, -15}, {-10, 7, -15}, {-10, -7, 0},
-                          {10, 7, 0},    {0, 7, 15},   {0, -7, 15},    {10, -7, 15},  {-10, 7, 15}};
-  const int nb = (int)(sizeof band / sizeof band[0]);
-  std::vector<planner::BodyModel> ms;
-  for (int b = 0; b < nb; b++) ms.push_back(moved(band[b][0], band[b][1], band[b][2]));
-  std::vector<uint8_t> prev(nb, 0xF);
-  while (s.next(&p, &f)) {
-    n++;
-    real xs[4], zs[4];
-    for (int k = 0; k < 4; k++) {
-      xs[k] = p.x[k];
-      zs[k] = p.z[k];
-      xmin = p.x[k] < xmin ? p.x[k] : xmin;
-      xmax = p.x[k] > xmax ? p.x[k] : xmax;
-      zmin = p.z[k] < zmin ? p.z[k] : zmin;
-      zmax = p.z[k] > zmax ? p.z[k] : zmax;
-      real d = std::sqrt(xs[k] * xs[k] + zs[k] * zs[k]);
-      reach_margin = std::fmin(reach_margin, std::fmin(m.reach_mm() - d, d - m.min_reach_mm()));
-    }
-    for (int b = 0; b < nb; b++) {
-      uint8_t sup = 0;
-      planner::Attitude a = rigid_rest(ms[b], xs, zs, prev[b], &sup);
-      prev[b] = sup;
-      max_tilt = std::fmax(max_tilt, std::fmax(std::fabs(a.pitch), std::fabs(a.roll)));
-      // the four feet's polygon: where the mass must stay whatever tripod he is on
-      real mg = planner::stability(ms[b], xs, zs, 0xF, a.pitch, a.roll);
-      min_four = std::fmin(min_four, mg);
-    }
-  }
-  std::printf("measure poses: %u ticks (%.1f s), x %d..%d z %d..%d mm, reach margin %.1f mm, the mass %.1f mm inside "
-              "the feet at least, tilt at most %.1f deg (the mass anywhere in its bands)\n",
-              n, n * 0.02, xmin, xmax, zmin, zmax, (double)reach_margin, (double)min_four, (double)max_tilt);
-  CHECK(n == max_ticks() && n * 20 <= 130000);
-  CHECK(xmin >= -60 && xmax <= 60 && zmin >= 30 && zmax <= 95);  // FEET's ranges
-  CHECK(reach_margin >= 0.5);
-  CHECK(min_four >= 10);       // inside the four feet with 10 mm to spare, the mass anywhere in its bands
-  CHECK(max_tilt <= 12);       // a tip is caught 5 mm down; far from the body's fall reflex (75 deg)
 }
 
 // ---- C5 twice in the whole Mind ---------------------------------------------------------------------------
@@ -549,7 +489,6 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++)
     if (std::strstr(argv[i], "measure_vectors")) path = argv[i];
   test_vectors(path);
-  test_safety();
   test_full_run();
   test_stops();
   test_fall_and_tilt();

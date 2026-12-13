@@ -14,7 +14,8 @@
 // 0.6, 0.8, 1, 1.15 x 22.2 (8.9 to 25.6), both ways. Each level's feet push
 // faster than the one below's with the heading trim Kilo walks straight with,
 // and no joint turns faster than the body's slew (engine::timing(),
-// side_cap(); kernel/host/tests/test_engine.cpp test_the_levels_are_honest).
+// side_cap(); kernel/host/tests/test_engine.cpp test_the_levels_are_honest,
+// test_requirements.cpp on Kilo's own model).
 // Above 1 x the walk takes longer strides in a longer swing, not quicker
 // ones: at 58 mm/s its swing already turns a joint as fast as the body's slew
 // lets it, so a quicker swing would have to be a shorter one, and no faster.

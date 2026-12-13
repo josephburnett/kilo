@@ -69,6 +69,17 @@ kernel/host/test.sh            # the mind's unit tests and kilo-mind-host agains
 `protocol/test.sh` and `kernel/host/test.sh` take `PYTHON=/path/to/python`
 for an interpreter that has pytest and the `kilo` package's dependencies.
 
+Kilo's model changes as he learns his body, so the tests are split by
+which model they run on. A property of the code (the predictor refuses a
+pose that tips, a plan stays inside the servo limits) is tested on the
+frozen model, `protocol/frozen_model.toml`: every kernel unit test is
+built on it and the Python tests load it. What Kilo needs of his own body
+(every key's move is made, no walk asks a joint faster than the board
+allows, the guard stops him in time) is tested on the live model, in
+`kernel/host/tests/test_requirements.cpp` only. How well today's model
+predicts the recordings is not a test: `python -m kilo.logs errors`
+reports it.
+
 ## The laptop's key
 
 The mind serves the network only to laptops whose public key is built into

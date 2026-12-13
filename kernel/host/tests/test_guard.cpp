@@ -1,7 +1,7 @@
 // The distance guard (guard/guard.h) and the alive layer (behaviour/alive.h).
 //
-// The guard's filter and zones on their own; the planned stop's way, the
-// guard's stop_way_mm() against the real planner's; then the whole Mind on
+// The guard's filter and zones on their own (that stop_way_mm() covers the planner's quick
+// stop on Kilo's body is a requirement: test_requirements.cpp); then the whole Mind on
 // a scripted body that walks toward a wall: the body's position is the sum
 // of the support feet's travel in the FEET the mind streamed, delayed by the
 // servos (kLagTicks), and the ultrasonic reads the wall's distance from
@@ -129,56 +129,6 @@ void test_zones() {
   std::printf("guard: BLUE at walk 97 mm/s %.0f, trot 144 %.0f, trot 180 %.0f, trot 200 %.0f, crawl 27 %.0f mm\n",
               blue_mm("walk", 97), blue_mm("trot", 144), blue_mm("trot", 180), blue_mm("trot", 200),
               blue_mm("crawl", 27));
-}
-
-// The quick stop's way in the real planner (its support feet's travel from halt() to done()),
-// against the guard's v^2 / 2a; at several moments of the cycle (the worst counts), and the
-// planned stop's for comparison.
-void test_stop_way_against_the_planner() {
-  for (const char* g : {"walk", "trot", "crawl"}) {
-    const engine::Gait* pat = engine::find_gait(g);
-    const bool trot = str_eq(g, "trot");
-    for (double f : {0.4, 1.0, 1.15, 1.25, 1.4}) {  // the remote's +1, 1x, and the tops (the walk's and the
-      if (trot ? f == 1.15 : f > 1.15) continue;     // crawl's +5: 1.1 and 1.15; the trot's +4, +5: 1.25, 1.4)
-      for (double steer : {0.0, 0.25, 1.0}) {  // straight, and steered (A6 level 1 and 3) at the top speeds
-        if (steer != 0 && f < (trot ? 1.25 : 1.15)) continue;
-        if (steer > 0.25 && str_eq(g, "trot")) continue;  // the trot's long swing (+4, +5) steers one level
-        double v = 0, worst = 0, planned = 0, ticks = 0;
-        int period = (int)(engine::timing(*pat, (planner::real)(engine::default_speed(*pat) * f)).period_ms / 20);
-        for (int quick = 0; quick < 2; quick++)
-          for (int at = 0; at < period; at += (quick ? 2 : period)) {
-            engine::Solver p;
-            p.start(*pat, engine::Direction::Forward, (planner::real)(engine::default_speed(*pat) * f), 0, -1,
-                    (planner::real)steer);
-            engine::TickPlan prev = p.next();
-            for (int t = 0; t < 250 + at; t++) prev = p.next();
-            v = (double)p.timing().speed_mm_s;
-            double moved = 0;
-            if (quick) p.halt();
-            else p.stop();
-            int t = 0;
-            for (; t < 1000 && !p.done(); t++) {
-              engine::TickPlan cur = p.next();
-              double s = 0;
-              int n = 0;
-              for (int i = 0; i < planner::kLegs; i++)
-                if ((prev.support & cur.support) & (1 << i)) {
-                  s += (prev.xq[i] - cur.xq[i]) / 4.0;
-                  n++;
-                }
-              if (n) moved += s / n;
-              prev = cur;
-            }
-            if (!quick) planned = moved;
-            else if (moved > worst) worst = moved, ticks = t;
-          }
-        CHECKF(stop_way_mm(g, v) >= worst, "%s %.0f mm/s steer %.2f: planner %.1f mm, guard %.1f mm", g, v, steer,
-               worst, stop_way_mm(g, v));
-        std::printf("guard: %-5s %5.1f mm/s steer %.2f: the quick stop %4.1f mm, done in %3.0f ticks (guard allows "
-                    "%4.1f); the planned stop %5.1f mm\n", g, v, steer, worst, ticks, stop_way_mm(g, v), planned);
-      }
-    }
-  }
 }
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
@@ -1726,7 +1676,6 @@ void test_asked_trick_refused_by_the_model() {
 int main() {
   test_filter();
   test_zones();
-  test_stop_way_against_the_planner();
   test_approach_each_gait_at_top_speed();
   test_red_backs_off_then_sits();
   test_hold_refuses_forward_allows_turning_and_releases();

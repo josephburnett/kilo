@@ -12,6 +12,10 @@ Outputs (all committed):
 Usage:
   python3 protocol/gen.py           regenerate in place
   python3 protocol/gen.py --check   exit 1 if any committed output is stale
+  python3 protocol/gen.py --frozen DIR
+                                    DIR/kilo_protocol.h and DIR/kilo_protocol.py from the spec with the
+                                    frozen model (protocol/frozen_model.toml) for [model]: the tests' body
+                                    (not committed; kernel/host/Makefile and protocol/frozen.py make them)
 
 Standard library only (Python 3.11+ for tomllib). Output is deterministic.
 """
@@ -27,6 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SPEC = HERE / "spec.toml"
+FROZEN = HERE / "frozen_model.toml"
 OUT_H = HERE / "gen" / "kilo_protocol.h"
 OUT_NAMES = HERE / "gen" / "kilo_names.h"
 OUT_PY = HERE / "gen" / "kilo_protocol.py"
@@ -75,6 +80,22 @@ def load_spec(path: Path = SPEC) -> dict:
     with open(path, "rb") as f:
         spec = tomllib.load(f)
     validate(spec)
+    return spec
+
+
+def frozen_spec(path: Path = SPEC, frozen: Path = FROZEN) -> dict:
+    """The spec with the frozen model's numbers (protocol/frozen_model.toml) for [model]'s; [model.about]
+    stays the live one's. Validated as the live spec is: a key missing from the frozen model, or one the
+    live model no longer has, is refused."""
+    with open(path, "rb") as f:
+        spec = tomllib.load(f)
+    with open(frozen, "rb") as f:
+        md = tomllib.load(f)["model"]
+    spec["model"] = {**md, "about": spec["model"]["about"]}
+    try:
+        validate(spec)
+    except SpecError as e:
+        raise SpecError(f"{frozen.name}: {e} (its keys must be the live [model]'s)") from None
     return spec
 
 
@@ -1690,7 +1711,16 @@ def render() -> dict[Path, str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="fail if outputs are stale")
+    ap.add_argument("--frozen", metavar="DIR", help="write the frozen model's protocol (the tests') into DIR")
     args = ap.parse_args(argv)
+    if args.frozen:
+        spec = frozen_spec()
+        out = Path(args.frozen)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, text in (("kilo_protocol.h", gen_c(spec)), ("kilo_protocol.py", gen_py(spec))):
+            if not (out / name).exists() or (out / name).read_text() != text:
+                (out / name).write_text(text)
+        return 0
     outputs = render()
     stale = []
     for path, text in outputs.items():

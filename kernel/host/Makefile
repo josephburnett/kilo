@@ -4,7 +4,7 @@
 # engine's float functions (what Circle gives).
 #
 #   make              build/kilo-mind-host, build/walk-demo, build/engine-judge
-#   make check        unit tests (sanitizers)
+#   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one)
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
 #
@@ -31,6 +31,8 @@ CORE_CXX := $(filter %.cpp,$(MIND_SRCS))
 CORE_C := $(filter %.c,$(MIND_SRCS))
 HOST_SRCS := main.cpp posix.cpp baud.cpp
 TESTS := test_fmt test_frames test_link test_names test_engine test_walker
+# What Kilo needs of the live model (the others are built on the frozen one: below).
+TESTS += test_requirements
 # The Noise layer's known answers (tests/gen_noise_vectors.py; test.sh checks they are current).
 NOISE_VECTORS := tests/noise_vectors.txt
 
@@ -117,23 +119,48 @@ $(B)/obj/gen/sounds.gen.o: $(SOUNDS_GEN)
 $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/posix.o $(B)/obj/host/baud.o
 	$(CXX) $^ -o $@
 
-# The engine's walks, planned with no body, for the judge (mind/tests/enginejudge.py).
+# The engine's walks, planned with no body, for the judge (mind/tests/enginejudge.py); on the frozen
+# model for the Python tests (kilo.engine picks it in a process on the frozen model).
 $(B)/engine-judge: $(CORE_OBJS) $(B)/obj/host/engine_judge.o
 	$(CXX) $^ -o $@
+FRZ_OBJS := $(CORE_CXX:%.cpp=$(B)/frz/%.o) $(CORE_C:%.c=$(B)/obj/%.o)
+$(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FROZEN) -MMD -c $< -o $@
+$(B)/frz/host/%.o: %.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FROZEN) -MMD -c $< -o $@
+$(B)/engine-judge-frozen: $(FRZ_OBJS) $(B)/frz/host/engine_judge.o
+	$(CXX) $^ -o $@
 
-# ---- unit tests (sanitizers, own objects) ----------------------------------
+# ---- the frozen model (protocol/frozen_model.toml) --------------------------------------
+# The unit tests and engine-judge-frozen are built on the frozen model: the protocol header generated
+# from the spec with the frozen [model] (protocol/gen.py --frozen; the same guard as the live header, so
+# included first it is the only one). They test the code's properties on a body that does not change as
+# Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
+FROZEN_H := $(B)/frozen/kilo_protocol.h
+FROZEN := -include $(FROZEN_H)
+$(FROZEN_H): $(REPO)/protocol/spec.toml $(REPO)/protocol/frozen_model.toml $(REPO)/protocol/gen.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(REPO)/protocol/gen.py --frozen $(dir $@)
+	@touch $@
+
+# ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o)
 
-$(B)/san/%.o: $(KERNEL)/%.cpp
+$(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(SAN) -O1 -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -c $< -o $@
 $(B)/san/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD $^ -o $@ -pthread
-$(B)/%: tests/%.cpp $(SAN_OBJS)
-	$(CXX) $(CXXFLAGS) $(SAN) -O1 -MMD $< $(SAN_OBJS) -o $@
+$(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD $< $(SAN_OBJS) -o $@
+# What Kilo needs of the live model: the one unit test on it (the program's objects).
+$(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
+	$(CXX) $(CXXFLAGS) -MMD $< $(CORE_OBJS) -o $@
 
 # The JSON vectors flattened to lines a C++ test reads without a JSON parser.
 $(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(REPO)/protocol/vectors/*.json) $(REPO)/protocol/gen/kilo_protocol.py
