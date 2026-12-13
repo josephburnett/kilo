@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = ["noiseprotocol>=0.3.1"]
 
 [project.optional-dependencies]
-test = ["pytest"]  # optional: pytest-xdist for `pytest -n 4`
+test = ["pytest", "pytest-xdist"]  # the suite runs on several cores: pytest -n 8
 # PyYAML for personality.yaml (apt python3-yaml on Raspbian); without it a
 # built-in parser reads the subset the file uses.
 behaviour = ["PyYAML>=5"]

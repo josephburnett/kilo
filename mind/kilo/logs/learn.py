@@ -67,7 +67,6 @@ each trot diagonal counted once) and says when they are too few to fit.
    cycle against the plan's, the board's correction, the pack; per walk toward a wall the ground fraction
    (kilo.logs.wall). Then per gait and motion the share and own turn fitted over the engine's walks, the own
    turn by boot and against speed and the pack, and the ground fraction per gait.
-   ``mind/tests/fixtures/walks.json`` holds the same over every recorded walk.
 
 Fixtures (mind/tests/fixtures: plays of boots whose recordings are on another machine) join the strength
 and margin readings unless ``--no-fixtures``: the predictor (``kilo.engine.predict``, the kernel's own,

@@ -374,3 +374,16 @@ Where the code is not yet one path, one model and one stream.
       rule; one record of who has the body; pose and body as one
       structure the planner and watch take and return; its changes
       recorded; then items 41 and 42.
+
+49. **What a fresh card loses.**
+    - Gap: the boot number counts up from the highest on the card, so a
+      new card starts again at 1 and clashes with boots already in
+      `data/` (item 33); the last good board images for a rollback and
+      the note that a board image failed to flash live only on the
+      card; the card tools never rewrite `config.txt`, so a card's copy
+      can drift from the source.
+    - Why: the card is disposable; a fresh one must give back the same
+      Kilo.
+    - To close: the card write sets the next boot number from
+      `data/index.json` and writes `config.txt`; the rollback image
+      comes from the build, not the card.
