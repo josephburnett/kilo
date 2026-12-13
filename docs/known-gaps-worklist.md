@@ -471,3 +471,76 @@ Where the board's balance through the declared support falls short.
     - Why: a stop must leave him safer than the move would have.
     - To close: the landing from a stop judged by the predictor like any
       move, from where he is, and refused for a safer one when it tips.
+
+## The architecture
+
+Where the code is not yet one path, one model and one stream.
+
+45. **Some moves go round the one path.**
+    - Gap: `SET_POSTURE` goals (the calibration pose, waking from limp,
+      going limp, rest before a restart or update, the end of the
+      self-measurement) make the board move with no prediction, watch or
+      support. The rear-up has its own branch in the remote. The trick
+      player is started from six places.
+    - Why: these moves are never checked for tipping and analysis cannot
+      see them as moves.
+    - To close: every posture through the planner; one request module that
+      alone may start the player, the walker and a posture goal.
+
+46. **What the Pi decides is recorded as sentences.**
+    - Gap: a play's start and end, a key's outcome, a stop, the servo load,
+      the behaviour's choices and the link's statistics are log lines the
+      laptop reads back with patterns; the watch's expected attitude and
+      room per reading are not recorded, so the laptop keeps a copy of the
+      watch. A frame is stamped when the loop polls, about 1 ms late.
+    - Why: a reworded line silently drops plays from the learning, and the
+      laptop's copy can disagree with what ran.
+    - To close: records in the spec for each of these, written as they
+      happen and read as data; the stamp taken where the bytes arrive.
+
+47. **The kernel's engine answers the laptop in printed text.**
+    - Gap: `engine-judge` prints and `kilo/engine.py` splits the lines.
+    - Why: every new output is two edits in step; a renamed field breaks
+      quietly.
+    - To close: the engine as a library the laptop calls, or JSON.
+
+48. **Parts of the mind and the model exist again in Python.**
+    - Gap: behaviour, perception, intent, the link client, a Python board
+      and the model's geometry (about 9,000 lines) repeat the kernel as
+      references for test vectors; `test_one_model` holds only constants
+      in step.
+    - Why: each change is made twice or the reference goes stale.
+    - To close: item 47, the kernel generating its own vectors, then the
+      copies deleted. The trick dynamics stay: they are another model.
+
+49. **Tests pin the live model, and learned tables sit in the protocol.**
+    - Gap: tests assert today's predictions (57 bounds in one rear-up
+      file), so each learning step breaks them; each learned number means
+      generate, vendor, rebuild and commit.
+    - Why: it slows the learning and tempts tuning tests to the model.
+    - To close: behaviour tested on a frozen model; today's numbers
+      reported by `kilo.logs errors`; learned tables in their own file.
+
+50. **Body numbers typed outside the spec.**
+    - Gap: the idle layer's sit and stand, the guard's stopping distances
+      and a few get-up and rear-up lengths are literals the one-model test
+      does not see.
+    - Why: a spec change leaves them on the old body.
+    - To close: read them from the spec; the test scans for such literals.
+
+51. **Unused code and builds.**
+    - Gap: the raw bridge to the board, the netboot loader, the rear-up
+      build switch every build sets, the planner bench built by default,
+      readers of old recording formats in every analysis, hand-made
+      fixtures for boots now in `data/`, the sound system with no speaker
+      (the owner's to decide).
+    - Why: build time, a way round the mind, and false help text.
+    - To close: delete them; old recordings converted once to the current
+      form beside the originals.
+
+52. **The board has no room, and solves legs the mind also solves.**
+    - Gap: 29,504 of 30,720 bytes. About 2 KB is its own leg geometry for
+      foot-mode poses, a second balance beside the joint-mode one.
+    - Why: no board feature fits; two leg solvers must agree.
+    - To close (a decision): the walker sends joints and the board keeps
+      one mode.
