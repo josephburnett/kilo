@@ -1,6 +1,7 @@
 #include "engine/walker.h"
 #include "engine/rest.h"
 #include "link/names.h"
+#include "request/goal.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -276,10 +277,7 @@ void Walker::begin_setup(const WalkGoal& goal, uint64_t now) {
 }
 
 void Walker::posture_stance(bool balance) {
-  kilo_set_posture_t p = {};
-  p.posture = KILO_POSTURE_STANCE;
-  p.flags = balance ? KILO_POSTURE_FLAGS_BALANCE : 0;
-  link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&p, sizeof p);
+  request::send_posture(link_, KILO_POSTURE_STANCE, 0, balance ? KILO_POSTURE_FLAGS_BALANCE : 0);
 }
 
 void Walker::setup_step(uint64_t now) {

@@ -3,6 +3,7 @@
 #include "link/consts.h"
 #include "link/names.h"
 #include "proto/kilo_names.h"
+#include "request/goal.h"
 #include "util/fmt.h"
 #include "util/log.h"
 
@@ -360,9 +361,8 @@ int64_t TrickPlayer::body_tick_now(uint64_t now) const {
 // played (held back meanwhile) goes instead: the body takes that one.
 void TrickPlayer::end_posture(uint8_t ticks) {
   if (link_.goal(KILO_MSG_SET_POSTURE) == nullptr) {
-    uint8_t p[KILO_SET_POSTURE_LEN] = {0, trick_->end_posture,
-                                       ticks != 0 ? ticks : (uint8_t)KILO_PARAM_XFADE_TICKS_DEFAULT, posture_flags_};
-    own_goal_ = link_.set_goal(KILO_MSG_SET_POSTURE, p, sizeof p);
+    own_goal_ = request::send_posture(link_, trick_->end_posture,
+                                      ticks != 0 ? ticks : (uint8_t)KILO_PARAM_XFADE_TICKS_DEFAULT, posture_flags_);
   }
   link_.hold_goal(KILO_MSG_SET_POSTURE, false);
 }

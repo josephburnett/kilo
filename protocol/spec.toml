@@ -1988,7 +1988,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 3                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; bump on any change
+walk_format = 4                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2133,6 +2133,7 @@ WATCH = 15                     # rec_watch: one reading the watch judged (each T
 LOOP = 16                      # rec_loop: the loop's timing and the link's errors, once a second
 BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
+REQUEST = 19                   # rec_request: a move asked of the one request path (kernel/mind/request/request.h) and its answer
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2180,6 +2181,29 @@ FALLEN = 7                     # a move off his feet while he lies on a side or 
 MODEL = 8                      # the model refused the move (tipping, servo load) or it could not be made
 NO_BODY = 9                    # no TELEMETRY from the body, or no link
 WALK = 10                      # the walk could not start or change
+
+[enums.request_asker]          # rec_request.asker: who asked the request path for a move
+KEY = 0                        # a remote key (kernel/mind/remote/remote.h)
+LAPTOP = 1                     # the laptop (its TRICK through the remote, its POSTURE, the REST before a restart)
+BEHAVIOUR = 2                  # the behaviour tree (its postures and tricks)
+IDLE = 3                       # the alive layer (its small moves and tricks; the guard's lean back)
+INTENT = 4                     # the posture intents (their moves, the get-up, the postures they latch)
+GUARD = 5                      # the distance guard (its stop and walk back)
+SLEEP = 6                      # light sleep (REST before a move out of LIMP, LIMP)
+MEASURE = 7                    # the self-measurement (its STANCE before the stream, STAND at its end)
+MIND = 8                       # the mind's own (the get-up once he has lain still)
+
+[enums.request_what]           # rec_request.what
+PLAY = 0                       # a trick into the trick player (id: the play)
+WALK = 1                       # a walk started or changed
+POSTURE = 2                    # a SET_POSTURE goal (posture: which)
+MAKE = 3                       # a move asked of the maker (id: the ticket); its play is a PLAY
+
+[enums.request_check]          # rec_request.check: what judged the motion the request produces
+PLANNED = 0                    # planned on the model, checked for tipping and load, watched while it plays
+HELD = 1                       # a posture goal where he already is (the end of a planned move, the posture reached)
+UNCHECKED = 2                  # the board's own change to the posture: no prediction, no watch, no support
+LIMP = 3                       # the servos off: nothing pushes, not a move
 
 [enums.estimate_state]         # rec_state: the state estimate (kernel/mind/intent/table.h State)
 UNKNOWN = 0
@@ -2499,6 +2523,19 @@ fields = [
   { name = "throttled", type = "u32", note = "get_throttled's bits (0 under-voltage now, 16 since)" },
   { name = "board_up_s", type = "u32", unit = "s", note = "RESTARTED: the board's uptime (STATS)" },
   { name = "mind_up_s", type = "u32", unit = "s", note = "RESTARTED: this mind's" },
+]
+
+[structs.rec_request]          # 10 B: REQUEST
+record = "REQUEST"
+texts = ["name", "detail"]
+fields = [
+  { name = "asker", type = "u8", enum = "request_asker" },
+  { name = "what", type = "u8", enum = "request_what" },
+  { name = "accepted", type = "u8", note = "1: accepted; 0: refused (reason, detail)" },
+  { name = "reason", type = "u8", enum = "key_reason", note = "refused: why" },
+  { name = "check", type = "u8", enum = "request_check" },
+  { name = "posture", type = "u8", note = "POSTURE: enum posture; else 255" },
+  { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
 ]
 
 [structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)

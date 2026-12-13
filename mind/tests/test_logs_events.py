@@ -169,6 +169,23 @@ def test_a_played_trick_a_stop_and_a_refused_key_are_records() -> None:
     assert any(p.run == 0 and p.trick.startswith("alive_") for p in events.plays(s))
 
 
+def test_every_move_asked_is_a_request() -> None:
+    """The request path's records (host.walk_format 4): the key's rear-up made and played, the battery's
+    refusal of the third with its reason (the key's words say "refused:" like every trick key's), B6 as a
+    posture the intent plans, the alive layer's small moves as the idle layer's plays."""
+    s = _host("tricks")
+    rq = events.requests(s)
+    assert rq and [q.t_us for q in rq] == sorted(q.t_us for q in rq)
+    plays = [q for q in rq if q.what == "PLAY" and q.accepted]
+    assert any(q.asker == "KEY" and q.name == "rear_up" and q.check == "PLANNED" and q.id > 0 for q in plays)
+    made = [q for q in rq if q.what == "MAKE" and q.asker == "KEY" and q.name == "rear_up"]
+    assert any(q.accepted for q in made) and any(not q.accepted and q.reason == "BATTERY" and q.detail for q in made)
+    assert any(q.asker == "IDLE" and q.name.startswith("alive_") for q in plays)
+    assert any(q.asker == "KEY" and q.what == "POSTURE" and q.posture == "STAND" and q.check == "PLANNED" for q in rq)
+    assert all(q.reason == "NONE" for q in rq if q.accepted)
+    assert not any("rear_up failed" in k.detail for k in events.keys(s))
+
+
 def test_a_behaviour_choice_and_the_state_estimate_are_records() -> None:
     s = _host("behaviour")
     cs = events.choices(s)

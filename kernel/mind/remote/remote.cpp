@@ -45,11 +45,10 @@ int matching_level(const engine::Gait& from, const engine::Gait& to, int level) 
 
 namespace {
 constexpr uint64_t kTrickStopWaitUs = 6000000;  // a stopped trick's end (the body leaving the stream; the rear-up lands the way it went up)
-constexpr uint64_t kRearPlanUs = 3000000;  // the rear-up made within this, or the key fails
-// One of the original's tricks made within this, or the key fails. The most work one takes: hi, about 40000
+// A key's trick made within this, or the key fails. The most work one takes: hi, about 40000
 // rest steps (its way in, the engine's way back from its paw put down, the landings), at most kPassRestSteps
 // a loop pass: about 0.8 s on the Pi (19 us a step), 2.5 s in the host tests' 4 ms passes.
-constexpr uint64_t kSkillPlanUs = 6000000;
+constexpr uint64_t kPlanUs = 6000000;
 
 int iabs(int v) { return v < 0 ? -v : v; }
 
@@ -70,10 +69,13 @@ double stop_timeout_s(double period_ms) {
   return 2 * period_ms / 1000.0 + 3.5;  // walker.py stop_timeout(): the stride's ramp-down is up to 2 s
 }
 
-RemoteControl::RemoteControl(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player,
-                             engine::Maker& maker, Clock& clock, Log& log)
-    : link_(link), walker_(walker), player_(player), maker_(maker), clock_(clock), log_(log),
-      pattern_(engine::find_gait("walk")) {}
+RemoteControl::RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log)
+    : link_(link), req_(requests), walker_(requests.walker()), player_(requests.player()), maker_(requests.maker()),
+      clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {}
+
+request::Asker RemoteControl::asker() const {
+  return key_ == &laptop_key_ ? request::Asker::Laptop : request::Asker::Key;
+}
 
 bool RemoteControl::direction(engine::Direction* d) const {
   if (!walking_ || !walker_.active()) return false;
@@ -201,7 +203,7 @@ void RemoteControl::poll() {
 
 void RemoteControl::done(const char* what, bool failed) {
   phase_ = Phase::Idle;
-  maker_.release(ticket_);  // played, refused or cancelled: the maker holds nothing more for this key
+  req_.release(ticket_);  // played, refused or cancelled: the maker holds nothing more for this key
   ticket_ = 0;
   last_failed_ = failed;
   actions_++;
@@ -263,7 +265,7 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
     n += format(what + n, sizeof what - n, "%s%s", n > 8 ? ", " : "", s);
   };
   if (walker_.active()) {  // the quick stop: the feet down where they are, the legs squared up, STANCE
-    walker_.halt();
+    req_.halt_walk();
     part("walk: the quick stop");
   }
   if (measure_ != nullptr && measure_->active()) {  // into STAND
@@ -451,11 +453,11 @@ void RemoteControl::dispatch(uint64_t now) {
         heading_ = Heading::Straight;
         level_ = up ? 1 : -1;
         steer_ = 0;
-        const char* why = walker_.start(walk_goal());
-        if (why != nullptr) {  // refused: the walk's state starts over
+        request::Answer a = req_.ask(request::Request::walking(asker(), walk_goal()));
+        if (!a.accepted) {  // refused: the walk's state starts over
           reset_motion();
           char what[96];
-          format(what, sizeof what, "turn ended: walk failed: %s", why);
+          format(what, sizeof what, "turn ended: walk failed: %s", a.detail);
           refuse(what, KILO_KEY_REASON_WALK);
           return;
         }
@@ -476,7 +478,11 @@ void RemoteControl::dispatch(uint64_t now) {
       const bool changed = l != level_ || steer_ != 0;
       level_ = l;
       steer_ = 0;
-      const char* why = changed ? walker_.start(walk_goal()) : nullptr;
+      const char* why = nullptr;
+      if (changed) {
+        request::Answer a = req_.ask(request::Request::walking(asker(), walk_goal()));
+        if (!a.accepted) why = a.detail;
+      }
       char factor[16], v[16], what[160];
       behaviour::format_g(factor, sizeof factor, speed_factor(*pattern_, level_));
       engine::Timing t = timing_now();
@@ -506,7 +512,7 @@ void RemoteControl::dispatch(uint64_t now) {
 void RemoteControl::stop_then_act(uint64_t now) {
   reset_motion();
   if (body_walking()) {
-    walker_.halt();
+    req_.halt_walk();
     double period = walker_.active() ? (double)walker_.solver().timing().period_ms : 0.0;
     phase_ = Phase::StopWalk;
     deadline_ = now + (uint64_t)(stop_timeout_s(period) * 1e6);
@@ -528,7 +534,7 @@ void RemoteControl::step() {
       return;
     case Phase::StopWalk: {
       if (walker_.active() && now < deadline_) return;
-      if (walker_.active()) walker_.abort();  // client.posture() takes the legs anyway
+      if (walker_.active()) req_.abort_walk();  // the posture takes the legs anyway
       if (player_.busy()) {
         stop_trick();
         phase_ = Phase::StopTrick;
@@ -552,32 +558,14 @@ void RemoteControl::step() {
       if (now < deadline_) return;
       act();
       return;
-    case Phase::PlanRear: {  // the rear-up made a slice a pass (engine/maker.h)
+    case Phase::Plan: {  // the key's trick made a slice a pass (engine/maker.h)
       engine::PlanState s = maker_.state(ticket_);
       if (s == engine::PlanState::Planning && now < deadline_) return;
       if (s != engine::PlanState::Ready) {
-        char what[128];
-        const char* why = s == engine::PlanState::Planning ? "not made in time" : maker_.why(ticket_);
-        format(what, sizeof what, "rear_up failed: %s", why);
-        if (notes_ != nullptr) notes_->refused(key_->name, why);
-        refuse(what, KILO_KEY_REASON_MODEL);
+        refused_trick(s == engine::PlanState::Planning ? "not made in time" : maker_.why(ticket_), KILO_KEY_REASON_MODEL);
         return;
       }
-      play_rear();
-      return;
-    }
-    case Phase::PlanSkill: {  // one of the original's tricks made a slice a pass (engine/maker.h)
-      engine::PlanState s = maker_.state(ticket_);
-      if (s == engine::PlanState::Planning && now < deadline_) return;
-      if (s != engine::PlanState::Ready) {
-        char what[160];
-        const char* why = s == engine::PlanState::Planning ? "not made in time" : maker_.why(ticket_);
-        format(what, sizeof what, "%s refused: %s", key_->name, why);
-        if (notes_ != nullptr) notes_->refused(key_->name, why);
-        refuse(what, KILO_KEY_REASON_MODEL);
-        return;
-      }
-      play_skill();
+      play_made();
       return;
     }
     case Phase::MeasureStand: {  // the second C5: standing, then the self-measurement once he is still
@@ -599,72 +587,20 @@ void RemoteControl::step() {
 
 void RemoteControl::stop_trick() {
   uint8_t ticks = player_.stop_ticks();
-  player_.stop();
+  req_.stop_play();
   // the way back streamed (the player busy until he is there): nothing more to wait for; else the body's
   // own change to the end posture, its crossfade + 0.1 s
   settle_us_ = !player_.stopping() && ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;
 }
 
-// The rear-up made: play it.
-void RemoteControl::play_rear() {
-  char what[128];
-  const char* why = "the player is busy";
-  const engine::Made& made = *maker_.ready(ticket_);
-  const tricks::Trick& t = *made.trick;
-  const engine::Rear& rear = maker_.rear();
-  uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
-  if (play == 0) {
-    format(what, sizeof what, "rear_up failed: %s", why);
-    if (notes_ != nullptr) notes_->refused(key_->name, why);
-    refuse(what, KILO_KEY_REASON_MODEL);
-    return;
-  }
-  played(play);
-  uint32_t ticks = 0;
-  tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
-  char top[12];
-  tricks::fmt_a16(top, t.track_a16[rear.top_frame()]);
-  format(what, sizeof what, "rear_up started: up to %s deg nose up (the model), %u s; B6, C7, a walk or another trick key bring him down",
-         top, (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
-  done(what, false);
-  // the servo loads the model predicts, for the recording to be held against (engine/rest.h worst_load)
-  static const char* const kJointWords[] = {"pan", "tilt", "tail", "left front shoulder", "right front shoulder",
-                                            "hind shoulders", "hind shoulders", "left front knee", "right front knee",
-                                            "hind knees", "hind knees"};
-  int jn = rear.load_joint();
-  logf(log_, LogLevel::Info,
-       "rear_up loads (the model): at most %d.%02d kg cm (%s, in %s); %d ms past %d.%02d on the way up, %d ms down",
-       planner::round_i(rear.load_peak() * 100) / 100, planner::round_i(rear.load_peak() * 100) % 100,
-       jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear.load_where(), planner::round_i(rear.over_up_s() * 1000),
-       planner::round_i(maker_.model().hold_kgcm * 100) / 100, planner::round_i(maker_.model().hold_kgcm * 100) % 100,
-       (int)planner::round_i(rear.over_down_s() * 1000));
-  // the stand on the hind feet and the tail (engine/rear.h), and how near an edge or a fall the model has him
-  const engine::RearStand& st = rear.stand();
-  logf(log_, LogLevel::Info,
-       "rear_up stand (the model): %d deg nose up, the paws %d mm up (%d stretched), hind shoulders %d.%02d, knees "
-       "%d.%02d kg cm, the tail tip carries %d g",
-       (int)planner::round_i(st.pitch), (int)planner::round_i(st.paw_mm), (int)planner::round_i(st.reach_mm),
-       (int)planner::round_i(st.sh_kgcm * 100) / 100, (int)planner::round_i(st.sh_kgcm * 100) % 100,
-       (int)planner::round_i(st.kn_kgcm * 100) / 100, (int)planner::round_i(st.kn_kgcm * 100) % 100,
-       (int)planner::round_i(st.tail_g));
-  logf(log_, LogLevel::Info,
-       "rear_up margins (the model): nearest an edge %d mm (in %s), the largest topple %d mm (in %s), on a stop %d mm",
-       (int)planner::round_i(rear.edge()), rear.edge_where(), (int)planner::round_i(rear.drop()), rear.drop_where(),
-       (int)planner::round_i(rear.stop_drop()));
-}
-
-// The maker refused the key's ask (ticket_): "<name> refused: <why>" ("rear_up failed: <why>" but for the
-// battery). The battery (the maker's judge, which recorded the refused trick) counts in battery_refusals()
-// (the Mind's eyes); any other why is recorded here.
-void RemoteControl::refused_ask() {
+// "<trick> refused: <why>": the key refused. A battery refusal counts in battery_refusals() (the Mind's eyes;
+// the maker's judge recorded the refused trick); any other why is recorded here.
+void RemoteControl::refused_trick(const char* why, uint8_t reason) {
   char what[160];
-  const char* why = maker_.why(ticket_);
-  bool battery = maker_.battery_refused(ticket_);
-  if (battery) battery_refusals_++;
+  if (reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;
   else if (notes_ != nullptr) notes_->refused(key_->name, why);
-  if (!battery && str_eq(key_->name, "rear_up")) format(what, sizeof what, "rear_up failed: %s", why);
-  else format(what, sizeof what, "%s refused: %s", key_->name, why);
-  refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_MODEL);
+  format(what, sizeof what, "%s refused: %s", key_->name, why);
+  refuse(what, reason);
 }
 
 void RemoteControl::start_trick() {
@@ -682,55 +618,40 @@ void RemoteControl::start_trick() {
     refuse(what, KILO_KEY_REASON_NO_BODY);
     return;
   }
-  // the move's battery is judged as it is asked for (the maker's judge: Mind::move_battery)
+  // made from the model now, a slice a pass (the rear-up, engine/rear.h; the original firmware's, engine/
+  // skill.h, from where the state estimate has him, over the last posture key); the move's battery is judged
+  // as it is asked for (the maker's judge: Mind::move_battery)
   engine::MoveAsk a;
   a.name = key_->name;
   a.who = key_ == &laptop_key_ ? engine::Asker::Laptop : engine::Asker::Key;
-  if (str_eq(key_->name, "rear_up")) {  // the engine's (engine/rear.h): made now, a slice a pass
-    ticket_ = maker_.ask(a);
-    if (maker_.state(ticket_) == engine::PlanState::Failed) {
-      refused_ask();
-      return;
-    }
-    phase_ = Phase::PlanRear;
-    deadline_ = clock_.now_us() + kRearPlanUs;
-    return;
-  }
-  // the original firmware's (engine/skill.h): made from the model now, a slice a pass
   uint8_t seen = posture_hook_ != nullptr ? posture_hook_->where() : 0;
-  if (seen != 0) at_ = seen;  // where the state estimate has him, over the last posture key
+  if (seen != 0) at_ = seen;
   a.at = at_;
-  ticket_ = maker_.ask(a);
-  if (maker_.state(ticket_) == engine::PlanState::Failed) {
-    refused_ask();
+  request::Answer made = req_.ask(request::Request::making(asker(), a));
+  ticket_ = made.id;
+  if (!made.accepted) {
+    refused_trick(made.detail, made.reason);
     return;
   }
-  phase_ = Phase::PlanSkill;
-  deadline_ = clock_.now_us() + kSkillPlanUs;
+  phase_ = Phase::Plan;
+  deadline_ = clock_.now_us() + kPlanUs;
 }
 
-// One of the original's tricks made: play it.
-void RemoteControl::play_skill() {
-  char what[160];
-  const char* why = "the player is busy";
+// The key's trick made: play it.
+void RemoteControl::play_made() {
+  char what[192];
   const engine::Made& made = *maker_.ready(ticket_);
   const tricks::Trick& t = *made.trick;
-  uint32_t play = player_.start(t, false, tricks::kSpeedUnity, &why);
-  if (play == 0) {
-    format(what, sizeof what, "%s failed: %s", key_->name, why);
-    if (notes_ != nullptr) notes_->refused(key_->name, why);
-    refuse(what, KILO_KEY_REASON_MODEL);
+  request::Answer a = req_.ask(request::Request::play(asker(), t));
+  if (!a.accepted) {
+    refused_trick(a.detail, KILO_KEY_REASON_MODEL);
     return;
   }
-  played(play);
+  played(a.id);
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
-  const engine::Screen& s = made.screen;
-  char lean[16];
-  format_fixed(lean, sizeof lean, planner::fixed_i(s.worst(), 1), 1);
-  format(what, sizeof what, "trick %s started from %s (%u s, the model's worst lean %s deg%s; B6 or C7 stop it)",
-         key_->name, engine::posture_word(t.end_posture), (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u), lean,
-         s.risky ? ", RISKY" : "");
+  format(what, sizeof what, "%s started: %s, %u s; B6 or C7 stop it", key_->name, made.what,
+         (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
   done(what, false);
 }
 
@@ -753,7 +674,11 @@ bool RemoteControl::take_posture(const char* name) {
     format(who, sizeof who, "remote %s", key_->grid);
     return posture_hook_->posture(name, who);
   }
-  return client_posture(link_, &walker_, name);
+  if (code < 0) return false;
+  return req_.ask(request::Request::goal(asker(), (uint8_t)code,
+                                         code == KILO_POSTURE_LIMP ? request::Check::Limp : request::Check::Unchecked, 0,
+                                         0, true))
+      .accepted;
 }
 
 void RemoteControl::act() {
@@ -804,7 +729,8 @@ void RemoteControl::act() {
     case Kind::Gait:
     case Kind::Turn:
     case Kind::Speed: {
-      why = walker_.start(walk_goal());
+      request::Answer w = req_.ask(request::Request::walking(asker(), walk_goal()));
+      why = w.accepted ? nullptr : w.detail;
       if (why != nullptr) {
         reset_motion();
         format(what, sizeof what, "walk failed: %s", why);

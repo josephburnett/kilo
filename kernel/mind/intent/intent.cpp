@@ -50,9 +50,10 @@ void Intent::enter(Phase p, uint64_t now) {
   phase_at_ = now;
 }
 
-bool Intent::latch(uint8_t posture, bool balance) {
-  kilo_set_posture_t g = {0, posture, 0, (uint8_t)(balance ? KILO_POSTURE_FLAGS_BALANCE : 0)};
-  return link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g);
+bool Intent::latch(uint8_t posture, bool balance, request::Check check) {
+  return req_.ask(request::Request::goal(request::Asker::Intent, posture, check,
+                                         balance ? KILO_POSTURE_FLAGS_BALANCE : 0))
+      .accepted;
 }
 
 bool Intent::be(State goal, int8_t balance, const char* who, const char** why, planner::real tempo) {
@@ -81,7 +82,7 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
     asked_at_ = now;
     known_play_ = player_.result().play;
     // a posture takes the legs from the stream: end a walk first, so no POSE restarts the stream under the move
-    if (walker_.active()) walker_.abort();
+    if (walker_.active()) req_.abort_walk();
     enter(Phase::Settle, now);
   }
   // (a new goal while a step runs: the step ends, then Check goes on toward the new goal)
@@ -95,7 +96,7 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
 
 void Intent::cancel(const char* why) {
   if (!active()) return;
-  if (phase_ == Phase::Move && move_started_ && player_.busy()) player_.stop();
+  if (phase_ == Phase::Move && move_started_ && player_.busy()) req_.stop_play();
   n_.cancelled++;
   logf(log_, LogLevel::Info, "intent: %s dropped (%s)", state_name(goal_), why);
   format(ended_buf_, sizeof ended_buf_, "dropped: %s", why);
@@ -135,8 +136,8 @@ void Intent::give_up(State st, const char* why) {
   if (!fallen(st)) {
     logf(log_, LogLevel::Warn, "intent: he is left as he is (%s)", state_name(st));
   } else {
-    if (phase_ == Phase::Move && move_started_ && player_.busy()) player_.stop();
-    bool ok = latch(KILO_POSTURE_LIMP, false);
+    if (phase_ == Phase::Move && move_started_ && player_.busy()) req_.stop_play();
+    bool ok = latch(KILO_POSTURE_LIMP, false, request::Check::Limp);
     n_.left_limp++;
     logf(log_, LogLevel::Warn, "intent: righting gave up: he is left LIMP on the floor, he needs a hand (or B1)%s",
          ok ? "" : ": LIMP REFUSED by the link");
@@ -154,7 +155,7 @@ void Intent::body_posture(State to, uint64_t now, const char* why) {
   steps_++;
   n_.postures++;
   if (host_ != nullptr) host_->intent_moves();
-  bool ok = latch(posture, to == goal_ && balance_);
+  bool ok = latch(posture, to == goal_ && balance_, request::Check::Unchecked);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: step %d: the body's own change to %s (%s)%s", steps_,
        posture_word(posture), why, ok ? "" : ": REFUSED by the link");
   char l[96];
@@ -293,7 +294,7 @@ void Intent::decide(State st, uint64_t now) {
     const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
     uint8_t want = posture_of(goal_), flags = balance_ ? (uint8_t)KILO_POSTURE_FLAGS_BALANCE : (uint8_t)0;
     bool held = g != nullptr && g->payload[3] == flags && g->payload[1] == want;
-    bool ok = held || latch(want, balance_);
+    bool ok = held || latch(want, balance_, request::Check::Held);
     finish(ok, ok ? "there" : "the link refused SET_POSTURE");
     return;
   }
@@ -308,7 +309,7 @@ void Intent::decide(State st, uint64_t now) {
   if (b.has_telemetry && b.telemetry.mode == KILO_MODE_LIMP) {
     // the servos are off: REST first (a trick is refused in LIMP), then look again. Down: the body's fall
     // reflex trips on it and holds him; the get-up then takes over
-    bool ok = latch(KILO_POSTURE_REST, false);
+    bool ok = latch(KILO_POSTURE_REST, false, request::Check::Unchecked);
     logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: the servos are off: REST first%s",
          ok ? "" : ": REFUSED by the link");
     if (host_ != nullptr) host_->intent_moves();
@@ -353,11 +354,11 @@ void Intent::poll() {
           give_up(from_, "the trick player stayed busy");
           return;
         }
-        const char* why = nullptr;
         if (host_ != nullptr) host_->intent_moves();
-        play_ = player_.start(*move_, mirror_, tricks::kSpeedUnity, &why);
+        request::Answer a = req_.ask(request::Request::play(request::Asker::Intent, *move_, mirror_));
+        play_ = a.id;
         if (play_ == 0) {
-          logf(log_, LogLevel::Warn, "intent: the move %s was refused: %s", move_->name, why != nullptr ? why : "?");
+          logf(log_, LogLevel::Warn, "intent: the move %s was refused: %s", move_->name, a.detail[0] != 0 ? a.detail : "?");
           give_up(from_, "the move was refused");
           return;
         }
@@ -388,7 +389,7 @@ void Intent::poll() {
       if (fallen(from_) && r.play == play_) pop_tried(r);
       if (done) {
         // the body is in the move's end posture: latch it, so nothing else pulls him out of it
-        latch(move_->end_posture, to_ == goal_ && balance_);
+        latch(move_->end_posture, to_ == goal_ && balance_, request::Check::Held);
       } else {
         logf(log_, LogLevel::Warn, "intent: the move %s did not finish: %s", move_->name,
              r.play != play_ ? "another play took the trick player"

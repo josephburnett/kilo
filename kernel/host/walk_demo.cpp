@@ -19,6 +19,7 @@
 #include "link/names.h"
 #include "link/serial_link.h"
 #include "engine/walker.h"
+#include "engine_access.h"
 #include "posix.h"
 #include "util/log.h"
 
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   uint32_t tick0 = link.state().tick;
-  const char* err = walker.start(goal);
+  const char* err = test::walk(walker, goal);
   if (err != nullptr) {
     logf(log, LogLevel::Error, "walk refused: %s", err);
     return 1;

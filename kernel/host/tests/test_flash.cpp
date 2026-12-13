@@ -586,8 +586,10 @@ struct HostRig {
   uint8_t seq = 0;
   std::vector<HostFrame> stash;  // what command() read besides its RESULT
 
+  LatchPostures postures{link};
   HostRig() {
     link.connect();
+    server.set_posture_hook(&postures);
     server.attach_flasher(flasher, image);
     server.attach_updater(updater);
     server.attach_keeper(keeper);

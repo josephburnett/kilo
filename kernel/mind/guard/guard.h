@@ -79,8 +79,8 @@
 #define KILO_MIND_GUARD_GUARD_H
 #include <stdint.h>
 #include "link/serial_link.h"
-#include "engine/walker.h"
 #include "platform.h"
+#include "request/request.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -217,7 +217,8 @@ class GuardHost {
 
 class DistanceGuard {
  public:
-  DistanceGuard(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log);
+  // Its stops and walks back are asked of the request path (request/request.h) as the Guard's.
+  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log);
   void set_host(GuardHost* host) { host_ = host; }
   void set_enabled(bool on);
   bool enabled() const { return on_; }
@@ -282,7 +283,8 @@ class DistanceGuard {
   void eyes_step();
 
   SerialLink& link_;
-  engine::Walker& walker_;
+  request::Requests& req_;
+  const engine::Walker& walker_;
   Clock& clock_;
   Log& log_;
   GuardHost* host_ = nullptr;

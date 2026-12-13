@@ -73,9 +73,8 @@
 #include "engine/posture.h"
 #include "intent/estimate.h"
 #include "link/serial_link.h"
-#include "engine/walker.h"
 #include "platform.h"
-#include "tricks/player.h"
+#include "request/request.h"
 
 namespace kilo {
 namespace intent {
@@ -113,9 +112,10 @@ class Intent {
   static constexpr int kMaxSteps = 6;                  // steps in all
   static constexpr int kMaxRightings = engine::kPopTries;  // get-up tries per intent
 
-  Intent(SerialLink& link, Clock& clock, Log& log, tricks::TrickPlayer& player, engine::Walker& walker,
-         const Estimator& estimator)
-      : link_(link), clock_(clock), log_(log), player_(player), walker_(walker), est_(estimator) {}
+  // Its moves and the postures it latches are asked of the request path (request/request.h) as Intent's.
+  Intent(SerialLink& link, Clock& clock, Log& log, request::Requests& requests, const Estimator& estimator)
+      : link_(link), clock_(clock), log_(log), req_(requests), player_(requests.player()), walker_(requests.walker()),
+        est_(estimator) {}
   void set_host(IntentHost* h) { host_ = h; }
   // A righting move is playing or about to.
   bool righting_now() const { return active() && fallen(from_) && phase_ == Phase::Move; }
@@ -166,7 +166,8 @@ class Intent {
   void decide(State st, uint64_t now);
   void start_edge(const Edge& e, State st, uint64_t now);
   void planned(engine::PlanState ps, uint64_t now);
-  bool latch(uint8_t posture, bool balance);
+  // The posture goal (check: where he is already, the board's own change, or LIMP).
+  bool latch(uint8_t posture, bool balance, request::Check check);
   void body_posture(State to, uint64_t now, const char* why);
   void finish(bool reached, const char* why);
   void give_up(State st, const char* why);
@@ -178,8 +179,9 @@ class Intent {
   SerialLink& link_;
   Clock& clock_;
   Log& log_;
-  tricks::TrickPlayer& player_;
-  engine::Walker& walker_;
+  request::Requests& req_;
+  const tricks::TrickPlayer& player_;
+  const engine::Walker& walker_;
   const Estimator& est_;
   IntentHost* host_ = nullptr;
 
