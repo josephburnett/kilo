@@ -731,7 +731,7 @@ void test_rear_up_key_off() {
 }
 
 // The rear-up plays as the model predicts: every pass the fake body's pitch is set to what the trick's
-// own path watch predicts then (tricks/model.h GuardWatch::predicted), its roll to `roll_a16`.
+// own path predicts then (tricks/model.h GuardWatch::predicted), its roll to `roll_a16`.
 void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, tricks::GuardWatch* w = nullptr, int16_t nose_down_a16 = 0) {
   static tricks::GuardWatch own;
   tricks::GuardWatch& g = w != nullptr ? *w : own;
@@ -815,12 +815,17 @@ void test_rear_up_key() {
     CHECK(r.remote.battery_refusals() == 0 && r.remote.failures() == 1);
     CHECK(r.body.count(KILO_MSG_POSE) == 0);
   }
-  {  // a body that stays level (pushed down, or the model wrong): off the path once he should be up, down
+  {  // a body that stays level (pushed down, or slow): behind the move is not past it (tricks/model.h
+     // GuardWatch): the whole move plays, the log says how far off the model it got
     Rig r;
     r.key_done("A1");
-    r.run_ms(4000);
-    CHECKF(r.log.has("trick rear_up: off the path in "), "the path watch");
-    CHECK(r.log.has(" the planned way down") || stopped_to_stand(r, stop));
+    uint32_t ticks = 0;
+    tricks::total_ticks(*r.player.trick(), tricks::kSpeedUnity, &ticks);
+    r.run_ms((int)(ticks * 20) + 1500);
+    CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone && !r.log.has("OFF BALANCE"), "reason %u guard %s",
+           (unsigned)r.player.result().reason, r.player.result().guard != nullptr ? r.player.result().guard : "-");
+    // the move that turns him faster than the board's balance follows is named when it starts
+    CHECK(r.log.has("trick rear_up: faster than the balance follows (50 deg/s): ") && r.log.has("lower nose down "));
   }
   {  // a body that follows the model: the whole move, up, the hold on the stand, down, ends DONE in STAND
     Rig r;
@@ -852,29 +857,31 @@ void test_rear_up_key() {
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kStopped, "reason %u",
            (unsigned)r.player.result().reason);
   }
-  {  // a roll that grows on the stand: the roll watch stops it, and he lands the planned way
+  {  // a roll that grows on the stand (60 deg/s): the watch stops it before it is past the model's room that
+     // way, and he lands the planned way
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
     uint32_t to_rise = 20;
     for (int f = 0; f < 5; f++) to_rise += t->frames[f].dur + (f < 4 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_rise * 20));
-    follow_path(r, 200, (int16_t)(12 * 16));
-    CHECKF(r.log.has("trick rear_up: roll 12.0 deg past 9.0: stopping"), "the roll watch");
+    for (int ms = 0; ms < 600 && !r.log.has("OFF BALANCE"); ms += 20) follow_path(r, 20, (int16_t)(ms * 60 * 16 / 1000));
+    CHECKF(r.log.has("trick rear_up: OFF BALANCE at ") && r.log.has(": the roll ") && r.log.has("its room "),
+           "the roll");
     CHECK(r.log.has("trick rear_up: landing: from"));
   }
-  {  // a tilted start (his left side 10 deg down): the roll watch stops it at once, the straight line to STAND
+  {  // a tilted start (his left side 30 deg down, past the room standing): stopped once the move is watched
+     // (the crouch on), the straight line to STAND
     Rig r;
-    r.body.roll = 10 * 16;
+    r.body.roll = 30 * 16;
     r.run_ms(40);
     r.key_done("A1");
-    r.run_ms(300);
+    r.run_ms(1500);
     until_free(r);
-    CHECKF(r.log.has("trick rear_up: roll 10.0 deg past 9.0: stopping") && r.stopped() && stopped_to_stand(r, stop),
-           "the roll watch at the start");
+    CHECKF(r.log.has("trick rear_up: OFF BALANCE at ") && r.stopped() && stopped_to_stand(r, stop), "the tilted start");
   }
   {  // pushed: his nose 6 deg further down all along than the model has it (a hand on his back, a soft
-     // floor): inside the band, the whole move plays
+     // floor): the whole move plays
     Rig r;
     r.key_done("A1");
     uint32_t ticks = 0;
@@ -882,29 +889,19 @@ void test_rear_up_key() {
     follow_path(r, (int)(ticks * 20) + 1500, 0, nullptr, (int16_t)(6 * 16));
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone, "reason %u", (unsigned)r.player.result().reason);
   }
-  {  // pushed harder, 12 deg: off the path once it is watched (the crouch on): down (before the settle the
-     // straight line to STAND, from it the planned way)
-    Rig r;
-    r.key_done("A1");
-    follow_path(r, 6000, 0, nullptr, (int16_t)(12 * 16));
-    CHECKF(r.log.has("trick rear_up: off the path in ") &&
-               (r.log.has(" the planned way down") || stopped_to_stand(r, stop)),
-           "pushed 12");
-  }
-  {  // the hind legs give way on the stand (the nose sank 18 deg/s): off the path, he
-     // lands the planned way
+  {  // going over backward on the stand (the nose rising 30 deg/s past the model's): stopped before he is past
+     // the room behind him (the tail tip), and he lands the planned way
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
     uint32_t to_rise = 20;
     for (int f = 0; f < 5; f++) to_rise += t->frames[f].dur + (f < 4 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_rise * 20));
-    for (int ms = 0; ms < 1200 && !r.log.has("off the path"); ms += 20) {
-      r.body.pitch = (int16_t)(r.body.pitch + 18 * 16 / 50);  // the nose sinking 18 deg/s
-      r.run_ms(20);
-    }
-    CHECKF(r.log.has("trick rear_up: off the path in ") && r.log.has("trick rear_up: landing: from ") &&
-               r.log.has(" the planned way down"), "slump");
+    for (int ms = 0; ms < 1500 && !r.log.has("OFF BALANCE"); ms += 20)
+      follow_path(r, 20, 0, nullptr, (int16_t)(-ms * 30 * 16 / 1000));
+    CHECKF(r.log.has("trick rear_up: OFF BALANCE at ") && r.log.has(": the pitch ") &&
+               r.log.has("trick rear_up: landing: from ") && r.log.has(" the planned way down"),
+           "over backward");
   }
   set_rear_up_key(0);
 }

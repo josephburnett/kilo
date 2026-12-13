@@ -483,6 +483,12 @@ bool TrickPlayer::load_check() {
        "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d)%s; past %d.%02d for %d.%02d s", trick_->name,
        load / 100, load % 100, joint, pred_.load_frame, pred_.load_kgcm > m.hold_kgcm ? ": MORE THAN A SERVO HOLDS" : "",
        hold / 100, hold % 100, over / 100, over % 100);
+  // the moves that turn him faster than the board's balance follows: named, played as planned
+  char fast[200];
+  int nf = result_.predicted ? too_fast(*trick_, speed_, pred_.pitch, pred_.roll, fast, sizeof fast) : 0;
+  if (nf > 0)
+    logf(log_, LogLevel::Info, "trick %s: faster than the balance follows (%d deg/s): %s", trick_->name,
+         (int)(KILO_BALANCE_SLEW_DEG_PER_TICK * 1000 / KILO_TICK_MS), fast);
   return true;
 }
 
@@ -505,13 +511,20 @@ bool TrickPlayer::begin(uint64_t now) {
   if (trick_->track_roll_a16 != nullptr) {  // a skill's own roll path (engine/skill.h), mirrored as it plays
     for (uint8_t f = 0; f < trick_->n_frames && f < kMaxFrames; f++)
       own_roll_[f] = mirror_ ? (int16_t)-trick_->track_roll_a16[f] : trick_->track_roll_a16[f];
-    watch_.reset(*trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr);
+    Rooms rm;
+    rm.support = pred_.support;
+    rm.deg = pred_.room;
+    watch_.reset(*trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr, nullptr,
+                 result_.predicted ? &rm : nullptr);
   } else if (result_.predicted) {
     Knots k;
     k.u = pred_.knot_u;
     k.pitch = pred_.knot_pitch;
     k.roll = pred_.knot_roll;
-    watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide, &k);
+    Rooms rm;
+    rm.support = pred_.support;
+    rm.deg = pred_.room;
+    watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide, &k, &rm);
   } else {
     watch_.reset(*trick_, speed_);
   }
@@ -526,8 +539,9 @@ bool TrickPlayer::begin(uint64_t now) {
 // error grows inside the band, until it settles (player.h). at: us since the play; cur: the body's tick.
 void TrickPlayer::adapt(uint64_t at, int64_t cur) {
   int16_t off = 0, band = 0;
-  bool watched = watch_.last_off(&off, &band) && result_.predicted && !(trick_->flags & kTrickFallOk) && !landing_ &&
-                 !stopping_ && band > 0;
+  bool own = trick_->track_a16 != nullptr && trick_->track_roll_a16 == nullptr;  // the rear-up's own path
+  bool watched = watch_.last_off(&off, &band) && result_.predicted && !(trick_->flags & kTrickFallOk) && !own &&
+                 !landing_ && !stopping_ && band > 0;
   if (!watched) {
     adapt_n_ = 0;
     return;
@@ -673,7 +687,7 @@ void TrickPlayer::poll() {
     have_key_ = seq_.next(&key_);
     all_sent_ = !have_key_;
   }
-  // The guards, on every new TELEMETRY.
+  // The watch, on every new TELEMETRY.
   if (!watch_.fired() && !stopping_ && st.telemetry_count != seen_telemetry_) {
     seen_telemetry_ = st.telemetry_count;
     uint64_t at = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
@@ -685,7 +699,7 @@ void TrickPlayer::poll() {
       uint64_t key_us = k > 0 ? (uint64_t)k * (uint64_t)kTickUs : 0;
       if (wat > key_us) wat = key_us;
     }
-    const char* why = watch_.feed(wat, st.telemetry.pitch, st.telemetry.roll, st.telemetry.rate_pitch);
+    const char* why = watch_.feed(wat, st.telemetry.pitch, st.telemetry.roll);
     track_log(wat, st.telemetry);
     if (why == nullptr) adapt(at, cur);
     if (why != nullptr) {

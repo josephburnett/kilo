@@ -438,7 +438,7 @@ void test_rear_up_run() {
   CHECK(has_mark(rs, "trick id=1 format=2 trick=rear_up tid="));
   CHECK(has_mark(rs, "path names=look,crouch,settle,gather,rear,"));
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
-  CHECK(has_mark(rs, " band=120") && has_mark(rs, "end reason=STOPPED"));
+  CHECK(has_mark(rs, " band=80") && has_mark(rs, "end reason=STOPPED"));
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
   // the watch's account of the play: the model's servo load, which servo and the least margin it gave it
   // (kilo.logs.learn: strength against voltage, the tipping margin)
@@ -502,7 +502,7 @@ void test_play_session_log() {
     run_s(10);
   }
   r.body.follow_model = false;  // a body that stays level (not the keys' attitude)
-  hold(0x42, 1);  // A1: the rear-up (the body stays level: the path watch brings him down)
+  hold(0x42, 1);  // A1: the rear-up (the body stays level: behind the move, it plays to its end)
   run_s(60);
   uint32_t session_lines = ring.next_seq();
   // the cable goes in: Circle's and the net task's lines
@@ -548,7 +548,7 @@ void test_play_session_log() {
     remote_acted += std::strncmp(t, "remote ", 7) == 0 && std::strstr(t, "ignored") == nullptr;
     walks += std::strncmp(t, "walk trot forward", 17) == 0;
     walk_ends += std::strncmp(t, "walk ended: stopped", 19) == 0;
-    trick += std::strstr(t, "trick rear_up: STOPPED after") != nullptr;
+    trick += std::strstr(t, "trick rear_up: STOPPED after") != nullptr || std::strstr(t, "trick rear_up: DONE after") != nullptr;
     status_in += std::strncmp(t, "link ttyS1", 10) == 0 || std::strncmp(t, "loop ", 5) == 0 ||
                  std::strstr(t, "repeat: ignored") != nullptr || std::strncmp(t, "percept ", 8) == 0;
   }

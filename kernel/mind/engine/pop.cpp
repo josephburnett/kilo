@@ -267,9 +267,6 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   trick_.exp_pitch = 0;
   trick_.frames = frames_;
   trick_.stop_ticks = (uint8_t)kPopStopTicks;
-  trick_.guards = nullptr;
-  trick_.n_guards = 0;
-  trick_.roll_max_a16 = 0;  // FALL_OK: he is meant to roll right over
   trick_.gates = gates_;
   trick_.n_gates = 2;
   // the model's attitude at each pose (above): the watch holds him to it while he settles from the wind-up,

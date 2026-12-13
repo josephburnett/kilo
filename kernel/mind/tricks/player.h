@@ -30,8 +30,7 @@
 //    the stream: the body takes the posture from where the trick left the
 //    joints), cleared again once the body has left the stream; then Done
 //    DONE. A trick that loops until stopped never gets there.
-// 4. stop() (or a guard: model.h TrickGuard, Trick.roll_max, the path watch; GuardWatch
-//    reads every TELEMETRY): in a frame with a landing (Trick.land_to) the keys go on from the landing
+// 4. stop() (or the watch: model.h GuardWatch reads every TELEMETRY): in a frame with a landing (Trick.land_to) the keys go on from the landing
 //    frame to the trick's end, then Done STOPPED; otherwise one last key, the end posture's joints with
 //    the attitude the model predicts there (spec [[postures]]), reached over the transition asked for
 //    (the trick's stop_ticks by default), then the end posture latched and Done STOPPED (result().guard
@@ -43,12 +42,13 @@
 // cancel() stops a play not yet done.
 //
 // The error stream adapts the move: while a move
-// the general watch follows plays (not a get-up, not the rear-up with its own band), a reading more than
-// kAdaptStartPct of the band off the model's path, kAdaptOver readings in a row (0.2 s), HOLDS it: no further key
+// the watch follows plays (not a get-up, not the rear-up on its own path), a reading more than kAdaptStartPct
+// of the adaptation's band
+// (model.h kAdaptBandA16) off the model's path, kAdaptOver readings in a row (0.2 s), HOLDS it: no further key
 // goes out (the body finishes the keys it has, at most the look-ahead, and holds that pose), the watch's clock
 // runs on to that last key and stops there, until kAdaptSettle readings in a row are back within kAdaptSettlePct of the band, or
-// kAdaptMaxUs; then the keys go on, each that much later. At most kAdaptMaxHolds a play; beyond the band the
-// watch still stops it (OFF BALANCE). Each hold is a log line ("ADAPT"), result().adapted counts them, the
+// kAdaptMaxUs; then the keys go on, each that much later. At most kAdaptMaxHolds a play; the watch's rule
+// still stops it (OFF BALANCE). Each hold is a log line ("ADAPT"), result().adapted counts them, the
 // flight recorder's watch mark and the session's tricks line carry the count.
 //
 // Every move is watched. Before step 2 the player has
@@ -65,10 +65,11 @@
 //   feet in joint space; the hind feet, with or without the tail's tip, the roll through the hind legs;
 //   three feet held; nothing that can push, engine/rest.h kNothingPushes, decaying). The pitch carries up to
 //   90 deg (the rear-up's stand: 68.5);
-// - the watch (GuardWatch) compares every TELEMETRY with that path: kWatchOver readings in a row more
-//   than its band off on either axis is OFF BALANCE: a warning line, result().off_balance, and the trick
-//   stops (a landing, else the end posture over its stop_ticks); at the end the log line says how far
-//   off the model it got at most.
+// - the watch (GuardWatch) compares every TELEMETRY with that path: on either axis past the move by more
+//   than the model's room that way, with what the board cannot take back before it acts (model.h; where
+//   nothing pushes the board takes nothing back), is OFF BALANCE: a warning line, result().off_balance, and
+//   the trick stops (a landing, else the end posture over its stop_ticks); at the end the log line says how
+//   far off the model it got at most.
 #ifndef KILO_MIND_TRICKS_PLAYER_H
 #define KILO_MIND_TRICKS_PLAYER_H
 #include <stdint.h>

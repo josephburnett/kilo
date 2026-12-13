@@ -73,9 +73,9 @@ constexpr real kComUncertainMm = 3;  // the centre of mass's uncertainty each wa
 constexpr int kCorners = 4;          // left, right, forward, back
 constexpr real kStanceDeg = 10;      // a corner this far off the nominal stands in another stance: a rock
 static_assert(kEdgeMm == kComUncertainMm, "the edge is the centre of mass's uncertainty (engine/rest.h)");
-constexpr real kWatchBandDeg = 8;    // the watch's band about the prediction (trickrec's tip-over threshold)
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
 constexpr real kKnotDeg = 1;         // a move's path this far off the straight line between its ends: a knot
+constexpr real kRoomMostDeg = 90;  // Prediction::room at most (a way with no edge in it)
 
 struct Prediction {
   uint8_t n = 0;                                 // frames predicted (0: none)
@@ -88,6 +88,13 @@ struct Prediction {
   // tail's tip among the rest's contacts, kNothingPushes where the key cannot carry his attitude): what the
   // key declares and the board balances through
   uint8_t support[tricks::kMaxFrames] = {};
+  // how far he can be tipped each way, along the move into frame f and its hold, before his centre of mass is
+  // over the edge of what carries him (engine/rest.h tilt_room, the nominal model; the least along the move,
+  // where no topple moves him): TELEMETRY a16, [0] the roll growing, [1] falling, [2] the pitch (nose down)
+  // growing, [3] falling. A way over whose edge he lands on what he may rest on (engine/rest.h landed_room:
+  // off the hind feet onto the front ones, three feet onto the fourth) runs on to the landing's own edge. The watch stops a move whose error against the model,
+  // as it will be when anything can act, is past it (tricks/model.h GuardWatch)
+  int16_t room[tricks::kMaxFrames][4] = {};
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll
   // there (a16)
@@ -164,6 +171,12 @@ class Predictor {
   real path_u_[kPathSamples] = {}, path_p_[kPathSamples] = {}, path_r_[kPathSamples] = {};
   int n_path_ = 0, stride_ = 1;
   real wide_ = 0;            // this move's widening so far
+  // this move's least room each way so far (the nominal's, TELEMETRY degrees), and the pose and rest where it is
+  real room_[4] = {};
+  Room room_at_[4];
+  Joints room_j_[4] = {};
+  Rest room_r_[4] = {};
+  void add_room(const Joints& j, const Rest& r);
   void knot(int f, bool back, real end_p, real end_r);  // the move into frame f is followed: its knot, its widening
   void add_load(int f, bool back);  // the move into frame f just followed: its load into p_
   char why_buf_[128] = {};

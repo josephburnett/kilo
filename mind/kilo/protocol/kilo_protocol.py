@@ -2727,6 +2727,8 @@ POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {'rest': (2.3, -7.8), 'sit': 
 BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 128, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
 BALANCE_LIMIT_DEG = 30
 BALANCE_TRIPOD_SHARE_256 = 128  # the body's Kp on the hind feet and the tail: x / 256
+BALANCE_SLEW_DEG_PER_TICK = 1  # the correction moves at most this far a tick
+BALANCE_LOWPASS_SHIFT = 2  # ...through a low-pass of 1 / 2^this a tick
 # SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180

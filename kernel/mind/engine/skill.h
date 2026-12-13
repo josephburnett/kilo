@@ -210,10 +210,6 @@ class Skills {
   void set_log(Log* l) { log_ = l; }
   int reach_cuts() const { return reach_cuts_; }  // angles the trick as made asked past its servo's travel
 
-  // The seam for the path watch: how far the reading may leave the prediction before the
-  // trick stops. None yet (0): a skill plays to its end, its prediction logged against the reading; the
-  // roll's limit is the screen's, kept. The one place a band (a pitch band, a roll band) is set.
-  static void watch(tricks::Trick* t, const Screen& s);
 
  private:
   enum class Step : uint8_t { In, Trim, Out, Path, Land, Ready };

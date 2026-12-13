@@ -1017,8 +1017,9 @@ grep "loop: " "$OUT/host_walks.log" | awk '{for(i=1;i<=NF;i++) if($i=="max") m=(
 
 # ---- the flight recorder: a trick by the remote, every record, the card, the next boot ----------------
 # The rear-up key on (--rear-up): A1 plays rear_up on the virtual body (its POSE stream, which the body
-# plays but does not tip: its IMU stays level), so the path watch (more than 10 deg off the model once the
-# paws fold) stops it: its end posture, STOPPED, the watch in the log. Then the
+# plays but does not tip: its IMU is scripted), and once the settle plays the IMU says he rolled 30 deg onto
+# his left side, past the model's room: the watch stops it (OFF BALANCE), the planned way down, STOPPED, the
+# watch in the log. Then the
 # recorder's status, a time range fetched and decoded, the metrics, the log's whole history, the card
 # saver on (kilo-mind-host's --card DIR stands for the SD card), and a second boot on the same card
 # that lists the first boot's run and shows its log (kilo log --previous).
@@ -1037,10 +1038,13 @@ sleep 1
 ctl ir 0x02                   # B6: stand
 sleep 1
 ctl att 0 0                   # the IMU level, scripted (not following the model: kilo.vbody.core)
-ctl ir 0x42                   # A1: the rear-up (the engine's; the virtual body stays level: off the path)
+ctl ir 0x42                   # A1: the rear-up (the engine's)
+for _ in $(seq 1 120); do grep -q "trick rear_up: [0-9.]* s settle: " "$OUT/host_flight.log" && break; sleep 0.05; done
+ctl att 0 30                  # in the settle: rolled 30 deg, past the model's room
 for _ in $(seq 1 120); do grep -q "trick rear_up: STOPPED after" "$OUT/host_flight.log" && break; sleep 0.25; done
-expect "$OUT/host_flight.log" "trick rear_up: off the path in [a-z_0-9]+: nose up 0.0 deg, the model [0-9.]+ \(band 12.0\): stopping" \
-    "the mind's guard stopped the trick"
+ctl att 0 0                   # level again: he came down
+expect "$OUT/host_flight.log" "trick rear_up: OFF BALANCE at [0-9.]+ s in frame [23]: the roll .* its room .*: stopping" \
+    "the mind's watch stopped the trick"
 expect "$OUT/host_flight.log" "trick rear_up: STOPPED after" "the trick stopped"
 sleep 2.5                     # the run's post-roll
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight_runs.txt"

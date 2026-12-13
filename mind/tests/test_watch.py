@@ -1,6 +1,7 @@
 """Every move is watched (kilo.logs.watch, kernel/mind/engine/predict.h): the boot-21 pee, which tipped him
 over while the log said DONE, is flagged OFF BALANCE now, and the model refuses it; the engine's pee is not
-refused and stays on the model's path in the trick dynamics."""
+refused and stays on the model's path in the trick dynamics. The watch's one rule: what the board takes
+back and how soon, from the spec; past the room the model leaves him, not behind the move."""
 
 from __future__ import annotations
 
@@ -26,8 +27,10 @@ def test_the_boot_21_pee_is_flagged_off_balance():
     j = watch.judge(p)
     assert j["off_balance"], j
     o = j["onset"]
-    # over to his right (roll -) and the nose up, against the model's lean the other way
-    assert o["roll"] < -15 and o["model_roll"] > 0 and o["nose_up"] > 15, o
+    # over to his right (roll -) and the nose up, against the model's lean the other way, going at 150 deg/s:
+    # past the room that way (the landing on the lifted right hind foot, and that landing's own edge)
+    assert o["roll"] < -15 and o["model_roll"] > 0 and o["nose_up"] > 10 and o["axis"] == "roll", o
+    assert o["rate"] < -100 and abs(o["ahead"]) > o["room"], o
     assert 1.0 < o["at_s"] < 2.0
     assert j["worst"]["off"] > 30
     # the model (the predictor asked again with the keys he was sent) says the move tips him
@@ -49,11 +52,17 @@ def _lie_down(knot: str | None) -> watch.Play:
     p.model = {"pitch": [21.3], "roll": [-7.0], "wide": [0.0]}
     if knot is not None:
         p.model["knot"] = {0: (0.833, 21.3, 0.5)} if knot else {}
-    for i in range(0, 40):
-        at = i - watch.LAG_TICKS
+    def path(at: float) -> float:
         u = min(1.0, max(0.0, at / 30))
         u = (1 - np.cos(np.pi * u)) / 2  # the move's ease
-        roll = 0.5 if u <= 0.833 else 0.5 + (-7.0 - 0.5) * (u - 0.833) / (1 - 0.833)
+        return 0.5 if u <= 0.833 else 0.5 + (-7.0 - 0.5) * (u - 0.833) / (1 - 0.833)
+
+    # the body's answer: the servos' dead time, then their lag, as the watch has it
+    roll, x = path(-watch.DEAD_TICKS), -watch.DEAD_TICKS
+    for i in range(0, 40):
+        while x < i - watch.DEAD_TICKS:
+            x += 0.25
+            roll += (path(x) - roll) * (1 - np.exp(-0.25 * P.TICK_MS / P.MODEL_SERVO_TAU_MS))
         m = P.Telemetry(tick=1000 + i, pitch=round(2.3 * 16), roll=round(roll * 16), mode=3)
         p.telemetry.append((i * 20_000, m))
     return p
@@ -70,12 +79,54 @@ def test_the_watch_follows_the_models_bend():
     assert bent["axes"]["roll"]["rms"] < 0.3 < straight["axes"]["roll"]["rms"]
 
 
+def test_how_soon_anything_acts_comes_from_the_spec():
+    """The board's correction: its low-pass (1/4 a tick: 69.5 ms) and the servos (50 + 70 ms); a stop: the
+    next reading (40 ms), a tick, the servos. Its reach 15 deg, its rate 50 deg/s."""
+    assert abs(watch.BOARD_S - 0.1895) < 0.001 and abs(watch.STOP_S - 0.18) < 1e-9
+    assert watch.REACH_DEG == 15 and watch.FOLLOW_DPS == 50
+    assert watch.lead(5, 20, 15, 0) == (watch.BOARD_S, True)       # four feet: both axes
+    assert watch.lead(5, 20, 15, 1) == (watch.BOARD_S, True)
+    assert watch.lead(5, 20, 4 | 8 | 16, 0)[1] and not watch.lead(5, 20, 4 | 8 | 16, 1)[1]  # hind feet: roll
+    assert not watch.lead(5, 20, 1 | 2 | 4, 0)[1]                  # three feet: nothing
+    assert watch.lead(16, 20, 15, 0) == (watch.STOP_S, False)      # past its reach
+    assert watch.lead(5, 60, 15, 0) == (watch.STOP_S, False)       # faster than it follows
+    assert watch.room_that_way((1, 2, 3, 4), 0, 1) == 1 and watch.room_that_way((1, 2, 3, 4), 1, -1) == 4
+    assert watch.room_that_way(None, 0, 1) == 90
+
+
+def _still(roll_of, path_roll=0.0) -> watch.Play:
+    """A still stand, two keys of one move to `path_roll` over 0.5 s; the readings' roll roll_of(s), every 40 ms."""
+    from kilo.protocol import kilo_protocol as P
+
+    p = watch.Play("still", 0, end_us=3_000_000, reason="DONE", base_tick=1000)
+    ang = [0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30]
+    p.keys = [watch.Key(1025, 0x4F, ang, round(2.3 * 16), round(path_roll * 16)),
+              watch.Key(1150, 0x0F, ang, round(2.3 * 16), round(path_roll * 16))]
+    p.model = {"pitch": [2.3], "roll": [path_roll], "wide": [0.0], "knot": {}}
+    for i in range(75):
+        m = P.Telemetry(tick=1000 + 2 * i, pitch=round(2.3 * 16), roll=round(roll_of(i * 0.04) * 16), mode=3)
+        p.telemetry.append((i * 40_000, m))
+    return p
+
+
+def test_the_one_rule_stops_what_goes_past_the_room():
+    """Standing (the model's room: 21.7 deg roll each way): leaning slowly to 12 deg is not stopped; going
+    over at 60 deg/s is, as its roll carried on for 180 ms passes the room; behind the move (the model rolls
+    him to 15, he stays level) is not."""
+    assert not watch.judge(_still(lambda s: min(12.0, 4 * s)))["off_balance"]
+    j = watch.judge(_still(lambda s: 0.0 if s < 1 else 60 * (s - 1)))
+    o = j["onset"]
+    assert j["off_balance"] and o["axis"] == "roll" and 1.1 < o["at_s"] < 1.3, o
+    assert abs(o["ahead"] - (o["error"] + o["rate"] * o["lead_s"])) < 0.6 and o["ahead"] > o["room"]
+    assert not watch.judge(_still(lambda s: 0.0, path_roll=15.0))["off_balance"]
+
+
 def test_a_play_near_the_model_is_not_flagged():
     # the same boot's sitting face wash (a front paw up beside the face): within a few degrees of the model
     p = watch.from_fixture(json.loads((FIXTURE.parent / "wash_face_2026_12_01_b21.json").read_text()))
     j = watch.judge(p)
     assert not j["off_balance"] and not j["tips"], j
-    assert j["worst"]["off"] < watch.BAND_DEG
+    assert j["worst"]["off"] < 8
 
 
 def test_the_engine_pee_is_not_refused_and_holds_in_the_dynamics():

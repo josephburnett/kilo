@@ -254,3 +254,13 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert "Dry run: nothing was changed" in text and "FAILED" not in text
     # the intent layer is made from the model too (kernel/host/test.sh checks gen_intent.py and its vectors)
     assert "gen_intent.py" in text and "the intent golden vectors" in text
+
+
+def test_the_balance_the_watch_reads_is_the_boards():
+    """[balance] slew_deg_per_tick and lowpass_shift (the mind's watch reads them: what the board takes back
+    and how soon) are how the board's balance is written (body/src/core/balance.h, balance.cpp)."""
+    h = code("body/src/core/balance.h")
+    c = code("body/src/core/balance.cpp")
+    slew = int(re.search(r"#define BAL_SLEW_A16 (\d+)", h).group(1))
+    shift = int(re.search(r"int32_t step = shr_round\(diff, (\d+)\);", c).group(1))
+    assert slew == 16 * P.BALANCE_SLEW_DEG_PER_TICK and shift == P.BALANCE_LOWPASS_SHIFT

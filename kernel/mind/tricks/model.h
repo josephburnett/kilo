@@ -12,6 +12,7 @@
 #define KILO_MIND_TRICKS_MODEL_H
 #include <stdint.h>
 #include "proto/kilo_protocol.h"
+#include "planner/fmath.h"
 
 namespace kilo {
 namespace tricks {
@@ -25,17 +26,15 @@ constexpr uint8_t kMaxGates = 2;
 
 // A keyframe (14 B, the order Python's Keyframe.to_wire() writes): dur
 // (ticks from the previous frame, >= 1), hold (ticks at the target), flags
-// (bits 0-1 easing, bit 2 balance), ang[11] (whole degrees, canonical
-// joint order; -128 = unchanged: the previous frame's by index).
+// (bits 0-1 easing), ang[11] (whole degrees, canonical joint order; -128 =
+// unchanged: the previous frame's by index).
 struct Keyframe {
   uint8_t dur, hold, flags;
   int8_t ang[KILO_JOINT_COUNT];
 };
 enum Easing : uint8_t { kLinear = 0, kCosine = 1, kStep = 2, kEasingReserved = 3 };
 constexpr uint8_t kEasingMask = 0x03;
-constexpr uint8_t kFrameBalance = 0x04;  // the body's balance on while moving to and holding this frame
 // Trick flags.
-constexpr uint8_t kTrickBalance = 0x01;
 constexpr uint8_t kTrickFallOk = 0x02;  // played while the fall reflex holds him: the get-up (righting)
 constexpr uint8_t kTrickLoadWarn = 0x04;  // a servo past [model.servo] hold_kgcm for longer than hold_over_s: a
                                           // warning, not a refusal (the original's tricks, engine/skill.h)
@@ -45,22 +44,6 @@ extern const uint8_t kCanonical[KILO_JOINT_COUNT];
 // The canonical joint that plays joint k when a trick plays mirrored (LF<->RF, RB<->LB; trick_angle also
 // negates pan and tail).
 extern const uint8_t kMirror[KILO_JOINT_COUNT];
-
-// A check the mind makes while the trick plays (model.py Guard): over the
-// second half of frame `frame`'s hold the TELEMETRY nose-up pitch (-pitch)
-// must average inside lo..hi and |roll| stay within roll_max (all a16, 1/16
-// deg), or the player stops it.
-// push_a16 (0 = none; model.py Guard.push_roll): from the start of the
-// frame's move to that window the roll may move at most this far from the
-// last reading before the move (two readings in a row past it: stop).
-struct TrickGuard {
-  uint8_t frame;
-  int16_t lo_a16;
-  int16_t hi_a16;
-  int16_t roll_a16;
-  const char* name;
-  int16_t push_a16 = 0;
-};
 
 // A wait the player puts after frame `frame` (its move and hold): the keys after it are held back (the
 // body holds the frame's pose) until the condition holds, at most max_ticks; then the next frame's move
@@ -110,27 +93,22 @@ struct Trick {
   uint8_t loop_end;
   uint8_t repeats;      // total plays of the loop: 0 and 1 once, 255 until stopped
   uint16_t joint_mask;  // u16 over the 16 legacy slots
-  uint8_t flags;        // kTrickBalance, kTrickFallOk
+  uint8_t flags;        // kTrickFallOk, kTrickLoadWarn
   uint8_t end_posture;  // KILO_POSTURE_*: the posture the body takes when it ends
   int8_t exp_roll;      // whole degrees, clamped to +-127: the attitude expected (the balance's reference)
   int8_t exp_pitch;
   const Keyframe* frames;
   uint8_t stop_ticks;   // a stop's transition to the end posture (0 = XFADE_TICKS), Trick.stop_ticks
-  const TrickGuard* guards = nullptr;  // Trick.guards
-  uint8_t n_guards = 0;
-  int16_t roll_max_a16 = 0;            // Trick.roll_max (0 = none), a16
   const TrickGate* gates = nullptr;    // the engine's closed-loop waits (the get-up's)
   uint8_t n_gates = 0;
-  // The engine's continuous moves (engine/rear.h), watched while they play (GuardWatch, TrickPlayer):
+  // The engine's continuous moves (engine/rear.h, engine/pop.h), watched while they play (GuardWatch,
+  // TrickPlayer):
   //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its
-  //                  hold); between, along the frame's easing, kTrackLagUs late (the servos' dead time
-  //                  and lag). From frame watch_from's move on, the measured nose up more than
-  //                  track_band_a16 off it on kTrackOver readings in a row stops the trick ("off the path"),
-  //                  until frame watch_until's move starts (0: to the end; the rear-up's last move, the sit,
-  //                  is quicker than the prediction's lag and needs no watch).
-  //   pitch_max_a16  nose up past this on two readings in a row stops it (0: none).
-  //   rate_max_a16   the nose rising faster than this (a16 per second), two readings in a row, from frame
-  //                  watch_from on, stops it: going over backward (0: none).
+  //                  hold), in place of the predictor's (the move's own path). The watch follows it from
+  //                  frame watch_from's move on until frame watch_until's move starts (0: to the end; the
+  //                  rear-up's last move, the sit, is quicker than the servos answer and needs no watch).
+  //   track_band_a16 the get-up's alone (FALL_OK: lying, he has no feet under him and no room): the
+  //                  measured nose up more than this off the path on kTrackOver readings in a row stops it.
   //   land_to        a stop (a guard, a key) while frame f plays goes on from frame land_to[f] instead of the
   //                  straight line to the end posture: the planned way down from there (kNoLanding: the
   //                  straight line). The player then plays to the trick's last frame and ends STOPPED.
@@ -144,8 +122,6 @@ struct Trick {
   int16_t track_band_a16 = 0;
   uint8_t watch_from = 0;
   uint8_t watch_until = 0;
-  int16_t pitch_max_a16 = 0;
-  int16_t rate_max_a16 = 0;
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
   const TrickLoad* load = nullptr;  // a move with its own load (the get-up); null: the predictor's
@@ -160,47 +136,69 @@ struct Trick {
   uint16_t design = 0;
 };
 constexpr uint8_t kNoLanding = 0xFF;
-constexpr uint64_t kTrackLagUs = 120000;  // the model's servo dead time + lag (50 + 70 ms)
 constexpr uint8_t kTrackOver = 3;
-// The watch on every other move (the attitude path engine/predict.h gives the player): roll and nose up
-// more than kWatchBandA16 (plus the prediction's own widening for that frame) off the model's on
-// kWatchOver readings in a row (0.2 s at 25 a second): OFF BALANCE.
-constexpr int16_t kWatchBandA16 = 8 * 16;
-constexpr uint8_t kWatchOver = 5;
+// The adaptation's band (tricks/player.h adapt): a move held while the error grows past three quarters of
+// this (plus the prediction's own widening for that frame). It stops nothing: the watch's rule does.
+constexpr int16_t kAdaptBandA16 = 8 * 16;
 constexpr uint8_t kMaxSegments = 64;  // the watch follows this many frame plays (a loop's repeats unrolled)
 
-// GuardWatch: fed every TELEMETRY (microseconds since the trick's start on
-// the body, TELEMETRY pitch and roll, a16), feed() returns why the trick must be
-// stopped (once; the text lives in the watch), else null.
+// GuardWatch: fed every TELEMETRY (microseconds since the trick's start on the body, TELEMETRY pitch and
+// roll, a16), feed() returns why the trick must be stopped (once; the text lives in the watch), else null.
 //
-// The path watch compares the measured attitude with the model's along the trick, both axes: the nose up
-// from Trick.track_a16 (the rear-up's own, with its band) or else from the predicted pitch given to
-// reset(), the roll from the predicted roll; between two frames along the frame's easing, kTrackLagUs late.
-// Where the model's path into each frame bends (engine/predict.h Prediction knot_u, knot_pitch, knot_roll):
-// u[f] / 255 of the way along the move into frame f (0: none), the TELEMETRY pitch and roll there, a16.
+// The model's path: the nose up from Trick.track_a16 (the move's own) or else the predicted pitch given to
+// reset(), the roll from the predicted roll; from the frame before (or the first reading) to each frame's
+// along its easing, through the move's knot where the model's path bends (engine/predict.h Prediction
+// knot_u, knot_pitch, knot_roll: u[f] / 255 of the way along the move into frame f, 0 none; the TELEMETRY
+// pitch and roll there, a16). The body answers it as the model's servos do ([model] servo_lag_ms, then a
+// first-order servo_tau_ms): the watch follows that answer, not the keys' jumps.
+//
+// The rule, one for every move the predictor follows (OFF BALANCE): on each axis the measured attitude,
+// carried on at the error's rate (measured less the model's, over the last two readings) for as long as
+// nothing can act on it yet, past the attitudes the move passes through (its two ends and its knot) by more
+// than the room that way (engine/predict.h Prediction room: how far he tips before his centre of mass is
+// over the edge of what he stands on), on kRoomOver readings in a row. How long nothing acts: where the
+// board's balance corrects that axis on the support both ends of the move declare (all four feet: both; a
+// hind foot and no front one: the roll alone; else neither), the error within its reach ([balance]
+// max_corr_deg) and its rate within what the correction follows (slew_deg_per_tick a tick), the board takes
+// it back: its low-pass (lowpass_shift) and the servos (kBoardActsUs); else the stop does: the next reading,
+// a tick, the servos (kStopActsUs). Behind the move (where the model had him a moment ago) is not past it.
+// A move the predictor did not follow, and the get-up, have no room: the get-up's own band watches it.
+constexpr uint8_t kRoomOver = 2;
+constexpr uint64_t kServoDeadUs = (uint64_t)KILO_MODEL_SERVO_LAG_MS * 1000u;
+constexpr uint64_t kServoUs = (uint64_t)(KILO_MODEL_SERVO_LAG_MS + KILO_MODEL_SERVO_TAU_MS) * 1000u;
+uint64_t board_acts_us();  // the board's low-pass time constant + kServoUs (190 ms)
+constexpr uint64_t kStopActsUs = 1000000u / KILO_TELEMETRY_DEFAULT_HZ + (uint64_t)KILO_TICK_MS * 1000u + kServoUs;
+// The axes the board's balance corrects on support `support` (POSE support bits): bit 0 the roll, bit 1 the
+// pitch.
+uint8_t balance_axes(uint8_t support);
+
 struct Knots {
   const uint8_t* u = nullptr;
   const int16_t* pitch = nullptr;
   const int16_t* roll = nullptr;
 };
 
+// What the room rule needs per frame (engine/predict.h Prediction): what he stands on, the room each way.
+struct Rooms {
+  const uint8_t* support = nullptr;
+  const int16_t (*deg)[4] = nullptr;  // a16: roll growing, roll falling, pitch growing, pitch falling
+};
+
 class GuardWatch {
  public:
-  static constexpr uint8_t kMaxGuards = 8;
-  static constexpr uint32_t kEarlyTicks = 2;  // player.py GUARD_EARLY_TICKS
   // pitch, roll: the model's TELEMETRY pitch (nose down +) and roll (right side up +) at each frame's end,
-  // a16, as the trick plays (mirrored with it); wide: per frame, how much wider the band is for its move;
-  // knots: where each move's path bends (the path goes through it; only with pitch and roll both the
-  // predictor's). Null: none (the rear-up's own nose-up track still watches).
+  // a16, as the trick plays (mirrored with it); wide: per frame, how much wider the adaptation's band is for
+  // its move; knots: where each move's path bends (only with pitch and roll both the predictor's); rooms:
+  // the room rule's (null: no rule; the get-up's band alone).
   void reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch = nullptr, const int16_t* roll = nullptr,
-             const int16_t* wide = nullptr, const Knots* knots = nullptr);
-  // rate_pitch_a16: TELEMETRY's pitch rate (nose down +, a16 per second; the rate guard).
-  const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16, int16_t rate_pitch_a16 = 0);
-  // The path watch: the nose up the model predicts at t_us (a16), the frame it is in.
+             const int16_t* wide = nullptr, const Knots* knots = nullptr, const Rooms* rooms = nullptr);
+  const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16);
+  // The model's commanded path, the servos' dead time late: the nose up at t_us (a16), the frame it is in.
   bool predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const;
   // ...and the roll (a16, TELEMETRY's).
   bool predicted_roll(uint64_t t_us, int16_t* roll_a16) const;
-  // The last prediction feed() compared with (a16) and the frame; false before any.
+  // The last prediction feed() compared with (a16, the body's answer to the path) and the frame; false
+  // before any.
   bool last_predicted(int16_t* nose_up_a16, uint8_t* frame) const {
     *nose_up_a16 = last_pred_;
     *frame = last_frame_;
@@ -208,14 +206,14 @@ class GuardWatch {
   }
   bool fired() const { return fired_; }
   const char* why() const { return why_; }
-  // The last reading's distance from the model's path (a16, the larger axis) and the band it is held to
+  // The last reading's distance from the model's path (a16, the larger axis) and the adaptation's band
   // there; false when that reading was not watched (the player adapts on it: tricks/player.h).
   bool last_off(int16_t* off_a16, int16_t* band_a16) const {
     *off_a16 = last_off_;
     *band_a16 = last_band_;
     return have_off_;
   }
-  // The path watch fired (he left the model's attitude path: off balance, or the rear-up off its path).
+  // The watch fired on the model's path (OFF BALANCE, or the get-up off its path).
   bool off_path() const { return off_path_; }
   // How far he got from the model's path at most (a16, measured minus model), where and when; false
   // when nothing was compared.
@@ -230,26 +228,13 @@ class GuardWatch {
     *w = worst_;
     return have_worst_;
   }
-  // when guard i decides (us since the play), for the tests
-  uint64_t decide_us(uint8_t i) const { return i < n_ ? decide_us_[i] : 0; }
 
  private:
   const Trick* t_ = nullptr;
-  uint8_t n_ = 0;
-  uint64_t from_us_[kMaxGuards] = {};
-  uint64_t decide_us_[kMaxGuards] = {};
-  uint64_t move_us_[kMaxGuards] = {};  // the guarded frame's move starts (push_a16)
-  int16_t roll0_[kMaxGuards] = {};     // the last roll before it
-  bool have_roll0_[kMaxGuards] = {};
-  uint8_t push_over_[kMaxGuards] = {};
-  int32_t sum_[kMaxGuards] = {};
-  uint16_t count_[kMaxGuards] = {};
-  bool done_[kMaxGuards] = {};
-  uint8_t over_ = 0;
   bool fired_ = false;
-  // the path watch: the frame plays in play order (each one's frame, its move's start and end and its
-  // hold's end, us since the play), each frame's first move start (watch_from, watch_until), the attitude
-  // before frame 0 (the first reading)
+  // the frame plays in play order (each one's frame, its move's start and end and its hold's end, us since
+  // the play), each frame's first move start (watch_from, watch_until), the attitude before frame 0 (the
+  // first reading)
   struct Segment {
     uint8_t frame;
     uint64_t from, to, end;
@@ -262,9 +247,18 @@ class GuardWatch {
   const int16_t* roll_ = nullptr;
   const int16_t* wide_ = nullptr;
   Knots knots_;
+  Rooms rooms_;
   int16_t start_a16_ = 0, start_roll_ = 0;
   bool have_start_ = false;
-  uint8_t track_over_ = 0, pitch_over_ = 0, rate_over_ = 0, roll_track_over_ = 0;
+  // the body's answer to the path (a16, nose up and roll) up to fy_us_ (us since the play, dead time off)
+  planner::real fy_[2] = {};
+  uint64_t fy_us_ = 0;
+  bool have_fy_ = false;
+  // the last reading's errors (a16, TELEMETRY roll and pitch) and when
+  planner::real prev_err_[2] = {};
+  uint64_t prev_us_ = 0;
+  bool have_prev_ = false;
+  uint8_t track_over_ = 0, room_over_ = 0;
   int16_t last_pred_ = 0;
   uint8_t last_frame_ = 0;
   bool have_pred_ = false;
@@ -274,9 +268,20 @@ class GuardWatch {
   Worst worst_;
   bool have_worst_ = false;
   int16_t nose_at(uint8_t frame) const;  // the predicted nose up at frame's end (a16)
-  bool path_at(uint64_t t_us, int which, int16_t* a16, uint8_t* frame) const;
-  char why_[144] = {};
+  // The commanded path at t (us since the play, no lag): which 0 the nose up, 1 the roll (a16); the segment.
+  bool path_at(uint64_t t, int which, planner::real* a16, uint8_t* seg) const;
+  // The attitudes the move of segment i passes through (a16: which 0 the nose up, 1 the roll): its ends and
+  // its knot.
+  void span(uint8_t i, int which, planner::real* lo, planner::real* hi) const;
+  char why_[200] = {};
 };
+
+// The moves that turn him faster than the board's balance follows ([balance] slew_deg_per_tick a tick): per
+// frame from 1 on, the attitude change of the move into it (TELEMETRY pitch: Trick.track_a16's nose up, else
+// `pitch`; roll: `roll`, null none; a16) over its time at speed_q6, at the cosine ease's peak (pi/2 x the
+// mean). "NAME nose down 115 deg/s, ..." into out (the frame's number without names); the count. Naming is
+// all it does: a move is the owner's to change.
+int too_fast(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll, char* out, size_t n);
 
 // a16 (1/16 deg) as "-12.3" into buf (12 B).
 const char* fmt_a16(char* buf, int a16);

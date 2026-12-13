@@ -279,7 +279,7 @@ void test_the_paw_wash() {
   const tricks::Trick& t = w.trick();
   CHECK(tricks::trick_problem(t) == nullptr);
   CHECK(t.n_frames == 7 && t.loop_start == 3 && t.loop_end == 4 && t.repeats == 3);
-  CHECK(t.end_posture == KILO_POSTURE_STAND && t.flags == 0 && t.n_guards == 1 && t.guards[0].frame == 2);
+  CHECK(t.end_posture == KILO_POSTURE_STAND && t.flags == 0);
   const int8_t stand[KILO_JOINT_COUNT] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};
   CHECK(std::memcmp(t.frames[6].ang, stand, sizeof stand) == 0);
   CHECKF(w.margin() >= kPawMarginMm - (real)0.06 && w.lean_dx() < 0 && w.lean_roll() < 0, "margin %.2f lean %.2f %.2f",
@@ -307,7 +307,7 @@ void test_the_paw_wash_from_sit() {
   CHECKF(w.build(m, g), "%s", w.why() ? w.why() : "");
   const tricks::Trick& t = w.trick();
   CHECK(tricks::trick_problem(t) == nullptr && t.n_frames == 9 && t.end_posture == KILO_POSTURE_SIT);
-  CHECK(t.loop_start == 4 && t.loop_end == 5 && t.guards[0].frame == 3);
+  CHECK(t.loop_start == 4 && t.loop_end == 5);
   Joints stand, sit;
   CHECK(posture_joints(KILO_POSTURE_STAND, &stand) && posture_joints(KILO_POSTURE_SIT, &sit));
   for (int k = 0; k < kJoints; k++)
@@ -346,7 +346,7 @@ void test_the_pop() {
   CHECKF(p.build(m, PopGoal()), "%s", p.why() ? p.why() : "");
   const tricks::Trick& t = p.trick();
   CHECK(tricks::trick_problem(t) == nullptr && t.n_frames == kPopFrames && (t.flags & tricks::kTrickFallOk) &&
-        t.end_posture == KILO_POSTURE_STAND && t.roll_max_a16 == 0 && !p.mirror());
+        t.end_posture == KILO_POSTURE_STAND && !p.mirror());
   for (int f = 0; f < kPopFrames; f++)
     for (int k = 0; k < kJoints; k++)
       CHECKF(applied(m, Servos::Reseated, k, t.frames[f].ang[k]) == (real)t.frames[f].ang[k], "frame %d joint %d", f, k);
@@ -721,14 +721,13 @@ void test_the_rear_up() {
   const RearStand& st = whole.stand();
   // the stand: near 70 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
   // under what it holds there (the hip more than the knee), the tail servo next to nothing; room for the
-  // board's balance to take back the lean he stands with; the pitch watch stops him before he goes over
-  // backward, and the watch before the board's fall reflex on the tripod
+  // board's balance to take back the lean he stands with; he pitches back kRearBackMarginDeg before going over
+  // the tail tip, and the stand stays under the board's fall reflex on the tripod by the planning margins
   CHECKF(st.pitch > 66 && st.pitch <= kRearPitchCap && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
-  CHECK(kRearPitchCap + kRearPitchOverDeg + kRearFallRoomDeg == (real)KILO_FALL_TRIPOD_PITCH_DEG);
-  CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kRearPitchOverDeg, "%.1f %.1f %.1f",
+  CHECK(kRearPitchCap + kRearBackMarginDeg + kRearFallRoomDeg == (real)KILO_FALL_TRIPOD_PITCH_DEG);
+  CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kRearBackMarginDeg, "%.1f %.1f %.1f",
          (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg);
-  CHECK(t.pitch_max_a16 <= (int16_t)((KILO_FALL_TRIPOD_PITCH_DEG - (int)kRearFallRoomDeg) * 16));
   // a stand without that room is passed over, though its servos carry less: the hind knees folded back near
   // the end of their travel (45 / -110: under a degree for the left), or 60 / -105 (under 2)
   {
@@ -783,10 +782,6 @@ void test_the_rear_up() {
   CHECK(t.land_to[2] == t.n_frames - 2);
   for (int i = 3; i < dn; i++) CHECK(t.land_to[i] == dn);
   for (int i = dn; i < t.n_frames; i++) CHECK(t.land_to[i] == i);
-  CHECK(t.pitch_max_a16 > t.track_a16[whole.top_frame()] && t.rate_max_a16 > 0 && t.roll_max_a16 > 0);
-  CHECKF(whole.rate_plan() > 20 && t.rate_max_a16 == (int16_t)std::lround(((double)kRearRateMaxDps + whole.rate_plan()) * 16),
-         "%.1f %d", (double)whole.rate_plan(), (int)t.rate_max_a16);
-  CHECK(t.roll_max_a16 == (int16_t)std::lround((double)kRearRollMaxDeg * 16));
   CHECK(t.watch_from == 1 && t.watch_until == t.n_frames - 1);
   // the one predictor (with the centre of mass's corners) agrees: he does not tip; the same time past hold
   {

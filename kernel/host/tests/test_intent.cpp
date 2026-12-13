@@ -240,7 +240,7 @@ void test_engine_moves() {
       engine::posture_joints(b, &to);
       // it ends exactly in the posture (the body then holds it: no move), stops past 25 deg of roll
       for (int k = 0; k < engine::kJoints; k++) CHECK(t.frames[t.n_frames - 1].ang[k] == (int8_t)to.a[k]);
-      CHECK(t.end_posture == b && t.flags == 0 && t.roll_max_a16 == 25 * 16 && tricks::trick_problem(t) == nullptr);
+      CHECK(t.end_posture == b && t.flags == 0 && tricks::trick_problem(t) == nullptr);
       CHECKF(mv.margin() >= engine::kPostureMarginMm && mv.margin() >= mv.direct_margin(), "%s to %s: %d mm",
              engine::posture_word(a), engine::posture_word(b), (int)mv.margin());
       // what the moves ask past what a joint reaches (the intent's travel_check, known before it is sent):

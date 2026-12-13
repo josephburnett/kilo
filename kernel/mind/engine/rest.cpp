@@ -535,6 +535,101 @@ real support_margin(const BodyModel& m, Servos s, const Joints& j, const Rest& r
   return poly_margin(poly, np, c.x, c.y, &fa, &fb);
 }
 
+namespace {
+// The distance from (cx, cy) along the unit direction (ux, uy) to the boundary of the convex polygon (counter-
+// clockwise), the point inside, and the edge it leaves through (*edge: from poly[*edge] to the next); -1 when
+// the ray leaves through no edge.
+real ray_to_edge(const HullPt* poly, int n, real cx, real cy, real ux, real uy, int* edge) {
+  real best = -1;
+  for (int e = 0; e < n; e++) {
+    const HullPt& a = poly[e];
+    const HullPt& b = poly[(e + 1) % n];
+    real ex = b.x - a.x, ey = b.y - a.y;
+    real den = ux * ey - uy * ex;
+    if (m_fabs(den) < (real)1e-12) continue;
+    real t = ((a.x - cx) * ey - (a.y - cy) * ex) / den;  // along the ray
+    real s = ((a.x - cx) * uy - (a.y - cy) * ux) / den;  // along the edge
+    if (t >= 0 && s >= -(real)1e-9 && s <= 1 + (real)1e-9 && (best < 0 || t < best)) {
+      best = t;
+      *edge = e;
+    }
+  }
+  return best;
+}
+}  // namespace
+
+namespace {
+// The turn about the floor's axes (rest's rot(): a left-down roll and a nose-up pitch are + about x and y) that
+// tips him `deg` the way `way` (Room's order).
+void tip_turn(int way, real deg, real T[3][3]) {
+  rot(way == 2 ? -deg : way == 3 ? deg : 0, way == 0 ? deg : way == 1 ? -deg : 0, T);
+}
+}  // namespace
+
+Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
+  Room out;
+  work().rest_steps++;  // (about a rest step's work: the planners' budget counts it)
+  V3 P[kPoints];
+  real rad[kPoints];
+  points(m, s, j, P, rad);
+  V3 W[kPoints];
+  real floor = (real)1e18;
+  for (int i = 0; i < kPoints; i++) {
+    W[i] = mul(r.R, P[i]);
+    floor = m_min(floor, W[i].z - rad[i]);
+  }
+  HullPt pts[kPoints], poly[kPoints];
+  int n = 0;
+  for (int i = 0; i < kPoints; i++)
+    if ((r.contacts >> i & 1) || ((kMayCarry >> i & 1) && W[i].z - rad[i] - floor <= kShareMm))
+      pts[n++] = {W[i].x, W[i].y, (int8_t)i};
+  V3 c = mul(r.R, com(m, s, j));
+  int np = hull(pts, n, poly);
+  int fa = 0, fb = -1;
+  real h = c.z - floor;
+  if (np < 3 || h <= 0 || poly_margin(poly, np, c.x, c.y, &fa, &fb) <= 0) return out;
+  real p0 = 0, r0 = 0;
+  telemetry_any(m, r, &p0, &r0);
+  // each way, the floor's direction the centre of mass moves
+  const real dir[4][2] = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+  for (int w = 0; w < 4; w++) {
+    int e = 0;
+    real d = ray_to_edge(poly, np, c.x, c.y, dir[w][0], dir[w][1], &e);
+    if (d <= 0) continue;
+    out.tip[w] = degrees(m_atan2(d, h));
+    real T[3][3];
+    tip_turn(w, out.tip[w], T);
+    Rest t = r;
+    matmul(T, r.R, t.R);
+    real p1 = 0, r1 = 0;
+    telemetry_any(m, t, &p1, &r1);
+    real dv = w < 2 ? r1 - r0 : p1 - p0;
+    while (dv > 180) dv -= 360;
+    while (dv <= -180) dv += 360;
+    out.deg[w] = m_fabs(dv);
+  }
+  return out;
+}
+
+real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, const Room& room, int way) {
+  if (room.tip[way] <= 0) return -1;
+  real T[3][3];
+  tip_turn(way, room.tip[way] + kTipPastDeg, T);
+  Rest t = r;
+  matmul(T, r.R, t.R);
+  Rest end = rest(m, s, j, &t);
+  if (end.margin < 0 || (end.contacts & ~kNotOver) != 0) return -1;
+  // how far that way the landing turns him (TELEMETRY's), and the landing's own room on
+  real p0 = 0, r0 = 0, p1 = 0, r1 = 0;
+  telemetry_any(m, r, &p0, &r0);
+  telemetry_any(m, end, &p1, &r1);
+  real dv = way < 2 ? r1 - r0 : p1 - p0;
+  while (dv > 180) dv -= 360;
+  while (dv <= -180) dv += 360;
+  Room on = tilt_room(m, s, j, end);
+  return m_fabs(dv) + on.deg[way];
+}
+
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
   WorstLoad w;
   for (int f = 0; f < 2; f++) {

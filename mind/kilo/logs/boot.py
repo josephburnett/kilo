@@ -28,7 +28,7 @@ What it prints, from the boot's flight recording (and the card log's session lin
    them when there are enough.
 
 Verdicts: "matches" (every reading within MATCH_DEG of the model), "off but inside band" (more, but never
-OFF BALANCE: watch.BAND_DEG for watch.WATCH_OVER readings in a row), "OFF BALANCE". How each play ended
+OFF BALANCE: the watch's rule, kilo.logs.watch), "OFF BALANCE". How each play ended
 (DONE / STOPPED and why) is its own column. The walks' prediction is the gait's level body: their "nose up"
 error includes the tilt sensor's own offset (about 2 degrees, `[model.correction]`), given as the offset.
 """

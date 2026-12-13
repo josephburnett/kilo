@@ -218,16 +218,18 @@ Where the board's balance through the declared support falls short.
       roll, yaw rate and corr_roll, the balance now on through "lower".
 
 20. **What the balance cannot take back.**
-    - Gap: the correction moves at most 1° a tick (50°/s) through an 80 ms
-      filter, and the servos answer 0.12 s later: it trims a lean, not a tip
-      at tens of degrees a second. On the hind feet it cannot correct the
-      pitch. The planner does not keep moves inside that rate, and the
-      watch's limits are numbers per move (the rear-up's roll 9°, pitch
-      band 12°, rate 90°/s past the plan), not "past what the board can
-      take back" from the model.
-    - Why: one rule for every move: stop when the error is past saving.
-    - To close: the watch's limits from the correction's reach and rate;
-      the planner checking each move's turn rate against them.
+    - Gap: the watch stops a move when the error, carried on at its rate
+      until anything acts (about 0.19 s for the board's correction, 0.18 s
+      for a stop), is past the room the model gives him that way. That room
+      is the rigid model's. On the rear-up's stand it is 22 to 28° of roll,
+      but Kilo went over at about 13° when his right hind leg folded. On those
+      falls the rule stops 40 to 80 ms later than the old 9° roll limit
+      (that limit did not save him either). The rear-up's "lower" asks
+      about 115°/s nose down against the 50°/s the correction follows. It is
+      named in the log, not changed.
+    - Why: one rule for every move only works if the room is his.
+    - To close: the legs' give under load in the room (items 2 and 5), from
+      the stand's recorded rolls; then replay the falls against the rule.
 
 21. **Where nothing balances yet.**
     - Gap: in the walks a foot is always up and on three feet, so the board

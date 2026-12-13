@@ -17,7 +17,6 @@ namespace {
 constexpr int kRB = planner::RB, kLB = planner::LB;
 constexpr real kDownRate = (real)105 / kStretchDownTicks;  // the original's pace down (the front shoulders' 105 deg)
 constexpr real kBackRate = (real)105 / kStretchBackTicks;  // ...and back up
-constexpr real kStretchRollMaxDeg = 15;  // the player stops it past this roll (he stands on four feet)
 
 real sigma(int leg) { return kFront[leg] ? (real)1.0 : (real)-1.0; }
 
@@ -241,9 +240,6 @@ PlanState Stretch::finish() {
   t.exp_pitch = 0;
   t.frames = frames_;
   t.stop_ticks = (uint8_t)kStretchBackTicks;
-  t.guards = nullptr;
-  t.n_guards = 0;
-  t.roll_max_a16 = (int16_t)round_i(kStretchRollMaxDeg * 16);
   const char* p = tricks::trick_problem(t);
   if (p != nullptr) return fail(p);
   remember(nullptr, &t, margin, pitch);
