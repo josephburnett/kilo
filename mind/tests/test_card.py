@@ -182,11 +182,11 @@ def test_builds_with_options(tmp_path, no_key, monkeypatch, capsys):
             raise AssertionError(cmd)
         return subprocess.CompletedProcess(cmd, 0)
 
-    args = cli.parse_args(["card", str(card), "KILO_BEHAVIOUR=1", "KILO_RECORD_SAVE=1", "--force-dir",
+    args = cli.parse_args(["card", str(card), "KILO_BEHAVIOUR=1", "KILO_LIGHT_SLEEP=0", "--force-dir",
                            "--sketch", str(sketch), "--build-dir", str(build_dir)])
     assert cli_card.cmd_card(args, run=run) == 0
     make = calls[0]
-    assert make[:3] == ["make", "-C", str(cli_card.KERNEL_DIR)] and make[-2:] == ["KILO_BEHAVIOUR=1", "KILO_RECORD_SAVE=1"]
+    assert make[:3] == ["make", "-C", str(cli_card.KERNEL_DIR)] and make[-2:] == ["KILO_BEHAVIOUR=1", "KILO_LIGHT_SLEEP=0"]
     assert calls[1][0] == "arduino-cli" and any("-DKILO_BUILD=0x" in c for c in calls[1])
     assert (card / "kernel7.img").read_bytes() == kernel_out.read_bytes()
     assert (card / "body.bin").read_bytes() == data
@@ -217,19 +217,21 @@ log:
 def test_status(tmp_path, no_key, capsys):
     card = make_card(tmp_path)
     body, m = body_files(tmp_path)
+    (card / "kilorec").mkdir()
+    (card / "kilorec" / "SAVE_ON").write_text("")  # an older mind's switch: a write removes it
     assert kcard(str(card), "--force-dir", "--no-kernel", "--image", str(body)) == 0
-    capsys.readouterr()
+    assert "kilorec/SAVE_ON: removed" in capsys.readouterr().out and not (card / "kilorec" / "SAVE_ON").exists()
+    (card / "kilorec").rmdir()
     assert kcard(str(card), "--force-dir", "--status") == 0
     out = capsys.readouterr().out
     assert "the mind kernel" in out and "body.bin matches it" in out
     assert "body-result.txt: none: the Pi has not booted from this card" in out
-    assert "kilorec/: none (saving to the card is off" in out
+    assert "kilorec/: none\n" in out
 
     (card / "body-result.txt").write_text(RESULT.format(outcome="flashed", build=m.build, size=m.size, crc=m.crc32,
                                                         why="flashed build 3d441ec0"))
     rec = card / "kilorec"
     rec.mkdir()
-    (rec / "SAVE_ON").write_text("")
     (rec / "b000002-s00000000.krc").write_bytes(b"\0" * 2048)
     (rec / "b000002-s00000064.krc").write_bytes(b"\0" * 1024)
     (rec / "b000002.log").write_text("".join(f"{1000 * i} I line {i}\n" for i in range(60)) + "61000 M power: x\n")
@@ -239,7 +241,7 @@ def test_status(tmp_path, no_key, capsys):
     assert "body-result.txt: outcome FLASHED (about the body.json on the card now)" in out
     assert "  body after: build 3d441ec0 reset FLASHED" in out
     assert "flash: done in 4700 ms" in out
-    assert "saving on; recordings of 2 boots" in out
+    assert "kilorec/: recordings of 2 boots" in out
     assert "boot 2: 2 block files, 0.0 MB, a saved log" in out
     assert "the last 5 lines of boot 2's saved log" in out
     assert "line 59" in out and "line 54" not in out and "power: x" not in out

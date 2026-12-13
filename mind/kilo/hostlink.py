@@ -27,7 +27,7 @@ in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
     hl.sound_list()                             # [P.HostSoundInfo]: the sounds in the image (SOUND_LIST)
     hl.trick("hi")                              # one of the original firmware's tricks (TRICK; again: stop)
     hl.bench(count=32)                          # [P.HostBenchResult]: the SD card's write times (controller)
-    hl.rec_save(1); hl.rec_delete(boot)         # the card saver on; earlier boots' recordings off the card
+    hl.rec_save(); hl.rec_delete(boot)          # a save to the card now; earlier boots' recordings off the card
     hl.close()                                  # the mind latches REST if this was the controller
 
 Every command gets exactly one reply carrying its seq (STATUS for
@@ -516,9 +516,9 @@ class HostLink:
             with self._flash_cond:
                 self._bench = None
 
-    def rec_save(self, mode: int) -> str:
-        """REC_SAVE (controller): 0 off, 1 on (remembered on the card), 2 save now. The RESULT's text."""
-        r = self.command(P.HostRecSave(mode=int(mode)))
+    def rec_save(self) -> str:
+        """REC_SAVE (controller): a save to the card now (saving is always on, once a second). The RESULT's text."""
+        r = self.command(P.HostRecSave(mode=2))
         return r.text.decode("ascii", "replace") if isinstance(r, P.HostResult) else ""
 
     def rec_delete(self, boot: int) -> str:

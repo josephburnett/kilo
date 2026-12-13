@@ -55,7 +55,7 @@ def card_with(tmp_path: Path, boots: dict[int, bytes]) -> Path:
         (rec / f"b{b:05d}-s{0:07d}.krc").write_bytes(data[:cut])
         (rec / f"b{b:05d}-s{1:07d}.krc").write_bytes(data[cut:])
         (rec / f"b{b:05d}.log").write_text(f"1000 I boot {b}\n2000 M keys: total=0\n")
-    (rec / "SAVE_ON").write_bytes(b"")
+    (rec / "SAVE_ON").write_bytes(b"")  # an older mind's switch: nothing reads it
     return card
 
 
@@ -252,7 +252,7 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert f"body.json build {m.build:08x}, {m.size} bytes" in out
     assert "body-result.txt: outcome SAME (about the body.json on the card now)" in out
-    assert "this is boot 6; the card holds 5 earlier boots" in out and "saving on" in out
+    assert "this is boot 6; the card holds 5 earlier boots" in out
     assert "lacks boots 1-5" in out
     assert "the last 1 lines of boot 5's saved log:" in out and "I boot 5" in out
     (card / "body-result.txt").unlink()

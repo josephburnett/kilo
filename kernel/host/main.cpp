@@ -145,12 +145,11 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--record-mb N] [--record-save] [--light-sleep]\n"
+          "                      [--balance KP] [--record-mb N] [--light-sleep]\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
           "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 64)\n"
-          "  --record-save  save it to --card DIR/kilorec at safe moments from the start (else REC_SAVE)\n"
           "  --authorized-keys FILE  the laptops' public keys --listen accepts (default %s)\n"
           "  --card DIR  take kernel updates (kilo update --host) into DIR as if it were the SD card, and\n"
           "              flash DIR/body.bin at start if the body runs another build (DIR/body-result.txt)\n"
@@ -204,8 +203,6 @@ int main(int argc, char** argv) {
       if (*end != '\0' || record_mb < 1 || record_mb > 256) return usage();
     } else if (strcmp(argv[i], "--light-sleep") == 0) {
       cfg.light_sleep = true;
-    } else if (strcmp(argv[i], "--record-save") == 0) {
-      cfg.record_save = true;
     } else if (strcmp(argv[i], "--duration") == 0 && i + 1 < argc) {
       duration_s = strtod(argv[++i], &end);
       if (*end != '\0' || duration_s < 0) return usage();
@@ -301,7 +298,7 @@ int main(int argc, char** argv) {
   // The flight recorder's store, on the heap, once (as on the Pi; --record-mb
   // MB here): every frame, log line, walk and trick, for `kilo runs --host`
   // and `kilo record fetch --host`. With --card DIR its saver writes
-  // DIR/kilorec (REC_SAVE turns it on, or --record-save). A save's calls go
+  // DIR/kilorec once a second, as on the Pi. A save's calls go
   // through the hand-over (record/card_hand.h) as on the Pi; here the loop
   // runs them itself, right after each pass, where the Pi's core 1 would.
   uint32_t record_bytes = (uint32_t)(record_mb << 20);
@@ -311,8 +308,7 @@ int main(int argc, char** argv) {
   if (card != nullptr) {
     record_card = new DirRecordCard(card, log);
     card_hand = new record::CardHand;
-    mind.attach_saver(*new record::Saver(clock, log, mind.recorder(), mind.log(), *record_card, *card_hand,
-                                         cfg.record_save));
+    mind.attach_saver(*new record::Saver(clock, log, mind.recorder(), mind.log(), *record_card, *card_hand));
   }
   if (listen != nullptr) {
     if (!listener.open(listen)) {

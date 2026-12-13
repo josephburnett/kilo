@@ -18,7 +18,7 @@ what is done on this machine (keys, SD cards, downloaded recordings).
                                    SD card in this laptop's reader; what the mind left there (kilo.cli_card)
     kilo runs [--fetch [N|all|last] [--out DIR]] [--delete BOOT|all]   the walks and tricks the
                                    mind recorded; download them (kilo walks: the same)
-    kilo record status|fetch [--last 10m|--all ...]|save on|off|now   the flight recorder (kilo.cli_record)
+    kilo record status|fetch [--last 10m|--all ...]|save   the flight recorder (kilo.cli_record)
     kilo record decode FILE [--csv OUT] [--json] [--log] [--plot PNG]   a downloaded recording, readable
     kilo bench sd   the SD card's write times;   kilo metrics   the session's counters
     kilo power | FILE.krec   light sleep and the battery's trend (kilo.cli_power)
@@ -121,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
                        "the mind kernel; the mind reboots into the new kernel, then both builds are checked",
         usage="kilo update [--host IP[:PORT]] [NAME=VALUE ...] [--no-build] [--kernel IMG] "
               "[--image BIN [--manifest JSON]] [--no-kernel] [--no-body] [--force] [--wait S]",
-        description="Build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. KILO_RECORD_SAVE=1) and "
+        description="Build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. KILO_BEHAVIOUR=1) and "
                     "the body firmware (as kilo flash does) and check them, as kilo card does. Then, through the "
                     "mind: the body first, unless it runs that build and the card's body.json is that image: "
                     "flashed now and kept on the card as body.bin and body.json (kilo flash --persist), so the "
@@ -136,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "sending, this checks that the kernel has this laptop's public key built in (kilo key show): "
                     "a kernel without it would refuse this laptop afterwards.")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
-                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_RECORD_SAVE=1")
+                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_BEHAVIOUR=1")
     s.add_argument("--no-build", action="store_true",
                    help="do not build: the last kernel (kernel/build/kernel7.img) and the last body build "
                         "(~/.cache/kilo-build/body.bin)")

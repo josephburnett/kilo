@@ -632,7 +632,7 @@ void test_recorder_flushed_first() {
   record::CardHand hand;
   SimCardCore core(hand, card, r.body.clock);
   r.card_core = &core;
-  record::Saver saver(r.body.clock, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand, true);
+  record::Saver saver(r.body.clock, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand);
   r.mind.attach_saver(saver);
   r.start();
   r.run_ms(5000);  // the saver scans the card

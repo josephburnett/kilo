@@ -10,7 +10,6 @@ namespace record {
 namespace {
 
 constexpr char kDir[] = "kilorec";
-constexpr char kFlag[] = "kilorec/SAVE_ON";
 constexpr char kBench[] = "kilorec/bench.tmp";
 constexpr uint32_t kRunsMagic = 0x4E55524Bu;  // "KRUN"
 constexpr uint32_t kRunsVersion = 1;
@@ -30,9 +29,8 @@ bool number(const char* s, uint32_t* v, const char** end) {
 
 }  // namespace
 
-Saver::Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand,
-             bool save_on)
-    : clock_(clock), log_(log), rec_(recorder), ring_(ring), card_(card), hand_(hand), save_on_(save_on) {}
+Saver::Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand)
+    : clock_(clock), log_(log), rec_(recorder), ring_(ring), card_(card), hand_(hand) {}
 
 void Saver::file_name(char* out, uint32_t n, uint32_t boot, uint32_t seq, const char* ext) const {
   format(out, n, "%s/b%05u-s%07u.%s", kDir, (unsigned)boot, (unsigned)seq, ext);
@@ -46,7 +44,6 @@ uint8_t Saver::state() const {
   if (phase_ == Phase::NoCard || phase_ == Phase::Scan) return KILO_RECORD_CARD_STATE_NONE;
   if (behind_) return KILO_RECORD_CARD_STATE_BEHIND;
   if (clock_.now_us() < backoff_until_) return KILO_RECORD_CARD_STATE_BACKOFF;
-  if (!save_on_) return KILO_RECORD_CARD_STATE_OFF;
   return job_ != Job::None ? KILO_RECORD_CARD_STATE_SAVING : KILO_RECORD_CARD_STATE_IDLE;
 }
 
@@ -60,7 +57,7 @@ uint32_t Saver::unsaved_bytes() const {
 
 void Saver::fill_status(kilo_host_rec_status_t& s) const {
   s.card_state = state();
-  s.save_on = save_on_ ? 1 : 0;
+  s.save_on = 1;
   s.saved_seq = saved_seq_;
   s.unsaved_bytes = unsaved_bytes();
   s.card_bytes = card_bytes_ > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)card_bytes_;
@@ -203,30 +200,12 @@ void Saver::poll(const Moment& m) {
   // A save's calls: to the card's core, moving or not, while no one else has the card.
   if (!m.card_free) return;
   if (job_ != Job::None) return issue_save();
-  if (flag_dirty_) {
-    job_ = Job::Flag;
-    return issue_save();
-  }
   // A delete: the loop's, a file a quiet pass between saves.
   if (delete_on_ && m.safe) return step_delete();
-  if (save_on_ && want_save(now)) {
+  if (want_save(now)) {
     begin_save();
     if (job_ != Job::None) issue_save();
   }
-}
-
-void Saver::set_mode(uint8_t mode) {
-  if (mode == 2) {
-    save_now_ = true;
-    return;
-  }
-  bool on = mode == 1;
-  if (on && backoff_until_ != 0) {  // a laptop's "on": try again now
-    backoff_us_ = 0;
-    backoff_until_ = 0;
-  }
-  if (on != save_on_ || on != flag_file_) flag_dirty_ = true;
-  save_on_ = on;
 }
 
 bool Saver::request_delete(uint32_t boot, uint32_t* files) {
@@ -268,9 +247,7 @@ void Saver::step_scan() {
       if (r == RecordCard::Result::Ok) {
         uint32_t boot = 0, seq = 0;
         const char* p;
-        if (str_eq(name, "SAVE_ON")) {
-          flag_file_ = true;
-        } else if (ends_with(name, ".tmp") || ends_with(name, ".rtm")) {
+        if (ends_with(name, ".tmp") || ends_with(name, ".rtm")) {
           if (n_clean_ < 16) format(clean_[n_clean_++], sizeof clean_[0], "%s/%s", kDir, name);
           if (ends_with(name, ".rtm") && name[0] == 'b' && number(name + 1, &boot, &p) && boot >= boot_) boot_ = boot;
         } else if (name[0] == 'b' && number(name + 1, &boot, &p)) {
@@ -284,11 +261,8 @@ void Saver::step_scan() {
       // the end of the listing: this boot's number
       boot_ = boot_ + 1;
       rec_.flight().set_boot(boot_);
-      if (flag_file_) save_on_ = true;
-      if (save_on_ != flag_file_) flag_dirty_ = true;
-      logf(log_, LogLevel::Info, "card: kilorec/ has %u files (%u KB) of earlier boots; this is boot %u; saving %s",
-           (unsigned)n_files_, (unsigned)(card_bytes_ >> 10), (unsigned)boot_,
-           save_on_ ? (flag_file_ ? "on (SAVE_ON)" : "on") : "off (kilo record save on)");
+      logf(log_, LogLevel::Info, "card: kilorec/ has %u files (%u KB) of earlier boots; this is boot %u",
+           (unsigned)n_files_, (unsigned)(card_bytes_ >> 10), (unsigned)boot_);
       job_ = Job::ScanClean;
       return;
     }
@@ -378,7 +352,7 @@ bool Saver::data_waiting() const {
          (rec_.runs_changed() != runs_saved_ && rec_.runs_kept() > 0);
 }
 
-// Once a second while anything new waits; at once after a run's end and at REC_SAVE 2.
+// Once a second while anything new waits; at once after a run's end and at REC_SAVE.
 bool Saver::want_save(uint64_t now) const {
   if (!data_waiting()) return false;
   bool run_new = rec_.last_run_end_us() > last_run_saved_us_;
@@ -450,12 +424,6 @@ void Saver::saved_ok(uint64_t now) {
 // BEHIND: nothing saved for kBehindUs with data waiting. Each pass.
 void Saver::watch_behind(const Moment& m, uint64_t now) {
   if (ok_us_ == 0) ok_us_ = now;  // the first pass
-  if (!save_on_) {
-    ok_us_ = now;
-    if (behind_) logf(log_, LogLevel::Info, "card: saving is off: no longer behind");
-    behind_ = false;
-    return;
-  }
   if (job_ == Job::None && !data_waiting()) {  // nothing to save (a save ended, or nothing new)
     if (behind_) saved_ok(now);
     ok_us_ = now;
@@ -664,17 +632,6 @@ void Saver::issue_save() {
         hand_over(CardCall::Op::Remove, name, nullptr, 0, "removing the oldest recording");
         return;
       }
-      case Job::Flag:
-        pend_on_ = save_on_;
-        if (pend_on_ && !flag_file_) {
-          hand_over(CardCall::Op::Touch, kFlag, nullptr, 0, "SAVE_ON");
-        } else if (!pend_on_ && flag_file_) {
-          hand_over(CardCall::Op::Remove, kFlag, nullptr, 0, "SAVE_ON");
-        } else {
-          flag_dirty_ = false;
-          job_ = Job::None;
-        }
-        return;
       case Job::Abort:
         hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing after a failure");
         return;
@@ -700,7 +657,7 @@ void Saver::complete_save() {
     return;
   }
   if (r == RecordCard::Result::Missing &&
-      (job_ == Job::RunsRemove || job_ == Job::Cap || (job_ == Job::Flag && !pend_on_)))
+      (job_ == Job::RunsRemove || job_ == Job::Cap))
     r = RecordCard::Result::Ok;  // a remove of what is not there
   if (job_ == Job::Abort) {  // the close after a failure: done whatever it says
     job_ = Job::None;
@@ -773,11 +730,6 @@ void Saver::complete_save() {
       return;
     case Job::Cap:
       drop_file(pend_file_);
-      return;
-    case Job::Flag:
-      flag_file_ = pend_on_;
-      flag_dirty_ = save_on_ != flag_file_;
-      job_ = Job::None;
       return;
     default:
       job_ = Job::None;

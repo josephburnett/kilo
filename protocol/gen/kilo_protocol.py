@@ -443,7 +443,6 @@ class PiPowerEvent(enum.IntEnum):
 
 class RecordCardState(enum.IntEnum):
     NONE = 0
-    OFF = 1
     IDLE = 2
     SAVING = 3
     BACKOFF = 4
@@ -1421,7 +1420,7 @@ class RecBoot:
     _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBB')
     build: int = 0
     behaviour: int = 0  # the build options (kernel/src/options.h), KILO_ dropped
-    record_save: int = 0
+    record_save: int = 0  # always 1: the mind always saves to the card
     light_sleep: int = 0
     sound: int = 0
     mdns: int = 0
@@ -3823,7 +3822,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),
-    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06): mind/tests/fixtures/walks.json'),
+    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)'),
     'travel.trot_ground_frac': ('the trot: the same', '', "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"),
     'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed: one short crawl toward a wall went 1.06 over 120 mm'),
     'travel.walk_steer_frac': ('the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart', '', "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"),
@@ -4967,7 +4966,7 @@ class HostRecBench:
 
 @dataclass
 class HostRecSave:
-    """host 0x56 REC_SAVE (command). The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card)."""
+    """host 0x56 REC_SAVE (command). Save to the card now (moving or not; nothing waits for a kernel update or a body flash). Saving is always on, once a second; this does not wait for the next. Controller only. RESULT OK, BAD_ARG (mode not 2), or UNSUPPORTED (no card)."""
     ID: ClassVar[int] = 0x56
     NAME: ClassVar[str] = 'REC_SAVE'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -4977,7 +4976,7 @@ class HostRecSave:
     MIN_LEN: ClassVar[int] = 1
     MAX_LEN: ClassVar[int] = 1
     _FMT: ClassVar[struct.Struct] = struct.Struct('<B')
-    mode: int = 0  # range 0..2
+    mode: int = 0  # range 2..2; 2: save now, the only mode
 
     def _fixed_values(self) -> list:
         v: list = []
@@ -5533,7 +5532,7 @@ class HostRecStatus:
     skipped: int = 0  # HEARTBEAT frames counted, not stored
     runs: int = 0  # runs this boot
     card_state: int = 0  # enum record_card_state
-    save_on: int = 0
+    save_on: int = 0  # always 1: the mind always saves to the card
     saved_seq: int = 0  # blocks below this are on the card
     unsaved_bytes: int = 0  # B; what a power cut now would lose (RAM only)
     card_bytes: int = 0  # B; recordings on the card

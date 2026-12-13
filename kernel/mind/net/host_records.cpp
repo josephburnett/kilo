@@ -369,11 +369,10 @@ void HostServer::rec_save(uint32_t i, uint8_t seq, const uint8_t* p) {
   const uint8_t type = KILO_HOST_MSG_REC_SAVE;
   if (saver_ == nullptr) return result(i, seq, type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no SD card on this mind");
   if (controller_ != (int32_t)i) return result(i, seq, type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
-  if (p[0] > 2) return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 now");
-  saver_->set_mode(p[0]);
-  static const char* const kWhat[] = {"saving off", "saving on", "saving now"};
-  logf(log_, LogLevel::Info, "host: client %d: %s", (int)i, kWhat[p[0]]);
-  result(i, seq, type, KILO_HOST_RESULT_CODE_OK, kWhat[p[0]]);
+  if (p[0] != 2) return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode 2 (save now): saving is always on");
+  saver_->save_now();
+  logf(log_, LogLevel::Info, "host: client %d: saving now", (int)i);
+  result(i, seq, type, KILO_HOST_RESULT_CODE_OK, "saving now");
 }
 
 void HostServer::rec_delete(uint32_t i, uint8_t seq, const uint8_t* p) {

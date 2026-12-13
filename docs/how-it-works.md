@@ -205,10 +205,10 @@ Every move takes the same path, whoever asked for it.
    voltage survived and the highest one it happened at
    (`kilo.logs.lowpack` says how each shows). The table is built into the
    kernel, so
-   it is data that changes after every run: once a run's recordings are
-   fetched, `kilo log battery --write` over them, then the protocol's
-   generate and vendor steps, refresh it before the card is written or Kilo
-   is updated. The tests never lean on it: each gives the mind a table of
+   it is data that changes after every run: every fetch into `data/` ends
+   with `kilo log refresh`, which writes it (as `kilo log battery --write
+   data` would) and regenerates the protocol files, before the card is
+   written or Kilo is updated. The tests never lean on it: each gives the mind a table of
    its own. The reading is the body's: the pack
    sampled 10 times a second (the value changes every 0.10 s) through a
    filter of 1.55 s, carried in every `TELEMETRY` frame, 25 a second. The
@@ -324,7 +324,7 @@ behaviour and the idle moves.
   arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line and move in
-  64 MB of RAM and can save to the SD card, once a second, moving or not: a
+  64 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cardcore.h`),
   handed over 4 KB at a time, so a card call of 30 to 100 ms never holds up
   the main loop or a pose, and a power cut loses about the last second. The

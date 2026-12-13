@@ -575,7 +575,6 @@ static inline const char *kilo_record_card_state_name(unsigned v)
 {
     switch (v) {
     case KILO_RECORD_CARD_STATE_NONE: return "NONE";
-    case KILO_RECORD_CARD_STATE_OFF: return "OFF";
     case KILO_RECORD_CARD_STATE_IDLE: return "IDLE";
     case KILO_RECORD_CARD_STATE_SAVING: return "SAVING";
     case KILO_RECORD_CARD_STATE_BACKOFF: return "BACKOFF";

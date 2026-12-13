@@ -97,7 +97,9 @@ Commit the line, rebuild and install the kernel. The private key stays in
 
 The Pi boots `kernel7.img` from a FAT card. The card also holds the board's
 firmware (`body.bin`, `body.json`); at boot the mind reprograms the board if
-it runs another build.
+it runs another build. Nothing on the card is a setting: a new card written
+from the repository is the same Kilo, and the recordings in `kilorec/` wait
+there only until they are fetched into `data/`.
 
 A new, empty FAT card, once:
 
@@ -135,10 +137,16 @@ writes for the same boot, so the checks below read them alike. A boot is
 kept only whole: if the link drops, run it again. The boot Kilo is in is
 fetched again every time, until it has ended.
 
-Both write into the repository's `data/` folder and refresh its index,
-`data/index.json` (which build each boot ran, what was played and how it
-ended). Commit and push what they brought, so the other machine has it;
-`data/README.md` says what belongs there.
+Both write into the repository's `data/` folder and end with the refresh,
+`python -m kilo.logs refresh`: everything the repository derives from
+`data/` brought up to date in one step, so the tests pass on what was
+fetched. It rebuilds the index, `data/index.json` (which build each boot
+ran, what was played and how it ended), writes the battery table and the
+hardware's bounds into `protocol/spec.toml` and regenerates the protocol
+files from it; it reports each gait's own turn that the walks now put
+elsewhere, and `--write` sets those too. Run it again after adding an
+observation. Commit and push what they brought and changed, so the other
+machine has it; `data/README.md` says what belongs there.
 
 `kilo update` flashes the board first, through the mind, and keeps that
 firmware on the card as `body.bin`/`body.json`, so the check at boot keeps

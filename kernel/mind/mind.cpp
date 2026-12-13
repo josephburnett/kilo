@@ -186,7 +186,6 @@ void Mind::start() {
            (unsigned)sound_.count(), (unsigned)(ms / 1000u), (unsigned)(ms / 100u % 10u), sound_.enabled() ? "on" : "off",
            (unsigned)sound_.volume());
   }
-  if (saver_ != nullptr && cfg_.record_save) saver_->set_mode(1);
   link_.connect();
 }
 

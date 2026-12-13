@@ -148,11 +148,13 @@ AREAS = ("tricks", "room", "poses", "walk turn", "walk swing", "ground", "batter
 # What a command writes back into the spec (or a fixture) from the recordings today; every other number above
 # is only reported.
 WRITTEN_BACK = (
-    ("battery.pack.moves", "kilo log battery --write (each move's battery limit, from its plays' dips)"),
-    ("battery.bounds", "kilo log battery --write (the voltages the hardware survived and failed at)"),
+    ("battery.pack.moves", "kilo log battery --write, and kilo log refresh after every fetch (each move's battery "
+                           "limit, from its plays' dips)"),
+    ("battery.bounds", "kilo log battery --write, and kilo log refresh (the voltages the hardware survived and "
+                       "failed at)"),
     ("model.correction.servo_give, sway_*", "kilo model fit --apply (the self-measurement's runs, C5)"),
-    ("mind/tests/fixtures/walks.json", "kilo log walks --write (a fixture the tests hold the travel numbers to, "
-                                       "not the spec)"),
+    ("model.travel.*_yaw_dps, *_turn_yaw_dps", "kilo log refresh --write (each gait's own turn: the mean over "
+                                               "boots of its walks)"),
 )
 
 

@@ -20,13 +20,16 @@
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose, every held pose against today's model,
                               the trot's rock against the model's pendulum, each walk's turn, ground travel and
                               swing against [model.travel] (kilo.logs.learn; the whole-boot check prints them for its boot)
-    python -m kilo.logs walks [FILE|DIR ...] [--write] [--json]   every walk against [model.travel] and the fits
-                              (kilo.logs.walks); --write rebuilds mind/tests/fixtures/walks.json from data/
+    python -m kilo.logs walks [FILE|DIR ...] [--json]   every walk against [model.travel] and the fits
+                              (kilo.logs.walks)
     python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every
                               residual (measured - model), the surprises against the earlier boots, a score per
                               area and boot (kilo.logs.errors)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
+    python -m kilo.logs refresh [DIR] [--write] [--check]   after every fetch: the index, the battery table and
+                              bounds, the generated protocol files; each gait's own turn reported (--write sets
+                              it); --check only says what is stale (kilo.logs.refresh)
 
 FILE is a link JSONL log (``kilo.log``), a ``kilo monitor`` JSONL capture,
 a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
@@ -117,8 +120,6 @@ def build_parser() -> argparse.ArgumentParser:
     wk = sub.add_parser("walks", help="every walk against the model's travel: turning, the own turn, ground travel "
                                       "against a wall, the swing per step, and the fits (kilo.logs.walks)")
     wk.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings or folders (default: data/)")
-    wk.add_argument("--write", action="store_true",
-                    help="rebuild mind/tests/fixtures/walks.json from them")
     wk.add_argument("--json", action="store_true")
     er = sub.add_parser("errors", help="how wrong the model was on each boot of a recordings folder: every residual, "
                                        "the surprises against the earlier boots, a score per area (kilo.logs.errors)")
@@ -129,6 +130,14 @@ def build_parser() -> argparse.ArgumentParser:
     ix = sub.add_parser("index", help="rebuild the recordings folder's index.json from its files: which build each "
                                       "data set is from, its moves (kilo.logs.index); the notes are kept")
     ix.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
+    rf = sub.add_parser("refresh", help="after every fetch, everything derived from data/: the index, the battery "
+                                        "table and bounds, the generated protocol files, each gait's own turn "
+                                        "(kilo.logs.refresh)")
+    rf.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
+    rf.add_argument("--write", action="store_true",
+                    help="also write each gait's own turn ([model.travel]) the walks show, with its source")
+    rf.add_argument("--check", action="store_true", help="write nothing; exit 1 if anything is stale")
+    rf.add_argument("--no-cache", action="store_true", help="read the folder afresh (the cache: kilo.logs.refresh)")
     return p
 
 
@@ -273,6 +282,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import index
 
         return index.main(args)
+    if args.cmd == "refresh":
+        from kilo.logs import refresh
+
+        return refresh.main(args)
     if args.cmd == "boot":
         from kilo.logs import boot
 

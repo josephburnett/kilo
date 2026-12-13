@@ -1,58 +1,25 @@
 """Every recorded walk against the model's travel ([model.travel]; kilo.logs.walks).
 
-The fixture (mind/tests/fixtures/walks.json) is every stretch of every walk in data/, rebuilt by
-``python -m kilo.logs walks --write``. These tests hold that it is what the recordings give, and that the
-spec's turning numbers and the walk's ground fraction are what the step clock's walks in it say, within
-their spread between boots.
+The walks are read from data/ itself (walks.data_facts). These tests hold that the spec's turning numbers and
+the walk's ground fraction are what the step clock's walks there say, within their spread between boots; that
+each gait's own turn is their mean over boots is test_data.py's test_data_is_refreshed (kilo.logs.refresh).
 """
 
 from __future__ import annotations
 
-import json
 import math
-import tomllib
-from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
 from kilo.logs import walks
-from kilo.planner.model import BodyModel
 
-
-
-def _live_travel(m: BodyModel) -> BodyModel:
-    """The model with the live spec's [model.travel] numbers: these tests hold what Kilo has learned of his
-    travel to the recordings, so they read the spec itself, not the tests' frozen body."""
-    t = tomllib.loads((Path(__file__).resolve().parents[2] / "protocol" / "spec.toml").read_text())["model"]["travel"]
-    return replace(m, **{field: tuple((g, float(t[f"{g}_{key}"])) for g, _ in getattr(m, field))
-                         for field, key in (("ground_frac", "ground_frac"), ("steer_frac", "steer_frac"),
-                                            ("turn_frac", "turn_frac"), ("yaw_dps", "yaw_dps"),
-                                            ("turn_yaw_dps", "turn_yaw_dps"))})
-
-
-M = _live_travel(BodyModel())
-FACTS = walks.load_fixture()
+M = walks.live_model()  # what Kilo has learned of his travel, from the spec itself (not the tests' frozen body)
+FACTS = walks.data_facts()
 FIT = walks.fit(FACTS, M)
 
 
 def _turning(gait: str, motion: str) -> dict:
     return next(g for g in FIT["turning"] if g["gait"] == gait and g["motion"] == motion)
-
-
-def test_the_fixture_is_what_the_recordings_give():
-    """Rebuilt from data/ (every boot's recordings joined, each walk once), the table is the fixture."""
-    files = walks.data_files()
-    if not files:
-        pytest.skip("no recordings in data/")
-    got = walks.table(walks.collect(files))
-    want = json.loads(walks.FIXTURE.read_text())
-    assert got["columns"] == want["columns"]
-    assert len(got["rows"]) == len(want["rows"]) and len(got["walls"]) == len(want["walls"])
-    for a, b in zip(got["rows"], want["rows"]):
-        assert a == pytest.approx(b, abs=0.011), (a, b)
-    assert [(w["boot"], w["run"], w["ground_frac"]) for w in got["walls"]] == \
-           [(w["boot"], w["run"], w["ground_frac"]) for w in want["walls"]]
 
 
 def test_the_wheels_read_the_turn_and_the_hold_s_trim_from_the_feet():
@@ -103,12 +70,11 @@ def test_the_trot_s_steer_share_is_the_model_s():
 
 @pytest.mark.parametrize("gait,motion", [("walk", "straight"), ("walk", "turn"), ("trot", "straight"),
                                          ("trot", "turn"), ("crawl", "straight")])
-def test_each_gait_s_own_turn_is_the_mean_over_boots(gait, motion):
-    """The own turn (what he turns that the feet do not ask: the left pull walking straight) at the model's
-    share, averaged per boot then over the boots, is the model's within 0.1 deg/s; the model's turn misses
-    every stretch by no more than the boots differ."""
+def test_each_gait_s_turn_misses_no_more_than_the_boots_differ(gait, motion):
+    """With its own turn the mean over boots (what he turns that the feet do not ask: the left pull walking
+    straight; kilo.logs.refresh holds it there), the model's turn misses every stretch by no more than the
+    boots differ."""
     g = _turning(gait, motion)
-    assert g["model_own_dps"] == pytest.approx(g["own_mean_dps"], abs=0.1), g
     spread = g["own_sd_dps"] if g["own_sd_dps"] is not None else 0.5
     assert abs(g["model_off_dps"]) < spread and g["model_rms_dps"] < spread + 1.0, g
 

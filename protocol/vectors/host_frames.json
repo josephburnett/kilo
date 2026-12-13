@@ -937,18 +937,18 @@
    "note": "the end: close and delete"
   },
   {
-   "name": "rec_save_on",
+   "name": "rec_save_now",
    "msg": "REC_SAVE",
    "type": 86,
    "dir": "client_to_mind",
    "kind": "command",
    "seq": 26,
    "fields": {
-    "mode": 1
+    "mode": 2
    },
-   "payload": "01",
-   "wire": "0500561a016bdc",
-   "note": "saving on"
+   "payload": "02",
+   "wire": "0500561a0208ec",
+   "note": "a save now"
   },
   {
    "name": "rec_delete_all",

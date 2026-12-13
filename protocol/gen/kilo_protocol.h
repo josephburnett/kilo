@@ -456,7 +456,6 @@ enum kilo_pi_power_event {
 
 enum kilo_record_card_state {
     KILO_RECORD_CARD_STATE_NONE = 0,
-    KILO_RECORD_CARD_STATE_OFF = 1,
     KILO_RECORD_CARD_STATE_IDLE = 2,
     KILO_RECORD_CARD_STATE_SAVING = 3,
     KILO_RECORD_CARD_STATE_BACKOFF = 4,
@@ -931,7 +930,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, ring_max) == 84, kilo_sa_rec_loop_r
 typedef struct KILO_PACKED kilo_rec_boot_s {
     uint32_t build;
     uint8_t behaviour; /* the build options (kernel/src/options.h), KILO_ dropped */
-    uint8_t record_save;
+    uint8_t record_save; /* always 1: the mind always saves to the card */
     uint8_t light_sleep;
     uint8_t sound;
     uint8_t mdns;
@@ -2273,10 +2272,10 @@ typedef struct KILO_PACKED kilo_host_rec_bench_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_rec_bench_t) == 2, kilo_sa_host_rec_bench_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_rec_bench_t, count) == 0, kilo_sa_host_rec_bench_count);
 
-/* host 0x56 REC_SAVE: command. The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card). */
+/* host 0x56 REC_SAVE: command. Save to the card now (moving or not; nothing waits for a kernel update or a body flash). Saving is always on, once a second; this does not wait for the next. Controller only. RESULT OK, BAD_ARG (mode not 2), or UNSUPPORTED (no card). */
 #define KILO_HOST_REC_SAVE_LEN 1u
 typedef struct KILO_PACKED kilo_host_rec_save_s {
-    uint8_t mode; /* range 0..2 */
+    uint8_t mode; /* range 2..2; 2: save now, the only mode */
 } kilo_host_rec_save_t;
 KILO_STATIC_ASSERT(sizeof(kilo_host_rec_save_t) == 1, kilo_sa_host_rec_save_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_rec_save_t, mode) == 0, kilo_sa_host_rec_save_mode);
@@ -2466,7 +2465,7 @@ typedef struct KILO_PACKED kilo_host_rec_status_s {
     uint32_t skipped; /* HEARTBEAT frames counted, not stored */
     uint32_t runs; /* runs this boot */
     uint8_t card_state; /* enum record_card_state */
-    uint8_t save_on;
+    uint8_t save_on; /* always 1: the mind always saves to the card */
     uint32_t saved_seq; /* blocks below this are on the card */
     uint32_t unsaved_bytes; /* B; what a power cut now would lose (RAM only) */
     uint32_t card_bytes; /* B; recordings on the card */

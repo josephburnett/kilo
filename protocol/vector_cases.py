@@ -367,7 +367,7 @@ def host_frame_cases():
         ("bench_result_end", "BENCH_RESULT", 0,
          {"write_bytes": 0, "count": 0, "error": 0, "min_us": 0, "mean_us": 0, "max_us": 0,
           "sync_us": 0, "close_us": 2500, "remove_us": 1800}, "the end: close and delete"),
-        ("rec_save_on", "REC_SAVE", 26, {"mode": 1}, "saving on"),
+        ("rec_save_now", "REC_SAVE", 26, {"mode": 2}, "a save now"),
         ("rec_delete_all", "REC_DELETE", 27, {"boot": 0xFFFFFFFF}, "every earlier boot's recordings"),
         ("guard_off", "GUARD", 28, {"mode": 0}, "the distance guard off"),
         ("guard_status", "GUARD_STATUS", 28,

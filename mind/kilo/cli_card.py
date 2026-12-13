@@ -9,7 +9,7 @@ reader, with no network.
 PATH is the card's boot partition (FAT) as this laptop mounted it.
 
 Writing (the default): builds the mind kernel (``make -C kernel``, NAME=VALUE
-passed on, e.g. KILO_RECORD_SAVE=1) and the body firmware (as ``kilo flash``
+passed on, e.g. KILO_BEHAVIOUR=1) and the body firmware (as ``kilo flash``
 builds it: arduino-cli, the size harness, body.bin and body.json), checks
 the kernel (the mind kernel's marker; this laptop's public key built in, if
 it has a key), then on the card:
@@ -30,7 +30,8 @@ when the flight recorder saves to the card), the recordings. ``--fetch``
 copies every boot the recordings folder (the repository's data/) does not
 hold yet into it (kilo.recordings: rec-card-bN.krec per boot, kilo-card-bN.log,
 run-bN-<s>s-<kind>-<id>.krec per run, a .kilolog per walk, the card's
-body-result.txt and body.json as card-bN-...) and refreshes its index.json:
+body-result.txt and body.json as card-bN-...) and refreshes its index.json,
+then, into data/, everything derived from it (kilo.logs.refresh):
 the same files, byte for byte, that ``kilo fetch --host`` writes for the same
 boot over the network.
 
@@ -60,6 +61,7 @@ from kilo.tools.body_image import IMAGE_FILE, MANIFEST_FILE
 RESULT_FILE, RESULT_NEW = "body-result.txt", "body-result.new"  # kernel/mind/flash/cardflash.h
 RESULT_MAGIC = "kilo-body-result 1"
 REC_DIR = "kilorec"
+OLD_MARKERS = ("kilorec/SAVE_ON",)  # what older minds kept on the card; nothing reads them now: a write removes them
 PI_OS_SIGNS = ("cmdline.txt", "overlays")  # a Raspberry Pi OS boot partition: never Kilo's
 MAKE_VAR = re.compile(r"^[A-Z][A-Z0-9_]*=\S*$")
 _KRC = re.compile(r"^b(\d+)-s(\d+)\.krc$")
@@ -80,7 +82,7 @@ def add_parser(sub: Any) -> None:
               "[--no-kernel] [--no-body] [--force] | PATH --status [--lines N] | PATH --fetch [--out DIR]",
         description="PATH is Kilo's SD card (its FAT boot partition) mounted on this laptop. Without --status or "
                     "--fetch: build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. "
-                    "KILO_RECORD_SAVE=1) and the body firmware (as kilo flash does), check them, and copy them onto "
+                    "KILO_BEHAVIOUR=1) and the body firmware (as kilo flash does), check them, and copy them onto "
                     "the card with read-back: kernel7.img (no previous one kept) and body.bin + "
                     "body.json. At its next boot the Pi runs the new kernel, which flashes the body if the body "
                     "runs another build and writes what happened to body-result.txt. --status reads that, the "
@@ -89,7 +91,7 @@ def add_parser(sub: Any) -> None:
                     "index.json (the files kilo fetch --host writes over the network).")
     s.add_argument("path", type=Path, metavar="PATH", help="the card's boot partition, mounted")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
-                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_RECORD_SAVE=1")
+                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_BEHAVIOUR=1")
     g = s.add_mutually_exclusive_group()
     g.add_argument("--status", action="store_true", help="what the mind left on the card: the body flash's "
                                                          "result, the saved log's last lines, the recordings")
@@ -307,7 +309,7 @@ def prepare(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run,
     plan = Plan()
     bad = [v for v in args.make_vars if not MAKE_VAR.match(v)]
     if bad:
-        raise CardError(f"not a NAME=VALUE build option: {' '.join(bad)} (e.g. KILO_RECORD_SAVE=1)")
+        raise CardError(f"not a NAME=VALUE build option: {' '.join(bad)} (e.g. KILO_BEHAVIOUR=1)")
     if args.no_kernel and args.no_body:
         raise CardError("--no-kernel and --no-body: nothing to write")
     if args.make_vars and (args.no_build or args.kernel is not None or args.no_kernel):
@@ -346,6 +348,10 @@ def write_card(card: Path, plan: Plan, say: Callable[[str], None] = print) -> No
             install_kernel(card, plan.kernel, say)
         if plan.body is not None:
             install_body(card, plan.body[0], plan.body[1], say)
+        for n in OLD_MARKERS:
+            if (card / n).is_file():
+                (card / n).unlink()
+                say(f"{n}: removed (nothing on the card switches Kilo; the repository's build is all of him)")
         _sync()
     except OSError as e:
         raise CardError(f"writing to {card}: {e}") from None
@@ -479,13 +485,10 @@ def status_lines(card: Path, lines: int = 40) -> list[str]:
     elif r is not None:
         out += result_lines(r, man)
     boots = recordings(card)
-    save_on = (card / REC_DIR / "SAVE_ON").exists()
     if not boots:
-        out.append(f"{REC_DIR}/: " + ("no recordings yet" if (card / REC_DIR).is_dir() else "none")
-                   + ("" if save_on else " (saving to the card is off: kilo record save on --host, or build with "
-                                         "KILO_RECORD_SAVE=1)"))
+        out.append(f"{REC_DIR}/: " + ("no recordings yet" if (card / REC_DIR).is_dir() else "none"))
         return out
-    out.append(f"{REC_DIR}/: saving {'on' if save_on else 'off'}; recordings of {len(boots)} boots "
+    out.append(f"{REC_DIR}/: recordings of {len(boots)} boots "
                "(kilo card PATH --fetch copies them):")
     for b in boots.values():
         out.append(f"  boot {b.boot}: {len(b.blocks)} block files, {b.block_bytes / 1048576:.1f} MB"
@@ -560,11 +563,15 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
         if args.status:
             print("\n".join(status_lines(card, args.lines)))
             return EXIT_OK
+        out = Path(args.out).expanduser()
         try:
-            _, clash = fetch(card, Path(args.out).expanduser())
+            _, clash = fetch(card, out)
         except OSError as e:
             print(f"kilo card --fetch: {e}", file=sys.stderr)
             return EXIT_ERR
+        from kilo.logs import refresh
+
+        refresh.after_fetch(out)
         return EXIT_ERR if clash else EXIT_OK
     try:
         plan = prepare(args, run=run)

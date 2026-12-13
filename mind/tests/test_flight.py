@@ -637,9 +637,9 @@ def test_cli_record_status_fetch_save(rmind, tmp_path, capsys):
     assert cli.main(["--host", rmind.addr, "record", "fetch", "--boot", "6", "--out", str(tmp_path)]) == 0
     assert rmind.fetches[-1].boot == 6 and sorted(tmp_path.glob("rec-*-b6.krec"))
     capsys.readouterr()
-    assert cli.main(["--host", rmind.addr, "record", "save", "on"]) == 0
-    assert any(isinstance(m, P.HostRecSave) and m.mode == 1 for m in rmind.got)
-    assert "card saver on" in capsys.readouterr().out
+    assert cli.main(["--host", rmind.addr, "record", "save"]) == 0
+    assert any(isinstance(m, P.HostRecSave) and m.mode == 2 for m in rmind.got)
+    assert "card saver: ok" in capsys.readouterr().out
 
 
 def test_cli_bench_metrics_status(rmind, capsys):

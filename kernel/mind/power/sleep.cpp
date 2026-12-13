@@ -223,9 +223,9 @@ void Sleep::poll(const Activity& a) {
       }
       if (now - quiet_since_us_ < kSleepAfterUs) break;
       // The card saver first: what it holds onto the card, the save waited for.
-      if (saver_ != nullptr && saver_->save_on()) {
+      if (saver_ != nullptr) {
         if (!flush_asked_) {
-          saver_->set_mode(2);  // REC_SAVE now: it starts at its next poll (the next pass)
+          saver_->save_now();  // as REC_SAVE: it starts at its next poll (the next pass)
           flush_asked_ = true;
           flush_at_us_ = now;
           flushes_++;

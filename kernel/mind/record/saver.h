@@ -11,7 +11,8 @@
 //   bBBBBB.log           boot B's log history, "t_ms L text" a line, and the
 //                        session metrics ("t_ms M ...") at most once a
 //                        minute and after each run, appended
-//   SAVE_ON              saving is on (REC_SAVE 1 makes it, 0 removes it)
+// Saving is always on: nothing on the card switches it (a card is
+// disposable; a fresh one written from the repository is the same Kilo).
 // Boot numbers: one more than the highest on the card, found when the card
 // is first read (the scan); until then blocks carry boot 0.
 //
@@ -25,7 +26,7 @@
 // during walks and tricks. One call at a time; a save is a chain of them:
 // - when: once a second while there is anything new (the open block sealed
 //   for it, so what is recorded up to then goes with it), at once after a
-//   run ends, and at REC_SAVE 2;
+//   run ends, and at REC_SAVE;
 // - what: the unsaved blocks, the run index if it changed, the new log lines
 //   (the metrics with them once a minute and after a run), then the oldest
 //   files deleted while the card holds more than KILO_HOST_RECORD_CARD_CAP_MB;
@@ -118,7 +119,7 @@ class Saver {
   };
 
   // card: the loop's calls; hand: the save's calls, run by the card's core on the same card.
-  Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand, bool save_on);
+  Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand);
   void set_metrics(MetricsSource* m) { metrics_ = m; }
   // The card's cap (the tests; KILO_HOST_RECORD_CARD_CAP_MB otherwise).
   void set_cap(uint64_t bytes) { cap_bytes_ = bytes; }
@@ -127,8 +128,8 @@ class Saver {
   // next one handed over; or at most one card call of the loop's own, only when m.safe.
   void poll(const Moment& m);
 
-  // REC_SAVE: 0 off, 1 on (SAVE_ON written with the next save), 2 now.
-  void set_mode(uint8_t mode);
+  // REC_SAVE: a save now, not at the next second.
+  void save_now() { save_now_ = true; }
   // REC_BENCH: false (and *why) if it cannot start now.
   bool start_bench(uint16_t count, BenchSink& sink, bool limp, const char** why);
   bool bench_running() const { return bench_.on; }
@@ -183,7 +184,6 @@ class Saver {
   uint32_t behind_max_s() const { return (uint32_t)(behind_max_us_ / 1000000u); }
   uint64_t card_bytes() const { return card_bytes_; }
   uint32_t files() const { return n_files_; }
-  bool save_on() const { return save_on_; }
 
  private:
   enum class Phase : uint8_t { NoCard, Scan, Idle };
@@ -191,7 +191,7 @@ class Saver {
     None, ScanDir, ScanList, ScanClean, ScanRuns,
     BlocksOpen, BlocksWrite, BlocksClose,
     RunsCreate, RunsWrite, RunsClose, RunsRemove, RunsRename,
-    LogOpen, LogWrite, LogClose, Cap, Flag, Abort,  // a save's: the card core's calls
+    LogOpen, LogWrite, LogClose, Cap, Abort,  // a save's: the card core's calls
     BenchCreate, BenchWrite, BenchSync, BenchClose, BenchRemove,
   };
   struct File {
@@ -233,9 +233,6 @@ class Saver {
 
   Phase phase_ = Phase::NoCard;
   Job job_ = Job::None;
-  bool save_on_;
-  bool flag_file_ = false;     // SAVE_ON is on the card
-  bool flag_dirty_ = false;    // save_on_ changed: SAVE_ON to be written or removed
   bool save_now_ = false;
   uint32_t boot_ = 0;
   uint64_t last_save_us_ = 0;
@@ -297,7 +294,6 @@ class Saver {
   uint32_t pend_runs_ = 0;                  // RunsCreate: rec_.runs_changed() it saves
   bool pend_last_ = false;                  // RunsWrite: the index's last chunk
   uint32_t pend_file_ = 0;                  // Cap: the file's index in files_
-  bool pend_on_ = false;                    // Flag: SAVE_ON made (or removed)
   uint32_t delete_boot_ = 0;
   bool delete_on_ = false;                  // a delete waits: the loop's calls, between saves, in quiet passes
 

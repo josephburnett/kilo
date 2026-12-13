@@ -8,13 +8,14 @@
     kilo record status --host IP                    the RAM ring, what a power cut would lose, the card
     kilo record fetch --host IP [--last 10m | --since 20m [--until 5m] | --from S --to S | --all] [--boot N]
                       [--out DIR]                   a time range of everything recorded (DIR/rec-....krec)
-    kilo record save on|off|now --host IP           the card saver (takes control: the mind latches REST after)
+    kilo record save --host IP                      save to the card now (always on; takes control: REST after)
     kilo record decode FILE [--csv OUT] [--json] [--log] [--plot PNG] [--from S --to S]   (no Kilo needed)
     kilo bench sd --host IP [--count N]             the SD card's write times (Kilo limp; takes control)
     kilo metrics --host IP                          the session's counters since boot
 
 Downloads go to the recordings folder, the repository's data/ (data/README.md), unless --out says otherwise;
-each fetch refreshes its index.json (kilo.logs.index).
+each fetch refreshes its index.json (kilo.logs.index), and a fetch into data/ ends with everything derived from
+it (kilo.logs.refresh: the battery table and bounds, the generated protocol files; each gait's own turn reported).
 """
 
 from __future__ import annotations
@@ -71,7 +72,8 @@ def add_parsers(sub: Any) -> None:
                     "files, byte for byte, as the card route's for the same boot (kilo.recordings). A boot is "
                     "kept only whole: if the link drops, fetch again and it goes on from that boot. It says which "
                     "boots are no longer on the card and which runs the mind lists that the recording lacks. Then the "
-                    "card's body-result.txt and body.json (card-bN-...) and the folder's index.json.")
+                    "card's body-result.txt and body.json (card-bN-...), the folder's index.json, and into data/ "
+                    "everything derived from it (python -m kilo.logs refresh).")
     s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"the recordings folder (default {DEFAULT_OUT})")
 
     s = sub.add_parser("record", help="the flight recorder over --host: status, fetch a time range, the card "
@@ -88,8 +90,7 @@ def add_parsers(sub: Any) -> None:
     f.add_argument("--to", dest="t_to", type=float, metavar="S", help="with --from: up to the clock's S seconds")
     f.add_argument("--boot", type=int, default=0, help="an earlier boot's recordings on the SD card (its number)")
     f.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"where it writes (default {DEFAULT_OUT})")
-    sv = rs.add_parser("save", help="the SD card saver: on (remembered on the card), off, or save now")
-    sv.add_argument("mode", choices=["on", "off", "now"])
+    rs.add_parser("save", help="save to the SD card now (saving is always on, once a second)")
     d = rs.add_parser("decode", help="a .krec as rows: --csv, --json, --log, --plot (kilo.logs.decode)")
     d.add_argument("file")
     d.add_argument("--csv", metavar="OUT", help="one row per TELEMETRY")
@@ -414,8 +415,8 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
     folder = R.folder_runs(out)
     have, gone, clash, failed, wrote = [], [], [], [], []
     status = EXIT_OK
-    print(f"boot {rs.boot} now; the card holds {rs.card_boots} earlier boots ({rs.card_bytes / 1048576:.1f} MB), "
-          f"saving {'on' if rs.save_on else 'OFF'}; into {out}", flush=True)
+    print(f"boot {rs.boot} now; the card holds {rs.card_boots} earlier boots ({rs.card_bytes / 1048576:.1f} MB); "
+          f"into {out}", flush=True)
     boots = list(range(1, rs.boot)) + [rs.boot]
     for b in boots:
         live = b == rs.boot
@@ -477,6 +478,9 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
             print(line, flush=True)
     _index(out, {b: "network" for b in wrote}, when)
+    from kilo.logs import refresh
+
+    refresh.after_fetch(out, lambda line: print(line, flush=True))
     return status
 
 
@@ -526,8 +530,8 @@ def _release(hl: HostLink) -> None:
 
 # ---- kilo record ------------------------------------------------------------------------
 
-CARD_STATE_HELP = {"NONE": "no SD card", "OFF": "saving is off (kilo record save on)", "IDLE": "on, saved once a "
-                   "second while Kilo is not moving", "SAVING": "writing", "BACKOFF": "a card call failed: trying "
+CARD_STATE_HELP = {"NONE": "no SD card", "IDLE": "nothing to save now (saved once a second, moving or not)",
+                   "SAVING": "writing", "BACKOFF": "a card call failed: trying "
                    "again shortly", "BEHIND": "nothing saved for 30 s or more with data waiting (the log says why; "
                    "the card: line's troubles= counts them); it keeps trying"}
 
@@ -550,16 +554,15 @@ def cmd_record(args: argparse.Namespace, hl: HostLink) -> int:
 
         return decode.main(args)
     if args.rec_cmd == "save":
-        mode = {"off": 0, "on": 1, "now": 2}[args.mode]
         try:
             hl.take_control(keepalive=False)
-            text = hl.rec_save(mode)
+            text = hl.rec_save()
         except HostRefused as e:
             print(f"kilo record save: the mind refused: {e}", file=sys.stderr)
             return EXIT_ERR
         finally:
             _release(hl)
-        print(f"card saver {args.mode}" + (f": {text}" if text else "")
+        print(f"card saver: {text or 'saving now'}"
               + " (taking control made the mind latch REST)")
         return EXIT_OK
     try:
@@ -581,7 +584,7 @@ def print_rec_status(rs: Any) -> None:
           f"{rs.block_bytes // 1024} KB (#{rs.first_seq}..#{rs.next_seq}), oldest at {rs.oldest_ms / 1000:.1f} s, "
           f"{rs.dropped_blocks} overwritten")
     print(f"  records {rs.records}, heartbeats counted {rs.skipped}")
-    print(f"  card    {card}: {CARD_STATE_HELP.get(card, '')}; saving {'on' if rs.save_on else 'off'}")
+    print(f"  card    {card}: {CARD_STATE_HELP.get(card, '')}")
     print(f"          saved up to block #{rs.saved_seq}; a power cut now loses {rs.unsaved_bytes / 1024:.0f} KB")
     print(f"          {rs.card_bytes / 1048576:.2f} MB in {rs.card_files} files, {rs.card_boots} earlier boots")
     print(f"          {rs.writes} writes, slowest {rs.write_max_us / 1000:.1f} ms, {rs.slow_writes} over "

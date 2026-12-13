@@ -263,9 +263,9 @@ def card_status(hl: HostLink, rs: Any, tail: int) -> tuple[dict[str, Any], list[
                      "last written), or the mind cannot read its card")
     if rs is not None and rs.boot:
         lacks = [b for b in range(1, rs.boot) if not R.have_boot(Path(cli_record.DEFAULT_OUT).expanduser(), b)]
-        d.update(boot=rs.boot, card_boots=rs.card_boots, save_on=bool(rs.save_on), folder_lacks=lacks)
+        d.update(boot=rs.boot, card_boots=rs.card_boots, folder_lacks=lacks)
         lines.append(f"saved       this is boot {rs.boot}; the card holds {rs.card_boots} earlier boots "
-                     f"({rs.card_bytes / 1048576:.1f} MB); saving {'on' if rs.save_on else 'OFF (kilo record save on)'}")
+                     f"({rs.card_bytes / 1048576:.1f} MB)")
         lines.append(f"            {cli_record.DEFAULT_OUT} lacks " + (
             f"{R.ranges(lacks)} (kilo fetch brings those still on the card)" if lacks else "no earlier boot"))
         if tail > 0 and rs.boot > 1:

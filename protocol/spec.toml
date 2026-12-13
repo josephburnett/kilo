@@ -1648,9 +1648,9 @@ ultrasonic_floor_tilt_deg = 12
 # kilo.logs.walks reads the wheels each stretch of a walk asked from the
 # streamed feet (the support feet's travel under the hips, side by side), so a
 # steer, the heading hold's trim and a turn in place are read alike, and sets
-# the gyro's yaw against them; mind/tests/fixtures/walks.json holds every
-# recorded walk, mind/tests/test_logs_walks.py holds these numbers to it. The
-# step clock's walks only: the tuned planner's gaits had other shapes.
+# the gyro's yaw against them over every walk in data/;
+# mind/tests/test_logs_walks.py holds these numbers to them. The step clock's
+# walks only: the tuned planner's gaits had other shapes.
 #
 # *_steer_frac: walking forward or back, a stride difference turns him this
 # share of what it turns wheels. The trot: 0.10 (0.102 +- 0.012 over the
@@ -1673,13 +1673,12 @@ ultrasonic_floor_tilt_deg = 12
 # each stretch's yaw less the share above of its wheels, averaged per boot,
 # then over the boots. The heading hold starts each walk from these and
 # learns its own ("walk heading: ... own"), and steers it off within its
-# bound (a trim of -own / the gain). The walk, straight: +4.3 (sd 2.0 between
-# six boots, +0.9 to +6.9; no trend with speed from 23 to 64 mm/s); turning in
-# place +3.0 (0.7, three boots). The trot, straight: -0.3 (1.1, eight boots;
-# no trend with speed or the pack); turning in place +5.3 (3.7, five boots:
-# +1.0 to +9.2, the left turns of one boot twice as fast as another's on the
-# same plan). The crawl, straight: +1.7 (two boots, +1.9 and +1.4); never
-# turned in place.
+# bound (a trim of -own / the gain). `kilo log refresh --write` sets each to
+# the mean over boots and its [model.about] source to the boots it rests on.
+# The walk's left pull walking straight shows no trend with speed (23 to
+# 64 mm/s), nor the trot's own turn with speed or the pack; one boot's trot
+# turned left in place twice as fast as another's on the same plan. The
+# crawl has never turned in place.
 #
 # trot_rock_extra_ms: on a diagonal pair the trot falls sideways about the line
 # between its two feet, an inverted pendulum (kernel/mind/engine/gait.h
@@ -1810,7 +1809,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
-"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06): mind/tests/fixtures/walks.json"]
+"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)"]
 "travel.trot_ground_frac" = ["the trot: the same", "", "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed: one short crawl toward a wall went 1.06 over 120 mm"]
 "travel.walk_steer_frac" = ["the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart", "", "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"]
@@ -1961,10 +1960,10 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # WALK_DATA chunks that wait for room in the client's send ring (a slow laptop
 # slows the download, never the link); host.walk_format numbers the bytes'
 # layout. Any client may list and fetch (they only read). Saving to the SD
-# card (REC_SAVE; off unless switched on: the card's write times stall the
-# loop) writes sealed blocks, the run index and the log at safe moments only
-# (no walk or trick, the body not moving), host.record_write_chunk at most
-# per pass; a write slower than host.record_slow_write_ms makes it back off.
+# card is always on (kernel/mind/record/saver.h): once a second the sealed
+# blocks, the run index and the log go to the card from the card's own core,
+# moving or not, host.record_write_chunk at most a card call; REC_SAVE saves
+# at once. A write slower than host.record_slow_write_ms is a warning.
 # A run being recorded is not fetchable (RECORDING), and while one is
 # recorded a download goes at one chunk a pass.
 #
@@ -2264,11 +2263,10 @@ RESTARTED = 4                  # the board up much longer than this mind: the Pi
 
 [enums.record_card_state]      # REC_STATUS.card_state
 NONE = 0                       # no SD card (or it did not mount)
-OFF = 1                        # saving is off (REC_SAVE 1 turns it on)
-IDLE = 2                       # on, nothing to save or waiting for a safe moment (saves once a second)
+IDLE = 2                       # nothing to save now (saves once a second)
 SAVING = 3                     # writing, a card call a pass
 BACKOFF = 4                    # a card call failed: the save is tried again shortly (2 s, doubling to 60 s)
-BEHIND = 5                     # nothing saved for 30 s with data waiting (failing, or no safe moment): the eyes said so; it keeps trying
+BEHIND = 5                     # nothing saved for 30 s with data waiting (failing, or the card taken): the log says why; it keeps trying
 
 [enums.guard_zone]             # GUARD_STATUS.zone
 GREEN = 0                      # clear (or nothing seen)
@@ -2527,7 +2525,7 @@ texts = ["marker"]
 fields = [
   { name = "build", type = "u32" },
   { name = "behaviour", type = "u8", note = "the build options (kernel/src/options.h), KILO_ dropped" },
-  { name = "record_save", type = "u8" },
+  { name = "record_save", type = "u8", note = "always 1: the mind always saves to the card" },
   { name = "light_sleep", type = "u8" },
   { name = "sound", type = "u8" },
   { name = "mdns", type = "u8" },
@@ -2839,9 +2837,9 @@ name = "REC_SAVE"
 id = 0x56
 dir = "client_to_mind"
 kind = "command"
-doc = "The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card)."
+doc = "Save to the card now (moving or not; nothing waits for a kernel update or a body flash). Saving is always on, once a second; this does not wait for the next. Controller only. RESULT OK, BAD_ARG (mode not 2), or UNSUPPORTED (no card)."
 fields = [
-  { name = "mode", type = "u8", range = [0, 2] },
+  { name = "mode", type = "u8", range = [2, 2], note = "2: save now, the only mode" },
 ]
 
 [[host_messages]]
@@ -3006,7 +3004,7 @@ fields = [
   { name = "skipped", type = "u32", note = "HEARTBEAT frames counted, not stored" },
   { name = "runs", type = "u32", note = "runs this boot" },
   { name = "card_state", type = "u8", enum = "record_card_state" },
-  { name = "save_on", type = "u8" },
+  { name = "save_on", type = "u8", note = "always 1: the mind always saves to the card" },
   { name = "saved_seq", type = "u32", note = "blocks below this are on the card" },
   { name = "unsaved_bytes", type = "u32", unit = "B", note = "what a power cut now would lose (RAM only)" },
   { name = "card_bytes", type = "u32", unit = "B", note = "recordings on the card" },
