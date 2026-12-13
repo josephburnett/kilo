@@ -56,7 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import flight, proto2
+from kilo.logs import events, flight, proto2
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import REPEAT_FOREVER as FOREVER, phase_ticks, play_order
 
@@ -145,27 +145,35 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
     begin = run.begin_us if run.begin_us is not None else lo
     end = run.end_us if run.end_us is not None else hi
     tr = TrickRun(run=run, stream=part, lo_us=lo)
+    e = next((p for p in events.plays(s) if p.run == run.id), None)
+    if e is not None:  # the play's begin and end (kilo.logs.events), as the fields the analysis names them
+        tr.start = {k: str(v) for k, v in (("trick", e.trick), ("id", e.run), ("speed", e.speed), ("design", e.design),
+                                           ("mirror", int(e.mirror) if e.speed is not None else None), ("by", e.by),
+                                           ("battery_mv", e.battery_mv), ("mode", e.mode)) if v is not None}
+        tr.start.update({k: v for k, v in e.marks.items() if k in ("stage", "of")})
+        tr.play_us, tr.stop_us = e.play_us, e.stop_us
+        if e.end_us is not None:
+            tr.end_us = e.end_us
+            tr.end = {k: str(v) for k, v in (("reason", e.reason), ("elapsed_ms", e.elapsed_ms),
+                                             ("expected_ticks", e.expected_ticks), ("battery_mv", e.end_battery_mv),
+                                             ("why", e.why)) if v is not None}
+            tr.end.update({k: v for k, v in e.end_marks.items() if k in ("stage", "of", "reached")})
     for m in part.marks:
         if not begin <= m.t_us <= end:
             continue
-        if m.word == "trick":
-            tr.start = m.fields
+        if e is None and m.word == "end":  # a run that is not a play (the self-measurement): its own end MARK
+            tr.end, tr.end_us = m.fields, m.t_us
         elif m.word == "frames":
             tr.frames_mark.update(m.fields)  # one line, or "dur" and "hold ... loop" on two
-        elif m.word == "play" and tr.play_us is None:
-            tr.play_us = m.t_us
-        elif m.word == "stop" and tr.stop_us is None:
-            tr.stop_us = m.t_us
-        elif m.word == "end":
-            tr.end, tr.end_us = m.fields, m.t_us
-        elif m.word == "key":
-            tr.keys.append((m.t_us, m.fields.get("text", "")))
         elif m.word == "stage":
             tr.stages = m.fields
         elif m.word == "path":
             tr.path.update(m.fields)
-    if not tr.keys:  # an older mind: the remote's log lines
-        tr.keys = [(g.t_us, g.text) for g in part.logs if begin <= g.t_us <= end and g.text.startswith("remote ")]
+    ks = [k for k in events.keys(part) if begin <= k.t_us <= end]
+    tr.keys = [(k.t_us, f"{k.grid} (0x{(k.arg or 0) & 0xFF:02X}, {k.label})") for k in ks if k.outcome == "ACCEPTED"]
+    if not tr.keys:  # an older mind: the remote's outcomes
+        tr.keys = [(k.t_us, f"remote {k.grid} (0x{(k.arg or 0) & 0xFF:02X}, {k.label}){' repeat' if k.repeat else ''}: "
+                            f"{k.detail}") for k in ks]
     tr.telemetry = part.telemetry()
     return tr
 

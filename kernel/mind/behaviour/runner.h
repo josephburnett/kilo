@@ -27,6 +27,7 @@
 // more than 1 s behind, as run() does) instead of an asyncio loop.
 #ifndef KILO_MIND_BEHAVIOUR_RUNNER_H
 #define KILO_MIND_BEHAVIOUR_RUNNER_H
+#include "record/events.h"
 #include <stdint.h>
 #include "behaviour/body.h"
 #include "behaviour/library.h"
@@ -65,6 +66,8 @@ class Runner {
  public:
   // seed: the RNG's (Python picks a random one and logs it; so does the Mind).
   Runner(BodyIface& body, const Personality& cfg, Log& log, uint64_t seed, double hz = 10.0);
+  // Each choice as a typed record too (record/events.h; null: the log line alone).
+  void set_events(record::EventLog* events) { events_ = events; }
   void set_percept_source(PerceptSource* src) { source_ = src; }
   void set_paused(bool (*paused)(void*), void* arg) {
     paused_ = paused;
@@ -106,6 +109,7 @@ class Runner {
  private:
   void percepts(const Snapshot& snap);
   void body_events(const Snapshot& snap);
+  record::EventLog* events_ = nullptr;
   void log_choice();
 
   BodyIface& body_;

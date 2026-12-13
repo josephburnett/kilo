@@ -26,8 +26,9 @@ unit. Each is read by the code that already reads it (nothing here computes a re
 
 Every boot is predicted again with today's model (protocol/spec.toml as it is now, the predictor built from
 this checkout), as ``kilo log learn`` does. Where the recording carries its own build's prediction (the trick
-plays' "model" marks, the board's reference in a held posture, the walk plan's swing), that is shown beside
-(``own``); the walks' swing has only the plan's own.
+plays' "model" marks, or what the mind's watch compared on each reading, its WATCH records: what ran on
+Kilo; the board's reference in a held posture, the walk plan's swing), that is shown beside (``own``); the
+walks' swing has only the plan's own.
 
 What each residual is expected to be: the spread of the same quantity (the same move and design and frame,
 gait and motion, pose, ...) over the earlier boots of the same family. A family is the board's protocol
@@ -207,7 +208,7 @@ def trick_residuals(s: Any, judged: list[tuple[Any, dict[str, Any]]], bp: list[A
         if p.reason in ("FAILED", "REFUSED") or "frames" not in j:
             continue
         mine = j.get("source", "").startswith("the mind's")
-        today = watch.judge(dataclasses.replace(p, model={}, path=[])) if mine else j
+        today = watch.judge(dataclasses.replace(p, model={}, path=[], samples=[])) if mine else j
         own = {f["frame"]: f for f in j["frames"]} if mine else {}
         d = _design(bp, p.name, p.t_us)
         t = round(s.uptime_s(p.t_us), 2)
@@ -440,7 +441,7 @@ def residuals_of(s: Any, source: str = "", judged: list | None = None, readings:
         if boot is None:
             boot = int(s.meta.get("boot", -1) or -1)
     if judged is None:
-        judged = [(p, watch.judge(p)) for p in watch.plays(s)]
+        judged = [(p, watch.judged(p)) for p in watch.plays(s)]
     r = readings if readings is not None else learn.read_stream(s, source, judged)
     text = spec_text if spec_text is not None else battery.SPEC.read_text()
     bp, _ = battery.plays_of(s, source)
@@ -719,9 +720,9 @@ def boot_section(s: Any, judged: list, readings: learn.Readings, history_dir: Pa
         if me is not None:
             build, family = me.build, me.family
     if family is None:
-        from kilo.logs import boot as bootmod
+        from kilo.logs import events
 
-        proto = next((m.group(1) for g in s.logs if (m := bootmod._HELLO.match(g.text))), None)
+        proto = next((h.proto for h in events.hellos(s)), None)
         family = family_of(proto)
     return account(this, boot, build, family, history).to_dict() | {"history": history_dir is not None}
 

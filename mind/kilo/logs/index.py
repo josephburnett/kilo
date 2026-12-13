@@ -47,7 +47,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable
 
-from kilo.logs import flight, walkrec
+from kilo.logs import events, flight, walkrec
 from kilo.protocol import kilo_protocol as P
 
 INDEX = "index.json"
@@ -58,14 +58,6 @@ KEPT = ("notes", "fetched_by", "fetched_at", "laptop_clock")  # what no file say
 FIELDS = ("calibration", "params")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
-_MIND = re.compile(r"Kilo mind, build (\w+)((?: \([^)]*\))*)")
-_OPTIONS = re.compile(r", options ((?:[A-Z_]+=\S+ ?)+)")
-_PAREN = re.compile(r"\(([^)]*)\)")
-_HELLO = re.compile(r"HELLO proto ([\d.]+) build (\w+)")
-_PLAY = re.compile(r"trick (\S+): playing \(")
-_END = re.compile(r"trick (\S+): (DONE|STOPPED|PREEMPTED|FELL|TRICK_DONE \w+) after \d+ ms")
-_FAIL = re.compile(r"trick (\S+): (refused: |no link|the body |POSE )")
-_REFUSED = re.compile(r"^remote \w\d \(0x[0-9A-Fa-f]+, .*?\): (\S+) refused")
 _OBSERVATION = re.compile(r"^observations/b(\d+)-[^/]+\.md$")
 _CARD_LINE = re.compile(r"^\s*(\d+(?:\.\d+)?) ([A-Z]) (.*)$")
 _RUN_MARKS = ("trick", "measure", "setup")
@@ -103,19 +95,19 @@ def _iso(wall: float | None) -> str | None:
     return None if wall is None else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(wall))
 
 
-def _builds(texts: Iterable[str]) -> dict[str, Any]:
-    """The mind's build and options (its first line) and each body build that said HELLO."""
+def _builds(texts: Iterable[str], s: flight.Stream | None = None) -> dict[str, Any]:
+    """The mind's build and options (its BOOT record or first line) and each body build that said HELLO
+    (its frames in s, else the lines)."""
     d: dict[str, Any] = {"mind_build": None, "options": None, "body": [], "protocol": None}
-    for t in texts:
-        if d["mind_build"] is None and (m := _MIND.search(t)):
-            d["mind_build"] = m.group(1)
-            d["options"] = [o for o in _PAREN.findall(m.group(2)) if not o.startswith("KILO-MIND-")]
-            if o := _OPTIONS.search(t):
-                d["options"] += o.group(1).split()
-        if m := _HELLO.search(t):
-            if all(b["build"] != m.group(2) for b in d["body"]):
-                d["body"].append({"build": m.group(2), "protocol": m.group(1)})
-            d["protocol"] = m.group(1)
+    lines = list(texts)
+    bi = events.boot(s, lines)
+    if bi is not None:
+        d["mind_build"] = bi.build
+        d["options"] = bi.notes + [f"{k}={v}" for k, v in bi.options.items()]
+    for h in (events.hellos(s) if s is not None else []) or events.hellos_in_log([(0, x) for x in lines]):
+        if all(b["build"] != h.build for b in d["body"]):
+            d["body"].append({"build": h.build, "protocol": h.proto})
+        d["protocol"] = h.proto
     return d
 
 
@@ -168,8 +160,11 @@ def moves(s: flight.Stream | None, logs: list[tuple[int, str]]) -> list[dict[str
     before they started."""
     rows: list[tuple[int, str, str, str]] = []
     spans: list[tuple[int, int]] = []
+    only = None
+    by_run: dict[int, events.PlayEvent] = {}
     if s is not None:
         only = _one_run(s.meta)
+        by_run = {p.run: p for p in events.plays(s) if p.run}
         for r in s.runs:
             if r.begin_us is None or (only is not None and r.id != only):
                 continue
@@ -179,9 +174,13 @@ def moves(s: flight.Stream | None, logs: list[tuple[int, str]]) -> list[dict[str
             head = next((m for m in near if m.word in _RUN_MARKS
                          and (m.word == "setup" or m.fields.get("id") in (None, str(r.id)))), None)
             kind, name = r.kind, r.kind
-            if head is not None and head.word == "trick":
-                name = head.fields.get("trick") or "trick"
-            elif head is not None and head.word == "measure":
+            if r.kind == "trick" and r.id in by_run:
+                p = by_run[r.id]
+                name = p.trick
+                how = "NOT RECORDED" if r.end_us is None or p.end_us is None else _ended(p.reason)
+                rows.append((r.begin_us, kind, name, how))
+                continue
+            if head is not None and head.word == "measure":
                 kind, name = "measure", "self-measurement"
             elif head is not None:
                 name = " ".join(x for x in (head.fields.get("pattern"), head.fields.get("dir")) if x) or "walk"
@@ -194,22 +193,20 @@ def moves(s: flight.Stream | None, logs: list[tuple[int, str]]) -> list[dict[str
     def inside(t: int) -> bool:
         return any(lo - OUTSIDE_US <= t <= hi + OUTSIDE_US for lo, hi in spans)
 
-    cur: list | None = None
-    for t, text in logs:
-        if m := _PLAY.search(text):
-            if cur is not None and cur[3] is None:
-                cur[3] = "UNKNOWN"
-            cur = [t, "trick", m.group(1), None]
-            if not inside(t):
-                rows.append(cur)  # type: ignore[arg-type]
-            continue
-        if cur is not None and cur[3] is None:
-            if (e := _END.search(text)) and e.group(1) == cur[2]:
-                cur[3] = _ended(e.group(2))
-            elif (f := _FAIL.search(text)) and f.group(1) == cur[2]:
-                cur[3] = "REFUSED" if f.group(2).startswith("refused") else "FAILED"
-        if (k := _REFUSED.match(text)) and not inside(t):
-            rows.append((t, "trick", k.group(1), "REFUSED"))
+    # the tricks played outside every run (the alive layer's small moves, a mind that ran them without one)
+    if s is not None and only is None:
+        loose = [p for p in events.plays(s) if not p.run]
+    else:
+        loose = events.plays_in_log(logs)
+    for p in loose:
+        if not inside(p.begin_us):
+            rows.append((p.begin_us, "trick", p.trick, "UNKNOWN" if p.end_us is None else _ended(p.reason)))
+    # the moves a key asked for, refused before they started (a mind that made no run of them: older ones)
+    if s is None or not events.typed(s):
+        for k in events.keys_in_log(logs):
+            if k.outcome == "REFUSED" and (w := k.detail.split(" refused", 1)) and len(w) == 2 and " " not in w[0] \
+                    and w[0] and not inside(k.t_us):
+                rows.append((k.t_us, "trick", w[0], "REFUSED"))
     out: "OrderedDict[tuple[str, str], dict[str, Any]]" = OrderedDict()
     for t, kind, name, how in sorted(rows, key=lambda r: r[0]):
         e = out.setdefault((kind, name), {"move": name, "kind": kind, "plays": 0, "ended": {}})
@@ -247,8 +244,8 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
         except (OSError, ValueError):
             s = None
     d.update(_builds([t for _, _, t in lines]))
-    if s is not None and d["mind_build"] is None and not d["body"]:  # no saved log: the recording's own lines
-        d.update(_builds(g.text for g in s.logs))
+    if s is not None and d["mind_build"] is None and not d["body"]:  # no saved log: the recording's own
+        d.update(_builds([], s))
     if s is not None:
         if not d["body"]:  # no HELLO in the data: the run's own MARK names the builds
             for m in s.marks:

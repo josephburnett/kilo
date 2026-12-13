@@ -46,7 +46,8 @@ def _play(s: flight.Stream, t0: int, tick0: int, end: str, end_after_ticks: int,
         s.frames.append(_frame(t0 + i * 20_000, "rx", _tel(tick0 + i, model + off, corr=12.0 if i < 20 else 0)))
     t_end = t0 + end_after_ticks * 20_000
     if end == "STOPPED":
-        s.logs.append(flight.LogRec(t_end - 30_000, 1, "event IR_KEY 0x0002 epoch=7"))
+        s.frames.append(_frame(t_end - 30_000, "rx", P.Event(code=int(P.EventCode.IR_KEY), arg=0x0002, tick=tick0,
+                                                             epoch=7)))
         s.frames.append(_frame(t_end - 25_000, "rx", P.Event(code=int(P.EventCode.JOINT_TRAVEL),
                                                              arg=(12 << 12) | (0x1000 - 11), tick=tick0, epoch=7)))
     s.logs.append(flight.LogRec(t_end, 1, f"trick be_standing: {end} after {end_after_ticks * 20} ms "

@@ -310,6 +310,17 @@ class WalkRecord(enum.IntEnum):
     MARK = 5
     LOG = 6
     RUN = 7
+    PLAY_BEGIN = 8
+    PLAY_END = 9
+    PLAY_STOP = 10
+    PLAY_VERDICT = 11
+    KEY = 12
+    STATE = 13
+    CHOICE = 14
+    WATCH = 15
+    LOOP = 16
+    BOOT = 17
+    PI_POWER = 18
 
 
 class RunKind(enum.IntEnum):
@@ -320,6 +331,78 @@ class RunKind(enum.IntEnum):
 class RunEvent(enum.IntEnum):
     BEGIN = 1
     END = 2
+
+
+class PlayEnd(enum.IntEnum):
+    DONE = 0
+    STOPPED = 1
+    PREEMPTED = 2
+    FELL = 3
+    FAILED = 4
+    REFUSED = 5
+
+
+class PlayBy(enum.IntEnum):
+    OTHER = 0
+    REMOTE = 1
+    LAPTOP = 2
+
+
+class StopCause(enum.IntEnum):
+    ASKED = 0
+    WATCH = 1
+
+
+class KeyOutcome(enum.IntEnum):
+    DONE = 0
+    REFUSED = 1
+    IGNORED = 2
+    NO_ACTION = 3
+    DROPPED = 4
+    CANCELLED = 5
+    ACCEPTED = 6
+
+
+class KeyReason(enum.IntEnum):
+    NONE = 0
+    OTHER = 1
+    LAPTOP = 2
+    DISTANCE_GUARD = 3
+    BATTERY = 4
+    USB_POWER = 5
+    FROZEN = 6
+    FALLEN = 7
+    MODEL = 8
+    NO_BODY = 9
+    WALK = 10
+
+
+class EstimateState(enum.IntEnum):
+    UNKNOWN = 0
+    MOVING = 1
+    STANDING = 2
+    SITTING = 3
+    RESTING = 4
+    ON_LEFT_SIDE = 5
+    ON_RIGHT_SIDE = 6
+    ON_BACK = 7
+    ON_END = 8
+
+
+class EstimateCmd(enum.IntEnum):
+    NONE = 0
+    STAND = 1
+    SIT = 2
+    REST = 3
+    LIMP = 4
+
+
+class PiPowerEvent(enum.IntEnum):
+    FIRST = 0
+    NOW = 1
+    BETWEEN = 2
+    BACK = 3
+    RESTARTED = 4
 
 
 class RecordCardState(enum.IntEnum):
@@ -477,6 +560,20 @@ class WalkFlags(enum.IntFlag):
     TRICK = 1 << 4
     SAVED = 1 << 5
     EARLIER_BOOT = 1 << 6
+
+
+class WatchFlags(enum.IntFlag):
+    WATCHED = 1 << 0
+    ROLL_MODELLED = 1 << 1
+    TAKES_ROLL = 1 << 2
+    TAKES_PITCH = 1 << 3
+    PAST = 1 << 4
+    OWN_BAND = 1 << 5
+
+
+class LoopFlags(enum.IntFlag):
+    BENCH = 1 << 0
+    LIGHT_SLEEP = 1 << 1
 
 
 LEN_OK = 0
@@ -746,6 +843,638 @@ class WalkPlanner:
 
 
 @dataclass
+class RecPlayBegin:
+    SIZE: ClassVar[int] = 28
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IIBBBBHHBBHII')
+    run: int = 0  # the run's id (run_mark.id)
+    play: int = 0  # the player's play number; 0: refused before it was made
+    tid: int = 0  # model.py trick_id_for
+    frames: int = 0
+    speed: int = 0  # 1/64; 64 = 1x
+    mirror: int = 0
+    crc: int = 0  # CRC-16 of its keyframes (which version of the move)
+    design: int = 0  # spec [designs]; 0: a move with none
+    by: int = 0  # enum play_by
+    mode: int = 0  # enum mode, the body's at the start; 255: no TELEMETRY yet
+    battery_mv: int = 0  # mV; TELEMETRY's at the start; 0: none
+    mind_build: int = 0
+    body_build: int = 0  # 0: no HELLO yet
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.run)
+        v.append(self.play)
+        v.append(self.tid)
+        v.append(self.frames)
+        v.append(self.speed)
+        v.append(self.mirror)
+        v.append(self.crc)
+        v.append(self.design)
+        v.append(self.by)
+        v.append(self.mode)
+        v.append(self.battery_mv)
+        v.append(self.mind_build)
+        v.append(self.body_build)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['run'] = v[0]
+        kw['play'] = v[1]
+        kw['tid'] = v[2]
+        kw['frames'] = v[3]
+        kw['speed'] = v[4]
+        kw['mirror'] = v[5]
+        kw['crc'] = v[6]
+        kw['design'] = v[7]
+        kw['by'] = v[8]
+        kw['mode'] = v[9]
+        kw['battery_mv'] = v[10]
+        kw['mind_build'] = v[11]
+        kw['body_build'] = v[12]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecPlayEnd:
+    SIZE: ClassVar[int] = 16
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBHII')
+    run: int = 0
+    reason: int = 0  # enum play_end
+    mode: int = 0  # enum mode at the end; 255: none
+    battery_mv: int = 0  # mV; 0: none
+    elapsed_ms: int = 0  # ms
+    expected_ticks: int = 0  # tick
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.run)
+        v.append(self.reason)
+        v.append(self.mode)
+        v.append(self.battery_mv)
+        v.append(self.elapsed_ms)
+        v.append(self.expected_ticks)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['run'] = v[0]
+        kw['reason'] = v[1]
+        kw['mode'] = v[2]
+        kw['battery_mv'] = v[3]
+        kw['elapsed_ms'] = v[4]
+        kw['expected_ticks'] = v[5]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecPlayStop:
+    SIZE: ClassVar[int] = 9
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBB')
+    run: int = 0
+    cause: int = 0  # enum stop_cause
+    off_balance: int = 0  # 1: the watch fired on the model's path
+    landing: int = 0  # 1: the planned way down (Trick.land_to), else the straight way to the end posture
+    land_from: int = 0  # the frame playing when it stopped (255: no landing)
+    land_to: int = 0  # the frame the landing goes on from (255: none)
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.run)
+        v.append(self.cause)
+        v.append(self.off_balance)
+        v.append(self.landing)
+        v.append(self.land_from)
+        v.append(self.land_to)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['run'] = v[0]
+        kw['cause'] = v[1]
+        kw['off_balance'] = v[2]
+        kw['landing'] = v[3]
+        kw['land_from'] = v[4]
+        kw['land_to'] = v[5]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecPlayVerdict:
+    SIZE: ClassVar[int] = 35
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBhBBIhhhhBBBbBHHh')
+    run: int = 0
+    off_balance: int = 0
+    refused: int = 0  # the model refused it
+    reached: int = 0  # the furthest frame begun before a stop
+    has_worst: int = 0  # 1: the watch compared readings (the worst_* fields hold)
+    worst: int = 0  # a16; the largest distance from the model's path, the larger axis
+    worst_roll_axis: int = 0
+    worst_frame: int = 0
+    worst_at_ms: int = 0  # ms; the watch's clock (the play's, less holds)
+    roll: int = 0  # a16; the reading at the worst
+    model_roll: int = 0  # a16
+    nose_up: int = 0  # a16
+    model_nose_up: int = 0  # a16
+    predicted: int = 0  # 1: the predictor followed it (the load fields hold)
+    overload: int = 0  # played though past hold_over_s (a warning move)
+    adapted: int = 0  # holds the error stream asked for
+    load_joint: int = 0  # canonical joint carrying the most
+    load_frame: int = 0  # in the move into this frame
+    load: int = 0  # 0.01 kg cm; the most any leg servo carries
+    over: int = 0  # 0.01 s; seconds past [model.servo] hold_kgcm
+    margin: int = 0  # 0.1 mm; the model's least margin of his weight inside what carries him
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.run)
+        v.append(self.off_balance)
+        v.append(self.refused)
+        v.append(self.reached)
+        v.append(self.has_worst)
+        v.append(self.worst)
+        v.append(self.worst_roll_axis)
+        v.append(self.worst_frame)
+        v.append(self.worst_at_ms)
+        v.append(self.roll)
+        v.append(self.model_roll)
+        v.append(self.nose_up)
+        v.append(self.model_nose_up)
+        v.append(self.predicted)
+        v.append(self.overload)
+        v.append(self.adapted)
+        v.append(self.load_joint)
+        v.append(self.load_frame)
+        v.append(self.load)
+        v.append(self.over)
+        v.append(self.margin)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['run'] = v[0]
+        kw['off_balance'] = v[1]
+        kw['refused'] = v[2]
+        kw['reached'] = v[3]
+        kw['has_worst'] = v[4]
+        kw['worst'] = v[5]
+        kw['worst_roll_axis'] = v[6]
+        kw['worst_frame'] = v[7]
+        kw['worst_at_ms'] = v[8]
+        kw['roll'] = v[9]
+        kw['model_roll'] = v[10]
+        kw['nose_up'] = v[11]
+        kw['model_nose_up'] = v[12]
+        kw['predicted'] = v[13]
+        kw['overload'] = v[14]
+        kw['adapted'] = v[15]
+        kw['load_joint'] = v[16]
+        kw['load_frame'] = v[17]
+        kw['load'] = v[18]
+        kw['over'] = v[19]
+        kw['margin'] = v[20]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecKey:
+    SIZE: ClassVar[int] = 4
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<HBB')
+    arg: int = 0  # EVENT IR_KEY's arg: the command byte and the repeat bit
+    outcome: int = 0  # enum key_outcome
+    reason: int = 0  # enum key_reason
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.arg)
+        v.append(self.outcome)
+        v.append(self.reason)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['arg'] = v[0]
+        kw['outcome'] = v[1]
+        kw['reason'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecState:
+    SIZE: ClassVar[int] = 8
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBhh')
+    state: int = 0  # enum estimate_state; the new estimate
+    before: int = 0  # enum estimate_state
+    asked: int = 0  # enum estimate_cmd
+    confidence: int = 0  # %
+    pitch: int = 0  # a16; the TELEMETRY that settled it
+    roll: int = 0  # a16
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.state)
+        v.append(self.before)
+        v.append(self.asked)
+        v.append(self.confidence)
+        v.append(self.pitch)
+        v.append(self.roll)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['state'] = v[0]
+        kw['before'] = v[1]
+        kw['asked'] = v[2]
+        kw['confidence'] = v[3]
+        kw['pitch'] = v[4]
+        kw['roll'] = v[5]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecChoice:
+    SIZE: ClassVar[int] = 4
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBB')
+    energy: int = 0  # %
+    curiosity: int = 0  # %
+    sociability: int = 0  # %
+    arousal: int = 0  # %
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.energy)
+        v.append(self.curiosity)
+        v.append(self.sociability)
+        v.append(self.arousal)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['energy'] = v[0]
+        kw['curiosity'] = v[1]
+        kw['sociability'] = v[2]
+        kw['arousal'] = v[3]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecWatch:
+    SIZE: ClassVar[int] = 21
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<HIBBhhhhhhB')
+    tick: int = 0  # tick; the judged TELEMETRY's tick
+    watch_ms: int = 0  # ms; the watch's clock (the play's, less holds)
+    frame: int = 0  # the frame whose move or hold the model has him in
+    flags: int = 0  # flags watch_flags
+    nose_model: int = 0  # a16; the nose up the watch expected (the body's answer to the path)
+    roll_model: int = 0  # a16
+    ahead_roll: int = 0  # a16; the reading carried on at the error's rate, past the attitudes the move passes through (0: within)
+    ahead_pitch: int = 0  # a16; TELEMETRY pitch (nose down +)
+    room_roll: int = 0  # a16; the room that way (Prediction room); the get-up: its band
+    room_pitch: int = 0  # a16
+    over: int = 0  # readings past the room in a row
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.tick)
+        v.append(self.watch_ms)
+        v.append(self.frame)
+        v.append(self.flags)
+        v.append(self.nose_model)
+        v.append(self.roll_model)
+        v.append(self.ahead_roll)
+        v.append(self.ahead_pitch)
+        v.append(self.room_roll)
+        v.append(self.room_pitch)
+        v.append(self.over)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['tick'] = v[0]
+        kw['watch_ms'] = v[1]
+        kw['frame'] = v[2]
+        kw['flags'] = v[3]
+        kw['nose_model'] = v[4]
+        kw['roll_model'] = v[5]
+        kw['ahead_roll'] = v[6]
+        kw['ahead_pitch'] = v[7]
+        kw['room_roll'] = v[8]
+        kw['room_pitch'] = v[9]
+        kw['over'] = v[10]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecLoop:
+    SIZE: ClassVar[int] = 88
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<HBBIIIIIIHHIIIIIIIIIIIIII')
+    passes: int = 0  # loop passes this second
+    clients: int = 0
+    flags: int = 0  # flags loop_flags
+    period_max: int = 0  # us
+    period_mean: int = 0  # us
+    work_max: int = 0  # us
+    work_mean: int = 0  # us
+    poll_max: int = 0  # us; mind.poll
+    poll_mean: int = 0  # us
+    telemetry: int = 0  # TELEMETRY this second
+    rx_ring_peak: int = 0  # B; the UART RX ring's fullest at a read this second
+    decode_errors: int = 0  # since boot, all kinds
+    crc_errors: int = 0
+    cobs_errors: int = 0
+    overflow_errors: int = 0
+    tx_deferred: int = 0
+    tx_short: int = 0
+    line_break: int = 0  # the PL011's line errors since boot
+    fifo_overruns: int = 0
+    ring_full: int = 0  # RX ring overruns (the loop read too late)
+    framing: int = 0
+    parity: int = 0
+    line_other: int = 0
+    drain_timeouts: int = 0  # baud switches with bytes still queued
+    ring_max: int = 0  # B; the RX ring's fullest since boot
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.passes)
+        v.append(self.clients)
+        v.append(self.flags)
+        v.append(self.period_max)
+        v.append(self.period_mean)
+        v.append(self.work_max)
+        v.append(self.work_mean)
+        v.append(self.poll_max)
+        v.append(self.poll_mean)
+        v.append(self.telemetry)
+        v.append(self.rx_ring_peak)
+        v.append(self.decode_errors)
+        v.append(self.crc_errors)
+        v.append(self.cobs_errors)
+        v.append(self.overflow_errors)
+        v.append(self.tx_deferred)
+        v.append(self.tx_short)
+        v.append(self.line_break)
+        v.append(self.fifo_overruns)
+        v.append(self.ring_full)
+        v.append(self.framing)
+        v.append(self.parity)
+        v.append(self.line_other)
+        v.append(self.drain_timeouts)
+        v.append(self.ring_max)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['passes'] = v[0]
+        kw['clients'] = v[1]
+        kw['flags'] = v[2]
+        kw['period_max'] = v[3]
+        kw['period_mean'] = v[4]
+        kw['work_max'] = v[5]
+        kw['work_mean'] = v[6]
+        kw['poll_max'] = v[7]
+        kw['poll_mean'] = v[8]
+        kw['telemetry'] = v[9]
+        kw['rx_ring_peak'] = v[10]
+        kw['decode_errors'] = v[11]
+        kw['crc_errors'] = v[12]
+        kw['cobs_errors'] = v[13]
+        kw['overflow_errors'] = v[14]
+        kw['tx_deferred'] = v[15]
+        kw['tx_short'] = v[16]
+        kw['line_break'] = v[17]
+        kw['fifo_overruns'] = v[18]
+        kw['ring_full'] = v[19]
+        kw['framing'] = v[20]
+        kw['parity'] = v[21]
+        kw['line_other'] = v[22]
+        kw['drain_timeouts'] = v[23]
+        kw['ring_max'] = v[24]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecBoot:
+    SIZE: ClassVar[int] = 12
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBBB')
+    build: int = 0
+    rear_up: int = 0  # the build options (kernel/src/options.h), KILO_ dropped
+    behaviour: int = 0
+    record_save: int = 0
+    light_sleep: int = 0
+    sound: int = 0
+    mdns: int = 0
+    boot_probe: int = 0
+    planner_bench: int = 0
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.build)
+        v.append(self.rear_up)
+        v.append(self.behaviour)
+        v.append(self.record_save)
+        v.append(self.light_sleep)
+        v.append(self.sound)
+        v.append(self.mdns)
+        v.append(self.boot_probe)
+        v.append(self.planner_bench)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['build'] = v[0]
+        kw['rear_up'] = v[1]
+        kw['behaviour'] = v[2]
+        kw['record_save'] = v[3]
+        kw['light_sleep'] = v[4]
+        kw['sound'] = v[5]
+        kw['mdns'] = v[6]
+        kw['boot_probe'] = v[7]
+        kw['planner_bench'] = v[8]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecPiPower:
+    SIZE: ClassVar[int] = 13
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BIII')
+    event: int = 0  # enum pi_power_event
+    throttled: int = 0  # get_throttled's bits (0 under-voltage now, 16 since)
+    board_up_s: int = 0  # s; RESTARTED: the board's uptime (STATS)
+    mind_up_s: int = 0  # s; RESTARTED: this mind's
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.event)
+        v.append(self.throttled)
+        v.append(self.board_up_s)
+        v.append(self.mind_up_s)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['event'] = v[0]
+        kw['throttled'] = v[1]
+        kw['board_up_s'] = v[2]
+        kw['mind_up_s'] = v[3]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class HostLinkStats:
     SIZE: ClassVar[int] = 80
     _FMT: ClassVar[struct.Struct] = struct.Struct('<IIIIIIIIIIIIIIIIIIII')
@@ -831,6 +1560,21 @@ class HostLinkStats:
         if len(data) != cls._FMT.size:
             raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
         return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
+    WalkRecord.PLAY_BEGIN: (RecPlayBegin, ('trick',)),
+    WalkRecord.PLAY_END: (RecPlayEnd, ('trick', 'why',)),
+    WalkRecord.PLAY_STOP: (RecPlayStop, ('trick', 'why',)),
+    WalkRecord.PLAY_VERDICT: (RecPlayVerdict, ('trick',)),
+    WalkRecord.KEY: (RecKey, ('grid', 'label', 'detail',)),
+    WalkRecord.STATE: (RecState, ()),
+    WalkRecord.CHOICE: (RecChoice, ('chosen', 'reason',)),
+    WalkRecord.WATCH: (RecWatch, ()),
+    WalkRecord.LOOP: (RecLoop, ()),
+    WalkRecord.BOOT: (RecBoot, ('marker',)),
+    WalkRecord.PI_POWER: (RecPiPower, ()),
+}
 
 
 @dataclass
@@ -3095,7 +3839,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 2
+HOST_WALK_FORMAT = 3
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200

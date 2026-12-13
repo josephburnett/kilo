@@ -168,35 +168,34 @@ class Table:
 def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
     """Every played trick run in a flight recording (kilo.logs.flight.Stream) with its dip; the trick runs
     that could not be measured, with why. A run refused before it played is neither."""
+    from kilo.logs import events  # (the one reader of the mind's plays: typed records, or an older recording's text)
+
     boots = {b.boot for b in s.blocks if not b.problem or b.problem == "cut"}
     plays: list[Play] = []
     skips: list[Skip] = []
-    marks = [m for m in s.marks if m.word == "trick" and m.fields.get("trick")]
-    if not marks:
+    every = events.plays(s)
+    runs = [p for p in every if p.run]
+    if not runs:
         return plays, skips
     if len(boots) != 1:
-        for m in marks:
-            skips.append(Skip(m.fields["trick"], -1, m.t_us, f"the blocks are of {len(boots)} boots", source))
+        for e in runs:
+            skips.append(Skip(e.trick, -1, e.begin_us, f"the blocks are of {len(boots)} boots", source))
         return plays, skips
     boot = boots.pop()
     tel = [(t, int(m.batt_mv)) for t, m in s.telemetry()
            if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))]
     has_boot_start = any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks)
     starts = sorted({t for t, r in s.run_marks if r.event == P.RunEvent.BEGIN}
-                    | {m.t_us for m in s.marks if m.word == "alive"})
-    played = [m.t_us for m in s.marks if m.word == "play"]
-    for m in marks:
-        name = ENGINE_MOVE_VARIANTS.get(m.fields["trick"], m.fields["trick"])  # the name it is asked for
-        try:
-            run = s.run(int(m.fields.get("id", "")))
-        except ValueError:
-            run = None
-        begin = run.begin_us if run is not None and run.begin_us is not None else m.t_us
+                    | {e.begin_us for e in every if not e.run})  # (the alive layer's small moves: no run)
+    for e in runs:
+        name = ENGINE_MOVE_VARIANTS.get(e.trick, e.trick)  # the name it is asked for
+        run = s.run(e.run)
+        begin = run.begin_us if run is not None and run.begin_us is not None else e.begin_us
         end = run.end_us if run is not None else None
         if end is None:
             skips.append(Skip(name, boot, begin, "its end is not in the recording", source))
             continue
-        if not any(begin <= t <= end for t in played):
+        if e.play_us is None or not begin <= e.play_us <= end:
             continue  # refused or failed before it played: no draw to measure
         before = [v for t, v in tel if begin - RESTED_S * 1_000_000 <= t < begin]
         first_t = tel[0][0] if tel else None
@@ -217,18 +216,13 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             skips.append(Skip(name, boot, begin, "no TELEMETRY during it", source))
             continue
         t_low, low = min(during, key=lambda x: (x[1], x[0]))
-        end_mark = next((e for e in s.marks if e.word == "end" and begin <= e.t_us <= end + 1000), None)
-        reason = end_mark.fields.get("reason", "?") if end_mark is not None else "?"
-        try:
-            design = int(m.fields.get("design", "1"))  # no field: design 1
-            if "design" not in m.fields and name == "rear_up" and any(
-                    "gather" in p.fields.get("names", "").split(",") for p in s.marks
-                    if p.word == "path" and begin <= p.t_us <= end):
-                design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
-        except ValueError:
-            skips.append(Skip(name, boot, begin, f"its design is not a number: {m.fields['design']!r}", source))
-            continue
-        reached, load_frame = _how_far(s, begin, end)
+        reason = e.reason
+        design = e.design if e.design is not None else 1  # none recorded: design 1
+        if e.design is None and name == "rear_up" and any(
+                "gather" in p.fields.get("names", "").split(",") for p in s.marks
+                if p.word == "path" and begin <= p.t_us <= end):
+            design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
+        reached, load_frame = _how_far(s, e, begin, end)
         plays.append(Play(name, boot, begin, end, reason, max(before), low, round((t_low - end) / 1e6, 2), cut,
                           source, design, reached, load_frame,
                           _phases(s, run, tel, end, stop, max(before)) if run is not None else []))
@@ -278,13 +272,12 @@ _LOAD_FRAME = re.compile(r"servo load: .*, frame (\d+)\)")
 _LANDING = re.compile(r"landing: from (\S+) the planned way down")
 
 
-def _how_far(s: Any, begin: int, end: int) -> tuple[int, int]:
-    """(reached, load_frame) of the play from begin to end: the watch MARK's, else the log's."""
-    w = next((m for m in s.marks if m.word == "watch" and begin <= m.t_us <= end + 1000), None)
-    reached = load_frame = -1
-    if w is not None:
-        reached = int(w.fields.get("reached", -1))
-        load_frame = int(w.fields.get("load_frame", -1))
+def _how_far(s: Any, e: Any, begin: int, end: int) -> tuple[int, int]:
+    """(reached, load_frame) of the play e (kilo.logs.events.PlayEvent) from begin to end: the watch's verdict,
+    else (an older recording) the log's."""
+    v = e.verdict or {}
+    reached = int(v["reached"]) if v.get("reached") is not None else -1
+    load_frame = int(v["load_frame"]) if v.get("load_frame") is not None else -1
     if load_frame < 0:
         g = next((_LOAD_FRAME.search(x.text) for x in s.logs if begin <= x.t_us <= end and _LOAD_FRAME.search(x.text)),
                  None)

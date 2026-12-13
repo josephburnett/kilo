@@ -1988,7 +1988,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 2                # WALK_DATA's bytes: 2 = flight-recorder blocks (record_block_header + records; 1 was a walk's records alone); bump on any change
+walk_format = 3                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2117,9 +2117,22 @@ RX = 1                         # a body link frame the mind received: type u8, s
 TX = 2                         # a body link frame the mind wrote (POSE, goals, commands, HEARTBEAT): type, seq, payload
 PLAN = 3                       # walk_plan: one tick the planner planned, sent as POSE or skipped
 PLANNER = 4                    # walk_planner: the planner's hold, catch or wait counters moved
-MARK = 5                       # ASCII "word key=value ...": walk, setup, stream, config, model, change, stop, end, result; trick, frames, play, key, end
+MARK = 5                       # ASCII "word key=value ...": walk, setup, stream, config, model, change, stop, end, result; frames, path, play, model; measure
 LOG = 6                        # one log line: level u8 (enum log_level), then its text (no null)
 RUN = 7                        # run_mark: a run began or ended
+# The typed records: what the mind decided, as data (each a [structs.rec_*] below, its `record` naming the
+# kind; after the struct come its `texts`, each ASCII ended by a 0 byte, the last one by the record's end).
+PLAY_BEGIN = 8                 # rec_play_begin: a trick's run opened, or an alive move began (run 0), or a trick refused before it was made
+PLAY_END = 9                   # rec_play_end: how it ended
+PLAY_STOP = 10                 # rec_play_stop: the play was stopped (the watch, or a stop asked); the landing if one
+PLAY_VERDICT = 11              # rec_play_verdict: what the watch saw of a play that is over, and the servo load
+KEY = 12                       # rec_key: a remote key's arrival at its action (ACCEPTED), then its outcome
+STATE = 13                     # rec_state: the state estimate changed
+CHOICE = 14                    # rec_choice: the behaviour chose another activity
+WATCH = 15                     # rec_watch: one reading the watch judged (each TELEMETRY while a predicted move plays)
+LOOP = 16                      # rec_loop: the loop's timing and the link's errors, once a second
+BOOT = 17                      # rec_boot: the mind's build and options, at boot
+PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2128,6 +2141,82 @@ TRICK = 2
 [enums.run_event]              # run_mark.event
 BEGIN = 1                      # the run starts here (a walk's setup, a trick's start)
 END = 2                        # its end (its post-roll follows)
+
+[enums.play_end]               # rec_play_end.reason
+DONE = 0                       # played to its last key
+STOPPED = 1                    # stopped (a key, a guard, the watch) and back to its end posture or landed
+PREEMPTED = 2                  # a reflex, an epoch bump or another goal ended the stream
+FELL = 3                       # the fall reflex took the joints
+FAILED = 4                     # it could not play (no link, the body not heard, another play began)
+REFUSED = 5                    # refused before it played (the model, the battery, USB power, the player busy)
+
+[enums.play_by]                # rec_play_begin.by
+OTHER = 0                      # the behaviour, the laptop, the mind's own (no remote key in the 5 s before it)
+REMOTE = 1                     # a remote key in the 5 s before it
+LAPTOP = 2                     # the laptop's TRICK (through the remote) in the 5 s before it
+
+[enums.stop_cause]             # rec_play_stop.cause
+ASKED = 0                      # a stop asked for (a key, the distance guard, the laptop, a new play): the KEY or MARK near it says which
+WATCH = 1                      # the watch fired (texts why: off the model's path, the room passed)
+
+[enums.key_outcome]            # rec_key.outcome
+DONE = 0                       # the key's action was taken (detail: what it did)
+REFUSED = 1                    # refused (reason, detail): the refused signal
+IGNORED = 2                    # a held key's repeat, or a key of another remote
+NO_ACTION = 3                  # a key with no action (C1, A1 unless switched on)
+DROPPED = 4                    # queued, then dropped (the queue full, or C7 froze Kilo)
+CANCELLED = 5                  # under way when C7 froze Kilo
+ACCEPTED = 6                   # the key arrived and goes to its action: its outcome follows (DONE, REFUSED, ...)
+
+[enums.key_reason]             # rec_key.reason: why a key was refused
+NONE = 0                       # not refused
+OTHER = 1                      # the detail says
+LAPTOP = 2                     # a laptop client holds the body
+DISTANCE_GUARD = 3             # a forward key while the distance guard holds
+BATTERY = 4                    # the battery's rule for this move
+USB_POWER = 5                  # on USB power (no battery)
+FROZEN = 6                     # C7 froze Kilo: only B6 or A7 act
+FALLEN = 7                     # a move off his feet while he lies on a side or his back
+MODEL = 8                      # the model refused the move (tipping, servo load) or it could not be made
+NO_BODY = 9                    # no TELEMETRY from the body, or no link
+WALK = 10                      # the walk could not start or change
+
+[enums.estimate_state]         # rec_state: the state estimate (kernel/mind/intent/table.h State)
+UNKNOWN = 0
+MOVING = 1
+STANDING = 2
+SITTING = 3
+RESTING = 4
+ON_LEFT_SIDE = 5
+ON_RIGHT_SIDE = 6
+ON_BACK = 7
+ON_END = 8
+
+[enums.estimate_cmd]           # rec_state.asked: the posture asked (intent/table.h Cmd)
+NONE = 0
+STAND = 1
+SIT = 2
+REST = 3
+LIMP = 4
+
+[flags.watch_flags]            # rec_watch.flags
+WATCHED = 0                    # the rule judged this reading (else outside the frames the move watches)
+ROLL_MODELLED = 1              # the model predicts the roll (else roll_model is the reading)
+TAKES_ROLL = 2                 # the board can take the roll's error back (its lead is the board's)
+TAKES_PITCH = 3                # ... the pitch's
+PAST = 4                       # the projection passed the room this reading (OFF BALANCE after tricks/model.h kRoomOver in a row)
+OWN_BAND = 5                   # the get-up (lying): its own band on the nose up, no room
+
+[flags.loop_flags]             # rec_loop.flags
+BENCH = 0                      # the planner bench ran in this second
+LIGHT_SLEEP = 1                # the second was light sleep (10 ms passes)
+
+[enums.pi_power_event]         # rec_pi_power.event
+FIRST = 0                      # the first read of the flags
+NOW = 1                        # a flag is set now (under-voltage, throttled, the soft temperature limit)
+BETWEEN = 2                    # a flag was set between two reads, gone now
+BACK = 3                       # nothing set now any more
+RESTARTED = 4                  # the board up much longer than this mind: the Pi started again under it
 
 [enums.record_card_state]      # REC_STATUS.card_state
 NONE = 0                       # no SD card (or it did not mount)
@@ -2235,6 +2324,182 @@ fields = [
   { name = "catches", type = "u32", note = "swinging legs landed at once: the body tipped toward them by catch_deg" },
   { name = "waits", type = "u32", note = "ticks a slot waited for its lean's solve to finish" },
   { name = "min_margin", type = "i16", unit = "0.1 mm", note = "the smallest margin so far; -32768 = none yet" },
+]
+
+# The typed records (enum walk_record PLAY_BEGIN..): `record` names the kind, `texts` the strings that
+# follow the struct (each ended by a 0 byte; the last by the record's end). Angles a16 (1/16 deg).
+[structs.rec_play_begin]       # 28 B: PLAY_BEGIN
+record = "PLAY_BEGIN"
+texts = ["trick"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "play", type = "u32", note = "the player's play number; 0: refused before it was made" },
+  { name = "tid", type = "u8", note = "model.py trick_id_for" },
+  { name = "frames", type = "u8" },
+  { name = "speed", type = "u8", unit = "1/64", note = "64 = 1x" },
+  { name = "mirror", type = "u8" },
+  { name = "crc", type = "u16", note = "CRC-16 of its keyframes (which version of the move)" },
+  { name = "design", type = "u16", note = "spec [designs]; 0: a move with none" },
+  { name = "by", type = "u8", enum = "play_by" },
+  { name = "mode", type = "u8", note = "enum mode, the body's at the start; 255: no TELEMETRY yet" },
+  { name = "battery_mv", type = "u16", unit = "mV", note = "TELEMETRY's at the start; 0: none" },
+  { name = "mind_build", type = "u32" },
+  { name = "body_build", type = "u32", note = "0: no HELLO yet" },
+]
+
+[structs.rec_play_end]         # 16 B: PLAY_END
+record = "PLAY_END"
+texts = ["trick", "why"]
+fields = [
+  { name = "run", type = "u32" },
+  { name = "reason", type = "u8", enum = "play_end" },
+  { name = "mode", type = "u8", note = "enum mode at the end; 255: none" },
+  { name = "battery_mv", type = "u16", unit = "mV", note = "0: none" },
+  { name = "elapsed_ms", type = "u32", unit = "ms" },
+  { name = "expected_ticks", type = "u32", unit = "tick" },
+]
+
+[structs.rec_play_stop]        # 9 B: PLAY_STOP
+record = "PLAY_STOP"
+texts = ["trick", "why"]
+fields = [
+  { name = "run", type = "u32" },
+  { name = "cause", type = "u8", enum = "stop_cause" },
+  { name = "off_balance", type = "u8", note = "1: the watch fired on the model's path" },
+  { name = "landing", type = "u8", note = "1: the planned way down (Trick.land_to), else the straight way to the end posture" },
+  { name = "land_from", type = "u8", note = "the frame playing when it stopped (255: no landing)" },
+  { name = "land_to", type = "u8", note = "the frame the landing goes on from (255: none)" },
+]
+
+[structs.rec_play_verdict]     # 35 B: PLAY_VERDICT
+record = "PLAY_VERDICT"
+texts = ["trick"]
+fields = [
+  { name = "run", type = "u32" },
+  { name = "off_balance", type = "u8" },
+  { name = "refused", type = "u8", note = "the model refused it" },
+  { name = "reached", type = "u8", note = "the furthest frame begun before a stop" },
+  { name = "has_worst", type = "u8", note = "1: the watch compared readings (the worst_* fields hold)" },
+  { name = "worst", type = "i16", unit = "a16", note = "the largest distance from the model's path, the larger axis" },
+  { name = "worst_roll_axis", type = "u8" },
+  { name = "worst_frame", type = "u8" },
+  { name = "worst_at_ms", type = "u32", unit = "ms", note = "the watch's clock (the play's, less holds)" },
+  { name = "roll", type = "i16", unit = "a16", note = "the reading at the worst" },
+  { name = "model_roll", type = "i16", unit = "a16" },
+  { name = "nose_up", type = "i16", unit = "a16" },
+  { name = "model_nose_up", type = "i16", unit = "a16" },
+  { name = "predicted", type = "u8", note = "1: the predictor followed it (the load fields hold)" },
+  { name = "overload", type = "u8", note = "played though past hold_over_s (a warning move)" },
+  { name = "adapted", type = "u8", note = "holds the error stream asked for" },
+  { name = "load_joint", type = "i8", note = "canonical joint carrying the most" },
+  { name = "load_frame", type = "u8", note = "in the move into this frame" },
+  { name = "load", type = "u16", unit = "0.01 kg cm", note = "the most any leg servo carries" },
+  { name = "over", type = "u16", unit = "0.01 s", note = "seconds past [model.servo] hold_kgcm" },
+  { name = "margin", type = "i16", unit = "0.1 mm", note = "the model's least margin of his weight inside what carries him" },
+]
+
+[structs.rec_key]              # 4 B: KEY
+record = "KEY"
+texts = ["grid", "label", "detail"]
+fields = [
+  { name = "arg", type = "u16", note = "EVENT IR_KEY's arg: the command byte and the repeat bit" },
+  { name = "outcome", type = "u8", enum = "key_outcome" },
+  { name = "reason", type = "u8", enum = "key_reason" },
+]
+
+[structs.rec_state]            # 8 B: STATE
+record = "STATE"
+texts = []
+fields = [
+  { name = "state", type = "u8", enum = "estimate_state", note = "the new estimate" },
+  { name = "before", type = "u8", enum = "estimate_state" },
+  { name = "asked", type = "u8", enum = "estimate_cmd" },
+  { name = "confidence", type = "u8", unit = "%" },
+  { name = "pitch", type = "i16", unit = "a16", note = "the TELEMETRY that settled it" },
+  { name = "roll", type = "i16", unit = "a16" },
+]
+
+[structs.rec_choice]           # 4 B: CHOICE
+record = "CHOICE"
+texts = ["chosen", "reason"]
+fields = [
+  { name = "energy", type = "u8", unit = "%" },
+  { name = "curiosity", type = "u8", unit = "%" },
+  { name = "sociability", type = "u8", unit = "%" },
+  { name = "arousal", type = "u8", unit = "%" },
+]
+
+[structs.rec_watch]            # 21 B: WATCH, after the TELEMETRY it judged
+record = "WATCH"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the judged TELEMETRY's tick" },
+  { name = "watch_ms", type = "u32", unit = "ms", note = "the watch's clock (the play's, less holds)" },
+  { name = "frame", type = "u8", note = "the frame whose move or hold the model has him in" },
+  { name = "flags", type = "u8", flags = "watch_flags" },
+  { name = "nose_model", type = "i16", unit = "a16", note = "the nose up the watch expected (the body's answer to the path)" },
+  { name = "roll_model", type = "i16", unit = "a16" },
+  { name = "ahead_roll", type = "i16", unit = "a16", note = "the reading carried on at the error's rate, past the attitudes the move passes through (0: within)" },
+  { name = "ahead_pitch", type = "i16", unit = "a16", note = "TELEMETRY pitch (nose down +)" },
+  { name = "room_roll", type = "i16", unit = "a16", note = "the room that way (Prediction room); the get-up: its band" },
+  { name = "room_pitch", type = "i16", unit = "a16" },
+  { name = "over", type = "u8", note = "readings past the room in a row" },
+]
+
+[structs.rec_loop]             # 92 B: LOOP, once a second
+record = "LOOP"
+texts = []
+fields = [
+  { name = "passes", type = "u16", note = "loop passes this second" },
+  { name = "clients", type = "u8" },
+  { name = "flags", type = "u8", flags = "loop_flags" },
+  { name = "period_max", type = "u32", unit = "us" },
+  { name = "period_mean", type = "u32", unit = "us" },
+  { name = "work_max", type = "u32", unit = "us" },
+  { name = "work_mean", type = "u32", unit = "us" },
+  { name = "poll_max", type = "u32", unit = "us", note = "mind.poll" },
+  { name = "poll_mean", type = "u32", unit = "us" },
+  { name = "telemetry", type = "u16", note = "TELEMETRY this second" },
+  { name = "rx_ring_peak", type = "u16", unit = "B", note = "the UART RX ring's fullest at a read this second" },
+  { name = "decode_errors", type = "u32", note = "since boot, all kinds" },
+  { name = "crc_errors", type = "u32" },
+  { name = "cobs_errors", type = "u32" },
+  { name = "overflow_errors", type = "u32" },
+  { name = "tx_deferred", type = "u32" },
+  { name = "tx_short", type = "u32" },
+  { name = "line_break", type = "u32", note = "the PL011's line errors since boot" },
+  { name = "fifo_overruns", type = "u32" },
+  { name = "ring_full", type = "u32", note = "RX ring overruns (the loop read too late)" },
+  { name = "framing", type = "u32" },
+  { name = "parity", type = "u32" },
+  { name = "line_other", type = "u32" },
+  { name = "drain_timeouts", type = "u32", note = "baud switches with bytes still queued" },
+  { name = "ring_max", type = "u32", unit = "B", note = "the RX ring's fullest since boot" },
+]
+
+[structs.rec_boot]             # 12 B: BOOT, the stream's first record
+record = "BOOT"
+texts = ["marker"]
+fields = [
+  { name = "build", type = "u32" },
+  { name = "rear_up", type = "u8", note = "the build options (kernel/src/options.h), KILO_ dropped" },
+  { name = "behaviour", type = "u8" },
+  { name = "record_save", type = "u8" },
+  { name = "light_sleep", type = "u8" },
+  { name = "sound", type = "u8" },
+  { name = "mdns", type = "u8" },
+  { name = "boot_probe", type = "u8" },
+  { name = "planner_bench", type = "u8" },
+]
+
+[structs.rec_pi_power]         # 13 B: PI_POWER
+record = "PI_POWER"
+texts = []
+fields = [
+  { name = "event", type = "u8", enum = "pi_power_event" },
+  { name = "throttled", type = "u32", note = "get_throttled's bits (0 under-voltage now, 16 since)" },
+  { name = "board_up_s", type = "u32", unit = "s", note = "RESTARTED: the board's uptime (STATS)" },
+  { name = "mind_up_s", type = "u32", unit = "s", note = "RESTARTED: this mind's" },
 ]
 
 [structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)

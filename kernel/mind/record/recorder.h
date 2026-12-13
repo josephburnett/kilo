@@ -18,21 +18,24 @@
 //   PLANNER                 the hold, catch and wait counters, when they move
 //   MARK "change ..." / "timing ..." / "stop ..." / "queued ..."
 //   MARK "result ..." "error ..." "end ok=.. reason=..", RUN END
-// A trick's (the trick player, polled):
-//   RUN BEGIN, MARK "trick id=N format=2 trick=NAME tid=.. crc=.. frames=.. design=.. speed=.. mirror=..
-//                    mind_build=.. body_build=.. battery_mv=.. mode=.. by=remote|other"
-//                    (design: the move's design number, spec [designs]; none for a move without one)
-//                    (recordings before 2026-12-01: "stage=S of=N" after the name, the staged rear-up)
+// A trick's (the trick player, polled), typed records (protocol/spec.toml "The typed records"):
+//   RUN BEGIN, PLAY_BEGIN (the trick, its id, crc, design, speed, mirror, who asked, battery, mode, builds)
 //   MARK "frames dur=a,b,.. hold=x,y,.. loop=start,end,repeats"   each keyframe's ticks at 1x
 //   MARK "path names=a,b,.."  MARK "path predicted=p,q,.. band=B"   a move the model predicts the path of
 //                           (the rear-up, engine/rear.h): each frame's name, the TELEMETRY nose up it
 //                           predicts at the frame's end (tenths of a degree), the band the player holds
-//   MARK "play speed=.."    at the trick's start on the body: the keyframes' times count from here
-//   MARK "key ..."          a remote key while the run is open (which key stopped it)
-//   MARK "stop"             the play stopped (a guard, a key): from here its keys are the landing's or the
-//                           way back's, not the frames at their times from the play
-//   MARK "end reason=DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED elapsed_ms=.. expected_ticks=..
-//                    battery_mv=.. mode=.. why=..", RUN END
+//   MARK "play speed=.. tick=.."  at the trick's start on the body: the keyframes' times count from here
+//                           (tick: the body tick they count from, its low 16 bits)
+//   MARK "model pitch=.." "model roll=.." "model wide=.. band=.." "model knot=.."   the model's path
+//   WATCH                   each reading the watch judged: what it expected, the projection, the room
+//   PLAY_STOP               the play stopped (the watch, or a stop asked; the landing): from here its keys
+//                           are the landing's or the way back's, not the frames at their times from the play
+//   PLAY_VERDICT            what the watch saw at worst, the servo load, how far it got
+//   PLAY_END (DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED, elapsed, expected ticks, battery, mode, why), RUN END
+// The alive layer's small moves (alive_sit, alive_stand) are plays without a run: the same records, run 0.
+// Anywhere in the stream: KEY (a remote key: ACCEPTED when it goes to its action, then its outcome), STATE
+// (the state estimate changed), CHOICE (the behaviour's), LOOP (the loop and link once a second), BOOT,
+// PI_POWER. The log lines say the same for a person; the tools read these.
 // The self-measurement (C5 twice, measure/measure.h): a run of kind TRICK (the
 // host protocol has walks and tricks; its label tells it apart), label "measure=self end=REASON":
 //   RUN BEGIN, MARK "measure id=N format=1 mind_build=.. body_build=.. script=1 tick0=.. ..."
@@ -55,6 +58,7 @@
 #include "engine/walker.h"
 #include "platform.h"
 #include "record/flight.h"
+#include "record/events.h"
 #include "record/metrics.h"
 #include "tricks/player.h"
 
@@ -77,7 +81,7 @@ struct Run {
   char text[KILO_HOST_WALK_TEXT_MAX];  // WALK_INFO.text
 };
 
-class Recorder final : public FrameTap, public engine::WalkObserver, public Log {
+class Recorder final : public FrameTap, public engine::WalkObserver, public Log, public EventLog {
  public:
   static constexpr uint32_t kMaxRuns = 256;
   static constexpr uint64_t kPreRollUs = KILO_HOST_WALK_PREROLL_MS * 1000ull;
@@ -97,10 +101,27 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void poll(const tricks::TrickPlayer& player);
   // The remote refused to start a trick (battery, USB power, the player busy).
   void trick_refused(const char* trick, const char* why);
-  void watch_mark(const tricks::PlayResult& r, uint64_t now);
-  // A remote key's line: a MARK into the open runs (and remembered: a trick
-  // started within 5 s of one is "by=remote").
-  void key(const char* text);
+  // A remote key arrived and goes to its action (KEY ACCEPTED; a trick started within 5 s of it is
+  // by REMOTE), or the laptop asked for a trick (by LAPTOP).
+  void key_arrived(uint16_t arg, const char* grid, const char* label);
+  void laptop_asked();
+  // EventLog: a key's outcome, the behaviour's choice.
+  void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
+                   const char* detail) override;
+  void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
+              uint8_t arousal) override;
+  // The state estimate changed (enum estimate_state, estimate_cmd; the TELEMETRY's pitch and roll).
+  void estimate(uint8_t state, uint8_t before, uint8_t asked, uint8_t confidence, int16_t pitch, int16_t roll);
+  // The Pi's supply (enum pi_power_event): its get_throttled bits; for RESTARTED both uptimes.
+  void pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s = 0, uint32_t mind_up_s = 0);
+  // The platform's records: the loop's second, the build at boot.
+  void loop(const kilo_rec_loop_t& l) { typed(KILO_WALK_RECORD_LOOP, &l, sizeof l); }
+  void boot(const kilo_rec_boot_t& b, const char* marker) { typed(KILO_WALK_RECORD_BOOT, &b, sizeof b, marker); }
+  // One typed record: the struct, then up to three texts (each ended by a 0, the last by the record's end).
+  void typed(uint8_t kind, const void* s, uint32_t n, const char* a = nullptr, const char* b = nullptr,
+             const char* c = nullptr) {
+    typed_at(clock_.now_us(), kind, s, n, a, b, c);
+  }
   // A MARK line into the stream, run or not (the distance guard's zone changes and actions).
   void note(const char* line) { mark_line(line, clock_.now_us()); }
   // The self-measurement's run (above): opened with its header's fields, closed with its end line.
@@ -132,6 +153,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void on_walk_tick(const engine::Walker& w, const engine::TickPlan& tp, bool sent) override;
 
  private:
+  void typed_at(uint64_t now, uint8_t kind, const void* s, uint32_t n, const char* a = nullptr,
+                const char* b = nullptr, const char* c = nullptr);
   Run* begin_run(uint8_t kind, uint64_t now);
   void end_run(uint32_t id, uint64_t now);
   Run* run(uint32_t id);
@@ -143,8 +166,13 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   void timing_line(const char* word, const engine::Walker& w, uint64_t now);
   void odometry_line(const engine::Walker& w, uint64_t now);
   void begin_trick(const tricks::TrickPlayer& p, uint64_t now);
-  void end_trick(const char* reason, const char* why, uint32_t elapsed_ms, uint32_t expected, uint64_t now);
-  void trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, bool mirror, uint64_t now);
+  void end_trick(uint8_t reason, const char* why, uint32_t elapsed_ms, uint32_t expected, uint64_t now);
+  void trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, uint8_t speed, bool mirror, uint64_t now);
+  void play_begin(const char* trick, uint32_t run, uint32_t play, uint64_t now, const tricks::Trick* t,
+                  uint8_t speed, bool mirror);
+  void verdict(const tricks::PlayResult& r, uint64_t now);
+  void stop_record(const tricks::TrickPlayer& p, uint64_t now);
+  void watch_sample(const tricks::TrickPlayer& p, uint64_t now);
   void trick_text(Run* r);
 
   Clock& clock_;
@@ -165,8 +193,12 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log 
   uint64_t last_end_us_ = 0;
   uint64_t last_key_us_ = 0;
   bool have_key_ = false;
+  uint8_t last_by_ = KILO_PLAY_BY_OTHER;  // who asked last (a key, the laptop)
+  uint32_t watch_seen_ = 0;               // the player's watch samples already recorded
 
   uint32_t trick_play_ = 0;   // the player's play the trick run is for
+  bool alive_ = false;        // following an alive layer's small move (a play without a run: run 0)
+  bool following() const { return trick_ != 0 || alive_; }
   uint32_t judged_play_ = 0;  // the last play whose watch (off balance, refused) was counted
   void judge(const tricks::TrickPlayer& p, uint64_t now);
   void model_marks(const tricks::TrickPlayer& p, uint64_t now);

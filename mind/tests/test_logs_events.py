@@ -1,0 +1,206 @@
+"""kilo.logs.events, the one reader of what the mind decided: the same events from a recording made before the
+typed records (its sentences and MARKs) and from one that holds them as data; and what the mind's watch
+recorded on each reading against the laptop's watch asked again with the same build's model.
+
+Two sources of a typed recording: an old boot in data/ re-written as the typed records a mind of today
+writes for the same events (the reader's mapping, on every play, key, state and choice of a real boot), and
+the recordings the kernel's host tests make (kernel/host/tests/test_record.cpp, written to $KILO_RECORD_OUT
+by kernel/host/test.sh: a played trick, a stop, a refused key, a behaviour choice). Without those the tests
+on them are skipped (the Python suite alone has no kernel build)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from kilo.logs import events, flight, watch
+from kilo.protocol import kilo_protocol as P
+from test_flight import blocks, rec
+
+R = P.WalkRecord
+DATA = Path(__file__).resolve().parents[2] / "data"
+HOST_RECORDS = Path(os.environ.get("KILO_RECORD_OUT") or
+                    Path(__file__).resolve().parents[2] / "kernel" / "host" / "build" / "integration" / "records")
+OLD_BOOTS = (24, 26, 31)  # text-only recordings: refused plays, the alive layer, stops by the watch and by keys
+
+
+def _old(boot: int) -> flight.Stream:
+    path = DATA / f"rec-card-b{boot}.krec"
+    if not path.exists():
+        pytest.skip(f"{path} not in this checkout")
+    return flight.load(path)
+
+
+def _typed(kind: int, t_us: int, struct: object, *texts: str) -> tuple[int, int, bytes]:
+    payload = struct.pack() + b"\0".join(x.encode()[:60] for x in texts)
+    assert len(payload) <= 255
+    return rec(kind, t_us, payload)
+
+
+def _enum(cls: type, name: str | None, default: int = 0) -> int:
+    return int(cls[name]) if name in cls.__members__ else default
+
+
+def _verdict(run: int, v: dict) -> P.RecPlayVerdict:
+    a16 = lambda x: int(round((x or 0.0) * 16))  # noqa: E731
+    return P.RecPlayVerdict(
+        run=run, off_balance=int(v["off_balance"]), refused=int(v["refused"]), reached=v.get("reached") or 0,
+        has_worst=int("worst_deg" in v), worst=a16(v.get("worst_deg")), worst_roll_axis=0,
+        worst_frame=v.get("frame", 0), worst_at_ms=v.get("at_ms", 0), roll=a16(v.get("roll")),
+        model_roll=a16(v.get("model_roll")), nose_up=a16(v.get("nose_up")), model_nose_up=a16(v.get("model_nose_up")),
+        predicted=int("load_kgcm" in v), overload=int(v.get("overload", False)), adapted=v.get("adapted", 0),
+        load_joint=v.get("joint") or 0, load_frame=v.get("load_frame") or 0, load=int(round((v.get("load_kgcm") or 0) * 100)),
+        over=int(round((v.get("over_s") or 0) * 100)), margin=int(round((v.get("margin_mm") or 0) * 10)))
+
+
+def _typed_twin(s: flight.Stream) -> flight.Stream:
+    """The recording as a mind with the typed records would have written the same events: its frames, its
+    PLAY_* KEY STATE CHOICE records, and the "play" MARK with its tick; none of the sentences or MARKs the old
+    reader takes them from."""
+    out = []
+    for f in s.frames:
+        out.append(rec(R.RX if f.direction == "rx" else R.TX, f.t_us, bytes([f.type, f.seq & 0xFF]) + f.payload))
+    for p in events.plays(s):
+        by = {"remote": P.PlayBy.REMOTE, "laptop": P.PlayBy.LAPTOP}.get(p.by, P.PlayBy.OTHER)
+        mode = 0xFF if p.mode is None else _enum(P.Mode, p.mode, 0xFF)
+        out.append(_typed(R.PLAY_BEGIN, p.begin_us, P.RecPlayBegin(
+            run=p.run, play=1, tid=0, frames=0, speed=p.speed or 0, mirror=int(p.mirror), crc=0, design=p.design or 0,
+            by=int(by), mode=mode, battery_mv=p.battery_mv or 0, mind_build=0, body_build=0), p.trick))
+        if p.play_us is not None:
+            tick = f" tick={p.base_tick}" if p.base_tick is not None else ""
+            out.append(rec(R.MARK, p.play_us, f"play speed={p.speed or 64}{tick}".encode()))
+        if p.stop_us is not None or p.watch_stop_us is not None:
+            cause = P.StopCause.WATCH if p.stop_cause == "WATCH" else P.StopCause.ASKED
+            at = p.watch_stop_us if cause == P.StopCause.WATCH and p.watch_stop_us is not None else p.stop_us
+            out.append(_typed(R.PLAY_STOP, at, P.RecPlayStop(run=p.run, cause=int(cause), off_balance=0, landing=0,
+                                                              land_from=0, land_to=0), p.trick, p.stop_why))
+        if p.verdict is not None:
+            out.append(_typed(R.PLAY_VERDICT, (p.end_us or p.begin_us) - 1, _verdict(p.run, p.verdict), p.trick))
+        if p.end_us is not None and p.reason != "?":
+            out.append(_typed(R.PLAY_END, p.end_us, P.RecPlayEnd(
+                run=p.run, reason=_enum(P.PlayEnd, p.reason), mode=0xFF, battery_mv=p.end_battery_mv or 0,
+                elapsed_ms=p.elapsed_ms or 0, expected_ticks=p.expected_ticks or 0), p.trick, p.why))
+    for k in events.keys(s):
+        out.append(_typed(R.KEY, k.t_us, P.RecKey(arg=(k.arg or 0) | (0x100 if k.repeat else 0),
+                                                  outcome=_enum(P.KeyOutcome, k.outcome),
+                                                  reason=_enum(P.KeyReason, k.reason)), k.grid, k.label, k.detail))
+    for e in events.states(s):
+        out.append(_typed(R.STATE, e.t_us, P.RecState(
+            state=_enum(P.EstimateState, e.state), before=_enum(P.EstimateState, e.before),
+            asked=_enum(P.EstimateCmd, e.asked.upper()), confidence=e.confidence,
+            pitch=int(round(e.pitch_deg * 16)), roll=int(round(e.roll_deg * 16)))))
+    for c in events.choices(s):
+        out.append(_typed(R.CHOICE, c.t_us, P.RecChoice(energy=c.energy, curiosity=c.curiosity,
+                                                        sociability=c.sociability, arousal=c.arousal),
+                          c.chosen, c.reason))
+    return flight.parse_blocks(blocks(out, boot=s.meta.get("boot", 0) or 0))
+
+
+def _play_facts(p: events.PlayEvent) -> tuple:
+    v = p.verdict or {}
+    return (p.trick, p.run, p.begin_us, p.play_us, p.base_tick, p.end_us if p.reason != "?" else None, p.reason,
+            p.why[:60], p.speed, p.mirror, p.design, p.by, p.battery_mv, p.end_battery_mv, p.elapsed_ms,
+            p.expected_ticks, p.stop_cause, p.stop_why[:60], bool(v.get("off_balance")),
+            round(v.get("worst_deg") or 0, 1), round(v.get("load_kgcm") or 0, 2))
+
+
+@pytest.mark.parametrize("boot", OLD_BOOTS)
+def test_an_old_recording_and_its_typed_twin_give_the_same_events(boot: int) -> None:
+    old = _old(boot)
+    assert not events.typed(old)
+    new = _typed_twin(old)
+    assert events.typed(new) and not new.logs
+    a, b = events.plays(old), events.plays(new)
+    assert len(a) > 10 and [_play_facts(p) for p in a] == [_play_facts(p) for p in b]
+    assert {p.source for p in a} == {"text"} and {p.source for p in b} == {"typed"}
+    ka, kb = events.keys(old), events.keys(new)
+    assert len(ka) > 50
+    assert [(k.t_us, k.grid, k.label[:60], k.outcome, k.reason, k.detail[:60], k.arg, k.repeat) for k in ka] == \
+           [(k.t_us, k.grid, k.label, k.outcome, k.reason, k.detail, k.arg & 0xFF, k.repeat) for k in kb]
+    sa, sb = events.states(old), events.states(new)
+    assert len(sa) > 10 and [(e.t_us, e.state, e.before, e.asked, e.confidence) for e in sa] == \
+           [(e.t_us, e.state, e.before, e.asked, e.confidence) for e in sb]
+    assert all(abs(x.pitch_deg - y.pitch_deg) < 0.05 and abs(x.roll_deg - y.roll_deg) < 0.05 for x, y in zip(sa, sb))
+    assert events.choices(old) == events.choices(new)
+    # what the analyses read from it: the watch's plays (their play, end, verdict) alike from either
+    wa, wb = watch.plays(old), watch.plays(new)
+    assert [(p.name, p.t_us, p.end_us, p.reason, p.mirrored) for p in wa] == \
+           [(p.name, p.t_us, p.end_us, p.reason, p.mirrored) for p in wb]
+
+
+def test_an_old_recording_s_refusals_and_stops() -> None:
+    """Boot 26's sentences as events: the battery's refusals with their reason, a key refused by the battery,
+    the watch's stops with its words."""
+    s = _old(26)
+    ps = events.plays(s)
+    refused = [p for p in ps if p.reason == "REFUSED"]
+    assert refused and all(p.why.startswith("battery ") for p in refused)
+    assert any(k.outcome == "REFUSED" and k.reason == "BATTERY" for k in events.keys(s))
+    assert all(p.stop_cause in ("WATCH", "ASKED") for p in ps if p.stop_us is not None or p.watch_stop_us is not None)
+
+
+# ---- the recordings the kernel's host tests make -------------------------------------------------
+
+def _host(name: str) -> flight.Stream:
+    path = HOST_RECORDS / f"{name}.blocks"
+    if not path.exists():
+        pytest.skip(f"{path}: made by kernel/host/test.sh (test_record with KILO_RECORD_OUT)")
+    s = flight.parse_blocks(path.read_bytes())
+    assert s.bad_records == 0 and not s.bad_blocks
+    return s
+
+
+def test_a_played_trick_a_stop_and_a_refused_key_are_records() -> None:
+    s = _host("tricks")
+    assert events.typed(s)
+    runs = [p for p in events.plays(s) if p.run]
+    assert [(p.trick, p.reason, p.by) for p in runs] == [("rear_up", "DONE", "remote"), ("rear_up", "STOPPED", "remote"),
+                                                         ("rear_up", "REFUSED", "remote")]
+    done, stopped, refused = runs
+    assert done.verdict is not None and done.battery_mv == 8000 and done.play_us is not None and done.base_tick is not None
+    assert stopped.stop_cause == "ASKED" and stopped.stop_us is not None and stopped.end_us > stopped.stop_us
+    assert refused.why.startswith("battery ") and refused.play_us is None
+    ks = events.keys(s)
+    assert any(k.grid == "A1" and k.outcome == "REFUSED" and k.reason == "BATTERY" for k in ks)
+    assert any(k.grid == "B6" and k.outcome == "ACCEPTED" and stopped.begin_us < k.t_us < stopped.end_us for k in ks)
+    # the alive layer's small moves are plays too (no run)
+    assert any(p.run == 0 and p.trick.startswith("alive_") for p in events.plays(s))
+
+
+def test_a_behaviour_choice_and_the_state_estimate_are_records() -> None:
+    s = _host("behaviour")
+    cs = events.choices(s)
+    assert cs and cs[0].chosen == "idle" and cs[0].reason == "free"
+    st = events.states(s)
+    assert st and all(e.state != e.before for e in st)
+
+
+def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:
+    """The laptop's watch (watch.judge) with the same build's model, reading by reading, against the mind's
+    WATCH records: the model's attitude, the frame and whether the reading was past the room. Up to a stop:
+    after it the mind's watch goes on comparing with the stopped move's path (watch.recorded)."""
+    seen = 0
+    for name in ("tricks", "rear_up", "behaviour"):
+        s = _host(name)
+        for p in watch.plays(s):
+            if not p.samples:
+                continue
+            rows: list[dict] = []
+            j = watch.judge(p, rows=rows)
+            assert "no prediction" not in j.get("source", ""), j.get("source")
+            by_tick = {r["tick"]: r for r in rows}
+            when = {m.tick: t for t, m in p.telemetry}
+            stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
+            for w in p.samples:
+                r = by_tick.get(w.tick)
+                if r is None or (stop is not None and when.get(w.tick, 0) > stop):
+                    continue
+                seen += 1
+                assert abs(r["model_nose_up"] - w.nose_model) <= 0.2, (name, p.name, w, r)
+                assert abs(r["model_roll"] - w.roll_model) <= 0.2, (name, p.name, w, r)
+                assert r["past"] == w.past, (name, p.name, w, r)
+            rec = watch.recorded(p)
+            assert rec["readings"] > 0 and rec["off_balance"] == bool(p.watch and p.watch.get("off_balance"))
+    assert seen > 300

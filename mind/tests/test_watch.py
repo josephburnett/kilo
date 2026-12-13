@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from kilo import engine
-from kilo.logs import watch
+from kilo.logs import events, watch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pee_2026_12_01_b21.json"
 
@@ -159,11 +159,12 @@ def test_the_random_modes_own_tricks_are_not_refused(name, base):
 
 
 def test_the_play_line_with_and_without_its_design():
-    """The mind's play line carries the move's design number (spec [designs]) when it has one."""
-    for text, name, mirrored, tick in [
-        ("trick hi: playing (id 3, speed 64/64, design 1), from body tick 812", "hi", None, "812"),
-        ("trick rear_up: playing (id 4, speed 64/64, mirrored, design 2), from body tick 9", "rear_up", ", mirrored", "9"),
-        ("trick be_standing: playing (id 215, speed 64/64), from body tick 7", "be_standing", None, "7"),
+    """The mind's play line carries the move's design number (spec [designs]) when it has one (an older
+    recording's play, read by kilo.logs.events)."""
+    for text, name, mirrored, design, tick in [
+        ("trick hi: playing (id 3, speed 64/64, design 1), from body tick 812", "hi", False, 1, 812),
+        ("trick rear_up: playing (id 4, speed 64/64, mirrored, design 2), from body tick 9", "rear_up", True, 2, 9),
+        ("trick be_standing: playing (id 215, speed 64/64), from body tick 7", "be_standing", False, None, 7),
     ]:
-        m = watch._PLAY.search(text)
-        assert m is not None and m.group(1) == name and m.group(4) == mirrored and m.group(5) == tick
+        (p,) = events.plays_in_log([(1000, text)])
+        assert (p.trick, p.mirror, p.design, p.base_tick) == (name, mirrored, design, tick)

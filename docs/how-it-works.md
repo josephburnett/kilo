@@ -315,6 +315,22 @@ behaviour and the idle moves.
   flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
   `kilo runs --fetch` takes one run. The data is committed, so both
   machines and every later analysis have it (`data/README.md`).
+  What the mind decides goes into the same stream as typed records, data
+  the tools read rather than sentences they parse (`protocol/spec.toml`,
+  "The typed records"): each play's begin, stop, verdict and end, each
+  remote key's arrival and outcome with the reason for a refusal, the state
+  estimate's changes, the behaviour's choices, the loop's and the link's
+  second, the build, the Pi's supply, and on every reading during a move
+  what the watch expected, how far ahead it projected and the room it
+  allowed. The log lines say the same for a person. On the laptop
+  `mind/kilo/logs/events.py` is the one reader: it gives the same events
+  from these records or, for recordings made before them, from the log's
+  sentences. The watch's records cost about 1.3 kB a second while a move
+  plays and the loop's 0.1 kB a second, against 3 to 4 kB a second for the
+  whole recording. Every record carries the Pi's time when it was written; a
+  frame from the board is stamped when the Pi reads it from the line, at
+  most one pass of the main loop (a few milliseconds, at worst a pass that
+  waited on something slow) after its bytes arrived.
   After each board boot the mind reads the board through the link
   (`link/body_reading.h`): its 16 calibration offsets and every param go
   into the log and, as frames, the recording, so a re-seated servo's zero or

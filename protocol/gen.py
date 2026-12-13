@@ -171,10 +171,18 @@ def validate(spec: dict) -> None:
                 raise SpecError(f"{n}.{f['name']}: struct fields only allowed as variable tails")
         if "reply_to" in m and m["reply_to"] not in names | {x["name"] for x in spec["messages"]}:
             raise SpecError(f"{n}: unknown reply_to {m['reply_to']}")
-    for s in spec.get("structs", {}).values():
+    for sname, s in spec.get("structs", {}).items():
         for f in s["fields"]:
             if f["type"] not in SCALARS:
                 raise SpecError("struct fields must be scalars or scalar arrays")
+        if "record" in s:  # a typed flight-recorder record: its kind, and the strings after it
+            if s["record"] not in spec["enums"]["walk_record"]:
+                raise SpecError(f"{sname}: record {s['record']} is not in enums.walk_record")
+            if not all(isinstance(t, str) for t in s.get("texts", [])):
+                raise SpecError(f"{sname}: texts must be names")
+    kinds = [s["record"] for s in spec.get("structs", {}).values() if "record" in s]
+    if len(kinds) != len(set(kinds)):
+        raise SpecError("two structs for one record kind")
     if link["max_decoded"] != link["header_bytes"] + link["max_payload"] + link["crc_bytes"]:
         raise SpecError("link: max_decoded inconsistent")
     if link["max_wire"] != link["max_decoded"] + 2:
@@ -1238,6 +1246,15 @@ def gen_py(spec: dict) -> str:
     w("")
     for sname, s in spec.get("structs", {}).items():
         py_struct_class(spec, camel(sname), s["fields"], L, struct_size(spec, sname))
+    # the typed flight-recorder records: kind -> (struct class, the names of the strings after it)
+    w("RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {")
+    for sname, s in spec.get("structs", {}).items():
+        if "record" in s:
+            texts = "".join(f"{t!r}, " for t in s.get("texts", []))
+            w(f"    WalkRecord.{s['record']}: ({camel(sname)}, ({texts.rstrip(' ')})),")
+    w("}")
+    w("")
+    w("")
     for m in spec["messages"]:
         lay = layout(spec, m)
         tail = lay["tail"]

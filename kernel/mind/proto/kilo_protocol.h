@@ -323,6 +323,17 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_MARK = 5,
     KILO_WALK_RECORD_LOG = 6,
     KILO_WALK_RECORD_RUN = 7,
+    KILO_WALK_RECORD_PLAY_BEGIN = 8,
+    KILO_WALK_RECORD_PLAY_END = 9,
+    KILO_WALK_RECORD_PLAY_STOP = 10,
+    KILO_WALK_RECORD_PLAY_VERDICT = 11,
+    KILO_WALK_RECORD_KEY = 12,
+    KILO_WALK_RECORD_STATE = 13,
+    KILO_WALK_RECORD_CHOICE = 14,
+    KILO_WALK_RECORD_WATCH = 15,
+    KILO_WALK_RECORD_LOOP = 16,
+    KILO_WALK_RECORD_BOOT = 17,
+    KILO_WALK_RECORD_PI_POWER = 18,
 };
 
 enum kilo_run_kind {
@@ -333,6 +344,78 @@ enum kilo_run_kind {
 enum kilo_run_event {
     KILO_RUN_EVENT_BEGIN = 1,
     KILO_RUN_EVENT_END = 2,
+};
+
+enum kilo_play_end {
+    KILO_PLAY_END_DONE = 0,
+    KILO_PLAY_END_STOPPED = 1,
+    KILO_PLAY_END_PREEMPTED = 2,
+    KILO_PLAY_END_FELL = 3,
+    KILO_PLAY_END_FAILED = 4,
+    KILO_PLAY_END_REFUSED = 5,
+};
+
+enum kilo_play_by {
+    KILO_PLAY_BY_OTHER = 0,
+    KILO_PLAY_BY_REMOTE = 1,
+    KILO_PLAY_BY_LAPTOP = 2,
+};
+
+enum kilo_stop_cause {
+    KILO_STOP_CAUSE_ASKED = 0,
+    KILO_STOP_CAUSE_WATCH = 1,
+};
+
+enum kilo_key_outcome {
+    KILO_KEY_OUTCOME_DONE = 0,
+    KILO_KEY_OUTCOME_REFUSED = 1,
+    KILO_KEY_OUTCOME_IGNORED = 2,
+    KILO_KEY_OUTCOME_NO_ACTION = 3,
+    KILO_KEY_OUTCOME_DROPPED = 4,
+    KILO_KEY_OUTCOME_CANCELLED = 5,
+    KILO_KEY_OUTCOME_ACCEPTED = 6,
+};
+
+enum kilo_key_reason {
+    KILO_KEY_REASON_NONE = 0,
+    KILO_KEY_REASON_OTHER = 1,
+    KILO_KEY_REASON_LAPTOP = 2,
+    KILO_KEY_REASON_DISTANCE_GUARD = 3,
+    KILO_KEY_REASON_BATTERY = 4,
+    KILO_KEY_REASON_USB_POWER = 5,
+    KILO_KEY_REASON_FROZEN = 6,
+    KILO_KEY_REASON_FALLEN = 7,
+    KILO_KEY_REASON_MODEL = 8,
+    KILO_KEY_REASON_NO_BODY = 9,
+    KILO_KEY_REASON_WALK = 10,
+};
+
+enum kilo_estimate_state {
+    KILO_ESTIMATE_STATE_UNKNOWN = 0,
+    KILO_ESTIMATE_STATE_MOVING = 1,
+    KILO_ESTIMATE_STATE_STANDING = 2,
+    KILO_ESTIMATE_STATE_SITTING = 3,
+    KILO_ESTIMATE_STATE_RESTING = 4,
+    KILO_ESTIMATE_STATE_ON_LEFT_SIDE = 5,
+    KILO_ESTIMATE_STATE_ON_RIGHT_SIDE = 6,
+    KILO_ESTIMATE_STATE_ON_BACK = 7,
+    KILO_ESTIMATE_STATE_ON_END = 8,
+};
+
+enum kilo_estimate_cmd {
+    KILO_ESTIMATE_CMD_NONE = 0,
+    KILO_ESTIMATE_CMD_STAND = 1,
+    KILO_ESTIMATE_CMD_SIT = 2,
+    KILO_ESTIMATE_CMD_REST = 3,
+    KILO_ESTIMATE_CMD_LIMP = 4,
+};
+
+enum kilo_pi_power_event {
+    KILO_PI_POWER_EVENT_FIRST = 0,
+    KILO_PI_POWER_EVENT_NOW = 1,
+    KILO_PI_POWER_EVENT_BETWEEN = 2,
+    KILO_PI_POWER_EVENT_BACK = 3,
+    KILO_PI_POWER_EVENT_RESTARTED = 4,
 };
 
 enum kilo_record_card_state {
@@ -471,6 +554,16 @@ enum kilo_rec_fetch_what {
 #define KILO_WALK_FLAGS_SAVED (1u << 5)
 #define KILO_WALK_FLAGS_EARLIER_BOOT (1u << 6)
 
+#define KILO_WATCH_FLAGS_WATCHED (1u << 0)
+#define KILO_WATCH_FLAGS_ROLL_MODELLED (1u << 1)
+#define KILO_WATCH_FLAGS_TAKES_ROLL (1u << 2)
+#define KILO_WATCH_FLAGS_TAKES_PITCH (1u << 3)
+#define KILO_WATCH_FLAGS_PAST (1u << 4)
+#define KILO_WATCH_FLAGS_OWN_BAND (1u << 5)
+
+#define KILO_LOOP_FLAGS_BENCH (1u << 0)
+#define KILO_LOOP_FLAGS_LIGHT_SLEEP (1u << 1)
+
 /* ---- Shared element structs ---- */
 typedef struct KILO_PACKED kilo_note_s {
     int8_t note; /* note; pitch index; mapping fixed by the body buzzer (P1) */
@@ -563,6 +656,277 @@ KILO_STATIC_ASSERT(offsetof(kilo_walk_planner_t, holds) == 4, kilo_sa_walk_plann
 KILO_STATIC_ASSERT(offsetof(kilo_walk_planner_t, catches) == 8, kilo_sa_walk_planner_catches);
 KILO_STATIC_ASSERT(offsetof(kilo_walk_planner_t, waits) == 12, kilo_sa_walk_planner_waits);
 KILO_STATIC_ASSERT(offsetof(kilo_walk_planner_t, min_margin) == 16, kilo_sa_walk_planner_min_margin);
+
+typedef struct KILO_PACKED kilo_rec_play_begin_s {
+    uint32_t run; /* the run's id (run_mark.id) */
+    uint32_t play; /* the player's play number; 0: refused before it was made */
+    uint8_t tid; /* model.py trick_id_for */
+    uint8_t frames;
+    uint8_t speed; /* 1/64; 64 = 1x */
+    uint8_t mirror;
+    uint16_t crc; /* CRC-16 of its keyframes (which version of the move) */
+    uint16_t design; /* spec [designs]; 0: a move with none */
+    uint8_t by; /* enum play_by */
+    uint8_t mode; /* enum mode, the body's at the start; 255: no TELEMETRY yet */
+    uint16_t battery_mv; /* mV; TELEMETRY's at the start; 0: none */
+    uint32_t mind_build;
+    uint32_t body_build; /* 0: no HELLO yet */
+} kilo_rec_play_begin_t;
+#define KILO_REC_PLAY_BEGIN_SIZE 28u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_play_begin_t) == 28, kilo_sa_rec_play_begin_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, run) == 0, kilo_sa_rec_play_begin_run);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, play) == 4, kilo_sa_rec_play_begin_play);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, tid) == 8, kilo_sa_rec_play_begin_tid);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, frames) == 9, kilo_sa_rec_play_begin_frames);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, speed) == 10, kilo_sa_rec_play_begin_speed);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, mirror) == 11, kilo_sa_rec_play_begin_mirror);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, crc) == 12, kilo_sa_rec_play_begin_crc);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, design) == 14, kilo_sa_rec_play_begin_design);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, by) == 16, kilo_sa_rec_play_begin_by);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, mode) == 17, kilo_sa_rec_play_begin_mode);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, battery_mv) == 18, kilo_sa_rec_play_begin_battery_mv);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, mind_build) == 20, kilo_sa_rec_play_begin_mind_build);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_begin_t, body_build) == 24, kilo_sa_rec_play_begin_body_build);
+
+typedef struct KILO_PACKED kilo_rec_play_end_s {
+    uint32_t run;
+    uint8_t reason; /* enum play_end */
+    uint8_t mode; /* enum mode at the end; 255: none */
+    uint16_t battery_mv; /* mV; 0: none */
+    uint32_t elapsed_ms; /* ms */
+    uint32_t expected_ticks; /* tick */
+} kilo_rec_play_end_t;
+#define KILO_REC_PLAY_END_SIZE 16u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_play_end_t) == 16, kilo_sa_rec_play_end_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_end_t, run) == 0, kilo_sa_rec_play_end_run);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_end_t, reason) == 4, kilo_sa_rec_play_end_reason);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_end_t, mode) == 5, kilo_sa_rec_play_end_mode);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_end_t, battery_mv) == 6, kilo_sa_rec_play_end_battery_mv);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_end_t, elapsed_ms) == 8, kilo_sa_rec_play_end_elapsed_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_end_t, expected_ticks) == 12, kilo_sa_rec_play_end_expected_ticks);
+
+typedef struct KILO_PACKED kilo_rec_play_stop_s {
+    uint32_t run;
+    uint8_t cause; /* enum stop_cause */
+    uint8_t off_balance; /* 1: the watch fired on the model's path */
+    uint8_t landing; /* 1: the planned way down (Trick.land_to), else the straight way to the end posture */
+    uint8_t land_from; /* the frame playing when it stopped (255: no landing) */
+    uint8_t land_to; /* the frame the landing goes on from (255: none) */
+} kilo_rec_play_stop_t;
+#define KILO_REC_PLAY_STOP_SIZE 9u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_play_stop_t) == 9, kilo_sa_rec_play_stop_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_stop_t, run) == 0, kilo_sa_rec_play_stop_run);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_stop_t, cause) == 4, kilo_sa_rec_play_stop_cause);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_stop_t, off_balance) == 5, kilo_sa_rec_play_stop_off_balance);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_stop_t, landing) == 6, kilo_sa_rec_play_stop_landing);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_stop_t, land_from) == 7, kilo_sa_rec_play_stop_land_from);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_stop_t, land_to) == 8, kilo_sa_rec_play_stop_land_to);
+
+typedef struct KILO_PACKED kilo_rec_play_verdict_s {
+    uint32_t run;
+    uint8_t off_balance;
+    uint8_t refused; /* the model refused it */
+    uint8_t reached; /* the furthest frame begun before a stop */
+    uint8_t has_worst; /* 1: the watch compared readings (the worst_* fields hold) */
+    int16_t worst; /* a16; the largest distance from the model's path, the larger axis */
+    uint8_t worst_roll_axis;
+    uint8_t worst_frame;
+    uint32_t worst_at_ms; /* ms; the watch's clock (the play's, less holds) */
+    int16_t roll; /* a16; the reading at the worst */
+    int16_t model_roll; /* a16 */
+    int16_t nose_up; /* a16 */
+    int16_t model_nose_up; /* a16 */
+    uint8_t predicted; /* 1: the predictor followed it (the load fields hold) */
+    uint8_t overload; /* played though past hold_over_s (a warning move) */
+    uint8_t adapted; /* holds the error stream asked for */
+    int8_t load_joint; /* canonical joint carrying the most */
+    uint8_t load_frame; /* in the move into this frame */
+    uint16_t load; /* 0.01 kg cm; the most any leg servo carries */
+    uint16_t over; /* 0.01 s; seconds past [model.servo] hold_kgcm */
+    int16_t margin; /* 0.1 mm; the model's least margin of his weight inside what carries him */
+} kilo_rec_play_verdict_t;
+#define KILO_REC_PLAY_VERDICT_SIZE 35u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_play_verdict_t) == 35, kilo_sa_rec_play_verdict_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, run) == 0, kilo_sa_rec_play_verdict_run);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, off_balance) == 4, kilo_sa_rec_play_verdict_off_balance);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, refused) == 5, kilo_sa_rec_play_verdict_refused);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, reached) == 6, kilo_sa_rec_play_verdict_reached);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, has_worst) == 7, kilo_sa_rec_play_verdict_has_worst);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, worst) == 8, kilo_sa_rec_play_verdict_worst);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, worst_roll_axis) == 10, kilo_sa_rec_play_verdict_worst_roll_axis);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, worst_frame) == 11, kilo_sa_rec_play_verdict_worst_frame);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, worst_at_ms) == 12, kilo_sa_rec_play_verdict_worst_at_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, roll) == 16, kilo_sa_rec_play_verdict_roll);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, model_roll) == 18, kilo_sa_rec_play_verdict_model_roll);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, nose_up) == 20, kilo_sa_rec_play_verdict_nose_up);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, model_nose_up) == 22, kilo_sa_rec_play_verdict_model_nose_up);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, predicted) == 24, kilo_sa_rec_play_verdict_predicted);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, overload) == 25, kilo_sa_rec_play_verdict_overload);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, adapted) == 26, kilo_sa_rec_play_verdict_adapted);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, load_joint) == 27, kilo_sa_rec_play_verdict_load_joint);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, load_frame) == 28, kilo_sa_rec_play_verdict_load_frame);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, load) == 29, kilo_sa_rec_play_verdict_load);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, over) == 31, kilo_sa_rec_play_verdict_over);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_play_verdict_t, margin) == 33, kilo_sa_rec_play_verdict_margin);
+
+typedef struct KILO_PACKED kilo_rec_key_s {
+    uint16_t arg; /* EVENT IR_KEY's arg: the command byte and the repeat bit */
+    uint8_t outcome; /* enum key_outcome */
+    uint8_t reason; /* enum key_reason */
+} kilo_rec_key_t;
+#define KILO_REC_KEY_SIZE 4u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_key_t) == 4, kilo_sa_rec_key_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_key_t, arg) == 0, kilo_sa_rec_key_arg);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_key_t, outcome) == 2, kilo_sa_rec_key_outcome);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_key_t, reason) == 3, kilo_sa_rec_key_reason);
+
+typedef struct KILO_PACKED kilo_rec_state_s {
+    uint8_t state; /* enum estimate_state; the new estimate */
+    uint8_t before; /* enum estimate_state */
+    uint8_t asked; /* enum estimate_cmd */
+    uint8_t confidence; /* % */
+    int16_t pitch; /* a16; the TELEMETRY that settled it */
+    int16_t roll; /* a16 */
+} kilo_rec_state_t;
+#define KILO_REC_STATE_SIZE 8u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_state_t) == 8, kilo_sa_rec_state_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_state_t, state) == 0, kilo_sa_rec_state_state);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_state_t, before) == 1, kilo_sa_rec_state_before);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_state_t, asked) == 2, kilo_sa_rec_state_asked);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_state_t, confidence) == 3, kilo_sa_rec_state_confidence);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_state_t, pitch) == 4, kilo_sa_rec_state_pitch);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_state_t, roll) == 6, kilo_sa_rec_state_roll);
+
+typedef struct KILO_PACKED kilo_rec_choice_s {
+    uint8_t energy; /* % */
+    uint8_t curiosity; /* % */
+    uint8_t sociability; /* % */
+    uint8_t arousal; /* % */
+} kilo_rec_choice_t;
+#define KILO_REC_CHOICE_SIZE 4u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_choice_t) == 4, kilo_sa_rec_choice_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_choice_t, energy) == 0, kilo_sa_rec_choice_energy);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_choice_t, curiosity) == 1, kilo_sa_rec_choice_curiosity);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_choice_t, sociability) == 2, kilo_sa_rec_choice_sociability);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_choice_t, arousal) == 3, kilo_sa_rec_choice_arousal);
+
+typedef struct KILO_PACKED kilo_rec_watch_s {
+    uint16_t tick; /* tick; the judged TELEMETRY's tick */
+    uint32_t watch_ms; /* ms; the watch's clock (the play's, less holds) */
+    uint8_t frame; /* the frame whose move or hold the model has him in */
+    uint8_t flags; /* flags watch_flags */
+    int16_t nose_model; /* a16; the nose up the watch expected (the body's answer to the path) */
+    int16_t roll_model; /* a16 */
+    int16_t ahead_roll; /* a16; the reading carried on at the error's rate, past the attitudes the move passes through (0: within) */
+    int16_t ahead_pitch; /* a16; TELEMETRY pitch (nose down +) */
+    int16_t room_roll; /* a16; the room that way (Prediction room); the get-up: its band */
+    int16_t room_pitch; /* a16 */
+    uint8_t over; /* readings past the room in a row */
+} kilo_rec_watch_t;
+#define KILO_REC_WATCH_SIZE 21u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_watch_t) == 21, kilo_sa_rec_watch_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, tick) == 0, kilo_sa_rec_watch_tick);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, watch_ms) == 2, kilo_sa_rec_watch_watch_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, frame) == 6, kilo_sa_rec_watch_frame);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, flags) == 7, kilo_sa_rec_watch_flags);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, nose_model) == 8, kilo_sa_rec_watch_nose_model);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, roll_model) == 10, kilo_sa_rec_watch_roll_model);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, ahead_roll) == 12, kilo_sa_rec_watch_ahead_roll);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, ahead_pitch) == 14, kilo_sa_rec_watch_ahead_pitch);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, room_roll) == 16, kilo_sa_rec_watch_room_roll);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, room_pitch) == 18, kilo_sa_rec_watch_room_pitch);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_watch_t, over) == 20, kilo_sa_rec_watch_over);
+
+typedef struct KILO_PACKED kilo_rec_loop_s {
+    uint16_t passes; /* loop passes this second */
+    uint8_t clients;
+    uint8_t flags; /* flags loop_flags */
+    uint32_t period_max; /* us */
+    uint32_t period_mean; /* us */
+    uint32_t work_max; /* us */
+    uint32_t work_mean; /* us */
+    uint32_t poll_max; /* us; mind.poll */
+    uint32_t poll_mean; /* us */
+    uint16_t telemetry; /* TELEMETRY this second */
+    uint16_t rx_ring_peak; /* B; the UART RX ring's fullest at a read this second */
+    uint32_t decode_errors; /* since boot, all kinds */
+    uint32_t crc_errors;
+    uint32_t cobs_errors;
+    uint32_t overflow_errors;
+    uint32_t tx_deferred;
+    uint32_t tx_short;
+    uint32_t line_break; /* the PL011's line errors since boot */
+    uint32_t fifo_overruns;
+    uint32_t ring_full; /* RX ring overruns (the loop read too late) */
+    uint32_t framing;
+    uint32_t parity;
+    uint32_t line_other;
+    uint32_t drain_timeouts; /* baud switches with bytes still queued */
+    uint32_t ring_max; /* B; the RX ring's fullest since boot */
+} kilo_rec_loop_t;
+#define KILO_REC_LOOP_SIZE 88u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_loop_t) == 88, kilo_sa_rec_loop_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, passes) == 0, kilo_sa_rec_loop_passes);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, clients) == 2, kilo_sa_rec_loop_clients);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, flags) == 3, kilo_sa_rec_loop_flags);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, period_max) == 4, kilo_sa_rec_loop_period_max);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, period_mean) == 8, kilo_sa_rec_loop_period_mean);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, work_max) == 12, kilo_sa_rec_loop_work_max);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, work_mean) == 16, kilo_sa_rec_loop_work_mean);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, poll_max) == 20, kilo_sa_rec_loop_poll_max);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, poll_mean) == 24, kilo_sa_rec_loop_poll_mean);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, telemetry) == 28, kilo_sa_rec_loop_telemetry);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, rx_ring_peak) == 30, kilo_sa_rec_loop_rx_ring_peak);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, decode_errors) == 32, kilo_sa_rec_loop_decode_errors);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, crc_errors) == 36, kilo_sa_rec_loop_crc_errors);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, cobs_errors) == 40, kilo_sa_rec_loop_cobs_errors);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, overflow_errors) == 44, kilo_sa_rec_loop_overflow_errors);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, tx_deferred) == 48, kilo_sa_rec_loop_tx_deferred);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, tx_short) == 52, kilo_sa_rec_loop_tx_short);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, line_break) == 56, kilo_sa_rec_loop_line_break);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, fifo_overruns) == 60, kilo_sa_rec_loop_fifo_overruns);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, ring_full) == 64, kilo_sa_rec_loop_ring_full);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, framing) == 68, kilo_sa_rec_loop_framing);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, parity) == 72, kilo_sa_rec_loop_parity);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, line_other) == 76, kilo_sa_rec_loop_line_other);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, drain_timeouts) == 80, kilo_sa_rec_loop_drain_timeouts);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, ring_max) == 84, kilo_sa_rec_loop_ring_max);
+
+typedef struct KILO_PACKED kilo_rec_boot_s {
+    uint32_t build;
+    uint8_t rear_up; /* the build options (kernel/src/options.h), KILO_ dropped */
+    uint8_t behaviour;
+    uint8_t record_save;
+    uint8_t light_sleep;
+    uint8_t sound;
+    uint8_t mdns;
+    uint8_t boot_probe;
+    uint8_t planner_bench;
+} kilo_rec_boot_t;
+#define KILO_REC_BOOT_SIZE 12u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_boot_t) == 12, kilo_sa_rec_boot_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, build) == 0, kilo_sa_rec_boot_build);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, rear_up) == 4, kilo_sa_rec_boot_rear_up);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, behaviour) == 5, kilo_sa_rec_boot_behaviour);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, record_save) == 6, kilo_sa_rec_boot_record_save);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, light_sleep) == 7, kilo_sa_rec_boot_light_sleep);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, sound) == 8, kilo_sa_rec_boot_sound);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, mdns) == 9, kilo_sa_rec_boot_mdns);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, boot_probe) == 10, kilo_sa_rec_boot_boot_probe);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, planner_bench) == 11, kilo_sa_rec_boot_planner_bench);
+
+typedef struct KILO_PACKED kilo_rec_pi_power_s {
+    uint8_t event; /* enum pi_power_event */
+    uint32_t throttled; /* get_throttled's bits (0 under-voltage now, 16 since) */
+    uint32_t board_up_s; /* s; RESTARTED: the board's uptime (STATS) */
+    uint32_t mind_up_s; /* s; RESTARTED: this mind's */
+} kilo_rec_pi_power_t;
+#define KILO_REC_PI_POWER_SIZE 13u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_pi_power_t) == 13, kilo_sa_rec_pi_power_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, event) == 0, kilo_sa_rec_pi_power_event);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, throttled) == 1, kilo_sa_rec_pi_power_throttled);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, board_up_s) == 5, kilo_sa_rec_pi_power_board_up_s);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, mind_up_s) == 9, kilo_sa_rec_pi_power_mind_up_s);
 
 typedef struct KILO_PACKED kilo_host_link_stats_s {
     uint32_t frames_rx;
@@ -1582,7 +1946,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 2u
+#define KILO_HOST_WALK_FORMAT 3u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u

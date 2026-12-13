@@ -205,9 +205,22 @@ class TrickPlayer {
   // The local time of the trick's start tick on the body (0 before it).
   uint64_t played_at_us() const { return played_at_; }
   uint8_t speed() const { return speed_; }
+  // The body tick the play's keys count from (its low 16 bits, TELEMETRY.tick's clock).
+  uint16_t base_tick() const { return (uint16_t)(base_ & 0xFFFF); }
   bool mirrored() const { return mirror_; }
   // POSE keys sent in this play.
   uint32_t keys_sent() const { return sent_; }
+  // The watch (its last sample: what it compared, for the flight recorder), the readings it has compared
+  // since boot, and the tick of the TELEMETRY it compared last.
+  const GuardWatch& watch() const { return watch_; }
+  uint32_t watch_samples() const { return watch_n_; }
+  uint16_t watch_tick() const { return watch_tick_; }
+  // Stopped on the planned way down (Trick.land_to): the frame playing then and the one it goes on from.
+  bool landing(uint8_t* from, uint8_t* to) const {
+    *from = land_from_;
+    *to = land_to_;
+    return landing_;
+  }
 
  private:
   enum class Step : uint8_t { Idle, Starting, Playing, Ending };
@@ -270,6 +283,9 @@ class TrickPlayer {
   uint32_t track_n_ = 0;
   bool land();
   bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
+  uint8_t land_from_ = 0, land_to_ = 0;
+  uint32_t watch_n_ = 0;
+  uint16_t watch_tick_ = 0;
   bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent
   // the adaptation: holding (no key goes out), since when (us since the play), the readings counted, the
   // watch's clock held back in all (us)

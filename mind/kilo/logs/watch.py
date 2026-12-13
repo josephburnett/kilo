@@ -4,8 +4,13 @@ laptop), so that the analysis of a boot cannot miss a move that went over again.
 Why: a trick can end DONE in the log while he hung 23 deg over to one side and the model had him leaning
 the other way. Only a comparison of every play with the model shows it.
 
-What it does, per trick play (the mind's "trick NAME: playing ..." and end lines, the POSE keys sent
-between them, every TELEMETRY):
+A recording with the typed records holds what the mind's watch compared on every reading (its WATCH
+records: the attitude it expected, the projection, the room): ``recorded()`` reads that, what ran on Kilo,
+and ``judged()`` takes it where it is there. ``judge()`` asks the watch again on the laptop: for recordings
+before the typed records, and to ask what today's model would have said (kilo.logs.errors).
+
+What judge() does, per trick play (kilo.logs.events' plays, the POSE keys sent between their start and end,
+every TELEMETRY):
 
 1. the model's attitude at each key: the mind's own prediction when the recording has it (its "model"
    MARKs and the keys' attitude, from 2026-12-02 on), else the same predictor asked again on the laptop
@@ -37,11 +42,10 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from kilo.logs import flight
+from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 
 DEAD_TICKS = P.MODEL_SERVO_LAG_MS / P.TICK_MS  # the servos' dead time (then their lag, MODEL_SERVO_TAU_MS)
@@ -55,12 +59,6 @@ SERVO_S = (P.MODEL_SERVO_LAG_MS + P.MODEL_SERVO_TAU_MS) / 1000     # the servos'
 BOARD_S = FILTER_S + SERVO_S                                       # the board's correction acts: 190 ms
 STOP_S = 1 / P.TELEMETRY_DEFAULT_HZ + P.TICK_MS / 1000 + SERVO_S   # a stop acts (the next reading's): 180 ms
 OWN_PATH = ("rear_up",)
-
-_PLAY = re.compile(r"trick (\S+): playing \(id (\d+), speed (\d+)/64(, mirrored)?(?:, design \d+)?\)"
-                   r"(?:, from body tick (\d+))?")
-_END = re.compile(r"trick (\S+): (DONE|STOPPED|PREEMPTED|FELL|TRICK_DONE \w+) after (\d+) ms")
-_FAIL = re.compile(r"trick (\S+): (refused: .*|no link.*|the body .*|POSE .*)")
-
 
 @dataclass
 class Key:
@@ -83,7 +81,9 @@ class Play:
     telemetry: list[tuple[int, Any]] = field(default_factory=list)
     model: dict[str, Any] = field(default_factory=dict)  # the mind's "model" marks (deg; knot: frame -> (u, p, r))
     path: list[float] = field(default_factory=list)  # a move's own path, its "path predicted=" mark (nose up, deg)
-    watch: dict[str, str] = field(default_factory=dict)          # the mind's "watch" mark
+    watch: dict[str, Any] = field(default_factory=dict)          # what the mind's watch saw at worst (events verdict)
+    samples: list[Any] = field(default_factory=list)  # each reading the mind's watch compared (events.WatchSample)
+    event: Any = None  # the play as kilo.logs.events reads it (its run, who asked, why it stopped and ended)
 
 
 def _unwrap(t16: int, near: int) -> int:
@@ -91,31 +91,22 @@ def _unwrap(t16: int, near: int) -> int:
 
 
 def plays(s: flight.Stream) -> list[Play]:
-    """The trick plays in a recording, from the mind's log lines, each with its POSE keys, its TELEMETRY
-    (from the play to its end, and 0.5 s after) and the mind's model and watch MARKs."""
+    """The trick plays in a recording (kilo.logs.events: the typed records, or the old recordings' lines),
+    each with its POSE keys, its TELEMETRY (from the play to its end, and 0.5 s after), the mind's model
+    MARKs and, in a typed recording, what its watch compared on each reading."""
     out: list[Play] = []
-    cur: Play | None = None
-    for g in s.logs:
-        m = _PLAY.search(g.text)
-        if m:
-            if cur is not None and cur.end_us is None:
-                cur.end_us, cur.reason = g.t_us, "?"
-            cur = Play(m.group(1), g.t_us, mirrored=bool(m.group(4)),
-                       base_tick=int(m.group(5)) if m.group(5) else None)
-            out.append(cur)
-            continue
-        if cur is None or cur.end_us is not None:
-            continue
-        e = _END.search(g.text)
-        if e and e.group(1) == cur.name:
-            cur.end_us, cur.reason = g.t_us, e.group(2).replace("TRICK_DONE ", "")
-            continue
-        f = _FAIL.search(g.text)
-        if f and f.group(1) == cur.name:
-            cur.end_us, cur.reason = g.t_us, "FAILED"
+    for e in events.plays(s):
+        if e.play_us is None:
+            continue  # refused or failed before it played
+        p = Play(e.trick, e.play_us, e.end_us, e.reason if e.end_us is not None else "?", e.mirror, e.base_tick)
+        p.watch = e.verdict or {}
+        p.event = e
+        out.append(p)
+    samples = events.watch(s)
     all_tel = s.telemetry()
     for p in out:
         end = p.end_us if p.end_us is not None else p.t_us + 30_000_000
+        p.samples = [w for w in samples if p.t_us <= w.t_us <= end]
         tel = [(t, m) for t, m in all_tel if p.t_us - 200_000 <= t <= end + 500_000]
         p.telemetry = tel
         near = tel[0][1].tick if tel else (p.base_tick or 0)
@@ -137,8 +128,6 @@ def plays(s: flight.Stream) -> list[Play]:
                         elif kk == "knot":  # frame:thousandths of the way:pitch:roll (tenths), the bent moves only
                             p.model["knot"] = {int(f): (int(u) / 1000, int(a) / 10, int(b) / 10)
                                                for f, u, a, b in (x.split(":") for x in v.split(",") if x.count(":") == 3)}
-                elif mk.word == "watch":
-                    p.watch = dict(mk.fields)
                 elif mk.word == "path" and "predicted" in mk.fields:
                     p.path = [int(x) / 10 for x in mk.fields["predicted"].split(",") if x.strip().lstrip("-").isdigit()]
     return out
@@ -268,9 +257,10 @@ def room_that_way(room: Any, axis: int, ahead: float) -> float:
     return room[(0 if ahead >= 0 else 1) + 2 * axis]
 
 
-def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
+def judge(p: Play, over: int = WATCH_OVER, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The play against the model: the worst difference, OFF BALANCE (when, how far, the room it passed),
-    the verdict."""
+    the verdict. ``rows``, when given, gets each reading's comparison (its tick, the model's attitude and
+    the rule's projection), as the mind's WATCH records hold it."""
     tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
     out: dict[str, Any] = {"trick": p.name, "reason": p.reason, "t_us": p.t_us, "keys": len(p.keys),
                            "readings": len(tel), "off_balance": False}
@@ -396,6 +386,8 @@ def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
                         "ahead": round(ahead, 1), "room": round(r, 1), "lead_s": round(ld, 2),
                         "board_takes_back": takes, "support": support}
         prev = (ts, errs[0], errs[1])
+        if rows is not None:
+            rows.append(dict(row, tick=m.tick, frame=frame_of[jj], past=past is not None))
         if past is not None:
             run += 1
             if run >= over and onset is None:
@@ -417,10 +409,85 @@ def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
     return out
 
 
+def recorded(p: Play) -> dict[str, Any]:
+    """The play as the mind's watch judged it on Kilo: its recorded samples (events.WatchSample: what it
+    expected, the projection, the room) against the TELEMETRY each judged, in judge()'s terms. After a stop
+    the watch goes on comparing the readings with the stopped move's path while the way down plays: those
+    readings count for OFF BALANCE (the rule judged them) but not in the differences from the model."""
+    tel = {m.tick: (t, m) for t, m in p.telemetry}
+    stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
+    out: dict[str, Any] = {"trick": p.name, "reason": p.reason, "t_us": p.t_us, "keys": len(p.keys),
+                           "readings": 0, "off_balance": False, "source": "the mind's watch, as it ran on Kilo"}
+    if p.watch:
+        out["mind_watch"] = p.watch
+    axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
+                                       "roll": {"worst": 0.0, "at_s": 0.0, "sq": 0.0}}
+    per_frame: dict[int, list[float]] = {}
+    worst: dict[str, Any] | None = None
+    onset: dict[str, Any] | None = None
+    prev: tuple[float, float, float] | None = None
+    n = k = 0  # the readings judged, and compared with the move's path (up to a stop)
+    for w in p.samples:
+        tm = tel.get(w.tick)
+        if tm is None:
+            continue
+        t, m = tm
+        n += 1
+        dn = (-m.pitch / 16) - w.nose_model
+        dr = m.roll / 16 - w.roll_model
+        d = max(abs(dn), abs(dr))
+        compared = stop is None or t <= stop
+        if onset is None and compared:
+            pf = per_frame.setdefault(w.frame, [0, 0.0, 0.0])
+            pf[0] += 1
+            pf[1] += dn
+            pf[2] += dr
+        for ax, v in (("nose_up", dn), ("roll", dr)) if compared else ():
+            a = axes[ax]
+            a["sq"] += v * v
+            if abs(v) > abs(a["worst"]):
+                a["worst"], a["at_s"] = round(v, 1), round((t - p.t_us) / 1e6, 2)
+        k += compared
+        row = {"at_s": round((t - p.t_us) / 1e6, 2), "roll": round(m.roll / 16, 1), "model_roll": round(w.roll_model, 1),
+               "nose_up": round(-m.pitch / 16, 1), "model_nose_up": round(w.nose_model, 1), "off": round(d, 1),
+               "frame": w.frame}
+        if w.watched and compared and (worst is None or d > worst["off"]):
+            worst = row
+        ts, errs = w.watch_ms / 1000, (dr, -dn)
+        if w.past and w.over >= WATCH_OVER and onset is None and not w.own_band:
+            axis = 0 if abs(w.ahead_roll) > w.room_roll else 1
+            ahead = (w.ahead_roll, w.ahead_pitch)[axis]
+            rate = (errs[axis] - prev[1 + axis]) / (ts - prev[0]) if prev is not None and ts > prev[0] else 0.0
+            takes = (w.takes_roll, w.takes_pitch)[axis]
+            onset = dict(row, axis="roll" if axis == 0 else "pitch", error=round(errs[axis], 1), rate=round(rate, 1),
+                         ahead=round(ahead, 1), room=round((w.room_roll, w.room_pitch)[axis], 1),
+                         lead_s=round(BOARD_S if takes else STOP_S, 2), board_takes_back=takes)
+        prev = (ts, errs[0], errs[1])
+    out["readings"] = n
+    if n == 0:
+        return out
+    out["worst"] = worst
+    for a in axes.values():
+        a["rms"] = round(math.sqrt(a.pop("sq") / max(1, k)), 2)
+    out["axes"] = axes
+    out["frames"] = [{"frame": f, "readings": c, "nose_up": round(a / c, 2), "roll": round(b / c, 2)}
+                     for f, (c, a, b) in sorted(per_frame.items())]
+    if onset is not None:
+        out["off_balance"] = True
+        out["onset"] = onset
+    return out
+
+
+def judged(p: Play) -> dict[str, Any]:
+    """What ran on Kilo where the recording has it (the mind's watch samples: recorded()), else the watch
+    asked again on the laptop (judge()). judge() alone answers what today's model would have said."""
+    return recorded(p) if p.samples else judge(p)
+
+
 def judge_all(s: flight.Stream) -> list[dict[str, Any]]:
     res = []
     for p in plays(s):
-        j = judge(p)
+        j = judged(p)
         j["t_s"] = round(s.uptime_s(p.t_us), 2)
         res.append(j)
     return res

@@ -85,6 +85,9 @@ void SerialLink::poll() {
       break;
     }
     if (n == 0) break;
+    // the frames this read completes are stamped now: as near to their bytes' arrival as the platform lets
+    // (Circle's UART interrupt fills its ring and keeps no time); at most one pass of the loop late
+    now = clock_.now_us();
     stats_.bytes_rx += (uint32_t)n;
     state_.last_rx_us = now;
     for (int32_t k = 0; k < n; k++) {

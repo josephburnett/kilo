@@ -45,15 +45,13 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import errors, flight, learn, lowpack, walkrec, watch
+from kilo.logs import errors, events, flight, learn, lowpack, walkrec, watch
 from kilo.logs.decode import joint_travel
 from kilo.protocol import kilo_protocol as P
 
 MATCH_DEG = 4.0   # every reading within this of the model: "matches"
 STARTUP_S = 15.0  # the loop's numbers before this are the boot's (the card's mount, the USB scan)
 
-# a key's label may hold parentheses ("hi (wave)")
-_KEY = re.compile(r"^remote (\w\d) \((0x[0-9A-Fa-f]+), (.*?)\)( repeat)?: (.*)$")
 def _spans(secs: list[float]) -> list[tuple[float, float]]:
     """Seconds (one loop line a second) as stretches: a gap over 1.5 s starts a new one."""
     out: list[tuple[float, float]] = []
@@ -65,12 +63,7 @@ def _spans(secs: list[float]) -> list[tuple[float, float]]:
     return out
 
 
-_LOOP = re.compile(r"^loop (\d+)/s: period max (\d+) mean (\d+) us, work max (\d+)")
-_STATS = re.compile(r"^body STATS: .*overruns (\d+) max tick (\d+) us .*pose_dropped (\d+) pose_underruns (\d+)")
-_LINK = re.compile(r"decode errors (\d+) \(crc (\d+) cobs (\d+) overflow (\d+)\)")
-_LINE = re.compile(r"^PL011 line errors: break (\d+) overrun (\d+)")
-_MIND = re.compile(r"^Kilo mind, build (\w+)")
-_HELLO = re.compile(r"^HELLO proto ([\d.]+) build (\w+) reset (\w+)")
+# the random mode's trick in its key's words (the detail of A5's outcome: a sentence for a person)
 _ORDER = re.compile(r"random mode: (\w+) (now|after .*)$")
 
 
@@ -111,36 +104,20 @@ def _why_stopped(s: flight.Stream, end_us: int, why: str) -> str:
     came in the second before its end."""
     if why:
         return why
-    cause = ""
-    for g in s.logs:
-        if end_us - 1_000_000 <= g.t_us <= end_us + 30_000:
-            m = re.match(r"event IR_KEY 0x00([0-9a-f]{2})", g.text)
-            if m:
-                cause = f"a key (0x{m.group(1).upper()})"
-            elif g.text.startswith("behaviour: ") and ("(switch)" in g.text or "(urgent)" in g.text):
-                cause = "the behaviour switched: " + g.text.split(": ", 1)[1].split(" energy")[0]
-    return cause or "?"
-
-
-def _end_why(s: flight.Stream, p: watch.Play) -> str:
-    for mk in s.marks:
-        if mk.word == "end" and p.end_us is not None and abs(mk.t_us - p.end_us) < 50_000:
-            return mk.fields.get("why", "")
-    return ""
-
-
-def _expected_ms(s: flight.Stream, p: watch.Play) -> tuple[int | None, int | None]:
-    for g in s.logs:
-        if p.end_us is not None and abs(g.t_us - p.end_us) < 50_000:
-            m = re.search(rf"trick {re.escape(p.name)}: \w+ after (\d+) ms \(expected (\d+) ticks", g.text)
-            if m:
-                return int(m.group(1)), int(m.group(2)) * 20
-    return None, None
+    cause = []
+    for f in s.frames:
+        if end_us - 1_000_000 <= f.t_us <= end_us + 30_000 and f.direction == "rx" and isinstance(f.msg, P.Event) \
+                and f.msg.code == P.EventCode.IR_KEY:
+            cause.append((f.t_us, f"a key (0x{f.msg.arg & 0xFF:02X})"))
+    for c in events.choices(s):
+        if end_us - 1_000_000 <= c.t_us <= end_us + 30_000 and c.reason in ("switch", "urgent"):
+            cause.append((c.t_us, f"the behaviour switched: {c.chosen} ({c.reason})"))
+    return max(cause)[1] if cause else "?"
 
 
 def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
     out = []
-    for p, j in judged if judged is not None else [(p, watch.judge(p)) for p in watch.plays(s)]:
+    for p, j in judged if judged is not None else [(p, watch.judged(p)) for p in watch.plays(s)]:
         hi = p.end_us if p.end_us is not None else p.t_us + 10_000_000
         row: dict[str, Any] = {"kind": "trick", "move": p.name, "t_s": round(s.uptime_s(p.t_us), 2),
                                "ended": p.reason, "off_balance": bool(j.get("off_balance")),
@@ -151,11 +128,11 @@ def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]
             row["roll"] = ax["roll"]
         elif j.get("worst") is not None and not isinstance(j.get("worst"), dict):
             row["roll"] = {"worst": j["worst"], "at_s": j.get("worst_at_s"), "rms": None}
+        e = p.event
         if p.reason != "DONE":
-            row["why"] = _why_stopped(s, hi, _end_why(s, p))
-        el, ex = _expected_ms(s, p)
-        if el is not None:
-            row["elapsed_ms"], row["expected_ms"] = el, ex
+            row["why"] = _why_stopped(s, hi, e.why if e is not None else "")
+        if e is not None and e.elapsed_ms is not None and e.expected_ticks is not None:
+            row["elapsed_ms"], row["expected_ms"] = e.elapsed_ms, e.expected_ticks * P.TICK_MS
         row.update(_span_events(s, p.t_us, hi + 100_000))
         out.append(row)
     return out
@@ -253,23 +230,18 @@ def posture_moves(s: flight.Stream, busy: list[tuple[int, int]]) -> list[dict[st
 
 def keys(s: flight.Stream) -> dict[str, Any]:
     presses, repeats = [], Counter()
-    for g in s.logs:
-        m = _KEY.match(g.text)
-        if not m:
+    for k in events.keys(s):
+        if k.repeat:
+            repeats[k.grid] += 1
             continue
-        key, code, what, rep, did = m.groups()
-        if rep:
-            repeats[key] += 1
-            continue
-        flag = ""
-        low = did.lower()
-        if "ignored" in low:
-            flag = "IGNORED"
-        elif "refused" in low or "not " in low[:20]:
-            flag = "REFUSED"
-        elif "already" in low:
+        if k.outcome == "ACCEPTED":
+            continue  # (its outcome follows)
+        did = k.detail or k.outcome.lower().replace("_", " ")
+        flag = {"IGNORED": "IGNORED", "REFUSED": "REFUSED"}.get(k.outcome, "")
+        if not flag and "already" in did.lower():
             flag = "at its end"
-        presses.append({"t_s": round(s.uptime_s(g.t_us), 2), "key": key, "what": what, "did": did, "flag": flag})
+        presses.append({"t_s": round(s.uptime_s(k.t_us), 2), "key": k.grid, "what": k.label, "did": did, "flag": flag,
+                        "reason": k.reason})
     orders = []
     for pr in presses:
         m = _ORDER.search(pr["did"])
@@ -279,44 +251,44 @@ def keys(s: flight.Stream) -> dict[str, Any]:
 
 
 def health(s: flight.Stream) -> dict[str, Any]:
-    h: dict[str, Any] = {"mind": next((m.fields.get("mind_build") for m in s.marks
-                                       if m.word in ("trick", "walk") and m.fields.get("mind_build")), None), "hellos": [], "flash": [], "watchdog_s": [], "warnings": Counter()}
+    # the build: the one its runs carry, else its BOOT record (or first line)
+    mind = next((m.fields.get("mind_build") for m in s.marks if m.word in ("trick", "walk") and m.fields.get("mind_build")),
+                None) or next((f"{r.rec.mind_build:08x}" for r in s.of(P.WalkRecord.PLAY_BEGIN)), None)
+    if mind is None and (bi := events.boot(s)) is not None:
+        mind = bi.build
+    h: dict[str, Any] = {"mind": mind, "hellos": [], "flash": [], "watchdog_s": [], "warnings": Counter()}
+    h["hellos"] = [f"{x.proto} {x.build} {x.reset_cause}" for x in events.hellos(s)]
     loop_max = (0, 0.0)
     work_max = (0, 0.0)
     slow_s: list[float] = []
-    first_key = None
     sleep_s: list[float] = []
+    for lp in events.loops(s):
+        u = s.uptime_s(lp.t_us)
+        if u > STARTUP_S and lp.light_sleep:
+            # the loop idles 10 ms a pass by design (power/sleep.h): about 100 passes a second, not slow
+            sleep_s.append(round(u, 1))
+        elif u > STARTUP_S:
+            if lp.period_max_us > loop_max[0]:
+                loop_max = (lp.period_max_us, u)
+            if lp.work_max_us > work_max[0]:
+                work_max = (lp.work_max_us, u)
+            if lp.passes < 800:
+                slow_s.append(round(u, 1))
+        if lp.decode_errors is not None:
+            h["link"] = {"decode_errors": lp.decode_errors, "crc": lp.crc_errors, "cobs": lp.cobs_errors,
+                         "overflow": lp.overflow_errors}
+        if lp.line_breaks is not None and (lp.line_breaks or lp.line_overruns):
+            h["line"] = {"breaks": lp.line_breaks, "overruns": lp.line_overruns}
+    st = events.body_stats(s)
+    if st:
+        b = st[-1]
+        h["board"] = {"overruns": b.overruns, "max_tick_us": b.max_tick_us, "pose_dropped": b.pose_dropped,
+                      "pose_underruns": b.pose_underruns}
     for g in s.logs:
         u = s.uptime_s(g.t_us)
         t = g.text
-        if h["mind"] is None and (m := _MIND.match(t)):
-            h["mind"] = m.group(1)
-        if m := _HELLO.match(t):
-            h["hellos"].append(f"{m.group(1)} {m.group(2)} {m.group(3)}")
         if t.startswith(("flash: done", "boot flash check", "body flashed")) or "flash: " in t and "attempt 2" in t:
             h["flash"].append(f"{u:.1f}s {t}")
-        if first_key is None and _KEY.match(t):
-            first_key = u
-        if m := _LOOP.match(t):
-            if u > STARTUP_S and t.endswith("(light sleep)"):
-                # the loop idles 10 ms a pass by design (power/sleep.h): about 100 passes a second, not slow
-                sleep_s.append(round(u, 1))
-            elif u > STARTUP_S:
-                per, work = int(m.group(2)), int(m.group(4))
-                if per > loop_max[0]:
-                    loop_max = (per, u)
-                if work > work_max[0]:
-                    work_max = (work, u)
-                if int(m.group(1)) < 800:
-                    slow_s.append(round(u, 1))
-        if m := _STATS.match(t):
-            h["board"] = {"overruns": int(m.group(1)), "max_tick_us": int(m.group(2)),
-                          "pose_dropped": int(m.group(3)), "pose_underruns": int(m.group(4))}
-        if m := _LINK.search(t):
-            h["link"] = {"decode_errors": int(m.group(1)), "crc": int(m.group(2)), "cobs": int(m.group(3)),
-                         "overflow": int(m.group(4))}
-        if m := _LINE.match(t):
-            h["line"] = {"breaks": int(m.group(1)), "overruns": int(m.group(2))}
         if g.level >= 2 and "JOINT_TRAVEL" not in t:
             h["warnings"][re.sub(r"[-+]?\d+(\.\d+)?", "N", t)] += 1
         if "no answer" in t:
@@ -366,7 +338,7 @@ def worst(rows: list[dict[str, Any]]) -> tuple[float, float] | None:
 def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     """The whole boot's check. ``history``: a recordings folder with its index.json, whose earlier boots say
     what this boot's errors against the model were expected to be (kilo.logs.errors); None: no expectation."""
-    judged = [(p, watch.judge(p)) for p in watch.plays(s)]
+    judged = [(p, watch.judged(p)) for p in watch.plays(s)]
     tr = trick_moves(s, judged)
     wk = walk_moves(s)
     busy: list[tuple[int, int]] = []

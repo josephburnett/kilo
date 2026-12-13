@@ -83,7 +83,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import battery
+from kilo.logs import battery, events
 
 A16 = 16.0
 POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
@@ -173,7 +173,6 @@ class PlayFact:
         return (self.boot, self.t_us)
 
 
-_GUARD_STOP = re.compile(r"trick (\S+): (.*): stopping")
 
 
 def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] | None = None) -> list[PlayFact]:
@@ -186,26 +185,20 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
     if boot is None:
         return []
     if judged is None:
-        judged = [(p, watch.judge(p)) for p in watch.plays(s)]
+        judged = [(p, watch.judged(p)) for p in watch.plays(s)]
     tel = s.telemetry()
     bat = _battery(tel)
     fell_at = [f.t_us for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
                and f.msg.code == P.EventCode.FELL]
-    trick_marks = [m for m in s.marks if m.word == "trick"]
     out: list[PlayFact] = []
     for p, j in judged:
         if p.reason in ("FAILED", "REFUSED"):
             continue
         end = p.end_us if p.end_us is not None else p.t_us
-        why = ""
-        for g in s.logs:
-            if p.t_us <= g.t_us <= end + 50_000 and (m := _GUARD_STOP.search(g.text)) and m.group(1) == p.name:
-                why = m.group(2)
-        for mk in s.marks:
-            if mk.word == "end" and abs(mk.t_us - end) < 50_000 and mk.fields.get("why"):
-                why = why or mk.fields["why"]
+        e = p.event
+        why = (e.stop_why or e.why) if e is not None else ""  # the watch's words when it stopped it, else the end's
         w = p.watch or {}
-        off = bool(j.get("off_balance")) or w.get("off_balance") == "1"
+        off = bool(j.get("off_balance")) or bool(w.get("off_balance"))
         fell = p.reason == "FELL" or any(p.t_us <= t <= end + 500_000 for t in fell_at)
         if fell:
             outcome = "fell"
@@ -215,23 +208,21 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
             outcome = "held"
         else:
             outcome = "stopped"
-        run = next((int(m.fields["id"]) for m in trick_marks
-                    if m.fields.get("trick") == p.name and m.fields.get("id", "").isdigit()
-                    and p.t_us - 2_000_000 <= m.t_us <= p.t_us), None)
+        run = (e.run or None) if e is not None else None
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
                      rested_at(bat, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
         if j.get("source", "").startswith("the predictor"):
             f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
         f.low_mv = min(during) if during else None
-        if "load" in w:
-            f.load_kgcm = int(w["load"]) / 100
-            f.over_s = int(w.get("over", "0")) / 100
+        if w.get("load_kgcm") is not None:
+            f.load_kgcm = w["load_kgcm"]
+            f.over_s = w.get("over_s", 0.0)
             jt = w.get("joint")
-            f.load_joint = JOINT[int(jt)] if jt is not None and jt.lstrip("-").isdigit() and 0 <= int(jt) < 11 else None
+            f.load_joint = JOINT[jt] if isinstance(jt, int) and 0 <= jt < 11 else None
             f.numbers_from = "the mind's watch"
-        if "margin" in w:
-            f.margin_mm = int(w["margin"]) / 10
+        if w.get("margin_mm") is not None:
+            f.margin_mm = w["margin_mm"]
         nums = j.get("numbers")
         if nums is None and p.keys and j.get("start") and not any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
             # the watch went by the mind's own prediction: today's predictor asked again for the margin and verdict
@@ -255,11 +246,11 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         if ax:
             f.worst_nose_up, f.worst_roll = ax["nose_up"]["worst"], ax["roll"]["worst"]
             f.worst_deg = round(max(abs(f.worst_nose_up), abs(f.worst_roll)), 1)
-        elif "worst" in w:  # the mind's own (tenths of a degree): the worst reading and the model's there
-            f.worst_deg = int(w["worst"]) / 10
-            if all(k in w for k in ("nose_up", "model_nose_up", "roll", "model_roll")):
-                f.worst_nose_up = (int(w["nose_up"]) - int(w["model_nose_up"])) / 10
-                f.worst_roll = (int(w["roll"]) - int(w["model_roll"])) / 10
+        elif w.get("worst_deg") is not None:  # the mind's own: the worst reading and the model's there
+            f.worst_deg = w["worst_deg"]
+            if all(w.get(k) is not None for k in ("nose_up", "model_nose_up", "roll", "model_roll")):
+                f.worst_nose_up = round(w["nose_up"] - w["model_nose_up"], 2)
+                f.worst_roll = round(w["roll"] - w["model_roll"], 2)
         elif isinstance(j.get("worst"), (int, float)):
             f.worst_deg, f.worst_roll = j["worst"], j.get("worst_roll")
         out.append(f)
@@ -411,7 +402,6 @@ def merge_fixtures(plays: list[PlayFact], fixtures: list[PlayFact]) -> list[Play
 
 # ---- 1. strength ----------------------------------------------------------------------------------
 
-_OFF_PATH = re.compile(r"off the path in [\w:]+: (?:nose up )?(-?[\d.]+)(?: deg)?, the model (-?[\d.]+)")
 
 
 def held_or_sagged(p: PlayFact) -> str:
@@ -426,9 +416,9 @@ def held_or_sagged(p: PlayFact) -> str:
         return "-"
     if "short of" in p.why:
         return "sagged"
-    m = _OFF_PATH.search(p.why)
-    if m:
-        return "sagged" if float(m.group(1)) < float(m.group(2)) else "held"
+    got = events.off_path_words(p.why)
+    if got is not None:
+        return "sagged" if got[0] < got[1] else "held"
     if (p.outcome == "off balance" and p.worst_nose_up is not None and p.worst_roll is not None
             and p.worst_nose_up < 0 and abs(p.worst_nose_up) >= abs(p.worst_roll)):
         return "sagged"
@@ -590,8 +580,7 @@ def states_of(s: Any) -> list[tuple[int, str, int]]:
     asked = {int(P.Posture.REST): "lying", int(P.Posture.SIT): "sitting", int(P.Posture.STAND): "standing",
              int(P.Posture.STANCE): "standing"}
     sets = [(f.t_us, int(f.msg.posture)) for f in s.frames if f.direction == "tx" and isinstance(f.msg, P.SetPosture)]
-    sleeps = sorted((g.t_us, g.text.startswith("power: light sleep (")) for g in s.logs
-                    if g.text.startswith(("power: light sleep (", "power: awake (")))
+    sleeps = events.sleeps(s)
     walks = [(r.begin_us, r.end_us) for r in s.runs if r.kind == "walk" and r.begin_us is not None]
     moves = [(p.t_us, p.end_us if p.end_us is not None else p.t_us) for p in watch.plays(s)]
     moves += [(r.begin_us, r.end_us) for r in s.runs if r.kind == "trick" and r.begin_us is not None]
@@ -1085,7 +1074,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
             pred, verdict = watch._asked(p, start)
         except Exception:  # noqa: BLE001 - no engine-judge here: no poses
             return out
-        j = watch.judge(p)
+        j = watch.judged(p)
         cut = None
         if j.get("onset"):
             cut = p.t_us + int(j["onset"]["at_s"] * 1e6)

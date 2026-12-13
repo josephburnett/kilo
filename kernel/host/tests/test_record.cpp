@@ -94,6 +94,34 @@ const Rec* mark(const std::vector<Rec>& rs, const char* word, size_t from = 0) {
   return nullptr;
 }
 
+// The first typed record of kind from `from` on (record/recorder.h, spec "The typed records").
+const Rec* typed(const std::vector<Rec>& rs, uint8_t kind, size_t from = 0) {
+  for (size_t i = from; i < rs.size(); i++)
+    if (rs[i].kind == kind) return &rs[i];
+  return nullptr;
+}
+
+// Its struct, and its texts (each ended by a 0, the last by the record's end).
+template <class T>
+T fields(const Rec& r) {
+  T t = {};
+  std::memcpy(&t, r.payload.data(), r.payload.size() < sizeof t ? r.payload.size() : sizeof t);
+  return t;
+}
+std::vector<std::string> texts(const Rec& r, size_t n) {
+  std::vector<std::string> out;
+  if (r.payload.size() < n) return out;
+  std::string rest = r.payload.substr(n);
+  size_t a = 0;
+  for (;;) {
+    size_t z = rest.find('\0', a);
+    out.push_back(rest.substr(a, z == std::string::npos ? std::string::npos : z - a));
+    if (z == std::string::npos) break;
+    a = z + 1;
+  }
+  return out;
+}
+
 size_t count_kind(const std::vector<Rec>& rs, uint8_t kind, int type = -1) {
   size_t n = 0;
   for (const Rec& r : rs) n += r.kind == kind && (type < 0 || (!r.payload.empty() && (uint8_t)r.payload[0] == type));
@@ -166,6 +194,19 @@ struct Rig : MindRig {
     return false;
   }
   std::vector<Rec> records() { return ram_records(mind.recorder().flight()); }
+  // The recording's blocks as the card would hold them, to $KILO_RECORD_OUT/<name>.blocks when that is set:
+  // mind/tests/test_logs_events.py reads them with the laptop's reader (kernel/host/test.sh sets it).
+  void dump(const char* name) {
+    const char* dir = std::getenv("KILO_RECORD_OUT");
+    const FlightStore& f = mind.recorder().flight();
+    if (dir == nullptr || f.empty()) return;
+    std::string path = std::string(dir) + "/" + name + ".blocks";
+    FILE* out = std::fopen(path.c_str(), "wb");
+    CHECKF(out != nullptr, "cannot write %s", path.c_str());
+    if (out == nullptr) return;
+    for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) std::fwrite(f.block(s), 1, f.used(s), out);
+    std::fclose(out);
+  }
   std::string metric(uint32_t i) {
     char line[204];
     mind.metric_line(i, line, sizeof line);
@@ -194,6 +235,42 @@ void test_records_from_boot() {
   bool key = false;
   for (const Rec& x : rs) key = key || (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("remote ? (0x45): ignored") != std::string::npos);
   CHECK(key && count_kind(rs, KILO_WALK_RECORD_RX, KILO_MSG_EVENT) >= 1);
+  // ... and its typed record: IGNORED
+  const Rec* k = typed(rs, KILO_WALK_RECORD_KEY);
+  CHECK(k != nullptr && fields<kilo_rec_key_t>(*k).arg == 0x45 && fields<kilo_rec_key_t>(*k).outcome == KILO_KEY_OUTCOME_IGNORED &&
+        texts(*k, sizeof(kilo_rec_key_t)).at(0) == "?");
+}
+
+// The behaviour's choices and the state estimate's changes are typed records (CHOICE, STATE), one per log line.
+void test_choice_and_state_records() {
+  MindConfig cfg;
+  cfg.remote = true;
+  cfg.behaviour = true;
+  cfg.seed = 3;
+  Rig r(cfg);
+  r.start();
+  r.run_ms(4000);
+  std::vector<Rec> rs = r.records();
+  size_t choices = 0, choice_lines = 0, states = 0, state_lines = 0;
+  bool idle = false;
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_CHOICE) {
+      choices++;
+      std::vector<std::string> t = texts(x, sizeof(kilo_rec_choice_t));
+      idle = idle || (t.size() == 2 && t[0] == "idle" && t[1] == "free");
+    }
+    if (x.kind == KILO_WALK_RECORD_STATE) {
+      states++;
+      CHECK(fields<kilo_rec_state_t>(x).state != fields<kilo_rec_state_t>(x).before);
+    }
+    if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("behaviour: ") == 1 && x.payload.find(" energy ") != std::string::npos)
+      choice_lines++;
+    if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("state: ") == 1) state_lines++;
+    CHECK(!(x.kind == KILO_WALK_RECORD_MARK && x.payload.rfind("state ", 0) == 0));  // the old MARK: gone
+  }
+  CHECKF(choices >= 1 && choices == choice_lines && idle, "%zu CHOICE, %zu lines", choices, choice_lines);
+  CHECKF(states >= 1 && states == state_lines, "%zu STATE, %zu lines", states, state_lines);
+  r.dump("behaviour");
 }
 
 void test_walk_run() {
@@ -225,7 +302,7 @@ void test_walk_run() {
   CHECK(rec.span(*run, &a, &b) && a <= b);
   std::vector<Rec> rs = r.records();
   const Rec* w = mark(rs, "walk");
-  CHECK(w != nullptr && w->payload.find("walk id=1 format=2 t0_us_hi=") == 0 &&
+  CHECK(w != nullptr && w->payload.find("walk id=1 format=3 t0_us_hi=") == 0 &&
         w->payload.find("mind_build=12345678") != std::string::npos);
   const char* words[] = {"setup", "stream", "config", "model", "masses", "change", "timing", "stop", "result", "error", "end"};
   for (const char* x : words) CHECKF(mark(rs, x) != nullptr, "no MARK %s", x);
@@ -235,7 +312,13 @@ void test_walk_run() {
   CHECK(count_kind(rs, KILO_WALK_RECORD_PLAN) == ss.sent + ss.skipped && run->feet == ss.sent &&
         count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_POSE) == ss.sent);
   // the keys that drove it are marked in the run, and the walk's summary is in the log
-  CHECK(mark(rs, "key") != nullptr && mark(rs, "key")->payload.find("key B7 (0x62, faster)") == 0);
+  const Rec* k = typed(rs, KILO_WALK_RECORD_KEY);
+  bool b7 = false;  // B7 arrived (ACCEPTED), then its outcome DONE
+  for (; k != nullptr; k = typed(rs, KILO_WALK_RECORD_KEY, (size_t)(k - rs.data()) + 1)) {
+    std::vector<std::string> x = texts(*k, sizeof(kilo_rec_key_t));
+    if (x.size() == 3 && x[0] == "B7" && x[1] == "faster") b7 = b7 || fields<kilo_rec_key_t>(*k).outcome == KILO_KEY_OUTCOME_DONE;
+  }
+  CHECK(b7);
   CHECK(r.ring_has("walk trot forward") && r.ring_has("walk error: "));
   CHECKF(r.metric(2).find("walks: started=1 ok=1") == 0 && r.metric(2).find("stopped=1") != std::string::npos, "%s",
          r.metric(2).c_str());
@@ -302,14 +385,17 @@ void test_trick_runs() {
   CHECKF(std::string(run->text, run->text_len) == "trick=rear_up end=DONE", "%.*s", (int)run->text_len,
          run->text);
   std::vector<Rec> rs = r.records();
-  const Rec* t = mark(rs, "trick");
-  CHECKF(t != nullptr && t->payload.find("trick id=1 format=2 trick=rear_up tid=") == 0 &&
-             t->payload.find(" battery_mv=8000 mode=") != std::string::npos && t->payload.find(" by=remote") != std::string::npos,
-         "%s", t ? t->payload.c_str() : "none");
-  // the move's design number (spec [designs]), as kilo log battery reads it
-  CHECKF(t != nullptr && t->payload.find(" design=" + std::to_string(tricks::move_design("rear_up")) + " ") !=
-                             std::string::npos,
-         "%s", t ? t->payload.c_str() : "none");
+  const Rec* t = typed(rs, KILO_WALK_RECORD_PLAY_BEGIN);
+  CHECK(t != nullptr);
+  if (t != nullptr) {
+    kilo_rec_play_begin_t h = fields<kilo_rec_play_begin_t>(*t);
+    std::vector<std::string> x = texts(*t, sizeof h);
+    CHECKF(h.run == 1 && h.play != 0 && h.battery_mv == 8000 && h.mode != 0xFF && h.by == KILO_PLAY_BY_REMOTE &&
+               x.size() == 1 && x[0] == "rear_up",
+           "run %u play %u mv %u by %u", (unsigned)h.run, (unsigned)h.play, (unsigned)h.battery_mv, (unsigned)h.by);
+    // the move's design number (spec [designs]), as kilo log battery reads it
+    CHECK(h.design == tricks::move_design("rear_up"));
+  }
   const Rec* fr = mark(rs, "frames");
   const tricks::Trick* trick = r.mind.player().trick();  // the engine's
   CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0);
@@ -318,10 +404,21 @@ void test_trick_runs() {
   for (const Rec& x : rs) holds = holds || (x.payload.find("frames hold=") == 0 && x.payload.find(" loop=") != std::string::npos);
   CHECK(holds);
   const Rec* play = mark(rs, "play");
-  const Rec* end = mark(rs, "end");
-  CHECK(play != nullptr && play->payload == "play speed=64" && play->t_us == r.mind.player().played_at_us());
-  CHECKF(end != nullptr && end->payload.find("end reason=DONE elapsed_ms=") == 0 && end->payload.find(" battery_mv=8000") != std::string::npos,
-         "%s", end ? end->payload.c_str() : "none");
+  const Rec* end = typed(rs, KILO_WALK_RECORD_PLAY_END);
+  CHECK(play != nullptr && play->payload.rfind("play speed=64 tick=", 0) == 0 && play->t_us == r.mind.player().played_at_us());
+  CHECK(end != nullptr && fields<kilo_rec_play_end_t>(*end).reason == KILO_PLAY_END_DONE &&
+        fields<kilo_rec_play_end_t>(*end).battery_mv == 8000 && fields<kilo_rec_play_end_t>(*end).elapsed_ms > 0 &&
+        texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "rear_up");
+  // the watch's view of each reading it judged, after the TELEMETRY: what it expected and the room
+  size_t samples = 0, watched = 0;
+  for (const Rec& x : rs)
+    if (x.kind == KILO_WALK_RECORD_WATCH && x.t_us >= play->t_us && x.t_us <= end->t_us) {
+      samples++;
+      kilo_rec_watch_t w = fields<kilo_rec_watch_t>(x);
+      if (w.flags & KILO_WATCH_FLAGS_WATCHED) watched++;
+    }
+  CHECKF(samples >= 10 && samples == r.mind.player().watch_samples() && watched >= 1, "%zu WATCH (%u), %zu watched",
+         samples, (unsigned)r.mind.player().watch_samples(), watched);
   CHECK(count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_POSE) >= 2);  // the trick's keys went out (and are recorded)
   const size_t end_i = (size_t)(end - rs.data());
   size_t tel_in = 0;  // the measured pitch at every tick of the play
@@ -344,21 +441,25 @@ void test_trick_runs() {
   CHECK(std::strcmp(r.mind.player().trick()->name, "rear_up") != 0 || !r.mind.player().playing());  // stopped
   r.run_ms(4000);  // (the rear-up ends standing: B6 has nothing more to do)
   rs = r.records();
-  const Rec* t2 = mark(rs, "trick", end_i + 1);
-  CHECK(t2 != nullptr && t2->payload.find("trick id=2 ") == 0);
+  const Rec* t2 = typed(rs, KILO_WALK_RECORD_PLAY_BEGIN, end_i + 1);
+  CHECK(t2 != nullptr && fields<kilo_rec_play_begin_t>(*t2).run == 2);
   size_t from = (size_t)(t2 - rs.data());
-  const Rec* k2 = mark(rs, "key", from);
-  const Rec* e2 = mark(rs, "end", from);
-  CHECKF(k2 != nullptr && e2 != nullptr && k2->payload.find("key B6 (0x02, stand)") == 0 && k2->t_us <= e2->t_us &&
-             e2->payload.find("end reason=STOPPED") == 0,
-         "%s / %s", k2 ? k2->payload.c_str() : "-", e2 ? e2->payload.c_str() : "-");
-  // the stop marked once, after the key, before the end (the landing's keys after it); none in run 1
-  const Rec* s2 = mark(rs, "stop", from);
-  CHECK(s2 != nullptr && s2->payload == "stop" && k2 != nullptr && e2 != nullptr && s2->t_us >= k2->t_us &&
-        s2->t_us <= e2->t_us);
-  const Rec* s2b = s2 != nullptr ? mark(rs, "stop", (size_t)(s2 - rs.data()) + 1) : nullptr;
+  const Rec* k2 = nullptr;  // B6 arrived
+  for (const Rec* k = typed(rs, KILO_WALK_RECORD_KEY, from); k != nullptr && k2 == nullptr;
+       k = typed(rs, KILO_WALK_RECORD_KEY, (size_t)(k - rs.data()) + 1))
+    if (texts(*k, sizeof(kilo_rec_key_t)).at(0) == "B6" && fields<kilo_rec_key_t>(*k).outcome == KILO_KEY_OUTCOME_ACCEPTED)
+      k2 = k;
+  const Rec* e2 = typed(rs, KILO_WALK_RECORD_PLAY_END, from);
+  CHECK(k2 != nullptr && e2 != nullptr && k2->t_us <= e2->t_us &&
+        fields<kilo_rec_play_end_t>(*e2).reason == KILO_PLAY_END_STOPPED);
+  // the stop recorded once, after the key, before the end (the landing's keys after it), asked (not the watch);
+  // none in run 1
+  const Rec* s2 = typed(rs, KILO_WALK_RECORD_PLAY_STOP, from);
+  CHECK(s2 != nullptr && k2 != nullptr && e2 != nullptr && s2->t_us >= k2->t_us && s2->t_us <= e2->t_us &&
+        fields<kilo_rec_play_stop_t>(*s2).cause == KILO_STOP_CAUSE_ASKED && fields<kilo_rec_play_stop_t>(*s2).run == 2);
+  const Rec* s2b = s2 != nullptr ? typed(rs, KILO_WALK_RECORD_PLAY_STOP, (size_t)(s2 - rs.data()) + 1) : nullptr;
   CHECK(s2b == nullptr || e2 == nullptr || s2b->t_us > e2->t_us);
-  CHECK(mark(rs, "stop") == s2);
+  CHECK(typed(rs, KILO_WALK_RECORD_PLAY_STOP) == s2);
 
   // 3. a low battery: A1 refused, a REFUSED run (the battery at rest under the rear-up's for 20 s)
   uint16_t plays = 0;
@@ -372,20 +473,29 @@ void test_trick_runs() {
   CHECK(run3 != nullptr && std::string(run3->text, run3->text_len) == "trick=rear_up end=REFUSED" &&
         !(run3->flags & KILO_WALK_FLAGS_STREAMED));
   rs = r.records();
-  char id3[24];
-  std::snprintf(id3, sizeof id3, "trick id=%u", (unsigned)rec.runs_total());
-  const Rec* e3 = mark(rs, "end", (size_t)(mark(rs, id3) - rs.data()));
+  const Rec* e3 = nullptr;  // the newest run's end
+  for (const Rec* e = typed(rs, KILO_WALK_RECORD_PLAY_END); e != nullptr;
+       e = typed(rs, KILO_WALK_RECORD_PLAY_END, (size_t)(e - rs.data()) + 1))
+    if (fields<kilo_rec_play_end_t>(*e).run == rec.runs_total()) e3 = e;
   char why3[96];
   power::battery_refusal(why3, sizeof why3, low, true, need, plays);
-  CHECKF(e3 != nullptr && e3->payload.find("end reason=REFUSED") == 0 &&
-             e3->payload.find(std::string("why=") + why3) != std::string::npos,
-         "%s", e3 != nullptr ? e3->payload.c_str() : "-");
+  CHECKF(e3 != nullptr && fields<kilo_rec_play_end_t>(*e3).reason == KILO_PLAY_END_REFUSED &&
+             texts(*e3, sizeof(kilo_rec_play_end_t)).at(1) == why3,
+         "%s", e3 != nullptr ? texts(*e3, sizeof(kilo_rec_play_end_t)).at(1).c_str() : "-");
+  // the key that asked for it: REFUSED, the battery's reason
+  bool refused_key = false;
+  for (const Rec& x : rs)
+    if (x.kind == KILO_WALK_RECORD_KEY && fields<kilo_rec_key_t>(x).outcome == KILO_KEY_OUTCOME_REFUSED &&
+        fields<kilo_rec_key_t>(x).reason == KILO_KEY_REASON_BATTERY && texts(x, sizeof(kilo_rec_key_t)).at(0) == "A1")
+      refused_key = true;
+  CHECK(refused_key);
   std::string tm = r.metric(3), rf = r.metric(4);
   CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
                  "rear_up=3") == 0, "%s", tm.c_str());
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
   std::string mv5 = "battery_mv=" + std::to_string(low) + " battery_min_mv=" + std::to_string(low);
   CHECKF(r.metric(5).find(mv5) != std::string::npos, "%s", r.metric(5).c_str());
+  r.dump("tricks");
 }
 
 // ---- the log of a play session ----------------------------------------------------------
@@ -435,28 +545,26 @@ void test_rear_up_run() {
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6 brings him down
   r.run_ms(4000);
   std::vector<Rec> rs = r.records();
-  CHECK(has_mark(rs, "trick id=1 format=2 trick=rear_up tid="));
+  CHECK(typed(rs, KILO_WALK_RECORD_PLAY_BEGIN) != nullptr &&
+        texts(*typed(rs, KILO_WALK_RECORD_PLAY_BEGIN), sizeof(kilo_rec_play_begin_t)).at(0) == "rear_up");
   CHECK(has_mark(rs, "path names=look,crouch,settle,gather,rear,"));
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
-  CHECK(has_mark(rs, " band=80") && has_mark(rs, "end reason=STOPPED"));
+  CHECK(has_mark(rs, " band=80") && typed(rs, KILO_WALK_RECORD_PLAY_END) != nullptr &&
+        fields<kilo_rec_play_end_t>(*typed(rs, KILO_WALK_RECORD_PLAY_END)).reason == KILO_PLAY_END_STOPPED);
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
   // the watch's account of the play: the model's servo load, which servo and the least margin it gave it
   // (kilo.logs.learn: strength against voltage, the tipping margin)
-  const Rec* w = mark(rs, "watch");
+  const Rec* w = typed(rs, KILO_WALK_RECORD_PLAY_VERDICT);
   CHECK(w != nullptr);
   if (w != nullptr) {
-    const std::string& t = w->payload;
-    CHECKF(t.find(" load=") != std::string::npos && t.find(" joint=") != std::string::npos &&
-               t.find(" margin=") != std::string::npos, "%s", t.c_str());
+    kilo_rec_play_verdict_t v = fields<kilo_rec_play_verdict_t>(*w);
+    CHECKF(v.predicted == 1 && v.load > 0 && v.margin != 0, "load %u margin %d", (unsigned)v.load, (int)v.margin);
     // how far it got, and the frame of the load's peak (the rise onto the stand): stopped before it, so
     // kilo.logs.battery does not count this play's dip
-    size_t a = t.find(" reached="), b = t.find(" load_frame=");
-    CHECKF(a != std::string::npos && b != std::string::npos, "%s", t.c_str());
-    if (a != std::string::npos && b != std::string::npos) {
-      int reached = atoi(t.c_str() + a + 9), load_frame = atoi(t.c_str() + b + 12);
-      CHECKF(reached >= 1 && reached < load_frame && load_frame == 4, "%s", t.c_str());
-    }
+    CHECKF(v.reached >= 1 && v.reached < v.load_frame && v.load_frame == 4, "reached %u load_frame %u",
+           (unsigned)v.reached, (unsigned)v.load_frame);
   }
+  r.dump("rear_up");
 }
 
 void test_play_session_log() {
@@ -1248,6 +1356,7 @@ void test_hello_lost_at_boot() {
 int main() {
   test_flight_store();
   test_records_from_boot();
+  test_choice_and_state_records();
   test_walk_run();
   test_trot_runs();
   test_trick_runs();
