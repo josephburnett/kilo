@@ -210,14 +210,14 @@ void test_estimate_in_the_mind() {
   r.body.pitch = -27 * kDeg;  // he sits, told to stand
   r.run_ms(1500);
   CHECK(r.state() == State::Sitting && r.mind.estimator().estimate().confidence < 60);
-  // the metrics lines (the last two)
+  // the metrics lines (the two before the card calls', the last)
   char line[256];
   uint32_t n = r.mind.metric_lines();
-  r.mind.metric_line(n - 2, line, 201);
+  r.mind.metric_line(n - 3, line, 201);
   CHECKF(std::strncmp(line, "state: now=SITTING ", 19) == 0 && std::strstr(line, " ON_LEFT_SIDE=1") != nullptr &&
              std::strstr(line, " STANDING=1") != nullptr,
          "%s", line);
-  r.mind.metric_line(n - 1, line, 201);
+  r.mind.metric_line(n - 2, line, 201);
   CHECKF(std::strncmp(line, "intents: asked=0 reached=0 ", 27) == 0, "%s", line);
   CHECK(!r.mind.intent().active() && r.plays == 0);
 }

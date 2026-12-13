@@ -1839,7 +1839,7 @@ typedef struct KILO_PACKED kilo_host_rec_bench_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_rec_bench_t) == 2, kilo_sa_host_rec_bench_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_rec_bench_t, count) == 0, kilo_sa_host_rec_bench_count);
 
-/* host 0x56 REC_SAVE: command. The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (at the next safe moment). Controller only. RESULT OK, or UNSUPPORTED (no card). */
+/* host 0x56 REC_SAVE: command. The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card). */
 #define KILO_HOST_REC_SAVE_LEN 1u
 typedef struct KILO_PACKED kilo_host_rec_save_s {
     uint8_t mode; /* range 0..2 */

@@ -10,6 +10,7 @@
 #include "options.h"
 #include "seams.h"
 #include "bootcard.h"
+#include "cardcore.h"
 #include "net.h"
 #include "plannerbench.h"
 #include "power.h"
@@ -165,6 +166,11 @@ private:
 	// host server fills it from UPDATE_* and polls it; m_pBootCard is its
 	// KernelStore.
 	kilo::KernelUpdater	*m_pUpdater;	// its 4 MB image buffer on the heap
+
+	// The card saver's own core (cardcore.h): core 1 runs the save's SD card
+	// calls handed over through m_pCardHand, so the loop never waits for them.
+	kilo::record::CardHand	*m_pCardHand;
+	CCardCore		*m_pCardCore;	// 0 if core 1 did not start: then nothing is saved (the log says so)
 	boolean			m_bGoAhead;	// the boot flash check is over: the net task may scan USB
 	boolean			m_bWasFlashing;
 	boolean			m_bPoweroffLogged;

@@ -8,14 +8,16 @@
 // --persist's body.bin and body.json).
 //
 // Circle's FatFs addon (addon/fatfs, ChaN's FatFs: long names, read and
-// write) over its SD driver (addon/SDCard; on the Pi 2 B the SDHOST
-// controller, PIO). Circle's own lib/fs/fat reads 8.3 names only, and
-// "body.json" is not one.
+// write) over its SD driver (addon/SDCard; the EMMC controller, polled from
+// the calling core with no interrupt: kernel/Makefile builds Circle with
+// NO_SDHOST). Circle's own lib/fs/fat reads 8.3 names only, and "body.json"
+// is not one.
 //
 // Every call spins: the SD driver busy-waits (Circle's NO_BUSY_WAIT is off),
-// so the main loop stops for the duration. The updater, the boot check and
-// the keeper log their own steps. Not for interrupt context or a second
-// core.
+// so the core that makes it stops for the duration: the main loop for these
+// users, who log their own steps. Not for interrupt context. FatFs is built
+// reentrant (a lock per volume), so a call here waits for one the card
+// saver's core (cardcore.h) has under way.
 //
 #ifndef KILO_SRC_BOOTCARD_H
 #define KILO_SRC_BOOTCARD_H
@@ -73,8 +75,10 @@ private:
 // partition: kilo::RecordCard with a file and a directory object of its
 // own, so the KernelStore's users never disturb it. The
 // first ready() mounts the card (CBootCard::Mount: once, at the boot flash
-// check normally). Every call spins as the SD driver does; the saver makes
-// at most one a pass and times it.
+// check normally). Every call spins as the SD driver does. A save's calls
+// run on core 1 (cardcore.h), the saver's others (the scan, read-backs,
+// deletes, the bench) on the main loop in quiet passes, never two at once.
+// None of them logs: core 1 must not touch the Mind's log.
 class CRecordCard : public kilo::RecordCard
 {
 public:

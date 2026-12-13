@@ -13,7 +13,7 @@
 //   HostServer   the laptop interface, when the platform has a Listener (net/)
 //   Recorder     the flight recorder: every frame, log line, walk and trick,
 //                with storage from attach_recorder() (record/)
-//   Saver        the recorder onto the SD card at safe moments (attach_saver())
+//   Saver        the recorder onto the SD card, its calls on the card core (attach_saver())
 //   Metrics      the session's counters (METRICS, kilo metrics --host)
 //   Measure      the self-measurement routine (measure/), the remote's B1
 //   SoundPlayer  what Kilo says and when (sound/): B2, waking, the

@@ -371,7 +371,7 @@ void HostServer::rec_save(uint32_t i, uint8_t seq, const uint8_t* p) {
   if (controller_ != (int32_t)i) return result(i, seq, type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
   if (p[0] > 2) return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 now");
   saver_->set_mode(p[0]);
-  static const char* const kWhat[] = {"saving off", "saving on", "saving at the next safe moment"};
+  static const char* const kWhat[] = {"saving off", "saving on", "saving now"};
   logf(log_, LogLevel::Info, "host: client %d: %s", (int)i, kWhat[p[0]]);
   result(i, seq, type, KILO_HOST_RESULT_CODE_OK, kWhat[p[0]]);
 }

@@ -2,10 +2,12 @@
 // lookup), the recorder in the Mind on a scripted body (everything from
 // boot, a walk run, a trick run and what stopped it, a refused trick, the
 // session metrics), what the RAM log keeps of a 15-minute play session
-// (and why the old 64-line ring lost it), and the card saver on a fake card:
-// safe moments only, 4 KB writes, a slow write's back-off, a power cut in
-// the middle of a save, the next boot's scan, the cap, the bench, reading
-// back, deleting.
+// (and why the old 64-line ring lost it), and the card saver on a fake card
+// with a simulated second core for its saves (fake_card.h SimCardCore): saves
+// during walks and tricks with the loop never waiting and the board's
+// look-ahead untouched, 4 KB writes, a slow write, a power cut at any pass, a
+// card that falls behind, the card taken by an update, the next boot's scan,
+// the cap, the bench, reading back, deleting.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -573,14 +575,21 @@ void test_play_session_log() {
 
 // ---- the card saver ---------------------------------------------------------------------
 
+// The Mind with a card saver: its saves' calls run on a simulated second core (fake_card.h SimCardCore), the
+// loop's own calls (the scan, read-backs, deletes, the bench) take the rig's time.
 struct CardRig : Rig {
   FakeCard& card;
+  record::CardHand hand;
+  SimCardCore core;
   record::Saver saver;
-  CardRig(const MindConfig& cfg, FakeCard& c, bool on)
-      : Rig(cfg), card(c), saver(body.clock, mind.log(), mind.recorder(), mind.log(), c, on) {
-    c.set_clock(body.clock);  // the card's calls take the rig's time
-    mind.attach_saver(saver);
+  CardRig(const MindConfig& cfg, FakeCard& c, bool on, bool attach = true, uint32_t store = 4u << 20)
+      : Rig(cfg, store), card(c), core(hand, c, body.clock), saver(body.clock, mind.log(), mind.recorder(), mind.log(), c, hand, on) {
+    c.set_clock(body.clock);  // the loop's calls take the rig's time
+    card_core = &core;
+    if (attach) mind.attach_saver(saver);
   }
+  // The card calls the loop made itself (the core's are counted apart).
+  uint32_t loop_calls() const { return card.calls - card.core_calls; }
 };
 
 struct Sink : record::BenchSink {
@@ -595,7 +604,8 @@ std::vector<std::string> names(const FakeCard& c, const char* ext) {
   return out;
 }
 
-// The newest record of boot's blocks on the card (the mind's clock, seconds); 0 if none.
+// The newest record of boot's blocks on the card (the mind's clock, seconds); 0 if none. What a power cut now
+// would leave: a file being written counts up to its last close (FakeCard::synced).
 double card_newest_s(FakeCard& c, uint32_t boot) {
   char pre[24];
   std::snprintf(pre, sizeof pre, "kilorec/b%05u-s", (unsigned)boot);
@@ -603,7 +613,9 @@ double card_newest_s(FakeCard& c, uint32_t boot) {
   for (const std::string& n : names(c, ".krc")) {
     if (n.compare(0, std::strlen(pre), pre) != 0) continue;
     std::vector<Block> bs;
-    CHECKF(parse_blocks(c.files[n].data(), c.files[n].size(), &bs), "%s does not parse", n.c_str());
+    size_t len = c.files[n].size();
+    if (c.synced.count(n) != 0 && c.synced[n] < len) len = c.synced[n];
+    CHECKF(parse_blocks(c.files[n].data(), len, &bs), "%s does not parse", n.c_str());
     for (const Block& b : bs)
       for (const Rec& x : b.recs)
         if ((double)x.t_us / 1e6 > newest) newest = (double)x.t_us / 1e6;
@@ -658,12 +670,20 @@ void test_saver() {
       CHECKF(names(card, ".krc").size() == 1, "%zu block files: one, appended to", names(card, ".krc").size());
     }
     uint32_t before = card.calls;
-    // nothing touches the card while walking
+    // while walking the loop makes no card call; the card's core saves what he does, once a second
     r.body.event(KILO_EVENT_IR_KEY, 0x68);
     r.run_ms(200);
-    uint32_t at_walk = card.calls;
-    r.run_ms(3000);
-    CHECKF(card.calls == at_walk, "%u card calls during the walk", card.calls - at_walk);
+    uint32_t at_walk = r.loop_calls(), core_at_walk = card.core_calls;
+    double worst_walk = 0;
+    for (int k = 0; k < 15; k++) {
+      r.run_ms(200);
+      double behind = (double)r.body.clock.t / 1e6 - card_newest_s(card, 1);
+      if (k >= 5 && behind > worst_walk) worst_walk = behind;
+    }
+    CHECKF(r.mind.walker().active() && r.loop_calls() == at_walk && card.core_calls > core_at_walk + 5,
+           "%u loop calls, %u core calls during the walk", r.loop_calls() - at_walk, card.core_calls - core_at_walk);
+    CHECKF(worst_walk < 1.6, "walking: the card's newest record %.2f s old", worst_walk);
+    std::printf("  walking: the card's newest record at most %.2f s old\n", worst_walk);
     r.body.event(KILO_EVENT_IR_KEY, 0x02);
     for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
     // the walk's end on the card about a second after it (the post-roll no longer waits)
@@ -693,7 +713,7 @@ void test_saver() {
     s.fill_status(st);
     CHECK(st.card_state == KILO_RECORD_CARD_STATE_IDLE && st.saved_seq > 0 && st.writes > 0 && st.card_files >= 1);
 
-    // a slow write: a warning, and the saving goes on (only quiet passes make card calls)
+    // a slow write (the card core's): a warning, and the saving goes on
     card.slow_once_us = 150000;
     walk_once(r);
     r.run_ms(6000);
@@ -813,49 +833,262 @@ void test_saver() {
   }
 }
 
-// The card at boot 20's speed (30 ms a call after a run save, the slowest 95.6 ms): the saver's calls fall
-// only in quiet passes, so they are no warning (util/pass_watch.h), and a key pressed in the middle of a save
-// starts the walk at once: no card call from then until the walk is over and quiet again, then the save
-// goes on and ends.
-void test_saver_yields_to_a_walk() {
+// Every block of boot's files on the card, in file order (the names sort by first seq), as headers; false if a
+// file does not parse (a torn or damaged block).
+bool card_blocks(FakeCard& c, uint32_t boot, std::vector<Block>* out) {
+  char pre[24];
+  std::snprintf(pre, sizeof pre, "kilorec/b%05u-s", (unsigned)boot);
+  for (const std::string& n : names(c, ".krc")) {
+    if (n.compare(0, std::strlen(pre), pre) != 0) continue;
+    if (!parse_blocks(c.files[n].data(), c.files[n].size(), out)) return false;
+  }
+  return true;
+}
+
+// The board's look-ahead: each POSE's key tick against the board's tick when it arrives (FakeBody.tick, one a
+// TELEMETRY); the smallest lead seen in the passes it is watched.
+struct LeadWatch {
+  size_t seen = 0;
+  int least = 1 << 30;
+  uint32_t poses = 0;
+  void after_pass(FakeBody& b) {
+    for (; seen < b.sent.size(); seen++) {
+      const Sent& s = b.sent[seen];
+      if (s.type != KILO_MSG_POSE || s.payload.size() != sizeof(kilo_pose_t)) continue;
+      kilo_pose_t k;
+      std::memcpy(&k, s.payload.data(), sizeof k);
+      int lead = (int16_t)(k.tick - b.tick);
+      if (lead < least) least = lead;
+      poses++;
+    }
+  }
+};
+
+// A trot and a trick with the card at boot 20's speed (30 ms a call, one write 95.6 ms): a save's calls run on
+// the card's own core, so the loop goes on. Each second's data reaches the card about a second later, moving
+// or not; the loop makes no card call while he moves and no pass of it waits for the card (every pass takes
+// the rig's 4 ms); the board's look-ahead (each POSE's lead over the board's tick) is what it is with no saving
+// at all; and a power cut at any pass leaves every block on the card whole, the newest within about two
+// seconds of the cut.
+void test_saver_during_moves() {
+  MindConfig cfg;
+  cfg.remote = true;
+  cfg.rear_up_key = 1;
+  struct Run {
+    double worst_behind = 0;   // the card's newest record behind the clock, from 2 s into the walk on
+    uint64_t worst_pass_us = 0;  // the longest pass while he moves
+    uint32_t loop_calls = 0;     // the loop's own card calls while he moves
+    uint32_t core_calls = 0;
+    uint32_t cuts = 0, cuts_bad = 0;
+    double cut_worst = 0;
+    LeadWatch lead;
+  };
+  auto session = [&](bool saving, Run* out) {
+    FakeCard card;
+    card.write_us = 30000;
+    card.sync_us = 30000;
+    CardRig r(cfg, card, saving);
+    r.start();
+    r.run_ms(4000);  // the scan, the first saves
+    uint32_t loop0 = r.loop_calls(), core0 = card.core_calls;
+    uint64_t walk_at = r.body.clock.t;
+    r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: the trot
+    for (int k = 0; k < 2500; k++) {        // 10 s of walking, then B6, then A1 (the rear-up)
+      if (k == 2500 - 1) r.body.event(KILO_EVENT_IR_KEY, 0x02);
+      if (k == 600) card.slow_once_us = 95600;
+      uint64_t t = r.body.clock.t;
+      r.pass();
+      bool moving = r.mind.walker().active() || r.mind.player().busy();
+      if (moving && r.body.clock.t - t > out->worst_pass_us) out->worst_pass_us = r.body.clock.t - t;
+      out->lead.after_pass(r.body);
+      if (saving && r.body.clock.t - walk_at > 2000000) {
+        double behind = (double)r.body.clock.t / 1e6 - card_newest_s(card, 1);
+        if (behind > out->worst_behind) out->worst_behind = behind;
+      }
+      if (saving && k % 97 == 0) {  // the power goes now: what the card keeps
+        FakeCard cut = card;
+        cut.power_cut();
+        std::vector<Block> bs;
+        out->cuts++;
+        if (!card_blocks(cut, 1, &bs) || bs.empty()) out->cuts_bad++;
+        double behind = (double)r.body.clock.t / 1e6 - card_newest_s(cut, 1);
+        if (behind > out->cut_worst) out->cut_worst = behind;
+      }
+    }
+    for (int k = 0; k < 400 && r.mind.walker().active(); k++) {
+      r.pass();
+      out->lead.after_pass(r.body);
+    }
+    r.run_ms(1000);
+    r.key(0x42, 4);  // A1: the rear-up
+    for (int k = 0; k < 2000 && (r.mind.remote().busy() || r.mind.player().busy()); k++) {
+      uint64_t t = r.body.clock.t;
+      r.pass();
+      if (r.body.clock.t - t > out->worst_pass_us) out->worst_pass_us = r.body.clock.t - t;
+      out->lead.after_pass(r.body);
+      if (saving) {
+        double behind = (double)r.body.clock.t / 1e6 - card_newest_s(card, 1);
+        if (behind > out->worst_behind) out->worst_behind = behind;
+      }
+    }
+    out->loop_calls = r.loop_calls() - loop0;
+    out->core_calls = card.core_calls - core0;
+    CHECK(!r.ring_has("loop: a pass took") && !r.ring_has("card: BEHIND"));
+    if (saving) {
+      r.run_ms(3000);
+      CHECKF(r.saver.write_max_us() >= 95600 && std::strcmp(r.saver.write_max_what(), "writing blocks") == 0, "%s %u",
+             r.saver.write_max_what(), (unsigned)r.saver.write_max_us());
+      CHECKF(r.saver.behind_max_s() <= 2 && r.core.out_of_order == 0, "unsaved_max_s %u, %u out of order",
+             (unsigned)r.saver.behind_max_s(), (unsigned)r.core.out_of_order);
+      char line[256];
+      r.mind.metric_line(r.mind.metric_lines() - 1, line, 204);
+      CHECKF(std::strncmp(line, "card_calls: core=", 17) == 0, "%s", line);
+    }
+  };
+  Run with, without;
+  session(true, &with);
+  session(false, &without);
+  std::printf("  moving with the card at boot 20's speed: the card's newest record at most %.2f s old (a power cut: "
+              "%.2f s, %u cuts, %u damaged); the longest pass %u us; the loop's card calls %u, the core's %u; the "
+              "least POSE lead %d ticks (%d without saving, %u and %u POSEs)\n",
+              with.worst_behind, with.cut_worst, (unsigned)with.cuts, (unsigned)with.cuts_bad,
+              (unsigned)with.worst_pass_us, (unsigned)with.loop_calls, (unsigned)with.core_calls, with.lead.least,
+              without.lead.least, (unsigned)with.lead.poses, (unsigned)without.lead.poses);
+  CHECKF(with.worst_behind < 2.2, "the card %.2f s behind while he moves", with.worst_behind);
+  CHECKF(with.cuts > 20 && with.cuts_bad == 0 && with.cut_worst < 2.2, "%u of %u cuts damaged, %.2f s lost",
+         (unsigned)with.cuts_bad, (unsigned)with.cuts, with.cut_worst);
+  CHECKF(with.loop_calls == 0 && with.core_calls > 30, "loop %u core %u", (unsigned)with.loop_calls,
+         (unsigned)with.core_calls);
+  CHECKF(with.worst_pass_us == 4000 && without.worst_pass_us == 4000, "the longest pass %u us (%u without saving)",
+         (unsigned)with.worst_pass_us, (unsigned)without.worst_pass_us);
+  CHECKF(with.lead.poses == without.lead.poses && with.lead.least == without.lead.least && with.lead.least >= 0,
+         "POSEs %u against %u, least lead %d against %d", (unsigned)with.lead.poses, (unsigned)without.lead.poses,
+         with.lead.least, without.lead.least);
+}
+
+// A card slower than the recorder fills it (every call 400 ms more) through a long walk: the save falls
+// behind and catches up once he stands; nothing is lost or written twice (the card's blocks are every seq
+// from the first, once each, byte for byte what RAM holds), and the calls reached the card's core in order.
+// Then a RAM ring so small that blocks are overwritten before the slow card has them: the saver says so,
+// starts a file of its own after the gap, and still writes nothing twice.
+void test_saver_falls_behind() {
+  MindConfig cfg;
+  cfg.remote = true;
+  {
+    FakeCard card;
+    CardRig r(cfg, card, true);
+    r.start();
+    r.run_ms(3000);
+    r.core.extra_us = 400000;
+    r.body.event(KILO_EVENT_IR_KEY, 0x68);
+    r.run_ms(20000);
+    double behind_walking = (double)r.body.clock.t / 1e6 - card_newest_s(card, 1);
+    r.body.event(KILO_EVENT_IR_KEY, 0x02);
+    for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
+    r.core.extra_us = 0;
+    r.run_ms(20000);
+    std::vector<Block> bs;
+    CHECK(card_blocks(card, 1, &bs) && !bs.empty());
+    const FlightStore& f = r.mind.recorder().flight();
+    uint32_t dup = 0, gap = 0, differ = 0;
+    for (size_t i = 0; i < bs.size(); i++) {
+      if (i > 0 && bs[i].h.seq <= bs[i - 1].h.seq) dup++;
+      if (i > 0 && bs[i].h.seq > bs[i - 1].h.seq + 1) gap++;
+      uint32_t s = bs[i].h.seq;
+      if (f.has(s) && f.sealed(s) && (f.used(s) != bs[i].h.used || bs[i].h.crc32 != ((const kilo_record_block_header_t*)f.block(s))->crc32))
+        differ++;
+    }
+    std::printf("  a card 400 ms a call slower: %.1f s behind after 20 s of walking; then %zu blocks on the card, "
+                "seq %u..%u, %u written twice, %u gaps, %u unlike RAM\n",
+                behind_walking, bs.size(), (unsigned)bs.front().h.seq, (unsigned)bs.back().h.seq, (unsigned)dup,
+                (unsigned)gap, (unsigned)differ);
+    CHECKF(behind_walking > 3, "%.1f s: the slow card did not fall behind", behind_walking);
+    CHECK(dup == 0 && gap == 0 && differ == 0 && bs.front().h.seq <= 1);
+    CHECKF((double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5, "not caught up");
+    CHECK(r.core.out_of_order == 0 && r.core.served == r.hand.posted());
+  }
+  {
+    // 64 KB of RAM: four blocks; the card's core 2 s a call
+    FakeCard card;
+    CardRig r(cfg, card, true, true, 4 * record::kBlockBytes);
+    r.start();
+    r.run_ms(3000);
+    r.core.extra_us = 2000000;
+    r.body.event(KILO_EVENT_IR_KEY, 0x68);
+    r.run_ms(30000);
+    r.body.event(KILO_EVENT_IR_KEY, 0x02);
+    for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
+    r.core.extra_us = 0;
+    r.run_ms(10000);
+    // each file's whole blocks (a block the ring took back while it was being written ends its file cut short:
+    // its CRC tells the reader, and nothing after it is in that file)
+    std::vector<Block> bs;
+    uint32_t cut_short = 0;
+    for (const std::string& n : names(card, ".krc")) {
+      const std::vector<uint8_t>& d = card.files[n];
+      size_t at = 0;
+      while (at + KILO_RECORD_BLOCK_HEADER_SIZE <= d.size()) {
+        kilo_record_block_header_t h;
+        std::memcpy(&h, d.data() + at, sizeof h);
+        std::vector<Block> one;
+        if (h.used < sizeof h || at + h.used > d.size() || !parse_blocks(d.data() + at, h.used, &one)) {
+          cut_short++;
+          CHECKF(at + h.used >= d.size(), "%s: a bad block before its end", n.c_str());
+          break;
+        }
+        bs.insert(bs.end(), one.begin(), one.end());
+        at += h.used;
+      }
+    }
+    uint32_t dup = 0;
+    for (size_t i = 1; i < bs.size(); i++) dup += bs[i].h.seq <= bs[i - 1].h.seq;
+    std::printf("  64 KB of RAM, the card 2 s a call: %zu whole blocks on the card in %zu files, %u cut short, %u "
+                "written twice\n", bs.size(), names(card, ".krc").size(), (unsigned)cut_short, (unsigned)dup);
+    CHECKF(r.ring_has("were overwritten in RAM before they could be saved") && dup == 0 && !bs.empty() &&
+               names(card, ".krc").size() >= 2,
+           "%u written twice, %zu files", (unsigned)dup, names(card, ".krc").size());
+    CHECK(r.core.out_of_order == 0);
+  }
+}
+
+// The card taken by another user (a kernel update, a body flash: Moment::card_free false): no save's call goes
+// to the card's core meanwhile, a call already there ends first, and after 30 s it is BEHIND, saying by what;
+// free again, the save goes on. (The saver driven by hand here, beside a Mind that records.)
+void test_saver_card_taken() {
   MindConfig cfg;
   cfg.remote = true;
   FakeCard card;
-  card.write_us = 30000;
-  card.sync_us = 30000;
-  CardRig r(cfg, card, true);
+  CardRig r(cfg, card, true, false);
   r.start();
-  r.run_ms(3000);
-  walk_once(r);
-  card.slow_once_us = 95600;
-  for (int k = 0; k < 5000 && !card.busy(); k++) r.pass();  // a save under way: a file open
-  CHECK(card.busy());
-  uint32_t calls = card.calls;
-  size_t poses = r.body.count(KILO_MSG_POSE);
-  r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: a trot
-  r.pass();
-  CHECK(r.mind.walker().active() && !r.mind.card_safe());
-  int k = 0;
-  for (; k < 500 && r.body.count(KILO_MSG_POSE) == poses; k++) r.pass();
-  int during_save = k;
-  CHECKF(r.body.count(KILO_MSG_POSE) > poses, "no POSE 2 s after the key");
-  r.run_ms(3000);
-  CHECKF(card.calls == calls, "%u card calls during the walk", card.calls - calls);
-  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6
-  for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
-  r.run_ms(12000);  // the post-roll, 2 s of quiet, then the save goes on
-  CHECKF(card.calls > calls && !card.busy(), "%u calls since", card.calls - calls);
-  CHECKF(r.saver.write_max_us() >= 95600 && std::strcmp(r.saver.write_max_what(), "writing blocks") == 0, "%s %u",
-         r.saver.write_max_what(), (unsigned)r.saver.write_max_us());
-  CHECK(!r.ring_has("loop: a pass took") && !r.ring_has("loop: a quiet pass took"));
-  // The same key with no save under way: the walk starts no sooner.
-  poses = r.body.count(KILO_MSG_POSE);
-  r.body.event(KILO_EVENT_IR_KEY, 0x68);
-  k = 0;
-  for (; k < 500 && r.body.count(KILO_MSG_POSE) == poses; k++) r.pass();
-  std::printf("  the trot's first POSE %d ms after the key with a save under way, %d ms without\n",
-              4 * (during_save + 1), 4 * (k + 1));
-  CHECKF(during_save <= k + 1, "%d passes against %d", during_save, k);
+  record::Saver::Moment m = {true, true, false, nullptr, nullptr};
+  auto run = [&](uint32_t ms) {
+    for (uint32_t t = 0; t < ms; t += 4) {
+      r.pass();
+      r.saver.poll(m);
+    }
+  };
+  run(3000);
+  CHECK(r.saver.scanned() && card.core_calls > 0);
+  // a save under way: the card is taken with a call at the core
+  for (int k = 0; k < 2000 && !r.saver.handed(); k++) {
+    r.pass();
+    r.saver.poll(m);
+  }
+  CHECK(r.saver.handed());
+  m.card_free = false;
+  m.taken = "a kernel update";
+  run(100);
+  uint32_t core = card.core_calls;
+  CHECK(!r.saver.handed() && r.hand.free());  // the call under way ended, its result taken
+  run(35000);
+  CHECKF(card.core_calls == core && r.saver.behind() && r.ring_has("the card is taken (a kernel update)"),
+         "%u calls, behind %d", card.core_calls - core, (int)r.saver.behind());
+  m.card_free = true;
+  m.taken = nullptr;
+  run(3000);
+  CHECKF(!r.saver.behind() && card.core_calls > core && r.ring_has("card: saving again") &&
+             (double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5,
+         "behind %d", (int)r.saver.behind());
 }
 
 // Boot 25's session: stand, three rear-ups 5 s apart, B6, then the tricks of rows 2 and 3 back to
@@ -945,18 +1178,28 @@ void test_saver_failures() {
            (double)r.body.clock.t / 1e6 - card_newest_s(*card, 1));
   }
   {
-    // no safe moment: the body in a mode of its own (here CALIB) for 40 s: BEHIND, saying what with
+    // no quiet moment: the body in a mode of its own (here CALIB) for 40 s. The card once read, the saves go
+    // on meanwhile (the card's core makes them); never read, the loop has no moment to read it in: BEHIND,
+    // saying what with.
     FakeCard card;
     CardRig r(cfg, card, true);
     r.start();
     r.run_ms(3000);
     r.body.mode = KILO_MODE_CALIB;
     r.run_ms(40000);
-    CHECKF(r.saver.behind() && r.ring_has("no quiet moment to write in (the body moving by itself"),
-           "behind %d", (int)r.saver.behind());
-    r.body.mode = KILO_MODE_IDLE;
-    r.run_ms(2000);
-    CHECK(!r.saver.behind() && r.ring_has("card: saving again"));
+    CHECKF(!r.saver.behind() && (double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5, "behind %d",
+           (int)r.saver.behind());
+    FakeCard card2;
+    CardRig r2(cfg, card2, true);
+    r2.body.mode = KILO_MODE_CALIB;
+    r2.start();
+    r2.run_ms(40000);
+    CHECKF(r2.saver.behind() && !r2.saver.scanned() &&
+               r2.ring_has("no quiet moment to read it in (the body moving by itself"),
+           "behind %d", (int)r2.saver.behind());
+    r2.body.mode = KILO_MODE_IDLE;
+    r2.run_ms(2000);
+    CHECK(!r2.saver.behind() && r2.ring_has("card: saving again"));
   }
   {
     // no card at all: nothing touches it, the recorder runs on, and after 30 s it says so
@@ -1016,7 +1259,9 @@ int main() {
   test_rear_up_run();
   test_play_session_log();
   test_saver();
-  test_saver_yields_to_a_walk();
+  test_saver_during_moves();
+  test_saver_falls_behind();
+  test_saver_card_taken();
   test_saver_failures();
   test_saver_boot25_session();
   test_hello_lost_at_boot();

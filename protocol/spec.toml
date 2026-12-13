@@ -2498,7 +2498,7 @@ name = "REC_SAVE"
 id = 0x56
 dir = "client_to_mind"
 kind = "command"
-doc = "The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (at the next safe moment). Controller only. RESULT OK, or UNSUPPORTED (no card)."
+doc = "The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card)."
 fields = [
   { name = "mode", type = "u8", range = [0, 2] },
 ]

@@ -61,8 +61,11 @@ struct MindRig {
     mind.poll();
     pass_work(before);
     pass_card(fake_card_calls() - card_before, quiet_before || mind.card_safe());
+    if (card_core != nullptr) card_core->step();  // the card's own core, beside the loop
     body.react();
   }
+  // The card saver's second core (fake_card.h), when the test gives the Mind a saver.
+  SimCardCore* card_core = nullptr;
   // Every pass of every Mind test is held to the engine's budget, counted, not timed (engine/work.h): the
   // planners' slice and the walk's solves. A pass over it is the fault of boot 19 (a posture move worked
   // out in one go held the loop 574 ms and tripped the board's link watchdog).
@@ -82,9 +85,10 @@ struct MindRig {
     }
   }
   // The card saver's share, counted too: an SD card call busy-waits in the Pi's driver (29-34 ms after a run
-  // save.6 ms the slowest), so it is made only in a quiet pass (Mind::card_moment: nothing
-  // streams or moves, util/pass_watch.h), and few a pass. quiet: this pass's or the one before's (the
-  // laptop's read-back runs first in a pass, on the last pass's word).
+  // save, 96 ms the slowest), so the loop makes one itself only in a quiet pass (Mind::card_moment: nothing
+  // streams or moves, util/pass_watch.h), and few a pass; a save's calls are the card core's (not counted
+  // here: they do not stop the loop). quiet: this pass's or the one before's (the laptop's read-back runs
+  // first in a pass, on the last pass's word).
   static constexpr uint32_t kCardCallsMax = 2;  // SAVE_ON: create and close; a read-back: close one file, open the next
   void pass_card(uint32_t calls, bool quiet) {
     WorkMax& w = work_max();
