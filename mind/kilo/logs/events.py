@@ -499,7 +499,7 @@ def boot(s: flight.Stream | None, lines: list[str] | None = None) -> BootInfo | 
     recording that does not reach back to the boot, or a saved log alone: s None)."""
     for r in (s.of(R.BOOT) if s is not None else []):
         b = r.rec
-        opts = {k.upper(): str(getattr(b, k)) for k in ("rear_up", "behaviour", "record_save", "light_sleep", "sound",
+        opts = {k.upper(): str(getattr(b, k)) for k in ("behaviour", "record_save", "light_sleep", "sound",
                                                          "mdns", "boot_probe", "planner_bench")}
         return BootInfo(r.t_us, f"{b.build:08x}", opts, r.texts.get("marker", ""))
     for t_us, text in [(g.t_us, g.text) for g in (s.logs if s is not None else [])] + [(0, x) for x in (lines or [])]:

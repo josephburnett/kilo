@@ -2482,8 +2482,7 @@ record = "BOOT"
 texts = ["marker"]
 fields = [
   { name = "build", type = "u32" },
-  { name = "rear_up", type = "u8", note = "the build options (kernel/src/options.h), KILO_ dropped" },
-  { name = "behaviour", type = "u8" },
+  { name = "behaviour", type = "u8", note = "the build options (kernel/src/options.h), KILO_ dropped" },
   { name = "record_save", type = "u8" },
   { name = "light_sleep", type = "u8" },
   { name = "sound", type = "u8" },

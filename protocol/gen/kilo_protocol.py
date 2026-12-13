@@ -1381,11 +1381,10 @@ class RecLoop:
 
 @dataclass
 class RecBoot:
-    SIZE: ClassVar[int] = 12
-    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBBB')
+    SIZE: ClassVar[int] = 11
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBB')
     build: int = 0
-    rear_up: int = 0  # the build options (kernel/src/options.h), KILO_ dropped
-    behaviour: int = 0
+    behaviour: int = 0  # the build options (kernel/src/options.h), KILO_ dropped
     record_save: int = 0
     light_sleep: int = 0
     sound: int = 0
@@ -1396,7 +1395,6 @@ class RecBoot:
     def _fixed_values(self) -> list:
         v: list = []
         v.append(self.build)
-        v.append(self.rear_up)
         v.append(self.behaviour)
         v.append(self.record_save)
         v.append(self.light_sleep)
@@ -1410,14 +1408,13 @@ class RecBoot:
     def _from_fixed(cls, v: tuple, **extra):
         kw: dict = {}
         kw['build'] = v[0]
-        kw['rear_up'] = v[1]
-        kw['behaviour'] = v[2]
-        kw['record_save'] = v[3]
-        kw['light_sleep'] = v[4]
-        kw['sound'] = v[5]
-        kw['mdns'] = v[6]
-        kw['boot_probe'] = v[7]
-        kw['planner_bench'] = v[8]
+        kw['behaviour'] = v[1]
+        kw['record_save'] = v[2]
+        kw['light_sleep'] = v[3]
+        kw['sound'] = v[4]
+        kw['mdns'] = v[5]
+        kw['boot_probe'] = v[6]
+        kw['planner_bench'] = v[7]
         kw.update(extra)
         return cls(**kw)
 

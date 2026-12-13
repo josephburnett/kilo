@@ -321,7 +321,6 @@ boolean CKernel::Initialize (void)
 	{	// the build line's facts as data (rec_boot), the stream's first typed record
 		kilo_rec_boot_t Boot;
 		Boot.build = KILO_BUILD;
-		Boot.rear_up = KILO_REAR_UP;
 		Boot.behaviour = KILO_BEHAVIOUR;
 		Boot.record_save = KILO_RECORD_SAVE;
 		Boot.light_sleep = KILO_LIGHT_SLEEP;

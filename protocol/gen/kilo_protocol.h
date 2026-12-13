@@ -894,8 +894,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_rec_loop_t, ring_max) == 84, kilo_sa_rec_loop_r
 
 typedef struct KILO_PACKED kilo_rec_boot_s {
     uint32_t build;
-    uint8_t rear_up; /* the build options (kernel/src/options.h), KILO_ dropped */
-    uint8_t behaviour;
+    uint8_t behaviour; /* the build options (kernel/src/options.h), KILO_ dropped */
     uint8_t record_save;
     uint8_t light_sleep;
     uint8_t sound;
@@ -903,17 +902,16 @@ typedef struct KILO_PACKED kilo_rec_boot_s {
     uint8_t boot_probe;
     uint8_t planner_bench;
 } kilo_rec_boot_t;
-#define KILO_REC_BOOT_SIZE 12u
-KILO_STATIC_ASSERT(sizeof(kilo_rec_boot_t) == 12, kilo_sa_rec_boot_size);
+#define KILO_REC_BOOT_SIZE 11u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_boot_t) == 11, kilo_sa_rec_boot_size);
 KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, build) == 0, kilo_sa_rec_boot_build);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, rear_up) == 4, kilo_sa_rec_boot_rear_up);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, behaviour) == 5, kilo_sa_rec_boot_behaviour);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, record_save) == 6, kilo_sa_rec_boot_record_save);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, light_sleep) == 7, kilo_sa_rec_boot_light_sleep);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, sound) == 8, kilo_sa_rec_boot_sound);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, mdns) == 9, kilo_sa_rec_boot_mdns);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, boot_probe) == 10, kilo_sa_rec_boot_boot_probe);
-KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, planner_bench) == 11, kilo_sa_rec_boot_planner_bench);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, behaviour) == 4, kilo_sa_rec_boot_behaviour);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, record_save) == 5, kilo_sa_rec_boot_record_save);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, light_sleep) == 6, kilo_sa_rec_boot_light_sleep);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, sound) == 7, kilo_sa_rec_boot_sound);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, mdns) == 8, kilo_sa_rec_boot_mdns);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, boot_probe) == 9, kilo_sa_rec_boot_boot_probe);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, planner_bench) == 10, kilo_sa_rec_boot_planner_bench);
 
 typedef struct KILO_PACKED kilo_rec_pi_power_s {
     uint8_t event; /* enum pi_power_event */
