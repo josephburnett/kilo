@@ -84,6 +84,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo.logs import battery
+from kilo.protocol import kilo_protocol as _P
 
 A16 = 16.0
 POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
@@ -117,6 +118,7 @@ STILL_DPS = 8.0        # held still: both rates under this
 MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
 MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
 # poses
+SERVO_TICKS = round((_P.MODEL_SERVO_LAG_MS + _P.MODEL_SERVO_TAU_MS) / _P.TICK_MS)  # a key's angles reached: its servos' dead time and lag
 RUN_MIN_S = 0.5        # a run of frames on one support counts when held this long (from its first key, the lag on)
 SUPPORT = {0b01111: "four feet", 0b01110: "left front up", 0b01101: "right front up", 0b01011: "right hind up",
            0b00111: "left hind up", 0b11100: "hind feet and tail", 0b01100: "hind feet"}  # POSE support bits
@@ -1105,7 +1107,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
             g = f
             while g + 1 < n and pred[g + 1]["support"] == sup:
                 g += 1
-            lo, hi = first[f] + watch.LAG_TICKS, last[g] + watch.LAG_TICKS
+            lo, hi = first[f] + SERVO_TICKS, last[g] + SERVO_TICKS
             w = [(a, b) for tk, a, b in reads if lo <= tk <= hi]
             if (hi - lo) * 0.02 >= RUN_MIN_S and len(w) >= 3:
                 mn = sum(-pred[k]["pitch"] for k in range(f, g + 1)) / (g - f + 1)
