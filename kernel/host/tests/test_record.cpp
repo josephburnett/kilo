@@ -448,13 +448,14 @@ void test_rear_up_run() {
     const std::string& t = w->payload;
     CHECKF(t.find(" load=") != std::string::npos && t.find(" joint=") != std::string::npos &&
                t.find(" margin=") != std::string::npos, "%s", t.c_str());
-    // how far it got, and the frame of the load's peak (the rise onto the stand): stopped before it, so
+    // how far it got, and the frame of the load's peak (the way down's "lower", the right hind shoulder with
+    // his weight 3.5 mm to his right; the rise onto the stand close under it): stopped before it, so
     // kilo.logs.battery does not count this play's dip
     size_t a = t.find(" reached="), b = t.find(" load_frame=");
     CHECKF(a != std::string::npos && b != std::string::npos, "%s", t.c_str());
     if (a != std::string::npos && b != std::string::npos) {
       int reached = atoi(t.c_str() + a + 9), load_frame = atoi(t.c_str() + b + 12);
-      CHECKF(reached >= 1 && reached < load_frame && load_frame == 4, "%s", t.c_str());
+      CHECKF(reached >= 1 && reached < load_frame && load_frame == 11, "%s", t.c_str());
     }
   }
 }

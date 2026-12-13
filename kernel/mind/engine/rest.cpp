@@ -682,12 +682,23 @@ void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll) {
   *pitch = p;
 }
 
-uint8_t support_at(const BodyModel& m, const Rest& r) {
+uint8_t support_at(const BodyModel& m, const Rest& r, Servos s, const Joints* j) {
   real p = 0, q = 0;
   telemetry_any(m, r, &p, &q);
   int pa = planner::round_i(p * 16), ra = planner::round_i(q * 16);
   bool carried = pa >= KILO_POSE_PITCH_MIN && pa <= KILO_POSE_PITCH_MAX && ra >= KILO_POSE_ROLL_MIN && ra <= KILO_POSE_ROLL_MAX;
-  return carried ? support_bits(r.contacts) : kNothingPushes;
+  if (!carried) return kNothingPushes;
+  uint32_t on = r.contacts;
+  if (j != nullptr) {
+    V3 P[kPoints];
+    real rad[kPoints];
+    points(m, s, *j, P, rad);
+    real floor = (real)1e18;
+    for (int i = 0; i < kPoints; i++) floor = m_min(floor, mul(r.R, P[i]).z - rad[i]);
+    for (int i = 0; i < kPoints; i++)
+      if (((kFeet | kTail) >> i & 1) && mul(r.R, P[i]).z - rad[i] - floor <= kShareMm) on |= 1u << i;
+  }
+  return support_bits(on);
 }
 
 void orientation_of(real pitch, real roll, Rest* out) {

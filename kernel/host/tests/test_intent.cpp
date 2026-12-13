@@ -264,9 +264,11 @@ void test_engine_moves() {
   g.posture = KILO_POSTURE_SIT;
   g.tempo = 1;
   CHECK(mv.build_from(m, KILO_POSTURE_STAND, g) && mv.stages() == 1 && mv.trick().frames[0].dur == 25);
-  // up from REST: the hind legs first (the body's own all-at-once comes within 4 mm of the edge)
+  // up from REST: the hind legs first (the body's own all-at-once comes within 6.4 mm of the edge, his weight
+  // 3.5 mm to his right; under the posture planner's 7.5)
   g.posture = KILO_POSTURE_STAND;
-  CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 2 && mv.direct_margin() < 4);
+  CHECKF(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 2 && mv.direct_margin() < 7, "%d stages, %.2f mm",
+         mv.stages(), (double)mv.direct_margin());
   CHECKF(std::strncmp(mv.plan_text(), "hind shoulders+hind knees, then front", 37) == 0, "%s", mv.plan_text());
   // down to REST: the front first; between sitting and resting: through standing, in one move
   g.posture = KILO_POSTURE_REST;
@@ -334,13 +336,13 @@ void test_the_way_holds_in_every_model() {
     std::printf("posture: with a way set aside, worked out in %u rest steps (%u judging the nominal best only)\n",
                 (unsigned)sliced.plan_steps(), (unsigned)nominal.plan_steps());
   }
-  // 2. up from REST, the centre of mass 3 mm forward and 3 mm left of Kilo's, the corners 9 mm off: the one
-  // way that keeps the weight inside (the hind legs first) puts his nose down with the centre of mass forward.
-  // No move, once, and why; asked again, the same answer at once (the way is kept with its verdict)
+  // 2. up from REST, the centre of mass 3 mm forward of Kilo's and 3 mm left of his middle, the corners 9 mm
+  // off: the one way that keeps the weight inside (the hind legs first) puts his nose down with the centre of
+  // mass forward. No move, once, and why; asked again, the same answer at once (the way is kept with its verdict)
   {
     planner::BodyModel m;
     m.com_dx_mm += 3;
-    m.com_dy_mm += 3;
+    m.com_dy_mm = 3;
     g.posture = KILO_POSTURE_STAND;
     judged = engine::PostureMove();
     judged.judge_uncertainty(9);

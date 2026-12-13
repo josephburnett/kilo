@@ -355,7 +355,8 @@ using test::old_pee;
 
 void test_every_move_is_watched() {
   uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
-  {  // the model says the old pee tips him over: refused before a key goes out, and why
+  {  // the model says the old pee tips him over (the nominal model: his weight 3.5 mm to his right, [model.correction]
+     // com_dy_mm): refused before a key goes out, and why
     engine::Predictor pr;
     Trick t = old_pee();
     engine::Joints from;
@@ -370,7 +371,7 @@ void test_every_move_is_watched() {
     CHECK(r.player.start(t) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
     CHECKF(r.player.result().state == PlayState::Failed && r.player.result().refused && r.keys().empty() &&
-               r.log.has("trick alive_pee_sit: refused: the model says he tips over: within the model's uncertainty"),
+               r.log.has("trick alive_pee_sit: refused: the model says he tips over: his "),
            "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().refused, r.keys().size());
   }
   {  // the engine's pee: not refused; on a body that does what the model says it plays to its end, every key

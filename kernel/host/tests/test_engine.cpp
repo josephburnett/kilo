@@ -669,7 +669,8 @@ void test_the_servo_loads() {
   Rest rt = rest(m, Servos::Reseated, sit);
   CHECKF(worst_load(m, Servos::Reseated, sit, rt).kgcm < m.hold_kgcm, "sit");
   // boot 21's "paws" (shoulders -76, knees -63) and "rise1" (-70, -40): past what the hind servos hold (on the
-  // hind feet and the tail, the hind foot he leans to: 1.29 level, 1.57 leaned)
+  // hind feet and the tail, the right hind, which his weight 3.5 mm to his right loads more: 1.58 and 1.44 level,
+  // 1.73 and 1.62 leaned)
   Joints paws = {{0, -15, 0, -15, -15, -76, -76, -25, -25, -63, -63}};
   Joints rise1 = {{0, -16, 0, -15, -15, -70, -70, -25, -25, -40, -40}};
   const Joints* olds[] = {&paws, &rise1};
@@ -677,7 +678,7 @@ void test_the_servo_loads() {
   for (const Joints* j : olds) {
     r = rest(m, Servos::Reseated, *j, &r);
     WorstLoad w = worst_load(m, Servos::Reseated, *j, r);
-    CHECKF(w.kgcm > 1.2 && w.kgcm < 1.65 && (w.joint == shoulder(planner::RB)), "%.3f joint %d", (double)w.kgcm, w.joint);
+    CHECKF(w.kgcm > 1.5 && w.kgcm < 1.8 && (w.joint == shoulder(planner::RB)), "%.3f joint %d", (double)w.kgcm, w.joint);
     CHECK(leg_load(m, Servos::Reseated, *j, r, true).feet_g == 0);  // the paws carry nothing
   }
   // a move: the most along it, and the share of its samples past hold_kgcm

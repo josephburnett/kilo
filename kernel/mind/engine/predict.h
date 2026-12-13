@@ -37,10 +37,10 @@
 //   the start and refuses a move past hold_over_s there (the model's servo gives way);
 //   the verdict: he TIPS (a move without its own path is refused before it is played) when, in any of the
 //   models, he comes to rest on something he does not rest on without having gone over (engine/rest.h
-//   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). Within
-//   what the model does not know he goes over: the recorded pee, at the lift, with the centre of mass 3 mm to
-//   the right, rolls onto his right knee (roll -24, nose up 16..24 while the nominal says +1..+7; the
-//   recording: -23 and 23) and on over onto his right shoulders. The trick dynamics (kilo.tricks.dynamics
+//   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). The
+//   recorded pee, at the lift, rolls onto his right knee (the recording: roll -23, nose up 23) and on over
+//   onto his right shoulders on the nominal model (his weight 3.5 mm to his right); with it in the middle
+//   only the corner 3 mm to the right did. The trick dynamics (kilo.tricks.dynamics
 //   goes_over, the same corners of the centre of mass) give the same verdict on every one of the original's
 //   tricks (mind/tests/test_engine_tricks.py);
 //   he ROCKS (reported, not refused) when a topple drops a point more than kDropMaxMm or a corner stands more
@@ -85,8 +85,8 @@ struct Prediction {
   bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, kBalanceMarginMm inside them
   bool tripod[tricks::kMaxFrames] = {};          // on the hind feet and the tail's tip only
   // what can push on the floor at frame f's end, by the model (engine/rest.h support_at: the feet and the
-  // tail's tip among the rest's contacts, kNothingPushes where the key cannot carry his attitude): what the
-  // key declares and the board balances through
+  // tail's tip on the floor or within kShareMm of it, kNothingPushes where the key cannot carry his attitude):
+  // what the key declares and the board balances through
   uint8_t support[tricks::kMaxFrames] = {};
   // how far he can be tipped each way, along the move into frame f and its hold, before his centre of mass is
   // over the edge of what carries him (engine/rest.h tilt_room, the nominal model; the least along the move,

@@ -45,26 +45,22 @@ items 2, 5, 6, 7, 8, 13, 23, 24 and 27 from the recordings.
      photograph from the side.
 
 5. **Centre of mass to the side, and the lean on the stand.**
-   - Gap: `com_dy_mm` is 0, not weighed. The predictor's verdict matches
-     every play near the edge only from -4 to -3, to his right (the pee
-     went over; the scratch, paw wash and kick held); not applied, since
-     it changes the rear-up's plan and the walks. No held
-     attitude can measure it: on rigid legs a lean on three or four feet
-     is the feet's geometry. On the hind feet and the tail the lean changes
-     side with the stand: knees -63 0.6 to 1.7° left, knees -80 3.8° left,
-     knees -110 1.6 to 3.7° right. The model's lean there moves 1.3 to 1.8°
-     per degree of a hind shoulder's zero, 0.6 to 0.9 of a hind knee's, the
-     same way at every stand, so no fixed zero leans it both ways; a hind
-     servo's give whose load turns with the knees' bend could (inference);
-     on the trick dynamics a hind knee's zero 2° off or one knee twice as
-     soft leans both stands the same way. The get-ups agree on the side:
-     3 mm right fits the stall over his left, 6 mm right fails every right
-     throw.
-     The model counts the most lean seen (`tripod_lean_deg` 3.7).
+   - Gap: `com_dy_mm` is -3.5, his weight to his right, fitted, not
+     weighed: the predictor's verdict matches every play near the edge
+     only from -4 to -3 (the pee went over; the scratch, paw wash and kick
+     held); the get-ups and the rear-up's falls say the same side. With it
+     the walks at +4 and +5 turn a joint 10.34 to 10.39° in a tick against
+     the board's 10 (10.3 allowed): the body's lean while a right foot
+     swings adds to the swing; a smaller swing per tick slows the top
+     level (item for the owner). On the hind feet and the tail the lean
+     changes side with the stand: knees -63 0.6 to 1.7° left, knees -80
+     3.8° left, knees -110 1.6 to 3.7° right; no fixed zero leans it both
+     ways. `tripod_lean_deg` 3.7 counts the most lean seen, partly his
+     weight's side now in the model too.
    - Why: every tip to the side.
    - To close: the kitchen scale under the left feet and the right feet
-     (`com_dy_mm` to half a millimetre); servo give in the predictor's rest,
-     fitted to the stands.
+     (`com_dy_mm` to half a millimetre); the walk's swing kept inside the
+     board's slew with the lean in it.
 
 6. **Tilt sensor offset, and what held poses keep.**
    - Gap: standing level the sensor reads 2.3° nose down and 0.5° roll
@@ -144,16 +140,13 @@ items 2, 5, 6, 7, 8, 13, 23, 24 and 27 from the recordings.
 
 15. **Lean on three legs.**
     - Gap: measured roll less the model's, a leg up: sitting, the left
-      front paw (the model leans him 9 to 11° right) +3.9 (face wash) and
-      +6.5 (hi); standing, the left front (kick) +1.6, the right front
-      (paw wash) -1.5, the left hind (scratch, model 12.3° right) -3.4,
-      (come here) -1.2. No zero within 5° of any leg joint makes the
-      scratch's: the model's lean there moves at most 0.2° per degree. The
-      compliant statics (`kilo.measure.statics`, sag 4) fits these no
-      better than the rigid rest (2.1 against 1.4° rms).
+      front paw +3.9 (face wash) and +6.7 (hi), the right front -2.0;
+      standing, the left front (kick) +1.6, the right front (paw wash)
+      -1.5, the left hind (scratch) -3.0, (come here) -1.1. A give in
+      proportion to the load moves each of these toward Kilo (item 39) but
+      is not in the model.
     - Why: three-legged tricks pass close to the edge.
-    - To close: a held three-legged pose per leg in the self-measurement;
-      servo give in the predictor's rest.
+    - To close: item 39.
 
 16. **The self-measurement tips him too little.**
     - Gap: most lifts do not reach the tipping point; its fit (feet 132.8
@@ -221,15 +214,17 @@ Where the board's balance through the declared support falls short.
     - Gap: the watch stops a move when the error, carried on at its rate
       until anything acts (about 0.19 s for the board's correction, 0.18 s
       for a stop), is past the room the model gives him that way. That room
-      is the rigid model's. On the rear-up's stand it is 22 to 28° of roll,
-      but Kilo went over at about 13° when his right hind leg folded. On those
-      falls the rule stops 40 to 80 ms later than the old 9° roll limit
-      (that limit did not save him either). The rear-up's "lower" asks
-      about 115°/s nose down against the 50°/s the correction follows. It is
-      named in the log, not changed.
+      is the rigid model's: on the rear-up's stand 19.6° of roll to his
+      right (his weight to his right), but Kilo went over at about 13° when
+      his right hind leg folded. On boot 28's two falls the rule stops 40
+      ms sooner than with his weight in the middle, still about 80 ms after
+      the old 9° roll limit (which did not save him either). A give in
+      proportion to the load (item 39) leaves that room at 23°. The
+      rear-up's "lower" asks about 115°/s nose down against the 50°/s the
+      correction follows. It is named in the log, not changed.
     - Why: one rule for every move only works if the room is his.
-    - To close: the legs' give under load in the room (items 2 and 5), from
-      the stand's recorded rolls; then replay the falls against the rule.
+    - To close: the hind leg folding under load in the room (items 2 and
+      39), from the stand's recorded rolls; then replay the falls.
 
 21. **Where nothing balances yet.**
     - Gap: in the walks a foot is always up and on three feet, so the board
@@ -253,17 +248,14 @@ Where the board's balance through the declared support falls short.
 
 23. **Tipping margin.**
     - Gap: the margins (7.5 mm for a posture, 3 mm for the rear-up) are
-      chosen. On the one path, the rear-up apart, 145 plays held from 0.0
-      mm and 7 went over: the pee three times (2.1 mm), hi twice on its
-      old way back (0.1, 0.2), good boy (0.1) and a sitting move started
-      while he still stood (34.4). No margin separates them. The verdict
-      refuses the three pees and the three scratches, which held; with the
-      centre of mass 3.5 mm right (item 5) it refuses the pees alone. It
-      plays hi's way back
+      chosen. On the one path, the rear-up apart, 145 plays held and 6
+      went over: the pee three times (1.3 mm), hi twice on its old way
+      back (1.9, 1.3) and a sitting move started while he still stood
+      (30.9). No margin separates them (held from 0.0 mm). The verdict
+      refuses the three pees and no play that held; it plays hi's way back
       (sitting to standing in 0.8 s; he rolled onto his left) and good boy
-      (the model kept him up on his hind feet; he came down onto his
-      front): both leave sitting for another stance, which the rigid rest
-      puts at once where he did not go (inference).
+      (stopped as he came down onto his front): both leave sitting for
+      another stance (item 41).
     - Why: it decides which moves play.
     - To close: a verdict on a change of stance out of sitting (the trick
       dynamics', or a margin on the move into it); more plays near the edge.
@@ -424,15 +416,23 @@ Where the board's balance through the declared support falls short.
       trips are among them and read as the spec's.
 
 39. **The predictor's legs do not give.**
-    - Gap: the rest the predictor finds stands on rigid legs. On three legs
-      he leans off it (left front up: +1.6 to +6.5° of roll; right front
-      up: -1.5; left hind up: -1.2 to -3.4), on the hind feet the lean
-      changes side with the knees, and on the stand the room to tip is 22°
-      of roll by the model where he went over near 13. The laptop's
-      compliant statics fits worse than rigid (2.1 against 1.4° rms).
+    - Gap: the rest the predictor finds stands on rigid legs. Each leg
+      servo giving 4° per kg cm it carries, in the kernel's rest, moves the
+      held poses toward Kilo (roll off the model, the mean over the moves,
+      2.3 to 1.9° rms; hi 6.7 to 5.5, face wash 3.9 to 3.1, kick 1.6 to
+      0.9, the right front up sitting -2.0 to -1.2) and the stand's pitch
+      (-3.1 to 0.1); the other moves fit best near 8. But on the rear-up's
+      stand (the hind servos at 1.4 to 1.7 kg cm, twice any other pose) the
+      model falls over from 6 up where Kilo stood, so left out one move at
+      a time it fits worse than rigid; not applied. Either the give is not
+      in proportion to the load (stiffer when loaded more) or the board's
+      balance takes it back (the held attitudes are after its correction):
+      not told apart. The laptop's compliant statics carries the feet only
+      (no haunches, knees or tail; inference: why it fits worse).
     - Why: the margin, the watch's room and every lean rest on it.
-    - To close: a give per joint under load in the kernel's rest, fitted to
-      the held poses `kilo log learn` lists, checked on plays left out.
+    - To close: the board's correction in each held pose taken out of the
+      reading, or held poses with the balance off; one leg servo's angle
+      against known loads (a weight on a known lever).
 
 40. **He cannot turn on his hind feet in the model.**
     - Gap: the dynamics' legs are rigid sideways and its feet only slip at
@@ -443,11 +443,12 @@ Where the board's balance through the declared support falls short.
       sideways, a hind foot sliding, or one hind leg folding late.
 
 41. **Leaving sitting for another stance.**
-    - Gap: the old way back from "hi" and "good boy" went over although
-      today's verdict plays them: the rigid rest picks a stance he did not
-      take.
+    - Gap: the old way back from "hi" (went over twice) and "good boy"
+      still plays with his weight to his right, and with the legs' give
+      tried (item 39): the rest finder picks a stance he did not take.
     - Why: a move the model passes can still put him down.
-    - To close: item 39, then these plays again on the predictor.
+    - To close: a verdict on a change of stance (the trick dynamics'), then
+      these plays again on the predictor.
 
 42. **The plan predicts no swing.**
     - Gap: the trot is predicted flat and rocks 3.4 to 6.3° of roll a

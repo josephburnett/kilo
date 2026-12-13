@@ -210,7 +210,10 @@ void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll);
 // board's reference). Past that (on his back, on a side, rolled far over: the key's attitude is cut to the
 // wire's limit) the reference is not where he is, a foot on the floor would push him toward a wrong one, and
 // the model says nothing can push: kNothingPushes. The predictor's (engine/predict.h) and the get-up's.
-uint8_t support_at(const BodyModel& m, const Rest& r);
+// With the pose's joints j (servos s), a foot or the tail's tip within kShareMm of the floor counts as well:
+// it carries his weight as leg_load() and support_margin() count it (the rigid rest finder stops on three
+// feet with the fourth a hair up; on Kilo the legs give and the fourth carries).
+uint8_t support_at(const BodyModel& m, const Rest& r, Servos s = Servos::Reseated, const Joints* j = nullptr);
 // A body orientation (Rest::R, for rest()'s `from`) whose up is what TELEMETRY's pitch and roll (degrees, as
 // above) say; the heading free. rest() from it finds where he comes to rest lying there.
 void orientation_of(real pitch, real roll, Rest* out);

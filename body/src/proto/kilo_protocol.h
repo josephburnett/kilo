@@ -1467,7 +1467,7 @@ enum kilo_param_id {
 /* One model: the corrections a self-measurement finds (CORRECTION_*), Kilo's servo zeros, tail,
    outline, head, inertia box, sensor and travel. Used by the mind only. */
 #define KILO_MODEL_CORRECTION_COM_DX_MM (-3.0)
-#define KILO_MODEL_CORRECTION_COM_DY_MM 0.0
+#define KILO_MODEL_CORRECTION_COM_DY_MM (-3.5)
 #define KILO_MODEL_CORRECTION_COM_DZ_MM 3.4
 #define KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM 4.0
 #define KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT {0.17, (-0.17), 0.17, (-0.17)}

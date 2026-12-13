@@ -27,14 +27,15 @@ def test_the_boot_21_pee_is_flagged_off_balance():
     j = watch.judge(p)
     assert j["off_balance"], j
     o = j["onset"]
-    # over to his right (roll -) and the nose up, against the model's lean the other way, going at 150 deg/s:
-    # past the room that way (the landing on the lifted right hind foot, and that landing's own edge)
-    assert o["roll"] < -15 and o["model_roll"] > 0 and o["nose_up"] > 10 and o["axis"] == "roll", o
+    # over to his right (roll -) and the nose up, going at 150 deg/s or more: past the room. The model, his weight
+    # 3.5 mm to his right, rolls him over that way too and further (-52), so what parts him from it first is the
+    # nose up (22 against the model's 10)
+    assert o["roll"] < -15 and o["model_roll"] < 0 and o["nose_up"] > 10 and o["axis"] == "pitch", o
     assert o["rate"] < -100 and abs(o["ahead"]) > o["room"], o
     assert 1.0 < o["at_s"] < 2.0
     assert j["worst"]["off"] > 30
-    # the model (the predictor asked again with the keys he was sent) says the move tips him
-    assert j["tips"] and "uncertainty" in j["why"]
+    # the model (the predictor asked again with the keys he was sent) says the move tips him, the nominal itself
+    assert j["tips"] and "uncertainty" not in j["why"], j["why"]
     text = watch.format_report([dict(j, t_s=232.0)], "b21")
     assert "1 OFF BALANCE" in text and "!!! OFF BALANCE" in text and "THE MODEL SAYS HE TIPS" in text
 
