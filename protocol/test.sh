@@ -25,6 +25,9 @@ LDLIBS="$(kilo_sanitizer_ldlibs "$CXX" "$BUILD")"
 echo "== generator up to date"
 "$PYTHON" "$HERE/gen.py" --check
 
+echo "== the frozen model (the tests' body) has the live model's keys"
+"$PYTHON" "$HERE/gen.py" --frozen "$BUILD/frozen"
+
 echo "== vendored copies (body/src/proto, kernel/mind/proto, mind/kilo/protocol) up to date"
 "$PYTHON" "$HERE/vendor.py" --check
 

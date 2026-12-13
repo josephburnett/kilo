@@ -1,21 +1,39 @@
-"""Test plumbing: a scripted peer (body end) on a loopback transport, speaking
+"""Test plumbing: the frozen model, and a scripted peer (body end) on a loopback transport, speaking
 the real codec (COBS + CRC) and the generated message layouts.
+
+The Python tests run on the frozen model (protocol/frozen_model.toml, installed here before anything
+reads the model): they test the code's properties on a body that does not change as Kilo learns his
+own. What Kilo needs of the live model is tested in kernel/host/tests/test_requirements.cpp.
 """
 
 from __future__ import annotations
 
-import threading
-import time
-from typing import Any, Callable
+import importlib.util
+from pathlib import Path
 
-import pytest
 
-from kilo.link.codec import DecodeError, Frame, KiloCodec
-from kilo.protocol import kilo_protocol as P
-from kilo.link.messages import KiloMessages
-from kilo.link.serial_link import LinkConfig, SerialLink
-from kilo.link.transport import loopback_pair
-from kilo.stepclock import StepClock
+def _install_frozen_model() -> None:
+    spec = importlib.util.spec_from_file_location("kilo_frozen_model",
+                                                  Path(__file__).resolve().parents[2] / "protocol" / "frozen.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.install()
+
+
+_install_frozen_model()
+
+import threading  # noqa: E402
+import time  # noqa: E402
+from typing import Any, Callable  # noqa: E402
+
+import pytest  # noqa: E402
+
+from kilo.link.codec import DecodeError, Frame, KiloCodec  # noqa: E402
+from kilo.protocol import kilo_protocol as P  # noqa: E402
+from kilo.link.messages import KiloMessages  # noqa: E402
+from kilo.link.serial_link import LinkConfig, SerialLink  # noqa: E402
+from kilo.link.transport import loopback_pair  # noqa: E402
+from kilo.stepclock import StepClock  # noqa: E402
 
 
 class Peer:

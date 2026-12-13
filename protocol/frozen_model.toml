@@ -1,0 +1,114 @@
+# The frozen model: a copy of protocol/spec.toml's [model] numbers (not [model.about]), the body the tests of
+# the code's properties run on. The live [model] changes as Kilo learns his body; this one does not, so a true
+# change to the live model breaks no test of a property. protocol/gen.py --frozen generates the protocol with
+# this [model] in place of the live one; the kernel's unit tests are built on it and the Python tests load it
+# (protocol/frozen.py). What Kilo needs of the live model is tested in kernel/host/tests/test_requirements.cpp.
+# Its keys are the live [model]'s (gen.py refuses one missing or extra); its numbers change only when a test
+# of a property needs a body it does not have.
+
+[model]
+foot_r_mm = 6
+reach_frac = 0.95
+knee_max_deg = 150
+stand_com_x_mm = 7.5
+body_mass = [183, 17, 0, 8]
+battery_mass = [58, 0, 0, -16]
+pi_mass = [45, -10, 0, 20]
+upper_leg_g = 14
+upper_leg_at = 0.8
+lower_leg_g = 4
+lower_leg_at = 0.5
+servo_lag_ms = 50
+servo_tau_ms = 70
+
+[model.correction]
+com_dx_mm = -3.0
+com_dy_mm = 0.0
+com_dz_mm = 3.4
+sag_deg_per_kg_cm = 4.0
+leg_dz_mm = [0.17, -0.17, 0.17, -0.17]
+imu_pitch_deg = 2.3
+imu_roll_deg = 0.5
+servo_lag_d_ms = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+servo_tau_d_ms = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+servo_give = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+sway_pitch_hz = 0.0
+sway_pitch_damp = 1.0
+sway_roll_hz = 0.0
+sway_roll_damp = 1.0
+tripod_lean_deg = 3.7
+
+[model.servo]
+czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59]
+reseated_rb_shoulder_czp = 88
+dir = [1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1]
+a2p_x1000 = 10963
+b_us = 600
+pulse_us = [500, 2500]
+hold_kgcm = 0.9
+hold_over_s = 1.0
+
+[model.tail]
+pivot_x_mm = -70.5
+pivot_z_mm = 24.0
+len_mm = 94.0
+droop_deg = 18.0
+axis_deg = 50.0
+sign = 1.0
+g = 6.0
+com_frac = 0.5
+servo_kgcm = 2.5
+mu = 0.5
+
+[model.outline]
+rear_x_mm = -88.0
+belly_z_mm = -24.0
+haunch_z_mm = 0.0
+back_z_mm = 34.0
+pi_rear_x_mm = -55.0
+pi_top_z_mm = 22.0
+top_half_width_mm = 21.0
+nose_x_mm = 110.0
+nose_z_mm = -5.0
+half_width_mm = 30.0
+hip_r_mm = 23.0
+knee_r_mm = 4.5
+floor_mu = 0.29
+
+[model.head]
+neck_x_mm = 72.0
+neck_z_mm = 19.0
+len_mm = 45.0
+half_width_mm = 22.0
+pan_sign = 1.0
+ear_x_mm = 12.0
+ear_z_mm = 62.0
+chin_z_mm = -17.0
+g = 18.0
+com_x_mm = 18.0
+com_z_mm = 8.0
+
+[model.inertia]
+frame_box_mm = [130, 60, 45]
+
+[model.sensor]
+ultrasonic_height_mm = 80
+ultrasonic_floor_tilt_deg = 12
+
+[model.travel]
+walk_ground_frac = 0.76
+trot_ground_frac = 1.0
+crawl_ground_frac = 1.0
+walk_steer_frac = 0.2
+trot_steer_frac = 0.1
+crawl_steer_frac = 0.2
+walk_turn_frac = 0.2
+trot_turn_frac = 0.14
+crawl_turn_frac = 0.2
+walk_yaw_dps = 4.3
+trot_yaw_dps = -0.3
+crawl_yaw_dps = 1.7
+walk_turn_yaw_dps = 3.0
+trot_turn_yaw_dps = 5.3
+crawl_turn_yaw_dps = 0.0
+trot_rock_extra_ms = 86.0

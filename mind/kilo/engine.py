@@ -7,7 +7,8 @@ laptop asks the kernel's own code: ``engine-judge`` (kernel/host, built by
 walk tick by tick with no body and prints every tick. ``plan()`` runs it and
 returns the ticks: what the judge (mind/tests/enginejudge.py), the
 calibration's table of asked angles (kilo.calibration) and ``kilo model
-apply``'s report read.
+apply``'s report read. A process on the frozen model (the tests': protocol/frozen.py) runs the
+engine-judge built on that model, ``build/engine-judge-frozen``.
 
 ``pack_pose_feet`` packs a POSE of four feet, as the walker sends them (the
 body's tests use it).
@@ -23,7 +24,8 @@ from kilo.protocol import kilo_protocol as P
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HOST = os.path.join(REPO, "kernel", "host")
-BIN = os.path.join(HOST, "build", "engine-judge")
+# the engine-judge built on the model this process has: the live one, or the tests' frozen one
+BIN = os.path.join(HOST, "build", "engine-judge-frozen" if getattr(P, "MODEL_FROZEN", False) else "engine-judge")
 HEAD_IDLE = -32768  # a POSE head value: left to IDLE
 
 
@@ -54,8 +56,8 @@ def binary(path: str | None = None) -> str:
     if path is not None:
         return path
     if not _made:
-        subprocess.run(["make", "-s", "-C", HOST, f"-j{os.cpu_count() or 2}", "build/engine-judge"], check=True,
-                       capture_output=True)
+        subprocess.run(["make", "-s", "-C", HOST, f"-j{os.cpu_count() or 2}", os.path.relpath(BIN, HOST)],
+                       check=True, capture_output=True)
         _made = True
     return BIN
 

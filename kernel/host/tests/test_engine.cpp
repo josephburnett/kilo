@@ -845,43 +845,19 @@ void test_the_rear_up() {
 // The remote's five levels of the walk and the crawl, each way (remote/remote.h): every
 // level's feet push measurably faster than the one below (8 % at least, the weight's waits counted:
 // the floor takes the same share of each, [model.travel]), with the heading trim Kilo walks straight
-// with (-0.23, boot 20; the crawl learned the same); and nothing clips once the walk is under way: no
-// joint faster than the body's slew (10 degrees a tick; the walk at 58 mm/s, as on the floor since
-// boot 19, reaches 10.2), every joint inside its limits, every foot inside POSE's range and the leg's
-// reach, the weight inside three feet; with the trim from -0.3 to +0.3 and the steer to +-1. The top
-// level keeps room for a larger trim: at +-0.3 it still goes faster than the level below.
-struct Level {
-  double pushed = 0;     // mm/s, from 300 ticks on
-  double fastest = 0;    // degrees a tick, from 250 ticks on
-  double room = 1e9;     // degrees, the least distance of a joint from its limit
-  double margin = 1e9;   // mm, on ticks with one foot up, from 250 on
-  bool inside = true;    // POSE's range and the leg's reach
-};
-const int8_t kJointLimits[16][2] = KILO_JOINT_LIMITS_INIT;
-Level level_walk(const Gait& g, Direction d, real v, real trim, real steer) {
+// with (-0.23, boot 20; the crawl learned the same). The top level keeps room for a larger trim: at +-0.3
+// it still goes faster than the level below. That nothing clips at any level, trim or steer (the board's
+// slew, the joints' limits, the weight inside three feet) is a requirement on Kilo's own body:
+// tests/test_requirements.cpp.
+double level_pushed(const Gait& g, Direction d, real v, real trim) {
   Solver& s = g_s;
-  s.start(g, d, v, 0, -1, steer, 0);
+  s.start(g, d, v, 0, -1, 0, 0);
   s.set_trim(trim);
-  Level out;
   TickPlan prev = s.next();
   double dist = 0;
   int n = 0;
-  const planner::BodyModel& m = s.model();
   for (int t = 1; t < 1000; t++) {
     TickPlan p = s.next();
-    if (t > 250) {
-      out.fastest = std::fmax(out.fastest, joint_step(prev, p, m));
-      if (bits(p.lifting) == 1) out.margin = std::fmin(out.margin, (double)p.margin);
-      for (int leg = 0; leg < kLegs; leg++) {
-        real x = (real)p.xq[leg] / 4, z = (real)p.zq[leg] / 4, t1, t2;
-        if (p.xq[leg] < -480 || p.xq[leg] > 480 || p.zq[leg] < 60 || p.zq[leg] > 440 || !m.reachable(x, z))
-          out.inside = false;
-        m.ik(leg, x, z, &t1, &t2);
-        double sh = -t1 * 180 / M_PI, kn = -(t2 * 180 / M_PI - (leg < 2 ? 90 : -90));
-        out.room = std::fmin(out.room, std::fmin(sh - kJointLimits[8 + leg][0], kJointLimits[8 + leg][1] - sh));
-        out.room = std::fmin(out.room, std::fmin(kn - kJointLimits[12 + leg][0], kJointLimits[12 + leg][1] - kn));
-      }
-    }
     if (t > 300) {
       double dd = 0;
       int k = 0;
@@ -895,8 +871,7 @@ Level level_walk(const Gait& g, Direction d, real v, real trim, real steer) {
     }
     prev = p;
   }
-  out.pushed = std::fabs(dist) / (n * 0.02);
-  return out;
+  return std::fabs(dist) / (n * 0.02);
 }
 
 void test_the_levels_are_honest() {
@@ -908,27 +883,13 @@ void test_the_levels_are_honest() {
       double below = 0;
       for (int m = 1; m <= remote::kSpeedSteps; m++) {
         real v = (real)(remote::speed_factor(g, sign * m) * (double)default_speed(g));
-        Level l = level_walk(g, d, v, kTrim, 0);
-        std::printf("  %s %+d: %.1f mm/s, the feet push %.1f\n", name, sign * m, (double)v, l.pushed);
-        CHECKF(l.pushed > 0.9 * (double)v, "%s %+d: %.1f mm/s asked, the feet push %.1f", name, sign * m, (double)v,
-               l.pushed);
-        CHECKF(l.pushed > 1.08 * below, "%s %+d: the feet push %.1f mm/s, the level below %.1f", name, sign * m,
-               l.pushed, below);
-        below = l.pushed;
-        const real trims[] = {(real)-0.3, kTrim, 0, (real)0.3};
-        const real steers[] = {(real)0.5, (real)-0.5, 1, -1};
-        for (int k = 0; k < 8; k++) {
-          real tr = k < 4 ? trims[k] : kTrim, st = k < 4 ? 0 : steers[k - 4];
-          Level c = k == 1 ? l : level_walk(g, d, v, tr, st);
-          // (the body's safety slew is 10 a tick: 10.3 is a tick it cuts by a third of a degree; the walk +4 with a
-          // trim of 0.30 asks 10.26 since the centre of mass is 3.4 mm higher, [model.correction] com_dz_mm)
-          CHECKF(c.fastest <= 10.3,"%s %+d trim %.2f steer %.2f: a joint turned %.2f deg in a tick", name, sign * m,
-                 (double)tr, (double)st, c.fastest);
-          CHECKF(c.room >= 0 && c.inside, "%s %+d trim %.2f steer %.2f: a joint %.1f deg inside its limit, inside %d",
-                 name, sign * m, (double)tr, (double)st, c.room, (int)c.inside);
-          CHECKF(c.margin >= g.margin_mm - 1.5, "%s %+d trim %.2f steer %.2f: the weight %.2f mm inside", name,
-                 sign * m, (double)tr, (double)st, c.margin);
-        }
+        double pushed = level_pushed(g, d, v, kTrim);
+        std::printf("  %s %+d: %.1f mm/s, the feet push %.1f\n", name, sign * m, (double)v, pushed);
+        CHECKF(pushed > 0.9 * (double)v, "%s %+d: %.1f mm/s asked, the feet push %.1f", name, sign * m, (double)v,
+               pushed);
+        CHECKF(pushed > 1.08 * below, "%s %+d: the feet push %.1f mm/s, the level below %.1f", name, sign * m,
+               pushed, below);
+        below = pushed;
       }
       // the top keeps room for a larger trim
       for (real tr : {(real)-0.3, (real)0.3}) {
