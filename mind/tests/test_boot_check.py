@@ -5,7 +5,9 @@ with the previous trick's end)."""
 
 from __future__ import annotations
 
-from kilo.logs import boot, flight, walkrec
+import math
+
+from kilo.logs import boot, flight, walkrec, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
 
@@ -31,9 +33,15 @@ def _play(s: flight.Stream, t0: int, tick0: int, end: str, end_after_ticks: int,
     s.marks.append(walkrec.Mark(t0, "model", {"knot": ""}))  # a straight move: no knot (engine/predict.h)
     s.frames.append(_frame(t0 + 1000, "tx", P.Pose(epoch=7, tick=tick0 + 30, flags=0x1F, leg=[0] * 8,
                                                   head=[0, 0, 0], pitch=round(2 * 16), roll=1, support=0)))
+    # the body's answer to the model's path (26 -> -2 nose up over 30 ticks), as the watch has it: the servos'
+    # dead time, then their first-order lag
+    model, x_prev = 26.0, -watch.DEAD_TICKS
     for i in range(0, end_after_ticks + 1, 2):
-        u = min(1.0, max(0.0, (i - 6) / 30))
-        model = 26.0 + (-2.0 - 26.0) * u
+        while x_prev < i - watch.DEAD_TICKS:
+            dt = min(0.05, i - watch.DEAD_TICKS - x_prev)
+            x_prev += dt
+            path = 26.0 + (-2.0 - 26.0) * min(1.0, max(0.0, x_prev / 30))
+            model += (path - model) * (1 - math.exp(-dt * P.TICK_MS / P.MODEL_SERVO_TAU_MS))
         off = nose_off if i else 0.0  # the first reading is where he starts: the watch starts the model there
         s.frames.append(_frame(t0 + i * 20_000, "rx", _tel(tick0 + i, model + off, corr=12.0 if i < 20 else 0)))
     t_end = t0 + end_after_ticks * 20_000

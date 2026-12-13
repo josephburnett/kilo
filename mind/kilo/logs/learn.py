@@ -1098,6 +1098,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
             first.setdefault(idx[i], k.tick)
             last[idx[i]] = k.tick
         reads = [(watch._unwrap(m.tick, k0), -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
+        lag = round(watch.SERVO_S / 0.02)  # the servos' dead time and lag, ticks: a key's pose is read this long after it
         n = min(len(first), len(pred))
         f = 0
         while f < n:
@@ -1105,7 +1106,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
             g = f
             while g + 1 < n and pred[g + 1]["support"] == sup:
                 g += 1
-            lo, hi = first[f] + watch.LAG_TICKS, last[g] + watch.LAG_TICKS
+            lo, hi = first[f] + lag, last[g] + lag
             w = [(a, b) for tk, a, b in reads if lo <= tk <= hi]
             if (hi - lo) * 0.02 >= RUN_MIN_S and len(w) >= 3:
                 mn = sum(-pred[k]["pitch"] for k in range(f, g + 1)) / (g - f + 1)
