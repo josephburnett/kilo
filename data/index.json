@@ -2137,7 +2137,7 @@
      "kind": "trick",
      "plays": 1,
      "ended": {
-      "FAILED": 1
+      "DONE": 1
      }
     },
     {
@@ -3885,7 +3885,14 @@
    "fetched_at": "2026-12-13T18:38:39Z",
    "laptop_clock": null,
    "notes": "",
-   "observations": []
+   "observations": [
+    {
+     "file": "observations/b32-rear-up-front.md",
+     "bytes": 1193,
+     "source": "a video seen by a session",
+     "play": "39.6 s, rear_up"
+    }
+   ]
   }
  ],
  "sets": [

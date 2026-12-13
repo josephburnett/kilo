@@ -307,12 +307,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: the engine as a library the laptop calls, or JSON.
 
 42. **Parts of the mind and the model exist again in Python.**
-    - Gap: behaviour, perception, intent, the link client, a Python board
-      and the geometry, about 9,000 lines, repeat the kernel for test
-      vectors.
-    - Why: each change is made twice or the copy goes stale.
-    - To close: item 41, the kernel making its own vectors, the copies
-      deleted. The trick dynamics stay: they are another model.
+    - Gap: behaviour, perception, intent, the link client, a Python board,
+      the geometry, two rest finders and three physics, about 11,000
+      lines, repeat the kernel. The trick dynamics is a second body: it
+      alone has the legs' give, friction and contact.
+    - Why: each change is made twice or the copy goes stale; the planner
+      and the analysis judge two bodies.
+    - To close: item 41; the laptop replays recordings through the
+      kernel's code; the copies deleted; the dynamics' physics and numbers
+      moved into the one model and its simulator, then deleted too.
 
 43. **Learned numbers sit in the protocol.**
     - Gap: each learned number means generate, vendor, rebuild, commit;
@@ -329,15 +332,41 @@ Where the code is not yet one path, one model and one stream.
     - Why: the study starts from a pose he does not stand in.
     - To close: the study starts from the spec's STAND.
 
-45. **Unused code, and no speaker.**
-    - Gap: no speaker is wired, so the sound system runs for nobody;
-      hand-made fixtures repeat boots now in `data/`.
-    - Why: two sources for what happened; code nobody runs.
-    - To close: fixtures read from `data/`; the sound system waits on the
-      owner's decision.
+45. **Fixtures that repeat the recordings; sound never heard.**
+    - Gap: hand-made fixtures repeat boots now in `data/`; the sound
+      system has never played on Kilo (a speaker is to be fitted).
+    - Why: two sources for what happened; sound untested on him.
+    - To close: fixtures read from `data/`; one sound checked on Kilo once
+      the speaker is in.
 
 46. **The board has no room, and solves legs the mind also solves.**
     - Gap: 29,504 of 30,720 bytes; about 2 KB is a second leg solver for
       foot-mode poses.
     - Why: no board feature fits; two solvers must agree.
     - To close: waits on the owner's decision.
+
+47. **Kilo's state is held in pieces, and its ideas are defined many times.**
+    - Gap: no one structure holds what he is and what he is now. Fallen
+      has seven definitions (the board's mode ends after its reflex, so
+      the behaviour can start a get-up past the get-up's own checks);
+      posture now has ten readers each judging their own way (the guard
+      trusts what was asked, not what he does); busy is built per gate (a
+      flash or a calibration change passes during a get-up or the
+      self-measurement); the learning counts every stopped play as off
+      balance; distance zones exist three times and the personality's do
+      nothing; still, the tick and the servo's response are typed again
+      on the laptop; the last battery reading, posture and active move
+      each have several holders.
+    - Why: a change misses a copy, parts act on different beliefs, and
+      the analysis can mislabel what happened.
+    - To close, in order: the battery in one place (marks in millivolts,
+      one tired latch); posture asked and posture is, with one fallen
+      rule; one record of who has the body; pose and body as one
+      structure the planner and watch take and return; its changes
+      recorded; then items 41 and 42.
+
+48. **A setting lives only on the card.**
+    - Gap: saving is switched on by a marker file on the card, which the
+      card tool copies across writes.
+    - Why: a fresh card comes up with saving off.
+    - To close: saving on in the build; the marker and its copying gone.
