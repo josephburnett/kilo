@@ -1138,9 +1138,14 @@ lowpass_shift = 2
 #                     room the watch needs to stop him before the reflex does (engine/rear.h
 #                     kRearPitchCap). Under 90: past upright he goes over backward, and on his back the
 #                     roll trips the reflex. Chosen, not measured: no play has passed 75 nose up.
+#   still_dps         still: every body rate under this (deg/s). The one "still" of the fall: the reflex
+#                     lays him down once he is still after a fall (body/src/core/reflex.h), the state
+#                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h,
+#                     mind/kilo/intent/estimate.py), the get-up's gates wait for it (tricks/model.h).
 [fall]
 deg = 75
 tripod_pitch_deg = 85
+still_dps = 20
 
 # Head (SET_HEAD): the mind's defaults and limits.
 #   speed_dps  default look() / `kilo head` slew, deg/s (0 = only the body's 500 deg/s safety slew)
@@ -2006,7 +2011,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 5                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); bump on any change
+walk_format = 6                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2145,7 +2150,7 @@ PLAY_END = 9                   # rec_play_end: how it ended
 PLAY_STOP = 10                 # rec_play_stop: the play was stopped (the watch, or a stop asked); the landing if one
 PLAY_VERDICT = 11              # rec_play_verdict: what the watch saw of a play that is over, and the servo load
 KEY = 12                       # rec_key: a remote key's arrival at its action (ACCEPTED), then its outcome
-STATE = 13                     # rec_state: the state estimate changed
+STATE = 13                     # rec_state: the state estimate changed (boots before host.walk_format 6; POSTURE since)
 CHOICE = 14                    # rec_choice: the behaviour chose another activity
 WATCH = 15                     # rec_watch: one reading the watch judged (each TELEMETRY while a predicted move plays)
 LOOP = 16                      # rec_loop: the loop's timing and the link's errors, once a second
@@ -2153,6 +2158,8 @@ BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
 REQUEST = 19                   # rec_request: a move asked of the one request path (kernel/mind/request/request.h) and its answer
 BATTERY = 20                   # now_battery: the battery as the mind judges it changed (its pack at rest, its level, tired)
+POSTURE = 21                   # now_posture: the posture as the mind holds it changed (what was asked and by whom, what the estimate says he is, down)
+ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2235,7 +2242,50 @@ ON_RIGHT_SIDE = 6
 ON_BACK = 7
 ON_END = 8
 
-[enums.estimate_cmd]           # rec_state.asked: the posture asked (intent/table.h Cmd)
+[enums.posture_source]         # now_posture.source: where what was asked comes from (kernel state/posture.h)
+NONE = 0                       # nothing he holds: a walk, a trick or the self-measurement moves him, a fall, or nothing yet
+GOAL = 1                       # the SET_POSTURE goal latched (its asker: now_posture.asker)
+PLAY_END = 2                   # no goal: a trick that ended DONE or STOPPED left him in its end posture
+REFLEX = 3                     # no goal: the board's fall reflex laid him down (EVENT LYING: REST, then LIMP)
+
+[enums.activity]               # now_activity.holder: who has the body, the first of activity_flags set (kernel state/activity.h)
+IDLE = 0                       # nothing has him
+FLASH = 1
+UPDATE = 2
+LAPTOP = 3
+MEASURE = 4
+GET_UP = 5
+POSTURE_MOVE = 6
+WALK = 7
+TRICK = 8
+IDLE_MOVE = 9
+KEY = 10
+BEHAVIOUR = 11
+BOARD = 12
+ASLEEP = 13
+LIMP = 14
+STREAM = 15
+POSTURE_CHECK = 16
+
+[flags.activity_flags]         # now_activity.flags: everything that has the body this pass, in the order of enum activity (bit n: activity n + 1)
+FLASH = 0                      # a body flash: the flasher has the link
+UPDATE = 1                     # a kernel update
+LAPTOP = 2                     # a laptop client holds the body (CONTROL take)
+MEASURE = 3                    # the self-measurement runs
+GET_UP = 4                     # the get-up: an intent getting him up from a side or his back (the righting's)
+POSTURE_MOVE = 5               # a posture intent (stand, sit, rest) moves him: its move planned, played or the servos waking
+WALK = 6                       # a walk (the walker's stream)
+TRICK = 7                      # a trick plays (a key's, the behaviour's, an intent's move, the alive layer's tricks): not its small moves
+IDLE_MOVE = 8                  # one of the alive layer's small moves plays
+KEY = 9                        # a remote key's action is under way (a trick being made or played, a walk being stopped)
+BEHAVIOUR = 10                 # the behaviour runner runs (and no laptop holds the body)
+BOARD = 11                     # the board moves by itself: TELEMETRY mode STREAM, FALLEN, CALIB or BOOT
+ASLEEP = 12                    # light sleep
+LIMP = 13                      # the servos are off (mode LIMP, or not powered), or no TELEMETRY
+STREAM = 14                    # the board reports a POSE stream (TELEMETRY flag STREAM or mode STREAM)
+POSTURE_CHECK = 15             # a posture intent between its moves: nothing moves, the estimate settles where he ended
+
+[enums.estimate_cmd]           # rec_state.asked, now_posture.asked: the posture asked (intent/table.h Cmd)
 NONE = 0
 STAND = 1
 SIT = 2
@@ -2547,6 +2597,35 @@ fields = [
   { name = "need_mv", type = "u16", unit = "mV", note = "what every move on a key needs (the highest move limit of them, at least empty)" },
   { name = "tired_mv", type = "u16", unit = "mV", note = "tired under this (need_mv + tired_margin_mv) ..." },
   { name = "clear_mv", type = "u16", unit = "mV", note = "... until this (+ tired_clear_mv)" },
+]
+
+[structs.now_posture]          # 16 B: POSTURE, and the mind's posture now (kernel state/posture.h Posture)
+record = "POSTURE"
+texts = []
+fields = [
+  { name = "state", type = "u8", enum = "estimate_state", note = "is: the state estimate" },
+  { name = "before", type = "u8", enum = "estimate_state", note = "... the estimate before this record's" },
+  { name = "confidence", type = "u8", unit = "%", note = "... how sure, when it took this state" },
+  { name = "resting", type = "u8", enum = "estimate_state", note = "... the last upright or fallen state it held (MOVING and UNKNOWN do not replace it)" },
+  { name = "down", type = "u8", note = "1: down (state/posture.h down(): the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving since)" },
+  { name = "reflex", type = "u8", note = "1: the board's fall reflex holds him (TELEMETRY mode FALLEN)" },
+  { name = "posture", type = "u8", note = "asked: what the body was asked to hold or was left in (enum posture; 255 none)" },
+  { name = "flags", type = "u8", flags = "posture_flags", note = "... its flags (a goal's)" },
+  { name = "asked", type = "u8", enum = "estimate_cmd", note = "... as the estimate's prior" },
+  { name = "source", type = "u8", enum = "posture_source", note = "... where it comes from" },
+  { name = "asker", type = "u8", note = "... who asked the move or posture that put it there (enum request_asker; 255: the board, or nobody)" },
+  { name = "pad", type = "u8" },
+  { name = "pitch", type = "i16", unit = "a16", note = "the TELEMETRY at the change" },
+  { name = "roll", type = "i16", unit = "a16" },
+]
+
+[structs.now_activity]         # 4 B: ACTIVITY, and who has the body now (kernel state/activity.h Activity)
+record = "ACTIVITY"
+texts = ["name"]
+fields = [
+  { name = "holder", type = "u8", enum = "activity", note = "who has the body: the first of flags" },
+  { name = "asker", type = "u8", note = "who asked the move under way (enum request_asker; 255: none)" },
+  { name = "flags", type = "u16", flags = "activity_flags", note = "everything that has the body" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER

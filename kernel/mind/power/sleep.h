@@ -141,11 +141,12 @@ class Hardware {
 
 // What the Mind tells it each pass.
 struct Activity {
-  bool busy = false;          // the walker, a trick, the remote's action, the behaviour runner
+  bool busy = false;          // something has him (Kilo::now.activity sleep_busy(): a move, the behaviour runner)
   uint32_t host_events = 0;   // the host server's connections + requests so far: a change is laptop activity
   uint32_t host_clients = 0;  // clients connected now
   bool host_holds = false;    // a laptop client holds (controls) the body
-  bool lying_rest = false;    // lying in REST, the servos powered (Mind::lying_rest)
+  bool lying_rest = false;    // lying in REST, the servos powered (Kilo::now.posture rest_held(), no walk or trick)
+  bool board_moving = false;  // the board moves him by itself (Kilo::now.activity: state/activity.h board_moves)
 };
 
 class Sleep {
@@ -197,7 +198,6 @@ class Sleep {
   bool posed_elsewhere();
   void network(uint64_t now);
   void net_set(Net n, uint64_t now);
-  bool moving_mode() const;
 
   SerialLink& link_;
   request::Requests& req_;

@@ -550,17 +550,6 @@ void Recorder::choice(const char* chosen, const char* reason, uint8_t energy, ui
   typed(KILO_WALK_RECORD_CHOICE, &c, sizeof c, chosen != nullptr ? chosen : "none", reason != nullptr ? reason : "");
 }
 
-void Recorder::estimate(uint8_t state, uint8_t before, uint8_t asked, uint8_t confidence, int16_t pitch, int16_t roll) {
-  kilo_rec_state_t e;
-  e.state = state;
-  e.before = before;
-  e.asked = asked;
-  e.confidence = confidence;
-  e.pitch = pitch;
-  e.roll = roll;
-  typed(KILO_WALK_RECORD_STATE, &e, sizeof e);
-}
-
 void Recorder::pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s, uint32_t mind_up_s) {
   kilo_rec_pi_power_t p;
   p.event = event;

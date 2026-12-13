@@ -41,8 +41,11 @@
 //               gives up while he is down, he is sent LIMP and the host says
 //               so (the eyes). Nose or tail down (ON_END):
 //               no step, given up.
-// The Mind starts it by itself once he has lain still on a side or his back
-// for a moment (Mind::righting_step), and B1 starts it too.
+// Only an intent asked as the get-up (be(..., get_up), the request path's
+// get_up(): the Mind's righting once he has lain still on a side or his back
+// for a moment, B1, a key's stand while he is down) takes a Right step; any
+// other intent that finds him down ends there ("he is down"), not limp, and
+// leaves him to the righting.
 //
 // be(goal):
 //   Settle   wait (up to kSettleWaitUs) for the estimate to leave MOVING;
@@ -119,15 +122,16 @@ class Intent {
   void set_host(IntentHost* h) { host_ = h; }
   // A righting move is playing or about to.
   bool righting_now() const { return active() && fallen(from_) && phase_ == Phase::Move; }
-  // The intent works on getting him up from a side or his back (a try under way or the next one coming).
-  bool righting() const { return active() && goal_ == State::Standing && (fallen(from_) || rightings_ > 0); }
+  // The intent is the get-up (asked as one: a try under way or the next one coming).
+  bool righting() const { return active() && get_up_; }
 
   // Be in goal (Standing, Sitting or Resting). balance: the posture's balance flag once there (1 on, else
   // off). who: for the log ("remote B6", "behaviour"). False (and *why) when the goal is none of the three or
   // the body's protocol is not ours; nothing is sent then.
-  // tempo: the engine's moves this many times their own pace (engine::kPostureTempoMin..Max).
+  // tempo: the engine's moves this many times their own pace (engine::kPostureTempoMin..Max). get_up: the
+  // get-up (only it takes a Right step; the request path's get_up() alone asks for it).
   bool be(State goal, int8_t balance = -1, const char* who = "", const char** why = nullptr,
-          planner::real tempo = 1);
+          planner::real tempo = 1, bool get_up = false);
   // The engine's last move (its way, margin and trick), for the tests and the log.
   const engine::PostureMove& posture_move() const { return posture_; }
   void forget_moves() { posture_.forget(); }  // (for the tests) the moves worked out ahead forgotten
@@ -190,6 +194,7 @@ class Intent {
   uint64_t asked_at_ = 0;
   State goal_ = State::Unknown;
   bool balance_ = false;
+  bool get_up_ = false;             // asked as the get-up (be()): it may take a Right step
   State from_ = State::Unknown;     // the state the step under way began in
   State to_ = State::Unknown;       // ...and where it means to end
   const tricks::Trick* move_ = nullptr;
@@ -214,6 +219,8 @@ class Intent {
 };
 
 uint8_t posture_of(State s);  // KILO_POSTURE_STAND, _SIT or _REST for the three goals
+// The get-up leads from s to standing (the generated steps, kNext: a Right edge): a side or his back.
+bool get_up_from(State s);
 
 }  // namespace intent
 }  // namespace kilo

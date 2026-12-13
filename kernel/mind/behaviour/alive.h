@@ -110,6 +110,7 @@
 #include "planner/model.h"
 #include "platform.h"
 #include "request/request.h"
+#include "state/posture.h"
 #include "util/logring.h"
 
 namespace kilo {
@@ -169,9 +170,11 @@ class Alive {
   // standing), Off; moving: a posture move (an intent), a walk or a key's action has the body, the layer
   // waits; calm: the tree's choice is idle or explore, or the mind got him up for an asked trick (Random
   // only); head_pan, head_tilt: where a SET_HEAD hold has the head (0 when not held: a standing move starts
-  // and ends there); where: the posture the state estimate has him settled in (KILO_POSTURE_STAND, _SIT,
-  // else 0). now in seconds.
-  void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t where);
+  // and ends there); asked: what was asked (Kilo::now.posture asked(): the goal latched, else the end
+  // posture of the trick that ended; state::kNoPosture none); where: the posture the state estimate has him
+  // settled in (Kilo::now.posture where(): KILO_POSTURE_STAND, _SIT, _REST, else 0). now in seconds.
+  void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
+            uint8_t where);
   // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the
@@ -198,8 +201,9 @@ class Alive {
   double next_trick_at() const { return trick_at_; }  // the next occasional one (0: not timed yet)
   uint32_t looks() const { return looks_; }
 
-  bool standing() const { return variant_ == Variant::Stand; }
-  bool sitting() const { return variant_ == Variant::Sit; }
+  // The posture the layer moves from (intent/table.h State: STANDING, SITTING, else UNKNOWN).
+  bool standing() const { return held_ == intent::State::Standing; }
+  bool sitting() const { return held_ == intent::State::Sitting; }
   Mode mode() const { return mode_; }
   uint32_t moves() const { return moves_; }
   uint32_t moves_of(AliveMove m) const { return counts_[(int)m]; }
@@ -224,9 +228,9 @@ class Alive {
   uint32_t redraws() const { return redraws_; }
 
  private:
-  enum class Variant : uint8_t { None, Stand, Sit };
-  Variant wanted(uint8_t where) const;  // the posture the layer moves from: the one held, else the estimate's
-  void enter(Variant v, double now);
+  // the posture the layer moves from: what was asked, else the estimate's
+  intent::State wanted(uint8_t asked, uint8_t where) const;
+  void enter(intent::State v, double now);
   void leave();
   AliveMove pick(bool standing);
   void plan_stand(AliveMove m, double scale);
@@ -255,7 +259,7 @@ class Alive {
   LogRing& log_;
   PyRandom rng_;
   planner::BodyModel model_;
-  Variant variant_ = Variant::None;
+  intent::State held_ = intent::State::Unknown;
   Mode mode_ = Mode::Off;
   double entered_ = 0, next_at_ = 0;
   AliveMove last_ = AliveMove::kCount;

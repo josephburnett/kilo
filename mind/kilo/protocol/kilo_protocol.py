@@ -331,6 +331,8 @@ class WalkRecord(enum.IntEnum):
     PI_POWER = 18
     REQUEST = 19
     BATTERY = 20
+    POSTURE = 21
+    ACTIVITY = 22
 
 
 class RunKind(enum.IntEnum):
@@ -423,6 +425,33 @@ class EstimateState(enum.IntEnum):
     ON_RIGHT_SIDE = 6
     ON_BACK = 7
     ON_END = 8
+
+
+class PostureSource(enum.IntEnum):
+    NONE = 0
+    GOAL = 1
+    PLAY_END = 2
+    REFLEX = 3
+
+
+class Activity(enum.IntEnum):
+    IDLE = 0
+    FLASH = 1
+    UPDATE = 2
+    LAPTOP = 3
+    MEASURE = 4
+    GET_UP = 5
+    POSTURE_MOVE = 6
+    WALK = 7
+    TRICK = 8
+    IDLE_MOVE = 9
+    KEY = 10
+    BEHAVIOUR = 11
+    BOARD = 12
+    ASLEEP = 13
+    LIMP = 14
+    STREAM = 15
+    POSTURE_CHECK = 16
 
 
 class EstimateCmd(enum.IntEnum):
@@ -595,6 +624,25 @@ class WalkFlags(enum.IntFlag):
     TRICK = 1 << 4
     SAVED = 1 << 5
     EARLIER_BOOT = 1 << 6
+
+
+class ActivityFlags(enum.IntFlag):
+    FLASH = 1 << 0
+    UPDATE = 1 << 1
+    LAPTOP = 1 << 2
+    MEASURE = 1 << 3
+    GET_UP = 1 << 4
+    POSTURE_MOVE = 1 << 5
+    WALK = 1 << 6
+    TRICK = 1 << 7
+    IDLE_MOVE = 1 << 8
+    KEY = 1 << 9
+    BEHAVIOUR = 1 << 10
+    BOARD = 1 << 11
+    ASLEEP = 1 << 12
+    LIMP = 1 << 13
+    STREAM = 1 << 14
+    POSTURE_CHECK = 1 << 15
 
 
 class WatchFlags(enum.IntFlag):
@@ -1525,6 +1573,113 @@ class NowBattery:
 
 
 @dataclass
+class NowPosture:
+    SIZE: ClassVar[int] = 16
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBBBBBBBBBhh')
+    state: int = 0  # enum estimate_state; is: the state estimate
+    before: int = 0  # enum estimate_state; ... the estimate before this record's
+    confidence: int = 0  # %; ... how sure, when it took this state
+    resting: int = 0  # enum estimate_state; ... the last upright or fallen state it held (MOVING and UNKNOWN do not replace it)
+    down: int = 0  # 1: down (state/posture.h down(): the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving since)
+    reflex: int = 0  # 1: the board's fall reflex holds him (TELEMETRY mode FALLEN)
+    posture: int = 0  # asked: what the body was asked to hold or was left in (enum posture; 255 none)
+    flags: int = 0  # flags posture_flags; ... its flags (a goal's)
+    asked: int = 0  # enum estimate_cmd; ... as the estimate's prior
+    source: int = 0  # enum posture_source; ... where it comes from
+    asker: int = 0  # ... who asked the move or posture that put it there (enum request_asker; 255: the board, or nobody)
+    pad: int = 0
+    pitch: int = 0  # a16; the TELEMETRY at the change
+    roll: int = 0  # a16
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.state)
+        v.append(self.before)
+        v.append(self.confidence)
+        v.append(self.resting)
+        v.append(self.down)
+        v.append(self.reflex)
+        v.append(self.posture)
+        v.append(self.flags)
+        v.append(self.asked)
+        v.append(self.source)
+        v.append(self.asker)
+        v.append(self.pad)
+        v.append(self.pitch)
+        v.append(self.roll)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['state'] = v[0]
+        kw['before'] = v[1]
+        kw['confidence'] = v[2]
+        kw['resting'] = v[3]
+        kw['down'] = v[4]
+        kw['reflex'] = v[5]
+        kw['posture'] = v[6]
+        kw['flags'] = v[7]
+        kw['asked'] = v[8]
+        kw['source'] = v[9]
+        kw['asker'] = v[10]
+        kw['pad'] = v[11]
+        kw['pitch'] = v[12]
+        kw['roll'] = v[13]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class NowActivity:
+    SIZE: ClassVar[int] = 4
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBH')
+    holder: int = 0  # enum activity; who has the body: the first of flags
+    asker: int = 0  # who asked the move under way (enum request_asker; 255: none)
+    flags: int = 0  # flags activity_flags; everything that has the body
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.holder)
+        v.append(self.asker)
+        v.append(self.flags)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['holder'] = v[0]
+        kw['asker'] = v[1]
+        kw['flags'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class RecPiPower:
     SIZE: ClassVar[int] = 13
     _FMT: ClassVar[struct.Struct] = struct.Struct('<BIII')
@@ -1713,6 +1868,8 @@ RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
     WalkRecord.LOOP: (RecLoop, ()),
     WalkRecord.BOOT: (RecBoot, ('marker',)),
     WalkRecord.BATTERY: (NowBattery, ()),
+    WalkRecord.POSTURE: (NowPosture, ()),
+    WalkRecord.ACTIVITY: (NowActivity, ('name',)),
     WalkRecord.PI_POWER: (RecPiPower, ()),
     WalkRecord.REQUEST: (RecRequest, ('name', 'detail',)),
 }
@@ -3618,6 +3775,8 @@ HEAD_NOT_HELD = -32768
 # The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail.
 FALL_DEG = 75
 FALL_TRIPOD_PITCH_DEG = 85
+# Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates.
+FALL_STILL_DPS = 20
 # The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
 ALIVE_STAND_LOAD_KGCM = 0.44
 # Each move's design number by its name (spec [designs]).
@@ -3983,7 +4142,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 5
+HOST_WALK_FORMAT = 6
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200

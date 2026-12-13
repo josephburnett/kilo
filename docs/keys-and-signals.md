@@ -23,7 +23,10 @@ A key press always acts, or the eyes flash the refused signal and the log
 says why. A held key's repeats are ignored. Every key leaves one log line.
 
 **Postures.** B6 stands, A7 rests, C5 takes the calibration posture. Each
-first stops a walk or a trick. From a side or his back, B6 gets him up.
+first stops a walk or a trick. From a side or his back, B6 gets him up, as
+B1 does. While he is down (on a side, his back or his nose, or the fall
+reflex holds him) A7 and the other postures are refused: the get-up comes
+first.
 
 **Walking.** A4, B4 and C4 start walking forward in that gait, or change
 gait while walking. Each gait has speed levels 1 to 5 forward and backward

@@ -278,7 +278,9 @@ void test_battery_records() {
         fields<kilo_now_battery_t>(*last).rested_mv == 0);
 }
 
-// The behaviour's choices and the state estimate's changes are typed records (CHOICE, STATE), one per log line.
+// The behaviour's choices are typed records (CHOICE), one per log line; Kilo's posture (POSTURE) is recorded on
+// each change of what was asked or what he is, one per change of the estimate's state (its log line), and who
+// has the body (ACTIVITY) on each change: the behaviour runner from its start.
 void test_choice_and_state_records() {
   MindConfig cfg;
   cfg.remote = true;
@@ -288,17 +290,31 @@ void test_choice_and_state_records() {
   r.start();
   r.run_ms(4000);
   std::vector<Rec> rs = r.records();
-  size_t choices = 0, choice_lines = 0, states = 0, state_lines = 0;
-  bool idle = false;
+  size_t choices = 0, choice_lines = 0, states = 0, state_lines = 0, activities = 0;
+  bool idle = false, behaviour = false;
+  int last_state = -1;
   for (const Rec& x : rs) {
     if (x.kind == KILO_WALK_RECORD_CHOICE) {
       choices++;
       std::vector<std::string> t = texts(x, sizeof(kilo_rec_choice_t));
       idle = idle || (t.size() == 2 && t[0] == "idle" && t[1] == "free");
     }
-    if (x.kind == KILO_WALK_RECORD_STATE) {
-      states++;
-      CHECK(fields<kilo_rec_state_t>(x).state != fields<kilo_rec_state_t>(x).before);
+    CHECK(x.kind != KILO_WALK_RECORD_STATE);  // POSTURE in its place
+    if (x.kind == KILO_WALK_RECORD_POSTURE) {
+      kilo_now_posture_t p = fields<kilo_now_posture_t>(x);
+      if (last_state < 0 ? p.state != p.before : p.state != last_state) states++;
+      last_state = p.state;
+      CHECK(p.down == 0 && p.reflex == 0);
+    }
+    if (x.kind == KILO_WALK_RECORD_ACTIVITY) {
+      activities++;
+      kilo_now_activity_t a = fields<kilo_now_activity_t>(x);
+      behaviour = behaviour || (a.flags & KILO_ACTIVITY_FLAGS_BEHAVIOUR) != 0;
+      // the holder is the first flag set (enum activity: flag bit n is activity n + 1)
+      int first = 0;
+      for (int b = 0; b < 16 && first == 0; b++)
+        if (a.flags & (1u << b)) first = b + 1;
+      CHECK(a.holder == first);
     }
     if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("behaviour: ") == 1 && x.payload.find(" energy ") != std::string::npos)
       choice_lines++;
@@ -306,7 +322,8 @@ void test_choice_and_state_records() {
     CHECK(!(x.kind == KILO_WALK_RECORD_MARK && x.payload.rfind("state ", 0) == 0));  // the old MARK: gone
   }
   CHECKF(choices >= 1 && choices == choice_lines && idle, "%zu CHOICE, %zu lines", choices, choice_lines);
-  CHECKF(states >= 1 && states == state_lines, "%zu STATE, %zu lines", states, state_lines);
+  CHECKF(states >= 1 && states == state_lines, "%zu POSTURE state changes, %zu lines", states, state_lines);
+  CHECKF(activities >= 1 && behaviour, "%zu ACTIVITY", activities);
   r.dump("behaviour");
 }
 

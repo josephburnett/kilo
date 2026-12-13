@@ -4,10 +4,11 @@ have said, against what Kilo had been told to hold.
     python -m kilo.intent.replay FILE.krec ...            the confusion table over the files
     python -m kilo.intent.replay --changes FILE.krec      every change of state in one file
 
-The prior is rebuilt as the mind builds it (kernel/mind/mind.cpp
-Mind::intent_cmd): the SET_POSTURE last sent, or the end posture of the
-trick last played (protocol 2 recordings), or nothing while a POSE (FEET)
-stream plays.
+The prior is what the mind held as asked: its POSTURE records (host
+walk_format 6: kernel state/posture.h). A recording before them has it
+rebuilt here as the mind built it: the SET_POSTURE last sent, or the end
+posture of the trick last played (protocol 2 recordings), or nothing while a
+POSE (FEET) stream plays.
 
 The confusion table counts TELEMETRY, by what was asked (rows) and what
 the estimate says (columns), over the stretches where the answer can be
@@ -23,7 +24,7 @@ import sys
 from collections import Counter
 
 from kilo.intent import estimate as E
-from kilo.logs import flight, proto2
+from kilo.logs import events, flight, proto2
 from kilo.protocol import kilo_protocol as P
 
 ASKED_S = 3.0   # a posture counts as held once it has been the one asked for this long
@@ -31,6 +32,10 @@ ASKED_S = 3.0   # a posture counts as held once it has been the one asked for th
 
 def samples(s: flight.Stream):
     """(Sample, asked since us) for every TELEMETRY of the stream."""
+    held = events.postures(s)
+    if held:
+        yield from _recorded(s, held)
+        return
     cmd, since = E.Cmd.NONE, 0
     trick_end = None
     for f in s.frames:
@@ -64,6 +69,18 @@ def samples(s: flight.Stream):
         if isinstance(m, P.Telemetry):
             mode = int(P.Mode.STREAM) if m.mode == proto2.MODE_TRICK else m.mode  # protocol 2: a trick played
             yield E.Sample(f.t_us, m.pitch, m.roll, m.rate_pitch, m.rate_roll, m.rate_yaw, mode, cmd), since
+
+
+def _recorded(s: flight.Stream, held: list[events.PostureEvent]):
+    """samples() from what the mind recorded as asked (its POSTURE records)."""
+    cmd, since, i = E.Cmd.NONE, 0, 0
+    for t, m in s.telemetry():
+        while i < len(held) and held[i].t_us <= t:
+            c = E.Cmd[held[i].asked.upper()]
+            if c != cmd:
+                cmd, since = c, held[i].t_us
+            i += 1
+        yield E.Sample(t, m.pitch, m.roll, m.rate_pitch, m.rate_roll, m.rate_yaw, m.mode, cmd), since
 
 
 def replay(path: str, changes: bool = False):

@@ -210,7 +210,8 @@ class BehaviourHook {
 // posture plays now (the key again changes nothing: it is not stopped for the body's own change).
 class PostureHook {
  public:
-  virtual bool posture(const char* name, const char* who) = 0;
+  // The request path's answer (refused: its reason and words).
+  virtual request::Answer posture(const char* name, const char* who) = 0;
   virtual bool on_its_way(const char* /*name*/) { return false; }
   // The posture the state estimate has him in now (KILO_POSTURE_STAND, _SIT, _REST), else 0 (moving, fallen,
   // not known): where a trick starts from, over the last posture key (after the rear-up, which
@@ -338,7 +339,7 @@ class RemoteControl {
   int forward_most() const;
   int back_most() const;
   bool calib_held() const;  // the last action was C5's calibration posture, and the posture goal is still CALIB
-  bool take_posture(const char* name);
+  request::Answer take_posture(const char* name);
   // ", steering left 2", or "" when straight.
   void steer_text(char* buf, uint32_t cap) const;
   engine::WalkGoal walk_goal() const;

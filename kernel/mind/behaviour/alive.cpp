@@ -62,23 +62,19 @@ Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64
     if (str_eq(pers_.alive_tricks[k], "stretch")) maker_.warm_stretch((planner::real)trick_speed());
 }
 
-Alive::Variant Alive::wanted(uint8_t where) const {
+intent::State Alive::wanted(uint8_t asked, uint8_t where) const {
   // a move or a trick of ours to its end (the player clears the posture goal while it plays, and latches its
   // end posture after)
-  if (player_.busy() && player_.trick() == &trick_) return Variant::Sit;  // (the flinch too)
-  if (player_.busy() && player_.trick() == &stand_) return Variant::Stand;
-  if (trick_playing()) return variant_;
-  const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
-  uint8_t code = g != nullptr ? g->payload[1] : 0;
-  // a trick that ended cleared the goal: the body holds its end posture (Mind::still() reads it the same way)
-  if (g == nullptr && player_.trick() != nullptr && player_.result().state == tricks::PlayState::Done)
-    code = player_.trick()->end_posture;
-  // nothing latched (a play refused after one that ended and cleared its goal): where the state estimate
-  // has him settled, as a key's trick is made from (remote.cpp); not settled, no posture to move from
-  if (g == nullptr && code == 0) code = where;
-  if (code == KILO_POSTURE_STAND) return Variant::Stand;
-  if (code == KILO_POSTURE_SIT) return Variant::Sit;
-  return Variant::None;
+  if (player_.busy() && player_.trick() == &trick_) return intent::State::Sitting;  // (the flinch too)
+  if (player_.busy() && player_.trick() == &stand_) return intent::State::Standing;
+  if (trick_playing()) return held_;
+  // what was asked (Kilo::now.posture: the goal latched, else the end posture of the trick that ended); nothing
+  // asked (a play refused after one that ended): where the state estimate has him settled, as a key's trick
+  // is made from (remote.cpp); not settled, no posture to move from
+  uint8_t code = asked != state::kNoPosture ? asked : where;
+  if (code == KILO_POSTURE_STAND) return intent::State::Standing;
+  if (code == KILO_POSTURE_SIT) return intent::State::Sitting;
+  return intent::State::Unknown;
 }
 
 // Settled in the posture by the state estimate, or our own move before ended where it began.
@@ -91,15 +87,15 @@ bool Alive::ready(uint8_t where, uint8_t posture) const {
          (r.play == play_ || r.play == lib_play_);
 }
 
-void Alive::enter(Variant v, double now) {
-  variant_ = v;
+void Alive::enter(intent::State v, double now) {
+  held_ = v;
   entered_ = now;
   next_at_ = now + kSettleS + rng_.uniform(0, 2.0);
   if (trick_at_ == 0 && pers_.n_alive_tricks > 0 && pers_.alive_trick_every_s > 0)
     trick_at_ = now + pers_.alive_trick_every_s * trick_rng_.uniform(0.5, 1.5);
-  if (v == Variant::Stand) {
+  if (v == intent::State::Standing) {
     logf(log_, LogLevel::Info, "alive: standing (%s)", mode_ == Mode::Random ? "the random mode" : "idle");
-  } else if (v == Variant::Sit) {
+  } else if (v == intent::State::Sitting) {
     next_at_ = now + 0.6 + rng_.uniform(0, 1.0);  // sitting: the first move soon
     look_at_ = now + rng_.uniform(0.3, 1.5);
     logf(log_, LogLevel::Info, "alive: sitting");
@@ -112,7 +108,7 @@ void Alive::stop() {
   drawn_ = false;  // a move drawn, not yet played: not played
   drawn_scale_ = 1.0;
   if (move_playing() || trick_playing()) req_.stop_play();
-  variant_ = Variant::None;
+  held_ = intent::State::Unknown;
 }
 
 // ---- the tricks: every one the engine's, from the pose he holds and back to it -------------------
@@ -214,7 +210,7 @@ bool Alive::request_trick(double now, const char** what) {
     format(what_, sizeof what_, "random mode: %s after the %s playing", name, last_trick());
   else if (player_.busy())
     format(what_, sizeof what_, "random mode: %s after the move playing", name);
-  else if (variant_ == Variant::None)
+  else if (held_ == intent::State::Unknown)
     format(what_, sizeof what_, "random mode: %s once he sits or stands for it", name);
   else
     format(what_, sizeof what_, "random mode: %s now", name);
@@ -237,7 +233,7 @@ bool Alive::play_trick(double now) {
   a.name = trick_name(k);
   a.who = engine::Asker::Idle;
   // from the pose he holds: the layer's posture (standing or sitting)
-  a.at = variant_ == Variant::Stand ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+  a.at = held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
   a.tempo = (planner::real)trick_speed();
   // the original's (engine/skill.h; the personality's sniff and check_around too) and the stretch take
   // passes to make: asked now, made a slice a loop pass; the trick stays due, and nothing else starts meanwhile
@@ -261,7 +257,7 @@ bool Alive::play_trick(double now) {
   double every = pers_.alive_trick_every_s > 0 ? pers_.alive_trick_every_s : 0;
   if (k < 0) return false;
   const char* name = trick_name(k);
-  bool standing = variant_ == Variant::Stand;
+  bool standing = held_ == intent::State::Standing;
   bool mirror = false;
   if (str_eq(name, "wash_face")) {
     // the face wash (engine/paw.h): a front paw lifted on three feet, the side and the strokes drawn; sitting,
@@ -776,7 +772,7 @@ bool Alive::flinch() {
   counts_[(int)AliveMove::Flinch]++;
   uint32_t ticks = 0;
   tricks::total_ticks(trick_, tricks::kSpeedUnity, &ticks);
-  if (variant_ == Variant::Sit) next_at_ = next_at_ > 0 ? next_at_ + ticks * kTickS : 0;
+  if (held_ == intent::State::Sitting) next_at_ = next_at_ > 0 ? next_at_ + ticks * kTickS : 0;
   logf(log_.status(), LogLevel::Info, "alive: flinch (leaning back, %u ticks)", (unsigned)ticks);
   return true;
 }
@@ -832,11 +828,12 @@ bool Alive::play_move(const tricks::Trick& t, AliveMove m, double now, bool stan
   return true;
 }
 
-void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t where) {
+void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
+                 uint8_t where) {
   head_pan_ = head_pan;
   head_tilt_ = head_tilt;
   if (mode != mode_) {  // another mode: what plays of ours stops, the layer starts again
-    if (variant_ != Variant::None) leave();
+    if (held_ != intent::State::Unknown) leave();
     mode_ = mode;
   }
   if (mode == Mode::Off) {  // the runner stopped (or a laptop client holds the body), nor idle standing
@@ -852,26 +849,26 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
     drop_asked("the random mode stopped", false);
     calm = true;
   }
-  if (pending_ && now - pending_at_ > kTrickWaitS && (variant_ == Variant::None || !calm || moving)) {
+  if (pending_ && now - pending_at_ > kTrickWaitS && (held_ == intent::State::Unknown || !calm || moving)) {
     char why[48];
     format(why, sizeof why, "not sitting or standing in %d s", (int)kTrickWaitS);
     drop_asked(why, true);
   }
   if (moving || !calm) {  // a posture move or a walk under way, or the tree naps, greets, startles: wait
-    if (variant_ != Variant::None) leave();
+    if (held_ != intent::State::Unknown) leave();
     return;
   }
-  Variant v = wanted(where);
-  if (!random && v == Variant::Sit) v = Variant::None;  // idle: standing only
-  if (v != variant_) {
-    if (variant_ != Variant::None) leave();
-    if (v == Variant::None) return;
+  intent::State v = wanted(asked, where);
+  if (!random && v == intent::State::Sitting) v = intent::State::Unknown;  // idle: standing only
+  if (v != held_) {
+    if (held_ != intent::State::Unknown) leave();
+    if (v == intent::State::Unknown) return;
     enter(v, now);
   }
-  if (variant_ == Variant::None) return;  // no posture held to move from: nothing
+  if (held_ == intent::State::Unknown) return;  // no posture held to move from: nothing
   const BodyState& b = link_.state();
   bool idle = b.has_telemetry && b.telemetry.mode == KILO_MODE_IDLE;
-  if (variant_ == Variant::Stand) {
+  if (held_ == intent::State::Standing) {
     if (player_.busy() || !idle) return;
     if (!ready(where, KILO_POSTURE_STAND)) return;
     if (random && ((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) &&

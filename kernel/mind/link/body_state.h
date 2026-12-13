@@ -2,8 +2,9 @@
 // counterpart: BodyState in kilo/body/state.py: the part the link updates
 // (latest TELEMETRY with the tick unwrapped, the epoch, the last HELLO and
 // protocol check, reboots, events) and its derived values (distance median
-// and approach speed, battery percent, fallen, upright, moving), which the
-// behaviour runner reads. The detectors (near with hysteresis, tilt, tap...)
+// and approach speed), which the behaviour runner reads. Fallen, upright and
+// moving are Kilo's posture and activity (state/posture.h, state/activity.h),
+// defined there once. The detectors (near with hysteresis, tilt, tap...)
 // are perception/'s.
 #ifndef KILO_MIND_LINK_BODY_STATE_H
 #define KILO_MIND_LINK_BODY_STATE_H
@@ -53,10 +54,6 @@ struct BodyState {
   // Closing speed (mm/s, positive = closer) over the last 8 medians; false
   // with fewer than 2 or no time between them.
   bool approach_mm_s(double* v) const;
-  bool fallen() const;   // mode FALLEN (the fall reflex holds the joints)
-  bool moving() const;   // a POSE stream: flag or mode STREAM
-  // |pitch| and |roll| under 30 deg and not fallen; -1 before any TELEMETRY.
-  int upright() const;
 
   struct DistPoint {
     uint64_t at_us;

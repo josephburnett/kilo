@@ -23,9 +23,10 @@
 //   Signals      the eye signals (signal/): one call,
 //                signal(), shows it on the eyes and plays its sound; the eyes'
 //                SET_EYES (the guard's colour, busy, asleep, the one-shots)
-//   Estimator    the state estimate (intent/estimate.h): STANDING, SITTING,
-//                RESTING, on a side, ... from every TELEMETRY; it always runs
-//                and only reads (a log line, a MARK and a counter per change)
+//   Kilo         what he is and is now (state/kilo.h): the battery, the posture (what
+//                was asked, and what he is: the state estimate, intent/estimate.h,
+//                from every TELEMETRY), the activity (who has the body, once a
+//                pass); each a typed record when it changes
 //   BodyReading  after each body boot: its calibration and params into the log and the
 //                recording, JOINTS and IMU_RAW once a second (link/body_reading.h)
 //   Intent       "be standing / sitting / resting" (intent/intent.h): the
@@ -199,7 +200,7 @@ class Mind final : public LinkListener,
   // guard::GuardHost
   void sit_and_behave() override;
   const char* not_now() override;
-  guard::Still still() override;
+  intent::State still() override;
   void notice() override;
   bool flinch() override;
   // ChangeGate: no calibration or param change over the host channel while a walk or trick runs.
@@ -217,7 +218,7 @@ class Mind final : public LinkListener,
   void intent_gave_up_down() override;
   bool battery_allows(const char* move, char* why, uint32_t n) override;
   void intent_mark(const char* line) override { recorder_.note(line); }
-  intent::Estimator& estimator() { return estimator_; }
+  const intent::Estimator& estimator() const { return kilo_.now.posture.estimator(); }
   intent::Intent& intent() { return intent_; }
 
   guard::DistanceGuard& guard() { return guard_; }
@@ -286,24 +287,16 @@ class Mind final : public LinkListener,
   class PostureHookImpl final : public remote::PostureHook {
    public:
     explicit PostureHookImpl(Mind& m) : m_(m) {}
-    bool posture(const char* name, const char* who) override {
-      return m_.req_.posture(request::Asker::Key, name, -1, who).accepted;
+    request::Answer posture(const char* name, const char* who) override {
+      return m_.req_.posture(request::Asker::Key, name, -1, who);
     }
     bool on_its_way(const char* name) override {
       intent::State g = str_eq(name, "stand") ? intent::State::Standing : str_eq(name, "rest") ? intent::State::Resting
                         : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
       return g != intent::State::Unknown && m_.intent_.active() && m_.intent_.goal() == g;
     }
-    uint8_t where() override {
-      intent::State s = m_.estimator_.state();
-      return s == intent::State::Standing ? (uint8_t)KILO_POSTURE_STAND : s == intent::State::Sitting ? (uint8_t)KILO_POSTURE_SIT
-             : s == intent::State::Resting ? (uint8_t)KILO_POSTURE_REST : (uint8_t)0;
-    }
-    const char* down() override {
-      intent::State s = m_.estimator_.state();
-      return s == intent::State::OnBack ? "he is on his back" : s == intent::State::OnLeftSide ? "he lies on his left side"
-             : s == intent::State::OnRightSide ? "he lies on his right side" : nullptr;
-    }
+    uint8_t where() override { return m_.kilo_.now.posture.where(); }
+    const char* down() override { return m_.kilo_.now.posture.down_words(); }
 
    private:
     Mind& m_;
@@ -363,15 +356,16 @@ class Mind final : public LinkListener,
   bool liveness(uint64_t now);
   void ir_key(const kilo_event_t& e);
   bool forward_key(const remote::Key& key) const;
-  bool lying(const kilo_telemetry_t& t) const;
-  bool lying_rest();
+  bool floor_lying() const;
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   double head_tilt_now() const;      // where the head's tilt is now: a trick's, the hold's, the posture's
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();
   record::Saver::Moment card_moment(uint64_t now);
-  bool body_limp() const;
+  // Who has the body (Kilo::now.activity) from the parts, at the points of the pass the gates read it; a
+  // change is an ACTIVITY record.
+  void activity_step();
 
   Clock& clock_;
   MindConfig cfg_;
@@ -391,14 +385,15 @@ class Mind final : public LinkListener,
   remote::RemoteControl remote_;
   measure::Measure measure_;
   MeasureHookImpl measure_hook_;
-  intent::Estimator estimator_;
   intent::Intent intent_;
   PostureHookImpl posture_hook_;
   HostPostureHookImpl host_posture_hook_;
   RightingHookImpl righting_hook_;
 
   uint32_t state_entered_[intent::kStates] = {};  // how often the estimate entered each state (METRICS "state:")
-  void estimate_step(const kilo_telemetry_t& t);
+  void posture_step(const kilo_telemetry_t& t);  // Kilo::now.posture, every TELEMETRY
+  void posture_asked();  // ... what was asked now (every TELEMETRY's, and before the alive layer reads it)
+  void posture_record();
   power::Sleep sleep_;  // light sleep after A7 or lying idle (power/sleep.h)
   guard::DistanceGuard guard_;
   behaviour::Alive alive_;
@@ -406,8 +401,6 @@ class Mind final : public LinkListener,
   sound::SoundPlayer sound_;
   sound::Chatter chatter_;        // the behaviour's own sounds (A5)
   bool was_asleep_ = false;       // light sleep, the last pass
-  bool floor_seen_ = false;       // lying_rest(): the ultrasonic read the floor under his nose
-  uint64_t floor_seen_us_ = 0;    // ... last at
   bool ready_said_ = false;       // Ready signalled (ready_step())
   bool ready_held_ = false;       // ... not yet: the card flash check runs (hold_ready())
   void ready_step();
@@ -416,15 +409,12 @@ class Mind final : public LinkListener,
   signals::EyeDriver eye_driver_;  // ... sent as SET_EYES
   uint32_t key_failures_seen_ = 0;  // the remote's refused or failed keys signalled
   uint32_t key_battery_seen_ = 0;  // the remote's battery refusals signalled (Signal::RefusedBattery)
-  bool righting_on_ = false;        // a righting intent runs (B1's or the automatic one; its end: done or failed)
+  bool righting_on_ = false;        // the get-up runs (whoever asked; its end: done or failed)
   uint32_t righting_cancels_ = 0;   // ... the intents' cancelled count when it started
   bool gave_up_said_ = false;       // ... it gave up on the floor (GaveUp already signalled)
   bool righting_battery_ = false;   // ... the battery refused it (RefusedBattery already signalled)
   void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
-  // The get-up from a side or his back: who asks ("remote B1", "automatic"); null when it
-  // starts, else why not.
-  const char* right_him(request::Asker asker, const char* who);
-  char right_why_[96] = {};
+  void righting_began();            // a get-up started (whoever asked): the eyes busy, this spell's used
   // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
   static constexpr uint64_t kAutoRightBootUs = 10000000;  // not in the first 10 s after the start
   static constexpr uint64_t kAutoRightStillUs = 2000000;  // lying this long, still as on a floor ...
@@ -469,7 +459,6 @@ class Mind final : public LinkListener,
  public:
   bool tired() const { return kilo_.now.battery.tired(); }
  private:
-  bool trick_playing() const;     // a trick other than the alive layer's small moves
   bool idle_standing();           // the alive layer's Standing mode may run (behaviour/alive.h)
   record::Recorder recorder_;
   record::Metrics metrics_;

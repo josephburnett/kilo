@@ -21,6 +21,16 @@
 // intent's move is waited for first (as a SET_POSTURE goal always waited for its end: the player holds it
 // back), one of the alive layer's small moves is stopped for it at once. The board's own states (calib,
 // zero, stance, limp) are posture goals. Whoever takes the body drops an intent under way (poll()).
+//
+// Down (Kilo::now.posture down(): on a side, his back or his end, or the fall reflex holding him) the only
+// move off the floor is the get-up (get_up(): the intent's Right step, engine/pop.h), which the Mind's
+// righting asks for once he has lain still (its guards), and B1 by hand. A key's or the laptop's "stand"
+// while he is down is that same get-up; every other posture asked while he is down is refused (FALLEN, and
+// why), whoever asks: never a posture move that would take the get-up's way round its guards. LIMP always
+// goes (nothing pushes).
+//
+// Kilo's posture (state/posture.h) is told who asked each move or posture accepted and how each play ended:
+// what was asked is held there, not here.
 #ifndef KILO_MIND_REQUEST_REQUEST_H
 #define KILO_MIND_REQUEST_REQUEST_H
 #include <stdint.h>
@@ -31,6 +41,7 @@
 #include "power/battery.h"
 #include "record/events.h"
 #include "request/goal.h"
+#include "state/posture.h"
 #include "tricks/player.h"
 #include "util/log.h"
 
@@ -131,6 +142,9 @@ class Requests final : public engine::BatteryJudge {
   // The named postures' executors (the Mind's): the intents, and the alive layer whose small moves give way.
   void set_intent(intent::Intent* intent) { intent_ = intent; }
   void set_alive(behaviour::Alive* alive) { alive_ = alive; }
+  // Kilo's posture now (Kilo::now.posture): read for the rule while he is down, told who asked and how each
+  // play ended. Without it nobody is down and nothing is told.
+  void set_posture(state::Posture* posture) { posture_ = posture; }
 
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
@@ -138,27 +152,19 @@ class Requests final : public engine::BatteryJudge {
   // their own pace), else the board's own state ("calib", "zero", "stance", "limp"). balance -1: the name's.
   // words: for the log ("remote B6", "laptop": the laptop's, which its hold does not cancel).
   Answer posture(Asker who, const char* name, int8_t balance, const char* words, double tempo = 1.0);
-  // Be in a state by the intent at once (the get-up: no trick to wait for).
+  // Be in a state by the intent at once (no trick to wait for); refused (FALLEN) while he is down.
   Answer be(Asker who, intent::State goal, int8_t balance, const char* words, double tempo = 1.0);
-  // Once a pass, after the player's: a play that ended leaves its end posture as what was asked (asked());
-  // whoever took the body drops an intent under way (laptop: a laptop client holds it; measuring: the
-  // self-measurement runs and is not ending); then a posture asked while a trick played is asked now that it
-  // has ended.
+  // The get-up: from a side or his back (or moving since he lay so) to standing, the intent's Right step.
+  // Asked by the Mind's righting (its guards), B1, and a key's or the laptop's "stand" while he is down.
+  Answer get_up(Asker who, const char* words);
+  // Once a pass, after the player's: a play that ended is told to Kilo's posture (its end posture as what
+  // was asked); whoever took the body drops an intent under way (laptop: a laptop client holds it;
+  // measuring: the self-measurement runs and is not ending); then a posture asked while a trick played is
+  // asked now that it has ended.
   void poll(bool laptop, bool measuring);
 
-  // What the mind last asked the body for, as the state estimate's prior (kilo.intent.replay rebuilds it the
-  // same way): the SET_POSTURE goal latched; else, after a trick that ended DONE or STOPPED, its end posture;
-  // after EVENT LYING (the fall reflex laid him down) rest; nothing while a walk, a trick or the
-  // self-measurement (measuring) runs, or after a fall.
-  intent::Cmd asked(bool measuring) const;
-  // Every TELEMETRY, before asked(): a goal latched, a walk or the self-measurement forgets the trick's end.
-  void forget_end(bool measuring);
-  // Every EVENT: FELL forgets what was asked, LYING is rest.
-  void on_event(const kilo_event_t& e);
   // What plays now, for a warning: "playing rear_up (1840 ms in)", "walking", "a posture move", "at rest".
   void what_plays(char* out, uint32_t n, uint64_t now) const;
-  // Why the board's calibration or params must not change now (a walk, a trick), or null.
-  const char* busy_why() const;
 
   // The stops, for whoever asks.
   void halt_walk();                                                  // the quick stop
@@ -173,8 +179,10 @@ class Requests final : public engine::BatteryJudge {
   const engine::Maker& maker() const { return maker_; }
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)
 
-  // The asker of the last play started (what plays now asked for it).
+  // The asker of the last play, walk and posture intent started (who asked the move under way).
   Asker play_asker() const { return play_asker_; }
+  Asker walk_asker() const { return walk_asker_; }
+  Asker intent_asker() const { return intent_asker_; }
   // Requests by asker since start, accepted and refused (the tests; every one is in the recording).
   uint32_t asked(Asker who) const { return asked_[(int)who]; }
   uint32_t refused(Asker who) const { return refused_[(int)who]; }
@@ -190,6 +198,8 @@ class Requests final : public engine::BatteryJudge {
   const char* name_of(const Request& r) const;
   void record(const Request& r, const Answer& a, const char* name);
   Answer refuse(uint8_t reason, const char* why);
+  // Down: why a posture other than the get-up and LIMP is refused now (into down_why_), or null.
+  const char* down_refusal();
 
   SerialLink& link_;
   tricks::TrickPlayer& player_;
@@ -201,9 +211,12 @@ class Requests final : public engine::BatteryJudge {
   const power::MoveTable* moves_ = nullptr;
   intent::Intent* intent_ = nullptr;
   behaviour::Alive* alive_ = nullptr;
+  state::Posture* posture_ = nullptr;
   Asker play_asker_ = Asker::Key;
-  intent::Cmd prior_ = intent::Cmd::None;  // asked() when no SET_POSTURE goal is latched
-  uint32_t prior_play_ = 0;                // the trick play whose end set prior_
+  Asker walk_asker_ = Asker::Key;
+  Asker intent_asker_ = Asker::Key;
+  uint32_t ended_play_ = 0;  // the trick play whose end was told to the posture last
+  char down_why_[96] = {};
   bool laptop_intent_ = false;  // the intent under way is the laptop's (its hold does not cancel it)
   struct Deferred {
     bool on;

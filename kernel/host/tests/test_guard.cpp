@@ -1240,7 +1240,9 @@ struct AliveRig : LinkListener {
   engine::Walker walker{link, body.clock, ring};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
+  state::Posture posture;  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
   AliveRig() {
+    req.set_posture(&posture);
     link.set_listener(this);
     link.connect();
     for (int i = 0; i < 15; i++) pass(behaviour::Alive::Mode::Off, 0);
@@ -1253,8 +1255,12 @@ struct AliveRig : LinkListener {
     link.mark_alive();
     link.poll();
     player.poll();
+    req.poll(false, false);
     req.maker().poll();
-    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, where);
+    const Goal* g = link.goal(KILO_MSG_SET_POSTURE);
+    const uint8_t goal[2] = {g != nullptr ? g->payload[1] : (uint8_t)0, g != nullptr ? g->payload[3] : (uint8_t)0};
+    posture.ask(g != nullptr ? goal : nullptr, player.busy() || walker.active());
+    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, posture.asked().posture, where);
     body.react();
   }
 };

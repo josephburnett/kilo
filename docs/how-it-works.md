@@ -270,7 +270,17 @@ sitting, resting, on a side, on his back, on end, moving, unknown), takes
 the first step toward the goal from a generated table, plays it, and reads
 the state again. It gives up after three failed steps and leaves him as he
 is. From a side or his back the step is the get-up, at most three tries,
-then limp.
+then limp. Only the get-up starts from there (B1, B6, the laptop's stand,
+or by himself once he lies still); while he is down every other posture is
+refused with the reason.
+
+What the mind holds about him now is one structure (`kernel/mind/state/`):
+his battery, his posture (what was asked and by whom, what the estimate
+says he is, and the one rule for down) and who has the body (a move, the
+get-up, a walk, a trick, a key's action, the self-measurement, a flash, the
+behaviour, the board by itself). Every gate reads these: the card saver,
+light sleep, the idle moves, the distance guard, and the refusal of a
+calibration change, a flash or an update while a move has him.
 
 ## Who may ask, and what happens when two ask
 
@@ -340,8 +350,9 @@ behaviour and the idle moves.
   the tools read rather than sentences they parse (`protocol/spec.toml`,
   "The typed records"): each move asked of the request module with its
   asker and answer, each play's begin, stop, verdict and end, each
-  remote key's arrival and outcome with the reason for a refusal, the state
-  estimate's changes, the behaviour's choices, the loop's and the link's
+  remote key's arrival and outcome with the reason for a refusal, his
+  posture (asked and is) and who has the body on each change, the
+  behaviour's choices, the loop's and the link's
   second, the build, the Pi's supply, and on every reading during a move
   what the watch expected, how far ahead it projected and the room it
   allowed. The log lines say the same for a person. On the laptop
