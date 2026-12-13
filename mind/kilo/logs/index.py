@@ -195,7 +195,7 @@ def moves(s: flight.Stream | None, logs: list[tuple[int, str]]) -> list[dict[str
 
     # the tricks played outside every run (the alive layer's small moves, a mind that ran them without one)
     if s is not None and only is None:
-        loose = [p for p in events.plays(s) if not p.run]
+        loose = [p for p in events.plays(s) if not p.run and p.play_us is not None]  # (asked and not played: no move)
     else:
         loose = events.plays_in_log(logs)
     for p in loose:

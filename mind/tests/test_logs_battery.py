@@ -387,3 +387,26 @@ def test_the_pack_under_a_phase_s_load_undoes_the_body_s_filter():
     assert abs(u["load_mv"] - 7500) <= 15 and u["mean_mv"] > 7800, u  # the reading lags; the load does not
     u = B._under_load(tel, int(2.6 * S), int(3.2 * S))
     assert abs(u["load_mv"] - 7800) <= 15, u
+
+
+def test_the_recordings_in_data_give_the_spec_s_battery_table_and_bounds():
+    """`kilo log battery --write data` on the repository's recordings leaves the spec as it is: the bounds, the
+    floor and every move's limit come back exactly. A reader that sees a restart, a play or a dip that is not
+    there (or misses one) changes them; the battery refresh after every fetch keeps the spec equal to data/."""
+    from kilo.logs import lowpack
+
+    data = Path(__file__).resolve().parents[2] / "data"
+    if not any(data.glob("rec-card-b*.krec")):
+        pytest.skip("no recordings in data/")
+    text = SPEC.read_text()
+    table = B.read_table(text)
+    cell, floor_from, had = B.read_bounds(text)
+    boots, _ = lowpack.of_paths([data])
+    lowpack.attach_restarts(boots)
+    bnd = lowpack.bounds(boots, had)
+    floor_mv = lowpack.floor(cell, floor_from, bnd)
+    assert floor_mv == table.floor_mv
+    plays, _, _, newest = B.collect([data])
+    assert B.behind(table, newest) is None
+    new, _, _ = B.apply(B.refloor(table, floor_mv), plays)
+    assert B.with_bounds(B.with_table(text, new), bnd, floor_mv) == text

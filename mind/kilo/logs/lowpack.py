@@ -220,9 +220,10 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
             k = levels.get(int(f.msg.arg))
             if k:
                 sign(k, f.t_us, f"the board's {k.split('_')[1].upper()} trip (EVENT LOW_BATTERY {int(f.msg.arg)})")
-    for h in events.hellos(s):
+    hs = events.hellos(s)
+    for h in hs[1:]:  # the first is the link meeting the board at the mind's start, never a restart under it
         if h.reset_cause in ("COLD", "WARM_UNEXPECTED") and any(h.t_us - 2_000_000 <= t < h.t_us for t, _ in bat):
-            # it had been reading the pack: a restart under the Pi
+            # the board said HELLO again after reading the pack: a restart under the Pi
             sign("board_restart", h.t_us, f"body rebooted (reset cause {h.reset_cause})")
     for e in events.pi_power(s):
         if e.event == "RESTARTED":

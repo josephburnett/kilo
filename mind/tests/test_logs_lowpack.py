@@ -55,7 +55,8 @@ def _hello(t_us: int, cause: int) -> tuple[int, int, bytes]:
 def test_signs_with_their_voltage():
     pack = [7000] * 20 + [5600] * 30 + [6800] * 20
     t = T0 + 3_000_000
-    extra = [event(t, P.EventCode.LOW_BATTERY, 3),
+    extra = [_hello(T0, P.ResetCause.COLD),  # the link meeting the board at the start: no restart under the Pi
+             event(t, P.EventCode.LOW_BATTERY, 3),
              _hello(t + 100, P.ResetCause.WARM_UNEXPECTED),
              log(t + 200, "power: the Pi's supply: under-voltage now (get_throttled 0x50005); pack 5700 mV", 2),
              log(T0 + 100, "power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second"),
@@ -85,8 +86,13 @@ def test_signs_with_their_voltage():
 
 def test_a_restart_with_no_reading_before_is_no_sign():
     # the board coming up after the Pi (no reading before its HELLO) is not a restart under the Pi
-    s = flight.parse_blocks(blocks([log(T0 + 10, "body rebooted: new HELLO (reset cause COLD)", 2)]
+    s = flight.parse_blocks(blocks([_hello(T0, P.ResetCause.COLD), _hello(T0 + 10, P.ResetCause.COLD)]
                                    + [tel(T0 + 2_500_000 + i * TEL_US, i) for i in range(50)], boot=3))
+    assert not lowpack.of_stream(s).signs
+    # nor is the link meeting a board that was already sending readings when the mind started (boot 7: its
+    # first HELLO, COLD, came 0.8 s in, after a reading): only a HELLO after the first is a restart
+    s = flight.parse_blocks(blocks([tel(T0 + i * TEL_US, i) for i in range(5)] + [_hello(T0 + 5 * TEL_US, P.ResetCause.COLD)]
+                                   + [tel(T0 + (6 + i) * TEL_US, 6 + i) for i in range(50)], boot=7))
     assert not lowpack.of_stream(s).signs
 
 

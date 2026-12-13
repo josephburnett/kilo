@@ -109,7 +109,7 @@ def _verdict_text(f: dict[str, str]) -> dict[str, Any]:
                  model_nose_up=num("model_nose_up", 10))
     if "load" in f:
         d.update(load_kgcm=num("load", 100), over_s=num("over", 100), overload=f.get("overload") == "1",
-                 adapted=int(num("adapted") or 0), joint=int(num("joint") or 0),
+                 adapted=int(num("adapted") or 0), joint=None if num("joint") is None else int(num("joint")),
                  load_frame=None if num("load_frame") is None else int(num("load_frame")), margin_mm=num("margin", 10))
     return d
 
@@ -190,8 +190,8 @@ def _plays_text(s: flight.Stream) -> list[PlayEvent]:
                 if x.t_us > p.end_us + 1000:
                     break
                 continue
-            if nxt is not None and x.t_us >= nxt and x.word != "end":
-                break
+            if nxt is not None and x.t_us >= nxt and not (x.word == "end" or (x.word == "watch" and x.t_us == nxt)):
+                break  # (an older recorder wrote the end and the watch in the moment the next run began)
             if x.word == "play" and p.play_us is None:
                 p.play_us = x.t_us
             elif x.word == "stop" and p.stop_us is None:
@@ -208,8 +208,13 @@ def _plays_text(s: flight.Stream) -> list[PlayEvent]:
         out.append(p)
     # the plays the runs do not hold (the alive layer's, a recording without MARKs): the player's lines
     _log_plays([(g.t_us, g.text) for g in s.logs], out)
-    for m in s.marks:  # the alive layer's asking (its MARK) where no play's lines follow: asked, not known to play
-        if m.word == "alive" and not any(not p.run and abs(p.begin_us - m.t_us) <= _NEAR_US for p in out):
+    for m in s.marks:  # the alive layer's asking (its MARK): the play's begin; where no play's lines follow,
+        if m.word != "alive":  # asked, not known to play
+            continue
+        p = next((p for p in out if not p.run and p.begin_us == p.play_us and 0 <= p.begin_us - m.t_us <= _NEAR_US), None)
+        if p is not None:
+            p.begin_us = m.t_us
+        else:
             out.append(PlayEvent(m.fields.get("trick", "alive"), 0, m.t_us, source="text"))
     out.sort(key=lambda p: p.begin_us)
     return out
