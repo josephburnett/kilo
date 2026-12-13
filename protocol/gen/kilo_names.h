@@ -388,6 +388,17 @@ static inline const char *kilo_walk_record_name(unsigned v)
     case KILO_WALK_RECORD_MARK: return "MARK";
     case KILO_WALK_RECORD_LOG: return "LOG";
     case KILO_WALK_RECORD_RUN: return "RUN";
+    case KILO_WALK_RECORD_PLAY_BEGIN: return "PLAY_BEGIN";
+    case KILO_WALK_RECORD_PLAY_END: return "PLAY_END";
+    case KILO_WALK_RECORD_PLAY_STOP: return "PLAY_STOP";
+    case KILO_WALK_RECORD_PLAY_VERDICT: return "PLAY_VERDICT";
+    case KILO_WALK_RECORD_KEY: return "KEY";
+    case KILO_WALK_RECORD_STATE: return "STATE";
+    case KILO_WALK_RECORD_CHOICE: return "CHOICE";
+    case KILO_WALK_RECORD_WATCH: return "WATCH";
+    case KILO_WALK_RECORD_LOOP: return "LOOP";
+    case KILO_WALK_RECORD_BOOT: return "BOOT";
+    case KILO_WALK_RECORD_PI_POWER: return "PI_POWER";
     default: return "?";
     }
 }
@@ -406,6 +417,110 @@ static inline const char *kilo_run_event_name(unsigned v)
     switch (v) {
     case KILO_RUN_EVENT_BEGIN: return "BEGIN";
     case KILO_RUN_EVENT_END: return "END";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_play_end_name(unsigned v)
+{
+    switch (v) {
+    case KILO_PLAY_END_DONE: return "DONE";
+    case KILO_PLAY_END_STOPPED: return "STOPPED";
+    case KILO_PLAY_END_PREEMPTED: return "PREEMPTED";
+    case KILO_PLAY_END_FELL: return "FELL";
+    case KILO_PLAY_END_FAILED: return "FAILED";
+    case KILO_PLAY_END_REFUSED: return "REFUSED";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_play_by_name(unsigned v)
+{
+    switch (v) {
+    case KILO_PLAY_BY_OTHER: return "OTHER";
+    case KILO_PLAY_BY_REMOTE: return "REMOTE";
+    case KILO_PLAY_BY_LAPTOP: return "LAPTOP";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_stop_cause_name(unsigned v)
+{
+    switch (v) {
+    case KILO_STOP_CAUSE_ASKED: return "ASKED";
+    case KILO_STOP_CAUSE_WATCH: return "WATCH";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_key_outcome_name(unsigned v)
+{
+    switch (v) {
+    case KILO_KEY_OUTCOME_DONE: return "DONE";
+    case KILO_KEY_OUTCOME_REFUSED: return "REFUSED";
+    case KILO_KEY_OUTCOME_IGNORED: return "IGNORED";
+    case KILO_KEY_OUTCOME_NO_ACTION: return "NO_ACTION";
+    case KILO_KEY_OUTCOME_DROPPED: return "DROPPED";
+    case KILO_KEY_OUTCOME_CANCELLED: return "CANCELLED";
+    case KILO_KEY_OUTCOME_ACCEPTED: return "ACCEPTED";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_key_reason_name(unsigned v)
+{
+    switch (v) {
+    case KILO_KEY_REASON_NONE: return "NONE";
+    case KILO_KEY_REASON_OTHER: return "OTHER";
+    case KILO_KEY_REASON_LAPTOP: return "LAPTOP";
+    case KILO_KEY_REASON_DISTANCE_GUARD: return "DISTANCE_GUARD";
+    case KILO_KEY_REASON_BATTERY: return "BATTERY";
+    case KILO_KEY_REASON_USB_POWER: return "USB_POWER";
+    case KILO_KEY_REASON_FROZEN: return "FROZEN";
+    case KILO_KEY_REASON_FALLEN: return "FALLEN";
+    case KILO_KEY_REASON_MODEL: return "MODEL";
+    case KILO_KEY_REASON_NO_BODY: return "NO_BODY";
+    case KILO_KEY_REASON_WALK: return "WALK";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_estimate_state_name(unsigned v)
+{
+    switch (v) {
+    case KILO_ESTIMATE_STATE_UNKNOWN: return "UNKNOWN";
+    case KILO_ESTIMATE_STATE_MOVING: return "MOVING";
+    case KILO_ESTIMATE_STATE_STANDING: return "STANDING";
+    case KILO_ESTIMATE_STATE_SITTING: return "SITTING";
+    case KILO_ESTIMATE_STATE_RESTING: return "RESTING";
+    case KILO_ESTIMATE_STATE_ON_LEFT_SIDE: return "ON_LEFT_SIDE";
+    case KILO_ESTIMATE_STATE_ON_RIGHT_SIDE: return "ON_RIGHT_SIDE";
+    case KILO_ESTIMATE_STATE_ON_BACK: return "ON_BACK";
+    case KILO_ESTIMATE_STATE_ON_END: return "ON_END";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_estimate_cmd_name(unsigned v)
+{
+    switch (v) {
+    case KILO_ESTIMATE_CMD_NONE: return "NONE";
+    case KILO_ESTIMATE_CMD_STAND: return "STAND";
+    case KILO_ESTIMATE_CMD_SIT: return "SIT";
+    case KILO_ESTIMATE_CMD_REST: return "REST";
+    case KILO_ESTIMATE_CMD_LIMP: return "LIMP";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_pi_power_event_name(unsigned v)
+{
+    switch (v) {
+    case KILO_PI_POWER_EVENT_FIRST: return "FIRST";
+    case KILO_PI_POWER_EVENT_NOW: return "NOW";
+    case KILO_PI_POWER_EVENT_BETWEEN: return "BETWEEN";
+    case KILO_PI_POWER_EVENT_BACK: return "BACK";
+    case KILO_PI_POWER_EVENT_RESTARTED: return "RESTARTED";
     default: return "?";
     }
 }

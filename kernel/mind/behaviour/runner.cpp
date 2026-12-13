@@ -102,6 +102,9 @@ void Runner::log_choice() {
   logf(log_, LogLevel::Info, "behaviour: %s (%s) energy %d%% curiosity %d%% sociability %d%% arousal %d%%",
        c.name != nullptr ? c.name : "none", c.reason, pct(d.energy), pct(d.curiosity), pct(d.sociability),
        pct(d.arousal));
+  if (events_ != nullptr)
+    events_->choice(c.name, c.reason, (uint8_t)pct(d.energy), (uint8_t)pct(d.curiosity), (uint8_t)pct(d.sociability),
+                    (uint8_t)pct(d.arousal));
 }
 
 const TickRecord& Runner::step() {

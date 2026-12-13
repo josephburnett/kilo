@@ -228,6 +228,20 @@ class GuardWatch {
     *w = worst_;
     return have_worst_;
   }
+  // What the last feed() compared, for the flight recorder (spec rec_watch): the watch's clock, the frame,
+  // the attitude it expected, per axis (0 the roll, 1 TELEMETRY pitch) the reading carried on at the error's
+  // rate past the attitudes the move passes through and the room that way, the readings past it in a row.
+  // has_sample(): the last feed() had a prediction to compare with.
+  struct Sample {
+    uint32_t watch_ms = 0;
+    uint8_t frame = 0;
+    uint8_t flags = 0;  // KILO_WATCH_FLAGS_*
+    uint8_t over = 0;
+    int16_t nose_model = 0, roll_model = 0;
+    int16_t ahead[2] = {}, room[2] = {};
+  };
+  bool has_sample() const { return have_sample_; }
+  const Sample& sample() const { return sample_; }
 
  private:
   const Trick* t_ = nullptr;
@@ -267,6 +281,8 @@ class GuardWatch {
   bool have_off_ = false;
   Worst worst_;
   bool have_worst_ = false;
+  Sample sample_;
+  bool have_sample_ = false;
   int16_t nose_at(uint8_t frame) const;  // the predicted nose up at frame's end (a16)
   // The commanded path at t (us since the play, no lag): which 0 the nose up, 1 the roll (a16); the segment.
   bool path_at(uint64_t t, int which, planner::real* a16, uint8_t* seg) const;

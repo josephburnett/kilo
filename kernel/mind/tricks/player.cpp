@@ -210,6 +210,8 @@ bool TrickPlayer::land() {
   uint8_t to = t.land_to[last_frame_];
   if (to == kNoLanding || to >= t.n_frames) return false;
   landing_ = true;
+  land_from_ = last_frame_;
+  land_to_ = to;
   cancel_queued(body_tick_now(clock_.now_us()));
   seq_.seek(to, (uint32_t)(last_sent_ - base_ - shift_));
   have_key_ = seq_.next(&key_);
@@ -700,6 +702,10 @@ void TrickPlayer::poll() {
       if (wat > key_us) wat = key_us;
     }
     const char* why = watch_.feed(wat, st.telemetry.pitch, st.telemetry.roll);
+    if (watch_.has_sample()) {  // the flight recorder takes it (record/recorder.h WATCH)
+      watch_n_++;
+      watch_tick_ = st.telemetry.tick;
+    }
     track_log(wat, st.telemetry);
     if (why == nullptr) adapt(at, cur);
     if (why != nullptr) {

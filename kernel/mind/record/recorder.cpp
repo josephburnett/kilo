@@ -1,5 +1,6 @@
 #include "record/recorder.h"
 #include "link/names.h"
+#include "proto/kilo_names.h"
 #include "util/fmt.h"
 #include "util/mem.h"
 #include "util/str.h"
@@ -52,6 +53,11 @@ int16_t mm10(real mm) {
   if (mm != mm || mm > (real)3276 || mm < (real)-3276) return -32768;  // none, or off the scale
   return (int16_t)planner::round_i(mm * 10);
 }
+
+// the player's DoneReason is the record's play_end (spec enums.play_end)
+static_assert((int)tricks::kDone == KILO_PLAY_END_DONE && (int)tricks::kStopped == KILO_PLAY_END_STOPPED &&
+                  (int)tricks::kPreempted == KILO_PLAY_END_PREEMPTED && (int)tricks::kFell == KILO_PLAY_END_FELL,
+              "DoneReason is enums.play_end");
 
 constexpr uint64_t kKeyRecentUs = 5000000;  // a trick started this soon after a remote key: by=remote
 
@@ -148,38 +154,77 @@ bool Recorder::span(const Run& r, uint32_t* first_seq, uint32_t* last_seq) const
   return true;
 }
 
-// What the watch saw of a play that is over: how far off the model's attitude he got at most (tenths of a
-// degree), whether that was OFF BALANCE (the trick stopped) or the model refused the trick, the servo
-// load it predicted (hundredths of a kg cm; the seconds past hold_kgcm in hundredths), which servo (canonical
-// id, as played), in the move into which frame, and the least margin the model gave it (tenths of a mm); how
-// far the play got (the furthest frame begun before a stop). kilo.logs.learn reads them: the servos' strength
-// against the pack's voltage, the margin that separates the plays that held from those that fell;
-// kilo.logs.battery counts the dip of a play stopped past the load's frame.
-void Recorder::watch_mark(const tricks::PlayResult& r, uint64_t now) {
+// What the watch saw of a play that is over (PLAY_VERDICT): how far off the model's attitude he got at most,
+// whether that was OFF BALANCE (the trick stopped) or the model refused the trick, the servo load it
+// predicted (the seconds past hold_kgcm), which servo (canonical id, as played), in the move into which
+// frame, and the least margin the model gave it; how far the play got (the furthest frame begun before a
+// stop). kilo.logs.learn reads them: the servos' strength against the pack's voltage, the margin that
+// separates the plays that held from those that fell; kilo.logs.battery counts the dip of a play stopped
+// past the load's frame.
+void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
   if (!r.has_worst && !r.refused) return;
-  Line l("watch");
-  l.unum("off_balance", r.off_balance ? 1u : 0u);
-  l.unum("refused", r.refused ? 1u : 0u);
-  l.unum("reached", r.reached);
+  kilo_rec_play_verdict_t v = {};
+  v.run = trick_;
+  v.off_balance = r.off_balance ? 1 : 0;
+  v.refused = r.refused ? 1 : 0;
+  v.reached = r.reached;
   if (r.has_worst) {
-    l.num("worst", r.worst.d * 10 / 16);
-    l.unum("at_ms", r.worst.at_ms);
-    l.unum("frame", r.worst.frame);
-    l.num("roll", r.worst.roll * 10 / 16);
-    l.num("model_roll", r.worst.roll_model * 10 / 16);
-    l.num("nose_up", r.worst.nose * 10 / 16);
-    l.num("model_nose_up", r.worst.nose_model * 10 / 16);
+    v.has_worst = 1;
+    v.worst = r.worst.d;
+    v.worst_roll_axis = r.worst.roll_axis ? 1 : 0;
+    v.worst_frame = r.worst.frame;
+    v.worst_at_ms = r.worst.at_ms;
+    v.roll = r.worst.roll;
+    v.model_roll = r.worst.roll_model;
+    v.nose_up = r.worst.nose;
+    v.model_nose_up = r.worst.nose_model;
   }
   if (r.predicted) {
-    l.unum("load", (unsigned)(r.load_kgcm * 100 + 0.5f));
-    l.unum("over", (unsigned)(r.over_s * 100 + 0.5f));
-    l.unum("overload", r.overload ? 1u : 0u);
-    l.unum("adapted", r.adapted);
-    l.num("joint", r.load_joint);
-    l.unum("load_frame", r.load_frame);
-    l.num("margin", (int)planner::round_i(r.margin_mm * 10));
+    v.predicted = 1;
+    v.load = (uint16_t)(r.load_kgcm * 100 + 0.5f);
+    v.over = (uint16_t)(r.over_s * 100 + 0.5f);
+    v.overload = r.overload ? 1 : 0;
+    v.adapted = r.adapted;
+    v.load_joint = (int8_t)r.load_joint;
+    v.load_frame = r.load_frame;
+    v.margin = (int16_t)planner::round_i(r.margin_mm * 10);
   }
-  mark_line(l.text(), now);
+  typed_at(now, KILO_WALK_RECORD_PLAY_VERDICT, &v, sizeof v, trick_name_);
+}
+
+// The play stopped (PLAY_STOP): the watch's why, or a stop asked; the landing when it took one.
+void Recorder::stop_record(const tricks::TrickPlayer& p, uint64_t now) {
+  const tricks::PlayResult& r = p.result();
+  kilo_rec_play_stop_t s = {};
+  s.run = trick_;
+  s.cause = r.guard != nullptr ? KILO_STOP_CAUSE_WATCH : KILO_STOP_CAUSE_ASKED;
+  s.off_balance = r.off_balance ? 1 : 0;
+  uint8_t from = 0, to = 0;
+  s.landing = p.landing(&from, &to) ? 1 : 0;
+  s.land_from = s.landing ? from : 0xFF;
+  s.land_to = s.landing ? to : 0xFF;
+  typed_at(now, KILO_WALK_RECORD_PLAY_STOP, &s, sizeof s, trick_name_, r.guard != nullptr ? r.guard : "");
+}
+
+// Each reading the watch compared (WATCH), right after the TELEMETRY it judged.
+void Recorder::watch_sample(const tricks::TrickPlayer& p, uint64_t now) {
+  if (p.watch_samples() == watch_seen_) return;
+  watch_seen_ = p.watch_samples();
+  if (trick_ == 0 || !p.watch().has_sample()) return;
+  const tricks::GuardWatch::Sample& x = p.watch().sample();
+  kilo_rec_watch_t w;
+  w.tick = p.watch_tick();
+  w.watch_ms = x.watch_ms;
+  w.frame = x.frame;
+  w.flags = x.flags;
+  w.nose_model = x.nose_model;
+  w.roll_model = x.roll_model;
+  w.ahead_roll = x.ahead[0];
+  w.ahead_pitch = x.ahead[1];
+  w.room_roll = x.room[0];
+  w.room_pitch = x.room[1];
+  w.over = x.over;
+  flight_.append(KILO_WALK_RECORD_WATCH, now, &w, sizeof w);
 }
 
 void Recorder::poll(const tricks::TrickPlayer& p) {
@@ -191,14 +236,14 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       // still running when the next began: FAILED
       const tricks::PlayResult& q = p.previous();
       if (q.play == trick_play_ && q.state == tricks::PlayState::Done) {
-        watch_mark(q, now);
-        end_trick(tricks::done_reason_name(q.reason), q.guard != nullptr ? q.guard : "", q.elapsed_ms,
-                  q.expected_ticks, now);
+        verdict(q, now);
+        end_trick(q.reason, q.guard != nullptr ? q.guard : "", q.elapsed_ms, q.expected_ticks, now);
       } else if (q.play == trick_play_ && q.state == tricks::PlayState::Failed) {
-        watch_mark(q, now);
-        end_trick(q.refused ? "REFUSED" : "FAILED", q.error != nullptr ? q.error : "?", 0, q.expected_ticks, now);
+        verdict(q, now);
+        end_trick(q.refused ? KILO_PLAY_END_REFUSED : KILO_PLAY_END_FAILED, q.error != nullptr ? q.error : "?", 0,
+                  q.expected_ticks, now);
       } else {
-        end_trick("FAILED", "another play began", 0, 0, now);
+        end_trick(KILO_PLAY_END_FAILED, "another play began", 0, 0, now);
       }
     }
     const tricks::Trick* t = p.trick();
@@ -212,6 +257,7 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
     }
   }
   judge(p, now);
+  watch_sample(p, now);
   if (trick_ != 0) {
     bool acked = p.playing() || (r.state == tricks::PlayState::Done);
     if (acked && !play_marked_) {
@@ -230,15 +276,15 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       // from here the keys are the stop's (the landing's planned way down, or the way back to the end
       // posture), no longer the frames at their times from the play
       stop_marked_ = true;
-      mark_line("stop", now);
+      stop_record(p, now);
     }
     bool over = r.state == tricks::PlayState::Done || r.state == tricks::PlayState::Failed;
-    if (over) watch_mark(r, now);
+    if (over) verdict(r, now);
     if (r.state == tricks::PlayState::Done)
-      end_trick(tricks::done_reason_name(r.reason), r.guard != nullptr ? r.guard : "", r.elapsed_ms, r.expected_ticks,
-                now);
+      end_trick(r.reason, r.guard != nullptr ? r.guard : "", r.elapsed_ms, r.expected_ticks, now);
     else if (r.state == tricks::PlayState::Failed)
-      end_trick(r.refused ? "REFUSED" : "FAILED", r.error != nullptr ? r.error : "?", 0, r.expected_ticks, now);
+      end_trick(r.refused ? KILO_PLAY_END_REFUSED : KILO_PLAY_END_FAILED, r.error != nullptr ? r.error : "?", 0,
+                r.expected_ticks, now);
   }
   if (tail_end_us_ != 0 && now >= tail_end_us_) tail_end_us_ = 0;
   for (uint32_t i = 0; i < n_runs_; i++) {  // post-rolls over: fetchable
@@ -250,31 +296,37 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
   }
 }
 
-void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, bool mirror, uint64_t now) {
+// PLAY_BEGIN: the trick, the move's version, how it plays, who asked, the battery and mode, the builds (a
+// trick refused before it was made: its name, play 0).
+void Recorder::play_begin(const char* trick, uint32_t run, uint32_t play, uint64_t now, const tricks::Trick* t,
+                          uint8_t speed, bool mirror) {
   const BodyState& b = link_.state();
-  Line l("trick");
-  l.unum("id", (unsigned)id);
-  l.unum("format", KILO_HOST_WALK_FORMAT);
-  l.str("trick", t.name);
-  l.unum("tid", tricks::trick_id_for(t));
-  char crc[8];
-  format(crc, sizeof crc, "%04x", (unsigned)tricks::trick_crc16(t));
-  l.str("crc", crc);
-  l.unum("frames", t.n_frames);
-  if (t.design != 0) l.unum("design", t.design);
-  l.unum("speed", speed);
-  l.unum("mirror", mirror ? 1u : 0u);
-  l.hex("mind_build", (unsigned)mind_build_);
-  if (b.has_hello) l.hex("body_build", (unsigned)b.hello.fw_build);
-  if (b.has_telemetry) {
-    l.unum("battery_mv", b.telemetry.batt_mv);
-    l.str("mode", mode_name(b.telemetry.mode));
+  kilo_rec_play_begin_t h = {};
+  h.run = run;
+  h.play = play;
+  if (t != nullptr) {
+    h.tid = tricks::trick_id_for(*t);
+    h.frames = t->n_frames;
+    h.crc = tricks::trick_crc16(*t);
+    h.design = t->design;
   }
-  l.str("by", have_key_ && now - last_key_us_ < kKeyRecentUs ? "remote" : "other");
-  mark_line(l.text(), now);
-  // each keyframe's ticks at 1x, and the loop (two lines: a MARK holds 255 B, a trick up to kMaxFrames)
+  h.speed = speed;
+  h.mirror = mirror ? 1 : 0;
+  h.by = have_key_ && now - last_key_us_ < kKeyRecentUs ? last_by_ : (uint8_t)KILO_PLAY_BY_OTHER;
+  h.mode = b.has_telemetry ? b.telemetry.mode : 0xFF;
+  h.battery_mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
+  h.mind_build = mind_build_;
+  h.body_build = b.has_hello ? b.hello.fw_build : 0;
+  typed_at(now, KILO_WALK_RECORD_PLAY_BEGIN, &h, sizeof h, trick);
+}
+
+void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, uint8_t speed, bool mirror,
+                            uint64_t now) {
+  play_begin(t.name, id, play, now, &t, speed, mirror);
   char buf[256];
-  size_t n = format(buf, sizeof buf, "frames dur=");
+  size_t n;
+  // each keyframe's ticks at 1x, and the loop (two lines: a MARK holds 255 B, a trick up to kMaxFrames)
+  n = format(buf, sizeof buf, "frames dur=");
   for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%u" : "%u", (unsigned)t.frames[i].dur);
   mark_line(buf, now);
   n = format(buf, sizeof buf, "frames hold=");
@@ -357,7 +409,7 @@ void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {
   trick_ = r->id;
   if (t == nullptr) return;
   trick_name_ = t->name;
-  trick_header(*t, r->id, p.speed(), p.mirrored(), now);
+  trick_header(*t, r->id, p.result().play, p.speed(), p.mirrored(), now);
   trick_text(r);
   if (metrics_ != nullptr) {
     metrics_->tricks++;
@@ -365,26 +417,25 @@ void Recorder::begin_trick(const tricks::TrickPlayer& p, uint64_t now) {
   }
 }
 
-void Recorder::end_trick(const char* reason, const char* why, uint32_t elapsed_ms, uint32_t expected, uint64_t now) {
+void Recorder::end_trick(uint8_t reason, const char* why, uint32_t elapsed_ms, uint32_t expected, uint64_t now) {
   const BodyState& b = link_.state();
-  Line l("end");
-  l.str("reason", reason);
-  l.unum("elapsed_ms", elapsed_ms);
-  l.unum("expected_ticks", expected);
-  if (b.has_telemetry) {
-    l.unum("battery_mv", b.telemetry.batt_mv);
-    l.str("mode", mode_name(b.telemetry.mode));
-  }
+  kilo_rec_play_end_t e = {};
+  e.run = trick_;
+  e.reason = reason;
+  e.mode = b.has_telemetry ? b.telemetry.mode : 0xFF;
+  e.battery_mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
+  e.elapsed_ms = elapsed_ms;
+  e.expected_ticks = expected;
+  typed_at(now, KILO_WALK_RECORD_PLAY_END, &e, sizeof e, trick_name_, why);
+  const char* name = kilo_play_end_name(reason);
   Run* r = run(trick_);
-  l.str("why", why);  // last: it may hold spaces
-  mark_line(l.text(), now);
   if (r != nullptr) {
-    if (reason[0] == 'D') r->flags |= KILO_WALK_FLAGS_ENDED_OK;  // DONE
+    if (reason == KILO_PLAY_END_DONE) r->flags |= KILO_WALK_FLAGS_ENDED_OK;
     char text[KILO_HOST_WALK_TEXT_MAX + 1];
-    format(text, sizeof text, "%s end=%s", r->text, reason);
+    format(text, sizeof text, "%s end=%s", r->text, name);
     set_text(r, text);
   }
-  if (metrics_ != nullptr) metrics_->trick_ends.add(reason);
+  if (metrics_ != nullptr) metrics_->trick_ends.add(name);
   end_run(trick_, now);
   trick_ = 0;
 }
@@ -399,25 +450,18 @@ void Recorder::trick_text(Run* r) {
 void Recorder::trick_refused(const char* trick, const char* why) {
   if (!attached()) return;
   uint64_t now = clock_.now_us();
-  if (trick_ != 0) end_trick("FAILED", "another play began", 0, 0, now);
+  if (trick_ != 0) end_trick(KILO_PLAY_END_FAILED, "another play began", 0, 0, now);
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   trick_ = r->id;
   trick_name_ = trick;
-  {  // refused before it was made (every move is the engine's): its name only
-    Line l("trick");
-    l.unum("id", (unsigned)r->id);
-    l.unum("format", KILO_HOST_WALK_FORMAT);
-    l.str("trick", trick);
-    l.str("by", have_key_ && now - last_key_us_ < kKeyRecentUs ? "remote" : "other");
-    mark_line(l.text(), now);
-  }
+  play_begin(trick, r->id, 0, now, nullptr, 0, false);  // refused before it was made: its name only
   trick_text(r);
   if (metrics_ != nullptr) {
     metrics_->tricks++;
     metrics_->trick_names.add(trick);
     metrics_->refusals.add(why);
   }
-  end_trick("REFUSED", why, 0, 0, now);
+  end_trick(KILO_PLAY_END_REFUSED, why, 0, 0, now);
 }
 
 void Recorder::measure_begin(const char* fields) {
@@ -451,14 +495,57 @@ void Recorder::measure_end(const char* line, const char* reason, bool ok) {
   measure_ = 0;
 }
 
-void Recorder::key(const char* text) {
-  uint64_t now = clock_.now_us();
-  last_key_us_ = now;
+void Recorder::key_arrived(uint16_t arg, const char* grid, const char* label) {
+  last_key_us_ = clock_.now_us();
   have_key_ = true;
-  if (!in_run()) return;
-  char buf[200];
-  format(buf, sizeof buf, "key %s", text);
-  mark_line(buf, now);
+  last_by_ = KILO_PLAY_BY_REMOTE;
+  key_outcome(arg, grid, label, KILO_KEY_OUTCOME_ACCEPTED, KILO_KEY_REASON_NONE, "");
+}
+
+void Recorder::laptop_asked() {
+  last_key_us_ = clock_.now_us();
+  have_key_ = true;
+  last_by_ = KILO_PLAY_BY_LAPTOP;
+}
+
+void Recorder::key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
+                           const char* detail) {
+  kilo_rec_key_t k;
+  k.arg = arg;
+  k.outcome = outcome;
+  k.reason = reason;
+  typed(KILO_WALK_RECORD_KEY, &k, sizeof k, grid != nullptr ? grid : "?", label != nullptr ? label : "",
+        detail != nullptr ? detail : "");
+}
+
+void Recorder::choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
+                      uint8_t arousal) {
+  kilo_rec_choice_t c;
+  c.energy = energy;
+  c.curiosity = curiosity;
+  c.sociability = sociability;
+  c.arousal = arousal;
+  typed(KILO_WALK_RECORD_CHOICE, &c, sizeof c, chosen != nullptr ? chosen : "none", reason != nullptr ? reason : "");
+}
+
+void Recorder::estimate(uint8_t state, uint8_t before, uint8_t asked, uint8_t confidence, int16_t pitch, int16_t roll) {
+  kilo_rec_state_t e;
+  e.state = state;
+  e.before = before;
+  e.asked = asked;
+  e.confidence = confidence;
+  e.pitch = pitch;
+  e.roll = roll;
+  typed(KILO_WALK_RECORD_STATE, &e, sizeof e);
+}
+
+void Recorder::pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s, uint32_t mind_up_s) {
+  kilo_rec_pi_power_t p;
+  p.event = event;
+  p.throttled = throttled;
+  p.board_up_s = board_up_s;
+  p.mind_up_s = mind_up_s;
+  typed(KILO_WALK_RECORD_PI_POWER, &p, sizeof p);
 }
 
 // ---- records --------------------------------------------------------------------------------
@@ -469,6 +556,23 @@ void Recorder::run_mark(uint32_t id, uint8_t kind, uint8_t event, uint64_t now) 
   m.kind = kind;
   m.event = event;
   flight_.append(KILO_WALK_RECORD_RUN, now, &m, sizeof m);
+}
+
+void Recorder::typed_at(uint64_t now, uint8_t kind, const void* s, uint32_t n, const char* a, const char* b,
+                        const char* c) {
+  uint8_t buf[255];
+  if (n > sizeof buf) return;
+  mem_copy(buf, s, n);
+  const char* texts[3] = {a, b, c};
+  int last = -1;
+  for (int i = 0; i < 3; i++)
+    if (texts[i] != nullptr) last = i;
+  for (int i = 0; i <= last; i++) {  // each ended by a 0, the last by the record's end
+    const char* t = texts[i] != nullptr ? texts[i] : "";
+    while (*t != '\0' && n < sizeof buf - (i < last ? 1u : 0u)) buf[n++] = (uint8_t)*t++;
+    if (i < last && n < sizeof buf) buf[n++] = 0;
+  }
+  flight_.append(kind, now, buf, n);
 }
 
 void Recorder::mark_line(const char* line, uint64_t now) {

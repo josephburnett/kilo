@@ -155,6 +155,7 @@
 #include "link/serial_link.h"
 #include "engine/maker.h"
 #include "engine/walker.h"
+#include "record/events.h"
 #include "remote/keys.h"
 #include "tricks/player.h"
 
@@ -273,6 +274,8 @@ class RemoteControl {
                 Clock& clock, Log& log);
   void set_behaviour(BehaviourHook* hook) { behaviour_ = hook; }
   void set_trick_notes(TrickNotes* notes) { notes_ = notes; }
+  // Each key's outcome as a typed record (record/events.h; null: none).
+  void set_events(record::EventLog* events) { events_ = events; }
   void set_measure(MeasureHook* hook) { measure_ = hook; }
   void set_righting(RightingHook* hook) { righting_ = hook; }
   // The posture keys' action goes to hook (null, the default: the remote's own SET_POSTURE).
@@ -386,6 +389,13 @@ class RemoteControl {
   bool last_failed_ = false;
   uint32_t actions_ = 0, failures_ = 0, battery_refusals_ = 0;
   TrickNotes* notes_ = nullptr;
+  record::EventLog* events_ = nullptr;
+  uint8_t reason_ = KILO_KEY_REASON_NONE;  // why the key under way is refused (refuse(): enum key_reason)
+  uint16_t asked_arg_ = 0;                 // asked_text_'s key
+  // The key's outcome into the record (outcome enum key_outcome).
+  void outcome(const Key* key, uint16_t arg, uint8_t outcome, uint8_t reason, const char* detail);
+  // done(what, true) with why (enum key_reason).
+  void refuse(const char* what, uint8_t reason);
   MeasureHook* measure_ = nullptr;
   RightingHook* righting_ = nullptr;
   bool calib_held_ = false;    // C5's calibration posture was the last action: C5 again measures

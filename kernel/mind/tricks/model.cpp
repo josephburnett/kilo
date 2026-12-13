@@ -212,6 +212,7 @@ void GuardWatch::reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch, c
   have_off_ = false;
   have_worst_ = false;
   worst_ = Worst();
+  have_sample_ = false;
   fired_ = false;
   why_[0] = 0;
   have_fy_ = have_prev_ = false;
@@ -329,7 +330,12 @@ bool GuardWatch::predicted_roll(uint64_t t_us, int16_t* roll_a16) const {
   return true;
 }
 
+namespace {
+int16_t sat16(long v) { return (int16_t)(v < -32767 ? -32767 : v > 32767 ? 32767 : v); }
+}  // namespace
+
 const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16) {
+  have_sample_ = false;
   if (t_ == nullptr || fired_) return nullptr;
   char a[12], b[12], c[12], d[12], e[12];
   int16_t nose = (int16_t)-pitch_a16;
@@ -377,6 +383,13 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
   last_band_ = (int16_t)(kAdaptBandA16 + (wide_ != nullptr ? wide_[fr] : 0));
   last_off_ = (int16_t)(big > 32767 ? 32767 : big);
   have_off_ = watching && !fall_ok;
+  sample_ = Sample();
+  sample_.watch_ms = (uint32_t)(t_us / 1000u);
+  sample_.frame = fr;
+  sample_.nose_model = pred;
+  sample_.roll_model = rpred;
+  if (has[1]) sample_.flags |= KILO_WATCH_FLAGS_ROLL_MODELLED;
+  have_sample_ = true;
   if (!watching) {
     have_prev_ = false;
     return nullptr;
@@ -394,6 +407,10 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
   }
   if (fall_ok) {  // the get-up, lying: its own band on the nose up
     track_over_ = t_->track_band_a16 > 0 && big > t_->track_band_a16 ? (uint8_t)(track_over_ + 1) : (uint8_t)0;
+    sample_.flags |= KILO_WATCH_FLAGS_WATCHED | KILO_WATCH_FLAGS_OWN_BAND;
+    if (t_->track_band_a16 > 0 && big > t_->track_band_a16) sample_.flags |= KILO_WATCH_FLAGS_PAST;
+    sample_.room[0] = sample_.room[1] = t_->track_band_a16;
+    sample_.over = track_over_;
     if (track_over_ < kTrackOver) return nullptr;
     fired_ = off_path_ = true;
     const char* name = t_->frame_names != nullptr ? t_->frame_names[fr] : "";
@@ -440,6 +457,13 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
   prev_us_ = t_us;
   have_prev_ = true;
   room_over_ = past >= 0 ? (uint8_t)(room_over_ + 1) : (uint8_t)0;
+  sample_.flags |= KILO_WATCH_FLAGS_WATCHED | (past >= 0 ? KILO_WATCH_FLAGS_PAST : 0) |
+                   (takes[0] ? KILO_WATCH_FLAGS_TAKES_ROLL : 0) | (takes[1] ? KILO_WATCH_FLAGS_TAKES_PITCH : 0);
+  for (int w = 0; w < 2; w++) {
+    sample_.ahead[w] = sat16(planner::round_i(ahead[w]));
+    sample_.room[w] = sat16(planner::round_i(room[w]));
+  }
+  sample_.over = room_over_;
   if (room_over_ < kRoomOver) return nullptr;
   fired_ = off_path_ = true;
   // (short: the log's line holds it with the trick's name and ": stopping")

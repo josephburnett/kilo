@@ -320,6 +320,19 @@ boolean CKernel::Initialize (void)
 	// below), handed over 4 KB at a time; the loop only reads the card
 	// itself (the scan, a laptop's fetch) in quiet passes.
 	m_pMind->attach_recorder (new u8[record::kStoreBytes], record::kStoreBytes);
+	{	// the build line's facts as data (rec_boot), the stream's first typed record
+		kilo_rec_boot_t Boot;
+		Boot.build = KILO_BUILD;
+		Boot.rear_up = KILO_REAR_UP;
+		Boot.behaviour = KILO_BEHAVIOUR;
+		Boot.record_save = KILO_RECORD_SAVE;
+		Boot.light_sleep = KILO_LIGHT_SLEEP;
+		Boot.sound = KILO_SOUND;
+		Boot.mdns = KILO_MDNS;
+		Boot.boot_probe = KILO_BOOT_PROBE;
+		Boot.planner_bench = KILO_PLANNER_BENCH;
+		m_pMind->recorder ().boot (Boot, KiloMindKernelMarker);
+	}
 	CRecordCard *pRecordCard = new CRecordCard (m_pBootCard);
 	m_pCardHand = new record::CardHand;
 	m_pMind->attach_saver (*new record::Saver (m_Clock, *m_pLog, m_pMind->recorder (), m_pMind->log (),
@@ -711,6 +724,39 @@ void CKernel::LogStats (void)
 	      m_Period.m_nCount, m_Period.m_nMax, m_Period.Mean (), m_Work.m_nMax, m_Work.Mean (),
 	      m_MindPoll.m_nMax, m_MindPoll.Mean (), m_pBench != 0 ? " (bench)" : "",
 	      U (m_pMind->host ().clients ()), m_bSlept ? " (light sleep)" : "");
+	{	// the same second as data (rec_loop): what the tools read
+		kilo_rec_loop_t L = {};
+		L.passes = (u16) m_Period.m_nCount;
+		L.clients = (u8) m_pMind->host ().clients ();
+		L.flags = (m_pBench != 0 ? KILO_LOOP_FLAGS_BENCH : 0) | (m_bSlept ? KILO_LOOP_FLAGS_LIGHT_SLEEP : 0);
+		L.period_max = m_Period.m_nMax;
+		L.period_mean = m_Period.Mean ();
+		L.work_max = m_Work.m_nMax;
+		L.work_mean = m_Work.Mean ();
+		L.poll_max = m_MindPoll.m_nMax;
+		L.poll_mean = m_MindPoll.Mean ();
+		L.telemetry = (u16) m_Watch.m_nTelemetry;
+		L.rx_ring_peak = (u16) nPeak;
+		L.decode_errors = s.decode_error_total ();
+		L.crc_errors = s.decode_errors[KILO_FRAME_BAD_CRC];
+		L.cobs_errors = s.decode_errors[KILO_FRAME_BAD_COBS];
+		L.overflow_errors = s.decode_errors[KILO_FRAME_OVERFLOW];
+		L.tx_deferred = s.tx_deferred;
+		L.tx_short = s.tx_short;
+		if (m_pPl011 != 0)
+		{
+			const UartErrors &e = m_pPl011->m_Errors;
+			L.line_break = e.kind[UartErrors::kBreak];
+			L.fifo_overruns = e.fifo_overruns ();
+			L.ring_full = e.ring_full;
+			L.framing = e.kind[UartErrors::kFraming];
+			L.parity = e.kind[UartErrors::kParity];
+			L.line_other = e.kind[UartErrors::kOther];
+			L.drain_timeouts = m_pPl011->m_nDrainTimeouts;
+			L.ring_max = e.fill_max;
+		}
+		m_pMind->recorder ().loop (L);
+	}
 	if (m_bSlept)
 	{
 		// how often the core woke from wfi: the interrupts that keep it up

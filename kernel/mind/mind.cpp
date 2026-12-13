@@ -59,6 +59,8 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   maker_.set_battery(&maker_battery_);
   remote_.set_behaviour(&runner_hook_);
+  remote_.set_events(&recorder_);
+  runner_.set_events(&recorder_);
   remote_.set_trick_notes(this);
   remote_.set_measure(&measure_hook_);
   measure_.set_observer(this);
@@ -425,6 +427,7 @@ void Mind::supply_step(uint64_t now) {
   throttled_ = bits;
   if (first && bits == 0) {
     logf(log_, LogLevel::Info, "power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second");
+    recorder_.pi_power(KILO_PI_POWER_EVENT_FIRST, bits);
     return;
   }
   if ((bits & kSeen) == was) return;
@@ -432,6 +435,11 @@ void Mind::supply_step(uint64_t now) {
   pack_now(pack, sizeof pack);
   what_plays(plays, sizeof plays);
   uint32_t now_bits = bits & 0xFu, new_since = (bits & ~was) & 0xF0000u;
+  recorder_.pi_power((now_bits & ~was)                      ? KILO_PI_POWER_EVENT_NOW
+                     : (new_since != 0 && now_bits == 0) ? KILO_PI_POWER_EVENT_BETWEEN
+                     : now_bits == 0                     ? KILO_PI_POWER_EVENT_BACK
+                                                         : KILO_PI_POWER_EVENT_NOW,
+                     bits);
   if (now_bits & ~was)
     logf(log_, LogLevel::Warn, "power: the Pi's supply: %s now (get_throttled 0x%x); %s; %s",
          (bits & 1u) ? "under-voltage" : ((bits & 6u) ? "the ARM throttled" : "at its soft temperature limit"),
@@ -574,6 +582,7 @@ void Mind::stats(uint64_t now) {
                "power: the Pi started again while the board kept its power: the board is up %u s, this mind %u s "
                "(the Pi's supply failed and came back, or a kernel update rebooted it); %s",
                (unsigned)st.uptime_s, (unsigned)mind_s, pack);
+          recorder_.pi_power(KILO_PI_POWER_EVENT_RESTARTED, throttled_, st.uptime_s, mind_s);
         }
       }
     }
@@ -616,14 +625,12 @@ void Mind::estimate_step(const kilo_telemetry_t& t) {
   if (!estimator_.feed(s)) return;
   const intent::Estimate& e = estimator_.estimate();
   if ((int)e.state < intent::kStates) state_entered_[(int)e.state]++;
-  char p[12], r[12], l[120];
+  char p[12], r[12];
   format_fixed(p, sizeof p, (int32_t)t.pitch * 10 / 16, 1, true);
   format_fixed(r, sizeof r, (int32_t)t.roll * 10 / 16, 1, true);
   logf(log_, LogLevel::Info, "state: %s -> %s (pitch %s roll %s, asked %s, confidence %u)", intent::state_name(before),
        intent::state_name(e.state), p, r, intent::cmd_name(cmd), (unsigned)e.confidence);
-  format(l, sizeof l, "state to=%s from=%s pitch_a16=%d roll_a16=%d asked=%s confidence=%u", intent::state_name(e.state),
-         intent::state_name(before), (int)t.pitch, (int)t.roll, intent::cmd_name(cmd), (unsigned)e.confidence);
-  recorder_.note(l);
+  recorder_.estimate((uint8_t)e.state, (uint8_t)before, (uint8_t)cmd, (uint8_t)e.confidence, t.pitch, t.roll);
 }
 
 void Mind::intent_moves() { percepts_.notify_self_motion(seconds(this), kPostureMoveS); }
@@ -874,7 +881,10 @@ void Mind::ir_key(const kilo_event_t& e) {
   else metrics_.keys++;
   if (key == nullptr) {  // a held-key repeat (status: every ~110 ms while held) or another remote's key
     logf(remote::key_repeat(arg) ? log_.status() : log_, LogLevel::Debug, "remote %s: ignored", text);
-    if (!remote::key_repeat(arg)) metrics_.keys_ignored++;
+    if (!remote::key_repeat(arg)) {  // (a repeat's EVENT is in the stream: ignored by rule)
+      metrics_.keys_ignored++;
+      recorder_.key_outcome(arg, "?", "", KILO_KEY_OUTCOME_IGNORED, KILO_KEY_REASON_NONE, "");
+    }
     return;
   }
   for (int k = 0; k < remote::kKeys && k < 32; k++)
@@ -882,17 +892,20 @@ void Mind::ir_key(const kilo_event_t& e) {
   remote_.key_seen(*key);  // C5's second press must follow C5 with no other key between (remote.h)
   if (measure_.active() && !host_controls()) {  // every key stops the self-measurement first (remote.h, C5 twice)
     metrics_.keys_acted++;
-    recorder_.key(text);
+    recorder_.key_arrived(arg, key->grid, key->label);
     remote_.perform(*key, arg);
     return;
   }
   if (key->kind == remote::Kind::Ignore) {  // C1 (A1 unless switched on)
     logf(log_, LogLevel::Info, "remote %s: no action on this key", text);
+    recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_NO_ACTION, KILO_KEY_REASON_NONE, "");
     metrics_.keys_no_action++;
     return;
   }
   if (host_controls()) {  // the laptop's controller has the body: refused, and the person beside him sees it
     logf(log_, LogLevel::Info, "remote %s: refused (a laptop client holds the body)", text);
+    recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_LAPTOP,
+                          "a laptop client holds the body");
     metrics_.keys_laptop++;
     signal(signals::Signal::Refused, "key refused: a laptop client holds the body");
     return;
@@ -902,7 +915,8 @@ void Mind::ir_key(const kilo_event_t& e) {
     char why[192];
     format(why, sizeof why, "remote %s: refused (distance guard %s; turn, back up or B6)", text, guard_why);
     logf(log_, LogLevel::Info, "%s", why);
-    recorder_.note(why);
+    recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD,
+                          guard_why);
     guard_.count_refused();
     metrics_.refusals.add("guard forward key");
     signal(signals::Signal::Refused, "distance guard");
@@ -910,7 +924,7 @@ void Mind::ir_key(const kilo_event_t& e) {
   }
   metrics_.keys_acted++;
   guard_.key_took_over();  // a key the guard lets through overrides what it was doing (it keeps holding)
-  recorder_.key(text);  // into a trick or walk run: which key stopped it
+  recorder_.key_arrived(arg, key->grid, key->label);  // its outcome follows (the remote's)
   if (intent_.righting() && intent::fallen(estimator_.state()) && key->kind != remote::Kind::Righting)
     intent_.cancel("a key was pressed while righting");  // any other key stops it (and he stays down: B1 again)
   remote_.perform(*key, arg);  // its action, or its refusal (the refused signal: signal_events)
@@ -1142,7 +1156,7 @@ const char* Mind::laptop_trick(const char* name) {
   if (host_controls()) return "a laptop client holds the body";
   if (engine::find_skill(name) < 0) return "no such trick";
   if (!remote_.laptop_trick(name)) return "the remote's queue is full";
-  recorder_.key("laptop trick");
+  recorder_.laptop_asked();
   return nullptr;
 }
 
