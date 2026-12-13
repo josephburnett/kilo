@@ -814,7 +814,6 @@ sleep 0.5
 ctl ir 0x22                   # A6: steer left (walking: the path bends, no stop)
 sleep 1
 ctl ir 0x52                   # C1: nothing (an experiment key, free)
-ctl ir 0x42                   # A1: nothing either (the rear-up key is off without --rear-up)
 ctl ir 0x02                   # B6: stand (the quick stop, then the posture)
 sleep 4
 ctl ir 0x68                   # A4: trot forward again, at 1x
@@ -841,7 +840,6 @@ expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.
 expect "$OUT/host_ir.log" "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
 expect "$OUT/host_ir.log" "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
 expect "$OUT/host_ir.log" "remote C1 \(0x52, none\): no action on this key" "C1 did nothing"
-expect "$OUT/host_ir.log" "remote A1 \(0x42, none\): no action on this key" "A1 did nothing (rear-up key off)"
 expect "$OUT/host_ir.log" "walk ended: stopped" "the quick stop"
 expect "$OUT/host_ir.log" "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
 [ "$(grep -c "I walk ended: stopped" "$OUT/host_ir.log")" -ge 2 ] ||
@@ -1009,7 +1007,7 @@ EOF
 grep "loop: " "$OUT/host_walks.log" | awk '{for(i=1;i<=NF;i++) if($i=="max") m=($(i+1)>m?$(i+1):m)} END {print "   mind.poll max over the run: " m " us"}'
 
 # ---- the flight recorder: a trick by the remote, every record, the card, the next boot ----------------
-# The rear-up key on (--rear-up): A1 plays rear_up on the virtual body (its POSE stream, which the body
+# A1 plays rear_up on the virtual body (its POSE stream, which the body
 # plays but does not tip: its IMU is scripted), and once the settle plays the IMU says he rolled 30 deg onto
 # his left side, past the model's room: the watch stops it (OFF BALANCE), the planned way down, STOPPED, the
 # watch in the log. Then the
@@ -1022,7 +1020,7 @@ rm -rf "$REC"
 mkdir -p "$REC/card"
 start_ctl_body "$OUT/vbody_flight.log"
 trap stop_body EXIT
-run_mind "$OUT/host_flight.log" --remote --rear-up --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" \
+run_mind "$OUT/host_flight.log" --remote --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" \
     --duration 40
 trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_flight.log"; FPORT="$PORT"

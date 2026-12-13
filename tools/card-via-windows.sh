@@ -3,7 +3,7 @@
 # hand, or the /mnt/e mount went stale): the same thing as `kilo card`, with
 # Windows doing the copying.
 #
-#   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_REAR_UP=1)
+#   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_RECORD_SAVE=1)
 #   tools/card-via-windows.sh status                   what the Pi left on the card
 #   tools/card-via-windows.sh fetch                    recordings -> the repository's data/
 #   DRIVE=F tools/card-via-windows.sh ...              another drive letter (default E)

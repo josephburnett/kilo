@@ -248,7 +248,6 @@ struct EyeRig : MindRig {
 
 void test_mind_ready_and_refused_key() {
   MindConfig c = MindRig::remote_cfg();
-  c.rear_up_key = 1;  // A1 on (KILO_REAR_UP=1)
   c.battery_moves = MindRig::kFreshPack;
   EyeRig r(c);
   r.body.batt_mv = 7300;  // under the rear-up's 7400 mV (no play on this pack), above tired

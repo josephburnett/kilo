@@ -1,4 +1,4 @@
-// rear: the rear-up as one continuous move made from the model (A1, KILO_REAR_UP):
+// rear: the rear-up as one continuous move made from the model (A1):
 // he sees something high up, gathers himself, rears up onto his hind feet with the tail as a prop, stretches
 // up and bats at it, and comes down the way he went up, ending standing.
 //

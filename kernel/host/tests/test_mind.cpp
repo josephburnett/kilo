@@ -39,12 +39,10 @@ void test_remote_through_the_mind() {
   CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote A7 (0xA2, sleep) repeat: ignored") && r.log.has("remote ? (0x45): ignored"));
   CHECK(r.log.has("remote C1 (0x52, none): no action on this key"));
-  // A1 with the rear-up key off (the default, MindConfig::rear_up_key): like C1; B1 standing: refused, saying
-  // why (the get-up is from a side or his back)
-  r.body.event(KILO_EVENT_IR_KEY, 0x42);
+  // B1 standing: refused, saying why (the get-up is from a side or his back)
   r.body.event(KILO_EVENT_IR_KEY, 0x4A);
   r.run_ms(40);
-  CHECK(r.log.has("remote A1 (0x42, none): no action on this key") && r.body.count(KILO_MSG_POSE) == 0);
+  CHECK(r.body.count(KILO_MSG_POSE) == 0);
   CHECK(r.log.has("remote B1 (0x4A, right himself): righting refused: he is ") &&
         r.log.has(": the get-up is only from a side or his back"));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: rest (the engine's move there, then latched)
@@ -55,26 +53,15 @@ void test_remote_through_the_mind() {
   off.body.event(KILO_EVENT_IR_KEY, 0x02);
   off.run_ms(40);
   CHECK(off.posture_goal() == -1);
-  // the rear-up key on (KILO_REAR_UP=1, kilo-mind-host --rear-up): A1 goes to the remote
+  // A1 goes to the remote: the rear-up
   {
     MindConfig on;
     on.remote = true;
-    on.rear_up_key = 1;
     Rig up(on);
-    CHECK(remote::rear_up_key() == 1);
     up.body.event(KILO_EVENT_IR_KEY, 0x42);
     up.run_ms(4000);  // made a slice a pass (engine/work.h; after the posture moves worked out ahead), then played
     CHECK(up.log.has("remote A1 (0x42, rear up): rear_up started") && !up.log.has("A1 (0x42, rear up): ignored"));
   }
-  {  // any other value is off
-    MindConfig on;
-    on.remote = true;
-    on.rear_up_key = 3;
-    Rig up(on);
-    CHECK(remote::rear_up_key() == 0);
-  }
-  Rig after{MindConfig()};  // the next Mind's config sets it again
-  CHECK(!remote::rear_up_key());
 }
 
 void test_behaviour_through_the_mind() {
@@ -321,7 +308,6 @@ void test_every_key_in_every_mode() {
     for (int k = 0; k < remote::kKeys; k++) {
       const remote::Key& key = remote::kKeyTable[k];
       MindConfig cfg = MindRig::remote_cfg();
-      cfg.rear_up_key = 1;
       cfg.seed = 7;
       cfg.battery_moves = MindRig::kFreshPack;  // the low-battery mode's 6300 mV is under every move's 7400
       KeyRig r(cfg);
@@ -410,7 +396,6 @@ std::string last_run(MindRig& r) {
 // starts. On USB power the battery passes every move (a key is refused for USB power by the remote itself).
 void test_battery_judges_every_asker() {
   MindConfig cfg = MindRig::remote_cfg();
-  cfg.rear_up_key = 1;
   cfg.battery_moves = MindRig::kFreshPack;
   MindRig r(cfg);
   uint16_t hi_need = r.mind.move_min_mv("hi"), rear_need = r.mind.move_min_mv("rear_up");

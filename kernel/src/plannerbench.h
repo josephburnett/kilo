@@ -12,7 +12,7 @@
 //   noise bench: X25519 keygen N us, ee N us, se N us (the mind's three passes); ...
 // The host's counterpart: kernel/host/tests/bench_noise.cpp.
 //
-// Off with `make -C kernel KILO_PLANNER_BENCH=0`.
+// On with `make -C kernel KILO_PLANNER_BENCH=1` (off by default).
 //
 #ifndef KILO_SRC_PLANNERBENCH_H
 #define KILO_SRC_PLANNERBENCH_H

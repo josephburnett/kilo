@@ -47,33 +47,29 @@ OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/
 
 # Build options:
 #   KILO_BOOT_PROBE=1|0     GPIO21 (header pin 40) marks the boot for a scope (default 1)
-#   KILO_PLANNER_BENCH=1|0  time the walking planner once at boot, no body involved (default 1)
+#   KILO_PLANNER_BENCH=0|1  time the walking planner and the Noise handshake once at boot, no body involved
+#                           (default 0; the figures are log lines for a person to read)
 #   KILO_MDNS=1|0           answer mDNS queries for kilo.local and the _kilo._tcp service (default 1)
 #   KILO_BEHAVIOUR=0|1      run the behaviour runner from boot (default 0; the remote's A5 starts it too)
-#   KILO_REAR_UP=0|1        the remote's A1 plays the rear-up (engine/rear.h)
-#                           (default 0: A1 does nothing)
 #   KILO_RECORD_SAVE=0|1    save the flight recorder to the SD card from the start (default 0: off until
 #                           `kilo bench sd --host` has measured the card and `kilo record save on --host`)
 #   KILO_LIGHT_SLEEP=1|0    light sleep: the servos off 3 s after the remote's A7 (or 2 min lying idle in REST),
 #                           the Pi's idle loop after 30 s more of nothing (default 1; 0: A7 is plain rest)
 #   KILO_SOUND=1|0          Kilo's sounds on the 3.5 mm jack: kernel/sounds/*.wav packed into the
 #                           image, Circle's PWM sound device (default 1; 0: no sound code, no sounds, no libsound)
+# KILO_REAR_UP=1 is accepted and ignored: the rear-up key is always built.
 KILO_BOOT_PROBE ?= 1
-KILO_PLANNER_BENCH ?= 1
+KILO_PLANNER_BENCH ?= 0
 KILO_MDNS ?= 1
 KILO_BEHAVIOUR ?= 0
-KILO_REAR_UP ?= 0
 KILO_RECORD_SAVE ?= 0
 KILO_LIGHT_SLEEP ?= 1
 KILO_SOUND ?= 1
-ifeq ($(filter 0 1,$(KILO_REAR_UP)),)
-$(error KILO_REAR_UP must be 0 or 1)
-endif
 ifeq ($(filter 0 1,$(KILO_SOUND)),)
 $(error KILO_SOUND must be 0 or 1)
 endif
 KILO_DEFS := -DKILO_BOOT_PROBE=$(KILO_BOOT_PROBE) -DKILO_PLANNER_BENCH=$(KILO_PLANNER_BENCH) -DKILO_MDNS=$(KILO_MDNS) \
-	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_REAR_UP=$(KILO_REAR_UP) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
+	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
 	-DKILO_SOUND=$(KILO_SOUND)
 
 # Kilo's sounds: the PWM sound device (src/sound.cpp, Circle's lib/sound) and the

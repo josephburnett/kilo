@@ -6,9 +6,8 @@
 // driving rules (never through zero; from standing B7 forward and B5
 // backward; the steer back to neutral), the freeze (C7), the behaviour key (A5) on a fake runner, C5
 // twice (the calibration posture, then the self-measurement on a fake
-// routine) and the rear-up key (A1: off
-// by default, like rows 1-3; switched on: start, the toggle, the slow stop,
-// the battery guard).
+// routine) and the rear-up key (A1: start, the toggle, the slow stop, the
+// battery guard).
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -37,12 +36,7 @@ uint8_t cmd_of(const char* grid) {
 }
 
 
-void test_key_table(bool rear_up) {
-  // the rear-up key: off, or A1 plays the engine's rear-up (engine/rear.h)
-  const char* trick = rear_up ? "rear_up" : "";
-  const char* label = rear_up ? "rear up" : "none";
-  set_rear_up_key(rear_up ? 1 : 0);
-  CHECK(rear_up_key() == (rear_up ? 1 : 0));
+void test_key_table() {
   std::set<int> cmds;
   std::set<std::string> grids;
   for (int i = 0; i < kKeys; i++) {
@@ -52,15 +46,11 @@ void test_key_table(bool rear_up) {
     // row by row from the top: A7 B7 C7, A6 ...
     char want[3] = {(char)('A' + i % 3), (char)('0' + 7 - i / 3), 0};
     CHECKF(std::strcmp(k.grid, want) == 0, "%s at %d", k.grid, i);
-    // A1 with the rear-up key off: an Ignore entry
+    // A1: the engine's rear-up (engine/rear.h)
     const bool is_a1 = std::strcmp(k.grid, "A1") == 0;
-    const bool off_a1 = is_a1 && !rear_up;
-    CHECK((action_for(k.command) == &k) != off_a1 && action_for((uint16_t)(k.command | kRepeat)) == nullptr);
-    if (is_a1) {
-      const Key* a1 = action_for(k.command);
-      CHECK(a1->kind == (rear_up ? Kind::Trick : Kind::Ignore) && std::strcmp(a1->label, label) == 0 &&
-            std::strcmp(a1->name, trick) == 0 && std::strcmp(a1->grid, "A1") == 0);
-    }
+    CHECK(action_for(k.command) == &k && action_for((uint16_t)(k.command | kRepeat)) == nullptr);
+    if (is_a1)
+      CHECK(k.kind == Kind::Trick && std::strcmp(k.label, "rear up") == 0 && std::strcmp(k.name, "rear_up") == 0);
     if (k.kind == Kind::Posture) CHECKF(posture_code(k.name) >= 0, "posture %s", k.name);
     if (k.kind == Kind::Gait) CHECKF(engine::find_gait(k.name) != nullptr, "gait %s", k.name);
     // every trick key is the engine's: the rear-up (A1), or one of the original's (rows 2 and 3,
@@ -70,7 +60,7 @@ void test_key_table(bool rear_up) {
                  on_a_key(k.name),
              "trick %s", k.name);
     CHECKF((k.grid[1] == '2' || k.grid[1] == '3') == (k.kind == Kind::Trick && !is_a1), "%s", k.grid);
-    // only C1 does nothing (and A1 with its switch off)
+    // only C1 does nothing
     CHECKF((std::strcmp(k.grid, "C1") == 0) == (k.kind == Kind::Ignore), "%s", k.grid);
   }
   CHECK(cmds.size() == 21 && grids.size() == 21);
@@ -84,7 +74,7 @@ void test_key_table(bool rear_up) {
               {"A6", Kind::Turn, "left"},     {"B6", Kind::Posture, "stand"}, {"C6", Kind::Turn, "right"},
               {"A5", Kind::Behaviour, ""},    {"B5", Kind::Speed, "slower"},  {"C5", Kind::Posture, "calib"},
               {"A4", Kind::Gait, "trot"},     {"B4", Kind::Gait, "crawl"},    {"C4", Kind::Gait, "walk"},
-              {"A1", rear_up ? Kind::Trick : Kind::Ignore, trick},
+              {"A1", Kind::Trick, "rear_up"},
               // rows 3 and 2: the original's tricks; push_up and boxing, asked
               // for B3 and C2, the model tips, so the two safest others are there
               {"A3", Kind::Trick, "hi"},      {"B3", Kind::Trick, "table"},   {"C3", Kind::Trick, "handshake"},
@@ -108,14 +98,11 @@ void test_key_table(bool rear_up) {
   describe(0x45, d, sizeof d);
   CHECK(std::strcmp(d, "? (0x45)") == 0);
   describe(0x42, d, sizeof d);
-  char want_a1[32];
-  std::snprintf(want_a1, sizeof want_a1, "A1 (0x42, %s)", label);
-  CHECKF(std::strcmp(d, want_a1) == 0, "%s", d);
+  CHECKF(std::strcmp(d, "A1 (0x42, rear up)") == 0, "%s", d);
   describe(0x10, d, sizeof d);
   CHECKF(std::strcmp(d, "A2 (0x10, scratch)") == 0, "%s", d);
   describe(0x38, d, sizeof d);
   CHECKF(std::strcmp(d, "B2 (0x38, kick)") == 0, "%s", d);
-  set_rear_up_key(0);
 }
 
 // The Mind's self-measurement as the remote sees it: refuses until the body has been in STAND for
@@ -719,17 +706,6 @@ void test_behaviour_key() {
 
 
 
-void test_rear_up_key_off() {
-  // the default: A1 is a row 1-3 key
-  CHECK(!rear_up_key());
-  Rig r;
-  const Key* k = action_for(cmd_of("A1"));
-  CHECK(k != nullptr && k->kind == Kind::Ignore);
-  r.remote.perform(*k, k->command);
-  r.run_ms(40);
-  CHECK(r.body.count(KILO_MSG_POSE) == 0 && !r.player.busy());
-}
-
 // The rear-up plays as the model predicts: every pass the fake body's pitch is set to what the trick's
 // own path predicts then (tricks/model.h GuardWatch::predicted), its roll to `roll_a16`.
 void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, tricks::GuardWatch* w = nullptr, int16_t nose_down_a16 = 0) {
@@ -753,7 +729,6 @@ void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, tricks::GuardWatch* w = n
 }
 
 void test_rear_up_key() {
-  set_rear_up_key(1);
   const uint8_t stop = (uint8_t)engine::kRearStopTicks;
   {
     Rig r;
@@ -903,7 +878,6 @@ void test_rear_up_key() {
                r.log.has("trick rear_up: landing: from ") && r.log.has(" the planned way down"),
            "over backward");
   }
-  set_rear_up_key(0);
 }
 
 void test_keys_queue() {
@@ -922,10 +896,7 @@ void test_keys_queue() {
 }  // namespace
 
 int main() {
-  test_key_table(false);
-  test_key_table(true);
-  set_rear_up_key(2);  // anything but 1: off
-  CHECK(rear_up_key() == 0);
+  test_key_table();
   test_posture_keys();
   test_gait_keys();
   test_speed_ladder();
@@ -934,7 +905,6 @@ int main() {
   test_trot_long_swing();
   test_freeze();
   test_behaviour_key();
-  test_rear_up_key_off();
   test_rear_up_key();
   test_keys_queue();
   return report("remote");

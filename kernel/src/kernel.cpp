@@ -203,7 +203,6 @@ boolean CKernel::Initialize (void)
 	Config.mind_build = (uint32_t) KILO_BUILD;
 	Config.remote = RemoteOn;
 	Config.behaviour = KILO_BEHAVIOUR != 0;
-	Config.rear_up_key = (uint8_t) KILO_REAR_UP;
 	Config.balance_kp = BalanceKp;
 	// The behaviour RNG's seed: 32 bits, so that the logged seed (the
 	// runner logs it as %u) replays the same choices.
@@ -235,9 +234,9 @@ boolean CKernel::Initialize (void)
 	// The first line names the build and every build option (options.h) as NAME=VALUE without the KILO_
 	// (the line stays under kLogLineMax): the index of the recordings reads them (mind/kilo/logs/index.py).
 	logf (*m_pLog, LogLevel::Info,
-	      "Kilo mind, build %08x (%s), options REAR_UP=%d BEHAVIOUR=%d RECORD_SAVE=%d LIGHT_SLEEP=%d SOUND=%d "
+	      "Kilo mind, build %08x (%s), options BEHAVIOUR=%d RECORD_SAVE=%d LIGHT_SLEEP=%d SOUND=%d "
 	      "MDNS=%d BOOT_PROBE=%d PLANNER_BENCH=%d",
-	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_REAR_UP, KILO_BEHAVIOUR, KILO_RECORD_SAVE,
+	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_BEHAVIOUR, KILO_RECORD_SAVE,
 	      KILO_LIGHT_SLEEP, KILO_SOUND, KILO_MDNS, KILO_BOOT_PROBE, KILO_PLANNER_BENCH);
 	for (unsigned i = 0; i < kAuthorizedKeyCount; i++)
 	{
