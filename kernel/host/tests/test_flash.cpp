@@ -577,7 +577,7 @@ struct HostRig {
   FlashImage image;
   FakeListener listener;
   FakeRandom random;
-  HostServer server{listener, link, body, clock, ring, ring, 1};
+  HostServer server{listener, link, clock, ring, ring, 1};
   FakeStore store;
   std::vector<uint8_t> kernel_buf = std::vector<uint8_t>(1u << 20);
   KernelUpdater updater{kernel_buf.data(), (uint32_t)kernel_buf.size(), store, clock, ring};
@@ -714,7 +714,6 @@ void test_host_channel() {
   CHECK(r.server.flashing() && r.server.link_paused());
   kilo_host_posture_t q = {KILO_POSTURE_STAND, 0, 0};
   CHECK(r.command(a, KILO_HOST_MSG_POSTURE, &q, sizeof q) == KILO_HOST_RESULT_CODE_FLASHING);
-  CHECK(r.command(a, KILO_HOST_MSG_BRIDGE_OPEN) == KILO_HOST_RESULT_CODE_FLASHING);
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &b, sizeof b) == KILO_HOST_RESULT_CODE_FLASHING);
   r.seq++;
   obs.send(KILO_HOST_MSG_STATUS_REQ, 0);
@@ -833,7 +832,6 @@ void test_update_channel() {
   kilo_host_posture_t q = {KILO_POSTURE_STAND, 0, 0};
   CHECK(r.command(a, KILO_HOST_MSG_POSTURE, &q, sizeof q) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(r.command(a, KILO_HOST_MSG_REBOOT) == KILO_HOST_RESULT_CODE_UPDATING);
-  CHECK(r.command(a, KILO_HOST_MSG_BRIDGE_OPEN) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(!r.server.reboot_requested());
   std::vector<kilo_host_update_status_t> sts = update_statuses(r.stash);
@@ -901,7 +899,7 @@ void test_no_flasher() {
   SerialLink link{serial, clock, ring};
   FakeListener listener;
   FakeRandom random;
-  static HostServer server{listener, link, serial, clock, ring, ring, 1};
+  static HostServer server{listener, link, clock, ring, ring, 1};
   use_test_keys(server, random);
   FakeConn& c = connect_client(listener, 0, [] { server.poll(); });
   uint8_t take[2] = {1, 0};

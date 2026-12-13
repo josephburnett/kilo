@@ -234,7 +234,7 @@ bool play_out(Rig& r, uint32_t ms) {
 // test_each_is_made), played to its end and back to the posture it started from.
 void test_every_trick_plays_to_its_end() {
   {  // the OVERLOAD warning, on a model whose servos give way almost at once (no trick is overloaded on the
-     // body model since boot 25's rear corners): the trick plays, warned and counted, never refused
+     // body model): the trick plays, warned and counted, never refused
     planner::BodyModel weak;
     weak.hold_over_s = (real)0.01;
     Rig r(remote_on());

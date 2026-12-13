@@ -1,10 +1,9 @@
 #!/bin/sh
 # Copy the Pi boot files, config.txt and a kernel image onto a mounted FAT partition.
 #
-#   kernel/tools/make-sd.sh <mountpoint> [--netboot|--kernel] [--body DIR]
+#   kernel/tools/make-sd.sh <mountpoint> [--body DIR]
 #
-#   --netboot  (default) the network loader, build/netboot/kernel7.img: the bench card
-#   --kernel   the mind kernel, build/kernel7.img: the production card
+# The kernel is the mind kernel, build/kernel7.img.
 #   --body DIR also copy the body image DIR/body.bin and DIR/body.json (what
 #              `kilo flash` builds, ~/.cache/kilo-build by default): the mind
 #              kernel flashes it at boot if the body runs another build.
@@ -22,16 +21,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 kernel=$here/..
 fw=$kernel/circle/boot
 
-usage() { echo "usage: $0 <mountpoint> [--netboot|--kernel] [--body DIR]" >&2; exit 2; }
+usage() { echo "usage: $0 <mountpoint> [--body DIR]" >&2; exit 2; }
 
 dir=
-img=$kernel/build/netboot/kernel7.img
+img=$kernel/build/kernel7.img
 force=0
 body=
 while [ $# -gt 0 ]; do
 	case $1 in
-	--netboot) img=$kernel/build/netboot/kernel7.img ;;
-	--kernel) img=$kernel/build/kernel7.img ;;
 	--body) [ $# -ge 2 ] || usage; body=$2; shift ;;
 	--force-dir) force=1 ;;
 	-*) usage ;;

@@ -1,4 +1,4 @@
-// rear: the rear-up as one continuous move made from the model (A1, KILO_REAR_UP):
+// rear: the rear-up as one continuous move made from the model (A1):
 // he sees something high up, gathers himself, rears up onto his hind feet with the tail as a prop, stretches
 // up and bats at it, and comes down the way he went up, ending standing.
 //
@@ -95,7 +95,7 @@ constexpr real kRearTail = 0;            // the tail straight back, centred unde
 constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
 // "crouch": each hind foot at most this far (along the floor, either way) from under its knee: the shin
 // upright, as a sitting animal's
-constexpr real kRearShankMm = 5;
+constexpr real kRearShankMm = KILO_MODEL_MOVES_REAR_SHANK_MM;  // spec [model.moves]
 // The centre of mass inside the hind feet and the tail tip on the stand and the gather: 12 (at 8 the stand of
 // shoulder 15, knee -60 had 9 mm; with the centre of mass 10 mm lower, the dynamics' com_dz-10 band, it sat
 // 54.6 nose up on the hind feet alone, the tail tip under 5 g: at the forward edge; at 57 nose up 10 mm

@@ -33,11 +33,6 @@
 // Row 1 holds experiments, one a key: A1 the rear-up, B1 the get-up by
 // hand, C1 free.
 //
-// The rear-up key is OFF unless switched on: off, A1 does nothing, like C1.
-// The switch is KILO_REAR_UP: make -C kernel KILO_REAR_UP=1
-// (MindConfig::rear_up_key, which the Mind passes to set_rear_up_key());
-// kilo-mind-host --rear-up.
-//
 // Each key's legacy meaning (the original firmware's remote table) is kept
 // for reference. There is no shutdown key.
 #ifndef KILO_MIND_REMOTE_KEYS_H
@@ -73,9 +68,6 @@ inline bool key_repeat(uint16_t arg) { return (arg & kRepeat) != 0; }
 const Key* action_for(uint16_t arg);
 // A trick one of the keys plays (rows 2-3, A1): the random mode leaves those to the keys.
 bool on_a_key(const char* trick);
-// 1: A1 plays the rear-up; 0 (the default, and anything else): A1 does nothing.
-void set_rear_up_key(uint8_t on);
-uint8_t rear_up_key();
 // "B6 (0x02, stand)", "B6 (0x02, stand) repeat", "? (0x45)": a key for the log.
 void describe(uint16_t arg, char* buf, uint32_t cap);
 

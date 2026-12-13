@@ -30,7 +30,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       log_(clock, &platform_log),
       link_(serial, clock, log_),
       listener_(listener),
-      host_(listener != nullptr ? *listener : no_listener_, link_, serial, clock, log_, log_, cfg.mind_build),
+      host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
       walker_(link_, clock, log_),
       player_(link_, clock, log_),
       maker_(player_, &log_),
@@ -54,7 +54,6 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       recorder_(clock, link_),
       reading_(link_, clock, log_) {
   sleep_.set_enabled(cfg.light_sleep);
-  remote::set_rear_up_key(cfg.rear_up_key);
   link_.set_listener(this);
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   maker_.set_battery(&maker_battery_);
@@ -133,7 +132,7 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
                      : recorder_.in_run()   ? "a run"
                      : body_moving          ? "the body moving by itself (stream, fallen, calibration or boot)"
                      : remote_.busy()       ? "a remote key's action"
-                     : host_.link_paused()  ? "the raw bridge or the flasher has the link"
+                     : host_.link_paused()  ? "the flasher or an update has the link"
                      : host_.flashing()     ? "a body flash"
                      : host_.updating()     ? "a kernel update"
                                             : nullptr;
@@ -207,7 +206,7 @@ void Mind::poll() {
   lap("the laptop's channel");
   recorder_.poll(player_);  // runs end their post-rolls, also while the link is paused
   lap("the flight recorder");
-  if (host_.link_paused()) {  // the bridge or the flasher has the UART: the link and everything on it pause
+  if (host_.link_paused()) {  // the flasher or an update has the UART: the link and everything on it pause
     paused_ = true;
     return;
   }

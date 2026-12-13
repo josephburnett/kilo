@@ -40,7 +40,7 @@
 //   for (;;) mind.poll();        // a few ms apart; never blocks
 //
 // One pass of poll(): stamp the mind's liveness, serve the laptop, then
-// (unless the raw bridge is open) poll the link, collect the command
+// (unless the flasher or an update has the UART) poll the link, collect the command
 // slot's answer for its owner (the trick player, the STATS poll) before
 // anyone may send another, and run the walker, the trick player, the
 // remote and the behaviour runner.
@@ -95,7 +95,6 @@ struct MindConfig {
   uint32_t mind_build = 0;      // STATUS.mind_build (the git hash's first 8 hex digits)
   bool remote = false;          // the IR remote's keys act (the kernel turns it on)
   bool behaviour = false;       // the behaviour runner from the start (the remote's A5 starts it too)
-  uint8_t rear_up_key = 0;      // 1: the remote's A1 plays the rear-up (KILO_REAR_UP; remote/keys.h), 0 off
   double balance_kp = -1;       // >= 0: SET_BALANCE on with this Kp from the start
   uint64_t seed = 0;            // the behaviour RNG's seed (logged)
   const behaviour::Personality* personality = nullptr;  // null: behaviour::kPersonality
@@ -174,7 +173,7 @@ class Mind final : public LinkListener,
   bool poweroff_requested() const { return runner_.poweroff_requested(); }
   // A laptop's controller sent REBOOT (and has its OK): restart the platform.
   bool reboot_requested() const { return host_.reboot_requested(); }
-  // A laptop client holds control (or the raw bridge is open).
+  // A laptop client holds control (or a flash or update has the link).
   bool host_controls() const { return listener_ != nullptr && (host_.controller() >= 0 || host_.link_paused()); }
   // Whether the last pass stamped the link's liveness.
   bool stamping() const { return stamping_; }
@@ -523,7 +522,7 @@ class Mind final : public LinkListener,
   bool behaviour_on_ = false;     // the runner was started (by the config or by A5)
   uint64_t runner_started_us_ = 0;  // ...at this time: the first tick's grace runs from here
   bool stamping_ = true;
-  bool paused_ = false;  // the last pass found the UART taken (bridge or flasher)
+  bool paused_ = false;  // the last pass found the UART taken (flasher or update)
   PassWatch watch_;      // each pass: how long, and its longest part
   bool trick_wake_ = false;  // an asked trick (A5) has him up: the tree paused until the asked tricks are done
   BodyReading reading_;  // the body's calibration and params, after each of its boots

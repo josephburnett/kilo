@@ -98,7 +98,6 @@ def test_from_the_posture_exactly_to_the_other(moves):
         t.validate()
         assert [t.frames[-1].angles[j] for j in CANONICAL] == angles(b)
         assert info["margin"] >= MARGIN_MM and info["margin"] >= info["direct"], (a, b, info)
-        assert not t.balance
     # the tempo: the same way, twice as long at half the pace
     for a, b in PAIRS:
         slow, quick = moves[(a, b, 0.5)][0], moves[(a, b, 1.0)][0]

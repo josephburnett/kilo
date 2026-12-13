@@ -3,7 +3,7 @@
 // RAM log ring, and HostServer driven through fake connections, a fake UART
 // and a fake clock: replies and their seqs, the control rules (one
 // controller, observers refused, REST on release, close and keepalive
-// timeout), TELEM rate, the log tail, the raw bridge both ways, out-of-step
+// timeout), TELEM rate, the log tail, out-of-step
 // streams and back-pressure.
 #include <algorithm>
 #include <cstdlib>
@@ -34,7 +34,7 @@ struct Rig {
   SerialLink link{serial, clock, ring};
   FakeListener listener;
   FakeRandom random;
-  HostServer server{listener, link, serial, clock, ring, ring, 0x1E1405F0u};
+  HostServer server{listener, link, clock, ring, ring, 0x1E1405F0u};
 
   Rig() {
     link.connect();
@@ -47,7 +47,7 @@ struct Rig {
   void pass() {
     link.mark_alive();
     server.poll();
-    if (!server.bridge_open()) link.poll();
+    if (!server.link_paused()) link.poll();
     server.collect();
   }
   void run_ms(uint32_t ms, uint32_t step = 5) {
@@ -465,62 +465,6 @@ void test_log_tail() {
   logf(r.ring, LogLevel::Error, "after");
   r.pass();
   CHECK(count(a.take(), KILO_HOST_MSG_LOG_LINE) == 0);
-}
-
-void test_bridge() {
-  Rig r;
-  FakeConn& a = r.connect(0);
-  FakeConn& b = r.connect(1);
-  r.pass();
-  b.send(KILO_HOST_MSG_BRIDGE_OPEN, 1);  // an observer may not
-  uint8_t take[2] = {1, 0};
-  a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
-  a.send(KILO_HOST_MSG_BRIDGE_CLOSE, 2);  // nothing open
-  a.send(KILO_HOST_MSG_BRIDGE_OPEN, 3);
-  r.pass();
-  CHECK(result_code(b.take(), 1) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
-  std::vector<HostFrame> got = a.take();
-  CHECK(result_code(got, 2) == KILO_HOST_RESULT_CODE_NOT_BRIDGED && result_code(got, 3) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(r.server.bridge_open());
-  // Paused: nothing from the link for a second (no heartbeat), only what the laptop sends.
-  r.serial.take_sent();
-  r.serial.out.clear();
-  r.run_ms(1000);
-  CHECK(r.serial.out.empty());
-  uint8_t req[6] = {0x02, 0x01, 0x03, 0x3e, 0x2e, 0x00};  // HELLO_REQ seq 0, on the wire
-  a.send(KILO_HOST_MSG_BRIDGE_TX, 0, req, sizeof req);
-  b.send(KILO_HOST_MSG_BRIDGE_TX, 0, req, sizeof req);  // not the controller: dropped
-  kilo_host_posture_t stand = {KILO_POSTURE_STAND, 0, 0};
-  a.send(KILO_HOST_MSG_POSTURE, 4, &stand, sizeof stand);
-  r.pass();
-  CHECK(r.serial.out == std::vector<uint8_t>(req, req + sizeof req));
-  CHECK(result_code(a.take(), 4) == KILO_HOST_RESULT_CODE_BRIDGED);
-  // The body's bytes go to the controller only, in chunks of at most 200.
-  std::vector<uint8_t> body(450);
-  for (size_t i = 0; i < body.size(); i++) body[i] = (uint8_t)(i * 7);
-  r.serial.feed(body);
-  r.pass();
-  std::vector<uint8_t> rx;
-  for (const HostFrame& f : a.take()) {
-    CHECK(f.type == KILO_HOST_MSG_BRIDGE_RX && f.len <= KILO_HOST_BRIDGE_CHUNK_MAX);
-    rx.insert(rx.end(), f.payload, f.payload + f.len);
-  }
-  CHECK(rx == body && b.take().empty());
-  CHECK(r.link.stats().frames_rx == 0);  // the link did not read them
-  // Closing resumes the link: it reconnects and asks HELLO_REQ.
-  uint32_t reconnects = r.link.stats().reconnects;
-  a.send(KILO_HOST_MSG_BRIDGE_CLOSE, 5);
-  r.serial.out.clear();
-  r.run_ms(50);
-  CHECK(result_code(a.take(), 5) == KILO_HOST_RESULT_CODE_OK && !r.server.bridge_open());
-  CHECK(r.link.stats().reconnects == reconnects + 1 && count_type(r.serial.take_sent(), KILO_MSG_HELLO_REQ) >= 1);
-  // Losing control closes the bridge too.
-  a.send(KILO_HOST_MSG_BRIDGE_OPEN, 6);
-  r.pass();
-  CHECK(r.server.bridge_open());
-  a.peer_closed = true;
-  r.pass();
-  CHECK(!r.server.bridge_open() && r.server.controller() == -1 && posture_goal(r.link)->payload[1] == KILO_POSTURE_REST);
 }
 
 void test_reboot() {
@@ -969,13 +913,13 @@ void test_bad_records() {
     r.pass();
     CHECKF(!c.open, "record length %u", len);
   }
-  // The largest record is fine: a STATUS_REQ, a BRIDGE_TX (not the
-  // controller: dropped unanswered) and KEEPALIVEs, exactly KILO_HOST_RECORD_MAX bytes.
+  // The largest record is fine: a STATUS_REQ, a FLASH_DATA (no image
+  // being received: dropped unanswered) and KEEPALIVEs, exactly KILO_HOST_RECORD_MAX bytes.
   {
     FakeConn& c = r.connect(0);
     std::vector<uint8_t> big(f, f + n);
     uint8_t fb[KILO_HOST_MAX_FRAME], pad[196] = {};
-    uint32_t bn = host_frame_encode(KILO_HOST_MSG_BRIDGE_TX, 0, pad, sizeof pad, fb);
+    uint32_t bn = host_frame_encode(KILO_HOST_MSG_FLASH_DATA, 0, pad, sizeof pad, fb);
     big.insert(big.end(), fb, fb + bn);
     while (big.size() < KILO_HOST_RECORD_MAX) {
       uint8_t k[8];
@@ -1341,11 +1285,6 @@ void test_params() {
   body.run_ms(60);
   fa = a.take();
   CHECK(reply_to(fa, KILO_HOST_MSG_PARAM_VALUE, 10) != nullptr && result_code(fa, 11) == KILO_HOST_RESULT_CODE_BUSY);
-  // the bridge open: BRIDGED
-  a.send(KILO_HOST_MSG_BRIDGE_OPEN, 12);
-  a.send(KILO_HOST_MSG_PARAM_GET, 13, &wd, 1);
-  body.run_ms(10);
-  CHECK(result_code(a.take(), 13) == KILO_HOST_RESULT_CODE_BRIDGED);
   // a body that never answers: NO_BODY after the link's retries
   Rig r2;
   ParamBody quiet(r2);
@@ -1374,7 +1313,6 @@ int main(int argc, char** argv) {
   test_keepalive();
   test_telem_rate();
   test_log_tail();
-  test_bridge();
   test_reboot();
   test_slow_client_dropped();
   test_runs();

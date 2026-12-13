@@ -32,7 +32,7 @@
 //
 // The card calls block (the SD card): poll() makes them in the pass that
 // sees the flash end (a few tens of ms for 32 KB), only while the card is
-// free (no kernel update, no bridge), and the host server refuses a new
+// free (no kernel update), and the host server refuses a new
 // flash or a rollback while one waits (pending()). The image is copied when
 // the flash ends, so whoever owned it may reuse it at once.
 #ifndef KILO_MIND_FLASH_KEEPER_H

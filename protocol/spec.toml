@@ -1474,6 +1474,9 @@ b_us = 600
 pulse_us = [500, 2500]
 hold_kgcm = 0.9
 hold_over_s = 1.0
+# link_ms: TELEMETRY's age when the mind reads it plus a key's way to the body (the link at 50 Hz
+# and the board's tick): what the get-up's gate adds to servo_lag_ms before it acts on a reading.
+link_ms = 30
 
 # The tail: measured with a ruler.
 # A straight lever whose servo turns it left and right about an axis tipped
@@ -1555,6 +1558,9 @@ half_width_mm = 30.0
 hip_r_mm = 23.0
 knee_r_mm = 4.5
 floor_mu = 0.29
+# leg_clear_mm: a front leg's half thickness beside its plane, and room; what the get-up keeps the
+# head clear of the front legs by (kernel/mind/engine/pop.h).
+leg_clear_mm = 6.0
 
 # The head (nothing measured): the pan
 # servo's axis (the neck) ahead of the shoulders' middle and above the axles;
@@ -1584,6 +1590,17 @@ chin_z_mm = -17.0
 g = 18.0
 com_x_mm = 18.0
 com_z_mm = 8.0
+
+# Where he lies on his back when nothing says (the get-up's default start, engine-judge, the tests):
+# TELEMETRY's pitch and roll, degrees, as the recorded get-ups from his back read.
+[model.lying]
+on_back_pitch_deg = -179.4
+on_back_roll_deg = 176.8
+
+# The rear-up's crouch (kernel/mind/engine/rear.h): each hind foot at most this far, along the floor
+# either way, from under its knee: the shin upright, as a sitting animal's.
+[model.moves]
+rear_shank_mm = 5.0
 
 # The frame lump's moment of inertia, as a box of this size (x, y, z mm). ESTIMATE.
 [model.inertia]
@@ -1679,6 +1696,15 @@ walk_turn_yaw_dps = 3.0
 trot_turn_yaw_dps = 5.3
 crawl_turn_yaw_dps = 0.0
 trot_rock_extra_ms = 86.0
+# The distance guard's quick stop (kernel/mind/guard/guard.h): how far he goes after the halt,
+# slack + v^2 / 2 decel. The decelerations are the planner's own stop (the support feet's travel from
+# the halt, which test_guard prints: the walk at 72.5 mm/s 4 mm, the trot at 230 mm/s 13 mm) at least
+# doubled, since the floor may need the room; the slack is the swing that lands, at any speed. The crawl
+# stops on its lean (up to 18 mm fore and aft) as the legs square up, whatever its speed.
+walk_stop_decel_mm_s2 = 400.0
+trot_stop_decel_mm_s2 = 700.0
+stop_slack_mm = 5.0
+crawl_stop_mm = 20.0
 
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
 # Python only (MODEL_ABOUT); keys are "name" for [model] and "table.name" below it.
@@ -1718,6 +1744,15 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.pulse_us" = ["the body clamps every pulse to this range", "us", "the body (body/src/core/joints.cpp)"]
 "servo.hold_kgcm" = ["what a leg servo holds for as long as asked", "kg cm", "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"]
+"servo.link_ms" = ["TELEMETRY's age plus a key's way to the body, added to the servo's dead time", "ms", "estimate: the link's 20 ms tick and the board's"]
+"outline.leg_clear_mm" = ["a front leg's half thickness beside its plane, and room", "mm", "estimate"]
+"lying.on_back_pitch_deg" = ["on his back: what TELEMETRY's pitch reads", "deg", "the recorded get-ups from his back"]
+"lying.on_back_roll_deg" = ["...and its roll", "deg", "the recorded get-ups from his back"]
+"moves.rear_shank_mm" = ["the rear-up's crouch: a hind foot at most this far from under its knee", "mm", "a design choice (the shin upright)"]
+"travel.walk_stop_decel_mm_s2" = ["the distance guard's quick stop in the walk: its deceleration", "mm/s^2", "the planner's stop, its way at least doubled"]
+"travel.trot_stop_decel_mm_s2" = ["...in the trot", "mm/s^2", "the planner's stop, its way at least doubled"]
+"travel.stop_slack_mm" = ["...plus this way at any speed (the swing that lands)", "mm", "estimate"]
+"travel.crawl_stop_mm" = ["the crawl's stop: its lean as the legs square up", "mm", "the crawl's lean, up to 18 mm"]
 "servo.hold_over_s" = ["past hold_kgcm a leg servo holds this long, then gives way", "s", "fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)"]
 "tail.pivot_x_mm" = ["the tail's pivot, forward of the shoulders' middle", "mm", "the owner's ruler, 2026-11-16"]
 "tail.pivot_z_mm" = ["...and above the shoulder axles", "mm", "the owner's ruler, 2026-11-16"]
@@ -1830,7 +1865,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # link but a separate namespace (C KILO_HOST_MSG_*, Python HostMsgId).
 # Kinds: command = client -> mind, answered by exactly one reply carrying its
 #                  seq: the message whose reply_to names it, else RESULT;
-#        stream  = one-way, never answered (KEEPALIVE, BRIDGE_TX, TELEM, ...);
+#        stream  = one-way, never answered (KEEPALIVE, FLASH_DATA, TELEM, ...);
 #        event   = mind -> client reply (RESULT, STATUS).
 # 0x40..0x4F and 0xC0..0xCF are the image channel: FLASH_* (the body's
 # firmware) and UPDATE_* (the mind's own kernel on its SD card); only
@@ -1838,21 +1873,12 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 #
 # Rules: any number of clients up to host.max_clients; each may read STATUS
 # and subscribe to TELEM and LOG_LINE. One controller at a time: the first to
-# send CONTROL take=1. POSTURE, PARAM_SET, REBOOT and the bridge need control
+# send CONTROL take=1. POSTURE, PARAM_SET and REBOOT need control
 # (others get NOT_CONTROLLER). When the controller lets go (CONTROL take=0),
 # closes its socket, or asked for keepalive and was silent for
-# host.keepalive_timeout_ms, the mind closes the bridge if it was open and
-# latches SET_POSTURE REST.
+# host.keepalive_timeout_ms, the mind latches SET_POSTURE REST.
 #
-# Raw bridge: BRIDGE_OPEN pauses the mind's link (no heartbeat, goal or
-# command goes out) and forwards UART bytes both ways in BRIDGE_TX/BRIDGE_RX,
-# so a laptop tool speaks the body protocol itself (kilo.hostlink's
-# BridgeTransport under kilo.link). BRIDGE_CLOSE (or losing control) resumes
-# the link, which reconnects (HELLO_REQ). While bridged the body's watchdog
-# applies as usual.
-#
-# Reboot: REBOOT restarts the mind, so a developer gets the SD card's
-# netboot loader back without pulling the Pi's power. The mind latches REST
+# Reboot: REBOOT restarts the mind without pulling the Pi's power. The mind latches REST
 # on the link (as when the controller lets go), answers RESULT OK, sends it,
 # then reboots (the Circle kernel: within about 200 ms; kilo-mind-host exits
 # with its own status instead). The client sees OK, then the connection drop.
@@ -1861,12 +1887,12 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # manifest: build, image_size, crc32, flags), the image in FLASH_DATA chunks in
 # order, then FLASH_COMMIT. The mind checks size and CRC-32 (zlib's) and
 # answers COMMIT with RESULT OK (flashing has started) or IMAGE_BAD; then it
-# pauses its link as the bridge does, resets the body into optiboot (GPIO4)
+# pauses its link (no heartbeat, goal or command goes out), resets the body into optiboot (GPIO4)
 # and programs it over STK500v1 at host.flash_baud, reporting FLASH_STATUS to
 # that client at each step and page, and last DONE (the body's HELLO after
 # the flash has fw_build == build) or FAILED with an error. Any failure puts
-# the link back at the link baud. While flashing, POSTURE, PARAM_SET, the
-# bridge and another FLASH_BEGIN get FLASHING. Losing control while
+# the link back at the link baud. While flashing, POSTURE, PARAM_SET
+# and another FLASH_BEGIN get FLASHING. Losing control while
 # receiving drops the image; once flashing it runs to the end. COMMIT is
 # refused (BUSY) while the battery reads under battery.flash_min_mv or a walk
 # or trick runs, as the boot flash check refuses a low battery.
@@ -1894,8 +1920,8 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # last DONE or FAILED; a failure before the renames leaves kernel7.img as it
 # was. After DONE the mind does what REBOOT does (REST, then restart) and the
 # Pi boots the new kernel. A body flash and a kernel update exclude each
-# other (FLASHING, UPDATING); while the update writes, POSTURE, PARAM_SET,
-# REBOOT and the bridge get UPDATING.
+# other (FLASHING, UPDATING); while the update writes, POSTURE, PARAM_SET
+# and REBOOT get UPDATING.
 #
 # The flight recorder (kernel/mind/record/): from boot the mind records, in a RAM ring of
 # host.record_block_bytes blocks, every body link frame both ways (TELEMETRY,
@@ -1952,17 +1978,16 @@ keepalive_send_ms = 500        # how often the client sends KEEPALIVE (or anythi
 telem_max_hz = 50              # TELEM_SUB hz range: 1..this (0 = off)
 log_text_max = 159             # LOG_LINE text bytes (the mind's log line, 160 with its null)
 log_ring_lines = 4096          # lines of history the mind's RAM log keeps (LOG_SUB tail 255: all of them); status lines are not history
-bridge_chunk_max = 200         # BRIDGE_TX / BRIDGE_RX data bytes per frame
 dhcp_timeout_ms = 3000         # the mind's wait for a DHCP lease before the link-local fallback
 fallback_ip = [169, 254, 75, 73]
 fallback_prefix = 16
 flash_max_image = 32256        # B: the ATmega328P's 32 KB less optiboot's 512 B (FLASH_BEGIN.image_size)
 flash_page = 128               # B: the 328P's flash page (one STK500 PROG_PAGE / READ_PAGE)
-flash_chunk_max = 200          # FLASH_DATA data bytes per frame (as the bridge)
+flash_chunk_max = 200          # FLASH_DATA data bytes per frame
 flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
-update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), the netboot loader does not
+update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
 walk_format = 2                # WALK_DATA's bytes: 2 = flight-recorder blocks (record_block_header + records; 1 was a walk's records alone); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
@@ -1985,8 +2010,6 @@ BAD_LEN = 4                    # payload length wrong for the type (CRC good)
 UNKNOWN_TYPE = 5
 NO_BODY = 6                    # the link is down, or the body speaks another protocol major
 BUSY = 7                       # CONTROL take=1 while another client has control
-BRIDGED = 8                    # refused while the raw bridge is open
-NOT_BRIDGED = 9                # BRIDGE_CLOSE without an open bridge
 IMAGE_BAD = 10                 # FLASH_COMMIT: the image does not check (FLASH_STATUS.error says why); FLASH_BEGIN: a bad manifest
 FLASHING = 11                  # refused while the body is being flashed
 UPDATING = 12                  # refused while the mind writes a new kernel to its SD card (UPDATE_COMMIT until DONE or FAILED)
@@ -2014,7 +2037,6 @@ BODY_ALIVE = 1                 # a TELEMETRY less than link.body_lost_ms old
 HAS_HELLO = 2
 HAS_TELEMETRY = 3
 CONTACT = 4                    # the body was heard on this connection: motion goals may go out
-BRIDGE = 5                     # the raw bridge is open (the link is paused)
 CONTROLLED = 6                 # some client has control
 FLASHING = 7                   # the body is being flashed (the link is paused until the body boots)
 
@@ -2074,7 +2096,7 @@ INSTALL_FAILED = 8             # a remove or rename failed; kernel7.img is the o
 CARD_BROKEN = 9                # kernel7.img moved away, the new one not installed, and putting the old one back failed: rewrite the card in a reader
 
 [flags.update_flags]           # UPDATE_BEGIN.flags
-FORCE = 0                      # skip the host.update_marker check: install any image (e.g. the netboot loader back)
+FORCE = 0                      # skip the host.update_marker check: install any image
 
 [flags.walk_flags]             # WALK_INFO.flags
 RECORDING = 0                  # still being recorded (the run, or its host.walk_postroll_ms): not fetchable yet
@@ -2289,7 +2311,7 @@ id = 0x11
 dir = "client_to_mind"
 kind = "command"
 query = true
-doc = "Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), BRIDGED, FLASHING, UPDATING."
+doc = "Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), FLASHING, UPDATING."
 fields = [
   { name = "id", type = "u8" },
 ]
@@ -2299,7 +2321,7 @@ name = "PARAM_SET"
 id = 0x12
 dir = "client_to_mind"
 kind = "command"
-doc = "Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), BRIDGED, FLASHING, UPDATING."
+doc = "Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), FLASHING, UPDATING."
 fields = [
   { name = "id", type = "u8" },
   { name = "value", type = "i16" },
@@ -2311,7 +2333,7 @@ name = "REBOOT"
 id = 0x13
 dir = "client_to_mind"
 kind = "command"
-doc = "Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi re-enters the SD card's boot, e.g. the netboot loader; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."
+doc = "Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi boots the SD card's kernel again; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."
 fields = []
 
 [[host_messages]]
@@ -2337,37 +2359,11 @@ fields = [
 ]
 
 [[host_messages]]
-name = "BRIDGE_OPEN"
-id = 0x30
-dir = "client_to_mind"
-kind = "command"
-doc = "Pause the mind's link and forward UART bytes both ways (controller only)."
-fields = []
-
-[[host_messages]]
-name = "BRIDGE_TX"
-id = 0x31
-dir = "client_to_mind"
-kind = "stream"
-doc = "Bytes for the body's UART, written as they are. Not answered; dropped when the bridge is closed or the sender is not the controller."
-fields = [
-  { name = "data", type = "bytes", min = 1, max = 200 },
-]
-
-[[host_messages]]
-name = "BRIDGE_CLOSE"
-id = 0x32
-dir = "client_to_mind"
-kind = "command"
-doc = "Resume the mind's link (it reconnects: HELLO_REQ). Controller only."
-fields = []
-
-[[host_messages]]
 name = "FLASH_BEGIN"
 id = 0x40
 dir = "client_to_mind"
 kind = "command"
-doc = "Start receiving a body image (controller only): its manifest. Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over host.flash_max_image, or build 0; FLASHING while a flash runs; UPDATING while a kernel update runs; BRIDGED while the bridge is open."
+doc = "Start receiving a body image (controller only): its manifest. Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over host.flash_max_image, or build 0; FLASHING while a flash runs; UPDATING while a kernel update runs."
 fields = [
   { name = "build", type = "u32", note = "the image's -DKILO_BUILD (commit hash, 8 hex digits): HELLO.fw_build after the flash" },
   { name = "image_size", type = "u32", unit = "B", range = [1, 32256], note = "bytes of body.bin" },
@@ -2400,7 +2396,7 @@ id = 0x43
 dir = "client_to_mind"
 kind = "command"
 query = true
-doc = "The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING, BRIDGED."
+doc = "The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING."
 fields = [
   { name = "go", type = "u8", range = [0, 1] },
 ]
@@ -2410,7 +2406,7 @@ name = "UPDATE_BEGIN"
 id = 0x48
 dir = "client_to_mind"
 kind = "command"
-doc = "Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs."
+doc = "Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs."
 fields = [
   { name = "image_size", type = "u32", unit = "B", range = [1, 4194304], note = "bytes of kernel7.img" },
   { name = "crc32", type = "u32", note = "CRC-32 of the image (zlib.crc32)" },
@@ -2610,16 +2606,6 @@ fields = [
   { name = "t_ms", type = "u32", unit = "ms", note = "mind uptime when logged" },
   { name = "level", type = "u8", enum = "log_level" },
   { name = "text", type = "bytes", min = 0, max = 159 },
-]
-
-[[host_messages]]
-name = "BRIDGE_RX"
-id = 0x84
-dir = "mind_to_client"
-kind = "stream"
-doc = "Bytes the body's UART received, to the controller while the bridge is open."
-fields = [
-  { name = "data", type = "bytes", min = 1, max = 200 },
 ]
 
 [[host_messages]]

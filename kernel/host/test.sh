@@ -7,7 +7,7 @@
 #      float sinf cosf sincosf tanf atanf atan2f);
 #   4. kilo-mind-host against the virtual body (the real body core on a pty), and
 #      against a silent pty and a protocol-1 fake body; kilo --host (status, monitor, posture, cal, param,
-#      log, the bridge, kilo reboot: exit 3, kilo update into --card DIR: exit 3 and the
+#      log, kilo reboot: exit 3, kilo update into --card DIR: exit 3 and the
 #      card's files checked), all over the Noise channel with a throwaway key (kilo key init),
 #      and refused: a key the mind does not know, no key file, a plaintext frame;
 #      walk-demo trotting the virtual body;
@@ -340,13 +340,6 @@ assert "IDLE" in after, f"no REST (IDLE) after the controller died: {modes}"
 print(f"   controller killed: modes {modes[0]} -> LIMP x{after.count('LIMP')} -> IDLE (REST)")
 EOF
 expect "$OUT/host_listen.log" "host: client [0-9]+ gave up control \(closed\): REST latched" "REST on the controller's loss"
-
-echo "== integration: the raw bridge (kilo.link through BridgeTransport)"
-KPY "$HERE/tests/bridge_client.py" "$H" | tee "$OUT/bridge.txt"
-expect "$OUT/bridge.txt" "bridge: HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD" "HELLO through the bridge"
-expect "$OUT/bridge.txt" "bridge: STATS uptime" "STATS through the bridge"
-expect "$OUT/bridge.txt" "bridge closed: the mind's link has the body again" "the link resumed"
-expect "$OUT/host_listen.log" "host: bridge closed \(BRIDGE_CLOSE\); link resumed" "the mind's bridge log"
 
 kill -INT "$MIND_PID"
 wait "$MIND_PID" || { echo "FAILED: kilo-mind-host exit status $?"; cat "$OUT/host_listen.log"; exit 1; }
@@ -821,7 +814,6 @@ sleep 0.5
 ctl ir 0x22                   # A6: steer left (walking: the path bends, no stop)
 sleep 1
 ctl ir 0x52                   # C1: nothing (an experiment key, free)
-ctl ir 0x42                   # A1: nothing either (the rear-up key is off without --rear-up)
 ctl ir 0x02                   # B6: stand (the quick stop, then the posture)
 sleep 4
 ctl ir 0x68                   # A4: trot forward again, at 1x
@@ -848,7 +840,6 @@ expect "$OUT/host_ir.log" "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.
 expect "$OUT/host_ir.log" "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
 expect "$OUT/host_ir.log" "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
 expect "$OUT/host_ir.log" "remote C1 \(0x52, none\): no action on this key" "C1 did nothing"
-expect "$OUT/host_ir.log" "remote A1 \(0x42, none\): no action on this key" "A1 did nothing (rear-up key off)"
 expect "$OUT/host_ir.log" "walk ended: stopped" "the quick stop"
 expect "$OUT/host_ir.log" "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
 [ "$(grep -c "I walk ended: stopped" "$OUT/host_ir.log")" -ge 2 ] ||
@@ -1016,7 +1007,7 @@ EOF
 grep "loop: " "$OUT/host_walks.log" | awk '{for(i=1;i<=NF;i++) if($i=="max") m=($(i+1)>m?$(i+1):m)} END {print "   mind.poll max over the run: " m " us"}'
 
 # ---- the flight recorder: a trick by the remote, every record, the card, the next boot ----------------
-# The rear-up key on (--rear-up): A1 plays rear_up on the virtual body (its POSE stream, which the body
+# A1 plays rear_up on the virtual body (its POSE stream, which the body
 # plays but does not tip: its IMU is scripted), and once the settle plays the IMU says he rolled 30 deg onto
 # his left side, past the model's room: the watch stops it (OFF BALANCE), the planned way down, STOPPED, the
 # watch in the log. Then the
@@ -1029,7 +1020,7 @@ rm -rf "$REC"
 mkdir -p "$REC/card"
 start_ctl_body "$OUT/vbody_flight.log"
 trap stop_body EXIT
-run_mind "$OUT/host_flight.log" --remote --rear-up --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" \
+run_mind "$OUT/host_flight.log" --remote --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" \
     --duration 40
 trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_flight.log"; FPORT="$PORT"

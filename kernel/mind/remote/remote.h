@@ -98,9 +98,7 @@
 //   layer hold off while it is under way: trick_under_way()); every other key
 //   stops the runner first and then does its own action (B6 stands, a walk
 //   key walks, C5 the calibration posture, B1 the get-up).
-// - A1 rear up (Kind::Trick), only with the rear-up key switched on (keys.h
-//   set_rear_up_key, KILO_REAR_UP=1; off, A1 does nothing, as C1, and never
-//   reaches perform()): not playing a trick, stop a walk, then make the
+// - A1 rear up (Kind::Trick): not playing a trick, stop a walk, then make the
 //   rear-up from the model (engine/rear.h, by the Mind's maker, engine/maker.h, a slice a loop pass:
 //   Phase::PlanRear, at most kRearPlanUs) and play it: one continuous move
 //   up onto the hind feet and the tail, a hold at the top, and down to SIT.

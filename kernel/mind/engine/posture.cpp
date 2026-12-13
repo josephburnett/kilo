@@ -122,12 +122,9 @@ const char* posture_word(uint8_t posture) {
                                            : posture == KILO_POSTURE_STAND ? "stand" : "?";
 }
 
-namespace {
-struct PostureRow {
-  int8_t ang[kJoints];
-  int16_t roll, pitch;  // a16
-};
 const PostureRow kPostureRows[KILO_POSTURE_ROWS] = KILO_POSTURE_TABLE_INIT;
+
+namespace {
 int posture_row(uint8_t posture) {
   switch (posture) {
     case KILO_POSTURE_REST:

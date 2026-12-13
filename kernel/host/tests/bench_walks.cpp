@@ -46,7 +46,7 @@ struct Rig {
   SerialLink link{serial, clock, ring};
   FakeListener listener;
   FakeRandom random;
-  HostServer server{listener, link, serial, clock, ring, ring, 0};
+  HostServer server{listener, link, clock, ring, ring, 0};
   Rig() {
     link.connect();
     use_test_keys(server, random);

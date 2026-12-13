@@ -9,7 +9,7 @@ reader, with no network.
 PATH is the card's boot partition (FAT) as this laptop mounted it.
 
 Writing (the default): builds the mind kernel (``make -C kernel``, NAME=VALUE
-passed on, e.g. KILO_REAR_UP=1) and the body firmware (as ``kilo flash``
+passed on, e.g. KILO_RECORD_SAVE=1) and the body firmware (as ``kilo flash``
 builds it: arduino-cli, the size harness, body.bin and body.json), checks
 the kernel (the mind kernel's marker; this laptop's public key built in, if
 it has a key), then on the card:
@@ -80,7 +80,7 @@ def add_parser(sub: Any) -> None:
               "[--no-kernel] [--no-body] [--force] | PATH --status [--lines N] | PATH --fetch [--out DIR]",
         description="PATH is Kilo's SD card (its FAT boot partition) mounted on this laptop. Without --status or "
                     "--fetch: build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. "
-                    "KILO_REAR_UP=1) and the body firmware (as kilo flash does), check them, and copy them onto "
+                    "KILO_RECORD_SAVE=1) and the body firmware (as kilo flash does), check them, and copy them onto "
                     "the card with read-back: kernel7.img (no previous one kept) and body.bin + "
                     "body.json. At its next boot the Pi runs the new kernel, which flashes the body if the body "
                     "runs another build and writes what happened to body-result.txt. --status reads that, the "
@@ -89,7 +89,7 @@ def add_parser(sub: Any) -> None:
                     "index.json (the files kilo fetch --host writes over the network).")
     s.add_argument("path", type=Path, metavar="PATH", help="the card's boot partition, mounted")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
-                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_REAR_UP=1")
+                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_RECORD_SAVE=1")
     g = s.add_mutually_exclusive_group()
     g.add_argument("--status", action="store_true", help="what the mind left on the card: the body flash's "
                                                          "result, the saved log's last lines, the recordings")
@@ -167,7 +167,7 @@ def check_card(path: Path, force: bool, force_dir: bool = False) -> list[str]:
                 pass
         if not any(signs):
             problems.append(f"{path}/{KERNEL_FILE} is not Kilo's mind kernel and the card has no {REC_DIR}/, "
-                            "body.json or body-result.txt: not Kilo's card? (the netboot loader's card: --force)")
+                            "body.json or body-result.txt: not Kilo's card?")
     if problems and not force:
         raise CardError("; ".join(problems) + "; refusing (--force to write anyway)")
     return problems
@@ -307,7 +307,7 @@ def prepare(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run,
     plan = Plan()
     bad = [v for v in args.make_vars if not MAKE_VAR.match(v)]
     if bad:
-        raise CardError(f"not a NAME=VALUE build option: {' '.join(bad)} (e.g. KILO_REAR_UP=1)")
+        raise CardError(f"not a NAME=VALUE build option: {' '.join(bad)} (e.g. KILO_RECORD_SAVE=1)")
     if args.no_kernel and args.no_body:
         raise CardError("--no-kernel and --no-body: nothing to write")
     if args.make_vars and (args.no_build or args.kernel is not None or args.no_kernel):
@@ -451,7 +451,7 @@ def status_lines(card: Path, lines: int = 40) -> list[str]:
     if img.is_file():
         data = img.read_bytes()
         out.append(f"kernel7.img: {len(data)} bytes, crc32 {zlib.crc32(data):08x}, "
-                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel (the netboot loader?)")
+                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel")
                    + "".join(f"; {n} is left from before (the next write removes it)" for n in KERNEL_STALE
                              if (card / n).exists()))
     else:

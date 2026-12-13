@@ -17,8 +17,8 @@
 //
 //   mind.poll()        stamp liveness, serve the laptop (and poll the
 //                      flasher and the kernel updater: a slice of SD card
-//                      writes), then unless the bridge or the flasher has
-//                      the UART or the updater the card: the link, the
+//                      writes), then unless the flasher has the UART
+//                      or the updater the card: the link, the
 //                      walker, the trick player, the remote, the behaviour
 //                      runner
 //   the end of a flash: log it; the kept images (mind/flash/keeper.h): a
@@ -68,8 +68,7 @@ using namespace kilo;
 
 // This image's identity for `kilo update --host`: the kernel updater
 // (mind/update/updater.h) installs an image only if this string is in it
-// (unless forced), so the netboot loader, which lacks it, or a wrong file is
-// not written over kernel7.img by mistake. used: kept by the compiler; and
+// (unless forced), so a wrong file is not written over kernel7.img by mistake. used: kept by the compiler; and
 // the start-up log line refers to it, so a build with Circle's GC_SECTIONS=1
 // (--gc-sections; off by default) keeps it too.
 extern "C" const char KiloMindKernelMarker[] __attribute__ ((used)) = KILO_HOST_UPDATE_MARKER;
@@ -204,7 +203,6 @@ boolean CKernel::Initialize (void)
 	Config.mind_build = (uint32_t) KILO_BUILD;
 	Config.remote = RemoteOn;
 	Config.behaviour = KILO_BEHAVIOUR != 0;
-	Config.rear_up_key = (uint8_t) KILO_REAR_UP;
 	Config.balance_kp = BalanceKp;
 	// The behaviour RNG's seed: 32 bits, so that the logged seed (the
 	// runner logs it as %u) replays the same choices.
@@ -236,9 +234,9 @@ boolean CKernel::Initialize (void)
 	// The first line names the build and every build option (options.h) as NAME=VALUE without the KILO_
 	// (the line stays under kLogLineMax): the index of the recordings reads them (mind/kilo/logs/index.py).
 	logf (*m_pLog, LogLevel::Info,
-	      "Kilo mind, build %08x (%s), options REAR_UP=%d BEHAVIOUR=%d RECORD_SAVE=%d LIGHT_SLEEP=%d SOUND=%d "
+	      "Kilo mind, build %08x (%s), options BEHAVIOUR=%d RECORD_SAVE=%d LIGHT_SLEEP=%d SOUND=%d "
 	      "MDNS=%d BOOT_PROBE=%d PLANNER_BENCH=%d",
-	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_REAR_UP, KILO_BEHAVIOUR, KILO_RECORD_SAVE,
+	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_BEHAVIOUR, KILO_RECORD_SAVE,
 	      KILO_LIGHT_SLEEP, KILO_SOUND, KILO_MDNS, KILO_BOOT_PROBE, KILO_PLANNER_BENCH);
 	for (unsigned i = 0; i < kAuthorizedKeyCount; i++)
 	{
@@ -404,8 +402,8 @@ TShutdownMode CKernel::Run (void)
 		nLastPass = nPass;
 
 		// The mind: this loop is alive while it runs, and Mind::poll()
-		// stamps the link's liveness for the body's watchdog. While the raw
-		// bridge is open or the flasher has the UART, it serves the laptop
+		// stamps the link's liveness for the body's watchdog. While the
+		// flasher has the UART or the updater the card, it serves the laptop
 		// only; a walk such a pause cut off is aborted when it ends.
 		m_pMind->poll ();
 		m_MindPoll.Add (CTimer::GetClockTicks () - nPass);
@@ -427,7 +425,7 @@ TShutdownMode CKernel::Run (void)
 		}
 
 		// The planner bench: one call per pass, never while the body moves
-		// (a walk, a trick) or the UART is taken (bridge, flash).
+		// (a walk, a trick) or the UART is taken (a flash).
 		if (nBenchAt == 0 && m_pMind->host ().clients () > 0)
 		{
 			nBenchAt = nNow + BenchDelayUs;
@@ -459,8 +457,7 @@ TShutdownMode CKernel::Run (void)
 		// A laptop's REBOOT, or a kernel update installed (HostServer):
 		// the answer is queued; give the net task RebootFlushUs of passes to
 		// send it, then restart. The firmware boots the SD card again: its
-		// kernel7.img (on the netboot card: the loader, which waits for the
-		// next kernel; after an update: the new kernel).
+		// kernel7.img (after an update: the new kernel).
 		if (m_pMind->reboot_requested ())
 		{
 			if (nRebootAt == 0)
@@ -552,8 +549,8 @@ void CKernel::LightSleep (unsigned nUs)
 //
 // The card is read only after the HELLO, so neither the link nor the boot
 // probe (GPIO21 falls at the first HELLO) waits for it; the read itself
-// stalls the loop (the SD driver busy-waits), logged in ms. Never while the
-// bridge or a laptop's flash has the UART, or a kernel update the card.
+// stalls the loop (the SD driver busy-waits), logged in ms. Never while a
+// laptop's flash has the UART, or a kernel update the card.
 void CKernel::BootFlash (void)
 {
 	if (m_pCardFlash->done ())
@@ -739,8 +736,7 @@ void CKernel::LogStats (void)
 }
 
 // The screen's gate (CScreenHold, seams.h): shut while anything talks on
-// the UART (the body alive: TELEMETRY within BodyLostUs; the flasher; the
-// raw bridge), so no line reaches the screen then; open otherwise, and then
+// the UART (the body alive: TELEMETRY within BodyLostUs; the flasher), so no line reaches the screen then; open otherwise, and then
 // one held line a pass goes out. A line costs at most a lost byte of a
 // silent link, which the link asks again for (HELLO_REQ).
 void CKernel::GateScreen (uint64_t nNowUs)

@@ -371,7 +371,7 @@ def _frames(lines):
         a: list = [None] * JOINT_SLOTS
         for k, j in enumerate(CANONICAL):
             a[j] = int(f[4 + k])
-        out.append(Keyframe(tuple(a), dur=dur, hold=hold, easing=Easing(flags & 3), balance=bool(flags & 4)))
+        out.append(Keyframe(tuple(a), dur=dur, hold=hold, easing=Easing(flags & 3)))
     return out
 
 

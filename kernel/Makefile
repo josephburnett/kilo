@@ -1,8 +1,8 @@
 # Kilo mind kernel: a Circle bare-metal image for the Raspberry Pi 2 B.
 #
-#   make -C kernel               Circle libraries, build/kernel7.img, build/netboot/kernel7.img
+#   make -C kernel               Circle libraries, build/kernel7.img
 #   make -C kernel boot          download the Raspberry Pi firmware into circle/boot (network)
-#   make -C kernel card          stage both cards' files in build/card/{netboot,kernel}/ for copying by hand
+#   make -C kernel card          stage the card's files in build/card/ for copying by hand
 #   make -C kernel clean         remove build/
 #   make -C kernel circle-clean  remove the objects Circle built inside the submodule
 
@@ -47,33 +47,29 @@ OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/
 
 # Build options:
 #   KILO_BOOT_PROBE=1|0     GPIO21 (header pin 40) marks the boot for a scope (default 1)
-#   KILO_PLANNER_BENCH=1|0  time the walking planner once at boot, no body involved (default 1)
+#   KILO_PLANNER_BENCH=0|1  time the walking planner and the Noise handshake once at boot, no body involved
+#                           (default 0; the figures are log lines for a person to read)
 #   KILO_MDNS=1|0           answer mDNS queries for kilo.local and the _kilo._tcp service (default 1)
 #   KILO_BEHAVIOUR=0|1      run the behaviour runner from boot (default 0; the remote's A5 starts it too)
-#   KILO_REAR_UP=0|1        the remote's A1 plays the rear-up (engine/rear.h)
-#                           (default 0: A1 does nothing)
 #   KILO_RECORD_SAVE=0|1    save the flight recorder to the SD card from the start (default 0: off until
 #                           `kilo bench sd --host` has measured the card and `kilo record save on --host`)
 #   KILO_LIGHT_SLEEP=1|0    light sleep: the servos off 3 s after the remote's A7 (or 2 min lying idle in REST),
 #                           the Pi's idle loop after 30 s more of nothing (default 1; 0: A7 is plain rest)
 #   KILO_SOUND=1|0          Kilo's sounds on the 3.5 mm jack: kernel/sounds/*.wav packed into the
 #                           image, Circle's PWM sound device (default 1; 0: no sound code, no sounds, no libsound)
+# KILO_REAR_UP=1 is accepted and ignored: the rear-up key is always built.
 KILO_BOOT_PROBE ?= 1
-KILO_PLANNER_BENCH ?= 1
+KILO_PLANNER_BENCH ?= 0
 KILO_MDNS ?= 1
 KILO_BEHAVIOUR ?= 0
-KILO_REAR_UP ?= 0
 KILO_RECORD_SAVE ?= 0
 KILO_LIGHT_SLEEP ?= 1
 KILO_SOUND ?= 1
-ifeq ($(filter 0 1,$(KILO_REAR_UP)),)
-$(error KILO_REAR_UP must be 0 or 1)
-endif
 ifeq ($(filter 0 1,$(KILO_SOUND)),)
 $(error KILO_SOUND must be 0 or 1)
 endif
 KILO_DEFS := -DKILO_BOOT_PROBE=$(KILO_BOOT_PROBE) -DKILO_PLANNER_BENCH=$(KILO_PLANNER_BENCH) -DKILO_MDNS=$(KILO_MDNS) \
-	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_REAR_UP=$(KILO_REAR_UP) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
+	-DKILO_BEHAVIOUR=$(KILO_BEHAVIOUR) -DKILO_RECORD_SAVE=$(KILO_RECORD_SAVE) -DKILO_LIGHT_SLEEP=$(KILO_LIGHT_SLEEP) \
 	-DKILO_SOUND=$(KILO_SOUND)
 
 # Kilo's sounds: the PWM sound device (src/sound.cpp, Circle's lib/sound) and the
@@ -87,15 +83,10 @@ OBJS += $(BUILD)/src/sound.o $(BUILD)/gen/sounds.gen.o
 endif
 LIBS := $(CIRCLE_LIBS)
 
-NETBOOT_SRC  := $(CIRCLEHOME)/sample/38-bootloader
-NETBOOT_OBJS := $(BUILD)/netboot/main.o $(BUILD)/netboot/kernel.o \
-		$(BUILD)/netboot/httpbootserver.o $(BUILD)/netboot/tftpbootserver.o $(BUILD)/netboot/chainboot.o
-NETBOOT_GEN  := $(BUILD)/netboot/index.h $(BUILD)/netboot/style.h $(BUILD)/netboot/favicon.h
-
 .DEFAULT_GOAL := all
 .PHONY: all toolchain circle-config circle circle-clean boot card
 
-all: $(TARGET).img $(BUILD)/netboot/kernel7.img
+all: $(TARGET).img
 
 # Dependencies come from -MMD below, not from Rules.mk's .d rules.
 CHECK_DEPS := 0
@@ -197,7 +188,7 @@ circle-config: toolchain
 		printf '%s\n' "$$CONFIG_MK" > $(CIRCLEHOME)/Config.mk; \
 	fi
 
-# The libraries the kernel and the loader link. Each directory has its own
+# The libraries the kernel links. Each directory has its own
 # up-to-date check, so this is cheap when nothing changed.
 circle: circle-config
 	@$(MAKE) --no-print-directory -s -C $(CIRCLEHOME)/tools
@@ -213,18 +204,15 @@ circle-clean:
 boot: circle-config
 	$(MAKE) -C $(CIRCLEHOME)/boot
 
-# The two cards' contents as plain folders, for a computer that has the card
-# reader but not this checkout (rtb has no reader): copy a folder's files onto
-# an empty FAT card. tools/make-sd.sh does the same with its checks when the
-# card is mounted here.
+# The card's contents as a plain folder, for a computer that has the card
+# reader but not this checkout: copy its files onto an empty FAT card.
+# tools/make-sd.sh does the same with its checks when the card is mounted here.
 card: all
-	@for mode in netboot kernel; do \
-		d=$(BUILD)/card/$$mode; rm -rf $$d; mkdir -p $$d; \
-		tools/make-sd.sh --force-dir $$d --$$mode >/dev/null || exit 1; \
-		echo "  CARD  $$d: $$(ls $$d | tr '\n' ' ')"; \
-	done
+	@d=$(BUILD)/card; rm -rf $$d; mkdir -p $$d; \
+		tools/make-sd.sh --force-dir $$d >/dev/null || exit 1; \
+		echo "  CARD  $$d: $$(ls $$d | tr '\n' ' ')"
 
-$(OBJS) $(NETBOOT_OBJS): | circle-config
+$(OBJS): | circle-config
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(@D)
@@ -236,48 +224,5 @@ $(BUILD)/%.o: %.c
 	@echo "  CC    $@"
 	@$(CC) $(CFLAGS) $(C_STANDARD) -MMD -MP -c -o $@ $<
 
-# Netboot loader: our kernel.cpp and main.cpp (no CSerialDevice) with the
-# sample's HTTP and TFTP servers, compiled from the submodule unchanged.
-$(BUILD)/netboot/%.o: netboot/%.cpp
-	@mkdir -p $(@D)
-	@echo "  CPP   $@"
-	@$(CPP) $(CPPFLAGS) -I $(NETBOOT_SRC) -MMD -MP -c -o $@ $<
-
-$(BUILD)/netboot/%.o: $(NETBOOT_SRC)/%.cpp
-	@mkdir -p $(@D)
-	@echo "  CPP   $@"
-	@$(CPP) $(CPPFLAGS) -I $(BUILD)/netboot -I $(NETBOOT_SRC) -MMD -MP -c -o $@ $<
-
-$(BUILD)/netboot/httpbootserver.o: $(NETBOOT_GEN)
-
-# The loader boots the kernel it receives by chain boot, which Circle refuses
-# (an assert) in a multi-core build: other cores might be running. The loader
-# never starts them, so it links Circle's chain boot built single-core; being
-# an object before the libraries, it keeps libcircle.a's from being linked
-# (a symbol that only the library's defines would show as a duplicate).
-$(BUILD)/netboot/chainboot.o: $(CIRCLEHOME)/lib/chainboot.cpp
-	@mkdir -p $(@D)
-	@echo "  CPP   $@ (single-core)"
-	@$(CPP) $(CPPFLAGS) -UARM_ALLOW_MULTI_CORE -MMD -MP -c -o $@ $<
-
-$(BUILD)/netboot/%.h: $(NETBOOT_SRC)/%.html | circle
-	@mkdir -p $(@D)
-	@$(CIRCLEHOME)/tools/converttool $< > $@
-$(BUILD)/netboot/%.h: $(NETBOOT_SRC)/%.css | circle
-	@mkdir -p $(@D)
-	@$(CIRCLEHOME)/tools/converttool $< > $@
-$(BUILD)/netboot/%.h: $(NETBOOT_SRC)/%.ico | circle
-	@mkdir -p $(@D)
-	@$(CIRCLEHOME)/tools/converttool -b $< > $@
-
-$(BUILD)/netboot/kernel7.img: $(NETBOOT_OBJS) $(LIBS) $(CIRCLEHOME)/circle.ld
-	@echo "  LD    $(BUILD)/netboot/kernel7.elf"
-	@$(LD) -o $(BUILD)/netboot/kernel7.elf -Map $(BUILD)/netboot/kernel7.map $(LDFLAGS) \
-		-T $(CIRCLEHOME)/circle.ld $(CRTBEGIN) $(NETBOOT_OBJS) \
-		--start-group $(LIBS) $(EXTRALIBS) --end-group $(CRTEND)
-	@$(OBJCOPY) $(BUILD)/netboot/kernel7.elf -O binary $@
-	@echo -n "  WC    $@ => "
-	@wc -c < $@
-
 # (not the sounds table's: its .d would be remade, and make restarted, every build: its one header is above)
--include $(filter-out $(BUILD)/gen/sounds.gen.d,$(OBJS:.o=.d)) $(NETBOOT_OBJS:.o=.d)
+-include $(filter-out $(BUILD)/gen/sounds.gen.d,$(OBJS:.o=.d))

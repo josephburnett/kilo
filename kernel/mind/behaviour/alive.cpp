@@ -24,9 +24,9 @@ constexpr double kSitPauseMinS = 0.3, kSitPauseMaxS = 2.0, kSitRestChance = 0.2,
 constexpr double kLookMinS = 0.8, kLookMaxS = 3.0;  // sitting: a new look this often
 constexpr double kSitLookPanDeg = 45;               // ... this far to each side
 constexpr double kSitLookTiltLo = -32, kSitLookTiltHi = -5;  // ... around SIT's -20 (- = down)
-// SIT as the body holds it (body/src/core/posture.cpp; the rear shoulders' -90 clamped to their -80 limit),
-// canonical order: pan, tilt, tail, shoulders LF RF RB LB, knees LF RF RB LB.
-const int8_t kSit[KILO_JOINT_COUNT] = {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45};
+// SIT as the body holds it (spec [[postures]] sit), canonical order: pan, tilt, tail, shoulders LF RF RB LB,
+// knees LF RF RB LB.
+const int8_t (&kSit)[KILO_JOINT_COUNT] = engine::kPostureRows[KILO_POSTURE_ROW_SIT].ang;
 enum : int { kTail = 2, kShLF = 3, kShRF = 4, kShRB = 5, kShLB = 6, kKnLF = 7, kKnRF = 8, kKnRB = 9, kKnLB = 10 };
 // legs and tail (legacy slots 2, 8-15): the head stays the tree's
 constexpr uint16_t kSitMask = (1u << 2) | 0xFF00u;
@@ -337,7 +337,7 @@ AliveMove Alive::pick(bool standing) {
 
 namespace {
 // STAND as the body holds it (spec [[postures]] stand), canonical order
-const int8_t kStand[KILO_JOINT_COUNT] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};
+const int8_t (&kStand)[KILO_JOINT_COUNT] = engine::kPostureRows[KILO_POSTURE_ROW_STAND].ang;
 // legs and tail (legacy slots 2, 8-15); the head (0, 1) too for a look
 constexpr uint16_t kStandMask = (1u << 2) | 0xFF00u;
 

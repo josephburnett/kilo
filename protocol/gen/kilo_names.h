@@ -62,9 +62,6 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_REBOOT: return "REBOOT";
     case KILO_HOST_MSG_TELEM_SUB: return "TELEM_SUB";
     case KILO_HOST_MSG_LOG_SUB: return "LOG_SUB";
-    case KILO_HOST_MSG_BRIDGE_OPEN: return "BRIDGE_OPEN";
-    case KILO_HOST_MSG_BRIDGE_TX: return "BRIDGE_TX";
-    case KILO_HOST_MSG_BRIDGE_CLOSE: return "BRIDGE_CLOSE";
     case KILO_HOST_MSG_FLASH_BEGIN: return "FLASH_BEGIN";
     case KILO_HOST_MSG_FLASH_DATA: return "FLASH_DATA";
     case KILO_HOST_MSG_FLASH_COMMIT: return "FLASH_COMMIT";
@@ -86,7 +83,6 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_STATUS: return "STATUS";
     case KILO_HOST_MSG_TELEM: return "TELEM";
     case KILO_HOST_MSG_LOG_LINE: return "LOG_LINE";
-    case KILO_HOST_MSG_BRIDGE_RX: return "BRIDGE_RX";
     case KILO_HOST_MSG_WALK_INFO: return "WALK_INFO";
     case KILO_HOST_MSG_WALK_DATA: return "WALK_DATA";
     case KILO_HOST_MSG_REC_STATUS: return "REC_STATUS";
@@ -255,8 +251,6 @@ static inline const char *kilo_host_result_code_name(unsigned v)
     case KILO_HOST_RESULT_CODE_UNKNOWN_TYPE: return "UNKNOWN_TYPE";
     case KILO_HOST_RESULT_CODE_NO_BODY: return "NO_BODY";
     case KILO_HOST_RESULT_CODE_BUSY: return "BUSY";
-    case KILO_HOST_RESULT_CODE_BRIDGED: return "BRIDGED";
-    case KILO_HOST_RESULT_CODE_NOT_BRIDGED: return "NOT_BRIDGED";
     case KILO_HOST_RESULT_CODE_IMAGE_BAD: return "IMAGE_BAD";
     case KILO_HOST_RESULT_CODE_FLASHING: return "FLASHING";
     case KILO_HOST_RESULT_CODE_UPDATING: return "UPDATING";

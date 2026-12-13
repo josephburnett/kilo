@@ -149,7 +149,7 @@ def drift(paths) -> None:
                       f"| {yaw:+.1f}° | {yaw / T:+.2f} |")
     if held:
         print("\nthe heading hold at each walk's end (own: the gait's own turn, deg/s, + left, "
-              "[model.travel] *_yaw_dps, *_turn_yaw_dps; until 2026-12-03 learned: the steer that walked him "
+              "[model.travel] *_yaw_dps, *_turn_yaw_dps; learned, in the recordings that carry it: the steer that walked him "
               "straight):")
         for name, _, f in held:
             print(f"  {name}: {f.get('gait')} {f.get('motion', '')} own {f.get('own_dps', '-')} learned "

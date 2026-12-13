@@ -215,8 +215,6 @@ class HostResultCode(enum.IntEnum):
     UNKNOWN_TYPE = 5
     NO_BODY = 6
     BUSY = 7
-    BRIDGED = 8
-    NOT_BRIDGED = 9
     IMAGE_BAD = 10
     FLASHING = 11
     UPDATING = 12
@@ -459,7 +457,6 @@ class HostState(enum.IntFlag):
     HAS_HELLO = 1 << 2
     HAS_TELEMETRY = 1 << 3
     CONTACT = 1 << 4
-    BRIDGE = 1 << 5
     CONTROLLED = 1 << 6
     FLASHING = 1 << 7
 
@@ -2792,6 +2789,7 @@ MODEL_SERVO_B_US = 600
 MODEL_SERVO_PULSE_US = (500, 2500)
 MODEL_SERVO_HOLD_KGCM = 0.9
 MODEL_SERVO_HOLD_OVER_S = 1.0
+MODEL_SERVO_LINK_MS = 30
 MODEL_TAIL_PIVOT_X_MM = -70.5
 MODEL_TAIL_PIVOT_Z_MM = 24.0
 MODEL_TAIL_LEN_MM = 94.0
@@ -2815,6 +2813,7 @@ MODEL_OUTLINE_HALF_WIDTH_MM = 30.0
 MODEL_OUTLINE_HIP_R_MM = 23.0
 MODEL_OUTLINE_KNEE_R_MM = 4.5
 MODEL_OUTLINE_FLOOR_MU = 0.29
+MODEL_OUTLINE_LEG_CLEAR_MM = 6.0
 MODEL_HEAD_NECK_X_MM = 72.0
 MODEL_HEAD_NECK_Z_MM = 19.0
 MODEL_HEAD_LEN_MM = 45.0
@@ -2826,6 +2825,9 @@ MODEL_HEAD_CHIN_Z_MM = -17.0
 MODEL_HEAD_G = 18.0
 MODEL_HEAD_COM_X_MM = 18.0
 MODEL_HEAD_COM_Z_MM = 8.0
+MODEL_LYING_ON_BACK_PITCH_DEG = -179.4
+MODEL_LYING_ON_BACK_ROLL_DEG = 176.8
+MODEL_MOVES_REAR_SHANK_MM = 5.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
@@ -2845,6 +2847,10 @@ MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.0
 MODEL_TRAVEL_TROT_TURN_YAW_DPS = 5.3
 MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
 MODEL_TRAVEL_TROT_ROCK_EXTRA_MS = 86.0
+MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2 = 400.0
+MODEL_TRAVEL_TROT_STOP_DECEL_MM_S2 = 700.0
+MODEL_TRAVEL_STOP_SLACK_MM = 5.0
+MODEL_TRAVEL_CRAWL_STOP_MM = 20.0
 MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'foot_r_mm': ("the floor is this far below the centre of a foot's disc", 'mm', 'measured 2026-10-11'),
     'reach_frac': ('a leg stretches to at most this share of its full length', '', "the body's limit (core/ik.h)"),
@@ -2881,6 +2887,15 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'servo.b_us': ('the servo pulse at servo angle 0', 'us', "Kilo's EEPROM, read 2026-10-10"),
     'servo.pulse_us': ('the body clamps every pulse to this range', 'us', 'the body (body/src/core/joints.cpp)'),
     'servo.hold_kgcm': ('what a leg servo holds for as long as asked', 'kg cm', "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"),
+    'servo.link_ms': ("TELEMETRY's age plus a key's way to the body, added to the servo's dead time", 'ms', "estimate: the link's 20 ms tick and the board's"),
+    'outline.leg_clear_mm': ("a front leg's half thickness beside its plane, and room", 'mm', 'estimate'),
+    'lying.on_back_pitch_deg': ("on his back: what TELEMETRY's pitch reads", 'deg', 'the recorded get-ups from his back'),
+    'lying.on_back_roll_deg': ('...and its roll', 'deg', 'the recorded get-ups from his back'),
+    'moves.rear_shank_mm': ("the rear-up's crouch: a hind foot at most this far from under its knee", 'mm', 'a design choice (the shin upright)'),
+    'travel.walk_stop_decel_mm_s2': ("the distance guard's quick stop in the walk: its deceleration", 'mm/s^2', "the planner's stop, its way at least doubled"),
+    'travel.trot_stop_decel_mm_s2': ('...in the trot', 'mm/s^2', "the planner's stop, its way at least doubled"),
+    'travel.stop_slack_mm': ('...plus this way at any speed (the swing that lands)', 'mm', 'estimate'),
+    'travel.crawl_stop_mm': ("the crawl's stop: its lean as the legs square up", 'mm', "the crawl's lean, up to 18 mm"),
     'servo.hold_over_s': ('past hold_kgcm a leg servo holds this long, then gives way', 's', 'fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)'),
     'tail.pivot_x_mm': ("the tail's pivot, forward of the shoulders' middle", 'mm', "the owner's ruler, 2026-11-16"),
     'tail.pivot_z_mm': ('...and above the shoulder axles', 'mm', "the owner's ruler, 2026-11-16"),
@@ -3070,7 +3085,6 @@ HOST_KEEPALIVE_SEND_MS = 500
 HOST_TELEM_MAX_HZ = 50
 HOST_LOG_TEXT_MAX = 159
 HOST_LOG_RING_LINES = 4096
-HOST_BRIDGE_CHUNK_MAX = 200
 HOST_DHCP_TIMEOUT_MS = 3000
 HOST_FALLBACK_IP = (169, 254, 75, 73)
 HOST_FALLBACK_PREFIX = 16
@@ -3105,9 +3119,6 @@ class HostMsgId(enum.IntEnum):
     REBOOT = 0x13
     TELEM_SUB = 0x20
     LOG_SUB = 0x21
-    BRIDGE_OPEN = 0x30
-    BRIDGE_TX = 0x31
-    BRIDGE_CLOSE = 0x32
     FLASH_BEGIN = 0x40
     FLASH_DATA = 0x41
     FLASH_COMMIT = 0x42
@@ -3129,7 +3140,6 @@ class HostMsgId(enum.IntEnum):
     STATUS = 0x81
     TELEM = 0x82
     LOG_LINE = 0x83
-    BRIDGE_RX = 0x84
     WALK_INFO = 0x85
     WALK_DATA = 0x86
     REC_STATUS = 0x87
@@ -3313,7 +3323,7 @@ class HostPosture:
 
 @dataclass
 class HostParamGet:
-    """host 0x11 PARAM_GET (command). Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), BRIDGED, FLASHING, UPDATING."""
+    """host 0x11 PARAM_GET (command). Read a body param: the mind asks the body (PARAM_GET on the link) and answers PARAM_VALUE with what the body says. Any client. Refused with RESULT: BAD_ARG (the body knows no such id), NO_BODY (no body, or it did not answer), BUSY (another calibration or param request is in flight, or the command slot stayed busy), FLASHING, UPDATING."""
     ID: ClassVar[int] = 0x11
     NAME: ClassVar[str] = 'PARAM_GET'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3353,7 +3363,7 @@ class HostParamGet:
 
 @dataclass
 class HostParamSet:
-    """host 0x12 PARAM_SET (command). Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), BRIDGED, FLASHING, UPDATING."""
+    """host 0x12 PARAM_SET (command). Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), FLASHING, UPDATING."""
     ID: ClassVar[int] = 0x12
     NAME: ClassVar[str] = 'PARAM_SET'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3399,7 +3409,7 @@ class HostParamSet:
 
 @dataclass
 class HostReboot:
-    """host 0x13 REBOOT (command). Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi re-enters the SD card's boot, e.g. the netboot loader; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."""
+    """host 0x13 REBOOT (command). Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi boots the SD card's kernel again; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."""
     ID: ClassVar[int] = 0x13
     NAME: ClassVar[str] = 'REBOOT'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3521,123 +3531,8 @@ class HostLogSub:
 
 
 @dataclass
-class HostBridgeOpen:
-    """host 0x30 BRIDGE_OPEN (command). Pause the mind's link and forward UART bytes both ways (controller only)."""
-    ID: ClassVar[int] = 0x30
-    NAME: ClassVar[str] = 'BRIDGE_OPEN'
-    KIND: ClassVar[Kind] = Kind.COMMAND
-    DIR: ClassVar[str] = 'client_to_mind'
-    IS_QUERY: ClassVar[bool] = False
-    REPLY: ClassVar[int | None] = None
-    MIN_LEN: ClassVar[int] = 0
-    MAX_LEN: ClassVar[int] = 0
-    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
-
-    def _fixed_values(self) -> list:
-        v: list = []
-        return v
-
-    @classmethod
-    def _from_fixed(cls, v: tuple, **extra):
-        kw: dict = {}
-        kw.update(extra)
-        return cls(**kw)
-
-    def pack(self) -> bytes:
-        try:
-            return self._FMT.pack(*self._fixed_values())
-        except struct.error as e:
-            raise PayloadError(f'{type(self).__name__}: {e}') from None
-
-    @classmethod
-    def unpack(cls, data: bytes):
-        data = bytes(data)
-        if host_payload_len_status(cls.ID, data) != LEN_OK:
-            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
-        return cls._from_fixed(cls._FMT.unpack(data))
-
-
-@dataclass
-class HostBridgeTx:
-    """host 0x31 BRIDGE_TX (stream). Bytes for the body's UART, written as they are. Not answered; dropped when the bridge is closed or the sender is not the controller."""
-    ID: ClassVar[int] = 0x31
-    NAME: ClassVar[str] = 'BRIDGE_TX'
-    KIND: ClassVar[Kind] = Kind.STREAM
-    DIR: ClassVar[str] = 'client_to_mind'
-    IS_QUERY: ClassVar[bool] = False
-    REPLY: ClassVar[int | None] = None
-    MIN_LEN: ClassVar[int] = 1
-    MAX_LEN: ClassVar[int] = 200
-    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
-    data: bytes = b''  # 1..200 B
-
-    def _fixed_values(self) -> list:
-        v: list = []
-        return v
-
-    @classmethod
-    def _from_fixed(cls, v: tuple, **extra):
-        kw: dict = {}
-        kw.update(extra)
-        return cls(**kw)
-
-    def pack(self) -> bytes:
-        tail = bytes(self.data)
-        if not 1 <= len(tail) <= 200:
-            raise PayloadError('data: 1..200 bytes, got %d' % len(tail))
-        try:
-            return self._FMT.pack(*self._fixed_values()) + tail
-        except struct.error as e:
-            raise PayloadError(f'{type(self).__name__}: {e}') from None
-
-    @classmethod
-    def unpack(cls, data: bytes):
-        data = bytes(data)
-        if host_payload_len_status(cls.ID, data) != LEN_OK:
-            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
-        return cls._from_fixed(cls._FMT.unpack(data[:0]), data=data[0:])
-
-
-@dataclass
-class HostBridgeClose:
-    """host 0x32 BRIDGE_CLOSE (command). Resume the mind's link (it reconnects: HELLO_REQ). Controller only."""
-    ID: ClassVar[int] = 0x32
-    NAME: ClassVar[str] = 'BRIDGE_CLOSE'
-    KIND: ClassVar[Kind] = Kind.COMMAND
-    DIR: ClassVar[str] = 'client_to_mind'
-    IS_QUERY: ClassVar[bool] = False
-    REPLY: ClassVar[int | None] = None
-    MIN_LEN: ClassVar[int] = 0
-    MAX_LEN: ClassVar[int] = 0
-    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
-
-    def _fixed_values(self) -> list:
-        v: list = []
-        return v
-
-    @classmethod
-    def _from_fixed(cls, v: tuple, **extra):
-        kw: dict = {}
-        kw.update(extra)
-        return cls(**kw)
-
-    def pack(self) -> bytes:
-        try:
-            return self._FMT.pack(*self._fixed_values())
-        except struct.error as e:
-            raise PayloadError(f'{type(self).__name__}: {e}') from None
-
-    @classmethod
-    def unpack(cls, data: bytes):
-        data = bytes(data)
-        if host_payload_len_status(cls.ID, data) != LEN_OK:
-            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
-        return cls._from_fixed(cls._FMT.unpack(data))
-
-
-@dataclass
 class HostFlashBegin:
-    """host 0x40 FLASH_BEGIN (command). Start receiving a body image (controller only): its manifest. Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over host.flash_max_image, or build 0; FLASHING while a flash runs; UPDATING while a kernel update runs; BRIDGED while the bridge is open."""
+    """host 0x40 FLASH_BEGIN (command). Start receiving a body image (controller only): its manifest. Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over host.flash_max_image, or build 0; FLASHING while a flash runs; UPDATING while a kernel update runs."""
     ID: ClassVar[int] = 0x40
     NAME: ClassVar[str] = 'FLASH_BEGIN'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3767,7 +3662,7 @@ class HostFlashCommit:
 
 @dataclass
 class HostFlashRollback:
-    """host 0x43 FLASH_ROLLBACK (command). The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING, BRIDGED."""
+    """host 0x43 FLASH_ROLLBACK (command). The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING."""
     ID: ClassVar[int] = 0x43
     NAME: ClassVar[str] = 'FLASH_ROLLBACK'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -3807,7 +3702,7 @@ class HostFlashRollback:
 
 @dataclass
 class HostUpdateBegin:
-    """host 0x48 UPDATE_BEGIN (command). Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; BRIDGED while the bridge is open; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs."""
+    """host 0x48 UPDATE_BEGIN (command). Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs."""
     ID: ClassVar[int] = 0x48
     NAME: ClassVar[str] = 'UPDATE_BEGIN'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -4585,47 +4480,6 @@ class HostLogLine:
         if host_payload_len_status(cls.ID, data) != LEN_OK:
             raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
         return cls._from_fixed(cls._FMT.unpack(data[:9]), text=data[9:])
-
-
-@dataclass
-class HostBridgeRx:
-    """host 0x84 BRIDGE_RX (stream). Bytes the body's UART received, to the controller while the bridge is open."""
-    ID: ClassVar[int] = 0x84
-    NAME: ClassVar[str] = 'BRIDGE_RX'
-    KIND: ClassVar[Kind] = Kind.STREAM
-    DIR: ClassVar[str] = 'mind_to_client'
-    IS_QUERY: ClassVar[bool] = False
-    REPLY: ClassVar[int | None] = None
-    MIN_LEN: ClassVar[int] = 1
-    MAX_LEN: ClassVar[int] = 200
-    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
-    data: bytes = b''  # 1..200 B
-
-    def _fixed_values(self) -> list:
-        v: list = []
-        return v
-
-    @classmethod
-    def _from_fixed(cls, v: tuple, **extra):
-        kw: dict = {}
-        kw.update(extra)
-        return cls(**kw)
-
-    def pack(self) -> bytes:
-        tail = bytes(self.data)
-        if not 1 <= len(tail) <= 200:
-            raise PayloadError('data: 1..200 bytes, got %d' % len(tail))
-        try:
-            return self._FMT.pack(*self._fixed_values()) + tail
-        except struct.error as e:
-            raise PayloadError(f'{type(self).__name__}: {e}') from None
-
-    @classmethod
-    def unpack(cls, data: bytes):
-        data = bytes(data)
-        if host_payload_len_status(cls.ID, data) != LEN_OK:
-            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
-        return cls._from_fixed(cls._FMT.unpack(data[:0]), data=data[0:])
 
 
 @dataclass
@@ -5602,9 +5456,6 @@ HOST_MESSAGES: dict[int, type] = {
     0x13: HostReboot,
     0x20: HostTelemSub,
     0x21: HostLogSub,
-    0x30: HostBridgeOpen,
-    0x31: HostBridgeTx,
-    0x32: HostBridgeClose,
     0x40: HostFlashBegin,
     0x41: HostFlashData,
     0x42: HostFlashCommit,
@@ -5626,7 +5477,6 @@ HOST_MESSAGES: dict[int, type] = {
     0x81: HostStatus,
     0x82: HostTelem,
     0x83: HostLogLine,
-    0x84: HostBridgeRx,
     0x85: HostWalkInfo,
     0x86: HostWalkData,
     0x87: HostRecStatus,
@@ -5667,12 +5517,6 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if n == 1 else LEN_BAD
     if msg_type == 0x21:
         return LEN_OK if n == 3 else LEN_BAD
-    if msg_type == 0x30:
-        return LEN_OK if n == 0 else LEN_BAD
-    if msg_type == 0x31:
-        return LEN_OK if 1 <= n <= 200 else LEN_BAD
-    if msg_type == 0x32:
-        return LEN_OK if n == 0 else LEN_BAD
     if msg_type == 0x40:
         return LEN_OK if n == 13 else LEN_BAD
     if msg_type == 0x41:
@@ -5715,8 +5559,6 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if n == 136 else LEN_BAD
     if msg_type == 0x83:
         return LEN_OK if 9 <= n <= 168 else LEN_BAD
-    if msg_type == 0x84:
-        return LEN_OK if 1 <= n <= 200 else LEN_BAD
     if msg_type == 0x85:
         return LEN_OK if 48 <= n <= 168 else LEN_BAD
     if msg_type == 0x86:

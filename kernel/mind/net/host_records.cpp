@@ -347,7 +347,7 @@ void HostServer::rec_bench(uint32_t i, uint8_t seq, const uint8_t* p) {
   if (saver_ == nullptr) return result(i, seq, type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no SD card on this mind");
   if (controller_ != (int32_t)i) return result(i, seq, type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
   if (link_paused() || flashing() || updating())
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, "a flash, an update or the bridge has the mind");
+    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, "a flash or an update has the mind");
   kilo_host_rec_bench_t q;
   mem_copy(&q, p, sizeof q);
   const char* why = nullptr;

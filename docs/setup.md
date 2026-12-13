@@ -50,8 +50,7 @@ body/tools/size_check.sh       # the board firmware, checked against its flash, 
 ```
 
 `make -C kernel` stops if `kernel/keys/authorized_keys` holds no key. Build
-options are listed at the top of `kernel/Makefile`; `KILO_REAR_UP=1`
-switches the rear-up key on. After changing a header, build from clean
+options are listed at the top of `kernel/Makefile`. After changing a header, build from clean
 (`rm -rf kernel/build`): an incremental build has produced a kernel whose
 objects disagreed about a header.
 
@@ -93,13 +92,13 @@ A new, empty FAT card, once:
 
 ```sh
 make -C kernel boot                              # download the Pi's boot firmware
-kernel/tools/make-sd.sh /path/to/card --kernel   # boot files, config.txt, the kernel
+kernel/tools/make-sd.sh /path/to/card            # boot files, config.txt, the kernel
 ```
 
 Every update after that, with the card mounted at `CARD`:
 
 ```sh
-kilo card CARD [KILO_REAR_UP=1]   # build both programs, write them, read them back
+kilo card CARD [NAME=VALUE ...]   # build both programs, write them, read them back
 kilo card CARD --status           # what the mind left: the last flash result, the log's end
 kilo card CARD --fetch            # copy every boot data/ does not have yet
 ```
@@ -117,7 +116,7 @@ reader (`--host IP`, or Kilo found as `kilo.local` when it is left out):
 ```sh
 kilo status --host IP [--lines N]          # both builds, the card's last flash result, the saved boots
 kilo fetch --host IP                       # every boot data/ does not have yet, and the one he is in
-kilo update --host IP [KILO_REAR_UP=1]     # build both programs, flash the board, install the kernel
+kilo update --host IP [NAME=VALUE ...]     # build both programs, flash the board, install the kernel
 ```
 
 `kilo fetch` writes the same files, byte for byte, that `kilo card --fetch`

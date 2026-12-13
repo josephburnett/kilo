@@ -33,17 +33,13 @@ in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
 Every command gets exactly one reply carrying its seq (STATUS for
 STATUS_REQ, WALK_INFO for WALK_LIST, RESULT otherwise); ``command()`` raises
 ``HostRefused`` for a RESULT whose code is not OK. TELEM, LOG_LINE,
-BRIDGE_RX, FLASH_STATUS, UPDATE_STATUS and WALK_DATA arrive on the reader
+FLASH_STATUS, UPDATE_STATUS and WALK_DATA arrive on the reader
 thread and go to the handlers.
 
 Every byte goes through the secure layer (kilo.hostsecure): the hello
 with this laptop's public key, the Noise KN handshake, then records. A
 mind that does not know the key raises ``HostKeyRefused``; no key file
 (``kilo key init``), or one others can read, raises ``HostKeyProblem``.
-
-``BridgeTransport`` is a kilo.link transport over the raw bridge, so the
-whole Python link stack (``SerialLink``, ``BodyClient``) can talk to the body
-through the mind while the mind's own link is paused.
 """
 
 from __future__ import annotations
@@ -147,7 +143,6 @@ class HostLink:
         self.error: str | None = None  # why the reader stopped
         self.on_telem: Callable[[Any], None] | None = None
         self.on_log: Callable[[Any], None] | None = None
-        self.on_bridge: Callable[[bytes], None] | None = None
         self.on_flash: Callable[[Any], None] | None = None
         self.on_update: Callable[[Any], None] | None = None
         self._walk: dict[str, Any] | None = None  # the download fetch_walk() runs
@@ -216,7 +211,7 @@ class HostLink:
         return r
 
     def send_stream(self, msg: Any) -> None:
-        """KEEPALIVE, BRIDGE_TX: one-way, never answered."""
+        """KEEPALIVE, FLASH_DATA, UPDATE_DATA: one-way, never answered."""
         self._send(msg, 0)
 
     def send_streams(self, msgs: list[Any]) -> None:
@@ -654,9 +649,6 @@ class HostLink:
         elif isinstance(msg, P.HostLogLine):
             if self.on_log is not None:
                 self.on_log(msg)
-        elif isinstance(msg, P.HostBridgeRx):
-            if self.on_bridge is not None:
-                self.on_bridge(msg.data)
         elif isinstance(msg, P.HostFlashStatus):
             if self.on_flash is not None:
                 self.on_flash(msg)
@@ -696,52 +688,4 @@ class HostLink:
 
     def __exit__(self, *exc: Any) -> None:
         self.close()
-
-
-class BridgeTransport:
-    """A kilo.link transport (kilo/link/transport.py) over the raw bridge:
-    BRIDGE_OPEN on creation (it takes control, with keepalive), BRIDGE_CLOSE
-    and the hand-back of control on close(). ``SerialLink(lambda:
-    BridgeTransport(hl))`` then runs the Python link stack against the body
-    through the mind."""
-
-    def __init__(self, hl: HostLink):
-        self.hl = hl
-        self._buf = bytearray()
-        self._cond = threading.Condition()
-        hl.on_bridge = self._on_rx
-        hl.take_control(keepalive=True)
-        hl.command(P.HostBridgeOpen())
-
-    def _on_rx(self, data: bytes) -> None:
-        with self._cond:
-            self._buf += data
-            self._cond.notify_all()
-
-    def read(self, n: int) -> bytes:
-        from kilo.link.transport import READ_TIMEOUT_S
-
-        with self._cond:
-            if not self._buf:
-                if self.hl.closed:
-                    raise OSError(self.hl.error or "bridge closed")
-                self._cond.wait(READ_TIMEOUT_S)
-            out = bytes(self._buf[:n])
-            del self._buf[:n]
-            return out
-
-    def write(self, data: bytes) -> None:
-        for i in range(0, len(data), P.HOST_BRIDGE_CHUNK_MAX):
-            try:
-                self.hl.send_stream(P.HostBridgeTx(data=bytes(data[i:i + P.HOST_BRIDGE_CHUNK_MAX])))
-            except HostError as e:
-                raise OSError(str(e)) from None
-
-    def close(self) -> None:
-        if self.hl.closed:
-            return
-        try:
-            self.hl.command(P.HostBridgeClose())
-        except HostError:
-            pass
 

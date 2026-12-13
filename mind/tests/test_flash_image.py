@@ -123,7 +123,7 @@ def test_flash_sd(tmp_path, capsys):
     assert "has no kernel7.img or config.txt: not a Kilo boot card" in capsys.readouterr().err
     (card / "kernel7.img").write_bytes(b"k")
     (card / "config.txt").write_text("")
-    assert sd("--force-dir") == 1  # no sign of Kilo: the netboot loader's card, say
+    assert sd("--force-dir") == 1  # no sign of Kilo
     assert "not Kilo's mind kernel" in capsys.readouterr().err
     assert not (card / "body.bin").exists()
     (card / "kernel7.img").write_bytes(b"k" + P.HOST_UPDATE_MARKER.encode())

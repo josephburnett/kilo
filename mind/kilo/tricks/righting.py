@@ -16,7 +16,7 @@ throw: he rolls over on his momentum, which no rest finder follows. This module 
 dynamics (kilo.tricks.dynamics) with Kilo lying on his back and sides, every number from the same [model]:
 the outline he lies and rolls on and the friction under him ([model.outline]), the head that moves on its
 servos ([model.head]), the centre of mass and each servo's give ([model.correction]), the servos' reach
-([model.servo]). There is no separate fit file: what the recordings fitted (2026-12-01) is in [model],
+([model.servo]). There is no separate fit file: what the recordings fitted is in [model],
 each number with where it came from, and ``check`` holds the model to the recordings again.
 
 WHAT IT ADDS TO kilo.tricks.dynamics (``KinLying``): a start in any attitude (dynamics.simulate ``R0``);
@@ -63,8 +63,8 @@ RC_ROWS = (
 RC_TICKS = ((11, 30), (5, 25), (18, 0))
 
 
-# The slow kick from his back that B1 played on boots 16 and 19 (the quasi-static righting move
-# that the engine's get-up replaced), kept for its recordings: rows as RC_ROWS, (dur, hold) as
+# The slow kick from his back that B1 played on boots 16 and 19 (a quasi-static righting move), kept
+# for its recordings: rows as RC_ROWS, (dur, hold) as
 # RC_TICKS, cosine moves, from REST ("REST first"). On Kilo, 9 tries from his back (roll +177): the kick turned
 # him 31 to 33 degrees toward his right side (roll -148 to -150), he stopped dead there, and the last row let
 # him roll back onto his back.
@@ -267,7 +267,7 @@ def stance_joints(model: BodyModel | None = None) -> dict:
     return js
 
 
-# the first rear-up design's "ready" frame: what the legs were doing when he went over
+# a rear-up "ready" frame: the legs of a recorded fall from a trick (the recordings carry no joint angles)
 REAR_UP_READY = {"head_pan": 0.0, "head_tilt": -20.0, "tail": 0.0, "lf_shoulder": 50.0, "rf_shoulder": 50.0,
                  "rb_shoulder": -65.0, "lb_shoulder": -65.0, "lf_knee": 49.0, "rf_knee": 49.0, "rb_knee": -43.0,
                  "lb_knee": -43.0}
@@ -307,9 +307,9 @@ class Replay:
     torque: float                 # the largest load on a leg servo, kg cm (0.1 s mean)
 
 
-# Boot 2 was before the right hind shoulder was re-seated (the
-# plays since 2026-11-19 read as re-seated [inferred]): its servo zeros are the EEPROM's, where rc's throw takes
-# that shoulder to 100 (the joint limit), not 97.
+# Recordings whose right hind shoulder had the EEPROM's zero, not the re-seated one of [model.servo]
+# (later plays read as re-seated [inferred]): there rc's throw takes that shoulder to 100 (the joint limit),
+# not 97.
 PRE_RESEAT = ("rec-card-b2.krec",)
 
 
@@ -473,10 +473,9 @@ def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_
                czp: dict | None = None, as_boot20: bool = False):
     """The engine's get-up as the trick player plays it: (frames as (joints, dur, hold, easing), the gates
     or () for none, mirrored). Without the gates every frame plays at its own time (rc's way); ``pan_sign``
-    and ``czp`` as kilo.engine.pop's. ``as_boot20``: as boot 20 played it, built over his right side and
-    mirrored as it stood (before 2026-12-02 the engine built both sides with the right legs' reach: over
-    his left it asked the left hind shoulder for 97, which its servo stops at 91.3, and the left front for
-    -90, which could go to -99)."""
+    and ``czp`` as kilo.engine.pop's. ``as_boot20``: as the recordings of boot 20 hold it, built over his right side and
+    mirrored as it stood (both sides with the right legs' reach: over his left it asks the left hind
+    shoulder for 97, which its servo stops at 91.3, and the left front for -90, which could go to -99)."""
     from kilo import engine as E
 
     info = E.pop(False if as_boot20 else left, windup, pan_sign, czp)
@@ -515,7 +514,7 @@ def roll_angle(u: np.ndarray) -> float:
     return math.degrees(math.atan2(-u[1], u[2]))
 
 
-# ---- the engine's get-up as Kilo played it (boot 20 on) ------------------------------------------------
+# ---- the engine's get-up as the recordings hold it ------------------------------------------------------
 # Each try of the pop in a flight recording: where he lay, which side it threw him over, the pack, TELEMETRY from the
 # throw's start (the "still" gate opening, the mind's log), how close he came and whether he got up.
 POPS = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "pops_2026_12.json"

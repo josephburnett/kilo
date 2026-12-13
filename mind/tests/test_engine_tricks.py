@@ -44,7 +44,7 @@ def test_from_stand_and_back(tricks):
     for (tempo, n), (t, info) in tricks.items():
         t.validate()
         assert t.frames[-1].angles == home and t.end_posture == Posture.STAND
-        assert t.repeats == n and (t.loop_start, t.loop_end) == (3, 4) and not t.balance
+        assert t.repeats == n and (t.loop_start, t.loop_end) == (3, 4)
         assert t.frames[-1].dur >= A.POSTURE_DUR_TICKS and t.stop_ticks == A.POSTURE_DUR_TICKS
         assert t.frames[2].hold >= 20  # the still hold on three feet
         assert info["margin"] >= 7.0 - 0.06 and info["lean_dx"] < 0 and info["lean_roll"] < 0  # back, onto the right
@@ -119,7 +119,7 @@ def test_the_stretch_from_its_base_and_back(stretches):
         t.validate()
         assert t.frames[-1].angles == A.base_angles(base)
         assert t.end_posture == {"sit": Posture.SIT, "stand": Posture.STAND}[base]
-        assert t.frames[-1].dur >= A.POSTURE_DUR_TICKS and not t.balance and t.repeats == 0
+        assert t.frames[-1].dur >= A.POSTURE_DUR_TICKS and t.repeats == 0
         assert 22 <= info["pitch"] <= 27  # front down, rear up: the original's 25 deg nose down
     quick, slow = stretches[("stand", 2.0)][0], stretches[("stand", 0.5)][0]
     assert sum(f.dur + f.hold for f in quick.frames) < sum(f.dur + f.hold for f in slow.frames) / 2

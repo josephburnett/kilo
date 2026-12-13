@@ -280,7 +280,6 @@ void test_trot_runs() {
 void test_trick_runs() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.rear_up_key = 1;
   cfg.battery_moves = MindRig::kFreshPack;
   Rig r(cfg);
   r.start();
@@ -401,14 +400,13 @@ void stats_lines(Mind& m) {
   logf(s, LogLevel::Info, "loop 890/s: period max 1500 mean 1123 us, work max 300 mean 40 us, mind.poll max 280 mean 25 us; 0 clients");
 }
 
-// The rear-up from the remote (KILO_REAR_UP=1, engine/rear.h): its run is labelled "trick=rear_up" and
+// The rear-up from the remote (engine/rear.h): its run is labelled "trick=rear_up" and
 // carries the path the model predicts (MARKs "path names=..", "path predicted=..", "path band=.."), which the
 // laptop's analysis reads against the measured pitch. The battery at rest decides the refusal: a sag
 // right after a walk does not refuse it.
 void test_rear_up_run() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.rear_up_key = 1;
   auto has_mark = [](const std::vector<Rec>& rs, const char* text) {
     for (const Rec& x : rs)
       if (x.kind == KILO_WALK_RECORD_MARK && x.payload.find(text) != std::string::npos) return true;
@@ -464,7 +462,6 @@ void test_rear_up_run() {
 void test_play_session_log() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.rear_up_key = 1;
   cfg.stats_period_ms = 1000;
   Rig r(cfg, 8u << 20);
   r.start();
@@ -873,7 +870,6 @@ struct LeadWatch {
 void test_saver_during_moves() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.rear_up_key = 1;
   struct Run {
     double worst_behind = 0;   // the card's newest record behind the clock, from 2 s into the walk on
     uint64_t worst_pass_us = 0;  // the longest pass while he moves
@@ -1099,7 +1095,6 @@ void test_saver_card_taken() {
 void test_saver_boot25_session() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.rear_up_key = 1;
   FakeCard card;
   CardRig r(cfg, card, true);
   r.start();

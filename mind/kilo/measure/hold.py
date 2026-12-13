@@ -40,11 +40,11 @@ which side touches first, which the rest finder cannot follow, so ``boot22`` rep
 were played on the trick dynamics (kilo.tricks.dynamics) and scores the nose up and the roll from the
 crouch's end to the landing (B22_WINDOW). ``B22_TAIL_LEFT`` is the change that reproduces the roll: the
 tail's tip on his LEFT at servo -60 ([model.tail] sign -1, which was seen on Kilo: sitting,
-the tip lies on his left; the model still has +1); with the rear corners as the model had them before boot
-25 (``OLD_HAUNCH``, 24 mm lower) he does not rock back far enough to reach it.
+the tip lies on his left; the model still has +1); with the rear corners at the battery's underside
+(``OLD_HAUNCH``, 24 mm lower) he does not rock back far enough to reach it.
 
 Boot 25 (the rear-up, three plays; mind/tests/fixtures/rear_up_2026_12_04_b25.json):
-every play rocked back in "tall" to +43..45 and sat at +42..43 (the model of then: +30.3), and the third sat
+every play rocked back in "tall" to +43..45 and sat at +42..43 (the model with the corners at the underside: +30.3), and the third sat
 still at the top at +59.6 (the model: +52.1). ``boot25`` replays them on the trick dynamics, ``b25_static``
 puts "tall"'s and the top's poses down with the rest finder. Both put the rear corners 24 mm higher than
 the battery's underside ([model.outline] haunch_z_mm 0), the same 24 mm boot 22 needed.
@@ -76,7 +76,7 @@ B20_STOP_S = 4.92  # boot 20's guard stopped each play here
 B22 = FIXTURES / "rear_up_2026_12_02_b22.json"
 B22_WINDOW = (1.6, 3.1)  # s: from the end of the crouch to the landing's sit
 B22_TAIL_LEFT = {"tail_sign": -1.0}
-OLD_HAUNCH = {"haunch_z": -24.0}  # [model.outline] before boot 25: the rear corners at the battery's underside
+OLD_HAUNCH = {"haunch_z": -24.0}  # the rear corners at the battery's underside: the alternative the fit rejects
 B25 = FIXTURES / "rear_up_2026_12_04_b25.json"
 B25_WINDOW = (1.6, 2.95)  # s: from the end of the crouch to the end of "up"'s move (before any stop's way down)
 B25_TALL_S, B25_UP_S = 2.48, 2.92  # "tall"'s hold's end; "up" settled
@@ -354,14 +354,14 @@ def main() -> None:
     else:
         print(f"the rear-up now: {info['why']}")
     b = {}
-    for name, params in (("the model before boot 25 (rear corners 24 mm lower)", OLD_HAUNCH), ("the body model", {}),
+    for name, params in (("the model with the rear corners 24 mm lower", OLD_HAUNCH), ("the body model", {}),
                          ("the body model, the tail on his left", B22_TAIL_LEFT)):
         b = boot22(**params)
         print(f"boot 22 on the trick dynamics, {name}: nose up rms {b['nose_rms']:.2f} deg, roll rms "
               f"{b['roll_rms']:.2f}; the least roll {b['roll_min']:+.1f}, nose up at the end of tall {b['tall']:+.1f}")
     print(f"  recorded: the least roll {b['rec_roll_min'][0]:+.1f} and {b['rec_roll_min'][1]:+.1f}, "
           f"nose up at the end of tall {b['rec_tall']:+.1f}")
-    for name, params, sets in (("the model before boot 25", OLD_HAUNCH, {"haunch_z": -24}), ("the body model", {}, None)):
+    for name, params, sets in (("the model with the rear corners 24 mm lower", OLD_HAUNCH, {"haunch_z": -24}), ("the body model", {}, None)):
         b = boot25(**params)
         s = b25_static(sets)
         print(f"boot 25, {name}: the dynamics' nose up rms {b['nose_rms']:.2f} deg, tall {b['tall']:+.1f}, up "

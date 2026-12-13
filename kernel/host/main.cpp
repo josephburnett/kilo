@@ -26,7 +26,7 @@
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
 //   kilo-mind-host --port /dev/pts/N [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
-//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP] [--rear-up]
+//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP]
 //
 // Exit status: 0 after --duration (or SIGINT/SIGTERM) with a HELLO seen;
 // 1 no HELLO, or the port failed; 2 the body speaks another protocol major
@@ -145,14 +145,12 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--rear-up] [--record-mb N] [--record-save] [--light-sleep]\n"
+          "                      [--balance KP] [--record-mb N] [--record-save] [--light-sleep]\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
           "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 64)\n"
           "  --record-save  save it to --card DIR/kilorec at safe moments from the start (else REC_SAVE)\n"
-          "  --rear-up      the remote's A1 plays the rear-up (engine/rear.h; off: A1 does nothing;\n"
-          "                 KILO_REAR_UP=1 on the Pi)\n"
           "  --authorized-keys FILE  the laptops' public keys --listen accepts (default %s)\n"
           "  --card DIR  take kernel updates (kilo update --host) into DIR as if it were the SD card, and\n"
           "              flash DIR/body.bin at start if the body runs another build (DIR/body-result.txt)\n"
@@ -217,8 +215,6 @@ int main(int argc, char** argv) {
       cfg.remote = true;
     } else if (strcmp(argv[i], "--behaviour") == 0) {
       cfg.behaviour = true;
-    } else if (strcmp(argv[i], "--rear-up") == 0) {
-      cfg.rear_up_key = 1;
     } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();

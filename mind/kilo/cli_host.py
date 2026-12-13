@@ -14,8 +14,8 @@ today, and so what works here:
     kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
     kilo --host IP flash --rollback                flash the fallback the mind keeps (the image before)
-    kilo reboot --host IP                          restart the mind (on the Pi: back to the SD card's boot,
-                                                   e.g. the netboot loader); the body gets REST first
+    kilo reboot --host IP                          restart the mind (the Pi boots the SD card's kernel
+                                                   again); the body gets REST first
     kilo update --host IP [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
                                                    what kilo card PATH writes, through the mind: the body
                                                    flashed and kept on the card, the kernel onto the card; it
@@ -96,7 +96,7 @@ def print_status(st: Any) -> None:
     print(f"mind        build {st.mind_build:08x}  up {up:.1f} s  host channel v{st.host_version}  "
           f"clients {st.clients}  controller {enum_name(P.HostController, st.controller)}")
     print(f"link        connected={bool(s & P.HostState.LINK_CONNECTED)} alive={bool(s & P.HostState.BODY_ALIVE)} "
-          f"contact={bool(s & P.HostState.CONTACT)}" + ("  BRIDGED (link paused)" if s & P.HostState.BRIDGE else ""))
+          f"contact={bool(s & P.HostState.CONTACT)}")
     if s & P.HostState.HAS_HELLO:
         print(f"firmware    proto {h.proto_major}.{h.proto_minor}  build {h.fw_build:08x}  reset "
               f"{enum_name(P.ResetCause, h.reset_cause)}  config {enum_name(P.ConfigState, h.config_state)}"

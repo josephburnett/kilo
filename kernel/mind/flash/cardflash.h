@@ -9,8 +9,8 @@
 // When: once per boot, after the body's first HELLO and its first TELEMETRY
 // (the battery), or kHelloWaitUs after the link came up with no HELLO
 // (no firmware, a broken one, or the body is off), and only while the card
-// is free (poll(card_free): no kernel update writing it, no bridge or
-// laptop flash holding the UART).
+// is free (poll(card_free): no kernel update writing it, no laptop
+// flash holding the UART).
 //
 // The rules, in this order (decide_card_flash(), each logged):
 //   1. no body.json: nothing (no image on the card is not an error)

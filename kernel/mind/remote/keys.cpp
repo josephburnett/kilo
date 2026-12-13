@@ -30,22 +30,9 @@ const Key kKeyTable[kKeys] = {
     {0x52, "C1", "last skill", Kind::Ignore, "", "none"},
 };
 
-namespace {
-// A1 with the rear-up key off: a key that does nothing, as C1.
-const Key kRearUpOff = {0x42, "A1", "wash face", Kind::Ignore, "", "none"};
-bool g_rear_up = false;
-constexpr int kRearUpIndex = 18;  // A1 in kKeyTable
-}  // namespace
-
-void set_rear_up_key(uint8_t on) { g_rear_up = on == 1; }
-uint8_t rear_up_key() { return g_rear_up ? 1 : 0; }
-
 const Key* key_for(uint8_t command) {
-  for (const Key& k : kKeyTable) {
-    if (k.command != command) continue;
-    if (&k != &kKeyTable[kRearUpIndex]) return &k;
-    return g_rear_up ? &k : &kRearUpOff;
-  }
+  for (const Key& k : kKeyTable)
+    if (k.command == command) return &k;
   return nullptr;
 }
 

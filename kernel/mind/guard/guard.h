@@ -100,11 +100,12 @@ constexpr double kCloseHoldS = 1.0;       // no echo right after something very 
 constexpr double kStopGapMm = 100;        // left between the sensor and the obstacle after the stop
 constexpr double kReactS = 0.40;          // reading (80 ms + the median's 80 ms), link, the re-planned POSE
                                           //   (40 ms), the servos (120 ms), and a margin
-constexpr double kDecelWalkMmS2 = 400;    // the quick stop's deceleration, by gait: its way (the support feet's
-constexpr double kDecelTrotMmS2 = 700;    //   travel from the halt; test_guard prints it: walk 72.5 mm/s 4 mm, trot
-                                          //   230 13 mm) at least doubled: the floor may need the room
-constexpr double kStopSlackMm = 5;        // ... plus this (the swing that lands, at any speed)
-constexpr double kCrawlStopMm = 20;       // the crawl's: its lean (up to 18 mm fore and aft) as the legs square up
+// The quick stop's way (spec [model.travel]): its deceleration by gait, plus the slack at any speed; the
+// crawl's, its lean as the legs square up.
+constexpr double kDecelWalkMmS2 = KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2;
+constexpr double kDecelTrotMmS2 = KILO_MODEL_TRAVEL_TROT_STOP_DECEL_MM_S2;
+constexpr double kStopSlackMm = KILO_MODEL_TRAVEL_STOP_SLACK_MM;
+constexpr double kCrawlStopMm = KILO_MODEL_TRAVEL_CRAWL_STOP_MM;
 constexpr double kBlueMinMm = 200;        // walking forward: BLUE never below this (forward keys need this clear)
 constexpr double kBlueExitMm = 80;        // BLUE is left this far above its threshold
 constexpr double kRedMm = 150;            // walking forward: RED, back off

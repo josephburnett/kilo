@@ -275,10 +275,6 @@ def validate_host(spec: dict) -> None:
     tm = next(m for m in spec["host_messages"] if m["name"] == "TELEM_SUB")
     if tm["fields"][0]["range"][1] != h["telem_max_hz"]:
         raise SpecError("host: TELEM_SUB hz range max != host.telem_max_hz")
-    for mn in ("BRIDGE_TX", "BRIDGE_RX"):
-        bm = next(m for m in spec["host_messages"] if m["name"] == mn)
-        if bm["fields"][-1]["max"] != h["bridge_chunk_max"]:
-            raise SpecError(f"host: {mn} data max != host.bridge_chunk_max")
     lm = next(m for m in spec["host_messages"] if m["name"] == "LOG_LINE")
     if lm["fields"][-1]["max"] != h["log_text_max"]:
         raise SpecError("host: LOG_LINE text max != host.log_text_max")
@@ -501,20 +497,23 @@ MODEL_TABLES = {
                    "servo_give": 16, "sway_pitch_hz": 0, "sway_pitch_damp": 0, "sway_roll_hz": 0,
                    "sway_roll_damp": 0, "tripod_lean_deg": 0},
     "servo": {"czp": 16, "reseated_rb_shoulder_czp": 0, "dir": 16, "a2p_x1000": 0, "b_us": 0, "pulse_us": 2,
-              "hold_kgcm": 0, "hold_over_s": 0},
+              "hold_kgcm": 0, "hold_over_s": 0, "link_ms": 0},
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,
              "com_frac": 0, "servo_kgcm": 0, "mu": 0},
     "outline": {"rear_x_mm": 0, "belly_z_mm": 0, "haunch_z_mm": 0, "back_z_mm": 0, "pi_rear_x_mm": 0, "pi_top_z_mm": 0,
                 "top_half_width_mm": 0, "nose_x_mm": 0, "nose_z_mm": 0, "half_width_mm": 0, "hip_r_mm": 0,
-                "knee_r_mm": 0, "floor_mu": 0},
+                "knee_r_mm": 0, "floor_mu": 0, "leg_clear_mm": 0},
     "head": {"neck_x_mm": 0, "neck_z_mm": 0, "len_mm": 0, "half_width_mm": 0, "pan_sign": 0, "ear_x_mm": 0,
              "ear_z_mm": 0, "chin_z_mm": 0, "g": 0, "com_x_mm": 0, "com_z_mm": 0},
+    "lying": {"on_back_pitch_deg": 0, "on_back_roll_deg": 0},
+    "moves": {"rear_shank_mm": 0},
     "inertia": {"frame_box_mm": 3},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
-               "trot_rock_extra_ms": 0},
+               "trot_rock_extra_ms": 0, "walk_stop_decel_mm_s2": 0, "trot_stop_decel_mm_s2": 0,
+               "stop_slack_mm": 0, "crawl_stop_mm": 0},
 }
 
 

@@ -71,7 +71,7 @@ def test_check_card_refusals(tmp_path):
         cli_card.check_card(card, force=False, force_dir=True)
     assert "Raspberry Pi OS" in cli_card.check_card(card, force=True, force_dir=True)[0]
     (card / "cmdline.txt").unlink()
-    # The netboot loader's card: no marker, no sign of Kilo.
+    # A card with no marker and no sign of Kilo.
     (card / "kernel7.img").write_bytes(b"circle loader")
     with pytest.raises(cli_card.CardError, match="not Kilo's mind kernel"):
         cli_card.check_card(card, force=False, force_dir=True)
@@ -135,7 +135,7 @@ def test_refusals_before_the_card_is_touched(tmp_path, no_key, capsys):
     before = sorted(p.name for p in card.iterdir())
     assert kcard(str(card), "--force-dir", "KILO REAR=1", "--no-body") == 1
     assert "not a NAME=VALUE build option" in capsys.readouterr().err
-    assert kcard(str(card), "--force-dir", "KILO_REAR_UP=1", "--no-build") == 1
+    assert kcard(str(card), "--force-dir", "KILO_BEHAVIOUR=1", "--no-build") == 1
     assert "need a kernel build" in capsys.readouterr().err
     assert kcard(str(card), "--force-dir", "--no-kernel", "--no-body") == 1
     body, _ = body_files(tmp_path)
@@ -182,11 +182,11 @@ def test_builds_with_options(tmp_path, no_key, monkeypatch, capsys):
             raise AssertionError(cmd)
         return subprocess.CompletedProcess(cmd, 0)
 
-    args = cli.parse_args(["card", str(card), "KILO_REAR_UP=1", "KILO_RECORD_SAVE=1", "--force-dir",
+    args = cli.parse_args(["card", str(card), "KILO_BEHAVIOUR=1", "KILO_RECORD_SAVE=1", "--force-dir",
                            "--sketch", str(sketch), "--build-dir", str(build_dir)])
     assert cli_card.cmd_card(args, run=run) == 0
     make = calls[0]
-    assert make[:3] == ["make", "-C", str(cli_card.KERNEL_DIR)] and make[-2:] == ["KILO_REAR_UP=1", "KILO_RECORD_SAVE=1"]
+    assert make[:3] == ["make", "-C", str(cli_card.KERNEL_DIR)] and make[-2:] == ["KILO_BEHAVIOUR=1", "KILO_RECORD_SAVE=1"]
     assert calls[1][0] == "arduino-cli" and any("-DKILO_BUILD=0x" in c for c in calls[1])
     assert (card / "kernel7.img").read_bytes() == kernel_out.read_bytes()
     assert (card / "body.bin").read_bytes() == data
@@ -290,4 +290,4 @@ def test_fetch_and_status_refuse_a_foreign_folder(tmp_path, capsys):
     d.mkdir()
     assert kcard(str(d), "--force-dir", "--status") == 1
     assert "not a Kilo boot card" in capsys.readouterr().err
-    assert kcard(str(d), "--force-dir", "--status", "KILO_REAR_UP=1", "--force") == 1
+    assert kcard(str(d), "--force-dir", "--status", "KILO_BEHAVIOUR=1", "--force") == 1

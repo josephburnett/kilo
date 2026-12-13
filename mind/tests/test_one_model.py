@@ -63,6 +63,118 @@ def test_no_body_number_is_typed_again(path):
         assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/spec.toml [model]"
 
 
+# The kernel's and the laptop's own sources (not the generated bindings, not third-party code).
+SOURCE_DIRS = ("kernel/mind", "kernel/src", "mind/kilo")
+
+
+def sources() -> list[Path]:
+    skip = {"third_party", "proto", "protocol", "__pycache__"}
+    return sorted(p for d in SOURCE_DIRS for p in (REPO / d).rglob("*")
+                  if p.suffix in (".cpp", ".h", ".py") and not skip & set(p.relative_to(REPO).parts))
+
+
+_NUM = r"\s*-?\d+(?:\.\d+)?\s*"
+JOINT_LITERAL = re.compile(r"[\{\[\(]" + ",".join([_NUM] * P.JOINT_COUNT) + r"[\}\]\)]")
+
+# Every literal of JOINT_COUNT numbers in the sources, by file: none of them is a pose of the body. A new
+# one fails until it is either read from the spec or listed here with why it is not a copy.
+JOINT_LITERALS_ALLOWED = {
+    # the wire order of the driven joints and the mirror's map: indices, not angles
+    "kernel/mind/tricks/model.cpp": 2,
+    # the small moves' shapes: each joint's share of a move (-100..100), not a pose
+    "kernel/mind/behaviour/alive.cpp": 15,
+    # the original firmware's get-up and the slow kick, as the recordings played them
+    "mind/kilo/tricks/righting.py": 6,
+    # the rear-up study's start: NOT the spec's STAND (the knees' signs differ); see the worklist
+    "mind/kilo/measure/hold.py": 1,
+    # the Python board's fake JOINTS for REST and SIT ("not the body's tables")
+    "mind/kilo/vbody/sim.py": 2,
+}
+
+
+def test_no_pose_is_typed_again():
+    """A joint array typed in the sources is a pose kept beside the spec's [[postures]] (or a copy of
+    one): read it from the generated table instead."""
+    poses = {tuple(float(v) for v in a) for a in P.POSTURE_ANGLES.values()}
+    found: dict[str, int] = {}
+    for p in sources():
+        rel = str(p.relative_to(REPO))
+        for m in JOINT_LITERAL.finditer(p.read_text()):
+            vals = tuple(float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", m.group(0)))
+            assert vals not in poses, f"{rel}: {m.group(0)}: a copy of a spec posture"
+            found[rel] = found.get(rel, 0) + 1
+    assert found == JOINT_LITERALS_ALLOWED
+
+
+GENERIC_WORDS = {"mm", "deg", "min", "max", "ms", "at", "frac", "dps", "kg", "cm", "per", "hz", "the", "of", "and", "s2"}
+
+
+def _words(name: str) -> set[str]:
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
+    return {w for w in re.split(r"[_.]+", name) if len(w) >= 3 and w not in GENERIC_WORDS}
+
+
+def typed_model_numbers(text: str, python: bool) -> list[tuple[str, str, str]]:
+    """Named constants (C++ k-names and fields, Python names and dataclass fields) whose value is a
+    [model] number and whose name says it is that number: (name, value, model key)."""
+    spec = tomllib.loads(code("protocol/spec.toml"))["model"]
+    by_value: dict[float, list[tuple[str, str]]] = {}
+    for k, v in spec.items():
+        for table, key, x in ([(k, kk, vv) for kk, vv in v.items()] if isinstance(v, dict) else [("", k, v)]):
+            if table != "about" and isinstance(x, (int, float)) and not isinstance(x, bool):
+                by_value.setdefault(float(x), []).append((table, key))
+    num = r"\(?(?:\(\w+\))?\s*(-?\d+(?:\.\d+)?)[fF]?\)?"
+    if python:
+        rx = re.compile(r"^\s*([A-Za-z_]\w*)\s*(?::\s*[\w\[\], |]+)?\s*=\s*" + num + r"\s*(?:#.*)?$", re.M)
+    else:
+        rx = re.compile(r"^\s*(?:static\s+)?(?:constexpr\s+|const\s+)?(?:double|float|real|int|u?int\d+_t)\s+(\w+)\s*=\s*"
+                        + num + r"\s*[;,]", re.M)
+    out = []
+    for m in rx.finditer(text):
+        v = float(m.group(2))
+        if v in (0.0, 1.0, -1.0):
+            continue
+        weak = v == int(v) and (abs(v) <= 10 or v % 5 == 0)
+        name = _words(m.group(1))
+        for table, key in by_value.get(v, ()):
+            own = _words(key)
+            shared = name & (own | _words(table))
+            if (own and 2 * len(name & own) >= len(own)) or len(shared) >= 2 or (shared and not weak):
+                out.append((m.group(1), m.group(2), f"{table}.{key}" if table else key))
+    return out
+
+
+def test_no_model_number_is_typed_again():
+    for p in sources():
+        hits = typed_model_numbers(p.read_text(), p.suffix == ".py")
+        assert not hits, f"{p.relative_to(REPO)}: {hits}: read the generated KILO_MODEL_* / P.MODEL_* instead"
+
+
+def test_the_scan_finds_a_copy():
+    """The scan above sees the copies it is for (each was once in the code)."""
+    cpp = ("constexpr double kSensorHeightMm = 80;\nconstexpr int kPopLinkMs = 30;\n"
+           "constexpr real kRearShankMm = 5;\nconstexpr double kDecelWalkMmS2 = 400;\n"
+           "constexpr real kPopOnBackPitch = -179.4, kPopOnBackRoll = 176.8;\n")
+    assert [h[0] for h in typed_model_numbers(cpp, False)] == [
+        "kSensorHeightMm", "kPopLinkMs", "kRearShankMm", "kDecelWalkMmS2", "kPopOnBackPitch"]
+    py = "lag_ms: float = 50\ntail_len: float = 94.0\nSTILL_YAW_DPS = 3.0\nHEAD_PAN_DEG = 45\n"
+    assert [h[0] for h in typed_model_numbers(py, True)] == ["lag_ms", "tail_len"]
+    stand = "const int8_t kStand[11] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};"
+    m = JOINT_LITERAL.search(stand)
+    assert m and tuple(float(v) for v in re.findall(r"-?\d+", m.group(0))[:]) in {
+        tuple(float(v) for v in a) for a in P.POSTURE_ANGLES.values()}
+
+
+def test_the_moved_numbers_are_the_models():
+    """The numbers the guard, the get-up and the rear-up read from the spec, by name."""
+    assert "KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2" in code("kernel/mind/guard/guard.h")
+    assert "KILO_MODEL_SERVO_LINK_MS" in code("kernel/mind/engine/pop.h")
+    assert "KILO_MODEL_LYING_ON_BACK_PITCH_DEG" in code("kernel/mind/engine/pop.h")
+    assert "KILO_MODEL_MOVES_REAR_SHANK_MM" in code("kernel/mind/engine/rear.h")
+    alive = code("kernel/mind/behaviour/alive.cpp")
+    assert "kPostureRows[KILO_POSTURE_ROW_SIT]" in alive and "kPostureRows[KILO_POSTURE_ROW_STAND]" in alive
+
+
 def test_the_consumers_read_the_model():
     # the tricks' geometry: the model's tail, outline, servo zeros
     g = S.Geometry()
