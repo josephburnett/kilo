@@ -101,7 +101,6 @@ struct MindConfig {
   uint64_t seed = 0;            // the behaviour RNG's seed (logged)
   const behaviour::Personality* personality = nullptr;  // null: behaviour::kPersonality
   uint32_t stats_period_ms = 0;  // > 0: STATS_REQ this often, the answer logged ("body STATS: ...")
-  bool record_save = false;     // the card saver on from the start (KILO_RECORD_SAVE; the card's SAVE_ON also turns it on)
   bool light_sleep = false;     // A7: LIMP once still, light sleep after 30 s of nothing (power/sleep.h; KILO_LIGHT_SLEEP)
   bool guard = guard::kDefaultOn;  // the distance guard (guard/guard.h; kilo guard on|off --host at run time)
   // The battery each named move needs (request/request.h battery_allows): the spec's table, learned from the recordings on

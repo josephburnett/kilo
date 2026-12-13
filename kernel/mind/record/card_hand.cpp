@@ -38,10 +38,6 @@ void CardHand::execute(RecordCard& card, CardCall& c) {
     case CardCall::Op::Rename:
       r = card.rename(c.path, c.path2);
       break;
-    case CardCall::Op::Touch:
-      r = card.create(c.path);
-      if (r == RecordCard::Result::Ok) r = card.close();
-      break;
   }
   c.result = r;
 }

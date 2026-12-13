@@ -1018,12 +1018,14 @@ grep "loop: " "$OUT/host_walks.log" | awk '{for(i=1;i<=NF;i++) if($i=="max") m=(
 # his left side, past the model's room: the watch stops it (OFF BALANCE), the planned way down, STOPPED, the
 # watch in the log. Then the
 # recorder's status, a time range fetched and decoded, the metrics, the log's whole history, the card
-# saver on (kilo-mind-host's --card DIR stands for the SD card), and a second boot on the same card
+# saver (always on; kilo-mind-host's --card DIR stands for the SD card, and an old SAVE_ON marker on it
+# changes nothing), and a second boot on the same card
 # that lists the first boot's run and shows its log (kilo log --previous).
 echo "== flight recorder: a trick (A1), kilo runs/record/metrics/log --host, the card, the next boot"
 REC="$OUT/flight"
 rm -rf "$REC"
-mkdir -p "$REC/card"
+mkdir -p "$REC/card/kilorec"
+touch "$REC/card/kilorec/SAVE_ON"   # an old card's marker: ignored
 start_ctl_body "$OUT/vbody_flight.log"
 trap stop_body EXIT
 run_mind "$OUT/host_flight.log" --remote --authorized-keys "$KEYS" --listen 127.0.0.1:0 --card "$REC/card" \
@@ -1070,8 +1072,8 @@ KPY -m kilo.cli log --host "$F" --no-follow --save "$REC/logs" > "$OUT/flight_lo
 expect "$OUT/flight_log.txt" "I remote A1 \(0x42, rear up\)" "kilo log --host: the session's key in the history"
 expect "$OUT/flight_log.txt" "W trick rear_up: STOPPED after .*; OFF BALANCE" "kilo log --host: the trick's end in the history (a warning: off the model)"
 ls "$REC"/logs/kilo-*.log > /dev/null || { echo "FAILED: kilo log --save wrote nothing"; exit 1; }
-KPY -m kilo.cli --host "$F" record save on | tee "$OUT/flight_save.txt"
-KPY -m kilo.cli --host "$F" record save now > /dev/null
+KPY -m kilo.cli --host "$F" record save | tee "$OUT/flight_save.txt"
+expect "$OUT/flight_save.txt" "saving now" "kilo record save: a save now"
 for _ in $(seq 1 60); do
     ls "$REC"/card/kilorec/*.krc > /dev/null 2>&1 && break
     sleep 0.25

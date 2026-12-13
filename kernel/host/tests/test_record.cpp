@@ -724,8 +724,8 @@ struct CardRig : Rig {
   record::CardHand hand;
   SimCardCore core;
   record::Saver saver;
-  CardRig(const MindConfig& cfg, FakeCard& c, bool on, bool attach = true, uint32_t store = 4u << 20)
-      : Rig(cfg, store), card(c), core(hand, c, body.clock), saver(body.clock, mind.log(), mind.recorder(), mind.log(), c, hand, on) {
+  CardRig(const MindConfig& cfg, FakeCard& c, bool attach = true, uint32_t store = 4u << 20)
+      : Rig(cfg, store), card(c), core(hand, c, body.clock), saver(body.clock, mind.log(), mind.recorder(), mind.log(), c, hand) {
     c.set_clock(body.clock);  // the loop's calls take the rig's time
     card_core = &core;
     if (attach) mind.attach_saver(saver);
@@ -751,7 +751,7 @@ void test_saver_clock_moves_within_a_pass() {
   record::CardHand hand;
   SimCardCore core(hand, card, r.body.clock);
   CreepClock creep(r.body.clock);
-  record::Saver saver(creep, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand, true);
+  record::Saver saver(creep, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand);
   card.set_clock(r.body.clock);
   r.card_core = &core;
   r.mind.attach_saver(saver);
@@ -807,13 +807,13 @@ void test_saver() {
   cfg.remote = true;
   std::map<std::string, std::vector<uint8_t>> after_boot1;
   {
-    // boot 1: the card is empty; saving on
+    // boot 1: the card is empty; saving is always on, and nothing on the card says so
     FakeCard card;
-    CardRig r(cfg, card, true);
+    CardRig r(cfg, card);
     r.start();
     r.run_ms(3000);
     record::Saver& s = r.saver;
-    CHECK(s.scanned() && s.boot() == 1 && card.has("kilorec/SAVE_ON"));
+    CHECK(s.scanned() && s.boot() == 1 && s.state() != KILO_RECORD_CARD_STATE_NONE && !card.has("kilorec/SAVE_ON"));
     // Standing still, a power cut at any moment loses about a second: what the card holds (stream and log)
     // reaches to within 1.5 s of now, whenever it is looked at.
     {
@@ -922,16 +922,18 @@ void test_saver() {
     CHECK(parse_blocks(after_boot1[krc].data(), after_boot1[krc].size(), &left) && !left.empty());
   }
   {
-    // boot 2: boot 1's runs are listed, its blocks read back
+    // boot 2: boot 1's runs are listed, its blocks read back; an older mind's SAVE_ON on the card is ignored
     FakeCard card_;
     FakeCard* card = &card_;
-    CardRig r(cfg, *card, false);
+    CardRig r(cfg, *card);
     card->files = after_boot1;
+    card->files["kilorec/SAVE_ON"] = {};
     r.start();
     r.run_ms(3000);
     record::Saver& s = r.saver;
-    CHECKF(s.scanned() && s.boot() == 2 && s.save_on() && card->count_ext(".tmp") + card->count_ext(".rtm") == 0,
-           "boot %u on %d", (unsigned)s.boot(), (int)s.save_on());  // SAVE_ON from the card
+    CHECKF(s.scanned() && s.boot() == 2 && card->count_ext(".tmp") + card->count_ext(".rtm") == 0 &&
+               s.saved_seq() > 0 && card->files["kilorec/SAVE_ON"].empty(),
+           "boot %u saved_seq %u", (unsigned)s.boot(), (unsigned)s.saved_seq());
     CHECK(s.card_runs() >= 2);
     const record::CardRun& c0 = s.card_run(0);
     CHECK(c0.boot == 1 && c0.run.id == 1 && (c0.run.flags & KILO_WALK_FLAGS_EARLIER_BOOT) && c0.run.kind == KILO_RUN_KIND_WALK);
@@ -972,7 +974,7 @@ void test_saver() {
     CHECK(log.find("walk trot forward") != std::string::npos);
     // a reader that starts while a save is under way waits for that save, which ends, and then reads
     r.run_ms(1500);  // something new to save
-    s.set_mode(2);
+    s.save_now();
     r.pass();
     r.pass();  // the save has begun
     uint32_t writes0 = s.writes();
@@ -1143,7 +1145,7 @@ void test_saver_falls_behind() {
   cfg.remote = true;
   {
     FakeCard card;
-    CardRig r(cfg, card, true);
+    CardRig r(cfg, card);
     r.start();
     r.run_ms(3000);
     r.core.extra_us = 400000;
@@ -1177,7 +1179,7 @@ void test_saver_falls_behind() {
   {
     // 64 KB of RAM: four blocks; the card's core 2 s a call
     FakeCard card;
-    CardRig r(cfg, card, true, true, 4 * record::kBlockBytes);
+    CardRig r(cfg, card, true, 4 * record::kBlockBytes);
     r.start();
     r.run_ms(3000);
     r.core.extra_us = 2000000;
@@ -1225,7 +1227,7 @@ void test_saver_card_taken() {
   MindConfig cfg;
   cfg.remote = true;
   FakeCard card;
-  CardRig r(cfg, card, true, false);
+  CardRig r(cfg, card, false);
   r.start();
   record::Saver::Moment m = {true, true, false, nullptr, nullptr};
   auto run = [&](uint32_t ms) {
@@ -1267,7 +1269,7 @@ void test_saver_boot25_session() {
   MindConfig cfg;
   cfg.remote = true;
   FakeCard card;
-  CardRig r(cfg, card, true);
+  CardRig r(cfg, card);
   r.start();
   r.run_ms(5000);
   r.key(0x02);  // B6
@@ -1313,7 +1315,7 @@ void test_saver_failures() {
   {
     FakeCard card_;
     FakeCard* card = &card_;
-    CardRig r(cfg, *card, true);
+    CardRig r(cfg, *card);
     r.body.eyes = true;
     r.start();
     r.run_ms(3000);
@@ -1348,7 +1350,7 @@ void test_saver_failures() {
     // on meanwhile (the card's core makes them); never read, the loop has no moment to read it in: BEHIND,
     // saying what with.
     FakeCard card;
-    CardRig r(cfg, card, true);
+    CardRig r(cfg, card);
     r.start();
     r.run_ms(3000);
     r.body.mode = KILO_MODE_CALIB;
@@ -1356,7 +1358,7 @@ void test_saver_failures() {
     CHECKF(!r.saver.behind() && (double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5, "behind %d",
            (int)r.saver.behind());
     FakeCard card2;
-    CardRig r2(cfg, card2, true);
+    CardRig r2(cfg, card2);
     r2.body.mode = KILO_MODE_CALIB;
     r2.start();
     r2.run_ms(40000);
@@ -1372,7 +1374,7 @@ void test_saver_failures() {
     FakeCard none_;
     FakeCard* none = &none_;
     none->present = false;
-    CardRig n(cfg, *none, true);
+    CardRig n(cfg, *none);
     n.start();
     n.run_ms(3000);
     CHECK(!n.saver.scanned() && none->calls == 0 && n.mind.recorder().flight().records() > 100);
@@ -1391,7 +1393,7 @@ void test_hello_lost_at_boot() {
   MindConfig cfg;
   cfg.remote = true;
   FakeCard card;
-  CardRig r(cfg, card, true);
+  CardRig r(cfg, card);
   r.body.eyes = true;
   r.body.drop_hellos = 1;
   r.start();
@@ -1405,7 +1407,7 @@ void test_hello_lost_at_boot() {
   CHECK(r.mind.link().stats().hello_polls == 2);  // and no more HELLO_REQ
   {  // no body answering at all: the card waits 3 s, not forever; HELLO_REQ at 1 Hz at most
     FakeCard card2;
-    CardRig r2(cfg, card2, true);
+    CardRig r2(cfg, card2);
     r2.body.drop_hellos = 1000;
     r2.start();
     r2.run_ms(2800);

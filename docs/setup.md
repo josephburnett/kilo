@@ -97,7 +97,9 @@ Commit the line, rebuild and install the kernel. The private key stays in
 
 The Pi boots `kernel7.img` from a FAT card. The card also holds the board's
 firmware (`body.bin`, `body.json`); at boot the mind reprograms the board if
-it runs another build.
+it runs another build. Nothing on the card is a setting: a new card written
+from the repository is the same Kilo, and the recordings in `kilorec/` wait
+there only until they are fetched into `data/`.
 
 A new, empty FAT card, once:
 

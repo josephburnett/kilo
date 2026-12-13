@@ -3,7 +3,7 @@
 # hand, or the /mnt/e mount went stale): the same thing as `kilo card`, with
 # Windows doing the copying.
 #
-#   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_RECORD_SAVE=1)
+#   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_BEHAVIOUR=1)
 #   tools/card-via-windows.sh status                   what the Pi left on the card
 #   tools/card-via-windows.sh fetch                    recordings -> the repository's data/
 #   DRIVE=F tools/card-via-windows.sh ...              another drive letter (default E)
@@ -14,7 +14,9 @@
 # each compared by SHA-256 with the staged one: kernel7.new, then kernel7.new
 # moved over kernel7.img (no previous kernel is kept; a kernel7.old or
 # kernel7.bad left from earlier is removed), then body.bin and body.json;
-# body-result.txt is removed, as `kilo card` does.
+# body-result.txt and an older mind's kilorec/SAVE_ON are removed, as
+# `kilo card` does. Nothing is carried from the old card to the new build:
+# the repository's build is all of Kilo.
 #
 # `write` builds the Pi kernel from an empty build folder: an
 # incremental build can produce a kernel whose objects disagree about a
@@ -39,8 +41,7 @@ WSTAGE="$(wslpath -w "$STAGE")"
 # the card as `kilo card` wants to see it; the recordings only when they are read
 ps -Command "\$ErrorActionPreference='Stop'
   foreach (\$f in 'kernel7.img','config.txt','bootcode.bin','body.bin','body.json','body-result.txt') {
-    if (Test-Path ${DRIVE}:\\\$f) { Copy-Item ${DRIVE}:\\\$f '$WSTAGE' } }
-  if (Test-Path ${DRIVE}:\\kilorec\\SAVE_ON) { Copy-Item ${DRIVE}:\\kilorec\\SAVE_ON '$WSTAGE\\kilorec' }"
+    if (Test-Path ${DRIVE}:\\\$f) { Copy-Item ${DRIVE}:\\\$f '$WSTAGE' } }"
 
 case "$cmd" in
 status|fetch)
@@ -70,6 +71,7 @@ foreach (\$f in 'kernel7.img','body.bin','body.json') {
   if ((FHash "\$d\\\$f") -ne (FHash "\$s\\\$f")) { throw "\$f on the card differs from the build" } else { "\${f}: on the card, verified" }
 }
 if (Test-Path "\$d\\body-result.txt") { Remove-Item "\$d\\body-result.txt" }
+if (Test-Path "\$d\\kilorec\\SAVE_ON") { Remove-Item "\$d\\kilorec\\SAVE_ON"; 'kilorec/SAVE_ON: removed' }
 EOF
   ps -File "$(wslpath -w "$STAGE/write.ps1")"
   echo "Done. Eject drive ${DRIVE}: in Windows (the tray's \"Safely Remove\") before taking the card out."

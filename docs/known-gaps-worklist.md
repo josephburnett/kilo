@@ -374,9 +374,3 @@ Where the code is not yet one path, one model and one stream.
       rule; one record of who has the body; pose and body as one
       structure the planner and watch take and return; its changes
       recorded; then items 41 and 42.
-
-48. **A setting lives only on the card.**
-    - Gap: saving is switched on by a marker file on the card, which the
-      card tool copies across writes.
-    - Why: a fresh card comes up with saving off.
-    - To close: saving on in the build; the marker and its copying gone.

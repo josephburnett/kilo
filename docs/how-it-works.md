@@ -324,7 +324,7 @@ behaviour and the idle moves.
   arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line and move in
-  64 MB of RAM and can save to the SD card, once a second, moving or not: a
+  64 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cardcore.h`),
   handed over 4 KB at a time, so a card call of 30 to 100 ms never holds up
   the main loop or a pose, and a power cut loses about the last second. The

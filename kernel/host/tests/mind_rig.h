@@ -102,7 +102,7 @@ struct MindRig {
   // streams or moves, util/pass_watch.h), and few a pass; a save's calls are the card core's (not counted
   // here: they do not stop the loop). quiet: this pass's or the one before's (the laptop's read-back runs
   // first in a pass, on the last pass's word).
-  static constexpr uint32_t kCardCallsMax = 2;  // SAVE_ON: create and close; a read-back: close one file, open the next
+  static constexpr uint32_t kCardCallsMax = 2;  // a read-back: close one file, open the next
   void pass_card(uint32_t calls, bool quiet) {
     WorkMax& w = work_max();
     if (calls > w.card) w.card = calls;

@@ -8,7 +8,7 @@
 // kernel onto the SD card from the laptop (`kilo update --host`), and the
 // flight recorder (every link frame, log line, walk and trick in RAM from
 // boot, `kilo runs --host`, `kilo record fetch --host`; saved to the SD card
-// once a second from core 1 when switched on, `kilo record save on --host`).
+// once a second from core 1, always).
 //
 // Initialize: the screen (or nothing), interrupts, timer, then the Mind
 // (so every line is in its ring), the body link's Serial, the flasher, the
@@ -208,7 +208,6 @@ boolean CKernel::Initialize (void)
 	// runner logs it as %u) replays the same choices.
 	Config.seed = m_Random.GetNumber ();
 	Config.stats_period_ms = BodyStatsPeriodMs;
-	Config.record_save = KILO_RECORD_SAVE != 0;
 	Config.light_sleep = KILO_LIGHT_SLEEP != 0;
 	// Who may talk to it over the network: the laptops' public keys built
 	// in from kernel/keys/authorized_keys (build/gen/authorized_keys.h, the
@@ -234,9 +233,9 @@ boolean CKernel::Initialize (void)
 	// The first line names the build and every build option (options.h) as NAME=VALUE without the KILO_
 	// (the line stays under kLogLineMax): the index of the recordings reads them (mind/kilo/logs/index.py).
 	logf (*m_pLog, LogLevel::Info,
-	      "Kilo mind, build %08x (%s), options BEHAVIOUR=%d RECORD_SAVE=%d LIGHT_SLEEP=%d SOUND=%d "
+	      "Kilo mind, build %08x (%s), options BEHAVIOUR=%d LIGHT_SLEEP=%d SOUND=%d "
 	      "MDNS=%d BOOT_PROBE=%d PLANNER_BENCH=%d",
-	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_BEHAVIOUR, KILO_RECORD_SAVE,
+	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_BEHAVIOUR,
 	      KILO_LIGHT_SLEEP, KILO_SOUND, KILO_MDNS, KILO_BOOT_PROBE, KILO_PLANNER_BENCH);
 	for (unsigned i = 0; i < kAuthorizedKeyCount; i++)
 	{
@@ -314,8 +313,8 @@ boolean CKernel::Initialize (void)
 	// frame, log line, walk and trick, in 64 MB of RAM (hours: the oldest
 	// 16 KB blocks go first), for `kilo runs --host` and `kilo record fetch
 	// --host`. Its saver writes it to the card's kilorec/ once a second,
-	// moving or not, when saving is on (KILO_RECORD_SAVE, or the card's
-	// SAVE_ON): a save's card calls run on core 1 (cardcore.h, started last
+	// moving or not, always (nothing on the card switches it: the card is
+	// disposable): a save's card calls run on core 1 (cardcore.h, started last
 	// below), handed over 4 KB at a time; the loop only reads the card
 	// itself (the scan, a laptop's fetch) in quiet passes.
 	m_pMind->attach_recorder (new u8[record::kStoreBytes], record::kStoreBytes);
@@ -323,7 +322,7 @@ boolean CKernel::Initialize (void)
 		kilo_rec_boot_t Boot;
 		Boot.build = KILO_BUILD;
 		Boot.behaviour = KILO_BEHAVIOUR;
-		Boot.record_save = KILO_RECORD_SAVE;
+		Boot.record_save = 1;  // the field the recordings keep: saving is always on
 		Boot.light_sleep = KILO_LIGHT_SLEEP;
 		Boot.sound = KILO_SOUND;
 		Boot.mdns = KILO_MDNS;
@@ -334,7 +333,7 @@ boolean CKernel::Initialize (void)
 	CRecordCard *pRecordCard = new CRecordCard (m_pBootCard);
 	m_pCardHand = new record::CardHand;
 	m_pMind->attach_saver (*new record::Saver (m_Clock, *m_pLog, m_pMind->recorder (), m_pMind->log (),
-						   *pRecordCard, *m_pCardHand, KILO_RECORD_SAVE != 0));
+						   *pRecordCard, *m_pCardHand));
 	m_pCardCore = new CCardCore (CMemorySystem::Get (), m_pCardHand, pRecordCard);
 
 	// The clock reads nearly the same at every boot, so the core's

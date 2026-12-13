@@ -443,7 +443,6 @@ class PiPowerEvent(enum.IntEnum):
 
 class RecordCardState(enum.IntEnum):
     NONE = 0
-    OFF = 1
     IDLE = 2
     SAVING = 3
     BACKOFF = 4
@@ -1421,7 +1420,7 @@ class RecBoot:
     _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBB')
     build: int = 0
     behaviour: int = 0  # the build options (kernel/src/options.h), KILO_ dropped
-    record_save: int = 0
+    record_save: int = 0  # always 1: the mind always saves to the card
     light_sleep: int = 0
     sound: int = 0
     mdns: int = 0
@@ -4967,7 +4966,7 @@ class HostRecBench:
 
 @dataclass
 class HostRecSave:
-    """host 0x56 REC_SAVE (command). The card saver: mode 0 off, 1 on (remembered on the card: kilorec/SAVE_ON), 2 save now (moving or not; nothing waits for a kernel update or a body flash). Controller only. RESULT OK, or UNSUPPORTED (no card)."""
+    """host 0x56 REC_SAVE (command). Save to the card now (moving or not; nothing waits for a kernel update or a body flash). Saving is always on, once a second; this does not wait for the next. Controller only. RESULT OK, BAD_ARG (mode not 2), or UNSUPPORTED (no card)."""
     ID: ClassVar[int] = 0x56
     NAME: ClassVar[str] = 'REC_SAVE'
     KIND: ClassVar[Kind] = Kind.COMMAND
@@ -4977,7 +4976,7 @@ class HostRecSave:
     MIN_LEN: ClassVar[int] = 1
     MAX_LEN: ClassVar[int] = 1
     _FMT: ClassVar[struct.Struct] = struct.Struct('<B')
-    mode: int = 0  # range 0..2
+    mode: int = 0  # range 2..2; 2: save now, the only mode
 
     def _fixed_values(self) -> list:
         v: list = []
@@ -5533,7 +5532,7 @@ class HostRecStatus:
     skipped: int = 0  # HEARTBEAT frames counted, not stored
     runs: int = 0  # runs this boot
     card_state: int = 0  # enum record_card_state
-    save_on: int = 0
+    save_on: int = 0  # always 1: the mind always saves to the card
     saved_seq: int = 0  # blocks below this are on the card
     unsaved_bytes: int = 0  # B; what a power cut now would lose (RAM only)
     card_bytes: int = 0  # B; recordings on the card

@@ -42,7 +42,6 @@ struct CardCall {
     Close,   // the open file (its size on the card)
     Remove,  // path (Missing if there is none)
     Rename,  // path to path2 (path2 must not exist)
-    Touch,   // path created empty and closed
   };
   static constexpr uint32_t kPathMax = 48;
   static constexpr uint32_t kDataMax = KILO_HOST_RECORD_WRITE_CHUNK;
