@@ -1,6 +1,7 @@
 """The recordings folder in the repository (data/) and its index (kilo.logs.index): the index says which build
-each boot is from and what was played, keeps the notes across rebuilds, lists each boot's observations, and
-the committed index lists exactly the committed files (a fetch that was not followed by the index fails here)."""
+each boot is from and what was played, keeps the notes across rebuilds, lists each boot's observations; and
+everything derived from data/ is what it gives (kilo.logs.refresh: a fetch not followed by the refresh fails
+here)."""
 
 from __future__ import annotations
 
@@ -66,21 +67,57 @@ def test_the_index_of_a_small_folder(tmp_path):
         {k: v for k, v in b.items() if k not in ("notes", "fetched_by", "fetched_at")}
 
 
-def test_the_committed_index_lists_every_committed_file():
-    """Cheap: names and sizes only (``python -m kilo.logs index`` parses the recordings)."""
-    ix = json.loads((REPO_DATA / index.INDEX).read_text(encoding="utf-8"))
-    listed: dict[str, int] = {}
-    for e in ix["boots"] + ix["sets"]:
-        listed.update(e["files"])
-    for e in ix["boots"]:
-        listed.update({o["file"]: o["bytes"] for o in e.get("observations", [])})
-    have = index.data_files(REPO_DATA)
-    missing = sorted(set(have) - set(listed))
-    gone = sorted(set(listed) - set(have))
-    changed = sorted(n for n in set(have) & set(listed) if have[n] != listed[n])
-    assert not (missing or gone or changed), (
-        f"data/index.json is not the folder's: not in it {missing[:5]}, gone {gone[:5]}, changed {changed[:5]}; "
-        "run python -m kilo.logs index")
+def test_data_is_refreshed():
+    """Everything the repository derives from data/ is what data/ gives (kilo.logs.refresh): its index lists every
+    file as it is (the observations too), the spec's battery table and bounds are what the recordings give, each
+    gait's own turn is the mean over boots its walks show, and the generated protocol files are the spec's. A
+    fetch, an observation or a spec edit not followed by the refresh fails here, saying which."""
+    from kilo.logs import refresh
+
+    stale = refresh.check(REPO_DATA)
+    assert not stale, f"{refresh.HINT}: " + "; ".join(stale)
+
+
+def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to_do(tmp_path, monkeypatch):
+    """An own turn the walks put 0.3 deg/s from the spec's: reported, written (one decimal, its source in
+    [model.about]) only with --write and only from two boots or more, and a second refresh finds nothing."""
+    from kilo.cli_model import toml_get
+    from kilo.logs import refresh
+
+    spec = tmp_path / "spec.toml"
+    spec.write_text(refresh.SPEC.read_text())
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / index.INDEX).write_text("{}")
+    base = float(toml_get(spec.read_text(), "model.travel", "walk_yaw_dps"))
+    own = [refresh.OwnTurn("walk_yaw_dps", "walk", "straight", base, base + 0.34, {"30": base, "31": base + 0.68},
+                           0.48, 9),
+           refresh.OwnTurn("crawl_turn_yaw_dps", "crawl", "turn", 0.0, 2.0, {"32": 2.0}, None, 1)]
+    monkeypatch.setattr(refresh, "derive",
+                        lambda f, text, cache=True: refresh.Derived(
+                            (f / index.INDEX).read_text(), text, None,
+                            [refresh.OwnTurn(**{**o.__dict__, "spec_dps": float(toml_get(text, "model.travel", o.key))})
+                             for o in own]))
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd[1:])
+        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    res = refresh.refresh(folder, write=False, run=run, spec_path=spec)
+    assert len(res.stale) == 1 and "walk_yaw_dps" in res.stale[0]
+    assert any("crawl_turn_yaw_dps" in h and "fewer than 2 boots" in h for h in res.held)
+    res = refresh.refresh(folder, write=True, run=run, spec_path=spec)  # without --write: reported only
+    assert float(toml_get(spec.read_text(), "model.travel", "walk_yaw_dps")) == base and "--write sets it" in \
+        refresh.report(res, True)
+    res = refresh.refresh(folder, write=True, write_model=True, run=run, spec_path=spec)
+    text = spec.read_text()
+    assert toml_get(text, "model.travel", "walk_yaw_dps") == f"{base + 0.34:.1f}"
+    assert f'9 straight stretches in 2 boots: {base:+.1f} to {base + 0.68:+.1f} by boot, sd 0.5' in text
+    assert toml_get(text, "model.travel", "crawl_turn_yaw_dps") == "0.0"
+    assert any(c[0].endswith("gen.py") and c[1:] == [] for c in calls)  # regenerated after the spec changed
+    res = refresh.refresh(folder, write=True, write_model=True, run=run, spec_path=spec)
+    assert not res.stale and not res.wrote and spec.read_text() == text
 
 
 def test_the_data_holds_no_key_and_no_file_too_large_for_github():

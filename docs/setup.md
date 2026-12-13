@@ -137,10 +137,16 @@ writes for the same boot, so the checks below read them alike. A boot is
 kept only whole: if the link drops, run it again. The boot Kilo is in is
 fetched again every time, until it has ended.
 
-Both write into the repository's `data/` folder and refresh its index,
-`data/index.json` (which build each boot ran, what was played and how it
-ended). Commit and push what they brought, so the other machine has it;
-`data/README.md` says what belongs there.
+Both write into the repository's `data/` folder and end with the refresh,
+`python -m kilo.logs refresh`: everything the repository derives from
+`data/` brought up to date in one step, so the tests pass on what was
+fetched. It rebuilds the index, `data/index.json` (which build each boot
+ran, what was played and how it ended), writes the battery table and the
+hardware's bounds into `protocol/spec.toml` and regenerates the protocol
+files from it; it reports each gait's own turn that the walks now put
+elsewhere, and `--write` sets those too. Run it again after adding an
+observation. Commit and push what they brought and changed, so the other
+machine has it; `data/README.md` says what belongs there.
 
 `kilo update` flashes the board first, through the mind, and keeps that
 firmware on the card as `body.bin`/`body.json`, so the check at boot keeps

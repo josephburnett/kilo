@@ -14,7 +14,8 @@
     kilo metrics --host IP                          the session's counters since boot
 
 Downloads go to the recordings folder, the repository's data/ (data/README.md), unless --out says otherwise;
-each fetch refreshes its index.json (kilo.logs.index).
+each fetch refreshes its index.json (kilo.logs.index), and a fetch into data/ ends with everything derived from
+it (kilo.logs.refresh: the battery table and bounds, the generated protocol files; each gait's own turn reported).
 """
 
 from __future__ import annotations
@@ -71,7 +72,8 @@ def add_parsers(sub: Any) -> None:
                     "files, byte for byte, as the card route's for the same boot (kilo.recordings). A boot is "
                     "kept only whole: if the link drops, fetch again and it goes on from that boot. It says which "
                     "boots are no longer on the card and which runs the mind lists that the recording lacks. Then the "
-                    "card's body-result.txt and body.json (card-bN-...) and the folder's index.json.")
+                    "card's body-result.txt and body.json (card-bN-...), the folder's index.json, and into data/ "
+                    "everything derived from it (python -m kilo.logs refresh).")
     s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"the recordings folder (default {DEFAULT_OUT})")
 
     s = sub.add_parser("record", help="the flight recorder over --host: status, fetch a time range, the card "
@@ -476,6 +478,9 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
             print(line, flush=True)
     _index(out, {b: "network" for b in wrote}, when)
+    from kilo.logs import refresh
+
+    refresh.after_fetch(out, lambda line: print(line, flush=True))
     return status
 
 

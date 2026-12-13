@@ -3822,7 +3822,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),
-    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06): mind/tests/fixtures/walks.json'),
+    'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)'),
     'travel.trot_ground_frac': ('the trot: the same', '', "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"),
     'travel.crawl_ground_frac': ('the crawl: the same', '', 'assumed: one short crawl toward a wall went 1.06 over 120 mm'),
     'travel.walk_steer_frac': ('the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart', '', "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"),

@@ -30,7 +30,8 @@ when the flight recorder saves to the card), the recordings. ``--fetch``
 copies every boot the recordings folder (the repository's data/) does not
 hold yet into it (kilo.recordings: rec-card-bN.krec per boot, kilo-card-bN.log,
 run-bN-<s>s-<kind>-<id>.krec per run, a .kilolog per walk, the card's
-body-result.txt and body.json as card-bN-...) and refreshes its index.json:
+body-result.txt and body.json as card-bN-...) and refreshes its index.json,
+then, into data/, everything derived from it (kilo.logs.refresh):
 the same files, byte for byte, that ``kilo fetch --host`` writes for the same
 boot over the network.
 
@@ -562,11 +563,15 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
         if args.status:
             print("\n".join(status_lines(card, args.lines)))
             return EXIT_OK
+        out = Path(args.out).expanduser()
         try:
-            _, clash = fetch(card, Path(args.out).expanduser())
+            _, clash = fetch(card, out)
         except OSError as e:
             print(f"kilo card --fetch: {e}", file=sys.stderr)
             return EXIT_ERR
+        from kilo.logs import refresh
+
+        refresh.after_fetch(out)
         return EXIT_ERR if clash else EXIT_OK
     try:
         plan = prepare(args, run=run)

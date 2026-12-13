@@ -1648,9 +1648,9 @@ ultrasonic_floor_tilt_deg = 12
 # kilo.logs.walks reads the wheels each stretch of a walk asked from the
 # streamed feet (the support feet's travel under the hips, side by side), so a
 # steer, the heading hold's trim and a turn in place are read alike, and sets
-# the gyro's yaw against them; mind/tests/fixtures/walks.json holds every
-# recorded walk, mind/tests/test_logs_walks.py holds these numbers to it. The
-# step clock's walks only: the tuned planner's gaits had other shapes.
+# the gyro's yaw against them over every walk in data/;
+# mind/tests/test_logs_walks.py holds these numbers to them. The step clock's
+# walks only: the tuned planner's gaits had other shapes.
 #
 # *_steer_frac: walking forward or back, a stride difference turns him this
 # share of what it turns wheels. The trot: 0.10 (0.102 +- 0.012 over the
@@ -1673,13 +1673,12 @@ ultrasonic_floor_tilt_deg = 12
 # each stretch's yaw less the share above of its wheels, averaged per boot,
 # then over the boots. The heading hold starts each walk from these and
 # learns its own ("walk heading: ... own"), and steers it off within its
-# bound (a trim of -own / the gain). The walk, straight: +4.3 (sd 2.0 between
-# six boots, +0.9 to +6.9; no trend with speed from 23 to 64 mm/s); turning in
-# place +3.0 (0.7, three boots). The trot, straight: -0.3 (1.1, eight boots;
-# no trend with speed or the pack); turning in place +5.3 (3.7, five boots:
-# +1.0 to +9.2, the left turns of one boot twice as fast as another's on the
-# same plan). The crawl, straight: +1.7 (two boots, +1.9 and +1.4); never
-# turned in place.
+# bound (a trim of -own / the gain). `kilo log refresh --write` sets each to
+# the mean over boots and its [model.about] source to the boots it rests on.
+# The walk's left pull walking straight shows no trend with speed (23 to
+# 64 mm/s), nor the trot's own turn with speed or the pack; one boot's trot
+# turned left in place twice as fast as another's on the same plan. The
+# crawl has never turned in place.
 #
 # trot_rock_extra_ms: on a diagonal pair the trot falls sideways about the line
 # between its two feet, an inverted pendulum (kernel/mind/engine/gait.h
@@ -1810,7 +1809,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
-"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06): mind/tests/fixtures/walks.json"]
+"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)"]
 "travel.trot_ground_frac" = ["the trot: the same", "", "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed: one short crawl toward a wall went 1.06 over 120 mm"]
 "travel.walk_steer_frac" = ["the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart", "", "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"]

@@ -27,16 +27,18 @@ over the boots, and its trend with speed and the pack, each with its spread over
 (the stretches of one boot are not independent: the floor, the pack and the heading hold's state are
 shared); the ground fraction per gait; the swing per cycle per gait and speed.
 
-``mind/tests/fixtures/walks.json`` is the table over every walk in data/ (``python -m kilo.logs walks --write``
-rebuilds it); the tests hold the model's numbers to it.
+``data_facts`` reads every walk in the repository's data/ (once a process); the tests hold the model's numbers
+to them, and ``python -m kilo.logs refresh`` sets each gait's own turn in the spec to their mean over boots.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import statistics
-from dataclasses import asdict, dataclass, field
+import tomllib
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +51,6 @@ BIAS_WINDOW_S = 60.0     # ...within this long before the walk
 BIAS_MIN = 20            # ...this many of them
 LEFT, RIGHT = (0, 3), (1, 2)   # the legs (LF RF RB LB) of each side
 GAITS = ("walk", "trot", "crawl")
-FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "walks.json"
 
 
 @dataclass
@@ -253,12 +254,47 @@ def facts_of(s: Any, model: Any = None) -> list[WalkFact]:
     return out
 
 
-def data_files() -> list[Path]:
-    """The recordings in the repository's data/ itself (its older/ folder holds copies of the same boots, some
-    under another boot numbering)."""
+def data_files(folder: Path | None = None) -> list[Path]:
+    """The recordings in the folder itself (default the repository's data/; its older/ folder holds copies of
+    the same boots, some under another boot numbering)."""
     from kilo.log import DEFAULT_DIR
 
-    return sorted(Path(DEFAULT_DIR).glob("*.krec"))
+    return sorted(Path(folder or DEFAULT_DIR).glob("*.krec"))
+
+
+@functools.lru_cache(maxsize=4)
+def _data_facts(folder: str, stamp: tuple) -> tuple[WalkFact, ...]:
+    return tuple(collect(data_files(Path(folder))))
+
+
+def data_facts(folder: Path | None = None) -> list[WalkFact]:
+    """Every walk in the folder's recordings (default data/), read once a process while its files are as they
+    were (about ten seconds for data/)."""
+    from kilo.log import DEFAULT_DIR
+
+    where = Path(folder or DEFAULT_DIR).resolve()
+    stamp = tuple((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in data_files(where))
+    return list(_data_facts(str(where), stamp))
+
+
+# The [model.travel] keys of each gait's numbers: BodyModel's field, the spec's key less the gait
+TRAVEL_KEYS = (("ground_frac", "ground_frac"), ("steer_frac", "steer_frac"), ("turn_frac", "turn_frac"),
+               ("yaw_dps", "yaw_dps"), ("turn_yaw_dps", "turn_yaw_dps"))
+
+
+def live_model(spec_text: str | None = None) -> Any:
+    """The model with this spec's [model.travel] (default the repository's spec as it is now): what Kilo has
+    learned of his travel is held to the recordings, so it is read from the spec itself, not the generated
+    constants the BodyModel defaults to (which a refresh may not have regenerated yet) or the tests' frozen
+    body."""
+    from kilo.planner.model import BodyModel
+
+    if spec_text is None:
+        spec_text = (Path(__file__).resolve().parents[3] / "protocol" / "spec.toml").read_text()
+    t = tomllib.loads(spec_text)["model"]["travel"]
+    m = BodyModel()
+    return replace(m, **{fld: tuple((g, float(t[f"{g}_{key}"])) for g, _ in getattr(m, fld))
+                         for fld, key in TRAVEL_KEYS})
 
 
 def collect(paths: list[str | Path], model: Any = None) -> list[WalkFact]:
@@ -519,72 +555,11 @@ def format_report(d: dict[str, Any]) -> str:
 
 
 def main(args: Any) -> int:
-    """``python -m kilo.logs walks [FILE|DIR ...] [--write] [--json]``: every walk against the model's travel;
-    --write rebuilds the fixture (mind/tests/fixtures/walks.json) from the recordings (default: data/'s own,
-    not its older/ copies)."""
+    """``python -m kilo.logs walks [FILE|DIR ...] [--json]``: every walk against the model's travel (the
+    recordings named, default data/'s own, not its older/ copies)."""
     from kilo.logs import battery
 
     facts = collect(battery.recordings(args.files) if args.files else data_files())
-    if args.write:
-        print(f"wrote {write_fixture(facts)}")
-    d = report(facts)
+    d = report(facts, live_model())
     print(json.dumps(d, indent=1, default=str) if args.json else format_report(d))
     return 0
-
-
-# ---- the table --------------------------------------------------------------------------------------------
-
-def table(facts: list[WalkFact]) -> dict[str, Any]:
-    """The fixture: every stretch's row, every walk's wall and heading, compact (a header and lists)."""
-    cols = [f.name for f in Row.__dataclass_fields__.values()]
-    return {"what": "Every recorded walk's stretches against the model's travel (kilo.logs.walks; rebuilt by "
-                    "`python -m kilo.logs walks --write` over data/). Per stretch at one setting: the gait, "
-                    "direction, speed (mm/s), steer, the swing ticks and period, the seconds measured (from "
-                    f"{SETTLE_TICKS} ticks after the setting), the pack at rest before the walk and its lowest "
-                    "reading in the stretch (mV), the gyro's offset taken off, the yaw rate measured and the wheels "
-                    "the streamed feet ask (deg/s, + left; wheels: the right side's support feet's backward travel "
-                    "less the left's over the track), the roll and nose-up swing per cycle (deg) measured and as "
-                    "the plan predicted, and the board's mean corrections (deg). kernel: 'engine' (the step clock, "
-                    "the gaits the model is for) or 'planner' (before it). Walks: the wall's ground fraction "
-                    "(kilo.logs.wall) where measured, the heading hold's last report. The model's numbers are not "
-                    "in it: the fits and tests set it beside the spec's.",
-            "columns": cols,
-            "rows": [[getattr(r, c) for c in cols] for f in facts for r in f.rows],
-            "walls": [{"boot": f.boot, "build": f.build, "kernel": f.kernel, "run": f.run, **f.wall}
-                      for f in facts if f.wall],
-            "headings": [{"boot": f.boot, "build": f.build, "kernel": f.kernel, "run": f.run, **f.heading}
-                         for f in facts if f.heading]}
-
-
-def from_table(d: dict[str, Any]) -> list[WalkFact]:
-    """The fixture back as WalkFacts (the rows, walls and headings)."""
-    facts: dict[tuple, WalkFact] = {}
-    head = ("boot", "build", "kernel", "run")
-    for vals in d["rows"]:
-        r = Row(**dict(zip(d["columns"], vals)))
-        facts.setdefault((r.boot, r.run), WalkFact(r.boot, r.build, r.kernel, r.run)).rows.append(r)
-    for key in ("walls", "headings"):
-        for x in d[key]:
-            f = facts.setdefault((x["boot"], x["run"]), WalkFact(*(x[k] for k in head)))
-            setattr(f, key[:-1] if key == "walls" else "heading", {k: v for k, v in x.items() if k not in head})
-    return [facts[k] for k in sorted(facts, key=lambda k: (k[0] or 0, k[1]))]
-
-
-def load_fixture(path: Path = FIXTURE) -> list[WalkFact]:
-    return from_table(json.loads(path.read_text()))
-
-
-def write_fixture(facts: list[WalkFact], path: Path = FIXTURE) -> Path:
-    d = table(facts)
-    lines = ["{", f' "what": {json.dumps(d["what"])},', f' "columns": {json.dumps(d["columns"])},', ' "rows": [']
-    lines += [f"  {json.dumps(r)}," for r in d["rows"]]
-    lines[-1] = lines[-1].rstrip(",")
-    lines += [" ],", ' "walls": [']
-    lines += [f"  {json.dumps(x)}," for x in d["walls"]]
-    lines[-1] = lines[-1].rstrip(",")
-    lines += [" ],", ' "headings": [']
-    lines += [f"  {json.dumps(x)}," for x in d["headings"]]
-    lines[-1] = lines[-1].rstrip(",")
-    lines += [" ]", "}", ""]
-    path.write_text("\n".join(lines))
-    return path
