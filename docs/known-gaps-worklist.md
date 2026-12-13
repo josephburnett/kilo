@@ -522,21 +522,26 @@ Where the code is not yet one path, one model and one stream.
       reported by `kilo.logs errors`; learned tables in their own file.
 
 50. **Body numbers typed outside the spec.**
-    - Gap: the idle layer's sit and stand, the guard's stopping distances
-      and a few get-up and rear-up lengths are literals the one-model test
-      does not see.
-    - Why: a spec change leaves them on the old body.
-    - To close: read them from the spec; the test scans for such literals.
+    - Gap: the rear-up study's start pose (`kilo.measure.hold` STAND) has
+      the knees' signs reversed against the spec's STAND; numbers worked
+      out from model numbers (a sum, a product) are beyond the one-model
+      test's scan, which sees joint arrays and named copies.
+    - Why: its first frame is followed from a pose he does not stand in,
+      so its loads and attitudes there may not be his.
+    - To close: the study starts from the spec's STAND (its numbers pinned
+      in `test_engine_rear.py` move with it).
 
 51. **Unused code and builds.**
-    - Gap: the raw bridge to the board, the netboot loader, the rear-up
-      build switch every build sets, the planner bench built by default,
-      readers of old recording formats in every analysis, hand-made
-      fixtures for boots now in `data/`, the sound system with no speaker
+    - Gap: the netboot loader's sources (`kernel/netboot/`,
+      `kernel/tools/netboot.sh`, `tftp_put.py`), no longer built or named;
+      `KILO_REAR_UP=1`, accepted and ignored while the instructions pass
+      it; readers of old recording formats in every analysis; hand-made
+      fixtures for boots now in `data/`; the sound system with no speaker
       (the owner's to decide).
-    - Why: build time, a way round the mind, and false help text.
-    - To close: delete them; old recordings converted once to the current
-      form beside the originals.
+    - Why: build time, false help text, and code nobody runs.
+    - To close: delete the loader's files and the switch from the
+      instructions; old recordings converted once to the current form
+      beside the originals.
 
 52. **The board has no room, and solves legs the mind also solves.**
     - Gap: 29,504 of 30,720 bytes. About 2 KB is its own leg geometry for
