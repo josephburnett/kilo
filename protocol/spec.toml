@@ -1279,14 +1279,15 @@ since_boot = 1
 floor_mv = 5000
 
 [battery.pack.moves]
-butt_up = { limit_mv = 5531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
+butt_up = { limit_mv = 5400, plays = 3, design = 1, first_boot = 22, last_boot = 32, last_ms = 61067 }
 check_around = { limit_mv = 5829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
 come_here = { limit_mv = 5637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
 dig = { limit_mv = 5864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
 handshake = { limit_mv = 5387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
-kick = { limit_mv = 5382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
+hi = { limit_mv = 5493, plays = 2, design = 1, first_boot = 32, last_boot = 32, last_ms = 110866 }
+kick = { limit_mv = 5300, plays = 5, design = 1, first_boot = 26, last_boot = 32, last_ms = 119905 }
 pop = { limit_mv = 5340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
-rear_up = { limit_mv = 6046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
+rear_up = { limit_mv = 5856, plays = 2, design = 4, first_boot = 31, last_boot = 32, last_ms = 39579 }
 scratch = { limit_mv = 5420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
 stretch = { limit_mv = 5414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
 table = { limit_mv = 5660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
@@ -1295,8 +1296,8 @@ wash_face = { limit_mv = 5504, plays = 2, design = 1, first_boot = 26, last_boot
 [battery.bounds]
 board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_undervoltage = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_restart = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_undervoltage = { survived_mv = 6537, survived_boot = 32, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_restart = { survived_mv = 6524, survived_boot = 31, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 servo_gave_way = { survived_mv = 6510, survived_boot = 23, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port

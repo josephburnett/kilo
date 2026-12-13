@@ -1802,8 +1802,8 @@ enum kilo_param_id {
 #define KILO_BATTERY_EMPTY_MV 6600u
 #define KILO_BATTERY_MEASURE_MIN_MV 7400u
 #define KILO_BATTERY_PACK_SINCE_BOOT 1u
-#define KILO_BATTERY_MOVE_COUNT 12
-#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5531u, 2u, 1u}, {"check_around", 5829u, 1u, 1u}, {"come_here", 5637u, 2u, 1u}, {"dig", 5864u, 1u, 1u}, {"handshake", 5387u, 3u, 1u}, {"kick", 5382u, 4u, 1u}, {"pop", 5340u, 6u, 1u}, {"rear_up", 6046u, 1u, 4u}, {"scratch", 5420u, 3u, 1u}, {"stretch", 5414u, 3u, 1u}, {"table", 5660u, 2u, 1u}, {"wash_face", 5504u, 2u, 1u} }
+#define KILO_BATTERY_MOVE_COUNT 13
+#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5400u, 3u, 1u}, {"check_around", 5829u, 1u, 1u}, {"come_here", 5637u, 2u, 1u}, {"dig", 5864u, 1u, 1u}, {"handshake", 5387u, 3u, 1u}, {"hi", 5493u, 2u, 1u}, {"kick", 5300u, 5u, 1u}, {"pop", 5340u, 6u, 1u}, {"rear_up", 5856u, 2u, 4u}, {"scratch", 5420u, 3u, 1u}, {"stretch", 5414u, 3u, 1u}, {"table", 5660u, 2u, 1u}, {"wash_face", 5504u, 2u, 1u} }
 #define KILO_BATTERY_FLASH_MIN_MV 6600u
 #define KILO_BATTERY_CURVE_LEN 11
 /* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */

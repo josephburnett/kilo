@@ -3487,7 +3487,7 @@ MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_aro
 BATTERY_EMPTY_MV = 6600
 BATTERY_MEASURE_MIN_MV = 7400
 BATTERY_PACK_SINCE_BOOT = 1
-BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5531, 2, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'kick': (5382, 4, 1), 'pop': (5340, 6, 1), 'rear_up': (6046, 1, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
+BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5400, 3, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'hi': (5493, 2, 1), 'kick': (5300, 5, 1), 'pop': (5340, 6, 1), 'rear_up': (5856, 2, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;
