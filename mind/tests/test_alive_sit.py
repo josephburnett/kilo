@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
 from kilo.tricks import stance as T
 
@@ -45,8 +46,8 @@ def _source() -> str:
 
 
 def sit() -> dict:
-    m = re.search(r"const int8_t kSit\[KILO_JOINT_COUNT\] = \{([^}]*)\};", _source())
-    return dict(zip(NAMES, (float(v) for v in m.group(1).split(","))))
+    """SIT as the spec's posture table gives it, which is what alive.cpp's kSit refers to."""
+    return dict(zip(NAMES, (float(v) for v in P.POSTURE_ANGLES["sit"])))
 
 
 def moves() -> list[dict]:
