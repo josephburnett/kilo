@@ -697,6 +697,32 @@ struct CardRig : Rig {
   uint32_t loop_calls() const { return card.calls - card.core_calls; }
 };
 
+// A clock that has moved on at every reading, as the Pi's has (the rig's stands still within a pass).
+struct CreepClock : Clock {
+  Clock& c;
+  uint64_t n = 0;
+  explicit CreepClock(Clock& c_) : c(c_) {}
+  uint64_t now_us() override { return c.now_us() + (n += 3); }
+};
+
+// A save that ends within a pass is stamped later than that pass began: nothing has waited, and the saver
+// does not call itself BEHIND for it.
+void test_saver_clock_moves_within_a_pass() {
+  MindConfig cfg;
+  FakeCard card;
+  Rig r(cfg, 4u << 20);
+  record::CardHand hand;
+  SimCardCore core(hand, card, r.body.clock);
+  CreepClock creep(r.body.clock);
+  record::Saver saver(creep, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand, true);
+  card.set_clock(r.body.clock);
+  r.card_core = &core;
+  r.mind.attach_saver(saver);
+  r.start();
+  r.run_ms(8000);
+  CHECK(saver.scanned() && !saver.behind() && !r.ring_has("card: BEHIND"));
+}
+
 struct Sink : record::BenchSink {
   std::vector<kilo_host_bench_result_t> got;
   void bench_result(const kilo_host_bench_result_t& r) override { got.push_back(r); }
@@ -1364,6 +1390,7 @@ int main() {
   test_play_session_log();
   test_saver();
   test_saver_during_moves();
+  test_saver_clock_moves_within_a_pass();
   test_saver_falls_behind();
   test_saver_card_taken();
   test_saver_failures();
