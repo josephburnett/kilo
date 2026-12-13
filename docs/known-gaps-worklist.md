@@ -4,7 +4,7 @@ The known ways the body model and the system are wrong, unmeasured or
 unfinished. Emptying it comes before new features. Remove an item in the
 commit that closes it; add one when a run disagrees with the model.
 `kilo model show` says which numbers are measured; `kilo log learn` reads
-items 2, 5, 6, 23, 24 and 27 from the recordings.
+items 2, 5, 6, 7, 8, 13, 23, 24 and 27 from the recordings.
 
 ## The body model
 
@@ -26,7 +26,10 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
 
 3. **Each servo's own behaviour, and the sway.**
    - Gap: per-servo lag, speed and give are defaults; the sway is 0. The get-ups fit a left hind servo 1.3
-     to 2.1 times as soft; a recorded rear-up rules that out.
+     to 2.1 times as soft; a recorded rear-up rules that out. On the rear-up's way down he
+     pitches 3 to 6° (about 50 ms) ahead of the model while the rise
+     matches: the servos look faster moving with the load than against it
+     (inference).
    - Why: an uneven servo rolls him unpredicted.
    - To close: the self-measurement's quick lifts, then `kilo model fit`.
 
@@ -52,7 +55,11 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
      knees -110 1.6 to 3.7° right. The model's lean there moves 1.3 to 1.8°
      per degree of a hind shoulder's zero, 0.6 to 0.9 of a hind knee's, the
      same way at every stand, so no fixed zero leans it both ways; a hind
-     servo's give whose load turns with the knees' bend could (inference).
+     servo's give whose load turns with the knees' bend could (inference);
+     on the trick dynamics a hind knee's zero 2° off or one knee twice as
+     soft leans both stands the same way. The get-ups agree on the side:
+     3 mm right fits the stall over his left, 6 mm right fails every right
+     throw.
      The model counts the most lean seen (`tripod_lean_deg` 3.7).
    - Why: every tip to the side.
    - To close: the kitchen scale under the left feet and the right feet
@@ -413,3 +420,43 @@ Where the board's balance through the declared support falls short.
     - To close: the mind now reads every param after the first HELLO and
       warns of one off the spec's default; confirm on Kilo that the battery
       trips are among them and read as the spec's.
+
+39. **The predictor's legs do not give.**
+    - Gap: the rest the predictor finds stands on rigid legs. On three legs
+      he leans off it (left front up: +1.6 to +6.5° of roll; right front
+      up: -1.5; left hind up: -1.2 to -3.4), on the hind feet the lean
+      changes side with the knees, and on the stand the room to tip is 22°
+      of roll by the model where he went over near 13. The laptop's
+      compliant statics fits worse than rigid (2.1 against 1.4° rms).
+    - Why: the margin, the watch's room and every lean rest on it.
+    - To close: a give per joint under load in the kernel's rest, fitted to
+      the held poses `kilo log learn` lists, checked on plays left out.
+
+40. **He cannot turn on his hind feet in the model.**
+    - Gap: the dynamics' legs are rigid sideways and its feet only slip at
+      their grip, so nothing turns him about the vertical on the stand; he
+      turned 6° left in the rise and 12° right in the way down.
+    - Why: that turn came before the roll that the watch stopped (item 19).
+    - To close: the front video of the way down says which: the legs giving
+      sideways, a hind foot sliding, or one hind leg folding late.
+
+41. **Leaving sitting for another stance.**
+    - Gap: the old way back from "hi" and "good boy" went over although
+      today's verdict plays them: the rigid rest picks a stance he did not
+      take.
+    - Why: a move the model passes can still put him down.
+    - To close: item 39, then these plays again on the predictor.
+
+42. **The plan predicts no swing.**
+    - Gap: the trot is predicted flat and rocks 3.4 to 6.3° of roll a
+      cycle; the walk at 58 mm/s swings 3.6° against 1.6 predicted; the
+      nose swings 1.3 to 2.9° against 0 in every gait.
+    - Why: the watch of a walk and the trot's landing rest on it.
+    - To close: the swing from the dynamics per gait and speed, against the
+      table `kilo log walks` keeps.
+
+43. **The heading hold assumes the feet deliver the whole stride.**
+    - Gap: its gain uses the nominal "wheels"; at the capped 201.6 mm/s
+      trot the feet deliver 0.7 to 0.9 of them.
+    - Why: the hold corrects too little at speed.
+    - To close: the gain from the wheels the streamed feet give.
