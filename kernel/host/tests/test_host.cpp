@@ -692,9 +692,12 @@ void test_runs() {
   for (const BRec& x : rs) {
     if (x.kind == KILO_WALK_RECORD_RX) tel++, first = std::min(first, x.t_us), last = std::max(last, x.t_us);
     if (x.kind == KILO_WALK_RECORD_RUN) runs++;
-    if (x.kind == KILO_WALK_RECORD_MARK && x.payload.find("end reason=REFUSED") == 0 &&
-        x.payload.find("why=battery 7000 mV (needs 7400)") != std::string::npos)
-      refused++;
+    if (x.kind == KILO_WALK_RECORD_PLAY_END && x.payload.size() > sizeof(kilo_rec_play_end_t)) {  // its typed end
+      kilo_rec_play_end_t e;
+      std::memcpy(&e, x.payload.data(), sizeof e);
+      if (e.reason == KILO_PLAY_END_REFUSED && x.payload.find("battery 7000 mV (needs 7400)") != std::string::npos)
+        refused++;
+    }
     if (x.kind == KILO_WALK_RECORD_TX) CHECK(false);  // heartbeats are counted, not stored
     if (x.kind == KILO_WALK_RECORD_LOG) logs++;
   }
