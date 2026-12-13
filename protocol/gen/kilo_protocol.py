@@ -3391,7 +3391,7 @@ class HostParamSet:
 
 @dataclass
 class HostReboot:
-    """host 0x13 REBOOT (command). Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi re-enters the SD card's boot, e.g. the netboot loader; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."""
+    """host 0x13 REBOOT (command). Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi boots the SD card's kernel again; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."""
     ID: ClassVar[int] = 0x13
     NAME: ClassVar[str] = 'REBOOT'
     KIND: ClassVar[Kind] = Kind.COMMAND

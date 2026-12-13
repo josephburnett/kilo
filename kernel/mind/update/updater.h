@@ -11,8 +11,8 @@
 //   CHECKING    all image_size bytes in, the CRC-32 (zlib's, flash/crc32.h)
 //               UPDATE_BEGIN gave, and unless FORCE the marker
 //               KILO_HOST_UPDATE_MARKER somewhere in the image: the mind
-//               kernel embeds it (kernel/src/kernel.cpp), the netboot loader
-//               and any other file do not, so a wrong file is not installed
+//               kernel embeds it (kernel/src/kernel.cpp), any other file
+//               does not, so a wrong file is not installed
 //   WRITING     kernel7.new created, kSliceBytes per poll(), closed (on the
 //               card)
 //   VERIFYING   kernel7.new read back, kSliceBytes per poll(): its size and

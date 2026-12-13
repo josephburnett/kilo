@@ -145,7 +145,7 @@ void test_checks() {
     CHECK(r.up.begin(10, 0, 0) == KILO_UPDATE_ERROR_NONE);
     CHECK(r.up.write(0, d.data(), 11) == KILO_UPDATE_ERROR_BAD_OFFSET);
   }
-  {  // no marker: NOT_A_KERNEL (the netboot loader, a wrong file); the marker cut off at the end too
+  {  // no marker: NOT_A_KERNEL (a wrong file); the marker cut off at the end too
     Rig r;
     std::vector<uint8_t> d = kernel_image(3000, -1);
     CHECK(r.install(d) == KILO_UPDATE_ERROR_NOT_A_KERNEL && r.store.ops.empty());

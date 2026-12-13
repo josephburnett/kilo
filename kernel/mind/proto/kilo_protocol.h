@@ -1683,7 +1683,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_param_set_t, id) == 0, kilo_sa_host_param_
 KILO_STATIC_ASSERT(offsetof(kilo_host_param_set_t, value) == 1, kilo_sa_host_param_set_value);
 KILO_STATIC_ASSERT(offsetof(kilo_host_param_set_t, persist) == 3, kilo_sa_host_param_set_persist);
 
-/* host 0x13 REBOOT: command. Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi re-enters the SD card's boot, e.g. the netboot loader; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops. */
+/* host 0x13 REBOOT: command. Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi boots the SD card's kernel again; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops. */
 #define KILO_HOST_REBOOT_LEN 0u
 
 /* host 0x20 TELEM_SUB: command. TELEM to this client at hz (1..host.telem_max_hz; 0 = off). Any client. */

@@ -1843,8 +1843,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # closes its socket, or asked for keepalive and was silent for
 # host.keepalive_timeout_ms, the mind latches SET_POSTURE REST.
 #
-# Reboot: REBOOT restarts the mind, so a developer gets the SD card's
-# netboot loader back without pulling the Pi's power. The mind latches REST
+# Reboot: REBOOT restarts the mind without pulling the Pi's power. The mind latches REST
 # on the link (as when the controller lets go), answers RESULT OK, sends it,
 # then reboots (the Circle kernel: within about 200 ms; kilo-mind-host exits
 # with its own status instead). The client sees OK, then the connection drop.
@@ -1953,7 +1952,7 @@ flash_chunk_max = 200          # FLASH_DATA data bytes per frame
 flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
-update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), the netboot loader does not
+update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
 walk_format = 2                # WALK_DATA's bytes: 2 = flight-recorder blocks (record_block_header + records; 1 was a walk's records alone); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
@@ -2062,7 +2061,7 @@ INSTALL_FAILED = 8             # a remove or rename failed; kernel7.img is the o
 CARD_BROKEN = 9                # kernel7.img moved away, the new one not installed, and putting the old one back failed: rewrite the card in a reader
 
 [flags.update_flags]           # UPDATE_BEGIN.flags
-FORCE = 0                      # skip the host.update_marker check: install any image (e.g. the netboot loader back)
+FORCE = 0                      # skip the host.update_marker check: install any image
 
 [flags.walk_flags]             # WALK_INFO.flags
 RECORDING = 0                  # still being recorded (the run, or its host.walk_postroll_ms): not fetchable yet
@@ -2299,7 +2298,7 @@ name = "REBOOT"
 id = 0x13
 dir = "client_to_mind"
 kind = "command"
-doc = "Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi re-enters the SD card's boot, e.g. the netboot loader; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."
+doc = "Reboot the mind (controller only): latch REST on the link, answer RESULT OK, then restart (the Pi boots the SD card's kernel again; kilo-mind-host exits). FLASHING while a flash runs, UPDATING while a kernel update writes. The connection then drops."
 fields = []
 
 [[host_messages]]

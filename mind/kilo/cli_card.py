@@ -167,7 +167,7 @@ def check_card(path: Path, force: bool, force_dir: bool = False) -> list[str]:
                 pass
         if not any(signs):
             problems.append(f"{path}/{KERNEL_FILE} is not Kilo's mind kernel and the card has no {REC_DIR}/, "
-                            "body.json or body-result.txt: not Kilo's card? (the netboot loader's card: --force)")
+                            "body.json or body-result.txt: not Kilo's card?")
     if problems and not force:
         raise CardError("; ".join(problems) + "; refusing (--force to write anyway)")
     return problems
@@ -451,7 +451,7 @@ def status_lines(card: Path, lines: int = 40) -> list[str]:
     if img.is_file():
         data = img.read_bytes()
         out.append(f"kernel7.img: {len(data)} bytes, crc32 {zlib.crc32(data):08x}, "
-                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel (the netboot loader?)")
+                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel")
                    + "".join(f"; {n} is left from before (the next write removes it)" for n in KERNEL_STALE
                              if (card / n).exists()))
     else:

@@ -14,8 +14,8 @@ today, and so what works here:
     kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
     kilo --host IP flash --rollback                flash the fallback the mind keeps (the image before)
-    kilo reboot --host IP                          restart the mind (on the Pi: back to the SD card's boot,
-                                                   e.g. the netboot loader); the body gets REST first
+    kilo reboot --host IP                          restart the mind (the Pi boots the SD card's kernel
+                                                   again); the body gets REST first
     kilo update --host IP [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
                                                    what kilo card PATH writes, through the mind: the body
                                                    flashed and kept on the card, the kernel onto the card; it

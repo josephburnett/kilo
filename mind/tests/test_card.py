@@ -71,7 +71,7 @@ def test_check_card_refusals(tmp_path):
         cli_card.check_card(card, force=False, force_dir=True)
     assert "Raspberry Pi OS" in cli_card.check_card(card, force=True, force_dir=True)[0]
     (card / "cmdline.txt").unlink()
-    # The netboot loader's card: no marker, no sign of Kilo.
+    # A card with no marker and no sign of Kilo.
     (card / "kernel7.img").write_bytes(b"circle loader")
     with pytest.raises(cli_card.CardError, match="not Kilo's mind kernel"):
         cli_card.check_card(card, force=False, force_dir=True)

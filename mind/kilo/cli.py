@@ -10,7 +10,7 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo guard [on|off|status]   the distance guard
     kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT | --rollback   the body
                                    firmware, through the mind or onto its boot card; or the fallback it keeps
-    kilo reboot   restart the mind (the Pi: back to its SD card's boot, e.g. the netboot loader)
+    kilo reboot   restart the mind (the Pi boots its SD card's kernel again)
     kilo update [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
                                    the mind kernel and the body firmware over the network, as kilo card writes them
     kilo fetch [--out DIR]         every saved boot the recordings folder lacks, as kilo card PATH --fetch
@@ -114,8 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "original's short names (pu, hsk, ...).")
     s.add_argument("name", help="the trick: " + " ".join(TRICK_NAMES))
 
-    s = sub.add_parser("reboot", help="restart the mind: the body gets REST, then the Pi reboots "
-                                      "(on the netboot card: the loader waits for the next kernel)")
+    s = sub.add_parser("reboot", help="restart the mind: the body gets REST, then the Pi reboots")
 
     s = sub.add_parser(
         "update", help="update Kilo over the network as kilo card PATH does on his SD card: the body firmware and "
@@ -135,9 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "runs the build sent (when it is this checkout's), that the body runs the image sent and "
                     "speaks the mind's protocol, and what the boot flash check wrote to body-result.txt. Before "
                     "sending, this checks that the kernel has this laptop's public key built in (kilo key show): "
-                    "a kernel without it would refuse this laptop afterwards. To put the netboot loader back on "
-                    "the card (no marker, no keys): kilo update --host IP --kernel "
-                    "kernel/build/netboot/kernel7.img --no-body --force.")
+                    "a kernel without it would refuse this laptop afterwards.")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
                    help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_REAR_UP=1")
     s.add_argument("--no-build", action="store_true",
@@ -154,8 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--flash-timeout", type=float, default=None, metavar="S",
                    help="seconds to wait for the body's flash to end (default 60)")
     s.add_argument("--force", action="store_true",
-                   help="install a kernel without the marker or without this laptop's key: how the netboot "
-                        "loader goes back on the card (--kernel kernel/build/netboot/kernel7.img --no-body --force)")
+                   help="install a kernel without the marker or without this laptop's key")
     s.add_argument("--wait", type=float, default=60.0, metavar="S",
                    help="seconds to wait for the mind to come back after its reboot and for the checks of both "
                         "builds (default 60; 0: do not wait)")

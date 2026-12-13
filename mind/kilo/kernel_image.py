@@ -45,8 +45,7 @@ def check_kernel(data: bytes, path: Path, force: bool, key: Any, verb: str = "wr
         if force:
             warnings.append(f"{path} is not the mind kernel (no {P.HOST_UPDATE_MARKER}); {done} anyway (--force)")
         else:
-            return [f"{path} has no {P.HOST_UPDATE_MARKER}: it is not the mind kernel (the netboot loader is "
-                    f"not either); to {verb} it anyway: --force"], []
+            return [f"{path} has no {P.HOST_UPDATE_MARKER}: it is not the mind kernel; to {verb} it anyway: --force"], []
     if key is not None and key.public not in data:
         if force:
             warnings.append(f"the kernel does not have this laptop's key ({key.fingerprint}): kilo --host from here "

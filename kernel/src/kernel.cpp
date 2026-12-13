@@ -68,8 +68,7 @@ using namespace kilo;
 
 // This image's identity for `kilo update --host`: the kernel updater
 // (mind/update/updater.h) installs an image only if this string is in it
-// (unless forced), so the netboot loader, which lacks it, or a wrong file is
-// not written over kernel7.img by mistake. used: kept by the compiler; and
+// (unless forced), so a wrong file is not written over kernel7.img by mistake. used: kept by the compiler; and
 // the start-up log line refers to it, so a build with Circle's GC_SECTIONS=1
 // (--gc-sections; off by default) keeps it too.
 extern "C" const char KiloMindKernelMarker[] __attribute__ ((used)) = KILO_HOST_UPDATE_MARKER;
@@ -459,8 +458,7 @@ TShutdownMode CKernel::Run (void)
 		// A laptop's REBOOT, or a kernel update installed (HostServer):
 		// the answer is queued; give the net task RebootFlushUs of passes to
 		// send it, then restart. The firmware boots the SD card again: its
-		// kernel7.img (on the netboot card: the loader, which waits for the
-		// next kernel; after an update: the new kernel).
+		// kernel7.img (after an update: the new kernel).
 		if (m_pMind->reboot_requested ())
 		{
 			if (nRebootAt == 0)

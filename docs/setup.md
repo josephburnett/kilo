@@ -93,7 +93,7 @@ A new, empty FAT card, once:
 
 ```sh
 make -C kernel boot                              # download the Pi's boot firmware
-kernel/tools/make-sd.sh /path/to/card --kernel   # boot files, config.txt, the kernel
+kernel/tools/make-sd.sh /path/to/card            # boot files, config.txt, the kernel
 ```
 
 Every update after that, with the card mounted at `CARD`:
