@@ -222,7 +222,8 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
                     and p.t_us - 2_000_000 <= m.t_us <= p.t_us), None)
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
                      rested_at(bat, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
-        if j.get("source", "").startswith("the predictor"):
+        asked = "the predictor" in j.get("source", "")  # the verdict and numbers today's predictor's, asked again
+        if asked:
             f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
         f.low_mv = min(during) if during else None
@@ -235,22 +236,24 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         if "margin" in w:
             f.margin_mm = int(w["margin"]) / 10
         nums = j.get("numbers")
-        if nums is None and p.keys and j.get("start") and not any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
-            # the watch went by the mind's own prediction: today's predictor asked again for the margin and verdict
+        today = asked and nums is not None
+        if not today and p.keys and j.get("start") and not any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
+            # the watch went by the mind's own prediction (the model of its build): today's predictor asked again
+            # for the margin and the verdict, which are today's model's
             try:
                 _, v = watch._asked(p, watch.start_posture(j["start"]["nose_up"], j["start"]["roll"]))
-                nums = v["numbers"]
+                nums, today = v["numbers"], True
                 if p.name not in watch.OWN_PATH:
                     f.tips = bool(v.get("tips"))
             except Exception:  # noqa: BLE001 - no engine-judge here: the mind's numbers only
                 pass
-        if nums and (f.load_kgcm is None or f.margin_mm is None):
+        if nums:
             if f.load_kgcm is None and nums.get("load_kgcm"):
                 f.load_kgcm = round(nums["load_kgcm"], 2)
                 f.over_s = round(nums.get("over_s", 0.0), 2)
                 lj = nums.get("load_joint")
                 f.load_joint = JOINT[lj] if isinstance(lj, int) and 0 <= lj < 11 else None
-            if f.margin_mm is None and nums.get("margin") is not None:
+            if (today or f.margin_mm is None) and nums.get("margin") is not None:
                 f.margin_mm = round(nums["margin"], 1)
             f.numbers_from = (f.numbers_from + " and " if f.numbers_from else "") + "the predictor asked again"
         ax = j.get("axes")
