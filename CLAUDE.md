@@ -16,6 +16,8 @@ Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P
 
 One clean system: one path for every request, one body model, nothing silent. Kilo learns his own body from data. After every floor run, check each move in the recording against what the model predicted, and feed what it shows back into the model. Finish this before adding features. `docs/known-gaps-worklist.md` lists every known way the model and the system are wrong or unmeasured. Driving that list to empty is the standing work of every session, on the laptop or the server.
 
+The owner does not read the code, so the architecture is yours to keep. At every review and merge look for the same thing built twice, text that tools must parse where data should be recorded, tests pinned to live numbers, dead code and special cases, and fix them or put them on the worklist. Tell him what you found in terms of what it buys: how well Kilo works, how much he can do, how reliable he is.
+
 ## Rules for the system
 
 - Every move is planned on the model in `protocol/spec.toml`, checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or add the gap to `docs/known-gaps-worklist.md`.
