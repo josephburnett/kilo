@@ -27,7 +27,6 @@ from . import model as M
 
 FLAGS_JOINTS = P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB | P.PoseFlags.JOINT_LB
 TRIPOD = P.SupportFlags.RB | P.SupportFlags.LB | P.SupportFlags.TAIL
-FEET = P.SupportFlags.LF | P.SupportFlags.RF | P.SupportFlags.RB | P.SupportFlags.LB
 QUEUED = 4  # keys sent ahead of the one being played toward (the body queues P.POSE_DEPTH)
 
 
@@ -120,15 +119,6 @@ class Board:
                          "on_tripod": d["stream_state"] != 0 and not d["stream_support"] & 3 and bool(d["stream_support"] & 12),
                          "fall": d["fall_state"]})
         return np.array(d["out"], float) / 16.0
-
-    def stop(self, k: int, stop_ticks: int, end) -> None:
-        """The mind's stop at the play's tick ``k``: the keys not sent are dropped, the queued ones held
-        where he is, then the straight line to ``end`` (joint dict) over ``stop_ticks``, on its four feet."""
-        self.sent = len(self.keys)
-        ang = [float(end[n]) for n in JOINTS]
-        m = self._pose(ang, 0.0, 0.0, flags=int(FLAGS_JOINTS), support=int(FEET))
-        m.tick = (self.t0 + k + stop_ticks) & 0xFFFF
-        self._send(m)
 
     def close(self) -> None:
         self.core.close()

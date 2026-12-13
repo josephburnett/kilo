@@ -18,7 +18,6 @@ constexpr Servos kServos = Servos::Reseated;  // the servos as the posture moves
 constexpr int kSlots = 16;
 constexpr int kRowBytes = kSlots + 4;  // 16 angles, speed, delay, trigger axis, trigger angle
 const int8_t kLimits[kSlots][2] = KILO_JOINT_LIMITS_INIT;
-constexpr real kWatchRollDeg = 15;     // the roll guard: this much past the most the model predicts
 
 // Arduino's round(): half away from zero, of a / b (b > 0).
 int round_div(int a, int b) { return a >= 0 ? (2 * a + b) / (2 * b) : -((-2 * a + b) / (2 * b)); }
@@ -620,14 +619,6 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
   return true;
 }
 
-void Skills::watch(tricks::Trick* t, const Screen& s) {
-  // no band of its own: the player watches its pitch and roll paths (track_a16, track_roll_a16) with the
-  // watch's band (tricks/model.h kWatchBandA16, plus the predictor's widening), OFF BALANCE after kWatchOver
-  // readings, and stops it (tricks/player.h)
-  t->track_band_a16 = 0;
-  t->roll_max_a16 = (int16_t)round_i((s.roll_most + kWatchRollDeg) * 16);
-}
-
 void Skills::finish(const BodyModel& m) {
   Screen s;
   uint32_t ticks = 0;
@@ -678,7 +669,6 @@ void Skills::finish(const BodyModel& m) {
   t.watch_from = 0;
   t.watch_until = 0;
   t.land_to = o.land;
-  watch(&t, s);
   const char* p = tricks::trick_problem(t);
   if (p != nullptr) {
     fail(p);

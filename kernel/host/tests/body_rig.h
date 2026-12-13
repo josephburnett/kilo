@@ -47,7 +47,8 @@ struct FakeBody {
   // stream, the attitude it reports is the POSE keys' (the mind's prediction; the first key's move from the
   // posture's attitude it held), along the key's ease, in straight lines (the model's bends, engine/predict.h
   // knots, are not in it),
-  // kFollowLagTicks late as the servos are, plus `pitch` and `roll` (what a test adds: a push, a tip);
+  // answered as the model's servos answer ([model] servo_lag_ms, then a first-order servo_tau_ms, as the
+  // mind's watch has it), plus `pitch` and `roll` (what a test adds: a push, a tip);
   // otherwise `pitch` and `roll` plus the attitude the model predicts for the posture it holds (the spec's
   // [[postures]]: SIT about 26 deg nose up, REST rolled on three feet, the sensor's 2.3 deg nose down level),
   // so the state estimate reads what the mind asked for. follow_model = false: only `pitch` and `roll` (and,
@@ -72,7 +73,7 @@ struct FakeBody {
       posture_att_roll = kRows[row].roll;
     }
   }
-  static constexpr int kFollowLagTicks = 6;
+  static constexpr double kDeadTicks = (double)KILO_MODEL_SERVO_LAG_MS / KILO_TICK_MS;
   struct ModelKey {
     int32_t tick;
     int16_t pitch, roll;
@@ -81,14 +82,14 @@ struct FakeBody {
   std::vector<ModelKey> model_keys;
   int32_t tick_unwrapped(uint16_t t16) const { return (int32_t)tick + (int16_t)(t16 - tick); }
   bool following() const { return follow_model && !model_keys.empty(); }
-  void model_attitude(int16_t* p, int16_t* r) const {
+  // the keys' attitude at tick `at` (as commanded)
+  void model_attitude(double at, double* p, double* r) const {
     *p = *r = 0;
     if (!following()) {
       *p = posture_att;
       *r = posture_att_roll;
       return;
     }
-    int32_t at = (int32_t)tick - kFollowLagTicks;
     const ModelKey* prev = nullptr;
     for (const ModelKey& k : model_keys) {
       if (k.tick > at) {
@@ -97,10 +98,11 @@ struct FakeBody {
           *r = k.roll;
           return;
         }
-        double u = (double)(at - prev->tick) / (double)(k.tick - prev->tick);
+        double u = (at - prev->tick) / (double)(k.tick - prev->tick);
+        if (u < 0) u = 0;
         if (k.ease) u = (1 - std::cos(3.14159265358979 * u)) / 2;
-        *p = (int16_t)(prev->pitch + (k.pitch - prev->pitch) * u);
-        *r = (int16_t)(prev->roll + (k.roll - prev->roll) * u);
+        *p = prev->pitch + (k.pitch - prev->pitch) * u;
+        *r = prev->roll + (k.roll - prev->roll) * u;
         return;
       }
       prev = &k;
@@ -108,10 +110,34 @@ struct FakeBody {
     *p = model_keys.back().pitch;
     *r = model_keys.back().roll;
   }
+  // the body's answer to the keys (a16), stepped in quarter ticks up to answered_at_
+  double answer_[2] = {};
+  double answered_at_ = 0;
+  bool answering_ = false;
+  void servo_answer(int16_t* p, int16_t* r) {
+    double x = (double)tick - kDeadTicks, cp = 0, cr = 0;
+    if (!following() || !answering_) {
+      model_attitude(x, &cp, &cr);
+      answer_[0] = cp;
+      answer_[1] = cr;
+      answered_at_ = x;
+      answering_ = following();
+    }
+    while (answered_at_ < x) {
+      double dt = x - answered_at_ < 0.25 ? x - answered_at_ : 0.25;
+      answered_at_ += dt;
+      model_attitude(answered_at_, &cp, &cr);
+      double k = 1 - std::exp(-dt * KILO_TICK_MS / KILO_MODEL_SERVO_TAU_MS);
+      answer_[0] += (cp - answer_[0]) * k;
+      answer_[1] += (cr - answer_[1]) * k;
+    }
+    *p = (int16_t)std::lround(answer_[0]);
+    *r = (int16_t)std::lround(answer_[1]);
+  }
   void telemetry() {
     kilo_telemetry_t t = {};
     int16_t mp = 0, mr = 0;
-    model_attitude(&mp, &mr);
+    servo_answer(&mp, &mr);
     t.tick = tick++;
     t.mode = mode;
     t.epoch = epoch;

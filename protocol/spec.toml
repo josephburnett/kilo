@@ -1104,6 +1104,12 @@ hi = 60
 #                 knees can fold, a right hind leg 1.5 times as soft: Kp 0.99 overshoots to the
 #                 other side and he falls forward, 0.75 overshoots 2 deg, 0.5 does not; half of
 #                 the mind's 0.99 keeps a margin of about 1.5 below the first overshoot.
+#   slew_deg_per_tick  the correction moves at most this far a tick (50 deg/s at 50 Hz)
+#   lowpass_shift      ...after a low-pass that moves 1 / 2^this of the way a tick (1/4: a time
+#                 constant of 70 ms). Both are how the board's code is written (body/src/core/
+#                 balance.h BAL_SLEW_A16, balance.cpp); mind/tests/test_one_model.py holds the two to
+#                 each other. The mind's watch reads them: what the board can take back and how soon
+#                 (kernel/mind/tricks/model.h GuardWatch).
 [balance]
 kp_q8 = 128
 kd_ms = 30
@@ -1111,6 +1117,8 @@ deadband_deg = 2
 max_corr_deg = 15
 limit_deg = 30
 tripod_share_256 = 128
+slew_deg_per_tick = 1
+lowpass_shift = 2
 
 # The body's fall reflex (body/src/core/reflex.h): the tilt past which, on 6 IMU samples in a row,
 # he has fallen (TELEMETRY pitch and roll, deg).

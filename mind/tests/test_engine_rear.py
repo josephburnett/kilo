@@ -30,6 +30,13 @@ from kilo.tricks import dynamics as D
 from kilo.tricks.model import CANONICAL, Trick
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rear_up_2026_12_01_b20.json"
+# How near the plan the dynamics' play keeps (deg): the roll, the nose up off the predicted path, and the nose
+# up past the stand's.
+NEAR_ROLL_DEG, NEAR_PATH_DEG, NEAR_TOP_DEG = 9, 12, 10
+
+
+def _pitch_most(info) -> float:
+    return info["predicted"][info["top_frame"]] + NEAR_TOP_DEG
 LAG_S = 0.12  # tricks/model.h kTrackLagUs
 SOFT_LEFT = (("lb_shoulder", 1.5), ("lb_knee", 1.5), ("rb_shoulder", 0.5), ("rb_knee", 0.5))
 MODEL = BodyModel()
@@ -85,8 +92,8 @@ def test_the_move_as_made(rear):
     assert 66 < top["pitch"] <= top["cap"] == 70 and top["top_margin"] >= 12 and top["paw"] > 200
     assert top["reach"] > top["paw"]
     assert top["sh"] <= MODEL.hold_kgcm and top["kn"] <= MODEL.hold_kgcm and top["kn"] < top["sh"]
-    assert top["room"] >= MODEL.tripod_lean_deg and top["back"] > info["watch"]["pitch_max"] - top["pitch"]
-    assert info["watch"]["pitch_max"] < P.FALL_TRIPOD_PITCH_DEG
+    assert top["room"] >= MODEL.tripod_lean_deg and top["back"] > 10  # engine/rear.h kRearBackMarginDeg
+    assert top["pitch"] <= top["cap"] < P.FALL_TRIPOD_PITCH_DEG
     # the tail: centred in every frame, its servo next to nothing (the floor's push goes through its shaft)
     assert all(f.angles[2] == 0 for f in t.frames), [f.angles[2] for f in t.frames]  # joint 2: the tail
     assert top["tail_kgcm"] < 0.01 and 10 < top["tail_g"] < 100
@@ -102,9 +109,7 @@ def test_the_move_as_made(rear):
     assert info["load_peak"] > MODEL.hold_kgcm  # the quick rise and lower: past it, within hold_over_s in all
     assert 0 < info["over_up"] + info["over_down"] <= MODEL.hold_over_s
     assert info["pawed"] and {"stretch", "bat_l", "bat_r"} <= set(names)
-    assert info["watch"]["band"] == 12 and info["watch"]["roll_max"] == 9
     assert info["watch"]["from"] == 1
-    assert abs(info["watch"]["rate_max"] - (90 + top["rate_plan"])) < 0.1
     # every eased move inside the body's slew at its fastest (pi/2 x its mean): boot 22's "up" was cut
     for a, b in zip(t.frames, t.frames[1:]):
         big = max(abs((b.angles[j] or 0) - (a.angles[j] or 0)) for j in CANONICAL)
@@ -152,17 +157,16 @@ def _on_the_stand(t, info, pr):
 @pytest.mark.parametrize("band", ["fitted", "com_dx+4", "com_dy+3", "com_dz-10", "sag+1.5", "slow servos 70+100ms",
                                   "softer, further right"])
 def test_played_on_the_dynamics(rear, band):
-    """No fall, the roll inside the roll watch, the path inside the path watch's band (it would not stop
-    him), on the hind feet and the tail tip alone at the end of the stand's hold, the hind servos at most
+    """No fall, the roll inside NEAR_ROLL_DEG, the path within NEAR_PATH_DEG of the plan, on the hind feet and the tail tip alone at the end of the stand's hold, the hind servos at most
     what the load model says, and he ends standing on all four feet."""
     t, info = rear
     p = dict(D.bands())[band]
     pr = play(t, p)
     off, up = _path_and_contacts(t, info, pr)
     assert pr.fell is None
-    assert np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"]
-    assert off.max() < info["watch"]["band"], (band, off.max())
-    assert pr.nose_up.max() < info["watch"]["pitch_max"]
+    assert np.max(np.abs(pr.roll[up])) < NEAR_ROLL_DEG
+    assert off.max() < NEAR_PATH_DEG, (band, off.max())
+    assert pr.nose_up.max() < _pitch_most(info)
     c = _on_the_stand(t, info, pr)
     assert {"rb_foot", "lb_foot", "tail"} <= c and not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee", "butt_l",
                                                             "butt_r"}), c
@@ -177,8 +181,8 @@ def test_played_on_the_dynamics_at_every_corner(rear):
     for name, p in D.bands():
         pr = play(t, p)
         off, up = _path_and_contacts(t, info, pr)
-        assert pr.fell is None and np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"], name
-        assert off.max() < info["watch"]["band"], (name, off.max())
+        assert pr.fell is None and np.max(np.abs(pr.roll[up])) < NEAR_ROLL_DEG, name
+        assert off.max() < NEAR_PATH_DEG, (name, off.max())
         assert "tail" in _on_the_stand(t, info, pr), name
 
 
@@ -379,15 +383,15 @@ def test_boot22_the_tail_on_his_right_does_not_roll_him_right():
 def test_the_new_move_on_the_boot22_bodies(rear, band):
     """The move as it is now on the bodies that reproduce boot 22, the tail's tip on his left (the owner's
     report: the model's tail sign wrong) or on his right: the tail is centred in every frame (servo 0), so its
-    sign does not move it: inside the path watch's band and under the pitch guard, level, and he ends standing."""
+    sign does not move it: near the plan (NEAR_PATH_DEG, NEAR_TOP_DEG), level, and he ends standing."""
     t, info = rear
     p = D.NOMINAL.with_(**H.B22_TAIL_LEFT)
     if band != "tail on his left":
         p = p.with_(tail_sign=1.0, com_dy=-3.0)
     pr = play(t, p)
     off, up = _path_and_contacts(t, info, pr)
-    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"]
-    assert off.max() < info["watch"]["band"] and pr.nose_up.max() < info["watch"]["pitch_max"]
+    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < NEAR_ROLL_DEG
+    assert off.max() < NEAR_PATH_DEG and pr.nose_up.max() < _pitch_most(info)
     assert {"lb_foot", "rb_foot", "lf_foot", "rf_foot"} <= pr.contacts[-1]
 
 
@@ -435,18 +439,14 @@ def test_boot25_the_corrected_model_predicts_how_far_back_he_sat():
 
 
 def test_the_new_move_on_the_boot25_model_runs_to_its_end(rear):
-    """The move made on the corrected model, played on its trick dynamics: no guard of the player's would stop
-    it (the path within its band, the nose under the pitch guard and rising slower than the rate guard, the
-    roll inside 9), and he ends standing on all four feet."""
+    """The move made on the corrected model, played on its trick dynamics: it keeps near the plan (the path
+    within NEAR_PATH_DEG, the nose under the stand's by NEAR_TOP_DEG, the roll inside NEAR_ROLL_DEG), and he
+    ends standing on all four feet."""
     t, info = rear
     pr = play(t, D.NOMINAL)
     off, up = _path_and_contacts(t, info, pr)
-    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < info["watch"]["roll_max"]
-    assert off.max() < info["watch"]["band"] and pr.nose_up.max() < info["watch"]["pitch_max"]
-    st = D.starts(t)
-    w = (pr.t >= st[info["watch"]["from"]]) & (pr.t < st[info["watch"]["until"]])
-    rate = np.diff(pr.nose_up) / np.diff(pr.t)
-    assert rate[w[1:]].max() < info["watch"]["rate_max"]
+    assert pr.fell is None and np.max(np.abs(pr.roll[up])) < NEAR_ROLL_DEG
+    assert off.max() < NEAR_PATH_DEG and pr.nose_up.max() < _pitch_most(info)
     assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]
 
 
@@ -488,7 +488,7 @@ def test_boot20_the_model_predicts_the_rise_not_the_slump(boot20):
     for p in plays:
         assert abs(_rec_at(p, 2.44, 1) - dyn(2.44)) < 5.5 and abs(_rec_at(p, 3.2, 1) - dyn(3.2)) < 2.5
         assert dyn(4.5) - _rec_at(p, 4.5, 1) > 9  # the model holds; Kilo sank
-    # the new path watch would have stopped boot 20's slump (more than 10 deg off the given prediction)
+    # boot 20's slump: more than 10 deg off the given prediction
     assert pred_up - 12.2 > 10
 
 

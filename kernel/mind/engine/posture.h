@@ -37,8 +37,7 @@
 // posture is latched, if the goal asks for it: the board is not driven
 // through its balance), the end posture the goal's, so the board holds the
 // posture from where the move left the joints (the same angles: no move).
-// Stopped (a key, a guard), it ends in that posture over kStopTicks. The
-// player stops it past kRollMaxDeg of roll.
+// Stopped (a key, the watch), it ends in that posture over kStopTicks.
 //
 // Working a way out follows some 50 candidates through the rest finder and
 // the one taken through the predictor's five models,
@@ -74,7 +73,6 @@ constexpr int kStageMinTicks = 10;            // ...a stage never quicker than t
 constexpr int kStageHoldTicks = 5;            // between two stages
 constexpr int kEndHoldTicks = 5;              // at the end, before the posture is latched
 constexpr int kStopTicks = 40;                // stopped: to the end posture over this
-constexpr real kRollMaxDeg = 25;              // the player stops the move past this roll
 constexpr real kPostureTempoMin = (real)0.5;
 constexpr real kPostureTempoMax = (real)1.5;
 constexpr int kMaxStages = 6;                 // two moves (through another posture) of three stages

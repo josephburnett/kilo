@@ -122,9 +122,6 @@ int trick(int argc, char** argv) {
   printf("trick lean_dx %.3f lean_roll %.3f margin %.3f repeats %u loop %u %u\n", (double)w.lean_dx(),
          (double)w.lean_roll(), (double)w.margin(), (unsigned)t.repeats, (unsigned)t.loop_start, (unsigned)t.loop_end);
   print_frames(t);
-  for (int i = 0; i < t.n_guards; i++)
-    printf("guard %u %d %d %d\n", (unsigned)t.guards[i].frame, (int)t.guards[i].lo_a16, (int)t.guards[i].hi_a16,
-           (int)t.guards[i].roll_a16);
   return 0;
 }
 
@@ -363,16 +360,26 @@ int rear(int argc, char** argv) {
   printf(" edge %.2f edge_at %s drop %.1f drop_at %s stop_margin %.2f stop_drop %.1f stop_at %s pawed %d down %d", (double)r.edge(),
          r.edge_where(), (double)r.drop(), r.drop_where(), (double)r.stop_margin(), (double)r.stop_drop(), r.stop_where(),
          r.pawed() ? 1 : 0, r.down_frame());
-  printf(" crouch_pitch %.2f crouch_shank %.1f crouch_sh %.3f crouch_kn %.3f rate_plan %.1f\n", (double)r.crouch_pitch(),
-         (double)r.crouch_shank_mm(), (double)r.crouch_sh_kgcm(), (double)r.crouch_kn_kgcm(), (double)r.rate_plan());
+  printf(" crouch_pitch %.2f crouch_shank %.1f crouch_sh %.3f crouch_kn %.3f\n", (double)r.crouch_pitch(),
+         (double)r.crouch_shank_mm(), (double)r.crouch_sh_kgcm(), (double)r.crouch_kn_kgcm());
   printf("work rest_steps %u\n", (unsigned)steps);
-  printf("watch band %d from %u until %u pitch_max %d rate_max %d roll_max %d stop_ticks %u\n", (int)t.track_band_a16,
-         (unsigned)t.watch_from, (unsigned)t.watch_until, (int)t.pitch_max_a16, (int)t.rate_max_a16, (int)t.roll_max_a16,
+  printf("watch from %u until %u stop_ticks %u\n", (unsigned)t.watch_from, (unsigned)t.watch_until,
          (unsigned)t.stop_ticks);
   print_frames(t);
   for (int i = 0; i < t.n_frames; i++)
     printf("pose %d %s predicted %.2f land %d load %.3f\n", i, r.frame_name(i), (double)r.predicted(i),
            (int)r.landing(i), (double)r.frame_load(i));
+  // the predictor as the player asks it for the rear-up (its own path: the nominal model alone, from STAND):
+  // per frame the support its key declares and the room each way (engine/predict.h)
+  static Predictor pr;
+  Joints from;
+  if (posture_joints(KILO_POSTURE_STAND, &from) &&
+      pr.ask(m, t, false, &from, false) == PlanState::Planning && pr.plan(kAllSteps) == PlanState::Ready) {
+    const Prediction& p = pr.result();
+    for (int i = 0; i < p.n; i++)
+      printf("room %d %s support %u roll %.2f %.2f pitch %.2f %.2f\n", i, r.frame_name(i), (unsigned)p.support[i],
+             p.room[i][0] / 16.0, p.room[i][1] / 16.0, p.room[i][2] / 16.0, p.room[i][3] / 16.0);
+  }
   return 0;
 }
 
@@ -395,9 +402,11 @@ int tripod_of(int argc, char** argv) {
 // at F drop D why TEXT" (the servo load: the most a leg servo carries, kg cm, which canonical joint, in the move
 // into which frame, and the seconds past [model.servo] hold_kgcm at 1x; rocks: a topple past kDropMaxMm or a
 // corner in another stance, and "rock TEXT" on the next line says which), then per frame
-// "frame F pitch P roll R wide W four_feet 0|1 knot U P R tripod 0|1 support S" (TELEMETRY degrees; wide: the
+// "frame F pitch P roll R wide W four_feet 0|1 knot U P R tripod 0|1 support S room R+ R- P+ P-" (TELEMETRY degrees; wide: the
 // band's widening; knot: the move's bend, U of the way along (0: none) and the pitch and roll there; tripod: on
-// the hind feet and the tail's tip only; support: the POSE support bits the key declares there).
+// the hind feet and the tail's tip only; support: the POSE support bits the key declares there; room: how far
+// he can be tipped along the move each way before his centre of mass is over the edge, roll growing, falling,
+// pitch growing, falling).
 // NAME "-": the trick from stdin, as the laptop rebuilds one from the POSE keys a recording holds:
 // "frames N" then N lines "dur hold flags a0 .. a10" (whole degrees, canonical order, -128 unchanged), and
 // optionally before them "from a0 .. a10" (the pose he started in).
@@ -491,9 +500,11 @@ void print_prediction(const tricks::Trick& t, const Joints* from, const planner:
          (double)r.edge, r.edge_frame, r.rocks ? 1 : 0, r.rock_frame, (double)r.drop, r.why != nullptr ? r.why : "-");
   if (r.rocks) printf("rock %s\n", r.rock_why != nullptr ? r.rock_why : "-");
   for (int f = 0; f < r.n; f++)
-    printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d knot %.4f %.2f %.2f tripod %d support %u\n", f,
-           r.pitch[f] / 16.0, r.roll[f] / 16.0, r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0, r.knot_u[f] / 255.0,
-           r.knot_pitch[f] / 16.0, r.knot_roll[f] / 16.0, r.tripod[f] ? 1 : 0, (unsigned)r.support[f]);
+    printf("frame %d pitch %.2f roll %.2f wide %.2f four_feet %d knot %.4f %.2f %.2f tripod %d support %u room %.2f %.2f "
+           "%.2f %.2f\n",
+           f, r.pitch[f] / 16.0, r.roll[f] / 16.0, r.wide[f] / 16.0, r.four_feet[f] ? 1 : 0, r.knot_u[f] / 255.0,
+           r.knot_pitch[f] / 16.0, r.knot_roll[f] / 16.0, r.tripod[f] ? 1 : 0, (unsigned)r.support[f],
+           r.room[f][0] / 16.0, r.room[f][1] / 16.0, r.room[f][2] / 16.0, r.room[f][3] / 16.0);
 }
 
 int main(int argc, char** argv) {

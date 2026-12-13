@@ -160,6 +160,27 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
 // it may rest on three feet with the fourth a hair up and a margin of 2 mm to their triangle; on Kilo the
 // fourth carries too (the legs give).
 real support_margin(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
+// How far he can be tipped from rest r, each way, before his centre of mass is over the edge of what carries
+// him (what support_margin() counts). Each way the centre of mass's ray along the floor (sideways for the roll,
+// along him for the pitch) to the edge, d, at its height h above the floor gives the tip atan(d / h) about
+// that edge (tip[]); turning him that far about the floor's axis gives the change TELEMETRY reads (deg[]: on
+// the hind feet, nose up 68, a tip sideways reads as 2.5 times as much roll), so that it compares with the
+// error the body reports. The ways, in this order: the roll growing (his left side down, the centre of mass to
+// his left), the roll falling, the pitch growing (nose down), the pitch falling. 0 that way: the centre of mass
+// is not inside (two points or fewer carry him, or it is outside). Rigid and quasi-static: a leg that gives
+// (the hind legs on the stand) is not in it.
+struct Room {
+  real deg[4] = {};  // TELEMETRY degrees
+  real tip[4] = {};  // the tip about the edge, degrees
+};
+Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
+// Tipped kTipPastDeg past that edge (way: Room's order), he comes to rest on what he may rest on without
+// having gone over (kNotOver; engine/predict.h's verdict): over that edge he lands (off the hind feet onto the
+// front ones, three feet onto the fourth), not falls. Then his room that way runs on to the landing's own edge:
+// how far the landing turns him that way plus the landing's room on (deg); -1 when he does not land. A
+// rest() call's work.
+constexpr real kTipPastDeg = 2;
+real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, const Room& room, int way);
 struct WorstLoad {
   real kgcm = 0;
   int joint = 0;

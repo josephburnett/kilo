@@ -311,7 +311,7 @@ bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStan
   if (room < m.tripod_lean_deg) return false;
   // the pitch watch stops him before he goes over backward
   real back = back_tip_deg(m, j, r);
-  if (back <= kRearPitchOverDeg) return false;
+  if (back <= kRearBackMarginDeg) return false;
   out->room_deg = room;
   out->room_kn_deg = m_max(kn_r, kn_l);
   out->back_deg = back;
@@ -764,21 +764,9 @@ void Rear::finish() {
   trick_.end_posture = KILO_POSTURE_STAND;
   trick_.frames = kf_;
   trick_.stop_ticks = (uint8_t)kRearStopTicks;
-  trick_.roll_max_a16 = (int16_t)round_i(kRearRollMaxDeg * 16);
   trick_.track_a16 = track_;
-  trick_.track_band_a16 = (int16_t)round_i(kRearTrackBandDeg * 16);
   trick_.watch_from = 1;                   // from the crouch on
   trick_.watch_until = (uint8_t)(n_ - 1);  // ...until he stands up at the end
-  trick_.pitch_max_a16 = (int16_t)(track_[top_frame_] + round_i(kRearPitchOverDeg * 16));
-  // the rate guard: past the fastest rise the path itself plans in the watched frames (the cosine ease's
-  // peak, pi/2 x the mean), by kRearRateMaxDps
-  rate_plan_ = 0;
-  for (int i = trick_.watch_from; i < n_; i++) {
-    real rise = (real)(track_[i] - track_[i - 1]) / 16;
-    real s = (real)kf_[i].dur * (real)KILO_TICK_MS / 1000;
-    if (rise > 0 && s > 0) rate_plan_ = m_max(rate_plan_, planner::kPi / 2 * rise / s);
-  }
-  trick_.rate_max_a16 = (int16_t)round_i((kRearRateMaxDps + rate_plan_) * 16);
   trick_.frame_names = frame_names_;
   trick_.land_to = land_;
   const char* p = tricks::trick_problem(trick_);

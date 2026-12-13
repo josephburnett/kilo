@@ -1417,6 +1417,9 @@ enum kilo_param_id {
 #define KILO_BALANCE_LIMIT_DEG 30
 /* On the hind feet and the tail's tip the body's Kp is SET_BALANCE's x this / 256. */
 #define KILO_BALANCE_TRIPOD_SHARE_256 128
+/* The correction moves at most this far a tick, through a low-pass of 1 / 2^LOWPASS_SHIFT a tick. */
+#define KILO_BALANCE_SLEW_DEG_PER_TICK 1
+#define KILO_BALANCE_LOWPASS_SHIFT 2
 /* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180

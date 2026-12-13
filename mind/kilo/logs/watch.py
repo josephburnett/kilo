@@ -10,16 +10,23 @@ between them, every TELEMETRY):
 1. the model's attitude at each key: the mind's own prediction when the recording has it (its "model"
    MARKs and the keys' attitude, from 2026-12-02 on), else the same predictor asked again on the laptop
    (``kilo.engine.predict``: kernel/mind/engine/predict.h through engine-judge) with the keys' joint
-   angles, from the posture he started in (sitting when the nose was up more than 15 deg);
-2. between two keys the prediction moves along the key's ease, kLagTicks (120 ms) late, as the mind's
-   watch has it (tricks/model.h GuardWatch), through the move's knot where the model's path bends
+   angles, from the posture he started in (sitting when the nose was up more than 15 deg); and from the
+   predictor asked again, per frame, what he stands on and how far he can be tipped each way before his
+   centre of mass is over its edge (the room; engine/rest.h tilt_room, a landing that way unlimited);
+2. between two keys the prediction moves along the key's ease, through the move's knot where the model's
+   path bends, and the body answers it as the model's servos do: their dead time (50 ms), then their lag
+   (a first-order 70 ms), as the mind's watch has it (tricks/model.h GuardWatch). A move whose keys step
+   faster than the servos answer is followed where the body can be, not where the keys jump
    (engine/predict.h: the mind's "model knot=" MARK, or for a recording without it the predictor asked
    again for the knots alone; lying down, the roll comes only once the left front knee is at the
    end of its travel, five sixths of the way through the move);
-3. OFF BALANCE: WATCH_OVER readings in a row with roll or nose up more than BAND_DEG (plus the
-   prediction's widening for that key) off the model. The worst difference, and the model's verdict
-   (it tips) are reported too. A play with no keys (protocol 2 recordings, boots up to 18) is judged
-   by its roll alone: more than BAND_DEG from where it started.
+3. OFF BALANCE, the mind's one rule (tricks/model.h GuardWatch): on either axis the attitude, carried on
+   at the error's rate for as long as nothing can act on it yet (``lead()``: the board's correction where
+   it takes the error back, else the stop), past the attitudes the move passes through (its ends and its
+   knot) by more than the room that way, on WATCH_OVER readings in a row. Behind the move (where the
+   model had him a moment ago) is not past it. The worst difference, and the model's verdict (it tips) are reported too. A play
+   with no keys (protocol 2 recordings, boots up to 18) has no model to judge it by: its roll from where
+   it started is reported.
 
     python -m kilo.logs tricks FILE.krec [--json]      every trick, OFF BALANCE ones loudly
     python -m kilo.logs summary FILE.krec              ... at the end of the summary
@@ -37,13 +44,16 @@ from typing import Any
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 
-BAND_DEG = 8.0          # tricks/model.h kWatchBandA16
-WATCH_OVER = 5          # tricks/model.h kWatchOver: readings in a row (0.2 s at 25 a second)
-LAG_TICKS = 6           # tricks/model.h kTrackLagUs: 120 ms
+DEAD_TICKS = P.MODEL_SERVO_LAG_MS / P.TICK_MS  # the servos' dead time (then their lag, MODEL_SERVO_TAU_MS)
 MAX_FRAMES = 24         # the predictor's frames at once
-# Moves with their own path, planned on the model with their own checks (engine/rear.h): the mind does
-# not refuse them on the predictor's corners (a rock back onto the haunches is their design), and the
-# get-up (its keys FALL_OK) is not watched at all.
+# The one rule (tricks/model.h GuardWatch), from the spec: what the board's balance takes back and how soon.
+WATCH_OVER = 2                                                     # readings in a row past the room
+REACH_DEG = float(P.BALANCE_DEFAULTS["max_corr_deg"])              # the correction's clamp
+FOLLOW_DPS = P.BALANCE_SLEW_DEG_PER_TICK * 1000.0 / P.TICK_MS      # its slew: 50 deg/s
+FILTER_S = -(P.TICK_MS / 1000) / math.log(1 - 2.0 ** -P.BALANCE_LOWPASS_SHIFT)  # its low-pass: 70 ms
+SERVO_S = (P.MODEL_SERVO_LAG_MS + P.MODEL_SERVO_TAU_MS) / 1000     # the servos' dead time and lag
+BOARD_S = FILTER_S + SERVO_S                                       # the board's correction acts: 190 ms
+STOP_S = 1 / P.TELEMETRY_DEFAULT_HZ + P.TICK_MS / 1000 + SERVO_S   # a stop acts (the next reading's): 180 ms
 OWN_PATH = ("rear_up",)
 
 _PLAY = re.compile(r"trick (\S+): playing \(id (\d+), speed (\d+)/64(, mirrored)?(?:, design \d+)?\)"
@@ -72,6 +82,7 @@ class Play:
     keys: list[Key] = field(default_factory=list)
     telemetry: list[tuple[int, Any]] = field(default_factory=list)
     model: dict[str, Any] = field(default_factory=dict)  # the mind's "model" marks (deg; knot: frame -> (u, p, r))
+    path: list[float] = field(default_factory=list)  # a move's own path, its "path predicted=" mark (nose up, deg)
     watch: dict[str, str] = field(default_factory=dict)          # the mind's "watch" mark
 
 
@@ -128,6 +139,8 @@ def plays(s: flight.Stream) -> list[Play]:
                                                for f, u, a, b in (x.split(":") for x in v.split(",") if x.count(":") == 3)}
                 elif mk.word == "watch":
                     p.watch = dict(mk.fields)
+                elif mk.word == "path" and "predicted" in mk.fields:
+                    p.path = [int(x) / 10 for x in mk.fields["predicted"].split(",") if x.strip().lstrip("-").isdigit()]
     return out
 
 
@@ -167,7 +180,7 @@ def _key_frames(keys: list[Key]) -> list[int]:
     return idx
 
 
-Pred = tuple[float, float, float, Any]  # TELEMETRY pitch, roll, the band's widening (deg), the knot into it or None
+Pred = tuple[float, float, Any, int, Any]  # TELEMETRY pitch, roll (deg), the knot into it or None, the support, the room
 
 
 def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -200,35 +213,64 @@ def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, 
 
 
 def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]]:
-    """(per key: TELEMETRY pitch, roll, the band's widening, deg, and the knot of the move into it) and the
-    predictor's verdict, from the recording's own prediction or the predictor asked again. A knot belongs
-    to the first key of its frame, the move into it."""
+    """(per key: TELEMETRY pitch, roll, deg, the knot of the move into it, what he stands on (POSE support
+    bits) and the room each way) and the predictor's verdict, from the recording's own prediction or the
+    predictor asked again (the support and the room always the predictor's, asked again: no recording
+    carries them). A knot belongs to the first key of its frame, the move into it. A move with its own path
+    sent before POSE carried more than 30 deg (protocol 3.1): its keys at 30 nose up carry the path's stand
+    instead (its "path predicted=" mark; the stand's frames all have the one value)."""
     idx = _key_frames(p.keys)
     first_of = [i == 0 or idx[i] != idx[i - 1] for i in range(len(idx))]
+    per_frame, verdict = _asked(p, start)
+    sup = [f.get("support", 0) for f in per_frame]
+    room = [f.get("room") for f in per_frame]
     if p.model.get("pitch") and p.keys and all(k.pitch or k.roll for k in p.keys[:1]):
-        wide = p.model.get("wide") or []
-        # the keys carry the mind's prediction (per key); the widening is per frame: the largest
-        w = max(wide) if wide else 0.0
-        verdict: dict[str, Any] = {"source": "the mind's"}
+        mine: dict[str, Any] = {"source": "the mind's, the room the predictor's asked again"}
+        mine.update({k: v for k, v in verdict.items() if k != "source"})
         knots = p.model.get("knot")
         if knots is None:  # recorded before the knots (boots up to 23): the predictor's, asked again
-            try:
-                fr, _ = _asked(p, start)
-                knots = {f: x["knot"] for f, x in enumerate(fr) if x.get("knot")}
-                verdict["source"] = "the mind's, its knots the predictor's asked again"
-            except Exception:  # noqa: BLE001 - no engine-judge here: straight lines
-                knots = {}
+            knots = {f: x["knot"] for f, x in enumerate(per_frame) if x.get("knot")}
         elif idx and idx[-1] + 1 != len(p.model["pitch"]):
             knots = {}  # the keys' poses are not the trick's frames one to one (a loop played out): not placed
-        return [(k.pitch / 16, k.roll / 16, w, knots.get(idx[i]) if first_of[i] else None)
-                for i, k in enumerate(p.keys)], verdict
-    per_frame, verdict = _asked(p, start)
-    return [(per_frame[i]["pitch"], per_frame[i]["roll"], per_frame[i]["wide"],
-             per_frame[i].get("knot") if first_of[n] else None) for n, i in enumerate(idx)], verdict
+        stand = max(p.path) if p.path else None
+        out = []
+        for i, k in enumerate(p.keys):
+            pitch = k.pitch / 16
+            if stand is not None and stand > 30 and abs(k.pitch) == 30 * 16:
+                pitch = -stand
+            out.append((pitch, k.roll / 16, knots.get(idx[i]) if first_of[i] else None, sup[idx[i]], room[idx[i]]))
+        return out, mine
+    return [(per_frame[i]["pitch"], per_frame[i]["roll"], per_frame[i].get("knot") if first_of[n] else None,
+             sup[i], room[i]) for n, i in enumerate(idx)], verdict
 
 
-def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, Any]:
-    """The play against the model: the worst difference, OFF BALANCE (when, how far), the verdict."""
+def corrects(support: int, axis: int) -> bool:
+    """The board's balance corrects this axis (0 roll, 1 pitch) on this support (POSE support bits): all four
+    feet both, a hind foot and no front one the roll alone, anything else neither (held, or nothing)."""
+    front = support & (int(P.SupportFlags.LF) | int(P.SupportFlags.RF))
+    hind = support & (int(P.SupportFlags.RB) | int(P.SupportFlags.LB))
+    four = (support & 0xF) == 0xF
+    return four or (axis == 0 and bool(hind) and not front)
+
+
+def lead(err: float, rate: float, support: int, axis: int) -> tuple[float, bool]:
+    """How long the error goes on at its rate before anything acts on it (s), and whether the board takes it
+    back: where it corrects this axis, the error within its reach and its rate within what the correction
+    follows, its low-pass and the servos (BOARD_S); else the stop's (STOP_S)."""
+    takes = corrects(support, axis) and abs(err) <= REACH_DEG and abs(rate) <= FOLLOW_DPS
+    return (BOARD_S if takes else STOP_S), takes
+
+
+def room_that_way(room: Any, axis: int, ahead: float) -> float:
+    """The room (deg) the way the error `ahead` goes on this axis; none known: unlimited."""
+    if not room:
+        return 90.0
+    return room[(0 if ahead >= 0 else 1) + 2 * axis]
+
+
+def judge(p: Play, over: int = WATCH_OVER) -> dict[str, Any]:
+    """The play against the model: the worst difference, OFF BALANCE (when, how far, the room it passed),
+    the verdict."""
     tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
     out: dict[str, Any] = {"trick": p.name, "reason": p.reason, "t_us": p.t_us, "keys": len(p.keys),
                            "readings": len(tel), "off_balance": False}
@@ -242,13 +284,8 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
     if not p.keys:  # no prediction possible: the roll from its start
         worst = max(tel, key=lambda r: abs(r[1].roll / 16 - t0.roll / 16))
         d = worst[1].roll / 16 - t0.roll / 16
-        run = best = 0
-        for _, m in tel:
-            run = run + 1 if abs(m.roll / 16 - t0.roll / 16) > band else 0
-            best = max(best, run)
-        out.update(source="none (no POSE keys): the roll from its start", worst=round(abs(d), 1),
-                   worst_roll=round(worst[1].roll / 16, 1), worst_at_s=round((worst[0] - p.t_us) / 1e6, 2),
-                   off_balance=best >= over)
+        out.update(source="none (no POSE keys): the roll from its start, not judged", worst=round(abs(d), 1),
+                   worst_roll=round(worst[1].roll / 16, 1), worst_at_s=round((worst[0] - p.t_us) / 1e6, 2))
         return out
     if any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
         out["source"] = "a get-up from lying: not watched (its gates are its closed loop)"
@@ -268,32 +305,59 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
     run = 0
     onset = None
     worst: dict[str, Any] | None = None
+    prev: tuple[float, float, float] | None = None  # the last reading's time (s) and errors (nose down, roll)
     axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
                                        "roll": {"worst": 0.0, "at_s": 0.0, "sq": 0.0}}
-    for t, m in tel:
-        at = _unwrap(m.tick, keys[0].tick) - LAG_TICKS
-        # the prediction at `at`: from the key before (or the first reading) to the next along its ease
+    def path(at: float) -> tuple[float, float, int, int]:
+        """The model's TELEMETRY pitch and roll at tick `at` (as commanded: from the key before, or the first
+        reading, to the next along its ease), the key it moves to, and what the board balances through there."""
         j = next((i for i, k in enumerate(keys) if k.tick > at), None)
         if j is None:
-            mp, mr, w, _ = pred[-1]
-        else:
-            a = (-nose0 if j == 0 else pred[j - 1][0], t0.roll / 16 if j == 0 else pred[j - 1][1])
-            b = (pred[j][0], pred[j][1])
-            prev_tick = keys[j - 1].tick if j > 0 else (p.base_tick and _unwrap(p.base_tick, keys[0].tick)) or keys[0].tick - 1
-            span = max(1, keys[j].tick - prev_tick)
-            u = min(1.0, max(0.0, (at - prev_tick) / span))
-            if keys[j].flags & int(P.PoseFlags.EASE):
-                u = (1 - math.cos(math.pi * u)) / 2
-            kn = pred[j][3]
-            if kn is not None:  # the move's knot (tricks/model.cpp GuardWatch::path_at): through it
-                ku = kn[0]
-                if u <= ku:
-                    b, u = (kn[1], kn[2]), u / ku
-                else:
-                    a, u = (kn[1], kn[2]), (u - ku) / (1 - ku)
-            mp = a[0] + (b[0] - a[0]) * u
-            mr = a[1] + (b[1] - a[1]) * u
-            w = pred[j][2]
+            return pred[-1][0], pred[-1][1], len(keys) - 1, pred[-1][3]
+        a = (-nose0 if j == 0 else pred[j - 1][0], t0.roll / 16 if j == 0 else pred[j - 1][1])
+        b = (pred[j][0], pred[j][1])
+        prev_tick = keys[j - 1].tick if j > 0 else (p.base_tick and _unwrap(p.base_tick, keys[0].tick)) or keys[0].tick - 1
+        span = max(1, keys[j].tick - prev_tick)
+        u = min(1.0, max(0.0, (at - prev_tick) / span))
+        if keys[j].flags & int(P.PoseFlags.EASE):
+            u = (1 - math.cos(math.pi * u)) / 2
+        kn = pred[j][2]
+        if kn is not None:  # the move's knot (tricks/model.cpp GuardWatch::path_at): through it
+            ku = kn[0]
+            if u <= ku:
+                b, u = (kn[1], kn[2]), u / ku
+            else:
+                a, u = (kn[1], kn[2]), (u - ku) / (1 - ku)
+        # what the board balances through: what both keys of the segment declare
+        return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, j,
+                pred[j][3] & (pred[j - 1][3] if j > 0 else pred[j][3]))
+
+    def span(j: int) -> tuple[tuple[float, float], tuple[float, float]]:
+        """The attitudes the model passes through in the move into key j (roll, pitch: low, high): its ends
+        and its knot."""
+        r = [t0.roll / 16 if j == 0 else pred[j - 1][1], pred[j][1]]
+        q = [-nose0 if j == 0 else pred[j - 1][0], pred[j][0]]
+        if pred[j][2] is not None:
+            q.append(pred[j][2][1])
+            r.append(pred[j][2][2])
+        return (min(r), max(r)), (min(q), max(q))
+
+    # the body's answer to that path: the servos' dead time, then their lag (first order), stepped in quarter ticks
+    fx: float | None = None
+    fy = (0.0, 0.0)
+    for t, m in tel:
+        x = _unwrap(m.tick, keys[0].tick) - DEAD_TICKS
+        if fx is None:
+            fy, fx = path(x)[:2], x
+        while fx < x:
+            dt = min(0.25, x - fx)
+            fx += dt
+            c, k = path(fx)[:2], 1 - math.exp(-dt * P.TICK_MS / P.MODEL_SERVO_TAU_MS)
+            fy = (fy[0] + (c[0] - fy[0]) * k, fy[1] + (c[1] - fy[1]) * k)
+        mp, mr = fy
+        _, _, jj, support = path(x)
+        ranges = span(jj)
+        room = pred[jj][4]
         dn = (-m.pitch / 16) - (-mp)
         dr = m.roll / 16 - mr
         d = max(abs(dn), abs(dr))
@@ -306,10 +370,29 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
                "nose_up": round(-m.pitch / 16, 1), "model_nose_up": round(-mp, 1), "off": round(d, 1)}
         if worst is None or d > worst["off"]:
             worst = row
-        if d > band + w:
+        # the rule: each axis's error (TELEMETRY's: roll, pitch nose down), carried on at its rate until
+        # anything can act on it, past the attitudes the move passes through by more than the room that way
+        ts = t / 1e6
+        errs = (dr, -dn)
+        meas = (m.roll / 16, m.pitch / 16)
+        past = None
+        for axis in (0, 1):
+            e = errs[axis]
+            rate = (e - prev[1 + axis]) / (ts - prev[0]) if prev is not None and ts > prev[0] else 0.0
+            ld, takes = lead(e, rate, support, axis)
+            q = meas[axis] + rate * ld
+            lo, hi = ranges[axis]
+            ahead = q - hi if q > hi else q - lo if q < lo else 0.0
+            r = room_that_way(room, axis, ahead)
+            if abs(ahead) > r and past is None:
+                past = {"axis": "roll" if axis == 0 else "pitch", "error": round(e, 1), "rate": round(rate, 1),
+                        "ahead": round(ahead, 1), "room": round(r, 1), "lead_s": round(ld, 2),
+                        "board_takes_back": takes, "support": support}
+        prev = (ts, errs[0], errs[1])
+        if past is not None:
             run += 1
             if run >= over and onset is None:
-                onset = row
+                onset = dict(row, **past)
         else:
             run = 0
     out["worst"] = worst
@@ -323,10 +406,10 @@ def judge(p: Play, band: float = BAND_DEG, over: int = WATCH_OVER) -> dict[str, 
     return out
 
 
-def judge_all(s: flight.Stream, band: float = BAND_DEG) -> list[dict[str, Any]]:
+def judge_all(s: flight.Stream) -> list[dict[str, Any]]:
     res = []
     for p in plays(s):
-        j = judge(p, band)
+        j = judge(p)
         j["t_s"] = round(s.uptime_s(p.t_us), 2)
         res.append(j)
     return res
@@ -353,8 +436,10 @@ def format_report(rs: list[dict[str, Any]], path: str = "") -> str:
         L.append(line)
         if r.get("off_balance") and r.get("onset"):
             o = r["onset"]
-            L.append(f"  {'':8s}   !!! OFF BALANCE from +{o['at_s']:.2f}s: roll {o['roll']:+.1f} against the model's "
-                     f"{o['model_roll']:+.1f}, nose up {o['nose_up']:+.1f} against {o['model_nose_up']:+.1f}")
+            L.append(f"  {'':8s}   !!! OFF BALANCE at +{o['at_s']:.2f}s: roll {o['roll']:+.1f} against the model's "
+                     f"{o['model_roll']:+.1f}, nose up {o['nose_up']:+.1f} against {o['model_nose_up']:+.1f}: the "
+                     f"{o['axis']} {o['error']:+.1f} deg off at {o['rate']:+.0f} deg/s, {o['ahead']:+.1f} in "
+                     f"{o['lead_s']:.2f} s, past its room {o['room']:.1f}")
     return "\n".join(L)
 
 

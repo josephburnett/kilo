@@ -15,8 +15,8 @@ frame carries the 11 driven joints in canonical order, and -128 means
 "unchanged" (None here). `joint_mask` is a u16 over the same 16 slots.
 
 Also the mind's timing of a play at a speed (Q6, 64 = 1x: ``phase_ticks``,
-``play_order``) and its guard watch (``GuardWatch``; the C++ one is in
-kernel/mind/tricks/model.cpp).
+``play_order``). The mind's watch while a trick plays is kernel/mind/tricks/model.h GuardWatch (on the
+laptop: kilo.logs.watch).
 """
 
 from __future__ import annotations
@@ -164,42 +164,6 @@ class Trigger:
     angle: int
 
 
-@dataclass(frozen=True)
-class Guard:
-    """A check the MIND makes while the body plays a trick (mind-side only,
-    not on the wire): over the second half of frame ``frame``'s hold the
-    measured attitude (TELEMETRY: nose up = -pitch; roll, left side down +)
-    must average inside ``nose_up`` = (lo, hi) degrees, and |roll| must stay
-    at most ``roll_max``; otherwise the mind stops the trick (over the
-    trick's stop_ticks, down to its end posture). The frame's hold must be
-    at least GUARD_MIN_HOLD ticks. ``name`` is for the logs.
-
-    ``push_roll`` (deg, 0 = none) also watches the frame's MOVE: from its
-    start up to the hold's second half, the roll may change by at most this
-    much from the last reading before the move (the roll he brings into it,
-    whatever it is); past it on two readings in a row the mind stops the
-    trick. It catches a tip while the legs push, before it gathers speed
-    (the rear-up: the roll grew 9 deg in 0.35 s)."""
-    frame: int
-    nose_up: tuple
-    roll_max: float
-    name: str = ""
-    push_roll: float = 0.0
-
-    def to_dict(self) -> dict:
-        d = {"frame": self.frame, "name": self.name, "nose_up": [_num(v) for v in self.nose_up],
-             "roll_max": _num(self.roll_max)}
-        if self.push_roll:
-            d["push_roll"] = _num(self.push_roll)
-        return d
-
-    @classmethod
-    def from_dict(cls, d: dict) -> "Guard":
-        return cls(frame=d["frame"], nose_up=tuple(d["nose_up"]), roll_max=d["roll_max"], name=d.get("name", ""),
-                   push_roll=d.get("push_roll", 0.0))
-
-
-GUARD_MIN_HOLD = 20  # ticks (0.4 s): the guard averages the second half of the hold
 
 
 @dataclass(frozen=True)
@@ -314,12 +278,6 @@ class Trick:
     # trick that must come down slowly when stopped (rear_up) sets it; the
     # C++ mind's trick player uses it.
     stop_ticks: int = 0
-    # Mind-side only: checks of the measured attitude while it plays (Guard),
-    # and a roll limit for the whole play (deg, 0 = none): past it on two
-    # TELEMETRY in a row the mind stops it. GuardWatch below and
-    # kernel/mind/tricks/player.cpp apply both.
-    guards: tuple = ()
-    roll_max: float = 0
     source: dict = field(default_factory=dict, compare=False)
     notes: tuple = field(default=(), compare=False)
 
@@ -327,7 +285,6 @@ class Trick:
         object.__setattr__(self, "frames", tuple(self.frames))
         object.__setattr__(self, "notes", tuple(self.notes))
         object.__setattr__(self, "end_posture", Posture(self.end_posture))
-        object.__setattr__(self, "guards", tuple(self.guards))
 
     # -- derived -----------------------------------------------------------
     @property
@@ -387,18 +344,6 @@ class Trick:
             out.append(f"stop_ticks {self.stop_ticks} outside 0..255")
         if self.joint_mask == 0:
             out.append("no joint is driven")
-        for g in self.guards:
-            tag = f"guard {g.name or g.frame}"
-            if not 0 <= g.frame < n:
-                out.append(f"{tag}: frame {g.frame} outside 0..{n - 1}")
-            elif self.frames[g.frame].hold < GUARD_MIN_HOLD:
-                out.append(f"{tag}: frame {g.frame}'s hold {self.frames[g.frame].hold} is under {GUARD_MIN_HOLD} ticks")
-            if not (len(g.nose_up) == 2 and -90 <= g.nose_up[0] < g.nose_up[1] <= 90):
-                out.append(f"{tag}: nose_up {g.nose_up} is not lo < hi within +-90")
-            if not 0 < g.roll_max <= 90:
-                out.append(f"{tag}: roll_max {g.roll_max} outside 0..90")
-        if not 0 <= self.roll_max <= 90:
-            out.append(f"roll_max {self.roll_max} outside 0..90")
         for i, f in enumerate(self.frames):
             if not 1 <= f.dur <= 255:
                 out.append(f"frame {i}: dur {f.dur} outside 1..255")
@@ -477,8 +422,6 @@ class Trick:
             "fall_ok": self.fall_ok,
             "end_posture": self.end_posture.name,
             **({"stop_ticks": self.stop_ticks} if self.stop_ticks else {}),
-            **({"guards": [g.to_dict() for g in self.guards]} if self.guards else {}),
-            **({"roll_max": _num(self.roll_max)} if self.roll_max else {}),
             "frames": [f.to_dict() for f in self.frames],
         }
 
@@ -493,7 +436,6 @@ class Trick:
                    balance=d.get("balance", False), fall_ok=d.get("fall_ok", False),
                    end_posture=Posture[d.get("end_posture", "STAND")],
                    stop_ticks=d.get("stop_ticks", 0),
-                   guards=tuple(Guard.from_dict(g) for g in d.get("guards", ())), roll_max=d.get("roll_max", 0),
                    source=d.get("source", {}), notes=tuple(d.get("notes", ())))
 
     def to_json(self) -> str:
@@ -540,99 +482,3 @@ def play_order(n: int, loop_start: int, loop_end: int, repeats: int, max_plays: 
     for _ in range(plays - 1):
         order += list(range(loop_start, loop_end + 1))
     return order + list(range(loop_end + 1, n))
-
-
-# ---- the mind's guards (Guard, Trick.roll_max) ------------------------------------------------
-GUARD_EARLY_TICKS = 2  # a guard decides this many ticks before its hold ends
-
-
-@dataclass
-class GuardWatch:
-    """What the mind checks while a trick plays: fed every TELEMETRY as
-    (seconds since the play began, nose up deg, roll deg), it returns why
-    the trick must be stopped (once), else None.
-
-    - Each Guard: over the second half of its frame's hold (at the play's
-      speed, phase_ticks) the nose-up readings must average inside the
-      window and every |roll| stay within roll_max; decided
-      GUARD_EARLY_TICKS before the hold ends. No reading there: stop.
-    - Trick.roll_max: |roll| past it on two readings in a row: stop.
-    - A Guard's push_roll: from the start of its frame's move to its
-      window, the roll moved more than that from the last reading before
-      the move, on two readings in a row: stop.
-    kernel/mind/tricks/model.cpp GuardWatch does the same; the same cases
-    test both (mind/tests/test_tricks.py test_guard_watch,
-    kernel/host/tests/test_tricks.cpp test_guard_watch)."""
-    trick: object
-    speed: int = SPEED_UNITY_Q6
-    windows: list = field(default_factory=list, init=False)  # (guard, t_from, t_decide)
-    pushes: list = field(default_factory=list, init=False)   # (guard index, t_move): where push_roll watches
-    roll0: dict = field(default_factory=dict, init=False)    # guard index -> the roll before its move
-    push_over: dict = field(default_factory=dict, init=False)
-    sums: dict = field(default_factory=dict, init=False)     # guard index -> [sum, n]
-    done: set = field(default_factory=set, init=False)
-    over: int = field(default=0, init=False)
-    fired: str | None = field(default=None, init=False)
-
-    def __post_init__(self):
-        t = self.trick
-        frames = t.frames
-        acc = 0
-        order = play_order(len(frames), t.loop_start, t.loop_end, t.repeats, max_plays=1)
-        first_hold, first_move = {}, {}
-        for f in order:
-            if f not in first_move:
-                first_move[f] = acc
-            acc += phase_ticks(frames[f].dur, self.speed)
-            if f not in first_hold:
-                first_hold[f] = acc
-            acc += phase_ticks(frames[f].hold, self.speed)
-        for i, g in enumerate(t.guards):
-            h0 = first_hold[g.frame]
-            h = phase_ticks(frames[g.frame].hold, self.speed)
-            self.windows.append((g, (h0 + h / 2) * TICK_S, (h0 + h - GUARD_EARLY_TICKS) * TICK_S))
-            self.sums[i] = [0.0, 0]
-            if g.push_roll:
-                self.pushes.append((i, first_move[g.frame] * TICK_S))
-                self.push_over[i] = 0
-
-    def feed(self, t_s: float, nose_up: float, roll: float) -> str | None:
-        if self.fired is not None:
-            return None
-        rm = getattr(self.trick, "roll_max", 0) or 0
-        self.over = self.over + 1 if rm and abs(roll) > rm else 0
-        if self.over >= 2:
-            return self._fire(f"roll {roll:+.1f} deg past {rm:g}")
-        for i, t_move in self.pushes:
-            g, t_from, _ = self.windows[i]
-            if t_s < t_move:
-                self.roll0[i] = roll
-            elif t_s < t_from:
-                r0 = self.roll0.setdefault(i, roll)
-                self.push_over[i] = self.push_over[i] + 1 if abs(roll - r0) > g.push_roll else 0
-                if self.push_over[i] >= 2:
-                    return self._fire(f"guard {g.name or g.frame}: roll {roll:+.1f} deg, {roll - r0:+.1f} while "
-                                      f"it moved (limit {g.push_roll:g})")
-        for i, (g, t_from, t_dec) in enumerate(self.windows):
-            if i in self.done:
-                continue
-            if t_from <= t_s <= t_dec:
-                if abs(roll) > g.roll_max:
-                    self.done.add(i)
-                    return self._fire(f"guard {g.name or g.frame}: roll {roll:+.1f} deg past {g.roll_max:g}")
-                self.sums[i][0] += nose_up
-                self.sums[i][1] += 1
-            elif t_s > t_dec:
-                self.done.add(i)
-                s, n = self.sums[i]
-                if n == 0:
-                    return self._fire(f"guard {g.name or g.frame}: no TELEMETRY during its hold")
-                avg = s / n
-                if not g.nose_up[0] <= avg <= g.nose_up[1]:
-                    return self._fire(f"guard {g.name or g.frame}: nose up {avg:.1f} deg outside "
-                                      f"{g.nose_up[0]:g}..{g.nose_up[1]:g}")
-        return None
-
-    def _fire(self, why: str) -> str:
-        self.fired = why
-        return why

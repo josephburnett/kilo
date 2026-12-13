@@ -113,9 +113,6 @@ void way_trick(const Joints& from, const Joints* at, int n, uint8_t posture, rea
   t->end_posture = posture;
   t->frames = frames;
   t->stop_ticks = kStopTicks;
-  t->guards = nullptr;
-  t->n_guards = 0;
-  t->roll_max_a16 = (int16_t)round_i(kRollMaxDeg * 16);
 }
 
 }  // namespace

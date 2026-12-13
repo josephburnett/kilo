@@ -12,6 +12,7 @@ using planner::round_i;
 
 namespace {
 int16_t a16(real deg) { return (int16_t)round_i(deg * 16); }
+constexpr real kNoRoomYet = 1e9f;
 // the corners' centre of mass off the nominal, as a share of the uncertainty (forward +, left +)
 const real kDx[kCorners] = {0, 0, 1, -1};
 const real kDy[kCorners] = {1, -1, 0, 0};
@@ -70,17 +71,48 @@ void Predictor::rock(const char* what, int f, real a, real b) {
   p_.rock_why = rock_buf_;
 }
 
+// The nominal's room at pose j (its rest cur_[0]) into the move's least.
+// Where the rigid model topples him from one support onto the next, it has no room that means anything (the
+// centre of mass passes over an edge in no time): those samples do not count.
+void Predictor::add_room(const Joints& j, const Rest& r) {
+  if (r.topples != 0) return;
+  Room x = tilt_room(m_[0], Servos::Reseated, j, r);
+  for (int w = 0; w < 4; w++)
+    if (x.deg[w] < room_[w]) {
+      room_[w] = x.deg[w];
+      room_at_[w] = x;
+      room_j_[w] = j;
+      room_r_[w] = r;
+    }
+}
+
 // The move into frame f is followed: its prediction, its widening, the verdict.
 void Predictor::finish(int f, bool back) {
   const Rest& r = cur_[0];
+  // the move's least room each way (none at rest without a topple: the end's); past a landing, to its edge
+  int16_t room[4];
+  for (int w = 0; w < 4; w++) {
+    if (room_[w] > (real)1e8) {
+      Rest end = r;
+      end.topples = 0;
+      add_room(to_, end);
+    }
+    real landed = landed_room(m_[0], Servos::Reseated, room_j_[w], room_r_[w], room_at_[w], w);
+    real deg = landed >= 0 ? planner::m_max(landed, room_[w]) : (room_[w] > (real)1e8 ? 0 : room_[w]);
+    room[w] = a16(planner::m_min(deg, kRoomMostDeg));
+  }
   if (!back) {
     p_.pitch[f] = a16(telemetry_pitch(m_[0], r));
     p_.roll[f] = a16(telemetry_roll(m_[0], r));
     p_.four_feet[f] = r.contacts == kFeet && r.margin >= kBalanceMarginMm;
     p_.tripod[f] = r.contacts == kHindTripod;
     p_.support[f] = support_bits(r.contacts);
+    for (int w = 0; w < 4; w++) p_.room[f][w] = room[w];
     if (f == t_->loop_end)
       for (int v = 0; v < n_models_; v++) at_end_[v] = cur_[v];
+  } else {  // the loop's way back into frame f: the least of it and the first way in
+    for (int w = 0; w < 4; w++)
+      if (room[w] < p_.room[f][w]) p_.room[f][w] = room[w];
   }
   int16_t w = a16(wide_);
   if (w > p_.wide[f]) p_.wide[f] = w;
@@ -208,6 +240,8 @@ PlanState Predictor::plan(uint32_t steps) {
         }
         along_[0].add_load(worst_load(m_[0], Servos::Reseated, to_, cur_[0]), m_[0].hold_kgcm);
         wide_ = 0;
+        for (int w = 0; w < 4; w++) room_[w] = kNoRoomYet;
+        add_room(to_, cur_[0]);
         finish(0, false);
         add_load(0, false);
         mi_++;
@@ -226,10 +260,17 @@ PlanState Predictor::plan(uint32_t steps) {
       a0p_ = telemetry_pitch(m_[0], cur_[0]);
       a0r_ = telemetry_roll(m_[0], cur_[0]);
       wide_ = 0;
+      for (int w = 0; w < 4; w++) room_[w] = kNoRoomYet;
       n_path_ = 0;
       stride_ = (sn_ + kPathSamples - 1) / kPathSamples;
     }
     for (int v = 0; v < n_models_; v++) follow_sample(m_[v], Servos::Reseated, from_, to_, si_, sn_, &cur_[v], &along_[v]);
+    {
+      Joints j;
+      real u = (real)si_ / (real)sn_;
+      for (int k = 0; k < kJoints; k++) j.a[k] = from_.a[k] + (to_.a[k] - from_.a[k]) * u;
+      add_room(j, cur_[0]);
+    }
     real np = telemetry_pitch(m_[0], cur_[0]), nr = telemetry_roll(m_[0], cur_[0]);
     for (int v = 1; v < n_models_; v++) {
       real d = m_max(m_fabs(telemetry_pitch(m_[v], cur_[v]) - np), m_fabs(telemetry_roll(m_[v], cur_[v]) - nr));

@@ -487,72 +487,6 @@ void test_the_error_stream_adapts_the_move() {
   }
 }
 
-// kilo.tricks.model.GuardWatch's cases (TELEMETRY: pitch nose down +, a16)
-const tricks::Keyframe kGuardFrames[] = {
-    {10, 30, 1, {-128, -128, 0, -128, -128, -128, -128, -128, -128, -128, -128}},
-    {10, 30, 1, {-128, -128, 0, -128, -128, -128, -128, -128, -128, -128, -128}},
-    {10, 30, 1, {-128, -128, 0, -128, -128, -128, -128, -128, -128, -128, -128}},
-};
-const TrickGuard kGuardMid[] = {{1, 10 * 16, 14 * 16, 3 * 16, "mid"}};
-
-const char* feed_until(GuardWatch& w, int n, double (*nose)(double), double (*roll)(double), uint64_t* at,
-                       bool (*skip)(double) = nullptr) {
-  for (int i = 0; i < n; i++) {
-    double t = i * 0.04;
-    if (skip != nullptr && skip(t)) continue;
-    const char* why = w.feed((uint64_t)(i * 40000), (int16_t)(-nose(t) * 16), (int16_t)(roll(t) * 16));
-    if (why != nullptr) {
-      *at = (uint64_t)(i * 40000);
-      return why;
-    }
-  }
-  return nullptr;
-}
-
-void test_guard_watch() {
-  Trick t = {"g", "", 3, 0, 0, 0, 0x0004, 0, KILO_POSTURE_STAND, 0, 0, kGuardFrames, 0, kGuardMid, 1, 8 * 16};
-  uint64_t at = 0;
-  GuardWatch w;
-  w.reset(t, kSpeedUnity);
-  CHECK(w.decide_us(0) == 78u * 20000u);
-  CHECK(feed_until(w, 60, [](double) { return 12.0; }, [](double) { return 0.5; }, &at) == nullptr);
-  w.reset(t, kSpeedUnity);
-  const char* why = feed_until(w, 60, [](double x) { return x > 1.0 ? 8.0 : 12.0; }, [](double) { return 0.5; }, &at);
-  CHECKF(why != nullptr && std::strncmp(why, "guard mid: nose up 8.0", 22) == 0 && at > 1560000 && at < 1640000,
-         "%s at %u", why ? why : "-", (unsigned)at);
-  w.reset(t, kSpeedUnity);
-  why = feed_until(w, 60, [](double) { return 12.0; }, [](double x) { return x > 1.4 ? 4.0 : 0.0; }, &at);
-  CHECKF(why != nullptr && std::strcmp(why, "guard mid: roll 4.0 deg past 3.0") == 0, "%s", why ? why : "-");
-  w.reset(t, kSpeedUnity);
-  why = feed_until(w, 60, [](double) { return 12.0; }, [](double x) { return x >= 0.2 ? 9.0 : 0.0; }, &at);
-  CHECKF(why != nullptr && std::strcmp(why, "roll 9.0 deg past 8.0") == 0 && at == 240000, "%s", why ? why : "-");
-  w.reset(t, kSpeedUnity);
-  why = feed_until(w, 60, [](double) { return 12.0; }, [](double) { return 0.0; }, &at,
-                   [](double x) { return x > 1.25 && x < 1.6; });
-  CHECK(why != nullptr && std::strstr(why, "no TELEMETRY") != nullptr);
-  w.reset(t, 32);  // half speed: the hold comes twice as late
-  CHECK(feed_until(w, 120, [](double) { return 12.0; }, [](double) { return 0.0; }, &at) == nullptr);
-}
-
-// the push watch's cases
-const TrickGuard kGuardPush[] = {{1, 10 * 16, 14 * 16, 3 * 16, "mid", 2 * 16}};
-
-void test_guard_watch_push_roll() {
-  Trick t = {"g", "", 3, 0, 0, 0, 0x0004, 0, KILO_POSTURE_STAND, 0, 0, kGuardFrames, 0, kGuardPush, 1, 8 * 16};
-  uint64_t at = 0;
-  GuardWatch w;
-  w.reset(t, kSpeedUnity);
-  const char* why = feed_until(w, 60, [](double) { return 12.0; }, [](double x) { return x < 0.9 ? 2.0 : 5.5; }, &at);
-  CHECKF(why != nullptr && std::strcmp(why, "guard mid: roll 5.5 deg, 3.5 while it moved (limit 2.0)") == 0 &&
-             at == 960000,
-         "%s at %u", why ? why : "-", (unsigned)at);
-  w.reset(t, kSpeedUnity);
-  CHECK(feed_until(w, 60, [](double) { return 12.0; }, [](double x) { return x < 0.8 ? 1.0 : 2.5; }, &at) == nullptr);
-  w.reset(t, kSpeedUnity);
-  CHECK(feed_until(w, 60, [](double) { return 12.0; }, [](double x) { return x > 0.99 && x < 1.01 ? 4.5 : 0.0; },
-                   &at) == nullptr);
-}
-
 // The gates (model.h TrickGate) on the get-up's own trick (engine/pop.h): the keys after a gated frame
 // wait for the IMU, and how each gate opened is reported. The body here reaches every key on time.
 void test_gates() {
@@ -641,72 +575,127 @@ void test_pop_watch() {
   }
 }
 
-// The engine's path watch (Trick.track_a16, the rear-up): the nose up predicted along the frames (cosine,
-// kTrackLagUs late), a stop off the path (three readings), past the top's pitch (two), rising too fast (two).
-void test_path_watch() {
-  static const Keyframe f[3] = {{25, 25, kCosine, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
-                                {25, 0, kCosine, {0, 0, 0, 30, 30, -60, -60, 30, 30, -30, -30}},
-                                {25, 0, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}}};
-  static const int16_t track[3] = {0, 30 * 16, 0};
-  static const char* const names[3] = {"a", "b", "c"};
+// The watch's one rule (model.h GuardWatch): a still pose on four feet, the model's room 20 deg every way.
+const Keyframe kStill[3] = {{10, 10, kCosine, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+                            {25, 25, kCosine, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+                            {25, 25, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}}};
+const int16_t kZero[3] = {0, 0, 0};
+const int16_t kRoom20[3][4] = {{320, 320, 320, 320}, {320, 320, 320, 320}, {320, 320, 320, 320}};
+const uint8_t kFour[3] = {15, 15, 15};
+
+Trick still_trick() {
   Trick t = {};
-  t.name = "path";
+  t.name = "still";
   t.legacy = "";
   t.n_frames = 3;
   t.joint_mask = 0x1FFF;
-  t.end_posture = KILO_POSTURE_SIT;
-  t.frames = f;
-  t.track_a16 = track;
-  t.track_band_a16 = 8 * 16;
-  t.watch_from = 1;
-  t.pitch_max_a16 = 35 * 16;
-  t.rate_max_a16 = 60 * 16;
-  t.frame_names = names;
-  auto at_ms = [](uint32_t ms) { return (uint64_t)ms * 1000u; };
-  {  // the prediction: frame b's move eases 0 -> 30 over 0.5 s from 1.0 s, 120 ms late
+  t.end_posture = KILO_POSTURE_STAND;
+  t.frames = kStill;
+  return t;
+}
+
+// Readings every 40 ms from 0 to 3 s, the roll given by `roll(t)` (deg), nose level: the first stop (us, or 0).
+uint64_t first_stop(GuardWatch& w, double (*roll)(double), const char** why) {
+  for (int i = 0; i < 75; i++) {
+    double t = i * 0.04;
+    const char* y = w.feed((uint64_t)(i * 40000), 0, (int16_t)std::lround(roll(t) * 16));
+    if (y != nullptr) {
+      *why = y;
+      return (uint64_t)(i * 40000);
+    }
+  }
+  return 0;
+}
+
+void test_room_watch() {
+  // what the board's balance corrects: all four feet both axes, the hind feet without the front ones the
+  // roll alone (with or without the tail), three feet or the front feet nothing
+  CHECK(balance_axes(15) == 3 && balance_axes(15 | 16) == 3 && balance_axes(4 | 8) == 1 && balance_axes(4 | 8 | 16) == 1 &&
+        balance_axes(1 | 2 | 4) == 0 && balance_axes(1 | 2) == 0 && balance_axes(0) == 0);
+  // how soon anything acts, from the spec: the board's low-pass (1/4 a tick: 69.5 ms) and the servos (50 +
+  // 70); a stop: the next reading (40), a tick, the servos
+  CHECKF(board_acts_us() > 189000 && board_acts_us() < 190000, "%u", (unsigned)board_acts_us());
+  CHECK(kStopActsUs == 180000);
+  Trick t = still_trick();
+  Rooms rm;
+  rm.support = kFour;
+  rm.deg = kRoom20;
+  const char* why = nullptr;
+  {  // following the model: never
     GuardWatch w;
-    w.reset(t, kSpeedUnity);
+    w.reset(t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
+    CHECK(first_stop(w, [](double) { return 3.0; }, &why) == 0);
+  }
+  {  // leaning slowly to 15 deg (5 deg/s): inside the room with what it does before anything acts: never
+    GuardWatch w;
+    w.reset(t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
+    CHECK(first_stop(w, [](double x) { return x < 3 ? 5.0 * x : 15.0; }, &why) == 0);
+  }
+  // going over at a steady rate from 1 s: stopped on the second reading whose roll, carried on at its rate
+  // for 180 ms (past the board's reach: the stop's), is past the room: 40 deg/s at 12.8, 60 deg/s at 9.2
+  for (int fast = 0; fast < 2; fast++) {
+    GuardWatch w;
+    w.reset(t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
+    uint64_t at = first_stop(w, fast ? [](double x) { return x < 1 ? 0.0 : 60.0 * (x - 1); }
+                                     : [](double x) { return x < 1 ? 0.0 : 40.0 * (x - 1); }, &why);
+    double want = 1.0 + (fast ? 9.2 / 60 : 12.8 / 40) + 0.04;
+    CHECKF(at != 0 && std::fabs(at / 1e6 - want) <= 0.045 && std::strncmp(why, "OFF BALANCE at ", 15) == 0 &&
+               std::strstr(why, "the roll") != nullptr && std::strstr(why, "its room 20.0 (support 15") != nullptr,
+           "%s at %.2f, want %.2f", why ? why : "-", at / 1e6, want);
+  }
+  {  // no room given (the predictor did not follow it): nothing watched but the worst
+    GuardWatch w;
+    w.reset(t, kSpeedUnity, kZero, kZero);
+    CHECK(first_stop(w, [](double x) { return 60.0 * x; }, &why) == 0);
+  }
+  {  // behind the move is not past it: the model rolls him to 20 in frame 1, he stays level (where the move
+     // started): never; past where it started by more than the room: stopped
+    static const int16_t to20[3] = {0, 20 * 16, 20 * 16};
+    GuardWatch w;
+    w.reset(t, kSpeedUnity, kZero, to20, nullptr, nullptr, &rm);
+    CHECK(first_stop(w, [](double) { return 0.0; }, &why) == 0);
+    w.reset(t, kSpeedUnity, kZero, to20, nullptr, nullptr, &rm);
+    uint64_t at = first_stop(w, [](double x) { return x < 0.8 ? 0.0 : -25.0; }, &why);
+    CHECKF(at == 840000, "%s at %u", why ? why : "-", (unsigned)at);
+  }
+  {  // the body answers the path as the servos do: a key that jumps 13 deg for one tick and back (the dig's
+     // paw) is answered with under 5 deg, and a body that stays level is not stopped
+    static const Keyframe blip[3] = {{10, 0, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+                                     {1, 0, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
+                                     {1, 60, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}}};
+    static const int16_t jump[3] = {0, -13 * 16, 0};
+    Trick b = still_trick();
+    b.frames = blip;
+    GuardWatch w;
+    w.reset(b, kSpeedUnity, kZero, jump, nullptr, nullptr, &rm);
+    CHECK(first_stop(w, [](double) { return 0.0; }, &why) == 0);
+    GuardWatch::Worst wo;
+    CHECKF(w.worst(&wo) && wo.d < 5 * 16, "worst %.1f", wo.d / 16.0);
+  }
+  {  // the commanded path, the servos' dead time late: frame 1's move eases 0 -> 30 nose up over 0.5 s from 0.4 s
+    static const int16_t up30[3] = {0, -30 * 16, -30 * 16};
+    GuardWatch w;
+    w.reset(t, kSpeedUnity, up30, kZero, nullptr, nullptr, &rm);
     CHECK(w.feed(0, 0, 0) == nullptr);
     int16_t p = 0;
     uint8_t fr = 9;
-    CHECK(w.predicted(at_ms(1000), &p, &fr) && fr == 0 && p == 0);
-    CHECK(w.predicted(at_ms(1120 + 250), &p, &fr) && fr == 1 && p >= 14 * 16 && p <= 16 * 16);
-    CHECK(w.predicted(at_ms(1120 + 500), &p, &fr) && fr == 2 && p == 30 * 16);
-    // following it: no stop
-    for (uint32_t ms = 20; ms < 2000; ms += 20) {
-      w.predicted(at_ms(ms), &p, &fr);
-      CHECKF(w.feed(at_ms(ms), (int16_t)-p, 0) == nullptr, "at %u", ms);
-    }
+    CHECK(w.predicted(400000 + kServoDeadUs, &p, &fr) && fr == 1 && p == 0);
+    CHECK(w.predicted(400000 + kServoDeadUs + 250000, &p, &fr) && fr == 1 && p == 15 * 16);
+    CHECK(w.predicted(400000 + kServoDeadUs + 500000, &p, &fr) && p == 30 * 16);
   }
-  {  // a body that stays level: before frame b nothing (not watched), in it off the path on the third reading
-    GuardWatch w;
-    w.reset(t, kSpeedUnity);
-    const char* why = nullptr;
-    uint32_t ms = 0;
-    for (; ms < 2000 && why == nullptr; ms += 20) why = w.feed(at_ms(ms), 0, 0);
-    CHECKF(why != nullptr && std::strstr(why, "off the path in b: nose up 0.0 deg, the model") != nullptr, "%s",
-           why ? why : "-");
-    CHECKF(ms > 1120 && ms < 1500, "at %u", ms);
-  }
-  {  // past the pitch max, two readings
-    GuardWatch w;
-    w.reset(t, kSpeedUnity);
-    CHECK(w.feed(at_ms(0), 0, 0) == nullptr && w.feed(at_ms(20), (int16_t)(-36 * 16), 0) == nullptr);
-    const char* why = w.feed(at_ms(40), (int16_t)(-36 * 16), 0);
-    CHECKF(why != nullptr && std::strcmp(why, "nose up 36.0 deg past 35.0") == 0, "%s", why ? why : "-");
-  }
-  {  // the nose rising fast (TELEMETRY rate nose down +), only from frame b on
-    GuardWatch w;
-    w.reset(t, kSpeedUnity);
-    CHECK(w.feed(at_ms(0), 0, 0, (int16_t)(-90 * 16)) == nullptr && w.feed(at_ms(20), 0, 0, (int16_t)(-90 * 16)) == nullptr);
-    CHECK(w.feed(at_ms(40), 0, 0, (int16_t)(-90 * 16)) == nullptr);  // frame a: not watched
-    int16_t p = 0;
-    uint8_t fr = 0;
-    w.predicted(at_ms(1300), &p, &fr);
-    CHECK(w.feed(at_ms(1300), (int16_t)-p, 0, (int16_t)(-70 * 16)) == nullptr);
-    const char* why = w.feed(at_ms(1320), (int16_t)-p, 0, (int16_t)(-70 * 16));
-    CHECKF(why != nullptr && std::strncmp(why, "nose rising 70.0 deg/s past 60.0", 32) == 0, "%s", why ? why : "-");
-  }
+}
+
+// The moves that turn him faster than the board's balance follows are named (model.h too_fast): the
+// rear-up's "lower", off the stand onto the front feet, nose down at about 115 deg/s at its peak.
+void test_too_fast() {
+  static engine::Rear rear;
+  CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
+  char out[200];
+  int n = too_fast(rear.trick(), kSpeedUnity, nullptr, nullptr, out, sizeof out);
+  const char* lower = std::strstr(out, "lower nose down ");
+  CHECKF(n >= 1 && lower != nullptr && std::atoi(lower + 16) > 100 && std::atoi(lower + 16) < 130, "%d: %s", n, out);
+  Trick t = still_trick();
+  CHECK(too_fast(t, kSpeedUnity, kZero, kZero, out, sizeof out) == 0 && out[0] == 0);
 }
 
 // The move's knot (engine/predict.h). Boot 23: lying down from standing, the left front knee (j12) reaches
@@ -749,7 +738,7 @@ void test_the_watch_follows_the_bend() {
     CHECK(w.feed(0, 0, down ? level : (int16_t)(-8 * 16)) == nullptr);  // lying: the right side 8 deg down
     uint64_t from_us = 0;
     for (int i = 0; i < f; i++) from_us += (uint64_t)(t.frames[i].dur + t.frames[i].hold) * KILO_TICK_MS * 1000u;
-    uint64_t mid = from_us + kTrackLagUs + (uint64_t)t.frames[f].dur * KILO_TICK_MS * 1000u / 2;
+    uint64_t mid = from_us + kServoDeadUs + (uint64_t)t.frames[f].dur * KILO_TICK_MS * 1000u / 2;
     int16_t r = 0;
     CHECK(w.predicted_roll(mid, &r));
     CHECKF(std::abs(r - level) < 2 * 16, "%s: the roll half way %.2f, level %.2f", down ? "down" : "up", r / 16.0,
@@ -813,7 +802,8 @@ void test_the_rear_up_balances_on_the_tripod() {
 
 int main() {
   test_the_watch_follows_the_bend();
-  test_path_watch();
+  test_room_watch();
+  test_too_fast();
   test_engine_tricks_keep_their_time();
   test_gates();
   test_pop_watch();
@@ -822,8 +812,6 @@ int main() {
   test_stop_and_endings();
   test_the_rear_up_balances_on_the_tripod();
   test_the_body_never_gets_there();
-  test_guard_watch();
-  test_guard_watch_push_roll();
   test_every_move_is_watched();
   test_the_error_stream_adapts_the_move();
   return report("tricks");

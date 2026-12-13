@@ -40,8 +40,8 @@
 //     and shoulder inside their limits and their servos' travel (Kilo's calibration). A hind knee folded
 //     back near the end of its travel has none (the stand of shoulder 45, knee -110 leaves the left one
 //     under a degree);
-//   - the pitch watch (kRearPitchOverDeg past the stand) stops him before he goes over backward: he pitches
-//     further than that about the tail tip before his centre of mass, kEdgeMm further back, is over it;
+//   - he pitches further than kRearBackMarginDeg about the tail tip before his centre of mass, kEdgeMm
+//     further back, is over it;
 //   - the front paws kRearPawClearMm off the floor.
 // Of those the one whose larger hind load (shoulder or knee) is the least, and of equal loads the one with the
 // front paws highest: the stand the bones carry most of, the servos least likely to give way. The more upright
@@ -61,11 +61,10 @@
 // legs; every joint inside what its servo reaches; every eased move long enough that its fastest moment stays
 // inside the body's slew. Every stop's way down is followed too (Step::Stops).
 //
-// While it plays (tricks/model.h, the player): the nose up the model predicts along the path, and a stop when
-// the measured leaves it by more than kRearTrackBandDeg (three readings in a row), rises faster than
-// kRearRateMaxDps past the fastest rise the path itself plans, or passes the stand's by kRearPitchOverDeg;
-// the roll past kRearRollMaxDeg. A stop before the settle is the straight line to STAND; from it on, the
-// planned way down.
+// While it plays (tricks/model.h GuardWatch, the player): the nose up the model predicts along the path, the
+// roll the predictor's, watched by the one rule every move has (the room the model leaves him each way and
+// what the board's balance takes back). A stop before the settle is the straight line to STAND; from it on,
+// the planned way down.
 //
 // The tail as a support, honestly: at servo 0 the floor's push on its tip goes through the servo's shaft
 // ([model.tail] servo_kgcm), so the model has the tail servo holding next to nothing however much the tip
@@ -85,14 +84,12 @@ namespace kilo {
 namespace engine {
 
 // The steepest stand (TELEMETRY nose up, the model's): the body's fall reflex on the tripod ([fall]
-// tripod_pitch_deg) less the pitch watch past the stand (kRearPitchOverDeg) and kRearFallRoomDeg, so that the
-// watch stops him before the reflex would. On Kilo the stand stood 4 deg under the model's (the legs' give)
-// and the rise passed it by under 1 deg (the stand's three recorded plays). kRearFallRoomDeg: the watch
-// stops on its second reading past its limit (TELEMETRY's 25 a second), the reflex on its sixth sample past
-// its own (50 a second); 5 deg more is 55 ms at the rate watch's limit (kRearRateMaxDps), a margin chosen,
-// not measured.
-constexpr real kRearPitchOverDeg = 10, kRearFallRoomDeg = 5;
-constexpr real kRearPitchCap = (real)KILO_FALL_TRIPOD_PITCH_DEG - kRearPitchOverDeg - kRearFallRoomDeg;
+// tripod_pitch_deg) less kRearBackMarginDeg and kRearFallRoomDeg, planning margins chosen, not measured: the
+// stand stays that far under the reflex, and he must pitch back kRearBackMarginDeg before going over the tail
+// tip (stand_ok). On Kilo the stand stood 4 deg under the model's (the legs' give) and the rise passed it by
+// under 1 deg (the stand's three recorded plays).
+constexpr real kRearBackMarginDeg = 10, kRearFallRoomDeg = 5;
+constexpr real kRearPitchCap = (real)KILO_FALL_TRIPOD_PITCH_DEG - kRearBackMarginDeg - kRearFallRoomDeg;
 constexpr real kRearMinTop = 35;         // a stand lower than this is refused
 constexpr real kRearTail = 0;            // the tail straight back, centred under him, in every frame
 constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
@@ -116,9 +113,6 @@ constexpr real kRearLowerDps = 180;
 // Every eased move is at least long enough that its fastest moment (pi/2 x the mean speed, the cosine ease)
 // stays inside the body's safety slew (BodyModel::slew_deg_per_tick): a quick move that asks a knee
 // for 13 deg a tick at the middle is cut to 10 by the body, so the move runs later than its plan.
-// The path band: 12 (a recorded play ran 8 deg ahead of its path; sinking back, the failure the band
-// is for, goes 20 below).
-constexpr real kRearTrackBandDeg = 12, kRearRateMaxDps = 90, kRearRollMaxDeg = 9;
 constexpr real kRearReach[2] = {-50, 10};  // the stretch: a front leg forward and up, opened
 constexpr int kRearStopTicks = 90;
 constexpr int kRearTopHoldTicks = 50;
@@ -196,7 +190,6 @@ class Rear {
   real crouch_sh_kgcm() const { return crouch_sh_; }
   real crouch_kn_kgcm() const { return crouch_kn_; }
   // The fastest nose-up rise the path plans in the watched frames (the cosine ease's peak), deg/s.
-  real rate_plan() const { return rate_plan_; }
   // The least Along::share_margin along the whole move (mm) and where; the largest topple (mm) and where.
   real edge() const { return edge_; }
   const char* edge_where() const { return frame_names_[edge_at_]; }
@@ -256,7 +249,7 @@ class Rear {
   Joints crouch_ = {};
   Rest crouch_rest_ = {};
   bool have_crouch_ = false;
-  real crouch_pitch_ = 0, crouch_shank_ = 0, crouch_load_ = 0, crouch_sh_ = 0, crouch_kn_ = 0, rate_plan_ = 0;
+  real crouch_pitch_ = 0, crouch_shank_ = 0, crouch_load_ = 0, crouch_sh_ = 0, crouch_kn_ = 0;
   // the stand, the settle and the gather
   Joints stand_j_ = {}, settle_j_ = {}, gather_j_ = {};
   Rest stand_rest_ = {}, settle_rest_ = {}, gather_rest_ = {};

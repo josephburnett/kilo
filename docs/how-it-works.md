@@ -182,10 +182,18 @@ Every move takes the same path, whoever asked for it.
    one key per keyframe. Every key says what the model has him standing on
    there, and the body balances through it.
 5. **Watch.** The player compares every `TELEMETRY` reading with the
-   predicted path. A reading drifting off the path holds the next keys until
-   it settles (at most 3 holds a play). Five readings in a row outside the
-   band stop the move as OFF BALANCE and bring him to its end posture or its
-   landing.
+   predicted path, as the servos would answer it (a 50 ms delay, then a
+   70 ms lag). A reading drifting off the path holds the next keys until
+   it settles (at most 3 holds a play). One rule stops every move: the model
+   says how far he can tip each way before his centre of mass passes the
+   edge of what he stands on. The player carries the error on at its present
+   rate for as long as nothing could act on it yet. That is about 0.19 s if
+   the board's balance corrects it, and 0.18 s if only a stop would. If the
+   result is past that room on two readings in a row, the move stops as
+   OFF BALANCE and he goes to its end posture or its landing. Lagging behind
+   the move, where the model had him a moment before, never counts. When a
+   move starts, the log names any frame that turns him faster than the
+   board's balance can follow (50 degrees a second).
 6. **Log.** Every move leaves a log line saying how far off the model it
    got, the peak servo load and the least margin from the tipping edge the model
    gave it, and the flight recorder keeps every frame. After a floor run,

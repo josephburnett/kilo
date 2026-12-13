@@ -46,7 +46,7 @@ def test_from_stand_and_back(tricks):
         assert t.frames[-1].angles == home and t.end_posture == Posture.STAND
         assert t.repeats == n and (t.loop_start, t.loop_end) == (3, 4) and not t.balance
         assert t.frames[-1].dur >= A.POSTURE_DUR_TICKS and t.stop_ticks == A.POSTURE_DUR_TICKS
-        assert t.guards and t.guards[0].frame == 2 and t.frames[2].hold >= 20  # the guard's still hold
+        assert t.frames[2].hold >= 20  # the still hold on three feet
         assert info["margin"] >= 7.0 - 0.06 and info["lean_dx"] < 0 and info["lean_roll"] < 0  # back, onto the right
     quick, slow = tricks[(2.0, 3)][0], tricks[(0.5, 3)][0]
     assert sum(f.dur for f in quick.frames) < sum(f.dur for f in slow.frames) / 2
@@ -60,7 +60,7 @@ def test_from_sit_it_stands_up_first_and_sits_back_down(tempo):
     t.validate()
     sit, stand = A.base_angles("sit"), A.base_angles("stand")
     assert t.frames[0].angles == stand and t.frames[-1].angles == sit and t.end_posture == Posture.SIT
-    assert (t.loop_start, t.loop_end) == (4, 5) and t.guards[0].frame == 3
+    assert (t.loop_start, t.loop_end) == (4, 5)
     for g3 in GEOMETRIES.values():
         for u in (t, t.mirror()):
             c = A.check(u, "sit", g3)
@@ -81,7 +81,7 @@ def test_statically_safe_and_the_head_clear(tricks, geometry, side):
 
 
 def _play(t, p):
-    return D.simulate(t, p, start=D.STAND, end=D.STAND, guards=t.guards, roll_max=t.roll_max)
+    return D.simulate(t, p, start=D.STAND, end=D.STAND)
 
 
 @pytest.mark.parametrize("band", ["fitted", "com_dx+4", "com_dy-3", "slow servos 70+100ms", "softer, further right"])
@@ -89,7 +89,7 @@ def test_played_on_the_dynamics(tricks, band):
     p = dict(D.bands())[band]
     t, info = tricks[(1.0, 3)]
     pr = _play(t, p)
-    assert pr.fell is None and pr.stopped is None, (pr.fell, pr.stopped)
+    assert pr.fell is None, pr.fell
     up = [c for c in pr.contacts if "lf_foot" not in c]
     assert len(up) * 0.02 > 1.0  # the paw up over a second, on the three other feet
     # on the three other feet; at the corner with the centre of mass 4 mm forward, since it is 3.4 mm higher
@@ -105,7 +105,7 @@ def test_played_on_the_dynamics_at_every_corner(tricks):
         for name, p in D.bands():
             for tt in (t, t.mirror()):
                 pr = _play(tt, p)
-                assert pr.fell is None and pr.stopped is None, (tempo, name, pr.fell, pr.stopped)
+                assert pr.fell is None, (tempo, name, pr.fell)
 
 
 # ---- the stretch (kernel/mind/engine/stretch.h) ----------------------------------------------------------
@@ -178,8 +178,8 @@ def test_the_stretch_on_the_dynamics(stretches, band):
     for base in A.BASES:
         t, _ = stretches[(base, 0.75)]  # the random mode's pace
         start = D.STAND if base == "stand" else D.SIT
-        pr = D.simulate(t, p, start=start, end=start, roll_max=t.roll_max)
-        assert pr.fell is None and pr.stopped is None, (base, pr.fell, pr.stopped)
+        pr = D.simulate(t, p, start=start, end=start)
+        assert pr.fell is None, (base, pr.fell)
         assert np.max(np.abs(pr.roll)) < 3.0
         assert max(v[0] for v in pr.torque.values()) < 2.4
 

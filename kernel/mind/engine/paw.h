@@ -8,9 +8,7 @@
 //    lifted), by the smallest body shift fore and aft and roll that does it;
 // 2. the paw off the floor where it stood (kPawOffMm), then up beside the
 //    muzzle (kPawX, kPawZ from its shoulder) and
-//    the head tilted down toward it, then a hold the player's guard watches:
-//    if he does not stand still on three feet (the roll or the pitch off
-//    what the lean expects), the trick stops and he goes back to STAND;
+//    the head tilted down toward it, then a hold on three feet;
 // 3. the strokes: the paw down the face and back up, the head nodding with it,
 //    `strokes` times at the tempo (a loop of the trick);
 // 4. the paw down where it was, the weight back, STAND.
@@ -64,7 +62,6 @@ class PawWash {
 
  private:
   tricks::Keyframe frames_[9] = {};
-  tricks::TrickGuard guard_ = {};
   tricks::Trick trick_ = {};
   const char* why_ = nullptr;
   real dx_ = 0, roll_ = 0, margin_ = 0;

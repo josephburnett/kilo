@@ -129,7 +129,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   Pose top = pose(m, base, h, dx, roll, true, kPawX, kPawZ + kStrokeMm);
   Pose off = lean;  // the paw just off the floor where it stood: the weight leaves it slowly
   off.z[LF] -= kPawOffMm;
-  // the frames: the lean (held), the paw off the floor, up (held: the guard), a stroke down and up (the
+  // the frames: the lean (held), the paw off the floor, up (held), a stroke down and up (the
   // loop), the paw down, STAND
   // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks)
   // before the paw leaves the floor, whatever the tempo
@@ -152,9 +152,6 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
     why_ = "a pose outside the leg's reach";
     return false;
   }
-  // the guard: on three feet, still, the roll and the pitch where the lean puts him (TELEMETRY nose up = -pitch)
-  real r = m_fabs(roll);
-  guard_ = {(uint8_t)(o + 2), (int16_t)(-6 * 16), (int16_t)(6 * 16), (int16_t)round_i((r + 6) * 16), "three feet", 0};
   trick_ = {};
   trick_.name = sitting ? "paw_wash_sit" : "paw_wash";
   trick_.design = tricks::move_design("wash_face");
@@ -171,9 +168,6 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   trick_.exp_pitch = 0;
   trick_.frames = frames_;
   trick_.stop_ticks = kPostureTicks;
-  trick_.guards = &guard_;
-  trick_.n_guards = 1;
-  trick_.roll_max_a16 = (int16_t)round_i((r + 10) * 16);
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
     why_ = p;

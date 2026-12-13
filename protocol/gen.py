@@ -353,7 +353,8 @@ def validate_shared(spec: dict) -> None:
             if not -30 <= p[k] <= 30:
                 raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
     b = spec["balance"]
-    if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256"}:
+    if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256",
+                  "slew_deg_per_tick", "lowpass_shift"}:
         raise SpecError("balance: unexpected or missing keys")
     for k in ("deadband_deg", "max_corr_deg"):
         if field_range(spec, "SET_BALANCE", k)[1] != b["limit_deg"]:
@@ -363,6 +364,8 @@ def validate_shared(spec: dict) -> None:
     for k in ("kp_q8", "kd_ms", "tripod_share_256"):
         if not 0 <= b[k] <= 255:
             raise SpecError(f"balance.{k}: u8")
+    if not 1 <= b["slew_deg_per_tick"] <= b["limit_deg"] or not 0 <= b["lowpass_shift"] <= 4:
+        raise SpecError("balance.slew_deg_per_tick: 1..limit_deg, balance.lowpass_shift: 0..4")
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
     m = next(m for m in spec["messages"] if m["name"] == "SET_BALANCE")
     for f in m["fields"]:
@@ -864,6 +867,9 @@ def gen_c_shared(spec: dict, w) -> None:
         w(f"#define KILO_BALANCE_{k.upper()} {b[k]}")
     w("/* On the hind feet and the tail's tip the body's Kp is SET_BALANCE's x this / 256. */")
     w(f"#define KILO_BALANCE_TRIPOD_SHARE_256 {b['tripod_share_256']}")
+    w("/* The correction moves at most this far a tick, through a low-pass of 1 / 2^LOWPASS_SHIFT a tick. */")
+    w(f"#define KILO_BALANCE_SLEW_DEG_PER_TICK {b['slew_deg_per_tick']}")
+    w(f"#define KILO_BALANCE_LOWPASS_SHIFT {b['lowpass_shift']}")
     h = spec["head"]
     w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */")
     w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
@@ -1547,6 +1553,8 @@ def gen_py_shared(spec: dict, w) -> None:
       + ", ".join(f"{k!r}: {b[k]}" for k in ("kp_q8", "kd_ms", "deadband_deg", "max_corr_deg")) + "}")
     w(f"BALANCE_LIMIT_DEG = {b['limit_deg']}")
     w(f"BALANCE_TRIPOD_SHARE_256 = {b['tripod_share_256']}  # the body's Kp on the hind feet and the tail: x / 256")
+    w(f"BALANCE_SLEW_DEG_PER_TICK = {b['slew_deg_per_tick']}  # the correction moves at most this far a tick")
+    w(f"BALANCE_LOWPASS_SHIFT = {b['lowpass_shift']}  # ...through a low-pass of 1 / 2^this a tick")
     h = spec["head"]
     w("# SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.")
     w(f"HEAD_SPEED_DPS = {h['speed_dps']}")

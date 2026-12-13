@@ -142,23 +142,20 @@ def paw_wash(tempo: float = 1.0, strokes: int = 3, path: str | None = None, base
     """The engine's paw wash (kernel/mind/engine/paw.h: the left paw lifted on three feet, the face
     washed with it) from ``base`` (stand; sit: up to STAND first and back down after) as a
     kilo.tricks.model.Trick, and the lean it chose: (trick, {lean_dx, lean_roll, margin})."""
-    from kilo.tricks.model import Guard, Posture, Trick
+    from kilo.tricks.model import Posture, Trick
 
     out = subprocess.run([binary(path), "--trick", "paw_wash", "--tempo", str(tempo), "--strokes", str(strokes),
                           "--from", base], check=True, capture_output=True, text=True).stdout.split("\n")
     lines = [ln.split() for ln in out if ln.strip()]
-    guards, info, loop = [], {}, (0, 0, 0)
+    info, loop = {}, (0, 0, 0)
     for f in lines:
         if f[0] == "trick":
             info = {f[i]: float(f[i + 1]) for i in (1, 3, 5)}
             loop = (int(f[10]), int(f[11]), int(f[8]))
-        elif f[0] == "guard":
-            guards.append(Guard(int(f[1]), (int(f[2]) / 16, int(f[3]) / 16), int(f[4]) / 16, "three feet"))
     frames = _frames([f for f in lines if f[0] == "frame"])
     t = Trick("paw_wash" if base == "stand" else "paw_wash_sit", tuple(frames), loop_start=loop[0],
               loop_end=loop[1], repeats=loop[2], expected_roll=round(info["lean_roll"]),
-              end_posture=Posture.STAND if base == "stand" else Posture.SIT, stop_ticks=25, guards=tuple(guards),
-              roll_max=round(abs(info["lean_roll"]) + 10, 4))
+              end_posture=Posture.STAND if base == "stand" else Posture.SIT, stop_ticks=25)
     return t, info
 
 
@@ -174,8 +171,7 @@ def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, path: s
     h = lines[0]
     info = {"margin": float(h[2]), "pitch": float(h[4]), "shake_from": int(h[6])}
     frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick(f"stretch_{base}", tuple(frames), end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25,
-              roll_max=15.0)
+    t = Trick(f"stretch_{base}", tuple(frames), end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25)
     return t, info
 
 
@@ -195,14 +191,15 @@ def pee(base: str = "stand", tempo: float = 1.0, twitches: int = 2, path: str | 
     frames = _frames([f for f in lines[:i] if f[0] == "frame"])
     info["prediction"] = _prediction(lines[i:])
     t = Trick(f"pee_{base}", tuple(frames), loop_start=loop[0], loop_end=loop[1], repeats=loop[2],
-              end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25, roll_max=25.0)
+              end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25)
     return t, info
 
 
 def _prediction(lines) -> dict:
     """engine-judge's "predict ..." and per-frame lines as {tips, why, rocks, rock_why, drop, margin, spread, steps,
-    frames: [{pitch, roll, wide, four_feet, knot, tripod, support}]} (TELEMETRY degrees: pitch nose down +, roll right side up +;
-    knot: the move's bend (how far along, pitch, roll) or None)."""
+    frames: [{pitch, roll, wide, four_feet, knot, tripod, support, room}]} (TELEMETRY degrees: pitch nose down +, roll right side up +;
+    knot: the move's bend (how far along, pitch, roll) or None; room: how far he can be tipped each way before his centre
+    of mass is over the edge, roll growing, falling, pitch growing, falling)."""
     h = lines[0]
     if len(h) < 3 or h[2] == "failed":
         return {"failed": True, "frames": []}
@@ -215,7 +212,8 @@ def _prediction(lines) -> dict:
             "rock_why": next((" ".join(f[1:]) for f in lines[1:] if f[0] == "rock"), None),
             "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1",
                         "knot": (float(f[11]), float(f[12]), float(f[13])) if float(f[11]) > 0 else None,
-                        "tripod": f[15] == "1", "support": int(f[17])}
+                        "tripod": f[15] == "1", "support": int(f[17]),
+                        "room": tuple(float(x) for x in f[19:23]) if len(f) >= 23 else None}
                        for f in lines[1:] if f[0] == "frame"]}
 
 
@@ -329,7 +327,7 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, s
     load_peak, over_up, over_down (seconds past hold_kgcm), hold, hold_over, edge (the least share margin along
     the move, mm), drop (the largest topple), stop_margin, stop_drop, pawed, top_frame, down_frame, names,
     predicted (TELEMETRY nose up at each frame's end), land (each frame's landing frame, None: the straight line
-    to STAND), loads (each frame's most), watch: {band, from, until, pitch_max, rate_max, roll_max, stop_ticks}};
+    to STAND), loads (each frame's most), watch: {from, until, stop_ticks}};
     top also has room (the lean the board's balance can take back on the stand, deg), room_kn (how far a hind
     knee moves for [model.correction] tripod_lean_deg), back (how far past the stand he pitches before he goes
     over backward) and cap (engine/rear.h kRearPitchCap). ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
@@ -352,16 +350,14 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, s
         info[k] = top[k]
     info["pawed"] = top["pawed"] == 1
     w = next(f for f in lines if f[0] == "watch")
-    info["watch"] = {"band": int(w[2]) / 16, "from": int(w[4]), "until": int(w[6]), "pitch_max": int(w[8]) / 16,
-                     "rate_max": int(w[10]) / 16, "roll_max": int(w[12]) / 16, "stop_ticks": int(w[14])}
+    info["watch"] = {"from": int(w[2]), "until": int(w[4]), "stop_ticks": int(w[6])}
     poses = [f for f in lines if f[0] == "pose"]
     info["names"] = [f[2] for f in poses]
     info["predicted"] = [float(f[4]) for f in poses]
     info["land"] = [None if int(f[6]) == 255 else int(f[6]) for f in poses]
     info["loads"] = [float(f[8]) for f in poses]
     frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick("rear_up", tuple(frames), end_posture=Posture.STAND, stop_ticks=info["watch"]["stop_ticks"],
-              roll_max=info["watch"]["roll_max"])
+    t = Trick("rear_up", tuple(frames), end_posture=Posture.STAND, stop_ticks=info["watch"]["stop_ticks"])
     return t, info
 
 
@@ -399,7 +395,7 @@ def posture(frm: str, to: str, tempo: float = 1.0, path: str | None = None):
             "exp_pitch": int(h[10]), "exp_roll": int(h[11]), "refused": int(h[13]), "plan": " ".join(h[15:])}
     frames = _frames([f for f in lines if f[0] == "frame"])
     t = Trick(f"be_{to}", tuple(frames), end_posture=Posture(POSTURE_CODE[to]), expected_roll=info["exp_roll"],
-              expected_pitch=info["exp_pitch"], stop_ticks=40, roll_max=25.0)
+              expected_pitch=info["exp_pitch"], stop_ticks=40)
     return t, info
 
 

@@ -306,7 +306,7 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint8_t speed, 
 
 // The model's attitude path the player watches (engine/predict.h), once it plays: per frame the TELEMETRY
 // pitch (nose down +) and roll at the frame's end and the band's widening, tenths of a degree, the
-// watch's band, and the moves' knots. `kilo.logs` reads it (trickrec: measured against the model on both axes).
+// adaptation's band (tricks/model.h kAdaptBandA16), and the moves' knots. `kilo.logs` reads it (trickrec: measured against the model on both axes).
 void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
   const tricks::PlayResult& r = p.result();
   const tricks::Trick* t = p.trick();
@@ -318,7 +318,7 @@ void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
   for (int k = 0; k < 3; k++) {
     size_t n = format(buf, sizeof buf, "model %s=", keys[k]);
     for (uint8_t i = 0; i < pr.n; i++) n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)rows[k][i] * 10 / 16);
-    if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)tricks::kWatchBandA16 * 10 / 16);
+    if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)tricks::kAdaptBandA16 * 10 / 16);
     mark_line(buf, now);
   }
   // the moves' knots (engine/predict.h), only the frames that have one: frame:thousandths of the way:pitch:roll

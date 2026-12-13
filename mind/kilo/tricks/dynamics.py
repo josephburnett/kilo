@@ -380,7 +380,6 @@ class Prediction:
     events: list = field(default_factory=list)  # (t, text)
     fell: float | None = None     # t when the body's fall reflex would trip: |pitch| or |roll| past [fall] deg
     #                               for 120 ms (the pitch past tripod_pitch_deg on the tripod, simulate())
-    stopped: tuple | None = None  # (t, why) when the mind's checks stopped the play
     up: list = field(default_factory=list)  # the world's up in the body frame, per sample (kilo.tricks.righting)
     servo: dict = field(default_factory=dict)  # leg joint -> its servo's load per sample (0.1 s mean, kg cm)
 
@@ -417,15 +416,10 @@ def _sent(kin: Kin, cmd: np.ndarray, prev: np.ndarray) -> np.ndarray:
 def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: float = 0.6,
              stop_tick: int | None = None, stop_ticks: int = 75, end: Mapping = SIT,
              t_end: float | None = None, dt: float = 1e-3, sample_s: float = 0.02,
-             guards: Sequence[M.Guard] = (), roll_max: float | None = None,
              R0: np.ndarray | None = None, kin: "Kin | None" = None, gates: Sequence[tuple] = (),
              gate_mirror: bool = False, board=None, tripod: Sequence[int] = ()) -> Prediction:
     """Play ``frames`` (a Trick, Keyframes, or (joints, dur, hold) tuples)
-    from ``start`` (held ``settle_s`` first). With ``guards`` / ``roll_max``
-    the mind's checks run on the model's own TELEMETRY (a guard: the mean
-    nose up over the second half of its frame's hold, the largest |roll|
-    there; the roll limit: every sample) and stop the play as the mind
-    would (the straight line to ``end`` over ``stop_ticks``). Returns the
+    from ``start`` (held ``settle_s`` first). Returns the
     trace, sampled every ``sample_s``. ``R0``: the attitude he starts in (body
     -> world; None: level, on the start posture's lowest points), for a start
     lying down; ``kin``: the kinematics, if not Kin(p) (kilo.tricks.righting's,
@@ -437,11 +431,11 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     ``board``: the board in the loop (kilo.tricks.board.Board: the body's own code playing the trick's POSE
     keys): at each tick from the play's first it is given the IMU's reading (TELEMETRY pitch nose down +,
     roll right side up +, and their rates from the tick before) and its joint outputs are the tick's
-    commands, instead of the keyframes'; a stop by the mind's checks is handed to it (``board.stop``). Not
-    with ``gates``. ``tripod``: the frames whose keys carry the tripod's support (the hind feet and the tail's
-    tip; the predictor's tripod frames, as the player sends them): the body's fall reflex judges the pitch
-    against [fall] tripod_pitch_deg while a segment between two such keys plays (the frame's hold, or its move
-    when the frame before is one too), else against [fall] deg; with ``board``, the board's own stream says."""
+    commands, instead of the keyframes'. Not with ``gates``. ``tripod``: the frames whose keys carry the
+    tripod's support (the hind feet and the tail's tip; the predictor's tripod frames, as the player sends
+    them): the body's fall reflex judges the pitch against [fall] tripod_pitch_deg while a segment between
+    two such keys plays (the frame's hold, or its move when the frame before is one too), else against
+    [fall] deg; with ``board``, the board's own stream says."""
     kin = kin if kin is not None else Kin(p)
     cmd, idx = commands(frames, start, stop_tick, stop_ticks, end)
     n_ticks = len(cmd)
@@ -450,15 +444,6 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     gate_q = list(gates)
     frame_end = list(np.cumsum([d + h for _, d, h, _ in fr_all]))
     gw = {"met": False, "still": 0, "last_to_go": None, "tk": -1, "wait": 0, "next_tel": 0.0, "n": 0}
-    gwin = {}  # guard frame -> (first tick, end tick, guard): the second half of its hold
-    pwin = {}  # guard frame -> (its move's first tick, guard) for a push_roll
-    for gd in guards:
-        st = sum(d + h for _, d, h, _ in fr_all[:gd.frame]) + fr_all[gd.frame][1]
-        gwin[gd.frame] = (st + fr_all[gd.frame][2] / 2, st + fr_all[gd.frame][2], gd)
-        if gd.push_roll:
-            pwin[gd.frame] = (st - fr_all[gd.frame][1], gd)
-    roll0: dict = {}
-    gstate: dict = {}
     start_c = np.array([kin.clamp(start)[k] for k in JOINTS])
     sent = _sent(kin, cmd, start_c)
     lag = p.lag_ms / 1000.0
@@ -521,7 +506,6 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     fall_t = over_since = None
     events = []
     contact_prev: frozenset = frozenset()
-    stopped_by = None
     k_n, c_n = p.k_mm, p.c_mm
     assert not gate_q or t_end is not None, "a play with gates needs t_end"
     assert board is None or not gate_q, "the board in the loop plays without gates"
@@ -711,41 +695,6 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                         events.append((round(t, 2), "FELL"))
                 else:
                     over_since = None
-                if stopped_by is None and fi >= 0:
-                    nu, ro = pitch + p.imu_pitch, roll + p.imu_roll
-                    if roll_max is not None and abs(ro) > roll_max:
-                        stopped_by = (t, f"roll {ro:+.1f} past {roll_max:g}")
-                    for gk, (ms, gd) in pwin.items():
-                        if tk_now < ms:
-                            roll0[gk] = ro
-                        elif tk_now < gwin[gk][0]:
-                            r0 = roll0.setdefault(gk, ro)
-                            if abs(ro - r0) > gd.push_roll and stopped_by is None:
-                                stopped_by = (t, f"guard {gd.name}: roll {ro:+.1f}, {ro - r0:+.1f} while it moved "
-                                                 f"(limit {gd.push_roll:g})")
-                    for gk, (gs, ge, gd) in gwin.items():
-                        if gs <= tk_now < ge:
-                            gstate.setdefault(gk, []).append((nu, ro))
-                            if abs(ro) > gd.roll_max and stopped_by is None:
-                                stopped_by = (t, f"guard {gd.name}: roll {ro:+.1f} past {gd.roll_max:g}")
-                        elif tk_now >= ge and gstate.get(gk):
-                            vals = gstate[gk]
-                            mn = sum(a_ for a_, _ in vals) / len(vals)
-                            if not (gd.nose_up[0] <= mn <= gd.nose_up[1]) and stopped_by is None:
-                                stopped_by = (t, f"guard {gd.name}: nose up {mn:.1f} outside "
-                                                 f"{gd.nose_up[0]:g}..{gd.nose_up[1]:g}")
-                            gstate[gk] = None
-                    if stopped_by is not None and board is not None:
-                        events.append((round(t, 2), "STOP " + stopped_by[1]))
-                        board.stop(tk_now + 1, stop_ticks, end)
-                    elif stopped_by is not None:
-                        events.append((round(t, 2), "STOP " + stopped_by[1]))
-                        cut = tk_now + 1
-                        cmd2, idx2 = commands(frames, start, cut, stop_ticks, end)
-                        sent = np.vstack([sent[:cut], _sent(kin, cmd2[cut:], sent[cut - 1].copy())])
-                        idx, n_ticks = idx2, len(cmd2)
-                        if t_end is None:
-                            steps = min(steps, int(round((n_ticks * TICK_S - t0) / dt)))
             next_sample += sample_s
         if step >= steps:
             break
@@ -754,7 +703,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                       clear={k: np.array(v_) for k, v_ in clears.items()},
                       slide={kin.labels[i]: float(s) for i, s in enumerate(slid) if s > 0.05},
                       torque={k: (float(v_), float(t_)) for k, v_, t_ in zip(JOINTS, torque, torque_t) if v_ > 0},
-                      events=events, fell=fall_t, stopped=stopped_by, up=out_up,
+                      events=events, fell=fall_t, up=out_up,
                       servo={k: np.array([s_[i] for s_ in out_sv]) for i, k in enumerate(JOINTS)
                              if k.endswith(("shoulder", "knee"))})
 
@@ -792,15 +741,6 @@ def goes_over(pr: Prediction, p: Params = NOMINAL) -> tuple[float, str] | None:
 
 def fixture(path: Path = FIXTURE) -> dict:
     return json.loads(path.read_text())
-
-
-def replay(run: dict, p: Params = NOMINAL) -> Prediction:
-    """A recorded play (one of fixture()["runs"]) in the model, from the
-    posture it started in, with the guards and the roll limit it had."""
-    start = SIT if run["start"] == "SIT" else STAND
-    guards = [M.Guard.from_dict(g) for g in run["guards"]]
-    return simulate(run["frames"], p, start=start, guards=guards, roll_max=run["roll_max"],
-                    stop_ticks=run["stop_ticks"], t_end=run["end_s"] + 1.0)
 
 
 def features(t: np.ndarray, nu: np.ndarray, roll: np.ndarray, run: dict, t0: float = 0.0) -> dict:

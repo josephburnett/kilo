@@ -35,7 +35,7 @@ STATE = {"stand": E.State.STANDING, "sit": E.State.SITTING, "rest": E.State.REST
 CMD = {"stand": E.Cmd.STAND, "sit": E.Cmd.SIT, "rest": E.Cmd.REST}
 TEMPOS = (0.5, 1.0, 1.5)
 MARGIN_MM = 7.5      # engine/posture.h kPostureMarginMm
-ROLL_MAX = 25.0      # ...kRollMaxDeg: the player stops the move past it
+ROLL_MAX = 25.0      # a posture move on the dynamics rolls him under this less 10 deg
 TORQUE_MAX = 2.4     # kg cm on a leg servo (rear_up.TORQUE_MAX: 80 % of the estimated stall)
 # what may carry him (rest.h kMayCarry; stance's labels)
 ALLOWED = set(T.FEET) | set(T.KNEE.values()) | {T.TAIL, "butt_l", "butt_r", "belly_l", "belly_r"}
@@ -98,7 +98,7 @@ def test_from_the_posture_exactly_to_the_other(moves):
         t.validate()
         assert [t.frames[-1].angles[j] for j in CANONICAL] == angles(b)
         assert info["margin"] >= MARGIN_MM and info["margin"] >= info["direct"], (a, b, info)
-        assert not t.balance and t.roll_max == ROLL_MAX
+        assert not t.balance
     # the tempo: the same way, twice as long at half the pace
     for a, b in PAIRS:
         slow, quick = moves[(a, b, 0.5)][0], moves[(a, b, 1.0)][0]
@@ -146,14 +146,14 @@ def test_statically_further_inside_than_the_bodys_own_change(moves, geometry):
 
 
 def _judge(t: Trick, a: str, b: str, p: D.Params) -> dict:
-    pr = D.simulate(t, p, start=joints(angles(a)), end=joints(angles(b)), roll_max=ROLL_MAX)
+    pr = D.simulate(t, p, start=joints(angles(a)), end=joints(angles(b)))
     n = len(pr.t)
     tail = slice(max(n - 25, 0), n)
     nose, roll = float(np.mean(pr.nose_up[tail])), float(np.mean(pr.roll[tail]))
     ans = E.classify(E._a16(-nose), E._a16(roll), CMD[b], STATE[a])
     touched = set().union(*pr.contacts) if pr.contacts else set()
     torque = max((v[0] for v in pr.torque.values()), default=0.0)
-    return {"fell": pr.fell, "stopped": pr.stopped, "state": ans.state, "touched": touched, "torque": torque,
+    return {"fell": pr.fell, "state": ans.state, "touched": touched, "torque": torque,
             "max_roll": float(np.max(np.abs(pr.roll)))}
 
 
@@ -161,8 +161,6 @@ def _ok(r: dict, b: str) -> list[str]:
     bad = []
     if r["fell"] is not None:
         bad.append(f"fell at {r['fell']:.2f} s")
-    if r["stopped"] is not None:
-        bad.append(f"stopped: {r['stopped']}")
     if r["state"] != STATE[b]:
         bad.append(f"ends {r['state'].name}")
     if r["touched"] - ALLOWED:

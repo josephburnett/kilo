@@ -182,7 +182,6 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   trick_.exp_pitch = 0;
   trick_.frames = frames_;
   trick_.stop_ticks = kPostureTicks;
-  trick_.roll_max_a16 = 25 * 16;  // a backstop: the player's watch follows the model's roll all along
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
     why_ = p;
