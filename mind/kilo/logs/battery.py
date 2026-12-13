@@ -92,7 +92,7 @@ POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s 
 REAR_STAND_DESIGN = 2
 BATT_TAU_S = 1.55  # the body's filter (body/src/core/battery.h): alpha 1/16 at 10 Hz is 0.1 s / ln(16/15)
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
-# The moves the battery gate judges (kernel Mind::move_battery), by the names it judges them by: every move
+# The moves the battery gate judges (kernel request/request.h Requests::battery_allows), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
 # the rear-up, the face wash, the pee and the stretch; and the get-up. The last three of those play under
 # their variant's name (ENGINE_MOVE_VARIANTS) and count under the name they are asked for. Other plays (the
@@ -102,7 +102,7 @@ GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop"}
 
 class PackAtRest:
     """The pack at rest in a recording, the one reader of it. A mind that records its battery (the BATTERY
-    record, spec now_battery: host.walk_format 4) has it as the mind held it: the last record at or before a
+    record, spec now_battery: host.walk_format 5) has it as the mind held it: the last record at or before a
     moment. An older recording: recomputed from its TELEMETRY as the kernel's RestedBattery took it (the
     highest reading of the RESTED_S before the moment)."""
 

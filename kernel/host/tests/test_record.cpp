@@ -339,8 +339,7 @@ void test_walk_run() {
   CHECK(rec.span(*run, &a, &b) && a <= b);
   std::vector<Rec> rs = r.records();
   const Rec* w = mark(rs, "walk");
-  const std::string head = "walk id=1 format=" + std::to_string(KILO_HOST_WALK_FORMAT) + " t0_us_hi=";
-  CHECK(w != nullptr && w->payload.find(head) == 0 &&
+  CHECK(w != nullptr && w->payload.find("walk id=1 format=" + std::to_string(KILO_HOST_WALK_FORMAT) + " t0_us_hi=") == 0 &&
         w->payload.find("mind_build=12345678") != std::string::npos);
   const char* words[] = {"setup", "stream", "config", "model", "masses", "change", "timing", "stop", "result", "error", "end"};
   for (const char* x : words) CHECKF(mark(rs, x) != nullptr, "no MARK %s", x);
@@ -501,7 +500,7 @@ void test_trick_runs() {
 
   // 3. a low battery: A1 refused, a REFUSED run (the battery at rest under the rear-up's for 20 s)
   uint16_t plays = 0;
-  uint16_t need = r.mind.move_min_mv("rear_up", &plays);
+  uint16_t need = r.mind.requests().move_min_mv("rear_up", &plays);
   uint16_t low = need - 100 < 7000 ? (uint16_t)(need - 100) : (uint16_t)7000;
   r.body.batt_mv = low;
   r.run_ms(21000);
@@ -734,6 +733,32 @@ struct CardRig : Rig {
   // The card calls the loop made itself (the core's are counted apart).
   uint32_t loop_calls() const { return card.calls - card.core_calls; }
 };
+
+// A clock that has moved on at every reading, as the Pi's has (the rig's stands still within a pass).
+struct CreepClock : Clock {
+  Clock& c;
+  uint64_t n = 0;
+  explicit CreepClock(Clock& c_) : c(c_) {}
+  uint64_t now_us() override { return c.now_us() + (n += 3); }
+};
+
+// A save that ends within a pass is stamped later than that pass began: nothing has waited, and the saver
+// does not call itself BEHIND for it.
+void test_saver_clock_moves_within_a_pass() {
+  MindConfig cfg;
+  FakeCard card;
+  Rig r(cfg, 4u << 20);
+  record::CardHand hand;
+  SimCardCore core(hand, card, r.body.clock);
+  CreepClock creep(r.body.clock);
+  record::Saver saver(creep, r.mind.log(), r.mind.recorder(), r.mind.log(), card, hand, true);
+  card.set_clock(r.body.clock);
+  r.card_core = &core;
+  r.mind.attach_saver(saver);
+  r.start();
+  r.run_ms(8000);
+  CHECK(saver.scanned() && !saver.behind() && !r.ring_has("card: BEHIND"));
+}
 
 struct Sink : record::BenchSink {
   std::vector<kilo_host_bench_result_t> got;
@@ -1403,6 +1428,7 @@ int main() {
   test_play_session_log();
   test_saver();
   test_saver_during_moves();
+  test_saver_clock_moves_within_a_pass();
   test_saver_falls_behind();
   test_saver_card_taken();
   test_saver_failures();

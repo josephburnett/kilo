@@ -53,7 +53,8 @@ each trot diagonal counted once) and says when they are too few to fit.
    measured nose up and roll over it less the predictor's (asked again with the play's keys from the posture he
    started in: kilo.engine.predict, the model in protocol/spec.toml now), by move and support: the residual
    that the centre of mass to the side, the tilt sensor's offset and the servos' give must account for
-   (docs/known-gaps-worklist.md, "Centre of mass to the side", "Tilt sensor offset", "Lean on three legs").
+   (docs/known-gaps-worklist.md, "Centre of mass to the side", "Tilt sensor offset", "The predictor's legs
+   do not give").
 6. **rock**: the trot lands each pair where the model's pendulum says the diagonal ends upright
    (``[model.travel] trot_rock_extra_ms``). Per straight trot (by the kernel's build, direction, speed, stride,
    swing and lift): the tip its diagonals end with (rock_tip), its spread, where its pairs landed, the
@@ -1480,7 +1481,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
         o = mg.get("own_path") or {}
         if o.get("held") or o.get("over"):
             L.append(f"moves with their own path and checks (the rear-up), apart: {o['held']} held, {o['over']} went over "
-                     "(by the servos giving way and the stand's lean: worklist items 2, 18 to 22)")
+                     "(by the servos giving way and the stand's lean: worklist items 10, 22 to 26)")
         v = mg.get("verdict") or {}
         if v.get("asked"):
             L.append(f"the predictor's verdict today, asked again for {v['asked']} of them: of those that went over it "
@@ -1526,10 +1527,10 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                      "its sag)")
             lying, stand = ch["slopes"].get("lying"), ch["slopes"].get("standing")
             if lying and stand:
-                L.append(f"lying with the servos on against standing (worklist item 25): {lying['mv_per_min']:.1f} against "
+                L.append(f"lying with the servos on against standing (worklist item 29): {lying['mv_per_min']:.1f} against "
                          f"{stand['mv_per_min']:.1f} mV/min by the fit; the spells above are the direct comparison")
             else:
-                L.append(f"lying with the servos on against standing (worklist item 25): {ch['seconds'].get('lying', 0)} s lying, "
+                L.append(f"lying with the servos on against standing (worklist item 29): {ch['seconds'].get('lying', 0)} s lying, "
                          f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
         elif ch.get("why"):
             L.append(ch["why"])

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "link/serial_link.h"
+#include "engine_access.h"
 #include "engine/walker.h"
 #include "tests/check.h"
 #include "tests/fakes.h"
@@ -122,7 +123,7 @@ struct Rig : LinkListener {
   }
   // start(), ACK the SET_STREAM, STANCE for 0.6 s: then the stream runs.
   void walk(const WalkGoal& g = WalkGoal()) {
-    const char* err = walker.start(g);
+    const char* err = test::walk(walker, g);
     CHECKF(err == nullptr, "start: %s", err ? err : "");
     poll();
     const Sent* s = last_of(KILO_MSG_SET_STREAM);
@@ -284,12 +285,12 @@ void test_changes_while_walking_and_a_start_during_the_stop() {
   g.gait = find_gait("walk");
   g.direction = Direction::Left;
   g.speed_mm_s = 8;
-  CHECK(r.walker.start(g) == nullptr);
+  CHECK(test::walk(r.walker, g) == nullptr);
   CHECK(r.walker.solver().changing() && r.walker.solver().direction() == Direction::Left);
   r.walker.stop();
   CHECK(r.walker.solver().stopping() && !r.walker.solver().changing());
   WalkGoal t;  // a trot asked for during the stop: after it
-  CHECK(r.walker.start(t) == nullptr);
+  CHECK(test::walk(r.walker, t) == nullptr);
   for (int i = 0; i < 600 && !r.walker.solver().done(); i++) r.run_ms(20);
   r.mode = KILO_MODE_IDLE;
   r.run_ms(60);
@@ -300,25 +301,25 @@ void test_changes_while_walking_and_a_start_during_the_stop() {
 
 void test_refusals() {
   Rig r;
-  CHECK(r.walker.start(WalkGoal()) != nullptr);  // no link, no telemetry
+  CHECK(test::walk(r.walker, WalkGoal()) != nullptr);  // no link, no telemetry
   r.up();
   r.run_ms(400, false);
   r.serial.in.clear();
   r.serial.in_pos = 0;
   r.clock.advance_ms(400);  // TELEMETRY stopped: the body is lost
   r.poll(false);
-  const char* err = r.walker.start(WalkGoal());
+  const char* err = test::walk(r.walker, WalkGoal());
   CHECKF(err && std::strstr(err, "no telemetry"), "%s", err ? err : "(null)");
   Rig f;
   f.up();
   f.mode = KILO_MODE_FALLEN;
   f.run_ms(40, false);
-  err = f.walker.start(WalkGoal());
+  err = test::walk(f.walker, WalkGoal());
   CHECKF(err && std::strstr(err, "Kilo is down"), "%s", err ? err : "(null)");
   // a SET_STREAM refused ends the setup
   Rig s;
   s.up();
-  CHECK(s.walker.start(WalkGoal()) == nullptr);
+  CHECK(test::walk(s.walker, WalkGoal()) == nullptr);
   s.poll();
   const Sent* q = s.last_of(KILO_MSG_SET_STREAM);
   CHECK(q != nullptr);
@@ -359,7 +360,7 @@ void test_heading_hold() {
   // a steer asked: no hold, the heading he has is the one held after; the own turn stays steered off
   real learned = h.learned();
   g.steer = (real)0.25;
-  CHECK(r.walker.start(g) == nullptr);
+  CHECK(test::walk(r.walker, g) == nullptr);
   r.run_ms(400);
   const real off = r.walker.straight_trim(*g.gait, r.walker.solver().timing().speed_mm_s);
   CHECKF(!h.holding() && std::fabs(h.trim() - off) < 1e-4 && r.walker.solver().trim() == h.trim() &&
@@ -367,7 +368,7 @@ void test_heading_hold() {
          "holding %d trim %.4f learned %.4f then %.4f", (int)h.holding(), (double)h.trim(), (double)learned,
          (double)h.learned());
   g.steer = 0;
-  CHECK(r.walker.start(g) == nullptr);
+  CHECK(test::walk(r.walker, g) == nullptr);
   r.rate_yaw = -8;  // straight again (only the offset)
   r.run_ms(200);
   CHECKF(h.holding() && std::fabs(h.error()) < 0.5, "error %.2f", (double)h.error());

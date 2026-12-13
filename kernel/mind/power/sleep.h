@@ -84,10 +84,10 @@
 #define KILO_MIND_POWER_SLEEP_H
 #include <stdint.h>
 #include "link/serial_link.h"
-#include "engine/walker.h"
 #include "platform.h"
 #include "power/battery.h"
 #include "record/saver.h"
+#include "request/request.h"
 
 namespace kilo {
 namespace power {
@@ -150,8 +150,9 @@ struct Activity {
 
 class Sleep {
  public:
+  // REST out of LIMP and LIMP itself are asked of the request path (request/request.h) as Sleep's.
   // battery: the one the Mind keeps (Kilo::now.battery); sleep tells it the power state for its trend.
-  Sleep(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log, Battery& battery);
+  Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, Battery& battery);
   // Off (the default): it only keeps the battery trend; A7 is just rest, no limp.
   void set_enabled(bool on) { enabled_ = on; }
   bool enabled() const { return enabled_; }
@@ -199,7 +200,7 @@ class Sleep {
   bool moving_mode() const;
 
   SerialLink& link_;
-  engine::Walker& walker_;
+  request::Requests& req_;
   Clock& clock_;
   Log& log_;
   Hardware* hw_ = nullptr;

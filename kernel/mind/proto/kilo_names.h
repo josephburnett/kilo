@@ -405,6 +405,7 @@ static inline const char *kilo_walk_record_name(unsigned v)
     case KILO_WALK_RECORD_LOOP: return "LOOP";
     case KILO_WALK_RECORD_BOOT: return "BOOT";
     case KILO_WALK_RECORD_PI_POWER: return "PI_POWER";
+    case KILO_WALK_RECORD_REQUEST: return "REQUEST";
     case KILO_WALK_RECORD_BATTERY: return "BATTERY";
     default: return "?";
     }
@@ -488,6 +489,44 @@ static inline const char *kilo_key_reason_name(unsigned v)
     case KILO_KEY_REASON_MODEL: return "MODEL";
     case KILO_KEY_REASON_NO_BODY: return "NO_BODY";
     case KILO_KEY_REASON_WALK: return "WALK";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_request_asker_name(unsigned v)
+{
+    switch (v) {
+    case KILO_REQUEST_ASKER_KEY: return "KEY";
+    case KILO_REQUEST_ASKER_LAPTOP: return "LAPTOP";
+    case KILO_REQUEST_ASKER_BEHAVIOUR: return "BEHAVIOUR";
+    case KILO_REQUEST_ASKER_IDLE: return "IDLE";
+    case KILO_REQUEST_ASKER_INTENT: return "INTENT";
+    case KILO_REQUEST_ASKER_GUARD: return "GUARD";
+    case KILO_REQUEST_ASKER_SLEEP: return "SLEEP";
+    case KILO_REQUEST_ASKER_MEASURE: return "MEASURE";
+    case KILO_REQUEST_ASKER_MIND: return "MIND";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_request_what_name(unsigned v)
+{
+    switch (v) {
+    case KILO_REQUEST_WHAT_PLAY: return "PLAY";
+    case KILO_REQUEST_WHAT_WALK: return "WALK";
+    case KILO_REQUEST_WHAT_POSTURE: return "POSTURE";
+    case KILO_REQUEST_WHAT_MAKE: return "MAKE";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_request_check_name(unsigned v)
+{
+    switch (v) {
+    case KILO_REQUEST_CHECK_PLANNED: return "PLANNED";
+    case KILO_REQUEST_CHECK_HELD: return "HELD";
+    case KILO_REQUEST_CHECK_UNCHECKED: return "UNCHECKED";
+    case KILO_REQUEST_CHECK_LIMP: return "LIMP";
     default: return "?";
     }
 }

@@ -1,6 +1,8 @@
 #include "engine/maker.h"
+#include "engine/posture.h"
 #include "engine/work.h"
 #include "util/fmt.h"
+#include "util/log.h"
 #include "util/str.h"
 
 namespace kilo {
@@ -16,7 +18,7 @@ const char* asker_name(Asker a) {
   return "?";
 }
 
-Maker::Maker(const tricks::TrickPlayer& player, Log* log) : player_(player) { skills_.set_log(log); }
+Maker::Maker(const tricks::TrickPlayer& player, Log* log) : player_(player), log_(log) { skills_.set_log(log); }
 
 Maker::Kind Maker::kind_of(const char* name) {
   if (find_skill(name) >= 0) return Kind::Skill;
@@ -127,6 +129,44 @@ void Maker::ready_skill(Entry& e) {
   ready(e, skills_.trick(), skills_.made_screen().load);
   e.made.skill = true;
   e.made.screen = skills_.made_screen();
+  char lean[16];
+  format_fixed(lean, sizeof lean, planner::fixed_i(e.made.screen.worst(), 1), 1);
+  format(e.made.what, sizeof e.made.what, "from %s (the model's worst lean %s deg%s)",
+         posture_word(skills_.trick().end_posture), lean, e.made.screen.risky ? ", RISKY" : "");
+}
+
+void Maker::ready_rear(Entry& e) {
+  const tricks::Trick& t = rear_.trick();
+  ready(e, t, rear_.load_peak());
+  char top[12];
+  tricks::fmt_a16(top, t.track_a16[rear_.top_frame()]);
+  format(e.made.what, sizeof e.made.what, "up to %s deg nose up (the model)", top);
+  if (log_ == nullptr) return;
+  // the servo loads the model predicts, for the recording to be held against (engine/rest.h worst_load)
+  static const char* const kJointWords[] = {"pan", "tilt", "tail", "left front shoulder", "right front shoulder",
+                                            "hind shoulders", "hind shoulders", "left front knee", "right front knee",
+                                            "hind knees", "hind knees"};
+  const Rear& rear = rear_;
+  int jn = rear.load_joint();
+  logf(*log_, LogLevel::Info,
+       "rear_up loads (the model): at most %d.%02d kg cm (%s, in %s); %d ms past %d.%02d on the way up, %d ms down",
+       (int)(planner::round_i(rear.load_peak() * 100) / 100), (int)(planner::round_i(rear.load_peak() * 100) % 100),
+       jn >= 0 && jn < 11 ? kJointWords[jn] : "?", rear.load_where(), (int)planner::round_i(rear.over_up_s() * 1000),
+       (int)(planner::round_i(model_.hold_kgcm * 100) / 100), (int)(planner::round_i(model_.hold_kgcm * 100) % 100),
+       (int)planner::round_i(rear.over_down_s() * 1000));
+  // the stand on the hind feet and the tail (engine/rear.h), and how near an edge or a fall the model has him
+  const RearStand& st = rear.stand();
+  logf(*log_, LogLevel::Info,
+       "rear_up stand (the model): %d deg nose up, the paws %d mm up (%d stretched), hind shoulders %d.%02d, knees "
+       "%d.%02d kg cm, the tail tip carries %d g",
+       (int)planner::round_i(st.pitch), (int)planner::round_i(st.paw_mm), (int)planner::round_i(st.reach_mm),
+       (int)planner::round_i(st.sh_kgcm * 100) / 100, (int)planner::round_i(st.sh_kgcm * 100) % 100,
+       (int)planner::round_i(st.kn_kgcm * 100) / 100, (int)planner::round_i(st.kn_kgcm * 100) % 100,
+       (int)planner::round_i(st.tail_g));
+  logf(*log_, LogLevel::Info,
+       "rear_up margins (the model): nearest an edge %d mm (in %s), the largest topple %d mm (in %s), on a stop %d mm",
+       (int)planner::round_i(rear.edge()), rear.edge_where(), (int)planner::round_i(rear.drop()), rear.drop_where(),
+       (int)planner::round_i(rear.stop_drop()));
 }
 
 StretchGoal Maker::stretch_goal(const MoveAsk& a) const {
@@ -206,7 +246,7 @@ void Maker::step(Entry& e) {
       break;
     case Kind::Rear:
       s = rear_.plan(model_, slice_left());
-      if (s == PlanState::Ready) ready(e, rear_.trick(), rear_.load_peak());
+      if (s == PlanState::Ready) ready_rear(e);
       else if (s == PlanState::Failed) fail(e, rear_.why());
       break;
     case Kind::Stretch:

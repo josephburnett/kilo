@@ -5,8 +5,9 @@
 //   SerialLink   the body link (link/)
 //   Walker       the walk's POSE stream (planner/)
 //   TrickPlayer  every move the engine makes, as POSE keys with its prediction (tricks/)
-//   Maker        makes the tricks for everyone who asks: the keys, the laptop, the behaviour, the idle
-//                moves (engine/maker.h)
+//   Requests     the one path every move is asked through (request/): who asks, what, the answer,
+//                recorded; it alone starts the trick player and the walker, asks the maker (engine/maker.h,
+//                which it owns) and sends a posture goal
 //   Percepts     fed by every TELEMETRY (perception/)
 //   Runner       the behaviour layer at 10 Hz, when enabled (behaviour/)
 //   RemoteControl  EVENT IR_KEY -> actions, when enabled (remote/)
@@ -66,7 +67,6 @@
 #include "behaviour/alive.h"
 #include "behaviour/runner.h"
 #include "guard/guard.h"
-#include "engine/maker.h"
 #include "intent/intent.h"
 #include "link/body_reading.h"
 #include "util/str.h"
@@ -83,6 +83,7 @@
 #include "record/recorder.h"
 #include "record/saver.h"
 #include "remote/remote.h"
+#include "request/request.h"
 #include "signal/signal.h"
 #include "sound/player.h"
 #include "state/kilo.h"
@@ -103,7 +104,7 @@ struct MindConfig {
   bool record_save = false;     // the card saver on from the start (KILO_RECORD_SAVE; the card's SAVE_ON also turns it on)
   bool light_sleep = false;     // A7: LIMP once still, light sleep after 30 s of nothing (power/sleep.h; KILO_LIGHT_SLEEP)
   bool guard = guard::kDefaultOn;  // the distance guard (guard/guard.h; kilo guard on|off --host at run time)
-  // The battery each named move needs (Mind::move_battery): the spec's table, learned from the recordings on
+  // The battery each named move needs (request/request.h battery_allows): the spec's table, learned from the recordings on
   // this pack; a host test gives one of its own.
   power::MoveTable battery_moves = power::spec_moves();
   // Kilo's sounds (sound/player.h): the table the build packed (sound::kSounds) and the
@@ -162,7 +163,9 @@ class Mind final : public LinkListener,
   SerialLink& link() { return link_; }
   engine::Walker& walker() { return walker_; }
   tricks::TrickPlayer& player() { return player_; }
-  engine::Maker& maker() { return maker_; }
+  request::Requests& requests() { return req_; }
+  const request::Requests& requests() const { return req_; }
+  engine::Maker& maker() { return req_.maker(); }
   perception::Percepts& percepts() { return percepts_; }
   remote::RemoteControl& remote() { return remote_; }
   HostServer& host() { return host_; }
@@ -191,18 +194,6 @@ class Mind final : public LinkListener,
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
   // What Kilo is and what he is now (state/kilo.h): every part of the mind reads the battery here.
   const state::Kilo& kilo() const { return kilo_; }
-  // Whether the named move `move` may start on the battery now: the one rule for every named move, whoever
-  // asks (spec [battery] move_*). The maker judges every ask by it (engine/maker.h BatteryJudge), the
-  // intent's get-up each try (battery_allows). On USB power (NO_BATTERY) every move may: there is no pack
-  // to judge. Else the pack at rest (Kilo::now.battery; without that, the last reading; without
-  // TELEMETRY, none: refused) at or above the move's limit (move_min_mv). Refused: why
-  // (power::battery_refusal) for the asker's log line, and a REFUSED trick run in the recording (counted in
-  // the metrics' refusals). The eye signal is the asker's: a key's and the get-up's, never the behaviour's
-  // or the idle layer's.
-  bool move_battery(const char* move, char* why, uint32_t n);
-  // The battery at rest `move` needs by the table this Mind judges by (MindConfig::battery_moves) for the
-  // move's current design, and the plays it rests on (power/battery.h move_min_mv).
-  uint16_t move_min_mv(const char* move, uint16_t* plays = nullptr) const;
   // record::MetricsSource
   uint32_t metric_lines() override;
   void metric_line(uint32_t i, char* out, uint32_t n) override;
@@ -229,17 +220,6 @@ class Mind final : public LinkListener,
   void intent_mark(const char* line) override { recorder_.note(line); }
   intent::Estimator& estimator() { return estimator_; }
   intent::Intent& intent() { return intent_; }
-  // What the mind last asked the body for, as the state estimate's prior (kilo.intent.replay rebuilds it
-  // the same way): the SET_POSTURE goal latched; else, after a trick that ended DONE or STOPPED, its end
-  // posture; after EVENT LYING (the fall reflex laid him down) rest; nothing while a walk, a trick or the
-  // self-measurement runs or after a fall.
-  intent::Cmd intent_cmd() const;
-  // A posture by name, as the remote's keys, the behaviour layer, the guard and the laptop ask for it:
-  // "stand", "sit", "rest" (and "balance") are intents (be(STANDING) ...: the engine's moves); the board's
-  // own states (calib, limp, stance) the body's posture change (client_posture). who: for the log ("laptop":
-  // the laptop's, which its hold does not cancel). tempo: the engine's moves at this many times their own
-  // pace (engine::kPostureTempoMin..Max).
-  bool posture(const char* name, int8_t balance, const char* who, double tempo = 1.0);
 
   guard::DistanceGuard& guard() { return guard_; }
   sound::SoundPlayer& sound() { return sound_; }
@@ -303,11 +283,13 @@ class Mind final : public LinkListener,
     Mind& m_;
     char what_[48] = {};
   };
-  // the remote's posture keys (remote.h PostureHook): through posture() above
+  // the remote's posture keys (remote.h PostureHook): through the request path's named postures
   class PostureHookImpl final : public remote::PostureHook {
    public:
     explicit PostureHookImpl(Mind& m) : m_(m) {}
-    bool posture(const char* name, const char* who) override { return m_.posture(name, -1, who); }
+    bool posture(const char* name, const char* who) override {
+      return m_.req_.posture(request::Asker::Key, name, -1, who).accepted;
+    }
     bool on_its_way(const char* name) override {
       intent::State g = str_eq(name, "stand") ? intent::State::Standing : str_eq(name, "rest") ? intent::State::Resting
                         : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
@@ -327,11 +309,18 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
-  // the laptop's POSTURE and the end of its hold (net/host_server.h PostureHook): through posture() above
+  // the laptop's POSTURE, the end of its hold, the REST before a restart (net/host_server.h PostureHook):
+  // through the request path as the laptop's
   class HostPostureHookImpl final : public HostPostureHook {
    public:
     explicit HostPostureHookImpl(Mind& m) : m_(m) {}
-    bool posture(const char* name, int8_t balance) override { return m_.posture(name, balance, "laptop"); }
+    bool posture(const char* name, int8_t balance) override {
+      return m_.req_.posture(request::Asker::Laptop, name, balance, "laptop").accepted;
+    }
+    bool rest_before_restart() override {
+      return m_.req_.ask(request::Request::goal(request::Asker::Laptop, KILO_POSTURE_REST, request::Check::Unchecked))
+          .accepted;
+    }
 
    private:
     Mind& m_;
@@ -344,15 +333,6 @@ class Mind final : public LinkListener,
     const char* start() override;
     bool refused_battery() override { return m_.measure_.refused_battery(); }
     void stop(const char* why) override { m_.measure_.stop(why); }
-
-   private:
-    Mind& m_;
-  };
-  // the maker's battery judge (engine/maker.h BatteryJudge): move_battery
-  class MakerBattery final : public engine::BatteryJudge {
-   public:
-    explicit MakerBattery(Mind& m) : m_(m) {}
-    bool battery_allows(const char* move, char* why, uint32_t n) override { return m_.move_battery(move, why, n); }
 
    private:
     Mind& m_;
@@ -404,8 +384,7 @@ class Mind final : public LinkListener,
   HostServer host_;
   engine::Walker walker_;
   tricks::TrickPlayer player_;
-  engine::Maker maker_;  // every trick made (engine/maker.h), for the keys, the laptop, the behaviour and the idle moves
-  MakerBattery maker_battery_;
+  request::Requests req_;  // every move asked (request/request.h): the maker's, the player's, the walker's, the postures
   perception::Percepts percepts_;
   Body body_;
   behaviour::Runner runner_;
@@ -417,19 +396,8 @@ class Mind final : public LinkListener,
   intent::Intent intent_;
   PostureHookImpl posture_hook_;
   HostPostureHookImpl host_posture_hook_;
-  bool host_intent_ = false;  // the intent under way is the laptop's (its hold does not cancel it)
-  // a posture asked while a trick played (posture()): asked once the player is free
-  struct Deferred {
-    bool on;
-    intent::State goal;
-    int8_t balance;
-    double tempo;
-  } deferred_ = {false, intent::State::Unknown, -1, 1.0};
-  char deferred_who_[24] = {};
   RightingHookImpl righting_hook_;
 
-  intent::Cmd prior_ = intent::Cmd::None;  // intent_cmd() when no SET_POSTURE goal is latched
-  uint32_t prior_play_ = 0;                // the trick play whose end set prior_
   uint32_t state_entered_[intent::kStates] = {};  // how often the estimate entered each state (METRICS "state:")
   void estimate_step(const kilo_telemetry_t& t);
   power::Sleep sleep_;  // light sleep after A7 or lying idle (power/sleep.h)
@@ -456,7 +424,7 @@ class Mind final : public LinkListener,
   void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
   // The get-up from a side or his back: who asks ("remote B1", "automatic"); null when it
   // starts, else why not.
-  const char* right_him(const char* who);
+  const char* right_him(request::Asker asker, const char* who);
   char right_why_[96] = {};
   // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
   static constexpr uint64_t kAutoRightBootUs = 10000000;  // not in the first 10 s after the start
@@ -494,7 +462,6 @@ class Mind final : public LinkListener,
   static constexpr uint64_t kThrottledEveryUs = 1000000;
   static constexpr uint32_t kBodyAheadS = 60;  // the board up this much longer than the mind: it kept power
   void supply_step(uint64_t now);
-  void what_plays(char* out, uint32_t n);
   void pack_now(char* out, uint32_t n);
   uint64_t throttled_next_us_ = 0;
   uint32_t throttled_ = 0;

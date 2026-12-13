@@ -19,6 +19,7 @@
 #include <vector>
 #include <initializer_list>
 #include "engine/stretch.h"
+#include "engine_access.h"
 #include "intent/estimate.h"
 #include "intent/intent.h"
 #include "power/battery.h"
@@ -184,7 +185,7 @@ struct Rig : MindRig {
   State state() { return mind.estimator().state(); }
   // The body put into a posture without the mind's doing (the start of a test).
   void put(uint8_t posture, const char* name) {
-    client_posture(mind.link(), nullptr, name);
+    test::latch_posture(mind.link(), name);
     run_ms(1500);
     (void)posture;
   }
@@ -484,7 +485,7 @@ void test_rest_to_stand() {
   CHECK(r.log.has("intent: STANDING reached (1 step,"));
   // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move,
   // through standing
-  r.mind.posture("sit", -1, "test", 1.5);
+  r.mind.requests().posture(request::Asker::Key, "sit", -1, "test", 1.5).accepted;
   r.run_ms(4000);
   CHECK(r.state() == State::Sitting && r.plays == 2 && r.posture_goal() == KILO_POSTURE_SIT);
   CHECK(r.log.has("step 1: STANDING -> SITTING by the engine's move (all at once; tempo 150%"));
@@ -589,6 +590,8 @@ void test_automatic_righting() {
            state_name(r.state()));
     CHECK(r.log.has("signal done why=righting done"));
     CHECKF(intents_line(r).find(" get_ups=1 automatic=1 ") != std::string::npos, "%s", intents_line(r).c_str());
+    // the mind's own ask of the one request path, then the intent's: its get-up played, its STAND latched
+    CHECK(r.mind.requests().asked(request::Asker::Mind) == 1 && r.mind.requests().asked(request::Asker::Intent) >= 2);
     // he falls again: up again by himself (the spell's get-up is his again once he stood)
     int plays = r.plays;
     fall_right(r, (double)r.body.clock.t / 1e6 + 2);
@@ -634,7 +637,7 @@ void test_automatic_righting() {
     fall_right(r, 11);
     r.run_ms(6000);
     uint16_t plays = 0;
-    uint16_t need = r.mind.move_min_mv("pop", &plays);
+    uint16_t need = r.mind.requests().move_min_mv("pop", &plays);
     char why[96];
     power::battery_refusal(why, sizeof why, 6500, true, need, plays);  // the wording every asker's refusal has
     CHECKF(r.plays == 0 && r.log.has((std::string("intent: the get-up refused: ") + why + "; he stays as he lies").c_str()),
@@ -656,7 +659,7 @@ void test_automatic_righting() {
     MindConfig c = Rig::remote_cfg();
     c.battery_moves = MindRig::kFreshPack;
     Rig r(c);
-    r.body.batt_mv = usb ? 0 : r.mind.move_min_mv("pop");
+    r.body.batt_mv = usb ? 0 : r.mind.requests().move_min_mv("pop");
     if (usb) r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.start();
     r.put(KILO_POSTURE_STAND, "stand");
@@ -759,10 +762,10 @@ void test_from_limp() {
   Rig r;
   r.start();
   r.put(KILO_POSTURE_REST, "rest");
-  client_posture(r.mind.link(), nullptr, "limp");
+  test::latch_posture(r.mind.link(), "limp");
   r.run_ms(1500);
   CHECK(r.body.mode == KILO_MODE_LIMP && r.state() == State::Resting);
-  r.mind.posture("stand", -1, "test");
+  r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
   r.run_ms(600);
   CHECK(r.log.has("intent: the servos are off: REST first") && r.plays == 0);
   r.run_ms(6000);
@@ -775,7 +778,7 @@ void test_cancelled_by_a_walk() {
   Rig r;
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
-  r.mind.posture("sit", -1, "test");
+  r.mind.requests().posture(request::Asker::Key, "sit", -1, "test").accepted;
   r.run_ms(300);
   CHECK(r.plays == 1 && r.mind.intent().active());
   r.mind.intent().cancel("test");
@@ -783,9 +786,9 @@ void test_cancelled_by_a_walk() {
   CHECK(!r.mind.intent().active() && !r.playing && r.log.has("trick be_sitting: stopping: back to sit over"));
   CHECK(r.mind.intent().counters().cancelled == 1);
   // another posture (CALIB, C5) is the body's own change and drops a pending intent
-  r.mind.posture("stand", -1, "test");
+  r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
   r.run_ms(100);
-  r.mind.posture("calib", -1, "test");
+  r.mind.requests().posture(request::Asker::Key, "calib", -1, "test").accepted;
   CHECK(!r.mind.intent().active() && r.posture_goal() == KILO_POSTURE_CALIB);
 }
 
@@ -797,7 +800,7 @@ void test_dropped_by_another_trick() {
   r.put(KILO_POSTURE_STAND, "stand");
   r.body.rate_roll = 30 * kDeg;  // a hand moves him: the estimate says MOVING, the intent waits for him to settle
   r.run_ms(1500);
-  r.mind.posture("stand", -1, "test");
+  r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
   r.run_ms(300);
   CHECK(r.mind.intent().phase() == Phase::Settle);
   const char* why = nullptr;
@@ -805,7 +808,7 @@ void test_dropped_by_another_trick() {
   static const tricks::Keyframe kSlow[] = {{150, 0, tricks::kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
   static const tricks::Trick kSlowMove = {"slow", "", 1, 0, 0, 0, 0xFF07, 0, KILO_POSTURE_SIT, 0, 0, kSlow, 0};
   const tricks::Trick* hi = &kSlowMove;
-  CHECK(hi != nullptr && r.mind.player().start(*hi, false, tricks::kSpeedUnity, &why) != 0);
+  CHECK(hi != nullptr && test::play(r.mind.player(), *hi, false, tricks::kSpeedUnity, &why) != 0);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.log.has("intent: STANDING dropped (a trick started)"));
   // asked while that trick still plays: the posture waits for its end (as a SET_POSTURE goal always has),
@@ -813,7 +816,7 @@ void test_dropped_by_another_trick() {
   r.body.rate_roll = 0;
   r.run_ms(100);
   CHECK(r.mind.player().busy());
-  CHECK(r.mind.posture("stand", -1, "test"));
+  CHECK(r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.mind.player().busy());
   for (int i = 0; i < 1500 && !r.mind.intent().active(); i++) r.pass();

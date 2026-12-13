@@ -116,9 +116,18 @@ makes one move work would hide the error from every other move.
 
 Every move takes the same path, whoever asked for it.
 
-1. **Request.** A remote key, the laptop, the distance guard, the behaviour
-   or the automatic get-up asks for a state ("be sitting") or a move ("walk",
-   "hi").
+1. **Request.** A remote key, the laptop, the distance guard, the behaviour,
+   its idle moves, light sleep, the self-measurement or the automatic get-up
+   asks for a state ("be sitting") or a move ("walk", "hi"). Each asks the
+   one request module (`kernel/mind/request/`) and gets one answer: accepted,
+   or refused with a reason and the words why. Only that module starts the
+   trick player or the walker, asks the maker or sends a posture goal; the
+   compiler refuses any other caller, and `mind/tests/test_one_path.py` fails
+   on a second sender. Every request is recorded with who asked and what
+   judged the motion. A posture goal the board carries out by its own
+   transition (the calibration pose, waking from limp, rest before a restart,
+   the self-measurement's stance and stand) is recorded as unchecked: it has
+   no prediction, no watch and no support yet.
 2. **Plan.** The movement engine (`kernel/mind/engine/`) makes the move from
    the model when it is asked. Posture changes (`posture.h`), walks
    (`gait.h`, `solve.h`, `walker.h`), the original Nybble's tricks read from
@@ -329,7 +338,8 @@ behaviour and the idle moves.
   machines and every later analysis have it (`data/README.md`).
   What the mind decides goes into the same stream as typed records, data
   the tools read rather than sentences they parse (`protocol/spec.toml`,
-  "The typed records"): each play's begin, stop, verdict and end, each
+  "The typed records"): each move asked of the request module with its
+  asker and answer, each play's begin, stop, verdict and end, each
   remote key's arrival and outcome with the reason for a refusal, the state
   estimate's changes, the behaviour's choices, the loop's and the link's
   second, the build, the Pi's supply, and on every reading during a move

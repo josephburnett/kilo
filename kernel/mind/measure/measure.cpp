@@ -23,8 +23,9 @@ int16_t a16(real d) {
 
 }  // namespace
 
-Measure::Measure(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model)
-    : link_(link), clock_(clock), log_(log), model_(model) {
+Measure::Measure(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
+                 const planner::BodyModel& model)
+    : link_(link), req_(requests), clock_(clock), log_(log), model_(model) {
   for (Planned& p : ring_) p.tick = -1;
 }
 
@@ -256,10 +257,7 @@ const char* Measure::start(const power::Battery& battery) {
 }
 
 void Measure::send_stance() {
-  kilo_set_posture_t p = {};
-  p.posture = KILO_POSTURE_STANCE;
-  p.flags = 0;
-  link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&p, sizeof p);
+  req_.ask(request::Request::goal(request::Asker::Measure, KILO_POSTURE_STANCE, request::Check::Unchecked));
 }
 
 void Measure::stop(const char* why) {
@@ -412,9 +410,7 @@ void Measure::wake(uint64_t now) {
 void Measure::finish(const char* reason, const char* why, bool ok) {
   if (phase_ == Phase::Idle || phase_ == Phase::Ending) return;
   bool streamed = phase_ == Phase::Streaming || phase_ == Phase::Finish;
-  kilo_set_posture_t p = {};
-  p.posture = KILO_POSTURE_STAND;
-  link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&p, sizeof p);
+  req_.ask(request::Request::goal(request::Asker::Measure, KILO_POSTURE_STAND, request::Check::Unchecked));
   if (balance_changed_) {
     balance_changed_ = false;
     if (restore_balance_) link_.set_goal(KILO_MSG_SET_BALANCE, balance_before_, sizeof balance_before_);

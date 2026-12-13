@@ -8,6 +8,7 @@
 #include <vector>
 #include <string>
 #include "behaviour/alive.h"
+#include "engine_access.h"
 #include "link/serial_link.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
@@ -197,7 +198,7 @@ void test_plays_through_the_stream_to_done() {
   uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
   r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
   r.run_ms(40);
-  uint32_t play = r.player.start(*hi);
+  uint32_t play = test::play(r.player, *hi);
   CHECK(play == 1 && r.player.busy());
   r.body.sent.clear();
   CHECK(r.run_until([&] { return r.player.playing(); }, 2000));  // (the model's prediction first)
@@ -243,8 +244,8 @@ void test_plays_through_the_stream_to_done() {
   CHECK(r.log.has("trick sniff: DONE after"));
   // again, mirrored and faster: legs L/R, pan negated, phases at 1.5x
   r.body.sent.clear();
-  CHECK(r.player.start(*hi, true, 96) == 2);
-  CHECK(r.player.start(*hi) == 0);  // still playing
+  CHECK(test::play(r.player, *hi, true, 96) == 2);
+  CHECK(test::play(r.player, *hi) == 0);  // still playing
   r.run_ms(500);  // (mirrored: a new prediction first)
   k = r.keys();
   std::vector<TrickKey> fast;
@@ -264,7 +265,7 @@ void test_stop_and_endings() {
   uint8_t stand[4] = {0, KILO_POSTURE_STAND, 0, 0};  // where he starts (the hold's first segment from it)
   r.link.set_goal(KILO_MSG_SET_POSTURE, stand, sizeof stand);
   r.run_ms(40);
-  r.player.start(*ru);
+  test::play(r.player, *ru);
   r.run_ms(300);
   CHECK(r.player.playing());
   size_t before = r.keys().size();
@@ -294,7 +295,7 @@ void test_stop_and_endings() {
   r.run_ms(200);
   CHECK(r.keys().size() == n);  // no key after the stop
   // a fall: FELL, no posture (the reflex holds the joints)
-  r.player.start(test::skill("sniff"));
+  test::play(r.player, test::skill("sniff"));
   r.run_ms(200);
   size_t np = r.postures().size();
   r.body.mode = KILO_MODE_FALLEN;
@@ -304,13 +305,13 @@ void test_stop_and_endings() {
         r.postures().size() == np);
   r.body.mode = KILO_MODE_IDLE;
   // someone else's posture ended the stream: PREEMPTED
-  r.player.start(test::skill("sniff"));
+  test::play(r.player, test::skill("sniff"));
   r.run_ms(200);
   r.body.event(KILO_EVENT_STREAM_STOPPED, 0);
   r.run_ms(40);
   CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kPreempted);
   // POSE refused: Failed with the reason
-  r.player.start(test::skill("sniff"));
+  test::play(r.player, test::skill("sniff"));
   r.run_ms(200);
   r.body.event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_LOW_BATT));
   r.run_ms(40);
@@ -324,7 +325,7 @@ void test_the_body_never_gets_there() {
   static const Keyframe kToSit[] = {{25, 0, kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
   static const Trick kSitMove = {"to_sit", "", 1, 0, 0, 0, 0xFF07, 0, KILO_POSTURE_SIT, 0, 0, kToSit, 0};
   const Trick* sit = &kSitMove;
-  r.player.start(*sit);
+  test::play(r.player, *sit);
   r.run_ms(60);
   CHECK(r.player.playing());
   r.body.telemetry_on = false;
@@ -337,7 +338,7 @@ void test_the_body_never_gets_there() {
   q.body.telemetry_on = false;
   q.link.disconnect();
   q.link.connect();
-  q.player.start(*sit);
+  test::play(q.player, *sit);
   q.run_ms(2100);
   CHECK(q.player.result().state == PlayState::Failed && q.keys().empty());
   // stop() while starting: Failed "stopped", nothing sent
@@ -345,7 +346,7 @@ void test_the_body_never_gets_there() {
   s.body.telemetry_on = false;
   s.link.disconnect();
   s.link.connect();
-  s.player.start(*sit);
+  test::play(s.player, *sit);
   s.run_ms(8);
   s.player.stop();
   CHECK(s.player.result().state == PlayState::Failed && !s.player.busy() && s.keys().empty());
@@ -367,7 +368,7 @@ void test_every_move_is_watched() {
     r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
     r.run_ms(40);
     r.body.sent.clear();
-    CHECK(r.player.start(t) != 0);
+    CHECK(test::play(r.player, t) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
     CHECKF(r.player.result().state == PlayState::Failed && r.player.result().refused && r.keys().empty() &&
                r.log.has("trick alive_pee_sit: refused: the model says he tips over: within the model's uncertainty"),
@@ -383,7 +384,7 @@ void test_every_move_is_watched() {
     r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
     r.run_ms(40);
     r.body.sent.clear();
-    CHECK(r.player.start(pee.trick()) != 0);
+    CHECK(test::play(r.player, pee.trick()) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 12000));
     const PlayResult& res = r.player.result();
     CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.refused && !res.off_balance,
@@ -412,7 +413,7 @@ void test_every_move_is_watched() {
     Rig r;
     r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
     r.run_ms(40);
-    CHECK(r.player.start(pee.trick()) != 0);
+    CHECK(test::play(r.player, pee.trick()) != 0);
     CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
     r.run_ms(1600);  // standing, leaning
     r.body.roll = (int16_t)(-23 * 16);
@@ -444,7 +445,7 @@ void test_the_error_stream_adapts_the_move() {
     r.run_ms(40);
     uint32_t total = 0;
     CHECK(total_ticks(t, kSpeedUnity, &total));
-    CHECK(r.player.start(t) != 0);
+    CHECK(test::play(r.player, t) != 0);
     CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
     r.run_ms(600);
     uint64_t pushed_at = r.body.clock.t;
@@ -495,7 +496,7 @@ void test_gates() {
     Rig r;
     r.body.roll = roll;
     r.body.rate_roll = rate;
-    CHECK(r.player.start(t, mirror) != 0);
+    CHECK(test::play(r.player, t, mirror) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     std::vector<kilo_pose_t> k = r.keys();
     Out o = {-1, {r.player.result().gate_how[0], r.player.result().gate_how[1]}, r.player.result().to_go_best_a16};
@@ -537,7 +538,7 @@ void test_pop_watch() {
     Rig r;
     r.body.pitch = a16(pop.pitch(0));
     r.body.roll = a16(pop.roll(0));
-    CHECK(r.player.start(t, false) != 0);
+    CHECK(test::play(r.player, t, false) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     std::vector<kilo_pose_t> k = r.keys();
     CHECKF(k.size() == 6 && r.player.result().reason == kDone && r.player.result().guard == nullptr, "%zu keys %s",
@@ -558,7 +559,7 @@ void test_pop_watch() {
     Rig r;
     r.body.pitch = a16(left.pitch(0));
     r.body.roll = a16(-left.roll(0));
-    CHECK(r.player.start(left.trick(), true) != 0);
+    CHECK(test::play(r.player, left.trick(), true) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     std::vector<kilo_pose_t> k = r.keys();
     CHECKF(k.size() == 6 && k[5].support == 0xF && k[2].support == engine::kNothingPushes, "%zu keys", k.size());
@@ -571,7 +572,7 @@ void test_pop_watch() {
     Rig r;
     r.body.pitch = a16(178.6);
     r.body.roll = a16(-115.8);  // on his right side, and stays there
-    CHECK(r.player.start(t, false) != 0);
+    CHECK(test::play(r.player, t, false) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     const char* g = r.player.result().guard;
     CHECKF(g != nullptr && std::strstr(g, "OFF BALANCE at 0.5") != nullptr && r.player.result().reason == kStopped, "%s",
@@ -765,7 +766,7 @@ void test_the_rear_up_balances_on_the_tripod() {
   r.link.set_goal(KILO_MSG_SET_POSTURE, stand, sizeof stand);
   r.run_ms(40);
   r.body.sent.clear();
-  CHECK(r.player.start(ru) == 1);
+  CHECK(test::play(r.player, ru) == 1);
   CHECK(r.run_until([&] { return !r.player.busy(); }, 15000));
   CHECKF(r.player.result().reason == tricks::kDone, "%s", r.player.result().guard ? r.player.result().guard : "-");
   const engine::Prediction& pr = r.player.prediction();
@@ -895,8 +896,9 @@ void test_every_move_says_what_he_stands_on() {
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
     TrickPlayer player(link, body.clock, ring);
-    engine::Maker maker(player, &ring);
-    behaviour::Alive a(link, player, maker, ring, 7);
+    engine::Walker walker(link, body.clock, ring);
+    request::Requests req(link, walker, player, ring);
+    behaviour::Alive a(link, req, ring, 7);
     for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {
       behaviour::AliveMove mv = (behaviour::AliveMove)k;
       check(std::string("alive standing ") + behaviour::alive_move_name(mv), a.plan_stand_move(mv), KILO_POSTURE_STAND,

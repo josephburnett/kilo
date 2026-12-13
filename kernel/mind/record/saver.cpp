@@ -438,7 +438,7 @@ void Saver::next_save_part() {
 
 // A save ended: what was waiting is on the card. The stretch it waited, and BEHIND's end.
 void Saver::saved_ok(uint64_t now) {
-  uint64_t waited = now - ok_us_;
+  uint64_t waited = now > ok_us_ ? now - ok_us_ : 0;
   if (waited > behind_max_us_) behind_max_us_ = waited;
   if (behind_)
     logf(log_, LogLevel::Info, "card: saving again: everything up to now is on the card (%u s behind)",
@@ -461,7 +461,8 @@ void Saver::watch_behind(const Moment& m, uint64_t now) {
     ok_us_ = now;
     return;
   }
-  uint64_t waited = now - ok_us_;
+  // (a save that ended later in this same pass stamped ok_us_ after this pass's now: nothing has waited)
+  uint64_t waited = now > ok_us_ ? now - ok_us_ : 0;
   if (behind_ ? now - behind_said_us_ < kBehindRepeatUs : waited < kBehindUs) return;
   const char* why;
   char busy[96];

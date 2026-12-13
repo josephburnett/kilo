@@ -342,7 +342,8 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_LOOP = 16,
     KILO_WALK_RECORD_BOOT = 17,
     KILO_WALK_RECORD_PI_POWER = 18,
-    KILO_WALK_RECORD_BATTERY = 19,
+    KILO_WALK_RECORD_REQUEST = 19,
+    KILO_WALK_RECORD_BATTERY = 20,
 };
 
 enum kilo_run_kind {
@@ -397,6 +398,32 @@ enum kilo_key_reason {
     KILO_KEY_REASON_MODEL = 8,
     KILO_KEY_REASON_NO_BODY = 9,
     KILO_KEY_REASON_WALK = 10,
+};
+
+enum kilo_request_asker {
+    KILO_REQUEST_ASKER_KEY = 0,
+    KILO_REQUEST_ASKER_LAPTOP = 1,
+    KILO_REQUEST_ASKER_BEHAVIOUR = 2,
+    KILO_REQUEST_ASKER_IDLE = 3,
+    KILO_REQUEST_ASKER_INTENT = 4,
+    KILO_REQUEST_ASKER_GUARD = 5,
+    KILO_REQUEST_ASKER_SLEEP = 6,
+    KILO_REQUEST_ASKER_MEASURE = 7,
+    KILO_REQUEST_ASKER_MIND = 8,
+};
+
+enum kilo_request_what {
+    KILO_REQUEST_WHAT_PLAY = 0,
+    KILO_REQUEST_WHAT_WALK = 1,
+    KILO_REQUEST_WHAT_POSTURE = 2,
+    KILO_REQUEST_WHAT_MAKE = 3,
+};
+
+enum kilo_request_check {
+    KILO_REQUEST_CHECK_PLANNED = 0,
+    KILO_REQUEST_CHECK_HELD = 1,
+    KILO_REQUEST_CHECK_UNCHECKED = 2,
+    KILO_REQUEST_CHECK_LIMP = 3,
 };
 
 enum kilo_estimate_state {
@@ -959,6 +986,25 @@ KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, event) == 0, kilo_sa_rec_pi_pow
 KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, throttled) == 1, kilo_sa_rec_pi_power_throttled);
 KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, board_up_s) == 5, kilo_sa_rec_pi_power_board_up_s);
 KILO_STATIC_ASSERT(offsetof(kilo_rec_pi_power_t, mind_up_s) == 9, kilo_sa_rec_pi_power_mind_up_s);
+
+typedef struct KILO_PACKED kilo_rec_request_s {
+    uint8_t asker; /* enum request_asker */
+    uint8_t what; /* enum request_what */
+    uint8_t accepted; /* 1: accepted; 0: refused (reason, detail) */
+    uint8_t reason; /* enum key_reason; refused: why */
+    uint8_t check; /* enum request_check */
+    uint8_t posture; /* POSTURE: enum posture; else 255 */
+    uint32_t id; /* PLAY: the player's play; MAKE: the maker's ticket; else 0 */
+} kilo_rec_request_t;
+#define KILO_REC_REQUEST_SIZE 10u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_request_t) == 10, kilo_sa_rec_request_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, asker) == 0, kilo_sa_rec_request_asker);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, what) == 1, kilo_sa_rec_request_what);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, accepted) == 2, kilo_sa_rec_request_accepted);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, reason) == 3, kilo_sa_rec_request_reason);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, check) == 4, kilo_sa_rec_request_check);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, posture) == 5, kilo_sa_rec_request_posture);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_request_t, id) == 6, kilo_sa_rec_request_id);
 
 typedef struct KILO_PACKED kilo_host_link_stats_s {
     uint32_t frames_rx;
@@ -1839,8 +1885,8 @@ enum kilo_param_id {
 #define KILO_BATTERY_TIRED_MARGIN_MV 100u
 #define KILO_BATTERY_TIRED_CLEAR_MV 50u
 #define KILO_BATTERY_PACK_SINCE_BOOT 1u
-#define KILO_BATTERY_MOVE_COUNT 12
-#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5531u, 2u, 1u}, {"check_around", 5829u, 1u, 1u}, {"come_here", 5637u, 2u, 1u}, {"dig", 5864u, 1u, 1u}, {"handshake", 5387u, 3u, 1u}, {"kick", 5382u, 4u, 1u}, {"pop", 5340u, 6u, 1u}, {"rear_up", 6046u, 1u, 4u}, {"scratch", 5420u, 3u, 1u}, {"stretch", 5414u, 3u, 1u}, {"table", 5660u, 2u, 1u}, {"wash_face", 5504u, 2u, 1u} }
+#define KILO_BATTERY_MOVE_COUNT 13
+#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5400u, 3u, 1u}, {"check_around", 5829u, 1u, 1u}, {"come_here", 5637u, 2u, 1u}, {"dig", 5864u, 1u, 1u}, {"handshake", 5387u, 3u, 1u}, {"hi", 5493u, 2u, 1u}, {"kick", 5300u, 5u, 1u}, {"pop", 5340u, 6u, 1u}, {"rear_up", 5856u, 2u, 4u}, {"scratch", 5420u, 3u, 1u}, {"stretch", 5414u, 3u, 1u}, {"table", 5660u, 2u, 1u}, {"wash_face", 5504u, 2u, 1u} }
 #define KILO_BATTERY_FLASH_MIN_MV 6600u
 #define KILO_BATTERY_CURVE_LEN 11
 /* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */
@@ -1939,7 +1985,7 @@ enum kilo_param_id {
 #define KILO_MODEL_TRAVEL_WALK_YAW_DPS 4.3
 #define KILO_MODEL_TRAVEL_TROT_YAW_DPS (-0.3)
 #define KILO_MODEL_TRAVEL_CRAWL_YAW_DPS 1.7
-#define KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS 3.0
+#define KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS 3.8
 #define KILO_MODEL_TRAVEL_TROT_TURN_YAW_DPS 5.3
 #define KILO_MODEL_TRAVEL_CRAWL_TURN_YAW_DPS 0.0
 #define KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS 86.0
@@ -1981,7 +2027,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 4u
+#define KILO_HOST_WALK_FORMAT 5u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u

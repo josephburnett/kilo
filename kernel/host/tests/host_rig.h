@@ -3,6 +3,8 @@
 #ifndef KILO_HOST_TESTS_HOST_RIG_H
 #define KILO_HOST_TESTS_HOST_RIG_H
 #include "net/host_server.h"
+#include "remote/client.h"
+#include "request/goal.h"
 #include "tests/check.h"
 #include "tests/fake_net.h"
 
@@ -14,6 +16,18 @@ inline void use_test_keys(HostServer& server, Random& random) {
   const AuthorizedKey* keys = test_keys(&n);
   server.set_keys(keys, n, random);
 }
+
+// The bare server's postures, in place of the Mind's request path: the goal latched as asked (the tests' own
+// scene: no move of the mind's).
+struct LatchPostures final : HostPostureHook {
+  explicit LatchPostures(SerialLink& l) : link(l) {}
+  bool posture(const char* name, int8_t balance) override {
+    int code = posture_code(name);
+    return code >= 0 && request::send_posture(link, (uint8_t)code, 0, balance == 1 ? KILO_POSTURE_FLAGS_BALANCE : 0);
+  }
+  bool rest_before_restart() override { return request::send_posture(link, KILO_POSTURE_REST, 0, 0); }
+  SerialLink& link;
+};
 
 // A connection on slot that becomes a client: the hello, the handshake (one
 // X25519 per pass: three passes), the client's first record. pass() is one

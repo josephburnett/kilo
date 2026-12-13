@@ -1297,14 +1297,15 @@ since_boot = 1
 floor_mv = 5000
 
 [battery.pack.moves]
-butt_up = { limit_mv = 5531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
+butt_up = { limit_mv = 5400, plays = 3, design = 1, first_boot = 22, last_boot = 32, last_ms = 61067 }
 check_around = { limit_mv = 5829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
 come_here = { limit_mv = 5637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
 dig = { limit_mv = 5864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
 handshake = { limit_mv = 5387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
-kick = { limit_mv = 5382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
+hi = { limit_mv = 5493, plays = 2, design = 1, first_boot = 32, last_boot = 32, last_ms = 110866 }
+kick = { limit_mv = 5300, plays = 5, design = 1, first_boot = 26, last_boot = 32, last_ms = 119905 }
 pop = { limit_mv = 5340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
-rear_up = { limit_mv = 6046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
+rear_up = { limit_mv = 5856, plays = 2, design = 4, first_boot = 31, last_boot = 32, last_ms = 39579 }
 scratch = { limit_mv = 5420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
 stretch = { limit_mv = 5414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
 table = { limit_mv = 5660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
@@ -1313,8 +1314,8 @@ wash_face = { limit_mv = 5504, plays = 2, design = 1, first_boot = 26, last_boot
 [battery.bounds]
 board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_undervoltage = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_restart = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_undervoltage = { survived_mv = 6537, survived_boot = 32, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_restart = { survived_mv = 6524, survived_boot = 31, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 servo_gave_way = { survived_mv = 6510, survived_boot = 23, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
@@ -1710,7 +1711,7 @@ crawl_turn_frac = 0.20
 walk_yaw_dps = 4.3
 trot_yaw_dps = -0.3
 crawl_yaw_dps = 1.7
-walk_turn_yaw_dps = 3.0
+walk_turn_yaw_dps = 3.8
 trot_turn_yaw_dps = 5.3
 crawl_turn_yaw_dps = 0.0
 trot_rock_extra_ms = 86.0
@@ -1821,7 +1822,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)"]
 "travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "22 stretches in eight boots: sd 1.1 by boot (kilo.logs.walks)"]
 "travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "two boots: +1.9 and +1.4 (kilo.logs.walks)"]
-"travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "five turns in three boots: +2.6 to +3.9 by boot (kilo.logs.walks)"]
+"travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)"]
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "nine turns in five boots: +1.0 to +9.2 by boot, sd 3.7 (kilo.logs.walks)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
@@ -2006,7 +2007,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 4                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: the battery's (BATTERY); bump on any change
+walk_format = 5                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2151,7 +2152,8 @@ WATCH = 15                     # rec_watch: one reading the watch judged (each T
 LOOP = 16                      # rec_loop: the loop's timing and the link's errors, once a second
 BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
-BATTERY = 19                   # now_battery: the battery as the mind judges it changed (its pack at rest, its level, tired)
+REQUEST = 19                   # rec_request: a move asked of the one request path (kernel/mind/request/request.h) and its answer
+BATTERY = 20                   # now_battery: the battery as the mind judges it changed (its pack at rest, its level, tired)
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2199,6 +2201,29 @@ FALLEN = 7                     # a move off his feet while he lies on a side or 
 MODEL = 8                      # the model refused the move (tipping, servo load) or it could not be made
 NO_BODY = 9                    # no TELEMETRY from the body, or no link
 WALK = 10                      # the walk could not start or change
+
+[enums.request_asker]          # rec_request.asker: who asked the request path for a move
+KEY = 0                        # a remote key (kernel/mind/remote/remote.h)
+LAPTOP = 1                     # the laptop (its TRICK through the remote, its POSTURE, the REST before a restart)
+BEHAVIOUR = 2                  # the behaviour tree (its postures and tricks)
+IDLE = 3                       # the alive layer (its small moves and tricks; the guard's lean back)
+INTENT = 4                     # the posture intents (their moves, the get-up, the postures they latch)
+GUARD = 5                      # the distance guard (its stop and walk back)
+SLEEP = 6                      # light sleep (REST before a move out of LIMP, LIMP)
+MEASURE = 7                    # the self-measurement (its STANCE before the stream, STAND at its end)
+MIND = 8                       # the mind's own (the get-up once he has lain still)
+
+[enums.request_what]           # rec_request.what
+PLAY = 0                       # a trick into the trick player (id: the play)
+WALK = 1                       # a walk started or changed
+POSTURE = 2                    # a SET_POSTURE goal (posture: which)
+MAKE = 3                       # a move asked of the maker (id: the ticket); its play is a PLAY
+
+[enums.request_check]          # rec_request.check: what judged the motion the request produces
+PLANNED = 0                    # planned on the model, checked for tipping and load, watched while it plays
+HELD = 1                       # a posture goal where he already is (the end of a planned move, the posture reached)
+UNCHECKED = 2                  # the board's own change to the posture: no prediction, no watch, no support
+LIMP = 3                       # the servos off: nothing pushes, not a move
 
 [enums.estimate_state]         # rec_state: the state estimate (kernel/mind/intent/table.h State)
 UNKNOWN = 0
@@ -2534,6 +2559,19 @@ fields = [
   { name = "throttled", type = "u32", note = "get_throttled's bits (0 under-voltage now, 16 since)" },
   { name = "board_up_s", type = "u32", unit = "s", note = "RESTARTED: the board's uptime (STATS)" },
   { name = "mind_up_s", type = "u32", unit = "s", note = "RESTARTED: this mind's" },
+]
+
+[structs.rec_request]          # 10 B: REQUEST
+record = "REQUEST"
+texts = ["name", "detail"]
+fields = [
+  { name = "asker", type = "u8", enum = "request_asker" },
+  { name = "what", type = "u8", enum = "request_what" },
+  { name = "accepted", type = "u8", note = "1: accepted; 0: refused (reason, detail)" },
+  { name = "reason", type = "u8", enum = "key_reason", note = "refused: why" },
+  { name = "check", type = "u8", enum = "request_check" },
+  { name = "posture", type = "u8", note = "POSTURE: enum posture; else 255" },
+  { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
 ]
 
 [structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)

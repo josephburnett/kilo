@@ -141,8 +141,8 @@ Zone next_zone(Zone now, bool has, double mm, double blue, double red, double bl
 
 // ---- the guard ------------------------------------------------------------------------------
 
-DistanceGuard::DistanceGuard(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log)
-    : link_(link), walker_(walker), clock_(clock), log_(log) {}
+DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log)
+    : link_(link), req_(requests), walker_(requests.walker()), clock_(clock), log_(log) {}
 
 void DistanceGuard::set_enabled(bool on) {
   if (on == on_) return;
@@ -267,7 +267,7 @@ void DistanceGuard::set_action(Action a, const char* why) {
 
 // The quick stop of whatever walk runs, then (Stopping) sit and the sitting variant.
 void DistanceGuard::quick_stop(uint64_t now, const char* why) {
-  walker_.halt();
+  req_.halt_walk();
   deadline_ = now + (uint64_t)(remote::stop_timeout_s((double)walker_.solver().timing().period_ms) * 1e6);
   set_action(Action::Stopping, why);
 }
@@ -286,8 +286,7 @@ void DistanceGuard::back_off(uint64_t now, const char* why) {
   g.speed_mm_s = (planner::real)kBackSpeedMmS;
   g.steer = 0;
   bool streaming = walker_.active() && walker_.phase() == engine::WalkPhase::Streaming && !walker_.solver().stopping();
-  const char* err = walker_.start(g);
-  if (err == nullptr) {
+  if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {
     back_started_ = streaming;  // a walk already streaming turns backward at once (the strides slew through zero)
     deadline_ = now + (uint64_t)((streaming ? kBackS : remote::stop_timeout_s(0) + 1) * 1e6);
     set_action(Action::Backing, why);
@@ -421,7 +420,7 @@ void DistanceGuard::poll() {
         g.direction = engine::Direction::Back;
         g.speed_mm_s = (planner::real)kBackSpeedMmS;
         g.steer = 0;
-        if (walker_.start(g) == nullptr) {  // queued after the stop: kBackS from when it walks back
+        if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {  // queued after the stop: kBackS from when it walks back
           back_started_ = false;
           deadline_ = now + (uint64_t)((remote::stop_timeout_s((double)walker_.solver().timing().period_ms) + 1) * 1e6);
           set_action(Action::Backing, "very close while stopping: backing off");
@@ -430,7 +429,7 @@ void DistanceGuard::poll() {
       }
       decide(state, "stopping");
       if (walker_.active() && now < deadline_) return;
-      if (walker_.active()) walker_.abort("the guard's stop took too long");
+      if (walker_.active()) req_.abort_walk("the guard's stop took too long");
       if (host_ != nullptr) host_->sit_and_behave();
       set_action(Action::Holding, "stopped: sitting, the behaviour runner's sitting variant");
       return;
@@ -445,7 +444,7 @@ void DistanceGuard::poll() {
           return;
         }
         if (now < deadline_ && walker_.active()) return;
-        if (walker_.active()) walker_.halt();
+        if (walker_.active()) req_.halt_walk();
         if (host_ != nullptr) host_->sit_and_behave();
         set_action(Action::Holding, "backing did not start: sitting");
         return;
@@ -456,7 +455,7 @@ void DistanceGuard::poll() {
         return;
       }
       if (now < deadline_) return;
-      walker_.halt();
+      req_.halt_walk();
       deadline_ = now + (uint64_t)(remote::stop_timeout_s(0) * 1e6);
       set_action(Action::Stopping, "backed off: the quick stop");
       return;

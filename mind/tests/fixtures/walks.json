@@ -128,7 +128,10 @@
   [31, "6ccc5a92", "engine", 11, 101.1, "trot", "forward", 144.0, 0.0, 8, 360.0, 3.42, 7281, 6810, -0.062, 0.14, 10.68, 4.14, 0.0, 1.5, 0.0, 0.0, 0.0],
   [31, "6ccc5a92", "engine", 16, 113.3, "trot", "forward", 57.6, 0.0, 8, 360.0, 6.74, 7281, 6881, 0.0, -0.18, 10.66, 5.73, 0.0, 1.44, 0.0, 0.0, 0.0],
   [31, "6ccc5a92", "engine", 16, 124.6, "trot", "forward", 201.6, 0.0, 11, 480.0, 0.82, 7281, 6662, 0.0, -1.46, 0.0, 4.81, 0.0, 2.56, 0.0, 0.0, 0.0],
-  [31, "6ccc5a92", "engine", 16, 127.9, "trot", "forward", 201.6, 0.0, 11, 480.0, 7.84, 7281, 6596, 0.0, -0.3, 2.62, 4.86, 0.0, 2.71, 0.0, 0.0, 0.0]
+  [31, "6ccc5a92", "engine", 16, 127.9, "trot", "forward", 201.6, 0.0, 11, 480.0, 7.84, 7281, 6596, 0.0, -0.3, 2.62, 4.86, 0.0, 2.71, 0.0, 0.0, 0.0],
+  [32, "d057cb46", "engine", 7, 75.2, "walk", "right", 58.0, 0.0, 10, 960.0, 8.32, 7186, 6745, -0.312, -15.31, -105.93, 3.62, 3.91, 2.55, 0.0, 0.0, 0.0],
+  [32, "d057cb46", "engine", 8, 87.2, "trot", "forward", 144.0, 0.0, 8, 360.0, 2.78, 7064, 6735, 0.0, -0.28, 13.43, 3.63, 0.0, 1.57, 0.0, 0.0, 0.0],
+  [32, "d057cb46", "engine", 8, 91.0, "trot", "forward", 180.0, 0.0, 10, 440.0, 5.26, 7064, 6596, 0.0, 0.06, 10.19, 4.65, 0.0, 2.45, 0.0, 0.0, 0.0]
  ],
  "walls": [
   {"boot": 2, "build": "fdc41a79", "kernel": "planner", "run": 9, "gait": "crawl", "speed": 22.2, "travel_mm": 123.2, "commanded_mm": 228.8, "ground_frac": 0.539, "ground_frac_err": 0.019, "fit_ground_frac": 0.5689, "readings": 199},
@@ -178,6 +181,8 @@
   {"boot": 27, "build": "e5fef4ae", "kernel": "engine", "run": 4, "gait": "trot", "motion": "straight", "turned_deg": "-7.9", "held_s": "2.3", "settled_dps": null, "plan_dps": null, "trim": "0.085", "own_dps": "-3.64", "at_bound": "0"},
   {"boot": 31, "build": "6ccc5a92", "kernel": "engine", "run": 3, "gait": "walk", "motion": "turning", "turned_deg": "-177.3", "held_s": "12.0", "settled_dps": "-15.66", "plan_dps": "-15.19", "trim": "-0.270", "own_dps": "4.11", "at_bound": "0"},
   {"boot": 31, "build": "6ccc5a92", "kernel": "engine", "run": 11, "gait": "trot", "motion": "straight", "turned_deg": "0.2", "held_s": "4.5", "settled_dps": "-0.15", "plan_dps": "0.00", "trim": "0.047", "own_dps": "-1.43", "at_bound": "0"},
-  {"boot": 31, "build": "6ccc5a92", "kernel": "engine", "run": 16, "gait": "trot", "motion": "straight", "turned_deg": "23.4", "held_s": "20.8", "settled_dps": "-0.05", "plan_dps": "0.00", "trim": "0.013", "own_dps": "-0.56", "at_bound": "0"}
+  {"boot": 31, "build": "6ccc5a92", "kernel": "engine", "run": 16, "gait": "trot", "motion": "straight", "turned_deg": "23.4", "held_s": "20.8", "settled_dps": "-0.05", "plan_dps": "0.00", "trim": "0.013", "own_dps": "-0.56", "at_bound": "0"},
+  {"boot": 32, "build": "d057cb46", "kernel": "engine", "run": 7, "gait": "walk", "motion": "turning", "turned_deg": "-137.0", "held_s": "9.3", "settled_dps": "-15.99", "plan_dps": "-15.19", "trim": "-0.384", "own_dps": "5.83", "at_bound": "0"},
+  {"boot": 32, "build": "d057cb46", "kernel": "engine", "run": 8, "gait": "trot", "motion": "straight", "turned_deg": "-0.2", "held_s": "10.1", "settled_dps": "-0.08", "plan_dps": "0.00", "trim": "0.037", "own_dps": "-1.08", "at_bound": "0"}
  ]
 }

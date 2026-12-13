@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "engine/maker.h"
+#include "engine_access.h"
 #include "engine/pop.h"
 #include "engine/skill.h"
 #include "engine/work.h"
@@ -297,7 +298,7 @@ void test_every_trick_plays_to_its_end() {
       CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kDone, "%s: state %d reason %d %s", name,
              (int)p.state, (int)p.reason, p.error ? p.error : (p.guard ? p.guard : ""));
       char want[64];
-      std::snprintf(want, sizeof want, "trick %s started from", name);
+      std::snprintf(want, sizeof want, "%s started: from", name);
       CHECKF(r.log.has(want), "%s", name);
       // back where it started: the end posture latched is the one he was in (the remote's: standing)
       CHECKF(r.mind.player().trick() != nullptr && r.mind.player().trick()->end_posture == KILO_POSTURE_STAND, "%s",
@@ -477,13 +478,13 @@ void test_hi_keeps_its_margin() {
   // own posture move): A3 makes hi from sitting, where the state estimate has him, and back to sitting
   Rig s(remote_on());
   s.key(0x02, 200);  // B6
-  CHECK(s.mind.posture("sit", -1, "test"));
+  CHECK(s.mind.requests().posture(request::Asker::Key, "sit", -1, "test").accepted);
   for (int i = 0; i < 4000 && (s.mind.intent().active() || s.mind.estimator().state() != intent::State::Sitting); i++)
     s.pass();
   CHECK(s.mind.estimator().state() == intent::State::Sitting);
   s.key(0x30, 40);  // A3
-  for (int i = 0; i < 4000 && !s.log.has("trick hi started from"); i++) s.pass();
-  CHECK(s.log.has("trick hi started from sit") && s.mind.player().trick()->end_posture == KILO_POSTURE_SIT);
+  for (int i = 0; i < 4000 && !s.log.has("hi started: from"); i++) s.pass();
+  CHECK(s.log.has("hi started: from sit") && s.mind.player().trick()->end_posture == KILO_POSTURE_SIT);
 }
 
 // The one maker (engine/maker.h) for every asker: a key's ask replaces the idle layer's being made, and the
@@ -525,25 +526,25 @@ void test_one_maker_for_every_asker() {
   idle.name = "sniff";
   idle.who = Asker::Idle;
   idle.at = KILO_POSTURE_STAND;
-  uint32_t i1 = r.maker.ask(idle);
-  CHECK(i1 != 0 && r.maker.state(i1) == PlanState::Planning && r.maker.ask(idle) == i1);  // again: it goes on
+  uint32_t i1 = test::ask(r.maker, idle);
+  CHECK(i1 != 0 && r.maker.state(i1) == PlanState::Planning && test::ask(r.maker, idle) == i1);  // again: it goes on
   MoveAsk key;
   key.name = "hi";
   key.who = Asker::Key;
   key.at = KILO_POSTURE_STAND;
-  uint32_t k1 = r.maker.ask(key);
+  uint32_t k1 = test::ask(r.maker, key);
   CHECKF(r.maker.state(i1) == PlanState::Failed && std::strstr(r.maker.why(i1), "gave way to a key's hi") &&
              r.maker.ready(i1) == nullptr, "%s", r.maker.why(i1));
-  uint32_t i2 = r.maker.ask(idle);
+  uint32_t i2 = test::ask(r.maker, idle);
   CHECKF(r.maker.state(i2) == PlanState::Failed && std::strstr(r.maker.why(i2), "making hi for a key"), "%s",
          r.maker.why(i2));
   CHECK(r.made(k1) == PlanState::Ready && r.maker.ready(k1)->skill && r.maker.state(i1) == PlanState::Failed);
-  i2 = r.maker.ask(idle);  // made and not yet played: held for the key
+  i2 = test::ask(r.maker, idle);  // made and not yet played: held for the key
   CHECKF(r.maker.state(i2) == PlanState::Failed && std::strstr(r.maker.why(i2), "holding hi for a key"), "%s",
          r.maker.why(i2));
   // the key plays it, then stops it: it lands; the next key's move is made meanwhile and held
   const tricks::Trick* hi = r.maker.ready(k1)->trick;
-  CHECK(r.player.start(*hi) != 0);
+  CHECK(test::play(r.player, *hi) != 0);
   r.maker.release(k1);
   CHECK(r.maker.state(k1) == PlanState::Failed && r.maker.ready(k1) == nullptr);  // let go
   for (int i = 0; i < 4000 && !r.player.playing(); i++) r.pass();
@@ -553,7 +554,7 @@ void test_one_maker_for_every_asker() {
   CHECK(r.player.busy());
   const uint16_t crc = tricks::trick_crc16(*hi);
   key.name = "kick";
-  uint32_t k2 = r.maker.ask(key);
+  uint32_t k2 = test::ask(r.maker, key);
   bool overlapped = false;
   for (int i = 0; i < 20000 && r.maker.state(k2) == PlanState::Planning; i++) {
     r.pass();
@@ -565,31 +566,31 @@ void test_one_maker_for_every_asker() {
   for (int i = 0; i < 4000 && r.player.busy(); i++) r.pass();
   CHECK(!r.player.busy() && r.maker.state(k2) == PlanState::Ready && r.maker.ready(k2)->trick == kick);  // held
   std::printf("skills: the maker: kick made %s hi landed\n", overlapped ? "while" : "after");
-  CHECK(r.maker.state(r.maker.ask(idle)) == PlanState::Failed);
+  CHECK(r.maker.state(test::ask(r.maker, idle)) == PlanState::Failed);
   r.maker.release(k2);
-  uint32_t i3 = r.maker.ask(idle);
+  uint32_t i3 = test::ask(r.maker, idle);
   CHECK(r.made(i3) == PlanState::Ready && std::strcmp(r.maker.ready(i3)->trick->name, "sniff") == 0);
   // the laptop's ask goes before the behaviour's and the idle moves', after a key's
   MoveAsk laptop = idle;
   laptop.who = Asker::Laptop;
   laptop.name = "play_dead";  // risky by the model: the laptop's alone
-  uint32_t l1 = r.maker.ask(laptop);
+  uint32_t l1 = test::ask(r.maker, laptop);
   CHECK(r.maker.state(i3) == PlanState::Failed && r.made(l1) == PlanState::Ready);
   MoveAsk tree = idle;
   tree.who = Asker::Behaviour;
   tree.name = "play_dead";
   r.maker.release(l1);
-  uint32_t b1 = r.maker.ask(tree);
+  uint32_t b1 = test::ask(r.maker, tree);
   CHECKF(r.maker.state(b1) == PlanState::Failed && std::strstr(r.maker.why(b1), "risky by the model"), "%s",
          r.maker.why(b1));
   // the engine's own moves, made at once; one unknown
   MoveAsk paw = idle;
   paw.name = "wash_face";
   paw.count = 3;
-  uint32_t p1 = r.maker.ask(paw);
+  uint32_t p1 = test::ask(r.maker, paw);
   CHECK(r.maker.state(p1) == PlanState::Ready && std::strcmp(r.maker.ready(p1)->trick->name, "paw_wash") == 0);
   paw.name = "nope";
-  CHECK(r.maker.state(r.maker.ask(paw)) == PlanState::Failed);
+  CHECK(r.maker.state(test::ask(r.maker, paw)) == PlanState::Failed);
 }
 
 // Every move the maker makes, and the get-up, carries its design number (spec [designs]: the battery table
@@ -606,7 +607,7 @@ void test_every_move_carries_its_design() {
     a.who = Asker::Laptop;
     a.at = KILO_POSTURE_STAND;
     a.count = 2;
-    uint32_t t = r.maker.ask(a);
+    uint32_t t = test::ask(r.maker, a);
     CHECKF(r.made(t) == PlanState::Ready, "%s: %s", name, r.maker.why(t));
     const Made* m = r.maker.ready(t);
     CHECKF(m != nullptr && m->trick->design == tricks::move_design(name), "%s", name);

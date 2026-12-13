@@ -16,18 +16,6 @@ int posture_code(const char* name) {
   return -1;
 }
 
-bool client_posture(SerialLink& link, engine::Walker* walker, const char* name, int8_t balance,
-                    uint8_t transition_ticks) {
-  int code = posture_code(name);
-  if (code < 0 || link.state().proto_ok == 0) return false;
-  bool flag = balance == 1;
-  if (str_eq(name, "balance") && balance < 0) flag = true;
-  // a posture takes the legs from the stream: end it first, so no POSE restarts the stream under it
-  if (walker != nullptr && walker->active()) walker->abort();
-  kilo_set_posture_t g = {0, (uint8_t)code, transition_ticks, (uint8_t)(flag ? KILO_POSTURE_FLAGS_BALANCE : 0)};
-  return link.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g);
-}
-
 bool client_set_balance(SerialLink& link, bool enable, double kp) {
   double q = d_round(kp * 256.0);
   if (!(q >= 0 && q <= 255) || link.state().proto_ok == 0) return false;

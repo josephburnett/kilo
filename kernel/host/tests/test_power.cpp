@@ -233,6 +233,8 @@ void test_wake_by_key() {
       if (feet_at == 0 && s.type == KILO_MSG_POSE) feet_at = i;
     }
     CHECKF(rest_at != 0 && feet_at != 0 && rest_at < feet_at, "rest at %zu feet at %zu", rest_at, feet_at);
+    // the REST out of LIMP (light sleep's, the board's own change: unchecked) and the LIMP before it
+    CHECK(r.mind.requests().asked(request::Asker::Sleep) >= 2 && r.mind.requests().unchecked() >= 1);
   }
   {  // A7 asleep: wakes, rests (the remote's own posture), asleep again after 30 s
     Rig r(sleep_cfg());
@@ -332,6 +334,8 @@ void test_keys_from_limp() {
     CHECK(r.posture_goal() == KILO_POSTURE_REST);
     r.run_ms(1500);
     CHECK(r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().limps() == 2);
+    // each LIMP asked of the one request path as light sleep's (request/request.h)
+    CHECK(r.mind.requests().asked(request::Asker::Sleep) >= 2);
   }
   {  // B6 from limp: the engine's move up to STAND (on Kilo the servos wake into REST first: the board's own,
      // from limp there is no pose to plan from)
@@ -792,7 +796,7 @@ void test_move_battery() {
                  spec.moves[i].plays == m.plays && spec.moves[i].design == m.design,
              "%s", m.name);
       uint16_t plays = 0;
-      uint16_t need = r.mind.move_min_mv(m.name, &plays);
+      uint16_t need = r.mind.requests().move_min_mv(m.name, &plays);
       if (m.design == tricks::move_design(m.name))
         CHECKF(need == (m.limit_mv > KILO_BATTERY_EMPTY_MV ? m.limit_mv : KILO_BATTERY_EMPTY_MV) &&
                    plays == m.plays && m.plays > 0,
@@ -828,11 +832,11 @@ void test_move_battery() {
     c.battery_moves = table;
     MindRig r(c);
     bool hi_current = tricks::move_design("hi") == 1, rear_current = tricks::move_design("rear_up") == 1;
-    CHECK(r.mind.move_min_mv("hi", &plays) == (hi_current ? 6650 : KILO_BATTERY_EMPTY_MV) &&
+    CHECK(r.mind.requests().move_min_mv("hi", &plays) == (hi_current ? 6650 : KILO_BATTERY_EMPTY_MV) &&
           plays == (hi_current ? 2 : 0));
-    CHECK(r.mind.move_min_mv("rear_up") == (rear_current ? 6900 : KILO_BATTERY_EMPTY_MV));
+    CHECK(r.mind.requests().move_min_mv("rear_up") == (rear_current ? 6900 : KILO_BATTERY_EMPTY_MV));
     plays = 9;
-    CHECK(r.mind.move_min_mv("no_such_move", &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
+    CHECK(r.mind.requests().move_min_mv("no_such_move", &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
   }
   char why[96];
   power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);

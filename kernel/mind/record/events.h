@@ -1,6 +1,6 @@
 // events: what the parts of the mind that are not the recorder's own tell the flight recorder, as
 // typed records (protocol/spec.toml "The typed records": enum walk_record PLAY_BEGIN.., structs
-// rec_*). The remote and the behaviour runner hold a pointer to it (null: nothing recorded); the
+// rec_*). The remote, the behaviour runner and the request path (request/request.h) hold a pointer to it (null: nothing recorded); the
 // recorder (record/recorder.h) writes each call as one record with the mind's clock.
 #ifndef KILO_MIND_RECORD_EVENTS_H
 #define KILO_MIND_RECORD_EVENTS_H
@@ -15,6 +15,13 @@ class EventLog {
   // no action table entry), outcome enum key_outcome, reason enum key_reason, detail the log line's words.
   virtual void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
                            const char* detail) = 0;
+  // A move asked of the request path and its answer (rec_request): asker enum request_asker, what enum
+  // request_what, reason enum key_reason (refused), check enum request_check, posture enum posture (255:
+  // none), id the play or the maker's ticket; name what was asked, detail why it was refused.
+  virtual void request(uint8_t asker, uint8_t what, bool accepted, uint8_t reason, uint8_t check, uint8_t posture,
+                       uint32_t id, const char* name, const char* detail) = 0;
+  // A named move refused for the battery (the request path's gate): a REFUSED trick run, with why.
+  virtual void move_refused(const char* move, const char* why) = 0;
   // The behaviour chose another activity (rec_choice): its name, why, the drives in percent.
   virtual void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
                       uint8_t arousal) = 0;

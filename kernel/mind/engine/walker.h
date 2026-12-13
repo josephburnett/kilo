@@ -54,6 +54,10 @@
 #include "platform.h"
 
 namespace kilo {
+namespace request {
+class Requests;  // the one path that starts a move (request/request.h)
+}
+struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace engine {
 
 using planner::ErrorEstimate;
@@ -192,10 +196,6 @@ class Walker {
   void on_telemetry(const kilo_telemetry_t& t);
   void on_event(const kilo_event_t& e);
 
-  // Walk, or while walking change gait, direction, speed, steer and cadence
-  // at once (a gait change after every leg has stepped home). Null when accepted, else why
-  // not (Python's WalkError): nothing changed then.
-  const char* start(const WalkGoal& goal);
   // The planned stop (each leg steps home, the body levels, then STANCE).
   void stop();
   // The quick stop (5. above): also during the planned stop; nothing once
@@ -236,6 +236,14 @@ class Walker {
   void log_status(LogLevel level) const;
 
  private:
+  // Walk, or while walking change gait, direction, speed, steer and cadence
+  // at once (a gait change after every leg has stepped home). Null when accepted, else why
+  // not (Python's WalkError): nothing changed then. Only the request path starts a walk
+  // (request/request.h); the host tests of the walker itself through EngineTestAccess.
+  friend class request::Requests;
+  friend struct kilo::EngineTestAccess;
+  const char* start(const WalkGoal& goal);
+
   struct Tel {
     kilo_telemetry_t t;
     uint64_t rx_us;

@@ -71,7 +71,7 @@
 // ahead at it); the wait between two
 // is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
 // comes twice in a row. A trick the maker refuses (its battery, as every
-// named move's: Mind::move_battery) is not played: a log line, no signal (one a
+// named move's: Requests::battery_allows) is not played: a log line, no signal (one a
 // key asked for: below), and the next is drawn after the same wait. The small moves are not judged for
 // the battery. request_trick() (the remote's A5 while the runner
 // runs) asks for one, every press: when nothing plays, it plays at the next pass; while
@@ -105,12 +105,11 @@
 #include <stdint.h>
 #include "behaviour/personality.h"
 #include "behaviour/random.h"
-#include "engine/maker.h"
 #include "engine/predict.h"
 #include "link/serial_link.h"
 #include "planner/model.h"
 #include "platform.h"
-#include "tricks/player.h"
+#include "request/request.h"
 #include "util/logring.h"
 
 namespace kilo {
@@ -162,7 +161,8 @@ class Alive {
   static constexpr int kMaxSteps = 6;  // keyframes in one move, the one back included
   enum class Mode : uint8_t { Off, Random, Standing };
 
-  Alive(SerialLink& link, tricks::TrickPlayer& player, engine::Maker& maker, LogRing& log, uint64_t seed,
+  // Its moves and tricks are asked of the request path (request/request.h) as the Idle layer's.
+  Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
 
   // Every pass. mode: Random (the runner on, no laptop client holding the body), Standing (the Mind's idle
@@ -249,8 +249,9 @@ class Alive {
   bool trick_due(double now) const;
 
   SerialLink& link_;
-  tricks::TrickPlayer& player_;
-  engine::Maker& maker_;  // makes the tricks (engine/maker.h), as for every other asker
+  request::Requests& req_;
+  const tricks::TrickPlayer& player_;
+  engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;
   PyRandom rng_;
   planner::BodyModel model_;

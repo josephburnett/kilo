@@ -47,8 +47,10 @@ struct Rig {
   FakeListener listener;
   FakeRandom random;
   HostServer server{listener, link, clock, ring, ring, 0};
+  LatchPostures postures{link};
   Rig() {
     link.connect();
+    server.set_posture_hook(&postures);
     use_test_keys(server, random);
   }
   void pass() {

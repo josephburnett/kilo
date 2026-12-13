@@ -11,7 +11,7 @@
 //
 // The way of every ask:
 // 1. ask() gives a ticket. Every ask that may be made (2.: no asker before it holds a move) is judged by the
-//    move's battery first (BatteryJudge: the Mind's move_battery, the one rule for every named move, spec
+//    move's battery first (BatteryJudge: the request path's battery_allows, the one rule for every named move, spec
 //    [battery] move_*): refused, the ticket is Failed with the judge's why and battery_refused() says so; nothing else changes.
 //    The move is Ready at once when it is made already (a skill made before from the
 //    same posture, the stretch made ahead) or quick to make (the face wash, the pee); else Planning: one
@@ -42,6 +42,10 @@
 #include "util/log.h"
 
 namespace kilo {
+namespace request {
+class Requests;  // the one path that starts a move (request/request.h)
+}
+struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace engine {
 
 enum class Asker : uint8_t { Key, Laptop, Behaviour, Idle };  // first first
@@ -57,7 +61,7 @@ struct MoveAsk {
   int count = 0;             // the face wash's strokes, the pee's tail twitches
 };
 
-// Whether a named move may start on the battery now (the Mind's move_battery): false and why (for the
+// Whether a named move may start on the battery now (the request path's battery_allows): false and why (for the
 // asker's log line) when it may not. The judge records the refusal itself (a REFUSED trick run, counted).
 class BatteryJudge {
  public:
@@ -73,6 +77,9 @@ struct Made {
   real load = 0;      // the most a leg servo carries along it, kg cm (the model; 0: the player's prediction says)
   bool skill = false;  // one of the original's: screen is its prediction as made
   Screen screen;
+  // What the model says of it, for the asker's line: "from stand (the model's worst lean 12.0 deg)", "up to
+  // 31.0 deg nose up (the model)"
+  char what[80] = "made from the model";
 };
 
 class Maker {
@@ -81,7 +88,6 @@ class Maker {
   // The judge of every ask's battery (null: none, every move may start).
   void set_battery(BatteryJudge* judge) { battery_ = judge; }
 
-  uint32_t ask(const MoveAsk& a);  // the ticket (never 0)
   PlanState state(uint32_t ticket) const;  // Planning, Ready, Failed (why()); Failed for a ticket let go
   const char* why(uint32_t ticket) const;
   bool battery_refused(uint32_t ticket) const;  // Failed because the battery judge refused it
@@ -97,6 +103,12 @@ class Maker {
   const BodyModel& model() const { return model_; }
 
  private:
+  // The ticket (never 0). Only the request path asks (request/request.h, which owns the maker); the host
+  // tests of the maker itself through EngineTestAccess.
+  friend class request::Requests;
+  friend struct kilo::EngineTestAccess;
+  uint32_t ask(const MoveAsk& a);
+
   enum class Kind : uint8_t { None, Skill, Rear, Paw, Pee, Stretch };
   struct Entry {
     uint32_t ticket = 0;
@@ -117,11 +129,13 @@ class Maker {
   void fail(Entry& e, const char* why);
   void ready_skill(Entry& e);
   void ready(Entry& e, const tricks::Trick& t, real load);
+  void ready_rear(Entry& e);  // and the model's loads, stand and margins into the log
   StretchGoal stretch_goal(const MoveAsk& a) const;
   Entry* entry(uint32_t ticket);
   const Entry* entry(uint32_t ticket) const;
 
   const tricks::TrickPlayer& player_;
+  Log* log_;
   BatteryJudge* battery_ = nullptr;
   BodyModel model_;
   Skills skills_;

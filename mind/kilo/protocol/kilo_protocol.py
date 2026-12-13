@@ -329,7 +329,8 @@ class WalkRecord(enum.IntEnum):
     LOOP = 16
     BOOT = 17
     PI_POWER = 18
-    BATTERY = 19
+    REQUEST = 19
+    BATTERY = 20
 
 
 class RunKind(enum.IntEnum):
@@ -384,6 +385,32 @@ class KeyReason(enum.IntEnum):
     MODEL = 8
     NO_BODY = 9
     WALK = 10
+
+
+class RequestAsker(enum.IntEnum):
+    KEY = 0
+    LAPTOP = 1
+    BEHAVIOUR = 2
+    IDLE = 3
+    INTENT = 4
+    GUARD = 5
+    SLEEP = 6
+    MEASURE = 7
+    MIND = 8
+
+
+class RequestWhat(enum.IntEnum):
+    PLAY = 0
+    WALK = 1
+    POSTURE = 2
+    MAKE = 3
+
+
+class RequestCheck(enum.IntEnum):
+    PLANNED = 0
+    HELD = 1
+    UNCHECKED = 2
+    LIMP = 3
 
 
 class EstimateState(enum.IntEnum):
@@ -1539,6 +1566,55 @@ class RecPiPower:
 
 
 @dataclass
+class RecRequest:
+    SIZE: ClassVar[int] = 10
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBBBI')
+    asker: int = 0  # enum request_asker
+    what: int = 0  # enum request_what
+    accepted: int = 0  # 1: accepted; 0: refused (reason, detail)
+    reason: int = 0  # enum key_reason; refused: why
+    check: int = 0  # enum request_check
+    posture: int = 0  # POSTURE: enum posture; else 255
+    id: int = 0  # PLAY: the player's play; MAKE: the maker's ticket; else 0
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.asker)
+        v.append(self.what)
+        v.append(self.accepted)
+        v.append(self.reason)
+        v.append(self.check)
+        v.append(self.posture)
+        v.append(self.id)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['asker'] = v[0]
+        kw['what'] = v[1]
+        kw['accepted'] = v[2]
+        kw['reason'] = v[3]
+        kw['check'] = v[4]
+        kw['posture'] = v[5]
+        kw['id'] = v[6]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class HostLinkStats:
     SIZE: ClassVar[int] = 80
     _FMT: ClassVar[struct.Struct] = struct.Struct('<IIIIIIIIIIIIIIIIIIII')
@@ -1639,6 +1715,7 @@ RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
     WalkRecord.BOOT: (RecBoot, ('marker',)),
     WalkRecord.BATTERY: (NowBattery, ()),
     WalkRecord.PI_POWER: (RecPiPower, ()),
+    WalkRecord.REQUEST: (RecRequest, ('name', 'detail',)),
 }
 
 
@@ -3558,7 +3635,7 @@ BATTERY_MEASURE_MIN_MV = 7400
 BATTERY_TIRED_MARGIN_MV = 100
 BATTERY_TIRED_CLEAR_MV = 50
 BATTERY_PACK_SINCE_BOOT = 1
-BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5531, 2, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'kick': (5382, 4, 1), 'pop': (5340, 6, 1), 'rear_up': (6046, 1, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
+BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5400, 3, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'hi': (5493, 2, 1), 'kick': (5300, 5, 1), 'pop': (5340, 6, 1), 'rear_up': (5856, 2, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;
@@ -3655,7 +3732,7 @@ MODEL_TRAVEL_CRAWL_TURN_FRAC = 0.2
 MODEL_TRAVEL_WALK_YAW_DPS = 4.3
 MODEL_TRAVEL_TROT_YAW_DPS = -0.3
 MODEL_TRAVEL_CRAWL_YAW_DPS = 1.7
-MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.0
+MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.8
 MODEL_TRAVEL_TROT_TURN_YAW_DPS = 5.3
 MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
 MODEL_TRAVEL_TROT_ROCK_EXTRA_MS = 86.0
@@ -3758,7 +3835,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.walk_yaw_dps': ("the walk's own turn walking straight (+ left): what the heading hold steers off", 'deg/s', '18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)'),
     'travel.trot_yaw_dps': ('the trot: the same', 'deg/s', '22 stretches in eight boots: sd 1.1 by boot (kilo.logs.walks)'),
     'travel.crawl_yaw_dps': ('the crawl: the same', 'deg/s', 'two boots: +1.9 and +1.4 (kilo.logs.walks)'),
-    'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left)", 'deg/s', 'five turns in three boots: +2.6 to +3.9 by boot (kilo.logs.walks)'),
+    'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left)", 'deg/s', 'six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)'),
     'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', 'nine turns in five boots: +1.0 to +9.2 by boot, sd 3.7 (kilo.logs.walks)'),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
     'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"),
@@ -3907,7 +3984,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 4
+HOST_WALK_FORMAT = 5
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200

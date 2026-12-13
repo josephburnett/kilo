@@ -527,6 +527,19 @@ void Recorder::key_outcome(uint16_t arg, const char* grid, const char* label, ui
         detail != nullptr ? detail : "");
 }
 
+void Recorder::request(uint8_t asker, uint8_t what, bool accepted, uint8_t reason, uint8_t check, uint8_t posture,
+                       uint32_t id, const char* name, const char* detail) {
+  kilo_rec_request_t q;
+  q.asker = asker;
+  q.what = what;
+  q.accepted = accepted ? 1 : 0;
+  q.reason = reason;
+  q.check = check;
+  q.posture = posture;
+  q.id = id;
+  typed(KILO_WALK_RECORD_REQUEST, &q, sizeof q, name != nullptr ? name : "", detail != nullptr ? detail : "");
+}
+
 void Recorder::choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
                       uint8_t arousal) {
   kilo_rec_choice_t c;

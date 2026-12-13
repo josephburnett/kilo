@@ -48,9 +48,8 @@ bool tail_move(AliveMove m) {
   return m == AliveMove::Tail || m == AliveMove::Wave || m == AliveMove::Twitch || m == AliveMove::TailSide;
 }
 
-Alive::Alive(SerialLink& link, tricks::TrickPlayer& player, engine::Maker& maker, LogRing& log, uint64_t seed,
-             const Personality& personality)
-    : link_(link), player_(player), maker_(maker), log_(log), rng_(seed ^ 0xA11FEull), pers_(personality),
+Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed, const Personality& personality)
+    : link_(link), req_(requests), player_(requests.player()), maker_(requests.maker()), log_(log), rng_(seed ^ 0xA11FEull), pers_(personality),
       trick_rng_(seed ^ 0x7121CC5ull) {
   trick_.name = "alive_sit";
   trick_.legacy = "";
@@ -112,7 +111,7 @@ void Alive::stop() {
   looked_ = false;
   drawn_ = false;  // a move drawn, not yet played: not played
   drawn_scale_ = 1.0;
-  if (move_playing() || trick_playing()) player_.stop();
+  if (move_playing() || trick_playing()) req_.stop_play();
   variant_ = Variant::None;
 }
 
@@ -244,7 +243,7 @@ bool Alive::play_trick(double now) {
   // passes to make: asked now, made a slice a loop pass; the trick stays due, and nothing else starts meanwhile
   const bool skill = k >= pers_.n_alive_tricks || (k >= 0 && engine::find_skill(trick_name(k)) >= 0);
   if (skill || (k >= 0 && str_eq(trick_name(k), "stretch"))) {
-    ticket_ = maker_.ask(a);
+    ticket_ = req_.ask(request::Request::making(request::Asker::Idle, a)).id;
     if (maker_.state(ticket_) == engine::PlanState::Planning) {
       making_k_ = k;
       return false;
@@ -275,13 +274,18 @@ bool Alive::play_trick(double now) {
     a.count = 1 + (int)(trick_rng_.random() * 3) % 3;
     mirror = trick_rng_.random() < 0.5;
   }
-  if (!skill && !str_eq(name, "stretch")) ticket_ = maker_.ask(a);  // made at once
+  if (!skill && !str_eq(name, "stretch")) ticket_ = req_.ask(request::Request::making(request::Asker::Idle, a)).id;  // made at once
   const engine::Made* made = maker_.ready(ticket_);
   const tricks::Trick* t = made != nullptr ? made->trick : nullptr;
   const char* why = t != nullptr ? nullptr : maker_.why(ticket_);
   const bool battery = t == nullptr && maker_.battery_refused(ticket_);
   const uint8_t q6 = tricks::kSpeedUnity;  // the engine's moves: the personality's pace is in their frames
-  uint32_t play = t != nullptr ? player_.start(*t, mirror, q6, &why) : 0;
+  uint32_t play = 0;
+  if (t != nullptr) {
+    request::Answer pa = req_.ask(request::Request::play(request::Asker::Idle, *t, mirror, q6));
+    play = pa.id;
+    if (!pa.accepted) why = pa.detail;
+  }
   maker_.release(ticket_);  // played or not: the maker holds nothing more for it
   ticket_ = 0;
   last_trick_ = k;
@@ -755,7 +759,13 @@ bool Alive::flinch() {
   build_sit(*d, d->a_hi, false, true);
   const char* why = nullptr;
   const char* problem = tricks::trick_problem(trick_);
-  play_ = problem == nullptr ? player_.start(trick_, false, tricks::kSpeedUnity, &why) : 0;
+  if (problem == nullptr) {
+    request::Answer pa = req_.ask(request::Request::play(request::Asker::Idle, trick_));
+    play_ = pa.id;
+    if (!pa.accepted) why = pa.detail;
+  } else {
+    play_ = 0;
+  }
   if (play_ == 0) {
     sit_failures_++;
     logf(log_, LogLevel::Warn, "alive: flinch not played: %s", problem != nullptr ? problem : why != nullptr ? why : "?");
@@ -789,7 +799,13 @@ void Alive::sit_look(double now) {
 bool Alive::play_move(const tricks::Trick& t, AliveMove m, double now, bool standing) {
   const char* why = nullptr;
   const char* problem = tricks::trick_problem(t);
-  play_ = problem == nullptr ? player_.start(t, false, tricks::kSpeedUnity, &why) : 0;
+  if (problem == nullptr) {
+    request::Answer pa = req_.ask(request::Request::play(request::Asker::Idle, t));
+    play_ = pa.id;
+    if (!pa.accepted) why = pa.detail;
+  } else {
+    play_ = 0;
+  }
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
   double pause = standing ? rng_.uniform(kStandPauseMinS, kStandPauseMaxS)

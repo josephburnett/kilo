@@ -168,19 +168,20 @@ void HostServer::drop(uint32_t i, const char* why) {
 }
 
 // A posture the laptop asks for: the Mind's (stand, sit and rest the engine's moves; their transition is the
-// engine's, the balance flag kept), else the body's own change.
-bool HostServer::posture(uint8_t code, uint8_t ticks, uint8_t flags) {
-  if (posture_hook_ != nullptr) {
-    const char* name = kilo_posture_name(code);
-    char lower[16];
-    uint32_t n = 0;
-    for (; name != nullptr && name[n] != 0 && n + 1 < sizeof lower; n++)
-      lower[n] = (char)(name[n] >= 'A' && name[n] <= 'Z' ? name[n] - 'A' + 'a' : name[n]);
-    lower[n] = 0;
-    return posture_hook_->posture(lower, (flags & KILO_POSTURE_FLAGS_BALANCE) ? 1 : -1);
-  }
-  kilo_set_posture_t g = {0, code, ticks, flags};  // the link fills the epoch
-  return link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g);
+// engine's, the balance flag kept; the board's own states its own change).
+bool HostServer::posture(uint8_t code, uint8_t flags) {
+  if (posture_hook_ == nullptr) return false;
+  const char* name = kilo_posture_name(code);
+  char lower[16];
+  uint32_t n = 0;
+  for (; name != nullptr && name[n] != 0 && n + 1 < sizeof lower; n++)
+    lower[n] = (char)(name[n] >= 'A' && name[n] <= 'Z' ? name[n] - 'A' + 'a' : name[n]);
+  lower[n] = 0;
+  return posture_hook_->posture(lower, (flags & KILO_POSTURE_FLAGS_BALANCE) ? 1 : -1);
+}
+
+bool HostServer::rest_before_restart() {
+  return link_.connected() && posture_hook_ != nullptr && posture_hook_->rest_before_restart();
 }
 
 void HostServer::lose_control(const char* why) {
@@ -191,7 +192,7 @@ void HostServer::lose_control(const char* why) {
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
   // A client's hold ends with REST (the engine's move there).
-  bool ok = posture(KILO_POSTURE_REST, 0, 0);
+  bool ok = posture(KILO_POSTURE_REST, 0);
   logf(log_, LogLevel::Info, "host: client %d gave up control (%s): %s", (int)was, why,
        ok ? "REST latched" : "REST refused by the link");
 }
@@ -267,7 +268,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       if (q.posture > KILO_POSTURE_ZERO) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "no such posture");
       if (!link_.connected() || link_.state().proto_ok == 0)
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "no body to drive");
-      if (!posture(q.posture, q.transition_ticks, q.flags))
+      if (!posture(q.posture, q.flags))
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "the link refused the goal");
       logf(log_, LogLevel::Info, "host: client %d: posture %u", (int)i, (unsigned)q.posture);
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
@@ -448,11 +449,7 @@ void HostServer::reboot(uint32_t i, uint8_t seq) {
   if (updating()) return result(i, seq, type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated");
   if (receiving_) drop_image("REBOOT");
   if (updater_ != nullptr && updater_->receiving()) drop_update("REBOOT");
-  bool rest = false;
-  if (link_.connected()) {
-    kilo_set_posture_t g = {0, KILO_POSTURE_REST, 0, 0};  // the link fills the epoch
-    rest = link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g);
-  }
+  bool rest = rest_before_restart();
   logf(log_, LogLevel::Warn, "host: client %d asked for a reboot (%s)", (int)i,
        rest ? "REST latched" : "no link: no REST");
   result(i, seq, type, KILO_HOST_RESULT_CODE_OK, "rebooting");
@@ -731,11 +728,7 @@ void HostServer::update_status() {
 // link runs again from this pass), the DONE status written out, then the
 // flag the platform polls.
 void HostServer::update_reboot() {
-  bool rest = false;
-  if (link_.connected()) {
-    kilo_set_posture_t g = {0, KILO_POSTURE_REST, 0, 0};  // the link fills the epoch
-    rest = link_.set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&g, sizeof g);
-  }
+  bool rest = rest_before_restart();
   logf(log_, LogLevel::Warn, "host: kernel updated on the SD card: rebooting into it (%s)",
        rest ? "REST latched" : "no link: no REST");
   if (update_client_ >= 0) flush((uint32_t)update_client_, true);

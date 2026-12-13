@@ -166,7 +166,7 @@ class CardHost final : public CardFlashHost {
  public:
   explicit CardHost(Mind& mind) : mind_(mind) {}
   void card_signal(signals::Signal s, const char* why) override { mind_.signal(s, why); }
-  void card_before_flash() override { mind_.walker().abort(); }
+  void card_before_flash() override { mind_.requests().abort_walk(); }
 
  private:
   Mind& mind_;

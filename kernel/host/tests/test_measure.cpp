@@ -238,6 +238,8 @@ void test_full_run() {
   // the end: STAND, the balance goal as it was
   const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
+  // its STANCE and its STAND asked of the one request path as the self-measurement's, unchecked
+  CHECK(r.mind.requests().asked(request::Asker::Measure) == 2 && r.mind.requests().unchecked() >= 2);
   b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 1);
   // the run in the flight recorder
@@ -282,7 +284,7 @@ void test_stops() {
       // does what it says): A4 walks (no posture goal: -1), C1 has none, B2 kicks
       {0x68, "remote A4 (0x68, trot): measurement stopped, walk forward (trot) 144.0 mm/s", -1},
       {0x52, "remote C1 (0x52, none): measurement stopped, no action on this key", KILO_POSTURE_STAND},
-      {0x38, "remote B2 (0x38, kick): measurement stopped, trick kick started from stand", -2},
+      {0x38, "remote B2 (0x38, kick): measurement stopped, kick started: from stand", -2},
   };
   for (const Case& c : cases) {
     Rig r(cfg());

@@ -10,13 +10,28 @@ from __future__ import annotations
 
 import json
 import math
+import tomllib
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from kilo.logs import walks
 from kilo.planner.model import BodyModel
 
-M = BodyModel()
+
+
+def _live_travel(m: BodyModel) -> BodyModel:
+    """The model with the live spec's [model.travel] numbers: these tests hold what Kilo has learned of his
+    travel to the recordings, so they read the spec itself, not the tests' frozen body."""
+    t = tomllib.loads((Path(__file__).resolve().parents[2] / "protocol" / "spec.toml").read_text())["model"]["travel"]
+    return replace(m, **{field: tuple((g, float(t[f"{g}_{key}"])) for g, _ in getattr(m, field))
+                         for field, key in (("ground_frac", "ground_frac"), ("steer_frac", "steer_frac"),
+                                            ("turn_frac", "turn_frac"), ("yaw_dps", "yaw_dps"),
+                                            ("turn_yaw_dps", "turn_yaw_dps"))})
+
+
+M = _live_travel(BodyModel())
 FACTS = walks.load_fixture()
 FIT = walks.fit(FACTS, M)
 
