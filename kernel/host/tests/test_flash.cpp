@@ -28,6 +28,7 @@
 #include "tests/fake_net.h"
 #include "tests/fake_store.h"
 #include "tests/fakes.h"
+#include "tests/battery_feed.h"
 #include "tests/host_rig.h"
 #include "update/updater.h"
 #include "util/logring.h"
@@ -293,6 +294,7 @@ struct Rig {
   SerialLink link{body, clock, log};
   Flasher flasher{body, clock, gpio, link, log};
   FlashImage image;
+  BatteryFeed battery;  // Kilo's battery, as the Mind keeps it
 
   Rig() { link.connect(); }
   // The main loop: the link only while the flasher does not own the UART.
@@ -300,6 +302,7 @@ struct Rig {
     link.mark_alive();
     flasher.poll();
     if (!flasher.owns_uart()) link.poll();
+    battery.poll(clock.now_us(), link.state());
   }
   // Run until the flasher is done (or ms pass). Returns the elapsed ms.
   uint32_t run(uint32_t max_ms = 30000) {
@@ -582,6 +585,7 @@ struct HostRig {
   std::vector<uint8_t> kernel_buf = std::vector<uint8_t>(1u << 20);
   KernelUpdater updater{kernel_buf.data(), (uint32_t)kernel_buf.size(), store, clock, ring};
   BodyKeeper keeper{store, flasher, link, ring};
+  BatteryFeed battery;    // Kilo's battery, as the Mind keeps it
   bool card_free = true;  // false: the keeper waits (its pending window)
   uint8_t seq = 0;
   std::vector<HostFrame> stash;  // what command() read besides its RESULT
@@ -591,13 +595,15 @@ struct HostRig {
     server.attach_flasher(flasher, image);
     server.attach_updater(updater);
     server.attach_keeper(keeper);
+    server.attach_battery(battery.battery);
     use_test_keys(server, random);
   }
-  // As the main loop: the Mind's poll() (the server, the link), then the keeper.
+  // As the main loop: the Mind's poll() (the server, the link, the battery), then the keeper.
   void pass() {
     link.mark_alive();
     server.poll();
     if (!server.link_paused()) link.poll();
+    battery.poll(clock.now_us(), link.state());
     keeper.poll(card_free && !server.link_paused() && !updater.busy());
   }
   void run_ms(uint32_t ms) {
@@ -966,7 +972,11 @@ struct Boot {
   Sounds host;
   CardFlash cf;
   Boot(Rig& rig, FakeStore& c)
-      : r(rig), card(c), ring(rig.clock, &rig.log), host(rig.clock), cf(c, image, rig.flasher, rig.link, rig.clock, ring) {
+      : r(rig),
+        card(c),
+        ring(rig.clock, &rig.log),
+        host(rig.clock),
+        cf(c, image, rig.flasher, rig.link, rig.battery.battery, rig.clock, ring) {
     cf.set_ring(&ring);
     cf.set_host(&host);
     cf.set_mind_build(0x12345678);
@@ -1036,9 +1046,10 @@ void test_card_decide() {
   f.has_hello = true;
   // the battery: under the mark is refused, at the mark is not
   f.has_battery = true;
-  f.batt_mv = CardFlash::kMinBatteryMv - 1;
+  f.flash_min_mv = KILO_BATTERY_FLASH_MIN_MV;
+  f.rested_mv = KILO_BATTERY_FLASH_MIN_MV - 1;
   CHECK(decide_card_flash(f, &why) == CardAction::Refuse && contains(why, "battery"));
-  f.batt_mv = CardFlash::kMinBatteryMv;
+  f.rested_mv = KILO_BATTERY_FLASH_MIN_MV;
   CHECK(decide_card_flash(f, &why) == CardAction::Flash);
   // a failed flash of this very image: not retried; the body running it anyway wins
   f.has_record = true;
@@ -1439,7 +1450,7 @@ void test_rollback_channel() {
   flash(2000, 0xB0000002, 22);
   CHECK(kept(obs, 0, kp) == 0 && kp.good_build == 0xB0000002 && kp.good_size == 2000 &&
         kp.fallback_build == 0xA0000001 && kp.fallback_size == 3000);
-  // The battery under battery.flash_min_mv: BUSY, nothing flashed; COMMIT too.
+  // The pack at rest (Kilo's battery) under battery.flash_min_mv: BUSY, nothing flashed; COMMIT too.
   r.run_ms(400);
   r.body.send_telemetry(KILO_BATTERY_FLASH_MIN_MV - 1);
   r.run_ms(5);
@@ -1448,6 +1459,10 @@ void test_rollback_channel() {
   CHECK(r.capture.has("under 6600 mV"));
   r.body.send_telemetry(KILO_BATTERY_FLASH_MIN_MV);
   r.run_ms(5);
+  // A sag under a load is not the pack at rest: the reading 400 mV under the mark does not refuse it.
+  r.body.send_telemetry(KILO_BATTERY_FLASH_MIN_MV - 400);
+  r.run_ms(5);
+  CHECK(r.battery.battery.reading_mv() == KILO_BATTERY_FLASH_MIN_MV - 400);
   // The rollback: FLASH_KEPT names A, FLASH_STATUS to DONE, the body runs A, and A is good again, B the fallback.
   r.body.new_build = 0xA0000001;
   r.stash.clear();

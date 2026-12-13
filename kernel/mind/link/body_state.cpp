@@ -64,30 +64,6 @@ bool BodyState::alive(uint64_t now_us, uint32_t lost_us) const {
 
 // ---- derived ------------------------------------------------------------------------
 
-namespace {
-
-// spec [battery]: the resting 2S Li-ion curve, pack mV -> percent (est.)
-const struct {
-  uint16_t mv;
-  double pct;
-} kBatteryCurve[KILO_BATTERY_CURVE_LEN] = KILO_BATTERY_CURVE_INIT;
-constexpr int kCurveN = KILO_BATTERY_CURVE_LEN;
-
-}  // namespace
-
-double battery_percent(uint16_t mv) {
-  if (mv <= kBatteryCurve[0].mv) return kBatteryCurve[0].pct;
-  if (mv >= kBatteryCurve[kCurveN - 1].mv) return kBatteryCurve[kCurveN - 1].pct;
-  for (int i = 0; i + 1 < kCurveN; i++) {
-    double v0 = kBatteryCurve[i].mv, v1 = kBatteryCurve[i + 1].mv;
-    if (v0 <= mv && mv <= v1) {
-      double p0 = kBatteryCurve[i].pct, p1 = kBatteryCurve[i + 1].pct;
-      return p0 + (p1 - p0) * (mv - v0) / (v1 - v0);
-    }
-  }
-  return 0.0;  // unreachable
-}
-
 bool BodyState::distance_mm(double* mm) const {
   if (dist_n_ == 0) return false;
   double a = dist_[0];
@@ -108,12 +84,6 @@ bool BodyState::approach_mm_s(double* v) const {
   const DistPoint& hn = dist_hist_[(dist_hist_head_ + dist_hist_n_ - 1) % 8];
   if (hn.at_us <= h0.at_us) return false;
   *v = (h0.median - hn.median) / ((double)(hn.at_us - h0.at_us) / 1e6);
-  return true;
-}
-
-bool BodyState::battery_pct(double* pct) const {
-  if (!has_telemetry || (telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) || telemetry.batt_mv == 0) return false;
-  *pct = battery_percent(telemetry.batt_mv);
   return true;
 }
 

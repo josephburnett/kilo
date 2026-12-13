@@ -150,7 +150,8 @@ struct Activity {
 
 class Sleep {
  public:
-  Sleep(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log);
+  // battery: the one the Mind keeps (Kilo::now.battery); sleep tells it the power state for its trend.
+  Sleep(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log, Battery& battery);
   // Off (the default): it only keeps the battery trend; A7 is just rest, no limp.
   void set_enabled(bool on) { enabled_ = on; }
   bool enabled() const { return enabled_; }
@@ -161,7 +162,6 @@ class Sleep {
   // An IR key (EVENT IR_KEY arg), before the remote acts on it. acts: the
   // mind acts on remote keys now (the remote on, no laptop holding the body).
   void key(uint16_t arg, bool acts);
-  void on_telemetry(const kilo_telemetry_t& t);
   void poll(const Activity& a);
 
   State state() const { return state_; }
@@ -178,10 +178,6 @@ class Sleep {
   uint32_t wakes() const { return wakes_; }
   // Time in each state so far, the running one included.
   uint64_t time_in_us(State s) const;
-  const BatteryTrend& battery() const { return battery_; }
-  // The battery at rest (battery.h RestedBattery), from every TELEMETRY.
-  const RestedBattery& rested() const { return rested_; }
-  bool rested_mv(uint16_t* mv) const { return rested_.mv(clock_.now_us(), mv); }
   // The Pi's GET_THROTTLED bits now (Hardware::throttled); false if the platform cannot say.
   bool throttled(uint32_t* bits) { return hw_ != nullptr && hw_->throttled(bits); }
   const char* last_wake() const { return last_wake_; }
@@ -236,8 +232,7 @@ class Sleep {
   bool soc_ok_ = false;
   uint64_t soc_next_us_ = 0;
 
-  BatteryTrend battery_;
-  RestedBattery rested_;
+  Battery& battery_;
 };
 
 }  // namespace power

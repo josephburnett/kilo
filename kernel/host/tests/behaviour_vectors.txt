@@ -15,8 +15,8 @@ c drives.initial.arousal 0.0
 c drives.energy.drain_active 0.01
 c drives.energy.drain_idle 0.002
 c drives.energy.recover_rest 0.01
-c drives.energy.battery_full_pct 60.0
-c drives.energy.battery_empty_pct 10.0
+c drives.energy.battery_full_mv 7750.0
+c drives.energy.battery_empty_mv 7150.0
 c drives.curiosity.growth 0.003
 c drives.curiosity.satisfy 0.02
 c drives.sociability.growth 0.002
@@ -30,7 +30,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
 c percepts.near_mm 250.0
@@ -5418,8 +5417,8 @@ c drives.initial.arousal 0.0
 c drives.energy.drain_active 0.01
 c drives.energy.drain_idle 0.002
 c drives.energy.recover_rest 0.01
-c drives.energy.battery_full_pct 60.0
-c drives.energy.battery_empty_pct 10.0
+c drives.energy.battery_full_mv 7750.0
+c drives.energy.battery_empty_mv 7150.0
 c drives.curiosity.growth 0.003
 c drives.curiosity.satisfy 0.02
 c drives.sociability.growth 0.002
@@ -5433,7 +5432,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
 c percepts.near_mm 250.0
@@ -5886,8 +5884,8 @@ d 0.7206000000000052 0.2832499999999997 0.35939999999999345 0.06997747436526078
 o 0.3124471986426843 0.2776456688794797 0.1757152503869484 0.03513193302228084 -0.22553069174663007
 T 298
 T 299
-s battery 4.0
-s tired 1
+s battery 6950
+s level 3
 T 300
 b set_balance 0
 b posture rest -
@@ -6251,7 +6249,8 @@ T 596
 T 597
 T 598
 T 599
-s battery 0.0
+s battery 6600
+s level 4
 T 600
 b beep 3
 k wind_down safety running root wind_down wind_down_seq settle
@@ -6328,8 +6327,8 @@ c drives.initial.arousal 0.0
 c drives.energy.drain_active 0.01
 c drives.energy.drain_idle 0.002
 c drives.energy.recover_rest 0.01
-c drives.energy.battery_full_pct 60.0
-c drives.energy.battery_empty_pct 10.0
+c drives.energy.battery_full_mv 7750.0
+c drives.energy.battery_empty_mv 7150.0
 c drives.curiosity.growth 0.003
 c drives.curiosity.satisfy 0.02
 c drives.sociability.growth 0.002
@@ -6343,7 +6342,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
 c percepts.near_mm 250.0
@@ -6498,8 +6496,8 @@ c drives.initial.arousal 0.0
 c drives.energy.drain_active 0.004
 c drives.energy.drain_idle 0.0008
 c drives.energy.recover_rest 0.004
-c drives.energy.battery_full_pct 60.0
-c drives.energy.battery_empty_pct 10.0
+c drives.energy.battery_full_mv 7750.0
+c drives.energy.battery_empty_mv 7150.0
 c drives.curiosity.growth 0.003
 c drives.curiosity.satisfy 0.02
 c drives.sociability.growth 0.002
@@ -6513,7 +6511,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
 c percepts.near_mm 250.0
@@ -10392,6 +10389,7 @@ T 2947
 T 2948
 T 2949
 s event 5 3
+s level 4
 T 2950
 b beep 3
 b posture rest -
@@ -10464,8 +10462,8 @@ c drives.initial.arousal 0.0
 c drives.energy.drain_active 0.004
 c drives.energy.drain_idle 0.0008
 c drives.energy.recover_rest 0.004
-c drives.energy.battery_full_pct 60.0
-c drives.energy.battery_empty_pct 10.0
+c drives.energy.battery_full_mv 7750.0
+c drives.energy.battery_empty_mv 7150.0
 c drives.curiosity.growth 0.003
 c drives.curiosity.satisfy 0.02
 c drives.sociability.growth 0.002
@@ -10479,7 +10477,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 3.0
 c selector.urgent startle,greet
-c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
 c percepts.near_mm 250.0

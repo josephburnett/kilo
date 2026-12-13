@@ -241,6 +241,43 @@ void test_records_from_boot() {
         texts(*k, sizeof(kilo_rec_key_t)).at(0) == "?");
 }
 
+// Kilo's battery (power/battery.h Battery) is recorded when it changes, not with every reading: a BATTERY
+// record with the pack at rest, the level and the marks (spec now_battery), which the laptop reads
+// (kilo.logs.battery.PackAtRest). A sag under a load is no change.
+void test_battery_records() {
+  MindConfig cfg;
+  Rig r(cfg);
+  r.start();
+  r.run_ms(2000);
+  std::vector<Rec> rs = r.records();
+  size_t n = count_kind(rs, KILO_WALK_RECORD_BATTERY);
+  CHECKF(n >= 1 && n <= 4, "%zu BATTERY records in 2 s", n);
+  const Rec* last = nullptr;
+  for (const Rec* b = typed(rs, KILO_WALK_RECORD_BATTERY); b != nullptr;
+       b = typed(rs, KILO_WALK_RECORD_BATTERY, (size_t)(b - rs.data()) + 1))
+    last = b;
+  CHECK(last != nullptr && last->payload.size() == sizeof(kilo_now_battery_t));
+  kilo_now_battery_t nb = fields<kilo_now_battery_t>(*last);
+  const power::BatteryMarks& m = r.mind.kilo().now.battery.marks();
+  CHECK(nb.level == KILO_PACK_LEVEL_OK && nb.tired == 0 && nb.rested_mv == 8000 && nb.reading_mv == 8000 &&
+        nb.need_mv == m.need_mv && nb.tired_mv == m.tired_mv && nb.clear_mv == m.clear_mv);
+  // a sag for a second: the reading follows it, nothing recorded
+  r.body.batt_mv = 7000;
+  r.run_ms(1000);
+  CHECK(count_kind(r.records(), KILO_WALK_RECORD_BATTERY) == n && r.mind.kilo().now.battery.reading_mv() == 7000);
+  // USB power: a change, recorded
+  r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
+  r.run_ms(200);
+  rs = r.records();
+  CHECK(count_kind(rs, KILO_WALK_RECORD_BATTERY) == n + 1);
+  last = nullptr;
+  for (const Rec* b = typed(rs, KILO_WALK_RECORD_BATTERY); b != nullptr;
+       b = typed(rs, KILO_WALK_RECORD_BATTERY, (size_t)(b - rs.data()) + 1))
+    last = b;
+  CHECK(last != nullptr && fields<kilo_now_battery_t>(*last).level == KILO_PACK_LEVEL_USB &&
+        fields<kilo_now_battery_t>(*last).rested_mv == 0);
+}
+
 // The behaviour's choices and the state estimate's changes are typed records (CHOICE, STATE), one per log line.
 void test_choice_and_state_records() {
   MindConfig cfg;
@@ -302,7 +339,8 @@ void test_walk_run() {
   CHECK(rec.span(*run, &a, &b) && a <= b);
   std::vector<Rec> rs = r.records();
   const Rec* w = mark(rs, "walk");
-  CHECK(w != nullptr && w->payload.find("walk id=1 format=3 t0_us_hi=") == 0 &&
+  const std::string head = "walk id=1 format=" + std::to_string(KILO_HOST_WALK_FORMAT) + " t0_us_hi=";
+  CHECK(w != nullptr && w->payload.find(head) == 0 &&
         w->payload.find("mind_build=12345678") != std::string::npos);
   const char* words[] = {"setup", "stream", "config", "model", "masses", "change", "timing", "stop", "result", "error", "end"};
   for (const char* x : words) CHECKF(mark(rs, x) != nullptr, "no MARK %s", x);
@@ -1356,6 +1394,7 @@ void test_hello_lost_at_boot() {
 int main() {
   test_flight_store();
   test_records_from_boot();
+  test_battery_records();
   test_choice_and_state_records();
   test_walk_run();
   test_trot_runs();

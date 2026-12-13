@@ -48,6 +48,7 @@ sys.path.insert(0, str(REPO / "mind"))
 from kilo.behaviour import personality as pers  # noqa: E402
 from kilo.behaviour.runner import Runner  # noqa: E402
 from kilo.link import consts  # noqa: E402
+from kilo.protocol import kilo_protocol as P  # noqa: E402
 
 MODES = {v: k for k, v in consts.MODES.items()}
 out = sys.stdout
@@ -94,7 +95,8 @@ class Body:
     """test_behaviour.py's FakeBody, with a play that resolves on body ticks."""
 
     def __init__(self):
-        self.snap = {"epoch": 1, "mode": "IDLE", "battery_pct": 90.0, "fallen": False, "moving": False,
+        self.snap = {"epoch": 1, "mode": "IDLE", "battery_mv": 8200, "battery_level": "OK", "fallen": False,
+                     "moving": False,
                      "dist_mm": None, "approach_mm_s": None, "events": []}
         self.ticks = 0
         self.calls = []
@@ -161,11 +163,16 @@ def scenario(name, cfg, seed, t0, ticks, script):
         v = value
         if key == "mode":
             v = MODES[value]
+        elif key == "battery_level":
+            v = int(P.PackLevel[value])
+        elif key == "battery_mv":
+            v = value if value else None
         elif isinstance(value, bool):
             v = int(value)
         elif value is not None:
             v = repr(float(value)) if key != "epoch" else value
-        emit("s", {"battery_pct": "battery", "dist_mm": "dist", "approach_mm_s": "approach"}.get(key, key),
+        emit("s", {"battery_mv": "battery", "battery_level": "level", "dist_mm": "dist",
+                   "approach_mm_s": "approach"}.get(key, key),
              "-" if v is None else v)
 
     def set_src(key, value):
@@ -246,10 +253,11 @@ def main() -> int:
             snap("dist_mm", None)
             snap("approach_mm_s", None)
         if k == 300:
-            snap("battery_pct", 4.0)
-            snap("tired", True)  # the mind's tired (the eyes' orange)
+            snap("battery_mv", 6950)  # the mind's battery: tired
+            snap("battery_level", "TIRED")
         if k == 600:
-            snap("battery_pct", 0.0)
+            snap("battery_mv", 6600)  # ... empty
+            snap("battery_level", "EMPTY")
     scenario("fall_startle_low_battery_wind_down", day_cfg(), 1, 0.0, 6000, fall)
 
     def shutdown(k, t, h):  # test_runner_shutdown_request_and_stop
@@ -257,9 +265,10 @@ def main() -> int:
             h["shutdown"]()
     scenario("shutdown_request", day_cfg(), 1, 0.0, 200, shutdown)
 
-    def quiet(k, t, h):  # the packaged personality on its own; a CRITICAL LOW_BATTERY event at the end
+    def quiet(k, t, h):  # the packaged personality on its own; the board's CRITICAL trip at the end
         if k == 2950:
             h["snap"]("event", (consts.EV["LOW_BATTERY"], 3))
+            h["snap"]("battery_level", "EMPTY")  # the mind's battery after the board's CRITICAL trip
     scenario("packaged_alone", pers.load(), 7, 50.0, 3000, quiet)
 
     def noisy(k, t, h):  # drive noise (gauss), a pause, petting, an approach seen by the source

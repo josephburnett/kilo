@@ -19,10 +19,10 @@ Drives Drives::from_personality(const Personality& p) {
   return d;
 }
 
-double Drives::battery_cap(const Personality& p, bool has_battery, double pct) const {
-  if (!has_battery) return 1.0;
-  double lo = p.battery_empty_pct, hi = p.battery_full_pct;
-  return d_clamp((pct - lo) / (hi - lo), 0.0, 1.0);
+double Drives::battery_cap(const Personality& p, uint16_t battery_mv) const {
+  if (battery_mv == 0) return 1.0;
+  double lo = p.battery_empty_mv, hi = p.battery_full_mv;
+  return d_clamp(((double)battery_mv - lo) / (hi - lo), 0.0, 1.0);
 }
 
 void Drives::update(double dt, const DriveInputs& in, const Personality& p, PyRandom* rng) {
@@ -51,7 +51,7 @@ void Drives::update(double dt, const DriveInputs& in, const Personality& p, PyRa
     curiosity += rng->gauss(0, k);
     sociability += rng->gauss(0, k);
   }
-  energy = d_clamp(d_min(energy, battery_cap(p, in.has_battery, in.battery_pct)), 0.0, 1.0);
+  energy = d_clamp(d_min(energy, battery_cap(p, in.battery_mv)), 0.0, 1.0);
   curiosity = d_clamp(curiosity, 0.0, 1.0);
   sociability = d_clamp(sociability, 0.0, 1.0);
   arousal = d_clamp(arousal, 0.0, 1.0);

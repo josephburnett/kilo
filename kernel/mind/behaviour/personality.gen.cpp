@@ -14,8 +14,8 @@ const Personality kPersonality = {
     0.004,  // drives.energy.drain_active
     0.0008,  // drives.energy.drain_idle
     0.004,  // drives.energy.recover_rest
-    60.0,  // drives.energy.battery_full_pct
-    10.0,  // drives.energy.battery_empty_pct
+    7750.0,  // drives.energy.battery_full_mv
+    7150.0,  // drives.energy.battery_empty_mv
     0.003,  // drives.curiosity.growth
     0.02,  // drives.curiosity.satisfy
     0.002,  // drives.sociability.growth
@@ -36,7 +36,6 @@ const Personality kPersonality = {
     0.1,  // selector.margin
     6.0,  // selector.min_dwell_s
     0x18,  // selector.urgent: startle, greet
-    0.0,  // safety.critical_battery_pct
     5.0,  // safety.wind_down_s
     2.0,  // safety.fallen_settle_s
     250.0,  // percepts.near_mm

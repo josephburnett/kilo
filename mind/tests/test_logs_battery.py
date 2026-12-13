@@ -75,6 +75,29 @@ def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
     assert p.reason == "DONE" and not p.cut_by_next
 
 
+def _battery(s: flight.Stream, t: float, rested_mv: int, level: str = "OK") -> None:
+    """The mind's BATTERY record at t (s): its pack at rest (spec now_battery)."""
+    s.typed.append(flight.Typed(int(t * S), int(P.WalkRecord.BATTERY),
+                                P.NowBattery(level=int(P.PackLevel[level]), rested_mv=rested_mv), {}))
+
+
+def test_the_pack_at_rest_is_the_mind_s_record_when_the_recording_has_one():
+    """PackAtRest: a recording with BATTERY records gives the pack at rest the mind held (the last record at
+    or before the moment), not one recomputed from TELEMETRY; an older one is recomputed as the kernel did."""
+    s = _stream()
+    _tel(s, 0, 45, _sag)
+    old = B.PackAtRest(_sorted(s))
+    assert not old.recorded and old.at(30 * S) == 7900 and old.covers(30 * S, False)
+    _battery(s, 0.5, 8000)
+    _battery(s, 25.0, 7850)
+    rest = B.PackAtRest(s)
+    assert rest.recorded and rest.at(0) is None and rest.at(10 * S) == 8000 and rest.at(30 * S) == 7850
+    assert rest.covers(30 * S, False) and not rest.covers(0, True)
+    # USB power recorded: no pack at rest
+    _battery(s, 40.0, 0, "USB")
+    assert B.PackAtRest(s).at(41 * S) is None
+
+
 def test_the_window_ends_post_s_after_the_end_or_at_the_next_move():
     s = _stream()
     # the reading falls until 40 s: only what falls within POST_S of the end counts

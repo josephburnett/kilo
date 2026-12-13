@@ -53,9 +53,6 @@ struct BodyState {
   // Closing speed (mm/s, positive = closer) over the last 8 medians; false
   // with fewer than 2 or no time between them.
   bool approach_mm_s(double* v) const;
-  // The pack's charge from the resting 2S curve (est.); false without a
-  // battery (NO_BATTERY flag) or a voltage.
-  bool battery_pct(double* pct) const;
   bool fallen() const;   // mode FALLEN (the fall reflex holds the joints)
   bool moving() const;   // a POSE stream: flag or mode STREAM
   // |pitch| and |roll| under 30 deg and not fallen; -1 before any TELEMETRY.
@@ -70,9 +67,6 @@ struct BodyState {
   DistPoint dist_hist_[8] = {};  // (arrival, median) (_dist_hist, maxlen 8)
   uint8_t dist_hist_head_ = 0, dist_hist_n_ = 0;
 };
-
-// state.py battery_percent: pack mV on the resting 2S curve (est.).
-double battery_percent(uint16_t mv);
 
 }  // namespace kilo
 

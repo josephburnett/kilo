@@ -132,14 +132,10 @@ def boot_of(s: Any) -> int | None:
     return boots.pop() if len(boots) == 1 else None
 
 
-def _battery(tel: list[tuple[int, Any]]) -> list[tuple[int, int]]:
-    return [(t, int(m.batt_mv)) for t, m in tel if m.batt_mv and not (_flags(m) & NO_BATTERY)]
-
-
-def rested_at(bat: list[tuple[int, int]], t_us: int) -> int | None:
-    """The pack at rest before t_us: the highest reading of the RESTED_S before it (kernel RestedBattery)."""
-    w = [v for t, v in bat if t_us - battery.RESTED_S * 1_000_000 <= t < t_us]
-    return max(w) if w else None
+def rested_at(rest: Any, t_us: int) -> int | None:
+    """The pack at rest just before t_us (kilo.logs.battery.PackAtRest: the mind's record, or an older
+    recording's readings)."""
+    return rest.at(t_us)
 
 
 # ---- the plays -----------------------------------------------------------------------------------
@@ -187,7 +183,8 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
     if judged is None:
         judged = [(p, watch.judged(p)) for p in watch.plays(s)]
     tel = s.telemetry()
-    bat = _battery(tel)
+    bat = battery.readings(s)
+    rest = battery.PackAtRest(s)
     fell_at = [f.t_us for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
                and f.msg.code == P.EventCode.FELL]
     out: list[PlayFact] = []
@@ -210,7 +207,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
             outcome = "stopped"
         run = (e.run or None) if e is not None else None
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
-                     rested_at(bat, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
+                     rested_at(rest, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
         if j.get("source", "").startswith("the predictor"):
             f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
@@ -620,9 +617,9 @@ def charge_of(s: Any, source: str = "") -> BootCharge | None:
     if not st:
         return None
     t_boot = st[0][0] - int(s.uptime_s(st[0][0]) * 1e6)  # the mind's start
-    bat = [(t, mv) for t, _, mv in st if mv]
-    if not bat:
+    if not any(mv for _, _, mv in st):
         return None
+    bat = battery.PackAtRest(s)
     bc = BootCharge(boot, source, round((st[-1][0] - st[0][0]) / 1e6, 1))
     spent = dict.fromkeys(STATES, 0.0)
     prev_t = st[0][0]
@@ -641,7 +638,7 @@ def charge_of(s: Any, source: str = "") -> BootCharge | None:
     return bc if bc.points else None
 
 
-def _spells(st: list[tuple[int, str, int]], bat: list[tuple[int, int]], t_boot: int) -> list[Spell]:
+def _spells(st: list[tuple[int, str, int]], bat: Any, t_boot: int) -> list[Spell]:
     """Each stretch of one state of SPELL_MIN_S or more (a gap of more than a second ends it) with its rested
     readings every STEP_S from RESTED_S into it (from there the window holds that state alone)."""
     import numpy as np

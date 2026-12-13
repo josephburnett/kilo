@@ -254,11 +254,9 @@ int replay(const char* path) {
 // ---- body_state's derived values (mind/tests/test_state.py) --------------------------------
 
 void test_body_state_derived() {
-  CHECK(battery_percent(6000) == 0.0 && battery_percent(9000) == 100.0);
-  CHECK(std::fabs(battery_percent(7700) - 57.5) < 1e-9 && battery_percent(7300) == 20.0);
   BodyState st;
   double v;
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v) && !st.battery_pct(&v) && st.upright() == -1);
+  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v) && st.upright() == -1);
   kilo_telemetry_t t = {};
   int16_t prev;
   t.mode = KILO_MODE_IDLE;
@@ -272,13 +270,12 @@ void test_body_state_derived() {
   CHECK(st.distance_mm(&v) && v == 440.0);  // median of 900, 440, 420
   // medians 500 (t 1.0), 490 (1.2), 500 (1.3), 480 (1.4), 440 (1.5): (500 - 440) / 0.5 s
   CHECK(st.approach_mm_s(&v) && std::fabs(v - 120.0) < 1e-9);
-  CHECK(st.battery_pct(&v) && std::fabs(v - 57.5) < 1e-9);
   CHECK(st.upright() == 1 && !st.fallen() && !st.moving());
   t.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
   t.pitch = 31 * 16;
   t.mode = KILO_MODE_FALLEN;
   st.on_telemetry(t, 2000000u, &prev);
-  CHECK(!st.battery_pct(&v) && st.upright() == 0 && st.fallen() && !st.moving());  // FALLEN: the reflex holds him still
+  CHECK(st.upright() == 0 && st.fallen() && !st.moving());  // FALLEN: the reflex holds him still
   t.mode = KILO_MODE_IDLE;
   t.pitch = 0;
   t.flags = KILO_TELEMETRY_FLAGS_STREAM;

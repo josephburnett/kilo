@@ -27,6 +27,7 @@ const behaviour::Personality& personality(const MindConfig& c) {
 Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, const MindConfig& cfg)
     : clock_(clock),
       cfg_(cfg),
+      kilo_(cfg.battery_moves),
       log_(clock, &platform_log),
       link_(serial, clock, log_),
       listener_(listener),
@@ -45,7 +46,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       posture_hook_(*this),
       host_posture_hook_(*this),
       righting_hook_(*this),
-      sleep_(link_, walker_, clock, log_),
+      sleep_(link_, walker_, clock, log_, kilo_.now.battery),
       guard_(link_, walker_, clock, log_),
       alive_(link_, player_, maker_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
@@ -54,6 +55,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       recorder_(clock, link_),
       reading_(link_, clock, log_) {
   sleep_.set_enabled(cfg.light_sleep);
+  guard_.set_battery(&kilo_.now.battery);
   link_.set_listener(this);
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   maker_.set_battery(&maker_battery_);
@@ -71,6 +73,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   host_.attach_metrics(*this);
   host_.attach_guard(guard_);
   host_.attach_change_gate(*this);
+  host_.attach_battery(kilo_.now.battery);
   guard_.set_host(this);
   guard_.set_enabled(cfg.guard);
   sound_.set_sounds(cfg.sounds, cfg.sound_count);
@@ -340,50 +343,35 @@ void Mind::pass_end() {
 
 // ---- low battery ----------------------------------------------------------------------------
 
-bool Mind::rested_pct(double* pct) const {
-  const BodyState& b = link_.state();
-  uint16_t mv;
-  if (!b.has_telemetry || (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) || !sleep_.rested_mv(&mv)) return false;
-  *pct = battery_percent(mv);
-  return true;
-}
-
-bool Mind::rested_mv(uint16_t* mv) {
-  const BodyState& b = link_.state();
-  if (!b.has_telemetry || (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return false;
-  return sleep_.rested_mv(mv);
-}
-
-// Tired (power/battery.h tired, the one answer to "is the battery low"): the pack at rest close to where a
-// key's move would be refused, or the body in LOW_BATT; whether or not the behaviour runner is on. The eyes
-// turn orange (the guard) and the behaviour rests (its snapshot's tired). Judged before the runner's tick, so
-// both change in the same pass.
+// The battery once a pass (Kilo::now.battery): before the behaviour runner, so its snapshot's level and
+// the eyes' orange (the guard reads tired) change in the same pass.
 void Mind::battery_step() {
-  const BodyState& b = link_.state();
-  if (b.has_telemetry && b.telemetry.batt_mv != 0 && !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY))
-    last_batt_mv_ = b.telemetry.batt_mv;
-  bool low_mode = b.has_telemetry && b.telemetry.mode == KILO_MODE_LOW_BATT;
-  uint16_t mv = 0;
-  bool has = rested_mv(&mv);
-  uint16_t need = power::keys_need_mv(cfg_.battery_moves);
-  bool now = power::tired(tired_, low_mode, has, mv, need);
-  if (now && !tired_) {
-    if (low_mode && !power::tired(false, false, has, mv, need))
+  if (kilo_.now.battery.tick(clock_.now_us())) battery_changed();
+}
+
+// The battery changed (any of its entry points said so): the log's line when tired comes or goes, and the
+// BATTERY record (now_battery) of what it is now.
+void Mind::battery_changed() {
+  power::Battery& bat = kilo_.now.battery;
+  const kilo_now_battery_t& b = bat.now();
+  bool was = bat.last_recorded().tired != 0;
+  if (b.tired && !was) {
+    if (b.rested_mv == 0 || b.rested_mv >= b.tired_mv)
       logf(log_, LogLevel::Info, "battery: tired (the body's LOW_BATT mode): the eyes orange while the way is clear");
     else
       logf(log_, LogLevel::Info,
            "battery: tired (%u mV at rest, under %u: close to refusing moves, a key's move needs %u): the eyes "
            "orange while the way is clear",
-           (unsigned)mv, (unsigned)power::tired_under_mv(need), (unsigned)need);
-  } else if (!now && tired_) {
-    if (has)
-      logf(log_, LogLevel::Info, "battery: no longer tired (%u mV at rest, %u clears it)", (unsigned)mv,
-           (unsigned)power::tired_clear_mv(need));
+           (unsigned)b.rested_mv, (unsigned)b.tired_mv, (unsigned)b.need_mv);
+  } else if (!b.tired && was) {
+    if (b.rested_mv != 0)
+      logf(log_, LogLevel::Info, "battery: no longer tired (%u mV at rest, %u clears it)", (unsigned)b.rested_mv,
+           (unsigned)b.clear_mv);
     else
       logf(log_, LogLevel::Info, "battery: no longer tired (no battery reading: USB power?)");
   }
-  tired_ = now;
-  guard_.set_tired(tired_);
+  recorder_.battery(b);
+  bat.recorded();
 }
 
 // What plays now, for a warning: "playing rear_up (1840 ms in)", "walking", "a posture move", "at rest".
@@ -404,13 +392,14 @@ void Mind::what_plays(char* out, uint32_t n) {
 
 // The pack for a warning: "pack 6123 mV (filtered), 7012 mV at rest".
 void Mind::pack_now(char* out, uint32_t n) {
+  const power::Battery& bat = kilo_.now.battery;
   uint16_t rested = 0;
-  if (last_batt_mv_ == 0)
+  if (bat.reading_mv() == 0)
     format(out, n, "no pack reading");
-  else if (sleep_.rested_mv(&rested))
-    format(out, n, "pack %u mV (filtered), %u mV at rest", (unsigned)last_batt_mv_, (unsigned)rested);
+  else if (bat.rested_mv(&rested))
+    format(out, n, "pack %u mV (filtered), %u mV at rest", (unsigned)bat.reading_mv(), (unsigned)rested);
   else
-    format(out, n, "pack %u mV (filtered)", (unsigned)last_batt_mv_);
+    format(out, n, "pack %u mV (filtered)", (unsigned)bat.reading_mv());
 }
 
 // The Pi's under-voltage flag, once a second (GET_THROTTLED: bit 0 under-voltage now, 1 the ARM's frequency
@@ -673,11 +662,11 @@ uint16_t Mind::move_min_mv(const char* move, uint16_t* plays) const {
 
 bool Mind::move_battery(const char* move, char* why, uint32_t n) {
   const BodyState& b = link_.state();
-  if (b.has_telemetry && (b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) return true;  // on USB power
-  uint16_t mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
-  uint16_t rested = 0;
-  bool at_rest = sleep_.rested_mv(&rested);
-  if (at_rest) mv = rested;
+  const power::Battery& bat = kilo_.now.battery;
+  if (b.has_telemetry && bat.usb()) return true;  // on USB power
+  uint16_t mv = 0;
+  bool at_rest = false;
+  bat.judge_mv(&mv, &at_rest);
   uint16_t plays = 0;
   uint16_t need = move_min_mv(move, &plays);
   if (b.has_telemetry && mv >= need) return true;
@@ -794,13 +783,9 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   player_.on_telemetry(t);
   walker_.on_telemetry(t);
   measure_.on_telemetry(t);
-  sleep_.on_telemetry(t);
+  if (kilo_.now.battery.on_telemetry(clock_.now_us(), t)) battery_changed();
   double tilt = head_tilt_now();
   guard_.on_telemetry(t, tilt, lying(t));
-  if (t.batt_mv != 0 && !(t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) {
-    metrics_.battery_mv = t.batt_mv;
-    if (metrics_.battery_min_mv == 0 || t.batt_mv < metrics_.battery_min_mv) metrics_.battery_min_mv = t.batt_mv;
-  }
   // every TELEMETRY, at its arrival time
   // the distance sensor sees the floor when the head points down (a trick's head, SIT's, a look): where the
   // model has the floor, the reading is the floor, not someone near (wave_head startled him and
@@ -840,6 +825,7 @@ void Mind::on_event(const kilo_event_t& e) {
   if (e.code == KILO_EVENT_LYING) metrics_.lying++;
   if (e.code == KILO_EVENT_WATCHDOG) metrics_.watchdogs++;
   if (e.code == KILO_EVENT_LOW_BATTERY) metrics_.low_battery++;
+  if (kilo_.now.battery.on_event(clock_.now_us(), e)) battery_changed();
   if (e.code == KILO_EVENT_IR_KEY) sleep_.key((uint16_t)e.arg, cfg_.remote && !host_controls());  // wakes first
   if (e.code == KILO_EVENT_IR_KEY) ir_key(e);
   if (tap_ != nullptr) tap_->on_event(e);
@@ -849,7 +835,7 @@ void Mind::on_reboot(const kilo_hello_t* hello, const char* why) {
   metrics_.body_reboots++;
   // Not flashed, not asked for: the board lost its supply or hung (a brown-out keeps its RAM and reads as
   // WARM_UNEXPECTED, a deeper one as COLD). Its last reading and what played are the low pack's evidence.
-  if (hello != nullptr && last_batt_mv_ != 0 && (hello->reset_cause == KILO_RESET_CAUSE_COLD ||
+  if (hello != nullptr && kilo_.now.battery.reading_mv() != 0 && (hello->reset_cause == KILO_RESET_CAUSE_COLD ||
                            hello->reset_cause == KILO_RESET_CAUSE_WARM_UNEXPECTED)) {
     char pack[64], plays[64];
     pack_now(pack, sizeof pack);
@@ -858,6 +844,7 @@ void Mind::on_reboot(const kilo_hello_t* hello, const char* why) {
          reset_cause_name(hello->reset_cause), pack, plays);
   }
   reading_.restart();  // the body started again: its calibration, params and streams read again
+  if (kilo_.now.battery.on_reboot(clock_.now_us())) battery_changed();  // its own LOW_BATT and CRITICAL go
   if (tap_ != nullptr) tap_->on_reboot(hello, why);
 }
 
@@ -993,7 +980,8 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       format(out, n, "body: falls=%u lying=%u watchdog=%u low_battery=%u events=%u reboots=%u battery_mv=%u "
                      "battery_min_mv=%u",
              (unsigned)m.falls, (unsigned)m.lying, (unsigned)m.watchdogs, (unsigned)m.low_battery,
-             (unsigned)m.events, (unsigned)m.body_reboots, (unsigned)m.battery_mv, (unsigned)m.battery_min_mv);
+             (unsigned)m.events, (unsigned)m.body_reboots, (unsigned)kilo_.now.battery.reading_mv(),
+             (unsigned)kilo_.now.battery.min_mv());
       return;
     case 6: {
       const LinkStats& s = link_.stats();
@@ -1300,11 +1288,7 @@ void Mind::sit_and_behave() {
 
 // ---- the self-measurement, as the remote starts it (C5 twice) --------------------------------
 
-const char* Mind::MeasureHookImpl::start() {
-  uint16_t mv = 0;
-  bool rested = m_.rested_mv(&mv);  // the battery at rest, as the tricks' refusal
-  return m_.measure_.start(rested, mv);
-}
+const char* Mind::MeasureHookImpl::start() { return m_.measure_.start(m_.kilo_.now.battery); }
 
 // ---- the behaviour runner, as the remote starts and stops it --------------------------------
 
@@ -1351,8 +1335,10 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
   out.mode = s.has_telemetry ? s.telemetry.mode : -1;
   out.fallen = s.fallen();
   out.moving = s.moving();
-  out.has_battery = m_.rested_pct(&out.battery_pct);  // at rest: a walk's sag does not wind him down
-  out.tired = m_.tired_;  // the eyes' orange (battery_step, before the runner's tick)
+  // the battery as Kilo::now.battery judged it this pass (battery_step, before the runner's tick): at rest, a
+  // walk's sag does not send him to rest
+  out.battery_level = m_.kilo_.now.battery.level();
+  out.battery_mv = m_.kilo_.now.battery.now().rested_mv;
   out.has_dist = s.distance_mm(&out.dist_mm);
   out.has_approach = s.approach_mm_s(&out.approach_mm_s);
   for (int i = 0; i < m_.n_events_; i++) out.events[i] = m_.events_[i];

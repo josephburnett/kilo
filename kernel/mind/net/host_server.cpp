@@ -556,15 +556,15 @@ void HostServer::flash_commit(uint32_t i, uint8_t seq) {
   flash_status();  // RESETTING, right behind the RESULT
 }
 
-// The battery under the flash mark (the boot flash check's rule: a flash, or a kernel written to the card,
-// wants margin above the body's LOW trip; no reading, as on USB power, is no refusal), or a walk or trick
-// running (the ChangeGate). FLASH_COMMIT, FLASH_ROLLBACK, UPDATE_BEGIN and UPDATE_COMMIT ask it.
+// The pack at rest under the flash mark (Kilo's battery, the boot flash check's rule: a flash, or a kernel
+// written to the card, wants margin above the body's LOW trip; no reading, as on USB power, is no refusal),
+// or a walk or trick running (the ChangeGate). FLASH_COMMIT, FLASH_ROLLBACK, UPDATE_BEGIN and UPDATE_COMMIT
+// ask it.
 const char* HostServer::flash_refusal(char* why, uint32_t n) {
-  const BodyState& s = link_.state();
-  if (s.has_telemetry && !(s.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) && s.telemetry.batt_mv > 0 &&
-      s.telemetry.batt_mv < KILO_BATTERY_FLASH_MIN_MV) {
-    format(why, n, "the battery reads %u mV, under %u mV: charge it first", (unsigned)s.telemetry.batt_mv,
-           (unsigned)KILO_BATTERY_FLASH_MIN_MV);
+  uint16_t mv = 0;
+  if (battery_ != nullptr && battery_->rested_mv(&mv) && mv < battery_->marks().flash_min_mv) {
+    format(why, n, "the battery reads %u mV at rest, under %u mV: charge it first", (unsigned)mv,
+           (unsigned)battery_->marks().flash_min_mv);
     return why;
   }
   return change_gate_ != nullptr ? change_gate_->change_refusal() : nullptr;

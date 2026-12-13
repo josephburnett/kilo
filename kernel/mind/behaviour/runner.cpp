@@ -149,8 +149,7 @@ const TickRecord& Runner::step() {
   DriveInputs in;
   in.activity = lib_.root().last().activity;
   in.moving = snap.moving;
-  in.has_battery = snap.has_battery;
-  in.battery_pct = snap.battery_pct;
+  in.battery_mv = snap.battery_mv;
   in.social = ctx_.percepts.face || ctx_.percepts.pet;
   in.startle = ctx_.percepts.startle;
   in.approaching = ctx_.percepts.approaching;
@@ -170,8 +169,7 @@ const TickRecord& Runner::step() {
   rec_.drives = ctx_.drives;
   rec_.percepts = ctx_.percepts;
   rec_.mode = snap.mode;
-  rec_.has_battery = snap.has_battery;
-  rec_.battery_pct = snap.battery_pct;
+  rec_.battery_mv = snap.battery_mv;
   rec_.errors = ctx_.errors - errors_before;
   if (rec_.errors != 0 && ctx_.error_node != nullptr)
     logf(log_, LogLevel::Warn, "behaviour: %s: %s", ctx_.error_node, ctx_.error_text);

@@ -25,6 +25,7 @@
 #ifndef KILO_MIND_BEHAVIOUR_TREE_H
 #define KILO_MIND_BEHAVIOUR_TREE_H
 #include <stdint.h>
+#include "proto/kilo_protocol.h"
 #include "behaviour/drives.h"
 #include "behaviour/random.h"
 
@@ -48,9 +49,9 @@ struct Snapshot {
   int mode = -1;  // KILO_MODE_*, -1 none
   bool fallen = false;
   bool moving = false;
-  bool has_battery = false;
-  double battery_pct = 0;
-  bool tired = false;  // the battery is low (the mind's power/battery.h tired; its hysteresis included)
+  // the battery as the mind judges it (Kilo::now.battery): its level (enum pack_level) and the pack at rest
+  uint8_t battery_level = KILO_PACK_LEVEL_UNKNOWN;
+  uint16_t battery_mv = 0;  // 0: none
   bool has_dist = false;
   double dist_mm = 0;
   bool has_approach = false;
@@ -75,7 +76,7 @@ struct BehaviourPercepts {
   double startle = 0;  // 0: none
   bool has_stimulus_pan = false, has_stimulus_tilt = false, has_face_pan = false, has_face_tilt = false;
   double stimulus_pan = 0, stimulus_tilt = 0, face_pan = 0, face_tilt = 0;
-  bool shutdown = false, battery_critical = false;
+  bool shutdown = false;
   uint16_t events = 0;  // percept_events: a bit per perception::Percept produced this tick
 };
 

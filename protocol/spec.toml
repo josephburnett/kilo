@@ -170,6 +170,13 @@ WARN = 1
 LOW = 2
 CRITICAL = 3
 
+[enums.pack_level]      # now_battery.level: the pack at rest judged against the marks of [battery]
+UNKNOWN = 0             # no reading (no TELEMETRY yet, or none for 20 s)
+USB = 1                 # on USB power: no pack to judge
+OK = 2                  # above the tired mark
+TIRED = 3               # tired: under the tired mark until it clears, or the board in LOW_BATT
+EMPTY = 4               # at or under empty (curve_mv's first point), or the board's CRITICAL trip since its start: wind down
+
 # ---------------------------------------------------------------------------
 # Bit flags: name = bit number.
 [flags.telemetry_flags]
@@ -1192,15 +1199,18 @@ pop = 1
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
-# supply: body/src/core/battery.h).
+# supply: body/src/core/battery.h). Every mark below is judged against one value,
+# the pack at rest (the highest reading of the last 20 s: moving legs only pull
+# the reading down), which the mind keeps in one place (kernel power/battery.h
+# Battery, recorded as now_battery whenever it changes).
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
-#                 curve for Kilo's ZCF503060 pack). kilo.body.state.battery_percent
-#                 and the kernel's battery_percent (link/body_state.cpp) read it;
-#                 the personality's safety.critical_battery_pct is a percent on it.
+#                 curve for Kilo's ZCF503060 pack): a percent only to show
+#                 (kilo.body.state.battery_percent, kernel power/battery.h
+#                 battery_percent), never a mark.
 #                 Its first point is empty: no move asked for by name starts with the
-#                 pack at rest below it, and the behaviour winds down there (the cells
-#                 must not sit discharged).
+#                 pack at rest below it, and at or below it the behaviour winds down
+#                 and asks for the Pi to shut down (the cells must not sit discharged).
 #   flash_min_mv  the card flash (kernel flash/cardflash.h), a laptop's flash
 #                 (FLASH_COMMIT, FLASH_ROLLBACK) and a kernel update (UPDATE_BEGIN,
 #                 UPDATE_COMMIT) refuse below this: a flash or a kernel written to
@@ -1996,7 +2006,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 3                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; bump on any change
+walk_format = 4                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: the battery's (BATTERY); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2141,6 +2151,7 @@ WATCH = 15                     # rec_watch: one reading the watch judged (each T
 LOOP = 16                      # rec_loop: the loop's timing and the link's errors, once a second
 BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
+BATTERY = 19                   # now_battery: the battery as the mind judges it changed (its pack at rest, its level, tired)
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2243,7 +2254,7 @@ RED = 2                        # very close: a forward walk backs off first
 GREEN = 0                      # clear (or nothing seen)
 BLUE = 1                       # too close
 RED = 2                        # very close
-ORANGE = 3                     # low battery: Kilo is tired (the battery at rest close to where a key's move is refused, or the body's LOW_BATT) and the zone is green; blue and red win over it
+ORANGE = 3                     # low battery: Kilo is tired (the pack at rest just above where a key's move is refused, or the body's LOW_BATT: power/battery.h Battery) and the zone is green; blue and red win over it
 
 [enums.guard_action]           # GUARD_STATUS.action
 WATCH = 0                      # nothing to do
@@ -2497,6 +2508,22 @@ fields = [
   { name = "mdns", type = "u8" },
   { name = "boot_probe", type = "u8" },
   { name = "planner_bench", type = "u8" },
+]
+
+[structs.now_battery]          # 18 B: BATTERY, and the mind's battery now (kernel power/battery.h Battery)
+record = "BATTERY"
+texts = []
+fields = [
+  { name = "level", type = "u8", enum = "pack_level", note = "the pack at rest against the marks" },
+  { name = "tired", type = "u8", note = "1: tired (the eyes orange, the behaviour rests); latched until the clear mark" },
+  { name = "board_low", type = "u8", note = "1: the board's mode is LOW_BATT (TELEMETRY)" },
+  { name = "board_critical", type = "u8", note = "1: EVENT LOW_BATTERY CRITICAL since the board's start" },
+  { name = "rested_mv", type = "u16", unit = "mV", note = "the pack at rest: the highest reading of the last 20 s; 0: none" },
+  { name = "reading_mv", type = "u16", unit = "mV", note = "the last TELEMETRY reading (the board's filter), kept across a board restart; 0: none" },
+  { name = "reading_ms", type = "u32", unit = "ms", note = "the mind's clock at that reading" },
+  { name = "need_mv", type = "u16", unit = "mV", note = "what every move on a key needs (the highest move limit of them, at least empty)" },
+  { name = "tired_mv", type = "u16", unit = "mV", note = "tired under this (need_mv + tired_margin_mv) ..." },
+  { name = "clear_mv", type = "u16", unit = "mV", note = "... until this (+ tired_clear_mv)" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER
@@ -2995,7 +3022,7 @@ fields = [
   { name = "enabled", type = "u8", note = "1 on (the kernel's default), 0 off" },
   { name = "zone", type = "u8", enum = "guard_zone" },
   { name = "action", type = "u8", enum = "guard_action" },
-  { name = "eyes", type = "u8", enum = "guard_eyes", note = "the eye colour the mind asks for: the zone's, or orange for low battery while green" },
+  { name = "eyes", type = "u8", enum = "guard_eyes", note = "the eye colour the mind asks for: the zone's, or orange while Kilo is tired (power/battery.h Battery) and the zone is green" },
   { name = "eyes_driven", type = "u8", note = "1: SET_EYES goes to the body (HELLO caps EYES); 0: the firmware has no eyes" },
   { name = "dist_mm", type = "u16", unit = "mm", note = "filtered range; 0 = none (no echo, or the readings ignored)" },
   { name = "raw_mm", type = "u16", unit = "mm", note = "the last fresh reading as the body sent it (0 = no echo)" },

@@ -219,6 +219,14 @@ enum kilo_battery_level {
     KILO_BATTERY_LEVEL_CRITICAL = 3,
 };
 
+enum kilo_pack_level {
+    KILO_PACK_LEVEL_UNKNOWN = 0,
+    KILO_PACK_LEVEL_USB = 1,
+    KILO_PACK_LEVEL_OK = 2,
+    KILO_PACK_LEVEL_TIRED = 3,
+    KILO_PACK_LEVEL_EMPTY = 4,
+};
+
 enum kilo_host_result_code {
     KILO_HOST_RESULT_CODE_OK = 0,
     KILO_HOST_RESULT_CODE_UNSUPPORTED = 1,
@@ -334,6 +342,7 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_LOOP = 16,
     KILO_WALK_RECORD_BOOT = 17,
     KILO_WALK_RECORD_PI_POWER = 18,
+    KILO_WALK_RECORD_BATTERY = 19,
 };
 
 enum kilo_run_kind {
@@ -912,6 +921,31 @@ KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, sound) == 7, kilo_sa_rec_boot_sound
 KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, mdns) == 8, kilo_sa_rec_boot_mdns);
 KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, boot_probe) == 9, kilo_sa_rec_boot_boot_probe);
 KILO_STATIC_ASSERT(offsetof(kilo_rec_boot_t, planner_bench) == 10, kilo_sa_rec_boot_planner_bench);
+
+typedef struct KILO_PACKED kilo_now_battery_s {
+    uint8_t level; /* enum pack_level; the pack at rest against the marks */
+    uint8_t tired; /* 1: tired (the eyes orange, the behaviour rests); latched until the clear mark */
+    uint8_t board_low; /* 1: the board's mode is LOW_BATT (TELEMETRY) */
+    uint8_t board_critical; /* 1: EVENT LOW_BATTERY CRITICAL since the board's start */
+    uint16_t rested_mv; /* mV; the pack at rest: the highest reading of the last 20 s; 0: none */
+    uint16_t reading_mv; /* mV; the last TELEMETRY reading (the board's filter), kept across a board restart; 0: none */
+    uint32_t reading_ms; /* ms; the mind's clock at that reading */
+    uint16_t need_mv; /* mV; what every move on a key needs (the highest move limit of them, at least empty) */
+    uint16_t tired_mv; /* mV; tired under this (need_mv + tired_margin_mv) ... */
+    uint16_t clear_mv; /* mV; ... until this (+ tired_clear_mv) */
+} kilo_now_battery_t;
+#define KILO_NOW_BATTERY_SIZE 18u
+KILO_STATIC_ASSERT(sizeof(kilo_now_battery_t) == 18, kilo_sa_now_battery_size);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, level) == 0, kilo_sa_now_battery_level);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, tired) == 1, kilo_sa_now_battery_tired);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, board_low) == 2, kilo_sa_now_battery_board_low);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, board_critical) == 3, kilo_sa_now_battery_board_critical);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, rested_mv) == 4, kilo_sa_now_battery_rested_mv);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, reading_mv) == 6, kilo_sa_now_battery_reading_mv);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, reading_ms) == 8, kilo_sa_now_battery_reading_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, need_mv) == 12, kilo_sa_now_battery_need_mv);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, tired_mv) == 14, kilo_sa_now_battery_tired_mv);
+KILO_STATIC_ASSERT(offsetof(kilo_now_battery_t, clear_mv) == 16, kilo_sa_now_battery_clear_mv);
 
 typedef struct KILO_PACKED kilo_rec_pi_power_s {
     uint8_t event; /* enum pi_power_event */
@@ -1947,7 +1981,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 3u
+#define KILO_HOST_WALK_FORMAT 4u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u
@@ -2466,7 +2500,7 @@ typedef struct KILO_PACKED kilo_host_guard_status_s {
     uint8_t enabled; /* 1 on (the kernel's default), 0 off */
     uint8_t zone; /* enum guard_zone */
     uint8_t action; /* enum guard_action */
-    uint8_t eyes; /* enum guard_eyes; the eye colour the mind asks for: the zone's, or orange for low battery while green */
+    uint8_t eyes; /* enum guard_eyes; the eye colour the mind asks for: the zone's, or orange while Kilo is tired (power/battery.h Battery) and the zone is green */
     uint8_t eyes_driven; /* 1: SET_EYES goes to the body (HELLO caps EYES); 0: the firmware has no eyes */
     uint16_t dist_mm; /* mm; filtered range; 0 = none (no echo, or the readings ignored) */
     uint16_t raw_mm; /* mm; the last fresh reading as the body sent it (0 = no echo) */

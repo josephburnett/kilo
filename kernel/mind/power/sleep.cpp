@@ -50,8 +50,8 @@ const char* net_name(Net n) {
   return "?";
 }
 
-Sleep::Sleep(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log)
-    : link_(link), walker_(walker), clock_(clock), log_(log) {}
+Sleep::Sleep(SerialLink& link, engine::Walker& walker, Clock& clock, Log& log, Battery& battery)
+    : link_(link), walker_(walker), clock_(clock), log_(log), battery_(battery) {}
 
 uint64_t Sleep::time_in_us(State s) const {
   uint64_t t = time_us_[(int)s];
@@ -65,7 +65,7 @@ void Sleep::set_state(State s, uint64_t now) {
   time_us_[(int)state_] += now - since_us_;
   since_us_ = now;
   state_ = s;
-  if (was_asleep != asleep()) battery_.state_changed(now, trend_state(s));
+  if (was_asleep != asleep()) battery_.power_state(now, trend_state(s));
 }
 
 bool Sleep::moving_mode() const {
@@ -73,12 +73,6 @@ bool Sleep::moving_mode() const {
   if (!b.has_telemetry) return false;
   uint8_t m = b.telemetry.mode;
   return m == KILO_MODE_STREAM || m == KILO_MODE_FALLEN || m == KILO_MODE_CALIB || m == KILO_MODE_BOOT;
-}
-
-void Sleep::on_telemetry(const kilo_telemetry_t& t) {
-  rested_.add(clock_.now_us(), t.batt_mv, (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) != 0);
-  if (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) return;
-  battery_.add(clock_.now_us(), t.batt_mv, trend_state(state_));
 }
 
 void Sleep::key(uint16_t arg, bool acts) {
@@ -269,7 +263,7 @@ void Sleep::enter(uint64_t now) {
        "power: light sleep (%s after A7 with nothing else): servos off (LIMP%s), the loop idles %u ms a pass, "
        "Ethernet %s; battery %u mV",
        q, already ? " already" : ok ? "" : ": REFUSED by the link", (unsigned)(kSleepLoopUs / 1000u), net,
-       (unsigned)battery_.last_mv());
+       (unsigned)battery_.reading_mv());
 }
 
 void Sleep::wake(State to, const char* why, uint64_t now) {
@@ -282,13 +276,13 @@ void Sleep::wake(State to, const char* why, uint64_t now) {
   if (net_ != Net::On) net_set(Net::On, now);
   char d[24], s[16];
   duration(d, sizeof d, slept);
-  tenths(s, sizeof s, battery_.segments() != 0 ? battery_.segment(0).slope_x10 : BatteryTrend::kNoTrend);
+  tenths(s, sizeof s, battery_.trend().segments() != 0 ? battery_.trend().segment(0).slope_x10 : BatteryTrend::kNoTrend);
   char again[64] = "";
   if (to == State::Drowsy)
     format(again, sizeof again, "; A7 still holds: asleep again after %u s of nothing",
            (unsigned)(kSleepAfterUs / 1000000u));
   logf(log_, LogLevel::Info, "power: awake (%s) after %s asleep; battery %u mV, %s mV/min while asleep%s", why, d,
-       (unsigned)battery_.last_mv(), s, again);
+       (unsigned)battery_.reading_mv(), s, again);
 }
 
 void Sleep::net_set(Net n, uint64_t now) {
@@ -373,24 +367,24 @@ void Sleep::metric_line(uint32_t i, char* out, uint32_t n) const {
     }
     case 2: {
       char t1[16], t5[16], t15[16], t30[16], ts[16];
-      tenths(t1, sizeof t1, battery_.trend(now, 60));
-      tenths(t5, sizeof t5, battery_.trend(now, 300));
-      tenths(t15, sizeof t15, battery_.trend(now, 900));
-      tenths(t30, sizeof t30, battery_.trend(now, 1800));
-      tenths(ts, sizeof ts, battery_.segment_trend());
+      tenths(t1, sizeof t1, battery_.trend().trend(now, 60));
+      tenths(t5, sizeof t5, battery_.trend().trend(now, 300));
+      tenths(t15, sizeof t15, battery_.trend().trend(now, 900));
+      tenths(t30, sizeof t30, battery_.trend().trend(now, 1800));
+      tenths(ts, sizeof ts, battery_.trend().segment_trend());
       uint16_t rest = 0;
-      rested_.mv(now, &rest);
+      battery_.rested_mv(&rest);
       format(out, n, "battery: mv=%u min_mv=%u mv_per_min_1m=%s 5m=%s 15m=%s 30m=%s this_state=%s samples=%u "
                      "rested_mv=%u",
-             (unsigned)battery_.last_mv(), (unsigned)battery_.min_mv(), t1, t5, t15, t30, ts,
-             (unsigned)battery_.samples(), (unsigned)rest);
+             (unsigned)battery_.reading_mv(), (unsigned)battery_.min_mv(), t1, t5, t15, t30, ts,
+             (unsigned)battery_.trend().samples(), (unsigned)rest);
       return;
     }
     case 3: {
       size_t len = format(out, n, "power_segments:");
-      if (battery_.segments() == 0) len += format(out + len, n - len, " none");
-      for (uint32_t k = 0; k < battery_.segments(); k++) {
-        const BatteryTrend::Segment& g = battery_.segment(k);
+      if (battery_.trend().segments() == 0) len += format(out + len, n - len, " none");
+      for (uint32_t k = 0; k < battery_.trend().segments(); k++) {
+        const BatteryTrend::Segment& g = battery_.trend().segment(k);
         char s[16];
         tenths(s, sizeof s, g.slope_x10);
         len += format(out + len, n - len, " %s:%us:%u-%umV:%s", state_name((State)g.state),

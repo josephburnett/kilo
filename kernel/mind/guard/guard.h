@@ -66,9 +66,9 @@
 //    for kClearS; after that only the eyes. A hand reaching for him or the floor
 //    seen with the head down never backs him off over and over.
 // The eyes show the zone; while the zone is green and Kilo is tired they
-// are a dim orange instead (the Mind decides by power/battery.h tired: the
-// pack at rest just above where a key's move is refused, or the body's
-// LOW_BATT; set_tired()). The guard only
+// are a dim orange instead (it reads Kilo's battery, set_battery():
+// power/battery.h Battery's tired, the pack at rest just above where a key's
+// move is refused, or the body's LOW_BATT). The guard only
 // names the colour (eyes()); the Mind's eye language (signal/signal.h,
 // docs/keys-and-signals.md) sends it, blue and red over every other signal.
 // The log and the flight recorder: every zone change and action is a line
@@ -83,6 +83,7 @@
 #include "link/serial_link.h"
 #include "engine/walker.h"
 #include "platform.h"
+#include "power/battery.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -249,9 +250,8 @@ class DistanceGuard {
   double floor_mm() const { return floor_mm_; }  // where the floor is in view now (0: not; < 0: every reading)
   double red_now() const { return red_; }
   double speed_now() const { return v_; }
-  // Low battery (the Mind's power/battery.h tired): orange eyes while the zone is green.
-  void set_tired(bool tired) { tired_ = tired; }
-  bool tired() const { return tired_; }
+  // The battery (Kilo::now.battery, the Mind's): while it is tired, orange eyes while the zone is green.
+  void set_battery(const power::Battery* battery) { battery_ = battery; }
   // The eyes: the colour asked for, and whether the body takes SET_EYES.
   Eyes eyes() const { return eyes_; }
   bool eyes_driven() const;
@@ -305,7 +305,7 @@ class DistanceGuard {
   uint64_t green_since_ = 0;
   bool green_ = true;
   Eyes eyes_ = Eyes::Green;
-  bool tired_ = false;
+  const power::Battery* battery_ = nullptr;  // null: never tired
   uint32_t zone_changes_ = 0, stops_ = 0, pullbacks_ = 0, refused_ = 0, releases_ = 0;
   uint32_t hisses_ = 0, reactions_ = 0;
   int backs_ = 0;

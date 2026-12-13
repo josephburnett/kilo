@@ -8,8 +8,9 @@
 //
 // start() refuses (and nothing moves) when: the body's protocol is not
 // ours or its TELEMETRY is older than KILO_BODY_LOST_MS; it is on USB power;
-// the battery (at rest, the highest of the last 20 s, as the tricks') is
-// under kMinMv (refused_battery()); it is not IDLE in STAND or
+// the pack at rest (Kilo's battery, power/battery.h Battery, as the tricks')
+// is under its self-measurement mark (spec [battery] measure_min_mv,
+// refused_battery()); it is not IDLE in STAND or
 // STANCE; it is not level and still (|pitch|, |roll| over kLevelMaxDeg, or
 // either moved more than kStillPtpDeg over the last second's TELEMETRY:
 // picked up, on a slope, still settling).
@@ -44,6 +45,7 @@
 #define KILO_MIND_MEASURE_MEASURE_H
 #include <stdint.h>
 #include "link/serial_link.h"
+#include "power/battery.h"
 #include "measure/script.h"
 #include "engine/walker.h"
 #include "platform.h"
@@ -68,9 +70,6 @@ enum class Phase : uint8_t { Idle, SetStream, Stance, Streaming, Finish, Ending 
 
 class Measure {
  public:
-  // The battery at rest it needs (spec [battery] measure_min_mv): a measurement wants the servos at their
-  // full strength.
-  static constexpr uint16_t kMinMv = KILO_BATTERY_MEASURE_MIN_MV;
   static constexpr uint64_t kStanceWaitUs = 600000;
   static constexpr uint64_t kSetStreamWaitUs = 1000000;
   static constexpr uint64_t kEndWaitUs = 1500000;
@@ -88,9 +87,11 @@ class Measure {
   void on_telemetry(const kilo_telemetry_t& t);
   void on_event(const kilo_event_t& e);
 
-  // Begin a run: null, or why not (nothing sent then). rested: the battery at rest, if known.
-  const char* start(bool has_rested, uint16_t rested_mv);
-  bool refused_battery() const { return refused_battery_; }  // the last start() refused under kMinMv
+  // Begin a run: null, or why not (nothing sent then). battery: Kilo's (Kilo::now.battery): the pack at
+  // rest (else the last reading) at or above its measure_min_mv mark, a measurement wants the servos at
+  // their full strength; none on USB power.
+  const char* start(const power::Battery& battery);
+  bool refused_battery() const { return refused_battery_; }  // the last start() refused under measure_min_mv
   // Stop now (into STAND); why: for the log and the run's end ("B6 (0x02, stand)").
   void stop(const char* why);
   // The run's work. Never blocks.

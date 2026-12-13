@@ -8,11 +8,12 @@
 // face or petting is present: stand, look at it, play the greet trick;
 // cooldown), startle (stand with balance, look toward the stimulus, hold).
 // Safety, in priority order: fallen (wait for the body's own recovery, then
-// fallen_settle_s), wind_down (critical battery, a CRITICAL LOW_BATTERY
-// event or a shutdown request: sad beep, rest, wait wind_down_s, then ask
-// for poweroff; latched), low_battery (balance off, rest, while the snapshot
-// says he is tired: power/battery.h tired, the eyes' orange too). Posture and balance goals are sent on change only (cached
-// in ctx.data) and re-asserted after the runner forgets them.
+// fallen_settle_s), wind_down (the battery empty: the snapshot's level from
+// the mind's one battery, Kilo::now.battery; or a shutdown request: sad
+// beep, rest, wait wind_down_s, then ask for poweroff; latched),
+// low_battery (balance off, rest, while the battery's level is TIRED: the
+// eyes are orange then too). Posture and balance goals are sent on change
+// only (cached in ctx.data) and re-asserted after the runner forgets them.
 #ifndef KILO_MIND_BEHAVIOUR_LIBRARY_H
 #define KILO_MIND_BEHAVIOUR_LIBRARY_H
 #include <stdint.h>
@@ -22,7 +23,6 @@
 namespace kilo {
 namespace behaviour {
 
-constexpr int kCriticalLevel = 3;                 // BatteryLevel.CRITICAL (EVENT LOW_BATTERY arg)
 
 // ---- the actions (library.py's helpers) ------------------------------------------------
 
@@ -123,7 +123,7 @@ class Library {
   explicit Library(const Personality& cfg);
   UtilitySelector& root() { return root_; }
 
-  static bool battery_critical(const Context& ctx, const Personality& cfg);
+  static bool battery_empty(const Context& ctx);
 
  private:
   static bool fallen_cond(Context& ctx, void* arg);

@@ -35,7 +35,7 @@ struct Personality {
   const char* name;
   // drives
   double initial_energy, initial_curiosity, initial_sociability, initial_arousal;
-  double drain_active, drain_idle, recover_rest, battery_full_pct, battery_empty_pct;
+  double drain_active, drain_idle, recover_rest, battery_full_mv, battery_empty_mv;
   double curiosity_growth, curiosity_satisfy;
   double sociability_growth, sociability_satisfy;
   double arousal_startle, arousal_approach, arousal_half_life_s;
@@ -47,7 +47,7 @@ struct Personality {
   double sel_noise, sel_noise_period_s, sel_margin, sel_min_dwell_s;
   uint8_t urgent;  // bit per BehaviourId
   // safety
-  double critical_battery_pct, wind_down_s, fallen_settle_s;
+  double wind_down_s, fallen_settle_s;
   // percepts (the snapshot's ultrasonic fields)
   double near_mm, approach_mm_s;
   // behaviours

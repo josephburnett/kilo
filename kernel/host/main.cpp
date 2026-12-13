@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
     // The boot-time flash check on the same store, with a 32 KB image of its own (as on the Pi).
     static FlashImage card_image;
     static CardHost card_host(mind);
-    card_flash = new CardFlash(*store, card_image, flasher, mind.link(), clock, log);
+    card_flash = new CardFlash(*store, card_image, flasher, mind.link(), mind.kilo().now.battery, clock, log);
     card_flash->set_ring(&mind.log());
     card_flash->set_host(&card_host);
     card_flash->set_mind_build((uint32_t)KILO_MIND_BUILD);

@@ -1,18 +1,5 @@
-// battery: the pack's voltage over the last half hour, from TELEMETRY, so
-// that one can compare how fast it falls awake and asleep (Kilo has
-// no current sensor: the voltage's slope is the only measure of the draw
-// there is).
-//
-// Every TELEMETRY's batt_mv (the body's filtered reading) goes into a
-// 10 s bucket; each full bucket is one sample: its mean and the power
-// state it was taken in. The last kSamples samples (30 min) stay.
-//
-// trend(): the least-squares slope in mV per minute over the samples of
-// the last window, in tenths (-84 is -8.4 mV/min), or kNoTrend with fewer
-// than kMinSamples. Segments: a stretch of one power state; when it ends
-// its slope is kept (the last kSegments), measured from kSettleUs after
-// the state began, because the voltage jumps when the load changes (it
-// sags under load and climbs back after) and that jump is not the drain.
+// battery: the pack, as the mind knows it now (Battery, Kilo::now.battery: state/kilo.h), and the rules
+// that judge it: a move's battery (move_min_mv), the marks (BatteryMarks), tired.
 #ifndef KILO_MIND_POWER_BATTERY_H
 #define KILO_MIND_POWER_BATTERY_H
 #include <stdint.h>
@@ -63,7 +50,7 @@ inline uint32_t tired_clear_mv(uint16_t need_mv) { return tired_under_mv(need_mv
 // 6376: 3 plays on this pack)"; " at rest" when mv is RestedBattery's.
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays);
 
-// The battery as it would read at rest (at a wall the guard
+// The pack at rest (Battery keeps one; at a wall the guard
 // backed Kilo off, then the behaviour runner's low-battery branch laid him
 // down in REST: lying still he read 7408 mV, above the 20 % mark of
 // 7300 mV, so the reading that tripped it was most likely the sag while
@@ -76,10 +63,8 @@ void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_
 // kWindowS: none. During a walk that never pauses for kWindowS the
 // estimate is the walk's lightest moment, still a little low.
 //
-// What judges the battery uses it: tired (the eyes' orange and the behaviour's
-// rest), the behaviour runner's critical battery (Mind::Body::snapshot). What
-// shows the reading (kilo status, the metrics' mv=, the trend) keeps the
-// raw reading; a move's refusal (move_min_mv) judges this one.
+// Every mark of [battery] judges it (Battery). What shows the reading (kilo
+// status, the metrics' mv=, the trend) keeps the raw reading.
 class RestedBattery {
  public:
   static constexpr uint32_t kWindowS = 20;
@@ -94,6 +79,21 @@ class RestedBattery {
   uint32_t sec_[kWindowS] = {};   // ... which second it holds
 };
 
+// BatteryTrend: the pack's voltage over the last half hour, from TELEMETRY, so
+// that one can compare how fast it falls awake and asleep (Kilo has
+// no current sensor: the voltage's slope is the only measure of the draw
+// there is).
+//
+// Every reading Battery takes (the body's filtered reading) goes into a
+// 10 s bucket; each full bucket is one sample: its mean and the power
+// state it was taken in. The last kSamples samples (30 min) stay.
+//
+// trend(): the least-squares slope in mV per minute over the samples of
+// the last window, in tenths (-84 is -8.4 mV/min), or kNoTrend with fewer
+// than kMinSamples. Segments: a stretch of one power state; when it ends
+// its slope is kept (the last kSegments), measured from kSettleUs after
+// the state began, because the voltage jumps when the load changes (it
+// sags under load and climbs back after) and that jump is not the drain.
 class BatteryTrend {
  public:
   static constexpr uint64_t kBucketUs = 10000000;   // one sample: the mean of 10 s of TELEMETRY
@@ -128,8 +128,6 @@ class BatteryTrend {
   const Sample& sample(uint32_t i) const;  // 0 = the oldest kept
   uint32_t segments() const { return n_seg_; }
   const Segment& segment(uint32_t i) const { return seg_[i]; }  // 0 = the most recent finished one
-  uint16_t last_mv() const { return last_mv_; }
-  uint16_t min_mv() const { return min_mv_; }
 
  private:
   int32_t slope(uint32_t from_s, uint32_t to_s, bool any_state, uint8_t state) const;
@@ -139,12 +137,81 @@ class BatteryTrend {
   uint64_t bucket_end_us_ = 0;    // 0: no bucket open
   uint32_t bucket_sum_ = 0, bucket_n_ = 0;
   uint8_t bucket_state_ = 0;
-  uint16_t last_mv_ = 0, min_mv_ = 0;
   // the running segment
   uint8_t cur_state_ = 0;
   uint32_t cur_start_s_ = 0;
   Segment seg_[kSegments] = {};
   uint32_t n_seg_ = 0;
+};
+
+// The battery percent on the resting curve (spec [battery] curve_mv, curve_pct, interpolated and clamped):
+// a reading to show, never a mark.
+double battery_percent(uint16_t mv);
+
+// The marks the pack at rest is judged against (spec [battery]), in mV: what Kilo's pack is.
+struct BatteryMarks {
+  uint16_t empty_mv;        // curve_mv's first point: no move by name under it; at or under it he winds down
+  uint16_t need_mv;         // what every move on a key needs (keys_need_mv)
+  uint16_t tired_mv;        // tired under it (tired_under_mv)
+  uint16_t clear_mv;        // ... until it (tired_clear_mv)
+  uint16_t flash_min_mv;    // a body flash or a kernel update refused under it
+  uint16_t measure_min_mv;  // the self-measurement refused under it
+};
+BatteryMarks battery_marks(const MoveTable& table);
+
+// The battery now (spec now_battery), one owner: every reading of the board's stream goes in here, and
+// everything that asks about the pack reads it (the eyes, the behaviour, a move's refusal, the flash and
+// update refusal, the self-measurement, the metrics, the trend, the warnings). Each entry point judges
+// the whole of it again (judge: the pack at rest against the marks, the tired latch, the level) and says
+// whether that changed since recorded(): the Mind records it then (the BATTERY record).
+//   level   USB on USB power; else EMPTY at or under empty, or after the board's CRITICAL trip (until it
+//           starts again); TIRED while tired; OK with a reading; UNKNOWN without one.
+//   tired   power::tired on the pack at rest and the board's LOW_BATT mode.
+// The last reading is kept across a board restart (what the warnings say of a supply that gave out); the
+// board's own LOW_BATT and CRITICAL go with its restart.
+class Battery {
+ public:
+  // marks: Kilo's (state/kilo.h Body::battery), which outlive it.
+  explicit Battery(const BatteryMarks& marks);
+  // A TELEMETRY: its reading (0: none), USB power, the board's mode.
+  bool on_telemetry(uint64_t now_us, const kilo_telemetry_t& t);
+  // An EVENT: LOW_BATTERY CRITICAL (the board goes limp until a restart).
+  bool on_event(uint64_t now_us, const kilo_event_t& e);
+  // The board started again.
+  bool on_reboot(uint64_t now_us);
+  // Once a pass: the pack at rest's window moves on with time.
+  bool tick(uint64_t now_us);
+  // The power state changed (sleep.h State, as BatteryTrend takes it): the trend's segment ends.
+  void power_state(uint64_t now_us, uint8_t state);
+  // The state as recorded: changed() says whether it moved since the last recorded().
+  bool changed() const;
+  void recorded() { rec_ = now_; }
+  const kilo_now_battery_t& last_recorded() const { return rec_; }
+
+  const kilo_now_battery_t& now() const { return now_; }
+  const BatteryMarks& marks() const { return marks_; }
+  bool usb() const { return usb_; }  // the last TELEMETRY said USB power (no pack to read)
+  bool tired() const { return now_.tired != 0; }
+  uint8_t level() const { return now_.level; }
+  // The pack at rest; false if none (no reading for RestedBattery::kWindowS, or USB power).
+  bool rested_mv(uint16_t* mv) const;
+  // The pack a rule judges: at rest (*at_rest true), else the last reading; false: no reading at all.
+  bool judge_mv(uint16_t* mv, bool* at_rest) const;
+  uint16_t reading_mv() const { return now_.reading_mv; }  // 0: none yet
+  uint16_t min_mv() const { return min_mv_; }              // the lowest reading since the start, 0: none
+  const BatteryTrend& trend() const { return trend_; }
+
+ private:
+  bool judge(uint64_t now_us);
+
+  const BatteryMarks& marks_;
+  kilo_now_battery_t now_ = {};
+  kilo_now_battery_t rec_ = {};
+  RestedBattery rested_;
+  BatteryTrend trend_;
+  uint8_t trend_state_ = 0;
+  uint16_t min_mv_ = 0;
+  bool usb_ = false;
 };
 
 }  // namespace power

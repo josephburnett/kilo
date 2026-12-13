@@ -240,6 +240,18 @@ static inline const char *kilo_battery_level_name(unsigned v)
     }
 }
 
+static inline const char *kilo_pack_level_name(unsigned v)
+{
+    switch (v) {
+    case KILO_PACK_LEVEL_UNKNOWN: return "UNKNOWN";
+    case KILO_PACK_LEVEL_USB: return "USB";
+    case KILO_PACK_LEVEL_OK: return "OK";
+    case KILO_PACK_LEVEL_TIRED: return "TIRED";
+    case KILO_PACK_LEVEL_EMPTY: return "EMPTY";
+    default: return "?";
+    }
+}
+
 static inline const char *kilo_host_result_code_name(unsigned v)
 {
     switch (v) {
@@ -393,6 +405,7 @@ static inline const char *kilo_walk_record_name(unsigned v)
     case KILO_WALK_RECORD_LOOP: return "LOOP";
     case KILO_WALK_RECORD_BOOT: return "BOOT";
     case KILO_WALK_RECORD_PI_POWER: return "PI_POWER";
+    case KILO_WALK_RECORD_BATTERY: return "BATTERY";
     default: return "?";
     }
 }

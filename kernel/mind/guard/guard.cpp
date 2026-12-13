@@ -532,7 +532,7 @@ bool DistanceGuard::eyes_driven() const {
 
 void DistanceGuard::eyes_step() {
   // the colour only: the Mind's eye language (signal/signal.h) shows it, or a signal over it
-  eyes_ = zone_ == Zone::Red ? Eyes::Red : zone_ == Zone::Blue ? Eyes::Blue : tired_ ? Eyes::Orange : Eyes::Green;
+  eyes_ = zone_ == Zone::Red ? Eyes::Red : zone_ == Zone::Blue ? Eyes::Blue : battery_ != nullptr && battery_->tired() ? Eyes::Orange : Eyes::Green;
 }
 
 void DistanceGuard::fill(kilo_host_guard_status_t& s) const {

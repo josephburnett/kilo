@@ -264,11 +264,10 @@ void test_drives() {
   b.energy = 1.0;
   in = DriveInputs();
   in.activity = Activity::Rest;
-  in.has_battery = true;
-  in.battery_pct = 35.0;
+  in.battery_mv = (uint16_t)((kPersonality.battery_empty_mv + kPersonality.battery_full_mv) / 2);  // halfway
   b.update(0.1, in, kPersonality, nullptr);
   CHECK(std::fabs(b.energy - 0.5) < 1e-9);
-  in.battery_pct = 5.0;
+  in.battery_mv = (uint16_t)kPersonality.battery_empty_mv;
   b.update(0.1, in, kPersonality, nullptr);
   CHECK(b.energy == 0.0);
   // arousal: spike, half-life
@@ -581,8 +580,8 @@ struct Golden {
     s.has_epoch = true;
     s.epoch = 1;
     s.mode = KILO_MODE_IDLE;
-    s.has_battery = true;
-    s.battery_pct = 90.0;
+    s.battery_mv = 8200;
+    s.battery_level = KILO_PACK_LEVEL_OK;
   }
 
   void set(const std::string& key, const std::string& v) {
@@ -597,8 +596,8 @@ struct Golden {
         {"drives.energy.drain_active", &Personality::drain_active},
         {"drives.energy.drain_idle", &Personality::drain_idle},
         {"drives.energy.recover_rest", &Personality::recover_rest},
-        {"drives.energy.battery_full_pct", &Personality::battery_full_pct},
-        {"drives.energy.battery_empty_pct", &Personality::battery_empty_pct},
+        {"drives.energy.battery_full_mv", &Personality::battery_full_mv},
+        {"drives.energy.battery_empty_mv", &Personality::battery_empty_mv},
         {"drives.curiosity.growth", &Personality::curiosity_growth},
         {"drives.curiosity.satisfy", &Personality::curiosity_satisfy},
         {"drives.sociability.growth", &Personality::sociability_growth},
@@ -611,7 +610,6 @@ struct Golden {
         {"selector.noise_period_s", &Personality::sel_noise_period_s},
         {"selector.margin", &Personality::sel_margin},
         {"selector.min_dwell_s", &Personality::sel_min_dwell_s},
-        {"safety.critical_battery_pct", &Personality::critical_battery_pct},
         {"safety.wind_down_s", &Personality::wind_down_s},
         {"safety.fallen_settle_s", &Personality::fallen_settle_s},
         {"percepts.near_mm", &Personality::near_mm},
@@ -736,10 +734,9 @@ struct Golden {
     else if (key == "mode") s.mode = std::atoi(w[2].c_str());
     else if (key == "fallen") s.fallen = w[2] == "1";
     else if (key == "moving") s.moving = w[2] == "1";
-    else if (key == "tired") s.tired = w[2] == "1";
+    else if (key == "level") s.battery_level = (uint8_t)std::atoi(w[2].c_str());
     else if (key == "battery") {
-      s.has_battery = !none;
-      s.battery_pct = none ? 0 : num(w[2]);
+      s.battery_mv = none ? 0 : (uint16_t)std::atoi(w[2].c_str());
     } else if (key == "dist") {
       s.has_dist = !none;
       s.dist_mm = none ? 0 : num(w[2]);

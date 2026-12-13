@@ -7,6 +7,7 @@
 // righted before the limp calls it off; the network policy with and
 // without an Ethernet link; the card saver's save before sleeping; the
 // battery trend (power/battery.h) and the metrics lines.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -666,10 +667,9 @@ void test_battery_trend() {
   int32_t s5 = b.trend(t, 300);
   CHECKF(s5 >= -105 && s5 <= -95, "5 min trend %d", (int)s5);
   CHECK(b.trend(t, 20) == power::BatteryTrend::kNoTrend);  // too few samples
-  CHECK(b.last_mv() <= 7901 && b.min_mv() == b.last_mv());
   // asleep 10 min at 2 mV/min after a 60 mV jump up (the load is off): the segment's slope leaves the jump out
   b.state_changed(t, 2);
-  uint16_t base = (uint16_t)(b.last_mv() + 60);
+  uint16_t base = (uint16_t)(8000 - (int)((t - 40000) / 6000000) + 60);
   uint64_t t0 = t;
   for (int i = 0; i < 25 * 600; i++, t += 40000) b.add(t, (uint16_t)(base - (int)((t - t0) / 30000000)), 2);
   int32_t seg = b.segment_trend();
@@ -684,8 +684,93 @@ void test_battery_trend() {
   CHECK(b.segments() == 2);
   for (int k = 0; k < 6; k++) b.state_changed(t + (uint64_t)k * 1000000u, (uint8_t)(k % 2 ? 0 : 2));
   CHECK(b.segments() == power::BatteryTrend::kSegments);
-  b.add(t, 0, 0);  // no reading: skipped
-  CHECK(b.last_mv() == 7000);
+  uint32_t n = b.samples();
+  b.add(t + 20000000, 0, 0);  // no reading: skipped (no new sample, the bucket left open)
+  CHECK(b.samples() == n);
+}
+
+// Kilo's battery now (power/battery.h Battery, Kilo::now.battery): the one owner of the last reading, the
+// pack at rest, the level and the tired latch; what changes it, and what it records.
+void test_battery_now() {
+  CHECK(power::battery_percent(6000) == 0.0 && power::battery_percent(9000) == 100.0);
+  CHECK(std::fabs(power::battery_percent(7700) - 57.5) < 1e-9 && power::battery_percent(7300) == 20.0);
+  const power::BatteryMarks marks = power::battery_marks(MindRig::kFreshPack);  // every move needs 7400
+  CHECK(marks.empty_mv == KILO_BATTERY_EMPTY_MV && marks.need_mv == 7400 &&
+        marks.tired_mv == 7400 + KILO_BATTERY_TIRED_MARGIN_MV &&
+        marks.clear_mv == marks.tired_mv + KILO_BATTERY_TIRED_CLEAR_MV && marks.flash_min_mv == KILO_BATTERY_FLASH_MIN_MV &&
+        marks.measure_min_mv == KILO_BATTERY_MEASURE_MIN_MV);
+  power::Battery b(marks);
+  uint64_t t = 1000000;
+  // nothing yet: UNKNOWN, a change to record (the first state)
+  CHECK(b.changed() && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.tired() && b.reading_mv() == 0);
+  CHECK(b.tick(t));
+  b.recorded();
+  CHECK(!b.changed() && b.now().need_mv == 7400 && b.now().tired_mv == marks.tired_mv);
+  kilo_telemetry_t tel = {};
+  tel.mode = KILO_MODE_IDLE;
+  auto feed = [&](uint16_t mv, uint64_t ms, uint64_t every_ms = 40) {
+    bool any = false;
+    for (uint64_t k = 0; k < ms; k += every_ms, t += every_ms * 1000) {
+      tel.batt_mv = mv;
+      any = b.on_telemetry(t, tel) || any;
+    }
+    return any;
+  };
+  // a reading: OK, the pack at rest, the reading and the lowest
+  CHECK(feed(8000, 1000));
+  uint16_t mv = 0;
+  bool at_rest = false;
+  CHECK(b.level() == KILO_PACK_LEVEL_OK && b.rested_mv(&mv) && mv == 8000 && b.reading_mv() == 8000 &&
+        b.min_mv() == 8000 && b.now().reading_ms == (uint32_t)((t - 40000) / 1000));
+  b.recorded();
+  // a sag: the reading follows, the pack at rest does not, nothing to record
+  CHECK(!feed(6900, 500));
+  CHECK(b.reading_mv() == 6900 && b.min_mv() == 6900 && b.rested_mv(&mv) && mv == 8000 && b.judge_mv(&mv, &at_rest) &&
+        at_rest && mv == 8000);
+  // down to the tired mark: tired 20 s later (the higher readings leave the window), the level TIRED
+  feed(8000, 1000);
+  feed((uint16_t)(marks.tired_mv - 1), 19000);
+  CHECK(!b.tired());
+  CHECK(feed((uint16_t)(marks.tired_mv - 1), 2000));
+  CHECK(b.tired() && b.level() == KILO_PACK_LEVEL_TIRED && b.now().rested_mv == marks.tired_mv - 1);
+  b.recorded();
+  // the hysteresis, then clear
+  feed((uint16_t)(marks.clear_mv - 1), 100);
+  CHECK(b.tired());
+  b.recorded();
+  CHECK(feed(marks.clear_mv, 100) && !b.tired() && b.level() == KILO_PACK_LEVEL_OK);
+  // at or under empty: EMPTY
+  feed(marks.empty_mv, 21000);
+  CHECK(b.level() == KILO_PACK_LEVEL_EMPTY && b.tired());
+  feed(8000, 100);
+  CHECK(b.level() == KILO_PACK_LEVEL_OK && !b.tired());
+  // the board's LOW_BATT: tired whatever the reading; its restart ends it
+  tel.mode = KILO_MODE_LOW_BATT;
+  feed(8000, 100);
+  CHECK(b.tired() && b.level() == KILO_PACK_LEVEL_TIRED && b.now().board_low == 1);
+  CHECK(b.on_reboot(t) && !b.tired() && b.now().board_low == 0 && b.reading_mv() == 8000);  // the reading kept
+  tel.mode = KILO_MODE_IDLE;
+  // the board's CRITICAL trip: EMPTY until it starts again; WARN and LOW are the board's own
+  kilo_event_t e = {};
+  e.code = KILO_EVENT_LOW_BATTERY;
+  e.arg = KILO_BATTERY_LEVEL_LOW;
+  b.recorded();
+  CHECK(!b.on_event(t, e) && b.level() == KILO_PACK_LEVEL_OK);
+  e.arg = KILO_BATTERY_LEVEL_CRITICAL;
+  CHECK(b.on_event(t, e) && b.level() == KILO_PACK_LEVEL_EMPTY && b.now().board_critical == 1);
+  b.on_reboot(t);
+  CHECK(b.level() == KILO_PACK_LEVEL_OK && b.now().board_critical == 0);
+  // USB power: no pack at rest, every rule's reading gone, the last reading kept
+  tel.flags = KILO_TELEMETRY_FLAGS_NO_BATTERY;
+  feed(0, 100);
+  CHECK(b.usb() && b.level() == KILO_PACK_LEVEL_USB && !b.rested_mv(&mv) && b.reading_mv() == 8000);
+  tel.flags = 0;
+  feed(7900, 100);
+  CHECK(!b.usb() && b.rested_mv(&mv) && mv == 7900);
+  // no reading for the window: UNKNOWN, the reading kept for the warnings
+  t += (uint64_t)power::RestedBattery::kWindowS * 1000000u + 1000000u;
+  CHECK(b.tick(t) && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.rested_mv(&mv) && b.judge_mv(&mv, &at_rest) &&
+        !at_rest && mv == 7900);
 }
 
 // A move's battery (power/battery.h move_min_mv): a table's limit by the move's name and design, the limit
@@ -894,6 +979,7 @@ int main() {
   test_network_policy();
   test_recorder_flushed_first();
   test_battery_trend();
+  test_battery_now();
   test_move_battery();
   test_metric_lines();
   test_the_pis_supply_flag();

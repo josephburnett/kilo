@@ -32,9 +32,9 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
   ``paw_wash_sit``, counted under the name they are asked for, ``wash_face``; and carries its design,
   ``design=N``; a MARK without the field is of design 1, but the rear-up on the tail, design 2, told by its
   frames' names) that reached its ``play`` MARK and whose end is in the recording;
-- at rest before it: the highest TELEMETRY ``batt_mv`` of the 20 s before its start (the kernel's
-  RestedBattery, what the gate judged). The recording must hold those 20 s, or the boot's start (then, as
-  for the kernel, what there is since the boot);
+- at rest before it: the pack at rest the mind judged it by (``PackAtRest``: the mind's BATTERY records;
+  in an older recording, the highest TELEMETRY ``batt_mv`` of the 20 s before its start, as the kernel's
+  RestedBattery took it, and the recording must hold those 20 s or the boot's start);
 - how far it got: the watch MARK's ``reached`` and ``load_frame``; in recordings from before those fields,
   the frame the player's landing went from (its log "landing: from NAME") and the frame its load line names
   ("servo load: ... frame N");
@@ -73,6 +73,7 @@ empties it for a new pack.
 
 from __future__ import annotations
 
+import bisect
 import json
 import re
 import sys
@@ -97,6 +98,44 @@ COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMET
 # their variant's name (ENGINE_MOVE_VARIANTS) and count under the name they are asked for. Other plays (the
 # postures, the random mode's small moves) are shown, not tabled.
 GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop"}
+
+
+class PackAtRest:
+    """The pack at rest in a recording, the one reader of it. A mind that records its battery (the BATTERY
+    record, spec now_battery: host.walk_format 4) has it as the mind held it: the last record at or before a
+    moment. An older recording: recomputed from its TELEMETRY as the kernel's RestedBattery took it (the
+    highest reading of the RESTED_S before the moment)."""
+
+    def __init__(self, s: Any) -> None:
+        recs = s.of(P.WalkRecord.BATTERY)
+        self.recorded = bool(recs)
+        self._t = [r.t_us for r in recs]
+        self._mv = [int(r.rec.rested_mv) for r in recs]
+        self._bat = [] if self.recorded else readings(s)
+        self._first = self._bat[0][0] if self._bat else None
+
+    def at(self, t_us: int) -> int | None:
+        """The pack at rest just before t_us; None if not known."""
+        if self.recorded:
+            i = bisect.bisect_right(self._t, t_us) - 1
+            return (self._mv[i] or None) if i >= 0 else None
+        w = [v for t, v in self._bat if t_us - RESTED_S * 1_000_000 <= t < t_us]
+        return max(w) if w else None
+
+    def covers(self, t_us: int, boot_start: bool) -> bool:
+        """Whether the recording holds what the pack at rest before t_us rests on: a record before it, or the
+        RESTED_S of readings before it (from COVER_SLACK_S short; or the boot's start)."""
+        if self.recorded:
+            return self.at(t_us) is not None
+        if self._first is None or self.at(t_us) is None:
+            return False
+        return boot_start or self._first <= t_us - (RESTED_S - COVER_SLACK_S) * 1_000_000
+
+
+def readings(s: Any) -> list[tuple[int, int]]:
+    """Each TELEMETRY's battery reading (t_us, mV), USB power and no reading left out."""
+    return [(t, int(m.batt_mv)) for t, m in s.telemetry()
+            if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))]
 
 
 @dataclass
@@ -182,8 +221,8 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             skips.append(Skip(e.trick, -1, e.begin_us, f"the blocks are of {len(boots)} boots", source))
         return plays, skips
     boot = boots.pop()
-    tel = [(t, int(m.batt_mv)) for t, m in s.telemetry()
-           if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))]
+    tel = readings(s)
+    rest = PackAtRest(s)
     has_boot_start = any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks)
     starts = sorted({t for t, r in s.run_marks if r.event == P.RunEvent.BEGIN}
                     | {e.begin_us for e in every if not e.run})  # (the alive layer's small moves: no run)
@@ -197,11 +236,11 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             continue
         if e.play_us is None or not begin <= e.play_us <= end:
             continue  # refused or failed before it played: no draw to measure
-        before = [v for t, v in tel if begin - RESTED_S * 1_000_000 <= t < begin]
-        first_t = tel[0][0] if tel else None
-        if not before or (first_t is not None and first_t > begin - (RESTED_S - COVER_SLACK_S) * 1_000_000
-                          and not has_boot_start):
-            skips.append(Skip(name, boot, begin, f"the recording holds less than {RESTED_S} s before it", source))
+        rested = rest.at(begin)
+        if rested is None or not rest.covers(begin, has_boot_start):
+            why = ("no pack at rest recorded before it" if rest.recorded
+                   else f"the recording holds less than {RESTED_S} s before it")
+            skips.append(Skip(name, boot, begin, why, source))
             continue
         nxt = next((t for t in starts if t > begin), None)
         stop = end + int(POST_S * 1_000_000)
@@ -223,9 +262,9 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
                 if p.word == "path" and begin <= p.t_us <= end):
             design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
         reached, load_frame = _how_far(s, e, begin, end)
-        plays.append(Play(name, boot, begin, end, reason, max(before), low, round((t_low - end) / 1e6, 2), cut,
+        plays.append(Play(name, boot, begin, end, reason, rested, low, round((t_low - end) / 1e6, 2), cut,
                           source, design, reached, load_frame,
-                          _phases(s, run, tel, end, stop, max(before)) if run is not None else []))
+                          _phases(s, run, tel, end, stop, rested) if run is not None else []))
     return plays, skips
 
 

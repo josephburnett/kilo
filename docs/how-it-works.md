@@ -176,7 +176,15 @@ Every move takes the same path, whoever asked for it.
    move needs (100 mV, `[battery] tired_margin_mv`) Kilo is tired: the eyes
    turn orange while the way is clear and the behaviour lies down and rests,
    until the pack at rest is 50 mV higher again (`tired_clear_mv`) and the
-   board is out of its own low-battery mode, which makes him tired too.
+   board is out of its own low-battery mode, which makes him tired too. At
+   or below empty, or once the board reports its critical trip, the
+   behaviour winds down: he lies down and the Pi asks to be powered off.
+   One part of the mind, Kilo's battery now (`power/battery.h` Battery),
+   keeps the last reading, the pack at rest, the level judged against these
+   marks and the tired latch; the eyes, the behaviour, the move rule, the
+   flash check and the self-measurement all read it, and every change of it
+   is recorded (the BATTERY record), so the laptop reads the pack at rest
+   the mind judged by. A percent of the charge curve is only shown.
    A refusal is logged with the numbers and recorded as a refused trick;
    only a key's, the laptop's and the get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
@@ -371,8 +379,9 @@ behaviour and the idle moves.
   build. Once a board image has run (the board answers with its build),
   the mind keeps it on the card as the good image and the good one before
   it as the fallback; `kilo flash --rollback` flashes the fallback. A flash
-  is refused below the flash battery mark and while he walks or plays a
-  trick. `kilo update --host` does over the network what `kilo card` does
+  is refused while the pack at rest is below the flash battery mark (at
+  boot the check waits for the board's first reading, and with Kilo still
+  that is the pack at rest) and while he walks or plays a trick. `kilo update --host` does over the network what `kilo card` does
   on the card: it flashes the board and keeps its image on the card as
   `body.bin`/`body.json`, then writes the new kernel to the card and the
   mind reboots into it; both steps are refused as a flash is. No previous

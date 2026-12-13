@@ -290,7 +290,8 @@ boolean CKernel::Initialize (void)
 	// The boot check reads and writes the card through the same KernelStore
 	// as the updater (one file at a time; never while an update writes).
 	m_CardFlashHost.m_pMind = m_pMind;
-	m_pCardFlash = new CardFlash (*m_pBootCard, *m_pCardImage, *m_pFlasher, m_pMind->link (), m_Clock, *m_pLog);
+	m_pCardFlash = new CardFlash (*m_pBootCard, *m_pCardImage, *m_pFlasher, m_pMind->link (),
+				      m_pMind->kilo ().now.battery, m_Clock, *m_pLog);
 	m_pCardFlash->set_ring (&m_pMind->log ());
 	m_pCardFlash->set_host (&m_CardFlashHost);
 	m_pCardFlash->set_mind_build ((uint32_t) KILO_BUILD);

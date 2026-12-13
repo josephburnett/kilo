@@ -18,23 +18,21 @@ has dropped all motion goals.
 
 Top-level behaviours: idle, explore (stub: no gait yet, looks around
 standing), nap, greet, startle. Safety branches, in priority order: fallen
-(wait for the body's own recovery, then settle), wind-down (critical battery
-or shutdown requested: rest, then ask for poweroff; latched), low battery
-(rest with balance off while the snapshot's ``tired`` holds: the mind's one
-rule for a low battery, which also turns the eyes orange).
+(wait for the body's own recovery, then settle), wind-down (the battery's
+level EMPTY or shutdown requested: rest, then ask for poweroff; latched), low
+battery (rest with balance off while the level is TIRED). The level is the
+snapshot's ``battery_level``: the mind's one battery, which also turns the eyes
+orange, judged there and given to the tree.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from kilo.protocol import kilo_protocol as P
-
 from .selector import Behaviour, SafetyBranch, UtilitySelector
 from .tree import (RUNNING, SUCCESS, Action, Chance, Condition, Context, Cooldown,
                    ForceSuccess, Node, Repeat, Sequence, Wait)
 
-CRITICAL_LEVEL = int(P.BatteryLevel.CRITICAL)  # EVENT LOW_BATTERY arg
 SAD_BEEP = [(64, 120), (60, 120), (55, 300)]
 
 
@@ -149,17 +147,10 @@ def startle(cfg: dict[str, Any]) -> Behaviour:
 
 # ---- safety ------------------------------------------------------------------------------
 
-def _battery_critical(ctx: Context, cfg: dict[str, Any]) -> bool:
-    pct = ctx.state.get("battery_pct")
-    if pct is not None and pct <= cfg["safety"]["critical_battery_pct"]:
-        return True
-    if ctx.percepts.get("battery_critical"):
-        return True
-    from kilo.link.consts import EV  # read-only use of the generated codes
-    for _, e in ctx.state.get("events") or ():
-        if isinstance(e, dict) and e.get("code") == EV["LOW_BATTERY"] and (e.get("arg") or 0) >= CRITICAL_LEVEL:
-            return True
-    return False
+def _battery_empty(ctx: Context) -> bool:
+    """The battery empty: the snapshot's level (the mind's Kilo::now.battery: the pack at rest at or under
+    empty, or the board's CRITICAL trip)."""
+    return ctx.state.get("battery_level") == "EMPTY"
 
 
 def fallen_branch(cfg: dict[str, Any]) -> SafetyBranch:
@@ -180,7 +171,7 @@ def wind_down_branch(cfg: dict[str, Any]) -> SafetyBranch:
     def cond(ctx: Context) -> bool:
         if ctx.data.get("winding_down"):
             return True
-        if ctx.data.get("shutdown_requested") or ctx.percepts.get("shutdown") or _battery_critical(ctx, cfg):
+        if ctx.data.get("shutdown_requested") or ctx.percepts.get("shutdown") or _battery_empty(ctx):
             ctx.data["winding_down"] = True
             return True
         return False
@@ -196,11 +187,11 @@ def wind_down_branch(cfg: dict[str, Any]) -> SafetyBranch:
 
 
 def low_battery_branch(cfg: dict[str, Any]) -> SafetyBranch:
-    """Rest while the snapshot says he is tired: the mind's one rule for a low battery (kernel
-    power/battery.h tired, which turns the eyes orange too), judged there and given to the tree."""
+    """Rest while the battery's level is TIRED (or EMPTY, which winds down first): the mind's one battery
+    (kernel power/battery.h Battery, which turns the eyes orange too), judged there and given to the tree."""
 
     def cond(ctx: Context) -> bool:
-        return bool(ctx.state.get("tired"))
+        return ctx.state.get("battery_level") in ("TIRED", "EMPTY")
 
     tree = Sequence("rest_low_battery", [set_balance(False), posture("rest"), forever()])
     return SafetyBranch("low_battery", cond, tree)

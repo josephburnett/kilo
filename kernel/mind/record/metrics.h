@@ -45,7 +45,6 @@ struct Metrics {
   NamedCounts overload;       // plays the model said a servo gives way in, played anyway (kTrickLoadWarn), by trick
   // the body
   uint32_t falls = 0, lying = 0, watchdogs = 0, low_battery = 0, events = 0, body_reboots = 0;
-  uint32_t battery_mv = 0, battery_min_mv = 0;  // 0: no reading yet
   // the platform's loop (the Circle kernel sets them each second)
   uint32_t loop_max_us = 0, loop_period_max_us = 0;
 };

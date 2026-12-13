@@ -318,16 +318,16 @@ def test_drives_deterministic_given_rng():
 
 def test_energy_tied_to_battery():
     d = Drives(energy=1.0)
-    d.update(0.1, DriveInputs(activity="rest", battery_pct=35.0), CFG)  # (35-10)/(60-10) = 0.5
+    d.update(0.1, DriveInputs(activity="rest", battery_mv=7450), CFG)  # (7450-7150)/(7750-7150) = 0.5
     assert d.energy == pytest.approx(0.5)
-    run_drives(d, 100, DriveInputs(activity="rest", battery_pct=35.0))
+    run_drives(d, 100, DriveInputs(activity="rest", battery_mv=7450))
     assert d.energy == pytest.approx(0.5)  # resting cannot recover past the battery
-    d.update(0.1, DriveInputs(activity="rest", battery_pct=5.0), CFG)
+    d.update(0.1, DriveInputs(activity="rest", battery_mv=6950), CFG)
     assert d.energy == 0.0
     d = Drives(energy=0.9)
-    d.update(0.1, DriveInputs(activity="rest", battery_pct=90.0), CFG)
+    d.update(0.1, DriveInputs(activity="rest", battery_mv=8200), CFG)
     assert d.energy > 0.9  # a full battery does not cap
-    d.update(0.1, DriveInputs(activity="rest", battery_pct=None), CFG)
+    d.update(0.1, DriveInputs(activity="rest", battery_mv=None), CFG)
     assert d.energy > 0.9  # unknown (no battery / bench supply): no cap
 
 
@@ -509,9 +509,8 @@ def test_personality_overrides_and_validation(tmp_path):
         ({"weights": {"idle": {"boredom": 1}}}, "unknown term weights.idle.boredom"),
         ({"weights": {"idle": {"face*boredom": 1}}}, "unknown term weights.idle.face"),
         ({"drives": {"initial": {"energy": 1.5}}}, "drives.initial.energy"),
-        ({"drives": {"energy": {"battery_empty_pct": 70}}}, "battery_empty_pct must be <"),
-        ({"safety": {"critical_battery_pct": 150}}, "safety.critical_battery_pct"),
-        ({"safety": {"low_battery_pct": 5}}, "unknown key 'safety.low_battery_pct'"),  # the mind's tired is the rule
+        ({"drives": {"energy": {"battery_empty_mv": 7800}}}, "battery_empty_mv must be <"),
+        ({"safety": {"low_battery_pct": 5}}, "unknown key 'safety.low_battery_pct'"),  # the mind's battery marks
         ({"behaviours": {"idle": {"posture": "dance"}}}, "behaviours.idle.posture"),
         ({"behaviours": {"explore": {"looks": 0}}}, "looks"),
         ({"selector": {"urgent": ["nope"]}}, "selector.urgent"),
@@ -529,7 +528,8 @@ class FakeBody:
     def __init__(self, clock):
         self.clock = clock
         self.calls: list[tuple[float, str, tuple]] = []
-        self.snap = {"epoch": 1, "mode": "IDLE", "battery_pct": 90.0, "fallen": False, "moving": False,
+        self.snap = {"epoch": 1, "mode": "IDLE", "battery_mv": 8200, "battery_level": "OK", "fallen": False,
+                     "moving": False,
                      "dist_mm": None, "approach_mm_s": None, "events": []}
         self.ticks = 0
 
@@ -678,10 +678,10 @@ def test_runner_fall_startle_low_battery_wind_down():
         body.snap.update(dist_mm=None, approach_mm_s=None)
         while clock() < 30:
             await asyncio.sleep(0)
-        body.snap.update(battery_pct=4.0, tired=True)  # the mind's tired (the eyes' orange)
+        body.snap.update(battery_mv=6950, battery_level="TIRED")  # the mind's battery: tired
         while clock() < 60:
             await asyncio.sleep(0)
-        body.snap.update(battery_pct=0.0)
+        body.snap.update(battery_mv=6600, battery_level="EMPTY")
         return await task
 
     why = asyncio.run(scenario())
@@ -701,7 +701,7 @@ def test_runner_fall_startle_low_battery_wind_down():
     # after the fall (epoch change) the posture is re-asserted
     assert any(c[0] >= 12 and c[2][0] == "stand" for c in body.of("posture"))
     low = [r for r in hist if r["chosen"] == "low_battery"]
-    assert low and all(r["drives"]["energy"] <= 0.11 for r in low)  # (15-10)/50 cap
+    assert low and all(r["drives"]["energy"] <= 0.11 for r in low)  # the pack at rest caps it (6950 mV: 0)
     assert body.of("beep") and body.of("posture")[-1][2] == ("rest", None)
 
 

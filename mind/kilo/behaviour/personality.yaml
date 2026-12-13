@@ -11,8 +11,8 @@ drives:
     drain_active: 0.004      # per s while moving / exploring / greeting
     drain_idle: 0.0008       # per s while awake but still
     recover_rest: 0.004      # per s while napping or resting
-    battery_full_pct: 60     # at or above this, the battery does not cap energy
-    battery_empty_pct: 10    # at or below this, energy is capped at 0
+    battery_full_mv: 7750    # the pack at rest at or above this: the battery does not cap energy
+    battery_empty_mv: 7150   # ... at or below this: energy is capped at 0 (linear between)
   curiosity:
     growth: 0.003            # per s while not exploring
     satisfy: 0.02            # per s while exploring
@@ -44,11 +44,9 @@ selector:
   urgent: [startle, greet]  # may preempt before min_dwell (still need the margin)
 
 safety:
-  # A percent of the battery at rest on the resting curve (protocol/spec.toml
-  # [battery], which gives the voltages). When the battery is low he rests
-  # (balance off) until it recovers: the mind's one rule for "tired", the
-  # same that turns the eyes orange (spec [battery] tired_margin_mv).
-  critical_battery_pct: 0   # at or below: wind down and shut the Pi down
+  # The battery's marks are the mind's (protocol/spec.toml [battery]): tired,
+  # he rests (balance off) until it recovers, the eyes orange; empty, he winds
+  # down and the Pi shuts down.
   wind_down_s: 5.0          # rest this long before asking for poweroff
   fallen_settle_s: 2.0      # after a fall clears, wait this long before standing
 

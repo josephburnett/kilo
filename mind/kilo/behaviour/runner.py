@@ -210,7 +210,7 @@ class Runner:
         p = ctx.percepts
         ctx.drives.update(dt, DriveInputs(
             activity=self.root.last.activity, moving=bool(snap.get("moving")),
-            battery_pct=snap.get("battery_pct"), social=bool(p.get("face") or p.get("pet")),
+            battery_mv=snap.get("battery_mv"), social=bool(p.get("face") or p.get("pet")),
             startle=float(p.get("startle") or 0.0), approaching=bool(p.get("approaching"))),
             self.cfg, ctx.rng)
         self.root.tick(ctx)
@@ -228,7 +228,7 @@ class Runner:
             "scores": {k: round(v, 4) for k, v in last.scores.items()},
             "percepts": {k: v for k, v in p.items() if v},
             "mode": snap.get("mode"),
-            "battery_pct": None if snap.get("battery_pct") is None else round(snap["battery_pct"], 1),
+            "battery_mv": snap.get("battery_mv"),
         }
         if ctx.errors:
             rec["errors"] = ctx.errors[-5:]

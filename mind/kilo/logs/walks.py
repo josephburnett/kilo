@@ -4,7 +4,7 @@ at one setting, and the fits those rows give.
 Per stretch (a walk's ``stream`` or ``timing`` mark to the next mark, from SETTLE_TICKS after it):
 
 - what was asked: the gait, the direction, the speed, the steer, the swing, its seconds, and the build;
-- the pack: the rested reading before the walk (learn.rested_at) and the lowest reading during the stretch;
+- the pack: the pack at rest before the walk (battery.PackAtRest) and the lowest reading during the stretch;
 - the turn: the gyro's yaw rate (TELEMETRY rate_yaw less the gyro's resting offset; + = the nose turning left)
   against what the plan's feet ask. The feet ask "wheels": the support feet's backward travel under the hips,
   each side's mean tick by tick, the right side's less the left's over the track (``track_mm``), what two
@@ -147,7 +147,7 @@ def _swing(rows: list[dict], key: str, period_ticks: int) -> float | None:
 
 def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> WalkFact | None:
     """One walk run of a boot's Stream (kilo.logs.flight) as its rows."""
-    from kilo.logs import flight, learn, wall, walkrec
+    from kilo.logs import battery, flight, learn, wall, walkrec
     from kilo.planner.model import BodyModel
     from kilo.protocol import kilo_protocol as P
 
@@ -190,8 +190,7 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
     hb = fact.heading and hm[-1].fields.get("gyro_offset_dps")
     if bias is None and hb is not None and hm[-1].fields.get("offset_known") == "1":
         bias = _num(hb)
-    bat = learn._battery(whole)
-    rested = learn.rested_at(bat, run.begin_us) if run.begin_us is not None else None
+    rested = learn.rested_at(battery.PackAtRest(s), run.begin_us) if run.begin_us is not None else None
     if rested is None:
         rested = int(_num(wm.fields.get("battery_mv"), 0)) or None
 

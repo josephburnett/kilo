@@ -206,6 +206,14 @@ class BatteryLevel(enum.IntEnum):
     CRITICAL = 3
 
 
+class PackLevel(enum.IntEnum):
+    UNKNOWN = 0
+    USB = 1
+    OK = 2
+    TIRED = 3
+    EMPTY = 4
+
+
 class HostResultCode(enum.IntEnum):
     OK = 0
     UNSUPPORTED = 1
@@ -321,6 +329,7 @@ class WalkRecord(enum.IntEnum):
     LOOP = 16
     BOOT = 17
     PI_POWER = 18
+    BATTERY = 19
 
 
 class RunKind(enum.IntEnum):
@@ -1432,6 +1441,64 @@ class RecBoot:
 
 
 @dataclass
+class NowBattery:
+    SIZE: ClassVar[int] = 18
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBHHIHHH')
+    level: int = 0  # enum pack_level; the pack at rest against the marks
+    tired: int = 0  # 1: tired (the eyes orange, the behaviour rests); latched until the clear mark
+    board_low: int = 0  # 1: the board's mode is LOW_BATT (TELEMETRY)
+    board_critical: int = 0  # 1: EVENT LOW_BATTERY CRITICAL since the board's start
+    rested_mv: int = 0  # mV; the pack at rest: the highest reading of the last 20 s; 0: none
+    reading_mv: int = 0  # mV; the last TELEMETRY reading (the board's filter), kept across a board restart; 0: none
+    reading_ms: int = 0  # ms; the mind's clock at that reading
+    need_mv: int = 0  # mV; what every move on a key needs (the highest move limit of them, at least empty)
+    tired_mv: int = 0  # mV; tired under this (need_mv + tired_margin_mv) ...
+    clear_mv: int = 0  # mV; ... until this (+ tired_clear_mv)
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.level)
+        v.append(self.tired)
+        v.append(self.board_low)
+        v.append(self.board_critical)
+        v.append(self.rested_mv)
+        v.append(self.reading_mv)
+        v.append(self.reading_ms)
+        v.append(self.need_mv)
+        v.append(self.tired_mv)
+        v.append(self.clear_mv)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['level'] = v[0]
+        kw['tired'] = v[1]
+        kw['board_low'] = v[2]
+        kw['board_critical'] = v[3]
+        kw['rested_mv'] = v[4]
+        kw['reading_mv'] = v[5]
+        kw['reading_ms'] = v[6]
+        kw['need_mv'] = v[7]
+        kw['tired_mv'] = v[8]
+        kw['clear_mv'] = v[9]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class RecPiPower:
     SIZE: ClassVar[int] = 13
     _FMT: ClassVar[struct.Struct] = struct.Struct('<BIII')
@@ -1570,6 +1637,7 @@ RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
     WalkRecord.WATCH: (RecWatch, ()),
     WalkRecord.LOOP: (RecLoop, ()),
     WalkRecord.BOOT: (RecBoot, ('marker',)),
+    WalkRecord.BATTERY: (NowBattery, ()),
     WalkRecord.PI_POWER: (RecPiPower, ()),
 }
 
@@ -3839,7 +3907,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 3
+HOST_WALK_FORMAT = 4
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200
@@ -5597,7 +5665,7 @@ class HostGuardStatus:
     enabled: int = 0  # 1 on (the kernel's default), 0 off
     zone: int = 0  # enum guard_zone
     action: int = 0  # enum guard_action
-    eyes: int = 0  # enum guard_eyes; the eye colour the mind asks for: the zone's, or orange for low battery while green
+    eyes: int = 0  # enum guard_eyes; the eye colour the mind asks for: the zone's, or orange while Kilo is tired (power/battery.h Battery) and the zone is green
     eyes_driven: int = 0  # 1: SET_EYES goes to the body (HELLO caps EYES); 0: the firmware has no eyes
     dist_mm: int = 0  # mm; filtered range; 0 = none (no echo, or the readings ignored)
     raw_mm: int = 0  # mm; the last fresh reading as the body sent it (0 = no echo)

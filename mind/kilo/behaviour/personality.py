@@ -109,10 +109,10 @@ def validate(cfg: dict[str, Any]) -> None:
         _num(cfg, f"drives.initial.{k}", 0.0, 1.0)
     for k in ("drain_active", "drain_idle", "recover_rest"):
         _num(cfg, f"drives.energy.{k}", 0.0, 1.0)
-    _num(cfg, "drives.energy.battery_full_pct", 0.0, 100.0)
-    _num(cfg, "drives.energy.battery_empty_pct", 0.0, 100.0)
-    if d["energy"]["battery_empty_pct"] >= d["energy"]["battery_full_pct"]:
-        raise PersonalityError("drives.energy.battery_empty_pct must be < battery_full_pct")
+    _num(cfg, "drives.energy.battery_full_mv", 0.0, 65535.0)
+    _num(cfg, "drives.energy.battery_empty_mv", 0.0, 65535.0)
+    if d["energy"]["battery_empty_mv"] >= d["energy"]["battery_full_mv"]:
+        raise PersonalityError("drives.energy.battery_empty_mv must be < battery_full_mv")
     for drive in ("curiosity", "sociability"):
         for k in ("growth", "satisfy"):
             _num(cfg, f"drives.{drive}.{k}", 0.0, 1.0)
@@ -134,7 +134,6 @@ def validate(cfg: dict[str, Any]) -> None:
     _num(cfg, "selector.min_dwell_s", 0.0, None)
     if not isinstance(s["urgent"], list) or any(u not in BEHAVIOURS for u in s["urgent"]):
         raise PersonalityError(f"selector.urgent must be a list of {', '.join(BEHAVIOURS)}")
-    _num(cfg, "safety.critical_battery_pct", 0.0, 100.0)
     _num(cfg, "safety.wind_down_s", 0.0, None)
     _num(cfg, "safety.fallen_settle_s", 0.0, None)
     _num(cfg, "percepts.near_mm", 0.0, None)

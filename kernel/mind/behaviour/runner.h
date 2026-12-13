@@ -57,8 +57,7 @@ struct TickRecord {
   Drives drives;
   BehaviourPercepts percepts;
   int mode;
-  bool has_battery;
-  double battery_pct;
+  uint16_t battery_mv;  // the pack at rest; 0: none
   uint32_t errors;  // actions that failed with an error this tick
 };
 

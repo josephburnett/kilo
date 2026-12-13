@@ -920,7 +920,7 @@ void test_sag_does_not_send_the_runner_to_rest() {
   }
   CHECK(r.mind.behaviour_active() && r.mind.sitting_variant());
   CHECKF(r.posture_goal() != KILO_POSTURE_REST, "posture %d", r.posture_goal());  // SIT (or an alive move's trick)
-  CHECK(!r.mind.tired() && !r.mind.runner().context().state.tired);
+  CHECK(!r.mind.tired() && r.mind.runner().context().state.battery_level == KILO_PACK_LEVEL_OK);
   CHECK(!r.log.has("battery: tired"));
   // the raw reading is still what the metrics and kilo status show
   char line[256];
@@ -1086,8 +1086,9 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.body.batt_mv = 5000;
     r.run_ms(2000);
-    double pct;
-    CHECK(!r.mind.tired() && !r.mind.rested_pct(&pct));
+    uint16_t mv;
+    CHECK(!r.mind.tired() && !r.mind.kilo().now.battery.rested_mv(&mv) &&
+          r.mind.kilo().now.battery.level() == KILO_PACK_LEVEL_USB);
   }
 }
 
@@ -1649,12 +1650,12 @@ void test_alive_tricks_through_the_mind() {
 // the idle layer's tricks are refused, one refusal a drawn trick (a refusal is a draw: the layer waits its
 // 0.5 to 1.5 x alive.trick_every_s before the next), the same why in its log line, no signal; its small moves
 // and the postures go on (they are not named moves: not judged). The worst case: the personality's energy not
-// capped by the battery (drives.energy.battery_*_pct), so the tree stays awake and the layer draws as often
+// capped by the battery (drives.energy.battery_*_mv), so the tree stays awake and the layer draws as often
 // as it ever does (with the personality's own cap he naps most of the time at this charge).
 void test_random_mode_on_a_low_battery() {
   static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_empty_pct = 0;
-  awake.battery_full_pct = 1;
+  awake.battery_empty_mv = 0;
+  awake.battery_full_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;
@@ -1694,8 +1695,8 @@ void test_random_mode_on_a_low_battery() {
 // the same pack afterwards are refused without a signal.
 void test_asked_trick_refused_for_the_battery() {
   static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_empty_pct = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
-  awake.battery_full_pct = 1;
+  awake.battery_empty_mv = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
+  awake.battery_full_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;

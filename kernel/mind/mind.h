@@ -85,6 +85,7 @@
 #include "remote/remote.h"
 #include "signal/signal.h"
 #include "sound/player.h"
+#include "state/kilo.h"
 #include "tricks/player.h"
 #include "util/logring.h"
 #include "util/pass_watch.h"
@@ -188,13 +189,12 @@ class Mind final : public LinkListener,
   void on_refused(uint8_t goal_type, uint8_t reason) override;
   // remote::TrickNotes
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
-  // The battery at rest (power/battery.h RestedBattery), false if none or on USB power: what the
-  // self-measurement's refusal judges.
-  bool rested_mv(uint16_t* mv);
+  // What Kilo is and what he is now (state/kilo.h): every part of the mind reads the battery here.
+  const state::Kilo& kilo() const { return kilo_; }
   // Whether the named move `move` may start on the battery now: the one rule for every named move, whoever
   // asks (spec [battery] move_*). The maker judges every ask by it (engine/maker.h BatteryJudge), the
   // intent's get-up each try (battery_allows). On USB power (NO_BATTERY) every move may: there is no pack
-  // to judge. Else the pack at rest (power/battery.h RestedBattery; without that, the last reading; without
+  // to judge. Else the pack at rest (Kilo::now.battery; without that, the last reading; without
   // TELEMETRY, none: refused) at or above the move's limit (move_min_mv). Refused: why
   // (power::battery_refusal) for the asker's log line, and a REFUSED trick run in the recording (counted in
   // the metrics' refusals). The eye signal is the asker's: a key's and the get-up's, never the behaviour's
@@ -396,6 +396,7 @@ class Mind final : public LinkListener,
 
   Clock& clock_;
   MindConfig cfg_;
+  state::Kilo kilo_;  // what he is and is now (kilo()); before the parts that hold a reference into it
   LogRing log_;
   SerialLink link_;
   NoListener no_listener_;
@@ -482,9 +483,10 @@ class Mind final : public LinkListener,
   uint16_t posture_seen_ = 0xFFFFu;  // the SET_POSTURE goal last seen (code, flags): a change moves the body
   void posture_moves();
   void sound_events();
-  // Low battery (power/battery.h tired, judged at rest): the eyes' orange and the behaviour's rest.
-  bool tired_ = false;
+  // The battery (Kilo::now.battery) once a pass, before the behaviour runner: its window moves on with
+  // time. battery_changed(): whenever it changed, the log's line for tired and the BATTERY record.
   void battery_step();
+  void battery_changed();
   // Signs of a failing supply (docs/how-it-works.md, the battery), each a warning with the pack's voltage and
   // what played: the Pi's own under-voltage flag (asked once a second), the board restarting while the Pi
   // ran (on_reboot), and the board up much longer than this mind at the first STATS (the Pi restarted while
@@ -494,16 +496,12 @@ class Mind final : public LinkListener,
   void supply_step(uint64_t now);
   void what_plays(char* out, uint32_t n);
   void pack_now(char* out, uint32_t n);
-  uint16_t last_batt_mv_ = 0;     // the last TELEMETRY's batt_mv (0: none), kept across a board restart
   uint64_t throttled_next_us_ = 0;
   uint32_t throttled_ = 0;
   bool throttled_known_ = false;
   bool body_ahead_checked_ = false;
  public:
-  bool tired() const { return tired_; }
-  // The battery at rest in percent on the resting curve (the behaviour's critical mark and its energy read
-  // it); false if none.
-  bool rested_pct(double* pct) const;
+  bool tired() const { return kilo_.now.battery.tired(); }
  private:
   bool trick_playing() const;     // a trick other than the alive layer's small moves
   bool idle_standing();           // the alive layer's Standing mode may run (behaviour/alive.h)

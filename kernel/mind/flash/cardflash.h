@@ -22,9 +22,12 @@
 //      CRC-32) FAILED: not retried. Only a changed image (or `kilo card`,
 //      which removes body-result.txt when it writes the image) tries again.
 //      This is what keeps a bad image from flashing at every boot.
-//   5. the battery reads under kMinBatteryMv (spec [battery]): REFUSED,
-//      checked again at the next boot (charge it first). On USB power, or
-//      with no TELEMETRY (no firmware), there is no reading and no refusal.
+//   5. the pack at rest (Kilo's battery, power/battery.h Battery) under its
+//      flash mark (spec [battery] flash_min_mv): REFUSED, checked again at
+//      the next boot (charge it first). The check runs right after the first
+//      TELEMETRY, so the pack at rest is the highest reading so far: he has
+//      not moved yet, so that is the pack at rest. On USB power, or with no
+//      TELEMETRY (no firmware), there is no reading and no refusal.
 //   6. otherwise FLASH: then FLASHED (the HELLO after the reset reports the
 //      image's build) or FAILED (the flasher's error; recorded once the
 //      body's HELLO comes again, or kHelloWaitUs after the flasher ended).
@@ -52,6 +55,7 @@
 #include "flash/image.h"
 #include "flash/keeper.h"
 #include "link/serial_link.h"
+#include "power/battery.h"
 #include "platform.h"
 #include "signal/signal.h"
 #include "util/logring.h"
@@ -83,8 +87,9 @@ struct CardFacts {
   Manifest manifest;         // body.json's (when it parsed)
   bool has_hello;            // the body's HELLO
   uint32_t body_build;       // ... its fw_build
-  bool has_battery;          // a TELEMETRY with a battery reading (not on USB power)
-  uint16_t batt_mv;
+  bool has_battery;          // a pack at rest (a TELEMETRY with a reading, not on USB power)
+  uint16_t rested_mv;        // ... in mV
+  uint16_t flash_min_mv;     // the flash mark (power/battery.h BatteryMarks)
   bool has_record;           // body-result.txt parsed
   CardRecord record;
 };
@@ -109,7 +114,6 @@ class CardFlash {
  public:
   static constexpr uint64_t kHelloWaitUs = 3000000;     // no HELLO this long after begin(): decide without one
   static constexpr uint64_t kTelemetryWaitUs = 1000000; // after the HELLO, wait this long for a TELEMETRY
-  static constexpr uint16_t kMinBatteryMv = KILO_BATTERY_FLASH_MIN_MV;  // spec [battery]: margin above the body's LOW trip
   static constexpr uint32_t kLogLines = 48;             // log lines kept in the result file, at most
   static constexpr uint32_t kResultMax = 9216;
   static constexpr uint32_t kManifestMax = 1024;
@@ -118,7 +122,9 @@ class CardFlash {
 
   // card: the FAT partition (the kernel updater's store: the same files
   // next to kernel7.img). image: a 32 KB image of its own (not the laptop's).
-  CardFlash(KernelStore& card, FlashImage& image, Flasher& flasher, SerialLink& link, Clock& clock, Log& log);
+  // battery: Kilo's (Mind::kilo().now.battery), which the Mind keeps from the link's TELEMETRY.
+  CardFlash(KernelStore& card, FlashImage& image, Flasher& flasher, SerialLink& link, const power::Battery& battery,
+            Clock& clock, Log& log);
   // The log lines from the check to the end go into the result file.
   void set_ring(const LogRing* ring) { ring_ = ring; }
   void set_host(CardFlashHost* host) { host_ = host; }
@@ -161,6 +167,7 @@ class CardFlash {
   FlashImage& image_;
   Flasher& flasher_;
   SerialLink& link_;
+  const power::Battery& battery_;
   Clock& clock_;
   Log& log_;
   const LogRing* ring_ = nullptr;

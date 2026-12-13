@@ -97,6 +97,7 @@
 #include "net/noise.h"
 #include "platform.h"
 #include "platform_net.h"
+#include "power/battery.h"
 #include "record/recorder.h"
 #include "record/saver.h"
 #include "sound/player.h"
@@ -207,6 +208,8 @@ class HostServer final : public record::BenchSink {
   void attach_tricks(TrickHook& t) { tricks_ = &t; }
   // The gate of CAL and PARAM_SET (the mind: no change while a walk or trick runs).
   void attach_change_gate(ChangeGate& g) { change_gate_ = &g; }
+  // Kilo's battery (Mind::kilo().now.battery): a flash or a kernel update is refused under its flash mark.
+  void attach_battery(const power::Battery& b) { battery_ = &b; }
   void set_posture_hook(HostPostureHook* h) { posture_hook_ = h; }
   // Right after link.poll(), before anyone else uses the command slot: the
   // body's answer to a relayed CAL or PARAM_* is taken here (the slot holds
@@ -442,6 +445,7 @@ class HostServer final : public record::BenchSink {
   };
   RelayJob relay_ = {-1, 0, 0, 0, 0, 0, 0, 0, false, {}, RelayStep::None, 0, 0, 0, false};
   ChangeGate* change_gate_ = nullptr;
+  const power::Battery* battery_ = nullptr;  // null: no battery is judged (a server with no mind)
   HostPostureHook* posture_hook_ = nullptr;
   bool posture(uint8_t code, uint8_t ticks, uint8_t flags);  // through the hook, else SET_POSTURE
 };

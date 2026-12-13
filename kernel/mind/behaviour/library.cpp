@@ -119,14 +119,8 @@ Status PoweroffAction::run(Context& ctx) {
 
 // ---- safety ------------------------------------------------------------------------------
 
-bool Library::battery_critical(const Context& ctx, const Personality& cfg) {
-  const Snapshot& s = ctx.state;
-  if (s.has_battery && s.battery_pct <= cfg.critical_battery_pct) return true;
-  if (ctx.percepts.battery_critical) return true;
-  for (int i = 0; i < s.n_events; i++)
-    if (s.events[i].code == KILO_EVENT_LOW_BATTERY && s.events[i].arg >= kCriticalLevel) return true;
-  return false;
-}
+// Wind down: the battery empty (Kilo::now.battery's level: at or under empty, or the board's CRITICAL trip).
+bool Library::battery_empty(const Context& ctx) { return ctx.state.battery_level == KILO_PACK_LEVEL_EMPTY; }
 
 bool Library::fallen_cond(Context& ctx, void* arg) {
   const Personality& cfg = static_cast<Library*>(arg)->cfg_;
@@ -139,17 +133,19 @@ bool Library::fallen_cond(Context& ctx, void* arg) {
   return ctx.data.has_settle_until && ctx.now < ctx.data.settle_until;
 }
 
-bool Library::wind_down_cond(Context& ctx, void* arg) {
-  const Personality& cfg = static_cast<Library*>(arg)->cfg_;
+bool Library::wind_down_cond(Context& ctx, void*) {
   if (ctx.data.winding_down) return true;
-  if (ctx.data.shutdown_requested || ctx.percepts.shutdown || battery_critical(ctx, cfg)) {
+  if (ctx.data.shutdown_requested || ctx.percepts.shutdown || battery_empty(ctx)) {
     ctx.data.winding_down = true;
     return true;
   }
   return false;
 }
 
-bool Library::low_battery_cond(Context& ctx, void*) { return ctx.state.tired; }
+// Rest: tired (Kilo::now.battery's level TIRED; EMPTY winds down first, a branch before this one).
+bool Library::low_battery_cond(Context& ctx, void*) {
+  return ctx.state.battery_level == KILO_PACK_LEVEL_TIRED || ctx.state.battery_level == KILO_PACK_LEVEL_EMPTY;
+}
 
 // ---- the tree ------------------------------------------------------------------------------
 

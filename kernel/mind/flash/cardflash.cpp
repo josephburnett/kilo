@@ -93,7 +93,7 @@ CardAction decide_card_flash(const CardFacts& f, const char** why) {
     *why = "a flash of this same image failed at an earlier boot (body-result.txt)";
     return CardAction::NotRetried;
   }
-  if (f.has_battery && f.batt_mv < CardFlash::kMinBatteryMv) {
+  if (f.has_battery && f.rested_mv < f.flash_min_mv) {
     *why = "the battery is too low to flash";
     return CardAction::Refuse;
   }
@@ -103,8 +103,9 @@ CardAction decide_card_flash(const CardFacts& f, const char** why) {
 
 // ---- the boot check ----------------------------------------------------------------------
 
-CardFlash::CardFlash(KernelStore& card, FlashImage& image, Flasher& flasher, SerialLink& link, Clock& clock, Log& log)
-    : card_(card), image_(image), flasher_(flasher), link_(link), clock_(clock), log_(log) {}
+CardFlash::CardFlash(KernelStore& card, FlashImage& image, Flasher& flasher, SerialLink& link,
+                     const power::Battery& battery, Clock& clock, Log& log)
+    : card_(card), image_(image), flasher_(flasher), link_(link), battery_(battery), clock_(clock), log_(log) {}
 
 void CardFlash::begin() {
   begin_us_ = clock_.now_us();
@@ -262,8 +263,8 @@ void CardFlash::decide() {
   const BodyState& b = link_.state();
   f.has_hello = b.has_hello;
   f.body_build = b.has_hello ? b.hello.fw_build : 0;
-  f.has_battery = b.has_telemetry && !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) && b.telemetry.batt_mv > 0;
-  f.batt_mv = f.has_battery ? b.telemetry.batt_mv : 0;
+  f.has_battery = battery_.rested_mv(&f.rested_mv);
+  f.flash_min_mv = battery_.marks().flash_min_mv;
   facts_ = f;
   const char* why = nullptr;
   action_ = decide_card_flash(f, &why);
@@ -286,8 +287,8 @@ void CardFlash::decide() {
       return;
     case CardAction::Refuse:
       if (why != why_)  // the battery (an image's fault is in why_ already)
-        format(why_, sizeof why_, "%s: %u mV, under %u mV (too low to flash safely); charge it", why, (unsigned)f.batt_mv,
-               (unsigned)kMinBatteryMv);
+        format(why_, sizeof why_, "%s: %u mV at rest, under %u mV (too low to flash safely); charge it", why,
+               (unsigned)f.rested_mv, (unsigned)f.flash_min_mv);
       logf(log_, LogLevel::Warn, "boot flash check: %s, %s: NOT flashing:", body, card);
       logf(log_, LogLevel::Warn, "boot flash check: %s", why_);
       record(CardOutcome::Refused, why_);
@@ -321,7 +322,8 @@ void CardFlash::decide() {
   format(why_, sizeof why_, "%s: flashing the card's build %08x", f.has_hello ? body : why,
          (unsigned)f.manifest.build);
   if (f.has_battery)
-    logf(log_, LogLevel::Info, "boot flash check: %s, %s, battery %u mV: flashing", body, card, (unsigned)f.batt_mv);
+    logf(log_, LogLevel::Info, "boot flash check: %s, %s, battery %u mV at rest: flashing", body, card,
+         (unsigned)f.rested_mv);
   else
     logf(log_, LogLevel::Info, "boot flash check: %s, %s, no battery reading: flashing", body, card);
   tell(signals::Signal::Flashing, "card flash");  // the eyes white, sent while the link is still ours
@@ -401,7 +403,7 @@ void CardFlash::record(CardOutcome outcome, const char* why) {
       t.add("body after: no HELLO since the flash began\n");
     t.add("error: %s\n", outcome == CardOutcome::Failed ? flash_error_name(s.error) : "none");
   }
-  if (f.has_battery) t.add("battery: %u mV\n", (unsigned)f.batt_mv);
+  if (f.has_battery) t.add("battery: %u mV at rest\n", (unsigned)f.rested_mv);
   else t.add("battery: no reading\n");
   t.add("mind: build %08x, %u ms after the link came up\n", (unsigned)mind_build_, (unsigned)ms_since_begin());
   const char* next = "";

@@ -2,8 +2,9 @@
 arousal, each in [0, 1].
 
 - energy drains while active (and slowly while awake and still), recovers
-  while resting, and is capped by the battery: at ``battery_full_pct`` or more
-  no cap, at ``battery_empty_pct`` or less a cap of 0, linear between.
+  while resting, and is capped by the pack at rest (the mind's, in the snapshot's
+  ``battery_mv``): at ``battery_full_mv`` or more no cap, at ``battery_empty_mv``
+  or less a cap of 0, linear between.
 - curiosity grows while not exploring and is satisfied by exploring.
 - sociability grows while alone and drops while a face is seen or Kilo is
   petted.
@@ -30,7 +31,7 @@ ACTIVITIES = ("rest", "idle", "active", "explore", "social")
 class DriveInputs:
     activity: str = "idle"          # one of ACTIVITIES (from the running behaviour)
     moving: bool = False            # the body reports a stream (a walk, a trick, a get-up)
-    battery_pct: float | None = None
+    battery_mv: int | None = None   # the pack at rest (the mind's Kilo::now.battery); None: no cap
     social: bool = False            # a face is seen or Kilo is petted
     startle: float = 0.0            # 0..1 startle strength this tick (a spike level)
     approaching: bool = False       # fast approach on the ultrasonic
@@ -50,12 +51,12 @@ class Drives:
     def as_dict(self, ndigits: int = 4) -> dict[str, float]:
         return {k: round(v, ndigits) for k, v in asdict(self).items()}
 
-    def battery_cap(self, cfg: dict[str, Any], battery_pct: float | None) -> float:
-        if battery_pct is None:
+    def battery_cap(self, cfg: dict[str, Any], battery_mv: int | None) -> float:
+        if not battery_mv:
             return 1.0
         e = cfg["drives"]["energy"]
-        lo, hi = e["battery_empty_pct"], e["battery_full_pct"]
-        return _clamp((battery_pct - lo) / (hi - lo))
+        lo, hi = e["battery_empty_mv"], e["battery_full_mv"]
+        return _clamp((float(battery_mv) - lo) / (hi - lo))
 
     def update(self, dt: float, inp: DriveInputs, cfg: dict[str, Any],
                rng: random.Random | None = None) -> None:
@@ -98,7 +99,7 @@ class Drives:
             self.energy += rng.gauss(0, k)
             self.curiosity += rng.gauss(0, k)
             self.sociability += rng.gauss(0, k)
-        self.energy = _clamp(min(self.energy, self.battery_cap(cfg, inp.battery_pct)))
+        self.energy = _clamp(min(self.energy, self.battery_cap(cfg, inp.battery_mv)))
         self.curiosity = _clamp(self.curiosity)
         self.sociability = _clamp(self.sociability)
         self.arousal = _clamp(self.arousal)

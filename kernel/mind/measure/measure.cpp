@@ -177,7 +177,7 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
   line(l);
 }
 
-const char* Measure::start(bool has_rested, uint16_t rested_mv) {
+const char* Measure::start(const power::Battery& battery) {
   refused_battery_ = false;
   if (active()) return "already measuring";
   const BodyState& st = link_.state();
@@ -186,12 +186,14 @@ const char* Measure::start(bool has_rested, uint16_t rested_mv) {
   if (!st.has_telemetry || st.epoch == kNoEpoch || !st.alive(now, KILO_BODY_LOST_MS * 1000u))
     return "no telemetry from the body";
   const kilo_telemetry_t& t = st.telemetry;
-  if (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) return "on USB power (no battery)";
-  uint16_t mv = has_rested ? rested_mv : t.batt_mv;
-  if (mv < kMinMv) {
+  if (battery.usb()) return "on USB power (no battery)";
+  uint16_t mv = 0;
+  bool at_rest = false;
+  battery.judge_mv(&mv, &at_rest);
+  const uint16_t need = battery.marks().measure_min_mv;
+  if (mv < need) {
     refused_battery_ = true;
-    format(why_, sizeof why_, "battery %u mV%s (needs %u)", (unsigned)mv, has_rested ? " at rest" : "",
-           (unsigned)kMinMv);
+    format(why_, sizeof why_, "battery %u mV%s (needs %u)", (unsigned)mv, at_rest ? " at rest" : "", (unsigned)need);
     return why_;
   }
   if (t.mode != KILO_MODE_IDLE) {
