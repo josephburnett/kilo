@@ -193,29 +193,28 @@ Where the board's balance through the declared support falls short.
       gives; then the gain and dead band from it.
 
 19. **The rear-up's way down rolls him to his right.**
-    - Gap: in the one play down from the knees -80 stand, the roll
-      correction let go as "lower" began; 0.05 s in he turned about the
-      vertical to his right, at up to 57°/s, still 66° nose up, 12° in
-      all, then rolled from 4.4° left to 13.5° right in 0.53 s, where the
-      watch stopped him; the landing levelled him. His rates, integrated,
-      give the recorded attitude within 2°. The dynamics, the board playing
-      the recorded keys, do not turn him: no one change tried does more
-      than a quarter of it. Ranked: a right hind knee 60 ms slower turns
-      and rolls him the right way (3°, 3.4°) but rolls the rise 10° and
-      the knees -110 stand the wrong way; a left hind shoulder 5 ms late
-      (3.5°, 2.5°) rolls the rise 7° where he rolled 4; a hind foot
-      gripping at 0.15 turns him 2° and rolls nothing; the correction
-      letting go, under 1.5°; the lean as the start, the tail's grip, a
-      front paw's zero 5° off: nothing or the wrong way. The front paws
-      are off the floor until after the stop. The dynamics' legs are rigid
-      sideways and their feet slip only at their grip (inference: what is
-      missing is how he turns on his hind feet). A slower lower overloads
-      the hind servos.
+    - Gap: from the knees -80 stand, 0.06 to 0.12 s into "lower", the
+      nose still 67° up, he swings about the axis through his belly to
+      his right (yaw rate to -60 and -83°/s), from 4 to 7° left to 13.5
+      and 18 right by the watch's stop; the landing levels him. The same
+      whether the correction lets go or is kept through "lower", and
+      whether the stand leaned left (4 to 7°) or right (1°, knees -110);
+      the knees -110 stand's falls swing the same way (-54 to -58°/s).
+      The front video: both hind feet stay put and both hind knees level
+      for 0.3 s while his rear end goes left and his upper body right;
+      the tail's tip stays within about 4 mm of the middle. The dynamics
+      do not move him: no single change tried gives more than a quarter
+      (a right hind knee 60 ms slower 3°, but it rolls the rise 10°; a
+      left hind shoulder 5 ms late 3.5°, rolling the rise 7°; the tail's
+      tip 14 mm left 2°; a slipping hind foot, a front leg late, a front
+      paw's zero, the correction: under 2° or the wrong way).
+      In "lower" the model's hind servos carry less (0.64 to 0.43 kg cm)
+      just as the swing starts. Inference: his right hind leg folds ahead
+      of the left, a servo giving or faster, not the lean nor the tail.
     - Why: the landing, not the plan, saved him.
-    - To close: video from the front of the way down: whether the hind
-      feet stay put as he turns (legs giving sideways), one slides (grip)
-      or the right hind leg folds later (a slow servo); the next plays'
-      roll, yaw rate and corr_roll, the balance now on through "lower".
+    - To close: a slow-motion video from behind of the way down, his hips
+      in view: which hip drops first, and whether the thighs or the legs'
+      sideways bend do it; then that leg's give in the model.
 
 20. **What the balance cannot take back.**
     - Gap: the watch stops a move when the error, carried on at its rate
@@ -439,10 +438,11 @@ Where the board's balance through the declared support falls short.
 40. **He cannot turn on his hind feet in the model.**
     - Gap: the dynamics' legs are rigid sideways and its feet only slip at
       their grip, so nothing turns him about the vertical on the stand; he
-      turned 6° left in the rise and 12° right in the way down.
-    - Why: that turn came before the roll that the watch stopped (item 19).
-    - To close: the front video of the way down says which: the legs giving
-      sideways, a hind foot sliding, or one hind leg folding late.
+      turned 6° left in the rise and 12° right in the way down, the front
+      video showing both hind feet planted while he turned.
+    - Why: that turn comes with the roll that the watch stopped (item 19).
+    - To close: item 19's video from behind; then the legs' sideways give
+      or the uneven fold that turns him.
 
 41. **Leaving sitting for another stance.**
     - Gap: the old way back from "hi" and "good boy" went over although

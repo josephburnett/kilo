@@ -10,6 +10,10 @@ rolled from 4.4 left to 13.5 right as his nose came down. The dynamics reproduce
 up, but not the turn nor the roll: no one physical change tried here does (docs/known-gaps-worklist.md, "The
 rear-up's way down rolls him to his right"); these tests hold that, and what each candidate does.
 
+Boot 32 (fixtures/rear_up_stand_b32.json, the same frames, with the watch's own sample of each reading and the
+board's JOINTS) played it again with the balance kept on through "lower": the same swing to his right. With boot
+28's falls, three boots, both sides of lean and the correction let go or kept, all go to his right.
+
 Simulation only, except the fixture: nothing here has run on Kilo.
 """
 
@@ -268,3 +272,106 @@ def test_a_hind_knee_leans_both_stands_the_same_way(fx):
         r28 = float(np.interp(3.3, (a := D.simulate(t28, p, t_end=3.4)).t, a.roll)) - 0.5
         r31 = float(np.interp(3.5, (b := D.simulate(t31, p, t_end=3.6)).t, b.roll)) - 0.5
         assert r28 * r31 > 0 and min(abs(r28), abs(r31)) > 0.5, (p, r28, r31)
+
+
+# ---- boot 32: the same way down with the balance kept on through "lower" -------------------------------------
+FIXTURE32 = Path(__file__).parent / "fixtures" / "rear_up_stand_b32.json"
+RECORDING32 = Path(__file__).resolve().parents[2] / "data" / "rec-card-b32.krec"
+LOWER32 = 5.4955  # s: "lower" begins (the fold's hold ends: its key's tick)
+STOP32 = 6.056
+
+
+@pytest.fixture(scope="module")
+def fx32():
+    return json.loads(FIXTURE32.read_text())
+
+
+@pytest.fixture(scope="module")
+def rec32(fx32):
+    return np.array(fx32["plays"][0]["t_nose_up_roll_rates_mv_corr_support_limited"], float)
+
+
+def test_the_b32_fixture_is_the_recording(fx32, rec32):
+    """The fixture holds what data/rec-card-b32.krec says: every TELEMETRY from 0.5 s before the play to 1.5 s after
+    the stop, every POSE key, the frames the play's marks name and the watch's own sample of each reading."""
+    if not RECORDING32.exists():
+        pytest.skip("the recording is not in this checkout")
+    from kilo.logs import flight, trickrec as TR, watch as W
+
+    s = flight.load(RECORDING32)
+    p = next(p for p in W.plays(s) if p.name == "rear_up")
+    tr = next(x for x in (TR.trick_run(s, r) for r in s.runs if r.kind == "trick") if x.play_us == p.t_us)
+    got = [((t - p.t_us) / 1e6, -m.pitch / 16, m.roll / 16, m.rate_yaw / 16, m.corr_roll / 16, m.support)
+           for t, m in tr.telemetry]
+    got = np.array([g for g in got if -0.5 <= g[0] <= STOP32 + 1.5])
+    assert got.shape[0] == len(rec32) and np.allclose(got, rec32[:, [0, 1, 2, 5, 8, 9]], atol=2e-3)
+    assert [round((w.t_us - p.t_us) / 1e6, 3) for w in p.samples] == [w[0] for w in fx32["plays"][0]["watch"]]
+    eased = [k.angles for k in p.keys if k.flags & 0x40]
+    eased = [a for i, a in enumerate(eased) if i == 0 or a != eased[i - 1]]  # the stop re-sends "lower"
+    assert eased == [f["angles"] for f in fx32["frames"]] == [f["angles"] for f in json.loads(FIXTURE.read_text())["frames"]]
+
+
+def test_b32_as_recorded(fx32, rec32):
+    """Recorded (boot 32, build d057cb46). The stand 66 to 67.6 nose up against the model's 68.5. Over the half
+    second before "lower" the roll climbs from 2 to 6.9 deg to his left while the board's correction goes to -2.8;
+    the balance stays on through "lower" (support RB LB TAIL), so the correction is carried into it, not let go
+    as in boot 31. 0.12 s into "lower", the nose still 67 up, he starts to swing about the axis through his
+    belly (yaw rate -21, then to -83 deg/s): the roll goes from 6.9 left to 18.2 right at the stop, 0.56 s in,
+    where the watch, which expected 0.5, stopped him."""
+    t = rec32[:, 0]
+    p = fx32["plays"][0]
+    assert p["ended"] == "STOPPED" and p["stopped_by"].startswith("OFF BALANCE at 6.05 s in frame 11: the roll -18.7")
+    st = (t > 3.2) & (t < LOWER32 + 0.1)
+    assert np.all((rec32[st, 1] > 65.8) & (rec32[st, 1] < 67.8))
+    assert at(rec32, LOWER32 - 0.5, 2) < 2.5 and at(rec32, LOWER32 + 0.08, 2) > 6.5
+    assert rec32[(t > LOWER32) & (t < LOWER32 + 0.2), 8].min() < -2.5
+    low = (t > LOWER32) & (t <= STOP32 + 0.01)
+    assert np.all(rec32[low, 9] == 28)
+    first = t[low][np.argmax(rec32[low, 5] < -15)]
+    assert first - LOWER32 < 0.15 and at(rec32, first, 1) > 66.5
+    assert rec32[low, 5].min() < -75 and rec32[low][-1, 2] == pytest.approx(-18.25, abs=0.1)
+    w = np.array(p["watch"], float)
+    assert np.all(w[w[:, 1] == 11, 4] == 0.5)
+
+
+def test_three_boots_go_right_whatever_the_lean_and_the_correction(rec, rec32):
+    """Recorded. Boot 28 (knees -110, no balance on the tripod) leaned 1.1 deg to his right on the stand, boot 31
+    4.3 to his left with the correction let go in "lower", boot 32 6.9 to his left with it kept: each way down
+    swung him to his right, the yaw rate past -55 deg/s, the roll 13.5 to 18.2 right at the stop. Boot 28's two
+    other plays went over to his right on the stand itself with the same swing (yaw rate -54 to -58), where its
+    video has his right hind leg folding first. Neither the lean's side nor the correction sets the side he
+    goes to (inference: something of his right hind leg does)."""
+    b28 = json.loads(B28.read_text())
+    for q in b28["plays"]:
+        a = np.array(q["t_nose_up_roll_rates_mv_corr"], float)
+        s = q["stop_s"]
+        m = (a[:, 0] > s - 0.6) & (a[:, 0] <= s + 0.01)
+        assert a[m, 5].min() < -50 and a[m][-1, 2] < -11 and np.abs(a[:, 8]).max() < 0.25, q["play"]
+    bq = next(q for q in b28["plays"] if q["play"] == "B")
+    a = np.array(bq["t_nose_up_roll_rates_mv_corr"], float)
+    assert -1.3 < float(a[(a[:, 0] > 4.9) & (a[:, 0] < 5.5), 2].mean()) < -0.9
+    for r, lo, stop, lean in ((rec, LOWER, STOP, 4.0), (rec32, LOWER32, STOP32, 6.0)):
+        t = r[:, 0]
+        m = (t > lo) & (t <= stop + 0.01)
+        assert at(r, lo, 2) > lean and r[m, 5].min() < -55 and r[m][-1, 2] < -13
+
+
+@needs_core
+def test_the_dynamics_do_not_reproduce_b32(fx32, rec32):
+    """The board playing boot 32's keys on the body model: the stand's nose up within 2 deg, and the way down
+    neither turns nor rolls him. The tail's tip 14 mm to his left (the tail 10 deg off centre; the front video
+    has it within about 4 mm of the middle) turns and rolls him the right way, but by 2 deg where he went 12 and
+    19: the tail is not the cause on this model."""
+    def run(p):
+        b = Board(None, None, czp=p.czp, sent=fx32["plays"][0]["keys"])
+        try:
+            pr = D.simulate(trick_of(fx32["frames"]), p, end=D.STAND, t_end=STOP32 + 0.05, board=b)
+        finally:
+            b.close()
+        turn = D.turn_rate(pr.nose_up, pr.roll, pr.gyro)
+        return pr, turned(pr.t, turn, LOWER32, STOP32), float(np.interp(STOP32, pr.t, pr.roll))
+    pr, turn, roll = run(N)
+    assert all(abs(float(np.interp(x, pr.t, pr.nose_up)) - at(rec32, x, 1)) < 2.0 for x in np.arange(3.2, 5.4, 0.1))
+    assert abs(turn) < 0.5 and abs(roll - 0.5) < 0.5
+    _, turn, roll = run(N.with_(offsets=(("tail", 10.0),)))
+    assert -3.0 < turn < -1.0 and -3.0 < roll < -1.0
