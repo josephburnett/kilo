@@ -90,59 +90,58 @@ QUANTITIES: dict[str, Q] = {
     "trick_nose_up": Q("tricks", "deg", "a trick frame's nose up", (
         "model.correction.imu_pitch_deg", "model.correction.com_dx_mm", "model.correction.com_dz_mm",
         "model.correction.sag_deg_per_kg_cm", "model.correction.servo_give"), (
-        (3, "Each servo's own behaviour, and the sway"), (6, "Tilt sensor offset, and what held poses keep"),
-        (12, "Height of the centre of mass"), (39, "The predictor's legs do not give"))),
+        (11, "Each servo's own behaviour, and the sway"), (3, "Tilt sensor offset, and what held poses keep"),
+        (2, "Height of the centre of mass"), (12, "The predictor's legs do not give"))),
     "trick_roll": Q("tricks", "deg", "a trick frame's roll", (
         "model.correction.com_dy_mm", "model.correction.imu_roll_deg", "model.correction.leg_dz_mm",
         "model.correction.tripod_lean_deg"), (
-        (5, "Centre of mass to the side, and the lean on the stand"), (13, "He pulls to the left"),
-        (15, "Lean on three legs"))),
+        (1, "Centre of mass to the side, and the lean on the stand"), (16, "He pulls to the left"),
+        (12, "The predictor's legs do not give"))),
     "past_room": Q("room", "deg", "how far past the room to tip the stop's reading went", (
         "model.correction.com_dz_mm", "model.correction.com_dy_mm", "model.foot_r_mm"), (
-        (12, "Height of the centre of mass"), (20, "What the balance cannot take back"), (23, "Tipping margin"))),
+        (2, "Height of the centre of mass"), (24, "What the balance cannot take back"), (20, "Tipping margin"))),
     "pose_nose_up": Q("poses", "deg", "a held pose's nose up", (
         "model.correction.imu_pitch_deg", "model.correction.com_dx_mm", "model.correction.servo_give"), (
-        (6, "Tilt sensor offset, and what held poses keep"), (15, "Lean on three legs"),
-        (39, "The predictor's legs do not give"))),
+        (3, "Tilt sensor offset, and what held poses keep"), (12, "The predictor's legs do not give"))),
     "pose_roll": Q("poses", "deg", "a held pose's roll", (
         "model.correction.com_dy_mm", "model.correction.imu_roll_deg", "model.correction.leg_dz_mm",
         "model.correction.tripod_lean_deg"), (
-        (5, "Centre of mass to the side, and the lean on the stand"), (13, "He pulls to the left"),
-        (15, "Lean on three legs"))),
+        (1, "Centre of mass to the side, and the lean on the stand"), (16, "He pulls to the left"),
+        (12, "The predictor's legs do not give"))),
     "posture_nose_up": Q("poses", "deg", "a posture's nose up, held still", (
-        "model.correction.imu_pitch_deg",), ((6, "Tilt sensor offset, and what held poses keep"),)),
+        "model.correction.imu_pitch_deg",), ((3, "Tilt sensor offset, and what held poses keep"),)),
     "posture_roll": Q("poses", "deg", "a posture's roll, held still", (
         "model.correction.imu_roll_deg", "model.correction.leg_dz_mm"), (
-        (6, "Tilt sensor offset, and what held poses keep"), (13, "He pulls to the left"))),
+        (3, "Tilt sensor offset, and what held poses keep"), (16, "He pulls to the left"))),
     "walk_yaw": Q("walk turn", "deg/s", "a walk's turn rate", (
         "model.travel.{gait}_steer_frac", "model.travel.{gait}_turn_frac", "model.travel.{gait}_yaw_dps",
         "model.travel.{gait}_turn_yaw_dps"), (
-        (8, "Turning"), (13, "He pulls to the left"),
-        (43, "The heading hold assumes the feet deliver the whole stride"))),
+        (15, "Turning"), (16, "He pulls to the left"),
+        (19, "The heading hold assumes the feet deliver the whole stride"))),
     "walk_roll_swing": Q("walk swing", "deg", "a walk's roll swing per step cycle (against the plan's own)", (
         "model.correction.sway_roll_hz", "model.correction.sway_roll_damp"), (
-        (42, "The plan predicts no swing"), (3, "Each servo's own behaviour, and the sway"))),
+        (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
     "walk_nose_up_swing": Q("walk swing", "deg", "a walk's nose-up swing per step cycle (against the plan's own)", (
         "model.correction.sway_pitch_hz", "model.correction.sway_pitch_damp"), (
-        (42, "The plan predicts no swing"), (3, "Each servo's own behaviour, and the sway"))),
+        (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
-        "model.travel.trot_rock_extra_ms",), ((27, "The trot's rock"),)),
+        "model.travel.trot_rock_extra_ms",), ((17, "The trot's rock"),)),
     "ground_frac": Q("ground", "frac", "a walk's ground travel toward a wall, a share of the feet's", (
-        "model.travel.{gait}_ground_frac",), ((7, "Ground travel of the trot and the crawl"),)),
+        "model.travel.{gait}_ground_frac",), ((14, "Ground travel of the trot and the crawl"),)),
     "dip": Q("battery", "mV", "a play's dip in the pack, against the table's", (
-        "battery.pack.moves",), ((28, "Where the hardware gives out on a low pack"),)),
+        "battery.pack.moves",), ((30, "Where the hardware gives out on a low pack"),)),
     "verdict": Q("verdicts", "wrong", "the predictor's verdict against how the play ended", (
         "model.stand_com_x_mm", "model.correction.com_dz_mm", "model.servo.hold_kgcm"), (
-        (2, "What a leg servo holds, and at what voltage"), (23, "Tipping margin"))),
+        (10, "What a leg servo holds, and at what voltage"), (20, "Tipping margin"))),
     "board_roll": Q("board", "deg", "the board's roll correction against its law", (
         "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg",
         "balance.tripod_share_256"), (
-        (31, "The model's params can be set on the body"), (18, "The balance on the hind feet"))),
+        (38, "The board's params can differ from the model"), (22, "The balance on the hind feet"))),
     "board_pitch": Q("board", "deg", "the board's nose-up correction against its law", (
         "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg"), (
-        (31, "The model's params can be set on the body"),)),
+        (38, "The board's params can differ from the model"),)),
     "give_way": Q("strength", "kg cm", "the peak servo load of a play that sagged, against hold_kgcm", (
-        "model.servo.hold_kgcm", "model.servo.hold_over_s"), ((2, "What a leg servo holds, and at what voltage"),)),
+        "model.servo.hold_kgcm", "model.servo.hold_over_s"), ((10, "What a leg servo holds, and at what voltage"),)),
 }
 AREAS = ("tricks", "room", "poses", "walk turn", "walk swing", "ground", "battery", "verdicts", "board", "strength")
 
