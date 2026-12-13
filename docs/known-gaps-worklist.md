@@ -172,11 +172,17 @@ numbers and titles).
     - To close: a step in the correction on the stand, and the roll.
 
 23. **The rear-up's way down rolls him to his right.**
-    - Gap: as "lower" began he turned 12° right and rolled 18° right until
-      the watch stopped him. The dynamics do neither: their legs are rigid
-      sideways, and no single change tried does a quarter of it.
+    - Gap: about 0.1 s into "lower", the nose still 67° up, his upper body
+      swings to his right (to 60 to 80 deg/s) and he turns 12°, rolling 13
+      to 19° until the watch stops him. It is the same with the board's
+      correction kept or let go, and whichever way the stand leaned. Both
+      hind feet stay put while his hips tilt; the tail's tip is within
+      4 mm of the middle. The dynamics do not move him: no change tried
+      gives a quarter of it. Inference: his right hind leg folds ahead of
+      the left.
     - Why: the landing, not the plan, saved him.
-    - To close: the way down filmed from the front.
+    - To close: the way down filmed from behind in slow motion, the hips
+      in view; then that leg's giving way in the model.
 
 24. **What the balance cannot take back.**
     - Gap: the watch stops a move past the room the rigid model gives him:
