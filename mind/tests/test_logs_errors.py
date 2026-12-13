@@ -216,7 +216,7 @@ def test_a_surprise_is_far_outside_the_earlier_boots_and_too_few_say_so():
     assert [r.value for r, _ in x.surprises] == [4.0]
     assert x.moved["tricks"]["way"] == "worse"
     text = errors.format_boot(x)
-    assert "1 surprises" in text and "worklist 3 (Each servo's own behaviour, and the sway)" in text
+    assert "1 surprises" in text and "worklist 11 (Each servo's own behaviour, and the sway)" in text
     assert "tricks: " in text and "worse" in text
 
 
