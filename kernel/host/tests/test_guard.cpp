@@ -37,6 +37,7 @@
 #include "engine/stretch.h"
 #include "power/battery.h"
 #include "remote/client.h"
+#include "remote/keys.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "tests/moves.h"
@@ -875,12 +876,31 @@ void test_still_thresholds() {
 
 // ---- the battery at rest, and the eyes' orange --------------------------------------------
 
-// At a wall: the legs' load sags the reading below the 5 % mark (7000 mV) while
-// he walks and for a moment after; at rest the pack holds 7450 mV. The guard stops him and starts the
-// sitting runner: it must sit, not take the low-battery REST, and the eyes stay the zone's.
+// Tables the battery tests state for themselves (MindConfig::battery_moves), never the spec's, which is
+// written from the recordings after every run: one where every move needs only empty, and one shaped as the
+// pack's table stood when the orange came on at 6981 mV with nothing refused (every key's move learned under
+// empty; designs taken as they are now).
+constexpr power::MoveTable kNoLimits = {nullptr, 0, 0};
+power::MoveTable low_limits_table() {
+  static power::MoveLimit t[] = {{"handshake", 5387, 3, 0}, {"kick", 5382, 4, 0},    {"pop", 5340, 6, 0},
+                                 {"rear_up", 6046, 1, 0},   {"scratch", 5420, 3, 0}, {"table", 5660, 2, 0},
+                                 {"come_here", 5637, 2, 0}};
+  for (power::MoveLimit& m : t) m.design = tricks::move_design(m.name);
+  return power::MoveTable{t, sizeof t / sizeof t[0]};
+}
+MindConfig battery_cfg(const power::MoveTable& table) {
+  MindConfig c = WallRig::remote_cfg();
+  c.battery_moves = table;
+  return c;
+}
+
+// At a wall: the legs' load sags the reading far below the tired mark while he walks and for a moment
+// after; at rest the pack holds above it. The guard stops him and starts the sitting runner: it must sit,
+// not take the low-battery REST, and the eyes stay the zone's. (Untried moves need 7400 mV: tired under
+// 7500; at rest 7600, under load 6900.)
 void test_sag_does_not_send_the_runner_to_rest() {
-  WallRig r(WallRig::remote_cfg(), true);
-  r.body.batt_mv = 7450;
+  WallRig r(battery_cfg(MindRig::kFreshPack), true);
+  r.body.batt_mv = 7600;
   r.run_ms(21000);  // the rig's first 8000 mV out of the window
   r.wall_mm = r.travel + 1000;
   r.key(A4);
@@ -889,30 +909,56 @@ void test_sag_does_not_send_the_runner_to_rest() {
   for (int i = 0; i < 20000 / 4 && !held; i++) {
     bool loaded = r.mind.walker().active() || r.body.mode == KILO_MODE_STREAM;
     if (loaded) walked_until = r.body.clock.t;
-    r.body.batt_mv = loaded || r.body.clock.t < walked_until + 1500000 ? 6900 : 7450;  // the sag, 1.5 s after too
+    r.body.batt_mv = loaded || r.body.clock.t < walked_until + 1500000 ? 6900 : 7600;  // the sag, 1.5 s after too
     r.pass();
     held = r.mind.guard().action() == Action::Holding;
   }
   CHECK(held);
   for (int i = 0; i < 4000 / 4; i++) {
-    r.body.batt_mv = r.body.clock.t < walked_until + 1500000 ? 6900 : 7450;
+    r.body.batt_mv = r.body.clock.t < walked_until + 1500000 ? 6900 : 7600;
     r.pass();
   }
   CHECK(r.mind.behaviour_active() && r.mind.sitting_variant());
   CHECKF(r.posture_goal() != KILO_POSTURE_REST, "posture %d", r.posture_goal());  // SIT (or an alive move's trick)
-  CHECK(!r.mind.runner().context().data.low_battery && !r.mind.tired());
-  double pct = 0;
-  CHECK(r.mind.rested_pct(&pct) && pct > 30);
+  CHECK(!r.mind.tired() && !r.mind.runner().context().state.tired);
   CHECK(!r.log.has("battery: tired"));
   // the raw reading is still what the metrics and kilo status show
   char line[256];
   r.mind.metric_line(13, line, 201);
-  CHECKF(std::strstr(line, "battery: mv=7450 min_mv=6900 ") == line && std::strstr(line, " rested_mv=7450") != nullptr,
+  CHECKF(std::strstr(line, "battery: mv=7600 min_mv=6900 ") == line && std::strstr(line, " rested_mv=7600") != nullptr,
          "%s", line);
 }
 
-// Genuinely low at rest (6950 mV, about 4 %): the runner rests, the eyes are orange while the way is
-// clear (with the runner on or off), blue and red win; +5 % clears it; the body's LOW_BATT too.
+// Tired (power/battery.h tired): what every move on a key needs (the highest move_min_mv of them), and the
+// margin above it and the hysteresis past that (spec [battery] tired_margin_mv, tired_clear_mv).
+void test_tired_marks() {
+  CHECK(power::keys_need_mv(kNoLimits) == KILO_BATTERY_EMPTY_MV);
+  CHECK(power::keys_need_mv(MindRig::kFreshPack) == 7400);  // every key's move untried: the table's untried limit
+  CHECK(power::keys_need_mv(low_limits_table()) == KILO_BATTERY_EMPTY_MV);  // learned under empty: empty
+  // a learned limit on a key's move (A3's hi, B1's get-up) moves it; one on a move no key asks for, or of an
+  // older design, does not
+  CHECK(remote::on_a_key("hi") && !remote::on_a_key("dig") && remote::on_a_key("rear_up"));
+  static power::MoveLimit t[] = {{"hi", 7300, 2, 0}, {"dig", 7900, 1, 0}, {"rear_up", 8000, 1, 0}, {"pop", 7350, 6, 0}};
+  t[0].design = tricks::move_design("hi");
+  t[1].design = tricks::move_design("dig");
+  t[2].design = (uint16_t)(tricks::move_design("rear_up") + 1);  // not its current design
+  t[3].design = tricks::move_design("pop");
+  CHECK(power::keys_need_mv(power::MoveTable{t, 3}) == 7300);
+  CHECK(power::keys_need_mv(power::MoveTable{t, 4}) == 7350);
+  // the marks: tired under need + margin; once tired, until need + margin + clear
+  const uint16_t need = 7000;
+  const uint16_t under = (uint16_t)(need + KILO_BATTERY_TIRED_MARGIN_MV), clear = (uint16_t)(under + KILO_BATTERY_TIRED_CLEAR_MV);
+  CHECK(power::tired_under_mv(need) == under && power::tired_clear_mv(need) == clear);
+  CHECK(!power::tired(false, false, true, under, need) && power::tired(false, false, true, under - 1, need));
+  CHECK(power::tired(true, false, true, clear - 1, need) && !power::tired(true, false, true, clear, need));
+  CHECK(power::tired(false, true, true, 8400, need) && power::tired(true, true, false, 0, need));  // LOW_BATT
+  CHECK(!power::tired(true, false, false, 0, need) && !power::tired(false, false, false, 0, need));  // no reading
+}
+
+// The eyes and the behaviour's rest on the one mark: with the pack's table as it stood (every key's move
+// needs only empty), green at 6981 mV at rest; just under the margin above it orange, and the runner rests
+// on the same tick; orange through the hysteresis; green again past it, the runner out of its rest on the
+// same tick. A table with a higher learned limit on a key's move moves the mark with it.
 void test_low_at_rest_rests_and_the_eyes_are_orange() {
   auto rgb = [](WallRig& r) {
     const Goal* g = r.mind.link().goal(KILO_MSG_SET_EYES);
@@ -920,40 +966,85 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
   };
   const int green = kEyeLevel << 8, orange = (kEyeLevel << 16) | (kOrangeGreen << 8), blue = kEyeLevel,
             red = kEyeLevel << 16;
+  // each runner tick: it rests (low_battery) exactly while the Mind is tired
+  auto run_watching = [](WallRig& r, int ms, uint32_t& mismatches) {
+    uint32_t ticks = r.mind.runner().ticks();
+    for (int i = 0; i < ms / 4; i++) {
+      r.pass();
+      if (!r.mind.behaviour_active() || r.mind.runner().ticks() == ticks) continue;
+      ticks = r.mind.runner().ticks();
+      const behaviour::Choice* c = r.mind.runner().record().choice;
+      bool rests = c != nullptr && c->name != nullptr && std::strcmp(c->name, "low_battery") == 0;
+      if (rests != r.mind.tired()) mismatches++;
+    }
+  };
   {
-    WallRig r(WallRig::remote_cfg(), true);
+    power::MoveTable table = low_limits_table();
+    const uint16_t need = power::keys_need_mv(table);
+    const uint16_t under = (uint16_t)power::tired_under_mv(need), clear = (uint16_t)power::tired_clear_mv(need);
+    WallRig r(battery_cfg(table), true);
     r.wall = false;
-    r.run_ms(1000);  // ready: green
-    CHECK(rgb(r) == green);
-    r.body.batt_mv = 6950;
-    r.run_ms(500);  // the higher readings before still in the window: not yet
+    r.body.batt_mv = 6981;
+    r.run_ms(22000);  // the rig's first 8000 mV out of the window
+    CHECKF(!r.mind.tired() && rgb(r) == green, "6981 mV at rest, the keys' moves need %u", (unsigned)need);
+    r.key(A5);  // the behaviour on
+    uint32_t mismatches = 0;
+    run_watching(r, 3000, mismatches);
+    CHECK(r.mind.behaviour_active() && !r.mind.tired());
+    // just under the margin
+    r.body.batt_mv = (uint16_t)(under - 1);
+    run_watching(r, 500, mismatches);  // the higher readings before still in the window: not yet
     CHECK(!r.mind.tired());
-    r.run_ms(21000);
+    run_watching(r, 21000, mismatches);
     CHECK(r.mind.tired() && r.mind.guard().eyes() == Eyes::Orange && rgb(r) == orange);
-    CHECK(r.log.has("battery: tired (6950 mV at rest, 4 %, below 5 %): the eyes orange while the way is clear"));
+    char want[160];
+    std::snprintf(want, sizeof want,
+                  "battery: tired (%u mV at rest, under %u: close to refusing moves, a key's move needs %u): the "
+                  "eyes orange while the way is clear",
+                  (unsigned)(under - 1), (unsigned)under, (unsigned)need);
+    CHECKF(r.log.has(want), "%s", want);
     kilo_host_guard_status_t st;
     r.mind.guard().fill(st);
     CHECK(st.eyes == KILO_GUARD_EYES_ORANGE && st.zone == KILO_GUARD_ZONE_GREEN);
     char line[256];
     r.mind.metric_line(9, line, 201);
     CHECKF(std::strstr(line, " zone=green ") != nullptr && std::strstr(line, " eyes=orange ") != nullptr, "%s", line);
-    // the runner: the low-battery branch, REST
-    r.key(A5);
-    r.run_ms(3000);
-    CHECK(r.mind.runner().context().data.low_battery);
+    run_watching(r, 3000, mismatches);  // the runner: the low-battery branch, REST
     CHECKF(r.posture_goal() == KILO_POSTURE_REST, "posture %d", r.posture_goal());
+    // within the hysteresis: still tired
+    r.body.batt_mv = (uint16_t)(clear - 1);
+    run_watching(r, 1000, mismatches);
+    CHECK(r.mind.tired() && rgb(r) == orange);
+    r.body.batt_mv = clear;
+    run_watching(r, 1000, mismatches);
+    std::snprintf(want, sizeof want, "battery: no longer tired (%u mV at rest, %u clears it)", (unsigned)clear,
+                  (unsigned)clear);
+    CHECKF(!r.mind.tired() && rgb(r) == green && r.log.has(want), "%s", want);
+    run_watching(r, 3000, mismatches);
+    CHECKF(mismatches == 0, "%u runner ticks rested while the Mind was not tired, or the other way",
+           (unsigned)mismatches);
     r.key(B6);
-    // 8 %: still tired (it clears at 10 %)
-    r.body.batt_mv = 7100;
-    r.run_ms(1000);
+  }
+  {  // a higher learned limit on a key's move (A3's hi) moves the mark with it
+    static power::MoveLimit t[] = {{"hi", 7300, 2, 0}};
+    t[0].design = tricks::move_design("hi");
+    const power::MoveTable table = {t, 1};
+    CHECK(power::keys_need_mv(table) == 7300);
+    WallRig r(battery_cfg(table), true);
+    r.wall = false;
+    r.body.batt_mv = 6981;
+    r.run_ms(22000);
+    CHECK(r.mind.tired() && rgb(r) == orange);
+    r.body.batt_mv = (uint16_t)power::tired_under_mv(7300);  // at the margin, but tired until the hysteresis
+    r.run_ms(500);
     CHECK(r.mind.tired());
-    r.body.batt_mv = 7200;  // 12 %
-    r.run_ms(1000);
-    CHECK(!r.mind.tired() && rgb(r) == green && r.log.has("battery: no longer tired (7200 mV at rest, 12 %)"));
+    r.body.batt_mv = (uint16_t)power::tired_clear_mv(7300);
+    r.run_ms(500);
+    CHECK(!r.mind.tired() && rgb(r) == green);
   }
   {  // tired, then a wall: blue and red win over orange, and orange comes back when clear
-    WallRig r(WallRig::remote_cfg(), true);
-    r.body.batt_mv = 6950;
+    WallRig r(battery_cfg(MindRig::kFreshPack), true);
+    r.body.batt_mv = 7450;  // untried moves need 7400: tired under 7500
     r.run_ms(21000);
     CHECK(r.mind.tired() && rgb(r) == orange);
     // (a tired Kilo that stops at a wall then lies down in the runner's REST, and lying the range is the
@@ -980,7 +1071,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     CHECKF(r.mind.guard().zone() == Zone::Green && rgb(r) == orange, "zone %s", zone_name(r.mind.guard().zone()));
   }
   {  // the body's LOW_BATT mode: tired whatever the reading
-    WallRig r(WallRig::remote_cfg(), true);
+    WallRig r(battery_cfg(kNoLimits), true);
     r.wall = false;
     r.body.mode = KILO_MODE_LOW_BATT;
     r.run_ms(1000);  // (and ready)
@@ -990,7 +1081,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     CHECK(!r.mind.tired() && rgb(r) == green);
   }
   {  // USB power: no reading, never tired
-    WallRig r(WallRig::remote_cfg(), true);
+    WallRig r(battery_cfg(kNoLimits), true);
     r.wall = false;
     r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.body.batt_mv = 5000;
@@ -1567,9 +1658,10 @@ void test_random_mode_on_a_low_battery() {
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;
-  cfg.battery_moves = MindRig::kFreshPack;
+  cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
-  uint16_t low = (uint16_t)(r.mind.move_min_mv("stretch") - 100);  // above the tree's low-battery mark
+  uint16_t low = (uint16_t)(r.mind.move_min_mv("stretch") - 100);  // above the tired mark: the keys' moves need empty
+  CHECK(low >= power::tired_clear_mv(power::keys_need_mv(cfg.battery_moves)));
   r.wall = false;
   r.body.batt_mv = low;
   r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)
@@ -1607,7 +1699,7 @@ void test_asked_trick_refused_for_the_battery() {
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;
-  cfg.battery_moves = MindRig::kFreshPack;
+  cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
   r.wall = false;
   r.body.batt_mv = (uint16_t)(r.mind.move_min_mv("stretch") - 100);
@@ -1689,6 +1781,7 @@ int main() {
   test_eyes();
   test_rested_battery();
   test_sag_does_not_send_the_runner_to_rest();
+  test_tired_marks();
   test_low_at_rest_rests_and_the_eyes_are_orange();
   test_alive_moves();
   test_alive_waits_for_the_posture();

@@ -1,5 +1,7 @@
 #include "power/battery.h"
 #include "proto/kilo_protocol.h"
+#include "remote/keys.h"
+#include "tricks/model.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -26,6 +28,23 @@ uint16_t move_min_mv(const MoveTable& table, const char* move, uint16_t design, 
   }
   if (plays != nullptr) *plays = 0;
   return table.unrun_mv > KILO_BATTERY_EMPTY_MV ? table.unrun_mv : (uint16_t)KILO_BATTERY_EMPTY_MV;
+}
+
+uint16_t keys_need_mv(const MoveTable& table) {
+  uint16_t need = KILO_BATTERY_EMPTY_MV;
+  for (const remote::Key& k : remote::kKeyTable) {
+    const char* move = remote::key_move(k);
+    if (move == nullptr) continue;
+    uint16_t m = move_min_mv(table, move, tricks::move_design(move));
+    if (m > need) need = m;
+  }
+  return need;
+}
+
+bool tired(bool was, bool low_mode, bool has, uint16_t rested_mv, uint16_t need_mv) {
+  if (low_mode) return true;
+  if (!has) return false;
+  return rested_mv < (was ? tired_clear_mv(need_mv) : tired_under_mv(need_mv));
 }
 
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays) {

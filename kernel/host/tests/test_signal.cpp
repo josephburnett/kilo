@@ -250,20 +250,21 @@ void test_mind_ready_and_refused_key() {
   MindConfig c = MindRig::remote_cfg();
   c.battery_moves = MindRig::kFreshPack;
   EyeRig r(c);
-  r.body.batt_mv = 7300;  // under the rear-up's 7400 mV (no play on this pack), above tired
+  r.body.batt_mv = 7300;  // under the rear-up's 7400 mV (no play on this pack): tired too (the eyes orange)
   r.start(1500);
   std::vector<std::string> l = r.sent_looks(0);
-  // dark until ready (the HELLO, then TELEMETRY), then steady green: no flashes
-  CHECKF(l.back() == "green" && (l.size() == 1 || (l.size() == 2 && l[0] == "off")),
+  // dark until ready (the HELLO, then TELEMETRY), then steady orange (tired: power/battery.h tired): no flashes
+  CHECKF(l.back() == "orange" && (l.size() == 1 || (l.size() == 2 && l[0] == "off")),
          "%zu looks after the first HELLO (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
-  CHECK(r.log.has("signal ready why=ready") && r.mind.ready() && r.mind.eyes().shown() == 0);
-  // a key refused for the battery (A1's rear-up on a low battery): three quick orange flashes
+  CHECK(r.log.has("signal ready why=ready") && r.mind.ready() && r.mind.eyes().shown() == 0 && r.mind.tired());
+  // a key refused for the battery (A1's rear-up on a low battery): three quick orange flashes, dark between,
+  // then the steady orange again
   size_t from = r.body.count(KILO_MSG_SET_EYES);
   r.key(0x42, 4000);
   l = r.sent_looks(from);
-  while (!l.empty() && l[0] == "green") l.erase(l.begin());  // the green's own repeats (EyeDriver::kRepeatUs)
+  while (!l.empty() && l[0] == "orange" && l.size() > 7) l.erase(l.begin());  // the steady orange's own repeats
   CHECKF(l.size() == 7 && l[0] == "orange" && l[1] == "off" && l[2] == "orange" && l[3] == "off" &&
-             l[4] == "orange" && l[5] == "off" && l[6] == "green",
+             l[4] == "orange" && l[5] == "off" && l[6] == "orange",
          "%zu looks after a key refused for the battery (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
   CHECK(r.log.has("signal refused_battery why=key refused: battery") && !r.log.has("signal refused why="));
   // refused for anything else (on USB power): three purple flashes

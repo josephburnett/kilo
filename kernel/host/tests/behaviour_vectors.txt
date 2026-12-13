@@ -30,7 +30,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.low_battery_pct 5.0
 c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
@@ -5434,7 +5433,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.low_battery_pct 5.0
 c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
@@ -5889,6 +5887,7 @@ o 0.3124471986426843 0.2776456688794797 0.1757152503869484 0.03513193302228084 -
 T 298
 T 299
 s battery 4.0
+s tired 1
 T 300
 b set_balance 0
 b posture rest -
@@ -6344,7 +6343,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.low_battery_pct 5.0
 c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
@@ -6515,7 +6513,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
-c safety.low_battery_pct 5.0
 c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
@@ -10482,7 +10479,6 @@ c selector.noise_period_s 8.0
 c selector.margin 0.1
 c selector.min_dwell_s 3.0
 c selector.urgent startle,greet
-c safety.low_battery_pct 5.0
 c safety.critical_battery_pct 0.0
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0

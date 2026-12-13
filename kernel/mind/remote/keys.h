@@ -68,6 +68,9 @@ inline bool key_repeat(uint16_t arg) { return (arg & kRepeat) != 0; }
 const Key* action_for(uint16_t arg);
 // A trick one of the keys plays (rows 2-3, A1): the random mode leaves those to the keys.
 bool on_a_key(const char* trick);
+// The move asked for by name that key `k` starts (power/battery.h move_min_mv judges it): a trick key's
+// trick, B1's get-up "pop" (intent/intent.cpp); null for a key that starts no named move.
+const char* key_move(const Key& k);
 // "B6 (0x02, stand)", "B6 (0x02, stand) repeat", "? (0x45)": a key for the log.
 void describe(uint16_t arg, char* buf, uint32_t cap);
 

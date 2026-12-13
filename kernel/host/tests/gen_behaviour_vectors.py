@@ -247,6 +247,7 @@ def main() -> int:
             snap("approach_mm_s", None)
         if k == 300:
             snap("battery_pct", 4.0)
+            snap("tired", True)  # the mind's tired (the eyes' orange)
         if k == 600:
             snap("battery_pct", 0.0)
     scenario("fall_startle_low_battery_wind_down", day_cfg(), 1, 0.0, 6000, fall)

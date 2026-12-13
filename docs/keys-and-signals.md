@@ -94,7 +94,7 @@ What the eyes show, highest priority first:
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |
-| steady orange | Ready, nothing in front, and the battery is low. |
+| steady orange | Ready, nothing in front, and the battery is low: just above where the keys' moves would be refused for it. The random mode rests then too. |
 
 Blue and red show in every state once he is ready. A flash waits up to 3 s
 for the guard's colour to clear and is dropped after that.

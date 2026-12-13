@@ -172,9 +172,13 @@ Every move takes the same path, whoever asked for it.
    by then it has drawn the pack as the whole move does.
    On USB power there is no pack to judge. The postures, the walks and the
    random mode's small moves are not judged by it: only the body's own
-   trips hold them back, and the behaviour rests by itself when the pack is
-   low. A refusal is logged with the numbers and recorded as a refused
-   trick; only a key's, the laptop's and the get-up's flash the eyes.
+   trips hold them back. Just above the highest battery at rest any key's
+   move needs (100 mV, `[battery] tired_margin_mv`) Kilo is tired: the eyes
+   turn orange while the way is clear and the behaviour lies down and rests,
+   until the pack at rest is 50 mV higher again (`tired_clear_mv`) and the
+   board is out of its own low-battery mode, which makes him tired too.
+   A refusal is logged with the numbers and recorded as a refused trick;
+   only a key's, the laptop's and the get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
    no play on this pack needs only the pack above empty. The same command

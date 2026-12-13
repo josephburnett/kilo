@@ -134,7 +134,7 @@ def guard_lines(g: Any) -> list[str]:
     dist = f"{g.dist_mm} mm" if g.dist_mm else "no range"
     eyes = enum_name(P.GuardEyes, g.eyes).lower()
     if g.eyes == P.GuardEyes.ORANGE:
-        eyes += ": low battery, Kilo is tired (the battery at rest is low, or the body says LOW_BATT)"
+        eyes += ": low battery, Kilo is tired (the battery at rest is just above where a key's move is refused, or the body says LOW_BATT)"
     lights = "on the eyes" if g.eyes_driven else "not shown: the body firmware has no eyes yet (flash it)"
     speed = f"  at {g.speed_mm_s} mm/s" if g.speed_mm_s else ""
     return [f"guard       {'on' if g.enabled else 'OFF'}  zone {zone}  {enum_name(P.GuardAction, g.action).lower()}  "

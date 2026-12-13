@@ -28,7 +28,9 @@
 //   6. busy (a job he must not be disturbed in: settling for and running
 //      the self-measurement, the righting experiment): white, blinking
 //      slowly;
-//   7. the guard's steady colour: green, or orange when he is tired.
+//   7. the guard's steady colour: green, or orange when he is tired (the
+//      pack at rest just above where a key's move is refused, or the
+//      body's LOW_BATT: power/battery.h tired).
 //
 // Sending (EyeDriver): SET_EYES only on a change of what the eyes should
 // show (or when the link's goal is not it: a laptop set another), plus the

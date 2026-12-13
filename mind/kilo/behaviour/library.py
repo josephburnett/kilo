@@ -20,7 +20,8 @@ Top-level behaviours: idle, explore (stub: no gait yet, looks around
 standing), nap, greet, startle. Safety branches, in priority order: fallen
 (wait for the body's own recovery, then settle), wind-down (critical battery
 or shutdown requested: rest, then ask for poweroff; latched), low battery
-(rest with balance off until it recovers).
+(rest with balance off while the snapshot's ``tired`` holds: the mind's one
+rule for a low battery, which also turns the eyes orange).
 """
 
 from __future__ import annotations
@@ -33,7 +34,6 @@ from .selector import Behaviour, SafetyBranch, UtilitySelector
 from .tree import (RUNNING, SUCCESS, Action, Chance, Condition, Context, Cooldown,
                    ForceSuccess, Node, Repeat, Sequence, Wait)
 
-LOW_BATTERY_HYSTERESIS_PCT = 5.0
 CRITICAL_LEVEL = int(P.BatteryLevel.CRITICAL)  # EVENT LOW_BATTERY arg
 SAD_BEEP = [(64, 120), (60, 120), (55, 300)]
 
@@ -196,16 +196,11 @@ def wind_down_branch(cfg: dict[str, Any]) -> SafetyBranch:
 
 
 def low_battery_branch(cfg: dict[str, Any]) -> SafetyBranch:
-    low = cfg["safety"]["low_battery_pct"]
+    """Rest while the snapshot says he is tired: the mind's one rule for a low battery (kernel
+    power/battery.h tired, which turns the eyes orange too), judged there and given to the tree."""
 
     def cond(ctx: Context) -> bool:
-        pct = ctx.state.get("battery_pct")
-        low_now = ctx.state.get("mode") == "LOW_BATT" or (pct is not None and pct < low)
-        if low_now:
-            ctx.data["low_battery"] = True
-        elif ctx.data.get("low_battery") and (pct is None or pct >= low + LOW_BATTERY_HYSTERESIS_PCT):
-            ctx.data["low_battery"] = False
-        return bool(ctx.data.get("low_battery"))
+        return bool(ctx.state.get("tired"))
 
     tree = Sequence("rest_low_battery", [set_balance(False), posture("rest"), forever()])
     return SafetyBranch("low_battery", cond, tree)

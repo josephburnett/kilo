@@ -1798,9 +1798,12 @@ enum kilo_param_id {
    with no limit needs only that); MOVES_INIT: {name, the mV at rest it needs, the plays that rests on,
    their design} per move (spec [battery.pack.moves]), the pack's since PACK_SINCE_BOOT; the self-
    measurement needs MEASURE_MIN_MV; the card flash refuses below FLASH_MIN_MV; the resting curve, pack mV
-   -> percent, interpolated and clamped. */
+   -> percent, interpolated and clamped; tired: the pack at rest under TIRED_MARGIN_MV above what every
+   move on a key needs, until TIRED_CLEAR_MV more. */
 #define KILO_BATTERY_EMPTY_MV 6600u
 #define KILO_BATTERY_MEASURE_MIN_MV 7400u
+#define KILO_BATTERY_TIRED_MARGIN_MV 100u
+#define KILO_BATTERY_TIRED_CLEAR_MV 50u
 #define KILO_BATTERY_PACK_SINCE_BOOT 1u
 #define KILO_BATTERY_MOVE_COUNT 12
 #define KILO_BATTERY_MOVES_INIT { {"butt_up", 5531u, 2u, 1u}, {"check_around", 5829u, 1u, 1u}, {"come_here", 5637u, 2u, 1u}, {"dig", 5864u, 1u, 1u}, {"handshake", 5387u, 3u, 1u}, {"kick", 5382u, 4u, 1u}, {"pop", 5340u, 6u, 1u}, {"rear_up", 6046u, 1u, 4u}, {"scratch", 5420u, 3u, 1u}, {"stretch", 5414u, 3u, 1u}, {"table", 5660u, 2u, 1u}, {"wash_face", 5504u, 2u, 1u} }

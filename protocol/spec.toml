@@ -1197,7 +1197,7 @@ pop = 1
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack). kilo.body.state.battery_percent
 #                 and the kernel's battery_percent (link/body_state.cpp) read it;
-#                 the personality's safety.*_battery_pct marks are percents on it.
+#                 the personality's safety.critical_battery_pct is a percent on it.
 #                 Its first point is empty: no move asked for by name starts with the
 #                 pack at rest below it, and the behaviour winds down there (the cells
 #                 must not sit discharged).
@@ -1208,6 +1208,12 @@ pop = 1
 #                 or the Pi half way
 #   measure_min_mv the self-measurement's battery at rest: it measures the servos at
 #                 their full strength
+#   tired_margin_mv, tired_clear_mv  when Kilo is tired (kernel power/battery.h tired):
+#                 the pack at rest under tired_margin_mv above the battery every move
+#                 on a key needs (the highest move_min_mv of them, below), or the body
+#                 in LOW_BATT. He stops being tired tired_clear_mv higher still. Tired,
+#                 the eyes are orange while the way is clear and the behaviour rests:
+#                 the warning comes just before the keys' moves would be refused.
 #   cell_floor_mv the cells' bottom under load: 2.5 V a cell. The board's CRITICAL
 #                 trip (BATT_CRIT_MV's default) is this number: below it for 1 s he
 #                 goes limp until a restart. The one guard on the cells under load.
@@ -1270,6 +1276,8 @@ curve_mv = [6600, 7000, 7200, 7300, 7400, 7500, 7600, 7800, 8000, 8200, 8400]
 curve_pct = [0, 5, 12, 20, 30, 40, 50, 65, 80, 90, 100]
 flash_min_mv = 6600
 measure_min_mv = 7400
+tired_margin_mv = 100
+tired_clear_mv = 50
 cell_floor_mv = 5000
 move_floor_mv = 5000
 floor_from = ["board_restart"]
@@ -2235,7 +2243,7 @@ RED = 2                        # very close: a forward walk backs off first
 GREEN = 0                      # clear (or nothing seen)
 BLUE = 1                       # too close
 RED = 2                        # very close
-ORANGE = 3                     # low battery: Kilo is tired (the battery at rest below the low mark, or the body's LOW_BATT) and the zone is green; blue and red win over it
+ORANGE = 3                     # low battery: Kilo is tired (the battery at rest close to where a key's move is refused, or the body's LOW_BATT) and the zone is green; blue and red win over it
 
 [enums.guard_action]           # GUARD_STATUS.action
 WATCH = 0                      # nothing to do

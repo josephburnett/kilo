@@ -510,7 +510,8 @@ def test_personality_overrides_and_validation(tmp_path):
         ({"weights": {"idle": {"face*boredom": 1}}}, "unknown term weights.idle.face"),
         ({"drives": {"initial": {"energy": 1.5}}}, "drives.initial.energy"),
         ({"drives": {"energy": {"battery_empty_pct": 70}}}, "battery_empty_pct must be <"),
-        ({"safety": {"critical_battery_pct": 50}}, "critical_battery_pct must be <="),
+        ({"safety": {"critical_battery_pct": 150}}, "safety.critical_battery_pct"),
+        ({"safety": {"low_battery_pct": 5}}, "unknown key 'safety.low_battery_pct'"),  # the mind's tired is the rule
         ({"behaviours": {"idle": {"posture": "dance"}}}, "behaviours.idle.posture"),
         ({"behaviours": {"explore": {"looks": 0}}}, "looks"),
         ({"selector": {"urgent": ["nope"]}}, "selector.urgent"),
@@ -677,7 +678,7 @@ def test_runner_fall_startle_low_battery_wind_down():
         body.snap.update(dist_mm=None, approach_mm_s=None)
         while clock() < 30:
             await asyncio.sleep(0)
-        body.snap.update(battery_pct=4.0)
+        body.snap.update(battery_pct=4.0, tired=True)  # the mind's tired (the eyes' orange)
         while clock() < 60:
             await asyncio.sleep(0)
         body.snap.update(battery_pct=0.0)

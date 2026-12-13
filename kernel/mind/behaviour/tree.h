@@ -50,6 +50,7 @@ struct Snapshot {
   bool moving = false;
   bool has_battery = false;
   double battery_pct = 0;
+  bool tired = false;  // the battery is low (the mind's power/battery.h tired; its hysteresis included)
   bool has_dist = false;
   double dist_mm = 0;
   bool has_approach = false;
@@ -92,7 +93,6 @@ struct Scratch {
   bool winding_down = false;
   bool shutdown_requested = false;
   bool poweroff = false;
-  bool low_battery = false;
   void forget_goals() {
     has_posture = false;
     has_balance = false;

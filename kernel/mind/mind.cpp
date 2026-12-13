@@ -262,6 +262,7 @@ void Mind::poll() {
   lap("the maker (a trick made)");
   if (cfg_.remote) remote_.poll();
   lap("the remote");
+  battery_step();  // before the runner: its snapshot's tired is this pass's
   body_.poll();  // a trick the tree asked for, made by the maker
   if (behaviour_on_) runner_.poll((double)clock_.now_us() / 1e6);
   lap("the behaviour runner");
@@ -280,7 +281,6 @@ void Mind::poll() {
     alive_.poll((double)clock_.now_us() / 1e6, mode, moving, calm, head_held(2), head_held(4), where);
   }
   lap("the alive layer (a trick made)");
-  battery_step();
   supply_step(clock_.now_us());
   head_for_walk();
   posture_moves();
@@ -354,32 +354,35 @@ bool Mind::rested_mv(uint16_t* mv) {
   return sleep_.rested_mv(mv);
 }
 
-// Tired: the battery at rest below the personality's low mark (the behaviour tree's rule and its +5 %
-// to clear), or the body in LOW_BATT; whether or not the behaviour runner is on. The eyes turn orange.
+// Tired (power/battery.h tired, the one answer to "is the battery low"): the pack at rest close to where a
+// key's move would be refused, or the body in LOW_BATT; whether or not the behaviour runner is on. The eyes
+// turn orange (the guard) and the behaviour rests (its snapshot's tired). Judged before the runner's tick, so
+// both change in the same pass.
 void Mind::battery_step() {
   const BodyState& b = link_.state();
   if (b.has_telemetry && b.telemetry.batt_mv != 0 && !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY))
     last_batt_mv_ = b.telemetry.batt_mv;
   bool low_mode = b.has_telemetry && b.telemetry.mode == KILO_MODE_LOW_BATT;
-  double pct = 0;
-  bool has = rested_pct(&pct);
-  double low = personality(cfg_).low_battery_pct;
   uint16_t mv = 0;
-  sleep_.rested_mv(&mv);
-  if (!tired_ && (low_mode || (has && pct < low))) {
-    tired_ = true;
-    if (low_mode && !(has && pct < low))
+  bool has = rested_mv(&mv);
+  uint16_t need = power::keys_need_mv(cfg_.battery_moves);
+  bool now = power::tired(tired_, low_mode, has, mv, need);
+  if (now && !tired_) {
+    if (low_mode && !power::tired(false, false, has, mv, need))
       logf(log_, LogLevel::Info, "battery: tired (the body's LOW_BATT mode): the eyes orange while the way is clear");
     else
-      logf(log_, LogLevel::Info, "battery: tired (%u mV at rest, %d %%, below %d %%): the eyes orange while the way is clear",
-           (unsigned)mv, (int)pct, (int)low);
-  } else if (tired_ && !low_mode && (!has || pct >= low + behaviour::kLowBatteryHysteresisPct)) {
-    tired_ = false;
+      logf(log_, LogLevel::Info,
+           "battery: tired (%u mV at rest, under %u: close to refusing moves, a key's move needs %u): the eyes "
+           "orange while the way is clear",
+           (unsigned)mv, (unsigned)power::tired_under_mv(need), (unsigned)need);
+  } else if (!now && tired_) {
     if (has)
-      logf(log_, LogLevel::Info, "battery: no longer tired (%u mV at rest, %d %%)", (unsigned)mv, (int)pct);
+      logf(log_, LogLevel::Info, "battery: no longer tired (%u mV at rest, %u clears it)", (unsigned)mv,
+           (unsigned)power::tired_clear_mv(need));
     else
       logf(log_, LogLevel::Info, "battery: no longer tired (no battery reading: USB power?)");
   }
+  tired_ = now;
   guard_.set_tired(tired_);
 }
 
@@ -1348,7 +1351,8 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
   out.mode = s.has_telemetry ? s.telemetry.mode : -1;
   out.fallen = s.fallen();
   out.moving = s.moving();
-  out.has_battery = m_.rested_pct(&out.battery_pct);  // at rest: a walk's sag does not send him to REST
+  out.has_battery = m_.rested_pct(&out.battery_pct);  // at rest: a walk's sag does not wind him down
+  out.tired = m_.tired_;  // the eyes' orange (battery_step, before the runner's tick)
   out.has_dist = s.distance_mm(&out.dist_mm);
   out.has_approach = s.approach_mm_s(&out.approach_mm_s);
   for (int i = 0; i < m_.n_events_; i++) out.events[i] = m_.events_[i];

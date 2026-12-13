@@ -611,7 +611,6 @@ struct Golden {
         {"selector.noise_period_s", &Personality::sel_noise_period_s},
         {"selector.margin", &Personality::sel_margin},
         {"selector.min_dwell_s", &Personality::sel_min_dwell_s},
-        {"safety.low_battery_pct", &Personality::low_battery_pct},
         {"safety.critical_battery_pct", &Personality::critical_battery_pct},
         {"safety.wind_down_s", &Personality::wind_down_s},
         {"safety.fallen_settle_s", &Personality::fallen_settle_s},
@@ -737,6 +736,7 @@ struct Golden {
     else if (key == "mode") s.mode = std::atoi(w[2].c_str());
     else if (key == "fallen") s.fallen = w[2] == "1";
     else if (key == "moving") s.moving = w[2] == "1";
+    else if (key == "tired") s.tired = w[2] == "1";
     else if (key == "battery") {
       s.has_battery = !none;
       s.battery_pct = none ? 0 : num(w[2]);

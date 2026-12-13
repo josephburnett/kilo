@@ -10,8 +10,8 @@
 // Safety, in priority order: fallen (wait for the body's own recovery, then
 // fallen_settle_s), wind_down (critical battery, a CRITICAL LOW_BATTERY
 // event or a shutdown request: sad beep, rest, wait wind_down_s, then ask
-// for poweroff; latched), low_battery (balance off, rest, until 5 % above
-// the threshold). Posture and balance goals are sent on change only (cached
+// for poweroff; latched), low_battery (balance off, rest, while the snapshot
+// says he is tired: power/battery.h tired, the eyes' orange too). Posture and balance goals are sent on change only (cached
 // in ctx.data) and re-asserted after the runner forgets them.
 #ifndef KILO_MIND_BEHAVIOUR_LIBRARY_H
 #define KILO_MIND_BEHAVIOUR_LIBRARY_H
@@ -22,7 +22,6 @@
 namespace kilo {
 namespace behaviour {
 
-constexpr double kLowBatteryHysteresisPct = 5.0;  // library.py LOW_BATTERY_HYSTERESIS_PCT
 constexpr int kCriticalLevel = 3;                 // BatteryLevel.CRITICAL (EVENT LOW_BATTERY arg)
 
 // ---- the actions (library.py's helpers) ------------------------------------------------

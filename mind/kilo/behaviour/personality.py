@@ -134,10 +134,7 @@ def validate(cfg: dict[str, Any]) -> None:
     _num(cfg, "selector.min_dwell_s", 0.0, None)
     if not isinstance(s["urgent"], list) or any(u not in BEHAVIOURS for u in s["urgent"]):
         raise PersonalityError(f"selector.urgent must be a list of {', '.join(BEHAVIOURS)}")
-    _num(cfg, "safety.low_battery_pct", 0.0, 100.0)
     _num(cfg, "safety.critical_battery_pct", 0.0, 100.0)
-    if cfg["safety"]["critical_battery_pct"] > cfg["safety"]["low_battery_pct"]:
-        raise PersonalityError("safety.critical_battery_pct must be <= low_battery_pct")
     _num(cfg, "safety.wind_down_s", 0.0, None)
     _num(cfg, "safety.fallen_settle_s", 0.0, None)
     _num(cfg, "percepts.near_mm", 0.0, None)

@@ -66,7 +66,9 @@
 //    for kClearS; after that only the eyes. A hand reaching for him or the floor
 //    seen with the head down never backs him off over and over.
 // The eyes show the zone; while the zone is green and Kilo is tired they
-// are a dim orange instead (the Mind decides: set_tired()). The guard only
+// are a dim orange instead (the Mind decides by power/battery.h tired: the
+// pack at rest just above where a key's move is refused, or the body's
+// LOW_BATT; set_tired()). The guard only
 // names the colour (eyes()); the Mind's eye language (signal/signal.h,
 // docs/keys-and-signals.md) sends it, blue and red over every other signal.
 // The log and the flight recorder: every zone change and action is a line
@@ -247,7 +249,7 @@ class DistanceGuard {
   double floor_mm() const { return floor_mm_; }  // where the floor is in view now (0: not; < 0: every reading)
   double red_now() const { return red_; }
   double speed_now() const { return v_; }
-  // Low battery (the Mind's rule): orange eyes while the zone is green.
+  // Low battery (the Mind's power/battery.h tired): orange eyes while the zone is green.
   void set_tired(bool tired) { tired_ = tired; }
   bool tired() const { return tired_; }
   // The eyes: the colour asked for, and whether the body takes SET_EYES.

@@ -149,15 +149,7 @@ bool Library::wind_down_cond(Context& ctx, void* arg) {
   return false;
 }
 
-bool Library::low_battery_cond(Context& ctx, void* arg) {
-  const Personality& cfg = static_cast<Library*>(arg)->cfg_;
-  const Snapshot& s = ctx.state;
-  bool low_now = s.mode == KILO_MODE_LOW_BATT || (s.has_battery && s.battery_pct < cfg.low_battery_pct);
-  if (low_now) ctx.data.low_battery = true;
-  else if (ctx.data.low_battery && (!s.has_battery || s.battery_pct >= cfg.low_battery_pct + kLowBatteryHysteresisPct))
-    ctx.data.low_battery = false;
-  return ctx.data.low_battery;
-}
+bool Library::low_battery_cond(Context& ctx, void*) { return ctx.state.tired; }
 
 // ---- the tree ------------------------------------------------------------------------------
 

@@ -46,6 +46,19 @@ MoveTable spec_moves();
 // empty; and the plays the limit rests on (*plays). A move with no entry, or whose entry is of another design
 // (the move was redesigned since): the table's unrun_mv, *plays 0.
 uint16_t move_min_mv(const MoveTable& table, const char* move, uint16_t design, uint16_t* plays = nullptr);
+// The battery at rest every move on a key needs (remote/keys.h key_move, each at its current design): the
+// highest move_min_mv of them in `table`. Under it some key's move is refused.
+uint16_t keys_need_mv(const MoveTable& table);
+// Tired: the one answer to "is the battery low", for the eyes' orange (the guard) and the behaviour's rest
+// (behaviour/library.cpp). Tired when the body is in LOW_BATT (`low_mode`), or the pack at rest (`has`,
+// `rested_mv`: RestedBattery; none on USB power) is under need_mv + KILO_BATTERY_TIRED_MARGIN_MV (spec
+// [battery] tired_margin_mv): just above where the keys' moves would be refused. Once tired (`was`), he
+// stays so until the body is out of LOW_BATT and the pack at rest reaches KILO_BATTERY_TIRED_CLEAR_MV more,
+// or there is no reading. `need_mv`: keys_need_mv.
+bool tired(bool was, bool low_mode, bool has, uint16_t rested_mv, uint16_t need_mv);
+// The pack at rest under which he becomes tired, and at or above which he stops being so.
+inline uint32_t tired_under_mv(uint16_t need_mv) { return (uint32_t)need_mv + KILO_BATTERY_TIRED_MARGIN_MV; }
+inline uint32_t tired_clear_mv(uint16_t need_mv) { return tired_under_mv(need_mv) + KILO_BATTERY_TIRED_CLEAR_MV; }
 // A refusal's why, for the log: "battery 7000 mV at rest (needs 7400: no play on this pack)", "... (needs
 // 6376: 3 plays on this pack)"; " at rest" when mv is RestedBattery's.
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays);
@@ -63,8 +76,8 @@ void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_
 // kWindowS: none. During a walk that never pauses for kWindowS the
 // estimate is the walk's lightest moment, still a little low.
 //
-// What judges the battery uses it: the behaviour runner's low and critical
-// battery (Mind::Body::snapshot), the eyes' orange (Mind, the guard). What
+// What judges the battery uses it: tired (the eyes' orange and the behaviour's
+// rest), the behaviour runner's critical battery (Mind::Body::snapshot). What
 // shows the reading (kilo status, the metrics' mv=, the trend) keeps the
 // raw reading; a move's refusal (move_min_mv) judges this one.
 class RestedBattery {

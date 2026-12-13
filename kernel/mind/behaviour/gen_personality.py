@@ -77,7 +77,6 @@ def personality_struct(cfg) -> str:
         ("selector.noise", d(s["noise"])), ("selector.noise_period_s", d(s["noise_period_s"])),
         ("selector.margin", d(s["margin"])), ("selector.min_dwell_s", d(s["min_dwell_s"])),
         ("selector.urgent: " + ", ".join(s["urgent"]), f"0x{urgent:02X}"),
-        ("safety.low_battery_pct", d(sf["low_battery_pct"])),
         ("safety.critical_battery_pct", d(sf["critical_battery_pct"])),
         ("safety.wind_down_s", d(sf["wind_down_s"])), ("safety.fallen_settle_s", d(sf["fallen_settle_s"])),
         ("percepts.near_mm", d(pc["near_mm"])), ("percepts.approach_mm_s", d(pc["approach_mm_s"])),

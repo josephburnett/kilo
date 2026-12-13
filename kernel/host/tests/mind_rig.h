@@ -9,6 +9,8 @@
 #include <cstdio>
 #include "engine/work.h"
 #include "mind.h"
+#include "remote/keys.h"
+#include "tricks/model.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
@@ -30,11 +32,22 @@ struct MindRig {
   virtual ~MindRig() = default;
 
   // A pack with no recorded play (MindConfig::battery_moves) whose untried moves these tests judge at
-  // 7400 mV: above the behaviour's low mark (7000), so a refusal shows while the tree stays awake (the spec's
-  // own untried limit is empty, 6600, where the tree winds down). A test that judges the battery gives the
-  // Mind this table, or one of its own, never the spec's, which is written from the recordings after every
-  // run.
+  // 7400 mV (the spec's own untried limit is empty, 6600, where the tree winds down). Every key's move needs
+  // that too, so he is tired (power/battery.h tired) under 7400 mV plus the margin. A test that judges the
+  // battery gives the Mind this table, or one of its own, never the spec's, which is written from the
+  // recordings after every run.
   static constexpr power::MoveTable kFreshPack = {nullptr, 0, 7400};
+  // kFreshPack with every move a key asks for (remote/keys.h key_move) played down to empty: he is tired only
+  // near empty, so the random mode's own moves (on no key) are refused at 7400 mV while the tree stays awake.
+  static power::MoveTable keys_played_pack() {
+    static power::MoveLimit t[remote::kKeys];
+    uint32_t n = 0;
+    for (const remote::Key& k : remote::kKeyTable) {
+      const char* move = remote::key_move(k);
+      if (move != nullptr) t[n++] = power::MoveLimit{move, 5000, 1, tricks::move_design(move)};
+    }
+    return power::MoveTable{t, n, 7400};
+  }
   // The remote on (kilo-mind-host --remote): the tests' usual start.
   static MindConfig remote_cfg() {
     MindConfig c;

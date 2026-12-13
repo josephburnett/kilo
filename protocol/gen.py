@@ -419,8 +419,8 @@ def validate_shared(spec: dict) -> None:
         if not isinstance(d, int) or isinstance(d, bool) or not 1 <= d <= 0xFFFF:
             raise SpecError(f"designs.{name}: a design number, 1..65535")
     bt = spec["battery"]
-    if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "cell_floor_mv", "move_floor_mv",
-                   "floor_from", "pack", "bounds"}:
+    if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
+                   "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -434,6 +434,9 @@ def validate_shared(spec: dict) -> None:
         raise SpecError("battery: flash_min_mv above BATT_LOW_MV's default, u16")
     if not (isinstance(bt["measure_min_mv"], int) and mv[0] <= bt["measure_min_mv"] <= 0xFFFF):
         raise SpecError("battery: measure_min_mv at or above empty (curve_mv's first point), u16")
+    for k in ("tired_margin_mv", "tired_clear_mv"):
+        if not (isinstance(bt[k], int) and not isinstance(bt[k], bool) and 0 <= bt[k] <= 2000):
+            raise SpecError(f"battery: {k} an integer mV, 0..2000")
     crit = next(p["default"] for p in spec["params"] if p["name"] == "BATT_CRIT_MV")
     cell, floor = bt["cell_floor_mv"], bt["move_floor_mv"]
     if not (isinstance(cell, int) and cell == crit):
@@ -944,9 +947,12 @@ def gen_c_shared(spec: dict, w) -> None:
     w("   with no limit needs only that); MOVES_INIT: {name, the mV at rest it needs, the plays that rests on,")
     w("   their design} per move (spec [battery.pack.moves]), the pack's since PACK_SINCE_BOOT; the self-")
     w("   measurement needs MEASURE_MIN_MV; the card flash refuses below FLASH_MIN_MV; the resting curve, pack mV")
-    w("   -> percent, interpolated and clamped. */")
+    w("   -> percent, interpolated and clamped; tired: the pack at rest under TIRED_MARGIN_MV above what every")
+    w("   move on a key needs, until TIRED_CLEAR_MV more. */")
     w(f"#define KILO_BATTERY_EMPTY_MV {bt['curve_mv'][0]}u")
     w(f"#define KILO_BATTERY_MEASURE_MIN_MV {bt['measure_min_mv']}u")
+    w(f"#define KILO_BATTERY_TIRED_MARGIN_MV {bt['tired_margin_mv']}u")
+    w(f"#define KILO_BATTERY_TIRED_CLEAR_MV {bt['tired_clear_mv']}u")
     w(f"#define KILO_BATTERY_PACK_SINCE_BOOT {bt['pack']['since_boot']}u")
     w(f"#define KILO_BATTERY_MOVE_COUNT {len(mvs)}")
     w("#define KILO_BATTERY_MOVES_INIT { "
@@ -1636,9 +1642,12 @@ def gen_py_shared(spec: dict, w) -> None:
     w("# with no limit needs only that); MOVES: name -> (the mV at rest it needs, the plays that rests on, their")
     w("# design) (spec [battery.pack.moves], kilo.logs.battery); the self-measurement needs MEASURE_MIN_MV; the")
     w("# card flash refuses below FLASH_MIN_MV; the resting curve, (pack mV, percent) ascending, interpolated and")
-    w("# clamped.")
+    w("# clamped; tired: the pack at rest under TIRED_MARGIN_MV above what every move on a key needs, until")
+    w("# TIRED_CLEAR_MV more.")
     w(f"BATTERY_EMPTY_MV = {bt['curve_mv'][0]}")
     w(f"BATTERY_MEASURE_MIN_MV = {bt['measure_min_mv']}")
+    w(f"BATTERY_TIRED_MARGIN_MV = {bt['tired_margin_mv']}")
+    w(f"BATTERY_TIRED_CLEAR_MV = {bt['tired_clear_mv']}")
     w(f"BATTERY_PACK_SINCE_BOOT = {bt['pack']['since_boot']}")
     w("BATTERY_MOVES: dict[str, tuple[int, int, int]] = {"
       + ", ".join(f"{k!r}: ({e['limit_mv']}, {e['plays']}, {e['design']})" for k, e in bt["pack"]["moves"].items())

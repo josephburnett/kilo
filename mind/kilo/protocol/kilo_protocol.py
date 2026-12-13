@@ -3483,9 +3483,12 @@ MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_aro
 # with no limit needs only that); MOVES: name -> (the mV at rest it needs, the plays that rests on, their
 # design) (spec [battery.pack.moves], kilo.logs.battery); the self-measurement needs MEASURE_MIN_MV; the
 # card flash refuses below FLASH_MIN_MV; the resting curve, (pack mV, percent) ascending, interpolated and
-# clamped.
+# clamped; tired: the pack at rest under TIRED_MARGIN_MV above what every move on a key needs, until
+# TIRED_CLEAR_MV more.
 BATTERY_EMPTY_MV = 6600
 BATTERY_MEASURE_MIN_MV = 7400
+BATTERY_TIRED_MARGIN_MV = 100
+BATTERY_TIRED_CLEAR_MV = 50
 BATTERY_PACK_SINCE_BOOT = 1
 BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5531, 2, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'kick': (5382, 4, 1), 'pop': (5340, 6, 1), 'rear_up': (6046, 1, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
 BATTERY_FLASH_MIN_MV = 6600

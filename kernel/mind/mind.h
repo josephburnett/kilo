@@ -482,7 +482,7 @@ class Mind final : public LinkListener,
   uint16_t posture_seen_ = 0xFFFFu;  // the SET_POSTURE goal last seen (code, flags): a change moves the body
   void posture_moves();
   void sound_events();
-  // Low battery, judged at rest (power/battery.h RestedBattery): the eyes' orange.
+  // Low battery (power/battery.h tired, judged at rest): the eyes' orange and the behaviour's rest.
   bool tired_ = false;
   void battery_step();
   // Signs of a failing supply (docs/how-it-works.md, the battery), each a warning with the pack's voltage and
@@ -501,7 +501,8 @@ class Mind final : public LinkListener,
   bool body_ahead_checked_ = false;
  public:
   bool tired() const { return tired_; }
-  // The battery at rest in percent (what the behaviour runner and the eyes judge by); false if none.
+  // The battery at rest in percent on the resting curve (the behaviour's critical mark and its energy read
+  // it); false if none.
   bool rested_pct(double* pct) const;
  private:
   bool trick_playing() const;     // a trick other than the alive layer's small moves

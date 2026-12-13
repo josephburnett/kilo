@@ -42,6 +42,12 @@ bool on_a_key(const char* trick) {
   return false;
 }
 
+const char* key_move(const Key& k) {
+  if (k.kind == Kind::Trick) return k.name;
+  if (k.kind == Kind::Righting) return "pop";
+  return nullptr;
+}
+
 const Key* action_for(uint16_t arg) {
   if (key_repeat(arg)) return nullptr;
   return key_for(key_command(arg));

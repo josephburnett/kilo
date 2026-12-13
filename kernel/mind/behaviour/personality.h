@@ -47,7 +47,7 @@ struct Personality {
   double sel_noise, sel_noise_period_s, sel_margin, sel_min_dwell_s;
   uint8_t urgent;  // bit per BehaviourId
   // safety
-  double low_battery_pct, critical_battery_pct, wind_down_s, fallen_settle_s;
+  double critical_battery_pct, wind_down_s, fallen_settle_s;
   // percepts (the snapshot's ultrasonic fields)
   double near_mm, approach_mm_s;
   // behaviours
