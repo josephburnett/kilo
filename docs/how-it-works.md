@@ -231,6 +231,17 @@ Every move takes the same path, whoever asked for it.
    pack per state and how much faster it falls as it empties, the poses
    whose correction always goes the same way, the trot's rock number. Each
    fit says when the plays are too few for it.
+   The boot check ends with what the run says about the model
+   (`kilo.logs.errors`). Every number the model predicts and the recording
+   measures becomes one residual, measured less today's model: each trick
+   frame's nose up and roll, each held pose, each walk's turn and swing,
+   each move's battery dip, each verdict against how the play ended, and
+   the board's correction against its own law. Each residual is set beside
+   the spread of the same quantity over the earlier boots with the same
+   board protocol. One far outside that spread is a surprise, named with
+   the model numbers and worklist items it bears on.
+   `python -m kilo.logs errors` prints a score per area for every boot, so
+   whether the model is getting better is one table.
 
 Standing, sitting and resting are reached through intents
 (`kernel/mind/intent/`). The mind reads the state estimate (standing,
