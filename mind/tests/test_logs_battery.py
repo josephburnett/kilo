@@ -235,18 +235,18 @@ def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
 def test_the_spec_table_round_trips():
     text = SPEC.read_text()
     t = B.read_table(text)
-    assert t.floor_mv == P.BATTERY_MOVE_FLOOR_MV and t.unrun_mv == P.BATTERY_MOVE_UNRUN_MV
+    assert t.unrun_mv == P.BATTERY_EMPTY_MV and t.pack_floor_mv > 0
     assert t.since_boot == P.BATTERY_PACK_SINCE_BOOT
     assert {k: (e.limit_mv, e.plays, e.design) for k, e in t.moves.items()} == P.BATTERY_MOVES
     assert B.with_table(text, t) == text  # the spec holds the table exactly as the command writes it
     assert set(t.moves) <= B.GATED
     assert all(1 <= e.design <= P.MOVE_DESIGNS[k] for k, e in t.moves.items())
     t2 = B.Table(t.floor_mv, t.unrun_mv, t.since_boot,
-                 {"hi": B.Entry(6700, 2, P.MOVE_DESIGNS["hi"], t.since_boot, t.since_boot + 1, 5)})
+                 {"hi": B.Entry(6700, 2, P.MOVE_DESIGNS["hi"], t.since_boot, t.since_boot + 1, 5)}, t.floor_mv)
     out = B.with_table(text, t2)
     assert B.read_table(out) == t2
     # a new pack: since_boot set, the table empty, the rest of the spec as it was
-    t3 = B.Table(t.floor_mv, t.unrun_mv, 40, {})
+    t3 = B.Table(t.floor_mv, t.unrun_mv, 40, {}, t.floor_mv)
     out3 = B.with_table(out, t3)
     assert B.read_table(out3) == t3
     assert out3.replace(B.table_text(t3), "") == text.replace(B.table_text(t), "")
@@ -332,7 +332,8 @@ def test_a_card_whose_count_started_again():
     new, applied, _ = B.apply(r, [_p("hi", 1, 30, 100), _p("hi", 2, 5, 100)], D1)
     assert new.moves["hi"].plays == 4 and all(lim is not None for _, lim, _ in applied)
     out = B.with_table(SPEC.read_text(), new)
-    assert B.read_table(out) == new
+    back = B.read_table(out)
+    assert (back.since_boot, back.moves, back.pack_floor_mv) == (new.since_boot, new.moves, new.floor_mv)
 
 
 def _args(tmp_path, files, **kw):

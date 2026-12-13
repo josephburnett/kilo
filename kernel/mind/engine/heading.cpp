@@ -56,8 +56,8 @@ static int gait_of(const Gait& g) {
   return 0;
 }
 
-real straight_gain_dps(const planner::BodyModel& m, const Gait&, real v) {
-  return m.steer_turn_frac * wheels_dps(m, v);
+real straight_gain_dps(const planner::BodyModel& m, const Gait& g, real v) {
+  return m.steer_frac[gait_of(g)] * wheels_dps(m, v);
 }
 
 real model_own_dps(const planner::BodyModel& m, int gait, Motion mo) {

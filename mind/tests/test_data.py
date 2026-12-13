@@ -10,6 +10,7 @@ from pathlib import Path
 from kilo import recordings as R
 from kilo.log import DEFAULT_DIR
 from kilo.logs import flight, index
+from kilo.protocol import kilo_protocol as P
 from test_recordings import boot_blocks
 
 REPO_DATA = Path(__file__).resolve().parents[2] / "data"
@@ -60,8 +61,9 @@ def test_the_index_of_a_small_folder(tmp_path):
     index.refresh(tmp_path, fresh=True)
     b2 = json.loads((tmp_path / "index.json").read_text())["boots"][0]
     assert b2["notes"] == "fell twice to his right, tail straight behind" and b2["fetched_by"] == "card"
-    assert {k: v for k, v in b2.items() if k not in ("notes", "fetched_by")} == \
-        {k: v for k, v in b.items() if k not in ("notes", "fetched_by")}
+    assert b2["fetched_at"] is not None and b["fetched_at"] is None  # the card fetch's time: the boot's upper bound
+    assert {k: v for k, v in b2.items() if k not in ("notes", "fetched_by", "fetched_at")} == \
+        {k: v for k, v in b.items() if k not in ("notes", "fetched_by", "fetched_at")}
 
 
 def test_the_committed_index_lists_every_committed_file():
@@ -88,3 +90,57 @@ def test_the_data_holds_no_key_and_no_file_too_large_for_github():
         assert b"PRIVATE KEY" not in raw and b"BEGIN OPENSSH" not in raw, rel
     media = (".mp4", ".mov", ".avi", ".mkv", ".webm", ".jpg", ".jpeg", ".png", ".heic", ".gif", ".m4a", ".mp3", ".wav")
     assert not [n for n in index.data_files(REPO_DATA) if n.lower().endswith(media)]  # photos and videos stay out
+
+
+def test_the_index_reads_the_body_and_the_build_and_dates_the_boot(tmp_path):
+    """A boot of a mind that reads the body after its boot (kernel/mind/link/body_reading.h): the index gives the
+    calibration, the params off the spec's default and every build option; a card fetch's time is the boot's
+    upper bound, a network fetch during the boot dates its start; all of it kept across a rebuild."""
+    from test_flight import T0, blocks, frame, log, tel
+
+    cal = [0] * 16
+    cal[3] = 2 * 16
+    recs = [tel(T0 + j * 40_000, j) for j in range(10)]
+    recs.append(log(T0 + 10, "Kilo mind, build 1cbe6def (KILO-MIND-KERNEL-1), options REAR_UP=1 BEHAVIOUR=0 "
+                              "RECORD_SAVE=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=1"))
+    recs.append(frame(P.WalkRecord.RX, T0 + 100_000, P.CalValues(offset=cal)))
+    for i, info in sorted(P.PARAMS.items()):
+        value = 72 if info.name == "LEG_W_MM" else info.default
+        recs.append(frame(P.WalkRecord.RX, T0 + 120_000 + i * 20_000,
+                          P.ParamValue(id=i, value=value, min=info.min, max=info.max, default=info.default)))
+    recs.append(frame(P.WalkRecord.RX, T0 + 900_000, P.CalValues(offset=[0] * 16)))  # later: a laptop's CAL
+    R.write_boot(tmp_path, 5, blocks(sorted(recs, key=lambda r: r[0]), boot=5, open_last=False), None)
+    R.write_boot(tmp_path, 6, boot_blocks(6, 1), CARD_LOG.replace(b"1cbe6def", b"2cbe6def"))
+    index.refresh(tmp_path, {5: "card", 6: "card"}, when={"wall": 1795000000.0})
+    b5, b6 = json.loads((tmp_path / "index.json").read_text())["boots"]
+    assert b5["options"] == ["REAR_UP=1", "BEHAVIOUR=0", "RECORD_SAVE=0", "LIGHT_SLEEP=1", "SOUND=1", "MDNS=1",
+                             "BOOT_PROBE=1", "PLANNER_BENCH=1"]
+    assert b5["calibration"] == [0, 0, 0, 2.0] + [0] * 12  # the first reading, the boot's own
+    assert b5["params"] == {"read": len(P.PARAMS), "off_default": {"LEG_W_MM": {"value": 72, "default": 70}}}
+    assert b5["fetched_at"] == "2026-11-18T11:06:40Z" and b5["laptop_clock"] is None and b5["started"] is None
+    # an older boot: none of it (null), its options in words as its first line gave them
+    assert b6["calibration"] is None and b6["params"] is None
+    assert b6["options"] == ["rear-up key A1 on: one continuous rear-up"]
+    # a network fetch during boot 6 (written again: live), 600 s into it; a later fetch keeps the first time
+    R.write_boot(tmp_path, 6, boot_blocks(6, 2), CARD_LOG, live=True)
+    index.refresh(tmp_path, {6: "network"}, when={"wall": 1795000600.0, "boot": 6, "uptime_s": 600.04})
+    index.refresh(tmp_path, {5: "card"}, when={"wall": 1795009999.0})
+    index.refresh(tmp_path, fresh=True)
+    b5, b6 = json.loads((tmp_path / "index.json").read_text())["boots"]
+    assert b5["fetched_at"] == "2026-11-18T11:06:40Z"
+    assert b6["fetched_at"] == "2026-11-18T11:06:40Z" and b6["fetched_by"] == "network"
+    assert b6["laptop_clock"] == {"laptop": "2026-11-18T11:16:40Z", "uptime_s": 600.0}
+    assert b6["started"] == "2026-11-18T11:06:40Z" and "laptop's clock" in b6["started_from"]
+
+
+def test_an_index_from_before_the_body_reading_is_described_again(tmp_path):
+    R.write_boot(tmp_path, 4, boot_blocks(4, 1), CARD_LOG)
+    index.refresh(tmp_path)
+    ix = json.loads((tmp_path / "index.json").read_text())
+    for k in index.FIELDS:
+        del ix["boots"][0][k]
+    ix["boots"][0]["notes"] = "kept"
+    (tmp_path / "index.json").write_text(index.text(ix))
+    index.refresh(tmp_path)
+    (b,) = json.loads((tmp_path / "index.json").read_text())["boots"]
+    assert all(k in b for k in index.FIELDS) and b["notes"] == "kept"

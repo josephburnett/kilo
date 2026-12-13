@@ -441,7 +441,7 @@ void Measure::finish(const char* reason, const char* why, bool ok) {
 
 void Measure::ending(uint64_t now) {
   if (restore_divs_ && link_.connected()) {
-    kilo_set_stream_t s = {KILO_TELEMETRY_DEFAULT_DIV, 0, 0};
+    kilo_set_stream_t s = {KILO_TELEMETRY_DEFAULT_DIV, kRecordStreamDiv, kRecordStreamDiv};
     if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s) || now - restore_at_ > 1000000u)
       restore_divs_ = false;
   }
@@ -457,7 +457,7 @@ void Measure::poll() {
       return;
     case Phase::SetStream: {
       if (!req_sent_) {
-        kilo_set_stream_t s = {1, 0, 0};
+        kilo_set_stream_t s = {1, kRecordStreamDiv, kRecordStreamDiv};
         if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s)) {
           req_sent_ = true;
           req_seq_ = link_.req().seq;

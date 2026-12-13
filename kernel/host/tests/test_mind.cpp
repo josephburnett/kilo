@@ -528,9 +528,54 @@ void test_battery_judges_every_asker() {
   CHECK(signals() == sig0 + 3);
 }
 
+// After each body boot the mind reads the body (link/body_reading.h): JOINTS and IMU_RAW once a second, the
+// calibration and every param into the log (and, as frames, the recording), a request at a time, without holding
+// back the ready signal; a param off the spec's default named, a model param's as a warning; a request the body
+// does not answer passed over; all of it again after the body restarts.
+void test_body_reading_after_each_boot() {
+  MindRig r{MindConfig()};
+  r.body.cal[3] = 2 * 16;                             // a joint's zero 2 deg off
+  r.body.params[KILO_PARAM_LEG_W_MM] = 72;            // a model param off the spec's default
+  r.body.params[KILO_PARAM_WD_LIMP_S] = 20;           // and one the model does not read
+  r.body.answer = [](const Sent& s) -> uint8_t {      // the body never answers PARAM_GET 5
+    return s.type == KILO_MSG_PARAM_GET && !s.payload.empty() && s.payload[0] == 5 ? 0xFF : KILO_ACK_STATUS_OK;
+  };
+  r.start(100);
+  CHECK(r.mind.ready());  // the reading does not hold the ready signal back
+  r.run_ms(100);
+  // at most one request a body tick (20 ms): the link is not flooded
+  size_t early = r.body.count(KILO_MSG_SET_STREAM) + r.body.count(KILO_MSG_CAL_GET) + r.body.count(KILO_MSG_PARAM_GET);
+  CHECKF(early >= 3 && early <= 11, "%zu requests in the first 200 ms", early);
+  r.run_ms(1500);
+  CHECK(r.mind.body_reading().done() && r.mind.body_reading().readings() == 1);
+  std::vector<Sent> ss = r.body.of(KILO_MSG_SET_STREAM);
+  CHECK(ss.size() == 1 && ss[0].payload.size() == 3 && ss[0].payload[0] == KILO_TELEMETRY_DEFAULT_DIV &&
+        ss[0].payload[1] == kRecordStreamDiv && ss[0].payload[2] == kRecordStreamDiv);
+  CHECK(r.body.count(KILO_MSG_CAL_GET) == 1);
+  CHECKF(r.body.count(KILO_MSG_PARAM_GET) == KILO_PARAM_COUNT + KILO_CMD_MAX_RETRIES, "%zu PARAM_GET",
+         r.body.count(KILO_MSG_PARAM_GET));  // id 5 tried 1 + retries times, the rest once
+  CHECK(r.log.has("body calibration (deg, joints 0-15): +0.00 +0.00 +0.00 +2.00 +0.00"));
+  CHECK(r.log.has("body param LEG_W_MM is 72 mm, but the mind's model uses the spec's default 70: the body and the "
+                  "model disagree"));
+  CHECK(r.log.has("body param WD_LIMP_S is 20 s (the spec's default 10)"));
+
+  CHECK(r.log.has("body reading: PARAM_GET SLEW_MAX_A16 (id 5) no answer"));
+  CHECK(r.log.has("body params: 18 of 19 read, 2 off the spec's default"));
+  CHECK(r.mind.body_reading().params_off_default() == 2 && r.mind.body_reading().has_cal());
+  // the body restarts (an unsolicited HELLO): read again
+  r.body.answer = [](const Sent&) -> uint8_t { return KILO_ACK_STATUS_OK; };
+  r.body.cal[3] = 0;
+  r.body.hello();
+  r.run_ms(1500);
+  CHECK(r.mind.body_reading().readings() == 2 && r.body.count(KILO_MSG_SET_STREAM) == 2);
+  CHECK(r.body.count(KILO_MSG_CAL_GET) == 2 && r.mind.body_reading().cal()[3] == 0);
+  CHECK(r.log.has("body params: 19 of 19 read, 2 off the spec's default"));
+}
+
 }  // namespace
 
 int main() {
+  test_body_reading_after_each_boot();
   test_remote_through_the_mind();
   test_behaviour_through_the_mind();
   test_behaviour_from_the_remote();

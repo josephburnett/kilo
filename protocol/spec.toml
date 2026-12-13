@@ -36,7 +36,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 4                # 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 5                # 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -531,7 +531,7 @@ fields = [
   { name = "rate_roll", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "rate_yaw", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "dist_mm", type = "u16", unit = "mm", note = "0 = no echo" },
-  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
+  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
   { name = "mode", type = "u8", enum = "mode" },
   { name = "owners", type = "u8", note = "low nibble leg owner, high nibble head owner (enum owner)" },
   { name = "flags", type = "u16", flags = "telemetry_flags" },
@@ -658,7 +658,7 @@ id = 0x8A
 dir = "body_to_pi"
 kind = "event"
 reply_to = "STATS_REQ"
-doc = "23 B of counters."
+doc = "25 B of counters."
 fields = [
   { name = "uptime_s", type = "u32", unit = "s" },
   { name = "overruns", type = "u16" },
@@ -671,6 +671,7 @@ fields = [
   { name = "dmp_rate_hz", type = "u8", unit = "Hz" },
   { name = "pose_dropped", type = "u16", note = "POSE keys dropped: already past, too far ahead, or no room" },
   { name = "pose_underruns", type = "u16", note = "times a stream reached its last key with none queued" },
+  { name = "batt_scale_pm", type = "u16", unit = "permille", note = "the factor the battery reading is scaled by now for the board's own supply (body/src/core/battery.h): 1000 its 5 V regulated; under 1000 the supply has sagged with the pack and the reading is cut by as much" },
 ]
 
 [[messages]]
@@ -771,17 +772,17 @@ model = true
 [[params]]
 name = "BATT_WARN_MV"
 id = 6
-default = 6500
+default = 5200
 min = 5000
 max = 8400
 unit = "mV"
-doc = "Battery WARN trip (filtered, held 5 s)."
+doc = "Battery WARN trip (filtered, held 5 s): TELEMETRY flag BATT_WARN. Just above the CRITICAL trip: nothing above the cells' bottom holds a move back."
 brief = "WARN trip"
 
 [[params]]
 name = "BATT_WARN_CLEAR_MV"
 id = 7
-default = 6700
+default = 5400
 min = 5000
 max = 8400
 unit = "mV"
@@ -791,17 +792,17 @@ brief = "WARN clear"
 [[params]]
 name = "BATT_LOW_MV"
 id = 8
-default = 6200
+default = 5100
 min = 5000
 max = 8400
 unit = "mV"
-doc = "Battery LOW trip: epoch bump, REST, LIMP 2 s later."
+doc = "Battery LOW trip (filtered, held 5 s): epoch bump, REST, LIMP 2 s later, motion refused. Just above the CRITICAL trip: a pack sinking there for seconds lies him down before it latches."
 brief = "LOW trip"
 
 [[params]]
 name = "BATT_LOW_CLEAR_MV"
 id = 9
-default = 6600
+default = 5400
 min = 5000
 max = 8400
 unit = "mV"
@@ -811,11 +812,11 @@ brief = "LOW clear"
 [[params]]
 name = "BATT_CRIT_MV"
 id = 10
-default = 6000
+default = 5000
 min = 5000
 max = 8400
 unit = "mV"
-doc = "Battery CRITICAL trip (held 1 s, latched): LIMP now."
+doc = "Battery CRITICAL trip (filtered, held 1 s, latched): LIMP now. Its default is [battery] cell_floor_mv: 2.5 V a cell."
 brief = "CRITICAL trip (latched)"
 
 [[params]]
@@ -1190,28 +1191,51 @@ stretch = 1
 pop = 1
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
-# Li-ion pack, mV of TELEMETRY batt_mv.
+# Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
+# supply: body/src/core/battery.h).
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack). kilo.body.state.battery_percent
 #                 and the kernel's battery_percent (link/body_state.cpp) read it;
 #                 the personality's safety.*_battery_pct marks are percents on it.
+#                 Its first point is empty: no move asked for by name starts with the
+#                 pack at rest below it, and the behaviour winds down there (the cells
+#                 must not sit discharged).
 #   flash_min_mv  the card flash (kernel flash/cardflash.h), a laptop's flash
 #                 (FLASH_COMMIT, FLASH_ROLLBACK) and a kernel update (UPDATE_BEGIN,
 #                 UPDATE_COMMIT) refuse below this: a flash or a kernel written to
-#                 the card wants margin above the body's LOW trip (BATT_LOW_MV)
-#   move_*        a move's battery (kernel power/battery.h move_min_mv, judged by
-#                 Mind::move_battery): every move asked for by name (the original's
-#                 tricks, the rear-up, the face wash, the pee, the stretch), whoever asks
-#                 (a key, the laptop, the behaviour, the random mode), and the get-up start
-#                 if the pack at rest (the highest reading of the last 20 s), less the dip
-#                 the move causes, stays at or above move_floor_mv (the body's CRITICAL
-#                 trip, BATT_CRIT_MV). A move with no play of its design on this pack
-#                 starts at move_unrun_mv. On USB power (no pack) every move may start. The
-#                 postures and the random mode's small moves are not judged.
+#                 the card wants a pack well above anything that can stop the board
+#                 or the Pi half way
+#   measure_min_mv the self-measurement's battery at rest: it measures the servos at
+#                 their full strength
+#   cell_floor_mv the cells' bottom under load: 2.5 V a cell. The board's CRITICAL
+#                 trip (BATT_CRIT_MV's default) is this number: below it for 1 s he
+#                 goes limp until a restart. The one guard on the cells under load.
+#   move_floor_mv the floor of the move rule: cell_floor_mv, or the highest true voltage
+#                 (the board's filter undone) at which a failure of a kind in floor_from
+#                 happened ([battery.bounds]), whichever is higher. Written by
+#                 `kilo log battery --write`; no margin is added.
+#   floor_from    the kinds of failure that raise the floor: the board restarting under
+#                 the Pi, which stops him and whose voltage the recording holds. The others
+#                 are recorded in [battery.bounds] and do not raise it: a servo gives way
+#                 under load at any voltage (the worklist's strength item); the Pi's
+#                 under-voltage flag is a warning that stops nothing; the board's limp trip
+#                 is the cells' guard itself; a Pi that went down under a move left no
+#                 voltage of that moment on the card (only the last before the move).
+#   The move rule (kernel power/battery.h move_min_mv, judged by Mind::move_battery):
+#                 every move asked for by name (the original's tricks, the rear-up, the
+#                 face wash, the pee, the stretch), whoever asks (a key, the laptop, the
+#                 behaviour, the random mode), and the get-up start if the pack at rest
+#                 (the highest reading of the last 20 s) is at or above the move's limit
+#                 ([battery.pack.moves]) and at or above empty (curve_mv's first point;
+#                 a move with no limit needs only that). On USB power (no pack) every
+#                 move may start. The postures, the walks and the random mode's small
+#                 moves are not judged.
 # [battery.pack]  the pack in Kilo and what each move took from it.
 #   since_boot    the boot the pack went in (the card's boot count, the boot number of
 #                 every recording): a recording from an earlier boot does not count.
+#   floor_mv      the move_floor_mv the limits were written against: when the floor
+#                 moves, `--write` moves every limit by as much.
 #   moves         per move (the name the key table and the log use): limit_mv, the
 #                 battery at rest it needs; plays, how many recorded plays it rests on;
 #                 first_boot, last_boot and last_ms (the mind's clock at the start), the
@@ -1219,7 +1243,7 @@ pop = 1
 #                 were all of. Each play that had the move's hardest part (it ran to
 #                 its end, or it played past the frame of the move's peak servo load
 #                 before it was stopped or fell) moves the limit halfway toward
-#                 move_floor_mv plus the dip measured in it, from move_unrun_mv; a play
+#                 move_floor_mv plus the dip measured in it, from empty; a play
 #                 stopped before that took less than the whole move and does not count,
 #                 nor does a play of another design.
 #                 An entry of a design older than the move's in [designs] is not used:
@@ -1229,29 +1253,51 @@ pop = 1
 #                 A new pack: `kilo log battery --new-pack BOOT --write`, which sets
 #                 since_boot and empties moves. A card whose count started again (a new
 #                 or emptied card) with the same pack: `--card-reset BOOT --write`.
+# [battery.bounds] what the hardware has survived and where it failed, per kind of failure
+#                 (kilo.logs.lowpack: how each shows in a recording): board_limp (the
+#                 board's CRITICAL trip), board_restart (the board started again while the
+#                 Pi ran), pi_undervoltage (the Pi's firmware flagged its supply low),
+#                 pi_restart (the Pi started again while the board kept power),
+#                 servo_gave_way (a play sagged below the model's path). survived_mv: the
+#                 lowest true voltage any recording reached with no failure of that kind
+#                 within lowpack.REACH_S of it (survived_boot: where; 0: no recording);
+#                 failed_mv: the highest true voltage at a failure of that kind (0: none
+#                 yet), with failed_boot, failed_ms (the mind's clock) and failed_move
+#                 (what played). Written by `kilo log battery --write` from the recordings
+#                 given, of any pack: the hardware's limits are not the pack's.
 [battery]
 curve_mv = [6600, 7000, 7200, 7300, 7400, 7500, 7600, 7800, 8000, 8200, 8400]
 curve_pct = [0, 5, 12, 20, 30, 40, 50, 65, 80, 90, 100]
 flash_min_mv = 6600
-move_floor_mv = 6000
-move_unrun_mv = 7400
+measure_min_mv = 7400
+cell_floor_mv = 5000
+move_floor_mv = 5000
+floor_from = ["board_restart"]
 
 [battery.pack]
 since_boot = 1
+floor_mv = 5000
 
 [battery.pack.moves]
-butt_up = { limit_mv = 6531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
-check_around = { limit_mv = 6829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
-come_here = { limit_mv = 6637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
-dig = { limit_mv = 6864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
-handshake = { limit_mv = 6387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
-kick = { limit_mv = 6382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
-pop = { limit_mv = 6340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
-rear_up = { limit_mv = 7046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
-scratch = { limit_mv = 6420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
-stretch = { limit_mv = 6414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
-table = { limit_mv = 6660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
-wash_face = { limit_mv = 6504, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 155960 }
+butt_up = { limit_mv = 5531, plays = 2, design = 1, first_boot = 22, last_boot = 27, last_ms = 111765 }
+check_around = { limit_mv = 5829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
+come_here = { limit_mv = 5637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
+dig = { limit_mv = 5864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
+handshake = { limit_mv = 5387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
+kick = { limit_mv = 5382, plays = 4, design = 1, first_boot = 26, last_boot = 27, last_ms = 220517 }
+pop = { limit_mv = 5340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
+rear_up = { limit_mv = 6046, plays = 1, design = 4, first_boot = 31, last_boot = 31, last_ms = 27632 }
+scratch = { limit_mv = 5420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
+stretch = { limit_mv = 5414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
+table = { limit_mv = 5660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
+wash_face = { limit_mv = 5504, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 155960 }
+
+[battery.bounds]
+board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_undervoltage = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_restart = { survived_mv = 0, survived_boot = 0, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+servo_gave_way = { survived_mv = 6510, survived_boot = 23, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
 # kernel/mind/planner/model.h; the IK limits also body/src/core/ik.cpp). The
@@ -1317,7 +1363,22 @@ servo_tau_ms = 70
 #                      the floor: his roll
 #                      over a side hangs on it (at 0 the pop's left try of boot 20
 #                      gets him up; Kilo stalled); the standing recordings cannot
-#                      see it
+#                      see it. Left: 0, NOT the recordings' value: they bound it
+#                      to -4..-3 (3 to 4 mm to his RIGHT) by the
+#                      predictor's verdict (its corners 3 mm about it) on every
+#                      recorded play near the edge (kilo log learn, margin): the
+#                      pee went over to his right in all three plays (refused at
+#                      0 and below, played at +1), the scratch held in all three
+#                      (refused from -2 up, played at -3 and -4), the paw wash
+#                      held (refused at -5 and below), the kick held (refused at
+#                      +3): -4 to -3. The rear-up's falls and its stand on the
+#                      trick dynamics (2.5 right, mind/tests/test_engine_rear.py)
+#                      say the same side and size. No held attitude sees it (the
+#                      rigid rest's lean on three or four feet is the feet's
+#                      geometry): the kitchen scale under the left and right
+#                      feet measures it. Not yet applied: at -3.5 the rear-up's
+#                      plan and the walks change (the kernel's tests of their
+#                      loads and joint speeds), to be taken with them
 #   sag_deg_per_kg_cm  how much every leg servo gives under load
 #   leg_dz_mm          each leg longer than commanded, LF RF RB LB (a twist t
 #                      is +t/2 on LF and RB, -t/2 on RF and LB)
@@ -1536,55 +1597,53 @@ ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
 
 # How far the body really goes for the plan's push: the share of the support
-# feet's travel under the hips (FEET, tick by tick) that the body goes over
-# the floor, by gait. 1 = no slip, which is what the planner takes today.
-# `kilo log wall FILE.krec` measures it on a walk toward a wall
-# and says the value to put here. The walk: 0.73, the
-# mean of two walks of boot 20 at 58 mm/s (0.779 +- 0.012 over 1315 mm and
-# 0.687 +- 0.031 over 387 mm). The trot and the
-# crawl: not measured yet (1).
+# feet's travel under the hips (POSE, tick by tick) that the body goes over
+# the floor, by gait (the walker's odometry; nothing drives by it). `kilo log
+# wall FILE.krec` measures it on a walk toward a wall, and `kilo log learn`
+# (kilo.logs.walks) lists every such walk. The walk: 0.76, the mean of three
+# of the step clock's walks at 58 mm/s over 560 to 1690 mm (0.806, 0.779,
+# 0.687; sd 0.06). The trot and the crawl: no clean measurement of the step
+# clock's gaits (the tuned planner's 8-tick trot went 0.52 at 144 mm/s; one
+# crawl went 1.06 over 120 mm): 1.
 #
 # How he turns (the heading hold, kernel/mind/engine/heading.h).
-# "Wheels": what a pair of wheels as far apart as his feet (LEG_W_MM)
-# would turn for the left and right feet's push, (v_right - v_left) / LEG_W_MM.
+# "Wheels": what a pair of wheels as far apart as his feet (LEG_W_MM) would
+# turn for the left and right feet's push, (v_right - v_left) / LEG_W_MM.
+# kilo.logs.walks reads the wheels each stretch of a walk asked from the
+# streamed feet (the support feet's travel under the hips, side by side), so a
+# steer, the heading hold's trim and a turn in place are read alike, and sets
+# the gyro's yaw against them; mind/tests/fixtures/walks.json holds every
+# recorded walk, mind/tests/test_logs_walks.py holds these numbers to it. The
+# step clock's walks only: the tuned planner's gaits had other shapes.
 #
-# steer_turn_frac: walking forward or back, a steer (the left and right strides
-# made unequal) turns him this share of what it turns wheels: steer -0.25 at
-# 72.5 mm/s turned the walk 4.3 deg/s right on boot 16 and 3.5 on boot 18,
-# where wheels would turn 29.7: 0.13.
+# *_steer_frac: walking forward or back, a stride difference turns him this
+# share of what it turns wheels. The trot: 0.10 (0.102 +- 0.012 over the
+# boots drawn again; 22 stretches in 8 boots, steers both ways). The walk's
+# straight stretches spread too little in their wheels to read a share apart
+# from the own turn (the heading hold keeps them close to one trim): 0.20, its
+# share turning in place, which they agree with (a free fit 0.27 +- 0.1).
+# The crawl: the walk's (the same legs' order; never steered with the step
+# clock).
 #
 # *_turn_frac: turning in place (A6, C6 from standing; each side's stride
 # engine/gait.h kTurnFrac of the gait's, one side forward, the other back),
-# he turns this share of what it turns wheels, the mean of a left and a right
-# turn. The walk at 58 mm/s (wheels 76.0 deg/s): 0.20, the mean of boot 21
-# (+18.9 and -12.25 deg/s, 3.5 and 6.2 s) and boot 24 (+18.0 and -12.0 deg/s,
-# 19 and 29 s): 0.205 and 0.198. The trot at 144 mm/s (wheels 188.9 deg/s):
-# 0.145, one left turn (boot 22, +35.3 deg/s, 4.6 s) and the mean of three
-# right turns (boots 20, 21, 22: -21.0, -18.7, -18.8 deg/s, 3 to 8 s). The
-# crawl: never turned in place on the floor: the walk's (the same legs' order).
+# he turns this share of what it turns wheels. The walk: 0.20 (fitted
+# 0.196 +- 0.003, two left and three right turns at 58 mm/s). The trot: 0.14
+# (0.140 +- 0.006, two left and seven right turns at 144 mm/s). The crawl:
+# never turned in place with the step clock: the walk's.
 #
 # *_yaw_dps and *_turn_yaw_dps: the gait's own turn (deg/s, + left), what he
-# turns that his strides do not ask for, walking straight and turning in place.
-# The heading hold learns it on every walk ("walk heading: ... own"), starting
-# from these, and steers it off within its bound (a trim of -own / the gain).
-# Walking straight it is read through the hold's gain, so it is in the units
-# of steer_turn_frac above: the hold's learned steer x what that steer turns.
-# The walk, straight: +3.3, on three walks: boot 20 -0.219 at 72.5 mm/s (+3.4),
-# -0.244 at 58 (+3.0), boot 21 -0.60 at its bound at 23.2 and still +0.44
-# deg/s left (+3.4). The same at 23 and at 72.5 mm/s: the steer that walks him
-# straight goes as 1 / speed, a turn of the same deg/s whatever the stride,
-# not a weaker push on one side (that would need the same steer at every
-# speed). Boot 19's walks, before the hold, turned +6.1 and +7.3 deg/s at 58
-# by the gyro: twice what these say, so steer_turn_frac is likely about 0.31
-# for this walk, not 0.13; the trim each walk starts from is right at every
-# speed either way. The walk, turning
-# in place: +3.2 by the gyro, half the difference of the left and right turns
-# above (boot 21 +3.3, boot 24 +3.0). The trot, straight: -1.6, four straight
-# trots at 201.6 mm/s that learned +0.032 (boot 20), +0.030, +0.056 (boot 21),
-# +0.03 (boot 23); turning in place: +7.9, half the difference of its left and
-# right turns above (one left turn: to be measured again). The crawl: one
-# straight walk learned -0.226 at 26.9 mm/s (+1.3, boot 20): 0 until two
-# agree; never turned in place.
+# turns that his strides do not ask for, walking straight and turning in place:
+# each stretch's yaw less the share above of its wheels, averaged per boot,
+# then over the boots. The heading hold starts each walk from these and
+# learns its own ("walk heading: ... own"), and steers it off within its
+# bound (a trim of -own / the gain). The walk, straight: +4.3 (sd 2.0 between
+# six boots, +0.9 to +6.9; no trend with speed from 23 to 64 mm/s); turning in
+# place +3.0 (0.7, three boots). The trot, straight: -0.3 (1.1, eight boots;
+# no trend with speed or the pack); turning in place +5.3 (3.7, five boots:
+# +1.0 to +9.2, the left turns of one boot twice as fast as another's on the
+# same plan). The crawl, straight: +1.7 (two boots, +1.9 and +1.4); never
+# turned in place.
 #
 # trot_rock_extra_ms: on a diagonal pair the trot falls sideways about the line
 # between its two feet, an inverted pendulum (kernel/mind/engine/gait.h
@@ -1604,18 +1663,20 @@ ultrasonic_floor_tilt_deg = 12
 # 2.3 to 2.9 deg away from the front foot in the air, where the pendulum says
 # up to 1.9 toward it (docs/known-gaps-worklist.md, "The trot's rock").
 [model.travel]
-walk_ground_frac = 0.73
+walk_ground_frac = 0.76
 trot_ground_frac = 1.0
 crawl_ground_frac = 1.0
-steer_turn_frac = 0.13
+walk_steer_frac = 0.20
+trot_steer_frac = 0.10
+crawl_steer_frac = 0.20
 walk_turn_frac = 0.20
-trot_turn_frac = 0.145
+trot_turn_frac = 0.14
 crawl_turn_frac = 0.20
-walk_yaw_dps = 3.3
-trot_yaw_dps = -1.6
-crawl_yaw_dps = 0.0
-walk_turn_yaw_dps = 3.2
-trot_turn_yaw_dps = 7.9
+walk_yaw_dps = 4.3
+trot_yaw_dps = -0.3
+crawl_yaw_dps = 1.7
+walk_turn_yaw_dps = 3.0
+trot_turn_yaw_dps = 5.3
 crawl_turn_yaw_dps = 0.0
 trot_rock_extra_ms = 86.0
 
@@ -1636,7 +1697,7 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "es
 servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
 servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted to the floor recordings of 2026-11-15"]
 "correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22"]
-"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0: what the floor recordings say"]
+"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0, not applied: the predictor's verdict on the recorded pee (went over), scratch, paw wash and kick (held), boots 20 to 27, bounds it -4 to -3 (kilo log learn); not weighed"]
 "correction.com_dz_mm" = ["centre of mass higher", "mm", "fitted to the get-ups on the floor, 2026-12-01; the standing recordings cannot separate it"]
 "correction.sag_deg_per_kg_cm" = ["how much the leg servos give under load", "deg per kg cm", "fitted by prediction to the floor recordings, 2026-11-22"]
 "correction.leg_dz_mm" = ["each leg longer than commanded (left front, right front, right back, left back)", "mm", "a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02"]
@@ -1695,18 +1756,20 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
-"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on two walks of boot 20 (0.78 and 0.69)"]
-"travel.trot_ground_frac" = ["the trot: the same", "", "assumed, not measured (kilo log wall)"]
-"travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed, not measured (kilo log wall)"]
-"travel.steer_turn_frac" = ["a steer turns him this share of what it would turn two wheels his feet apart", "", "the walk's steering on boots 16 and 18"]
-"travel.walk_turn_frac" = ["the walk turning in place: he turns this share of what two wheels his feet apart turn (the mean of left and right)", "", "boots 21 and 24: four turns at 58 mm/s (0.205, 0.198)"]
-"travel.trot_turn_frac" = ["the trot: the same", "", "boots 20 to 22: one left turn and three right at 144 mm/s"]
+"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06): mind/tests/fixtures/walks.json"]
+"travel.trot_ground_frac" = ["the trot: the same", "", "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"]
+"travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed: one short crawl toward a wall went 1.06 over 120 mm"]
+"travel.walk_steer_frac" = ["the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart", "", "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"]
+"travel.trot_steer_frac" = ["the trot: the same", "", "fitted to 22 straight stretches in 8 boots: 0.102 +- 0.012 (kilo.logs.walks)"]
+"travel.crawl_steer_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
+"travel.walk_turn_frac" = ["the walk turning in place: he turns this share of what two wheels his feet apart turn", "", "fitted to five turns at 58 mm/s in three boots: 0.196 +- 0.003 (kilo.logs.walks)"]
+"travel.trot_turn_frac" = ["the trot: the same", "", "fitted to nine turns at 144 mm/s in five boots: 0.140 +- 0.006 (kilo.logs.walks)"]
 "travel.crawl_turn_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
-"travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "the hold's learned steer on three walks of boots 20 and 21 at 23.2, 58 and 72.5 mm/s (+3.4, +3.0, +3.4)"]
-"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "the hold's learned steer on four straight trots at 201.6 mm/s, boots 20, 21, 23"]
-"travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "0 until two walks agree (one: +1.3, boot 20)"]
-"travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left): half its left turn less its right", "deg/s", "boots 21 and 24 (+3.3, +3.0)"]
-"travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "boot 22's left turn against the right turns of boots 20 to 22 (one left turn)"]
+"travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)"]
+"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "22 stretches in eight boots: sd 1.1 by boot (kilo.logs.walks)"]
+"travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "two boots: +1.9 and +1.4 (kilo.logs.walks)"]
+"travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "five turns in three boots: +2.6 to +3.9 by boot (kilo.logs.walks)"]
+"travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "nine turns in five boots: +1.0 to +9.2 by boot, sd 3.7 (kilo.logs.walks)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
 

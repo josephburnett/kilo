@@ -8,7 +8,10 @@ question: a tipped trick that nobody was looking at would otherwise go unnoticed
 What it prints, from the boot's flight recording (and the card log's session lines when given):
 
 1. health: the builds, the boot flash, the body's WATCHDOG events, the link's bad frames and overruns, the
-   Pi's loop after start-up, the board's tick, the battery;
+   Pi's loop after start-up, the board's tick, the battery; then the pack (kilo.logs.lowpack): the lowest true
+   voltage (the board's filter undone) and what played then, every failure sign on a low pack (the board's
+   trips and restarts, the Pi's under-voltage flag and restarts, a servo giving way) with its voltages, the
+   move and its frame, and how the boot ended (at rest or mid-move, the last voltages and move);
 2. keys: every key press (repeats counted, not listed) and what the mind did with it; a press that was
    ignored, refused or at its end is marked;
 3. moves: every trick and posture move (kilo.logs.watch: the mind's own prediction per key) and every walk
@@ -37,7 +40,7 @@ import re
 from collections import Counter, OrderedDict
 from typing import Any
 
-from kilo.logs import flight, learn, walkrec, watch
+from kilo.logs import flight, learn, lowpack, walkrec, watch
 from kilo.logs.decode import joint_travel
 from kilo.protocol import kilo_protocol as P
 
@@ -369,7 +372,9 @@ def check(s: flight.Stream) -> dict[str, Any]:
     po = posture_moves(s, busy)
     moves = sorted(tr + wk + po, key=lambda r: r["t_s"])
     lessons = learn.report(learn.read_stream(s, judged=judged), fixtures=False)
-    return {"health": health(s), "keys": keys(s), "moves": moves, "table": table(moves), "learn": lessons}
+    pk = lowpack.of_stream(s)
+    return {"health": health(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
+            "table": table(moves), "learn": lessons}
 
 
 def table(moves: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -442,6 +447,9 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
         for k in ("keys", "tricks", "refusals", "body", "link", "record", "intents"):
             if k in session:
                 L.append(f"  session {k}: {session[k][:150]}")
+    if c.get("pack"):
+        L += ["", "the pack (true = the board's filter undone; every failure sign; how the boot ended: kilo.logs.lowpack)"]
+        L += lowpack.format_boot(lowpack.from_dict(c["pack"]))[1:]
     k = c["keys"]
     L += ["", f"keys ({len(k['presses'])} presses, repeats ignored: "
               f"{', '.join(f'{a} {n}' for a, n in sorted(k['repeats'].items())) or 'none'})"]

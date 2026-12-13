@@ -20,7 +20,7 @@
 //   (settling over about two of the walk's cycles, 2 s) so that it bends the
 //   step, never the board's balance correction, which acts within 0.1 s. Its
 //   gain follows from the model: a trim u at speed v turns him, walking
-//   straight, steer_turn_frac x 2 u v / LEG_W_MM, turning in place
+//   straight, the gait's *_steer_frac x 2 u v / LEG_W_MM, turning in place
 //   *_turn_frac x 2 kTurnFrac u v / LEG_W_MM more to the left. The error is
 //   smoothed over half a cycle (each foot turns him a little and the next
 //   turns him back). The trim is bounded (kTrimMax, inside the remote's own
@@ -30,7 +30,7 @@
 //   that the strides do not ask for, a measurement of the robot's own
 //   left-right difference, which the trim steers off (-own / gain). It is
 //   learned in deg/s, not as a trim, because the floor says it is the same
-//   deg/s at every speed (the walk: +3.4 at 23.2 mm/s, +3.0 at 58, +3.4 at 72.5;
+//   deg/s at every speed (the walk's shows no trend from 23 to 64 mm/s;
 //   [model.travel] walk_yaw_dps), so it carries over a speed change. A walk
 //   starts from the last walk's in that gait and motion (straight, turning in
 //   place: the Walker keeps them, starting from the model's *_yaw_dps and

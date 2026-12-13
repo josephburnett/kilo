@@ -16,18 +16,29 @@ Two lists:
   older/ made by earlier versions of the fetch.
 
 Each entry: ``files`` (path in the folder: bytes), ``boot``, ``mind_build``, ``options`` (the build options the
-mind's first log line names, e.g. the rear-up key), ``body`` (each body build that said HELLO, in order, with its
-protocol: a boot that flashed the body has two), ``protocol`` (the last HELLO's), ``started`` (wall time, UTC,
-only when the data holds one, with ``started_from`` saying how), ``duration_s`` (a boot or a time range: the
-mind's clock at the last thing recorded; a run's file: the run's own length), ``battery_mv`` (the first and last TELEMETRY reading), ``moves`` (each move by name: how many times,
+mind's first log line names: every one as NAME=VALUE, e.g. REAR_UP=1; older builds named only some, in words),
+``calibration`` (the body's 16 calibration offsets in degrees, as it first reported them in the boot: CAL_VALUES),
+``params`` (the body's params as it first reported them, PARAM_VALUE: how many were read and those off the
+default, ``{"read": 19, "off_default": {"LEG_W_MM": {"value": 72, "default": 70}}}``), ``body`` (each body build
+that said HELLO, in order, with its protocol: a boot that flashed the body has two), ``protocol`` (the last
+HELLO's), ``started`` (wall time, UTC, only when something dates it: the data, or ``laptop_clock``; with
+``started_from`` saying how), ``duration_s`` (a boot or a time range: the
+mind's clock at the last thing recorded; a run's file: the run's own length), ``battery_mv`` (the first and last TELEMETRY reading), ``pack`` (a whole boot's: the lowest true voltage, the
+board's filter undone, and what played then; every failure sign with its voltages; how the boot ended: at
+rest or mid-move, the last voltages and the last move: kilo.logs.lowpack), ``moves`` (each move by name: how many times,
 and how each ended, in the mind's own words: DONE, STOPPED, FELL, REFUSED, ...), ``live`` (a boot fetched while
 Kilo was in it), ``fetched_by`` (card or network, when known), ``notes`` (free text, kept across rebuilds),
 ``observations`` (a boot's: each observations/bN-<name>.md, with its "source:" and "play:" lines; data/README.md
-says what one holds). Whatever the files do not say is null.
+says what one holds), ``fetched_at`` (the laptop's clock, UTC, when the boot was first fetched: it started, and
+unless live ended, before then) and ``laptop_clock`` (a network fetch during the boot: the laptop's clock beside the
+mind's uptime then, ``{"laptop": ISO time, "uptime_s": s}``, which dates the boot's start). The Pi has no clock, so
+the recordings hold no date: these two, kept across rebuilds, are what dates a boot. Whatever the files do not say
+is null.
 """
 
 from __future__ import annotations
 
+import calendar
 import json
 import re
 import sys
@@ -37,14 +48,18 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from kilo.logs import flight, walkrec
+from kilo.protocol import kilo_protocol as P
 
 INDEX = "index.json"
 NOT_DATA = ("README.md", INDEX, ".gitattributes")  # the folder's own files, not data
 SUFFIXES = (".fit.json", ".krec", ".kwalk", ".kilolog", ".log", ".txt", ".json", ".jsonl")
-KEPT = ("notes", "fetched_by")  # what no file says: carried over from the index already there
+KEPT = ("notes", "fetched_by", "fetched_at", "laptop_clock")  # what no file says: carried over from the index
+# fields a kept entry must have, else it is described again from its files (an index written before they were)
+FIELDS = ("calibration", "params")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
 _MIND = re.compile(r"Kilo mind, build (\w+)((?: \([^)]*\))*)")
+_OPTIONS = re.compile(r", options ((?:[A-Z_]+=\S+ ?)+)")
 _PAREN = re.compile(r"\(([^)]*)\)")
 _HELLO = re.compile(r"HELLO proto ([\d.]+) build (\w+)")
 _PLAY = re.compile(r"trick (\S+): playing \(")
@@ -95,11 +110,36 @@ def _builds(texts: Iterable[str]) -> dict[str, Any]:
         if d["mind_build"] is None and (m := _MIND.search(t)):
             d["mind_build"] = m.group(1)
             d["options"] = [o for o in _PAREN.findall(m.group(2)) if not o.startswith("KILO-MIND-")]
+            if o := _OPTIONS.search(t):
+                d["options"] += o.group(1).split()
         if m := _HELLO.search(t):
             if all(b["build"] != m.group(2) for b in d["body"]):
                 d["body"].append({"build": m.group(2), "protocol": m.group(1)})
             d["protocol"] = m.group(1)
     return d
+
+
+def body_reading(s: flight.Stream) -> dict[str, Any]:
+    """The body's calibration (degrees) and params as it first reported them in the stream (CAL_VALUES,
+    PARAM_VALUE: the mind asks for both after each body boot, kernel/mind/link/body_reading.h); null when
+    absent. A param is off the default when its value is not the spec's default (or the body's own default is
+    not: a body built from another spec)."""
+    cal = None
+    params: dict[int, Any] = {}
+    for f in s.frames:
+        if f.direction != "rx":
+            continue
+        if cal is None and isinstance(f.msg, P.CalValues):
+            cal = [o / 16 for o in f.msg.offset]
+        elif isinstance(f.msg, P.ParamValue) and f.msg.id not in params:
+            params[f.msg.id] = f.msg
+    off = {}
+    for i, v in sorted(params.items()):
+        info = P.PARAMS.get(i)
+        default = v.default if info is None else info.default
+        if v.value != default or v.default != default:
+            off[info.name if info else f"id {i}"] = {"value": v.value, "default": default}
+    return {"calibration": cal, "params": {"read": len(params), "off_default": off} if params else None}
 
 
 def _ended(word: str | None) -> str:
@@ -193,9 +233,10 @@ def merge_moves(lists: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
 
 def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> dict[str, Any]:
     """What a recording (.krec), a saved log and a format-1 walk (.kwalk) say: every field but files and notes."""
-    d: dict[str, Any] = {"boot": None, "mind_build": None, "options": None, "body": [], "protocol": None,
-                         "started": None, "started_from": None, "duration_s": None, "battery_mv": None,
-                         "moves": [], "live": False, "fetched_by": None}
+    d: dict[str, Any] = {"boot": None, "mind_build": None, "options": None, "calibration": None, "params": None,
+                         "body": [], "protocol": None, "started": None, "started_from": None, "duration_s": None,
+                         "battery_mv": None, "pack": None, "moves": [], "live": False, "fetched_by": None, "fetched_at": None,
+                         "laptop_clock": None}
     lines = log_lines(log) if log is not None else []
     s = None
     meta: dict[str, Any] = {}
@@ -226,9 +267,12 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
             d["duration_s"] = round((run.end_us - run.begin_us) / 1e6, 1)
         elif one is None and s.t_last_us is not None:
             d["duration_s"] = round(s.uptime_s(s.t_last_us), 1)
+        d.update(body_reading(s))
         bat = [m.batt_mv for _, m in s.telemetry() if m.batt_mv]
         if bat:
             d["battery_mv"] = {"first": bat[0], "last": bat[-1]}
+        if one is None:  # a whole boot: the pack's lowest, every failure sign, how it ended (kilo.logs.lowpack)
+            d["pack"] = pack_of(s)
         d["live"] = bool(meta.get("live"))
         d["boot"] = meta.get("boot") or next((b.boot for b in s.blocks if b.boot), None)
         if meta.get("start_wall") is not None:
@@ -264,6 +308,24 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
         if "uptime_ms" in meta or "fetched_wall" in meta:
             d["fetched_by"] = "network"
     return d
+
+
+def pack_of(s: flight.Stream) -> dict[str, Any] | None:
+    """A boot's pack in words: its lowest true voltage and what played, each failure sign, how it ended."""
+    from kilo.logs import lowpack
+
+    b = lowpack.of_stream(s)
+    if b is None:
+        return None
+    low = b.low
+    e = b.ending
+    return {"lowest": None if low is None else {"true_mv": low.true_mv, "filtered_mv": low.filtered_mv,
+                                                "at_s": low.uptime_s, "playing": low.playing},
+            "signs": [{"kind": x.kind, "at_s": x.uptime_s, "true_mv": x.true_mv, "filtered_mv": x.filtered_mv,
+                       "playing": x.playing} for x in b.signs],
+            "ended": None if e is None else {"at_s": e.uptime_s, "mid_move": e.mid_move, "playing": e.playing,
+                                             "true_mv": e.true_mv, "filtered_mv": e.filtered_mv,
+                                             "last_move": e.last_move, "update": e.update}}
 
 
 # ---- the index -----------------------------------------------------------------------------------
@@ -330,7 +392,7 @@ def _entry(folder: Path, files: dict[str, int], boot: int | None) -> dict[str, A
         if rec.name not in files:  # no whole recording: each run's file says what it holds
             runs = [describe(folder / n, None) for n in sorted(files) if n.startswith("run-") and n.endswith(".krec")]
             for r in runs:
-                for k in ("mind_build", "protocol", "battery_mv"):
+                for k in ("mind_build", "protocol", "battery_mv", "calibration", "params"):
                     d[k] = d[k] or r[k]
                 d["body"] = d["body"] or r["body"]
             d["moves"] = merge_moves([r["moves"] for r in runs])
@@ -341,9 +403,11 @@ def _entry(folder: Path, files: dict[str, int], boot: int | None) -> dict[str, A
     return dict(head, **d, notes="", observations=[])
 
 
-def build(folder: Path, old: dict[str, Any] | None = None, fetched: dict[int, str] | None = None) -> dict[str, Any]:
-    """The index of folder: old's entries kept where their files are unchanged, old's notes and routes carried
-    over, fetched ({boot: "card" | "network"}) the route of the boots this fetch wrote."""
+def build(folder: Path, old: dict[str, Any] | None = None, fetched: dict[int, str] | None = None,
+          when: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The index of folder: old's entries kept where their files are unchanged, old's notes, routes and clocks
+    carried over, fetched ({boot: "card" | "network"}) the route of the boots this fetch wrote, when the fetch's
+    clock (refresh())."""
     old = old or {}
     was_boots = {e["boot"]: e for e in old.get("boots", []) if e.get("boot") is not None}
     was_sets = {e["set"]: e for e in old.get("sets", []) if e.get("set")}
@@ -352,26 +416,48 @@ def build(folder: Path, old: dict[str, Any] | None = None, fetched: dict[int, st
     for b in sorted(set(boots) | set(seen)):
         files = boots.get(b, {})
         prev = was_boots.get(b)
-        e = prev if prev is not None and prev.get("files") == dict(sorted(files.items())) else _entry(folder, files, b)
-        e = _carry(e, prev, (fetched or {}).get(b))
+        e = prev if _same(prev, files) else _entry(folder, files, b)
+        e = _carry(e, prev, (fetched or {}).get(b), when if b in (fetched or {}) else None, b)
         e["observations"] = [observation(folder, rel, n) for rel, n in sorted(seen.get(b, {}).items())]
         out_boots.append(e)
     for key, files in sorted(sets.items()):
         prev = was_sets.get(key)
-        e = prev if prev is not None and prev.get("files") == dict(sorted(files.items())) else \
-            dict({"set": key}, **_entry(folder, files, None))
+        e = prev if _same(prev, files) else dict({"set": key}, **_entry(folder, files, None))
         out_sets.append(_carry(e, prev, None))
     return {"about": "which build every data set in this folder is from and what is in it: README.md",
             "boots": out_boots, "sets": out_sets}
 
 
-def _carry(e: dict[str, Any], prev: dict[str, Any] | None, route: str | None) -> dict[str, Any]:
+def _same(prev: dict[str, Any] | None, files: dict[str, int]) -> bool:
+    """Whether an old entry still describes these files (and has every field this index writes)."""
+    return prev is not None and prev.get("files") == dict(sorted(files.items())) and all(k in prev for k in FIELDS)
+
+
+def _wall(iso: str) -> float:
+    return float(calendar.timegm(time.strptime(iso, "%Y-%m-%dT%H:%M:%SZ")))
+
+
+def _carry(e: dict[str, Any], prev: dict[str, Any] | None, route: str | None, when: dict[str, Any] | None = None,
+           boot: int | None = None) -> dict[str, Any]:
+    """What no file says, from the old entry and this fetch: the notes, the route, the first fetch's time (an
+    upper bound on the boot's start), and a network fetch's clock during the boot (which dates its start)."""
     e = dict(e)
     if prev is not None:
         e["notes"] = prev.get("notes", "") or e.get("notes", "")
         e["fetched_by"] = e.get("fetched_by") or prev.get("fetched_by")
+        e["fetched_at"] = prev.get("fetched_at") or e.get("fetched_at")
+        e["laptop_clock"] = prev.get("laptop_clock") or e.get("laptop_clock")
     if route:
         e["fetched_by"] = route
+    if when is not None and when.get("wall") is not None:
+        at = _iso(when["wall"])
+        e["fetched_at"] = min(e.get("fetched_at") or at, at)
+        if when.get("boot") == boot and when.get("uptime_s") is not None and not e.get("laptop_clock"):
+            e["laptop_clock"] = {"laptop": at, "uptime_s": round(float(when["uptime_s"]), 1)}
+    lc = e.get("laptop_clock")
+    if e.get("started") is None and lc:
+        e["started"] = _iso(_wall(lc["laptop"]) - lc["uptime_s"])
+        e["started_from"] = "a laptop's clock at a network fetch during the boot less the mind's uptime then"
     return e
 
 
@@ -386,13 +472,20 @@ def load(folder: Path) -> dict[str, Any] | None:
         return None
 
 
-def refresh(folder: Path, fetched: dict[int, str] | None = None, fresh: bool = False) -> Path:
-    """Write folder/index.json (only if it changes): unchanged entries kept unless fresh, notes always kept."""
+def refresh(folder: Path, fetched: dict[int, str] | None = None, fresh: bool = False,
+            when: dict[str, Any] | None = None) -> Path:
+    """Write folder/index.json (only if it changes): unchanged entries kept unless fresh, notes always kept.
+
+    fetched: the boots this fetch wrote and how ({boot: "card" | "network"}); each gets ``fetched_at``.
+    when: the fetch's clock, ``{"wall": laptop time, "boot": the boot Kilo is in, "uptime_s": the mind's uptime}``
+    (a network fetch: that boot also gets ``laptop_clock``); default the laptop's clock now, for fetched."""
+    if fetched and when is None:
+        when = {"wall": time.time()}
     old = load(folder)
     if fresh and old is not None:  # every entry from its files again; only what no file says carried over
         old = {"boots": [{"boot": e.get("boot"), **{k: e.get(k) for k in KEPT}} for e in old.get("boots", [])],
                "sets": [{"set": e.get("set"), **{k: e.get(k) for k in KEPT}} for e in old.get("sets", [])]}
-    new = text(build(folder, old, fetched))
+    new = text(build(folder, old, fetched, when))
     path = folder / INDEX
     try:
         same = path.read_text(encoding="utf-8") == new

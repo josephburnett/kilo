@@ -35,7 +35,7 @@ def test_spec_constants():
     assert P.MAX_WIRE == 66
     assert P.TELEMETRY_DEFAULT_HZ == 25
     assert P.PARAMS_BY_NAME["WD_STOP_MS"].default == 500 and P.PARAMS_BY_NAME["WD_REST_MS"].default == 1500
-    assert P.Telemetry.MIN_LEN == 35 and P.Stats.MIN_LEN == 23 and P.Hello.MIN_LEN == 16 and P.Pose.MIN_LEN == 31
+    assert P.Telemetry.MIN_LEN == 35 and P.Stats.MIN_LEN == 25 and P.Hello.MIN_LEN == 16 and P.Pose.MIN_LEN == 31
 
 
 # --- CRC and COBS ------------------------------------------------------------

@@ -31,47 +31,73 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
    - To close: the self-measurement's quick lifts, then `kilo model fit`.
 
 4. **The rear-up is more nose up than the model before the rise.**
-   - Gap: 3.9° at the end of the settle, 5.5° in the gather; the legs' give
-     does not explain it. The stand itself matched (67.2 against 68.5).
+   - Gap: 3.5° at the end of the settle in both stands' plays (26.4 and
+     26.6 against the dynamics' 23.1), 3° in the gather. The settle rests
+     on the tail's tip: the centre of mass, the leg zeros and the legs'
+     give move it under 1°. The tail 9° less drooped than the ruler's 18
+     fits both settles and the gather, but puts the knees -110 stand 3.8°
+     over its record.
    - Why: the rise's margin and load start from that pose.
-   - To close: a held settle pose; `com_dx_mm` and the hind zeros.
+   - To close: the tail's angle to the back in a held settle pose, by
+     photograph from the side.
 
 5. **Centre of mass to the side, and the lean on the stand.**
-   - Gap: `com_dy_mm` is 0, not measured; the first rear-up's falls bound
-     it 2 to 6 mm right. On the hind feet and the tail the lean changes
-     side with the stand: knees -110 leaned 1.7 to 3.7° right in three
-     plays, an older tripod 1.1 to 3.0° left, knees -80 4.0° left. No one
-     centre of mass or servo fits all three; a lean that follows the knees'
-     bend points at a hind knee's zero or give (inference). The model counts
-     the most lean seen (`tripod_lean_deg` 3.7).
+   - Gap: `com_dy_mm` is 0, not weighed. The predictor's verdict matches
+     every play near the edge only from -4 to -3, to his right (the pee
+     went over; the scratch, paw wash and kick held); not applied, since
+     it changes the rear-up's plan and the walks. No held
+     attitude can measure it: on rigid legs a lean on three or four feet
+     is the feet's geometry. On the hind feet and the tail the lean changes
+     side with the stand: knees -63 0.6 to 1.7° left, knees -80 3.8° left,
+     knees -110 1.6 to 3.7° right. The model's lean there moves 1.3 to 1.8°
+     per degree of a hind shoulder's zero, 0.6 to 0.9 of a hind knee's, the
+     same way at every stand, so no fixed zero leans it both ways; a hind
+     servo's give whose load turns with the knees' bend could (inference).
+     The model counts the most lean seen (`tripod_lean_deg` 3.7).
    - Why: every tip to the side.
-   - To close: a held three-legged pose per leg in the self-measurement,
-     the hind knees' zeros checked, then `kilo model fit`.
+   - To close: the kitchen scale under the left feet and the right feet
+     (`com_dy_mm` to half a millimetre); servo give in the predictor's rest,
+     fitted to the stands.
 
 6. **Tilt sensor offset, and what held poses keep.**
    - Gap: standing level the sensor reads 2.3° nose down and 0.5° roll
-     (`imu_pitch_deg`, `imu_roll_deg`): mounting or leg length, unknown. In
-     SIT he reads 0.7° more nose down than the reference and 1.3° right side
-     down; STAND 0.9° right side down; walks 0.3 to 0.8° right side up.
+     (`imu_pitch_deg`, `imu_roll_deg`): mounting or leg length, unknown.
+     Against the model, measured roll less predicted: standing -0.4 ± 0.5°
+     (18 holds), sitting -1.7 ± 0.5 (23), walks +0.3 to +0.8. The sensor is
+     one offset for all three, so the differences are the legs. No leg
+     joint's zero explains them: fitting one to three of the eight zeros
+     with the sensor's offset predicts the moves left out no better than
+     the offset alone (1.2 to 1.5° rms against 1.5), and the best set
+     changes with the moves left out. `kilo log learn` prints every held
+     pose's residual (poses).
    - Why: it is added to every prediction.
-   - To close: a reading with the frame level on blocks, legs off the
-     ground; the sitting roll against a hind leg's zero.
+   - To close: the phone's level on the frame held level on blocks, the
+     legs off the ground: the sensor's own offset, both axes; what is left
+     in each stance is then the legs'.
 
 7. **Ground travel of the trot and the crawl.**
-   - Gap: the trot's and crawl's ground fractions are 1; the walk's 0.73.
+   - Gap: the trot's and crawl's ground fractions are 1, unmeasured; the
+     walk's 0.76 rests on three walks at 58 mm/s (sd 0.06) and none at
+     other speeds. Every trot toward a wall so far failed the wall's checks.
    - Why: he covers less ground than planned.
-   - To close: a trot and a crawl toward a wall, then `kilo log wall`.
+   - To close: a straight trot and a crawl, unsteered, toward a wall from
+     over 300 mm, and a walk at 23 mm/s; `kilo log learn` lists them.
 
 8. **Turning.**
-   - Gap: `steer_turn_frac` 0.13 (walks suggest 0.31); the trot's turn
-     rests on one turn, the crawl's on none.
+   - Gap: fitted to the yaw against the feet: the walk turns 0.196 ± 0.003
+     of the wheels in place, the trot 0.140 ± 0.006 in place and 0.10 ±
+     0.01 steered. The walk's steer share is taken from its turn (its
+     straight walks spread too little to fit one); the crawl never steered
+     or turned. The trot's own turn in place is +1.0 to +9.2°/s between
+     boots on the same plan.
    - Why: he curves until the heading hold has learned.
-   - To close: straight walks with a known steer, turns in place in the
-     trot and the crawl.
+   - To close: walks steered at a fixed steer both ways, crawl turns in
+     place, more trot turns in place left and right.
 
 9. **Foot rectangle length.**
    - Gap: the model has 123 mm front to back; a tape says 133, the
-     self-measurement 132.
+     self-measurement 132. The walks do not tell them apart: the trot's
+     rock fits alike from 113 to 138 mm.
    - Why: every stability margin is computed in it.
    - To close: a fore-aft lean to the tipping point.
 
@@ -93,10 +119,15 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - To close: the kitchen-scale measurement, then `kilo model scale`.
 
 13. **He pulls to the left.**
-    - Gap: walking straight he turns about 3°/s left; the heading trim sits
-      at its bound. First suspect: the left hind shoulder one spline off.
+    - Gap: the walk turns +4.3°/s left of what its feet ask (+0.9 to +6.9
+      between boots, the same from 23 to 64 mm/s), +3.0 turning in place;
+      the trot -0.3, the crawl +1.7. At 23 mm/s the trim needs 0.57 of its
+      0.6 bound. Walking backward the walk also turns left, which a shorter
+      stride on one side would not do (inference): a leg's zero, a leg's
+      length or the weight to one side remain.
     - Why: the hold spends its range on it.
-    - To close: a slow walk along a line, the steering test, the horn by eye.
+    - To close: longer backward walks at 58 mm/s, a walk at each pack level,
+      the calibration zeros read back, the floor noted for each run.
 
 14. **Reach of the left front leg.**
     - Gap: `butt_up` ran its shoulder and knee to the end of their travel,
@@ -105,10 +136,17 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - To close: its stored calibration against the model's; photographs.
 
 15. **Lean on three legs.**
-    - Gap: a front paw up, he leans about 6° less than the model; a hind leg
-      up, about 3° more.
+    - Gap: measured roll less the model's, a leg up: sitting, the left
+      front paw (the model leans him 9 to 11° right) +3.9 (face wash) and
+      +6.5 (hi); standing, the left front (kick) +1.6, the right front
+      (paw wash) -1.5, the left hind (scratch, model 12.3° right) -3.4,
+      (come here) -1.2. No zero within 5° of any leg joint makes the
+      scratch's: the model's lean there moves at most 0.2° per degree. The
+      compliant statics (`kilo.measure.statics`, sag 4) fits these no
+      better than the rigid rest (2.1 against 1.4° rms).
     - Why: three-legged tricks pass close to the edge.
-    - To close: a held three-legged pose per leg in the self-measurement.
+    - To close: a held three-legged pose per leg in the self-measurement;
+      servo give in the predictor's rest.
 
 16. **The self-measurement tips him too little.**
     - Gap: most lifts do not reach the tipping point; its fit (feet 132.8
@@ -120,9 +158,15 @@ items 2, 5, 6, 23, 24 and 27 from the recordings.
     - Gap: the model has the tip half as stiff as a foot, 76 g on the stand:
       an estimate. The floor's grip shares the weight by how he got there
       (the dynamics' hind shoulders 0.34 kg cm put down at rest, 0.65 risen
-      into it; the rigid model 0.47), which neither model fixes.
-    - Why: the tip's share sets the hind servos' load.
-    - To close: the stand on a kitchen scale under the tail tip.
+      into it; the rigid model 0.47), which neither model fixes. On the way
+      down the dynamics drag the tip forward: it asks up to 15 times its
+      load in friction and slides 0.2 m in a play; at a grip up to 0.9 the
+      way down is the same, at 1.1 he goes onto his nose. Its grip on wood
+      is not measured.
+    - Why: the tip's share sets the hind servos' load; its grip, the way
+      down.
+    - To close: the stand on a kitchen scale under the tail tip; the tip
+      pulled along the floor on a spring scale.
 
 ## The balance
 
@@ -131,27 +175,40 @@ Where the board's balance through the declared support falls short.
 18. **The balance on the hind feet.**
     - Gap: the board draws the raised side's hind foot up, at half the
       mind's gain (`tripod_share_256`, chosen on the simulator). On the
-      knees -80 stand it held the roll at 4.0° off the model with 1.3 to
-      1.9° of correction: what a gain of 0.5 past a 2° dead band gives. The
-      roll a drawn-up foot gives is not measured.
+      knees -80 stand its law held: from the roll (3.8 to 5.2° left) it
+      gave the correction recorded (-1.6 to -2.1°) within 0.1°, and he
+      stood still. On the dynamics the same loop, leaned past the dead
+      band, rocks him (roll swinging 4°, the correction 1.7°): there the
+      drawn-up foot rolls him 2.3° per degree. What it rolls Kilo is not
+      measured; less, or slower (inference).
     - Why: without it the leaned-on shoulder carries 0.92 kg cm (dynamics).
-    - To close: corr_roll, limited and roll on the stand over several
-      plays; then the gain and dead band from them.
+    - To close: a step in the correction on the stand and the roll it
+      gives; then the gain and dead band from it.
 
 19. **The rear-up's way down rolls him to his right.**
     - Gap: in the one play down from the knees -80 stand, the roll
-      correction let go as "lower" began, and 0.09 s in he turned at up to
-      60°/s about his long axis, still 66° nose up. Roll went from 4.4° left
-      to 13.5° right in 0.53 s, where the watch stopped him, then 19°; the
-      landing levelled him. The nose followed the plan within 9°. Letting go
-      would roll him left, so it is not the cause. The dynamics roll him at
-      most 5°, whatever the centre of mass or a soft hind leg. A slower
-      lower overloads the hind servos. The roll balance now stays on through
-      "lower"; on the dynamics that changes the roll by 1 to 2°.
+      correction let go as "lower" began; 0.05 s in he turned about the
+      vertical to his right, at up to 57°/s, still 66° nose up, 12° in
+      all, then rolled from 4.4° left to 13.5° right in 0.53 s, where the
+      watch stopped him; the landing levelled him. His rates, integrated,
+      give the recorded attitude within 2°. The dynamics, the board playing
+      the recorded keys, do not turn him: no one change tried does more
+      than a quarter of it. Ranked: a right hind knee 60 ms slower turns
+      and rolls him the right way (3°, 3.4°) but rolls the rise 10° and
+      the knees -110 stand the wrong way; a left hind shoulder 5 ms late
+      (3.5°, 2.5°) rolls the rise 7° where he rolled 4; a hind foot
+      gripping at 0.15 turns him 2° and rolls nothing; the correction
+      letting go, under 1.5°; the lean as the start, the tail's grip, a
+      front paw's zero 5° off: nothing or the wrong way. The front paws
+      are off the floor until after the stop. The dynamics' legs are rigid
+      sideways and their feet slip only at their grip (inference: what is
+      missing is how he turns on his hind feet). A slower lower overloads
+      the hind servos.
     - Why: the landing, not the plan, saved him.
-    - To close: the next plays' roll, yaw rate and corr_roll in "lower",
-      with video from the front. A hind foot slipping or one front paw landing
-      first would turn him this way (inference).
+    - To close: video from the front of the way down: whether the hind
+      feet stay put as he turns (legs giving sideways), one slides (grip)
+      or the right hind leg folds later (a slow servo); the next plays'
+      roll, yaw rate and corr_roll, the balance now on through "lower".
 
 20. **What the balance cannot take back.**
     - Gap: the watch stops a move when the error, carried on at its rate
@@ -168,18 +225,20 @@ Where the board's balance through the declared support falls short.
       the stand's recorded rolls; then replay the falls against the rule.
 
 21. **Where nothing balances yet.**
-    - Gap: a key carries the model's support only when the move has a
-      prediction. The get-up has none and declares nothing, also on its
-      last frames on his feet. In the walks a foot is always up and on three
-      feet, so the board holds its correction without adjusting it.
+    - Gap: in the walks a foot is always up and on three feet, so the board
+      holds its correction without adjusting it. A key's roll stops at 30°,
+      so a frame the model has on its feet rolled further declares nothing
+      that pushes (the push-up's 30.75° on three feet).
     - Why: the board should balance whenever something can push.
-    - To close: a prediction for the get-up's frames on his feet; a
-      correction on three feet through the feet he does not pivot on.
+    - To close: a correction on three feet through the feet he does not
+      pivot on; a key roll wide enough for every frame on his feet.
 
 22. **The fall limit on the hind feet and the tail.**
     - Gap: on that support the fall reflex allows 85° nose up so the stand
-      may be 70; 85 and its 5° margin are chosen. No play has passed 75 (the
-      highest 67.4).
+      may be 70; 85 and its 5° margin are chosen. No play has passed 75:
+      the highest 67.4, the knees -80 stand, which the rise reached without
+      overshoot; the knees -110 stand 53.8, where the roll, not the pitch,
+      decided its falls.
     - Why: it decides what counts as a fall.
     - To close: plays of the stand, their highest nose up and roll there.
 
@@ -187,10 +246,20 @@ Where the board's balance through the declared support falls short.
 
 23. **Tipping margin.**
     - Gap: the margins (7.5 mm for a posture, 3 mm for the rear-up) are
-      chosen. 79 plays held (from 0.0 mm), 24 went over (up to 34.4 mm): no
-      margin separates them.
+      chosen. On the one path, the rear-up apart, 145 plays held from 0.0
+      mm and 7 went over: the pee three times (2.1 mm), hi twice on its
+      old way back (0.1, 0.2), good boy (0.1) and a sitting move started
+      while he still stood (34.4). No margin separates them. The verdict
+      refuses the three pees and the three scratches, which held; with the
+      centre of mass 3.5 mm right (item 5) it refuses the pees alone. It
+      plays hi's way back
+      (sitting to standing in 0.8 s; he rolled onto his left) and good boy
+      (the model kept him up on his hind feet; he came down onto his
+      front): both leave sitting for another stance, which the rigid rest
+      puts at once where he did not go (inference).
     - Why: it decides which moves play.
-    - To close: more plays; the check proposes a rule at five of each.
+    - To close: a verdict on a change of stance out of sitting (the trick
+      dynamics', or a margin on the move into it); more plays near the edge.
 
 24. **The pack's charge curve.**
     - Gap: `[battery] curve_mv` is an estimate. On a full pack the fall at
@@ -212,34 +281,50 @@ Where the board's balance through the declared support falls short.
       7.7 V; mask that interrupt.
 
 26. **Getting up from his back.**
-    - Gap: the model does not reproduce two failures over his left side.
-    - Why: it cannot be planned.
-    - To close: more attempts recorded with side, voltage and outcome.
+    - Gap: every throw over his left stopped at his side: the get-up's once
+      (89° short of upright, the model 58), the original's three times on one
+      pack (90, 101, 110° short, up only from 90; the model 73 each time, and
+      up). Every throw over his right got him up (the get-up 5 of 5). The
+      model's throw turns him faster than Kilo's (320 to 343 against 260 to
+      327°/s). Not the pack: the left failures had the fullest (7.6 to
+      7.9 V), the right ones worked down to 7.4. A centre of mass 3 mm right,
+      the left hind shoulder 6° short or slower servos (70 to 110 ms) stall
+      the get-up's left throw where Kilo's stalled; none makes the
+      original's two fail, and the slower servos fail its right throws.
+    - Why: it cannot be planned; the left throw lands on the edge.
+    - To close: get-ups over his left with video from the front; the left
+      hind shoulder's zero (item 13) and `com_dy_mm` (item 5) measured.
 
 27. **The trot's rock.**
     - Gap: each pair lands where the model's pendulum says the diagonal ends
       upright (`trot_rock_extra_ms` 86, 1.27° rms on 8-tick trots). Above
-      150 mm/s every trot ends 2.0 to 2.9° tipped away from the front foot
-      in the air, 2.3 to 4.8° off the model. At 144 mm/s the end varies
-      -2.4 to +2.0° between boots on the same plan.
+      150 mm/s every trot ends 2.0 to 2.7° tipped away from the front foot
+      in the air whatever the landing, 2.3 to 4.8° off the model; a fixed
+      fall time of about 210 ms fits every trot better (1.29° rms against
+      2.27). On the same plan the end differs up to 3.3° between boots, not
+      with the pack. The plan's prediction carries no rock at all: the trot
+      swings 3 to 6° of roll per cycle against 0 predicted.
     - Why: it tilts every diagonal.
     - To close: trots at 201.6 mm/s with the landing stepped a few mm either
       side; corr_roll compared between boots at 144 mm/s.
 
-28. **Each move's battery near its limit.**
-    - Gap: every counted play started on a pack at rest of 7.28 V or more,
-      yet the limits reach down to 6.34 V (pop), 6.38 (kick), 6.39
-      (handshake). The dip grows as the pack falls (kick 129 mV at 7.55 V,
-      351 and 407 at 7.28; scratch 167 at 7.55, 319 at 7.28), so a play near
-      its limit likely dips more than the table expects (inference). The
-      limits of pop and kick sit less above 6.0 V than their largest
-      recorded dip (366 and 407 mV). The floor is the board's CRITICAL trip,
-      which latches him limp until a reboot; the limits under 6.5 V start
-      while the board warns.
-    - Why: a named move started near its limit can latch the board's
-      CRITICAL trip.
-    - To close: plays of the cheap moves at 6.4 to 6.8 V at rest, their dip
-      against the pack's charge; the rule then scales the dip by the charge.
+28. **Where the hardware gives out on a low pack.**
+    - Gap: nothing has failed yet; the lowest true voltage recorded is about
+      6.07 V, and the board's limp trip and the rule's floor now sit at the
+      cells' bottom, 5.0 V. From the parts (inference, from Petoi's notes
+      and the datasheets): the board's 5 V regulator and its diode drop
+      about 1.4 V, so its logic runs out of its 16 MHz rating near 5.2 V of
+      pack; the Pi's 5 V converter cannot hold 5 V under about 5.5 V, and
+      the Pi flags under-voltage when its 5 V falls under about 4.6 V; the
+      servos only weaken. The board's scale for its own supply rests on an
+      uncalibrated reference, and a board started on a pack already below
+      its regulator's drop never sees its supply regulated. Every counted
+      play started at 7.28 V or more, and the dip grows as the pack falls
+      (kick 129 mV at 7.55 V, 351 and 407 at 7.28), so a play near its limit
+      likely dips more than the table expects (inference).
+    - Why: the rule's floor and every limit rest on where he really fails.
+    - To close: the probe: play down to it; `kilo log battery --write` over
+      each run's recordings writes `[battery.bounds]` and the floor.
 
 ## The system
 
@@ -272,38 +357,61 @@ Where the board's balance through the declared support falls short.
       the card writer, or the pack named in the recording.
 
 33. **The idle layer sits with no posture held.**
-    - Gap: after a refused sitting move it acts as if sitting.
+    - Gap: none known in the code: with no posture held (a play refused
+      after one that ended) the layer goes by where the state estimate has
+      him, and does nothing when he is settled in neither. Not yet seen on
+      Kilo.
     - Why: moves start from a wrong posture.
-    - To close: decide what it holds after a refusal, and test it.
+    - To close: a random-mode run on Kilo with a refused play in it.
 
 34. **The battery reading rises when the servos go on.**
     - Gap: at 13 of 37 switchings the reading rose 230 to 470 mV as the
-      servos went on.
-      The board reads the pack against its own 5 V, so a dipping supply
-      would lift it (inference).
+      servos went on. The board reads the pack against its own 5 V, so a
+      dipping supply would lift it (inference); the board now scales the
+      reading by its supply (`STATS batt_scale_pm`), not yet run on Kilo.
     - Why: the battery gate judges this reading.
-    - To close: a voltmeter on the pack beside the reading; or the board
-      measuring its supply against its 1.1 V reference.
+    - To close: the next recordings' scale at those switchings; a voltmeter
+      on the pack beside the reading.
 
 35. **Walks and postures are not on the battery rule.**
     - Gap: only moves asked for by name pass the learned limit. Walks and
-      postures meet only the body's 6.2 V trip, and the behaviour rests by
-      its own percent of the estimated curve (item 24). A fast trot drew
+      postures meet only the body's trips (5.1 and 5.0 V), and the behaviour
+      rests by its own percent of the estimated curve (item 24). A fast trot drew
       the pack lowest: 6596 mV after 10 s at 201.6 mm/s.
     - Why: one rule for every move.
     - To close (a decision): the same rule for walks and postures, their
       dip learned per gait and speed.
 
 36. **What Kilo does not record.**
-    - Gap: a recording leaves out the boot's date and time (the Pi has no
-      clock), the board's servo calibration and live parameters at boot
-      (`CAL_VALUES`, `PARAM_VALUE`), the board's own joint angles and raw
-      IMU (`JOINTS`, `IMU_RAW`), and the kernel's build options beyond the
-      rear-up key and intents. The attitude comes 25 times a second, 50
-      while POSE streams.
-    - Why: a re-seated servo zero shows in no recording, and a later model
-      cannot be fitted to what was never kept.
-    - To close: the mind asks CAL_GET and every model PARAM_GET after the
-      first HELLO and logs the answers; its first line names every build
-      option; a network fetch notes the laptop's time beside the mind's
-      uptime in the index.
+    - Gap: a boot no laptop reaches over the network has no date, only an
+      upper bound (when it was fetched); the Pi has no clock. The board's
+      own joint angles and raw IMU (`JOINTS`, `IMU_RAW`) are kept once a
+      second, not every tick, and `JOINTS` are the angles the board drives,
+      not where the servos are (they report nothing back). The attitude
+      comes 25 times a second outside walks and the self-measurement.
+    - Why: a later model cannot be fitted to what was never kept.
+    - To close: the laptop sends its clock whenever it connects and the
+      mind logs it beside its uptime (a host message), or a clock module on
+      the Pi; JOINTS and IMU_RAW every tick if a fit needs them (2.5 kB a
+      second on the link, the recording nearly doubled).
+
+37. **A move under way when the Pi loses power is not on the card.**
+    - Gap: the card is written only between moves (a write stalls the loop
+      for 30 to 96 ms, more than the 60 ms the poses are sent ahead), so
+      everything from about a second before a move to the power loss is
+      lost, the move itself and its dip with it. The next boot says the Pi
+      restarted while the board kept power, with the last voltage before
+      the move. A pack that cuts out, or a Pi that hangs without
+      restarting, leaves only a recording that ends at rest.
+    - Why: the voltage the Pi fails at is the bound the probe looks for.
+    - To close (a decision): the card written by another of the Pi's four
+      cores while the loop runs, or poses sent further ahead.
+
+38. **The board's trips may be values saved on it.**
+    - Gap: `kilo param set --save` keeps a trip in the board's memory over
+      the spec's default, and no recording says which values the board
+      runs with (item 36).
+    - Why: a saved 6.0 V limp trip would stop the probe a volt early.
+    - To close: the mind now reads every param after the first HELLO and
+      warns of one off the spec's default; confirm on Kilo that the battery
+      trips are among them and read as the spec's.

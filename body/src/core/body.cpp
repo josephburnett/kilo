@@ -263,6 +263,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   warm_hold_step(b, in.imu == IMU_FRESH);
   fall_step(b, in.imu == IMU_FRESH);
   watchdog_step(b);
+  if (in.bg_valid) battery_supply(b.batt, in.bg_counts);
   if (in.batt_valid) battery_step(b, in.batt_counts);
   limp_timer_step(b, RH_BATTERY, &b.batt_limp_timer);
   // The POSE stream (core/stream.h). A reflex ends it at once. The pose for

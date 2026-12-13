@@ -48,6 +48,12 @@ constexpr T to_a16(T deg) { return deg * (T)16; }
 template <class T>
 constexpr T from_a16(T a16) { return a16 / (T)16; }
 
+// JOINTS (the body's own joint angles) and IMU_RAW (its raw accelerometer and gyro): the divisor of the 50 Hz
+// tick they stream at, once a second, for the recording (link/body_reading.h asks for it after each body
+// boot; the walker and the self-measurement keep it when they raise TELEMETRY to 50 a second). Each costs
+// 30 and 20 B a second on the link, 32 and 22 B a second in the recording.
+constexpr uint8_t kRecordStreamDiv = 50;
+
 // Timings (serial_link.py LinkConfig), from the spec where it has them.
 struct LinkConfig {
   uint32_t heartbeat_idle_us = KILO_HEARTBEAT_IDLE_MS * 1000u;  // HEARTBEAT after this much TX silence

@@ -77,6 +77,8 @@ const char* trick_problem(const Trick& t) {
     }
   }
   if (mask != t.joint_mask) return "joint_mask is not the joints the frames drive";
+  if ((t.flags & kTrickFallOk) && t.track_support == nullptr)
+    return "a move the predictor does not follow (FALL_OK) says what he stands on in every frame";
   if (t.n_gates > 0) {
     if (t.gates == nullptr || t.n_gates > kMaxGates) return "too many gates";
     if (t.repeats > 1 || t.loop_start != 0 || t.loop_end != 0) return "a trick with gates does not loop";

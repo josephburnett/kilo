@@ -4,8 +4,8 @@
 // mind's main loop (every few ms, never blocking).
 //
 // A walk (Walker::start):
-// 1. TELEMETRY at 50 Hz: SET_STREAM telem_div 1, the JOINTS and IMU_RAW
-//    divisors kept (stream_divs; put back after the walk).
+// 1. TELEMETRY at 50 Hz: SET_STREAM telem_div 1, JOINTS and IMU_RAW kept
+//    once a second (kRecordStreamDiv); TELEMETRY's rate put back after the walk.
 // 2. The balance off for this walk if asked (SET_BALANCE enable 0, the
 //    previous goal restored after); the STANCE posture with the posture's
 //    balance flag, for kStanceWaitUs; then the posture goal is dropped (a
@@ -131,8 +131,8 @@ struct StreamStats {
 // How far a walk took him (the odometry): the plan's push, and the floor's share of it. Each solved
 // tick, the feet on the ground at both ends of it moved back under the hips by their mean: the push
 // (forward +; `kilo log wall` reckons the same from the POSE stream). The model's [model.travel]
-// *_ground_frac of it is how far the body really went over the floor (the walk 0.73, measured
-// against a wall), along the heading the gyro says (engine/heading.h). An estimate for the
+// *_ground_frac of it is how far the body really went over the floor (the walk's measured against a
+// wall), along the heading the gyro says (engine/heading.h). An estimate for the
 // log and the recording only: nothing drives by it. A quick stop solves a few ticks again from an
 // earlier copy of the solver: a tick at or before the last one counted takes back the ones from it on.
 class Odometer {
@@ -283,7 +283,7 @@ class Walker {
   uint64_t queued_at_ = 0;
 
   // setup and teardown
-  uint8_t divs_[3] = {KILO_TELEMETRY_DEFAULT_DIV, 0, 0};
+  uint8_t divs_[3] = {KILO_TELEMETRY_DEFAULT_DIV, kRecordStreamDiv, kRecordStreamDiv};
   uint8_t telem_div_before_ = KILO_TELEMETRY_DEFAULT_DIV;
   bool stream_req_sent_ = false;
   uint8_t stream_req_seq_ = 0;  // our SET_STREAM's seq (a restore may be the request before it)

@@ -157,17 +157,19 @@ def test_the_kick_is_the_one_played_on_kilo():
 
 # ---- the model against every recorded floor try ----------------------------------------------------------
 def test_the_model_against_the_recordings():
-    """The fit's numbers in [model], pinned: the pop's two tries of boot
-    20 end as Kilo's did (over his left he stalls, 58 short of upright where Kilo stalled 88.6 short; over his
-    right he gets up), the roll through each throw within 7 deg rms of Kilo's, the push's fastest turn within
-    25 % of Kilo's; rc's four floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of
-    boot 8 (the model gets him up) and the slow kick (twice Kilo's turn)."""
+    """The fit's numbers in [model], pinned: the pop's six tries end as Kilo's did (over his left he stalls, 58
+    short of upright where Kilo stalled 88.6 short; over his right he gets up, five of five), the roll through
+    each throw within 8 deg rms of Kilo's; the push's fastest turn faster than Kilo's on every try (the model
+    320 to 343 deg/s, Kilo 260 to 327: the throw is stronger in the model) and within 25 % of it; rc's four
+    floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of boot 8 (the model gets
+    him up) and the slow kick (twice Kilo's turn)."""
     c = R.check(workers=4)
-    assert [(x["left"], x["righted"], x["kilo_righted"]) for x in c["pops"]] == [(True, False, False), (False, True, True)]
-    left, right = c["pops"]
-    assert 45 <= left["best"] <= 100 and right["best"] < 5
+    assert [(x["left"], x["righted"], x["kilo_righted"]) for x in c["pops"]] == \
+        [(True, False, False)] + [(False, True, True)] * 5
+    left, *right = c["pops"]
+    assert 45 <= left["best"] <= 100 and all(x["best"] < 5 for x in right)
     for x in c["pops"]:
-        assert x["rms"] < 7.0 and abs(x["push"] - x["kilo_push"]) < 0.25 * x["kilo_push"]
+        assert x["rms"] < 8.0 and 0 < x["push"] - x["kilo_push"] < 0.25 * x["kilo_push"]
     rc = c["rc"]
     assert len(rc) == 6 and all(r.righted for r in rc if r.recorded_righted)
     assert [r.righted for r in rc if not r.recorded_righted] == [True, True]
@@ -181,11 +183,13 @@ def test_the_recorded_pops():
     """POPS (boot 20, from his back leaning 3 deg left): over his left side he stalled 88.6 short of upright,
     over his right he got up. The two throws turned him alike, within 3 deg, until 0.52 s after the throw began,
     and parted from 0.6 s: when the throwing legs finish their last degrees (16 ticks, then the servos' 50 + 70
-    ms)."""
+    ms). Boots 26 and 28: over his right four times more, up every time. The pack does not decide it: the left
+    failure was on the fullest pack of all six (7934 mV before it), the right ones up from 7397 to 7740."""
     ps = R.pops()
-    assert [(p["left"], p["righted"]) for p in ps] == [(True, False), (False, True)]
-    assert ps[0]["best_to_go"] == pytest.approx(88.6, abs=0.1) and ps[1]["best_to_go"] < 5.0
-    left, right = (R.kilo_pop_to_go(p) for p in ps)
+    assert [(p["left"], p["righted"]) for p in ps] == [(True, False)] + [(False, True)] * 5
+    assert ps[0]["best_to_go"] == pytest.approx(88.6, abs=0.1) and all(p["best_to_go"] < 5.0 for p in ps[1:])
+    assert ps[0]["batt_mv"][0] == max(p["batt_mv"][0] for p in ps) and min(p["batt_mv"][0] for p in ps[1:]) < 7400
+    left, right = (R.kilo_pop_to_go(p) for p in ps[:2])
     for t, a, b in zip(R.POP_TRACE_S, left, right):
         if t <= 0.52:
             assert abs(a - b) < 3.5

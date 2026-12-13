@@ -37,7 +37,13 @@
 //     try (the throw is planned from his back). The wind-up's own move is not watched: it rocks him (a
 //     recorded try rolled 16 degrees past his back and back again). The throw's own watch is its gate. The POSE stream carries each
 //     pose's attitude where the wire's +-30 degrees can hold it (the catch); lying, 0 (the board's "no
-//     reference": it does not balance a lying body), and the mind's log has measured against the model.
+//     reference", and nothing that pushes declared: below), and the mind's log has measured against the model.
+//   - what he stands on at each pose (each key's support, what the board balances through): the catch's, the
+//     standing rest's feet. The wind-up's and its settling's, what of the lying rest's contacts can push,
+//     where the wire can carry its attitude; on his back or a side it cannot, so nothing on the floor pushes him
+//     toward a reference and the model says so (engine/rest.h kNothingPushes). The throw's: kNothingPushes,
+//     he is in flight and there is no rest to find. So the board lets its corrections decay until the catch's
+//     key is reached (a segment balances on what both its keys declare), and balances on his four feet there.
 //   - the servo load: worst_load along the wind (from the lying rest), the throw (quasi-static: what the
 //     legs push on the floor without his momentum) and the catch (standing): the peak, which joint, which
 //     frame, the time past hold_kgcm; the player logs it at the start, as for every move (TrickLoad).
@@ -144,6 +150,9 @@ class Pop {
   // the start (the lying rest).
   real pitch(int i) const { return (real)track_pitch_[i] / 16; }
   real roll(int i) const { return (real)track_roll_[i] / 16; }
+  // What the model has him on at each frame's end, as built (POSE support bits; the player mirrors them):
+  // what each key declares (above).
+  uint8_t support(int i) const { return support_[i]; }
   real lie_pitch() const { return lie_pitch_; }
   real lie_roll() const { return lie_roll_; }
   const tricks::TrickLoad& load() const { return load_; }
@@ -156,6 +165,7 @@ class Pop {
   int16_t track_a16_[kPopFrames] = {};    // nose up (the watch's): -pitch
   int16_t track_pitch_[kPopFrames] = {};
   int16_t track_roll_[kPopFrames] = {};
+  uint8_t support_[kPopFrames] = {};
   Joints pose_[3] = {};
   bool mirror_ = false;
   const char* why_ = nullptr;

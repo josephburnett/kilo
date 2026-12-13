@@ -215,10 +215,14 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
     telemetry_any(m, cur, &p, &r);
     track_pitch_[0] = track_pitch_[1] = (int16_t)round_i(p * 16);  // the wind-up and its settling
     track_roll_[0] = track_roll_[1] = (int16_t)round_i(r * 16);
+    // what of what he lies on can push (pop.h)
+    support_[0] = support_[1] = support_at(m, cur);
     follow(m, Servos::Asked, wind, thr, &cur, &a[1], kPopFollowDeg);  // quasi-static: the load of the push, not where he goes
     track_pitch_[2] = (int16_t)round_i(m.imu_pitch_deg * 16);  // the gate's mark: on his right side, nose level
     track_roll_[2] = (int16_t)round_i(-kPopCatchDeg * 16);
+    support_[2] = kNothingPushes;  // in flight: no rest to find
     cur = rest(m, Servos::Asked, cat);  // landed: from level
+    support_[3] = support_at(m, cur);
     a[2].add(cur);
     a[2].add_load(worst_load(m, Servos::Asked, cat, cur), m.hold_kgcm);
     track_pitch_[3] = (int16_t)round_i(telemetry_pitch(m, cur) * 16);
@@ -276,6 +280,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   trick_.watch_until = 2;
   trick_.frame_names = kNames;
   trick_.load = &load_;
+  trick_.track_support = support_;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
     why_ = p;

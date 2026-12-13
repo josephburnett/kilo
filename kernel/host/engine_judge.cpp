@@ -19,7 +19,8 @@
 // kn_LB" (degrees), then "guard frame lo hi roll" (a16).
 //
 // --trick stretch prints "trick margin M pitch P shake_from F end stand|sit", then the frames.
-// --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", the frames (over his right
+// --trick pop prints "trick pop mirror M throw_ticks T head_clear C lead_ms L", "lie ...", per frame "attitude I
+// pitch P roll R support S" (the model's TELEMETRY attitude and the key's support bits, as built), the frames (over his right
 // side: the player mirrors them for the left; each angle what the servo that plays it reaches), then
 // "gate FRAME KIND PAST_A16 LEAD_MS MAX_TICKS".
 // --trick rear prints "trick rear_up top F" and the stand (engine/rear.h RearStand: TELEMETRY nose up, margin,
@@ -286,7 +287,9 @@ int pop(int argc, char** argv) {
   const tricks::TrickLoad& ld = p.load();
   printf("lie pitch %.2f roll %.2f load %.3f joint %u frame %u over_s %.3f\n", (double)p.lie_pitch(),
          (double)p.lie_roll(), (double)ld.kgcm, (unsigned)ld.joint, (unsigned)ld.frame, (double)ld.over_s);
-  for (int i = 0; i < kPopFrames; i++) printf("attitude %d pitch %.2f roll %.2f\n", i, (double)p.pitch(i), (double)p.roll(i));
+  for (int i = 0; i < kPopFrames; i++)
+    printf("attitude %d pitch %.2f roll %.2f support %u\n", i, (double)p.pitch(i), (double)p.roll(i),
+           (unsigned)p.support(i));
   print_frames(p.trick());
   const tricks::Trick& t = p.trick();
   for (int i = 0; i < t.n_gates; i++)

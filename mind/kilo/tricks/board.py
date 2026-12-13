@@ -40,10 +40,12 @@ class Board:
     nose-up path per frame (the rear-up's, kilo.engine.rear info["predicted"]), the keys' pitch where
     given. ``kp``: SET_BALANCE's Kp (the mind's on Kilo: 0.99); None: SET_BALANCE never sent, the
     balance off (a study). ``czp``: the servos' zeros by legacy joint id (the dynamics' Params.czp: the ends
-    of each servo's travel), set as the calibration. Call ``tick`` once per 20 ms from the play's first
-    tick."""
+    of each servo's travel), set as the calibration. ``sent``: instead of ``trick`` and ``pred``, the keys a
+    recorded play's mind sent, each at the time it sent it (``_recorded``): the play as it was. Call ``tick``
+    once per 20 ms from the play's first tick."""
 
-    def __init__(self, trick, pred: dict, track=None, kp: float | None = 0.99, start: str = "STAND", czp=None):
+    def __init__(self, trick, pred: dict | None, track=None, kp: float | None = 0.99, start: str = "STAND", czp=None,
+                 sent: list | None = None):
         self.core = CoreBody()
         self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []
@@ -65,7 +67,11 @@ class Board:
         d = self.core.dump()
         assert d["epoch"] == self.epoch and d["posture"] == P.Posture[start], d
         self.t0 = d["tick"] + 1  # the body tick of the play's tick 0
-        self._make_keys(trick, pred, track)
+        self.at: list[float] | None = None  # a recorded play's keys: when each was sent (s from the play)
+        if sent is not None:
+            self._recorded(sent)
+        else:
+            self._make_keys(trick, pred, track)
         self.sent = 0
 
     def _send(self, msg) -> None:
@@ -92,6 +98,18 @@ class Board:
                 self.keys.append((at, self._pose(ang, pitch, fp["roll"], flags=int(flags), support=sup)))
         self.end = at
 
+    def _recorded(self, sent: list) -> None:
+        """A recorded play's keys as its mind sent them: (s from the play's first tick, the key's tick from it,
+        flags, support, leg a16 x 8, head a16 x 3, pitch a16, roll a16), each sent at that time. The flag that
+        protocol 3.3 had for the balance (bit 4) is dropped: the support each key declares says it now."""
+        self.at = []
+        for at, tick, flags, support, leg, head, pitch, roll in sent:
+            self.at.append(float(at))
+            self.keys.append((int(tick), P.Pose(epoch=self.epoch, tick=0, flags=int(flags) & ~0x10, leg=list(leg),
+                                                head=list(head), pitch=int(pitch), roll=int(roll),
+                                                support=int(support))))
+        self.end = max(k for k, _ in self.keys)
+
     def _pose(self, ang, pitch, roll, flags, support) -> P.Pose:
         leg = []
         for l in range(4):
@@ -103,8 +121,10 @@ class Board:
     def tick(self, k: int, pitch: float, roll: float, rate_pitch: float, rate_roll: float) -> np.ndarray:
         """The play's tick ``k``: the IMU reads (TELEMETRY degrees) this; the joints' outputs (degrees,
         canonical order) after the body's tick."""
-        while (self.sent < len(self.keys) and self.keys[self.sent][0] - k < P.POSE_MAX_AHEAD_TICKS and
-               sum(1 for at, _ in self.keys[:self.sent] if at > k) < QUEUED):
+        while self.sent < len(self.keys) and (
+                self.at[self.sent] < (k + 1) * M.TICK_MS / 1000.0 if self.at is not None else
+                self.keys[self.sent][0] - k < P.POSE_MAX_AHEAD_TICKS and
+                sum(1 for at, _ in self.keys[:self.sent] if at > k) < QUEUED):
             at, m = self.keys[self.sent]
             m.tick = (self.t0 + at) & 0xFFFF
             self._send(m)

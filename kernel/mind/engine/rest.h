@@ -79,6 +79,15 @@ constexpr uint8_t support_bits(uint32_t contacts) {
 }
 static_assert(KILO_SUPPORT_FLAGS_LF == 1u << kFootLF && KILO_SUPPORT_FLAGS_LB == 1u << (kFootLF + 3),
               "the support bits are the feet's contact bits");
+// The one exception to "every key says what he stands on": the model has nothing on the floor that can push
+// him toward the key's attitude (support_at below; a throw in flight, where there is no rest to find,
+// engine/pop.h). The board then lets its corrections decay. A move states it per frame; it is never what a
+// key says for want of a prediction (tricks/player.h refuses a move without one).
+constexpr uint8_t kNothingPushes = 0;
+// The same support played mirrored (LF <-> RF, RB <-> LB; the tail's tip stays).
+constexpr uint8_t mirror_support(uint8_t s) {
+  return (uint8_t)((s & ~0xFu) | ((s & 1u) << 1) | ((s >> 1) & 1u) | ((s & 4u) << 1) | ((s >> 1) & 4u));
+}
 // What may carry him in a posture and between postures: the feet, the knees, the haunches, the belly and
 // the tail (not his back, the Pi, the nose or a shoulder).
 constexpr uint32_t kMayCarry = kFeet | kKnees | kHaunches | kBelly | kTail;
@@ -196,6 +205,12 @@ real telemetry_roll(const BodyModel& m, const Rest& r);
 // reports it, the pitch reflected when he is upside down (on his back about +-180), the roll wrapped to
 // -180..180; the IMU's offsets added before the reflection. On his feet: telemetry_pitch(), telemetry_roll().
 void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll);
+// What a POSE key at rest r declares he stands on: what of the contacts can push (support_bits), where the
+// wire carries the model's attitude there (telemetry_any within POSE's pitch +-90 and roll +-30 degrees: the
+// board's reference). Past that (on his back, on a side, rolled far over: the key's attitude is cut to the
+// wire's limit) the reference is not where he is, a foot on the floor would push him toward a wrong one, and
+// the model says nothing can push: kNothingPushes. The predictor's (engine/predict.h) and the get-up's.
+uint8_t support_at(const BodyModel& m, const Rest& r);
 // A body orientation (Rest::R, for rest()'s `from`) whose up is what TELEMETRY's pitch and roll (degrees, as
 // above) say; the heading free. rest() from it finds where he comes to rest lying there.
 void orientation_of(real pitch, real roll, Rest* out);
