@@ -2818,13 +2818,6 @@
       "true_mv": 7160,
       "filtered_mv": 7263,
       "playing": "a walk"
-     },
-     {
-      "kind": "servo_gave_way",
-      "at_s": 217.06,
-      "true_mv": 6995,
-      "filtered_mv": 7312,
-      "playing": "good_boy frame 2 (r1), 0.92 s in"
      }
     ],
     "ended": {
