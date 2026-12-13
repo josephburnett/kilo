@@ -4,10 +4,8 @@
 // board's balance reference and the zero of the error it reports, and behind the posture planner's choice of
 // way (engine/posture.h: a way it tips is set aside before it is taken).
 //
-// Why: the recorded pee was played twice; both times he went over to his right
-// (roll -23 deg, nose up 23) while the model's quasi-static rest had him leaning the other way (roll +6 to
-// +15), and nothing compared the two: the player sent the trick's one fixed attitude (0, 0) with the
-// board's balance off, the board reported reference 0 and correction 0, and the log said DONE.
+// Why: without a prediction there is nothing to compare what he does with. A move that tips him would
+// play to the end and be logged DONE, with the board balancing toward a fixed attitude of (0, 0).
 //
 // What it does, a slice at a time (engine/work.h): the trick's frames in order (mirrored if it plays
 // mirrored), each move followed by the rest finder (engine/rest.h: rigid, quasi-static, the servos as
@@ -15,17 +13,16 @@
 // again in kCorners more models whose centre of mass sits kComUncertainMm off the nominal (left, right,
 // forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). From a pose he is in, every
 // corner starts in the stance the nominal has him in: a pose may rest on more than one (REST: rolled right
-// onto the right front foot, or nearly level on the left front and both hind feet; Kilo's recordings have
-// him lying both ways), and a corner set down from level could start in the other one and rock across
-// between them on the first move, which is not the move's doing. Out of it:
+// onto the right front foot, or nearly level on the left front and both hind feet), and a corner set down
+// from level could start in the other one and rock across between them on the first move, which is not
+// the move's doing. Out of it:
 //   per frame, the TELEMETRY pitch and roll at the end of its move (the nominal model's);
 //   per frame, the move's knot: where the nominal path into the frame departs most from the straight line
 //   between the two frames' predictions, when that is kKnotDeg or more (how far along the move, and the
-//   TELEMETRY pitch and roll there). The watch goes through it. Why: lying down, the
-//   left front knee reaches the end of its servo's travel (the j12 cut, in the model's pose) five sixths of
-//   the way through the first move, and only then does he roll 7 degrees onto his right; the model's path
-//   has that, the straight line between the frame ends had him rolling from the start: +5 to +6 degrees
-//   "off the model" on every lie-down and stand-up;
+//   TELEMETRY pitch and roll there). The watch goes through it. Why: a move can stay level most of the
+//   way and turn late, as lying down does when the left front knee reaches the end of its servo's travel
+//   five sixths of the way through and he rolls onto his right; a straight line between the frame ends
+//   would put him off the model all through the move;
 //   per frame, how much wider the watch's band must be there: the most the corners' attitude (those that
 //   do not go over) or the nominal path departs from the line the watch draws (through the knot);
 //   per frame, whether the nominal model has him on his four feet and nothing else (the board may
@@ -37,28 +34,23 @@
 //   the start and refuses a move past hold_over_s there (the model's servo gives way);
 //   the verdict: he TIPS (a move without its own path is refused before it is played) when, in any of the
 //   models, he comes to rest on something he does not rest on without having gone over (engine/rest.h
-//   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). Within
-//   what the model does not know he goes over: the recorded pee, at the lift, with the centre of mass 3 mm to
-//   the right, rolls onto his right knee (roll -24, nose up 16..24 while the nominal says +1..+7; the
-//   recording: -23 and 23) and on over onto his right shoulders. The trick dynamics (kilo.tricks.dynamics
-//   goes_over, the same corners of the centre of mass) give the same verdict on every one of the original's
-//   tricks (mind/tests/test_engine_tricks.py);
+//   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). The
+//   corners are there because what the model does not know can tip him: with the centre of mass 3 mm to
+//   the right, the pee's lift rolls him onto his right knee and on over onto his right shoulders. The trick
+//   dynamics (kilo.tricks.dynamics goes_over, the same corners of the centre of mass) give the same verdict
+//   on every one of the original's tricks (mind/tests/test_engine_tricks.py);
 //   he ROCKS (reported, not refused) when a topple drops a point more than kDropMaxMm or a corner stands more
 //   than kStanceDeg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
 //   the next point down however far it is, and a corner whose centre of mass is on the other side of an edge
-//   takes the other stance. On the floor such a rock is caught by the foot that comes down: scratch's topple
-//   onto the right front foot drops it 12.4 mm in the model, and Kilo made it and held in every play; come
-//   here's corner stands 10.7 deg off the nominal, and Kilo, 6.4 deg off it in roll, held in every play. So a
-//   rock is what a small move keeps clear of (behaviour/alive.cpp), as the planners keep kDropMaxMm, not a tip;
+//   takes the other stance. On the floor such a rock is caught by the foot that comes down, so a rock is
+//   what a small move keeps clear of (behaviour/alive.cpp), as the planners keep kDropMaxMm, not a tip;
 //   the edge: how near the nominal takes him, while it holds him, to the edge of what carries him
 //   (Along::share_margin: the points within a few mm of the floor counted as carrying, as the load does),
 //   reported, not a verdict. The corners do not see it: a corner past the edge topples onto the next point
 //   down by the rigid finder (a haunch, a knee), a small turn, while on the trick dynamics (the servos' lag,
-//   the legs' give, his momentum) he may go on over: a gather with the tail swinging
-//   in under him on the hind feet, 1.2 mm on the nominal, the corners within 8 deg of it, rolls him over
-//   his left hind foot onto his back in every band of the trick dynamics. As a verdict it would also refuse
-//   dig (1.2 mm), kick (2.2) and sniff (0.0 standing), which hold in every band of the dynamics; so the
-//   planners that make moves (engine/rear.h) keep kEdgeMm, and the tricks on the keys are told by it.
+//   the legs' give, his momentum) he may go on over. As a verdict it would also refuse moves that hold in
+//   every band of the dynamics (dig, kick, sniff standing); so the planners that make moves (engine/rear.h)
+//   keep kEdgeMm, and the tricks on the keys are told by it.
 #ifndef KILO_MIND_ENGINE_PREDICT_H
 #define KILO_MIND_ENGINE_PREDICT_H
 #include <stdint.h>

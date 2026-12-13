@@ -11,17 +11,16 @@ Two ways to make a run's data:
   compliant statics, the servo response, the IMU offset) with parameters
   of our choosing, plus the IMU's noise (TELEMETRY's 1/16 deg steps and
   IMU_NOISE_DEG), and if asked a backlash: every hold a random offset of
-  its own (servos come to rest a little differently each time; the first
-  run on Kilo, 2026-11-21, had the returns to the home pose differ by sd
-  0.2 to 0.5 deg). The routine's sweep ends early on the tip it sees
+  its own (servos come to rest a little differently each time: on Kilo the
+  returns to the home pose differ by sd 0.2 to 0.5 deg). The routine's sweep ends early on the tip it sees
   (script.TipWatch), as the C++ does.
 - ``physics_run``: the virtual body's walking physics (kilo.vbody.physics:
   rigid legs, a real inverted-pendulum tip, its own servo lag), with the
   centre of mass moved: a model the fit is NOT, for an honest check of
   the crossings and the tip rate.
 
-IMU noise: the recordings of 2026-11-21 (data/older/2026-11-21-f3020d5e,
-Kilo standing still): pitch and roll come in steps of 1/16 deg and their
+IMU noise: the recordings in data/older/2026-11-21-f3020d5e (Kilo
+standing still): pitch and roll come in steps of 1/16 deg and their
 standard deviation over 2 s of standing is 0 to 0.03 deg (the DMP's
 output is filtered); the rates' 0.05 deg/s.
 """

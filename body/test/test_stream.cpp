@@ -1061,7 +1061,7 @@ static void test_plant_tip() {
     if (tilt >= 30) t30 = t;
   }
   std::printf("stream: tipping plant: three feet, the mass 3 mm outside: 2 to 30 deg in %d ms (roll %+.1f pitch %+.1f; "
-              "the floor 2026-10-14: about 30 deg in 0.2 s)\n",
+              "on the floor: about 30 deg in 0.2 s)\n",
               (t30 - t2) * 20, plant.roll, plant.pitch);
   CHECK(t2 >= 0 && t30 > t2 && (t30 - t2) * 20 >= 160 && (t30 - t2) * 20 <= 300);
   CHECK(plant.roll > 0 && plant.pitch < 0);  // toward LB: left side down (+roll: right side up), nose up
