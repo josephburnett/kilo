@@ -287,8 +287,8 @@ class Mind final : public LinkListener,
   class PostureHookImpl final : public remote::PostureHook {
    public:
     explicit PostureHookImpl(Mind& m) : m_(m) {}
-    request::Answer posture(const char* name, const char* who) override {
-      return m_.req_.posture(request::Asker::Key, name, -1, who);
+    request::Answer posture(request::Asker who, const char* name, int8_t balance, const char* words) override {
+      return m_.req_.posture(who, name, balance, words);
     }
     bool on_its_way(const char* name) override {
       intent::State g = str_eq(name, "stand") ? intent::State::Standing : str_eq(name, "rest") ? intent::State::Resting
@@ -302,11 +302,14 @@ class Mind final : public LinkListener,
     Mind& m_;
   };
   // the laptop's POSTURE, the end of its hold, the REST before a restart (net/host_server.h PostureHook):
-  // through the request path as the laptop's
+  // through the request path as the laptop's; stand, sit and rest set the wish as B6 and A7 do (the get-up
+  // first while he is down), the board's own states go straight to the request path
   class HostPostureHookImpl final : public HostPostureHook {
    public:
     explicit HostPostureHookImpl(Mind& m) : m_(m) {}
     bool posture(const char* name, int8_t balance) override {
+      if (str_eq(name, "stand") || str_eq(name, "sit") || str_eq(name, "rest") || str_eq(name, "balance"))
+        return m_.remote_.laptop_posture(name, balance);
       return m_.req_.posture(request::Asker::Laptop, name, balance, "laptop").accepted;
     }
     bool rest_before_restart() override {
@@ -329,11 +332,13 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
-  // the remote's B1 (remote.h RightingHook): the get-up asked by hand
+  // the get-up for a wish (remote.h RightingHook): B1, any move key or the laptop's stand while he is down
   class RightingHookImpl final : public remote::RightingHook {
    public:
     explicit RightingHookImpl(Mind& m) : m_(m) {}
-    const char* start() override;
+    const char* start(request::Asker who, bool then, bool* wait) override;
+    bool running() override;
+    const char* failed(bool* battery) override;
 
    private:
     Mind& m_;
@@ -413,6 +418,7 @@ class Mind final : public LinkListener,
   uint32_t righting_cancels_ = 0;   // ... the intents' cancelled count when it started
   bool gave_up_said_ = false;       // ... it gave up on the floor (GaveUp already signalled)
   bool righting_battery_ = false;   // ... the battery refused it (RefusedBattery already signalled)
+  bool righting_quiet_ = false;     // ... a wish asked it before its move: the wish's outcome is the signal
   void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
   void righting_began();            // a get-up started (whoever asked): the eyes busy, this spell's used
   // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
@@ -422,6 +428,7 @@ class Mind final : public LinkListener,
   static constexpr int16_t kAutoRightDriftA16 = 2 * 16;   // ... and the attitude within 2 deg of where it began
   static constexpr uint8_t kAutoRightConfidence = 80;     // the state estimate this sure of where he lies
   void righting_step();
+  const char* get_up_held(bool* wait);  // the guards every get-up keeps (lying still, sure; not on his end)
   uint64_t lie_still_since_ = 0;    // the strict stillness began (0: not lying still)
   // the alive layer's Standing mode (idle_standing()): nothing asked of him since (0: not yet looked), and
   // the keys pressed then

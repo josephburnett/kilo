@@ -24,8 +24,8 @@
 //
 // Down (Kilo::now.posture down(): on a side, his back or his end, or the fall reflex holding him) the only
 // move off the floor is the get-up (get_up(): the intent's Right step, engine/pop.h), which the Mind's
-// righting asks for once he has lain still (its guards), and B1 by hand. A key's or the laptop's "stand"
-// while he is down is that same get-up; every other posture asked while he is down is refused (FALLEN, and
+// righting asks for once he has lain still (its guards), and a person's wish (state/want.h: any move key,
+// the laptop's stand) before the move asked. Every posture asked while he is down is refused (FALLEN, and
 // why), whoever asks: never a posture move that would take the get-up's way round its guards. LIMP always
 // goes (nothing pushes).
 //
@@ -155,8 +155,11 @@ class Requests final : public engine::BatteryJudge {
   // Be in a state by the intent at once (no trick to wait for); refused (FALLEN) while he is down.
   Answer be(Asker who, intent::State goal, int8_t balance, const char* words, double tempo = 1.0);
   // The get-up: from a side or his back (or moving since he lay so) to standing, the intent's Right step.
-  // Asked by the Mind's righting (its guards), B1, and a key's or the laptop's "stand" while he is down.
+  // Asked by the Mind's righting (its guards), and for a wish (a key, the laptop) while he is down.
   Answer get_up(Asker who, const char* words);
+  // The posture intent under way (a posture move, the get-up) dropped: a move under way stopped (C7).
+  void cancel_intent(const char* why);
+  bool intent_active() const;
   // Once a pass, after the player's: a play that ended is told to Kilo's posture (its end posture as what
   // was asked); whoever took the body drops an intent under way (laptop: a laptop client holds it;
   // measuring: the self-measurement runs and is not ending); then a posture asked while a trick played is
@@ -169,7 +172,7 @@ class Requests final : public engine::BatteryJudge {
   // The stops, for whoever asks.
   void halt_walk();                                                  // the quick stop
   void abort_walk(const char* why = "aborted", bool asked = false);  // the stream ended now
-  void stop_play(int transition_ticks = tricks::TrickPlayer::kTrickStopTicks);
+  void stop_play(int transition_ticks = tricks::TrickPlayer::kTrickStopTicks, uint8_t cause = KILO_STOP_CAUSE_ASKED);
   void cancel_play();
   void release(uint32_t ticket) { maker_.release(ticket); }
 
@@ -198,7 +201,7 @@ class Requests final : public engine::BatteryJudge {
   const char* name_of(const Request& r) const;
   void record(const Request& r, const Answer& a, const char* name);
   Answer refuse(uint8_t reason, const char* why);
-  // Down: why a posture other than the get-up and LIMP is refused now (into down_why_), or null.
+  // Down: why a posture other than LIMP is refused now (into down_why_), or null.
   const char* down_refusal();
 
   SerialLink& link_;

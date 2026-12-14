@@ -270,15 +270,16 @@ sitting, resting, on a side, on his back, on end, moving, unknown), takes
 the first step toward the goal from a generated table, plays it, and reads
 the state again. It gives up after three failed steps and leaves him as he
 is. From a side or his back the step is the get-up, at most three tries,
-then limp. Only the get-up starts from there (B1, B6, the laptop's stand,
-or by himself once he lies still); while he is down every other posture is
-refused with the reason.
+then limp. Only the get-up starts from there (a key's or the laptop's wish
+while he is down, or by himself once he lies still); while he is down every
+posture asked of the request module is refused with the reason.
 
 What the mind holds about him now is one structure (`kernel/mind/state/`):
 his battery, his posture (what was asked and by whom, what the estimate
-says he is, and the one rule for down) and who has the body (a move, the
+says he is, and the one rule for down), who has the body (a move, the
 get-up, a walk, a trick, a key's action, the self-measurement, a flash, the
-behaviour, the board by itself). Every gate reads these: the card saver,
+behaviour, the board by itself) and the wish (what a key or the laptop asked
+him to end up doing, and where it is on its way). Every gate reads these: the card saver,
 light sleep, the idle moves, the distance guard, and the refusal of a
 calibration change, a flash or an update while a move has him.
 
@@ -287,15 +288,28 @@ calibration change, a flash or an update while a move has him.
 Priority: a person's key, then the guard's safety reaction, then the
 behaviour and the idle moves.
 
+- **A key sets the wish, and the newest wins.** A key press sets what he
+  should end up doing (`kernel/mind/state/want.h`); there is no queue of
+  keys. From wherever he is the remote takes him there through the request
+  module: what moves him ends the safe way (a walk's planned stop, a trick's
+  way back or landing, recorded as replaced by a key), from a side or his
+  back the checked get-up comes first, sitting or resting a walk stands up
+  first, then the key's move. A key that comes while an earlier one is on
+  its way replaces it. The same key again goes on. The get-up is never
+  stopped by a key. C7 clears the wish. The laptop's tricks and its stand,
+  sit and rest set the same wish. The behaviour, the idle moves and the
+  guard ask the request module themselves and wait while a wish is on its
+  way.
 - **A key always acts or signals refusal.** A key press does what the key
   says in every mode, or the eyes flash the refused signal and the log says
   why. It is never silent. `test_every_key_in_every_mode`
   (`kernel/host/tests/test_mind.cpp`) presses every key in every mode and
-  checks this.
+  checks this, and `test_the_newest_key_wins` presses keys in quick
+  succession.
 - **Refusals.** C7's freeze (only B6 and A7 act), a laptop holding the body,
-  a move the model says tips him, too little battery, a walk or trick while
-  he lies on a side or his back, and a forward walk into something the guard
-  sees ahead.
+  a move the model says tips him, too little battery, a get-up that is not
+  possible (on his nose or tail) or does not get him up, and a forward walk
+  into something the guard sees ahead.
 - **The guard** overrides a key only for walking forward into an obstacle.
   Turning, backing up and B6 go through. While a key's trick plays the guard
   waits.
@@ -351,7 +365,7 @@ behaviour and the idle moves.
   "The typed records"): each move asked of the request module with its
   asker and answer, each play's begin, stop, verdict and end, each
   remote key's arrival and outcome with the reason for a refusal, his
-  posture (asked and is) and who has the body on each change, the
+  posture (asked and is), who has the body and the wish on each change, the
   behaviour's choices, the loop's and the link's
   second, the build, the Pi's supply, and on every reading during a move
   what the watch expected, how far ahead it projected and the room it

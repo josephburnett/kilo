@@ -333,6 +333,7 @@ class WalkRecord(enum.IntEnum):
     BATTERY = 20
     POSTURE = 21
     ACTIVITY = 22
+    WANT = 23
 
 
 class RunKind(enum.IntEnum):
@@ -363,6 +364,7 @@ class PlayBy(enum.IntEnum):
 class StopCause(enum.IntEnum):
     ASKED = 0
     WATCH = 1
+    REPLACED = 2
 
 
 class KeyOutcome(enum.IntEnum):
@@ -373,6 +375,7 @@ class KeyOutcome(enum.IntEnum):
     DROPPED = 4
     CANCELLED = 5
     ACCEPTED = 6
+    REPLACED = 7
 
 
 class KeyReason(enum.IntEnum):
@@ -387,6 +390,28 @@ class KeyReason(enum.IntEnum):
     MODEL = 8
     NO_BODY = 9
     WALK = 10
+
+
+class WantKind(enum.IntEnum):
+    NONE = 0
+    POSTURE = 1
+    TRICK = 2
+    WALK = 3
+    GET_UP = 4
+    MODE = 5
+
+
+class WantStep(enum.IntEnum):
+    NONE = 0
+    ASKED = 1
+    STOPPING = 2
+    GETTING_UP = 3
+    STANDING_UP = 4
+    MAKING = 5
+    STARTED = 6
+    REFUSED = 7
+    REPLACED = 8
+    CLEARED = 9
 
 
 class RequestAsker(enum.IntEnum):
@@ -1680,6 +1705,55 @@ class NowActivity:
 
 
 @dataclass
+class NowWant:
+    SIZE: ClassVar[int] = 12
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBHHI')
+    step: int = 0  # enum want_step
+    kind: int = 0  # enum want_kind
+    asker: int = 0  # who asked (enum request_asker: KEY or LAPTOP; 255 none)
+    reason: int = 0  # enum key_reason; REFUSED: why
+    arg: int = 0  # the key's EVENT IR_KEY arg (0: the laptop)
+    pad: int = 0
+    since_ms: int = 0  # ms; the mind's clock when it was asked
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.step)
+        v.append(self.kind)
+        v.append(self.asker)
+        v.append(self.reason)
+        v.append(self.arg)
+        v.append(self.pad)
+        v.append(self.since_ms)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['step'] = v[0]
+        kw['kind'] = v[1]
+        kw['asker'] = v[2]
+        kw['reason'] = v[3]
+        kw['arg'] = v[4]
+        kw['pad'] = v[5]
+        kw['since_ms'] = v[6]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class RecPiPower:
     SIZE: ClassVar[int] = 13
     _FMT: ClassVar[struct.Struct] = struct.Struct('<BIII')
@@ -1870,6 +1944,7 @@ RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
     WalkRecord.BATTERY: (NowBattery, ()),
     WalkRecord.POSTURE: (NowPosture, ()),
     WalkRecord.ACTIVITY: (NowActivity, ('name',)),
+    WalkRecord.WANT: (NowWant, ('grid', 'name', 'detail',)),
     WalkRecord.PI_POWER: (RecPiPower, ()),
     WalkRecord.REQUEST: (RecRequest, ('name', 'detail',)),
 }
@@ -4142,7 +4217,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 6
+HOST_WALK_FORMAT = 7
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200
@@ -6053,7 +6128,7 @@ class HostSoundList:
 
 @dataclass
 class HostTrick:
-    """host 0x5C TRICK (command). One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."""
+    """host 0x5C TRICK (command). One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). It sets the wish as a key does (kernel state/want.h): the newest key or TRICK wins; a trick playing ends the safe way first, the same trick again goes on. Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (a client holds the body). What happened is in the log and the flight recorder. Any client."""
     ID: ClassVar[int] = 0x5C
     NAME: ClassVar[str] = 'TRICK'
     KIND: ClassVar[Kind] = Kind.COMMAND

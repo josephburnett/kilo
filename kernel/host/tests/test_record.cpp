@@ -506,11 +506,11 @@ void test_trick_runs() {
   const Rec* e2 = typed(rs, KILO_WALK_RECORD_PLAY_END, from);
   CHECK(k2 != nullptr && e2 != nullptr && k2->t_us <= e2->t_us &&
         fields<kilo_rec_play_end_t>(*e2).reason == KILO_PLAY_END_STOPPED);
-  // the stop recorded once, after the key, before the end (the landing's keys after it), asked (not the watch);
-  // none in run 1
+  // the stop recorded once, after the key, before the end (the landing's keys after it), a key's newer wish
+  // (REPLACED: not the watch, not failed); none in run 1
   const Rec* s2 = typed(rs, KILO_WALK_RECORD_PLAY_STOP, from);
   CHECK(s2 != nullptr && k2 != nullptr && e2 != nullptr && s2->t_us >= k2->t_us && s2->t_us <= e2->t_us &&
-        fields<kilo_rec_play_stop_t>(*s2).cause == KILO_STOP_CAUSE_ASKED && fields<kilo_rec_play_stop_t>(*s2).run == 2);
+        fields<kilo_rec_play_stop_t>(*s2).cause == KILO_STOP_CAUSE_REPLACED && fields<kilo_rec_play_stop_t>(*s2).run == 2);
   const Rec* s2b = s2 != nullptr ? typed(rs, KILO_WALK_RECORD_PLAY_STOP, (size_t)(s2 - rs.data()) + 1) : nullptr;
   CHECK(s2b == nullptr || e2 == nullptr || s2b->t_us > e2->t_us);
   CHECK(typed(rs, KILO_WALK_RECORD_PLAY_STOP) == s2);

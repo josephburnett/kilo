@@ -223,12 +223,16 @@ bool TrickPlayer::land() {
   return true;
 }
 
-void TrickPlayer::stop(int transition_ticks) {
-  if (step_ == Step::Starting) {
-    fail("stopped");
+void TrickPlayer::stop(int transition_ticks, uint8_t cause) {
+  if (step_ == Step::Starting) {  // nothing sent: it ends here, stopped (not a failure)
+    result_.stop_cause = cause;
+    reason_ = kStopped;
+    result_.elapsed_ms = 0;
+    finish();
     return;
   }
   if (step_ != Step::Playing || stopping_) return;
+  result_.stop_cause = cause;
   if (land()) return;
   uint8_t t = transition_ticks == kTrickStopTicks ? stop_ticks() : (uint8_t)transition_ticks;
   stop_stream(t, clock_.now_us());

@@ -72,7 +72,7 @@ class PlayEvent:
     stop_us: int | None = None    # stopped (the watch, or a stop asked): from here the keys are the way down
     #                               (its PLAY_STOP, or an older run's "stop" MARK; none before those)
     watch_stop_us: int | None = None  # the watch stopped it, here (its PLAY_STOP, or its "stopping" line)
-    stop_cause: str | None = None  # WATCH, ASKED
+    stop_cause: str | None = None  # WATCH, ASKED, REPLACED (a newer key's move: host.walk_format 7)
     stop_why: str = ""
     landing: tuple[int, int] | None = None  # the frame playing when it stopped, the frame the landing went on from
     verdict: dict[str, Any] | None = None   # what the watch saw (worst_deg, roll, model_roll, nose_up,
@@ -312,7 +312,8 @@ class KeyEvent:
     t_us: int
     grid: str          # "B3" ("?": a key of no table entry; "laptop": the laptop's TRICK)
     label: str
-    outcome: str       # ACCEPTED DONE REFUSED IGNORED NO_ACTION DROPPED CANCELLED
+    outcome: str       # ACCEPTED DONE REFUSED IGNORED NO_ACTION CANCELLED REPLACED; DROPPED (minds before
+    #                    host.walk_format 7: the queue of keys)
     reason: str        # NONE OTHER LAPTOP DISTANCE_GUARD BATTERY USB_POWER FROZEN FALLEN MODEL NO_BODY WALK
     detail: str = ""
     arg: int | None = None
@@ -339,6 +340,8 @@ def _key_outcome_text(did: str) -> tuple[str, str]:
         return "DROPPED", "NONE"
     if low.startswith("cancelled"):
         return "CANCELLED", "NONE"
+    if low.startswith("replaced by"):
+        return "REPLACED", "NONE"
     refused = ("refused" in low or " failed" in low or low.startswith("walk failed") or "failed:" in low)
     if not refused:
         return "DONE", "NONE"
@@ -478,6 +481,38 @@ def activities(s: flight.Stream) -> list[ActivityEvent]:
         out.append(ActivityEvent(r.t_us, P.Activity(q.holder).name,
                                  P.RequestAsker(q.asker).name if q.asker in P.RequestAsker._value2member_map_ else None,
                                  flags, r.texts.get("name", "")))
+    return out
+
+
+@dataclass
+class WantEvent:
+    """One WANT record: the wish (kernel state/want.h), what a key or the laptop asked him to end up doing,
+    as it changed: asked, a step on its way, and how it ended."""
+    t_us: int
+    step: str                # enum want_step: ASKED STOPPING GETTING_UP STANDING_UP MAKING, or its end STARTED
+    #                          REFUSED REPLACED CLEARED
+    kind: str                # enum want_kind: POSTURE TRICK WALK GET_UP MODE
+    asker: str | None        # KEY or LAPTOP (enum request_asker)
+    reason: str              # REFUSED: why (enum key_reason); else NONE
+    grid: str                # the key ("B3"), or "laptop"
+    name: str                # what was asked: the trick, the posture, the gait
+    since_us: int            # when it was asked (the mind's clock)
+    detail: str = ""         # its end in the mind's words (refused: why; replaced by ...)
+
+    @property
+    def ended(self) -> bool:
+        return self.step in ("STARTED", "REFUSED", "REPLACED", "CLEARED")
+
+
+def wants(s: flight.Stream) -> list[WantEvent]:
+    """Every WANT record, in time order. A recording before host.walk_format 7 has none (its keys queued)."""
+    out = []
+    for r in s.of(R.WANT):
+        q = r.rec
+        out.append(WantEvent(r.t_us, P.WantStep(q.step).name, P.WantKind(q.kind).name,
+                             P.RequestAsker(q.asker).name if q.asker in P.RequestAsker._value2member_map_ else None,
+                             P.KeyReason(q.reason).name, r.texts.get("grid", ""), r.texts.get("name", ""),
+                             q.since_ms * 1000, r.texts.get("detail", "")))
     return out
 
 

@@ -72,6 +72,8 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
   host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE and its hold's end: the same
   remote_.set_righting(&righting_hook_);
+  remote_.set_want(&kilo_.now.want);  // the wish: the keys' and the laptop's, recorded on every change
+  kilo_.now.want.set_events(&recorder_);
   recorder_.set_metrics(&metrics_);
   host_.attach_metrics(*this);
   host_.attach_guard(guard_);
@@ -273,7 +275,7 @@ void Mind::poll() {
   }
   req_.maker().poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
   lap("the maker (a trick made)");
-  if (cfg_.remote) remote_.poll();
+  remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
   lap("the remote");
   battery_step();  // before the runner: its snapshot's tired is this pass's
   activity_step();  // ... and who has the body
@@ -511,7 +513,8 @@ void Mind::ready_step() {
   signal(signals::Signal::Ready, "ready");
 }
 
-// Once a pass: the remote's refused and failed keys, the end of B1's righting, a run saved to the card.
+// Once a pass: the remote's refused and failed keys, the end of a get-up, a run saved to the card. A get-up
+// a wish asked before its move says nothing at its end: the move, or the wish's refused signal, follows.
 void Mind::signal_events() {
   if (remote_.failures() != key_failures_seen_) {
     key_failures_seen_ = remote_.failures();
@@ -521,7 +524,8 @@ void Mind::signal_events() {
   }
   if (righting_on_ && !intent_.active()) {
     righting_on_ = false;
-    if (intent_.reached()) signal(signals::Signal::Done, "righting done");
+    if (righting_quiet_) righting_quiet_ = false;
+    else if (intent_.reached()) signal(signals::Signal::Done, "righting done");
     else if (!gave_up_said_ && !righting_battery_ && intent_.counters().cancelled == righting_cancels_)
       signal(signals::Signal::Failed, "righting failed");  // (a key that stopped it: nothing; gave up: GaveUp;
                                                            // the battery: RefusedBattery, said already)
@@ -636,9 +640,9 @@ void Mind::intent_gave_up_down() {
 // The body has no get-up of its own (protocol 3): after a fall its reflex holds him, lays him down and
 // lets go; a righting move is a FALL_OK stream, which takes the joints from the reflex. The mind's own
 // planned move on the one model: the intent "be standing" from a side or his back (intent/intent.h Right),
-// the request path's get_up(), asked by B1, a key's or the laptop's stand while he is down, or
-// righting_step() once he has lain still. Whoever asked, once it runs (once a pass): the eyes busy until it
-// ends, then done or failed (signal_events), and this lying spell's get-up is used.
+// the request path's get_up(), asked for a wish (B1, any move key or the laptop's stand while he is down:
+// RightingHookImpl) or by righting_step() once he has lain still. Whoever asked, once it runs (once a pass):
+// the eyes busy until it ends, then done or failed (signal_events), and this lying spell's get-up is used.
 void Mind::righting_began() {
   righting_on_ = true;
   gave_up_said_ = false;
@@ -647,13 +651,31 @@ void Mind::righting_began() {
   lie_spent_ = true;  // not again by itself until he is up
 }
 
-const char* Mind::RightingHookImpl::start() {
-  request::Answer a = m_.req_.get_up(request::Asker::Key, "remote B1");
+// The get-up for a wish: the guards a person's get-up keeps (get_up_held), then the request path's get_up().
+// Not the automatic righting's once-a-spell limit: a person asks again.
+const char* Mind::RightingHookImpl::start(request::Asker who, bool then, bool* wait) {
+  *wait = false;
+  const char* held = m_.get_up_held(wait);
+  if (held != nullptr) return held;
+  request::Answer a = m_.req_.get_up(who, who == request::Asker::Laptop ? "laptop" : "remote");
   if (a.accepted) {
     m_.righting_began();
+    m_.righting_quiet_ = then;
     return nullptr;
   }
   format(why_, sizeof why_, "%s", a.detail[0] != 0 ? a.detail : "refused");
+  return why_;
+}
+
+bool Mind::RightingHookImpl::running() { return m_.intent_.righting(); }
+
+const char* Mind::RightingHookImpl::failed(bool* battery) {
+  *battery = m_.righting_battery_;
+  if (m_.intent_.reached() && !m_.kilo_.now.posture.down()) return nullptr;
+  const char* down = m_.kilo_.now.posture.down_words();
+  format(why_, sizeof why_, "%s", m_.righting_battery_ ? "the battery refused the get-up"
+                                  : !m_.intent_.reached() && m_.intent_.ended() != nullptr ? m_.intent_.ended()
+                                  : down != nullptr ? down : "he is still down");
   return why_;
 }
 
@@ -662,8 +684,27 @@ const char* Mind::RightingHookImpl::start() {
 bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
   if (req_.battery_allows(move, why, n)) return true;
   righting_battery_ = true;
-  signal(signals::Signal::RefusedBattery, "get-up refused: battery");
+  if (!righting_quiet_) signal(signals::Signal::RefusedBattery, "get-up refused: battery");  // (a wish's: its own)
   return false;
+}
+
+// The guards every get-up keeps, a person's as the automatic one's (righting_step): down on a side or his back
+// (not on his end: no get-up from there; the fall reflex holding him is no bar, the get-up's FALL_OK stream
+// takes the joints from it), the state estimate sure of it, and lying still as on a floor for kAutoRightStillUs. Null when they let it; else why, and *wait whether they may yet
+// (not still yet, not sure yet). Not down: null (the request path's get_up() says so).
+const char* Mind::get_up_held(bool* wait) {
+  const state::Posture& pos = kilo_.now.posture;
+  const intent::Estimate& e = pos.estimate();
+  *wait = false;
+  if (!pos.down()) return nullptr;
+  if (e.state == intent::State::OnEnd) return "he is on his end: there is no get-up from there";
+  *wait = true;
+  if (!intent::get_up_from(e.state) || lie_still_since_ == 0 || !pos.estimator().settled())
+    return "not lying still (carried or held?)";
+  if (e.confidence < kAutoRightConfidence) return "the state estimate is not sure";
+  if (clock_.now_us() - lie_still_since_ < kAutoRightStillUs) return "lying still, not long enough yet";
+  *wait = false;
+  return nullptr;
 }
 
 // Automatic righting, once a pass: down (Kilo::now.posture down()) on a side or his back, settled, as still
@@ -703,15 +744,14 @@ void Mind::righting_step() {
       lie_roll_ = t.roll;
     }
   }
-  const char* held = lie_spent_                               ? "this spell's get-up is over: B1 asks again"
+  bool wait = false;
+  const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < kAutoRightBootUs   ? "just after the start"
-                     : e.confidence < kAutoRightConfidence    ? "the state estimate is not sure"
                      : measure_.active() || remote_.measure_pending() ? "the self-measurement"
                      : host_controls()                        ? "a laptop holds control"
                      : intent_.active() || player_.busy() || walker_.active() ? "another move"
-                     : lie_still_since_ == 0 || !pos.estimator().settled() ? "not lying still (carried or held?)"
-                     : now - lie_still_since_ < kAutoRightStillUs ? "lying still, not long enough yet"
-                                                                  : nullptr;
+                     : remote_.busy()                         ? "a key's wish (it asks the get-up itself)"
+                                                              : get_up_held(&wait);
   if (held != nullptr) {
     // (the spell's own get-up under way is not "over")
     bool quiet = held == lie_held_ || str_starts(held, "lying still") || (lie_spent_ && intent_.active());
@@ -863,9 +903,7 @@ void Mind::ir_key(const kilo_event_t& e) {
   metrics_.keys_acted++;
   guard_.key_took_over();  // a key the guard lets through overrides what it was doing (it keeps holding)
   recorder_.key_arrived(arg, key->grid, key->label);  // its outcome follows (the remote's)
-  if (intent_.righting() && kilo_.now.posture.down() && key->kind != remote::Kind::Righting)
-    intent_.cancel("a key was pressed while righting");  // any other key stops it (and he stays down: B1 again)
-  remote_.perform(*key, arg);  // its action, or its refusal (the refused signal: signal_events)
+  remote_.perform(*key, arg);  // the wish (a get-up under way goes on), or its refusal (the refused signal)
 }
 
 // ---- the session metrics (METRICS, kilo metrics --host; saved with the log) --------------
@@ -1065,7 +1103,7 @@ const char* Mind::laptop_trick(const char* name) {
   if (!cfg_.remote) return "the remote is off in this build (the tricks go through it)";
   if (host_controls()) return "a laptop client holds the body";
   if (engine::find_skill(name) < 0) return "no such trick";
-  if (!remote_.laptop_trick(name)) return "the remote's queue is full";
+  if (!remote_.laptop_trick(name)) return "no such trick";
   recorder_.laptop_asked();
   return nullptr;
 }

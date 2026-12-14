@@ -807,12 +807,12 @@ ctl() { timeout 5 bash -c "echo '$*' > '$FIFO'" || { echo "FAILED: the control F
 echo "== P3 integration: IR keys from the virtual body -> stand, trot, faster, slower, turn, stand, freeze, rest, calibration posture, behaviour (--remote)"
 start_ctl_body "$OUT/vbody_ir.log"
 trap stop_body EXIT
-run_mind "$OUT/host_ir.log" --remote --seed 3 --duration 21
+run_mind "$OUT/host_ir.log" --remote --seed 3 --duration 24
 sleep 1
 ctl ir 0x02                   # B6: stand (from LIMP)
 sleep 1
-ctl ir 0x68                   # A4: trot forward at 1x
-sleep 2
+ctl ir 0x68                   # A4: trot forward at 1x (the stand B6 asked first, then the walk)
+sleep 5
 ctl ir 0x62                   # B7: faster (1.25x)
 sleep 0.5
 ctl ir 0xA8                   # B5: slower (1x)
@@ -862,12 +862,12 @@ if grep -Eq "decode errors [1-9]|remote .*failed|no longer stamping" "$OUT/host_
 echo "== P3 integration: the trot's long swing against the virtual body (+4, +5, down again, the quick stop)"
 start_ctl_body "$OUT/vbody_lt.log"
 trap stop_body EXIT
-run_mind "$OUT/host_lt.log" --remote --seed 3 --duration 11
+run_mind "$OUT/host_lt.log" --remote --seed 3 --duration 14
 sleep 1
 ctl ir 0x02                   # B6: stand (from LIMP)
 sleep 1
-ctl ir 0x68                   # A4: the trot at 1x (144 mm/s)
-sleep 1.5
+ctl ir 0x68                   # A4: the trot at 1x (144 mm/s; the stand B6 asked first, then the walk)
+sleep 4.5
 ctl ir 0x62                   # B7: +4 (180 mm/s, a 10-tick swing)
 sleep 1.5
 ctl ir 0x62                   # B7: +5 (201.6 mm/s, 11 ticks)
@@ -937,13 +937,13 @@ start_ctl_body "$OUT/vbody_walks.log"
 trap stop_body EXIT
 WALKS="$OUT/walks"
 rm -rf "$WALKS"
-run_mind "$OUT/host_walks.log" --remote --balance 0.99 --seed 3 --authorized-keys "$KEYS" --listen 127.0.0.1:0 --duration 40
+run_mind "$OUT/host_walks.log" --remote --balance 0.99 --seed 3 --authorized-keys "$KEYS" --listen 127.0.0.1:0 --duration 44
 trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_walks.log"; WPORT="$PORT"
 W="127.0.0.1:$WPORT"
 sleep 1
-ctl ir 0x02                   # B6: stand
-sleep 1
+ctl ir 0x02                   # B6: stand (from rest: the planned stand, run 1)
+sleep 5
 ctl att 4 -3                  # the IMU reports nose down 4, left side up 3 (degrees) from now on
 ctl ir 0xB0                   # C4: walk (one leg at a time: the plan leans, its prediction moves)
 sleep 6
@@ -951,15 +951,15 @@ ctl ir 0x02                   # B6: the quick stop, then stand
 for _ in $(seq 1 60); do grep -q "walk ended" "$OUT/host_walks.log" && break; sleep 0.25; done
 sleep 2.5                     # the recording's post-roll
 KPY -m kilo.cli --host "$W" runs | tee "$OUT/walks_list.txt"
-expect "$OUT/walks_list.txt" "1 runs this boot \(1 walks, 0 tricks\)" "the list: one walk"
-expect "$OUT/walks_list.txt" "^1 +[0-9-]+ [0-9:]+ +walk +walk forward .* s +[0-9.]+ KB +RAM +stopped" \
-    "the list: run 1, walk forward, in RAM"
-ctl ir 0x68                   # A4: trot, while walk 1 is downloaded
+expect "$OUT/walks_list.txt" "2 runs this boot \(1 walks, 1 tricks\)" "the list: the stand and one walk"
+expect "$OUT/walks_list.txt" "^2 +[0-9-]+ [0-9:]+ +walk +walk forward .* s +[0-9.]+ KB +RAM +stopped" \
+    "the list: run 2, walk forward, in RAM"
+ctl ir 0x68                   # A4: trot, while the walk is downloaded
 sleep 0.5
 KPY -m kilo.cli --host "$W" walks --fetch all --out "$WALKS" -q 2>&1 | tee "$OUT/walks_fetch.txt"
-expect "$OUT/walks_fetch.txt" "walk 1: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-walk-1\.krec \(\+ run-[0-9-]+-walk-1\.kilolog\)" \
-    "fetch: walk 1 written (kilo walks: the old name of kilo runs)"
-expect "$OUT/walks_fetch.txt" "run 2: still being recorded" "fetch: the trot is not fetchable yet"
+expect "$OUT/walks_fetch.txt" "walk 2: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-walk-2\.krec \(\+ run-[0-9-]+-walk-2\.kilolog\)" \
+    "fetch: walk 2 written (kilo walks: the old name of kilo runs)"
+expect "$OUT/walks_fetch.txt" "run 3: still being recorded" "fetch: the trot is not fetchable yet"
 sleep 1.5
 ctl ir 0x02                   # B6: stop the trot
 wait_mind "$OUT/host_walks.log"
@@ -972,7 +972,7 @@ expect "$OUT/host_walks.log" "I walk ended: stopped \(sent [0-9]+ skipped 0 unde
 expect "$OUT/host_walks.log" "I walk walk forward .* holds [0-9]+ catches [0-9]+ waits [0-9]+ min margin -?[0-9.]+ mm" \
     "the walk's summary line"
 expect "$OUT/host_walks.log" "I walk error: [0-9]+ samples offset pitch" "the tracker's summary line"
-KWALK="$(ls "$WALKS"/run-*-walk-1.krec)"
+KWALK="$(ls "$WALKS"/run-*-walk-2.krec)"
 KPY -m kilo.cli log walk "$KWALK" --csv "$OUT/walk1.csv" | tee "$OUT/walk1_summary.txt"
 KPY -m kilo.cli log walk "$KWALK" --json > "$OUT/walk1.json"
 KPY -m kilo.cli log summary "${KWALK%.krec}.kilolog" > "$OUT/walk1_kilolog.txt"
@@ -1034,11 +1034,11 @@ trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_flight.log"; FPORT="$PORT"
 F="127.0.0.1:$FPORT"
 sleep 1
-ctl ir 0x02                   # B6: stand
+ctl ir 0x02                   # B6: stand (from rest: the planned stand, run 1)
 sleep 1
 ctl att 0 0                   # the IMU level, scripted (not following the model: kilo.vbody.core)
-ctl ir 0x42                   # A1: the rear-up (the engine's)
-for _ in $(seq 1 120); do grep -q "trick rear_up: [0-9.]* s settle: " "$OUT/host_flight.log" && break; sleep 0.05; done
+ctl ir 0x42                   # A1: the rear-up (the engine's; once the stand is done: run 2)
+for _ in $(seq 1 300); do grep -q "trick rear_up: [0-9.]* s settle: " "$OUT/host_flight.log" && break; sleep 0.05; done
 ctl att 0 30                  # in the settle: rolled 30 deg, past the model's room
 for _ in $(seq 1 120); do grep -q "trick rear_up: STOPPED after" "$OUT/host_flight.log" && break; sleep 0.25; done
 ctl att 0 0                   # level again: he came down
@@ -1047,21 +1047,21 @@ expect "$OUT/host_flight.log" "trick rear_up: OFF BALANCE at [0-9.]+ s in frame 
 expect "$OUT/host_flight.log" "trick rear_up: STOPPED after" "the trick stopped"
 sleep 2.5                     # the run's post-roll
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight_runs.txt"
-expect "$OUT/flight_runs.txt" "1 runs this boot \(0 walks, 1 tricks\)" "the list: one trick"
-expect "$OUT/flight_runs.txt" "^1 +[0-9-]+ [0-9:]+ +trick +rear_up .* STOPPED" "the list: run 1, rear_up, STOPPED"
+expect "$OUT/flight_runs.txt" "2 runs this boot \(0 walks, 2 tricks\)" "the list: the stand, then the trick"
+expect "$OUT/flight_runs.txt" "^2 +[0-9-]+ [0-9:]+ +trick +rear_up .* STOPPED" "the list: run 2, rear_up, STOPPED"
 KPY -m kilo.cli --host "$F" runs --fetch last --out "$REC/runs" | tee "$OUT/flight_fetch.txt"
-expect "$OUT/flight_fetch.txt" "trick 1: [0-9]+ bytes in [0-9.]+ s -> .*run-b1-[0-9]+s-trick-1\.krec" "fetch: the trick run written (the whole boot's name for it)"
-expect "$OUT/flight_fetch.txt" "trick run 1: rear_up, mind" "the trick analysis"
+expect "$OUT/flight_fetch.txt" "trick 2: [0-9]+ bytes in [0-9.]+ s -> .*run-b1-[0-9]+s-trick-2\.krec" "fetch: the trick run written (the whole boot's name for it)"
+expect "$OUT/flight_fetch.txt" "trick run 2: rear_up, mind" "the trick analysis"
 expect "$OUT/flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
 expect "$OUT/flight_fetch.txt" "^ +2  settle " "the analysis: keyframe 2, settle"
-KREC="$(ls "$REC"/runs/run-*-trick-1.krec)"
+KREC="$(ls "$REC"/runs/run-*-trick-2.krec)"
 KPY -m kilo.cli log trick "$KREC" --csv "$OUT/trick1.csv" --json > "$OUT/trick1.json"
 KPY -m kilo.cli --host "$F" record status | tee "$OUT/flight_status.txt"
 expect "$OUT/flight_status.txt" "flight recorder +boot" "record status"
 expect "$OUT/flight_status.txt" "a power cut now loses [0-9]+ KB" "record status: what a power cut loses"
 KPY -m kilo.cli --host "$F" record fetch --last 1m --out "$REC/range" | tee "$OUT/flight_range.txt"
 expect "$OUT/flight_range.txt" "[0-9]+ bytes in [0-9.]+ s -> .*rec-[0-9-]+\.krec" "record fetch --last 1m"
-expect "$OUT/flight_range.txt" "run +1 trick" "the range holds the trick run"
+expect "$OUT/flight_range.txt" "run +2 trick" "the range holds the trick run"
 KRANGE="$(ls "$REC"/range/rec-*.krec)"
 KPY -m kilo.cli record decode "$KRANGE" --csv "$OUT/flight_range.csv" > /dev/null
 KPY -m kilo.cli record decode "$KRANGE" --log > "$OUT/flight_range_log.txt"
@@ -1109,15 +1109,15 @@ F="127.0.0.1:$FPORT"
 # The card is scanned about 2 s into the boot: wait for its listing, not a fixed time.
 for _ in $(seq 1 40); do grep -q "runs of earlier boots listed" "$OUT/host_flight2.log" && break; sleep 0.25; done
 KPY -m kilo.cli --host "$F" runs | tee "$OUT/flight2_runs.txt"
-expect "$OUT/flight2_runs.txt" "2 from earlier boots" "the next boot lists the first boot's runs (the trick, then the REST the laptop's hold ends with: the engine's move)"
-expect "$OUT/flight2_runs.txt" "^b1:1 .*trick +rear_up .*card +STOPPED" "the first boot's trick, on the card"
+expect "$OUT/flight2_runs.txt" "3 from earlier boots" "the next boot lists the first boot's runs (the stand, the trick, then the REST the laptop's hold ends with: the engine's move)"
+expect "$OUT/flight2_runs.txt" "^b1:2 .*trick +rear_up .*card +STOPPED" "the first boot's trick, on the card"
 KPY -m kilo.cli log --host "$F" --previous > "$OUT/flight2_prev.txt"
 head -3 "$OUT/flight2_prev.txt"
 expect "$OUT/flight2_prev.txt" "boot 1's log as saved on the SD card" "kilo log --previous"
 expect "$OUT/flight2_prev.txt" "remote A1 \(0x42, rear up\)" "the previous boot's log: the key"
 # Everything saved, over the network (kilo fetch): boot 1 from the card with its log, boot 2 (this one) live.
 KPY -m kilo.cli --host "$F" fetch --out "$REC/netfetch" | tee "$OUT/flight2_fetch.txt"
-expect "$OUT/flight2_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 2 runs -> .*rec-card-b1\.krec$" "kilo fetch: boot 1 from the card"
+expect "$OUT/flight2_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec$" "kilo fetch: boot 1 from the card"
 expect "$OUT/flight2_fetch.txt" "boot 1: saved log -> .*kilo-card-b1\.log" "kilo fetch: boot 1's saved log"
 expect "$OUT/flight2_fetch.txt" "boot 2: [0-9]+ bytes, .*rec-card-b2\.krec \(live" "kilo fetch: boot 2, live"
 KPY -m kilo.cli --host "$F" fetch --out "$REC/netfetch" > "$OUT/flight2_fetch2.txt"
@@ -1132,12 +1132,12 @@ trap - EXIT
 KPY -m kilo.cli card "$REC/card" --force-dir --force --status --lines 1000 > "$OUT/card_status.txt" 2> /dev/null
 expect "$OUT/card_status.txt" "boot 1: [0-9]+ block files, [0-9.]+ MB, a saved log" "kilo card --status: boot 1's files"
 expect "$OUT/card_status.txt" "the last [0-9]+ lines of boot 2's saved log" "kilo card --status: the newest saved log"
-expect "$OUT/card_status.txt" "card: 2 runs of earlier boots listed" "kilo card --status: the saved log's tail"
+expect "$OUT/card_status.txt" "card: 3 runs of earlier boots listed" "kilo card --status: the saved log's tail"
 KPY -m kilo.cli card "$REC/card" --force-dir --force --fetch --out "$REC/cardfetch" 2> /dev/null | tee "$OUT/card_fetch.txt"
-expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 2 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
-CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-1.krec)"
+expect "$OUT/card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
+CREC="$(ls "$REC"/cardfetch/run-b1-*-trick-2.krec)"
 KPY -m kilo.cli log trick "$CREC" > "$OUT/card_trick.txt"
-expect "$OUT/card_trick.txt" "trick run 1: rear_up, mind" "kilo log trick on the card's run"
+expect "$OUT/card_trick.txt" "trick run 2: rear_up, mind" "kilo log trick on the card's run"
 expect "$REC/cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
 # The same boot by card and by network: the same files, byte for byte (kilo.recordings).
 ls "$REC/cardfetch" | grep -E -- "-b1([-.])" | sort > "$OUT/card_b1.txt"

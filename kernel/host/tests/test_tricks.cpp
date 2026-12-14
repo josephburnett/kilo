@@ -341,15 +341,16 @@ void test_the_body_never_gets_there() {
   test::play(q.player, *sit);
   q.run_ms(2100);
   CHECK(q.player.result().state == PlayState::Failed && q.keys().empty());
-  // stop() while starting: Failed "stopped", nothing sent
+  // stop() while starting: Done STOPPED (not a failure), nothing sent; the cause kept for the record
   Rig s;
   s.body.telemetry_on = false;
   s.link.disconnect();
   s.link.connect();
   test::play(s.player, *sit);
   s.run_ms(8);
-  s.player.stop();
-  CHECK(s.player.result().state == PlayState::Failed && !s.player.busy() && s.keys().empty());
+  s.player.stop(tricks::TrickPlayer::kTrickStopTicks, KILO_STOP_CAUSE_REPLACED);
+  CHECK(s.player.result().state == PlayState::Done && s.player.result().reason == tricks::kStopped &&
+        s.player.result().stop_cause == KILO_STOP_CAUSE_REPLACED && !s.player.busy() && s.keys().empty());
 }
 
 using test::old_pee;

@@ -179,7 +179,7 @@ const char* Requests::down_refusal() {
   if (posture_ == nullptr) return nullptr;
   const char* words = posture_->down_words();
   if (words == nullptr) return nullptr;
-  format(down_why_, sizeof down_why_, "%s: the get-up first (B1, or by himself once he lies still)", words);
+  format(down_why_, sizeof down_why_, "%s: only the get-up moves him from there", words);
   return down_why_;
 }
 
@@ -229,9 +229,6 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
                                                                         : intent::State::Unknown;
   if (goal != intent::State::Unknown) {
     if (str_eq(name, "balance") && balance < 0) balance = 1;
-    // down: a key's or the laptop's stand is the get-up; every other posture is refused (be())
-    if (goal == intent::State::Standing && (who == Asker::Key || who == Asker::Laptop) && down_refusal() != nullptr)
-      return get_up(who, words);
     // a trick playing (not an intent's move): the posture waits for its end, as a SET_POSTURE goal always
     // has (the player holds it back), then goes the same way (poll()); one of the alive layer's small moves
     // is stopped for it at once (back to its posture over a few ticks)
@@ -314,7 +311,13 @@ void Requests::halt_walk() { walker_.halt(); }
 
 void Requests::abort_walk(const char* why, bool asked) { walker_.abort(why, asked); }
 
-void Requests::stop_play(int transition_ticks) { player_.stop(transition_ticks); }
+void Requests::stop_play(int transition_ticks, uint8_t cause) { player_.stop(transition_ticks, cause); }
+
+bool Requests::intent_active() const { return intent_ != nullptr && intent_->active(); }
+
+void Requests::cancel_intent(const char* why) {
+  if (intent_ != nullptr && intent_->active()) intent_->cancel(why);
+}
 
 void Requests::cancel_play() { player_.cancel(); }
 

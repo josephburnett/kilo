@@ -221,6 +221,20 @@ void test_pass_watch() {
 // Table-driven: a new key (remote::kKeyTable) or a new mode (kModes) is in it at once.
 struct KeyRig : Rig {
   explicit KeyRig(const MindConfig& cfg) : Rig(cfg) {}
+  // on_his_side: the test's roll lays him down and the board's reflex holds him; a get-up's play that ends
+  // leaves him up (the reflex let go, the attitude his posture's), as one that works on the floor does
+  bool rises = false;
+  bool rising = false;
+  void pass() override {
+    Rig::pass();
+    if (!rises) return;
+    if (mind.intent().righting() && mind.player().playing()) rising = true;
+    else if (rising && !mind.player().playing()) {
+      rising = false;
+      body.roll = body.pitch = 0;
+      body.mode = KILO_MODE_IDLE;
+    }
+  }
   bool until(bool (*cond)(KeyRig&), uint32_t ms) {
     for (uint32_t t = 0; t < ms && !cond(*this); t += 4) pass();
     return cond(*this);
@@ -236,6 +250,16 @@ struct Mode {
 bool stand_up(KeyRig& r) {
   r.press(0x02);  // B6
   return r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 8000);
+}
+
+// Standing, then over onto his right side (the board's fall reflex): the state estimate has him there.
+bool on_his_side(KeyRig& r) {
+  if (!stand_up(r)) return false;
+  r.rises = true;
+  r.body.roll = -89 * 16;
+  r.body.mode = KILO_MODE_FALLEN;
+  r.body.event(KILO_EVENT_FELL, -1);
+  return r.until([](KeyRig& k) { return k.mind.estimator().state() == intent::State::OnRightSide; }, 3000);
 }
 
 const Mode kModes[] = {
@@ -287,6 +311,13 @@ const Mode kModes[] = {
        r.press(0x90);
        return r.until([](KeyRig& k) { return k.mind.measure().active(); }, 12000);
      }},
+    {"on his side", [](KeyRig& r) { return on_his_side(r); }},
+    {"getting up",
+     [](KeyRig& r) {
+       if (!on_his_side(r)) return false;
+       r.press(0x4A);  // B1: once he lies still, the get-up; the key comes while its move plays
+       return r.until([](KeyRig& k) { return k.mind.intent().righting() && k.mind.player().playing(); }, 8000);
+     }},
     {"on his back",
      [](KeyRig& r) {
        r.body.follow_model = false;
@@ -325,16 +356,17 @@ void test_every_key_in_every_mode() {
       };
       const uint32_t asked = asked_all();
       r.press(key.command);
-      // its outcome: the remote's line (a trick is made a slice a pass, a walk's stop waited for ...)
+      // its outcome: the remote's last line once its wish has ended (a trick is made a slice a pass, a walk's
+      // stop waited for, the get-up or the stand first ...)
       long at = -1;
-      for (int i = 0; i < 12000 / 4; i++) {
+      for (int i = 0; i < 40000 / 4; i++) {
         r.pass();
-        if (at < 0)
-          for (size_t j = from; j < r.log.lines.size(); j++)
-            if (r.log.lines[j].find(head) != std::string::npos && r.log.lines[j].find(" repeat") == std::string::npos &&
-                r.log.lines[j].find("standing, then the self-measurement") == std::string::npos)
-              at = (long)j;
-        if (at >= 0 && !r.mind.remote().busy()) break;
+        if (r.mind.remote().busy()) continue;
+        for (size_t j = from; j < r.log.lines.size(); j++)
+          if (r.log.lines[j].find(head) != std::string::npos && r.log.lines[j].find(" repeat") == std::string::npos &&
+              r.log.lines[j].find("standing, then the self-measurement") == std::string::npos)
+            at = (long)j;
+        if (at >= 0) break;
       }
       r.run_ms(100);  // the signal: once a pass after the outcome
       cells++;
@@ -363,6 +395,19 @@ void test_every_key_in_every_mode() {
         // what it stopped (C5 in the self-measurement: the measurement's own end STAND): a trick, a walk, a
         // posture, the get-up (not one that left a move going on: "playing already", "unchanged", "already")
         const bool kept = line->find("already") != std::string::npos || line->find("unchanged") != std::string::npos;
+        // ... and he ends doing what it asked: a walk key walks, B6 and A7 end standing and resting
+        if ((key.kind == remote::Kind::Gait || key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed) &&
+            line->find("measurement stopped") == std::string::npos)
+          CHECKF(r.mind.walker().active(), "%s, %s: a walk key, and no walk: %s", m.name, key.grid, line->c_str());
+        if (key.kind == remote::Kind::Posture && (std::strcmp(key.name, "stand") == 0 || std::strcmp(key.name, "rest") == 0)) {
+          // the posture goal, or the get-up's own end standing (B6 while the get-up plays: it goes on)
+          const bool stand = std::strcmp(key.name, "stand") == 0;
+          r.until([](KeyRig& k) { return !k.mind.intent().active(); }, 15000);
+          const bool there = r.posture_goal() == (stand ? KILO_POSTURE_STAND : KILO_POSTURE_REST) ||
+                             r.mind.estimator().state() == (stand ? intent::State::Standing : intent::State::Resting);
+          CHECKF(there, "%s, %s: ends in posture %d, state %d: %s", m.name, key.grid, r.posture_goal(),
+                 (int)r.mind.estimator().state(), line->c_str());
+        }
         const bool moved = !kept && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
                                      key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed ||
                                      key.kind == remote::Kind::Posture || key.kind == remote::Kind::Righting);
@@ -374,6 +419,121 @@ void test_every_key_in_every_mode() {
   }
   std::printf("keys: %d presses (%zu modes x %d keys): %d acted, %d refused with the signal, none silent\n", cells,
               sizeof kModes / sizeof kModes[0], remote::kKeys, acted, refused);
+}
+
+// ---- the wish: a key sets what he should end up doing, the newest wins --------------------------
+
+bool wish_over(KeyRig& k) { return !k.mind.remote().busy() && !k.mind.intent().active(); }
+
+size_t count_of(const CaptureLog& log, const std::string& text) {
+  size_t n = 0;
+  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos;
+  return n;
+}
+
+// Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
+// silent); the same key again goes on; a trick playing gives way the safe way and is recorded as replaced by a
+// key (STOPPED, cause REPLACED), not FAILED; from rest a walk stands first; from his side the get-up first;
+// C7 clears the wish. Kilo::now.want says where the wish is.
+void test_the_newest_key_wins() {
+  auto rig = []() {
+    MindConfig cfg = MindRig::remote_cfg();
+    cfg.seed = 7;
+    return cfg;
+  };
+  {  // two keys: the second wins
+    KeyRig r(rig());
+    CHECK(stand_up(r));
+    r.press(0x10);  // A2 scratch
+    r.run_ms(8);
+    r.press(0x38);  // B2 kick
+    CHECK(r.until(wish_over, 15000));
+    CHECK(r.log.has("remote A2 (0x10, scratch): replaced by B2") && r.log.has("remote B2 (0x38, kick): kick started") &&
+          !r.log.has("scratch started"));
+    CHECK(r.mind.kilo().now.want.step() == KILO_WANT_STEP_STARTED &&
+          std::strcmp(r.mind.kilo().now.want.name(), "kick") == 0);
+  }
+  {  // three keys: the third wins
+    KeyRig r(rig());
+    CHECK(stand_up(r));
+    r.press(0x30);  // A3 hi
+    r.run_ms(8);
+    r.press(0x18);  // B3 table
+    r.run_ms(8);
+    r.press(0x7A);  // C3 handshake
+    CHECK(r.until(wish_over, 15000));
+    CHECK(r.log.has("remote A3 (0x30, hi (wave)): replaced by B3") && r.log.has("remote B3 (0x18, table): replaced by C3") &&
+          r.log.has("remote C3 (0x7A, handshake): handshake started") && !r.log.has("hi started") &&
+          !r.log.has("table started"));
+  }
+  {  // five quick keys: nothing dropped, every earlier one replaced, the last wins
+    KeyRig r(rig());
+    CHECK(stand_up(r));
+    const uint8_t keys[5] = {0x30, 0x18, 0x7A, 0x10, 0x38};  // A3 B3 C3 A2 B2
+    for (uint8_t k : keys) {
+      r.press(k);
+      r.run_ms(8);
+    }
+    CHECK(r.until(wish_over, 15000));
+    CHECKF(count_of(r.log, ": replaced by ") == 4 && !r.log.has("dropped") && !r.log.has("queue"),
+           "%zu replaced", count_of(r.log, ": replaced by "));
+    CHECK(r.log.has("remote B2 (0x38, kick): kick started") && count_of(r.log, " started: ") == 1);
+  }
+  {  // the same key again while it is on its way: the first goes on, one hi
+    KeyRig r(rig());
+    CHECK(stand_up(r));
+    r.press(0x30);
+    r.run_ms(8);
+    r.press(0x30);
+    CHECK(r.until(wish_over, 15000));
+    CHECK(r.log.has("remote A3 (0x30, hi (wave)): already on its way") && count_of(r.log, "hi started") == 1);
+  }
+  {  // a trick playing: another trick's key ends it the safe way, then plays; recorded as replaced, not FAILED
+    KeyRig r(rig());
+    CHECK(stand_up(r));
+    r.press(0x18);  // B3 table
+    CHECK(r.until([](KeyRig& k) { return k.mind.player().playing() && k.mind.remote().trick_under_way(); }, 10000));
+    r.run_ms(500);
+    r.press(0x30);  // A3 hi
+    CHECK(r.until([](KeyRig& k) { return k.mind.player().playing() && k.mind.player().trick() != nullptr &&
+                                         std::strcmp(k.mind.player().trick()->name, "table") != 0; }, 15000));
+    const tricks::PlayResult& was = r.mind.player().previous();
+    CHECKF(was.state == tricks::PlayState::Done && was.reason == tricks::kStopped &&
+               was.stop_cause == KILO_STOP_CAUSE_REPLACED && !was.off_balance,
+           "state %d reason %d cause %d", (int)was.state, (int)was.reason, (int)was.stop_cause);
+    CHECK(r.log.has("remote A3 (0x30, hi (wave)): hi started") && !r.log.has("trick table: stopped"));
+  }
+  {  // resting: a walk key stands first (the planned stand), then walks
+    KeyRig r(rig());
+    r.press(0xA2);  // A7
+    CHECK(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_REST && !k.mind.intent().active(); }, 8000));
+    r.press(0xB0);  // C4
+    CHECK(r.until([](KeyRig& k) { return k.mind.walker().active() && !k.mind.remote().busy(); }, 20000));
+    CHECK(r.log.has("remote C4 (0xB0, walk): he rests: the planned stand first, then walk") &&
+          r.log.has("remote C4 (0xB0, walk): walk forward (walk)"));
+  }
+  {  // on his side: the get-up first, then the trick; a key pressed meanwhile replaces it, the get-up goes on
+    KeyRig r(rig());
+    CHECK(on_his_side(r));
+    r.press(0x30);  // A3 hi: the get-up first
+    CHECK(r.until([](KeyRig& k) { return k.mind.intent().righting(); }, 8000));
+    CHECK(r.mind.kilo().now.want.step() == KILO_WANT_STEP_GETTING_UP);
+    r.press(0x38);  // B2 kick, while he gets up
+    CHECK(r.mind.intent().righting());
+    CHECK(r.until(wish_over, 40000));
+    CHECK(r.log.has("remote A3 (0x30, hi (wave)): replaced by B2") && r.log.has("remote B2 (0x38, kick): kick started"));
+    CHECK(!r.log.has("signal refused") && !r.log.has("signal done why=righting done"));
+  }
+  {  // C7 clears the wish on its way
+    KeyRig r(rig());
+    CHECK(stand_up(r));
+    r.press(0x30);
+    r.run_ms(8);
+    r.press(0xE2);  // C7
+    r.run_ms(2000);
+    CHECK(r.log.has("remote A3 (0x30, hi (wave)): cancelled (C7 froze Kilo)") && !r.log.has("hi started") &&
+          r.mind.kilo().now.want.step() == KILO_WANT_STEP_CLEARED);
+  }
 }
 
 // ---- the battery of a named move: one rule, whoever asks ------------------------------------
@@ -592,6 +752,7 @@ int main() {
   test_percepts_and_snapshot();
   test_pass_watch();
   test_every_key_in_every_mode();
+  test_the_newest_key_wins();
   test_battery_judges_every_asker();
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
   return report("mind");

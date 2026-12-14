@@ -524,8 +524,8 @@ void test_failed_steps() {
   CHECK(r.mind.intent().counters().failed_steps == 3 && r.mind.intent().counters().gave_up == 1);
 }
 
-// On his side: the estimate says so although STAND was asked, and be(STANDING) (B6) gets him up with the
-// engine's get-up, as B1 does; nose down (ON_END) there is no step: refused with the reason.
+// On his side: the estimate says so although STAND was asked, and B6 (the wish: stand) gets him up with the
+// engine's get-up first, as B1 does; nose down (ON_END) there is no get-up: refused with the reason.
 void test_on_his_side() {
   Rig r;
   r.start();
@@ -536,7 +536,7 @@ void test_on_his_side() {
   r.run_ms(1500);
   CHECK(r.state() == State::OnRightSide);
   r.key(0x02, 300);
-  for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+  for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
   CHECK(r.log.has("ON_RIGHT_SIDE -> STANDING by the get-up: a throw over his right side") && r.plays >= 1);
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
   // nose down: no step leads from there
@@ -549,7 +549,8 @@ void test_on_his_side() {
   int plays = r.plays;
   r.key(0x02, 300);
   CHECK(!r.mind.intent().active() && r.plays == plays);
-  CHECK(r.log.has("posture stand refused: he is ON_END: the get-up is only from a side or his back"));
+  CHECK(r.log.has("remote B6 (0x02, stand): stand refused: he is on his end: there is no get-up from there") &&
+        r.log.has("signal refused"));
 }
 
 // ---- automatic righting: lying still on a side or his back he gets up by himself ----
@@ -668,19 +669,21 @@ void test_automatic_righting() {
     for (int i = 0; i < 300 && r.plays == 0; i++) r.run_ms(50);
     CHECKF(r.plays >= 1 && !r.log.has("intent: the get-up refused"), "usb %d: plays %d", usb, r.plays);
   }
-  {  // a key stops it: he stays down, and does not start again by himself
+  {  // a key while it plays never stops it: the get-up goes on, then the key's wish (A7: rest); B6 is the
+     // get-up's own goal already
     Rig r;
     r.start();
     r.put(KILO_POSTURE_STAND, "stand");
     fall_right(r, 11);
     for (int i = 0; i < 500 && r.plays == 0; i++) r.run_ms(20);
     CHECK(r.plays == 1);
-    r.key(0x02, 40);  // B6 while it plays
-    CHECK(r.log.has("intent: STANDING dropped (a key was pressed while righting)"));
-    r.run_ms(10000);
-    // (standing, the alive layer's idle moves stream too: behaviour/alive.h)
-    int ups = r.plays - (int)r.mind.alive().moves();
-    CHECKF(ups == 1 || r.state() == State::Standing, "plays %d, of them get-ups %d", r.plays, ups);
+    r.key(0x02, 40);  // B6 while it plays: on its way there already
+    CHECK(r.log.has("remote B6 (0x02, stand): posture: already on its way there") && r.mind.intent().righting());
+    r.key(0xA2, 40);  // A7 while it plays: after it
+    CHECK(r.mind.intent().righting() && r.mind.remote().busy());
+    for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
+    CHECKF(r.state() == State::Resting && r.log.has("remote A7 (0xA2, sleep): posture rest"), "state %s",
+           state_name(r.state()));
   }
   {  // the self-measurement (C5 twice): while it runs, no get-up by himself, whatever he reads
     Rig r;
@@ -748,8 +751,8 @@ void test_getup_side() {
   r.body.event(KILO_EVENT_FELL, 1);
   r.run_ms(1500);
   CHECKF(r.state() == State::OnBack, "state %s", state_name(r.state()));
-  r.key(0x4A, 300);  // B1
-  for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
+  r.key(0x4A, 300);  // B1: once he lies still, the get-up
+  for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
   CHECK(r.plays >= 1);
   CHECK(r.log.has("by the get-up: a throw over his right side, wind-up 100% (try 1 of 3"));
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
@@ -964,8 +967,9 @@ void test_activity_gates() {
 
 // Kilo's posture now in the whole mind: standing, the predicates agree; on his side after the reflex lets go
 // (the board's mode IDLE again), still down, for the behaviour's snapshot as for the righting; the down rule:
-// sit, rest or the behaviour's postures refused with the reason (FALLEN), a key's or the laptop's stand the
-// get-up; during the get-up and a posture move a calibration change or a flash is refused.
+// every posture asked of the request path refused with the reason (FALLEN), whoever asks; the laptop's stand
+// (a wish, as B6's: remote/remote.h) the get-up first; during the get-up and a posture move a calibration
+// change or a flash is refused.
 void test_posture_now() {
   Rig r;
   r.start();
@@ -995,16 +999,19 @@ void test_posture_now() {
              !pos.upright() && pos.where() == 0,
          "reflex %d down %d state %s", (int)pos.reflex(), (int)pos.down(), state_name(pos.is()));
   CHECK(pos.down_words() != nullptr);
-  // down: sit, rest and the behaviour's stand are refused with the reason; nothing is sent
+  // down: every posture of the request path is refused with the reason, whoever asks; nothing is sent
   request::Answer a = r.mind.requests().posture(request::Asker::Key, "rest", -1, "remote A7");
-  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN && std::strstr(a.detail, "the get-up first") != nullptr);
+  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN &&
+        std::strstr(a.detail, "only the get-up moves him from there") != nullptr);
   a = r.mind.requests().posture(request::Asker::Behaviour, "stand", -1, "behaviour");
   CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN);
-  a = r.mind.requests().posture(request::Asker::Key, "sit", -1, "remote A6");
-  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN && !r.mind.intent().active());
-  // the laptop's stand: the get-up, as B1; the get-up has the body, a calibration change is refused
   a = r.mind.requests().posture(request::Asker::Laptop, "stand", -1, "laptop");
-  CHECK(a.accepted && r.mind.intent().righting());
+  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN && !r.mind.intent().active());
+  // the laptop's stand as a wish: the get-up first (once he lies still), then the stand; the get-up has the
+  // body, a calibration change is refused
+  CHECK(r.mind.remote().laptop_posture("stand", -1));
+  for (int i = 0; i < 400 && !r.mind.intent().righting(); i++) r.run_ms(20);
+  CHECK(r.mind.intent().righting());
   r.run_ms(20);
   CHECKF(r.mind.change_refusal() != nullptr && std::strcmp(r.mind.change_refusal(), "the get-up is under way") == 0, "%s holder %d", r.mind.change_refusal() ? r.mind.change_refusal() : "null", (int)r.mind.kilo().now.activity.holder());
   CHECK(r.mind.kilo().now.activity.holder() == KILO_ACTIVITY_GET_UP &&

@@ -17,16 +17,42 @@ bottom. B7 is the top middle key.
 | 4 | trot | crawl | walk |
 | 3 | hi (wave) | table | handshake |
 | 2 | scratch | kick | come here |
-| 1 | rear up (only if switched on) | get up | nothing |
+| 1 | rear up | get up | nothing |
 
 A key press always acts, or the eyes flash the refused signal and the log
 says why. A held key's repeats are ignored. Every key leaves one log line.
 
+**A key sets what he should end up doing.** The newest key wins. Whatever
+he is doing, he goes there from where he is:
+
+- a trick or a walk under way ends the safe way first (a walk's planned
+  stop, a trick's way back or landing); the recording says a key replaced it;
+- on a side or his back, he gets up first, with the same checked get-up he
+  does by himself (it waits until he lies still), then does what was asked.
+  On his nose or tail there is no get-up: the key is refused;
+- sitting or resting, a walk (or the rear-up) stands up first;
+- then the key's own move.
+
+A key pressed while an earlier one is still on its way replaces it: only
+the last is done, and the log says each earlier one was replaced. The same
+key again while its move is on its way or playing changes nothing. A get-up
+under way is never stopped by a key: the key's move follows it. If a step on
+the way is refused or fails (the battery, the model, a get-up that does not
+get him up), the eyes flash the refused signal and the log says why.
+
+Keys by what they are:
+
+| Kind | Keys | While a wish is on its way |
+|---|---|---|
+| Moves: set the wish | B6 stand, A7 rest, A3 B3 C3 A2 B2 C2 A1 tricks, A4 B4 C4 gaits, A6 C6 and B7 B5 from still, B1 get up | the newest replaces it |
+| Changes to the walk under way | A4 B4 C4, A6 C6, B7 B5 while walking | applied at once |
+| Not moves: keep their meaning | A5 random mode, C5 calibration posture (twice: the self-measurement) | the newest replaces it |
+| The stop | C7 freeze | clears the wish |
+| Nothing | C1 | logged |
+
 **Postures.** B6 stands, A7 rests, C5 takes the calibration posture. Each
-first stops a walk or a trick. From a side or his back, B6 gets him up, as
-B1 does. While he is down (on a side, his back or his nose, or the fall
-reflex holds him) A7 and the other postures are refused: the get-up comes
-first.
+first stops a walk or a trick. From a side or his back B6 and A7 get him up
+first. C5 is refused while he is down (on a side, his back or his nose).
 
 **Walking.** A4, B4 and C4 start walking forward in that gait, or change
 gait while walking. Each gait has speed levels 1 to 5 forward and backward
@@ -37,9 +63,9 @@ C6 turn in place when he is not walking, and steer (up to 3 steps each way)
 when he is. B7, B5 and the gait keys put the steer back to neutral. Every
 stop resets the level, the heading and the steer.
 
-**Freeze.** C7 stops a walk, a trick and the random mode at once and keeps
-the posture he is in. Then every key but B6 and A7 is refused until one of
-them is pressed.
+**Freeze.** C7 clears the wish and stops a walk, a trick, a posture move,
+the get-up and the random mode at once, and keeps the posture he is in.
+Then every key but B6 and A7 is refused until one of them is pressed.
 
 **Random mode.** A5 starts the behaviour. A5 again asks for one of its
 tricks. A trick key plays its trick and the random mode goes on after. Any
@@ -53,25 +79,27 @@ another is drawn later; its small moves go on.
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
 the model when asked. The same key again while it plays changes nothing.
 Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. A
-trick is refused when the model says it tips him, when the battery is too
-low for it (what its earlier plays on this pack took from the pack, and
-never below 6.6 V at rest, where the pack is empty), and while he lies on
-a side or his back. Tricks that are on no key play from the laptop:
-`kilo trick NAME --host IP`.
+trick is refused when the model says it tips him, or when the battery is
+too low for it (what its earlier plays on this pack took from the pack, and
+never below 6.6 V at rest, where the pack is empty). Tricks that are on no
+key play from the laptop: `kilo trick NAME --host IP`; the laptop's trick
+sets the wish as a key does.
 
 **A1, rear up.** The mind makes the rear-up from the body model: he
 crouches, puts the tail tip on the floor behind him, rears up onto his hind
 feet with the tail as a prop, bats with each front paw, and comes down the
-same way to standing; any key that moves him brings him down. He stands
+same way to standing; any key that moves him brings him down. Sitting or
+resting, he stands up first. He stands
 on the hind feet up to about 70 degrees nose up, where the hind servos carry
 the least: he stands leaned to one side there, and the hind leg on that side
 carries the more. The stand leaves the hind legs room for the board to take
 that lean back. If no stand keeps the hind servos under what they hold with
 that room, A1 gives the refused signal and the log says why.
 
-**B1, get up.** Lying on a side or his back, he rights himself. The mind
-also does this by itself once he has lain still for 2 s. Refused when he is
-not lying there.
+**B1, get up.** Lying on a side or his back, he rights himself once he lies
+still. The mind also does this by itself once he has lain still for 2 s,
+once per spell on the floor; a key always asks again. Refused when he is not
+lying there.
 
 **C5 twice.** C5 pressed twice with no key between runs the
 self-measurement. Any key stops it.

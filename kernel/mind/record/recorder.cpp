@@ -192,12 +192,13 @@ void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
   typed_at(now, KILO_WALK_RECORD_PLAY_VERDICT, &v, sizeof v, trick_name_);
 }
 
-// The play stopped (PLAY_STOP): the watch's why, or a stop asked; the landing when it took one.
+// The play stopped (PLAY_STOP): the watch's why, or a stop asked (by a newer key's move: REPLACED); the landing
+// when it took one.
 void Recorder::stop_record(const tricks::TrickPlayer& p, uint64_t now) {
   const tricks::PlayResult& r = p.result();
   kilo_rec_play_stop_t s = {};
   s.run = trick_;
-  s.cause = r.guard != nullptr ? KILO_STOP_CAUSE_WATCH : KILO_STOP_CAUSE_ASKED;
+  s.cause = r.guard != nullptr ? (uint8_t)KILO_STOP_CAUSE_WATCH : r.stop_cause;
   s.off_balance = r.off_balance ? 1 : 0;
   uint8_t from = 0, to = 0;
   s.landing = p.landing(&from, &to) ? 1 : 0;
@@ -284,6 +285,10 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       stop_record(p, now);
     }
     bool over = r.state == tricks::PlayState::Done || r.state == tricks::PlayState::Failed;
+    if (over && !stop_marked_ && r.state == tricks::PlayState::Done && r.reason == tricks::kStopped) {
+      stop_marked_ = true;  // stopped before a key went out: its stop all the same (who asked it)
+      stop_record(p, now);
+    }
     if (over) verdict(r, now);
     if (r.state == tricks::PlayState::Done)
       end_trick(r.reason, r.guard != nullptr ? r.guard : "", r.elapsed_ms, r.expected_ticks, now);

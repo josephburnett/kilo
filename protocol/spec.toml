@@ -2011,7 +2011,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 6                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); bump on any change
+walk_format = 7                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2160,6 +2160,7 @@ REQUEST = 19                   # rec_request: a move asked of the one request pa
 BATTERY = 20                   # now_battery: the battery as the mind judges it changed (its pack at rest, its level, tired)
 POSTURE = 21                   # now_posture: the posture as the mind holds it changed (what was asked and by whom, what the estimate says he is, down)
 ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
+WANT = 23                      # now_want: the wish (what a key or the laptop asked him to end up doing) changed: asked, a step on its way, started, refused, replaced, cleared
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2185,15 +2186,17 @@ LAPTOP = 2                     # the laptop's TRICK (through the remote) in the 
 [enums.stop_cause]             # rec_play_stop.cause
 ASKED = 0                      # a stop asked for (a key, the distance guard, the laptop, a new play): the KEY or MARK near it says which
 WATCH = 1                      # the watch fired (texts why: off the model's path, the room passed)
+REPLACED = 2                   # a newer key (or the laptop) asked for another move: this one ended the safe way to make room (host.walk_format 7)
 
 [enums.key_outcome]            # rec_key.outcome
 DONE = 0                       # the key's action was taken (detail: what it did)
 REFUSED = 1                    # refused (reason, detail): the refused signal
 IGNORED = 2                    # a held key's repeat, or a key of another remote
 NO_ACTION = 3                  # a key with no action (C1, A1 unless switched on)
-DROPPED = 4                    # queued, then dropped (the queue full, or C7 froze Kilo)
-CANCELLED = 5                  # under way when C7 froze Kilo
+DROPPED = 4                    # recordings before host.walk_format 7: queued, then dropped (the queue full, or C7 froze Kilo)
+CANCELLED = 5                  # on its way when C7 froze Kilo
 ACCEPTED = 6                   # the key arrived and goes to its action: its outcome follows (DONE, REFUSED, ...)
+REPLACED = 7                   # on its way (not started yet) when a newer key replaced it: the newest key wins (detail: which)
 
 [enums.key_reason]             # rec_key.reason: why a key was refused
 NONE = 0                       # not refused
@@ -2207,6 +2210,26 @@ FALLEN = 7                     # a move off his feet while he lies on a side or 
 MODEL = 8                      # the model refused the move (tipping, servo load) or it could not be made
 NO_BODY = 9                    # no TELEMETRY from the body, or no link
 WALK = 10                      # the walk could not start or change
+
+[enums.want_kind]              # now_want.kind: what the wish is (kernel state/want.h)
+NONE = 0                       # no wish
+POSTURE = 1                    # a posture: stand, sit, rest (B6, A7; the laptop's)
+TRICK = 2                      # a trick (rows 2 and 3, A1; the laptop's TRICK)
+WALK = 3                       # a walk, a turn in place (A4 B4 C4, A6 C6, B7 B5 from still)
+GET_UP = 4                     # the get-up alone (B1)
+MODE = 5                       # a key that is not a move (A5 the behaviour runner, C5 the calibration posture): its action once what moves him has ended
+
+[enums.want_step]              # now_want.step: where the wish is
+NONE = 0                       # no wish since the last one ended
+ASKED = 1                      # set by a key (or the laptop); replaces any wish not started yet
+STOPPING = 2                   # ending what moves him the safe way (a walk's planned stop, a trick's landing or way back, the self-measurement)
+GETTING_UP = 3                 # he is down: the checked get-up first (it waits for him to lie still and the estimate to be sure)
+STANDING_UP = 4                # he sits or rests and the move starts from standing: the planned stand first
+MAKING = 5                     # the move made from the model
+STARTED = 6                    # the move plays (or the posture move began): the wish is done
+REFUSED = 7                    # a step on the way was refused or failed (reason): dropped, the refused signal
+REPLACED = 8                   # a newer key replaced it before it started
+CLEARED = 9                    # C7 cleared it
 
 [enums.request_asker]          # rec_request.asker: who asked the request path for a move
 KEY = 0                        # a remote key (kernel/mind/remote/remote.h)
@@ -2626,6 +2649,19 @@ fields = [
   { name = "holder", type = "u8", enum = "activity", note = "who has the body: the first of flags" },
   { name = "asker", type = "u8", note = "who asked the move under way (enum request_asker; 255: none)" },
   { name = "flags", type = "u16", flags = "activity_flags", note = "everything that has the body" },
+]
+
+[structs.now_want]             # 12 B: WANT, and the wish now (kernel state/want.h Want)
+record = "WANT"
+texts = ["grid", "name", "detail"]
+fields = [
+  { name = "step", type = "u8", enum = "want_step" },
+  { name = "kind", type = "u8", enum = "want_kind" },
+  { name = "asker", type = "u8", note = "who asked (enum request_asker: KEY or LAPTOP; 255 none)" },
+  { name = "reason", type = "u8", enum = "key_reason", note = "REFUSED: why" },
+  { name = "arg", type = "u16", note = "the key's EVENT IR_KEY arg (0: the laptop)" },
+  { name = "pad", type = "u16" },
+  { name = "since_ms", type = "u32", unit = "ms", note = "the mind's clock when it was asked" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER
@@ -3179,7 +3215,7 @@ name = "TRICK"
 id = 0x5C
 dir = "client_to_mind"
 kind = "command"
-doc = "One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client."
+doc = "One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). It sets the wish as a key does (kernel state/want.h): the newest key or TRICK wins; a trick playing ends the safe way first, the same trick again goes on. Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (a client holds the body). What happened is in the log and the flight recorder. Any client."
 fields = [
   { name = "name", type = "bytes", min = 1, max = 15, note = "Kilo's name or the original's token (ASCII, no null)" },
 ]
