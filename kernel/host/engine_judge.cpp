@@ -268,7 +268,7 @@ int pee(int argc, char** argv) {
 int pop(int argc, char** argv) {
   PopGoal g;
   planner::BodyModel m;
-  real pitch = kPopOnBackPitch, roll = kPopOnBackRoll;
+  real pitch = m.on_back_pitch_deg, roll = m.on_back_roll_deg;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--left")) g.left = atoi(argv[i + 1]) != 0;
     else if (!strcmp(argv[i], "--windup")) g.windup = (real)atof(argv[i + 1]);
@@ -356,7 +356,7 @@ int rear(int argc, char** argv) {
          (double)st.nose_mm, (double)st.hip_mm, (double)st.sh, (double)st.kn, (double)st.gather_sh, (double)st.gather_kn,
          (double)st.gather_pitch, (double)st.gather_margin, (double)st.gather_kgcm, (double)st.settle_pitch);
   printf(" room %.2f room_kn %.1f back %.2f cap %.1f", (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg,
-         (double)kRearPitchCap);
+         (double)rear_pitch_cap(m));
   printf(" load_peak %.3f joint %d load_at %s over_up %.3f over_down %.3f hold %.2f hold_over %.2f", (double)r.load_peak(),
          r.load_joint(), r.load_where(), (double)r.over_up_s(), (double)r.over_down_s(), (double)m.hold_kgcm,
          (double)m.hold_over_s);
@@ -587,7 +587,8 @@ int main(int argc, char** argv) {
     i++;
   }
   if (have_custom) gait = &custom;
-  static Solver s(planner::BodyModel(), cfg);
+  static const planner::BodyModel body;  // the one model as built
+  static Solver s(body, cfg);
   s.start(*gait, dir, speed, 0, -1, steer);
   static HeadingHold h;
   h.start(learned0);

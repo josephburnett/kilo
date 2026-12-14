@@ -84,6 +84,7 @@ MIND_SRCS += \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
 	mind/state/posture.cpp \
+	mind/state/pose.cpp \
 	mind/state/activity.cpp \
 	mind/state/want.cpp \
 	mind/mind.cpp

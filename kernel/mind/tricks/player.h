@@ -155,9 +155,11 @@ struct PlayResult {
 
 class TrickPlayer {
  public:
-  TrickPlayer(SerialLink& link, Clock& clock, Log& log) : link_(link), clock_(clock), log_(log) {}
-  // The body model the predictions come from (default: the one model as built, planner::BodyModel()).
-  void set_model(const planner::BodyModel* m) { model_ = m; }
+  // model: Kilo's body (state/kilo.h Body), which outlives the player: the predictions, the watch and the
+  // load check judge by it.
+  TrickPlayer(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model)
+      : link_(link), clock_(clock), log_(log), model_(model) {}
+  const planner::BodyModel& model() const { return model_; }
   // The prediction of the play under way or last (valid when result().predicted).
   const engine::Prediction& prediction() const { return pred_; }
 
@@ -270,7 +272,7 @@ class TrickPlayer {
   // the prediction (engine/predict.h): worked out while Starting, kept for the last kCacheSize tricks
   bool predict_step(uint64_t now);  // true once there is one (or none is wanted)
   bool load_check();                // the servo load: logged; refused past what a servo holds
-  const planner::BodyModel* model_ = nullptr;
+  const planner::BodyModel& model_;
   engine::Predictor predictor_;
   bool predicting_ = false;
   engine::Prediction pred_;

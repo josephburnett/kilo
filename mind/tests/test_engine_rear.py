@@ -37,7 +37,7 @@ NEAR_ROLL_DEG, NEAR_PATH_DEG, NEAR_TOP_DEG = 9, 12, 10
 
 def _pitch_most(info) -> float:
     return info["predicted"][info["top_frame"]] + NEAR_TOP_DEG
-LAG_S = 0.12  # the servos' dead time and lag, 50 + 70 ms (tricks/model.h kServoDeadUs, kServoUs)
+LAG_S = 0.12  # the servos' dead time and lag, 50 + 70 ms (tricks/model.h servo_dead_us, servo_us)
 SOFT_LEFT = (("lb_shoulder", 1.5), ("lb_knee", 1.5), ("rb_shoulder", 0.5), ("rb_knee", 0.5))
 MODEL = BodyModel()
 # A study: the body model without the lean on the hind feet and the tail ([model.correction] tripod_lean_deg 0):

@@ -16,6 +16,8 @@
 using namespace kilo;
 using namespace kilo::engine;
 
+static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 namespace {
 
 // ---- the body clock -------------------------------------------------------------------
@@ -56,7 +58,7 @@ struct Rig : LinkListener {
   FakeClock clock;
   CaptureLog log;
   SerialLink link{serial, clock, log};
-  Walker walker{link, clock, log};
+  Walker walker{link, clock, log, kBody};
   uint8_t body_seq = 0;
   uint16_t tick = 50;
   uint8_t epoch = 3;

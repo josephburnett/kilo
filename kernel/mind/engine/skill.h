@@ -97,8 +97,8 @@ struct Converted {
   bool posture = false;      // a posture skill (one row, held)
   int8_t exp_roll = 0, exp_pitch = 0;  // the original's expected attitude (its header), for the record
 };
-// The conversion (no model): false when the array is not one this reads (a gait).
-bool convert(const SkillInfo& s, Converted* c);
+// The conversion (the body only for its safety slew): false when the array is not one this reads (a gait).
+bool convert(const BodyModel& m, const SkillInfo& s, Converted* c);
 // A row of the original as Kilo's joints (canonical order), before any clamp: for the tests.
 void original_row(const SkillInfo& s, int row, Joints* j);
 

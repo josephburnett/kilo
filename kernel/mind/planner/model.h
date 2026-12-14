@@ -139,6 +139,53 @@ struct BodyModel {
   // the trot's rock (engine/gait.h Pendulum): each diagonal rocks him as if it lasted this much longer
   // than the plan's two-foot ticks
   real trot_rock_extra_ms = (real)KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS;
+  // the quick stop's way (spec [model.travel]; the distance guard, guard/guard.h): its deceleration by gait,
+  // the slack at any speed, the crawl's lean as the legs square up
+  struct Stop {
+    double walk_decel_mm_s2 = KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2;
+    double trot_decel_mm_s2 = KILO_MODEL_TRAVEL_TROT_STOP_DECEL_MM_S2;
+    double slack_mm = KILO_MODEL_TRAVEL_STOP_SLACK_MM;
+    double crawl_mm = KILO_MODEL_TRAVEL_CRAWL_STOP_MM;
+  } stop;
+  // the ultrasonic sensor (spec [model.sensor]; the distance guard): above the floor standing, and the beam's
+  // tilt down past which the floor is in view
+  struct Sensor {
+    double height_mm = KILO_MODEL_SENSOR_ULTRASONIC_HEIGHT_MM;
+    double floor_tilt_deg = KILO_MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG;
+  } sensor;
+  // the board's balance (spec [balance]): the gains it is given, how far it corrects, how fast the
+  // correction follows (deg a tick) and its low-pass (k = 1 / 2^lowpass_shift a tick)
+  struct Balance {
+    uint8_t kp_q8 = KILO_BALANCE_KP_Q8, kd_ms = KILO_BALANCE_KD_MS, deadband_deg = KILO_BALANCE_DEADBAND_DEG;
+    uint8_t max_corr_deg = KILO_BALANCE_MAX_CORR_DEG;
+    int slew_deg_per_tick = KILO_BALANCE_SLEW_DEG_PER_TICK;
+    int lowpass_shift = KILO_BALANCE_LOWPASS_SHIFT;
+    // SET_BALANCE with these gains, on or off (kp_q8 < 0: the spec's Kp)
+    kilo_set_balance_t goal(bool on, int kp = -1) const {
+      return kilo_set_balance_t{(uint8_t)(on ? 1 : 0), (uint8_t)(kp < 0 ? kp_q8 : kp), kd_ms, deadband_deg,
+                                max_corr_deg};
+    }
+  } balance;
+  // the board's fall reflex (spec [fall]): the pitch it lets him reach on the tripod, and still (deg/s)
+  struct Fall {
+    int tripod_pitch_deg = KILO_FALL_TRIPOD_PITCH_DEG;
+    int still_dps = KILO_FALL_STILL_DPS;
+  } fall;
+  // where he lies on his back when nothing says (spec [model.lying]; the get-up's start, engine/pop.h)
+  real on_back_pitch_deg = (real)KILO_MODEL_LYING_ON_BACK_PITCH_DEG;
+  real on_back_roll_deg = (real)KILO_MODEL_LYING_ON_BACK_ROLL_DEG;
+  // TELEMETRY's age and a key's way to the body (spec [model.servo] link_ms)
+  int link_ms = KILO_MODEL_SERVO_LINK_MS;
+  // the right hind shoulder's servo zero reseated (spec [model.servo]; engine/rest.h Servos::Reseated)
+  real reseated_rb_shoulder_czp = (real)KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP;
+  // a front leg's half thickness and room (spec [model.outline] leg_clear_mm; the get-up, engine/pop.h)
+  real leg_clear_mm = (real)KILO_MODEL_OUTLINE_LEG_CLEAR_MM;
+  // the rear-up's crouch: a hind foot at most this far from under its knee (spec [model.moves])
+  real rear_shank_mm = (real)KILO_MODEL_MOVES_REAR_SHANK_MM;
+  // each hind servo gives this much under load (spec [model.correction] sag_deg_per_kg_cm; engine/rear.h)
+  real sag_deg_per_kgcm = (real)KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM;
+  // the board's posture change when nothing says how long (the XFADE_TICKS param's default)
+  uint8_t xfade_ticks = KILO_PARAM_XFADE_TICKS_DEFAULT;
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

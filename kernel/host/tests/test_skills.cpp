@@ -23,6 +23,8 @@
 using namespace kilo;
 using namespace kilo::engine;
 
+static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 namespace {
 
 bool legs_equal(const Joints& a, const Joints& b) {
@@ -42,7 +44,7 @@ void test_conversion() {
   int hi = find_skill("hi");
   CHECK(hi >= 0 && find_skill("hi") == find_skill(kSkills[hi].token) && find_skill("pu") == find_skill("push_up"));
   CHECK(find_skill("nope") < 0 && find_skill(nullptr) < 0);
-  CHECK(convert(kSkills[hi], &c) && c.from == KILO_POSTURE_SIT && legs_equal(c.pose[0], sit));
+  CHECK(convert(kBody, kSkills[hi], &c) && c.from == KILO_POSTURE_SIT && legs_equal(c.pose[0], sit));
   Joints raw;
   original_row(kSkills[hi], 0, &raw);
   CHECK(raw.a[5] == -90 && raw.a[6] == -90 && c.pose[0].a[5] == -80 && c.pose[0].a[6] == -80);
@@ -65,15 +67,15 @@ void test_conversion() {
   // quicker than the first from row 1
   CHECK(c.rows == 10 && c.repeats == 0 && c.dur[4] < c.dur[2]);
   // nod and table start standing; the table's legs are the stand's
-  CHECK(convert(kSkills[find_skill("nod")], &c) && c.from == KILO_POSTURE_STAND);
-  CHECK(convert(kSkills[find_skill("table")], &c) && c.from == KILO_POSTURE_STAND);
+  CHECK(convert(kBody, kSkills[find_skill("nod")], &c) && c.from == KILO_POSTURE_STAND);
+  CHECK(convert(kBody, kSkills[find_skill("table")], &c) && c.from == KILO_POSTURE_STAND);
   // come here's 106 rows keep the original's loop (0..20, five times): too many to write out
-  CHECK(convert(kSkills[find_skill("come_here")], &c) && c.rows == 22 && c.loop_start == 0 && c.loop_end == 20 &&
+  CHECK(convert(kBody, kSkills[find_skill("come_here")], &c) && c.rows == 22 && c.loop_start == 0 && c.loop_end == 20 &&
         c.repeats == 5);
   // the posture (buttUp): one row, held 2 s
-  CHECK(convert(kSkills[find_skill("butt_up")], &c) && c.posture && c.rows == 1 && c.hold[0] == kSkillPostureHold);
+  CHECK(convert(kBody, kSkills[find_skill("butt_up")], &c) && c.posture && c.rows == 1 && c.hold[0] == kSkillPostureHold);
   // dig: 29 rows written out
-  CHECK(convert(kSkills[find_skill("dig")], &c) && c.rows == 29 && c.repeats == 0);
+  CHECK(convert(kBody, kSkills[find_skill("dig")], &c) && c.rows == 29 && c.repeats == 0);
 }
 
 // The signs and zeros against the model: sitting (the original's own sit, and the good boy, which the
@@ -236,11 +238,9 @@ bool play_out(Rig& r, uint32_t ms) {
 void test_every_trick_plays_to_its_end() {
   {  // the OVERLOAD warning, on a model whose servos give way almost at once (no trick is overloaded on the
      // body model): the trick plays, warned and counted, never refused
-    planner::BodyModel weak;
-    weak.hold_over_s = (real)0.01;
     Rig r(remote_on());
     r.attach_recorder();
-    r.mind.player().set_model(&weak);
+    r.mind.body_for_test().hold_over_s = (real)0.01;
     r.key(0x02, 40);
     r.run_ms(200);
     CHECK(r.mind.laptop_trick("hands_up") == nullptr);
@@ -389,7 +389,7 @@ void test_the_pace() {
   CHECK(KILO_HOST_TRICK_PACE_PCT > 0 && KILO_HOST_TRICK_PACE_PCT <= 100);
   // hi's row 1 (40 deg at speed 8: 21 passes of 7.4 ms, 155 ms; its delay 100 ms), at the pace
   Converted c;
-  CHECK(convert(kSkills[find_skill("hi")], &c));
+  CHECK(convert(kBody, kSkills[find_skill("hi")], &c));
   int want_dur = (155 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
   int want_hold = (100 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
   CHECKF(c.dur[1] == want_dur && c.hold[1] == want_hold, "hi row 1: %d + %d ticks (want %d + %d)", c.dur[1],
@@ -495,7 +495,7 @@ struct MakerRig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  tricks::TrickPlayer player{link, body.clock, log};
+  tricks::TrickPlayer player{link, body.clock, log, kBody};
   Maker maker{player, &log};
   MakerRig() {
     body.follow_model = false;

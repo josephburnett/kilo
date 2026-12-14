@@ -332,7 +332,7 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, s
     to STAND), loads (each frame's most), watch: {from, until, stop_ticks}};
     top also has room (the lean the board's balance can take back on the stand, deg), room_kn (how far a hind
     knee moves for [model.correction] tripod_lean_deg), back (how far past the stand he pitches before he goes
-    over backward) and cap (engine/rear.h kRearPitchCap). ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
+    over backward) and cap (engine/rear.h rear_pitch_cap). ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
     tail_len, tail_droop, tripod_lean, ...). None and {"why"} when the engine makes none."""
     from kilo.tricks.model import Posture, Trick
 

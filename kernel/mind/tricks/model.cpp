@@ -154,8 +154,9 @@ int32_t wrap_a16(int32_t d) {
   return d;
 }
 
-int too_fast(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll, char* out, size_t n) {
-  const planner::real follow = (planner::real)(KILO_BALANCE_SLEW_DEG_PER_TICK * 1000) / KILO_TICK_MS;  // deg/s
+int too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll,
+             char* out, size_t n) {
+  const planner::real follow = (planner::real)(m.balance.slew_deg_per_tick * 1000) / KILO_TICK_MS;  // deg/s
   size_t len = 0;
   int count = 0;
   if (n > 0) out[0] = 0;
@@ -183,13 +184,13 @@ int too_fast(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16
   return count;
 }
 
-uint64_t board_acts_us() {
+uint64_t board_acts_us(const planner::BodyModel& m) {
   // a low-pass that moves k = 1 / 2^shift of the way each tick: its time constant, tick / -ln(1 - k)
   // (-ln(1 - k) = k + k^2 / 2 + k^3 / 3 + ...)
-  planner::real k = (planner::real)1 / (planner::real)(1u << KILO_BALANCE_LOWPASS_SHIFT), kn = k, ln = 0;
+  planner::real k = (planner::real)1 / (planner::real)(1u << m.balance.lowpass_shift), kn = k, ln = 0;
   for (int n = 1; n <= 40; n++, kn *= k) ln += kn / (planner::real)n;
   planner::real tau_ms = (planner::real)KILO_TICK_MS / ln;
-  return (uint64_t)planner::round_i(tau_ms * 1000) + kServoUs;
+  return (uint64_t)planner::round_i(tau_ms * 1000) + servo_us(m);
 }
 
 uint8_t balance_axes(uint8_t support) {
@@ -200,8 +201,10 @@ uint8_t balance_axes(uint8_t support) {
   return 0;
 }
 
-void GuardWatch::reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll,
-                       const int16_t* wide, const Knots* knots, const Rooms* rooms) {
+void GuardWatch::reset(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch,
+                       const int16_t* roll, const int16_t* wide, const Knots* knots, const Rooms* rooms) {
+  m_ = &m;
+  board_us_ = board_acts_us(m);
   t_ = &t;
   pitch_ = pitch;
   roll_ = roll;
@@ -316,7 +319,8 @@ void GuardWatch::span(uint8_t i, int which, planner::real* lo, planner::real* hi
 bool GuardWatch::predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) const {
   planner::real v = 0;
   uint8_t i = 0;
-  if (!path_at(t_us > kServoDeadUs ? t_us - kServoDeadUs : 0, 0, &v, &i)) return false;
+  if (m_ == nullptr) return false;
+  if (!path_at(t_us > servo_dead_us(*m_) ? t_us - servo_dead_us(*m_) : 0, 0, &v, &i)) return false;
   *nose_up_a16 = (int16_t)wrap_a16(planner::round_i(v));
   *frame = seg_[i].frame;
   return true;
@@ -325,7 +329,8 @@ bool GuardWatch::predicted(uint64_t t_us, int16_t* nose_up_a16, uint8_t* frame) 
 bool GuardWatch::predicted_roll(uint64_t t_us, int16_t* roll_a16) const {
   planner::real v = 0;
   uint8_t i = 0;
-  if (!path_at(t_us > kServoDeadUs ? t_us - kServoDeadUs : 0, 1, &v, &i)) return false;
+  if (m_ == nullptr) return false;
+  if (!path_at(t_us > servo_dead_us(*m_) ? t_us - servo_dead_us(*m_) : 0, 1, &v, &i)) return false;
   *roll_a16 = (int16_t)wrap_a16(planner::round_i(v));
   return true;
 }
@@ -345,7 +350,7 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
     have_start_ = true;
   }
   // the body's answer to the path: the servos' dead time, then their lag, stepped in quarter ticks
-  uint64_t x = t_us > kServoDeadUs ? t_us - kServoDeadUs : 0;
+  uint64_t x = t_us > servo_dead_us(*m_) ? t_us - servo_dead_us(*m_) : 0;
   bool has[2] = {false, false};
   planner::real now[2] = {};
   uint8_t seg = 0;
@@ -361,7 +366,7 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
   while (fy_us_ < x) {
     uint64_t dt = x - fy_us_ < step ? x - fy_us_ : step;
     fy_us_ += dt;
-    planner::real k = 1 - planner::m_exp(-(planner::real)dt / ((planner::real)KILO_MODEL_SERVO_TAU_MS * 1000));
+    planner::real k = 1 - planner::m_exp(-(planner::real)dt / ((planner::real)m_->servo_tau_ms * 1000));
     uint8_t sg = 0;
     for (int w = 0; w < 2; w++) {
       planner::real v = 0;
@@ -427,9 +432,9 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
   uint8_t axes = balance_axes(support);
   planner::real err[2] = {(planner::real)dr, (planner::real)-dn};
   planner::real meas[2] = {(planner::real)roll_a16, (planner::real)pitch_a16};
-  static const uint64_t board_us = board_acts_us();
-  const planner::real reach = (planner::real)(KILO_BALANCE_MAX_CORR_DEG * 16);
-  const planner::real follow = (planner::real)(KILO_BALANCE_SLEW_DEG_PER_TICK * 16 * 1000) / KILO_TICK_MS;  // a16/s
+  const uint64_t board_us = board_us_;
+  const planner::real reach = (planner::real)(m_->balance.max_corr_deg * 16);
+  const planner::real follow = (planner::real)(m_->balance.slew_deg_per_tick * 16 * 1000) / KILO_TICK_MS;  // a16/s
   int past = -1;
   planner::real rate[2] = {}, ahead[2] = {}, room[2] = {};
   bool takes[2] = {};
@@ -439,7 +444,7 @@ const char* GuardWatch::feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16)
     planner::real dt = have_prev_ && t_us > prev_us_ ? (planner::real)(t_us - prev_us_) / 1e6f : 0;
     rate[w] = dt > 0 ? (err[w] - prev_err_[w]) / dt : 0;
     takes[w] = (axes & (1u << w)) != 0 && planner::m_fabs(err[w]) <= reach && planner::m_fabs(rate[w]) <= follow;
-    lead[w] = takes[w] ? board_us : kStopActsUs;
+    lead[w] = takes[w] ? board_us : stop_acts_us(*m_);
     planner::real q = meas[w] + rate[w] * (planner::real)lead[w] / 1e6f;
     planner::real lo = 0, hi = 0;
     span(seg, 1 - w, &lo, &hi);  // span's 0 is the nose up: TELEMETRY pitch is its negative

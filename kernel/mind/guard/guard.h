@@ -7,8 +7,8 @@
 //    TELEMETRY flag DIST_FRESH). Only fresh readings count. No echo (0) or a
 //    reading beyond kMaxRangeMm is not a reading; a reading at or beyond
 //    where the beam meets the floor is the floor, not a reading: with the
-//    beam tilted down more than kFloorTiltDeg (the head held down plus the
-//    body's nose-down pitch) the floor is kSensorHeightMm / sin(tilt) away,
+//    beam tilted down more than the body's sensor.floor_tilt_deg (the head held down plus the
+//    body's nose-down pitch) the floor is sensor.height_mm / sin(tilt) away,
 //    and readings from kFloorShare of that on are dropped (a hand closer
 //    than the floor still counts); lying in REST or LIMP every reading is
 //    the floor. The filtered range is the median of the readings of the last
@@ -81,6 +81,7 @@
 #define KILO_MIND_GUARD_GUARD_H
 #include <stdint.h>
 #include "link/serial_link.h"
+#include "planner/model.h"
 #include "platform.h"
 #include "power/battery.h"
 #include "intent/table.h"
@@ -95,21 +96,11 @@ constexpr bool kDefaultOn = true;         // the kernel's default (kilo guard on
 constexpr double kMaxRangeMm = 2500;      // beyond: not a reading (the recordings: echoes to 3.4 m, outliers)
 constexpr double kWindowS = 0.30;         // readings this recent make the median (3 at 12.5 Hz)
 constexpr double kStaleS = 0.40;          // no reading for this long: no range (green)
-constexpr double kFloorTiltDeg = KILO_MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG;  // beam tilted down more than this
-                                          //   (12): the floor is in view (the body model, spec [model.sensor])
-constexpr double kSensorHeightMm = KILO_MODEL_SENSOR_ULTRASONIC_HEIGHT_MM;  // the sensor above the floor, standing
-                                          //   (80, a little low: the floor nearer; spec [model.sensor])
 constexpr double kFloorShare = 0.75;      // ... readings from this share of the floor's distance on are the floor
 constexpr double kCloseHoldS = 1.0;       // no echo right after something very close: the range holds this long
 constexpr double kStopGapMm = 100;        // left between the sensor and the obstacle after the stop
 constexpr double kReactS = 0.40;          // reading (80 ms + the median's 80 ms), link, the re-planned POSE
                                           //   (40 ms), the servos (120 ms), and a margin
-// The quick stop's way (spec [model.travel]): its deceleration by gait, plus the slack at any speed; the
-// crawl's, its lean as the legs square up.
-constexpr double kDecelWalkMmS2 = KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2;
-constexpr double kDecelTrotMmS2 = KILO_MODEL_TRAVEL_TROT_STOP_DECEL_MM_S2;
-constexpr double kStopSlackMm = KILO_MODEL_TRAVEL_STOP_SLACK_MM;
-constexpr double kCrawlStopMm = KILO_MODEL_TRAVEL_CRAWL_STOP_MM;
 constexpr double kBlueMinMm = 200;        // walking forward: BLUE never below this (forward keys need this clear)
 constexpr double kBlueExitMm = 80;        // BLUE is left this far above its threshold
 constexpr double kRedMm = 150;            // walking forward: RED, back off
@@ -145,14 +136,17 @@ const char* zone_name(Zone z);
 const char* eyes_name(Eyes e);
 const char* action_name(Action a);
 
-// The quick stop's way at v mm/s in this gait (kStopSlackMm + v^2 / 2a; the crawl kCrawlStopMm).
-double stop_way_mm(const char* gait, double v_mm_s);
+// The quick stop's way at v mm/s in this gait, by the body m (state/kilo.h Body: its stop, spec
+// [model.travel]: slack_mm + v^2 / 2a, a the gait's deceleration; the crawl's crawl_mm, its lean as the
+// legs square up).
+double stop_way_mm(const planner::BodyModel& m, const char* gait, double v_mm_s);
 // BLUE's threshold at v (0: not walking forward).
-double blue_mm(const char* gait, double v_mm_s);
+double blue_mm(const planner::BodyModel& m, const char* gait, double v_mm_s);
 
-// Where the beam meets the floor (1. above): 0 when it does not (tilted down
-// kFloorTiltDeg or less); readings from the return on are the floor.
-double floor_from_mm(double tilt_down_deg);
+// Where the beam meets the floor (1. above): 0 when it does not (tilted down the body's
+// sensor.floor_tilt_deg or less); readings from the return on are the floor (the sensor sensor.height_mm
+// above it standing, spec [model.sensor]).
+double floor_from_mm(const planner::BodyModel& m, double tilt_down_deg);
 
 // What the last fresh reading was.
 enum class Seen : uint8_t { None, Reading, NoEcho, TooFar, Floor };

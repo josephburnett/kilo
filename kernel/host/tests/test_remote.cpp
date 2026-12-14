@@ -28,6 +28,8 @@
 using namespace kilo;
 using namespace kilo::remote;
 
+static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 namespace {
 
 uint8_t cmd_of(const char* grid) {
@@ -154,8 +156,8 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  engine::Walker walker{link, body.clock, log};
-  tricks::TrickPlayer player{link, body.clock, log};
+  engine::Walker walker{link, body.clock, log, kBody};
+  tricks::TrickPlayer player{link, body.clock, log, kBody};
   request::Requests req{link, walker, player, log};
   RemoteControl remote{link, req, body.clock, log};
   FakeRunner runner;
@@ -717,7 +719,7 @@ void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, tricks::GuardWatch* w = n
     if (r.player.playing() && t != nullptr && r.player.played_at_us() != 0) {
       uint64_t now = r.body.clock.now_us(), at = now > r.player.played_at_us() ? now - r.player.played_at_us() : 0;
       if (i == 0 || at < 30000) {
-        g.reset(*t, tricks::kSpeedUnity);
+        g.reset(kBody, *t, tricks::kSpeedUnity);
         g.feed(0, r.body.pitch, 0);  // the start's reading
       }
       int16_t pred = 0;

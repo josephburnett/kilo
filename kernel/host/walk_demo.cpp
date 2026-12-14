@@ -110,7 +110,8 @@ int main(int argc, char** argv) {
   }
   serial.set_baud(KILO_BAUD);
   SerialLink link(serial, clock, log);
-  static Walker walker(link, clock, log);  // static: the walker holds the solver, a few KB
+  static const planner::BodyModel body;  // the one model as built
+  static Walker walker(link, clock, log, body);  // static: the walker holds the solver, a few KB
   Watch watch(walker);
   link.set_listener(&watch);
   link.connect();

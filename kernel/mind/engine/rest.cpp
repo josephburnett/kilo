@@ -227,7 +227,7 @@ real applied(const BodyModel& m, Servos s, int k, real a) {
   int id = tricks::kCanonical[k];
   real lo = kLimits[id][0], hi = kLimits[id][1];
   if (s != Servos::Asked) {
-    real zero = s == Servos::Reseated && id == 10 ? (real)KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP : m.czp[id];
+    real zero = s == Servos::Reseated && id == 10 ? m.reseated_rb_shoulder_czp : m.czp[id];
     m.reach(id, zero, lo, hi, &lo, &hi);
   }
   return m_min(hi, m_max(lo, a));

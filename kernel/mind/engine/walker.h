@@ -192,8 +192,8 @@ class Walker {
   // A walk starts from standing (its STANCE): from a sit or rest its asker takes him to standing first (the
   // planned stand).
   static bool starts_from(uint8_t at) { return at == KILO_POSTURE_STAND || at == KILO_POSTURE_STANCE; }
-  Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model = BodyModel(),
-         const SolverConfig& config = SolverConfig());
+  // model: Kilo's body (state/kilo.h Body), which outlives the walker.
+  Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const SolverConfig& config = SolverConfig());
 
   // From the owner's LinkListener.
   void on_telemetry(const kilo_telemetry_t& t);

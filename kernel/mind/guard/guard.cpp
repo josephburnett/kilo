@@ -62,21 +62,21 @@ const char* still_name(intent::State s) {
   }
 }
 
-double stop_way_mm(const char* gait, double v) {
+double stop_way_mm(const planner::BodyModel& m, const char* gait, double v) {
   if (v <= 0) return 0;
-  if (str_eq(gait, "crawl")) return kCrawlStopMm;  // slow: the lean as the legs square up, not the speed
-  double a = str_eq(gait, "walk") ? kDecelWalkMmS2 : kDecelTrotMmS2;
-  return kStopSlackMm + v * v / (2 * a);
+  if (str_eq(gait, "crawl")) return m.stop.crawl_mm;  // slow: the lean as the legs square up, not the speed
+  double a = str_eq(gait, "walk") ? m.stop.walk_decel_mm_s2 : m.stop.trot_decel_mm_s2;
+  return m.stop.slack_mm + v * v / (2 * a);
 }
 
-double blue_mm(const char* gait, double v) {
-  double b = kStopGapMm + (v > 0 ? v * kReactS + stop_way_mm(gait, v) : 0);
+double blue_mm(const planner::BodyModel& m, const char* gait, double v) {
+  double b = kStopGapMm + (v > 0 ? v * kReactS + stop_way_mm(m, gait, v) : 0);
   return b < kBlueMinMm ? kBlueMinMm : b;
 }
 
-double floor_from_mm(double down) {
-  if (down <= kFloorTiltDeg) return 0;
-  return kFloorShare * kSensorHeightMm / d_sin(down * kPi / 180.0);
+double floor_from_mm(const planner::BodyModel& m, double down) {
+  if (down <= m.sensor.floor_tilt_deg) return 0;
+  return kFloorShare * m.sensor.height_mm / d_sin(down * kPi / 180.0);
 }
 
 // ---- the filter -----------------------------------------------------------------------------
@@ -207,7 +207,7 @@ void DistanceGuard::on_telemetry(const kilo_telemetry_t& t, double head_tilt_deg
   double down = -head_tilt_deg + from_a16((double)t.pitch);
   bool fresh = (t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
   lying_ = lying;
-  floor_mm_ = lying ? -1 : floor_from_mm(down);
+  floor_mm_ = lying ? -1 : floor_from_mm(req_.body(), down);
   filter_.feed(now, t.dist_mm, fresh, floor_mm_);
 
   double v = 0;
@@ -220,7 +220,7 @@ void DistanceGuard::on_telemetry(const kilo_telemetry_t& t, double head_tilt_deg
   // the walking thresholds are in force while walking forward, and through the guard's own stop and back-off
   // of a forward walk; once the walk has ended (holding, standing, sitting), and turning or backward, the still ones
   walking_ = (action_ == Action::Watch || action_ == Action::Holding) ? fwd : v_ > 0;
-  blue_walk_ = blue_mm(gait_, v_);
+  blue_walk_ = blue_mm(req_.body(), gait_, v_);
   walk_zone_ = next_zone(walk_zone_, filter_.has(), filter_.mm(), blue_walk_, kRedMm);
   still_zone_ = next_zone(still_zone_, filter_.has(), filter_.mm(), kBlueStillMm, kRedStillMm, kBlueStillExitMm,
                           kRedStillExitMm);

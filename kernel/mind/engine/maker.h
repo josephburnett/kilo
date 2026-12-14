@@ -84,6 +84,7 @@ struct Made {
 
 class Maker {
  public:
+  // Made on the body the player judges by (state/kilo.h Body).
   explicit Maker(const tricks::TrickPlayer& player, Log* log = nullptr);
   // The judge of every ask's battery (null: none, every move may start).
   void set_battery(BatteryJudge* judge) { battery_ = judge; }
@@ -141,7 +142,7 @@ class Maker {
   const tricks::TrickPlayer& player_;
   Log* log_;
   BatteryJudge* battery_ = nullptr;
-  BodyModel model_;
+  const BodyModel& model_;
   Skills skills_;
   Rear rear_;
   PawWash paw_;

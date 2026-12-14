@@ -21,7 +21,8 @@ double now_us() {
   return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3;
 }
 
-Solver g_solver;  // static storage: a solver is a few KB
+const kilo::planner::BodyModel g_body;  // the one model as built
+Solver g_solver(g_body);  // static storage: a solver is a few KB
 double g_start_max = 0;
 
 void run(const char* name, std::vector<double>* all) {
