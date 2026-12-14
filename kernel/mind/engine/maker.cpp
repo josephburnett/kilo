@@ -29,6 +29,18 @@ Maker::Kind Maker::kind_of(const char* name) {
   return Kind::None;
 }
 
+bool Maker::starts_from(const char* name, uint8_t at) {
+  switch (kind_of(name)) {
+    case Kind::Skill: return at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT || at == KILO_POSTURE_REST;
+    case Kind::Paw:
+    case Kind::Pee:
+    case Kind::Stretch: return at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT;
+    case Kind::Rear: return at == KILO_POSTURE_STAND;
+    case Kind::None: return true;  // (no such move: its ask says so)
+  }
+  return true;
+}
+
 bool Maker::same(const MoveAsk& a, const MoveAsk& b) {
   return str_eq(a.name, b.name) && a.at == b.at && a.tempo == b.tempo && a.count == b.count;
 }

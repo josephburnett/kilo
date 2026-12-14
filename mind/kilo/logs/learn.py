@@ -147,7 +147,8 @@ class PlayFact:
     t_us: int
     uptime_s: float
     reason: str                 # how the mind ended it: DONE, STOPPED, FELL, PREEMPTED, FAILED, ?
-    outcome: str                # held, off balance (the watch), fell, stopped (asked: a key, the guard, the behaviour, the battery), failed
+    outcome: str                # held, off balance (the watch), fell, replaced (a newer key's move ended it the
+    #                             safe way), stopped (asked: a key, the guard, the behaviour, the battery), failed
     why: str = ""
     run: int | None = None      # the run id (the trick MARK's), when known
     rested_mv: int | None = None
@@ -206,6 +207,9 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
             outcome = "off balance"
         elif p.reason == "DONE":
             outcome = "held"
+        elif e is not None and e.stop_cause == "REPLACED":
+            outcome = "replaced"
+            why = why or "replaced by a key"
         else:
             outcome = "stopped"
         run = (e.run or None) if e is not None else None

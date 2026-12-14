@@ -436,9 +436,9 @@ class HostLink:
         return r
 
     def trick(self, name: str) -> str:
-        """TRICK: one of the original firmware's tricks by name, the risky ones too; while a
-        trick plays, any TRICK stops it. The RESULT's text ("asked"); HostRefused BAD_ARG (no such trick),
-        BUSY (the remote's queue is full, or a client holds the body), UNKNOWN_TYPE (a mind without it)."""
+        """TRICK: one of the original firmware's tricks by name, the risky ones too; it sets the wish as a
+        remote key does (the newest wins; a trick playing ends the safe way first). The RESULT's text ("asked");
+        HostRefused BAD_ARG (no such trick), BUSY (a client holds the body), UNKNOWN_TYPE (a mind without it)."""
         r = self.command(P.HostTrick(name=name.encode("ascii", "replace")[:15]))
         if not isinstance(r, P.HostResult):
             raise HostError(f"TRICK: unexpected reply {type(r).__name__}")

@@ -120,6 +120,11 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void activity(const kilo_now_activity_t& a, const char* name) {
     typed(KILO_WALK_RECORD_ACTIVITY, &a, sizeof a, name != nullptr ? name : "");
   }
+  // The wish, on every change (state/want.h).
+  void want(const kilo_now_want_t& w, const char* grid, const char* name, const char* detail) override {
+    typed(KILO_WALK_RECORD_WANT, &w, sizeof w, grid != nullptr ? grid : "", name != nullptr ? name : "",
+          detail != nullptr ? detail : "");
+  }
   // The Pi's supply (enum pi_power_event): its get_throttled bits; for RESTARTED both uptimes.
   void pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s = 0, uint32_t mind_up_s = 0);
   // The battery as the mind judges it now (Kilo::now.battery), whenever it changed.

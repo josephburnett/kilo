@@ -9,12 +9,15 @@
 //           posture   state/posture.h Posture: what was asked and by whom, what he is (the state estimate
 //                     from the board's stream), down, lying, standing ... each defined there once;
 //           activity  state/activity.h Activity: who has the body this pass (a trick, a walk, a posture
-//                     move, the get-up, the self-measurement, the laptop, ...), which every gate reads.
+//                     move, the get-up, the self-measurement, the laptop, ...), which every gate reads;
+//           want      state/want.h Want: the wish, what a key or the laptop asked him to end up doing, on
+//                     its way there (the newest key wins), recorded on every change.
 #ifndef KILO_MIND_STATE_KILO_H
 #define KILO_MIND_STATE_KILO_H
 #include "power/battery.h"
 #include "state/activity.h"
 #include "state/posture.h"
+#include "state/want.h"
 
 namespace kilo {
 namespace state {
@@ -27,13 +30,14 @@ struct Now {
   power::Battery battery;
   Posture posture;
   Activity activity;
+  Want want;
 };
 
 struct Kilo {
   Body body;
   Now now;
   // The pack's marks from the move table the mind judges by (MindConfig::battery_moves).
-  explicit Kilo(const power::MoveTable& moves) : body{power::battery_marks(moves)}, now{power::Battery(body.battery), Posture(), Activity()} {}
+  explicit Kilo(const power::MoveTable& moves) : body{power::battery_marks(moves)}, now{power::Battery(body.battery), Posture(), Activity(), Want()} {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
 };

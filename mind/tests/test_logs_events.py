@@ -163,7 +163,7 @@ def test_a_played_trick_a_stop_and_a_refused_key_are_records() -> None:
                                                          ("rear_up", "REFUSED", "remote")]
     done, stopped, refused = runs
     assert done.verdict is not None and done.battery_mv == 8000 and done.play_us is not None and done.base_tick is not None
-    assert stopped.stop_cause == "ASKED" and stopped.stop_us is not None and stopped.end_us > stopped.stop_us
+    assert stopped.stop_cause == "REPLACED" and stopped.stop_us is not None  # B6: a newer wish and stopped.end_us > stopped.stop_us
     assert refused.why.startswith("battery ") and refused.play_us is None
     ks = events.keys(s)
     assert any(k.grid == "A1" and k.outcome == "REFUSED" and k.reason == "BATTERY" for k in ks)
@@ -221,6 +221,49 @@ def test_posture_and_activity_records_read_back() -> None:
     assert (x.holder, x.asker, x.flags, x.name) == ("GET_UP", "KEY", ["GET_UP", "TRICK"], "pop")
     st = events.states(s)
     assert [(q.state, q.before) for q in st] == [("ON_LEFT_SIDE", "STANDING")]
+
+
+def test_the_wish_and_a_replaced_trick_read_back() -> None:
+    """The wish (WANT, host.walk_format 7): A3 asked, on its way, replaced by B3, which started; B3 stopped the
+    hi playing (PLAY_STOP cause REPLACED, PLAY_END STOPPED): the readers say a key replaced it (not FAILED, not
+    off balance), and the KEY outcome REPLACED reads back with the newer key's grid."""
+    def want(step: str, kind: str, arg: int, since_ms: int) -> P.NowWant:
+        return P.NowWant(step=int(P.WantStep[step]), kind=int(P.WantKind[kind]), asker=int(P.RequestAsker.KEY),
+                         reason=0, arg=arg, pad=0, since_ms=since_ms)
+    recs = [
+        _typed(R.PLAY_BEGIN, 1000, P.RecPlayBegin(run=1, play=1, tid=0, frames=0, speed=64, mirror=0, crc=0, design=0,
+                                                   by=int(P.PlayBy.REMOTE), mode=0xFF, battery_mv=0, mind_build=0,
+                                                   body_build=0), "hi"),
+        rec(R.MARK, 1100, b"play speed=64 tick=10"),
+        _typed(R.WANT, 2000, want("ASKED", "TRICK", 0x30, 2), "A3", "hi", ""),
+        _typed(R.WANT, 2100, want("REPLACED", "TRICK", 0x30, 2), "A3", "hi", "replaced by B3"),
+        _typed(R.KEY, 2100, P.RecKey(arg=0x30, outcome=int(P.KeyOutcome.REPLACED), reason=0), "A3", "hi (wave)",
+               "replaced by B3"),
+        _typed(R.WANT, 2100, want("ASKED", "TRICK", 0x18, 2), "B3", "table", ""),
+        _typed(R.WANT, 2200, want("STOPPING", "TRICK", 0x18, 2), "B3", "table", ""),
+        _typed(R.PLAY_STOP, 2200, P.RecPlayStop(run=1, cause=int(P.StopCause.REPLACED), off_balance=0, landing=0,
+                                                 land_from=0, land_to=0), "hi", ""),
+        _typed(R.PLAY_END, 3000, P.RecPlayEnd(run=1, reason=int(P.PlayEnd.STOPPED), mode=0xFF, battery_mv=0,
+                                               elapsed_ms=1900, expected_ticks=250), "hi", ""),
+        _typed(R.WANT, 4000, want("STARTED", "TRICK", 0x18, 2), "B3", "table", "table started"),
+    ]
+    s = flight.parse_blocks(blocks(recs, boot=1))
+    ws = events.wants(s)
+    assert [(w.step, w.grid, w.name) for w in ws] == [
+        ("ASKED", "A3", "hi"), ("REPLACED", "A3", "hi"), ("ASKED", "B3", "table"), ("STOPPING", "B3", "table"),
+        ("STARTED", "B3", "table")]
+    assert ws[1].ended and ws[1].detail == "replaced by B3" and not ws[3].ended and ws[0].since_us == 2000
+    (k,) = events.keys(s)
+    assert (k.outcome, k.detail) == ("REPLACED", "replaced by B3")
+    (p,) = events.plays(s)
+    assert (p.reason, p.stop_cause, p.watch_stop_us) == ("STOPPED", "REPLACED", None)
+    (wp,) = watch.plays(s)
+    assert watch.recorded(wp)["reason"] == "REPLACED" and not watch.recorded(wp)["off_balance"]
+    # an older recording's words: a key dropped from the queue still reads as DROPPED
+    (old,) = events.keys_in_log([(5, "remote A3 (0x30, hi (wave)): dropped (4 keys waiting)")])
+    assert old.outcome == "DROPPED"
+    (new,) = events.keys_in_log([(5, "remote A3 (0x30, hi (wave)): replaced by B3")])
+    assert new.outcome == "REPLACED"
 
 
 def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:

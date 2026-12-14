@@ -125,6 +125,7 @@ struct PlayResult {
   uint32_t expected_ticks;
   const char* error;     // Failed: why
   const char* guard;     // the mind stopped it: which guard and why (null: it did not)
+  uint8_t stop_cause;    // a stop asked (stop()): enum stop_cause ASKED, or REPLACED (a newer key's move)
   // A trick with gates (model.h TrickGate): how each opened and how long it held the trick back, and the
   // roll on the way (roll_to_go_a16, mirrored with the trick): at the first TELEMETRY and the least since.
   uint8_t gate_how[kMaxGates];
@@ -165,10 +166,10 @@ class TrickPlayer {
   void on_event(const kilo_event_t& e);
 
   // The end posture over transition_ticks (kTrickStopTicks: the trick's own
-  // stop_ticks; 0: XFADE_TICKS). A play still starting is abandoned
-  // (Failed "stopped").
+  // stop_ticks; 0: XFADE_TICKS); cause: why (enum stop_cause ASKED, REPLACED), for the record. A play still
+  // starting (nothing sent yet) ends there, Done STOPPED.
   static constexpr int kTrickStopTicks = -1;
-  void stop(int transition_ticks = kTrickStopTicks);
+  void stop(int transition_ticks = kTrickStopTicks, uint8_t cause = KILO_STOP_CAUSE_ASKED);
   // The transition a stop() with kTrickStopTicks asks for now.
   uint8_t stop_ticks() const { return trick_ != nullptr ? trick_->stop_ticks : 0; }
   // A play not yet done is stopped; nothing when none runs.

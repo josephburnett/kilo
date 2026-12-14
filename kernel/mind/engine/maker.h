@@ -93,6 +93,10 @@ class Maker {
   bool battery_refused(uint32_t ticket) const;  // Failed because the battery judge refused it
   const Made* ready(uint32_t ticket) const;  // Ready: the move; else null
   void release(uint32_t ticket);  // the asker is done with it: played, or not wanted (a make under way stops)
+  // Whether the named move is made from posture `at` (enum posture): one of the original's from STAND, SIT or
+  // REST (its way in, engine/skill.h); the face wash, the pee and the stretch from STAND or SIT; the rear-up
+  // from STAND only. From anywhere else its asker takes him to standing first (the planned stand).
+  static bool starts_from(const char* name, uint8_t at);
   // Once a loop pass: the move being made, then the work ahead, a slice (engine/work.h).
   void poll();
   // The stretch at this tempo made ahead, from STAND and from SIT (the idle layer's, when its personality has it).

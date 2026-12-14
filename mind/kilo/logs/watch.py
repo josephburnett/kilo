@@ -88,6 +88,14 @@ class Play:
     start: str | None = None  # the posture it starts from as the mind held it (its POSTURE records), None without
 
 
+def _reason(p: Play) -> str:
+    """How the play ended for a reader: its end (DONE, STOPPED, FELL ...), and REPLACED for a stop a newer key's
+    move asked (PLAY_STOP cause REPLACED, host.walk_format 7): ended the safe way, nothing about his balance."""
+    if p.reason == "STOPPED" and p.event is not None and p.event.stop_cause == "REPLACED":
+        return "REPLACED"
+    return p.reason
+
+
 def _unwrap(t16: int, near: int) -> int:
     return near + ((t16 - near + 0x8000) & 0xFFFF) - 0x8000
 
@@ -278,7 +286,7 @@ def judge(p: Play, over: int = WATCH_OVER, rows: list[dict[str, Any]] | None = N
     the verdict. ``rows``, when given, gets each reading's comparison (its tick, the model's attitude and
     the rule's projection), as the mind's WATCH records hold it."""
     tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
-    out: dict[str, Any] = {"trick": p.name, "reason": p.reason, "t_us": p.t_us, "keys": len(p.keys),
+    out: dict[str, Any] = {"trick": p.name, "reason": _reason(p), "t_us": p.t_us, "keys": len(p.keys),
                            "readings": len(tel), "off_balance": False}
     if p.watch:
         out["mind_watch"] = p.watch
@@ -432,7 +440,7 @@ def recorded(p: Play) -> dict[str, Any]:
     readings count for OFF BALANCE (the rule judged them) but not in the differences from the model."""
     tel = {m.tick: (t, m) for t, m in p.telemetry}
     stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
-    out: dict[str, Any] = {"trick": p.name, "reason": p.reason, "t_us": p.t_us, "keys": len(p.keys),
+    out: dict[str, Any] = {"trick": p.name, "reason": _reason(p), "t_us": p.t_us, "keys": len(p.keys),
                            "readings": 0, "off_balance": False, "source": "the mind's watch, as it ran on Kilo"}
     if p.watch:
         out["mind_watch"] = p.watch

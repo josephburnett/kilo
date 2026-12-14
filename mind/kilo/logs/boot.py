@@ -130,7 +130,8 @@ def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]
             row["roll"] = {"worst": j["worst"], "at_s": j.get("worst_at_s"), "rms": None}
         e = p.event
         if p.reason != "DONE":
-            row["why"] = _why_stopped(s, hi, e.why if e is not None else "")
+            replaced = e is not None and e.stop_cause == "REPLACED"
+            row["why"] = "replaced by a key" if replaced and not e.why else _why_stopped(s, hi, e.why if e is not None else "")
         if e is not None and e.elapsed_ms is not None and e.expected_ticks is not None:
             row["elapsed_ms"], row["expected_ms"] = e.elapsed_ms, e.expected_ticks * P.TICK_MS
         row.update(_span_events(s, p.t_us, hi + 100_000))
@@ -237,7 +238,7 @@ def keys(s: flight.Stream) -> dict[str, Any]:
         if k.outcome == "ACCEPTED":
             continue  # (its outcome follows)
         did = k.detail or k.outcome.lower().replace("_", " ")
-        flag = {"IGNORED": "IGNORED", "REFUSED": "REFUSED"}.get(k.outcome, "")
+        flag = {"IGNORED": "IGNORED", "REFUSED": "REFUSED", "REPLACED": "replaced"}.get(k.outcome, "")
         if not flag and "already" in did.lower():
             flag = "at its end"
         presses.append({"t_s": round(s.uptime_s(k.t_us), 2), "key": k.grid, "what": k.label, "did": did, "flag": flag,

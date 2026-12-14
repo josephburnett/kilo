@@ -644,7 +644,7 @@ void test_freeze() {
     until_free(r);
     CHECK(r.stopped());
   }
-  {  // ahead of a stop under way: that key is cancelled, the ones behind it dropped
+  {  // ahead of a stop under way: the newest key (A7 replaced B6) is cancelled, the wish cleared
     Rig r;
     r.key("A4", 800);
     r.key("B6", 40);
@@ -654,8 +654,8 @@ void test_freeze() {
     CHECK(!r.remote.busy() && r.walker.solver().halting());
     r.run_ms(2000);
     CHECK(!r.walker.active() && r.posture_goal() == -1);
-    CHECK(r.log.has("remote B6 (0x02, stand): cancelled (C7 froze Kilo)") &&
-          r.log.has("remote A7 (0xA2, sleep): dropped (C7 froze Kilo)"));
+    CHECK(r.log.has("remote B6 (0x02, stand): replaced by A7") &&
+          r.log.has("remote A7 (0xA2, sleep): cancelled (C7 froze Kilo)"));
     r.run_ms(500);
     CHECK(r.posture_goal() == -1 && r.remote.frozen());
   }
@@ -881,17 +881,20 @@ void test_rear_up_key() {
   }
 }
 
-void test_keys_queue() {
+// The newest key wins: no queue. B6's quick stop takes a moment; C4 comes meanwhile and replaces it (the walk
+// after the stop), B7 then speeds that walk up.
+void test_newest_key_wins() {
   Rig r;
   r.key("A4", 800);
-  r.key("B6", 8);  // the quick stop takes a moment: the keys behind it queue
+  r.key("B6", 8);
+  CHECK(r.remote.busy());
   r.key("C4", 8);
   r.key("B7", 8);
-  CHECK(r.remote.busy());
   for (int i = 0; i < 3000 && r.remote.busy(); i++) r.pass();
-  CHECK(r.log.has("remote B6 (0x02, stand): posture stand") &&
+  CHECK(r.log.has("remote B6 (0x02, stand): replaced by C4") && !r.log.has("posture stand") &&
         r.log.has("remote C4 (0xB0, walk): walk forward (walk) 58.0 mm/s") &&
         std::strcmp(r.remote.last(), "speed 1.1x (walk 63.8 mm/s forward)") == 0);  // the walk's levels
+  CHECK(!r.log.has("dropped"));
 }
 
 }  // namespace
@@ -907,6 +910,6 @@ int main() {
   test_freeze();
   test_behaviour_key();
   test_rear_up_key();
-  test_keys_queue();
+  test_newest_key_wins();
   return report("remote");
 }

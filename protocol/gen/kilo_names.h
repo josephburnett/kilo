@@ -409,6 +409,7 @@ static inline const char *kilo_walk_record_name(unsigned v)
     case KILO_WALK_RECORD_BATTERY: return "BATTERY";
     case KILO_WALK_RECORD_POSTURE: return "POSTURE";
     case KILO_WALK_RECORD_ACTIVITY: return "ACTIVITY";
+    case KILO_WALK_RECORD_WANT: return "WANT";
     default: return "?";
     }
 }
@@ -459,6 +460,7 @@ static inline const char *kilo_stop_cause_name(unsigned v)
     switch (v) {
     case KILO_STOP_CAUSE_ASKED: return "ASKED";
     case KILO_STOP_CAUSE_WATCH: return "WATCH";
+    case KILO_STOP_CAUSE_REPLACED: return "REPLACED";
     default: return "?";
     }
 }
@@ -473,6 +475,7 @@ static inline const char *kilo_key_outcome_name(unsigned v)
     case KILO_KEY_OUTCOME_DROPPED: return "DROPPED";
     case KILO_KEY_OUTCOME_CANCELLED: return "CANCELLED";
     case KILO_KEY_OUTCOME_ACCEPTED: return "ACCEPTED";
+    case KILO_KEY_OUTCOME_REPLACED: return "REPLACED";
     default: return "?";
     }
 }
@@ -491,6 +494,36 @@ static inline const char *kilo_key_reason_name(unsigned v)
     case KILO_KEY_REASON_MODEL: return "MODEL";
     case KILO_KEY_REASON_NO_BODY: return "NO_BODY";
     case KILO_KEY_REASON_WALK: return "WALK";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_want_kind_name(unsigned v)
+{
+    switch (v) {
+    case KILO_WANT_KIND_NONE: return "NONE";
+    case KILO_WANT_KIND_POSTURE: return "POSTURE";
+    case KILO_WANT_KIND_TRICK: return "TRICK";
+    case KILO_WANT_KIND_WALK: return "WALK";
+    case KILO_WANT_KIND_GET_UP: return "GET_UP";
+    case KILO_WANT_KIND_MODE: return "MODE";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_want_step_name(unsigned v)
+{
+    switch (v) {
+    case KILO_WANT_STEP_NONE: return "NONE";
+    case KILO_WANT_STEP_ASKED: return "ASKED";
+    case KILO_WANT_STEP_STOPPING: return "STOPPING";
+    case KILO_WANT_STEP_GETTING_UP: return "GETTING_UP";
+    case KILO_WANT_STEP_STANDING_UP: return "STANDING_UP";
+    case KILO_WANT_STEP_MAKING: return "MAKING";
+    case KILO_WANT_STEP_STARTED: return "STARTED";
+    case KILO_WANT_STEP_REFUSED: return "REFUSED";
+    case KILO_WANT_STEP_REPLACED: return "REPLACED";
+    case KILO_WANT_STEP_CLEARED: return "CLEARED";
     default: return "?";
     }
 }

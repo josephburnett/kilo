@@ -1,10 +1,11 @@
 // events: what the parts of the mind that are not the recorder's own tell the flight recorder, as
 // typed records (protocol/spec.toml "The typed records": enum walk_record PLAY_BEGIN.., structs
-// rec_*). The remote, the behaviour runner and the request path (request/request.h) hold a pointer to it (null: nothing recorded); the
+// rec_*). The remote, the wish (state/want.h), the behaviour runner and the request path (request/request.h) hold a pointer to it (null: nothing recorded); the
 // recorder (record/recorder.h) writes each call as one record with the mind's clock.
 #ifndef KILO_MIND_RECORD_EVENTS_H
 #define KILO_MIND_RECORD_EVENTS_H
 #include <stdint.h>
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace record {
@@ -20,6 +21,9 @@ class EventLog {
   // none), id the play or the maker's ticket; name what was asked, detail why it was refused.
   virtual void request(uint8_t asker, uint8_t what, bool accepted, uint8_t reason, uint8_t check, uint8_t posture,
                        uint32_t id, const char* name, const char* detail) = 0;
+  // The wish changed (state/want.h, now_want): grid the key's ("laptop"), name what was asked, detail why it
+  // ended (refused, replaced by ...).
+  virtual void want(const kilo_now_want_t& w, const char* grid, const char* name, const char* detail) = 0;
   // A named move refused for the battery (the request path's gate): a REFUSED trick run, with why.
   virtual void move_refused(const char* move, const char* why) = 0;
   // The behaviour chose another activity (rec_choice): its name, why, the drives in percent.

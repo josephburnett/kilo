@@ -18,13 +18,13 @@
 //           are on no key: the model has push-ups roll him onto his side and
 //           boxing fall back, so they play only from the laptop.
 //   A1 0x42 rear up (the engine's, engine/rear.h; again or any key: down
-//           the way he went up), only with the rear-up key on (below)
+//           the way he went up)
 //   B1 0x4A the get-up (Kind::Righting): lying on a side
 //           or his back, he rights himself by moves planned on the body
 //           model; refused (a log line) when he is not lying there. He
 //           also does it by himself once he has lain still for 2 s
-//           (Mind::righting_step); B1 asks for it by hand (again after the
-//           tries gave up, or a key stopped it)
+//           (Mind::righting_step), once a spell; B1, like any move key
+//           while he is down, asks for it by hand (remote.h: the wish)
 //   C1 0x52: nothing (logged as ignored)
 //
 // C5 pressed twice with no key between: the calibration posture, then the
@@ -63,8 +63,7 @@ const Key* key_for(uint8_t command);
 inline uint8_t key_command(uint16_t arg) { return (uint8_t)(arg & 0xFF); }
 inline bool key_repeat(uint16_t arg) { return (arg & kRepeat) != 0; }
 // The key's entry (C1 too, Kind::Ignore), or null
-// for a held-key repeat or a key of another remote. With the rear-up key
-// off, A1's entry is a Kind::Ignore one ("none").
+// for a held-key repeat or a key of another remote.
 const Key* action_for(uint16_t arg);
 // A trick one of the keys plays (rows 2-3, A1): the random mode leaves those to the keys.
 bool on_a_key(const char* trick);

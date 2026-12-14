@@ -346,6 +346,7 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_BATTERY = 20,
     KILO_WALK_RECORD_POSTURE = 21,
     KILO_WALK_RECORD_ACTIVITY = 22,
+    KILO_WALK_RECORD_WANT = 23,
 };
 
 enum kilo_run_kind {
@@ -376,6 +377,7 @@ enum kilo_play_by {
 enum kilo_stop_cause {
     KILO_STOP_CAUSE_ASKED = 0,
     KILO_STOP_CAUSE_WATCH = 1,
+    KILO_STOP_CAUSE_REPLACED = 2,
 };
 
 enum kilo_key_outcome {
@@ -386,6 +388,7 @@ enum kilo_key_outcome {
     KILO_KEY_OUTCOME_DROPPED = 4,
     KILO_KEY_OUTCOME_CANCELLED = 5,
     KILO_KEY_OUTCOME_ACCEPTED = 6,
+    KILO_KEY_OUTCOME_REPLACED = 7,
 };
 
 enum kilo_key_reason {
@@ -400,6 +403,28 @@ enum kilo_key_reason {
     KILO_KEY_REASON_MODEL = 8,
     KILO_KEY_REASON_NO_BODY = 9,
     KILO_KEY_REASON_WALK = 10,
+};
+
+enum kilo_want_kind {
+    KILO_WANT_KIND_NONE = 0,
+    KILO_WANT_KIND_POSTURE = 1,
+    KILO_WANT_KIND_TRICK = 2,
+    KILO_WANT_KIND_WALK = 3,
+    KILO_WANT_KIND_GET_UP = 4,
+    KILO_WANT_KIND_MODE = 5,
+};
+
+enum kilo_want_step {
+    KILO_WANT_STEP_NONE = 0,
+    KILO_WANT_STEP_ASKED = 1,
+    KILO_WANT_STEP_STOPPING = 2,
+    KILO_WANT_STEP_GETTING_UP = 3,
+    KILO_WANT_STEP_STANDING_UP = 4,
+    KILO_WANT_STEP_MAKING = 5,
+    KILO_WANT_STEP_STARTED = 6,
+    KILO_WANT_STEP_REFUSED = 7,
+    KILO_WANT_STEP_REPLACED = 8,
+    KILO_WANT_STEP_CLEARED = 9,
 };
 
 enum kilo_request_asker {
@@ -1062,6 +1087,25 @@ KILO_STATIC_ASSERT(sizeof(kilo_now_activity_t) == 4, kilo_sa_now_activity_size);
 KILO_STATIC_ASSERT(offsetof(kilo_now_activity_t, holder) == 0, kilo_sa_now_activity_holder);
 KILO_STATIC_ASSERT(offsetof(kilo_now_activity_t, asker) == 1, kilo_sa_now_activity_asker);
 KILO_STATIC_ASSERT(offsetof(kilo_now_activity_t, flags) == 2, kilo_sa_now_activity_flags);
+
+typedef struct KILO_PACKED kilo_now_want_s {
+    uint8_t step; /* enum want_step */
+    uint8_t kind; /* enum want_kind */
+    uint8_t asker; /* who asked (enum request_asker: KEY or LAPTOP; 255 none) */
+    uint8_t reason; /* enum key_reason; REFUSED: why */
+    uint16_t arg; /* the key's EVENT IR_KEY arg (0: the laptop) */
+    uint16_t pad;
+    uint32_t since_ms; /* ms; the mind's clock when it was asked */
+} kilo_now_want_t;
+#define KILO_NOW_WANT_SIZE 12u
+KILO_STATIC_ASSERT(sizeof(kilo_now_want_t) == 12, kilo_sa_now_want_size);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, step) == 0, kilo_sa_now_want_step);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, kind) == 1, kilo_sa_now_want_kind);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, asker) == 2, kilo_sa_now_want_asker);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, reason) == 3, kilo_sa_now_want_reason);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, arg) == 4, kilo_sa_now_want_arg);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, pad) == 6, kilo_sa_now_want_pad);
+KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, since_ms) == 8, kilo_sa_now_want_since_ms);
 
 typedef struct KILO_PACKED kilo_rec_pi_power_s {
     uint8_t event; /* enum pi_power_event */
@@ -2118,7 +2162,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 6u
+#define KILO_HOST_WALK_FORMAT 7u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u
@@ -2686,7 +2730,7 @@ typedef struct KILO_PACKED kilo_host_sound_list_s {
 KILO_STATIC_ASSERT(sizeof(kilo_host_sound_list_t) == 1, kilo_sa_host_sound_list_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_sound_list_t, index) == 0, kilo_sa_host_sound_list_index);
 
-/* host 0x5C TRICK: command. One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). While a trick plays, any TRICK stops it (back to its posture). Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (the remote's queue is full or a client holds the body). What happened is in the log and the flight recorder. Any client. */
+/* host 0x5C TRICK: command. One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). It sets the wish as a key does (kernel state/want.h): the newest key or TRICK wins; a trick playing ends the safe way first, the same trick again goes on. Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (a client holds the body). What happened is in the log and the flight recorder. Any client. */
 #define KILO_HOST_TRICK_MIN_LEN 1u
 #define KILO_HOST_TRICK_MAX_LEN 15u
 typedef struct KILO_PACKED kilo_host_trick_s {

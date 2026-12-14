@@ -357,8 +357,11 @@ Where the code is not yet one path, one model and one stream.
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
     - Gap: Kilo now (`state/kilo.h`) holds his battery, his posture
       (what was asked and by whom, what he is, one rule for down, recorded
-      as POSTURE) and who has the body (one record every gate reads,
-      recorded as ACTIVITY). Still in pieces: the pose and the body are
+      as POSTURE), who has the body (one record every gate reads,
+      recorded as ACTIVITY) and what a person asked him to end up doing
+      (the wish, recorded as WANT). Still in pieces: the remote keeps its
+      own last posture asked as a fallback when the estimate has none; the
+      pose and the body are
       not one structure the planner and the watch take and return;
       distance zones exist three times and the personality's do nothing;
       the tick and the servo's response are typed again on the laptop;

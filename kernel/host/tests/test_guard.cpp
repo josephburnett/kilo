@@ -233,6 +233,11 @@ struct WallRig : MindRig {
     }
   }
   // Run until the guard holds (or ms pass); true if it held.
+  // the walk the remote's wish starts (from sitting: the planned stand first)
+  bool run_until_walking(uint32_t ms) {
+    for (uint32_t i = 0; i < ms && !(mind.walker().active() && !mind.remote().busy()); i += 4) pass();
+    return mind.walker().active();
+  }
   bool run_until_hold(uint32_t ms) {
     for (uint32_t i = 0; i < ms; i += 4) {
       pass();
@@ -369,9 +374,10 @@ void test_hold_refuses_forward_allows_turning_and_releases() {
   r.key(A4);  // forward: refused
   CHECK(r.log.has("remote A4 (0x68, trot): refused (distance guard") && !r.mind.walker().active());
   CHECK(r.mind.guard().refused() == 1);
-  r.key(A6);  // a turn: the guard's runner gives way, Kilo turns
-  r.run_ms(400);
-  CHECK(r.log.has("remote A6 (0x22, turn left): behaviour runner stopped, walk left"));
+  r.key(A6);  // a turn: the guard's runner gives way, Kilo turns (he sits: the planned stand first)
+  CHECK(r.run_until_walking(20000));
+  CHECK(r.log.has("remote A6 (0x22, turn left): he sits: the planned stand first, then turn left") &&
+        r.log.has("remote A6 (0x22, turn left): behaviour runner stopped, walk left"));
   CHECK(r.mind.walker().active() && !r.mind.behaviour_active());
   r.key(B5);  // out of the turn: straight backward (away from the wall: allowed)
   r.key(B6);  // stand
@@ -440,7 +446,7 @@ void test_steering_while_the_guard_acts() {
     CHECK(r.run_until_hold(20000));
     r.run_ms(1500);
     r.key(A6);
-    r.run_ms(1000);
+    CHECK(r.run_until_walking(20000));
     CHECK(r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Left);
     uint32_t refused = r.mind.guard().refused();
     r.key(B7);
@@ -462,7 +468,7 @@ void test_steering_while_the_guard_acts() {
     CHECK(r.mind.guard().refused() == refused + 1 && !r.mind.walker().active());
     CHECK(r.log.has("remote B7 (0x62, faster): refused (distance guard"));
     r.key(B5);
-    r.run_ms(1000);
+    CHECK(r.run_until_walking(20000));
     CHECK(r.mind.guard().refused() == refused + 1 && r.mind.walker().active() &&
           r.mind.walker().goal().direction == engine::Direction::Back);
   }
