@@ -1217,7 +1217,7 @@ pop = 1
 #                 pack at rest below it, and at or below it the behaviour winds down
 #                 and asks for the Pi to shut down (the cells must not sit discharged).
 #   flash_min_mv  the card flash (kernel flash/cardflash.h), a laptop's flash
-#                 (FLASH_COMMIT, FLASH_ROLLBACK) and a kernel update (UPDATE_BEGIN,
+#                 (FLASH_COMMIT) and a kernel update (UPDATE_BEGIN,
 #                 UPDATE_COMMIT) refuse below this: a flash or a kernel written to
 #                 the card wants a pack well above anything that can stop the board
 #                 or the Pi half way
@@ -1920,15 +1920,10 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # refused (BUSY) while the battery reads under battery.flash_min_mv or a walk
 # or trick runs, as the boot flash check refuses a low battery.
 #
-# Kept images (kernel/mind/flash/keeper.h): an image is good once it has run
-# on this board (a flash of it ended DONE and the body speaks the mind's
-# protocol major, or the boot flash check found the body running the card's
-# image). The card keeps the last good image and the good one before it, of
-# another build: the fallback. FLASH_ROLLBACK go 0 tells both (FLASH_KEPT);
-# go 1 flashes the fallback through the same flasher, refusals and
-# FLASH_STATUS as a COMMIT, with PERSIST (so the boot flash check keeps the
-# body on it). Once that is DONE the fallback is the good image and the one
-# rolled away from the fallback.
+# Persist: a flash with flags PERSIST also leaves the image on the SD card as
+# body.bin and body.json once it is DONE (kernel/mind/flash/keeper.h), so the
+# boot flash check keeps the body on it. No earlier image is kept: to go back,
+# build that commit and flash or write it.
 #
 # Kernel update: the controller sends UPDATE_BEGIN (image_size, crc32, flags),
 # the mind kernel image in UPDATE_DATA chunks in order, then UPDATE_COMMIT.
@@ -2841,17 +2836,6 @@ doc = "Check the received image (size, CRC-32) and flash it. RESULT OK: flashing
 fields = []
 
 [[host_messages]]
-name = "FLASH_ROLLBACK"
-id = 0x43
-dir = "client_to_mind"
-kind = "command"
-query = true
-doc = "The body images the mind keeps on its SD card. go 0: only ask (any client). go 1: flash the fallback (the good image before the one the body runs) as FLASH_COMMIT flashes, with PERSIST (controller only). Answered by FLASH_KEPT; with go 1 flashing has started and FLASH_STATUS follows to this client until DONE or FAILED. Refused with RESULT: UNSUPPORTED (no card: kilo-mind-host without --card), NOT_CONTROLLER, BAD_ARG (go over 1, or no fallback kept), IMAGE_BAD (the fallback's file is damaged), BUSY (the battery under battery.flash_min_mv, a walk or trick running), FLASHING (a flash runs, or the last one's image is not on the card yet), UPDATING."
-fields = [
-  { name = "go", type = "u8", range = [0, 1] },
-]
-
-[[host_messages]]
 name = "UPDATE_BEGIN"
 id = 0x48
 dir = "client_to_mind"
@@ -3302,20 +3286,6 @@ fields = [
   { name = "build", type = "u32", note = "the image's build" },
   { name = "fw_build", type = "u32", note = "HELLO.fw_build after the flash, 0 = none yet" },
   { name = "reset_cause", type = "u8", enum = "reset_cause", note = "of that HELLO" },
-]
-
-[[host_messages]]
-name = "FLASH_KEPT"
-id = 0xC2
-dir = "mind_to_client"
-kind = "event"
-reply_to = "FLASH_ROLLBACK"
-doc = "The body images kept on the SD card: the last good one and the fallback (build 0: none). After FLASH_ROLLBACK go 1, the fallback is the image being flashed."
-fields = [
-  { name = "good_build", type = "u32", note = "the last good image: what the body runs, as far as the mind knows" },
-  { name = "good_size", type = "u32", unit = "B" },
-  { name = "fallback_build", type = "u32", note = "the good image before it, of another build: what FLASH_ROLLBACK go 1 flashes" },
-  { name = "fallback_size", type = "u32", unit = "B" },
 ]
 
 [[host_messages]]

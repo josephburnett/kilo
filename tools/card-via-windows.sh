@@ -10,13 +10,11 @@
 #
 # How: the card's files are copied to a staging folder, `kilo card --force`
 # runs on that folder (--force because it is not a mount point), and for
-# `write` the four files it made go to the card in `kilo card`'s own order,
-# each compared by SHA-256 with the staged one: kernel7.new, then kernel7.new
-# moved over kernel7.img (no previous kernel is kept; a kernel7.old or
-# kernel7.bad left from earlier is removed), then body.bin and body.json;
-# body-result.txt and an older mind's kilorec/SAVE_ON are removed, as
-# `kilo card` does. Nothing is carried from the old card to the new build:
-# the repository's build is all of Kilo.
+# `write` the changes it made there (its --steps list, in its order) are made
+# on the card: each file written under its temporary name, compared by
+# SHA-256 with the staged one, then renamed over the old one; each file it
+# removed, removed. Nothing is carried from the old card to the new build but
+# its boot count: the repository's build is all of Kilo.
 #
 # `write` builds the Pi kernel from an empty build folder: an
 # incremental build can produce a kernel whose objects disagree about a
@@ -38,10 +36,11 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/kilorec"
 WSTAGE="$(wslpath -w "$STAGE")"
 
-# the card as `kilo card` wants to see it; the recordings only when they are read
+# The card as `kilo card` wants to see it: its top-level files (what kilo.cli_card compares, replaces or
+# removes) and the boot count (kilorec/*.known); the recordings only when they are read.
 ps -Command "\$ErrorActionPreference='Stop'
-  foreach (\$f in 'kernel7.img','config.txt','bootcode.bin','body.bin','body.json','body-result.txt') {
-    if (Test-Path ${DRIVE}:\\\$f) { Copy-Item ${DRIVE}:\\\$f '$WSTAGE' } }"
+  Get-ChildItem -File ${DRIVE}:\\ | Copy-Item -Destination '$WSTAGE'
+  if (Test-Path ${DRIVE}:\\kilorec\\*.known) { Copy-Item ${DRIVE}:\\kilorec\\*.known '$WSTAGE\\kilorec' -Force }"
 
 case "$cmd" in
 status|fetch)
@@ -51,27 +50,27 @@ status|fetch)
 write)
   cp "$STAGE/kernel7.img" "$STAGE/.card-kernel"
   rm -rf "$REPO/kernel/build"
-  "$KILO" card "$STAGE" --force "$@"
+  "$KILO" card "$STAGE" --force --steps "$STAGE/.card-steps" "$@"
   cat > "$STAGE/write.ps1" <<EOF
 \$ErrorActionPreference = 'Stop'
 function FHash(\$p) { (Get-FileHash -Algorithm SHA256 \$p).Hash }   # not "H": that is Get-History
 \$s = '$WSTAGE'; \$d = '${DRIVE}:'
 if ((FHash "\$d\\kernel7.img") -ne (FHash "\$s\\.card-kernel")) { throw 'the card changed since it was staged' }
-if ((FHash "\$s\\kernel7.img") -ne (FHash "\$s\\.card-kernel")) {
-  Copy-Item "\$s\\kernel7.img" "\$d\\kernel7.new"
-  if ((FHash "\$d\\kernel7.new") -ne (FHash "\$s\\kernel7.img")) { throw 'kernel7.new on the card differs from the build' }
-  Move-Item -Force "\$d\\kernel7.new" "\$d\\kernel7.img"
-} else { 'kernel: the card already has this one' }
-foreach (\$f in 'kernel7.old','kernel7.bad') {   # no previous kernel is kept
-  if (Test-Path "\$d\\\$f") { Remove-Item "\$d\\\$f"; "\${f}: removed" }
+foreach (\$line in Get-Content "\$s\\.card-steps") {
+  \$op, \$name, \$tmp = \$line -split ' '
+  \$n = \$name -replace '/', '\\'
+  if (\$op -eq 'remove') {
+    if (Test-Path "\$d\\\$n") { Remove-Item "\$d\\\$n"; "\${name}: removed" }
+  } elseif (\$op -eq 'write') {
+    \$t = \$tmp -replace '/', '\\'
+    if (\$name -like '*/*') { New-Item -ItemType Directory -Force (Split-Path "\$d\\\$n") | Out-Null }
+    Copy-Item "\$s\\\$n" "\$d\\\$t" -Force
+    if ((FHash "\$d\\\$t") -ne (FHash "\$s\\\$n")) { throw "\$tmp on the card differs from the build" }
+    Move-Item -Force "\$d\\\$t" "\$d\\\$n"
+    if ((FHash "\$d\\\$n") -ne (FHash "\$s\\\$n")) { throw "\$name on the card differs from the build" }
+    "\${name}: on the card, verified"
+  } else { throw "unknown step: \$line" }
 }
-Copy-Item "\$s\\body.bin" "\$d\\body.bin" -Force
-Copy-Item "\$s\\body.json" "\$d\\body.json" -Force
-foreach (\$f in 'kernel7.img','body.bin','body.json') {
-  if ((FHash "\$d\\\$f") -ne (FHash "\$s\\\$f")) { throw "\$f on the card differs from the build" } else { "\${f}: on the card, verified" }
-}
-if (Test-Path "\$d\\body-result.txt") { Remove-Item "\$d\\body-result.txt" }
-if (Test-Path "\$d\\kilorec\\SAVE_ON") { Remove-Item "\$d\\kilorec\\SAVE_ON"; 'kilorec/SAVE_ON: removed' }
 EOF
   ps -File "$(wslpath -w "$STAGE/write.ps1")"
   echo "Done. Eject drive ${DRIVE}: in Windows (the tray's \"Safely Remove\") before taking the card out."

@@ -2,8 +2,8 @@
 reader, with no network.
 
     kilo card PATH [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN [--manifest JSON]]
-                   [--no-kernel] [--no-body] [--force]
-    kilo card PATH --status [--lines N]
+                   [--no-kernel] [--no-body] [--force] [--out DIR]
+    kilo card PATH --status [--lines N] [--out DIR]
     kilo card PATH --fetch [--out DIR]
 
 PATH is the card's boot partition (FAT) as this laptop mounted it.
@@ -12,19 +12,26 @@ Writing (the default): builds the mind kernel (``make -C kernel``, NAME=VALUE
 passed on, e.g. KILO_BEHAVIOUR=1) and the body firmware (as ``kilo flash``
 builds it: arduino-cli, the size harness, body.bin and body.json), checks
 the kernel (the mind kernel's marker; this laptop's public key built in, if
-it has a key), then on the card:
+it has a key), then on the card, every file through a temporary name, read back and renamed over the old one
+(CardWrite), and only where the card's copy differs:
 
-- ``kernel7.new`` written and read back, then renamed over
-  ``kernel7.img``; a ``kernel7.old`` or ``kernel7.bad`` left from earlier
-  removed: no previous kernel is kept (a kernel that misbehaves is
-  replaced by building a commit that works and writing it again). What ``kilo update --host`` has the mind do;
-- ``body.json`` removed, ``body.bin`` written and read back, ``body.json``
-  written last (so a manifest never pairs with half an image), and
-  ``body-result.txt`` removed: at the next boot the mind decides afresh
+- the boot files the source owns: ``config.txt`` (kernel/boot/config.txt) and the Pi's firmware
+  (kernel/circle/boot, when ``make -C kernel boot`` has downloaded it here);
+- ``kernel7.img`` (through ``kernel7.new``, as ``kilo update --host`` has the mind do);
+- what older tools and minds left removed (STALE): no previous kernel or body image is kept (one that
+  misbehaves is replaced by building a commit that works and writing it again);
+- ``body.json`` removed, ``body.bin`` written, ``body.json`` written last (so a manifest never pairs with half
+  an image), and ``body-result.txt`` removed: at the next boot the mind decides afresh
   (kernel/mind/flash/cardflash.h) and writes a new one;
+- the boot count, ``kilorec/bN.known``: N the highest boot the recordings folder (--out, the repository's
+  data/) holds, so the card's boots go on from there;
 - then everything is flushed to the card (fsync, sync).
 
-``--status`` reads what the mind left: body-result.txt (what the boot-time
+Nothing is carried from the old card but the recordings waiting to be fetched: what it holds after a write
+is the repository's, so a fresh card written so is the same Kilo.
+
+``--status`` names every card file that differs from the source and a boot count behind data/, then reads
+what the mind left: body-result.txt (what the boot-time
 flash did), the last lines of the newest saved log (kilorec/bNNNNNN.log,
 when the flight recorder saves to the card), the recordings. ``--fetch``
 copies every boot the recordings folder (the repository's data/) does not
@@ -61,11 +68,29 @@ from kilo.tools.body_image import IMAGE_FILE, MANIFEST_FILE
 RESULT_FILE, RESULT_NEW = "body-result.txt", "body-result.new"  # kernel/mind/flash/cardflash.h
 RESULT_MAGIC = "kilo-body-result 1"
 REC_DIR = "kilorec"
-OLD_MARKERS = ("kilorec/SAVE_ON",)  # what older minds kept on the card; nothing reads them now: a write removes them
+# What a card holds besides the kernel (KERNEL_FILE, from make -C kernel) and the body (body.bin and body.json,
+# from the body build), each from the repository: the boot configuration, and the Pi's firmware at the revision
+# Circle pins (kernel/circle/boot/Makefile; make -C kernel boot downloads it). Every write puts each on the card
+# whose copy differs; --status names any that differ.
+CONFIG_FILE, CONFIG_SOURCE = "config.txt", KERNEL_DIR / "boot" / "config.txt"
+FIRMWARE_DIR = KERNEL_DIR / "circle" / "boot"
+FIRMWARE = ("bootcode.bin", "start_cd.elf", "fixup_cd.dat", "LICENCE.broadcom")
+# The boot count. The mind numbers each boot one above the highest bN... file in kilorec/ (the recorder's
+# scan, kernel/mind/record/saver.cpp); a write leaves kilorec/bN.known there, N the highest boot the
+# repository's data/ knows, so a fresh card goes on from data/ and a card with newer boots than data/ keeps
+# its own count. Nothing deletes it but the next write, which writes the new one.
+KNOWN_EXT = ".known"
+_KNOWN = re.compile(r"^b(\d+)\.known$")
+# What earlier tools and minds left on the card that nothing reads now: every write removes them. The previous
+# kernel (git has every kernel), the body images an older mind kept for a rollback (git has every body build:
+# to go back, build that commit and write it), the old saving switch.
+STALE = KERNEL_STALE + ("body-good.img", "body-good.new", "body-prev.img", "kilorec/SAVE_ON")
 PI_OS_SIGNS = ("cmdline.txt", "overlays")  # a Raspberry Pi OS boot partition: never Kilo's
+FAT_OWN = ("System Volume Information", ".Trashes", ".fseventsd", ".Spotlight-V100")  # what an empty FAT card holds
 MAKE_VAR = re.compile(r"^[A-Z][A-Z0-9_]*=\S*$")
 _KRC = re.compile(r"^b(\d+)-s(\d+)\.krc$")
 _LOG = re.compile(r"^b(\d+)\.log$")
+_BOOT_NAME = re.compile(r"^b(\d+)")
 
 
 class CardError(Exception):
@@ -79,15 +104,19 @@ def add_parser(sub: Any) -> None:
         "card", help="update Kilo through its SD card in this laptop's reader: the mind kernel and the body "
                      "firmware (flashed by the mind at its next boot); --status, --fetch read what it left",
         usage="kilo card PATH [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN [--manifest JSON]] "
-              "[--no-kernel] [--no-body] [--force] | PATH --status [--lines N] | PATH --fetch [--out DIR]",
+              "[--no-kernel] [--no-body] [--force] [--out DIR] | PATH --status [--lines N] [--out DIR] | "
+              "PATH --fetch [--out DIR]",
         description="PATH is Kilo's SD card (its FAT boot partition) mounted on this laptop. Without --status or "
                     "--fetch: build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. "
                     "KILO_BEHAVIOUR=1) and the body firmware (as kilo flash does), check them, and copy them onto "
-                    "the card with read-back: kernel7.img (no previous one kept) and body.bin + "
-                    "body.json. At its next boot the Pi runs the new kernel, which flashes the body if the body "
-                    "runs another build and writes what happened to body-result.txt. --status reads that, the "
-                    "saved log and the recordings; --fetch copies every boot the recordings folder (the repository's data/) "
-                    "does not hold yet into it, with the card's body-result.txt and body.json, and refreshes its "
+                    "the card with read-back: config.txt and the Pi's firmware, kernel7.img (no previous one "
+                    "kept), body.bin + body.json and the boot count from the recordings folder (--out). Nothing "
+                    "else is carried from the old card but the recordings waiting to be fetched: a fresh card "
+                    "written so is the same Kilo. At its next boot the Pi runs the new kernel, which flashes the "
+                    "body if the body runs another build and writes what happened to body-result.txt. --status "
+                    "names the card's files that differ from the source and reads that, the saved log and the "
+                    "recordings; --fetch copies every boot the recordings folder (the repository's data/) does not "
+                    "hold yet into it, with the card's body-result.txt and body.json, and refreshes its "
                     "index.json (the files kilo fetch --host writes over the network).")
     s.add_argument("path", type=Path, metavar="PATH", help="the card's boot partition, mounted")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
@@ -98,7 +127,9 @@ def add_parser(sub: Any) -> None:
     g.add_argument("--fetch", action="store_true",
                    help=f"copy the card's boots that --out (default {DEFAULT_DIR_TEXT}) does not hold yet")
     s.add_argument("--out", default=DEFAULT_DIR_TEXT, metavar="DIR",
-                   help=f"--fetch: where to (default {DEFAULT_DIR_TEXT})")
+                   help=f"the recordings folder (default {DEFAULT_DIR_TEXT}): --fetch writes into it; a write "
+                        "takes the boot count from it, --status compares the card's with it")
+    s.add_argument("--steps", type=Path, metavar="FILE", help=argparse.SUPPRESS)  # card-via-windows.sh: the changes made
     s.add_argument("--lines", type=int, default=40, metavar="N", help="--status: the saved log's last N lines")
     s.add_argument("--no-build", action="store_true",
                    help="do not build: the last kernel (kernel/build/kernel7.img) and the last body build "
@@ -111,6 +142,7 @@ def add_parser(sub: Any) -> None:
     s.add_argument("--no-body", action="store_true", help="leave the card's body firmware as it is")
     s.add_argument("--sketch", type=Path, help=argparse.SUPPRESS)
     s.add_argument("--build-dir", type=Path, help=argparse.SUPPRESS)
+    s.add_argument("--firmware", type=Path, help=argparse.SUPPRESS)  # tests: the Pi's firmware from here
     s.add_argument("--force", action="store_true",
                    help="write to a PATH that does not look like Kilo's card, a kernel without the mind kernel's "
                         "marker, or one without this laptop's key")
@@ -144,6 +176,11 @@ def _mounted_fat(path: Path) -> str | None:
     return None
 
 
+def is_fresh(path: Path) -> bool:
+    """Whether path holds nothing but what an empty FAT partition has: a new card for Kilo."""
+    return path.is_dir() and all(p.name in FAT_OWN for p in path.iterdir())
+
+
 def check_card(path: Path, force: bool, force_dir: bool = False) -> list[str]:
     """CardError if path is not Kilo's boot card (unless force); the warnings that force let through."""
     if not path.is_dir():
@@ -153,6 +190,10 @@ def check_card(path: Path, force: bool, force_dir: bool = False) -> list[str]:
         why = _mounted_fat(path)
         if why:
             problems.append(why)
+    if is_fresh(path):  # an empty card: the write makes it Kilo's
+        if problems and not force:
+            raise CardError("; ".join(problems) + "; refusing (--force to write anyway)")
+        return problems
     missing = [n for n in (KERNEL_FILE, "config.txt") if not (path / n).is_file()]
     if missing:
         problems.append(f"{path} has no {' or '.join(missing)}: not a Kilo boot card")
@@ -198,22 +239,105 @@ def _sync() -> None:
         os.sync()
 
 
-def install_kernel(card: Path, data: bytes, say: Callable[[str], None]) -> bool:
-    """kernel7.img := data: kernel7.new written and read back, then renamed over kernel7.img; a
-    kernel7.old or kernel7.bad left from earlier removed (no previous kernel is kept). False if it was
-    already there."""
-    img, new = card / KERNEL_FILE, card / KERNEL_NEW
-    stale = [n for n in KERNEL_STALE if (card / n).exists()]
-    for n in stale:
-        (card / n).unlink()
-    gone = f"; removed {' and '.join(stale)}" if stale else ""
-    if img.is_file() and img.read_bytes() == data:
-        say(f"kernel: {img} is already this image ({len(data)} bytes); left as it is{gone}")
+@dataclass
+class CardWrite:
+    """The changes a write makes to the card, made as they are listed: ``("write", NAME, TMP)``, the file
+    written as TMP, read back and renamed over NAME (a power cut leaves NAME whole, old or new);
+    ``("remove", NAME)``, NAME removed if it is there. A write of a file the card already has is not made and
+    not listed; a remove is always listed. tools/card-via-windows.sh makes the same list on the card itself
+    (--steps)."""
+    card: Path
+    say: Callable[[str], None] = print
+    steps: list[tuple[str, ...]] = field(default_factory=list)
+
+    def put(self, name: str, data: bytes, tmp: str | None = None) -> bool:
+        """name := data. False if the card has it already."""
+        path = self.card / name
+        if path.is_file() and path.read_bytes() == data:
+            return False
+        tmp = tmp or name + ".new"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_verified(self.card / tmp, data)
+        os.replace(self.card / tmp, path)
+        self.steps.append(("write", name, tmp))
+        return True
+
+    def remove(self, name: str) -> bool:
+        """name removed; whether it was there."""
+        self.steps.append(("remove", name))
+        p = self.card / name
+        if not p.is_file():
+            return False
+        p.unlink()
+        return True
+
+    def steps_text(self) -> str:
+        return "".join(" ".join(s) + "\n" for s in self.steps)
+
+
+def install_kernel(w: CardWrite, data: bytes) -> bool:
+    """kernel7.img := data, through kernel7.new. False if it was already there."""
+    if not w.put(KERNEL_FILE, data, KERNEL_NEW):
+        w.say(f"kernel: {w.card / KERNEL_FILE} is already this image ({len(data)} bytes); left as it is")
         return False
-    write_verified(new, data)
-    os.replace(new, img)
-    say(f"kernel: wrote {img} ({len(data)} bytes, crc32 {zlib.crc32(data):08x}, read back){gone}")
+    w.say(f"kernel: wrote {w.card / KERNEL_FILE} ({len(data)} bytes, crc32 {zlib.crc32(data):08x}, read back)")
     return True
+
+
+def boot_files(firmware_dir: Path | None = None) -> tuple[dict[str, bytes], list[str]]:
+    """The boot files the source owns, beside the kernel ({name on the card: bytes}), and the ones it cannot
+    give here (the firmware not downloaded: make -C kernel boot)."""
+    fw = firmware_dir or FIRMWARE_DIR
+    have = {CONFIG_FILE: CONFIG_SOURCE.read_bytes()}
+    missing = []
+    for n in FIRMWARE:
+        try:
+            have[n] = (fw / n).read_bytes()
+        except OSError:
+            missing.append(n)
+    return have, missing
+
+
+def install_boot_files(w: CardWrite, firmware_dir: Path | None = None) -> None:
+    have, missing = boot_files(firmware_dir)
+    wrote = [n for n, data in have.items() if w.put(n, data)]
+    same = [n for n in have if n not in wrote]
+    if wrote:
+        w.say(f"boot files: wrote {', '.join(wrote)} from the repository (read back)")
+    if same:
+        w.say(f"boot files: {', '.join(same)} already the repository's")
+    if missing:
+        w.say(f"boot files: {', '.join(missing)} left as they are on the card: the Pi's firmware is not downloaded "
+              f"here ({firmware_dir or FIRMWARE_DIR}; make -C kernel boot)")
+
+
+def card_known(card: Path) -> list[int]:
+    """The boot numbers of the kilorec/bN.known files on the card."""
+    rec = card / REC_DIR
+    return sorted(int(m.group(1)) for p in (rec.iterdir() if rec.is_dir() else ())
+                  if (m := _KNOWN.match(p.name)))
+
+
+def install_boot_count(w: CardWrite, data_dir: Path) -> int:
+    """kilorec/bN.known, N the highest boot data_dir knows (or a higher one the card has already); the others
+    removed. N, 0 for none."""
+    from kilo.logs import index
+
+    known = index.highest_boot(data_dir)
+    on_card = card_known(w.card)
+    n = max([known, *on_card])
+    if n == 0:
+        w.say(f"boot count: {data_dir} knows no boot; the card counts its own")
+        return 0
+    name = f"{REC_DIR}/b{n:05d}{KNOWN_EXT}"
+    w.put(name, f"the highest boot {data_dir.name}/ knew when this card was written; the next is numbered above "
+                f"it, or above the newest on the card\n".encode())
+    for b in on_card:
+        if b != n:
+            w.remove(f"{REC_DIR}/b{b:05d}{KNOWN_EXT}")
+    w.say(f"boot count: {name}: the next boot is {n + 1} or above the newest the card holds"
+          + (f" ({data_dir} knows {known})" if known != n else ""))
+    return n
 
 
 def read_result(card: Path) -> dict[str, str] | None:
@@ -247,20 +371,24 @@ def parse_result(text: str) -> dict[str, str] | None:
     return d
 
 
-def install_body(card: Path, data: bytes, m: Any, say: Callable[[str], None]) -> None:
+def install_body(w: CardWrite, data: bytes, m: Any) -> None:
+    """body.bin and body.json (body.json removed first and written last, so a manifest never pairs with half an
+    image), and body-result.txt removed: the mind decides afresh at the next boot, and an image the last
+    result says FAILED is tried once more."""
     from kilo.tools import body_image as BI
 
-    man, img = card / BI.MANIFEST_FILE, card / BI.IMAGE_FILE
-    man.unlink(missing_ok=True)
-    write_verified(img, data)
-    write_verified(man, m.to_json().encode())
-    say(f"body: wrote {img} ({m.size} bytes, crc32 {m.crc32:08x}) and {man.name} (build {m.build:08x}), read back")
+    card = w.card
+    if not (card / BI.IMAGE_FILE).is_file() or (card / BI.IMAGE_FILE).read_bytes() != data:
+        w.remove(BI.MANIFEST_FILE)
+        w.put(BI.IMAGE_FILE, data)
+    w.put(BI.MANIFEST_FILE, m.to_json().encode())
+    w.say(f"body: {card / BI.IMAGE_FILE} ({m.size} bytes, crc32 {m.crc32:08x}) and {BI.MANIFEST_FILE} "
+          f"(build {m.build:08x}) on the card, read back")
     old = read_result(card)
-    (card / RESULT_NEW).unlink(missing_ok=True)
-    if (card / RESULT_FILE).exists():
-        (card / RESULT_FILE).unlink()
+    w.remove(RESULT_NEW)
+    if w.remove(RESULT_FILE):
         said = f" (it said: {old.get('outcome', '?')}, {old.get('image', '?')})" if old else ""
-        say(f"body: removed {RESULT_FILE}{said}: the mind decides afresh at the next boot")
+        w.say(f"body: removed {RESULT_FILE}{said}: the mind decides afresh at the next boot")
 
 
 def kernel_build_id() -> str | None:
@@ -342,19 +470,34 @@ def prepare(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run,
     return plan
 
 
-def write_card(card: Path, plan: Plan, say: Callable[[str], None] = print) -> None:
+def write_card(card: Path, plan: Plan, data_dir: Path, say: Callable[[str], None] = print,
+               firmware_dir: Path | None = None) -> CardWrite:
+    """Everything the repository puts on a card, in this order: the boot files, the kernel, the stale files
+    removed, the body, the boot count; then flushed. The changes made (CardWrite.steps)."""
+    w = CardWrite(card, say)
+    _, missing = boot_files(firmware_dir)
+    cannot = [n for n in missing if not (card / n).is_file()]
+    if plan.kernel is None and not (card / KERNEL_FILE).is_file():
+        cannot.append(KERNEL_FILE)
+    if cannot:  # a card the Pi could not boot
+        raise CardError(f"the card has no {', '.join(cannot)} and this write would not give it "
+                        + ("the kernel (drop --no-kernel)" if cannot == [KERNEL_FILE] else
+                           f"them: download the Pi's firmware first (make -C kernel boot)"))
     try:
+        install_boot_files(w, firmware_dir)
         if plan.kernel is not None:
-            install_kernel(card, plan.kernel, say)
+            install_kernel(w, plan.kernel)
+        gone = [n for n in STALE if w.remove(n)]
+        if gone:
+            say(f"removed {', '.join(gone)}: nothing reads them (no previous kernel or body image is kept; to go "
+                "back, build that commit and write it)")
         if plan.body is not None:
-            install_body(card, plan.body[0], plan.body[1], say)
-        for n in OLD_MARKERS:
-            if (card / n).is_file():
-                (card / n).unlink()
-                say(f"{n}: removed (nothing on the card switches Kilo; the repository's build is all of him)")
+            install_body(w, plan.body[0], plan.body[1])
+        install_boot_count(w, data_dir)
         _sync()
     except OSError as e:
         raise CardError(f"writing to {card}: {e}") from None
+    return w
 
 
 def next_boot_text(plan: Plan, built_kernel: bool) -> list[str]:
@@ -449,7 +592,47 @@ def result_lines(r: dict[str, str], man: Any) -> list[str]:
     return out
 
 
-def status_lines(card: Path, lines: int = 40) -> list[str]:
+def card_highest(card: Path) -> int:
+    """The highest boot number among kilorec/'s files, as the mind's scan reads them (kernel/mind/record/
+    saver.cpp: every bN... name, the boot count's bN.known among them): the card's next boot is one above."""
+    rec = card / REC_DIR
+    nums = [int(m.group(1)) for p in (rec.iterdir() if rec.is_dir() else ())
+            if not p.name.endswith(".tmp") and (m := _BOOT_NAME.match(p.name))]
+    return max(nums, default=0)
+
+
+def source_lines(card: Path, data_dir: Path | None, firmware_dir: Path | None = None) -> list[str]:
+    """Where the card differs from what the repository would write: the boot files, the stale files, the boot
+    count against data_dir (None: not compared)."""
+    out: list[str] = []
+    have, missing = boot_files(firmware_dir)
+    for n, data in have.items():
+        try:
+            same = (card / n).read_bytes() == data
+        except OSError:
+            out.append(f"{n}: MISSING (the repository's: kilo card writes it)")
+            continue
+        if not same:
+            out.append(f"{n}: DIFFERS from the repository's (the next kilo card write replaces it)")
+    if missing:
+        out.append(f"{', '.join(missing)}: not compared: the Pi's firmware is not downloaded here (make -C kernel boot)")
+    left = [n for n in STALE if (card / n).exists()]
+    if left:
+        out.append(f"{', '.join(left)}: left from before; nothing reads them (the next write removes them)")
+    if data_dir is not None:
+        from kilo.logs import index
+
+        known, top = index.highest_boot(data_dir), card_highest(card)
+        line = f"boot count: the next boot is {top + 1} ({data_dir} knows boots up to {known})"
+        if top < known:
+            again = f"boot {known}" if top + 1 == known else f"boots {top + 1}-{known}"
+            line += f": BEHIND: {again} would be numbered again (the next kilo card write sets the count)"
+        out.append(line)
+    return out
+
+
+def status_lines(card: Path, lines: int = 40, data_dir: Path | None = None,
+                 firmware_dir: Path | None = None) -> list[str]:
     from kilo.tools import body_image as BI
 
     out: list[str] = []
@@ -457,11 +640,10 @@ def status_lines(card: Path, lines: int = 40) -> list[str]:
     if img.is_file():
         data = img.read_bytes()
         out.append(f"kernel7.img: {len(data)} bytes, crc32 {zlib.crc32(data):08x}, "
-                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel")
-                   + "".join(f"; {n} is left from before (the next write removes it)" for n in KERNEL_STALE
-                             if (card / n).exists()))
+                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel"))
     else:
         out.append("kernel7.img: MISSING: the Pi cannot boot this card")
+    out += source_lines(card, data_dir, firmware_dir)
     man = None
     try:
         man = BI.Manifest.from_json((card / BI.MANIFEST_FILE).read_text())
@@ -561,7 +743,7 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
             print("kilo card: build options are for writing the card, not --status or --fetch", file=sys.stderr)
             return EXIT_ERR
         if args.status:
-            print("\n".join(status_lines(card, args.lines)))
+            print("\n".join(status_lines(card, args.lines, Path(args.out).expanduser(), args.firmware)))
             return EXIT_OK
         out = Path(args.out).expanduser()
         try:
@@ -577,7 +759,9 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
         plan = prepare(args, run=run)
         for w in plan.warnings:
             print(f"kilo card: warning: {w}", file=sys.stderr)
-        write_card(card, plan)
+        w = write_card(card, plan, Path(args.out).expanduser(), firmware_dir=args.firmware)
+        if args.steps is not None:
+            args.steps.write_text(w.steps_text())
     except CardError as e:
         print(f"kilo card: {e}", file=sys.stderr)
         return EXIT_ERR

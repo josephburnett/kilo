@@ -48,7 +48,7 @@ MIND_SRCS += \
 
 # Body flashing: the image, its CRC-32 and
 # manifest, the STK500v1 flasher, the boot-time flash from the SD card, and
-# the body images kept on it (keeper: kilo flash --rollback, --persist).
+# a laptop's flash kept on it (keeper: --persist).
 MIND_SRCS += \
 	mind/flash/crc32.cpp \
 	mind/flash/image.cpp \

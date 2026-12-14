@@ -411,17 +411,25 @@ behaviour and the idle moves.
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
 - **Flashing and updates** (`flash/`, `update/`). At boot the mind reads
   `body.json` on the card and reprograms the board if it runs another
-  build. Once a board image has run (the board answers with its build),
-  the mind keeps it on the card as the good image and the good one before
-  it as the fallback; `kilo flash --rollback` flashes the fallback. A flash
+  build. If that flash fails, `body-result.txt` on the card says so and
+  the same image is not tried again until a card write replaces it, so a
+  bad image costs one try per card write, fresh cards included. A flash
   is refused while the pack at rest is below the flash battery mark (at
   boot the check waits for the board's first reading, and with Kilo still
   that is the pack at rest) and while he walks or plays a trick. `kilo update --host` does over the network what `kilo card` does
   on the card: it flashes the board and keeps its image on the card as
   `body.bin`/`body.json`, then writes the new kernel to the card and the
   mind reboots into it; both steps are refused as a flash is. No previous
-  kernel is kept: a kernel that does not come back is replaced with the card
-  in a reader (`kilo card`).
+  kernel or board image is kept: to go back, build that commit and write
+  it, and a kernel that does not come back is replaced with the card in a
+  reader (`kilo card`).
+- **The SD card** holds nothing the repository does not: a new card written
+  from it is the same Kilo. `kilo card` writes every file from the source
+  (`docs/setup.md` lists them) and the boot count: each boot is numbered
+  one above the highest boot file in `kilorec/`, and the write leaves
+  `kilorec/bN.known`, N the highest boot `data/` holds, so a fresh card goes
+  on from the boots already fetched and the battery table and `data/`
+  never see a number twice.
 - **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
   off and then the Pi idles between passes. A key wakes him.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small

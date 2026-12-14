@@ -1,6 +1,6 @@
 """Flashing the body through a C++ mind, the
 laptop's side: kilo.tools.body_image (Intel HEX -> body.bin, the manifest),
-`kilo flash --sd`, and `kilo flash --host` with HostLink.flash against a
+and `kilo flash --host` with HostLink.flash against a
 fake mind. The mind's side is kernel/host/tests/test_flash.cpp; both
 together, with a fake optiboot, are in kernel/host/test.sh."""
 
@@ -104,50 +104,6 @@ def test_manifest_round_trip_and_checks(tmp_path):
     j.write_text(BI.Manifest(1, 5000, 0).to_json())
     with pytest.raises(BI.ImageError, match="crc32 mismatch"):
         BI.read_image(b)
-
-
-# ---- kilo flash --sd -----------------------------------------------------------------------
-
-def test_flash_sd(tmp_path, capsys):
-    """--sd checks the card and writes it as `kilo card --no-kernel` does (kilo.cli_card, tests/test_card.py)."""
-    data = random.Random(4).randbytes(3000)
-    img = tmp_path / "build"
-    BI.write_image(img, data, BI.make_manifest(data, 0x12345678))
-    card = tmp_path / "card"
-    card.mkdir()
-
-    def sd(*extra: str) -> int:
-        return cli.main(["flash", "--sd", str(card), "--image", str(img / "body.bin"), *extra])
-
-    assert sd("--force-dir") == 1
-    assert "has no kernel7.img or config.txt: not a Kilo boot card" in capsys.readouterr().err
-    (card / "kernel7.img").write_bytes(b"k")
-    (card / "config.txt").write_text("")
-    assert sd("--force-dir") == 1  # no sign of Kilo
-    assert "not Kilo's mind kernel" in capsys.readouterr().err
-    assert not (card / "body.bin").exists()
-    (card / "kernel7.img").write_bytes(b"k" + P.HOST_UPDATE_MARKER.encode())
-    (card / "body-result.txt").write_text("kilo-body-result 1\noutcome: flashed\n")
-    assert sd("--force-dir") == 0, capsys.readouterr().err
-    assert (card / "body.bin").read_bytes() == data
-    assert BI.Manifest.from_json((card / "body.json").read_text()).build == 0x12345678
-    assert not (card / "body-result.txt").exists()  # the mind decides afresh
-    out = capsys.readouterr().out
-    assert "build 12345678" in out and "read back" in out and "removed body-result.txt" in out
-    assert sd() == 1
-    assert "not a mount point" in capsys.readouterr().err
-    (card / "cmdline.txt").write_text("")
-    assert sd("--force-dir") == 1
-    assert "a Raspberry Pi OS card" in capsys.readouterr().err
-    assert sd("--force-dir", "--force") == 0
-    assert "warning:" in capsys.readouterr().err
-
-
-def test_flash_cli_refusals(capsys):
-    assert cli.main(["flash", "--rollback", "--image", "body.bin", "--host", "127.0.0.1:1"]) == 1
-    assert "--rollback: alone" in capsys.readouterr().err
-    assert cli.main(["flash", "--sd", "/nonexistent", "--host", "127.0.0.1:1"]) == 1
-    assert "not with --host" in capsys.readouterr().err
 
 
 # ---- kilo flash --host --------------------------------------------------------------------

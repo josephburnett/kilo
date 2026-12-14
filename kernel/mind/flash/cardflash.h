@@ -21,7 +21,10 @@
 //   4. body-result.txt says a flash of this very image (build, size and
 //      CRC-32) FAILED: not retried. Only a changed image (or `kilo card`,
 //      which removes body-result.txt when it writes the image) tries again.
-//      This is what keeps a bad image from flashing at every boot.
+//      This is what keeps a bad image from flashing at every boot. A
+//      fresh card (or any card kilo card writes) has no body-result.txt, so
+//      it tries a bad image once: one failed flash, recorded, then never
+//      again while the image stays.
 //   5. the pack at rest (Kilo's battery, power/battery.h Battery) under its
 //      flash mark (spec [battery] flash_min_mv): REFUSED, checked again at
 //      the next boot (charge it first). The check runs right after the first
@@ -53,7 +56,6 @@
 #include <stdint.h>
 #include "flash/flasher.h"
 #include "flash/image.h"
-#include "flash/keeper.h"
 #include "link/serial_link.h"
 #include "power/battery.h"
 #include "platform.h"
@@ -129,9 +131,6 @@ class CardFlash {
   void set_ring(const LogRing* ring) { ring_ = ring; }
   void set_host(CardFlashHost* host) { host_ = host; }
   void set_mind_build(uint32_t build) { mind_build_ = build; }
-  // The kept images (flash/keeper.h): its recover() runs in this check's
-  // card pass, and a SAME keeps the card's image as good (it is what runs).
-  void set_keeper(BodyKeeper* keeper) { keeper_ = keeper; }
 
   // The link has come up (link.connect()): the wait for the HELLO starts.
   void begin();
@@ -172,7 +171,6 @@ class CardFlash {
   Log& log_;
   const LogRing* ring_ = nullptr;
   CardFlashHost* host_ = nullptr;
-  BodyKeeper* keeper_ = nullptr;
   uint32_t mind_build_ = 0;
 
   Step step_ = Step::Idle;

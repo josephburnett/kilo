@@ -8,8 +8,8 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo cal show | set JOINT DEGREES | nudge JOINT DEGREES | save | revert   (kilo.cli_cal)
     kilo param [list] | get NAME | set NAME VALUE [--save]   the body's live parameters (kilo.cli_param)
     kilo guard [on|off|status]   the distance guard
-    kilo flash [--persist] [--image body.bin [--manifest body.json]] | --sd MOUNT | --rollback   the body
-                                   firmware, through the mind or onto its boot card; or the fallback it keeps
+    kilo flash [--persist] [--image body.bin [--manifest body.json]]   the body firmware, through the mind
+                                   (onto the card in a reader: kilo card PATH --no-kernel)
     kilo reboot   restart the mind (the Pi boots its SD card's kernel again)
     kilo update [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
                                    the mind kernel and the body firmware over the network, as kilo card writes them
@@ -161,17 +161,11 @@ def build_parser() -> argparse.ArgumentParser:
     __import__("kilo.cli_measure").cli_measure.add_parser(sub)  # kilo measure: the self-measurement (C5 twice)
     __import__("kilo.cli_model").cli_model.add_parser(sub)  # kilo model: the one body model, show / apply
 
-    s = sub.add_parser("flash", help="build the body firmware and flash it through the mind, or put it on the "
-                                     "mind's boot card (--sd)")
+    s = sub.add_parser("flash", help="build the body firmware and flash it through the mind (onto the card in a "
+                                     "reader: kilo card PATH --no-kernel)")
     s.add_argument("--sketch", type=Path, help="sketch directory (default: <repo>/body)")
     s.add_argument("--build-dir", type=Path, help="arduino-cli output dir (default ~/.cache/kilo-build)")
     s.add_argument("--no-size-check", action="store_true")
-    s.add_argument("--force", action="store_true",
-                   help="with --sd: write to a MOUNT that does not look like Kilo's card")
-    s.add_argument("--sd", type=Path, metavar="MOUNT",
-                   help="copy body.bin + body.json to the mind's boot card (its FAT partition, mounted here): "
-                        "the mind flashes the body at boot if HELLO.fw_build differs; the card is checked "
-                        "and the files read back as kilo card does")
     s.add_argument("--image", type=Path, metavar="BIN",
                    help="flash this body.bin instead of building (manifest: --manifest, default body.json next "
                         "to it)")
@@ -181,12 +175,6 @@ def build_parser() -> argparse.ArgumentParser:
                         "body.json, so its boot flash check keeps the body on it")
     s.add_argument("--flash-timeout", type=float, default=None, metavar="S",
                    help="seconds to wait for the flash to end (default 60)")
-    s.add_argument("--force-dir", action="store_true", help=argparse.SUPPRESS)  # --sd: tests, a plain dir
-    s.add_argument("--rollback", action="store_true",
-                   help="flash the fallback the mind keeps on its SD card: the good image before the one the "
-                        "body runs (an image is good once it ran on this board; kilo status names both). The "
-                        "mind keeps it as body.bin too, so the boot flash check keeps the body on it. Alone: no "
-                        "build, --image, --persist or --sd")
 
     s = sub.add_parser(
         "key", help="this laptop's key for --host: init (make it, once) or show (the line for "
@@ -268,31 +256,8 @@ def cmd_key(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def cmd_flash_sd(args: argparse.Namespace) -> int:
-    """`kilo flash --sd MOUNT`: body.bin + body.json onto the mind's boot card, checked and written as
-    `kilo card MOUNT --no-kernel` does (kilo.cli_card)."""
-    from kilo.cli_card import CardError, Plan, check_card, write_card
-    from kilo.tools.flash import FlashError, image_options, prepare_image
-
-    if args.rollback:
-        print("kilo flash --rollback: alone (the mind flashes the image it keeps; not with --sd, --image or "
-              "--persist)", file=sys.stderr)
-        return EXIT_ERR
-    try:
-        for w in check_card(args.sd, args.force, args.force_dir):
-            print(f"kilo flash: warning: {w} (--force)", file=sys.stderr)
-        data, m = prepare_image(image_options(args))
-        write_card(args.sd, Plan(body=(data, m)))
-    except (CardError, FlashError) as e:
-        print(f"kilo flash: {e}", file=sys.stderr)
-        return EXIT_ERR
-    print(f"At its next boot the mind flashes the body unless HELLO.fw_build is already {m.build:08x}. "
-          f"Unmount (eject) {args.sd} before taking the card out.")
-    return EXIT_OK
-
-
 LOCAL_COMMANDS = {
-    "log": cmd_log, "key": cmd_key, "flash": cmd_flash_sd,
+    "log": cmd_log, "key": cmd_key,
     "record": lambda args: __import__("kilo.cli_record").cli_record.offline(args),
     "find": lambda args: __import__("kilo.cli_find").cli_find.cmd_find(args),
     "power": lambda args: __import__("kilo.cli_power").cli_power.offline(args),

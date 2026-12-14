@@ -16,10 +16,9 @@
 // DirStore); without --card UPDATE_BEGIN is refused UNSUPPORTED. With --card
 // it also runs the boot-time flash check as the Pi does (mind/flash/
 // cardflash.h): DIR/body.json and DIR/body.bin flashed once if the body
-// runs another build, the outcome in DIR/body-result.txt; and it keeps the
-// body images there (mind/flash/keeper.h: DIR/body-good.img, body-prev.img
-// for FLASH_ROLLBACK, and --persist's body.bin). Without --card,
-// FLASH_ROLLBACK and FLASH_BEGIN with PERSIST are refused UNSUPPORTED.
+// runs another build, the outcome in DIR/body-result.txt; and --persist's
+// body.bin and body.json go there (mind/flash/keeper.h). Without --card,
+// FLASH_BEGIN with PERSIST is refused UNSUPPORTED.
 //
 // The laptop channel needs a key, as on the Pi: the clients' public keys come from
 // --authorized-keys FILE (default: the checkout's kernel/keys/authorized_keys,
@@ -289,10 +288,9 @@ int main(int argc, char** argv) {
     card_flash->set_ring(&mind.log());
     card_flash->set_host(&card_host);
     card_flash->set_mind_build((uint32_t)KILO_MIND_BUILD);
-    // The kept body images (kilo flash --rollback) and --persist's body.bin, on the same store (as on the Pi).
-    keeper = new BodyKeeper(*store, flasher, mind.link(), log);
+    // --persist's body.bin and body.json, on the same store (as on the Pi).
+    keeper = new BodyKeeper(*store, flasher, log);
     mind.host().attach_keeper(*keeper);
-    card_flash->set_keeper(keeper);
   }
   mind.set_tap(&window);
   // The flight recorder's store, on the heap, once (as on the Pi; --record-mb
