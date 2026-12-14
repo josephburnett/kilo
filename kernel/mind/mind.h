@@ -23,7 +23,8 @@
 //   Signals      the eye signals (signal/): one call,
 //                signal(), shows it on the eyes and plays its sound; the eyes'
 //                SET_EYES (the guard's colour, busy, asleep, the one-shots)
-//   Kilo         what he is and is now (state/kilo.h): the battery, the posture (what
+//   Kilo         what he is and is now (state/kilo.h): the body, the battery, the pose (the last
+//                TELEMETRY and the last POSE sent), the posture (what
 //                was asked, and what he is: the state estimate, intent/estimate.h,
 //                from every TELEMETRY), the activity (who has the body, once a
 //                pass); each a typed record when it changes
@@ -130,7 +131,8 @@ class Mind final : public LinkListener,
                    public measure::MeasureObserver,
                    public intent::IntentHost,
                    public ChangeGate,
-                   public TrickHook {
+                   public TrickHook,
+                   public FrameTap {
  public:
   static constexpr uint64_t kRunnerStallUs = 1000000;       // the runner's last tick at most this old
   static constexpr uint64_t kRunnerStartGraceUs = 10000000;  // the grace before its first tick
@@ -190,6 +192,8 @@ class Mind final : public LinkListener,
   void on_reboot(const kilo_hello_t* hello, const char* why) override;
   void on_goals_cleared(const char* reason, uint32_t count) override;
   void on_refused(uint8_t goal_type, uint8_t reason) override;
+  // FrameTap: every frame both ways; a POSE sent is Kilo::now.pose's, and all go to the flight recorder
+  void on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) override;
   // remote::TrickNotes
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
   // What Kilo is and what he is now (state/kilo.h): every part of the mind reads the battery here.

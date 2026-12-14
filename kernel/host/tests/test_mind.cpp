@@ -742,6 +742,39 @@ void test_body_reading_after_each_boot() {
   CHECK(r.log.has("body params: 19 of 19 read, 2 off the spec's default"));
 }
 
+// Kilo::now.pose: the last TELEMETRY as the link has it, and the last POSE the mind sent, whoever sent it
+// (here A7's planned move from standing to rest), byte for byte; a reading pushed past the model shows in it at once.
+void test_pose_from_the_stream() {
+  MindConfig cfg;
+  cfg.remote = true;
+  Rig r(cfg);
+  r.run_ms(200);
+  const state::Pose& pose = r.mind.kilo().now.pose;
+  const BodyState& b = r.mind.link().state();
+  CHECK(pose.measured().has && pose.measured().count == b.telemetry_count && !pose.sent().has);
+  r.body.pitch = 5 * 16;
+  r.body.roll = -3 * 16;
+  r.run_ms(100);
+  const state::Measured& m = pose.measured();
+  CHECKF(m.pitch == b.telemetry.pitch && m.roll == b.telemetry.roll && m.rate_yaw == b.telemetry.rate_yaw &&
+             m.corr_pitch == b.telemetry.corr_pitch && m.support == b.telemetry.support &&
+             m.at_us == b.telemetry_at_us && m.tick == b.telemetry.tick,
+         "pose %d %d, link %d %d", m.pitch, m.roll, b.telemetry.pitch, b.telemetry.roll);
+  r.body.pitch = r.body.roll = 0;
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stand
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: from standing the model's move to rest, POSE keys
+  CHECK(r.until_posture(KILO_POSTURE_REST));
+  std::vector<Sent> poses = r.body.of(KILO_MSG_POSE);
+  CHECK(!poses.empty() && pose.sent().has);
+  if (!poses.empty())
+    CHECK(poses.back().payload.size() == sizeof(kilo_pose_t) &&
+          std::memcmp(poses.back().payload.data(), &pose.sent().key, sizeof(kilo_pose_t)) == 0);
+  double d = 0;
+  CHECK(pose.sent().joint_deg(3, &d) && d == (double)pose.sent().key.leg[0] / 16);
+  CHECK(pose.sent().joint_deg(10, &d) && d == (double)pose.sent().key.leg[7] / 16 && !pose.sent().joint_deg(2, &d));
+}
+
 }  // namespace
 
 int main() {
@@ -754,6 +787,7 @@ int main() {
   test_every_key_in_every_mode();
   test_the_newest_key_wins();
   test_battery_judges_every_asker();
+  test_pose_from_the_stream();
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
   return report("mind");
 }

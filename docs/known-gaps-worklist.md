@@ -355,25 +355,33 @@ Where the code is not yet one path, one model and one stream.
     - To close: waits on the owner's decision.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
-    - Gap: Kilo now (`state/kilo.h`) holds his battery, his posture
-      (what was asked and by whom, what he is, one rule for down, recorded
-      as POSTURE), who has the body (one record every gate reads,
-      recorded as ACTIVITY) and what a person asked him to end up doing
-      (the wish, recorded as WANT). Still in pieces: the remote keeps its
-      own last posture asked as a fallback when the estimate has none; the
-      pose and the body are
-      not one structure the planner and the watch take and return;
-      distance zones exist three times and the personality's do nothing;
-      the tick and the servo's response are typed again on the laptop;
-      the laptop's behaviour and body copies still call him fallen by the
+    - Gap: Kilo (`state/kilo.h`) holds his body (the one body model,
+      which every planner, the predictor, the watch, the walker and the
+      guard are given; no part reads a model number of its own), his
+      battery, his posture (what was asked, what he is, one rule for
+      down), his pose (the last reading and the last POSE sent), who has
+      the body and the wish. Still in pieces: the planner and the
+      predictor start from a posture code read off the board's posture
+      goal, not from the pose, and return their own arrays, not a
+      sequence of Kilo; the watch compares a reading with those arrays,
+      not one pose with another; the engine's moves still read the
+      TELEMETRY the link hands them, not the pose; the head's tilt now
+      is worked out from the player's keys and the goals; the battery's
+      empty mark is still read where no move table is given; the
+      walking bench on the Pi has no body to plan on when built in; the
+      remote keeps its own last posture asked as a fallback; distance
+      zones exist three times and the personality's do nothing; the tick
+      and the servo's response are typed again on the laptop; the
+      laptop's behaviour and body copies still call him fallen by the
       board's mode alone; the board's REST support is its own table, not
       the model's (making it the model's costs board bytes); recordings
       before POSTURE have their start posture guessed from the first
       reading.
     - Why: a change misses a copy, parts act on different beliefs, and
       the analysis can mislabel what happened.
-    - To close, in order: pose and body as one structure the planner and
-      watch take and return; its changes recorded; the laptop's copies
+    - To close, in order: the planner and predictor take a Kilo and
+      return the Kilo after each frame, the watch compares the pose with
+      the predicted one, the engine reads the pose; the laptop's copies
       reading the recorded posture; then items 41 and 42.
 
 49. **What a fresh card loses.**

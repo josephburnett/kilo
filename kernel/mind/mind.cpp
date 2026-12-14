@@ -56,6 +56,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   sleep_.set_enabled(cfg.light_sleep);
   guard_.set_battery(&kilo_.now.battery);
   link_.set_listener(this);
+  link_.set_frame_tap(this);
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   req_.set_battery(&kilo_.now.battery, &cfg_.battery_moves);
   req_.set_events(&recorder_);
@@ -100,7 +101,6 @@ void Mind::attach_recorder(uint8_t* storage, uint32_t bytes) {
     logf(log_, LogLevel::Warn, "flight recorder: %u bytes is too small: nothing is recorded", (unsigned)bytes);
     return;
   }
-  link_.set_frame_tap(&recorder_);
   walker_.set_observer(&recorder_);
   log_.set_tap(&recorder_);
   host_.attach_recorder(recorder_);
@@ -727,10 +727,9 @@ void Mind::righting_step() {
     return;
   }
   // stillness as on a floor: every rate small and the attitude steady, every TELEMETRY
-  const BodyState& b = link_.state();
-  if (b.has_telemetry && b.telemetry_count != lie_tel_) {
-    lie_tel_ = b.telemetry_count;
-    const kilo_telemetry_t& t = b.telemetry;
+  const state::Measured& t = kilo_.now.pose.measured();
+  if (t.has && t.count != lie_tel_) {
+    lie_tel_ = t.count;
     auto small = [](int16_t v, int16_t lim) { return v < lim && v > -lim; };
     bool still = small(t.rate_pitch, kAutoRightRateA16) && small(t.rate_roll, kAutoRightRateA16) &&
                  small(t.rate_yaw, kAutoRightRateA16);
@@ -772,7 +771,13 @@ void Mind::righting_step() {
   auto_rightings_++;
 }
 
+void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
+  if (tx && type == KILO_MSG_POSE) kilo_.now.pose.on_sent(now, payload, len);
+  if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
+}
+
 void Mind::on_telemetry(const kilo_telemetry_t& t) {
+  kilo_.now.pose.on_telemetry(link_.state().telemetry_at_us, t);
   posture_step(t);
   player_.on_telemetry(t);
   walker_.on_telemetry(t);

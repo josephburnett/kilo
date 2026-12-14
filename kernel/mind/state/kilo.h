@@ -15,6 +15,11 @@
 //                     from the board's stream), down, lying, standing ... each defined there once;
 //           activity  state/activity.h Activity: who has the body this pass (a trick, a walk, a posture
 //                     move, the get-up, the self-measurement, the laptop, ...), which every gate reads;
+//           pose      state/pose.h Pose: the body as a kinematic state, from the stream both ways: the last
+//                     TELEMETRY's attitude, rates, the board's reference and correction and the feet it
+//                     balances through; the last POSE key sent (the joints or feet commanded, the attitude
+//                     the model expects there, what the model has him stand on); no record of its own (both
+//                     are recorded frames);
 //           want      state/want.h Want: the wish, what a key or the laptop asked him to end up doing, on
 //                     its way there (the newest key wins), recorded on every change.
 #ifndef KILO_MIND_STATE_KILO_H
@@ -22,6 +27,7 @@
 #include "planner/model.h"
 #include "power/battery.h"
 #include "state/activity.h"
+#include "state/pose.h"
 #include "state/posture.h"
 #include "state/want.h"
 
@@ -38,6 +44,7 @@ struct Body : planner::BodyModel {
 struct Now {
   power::Battery battery;
   Posture posture;
+  Pose pose;
   Activity activity;
   Want want;
 };
@@ -46,7 +53,7 @@ struct Kilo {
   Body body;
   Now now;
   // The pack's marks from the move table the mind judges by (MindConfig::battery_moves).
-  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), Posture(), Activity(), Want()} {}
+  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), Posture(), Pose(), Activity(), Want()} {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
 };
