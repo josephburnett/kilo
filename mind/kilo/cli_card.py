@@ -308,7 +308,7 @@ def install_boot_files(w: CardWrite, firmware_dir: Path | None = None) -> None:
         w.say(f"boot files: {', '.join(same)} already the repository's")
     if missing:
         w.say(f"boot files: {', '.join(missing)} left as they are on the card: the Pi's firmware is not downloaded "
-              f"here ({FIRMWARE_DIR}; make -C kernel boot)")
+              f"here ({firmware_dir or FIRMWARE_DIR}; make -C kernel boot)")
 
 
 def card_known(card: Path) -> list[int]:
