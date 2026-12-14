@@ -2,7 +2,6 @@
 #
 #   make -C kernel               Circle libraries, build/kernel7.img
 #   make -C kernel boot          download the Raspberry Pi firmware into circle/boot (network)
-#   make -C kernel card          stage the card's files in build/card/ for copying by hand
 #   make -C kernel clean         remove build/
 #   make -C kernel circle-clean  remove the objects Circle built inside the submodule
 
@@ -80,7 +79,7 @@ endif
 LIBS := $(CIRCLE_LIBS)
 
 .DEFAULT_GOAL := all
-.PHONY: all toolchain circle-config circle circle-clean boot card
+.PHONY: all toolchain circle-config circle circle-clean boot
 
 all: $(TARGET).img
 
@@ -199,14 +198,6 @@ circle-clean:
 
 boot: circle-config
 	$(MAKE) -C $(CIRCLEHOME)/boot
-
-# The card's contents as a plain folder, for a computer that has the card
-# reader but not this checkout: copy its files onto an empty FAT card.
-# tools/make-sd.sh does the same with its checks when the card is mounted here.
-card: all
-	@d=$(BUILD)/card; rm -rf $$d; mkdir -p $$d; \
-		tools/make-sd.sh --force-dir $$d >/dev/null || exit 1; \
-		echo "  CARD  $$d: $$(ls $$d | tr '\n' ' ')"
 
 $(OBJS): | circle-config
 
