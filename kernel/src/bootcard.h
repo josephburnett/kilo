@@ -3,9 +3,8 @@
 // (mind/platform.h) for users that never overlap: the kernel updater
 // (mind/update/updater.h, `kilo update --host`: kernel7.new, kernel7.img,
 // kernel7.old), the boot-time flash check (mind/flash/cardflash.h, the
-// card route: body.json, body.bin, body-result.txt) and the body images kept
-// after a flash (mind/flash/keeper.h: body-good.img, body-prev.img, and
-// --persist's body.bin and body.json).
+// card route: body.json, body.bin, body-result.txt) and a flash kept on the
+// card (mind/flash/keeper.h: --persist's body.bin and body.json).
 //
 // Circle's FatFs addon (addon/fatfs, ChaN's FatFs: long names, read and
 // write) over its SD driver (addon/SDCard; the EMMC controller, polled from

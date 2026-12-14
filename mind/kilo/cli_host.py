@@ -13,7 +13,6 @@ today, and so what works here:
                                                    the mind's log: all it kept (or the last N lines), then live
     kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
-    kilo --host IP flash --rollback                flash the fallback the mind keeps (the image before)
     kilo reboot --host IP                          restart the mind (the Pi boots the SD card's kernel
                                                    again); the body gets REST first
     kilo update --host IP [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
@@ -60,6 +59,7 @@ from typing import Any
 from kilo import EXIT_ERR, EXIT_OK
 from kilo import cli_power, cli_record, cli_sound, mdns
 from kilo.hostlink import REBOOT_CLOSE_WAIT_S, HostError, HostKeyRefused, HostLink, HostRefused, enum_name
+from kilo.log import DEFAULT_DIR
 from kilo.protocol import kilo_protocol as P
 
 LEVEL_TAG = "DIWE"
@@ -198,20 +198,20 @@ def _extras(hl: HostLink) -> tuple[Any, list[str]]:
     return rs, lines
 
 
-def _kept(hl: HostLink) -> Any:
-    """FLASH_KEPT, or None from a mind without a card (or without kept images)."""
-    try:
-        return hl.flash_kept()
-    except (HostRefused, HostError):
+def boot_count_behind(rs: Any, data_dir: Path) -> str | None:
+    """Why the card's boot count is behind data_dir (rs: REC_STATUS, None for none; the boot Kilo is in
+    numbered below a boot data_dir already holds, so this boot's and the next ones' numbers clash with boots
+    there), or None. The count is the card's (kilo.cli_card: a card write sets it from data/); the network
+    route keeps the card and its count."""
+    from kilo.logs import index
+
+    boot = rs.boot if rs is not None else 0
+    known = index.highest_boot(data_dir)
+    if boot == 0 or boot >= known:
         return None
-
-
-def kept_line(k: Any) -> str:
-    """`kilo status --host`'s line and `kilo flash`'s last: the body images the mind keeps on its card."""
-    good = f"{k.good_build:08x}" if k.good_build else "none"
-    back = (f"{k.fallback_build:08x} ({k.fallback_size} bytes; kilo flash --rollback)" if k.fallback_build
-            else "none (it needs two good flashes of different builds)")
-    return f"body images good {good}  fallback {back}"
+    return (f"Kilo is in boot {boot}, but {data_dir} holds boots up to {known}: this card's count is behind, so "
+            f"boots {boot}-{known} clash with those there (a fetch refuses them). The next card write (kilo card) "
+            "sets the count from data/")
 
 
 def card_manifest(hl: HostLink) -> Any:
@@ -287,14 +287,10 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     rs, lines = _extras(hl)
     g = _guard(hl)
     snd = _sound(hl)
-    kept = _kept(hl)
     card, card_lines = card_status(hl, rs, getattr(args, "lines", 0))
     if args.json:
         d = status_dict(st)
         d["card"] = card
-        if kept is not None:
-            d["body_images"] = {"good": f"{kept.good_build:08x}" if kept.good_build else None,
-                                "fallback": f"{kept.fallback_build:08x}" if kept.fallback_build else None}
         if rs is not None:
             d["recorder"] = P.to_dict(rs)
             d["recorder"]["card_state"] = enum_name(P.RecordCardState, rs.card_state)
@@ -311,11 +307,12 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
             print("\n".join(guard_lines(g)))
         if snd is not None:
             print("\n".join(cli_sound.status_lines(snd)))
-        if kept is not None:
-            print(kept_line(kept))
         if rs is not None:
             print(cli_record.recorder_line(rs))
         print("\n".join(card_lines))
+        behind = boot_count_behind(rs, DEFAULT_DIR)
+        if behind:
+            print(f"boot count  BEHIND: {behind}")
         for ln in lines:
             print(f"metrics     {ln}")
     return EXIT_OK
@@ -497,16 +494,12 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
     mind, then check the body's HELLO in STATUS. The image is prepared in
     run_host before connecting (a build takes minutes; the mind would drop
     a silent connection's keepalive)."""
-    from kilo.tools.flash import FlashError, describe_flash_status, flash_host, rollback_host
+    from kilo.tools.flash import FlashError, describe_flash_status, flash_host
 
     try:
-        if args.rollback:
-            kept, st = rollback_host(hl, timeout=args.flash_timeout)
-            build = kept.fallback_build
-        else:
-            data, m = args.flash_image
-            st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout)
-            build = m.build
+        data, m = args.flash_image
+        st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout)
+        build = m.build
     except FlashError as e:
         print(f"kilo flash: {e}", file=sys.stderr)
         _release(hl)
@@ -520,15 +513,11 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
     ok = bool(s.state & P.HostState.HAS_HELLO) and s.hello.fw_build == build
     seen = (f"build {s.hello.fw_build:08x} reset {enum_name(P.ResetCause, s.hello.reset_cause)}"
             if s.state & P.HostState.HAS_HELLO else "no HELLO")
-    k = _kept(hl) if ok else None  # the image just verified is the good one now
     _release(hl)
     if not ok:
         print(f"kilo flash: verify FAILED: the mind's link reports {seen}, want build {build:08x}", file=sys.stderr)
         return EXIT_ERR
-    kept_on_sd = args.persist or args.rollback
-    print(f"verified: HELLO {seen}" + ("; the mind keeps the image on SD as body.bin" if kept_on_sd else ""))
-    if k is not None:
-        print(kept_line(k))
+    print(f"verified: HELLO {seen}" + ("; the mind keeps the image on SD as body.bin" if args.persist else ""))
     return EXIT_OK
 
 
@@ -651,6 +640,12 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
     before = st.mind_build
     body = f"{st.hello.fw_build:08x}" if st.state & P.HostState.HAS_HELLO else "unknown (no HELLO)"
     print(f"update: mind build {before:08x}, body build {body}", flush=True)
+    try:
+        behind = boot_count_behind(hl.rec_status(), DEFAULT_DIR)
+    except (HostRefused, HostError):
+        behind = None
+    if behind:
+        print(f"kilo update: warning: {behind}", file=sys.stderr)
     m = plan.body[1] if plan.body is not None else None
     if plan.body is not None and not _update_body(args, hl, st, plan.body[0], m):
         _release(hl)
@@ -851,8 +846,7 @@ def wants_host(args: argparse.Namespace) -> bool:
     return not (args.cmd in LOCAL_ONLY
                 or (args.cmd == "record" and getattr(args, "rec_cmd", None) == "decode")
                 or (args.cmd == "power" and getattr(args, "file", None))
-                or (args.cmd == "measure" and getattr(args, "measure_cmd", None) != "fetch")
-                or (args.cmd == "flash" and getattr(args, "sd", None) is not None))
+                or (args.cmd == "measure" and getattr(args, "measure_cmd", None) != "fetch"))
 
 
 def run_host(args: argparse.Namespace) -> int:
@@ -866,13 +860,6 @@ def run_host(args: argparse.Namespace) -> int:
     fn = HOST_COMMANDS.get(args.cmd)
     if fn is None:
         return _unavailable(args.cmd)
-    if args.cmd == "flash" and args.rollback and (args.sd is not None or args.image is not None or args.persist):
-        print("kilo flash --rollback: alone (the mind flashes the image it keeps; not with --sd, --image or "
-              "--persist)", file=sys.stderr)
-        return EXIT_ERR
-    if args.cmd == "flash" and args.sd is not None:
-        print("kilo flash --sd: not with --host", file=sys.stderr)
-        return EXIT_ERR
     try:  # a .local name, or no --host at all: kilo.local by mDNS (the address found goes to stderr)
         args.host = mdns.host_address(getattr(args, "host", None))
     except mdns.MdnsError as e:
@@ -881,7 +868,7 @@ def run_host(args: argparse.Namespace) -> int:
         else:
             print(f"kilo {args.cmd}: {e}", file=sys.stderr)
         return EXIT_ERR
-    if args.cmd == "flash" and not args.rollback:
+    if args.cmd == "flash":
         err = _prepare_flash(args)
         if err is not None:
             return err

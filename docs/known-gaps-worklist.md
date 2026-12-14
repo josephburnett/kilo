@@ -246,9 +246,11 @@ numbers and titles).
     - Why: one rule for every move.
     - To close: waits on the owner's decision.
 
-33. **The battery table rests on the card's boot count.**
-    - Gap: `[battery.pack]` counts by boot number, which a new card
-      restarts; a new pack is known only by `--new-pack BOOT`.
+33. **A new battery pack is known only by `--new-pack BOOT`.**
+    - Gap: `[battery.pack]` counts plays by boot number, one count across
+      cards (a card write carries it on from `data/`); nothing records a
+      pack change, so a new pack counts as the old one until someone runs
+      `--new-pack BOOT`.
     - Why: the gate's limits come from this table.
     - To close: waits on the owner's decision.
 
@@ -375,16 +377,3 @@ Where the code is not yet one path, one model and one stream.
     - To close, in order: pose and body as one structure the planner and
       watch take and return; its changes recorded; the laptop's copies
       reading the recorded posture; then items 41 and 42.
-
-49. **What a fresh card loses.**
-    - Gap: the boot number counts up from the highest on the card, so a
-      new card starts again at 1 and clashes with boots already in
-      `data/` (item 33); the last good board images for a rollback and
-      the note that a board image failed to flash live only on the
-      card; the card tools never rewrite `config.txt`, so a card's copy
-      can drift from the source.
-    - Why: the card is disposable; a fresh one must give back the same
-      Kilo.
-    - To close: the card write sets the next boot number from
-      `data/index.json` and writes `config.txt`; the rollback image
-      comes from the build, not the card.

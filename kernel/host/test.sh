@@ -15,8 +15,10 @@
 #   5. body flashing: kilo flash --host through kilo-mind-host to a fake optiboot
 #      (tests/fake_optiboot.py), a refused CRC, a sync timeout, and kilo flash --sd; the card
 #      route: kilo card writes a directory standing for the SD card, kilo-mind-host --card flashes
-#      its body.bin at start (a good flash, the same build, a failed one not retried), kilo card
-#      --status reads body-result.txt, and kilo card --fetch the flight recorder's saved files.
+#      its body.bin at start (a good flash, the same build, a failed one not retried, one try after a
+#      card write), kilo card --status reads body-result.txt, and kilo card --fetch the flight recorder's
+#      saved files; a fresh card written from the repository alone boots as an old one does, boot
+#      count included.
 
 #   5. The generated personality table and the perception and behaviour golden
 #      vectors up to date with the Python reference in mind/kilo (their unit tests run in 1.); IR keys, the
@@ -555,10 +557,6 @@ EOF
 KPY -m kilo.cli --host "$H" status > "$FL/status_after.txt"
 expect "$FL/status_after.txt" "build $FLASH_BUILD +reset FLASHED" "status after: the new firmware"
 expect "$FL/status_after.txt" "link +connected=True alive=True" "status after: the link alive"
-if KPY -m kilo.cli flash --rollback --host "$H" > "$FL/rollback_nocard.txt" 2>&1; then
-    echo "FAILED: kilo flash --rollback on a mind without a card"; exit 1
-fi
-expect "$FL/rollback_nocard.txt" "no card to keep images on" "--rollback without a card: refused, saying why"
 
 echo "== integration: a CRC that does not match is refused (locally, and by the mind)"
 set +e
@@ -618,33 +616,18 @@ stop_body
 trap - EXIT
 if grep -Eq "decode errors [1-9]" "$FL/ok.mind.log" "$FL/nosync.mind.log"; then echo "FAILED: decode errors"; exit 1; fi
 
-echo "== kilo flash --sd: onto a directory that looks like the boot card (--force-dir, as make-sd.sh)"
-mkdir -p "$FL/card/kilorec" "$FL/notcard"  # kilorec/: a sign of Kilo's card (kilo.cli_card.check_card)
-touch "$FL/card/kernel7.img" "$FL/card/config.txt" "$FL/notcard/config.txt"
-KPY -m kilo.cli flash --sd "$FL/card" --force-dir --image "$FL/body.bin" | tee "$FL/sd.txt"
-cmp "$FL/body.bin" "$FL/card/body.bin" && cmp "$FL/body.json" "$FL/card/body.json" \
-    || { echo "FAILED: the card's files differ"; exit 1; }
-expect "$FL/sd.txt" "build $FLASH_BUILD" "--sd: the manifest's build"
-expect "$FL/sd.txt" "read back" "--sd: the card's files read back"
-set +e
-KPY -m kilo.cli flash --sd "$FL/notcard" --force-dir --image "$FL/body.bin" > "$FL/sd_refused.txt" 2>&1
-s1=$?
-KPY -m kilo.cli flash --sd "$FL/card" --image "$FL/body.bin" > "$FL/sd_refused_mount.txt" 2>&1
-s2=$?
-set -e
-[ "$s1" -eq 1 ] && [ "$s2" -eq 1 ] || { echo "FAILED: --sd refusals: exit $s1, $s2"; exit 1; }
-expect "$FL/sd_refused.txt" "has no kernel7.img: not a Kilo boot card" "--sd: not our card"
-expect "$FL/sd_refused_mount.txt" "is not a mount point" "--sd: not a mount"
-[ ! -e "$FL/notcard/body.bin" ] || { echo "FAILED: wrote to a card it refused"; exit 1; }
-echo "   --sd: wrote the card; refused a directory without kernel7.img and an unmounted one"
-
 # ---- the card route (kilo card PATH; mind/flash/cardflash.h) ----------------------------------------------
 # kilo card writes a directory standing for the SD card; kilo-mind-host --card DIR does at its start what the
 # Pi does at power-on: flash body.bin once if the body runs another build, and write body-result.txt.
 echo "== card route: kilo card writes the card, kilo-mind-host --card flashes it at start, --status reads it"
 CR="$FL/cardroute"
-rm -rf "$CR"; mkdir -p "$CR/card"
+rm -rf "$CR"; mkdir -p "$CR/card" "$CR/data" "$CR/fw" "$FL/notcard"   # data: this test's recordings folder, empty
+for f in bootcode.bin start_cd.elf fixup_cd.dat LICENCE.broadcom; do   # the Pi's firmware, as if downloaded
+    printf 'firmware %s\n' "$f" > "$CR/fw/$f"
+    cp "$CR/fw/$f" "$CR/card/$f"
+done
 printf 'kernel=kernel7.img\n' > "$CR/card/config.txt"
+touch "$FL/notcard/config.txt"
 KPY - "$CR" <<'EOF'
 import sys
 from pathlib import Path
@@ -655,7 +638,8 @@ mark = P.HOST_UPDATE_MARKER.encode()
 (d / "card" / "kernel7.img").write_bytes(b"old kernel " + mark + b"\0" * 900)
 (d / "kernel7.img").write_bytes(b"new kernel " + mark + key.public + b"\0" * 2000)
 EOF
-KPY -m kilo.cli card "$CR/card" --force-dir --kernel "$CR/kernel7.img" --image "$FL/body.bin" | tee "$CR/write.txt"
+KPY -m kilo.cli card "$CR/card" --force-dir --out "$CR/data" --firmware "$CR/fw" --kernel "$CR/kernel7.img" \
+    --image "$FL/body.bin" | tee "$CR/write.txt"
 cmp "$CR/kernel7.img" "$CR/card/kernel7.img" && cmp "$FL/body.bin" "$CR/card/body.bin" \
     && [ ! -e "$CR/card/kernel7.old" ] || { echo "FAILED: kilo card: the card's files"; ls -l "$CR/card"; exit 1; }
 expect "$CR/write.txt" "kernel: this laptop's key \([0-9a-f]+\) is built in" "kilo card: the key check"
@@ -693,9 +677,8 @@ awk '/boot flash check: wrote body-result.txt \(outcome flashed/ {w = 1} /signal
      END {exit !(ok && !early)}' "$CR/boot1.mind.log" \
     || { echo "FAILED: boot 1: ready (the eyes green) not once after the flash"; exit 1; }
 expect "$CR/card/body-result.txt" "^body after: build $FLASH_BUILD reset FLASHED" "body-result.txt: the HELLO after"
-expect "$CR/boot1.mind.log" "kept images: build $FLASH_BUILD is the good image; no fallback yet" "boot 1: the image kept as good"
-[ -f "$CR/card/body-good.img" ] && [ ! -e "$CR/card/body-good.new" ] && [ ! -e "$CR/card/body-prev.img" ] \
-    || { echo "FAILED: boot 1: the kept images"; ls -l "$CR/card"; exit 1; }
+[ ! -e "$CR/card/body-good.img" ] && [ ! -e "$CR/card/body-prev.img" ] \
+    || { echo "FAILED: boot 1: the mind kept an earlier body image on the card"; ls -l "$CR/card"; exit 1; }
 KPY -m kilo.cli card "$CR/card" --force-dir --status | tee "$CR/status1.txt"
 expect "$CR/status1.txt" "body-result.txt: outcome FLASHED \(about the body.json on the card now\)" "--status: flashed"
 expect "$CR/status1.txt" "body.bin matches it" "--status: the card's image checked"
@@ -715,9 +698,69 @@ cmp "$CR/result3.txt" "$CR/card/body-result.txt" || { echo "FAILED: boot 4 rewro
 KPY -m kilo.cli card "$CR/card" --force-dir --status > "$CR/status4.txt"
 expect "$CR/status4.txt" "outcome FAILED" "--status: failed"
 expect "$CR/status4.txt" "next boot: not retried" "--status: not retried"
-KPY -m kilo.cli card "$CR/card" --force-dir --no-kernel --image "$FL/body.bin" | tee "$CR/write2.txt"
+KPY -m kilo.cli card "$CR/card" --force-dir --out "$CR/data" --firmware "$CR/fw" --no-kernel --image "$FL/body.bin" \
+    | tee "$CR/write2.txt"
 expect "$CR/write2.txt" "removed body-result.txt \(it said: failed" "kilo card again: the old result removed"
-echo "   card route: flashed at start and kept as good, the same build left alone, a failure recorded and not retried"
+# A card write (a fresh card the same) gives a bad image one try: one failed flash, then never again.
+card_boot boot5 10 --no-bootloader
+expect "$CR/boot5.mind.log" "boot flash check: wrote body-result.txt \(outcome failed" "after the write: tried once, failed"
+card_boot boot6 4 --no-bootloader
+expect "$CR/boot6.mind.log" "NOT flashing: a flash of this same image failed at an earlier boot" "after the write: not again"
+echo "   card route: flashed at start, the same build left alone, a failure recorded and not retried; a card write: one try"
+
+# ---- a fresh card is the same Kilo -------------------------------------------------------------------------
+# The rule: the card is disposable. A card written from the repository alone (kilo card on an empty card, the
+# recordings folder knowing boots 1..32) and an old card that ran those boots (written by the same kilo card)
+# boot alike: the same files from the repository, the same boot flash check, and the boot count going on at 33
+# on both.
+echo "== a fresh card: written from the repository alone, it boots as the old card does, boot 33 next"
+FC="$FL/freshcard"
+rm -rf "$FC"; mkdir -p "$FC/data" "$FC/old/kilorec" "$FC/fresh"
+for b in $(seq 1 32); do
+    printf '1000 I boot %s\n' "$b" > "$FC/data/kilo-card-b$b.log"                   # data/: boots 1..32 fetched
+    printf '1000 I boot %s\n' "$b" > "$FC/old/kilorec/b$(printf %05d "$b").log"     # the old card ran them
+done
+cp "$CR/card/kernel7.img" "$CR/card/bootcode.bin" "$FC/old/"   # the old card: what it booted before
+printf 'an older config\n' > "$FC/old/config.txt"
+for c in old fresh; do
+    KPY -m kilo.cli card "$FC/$c" --force-dir --out "$FC/data" --firmware "$CR/fw" --kernel "$CR/kernel7.img" \
+        --image "$FL/body.bin" > "$FC/$c.write.txt"
+done
+expect "$FC/fresh.write.txt" "boot count: kilorec/b00032.known: the next boot is 33" "the fresh card: the count from data/"
+fc_boot() {  # fc_boot <card>: the mind on it for 4 s, the body already on the card's build
+    start_body "$FC/$1.body.log" env PYTHONPATH="$REPO/mind" "$PYTHON" -u "$HERE/tests/fake_optiboot.py" \
+        --reset-fifo "$FC/$1.fifo" --build "$FLASH_BUILD"
+    set +e
+    "$HOST" --port "$PTY" --authorized-keys "$KEYS" --listen 127.0.0.1:0 --reset-fifo "$FC/$1.fifo" \
+        --card "$FC/$1" --duration 4 2> "$FC/$1.mind.log"
+    local status=$?
+    set -e
+    stop_body
+    [ "$status" -eq 0 ] || { echo "FAILED: kilo-mind-host --card $1: exit $status"; cat "$FC/$1.mind.log"; exit 1; }
+}
+for c in old fresh; do
+    fc_boot "$c"
+    expect "$FC/$c.mind.log" "card: kilorec/ has .*; this is boot 33" "the $c card: boot 33"
+    expect "$FC/$c.mind.log" "boot flash check: the body runs build $FLASH_BUILD, the card has build $FLASH_BUILD .*: no flash" \
+        "the $c card: the same boot flash check"
+done
+KPY - "$FC/old" "$FC/fresh" <<'PYEOF'
+import sys
+from pathlib import Path
+old, fresh = Path(sys.argv[1]), Path(sys.argv[2])
+def top(d):  # the card's own files, less what the boot wrote
+    return {p.name: p.read_bytes() for p in d.iterdir() if p.is_file() and p.name != "body-result.txt"}
+def result(d):
+    return [ln for ln in (d / "body-result.txt").read_text().splitlines() if ln.startswith(("outcome", "image"))]
+def since_33(d):
+    return sorted(p.name for p in (d / "kilorec").iterdir() if p.name >= "b00033")
+assert top(old) == top(fresh), f"the cards differ: {sorted(set(top(old)) ^ set(top(fresh)))}"
+assert result(old) == result(fresh), (result(old), result(fresh))
+assert (old / "kilorec/b00032.known").exists() and (fresh / "kilorec/b00032.known").exists()
+assert since_33(old) == since_33(fresh) and since_33(fresh), (since_33(old), since_33(fresh))
+print(f"   the same files from the repository ({', '.join(sorted(top(old)))}), the same body-result.txt "
+      f"({result(old)[0]}); kilorec/: b00032.known, then {', '.join(since_33(fresh))}")
+PYEOF
 
 # ---- the network route: kilo update --host, mind and body, as kilo card writes them -----------------------
 # The body first: flashed through the mind (the fake optiboot) and kept on the card as body.bin and body.json;

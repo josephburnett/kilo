@@ -1435,6 +1435,41 @@ void test_hello_lost_at_boot() {
   }
 }
 
+// The boot count a card write leaves (kilo card: kilorec/bN.known, N the highest boot data/ knows): a fresh
+// card goes on from it, a card with newer boots of its own than it keeps its own, and deleting every earlier
+// boot's recordings leaves it.
+void test_saver_boot_count() {
+  MindConfig cfg;
+  auto boot_on = [&](FakeCard& card, uint32_t delete_all) {
+    CardRig r(cfg, card);
+    r.start();
+    r.run_ms(3000);
+    if (delete_all) {
+      uint32_t files = 0;
+      CHECK(r.saver.request_delete(0xFFFFFFFFu, &files));
+      r.run_ms(3000);
+    }
+    CHECK(r.saver.scanned());
+    return r.saver.boot();
+  };
+  {  // a fresh card, written after boots 1..32: boot 33, then 34
+    FakeCard card;
+    card.files["kilorec/b00032.known"] = {'x'};
+    uint32_t b = boot_on(card, 0);
+    CHECKF(b == 33, "a fresh card after boot 32: boot %u", (unsigned)b);
+    b = boot_on(card, 1);  // and every earlier boot's recordings deleted in it
+    CHECKF(b == 34 && card.has("kilorec/b00032.known"), "boot %u; the count left: %d", (unsigned)b,
+           (int)card.has("kilorec/b00032.known"));
+  }
+  {  // a card with newer boots than the write knew: its own count
+    FakeCard card;
+    card.files["kilorec/b00032.known"] = {'x'};
+    card.files["kilorec/b00040.log"] = {'1', ' ', 'I', ' ', 'x', '\n'};
+    uint32_t b = boot_on(card, 0);
+    CHECKF(b == 41, "newer boots on the card: boot %u", (unsigned)b);
+  }
+}
+
 int main() {
   test_flight_store();
   test_records_from_boot();
@@ -1452,6 +1487,7 @@ int main() {
   test_saver_card_taken();
   test_saver_failures();
   test_saver_boot25_session();
+  test_saver_boot_count();
   test_hello_lost_at_boot();
   std::printf("  sizeof(Recorder) %zu B, sizeof(Saver) %zu B, sizeof(Mind) %zu B, LogEntry %zu B\n",
               sizeof(record::Recorder), sizeof(record::Saver), sizeof(Mind), sizeof(LogEntry));

@@ -14,12 +14,12 @@ or put it on the mind's boot card.
    programs it over STK500v1 (kernel/mind/flash/flasher.h), reporting
    FLASH_STATUS, and ends with the new firmware's HELLO.fw_build.
    ``--persist`` asks the mind to keep the image on its SD card afterwards.
-3. ``kilo flash --sd MOUNT``: the same two files onto the boot card's FAT
-   partition (checked and written by kilo.cli_card, as ``kilo card``), which
-   the mind compares with HELLO.fw_build at boot.
-4. ``kilo flash --rollback --host IP`` (``rollback_host``): the mind flashes
-   the fallback it keeps on its card (the good image before the one the
-   body runs; kernel/mind/flash/keeper.h) through the same flasher.
+3. ``kilo card PATH --no-kernel`` (kilo.cli_card): the same two files onto
+   the boot card in a reader, which the mind compares with HELLO.fw_build at
+   boot.
+
+No earlier image is kept anywhere: to go back, build that commit and flash
+or write it.
 
 ``--image body.bin [--manifest body.json]`` skips the build for either.
 """
@@ -131,7 +131,7 @@ class ImageOptions:
 
 
 def image_options(args: Any, image: Path | None = None) -> ImageOptions:
-    """ImageOptions from `kilo flash --host|--sd` or `kilo card` arguments (image: instead of args.image)."""
+    """ImageOptions from `kilo flash` or `kilo card` arguments (image: instead of args.image)."""
     return ImageOptions(image=image if image is not None else args.image, manifest=args.manifest,
                         sketch=args.sketch or DEFAULT_SKETCH, build_dir=args.build_dir or DEFAULT_BUILD_DIR,
                         size_check=not getattr(args, "no_size_check", False))
@@ -227,30 +227,3 @@ def flash_host(hl: Any, data: bytes, manifest: Any, persist: bool = False,
     progress.last(st)
     say(f"flash ended in {time.monotonic() - t0:.1f} s")
     return st
-
-
-def rollback_host(hl: Any, say: Callable[[str], None] = print, timeout: float | None = None) -> tuple[Any, Any]:
-    """`kilo flash --rollback`: the mind flashes the fallback it keeps on its SD
-    card (the good image before the one the body runs) through the same
-    flasher, and keeps it as body.bin. Prints what it flashes and the
-    progress; returns (P.HostFlashKept, the final P.HostFlashStatus). Raises
-    FlashError for a refusal (none kept, a damaged file, the battery, a walk)
-    or a lost connection."""
-    from kilo.hostlink import FLASH_TIMEOUT_S, HostError, HostRefused
-
-    progress = _Progress(say)
-    t0 = time.monotonic()
-
-    def on_kept(kept: Any) -> None:
-        say(f"rollback: the mind flashes its fallback, build {kept.fallback_build:08x} ({kept.fallback_size} bytes), "
-            f"in place of {kept.good_build:08x}")
-
-    try:
-        kept, st = hl.rollback(on_status=progress, on_kept=on_kept, timeout=timeout or FLASH_TIMEOUT_S)
-    except HostRefused as e:
-        raise FlashError(f"the mind refused the rollback: {e}") from None
-    except HostError as e:
-        raise FlashError(str(e)) from None
-    progress.last(st)
-    say(f"flash ended in {time.monotonic() - t0:.1f} s")
-    return kept, st

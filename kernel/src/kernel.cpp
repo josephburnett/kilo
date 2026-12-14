@@ -21,8 +21,8 @@
 //                      or the updater the card: the link, the
 //                      walker, the trick player, the remote, the behaviour
 //                      runner
-//   the end of a flash: log it; the kept images (mind/flash/keeper.h): a
-//                      good image onto the SD card, and --persist's body.bin
+//   the end of a flash: log it; --persist's body.bin and body.json onto
+//                      the SD card (mind/flash/keeper.h)
 //   the boot flash check: once, after the first HELLO (or 3 s): the SD
 //                      card's body firmware if the body runs another build
 //                      (mind/flash/cardflash.h), the outcome in
@@ -294,12 +294,10 @@ boolean CKernel::Initialize (void)
 	m_pCardFlash->set_ring (&m_pMind->log ());
 	m_pCardFlash->set_host (&m_CardFlashHost);
 	m_pCardFlash->set_mind_build ((uint32_t) KILO_BUILD);
-	// The body images kept on the card for `kilo flash --rollback`, and
-	// --persist's body.bin (mind/flash/keeper.h): written after a flash
-	// ends DONE (WatchFlash), read in the boot check's card pass.
-	m_pKeeper = new BodyKeeper (*m_pBootCard, *m_pFlasher, m_pMind->link (), *m_pLog);
+	// --persist's body.bin and body.json (mind/flash/keeper.h): written
+	// after a flash ends DONE (WatchFlash).
+	m_pKeeper = new BodyKeeper (*m_pBootCard, *m_pFlasher, *m_pLog);
 	m_pMind->host ().attach_keeper (*m_pKeeper);
-	m_pCardFlash->set_keeper (m_pKeeper);
 
 	// Updating this kernel on the card (`kilo update --host`): the host
 	// server fills the updater from UPDATE_* and polls it, and while it
@@ -593,9 +591,8 @@ void CCardFlashHost::card_before_flash (void)
 }
 
 // The end of a flash, whoever started it: log it, and the keeper writes a
-// DONE flash's image to the SD card as the good one (and with persist as
-// body.bin and body.json) once the card is free; the host server refuses a
-// new flash or a rollback until it has.
+// DONE flash's image with persist to the SD card as body.bin and body.json
+// once the card is free; the host server refuses a new flash until it has.
 void CKernel::WatchFlash (void)
 {
 	boolean bFlashing = m_pFlasher->busy ();

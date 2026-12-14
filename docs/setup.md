@@ -97,22 +97,46 @@ Commit the line, rebuild and install the kernel. The private key stays in
 
 The Pi boots `kernel7.img` from a FAT card. The card also holds the board's
 firmware (`body.bin`, `body.json`); at boot the mind reprograms the board if
-it runs another build. Nothing on the card is a setting: a new card written
-from the repository is the same Kilo, and the recordings in `kilorec/` wait
-there only until they are fetched into `data/`.
+it runs another build. Nothing on the card is a setting and nothing is kept
+only there: a new card written from the repository is the same Kilo, and the
+recordings in `kilorec/` wait there only until they are fetched into `data/`.
 
-A new, empty FAT card, once:
+What a card holds, and where each comes from:
+
+| On the card | From | Written by |
+|---|---|---|
+| `bootcode.bin`, `start_cd.elf`, `fixup_cd.dat`, `LICENCE.broadcom` | the Pi's firmware at the revision Circle pins (`kernel/circle/boot/Makefile`), downloaded by `make -C kernel boot` | `kilo card`, when downloaded here |
+| `config.txt` | `kernel/boot/config.txt` | `kilo card` |
+| `kernel7.img` | `make -C kernel` | `kilo card`, `kilo update` |
+| `body.bin`, `body.json` | the board's build | `kilo card`, `kilo update` |
+| `kilorec/bN.known` | `data/`: N is the highest boot it holds | `kilo card` |
+| `body-result.txt` | the mind: what the boot flash check did | the mind at boot |
+| `kilorec/` recordings | the mind | the mind, every second |
+
+The boot count: each boot is numbered one above the highest boot file in
+`kilorec/`, so `kilorec/bN.known` makes a fresh card go on from the boots
+`data/` already holds, and a card that ran newer boots keeps its own count.
+`kilo card` removes what older tools left (`kernel7.old`, `kernel7.bad`, the
+body images an older mind kept, `kilorec/SAVE_ON`); `kilo card --status`
+names any card file that differs from the source, and a boot count behind
+`data/`, and the next write puts both right. A board image that fails to
+flash is recorded in `body-result.txt` and not tried again; a card write
+removes that file, so a bad image costs one try after each write, on a
+fresh card too.
+
+A new, empty FAT card is written as any other, once the Pi's firmware is
+downloaded (`kilo card` refuses to leave a card the Pi could not boot):
 
 ```sh
-make -C kernel boot                              # download the Pi's boot firmware
-kernel/tools/make-sd.sh /path/to/card            # boot files, config.txt, the kernel
+make -C kernel boot               # download the Pi's boot firmware, once per checkout
+kilo card /path/to/card           # every file above, read back
 ```
 
 Every update after that, with the card mounted at `CARD`:
 
 ```sh
 kilo card CARD [NAME=VALUE ...]   # build both programs, write them, read them back
-kilo card CARD --status           # what the mind left: the last flash result, the log's end
+kilo card CARD --status           # what differs from the source; what the mind left: the last flash result, the log's end
 kilo card CARD --fetch            # copy every boot data/ does not have yet
 ```
 
@@ -155,9 +179,11 @@ into it. It checks afterwards that both builds are the ones sent and what
 the check at boot wrote. The mind refuses both steps while the battery is
 low or Kilo is moving. No previous kernel is kept: if Kilo does not come
 back after an update, take his card out, put it in the reader and write a
-build that works with `kilo card`. If a new board firmware
-misbehaves, `kilo flash --rollback --host IP` puts back the one that ran
-before it (`kilo status` names both).
+build that works with `kilo card`. No previous board firmware is kept
+either: if a new one misbehaves, build the commit that worked and update
+again. The network route keeps the card, and with it its boot count;
+`kilo update` and `kilo status` warn if that count is behind `data/`, which
+the next card write puts right.
 
 ## The Pi and the board
 

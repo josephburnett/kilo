@@ -469,6 +469,17 @@ def load(folder: Path) -> dict[str, Any] | None:
         return None
 
 
+def highest_boot(folder: Path) -> int:
+    """The highest boot number the folder knows (its index's boots and its files named for a boot), 0 for
+    none: Kilo's next boot is numbered above it, whichever card he boots from (kilo.cli_card)."""
+    ix = load(folder) or {}
+    known = [e["boot"] for e in ix.get("boots", []) if isinstance(e.get("boot"), int)]
+    if folder.is_dir():
+        boots, _, seen = group(data_files(folder))
+        known += list(boots) + list(seen)
+    return max(known, default=0)
+
+
 def refresh(folder: Path, fetched: dict[int, str] | None = None, fresh: bool = False,
             when: dict[str, Any] | None = None) -> Path:
     """Write folder/index.json (only if it changes): unchanged entries kept unless fresh, notes always kept.

@@ -48,7 +48,7 @@ boolean CBootCard::Mount (void)
 	if (!m_pEMMC->Initialize ())
 	{
 		logf (*m_pLog, LogLevel::Warn, "SD: the card did not initialise (%u ms): no body image from SD, "
-		      "no result file, no kept images", Elapsed (nStart));
+		      "no result file, no --persist", Elapsed (nStart));
 		return FALSE;
 	}
 	unsigned nCardMs = Elapsed (nStart);

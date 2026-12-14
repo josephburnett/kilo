@@ -310,8 +310,6 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
     }
     case KILO_HOST_MSG_FLASH_COMMIT:
       return flash_commit(i, f.seq);
-    case KILO_HOST_MSG_FLASH_ROLLBACK:
-      return flash_rollback(i, f.seq, p);
     case KILO_HOST_MSG_UPDATE_BEGIN:
       return update_begin(i, f.seq, p);
     case KILO_HOST_MSG_UPDATE_DATA: {
@@ -462,9 +460,6 @@ void HostServer::reboot(uint32_t i, uint8_t seq) {
 const HostServer::Busy HostServer::kFlashBusy = {"no flasher on this mind", "a flash is running",
                                                 "the last image is not on SD yet", "the kernel is being updated",
                                                 "the kernel is being updated"};
-const HostServer::Busy HostServer::kRollbackBusy = {"no card to keep images on (kilo-mind-host: --card DIR)",
-                                                   "a flash is running", "the last image is not on SD yet",
-                                                   "the kernel is being updated", "the kernel is being updated"};
 const HostServer::Busy HostServer::kUpdateBusy = {"no kernel store (kilo-mind-host: --card DIR)",
                                                  "the body is being flashed", "the body image is not on SD yet",
                                                  "an update is being written", "rebooting"};
@@ -482,7 +477,7 @@ bool HostServer::refused(uint32_t i, uint8_t seq, uint8_t type, bool have, unsig
   } else if ((checks & kNoFlash) && flashing()) {
     code = KILO_HOST_RESULT_CODE_FLASHING, why = b.flashing;
   } else if ((checks & kNoPersist) && keeper_ != nullptr && keeper_->pending()) {
-    // The last good image is still to be written to SD: the kept images change then.
+    // The last flash's image is still to be written to SD as body.bin and body.json.
     code = KILO_HOST_RESULT_CODE_FLASHING, why = b.persist;
   } else if ((checks & kNoUpdate) && updating()) {
     code = KILO_HOST_RESULT_CODE_UPDATING, why = b.updating;
@@ -555,8 +550,7 @@ void HostServer::flash_commit(uint32_t i, uint8_t seq) {
 
 // The pack at rest under the flash mark (Kilo's battery, the boot flash check's rule: a flash, or a kernel
 // written to the card, wants margin above the body's LOW trip; no reading, as on USB power, is no refusal),
-// or a walk or trick running (the ChangeGate). FLASH_COMMIT, FLASH_ROLLBACK, UPDATE_BEGIN and UPDATE_COMMIT
-// ask it.
+// or a walk or trick running (the ChangeGate). FLASH_COMMIT, UPDATE_BEGIN and UPDATE_COMMIT ask it.
 const char* HostServer::flash_refusal(char* why, uint32_t n) {
   uint16_t mv = 0;
   if (battery_ != nullptr && battery_->rested_mv(&mv) && mv < battery_->marks().flash_min_mv) {
@@ -565,42 +559,6 @@ const char* HostServer::flash_refusal(char* why, uint32_t n) {
     return why;
   }
   return change_gate_ != nullptr ? change_gate_->change_refusal() : nullptr;
-}
-
-// FLASH_ROLLBACK: go 0 tells what the card keeps; go 1 flashes the fallback through the flasher, as COMMIT does.
-void HostServer::flash_rollback(uint32_t i, uint8_t seq, const uint8_t* p) {
-  const uint8_t type = KILO_HOST_MSG_FLASH_ROLLBACK;
-  uint8_t go = p[0];
-  if (go > 1) return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "go: 0 ask, 1 flash the fallback");
-  if (keeper_ == nullptr) return result(i, seq, type, KILO_HOST_RESULT_CODE_UNSUPPORTED, kRollbackBusy.unsupported);
-  if (go == 1 && refused(i, seq, type, flasher_ != nullptr, kNoFlash | kNoPersist | kNoUpdate | kNoReboot,
-                         kRollbackBusy))
-    return;
-  keeper_->ensure();
-  kilo_host_flash_kept_t k = {keeper_->good().m.build, keeper_->good().m.size, keeper_->fallback().m.build,
-                              keeper_->fallback().m.size};
-  if (go == 0) return reply(i, seq, &k, sizeof k, KILO_HOST_MSG_FLASH_KEPT);
-  char busy[64];
-  if (const char* why = flash_refusal(busy, sizeof busy)) {
-    logf(log_, LogLevel::Warn, "host: client %d: rollback refused: %s", (int)i, why);
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
-  }
-  if (!keeper_->fallback().ok()) {
-    logf(log_, LogLevel::Warn, "host: rollback refused: no fallback image on the card");
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no fallback image on the card");
-  }
-  if (receiving_) drop_image("a rollback began");
-  if (updater_ != nullptr && updater_->receiving()) drop_update("a rollback began");
-  if (const char* why = keeper_->load_fallback(*image_)) {
-    logf(log_, LogLevel::Warn, "host: rollback refused: %s", why);
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_IMAGE_BAD, why);
-  }
-  if (!flasher_->start(*image_, true)) return result(i, seq, type, KILO_HOST_RESULT_CODE_FLASHING, "a flash is running");
-  flash_client_ = (int32_t)i;
-  logf(log_, LogLevel::Info, "host: client %d: rollback to the fallback, build %08x (the body ran %08x; link paused)",
-       (int)i, (unsigned)k.fallback_build, (unsigned)k.good_build);
-  reply(i, seq, &k, sizeof k, KILO_HOST_MSG_FLASH_KEPT);
-  flash_status();  // RESETTING, right behind the answer
 }
 
 void HostServer::drop_image(const char* why) {
