@@ -475,8 +475,7 @@ void Measure::poll() {
       const Goal* g = link_.goal(KILO_MSG_SET_BALANCE);
       restore_balance_ = g != nullptr;
       if (g != nullptr) mem_copy(balance_before_, g->payload, sizeof balance_before_);
-      kilo_set_balance_t b = {0, KILO_BALANCE_KP_Q8, KILO_BALANCE_KD_MS, KILO_BALANCE_DEADBAND_DEG,
-                              KILO_BALANCE_MAX_CORR_DEG};
+      kilo_set_balance_t b = model_.balance.goal(false);
       link_.set_goal(KILO_MSG_SET_BALANCE, (const uint8_t*)&b, sizeof b);
       balance_changed_ = true;
       link_.clear_goal(KILO_MSG_SET_HEAD);  // the head as the posture has it (a held head moves the mass)

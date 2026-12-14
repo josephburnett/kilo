@@ -18,7 +18,7 @@ const char* asker_name(Asker a) {
   return "?";
 }
 
-Maker::Maker(const tricks::TrickPlayer& player, Log* log) : player_(player), log_(log) { skills_.set_log(log); }
+Maker::Maker(const tricks::TrickPlayer& player, Log* log) : player_(player), log_(log), model_(player.model()) { skills_.set_log(log); }
 
 Maker::Kind Maker::kind_of(const char* name) {
   if (find_skill(name) >= 0) return Kind::Skill;

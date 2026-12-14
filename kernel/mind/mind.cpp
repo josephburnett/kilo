@@ -32,14 +32,14 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       link_(serial, clock, log_),
       listener_(listener),
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
-      walker_(link_, clock, log_),
-      player_(link_, clock, log_),
+      walker_(link_, clock, log_, kilo_.body),
+      player_(link_, clock, log_, kilo_.body),
       req_(link_, walker_, player_, log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
       remote_(link_, req_, clock, log_),
-      measure_(link_, req_, clock, log_),
+      measure_(link_, req_, clock, log_, kilo_.body),
       measure_hook_(*this),
       intent_(link_, clock, log_, req_, kilo_.now.posture.estimator()),
       posture_hook_(*this),
@@ -187,7 +187,7 @@ void Mind::start() {
   started_us_ = clock_.now_us();
   next_stats_us_ = started_us_ + cfg_.stats_period_ms * 1000u;
   if (cfg_.balance_kp >= 0) {  // balance on by default, held by nobody
-    bool ok = client_set_balance(link_, true, cfg_.balance_kp);
+    bool ok = client_set_balance(link_, kilo_.body, true, cfg_.balance_kp);
     logf(log_, LogLevel::Info, "balance on by default (Kp %d/256)%s", (int)(cfg_.balance_kp * 256 + 0.5),
          ok ? "" : ": refused");
   }
@@ -1302,7 +1302,7 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
 }
 
 bool Mind::Body::set_balance(bool enable) {
-  bool ok = client_set_balance(m_.link_, enable);
+  bool ok = client_set_balance(m_.link_, m_.kilo_.body, enable);
   logf(m_.log_, ok ? LogLevel::Info : LogLevel::Warn, "behaviour: balance %s%s", enable ? "on" : "off",
        ok ? "" : ": refused");
   return ok;

@@ -49,7 +49,7 @@ bool tail_move(AliveMove m) {
 }
 
 Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed, const Personality& personality)
-    : link_(link), req_(requests), player_(requests.player()), maker_(requests.maker()), log_(log), rng_(seed ^ 0xA11FEull), pers_(personality),
+    : link_(link), req_(requests), player_(requests.player()), maker_(requests.maker()), log_(log), rng_(seed ^ 0xA11FEull), model_(requests.body()), pers_(personality),
       trick_rng_(seed ^ 0x7121CC5ull) {
   trick_.name = "alive_sit";
   trick_.legacy = "";

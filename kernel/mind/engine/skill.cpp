@@ -33,11 +33,11 @@ void row_slots(const int8_t* d, int r, int* a, int* speed, int* delay) {
   *delay = period < 0 ? row[kSlots + 1] : 0;
 }
 
-// The ticks the board's safety slew (SLEW_MAX_A16 a tick, every joint) needs for a move whose largest joint
+// The ticks the board's safety slew (the body's slew_deg_per_tick, SLEW_MAX_A16, every joint) needs for a move whose largest joint
 // change in Kilo's joints is `change` degrees: along a cosine ease its steepest tick is pi/2 times its mean;
 // a jump (speed 0) goes at the slew itself.
-int slew_ticks(real change, bool cosine) {
-  real per_tick = (real)KILO_PARAM_SLEW_MAX_A16_DEFAULT / 16;
+int slew_ticks(const BodyModel& m, real change, bool cosine) {
+  real per_tick = m.slew_deg_per_tick;
   real t = change / per_tick * (cosine ? kPi / 2 : (real)1);
   int n = (int)t;
   if ((real)n < t - (real)1e-4) n++;
@@ -48,14 +48,14 @@ int slew_ticks(real change, bool cosine) {
 // `speed`: round(max_diff / (speed / 4)) + 1 passes of kLegacyStepUs, at kPacePct of its speed, in ticks; never
 // quicker than the board's slew lets the largest change of Kilo's own joints go (`change`); a jump for
 // speed <= 0, as long as the slew takes it.
-int move_ticks(int max_diff, int speed, real change) {
+int move_ticks(const BodyModel& m, int max_diff, int speed, real change) {
   int t;
   if (speed <= 0) {
-    t = slew_ticks(change, false);
+    t = slew_ticks(m, change, false);
   } else {
     int passes = round_div(4 * max_diff, speed) + 1;
     t = round_div(passes * kLegacyStepUs * 100, KILO_TICK_MS * 1000 * kPacePct);
-    int slew = slew_ticks(change, true);
+    int slew = slew_ticks(m, change, true);
     if (t < slew) t = slew;
   }
   return t < 1 ? 1 : t > 255 ? 255 : t;
@@ -135,7 +135,7 @@ void original_row(const SkillInfo& s, int row, Joints* j) {
   for (int k = 0; k < kJoints; k++) j->a[k] = (real)a[tricks::kCanonical[k]];
 }
 
-bool convert(const SkillInfo& s, Converted* c) {
+bool convert(const BodyModel& body, const SkillInfo& s, Converted* c) {
   *c = Converted();
   const int8_t* d = s.data;
   int period = d[0];
@@ -155,7 +155,7 @@ bool convert(const SkillInfo& s, Converted* c) {
     c->posture = true;
     c->rows = 1;
     c->pose[0] = joints_of_slots(a, &c->clamped);
-    c->dur[0] = (uint8_t)move_ticks(max_diff(cur, a), 8, joint_change(cur, a));
+    c->dur[0] = (uint8_t)move_ticks(body, max_diff(cur, a), 8, joint_change(cur, a));
     c->hold[0] = (uint8_t)kSkillPostureHold;
     c->ease[0] = tricks::kCosine;
     return true;
@@ -193,7 +193,7 @@ bool convert(const SkillInfo& s, Converted* c) {
   for (int i = 0; i < m; i++) {
     row_slots(d, order[i], a, &speed, &delay);
     c->pose[i] = joints_of_slots(a, &c->clamped);
-    c->dur[i] = (uint8_t)move_ticks(max_diff(clamped_cur, a), speed, joint_change(clamped_cur, a));
+    c->dur[i] = (uint8_t)move_ticks(body, max_diff(clamped_cur, a), speed, joint_change(clamped_cur, a));
     c->hold[i] = (uint8_t)hold_ticks(delay);
     c->ease[i] = speed <= 0 ? tricks::kStep : tricks::kCosine;
     for (int j = 0; j < kSlots; j++) clamped_cur[j] = clamp_slot(j, a[j]);
@@ -205,7 +205,7 @@ bool convert(const SkillInfo& s, Converted* c) {
     row_slots(d, le, last, &sp, &de);
     for (int j = 0; j < kSlots; j++) last[j] = clamp_slot(j, last[j]);
     row_slots(d, ls, b, &sp, &de);
-    int again = move_ticks(max_diff(last, b), sp, joint_change(last, b));
+    int again = move_ticks(body, max_diff(last, b), sp, joint_change(last, b));
     if (again > c->dur[ls]) c->dur[ls] = (uint8_t)again;
   }
   return true;
@@ -322,7 +322,7 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
     if (!b.left()) return false;
     if (!screen_busy_) {
       Converted c;
-      if (!convert(kSkills[si_], &c)) {
+      if (!convert(m, kSkills[si_], &c)) {
         screens_[si_].done = true;
         screens_[si_].risky = true;
         screens_[si_].why = "not a skill this plays";
@@ -340,7 +340,7 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
     if (!screen_path_.step(m, b)) return false;
     uint32_t ticks = 0;
     Converted c;
-    if (convert(kSkills[si_], &c))
+    if (convert(m, kSkills[si_], &c))
       for (int i = 0; i < c.rows; i++) ticks += (uint32_t)c.dur[i] + c.hold[i];
     fill_screen(&screens_[si_], screen_path_, screens_[si_].from, ticks);
     judge(&screens_[si_], m);
@@ -391,7 +391,7 @@ PlanState Skills::ask(const BodyModel& m, const char* name, Use use, uint8_t at)
     format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", screens_[i].why);
     return fail(why_buf_);
   }
-  if (!convert(kSkills[i], &c_)) return fail("not a skill this plays");
+  if (!convert(m, kSkills[i], &c_)) return fail("not a skill this plays");
   want_ = i;
   want_at_ = at;
   home_ = at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT || at == KILO_POSTURE_REST ? at : c_.from;
@@ -507,7 +507,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
         if (n_ > 0) {  // as made (the way in's end, the legs cut to their reach): no quicker than the slew
           real most = 0;
           for (int k = 0; k < kJoints; k++) most = m_max(most, m_fabs(j.a[k] - poses_[n_ - 1].a[k]));
-          int slew = slew_ticks(most, c_.ease[r] == tricks::kCosine);
+          int slew = slew_ticks(m, most, c_.ease[r] == tricks::kCosine);
           if (dur < slew) dur = (uint8_t)(slew > 255 ? 255 : slew);
         }
         add(kRowNames[r], j, dur, c_.hold[r], c_.ease[r]);

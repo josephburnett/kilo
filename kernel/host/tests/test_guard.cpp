@@ -48,6 +48,8 @@
 using namespace kilo;
 using namespace kilo::guard;
 
+static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 namespace {
 
 // keys (remote/keys.h)
@@ -126,11 +128,11 @@ void test_zones() {
   CHECK(still(Zone::Red, 120) == Zone::Red && still(Zone::Red, 121) == Zone::Blue);
   CHECK(still(Zone::Green, 60) == Zone::Red);
   // the thresholds: never below kBlueMinMm; faster is further
-  CHECK(blue_mm("trot", 0) == kBlueMinMm && blue_mm("trot", 201.6) > blue_mm("trot", 180.0));
-  CHECK(blue_mm("walk", 97) <= blue_mm("trot", 201.6) && blue_mm("crawl", 27) == kBlueMinMm);
+  CHECK(blue_mm(kBody, "trot", 0) == kBlueMinMm && blue_mm(kBody, "trot", 201.6) > blue_mm(kBody, "trot", 180.0));
+  CHECK(blue_mm(kBody, "walk", 97) <= blue_mm(kBody, "trot", 201.6) && blue_mm(kBody, "crawl", 27) == kBlueMinMm);
   std::printf("guard: BLUE at walk 97 mm/s %.0f, trot 144 %.0f, trot 180 %.0f, trot 200 %.0f, crawl 27 %.0f mm\n",
-              blue_mm("walk", 97), blue_mm("trot", 144), blue_mm("trot", 180), blue_mm("trot", 200),
-              blue_mm("crawl", 27));
+              blue_mm(kBody, "walk", 97), blue_mm(kBody, "trot", 144), blue_mm(kBody, "trot", 180), blue_mm(kBody, "trot", 200),
+              blue_mm(kBody, "crawl", 27));
 }
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
@@ -1146,8 +1148,8 @@ void test_alive_moves() {
   CaptureLog log;
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
-  tricks::TrickPlayer player(link, body.clock, ring);
-  engine::Walker walker(link, body.clock, ring);
+  tricks::TrickPlayer player(link, body.clock, ring, kBody);
+  engine::Walker walker(link, body.clock, ring, kBody);
   request::Requests req(link, walker, player, ring);
   behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
@@ -1242,8 +1244,8 @@ struct AliveRig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
-  tricks::TrickPlayer player{link, body.clock, ring};
-  engine::Walker walker{link, body.clock, ring};
+  tricks::TrickPlayer player{link, body.clock, ring, kBody};
+  engine::Walker walker{link, body.clock, ring, kBody};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
   state::Posture posture;  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
@@ -1427,7 +1429,7 @@ void test_alive_look_does_not_fool_the_guard() {
   CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
   // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
   double down = -behaviour::kLookTiltLoDeg + 2.3;
-  double floor_mm = kSensorHeightMm / std::sin(down * 3.14159265358979 / 180.0);
+  double floor_mm = kBody.sensor.height_mm / std::sin(down * 3.14159265358979 / 180.0);
   CHECKF(floor_mm > kBlueStillMm + kBlueStillExitMm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
   uint32_t looks = 0;

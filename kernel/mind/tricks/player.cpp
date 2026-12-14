@@ -23,11 +23,6 @@ int16_t clamp_roll(int v) {
   return (int16_t)(v < KILO_POSE_ROLL_MIN ? KILO_POSE_ROLL_MIN : v > KILO_POSE_ROLL_MAX ? KILO_POSE_ROLL_MAX : v);
 }
 
-const planner::BodyModel& default_model() {
-  static const planner::BodyModel m;
-  return m;
-}
-
 }  // namespace
 
 const char* done_reason_name(uint8_t reason) {
@@ -122,7 +117,7 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
       }
     }
     if (!hit) {
-      const planner::BodyModel& m = model_ != nullptr ? *model_ : default_model();
+      const planner::BodyModel& m = model_;
       // a move with its own path (the rear-up, planned on the same model with its own checks): the nominal
       // model's roll only
       bool corners = trick.track_a16 == nullptr;
@@ -188,6 +183,7 @@ void TrickPlayer::gate_feed(const kilo_telemetry_t& tm) {
   }
   if (gate_ >= t.n_gates || last_frame_ < t.gates[gate_].frame) return;
   const TrickGate& g = t.gates[gate_];
+  const int16_t kGateStillA16 = gate_still_a16(model_);
   int32_t rate = mirror_ ? -(int32_t)tm.rate_roll : (int32_t)tm.rate_roll;  // + toward upright through the side
   if (g.kind == kGateStill) {
     bool still = tm.rate_pitch > -kGateStillA16 && tm.rate_pitch < kGateStillA16 && tm.rate_roll > -kGateStillA16 &&
@@ -366,7 +362,7 @@ int64_t TrickPlayer::body_tick_now(uint64_t now) const {
 void TrickPlayer::end_posture(uint8_t ticks) {
   if (link_.goal(KILO_MSG_SET_POSTURE) == nullptr) {
     own_goal_ = request::send_posture(link_, trick_->end_posture,
-                                      ticks != 0 ? ticks : (uint8_t)KILO_PARAM_XFADE_TICKS_DEFAULT, posture_flags_);
+                                      ticks != 0 ? ticks : model_.xfade_ticks, posture_flags_);
   }
   link_.hold_goal(KILO_MSG_SET_POSTURE, false);
 }
@@ -453,7 +449,7 @@ bool TrickPlayer::predict_step(uint64_t now) {
 // keeps to hold_over_s) and for a kTrickLoadWarn trick (the original's tricks, engine/skill.h): those play
 // with the OVERLOAD warning saying so (PlayResult.overload, the session's overload=). True when it may play.
 bool TrickPlayer::load_check() {
-  const planner::BodyModel& m = model_ != nullptr ? *model_ : default_model();
+  const planner::BodyModel& m = model_;
   static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
                                        "lb shoulder", "lf knee", "rf knee", "rb knee", "lb knee"};
   int j = pred_.load_joint;
@@ -491,10 +487,10 @@ bool TrickPlayer::load_check() {
        hold / 100, hold % 100, over / 100, over % 100);
   // the moves that turn him faster than the board's balance follows: named, played as planned
   char fast[200];
-  int nf = result_.predicted ? too_fast(*trick_, speed_, pred_.pitch, pred_.roll, fast, sizeof fast) : 0;
+  int nf = result_.predicted ? too_fast(model_, *trick_, speed_, pred_.pitch, pred_.roll, fast, sizeof fast) : 0;
   if (nf > 0)
     logf(log_, LogLevel::Info, "trick %s: faster than the balance follows (%d deg/s): %s", trick_->name,
-         (int)(KILO_BALANCE_SLEW_DEG_PER_TICK * 1000 / KILO_TICK_MS), fast);
+         (int)(model_.balance.slew_deg_per_tick * 1000 / (int)KILO_TICK_MS), fast);
   return true;
 }
 
@@ -520,7 +516,7 @@ bool TrickPlayer::begin(uint64_t now) {
     Rooms rm;
     rm.support = pred_.support;
     rm.deg = pred_.room;
-    watch_.reset(*trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr, nullptr,
+    watch_.reset(model_, *trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr, nullptr,
                  result_.predicted ? &rm : nullptr);
   } else if (result_.predicted) {
     Knots k;
@@ -530,9 +526,9 @@ bool TrickPlayer::begin(uint64_t now) {
     Rooms rm;
     rm.support = pred_.support;
     rm.deg = pred_.room;
-    watch_.reset(*trick_, speed_, pred_.pitch, pred_.roll, pred_.wide, &k, &rm);
+    watch_.reset(model_, *trick_, speed_, pred_.pitch, pred_.roll, pred_.wide, &k, &rm);
   } else {
-    watch_.reset(*trick_, speed_);
+    watch_.reset(model_, *trick_, speed_);
   }
   char design[16] = "";
   if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);

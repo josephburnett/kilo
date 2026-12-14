@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include "proto/kilo_protocol.h"
 #include "planner/fmath.h"
+#include "planner/model.h"
 
 namespace kilo {
 namespace tricks {
@@ -49,13 +50,14 @@ extern const uint8_t kMirror[KILO_JOINT_COUNT];
 // body holds the frame's pose) until the condition holds, at most max_ticks; then the next frame's move
 // starts at once. The get-up's (engine/pop.h) closed loop: the catch waits until he is over his side.
 // Read on every TELEMETRY from the frame's move on (mirrored with the trick):
-//   kGateStill     every body rate under kGateStillA16 on kGateStillSamples readings in a row;
+//   kGateStill     every body rate under gate_still_a16() on kGateStillSamples readings in a row;
 //   kGateRollPast  he is rolling over his RIGHT side toward upright (mirrored: his left) and, from the
 //                  roll and its rate, will be within past_a16 of upright lead_ms from now (once true, it
-//                  stays true: he has passed); the rate falling under kGateStillA16 for kGateStillSamples
+//                  stays true: he has passed); the rate falling under gate_still_a16() for kGateStillSamples
 //                  readings in a row short of it ends the wait too (he stopped: stalled).
 enum GateKind : uint8_t { kGateStill = 1, kGateRollPast = 2 };
-constexpr int16_t kGateStillA16 = KILO_FALL_STILL_DPS * 16;  // a16/s: still (spec [fall] still_dps, the fall reflex's)
+// a16/s: still (the body's [fall] still_dps, the fall reflex's)
+inline int16_t gate_still_a16(const planner::BodyModel& m) { return (int16_t)(m.fall.still_dps * 16); }
 constexpr uint8_t kGateStillSamples = 5;
 struct TrickGate {
   uint8_t frame;
@@ -160,14 +162,18 @@ constexpr uint8_t kMaxSegments = 64;  // the watch follows this many frame plays
 // board's balance corrects that axis on the support both ends of the move declare (all four feet: both; a
 // hind foot and no front one: the roll alone; else neither), the error within its reach ([balance]
 // max_corr_deg) and its rate within what the correction follows (slew_deg_per_tick a tick), the board takes
-// it back: its low-pass (lowpass_shift) and the servos (kBoardActsUs); else the stop does: the next reading,
-// a tick, the servos (kStopActsUs). Behind the move (where the model had him a moment ago) is not past it.
+// it back: its low-pass (lowpass_shift) and the servos (board_acts_us); else the stop does: the next reading,
+// a tick, the servos (stop_acts_us). Behind the move (where the model had him a moment ago) is not past it.
 // A move the predictor did not follow, and the get-up, have no room: the get-up's own band watches it.
 constexpr uint8_t kRoomOver = 2;
-constexpr uint64_t kServoDeadUs = (uint64_t)KILO_MODEL_SERVO_LAG_MS * 1000u;
-constexpr uint64_t kServoUs = (uint64_t)(KILO_MODEL_SERVO_LAG_MS + KILO_MODEL_SERVO_TAU_MS) * 1000u;
-uint64_t board_acts_us();  // the board's low-pass time constant + kServoUs (190 ms)
-constexpr uint64_t kStopActsUs = 1000000u / KILO_TELEMETRY_DEFAULT_HZ + (uint64_t)KILO_TICK_MS * 1000u + kServoUs;
+// The body's times (us), from its model: the servos' dead time; their dead time and time constant; the
+// board's low-pass time constant and the servos (190 ms); the next reading, a tick and the servos (180 ms).
+inline uint64_t servo_dead_us(const planner::BodyModel& m) { return (uint64_t)m.servo_lag_ms * 1000u; }
+inline uint64_t servo_us(const planner::BodyModel& m) { return (uint64_t)(m.servo_lag_ms + m.servo_tau_ms) * 1000u; }
+uint64_t board_acts_us(const planner::BodyModel& m);
+inline uint64_t stop_acts_us(const planner::BodyModel& m) {
+  return 1000000u / KILO_TELEMETRY_DEFAULT_HZ + (uint64_t)KILO_TICK_MS * 1000u + servo_us(m);
+}
 // The axes the board's balance corrects on support `support` (POSE support bits): bit 0 the roll, bit 1 the
 // pitch.
 uint8_t balance_axes(uint8_t support);
@@ -190,7 +196,8 @@ class GuardWatch {
   // a16, as the trick plays (mirrored with it); wide: per frame, how much wider the adaptation's band is for
   // its move; knots: where each move's path bends (only with pitch and roll both the predictor's); rooms:
   // the room rule's (null: no rule; the get-up's band alone).
-  void reset(const Trick& t, uint8_t speed_q6, const int16_t* pitch = nullptr, const int16_t* roll = nullptr,
+  // m: the body the move is judged on (state/kilo.h Body), which outlives the watch.
+  void reset(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch = nullptr, const int16_t* roll = nullptr,
              const int16_t* wide = nullptr, const Knots* knots = nullptr, const Rooms* rooms = nullptr);
   const char* feed(uint64_t t_us, int16_t pitch_a16, int16_t roll_a16);
   // The model's commanded path, the servos' dead time late: the nose up at t_us (a16), the frame it is in.
@@ -244,6 +251,8 @@ class GuardWatch {
   const Sample& sample() const { return sample_; }
 
  private:
+  const planner::BodyModel* m_ = nullptr;
+  uint64_t board_us_ = 0;  // board_acts_us(*m_)
   const Trick* t_ = nullptr;
   bool fired_ = false;
   // the frame plays in play order (each one's frame, its move's start and end and its hold's end, us since
@@ -297,7 +306,7 @@ class GuardWatch {
 // `pitch`; roll: `roll`, null none; a16) over its time at speed_q6, at the cosine ease's peak (pi/2 x the
 // mean). "NAME nose down 115 deg/s, ..." into out (the frame's number without names); the count. Naming is
 // all it does: a move is the owner's to change.
-int too_fast(const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll, char* out, size_t n);
+int too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll, char* out, size_t n);
 
 // a16 (1/16 deg) as "-12.3" into buf (12 B).
 const char* fmt_a16(char* buf, int a16);

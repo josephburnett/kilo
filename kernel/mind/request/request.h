@@ -178,6 +178,8 @@ class Requests final : public engine::BatteryJudge {
 
   // What they read: the walker, the player, the maker.
   const tricks::TrickPlayer& player() const { return player_; }
+  // Kilo's body (state/kilo.h Body) every move is planned and judged on: the one the player was given.
+  const planner::BodyModel& body() const { return player_.model(); }
   const engine::Walker& walker() const { return walker_; }
   const engine::Maker& maker() const { return maker_; }
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)

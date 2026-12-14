@@ -1136,7 +1136,7 @@ lowpass_shift = 2
 #                     from its stand's key to the way down). He stands nose up there by design: the
 #                     rear-up's stand is at most this less the mind's pitch watch past the stand and the
 #                     room the watch needs to stop him before the reflex does (engine/rear.h
-#                     kRearPitchCap). Under 90: past upright he goes over backward, and on his back the
+#                     rear_pitch_cap). Under 90: past upright he goes over backward, and on his back the
 #                     roll trips the reflex. Chosen, not measured: no play has passed 75 nose up.
 #   still_dps         still: every body rate under this (deg/s). The one "still" of the fall: the reflex
 #                     lays him down once he is still after a fall (body/src/core/reflex.h), the state

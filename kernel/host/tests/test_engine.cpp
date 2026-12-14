@@ -28,9 +28,11 @@
 using namespace kilo;
 using namespace kilo::engine;
 
+static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 namespace {
 
-Solver g_s;  // static storage: a solver is a few KB
+Solver g_s(kBody);  // static storage: a solver is a few KB
 
 int bits(unsigned v) {
   int n = 0;
@@ -703,7 +705,7 @@ void test_the_servo_loads() {
 // the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
   // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
-  // tripod_lean_deg) with room for the board's balance to take that lean back: near kRearPitchCap. Under 58 deg
+  // tripod_lean_deg) with room for the board's balance to take that lean back: near rear_pitch_cap. Under 58 deg
   // no stand passes: refused, why said
   {
     static Rear low;
@@ -723,9 +725,9 @@ void test_the_rear_up() {
   // under what it holds there (the hip more than the knee), the tail servo next to nothing; room for the
   // board's balance to take back the lean he stands with; he pitches back kRearBackMarginDeg before going over
   // the tail tip, and the stand stays under the board's fall reflex on the tripod by the planning margins
-  CHECKF(st.pitch > 66 && st.pitch <= kRearPitchCap && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
+  CHECKF(st.pitch > 66 && st.pitch <= rear_pitch_cap(kBody) && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
-  CHECK(kRearPitchCap + kRearBackMarginDeg + kRearFallRoomDeg == (real)KILO_FALL_TRIPOD_PITCH_DEG);
+  CHECK(rear_pitch_cap(kBody) + kRearBackMarginDeg + kRearFallRoomDeg == (real)KILO_FALL_TRIPOD_PITCH_DEG);
   CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kRearBackMarginDeg, "%.1f %.1f %.1f",
          (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg);
   // a stand without that room is passed over, though its servos carry less: the hind knees folded back near
@@ -747,7 +749,7 @@ void test_the_rear_up() {
   CHECKF(st.sh_kgcm <= m.hold_kgcm && st.kn_kgcm <= m.hold_kgcm && st.tail_kgcm < (real)0.01 && st.tail_g > 10,
          "%.2f %.2f %.4f %.0f g", (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g);
   // the crouch: the hind feet under the knees, on all four feet
-  CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kRearShankMm, "%.1f", (double)whole.crouch_shank_mm());
+  CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kBody.rear_shank_mm, "%.1f", (double)whole.crouch_shank_mm());
   CHECK(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm);
   // the gather within 5 deg of the settle (the front feet stay down), kRearSideMm inside the hind feet and the tail tip once the paws lift
   CHECKF(std::fabs((double)(st.gather_pitch - st.settle_pitch)) < 5 && st.gather_margin >= kRearSideMm, "%.1f %.1f",

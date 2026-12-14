@@ -69,12 +69,12 @@ real head_clear_mm(const BodyModel& m, const Joints& j) {
         real lx[3], lz[3];
         leg_xz(m, leg, j.a[shoulder(leg)], j.a[knee(leg)], lx, lz);
         // the leg's box in x-z (its points, and the leg's thickness about them)
-        real x0 = m_min(lx[0], m_min(lx[1], lx[2])) - kPopLegClearMm, x1 = m_max(lx[0], m_max(lx[1], lx[2])) + kPopLegClearMm;
-        real z0 = m_min(lz[0], m_min(lz[1], lz[2])) - kPopLegClearMm, z1 = m_max(lz[0], m_max(lz[1], lz[2])) + kPopLegClearMm;
+        real x0 = m_min(lx[0], m_min(lx[1], lx[2])) - m.leg_clear_mm, x1 = m_max(lx[0], m_max(lx[1], lx[2])) + m.leg_clear_mm;
+        real z0 = m_min(lz[0], m_min(lz[1], lz[2])) - m.leg_clear_mm, z1 = m_max(lz[0], m_max(lz[1], lz[2])) + m.leg_clear_mm;
         if (x < x0 || x > x1 || z < z0 || z > z1) continue;
         real plane = (kLeft[leg] ? (real)0.5 : (real)-0.5) * m.track_mm;
         // the head is between the legs: the room to the leg's plane, less the leg's own half thickness
-        real room = (plane > 0 ? plane - y : y - plane) - kPopLegClearMm;
+        real room = (plane > 0 ? plane - y : y - plane) - m.leg_clear_mm;
         best = m_min(best, room);
       }
     }
@@ -250,7 +250,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   // the waits: still before the throw; past his side (where he will be when the catch's legs move) before the catch
   gates_[0] = {1, tricks::kGateStill, 0, 0, (uint8_t)kPopStillWaitTicks};
   gates_[1] = {2, tricks::kGateRollPast, (int16_t)round_i(kPopCatchDeg * 16),
-               (uint16_t)round_i(m.servo_lag_ms + (real)kPopLinkMs), (uint8_t)kPopCatchWaitTicks};
+               (uint16_t)round_i(m.servo_lag_ms + (real)m.link_ms), (uint8_t)kPopCatchWaitTicks};
   trick_ = {};
   trick_.name = "pop";
   trick_.design = tricks::move_design("pop");

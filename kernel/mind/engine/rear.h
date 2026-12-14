@@ -31,7 +31,7 @@
 // rest is on the hind feet and the tail tip alone and that passes all of these:
 //   - the centre of mass kRearSideMm inside the hind feet and the tail tip (along the body and across it), so
 //     the tail tip carries his weight's share;
-//   - nose up at most RearGoal.pitch_max (kRearPitchCap at most);
+//   - nose up at most RearGoal.pitch_max (rear_pitch_cap at most);
 //   - every hind servo under hold_kgcm, each leg's as he stands leaned toward it (engine/rest.h leg_load: on
 //     the hind feet and the tail tip alone he stood up to [model.correction] tripod_lean_deg off level, the
 //     leg he leaned to carrying the more);
@@ -89,13 +89,15 @@ namespace engine {
 // tip (stand_ok). On Kilo the stand stood 4 deg under the model's (the legs' give) and the rise passed it by
 // under 1 deg (the stand's three recorded plays).
 constexpr real kRearBackMarginDeg = 10, kRearFallRoomDeg = 5;
-constexpr real kRearPitchCap = (real)KILO_FALL_TRIPOD_PITCH_DEG - kRearBackMarginDeg - kRearFallRoomDeg;
+inline real rear_pitch_cap(const BodyModel& m) {
+  return (real)m.fall.tripod_pitch_deg - kRearBackMarginDeg - kRearFallRoomDeg;
+}
 constexpr real kRearMinTop = 35;         // a stand lower than this is refused
 constexpr real kRearTail = 0;            // the tail straight back, centred under him, in every frame
 constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
 // "crouch": each hind foot at most this far (along the floor, either way) from under its knee: the shin
 // upright, as a sitting animal's
-constexpr real kRearShankMm = KILO_MODEL_MOVES_REAR_SHANK_MM;  // spec [model.moves]
+// (the body's rear_shank_mm, spec [model.moves])
 // The centre of mass inside the hind feet and the tail tip on the stand and the gather: 12 (at 8 the stand of
 // shoulder 15, knee -60 had 9 mm; with the centre of mass 10 mm lower, the dynamics' com_dz-10 band, it sat
 // 54.6 nose up on the hind feet alone, the tail tip under 5 g: at the forward edge; at 57 nose up 10 mm
@@ -120,7 +122,7 @@ constexpr real kRearTempoMin = (real)0.5, kRearTempoMax = 2;
 
 struct RearGoal {
   real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)
-  real pitch_max = kRearPitchCap;  // the stand's nose up at most (kRearMinTop..kRearPitchCap)
+  real pitch_max = 90;  // the stand's nose up at most (clamped to kRearMinTop..rear_pitch_cap)
   bool paw = true;              // the stretch and the bats
 };
 
@@ -140,7 +142,6 @@ struct Tripod {
 };
 // The legs give under load ([model.correction] sag_deg_per_kg_cm): each hind servo by sag x its load, the
 // way that lowers the hips. given_pitch is the tripod's pitch then.
-constexpr real kRearSagDegPerKgcm = (real)KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM;
 Tripod tripod(const BodyModel& m, const Joints& j);
 // The lean (degrees, at most 20) the board's balance on the tripod can take back on pose j: how far it can
 // draw the raised side's hind foot up (track_mm x sin of it) before that leg's knee or shoulder reaches its

@@ -112,7 +112,9 @@ struct SolverStats {
 
 class Solver {
  public:
-  explicit Solver(const BodyModel& model = BodyModel(), const SolverConfig& cfg = SolverConfig());
+  // model: Kilo's body (state/kilo.h Body), which outlives the solver. Default: none (a snapshot to copy into).
+  Solver() = default;
+  explicit Solver(const BodyModel& model, const SolverConfig& cfg = SolverConfig());
 
   // A new walk from four feet at home. speed < 0: the gait's default; start_height < 0: STANCE's.
   void start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, real start_height = -1, real steer = 0,
@@ -154,7 +156,7 @@ class Solver {
   const SolverStats& stats() const { return stats_; }
   const TickPlan& last() const { return last_; }
   bool has_last() const { return has_last_; }
-  const BodyModel& model() const { return model_; }
+  const BodyModel& model() const { return *model_; }
   const SolverConfig& config() const { return cfg_; }
   const StepClock& clock() const { return k_.clock; }
   int swing_ticks() const { return trot() ? lw_ : w_tgt_; }  // the trot: its last step's; else the speed's
@@ -223,9 +225,9 @@ class Solver {
   real tip_toward(int leg) const;
   void lagged(real* pitch, real* roll) const;
 
-  BodyModel model_;
+  const BodyModel* model_ = nullptr;
   SolverConfig cfg_;
-  const Gait* gait_;
+  const Gait* gait_ = nullptr;
   const Gait* pending_ = nullptr;
   Kin k_;
   Direction direction_ = Direction::Forward;

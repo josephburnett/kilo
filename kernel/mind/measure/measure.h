@@ -84,7 +84,7 @@ class Measure {
   // Its STANCE before the stream and its STAND at the end are asked of the request path (request/request.h)
   // as the Measure's: the board's own changes, unchecked.
   Measure(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
-          const planner::BodyModel& model = planner::BodyModel());
+          const planner::BodyModel& model);  // Kilo's body (state/kilo.h Body): it outlives the Measure
   void set_observer(MeasureObserver* o) { obs_ = o; }
 
   // From the owner's LinkListener.
@@ -134,7 +134,7 @@ class Measure {
   request::Requests& req_;
   Clock& clock_;
   Log& log_;
-  planner::BodyModel model_;
+  const planner::BodyModel& model_;
   MeasureObserver* obs_ = nullptr;
   Script script_;
   engine::BodyClock clock_est_;

@@ -118,7 +118,7 @@ class Intent {
   // Its moves and the postures it latches are asked of the request path (request/request.h) as Intent's.
   Intent(SerialLink& link, Clock& clock, Log& log, request::Requests& requests, const Estimator& estimator)
       : link_(link), clock_(clock), log_(log), req_(requests), player_(requests.player()), walker_(requests.walker()),
-        est_(estimator) {}
+        est_(estimator), model_(requests.body()) {}
   void set_host(IntentHost* h) { host_ = h; }
   // A righting move is playing or about to.
   bool righting_now() const { return active() && fallen(from_) && phase_ == Phase::Move; }
@@ -199,7 +199,7 @@ class Intent {
   State to_ = State::Unknown;       // ...and where it means to end
   const tricks::Trick* move_ = nullptr;
   engine::PostureMove posture_;     // the engine's move under way (Engine edges)
-  planner::BodyModel model_;
+  const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
   planner::real tempo_ = 1;
   bool mirror_ = false;             // the move plays mirrored (the get-up over his left side)
   engine::Pop pop_;                 // the get-up under way (Right edges)

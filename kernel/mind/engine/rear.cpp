@@ -218,7 +218,7 @@ Tripod tripod(const BodyModel& m, const Joints& j) {
     const real load[2] = {t.sh_kgcm, t.kn_kgcm};
     for (int s = 0; s < 2; s++) {
       int kr = s == 0 ? shoulder(kRB) : knee(kRB), kl = s == 0 ? shoulder(kLB) : knee(kLB);
-      real d = kRearSagDegPerKgcm * load[s];
+      real d = m.sag_deg_per_kgcm * load[s];
       Joints up = g, dn = g;
       up.a[kr] = up.a[kl] = j.a[kr] + d;
       dn.a[kr] = dn.a[kl] = j.a[kr] - d;
@@ -394,7 +394,7 @@ PlanState Rear::ask(const BodyModel& m, const RearGoal& g) {
   m_ = &m;
   g_ = g;
   g_.tempo = clamp(g.tempo, kRearTempoMin, kRearTempoMax);
-  g_.pitch_max = clamp(g.pitch_max, kRearMinTop, kRearPitchCap);
+  g_.pitch_max = clamp(g.pitch_max, kRearMinTop, rear_pitch_cap(m));
   why_ = nullptr;
   n_ = 0;
   pawed_ = false;
@@ -435,7 +435,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Rest r = rest(m, Servos::Reseated, j);
         if (r.contacts != kFeet || r.margin < kRearSideMm) break;
         real ahead = shank_ahead(m, j, r);
-        if (m_fabs(ahead) > kRearShankMm) break;
+        if (m_fabs(ahead) > m.rear_shank_mm) break;
         real pitch = -telemetry_pitch(m, r);
         real load = worst_load(m, Servos::Reseated, j, r).kgcm;
         if (load > hold) break;

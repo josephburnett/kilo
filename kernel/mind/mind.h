@@ -194,6 +194,9 @@ class Mind final : public LinkListener,
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
   // What Kilo is and what he is now (state/kilo.h): every part of the mind reads the battery here.
   const state::Kilo& kilo() const { return kilo_; }
+  // A test states the body he runs on (test_skills: servos that give way at once) before it moves him; the
+  // running mind never changes it.
+  state::Body& body_for_test() { return kilo_.body; }
   // record::MetricsSource
   uint32_t metric_lines() override;
   void metric_line(uint32_t i, char* out, uint32_t n) override;

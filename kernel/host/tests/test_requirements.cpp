@@ -207,10 +207,10 @@ void requirement_the_guard_stops_in_time() {
             if (!quick) planned = moved;
             else if (moved > worst) worst = moved, ticks = t;
           }
-        CHECKF(guard::stop_way_mm(g, v) >= worst, "%s %.0f mm/s steer %.2f: planner %.1f mm, guard %.1f mm", g, v,
-               steer, worst, guard::stop_way_mm(g, v));
+        CHECKF(guard::stop_way_mm(kLive, g, v) >= worst, "%s %.0f mm/s steer %.2f: planner %.1f mm, guard %.1f mm", g, v,
+               steer, worst, guard::stop_way_mm(kLive, g, v));
         std::printf("requirements: %-5s %5.1f mm/s steer %.2f: the quick stop %4.1f mm, done in %3.0f ticks (guard "
-                    "allows %4.1f); the planned stop %5.1f mm\n", g, v, steer, worst, ticks, guard::stop_way_mm(g, v),
+                    "allows %4.1f); the planned stop %5.1f mm\n", g, v, steer, worst, ticks, guard::stop_way_mm(kLive, g, v),
                     planned);
       }
     }

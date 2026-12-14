@@ -109,18 +109,18 @@ uint8_t Solver::Kin::swinging() const {
 
 // ---- the solver -----------------------------------------------------------------------------
 
-Solver::Solver(const BodyModel& model, const SolverConfig& cfg) : model_(model), cfg_(cfg), gait_(&default_gait()) {
+Solver::Solver(const BodyModel& model, const SolverConfig& cfg) : model_(&model), cfg_(cfg), gait_(&default_gait()) {
   stats_.min_margin = m_inf();
 }
 
 void Solver::start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, real start_height, real steer,
                    real cadence) {
   tick_ = tick;
-  lag_ = model_.lag_ticks(kTickMs);
-  settle_ = model_.settle_ticks(kTickMs);
-  alpha_ = model_.response_alpha(kTickMs);
+  lag_ = model_->lag_ticks(kTickMs);
+  settle_ = model_->settle_ticks(kTickMs);
+  alpha_ = model_->response_alpha(kTickMs);
   for (int leg = 0; leg < kLegs; leg++) {  // the leg's servos' dead time beyond the robot's, in ticks
-    real d = (model_.joint_lag_ms(kShoulder[leg]) + model_.joint_lag_ms(kKnee[leg])) / 2 - model_.servo_lag_ms;
+    real d = (model_->joint_lag_ms(kShoulder[leg]) + model_->joint_lag_ms(kKnee[leg])) / 2 - model_->servo_lag_ms;
     lead_[leg] = d / kTickMs;
   }
   has_prev_feet_ = false;
@@ -133,7 +133,7 @@ void Solver::start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, r
   speed_mm_s_ = speed_mm_s < 0 ? default_speed(g) : m_fabs(speed_mm_s);
   cadence_ = cadence;
   k_ = Kin();
-  k_.h = start_height < 0 ? model_.stance_height(KILO_GAIT_STANCE_H_256) : start_height;
+  k_.h = start_height < 0 ? model_->stance_height(KILO_GAIT_STANCE_H_256) : start_height;
   for (int leg = 0; leg < kLegs; leg++) halt_kept_[leg] = false;
   stopping_ = halting_ = finishing_ = done_ = false;
   halt_t_ = 0;
@@ -250,16 +250,16 @@ void Solver::halt() {
 }
 
 real Solver::height_target() const {
-  if (finishing_) return model_.stance_height(KILO_GAIT_STANCE_H_256);
-  return model_.stance_height(gait_->body_h_256);
+  if (finishing_) return model_->stance_height(KILO_GAIT_STANCE_H_256);
+  return model_->stance_height(gait_->body_h_256);
 }
 
 real Solver::centre_target() const {
   if (!gait_->centre_com || homing()) return 0;
   real xs[kLegs] = {0, 0, 0, 0};
-  real z = model_.stance_height(gait_->body_h_256);
+  real z = model_->stance_height(gait_->body_h_256);
   real zs[kLegs] = {z, z, z, z};
-  return model_.com(xs, zs).x;
+  return model_->com(xs, zs).x;
 }
 
 bool Solver::leg_home(int leg) const {
@@ -282,7 +282,7 @@ real Solver::land_for(int side) const {
   if (homing() || m_fabs(s) < (real)1e-6) return s / (real)2.0;
   int w = trot_swing_for(timing().speed_mm_s);
   real v = s / (((real)w + kTrotStancePlus) * kTickS);
-  real x = pendulum_land_x(trot_pendulum(model_, *gait_), w, v);
+  real x = pendulum_land_x(trot_pendulum(*model_, *gait_), w, v);
   return s > 0 ? m_min(s / (real)2.0 + (real)6.0, m_max((real)0.0, x)) : m_max(s / (real)2.0 - (real)6.0, m_min((real)0.0, x));
 }
 
@@ -291,11 +291,11 @@ bool Solver::swing_ok(int leg, real to, int w) const {
   const real lim = radians(kTrotJointDegPerTick);
   const real x0 = k_.x[leg], h = k_.h, lift = gait_->step_h_mm;
   real a1, a2;
-  model_.ik(leg, x0, h, &a1, &a2);
+  model_->ik(leg, x0, h, &a1, &a2);
   for (int j = 1; j <= w; j++) {
     real b1, b2;
     real sj = (real)j / (real)w;
-    model_.ik(leg, x0 + (to - x0) * smooth01(sj), h - lift * ((real)1.0 - m_cos(2 * kPi * sj)) / 2, &b1, &b2);
+    model_->ik(leg, x0 + (to - x0) * smooth01(sj), h - lift * ((real)1.0 - m_cos(2 * kPi * sj)) / 2, &b1, &b2);
     if (m_fabs(b1 - a1) > lim || m_fabs(b2 - a2) > lim) return false;
     a1 = b1;
     a2 = b2;
@@ -370,10 +370,10 @@ int Solver::edge_margins(const real xg[kLegs], const real lift[kLegs], uint8_t s
                          real roll, real out[kLegs]) const {
   real xs[kLegs], zs[kLegs];
   for (int leg = 0; leg < kLegs; leg++) xs[leg] = xg[leg] - dx;
-  leg_lengths(model_, xs, h, 0, roll, zs);
+  leg_lengths(*model_, xs, h, 0, roll, zs);
   for (int leg = 0; leg < kLegs; leg++) zs[leg] -= lift[leg];
   V3 com, feet[kLegs];
-  world_points(model_, xs, zs, 0, roll, &com, feet);
+  world_points(*model_, xs, zs, 0, roll, &com, feet);
   V2 pts[kLegs], poly[kLegs];
   int n = 0;
   for (int leg = 0; leg < kLegs; leg++)
@@ -575,7 +575,7 @@ const TickPlan& Solver::next() {
   TickPlan& out = last_;
   real xs[kLegs], zs[kLegs], xi[kLegs], zi[kLegs];
   for (int leg = 0; leg < kLegs; leg++) xs[leg] = k_.x[leg] - dx_;
-  leg_lengths(model_, xs, k_.h, 0, roll_, zs);
+  leg_lengths(*model_, xs, k_.h, 0, roll_, zs);
   uint8_t support = 0, lifting = 0;
   int n_lifting = 0;
   for (int leg = 0; leg < kLegs; leg++) {
@@ -601,7 +601,7 @@ const TickPlan& Solver::next() {
       n_lifting++;
     }
   }
-  Attitude att = fit_attitude(model_, xi, zi, support, prev_att_);
+  Attitude att = fit_attitude(*model_, xi, zi, support, prev_att_);
   prev_att_ = att;
   for (int i = 0; i + 1 < hist_n_; i++) att_hist_[i] = att_hist_[i + 1];
   att_hist_[hist_n_ - 1] = att;
@@ -609,7 +609,7 @@ const TickPlan& Solver::next() {
   lagged(&lp, &lr);
   resp_.pitch += (lp - resp_.pitch) * alpha_;
   resp_.roll += (lr - resp_.roll) * alpha_;
-  real m = stability(model_, xi, zi, support, att.pitch, att.roll);
+  real m = stability(*model_, xi, zi, support, att.pitch, att.roll);
   if (n_lifting == 1) stats_.min_margin = m_min(stats_.min_margin, m);
   out.tick = tick_;
   out.support = support;

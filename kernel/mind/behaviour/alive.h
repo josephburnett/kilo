@@ -258,7 +258,7 @@ class Alive {
   engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;
   PyRandom rng_;
-  planner::BodyModel model_;
+  const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
   intent::State held_ = intent::State::Unknown;
   Mode mode_ = Mode::Off;
   double entered_ = 0, next_at_ = 0;

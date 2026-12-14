@@ -166,11 +166,21 @@ def test_the_scan_finds_a_copy():
 
 
 def test_the_moved_numbers_are_the_models():
-    """The numbers the guard, the get-up and the rear-up read from the spec, by name."""
-    assert "KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2" in code("kernel/mind/guard/guard.h")
-    assert "KILO_MODEL_SERVO_LINK_MS" in code("kernel/mind/engine/pop.h")
-    assert "KILO_MODEL_LYING_ON_BACK_PITCH_DEG" in code("kernel/mind/engine/pop.h")
-    assert "KILO_MODEL_MOVES_REAR_SHANK_MM" in code("kernel/mind/engine/rear.h")
+    """The numbers the guard, the get-up and the rear-up read from the spec, by name, into the one body
+    (planner/model.h BodyModel, state/kilo.h Body), which they are given."""
+    body = code("kernel/mind/planner/model.h")
+    for name in ("KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2", "KILO_MODEL_SERVO_LINK_MS",
+                 "KILO_MODEL_LYING_ON_BACK_PITCH_DEG", "KILO_MODEL_MOVES_REAR_SHANK_MM", "KILO_BALANCE_MAX_CORR_DEG",
+                 "KILO_FALL_STILL_DPS"):
+        assert name in body
+    assert "m.stop.walk_decel_mm_s2" in code("kernel/mind/guard/guard.cpp")
+    assert "m.link_ms" in code("kernel/mind/engine/pop.cpp") and "m.on_back_pitch_deg" in code("kernel/mind/engine/pop.h")
+    assert "m.rear_shank_mm" in code("kernel/mind/engine/rear.cpp")
+    # nothing else in the mind reads the model's numbers itself: they come through the body it is given
+    readers = sorted(str(p.relative_to(REPO)) for p in (REPO / "kernel/mind").rglob("*.[ch]*")
+                     if p.suffix in (".h", ".cpp") and "proto" not in p.parts
+                     and re.search(r"\bKILO_(MODEL|BALANCE|FALL)_[A-Z]", p.read_text()))
+    assert readers == ["kernel/mind/planner/model.h"], readers
     alive = code("kernel/mind/behaviour/alive.cpp")
     assert "kPostureRows[KILO_POSTURE_ROW_SIT]" in alive and "kPostureRows[KILO_POSTURE_ROW_STAND]" in alive
 

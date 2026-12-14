@@ -27,6 +27,8 @@
 using namespace kilo;
 using namespace kilo::tricks;
 
+static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 namespace {
 
 // The keys of a trick in play order: the last one's `at` is the trick's length.
@@ -143,7 +145,7 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  TrickPlayer player{link, body.clock, log};
+  TrickPlayer player{link, body.clock, log, kBody};
   int max_queued = 0;  // the most keys ahead of the body's tick at once
 
   Rig() {
@@ -621,8 +623,8 @@ void test_room_watch() {
         balance_axes(1 | 2 | 4) == 0 && balance_axes(1 | 2) == 0 && balance_axes(engine::kNothingPushes) == 0);
   // how soon anything acts, from the spec: the board's low-pass (1/4 a tick: 69.5 ms) and the servos (50 +
   // 70); a stop: the next reading (40), a tick, the servos
-  CHECKF(board_acts_us() > 189000 && board_acts_us() < 190000, "%u", (unsigned)board_acts_us());
-  CHECK(kStopActsUs == 180000);
+  CHECKF(board_acts_us(kBody) > 189000 && board_acts_us(kBody) < 190000, "%u", (unsigned)board_acts_us(kBody));
+  CHECK(stop_acts_us(kBody) == 180000);
   Trick t = still_trick();
   Rooms rm;
   rm.support = kFour;
@@ -630,19 +632,19 @@ void test_room_watch() {
   const char* why = nullptr;
   {  // following the model: never
     GuardWatch w;
-    w.reset(t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
+    w.reset(kBody, t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
     CHECK(first_stop(w, [](double) { return 3.0; }, &why) == 0);
   }
   {  // leaning slowly to 15 deg (5 deg/s): inside the room with what it does before anything acts: never
     GuardWatch w;
-    w.reset(t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
+    w.reset(kBody, t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
     CHECK(first_stop(w, [](double x) { return x < 3 ? 5.0 * x : 15.0; }, &why) == 0);
   }
   // going over at a steady rate from 1 s: stopped on the second reading whose roll, carried on at its rate
   // for 180 ms (past the board's reach: the stop's), is past the room: 40 deg/s at 12.8, 60 deg/s at 9.2
   for (int fast = 0; fast < 2; fast++) {
     GuardWatch w;
-    w.reset(t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
+    w.reset(kBody, t, kSpeedUnity, kZero, kZero, nullptr, nullptr, &rm);
     uint64_t at = first_stop(w, fast ? [](double x) { return x < 1 ? 0.0 : 60.0 * (x - 1); }
                                      : [](double x) { return x < 1 ? 0.0 : 40.0 * (x - 1); }, &why);
     double want = 1.0 + (fast ? 9.2 / 60 : 12.8 / 40) + 0.04;
@@ -652,16 +654,16 @@ void test_room_watch() {
   }
   {  // no room given (the predictor did not follow it): nothing watched but the worst
     GuardWatch w;
-    w.reset(t, kSpeedUnity, kZero, kZero);
+    w.reset(kBody, t, kSpeedUnity, kZero, kZero);
     CHECK(first_stop(w, [](double x) { return 60.0 * x; }, &why) == 0);
   }
   {  // behind the move is not past it: the model rolls him to 20 in frame 1, he stays level (where the move
      // started): never; past where it started by more than the room: stopped
     static const int16_t to20[3] = {0, 20 * 16, 20 * 16};
     GuardWatch w;
-    w.reset(t, kSpeedUnity, kZero, to20, nullptr, nullptr, &rm);
+    w.reset(kBody, t, kSpeedUnity, kZero, to20, nullptr, nullptr, &rm);
     CHECK(first_stop(w, [](double) { return 0.0; }, &why) == 0);
-    w.reset(t, kSpeedUnity, kZero, to20, nullptr, nullptr, &rm);
+    w.reset(kBody, t, kSpeedUnity, kZero, to20, nullptr, nullptr, &rm);
     uint64_t at = first_stop(w, [](double x) { return x < 0.8 ? 0.0 : -25.0; }, &why);
     CHECKF(at == 840000, "%s at %u", why ? why : "-", (unsigned)at);
   }
@@ -674,7 +676,7 @@ void test_room_watch() {
     Trick b = still_trick();
     b.frames = blip;
     GuardWatch w;
-    w.reset(b, kSpeedUnity, kZero, jump, nullptr, nullptr, &rm);
+    w.reset(kBody, b, kSpeedUnity, kZero, jump, nullptr, nullptr, &rm);
     CHECK(first_stop(w, [](double) { return 0.0; }, &why) == 0);
     GuardWatch::Worst wo;
     CHECKF(w.worst(&wo) && wo.d < 5 * 16, "worst %.1f", wo.d / 16.0);
@@ -682,13 +684,13 @@ void test_room_watch() {
   {  // the commanded path, the servos' dead time late: frame 1's move eases 0 -> 30 nose up over 0.5 s from 0.4 s
     static const int16_t up30[3] = {0, -30 * 16, -30 * 16};
     GuardWatch w;
-    w.reset(t, kSpeedUnity, up30, kZero, nullptr, nullptr, &rm);
+    w.reset(kBody, t, kSpeedUnity, up30, kZero, nullptr, nullptr, &rm);
     CHECK(w.feed(0, 0, 0) == nullptr);
     int16_t p = 0;
     uint8_t fr = 9;
-    CHECK(w.predicted(400000 + kServoDeadUs, &p, &fr) && fr == 1 && p == 0);
-    CHECK(w.predicted(400000 + kServoDeadUs + 250000, &p, &fr) && fr == 1 && p == 15 * 16);
-    CHECK(w.predicted(400000 + kServoDeadUs + 500000, &p, &fr) && p == 30 * 16);
+    CHECK(w.predicted(400000 + servo_dead_us(kBody), &p, &fr) && fr == 1 && p == 0);
+    CHECK(w.predicted(400000 + servo_dead_us(kBody) + 250000, &p, &fr) && fr == 1 && p == 15 * 16);
+    CHECK(w.predicted(400000 + servo_dead_us(kBody) + 500000, &p, &fr) && p == 30 * 16);
   }
 }
 
@@ -698,11 +700,11 @@ void test_too_fast() {
   static engine::Rear rear;
   CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
   char out[200];
-  int n = too_fast(rear.trick(), kSpeedUnity, nullptr, nullptr, out, sizeof out);
+  int n = too_fast(kBody, rear.trick(), kSpeedUnity, nullptr, nullptr, out, sizeof out);
   const char* lower = std::strstr(out, "lower nose down ");
   CHECKF(n >= 1 && lower != nullptr && std::atoi(lower + 16) > 100 && std::atoi(lower + 16) < 130, "%d: %s", n, out);
   Trick t = still_trick();
-  CHECK(too_fast(t, kSpeedUnity, kZero, kZero, out, sizeof out) == 0 && out[0] == 0);
+  CHECK(too_fast(kBody, t, kSpeedUnity, kZero, kZero, out, sizeof out) == 0 && out[0] == 0);
 }
 
 // The move's knot (engine/predict.h). Boot 23: lying down from standing, the left front knee (j12) reaches
@@ -740,12 +742,12 @@ void test_the_watch_follows_the_bend() {
     k.u = p.knot_u;
     k.pitch = p.knot_pitch;
     k.roll = p.knot_roll;
-    w.reset(t, kSpeedUnity, p.pitch, p.roll, p.wide, &k);
+    w.reset(kBody, t, kSpeedUnity, p.pitch, p.roll, p.wide, &k);
     int16_t level = (int16_t)planner::round_i(m.imu_roll_deg * 16);
     CHECK(w.feed(0, 0, down ? level : (int16_t)(-8 * 16)) == nullptr);  // lying: the right side 8 deg down
     uint64_t from_us = 0;
     for (int i = 0; i < f; i++) from_us += (uint64_t)(t.frames[i].dur + t.frames[i].hold) * KILO_TICK_MS * 1000u;
-    uint64_t mid = from_us + kServoDeadUs + (uint64_t)t.frames[f].dur * KILO_TICK_MS * 1000u / 2;
+    uint64_t mid = from_us + servo_dead_us(kBody) + (uint64_t)t.frames[f].dur * KILO_TICK_MS * 1000u / 2;
     int16_t r = 0;
     CHECK(w.predicted_roll(mid, &r));
     CHECKF(std::abs(r - level) < 2 * 16, "%s: the roll half way %.2f, level %.2f", down ? "down" : "up", r / 16.0,
@@ -896,8 +898,8 @@ void test_every_move_says_what_he_stands_on() {
     CaptureLog log;
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
-    TrickPlayer player(link, body.clock, ring);
-    engine::Walker walker(link, body.clock, ring);
+    TrickPlayer player(link, body.clock, ring, kBody);
+    engine::Walker walker(link, body.clock, ring, kBody);
     request::Requests req(link, walker, player, ring);
     behaviour::Alive a(link, req, ring, 7);
     for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {
