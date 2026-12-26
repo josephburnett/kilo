@@ -28,8 +28,9 @@ cmd="${1:-}"; shift || true
 
 ps() { powershell.exe -NoProfile -ExecutionPolicy Bypass "$@" | tr -d '\r'; }
 
-ps -Command "if (-not (Test-Path ${DRIVE}:\\kernel7.img)) { exit 3 }" \
-  || { echo "drive ${DRIVE}: has no kernel7.img: is Kilo's card in the reader? (DRIVE=F for another letter)" >&2; exit 1; }
+# Kilo's card, or an empty one (a fresh card is written like any other): never a drive holding something else.
+ps -Command "if (-not (Test-Path ${DRIVE}:\\)) { exit 3 }; if (-not (Test-Path ${DRIVE}:\\kernel7.img) -and (Get-ChildItem ${DRIVE}:\\ -Force | Where-Object { \$_.Name -ne 'System Volume Information' })) { exit 3 }" \
+  || { echo "drive ${DRIVE}: is neither Kilo's card (no kernel7.img) nor an empty one: is the card in the reader? (DRIVE=F for another letter)" >&2; exit 1; }
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/kilo-card.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -48,14 +49,15 @@ status|fetch)
   "$KILO" card "$STAGE" "--$cmd" --force "$@"
   ;;
 write)
-  cp "$STAGE/kernel7.img" "$STAGE/.card-kernel"
+  [ -f "$STAGE/kernel7.img" ] && cp "$STAGE/kernel7.img" "$STAGE/.card-kernel"   # none on an empty card
   rm -rf "$REPO/kernel/build"
   "$KILO" card "$STAGE" --force --steps "$STAGE/.card-steps" "$@"
   cat > "$STAGE/write.ps1" <<EOF
 \$ErrorActionPreference = 'Stop'
 function FHash(\$p) { (Get-FileHash -Algorithm SHA256 \$p).Hash }   # not "H": that is Get-History
 \$s = '$WSTAGE'; \$d = '${DRIVE}:'
-if ((FHash "\$d\\kernel7.img") -ne (FHash "\$s\\.card-kernel")) { throw 'the card changed since it was staged' }
+if ((Test-Path "\$d\\kernel7.img") -ne (Test-Path "\$s\\.card-kernel")) { throw 'the card changed since it was staged' }
+if ((Test-Path "\$d\\kernel7.img") -and (FHash "\$d\\kernel7.img") -ne (FHash "\$s\\.card-kernel")) { throw 'the card changed since it was staged' }
 foreach (\$line in Get-Content "\$s\\.card-steps") {
   \$op, \$name, \$tmp = \$line -split ' '
   \$n = \$name -replace '/', '\\'
