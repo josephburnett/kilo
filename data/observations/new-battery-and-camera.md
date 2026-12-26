@@ -37,3 +37,7 @@ Reported by the owner on 2026-12-26, with Kilo on the bench. Nothing here is a s
 - Boot 43, the first picture (kept outside the repository): the camera looks forward and is the right
   way up; a desk, a chair and a wall socket are recognisable, in plausible colours, soft in focus up
   close. Over the cable a stream ran at 1.7 pictures a second (660 kB/s) while the sensor made 15.
+- The owner, on the first picture: the camera is fixed firmly to Kilo's head, its lens through the gap at
+  his right ear, so it turns with the head (pan and tilt move the view) and its angle to the head does
+  not change. The dark soft shape in the picture's lower left corner is part of his face in the field of
+  view; it is always there.
