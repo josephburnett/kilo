@@ -1185,6 +1185,124 @@
    "payload": "707573685f7570",
    "wire": "0b005c20707573685f7570508c",
    "note": "push-ups (the model calls them risky: only from here)"
+  },
+  {
+   "name": "camera_req",
+   "msg": "CAMERA_REQ",
+   "type": 93,
+   "dir": "client_to_mind",
+   "kind": "command",
+   "seq": 33,
+   "fields": {},
+   "payload": "",
+   "wire": "04005d21af51",
+   "note": "how the camera stands"
+  },
+  {
+   "name": "camera_status",
+   "msg": "CAMERA_STATUS",
+   "type": 144,
+   "dir": "mind_to_client",
+   "kind": "event",
+   "seq": 33,
+   "fields": {
+    "now": {
+     "state": 2,
+     "error": 0,
+     "sensor": 22087,
+     "format": 1,
+     "fps": 15,
+     "width": 640,
+     "height": 480
+    },
+    "clock_ms": 70000,
+    "seq": 1000,
+    "frame_ms": 69980,
+    "first_ms": 3300,
+    "frames": 998,
+    "dropped": 1,
+    "short_frames": 1,
+    "rx_errors": 0,
+    "rx_status": 49152,
+    "interrupts": 5000,
+    "isr_max_us": 9,
+    "hold_max_us": 400
+   },
+   "payload": "02004756010f8002e00170110100e80300005c110100e40c0000e603000001000000010000000000000000c00000881300000900000090010000",
+   "wire": "3e00902102004756010f8002e00170110100e80300005c110100e40c0000e603000001000000010000000000000000c00000881300000900000090010000e6a4",
+   "note": "capturing"
+  },
+  {
+   "name": "camera_fetch",
+   "msg": "CAMERA_FETCH",
+   "type": 94,
+   "dir": "client_to_mind",
+   "kind": "command",
+   "seq": 34,
+   "fields": {
+    "after": 1000
+   },
+   "payload": "e8030000",
+   "wire": "08005e22e803000069ea",
+   "note": "the next frame after 1000"
+  },
+  {
+   "name": "camera_frame",
+   "msg": "CAMERA_FRAME",
+   "type": 145,
+   "dir": "mind_to_client",
+   "kind": "event",
+   "seq": 34,
+   "fields": {
+    "result": 0,
+    "format": 1,
+    "width": 640,
+    "height": 480,
+    "seq": 1002,
+    "t_us_lo": 70113000,
+    "t_us_hi": 0,
+    "bytes": 384000
+   },
+   "payload": "00018002e001ea030000e8d62d040000000000dc0500",
+   "wire": "1a00912200018002e001ea030000e8d62d040000000000dc05005723",
+   "note": "frame 1002 follows"
+  },
+  {
+   "name": "camera_frame_not_yet",
+   "msg": "CAMERA_FRAME",
+   "type": 145,
+   "dir": "mind_to_client",
+   "kind": "event",
+   "seq": 35,
+   "fields": {
+    "result": 1,
+    "format": 0,
+    "width": 0,
+    "height": 0,
+    "seq": 0,
+    "t_us_lo": 0,
+    "t_us_hi": 0,
+    "bytes": 0
+   },
+   "payload": "01000000000000000000000000000000000000000000",
+   "wire": "1a009123010000000000000000000000000000000000000000002918",
+   "note": "none newer yet"
+  },
+  {
+   "name": "camera_data",
+   "msg": "CAMERA_DATA",
+   "type": 146,
+   "dir": "mind_to_client",
+   "kind": "stream",
+   "seq": 0,
+   "fields": {
+    "seq": 1002,
+    "offset": 230,
+    "data": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+   },
+   "payload": "ea030000e6000000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+   "wire": "f2009200ea030000e6000000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53187",
+   "note": "its second chunk"
   }
  ],
  "errors": [

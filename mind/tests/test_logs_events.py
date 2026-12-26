@@ -223,6 +223,18 @@ def test_posture_and_activity_records_read_back() -> None:
     assert [(q.state, q.before) for q in st] == [("ON_LEFT_SIDE", "STANDING")]
 
 
+def test_the_camera_reads_back() -> None:
+    def cam(state: str, error: str = "NONE") -> P.NowCamera:
+        return P.NowCamera(state=int(P.CameraState[state]), error=int(P.CameraError[error]), sensor=0x5647,
+                           format=int(P.CameraFormat.GBRG10P), fps=15, width=640, height=480)
+    s = flight.parse_blocks(blocks([_typed(R.CAMERA, 1000, cam("STARTING")), _typed(R.CAMERA, 2000, cam("CAPTURING")),
+                                    _typed(R.CAMERA, 9000, cam("FAILED", "NO_FRAMES"))], boot=1))
+    es = events.cameras(s)
+    assert [(e.t_us, e.state, e.error) for e in es] == [
+        (1000, "STARTING", "NONE"), (2000, "CAPTURING", "NONE"), (9000, "FAILED", "NO_FRAMES")]
+    assert (es[0].sensor, es[0].format, es[0].width, es[0].height, es[0].fps) == (0x5647, "GBRG10P", 640, 480, 15)
+
+
 def test_the_wish_and_a_replaced_trick_read_back() -> None:
     """The wish (WANT, host.walk_format 7): A3 asked, on its way, replaced by B3, which started; B3 stopped the
     hi playing (PLAY_STOP cause REPLACED, PLAY_END STOPPED): the readers say a key replaced it (not FAILED, not

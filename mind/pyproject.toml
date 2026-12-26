@@ -9,7 +9,8 @@ description = "Kilo mind: Python control software for the Kilo Nybble body firmw
 requires-python = ">=3.11"
 # noiseprotocol: the host channel's Noise handshake and records (kilo.hostsecure, kilo --host);
 # it brings cryptography, which kilo.hostkey uses for the X25519 key pair.
-dependencies = ["noiseprotocol>=0.3.1"]
+# numpy: the camera's pictures (kilo.camera), the measurement fits and the trick tools.
+dependencies = ["noiseprotocol>=0.3.1", "numpy"]
 
 [project.optional-dependencies]
 test = ["pytest", "pytest-xdist"]  # the suite runs on several cores: pytest -n 8

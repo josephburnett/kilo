@@ -22,6 +22,8 @@ today, and so what works here:
     kilo fetch --host IP [--out DIR]               every saved boot DIR lacks, as kilo card PATH --fetch
     kilo guard [on|off|status] --host IP [--json]  the distance guard
     kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
+    kilo camera [status|snap [-o FILE]|stream [--fps N] [--for S] [--dir DIR]] --host IP   Kilo's camera
+                                             (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
     kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal)
     kilo param [list|get NAME|set NAME VALUE [--save]] --host IP   the body's live parameters (kilo.cli_param)
@@ -57,7 +59,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo import EXIT_ERR, EXIT_OK
-from kilo import cli_power, cli_record, cli_sound, mdns
+from kilo import cli_camera, cli_power, cli_record, cli_sound, mdns
 from kilo.hostlink import REBOOT_CLOSE_WAIT_S, HostError, HostKeyRefused, HostLink, HostRefused, enum_name
 from kilo.log import DEFAULT_DIR
 from kilo.protocol import kilo_protocol as P
@@ -812,6 +814,7 @@ HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_mo
                  "flash": cmd_flash, "reboot": cmd_reboot, "update": cmd_update, "guard": cmd_guard,
                  "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
+                 "camera": cli_camera.cmd_camera,
                  "cal": lambda args, hl: __import__("kilo.cli_cal").cli_cal.cmd_cal_host(args, hl),
                  "param": lambda args, hl: __import__("kilo.cli_param").cli_param.cmd_param(args, hl),
                  "measure": lambda args, hl: __import__("kilo.cli_measure").cli_measure.cmd_host(args, hl)}

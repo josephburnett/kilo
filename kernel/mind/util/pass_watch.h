@@ -59,6 +59,7 @@ class PassWatch {
     warned_at_ = now;
     return true;
   }
+  uint64_t start_us() const { return start_; }
   uint64_t total_us() const { return total_us_; }
   const char* worst() const { return worst_; }
   uint64_t worst_us() const { return worst_us_; }

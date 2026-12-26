@@ -184,7 +184,7 @@ cmp -s "$KEYDIR.line" "$KEYDIR/authorized_keys" || { echo "FAILED: key init and 
 export KILO_HOST_KEY="$KEYDIR/host_key"
 KEYS="$KEYDIR/authorized_keys"
 start_body "$OUT/vbody_host.log" env PYTHONPATH="$REPO/mind" "$PYTHON" -u -m kilo.vbody.core
-run_mind "$OUT/host_listen.log" --authorized-keys "$KEYS" --listen 127.0.0.1:0
+run_mind "$OUT/host_listen.log" --authorized-keys "$KEYS" --listen 127.0.0.1:0 --camera
 stop_all() { kill "$MIND_PID" 2>/dev/null || true; wait "$MIND_PID" 2>/dev/null || true; stop_body; }
 trap stop_all EXIT
 wait_listening "$OUT/host_listen.log"; HPORT="$PORT"
@@ -206,6 +206,20 @@ expect "$OUT/cli_guard_off.txt" "^guard +OFF" "kilo guard off --host"
 expect "$OUT/cli_guard.json" '"enabled": 0' "kilo guard --json: still off"
 expect "$OUT/cli_guard_on.txt" "^guard +on" "kilo guard on --host"
 expect "$OUT/host_listen.log" "distance guard off" "the mind logs the guard switched"
+# Kilo's camera: kilo-mind-host --camera sends a generated test pattern (pattern_camera.h). The pictures go to a
+# throwaway folder outside the repository.
+CAMDIR="$(mktemp -d)"
+KPY -m kilo.cli camera --host "$H" > "$OUT/cli_camera.txt"
+expect "$OUT/cli_camera.txt" "^camera +capturing  sensor id 0x5647  640x480 GBRG10P at 15/s" "kilo camera status"
+expect "$OUT/host_listen.log" "camera: the first frame at [0-9.]+ s, [0-9]+ ms after its start: 640x480" "the mind's line for the first frame"
+KPY -m kilo.cli camera snap --host "$H" -o "$CAMDIR/snap.png" > "$OUT/cli_camera_snap.txt"
+expect "$OUT/cli_camera_snap.txt" "snap.png  640x480  seq [0-9]+, at [0-9.]+ s" "kilo camera snap"
+KPY -m kilo.cli camera stream --host "$H" --for 3 --dir "$CAMDIR/stream" > "$OUT/cli_camera_stream.txt"
+sed 's/^/   /' "$OUT/cli_camera_stream.txt"
+expect "$OUT/cli_camera_stream.txt" "[0-9]+ frames in [0-9.]+ s: [0-9.]+ frames/s, [0-9]+ kB/s" "kilo camera stream: the rate"
+KPY "$HERE/tests/check_pictures.py" "$CAMDIR" || { echo "FAILED: the pictures are not the test pattern"; exit 1; }
+rm -rf "$CAMDIR"
+
 # Kilo's sounds: kilo-mind-host has kernel/sounds/*.wav packed as the kernel has
 # (none is fine: every play request is then a counted no-op), "played" into a buffer by the clock.
 # KILO_SOUNDS_DIR=DIR kernel/host/test.sh: another directory (the Makefile packs the same).

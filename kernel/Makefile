@@ -3,11 +3,12 @@
 #   make -C kernel               Circle libraries, build/kernel7.img
 #   make -C kernel boot          download the Raspberry Pi firmware into circle/boot (network)
 #   make -C kernel clean         remove build/
-#   make -C kernel circle-clean  remove the objects Circle built inside the submodule
+#   make -C kernel circle-clean  remove the objects built inside the submodules (Circle, the camera's driver)
 
 TOOLCHAIN ?= $(HOME)/opt/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi
 
 CIRCLEHOME := circle
+CAMERAHOME := libcamera
 # "override" so a stale circle/Config.mk cannot win over these.
 override PREFIX := $(TOOLCHAIN)/bin/arm-none-eabi-
 override RASPPI := 2
@@ -33,6 +34,10 @@ CIRCLE_LIBS := \
 	$(CIRCLEHOME)/lib/net/libnet.a \
 	$(CIRCLEHOME)/lib/sched/libsched.a \
 	$(CIRCLEHOME)/lib/libcircle.a
+# The ribbon camera's driver (libcamera, by Circle's author; src/camera.h), built against this Circle: the
+# circle folder inside it is its own submodule and stays empty. It depends on Circle's objects not at all, on
+# its headers and options as they do: circle-config cleans it with them.
+CAMERA_LIB := $(CAMERAHOME)/lib/libcamera.a
 CIRCLE_LIBDIRS := lib lib/usb lib/input lib/fs lib/sched lib/net addon/fatfs addon/SDCard
 
 # The portable mind core lists its sources in mind/sources.mk as MIND_SRCS,
@@ -41,7 +46,7 @@ CIRCLE_LIBDIRS := lib lib/usb lib/input lib/fs lib/sched lib/net addon/fatfs add
 MIND_OBJS := $(patsubst %.c,$(BUILD)/%.o,$(patsubst %.cpp,$(BUILD)/%.o,$(MIND_SRCS)))
 
 OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/src/bootprobe.o \
-	$(BUILD)/src/net.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/cardcore.o $(BUILD)/src/power.o \
+	$(BUILD)/src/net.o $(BUILD)/src/camera.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/cardcore.o $(BUILD)/src/power.o \
 	$(MIND_OBJS)
 
 # Build options:
@@ -76,10 +81,10 @@ CIRCLE_LIBS := $(CIRCLEHOME)/lib/sound/libsound.a $(CIRCLE_LIBS)
 CIRCLE_LIBDIRS += lib/sound
 OBJS += $(BUILD)/src/sound.o $(BUILD)/gen/sounds.gen.o
 endif
-LIBS := $(CIRCLE_LIBS)
+LIBS := $(CAMERA_LIB) $(CIRCLE_LIBS)
 
 .DEFAULT_GOAL := all
-.PHONY: all toolchain circle-config circle circle-clean boot
+.PHONY: all toolchain circle-config circle circle-clean camera-source boot
 
 all: $(TARGET).img
 
@@ -90,6 +95,7 @@ CIRCLE_DEFINES := -DARM_ALLOW_MULTI_CORE -DNO_SDHOST
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE += -I mind
+$(BUILD)/src/camera.o: INCLUDE += -I $(CAMERAHOME)/include -I $(CAMERAHOME)/lib
 # Circle's options (CONFIG_MK below) for our objects too, also in the run that
 # rewrites Config.mk (Rules.mk read the old one before it changed).
 CPPFLAGS += $(CIRCLE_DEFINES)
@@ -192,8 +198,17 @@ circle: circle-config
 $(CIRCLE_LIBS): circle
 	@:
 
+camera-source:
+	@test -f $(CAMERAHOME)/lib/Makefile || { \
+		echo "no camera driver in kernel/$(CAMERAHOME): git submodule update --init kernel/$(CAMERAHOME)"; exit 1; }
+$(BUILD)/src/camera.o: | camera-source
+
+$(CAMERA_LIB): circle | camera-source
+	@$(MAKE) --no-print-directory -s -C $(CAMERAHOME)/lib CIRCLEHOME=$(abspath $(CIRCLEHOME)) libcamera.a
+
 circle-clean:
 	@cd $(CIRCLEHOME) && ./makeall --nosample clean >/dev/null
+	@rm -f $(CAMERAHOME)/lib/*.o $(CAMERAHOME)/lib/*.d $(CAMERA_LIB)
 	@for d in addon/fatfs addon/SDCard; do $(MAKE) --no-print-directory -s -C $(CIRCLEHOME)/$$d clean >/dev/null; done
 
 boot: circle-config

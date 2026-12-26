@@ -10,6 +10,7 @@
 #include "options.h"
 #include "seams.h"
 #include "bootcard.h"
+#include "camera.h"
 #include "cardcore.h"
 #include "net.h"
 #include "plannerbench.h"
@@ -148,6 +149,7 @@ private:
 	CKiloNet		*m_pNetTask;
 	CPlannerBench		*m_pBench;	// 0 once done, or built without it
 	CKiloPower		*m_pPower;	// light sleep's hardware (mind/power/sleep.h)
+	CKiloCamera		*m_pCamera;	// the ribbon camera (camera.h), there or not
 #if KILO_SOUND
 	CKiloSound		*m_pSound;	// Kilo's sounds on the 3.5 mm jack (sound.h)
 #endif

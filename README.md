@@ -26,4 +26,5 @@ NyBoard. This repository is his software.
 `kilo --help` lists the laptop's commands.
 
 Kilo began as a fork of Petoi's [OpenCat](https://github.com/PetoiCamp/OpenCat).
-Licence: MIT. The Pi kernel links Circle, which is GPLv3.
+Licence: MIT. The Pi kernel links Circle, which is GPLv3, and its author's
+libcamera, which is GPL-2.0.

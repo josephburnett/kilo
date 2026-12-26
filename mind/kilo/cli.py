@@ -22,6 +22,7 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo record decode FILE [--csv OUT] [--json] [--log] [--plot PNG]   a downloaded recording, readable
     kilo bench sd   the SD card's write times;   kilo metrics   the session's counters
     kilo power | FILE.krec   light sleep and the battery's trend (kilo.cli_power)
+    kilo camera [status|snap|stream]        Kilo's camera: how it is, a picture, a stream (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound)
     kilo trick NAME              one of the original firmware's tricks, risky ones too
     kilo model show [--fit FILE] | apply FILE.fit.json [--dry-run]   the one body model (kilo.cli_model)
@@ -100,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
     s.add_argument("--json", action="store_true")
 
+    __import__("kilo.cli_camera").cli_camera.add_parser(sub)  # kilo camera (cli_camera.py)
     __import__("kilo.cli_sound").cli_sound.add_parser(sub)  # kilo sound (cli_sound.py)
 
     s = sub.add_parser(

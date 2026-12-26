@@ -347,6 +347,7 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_POSTURE = 21,
     KILO_WALK_RECORD_ACTIVITY = 22,
     KILO_WALK_RECORD_WANT = 23,
+    KILO_WALK_RECORD_CAMERA = 24,
 };
 
 enum kilo_run_kind {
@@ -573,6 +574,35 @@ enum kilo_rec_fetch_what {
     KILO_REC_FETCH_WHAT_LOG = 1,
     KILO_REC_FETCH_WHAT_RESULT = 2,
     KILO_REC_FETCH_WHAT_MANIFEST = 3,
+};
+
+enum kilo_camera_state {
+    KILO_CAMERA_STATE_ABSENT = 0,
+    KILO_CAMERA_STATE_STARTING = 1,
+    KILO_CAMERA_STATE_CAPTURING = 2,
+    KILO_CAMERA_STATE_FAILED = 3,
+};
+
+enum kilo_camera_error {
+    KILO_CAMERA_ERROR_NONE = 0,
+    KILO_CAMERA_ERROR_POWER = 1,
+    KILO_CAMERA_ERROR_BUS_STUCK = 2,
+    KILO_CAMERA_ERROR_NO_ANSWER = 3,
+    KILO_CAMERA_ERROR_WRONG_SENSOR = 4,
+    KILO_CAMERA_ERROR_FORMAT = 5,
+    KILO_CAMERA_ERROR_START = 6,
+    KILO_CAMERA_ERROR_NO_FRAMES = 7,
+};
+
+enum kilo_camera_format {
+    KILO_CAMERA_FORMAT_NONE = 0,
+    KILO_CAMERA_FORMAT_GBRG10P = 1,
+};
+
+enum kilo_camera_fetch_result {
+    KILO_CAMERA_FETCH_RESULT_OK = 0,
+    KILO_CAMERA_FETCH_RESULT_NOT_YET = 1,
+    KILO_CAMERA_FETCH_RESULT_NO_CAMERA = 2,
 };
 
 /* ---- Bit flags (masks) ---- */
@@ -1106,6 +1136,25 @@ KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, reason) == 3, kilo_sa_now_want_reas
 KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, arg) == 4, kilo_sa_now_want_arg);
 KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, pad) == 6, kilo_sa_now_want_pad);
 KILO_STATIC_ASSERT(offsetof(kilo_now_want_t, since_ms) == 8, kilo_sa_now_want_since_ms);
+
+typedef struct KILO_PACKED kilo_now_camera_s {
+    uint8_t state; /* enum camera_state */
+    uint8_t error; /* enum camera_error */
+    uint16_t sensor; /* the sensor's chip id (0x5647: OV5647, Camera Module 1); 0: none read */
+    uint8_t format; /* enum camera_format */
+    uint8_t fps; /* frames a second the sensor is set to */
+    uint16_t width; /* px */
+    uint16_t height; /* px */
+} kilo_now_camera_t;
+#define KILO_NOW_CAMERA_SIZE 10u
+KILO_STATIC_ASSERT(sizeof(kilo_now_camera_t) == 10, kilo_sa_now_camera_size);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, state) == 0, kilo_sa_now_camera_state);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, error) == 1, kilo_sa_now_camera_error);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, sensor) == 2, kilo_sa_now_camera_sensor);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, format) == 4, kilo_sa_now_camera_format);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, fps) == 5, kilo_sa_now_camera_fps);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, width) == 6, kilo_sa_now_camera_width);
+KILO_STATIC_ASSERT(offsetof(kilo_now_camera_t, height) == 8, kilo_sa_now_camera_height);
 
 typedef struct KILO_PACKED kilo_rec_pi_power_s {
     uint8_t event; /* enum pi_power_event */
@@ -2162,10 +2211,12 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 7u
+#define KILO_HOST_WALK_FORMAT 8u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u
+#define KILO_HOST_CAMERA_QUIET_MS 2000u
+#define KILO_HOST_CAMERA_CHUNK_MAX 230u
 #define KILO_HOST_WALK_PREROLL_MS 2000u
 #define KILO_HOST_WALK_POSTROLL_MS 2000u
 #define KILO_HOST_RECORD_BLOCK_BYTES 16384u
@@ -2201,6 +2252,8 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_REC_DELETE = 0x57,
     KILO_HOST_MSG_GUARD = 0x58,
     KILO_HOST_MSG_CAL = 0x59,
+    KILO_HOST_MSG_CAMERA_REQ = 0x5D,
+    KILO_HOST_MSG_CAMERA_FETCH = 0x5E,
     KILO_HOST_MSG_RESULT = 0x80,
     KILO_HOST_MSG_STATUS = 0x81,
     KILO_HOST_MSG_TELEM = 0x82,
@@ -2218,6 +2271,9 @@ enum kilo_host_msg_id {
     KILO_HOST_MSG_PARAM_VALUE = 0x8E,
     KILO_HOST_MSG_SOUND_STATUS = 0x8C,
     KILO_HOST_MSG_SOUND_INFO = 0x8D,
+    KILO_HOST_MSG_CAMERA_STATUS = 0x90,
+    KILO_HOST_MSG_CAMERA_FRAME = 0x91,
+    KILO_HOST_MSG_CAMERA_DATA = 0x92,
     KILO_HOST_MSG_FLASH_STATUS = 0xC0,
     KILO_HOST_MSG_UPDATE_STATUS = 0xC1,
 };
@@ -2433,6 +2489,17 @@ KILO_STATIC_ASSERT(sizeof(kilo_host_cal_t) == 4, kilo_sa_host_cal_size);
 KILO_STATIC_ASSERT(offsetof(kilo_host_cal_t, op) == 0, kilo_sa_host_cal_op);
 KILO_STATIC_ASSERT(offsetof(kilo_host_cal_t, joint) == 1, kilo_sa_host_cal_joint);
 KILO_STATIC_ASSERT(offsetof(kilo_host_cal_t, offset_a16) == 2, kilo_sa_host_cal_offset_a16);
+
+/* host 0x5D CAMERA_REQ: command. Answered by CAMERA_STATUS: the camera and its counters. Any client. */
+#define KILO_HOST_CAMERA_REQ_LEN 0u
+
+/* host 0x5E CAMERA_FETCH: command. The newest whole camera frame with a seq above `after` (0: whichever is newest). Answered at once by CAMERA_FRAME; with result OK its bytes follow as CAMERA_DATA. A new CAMERA_FETCH ends the sending of the one before. Any client. */
+#define KILO_HOST_CAMERA_FETCH_LEN 4u
+typedef struct KILO_PACKED kilo_host_camera_fetch_s {
+    uint32_t after; /* the last CAMERA_FRAME.seq received; 0: any frame */
+} kilo_host_camera_fetch_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_camera_fetch_t) == 4, kilo_sa_host_camera_fetch_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_fetch_t, after) == 0, kilo_sa_host_camera_fetch_after);
 
 /* host 0x80 RESULT: event. The answer to a command without a reply message of its own, and to any refused command: its seq, its type, a code and a short reason. */
 #define KILO_HOST_RESULT_MIN_LEN 2u
@@ -2805,6 +2872,73 @@ KILO_STATIC_ASSERT(offsetof(kilo_host_sound_info_t, rate) == 2, kilo_sa_host_sou
 KILO_STATIC_ASSERT(offsetof(kilo_host_sound_info_t, samples) == 4, kilo_sa_host_sound_info_samples);
 KILO_STATIC_ASSERT(offsetof(kilo_host_sound_info_t, name) == 8, kilo_sa_host_sound_info_name);
 
+/* host 0x90 CAMERA_STATUS: event, reply to CAMERA_REQ. The camera now, and its counters since boot. */
+#define KILO_HOST_CAMERA_STATUS_LEN 58u
+typedef struct KILO_PACKED kilo_host_camera_status_s {
+    kilo_now_camera_t now;
+    uint32_t clock_ms; /* ms; the mind's clock now */
+    uint32_t seq; /* the newest whole frame's; 0: none yet */
+    uint32_t frame_ms; /* ms; the mind's clock at its end */
+    uint32_t first_ms; /* ms; ... at the first frame's end; 0: none yet */
+    uint32_t frames; /* whole frames captured */
+    uint32_t dropped; /* frames the sensor sent with no buffer free to take them */
+    uint32_t short_frames; /* frames that ended before their last pixel was written: thrown away */
+    uint32_t rx_errors; /* receiver interrupts that reported a transmission error */
+    uint32_t rx_status; /* every receiver status bit seen so far (UNICAM_STA) */
+    uint32_t interrupts;
+    uint32_t isr_max_us; /* us; the longest the camera's interrupt took */
+    uint32_t hold_max_us; /* us; the longest a pass of the mind took to make a frame readable (the cache) */
+} kilo_host_camera_status_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_camera_status_t) == 58, kilo_sa_host_camera_status_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, now) == 0, kilo_sa_host_camera_status_now);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, clock_ms) == 10, kilo_sa_host_camera_status_clock_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, seq) == 14, kilo_sa_host_camera_status_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, frame_ms) == 18, kilo_sa_host_camera_status_frame_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, first_ms) == 22, kilo_sa_host_camera_status_first_ms);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, frames) == 26, kilo_sa_host_camera_status_frames);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, dropped) == 30, kilo_sa_host_camera_status_dropped);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, short_frames) == 34, kilo_sa_host_camera_status_short_frames);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, rx_errors) == 38, kilo_sa_host_camera_status_rx_errors);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, rx_status) == 42, kilo_sa_host_camera_status_rx_status);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, interrupts) == 46, kilo_sa_host_camera_status_interrupts);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, isr_max_us) == 50, kilo_sa_host_camera_status_isr_max_us);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_status_t, hold_max_us) == 54, kilo_sa_host_camera_status_hold_max_us);
+
+/* host 0x91 CAMERA_FRAME: event, reply to CAMERA_FETCH. Which frame follows, or that none does (result; then the other fields are zero). */
+#define KILO_HOST_CAMERA_FRAME_LEN 22u
+typedef struct KILO_PACKED kilo_host_camera_frame_s {
+    uint8_t result; /* enum camera_fetch_result */
+    uint8_t format; /* enum camera_format */
+    uint16_t width; /* px */
+    uint16_t height; /* px */
+    uint32_t seq; /* 1.., counting every frame the sensor sent (a gap: frames not kept) */
+    uint32_t t_us_lo; /* us; the mind's clock when the frame's last pixel had arrived, low half */
+    uint32_t t_us_hi; /* us; ... high half */
+    uint32_t bytes; /* B; the frame's data, all its CAMERA_DATA together */
+} kilo_host_camera_frame_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_camera_frame_t) == 22, kilo_sa_host_camera_frame_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, result) == 0, kilo_sa_host_camera_frame_result);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, format) == 1, kilo_sa_host_camera_frame_format);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, width) == 2, kilo_sa_host_camera_frame_width);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, height) == 4, kilo_sa_host_camera_frame_height);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, seq) == 6, kilo_sa_host_camera_frame_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, t_us_lo) == 10, kilo_sa_host_camera_frame_t_us_lo);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, t_us_hi) == 14, kilo_sa_host_camera_frame_t_us_hi);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_frame_t, bytes) == 18, kilo_sa_host_camera_frame_bytes);
+
+/* host 0x92 CAMERA_DATA: stream. Part of the frame CAMERA_FRAME announced, in order, to the client that asked; the frame is whole once offset + the data's length is CAMERA_FRAME.bytes. */
+#define KILO_HOST_CAMERA_DATA_MIN_LEN 8u
+#define KILO_HOST_CAMERA_DATA_MAX_LEN 238u
+typedef struct KILO_PACKED kilo_host_camera_data_s {
+    uint32_t seq; /* CAMERA_FRAME.seq */
+    uint32_t offset; /* B */
+    uint8_t data[230]; /* 0..230 B, length implied */
+} kilo_host_camera_data_t;
+KILO_STATIC_ASSERT(sizeof(kilo_host_camera_data_t) == 238, kilo_sa_host_camera_data_size);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_data_t, seq) == 0, kilo_sa_host_camera_data_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_data_t, offset) == 4, kilo_sa_host_camera_data_offset);
+KILO_STATIC_ASSERT(offsetof(kilo_host_camera_data_t, data) == 8, kilo_sa_host_camera_data_data);
+
 /* host 0xC0 FLASH_STATUS: stream. Progress of a flash, to the client that committed it: on every phase change and page, last DONE or FAILED. */
 #define KILO_HOST_FLASH_STATUS_LEN 21u
 typedef struct KILO_PACKED kilo_host_flash_status_s {
@@ -2905,6 +3039,10 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return len == 1u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_CAL:
         return len == 4u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_CAMERA_REQ:
+        return len == 0u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_CAMERA_FETCH:
+        return len == 4u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_RESULT:
         return (len >= 2u && len <= 62u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_STATUS:
@@ -2939,6 +3077,12 @@ static inline uint8_t kilo_host_payload_len_check(uint8_t type, uint16_t len)
         return (len >= 29u && len <= 44u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_SOUND_INFO:
         return (len >= 8u && len <= 23u) ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_CAMERA_STATUS:
+        return len == 58u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_CAMERA_FRAME:
+        return len == 22u ? KILO_LEN_OK : KILO_LEN_BAD;
+    case KILO_HOST_MSG_CAMERA_DATA:
+        return (len >= 8u && len <= 238u) ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_FLASH_STATUS:
         return len == 21u ? KILO_LEN_OK : KILO_LEN_BAD;
     case KILO_HOST_MSG_UPDATE_STATUS:
@@ -2974,6 +3118,8 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_REC_DELETE:
     case KILO_HOST_MSG_GUARD:
     case KILO_HOST_MSG_CAL:
+    case KILO_HOST_MSG_CAMERA_REQ:
+    case KILO_HOST_MSG_CAMERA_FETCH:
     case KILO_HOST_MSG_SOUND:
     case KILO_HOST_MSG_SOUND_LIST:
     case KILO_HOST_MSG_TRICK:
@@ -2985,6 +3131,7 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_LOG_LINE:
     case KILO_HOST_MSG_WALK_DATA:
     case KILO_HOST_MSG_BENCH_RESULT:
+    case KILO_HOST_MSG_CAMERA_DATA:
     case KILO_HOST_MSG_FLASH_STATUS:
     case KILO_HOST_MSG_UPDATE_STATUS:
         return KILO_KIND_STREAM;
@@ -2998,6 +3145,8 @@ static inline uint8_t kilo_host_msg_kind(uint8_t type)
     case KILO_HOST_MSG_PARAM_VALUE:
     case KILO_HOST_MSG_SOUND_STATUS:
     case KILO_HOST_MSG_SOUND_INFO:
+    case KILO_HOST_MSG_CAMERA_STATUS:
+    case KILO_HOST_MSG_CAMERA_FRAME:
         return KILO_KIND_EVENT;
     default:
         return KILO_KIND_UNKNOWN;
@@ -3026,6 +3175,10 @@ static inline uint8_t kilo_host_query_reply(uint8_t type)
         return KILO_HOST_MSG_SOUND_STATUS;
     case KILO_HOST_MSG_SOUND_LIST:
         return KILO_HOST_MSG_SOUND_INFO;
+    case KILO_HOST_MSG_CAMERA_REQ:
+        return KILO_HOST_MSG_CAMERA_STATUS;
+    case KILO_HOST_MSG_CAMERA_FETCH:
+        return KILO_HOST_MSG_CAMERA_FRAME;
     default:
         return 0u;
     }

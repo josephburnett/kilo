@@ -78,6 +78,8 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_REC_DELETE: return "REC_DELETE";
     case KILO_HOST_MSG_GUARD: return "GUARD";
     case KILO_HOST_MSG_CAL: return "CAL";
+    case KILO_HOST_MSG_CAMERA_REQ: return "CAMERA_REQ";
+    case KILO_HOST_MSG_CAMERA_FETCH: return "CAMERA_FETCH";
     case KILO_HOST_MSG_RESULT: return "RESULT";
     case KILO_HOST_MSG_STATUS: return "STATUS";
     case KILO_HOST_MSG_TELEM: return "TELEM";
@@ -95,6 +97,9 @@ static inline const char *kilo_host_msg_name(unsigned v)
     case KILO_HOST_MSG_PARAM_VALUE: return "PARAM_VALUE";
     case KILO_HOST_MSG_SOUND_STATUS: return "SOUND_STATUS";
     case KILO_HOST_MSG_SOUND_INFO: return "SOUND_INFO";
+    case KILO_HOST_MSG_CAMERA_STATUS: return "CAMERA_STATUS";
+    case KILO_HOST_MSG_CAMERA_FRAME: return "CAMERA_FRAME";
+    case KILO_HOST_MSG_CAMERA_DATA: return "CAMERA_DATA";
     case KILO_HOST_MSG_FLASH_STATUS: return "FLASH_STATUS";
     case KILO_HOST_MSG_UPDATE_STATUS: return "UPDATE_STATUS";
     default: return "?";
@@ -408,6 +413,7 @@ static inline const char *kilo_walk_record_name(unsigned v)
     case KILO_WALK_RECORD_POSTURE: return "POSTURE";
     case KILO_WALK_RECORD_ACTIVITY: return "ACTIVITY";
     case KILO_WALK_RECORD_WANT: return "WANT";
+    case KILO_WALK_RECORD_CAMERA: return "CAMERA";
     default: return "?";
     }
 }
@@ -738,6 +744,51 @@ static inline const char *kilo_rec_fetch_what_name(unsigned v)
     case KILO_REC_FETCH_WHAT_LOG: return "LOG";
     case KILO_REC_FETCH_WHAT_RESULT: return "RESULT";
     case KILO_REC_FETCH_WHAT_MANIFEST: return "MANIFEST";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_camera_state_name(unsigned v)
+{
+    switch (v) {
+    case KILO_CAMERA_STATE_ABSENT: return "ABSENT";
+    case KILO_CAMERA_STATE_STARTING: return "STARTING";
+    case KILO_CAMERA_STATE_CAPTURING: return "CAPTURING";
+    case KILO_CAMERA_STATE_FAILED: return "FAILED";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_camera_error_name(unsigned v)
+{
+    switch (v) {
+    case KILO_CAMERA_ERROR_NONE: return "NONE";
+    case KILO_CAMERA_ERROR_POWER: return "POWER";
+    case KILO_CAMERA_ERROR_BUS_STUCK: return "BUS_STUCK";
+    case KILO_CAMERA_ERROR_NO_ANSWER: return "NO_ANSWER";
+    case KILO_CAMERA_ERROR_WRONG_SENSOR: return "WRONG_SENSOR";
+    case KILO_CAMERA_ERROR_FORMAT: return "FORMAT";
+    case KILO_CAMERA_ERROR_START: return "START";
+    case KILO_CAMERA_ERROR_NO_FRAMES: return "NO_FRAMES";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_camera_format_name(unsigned v)
+{
+    switch (v) {
+    case KILO_CAMERA_FORMAT_NONE: return "NONE";
+    case KILO_CAMERA_FORMAT_GBRG10P: return "GBRG10P";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_camera_fetch_result_name(unsigned v)
+{
+    switch (v) {
+    case KILO_CAMERA_FETCH_RESULT_OK: return "OK";
+    case KILO_CAMERA_FETCH_RESULT_NOT_YET: return "NOT_YET";
+    case KILO_CAMERA_FETCH_RESULT_NO_CAMERA: return "NO_CAMERA";
     default: return "?";
     }
 }

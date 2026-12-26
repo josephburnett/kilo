@@ -115,6 +115,11 @@ void Mind::attach_saver(record::Saver& saver) {
   host_.attach_saver(saver);
 }
 
+void Mind::attach_camera(camera::Camera& c) {
+  camera_ = &c;
+  host_.attach_camera(c, kilo_.now.camera);
+}
+
 // Who has the body, from the parts: the request path's (its walker, player and intents), the ones that take
 // the body themselves (the self-measurement, a key's action, the laptop, a flash or an update, light sleep,
 // the behaviour runner) and the board's own report.
@@ -300,6 +305,7 @@ void Mind::poll() {
   }
   lap("the alive layer (a trick made)");
   supply_step(clock_.now_us());
+  camera_step(clock_.now_us());
   head_for_walk();
   posture_moves();
   righting_step();
@@ -346,6 +352,7 @@ void Mind::lap(const char* what) { watch_.part(what, clock_.now_us()); }
 // In a quiet pass (the card saver's: nothing streams or moves) only one longer than the saver's own limit.
 void Mind::pass_end() {
   uint64_t now = clock_.now_us();
+  if (now - watch_.start_us() > camera_pass_us_) camera_pass_us_ = now - watch_.start_us();
   const BodyState& b = link_.state();
   if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs), card_safe_)) return;
   if (card_safe_)
@@ -360,6 +367,46 @@ void Mind::pass_end() {
          "500 ms): %u ms of it in %s; %u such passes since the start",
          (unsigned)(watch_.total_us() / 1000u), (unsigned)(watch_.worst_us() / 1000u), watch_.worst(),
          (unsigned)watch_.long_passes());
+}
+
+// ---- the camera -------------------------------------------------------------------------------
+
+void Mind::camera_step(uint64_t now) {
+  if (camera_ == nullptr || now < camera_next_us_) return;
+  camera_next_us_ = now + kCameraEveryUs;
+  camera::Counters c;
+  camera_->counters(&c);
+  camera::State& cam = kilo_.now.camera;
+  bool was_failed = cam.now().state == KILO_CAMERA_STATE_FAILED;
+  if (cam.step(camera_->found(), c, now)) {
+    const kilo_now_camera_t& n = cam.now();
+    if (n.state == KILO_CAMERA_STATE_CAPTURING && !was_failed)
+      logf(log_, LogLevel::Info, "camera: the first frame at %u.%03u s, %u ms after its start: %ux%u, seq %u",
+           (unsigned)(c.first_us / 1000000u), (unsigned)(c.first_us / 1000u % 1000u),
+           (unsigned)((c.first_us - c.started_us) / 1000u), (unsigned)n.width, (unsigned)n.height, (unsigned)c.seq);
+    else if (n.state == KILO_CAMERA_STATE_CAPTURING)
+      logf(log_, LogLevel::Info, "camera: frames again, seq %u", (unsigned)c.seq);
+    else if (n.error == KILO_CAMERA_ERROR_NO_FRAMES)
+      logf(log_, LogLevel::Warn,
+           "camera: no whole frame for %u ms: %u whole, %u short (last %u B), %u dropped, %u interrupts, %u with "
+           "errors, status 0x%x",
+           (unsigned)KILO_HOST_CAMERA_QUIET_MS, (unsigned)c.frames, (unsigned)c.short_frames, (unsigned)c.short_at,
+           (unsigned)c.dropped, (unsigned)c.interrupts, (unsigned)c.rx_errors, (unsigned)c.rx_status);
+    recorder_.camera(n);  // (absent, or not started: the platform's start said why in the log)
+  }
+  if (cam.now().state != KILO_CAMERA_STATE_CAPTURING) return;
+  if (camera_line_us_ == 0) {  // the longest pass is counted from the first frame on
+    camera_line_us_ = now + kCameraLineUs;
+    camera_pass_us_ = 0;
+  }
+  if (now < camera_line_us_) return;
+  camera_line_us_ = now + kCameraLineUs;
+  logf(log_, LogLevel::Debug,
+       "camera: seq %u, %u whole, %u dropped, %u short, %u with errors; interrupt max %u us, hold max %u us; the "
+       "loop's longest pass this minute %u us",
+       (unsigned)c.seq, (unsigned)c.frames, (unsigned)c.dropped, (unsigned)c.short_frames, (unsigned)c.rx_errors,
+       (unsigned)c.isr_max_us, (unsigned)c.hold_max_us, (unsigned)camera_pass_us_);
+  camera_pass_us_ = 0;
 }
 
 // ---- low battery ----------------------------------------------------------------------------

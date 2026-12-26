@@ -37,6 +37,7 @@ MIND_SRCS += \
 	mind/net/host_frame.cpp \
 	mind/net/host_server.cpp \
 	mind/net/host_secure.cpp \
+	mind/net/host_camera.cpp \
 	mind/net/host_body.cpp
 
 # Who may talk to the mind:
@@ -83,6 +84,8 @@ MIND_SRCS += \
 	mind/power/battery.cpp \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
+	mind/camera/camera.cpp \
+	mind/camera/frames.cpp \
 	mind/state/posture.cpp \
 	mind/state/pose.cpp \
 	mind/state/activity.cpp \

@@ -8,11 +8,15 @@ needs Kilo switched on.
 ```sh
 sudo apt install git make build-essential g++ python3 python3-venv curl jq
 git clone REPOSITORY_URL ~/kilo && cd ~/kilo
-git submodule update --init kernel/circle
+git submodule update --init kernel/circle kernel/libcamera
 ```
 
 `kernel/circle` is Circle, the third-party library the Pi kernel is built
-on.
+on. `kernel/libcamera` is the camera's driver, by the same author; it is
+built against that same Circle, so leave the `circle` folder inside it
+empty (no `--recursive`), and move the two together: it is pinned to the
+commit made for our Circle. The camera needs nothing on the card: no line
+in `config.txt` and no other firmware file.
 
 The compiler for the Pi kernel is the Arm GNU Toolchain 15.2.Rel1, unpacked
 in `~/opt`, where `kernel/Makefile` looks for it (`TOOLCHAIN=/path`

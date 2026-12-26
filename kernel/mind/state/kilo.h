@@ -20,10 +20,13 @@
 //                     balances through; the last POSE key sent (the joints or feet commanded, the attitude
 //                     the model expects there, what the model has him stand on); no record of its own (both
 //                     are recorded frames);
+//           camera    camera/camera.h State: whether there is a camera, what it sends, whether frames
+//                     arrive, or why not;
 //           want      state/want.h Want: the wish, what a key or the laptop asked him to end up doing, on
 //                     its way there (the newest key wins), recorded on every change.
 #ifndef KILO_MIND_STATE_KILO_H
 #define KILO_MIND_STATE_KILO_H
+#include "camera/camera.h"
 #include "planner/model.h"
 #include "power/battery.h"
 #include "state/activity.h"
@@ -46,6 +49,7 @@ struct Now {
   Posture posture;
   Pose pose;
   Activity activity;
+  camera::State camera;
   Want want;
 };
 
@@ -53,7 +57,7 @@ struct Kilo {
   Body body;
   Now now;
   // The pack's marks from the move table the mind judges by (MindConfig::battery_moves).
-  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), Posture(), Pose(), Activity(), Want()} {}
+  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), Posture(), Pose(), Activity(), camera::State(), Want()} {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
 };

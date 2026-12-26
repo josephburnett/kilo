@@ -25,6 +25,8 @@ in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
     hl.guard(mode)                              # the distance guard: 0 off, 1 on, 2 ask (GUARD_STATUS)
     hl.sound(P.SoundOp.PLAY, name="meow")       # Kilo's sounds: ask, play, on, off, volume (SOUND_STATUS)
     hl.sound_list()                             # [P.HostSoundInfo]: the sounds in the image (SOUND_LIST)
+    hl.camera()                                 # P.HostCameraStatus: the camera and its counters (CAMERA_REQ)
+    hl.camera_frame(after=seq)                  # CameraFrame: the newest frame above seq, its bytes (CAMERA_FETCH)
     hl.trick("hi")                              # one of the original firmware's tricks (TRICK; again: stop)
     hl.bench(count=32)                          # [P.HostBenchResult]: the SD card's write times (controller)
     hl.rec_save(); hl.rec_delete(boot)          # a save to the card now; earlier boots' recordings off the card
@@ -33,7 +35,7 @@ in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
 Every command gets exactly one reply carrying its seq (STATUS for
 STATUS_REQ, WALK_INFO for WALK_LIST, RESULT otherwise); ``command()`` raises
 ``HostRefused`` for a RESULT whose code is not OK. TELEM, LOG_LINE,
-FLASH_STATUS, UPDATE_STATUS and WALK_DATA arrive on the reader
+FLASH_STATUS, UPDATE_STATUS, WALK_DATA and CAMERA_DATA arrive on the reader
 thread and go to the handlers.
 
 Every byte goes through the secure layer (kilo.hostsecure): the hello
@@ -47,6 +49,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from kilo import hostkey, hostsecure
@@ -56,6 +59,7 @@ from kilo.protocol import kilo_protocol as P
 DEFAULT_PORT = P.HOST_PORT
 CONNECT_TIMEOUT_S = 3.0
 REPLY_TIMEOUT_S = 3.0
+CAMERA_IDLE_S = 5.0  # a camera frame under way, with no byte of it arriving
 # A whole flash: two attempts of reset, sync and 252 pages programmed and
 # read back at 115200 (about 10 s each on a real 328P), then up to 8 s for
 # the new firmware's HELLO. Far more than that is a mind that stopped.
@@ -119,6 +123,18 @@ def parse_address(addr: str, default_port: int = DEFAULT_PORT) -> tuple[str, int
     return host, int(port)
 
 
+@dataclass
+class CameraFrame:
+    """A camera frame as the mind sent it; with a result other than OK there is none (its fields are 0)."""
+    result: int  # P.CameraFetchResult
+    format: int = 0  # P.CameraFormat: what data is (kilo.camera decodes it)
+    width: int = 0
+    height: int = 0
+    seq: int = 0
+    t_us: int = 0  # the mind's clock when its last pixel had arrived
+    data: bytes = b""
+
+
 class _Pending:
     def __init__(self) -> None:
         self.done = threading.Event()
@@ -150,6 +166,7 @@ class HostLink:
         self._flash_last: Any = None
         self._update_last: Any = None
         self._bench: list[Any] | None = None
+        self._shot: tuple[int, bytearray, float] = (0, bytearray(), 0.0)  # the camera frame coming in: its seq, bytes
         self._flash_cond = threading.Condition()
         self._keepalive: threading.Thread | None = None
         self._reader = threading.Thread(target=self._read_loop, name="kilo-hostlink", daemon=True)
@@ -417,6 +434,44 @@ class HostLink:
             raise HostError(f"TRICK: unexpected reply {type(r).__name__}")
         return r.text.decode("ascii", "replace")
 
+    def camera(self) -> Any:
+        """CAMERA_REQ -> P.HostCameraStatus."""
+        return self.command(P.HostCameraReq())
+
+    def camera_frame(self, after: int = 0, idle_timeout: float = CAMERA_IDLE_S) -> CameraFrame:
+        """CAMERA_FETCH: the newest whole frame with a seq above after (0: any), with its bytes. A result of
+        NOT_YET or NO_CAMERA comes back at once, without any."""
+        head = self.command(P.HostCameraFetch(after=after))
+        if head.result != P.CameraFetchResult.OK:
+            return CameraFrame(head.result)
+        with self._flash_cond:
+            while True:
+                seq, buf, last = self._shot
+                if seq == head.seq and len(buf) >= head.bytes:
+                    break
+                if self._closed.is_set():
+                    raise HostError(self.error or "connection closed in the middle of a camera frame")
+                if time.monotonic() - last > idle_timeout:
+                    raise HostError(f"camera frame {head.seq}: no data for {idle_timeout:g} s "
+                                    f"({len(buf)} of {head.bytes} bytes)")
+                self._flash_cond.wait(0.2)
+        return CameraFrame(head.result, head.format, head.width, head.height, head.seq,
+                           head.t_us_hi << 32 | head.t_us_lo, bytes(buf))
+
+    def _on_camera_frame(self, m: Any) -> None:
+        """The answer that says which frame follows (chunks of one before it are over by then)."""
+        with self._flash_cond:
+            self._shot = (m.seq, bytearray(), time.monotonic())
+
+    def _on_camera_data(self, m: Any) -> None:
+        with self._flash_cond:
+            seq, buf, _ = self._shot
+            if m.seq != seq or m.offset != len(buf):
+                return  # (TCP keeps the order: a gap would show as a frame that never fills)
+            buf += m.data
+            self._shot = (seq, buf, time.monotonic())
+            self._flash_cond.notify_all()
+
     def sound_list(self) -> list[Any]:
         """The sounds built into the image, one SOUND_LIST each: [P.HostSoundInfo]."""
         out: list[Any] = []
@@ -610,6 +665,8 @@ class HostLink:
             msg = P.decode_host_payload(f.type, f.payload)
         except (KeyError, P.PayloadError):
             return  # a newer mind's message: ignore
+        if isinstance(msg, P.HostCameraFrame):
+            self._on_camera_frame(msg)  # before its asker wakes: the bytes come right behind it
         if msg.KIND == P.Kind.EVENT:  # a reply
             with self._lock:
                 pend = self._pending.get(f.seq)
@@ -630,6 +687,8 @@ class HostLink:
                 self._flash_cond.notify_all()
         elif isinstance(msg, P.HostWalkData):
             self._on_walk_data(msg)
+        elif isinstance(msg, P.HostCameraData):
+            self._on_camera_data(msg)
         elif isinstance(msg, P.HostBenchResult):
             with self._flash_cond:
                 if self._bench is not None:

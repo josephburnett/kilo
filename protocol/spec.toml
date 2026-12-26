@@ -1967,6 +1967,13 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # A run being recorded is not fetchable (RECORDING), and while one is
 # recorded a download goes at one chunk a pass.
 #
+# The camera (kernel/mind/camera/): CAMERA_REQ asks how it stands; CAMERA_FETCH asks for the newest whole
+# frame above a seq (0: any), answered at once by CAMERA_FRAME, which says whether there is one, and then the
+# frame's bytes follow as CAMERA_DATA chunks as fast as the connection takes them. A stream of images is the
+# laptop asking for the next frame after the last seq it got, again and again; nothing is pushed. The mind keeps
+# the frame being sent as it is until its last chunk is queued, so its bytes are all of one frame. The bytes
+# are those of enum camera_format; turning them into a picture is the laptop's work (mind/kilo/camera.py).
+#
 # Version: host.version changes when a message's layout or meaning changes.
 # New message types do not bump it: a mind without them answers RESULT
 # UNKNOWN_TYPE, which a client reports as "not supported by this mind"
@@ -2006,10 +2013,12 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 7                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; bump on any change
+walk_format = 8                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
+camera_quiet_ms = 2000         # a started camera with no whole frame for this long is FAILED, NO_FRAMES (it goes back to CAPTURING with the next one)
+camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
 walk_preroll_ms = 2000         # a recording starts with this much of the link's traffic before the walk's setup
 walk_postroll_ms = 2000        # ... and runs on this long after the walk ended
 record_block_bytes = 16384     # B: one flight-recorder block, its header included
@@ -2156,6 +2165,7 @@ BATTERY = 20                   # now_battery: the battery as the mind judges it 
 POSTURE = 21                   # now_posture: the posture as the mind holds it changed (what was asked and by whom, what the estimate says he is, down)
 ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
 WANT = 23                      # now_want: the wish (what a key or the laptop asked him to end up doing) changed: asked, a step on its way, started, refused, replaced, cleared
+CAMERA = 24                    # now_camera: the camera's state changed (found or not, its format, capturing, failed); no image data, nothing per frame
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2386,6 +2396,31 @@ BLOCKS = 0                     # the flight recorder's blocks covering the range
 LOG = 1                        # the boot's saved log (text lines "t_ms L text"), the range ignored
 RESULT = 2                     # the card's body-result.txt (the boot flash check's result), boot and range ignored
 MANIFEST = 3                   # the card's body.json (the body image the boot flash check keeps), boot and range ignored
+
+[enums.camera_state]           # now_camera.state (kernel camera/camera.h CameraState)
+ABSENT = 0                     # no camera: none answered (error says how it looked), or this mind has none
+STARTING = 1                   # it answered and was started; no whole frame yet
+CAPTURING = 2                  # frames arrive
+FAILED = 3                     # it answered, but gives no frames: error
+
+[enums.camera_error]           # now_camera.error
+NONE = 0
+POWER = 1                      # the Pi's firmware did not switch the camera receiver's power on
+BUS_STUCK = 2                  # the camera's I2C lines do not idle high: nothing was tried on them (the ribbon)
+NO_ANSWER = 3                  # nothing answers at the sensor's I2C address
+WRONG_SENSOR = 4               # something answers there with another chip id (now_camera.sensor)
+FORMAT = 5                     # the driver took another picture size than asked for
+START = 6                      # the sensor or the receiver did not start
+NO_FRAMES = 7                  # started, but no whole frame for host.camera_quiet_ms
+
+[enums.camera_format]          # now_camera.format, CAMERA_FRAME.format: what the frame's bytes are
+NONE = 0
+GBRG10P = 1                    # raw Bayer, 10 bits a pixel, rows top to bottom with no padding: even rows G B G B .., odd rows R G R G ..; each 4 pixels are 5 bytes: the high 8 bits of pixels 0..3, then their low 2 bits (pixel 0 in bits 0..1, pixel 3 in bits 6..7), as MIPI RAW10. A frame is width * height * 5 / 4 bytes
+
+[enums.camera_fetch_result]    # CAMERA_FRAME.result
+OK = 0                         # the frame's bytes follow as CAMERA_DATA
+NOT_YET = 1                    # no whole frame above `after` yet: ask again
+NO_CAMERA = 2                  # no camera is capturing (CAMERA_REQ says why)
 
 [structs.record_block_header]  # 36 B at the start of every flight-recorder block
 fields = [
@@ -2657,6 +2692,19 @@ fields = [
   { name = "arg", type = "u16", note = "the key's EVENT IR_KEY arg (0: the laptop)" },
   { name = "pad", type = "u16" },
   { name = "since_ms", type = "u32", unit = "ms", note = "the mind's clock when it was asked" },
+]
+
+[structs.now_camera]           # 10 B: CAMERA, and the camera now (kernel camera/camera.h CameraState)
+record = "CAMERA"
+texts = []
+fields = [
+  { name = "state", type = "u8", enum = "camera_state" },
+  { name = "error", type = "u8", enum = "camera_error" },
+  { name = "sensor", type = "u16", note = "the sensor's chip id (0x5647: OV5647, Camera Module 1); 0: none read" },
+  { name = "format", type = "u8", enum = "camera_format" },
+  { name = "fps", type = "u8", note = "frames a second the sensor is set to" },
+  { name = "width", type = "u16", unit = "px" },
+  { name = "height", type = "u16", unit = "px" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER
@@ -2976,6 +3024,26 @@ fields = [
 ]
 
 [[host_messages]]
+name = "CAMERA_REQ"
+id = 0x5D
+dir = "client_to_mind"
+kind = "command"
+query = true
+doc = "Answered by CAMERA_STATUS: the camera and its counters. Any client."
+fields = []
+
+[[host_messages]]
+name = "CAMERA_FETCH"
+id = 0x5E
+dir = "client_to_mind"
+kind = "command"
+query = true
+doc = "The newest whole camera frame with a seq above `after` (0: whichever is newest). Answered at once by CAMERA_FRAME; with result OK its bytes follow as CAMERA_DATA. A new CAMERA_FETCH ends the sending of the one before. Any client."
+fields = [
+  { name = "after", type = "u32", note = "the last CAMERA_FRAME.seq received; 0: any frame" },
+]
+
+[[host_messages]]
 name = "RESULT"
 id = 0x80
 dir = "mind_to_client"
@@ -3267,6 +3335,59 @@ fields = [
   { name = "rate", type = "u16", unit = "Hz", note = "the stored sample rate" },
   { name = "samples", type = "u32", note = "its length in samples (seconds = samples / rate)" },
   { name = "name", type = "bytes", min = 0, max = 15 },
+]
+
+[[host_messages]]
+name = "CAMERA_STATUS"
+id = 0x90
+dir = "mind_to_client"
+kind = "event"
+reply_to = "CAMERA_REQ"
+doc = "The camera now, and its counters since boot."
+fields = [
+  { name = "now", type = "now_camera" },
+  { name = "clock_ms", type = "u32", unit = "ms", note = "the mind's clock now" },
+  { name = "seq", type = "u32", note = "the newest whole frame's; 0: none yet" },
+  { name = "frame_ms", type = "u32", unit = "ms", note = "the mind's clock at its end" },
+  { name = "first_ms", type = "u32", unit = "ms", note = "... at the first frame's end; 0: none yet" },
+  { name = "frames", type = "u32", note = "whole frames captured" },
+  { name = "dropped", type = "u32", note = "frames the sensor sent with no buffer free to take them" },
+  { name = "short_frames", type = "u32", note = "frames that ended before their last pixel was written: thrown away" },
+  { name = "rx_errors", type = "u32", note = "receiver interrupts that reported a transmission error" },
+  { name = "rx_status", type = "u32", note = "every receiver status bit seen so far (UNICAM_STA)" },
+  { name = "interrupts", type = "u32" },
+  { name = "isr_max_us", type = "u32", unit = "us", note = "the longest the camera's interrupt took" },
+  { name = "hold_max_us", type = "u32", unit = "us", note = "the longest a pass of the mind took to make a frame readable (the cache)" },
+]
+
+[[host_messages]]
+name = "CAMERA_FRAME"
+id = 0x91
+dir = "mind_to_client"
+kind = "event"
+reply_to = "CAMERA_FETCH"
+doc = "Which frame follows, or that none does (result; then the other fields are zero)."
+fields = [
+  { name = "result", type = "u8", enum = "camera_fetch_result" },
+  { name = "format", type = "u8", enum = "camera_format" },
+  { name = "width", type = "u16", unit = "px" },
+  { name = "height", type = "u16", unit = "px" },
+  { name = "seq", type = "u32", note = "1.., counting every frame the sensor sent (a gap: frames not kept)" },
+  { name = "t_us_lo", type = "u32", unit = "us", note = "the mind's clock when the frame's last pixel had arrived, low half" },
+  { name = "t_us_hi", type = "u32", unit = "us", note = "... high half" },
+  { name = "bytes", type = "u32", unit = "B", note = "the frame's data, all its CAMERA_DATA together" },
+]
+
+[[host_messages]]
+name = "CAMERA_DATA"
+id = 0x92
+dir = "mind_to_client"
+kind = "stream"
+doc = "Part of the frame CAMERA_FRAME announced, in order, to the client that asked; the frame is whole once offset + the data's length is CAMERA_FRAME.bytes."
+fields = [
+  { name = "seq", type = "u32", note = "CAMERA_FRAME.seq" },
+  { name = "offset", type = "u32", unit = "B" },
+  { name = "data", type = "bytes", min = 0, max = 230 },
 ]
 
 [[host_messages]]

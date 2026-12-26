@@ -2,3 +2,7 @@
 	path = kernel/circle
 	url = https://github.com/rsta2/circle
 	shallow = true
+[submodule "kernel/libcamera"]
+	path = kernel/libcamera
+	url = https://github.com/rsta2/libcamera
+	shallow = true
