@@ -24,3 +24,8 @@ Reported by the owner on 2026-12-26, with Kilo on the bench. Nothing here is a s
   3 mm toward the head. He asks that this be confirmed with measurements. (The model, for the old build:
   the masses put the centre of mass 4.4 mm ahead of the hips' midpoint standing, and the fitted
   correction takes 3.0 mm off that: 1.4 mm toward the head.)
+- On the charger (the owner's report, and the readings near 8.3 to 8.5 V): boots 39, 40 and 41, and
+  boot 42 until the owner took the charger off during it. None of them is battery evidence. A boot after
+  42 hung at its start (a diagnostic build of the main session's, never committed) and recorded nothing.
+- The camera: in boots 40 to 42 nothing answered at the sensor's I2C address, before and after the owner
+  reseated the ribbon (he reports the right socket and the right way round).

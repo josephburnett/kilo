@@ -149,3 +149,1436 @@
 72532 M state: now=SITTING confidence=30 changes=1 SITTING=1
 72532 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
 72532 M card_calls: core=496 loop=5468 loop_max_us=15647
+99404 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+99484 I guard decides: zone=green mm=none raw=412 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+128477 W dhcp: No response from server. Retrying.
+133576 M session: uptime_s=132 mind_build=1adb2985 boot=39
+133576 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+133576 M walks: started=0 ok=0 holds=0 catches=0
+133576 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+133576 M refusals: total=0
+133576 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8308 battery_min_mv=8295
+133576 M link: rx=3730 tx=2108 heartbeats=648 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+133576 M record: ram_used=4997242 ram_capacity=67108864 blocks=306 dropped_blocks=0 records=6185 heartbeats=648 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+133576 M card: state=saving save_on=1 boot=39 saved_seq=305 unsaved=122 bytes=24884268 files=137 writes=670 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+133576 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=125 floor_ignored=1531 min_mm=-1
+133576 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+133576 M power: state=awake for_s=133 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=133 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+133576 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+133576 M battery: mv=8308 min_mv=8295 mv_per_min_1m=7.3 5m=-5.3 15m=-5.3 30m=-5.3 this_state=5.9 samples=13 rested_mv=8311
+133576 M power_segments: none
+133576 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+133576 M state: now=SITTING confidence=30 changes=1 SITTING=1
+133576 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+133576 M card_calls: core=1000 loop=5472 loop_max_us=15722
+136477 W dhcp: No response from server. Retrying.
+148687 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+148847 I guard decides: zone=green mm=none raw=370 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+149860 I host: client 0 closed
+152477 W dhcp: No response from server. Retrying.
+168128 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+168208 I guard decides: zone=green mm=none raw=2055 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+184477 W dhcp: No response from server. Retrying.
+184477 W dhcp: Did not receive OFFER
+194016 M session: uptime_s=193 mind_build=1adb2985 boot=39
+194016 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+194016 M walks: started=0 ok=0 holds=0 catches=0
+194016 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+194016 M refusals: total=0
+194016 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8314 battery_min_mv=8295
+194016 M link: rx=5423 tx=3074 heartbeats=949 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+194016 M record: ram_used=7848193 ram_capacity=67108864 blocks=480 dropped_blocks=0 records=8932 heartbeats=949 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+194016 M card: state=saving save_on=1 boot=39 saved_seq=479 unsaved=257 bytes=25015509 files=137 writes=1032 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+194016 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=128 floor_ignored=2283 min_mm=-1
+194016 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+194016 M power: state=awake for_s=194 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=194 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+194016 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=30 throttled=0x0
+194016 M battery: mv=8314 min_mv=8295 mv_per_min_1m=5.3 5m=0.4 15m=0.4 30m=0.4 this_state=6.5 samples=19 rested_mv=8316
+194016 M power_segments: none
+194016 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+194016 M state: now=SITTING confidence=30 changes=1 SITTING=1
+194016 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+194016 M card_calls: core=1543 loop=5472 loop_max_us=15722
+215650 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+215730 I guard decides: zone=green mm=none raw=330 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+229251 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+229331 I guard decides: zone=green mm=none raw=293 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+240211 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+240291 I guard decides: zone=green mm=none raw=388 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+240611 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+240691 I guard decides: zone=green mm=none raw=360 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+242211 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+242291 I guard decides: zone=green mm=none raw=359 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+243971 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+244051 I guard decides: zone=green mm=none raw=356 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+244291 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+244371 I guard decides: zone=green mm=none raw=340 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+248477 W dhcp: No response from server. Retrying.
+254420 M session: uptime_s=253 mind_build=1adb2985 boot=39
+254420 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+254420 M walks: started=0 ok=0 holds=0 catches=0
+254420 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+254420 M refusals: total=0
+254420 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8321 battery_min_mv=8295
+254420 M link: rx=7114 tx=4040 heartbeats=1251 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+254420 M record: ram_used=11239571 ram_capacity=67108864 blocks=687 dropped_blocks=0 records=11685 heartbeats=1251 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+254420 M card: state=saving save_on=1 boot=39 saved_seq=686 unsaved=147 bytes=25149836 files=137 writes=1464 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+254420 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=135 floor_ignored=3032 min_mm=-1
+254420 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+254420 M power: state=awake for_s=254 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=254 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+254420 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=32 throttled=0x0
+254420 M battery: mv=8321 min_mv=8295 mv_per_min_1m=8.7 5m=3.0 15m=3.0 30m=3.0 this_state=6.8 samples=25 rested_mv=8325
+254420 M power_segments: none
+254420 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+254420 M state: now=SITTING confidence=30 changes=1 SITTING=1
+254420 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+254420 M card_calls: core=2191 loop=5472 loop_max_us=15722
+256477 W dhcp: No response from server. Retrying.
+264132 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+264212 I guard decides: zone=green mm=none raw=358 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+264372 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+264532 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+272477 W dhcp: No response from server. Retrying.
+275253 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+275333 I guard decides: zone=green mm=none raw=349 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+275732 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+275812 I guard decides: zone=green mm=none raw=361 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+286933 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+287013 I guard decides: zone=green mm=none raw=346 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+287253 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+287333 I guard decides: zone=green mm=none raw=190 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+287413 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+287493 I guard decides: zone=green mm=none raw=317 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+299701 I host: connection from 169.254.162.61:53210 (slot 0)
+299703 I host: client 0 connected (1 open)
+299729 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2640 us
+299729 I host: client 0 is a client (1 of 4)
+299919 I host: client 0 closed
+304478 W dhcp: No response from server. Retrying.
+304478 W dhcp: Did not receive OFFER
+314941 M session: uptime_s=314 mind_build=1adb2985 boot=39
+314941 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+314941 M walks: started=0 ok=0 holds=0 catches=0
+314941 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+314941 M refusals: total=0
+314941 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8327 battery_min_mv=8295
+314941 M link: rx=8808 tx=5006 heartbeats=1553 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+314941 M record: ram_used=14598223 ram_capacity=67108864 blocks=892 dropped_blocks=0 records=14456 heartbeats=1553 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+314941 M card: state=saving save_on=1 boot=39 saved_seq=891 unsaved=79 bytes=25285351 files=137 writes=1900 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+314941 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=143 floor_ignored=3780 min_mm=-1
+314941 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+314941 M power: state=awake for_s=314 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=314 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+314941 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=33 throttled=0x0
+314941 M battery: mv=8327 min_mv=8295 mv_per_min_1m=6.0 5m=4.9 15m=4.1 30m=4.1 this_state=6.6 samples=31 rested_mv=8330
+314941 M power_segments: none
+314941 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+314941 M state: now=SITTING confidence=30 changes=1 SITTING=1
+314941 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+314941 M card_calls: core=2845 loop=5474 loop_max_us=15722
+320371 I host: connection from 169.254.162.61:53164 (slot 0)
+320372 I host: client 0 connected (1 open)
+320398 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2638 us
+320398 I host: client 0 is a client (1 of 4)
+320579 I host: client 0 closed
+342056 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+342216 I guard decides: zone=green mm=none raw=435 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+342376 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+342416 I host: connection from 169.254.162.61:53166 (slot 0)
+342417 I host: client 0 connected (1 open)
+342456 I guard decides: zone=green mm=none raw=452 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+342494 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 11.2 ms, slowest step 2631 us
+342494 I host: client 0 is a client (1 of 4)
+342911 I host: client 0 closed
+343096 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+343176 I guard decides: zone=green mm=none raw=430 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+343336 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+343416 I guard decides: zone=green mm=none raw=449 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+349097 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+349656 I guard decides: zone=green mm=none raw=386 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+349896 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+350136 I guard decides: zone=green mm=none raw=133 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+368477 W dhcp: No response from server. Retrying.
+375193 M session: uptime_s=374 mind_build=1adb2985 boot=39
+375193 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+375193 M walks: started=0 ok=0 holds=0 catches=0
+375193 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+375193 M refusals: total=0
+375193 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8332 battery_min_mv=8295
+375193 M link: rx=10496 tx=5970 heartbeats=1854 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+375193 M record: ram_used=17776787 ram_capacity=67108864 blocks=1086 dropped_blocks=0 records=17213 heartbeats=1854 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+375193 M card: state=saving save_on=1 boot=39 saved_seq=1085 unsaved=147 bytes=25419041 files=137 writes=2302 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+375193 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=158 floor_ignored=4518 min_mm=-1
+375193 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+375193 M power: state=awake for_s=375 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=375 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+375193 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=34 throttled=0x0
+375193 M battery: mv=8332 min_mv=8295 mv_per_min_1m=5.7 5m=6.4 15m=4.7 30m=4.7 this_state=6.4 samples=37 rested_mv=8335
+375193 M power_segments: none
+375193 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+375193 M state: now=SITTING confidence=30 changes=1 SITTING=1
+375193 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+375193 M card_calls: core=3448 loop=5478 loop_max_us=15722
+376477 W dhcp: No response from server. Retrying.
+389498 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+389578 I guard decides: zone=green mm=none raw=395 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+389658 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+389818 I guard decides: zone=green mm=none raw=398 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+391259 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+391339 I guard decides: zone=green mm=none raw=398 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+391738 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+391898 I guard decides: zone=green mm=none raw=400 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+392477 W dhcp: No response from server. Retrying.
+393098 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+393178 I guard decides: zone=green mm=none raw=391 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+394698 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+394778 I guard decides: zone=green mm=none raw=402 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+395418 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+395899 I guard decides: zone=green mm=none raw=441 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+397738 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+397818 I guard decides: zone=green mm=none raw=398 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+412379 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+412459 I guard decides: zone=green mm=none raw=443 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+415899 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+415979 I guard decides: zone=green mm=none raw=430 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+424477 W dhcp: No response from server. Retrying.
+424477 W dhcp: Did not receive OFFER
+429420 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+429580 I guard decides: zone=green mm=none raw=430 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+429660 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+429740 I guard decides: zone=green mm=none raw=370 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+435259 M session: uptime_s=434 mind_build=1adb2985 boot=39
+435259 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+435259 M walks: started=0 ok=0 holds=0 catches=0
+435259 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+435259 M refusals: total=0
+435259 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8341 battery_min_mv=8295
+435259 M link: rx=12177 tx=6930 heartbeats=2154 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+435259 M record: ram_used=20643944 ram_capacity=67108864 blocks=1261 dropped_blocks=0 records=19980 heartbeats=2154 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+435259 M card: state=saving save_on=1 boot=39 saved_seq=1260 unsaved=104 bytes=25554791 files=137 writes=2682 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+435259 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=178 floor_ignored=5249 min_mm=-1
+435259 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+435259 M power: state=awake for_s=435 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=435 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+435259 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=34 throttled=0x0
+435259 M battery: mv=8341 min_mv=8295 mv_per_min_1m=7.4 5m=6.5 15m=5.2 30m=5.2 this_state=6.6 samples=43 rested_mv=8344
+435259 M power_segments: none
+435259 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+435259 M state: now=SITTING confidence=30 changes=1 SITTING=1
+435259 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+435259 M card_calls: core=4018 loop=5478 loop_max_us=15722
+461741 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+461821 I guard decides: zone=green mm=none raw=359 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+463502 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+463582 I guard decides: zone=green mm=none raw=404 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+465341 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+465582 I guard decides: zone=green mm=none raw=386 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+466462 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+466542 I guard decides: zone=green mm=none raw=359 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+468861 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+469262 I guard decides: zone=green mm=none raw=361 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+469502 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+469582 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+470862 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+470942 I guard decides: zone=green mm=none raw=332 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+471261 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+471341 I guard decides: zone=green mm=none raw=361 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+472382 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+472462 I guard decides: zone=green mm=none raw=336 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+485986 I host: connection from 169.254.162.61:53176 (slot 0)
+485987 I host: client 0 connected (1 open)
+486014 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2629 us
+486014 I host: client 0 is a client (1 of 4)
+486200 I host: client 0 closed
+486554 I host: connection from 169.254.162.61:53178 (slot 0)
+486555 I host: client 0 connected (1 open)
+486579 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2622 us
+486579 I host: client 0 is a client (1 of 4)
+486718 I host: client 0 closed
+488477 W dhcp: No response from server. Retrying.
+495368 M session: uptime_s=494 mind_build=1adb2985 boot=39
+495368 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+495368 M walks: started=0 ok=0 holds=0 catches=0
+495368 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+495368 M refusals: total=0
+495368 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8350 battery_min_mv=8295
+495368 M link: rx=13860 tx=7890 heartbeats=2454 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+495368 M record: ram_used=23576655 ram_capacity=67108864 blocks=1440 dropped_blocks=0 records=22738 heartbeats=2454 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+495368 M card: state=saving save_on=1 boot=39 saved_seq=1439 unsaved=79 bytes=25689248 files=138 writes=3066 write_max_us=70044 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+495368 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=193 floor_ignored=5985 min_mm=-1
+495368 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+495368 M power: state=awake for_s=495 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=495 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+495368 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=35 throttled=0x0
+495368 M battery: mv=8350 min_mv=8295 mv_per_min_1m=3.9 5m=6.4 15m=5.5 30m=5.5 this_state=6.5 samples=49 rested_mv=8351
+495368 M power_segments: none
+495368 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+495368 M state: now=SITTING confidence=30 changes=1 SITTING=1
+495368 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+495368 M card_calls: core=4594 loop=5481 loop_max_us=15877
+496477 W dhcp: No response from server. Retrying.
+512478 W dhcp: No response from server. Retrying.
+527584 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+527664 I guard decides: zone=green mm=none raw=450 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+544477 W dhcp: No response from server. Retrying.
+544477 W dhcp: Did not receive OFFER
+555751 M session: uptime_s=554 mind_build=1adb2985 boot=39
+555751 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+555751 M walks: started=0 ok=0 holds=0 catches=0
+555751 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+555751 M refusals: total=0
+555751 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8362 battery_min_mv=8295
+555751 M link: rx=15551 tx=8854 heartbeats=2756 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+555751 M record: ram_used=26378373 ram_capacity=67108864 blocks=1611 dropped_blocks=0 records=25475 heartbeats=2756 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+555751 M card: state=saving save_on=1 boot=39 saved_seq=1610 unsaved=133 bytes=25819244 files=138 writes=3418 write_max_us=70044 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+555751 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=194 floor_ignored=6739 min_mm=-1
+555751 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+555751 M power: state=awake for_s=555 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=555 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+555751 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=35 throttled=0x0
+555751 M battery: mv=8362 min_mv=8295 mv_per_min_1m=14.1 5m=7.2 15m=5.9 30m=5.9 this_state=6.8 samples=55 rested_mv=8364
+555751 M power_segments: none
+555751 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+555751 M state: now=SITTING confidence=30 changes=1 SITTING=1
+555751 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+555751 M card_calls: core=5122 loop=5481 loop_max_us=15877
+608478 W dhcp: No response from server. Retrying.
+616193 M session: uptime_s=615 mind_build=1adb2985 boot=39
+616193 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+616193 M walks: started=0 ok=0 holds=0 catches=0
+616193 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+616193 M refusals: total=0
+616193 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8374 battery_min_mv=8295
+616193 M link: rx=17243 tx=9821 heartbeats=3058 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+616193 M record: ram_used=30261327 ram_capacity=67108864 blocks=1848 dropped_blocks=0 records=28210 heartbeats=3058 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+616193 M card: state=saving save_on=1 boot=39 saved_seq=1847 unsaved=79 bytes=25951620 files=138 writes=3896 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+616193 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=194 floor_ignored=7494 min_mm=-1
+616193 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+616193 M power: state=awake for_s=616 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=616 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+616193 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+616193 M battery: mv=8374 min_mv=8295 mv_per_min_1m=13.0 5m=9.0 15m=6.5 30m=6.5 this_state=7.3 samples=61 rested_mv=8374
+616193 M power_segments: none
+616193 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+616193 M state: now=SITTING confidence=30 changes=1 SITTING=1
+616193 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+616193 M card_calls: core=5839 loop=5481 loop_max_us=15877
+616477 W dhcp: No response from server. Retrying.
+622228 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+622308 I guard decides: zone=green mm=none raw=428 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+622388 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+622548 I guard decides: zone=green mm=none raw=388 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+622789 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+622949 I guard decides: zone=green mm=none raw=361 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+623108 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+623188 I guard decides: zone=green mm=none raw=361 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+623268 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+623909 I guard decides: zone=green mm=none raw=433 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+624389 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+624469 I guard decides: zone=green mm=none raw=430 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+632478 W dhcp: No response from server. Retrying.
+632869 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+632949 I guard decides: zone=green mm=none raw=202 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+664477 W dhcp: No response from server. Retrying.
+664477 W dhcp: Did not receive OFFER
+675592 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+675672 I guard decides: zone=green mm=none raw=323 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+675752 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+675832 I guard decides: zone=green mm=none raw=359 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+676604 M session: uptime_s=675 mind_build=1adb2985 boot=39
+676604 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+676604 M walks: started=0 ok=0 holds=0 catches=0
+676604 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+676604 M refusals: total=0
+676604 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8382 battery_min_mv=8295
+676604 M link: rx=18934 tx=10786 heartbeats=3359 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+676604 M record: ram_used=32965070 ram_capacity=67108864 blocks=2013 dropped_blocks=0 records=30982 heartbeats=3359 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+676604 M card: state=saving save_on=1 boot=39 saved_seq=2012 unsaved=462 bytes=26085504 files=138 writes=4244 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+676604 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=8232 min_mm=-1
+676604 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+676604 M power: state=awake for_s=676 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=676 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+676604 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+676604 M battery: mv=8382 min_mv=8295 mv_per_min_1m=6.9 5m=9.9 15m=7.0 30m=7.0 this_state=7.7 samples=67 rested_mv=8382
+676604 M power_segments: none
+676604 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+676604 M state: now=SITTING confidence=30 changes=1 SITTING=1
+676604 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+676604 M card_calls: core=6360 loop=5481 loop_max_us=15877
+728478 W dhcp: No response from server. Retrying.
+736477 W dhcp: No response from server. Retrying.
+737361 M session: uptime_s=736 mind_build=1adb2985 boot=39
+737361 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+737361 M walks: started=0 ok=0 holds=0 catches=0
+737361 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+737361 M refusals: total=0
+737361 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8389 battery_min_mv=8295
+737361 M link: rx=20635 tx=11757 heartbeats=3663 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+737361 M record: ram_used=36012111 ram_capacity=67108864 blocks=2199 dropped_blocks=0 records=33727 heartbeats=3663 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+737361 M card: state=saving save_on=1 boot=39 saved_seq=2198 unsaved=79 bytes=26216752 files=138 writes=4620 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+737361 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=8991 min_mm=-1
+737361 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+737361 M power: state=awake for_s=737 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=737 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+737361 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+737361 M battery: mv=8389 min_mv=8295 mv_per_min_1m=6.9 5m=10.1 15m=7.2 30m=7.2 this_state=7.9 samples=73 rested_mv=8390
+737361 M power_segments: none
+737361 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+737361 M state: now=SITTING confidence=30 changes=1 SITTING=1
+737361 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+737361 M card_calls: core=6924 loop=5481 loop_max_us=15877
+752478 W dhcp: No response from server. Retrying.
+784477 W dhcp: No response from server. Retrying.
+784477 W dhcp: Did not receive OFFER
+798291 M session: uptime_s=797 mind_build=1adb2985 boot=39
+798291 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+798291 M walks: started=0 ok=0 holds=0 catches=0
+798291 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+798291 M refusals: total=0
+798291 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8393 battery_min_mv=8295
+798291 M link: rx=22342 tx=12730 heartbeats=3967 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+798291 M record: ram_used=39075962 ram_capacity=67108864 blocks=2386 dropped_blocks=0 records=36479 heartbeats=3967 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+798291 M card: state=saving save_on=1 boot=39 saved_seq=2385 unsaved=122 bytes=26348029 files=138 writes=5000 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+798291 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=9753 min_mm=-1
+798291 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+798291 M power: state=awake for_s=798 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=798 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+798291 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+798291 M battery: mv=8393 min_mv=8295 mv_per_min_1m=4.6 5m=8.8 15m=7.4 30m=7.4 this_state=7.9 samples=79 rested_mv=8394
+798291 M power_segments: none
+798291 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+798291 M state: now=SITTING confidence=30 changes=1 SITTING=1
+798291 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+798291 M card_calls: core=7494 loop=5481 loop_max_us=15877
+848478 W dhcp: No response from server. Retrying.
+856477 W dhcp: No response from server. Retrying.
+859095 M session: uptime_s=858 mind_build=1adb2985 boot=39
+859095 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+859095 M walks: started=0 ok=0 holds=0 catches=0
+859095 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+859095 M refusals: total=0
+859095 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8399 battery_min_mv=8295
+859095 M link: rx=24045 tx=13702 heartbeats=4270 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+859095 M record: ram_used=42008698 ram_capacity=67108864 blocks=2565 dropped_blocks=0 records=39228 heartbeats=4270 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+859095 M card: state=saving save_on=1 boot=39 saved_seq=2564 unsaved=122 bytes=26478827 files=138 writes=5364 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+859095 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=10513 min_mm=-1
+859095 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+859095 M power: state=awake for_s=859 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=859 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+859095 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+859095 M battery: mv=8399 min_mv=8295 mv_per_min_1m=8.6 5m=7.1 15m=7.4 30m=7.4 this_state=7.9 samples=85 rested_mv=8401
+859095 M power_segments: none
+859095 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+859095 M state: now=SITTING confidence=30 changes=1 SITTING=1
+859095 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+859095 M card_calls: core=8040 loop=5481 loop_max_us=15877
+872478 W dhcp: No response from server. Retrying.
+904477 W dhcp: No response from server. Retrying.
+904477 W dhcp: Did not receive OFFER
+919380 M session: uptime_s=918 mind_build=1adb2985 boot=39
+919380 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+919380 M walks: started=0 ok=0 holds=0 catches=0
+919380 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+919380 M refusals: total=0
+919380 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8402 battery_min_mv=8295
+919380 M link: rx=25732 tx=14665 heartbeats=4571 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+919380 M record: ram_used=45219962 ram_capacity=67108864 blocks=2761 dropped_blocks=0 records=41946 heartbeats=4571 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+919380 M card: state=saving save_on=1 boot=39 saved_seq=2760 unsaved=122 bytes=26608731 files=138 writes=5762 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+919380 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=11266 min_mm=-1
+919380 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+919380 M power: state=awake for_s=919 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=919 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+919380 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+919380 M battery: mv=8402 min_mv=8295 mv_per_min_1m=5.5 5m=6.4 15m=7.5 30m=7.4 this_state=7.8 samples=91 rested_mv=8406
+919380 M power_segments: none
+919380 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+919380 M state: now=SITTING confidence=30 changes=1 SITTING=1
+919380 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+919380 M card_calls: core=8637 loop=5481 loop_max_us=15877
+968478 W dhcp: No response from server. Retrying.
+976477 W dhcp: No response from server. Retrying.
+979452 M session: uptime_s=978 mind_build=1adb2985 boot=39
+979452 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+979452 M walks: started=0 ok=0 holds=0 catches=0
+979452 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+979452 M refusals: total=0
+979452 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8411 battery_min_mv=8295
+979452 M link: rx=27413 tx=15625 heartbeats=4871 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+979452 M record: ram_used=48316495 ram_capacity=67108864 blocks=2950 dropped_blocks=0 records=44659 heartbeats=4871 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+979452 M card: state=saving save_on=1 boot=39 saved_seq=2949 unsaved=79 bytes=26738205 files=139 writes=6146 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+979452 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=12017 min_mm=-1
+979452 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+979452 M power: state=awake for_s=979 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=979 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+979452 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=36 throttled=0x0
+979452 M battery: mv=8411 min_mv=8295 mv_per_min_1m=7.2 5m=5.9 15m=7.7 30m=7.4 this_state=7.7 samples=97 rested_mv=8412
+979452 M power_segments: none
+979452 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+979452 M state: now=SITTING confidence=30 changes=1 SITTING=1
+979452 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+979452 M card_calls: core=9213 loop=5481 loop_max_us=15877
+992478 W dhcp: No response from server. Retrying.
+1024477 W dhcp: No response from server. Retrying.
+1024477 W dhcp: Did not receive OFFER
+1039545 M session: uptime_s=1038 mind_build=1adb2985 boot=39
+1039545 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1039545 M walks: started=0 ok=0 holds=0 catches=0
+1039545 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1039545 M refusals: total=0
+1039545 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8421 battery_min_mv=8295
+1039545 M link: rx=29096 tx=16586 heartbeats=5172 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1039545 M record: ram_used=51003514 ram_capacity=67108864 blocks=3114 dropped_blocks=0 records=47377 heartbeats=5172 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1039545 M card: state=saving save_on=1 boot=39 saved_seq=3113 unsaved=122 bytes=26866902 files=139 writes=6480 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1039545 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=12768 min_mm=-1
+1039545 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1039545 M power: state=awake for_s=1039 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1039 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1039545 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+1039545 M battery: mv=8421 min_mv=8295 mv_per_min_1m=10.6 5m=6.0 15m=7.7 30m=7.3 this_state=7.6 samples=103 rested_mv=8422
+1039545 M power_segments: none
+1039545 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1039545 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1039545 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1039545 M card_calls: core=9714 loop=5481 loop_max_us=15877
+1088478 W dhcp: No response from server. Retrying.
+1096477 W dhcp: No response from server. Retrying.
+1099819 M session: uptime_s=1099 mind_build=1adb2985 boot=39
+1099819 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1099819 M walks: started=0 ok=0 holds=0 catches=0
+1099819 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1099819 M refusals: total=0
+1099819 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8429 battery_min_mv=8295
+1099819 M link: rx=30784 tx=17548 heartbeats=5472 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1099819 M record: ram_used=53822122 ram_capacity=67108864 blocks=3286 dropped_blocks=0 records=50106 heartbeats=5472 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1099819 M card: state=saving save_on=1 boot=39 saved_seq=3285 unsaved=682 bytes=26996166 files=139 writes=6830 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1099819 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=13521 min_mm=-1
+1099819 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1099819 M power: state=awake for_s=1099 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1099 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1099819 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+1099819 M battery: mv=8429 min_mv=8295 mv_per_min_1m=9.9 5m=7.1 15m=7.7 30m=7.3 this_state=7.6 samples=109 rested_mv=8432
+1099819 M power_segments: none
+1099819 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1099819 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1099819 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1099819 M card_calls: core=10239 loop=5481 loop_max_us=15877
+1112478 W dhcp: No response from server. Retrying.
+1144477 W dhcp: No response from server. Retrying.
+1144477 W dhcp: Did not receive OFFER
+1160591 M session: uptime_s=1159 mind_build=1adb2985 boot=39
+1160591 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1160591 M walks: started=0 ok=0 holds=0 catches=0
+1160591 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1160591 M refusals: total=0
+1160591 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8439 battery_min_mv=8295
+1160591 M link: rx=32485 tx=18519 heartbeats=5776 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1160591 M record: ram_used=56852602 ram_capacity=67108864 blocks=3471 dropped_blocks=0 records=52849 heartbeats=5776 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1160591 M card: state=saving save_on=1 boot=39 saved_seq=3470 unsaved=122 bytes=27127202 files=139 writes=7206 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1160591 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=14281 min_mm=-1
+1160591 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1160591 M power: state=awake for_s=1160 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1160 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1160591 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+1160591 M battery: mv=8439 min_mv=8295 mv_per_min_1m=7.7 5m=8.0 15m=7.8 30m=7.4 this_state=7.6 samples=115 rested_mv=8441
+1160591 M power_segments: none
+1160591 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1160591 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1160591 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1160591 M card_calls: core=10803 loop=5481 loop_max_us=15877
+1208478 W dhcp: No response from server. Retrying.
+1216477 W dhcp: No response from server. Retrying.
+1221389 M session: uptime_s=1220 mind_build=1adb2985 boot=39
+1221389 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1221389 M walks: started=0 ok=0 holds=0 catches=0
+1221389 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1221389 M refusals: total=0
+1221389 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8444 battery_min_mv=8295
+1221389 M link: rx=34188 tx=19492 heartbeats=6080 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1221389 M record: ram_used=59900026 ram_capacity=67108864 blocks=3657 dropped_blocks=0 records=55597 heartbeats=6080 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1221389 M card: state=saving save_on=1 boot=39 saved_seq=3656 unsaved=122 bytes=27258290 files=139 writes=7584 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1221389 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=212 floor_ignored=15041 min_mm=-1
+1221389 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1221389 M power: state=awake for_s=1221 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1221 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1221389 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+1221389 M battery: mv=8444 min_mv=8295 mv_per_min_1m=4.3 5m=8.4 15m=7.7 30m=7.4 this_state=7.6 samples=121 rested_mv=8445
+1221389 M power_segments: none
+1221389 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1221389 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1221389 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1221389 M card_calls: core=11370 loop=5481 loop_max_us=15877
+1232478 W dhcp: No response from server. Retrying.
+1235217 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1235377 I guard decides: zone=green mm=none raw=779 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1235858 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1235938 I guard decides: zone=green mm=none raw=784 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1264477 W dhcp: No response from server. Retrying.
+1264477 W dhcp: Did not receive OFFER
+1281789 M session: uptime_s=1281 mind_build=1adb2985 boot=39
+1281789 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1281789 M walks: started=0 ok=0 holds=0 catches=0
+1281789 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1281789 M refusals: total=0
+1281789 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8448 battery_min_mv=8295
+1281789 M link: rx=35880 tx=20457 heartbeats=6381 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1281789 M record: ram_used=63226057 ram_capacity=67108864 blocks=3860 dropped_blocks=0 records=58331 heartbeats=6381 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1281789 M card: state=saving save_on=1 boot=39 saved_seq=3859 unsaved=201 bytes=27389747 files=139 writes=7998 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1281789 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=15793 min_mm=-1
+1281789 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1281789 M power: state=awake for_s=1281 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1281 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1281789 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+1281789 M battery: mv=8448 min_mv=8295 mv_per_min_1m=3.5 5m=7.7 15m=7.6 30m=7.4 this_state=7.6 samples=127 rested_mv=8450
+1281789 M power_segments: none
+1281789 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1281789 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1281789 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1281789 M card_calls: core=11991 loop=5481 loop_max_us=15877
+1328478 W dhcp: No response from server. Retrying.
+1336477 W dhcp: No response from server. Retrying.
+1342845 M session: uptime_s=1342 mind_build=1adb2985 boot=39
+1342845 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1342845 M walks: started=0 ok=0 holds=0 catches=0
+1342845 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1342845 M refusals: total=0
+1342845 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8453 battery_min_mv=8295
+1342845 M link: rx=37589 tx=21431 heartbeats=6686 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1342845 M record: ram_used=66323157 ram_capacity=67108864 blocks=4049 dropped_blocks=0 records=61093 heartbeats=6686 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1342845 M card: state=saving save_on=1 boot=39 saved_seq=4048 unsaved=725 bytes=27521352 files=139 writes=8382 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1342845 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=16556 min_mm=-1
+1342845 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1342845 M power: state=awake for_s=1342 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1342 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1342845 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1342845 M battery: mv=8453 min_mv=8295 mv_per_min_1m=3.4 5m=6.3 15m=7.4 30m=7.4 this_state=7.5 samples=133 rested_mv=8455
+1342845 M power_segments: none
+1342845 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1342845 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1342845 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1342845 M card_calls: core=12567 loop=5481 loop_max_us=15877
+1352478 W dhcp: No response from server. Retrying.
+1384477 W dhcp: No response from server. Retrying.
+1384477 W dhcp: Did not receive OFFER
+1403124 M session: uptime_s=1402 mind_build=1adb2985 boot=39
+1403124 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1403124 M walks: started=0 ok=0 holds=0 catches=0
+1403124 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1403124 M refusals: total=0
+1403124 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8459 battery_min_mv=8295
+1403124 M link: rx=39277 tx=22395 heartbeats=6987 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1403124 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=146 records=63817 heartbeats=6987 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1403124 M card: state=saving save_on=1 boot=39 saved_seq=4241 unsaved=122 bytes=27652062 files=139 writes=8774 write_max_us=95266 write_max_what=closing_the_block_file slow=0 errors=0 troubles=0 unsaved_max_s=13
+1403124 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=17310 min_mm=-1
+1403124 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1403124 M power: state=awake for_s=1403 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1403 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1403124 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1403124 M battery: mv=8459 min_mv=8295 mv_per_min_1m=1.9 5m=5.2 15m=7.0 30m=7.3 this_state=7.4 samples=139 rested_mv=8460
+1403124 M power_segments: none
+1403124 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1403124 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1403124 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1403124 M card_calls: core=13155 loop=5481 loop_max_us=15877
+1439794 W card: creating a block file took 103 ms (over 100; 1 slow calls so far)
+1448478 W dhcp: No response from server. Retrying.
+1456477 W dhcp: No response from server. Retrying.
+1464038 M session: uptime_s=1463 mind_build=1adb2985 boot=39
+1464038 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1464038 M walks: started=0 ok=0 holds=0 catches=0
+1464038 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1464038 M refusals: total=0
+1464038 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8461 battery_min_mv=8295
+1464038 M link: rx=40983 tx=23370 heartbeats=7291 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1464038 M record: ram_used=67092806 ram_capacity=67108864 blocks=4096 dropped_blocks=325 records=66572 heartbeats=7291 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1464038 M card: state=saving save_on=1 boot=39 saved_seq=4420 unsaved=326 bytes=27783025 files=140 writes=9140 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1464038 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=18071 min_mm=-1
+1464038 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1464038 M power: state=awake for_s=1464 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1464 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1464038 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1464038 M battery: mv=8461 min_mv=8295 mv_per_min_1m=2.9 5m=4.7 15m=6.7 30m=7.2 this_state=7.3 samples=146 rested_mv=8464
+1464038 M power_segments: none
+1464038 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1464038 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1464038 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1464038 M card_calls: core=13704 loop=5481 loop_max_us=15877
+1472478 W dhcp: No response from server. Retrying.
+1504477 W dhcp: No response from server. Retrying.
+1504477 W dhcp: Did not receive OFFER
+1524840 M session: uptime_s=1524 mind_build=1adb2985 boot=39
+1524840 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1524840 M walks: started=0 ok=0 holds=0 catches=0
+1524840 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1524840 M refusals: total=0
+1524840 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8466 battery_min_mv=8295
+1524840 M link: rx=42685 tx=24340 heartbeats=7595 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1524840 M record: ram_used=67093205 ram_capacity=67108864 blocks=4096 dropped_blocks=477 records=69313 heartbeats=7595 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1524840 M card: state=saving save_on=1 boot=39 saved_seq=4572 unsaved=725 bytes=27912248 files=140 writes=9450 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1524840 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=18831 min_mm=-1
+1524840 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1524840 M power: state=awake for_s=1524 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1524 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1524840 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1524840 M battery: mv=8466 min_mv=8295 mv_per_min_1m=3.9 5m=4.3 15m=6.5 30m=7.1 this_state=7.2 samples=152 rested_mv=8467
+1524840 M power_segments: none
+1524840 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1524840 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1524840 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1524840 M card_calls: core=14169 loop=5481 loop_max_us=15877
+1568478 W dhcp: No response from server. Retrying.
+1576477 W dhcp: No response from server. Retrying.
+1584933 M session: uptime_s=1584 mind_build=1adb2985 boot=39
+1584933 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1584933 M walks: started=0 ok=0 holds=0 catches=0
+1584933 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1584933 M refusals: total=0
+1584933 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8469 battery_min_mv=8295
+1584933 M link: rx=44367 tx=25300 heartbeats=7895 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1584933 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=641 records=72023 heartbeats=7895 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1584933 M card: state=saving save_on=1 boot=39 saved_seq=4736 unsaved=122 bytes=28041389 files=140 writes=9784 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1584933 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=19582 min_mm=-1
+1584933 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1584933 M power: state=awake for_s=1584 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1584 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1584933 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+1584933 M battery: mv=8469 min_mv=8295 mv_per_min_1m=4.5 5m=4.1 15m=6.2 30m=7.0 this_state=7.1 samples=158 rested_mv=8471
+1584933 M power_segments: none
+1584933 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1584933 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1584933 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1584933 M card_calls: core=14670 loop=5481 loop_max_us=15877
+1592478 W dhcp: No response from server. Retrying.
+1624477 W dhcp: No response from server. Retrying.
+1624477 W dhcp: Did not receive OFFER
+1645376 M session: uptime_s=1644 mind_build=1adb2985 boot=39
+1645376 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1645376 M walks: started=0 ok=0 holds=0 catches=0
+1645376 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1645376 M refusals: total=0
+1645376 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8470 battery_min_mv=8295
+1645376 M link: rx=46059 tx=26267 heartbeats=8197 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1645376 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=806 records=74750 heartbeats=8197 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1645376 M card: state=saving save_on=1 boot=39 saved_seq=4901 unsaved=122 bytes=28170613 files=140 writes=10120 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1645376 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=20338 min_mm=-1
+1645376 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1645376 M power: state=awake for_s=1645 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1645 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1645376 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1645376 M battery: mv=8470 min_mv=8295 mv_per_min_1m=1.5 5m=3.9 15m=6.0 30m=6.9 this_state=7.0 samples=164 rested_mv=8473
+1645376 M power_segments: none
+1645376 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1645376 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1645376 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1645376 M card_calls: core=15174 loop=5481 loop_max_us=15877
+1688478 W dhcp: No response from server. Retrying.
+1696477 W dhcp: No response from server. Retrying.
+1706252 M session: uptime_s=1705 mind_build=1adb2985 boot=39
+1706252 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1706252 M walks: started=0 ok=0 holds=0 catches=0
+1706252 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1706252 M refusals: total=0
+1706252 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8478 battery_min_mv=8295
+1706252 M link: rx=47764 tx=27240 heartbeats=8501 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1706252 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=996 records=77499 heartbeats=8501 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1706252 M card: state=saving save_on=1 boot=39 saved_seq=5091 unsaved=122 bytes=28301907 files=140 writes=10506 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1706252 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=21099 min_mm=-1
+1706252 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1706252 M power: state=awake for_s=1706 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1706 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1706252 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1706252 M battery: mv=8478 min_mv=8295 mv_per_min_1m=4.1 5m=3.4 15m=5.7 30m=6.8 this_state=6.9 samples=170 rested_mv=8478
+1706252 M power_segments: none
+1706252 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1706252 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1706252 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1706252 M card_calls: core=15753 loop=5481 loop_max_us=15877
+1712478 W dhcp: No response from server. Retrying.
+1744477 W dhcp: No response from server. Retrying.
+1744477 W dhcp: Did not receive OFFER
+1767102 M session: uptime_s=1766 mind_build=1adb2985 boot=39
+1767102 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1767102 M walks: started=0 ok=0 holds=0 catches=0
+1767102 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1767102 M refusals: total=0
+1767102 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8480 battery_min_mv=8295
+1767102 M link: rx=49468 tx=28212 heartbeats=8804 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1767102 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=1182 records=80248 heartbeats=8804 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1767102 M card: state=saving save_on=1 boot=39 saved_seq=5277 unsaved=122 bytes=28433047 files=140 writes=10884 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1767102 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=21859 min_mm=-1
+1767102 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1767102 M power: state=awake for_s=1767 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1767 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1767102 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1767102 M battery: mv=8480 min_mv=8295 mv_per_min_1m=4.6 5m=3.6 15m=5.4 30m=6.7 this_state=6.7 samples=176 rested_mv=8483
+1767102 M power_segments: none
+1767102 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1767102 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1767102 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1767102 M card_calls: core=16320 loop=5481 loop_max_us=15877
+1808478 W dhcp: No response from server. Retrying.
+1816477 W dhcp: No response from server. Retrying.
+1827340 M session: uptime_s=1826 mind_build=1adb2985 boot=39
+1827340 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1827340 M walks: started=0 ok=0 holds=0 catches=0
+1827340 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1827340 M refusals: total=0
+1827340 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8481 battery_min_mv=8295
+1827340 M link: rx=51154 tx=29175 heartbeats=9105 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1827340 M record: ram_used=67092627 ram_capacity=67108864 blocks=4096 dropped_blocks=1377 records=82966 heartbeats=9105 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1827340 M card: state=saving save_on=1 boot=39 saved_seq=5472 unsaved=147 bytes=28562921 files=140 writes=11280 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1827340 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=22612 min_mm=-1
+1827340 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1827340 M power: state=awake for_s=1827 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1827 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1827340 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1827340 M battery: mv=8481 min_mv=8295 mv_per_min_1m=3.4 5m=3.4 15m=5.0 30m=6.6 this_state=6.6 samples=180 rested_mv=8483
+1827340 M power_segments: none
+1827340 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1827340 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1827340 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1827340 M card_calls: core=16914 loop=5481 loop_max_us=15877
+1832478 W dhcp: No response from server. Retrying.
+1864477 W dhcp: No response from server. Retrying.
+1864477 W dhcp: Did not receive OFFER
+1887504 M session: uptime_s=1886 mind_build=1adb2985 boot=39
+1887504 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1887504 M walks: started=0 ok=0 holds=0 catches=0
+1887504 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1887504 M refusals: total=0
+1887504 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8484 battery_min_mv=8295
+1887504 M link: rx=52840 tx=30136 heartbeats=9406 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1887504 M record: ram_used=67092656 ram_capacity=67108864 blocks=4096 dropped_blocks=1569 records=85679 heartbeats=9406 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1887504 M card: state=saving save_on=1 boot=39 saved_seq=5664 unsaved=176 bytes=28692564 files=140 writes=11670 write_max_us=103169 write_max_what=creating_a_block_file slow=1 errors=0 troubles=0 unsaved_max_s=13
+1887504 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=215 floor_ignored=23364 min_mm=-1
+1887504 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1887504 M power: state=awake for_s=1887 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1887 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1887504 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1887504 M battery: mv=8484 min_mv=8295 mv_per_min_1m=2.1 5m=3.2 15m=4.5 30m=6.5 this_state=6.5 samples=180 rested_mv=8485
+1887504 M power_segments: none
+1887504 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1887504 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1887504 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1887504 M card_calls: core=17499 loop=5481 loop_max_us=15877
+1906529 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1906609 I guard decides: zone=green mm=none raw=225 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1907009 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1907089 I guard decides: zone=green mm=none raw=351 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1921330 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1921410 I guard decides: zone=green mm=none raw=407 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1924610 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1924850 I guard decides: zone=green mm=none raw=2040 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1927524 W card: creating a block file took 126 ms (over 100; 2 slow calls so far)
+1928478 W dhcp: No response from server. Retrying.
+1936477 W dhcp: No response from server. Retrying.
+1940930 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1941011 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1941331 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1941411 I guard decides: zone=green mm=none raw=2053 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1947825 M session: uptime_s=1947 mind_build=1adb2985 boot=39
+1947825 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+1947825 M walks: started=0 ok=0 holds=0 catches=0
+1947825 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+1947825 M refusals: total=0
+1947825 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8491 battery_min_mv=8295
+1947825 M link: rx=54528 tx=31099 heartbeats=9707 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+1947825 M record: ram_used=67093229 ram_capacity=67108864 blocks=4096 dropped_blocks=1754 records=88431 heartbeats=9707 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+1947825 M card: state=saving save_on=1 boot=39 saved_seq=5849 unsaved=749 bytes=28825688 files=141 writes=12058 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+1947825 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=223 floor_ignored=24110 min_mm=-1
+1947825 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+1947825 M power: state=awake for_s=1947 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=1947 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+1947825 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+1947825 M battery: mv=8491 min_mv=8295 mv_per_min_1m=1.7 5m=2.7 15m=4.1 30m=6.3 this_state=6.3 samples=180 rested_mv=8491
+1947825 M power_segments: none
+1947825 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+1947825 M state: now=SITTING confidence=30 changes=1 SITTING=1
+1947825 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+1947825 M card_calls: core=18081 loop=5481 loop_max_us=15877
+1948850 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1948930 I guard decides: zone=green mm=none raw=497 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1949010 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1949092 I guard decides: zone=green mm=none raw=493 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1950131 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1950211 I guard decides: zone=green mm=none raw=248 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1951171 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1951251 I guard decides: zone=green mm=none raw=363 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1951651 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1951731 I guard decides: zone=green mm=none raw=428 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1952211 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1952291 I guard decides: zone=green mm=none raw=375 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1952477 W dhcp: No response from server. Retrying.
+1952691 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1952852 I guard decides: zone=green mm=none raw=368 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1953251 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1953331 I guard decides: zone=green mm=none raw=465 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1954611 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1957652 I guard decides: zone=green mm=none raw=386 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1957971 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1958051 I guard decides: zone=green mm=none raw=365 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1958131 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1958611 I guard decides: zone=green mm=none raw=407 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1959091 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1961251 I guard decides: zone=green mm=none raw=363 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1961652 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1961731 I guard decides: zone=green mm=none raw=363 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1962372 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1962452 I guard decides: zone=green mm=none raw=373 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1963012 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1963492 I guard decides: zone=green mm=none raw=445 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1963571 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1963892 I guard decides: zone=green mm=none raw=340 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1963972 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1964052 I guard decides: zone=green mm=none raw=348 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1965011 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1965091 I guard decides: zone=green mm=none raw=360 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1965171 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1965331 I guard decides: zone=green mm=none raw=397 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1965411 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1965491 I guard decides: zone=green mm=none raw=391 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1966532 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1966612 I guard decides: zone=green mm=none raw=373 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1968052 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1968531 I guard decides: zone=green mm=none raw=404 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1968611 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1968852 I guard decides: zone=green mm=none raw=402 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1968932 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1969092 I guard decides: zone=green mm=none raw=377 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1969572 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1969652 I guard decides: zone=green mm=none raw=421 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1970132 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1970452 I guard decides: zone=green mm=none raw=400 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1970532 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1971892 I guard decides: zone=green mm=none raw=428 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1973492 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1973972 I guard decides: zone=green mm=none raw=397 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1974372 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1975412 I guard decides: zone=green mm=none raw=393 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1975812 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1975973 I guard decides: zone=green mm=none raw=426 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1976692 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1977892 I guard decides: zone=green mm=none raw=439 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1977972 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1978132 I guard decides: zone=green mm=none raw=416 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1978532 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1978772 I guard decides: zone=green mm=none raw=407 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1978852 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1980132 I guard decides: zone=green mm=none raw=428 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1980533 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1980772 I guard decides: zone=green mm=none raw=445 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1981492 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1981572 I guard decides: zone=green mm=none raw=358 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1983413 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1983493 I guard decides: zone=green mm=none raw=395 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1984477 W dhcp: No response from server. Retrying.
+1984477 W dhcp: Did not receive OFFER
+1990453 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1990613 I guard decides: zone=green mm=none raw=358 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1995733 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1995813 I guard decides: zone=green mm=none raw=203 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1997493 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+1997573 I guard decides: zone=green mm=none raw=407 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2008792 M session: uptime_s=2008 mind_build=1adb2985 boot=39
+2008792 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2008792 M walks: started=0 ok=0 holds=0 catches=0
+2008792 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2008792 M refusals: total=0
+2008792 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8485 battery_min_mv=8295
+2008792 M link: rx=56235 tx=32074 heartbeats=10011 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2008792 M record: ram_used=67092627 ram_capacity=67108864 blocks=4096 dropped_blocks=1908 records=91341 heartbeats=10011 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2008792 M card: state=saving save_on=1 boot=39 saved_seq=6003 unsaved=147 bytes=28977622 files=141 writes=12428 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2008792 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=421 floor_ignored=24674 min_mm=-1
+2008792 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2008792 M power: state=awake for_s=2008 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2008 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2008792 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+2008792 M battery: mv=8485 min_mv=8295 mv_per_min_1m=1.5 5m=2.2 15m=3.7 30m=6.1 this_state=6.1 samples=180 rested_mv=8491
+2008792 M power_segments: none
+2008792 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2008792 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2008792 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2008792 M card_calls: core=18636 loop=5481 loop_max_us=15877
+2026775 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2026855 I guard decides: zone=green mm=none raw=242 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2027334 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2027414 I guard decides: zone=green mm=none raw=256 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2032295 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2032455 I guard decides: zone=green mm=none raw=384 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2033735 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2033815 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2042695 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2042775 I guard decides: zone=green mm=none raw=452 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2048478 W dhcp: No response from server. Retrying.
+2054856 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2054936 I guard decides: zone=green mm=none raw=564 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2056477 W dhcp: No response from server. Retrying.
+2065497 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2065577 I guard decides: zone=green mm=none raw=393 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2066857 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2066937 I guard decides: zone=green mm=none raw=382 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2067576 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2067657 I guard decides: zone=green mm=none raw=397 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2068890 M session: uptime_s=2068 mind_build=1adb2985 boot=39
+2068890 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2068890 M walks: started=0 ok=0 holds=0 catches=0
+2068890 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2068890 M refusals: total=0
+2068890 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8490 battery_min_mv=8295
+2068890 M link: rx=57917 tx=33034 heartbeats=10311 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2068890 M record: ram_used=67092559 ram_capacity=67108864 blocks=4096 dropped_blocks=2092 records=94094 heartbeats=10311 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2068890 M card: state=saving save_on=1 boot=39 saved_seq=6187 unsaved=79 bytes=29112558 files=141 writes=12820 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2068890 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=431 floor_ignored=25415 min_mm=-1
+2068890 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2068890 M power: state=awake for_s=2068 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2068 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2068890 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2068890 M battery: mv=8490 min_mv=8295 mv_per_min_1m=2.6 5m=1.8 15m=3.4 30m=5.8 this_state=5.8 samples=180 rested_mv=8491
+2068890 M power_segments: none
+2068890 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2068890 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2068890 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2068890 M card_calls: core=19224 loop=5481 loop_max_us=15877
+2068136 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2068216 I guard decides: zone=green mm=none raw=451 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2068456 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2068536 I guard decides: zone=green mm=none raw=386 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2068697 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2068777 I guard decides: zone=green mm=none raw=405 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2070376 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2070456 I guard decides: zone=green mm=none raw=427 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2072478 W dhcp: No response from server. Retrying.
+2075177 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2075337 I guard decides: zone=green mm=none raw=457 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2075417 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2085177 I guard decides: zone=green mm=none raw=402 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2104477 W dhcp: No response from server. Retrying.
+2104477 W dhcp: Did not receive OFFER
+2129833 M session: uptime_s=2129 mind_build=1adb2985 boot=39
+2129833 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2129833 M walks: started=0 ok=0 holds=0 catches=0
+2129833 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2129833 M refusals: total=0
+2129833 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8486 battery_min_mv=8295
+2129833 M link: rx=59624 tx=34008 heartbeats=10616 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2129833 M record: ram_used=67093206 ram_capacity=67108864 blocks=4096 dropped_blocks=2274 records=96872 heartbeats=10616 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2129833 M card: state=saving save_on=1 boot=39 saved_seq=6369 unsaved=726 bytes=29246412 files=141 writes=13202 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2129833 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=559 floor_ignored=26049 min_mm=-1
+2129833 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2129833 M power: state=awake for_s=2129 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2129 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2129833 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2129833 M battery: mv=8486 min_mv=8295 mv_per_min_1m=-4.6 5m=1.4 15m=3.1 30m=5.6 this_state=5.6 samples=180 rested_mv=8490
+2129833 M power_segments: none
+2129833 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2129833 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2129833 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2129833 M card_calls: core=19797 loop=5481 loop_max_us=15877
+2131580 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2131740 I guard decides: zone=green mm=none raw=498 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2168478 W dhcp: No response from server. Retrying.
+2176477 W dhcp: No response from server. Retrying.
+2190281 M session: uptime_s=2189 mind_build=1adb2985 boot=39
+2190281 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2190281 M walks: started=0 ok=0 holds=0 catches=0
+2190281 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2190281 M refusals: total=0
+2190281 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8492 battery_min_mv=8295
+2190281 M link: rx=61316 tx=34975 heartbeats=10918 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2190281 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=2477 records=99609 heartbeats=10918 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2190281 M card: state=saving save_on=1 boot=39 saved_seq=6572 unsaved=122 bytes=29378348 files=141 writes=13616 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2190281 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=561 floor_ignored=26803 min_mm=-1
+2190281 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2190281 M power: state=awake for_s=2190 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2190 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2190281 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2190281 M battery: mv=8492 min_mv=8295 mv_per_min_1m=-1.0 5m=0.6 15m=2.7 30m=5.2 this_state=5.2 samples=180 rested_mv=8492
+2190281 M power_segments: none
+2190281 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2190281 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2190281 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2190281 M card_calls: core=20418 loop=5481 loop_max_us=15877
+2192478 W dhcp: No response from server. Retrying.
+2224477 W dhcp: No response from server. Retrying.
+2224477 W dhcp: Did not receive OFFER
+2250451 M session: uptime_s=2249 mind_build=1adb2985 boot=39
+2250451 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2250451 M walks: started=0 ok=0 holds=0 catches=0
+2250451 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2250451 M refusals: total=0
+2250451 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8492 battery_min_mv=8295
+2250451 M link: rx=63000 tx=35935 heartbeats=11218 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2250451 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=2669 records=102321 heartbeats=11218 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2250451 M card: state=saving save_on=1 boot=39 saved_seq=6764 unsaved=122 bytes=29508052 files=141 writes=14006 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2250451 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=561 floor_ignored=27555 min_mm=-1
+2250451 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2250451 M power: state=awake for_s=2250 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2250 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2250451 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+2250451 M battery: mv=8492 min_mv=8295 mv_per_min_1m=3.6 5m=0.6 15m=2.5 30m=4.9 this_state=4.9 samples=180 rested_mv=8495
+2250451 M power_segments: none
+2250451 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2250451 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2250451 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2250451 M card_calls: core=21003 loop=5481 loop_max_us=15877
+2288478 W dhcp: No response from server. Retrying.
+2296477 W dhcp: No response from server. Retrying.
+2310650 M session: uptime_s=2309 mind_build=1adb2985 boot=39
+2310650 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2310650 M walks: started=0 ok=0 holds=0 catches=0
+2310650 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2310650 M refusals: total=0
+2310650 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8485 battery_min_mv=8295
+2310650 M link: rx=64687 tx=36898 heartbeats=11519 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2310650 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=2859 records=105039 heartbeats=11519 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2310650 M card: state=saving save_on=1 boot=39 saved_seq=6954 unsaved=122 bytes=29637820 files=141 writes=14392 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2310650 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=561 floor_ignored=28307 min_mm=-1
+2310650 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2310650 M power: state=awake for_s=2310 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2310 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2310650 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+2310650 M battery: mv=8485 min_mv=8295 mv_per_min_1m=-2.1 5m=1.2 15m=2.2 30m=4.6 this_state=4.6 samples=180 rested_mv=8497
+2310650 M power_segments: none
+2310650 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2310650 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2310650 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2310650 M card_calls: core=21582 loop=5481 loop_max_us=15877
+2312478 W dhcp: No response from server. Retrying.
+2331109 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2331189 I guard decides: zone=green mm=none raw=370 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2331349 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2331429 I guard decides: zone=green mm=none raw=227 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2342309 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2342469 I guard decides: zone=green mm=none raw=363 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2344477 W dhcp: No response from server. Retrying.
+2344477 W dhcp: Did not receive OFFER
+2346469 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2346550 I guard decides: zone=green mm=none raw=411 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2368470 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2368550 I guard decides: zone=green mm=none raw=495 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2371531 M session: uptime_s=2370 mind_build=1adb2985 boot=39
+2371531 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2371531 M walks: started=0 ok=0 holds=0 catches=0
+2371531 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2371531 M refusals: total=0
+2371531 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8485 battery_min_mv=8295
+2371531 M link: rx=66392 tx=37871 heartbeats=11823 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2371531 M record: ram_used=67092656 ram_capacity=67108864 blocks=4096 dropped_blocks=3060 records=107812 heartbeats=11823 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2371531 M card: state=saving save_on=1 boot=39 saved_seq=7155 unsaved=176 bytes=29772345 files=141 writes=14808 write_max_us=126717 write_max_what=creating_a_block_file slow=2 errors=0 troubles=0 unsaved_max_s=13
+2371531 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=567 floor_ignored=29062 min_mm=-1
+2371531 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2371531 M power: state=awake for_s=2371 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2371 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2371531 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+2371531 M battery: mv=8485 min_mv=8295 mv_per_min_1m=-12.2 5m=-0.4 15m=1.8 30m=4.3 this_state=4.3 samples=180 rested_mv=8488
+2371531 M power_segments: none
+2371531 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2371531 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2371531 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2371531 M card_calls: core=22206 loop=5481 loop_max_us=15877
+2398352 W card: creating a block file took 137 ms (over 100; 3 slow calls so far)
+2408478 W dhcp: No response from server. Retrying.
+2416477 W dhcp: No response from server. Retrying.
+2429353 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+2429433 I guard decides: zone=green mm=none raw=2249 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2432341 M session: uptime_s=2431 mind_build=1adb2985 boot=39
+2432341 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2432341 M walks: started=0 ok=0 holds=0 catches=0
+2432341 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2432341 M refusals: total=0
+2432341 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8485 battery_min_mv=8295
+2432341 M link: rx=68093 tx=38843 heartbeats=12126 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2432341 M record: ram_used=67092627 ram_capacity=67108864 blocks=4096 dropped_blocks=3231 records=110565 heartbeats=12126 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2432341 M card: state=saving save_on=1 boot=39 saved_seq=7326 unsaved=147 bytes=29903679 files=142 writes=15162 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2432341 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=29821 min_mm=-1
+2432341 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2432341 M power: state=awake for_s=2432 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2432 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2432341 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2432341 M battery: mv=8485 min_mv=8295 mv_per_min_1m=7.5 5m=-1.3 15m=1.3 30m=3.9 this_state=3.9 samples=180 rested_mv=8493
+2432341 M power_segments: none
+2432341 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2432341 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2432341 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2432341 M card_calls: core=22737 loop=5481 loop_max_us=15877
+2432478 W dhcp: No response from server. Retrying.
+2464477 W dhcp: No response from server. Retrying.
+2464477 W dhcp: Did not receive OFFER
+2493103 M session: uptime_s=2492 mind_build=1adb2985 boot=39
+2493103 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2493103 M walks: started=0 ok=0 holds=0 catches=0
+2493103 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2493103 M refusals: total=0
+2493103 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8474 battery_min_mv=8295
+2493103 M link: rx=69795 tx=39814 heartbeats=12430 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2493103 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=3419 records=113314 heartbeats=12430 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2493103 M card: state=saving save_on=1 boot=39 saved_seq=7514 unsaved=122 bytes=30034965 files=142 writes=15544 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2493103 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=30581 min_mm=-1
+2493103 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2493103 M power: state=awake for_s=2493 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2493 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2493103 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2493103 M battery: mv=8474 min_mv=8295 mv_per_min_1m=-0.7 5m=-1.9 15m=1.0 30m=3.6 this_state=3.6 samples=180 rested_mv=8498
+2493103 M power_segments: none
+2493103 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2493103 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2493103 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2493103 M card_calls: core=23310 loop=5481 loop_max_us=15877
+2528478 W dhcp: No response from server. Retrying.
+2536477 W dhcp: No response from server. Retrying.
+2552478 W dhcp: No response from server. Retrying.
+2553662 M session: uptime_s=2552 mind_build=1adb2985 boot=39
+2553662 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2553662 M walks: started=0 ok=0 holds=0 catches=0
+2553662 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2553662 M refusals: total=0
+2553662 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8482 battery_min_mv=8295
+2553662 M link: rx=71491 tx=40780 heartbeats=12732 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2553662 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=3594 records=116044 heartbeats=12732 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2553662 M card: state=saving save_on=1 boot=39 saved_seq=7689 unsaved=122 bytes=30164652 files=142 writes=15900 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2553662 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=31338 min_mm=-1
+2553662 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2553662 M power: state=awake for_s=2553 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2553 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2553662 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2553662 M battery: mv=8482 min_mv=8295 mv_per_min_1m=2.6 5m=-1.9 15m=0.6 30m=3.3 this_state=3.3 samples=180 rested_mv=8489
+2553662 M power_segments: none
+2553662 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2553662 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2553662 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2553662 M card_calls: core=23844 loop=5481 loop_max_us=15877
+2584477 W dhcp: No response from server. Retrying.
+2584477 W dhcp: Did not receive OFFER
+2614703 M session: uptime_s=2613 mind_build=1adb2985 boot=39
+2614703 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2614703 M walks: started=0 ok=0 holds=0 catches=0
+2614703 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2614703 M refusals: total=0
+2614703 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8487 battery_min_mv=8295
+2614703 M link: rx=73200 tx=41756 heartbeats=13037 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2614703 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=3790 records=118803 heartbeats=13037 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2614703 M card: state=saving save_on=1 boot=39 saved_seq=7885 unsaved=122 bytes=30296505 files=142 writes=16296 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2614703 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=32101 min_mm=-1
+2614703 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2614703 M power: state=awake for_s=2614 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2614 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2614703 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2614703 M battery: mv=8487 min_mv=8295 mv_per_min_1m=1.0 5m=0.0 15m=0.2 30m=3.0 this_state=3.0 samples=180 rested_mv=8494
+2614703 M power_segments: none
+2614703 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2614703 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2614703 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2614703 M card_calls: core=24438 loop=5481 loop_max_us=15877
+2648478 W dhcp: No response from server. Retrying.
+2656477 W dhcp: No response from server. Retrying.
+2672478 W dhcp: No response from server. Retrying.
+2674946 M session: uptime_s=2674 mind_build=1adb2985 boot=39
+2674946 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2674946 M walks: started=0 ok=0 holds=0 catches=0
+2674946 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2674946 M refusals: total=0
+2674946 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8482 battery_min_mv=8295
+2674946 M link: rx=74886 tx=42719 heartbeats=13338 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2674946 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=3983 records=121540 heartbeats=13338 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2674946 M card: state=saving save_on=1 boot=39 saved_seq=8078 unsaved=122 bytes=30427433 files=142 writes=16690 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2674946 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=32854 min_mm=-1
+2674946 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2674946 M power: state=awake for_s=2674 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2674 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2674946 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2674946 M battery: mv=8482 min_mv=8295 mv_per_min_1m=1.5 5m=1.0 15m=0.1 30m=2.7 this_state=2.7 samples=180 rested_mv=8496
+2674946 M power_segments: none
+2674946 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2674946 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2674946 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2674946 M card_calls: core=25029 loop=5481 loop_max_us=15877
+2704477 W dhcp: No response from server. Retrying.
+2704477 W dhcp: Did not receive OFFER
+2735356 M session: uptime_s=2734 mind_build=1adb2985 boot=39
+2735356 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2735356 M walks: started=0 ok=0 holds=0 catches=0
+2735356 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2735356 M refusals: total=0
+2735356 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8489 battery_min_mv=8295
+2735356 M link: rx=76579 tx=43685 heartbeats=13639 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2735356 M record: ram_used=67092627 ram_capacity=67108864 blocks=4096 dropped_blocks=4187 records=124279 heartbeats=13639 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2735356 M card: state=saving save_on=1 boot=39 saved_seq=8282 unsaved=147 bytes=30558274 files=142 writes=17102 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2735356 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=33609 min_mm=-1
+2735356 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2735356 M power: state=awake for_s=2735 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2735 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2735356 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2735356 M battery: mv=8489 min_mv=8295 mv_per_min_1m=19.2 5m=1.3 15m=0.0 30m=2.4 this_state=2.4 samples=180 rested_mv=8501
+2735356 M power_segments: none
+2735356 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2735356 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2735356 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2735356 M card_calls: core=25647 loop=5481 loop_max_us=15877
+2768478 W dhcp: No response from server. Retrying.
+2776477 W dhcp: No response from server. Retrying.
+2792478 W dhcp: No response from server. Retrying.
+2796319 M session: uptime_s=2795 mind_build=1adb2985 boot=39
+2796319 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2796319 M walks: started=0 ok=0 holds=0 catches=0
+2796319 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2796319 M refusals: total=0
+2796319 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8496 battery_min_mv=8295
+2796319 M link: rx=78286 tx=44659 heartbeats=13944 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2796319 M record: ram_used=67092656 ram_capacity=67108864 blocks=4096 dropped_blocks=4403 records=127034 heartbeats=13944 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2796319 M card: state=saving save_on=1 boot=39 saved_seq=8498 unsaved=176 bytes=30690819 files=142 writes=17542 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2796319 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=34371 min_mm=-1
+2796319 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2796319 M power: state=awake for_s=2796 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2796 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2796319 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+2796319 M battery: mv=8496 min_mv=8295 mv_per_min_1m=4.6 5m=3.1 15m=0.2 30m=2.1 this_state=2.1 samples=180 rested_mv=8503
+2796319 M power_segments: none
+2796319 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2796319 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2796319 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2796319 M card_calls: core=26307 loop=5481 loop_max_us=15877
+2824477 W dhcp: No response from server. Retrying.
+2824477 W dhcp: Did not receive OFFER
+2856678 M session: uptime_s=2855 mind_build=1adb2985 boot=39
+2856678 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2856678 M walks: started=0 ok=0 holds=0 catches=0
+2856678 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2856678 M refusals: total=0
+2856678 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8498 battery_min_mv=8295
+2856678 M link: rx=79975 tx=45624 heartbeats=14245 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2856678 M record: ram_used=67092627 ram_capacity=67108864 blocks=4096 dropped_blocks=4595 records=129756 heartbeats=14245 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2856678 M card: state=saving save_on=1 boot=39 saved_seq=8690 unsaved=147 bytes=30820742 files=142 writes=17930 write_max_us=137819 write_max_what=creating_a_block_file slow=3 errors=0 troubles=0 unsaved_max_s=13
+2856678 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=35125 min_mm=-1
+2856678 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2856678 M power: state=awake for_s=2856 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2856 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2856678 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+2856678 M battery: mv=8498 min_mv=8295 mv_per_min_1m=1.4 5m=3.2 15m=0.3 30m=1.9 this_state=1.9 samples=180 rested_mv=8507
+2856678 M power_segments: none
+2856678 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2856678 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2856678 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2856678 M card_calls: core=26889 loop=5481 loop_max_us=15877
+2883661 W card: creating a block file took 142 ms (over 100; 4 slow calls so far)
+2888478 W dhcp: No response from server. Retrying.
+2896477 W dhcp: No response from server. Retrying.
+2912478 W dhcp: No response from server. Retrying.
+2917716 M session: uptime_s=2916 mind_build=1adb2985 boot=39
+2917716 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2917716 M walks: started=0 ok=0 holds=0 catches=0
+2917716 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2917716 M refusals: total=0
+2917716 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8508 battery_min_mv=8295
+2917716 M link: rx=81684 tx=46598 heartbeats=14550 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2917716 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=4776 records=132512 heartbeats=14550 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2917716 M card: state=saving save_on=1 boot=39 saved_seq=8871 unsaved=122 bytes=30952273 files=143 writes=18302 write_max_us=142338 write_max_what=creating_a_block_file slow=4 errors=0 troubles=0 unsaved_max_s=13
+2917716 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=35888 min_mm=-1
+2917716 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2917716 M power: state=awake for_s=2917 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2917 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2917716 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=39 throttled=0x0
+2917716 M battery: mv=8508 min_mv=8295 mv_per_min_1m=4.2 5m=3.4 15m=0.6 30m=1.7 this_state=1.7 samples=180 rested_mv=8509
+2917716 M power_segments: none
+2917716 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2917716 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2917716 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2917716 M card_calls: core=27447 loop=5481 loop_max_us=15877
+2944477 W dhcp: No response from server. Retrying.
+2944477 W dhcp: Did not receive OFFER
+2977801 M session: uptime_s=2977 mind_build=1adb2985 boot=39
+2977801 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+2977801 M walks: started=0 ok=0 holds=0 catches=0
+2977801 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+2977801 M refusals: total=0
+2977801 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8510 battery_min_mv=8295
+2977801 M link: rx=83366 tx=47558 heartbeats=14850 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+2977801 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=4939 records=135229 heartbeats=14850 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+2977801 M card: state=saving save_on=1 boot=39 saved_seq=9034 unsaved=122 bytes=31080916 files=143 writes=18632 write_max_us=142338 write_max_what=creating_a_block_file slow=4 errors=0 troubles=0 unsaved_max_s=13
+2977801 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=36639 min_mm=-1
+2977801 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+2977801 M power: state=awake for_s=2977 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=2977 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+2977801 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+2977801 M battery: mv=8510 min_mv=8295 mv_per_min_1m=8.1 5m=3.8 15m=1.0 30m=1.6 this_state=1.6 samples=180 rested_mv=8513
+2977801 M power_segments: none
+2977801 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+2977801 M state: now=SITTING confidence=30 changes=1 SITTING=1
+2977801 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+2977801 M card_calls: core=27942 loop=5481 loop_max_us=15877
+3008478 W dhcp: No response from server. Retrying.
+3016477 W dhcp: No response from server. Retrying.
+3027410 W card: closing the block file took 111 ms (over 100; 5 slow calls so far)
+3032478 W dhcp: No response from server. Retrying.
+3038604 M session: uptime_s=3037 mind_build=1adb2985 boot=39
+3038604 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+3038604 M walks: started=0 ok=0 holds=0 catches=0
+3038604 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+3038604 M refusals: total=0
+3038604 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8511 battery_min_mv=8295
+3038604 M link: rx=85069 tx=48530 heartbeats=15153 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+3038604 M record: ram_used=67092670 ram_capacity=67108864 blocks=4096 dropped_blocks=5149 records=137987 heartbeats=15153 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+3038604 M card: state=saving save_on=1 boot=39 saved_seq=9244 unsaved=190 bytes=31213333 files=143 writes=19062 write_max_us=165183 write_max_what=closing_the_block_file slow=6 errors=0 troubles=0 unsaved_max_s=13
+3038604 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=37399 min_mm=-1
+3038604 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+3038604 M power: state=awake for_s=3038 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=3038 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+3038604 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+3038604 M battery: mv=8511 min_mv=8295 mv_per_min_1m=4.5 5m=4.3 15m=1.5 30m=1.6 this_state=1.6 samples=180 rested_mv=8525
+3038604 M power_segments: none
+3038604 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+3038604 M state: now=SITTING confidence=30 changes=1 SITTING=1
+3038604 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+3038604 M card_calls: core=28587 loop=5481 loop_max_us=15877
+3041707 W card: closing the block file took 167 ms (over 100; 7 slow calls so far)
+3064477 W dhcp: No response from server. Retrying.
+3064477 W dhcp: Did not receive OFFER
+3099499 M session: uptime_s=3098 mind_build=1adb2985 boot=39
+3099499 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+3099499 M walks: started=0 ok=0 holds=0 catches=0
+3099499 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+3099499 M refusals: total=0
+3099499 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8513 battery_min_mv=8295
+3099499 M link: rx=86774 tx=49504 heartbeats=15458 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+3099499 M record: ram_used=67092602 ram_capacity=67108864 blocks=4096 dropped_blocks=5383 records=140737 heartbeats=15458 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+3099499 M card: state=saving save_on=1 boot=39 saved_seq=9478 unsaved=122 bytes=31346408 files=143 writes=19536 write_max_us=167433 write_max_what=closing_the_block_file slow=7 errors=0 troubles=0 unsaved_max_s=13
+3099499 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=38160 min_mm=-1
+3099499 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+3099499 M power: state=awake for_s=3099 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=3099 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+3099499 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+3099499 M battery: mv=8513 min_mv=8295 mv_per_min_1m=1.0 5m=4.4 15m=1.9 30m=1.5 this_state=1.5 samples=180 rested_mv=8525
+3099499 M power_segments: none
+3099499 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+3099499 M state: now=SITTING confidence=30 changes=1 SITTING=1
+3099499 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+3099499 M card_calls: core=29298 loop=5481 loop_max_us=15877
+3128478 W dhcp: No response from server. Retrying.
+3136477 W dhcp: No response from server. Retrying.
+3152478 W dhcp: No response from server. Retrying.
+3156089 I host: connection from 169.254.162.61:53192 (slot 0)
+3156090 I host: client 0 connected (1 open)
+3156124 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2629 us
+3156124 I host: client 0 is a client (1 of 4)
+3156193 I host: client 0 has control (keepalive)
+3156193 I guard decides: zone=green mm=none raw=595 seen=floor blue=120 floor_from=-1 action=watch state=laptop: eyes only
+3156198 I host: client 0 sends a body image: build 47e7a72e, 29504 bytes, crc32 64166456, persist
+3156425 I flash: build 47e7a72e, 29504 bytes, 231 pages; the body ran 1adb2985
+3156426 D flash: resetting (attempt 1)
+3156426 I host: client 0: flashing the body (link paused)
+3156626 D flash: syncing (attempt 1)
+3156993 I flash: optiboot in sync 467 ms after release (attempt 1)
+3156997 D flash: programming (attempt 1)
+3157032 W PL011 line errors: break 1 overrun 1 (FIFO 0, RX ring full 1) framing 1 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+3161714 I flash: programmed 231 pages in 4721 ms
+3161714 D flash: verifying (attempt 1)
+3165356 I flash: verified 231 pages, 8363 ms in all
+3165409 I link disconnected
+3165409 I link connected
+3165409 D flash: booting (attempt 1)
+3165409 I body lost (no telemetry for 300 ms)
+3165459 D STATS_REQ seq=117: no answer, retry 1
+3165510 D STATS_REQ seq=118: no answer, retry 2
+3165560 D STATS_REQ seq=119: no answer, retry 3
+3165611 W STATS_REQ: no answer after 4 tries
+3165934 W body rebooted: new HELLO (reset cause FLASHED)
+3165934 I HELLO proto 3.5 build 47e7a72e reset FLASHED config OK caps 0x1f epoch 6
+3165935 I flash: done in 9509 ms: HELLO build 47e7a72e reset FLASHED
+3165935 I body flashed from the laptop: build 47e7a72e, HELLO build 47e7a72e reset FLASHED
+3166036 I --persist: wrote body.bin (29504 bytes) and body.json for build 47e7a72e: the boot flash check keeps it
+3166041 I HELLO proto 3.5 build 47e7a72e reset FLASHED config OK caps 0x1f epoch 6
+3166041 I event BOOT arg=1 epoch=6
+3166041 I body alive
+3166041 W PL011 line errors: break 2 overrun 1 (FIFO 0, RX ring full 1) framing 1 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+3166045 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+3166051 I host: client 0 sends a kernel image: 1244140 bytes, crc32 e0e90ac2
+3166882 M session: uptime_s=3166 mind_build=1adb2985 boot=39
+3166882 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+3166882 M walks: started=0 ok=0 holds=0 catches=0
+3166882 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+3166882 M refusals: total=0
+3166882 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=3 reboots=1 battery_mv=8509 battery_min_mv=8295
+3166882 M link: rx=88403 tx=50444 heartbeats=15747 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+3166882 M record: ram_used=67094199 ram_capacity=67108864 blocks=4096 dropped_blocks=5565 records=143475 heartbeats=15747 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+3166882 M card: state=saving save_on=1 boot=39 saved_seq=9660 unsaved=1719 bytes=31478759 files=143 writes=19911 write_max_us=167433 write_max_what=closing_the_block_file slow=7 errors=0 troubles=0 unsaved_max_s=1
+3166882 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=568 floor_ignored=38882 min_mm=-1
+3166882 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+3166882 M power: state=awake for_s=3166 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=3166 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+3166882 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=38 throttled=0x0
+3166882 M battery: mv=8509 min_mv=8295 mv_per_min_1m=1.1 5m=3.6 15m=2.4 30m=1.5 this_state=1.5 samples=180 rested_mv=8523
+3166882 M power_segments: none
+3166882 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+3166882 M state: now=SITTING confidence=30 changes=1 SITTING=1
+3166882 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+3166882 M card_calls: core=29859 loop=5482 loop_max_us=15877
+3166380 I state: SITTING -> RESTING (pitch -4.5 roll -0.6, asked none, confidence 70)
+3166436 I body params: 19 of 19 read, 0 off the spec's default
+3167459 I state: RESTING -> UNKNOWN (pitch -11.1 roll -2.2, asked none, confidence 0)
+3168860 I state: UNKNOWN -> SITTING (pitch -14.7 roll -3.1, asked none, confidence 27)
+3172984 W smsc951x: RX error (status 0x4788422)
+3175210 W smsc951x: RX error (status 0x4018426)
+3184477 W dhcp: No response from server. Retrying.
+3184477 W dhcp: Did not receive OFFER
+3185930 I update: image good: 1244140 bytes, crc32 e0e90ac2, the mind kernel's marker found
+3185930 I host: client 0: updating the kernel on the SD card (link paused)
+3185938 I update: writing kernel7.new (1244140 bytes; the link is paused)
+3188625 I update: kernel7.new written: 1244140 bytes in 2694 ms
+3189399 I update: kernel7.new read back: 1244140 bytes, crc32 e0e90ac2, in 773 ms
+3189421 I update: kernel7.img -> kernel7.old (for the swap)
+3189473 I update: installed: kernel7.img is the new kernel (1244140 bytes, crc32 e0e90ac2), in 73 ms
+3189473 W host: kernel updated on the SD card: rebooting into it (REST latched)
+3189474 I event WATCHDOG arg=0 epoch=7
+3189474 I cleared goals SET_POSTURE (WATCHDOG)
+3189480 I event LINK_RESTORED arg=0 epoch=7
+3189525 D STATS_REQ seq=210: no answer, retry 1

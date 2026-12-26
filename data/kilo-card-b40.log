@@ -1,0 +1,138 @@
+0 I Kilo mind, build 47e7a72e (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 37 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+68 W camera: none: nothing answers at I2C address 0x36 (no acknowledge, 3 tries)
+71 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+72 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+73 I balance on by default (Kp 253/256)
+74 I IR remote on
+74 I state estimate on; stand, sit and rest are the engine's moves from the model
+75 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+78 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+79 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+80 I link connected
+85 I card: core 1 runs the saver's card calls (cores 2 and 3 halted)
+99 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+99 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+100 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+100 I timer: SpeedFactor is 1.51
+101 I HELLO proto 3.5 build 47e7a72e reset FLASHED config OK caps 0x1f epoch 8
+101 I first HELLO 0.884 s after the kernel started (answering HELLO_REQ)
+108 I event LINK_RESTORED arg=0 epoch=8
+112 I body alive
+652 I SD: FAT partition mounted in 538 ms (card 537 ms; the main loop waited)
+669 I boot flash check: the body runs build 47e7a72e, the card has build 47e7a72e (29504 bytes): no flash (card read in 555 ms)
+718 I boot flash check: wrote body-result.txt (outcome same, 506 bytes)
+718 I emmc: Found a valid version 4.xx SD card
+2343 I USB scan for Ethernet: done, 1625 ms (the main loop waited)
+2343 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+2345 I event WATCHDOG arg=0 epoch=9
+2348 I guard decides: zone=green mm=none raw=603 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2349 I signal ready why=ready
+2350 I sound play name=mew asked=mew why=ready volume=70 ms=950
+2350 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+2350 I usbdev0-1: Interface int9-0-1 found
+2350 W usbdev0-1: Function is not supported
+2350 I usbdev0-1: Interface int9-0-2 found
+2350 W PL011 line errors: break 1 overrun 1 (FIFO 0, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+2351 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+2354 I usbdev0-1: Using device/interface int9-0-2
+2354 I usbdev0-1: Device ven424-ec00 found (HS)
+2354 I usbdev0-1: Using device/interface ven424-ec00
+2369 I event LINK_RESTORED arg=0 epoch=9
+2670 I state: UNKNOWN -> SITTING (pitch -16.3 roll -2.6, asked none, confidence 30)
+2775 I body params: 19 of 19 read, 0 off the spec's default
+3170 I card: kilorec/ has 143 files (30790 KB) of earlier boots; this is boot 40
+4350 I Ethernet link up, 4250 ms after the net task started
+4638 I card: 256 runs of earlier boots listed (kilo runs --host)
+5574 M session: uptime_s=4 mind_build=47e7a72e boot=40
+5574 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+5574 M walks: started=0 ok=0 holds=0 catches=0
+5574 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+5574 M refusals: total=0
+5574 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=3 reboots=0 battery_mv=8512 battery_min_mv=8511
+5574 M link: rx=142 tx=65 heartbeats=10 decode_errors=1 crc=0 cobs=0 overflow=1 tx_deferred=0 tx_short=0
+5574 M record: ram_used=16574 ram_capacity=67108864 blocks=2 dropped_blocks=0 records=273 heartbeats=10 runs=0 loop_max_us=19038 period_max_us=2233171 long_passes=0 quiet_stalls=0
+5574 M card: state=saving save_on=1 boot=40 saved_seq=1 unsaved=190 bytes=31541771 files=144 writes=5 write_max_us=56551 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+5574 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=53 min_mm=-1
+5574 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+5574 M power: state=awake for_s=5 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=5 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+5574 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+5574 M battery: mv=8512 min_mv=8511 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8524
+5574 M power_segments: none
+5574 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+5574 M state: now=SITTING confidence=30 changes=1 SITTING=1
+5574 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+5574 M card_calls: core=7 loop=522 loop_max_us=16072
+7351 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+7351 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8115 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 47e7a72e) at 169.254.75.73: kilo find, kilo status --host kilo.local
+8241 I host: connection from 169.254.162.61:53180 (slot 0)
+8242 I host: client 0 connected (1 open)
+8258 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2637 us
+8258 I host: client 0 is a client (1 of 4)
+8270 I host: client 0 closed
+8595 W dhcp: No response from server. Retrying.
+15688 I host: connection from 169.254.162.61:53156 (slot 0)
+15689 I host: client 0 connected (1 open)
+15710 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2625 us
+15710 I host: client 0 is a client (1 of 4)
+16596 W dhcp: No response from server. Retrying.
+17877 I host: client 0 closed
+18435 I host: connection from 169.254.162.61:53160 (slot 0)
+18436 I host: client 0 connected (1 open)
+18459 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2633 us
+18459 I host: client 0 is a client (1 of 4)
+18463 I host: client 0 closed
+32595 W dhcp: No response from server. Retrying.
+32988 I host: connection from 169.254.162.61:53224 (slot 0)
+32989 I host: client 0 connected (1 open)
+33014 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2632 us
+33014 I host: client 0 is a client (1 of 4)
+33873 I host: client 0 closed
+64596 W dhcp: No response from server. Retrying.
+64596 W dhcp: Did not receive OFFER
+65854 M session: uptime_s=64 mind_build=47e7a72e boot=40
+65854 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+65854 M walks: started=0 ok=0 holds=0 catches=0
+65854 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+65854 M refusals: total=0
+65854 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=3 reboots=0 battery_mv=8506 battery_min_mv=8501
+65854 M link: rx=1831 tx=1028 heartbeats=311 decode_errors=1 crc=0 cobs=0 overflow=1 tx_deferred=0 tx_short=0
+65854 M record: ram_used=2769000 ram_capacity=67108864 blocks=170 dropped_blocks=0 records=3025 heartbeats=311 runs=0 loop_max_us=19038 period_max_us=2233171 long_passes=0 quiet_stalls=0
+65854 M card: state=saving save_on=1 boot=40 saved_seq=169 unsaved=104 bytes=31672530 files=144 writes=355 write_max_us=56551 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=4
+65854 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=807 min_mm=-1
+65854 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+65854 M power: state=awake for_s=65 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=65 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+65854 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=37 throttled=0x0
+65854 M battery: mv=8506 min_mv=8501 mv_per_min_1m=-1.9 5m=-1.9 15m=-1.9 30m=-1.9 this_state=? samples=6 rested_mv=8517
+65854 M power_segments: none
+65854 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+65854 M state: now=SITTING confidence=30 changes=1 SITTING=1
+65854 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+65854 M card_calls: core=532 loop=523 loop_max_us=16072
+77635 I host: connection from 169.254.162.61:53196 (slot 0)
+77636 I host: client 0 connected (1 open)
+77660 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2624 us
+77660 I host: client 0 is a client (1 of 4)
+77740 I host: client 0 has control (keepalive)
+77740 I guard decides: zone=green mm=none raw=642 seen=floor blue=120 floor_from=-1 action=watch state=laptop: eyes only
+77747 I host: client 0 sends a kernel image: 1244140 bytes, crc32 ae4068fc, force
+78240 W smsc951x: RX error (status 0x4B48422)
+95408 W smsc951x: RX error (status 0x4038426)
+95834 W smsc951x: RX error (status 0x4A98422)
+99675 W smsc951x: RX error (status 0x4648422)
+101828 I update: image good: 1244140 bytes, crc32 ae4068fc, the mind kernel's marker found
+101828 I host: client 0: updating the kernel on the SD card (link paused)
+101835 I update: writing kernel7.new (1244140 bytes; the link is paused)
+104354 I update: kernel7.new written: 1244140 bytes in 2526 ms
+105074 I update: kernel7.new read back: 1244140 bytes, crc32 ae4068fc, in 718 ms
+105095 I update: kernel7.img -> kernel7.old (for the swap)
+105147 I update: installed: kernel7.img is the new kernel (1244140 bytes, crc32 ae4068fc), in 72 ms
+105147 W host: kernel updated on the SD card: rebooting into it (REST latched)
+105148 I event WATCHDOG arg=0 epoch=10
+105148 I cleared goals SET_POSTURE (WATCHDOG)
+105148 W PL011 line errors: break 1 overrun 2 (FIFO 0, RX ring full 2) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+105153 I event LINK_RESTORED arg=0 epoch=10
+105199 D STATS_REQ seq=249: no answer, retry 1

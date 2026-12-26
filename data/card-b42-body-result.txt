@@ -1,0 +1,11 @@
+kilo-body-result 1
+outcome: same
+image: build 47e7a72e size 29504 crc32 64166456
+why: the body already runs the card's build
+body before: build 47e7a72e
+battery: 8524 mV at rest
+mind: build 47e7a72e, 588 ms after the link came up
+next boot: nothing to do: the body runs the card's build
+log:
+  0.652 I SD: FAT partition mounted in 538 ms (card 537 ms; the main loop waited)
+  0.669 I boot flash check: the body runs build 47e7a72e, the card has build 47e7a72e (29504 bytes): no flash (card read in 555 ms)

@@ -1,0 +1,346 @@
+0 I Kilo mind, build 47e7a72e (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 23 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+1008 W camera: none: nothing answers at I2C address 0x36 (no acknowledge, 5 tries)
+1011 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+1012 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+1013 I balance on by default (Kp 253/256)
+1014 I IR remote on
+1014 I state estimate on; stand, sit and rest are the engine's moves from the model
+1016 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+1018 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+1020 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+1020 I link connected
+1025 I card: core 1 runs the saver's card calls (cores 2 and 3 halted)
+1040 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+1040 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+1040 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+1040 I timer: SpeedFactor is 1.51
+1069 I body alive
+1071 I guard decides: zone=green mm=none raw=309 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+1390 I state: UNKNOWN -> MOVING (pitch +6.5 roll -3.9, asked none, confidence 0)
+1790 I state: MOVING -> RESTING (pitch +2.3 roll -2.9, asked none, confidence 80)
+2037 W PL011 line errors: break 1 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 41 of 2047 b
+2042 I HELLO proto 3.5 build 47e7a72e reset COLD config OK caps 0x1f epoch 6
+2042 I first HELLO 2.811 s after the kernel started (answering HELLO_REQ)
+2575 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+2591 I boot flash check: the body runs build 47e7a72e, the card has build 47e7a72e (29504 bytes): no flash (card read in 546 ms)
+2591 I emmc: Found a valid version 4.xx SD card
+4216 I USB scan for Ethernet: done, 1624 ms (the main loop waited)
+4216 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+4217 I event WATCHDOG arg=0 epoch=7
+4221 I signal ready why=ready
+4222 I sound play name=mew asked=mew why=ready volume=70 ms=950
+4222 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+4222 I usbdev0-1: Interface int9-0-1 found
+4222 W usbdev0-1: Function is not supported
+4222 I usbdev0-1: Interface int9-0-2 found
+4222 W PL011 line errors: break 1 overrun 2 (FIFO 1, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+4226 I usbdev0-1: Using device/interface int9-0-2
+4226 I usbdev0-1: Device ven424-ec00 found (HS)
+4226 I usbdev0-1: Using device/interface ven424-ec00
+4227 I event LINK_RESTORED arg=0 epoch=7
+4270 D CAL_GET seq=61: no answer, retry 1
+4274 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+4682 I body params: 19 of 19 read, 0 off the spec's default
+5057 I card: kilorec/ has 146 files (32082 KB) of earlier boots; this is boot 42
+5717 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+5792 I guard decides: zone=green mm=none raw=358 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+6109 I state: RESTING -> UNKNOWN (pitch -9.7 roll +0.0, asked none, confidence 0)
+6219 I Ethernet link up, 5178 ms after the net task started
+6349 I card: 256 runs of earlier boots listed (kilo runs --host)
+6429 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+7271 M session: uptime_s=5 mind_build=47e7a72e boot=42
+7271 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+7271 M walks: started=0 ok=0 holds=0 catches=0
+7271 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+7271 M refusals: total=0
+7271 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8371 battery_min_mv=8371
+7271 M link: rx=162 tx=72 heartbeats=14 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+7271 M record: ram_used=16803 ram_capacity=67108864 blocks=2 dropped_blocks=0 records=312 heartbeats=14 runs=0 loop_max_us=19127 period_max_us=2175341 long_passes=0 quiet_stalls=0
+7271 M card: state=saving save_on=1 boot=42 saved_seq=1 unsaved=419 bytes=32866391 files=147 writes=7 write_max_us=57985 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+7271 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=2 floor_ignored=62 min_mm=-1
+7271 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+7271 M power: state=awake for_s=7 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=7 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+7271 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=25 throttled=0x0
+7271 M battery: mv=8371 min_mv=8371 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8392
+7271 M power_segments: none
+7271 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+7271 M state: now=UNKNOWN confidence=0 changes=3 UNKNOWN=1 MOVING=1 RESTING=1
+7271 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+7271 M card_calls: core=9 loop=527 loop_max_us=16067
+6509 I guard decides: zone=green mm=none raw=441 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+7309 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+7389 I guard decides: zone=green mm=none raw=323 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+7550 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+7629 I guard decides: zone=green mm=none raw=167 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+9219 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+9219 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+9469 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+9709 I guard decides: zone=green mm=none raw=343 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+9984 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 47e7a72e) at 169.254.75.73: kilo find, kilo status --host kilo.local
+10470 W dhcp: No response from server. Retrying.
+11870 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+12030 I guard decides: zone=green mm=none raw=360 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+12349 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+12429 I guard decides: zone=green mm=none raw=325 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+18471 W dhcp: No response from server. Retrying.
+30831 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+30911 I guard decides: zone=green mm=none raw=360 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+31310 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+31390 I guard decides: zone=green mm=none raw=343 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+31711 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+31791 I guard decides: zone=green mm=none raw=307 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+33390 I state: UNKNOWN -> MOVING (pitch -10.0 roll +1.2, asked none, confidence 0)
+34270 I state: MOVING -> UNKNOWN (pitch -10.0 roll +1.0, asked none, confidence 0)
+34470 W dhcp: No response from server. Retrying.
+38510 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+38831 I guard decides: zone=green mm=none raw=681 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+39871 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+41711 I guard decides: zone=green mm=none raw=297 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+41791 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+44191 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+44271 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+45711 I guard decides: zone=green mm=none raw=315 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+45951 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46191 I guard decides: zone=green mm=none raw=314 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+46431 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46511 I guard decides: zone=green mm=none raw=307 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+46591 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46671 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+46751 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46831 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+46911 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46991 I guard decides: zone=green mm=none raw=303 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+47071 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+49791 I guard decides: zone=green mm=none raw=312 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+49871 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+50111 I guard decides: zone=green mm=none raw=307 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+50352 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+50432 I guard decides: zone=green mm=none raw=294 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+50592 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+50831 I guard decides: zone=green mm=none raw=306 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+50911 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+51231 I guard decides: zone=green mm=none raw=312 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+51391 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+51471 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+51551 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+51631 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+52111 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+52191 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+52271 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+52431 I guard decides: zone=green mm=none raw=294 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+52511 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+52671 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+52992 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+53231 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+53712 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+54111 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+54591 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+54751 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+58592 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+58672 I guard decides: zone=green mm=none raw=294 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+58752 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+58832 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+59071 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+61311 I guard decides: zone=green mm=none raw=312 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+61472 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+61712 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+61792 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+62191 I guard decides: zone=green mm=none raw=327 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+62272 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+62352 I guard decides: zone=green mm=none raw=330 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+62992 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+66471 W dhcp: No response from server. Retrying.
+66471 W dhcp: Did not receive OFFER
+67375 M session: uptime_s=65 mind_build=47e7a72e boot=42
+67375 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+67375 M walks: started=0 ok=0 holds=0 catches=0
+67375 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+67375 M refusals: total=0
+67375 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8342 battery_min_mv=8342
+67375 M link: rx=1845 tx=1032 heartbeats=314 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+67375 M record: ram_used=2785402 ram_capacity=67108864 blocks=171 dropped_blocks=0 records=3194 heartbeats=314 runs=0 loop_max_us=19127 period_max_us=2175341 long_passes=0 quiet_stalls=0
+67375 M card: state=saving save_on=1 boot=42 saved_seq=170 unsaved=122 bytes=33016518 files=147 writes=410 write_max_us=57985 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=5
+67375 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=242 floor_ignored=574 min_mm=-1
+67375 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+67375 M power: state=awake for_s=67 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=67 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+67375 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+67375 M battery: mv=8342 min_mv=8342 mv_per_min_1m=-31.5 5m=-31.5 15m=-31.5 30m=-31.5 this_state=? samples=6 rested_mv=8353
+67375 M power_segments: none
+67375 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+67375 M state: now=UNKNOWN confidence=0 changes=5 UNKNOWN=2 MOVING=2 RESTING=1
+67375 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+67375 M card_calls: core=613 loop=527 loop_max_us=16067
+66832 I guard decides: zone=green mm=none raw=310 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+67072 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+67152 I guard decides: zone=green mm=none raw=316 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+67472 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+67632 I guard decides: zone=green mm=none raw=322 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+68112 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+69953 I guard decides: zone=green mm=none raw=2005 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+70033 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+74272 I guard decides: zone=green mm=none raw=307 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+74352 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+78913 I guard decides: zone=green mm=none raw=516 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+79472 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+79632 I guard decides: zone=green mm=none raw=2042 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+80353 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+88353 I guard decides: zone=green mm=none raw=573 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+89153 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+89233 I guard decides: zone=green mm=none raw=358 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+90033 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+90113 I guard decides: zone=green mm=none raw=384 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+90193 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+90673 I guard decides: zone=green mm=none raw=382 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+92993 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+93073 I guard decides: zone=green mm=none raw=301 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+93153 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+93233 I guard decides: zone=green mm=none raw=314 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+93473 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+93553 I guard decides: zone=green mm=none raw=314 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+93873 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+95037 I host: connection from 169.254.162.61:53190 (slot 0)
+95038 I host: client 0 connected (1 open)
+95078 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2656 us
+95078 I host: client 0 is a client (1 of 4)
+95233 I guard decides: zone=green mm=none raw=312 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+95266 I host: client 0 closed
+95784 I host: connection from 169.254.162.61:53192 (slot 0)
+95785 I host: client 0 connected (1 open)
+95807 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2623 us
+95807 I host: client 0 is a client (1 of 4)
+95873 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+96033 I guard decides: zone=green mm=none raw=309 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+96354 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+96434 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+96514 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+96594 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+96674 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+97772 I host: client 0 closed
+98257 I host: connection from 169.254.162.61:53204 (slot 0)
+98258 I host: client 0 connected (1 open)
+98280 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2630 us
+98280 I host: client 0 is a client (1 of 4)
+98283 I host: client 0 closed
+98673 I guard decides: zone=green mm=none raw=310 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+99073 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+111074 I guard decides: zone=green mm=none raw=797 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+112354 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+113234 I guard decides: zone=green mm=none raw=433 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+115954 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+116034 I guard decides: zone=green mm=none raw=537 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+116675 I state: UNKNOWN -> MOVING (pitch -10.0 roll +0.0, asked none, confidence 0)
+117434 I state: MOVING -> UNKNOWN (pitch -10.1 roll +0.3, asked none, confidence 0)
+127657 M session: uptime_s=125 mind_build=47e7a72e boot=42
+127657 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+127657 M walks: started=0 ok=0 holds=0 catches=0
+127657 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+127657 M refusals: total=0
+127657 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8331 battery_min_mv=8329
+127657 M link: rx=3532 tx=1995 heartbeats=615 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+127657 M record: ram_used=5767290 ram_capacity=67108864 blocks=353 dropped_blocks=0 records=6016 heartbeats=615 runs=0 loop_max_us=19127 period_max_us=2175341 long_passes=0 quiet_stalls=0
+127657 M card: state=saving save_on=1 boot=42 saved_seq=352 unsaved=122 bytes=33158435 files=147 writes=824 write_max_us=57985 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=5
+127657 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=701 floor_ignored=868 min_mm=-1
+127657 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+127657 M power: state=awake for_s=127 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=127 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+127657 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+127657 M battery: mv=8331 min_mv=8329 mv_per_min_1m=-7.7 5m=-17.8 15m=-17.8 30m=-17.8 this_state=-9.0 samples=12 rested_mv=8343
+127657 M power_segments: none
+127657 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+127657 M state: now=UNKNOWN confidence=0 changes=7 UNKNOWN=3 MOVING=3 RESTING=1
+127657 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+127657 M card_calls: core=1234 loop=529 loop_max_us=16067
+129555 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+129635 I guard decides: zone=green mm=none raw=235 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+129715 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+129875 I guard decides: zone=green mm=none raw=2040 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+130470 W dhcp: No response from server. Retrying.
+138471 W dhcp: No response from server. Retrying.
+154470 W dhcp: No response from server. Retrying.
+158751 I host: connection from 169.254.162.61:53138 (slot 0)
+158752 I host: client 0 connected (1 open)
+158796 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2625 us
+158796 I host: client 0 is a client (1 of 4)
+158881 I host: client 0 has control (keepalive)
+158881 I guard decides: zone=green mm=none raw=498 seen=floor blue=120 floor_from=-1 action=watch state=laptop: eyes only
+158886 I host: client 0 sends a kernel image: 1244652 bytes, crc32 afb7b2ef, force
+158902 W smsc951x: RX error (status 0x33A8422)
+159127 W smsc951x: RX error (status 0x3198422)
+160223 W smsc951x: RX error (status 0x3A18426)
+164729 W host: client 0 silent for 2000 ms
+164729 I host: kernel image dropped (the controller let go)
+164729 I intent: be RESTING (laptop; he is UNKNOWN)
+164729 I remote laptop (0x00, rest): posture rest
+164729 I host: client 0 gave up control (keepalive timeout): REST latched
+164729 I intent: the servos are off: REST first
+164729 I guard decides: zone=green mm=none raw=502 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+164756 W event JOINT_TRAVEL joint 12 asked 12.75 deg past the low end of its servo's travel epoch=7
+165237 I state: UNKNOWN -> MOVING (pitch -3.6 roll -1.1, asked rest, confidence 0)
+166317 I state: MOVING -> RESTING (pitch +0.7 roll -6.9, asked rest, confidence 94)
+166317 I intent: RESTING reached (0 steps, 1588 ms)
+166318 I guard decides: zone=green mm=none raw=33 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+182297 I host: client 0 closed
+182798 I host: connection from 169.254.162.61:53170 (slot 0)
+182799 I host: client 0 connected (1 open)
+182821 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2625 us
+182821 I host: client 0 is a client (1 of 4)
+183729 I host: client 0 closed
+186471 W dhcp: No response from server. Retrying.
+186471 W dhcp: Did not receive OFFER
+187785 M session: uptime_s=185 mind_build=47e7a72e boot=42
+187785 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+187785 M walks: started=0 ok=0 holds=0 catches=0
+187785 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+187785 M refusals: total=0
+187785 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=3 reboots=0 battery_mv=8218 battery_min_mv=8206
+187785 M link: rx=5218 tx=3068 heartbeats=916 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+187785 M record: ram_used=8798330 ram_capacity=67108864 blocks=538 dropped_blocks=0 records=8907 heartbeats=916 runs=0 loop_max_us=19127 period_max_us=2175341 long_passes=0 quiet_stalls=0
+187785 M card: state=saving save_on=1 boot=42 saved_seq=537 unsaved=122 bytes=33293538 files=147 writes=1218 write_max_us=57985 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=5
+187785 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=704 floor_ignored=1617 min_mm=-1
+187785 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+187785 M power: state=awake for_s=187 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=187 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+187785 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=33 throttled=0x0
+187785 M battery: mv=8218 min_mv=8206 mv_per_min_1m=-89.0 5m=-24.8 15m=-24.8 30m=-24.8 this_state=-29.9 samples=18 rested_mv=8301
+187785 M power_segments: none
+187785 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+187785 M state: now=RESTING confidence=94 changes=9 UNKNOWN=3 MOVING=4 RESTING=2
+187785 M intents: asked=1 reached=1 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+187785 M card_calls: core=1825 loop=529 loop_max_us=16067
+191399 I state: RESTING -> MOVING (pitch +0.8 roll -7.0, asked rest, confidence 0)
+191399 I guard decides: zone=green mm=none raw=54 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+191879 I state: MOVING -> RESTING (pitch +0.0 roll -6.7, asked rest, confidence 91)
+191879 I guard decides: zone=green mm=none raw=57 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+196919 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=lying: clear
+196999 I guard decides: zone=green mm=none raw=63 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+198119 I state: RESTING -> MOVING (pitch -0.7 roll -2.3, asked rest, confidence 0)
+198120 I guard decides: zone=green mm=none raw=56 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+199399 I state: MOVING -> RESTING (pitch +1.4 roll -7.3, asked rest, confidence 97)
+199399 I guard decides: zone=green mm=none raw=37 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+213926 I host: connection from 169.254.162.61:53140 (slot 0)
+213927 I host: client 0 connected (1 open)
+213953 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2626 us
+213953 I host: client 0 is a client (1 of 4)
+214125 I host: client 0 closed
+216219 I host: connection from 169.254.162.61:53160 (slot 0)
+216220 I host: client 0 connected (1 open)
+216243 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.1 ms, slowest step 2645 us
+216243 I host: client 0 is a client (1 of 4)
+216300 I host: client 0 has control (keepalive)
+216300 I guard decides: zone=green mm=none raw=42 seen=floor blue=120 floor_from=-1 action=watch state=laptop: eyes only
+216304 I host: client 0 sends a kernel image: 1244652 bytes, crc32 afb7b2ef, force
+216851 W smsc951x: RX error (status 0x4738426)
+218197 I update: image good: 1244652 bytes, crc32 afb7b2ef, the mind kernel's marker found
+218197 I host: client 0: updating the kernel on the SD card (link paused)
+218204 I update: writing kernel7.new (1244652 bytes; the link is paused)
+220731 I update: kernel7.new written: 1244652 bytes in 2533 ms
+221451 I update: kernel7.new read back: 1244652 bytes, crc32 afb7b2ef, in 718 ms
+221471 I update: kernel7.img -> kernel7.old (for the swap)
+221523 I update: installed: kernel7.img is the new kernel (1244652 bytes, crc32 afb7b2ef), in 71 ms
+221523 W host: kernel updated on the SD card: rebooting into it (REST latched)
+221523 I event WATCHDOG arg=0 epoch=8
+221523 I cleared goals SET_POSTURE (WATCHDOG)
+221523 I guard zone=red mm=43 raw=42 blue=120 red=80 v=0 gait=- action=watch
+221540 I event LINK_RESTORED arg=0 epoch=8
+221575 D STATS_REQ seq=186: no answer, retry 1

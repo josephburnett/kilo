@@ -4613,8 +4613,8 @@
    "files": {
     "card-b39-body-result.txt": 3003,
     "card-b39-body.json": 137,
-    "kilo-card-b39.log": 15446,
-    "rec-card-b39.krec": 170631
+    "kilo-card-b39.log": 171004,
+    "rec-card-b39.krec": 6945493
    },
    "boot": 39,
    "mind_build": "1adb2985",
@@ -4652,15 +4652,19 @@
     {
      "build": "1adb2985",
      "protocol": "3.5"
+    },
+    {
+     "build": "47e7a72e",
+     "protocol": "3.5"
     }
    ],
    "protocol": "3.5",
    "started": "2026-12-26T18:55:26Z",
    "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
-   "duration_s": 73.1,
+   "duration_s": 3190.4,
    "battery_mv": {
     "first": 8336,
-    "last": 8300
+    "last": 8518
    },
    "pack": {
     "lowest": {
@@ -4671,23 +4675,264 @@
     },
     "signs": [],
     "ended": {
-     "at_s": 73.13,
+     "at_s": 3190.35,
      "mid_move": false,
      "playing": "at rest",
-     "true_mv": 8313,
-     "filtered_mv": 8300,
+     "true_mv": 8587,
+     "filtered_mv": 8518,
      "last_move": "none",
-     "update": false
+     "update": true
     }
    },
    "moves": [],
-   "live": true,
-   "fetched_by": "network",
+   "live": false,
+   "fetched_by": "card",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": {
     "laptop": "2026-12-26T18:56:20Z",
     "uptime_s": 53.1
    },
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b40.log": 10917,
+    "rec-card-b40.krec": 228563
+   },
+   "boot": 40,
+   "mind_build": "47e7a72e",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "47e7a72e",
+     "protocol": "3.5"
+    }
+   ],
+   "protocol": "3.5",
+   "started": null,
+   "started_from": null,
+   "duration_s": 106.0,
+   "battery_mv": {
+    "first": 8524,
+    "last": 8506
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8483,
+     "filtered_mv": 8521,
+     "at_s": 3.14,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 106.03,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8551,
+     "filtered_mv": 8506,
+     "last_move": "none",
+     "update": true
+    }
+   },
+   "moves": [],
+   "live": false,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-26T20:17:17Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b41.log": 25916,
+    "rec-card-b41.krec": 1093816
+   },
+   "boot": 41,
+   "mind_build": "47e7a72e",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "47e7a72e",
+     "protocol": "3.5"
+    }
+   ],
+   "protocol": "3.5",
+   "started": null,
+   "started_from": null,
+   "duration_s": 504.5,
+   "battery_mv": {
+    "first": 8518,
+    "last": 8344
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8328,
+     "filtered_mv": 8344,
+     "at_s": 484.91,
+     "playing": "at rest"
+    },
+    "signs": [
+     {
+      "kind": "pi_restart",
+      "at_s": 5.03,
+      "true_mv": 8498,
+      "filtered_mv": 8510,
+      "playing": "at rest"
+     }
+    ],
+    "ended": {
+     "at_s": 504.55,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8347,
+     "filtered_mv": 8344,
+     "last_move": "none",
+     "update": false
+    }
+   },
+   "moves": [],
+   "live": false,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-26T20:17:17Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "card-b42-body-result.txt": 506,
+    "card-b42-body.json": 71,
+    "kilo-card-b42.log": 36221,
+    "rec-card-b42.krec": 519476
+   },
+   "boot": 42,
+   "mind_build": "47e7a72e",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "47e7a72e",
+     "protocol": "3.5"
+    }
+   ],
+   "protocol": "3.5",
+   "started": null,
+   "started_from": null,
+   "duration_s": 222.4,
+   "battery_mv": {
+    "first": 8391,
+    "last": 8264
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8109,
+     "filtered_mv": 8273,
+     "at_s": 166.13,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 222.42,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8306,
+     "filtered_mv": 8264,
+     "last_move": "none",
+     "update": true
+    }
+   },
+   "moves": [],
+   "live": false,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-26T20:17:17Z",
+   "laptop_clock": null,
    "notes": "",
    "observations": []
   }
@@ -4737,7 +4982,7 @@
   {
    "set": "observations/new-battery-and-camera.md",
    "files": {
-    "observations/new-battery-and-camera.md": 2019
+    "observations/new-battery-and-camera.md": 2511
    },
    "boot": null,
    "mind_build": null,
