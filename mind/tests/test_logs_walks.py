@@ -90,12 +90,12 @@ def test_the_left_pull_is_the_walk_s_and_not_the_pack_s_or_the_speed_s():
         assert s is not None and abs(s["dps_per_mm_s"]) < 2 * s["dps_per_mm_s_sd"], g
 
 
-def test_the_walk_s_ground_fraction_is_the_model_s():
-    """Three of the step clock's walks toward a wall at 58 mm/s went 0.81, 0.78 and 0.69 of the feet's push;
-    the model's 0.76 is their mean. The trot and the crawl have no measurement that counts."""
-    gr = {g["gait"]: g for g in FIT["ground"]}
-    assert gr["walk"]["counted"] == 3 and M.ground_frac_of("walk") == pytest.approx(gr["walk"]["mean"], abs=0.005)
-    assert gr["trot"]["counted"] == 0 and gr["crawl"]["counted"] == 0
+def test_a_gait_s_ground_fraction_is_the_model_s_once_measured():
+    """A gait whose walks toward a wall count three times or more has the model's ground fraction at their
+    mean; with fewer the model keeps its number and the worklist says it is unmeasured."""
+    for g in FIT["ground"]:
+        if g["counted"] >= 3:
+            assert M.ground_frac_of(g["gait"]) == pytest.approx(g["mean"], abs=0.005), g
 
 
 def test_the_plan_predicts_no_swing_in_the_trot():

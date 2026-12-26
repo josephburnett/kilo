@@ -1,0 +1,50 @@
+kilo-body-result 1
+outcome: flashed
+image: build 1adb2985 size 29504 crc32 cb670b14
+why: flashed build 1adb2985; the body's HELLO after it reports build 1adb2985 reset FLASHED
+body before: build d057cb46
+body after: build 1adb2985 reset FLASHED
+error: none
+battery: 7334 mV at rest
+mind: build 1adb2985, 11053 ms after the link came up
+next boot: nothing to do: the body runs the card's build
+log:
+  1.568 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+  1.589 I boot flash check: the body runs build d057cb46, the card has build 1adb2985 (29504 bytes), battery 7334 mV at rest: flashing
+  1.589 I signal flashing why=card flash
+  1.589 I emmc: Found a valid version 4.xx SD card
+  1.590 I event WATCHDOG arg=0 epoch=7
+  1.594 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+  1.609 I event LINK_RESTORED arg=0 epoch=7
+  1.742 I flash: build 1adb2985, 29504 bytes, 231 pages; the body ran d057cb46
+  1.743 D flash: resetting (attempt 1)
+  1.943 D flash: syncing (attempt 1)
+  2.032 W PL011 line errors: break 2 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 632 of 2047 
+  2.309 I flash: optiboot in sync 466 ms after release (attempt 1)
+  2.313 D flash: programming (attempt 1)
+  6.999 I flash: programmed 231 pages in 4689 ms
+  6.999 D flash: verifying (attempt 1)
+  10.487 I flash: verified 231 pages, 8177 ms in all
+  10.539 I link disconnected
+  10.539 I link connected
+  10.539 D flash: booting (attempt 1)
+  10.539 I body lost (no telemetry for 300 ms)
+  10.542 I guard decides: zone=green mm=none raw=39 seen=floor blue=120 floor_from=-1 action=watch state=paused: eyes only
+  10.590 D PARAM_GET seq=217: no answer, retry 1
+  10.640 D PARAM_GET seq=218: no answer, retry 2
+  10.692 D PARAM_GET seq=219: no answer, retry 3
+  10.744 W PARAM_GET: no answer after 4 tries
+  10.744 W body reading: PARAM_GET BATT_WARN_MV (id 6) no answer
+  10.795 D PARAM_GET seq=222: no answer, retry 1
+  10.846 D PARAM_GET seq=223: no answer, retry 2
+  10.897 D PARAM_GET seq=224: no answer, retry 3
+  10.949 W PARAM_GET: no answer after 4 tries
+  10.949 W body reading: PARAM_GET BATT_WARN_CLEAR_MV (id 7) no answer
+  11.002 D PARAM_GET seq=227: no answer, retry 1
+  11.035 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 632 of 2047 
+  11.052 D PARAM_GET seq=228: no answer, retry 2
+  11.064 W body rebooted: new HELLO (reset cause FLASHED)
+  11.064 I HELLO proto 3.5 build 1adb2985 reset FLASHED config OK caps 0x1f epoch 6
+  11.068 I flash: done in 9325 ms: HELLO build 1adb2985 reset FLASHED
+  11.071 I guard decides: zone=green mm=none raw=39 seen=floor blue=120 floor_from=-1 action=watch state=picked-up: eyes only
+  11.071 I body flashed from the SD card (boot): build 1adb2985, HELLO build 1adb2985 reset FLASHED

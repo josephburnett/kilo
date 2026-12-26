@@ -3867,8 +3867,8 @@ BATTERY_EMPTY_MV = 6600
 BATTERY_MEASURE_MIN_MV = 7400
 BATTERY_TIRED_MARGIN_MV = 100
 BATTERY_TIRED_CLEAR_MV = 50
-BATTERY_PACK_SINCE_BOOT = 1
-BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5400, 3, 1), 'check_around': (5829, 1, 1), 'come_here': (5637, 2, 1), 'dig': (5864, 1, 1), 'handshake': (5387, 3, 1), 'hi': (5493, 2, 1), 'kick': (5300, 5, 1), 'pop': (5340, 6, 1), 'rear_up': (5856, 2, 4), 'scratch': (5420, 3, 1), 'stretch': (5414, 3, 1), 'table': (5660, 2, 1), 'wash_face': (5504, 2, 1)}
+BATTERY_PACK_SINCE_BOOT = 36
+BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5831, 1, 1), 'rear_up': (5883, 1, 4)}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;
@@ -3963,10 +3963,10 @@ MODEL_TRAVEL_WALK_TURN_FRAC = 0.2
 MODEL_TRAVEL_TROT_TURN_FRAC = 0.14
 MODEL_TRAVEL_CRAWL_TURN_FRAC = 0.2
 MODEL_TRAVEL_WALK_YAW_DPS = 4.3
-MODEL_TRAVEL_TROT_YAW_DPS = -0.3
+MODEL_TRAVEL_TROT_YAW_DPS = -0.1
 MODEL_TRAVEL_CRAWL_YAW_DPS = 1.7
 MODEL_TRAVEL_WALK_TURN_YAW_DPS = 3.8
-MODEL_TRAVEL_TROT_TURN_YAW_DPS = 5.3
+MODEL_TRAVEL_TROT_TURN_YAW_DPS = 4.6
 MODEL_TRAVEL_CRAWL_TURN_YAW_DPS = 0.0
 MODEL_TRAVEL_TROT_ROCK_EXTRA_MS = 86.0
 MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2 = 400.0
@@ -4066,10 +4066,10 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.trot_turn_frac': ('the trot: the same', '', 'fitted to nine turns at 144 mm/s in five boots: 0.140 +- 0.006 (kilo.logs.walks)'),
     'travel.crawl_turn_frac': ('the crawl: the same', '', "not measured: the walk's (the same legs' order)"),
     'travel.walk_yaw_dps': ("the walk's own turn walking straight (+ left): what the heading hold steers off", 'deg/s', '18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)'),
-    'travel.trot_yaw_dps': ('the trot: the same', 'deg/s', '22 stretches in eight boots: sd 1.1 by boot (kilo.logs.walks)'),
+    'travel.trot_yaw_dps': ('the trot: the same', 'deg/s', '29 straight stretches in 12 boots: -2.2 to +4.0 by boot, sd 1.7; the mean over boots (kilo.logs.walks over data/)'),
     'travel.crawl_yaw_dps': ('the crawl: the same', 'deg/s', 'two boots: +1.9 and +1.4 (kilo.logs.walks)'),
     'travel.walk_turn_yaw_dps': ("the walk's own turn turning in place (+ left)", 'deg/s', 'six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)'),
-    'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', 'nine turns in five boots: +1.0 to +9.2 by boot, sd 3.7 (kilo.logs.walks)'),
+    'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', '10 turns in place in 6 boots: +1.0 to +9.2 by boot, sd 3.8; the mean over boots (kilo.logs.walks over data/)'),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
     'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"),
 }

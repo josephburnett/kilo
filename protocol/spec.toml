@@ -1298,30 +1298,19 @@ move_floor_mv = 5000
 floor_from = ["board_restart"]
 
 [battery.pack]
-since_boot = 1
+since_boot = 36
 floor_mv = 5000
 
 [battery.pack.moves]
-butt_up = { limit_mv = 5400, plays = 3, design = 1, first_boot = 22, last_boot = 32, last_ms = 61067 }
-check_around = { limit_mv = 5829, plays = 1, design = 1, first_boot = 27, last_boot = 27, last_ms = 100398 }
-come_here = { limit_mv = 5637, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 226144 }
-dig = { limit_mv = 5864, plays = 1, design = 1, first_boot = 22, last_boot = 22, last_ms = 54600 }
-handshake = { limit_mv = 5387, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 210844 }
-hi = { limit_mv = 5493, plays = 2, design = 1, first_boot = 32, last_boot = 32, last_ms = 110866 }
-kick = { limit_mv = 5300, plays = 5, design = 1, first_boot = 26, last_boot = 32, last_ms = 119905 }
-pop = { limit_mv = 5340, plays = 6, design = 1, first_boot = 20, last_boot = 28, last_ms = 213143 }
-rear_up = { limit_mv = 5856, plays = 2, design = 4, first_boot = 31, last_boot = 32, last_ms = 39579 }
-scratch = { limit_mv = 5420, plays = 3, design = 1, first_boot = 26, last_boot = 27, last_ms = 215971 }
-stretch = { limit_mv = 5414, plays = 3, design = 1, first_boot = 22, last_boot = 26, last_ms = 227271 }
-table = { limit_mv = 5660, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 197475 }
-wash_face = { limit_mv = 5504, plays = 2, design = 1, first_boot = 26, last_boot = 27, last_ms = 155960 }
+butt_up = { limit_mv = 5831, plays = 1, design = 1, first_boot = 37, last_boot = 37, last_ms = 43244 }
+rear_up = { limit_mv = 5883, plays = 1, design = 4, first_boot = 37, last_boot = 37, last_ms = 18473 }
 
 [battery.bounds]
 board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_undervoltage = { survived_mv = 6537, survived_boot = 32, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_restart = { survived_mv = 6524, survived_boot = 31, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-servo_gave_way = { survived_mv = 6510, survived_boot = 23, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
+pi_undervoltage = { survived_mv = 6104, survived_boot = 35, failed_mv = 6152, failed_boot = 35, failed_ms = 23999, failed_move = "rear_up frame 4 (rear), 2.89 s in" }
+pi_restart = { survived_mv = 6104, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+servo_gave_way = { survived_mv = 6152, survived_boot = 35, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
 
 # The body model (mind/kilo/planner/model.py BodyModel and its C++ port
 # kernel/mind/planner/model.h; the IK limits also body/src/core/ik.cpp). The
@@ -1713,10 +1702,10 @@ walk_turn_frac = 0.20
 trot_turn_frac = 0.14
 crawl_turn_frac = 0.20
 walk_yaw_dps = 4.3
-trot_yaw_dps = -0.3
+trot_yaw_dps = -0.1
 crawl_yaw_dps = 1.7
 walk_turn_yaw_dps = 3.8
-trot_turn_yaw_dps = 5.3
+trot_turn_yaw_dps = 4.6
 crawl_turn_yaw_dps = 0.0
 trot_rock_extra_ms = 86.0
 # The distance guard's quick stop (kernel/mind/guard/guard.h): how far he goes after the halt,
@@ -1824,10 +1813,10 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.trot_turn_frac" = ["the trot: the same", "", "fitted to nine turns at 144 mm/s in five boots: 0.140 +- 0.006 (kilo.logs.walks)"]
 "travel.crawl_turn_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
 "travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)"]
-"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "22 stretches in eight boots: sd 1.1 by boot (kilo.logs.walks)"]
+"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "29 straight stretches in 12 boots: -2.2 to +4.0 by boot, sd 1.7; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "two boots: +1.9 and +1.4 (kilo.logs.walks)"]
 "travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)"]
-"travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "nine turns in five boots: +1.0 to +9.2 by boot, sd 3.7 (kilo.logs.walks)"]
+"travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "10 turns in place in 6 boots: +1.0 to +9.2 by boot, sd 3.8; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
 

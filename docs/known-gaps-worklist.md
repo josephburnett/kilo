@@ -109,8 +109,10 @@ numbers and titles).
 ## Walking
 
 14. **Ground travel of the trot and the crawl.**
-    - Gap: their ground fractions are 1, unmeasured; the walk's 0.76 rests
-      on three walks at one speed.
+    - Gap: their ground fractions are 1 in the model; the one trot toward
+      a wall that counts went 0.61 of the feet's push, on a pack sagging
+      to its end; the walk's 0.76 rests on three walks at one speed. All
+      of it is the body before the new battery and the camera.
     - Why: he covers less ground than planned.
     - To close: an unsteered trot and crawl toward a wall from over 300
       mm; a slow walk.
@@ -385,3 +387,34 @@ Where the code is not yet one path, one model and one stream.
       return the Kilo after each frame, the watch compares the pose with
       the predicted one, the engine reads the pose; the laptop's copies
       reading the recorded posture; then items 41 and 42.
+
+50. **The body changed and the learned numbers did not start again.**
+    - Gap: a new battery (heavier, further back) and a camera are on him.
+      The masses, the centre of mass, the turning and ground numbers and
+      the servo loads are the old body's; only the battery table has a
+      boot it starts from. The percent curve, the tired mark and the
+      resting curve are the old pack's.
+    - Why: every prediction of tipping and load rests on the old body.
+    - To close: weigh him and the parts; the self-measurement off the
+      charger; one boot from which every learned number counts, as the
+      battery table has; a floor run checked move by move.
+
+51. **He does not know he is on the charger.**
+    - Gap: a boot run on the charger reads the charger's voltage, and he
+      will move with the charger connected. Nothing senses the charger;
+      the pack's voltage at rest can show it (a climb, the ceiling, a
+      step with nothing moving), not while he moves and not once the
+      charger has finished.
+    - Why: such boots would teach the battery table falsely; moving on
+      the charger is a risk the owner wants refused.
+    - To close: charging as a state of Kilo's battery now, judged only at
+      rest from marks measured on this pack and charger; moves refused
+      while it holds; its boots kept out of the battery learning.
+
+52. **The laptop borrows him where a key sets what he does.**
+    - Gap: the laptop's posture command holds him while it stays
+      connected and he goes to rest when it lets go or the cable drops.
+    - Why: two behaviours for one request.
+    - To close: the laptop's posture sets the wish as the key does and
+      leaves; when the laptop goes away he holds still where he is.
+

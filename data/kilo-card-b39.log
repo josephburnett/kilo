@@ -1,0 +1,151 @@
+0 I Kilo mind, build 1adb2985 (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 18 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+8 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+9 I flight recorder: 64 MB of RAM, 16 KB blocks; log history 4096 lines
+10 I balance on by default (Kp 253/256)
+11 I IR remote on
+11 I state estimate on; stand, sit and rest are the engine's moves from the model
+12 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+15 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+16 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+17 I link connected
+21 I card: core 1 runs the saver's card calls (cores 2 and 3 halted)
+35 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+35 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+35 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+35 I timer: SpeedFactor is 1.51
+36 I HELLO proto 3.5 build 1adb2985 reset COLD config OK caps 0x1f epoch 6
+36 I first HELLO 0.798 s after the kernel started (answering HELLO_REQ)
+40 I body alive
+42 I guard decides: zone=green mm=none raw=382 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+581 I SD: FAT partition mounted in 538 ms (card 537 ms; the main loop waited)
+598 I boot flash check: the body runs build 1adb2985, the card has build 1adb2985 (29504 bytes): no flash (card read in 555 ms)
+598 I emmc: Found a valid version 4.xx SD card
+2224 I USB scan for Ethernet: done, 1625 ms (the main loop waited)
+2224 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+2225 I event WATCHDOG arg=0 epoch=7
+2229 I signal ready why=ready
+2230 I sound play name=mew asked=mew why=ready volume=70 ms=950
+2230 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+2230 I usbdev0-1: Interface int9-0-1 found
+2230 W usbdev0-1: Function is not supported
+2230 I usbdev0-1: Interface int9-0-2 found
+2230 W PL011 line errors: break 1 overrun 1 (FIFO 0, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+2234 I usbdev0-1: Using device/interface int9-0-2
+2234 I usbdev0-1: Device ven424-ec00 found (HS)
+2234 I usbdev0-1: Using device/interface ven424-ec00
+2239 I event LINK_RESTORED arg=0 epoch=7
+2277 D CAL_GET seq=127: no answer, retry 1
+2281 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+2561 I state: UNKNOWN -> SITTING (pitch -17.2 roll -2.7, asked none, confidence 32)
+2685 I body params: 19 of 19 read, 0 off the spec's default
+3019 I card: kilorec/ has 136 files (24008 KB) of earlier boots; this is boot 39
+4230 I Ethernet link up, 4195 ms after the net task started
+4476 I card: 256 runs of earlier boots listed (kilo runs --host)
+5387 M session: uptime_s=4 mind_build=1adb2985 boot=39
+5387 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+5387 M walks: started=0 ok=0 holds=0 catches=0
+5387 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+5387 M refusals: total=0
+5387 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8318 battery_min_mv=8318
+5387 M link: rx=141 tx=64 heartbeats=10 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+5387 M record: ram_used=16592 ram_capacity=67108864 blocks=2 dropped_blocks=0 records=269 heartbeats=10 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+5387 M card: state=saving save_on=1 boot=39 saved_seq=1 unsaved=208 bytes=24596204 files=137 writes=5 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+5387 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=54 min_mm=-1
+5387 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+5387 M power: state=awake for_s=5 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=5 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+5387 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=18 throttled=0x0
+5387 M battery: mv=8318 min_mv=8318 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8336
+5387 M power_segments: none
+5387 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+5387 M state: now=SITTING confidence=33 changes=1 SITTING=1
+5387 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+5387 M card_calls: core=7 loop=514 loop_max_us=15607
+7160 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+7231 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+7231 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+7320 I guard decides: zone=green mm=none raw=354 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+7960 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+7995 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 1adb2985) at 169.254.75.73: kilo find, kilo status --host kilo.local
+8477 W dhcp: No response from server. Retrying.
+8520 I guard decides: zone=green mm=none raw=370 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+8600 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+9400 I guard decides: zone=green mm=none raw=368 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+9720 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+9880 I guard decides: zone=green mm=none raw=364 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+10039 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+10120 I guard decides: zone=green mm=none raw=359 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+13240 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+13320 I guard decides: zone=green mm=none raw=398 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+16477 W dhcp: No response from server. Retrying.
+25560 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+26120 I guard decides: zone=green mm=none raw=225 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+26200 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+26441 I guard decides: zone=green mm=none raw=294 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+26601 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+26761 I guard decides: zone=green mm=none raw=181 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+26841 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+27240 I guard decides: zone=green mm=none raw=183 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+27481 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+28361 I guard decides: zone=green mm=none raw=193 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+28441 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+28601 I guard decides: zone=green mm=none raw=161 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+28921 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+29161 I guard decides: zone=green mm=none raw=419 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+29721 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+29881 I guard decides: zone=green mm=none raw=225 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+30041 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+30361 I guard decides: zone=green mm=none raw=573 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+30600 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+30841 I guard decides: zone=green mm=none raw=228 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+32477 W dhcp: No response from server. Retrying.
+42602 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+43162 I guard decides: zone=green mm=none raw=2042 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+44762 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+44842 I guard decides: zone=green mm=none raw=304 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+44922 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+45161 I guard decides: zone=green mm=none raw=307 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+45321 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+45401 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+45641 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+45802 I guard decides: zone=green mm=none raw=294 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+46119 I host: connection from 169.254.162.61:53160 (slot 0)
+46121 I host: client 0 connected (1 open)
+46156 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2635 us
+46156 I host: client 0 is a client (1 of 4)
+46356 I host: client 0 closed
+46361 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46521 I guard decides: zone=green mm=none raw=361 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+46601 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+46681 I guard decides: zone=green mm=none raw=297 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+50441 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+53070 I host: connection from 169.254.162.61:53206 (slot 0)
+53071 I host: client 0 connected (1 open)
+53094 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2624 us
+53094 I host: client 0 is a client (1 of 4)
+53721 I guard decides: zone=green mm=none raw=299 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+60444 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+60522 I guard decides: zone=green mm=none raw=373 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+64478 W dhcp: No response from server. Retrying.
+64478 W dhcp: Did not receive OFFER
+72532 M session: uptime_s=71 mind_build=1adb2985 boot=39
+72532 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+72532 M walks: started=0 ok=0 holds=0 catches=0
+72532 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+72532 M refusals: total=0
+72532 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8296 battery_min_mv=8295
+72532 M link: rx=2021 tx=1132 heartbeats=343 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+72532 M record: ram_used=2293925 ram_capacity=67108864 blocks=141 dropped_blocks=0 records=3423 heartbeats=343 runs=0 loop_max_us=19127 period_max_us=2185179 long_passes=0 quiet_stalls=0
+72532 M card: state=saving save_on=1 boot=39 saved_seq=140 unsaved=165 bytes=24753250 files=137 writes=334 write_max_us=52462 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=4
+72532 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=124 floor_ignored=769 min_mm=-1
+72532 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+72532 M power: state=awake for_s=72 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=72 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+72532 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=25 throttled=0x0
+72532 M battery: mv=8296 min_mv=8295 mv_per_min_1m=-15.6 5m=-20.8 15m=-20.8 30m=-20.8 this_state=? samples=7 rested_mv=8303
+72532 M power_segments: none
+72532 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=71 callback_mean_us=58
+72532 M state: now=SITTING confidence=30 changes=1 SITTING=1
+72532 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+72532 M card_calls: core=496 loop=5468 loop_max_us=15647

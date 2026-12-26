@@ -16,3 +16,11 @@ Reported by the owner on 2026-12-26, with Kilo on the bench. Nothing here is a s
   voltage read in those boots is the charger's as much as the pack's: such boots must not teach the
   battery table, the resting curve or the tired mark. Which boots these are has to be recorded here as
   they happen.
+- The owner, the same day: the battery is attached further back than the old one, so that "his center of
+  gravity is about only 2mm from the centerline between his front and back hips". Which side of that
+  line (toward the head or the tail), and how he found it, are not recorded. The model's centre of mass
+  is not changed on this report: it waits for a weighing and the self-measurement.
+- The owner, the same day: the 2 mm is toward his head; before the new battery he thinks it was about
+  3 mm toward the head. He asks that this be confirmed with measurements. (The model, for the old build:
+  the masses put the centre of mass 4.4 mm ahead of the hips' midpoint standing, and the fitted
+  correction takes 3.0 mm off that: 1.4 mm toward the head.)
