@@ -464,3 +464,17 @@ Where the code is not yet one path, one model and one stream.
       recordings; the disagreements scored per boot beside the model's
       errors; the owner's reports entered as readings with what would
       confirm each.
+
+56. **Streams and stages are not yet the form the program is built in.**
+    - Gap: each record kind was added by hand with its own writer and
+      reader. No one table lists every stream with its source, inputs,
+      rate, sinks and readers; stages are not declared; the laptop does
+      not run the mind's code over a recording (items 41 and 42); no
+      stage records its own timing.
+    - Why: without it a stream can go unread, a derived value can pass
+      for a reading, and nothing can be derived again to check it.
+    - To close: the one table, generated into the program and the
+      reader; the camera's stages built on it first; the existing
+      records described in it; then the existing derivations (the state
+      estimate, the watch, the battery) made stages.
+

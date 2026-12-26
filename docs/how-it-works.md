@@ -27,6 +27,65 @@ and missed are recorded raw on the card with their times, and gone over
 afterwards on the laptop: either it makes sense, or a number in the model is
 off and is adjusted, or the data needed to tell is missing and is added.
 
+## Streams, stages and loops
+
+This is the form everything Kilo senses, works out and does is built in. It
+is the observer of control theory: a model predicts what each sensor should
+read, and the difference from what it did read is what he acts on and learns
+from.
+
+**Stream.** A named, typed sequence of records from one source, each stamped
+by the Pi's one clock. A source records only what it is the authority on:
+the gyro its rates, the camera its picture, the mind what it commanded (not
+what the joints then did). Readings are streams; so are values worked out
+from them, and values worked out from those. A derived stream names the
+streams it came from. Nothing is copied from one stream into another's
+record: streams are related through time.
+
+**Stage.** A transformation from one or more streams to a new stream. It
+declares its inputs, and the same input always gives the same output. A
+filter is a stage: keeping one raw picture in so many, shrinking a picture,
+leaving a stream out. Because a stage depends only on its inputs, the code
+that runs on Kilo also runs on the laptop over a recording: what he derived
+can be derived again and compared, and new code or new numbers can be tried
+on what he recorded.
+
+**Model.** For every stream the model says what it should read given the
+others, and holds that source's offset, noise and delay as named numbers.
+The prediction less the reading is a residual, and residuals are streams.
+
+**Sink.** Where streams go: the card, the network, the repository. A sink is
+a list of streams, each through a filter. All of them are one stream on the
+card, in time order. The repository takes the same stream through a filter
+that leaves pictures out.
+
+**Loop.** Every loop has one shape: predict, observe, take the residual,
+act. Where the model can predict, the command comes from the model and the
+controller works only on the residual, so a proportional, PI or PID
+controller, or a table, is enough. A controller is a stage: a residual
+stream in, a command stream out, its gains named numbers in the model,
+recorded and replayable like any other. Loops differ in layer and speed: the
+board's balance in milliseconds, the mind's watch on a move every tick,
+vision against the gyro per picture, the planner over seconds, and the
+laptop over a whole run, adjusting the model's numbers. Trying new numbers
+for a stage that only observes needs only a recording; anything that changes
+what he does feeds back through the world and needs the model of his body in
+the loop.
+
+**Real time.** This runs on a small computer beside a control loop that must
+not be delayed. Every stage has a time budget and records how long it took;
+that timing is a stream. A stage that overruns skips and says so. The
+control loop's core is never borrowed. Nothing is copied or allocated while
+running: buffers are fixed, a stage reads its input in place and writes its
+output once. The graph of streams and stages is fixed when the program is
+built: names are for people, and in the program a stream is a fixed slot and
+a stage a direct call, generated from one table. Each stream has a stated
+rate. Every delay is a number the model holds and the recordings measure.
+Speed is spent where the timing stream shows it is needed.
+
+One table lists every stream: its source or stage, its inputs, its rate,
+where it goes and what reads it. A stream nothing reads is a defect.
+
 ## The layers
 
 | Layer | Where | What it does |
