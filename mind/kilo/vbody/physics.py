@@ -64,7 +64,7 @@ from __future__ import annotations
 import math
 from collections import deque
 
-from kilo.planner.model import LEGS, BodyModel, G_MM_S2, _solve3, hull, margin, rotation
+from kilo.planner.model import LEGS, BodyModel, G_MM_S2, solve3, hull, margin, rotation
 from kilo.protocol import kilo_protocol as P
 
 SUBSTEPS = 10
@@ -204,7 +204,7 @@ class Physics:
             v[0] += W
             v[1] += W * cx
             v[2] += W * cy
-            sol = _solve3(M, v)
+            sol = solve3(M, v)
             if sol is not None:
                 H, a, b = sol
                 F = [max(0.0, (L[i] - H + a * X[i] + b * Y[i]) * kk[i]) for i in LEGS]

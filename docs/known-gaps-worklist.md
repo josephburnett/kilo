@@ -100,6 +100,14 @@ numbers and titles).
     - To close: a give per joint in the kernel's rest, fitted to the held
       poses `kilo log learn` lists, checked on plays left out.
 
+57. **The feet's grip and the floor's springiness are not measured.**
+    - Gap: `[model.contact]` holds what the trick dynamics assume: a foot's
+      friction (0.5) and the stiffness and damping of its contact.
+    - Why: whether a foot slides on the way down from the rear-up, and what
+      a push costs, rest on it.
+    - To close: a foot pulled along the floor he plays on with a kitchen
+      scale; the stiffness and damping against recorded landings.
+
 13. **The self-measurement tips him too little.**
     - Gap: most lifts stop short of the tipping point; its fit makes the
       walks fit worse.
@@ -314,21 +322,18 @@ Where the code is not yet one path, one model and one stream.
     - Why: a reworded line drops facts from the learning.
     - To close: typed records; the stamp taken on arrival.
 
-41. **The kernel's engine answers the laptop in printed text.**
-    - Gap: `engine-judge` prints and `kilo/engine.py` splits the lines.
-    - Why: a renamed field breaks quietly.
-    - To close: the engine as a library the laptop calls, or JSON.
-
 42. **Parts of the mind and the model exist again in Python.**
-    - Gap: behaviour, perception, intent, the link client, a Python board,
-      the geometry, two rest finders and three physics, about 11,000
-      lines, repeat the kernel. The trick dynamics is a second body: it
-      alone has the legs' give, friction and contact.
+    - Gap: behaviour, perception, the state estimate, the link client, a
+      Python board, the watch's band and the trick recordings' reader
+      repeat the kernel. The virtual body and the self-measurement each
+      step a physics of their own beside the trick dynamics
+      (`kernel/mind/sim/`): `kilo/vbody/physics.py`,
+      `kilo/measure/simulate.py`, `kilo/measure/statics.py`.
     - Why: each change is made twice or the copy goes stale; the planner
-      and the analysis judge two bodies.
-    - To close: item 41; the laptop replays recordings through the
-      kernel's code; the copies deleted; the dynamics' physics and numbers
-      moved into the one model and its simulator, then deleted too.
+      and the analysis judge different bodies.
+    - To close: the laptop replays recordings through the kernel's code
+      (`mind/kilo/core/`); the virtual body and the self-measurement play
+      on `kernel/mind/sim/`; the copies deleted.
 
 43. **Learned numbers sit in the protocol.**
     - Gap: each learned number means generate, vendor, rebuild, commit;

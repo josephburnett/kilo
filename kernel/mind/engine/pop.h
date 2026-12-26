@@ -133,7 +133,7 @@ class Pop {
  public:
   // The move for goal g from where he lies now (TELEMETRY pitch and roll, degrees).
   bool build(const BodyModel& m, const PopGoal& g, real pitch, real roll);
-  // Where he lies when nothing says (engine-judge, a test): on his back, as the body's on_back_*.
+  // Where he lies when nothing says (the laptop, a test): on his back, as the body's on_back_*.
   bool build(const BodyModel& m, const PopGoal& g) { return build(m, g, m.on_back_pitch_deg, m.on_back_roll_deg); }
   const tricks::Trick& trick() const { return trick_; }
   bool mirror() const { return mirror_; }

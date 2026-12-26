@@ -67,7 +67,7 @@ protocol/test.sh               # spec, generated files, codecs
 body/tools/host_tests.sh       # the board's core on the host, with sanitizers
 body/tools/size_check.sh       # the board image's size, symbols and stack
 kernel/host/test.sh            # the mind's unit tests and kilo-mind-host against the virtual body
-(cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools and the simulator; about 20 minutes
+(cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools and the simulator
 ```
 
 `protocol/test.sh` and `kernel/host/test.sh` take `PYTHON=/path/to/python`

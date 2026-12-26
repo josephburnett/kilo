@@ -81,7 +81,7 @@ Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/mind`. In a fr
 | Board tests | `bash body/tools/host_tests.sh` | seconds |
 | Board size and stack | `bash body/tools/size_check.sh` | seconds |
 | Kernel tests on the laptop | `PYTHON=/home/joe/kilo/.venv/bin/python bash kernel/host/test.sh` | minutes |
-| Python tests | `cd mind && python -m pytest -q -n 8` | 7 min; once, at the end |
+| Python tests | `cd mind && python -m pytest -q -n 8` | once, at the end |
 | Pi kernel, clean | `rm -rf kernel/build && make -C kernel` | minutes |
 
 Recordings from the card or the network land in `data/` and are committed. To check a whole run against the model:

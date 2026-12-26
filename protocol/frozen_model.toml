@@ -93,6 +93,11 @@ com_z_mm = 8.0
 [model.inertia]
 frame_box_mm = [130, 60, 45]
 
+[model.contact]
+foot_mu = 0.5
+stiffness_g_s2 = 3000000.0
+damping_g_s = 15000.0
+
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12

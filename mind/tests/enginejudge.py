@@ -1,5 +1,5 @@
 """The engine's judge: the engine's
-walks, planned by the kernel's own C++ (kernel/host's engine-judge, no body),
+walks, planned by the kernel's own C++ (kilo.engine, no body),
 played tick by tick on the virtual body with the judge's physics
 (kilo.measure.score.Judge: RockingPhysics, the weight held by three feet as
 soon as it is inside them, the support lagging 55 ms, the legs giving as the
@@ -9,7 +9,7 @@ model says) and the body's own balance loop (kilo.vbody.pose.PosePlayer).
     PYTHONPATH=mind python mind/tests/enginejudge.py changes        # speed changes, stops, quick stops, steer
     PYTHONPATH=mind python mind/tests/enginejudge.py one walk 58    # one walk, its numbers
     PYTHONPATH=mind python mind/tests/enginejudge.py one walk 58 --at 300:stop --at 200:speed=40
-    ... --bin PATH                                                  # another engine-judge (another build)
+    ... --study 'NAME;margin_mm=8'                                   # the gait's or the solver's numbers changed
 
 What each number is:
 
@@ -42,22 +42,15 @@ import sys
 from dataclasses import replace
 
 from kilo import engine as E
-from kilo.engine import Row
+from kilo.engine import Row, plan
 from kilo.measure.score import Judge
 from kilo.planner.model import LEGS, BodyModel, Mass
 from kilo.protocol import kilo_protocol as P
 from kilo.vbody.pose import Key, PosePlayer
 from kilo.vbody.sim import BALANCE_DEFAULTS
 
-BIN = E.BIN
 LOOKAHEAD = 3   # the walker's: poses 3 ticks ahead of the body
 M = BodyModel()
-
-
-def plan(gait: str, speed: float | None = None, ticks: int = 600, at=(), direction: str = "forward",
-         steer: float = 0.0, binary: str | None = None, sets=()):
-    """kilo.engine.plan (the kernel's engine-judge), its rows, stats and done tick."""
-    return E.plan(gait, speed, ticks, at, direction, steer, binary, sets)
 
 
 def body_model(dx: float = 0.0, dy: float = 0.0, base: BodyModel = M) -> BodyModel:
@@ -175,21 +168,27 @@ HEAD = ("| gait | speed | engine | margin | roll / pitch swing | rate rms | erro
         "| fastest joint | cut | worst / falls of the model errors |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
 
 
-def engines(specs) -> dict:
-    """NAME=PATH[;KEY=VALUE...] -> {name: (path, sets)}"""
+def studies(specs) -> dict:
+    """NAME[;KEY=VALUE...] -> {name: {key: value}}: the gait's or the solver's numbers changed (kilo.engine.Walk)"""
     out = {}
     for spec in specs:
-        name, rest = spec.split("=", 1)
-        path, *sets = rest.split(";")
-        out[name] = (path, sets)
+        name, *sets = spec.split(";")
+        out[name] = {k: float(v) for k, v in (x.split("=", 1) for x in sets)}
     return out
 
 
-def table(binaries: dict, cases=None) -> None:
+def change(text: str) -> tuple:
+    """TICK:WHAT[=VALUE] as kilo.engine.Walk's ``at`` has it."""
+    t, cmd = text.split(":", 1)
+    what, _, v = cmd.partition("=")
+    return (int(t), what, v if what in ("dir", "gait") else float(v)) if v else (int(t), what)
+
+
+def table(engines: dict, cases=None) -> None:
     print(HEAD)
     for gait, v in cases or CASES:
-        for name, (b, sets) in binaries.items():
-            rows, _, _ = plan(gait, v, ticks=550, binary=b, sets=sets)
+        for name, study in engines.items():
+            rows, _, _ = plan(gait, v, ticks=550, study=study)
             print(f"| {gait} | {v} | {name} | " + fmt(judge(rows)) + " |")
 
 
@@ -200,13 +199,13 @@ SCENARIOS = [("walk", 40.6, ["200:speed=72.5"]), ("walk", 58.0, ["300:stop"]), (
              ("walk", 58.0, ["200:gait=trot"])]
 
 
-def scenarios(binaries: dict) -> None:
+def scenarios(engines: dict) -> None:
     """Each change from tick 0 to its end: the largest tilt and error, the ticks until done, the falls."""
     print("| gait | speed | asked | engine | largest tilt | largest error | error rms p / r | done at tick | fell |")
     print("|---|---|---|---|---|---|---|---|---|")
     for gait, v, at in SCENARIOS:
-        for name, (b, sets) in binaries.items():
-            rows, _, done = plan(gait, v, ticks=900, at=at, binary=b, sets=sets)
+        for name, study in engines.items():
+            rows, _, done = plan(gait, v, ticks=900, at=[change(x) for x in at], study=study)
             sim = play(rows)
             pred = {r.tick: (r.pitch, r.roll) for r in rows}
             w = [i for i, t in enumerate(sim["tick"]) if 50 <= t < len(rows)]
@@ -226,11 +225,11 @@ def main(argv=None) -> int:
     ap.add_argument("--at", action="append", default=[])
     ap.add_argument("--ticks", type=int, default=550)
     ap.add_argument("--warm", type=int, default=150)
-    ap.add_argument("--bin", action="append", default=[],
-                    help="NAME=PATH[;KEY=VALUE...] of an engine-judge and its --set (more than one: compared)")
+    ap.add_argument("--study", action="append", default=[],
+                    help="NAME[;KEY=VALUE...]: the gait's or the solver's numbers changed (more than one: compared)")
     ap.add_argument("--gaits", default="", help="table: only these gaits (comma separated)")
     a = ap.parse_args(argv)
-    bins = engines(a.bin) if a.bin else {"engine": (E.binary(), [])}
+    bins = studies(a.study) if a.study else {"engine": {}}
     if a.what == "changes":
         scenarios(bins)
         return 0
@@ -239,8 +238,8 @@ def main(argv=None) -> int:
         table(bins, [c for c in CASES if g is None or c[0] in g])
         return 0
     print(HEAD)
-    for name, (b, sets) in bins.items():
-        rows, stats, done = plan(a.gait, a.speed, ticks=a.ticks, at=a.at, binary=b, sets=sets)
+    for name, study in bins.items():
+        rows, stats, done = plan(a.gait, a.speed, ticks=a.ticks, at=[change(x) for x in a.at], study=study)
         r = judge(rows, warm=a.warm)
         print(f"| {a.gait} | {a.speed} | {name} | " + fmt(r) + f" | stats {stats} done {done}")
     return 0

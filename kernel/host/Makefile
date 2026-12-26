@@ -3,7 +3,8 @@
 # libc or libstdc++ beyond memcpy/memset/memcmp and from libm beyond the
 # engine's float functions (what Circle gives).
 #
-#   make              build/kilo-mind-host, build/walk-demo, build/engine-judge
+#   make              build/kilo-mind-host, build/walk-demo
+#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so
 #   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one)
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
@@ -83,7 +84,19 @@ TESTS += test_intent
 TESTS += test_skills
 
 .PHONY: all check bench freestanding clean
-all: $(B)/kilo-mind-host $(B)/walk-demo $(B)/engine-judge
+all: $(B)/kilo-mind-host $(B)/walk-demo
+
+# ---- the frozen model (protocol/frozen_model.toml) --------------------------------------
+# The unit tests and libkilocore-frozen.so are built on the frozen model: the protocol header generated
+# from the spec with the frozen [model] (protocol/gen.py --frozen; the same guard as the live header, so
+# included first it is the only one). They test the code's properties on a body that does not change as
+# Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
+FROZEN_H := $(B)/frozen/kilo_protocol.h
+FROZEN := -include $(FROZEN_H) -DKILO_MODEL_FROZEN
+$(FROZEN_H): $(REPO)/protocol/spec.toml $(REPO)/protocol/frozen_model.toml $(REPO)/protocol/gen.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(REPO)/protocol/gen.py --frozen $(dir $@)
+	@touch $@
 
 # ---- the program ----------------------------------------------------------
 CORE_OBJS := $(CORE_CXX:%.cpp=$(B)/obj/%.o) $(CORE_C:%.c=$(B)/obj/%.o)
@@ -121,31 +134,54 @@ $(B)/obj/gen/sounds.gen.o: $(SOUNDS_GEN)
 $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/posix.o $(B)/obj/host/baud.o
 	$(CXX) $^ -o $@
 
-# The engine's walks, planned with no body, for the judge (mind/tests/enginejudge.py); on the frozen
-# model for the Python tests (kilo.engine picks it in a process on the frozen model).
-$(B)/engine-judge: $(CORE_OBJS) $(B)/obj/host/engine_judge.o
-	$(CXX) $^ -o $@
-FRZ_OBJS := $(CORE_CXX:%.cpp=$(B)/frz/%.o) $(CORE_C:%.c=$(B)/obj/%.o)
-$(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
+# ---- the core as a library the laptop loads (core/core.h; mind/kilo/core) ------------------------
+# `make core` builds both: on the live model, and on the frozen one for the Python tests. Position-
+# independent objects of their own; nothing of it is in the Pi's image.
+# The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
+# (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
+EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp
+DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
+LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o \
+            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o)
+FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
+PIC := -fPIC -fno-semantic-interposition
+$(B)/pic/dbl/% $(B)/frz/dbl/%: CXXFLAGS += $(DBL)
+$(B)/pic/dbl/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+$(B)/pic/dbl/%.o: $(KERNEL)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+$(B)/frz/dbl/host/%.o: %.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+$(B)/frz/dbl/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+$(B)/pic/host/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+$(B)/pic/%.o: $(KERNEL)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+$(B)/pic/%.o: $(KERNEL)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(PIC) -MMD -c $< -o $@
 $(B)/frz/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) -MMD -c $< -o $@
-$(B)/engine-judge-frozen: $(FRZ_OBJS) $(B)/frz/host/engine_judge.o
-	$(CXX) $^ -o $@
-
-# ---- the frozen model (protocol/frozen_model.toml) --------------------------------------
-# The unit tests and engine-judge-frozen are built on the frozen model: the protocol header generated
-# from the spec with the frozen [model] (protocol/gen.py --frozen; the same guard as the live header, so
-# included first it is the only one). They test the code's properties on a body that does not change as
-# Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
-FROZEN_H := $(B)/frozen/kilo_protocol.h
-FROZEN := -include $(FROZEN_H)
-$(FROZEN_H): $(REPO)/protocol/spec.toml $(REPO)/protocol/frozen_model.toml $(REPO)/protocol/gen.py
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+$(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(PYTHON) $(REPO)/protocol/gen.py --frozen $(dir $@)
-	@touch $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+$(B)/frz/%.o: $(KERNEL)/%.c $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+$(B)/libkilocore.so: $(LIB_OBJS)
+	$(CXX) -shared -Wl,--no-undefined $^ -o $@
+$(B)/libkilocore-frozen.so: $(FRZ_OBJS)
+	$(CXX) -shared -Wl,--no-undefined $^ -o $@
+.PHONY: core
+core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o)

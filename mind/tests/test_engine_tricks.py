@@ -1,5 +1,5 @@
 """The movement engine's tricks, as the mind makes them
-(kernel/mind/engine/paw.h through kernel/host's engine-judge, kilo.engine), judged on the body
+(kernel/mind/engine/paw.h through kilo.engine), judged on the body
 model by the laptop's rigid check (kilo.tricks.checks):
 
 - the paw wash: a front paw lifted on three feet and the face washed with it, at every tempo and
@@ -28,10 +28,11 @@ import pytest
 from kilo import engine as E
 from kilo.tricks import checks as A
 from kilo.tricks import dynamics as D
-from kilo.tricks import sagittal as S
+from kilo.tricks.legacy import POSTURE_DUR_TICKS
 from kilo.tricks.model import CANONICAL, JOINT_IDS, JOINT_NAMES, Posture
 
-GEOMETRIES = {"as designed": D.DESIGN, "as recorded": D.AS_RECORDED}
+# the right hind shoulder re-seated, and as the EEPROM has it (it stops at -57)
+GEOMETRIES = {"as designed": "reseated", "as recorded": "eeprom"}
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +46,7 @@ def test_from_stand_and_back(tricks):
         t.validate()
         assert t.frames[-1].angles == home and t.end_posture == Posture.STAND
         assert t.repeats == n and (t.loop_start, t.loop_end) == (3, 4)
-        assert t.frames[-1].dur >= A.POSTURE_DUR_TICKS and t.stop_ticks == A.POSTURE_DUR_TICKS
+        assert t.frames[-1].dur >= POSTURE_DUR_TICKS and t.stop_ticks == POSTURE_DUR_TICKS
         assert t.frames[2].hold >= 20  # the still hold on three feet
         assert info["margin"] >= 7.0 - 0.06 and info["lean_dx"] < 0 and info["lean_roll"] < 0  # back, onto the right
     quick, slow = tricks[(2.0, 3)][0], tricks[(0.5, 3)][0]
@@ -61,9 +62,9 @@ def test_from_sit_it_stands_up_first_and_sits_back_down(tempo):
     sit, stand = A.base_angles("sit"), A.base_angles("stand")
     assert t.frames[0].angles == stand and t.frames[-1].angles == sit and t.end_posture == Posture.SIT
     assert (t.loop_start, t.loop_end) == (4, 5)
-    for g3 in GEOMETRIES.values():
+    for servos in GEOMETRIES.values():
         for u in (t, t.mirror()):
-            c = A.check(u, "sit", g3)
+            c = A.check(u, "sit", servos)
             assert c.problems() == [], c.problems()
             assert c.head >= A.HEAD_CLEAR_MM and c.drop <= A.DROP_MAX_MM
 
@@ -71,10 +72,10 @@ def test_from_sit_it_stands_up_first_and_sits_back_down(tempo):
 @pytest.mark.parametrize("geometry", GEOMETRIES)
 @pytest.mark.parametrize("side", ["left", "right"])
 def test_statically_safe_and_the_head_clear(tricks, geometry, side):
-    g3 = GEOMETRIES[geometry]
+    servos = GEOMETRIES[geometry]
     for t, _ in (tricks[(1.0, 3)], tricks[(2.0, 1)]):
         t = t if side == "left" else t.mirror()
-        c = A.check(t, "stand", g3)
+        c = A.check(t, "stand", servos)
         assert c.problems() == [], c.problems()
         assert c.margin >= 3.0 and c.head >= A.HEAD_CLEAR_MM and c.drop <= A.DROP_MAX_MM
         assert c.contacts <= {"lf_foot", "rf_foot", "rb_foot", "lb_foot"}
@@ -84,7 +85,7 @@ def _play(t, p):
     return D.simulate(t, p, start=D.STAND, end=D.STAND)
 
 
-@pytest.mark.parametrize("band", ["fitted", "com_dx+4", "com_dy-3", "slow servos 70+100ms", "softer, further right"])
+@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm-3", "slow servos 70+100ms", "softer, further right"])
 def test_played_on_the_dynamics(tricks, band):
     p = dict(D.bands())[band]
     t, info = tricks[(1.0, 3)]
@@ -94,7 +95,7 @@ def test_played_on_the_dynamics(tricks, band):
     assert len(up) * 0.02 > 1.0  # the paw up over a second, on the three other feet
     # on the three other feet; at the corner with the centre of mass 4 mm forward, since it is 3.4 mm higher
     # ([model.correction] com_dz_mm), he rocks onto the diagonal for one sample (20 ms)
-    assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (1 if band == "com_dx+4" else 0)
+    assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (1 if band == "com_dx_mm+4" else 0)
     assert np.max(np.abs(pr.roll)) < abs(info["lean_roll"]) + 2.0
 
 
@@ -119,7 +120,7 @@ def test_the_stretch_from_its_base_and_back(stretches):
         t.validate()
         assert t.frames[-1].angles == A.base_angles(base)
         assert t.end_posture == {"sit": Posture.SIT, "stand": Posture.STAND}[base]
-        assert t.frames[-1].dur >= A.POSTURE_DUR_TICKS and t.repeats == 0
+        assert t.frames[-1].dur >= POSTURE_DUR_TICKS and t.repeats == 0
         assert 22 <= info["pitch"] <= 27  # front down, rear up: the original's 25 deg nose down
     quick, slow = stretches[("stand", 2.0)][0], stretches[("stand", 0.5)][0]
     assert sum(f.dur + f.hold for f in quick.frames) < sum(f.dur + f.hold for f in slow.frames) / 2
@@ -133,10 +134,10 @@ def test_the_stretch_shakes_its_rear_gently(stretches, base):
     hold = t.frames[info["shake_from"] - 1]
     shake = t.frames[info["shake_from"]:-1]
     assert hold.hold >= 40 and len(shake) == 7
-    g = S.Geometry()
 
     def foot(a, leg):
-        return S.leg_points(g, False, a[JOINT_IDS[f"{leg}_shoulder"]], a[JOINT_IDS[f"{leg}_knee"]])[2]
+        at, _, _, _ = D.shape(D.NOMINAL, {JOINT_NAMES[j]: a[j] for j in CANONICAL})
+        return at[f"{leg}_foot"][0], at[f"{leg}_foot"][2]
 
     xs = []
     for f in shake:
@@ -163,16 +164,16 @@ def test_the_stretch_statically_as_safe_as_the_original(stretches, geometry, bas
     """On the rigid model (kilo.tricks.checks): on his feet, the centre of mass over them, no topple past
     DROP_MAX_MM, the head clear of the front legs; and at least the recorded stretch's margin (ORIGINAL)
     and head gap (27.6 mm)."""
-    g3 = GEOMETRIES[geometry]
+    servos = GEOMETRIES[geometry]
     for tempo in (0.5, 1.0, 2.0):
         t, _ = stretches[(base, tempo)]
-        c = A.check(t, base, g3)
+        c = A.check(t, base, servos)
         assert c.problems() == [], c.problems()
         assert c.contacts <= {"lf_foot", "rf_foot", "rb_foot", "lb_foot"}
         assert c.head >= 27.6 and c.margin >= ORIGINAL[(geometry, base)] - 0.05, (c.head, c.margin)
 
 
-@pytest.mark.parametrize("band", ["fitted", "com_dx+4", "com_dy-3", "slow servos 70+100ms", "softer, further right"])
+@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm-3", "slow servos 70+100ms", "softer, further right"])
 def test_the_stretch_on_the_dynamics(stretches, band):
     p = dict(D.bands())[band]
     for base in A.BASES:
@@ -189,7 +190,7 @@ def test_the_stretch_on_the_dynamics(stretches, band):
 # the trick dynamics (the servos' lag, the legs' give, momentum, friction; the centre of mass at the edges of
 # what the recordings allow) say the same of every one of the original's tricks: he goes over, or he does not.
 # The predictor's corners are the centre of mass's uncertainty; the dynamics' are its bands of it.
-VERDICT_BANDS = ("fitted", "com_dy+3", "com_dy-3", "com_dx+4", "com_dx-4")
+VERDICT_BANDS = ("fitted", "com_dy_mm+3", "com_dy_mm-3", "com_dx_mm+4", "com_dx_mm-4")
 
 
 @pytest.mark.slow
@@ -201,7 +202,7 @@ def test_the_predictor_and_the_dynamics_agree(name):
     for band in VERDICT_BANDS:
         p = dict(D.bands())[band]
         pr = D.simulate(t, p, start=start, end=start, t_end=float(D.starts(t)[-1]) + 1.5)
-        o = D.goes_over(pr, p)
+        o = pr.over
         if o is not None:
             over[band] = o
     print(f"\nverdict {name}: predictor tips {int(pred['tips'])} ({pred['why']}; rock: {pred['rock_why']}); "

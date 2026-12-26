@@ -29,7 +29,7 @@ HOW IT DECIDES, in this order:
 3. Otherwise he is upright, and the model says which upright state: the
    table (``table()``) has, for STANDING, SITTING and RESTING, the pitch
    and roll the body model predicts for that posture (the 3-D rest finder
-   kilo.tricks.stance.rest on the posture's joints) and a tolerance. A
+   kernel/mind/engine/rest.h on the posture's joints) and a tolerance. A
    state FITS when both errors are inside its tolerance. The posture last
    asked for is a prior, never the answer:
      - it fits: that state;
@@ -135,21 +135,14 @@ class Row:
 @lru_cache(maxsize=None)
 def table() -> tuple:
     """The upright states' rows, from the body model (the module's docstring)."""
-    from kilo.calibration import POSTURES
-    from kilo.planner.model import BodyModel
-    from kilo.tricks import dynamics as D
-    from kilo.tricks import stance as T
+    from kilo import engine
 
-    body = BodyModel()
-    g3 = T.Geometry3.of(body, czp=body.czp_reseated)
     tol_p = tol_r = _a16(MODEL_ERROR_DEG + 3 * SPREAD_DEG)
     rows = []
     for st in UPRIGHT:
-        js = dict(zip(D.JOINTS, POSTURES[POSTURE_OF[st]]))
-        r = T.rest(g3, js)
-        nose_up = T.telemetry_pitch(g3, r)          # nose up +, with the model's IMU pitch offset
-        roll = r.roll + body.imu_roll_deg           # left side down + = TELEMETRY's roll
-        rows.append(Row(st, _a16(-nose_up), _a16(roll), tol_p, tol_r, round(r.margin, 1), tuple(sorted(r.contacts))))
+        r = engine.rest(P.POSTURE_ANGLES[POSTURE_OF[st]], "reseated")
+        pitch, roll = r["telemetry"]
+        rows.append(Row(st, _a16(pitch), _a16(roll), tol_p, tol_r, round(r["margin"], 1), tuple(sorted(r["contacts"]))))
     return tuple(rows)
 
 

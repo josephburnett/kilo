@@ -4031,6 +4031,9 @@ MODEL_LYING_ON_BACK_PITCH_DEG = -179.4
 MODEL_LYING_ON_BACK_ROLL_DEG = 176.8
 MODEL_MOVES_REAR_SHANK_MM = 5.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
+MODEL_CONTACT_FOOT_MU = 0.5
+MODEL_CONTACT_STIFFNESS_G_S2 = 3000000.0
+MODEL_CONTACT_DAMPING_G_S = 15000.0
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
 MODEL_TRAVEL_WALK_GROUND_FRAC = 0.76
@@ -4134,6 +4137,9 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'head.com_x_mm': ('...its centre ahead of the neck', 'mm', 'estimate'),
     'head.com_z_mm': ('...and above it', 'mm', 'estimate'),
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
+    'contact.foot_mu': ("friction of the feet and the tail's tip on the floor he stands on", '', 'NOT MEASURED: chosen; the tricks are checked from 0.3 to 1.0'),
+    'contact.stiffness_g_s2': ('a contact with the floor as a spring', 'g/s^2', 'NOT MEASURED: chosen stiff enough that he sinks under a millimetre'),
+    'contact.damping_g_s': ('...and its damping', 'g/s', 'NOT MEASURED: chosen, about half of critical'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),
     'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)'),

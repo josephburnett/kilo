@@ -1,6 +1,7 @@
 // model: Kilo's geometry and masses, and the attitude and support-polygon
-// arithmetic on them. A port of mind/kilo/planner/model.py; its docstring
-// has the frames and conventions, kept here in short:
+// arithmetic on them: the one body model, the mind's and the laptop's (which
+// reads it through the core library, kernel/host/core). The frames and
+// conventions:
 //
 // - Body frame: origin midway between the four shoulder axles, x forward,
 //   y LEFT, z UP, mm. Legs in protocol order LF RF RB LB.
@@ -13,7 +14,7 @@
 //     z_i + r = H - a X_i - b Y_i,  a = tan(pitch) / cos(roll),  b = tan(roll).
 //
 // The numbers are protocol/spec.toml's ([model] and the LEG_* params), from
-// the generated header, as model.py's: change them there and regenerate.
+// the generated header: change them there and regenerate.
 #ifndef KILO_MIND_PLANNER_MODEL_H
 #define KILO_MIND_PLANNER_MODEL_H
 #include <stdint.h>
@@ -45,7 +46,7 @@ struct Attitude {
 
 struct BodyModel {
   // The defaults are protocol/spec.toml's (the LEG_* and SLEW_MAX_A16 params,
-  // [model]), as model.py's: geometry, measured
+  // [model]): geometry, measured
   real l1_mm = KILO_PARAM_LEG_L1_MM_DEFAULT;
   real l2_mm = KILO_PARAM_LEG_L2_MM_DEFAULT;
   real foot_r_mm = KILO_MODEL_FOOT_R_MM;
@@ -68,8 +69,7 @@ struct BodyModel {
   real reach_frac = (real)KILO_MODEL_REACH_FRAC;
   real knee_max_deg = KILO_MODEL_KNEE_MAX_DEG;
   // corrections for this robot (spec [model.correction]): what a self-measurement finds, all
-  // zero until one is applied (kilo model apply); com() adds them. model.py has the others
-  // (the legs' give, the legs' lengths), which nothing here uses.
+  // zero until one is applied (kilo model apply); com() adds them.
   real com_dx_mm = (real)KILO_MODEL_CORRECTION_COM_DX_MM;  // the whole robot's centre of mass, forward
   real com_dy_mm = (real)KILO_MODEL_CORRECTION_COM_DY_MM;  // ...to the left
   real com_dz_mm = (real)KILO_MODEL_CORRECTION_COM_DZ_MM;  // ...up
@@ -80,6 +80,14 @@ struct BodyModel {
   // on the hind feet and the tail tip alone he stands leaned up to this far to either side, where the rigid
   // rest finder has him level (engine/rest.h leg_load counts it)
   real tripod_lean_deg = (real)KILO_MODEL_CORRECTION_TRIPOD_LEAN_DEG;
+  // each leg longer than commanded, and the body's sway on its feet: standing, it comes to the feet's plane
+  // as a damped oscillator of this frequency and damping, nose up and down and side to side (0 Hz: at once).
+  // The laptop's walking physics and the self-measurement's fit read them
+  real leg_dz_mm[kLegs] = KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT;
+  real sway_pitch_hz = (real)KILO_MODEL_CORRECTION_SWAY_PITCH_HZ;
+  real sway_pitch_damp = (real)KILO_MODEL_CORRECTION_SWAY_PITCH_DAMP;
+  real sway_roll_hz = (real)KILO_MODEL_CORRECTION_SWAY_ROLL_HZ;
+  real sway_roll_damp = (real)KILO_MODEL_CORRECTION_SWAY_ROLL_DAMP;
   // the tail (spec [model.tail]) and the frame's outline ([model.outline]; some fitted): what may touch
   // the floor sitting and lying, for the rest finder (engine/rest.h)
   struct Tail {
@@ -97,12 +105,27 @@ struct BodyModel {
     real nose_z = (real)KILO_MODEL_OUTLINE_NOSE_Z_MM, half_width = (real)KILO_MODEL_OUTLINE_HALF_WIDTH_MM;
     real hip_r = (real)KILO_MODEL_OUTLINE_HIP_R_MM, knee_r = (real)KILO_MODEL_OUTLINE_KNEE_R_MM;
     real top_half_width = (real)KILO_MODEL_OUTLINE_TOP_HALF_WIDTH_MM;  // the top edges he rolls over (pi_top_z)
+    real floor_mu = (real)KILO_MODEL_OUTLINE_FLOOR_MU;  // his frame, head and feet sliding on what he lies on
   } outline;
+  // the frame lump's inertia box (spec [model.inertia]; the trick dynamics, kernel/mind/sim)
+  real frame_box_mm[3] = KILO_MODEL_INERTIA_FRAME_BOX_MM_INIT;
+  // the floor under his feet, in the trick dynamics (spec [model.contact]: none of it measured)
+  struct Contact {
+    real foot_mu = (real)KILO_MODEL_CONTACT_FOOT_MU;                // feet and tail tip on the floor
+    real stiffness_g_s2 = (real)KILO_MODEL_CONTACT_STIFFNESS_G_S2;  // each contact a spring...
+    real damping_g_s = (real)KILO_MODEL_CONTACT_DAMPING_G_S;        // ...and a damper
+  } contact;
   // the head ([model.head], ESTIMATES): what the get-up keeps clear of the front legs (engine/pop.h)
   struct Head {
     real neck_x_mm = (real)KILO_MODEL_HEAD_NECK_X_MM, neck_z_mm = (real)KILO_MODEL_HEAD_NECK_Z_MM;
     real len_mm = (real)KILO_MODEL_HEAD_LEN_MM, half_width_mm = (real)KILO_MODEL_HEAD_HALF_WIDTH_MM;
     real pan_sign = (real)KILO_MODEL_HEAD_PAN_SIGN;  // +1 a positive pan looks left, -1 right, 0 NOT KNOWN
+    // what he lies and rolls on (the lying dynamics, kernel/mind/sim): the ears' tops and the chin from the neck,
+    // and the head's moving part out of body's frame, its centre from the neck
+    real ear_x_mm = (real)KILO_MODEL_HEAD_EAR_X_MM, ear_z_mm = (real)KILO_MODEL_HEAD_EAR_Z_MM;
+    real chin_z_mm = (real)KILO_MODEL_HEAD_CHIN_Z_MM;
+    real g = (real)KILO_MODEL_HEAD_G;
+    real com_x_mm = (real)KILO_MODEL_HEAD_COM_X_MM, com_z_mm = (real)KILO_MODEL_HEAD_COM_Z_MM;
   } head;
   // what the body does with a joint angle (spec [model.servo], body/src/core/joints.cpp): servo =
   // czp + dir * angle, pulse = a2p / 1000 * servo + b us, clamped to pulse_lo..pulse_hi
@@ -114,12 +137,13 @@ struct BodyModel {
   // what a leg servo holds for as long as asked (kg cm), and how long it holds more before it gives way (s)
   real hold_kgcm = (real)KILO_MODEL_SERVO_HOLD_KGCM, hold_over_s = (real)KILO_MODEL_SERVO_HOLD_OVER_S;
   // The angles joint `id` (legacy id 0..15) really reaches with servo zero `zero` (czp[id]: Kilo's):
-  // its limits and its pulse window (kilo.tricks.stance reach()). A joint the body does not drive: its
+  // its limits and its pulse window. A joint the body does not drive: its
   // limits.
   void reach(int id, real zero, real lo_limit, real hi_limit, real* lo, real* hi) const;
-  // each servo's own performance, by legacy joint id 0..15 (model.py; none measured yet: all as the robot's)
+  // each servo's own performance, by legacy joint id 0..15 (none measured yet: all as the robot's)
   real servo_lag_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_LAG_D_MS_INIT;  // later than servo_lag_ms
   real servo_tau_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_TAU_D_MS_INIT;  // slower than servo_tau_ms
+  real servo_give[16] = KILO_MODEL_CORRECTION_SERVO_GIVE_INIT;  // gives this many times sag_deg_per_kgcm
   // how he turns (spec [model.travel]; the heading hold, engine/heading.h), by gait (walk, trot, crawl:
   // engine/gait.h's table order): walking straight a steer turns him this share of what it would turn two
   // wheels track_mm apart; turning in place, this share; and the gait's own turn (deg/s, + left) walking
@@ -166,8 +190,10 @@ struct BodyModel {
                                 max_corr_deg};
     }
   } balance;
-  // the board's fall reflex (spec [fall]): the pitch it lets him reach on the tripod, and still (deg/s)
+  // the board's fall reflex (spec [fall]): the tilt it trips past, the pitch it lets him reach on the
+  // tripod, and still (deg/s)
   struct Fall {
+    int deg = KILO_FALL_DEG;
     int tripod_pitch_deg = KILO_FALL_TRIPOD_PITCH_DEG;
     int still_dps = KILO_FALL_STILL_DPS;
   } fall;
@@ -198,7 +224,7 @@ struct BodyModel {
     return kGmmS2 * lever_mm / (com_height_mm * com_height_mm + lever_mm * lever_mm);
   }
   real lag_ticks(real tick_ms = 20) const { return servo_lag_ms / tick_ms; }  // the dead time
-  // One servo's (legacy joint id 0..15): the robot's plus its own difference (model.py joint_lag_ms).
+  // One servo's (legacy joint id 0..15): the robot's plus its own difference.
   real joint_lag_ms(int joint) const { return servo_lag_ms + servo_lag_d_ms[joint & 15]; }
   real joint_tau_ms(int joint) const { return servo_tau_ms + servo_tau_d_ms[joint & 15]; }
   // Ticks until a commanded move has nearly arrived (dead time + 1.5 time constants).

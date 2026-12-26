@@ -545,6 +545,7 @@ MODEL_TABLES = {
     "lying": {"on_back_pitch_deg": 0, "on_back_roll_deg": 0},
     "moves": {"rear_shank_mm": 0},
     "inertia": {"frame_box_mm": 3},
+    "contact": {"foot_mu": 0, "stiffness_g_s2": 0, "damping_g_s": 0},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,

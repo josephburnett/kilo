@@ -1554,8 +1554,7 @@ mu = 0.5
 #   knee_r_mm          the knee servo, a ball this big about the knee (was 0)
 #   floor_mu           his frame, head and feet sliding on the floor he lies on
 #                      (boot 20: a blanket)
-# The movement engine's rest finder (kernel/mind/engine/rest.h) and the
-# tricks' (kilo.tricks.stance) put him down on these, the feet, the knees and
+# The rest finder (kernel/mind/engine/rest.h) puts him down on these, the feet, the knees and
 # the tail tip.
 [model.outline]
 rear_x_mm = -88.0
@@ -1604,7 +1603,7 @@ g = 18.0
 com_x_mm = 18.0
 com_z_mm = 8.0
 
-# Where he lies on his back when nothing says (the get-up's default start, engine-judge, the tests):
+# Where he lies on his back when nothing says (the get-up's default start, the laptop, the tests):
 # TELEMETRY's pitch and roll, degrees, as the recorded get-ups from his back read.
 [model.lying]
 on_back_pitch_deg = -179.4
@@ -1618,6 +1617,15 @@ rear_shank_mm = 5.0
 # The frame lump's moment of inertia, as a box of this size (x, y, z mm). ESTIMATE.
 [model.inertia]
 frame_box_mm = [130, 60, 45]
+
+# How the floor carries him in the trick dynamics (kernel/mind/sim). None of it is measured.
+#   foot_mu         friction of the feet and the tail's tip on the floor he stands on (lying: outline floor_mu)
+#   stiffness_g_s2  a contact as a spring, along the floor and up (3.0e6 g/s^2 is 3 N/mm)
+#   damping_g_s     ...and its damping
+[model.contact]
+foot_mu = 0.5
+stiffness_g_s2 = 3000000.0
+damping_g_s = 15000.0
 
 # The ultrasonic sensor in the head (the distance guard, kernel/mind/guard):
 # its height above the floor standing (taken a little low), and the beam's
@@ -1801,6 +1809,9 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "head.com_x_mm" = ["...its centre ahead of the neck", "mm", "estimate"]
 "head.com_z_mm" = ["...and above it", "mm", "estimate"]
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
+"contact.foot_mu" = ["friction of the feet and the tail's tip on the floor he stands on", "", "NOT MEASURED: chosen; the tricks are checked from 0.3 to 1.0"]
+"contact.stiffness_g_s2" = ["a contact with the floor as a spring", "g/s^2", "NOT MEASURED: chosen stiff enough that he sinks under a millimetre"]
+"contact.damping_g_s" = ["...and its damping", "g/s", "NOT MEASURED: chosen, about half of critical"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
 "travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)"]

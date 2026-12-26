@@ -42,17 +42,10 @@ MODEL = BodyModel()
 LEVEL = 0.5  # the roll TELEMETRY reads on the stand with the model exact (the IMU's offset)
 
 
-def _give(x: float) -> tuple:
-    g = dict(N.give)
-    for j in ("rb_shoulder", "rb_knee"):
-        g[j] = g.get(j, 1.0) * x
-    return tuple(g.items())
-
-
 # the centre of mass 6 mm aside leans the stand as planned about 4.3 deg off level without the balance (more
 # than tripod_lean_deg, the most seen), either way
-CASES = {"nominal": N, "com 6 right": N.with_(com_dy=N.com_dy - 6), "com 6 left": N.with_(com_dy=N.com_dy + 6),
-         "com 5 right": N.with_(com_dy=N.com_dy - 5), "rb give 2": N.with_(give=_give(2.0))}
+CASES = {"nominal": N, "com 6 right": N.with_(com_dy_mm=N.body.com_dy_mm - 6), "com 6 left": N.with_(com_dy_mm=N.body.com_dy_mm + 6),
+         "com 5 right": N.with_(com_dy_mm=N.body.com_dy_mm - 5), "rb give 2": N.with_(servo_give=D.per_joint(1.0, rb_shoulder=2.0, rb_knee=2.0))}
 
 
 def _rear(old: bool):
@@ -86,7 +79,7 @@ def play(rear, case: str, kp: float | None):
     t, info, pred, track = rear
     p = CASES[case]
     st = D.starts(t)
-    b = Board(t, pred, track=track, kp=kp, czp=p.czp)
+    b = Board(t, pred, track=track, kp=kp, czp=p.body.czp_reseated)
     try:
         pr = D.simulate(t, p, end=D.STAND, t_end=float(st[-1]) + 0.5, board=b)
     finally:

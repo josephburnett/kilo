@@ -37,7 +37,7 @@
 //   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). The
 //   corners are there because what the model does not know can tip him: with the centre of mass 3 mm to
 //   the right, the pee's lift rolls him onto his right knee and on over onto his right shoulders. The trick
-//   dynamics (kilo.tricks.dynamics goes_over, the same corners of the centre of mass) give the same verdict
+//   dynamics (sim/dynamics.h Played::over_t, the same corners of the centre of mass) give the same verdict
 //   on every one of the original's tricks (mind/tests/test_engine_tricks.py);
 //   he ROCKS (reported, not refused) when a topple drops a point more than kDropMaxMm or a corner stands more
 //   than kStanceDeg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
