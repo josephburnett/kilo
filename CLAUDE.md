@@ -12,6 +12,13 @@ This comes before every other rule here, and every design is judged against it.
 - Sources check each other. When the gyro says he tipped 30 degrees to the left, the picture should tilt 30 degrees at the same moment, and the model should be able to say "yes, that makes sense". When sources disagree, the disagreement is the finding: say which, by how much, and what would settle it.
 - No neural nets and no learned black boxes on Kilo. The model is built by hand, with named parameters, and with feedback loops at every layer that compare what was predicted with what was observed.
 
+The second half of the strategy: use the data you have.
+
+- Know what data you have. Every layer produces some: the raw readings, the error against what a reading was supposed to be, the correction applied at that moment, the rate the planner fed the body and every frame it missed, and each stage of processing a picture. Keep an account of every stream: what it is, where it is recorded, and what reads it.
+- Record the raw data on the card, with the time it was taken, so the whole of a run can be gone over afterwards on the laptop. Derived values are recorded beside the raw data, never in place of it.
+- Go over it offline and make the judgement: "that makes sense", or "this parameter is off" and adjust it, or "the data needed to tell is not being taken" and start taking it. A stream nothing reads is a defect; so is a question the data cannot answer.
+- The model must be able to learn from every stream. Extract data in stages, each stage a source in its own right that is recorded and checked against the others, so that later uses (correcting the gyro, knowing a face, a picture of the room to act in) build on stages already proven.
+
 ## The owner
 
 - He has never read the code or the docs and will not. Explain in plain words every time. Put what you need from him first and keep it short.

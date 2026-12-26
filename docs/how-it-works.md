@@ -21,6 +21,12 @@ late each one is. What a person says about him is one more source, recorded
 and then checked by measurement. There are no neural nets: only the model,
 and loops at every layer that compare what was predicted with what happened.
 
+He uses all the data he has. Every layer's readings, the error against what
+each was supposed to be, the correction applied, and what the planner sent
+and missed are recorded raw on the card with their times, and gone over
+afterwards on the laptop: either it makes sense, or a number in the model is
+off and is adjusted, or the data needed to tell is missing and is added.
+
 ## The layers
 
 | Layer | Where | What it does |
