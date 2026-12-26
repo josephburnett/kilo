@@ -8,6 +8,19 @@ in `protocol/spec.toml`.
 
 Units used below: a tick is 20 ms, one pass of the body's 50 Hz loop.
 
+## The strategy
+
+Everything Kilo knows rests on evidence that agrees. He has one model of
+himself, built by hand from named numbers, and every reading he takes is
+checked against it: the model says what each source should read given all
+the others. A reading that fits reinforces the model. One that does not is a
+finding: either the model is wrong there, or that source is. No source is
+simply believed. Each earns its trust by being consistent over time and by
+agreeing with the others, and the model holds how far off, how noisy and how
+late each one is. What a person says about him is one more source, recorded
+and then checked by measurement. There are no neural nets: only the model,
+and loops at every layer that compare what was predicted with what happened.
+
 ## The layers
 
 | Layer | Where | What it does |

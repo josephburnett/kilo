@@ -451,3 +451,16 @@ Where the code is not yet one path, one model and one stream.
     - Why: two behaviours for one request.
     - To close: the laptop's posture sets the wish as the key does and
       leaves; when the laptop goes away he holds still where he is.
+
+55. **No source's trust or lag is in the model, and sources are not checked against each other.**
+    - Gap: each reading is compared with the model alone. The gyro, the
+      distance sensor, the battery reading, the commanded pose and the
+      camera have no measured offset, noise or delay in the model, and
+      nothing compares one with another. What the owner reports is
+      recorded as text and reconciled by hand.
+    - Why: a wrong reading cannot be told from a wrong belief.
+    - To close: for each source, in the model, what it should read given
+      the others, with its offset, noise and delay learned from the
+      recordings; the disagreements scored per boot beside the model's
+      errors; the owner's reports entered as readings with what would
+      confirm each.

@@ -2,11 +2,21 @@
 
 Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `mind/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/spec.toml` defines the link between board and Pi and holds the one body model. The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
 
+## The strategy: everything rests on evidence that agrees
+
+This comes before every other rule here, and every design is judged against it.
+
+- Work from data: readings you can set up and take. Build the model so that all the readings together make one coherent account of what is going on, and each new reading either reinforces it or shows where it is wrong.
+- Every input is a sensor, and any sensor can be off. That includes the owner: what he tells you is one more reading, and it may be wrong. It is your job to know whether the evidence supports it. Never write a report into the model as fact; record it, say what measurement would confirm it, and take that measurement.
+- Trust in a source is earned and measured: by its consistency over time and by its agreement with the other sources. For each source the model holds what it should read given the others, how far it is off, how noisy it is and how late it is. If one source lags another, that lag is a number in the model.
+- Sources check each other. When the gyro says he tipped 30 degrees to the left, the picture should tilt 30 degrees at the same moment, and the model should be able to say "yes, that makes sense". When sources disagree, the disagreement is the finding: say which, by how much, and what would settle it.
+- No neural nets and no learned black boxes on Kilo. The model is built by hand, with named parameters, and with feedback loops at every layer that compare what was predicted with what was observed.
+
 ## The owner
 
 - He has never read the code or the docs and will not. Explain in plain words every time. Put what you need from him first and keep it short.
 - He cannot see what you did. Say what changed, what was tested, and what has not run on Kilo yet.
-- What he tells you about Kilo is a report from the room. A recording is evidence of what the sensors saw. Say which one you are relying on, and label inference as inference.
+- What he tells you about Kilo is a report from the room: one more sensor (see the strategy above). A recording is evidence of what the sensors saw. Say which one you are relying on, and label inference as inference.
 - Anything you need from him goes into the Todoist project "Kilo" as a task: a short title, the full steps in the description, no pointers to docs or commands, no due dates. Use sub-tasks for bigger jobs. Tick tasks off when he answers or a recording shows them done. Say in one line in chat that you added them.
 - Never give him a deadline or a timed step. He gets to things when he gets to them.
 - Decisions about how Kilo looks or behaves are his. Ask before building, with options and a recommendation. Plain improvements (tests, diagnostics, honest error reports) need no permission; do them and say so.
