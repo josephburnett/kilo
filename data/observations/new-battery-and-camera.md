@@ -29,3 +29,11 @@ Reported by the owner on 2026-12-26, with Kilo on the bench. Nothing here is a s
   42 hung at its start (a diagnostic build of the main session's, never committed) and recorded nothing.
 - The camera: in boots 40 to 42 nothing answered at the sensor's I2C address, before and after the owner
   reseated the ribbon (he reports the right socket and the right way round).
+- The camera's fault was the small connector between the lens unit and its board: the owner pressed it
+  out and back in, and the sensor answered (first under Linux on the same Pi and ribbon, which had failed
+  three boots running, then in boot 43 under Kilo's own kernel: chip id 0x5647, the first frame 0.92 s
+  after power-on, none dropped). The ribbon measured sound: 3.3 V on its supply and both I2C lines at the
+  camera end.
+- Boot 43, the first picture (kept outside the repository): the camera looks forward and is the right
+  way up; a desk, a chair and a wall socket are recognisable, in plausible colours, soft in focus up
+  close. Over the cable a stream ran at 1.7 pictures a second (660 kB/s) while the sensor made 15.
