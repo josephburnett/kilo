@@ -5,6 +5,8 @@ Outputs (all committed):
   protocol/gen/kilo_protocol.h    C99/C++ header: ids, enums, packed structs, constants
   protocol/gen/kilo_names.h       C99/C++ header: message and enum value names (the mind's only)
   protocol/gen/kilo_protocol.py   Python dataclasses with pack/unpack, enums, constants
+  protocol/gen/kilo_streams.py    the table of streams: sources, stages, filters, byte rates (the laptop's)
+  docs/how-it-works.md            the account of streams, between its two marks
   protocol/vectors/frames.json    framed test vectors (cases in vector_cases.py)
   protocol/vectors/cobs.json      COBS-only vectors
   protocol/vectors/host_frames.json  the laptop channel's frames (spec [host_messages])
@@ -35,6 +37,9 @@ FROZEN = HERE / "frozen_model.toml"
 OUT_H = HERE / "gen" / "kilo_protocol.h"
 OUT_NAMES = HERE / "gen" / "kilo_names.h"
 OUT_PY = HERE / "gen" / "kilo_protocol.py"
+OUT_STREAMS_PY = HERE / "gen" / "kilo_streams.py"
+OUT_DOC = HERE.parent / "docs" / "how-it-works.md"
+DOC_BEGIN, DOC_END = "<!-- the account of streams: protocol/gen.py -->", "<!-- end of the account -->"
 OUT_FRAMES = HERE / "vectors" / "frames.json"
 OUT_COBS = HERE / "vectors" / "cobs.json"
 OUT_HOST = HERE / "vectors" / "host_frames.json"
@@ -79,6 +84,7 @@ def c_ident(name: str) -> str:
 def load_spec(path: Path = SPEC) -> dict:
     with open(path, "rb") as f:
         spec = tomllib.load(f)
+    stage_enum(spec)
     validate(spec)
     return spec
 
@@ -92,6 +98,7 @@ def frozen_spec(path: Path = SPEC, frozen: Path = FROZEN) -> dict:
     with open(frozen, "rb") as f:
         md = tomllib.load(f)["model"]
     spec["model"] = {**md, "about": spec["model"]["about"]}
+    stage_enum(spec)
     try:
         validate(spec)
     except SpecError as e:
@@ -241,6 +248,7 @@ def validate(spec: dict) -> None:
                         "tick_hz / it")
     validate_shared(spec)
     validate_host(spec)
+    validate_streams(spec)
 
 
 HOST_DIRS = {"client_to_mind": (0x01, 0x7F, ("command", "stream")),
@@ -334,6 +342,166 @@ def validate_host(spec: dict) -> None:
         raise SpecError("host: CAMERA_DATA data max != host.camera_chunk_max, or not whole 5-byte pixel groups")
     if struct_size(spec, "walk_record_header") != 6:
         raise SpecError("host: walk_record_header is kind u8, len u8, t_us u32 (6 B)")
+
+
+# ---- the table of streams -------------------------------------------------------------------
+
+STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
+               "mind", "laptop", "gap", "slot", "every", "bytes"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us"}
+SINKS = ("card", "network", "repository")
+
+
+def stage_enum(spec: dict) -> None:
+    """[enums.stage], from the [stages] rows that run in the mechanism (rec_timing.stage)."""
+    ids = {n.upper(): r["id"] for n, r in spec["stages"].items() if "fn" in r}
+    if ids:
+        spec["enums"]["stage"] = ids
+
+
+def validate_streams(spec: dict) -> None:
+    """[streams], [stages], [stream_sources]: every row whole and honest about where it comes from, and a row
+    for every record kind, body link message and TELEMETRY field."""
+    rows, stages, sources = spec["streams"], spec["stages"], spec["stream_sources"]
+    kinds = {k.lower() for k in spec["enums"]["stream_kind"]}
+    filters = spec["enums"]["sink_filter"]
+    msgs = {m["name"]: m for m in spec["messages"]}
+    both = set(stages) & set(sources)
+    if both:
+        raise SpecError(f"streams: {sorted(both)} name both a stage and a source")
+    for n, st in stages.items():
+        if set(st) - STAGE_KEYS or not {"code", "doc"} <= set(st):
+            raise SpecError(f"stage {n}: its keys are {sorted(STAGE_KEYS)}")
+        if len({"fn", "id", "budget_us"} & set(st)) not in (0, 3):
+            raise SpecError(f"stage {n}: one in the mechanism has fn, id and budget_us, any other none of them")
+        makes = [s for s, r in rows.items() if r["from"] == n]
+        if not makes or ("fn" in st and len(makes) != 1):
+            raise SpecError(f"stage {n}: makes {makes}; a stage of the mechanism makes one stream")
+        if "fn" in st and any("slot" not in rows.get(i, {}) for i in rows[makes[0]]["of"] + makes):
+            raise SpecError(f"stage {n}: its inputs and its output need a slot (the C++ type held in memory)")
+    seen = {}
+    for n, r in rows.items():
+        if set(r) - STREAM_KEYS or not {"kind", "from", "rec", "hz"} <= set(r):
+            raise SpecError(f"stream {n}: its keys are {sorted(STREAM_KEYS)}")
+        if n != n.upper() or r["kind"] not in kinds:
+            raise SpecError(f"stream {n}: an upper case name and a kind of {sorted(kinds)}")
+        if r["from"] in stages:
+            bad = [i for i in r.get("of", []) if i not in rows and i not in sources]
+            if not r.get("of") or bad:
+                raise SpecError(f"stream {n}: a derived stream names what it is made of (unknown: {bad})")
+            if r["kind"] == "reading":
+                raise SpecError(f"stream {n}: a stage makes it, so it is not a reading")
+        elif r["from"] not in sources or "of" in r:
+            raise SpecError(f"stream {n}: from is a source or a stage (which has `of`), not {r['from']!r}")
+        for k in SINKS:
+            if r.get(k, "ALL") not in filters:
+                raise SpecError(f"stream {n}: {k} is one of {list(filters)}")
+        if ("every" in r) != ("EVERY" in [r.get(k) for k in SINKS]) or r.get("every", "record_max") not in spec["host"]:
+            raise SpecError(f"stream {n}: the filter EVERY names its period, a number of [host]")
+        if not r.get("mind") and not r.get("laptop") and not r.get("gap"):
+            raise SpecError(f"stream {n}: nothing reads it: say so in `gap`")
+        if r["rec"] not in spec["enums"]["walk_record"]:
+            raise SpecError(f"stream {n}: no record kind {r['rec']!r}")
+        if (r["rec"] in ("RX", "TX")) != ("msg" in r):
+            raise SpecError(f"stream {n}: msg says which body link frame, for RX and TX only")
+        if "msg" in r:
+            m = msgs.get(r["msg"])
+            if m is None or (m["dir"] == "body_to_pi") != (r["rec"] == "RX"):
+                raise SpecError(f"stream {n}: no message {r['msg']} that way")
+            if "field" in r and r["field"] not in [f["name"] for f in m["fields"]]:
+                raise SpecError(f"stream {n}: {r['msg']} has no field {r['field']}")
+        at = (r["rec"], r.get("msg"), r.get("field"))
+        if at in seen:
+            raise SpecError(f"streams {seen[at]} and {n} are the same record")
+        seen[at] = n
+    lost = [k for k in spec["enums"]["walk_record"] if not any(r["rec"] == k for r in rows.values())]
+    lost += [m for m in msgs if not any(r.get("msg") == m for r in rows.values())]
+    lost += [f"TELEMETRY.{f['name']}" for f in msgs["TELEMETRY"]["fields"]
+             if not any(r.get("msg") == "TELEMETRY" and r.get("field") == f["name"] for r in rows.values())]
+    if lost:
+        raise SpecError(f"streams: no row for {', '.join(lost)}")
+
+
+def record_struct(spec: dict, kind: str) -> str | None:
+    """The struct a record of this kind starts with (None: text, or a body link frame)."""
+    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark"}
+    return fixed.get(kind) or next((n for n, s in spec["structs"].items() if s.get("record") == kind), None)
+
+
+def stream_bytes(spec: dict, n: str) -> int:
+    """The bytes one record of the stream takes in a block, its header with it, without its texts: a value of
+    a frame its own, the frame's header with the frame's first value."""
+    r = spec["streams"][n]
+    if "bytes" in r:
+        return r["bytes"]
+    head = struct_size(spec, "walk_record_header") + (2 if "msg" in r else 0)
+    if "field" in r:
+        fs = next(m for m in spec["messages"] if m["name"] == r["msg"])["fields"]
+        f = next(f for f in fs if f["name"] == r["field"])
+        return field_size(spec, f) + (head if f is fs[0] else 0)
+    if "msg" in r:
+        return head + layout(spec, next(m for m in spec["messages"] if m["name"] == r["msg"]))["min"]
+    s = record_struct(spec, r["rec"])
+    return head + (struct_size(spec, s) if s is not None else 0)
+
+
+def gen_streams_py(spec: dict) -> str:
+    L = [f"# {HEADER_NOTE}", '"""The table of streams (protocol/spec.toml [streams], [stages], [stream_sources])."""',
+         "from __future__ import annotations", "", "from dataclasses import dataclass", "", "",
+         "@dataclass(frozen=True)", "class Stream:", "    name: str", "    kind: str",
+         "    source: str               # a row of SOURCES, or the stage of STAGES that makes it",
+         "    of: tuple[str, ...]       # what a derived one is made of",
+         "    record: str               # enum walk_record's name", "    msg: str", "    field: str",
+         "    hz: float                 # 0: on a change, or when asked for",
+         "    bytes: int                # one record's, its header with it, without its texts",
+         "    card: str                 # the sinks' filters: enum sink_filter's names", "    network: str",
+         "    repository: str",
+         "    every: str                # EVERY's period: the number of [host]",
+         "    gives_way: int            # when there is no room: 1 first; 0 never", "    mind: tuple[str, ...]",
+         "    laptop: tuple[str, ...]", "    gap: str", "", "", "@dataclass(frozen=True)", "class Stage:",
+         "    name: str", "    code: str", "    doc: str",
+         "    budget_us: int            # 0: not in the mechanism, no budget and no timing", "", "",
+         "SOURCES: dict[str, str] = {"]
+    w = L.append
+    for n, d in spec["stream_sources"].items():
+        w(f"    {n!r}: {d!r},")
+    w("}")
+    w("")
+    w("STAGES: dict[str, Stage] = {s.name: s for s in (")
+    for n, s in spec["stages"].items():
+        w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s.get('budget_us', 0)}),")
+    w(")}")
+    w("")
+    w("STREAMS: dict[str, Stream] = {s.name: s for s in (")
+    for n, r in spec["streams"].items():
+        w(f"    Stream({n!r}, {r['kind']!r}, {r['from']!r}, {tuple(r.get('of', ()))!r}, {r['rec']!r}, "
+          f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {stream_bytes(spec, n)}, "
+          f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
+          f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {tuple(r.get('mind', ()))!r}, "
+          f"{tuple(r.get('laptop', ()))!r}, {r.get('gap', '')!r}),")
+    w(")}")
+    return "\n".join(L) + "\n"
+
+
+def gen_streams_doc(spec: dict, doc: str) -> str:
+    """docs/how-it-works.md with the account of streams between its two marks."""
+    if doc.count(DOC_BEGIN) != 1 or doc.count(DOC_END) != 1:
+        raise SpecError(f"{OUT_DOC.name}: the account of streams goes between one {DOC_BEGIN} and one {DOC_END}")
+    L = ["", "| Stream | Kind | From | Recorded as | A second | Sinks | Read by the mind | Read on the laptop | What is wrong with it |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for n, r in spec["streams"].items():
+        where = r["rec"] + (f" {r['msg']}" if "msg" in r else "") + (f".{r['field']}" if "field" in r else "")
+        made = f"`{r['from']}` of " + ", ".join(r["of"]) if "of" in r else r["from"]
+        by = {}
+        for k in SINKS:
+            by.setdefault(r.get(k, "ALL"), []).append(k)
+        sinks = "all" if list(by) == ["ALL"] else "; ".join(f"{', '.join(v)}: {k.lower()}" for k, v in by.items())
+        short = lambda ps, cut: ", ".join(p.removeprefix(cut) for p in ps) or "-"
+        L.append(f"| {n} | {r['kind']} | {made} | {where} | {r['hz'] or 'on change'} | {sinks} "
+                 f"| {short(r.get('mind', []), 'mind/')} | {short(r.get('laptop', []), '')} | {r.get('gap', '')} |")
+    L.append("")
+    a, rest = doc.split(DOC_BEGIN)
+    return a + DOC_BEGIN + "\n".join(L) + "\n" + DOC_END + rest.split(DOC_END)[1]
 
 
 def field_range(spec: dict, msg: str, name: str) -> tuple[int, int]:
@@ -1723,7 +1891,8 @@ def render() -> dict[Path, str]:
     h = gen_c(spec)
     py = gen_py(spec)
     frames, cobs, host = gen_vectors(py)
-    return {OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
+    doc = gen_streams_doc(spec, OUT_DOC.read_text())
+    return {OUT_STREAMS_PY: gen_streams_py(spec), OUT_DOC: doc, OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
 
 
 def main(argv: list[str] | None = None) -> int:

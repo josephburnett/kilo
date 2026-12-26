@@ -84,7 +84,9 @@ rate. Every delay is a number the model holds and the recordings measure.
 Speed is spent where the timing stream shows it is needed.
 
 One table lists every stream: its source or stage, its inputs, its rate,
-where it goes and what reads it. A stream nothing reads is a defect.
+where it goes and what reads it. A stream nothing reads is a defect. The
+table is in `protocol/spec.toml` (`[streams]`, `[stages]`); the account of
+every stream at the end of this page is generated from it.
 
 ## The layers
 
@@ -545,3 +547,95 @@ behaviour and the idle moves.
 - The mind's main loop never blocks. Long work (planning a move) is done a
   slice per pass; saving to the card runs on the second core, and the loop
   itself reads the card only when nothing moves.
+
+## The account of streams
+
+Every stream there is, from the table in `protocol/spec.toml`. A derived one
+names the stage that makes it and what it is made of. "On change" is a
+stream with no rate of its own. The sinks are the card, the network and the
+repository; "all" is every record to each. The last column says where a
+stream is not yet what it should be; the worklist has the items.
+
+<!-- the account of streams: protocol/gen.py -->
+| Stream | Kind | From | Recorded as | A second | Sinks | Read by the mind | Read on the laptop | What is wrong with it |
+|---|---|---|---|---|---|---|---|---|
+| TICK | timing | board | RX TELEMETRY.tick | 25 | all | link/body_state.cpp, tricks/player.cpp | logs/walkrec.py, logs/watch.py |  |
+| PITCH | belief | `imu_fusion` of gyro, IMU_RAW | RX TELEMETRY.pitch | 25 | all | state/pose.cpp, state/posture.cpp, tricks/player.cpp | logs/watch.py, logs/errors.py, logs/learn.py | derived on the board from the gyro and an accelerometer whose own readings are not recorded |
+| ROLL | belief | `imu_fusion` of gyro, IMU_RAW | RX TELEMETRY.roll | 25 | all | state/pose.cpp, state/posture.cpp, tricks/player.cpp | logs/watch.py, logs/errors.py, logs/learn.py | as PITCH |
+| RATE_PITCH | reading | gyro | RX TELEMETRY.rate_pitch | 25 | all | state/pose.cpp, tricks/player.cpp, engine/walker.cpp | logs/learn.py, logs/walks.py |  |
+| RATE_ROLL | reading | gyro | RX TELEMETRY.rate_roll | 25 | all | state/pose.cpp, tricks/player.cpp, engine/walker.cpp | logs/learn.py, logs/walks.py |  |
+| RATE_YAW | reading | gyro | RX TELEMETRY.rate_yaw | 25 | all | engine/walker.cpp, state/pose.cpp | logs/walks.py, logs/wall.py |  |
+| DISTANCE | reading | ultrasonic | RX TELEMETRY.dist_mm | 25 | all | guard/guard.cpp, link/body_state.cpp | logs/wall.py |  |
+| BATTERY_MV | belief | `pack_filter` of pack | RX TELEMETRY.batt_mv | 25 | all | power/battery.cpp | logs/battery.py, logs/lowpack.py, logs/learn.py | smoothed and scaled on the board, then recorded as if it were the pack's reading; the converter's own samples are not recorded |
+| BOARD_MODE | belief | board | RX TELEMETRY.mode | 25 | all | state/posture.cpp, tricks/player.cpp, intent/intent.cpp | logs/errors.py, logs/lowpack.py, logs/learn.py |  |
+| OWNERS | belief | board | RX TELEMETRY.owners | 25 | all | - | - | nothing reads it: only `kilo status` prints it |
+| BOARD_FLAGS | belief | board | RX TELEMETRY.flags | 25 | all | state/posture.cpp, tricks/player.cpp | logs/errors.py, logs/learn.py, logs/lowpack.py |  |
+| LAST_RX_SEQ | timing | board | RX TELEMETRY.last_rx_seq | 25 | all | - | - | nothing reads it: only `kilo status` prints it. It would give the link's delay |
+| LIMITED | residual | `board_limits` of POSE | RX TELEMETRY.limited | 25 | all | - | logs/boot.py, logs/decode.py | the mind never looks at it: a leg cut short in a move is seen only on the laptop |
+| REF_PITCH | prediction | `board_reference` of POSE | RX TELEMETRY.ref_pitch | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/walkrec.py | the mind's own prediction come back: the same fact as POSE's pitch at that tick |
+| REF_ROLL | prediction | `board_reference` of POSE | RX TELEMETRY.ref_roll | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/walkrec.py | as REF_PITCH |
+| CORR_PITCH | command | `board_balance` of PITCH, RATE_PITCH, REF_PITCH, SUPPORT | RX TELEMETRY.corr_pitch | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/learn.py, logs/walks.py |  |
+| CORR_ROLL | command | `board_balance` of ROLL, RATE_ROLL, REF_ROLL, SUPPORT | RX TELEMETRY.corr_roll | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/learn.py, logs/walks.py |  |
+| POSE_QUEUED | timing | board | RX TELEMETRY.pose_queued | 25 | all | - | logs/walkrec.py |  |
+| SUPPORT | belief | `board_reference` of POSE | RX TELEMETRY.support | 25 | all | state/pose.cpp, state/posture.cpp | logs/errors.py, logs/learn.py, logs/watch.py | in a stream the same fact as POSE's support at that tick |
+| TICK_LOAD | timing | board | RX TELEMETRY.tick_load | 25 | all | - | logs/analysis.py |  |
+| BOARD_RX_ERR | timing | board | RX TELEMETRY.rx_err | 25 | all | - | logs/analysis.py | the mind only prints it in a status line |
+| EPOCH | belief | board | RX TELEMETRY.epoch | 25 | all | link/body_state.cpp, link/serial_link.cpp | logs/walkrec.py |  |
+| HELLO | belief | board | RX HELLO | on change | all | link/serial_link.cpp | logs/events.py, logs/index.py, logs/lowpack.py |  |
+| JOINTS | command | board | RX JOINTS | on change | all | - | - | nothing reads it and nothing asks the board for it (SET_STREAM keeps it off): the joints' angles as sent to the servos are not in a recording |
+| IMU_RAW | reading | gyro | RX IMU_RAW | on change | all | - | - | nothing reads it and nothing asks the board for it: the accelerometer is in no recording |
+| ACK | belief | board | RX ACK | on change | all | link/serial_link.cpp | logs/trickrec.py |  |
+| EVENT | reading | remote_eye | RX EVENT | on change | all | mind.cpp | logs/boot.py, logs/learn.py, logs/lowpack.py | one frame carries many sources: the remote's keys, and the board's own falls, resets, limits and battery marks |
+| CAL_VALUES | belief | board | RX CAL_VALUES | on change | all | link/body_reading.cpp | logs/index.py |  |
+| PARAM_VALUE | belief | board | RX PARAM_VALUE | on change | all | link/body_reading.cpp | logs/index.py |  |
+| EEPROM_DATA | belief | board | RX EEPROM_DATA | on change | all | - | - | asked for only by a laptop on the board's own cable; nothing reads it in a recording |
+| PONG | timing | board | RX PONG | on change | all | - | - | asked for only by a laptop on the board's own cable; nothing reads it in a recording |
+| STATS | timing | board | RX STATS | 1 | all | mind.cpp | logs/events.py, logs/boot.py, logs/lowpack.py | stack_free_min, i2c_err, imu_stale and dmp_rate_hz are read by nothing |
+| PCA_COUNTS | command | board | RX PCA_COUNTS | on change | all | - | - | asked for only by a laptop on the board's own cable; nothing reads it in a recording |
+| BOARD_LOG | belief | board | RX LOG | on change | all | - | - | debug builds of the board only; nothing reads it |
+| POSE | command | `engine` of TICK, PITCH, ROLL, REF_PITCH, REF_ROLL, CORR_PITCH, CORR_ROLL | TX POSE | on change | all | state/pose.cpp | logs/watch.py, logs/learn.py, logs/walkrec.py | one frame carries a command (the feet or joints) and a prediction (the attitude and the support) |
+| SET_POSTURE | command | mind | TX SET_POSTURE | on change | all | - | logs/boot.py, logs/learn.py, intent/replay.py |  |
+| SET_HEAD | command | mind | TX SET_HEAD | on change | all | - | logs/wall.py |  |
+| SET_BODY_POSE | command | mind | TX SET_BODY_POSE | on change | all | - | - | the mind never sends it |
+| SET_BALANCE | command | mind | TX SET_BALANCE | on change | all | - | logs/errors.py |  |
+| SET_EYES | command | mind | TX SET_EYES | on change | all | - | - | nothing reads what the eyes showed |
+| BEEP | command | mind | TX BEEP | on change | all | - | - | the mind never sends it |
+| HELLO_REQ | command | mind | TX HELLO_REQ | on change | all | - | - | nothing reads it: its answer, HELLO, is what counts |
+| HEARTBEAT | command | mind | TX HEARTBEAT | 10 | card, network, repository: count | - | logs/flight.py |  |
+| PING | command | mind | TX PING | on change | all | - | - | nothing sends it on Kilo |
+| SET_STREAM | command | mind | TX SET_STREAM | on change | all | - | - | nothing reads it: the rate it asks for shows in TELEMETRY |
+| STATS_REQ | command | mind | TX STATS_REQ | 1 | all | - | - | nothing reads it: its answer, STATS, is what counts |
+| PCA_READ | command | mind | TX PCA_READ | on change | all | - | - | nothing sends it on Kilo |
+| CAL_GET | command | mind | TX CAL_GET | on change | all | - | - | nothing reads it: its answer is what counts |
+| CAL_SET | command | mind | TX CAL_SET | on change | all | - | - | nothing reads it: a change of the servos' zeros is known only from the next CAL_VALUES |
+| CAL_SAVE | command | mind | TX CAL_SAVE | on change | all | - | - | nothing reads it |
+| CAL_REVERT | command | mind | TX CAL_REVERT | on change | all | - | - | nothing reads it |
+| IMU_OFFSETS_SET | command | mind | TX IMU_OFFSETS_SET | on change | all | - | - | nothing sends it on Kilo |
+| PARAM_GET | command | mind | TX PARAM_GET | on change | all | - | - | nothing reads it: its answer is what counts |
+| PARAM_SET | command | mind | TX PARAM_SET | on change | all | - | - | nothing reads it: a change of a board parameter is known only from its answer |
+| EEPROM_READ | command | mind | TX EEPROM_READ | on change | all | - | - | nothing sends it on Kilo |
+| REBOOT | command | mind | TX REBOOT | on change | all | - | - | nothing sends it on Kilo |
+| PLAN | prediction | `engine` of TICK, PITCH, ROLL | PLAN | on change | all | - | logs/walkrec.py | its pitch, roll and support are POSE's of the same tick |
+| PLANNER | residual | `engine` of PITCH, ROLL, REF_PITCH, REF_ROLL | PLANNER | on change | all | - | logs/walkrec.py |  |
+| MARK | belief | mind | MARK | on change | all | - | logs/walkrec.py, logs/trickrec.py, logs/watch.py | facts as text the tools parse: a walk's goal, timing and end, a move's path on the model, the guard's zones, the self-measurement |
+| LOG | belief | mind | LOG | 1 | all | - | logs/boot.py, logs/events.py, logs/index.py | sentences for a person; many say again what a typed record holds, and light sleep and flashing are recorded nowhere else |
+| RUN | belief | mind | RUN | on change | all | - | logs/flight.py, recordings.py |  |
+| PLAY_BEGIN | command | mind | PLAY_BEGIN | on change | all | - | logs/events.py, logs/watch.py, logs/index.py | holds copies of BATTERY_MV, BOARD_MODE and both builds |
+| PLAY_END | belief | mind | PLAY_END | on change | all | - | logs/events.py, logs/index.py | holds copies of BATTERY_MV and BOARD_MODE |
+| PLAY_STOP | command | `play_watch` of WATCH | PLAY_STOP | on change | all | - | logs/events.py, logs/watch.py |  |
+| PLAY_VERDICT | residual | `play_watch` of PITCH, ROLL, WATCH | PLAY_VERDICT | on change | all | - | logs/events.py, logs/battery.py, logs/watch.py | a residual (the worst reading off the path) and a prediction (load, margin) in one record; copies the reading at the worst |
+| KEY | reading | mind | KEY | on change | all | - | logs/boot.py, logs/decode.py, logs/index.py | the key itself is EVENT's; this record is what became of it |
+| STATE | belief | `state_estimate` of PITCH, ROLL | STATE | on change | all | - | logs/events.py | written by no mind any more; POSTURE holds it. Old recordings have it |
+| CHOICE | command | mind | CHOICE | on change | all | - | logs/boot.py |  |
+| WATCH | residual | `play_watch` of TICK, PITCH, ROLL, RATE_PITCH, RATE_ROLL | WATCH | on change | all | - | logs/watch.py | holds the model's path beside the residual; the prediction has no stream of its own |
+| LOOP | timing | mind | LOOP | 1 | all | - | logs/boot.py | the loop's time and the link's error counters in one record |
+| BOOT | belief | mind | BOOT | on change | all | - | logs/boot.py, logs/index.py | record_save is always 1 |
+| PI_POWER | reading | pi | PI_POWER | on change | all | mind.cpp | logs/lowpack.py | RESTARTED holds a copy of STATS' uptime |
+| REQUEST | command | mind | REQUEST | on change | all | - | - | nothing reads it but a test |
+| BATTERY | belief | `battery_now` of BATTERY_MV, BOARD_MODE, EVENT | BATTERY | on change | all | request/request.cpp, power/battery.cpp | logs/battery.py, logs/learn.py | holds a copy of BATTERY_MV, and the model's marks (need, tired, clear), which do not change |
+| POSTURE | belief | `state_estimate` of PITCH, ROLL, RATE_PITCH, RATE_ROLL, RATE_YAW, BOARD_MODE, SET_POSTURE | POSTURE | on change | all | state/posture.cpp, request/request.cpp | logs/watch.py, intent/replay.py | holds a copy of PITCH and ROLL |
+| ACTIVITY | belief | `activity_now` of BOARD_MODE, REQUEST | ACTIVITY | on change | all | state/activity.cpp, mind.cpp | - | nothing on the laptop reads it but a test |
+| WANT | belief | mind | WANT | on change | all | state/want.cpp, remote/remote.cpp | - | nothing on the laptop reads it but a test; a key's outcome is in KEY as well |
+| CAMERA | belief | `camera_now` of camera | CAMERA | on change | all | mind.cpp | - | nothing on the laptop reads it but a test |
+
+<!-- end of the account -->

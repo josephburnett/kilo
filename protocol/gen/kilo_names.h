@@ -793,6 +793,29 @@ static inline const char *kilo_camera_fetch_result_name(unsigned v)
     }
 }
 
+static inline const char *kilo_stream_kind_name(unsigned v)
+{
+    switch (v) {
+    case KILO_STREAM_KIND_READING: return "READING";
+    case KILO_STREAM_KIND_COMMAND: return "COMMAND";
+    case KILO_STREAM_KIND_PREDICTION: return "PREDICTION";
+    case KILO_STREAM_KIND_RESIDUAL: return "RESIDUAL";
+    case KILO_STREAM_KIND_BELIEF: return "BELIEF";
+    case KILO_STREAM_KIND_TIMING: return "TIMING";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_sink_filter_name(unsigned v)
+{
+    switch (v) {
+    case KILO_SINK_FILTER_ALL: return "ALL";
+    case KILO_SINK_FILTER_NONE: return "NONE";
+    case KILO_SINK_FILTER_COUNT: return "COUNT";
+    default: return "?";
+    }
+}
+
 static inline const char *kilo_param_name(unsigned v)
 {
     switch (v) {

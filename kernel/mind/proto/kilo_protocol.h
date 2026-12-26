@@ -605,6 +605,21 @@ enum kilo_camera_fetch_result {
     KILO_CAMERA_FETCH_RESULT_NO_CAMERA = 2,
 };
 
+enum kilo_stream_kind {
+    KILO_STREAM_KIND_READING = 0,
+    KILO_STREAM_KIND_COMMAND = 1,
+    KILO_STREAM_KIND_PREDICTION = 2,
+    KILO_STREAM_KIND_RESIDUAL = 3,
+    KILO_STREAM_KIND_BELIEF = 4,
+    KILO_STREAM_KIND_TIMING = 5,
+};
+
+enum kilo_sink_filter {
+    KILO_SINK_FILTER_ALL = 0,
+    KILO_SINK_FILTER_NONE = 1,
+    KILO_SINK_FILTER_COUNT = 2,
+};
+
 /* ---- Bit flags (masks) ---- */
 #define KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE (1u << 0)
 #define KILO_TELEMETRY_FLAGS_IMU_FAULT (1u << 1)

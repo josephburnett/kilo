@@ -1,0 +1,58 @@
+"""The table of streams (protocol/spec.toml [streams], generated into kilo.protocol.kilo_streams). That every
+record kind, body link message and TELEMETRY field has a row is protocol/gen.py's to refuse (validate_streams,
+tested here on spoilt tables); here also that the code each row names as its reader or stage is there."""
+
+from __future__ import annotations
+
+import copy
+import sys
+from pathlib import Path
+
+import pytest
+
+from kilo.protocol.kilo_streams import SOURCES, STAGES, STREAMS
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "protocol"))
+import gen  # noqa: E402  protocol/gen.py
+
+
+@pytest.fixture(scope="module")
+def spec():
+    return gen.load_spec()
+
+
+def spoilt(spec, change):
+    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "enums")}}
+    change(s)
+    with pytest.raises(gen.SpecError) as e:
+        gen.validate_streams(s)
+    return str(e.value)
+
+
+def test_a_stream_without_a_row_is_refused(spec):
+    for n, r in spec["streams"].items():  # each row is the only one for what it describes
+        why = spoilt(spec, lambda s: s["streams"].pop(n))
+        assert "no row for" in why or "unknown" in why or "makes []" in why, n
+    assert "KIND_OF_TOMORROW" in spoilt(spec, lambda s: s["enums"]["walk_record"].update(KIND_OF_TOMORROW=99))
+
+
+def test_a_row_may_not_pretend(spec):
+    assert "not a reading" in spoilt(spec, lambda s: s["streams"]["PITCH"].update(kind="reading"))
+    assert "made of" in spoilt(spec, lambda s: s["streams"]["WATCH"].update(of=["NO_SUCH"]))
+    assert "gap" in spoilt(spec, lambda s: s["streams"]["OWNERS"].pop("gap"))
+    assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
+    assert "source or a stage" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
+
+
+def test_the_code_a_row_names_is_there():
+    for s in STAGES.values():
+        assert (REPO / s.code).is_file(), s
+    for s in STREAMS.values():
+        assert s.source in SOURCES or s.source in STAGES
+        for paths, base in ((s.mind, "kernel"), (s.laptop, "mind/kilo")):
+            for p in paths:
+                f = REPO / base / p
+                assert f.is_file(), f"{s.name}: {f}"
+                if s.field:  # a value of a frame is read by its name
+                    assert s.field in f.read_text(), f"{s.name}: {p} does not name {s.field}"

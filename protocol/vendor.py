@@ -12,6 +12,7 @@ this script keeps in step:
   protocol/gen/kilo_names.h             -> kernel/mind/proto/ (the mind's only: no flash for it in the body)
   protocol/c/{cobs,crc16,kilo_frame}.*  -> body/src/proto/, kernel/mind/proto/
   protocol/gen/kilo_protocol.py         -> mind/kilo/protocol/
+  protocol/gen/kilo_streams.py          -> mind/kilo/protocol/
   protocol/py/kilo_link_codec.py        -> mind/kilo/protocol/
 
 The copies are never edited by hand. Usage:
@@ -38,6 +39,7 @@ COPIES = [
     *((src, KERNEL) for src in C_SOURCES),
     (HERE / "gen" / "kilo_names.h", KERNEL),
     (HERE / "gen" / "kilo_protocol.py", MIND),
+    (HERE / "gen" / "kilo_streams.py", MIND),
     (HERE / "py" / "kilo_link_codec.py", MIND),
 ]
 

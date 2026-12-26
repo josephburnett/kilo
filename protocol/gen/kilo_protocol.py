@@ -592,6 +592,21 @@ class CameraFetchResult(enum.IntEnum):
     NO_CAMERA = 2
 
 
+class StreamKind(enum.IntEnum):
+    READING = 0
+    COMMAND = 1
+    PREDICTION = 2
+    RESIDUAL = 3
+    BELIEF = 4
+    TIMING = 5
+
+
+class SinkFilter(enum.IntEnum):
+    ALL = 0
+    NONE = 1
+    COUNT = 2
+
+
 class TelemetryFlags(enum.IntFlag):
     BALANCE_ACTIVE = 1 << 0
     IMU_FAULT = 1 << 1
