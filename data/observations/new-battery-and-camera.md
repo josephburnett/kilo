@@ -1,0 +1,18 @@
+# The new battery and the camera
+
+Reported by the owner on 2026-12-26, with Kilo on the bench. Nothing here is a sensor reading.
+
+- A new battery is fitted: Admiral 3500 mAh 2S 7.4 V Li-ion (two NCR 18650 cells in series), XT30 power
+  lead, 2S XH balance plug, SKU ADM6024-011. The seller lists 106 g, 71 mm long, 19 mm wide, 3C discharge
+  (about 10.5 A), 0.5C charge (about 1.75 A). Not weighed here.
+- Its charger is a SkyRC e3 (SK-100081-08): it charges through the balance plug at about 1 to 1.2 A to
+  4.2 V a cell.
+- A camera is fitted in the Pi's camera socket: Arducam 5 MP OV5647 Camera Module V1 (B0033). Its weight
+  and where it sits are not recorded yet.
+- The owner: data from now on is from the new build (new weight and balance, new battery). The first boot
+  seen on the new battery is the one that ran build 1adb2985 on 2026-12-26 (the mind reported 37 earlier
+  boots on the card; the repository held 32 at the time).
+- The owner will leave Kilo powered while the charger is connected so the camera can be tested. The pack
+  voltage read in those boots is the charger's as much as the pack's: such boots must not teach the
+  battery table, the resting curve or the tired mark. Which boots these are has to be recorded here as
+  they happen.

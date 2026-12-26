@@ -3938,6 +3938,31 @@
    "observations": []
   },
   {
+   "set": "observations/new-battery-and-camera.md",
+   "files": {
+    "observations/new-battery-and-camera.md": 1262
+   },
+   "boot": null,
+   "mind_build": null,
+   "options": null,
+   "calibration": null,
+   "params": null,
+   "body": [],
+   "protocol": null,
+   "started": null,
+   "started_from": null,
+   "duration_s": null,
+   "battery_mv": null,
+   "pack": null,
+   "moves": [],
+   "live": false,
+   "fetched_by": null,
+   "fetched_at": null,
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
    "set": "older/2026-11-21-f3020d5e/later/rec-20261121-121408",
    "files": {
     "older/2026-11-21-f3020d5e/later/rec-20261121-121408.krec": 231432
