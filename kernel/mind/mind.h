@@ -156,6 +156,9 @@ class Mind final : public LinkListener,
   void attach_log(LogEntry* lines, uint32_t n) { log_.attach(lines, n); }
   // The card saver (it outlives the Mind; made on recorder() and log()).
   void attach_saver(record::Saver& saver);
+  // The camera (it outlives the Mind; already started, or found missing). Before start(). Nothing here looks at
+  // its pictures: the Mind watches whether they arrive and serves them to the laptop.
+  void attach_camera(camera::Camera& c);
   record::Saver* saver() { return saver_; }
   record::Metrics& metrics() { return metrics_; }
   // Nothing moves and nothing needs the loop: the card may be written.
@@ -458,6 +461,14 @@ class Mind final : public LinkListener,
   // time. battery_changed(): whenever it changed, the log's line for tired and the BATTERY record.
   void battery_step();
   void battery_changed();
+  // The camera (Kilo::now.camera), kCameraEveryUs apart: a change in the log and as the CAMERA record, and its
+  // counters in the log once a minute, with the loop's longest pass since the line before.
+  static constexpr uint64_t kCameraEveryUs = 100000;
+  static constexpr uint64_t kCameraLineUs = 60000000;
+  void camera_step(uint64_t now);
+  camera::Camera* camera_ = nullptr;
+  uint64_t camera_next_us_ = 0, camera_line_us_ = 0;
+  uint64_t camera_pass_us_ = 0;  // the longest pass since the last line
   // Signs of a failing supply (docs/how-it-works.md, the battery), each a warning with the pack's voltage and
   // what played: the Pi's own under-voltage flag (asked once a second), the board restarting while the Pi
   // ran (on_reboot), and the board up much longer than this mind at the first STATS (the Pi restarted while

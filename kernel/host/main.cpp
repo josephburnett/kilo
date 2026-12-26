@@ -26,6 +26,10 @@
 //
 //   kilo-mind-host --port /dev/pts/N [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
 //                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP]
+//                  [--camera]
+//
+// --camera: a camera that sends a generated test pattern (pattern_camera.h); without it, no camera, as on a
+// Pi with nothing in the connector.
 //
 // Exit status: 0 after --duration (or SIGINT/SIGTERM) with a HELLO seen;
 // 1 no HELLO, or the port failed; 2 the body speaks another protocol major
@@ -49,6 +53,7 @@
 
 #include "mind.h"
 #include "net_posix.h"
+#include "pattern_camera.h"
 #include "posix.h"
 #include "util/log.h"
 
@@ -144,7 +149,8 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--record-mb N] [--light-sleep]\n"
+          "                      [--balance KP] [--record-mb N] [--light-sleep] [--camera]\n"
+          "  --camera       a camera that sends a generated test pattern (else: no camera)\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
@@ -185,6 +191,7 @@ int main(int argc, char** argv) {
   cfg.mind_build = (uint32_t)KILO_MIND_BUILD;
   cfg.stats_period_ms = 1000;
   bool seeded = false;
+  bool with_camera = false;
   for (int i = 1; i < argc; i++) {
     char* end;
     if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
@@ -207,6 +214,8 @@ int main(int argc, char** argv) {
       if (*end != '\0' || duration_s < 0) return usage();
     } else if (strcmp(argv[i], "--verbose") == 0) {
       verbose = true;
+    } else if (strcmp(argv[i], "--camera") == 0) {
+      with_camera = true;
     } else if (strcmp(argv[i], "--remote") == 0) {
       cfg.remote = true;
     } else if (strcmp(argv[i], "--behaviour") == 0) {
@@ -323,6 +332,8 @@ int main(int argc, char** argv) {
       logf(log, LogLevel::Info, "  key %s %s", fp, keys[k].name);
     }
   }
+  static PatternCamera pattern(clock, with_camera);
+  mind.attach_camera(pattern);
   mind.start();
   if (card_flash != nullptr) {
     mind.hold_ready(true);  // not ready until the check is over (as on the Pi)

@@ -11,7 +11,7 @@
 // once a second from core 1, always).
 //
 // Initialize: the screen (or nothing), interrupts, timer, then the Mind
-// (so every line is in its ring), the body link's Serial, the flasher, the
+// (so every line is in its ring), the camera, the body link's Serial, the flasher, the
 // kernel updater, the walk recorder's store, mind.start() (the link connects: HELLO_REQ), the planner bench and last
 // the net task. Then one pass every 1 ms:
 //
@@ -155,6 +155,7 @@ CKernel::CKernel (void)
 	m_pNetTask (0),
 	m_pBench (0),
 	m_pPower (0),
+	m_pCamera (0),
 #if KILO_SOUND
 	m_pSound (0),
 #endif
@@ -264,6 +265,13 @@ boolean CKernel::Initialize (void)
 		      (unsigned) (Soc.arm_hz / 1000000), (int) (Soc.temp_mc / 1000), (unsigned) Soc.throttled,
 		      KILO_LIGHT_SLEEP ? "on (A7: servos off 3 s after, the Pi after 30 s of nothing)" : "off (KILO_LIGHT_SLEEP=0)");
 	}
+
+	// The camera (camera.h), before the body link opens: starting it waits
+	// for the sensor, and the link's bytes would pile up meanwhile. With no
+	// camera it is one warning and nothing else is different.
+	m_pCamera = new CKiloCamera (&m_Interrupt, &m_Clock, m_pLog);
+	m_pCamera->Start ();
+	m_pMind->attach_camera (*m_pCamera);
 
 	kilo::Serial *pSerial = OpenSerial ();
 	if (pSerial == 0)
@@ -484,6 +492,7 @@ TShutdownMode CKernel::Run (void)
 					logf (*m_pLog, LogLevel::Warn, "rebooting with a card call of the saver's still "
 					      "under way after 2 s");
 				}
+				m_pCamera->Stop ();	// nothing writes to memory across the restart
 				logf (*m_pLog, LogLevel::Warn, "rebooting (%s)",
 				      m_pUpdater->status ().phase == KILO_UPDATE_PHASE_DONE
 				      ? "a new kernel7.img on the card: kilo update" : "REBOOT from the laptop");

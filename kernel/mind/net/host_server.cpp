@@ -160,6 +160,7 @@ void HostServer::drop(uint32_t i, const char* why) {
   if (flash_client_ == (int32_t)i) flash_client_ = -1;  // a flash runs on; its status has nowhere to go
   if (bench_client_ == (int32_t)i) bench_client_ = -1;  // a bench runs on to its end
   if (saver_ != nullptr) saver_->read_cancel(i);
+  if (shot_.client == (int32_t)i) camera_stop();
   c.fetch_on = false;
   if (update_client_ == (int32_t)i) {
     if (updater_->receiving()) drop_update(why);
@@ -357,6 +358,10 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       return sound_request(i, f);
     case KILO_HOST_MSG_SOUND_LIST:
       return sound_list(i, f.seq, p[0]);
+    case KILO_HOST_MSG_CAMERA_REQ:
+      return camera_status(i, f.seq, now);
+    case KILO_HOST_MSG_CAMERA_FETCH:
+      return camera_fetch(i, f.seq, p, now);
     case KILO_HOST_MSG_TRICK: {
       if (tricks_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no tricks");
       char name[16];
@@ -721,6 +726,7 @@ void HostServer::streams(uint64_t now) {
     }
     if (c.fetch_on && rec_ != nullptr) pump_fetch(i);
     if (c.log_on) pump_log(i);
+    if (shot_.client == (int32_t)i) pump_camera(now);  // last: the others' frames find room first
   }
 }
 

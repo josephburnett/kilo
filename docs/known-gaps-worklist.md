@@ -388,6 +388,40 @@ Where the code is not yet one path, one model and one stream.
       the predicted one, the engine reads the pose; the laptop's copies
       reading the recorded posture; then items 41 and 42.
 
+## The camera
+
+48. **The camera has not run on Kilo.**
+    - Gap: the driver, our interrupt handler, the moment the receiver
+      takes a buffer's address and the order of the colours come from the
+      driver's source and Linux's, not from a picture. Which way up it is
+      mounted is not known, and nothing turns the picture.
+    - Why: a wrong guess shows only on Kilo.
+    - To close: a boot with it connected; its log lines, `kilo camera
+      status` with no short frames, and a picture of something known.
+
+49. **What the camera costs is not measured.**
+    - Gap: its current from the pack, the loop's longest pass while frames
+      come and while one is sent, and the frames a second the network
+      carries. It runs all the time, in light sleep too.
+    - Why: the pack is small, and a late pass is a late pose.
+    - To close: the once-a-minute camera line and the loop's record from a
+      boot with it and one without; then decide when it runs.
+
+53. **The camera's picture is as the sensor makes it.**
+    - Gap: exposure, gain and white balance are the sensor's own, within
+      the limits the driver writes; the colours are not corrected; the
+      time of a frame has not been compared with the body's readings.
+    - Why: code that sees needs to know the light and where he was looking.
+    - To close: when the first use of the pictures says what it needs.
+
+54. **A camera that hangs its bus could stop the boot.**
+    - Gap: Circle's I2C calls have no timeout. The start looks first
+      whether the lines idle high and sends nothing if they do not, but a
+      line that is pulled low in the middle of a transfer would hold it.
+    - Why: a camera must never keep Kilo from starting.
+    - To close: transfers of our own with a limit, or a timeout in the
+      driver.
+
 50. **The body changed and the learned numbers did not start again.**
     - Gap: a new battery (heavier, further back) and a camera are on him.
       The masses, the centre of mass, the turning and ground numbers and
@@ -417,4 +451,3 @@ Where the code is not yet one path, one model and one stream.
     - Why: two behaviours for one request.
     - To close: the laptop's posture sets the wish as the key does and
       leaves; when the laptop goes away he holds still where he is.
-

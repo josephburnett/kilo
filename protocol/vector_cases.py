@@ -393,6 +393,20 @@ def host_frame_cases():
         ("sound_info", "SOUND_INFO", 31, {"index": 0, "count": 7, "rate": 22050, "samples": 20948,
                                           "name": b"hiss".hex()}, "hiss, 0.95 s"),
         ("trick", "TRICK", 32, {"name": b"push_up".hex()}, "push-ups (the model calls them risky: only from here)"),
+        ("camera_req", "CAMERA_REQ", 33, {}, "how the camera stands"),
+        ("camera_status", "CAMERA_STATUS", 33,
+         {"now": {"state": 2, "error": 0, "sensor": 0x5647, "format": 1, "fps": 15, "width": 640, "height": 480},
+          "clock_ms": 70000, "seq": 1000, "frame_ms": 69980, "first_ms": 3300, "frames": 998, "dropped": 1,
+          "short_frames": 1, "rx_errors": 0, "rx_status": 0xC000, "interrupts": 5000, "isr_max_us": 9,
+          "hold_max_us": 400}, "capturing"),
+        ("camera_fetch", "CAMERA_FETCH", 34, {"after": 1000}, "the next frame after 1000"),
+        ("camera_frame", "CAMERA_FRAME", 34,
+         {"result": 0, "format": 1, "width": 640, "height": 480, "seq": 1002, "t_us_lo": 70113000, "t_us_hi": 0,
+          "bytes": 384000}, "frame 1002 follows"),
+        ("camera_frame_not_yet", "CAMERA_FRAME", 35,
+         {"result": 1, "format": 0, "width": 0, "height": 0, "seq": 0, "t_us_lo": 0, "t_us_hi": 0, "bytes": 0},
+         "none newer yet"),
+        ("camera_data", "CAMERA_DATA", 0, {"seq": 1002, "offset": 230, "data": "a5" * 230}, "its second chunk"),
     ]
 
 

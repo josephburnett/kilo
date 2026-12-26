@@ -1,6 +1,6 @@
 """What the mind decided, as typed events, from any flight recording: the one place that reads it.
 
-A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body:
+A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body, 7 the wish, 8 the camera:
 protocol/spec.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
 request and its answer, a play's begin, stop, verdict and
 end, each remote key's arrival and outcome, the state estimate's changes, the behaviour's choices, the
@@ -14,6 +14,8 @@ asks this module, and gets the same events from either; the text is read here an
     postures(s)    PostureEvent per change of Kilo's posture: what was asked and by whom, what he is, down
                    (posture_at(ps, t): the one at a moment)
     activities(s)  ActivityEvent per change of who has the body
+    wants(s)       WantEvent per change of the wish (what he was asked to end up doing)
+    cameras(s)     CameraEvent per change of the camera's state (never its pictures)
     choices(s)     ChoiceEvent per behaviour choice
     loops(s)       LoopEvent per second (the loop's timing, the link's and the line's errors)
     boot(s)        BootInfo: the mind's build and options
@@ -514,6 +516,26 @@ def wants(s: flight.Stream) -> list[WantEvent]:
                              P.KeyReason(q.reason).name, r.texts.get("grid", ""), r.texts.get("name", ""),
                              q.since_ms * 1000, r.texts.get("detail", "")))
     return out
+
+
+@dataclass
+class CameraEvent:
+    """One CAMERA record: the camera (kernel camera/camera.h) as it changed. The first is what the start found."""
+    t_us: int
+    state: str               # enum camera_state: ABSENT STARTING CAPTURING FAILED
+    error: str               # enum camera_error; NONE
+    sensor: int              # its chip id, 0: none read
+    format: str              # enum camera_format
+    width: int
+    height: int
+    fps: int
+
+
+def cameras(s: flight.Stream) -> list[CameraEvent]:
+    """Every CAMERA record, in time order. A recording before host.walk_format 8 has none."""
+    return [CameraEvent(r.t_us, P.CameraState(r.rec.state).name, P.CameraError(r.rec.error).name, r.rec.sensor,
+                        P.CameraFormat(r.rec.format).name, r.rec.width, r.rec.height, r.rec.fps)
+            for r in s.of(R.CAMERA)]
 
 
 # ---- the state estimate, the behaviour -----------------------------------------------------------

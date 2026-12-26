@@ -41,6 +41,12 @@
 //   REC_STATUS_REQ, METRICS_REQ (the MetricsSource), and for the
 //   controller REC_SAVE, REC_DELETE and REC_BENCH (BENCH_RESULT back to
 //   it). Card reads go through the saver, a card call a pass when safe.
+// - the camera (net/host_camera.cpp), with a Camera attached
+//   (attach_camera()): CAMERA_REQ answers CAMERA_STATUS; CAMERA_FETCH answers
+//   CAMERA_FRAME and sends the frame as CAMERA_DATA, paced as a run's
+//   download is. One client's frame at a time (another gets BUSY); the frame
+//   is held, so it cannot change on the way, until its last chunk is
+//   queued, its client is gone, or it stopped reading for kCameraStallUs.
 //
 // Who may connect (the spec's [host] comments): every connection starts with a clear hello naming the
 // laptop's static public key, which must be in the list set_keys() gives,
@@ -84,6 +90,7 @@
 #ifndef KILO_MIND_NET_HOST_SERVER_H
 #define KILO_MIND_NET_HOST_SERVER_H
 #include <stdint.h>
+#include "camera/camera.h"
 #include "flash/flasher.h"
 #include "flash/image.h"
 #include "flash/keeper.h"
@@ -148,6 +155,7 @@ class HostServer final : public record::BenchSink {
   // as they were but for one 213-byte frame).
   static constexpr uint32_t kFetchChunks = 8;
   static constexpr uint32_t kFetchChunksRecording = 1;
+  static constexpr uint64_t kCameraStallUs = 5000000;  // a client that takes none of its frame for this long is closed
 
   struct Stats {
     uint32_t accepted;
@@ -170,6 +178,8 @@ class HostServer final : public record::BenchSink {
     uint32_t update_bytes_rx;  // UPDATE_DATA bytes taken into the image
     uint32_t walk_bytes_sent;  // WALK_DATA bytes queued
     uint32_t walk_fetches;     // WALK_DATA END sent: whole walks downloaded
+    uint32_t camera_frames_sent;  // whole camera frames queued, and their bytes
+    uint32_t camera_bytes_sent;
   };
 
   // mind_build: STATUS.mind_build (the git hash, 0 = unknown). The link is
@@ -204,6 +214,11 @@ class HostServer final : public record::BenchSink {
   void attach_guard(guard::DistanceGuard& g) { guard_ = &g; }
   // SOUND -> SOUND_STATUS, SOUND_LIST -> SOUND_INFO: Kilo's sounds (any client).
   void attach_sound(sound::SoundPlayer& s) { sound_ = &s; }
+  // CAMERA_REQ, CAMERA_FETCH: the camera, and Kilo::now.camera (any client). Without one they are UNSUPPORTED.
+  void attach_camera(camera::Camera& c, const camera::State& now) {
+    camera_ = &c;
+    camera_now_ = &now;
+  }
   // TRICK -> RESULT: one of the original firmware's tricks (any client).
   void attach_tricks(TrickHook& t) { tricks_ = &t; }
   // The gate of CAL and PARAM_SET (the mind: no change while a walk or trick runs).
@@ -367,6 +382,11 @@ class HostServer final : public record::BenchSink {
   bool plan_ram(Client& c, uint64_t from_us, uint64_t to_us, uint32_t min_seq);
   void stop_fetch(uint32_t i);
   void pump_fetch(uint32_t i);
+  // The camera (net/host_camera.cpp).
+  void camera_status(uint32_t i, uint8_t seq, uint64_t now);
+  void camera_fetch(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t now);
+  void camera_stop();
+  void pump_camera(uint64_t now);
   void pump_log(uint32_t i);
   bool body_limp() const;
   // Write out what is sealed, sealing at most a few records per call (all:
@@ -423,6 +443,15 @@ class HostServer final : public record::BenchSink {
   sound::SoundPlayer* sound_ = nullptr;
   TrickHook* tricks_ = nullptr;
   int32_t bench_client_ = -1;
+  camera::Camera* camera_ = nullptr;           // attach_camera()
+  const camera::State* camera_now_ = nullptr;  // Kilo::now.camera
+  struct Shot {  // the frame being sent, held until it is
+    int32_t client = -1;
+    camera::Frame frame;
+    uint32_t offset = 0;    // bytes queued
+    uint64_t moved_us = 0;  // the last chunk's time
+  };
+  Shot shot_;
 
   // The relayed request in flight (one at a time): CAL, PARAM_GET or PARAM_SET.
   struct RelayJob {

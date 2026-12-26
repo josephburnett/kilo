@@ -329,6 +329,9 @@ def validate_host(spec: dict) -> None:
     wd = next(m for m in spec["host_messages"] if m["name"] == "WALK_DATA")
     if wd["fields"][-1]["max"] != h["walk_chunk_max"]:
         raise SpecError("host: WALK_DATA data max != host.walk_chunk_max")
+    cd = next(m for m in spec["host_messages"] if m["name"] == "CAMERA_DATA")
+    if cd["fields"][-1]["max"] != h["camera_chunk_max"] or h["camera_chunk_max"] % 5:
+        raise SpecError("host: CAMERA_DATA data max != host.camera_chunk_max, or not whole 5-byte pixel groups")
     if struct_size(spec, "walk_record_header") != 6:
         raise SpecError("host: walk_record_header is kind u8, len u8, t_us u32 (6 B)")
 

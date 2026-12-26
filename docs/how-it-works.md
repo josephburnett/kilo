@@ -435,6 +435,19 @@ behaviour and the idle moves.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small
   standing moves. `kilo measure fit` turns its recording into corrections
   and `kilo model apply` writes them to the spec.
+- **Camera** (`camera/`, `kernel/src/camera.h`). The ribbon camera sends
+  640x480 frames, 15 a second, into the Pi's memory by itself. The mind
+  keeps the newest whole one with its number and the time its last pixel
+  arrived; code on the Pi holds it, reads it where it lies and lets it go,
+  and a held frame never changes. Nothing on the Pi looks at the pictures
+  yet. The laptop asks for a frame, or for the next one after a number, over
+  the host channel (`kilo camera status`, `snap`, `stream`); the mind sends
+  the sensor's raw values a few hundred bytes a pass, and the laptop works
+  out the colours (`mind/kilo/camera.py`). A raw frame is 384 kB. No picture
+  is in the recording, only a small record when the camera's state changes,
+  and none goes into the repository: the laptop writes them to
+  `~/kilo-logs/camera/`. With no camera connected the log has one warning and
+  the rest of the mind runs as before.
 - **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
   speaker is wired, so nothing may depend on being heard.
 

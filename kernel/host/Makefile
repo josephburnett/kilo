@@ -73,6 +73,8 @@ TESTS += test_guard
 TESTS += test_sound
 # The eye signals (signal/): the eye language, its priorities over the guard, SET_EYES, the Mind's call sites.
 TESTS += test_signal
+# The camera (camera/): which buffer does what, the packing, its state, and a frame over the host channel.
+TESTS += test_camera
 # Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.

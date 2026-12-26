@@ -334,6 +334,7 @@ class WalkRecord(enum.IntEnum):
     POSTURE = 21
     ACTIVITY = 22
     WANT = 23
+    CAMERA = 24
 
 
 class RunKind(enum.IntEnum):
@@ -560,6 +561,35 @@ class RecFetchWhat(enum.IntEnum):
     LOG = 1
     RESULT = 2
     MANIFEST = 3
+
+
+class CameraState(enum.IntEnum):
+    ABSENT = 0
+    STARTING = 1
+    CAPTURING = 2
+    FAILED = 3
+
+
+class CameraError(enum.IntEnum):
+    NONE = 0
+    POWER = 1
+    BUS_STUCK = 2
+    NO_ANSWER = 3
+    WRONG_SENSOR = 4
+    FORMAT = 5
+    START = 6
+    NO_FRAMES = 7
+
+
+class CameraFormat(enum.IntEnum):
+    NONE = 0
+    GBRG10P = 1
+
+
+class CameraFetchResult(enum.IntEnum):
+    OK = 0
+    NOT_YET = 1
+    NO_CAMERA = 2
 
 
 class TelemetryFlags(enum.IntFlag):
@@ -1754,6 +1784,55 @@ class NowWant:
 
 
 @dataclass
+class NowCamera:
+    SIZE: ClassVar[int] = 10
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBHBBHH')
+    state: int = 0  # enum camera_state
+    error: int = 0  # enum camera_error
+    sensor: int = 0  # the sensor's chip id (0x5647: OV5647, Camera Module 1); 0: none read
+    format: int = 0  # enum camera_format
+    fps: int = 0  # frames a second the sensor is set to
+    width: int = 0  # px
+    height: int = 0  # px
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.state)
+        v.append(self.error)
+        v.append(self.sensor)
+        v.append(self.format)
+        v.append(self.fps)
+        v.append(self.width)
+        v.append(self.height)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['state'] = v[0]
+        kw['error'] = v[1]
+        kw['sensor'] = v[2]
+        kw['format'] = v[3]
+        kw['fps'] = v[4]
+        kw['width'] = v[5]
+        kw['height'] = v[6]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class RecPiPower:
     SIZE: ClassVar[int] = 13
     _FMT: ClassVar[struct.Struct] = struct.Struct('<BIII')
@@ -1945,6 +2024,7 @@ RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
     WalkRecord.POSTURE: (NowPosture, ()),
     WalkRecord.ACTIVITY: (NowActivity, ('name',)),
     WalkRecord.WANT: (NowWant, ('grid', 'name', 'detail',)),
+    WalkRecord.CAMERA: (NowCamera, ()),
     WalkRecord.PI_POWER: (RecPiPower, ()),
     WalkRecord.REQUEST: (RecRequest, ('name', 'detail',)),
 }
@@ -4217,10 +4297,12 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 7
+HOST_WALK_FORMAT = 8
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200
+HOST_CAMERA_QUIET_MS = 2000
+HOST_CAMERA_CHUNK_MAX = 230
 HOST_WALK_PREROLL_MS = 2000
 HOST_WALK_POSTROLL_MS = 2000
 HOST_RECORD_BLOCK_BYTES = 16384
@@ -4257,6 +4339,8 @@ class HostMsgId(enum.IntEnum):
     REC_DELETE = 0x57
     GUARD = 0x58
     CAL = 0x59
+    CAMERA_REQ = 0x5D
+    CAMERA_FETCH = 0x5E
     RESULT = 0x80
     STATUS = 0x81
     TELEM = 0x82
@@ -4274,6 +4358,9 @@ class HostMsgId(enum.IntEnum):
     PARAM_VALUE = 0x8E
     SOUND_STATUS = 0x8C
     SOUND_INFO = 0x8D
+    CAMERA_STATUS = 0x90
+    CAMERA_FRAME = 0x91
+    CAMERA_DATA = 0x92
     FLASH_STATUS = 0xC0
     UPDATE_STATUS = 0xC1
 
@@ -5323,6 +5410,83 @@ class HostCal:
 
 
 @dataclass
+class HostCameraReq:
+    """host 0x5D CAMERA_REQ (command). Answered by CAMERA_STATUS: the camera and its counters. Any client."""
+    ID: ClassVar[int] = 0x5D
+    NAME: ClassVar[str] = 'CAMERA_REQ'
+    KIND: ClassVar[Kind] = Kind.COMMAND
+    DIR: ClassVar[str] = 'client_to_mind'
+    IS_QUERY: ClassVar[bool] = True
+    REPLY: ClassVar[int | None] = 0x90
+    MIN_LEN: ClassVar[int] = 0
+    MAX_LEN: ClassVar[int] = 0
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<')
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
+class HostCameraFetch:
+    """host 0x5E CAMERA_FETCH (command). The newest whole camera frame with a seq above `after` (0: whichever is newest). Answered at once by CAMERA_FRAME; with result OK its bytes follow as CAMERA_DATA. A new CAMERA_FETCH ends the sending of the one before. Any client."""
+    ID: ClassVar[int] = 0x5E
+    NAME: ClassVar[str] = 'CAMERA_FETCH'
+    KIND: ClassVar[Kind] = Kind.COMMAND
+    DIR: ClassVar[str] = 'client_to_mind'
+    IS_QUERY: ClassVar[bool] = True
+    REPLY: ClassVar[int | None] = 0x91
+    MIN_LEN: ClassVar[int] = 4
+    MAX_LEN: ClassVar[int] = 4
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<I')
+    after: int = 0  # the last CAMERA_FRAME.seq received; 0: any frame
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.after)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['after'] = v[0]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
 class HostResult:
     """host 0x80 RESULT (event). The answer to a command without a reply message of its own, and to any refused command: its seq, its type, a code and a short reason."""
     ID: ClassVar[int] = 0x80
@@ -6353,6 +6517,190 @@ class HostSoundInfo:
 
 
 @dataclass
+class HostCameraStatus:
+    """host 0x90 CAMERA_STATUS (event). The camera now, and its counters since boot."""
+    ID: ClassVar[int] = 0x90
+    NAME: ClassVar[str] = 'CAMERA_STATUS'
+    KIND: ClassVar[Kind] = Kind.EVENT
+    DIR: ClassVar[str] = 'mind_to_client'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 58
+    MAX_LEN: ClassVar[int] = 58
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBHBBHHIIIIIIIIIIII')
+    now: NowCamera = field(default_factory=NowCamera)
+    clock_ms: int = 0  # ms; the mind's clock now
+    seq: int = 0  # the newest whole frame's; 0: none yet
+    frame_ms: int = 0  # ms; the mind's clock at its end
+    first_ms: int = 0  # ms; ... at the first frame's end; 0: none yet
+    frames: int = 0  # whole frames captured
+    dropped: int = 0  # frames the sensor sent with no buffer free to take them
+    short_frames: int = 0  # frames that ended before their last pixel was written: thrown away
+    rx_errors: int = 0  # receiver interrupts that reported a transmission error
+    rx_status: int = 0  # every receiver status bit seen so far (UNICAM_STA)
+    interrupts: int = 0
+    isr_max_us: int = 0  # us; the longest the camera's interrupt took
+    hold_max_us: int = 0  # us; the longest a pass of the mind took to make a frame readable (the cache)
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.extend(self.now._fixed_values())
+        v.append(self.clock_ms)
+        v.append(self.seq)
+        v.append(self.frame_ms)
+        v.append(self.first_ms)
+        v.append(self.frames)
+        v.append(self.dropped)
+        v.append(self.short_frames)
+        v.append(self.rx_errors)
+        v.append(self.rx_status)
+        v.append(self.interrupts)
+        v.append(self.isr_max_us)
+        v.append(self.hold_max_us)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['now'] = NowCamera._from_fixed(v[0:7])
+        kw['clock_ms'] = v[7]
+        kw['seq'] = v[8]
+        kw['frame_ms'] = v[9]
+        kw['first_ms'] = v[10]
+        kw['frames'] = v[11]
+        kw['dropped'] = v[12]
+        kw['short_frames'] = v[13]
+        kw['rx_errors'] = v[14]
+        kw['rx_status'] = v[15]
+        kw['interrupts'] = v[16]
+        kw['isr_max_us'] = v[17]
+        kw['hold_max_us'] = v[18]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
+class HostCameraFrame:
+    """host 0x91 CAMERA_FRAME (event). Which frame follows, or that none does (result; then the other fields are zero)."""
+    ID: ClassVar[int] = 0x91
+    NAME: ClassVar[str] = 'CAMERA_FRAME'
+    KIND: ClassVar[Kind] = Kind.EVENT
+    DIR: ClassVar[str] = 'mind_to_client'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 22
+    MAX_LEN: ClassVar[int] = 22
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBHHIIII')
+    result: int = 0  # enum camera_fetch_result
+    format: int = 0  # enum camera_format
+    width: int = 0  # px
+    height: int = 0  # px
+    seq: int = 0  # 1.., counting every frame the sensor sent (a gap: frames not kept)
+    t_us_lo: int = 0  # us; the mind's clock when the frame's last pixel had arrived, low half
+    t_us_hi: int = 0  # us; ... high half
+    bytes: int = 0  # B; the frame's data, all its CAMERA_DATA together
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.result)
+        v.append(self.format)
+        v.append(self.width)
+        v.append(self.height)
+        v.append(self.seq)
+        v.append(self.t_us_lo)
+        v.append(self.t_us_hi)
+        v.append(self.bytes)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['result'] = v[0]
+        kw['format'] = v[1]
+        kw['width'] = v[2]
+        kw['height'] = v[3]
+        kw['seq'] = v[4]
+        kw['t_us_lo'] = v[5]
+        kw['t_us_hi'] = v[6]
+        kw['bytes'] = v[7]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data))
+
+
+@dataclass
+class HostCameraData:
+    """host 0x92 CAMERA_DATA (stream). Part of the frame CAMERA_FRAME announced, in order, to the client that asked; the frame is whole once offset + the data's length is CAMERA_FRAME.bytes."""
+    ID: ClassVar[int] = 0x92
+    NAME: ClassVar[str] = 'CAMERA_DATA'
+    KIND: ClassVar[Kind] = Kind.STREAM
+    DIR: ClassVar[str] = 'mind_to_client'
+    IS_QUERY: ClassVar[bool] = False
+    REPLY: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 8
+    MAX_LEN: ClassVar[int] = 238
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<II')
+    seq: int = 0  # CAMERA_FRAME.seq
+    offset: int = 0  # B
+    data: bytes = b''  # 0..230 B
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.seq)
+        v.append(self.offset)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['seq'] = v[0]
+        kw['offset'] = v[1]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        tail = bytes(self.data)
+        if not 0 <= len(tail) <= 230:
+            raise PayloadError('data: 0..230 bytes, got %d' % len(tail))
+        try:
+            return self._FMT.pack(*self._fixed_values()) + tail
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        data = bytes(data)
+        if host_payload_len_status(cls.ID, data) != LEN_OK:
+            raise PayloadError(f'{cls.__name__}: bad length {len(data)}')
+        return cls._from_fixed(cls._FMT.unpack(data[:8]), data=data[8:])
+
+
+@dataclass
 class HostFlashStatus:
     """host 0xC0 FLASH_STATUS (stream). Progress of a flash, to the client that committed it: on every phase change and page, last DONE or FAILED."""
     ID: ClassVar[int] = 0xC0
@@ -6503,6 +6851,8 @@ HOST_MESSAGES: dict[int, type] = {
     0x57: HostRecDelete,
     0x58: HostGuard,
     0x59: HostCal,
+    0x5D: HostCameraReq,
+    0x5E: HostCameraFetch,
     0x80: HostResult,
     0x81: HostStatus,
     0x82: HostTelem,
@@ -6520,6 +6870,9 @@ HOST_MESSAGES: dict[int, type] = {
     0x8E: HostParamValue,
     0x8C: HostSoundStatus,
     0x8D: HostSoundInfo,
+    0x90: HostCameraStatus,
+    0x91: HostCameraFrame,
+    0x92: HostCameraData,
     0xC0: HostFlashStatus,
     0xC1: HostUpdateStatus,
 }
@@ -6578,6 +6931,10 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if n == 1 else LEN_BAD
     if msg_type == 0x59:
         return LEN_OK if n == 4 else LEN_BAD
+    if msg_type == 0x5D:
+        return LEN_OK if n == 0 else LEN_BAD
+    if msg_type == 0x5E:
+        return LEN_OK if n == 4 else LEN_BAD
     if msg_type == 0x80:
         return LEN_OK if 2 <= n <= 62 else LEN_BAD
     if msg_type == 0x81:
@@ -6612,6 +6969,12 @@ def host_payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if 29 <= n <= 44 else LEN_BAD
     if msg_type == 0x8D:
         return LEN_OK if 8 <= n <= 23 else LEN_BAD
+    if msg_type == 0x90:
+        return LEN_OK if n == 58 else LEN_BAD
+    if msg_type == 0x91:
+        return LEN_OK if n == 22 else LEN_BAD
+    if msg_type == 0x92:
+        return LEN_OK if 8 <= n <= 238 else LEN_BAD
     if msg_type == 0xC0:
         return LEN_OK if n == 21 else LEN_BAD
     if msg_type == 0xC1:
