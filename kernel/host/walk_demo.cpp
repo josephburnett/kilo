@@ -3,7 +3,7 @@
 // --seconds, then the planned stop, with the engine (kernel/mind/engine)
 // streaming POSE three ticks ahead as the Circle kernel does.
 //
-//   walk-demo --port /dev/pts/N [--seconds S] [--pattern trot|walk|crawl]
+//   walk-demo --port /dev/pts/N | --lockstep SOCKET [--seconds S] [--pattern trot|walk|crawl]
 //             [--direction forward|back|left|right|march] [--speed MM_S] [--verbose]
 //
 // It checks from TELEMETRY and EVENTs that the body walked: the tick
@@ -11,7 +11,7 @@
 // pattern's lift groups, no GOAL_REFUSED or FELL, and the walk ended with
 // the planned stop. Exit status 0 when all held, 1 when one failed or no
 // body answered, 64 bad usage.
-#include <poll.h>
+#include <memory>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +19,7 @@
 #include "link/names.h"
 #include "link/serial_link.h"
 #include "engine/walker.h"
+#include "body_port.h"
 #include "engine_access.h"
 #include "posix.h"
 #include "util/log.h"
@@ -57,7 +58,7 @@ struct Watch : LinkListener {
 
 int usage() {
   fprintf(stderr,
-          "usage: walk-demo --port PATH [--seconds S] [--pattern NAME] [--direction NAME] [--speed MM_S] "
+          "usage: walk-demo --port PATH | --lockstep SOCKET [--seconds S] [--pattern NAME] [--direction NAME] [--speed MM_S] "
           "[--verbose]\n");
   return 64;
 }
@@ -68,6 +69,7 @@ int popcount(uint32_t v) { return __builtin_popcount(v); }
 
 int main(int argc, char** argv) {
   const char* port = nullptr;
+  std::unique_ptr<BodyPort> body_port;
   double seconds = 3;
   bool verbose = false;
   WalkGoal goal;
@@ -80,6 +82,10 @@ int main(int argc, char** argv) {
       return usage();
     } else if (strcmp(a, "--port") == 0) {
       port = argv[++i];
+      body_port.reset(new RealPort);
+    } else if (strcmp(a, "--lockstep") == 0) {
+      port = argv[++i];
+      body_port.reset(new LockstepPort);
     } else if (strcmp(a, "--seconds") == 0) {
       seconds = atof(argv[++i]);
     } else if (strcmp(a, "--pattern") == 0) {
@@ -101,11 +107,12 @@ int main(int argc, char** argv) {
   sigaction(SIGINT, &sa, nullptr);
   sigaction(SIGTERM, &sa, nullptr);
 
-  MonotonicClock clock;
+  const bool opened = body_port->open(port);
+  Serial& serial = body_port->serial();
+  Clock& clock = body_port->clock();
   StderrLog log(clock, verbose ? LogLevel::Debug : LogLevel::Info);
-  PosixSerial serial;
-  if (!serial.open(port)) {
-    logf(log, LogLevel::Error, "%s", serial.error());
+  if (!opened) {
+    logf(log, LogLevel::Error, "%s", body_port->error());
     return 1;
   }
   serial.set_baud(KILO_BAUD);
@@ -121,8 +128,7 @@ int main(int argc, char** argv) {
     link.mark_alive();
     link.poll();
     walker.poll();
-    struct pollfd p = {serial.fd(), POLLIN, 0};
-    poll(&p, 1, 1);
+    body_port->wait(nullptr, 0);
     return link.connected() && !g_stop;
   };
 
@@ -167,7 +173,7 @@ int main(int argc, char** argv) {
        watch.gait_frames, popcount(watch.supports), watch.supports, walker.ended() ? walker.ended() : "(running)");
   logf(log, LogLevel::Info, "POSE sent %u skipped %u max behind %u, body queue max %u, underruns %u, refused %u, fell %u",
        s.sent, s.skipped, s.max_behind, watch.max_queued, watch.underruns, watch.refused, watch.fell);
-  serial.close();
+  body_port->close();
 
   int fails = 0;
   auto expect = [&](bool ok, const char* what) {

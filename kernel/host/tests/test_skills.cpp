@@ -619,17 +619,18 @@ void test_every_move_carries_its_design() {
 }
 
 int main() {
-  test_the_pace();
-  test_conversion();
-  test_sign_and_zero_by_the_model();
-  test_rows_clamped_to_reach();
-  test_the_screen_decides();
-  test_each_is_made();
-  test_every_trick_plays_to_its_end();
-  test_the_keys();
-  test_hi_keeps_its_margin();
-  test_the_tree_plays_one();
-  test_one_maker_for_every_asker();
-  test_every_move_carries_its_design();
-  return report("test_skills");
+  return run_cases("test_skills", {
+      CASE(test_the_pace),
+      CASE(test_conversion),
+      CASE(test_sign_and_zero_by_the_model),
+      CASE(test_rows_clamped_to_reach),
+      CASE(test_the_screen_decides),
+      CASE(test_each_is_made),
+      CASE(test_every_trick_plays_to_its_end),
+      CASE(test_the_keys),
+      CASE(test_hi_keeps_its_margin),
+      CASE(test_the_tree_plays_one),
+      CASE(test_one_maker_for_every_asker),
+      CASE(test_every_move_carries_its_design),
+  });
 }
