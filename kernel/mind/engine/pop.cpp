@@ -86,12 +86,13 @@ PopReach pop_reach(const BodyModel& m) {
   PopReach r;
   const int k = shoulder(kRB);  // the throwing hind shoulder as built (over his right); mirrored, the left's
   for (int i = 0; i < 2; i++)
-    r.hind[i] = applied_played(m, Servos::Reseated, k, (real)kPopNearHindShoulderThrow, i == 0);
+    r.hind[i] = applied_played(m, Servos::Reseated, k, (real)kPopNearHindThrow[0], i == 0);
   return r;
 }
 
 PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach) {
   PopGoal g;
+  g.windup = kPopWindup[h.n < kPopTries ? h.n : kPopTries - 1];
   // try 1: on a side, over it; on his back, over the side whose throw pushes further, else the side he leans
   // to (roll > 0: his left side down)
   real dh = reach.hind[0] - reach.hind[1];
@@ -100,14 +101,11 @@ PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHisto
                                             : roll_a16 > 0;
   if (h.n == 0) {
     g.left = first;
-    g.windup = 1;
   } else if (h.n == 1) {
     g.left = !h.left[0];
-    g.windup = 1;
   } else {
-    // the side that came closer to upright (the smaller roll still to go), with rc's own wind-up
+    // the side that came closer to upright (the smaller roll still to go)
     g.left = h.best_a16[1] < h.best_a16[0] ? h.left[1] : h.left[0];
-    g.windup = 0;
   }
   return g;
 }
@@ -148,8 +146,8 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   Joints thr = wind;
   thr.a[kPan] = kPopPanThrow;
   thr.a[kTilt] = kPopTiltThrow;
-  set_leg(&thr, kRF, kPopNearFrontShoulderThrow, kPopNearFrontKneeThrow);
-  set_leg(&thr, kRB, kPopNearHindShoulderThrow, kPopNearHindKneeThrow);
+  set_leg(&thr, kRF, kPopNearFrontThrow[0], kPopNearFrontThrow[1]);
+  set_leg(&thr, kRB, kPopNearHindThrow[0], kPopNearHindThrow[1]);
   set_leg(&thr, kLF, kPopFarFrontThrow[0], kPopFarFrontThrow[1]);
   set_leg(&thr, kLB, kPopFarHindThrow[0], kPopFarHindThrow[1]);
   reach(&thr);

@@ -105,14 +105,15 @@ enum class Phase : uint8_t { Idle, Settle, Wake, Move, Posture, Check, Plan };
 
 class Intent {
  public:
-  static constexpr uint64_t kSettleWaitUs = 3000000;   // Settle: this long for the estimate to leave MOVING
-  static constexpr uint64_t kWakeUs = 1500000;         // from LIMP: REST held this long before a move
-  static constexpr uint64_t kPostureMinUs = 1000000;   // the body's own posture change: at least this before Check
-  static constexpr uint64_t kCheckMinUs = 800000;      // Check: at least this (the estimate's still + confirm times)
-  static constexpr uint64_t kCheckWaitUs = 4000000;    // ...and at most this for a settled estimate
-  static constexpr uint64_t kPlayerWaitUs = 2000000;   // a move waits this long for the trick player to be free
-  static constexpr int kMaxFails = 3;                  // failed steps before it gives up
-  static constexpr int kMaxSteps = 6;                  // steps in all
+  // (spec [loops.intent])
+  static constexpr uint64_t kSettleWaitUs = KILO_LOOP_INTENT_SETTLE_MS * 1000u;   // Settle: this long for the estimate to leave MOVING
+  static constexpr uint64_t kWakeUs = KILO_LOOP_INTENT_WAKE_MS * 1000u;         // from LIMP: REST held this long before a move
+  static constexpr uint64_t kPostureMinUs = KILO_LOOP_INTENT_POSTURE_MS * 1000u;   // the body's own posture change: at least this before Check
+  static constexpr uint64_t kCheckMinUs = KILO_LOOP_INTENT_CHECK_MIN_MS * 1000u;      // Check: at least this (the estimate's still + confirm times)
+  static constexpr uint64_t kCheckWaitUs = KILO_LOOP_INTENT_CHECK_MAX_MS * 1000u;    // ...and at most this for a settled estimate
+  static constexpr uint64_t kPlayerWaitUs = KILO_LOOP_INTENT_PLAYER_MS * 1000u;   // a move waits this long for the trick player to be free
+  static constexpr int kMaxFails = KILO_LOOP_INTENT_FAILS_MAX;                  // failed steps before it gives up
+  static constexpr int kMaxSteps = KILO_LOOP_INTENT_STEPS_MAX;                  // steps in all
   static constexpr int kMaxRightings = engine::kPopTries;  // get-up tries per intent
 
   // Its moves and the postures it latches are asked of the request path (request/request.h) as Intent's.

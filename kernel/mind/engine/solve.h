@@ -4,8 +4,8 @@
 //
 // Every tick (next()):
 // 1. The commands move toward what was asked: each side's stride at most the
-//    gait's stride_slew_mm a tick, the stance time 2 % a tick, the height
-//    0.5 mm a tick. Speed, steer, direction and cadence change at any tick,
+//    gait's stride_slew_mm a tick, the stance time kStanceSlew of it, the height
+//    kHeightSlewMm. Speed, steer, direction and cadence change at any tick,
 //    without a stop.
 // 2. The step clock advances (unless the solver waits, below) and says which
 //    legs lift now. A lifted foot swings swing_ticks on a cosine path to its
@@ -36,7 +36,7 @@
 // The clock waits (nothing advances, the feet hold) when a lift is due and
 // the body is off the plan by more than gate_deg (the board's report through
 // observe()), or the weight is not yet where the lift needs it, for at most
-// hold_max ticks. A swinging foot comes down where it is (three ticks) when
+// hold_max ticks. A swinging foot comes down where it is (in kCatchTicks) when
 // the body tips toward it by catch_deg. These are the clock's, so every gait
 // has them.
 //
@@ -61,18 +61,24 @@ namespace engine {
 using planner::Attitude;
 using planner::BodyModel;
 
-constexpr int kHorizon = 40;   // ticks of look-ahead for the weight (0.8 s)
-constexpr int kSweeps = 6;     // sweeps of the body path a tick
+// The solver's numbers (spec [loops.walk], which says what each is; SolverConfig's below).
+constexpr int kHorizon = KILO_LOOP_WALK_WEIGHT_HORIZON_TICKS;
+constexpr int kSweeps = KILO_LOOP_WALK_WEIGHT_SWEEPS;
+constexpr real kFarInsideMm = (real)KILO_LOOP_WALK_WEIGHT_FAR_MM;
+constexpr int kCatchTicks = KILO_LOOP_WALK_CATCH_TICKS;
+constexpr real kLandPastMm = (real)KILO_LOOP_WALK_TROT_LAND_PAST_MM;
 constexpr real kXMinMm = -110, kXMaxMm = 110;  // POSE's feet: x within +-120 mm, z 15..110 mm
 constexpr real kZMinMm = 20, kZMaxMm = 105;
 constexpr real kAttMaxDeg = 30;  // POSE pitch / roll
-constexpr real kHeightSlewMm = (real)0.5;
-constexpr real kRecentredMm = (real)1.5;   // a stopping leg this close to home does not step again
-constexpr real kCentreSlewMm = (real)0.5;
-constexpr real kStanceSlew = (real)0.02;
-constexpr int kHaltTicks = 6;
-constexpr int kHaltHoldTicks = 10;
-constexpr real kHaltSquareMm = (real)5.0;
+constexpr real kHeightSlewMm = (real)KILO_LOOP_WALK_HEIGHT_SLEW_MM;
+constexpr real kRecentredMm = (real)KILO_LOOP_WALK_HOME_MM;
+constexpr real kCentreSlewMm = (real)KILO_LOOP_WALK_CENTRE_SLEW_MM;
+constexpr real kStanceSlew = (real)KILO_LOOP_WALK_STANCE_SLEW;
+constexpr int kHaltTicks = KILO_LOOP_WALK_HALT_RAMP_TICKS;
+constexpr int kHaltHoldTicks = KILO_LOOP_WALK_HALT_HOLD_TICKS;
+constexpr real kHaltSquareMm = (real)KILO_LOOP_WALK_HALT_HOME_MM;
+constexpr int kLevelTicks = KILO_LOOP_WALK_LEVEL_TICKS;
+constexpr real kLevelMmS = (real)KILO_LOOP_WALK_LEVEL_MM_S;
 
 struct TickPlan {
   uint32_t tick;      // unwrapped body tick
@@ -91,15 +97,15 @@ struct TickPlan {
 };
 
 struct SolverConfig {
-  real dx_max_mm = 18;      // the body's fore-aft shift over its feet
-  real dx_step_mm = 2;      // ...and its fastest change a tick
-  real roll_step_deg = (real)0.3;
-  real smooth = 40;         // the cost of a change from tick to tick, against the cost of the shift itself
-  real smooth2 = 200;       // ...and of a change of that change
-  real lean_tol_mm = (real)1.0;  // a lift waits while the margin it leaves is this much short
-  real gate_deg = 5;        // no lift while the body is off the plan by more than this
-  int hold_max = 25;        // ...for at most this many ticks
-  real catch_deg = 7;       // a swinging leg lands at once when the body tips toward it this far
+  real dx_max_mm = (real)KILO_LOOP_WALK_WEIGHT_SHIFT_MAX_MM;      // the body's fore-aft shift over its feet
+  real dx_step_mm = (real)KILO_LOOP_WALK_WEIGHT_SHIFT_STEP_MM;      // ...and its fastest change a tick
+  real roll_step_deg = (real)KILO_LOOP_WALK_WEIGHT_ROLL_STEP_DEG;
+  real smooth = (real)KILO_LOOP_WALK_WEIGHT_SMOOTH;         // the cost of a change from tick to tick, against the cost of the shift itself
+  real smooth2 = (real)KILO_LOOP_WALK_WEIGHT_SMOOTH2;       // ...and of a change of that change
+  real lean_tol_mm = (real)KILO_LOOP_WALK_WEIGHT_TOL_MM;  // a lift waits while the margin it leaves is this much short
+  real gate_deg = (real)KILO_LOOP_WALK_GATE_DEG;        // no lift while the body is off the plan by more than this
+  int hold_max = KILO_LOOP_WALK_HOLD_MAX_TICKS;        // ...for at most this many ticks
+  real catch_deg = (real)KILO_LOOP_WALK_CATCH_DEG;       // a swinging leg lands at once when the body tips toward it this far
   bool lean = true;         // false: no weight target (the feet's path only)
 };
 
@@ -201,7 +207,7 @@ class Solver {
     real trot_land(int leg) const;
     uint8_t swinging() const;
   };
-  static constexpr int kStartTicks = 3;  // a walk's first lift this many ticks after its start
+  static constexpr int kStartTicks = KILO_LOOP_WALK_START_TICKS;  // a walk's first lift this many ticks after its start
   static constexpr int kHistMax = 32;
 
   void apply_timing();

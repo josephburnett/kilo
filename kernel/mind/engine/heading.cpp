@@ -31,9 +31,9 @@ void GyroBias::add(real yaw, real pitch_rate, real roll_rate, bool normal) {
     return;
   }
   real d = yaw - bias_;
-  if (m_fabs(d) > 3 * kBiasClip) {  // a turn, or a bad offset: a consistent run of them replaces it
+  if (m_fabs(d) > kBiasTurn) {  // a turn, or a bad offset: a consistent run of them replaces it
     run_add(yaw);
-    if (run_hi_ - run_lo_ > 2 * kBiasClip) run_n_ = 0;  // they disagree: he turns
+    if (run_hi_ - run_lo_ > kBiasAgree) run_n_ = 0;  // they disagree: he turns
     else if (run_n_ >= kBiasReseed) {
       bias_ = run_sum_ / (real)run_n_;
       reseeds_++;
@@ -143,8 +143,8 @@ void HeadingHold::apply(Solver& s) {
   HoldPlan p = hold_plan(s);
   motion_ = p.motion;
   gain_ = p.gain_dps;
-  filter_s_ = m_max((real)0.2, p.cycle_s / 2);
-  wn_ = p.cycle_s > 0 ? m_min(kHoldWn, (real)1.0 / p.cycle_s) : kHoldWn;
+  filter_s_ = m_max(kErrFilterMinS, p.cycle_s * kErrFilterCycles);
+  wn_ = p.cycle_s > 0 ? m_min(kHoldWn, kHoldWnPerCycle / p.cycle_s) : kHoldWn;
   if (!p.hold) {  // the heading he has is the one he holds when the walk is straight again
     holding_ = false;
     target_ = heading_;
@@ -166,7 +166,7 @@ void HeadingHold::apply(Solver& s) {
 }
 
 bool HeadingHold::settled_rate(real* dps, real* plan_dps) const {
-  if (settled_s_ < 1) return false;
+  if (settled_s_ < kSettledMinS) return false;
   *dps = settled_deg_ / settled_s_;
   if (plan_dps != nullptr) *plan_dps = settled_plan_deg_ / settled_s_;
   return true;

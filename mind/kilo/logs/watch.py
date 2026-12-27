@@ -52,7 +52,7 @@ from kilo.protocol import kilo_protocol as P
 DEAD_TICKS = P.MODEL_SERVO_LAG_MS / P.TICK_MS  # the servos' dead time (then their lag, MODEL_SERVO_TAU_MS)
 MAX_FRAMES = 24         # the predictor's frames at once
 # The one rule (tricks/model.h GuardWatch), from the spec: what the board's balance takes back and how soon.
-WATCH_OVER = 2                                                     # readings in a row past the room
+WATCH_OVER = P.LOOP_WATCH_OVER_READINGS                            # readings in a row past the room
 REACH_DEG = float(P.BALANCE_DEFAULTS["max_corr_deg"])              # the correction's clamp
 FOLLOW_DPS = P.BALANCE_SLEW_DEG_PER_TICK * 1000.0 / P.TICK_MS      # its slew: 50 deg/s
 FILTER_S = -(P.TICK_MS / 1000) / math.log(1 - 2.0 ** -P.BALANCE_LOWPASS_SHIFT)  # its low-pass: 70 ms

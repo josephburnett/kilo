@@ -84,7 +84,7 @@ import numpy as np
 
 from kilo.calibration import POSTURES
 from kilo.planner.model import BodyModel
-from kilo.protocol.kilo_protocol import FALL_DEG, FALL_TRIPOD_PITCH_DEG
+from kilo.protocol.kilo_protocol import FALL_DEG, FALL_TRIPOD_PITCH_DEG, LOOP_RIGHTING_STILL_READINGS
 
 from . import model as M
 from . import sagittal as S
@@ -567,7 +567,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                 how = None
                 if kind == 2 and gw["met"]:
                     how = "met"
-                elif waited and gw["still"] >= 5:
+                elif waited and gw["still"] >= LOOP_RIGHTING_STILL_READINGS:
                     how = "stalled" if kind == 2 else "met"
                 elif waited and gw["wait"] >= max_t:
                     how = "timed out"

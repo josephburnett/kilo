@@ -336,13 +336,13 @@ void Measure::wake(uint64_t now) {
     if (!stalled_) {
       stalled_ = true;
       stalled_since_ = now;
-    } else if (now - stalled_since_ > kMindStallUs) {
+    } else if (now - stalled_since_ > engine::kMindStallUs) {
       abort("the mind's main loop stalled", "ABORTED");
     }
     return;
   }
   stalled_ = false;
-  if (!gait_seen_ && now - stream_at_ > kEnterTimeoutUs) {
+  if (!gait_seen_ && now - stream_at_ > engine::kEnterTimeoutUs) {
     abort("the body did not start the stream", "ABORTED");
     return;
   }
@@ -459,7 +459,7 @@ void Measure::poll() {
         if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s)) {
           req_sent_ = true;
           req_seq_ = link_.req().seq;
-        } else if (now - phase_at_ > kSetStreamWaitUs) {
+        } else if (now - phase_at_ > engine::kSetStreamWaitUs) {
           finish("ABORTED", "SET_STREAM could not be sent", false);
         }
         return;
@@ -485,7 +485,7 @@ void Measure::poll() {
       return;
     }
     case Phase::Stance:
-      if (now - phase_at_ < kStanceWaitUs) return;
+      if (now - phase_at_ < engine::kStanceWaitUs) return;
       link_.clear_goal(KILO_MSG_SET_POSTURE);  // a refresh would end the stream
       begin_stream(now);
       return;
@@ -494,7 +494,7 @@ void Measure::poll() {
       if (now < next_wake_) return;
       wake(now);
       next_wake_ += kTickUs;
-      if (next_wake_ + 2 * kTickUs < clock_.now_us()) next_wake_ = clock_.now_us();  // far behind: no burst
+      if (next_wake_ + engine::kLateWakeUs < clock_.now_us()) next_wake_ = clock_.now_us();  // far behind: no burst
       return;
     case Phase::Ending:
       ending(now);

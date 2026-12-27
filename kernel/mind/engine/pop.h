@@ -64,34 +64,42 @@
 namespace kilo {
 namespace engine {
 
-constexpr int kPopTries = 3;
+// The sequence's numbers (spec [loops.righting], which says what each is).
+constexpr real kPopWindup[] = KILO_LOOP_RIGHTING_WINDUP_INIT;  // each try's
+constexpr int kPopTries = (int)(sizeof kPopWindup / sizeof kPopWindup[0]);
+static_assert(kPopTries == 3, "pop_plan() plans three tries");
 // rc's poses (canonical order, the throw over his right side). The throwing side's shoulders ask for more
 // than the servos reach (rc's -99 and 115): applied() makes them what the pulse window and the limits allow.
-constexpr int kPopPanWind = 30, kPopPanThrow = 62;   // the head turned away from the throwing side (rc's)
-constexpr int kPopTiltWind = -74, kPopTiltThrow = 0, kPopTiltCatch = 17;
-constexpr int kPopNearHindKneeWind = -59, kPopFarHindKneeWind = -31;
-constexpr int kPopNearFrontShoulderThrow = -99, kPopNearHindShoulderThrow = 115;
-constexpr int kPopNearFrontKneeThrow = 9, kPopNearHindKneeThrow = -9;
-constexpr int kPopFarFrontThrow[2] = {-3, 81}, kPopFarHindThrow[2] = {0, -71};  // shoulder, knee: straight up
-constexpr real kPopCockDeg = 30;       // windup 1: the throwing side's shoulders this much further back
+constexpr int kPopPanWind = KILO_LOOP_RIGHTING_WIND_PAN_DEG, kPopPanThrow = KILO_LOOP_RIGHTING_THROW_PAN_DEG;
+constexpr int kPopTiltWind = KILO_LOOP_RIGHTING_WIND_TILT_DEG, kPopTiltThrow = KILO_LOOP_RIGHTING_THROW_TILT_DEG;
+constexpr int kPopTiltCatch = KILO_LOOP_RIGHTING_CATCH_TILT_DEG;
+constexpr int kPopNearHindKneeWind = KILO_LOOP_RIGHTING_WIND_NEAR_HIND_KNEE_DEG;
+constexpr int kPopFarHindKneeWind = KILO_LOOP_RIGHTING_WIND_FAR_HIND_KNEE_DEG;
+// a leg: shoulder, knee
+constexpr int kPopNearFrontThrow[2] = KILO_LOOP_RIGHTING_THROW_NEAR_FRONT_DEG_INIT;
+constexpr int kPopNearHindThrow[2] = KILO_LOOP_RIGHTING_THROW_NEAR_HIND_DEG_INIT;
+constexpr int kPopFarFrontThrow[2] = KILO_LOOP_RIGHTING_THROW_FAR_FRONT_DEG_INIT;
+constexpr int kPopFarHindThrow[2] = KILO_LOOP_RIGHTING_THROW_FAR_HIND_DEG_INIT;
+constexpr real kPopCockDeg = (real)KILO_LOOP_RIGHTING_WINDUP_DEG;
 // The frames: the wind-up, its settling (the same pose, the part of rc's hold the watch looks at), the throw,
 // the catch. rc's wind-up: 11 ticks, then 30 held (here 14, then 1 and 15 settling).
 constexpr int kPopFrames = 4;
-constexpr int kPopWindTicks = 11, kPopWindHoldTicks = 14, kPopSettleTicks = 15;
-constexpr int kPopStillWaitTicks = 25;  // ...then up to this long more for him to lie still
-constexpr real kPopCatchDeg = 85;      // the catch starts once he will be this close to upright (side: 90)
-constexpr int kPopCatchWaitTicks = 40; // the throw held at most this long (rc held 25 after its move)
-constexpr int kPopCatchTicks = 18;     // rc's
-constexpr int kPopStopTicks = 25;      // stopped: to STAND over this
+constexpr int kPopWindTicks = KILO_LOOP_RIGHTING_WIND_TICKS, kPopWindHoldTicks = KILO_LOOP_RIGHTING_WIND_HOLD_TICKS;
+constexpr int kPopSettleTicks = KILO_LOOP_RIGHTING_SETTLE_TICKS;
+constexpr int kPopStillWaitTicks = KILO_LOOP_RIGHTING_STILL_MAX_TICKS;
+constexpr real kPopCatchDeg = (real)KILO_LOOP_RIGHTING_CATCH_DEG;
+constexpr int kPopCatchWaitTicks = KILO_LOOP_RIGHTING_CATCH_MAX_TICKS;  // (rc held 25 after its move)
+constexpr int kPopCatchTicks = KILO_LOOP_RIGHTING_CATCH_TICKS;          // (rc's)
+constexpr int kPopStopTicks = KILO_LOOP_RIGHTING_STOP_TICKS;
 // The watch on the wind-up's settling: the readings this far from the model's lying rest, kTrackOver readings
 // in a row, stop the try. Wider than a standing move's 8: the model has him 7 to 11 degrees nose-lower on his
 // back than the recordings (its rest finder has no head to lie on, engine/rest.h), and the recorded rc tries,
 // settling, came up to 18 off it (none of the six went past 20).
-constexpr real kPopWatchBandDeg = 20;
+constexpr real kPopWatchBandDeg = (real)KILO_LOOP_RIGHTING_WATCH_BAND_DEG;
 // The rest finder follows the wind-up and the throw every this many degrees of the largest joint's travel
 // (the others' 2): the pop is made in the loop pass that asks for it, inside the mind's budget of rest steps
 // per pass (engine/work.h), and what it needs from them is where he ends and the load's peak.
-constexpr real kPopFollowDeg = 12;
+constexpr real kPopFollowDeg = (real)KILO_LOOP_RIGHTING_FOLLOW_DEG;
 
 struct PopGoal {
   bool left = false;  // over his left side (the trick plays mirrored)
@@ -115,7 +123,7 @@ struct PopHistory {
 struct PopReach {
   real hind[2] = {};
 };
-constexpr real kPopReachTieDeg = 1;
+constexpr real kPopReachTieDeg = (real)KILO_LOOP_RIGHTING_REACH_TIE_DEG;
 PopReach pop_reach(const BodyModel& m);
 
 // The plan for the next try from where he lies: on_back, or on a side (lying_left: his left side down);

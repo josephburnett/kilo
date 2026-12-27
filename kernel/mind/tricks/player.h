@@ -86,17 +86,18 @@ class Requests;  // the one path that starts a move (request/request.h)
 struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace tricks {
 
-constexpr uint64_t kDoneMarginUs = 1000000;  // the last key not reached this long after its tick: Failed
-constexpr uint64_t kStartWaitUs = 2000000;   // no contact, epoch or body clock this long after start(): Failed
-constexpr uint64_t kEndWaitUs = 1000000;     // the body still in the stream this long after the end posture: done anyway
-// The adaptation (above): a hold starts past this share of the band, this many readings in a row ...
-constexpr int kAdaptStartPct = 75;
-constexpr uint8_t kAdaptOver = 5;
-// ... and ends this many readings in a row within this share of it, or after kAdaptMaxUs.
-constexpr int kAdaptSettlePct = 30;
-constexpr uint8_t kAdaptSettle = 3;
-constexpr uint64_t kAdaptMaxUs = 1000000;
-constexpr uint8_t kAdaptMaxHolds = 3;
+// The feed's waits (spec [loops.feed]): the body not heard, the last key not reached, the stream's end.
+constexpr uint64_t kStartWaitUs = KILO_LOOP_FEED_PLAY_START_MS * 1000u;
+constexpr uint64_t kDoneMarginUs = KILO_LOOP_FEED_PLAY_LATE_MS * 1000u;
+constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_PLAY_END_MS * 1000u;
+// The adaptation (above; spec [loops.watch]): a hold starts past a share of the band for some readings in a
+// row, and ends within a smaller share of it for some, or after kAdaptMaxUs.
+constexpr int kAdaptStartPct = KILO_LOOP_WATCH_ADAPT_START_PCT;
+constexpr uint8_t kAdaptOver = KILO_LOOP_WATCH_ADAPT_START_READINGS;
+constexpr int kAdaptSettlePct = KILO_LOOP_WATCH_ADAPT_SETTLE_PCT;
+constexpr uint8_t kAdaptSettle = KILO_LOOP_WATCH_ADAPT_SETTLE_READINGS;
+constexpr uint64_t kAdaptMaxUs = KILO_LOOP_WATCH_ADAPT_MAX_MS * 1000u;
+constexpr uint8_t kAdaptMaxHolds = KILO_LOOP_WATCH_ADAPT_MAX_HOLDS;
 
 // How a play ended (Done).
 enum DoneReason : uint8_t {

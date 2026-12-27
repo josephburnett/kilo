@@ -50,28 +50,34 @@ using planner::LB;
 
 constexpr real kTickMs = (real)KILO_TICK_MS;
 constexpr real kTickS = kTickMs / (real)1000.0;
-constexpr real kStrideMinMm = 8;
-constexpr real kTurnFrac = (real)0.8;  // a turn in place: each side's stride, this fraction of the stride
-constexpr real kCadenceMin = (real)0.6;  // a goal's cadence, as a fraction of the gait's own
-constexpr real kCadenceMax = (real)1.6;
+// The steps' timing (spec [loops.walk], which says what each number is).
+constexpr real kStrideMinMm = (real)KILO_LOOP_WALK_STRIDE_MIN_MM;
+constexpr real kTurnFrac = (real)KILO_LOOP_HEADING_TURN_STRIDE_FRAC;
+constexpr real kCadenceMin = (real)KILO_LOOP_WALK_CADENCE_MIN;
+constexpr real kCadenceMax = (real)KILO_LOOP_WALK_CADENCE_MAX;
 
 // The trot's schedule and pendulum.
-constexpr real kTrotVFrom = 150;   // up to this speed the swing is 8 ticks ...
-constexpr real kTrotVStep = 18;    // ... then a tick more every this many mm/s ...
-constexpr int kTrotWMin = 8;
-constexpr int kTrotWMax = 11;      // ... up to 11 ticks (220 ms)
-constexpr real kTrotTopMmS = 207;  // the fastest forward ...
-constexpr real kTrotTopBackMmS = 180;  // ... and backward
-constexpr real kTrotStancePlus = (real)1.5;  // the stride: the speed x (swing + this many ticks)
-constexpr real kTrotStepMmPerTick = (real)5.4;  // a swing carrying a foot d mm takes at least d / this ticks
-constexpr real kTrotJointDegPerTick = 8;  // a swing that is not the steady trot's: no joint faster
+constexpr real kTrotVFrom = (real)KILO_LOOP_WALK_TROT_SWING_FROM_MM_S;
+constexpr real kTrotVStep = (real)KILO_LOOP_WALK_TROT_SWING_STEP_MM_S;
+constexpr int kTrotWMin = KILO_LOOP_WALK_TROT_SWING_MIN_TICKS;
+constexpr int kTrotWMax = KILO_LOOP_WALK_TROT_SWING_MAX_TICKS;
+constexpr int kTrotWOver = KILO_LOOP_WALK_TROT_SWING_OVER_TICKS;
+constexpr real kTrotTopMmS = (real)KILO_LOOP_WALK_TROT_TOP_MM_S;
+constexpr real kTrotTopBackMmS = (real)KILO_LOOP_WALK_TROT_TOP_BACK_MM_S;
+constexpr real kTrotStancePlus = (real)KILO_LOOP_WALK_TROT_STANCE_PLUS_TICKS;  // the stride: the speed x (swing + this)
+constexpr real kTrotStepMmPerTick = (real)KILO_LOOP_WALK_TROT_STEP_MM_PER_TICK;
+constexpr real kTrotJointDegPerTick = (real)KILO_LOOP_WALK_TROT_JOINT_DEG_PER_TICK;
+constexpr real kTrotSideMmPerTick = (real)KILO_LOOP_WALK_TROT_SIDE_MM_PER_TICK;
+constexpr real kTrotSideLessMm = (real)KILO_LOOP_WALK_TROT_SIDE_LESS_MM;
 // The walk's and the crawl's swing: the longer side's stride at most this much a tick of swing. The
 // walk at 58 mm/s with the heading trim (-0.23) steps 54 mm on its longer side in 10 ticks, a shoulder
 // then turning 10 degrees a tick, the body's slew limit (SLEW_MAX_A16): no quicker swing than that.
-constexpr real kSwingMmPerTick = (real)5.45;
+constexpr real kSwingMmPerTick = (real)KILO_LOOP_WALK_SWING_MM_PER_TICK;
 // A swing longer than the gait's own (for a longer stride) only with the strides bent at most this
 // much (the heading trim's size): the walk's +5 has room for a trim to 0.3, past that it is slower.
-constexpr real kLongSwingBendMax = (real)0.3;
+constexpr real kLongSwingBendMax = (real)KILO_LOOP_WALK_LONG_SWING_BEND_MAX;
+constexpr int kSwingMinPct = KILO_LOOP_WALK_SWING_MIN_PCT;
+constexpr real kFourFeetKeep = (real)KILO_LOOP_WALK_FOUR_FEET_KEEP_FRAC;
 
 struct Gait {
   const char* name;
@@ -111,7 +117,7 @@ struct Timing {
   real stride_mm;    // magnitude
   int swing_ticks;
   real cycle_ticks;  // one cycle of the clock
-  real stance_ticks;  // a foot's time on the ground: cycle - swing (the trot's: swing + 1.5)
+  real stance_ticks;  // a foot's time on the ground: cycle - swing (the trot's: swing + kTrotStancePlus)
   real period_ms;    // the cycle, ms
   real speed_mm_s;   // what it walks at
   real cadence;      // the cycle against the gait's own (1 = its own; > 1 faster)
