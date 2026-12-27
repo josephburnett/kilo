@@ -96,13 +96,6 @@ def _trick_stream():
     return flight.parse_blocks(blocks(recs))
 
 
-def test_a_protocol_3_0_key_is_replayed():
-    """The board of today refuses a key with protocol 3.0's BALANCE flag (bit 4), and the pose with it: the replay
-    asks for the pose without it."""
-    old = S.P.Pose(tick=5, flags=0x5F, leg=[1] * 8)
-    assert S.pose_of(old) == replace(old, flags=0x4F) and S.pose_of(replace(old, flags=0x6F)).flags == 0x6F
-
-
 def test_trick_runs_are_fitting_data_when_asked(tmp_path):
     s = _trick_stream()
     assert S.segments_of(30, s) == []  # the default: walks only, as before

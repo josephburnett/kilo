@@ -151,6 +151,11 @@ int kr_runs(const void* h, int64_t lo, int64_t hi, kr_run* o, int cap) {
   return n;
 }
 
+void kr_span_of(const void* h, const kr_run* run, kr_run* o) {
+  const Span s = span_of(rec(h), {run->id, (uint8_t)run->kind, run->begin_us, run->end_us});
+  *o = {run->id, run->kind, s.from_us, s.to_us};
+}
+
 double kr_turned(const void* h, uint32_t walk, int* offset_known) {
   Turn t;
   for (const Run& x : runs(rec(h)))

@@ -5,26 +5,20 @@ from the recording with errors, and the change to protocol/learned.toml they pro
     kilo model fit --simulate [-n N]                   the same chain on made-up runs with known numbers
 
 **The numbers** (``FIT_NAMES``) are found by replaying every pose of the run
-(kilo.measure.score: the board's own code and the dynamics) and taking the
-values whose predicted tilt is nearest what the tilt sensor read
-(score.fit). ``--walks``
-adds the floor recordings' gaits (data/) to the replay.
+(kilo.measure.score, kernel/mind/learn/fit.h: the board's own code and the
+dynamics) and taking the values whose predicted tilt is nearest what the tilt
+sensor read. ``--walks`` adds the floor recordings' gaits (data/) to the replay.
 
-**The +-** comes from the run itself, cut in blocks of BLOCK_TICKS ticks:
-each block's own best value (a parabola through its cost at the best value
-and one and two steps either side), their spread over the root of their
-number, times PM_SCALE (the simulation check: the blocks of one run are not
-independent either).
+**The +-** comes from the run itself, cut in blocks: each block's own best
+value, their spread over the root of their number, widened by what the
+simulation check needs (``[loops.fit]`` block_ticks, block_pm_scale).
 
 **The head and the tail** (``head_sign``, ``tail_sign``): standing still on
 four feet with the legs still, the head turned +45 and -45 degrees in turn
-three times, then the tail. A mass moved to his left loads his left legs,
-which give: the left side sinks, and the tilt sensor reads roll + (right
-side up). So the sign of (roll at +45) - (roll at -45) is the sign of
-[model.head] pan_sign (+1: a positive pan turns the nose left) and of
-[model.tail] sign (+1: a positive tail angle swings the tip left). It is
-called only when the difference is at least SIGN_SIGMAS times its own +-
-(from the three pairs) and SIGN_MIN_DEG.
+three times, then the tail. The sign of (roll at +45) - (roll at -45) is the
+sign of [model.head] pan_sign (+1: a positive pan turns the nose left) and of
+[model.tail] sign (+1: a positive tail angle swings the tip left); it is told
+only when the difference stands clear of its noise (fit.h Swing).
 
 ``--simulate`` checks the chain and how well the script separates the
 numbers, on runs the same model made with planted ones; it cannot check that
@@ -33,6 +27,7 @@ the model is Kilo (the floor recordings do that: kilo model score).
 
 from __future__ import annotations
 
+import ctypes as C
 import difflib
 import json
 import math
@@ -42,94 +37,33 @@ from pathlib import Path
 import numpy as np
 
 from kilo import core
-from kilo.logs import flight
 from kilo.measure import score as S
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
 FIT_NAMES = ("imu_pitch", "imu_roll", "com_x", "com_y", "sag", "com_z", "length", "track", "twist", "lag", "tau",
              "give_lf", "give_rf", "give_rb", "give_lb")
-BLOCK_TICKS = 250           # a block of the run for the +- (5 s)
-PM_SCALE = 4.0              # the blocks' +- times this: what the simulation check needs (it found the blocks'
-                            # spread 2 to 8 times too small: the blocks of one run are not independent)
-SIGNIFICANT = 2.0           # a fitted number this many +- from the model's is proposed
-SIGN_SIGMAS = 3.0           # a head or tail sign is called at this many +- ...
-SIGN_MIN_DEG = 0.02         # ...and at least this much roll between the two sides
-SWING_SKIP = 8              # a head or tail hold is read from this many ticks in (the turn settled)
-IMU_NOISE_DEG = 0.03        # a reading's noise, standing still
-
 
 # ---- the head and the tail -------------------------------------------------------------------------------
 def swing_signs(exp_names: list, phases: list, meas: np.ndarray) -> dict:
-    """For "head" and "tail": the roll at +deg less the roll at -deg (each hold from SWING_SKIP ticks in),
-    its +- from the pairs, and the sign it says (0: not called)."""
+    """For "head" and "tail": the roll at +deg less the roll at -deg, its +- from the pairs, and the sign it says (0: not
+    called)."""
     out = {}
+    roll = np.ascontiguousarray(meas[:, 1], float)
     for which in ("head", "tail"):
-        holds: list[tuple[str, float]] = []
-        i, n = 0, len(phases)
-        while i < n:
-            j = i + 1
-            while j < n and exp_names[j] == exp_names[i] and phases[j] == phases[i]:
-                j += 1
-            if exp_names[i] == which and phases[i] in ("plus", "minus"):
-                r = meas[i + SWING_SKIP:j, 1]
-                r = r[np.isfinite(r)]
-                if len(r) >= 5:
-                    holds.append((phases[i], float(r.mean())))
-            i = j
-        plus = [v for p, v in holds if p == "plus"]
-        minus = [v for p, v in holds if p == "minus"]
-        k = min(len(plus), len(minus))
-        if k == 0:
+        side = (C.c_int32 * len(phases))(*(({"plus": 1, "minus": -1}.get(p, 0) if n == which else 0) for n, p in zip(exp_names, phases)))
+        o = core.struct("kcd_swing_says")()
+        core.lib().kcd_swing(side, roll.ctypes.data, len(phases), C.byref(o))
+        if not o.pairs:
             out[which] = {"diff_deg": None, "pm": None, "sign": 0, "pairs": 0, "verdict": "not measured: no holds"}
             continue
-        d = np.array(plus[:k]) - np.array(minus[:k])
-        diff = float(d.mean())
-        pm = float(d.std(ddof=1) / math.sqrt(k)) if k > 1 else math.nan
-        pm = max(pm, IMU_NOISE_DEG / math.sqrt(k * 10)) if np.isfinite(pm) else pm
-        called = k > 1 and abs(diff) >= SIGN_SIGMAS * pm and abs(diff) >= SIGN_MIN_DEG
-        sign = int(np.sign(diff)) if called else 0
-        side = "left" if sign > 0 else "right"
-        verdict = (f"+{'pan' if which == 'head' else 'tail'} moves the mass to his {side}: sign {sign:+d}" if called
-                   else "not called: the difference is within its noise")
-        out[which] = {"diff_deg": diff, "pm": pm, "sign": sign, "pairs": k, "verdict": verdict}
+        verdict = (f"+{'pan' if which == 'head' else 'tail'} moves the mass to his {'left' if o.sign > 0 else 'right'}: sign {o.sign:+d}"
+                   if o.sign else "not called: the difference is within its noise")
+        out[which] = {"diff_deg": o.diff, "pm": o.pm, "sign": o.sign, "pairs": o.pairs, "verdict": verdict}
     return out
 
 
 # ---- the replay fit --------------------------------------------------------------------------------------
-def block_costs(segs: list, preds: list, block: int = BLOCK_TICKS) -> dict:
-    """The squared residuals summed per block of ``block`` scored ticks of each segment."""
-    out: dict = {}
-    for i, (s, p) in enumerate(zip(segs, preds)):
-        r = S.residuals(s, p)
-        for b in range(0, len(r) // block):
-            q = r[b * block:(b + 1) * block]
-            out[(i, b)] = float((q * q).sum())
-    return out
-
-
-def spread_blocks(ev: S.Evaluator, model: BodyModel, name: str, best: float) -> dict:
-    """Each block's own best value of ``name`` (a parabola through its costs at best and one and two of
-    the fit's steps either side): their median and the +- (spread over the root of their number)."""
-    st = S.PARAMS[name][0]
-    lo, hi = S.BOUNDS.get(name, (-math.inf, math.inf))
-    values = sorted({min(hi, max(lo, best + d * st)) for d in (-2, -1, 0, 1, 2)})
-    preds = ev.predict_many([S.with_values(model, {name: v}) for v in values])
-    costs = [block_costs(ev.segs, p) for p in preds]
-    bests = []
-    for key in costs[0]:
-        c = [cc.get(key, math.nan) for cc in costs]
-        if not all(np.isfinite(c)) or len(values) < 3:
-            continue
-        a, b, _ = np.polyfit(values, c, 2)
-        if a > 0:
-            bests.append(float(np.clip(-b / (2 * a), values[0] - 2 * st, values[-1] + 2 * st)))
-    if len(bests) < 2:
-        return {"median": math.nan, "pm": math.nan, "blocks": len(bests)}
-    return {"median": float(np.median(bests)), "pm": float(np.std(bests) / math.sqrt(len(bests))),
-            "blocks": len(bests)}
-
-
 @dataclass
 class Result:
     names: list
@@ -144,8 +78,7 @@ class Result:
     segments: list = field(default_factory=list)
 
     def significant(self, name: str) -> bool:
-        pm = self.pm.get(name, math.nan)
-        return bool(np.isfinite(pm) and pm > 0 and abs(self.values[name] - self.start[name]) >= SIGNIFICANT * pm)
+        return bool(core.lib().kcd_differs(self.start[name], self.values[name], self.pm.get(name, math.nan)))
 
 
 def shared(v: dict) -> dict:
@@ -154,8 +87,9 @@ def shared(v: dict) -> dict:
     legs = [k for k in v if k.startswith("give_")]
     if "sag" not in v or len(legs) < 4:
         return v
-    mean = sum(v[k] for k in legs) / 4
-    return dict(v, sag=round(v["sag"] * mean, 3), **{k: round(v[k] / mean, 3) for k in legs})
+    sag, give = C.c_double(v["sag"]), core.doubles(v[k] for k in legs)
+    core.lib().kcd_share_give(C.byref(sag), give)
+    return dict(v, sag=sag.value, **dict(zip(legs, give)))
 
 
 def fit(segs: list, model: BodyModel | None = None, names=FIT_NAMES, rounds: int = 10, procs: int = 0,
@@ -168,10 +102,9 @@ def fit(segs: list, model: BodyModel | None = None, names=FIT_NAMES, rounds: int
     m1 = S.with_values(model, values)
     pm = {}
     for k in names:
-        sp = spread_blocks(ev, m1, k, values[k])
-        pm[k] = sp["pm"] * PM_SCALE
+        _, pm[k], blocks = ev.known("kcd_known_by_blocks", m1, k)
         if say:
-            say(f"  {k}: {values[k]:.3f} +- {sp['pm']:.3f} ({sp['blocks']} blocks)")
+            say(f"  {k}: {values[k]:.3f} +- {pm[k]:.3f} ({len(blocks)} blocks)")
     p0, p1 = ev.predict_many([model, m1])
     start = S.values_of(model)
     return Result(list(names), {k: start[k] for k in names}, values, pm, out.cost0, out.cost,
@@ -213,7 +146,7 @@ def proposal(res: Result, learned: str, source: str = "a self-measurement (kilo 
         v, pm, old = res.values[k], res.pm.get(k, math.nan), res.start[k]
         what = f"{k}: {old:.3g} -> {v:.3g} +- {pm:.2g}"
         if not res.significant(k):
-            notes.append(f"{what}: within {SIGNIFICANT:.0f} +- of the model's (or no +-): left as it is")
+            notes.append(f"{what}: within {P.LOOP_FIT_DIFFERS_PMS:.0f} +- of the model's (or no +-): left as it is")
             continue
         if v in S.BOUNDS.get(k, ()):
             notes.append(f"{what}: at the edge of what is plausible for Kilo: not measured")
@@ -279,14 +212,12 @@ def to_json(res: Result, notes: list[str]) -> dict:
 
 
 # ---- recordings ------------------------------------------------------------------------------------------
-def steps_of(seg: S.Segment, s: flight.Stream) -> tuple[list, list]:
-    """The experiment and its phase at every tick of a self-measurement's segment, as its MEASURE_STEP records have them."""
+def steps_of(seg: S.Segment) -> tuple[list, list]:
+    """The experiment and its phase at every tick of a self-measurement's segment."""
     names, phases = [""] * seg.n, [""] * seg.n
-    for m in s.records("MEASURE_STEP", seg.run):
-        i = max(0, (m["tick"] - seg.k0) & 0xFFFF)
-        if i < seg.n:
-            names[i:] = [m["experiment"]] * (seg.n - i)
-            phases[i:] = [m["phase"]] * (seg.n - i)
+    for i, name, phase in seg.steps:
+        n = max(0, seg.n - i)
+        names[i:], phases[i:] = [name] * n, [phase] * n
     return names, phases
 
 
@@ -299,7 +230,7 @@ def from_recordings(paths: list, walks: bool = False) -> tuple[list, dict]:
             if seg.what != "measure":
                 continue
             segs.append(seg)
-            n, ph = steps_of(seg, st)
+            n, ph = steps_of(seg)
             names, phases = names + n, phases + ph
             meas.append(seg.meas)
     signs = swing_signs(names, phases, np.vstack(meas)) if {"head", "tail"} & set(names) else {}
@@ -329,7 +260,7 @@ def script(model: BodyModel) -> tuple[list, list, list]:
     return keys, [name(t, 0) for t in ticks], [name(t, 1) for t in ticks]
 
 
-def synth_segment(truth: dict, seed: int = 0, noise: float = IMU_NOISE_DEG, model: BodyModel | None = None,
+def synth_segment(truth: dict, seed: int = 0, noise: float = P.LOOP_FIT_READING_NOISE_DEG, model: BodyModel | None = None,
                   swing: dict | None = None) -> tuple[S.Segment, list, list]:
     """The routine played on a body with ``truth`` (score PARAMS names) in place of the model's, read
     by an IMU with ``noise`` and 1/16 deg steps; the head's and tail's turns add ``swing`` (deg of roll at

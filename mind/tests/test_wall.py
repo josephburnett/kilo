@@ -37,6 +37,17 @@ def _pose(tick: int, xs: list, sup: int, epoch: int = 0) -> P.Pose:
     return P.Pose(epoch=epoch, tick=tick, flags=0, leg=leg, head=[-32768] * 3, pitch=0, roll=0, support=sup)
 
 
+def _pushed(feet: dict[int, P.Pose]) -> dict[int, float]:
+    """tick -> how far the feet on the floor have pushed him, as this walk is made: each tick the mean of theirs."""
+    out, x = {}, 0.0
+    for k, m in feet.items():
+        legs = [i for i in range(4) if k - 1 in feet and m.support & feet[k - 1].support & 1 << i]
+        if legs:
+            x += sum(feet[k - 1].leg[2 * i] - m.leg[2 * i] for i in legs) / 4 / len(legs)
+        out[k] = x
+    return out
+
+
 def t_of(k: int) -> int:
     return T0 + k * 20000 + 3000
 
@@ -73,7 +84,7 @@ def wall_walk(frac: float = 0.8, v: float = 58.0, seconds: float = 8.0, wall_mm:
             xs.append(x)
             sup |= (1 << leg) if s else 0
         feet[k] = _pose(k & 0xFFFF, xs, sup, epoch=4)
-    push = wall.commanded_push(feet)
+    push = _pushed(feet)
     # the body: frac of the push, lag ticks late, along a heading that turns at turn_dps
     xw, prev, psi = 0.0, 0.0, 0.0
     walls, heads = {}, {}
@@ -147,40 +158,6 @@ def analyse(tmp_path: Path, **kw) -> tuple[wall.WallWalk, dict]:
     ws = wall.analyse(flight.load(krec(tmp_path, recs)))
     assert len(ws) == 1
     return ws[0], truth
-
-
-# ---- the pieces ------------------------------------------------------------------------------
-
-def test_a_reading_corrected_for_pitch_place_and_heading():
-    # level and square: the reading plus the sensor's place ahead of the origin
-    d, pc, hc = wall.correct(500, M.imu_pitch_deg, 0, M)
-    assert d == pytest.approx(500 + M.outline.nose_x) and pc == pytest.approx(0) and hc == 0
-    # nose down 3 degrees: the beam's horizontal part, the nose a little lower and back
-    d, pc, hc = wall.correct(500, M.imu_pitch_deg + 3, 0, M)
-    e = math.radians(3)
-    assert d == pytest.approx((500 + M.outline.nose_x) * math.cos(e) + M.outline.nose_z * math.sin(e))
-    assert -2 < pc < 0
-    # turned 10 degrees: the beam reads the wall 1/cos further
-    d, _, hc = wall.correct(500, M.imu_pitch_deg, 10, M)
-    assert d == pytest.approx((500 + M.outline.nose_x) * math.cos(math.radians(10)))
-    assert hc < -9
-
-
-def test_the_noise_of_one_reading_from_its_neighbours():
-    rnd = random.Random(1)
-    xs = [900 - 3.2 * i + rnd.gauss(0, 5) for i in range(400)]
-    assert wall.local_noise(xs) == pytest.approx(5, rel=0.15)
-    assert wall.local_noise([900 - 3.2 * i for i in range(50)]) == pytest.approx(0, abs=1e-9)
-
-
-def test_the_push_is_the_support_feet_travel():
-    feet = {k: _pose(k, [10 - k, 10 - k, 0, 0], 0b0011) for k in range(10)}
-    push = wall.commanded_push(feet)
-    assert push[9] == pytest.approx(9)
-    # a foot in the air does not push; a foot that just landed starts pushing on its next tick
-    feet[5] = _pose(5, [5, 30, 0, 0], 0b0001)
-    push = wall.commanded_push(feet)
-    assert push[9] == pytest.approx(9)
 
 
 # ---- a whole walk ----------------------------------------------------------------------------

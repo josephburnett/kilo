@@ -99,6 +99,10 @@ TESTS += test_measure
 TESTS += test_intent
 # The original firmware's skills as engine moves (engine/skill.h): the conversion, the prediction, the keys, a play each.
 TESTS += test_skills
+# What the recordings teach (learn/): made walks and runs with known numbers in them.
+TESTS += test_learn
+# ... and the fit of the model by the dynamics (learn/fit.h), on the library's double-precision objects.
+TESTS += test_fit
 
 .PHONY: all check bench freestanding clean tests benches list-tests
 all: $(B)/kilo-mind-host $(B)/walk-demo
@@ -163,13 +167,16 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
 EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
-              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp
+              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp mind/learn/fit.cpp mind/learn/stats.cpp
 # The reader of recordings, beside their writer: only the laptop reads them.
 READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
+# What his recordings teach the model (mind/learn): on the laptop, over a recording.
+LEARN_SRCS := $(filter-out mind/learn/fit.cpp,$(patsubst $(KERNEL)/%,%,$(wildcard $(KERNEL)/mind/learn/*.cpp)))
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o \
-            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
-            $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o
+            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
+            $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
+            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 # What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
@@ -177,7 +184,7 @@ PIC := -fPIC -fno-semantic-interposition
 HEADER_PY := $(REPO)/mind/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
-$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h engine/gait.h engine/solve.h)
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h engine/gait.h engine/solve.h)
 	$(PYTHON) $(HEADER_PY) core $@
 	@touch $@
 $(LAYOUT_OBJS): $(LAYOUT)
@@ -252,7 +259,7 @@ core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so $(B)/l
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 # (The recorder's tests read what it wrote with the reader, record/reader.h.)
-SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o) $(READER_SRCS:%.cpp=$(B)/san/%.o)
+SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o) $(READER_SRCS:%.cpp=$(B)/san/%.o) $(LEARN_SRCS:%.cpp=$(B)/san/%.o)
 
 $(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
@@ -264,6 +271,9 @@ $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
+EXACT_TEST_OBJS := $(EXACT_SRCS:%.cpp=$(B)/frz/dbl/%.o) $(B)/frz/mind/proto/crc16.o
+$(B)/test_fit: tests/test_fit.cpp $(EXACT_TEST_OBJS) $(FROZEN_H)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(DBL) -MMD -MP $< $(EXACT_TEST_OBJS) -o $@
 # What Kilo needs of the live model: the one unit test on it (the program's objects).
 $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) -MMD -MP $< $(CORE_OBJS) -o $@

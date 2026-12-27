@@ -43,8 +43,7 @@ done or on the worklist, delete it.
 
 ## Work that was planned and never briefed
 
-- Move the learning out of Python into the mind's library: `logs/learn.py`, `measure/score.py`,
-  `calib.py`, `walks.py`, `wall.py`.
+- Move the learning out of Python into the mind's library: `logs/learn.py`.
 - Convert `kernel/host/test.sh` and the remaining host tests off log wording.
 - Redesign the push-up (the owner asked for a redesign and will watch it once).
 - A charger detection loop: he should know he is on the charger and refuse to move, with no false

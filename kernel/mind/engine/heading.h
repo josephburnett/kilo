@@ -110,6 +110,10 @@ inline Motion motion_of(Direction d) {
 }
 // The gait's own turn in the model ([model.travel] *_yaw_dps, *_turn_yaw_dps), gait the kGaitTable index.
 real model_own_dps(const planner::BodyModel& m, int gait, Motion mo);
+// The share he turns of what two wheels under his feet would, walking straight with a steer or turning in place; and what
+// those wheels turn, the sides at -v and v mm/s (deg/s, + left).
+real model_wheel_share(const planner::BodyModel& m, int gait, Motion mo);
+real wheels_dps(const planner::BodyModel& m, real v);
 // The trim that steers off an own turn at this gain, within kTrimMax (0 for no gain).
 real trim_for(real own_dps, real gain_dps);
 // The gain walking straight in gait g at speed v: what hold_plan() says of a straight walk.

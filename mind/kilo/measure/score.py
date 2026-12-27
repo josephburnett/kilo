@@ -1,25 +1,16 @@
 """The body model judged by prediction: what Kilo was told, replayed on the
 model, against what his tilt sensor read.
 
-Every run of a recording in which the mind streamed poses is a *segment*: the
-POSE keys it sent, the corrections the body's own balance loop reported
-adding, and the pitch and roll the body reported. ``replay`` gives the
-keys and the recorded corrections to the board's own code (kilo.vbody.core),
-which says what every servo was sent at every tick, and plays those on the
-dynamics (kernel/mind/sim, kilo.tricks.dynamics) with a body model;
-the predicted reading is what TELEMETRY would have read. ``score``
-compares it with the reading, tick by tick, in degrees.
+Every run of a recording in which the mind streamed poses is a *segment*: the POSE keys it sent, the corrections the
+body's own balance loop reported adding, and the pitch and roll the body reported. ``Segment.joints`` gives the keys and
+the recorded corrections to the board's own code (kilo.vbody.core), which says what every servo was sent at every tick;
+the rest is the mind's library's (kernel/mind/learn/fit.h, which says how, and segment.h; the numbers are ``[loops.fit]``
+in protocol/model.toml): it plays those on the dynamics with a body model, which predicts what TELEMETRY would have read.
 
-The score of a model is the rms of (read - predicted) over the streaming (mode STREAM, GAIT in protocol 2) ticks of
-a set of segments, pitch and roll apart. Two sets, fixed by boot
-(``HOLDOUT``): the fit may look at the first only; the second says whether
-what it found predicts what it never saw.
-
-``fit`` finds the model numbers that predict the fit set best (least
-squares on the readings, every evaluation a full replay). ``spread`` gives each number's +-: each boot's own
-best value, their median and spread, the honest one here (the residuals are
-far from independent tick to tick, so a curvature's +- would be much too
-small).
+The score of a model is the rms of (read - predicted) over the streaming ticks of a set of segments, pitch and roll
+apart. Two sets, fixed by boot (``HOLDOUT``): the fit may look at the first only; the second says whether what it found
+predicts what it never saw. ``fit`` finds the model numbers that predict the fit set best, and ``spread`` gives each
+number's +- by each boot's own best value.
 
     kilo model score [FILES] [--set NAME=VALUE ...]   the score of the model (or of the model so changed)
     kilo model score --fit PARAM,PARAM,...            find the numbers that predict best, and score them
@@ -31,30 +22,26 @@ boot is in several files, and each block of it is used once.
 
 from __future__ import annotations
 
+import ctypes as C
 import glob
 import json
 import math
 import os
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
-from kilo.logs import events, flight, proto2
-from kilo.logs import walkrec as W
+from kilo import core
+from kilo.core import recording
+from kilo.logs import flight
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
 
 A16 = 16.0
-SKIP_TICKS = 25        # each segment's first ticks are not scored (the replay starts standing still)
-MAX_TILT_DEG = 20.0    # readings past this are a fall or a hand, not a pose the model is for
-SEGMENT_CAP = 1000     # in the fit a segment counts as at most this many ticks (the routine's 4000 would swamp it)
-
 # The held-out recordings: never seen by the fit. Boot 14 (old trot, long trot, crawl, walk), 16 and 17 (the
 # new walk and trot), the second self-measurement run of boot 15 (Kilo turned round), and boot
 # 21 (the engine's walks and trots, the newest; boots 18 to 20 are in the fit set).
@@ -104,6 +91,7 @@ class Segment:
     keys: dict = field(default_factory=dict)   # tick -> the POSE sent for it (the last one)
     meas: np.ndarray = None   # (n, 2) pitch, roll read; NaN where none or not STREAM
     corr: np.ndarray = None   # (n, 2) the body's corrections, held between readings
+    steps: list = field(default_factory=list)  # a self-measurement's: (from which tick, the experiment, its phase)
 
     @property
     def n(self) -> int:
@@ -152,13 +140,6 @@ class Segment:
                 out[i] = b.state()["out"]
         return start, out / A16
 
-    def part(self, i0: int, i1: int) -> "Segment":
-        """Ticks i0..i1-1 of the segment."""
-        k0, k1 = self.k0 + i0, self.k0 + i1
-        return Segment(f"{self.name} [{i0}:{i1}]", self.boot, self.run, self.what, k0,
-                       {k: m for k, m in self.keys.items() if k0 <= k < k1}, self.meas[i0:i1].copy(),
-                       self.corr[i0:i1].copy())
-
     def to_json(self) -> dict:
         return {"name": self.name, "boot": self.boot, "run": self.run, "what": self.what, "k0": self.k0,
                 # the POSE's fields: tick, flags, support, leg[8], head[3], pitch, roll
@@ -178,74 +159,23 @@ class Segment:
                    np.array(d["corr16"], float).reshape(-1, 2) / A16)
 
 
-def pose_of(msg: Any) -> P.Pose:
-    """The stream frame as a POSE the board takes today: protocol 2's FEET with its feet in a POSE's units, the head as
-    the posture's; protocol 3.0's without its BALANCE flag, which the board refuses a key for (what it asked of the
-    board, the correction, is replayed as recorded)."""
-    if isinstance(msg, P.Pose):
-        return replace(msg, flags=msg.flags & POSE_FLAGS)
-    legs = [int(v * 4) for xz in zip(*proto2.feet_of(msg)) for v in xz]
-    return P.Pose(tick=msg.tick, flags=0, support=msg.support, leg=legs, head=[-32768] * 3, pitch=msg.pitch,
-                  roll=msg.roll)
-
-
-def _patterns(s: flight.Stream, run: int) -> str:
-    """The gaits a run's stream walked with, the long trot as the trot."""
-    out = [(r["t_us"], r["gait"]) for r in s.records("WALK_TIMING", run) + s.records("WALK_GOAL", run)
-           if r.get("step") in (None, P.WalkGoalStep.CHANGE)]
-    return "+".join(dict.fromkeys("trot" if g == "longtrot" else g for _, g in sorted(out))) or "?"
-
-
 def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool = False) -> list[Segment]:
-    """The streamed runs of a boot as segments: the walks and the self-measurement (four feet a tick); with
-    tricks, the trick runs too (a POSE per keyframe, every leg as joint angles)."""
-    out = []
-    names = {p.run: p.trick for p in events.plays(s)} if tricks else {}
+    """The streamed runs of a boot as segments (kernel/mind/learn/segment.h): the walks and the self-measurement (four
+    feet a tick); with tricks, the trick runs too (a POSE per keyframe, every leg as joint angles)."""
+    so, out = core.lib(), []
     for run in s.runs:
-        lo, hi = flight.span_of(s, run)
-        # the self-measurement is a run of kind TRICK but streams four feet a tick, as a walk does
-        measuring = bool(s.records("MEASURE_BEGIN", run.id))
-        is_trick = run.kind == "trick" and not measuring
-        if is_trick and not tricks:
+        o = core.struct("kl_segment")()
+        h = so.kl_segment_of(s.rec._h, run.id, tricks, min_ticks, C.byref(o))
+        if not h:
             continue
-        keys: dict[int, P.Pose] = {}
-        tel: dict[int, Any] = {}
-        last = None
-        for f in s.frames:
-            if f.msg is None or not lo <= f.t_us <= hi:
-                continue
-            if f.direction == "tx" and proto2.is_stream(f.msg):
-                joints = f.msg.flags & 0xF if isinstance(f.msg, P.Pose) else 0
-                if joints != (0xF if is_trick else 0):
-                    continue
-                last = f.msg.tick if last is None else last
-                keys[W._unwrap(f.msg.tick, last)] = pose_of(f.msg)  # the last one sent for a tick plays
-            elif f.direction == "rx" and isinstance(f.msg, P.Telemetry):
-                last = W._unwrap(f.msg.tick, f.msg.tick if last is None else last)
-                tel[last] = f.msg
-        streaming = [k for k, t in tel.items() if t.mode == P.Mode.STREAM]
-        if not keys or not streaming:
-            continue
-        if len([k for k in streaming if (k >= min(keys) if is_trick else k in keys)]) < min_ticks:
-            continue
-        # a trick from the play's first tick: the move to its first key too
-        k0, k1 = min(min(keys), min(streaming)) if is_trick else min(keys), max(streaming)
-        n = k1 - k0 + 1
-        meas = np.full((n, 2), np.nan)
-        corr = np.zeros((n, 2))
-        c = (0.0, 0.0)
-        for i in range(n):
-            t = tel.get(k0 + i)
-            if t is not None:
-                c = (t.corr_pitch / A16, t.corr_roll / A16)
-                if t.mode == P.Mode.STREAM:
-                    meas[i] = (t.pitch / A16, t.roll / A16)
-            corr[i] = c
-        if is_trick:
-            what = f"trick:{names.get(run.id, '?')}"
-        else:
-            what = "measure" if measuring else _patterns(s, run.id)
-        out.append(Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, keys, meas, corr))
+        keys, ticks, steps = (np.zeros(n, recording._dtype(t)) for t, n in (
+            ("kl_key", o.n_keys), ("kl_segment_tick", o.n_ticks), ("kl_segment_step", o.n_steps)))
+        so.kl_segment_read(h, keys.ctypes.data, ticks.ctypes.data, steps.ctypes.data)
+        so.kl_segment_free(h)
+        poses = {k["tick"]: P.Pose(**dict(k, tick=k["tick"] & 0xFFFF)) for k in recording._dicts(keys)}
+        out.append(Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, o.what.decode(), o.k0, poses,
+                           np.column_stack([ticks["pitch"], ticks["roll"]]), np.column_stack([ticks["corr_pitch"], ticks["corr_roll"]]),
+                           [(x["at"], x["experiment"], x["phase"]) for x in recording._dicts(steps)]))
     return out
 
 
@@ -274,44 +204,24 @@ def save_segments(segs: list[Segment], path) -> Path:
 # ---- the replay -----------------------------------------------------------------------------------------
 STAND_TICKS = 40       # the board stands this long before a segment's first tick
 BOARD_KEYS = 4         # keys waiting on the board (its queue holds POSE_DEPTH, body/src/core/stream.h)
-POSE_FLAGS = sum(P.PoseFlags)
 KEYS_AHEAD = P.POSE_MAX_AHEAD_TICKS - 1  # how far ahead of its tick a key may be sent
 
 
 def replay(seg: Segment, model: BodyModel) -> np.ndarray:
     """(n, 2) the predicted reading (pitch, roll) for every tick of the segment; NaN once he has fallen. A trick is
     taken to start from STAND, which no recording says: one entered from another pose is off until its first key."""
-    start, joints = seg.joints
-    p = D.played(joints, D.Params(model), dict(zip(D.JOINTS, start)))
-    out = np.column_stack([-p.nose_up, p.roll])
-    if p.fell is not None:
-        out[int(p.fell / D.TICK_S):] = np.nan
-    return out
+    return Evaluator([seg], 1).predict(model)[0]
 
 
-def scored(seg: Segment) -> np.ndarray:
-    """The ticks that count: STREAM readings after the first SKIP_TICKS, within MAX_TILT_DEG."""
-    ok = np.isfinite(seg.meas).all(1)
-    ok[:SKIP_TICKS] = False
-    ok &= (np.abs(seg.meas) < MAX_TILT_DEG).all(1)
-    return ok
-
-
-def residuals(seg: Segment, pred: np.ndarray) -> np.ndarray:
-    """(m, 2) read - predicted at the ticks that count (a prediction lost to a virtual fall: 30 deg off)."""
-    ok = scored(seg)
-    r = seg.meas[ok] - pred[ok]
-    return np.where(np.isfinite(r), r, 30.0)
+def _at(a: np.ndarray) -> int:
+    return a.ctypes.data
 
 
 def score(seg: Segment, pred: np.ndarray) -> dict:
-    r = residuals(seg, pred)
-    if not len(r):
-        return {"n": 0}
-    return {"n": int(len(r)), "rms_pitch": float(np.sqrt((r[:, 0] ** 2).mean())),
-            "rms_roll": float(np.sqrt((r[:, 1] ** 2).mean())),
-            "bias_pitch": float(r[:, 0].mean()), "bias_roll": float(r[:, 1].mean()),
-            "shape_pitch": float(r[:, 0].std()), "shape_roll": float(r[:, 1].std())}
+    """The rms of read less predicted over the ticks that count, its mean (bias) and the rms about that (shape)."""
+    o, read, pred = core.struct("kcd_score_says")(), np.ascontiguousarray(seg.meas, float), np.ascontiguousarray(pred, float)
+    core.lib().kcd_score(_at(read), _at(pred), seg.n, C.byref(o))
+    return core.as_dict(o) if o.n else {"n": 0}
 
 
 def total(scores: list[dict]) -> dict:
@@ -327,109 +237,62 @@ def total(scores: list[dict]) -> dict:
 
 
 # ---- the model's numbers by name ------------------------------------------------------------------------
-# What a fit may change: name -> (the step for its derivative, a short description)
-PARAMS = {
-    "com_x": (0.5, "centre of mass forward (mm, the correction com_dx_mm)"),
-    "com_y": (0.5, "centre of mass to the left (mm, com_dy_mm)"),
-    "com_z": (2.0, "centre of mass up (mm, com_dz_mm)"),
-    "length": (1.0, "feet front to back (mm, LEG_LB_MM)"),
-    "track": (1.0, "feet left to right (mm, LEG_W_MM)"),
-    "imu_pitch": (0.1, "tilt sensor reads this nose down on a level body (deg)"),
-    "imu_roll": (0.1, "...and this right side up (deg)"),
-    "lag": (5.0, "every servo's dead time (ms)"),
-    "tau": (5.0, "every servo's time constant (ms)"),
-    "sag": (0.5, "every leg servo's give (deg per kg cm)"),
-    "twist": (0.2, "LF and RB legs longer than RF and LB (mm in all: +t/2 and -t/2, leg_dz_mm)"),
-}
-for _i, _leg in enumerate(("lf", "rf", "rb", "lb")):
-    PARAMS[f"dz_{_leg}"] = (0.3, f"the {_leg.upper()} leg longer than commanded (mm, leg_dz_mm)")
-    PARAMS[f"give_{_leg}"] = (0.25, f"the {_leg.upper()} leg's servos give this many times the others (servo_give)")
-    PARAMS[f"lag_{_leg}"] = (10.0, f"the {_leg.upper()} leg's servos start this much later (ms, servo_lag_d_ms)")
-LEG_IDX = {"lf": 0, "rf": 1, "rb": 2, "lb": 3}
-SHOULDER = (8, 9, 10, 11)
-KNEE = (12, 13, 14, 15)
+
+def _params() -> dict[str, dict]:
+    out, o = {}, core.struct("kcd_param_says")()
+    while core.lib().kcd_param(len(out), C.byref(o)):
+        out[o.name.decode()] = core.as_dict(o)
+    return out
+
+
+_PARAMS = _params()
+# What a fit may change: name -> (the step for its derivative, a short description); and where it may go
+PARAMS = {k: (v["step"], v["what"]) for k, v in _PARAMS.items()}
+BOUNDS = {k: (v["least"], v["most"]) for k, v in _PARAMS.items()}
+_PLACE = {k: i for i, k in enumerate(PARAMS)}
 
 
 def values_of(model: BodyModel) -> dict[str, float]:
-    v = {"com_x": model.com_dx_mm, "com_y": model.com_dy_mm, "com_z": model.com_dz_mm, "length": model.length_mm,
-         "track": model.track_mm, "imu_pitch": model.imu_pitch_deg, "imu_roll": model.imu_roll_deg,
-         "lag": model.servo_lag_ms, "tau": model.servo_tau_ms, "sag": model.sag_deg_per_kgcm}
-    dz = model.leg_dz_mm
-    v["twist"] = (dz[0] + dz[2] - dz[1] - dz[3]) / 2
-    for leg, i in LEG_IDX.items():
-        v[f"dz_{leg}"] = dz[i]
-        v[f"give_{leg}"] = (model.servo_give[SHOULDER[i]] + model.servo_give[KNEE[i]]) / 2
-        v[f"lag_{leg}"] = (model.servo_lag_d_ms[SHOULDER[i]] + model.servo_lag_d_ms[KNEE[i]]) / 2
-    return v
+    return {k: core.lib().kcd_value_of(model._p, i) for k, i in _PLACE.items()}
 
 
 def with_values(model: BodyModel, v: dict[str, float]) -> BodyModel:
     """The model with these numbers (names of PARAMS) in place of theirs."""
-    kw: dict[str, Any] = {}
-    simple = {"com_x": "com_dx_mm", "com_y": "com_dy_mm", "com_z": "com_dz_mm", "length": "length_mm",
-              "track": "track_mm", "imu_pitch": "imu_pitch_deg", "imu_roll": "imu_roll_deg", "lag": "servo_lag_ms",
-              "tau": "servo_tau_ms", "sag": "sag_deg_per_kgcm"}
-    for k, f in simple.items():
-        if k in v:
-            kw[f] = float(v[k])
-    dz, give, lag = list(model.leg_dz_mm), list(model.servo_give), list(model.servo_lag_d_ms)
-    if "twist" in v:  # the twist part of the legs' lengths set, the rest kept
-        t0 = (dz[0] + dz[2] - dz[1] - dz[3]) / 2
-        d = (float(v["twist"]) - t0) / 2
-        dz = [dz[0] + d, dz[1] - d, dz[2] + d, dz[3] - d]
-    for leg, i in LEG_IDX.items():
-        if f"dz_{leg}" in v:
-            dz[i] = float(v[f"dz_{leg}"])
-        for name, arr in ((f"give_{leg}", give), (f"lag_{leg}", lag)):
-            if name in v:
-                arr[SHOULDER[i]] = arr[KNEE[i]] = float(v[name])
-    kw.update(leg_dz_mm=tuple(dz), servo_give=tuple(give), servo_lag_d_ms=tuple(lag))
-    return replace(model, **kw)
+    def change(b) -> None:
+        for k in sorted(v, key=_PLACE.__getitem__):  # (in the library's order: the twist before a leg's own length)
+            core.lib().kcd_set_value(b, _PLACE[k], float(v[k]))
+    return model.changed(change)
 
 
-# ---- evaluation, in parallel ----------------------------------------------------------------------------
+# ---- evaluation and the fit ------------------------------------------------------------------------------
 class Evaluator:
-    """Replays a list of segments for many models, on ``procs`` threads (the library works outside Python's lock)."""
+    """Replays a list of segments for many models, ``procs`` at once (kernel/mind/learn/fit.h Evaluator)."""
 
     def __init__(self, segs: list[Segment], procs: int = 0):
-        self.segs = segs
-        self.procs = procs or max(1, min(8, (os.cpu_count() or 2) // 2))
+        self.segs, self._so = segs, core.lib()
+        self._h = self._so.kcd_runs_new(procs or max(1, min(8, (os.cpu_count() or 2) // 2)))
         for s in segs:
-            s.joints  # by the board's code, one at a time
+            start, joints = s.joints  # by the board's code, one at a time
+            sent, read = np.ascontiguousarray(joints, float), np.ascontiguousarray(s.meas, float)
+            self._so.kcd_runs_add(self._h, s.boot, core.doubles(start), _at(sent), _at(read), s.n)
+
+    def __del__(self) -> None:
+        self._so.kcd_runs_free(self._h)
 
     def predict(self, model: BodyModel) -> list[np.ndarray]:
-        return self.predict_many([model])[0]
+        """Per segment."""
+        out = np.empty((sum(s.n for s in self.segs), 2))
+        self._so.kcd_predict(self._h, model._p, _at(out))
+        return np.split(out, np.cumsum([s.n for s in self.segs])[:-1])
 
     def predict_many(self, models: list[BodyModel]) -> list[list[np.ndarray]]:
-        """Per model, per segment."""
-        jobs = [(s, m) for m in models for s in self.segs]
-        with ThreadPoolExecutor(self.procs) as pool:
-            res = list(pool.map(lambda j: replay(*j), jobs))
-        n = len(self.segs)
-        return [res[i * n:(i + 1) * n] for i in range(len(models))]
+        return [self.predict(m) for m in models]
 
-
-def weighted_residuals(segs: list[Segment], preds: list[np.ndarray]) -> np.ndarray:
-    """All segments' residuals as one vector, each segment weighted to count as at most SEGMENT_CAP ticks."""
-    parts = []
-    for s, p in zip(segs, preds):
-        r = residuals(s, p)
-        if len(r):
-            parts.append(r.ravel() * math.sqrt(min(1.0, SEGMENT_CAP / len(r))))
-    return np.concatenate(parts) if parts else np.zeros(0)
-
-
-# ---- the fit --------------------------------------------------------------------------------------------
-# Where a number may go (outside: not plausible for Kilo, or the dynamics would not run)
-BOUNDS = {"com_x": (-20.0, 20.0), "com_y": (-20.0, 20.0), "com_z": (-20.0, 20.0), "length": (100.0, 150.0),
-          "track": (55.0, 80.0), "imu_pitch": (-10.0, 10.0), "imu_roll": (-10.0, 10.0), "sag": (0.0, 10.0),
-          "lag": (10.0, 200.0), "tau": (10.0, 300.0), "twist": (-4.0, 4.0),
-          **{f"give_{leg}": (0.2, 5.0) for leg in LEG_IDX}, **{f"lag_{leg}": (-40.0, 150.0) for leg in LEG_IDX},
-          **{f"dz_{leg}": (-4.0, 4.0) for leg in LEG_IDX}}
-
-
-RIDGE = 1e-4
-NARROWEST = 3  # times the slopes' steps are halved before the fit has ended
+    def known(self, call: str, model: BodyModel, name: str, *how) -> tuple[float, float, dict[int, float]]:
+        """The middle of each part's own best value of ``name``, its +-, and each part's."""
+        o, parts = core.struct("kcd_known")(), (core.struct("kcd_best") * (sum(s.n for s in self.segs) + 1))()
+        getattr(self._so, call)(self._h, model._p, _PLACE[name], *how, C.byref(o), parts, len(parts))
+        return o.middle, o.pm, {b.part: b.value for b in parts[:o.parts]}
 
 
 @dataclass
@@ -439,80 +302,29 @@ class FitOut:
     values: dict
     cost0: float
     cost: float
-    log: list                # (round, the values, the cost)
+
+
+_ROUND = C.CFUNCTYPE(None, C.c_int, C.c_double, C.c_double, C.POINTER(C.c_double))
 
 
 def fit(ev: Evaluator, model: BodyModel, names: list[str], rounds: int = 10, say=None) -> FitOut:
-    """The PARAMS ``names`` that predict ``ev``'s segments best, all together: Gauss-Newton on the readings, each
-    number's slope taken over its step (PARAMS) either side, wide enough to see past a tip that comes a tick
-    earlier or later; of the way it points, the part (all, a half, ...) that predicts best. Where no part does, the
-    slopes are taken again over half the step: close to the best values the wide ones point past it."""
-    v0 = values_of(model)
-    cur = {k: v0[k] for k in names}
-    step = np.array([PARAMS[k][0] for k in names])
-    lo, hi = np.array([BOUNDS.get(k, (-math.inf, math.inf)) for k in names]).T
+    """The PARAMS ``names`` that predict ``ev``'s segments best, all together (kernel/mind/learn/fit.h fit)."""
+    n = len(names)
 
-    def tried(xs: list[np.ndarray]) -> list[np.ndarray]:
-        preds = ev.predict_many([with_values(model, dict(zip(names, x.tolist()))) for x in xs])
-        return [weighted_residuals(ev.segs, p) for p in preds]
-
-    x = np.array([cur[k] for k in names], float)
-    r = tried([x])[0]
-    cost0 = best = float(r @ r)
-    log = [(0, dict(cur), best)]
-    narrower = 0
-    for rnd in range(rounds):
-        up, down = np.minimum(hi, x + step), np.maximum(lo, x - step)
-        ends = tried([np.where(np.arange(len(x)) == i, e, x) for i in range(len(x)) for e in (up[i], down[i])])
-        J = np.stack([(ends[2 * i] - ends[2 * i + 1]) / (up[i] - down[i]) for i in range(len(x))], 1) * step
-        # a number the readings hardly show is held near where it is (one step costs RIDGE of the misfit)
-        way = -np.linalg.solve(J.T @ J + RIDGE * best * np.eye(len(x)), J.T @ r) * step
-        xs = [np.clip(x + way * f, lo, hi) for f in (4.0, 2.0, 1.0, 0.5, 0.25, 0.1)]
-        rs = tried(xs)
-        i = min(range(len(xs)), key=lambda i: float(rs[i] @ rs[i]))
-        cost = float(rs[i] @ rs[i])
-        if cost >= best * (1 - 1e-4):
-            narrower += 1
-            if narrower > NARROWEST:
-                break
-            step = step / 2
-            continue
-        x, r, best = xs[i], rs[i], cost
-        log.append((rnd + 1, dict(zip(names, x.round(3).tolist())), best))
+    def told(rnd: int, cost: float, cost0: float, v) -> None:
         if say:
-            say(f"  round {rnd + 1}: cost {best:.0f} (start {cost0:.0f})  "
-                + " ".join(f"{k}={v:.2f}" for k, v in zip(names, x)))
-    return FitOut(list(names), {k: v0[k] for k in names}, dict(zip(names, x.round(3).tolist())), cost0, best, log)
-
-
-def by_boot(segs: list[Segment], preds: list[np.ndarray]) -> dict[str, float]:
-    """The cost (weighted_residuals squared) of each boot's segments: for each boot's own best value
-    of a number (``kilo model score --fit``'s spread)."""
-    out: dict[str, list] = defaultdict(list)
-    for s, p in zip(segs, preds):
-        out[f"b{s.boot}"].append((s, p))
-    res = {}
-    for b, sp in out.items():
-        r = weighted_residuals([x[0] for x in sp], [x[1] for x in sp])
-        res[b] = float(r @ r)
-    return res
+            say(f"  round {rnd}: cost {cost:.0f} (start {cost0:.0f})  " + " ".join(f"{k}={x:.2f}" for k, x in zip(names, v[:n])))
+    start, values, cost0, cost = (C.c_double * n)(), (C.c_double * n)(), C.c_double(), C.c_double()
+    core.lib().kcd_fit(ev._h, model._p, (C.c_int32 * n)(*(_PLACE[k] for k in names)), n, rounds, _ROUND(told), start, values,
+                       C.byref(cost0), C.byref(cost))
+    return FitOut(list(names), dict(zip(names, start)), dict(zip(names, values)), cost0.value, cost.value)
 
 
 def spread(ev: Evaluator, model: BodyModel, name: str, values: list[float]) -> dict:
-    """Each boot's own best value of ``name`` around the model's (a parabola through the costs at
-    ``values``): {boot: best}, and the median and the +- (the boots' spread over the root of their number)."""
-    preds = ev.predict_many([with_values(model, {name: v}) for v in values])
-    costs = [by_boot(ev.segs, p) for p in preds]
-    best = {}
-    for b in costs[0]:
-        a, bb, _ = np.polyfit(values, [c[b] for c in costs], 2)
-        if a > 0 and min(values) - 2 * (max(values) - min(values)) < -bb / (2 * a) < max(values) + 2 * (
-                max(values) - min(values)):
-            best[b] = float(-bb / (2 * a))
-    vs = sorted(best.values())
-    med = float(np.median(vs)) if vs else math.nan
-    se = float(np.std(vs) / math.sqrt(len(vs))) if len(vs) > 1 else math.nan
-    return {"boots": best, "median": med, "pm": se}
+    """Each boot's own best value of ``name`` around the model's, by the costs at ``values``: {boot: best}, and the
+    median and the +- (the boots' spread over the root of their number)."""
+    middle, pm, boots = ev.known("kcd_known_by_boots", model, name, core.doubles(values), len(values))
+    return {"boots": {f"b{b}": v for b, v in boots.items()}, "median": middle, "pm": pm}
 
 
 # ---- reports --------------------------------------------------------------------------------------------

@@ -51,8 +51,6 @@ from kilo.core import recording
 from kilo.logs import walkrec
 from kilo.protocol import kilo_protocol as P
 
-PREROLL_US = P.HOST_WALK_PREROLL_MS * 1000
-POSTROLL_US = P.HOST_WALK_POSTROLL_MS * 1000
 LEVEL_TAG = "DIWE"
 _BLOCK_MAGIC = P.RecordBlockHeader(magic=P.HOST_RECORD_BLOCK_MAGIC).pack()[:4]
 _ALONE = {t for t, c in P.MESSAGES.items() if c.MAX_LEN != c.MIN_LEN or c.MAX_LEN == 0}  # decoded one by one: a tail
@@ -341,14 +339,10 @@ def of_log(text: str) -> Stream:
 # ---- runs --------------------------------------------------------------------------------
 
 def span_of(s: Stream, run: RunSpan) -> tuple[int, int]:
-    """The run's records: from host.walk_preroll_ms before its start to
-    host.walk_postroll_ms after its end (the data's own ends where those
-    are missing)."""
-    first = s.t_first_us or 0
-    last = s.t_last_us or first
-    lo = (run.begin_us - PREROLL_US) if run.begin_us is not None else first
-    hi = (run.end_us + POSTROLL_US) if run.end_us is not None else last
-    return max(lo, first), hi
+    """The run's records: from host.walk_preroll_ms before its start to host.walk_postroll_ms after its end (the data's
+    own ends where those are missing)."""
+    lo, hi = s.rec.span_of(*(recording.NO_TIME if t is None else t for t in (run.begin_us, run.end_us)))
+    return lo, hi if run.end_us is not None else min(hi, s._hi)
 
 
 def walk_of(s: Stream, run: RunSpan | None = None) -> walkrec.Walk:

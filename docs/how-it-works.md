@@ -119,13 +119,20 @@ The state estimate's stage makes several streams at once: his posture
 in which zone (`RANGE`), and whether it comes at him (`APPROACH`). Each is
 recorded when it changes, so the last record before a moment holds then.
 
+What a recording teaches the model is worked out on the laptop alone, by plain
+functions of the recording's streams and the model (`kernel/mind/learn/`, not
+in the Pi's image): each says in its header which streams it reads, and its
+numbers are the model's. They keep no budget and record nothing: a run is
+gone over as often as wanted. They read the same records with the same
+reader, stillness and body model as the stages do.
+
 ## The layers
 
 | Layer | Where | What it does |
 |---|---|---|
 | Body | ATmega328P on the NyBoard, `body/` | The 50 Hz loop: reads the IMU, reaches the poses the mind sends, balances, enforces joint limits and slew, runs the reflexes, times the ultrasonic echo, decodes the IR remote, drives the eyes and buzzer. |
 | Mind | Pi 2 B, bare-metal C++ on Circle, `kernel/` | Plans every move on the body model, streams it, watches it, maps remote keys to actions, runs the distance guard and the behaviour, records everything, serves the laptop. |
-| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, judges the model against them. It calls the mind's own code, the body model, the engine and the dynamics that stand in for the floor (`kernel/mind/sim/`), as a library (`mind/kilo/core/`). |
+| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, judges the model against them. It calls the mind's own code, the body model, the engine, the dynamics that stand in for the floor (`kernel/mind/sim/`) and what a recording teaches the model (`kernel/mind/learn/`), as a library (`mind/kilo/core/`). |
 
 Anything that must react within about 100 ms, or must still work when the Pi
 hangs, runs on the body.
