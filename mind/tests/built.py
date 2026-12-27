@@ -22,7 +22,8 @@ def rec(kind: int, t_us: int, payload: bytes) -> Record:
 
 
 def frame(kind: int, t_us: int, msg: Any, seq: int = 0) -> Record:
-    return rec(kind, t_us, bytes([msg.ID, seq & 0xFF]) + msg.pack())
+    typ = next((i for i, c in P.OLD_MESSAGES.items() if isinstance(msg, c)), None) or msg.ID  # (protocol 2's have none)
+    return rec(kind, t_us, bytes([typ, seq & 0xFF]) + msg.pack())
 
 
 def mark(t_us: int, text: str) -> Record:

@@ -431,14 +431,6 @@ class Reading:
     roll: int
 
 
-def to_fixture(p: Play, note: str = "") -> dict[str, Any]:
-    """A play as a small JSON fixture (mind/tests/fixtures/): its keys and its readings' tick, pitch, roll."""
-    return {"note": note, "name": p.name, "t_us": p.t_us, "end_us": p.end_us, "reason": p.reason,
-            "base_tick": p.base_tick, "mirrored": p.mirrored,
-            "keys": [[k.tick, k.flags, k.angles, k.pitch, k.roll] for k in p.keys],
-            "telemetry": [[t, m.tick, m.pitch, m.roll] for t, m in p.telemetry]}
-
-
 def from_fixture(d: dict[str, Any]) -> Play:
     p = Play(d["name"], d["t_us"], d["end_us"], d["reason"], d["mirrored"], d["base_tick"])
     p.keys = [Key(k[0], k[1], list(k[2]), k[3], k[4]) for k in d["keys"]]

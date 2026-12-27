@@ -3,7 +3,6 @@ ended, the hardware's bounds and the floor they give; and kilo log battery writi
 
 from __future__ import annotations
 
-from pathlib import Path
 
 from kilo.logs import battery as B
 from kilo.logs import flight, lowpack

@@ -183,7 +183,7 @@ void world_points(const BodyModel& m, const real xs[kLegs], const real zs[kLegs]
   }
 }
 
-// Python's round(v, 6), for the hull's de-duplication.
+// To 6 decimals, for the hull's de-duplication.
 static real round6(real v) {
   double s = (double)v * 1e6;
   int64_t i = (int64_t)s;

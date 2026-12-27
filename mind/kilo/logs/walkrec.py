@@ -167,7 +167,7 @@ def to_kilolog(w: Walk, path: str | Path) -> Path:
 
     meta = {"source": "kilo walks (a C++ mind's walk recording)", "walk": w.meta.get("walk"),
             "start_wall": w.meta.get("start_wall"), "marks": [m.word for m in w.marks]}
-    wr = KilologWriter(path, meta=meta, clock=lambda: 0.0, queue_size=len(w.frames) + 16)
+    wr = KilologWriter(path, meta=meta, clock=lambda: 0.0)
     try:
         for f in w.frames:
             wr.write_wire(C.build_frame(f.type, f.seq, f.payload), f.direction, f.t_us / 1e6)

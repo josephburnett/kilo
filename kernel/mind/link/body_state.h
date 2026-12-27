@@ -1,5 +1,4 @@
-// body_state: the mind's view of the body as the link sees it. Python
-// counterpart: BodyState in kilo/body/state.py: the part the link updates
+// body_state: the mind's view of the body as the link sees it: what the link updates
 // (latest TELEMETRY with the tick unwrapped, the epoch, the last HELLO and
 // protocol check, reboots, events). What it means is Kilo's state, defined
 // there once (state/kilo.h: posture, activity, stillness, range); the
@@ -11,7 +10,7 @@
 
 namespace kilo {
 
-constexpr int16_t kNoEpoch = -1;  // Python's epoch None: no HELLO, TELEMETRY or EVENT yet
+constexpr int16_t kNoEpoch = -1;  // no HELLO, TELEMETRY or EVENT yet
 
 struct BodyState {
   bool connected = false;

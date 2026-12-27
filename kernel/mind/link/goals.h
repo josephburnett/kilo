@@ -1,6 +1,4 @@
 // goals: the latched desired-state goals, at most one per goal type.
-// Python counterpart: Goal, SerialLink._goals (a dict by name) and
-// _is_motion in kilo/link/serial_link.py.
 //
 // The payload is stored whole; for an epoch goal its first byte is
 // overwritten with the goal's epoch when it is packed for sending, so a goal

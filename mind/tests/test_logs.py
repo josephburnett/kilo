@@ -256,3 +256,10 @@ def test_cli_module(session_logs, tmp_path, capsys):
     assert (tmp_path / "p.csv").exists()
     assert logs_main(["plot", str(jl), "--fields", "corr"]) == 2
     assert logs_main(["summary", str(tmp_path / "missing.jsonl")]) == 1
+
+
+def test_kilo_log_says_what_the_tools_are(capsys):
+    from kilo.cli import main
+
+    assert main(["log", "--help"]) == 0
+    assert "states" in capsys.readouterr().out

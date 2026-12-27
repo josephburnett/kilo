@@ -217,6 +217,30 @@ struct kcd_rigid_says {
   int32_t samples;
 };
 
+// ---- what the mind makes of the body's reports (sense.cpp)
+// A reading for the detectors (perception/percepts.h Sample): degrees, deg/s, mm, seconds. What a log does
+// not say: has_rates 0; dist_mm 0 (as no echo); mode and flags -1.
+struct kc_sensed {
+  double t, pitch, roll, rates[3], dist_mm;
+  int32_t has_rates, mode, flags;
+};
+// An event of theirs (perception/events.h): its numbers, and each one's name ("": it has none).
+struct kc_percept {
+  double t, value[3];
+  char name[16], note[16], value_name[3 * 16];
+};
+// A TELEMETRY for the state estimate (intent/estimate.h Sample): 1/16 deg and deg/s; asked: enum Cmd.
+struct kc_seen {
+  uint64_t t_us;
+  int16_t pitch, roll, rate_pitch, rate_roll, rate_yaw;
+  uint8_t mode, asked;
+};
+// What it says: enum State; err_*: measured minus the model's for the state, 1/16 deg.
+struct kc_state {
+  uint8_t state, confidence, changed, settled;
+  int16_t err_pitch, err_roll;
+};
+
 typedef kilo::planner::BodyModel kc_body;
 
 extern "C" {
@@ -269,6 +293,18 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
+// ---- what the mind makes of the body's reports (sense.cpp)
+// The detectors over n readings, oldest first: how many events, the first `max` of them in out.
+int kc_percepts(const kc_body* b, const kc_sensed* in, int n, kc_percept* out, int max);
+// The state estimate over n TELEMETRY, oldest first: what it says after each.
+void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out);
+// What a still body's attitude says (1/16 deg), with what was asked and the resting state before.
+void kc_classify(const kc_body* b, int pitch, int roll, int asked, int before, kc_state* out);
+const char* kc_state_name(int state);  // null past the last
+const char* kc_asked_name(int asked);  // null past the last
+int kc_asked_by_posture(int posture);  // enum Cmd of a KILO_POSTURE_*
+int kc_state_meant(int asked);         // the resting state a posture asked for ends in; -1: none
+
 // ---- what the mind judges as it runs, over a recording (replay.cpp)
 // The watch (tricks/model.h GuardWatch) on the frames of a move: out one per reading, going on after it would
 // have stopped him. 0: not a move it can hold, why says so.
@@ -284,7 +320,7 @@ void kc_acts(const kc_body* b, kc_acts_in* out);
 int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);
 int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
 // The state the attitude (TELEMETRY degrees) alone names, still: intent/table.h state_name(), "UNKNOWN" for none.
-const char* kc_lies(float pitch, float roll);
+const char* kc_lies(const kc_body* b, float pitch, float roll);
 // Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).
 float kc_roll_to_go(float roll, int left);
 float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm);  // engine/gait.h pendulum_tip_deg

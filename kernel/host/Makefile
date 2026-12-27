@@ -87,9 +87,9 @@ TESTS += test_camera
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
-# Kilo measures himself (measure/): the script against the model, its poses' safety, C5 twice in the Mind.
+# Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
-# The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
+# The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.
 TESTS += test_intent
 # The original firmware's skills as engine moves (engine/skill.h): the conversion, the prediction, the keys, a play each.
 TESTS += test_skills
@@ -160,7 +160,7 @@ EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp 
 # The reader of recordings, beside their writer: only the laptop reads them.
 READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
-LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/replay.o \
+LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/run_card.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
@@ -320,20 +320,9 @@ clean:
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 
 # ---- tricks, perception, behaviour, remote and the Mind ------------
-# Perception and behaviour compute in double as Python does (util/dmath.h):
-# the drives' arousal decay needs exp, their optional gaussian noise log, sin
-# and cos (GCC fuses the pair into sincos). Circle links libm, which has them.
-ALLOWED += exp log sin cos sincos
-# The remote, the flight recorder (and the host server that serves it), light sleep (it uses the
-# remote's keys and the saver), the distance guard, the alive layer, the sounds and the Mind use the planner's
-# float types: the double-planner builds (the vector test's twin, the bench) leave them out
-# (their recipes expand these at run time).
-FLOAT_ONLY := mind/camera/vision.o mind/remote/% mind/record/% mind/net/host_% mind/power/% mind/mind.o mind/guard/% mind/behaviour/alive.o \
-              mind/measure/% \
-              mind/intent/% \
-              mind/sound/%
-DBL_OBJS := $(filter-out $(addprefix $(B)/san/,$(FLOAT_ONLY)),$(DBL_OBJS))
-BENCH_DBL_OBJS := $(filter-out $(addprefix $(B)/obj/,$(FLOAT_ONLY)),$(BENCH_DBL_OBJS))
+# Perception and behaviour compute in double (util/dmath.h): the drives' arousal decay needs exp, the eyes'
+# breathing sin. Circle links libm, which has them.
+ALLOWED += exp sin
 
 # ---- finding Kilo by name (net/mdns.h) ----------------------------------------------------
 # The responder on a loopback UDP port, for test.sh's `kilo find --ask`.

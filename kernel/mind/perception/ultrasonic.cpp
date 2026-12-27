@@ -76,25 +76,21 @@ void UltrasonicDetector::feed(double t, const Range& r, PerceptEvents& out) {
   hist_[(hist_head_ + hist_n_++) % kHist] = {t, f};
   while (hist_n_ > 0 && t - hist(0).t > kSpeedWindowS) hist_pop_front();
   has_rate_ = hist_n_ >= kSpeedMinPoints;
-  if (has_rate_) {  // _slope(): least squares, Python's sums
-    PySum st, sv;
+  if (has_rate_) {  // the least squares slope
+    double tm = 0, vm = 0;
     for (int i = 0; i < hist_n_; i++) {
-      st.add(hist(i).t);
-      sv.add(hist(i).v);
+      tm += hist(i).t;
+      vm += hist(i).v;
     }
-    double tm = st.value() / hist_n_, vm = sv.value() / hist_n_;
-    PySum sxx, sxy;
+    tm /= hist_n_;
+    vm /= hist_n_;
+    double xx = 0, xy = 0;
     for (int i = 0; i < hist_n_; i++) {
       double dt = hist(i).t - tm;
-      sxx.add(dt * dt);
+      xx += dt * dt;
+      xy += dt * (hist(i).v - vm);
     }
-    double xx = sxx.value();
-    if (xx <= 0) {
-      rate_ = 0.0;
-    } else {
-      for (int i = 0; i < hist_n_; i++) sxy.add((hist(i).t - tm) * (hist(i).v - vm));
-      rate_ = sxy.value() / xx;
-    }
+    rate_ = xx > 0 ? xy / xx : 0.0;
   }
   approach_step(t, f, out);
 }

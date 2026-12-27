@@ -142,7 +142,7 @@ struct FakeBody {
     t.tick = tick++;
     t.mode = mode;
     t.epoch = epoch;
-    t.flags = flags;
+    t.flags = (uint16_t)(flags | (mode == KILO_MODE_STREAM ? KILO_TELEMETRY_FLAGS_STREAM : 0));  // (body_stream_on)
     t.pitch = (int16_t)(pitch + mp);
     t.roll = (int16_t)(roll + mr);
     t.rate_roll = rate_roll;

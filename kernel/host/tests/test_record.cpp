@@ -31,23 +31,6 @@ using record::FlightStore;
 
 namespace {
 
-const Rec* mark(const std::vector<Rec>& rs, const char* word, size_t from = 0) {
-  size_t n = std::strlen(word);
-  for (size_t i = from; i < rs.size(); i++) {
-    const Rec& r = rs[i];
-    if (r.kind == KILO_WALK_RECORD_MARK && r.payload.size() >= n && r.payload.compare(0, n, word) == 0 &&
-        (r.payload.size() == n || r.payload[n] == ' '))
-      return &r;
-  }
-  return nullptr;
-}
-
-size_t count_kind(const std::vector<Rec>& rs, uint8_t kind, int type = -1) {
-  size_t n = 0;
-  for (const Rec& r : rs) n += r.kind == kind && (type < 0 || (!r.payload.empty() && (uint8_t)r.payload[0] == type));
-  return n;
-}
-
 // ---- the block store --------------------------------------------------------------------
 
 void test_flight_store() {

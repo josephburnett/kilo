@@ -56,7 +56,6 @@ the battery's underside ([model.outline] haunch_z_mm 0), the same 24 mm boot 22 
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass
 from pathlib import Path
 

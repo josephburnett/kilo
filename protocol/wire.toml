@@ -1750,7 +1750,7 @@ fields = [
   { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
 ]
 
-[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)
+[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h)
 fields = [
   { name = "frames_rx", type = "u32" },
   { name = "frames_tx", type = "u32" },

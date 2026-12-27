@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from kilo import core
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
-from kilo.tricks.model import CANONICAL, JOINT_NAMES, JOINT_SLOTS, Easing, Keyframe, Posture, Trick
+from kilo.tricks.model import CANONICAL, JOINT_SLOTS, Easing, Keyframe, Posture, Trick
 
 HEAD_IDLE = -32768  # a POSE head value: left to IDLE
 POSTURE_CODE = {"stand": P.Posture.STAND, "sit": P.Posture.SIT, "rest": P.Posture.REST}
@@ -414,10 +414,10 @@ def lag_ticks(readings, max_ticks: int = 25) -> tuple[int | None, float | None]:
     return k.value, round(q.value, 2)
 
 
-def lies(pitch: float, roll: float) -> str:
+def lies(pitch: float, roll: float, body: BodyModel | None = None) -> str:
     """The state Kilo's attitude (TELEMETRY degrees) names when he is still (kernel/mind/intent/estimate.h):
     "STANDING", "ON_BACK", "UNKNOWN" ..."""
-    return core.lib().kc_lies(pitch, roll).decode()
+    return core.lib().kc_lies(_on(body), pitch, roll).decode()
 
 
 def fallen(pitch: float, roll: float) -> bool:
@@ -441,11 +441,6 @@ def floor_mm(tilt_down_deg: float, body: BodyModel | None = None) -> float:
     """The distance from which a reading is the floor, the beam tilted down this much (kernel/mind/perception/range.h
     floor_from_mm); 0: the floor is not in view."""
     return core.lib().kc_floor_mm(_on(body), tilt_down_deg)
-
-
-def joints_of(d: dict) -> list[float]:
-    """{joint name: angle} as eleven angles in canonical order."""
-    return [float(d[JOINT_NAMES[j]]) for j in CANONICAL]
 
 
 def changed(body: BodyModel | None = None, **kw) -> BodyModel:

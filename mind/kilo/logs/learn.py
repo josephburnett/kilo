@@ -94,7 +94,6 @@ A16 = 16.0
 POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
 SERVOS = 1 << 2        # TELEMETRY flags SERVOS_POWERED
 NO_BATTERY = 1 << 9
-STREAM_FLAG = 1 << 3
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 JOINT = ("pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder", "lb shoulder", "lf knee", "rf knee",
          "rb knee", "lb knee")  # canonical ids 0..10, as the mind's watch MARK and the predictor give them
