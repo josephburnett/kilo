@@ -12,23 +12,25 @@
 //      drive its lights while its program is written, so the lights keep
 //      the last colour they were sent: white, sent before the flasher takes
 //      the line;
-//   2. once he is ready: the distance guard's blue and red, steady: what is
+//   2. maintenance: steady dim cyan (he is charged or worked on and will not move), with the one-shots over it (a key
+//      refused) and nothing of what follows;
+//   3. once he is ready: the distance guard's blue and red, steady: what is
 //      in front of his face always shows, also while walking (guard/guard.h);
-//   3. a one-shot: three quick flashes (green: done; purple: refused; orange:
+//   4. a one-shot: three quick flashes (green: done; purple: refused; orange:
 //      refused, the battery too low for it; red: failed or gave up). One at a
 //      time; one more may wait (the newer replaces
 //      it). Once he is ready a one-shot starts only while the guard is green
 //      and is dropped if that has not happened within kWaitUs (before, at
 //      once: a refused or failed card flash);
-//   4. not ready yet (no Signal::Ready since power-on): dark. Ready is the
+//   5. not ready yet (no Signal::Ready since power-on): dark. Ready is the
 //      Mind's (Mind::ready_step()): the body alive, the boot-time card flash
 //      check over, keys acted on. From then on the eyes have a colour: the
 //      one "ready" signal is dark -> steady green;
-//   5. light sleep: dark, a short dim green blink every 5 s;
-//   6. busy (a job he must not be disturbed in: settling for and running
+//   6. light sleep: dark, a short dim green blink every 5 s;
+//   7. busy (a job he must not be disturbed in: settling for and running
 //      the self-measurement, the righting experiment): white, blinking
 //      slowly;
-//   7. the guard's steady colour: green, or orange when he is tired (the
+//   8. the guard's steady colour: green, or orange when he is tired (the
 //      pack at rest just above where a key's move is refused, or the
 //      body's LOW_BATT: power/battery.h tired).
 //
@@ -82,12 +84,14 @@ constexpr Look kOrange = {kAll, kLevel, guard::kOrangeGreen, 0};
 constexpr Look kWhite = {kAll, kLevel, kLevel, kLevel};
 constexpr Look kPurple = {kAll, kLevel, 0, kLevel};
 constexpr Look kDimGreen = {kAll, 0, kLevel / 3, 0};  // light sleep's blink
+constexpr Look kDimCyan = {kAll, 0, kLevel / 3, kLevel / 3};  // maintenance
 
 // What the eyes show when no one-shot plays.
 struct State {
   guard::Eyes guard;  // the guard's colour (green, orange, blue, red)
   bool asleep;        // light sleep (power/sleep.h Asleep)
   bool busy;          // a job: the slow white blink
+  bool maintenance = false;  // steady dim cyan
 };
 
 class EyeLanguage {

@@ -410,6 +410,13 @@ class HostLink:
             i += 1
         return out
 
+    def maintenance(self, mode: int = 2) -> Any:
+        """MAINTENANCE: 0 off, 1 on, 2 only ask. P.HostMaintenanceStatus."""
+        r = self.command(P.HostMaintenance(mode=int(mode)))
+        if not isinstance(r, P.HostMaintenanceStatus):
+            raise HostError(f"MAINTENANCE: unexpected reply {type(r).__name__}")
+        return r
+
     def guard(self, mode: int = 2) -> Any:
         """GUARD: 0 off, 1 on, 2 only ask. P.HostGuardStatus (HostRefused UNKNOWN_TYPE from a mind without it)."""
         r = self.command(P.HostGuard(mode=int(mode)))

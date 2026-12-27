@@ -8,8 +8,8 @@
 //   making       the move made from the model;
 // and it ends STARTED (the move plays: the wish is done), REFUSED (a step on the way refused or failed: the
 // refused signal, and why), REPLACED or CLEARED. The behaviour runner, the alive layer and the distance guard
-// do not use the slot: they ask the request path themselves and give way while a wish is on its way (the
-// activity's KEY). Every change is a WANT record at once (spec now_want), through the events log.
+// do not use the slot: they ask the request path themselves and give way while a wish is on its way (state/owner.h,
+// its KEY). Every change is a WANT record at once (spec now_want), through the events log.
 #ifndef KILO_MIND_STATE_WANT_H
 #define KILO_MIND_STATE_WANT_H
 #include <stdint.h>

@@ -220,7 +220,7 @@ void test_choice_and_state_records() {
       int first = 0;
       for (int b = 0; b < 16 && first == 0; b++)
         if (a.flags & (1u << b)) first = b + 1;
-      CHECK(a.holder == first);
+      CHECK(a.holder == first || a.holder == KILO_ACTIVITY_FROZEN);
     }
     if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("behaviour: ") == 1 && x.payload.find(" energy ") != std::string::npos)
       choice_lines++;
@@ -1321,7 +1321,7 @@ void test_saver_boot25_session() {
     last_start = r.body.clock.t;
     r.key(k, 20);
     // its trick under way (hi is made in about 2.5 s of 4 ms passes; a key pressed meanwhile would replace it)
-    for (int i = 0; i < 1500 && (r.mind.remote().busy() || !r.mind.remote().trick_under_way()); i++) r.pass();
+    for (int i = 0; i < 1500 && (r.mind.remote().busy() || !r.mind.kilo().now.owner.asked_trick()); i++) r.pass();
     CHECK(r.until_player_free(15000));
     r.run_ms(300);
   }

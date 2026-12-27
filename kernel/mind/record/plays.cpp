@@ -308,16 +308,27 @@ std::vector<Watched> watched(const Recording& r, int64_t lo, int64_t hi, int* lo
   return out;
 }
 
-std::vector<SleepChange> sleeps(const Recording& r, int64_t lo, int64_t hi) {
-  std::vector<SleepChange> out;
+namespace {
+template <class Is>
+std::vector<Span> spans(const Recording& r, int64_t lo, int64_t hi, Is is) {
+  std::vector<Span> out;
   bool was = false;
   for (const auto& a : r.of<kilo_now_activity_t>(KILO_WALK_RECORD_ACTIVITY)) {
     if (a.t_us < lo || a.t_us > hi) continue;
-    const bool now = (a.v.flags & KILO_ACTIVITY_FLAGS_ASLEEP) != 0;
-    if (now != was) out.push_back({a.t_us, now});
+    const bool now = is(a.v);
+    if (now && !was) out.push_back({a.t_us, kNoTime});
+    if (!now && was) out.back().to_us = a.t_us;
     was = now;
   }
   return out;
+}
+}  // namespace
+
+std::vector<Span> sleeps(const Recording& r, int64_t lo, int64_t hi) {
+  return spans(r, lo, hi, [](const kilo_now_activity_t& a) { return (a.flags & KILO_ACTIVITY_FLAGS_ASLEEP) != 0; });
+}
+std::vector<Span> maintenance(const Recording& r, int64_t lo, int64_t hi) {
+  return spans(r, lo, hi, [](const kilo_now_activity_t& a) { return a.holder == KILO_ACTIVITY_MAINTENANCE; });
 }
 
 std::vector<Play> plays(const Recording& r, int64_t lo, int64_t hi) {

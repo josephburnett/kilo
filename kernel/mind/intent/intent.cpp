@@ -43,6 +43,7 @@ void Intent::travel_check() {
 void Intent::enter(Phase p, uint64_t now) {
   phase_ = p;
   phase_at_ = now;
+  req_.posture_still(!moving());
 }
 
 bool Intent::latch(uint8_t posture, bool balance, request::Check check) {
@@ -77,9 +78,6 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
     pop_history_ = engine::PopHistory();
     pop_judge_ = false;  // a try whose end was never checked (cancelled): not counted
     asked_at_ = now;
-    known_play_ = player_.result().play;
-    // a posture takes the legs from the stream: end a walk first, so no POSE restarts the stream under the move
-    if (walker_.active()) req_.abort_walk();
     enter(Phase::Settle, now);
   }
   // (a new goal while a step runs: the step ends, then Check goes on toward the new goal)
@@ -88,9 +86,9 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   return true;
 }
 
-void Intent::cancel(const char* why) {
+void Intent::cancel(const char* why, uint8_t reason) {
   if (!active()) return;
-  if (phase_ == Phase::Move && move_started_ && player_.busy()) req_.stop_play();
+  if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play();
   n_.cancelled++;
   logf(log_, LogLevel::Info, "intent: %s dropped (%s)", state_name(goal_), why);
   format(ended_buf_, sizeof ended_buf_, "dropped: %s", why);
@@ -98,6 +96,7 @@ void Intent::cancel(const char* why) {
   reached_ = false;
   did(KILO_INTENT_EVENT_CANCELLED, why, (uint32_t)((clock_.now_us() - asked_at_) / 1000u));
   phase_ = Phase::Idle;
+  req_.release_posture(reason, why);
 }
 
 void Intent::finish(bool reached, const char* why) {
@@ -117,6 +116,7 @@ void Intent::finish(bool reached, const char* why) {
   }
   did(reached ? KILO_INTENT_EVENT_REACHED : KILO_INTENT_EVENT_GAVE_UP, why, ms);
   phase_ = Phase::Idle;
+  req_.release_posture(reached ? KILO_KEY_REASON_NONE : KILO_KEY_REASON_OTHER, reached ? "" : ended_buf_);
 }
 
 void Intent::give_up(State st, const char* why) {
@@ -125,7 +125,7 @@ void Intent::give_up(State st, const char* why) {
   if (!fallen(st)) {
     logf(log_, LogLevel::Warn, "intent: he is left as he is (%s)", state_name(st));
   } else {
-    if (phase_ == Phase::Move && move_started_ && player_.busy()) req_.stop_play();
+    if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play();
     bool ok = latch(KILO_POSTURE_LIMP, false, request::Check::Limp);
     n_.left_limp++;
     logf(log_, LogLevel::Warn, "intent: righting gave up: he is left LIMP on the floor, he needs a hand (or B1)%s",
@@ -136,7 +136,7 @@ void Intent::give_up(State st, const char* why) {
 }
 
 // The body's own posture change toward `to` (a step of its own: Check follows).
-void Intent::body_posture(State to, uint64_t now, const char* why) {
+void Intent::body_posture(State to, uint64_t now, request::Check check, const char* why) {
   uint8_t posture = posture_of(to);
   from_ = est_.state();
   to_ = to;
@@ -144,7 +144,7 @@ void Intent::body_posture(State to, uint64_t now, const char* why) {
   steps_++;
   n_.postures++;
   if (host_ != nullptr) host_->intent_moves();
-  bool ok = latch(posture, to == goal_ && balance_, request::Check::Unchecked);
+  bool ok = latch(posture, to == goal_ && balance_, check);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: step %d: the body's own change to %s (%s)%s", steps_,
        posture_word(posture), why, ok ? "" : ": REFUSED by the link");
   step_did(false, from_, 0, "");
@@ -191,6 +191,7 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       return;  // poll() starts it once the trick player is free
     }
     case StepKind::Engine: {
+      from_calib_ = false;
       engine::PostureGoal pg;
       pg.posture = posture_of(e.to);
       pg.tempo = tempo_;
@@ -205,7 +206,7 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       return;
     }
     case StepKind::Posture:
-      body_posture(e.to, now, "no pose the model knows");
+      body_posture(e.to, now, request::Check::Unchecked, "no pose the model knows");
       return;
     default:
       give_up(st, "no step leads from there");
@@ -222,6 +223,16 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
     logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s:", state_name(from_), state_name(to_));
     logf(log_, LogLevel::Warn, "intent: %s", posture_.why() != nullptr ? posture_.why() : "?");
     give_up(from_, "the engine found no way");
+    return;
+  }
+  if (from_calib_) {
+    // out of the calibration pose the board takes no pose of ours: its own change, every joint at once. The
+    // model has followed that way too, and it goes only if it keeps him on his feet
+    if (posture_.direct_margin() < engine::kPostureMarginMm) {
+      give_up(from_, "the board's own way out of the calibration pose tips him");
+      return;
+    }
+    body_posture(State::Standing, now, request::Check::Judged, "out of the calibration pose, its way followed on the model");
     return;
   }
   if (posture_.way().refused > 0) {
@@ -273,6 +284,18 @@ void Intent::pop_judged(State st) {
 
 void Intent::decide(State st, uint64_t now) {
   const BodyState& b = link_.state();
+  const int mode = b.has_telemetry ? b.telemetry.mode : -1;
+  if (req_.calib() && steps_ < kMaxSteps) {
+    engine::PostureGoal pg;
+    pg.posture = KILO_POSTURE_STAND;
+    from_ = st;
+    to_ = State::Standing;
+    from_calib_ = true;
+    engine::PlanState ps = posture_.ask_from(model_, KILO_POSTURE_CALIB, pg);
+    if (ps == engine::PlanState::Planning) enter(Phase::Plan, now);
+    planned(ps, now);
+    return;
+  }
   if (st == goal_) {
     // there: the goal's posture latched (the body is in it or takes it), unless it holds it already
     const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
@@ -290,10 +313,10 @@ void Intent::decide(State st, uint64_t now) {
     give_up(st, "too many steps did not end where the model said");
     return;
   }
-  if (b.has_telemetry && b.telemetry.mode == KILO_MODE_LIMP) {
-    // the servos are off: REST first (a trick is refused in LIMP), then look again. Down: the body's fall
-    // reflex trips on it and holds him; the get-up then takes over
-    bool ok = latch(KILO_POSTURE_REST, false, request::Check::Unchecked);
+  if (mode == KILO_MODE_LIMP) {
+    // the servos are off: REST first (the board takes no pose in LIMP), then look again. Resting he lies in it
+    // already. Down: the body's fall reflex trips on it and holds him; the get-up then takes over
+    bool ok = latch(KILO_POSTURE_REST, false, st == State::Resting ? request::Check::Held : request::Check::Unchecked);
     logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: the servos are off: REST first%s",
          ok ? "" : ": REFUSED by the link");
     if (host_ != nullptr) host_->intent_moves();
@@ -338,11 +361,6 @@ void Intent::poll() {
       return;
     case Phase::Move: {
       if (!move_started_) {
-        if (player_.busy()) {
-          if (now - phase_at_ < kPlayerWaitUs) return;
-          give_up(from_, "the trick player stayed busy");
-          return;
-        }
         if (host_ != nullptr) host_->intent_moves();
         request::Answer a = req_.ask(request::Request::play(request::Asker::Intent, *move_, mirror_));
         play_ = a.id;
@@ -352,7 +370,6 @@ void Intent::poll() {
           return;
         }
         move_started_ = true;
-        known_play_ = play_;
         n_.moves++;
         if (fallen(from_))
           logf(log_, LogLevel::Info,
@@ -369,7 +386,7 @@ void Intent::poll() {
         travel_check();
         return;
       }
-      if (player_.busy()) return;
+      if (owner_.plays(play_)) return;
       const tricks::PlayResult& r = player_.result();
       bool done = r.play == play_ && r.state == tricks::PlayState::Done && r.reason == tricks::kDone;
       if (fallen(from_) && r.play == play_) pop_tried(r);

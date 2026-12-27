@@ -97,6 +97,11 @@ def build_parser() -> argparse.ArgumentParser:
     __import__("kilo.cli_cal").cli_cal.add_parser(sub)  # kilo cal (cli_cal.py)
     __import__("kilo.cli_param").cli_param.add_parser(sub)  # kilo param (cli_param.py)
 
+    s = sub.add_parser("maintenance", help="while he is charged or worked on: he lies limp and nothing may move him; "
+                                           "a restart ends it")
+    s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
+    s.add_argument("--json", action="store_true")
+
     s = sub.add_parser("guard", help="the distance guard: on, off, or how it stands")
     s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
     s.add_argument("--json", action="store_true")

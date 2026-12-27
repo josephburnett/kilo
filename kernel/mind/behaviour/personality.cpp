@@ -54,7 +54,7 @@ constexpr Personality made_of(const ModelNumbers& n) {
       .sel_min_dwell_s = n.loops.choose.min_dwell_s,
       .urgent = 1u << kStartle | 1u << kGreet,  // may preempt before the dwell (still need the margin)
 
-      // The battery's marks are the mind's (protocol/model.toml [battery]): tired, he rests (balance off) until
+      // The battery's marks are the mind's (protocol/model.toml [battery]): tired, he rests until
       // it recovers, the eyes orange; empty, he winds down and the Pi shuts down.
       .wind_down_s = n.loops.behave.wind_down_s,
       .fallen_settle_s = n.loops.behave.fallen_settle_s,

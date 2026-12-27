@@ -41,10 +41,10 @@
 //            action (A7's planned stop), the behaviour runner, the body in
 //            STREAM, FALLEN, CALIB or BOOT. None of these
 //            powers the servos again. A key that moves Kilo (B6, C5, A4-C4,
-//            A6, C6, B7, B5, A5, rows 2 and 3, A1, B1) cancels: back to Awake, and for a walk, a turn,
-//            a trick or the behaviour runner the servos first get REST again
-//            if they were off (a trick refuses to start from LIMP); a posture
-//            key goes there directly. A second A7: the remote rests him again
+//            A6, C6, B7, B5, A5, rows 2 and 3, A1, B1) cancels: back to Awake, and if the
+//            servos were off its move begins with the way out of limp, asked by
+//            the key (intent/intent.h): REST where he lies, then the planned stand.
+//            A second A7: the remote rests him again
 //            (servos on), so the limp follows again after the settle. A
 //            laptop posing him (a posture goal other than REST or LIMP on
 //            record while nothing is busy) also calls it off. When the count
@@ -141,17 +141,19 @@ class Hardware {
 
 // What the Mind tells it each pass.
 struct Activity {
-  bool busy = false;          // something has him (Kilo::now.activity sleep_busy(): a move, the behaviour runner)
+  bool busy = false;          // something has him (Kilo::now.owner sleep_busy(): a move, the behaviour runner)
   uint32_t host_events = 0;   // the host server's connections + requests so far: a change is laptop activity
   uint32_t host_clients = 0;  // clients connected now
   bool host_holds = false;    // a laptop client holds (controls) the body
   bool lying_rest = false;    // lying in REST, the servos powered (Kilo::rest_held(), no walk or trick)
-  bool board_moving = false;  // the board moves him by itself (Kilo::now.activity: state/activity.h board_moves)
+  bool maintenance = false;   // he lies down for it and goes limp once he lies still, as after A7 (light sleep off too)
+  bool board_moving = false;  // the board moves him by itself (Kilo::now.owner board_moving())
 };
 
 class Sleep {
  public:
-  // REST out of LIMP and LIMP itself are asked of the request path (request/request.h) as Sleep's.
+  // LIMP is asked of the request path (request/request.h) as Sleep's; what wakes him from it is the key's own
+  // move (intent/intent.h).
   // battery: Kilo's (Kilo::now.battery), whose voltage's trend is kept here, by power state.
   Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery);
   // Off (the default): it only keeps the battery trend; A7 is just rest, no limp.

@@ -155,12 +155,35 @@ def _guard(hl: HostLink) -> Any:
         return None
 
 
+def _maintenance(hl: HostLink) -> Any:
+    """MAINTENANCE_STATUS, or None from a mind without it."""
+    try:
+        return hl.maintenance(2)
+    except (HostRefused, HostError):
+        return None
+
+
 def cmd_guard(args: argparse.Namespace, hl: HostLink) -> int:
     g = hl.guard({"off": 0, "on": 1}.get(args.mode, 2))
     if args.json:
         print(json.dumps(guard_dict(g), indent=2))
     else:
         print("\n".join(guard_lines(g)))
+    return EXIT_OK
+
+
+def maintenance_line(m: Any) -> str:
+    """`kilo maintenance`'s line, and `kilo status --host`'s."""
+    if not m.on:
+        return "maintenance off"
+    now = ("limp: nothing may move him" if m.limp else
+           "not limp yet" if m.mover == P.Activity.IDLE else f"on his way down ({enum_name(P.Activity, m.mover).lower()})")
+    return f"maintenance ON for {m.for_s} s, {now}"
+
+
+def cmd_maintenance(args: argparse.Namespace, hl: HostLink) -> int:
+    m = hl.maintenance({"off": 0, "on": 1}.get(args.mode, 2))
+    print(json.dumps(P.to_dict(m), indent=2) if args.json else maintenance_line(m))
     return EXIT_OK
 
 
@@ -287,6 +310,7 @@ def card_status(hl: HostLink, rs: Any, tail: int) -> tuple[dict[str, Any], list[
 def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     st = hl.status()
     rs, lines = _extras(hl)
+    m = _maintenance(hl)
     g = _guard(hl)
     snd = _sound(hl)
     card, card_lines = card_status(hl, rs, getattr(args, "lines", 0))
@@ -298,6 +322,8 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
             d["recorder"]["card_state"] = enum_name(P.RecordCardState, rs.card_state)
         if lines:
             d["metrics"] = lines
+        if m is not None:
+            d["maintenance"] = P.to_dict(m)
         if g is not None:
             d["guard"] = guard_dict(g)
         if snd is not None:
@@ -305,6 +331,8 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
         print(json.dumps(d, indent=2))
     else:
         print_status(st)
+        if m is not None and m.on:
+            print(maintenance_line(m))
         if g is not None:
             print("\n".join(guard_lines(g)))
         if snd is not None:
@@ -812,6 +840,7 @@ def _prepare_flash(args: argparse.Namespace) -> int | None:
 
 HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
                  "flash": cmd_flash, "reboot": cmd_reboot, "update": cmd_update, "guard": cmd_guard,
+                 "maintenance": cmd_maintenance,
                  "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
                  "camera": cli_camera.cmd_camera,

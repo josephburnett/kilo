@@ -81,9 +81,11 @@ struct MindRig {
     bool quiet_before = mind.card_safe();
     mind.poll();
     pass_work(before);
+    pass_owner();
     pass_card(fake_card_calls() - card_before, quiet_before || mind.card_safe());
     if (card_core != nullptr) card_core->step();  // the card's own core, beside the loop
     body.react();
+    pass_balance();
   }
   // The card saver's second core (fake_card.h), when the test gives the Mind a saver.
   SimCardCore* card_core = nullptr;
@@ -105,6 +107,33 @@ struct MindRig {
              (unsigned)solver, (unsigned)kRestStepsMax, (unsigned)kSolverTicksMax);
     }
   }
+  // Who the arbiter says has the body (Kilo::now.owner) is who moves him, in every pass of every Mind test: no engine
+  // runs without a grant, and none is held once its engine has ended.
+  void pass_owner() {
+    const state::Owner& o = mind.kilo().now.owner;
+    const bool measuring = mind.measure().active() && mind.measure().phase() != measure::Phase::Ending;
+    if (o.walking() == mind.walker().active() && o.playing() == mind.player().busy() &&
+        o.posing() == mind.intent().active() && (!measuring || o.measuring()) &&
+        (!o.measuring() || mind.measure().active()))
+      return;
+    if (owner_said) return;
+    owner_said = true;
+    CHECKF(false, "the arbiter has %s; walker %d player %d intent %d measure %d", state::Owner::words(o.mover()),
+           (int)mind.walker().active(), (int)mind.player().busy(), (int)mind.intent().active(),
+           (int)mind.measure().active());
+  }
+  bool owner_said = false;
+  // The balance is never switched off: in every pass of every Mind test the only SET_BALANCE off is the
+  // self-measurement's.
+  void pass_balance() {
+    for (; balance_seen < body.sent.size(); balance_seen++) {
+      const Sent& s = body.sent[balance_seen];
+      if (s.type == KILO_MSG_SET_BALANCE && !s.payload.empty() && s.payload[0] == 0)
+        CHECKF(mind.measure().active(), "the balance off, and %s has him",
+               state::Owner::words(mind.kilo().now.owner.holder()));
+    }
+  }
+  size_t balance_seen = 0;
   // The card saver's share, counted too: an SD card call busy-waits in the Pi's driver (29-34 ms after a run
   // save, 96 ms the slowest), so the loop makes one itself only in a quiet pass (Mind::card_moment: nothing
   // streams or moves, util/pass_watch.h), and few a pass; a save's calls are the card core's (not counted

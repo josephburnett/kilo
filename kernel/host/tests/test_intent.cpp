@@ -25,7 +25,6 @@
 #include "intent/intent.h"
 #include "power/battery.h"
 #include "remote/client.h"
-#include "state/activity.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "tests/moves.h"
@@ -678,7 +677,7 @@ void test_automatic_righting() {
     r.run_ms(kLieMs * 3 / 4);
     CHECK(r.state() == State::OnRightSide && r.get_ups() == 0 && !r.mind.intent().active());
     for (int i = 0; i < 100 && !r.mind.intent().active(); i++) r.run_ms(50);
-    CHECK(by_himself(r) == 1 && r.mind.intent().righting() && r.mind.intent().goal() == State::Standing);
+    CHECK(by_himself(r) == 1 && r.mind.kilo().now.owner.getting_up() && r.mind.intent().goal() == State::Standing);
     for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
     CHECK(r.tries() == std::vector<std::string>{"right"});
     CHECKF(r.state() == State::Standing && r.mind.intent().reached() && r.get_ups() >= 1, "state %s",
@@ -763,9 +762,9 @@ void test_automatic_righting() {
     for (int i = 0; i < 500 && r.mind.intent().play() == 0; i++) r.run_ms(20);
     CHECK(r.get_ups() == 1);
     r.key(0x02, 40);  // B6 while it plays: on its way there already
-    CHECK(r.recs().key("B6", KILO_KEY_OUTCOME_DONE) == 1 && r.mind.intent().righting() && r.get_ups() == 1);
+    CHECK(r.recs().key("B6", KILO_KEY_OUTCOME_DONE) == 1 && r.mind.kilo().now.owner.getting_up() && r.get_ups() == 1);
     r.key(0xA2, 40);  // A7 while it plays: after it
-    CHECK(r.mind.intent().righting() && r.mind.remote().busy());
+    CHECK(r.mind.kilo().now.owner.getting_up() && r.mind.remote().busy());
     for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
     CHECKF(r.state() == State::Resting && r.recs().key("A7", KILO_KEY_OUTCOME_DONE) == 1, "state %s",
            state_name(r.state()));
@@ -807,7 +806,7 @@ void test_automatic_righting() {
     uint8_t take[2] = {1, 1};
     a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
     r.run_ms(100);
-    CHECK(r.mind.host_controls());
+    CHECK(r.mind.kilo().now.owner.laptop());
     while ((double)r.body.clock.t / 1e6 < 11) {  // the CLI's KEEPALIVE every 500 ms
       r.run_ms(500);
       a.send(KILO_HOST_MSG_KEEPALIVE, 0);
@@ -819,7 +818,7 @@ void test_automatic_righting() {
       a.send(KILO_HOST_MSG_KEEPALIVE, 0);
       a.pump();
     }
-    CHECKF(r.get_ups() == 0 && r.state() == State::OnRightSide && by_himself(r) == 0 && r.mind.host_controls(),
+    CHECKF(r.get_ups() == 0 && r.state() == State::OnRightSide && by_himself(r) == 0 && r.mind.kilo().now.owner.laptop(),
            "get-ups %d state %s", r.get_ups(), state_name(r.state()));
   }
 }
@@ -898,12 +897,11 @@ void test_dropped_by_another_trick() {
   r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
   r.run_ms(300);
   CHECK(r.mind.intent().phase() == Phase::Settle);
-  const char* why = nullptr;
   // a slow move with no roll limit of its own (a skill's stops at once on his side): 3 s to SIT's joints
   static const tricks::Keyframe kSlow[] = {{150, 0, tricks::kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
   static const tricks::Trick kSlowMove = {"slow", "", 1, 0, 0, 0, 0xFF07, 0, KILO_POSTURE_SIT, 0, 0, kSlow, 0};
   const tricks::Trick* hi = &kSlowMove;
-  CHECK(hi != nullptr && test::play(r.mind.player(), *hi, false, tricks::kSpeedUnity, &why) != 0);
+  CHECK(r.mind.requests().ask(request::Request::play(request::Asker::Key, *hi)).accepted);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.mind.intent().counters().cancelled == 1 &&
         r.ended(KILO_INTENT_EVENT_CANCELLED, State::Standing));
@@ -1004,77 +1002,7 @@ void test_residual() {
 
 }  // namespace
 
-// ---- Kilo's posture now and who has the body now (state/sensed.h, state/asked.h, state/activity.h) ----
-
-// One record of who has the body: the first holder, the asker kept only while a move has him, and every gate
-// from it. A calibration or param change, a flash or an update is refused during the self-measurement, a
-// posture move (and its checks between moves), the get-up and a key's action; the card saver and light sleep
-// wait for a move but not for a posture move's checks (nothing moves him then).
-void test_activity_gates() {
-  using state::Activity;
-  auto with = [](void (*set)(Activity::Parts&)) {
-    Activity a;
-    Activity::Parts p;
-    p.has_telemetry = true;
-    p.connected = true;
-    p.mode = KILO_MODE_IDLE;
-    p.tflags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
-    p.asker = KILO_REQUEST_ASKER_KEY;
-    p.name = "x";
-    set(p);
-    a.update(p);
-    return a;
-  };
-  Activity idle = with([](Activity::Parts&) {});
-  CHECK(idle.holder() == KILO_ACTIVITY_IDLE && idle.flags() == 0 && idle.change_refusal() == nullptr);
-  CHECK(idle.card_busy() == nullptr && !idle.sleep_busy() && !idle.alive_waits() && !idle.idle_busy());
-  CHECK(idle.now().asker == 255 && idle.name()[0] == 0);  // no move: no asker
-  struct Case {
-    void (*set)(Activity::Parts&);
-    const char* refusal;
-    bool card, sleep, alive;
-  } cases[] = {
-      {[](Activity::Parts& p) { p.measure = true; }, "the self-measurement is running (any key stops it)", true, true, false},
-      {[](Activity::Parts& p) { p.get_up = true; p.posture_move = true; }, "the get-up is under way", true, true, true},
-      {[](Activity::Parts& p) { p.get_up = true; p.posture_check = true; }, "the get-up is under way", true, true, true},
-      {[](Activity::Parts& p) { p.posture_move = true; }, "a posture move is under way", true, true, true},
-      {[](Activity::Parts& p) { p.posture_check = true; }, "a posture move is under way", false, false, true},
-      {[](Activity::Parts& p) { p.key = true; }, "a remote key's action is under way", true, true, true},
-      {[](Activity::Parts& p) { p.walk = true; }, "a walk is running: stop it first", true, true, true},
-      {[](Activity::Parts& p) { p.trick = true; }, "a trick is playing", true, true, false},
-      {[](Activity::Parts& p) { p.behaviour = true; }, "the behaviour runner is on (B6 stops it)", false, true, false},
-  };
-  for (const Case& c : cases) {
-    Activity a = with(c.set);
-    CHECKF(a.change_refusal() != nullptr && std::strcmp(a.change_refusal(), c.refusal) == 0, "%s / %s",
-           a.change_refusal() ? a.change_refusal() : "null", c.refusal);
-    CHECKF((a.card_busy() != nullptr) == c.card && a.sleep_busy() == c.sleep && a.alive_waits() == c.alive,
-           "%s: card %d sleep %d alive %d", c.refusal, a.card_busy() != nullptr, (int)a.sleep_busy(),
-           (int)a.alive_waits());
-    CHECK(a.idle_busy());
-  }
-  // the get-up is one holder (not also a posture move); the holder is the first flag
-  Activity g = with([](Activity::Parts& p) { p.get_up = true; p.posture_move = true; p.key = true; });
-  CHECK(g.holder() == KILO_ACTIVITY_GET_UP && !g.has(KILO_ACTIVITY_FLAGS_POSTURE_MOVE) &&
-        g.has(KILO_ACTIVITY_FLAGS_KEY) && g.now().asker == KILO_REQUEST_ASKER_KEY);
-  // the board by itself: its fall reflex is the card saver's and light sleep's, not a change refusal
-  Activity f = with([](Activity::Parts& p) { p.mode = KILO_MODE_FALLEN; });
-  CHECK(f.board_moving() && f.card_busy() != nullptr && f.change_refusal() == nullptr);
-  // no TELEMETRY, or the servos off: limp
-  Activity l = with([](Activity::Parts& p) { p.has_telemetry = false; });
-  CHECK(l.limp() && l.idle_busy());
-  Activity o = with([](Activity::Parts& p) { p.tflags = 0; });
-  CHECK(o.limp());
-  // the guard's: a laptop, a flash, light sleep, the measurement, a trick
-  CHECK(std::strcmp(with([](Activity::Parts& p) { p.laptop = true; }).guard_not_now(), "laptop") == 0);
-  CHECK(std::strcmp(with([](Activity::Parts& p) { p.flash = true; }).guard_not_now(), "paused") == 0);
-  CHECK(with([](Activity::Parts& p) { p.idle_move = true; }).guard_not_now() == nullptr);
-  // a change: recorded once, then not again until something changes
-  Activity r = with([](Activity::Parts& p) { p.walk = true; });
-  CHECK(r.changed());
-  r.recorded();
-  CHECK(!r.changed());
-}
+// ---- Kilo's posture now (state/sensed.h, state/asked.h) ----
 
 // Kilo's posture now in the whole mind: standing, the predicates agree; on his side after the reflex lets go
 // (the board's mode IDLE again), still down, for the behaviour's snapshot as for the righting; the down rule:
@@ -1121,12 +1049,12 @@ void test_posture_now() {
   // the laptop's stand as a wish: the get-up first (once he lies still), then the stand; the get-up has the
   // body, a calibration change is refused
   CHECK(r.mind.remote().laptop_posture("stand", -1));
-  for (int i = 0; i < 400 && !r.mind.intent().righting(); i++) r.run_ms(20);
-  CHECK(r.mind.intent().righting());
+  for (int i = 0; i < 400 && !r.mind.kilo().now.owner.getting_up(); i++) r.run_ms(20);
+  CHECK(r.mind.kilo().now.owner.getting_up());
   r.run_ms(20);
-  CHECKF(r.mind.change_refusal() != nullptr && std::strcmp(r.mind.change_refusal(), "the get-up is under way") == 0, "%s holder %d", r.mind.change_refusal() ? r.mind.change_refusal() : "null", (int)r.mind.kilo().now.activity.holder());
-  CHECK(r.mind.kilo().now.activity.holder() == KILO_ACTIVITY_GET_UP &&
-        r.mind.kilo().now.activity.now().asker == KILO_REQUEST_ASKER_LAPTOP);
+  CHECKF(r.mind.change_refusal() != nullptr && std::strcmp(r.mind.change_refusal(), "the get-up is under way") == 0, "%s holder %d", r.mind.change_refusal() ? r.mind.change_refusal() : "null", (int)r.mind.kilo().now.owner.holder());
+  CHECK(r.mind.kilo().now.owner.holder() == KILO_ACTIVITY_GET_UP &&
+        r.mind.kilo().now.owner.now().asker == KILO_REQUEST_ASKER_LAPTOP);
   for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
   CHECKF(pos.is() == State::Standing && !pos.down() && r.mind.change_refusal() == nullptr, "state %s",
          state_name(pos.is()));
@@ -1150,7 +1078,6 @@ int main() {
       CASE(test_failed_steps),
       CASE(test_on_his_side),
       CASE(test_automatic_righting),
-      CASE(test_activity_gates),
       CASE(test_posture_now),
       CASE(test_from_limp),
       CASE(test_cancelled_by_a_walk),

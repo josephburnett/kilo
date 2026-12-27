@@ -94,7 +94,7 @@ double stop_timeout_s(double period_ms) {
 }
 
 RemoteControl::RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log)
-    : link_(link), req_(requests), walker_(requests.walker()), player_(requests.player()), maker_(requests.maker()),
+    : link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), player_(requests.player()), maker_(requests.maker()),
       clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {}
 
 request::Asker RemoteControl::asker() const {
@@ -102,7 +102,7 @@ request::Asker RemoteControl::asker() const {
 }
 
 bool RemoteControl::direction(engine::Direction* d) const {
-  if (!walking_ || !walker_.active()) return false;
+  if (!owner_.holds(walk_)) return false;
   *d = dir();
   return true;
 }
@@ -130,11 +130,6 @@ void RemoteControl::key_seen(const Key& key) {
   if (!calib_key(key)) calib_held_ = false;
 }
 
-bool RemoteControl::calib_held() const {
-  const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_POSTURE);
-  return calib_held_ && g != nullptr && g->len >= 2 && g->payload[1] == KILO_POSTURE_CALIB;
-}
-
 double RemoteControl::steer_value() const {
   if (steer_ == 0 || heading_ != Heading::Straight) return 0;
   double v = kSteerLevels[iabs(steer_) - 1];
@@ -151,7 +146,6 @@ engine::WalkGoal RemoteControl::walk_goal() const {
   g.gait = pattern_;
   g.direction = dir();
   g.speed_mm_s = (planner::real)speed_mm_s();
-  g.balance = true;
   g.steer = (planner::real)steer_value();
   return g;
 }
@@ -167,19 +161,16 @@ int RemoteControl::mode() const {
   return s.has_telemetry ? s.telemetry.mode : -1;
 }
 
-// Anything on the legs to stop first: the walker, or the body still in mode STREAM.
-bool RemoteControl::body_walking() const { return walker_.active() || mode() == KILO_MODE_STREAM; }
-
 // The remote's own walk is going on; when it has ended (by a key or by
 // itself), the level and heading go back to the start.
 bool RemoteControl::walking() {
-  if (walking_ && walker_.active()) return true;
-  if (walking_) reset_motion();
+  if (owner_.holds(walk_)) return true;
+  if (walk_ != 0) reset_motion();
   return false;
 }
 
 void RemoteControl::reset_motion() {
-  walking_ = false;
+  walk_ = 0;
   level_ = default_level(*pattern_);
   heading_ = Heading::Straight;
   steer_ = 0;
@@ -187,10 +178,18 @@ void RemoteControl::reset_motion() {
 
 void RemoteControl::perform(const Key& key, uint16_t arg) { take(key, arg, false); }
 
-void RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
-  if (key.kind == Kind::Freeze) {  // at once, ahead of everything: the wish cleared
+bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
+  const bool stops = key.kind == Kind::Freeze;
+  if (owner_.maintenance() && !(stops ? owner_.mover() != KILO_ACTIVITY_IDLE || phase_ != Phase::Idle
+                                      : key.kind == Kind::Posture && str_eq(key.name, "rest"))) {
+    failures_++;
+    logf(log_, LogLevel::Info, "remote %s: refused (maintenance)", laptop ? "laptop" : key.grid);
+    outcome(&key, arg, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE, "maintenance: nothing may move him");
+    return false;
+  }
+  if (stops) {  // at once, ahead of everything: the wish cleared
     freeze(key, arg);
-    return;
+    return true;
   }
   if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
     replaced(key);
@@ -202,11 +201,12 @@ void RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
       else describe(arg, d, sizeof d);
       logf(log_, LogLevel::Info, "remote %s: already on its way (the first press goes on)", d);
       outcome(&key, arg, KILO_KEY_OUTCOME_DONE, KILO_KEY_REASON_NONE, "already on its way (the first press goes on)");
-      return;
+      return true;
     }
     replaced(key);
   }
   begin(key, arg, laptop);
+  return true;
 }
 
 // The key on its way (not started yet) gives way to a newer one: its outcome REPLACED (the wish's own end is
@@ -293,7 +293,7 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
   arg_ = arg;
   note_ = "";
   describe(arg, text_, sizeof text_);
-  if (frozen_) {
+  if (owner_.frozen()) {
     done("frozen already: only B6 or A7 act now", false);
     return;
   }
@@ -302,20 +302,20 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
   auto part = [&](const char* s) {
     n += format(what + n, sizeof what - n, "%s%s", n > 8 ? ", " : "", s);
   };
-  if (req_.intent_active()) {  // a posture move or the get-up: its move stopped, the intent dropped
+  if (owner_.posing()) {  // a posture move or the get-up: its move stopped, the intent dropped
     req_.cancel_intent("C7 froze Kilo");
     part("posture move stopped");
   }
-  bool trick = player_.busy();
-  if (walker_.active()) {  // the quick stop: the feet down where they are, the legs squared up, STANCE
+  bool trick = owner_.playing();
+  if (owner_.walking()) {  // the quick stop: the feet down where they are, the legs squared up, STANCE
     req_.halt_walk();
     part("walk: the quick stop");
   }
-  if (measure_ != nullptr && measure_->active()) {  // into STAND
+  if (measure_ != nullptr && owner_.measuring()) {  // into STAND
     measure_->stop(text_);
     part("measurement stopped: standing");
   }
-  if (behaviour_ != nullptr && behaviour_->active()) {  // its own trick is cancelled as it stops
+  if (behaviour_ != nullptr && owner_.behaviour()) {  // its own trick is cancelled as it stops
     behaviour_->stop();
     part("behaviour runner stopped");
   }
@@ -326,7 +326,7 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
   if (n == 8) part("holding the posture");
   format(what + n, sizeof what - n, "): only B6 or A7 act now");
   reset_motion();
-  frozen_ = true;
+  req_.mode(KILO_ACTIVITY_FROZEN, true);
   calib_held_ = false;
   done(what, false);
 }
@@ -346,17 +346,17 @@ void RemoteControl::begin(const Key& key, uint16_t arg, bool laptop) {
   if (want_ != nullptr)
     want_->ask(want_kind(key), (uint8_t)asker(), laptop ? 0 : arg, key.grid, key.name[0] != 0 ? key.name : key.label,
                (uint32_t)(now / 1000u));
-  if (frozen_) {  // C7's hold: B6 and A7 end it; every other key is refused (the refused signal)
+  if (owner_.frozen()) {  // C7's hold: B6 and A7 end it; every other key is refused (the refused signal)
     if (!stop_key(key)) {
       refuse("refused: frozen (C7): only B6 or A7 act now", KILO_KEY_REASON_FROZEN);
       return;
     }
-    frozen_ = false;
+    req_.mode(KILO_ACTIVITY_FROZEN, false);
     note_ = "unfrozen, ";
   }
-  measure_next_ = calib_key(key) && calib_held();  // C5 again, no key between: the self-measurement
+  measure_next_ = !laptop && calib_key(key) && calib_held_ && req_.calib();  // C5 again, no key between: the self-measurement
   calib_held_ = false;
-  if (measure_ != nullptr && measure_->active()) {  // every key stops it first (into STAND)
+  if (measure_ != nullptr && owner_.measuring()) {  // every key stops it first (into STAND)
     measure_->stop(text_);
     if (calib_key(key)) {
       measure_next_ = false;
@@ -372,40 +372,32 @@ void RemoteControl::begin(const Key& key, uint16_t arg, bool laptop) {
   dispatch(now);
 }
 
-bool RemoteControl::trick_under_way() const {
-  if (key_ != nullptr && key_->kind == Kind::Trick && phase_ != Phase::Idle) return true;
-  return play_ != 0 && player_.busy() && player_.result().play == play_;
-}
-
-void RemoteControl::played(uint32_t play) {
-  play_ = play;
-  play_name_ = key_->name;
-}
-
-bool RemoteControl::getting_up() const { return righting_ != nullptr && righting_->running(); }
-
-// The move starts from standing (a walk; a named move the maker makes only from standing) and he sits or rests
-// (by the state estimate; moving or not known, the posture he was last put in).
-bool RemoteControl::needs_stand(uint8_t* where) const {
-  if (posture_hook_ == nullptr) return false;
+uint8_t RemoteControl::needs_posture(uint8_t* where) const {
   uint8_t at = posture_hook_->where();
-  if (at == 0) at = at_;
+  if (at == 0) at = at_;  // moving or not known: the posture he was last put in
   *where = at;
-  if (at != KILO_POSTURE_SIT && at != KILO_POSTURE_REST) return false;
+  const bool limp = mode() == KILO_MODE_LIMP;
+  const bool held = limp || req_.calib();  // the board takes no pose: a posture first
+  if (!held && at != KILO_POSTURE_SIT && at != KILO_POSTURE_REST) return 0;
+  bool starts = false;
   switch (key_->kind) {
-    case Kind::Trick: return !engine::Maker::starts_from(key_->name, at);
+    case Kind::Posture:  // (C5: the board's own change, from where a posture holds him)
+      return calib_key(*key_) && limp ? KILO_POSTURE_STAND : 0;
+    case Kind::Trick: starts = engine::Maker::starts_from(key_->name, at); break;
     case Kind::Gait:
     case Kind::Turn:
-    case Kind::Speed: return !engine::Walker::starts_from(at);
-    default: return false;
+    case Kind::Speed: starts = engine::Walker::starts_from(at); break;
+    default: return 0;
   }
+  if (!starts) return KILO_POSTURE_STAND;
+  return !held ? 0 : at == KILO_POSTURE_REST ? KILO_POSTURE_REST : KILO_POSTURE_STAND;
 }
 
 // The key's own action (begin(): frozen and the self-measurement dealt with).
 void RemoteControl::dispatch(uint64_t now) {
   phase_ = Phase::Idle;
   const Key& key = *key_;
-  if (behaviour_ != nullptr && behaviour_->active()) {
+  if (behaviour_ != nullptr && owner_.behaviour()) {
     if (key.kind == Kind::Behaviour) {  // A5 again: one of the random mode's tricks (behaviour/alive.h)
       const char* what = nullptr;
       bool ok = behaviour_->trick(&what);
@@ -415,7 +407,7 @@ void RemoteControl::dispatch(uint64_t now) {
       return;
     }
     // a trick key plays its trick and the random mode goes on after it (the runner holds off meanwhile:
-    // trick_under_way()); every other key ends the random mode and does its own action
+    // Owner::asked_trick()); every other key ends the random mode and does its own action
     if (key.kind != Kind::Trick) {
       behaviour_->stop();
       note_ = "behaviour runner stopped, ";
@@ -423,7 +415,7 @@ void RemoteControl::dispatch(uint64_t now) {
   }
   switch (key.kind) {
     case Kind::Posture:
-      if (posture_hook_ != nullptr && !walking() && posture_hook_->on_its_way(key.name)) {
+      if (!walking() && owner_.posing_to((uint8_t)posture_code(key.name))) {
         done("posture: already on its way there (the engine's move goes on)", false);  // a second B6 does not stop the move
         return;
       }
@@ -434,7 +426,7 @@ void RemoteControl::dispatch(uint64_t now) {
       stop_then_arrive(now);
       return;
     case Kind::Trick:
-      if (trick_under_way() && str_eq(play_name_, key.name)) {  // the same trick's key again: it goes on
+      if (owner_.plays(play_) && str_eq(play_name_, key.name)) {  // the same trick's key again: it goes on
         char what[96];
         format(what, sizeof what, "%s is playing already (B6 or C7 stop it)", key.name);
         done(what, false);
@@ -565,10 +557,10 @@ void RemoteControl::dispatch(uint64_t now) {
 // is not stopped: arrive() waits for it.
 void RemoteControl::stop_then_arrive(uint64_t now) {
   reset_motion();
-  if (body_walking() && !getting_up()) {
+  if (owner_.walking()) {
     set_step(KILO_WANT_STEP_STOPPING);
     req_.halt_walk();
-    double period = walker_.active() ? (double)walker_.solver().timing().period_ms : 0.0;
+    double period = (double)walker_.solver().timing().period_ms;
     phase_ = Phase::StopWalk;
     deadline_ = now + (uint64_t)(stop_timeout_s(period) * 1e6);
     return;
@@ -580,7 +572,7 @@ void RemoteControl::stop_then_arrive(uint64_t now) {
 
 // A trick playing (not the get-up's move) comes down the safe way, its crossfade settles, then arrive().
 void RemoteControl::after_stops(uint64_t now) {
-  if (player_.busy() && !getting_up()) {
+  if (owner_.playing() && !owner_.getting_up()) {
     set_step(KILO_WANT_STEP_STOPPING);
     stop_trick();
     phase_ = Phase::StopTrick;
@@ -601,8 +593,8 @@ void RemoteControl::arrive() {
   const uint64_t now = clock_.now_us();
   const char* name = key_->kind == Kind::Trick ? key_->name : key_->label;
   char what[160];
-  if (move_key(*key_) && posture_hook_ != nullptr && (posture_hook_->down() != nullptr || getting_up())) {
-    if (key_->kind == Kind::Righting && up_started_ == false && getting_up()) {
+  if (move_key(*key_) && (posture_hook_->down() != nullptr || owner_.getting_up())) {
+    if (key_->kind == Kind::Righting && up_started_ == false && owner_.getting_up()) {
       done("righting: the get-up is under way already", false);
       return;
     }
@@ -620,15 +612,21 @@ void RemoteControl::arrive() {
     return;
   }
   uint8_t at = 0;
-  if (needs_stand(&at)) {
-    request::Answer a = take_posture("stand");
+  first_ = needs_posture(&at);
+  if (first_ != 0) {
+    const bool rest = first_ == KILO_POSTURE_REST;
+    request::Answer a = take_posture(rest ? "rest" : "stand");
     if (!a.accepted) {
-      format(what, sizeof what, "%s refused: the stand first refused: %s", name, a.detail);
+      format(what, sizeof what, "%s refused: the %s first refused: %s", name, rest ? "rest" : "stand", a.detail);
       refuse(what, a.reason != KILO_KEY_REASON_NONE ? a.reason : (uint8_t)KILO_KEY_REASON_OTHER);
       return;
     }
-    logf(log_, LogLevel::Info, "remote %s: he %s: the planned stand first, then %s", text_,
-         at == KILO_POSTURE_REST ? "rests" : "sits", name);
+    logf(log_, LogLevel::Info, "remote %s: he %s: the planned %s first, then %s", text_,
+         req_.calib()                ? "holds the calibration pose"
+         : at == KILO_POSTURE_REST   ? "rests"
+         : at == KILO_POSTURE_SIT    ? "sits"
+                                     : "is limp",
+         rest ? "rest" : "stand", name);
     phase_ = Phase::StandFirst;
     deadline_ = now + kStandFirstUs;
     set_step(KILO_WANT_STEP_STANDING_UP);
@@ -643,17 +641,17 @@ void RemoteControl::step() {
     case Phase::Idle:
       return;
     case Phase::StopMeasure:  // the self-measurement a key stopped: its end (STAND), then the key's action
-      if (measure_ != nullptr && measure_->active() && now < deadline_) return;
+      if (owner_.measuring() && now < deadline_) return;
       dispatch(now);
       return;
     case Phase::StopWalk: {
-      if (walker_.active() && now < deadline_) return;
-      if (walker_.active()) req_.abort_walk();  // the posture takes the legs anyway
+      if (owner_.walking() && now < deadline_) return;
+      if (owner_.walking()) req_.abort_walk();  // the posture takes the legs anyway
       after_stops(now);
       return;
     }
     case Phase::StopTrick:
-      if (player_.busy() && now < deadline_) return;
+      if (owner_.playing() && now < deadline_) return;
       if (settle_us_ != 0) {  // the play ends as the transition starts: wait for its end
         settle_until_ = now + settle_us_;
         settle_us_ = 0;
@@ -671,7 +669,7 @@ void RemoteControl::step() {
     case Phase::GetUp: {  // down: the checked get-up, then the key's move
       const char* name = key_->kind == Kind::Trick ? key_->name : key_->label;
       char what[192];
-      if (getting_up()) {
+      if (owner_.getting_up()) {
         up_started_ = true;
         return;
       }
@@ -705,14 +703,15 @@ void RemoteControl::step() {
       return;
     }
     case Phase::StandFirst: {  // sitting or resting: the planned stand, then the key's move
-      if (posture_hook_->on_its_way("stand") && now < deadline_) return;
-      if (posture_hook_->where() == KILO_POSTURE_STAND) {
-        at_ = KILO_POSTURE_STAND;
+      if (owner_.posing_to(first_) && now < deadline_) return;
+      if (posture_hook_->where() == first_) {
+        at_ = first_;
         act();
         return;
       }
       char what[160];
-      format(what, sizeof what, "%s refused: he did not stand up first", key_->kind == Kind::Trick ? key_->name : key_->label);
+      format(what, sizeof what, "%s refused: he did not %s first", key_->kind == Kind::Trick ? key_->name : key_->label,
+             first_ == KILO_POSTURE_REST ? "come to rest" : "stand up");
       refuse(what, KILO_KEY_REASON_OTHER);
       return;
     }
@@ -782,7 +781,7 @@ void RemoteControl::start_trick() {
   engine::MoveAsk a;
   a.name = key_->name;
   a.who = laptop_ ? engine::Asker::Laptop : engine::Asker::Key;
-  uint8_t seen = posture_hook_ != nullptr ? posture_hook_->where() : 0;
+  uint8_t seen = posture_hook_->where();
   if (seen != 0) at_ = seen;
   a.at = at_;
   request::Answer made = req_.ask(request::Request::making(asker(), a));
@@ -806,7 +805,8 @@ void RemoteControl::play_made() {
     refused_trick(a.detail, KILO_KEY_REASON_MODEL);
     return;
   }
-  played(a.id);
+  play_ = a.id;
+  play_name_ = key_->name;
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
   format(what, sizeof what, "%s started: %s, %u s; B6 or C7 stop it", key_->name, made.what,
@@ -821,8 +821,7 @@ bool RemoteControl::laptop_trick(const char* name) {
     return false;
   }
   laptop_key_ = {0, "laptop", "", Kind::Trick, engine::kSkills[i].name, "trick"};
-  take(laptop_key_, 0, true);
-  return true;
+  return take(laptop_key_, 0, true);
 }
 
 bool RemoteControl::laptop_posture(const char* name, int8_t balance) {
@@ -830,12 +829,13 @@ bool RemoteControl::laptop_posture(const char* name, int8_t balance) {
   const char* n = str_eq(name, "stand") || str_eq(name, "balance") ? "stand"
                   : str_eq(name, "sit")                            ? "sit"
                   : str_eq(name, "rest")                           ? "rest"
+                  : str_eq(name, "calib")                          ? "calib"
                                                                    : nullptr;
   if (n == nullptr) return false;
   laptop_key_ = {0, "laptop", "", Kind::Posture, n, "posture"};
   balance_ = str_eq(name, "balance") && balance < 0 ? (int8_t)1 : balance;
   const uint32_t before = actions_;
-  take(laptop_key_, 0, true);
+  if (!take(laptop_key_, 0, true)) return false;
   return !(phase_ == Phase::Idle && actions_ != before && last_failed_);
 }
 
@@ -843,20 +843,9 @@ request::Answer RemoteControl::take_posture(const char* name) {
   int code = posture_code(name);  // where the next trick starts from (engine/skill.h): stand, sit or rest
   at_ = code == KILO_POSTURE_STAND || code == KILO_POSTURE_SIT || code == KILO_POSTURE_REST ? (uint8_t)code
                                                                                               : engine::kOwnPosture;
-  if (posture_hook_ != nullptr) {
-    char who[24];
-    format(who, sizeof who, laptop_ ? "laptop" : "remote %s", key_->grid);
-    return posture_hook_->posture(asker(), name, balance_, who);
-  }
-  if (code < 0) {
-    request::Answer a;
-    a.reason = KILO_KEY_REASON_OTHER;
-    a.detail = "no such posture";
-    return a;
-  }
-  return req_.ask(request::Request::goal(asker(), (uint8_t)code,
-                                         code == KILO_POSTURE_LIMP ? request::Check::Limp : request::Check::Unchecked, 0,
-                                         0, true));
+  char who[24];
+  format(who, sizeof who, laptop_ ? "laptop" : "remote %s", key_->grid);
+  return posture_hook_->posture(asker(), name, balance_, who);
 }
 
 void RemoteControl::act() {
@@ -880,7 +869,7 @@ void RemoteControl::act() {
         return;
       }
       request::Answer a = take_posture(key_->name);
-      calib_held_ = a.accepted && calib_key(*key_);
+      calib_held_ = a.accepted && calib_key(*key_) && !laptop_;
       format(what, sizeof what, "posture %s%s%s%s", key_->name, a.accepted ? "" : " refused: ",
              a.accepted ? "" : a.detail, calib_held_ ? " (C5 again: measure himself)" : "");
       if (a.accepted) done(what, false);
@@ -919,7 +908,7 @@ void RemoteControl::act() {
         refuse(what, KILO_KEY_REASON_WALK);
         return;
       }
-      walking_ = true;
+      walk_ = w.id;
       at_ = KILO_POSTURE_STAND;  // a walk ends standing
       walk_done("");
       return;

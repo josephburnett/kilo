@@ -40,7 +40,7 @@ const char* look_name(const Look& l) {
   };
   static const Named kNames[] = {{&kOff, "off"},       {&kGreen, "green"},   {&kBlue, "blue"},
                                  {&kRed, "red"},       {&kOrange, "orange"}, {&kWhite, "white"},
-                                 {&kPurple, "purple"}, {&kDimGreen, "dim green"}};
+                                 {&kPurple, "purple"}, {&kDimGreen, "dim green"}, {&kDimCyan, "dim cyan"}};
   for (const Named& n : kNames)
     if (same(*n.look, l)) return n.name;
   return "other";
@@ -99,7 +99,7 @@ Look EyeLanguage::look(const State& st, uint64_t now) {
     playing_ = waiting_;
     waiting_.used = false;
   }
-  bool guard_says = ready_ && (st.guard == guard::Eyes::Blue || st.guard == guard::Eyes::Red);
+  bool guard_says = ready_ && !st.maintenance && (st.guard == guard::Eyes::Blue || st.guard == guard::Eyes::Red);
   if (playing_.used && !playing_.started) {
     if (!guard_says) {
       playing_.started = true;
@@ -118,6 +118,7 @@ Look EyeLanguage::look(const State& st, uint64_t now) {
   if (guard_says) return guard_look(st.guard);
   if (playing_.used && playing_.started) return frame(playing_.s, now - playing_.start);
   if (!ready_) return kOff;
+  if (st.maintenance) return kDimCyan;
   if (st.asleep) return now % kSleepEveryUs < kSleepBlinkUs ? kDimGreen : kOff;
   if (st.busy) return (now / kBusyHalfUs) % 2 == 0 ? kWhite : kOff;
   return guard_look(st.guard);

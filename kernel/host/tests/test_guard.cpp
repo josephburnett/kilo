@@ -1154,7 +1154,9 @@ void test_alive_moves() {
   WatchRig watch(body.clock, kBody);
   tricks::TrickPlayer player(link, body.clock, ring, kBody, still, watch);
   engine::Walker walker(link, body.clock, ring, kBody, still, watch);
-  request::Requests req(link, walker, player, ring);
+  state::Want want;
+  state::Owner owner(want);
+  request::Requests req(link, walker, player, owner, ring);
   behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
   engine::Joints stand;
@@ -1252,7 +1254,9 @@ struct AliveRig : LinkListener {
   WatchRig watch{body.clock, kBody};
   tricks::TrickPlayer player{link, body.clock, ring, kBody, still, watch};
   engine::Walker walker{link, body.clock, ring, kBody, still, watch};
-  request::Requests req{link, walker, player, ring};
+  state::Want want;
+  state::Owner owner{want};
+  request::Requests req{link, walker, player, owner, ring};
   behaviour::Alive a{link, req, ring, 5};
   state::Asking asked;  // as the Mind keeps it (the test gives where the estimate has him)
   AliveRig() {
@@ -1272,7 +1276,7 @@ struct AliveRig : LinkListener {
     link.mark_alive();
     link.poll();
     player.poll();
-    req.poll(false, false);
+    req.poll();
     req.maker().poll();
     const Goal* g = link.goal(KILO_MSG_SET_POSTURE);
     const uint8_t goal[2] = {g != nullptr ? g->payload[1] : (uint8_t)0, g != nullptr ? g->payload[3] : (uint8_t)0};
@@ -1304,7 +1308,7 @@ void test_alive_after_a_refusal() {
              r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
          "moves %u busy %d state %d", r.a.moves(), (int)r.player.busy(), (int)r.player.result().state);
   static const tricks::Trick pee = test::old_pee();
-  CHECK(test::play(r.player, pee) != 0);
+  CHECK(r.req.ask(request::Request::play(request::Asker::Idle, pee)).accepted);
   for (int i = 0; i < 2000 / 4 && r.player.busy(); i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
   CHECKF(r.player.result().state == tricks::PlayState::Failed && r.player.result().refused &&
              r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,

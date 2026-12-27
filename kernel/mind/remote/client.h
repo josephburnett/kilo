@@ -1,4 +1,4 @@
-// client: the goal calls that the remote and the behaviour layer share: set_balance(), look(); and the posture names. A posture goal is
+// client: the goals on the link that are not moves: set_balance(), look(); and the posture names. A posture goal is
 // a move: it goes through the request path (request/request.h).
 // Each latches a goal on the link (refreshed at 5 Hz, epoch-stamped by
 // the link) and returns false when it cannot (an unknown name, a value

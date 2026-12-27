@@ -28,6 +28,11 @@ uint8_t* given(const std::vector<uint8_t>& v, uint32_t* n) {
   return p;
 }
 
+int spans(const std::vector<Span>& v, kr_run* o, int cap) {
+  for (int n = 0; n < (int)v.size() && n < cap; n++) o[n] = {0, 0, v[n].from_us, v[n].to_us};
+  return (int)v.size();
+}
+
 }  // namespace
 
 extern "C" {
@@ -155,23 +160,8 @@ int64_t kr_start_by_log(const void* r, const void* log) { return start_by_log(re
 
 int kr_guard_sagged(const char* why) { return guard_sagged(why); }
 
-int kr_sleeps(const void* h, int64_t lo, int64_t hi, kr_run* o, int cap) {
-  int n = 0;
-  auto put = [&](int64_t from, int64_t to) {
-    if (n < cap) o[n] = {0, 0, from, to};
-    n++;
-  };
-  int64_t since = kNoTime;
-  bool asleep = false;
-  for (const SleepChange& c : sleeps(rec(h), lo, hi)) {
-    if (!c.asleep) put(since, c.t_us), since = kNoTime;
-    else if (asleep) put(since, kNoTime);
-    if (c.asleep) since = c.t_us;
-    asleep = c.asleep;
-  }
-  if (asleep) put(since, kNoTime);
-  return n;
-}
+int kr_sleeps(const void* h, int64_t lo, int64_t hi, kr_run* o, int cap) { return spans(sleeps(rec(h), lo, hi), o, cap); }
+int kr_maintenance(const void* h, int64_t lo, int64_t hi, kr_run* o, int cap) { return spans(maintenance(rec(h), lo, hi), o, cap); }
 
 int kr_plays(const void* h, int64_t lo, int64_t hi, kr_play* o, int cap) {
   int n = 0;

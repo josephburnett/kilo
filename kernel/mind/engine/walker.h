@@ -6,9 +6,7 @@
 // A walk (Walker::start):
 // 1. TELEMETRY at 50 Hz: SET_STREAM telem_div 1, JOINTS and IMU_RAW kept
 //    once a second (kRecordStreamDiv); TELEMETRY's rate put back after the walk.
-// 2. The balance off for this walk if asked (SET_BALANCE enable 0, the
-//    previous goal restored after); the STANCE posture with the posture's
-//    balance flag, for kStanceWaitUs; then the posture goal is dropped (a
+// 2. The STANCE posture with the posture's balance flag, for kStanceWaitUs; then the posture goal is dropped (a
 //    SET_POSTURE refresh would end the stream on the body).
 // 3. The stream: every 20 ms on a deadline grid (a wake more than kLateWakeUs
 //    late restarts the grid, no burst), the TELEMETRY and EVENTs since the
@@ -53,6 +51,7 @@
 #include "engine/solve.h"
 #include "planner/errors.h"
 #include "platform.h"
+#include "request/ends.h"
 #include "watch/watch.h"
 
 namespace kilo {
@@ -118,7 +117,6 @@ struct WalkGoal {
   const Gait* gait = &default_gait();
   Direction direction = Direction::Forward;
   real speed_mm_s = -1;  // < 0: the gait's default
-  bool balance = true;   // false: the body's balance off for this walk
   real steer = 0;        // -1..1, + left: bends a forward or backward walk (Solver::set_steer)
   real cadence = 0;      // 0: the gait's own; else kCadenceMin..kCadenceMax of it (Solver::set_cadence)
 };
@@ -213,7 +211,8 @@ class Walker {
   void stop();
   // The quick stop (5. above): also during the planned stop; nothing once
   // the solver is done. The ticks it planned again: replanned().
-  void halt();
+  // as: how a walk so ended is told (enum key_reason).
+  void halt(uint8_t as = KILO_KEY_REASON_STOPPED);
   uint32_t replanned() const { return replanned_; }
   // End the stream now, without the planned stop: the body holds the last
   // pose, then settles on its own. why: the end's reason; asked: the
@@ -226,6 +225,8 @@ class Walker {
   const WalkGoal& goal() const { return goal_; }
   const WalkGoal& queued_goal() const { return queued_goal_; }
 
+  // Who hears that a walk is over (the request path, which granted it the body).
+  void set_ends(request::MoveEnds* ends) { ends_ = ends; }
   bool active() const { return phase_ != WalkPhase::Idle; }
   WalkPhase phase() const { return phase_; }
   // How the last walk ended (null while one runs or before any) and whether
@@ -271,7 +272,8 @@ class Walker {
   bool begin_stream(uint64_t now);
   bool wake(uint64_t now);
   void ingest();
-  void end(const char* why, bool ok);
+  // as: how it ended for whoever asks for the body next (enum key_reason; ok: NONE).
+  void end(const char* why, bool ok, uint8_t as = KILO_KEY_REASON_OTHER);
   void teardown(bool streamed);
   void posture_stance(bool balance);
   void send_stream_divs_step();
@@ -315,9 +317,6 @@ class Walker {
   uint8_t stream_req_seq_ = 0;  // our SET_STREAM's seq (a restore may be the request before it)
   bool restore_divs_ = false;  // SET_STREAM back to telem_div_before_, when the request slot is free
   bool posture_balance_ = false;
-  bool balance_changed_ = false;
-  bool restore_balance_ = false;
-  uint8_t balance_before_[KILO_SET_BALANCE_LEN] = {};
   uint64_t phase_at_ = 0;
 
   // TELEMETRY seen, for the body clock at a walk's start (BodyState.history)
@@ -352,6 +351,8 @@ class Walker {
   char ended_buf_[96] = {};
   char why_[96] = {};  // an end reason being formatted
   bool ok_ = false;
+  uint8_t ended_as_ = KILO_KEY_REASON_NONE, halted_as_ = KILO_KEY_REASON_NONE;
+  request::MoveEnds* ends_ = nullptr;
   struct Pred {
     bool used;
     uint16_t tick;

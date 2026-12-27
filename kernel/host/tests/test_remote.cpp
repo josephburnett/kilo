@@ -113,34 +113,39 @@ void test_key_table() {
 // The Mind's self-measurement as the remote sees it: refuses until the body has been in STAND for
 // `ready_after` passes of start() (as the routine refuses while he settles), then runs until stopped.
 struct FakeMeasure : MeasureHook {
+  request::Requests* req = nullptr;
+  uint32_t grant = 0;
   bool on = false;
   int asks = 0, ready_after = 3, stops = 0;
   const char* refusal = "not level and still";
-  bool active() override { return on; }
   const char* start() override {
     if (++asks < ready_after) return refusal;
+    grant = req->ask(request::Request::measuring(request::Asker::Measure)).id;
     on = true;
     return nullptr;
   }
-  void stop(const char* /*why*/) override {
+  void stop(const char* why) override {
     on = false;
+    req->release(grant, KILO_KEY_REASON_STOPPED, why);
     stops++;
   }
 };
 
 // The Mind's runner as the remote sees it.
 struct FakeRunner : BehaviourHook {
+  request::Requests* req = nullptr;
   bool on = false, refuse_trick = false;
   int starts = 0, stops = 0, tricks = 0;
-  bool active() override { return on; }
   bool start(const char** what) override {
     *what = nullptr;
     on = true;
+    req->mode(KILO_ACTIVITY_BEHAVIOUR, true);
     starts++;
     return true;
   }
   void stop() override {
     on = false;
+    req->mode(KILO_ACTIVITY_BEHAVIOUR, false);
     stops++;
   }
   bool trick(const char** what) override {
@@ -154,6 +159,19 @@ struct FakeRunner : BehaviourHook {
   }
 };
 
+// The Mind's postures as the remote sees them: he is in each at once, and that is where he stays.
+struct FakePostures : PostureHook {
+  request::Requests* req = nullptr;
+  uint8_t at = 0;
+  request::Answer posture(request::Asker who, const char* name, int8_t, const char*) override {
+    const uint8_t code = (uint8_t)posture_code(name);
+    request::Answer a = req->ask(request::Request::goal(who, code, request::Check::Held));
+    if (a.accepted) at = code <= KILO_POSTURE_STAND ? code : (uint8_t)0;
+    return a;
+  }
+  uint8_t where() override { return at; }
+};
+
 struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
@@ -162,10 +180,13 @@ struct Rig : LinkListener {
   WatchRig watch{body.clock, kBody};
   engine::Walker walker{link, body.clock, log, kBody, still, watch};
   tricks::TrickPlayer player{link, body.clock, log, kBody, still, watch};
-  request::Requests req{link, walker, player, log};
+  state::Want want;
+  state::Owner owner{want};
+  request::Requests req{link, walker, player, owner, log};
   RemoteControl remote{link, req, body.clock, log};
   FakeRunner runner;
   FakeMeasure measure;
+  FakePostures postures;
   EventTap tap;
   const Records& recs = tap.recs;
 
@@ -173,6 +194,9 @@ struct Rig : LinkListener {
     body.mode = mode;
     body.follow_model = false;  // these tests script the attitude themselves
     link.set_listener(this);
+    runner.req = measure.req = postures.req = &req;
+    remote.set_posture_hook(&postures);
+    remote.set_want(&want);
     remote.set_behaviour(&runner);
     remote.set_measure(&measure);
     remote.set_events(&tap);
@@ -191,7 +215,7 @@ struct Rig : LinkListener {
   }
   // A trick playing (the behaviour runner's, say): its keys going out.
   void playing(const char* name = "sniff") {
-    test::play(player, test::skill(name));
+    req.ask(request::Request::play(request::Asker::Behaviour, test::skill(name)));
     for (int i = 0; i < 500 && !player.playing(); i++) run_ms(4);  // (the model's prediction first)
     run_ms(100);
     body.sent.clear();
@@ -211,8 +235,10 @@ struct Rig : LinkListener {
     body.step();
     link.mark_alive();
     link.poll();
+    req.board(link.connected());
     walker.poll();
     player.poll();
+    req.poll();
     req.maker().poll();
     remote.poll();
     body.react();
@@ -693,12 +719,12 @@ void test_behaviour_key() {
   CHECK(r.remote.last_failed() && r.runner.on && r.runner.tricks == 2);
   r.runner.refuse_trick = false;
   // a trick key: its trick, and the random mode goes on (the runner is not stopped; the Mind pauses its tree
-  // while the trick is under way: trick_under_way())
+  // while the trick is under way: Owner::asked_trick())
   const char* got = r.key_done("B3");
   CHECKF(std::strncmp(got, "table started", 13) == 0 && r.runner.on && r.runner.stops == 0, "%s", got);
-  CHECK(r.remote.trick_under_way());
+  CHECK(r.owner.asked_trick());
   until_free(r, 12000);
-  CHECK(!r.remote.trick_under_way() && r.runner.on);
+  CHECK(!r.owner.asked_trick() && r.runner.on);
   // a walk key: ends the random mode and walks (as B6 ends it and stands)
   got = r.key_done("C4");
   CHECKF(std::strcmp(got, "behaviour runner stopped, walk forward (walk) 58.0 mm/s") == 0 && !r.runner.on &&

@@ -675,7 +675,6 @@ wake_ms = 1500                 # ms: from limp, REST is held this long before a 
 posture_ms = 1000              # ms: the board's own posture change takes at least this before it is judged
 check_min_ms = 800             # ms: a step's end is judged this long after it at the soonest ...
 check_max_ms = 4000            # ms: ...and at the latest
-player_ms = 2000               # ms: a move waits this long for the one before it to end
 fails_max = 3                  # steps that end elsewhere than the model said before it gives up
 steps_max = 6                  # steps in all
 

@@ -216,6 +216,8 @@ def text(c: dict[str, Any]) -> str:
     # "none" is of the blocks that were read, and says so when some are not there
     gone = c["blocks_missing"]
     where = f"{n}'s {c['blocks_read']} blocks read; {gone} MISSING" if gone else n
+    serviced = [(m["begin_us"], m["end_us"]) for m in c["maintenance"]]
+    skipped = "; maintenance left out" if serviced else ""
 
     def sect(title: str, rows: list, of: int, what: str, more: str = "", least: int = 1) -> _Section:
         return _Section(title, (str(len(rows)) if rows else f"none in {where} (0 of {of} {what})") + more, rows, least)
@@ -228,8 +230,11 @@ def text(c: dict[str, Any]) -> str:
                  + (f" ({c['flash'].lower()})" if c["flash"] in ("FAILED", "REFUSED") else "")
                  + ("" if c["log_clock"] else "; no saved log: times up to 1 s late")),
             _cut("battery      " + (f"{c['battery_first_mv'] / 1000:.2f} V first, {c['battery_low_mv'] / 1000:.2f} V lowest at "
-                                    f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last"
-                                    if c["battery_first_mv"] else f"no reading in {where} (0 of {c['telemetry']} TELEMETRY)"))]
+                                    f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last{skipped}"
+                                    if c["battery_first_mv"] else f"no reading in {where} (0 of {c['telemetry']} TELEMETRY){skipped}"))]
+    if serviced:
+        head.append(_cut("maintenance  " + ", ".join(f"{_s(a)} to {_s(b) if _there(b) else 'the end'}" for a, b in serviced)
+                         + ": nothing might move him; no pictures, no battery learning"))
     if gone:
         at = next(h for h in c["health"] if h["what"] == "blocks missing")
         head.insert(1, _cut(f"MISSING      {gone} of {gone + c['blocks_read']} blocks are not in the recording, by "

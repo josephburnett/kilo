@@ -594,7 +594,9 @@ def charge_of(s: Any, source: str = "") -> BootCharge | None:
     boot = boot_of(s)
     if boot is None or not any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks):
         return None
-    st = states_of(s)
+    # up to maintenance: a pack charged in the boot no longer falls with the time since its start
+    until = min((a for a, _ in battery.maintenance(s)), default=battery.FOREVER)
+    st = [x for x in states_of(s) if x[0] < until]
     if not st:
         return None
     t_boot = st[0][0] - int(s.uptime_s(st[0][0]) * 1e6)  # the mind's start
@@ -1275,12 +1277,15 @@ class Readings:
     walks: list[Any] = field(default_factory=list)   # kilo.logs.walks.WalkFact
     runs: list[HeldRun] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
+    maintenance: list[int] = field(default_factory=list)  # the boots with some, left out of what the battery teaches
     files: int = 0
 
 
 def read_stream(s: Any, source: str = "", judged: list | None = None) -> Readings:
     r = Readings(files=1)
     r.plays = plays_of(s, source, judged)
+    if battery.maintenance(s):
+        r.maintenance.append(boot_of(s) or 0)
     bc = charge_of(s, source)
     if bc is not None:
         r.charges.append(bc)
@@ -1329,6 +1334,7 @@ def collect(paths: list[str | Path]) -> Readings:
             if b.boot not in charges or b.span_s > charges[b.boot].span_s:
                 charges[b.boot] = b
         holds += r.holds
+        out.maintenance = sorted({*out.maintenance, *r.maintenance})
         for d in r.diagonals:
             diagonals.setdefault(d.key, d)
         for f in r.walks:   # a walk by its boot and run (a whole boot and the run's own file hold the same)
@@ -1570,5 +1576,7 @@ def main(args: Any) -> int:
         print(f"{r.files} recordings, {len(r.plays)} plays, {len(r.charges)} whole boots, {len(r.holds)} held poses, "
               f"{len(r.diagonals)} trot diagonals, {len(r.walks)} walks"
               + (" (and the fixtures' plays)" if not args.no_fixtures else ""))
+        if r.maintenance:
+            print(f"maintenance in boots {', '.join(map(str, r.maintenance))}: the battery's readings then left out")
         print(format_report(d, only))
     return 0
