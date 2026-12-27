@@ -420,7 +420,8 @@ Every move takes the same path, whoever asked for it.
    screen, worst first, of falls, stops, near misses, refusals, overloads,
    the health of the data and the largest surprises, each counted over the
    whole boot, and "none" said with what was looked through. The time he was
-  in maintenance is a line of its own and counts in none of them. It also holds
+   in maintenance is a line of its own; the battery's readings and the
+   pictures missing then do not count. It also holds
    what the owner reported of the boot against the recording. A move nearly
    went wrong when a reading used 80 % or more of the room the watch gave
    it (`kernel/host/core/run_card.cpp` says how each line is judged).
