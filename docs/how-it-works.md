@@ -283,9 +283,10 @@ Every move takes the same path, whoever asked for it.
    him is set aside for its next best, and there is no move only when none
    holds. A move that tips him is refused before anything moves, except the original
    Nybble's tricks: a key and the random mode play only those their own
-   screen (`engine/skill.h`) passes. So is a move that asks a servo to hold
-   more than it can for longer than it can, except the original Nybble's
-   tricks and the rear-up, which play with an OVERLOAD warning in the log.
+   screen (`engine/skill.h`) passes. A move that asks a servo to hold
+   more than `[model.servo]` `hold_kgcm` for longer than `hold_over_s` is
+   refused too, any move and whoever asks. The refusal is recorded with the
+   check that made it (`VERDICT` `refused`).
    Every move asked for by name (the original Nybble's tricks, the rear-up,
    the face wash, the pee, the stretch) and the get-up also need enough
    battery at rest, whoever asks for it: a key, the laptop, the behaviour or
@@ -343,19 +344,38 @@ Every move takes the same path, whoever asked for it.
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
    one key per keyframe. Every key says what the model has him standing on
    there, and the body balances through it.
-5. **Watch.** The player compares every `TELEMETRY` reading with the
-   predicted path, as the servos would answer it (a 50 ms delay, then a
-   70 ms lag). A reading drifting off the path holds the next keys until
-   it settles (at most 3 holds a play). One rule stops every move: the model
-   says how far he can tip each way before his centre of mass passes the
-   edge of what he stands on. The player carries the error on at its present
-   rate for as long as nothing could act on it yet. That is about 0.19 s if
-   the board's balance corrects it, and 0.18 s if only a stop would. If the
-   result is past that room on two readings in a row, the move stops as
-   OFF BALANCE and he goes to its end posture or its landing. Lagging behind
-   the move, where the model had him a moment before, never counts. When a
-   move starts, the log names any frame that turns him faster than the
-   board's balance can follow (50 degrees a second).
+5. **Watch.** One watch (`kernel/mind/watch/`) compares what he does with
+   what the model said, for whatever moves him: a trick, a posture move, a
+   get-up, the way down after a stop, a walk. It is a loop of three stages
+   run on every `TELEMETRY`. The first works out where the model has him
+   now: the keys' path, as the servos would answer it (a 50 ms delay, then a
+   70 ms lag). The second takes the reading less that, how fast the
+   difference changes and for how long it has grown. The third says what to
+   do about it, and whoever moves him does it. Each output is a stream of its
+   own in the recording, and the laptop runs the same three stages over a
+   recorded move (`kilo.engine.watch`).
+
+   A reading drifting off the path holds the next keys until it settles (at
+   most 3 holds a play). Two rules stop a trick or a posture move as OFF
+   BALANCE, and he goes to its end posture or its landing. The first is the
+   model's room: how far he can tip each way before his centre of mass passes
+   the edge of what he stands on. The error is carried on at its present rate
+   for as long as nothing could act on it yet: about 0.19 s if the board's
+   balance corrects it, 0.18 s if only a stop would. Past that room on two
+   readings in a row, the move stops. Lagging behind the move, where the
+   model had him a moment before, never counts. The second is for the hind
+   feet, where the room is that of rigid legs and the real ones give: when
+   his roll is past the path's band and has grown on every reading for longer
+   than the board's correction takes to act, the board is losing him, and the
+   move stops while a landing is still possible. A get-up, lying, has a band
+   of its own.
+
+   After a stop the watch follows the way down, not the move that was left,
+   and stops nothing more. A walk is compared and never stopped by the watch:
+   the plan has his pitch but not the roll of his rocking on two feet, so the
+   roll is recorded as not predicted, with how far he was from where he
+   began. When a move starts, the log names any frame that turns him faster
+   than the board's balance can follow (50 degrees a second).
 6. **Log.** Every move leaves a log line saying how far off the model it
    got, the peak servo load and the least margin from the tipping edge the model
    gave it, and the flight recorder keeps every frame. After a floor run,
@@ -499,13 +519,14 @@ behaviour and the idle moves.
   posture (asked and is), who has the body and the wish on each change, the
   behaviour's choices, the loop's and the link's
   second, the build, the Pi's supply, and on every reading during a move
-  what the watch expected, how far ahead it projected and the room it
-  allowed. The log lines say the same for a person. On the laptop
+  or a walk what the model expected, how far off he was and, for a move,
+  what the watch made of it. The log lines say the same for a person. On the laptop
   `mind/kilo/logs/events.py` is the one reader: it gives the same events
   from these records or, for recordings made before them, from the log's
-  sentences. The watch's records cost about 1.3 kB a second while a move
-  plays and the loop's 0.1 kB a second, against 3 to 4 kB a second for the
-  whole recording. Every record carries the Pi's time when it was written; a
+  sentences. The watch's records and its stages' timing cost about 3 kB a second
+  while a move plays and 5 kB a second in a walk, half of it the timing, and
+  the loop's 0.1 kB a second, against 3 to 4 kB a second for the rest of the
+  recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at
   most one pass of the main loop (a few milliseconds, at worst a pass that
   waited on something slow) after its bytes arrived.
@@ -530,7 +551,7 @@ behaviour and the idle moves.
   a second, and 50 during a walk and the self-measurement. The walker plans
   each 20 ms tick against the last reading and the self-measurement looks
   for a tip that starts within a few ticks, so they need every tick. The
-  trick player's watch stops a move on the second reading in a row past
+  watch stops a move on the second reading in a row past
   the model's room (`[loops.watch]` `over_readings`), 0.04 s after the
   first at 25 a second and 0.02 s at 50. 25 a second halves the frame's cost: each is 41
   bytes on the link and 43 in the recording, about 1 kB a second either way
