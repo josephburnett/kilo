@@ -4,7 +4,7 @@
 namespace kilo {
 namespace planner {
 
-static real round2(double v) {  // Python's round(v, 2), half to even
+static real round2(double v) {  // half to even
   double s = v * 100.0;
   int64_t i = (int64_t)s;
   if ((double)i > s) i--;
@@ -38,7 +38,7 @@ Attitude ErrorTracker::add(int64_t tick, int16_t pitch, int16_t roll, int16_t re
   if (count_ < kErrWindowTicks) {
     ring_[(head_ + count_) % kErrWindowTicks] = s;
     count_++;
-  } else {  // the deque's maxlen: the oldest goes
+  } else {  // full: the oldest goes
     ring_[head_] = s;
     head_ = (head_ + 1) % kErrWindowTicks;
   }
@@ -49,25 +49,25 @@ Attitude ErrorTracker::add(int64_t tick, int16_t pitch, int16_t roll, int16_t re
   return {ep - offset_.pitch, er - offset_.roll};
 }
 
-bool ErrorTracker::estimate(ErrorEstimate* out) const {
-  int n = count_;
+bool estimate(const ErrorSamples& s, ErrorEstimate* out) {
+  const int n = s.n;
   if (n < kErrMinSamples) return false;
   double op = 0, orr = 0, cp = 0, cr = 0;
   for (int i = 0; i < n; i++) {
-    const ErrorSample& s = at(i);
-    op += (double)s.mp - s.rp;
-    orr += (double)s.mr - s.rr;
-    cp += s.cp;
-    cr += s.cr;
+    const ErrorSample& x = s.at(i);
+    op += (double)x.mp - x.rp;
+    orr += (double)x.mr - x.rr;
+    cp += x.cp;
+    cr += x.cr;
   }
   op /= n;
   orr /= n;
   double spike = 0;
   for (int i = 0; i < n; i++) {
-    const ErrorSample& s = at(i);
-    double a = d_fabs((double)s.mp - s.rp - op), b = d_fabs((double)s.mr - s.rr - orr);
+    const ErrorSample& x = s.at(i);
+    double a = d_fabs((double)x.mp - x.rp - op), b = d_fabs((double)x.mr - x.rr - orr);
     double m = a > b ? a : b;
-    if (i == 0 || m > spike) spike = m;
+    if (m > spike) spike = m;
   }
   out->samples = (uint32_t)n;
   out->offset_pitch_deg = round2(op);
@@ -75,68 +75,68 @@ bool ErrorTracker::estimate(ErrorEstimate* out) const {
   out->spike_deg = round2(spike);
   out->corr_pitch_deg = round2(cp / n);
   out->corr_roll_deg = round2(cr / n);
-  lag(&out->has_lag, &out->lag_ms, &out->lag_quality);
+  int ticks = 0;
+  out->lag_quality = 0;
+  out->has_lag = best_lag(s, -kErrMaxLagTicks, kErrMaxLagTicks, &ticks, &out->lag_quality);
+  out->lag_ms = (real)ticks * kTickMs;
   return true;
 }
 
-// The shift k (ticks) maximising the Pearson correlation, over the
-// overlapping samples, of the predicted roll at t - k with the measured roll
-// at t: + = the body is later than the prediction. None (has false) while
-// the prediction hardly moves. errors.py builds a dict tick -> measured
-// roll (the last sample of a tick wins); here a search from the end does it.
-void ErrorTracker::lag(bool* has, real* lag_ms, real* quality) const {
-  int n = count_;
-  *has = false;
-  *lag_ms = 0;
-  *quality = 0;
+namespace {
+// The samples a tick apart by k, i the earlier: of(i, j) for each. Ticks rising (the normal case): a merge walk
+// finds tick t + k; else a search from the end (of several samples of one tick the last counts).
+template <class F>
+void pairs(const ErrorSamples& s, int k, bool rising, F of) {
+  int walk = 0;
+  for (int i = 0; i < s.n; i++) {
+    const int64_t want = s.at(i).tick + k;
+    if (rising) {
+      while (walk < s.n && s.at(walk).tick < want) walk++;
+      if (walk < s.n && s.at(walk).tick == want) of(s.at(i), s.at(walk));
+    } else {
+      int j = s.n - 1;
+      while (j >= 0 && s.at(j).tick != want) j--;
+      if (j >= 0) of(s.at(i), s.at(j));
+    }
+  }
+}
+}  // namespace
+
+// By the Pearson correlation over the overlapping samples.
+bool best_lag(const ErrorSamples& s, int lo, int hi, int* ticks, real* quality) {
+  const int n = s.n;
+  if (n < kErrMinSamples) return false;
   double mean = 0;
-  for (int i = 0; i < n; i++) mean += at(i).rr;
+  for (int i = 0; i < n; i++) mean += s.at(i).rr;
   mean /= n;
   double var = 0;
   for (int i = 0; i < n; i++) {
-    double d = at(i).rr - mean;
+    double d = s.at(i).rr - mean;
     var += d * d;
   }
-  if (d_sqrt(var / n) < kErrMinSwingDeg) return;
-  // Ticks rising (the normal case): a merge walk finds tick t + k; else a
-  // search from the end.
+  if (d_sqrt(var / n) < kErrMinSwingDeg) return false;
   bool rising = true;
-  for (int i = 1; i < n; i++) rising = rising && at(i).tick > at(i - 1).tick;
+  for (int i = 1; i < n; i++) rising = rising && s.at(i).tick > s.at(i - 1).tick;
   int best_k = 0;
   bool found = false;
   double best_c = -2.0;
-  for (int k = -kErrMaxLagTicks; k <= kErrMaxLagTicks; k++) {
+  for (int k = lo; k <= hi; k++) {
     double sa = 0, sb = 0;
     int cnt = 0;
-    int16_t idx[kErrWindowTicks];  // the sample at t + k for sample i, -1 none
-    int walk = 0;
-    for (int i = 0; i < n; i++) {
-      int64_t want = at(i).tick + k;
-      int found_j = -1;
-      if (rising) {
-        while (walk < n && at(walk).tick < want) walk++;
-        if (walk < n && at(walk).tick == want) found_j = walk;
-      } else {
-        for (int j = n - 1; j >= 0 && found_j < 0; j--)
-          if (at(j).tick == want) found_j = j;
-      }
-      idx[i] = (int16_t)found_j;
-      if (found_j >= 0) {
-        sa += at(i).rr;
-        sb += at(found_j).mr;
-        cnt++;
-      }
-    }
+    pairs(s, k, rising, [&](const ErrorSample& p, const ErrorSample& m) {
+      sa += p.rr;
+      sb += m.mr;
+      cnt++;
+    });
     if (cnt < kErrMinSamples / 2) continue;
-    double ma = sa / cnt, mb = sb / cnt;
+    const double ma = sa / cnt, mb = sb / cnt;
     double cov = 0, va = 0, vb = 0;
-    for (int i = 0; i < n; i++) {
-      if (idx[i] < 0) continue;
-      double a = at(i).rr - ma, b = at(idx[i]).mr - mb;
+    pairs(s, k, rising, [&](const ErrorSample& p, const ErrorSample& m) {
+      double a = p.rr - ma, b = m.mr - mb;
       cov += a * b;
       va += a * a;
       vb += b * b;
-    }
+    });
     if (va <= 0 || vb <= 0) continue;
     double c = cov / d_sqrt(va * vb);
     if (c > best_c + 1e-9) {
@@ -145,10 +145,10 @@ void ErrorTracker::lag(bool* has, real* lag_ms, real* quality) const {
       found = true;
     }
   }
-  if (!found) return;
-  *has = true;
-  *lag_ms = (real)best_k * kTickMs;
+  if (!found) return false;
+  *ticks = best_k;
   *quality = round2(best_c);
+  return true;
 }
 
 }  // namespace planner

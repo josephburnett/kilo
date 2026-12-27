@@ -43,8 +43,8 @@ from typing import Any
 
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from kilo.tricks.model import TICK_S
 
-TICK_S = 0.02
 SETTLE_TICKS = 50        # a stretch is measured from this long after its mark (the strides come to the new ones)
 MIN_TICKS = 40           # ...and only when it lasts this long after that
 STILL_DPS = P.LOOP_STILL_LEVEL_DPS  # the gyro's offset: still readings (pitch and roll rates under this, as on Kilo)

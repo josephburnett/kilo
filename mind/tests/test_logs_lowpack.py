@@ -6,9 +6,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from kilo.logs import battery as B
-from kilo.logs import flight, lowpack
+from kilo.logs import flight, lowpack, walkrec
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from kilo.vbody.core import CoreBody
 from test_flight import T0, blocks, event, frame, log, tel
 
 LEARNED = kilo_spec.LEARNED
@@ -27,19 +28,49 @@ def _filtered(true_mv: list[int]) -> list[int]:
 def _boot(true_mv: list[int], extra: list = (), boot: int = 7) -> flight.Stream:
     """A boot whose pack is true_mv (one value every 0.1 s), TELEMETRY at 25 Hz carrying its filtered reading."""
     filt = _filtered(true_mv)
-    recs = [tel(T0 + i * TEL_US, i, batt=filt[min(len(filt) - 1, i * TEL_US // 100_000)])
+    recs = [tel(T0 + i * TEL_US, 2 * i + 1, batt=filt[min(len(filt) - 1, i * TEL_US // 100_000)])
             for i in range(len(true_mv) * 100_000 // TEL_US)]
     return flight.parse_blocks(blocks(recs + list(extra), boot=boot))
 
 
-def test_the_true_voltage_undoes_the_filter():
-    # 7400 at rest, a 1 s dip to 6400, back: the filtered reading never goes under 6900; the true one does
+def test_the_packs_own_voltage_under_the_filter():
+    # 7400 at rest, a 1 s dip to 6400, back: the filtered reading never goes under 6800; the pack's own does
     pack = [7400] * 30 + [6400] * 10 + [7400] * 30
     s = _boot(pack)
-    bat = lowpack.readings(s)
-    assert min(v for _, v in bat) > 6800
-    tru = lowpack.true_series(bat)
-    assert 6300 < min(v for _, v in tru) < 6600
+    assert min(v for _, v in B.readings(s)) > 6800
+    own = B.pack(s)
+    # (the first reading has none before it to undo the filter from)
+    assert len(own) == len(pack) - 1 and all(abs(v - x) < 25 for (_, v), x in zip(own, pack[1:]))
+
+
+def test_the_packs_own_voltage_is_the_boards_from_its_raw_counts():
+    """The board's own code reads a pack that sags, a supply that sags with it and a pack taken away: BATTERY_RAW
+    through it again gives the batt_mv it reported to the millivolt, and the pack as the filter undone has it."""
+    core = CoreBody()
+    for counts, supply, seconds in ((800, 225, 10), (640, 225, 2), (700, 251, 4), (790, 226, 10), (10, 226, 2),
+                                    (760, 225, 10)):
+        core.set_battery(counts=counts)
+        core.set_supply(supply)
+        core.step(seconds * 50)
+    s = flight.Stream(meta={"boot": 99})
+    for name in ("TELEMETRY", "BATTERY_RAW"):
+        s.frames += [walkrec.Frame(int(t * 1e6), "rx", 0, 0, b"", m) for t, m in core.frames(name)]
+    s.frames.sort(key=lambda f: f.t_us)
+    raws = [f.msg for f in s.frames if isinstance(f.msg, P.BatteryRaw)]
+    assert len(raws) > 370 and {b.tick - a.tick for a, b in zip(raws, raws[1:])} == {P.BOARD_BATTERY_SAMPLE_TICKS}
+    assert {m.pack_counts for m in raws[5:]} == {800, 640, 700, 790, 10, 760}
+    off = B.against_reported(s)
+    assert len(off) > 600 and set(off) == {0}
+    own = B.pack(s)
+    assert any(x.mv < x.filtered_mv - 500 for x in B.replayed(s)[1])  # the filter lags the sag
+    s.frames = [f for f in s.frames if not isinstance(f.msg, P.BatteryRaw)]  # an older board's recording
+    undone = dict(B.pack(s))
+    near = [abs(v - undone[t]) for t, v in own if t in undone]
+    assert len(near) > 100 and sorted(near)[int(0.98 * len(near))] <= 16
+
+
+def test_a_boots_lowest():
+    s = _boot([7400] * 30 + [6400] * 10 + [7400] * 30)
     b = lowpack.of_stream(s, "x")
     assert b.boot == 7 and b.low is not None and 6300 < b.low.true_mv < 6600 and b.low.filtered_mv > 6800
     assert b.low.playing == "at rest" and not b.signs

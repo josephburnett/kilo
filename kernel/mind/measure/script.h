@@ -1,16 +1,11 @@
 // script: the self-measurement routine's poses, tick by tick.
-// A port of mind/kilo/measure/script.py (the experiments, the steps and
-// Runner) and of kilo.measure.statics.rigid_rest (the model's prediction);
-// kernel/host/tests/measure_vectors.txt, made by gen_measure_vectors.py
-// from the Python, checks the two tick for tick.
 //
 // A pose is the four feet as a POSE gives them (in mm): x mm fore-aft from under the
 // shoulder (+ forward), z mm below it, whole mm. Every pose is the home
 // pose (x 0, z kHomeZ: the body's STANCE) plus a step's offsets; a step
 // moves to its offsets (Move, linearly, in integers), holds (Hold) or
 // sweeps the feet's x 1 mm every kTicksPerMm ticks toward its offsets
-// (Sweep). This is script 3 (script.py SCRIPTS[3]; scripts 1 and 2, and -22, live on in
-// the Python only, for their recordings). A step may also hold the head and the tail (pan, tilt, tail
+// (Sweep). A step may also hold the head and the tail (pan, tilt, tail
 // in whole degrees; else the posture's, STAND's 0 0 0). The experiments, in order:
 //
 //   level           stand still 1.5 s: the IMU's offset (with the floor's slope)
@@ -35,7 +30,7 @@
 //   check           six held poses the fit does not use (it is tested on them)
 //   level_end       stand still 1 s: the IMU's drift
 //
-// A sweep ends early on a tip (Measure watches TELEMETRY; script.py TipWatch is the rule's reference):
+// A sweep ends early on a tip (Measure watches TELEMETRY):
 // lifting a foot leans the tripod by itself, so the baseline is the mean of the lifted hold's last
 // kTipBaseTicks, and a tip is the tilt toward the lifted foot kTipRiseDeg above it having risen
 // kTipJumpDeg within kTipJumpTicks. tip() then makes the sweep go on kTipExtraMm past the x of the tick
@@ -123,7 +118,7 @@ struct Pose {
   int8_t head[3];
 };
 
-// The steps (built once, as script.py _steps()).
+// The steps (built once).
 int steps(const Step** out);
 // Ticks of the whole script with no sweep ended early.
 uint32_t max_ticks();
@@ -171,7 +166,7 @@ class Script {
   Hist hist_[kHistory] = {};
 };
 
-// The rigid model's rest for feet (xs, zs) (statics.py rigid_rest): all four feet on one plane
+// The rigid model's rest for feet (xs, zs) : all four feet on one plane
 // (within kTouchMm), else the tripod of the tick before (prev) while possible, else the possible
 // tripod with the most margin; *support the feet down.
 constexpr real kTouchMm = (real)0.1;

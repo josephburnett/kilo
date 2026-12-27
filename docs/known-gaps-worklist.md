@@ -87,15 +87,19 @@ numbers and titles).
       (`kilo.measure.hold`).
 
 11. **Each servo's own behaviour, and the sway.**
-    - Gap: per-servo lag, speed and give are defaults; the sway is 0. The
-      rear-up's way down runs 3 to 6° ahead of the model.
+    - Gap: per-servo lag, speed and give are defaults. What the
+      self-measurements recorded fit (`kilo model fit`) explains themselves
+      and predicts the walks worse, so none is taken. The rear-up's way
+      down runs 3 to 6° ahead of the model. Whether the dynamics ring after a
+      kick as he does is not checked.
     - Why: an uneven servo rolls him unpredicted.
-    - To close: the self-measurement's quick lifts, then `kilo model fit`.
+    - To close: a self-measurement on a level floor with a charged pack;
+      then the walks and the measurement fitted together (`--walks`).
 
 12. **The predictor's legs do not give.**
     - Gap: its rest stands on rigid legs. On three legs he leans off it by
-      up to 6.5° of roll, more than any leg zero explains; the laptop's
-      compliant statics fits worse (2.1 against 1.4° rms).
+      up to 6.5° of roll, more than any leg zero explains; one give for
+      every leg fitted worse (2.1 against 1.4° rms).
     - Why: the margin, the watch's room and every lean rest on it.
     - To close: a give per joint in the kernel's rest, fitted to the held
       poses `kilo log learn` lists, checked on plays left out.
@@ -318,24 +322,17 @@ Where the code is not yet one path, one model and one stream.
 
 40. **What the Pi decides is recorded as sentences.**
     - Gap: light sleep, restarts and the random mode's order are log text;
-      a trick's frames, path and model are MARK text, and
-      `kilo.measure.score` names a trick by a MARK no longer written. A
+      a trick's frames, path and model are MARK text. A
       frame is stamped up to a loop pass late.
     - Why: a reworded line drops facts from the learning.
     - To close: typed records; the stamp taken on arrival.
 
-42. **Parts of the mind and the model exist again in Python.**
-    - Gap: behaviour, perception, the state estimate, the link client, a
-      Python board, the watch's band and the trick recordings' reader
-      repeat the kernel. The virtual body and the self-measurement each
-      step a physics of their own beside the trick dynamics
-      (`kernel/mind/sim/`): `kilo/vbody/physics.py`,
-      `kilo/measure/simulate.py`, `kilo/measure/statics.py`.
-    - Why: each change is made twice or the copy goes stale; the planner
-      and the analysis judge different bodies.
+42. **Parts of the mind exist again in Python.**
+    - Gap: behaviour, perception, the state estimate, the link client and
+      the trick recordings' reader repeat the kernel.
+    - Why: each change is made twice or the copy goes stale.
     - To close: the laptop replays recordings through the kernel's code
-      (`mind/kilo/core/`); the virtual body and the self-measurement play
-      on `kernel/mind/sim/`; the copies deleted.
+      (`mind/kilo/core/`); the copies deleted.
 
 43. **A learned number still leaves made files to commit.**
     - Gap: the intent layer's table (`kernel/mind/intent/gen_intent.py`)
@@ -733,6 +730,16 @@ Where the code is not yet one path, one model and one stream.
     - Why: the laptop cannot run the mind's code over a recording with
       other numbers, so no loop's number can be fitted (item 75).
     - To close: each reader given the `Numbers` it uses, `BodyModel`'s
-      hand-written fields and `kernel/host/core/body_fields.h` replaced by
+      hand-written fields replaced by
       it, the `[host]` settings moved to `protocol/model.toml`, then the
       macros gone.
+
+102. **The planner takes his legs as alike in length.**
+    - Gap: `[model.correction] leg_dz_mm` says the left front and right
+      hind legs are 0.34 mm longer than the other two. The replay of
+      recordings and the trick dynamics have it; the walk's planner, the
+      rest finder and the predictor do not. On the rear-up's stand it
+      leans him about 0.6°.
+    - Why: a lean of his own body is seen as an error of the move.
+    - To close: the feet's heights in `planner/model.h` and
+      `engine/rest.h` with it; the walks' recorded roll predicted no worse.

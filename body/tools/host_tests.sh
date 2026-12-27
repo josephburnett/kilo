@@ -69,18 +69,7 @@ for t in "$BODY"/test/hal/test_*.cpp; do
   if ! "$OUT/$name"; then fail=$((fail + 1)); fi
 done
 
-# 4. The stdin-driven dispatch harness used by mind/tests/test_crosscheck.py
-#    must keep building.
-echo "== link_harness (build only; run by mind/tests/test_crosscheck.py)"
-if ! "$BODY/tools/build_link_harness.sh" "$OUT/link_harness"; then
-  echo "link_harness: BUILD FAILED"; fail=$((fail + 1))
-fi
-echo "== core_harness (build only; run by mind/tests/test_corebody.py)"
-if ! "$BODY/tools/build_link_harness.sh" "$OUT/core_harness" core_harness; then
-  echo "core_harness: BUILD FAILED"; fail=$((fail + 1))
-fi
-
-# 5. The reset record's fixed place (hal/sys.h): the linker flags put it
+# 4. The reset record's fixed place (hal/sys.h): the linker flags put it
 #    where sys.h says, and reset_record_check (size_check.sh's check of a
 #    built ELF) refuses the layout that breaks a card flash (the
 #    record in .noinit, moving with the globals) and accepts the fixed one.

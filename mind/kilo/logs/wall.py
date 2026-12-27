@@ -48,13 +48,14 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from kilo import engine
 from kilo.logs import flight, proto2, walkrec
 from kilo.logs.learn import STILL_DPS  # pitch and roll rates under this: the body is still
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.tricks.model import TICK_S
 
 A16 = 16.0
-TICK_S = 0.02                # the body's tick (TELEMETRY.tick, POSE.tick)
 MAX_RANGE_MM = P.LOOP_RANGE_MAX_MM  # as on Kilo: farther is not a wall in a room
 JUMP_MM = 40.0               # a reading this far off its neighbours' median is a stray echo
 HEAD_SETTLE_S = 0.3          # the head reaches straight ahead this long after the hold (120 deg/s, a 28 deg look)
@@ -219,20 +220,11 @@ def correct(raw_mm: float, pitch_deg: float, heading_deg: float, model: BodyMode
     correction in it, the heading correction in it), mm. The beam tilts with the body (pitch
     less the IMU's level reading; the head is held level), its sensor sits at the model's nose."""
     e = math.radians(pitch_deg - model.imu_pitch_deg)
-    nx, nz = model.outline.nose_x_mm, model.outline.nose_z_mm
+    nx, nz = model.outline.nose_x, model.outline.nose_z
     along = raw_mm * math.cos(e) + nx * math.cos(e) + nz * math.sin(e)
     psi = math.radians(heading_deg)
     d = along * math.cos(psi)
     return d, along - (raw_mm + nx), d - along
-
-
-def _floor(raw_mm: float, pitch_deg: float, model: BodyModel) -> bool:
-    """The distance guard's floor rule: tilted down past the floor's angle, a reading from this
-    share of the floor's distance on is the floor."""
-    tilt = pitch_deg - model.imu_pitch_deg
-    if tilt <= model.ultrasonic_floor_tilt_deg:
-        return False
-    return raw_mm >= P.LOOP_RANGE_FLOOR_SHARE * model.ultrasonic_height_mm / math.sin(math.radians(tilt))
 
 
 # ---- one walk --------------------------------------------------------------------------------
@@ -413,7 +405,7 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
         elif k < k0 and (posture_ok_from is None or t < posture_ok_from or msg.mode != P.Mode.IDLE
                          or abs(msg.rate_pitch) >= STILL_DPS * A16 or abs(msg.rate_roll) >= STILL_DPS * A16):
             r.use, r.why = False, "not standing still"
-        elif _floor(msg.dist_mm, r.pitch_deg, m):
+        elif 0 < engine.floor_mm(r.pitch_deg - m.imu_pitch_deg, m) <= msg.dist_mm:
             r.use, r.why = False, "floor"
         elif abs(r.heading_deg) > MAX_HEADING_DEG:
             r.use, r.why = False, "turned too far"
@@ -493,8 +485,8 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
     err["pitch and sensor place"] = ww.pitch_corr_mm / 2
     if tape is not None:
         t0, t1 = tape
-        sensor_start = ww.start_mm - m.outline.nose_x_mm
-        sensor_end = ww.end_mm - m.outline.nose_x_mm
+        sensor_start = ww.start_mm - m.outline.nose_x
+        sensor_end = ww.end_mm - m.outline.nose_x
         scale = (t0 - t1) / ww.travel_mm if ww.travel_mm else None
         ww.tape = {"start_mm": t0, "end_mm": t1, "travel_mm": t0 - t1,
                    "sensor_start_mm": round(sensor_start, 1), "sensor_end_mm": round(sensor_end, 1),

@@ -1,247 +1,190 @@
-"""The engine's judge: the engine's
-walks, planned by the kernel's own C++ (kilo.engine, no body),
-played tick by tick on the virtual body with the judge's physics
-(kilo.measure.score.Judge: RockingPhysics, the weight held by three feet as
-soon as it is inside them, the support lagging 55 ms, the legs giving as the
-model says) and the body's own balance loop (kilo.vbody.pose.PosePlayer).
+"""The engine's judge: the walks the kernel's own C++ plans (kilo.engine.Walk), sent as POSE keys to the board's
+own code with its balance on, standing on the dynamics (kilo.vbody.core ``floor``), and what comes of them.
 
     PYTHONPATH=mind python mind/tests/enginejudge.py table          # every gait at the remote's speeds
     PYTHONPATH=mind python mind/tests/enginejudge.py changes        # speed changes, stops, quick stops, steer
-    PYTHONPATH=mind python mind/tests/enginejudge.py one walk 58    # one walk, its numbers
-    PYTHONPATH=mind python mind/tests/enginejudge.py one walk 58 --at 300:stop --at 200:speed=40
+    PYTHONPATH=mind python mind/tests/enginejudge.py heading        # what the heading hold does on a slipping side
     ... --study 'NAME;margin_mm=8'                                   # the gait's or the solver's numbers changed
 
-What each number is:
+What each number is, over the judged ticks:
 
 - margin: the plan's least margin (mm) of the centre of mass inside the
   feet on the ground, on the ticks with one foot in the air (the model's).
-- roll swing / pitch swing: the measured roll's (pitch's) peak to peak per
-  cycle, mean over the cycles (degrees): how much he rocks.
-- rate rms: the measured pitch and roll rates' rms (deg/s).
-- error rms (pitch / roll) and largest: the measured attitude against the
-  one the plan predicted and sent as the balance's reference ("kilo model
-  score" style: how well the plan predicts the body).
-- speed: how far the body went over the ground in the judged window, per
-  second (mm/s).
-- fastest joint: the fastest joint between two commanded poses (deg/s; the
-  body's slew allows 500).
-- cut: ticks on which the body's slew or reach cut the pose.
-- worst of the model errors: the largest error over the same walk with the
-  model wrong (the centre of mass 3 mm back, 5 mm ahead, 3 mm right; the
-  feet 133 x 69 mm; the servos slower and faster), and the falls among them.
+- swing: the roll's and pitch's peak to peak per cycle, mean over the cycles (degrees): how much he rocks.
+- error (pitch / roll) and largest: the attitude against the one the plan predicted.
+- speed: how far he went over the ground a second (mm/s); yaw: how fast he turned (deg/s, to his left +).
+- fastest joint: the fastest joint between two ticks (deg/s; the board's slew allows 500).
+- worst of the model errors: the largest error over the same walk on a body
+  that is not the model's (``ERRORS``), and the falls among them.
 
-All of it is simulation: a rigid body on point feet.
+All of it is simulation.
 """
 
 from __future__ import annotations
 
 import argparse
-import math
-import statistics
 import sys
-from dataclasses import replace
+from dataclasses import dataclass
 
-from kilo import engine as E
-from kilo.engine import Row, plan
-from kilo.measure.score import Judge
-from kilo.planner.model import LEGS, BodyModel, Mass
+import numpy as np
+
+from kilo.engine import Row, Walk
 from kilo.protocol import kilo_protocol as P
-from kilo.vbody.pose import Key, PosePlayer
-from kilo.vbody.sim import BALANCE_DEFAULTS
+from kilo.tricks import dynamics as D
+from kilo.vbody.core import CoreBody
 
-LOOKAHEAD = P.POSE_LOOKAHEAD_TICKS   # the walker's: poses this far ahead of the body
-M = BodyModel()
-
-
-def body_model(dx: float = 0.0, dy: float = 0.0, base: BodyModel = M) -> BodyModel:
-    """The body model with its centre of mass moved by moving the body's own mass."""
-    b = base.body
-    k = base.total_g / b.grams
-    return replace(base, body=Mass(b.grams, b.x + dx * k, b.y + dy * k, b.z))
-
-
-ERRORS = {"CoM 3 mm back": dict(model=body_model(-3.0)), "CoM 5 mm ahead": dict(model=body_model(5.0)),
-          "CoM 3 mm right": dict(model=body_model(0, -3.0)),
-          "feet 133 x 69": dict(model=replace(M, length_mm=133.0, track_mm=69.0)),
-          "servos slower (100 + 100 ms)": dict(lag_ms=100, tau_ms=100),
-          "servos faster (20 + 50 ms)": dict(lag_ms=20, tau_ms=50)}
+STAND_TICKS = 60  # he stands this long before the walk
+N = D.NOMINAL
+B = N.body
+ERRORS = {"CoM 3 mm back": N.with_(com_dx_mm=B.com_dx_mm - 3), "CoM 5 mm ahead": N.with_(com_dx_mm=B.com_dx_mm + 5),
+          "CoM 3 mm right": N.with_(com_dy_mm=B.com_dy_mm - 3),
+          "feet 133 x 69": N.with_(length_mm=133.0, track_mm=69.0),
+          "servos slower (100 + 100 ms)": N.with_(servo_lag_ms=100.0, servo_tau_ms=100.0),
+          "servos faster (20 + 50 ms)": N.with_(servo_lag_ms=20.0, servo_tau_ms=50.0)}
 
 
-def play(rows: list[Row], model: BodyModel = M, judge: Judge = Judge(), lag_ms=None, tau_ms=None,
-         after: int = 60) -> dict:
-    """The plan on the virtual body: per tick the measured attitude, rates, the body's distance."""
-    old = PosePlayer.PHYSICS
-    PosePlayer.PHYSICS = lambda m, **a: judge.make(m, **a)
-    try:
-        g = PosePlayer(0, model, lag_ms=lag_ms, tau_ms=tau_ms)
-    finally:
-        PosePlayer.PHYSICS = old
-    bal = dict(BALANCE_DEFAULTS, enable=1)
-    ph = g.physics
-    k0 = 10  # the body's tick of the plan's tick 0 (the planner starts 0)
-    out = {"tick": [], "pitch": [], "roll": [], "rp": [], "rr": [], "dist": [], "limited": [], "fell": False}
-    n = len(rows) + after
-    for k in range(1, k0 + n):
-        for r in rows:
-            if k < r.tick + k0 <= k + LOOKAHEAD and not any(q.tick == r.tick + k0 for q in g.queue) \
-                    and r.tick + k0 > g.cur.tick:
-                g.queue.append(Key(r.tick + k0, 0, r.support, list(r.x), list(r.z), pitch=r.pitch, roll=r.roll))
-        g.queue.sort(key=lambda q: q.tick)
-        g.tick(k, (ph.pitch, ph.roll), ph.rates, bal, True)
-        ph.step()
-        if k >= k0:
-            out["tick"].append(k - k0)
-            out["pitch"].append(ph.pitch)
-            out["roll"].append(ph.roll)
-            out["rp"].append(ph.rates[0])
-            out["rr"].append(ph.rates[1])
-            out["dist"].append(ph.dist_mm)
-            out["limited"].append(g.limited)
-        if ph.fallen:
-            out["fell"] = True
+def pose_of(row: Row, epoch: int, tick: int) -> P.Pose:
+    return P.Pose(epoch=epoch, tick=tick & 0xFFFF, flags=0, leg=[round(4 * v) for xz in zip(row.x, row.z) for v in xz],
+                  head=[-32768] * 3, pitch=round(16 * row.pitch), roll=round(16 * row.roll), support=row.support)
+
+
+@dataclass
+class Walked:
+    """A walk as he did it, a row a tick: the plan's, and what the body did in answer."""
+    rows: list          # the plan (kilo.engine.Row)
+    held: list          # the heading hold's (trim, learned, the plan's own turn in deg/s)
+    did: np.ndarray     # pitch, roll, rate_pitch, rate_roll, rate_yaw, x, y, heading (kernel/host/core/core.h)
+    joints: np.ndarray  # the board's outputs (degrees)
+    fell: bool
+
+    def part(self, a: int, b: int | None = None) -> "Walked":
+        s = slice(a, b)
+        return Walked(self.rows[s], self.held[s], self.did[s], self.joints[s], self.fell)
+
+    @property
+    def error(self) -> np.ndarray:
+        """(n, 2) pitch and roll less the plan's."""
+        return self.did[:, :2] - [(r.pitch, r.roll) for r in self.rows]
+
+    @property
+    def seconds(self) -> float:
+        return len(self.rows) * D.TICK_S
+
+    @property
+    def yaw(self) -> float:
+        """The mean turn (deg/s, to his left +)."""
+        return float(self.did[-1, 7] - self.did[0, 7]) / self.seconds
+
+    @property
+    def speed(self) -> float:
+        return float(np.hypot(*(self.did[-1, 5:7] - self.did[0, 5:7]))) / self.seconds
+
+    @property
+    def margin(self) -> float:
+        return min((r.margin for r in self.rows if r.lifting.bit_count() == 1), default=np.nan)
+
+    @property
+    def swing(self) -> np.ndarray:
+        """Pitch's and roll's peak to peak, mean over the cycles (from one lift of the left hind to the next)."""
+        lifts = [i for i in range(1, len(self.rows)) if self.rows[i].lifting & 8 and not self.rows[i - 1].lifting & 8]
+        cycles = [np.ptp(self.did[a:b, :2], axis=0) for a, b in zip(lifts, lifts[1:])]
+        return np.mean(cycles, axis=0) if cycles else np.full(2, np.nan)
+
+    @property
+    def fastest_joint(self) -> float:
+        return float(np.abs(np.diff(self.joints, axis=0)).max() / D.TICK_S)
+
+
+def walked(gait: str, speed: float | None, p: D.Params = N, ticks: int = 600, hold: bool = True, bias: float = 0.0,
+           walk: Walk | None = None, **ask) -> Walked:
+    """``ticks`` of the walk on the body ``p``. ``hold``: the gyro's yaw rate (``bias`` off) goes to the heading
+    hold, as on Kilo. ``ask``: kilo.engine.Walk's own."""
+    w = walk or Walk(gait, speed, hold=True, **ask)
+    b = CoreBody(boot_s=0, floor=p)
+    b.send(P.SetPosture(epoch=0, posture=P.Posture.STANCE))
+    b.send(P.SetBalance(enable=1, **P.BALANCE_DEFAULTS))
+    epoch = t0 = 0
+    rows, held, did, joints, yaws, fell = [], [], [], [], [], False
+    for t in range(-STAND_TICKS, ticks):
+        if t % 5 == 0:
+            b.send(P.Heartbeat())
+        if t == -P.POSE_LOOKAHEAD_TICKS:
+            s = b.state()
+            epoch, t0 = s["epoch"], s["tick"] + 1 + P.POSE_LOOKAHEAD_TICKS
+        if t >= -P.POSE_LOOKAHEAD_TICKS and (row := w.next(yaws if hold else ())) is not None:
+            yaws = []
+            rows.append(row)
+            held.append((w.last.trim, w.last.learned, w.last.plan_dps))
+            b.send(pose_of(row, epoch, t0 + row.tick))
+        b.step()
+        at, s = b.world.says, b.state()
+        yaws.append(at.rate_yaw + bias)
+        if t >= 0:
+            did.append([getattr(at, k) for k, _ in at._fields_])
+            joints.append(s["out"])
+        if s["fall_state"] != 0 or t >= len(rows):
+            fell = s["fall_state"] != 0
             break
-    return out
-
-
-def joint_rate(rows: list[Row], model: BodyModel = M) -> float:
-    worst = 0.0
-    for a, b in zip(rows, rows[1:]):
-        for leg in LEGS:
-            t = model.ik(leg, a.x[leg], a.z[leg])
-            u = model.ik(leg, b.x[leg], b.z[leg])
-            worst = max(worst, abs(math.degrees(t[0] - u[0])), abs(math.degrees(t[1] - u[1])))
-    return worst * 1000.0 / P.TICK_MS
-
-
-def judge(rows: list[Row], warm: int = 150, end: int | None = None, errors: bool = True) -> dict:
-    """The numbers of the module's docstring over the whole cycles in plan ticks warm..end (a cycle:
-    from one lift of the left hind leg to the next)."""
-    end = len(rows) if end is None else end
-    sim = play(rows)
-    lifts = [r.tick for a, r in zip(rows, rows[1:]) if r.lifting & 8 and not a.lifting & 8 and warm <= r.tick < end]
-    if len(lifts) >= 2:
-        warm, end = lifts[0], lifts[-1]
-    w = [i for i, t in enumerate(sim["tick"]) if warm <= t < end and t < len(rows)]
-    pred = {r.tick: (r.pitch, r.roll) for r in rows}
-    ep = [sim["pitch"][i] - pred[sim["tick"][i]][0] for i in w]
-    er = [sim["roll"][i] - pred[sim["tick"][i]][1] for i in w]
-    rms = lambda v: math.sqrt(sum(x * x for x in v) / max(1, len(v)))  # noqa: E731
-    at = {t: i for i, t in enumerate(sim["tick"])}
-    cyc = [[at[t] for t in range(a, b) if t in at] for a, b in zip(lifts, lifts[1:])]
-    swing = lambda key: statistics.mean(max(sim[key][i] for i in c) - min(sim[key][i] for i in c) for c in cyc) \
-        if cyc else math.nan  # noqa: E731
-    one_up = [r.margin for r in rows[warm:end] if bin(r.lifting).count("1") == 1]
-    secs = len(w) * P.TICK_MS / 1000.0
-    res = {
-        "margin": min(one_up, default=math.nan),
-        "roll_swing": swing("roll"), "pitch_swing": swing("pitch"),
-        "rate_rms": rms([sim["rp"][i] for i in w] + [sim["rr"][i] for i in w]) * math.sqrt(2),
-        "err_pitch": rms(ep), "err_roll": rms(er), "err_max": max((abs(x) for x in ep + er), default=0.0),
-        "speed": (sim["dist"][w[-1]] - sim["dist"][w[0]]) / secs if w and secs > 0 else math.nan,
-        "joint": joint_rate(rows[warm:end]), "cut": sum(1 for i in w if sim["limited"][i]),
-        "fell": sim["fell"], "max_tilt": max((max(abs(sim["pitch"][i]), abs(sim["roll"][i])) for i in w), default=0.0),
-    }
-    if errors:
-        worst, falls = res["err_max"], int(res["fell"])
-        for kw in ERRORS.values():
-            s = play(rows, **kw)
-            ww = [i for i, t in enumerate(s["tick"]) if warm <= t < end and t < len(rows)]
-            e = [abs(s["pitch"][i] - pred[s["tick"][i]][0]) for i in ww] + \
-                [abs(s["roll"][i] - pred[s["tick"][i]][1]) for i in ww]
-            worst = max(worst, max(e, default=0.0))
-            falls += int(s["fell"])
-        res["worst"], res["falls"] = worst, falls
-    return res
+    n = min(len(rows), len(did))
+    return Walked(rows[:n], held[:n], np.array(did[:n]), np.array(joints[:n]) / 16, fell)
 
 
 CASES = [("walk", v) for v in (23.2, 40.6, 58.0, 66.7, 72.5)] + [("trot", v) for v in (57.6, 100.8, 144.0, 180.0, 207.0)] \
     + [("crawl", v) for v in (8.9, 15.5, 22.2, 25.0)]
+# what is asked at which tick of a walk
+CHANGES = [("walk", 40.6, [(200, "speed", 72.5)]), ("walk", 58.0, [(300, "stop")]), ("walk", 58.0, [(300, "halt")]),
+           ("walk", 58.0, [(200, "steer", 1.0), (350, "dir", "back")]), ("trot", 100.8, [(200, "speed", 201.6)]),
+           ("trot", 144.0, [(300, "stop")]), ("trot", 201.6, [(300, "halt")]), ("crawl", 22.2, [(300, "stop")]),
+           ("walk", 58.0, [(200, "gait", "trot")])]
+SLIPS = N.with_(mu_at=(("lf_foot", 0.15), ("lb_foot", 0.15)))  # his left feet hardly grip
 
 
-def fmt(r: dict) -> str:
-    return (f"{r['margin']:+.1f} | {r['roll_swing']:.2f} / {r['pitch_swing']:.2f} | {r['rate_rms']:.1f} "
-            f"| {r['err_pitch']:.2f} / {r['err_roll']:.2f} | {r['err_max']:.1f} | {r['speed']:.0f} | {r['joint']:.0f} "
-            f"| {r['cut']} | {r.get('worst', math.nan):.1f} / {r.get('falls', 0)}" + (" FELL" if r["fell"] else ""))
+def rms(v: np.ndarray) -> np.ndarray:
+    return np.sqrt((v ** 2).mean(axis=0))
 
 
-HEAD = ("| gait | speed | engine | margin | roll / pitch swing | rate rms | error rms p / r | largest | speed "
-        "| fastest joint | cut | worst / falls of the model errors |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+def line(w: Walked) -> str:
+    e = rms(w.error)
+    return (f"{w.margin:+.1f} | {w.swing[1]:.2f} / {w.swing[0]:.2f} | {e[0]:.2f} / {e[1]:.2f} | {abs(w.error).max():.1f} "
+            f"| {w.speed:.0f} | {w.yaw:+.1f} | {w.fastest_joint:.0f}" + (" FELL" if w.fell else ""))
 
 
-def studies(specs) -> dict:
-    """NAME[;KEY=VALUE...] -> {name: {key: value}}: the gait's or the solver's numbers changed (kilo.engine.Walk)"""
-    out = {}
-    for spec in specs:
-        name, *sets = spec.split(";")
-        out[name] = {k: float(v) for k, v in (x.split("=", 1) for x in sets)}
-    return out
-
-
-def change(text: str) -> tuple:
-    """TICK:WHAT[=VALUE] as kilo.engine.Walk's ``at`` has it."""
-    t, cmd = text.split(":", 1)
-    what, _, v = cmd.partition("=")
-    return (int(t), what, v if what in ("dir", "gait") else float(v)) if v else (int(t), what)
-
-
-def table(engines: dict, cases=None) -> None:
-    print(HEAD)
-    for gait, v in cases or CASES:
-        for name, study in engines.items():
-            rows, _, _ = plan(gait, v, ticks=550, study=study)
-            print(f"| {gait} | {v} | {name} | " + fmt(judge(rows)) + " |")
-
-
-# the changes: (gait, speed, what is asked at which tick)
-SCENARIOS = [("walk", 40.6, ["200:speed=72.5"]), ("walk", 58.0, ["300:stop"]), ("walk", 58.0, ["300:halt"]),
-             ("walk", 58.0, ["200:steer=1", "350:dir=back"]), ("trot", 100.8, ["200:speed=201.6"]),
-             ("trot", 144.0, ["300:stop"]), ("trot", 201.6, ["300:halt"]), ("crawl", 22.2, ["300:stop"]),
-             ("walk", 58.0, ["200:gait=trot"])]
-
-
-def scenarios(engines: dict) -> None:
-    """Each change from tick 0 to its end: the largest tilt and error, the ticks until done, the falls."""
-    print("| gait | speed | asked | engine | largest tilt | largest error | error rms p / r | done at tick | fell |")
-    print("|---|---|---|---|---|---|---|---|---|")
-    for gait, v, at in SCENARIOS:
-        for name, study in engines.items():
-            rows, _, done = plan(gait, v, ticks=900, at=[change(x) for x in at], study=study)
-            sim = play(rows)
-            pred = {r.tick: (r.pitch, r.roll) for r in rows}
-            w = [i for i, t in enumerate(sim["tick"]) if 50 <= t < len(rows)]
-            ep = [sim["pitch"][i] - pred[sim["tick"][i]][0] for i in w]
-            er = [sim["roll"][i] - pred[sim["tick"][i]][1] for i in w]
-            rms = lambda x: math.sqrt(sum(a * a for a in x) / max(1, len(x)))  # noqa: E731
-            tilt = max((max(abs(sim["pitch"][i]), abs(sim["roll"][i])) for i in w), default=0.0)
-            print(f"| {gait} | {v} | {' '.join(at)} | {name} | {tilt:.1f} | {max(map(abs, ep + er)):.1f} "
-                  f"| {rms(ep):.2f} / {rms(er):.2f} | {done if done is not None else '-'} | {sim['fell']} |")
+HEAD = "margin | roll / pitch swing | error rms p / r | largest | speed | yaw | fastest joint"
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("table", "one", "changes"))
-    ap.add_argument("gait", nargs="?", default="walk")
-    ap.add_argument("speed", nargs="?", type=float)
-    ap.add_argument("--at", action="append", default=[])
-    ap.add_argument("--ticks", type=int, default=550)
-    ap.add_argument("--warm", type=int, default=150)
+    ap.add_argument("what", choices=("table", "changes", "heading"))
     ap.add_argument("--study", action="append", default=[],
                     help="NAME[;KEY=VALUE...]: the gait's or the solver's numbers changed (more than one: compared)")
-    ap.add_argument("--gaits", default="", help="table: only these gaits (comma separated)")
+    ap.add_argument("--gaits", default="walk,trot,crawl", help="only these gaits (comma separated)")
     a = ap.parse_args(argv)
-    bins = studies(a.study) if a.study else {"engine": {}}
-    if a.what == "changes":
-        scenarios(bins)
-        return 0
+    studies = {"engine": {}}
+    if a.study:
+        studies = {name: {k: float(v) for k, v in (x.split("=", 1) for x in sets)}
+                   for name, *sets in (s.split(";") for s in a.study)}
+    gaits = a.gaits.split(",")
     if a.what == "table":
-        g = a.gaits.split(",") if a.gaits else None
-        table(bins, [c for c in CASES if g is None or c[0] in g])
-        return 0
-    print(HEAD)
-    for name, study in bins.items():
-        rows, stats, done = plan(a.gait, a.speed, ticks=a.ticks, at=[change(x) for x in a.at], study=study)
-        r = judge(rows, warm=a.warm)
-        print(f"| {a.gait} | {a.speed} | {name} | " + fmt(r) + f" | stats {stats} done {done}")
+        print(f"| gait | speed | engine | {HEAD} | worst / falls of the model errors |")
+        for gait, v in (c for c in CASES if c[0] in gaits):
+            for name, study in studies.items():
+                w = walked(gait, v, study=study).part(150)
+                off = [walked(gait, v, p, study=study).part(150) for p in ERRORS.values()]
+                print(f"| {gait} | {v} | {name} | {line(w)} | {max(abs(o.error).max() for o in off):.1f} / "
+                      f"{sum(o.fell for o in off)} |")
+    elif a.what == "changes":
+        print(f"| gait | speed | asked | engine | ticks | {HEAD} |")
+        for gait, v, at in (c for c in CHANGES if c[0] in gaits):
+            for name, study in studies.items():
+                w = walked(gait, v, ticks=900, at=at, study=study).part(50)
+                print(f"| {gait} | {v} | {at} | {name} | {len(w.rows) + 50} | {line(w)} |")
+    else:
+        print(f"| gait | speed | body | hold | {HEAD} | trim (learned) |")
+        for gait, v in (c for c in CASES if c[0] in gaits):
+            for hold in (False, True):
+                w = walked(gait, v, SLIPS, ticks=1000, hold=hold).part(550)
+                print(f"| {gait} | {v} | left feet slip | {'on' if hold else 'off'} | {line(w)} | "
+                      f"{w.held[-1][0]:+.2f} ({w.held[-1][1]:+.2f}) |")
     return 0
 
 

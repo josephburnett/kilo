@@ -1,19 +1,17 @@
-"""The body model judged by prediction (kilo.measure.score): recorded FEET
-replayed through the model and the virtual body against what the tilt sensor read; and the virtual
-body's legs with their own servo timing and give (kilo.vbody.physics)."""
+"""The body model judged by prediction (kilo.measure.score): recorded walks and tricks
+replayed on the model against what the tilt sensor read."""
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from kilo import engine
 from kilo.measure import score as S
 from kilo.planner.model import BodyModel
-from kilo.vbody.physics import Physics
 
 FIXTURE = Path(__file__).parent / "fixtures" / "model_score_2026_11_22.json"
 M = BodyModel()
@@ -29,7 +27,7 @@ def test_the_fixture_round_trips(segs, tmp_path):
     again = S.load_segments([p])
     assert [s.name for s in again] == [s.name for s in segs]
     for a, b in zip(segs, again):
-        assert a.k0 == b.k0 and a.feet.keys() == b.feet.keys()
+        assert a.k0 == b.k0 and a.keys == b.keys
         assert np.allclose(np.nan_to_num(a.meas), np.nan_to_num(b.meas))
 
 
@@ -55,95 +53,23 @@ def test_the_imu_offset_is_what_makes_the_pitch(segs):
     assert b["rms_pitch"] > a["rms_pitch"] + 1.0
 
 
-def test_the_search_finds_the_imu_offset_and_its_spread(segs):
-    """Started half a degree off, one round of the search goes back toward the model's IMU offset (2
-    to 3 deg nose down on these four recordings; a round moves a number at most four of its steps),
-    and every boot has its own best value near it."""
+def test_the_fit_finds_the_imu_offset_and_its_spread(segs):
+    """Started half a degree off, the fit goes back to the IMU offset these four recordings show (2 to 3 deg nose
+    down), and every boot has its own best value near it."""
     ev = S.Evaluator(segs, procs=1)
-    try:
-        m0 = replace(M, imu_pitch_deg=1.8)
-        out = S.fit(ev, m0, S.Judge(), ["imu_pitch"], rounds=1)
-        assert out.cost < out.cost0 and 2.0 < out.values["imu_pitch"] < 3.0, out.values
-        sp = S.spread(ev, M, S.Judge(), "imu_pitch", [2.0, 2.15, 2.3, 2.45, 2.6])
-        assert len(sp["boots"]) >= 3 and 2.0 < sp["median"] < 2.9 and sp["pm"] < 0.3, sp
-    finally:
-        ev.close()
+    out = S.fit(ev, replace(M, imu_pitch_deg=1.8), ["imu_pitch"])
+    assert out.cost < out.cost0 and 2.0 < out.values["imu_pitch"] < 3.0, out.values
+    sp = S.spread(ev, M, "imu_pitch", [2.0, 2.15, 2.3, 2.45, 2.6])
+    assert len(sp["boots"]) >= 3 and 2.0 < sp["median"] < 2.9 and sp["pm"] < 0.3, sp
 
 
 def test_values_by_name_round_trip():
-    v = S.values_of(M, S.Judge())
-    m2, j2 = S.with_values(M, S.Judge(), {"com_x": 1.5, "give_lf": 1.4, "lag_lf": 20.0, "dz_rb": -0.5, "inset": 7})
-    w = S.values_of(m2, j2)
-    assert (w["com_x"], w["give_lf"], w["lag_lf"], w["dz_rb"], w["inset"]) == (1.5, 1.4, 20.0, -0.5, 7.0)
+    v = S.values_of(M)
+    m2 = S.with_values(M, {"com_x": 1.5, "give_lf": 1.4, "lag_lf": 20.0, "dz_rb": -0.5})
+    w = S.values_of(m2)
+    assert (w["com_x"], w["give_lf"], w["lag_lf"], w["dz_rb"]) == (1.5, 1.4, 20.0, -0.5)
     assert m2.servo_give[8] == m2.servo_give[12] == 1.4 and m2.servo_lag_d_ms[12] == 20.0
-    assert all(w[k] == v[k] for k in v if k not in ("com_x", "give_lf", "lag_lf", "dz_rb", "inset", "twist"))
-
-
-# ---- the virtual body's legs --------------------------------------------------------------------------
-def _stand(model: BodyModel, ticks: int = 60, cmd=None, give: bool = True) -> Physics:
-    ph = Physics(model, legs_give=give)
-    z = model.stance_height(205)
-    for k in range(ticks):
-        xs, zs = [0.0] * 4, [z] * 4
-        if cmd:
-            cmd(k, xs, zs)
-        ph.command(xs, zs)
-        ph.step()
-    return ph
-
-
-def test_rigid_legs_by_default():
-    """The walks' virtual body keeps rigid legs unless asked (legs_give); the score's judge asks."""
-    ph = _stand(M, give=False)
-    assert ph.give is None and ph.sink == [0.0] * 4
-    assert S.Judge().legs_give
-    assert ph.leg_lag_ms == [M.servo_lag_ms] * 4 and ph.leg_tau_ms == [M.servo_tau_ms] * 4
-
-
-def test_legs_that_give_sink_toward_the_mass():
-    """The centre of mass 5 mm to the left on legs that give: the left feet carry more and sink more,
-    so he rolls left side down (roll +), and more with a softer left front leg."""
-    flat = replace(M, leg_dz_mm=(0.0, 0.0, 0.0, 0.0))  # no twist: the give alone
-    soft = replace(flat, sag_deg_per_kg_cm=4.0, com_dy_mm=5.0, servo_give=(1.0,) * 16)
-    ph = _stand(soft)
-    assert ph.sink[0] > ph.sink[1] and ph.sink[3] > ph.sink[2]
-    assert ph.roll > 0.05
-    lf = list(soft.servo_give)
-    lf[8] = lf[12] = 2.0
-    ph2 = _stand(replace(soft, servo_give=tuple(lf)))
-    assert ph2.roll > ph.roll and ph2.sink[0] > ph.sink[0]
-    # rigid legs with the same mass: level
-    assert abs(_stand(replace(flat, com_dy_mm=5.0), give=False).roll) < 1e-9
-
-
-def test_a_slower_leg_answers_later():
-    """The left front leg told to shorten 6 mm: with its servos 40 ms later the nose goes down later."""
-    def drop(k, xs, zs):
-        if k >= 10:
-            zs[0] -= 6.0
-
-    def first_tilt(model):
-        ph = Physics(model, legs_give=False)
-        z = model.stance_height(205)
-        for k in range(40):
-            xs, zs = [0.0] * 4, [z] * 4
-            drop(k, xs, zs)
-            ph.command(xs, zs)
-            ph.step()
-            if abs(ph.pitch) > 0.3:
-                return k
-        return None
-    lag = list(M.servo_lag_d_ms)
-    lag[8] = lag[12] = 40.0
-    a, b = first_tilt(M), first_tilt(replace(M, servo_lag_d_ms=tuple(lag)))
-    assert a is not None and b is not None and b - a == 2
-
-
-def test_a_longer_leg_tilts_the_body():
-    """leg_dz_mm: both front legs 2 mm longer than commanded lift the nose (pitch nose down +: negative)."""
-    m = replace(M, leg_dz_mm=(2.0, 2.0, 0.0, 0.0))
-    ph = _stand(m, give=False)
-    assert ph.pitch == pytest.approx(-math.degrees(math.atan(2.0 / m.length_mm)), abs=0.05)
+    assert all(w[k] == v[k] for k in v if k not in ("com_x", "give_lf", "lag_lf", "dz_rb", "twist"))
 
 
 def _trick_stream():
@@ -175,7 +101,7 @@ def test_trick_runs_are_fitting_data_when_asked(tmp_path):
     segs = S.segments_of(30, s, tricks=True)
     assert len(segs) == 1
     seg = segs[0]
-    assert seg.what == "trick:nod" and len(seg.keys) == 3 and not seg.feet and seg.n == 80
+    assert seg.what == "trick:nod" and len(seg.keys) == 3 and seg.n == 80
     assert seg.plan[15][0] == pytest.approx(-2.0) and seg.plan[-1][0] == 0.0  # the keys' predicted pitch
     pred = S.replay(seg, M)
     assert np.isfinite(pred).all()
@@ -216,8 +142,8 @@ def test_the_self_measurement_is_a_segment_of_its_own():
         segs = S.segments_of(23, s, tricks=tricks)
         assert [g.what for g in segs] == ["measure"], tricks
         g = segs[0]
-        assert g.n == 80 and len(g.feet) == 80 and not g.keys
-        assert g.feet[g.k0 + 79].z_mm[0] == pytest.approx(78.0) and np.isfinite(g.meas).all()
+        assert g.n == 80 and len(g.keys) == 80
+        assert g.keys[g.k0 + 79].leg[1] == 78 * 4 and np.isfinite(g.meas).all()
 
 
 
@@ -236,7 +162,7 @@ def _trot_groups(fitted: bool = True) -> list[dict]:
 
 
 def _trot_rms(m: BodyModel, extra_ms: float) -> tuple[float, float]:
-    """(rms, catch) over the fitted groups: the tips the pendulum gives (BodyModel.trot_rock_deg, at the
+    """(rms, catch) over the fitted groups: the tips the pendulum gives (kilo.engine.trot_tip_deg, at the
     pairs' recorded landing) against the recorded ones, with the catch that fits them best (the feet's
     catch is the referee's own: the engine lands each pair where the tip is 0, which no catch changes)."""
     from kilo.logs import learn
@@ -252,13 +178,14 @@ def test_the_trot_pendulum_predicts_the_recorded_rock():
     number between 67 and 90 ms). The servos' dead time and response (50 + 70 ms) in its place miss by
     more than half as much again: it is a number of its own. The longer swings are not fitted by any
     number (worklist "The trot's rock")."""
-    # the pendulum's tip is 0 where the engine lands a pair (gait.cpp pendulum_land_x: com x + k v tau)
-    cx, _, ch = M.stance_com()
-    tau = M.tau_s(ch)
+    # the tip is 0 at one landing, rising with how far short of it the pair lands, and it is where the engine lands
+    # a pair: further ahead the faster the walk
+    lands = []
     for w, v in ((8, 144.0), (11, 201.6), (8, -57.6)):
-        x = ((w - 1) * 20.0 + M.trot_rock_extra_ms) / 1000.0 / tau
-        land = cx + (math.sinh(x) - x) / (math.cosh(x) - 1.0) * v * tau
-        assert abs(M.trot_rock_deg(w, v, land)) < 1e-9
+        a, b = engine.trot_tip_deg(w, v, 0.0), engine.trot_tip_deg(w, v, 10.0)
+        lands.append(10.0 * a / (a - b))
+        assert a > b and abs(engine.trot_tip_deg(w, v, lands[-1])) < 1e-3
+    assert lands[1] > lands[0] > M.stance_com()[0] > lands[2]
     rms, catch = _trot_rms(M, M.trot_rock_extra_ms)
     assert rms < 0.9 and 1.5 < catch < 4.0, (rms, catch)
     best = min((_trot_rms(M, float(e))[0], e) for e in range(0, 201, 2))
@@ -266,6 +193,6 @@ def test_the_trot_pendulum_predicts_the_recorded_rock():
     assert _trot_rms(M, M.servo_lag_ms + M.servo_tau_ms)[0] > 1.5 * rms
 
 
-# The pinned score (degrees rms) of the spec's model on the fixture (0.60 / 1.07).
-SCORE_PITCH = 0.65
+# The pinned score (degrees rms) of the spec's model on the fixture (0.67 / 1.14).
+SCORE_PITCH = 0.70
 SCORE_ROLL = 1.15

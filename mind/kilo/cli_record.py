@@ -489,12 +489,10 @@ def analysis_text(s: flight.Stream, run: flight.RunSpan | None, kind: str) -> st
     if run is None:
         return "  (the run's start and end marks are not in the data)"
     if kind == "measure":
-        from kilo.measure import record
-
-        try:
-            return record.summary(record.run_of(s, run))
-        except record.RecordError as e:
-            return f"  {e}"
+        lo, hi = flight.span_of(s, run)
+        end = next((m.fields for m in s.marks if m.word == "end" and lo <= m.t_us <= hi), {})
+        return (f"  self-measurement: {end.get('ticks', '?')} ticks, {end.get('tips', '?')} tips; end "
+                f"{end.get('reason', '?')}: {end.get('why', '?')}\n  fit it: kilo model fit FILE.krec")
     if kind == "trick":
         return trickrec.format_analysis(trickrec.analyze(trickrec.trick_run(s, run)))
     w = flight.walk_of(s, run)

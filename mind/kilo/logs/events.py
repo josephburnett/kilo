@@ -904,15 +904,16 @@ class WatchSample:
     over: int
 
 
+def watch_sample(t_us: int, w: Any) -> WatchSample:
+    """A WATCH record's fields as a sample (kilo.logs.watch asks the same of the watch run again)."""
+    F = P.WatchFlags
+    return WatchSample(t_us, w.tick, w.watch_ms, w.frame, bool(w.flags & F.WATCHED), w.nose_model / A16,
+                       w.roll_model / A16, bool(w.flags & F.ROLL_MODELLED), w.ahead_roll / A16,
+                       w.ahead_pitch / A16, w.room_roll / A16, w.room_pitch / A16,
+                       bool(w.flags & F.TAKES_ROLL), bool(w.flags & F.TAKES_PITCH), bool(w.flags & F.PAST),
+                       bool(w.flags & F.OWN_BAND), w.over)
+
+
 def watch(s: flight.Stream) -> list[WatchSample]:
     """Each reading the mind's watch compared (a typed recording; none before)."""
-    F = P.WatchFlags
-    out = []
-    for r in s.of(R.WATCH):
-        w = r.rec
-        out.append(WatchSample(r.t_us, w.tick, w.watch_ms, w.frame, bool(w.flags & F.WATCHED), w.nose_model / A16,
-                               w.roll_model / A16, bool(w.flags & F.ROLL_MODELLED), w.ahead_roll / A16,
-                               w.ahead_pitch / A16, w.room_roll / A16, w.room_pitch / A16,
-                               bool(w.flags & F.TAKES_ROLL), bool(w.flags & F.TAKES_PITCH), bool(w.flags & F.PAST),
-                               bool(w.flags & F.OWN_BAND), w.over))
-    return out
+    return [watch_sample(r.t_us, r.rec) for r in s.of(R.WATCH)]

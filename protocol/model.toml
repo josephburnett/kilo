@@ -221,8 +221,7 @@ model = true
 
 # ---------------------------------------------------------------------------
 # Shared defaults and limits. Not wire layout: numbers that the body, the mind
-# (kilo.body.client, kilo.tricks.model) and the virtual body (kilo.vbody.sim)
-# all use.
+# (kilo.body.client, kilo.tricks.model) all use.
 # gen.py emits them as #defines and flash-table initializers (C, so they cost
 # no RAM) and as plain data (Python). Changing one here changes the body's binary: reflash.
 
