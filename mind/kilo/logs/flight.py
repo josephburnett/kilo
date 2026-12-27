@@ -4,7 +4,7 @@
 From boot the mind records, in RAM, every body link frame both ways (all
 TELEMETRY, EVENTs, JOINTS; POSE, postures; HEARTBEATs only counted;
 recordings before protocol 3.0 hold FEET and trick commands instead,
-decoded by kilo.logs.proto2), every log line, and during a walk or a trick what the planner or
+named by kilo.logs.proto2), every log line, and during a walk or a trick what the planner or
 the trick player did. It keeps this as BLOCKS of host.record_block_bytes
 (16 KiB): a 36-byte header (``P.RecordBlockHeader``: magic "KFR1", the
 boot's number, the block's number, its size, the mind's clock at its start,
@@ -19,18 +19,14 @@ exactly as the mind holds them.
     w = flight.walk_of(s, s.runs[0])               # a walkrec.Walk: kilo log walk's analysis
     s2 = s.between(t_from_us, t_to_us)            # a time slice
 
-Record kinds (``P.WalkRecord``): RX/TX a body link frame (type, seq,
-payload), PLAN/PLANNER a walk's planned tick and the planner's counters,
-MARK a text line ("word key=value ..."), REDUCED/RAW a part of a picture (``s.parts``), LOG one line of the mind's log
-(level, text), RUN the start or end of a run (``P.RunMark``: id, kind
-walk/trick, begin/end), and the typed records (PLAY_BEGIN .. PI_POWER,
-``P.RECORDS``: a struct and its texts) in ``s.typed``: what the mind
-decided, as data. ``kilo.logs.events`` reads them (and, for recordings
-made before them, the same facts from the text).
-
-The file this writes (``.krec``): magic ``b"KILOREC\\n"``, u16 LE meta
-length, meta (UTF-8 JSON: what was fetched, from which mind and when, the
-mind's uptime then, ``start_wall``), then the raw block bytes.
+The reader is the kernel's (kernel/mind/record/reader.h through
+``kilo.core.recording``: every record's layout, how older versions read,
+what damage does); a Stream shows what it found as Python objects, each
+list made when it is first asked for. ``s.rec`` is the reader's recording:
+``s.stream("PITCH")`` a named stream (protocol/streams.toml) as times and
+values. What a recording made before the typed records holds as sentences
+the reader has made into those records (``Typed.made``), so ``s.of(KEY)``
+is every recording's keys.
 
 Times: every record's time is the mind's clock in microseconds (the block's
 t0 + the record's t_us); ``uptime_s`` subtracts the mind's start, which the
@@ -41,31 +37,30 @@ REC_STATUS.clock_ms gives it; else 0: the Pi's clock starts near 0). A
 
 from __future__ import annotations
 
-import struct
-import zlib
-from dataclasses import dataclass, field
+import bisect
+import functools
+import json
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable
 
-from kilo.logs import proto2, walkrec
+import numpy as np
+
+from kilo.core import recording
+from kilo.logs import walkrec
 from kilo.protocol import kilo_protocol as P
 
 FILE_MAGIC = b"KILOREC\n"
-BLOCK_MAGIC = P.HOST_RECORD_BLOCK_MAGIC
-BLOCK_BYTES = P.HOST_RECORD_BLOCK_BYTES
-HDR = P.RecordBlockHeader.SIZE
-_REC = struct.Struct("<BBI")
-_LONG = struct.Struct("<BBIBB")  # P.WalkRecordLongHeader: kinds from host.record_long_kind up
 PREROLL_US = P.HOST_WALK_PREROLL_MS * 1000
 POSTROLL_US = P.HOST_WALK_POSTROLL_MS * 1000
 LEVEL_TAG = "DIWE"
-NOT_A_BLOCK = 0xFFFFFFFF  # a header's seq: kilo.pictures' stand-in for bytes that were no block (records: how many)
-_MAGIC_BYTES = struct.pack("<I", BLOCK_MAGIC)
+_BLOCK_MAGIC = P.RecordBlockHeader(magic=P.HOST_RECORD_BLOCK_MAGIC).pack()[:4]
+_ALONE = {t for t, c in P.MESSAGES.items() if c.MAX_LEN != c.MIN_LEN or c.MAX_LEN == 0}  # decoded one by one: a tail
 
 
 def is_blocks(data: bytes) -> bool:
     """Whether data starts with a flight-recorder block (host.walk_format 2 on)."""
-    return len(data) >= 4 and data[:4] == _MAGIC_BYTES
+    return data[:4] == _BLOCK_MAGIC
 
 
 # ---- what is in it -----------------------------------------------------------------------
@@ -102,6 +97,7 @@ class Typed:
     kind: int
     rec: Any
     texts: dict[str, str]
+    made: bool = False  # from an older recording's sentences (kernel/mind/record/old_text.h)
 
 
 @dataclass
@@ -128,20 +124,141 @@ class RunSpan:
         return f"{self.kind} {self.id}"
 
 
-@dataclass
+def _slice(what: Callable[["Stream"], list], at: Callable[[Any], int]) -> Any:
+    """A list of a recording's records, made once for the whole recording; a stretch of it (between()) has the
+    part of the same objects between its times."""
+    def get(self: "Stream") -> list:
+        if self._whole is None:
+            return what(self)
+        rows = getattr(self._whole, what.__name__[1:])
+        return rows[bisect.bisect_left(rows, self._lo, key=at):bisect.bisect_right(rows, self._hi, key=at)]
+    p = functools.cached_property(get)
+    p.__doc__ = what.__doc__
+    return p
+
+
+def _of_record(r: Any) -> int:
+    return r.t_us
+
+
+def _of_pair(r: Any) -> int:
+    return r[0]
+
+
 class Stream:
-    meta: dict[str, Any] = field(default_factory=dict)
-    blocks: list[Block] = field(default_factory=list)
-    frames: list[walkrec.Frame] = field(default_factory=list)
-    marks: list[walkrec.Mark] = field(default_factory=list)
-    logs: list[LogRec] = field(default_factory=list)
-    plans: list[tuple[int, Any]] = field(default_factory=list)
-    planner: list[tuple[int, Any]] = field(default_factory=list)
-    run_marks: list[tuple[int, Any]] = field(default_factory=list)  # (t_us, P.RunMark)
-    typed: list[Typed] = field(default_factory=list)
-    parts: list[PicturePart] = field(default_factory=list)
-    bad_records: int = 0
-    garbage: int = 0     # bytes between blocks that were not a block
+    """What a recording holds, or a stretch of it (between())."""
+
+    def __init__(self, rec: recording.Recording, meta: dict[str, Any] | None = None, whole: "Stream | None" = None,
+                 lo: int = recording.FROM, hi: int = recording.TO) -> None:
+        self.rec = rec
+        self.meta: dict[str, Any] = dict(meta or {})
+        self._whole, self._lo, self._hi = whole, lo, hi
+
+    def _items(self, *kinds: int) -> np.ndarray:
+        i = self.rec.items
+        return i[np.isin(i["kind"], kinds)]
+
+    def _rows(self, kind: int, cls: Any) -> list[tuple[int, Any]]:
+        return list(zip(self._items(kind)["t_us"].tolist(), cls.rows(self.rec.rows(kind))))
+
+    def _frames(self) -> list[walkrec.Frame]:
+        """Every link frame (not those made from an older log's sentences), its message decoded where its type is
+        known."""
+        messages: dict[tuple[int, int, bool], Any] = {}
+        out = []
+        raw = self.rec.bytes
+        for t, at, n, kind, typ, seq, flags in self._items(P.WalkRecord.RX, P.WalkRecord.TX).tolist():
+            old, payload = bool(flags & recording.OLD), raw[at:at + n]
+            alone = not old and typ in _ALONE
+            key = (kind, typ, old)
+            if not alone and key not in messages:
+                cls = (P.OLD_MESSAGES if old else P.MESSAGES).get(typ)
+                messages[key] = iter(cls.rows(self.rec.rows(*key))) if cls is not None else None
+            try:
+                msg = P.MESSAGES[typ].unpack(payload) if alone else next(messages[key]) if messages[key] is not None else None
+            except P.PayloadError:
+                msg = None
+            if not flags & recording.MADE:
+                out.append(walkrec.Frame(t, "rx" if kind == P.WalkRecord.RX else "tx", typ, seq, payload, msg, old))
+        return out
+
+    def _marks(self) -> list[walkrec.Mark]:
+        raw = self.rec.bytes
+        i = self._items(P.WalkRecord.MARK)
+        return [walkrec.Mark(t, *recording.mark(raw[at:at + n]))
+                for t, at, n in zip(i["t_us"].tolist(), i["at"].tolist(), i["len"].tolist())]
+
+    def _logs(self) -> list[LogRec]:
+        raw = self.rec.bytes
+        i = self._items(P.WalkRecord.LOG)
+        return [LogRec(t, raw[at], raw[at + 1:at + n].decode("utf-8", "replace"))
+                for t, at, n in zip(i["t_us"].tolist(), i["at"].tolist(), i["len"].tolist()) if n]
+
+    def _plans(self) -> list[tuple[int, Any]]:
+        return self._rows(P.WalkRecord.PLAN, P.WalkPlan)
+
+    def _planner(self) -> list[tuple[int, Any]]:
+        return self._rows(P.WalkRecord.PLANNER, P.WalkPlanner)
+
+    def _run_marks(self) -> list[tuple[int, Any]]:
+        return self._rows(P.WalkRecord.RUN, P.RunMark)
+
+    def _typed(self) -> list[Typed]:
+        out: list[tuple[int, Typed]] = []
+        for kind, (cls, names) in P.RECORDS.items():
+            where = np.flatnonzero(self.rec.items["kind"] == kind)
+            if not len(where):
+                continue
+            i = self.rec.items[where]
+            texts = [dict(zip(names, t)) for t in zip(*(self.rec.texts(kind, k) for k in range(len(names))))] \
+                if names else [{}] * len(i)
+            out += [(n, Typed(t, int(kind), rec, dict(x), bool(f & recording.MADE))) for n, t, rec, x, f in
+                    zip(where.tolist(), i["t_us"].tolist(), cls.rows(self.rec.rows(kind)), texts, i["flags"].tolist())]
+        return [r for _, r in sorted(out, key=_of_pair)]
+
+    def _parts(self) -> list[PicturePart]:
+        out = []
+        raw, head = self.rec.bytes, P.RecPicture.SIZE
+        for kind in (P.WalkRecord.REDUCED, P.WalkRecord.RAW):
+            i = self._items(kind)
+            for t, at, n, h in zip(i["t_us"].tolist(), i["at"].tolist(), i["len"].tolist(),
+                                   P.RecPicture.rows(self.rec.rows(kind))):
+                rest = raw[at + head:at + n]
+                if h.flags & P.PictureFlags.DIGEST:
+                    d = P.PictureDigest.unpack(rest)
+                    out.append(PicturePart(t, int(kind), h, d.bytes, None, bytes(d.sha256)))
+                else:
+                    out.append(PicturePart(t, int(kind), h, len(rest), rest, None))
+        out.sort(key=lambda x: (x.t_us, x.head.offset))
+        return out
+
+    frames: list[walkrec.Frame] = _slice(_frames, _of_record)
+    marks: list[walkrec.Mark] = _slice(_marks, _of_record)
+    logs: list[LogRec] = _slice(_logs, _of_record)
+    plans: list[tuple[int, Any]] = _slice(_plans, _of_pair)
+    planner: list[tuple[int, Any]] = _slice(_planner, _of_pair)
+    run_marks: list[tuple[int, Any]] = _slice(_run_marks, _of_pair)  # (t_us, P.RunMark)
+    typed: list[Typed] = _slice(_typed, _of_record)
+    parts: list[PicturePart] = _slice(_parts, _of_record)
+
+    @functools.cached_property
+    def blocks(self) -> list[Block]:
+        return [Block(**b) for b in self.rec.blocks]
+
+    @property
+    def bad_records(self) -> int:
+        return self.rec.says["bad_records"]
+
+    @property
+    def garbage(self) -> int:
+        """Bytes between blocks that were not a block."""
+        return self.rec.says["garbage"]
+
+    def stream(self, name: str) -> tuple[np.ndarray, np.ndarray]:
+        """A named stream's times and values (kilo.core.recording)."""
+        t, v = self.rec.stream(name)
+        keep = (t >= self._lo) & (t <= self._hi)
+        return t[keep], v[keep]
 
     @property
     def bad_blocks(self) -> list[Block]:
@@ -173,41 +290,19 @@ class Stream:
         ms = ((t_us // 1000) - self.mind_t0_ms) & 0xFFFFFFFF
         return ms / 1000 + (t_us % 1000) / 1e6
 
-    @property
+    @functools.cached_property
     def runs(self) -> list[RunSpan]:
-        out: dict[int, RunSpan] = {}
-        order: list[int] = []
-        for t, r in self.run_marks:
-            kind = "trick" if r.kind == P.RunKind.TRICK else "walk"
-            if r.id not in out:
-                out[r.id] = RunSpan(r.id, kind, None, None)
-                order.append(r.id)
-            if r.event == P.RunEvent.BEGIN:
-                out[r.id].begin_us = t
-            elif r.event == P.RunEvent.END:
-                out[r.id].end_us = t
-        return [out[i] for i in order]
+        return [RunSpan(r["id"], "trick" if r["kind"] == P.RunKind.TRICK else "walk", _known(r["begin_us"]), _known(r["end_us"]))
+                for r in self.rec.runs(self._lo, self._hi)]
 
     def run(self, run_id: int) -> RunSpan | None:
         return next((r for r in self.runs if r.id == run_id), None)
 
     def between(self, t_from: int | None, t_to: int | None) -> "Stream":
         """The records with t_from <= t <= t_to (None: no bound)."""
-        lo = -1 << 62 if t_from is None else t_from
-        hi = 1 << 62 if t_to is None else t_to
-
-        def inside(t: int) -> bool:
-            return lo <= t <= hi
-        s = Stream(meta=dict(self.meta), blocks=list(self.blocks), bad_records=self.bad_records, garbage=self.garbage)
-        s.frames = [f for f in self.frames if inside(f.t_us)]
-        s.marks = [m for m in self.marks if inside(m.t_us)]
-        s.logs = [g for g in self.logs if inside(g.t_us)]
-        s.plans = [p for p in self.plans if inside(p[0])]
-        s.planner = [p for p in self.planner if inside(p[0])]
-        s.run_marks = [r for r in self.run_marks if inside(r[0])]
-        s.typed = [r for r in self.typed if inside(r.t_us)]
-        s.parts = [r for r in self.parts if inside(r.t_us)]
-        return s
+        lo = self._lo if t_from is None else max(self._lo, t_from)
+        hi = self._hi if t_to is None else min(self._hi, t_to)
+        return Stream(self.rec, self.meta, self._whole or self, lo, hi)
 
     def of(self, kind: int) -> list[Typed]:
         """The typed records of one kind (``P.WalkRecord.KEY``, ...), in time order."""
@@ -218,153 +313,18 @@ class Stream:
                 if f.direction == "rx" and isinstance(f.msg, P.Telemetry)]
 
 
-def raw_records(body: bytes) -> Iterator[tuple[int, int, int, int, int, int]]:
-    """A block's records as they lie: (where its header starts, kind, t_us, where its payload starts, the
-    payload's length, the bytes of it that are there: fewer when the body ends within it). It ends where not even
-    a header is left."""
-    i, n = 0, len(body)
-    while i + _REC.size <= n:
-        kind, ln, t = _REC.unpack_from(body, i)
-        at = i + _REC.size
-        if kind >= P.HOST_RECORD_LONG_KIND:
-            if i + _LONG.size > n:
-                return
-            ln += _LONG.unpack_from(body, i)[3] << 8
-            at = i + _LONG.size
-        yield i, kind, t, at, ln, min(ln, n - at)
-        i = at + ln
-
-
-def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
-    for _, kind, t, at, ln, have in raw_records(body):
-        payload = body[at:at + have]
-        if have < ln:
-            s.bad_records += 1  # cut off: the block was still being written
-            return
-        ta = t0 + t
-        try:
-            if kind in (P.WalkRecord.RX, P.WalkRecord.TX):
-                typ, seq, data = payload[0], payload[1], bytes(payload[2:])
-                try:
-                    msg = proto2.decode_payload(typ, data)
-                except (KeyError, ValueError, P.PayloadError, struct.error):
-                    msg = None
-                s.frames.append(walkrec.Frame(ta, "rx" if kind == P.WalkRecord.RX else "tx", typ, seq, data, msg))
-            elif kind == P.WalkRecord.PLAN:
-                s.plans.append((ta, P.WalkPlan.unpack(payload)))
-            elif kind == P.WalkRecord.PLANNER:
-                s.planner.append((ta, P.WalkPlanner.unpack(payload)))
-            elif kind == P.WalkRecord.MARK:
-                text = payload.decode("ascii", "replace")
-                word, fields = parse_mark(text)
-                s.marks.append(walkrec.Mark(ta, word, fields))
-            elif kind == P.WalkRecord.LOG:
-                s.logs.append(LogRec(ta, payload[0], payload[1:].decode("utf-8", "replace")))
-            elif kind == P.WalkRecord.RUN:
-                s.run_marks.append((ta, P.RunMark.unpack(payload)))
-            elif kind in P.RECORDS:
-                cls, names = P.RECORDS[kind]
-                rec = cls.unpack(bytes(payload[:cls.SIZE]))
-                parts = bytes(payload[cls.SIZE:]).split(b"\0") if names else []
-                texts = {k: (parts[i].decode("ascii", "replace") if i < len(parts) else "") for i, k in enumerate(names)}
-                s.typed.append(Typed(ta, kind, rec, texts))
-            elif kind in (P.WalkRecord.REDUCED, P.WalkRecord.RAW):
-                h = P.RecPicture.unpack(bytes(payload[:P.RecPicture.SIZE]))
-                rest = bytes(payload[P.RecPicture.SIZE:])
-                if h.flags & P.PictureFlags.BLOCK:  # a stretch nothing could be read in
-                    s.bad_records += 1
-                elif h.flags & P.PictureFlags.DIGEST:
-                    d = P.PictureDigest.unpack(rest)
-                    s.parts.append(PicturePart(ta, kind, h, d.bytes, None, bytes(d.sha256)))
-                else:
-                    s.parts.append(PicturePart(ta, kind, h, len(rest), rest, None))
-            else:
-                s.bad_records += 1
-        except (IndexError, P.PayloadError, struct.error):
-            s.bad_records += 1
-
-
-# MARK words whose last field takes the rest of the line (it may hold spaces).
-TAIL_KEYS = ("reason", "why", "text")
-
-
-def parse_mark(text: str) -> tuple[str, dict[str, str]]:
-    """'end reason=FELL elapsed_ms=900 why=the body fell over' -> ('end', {...}):
-    ``why`` and ``text`` take the rest of the line; ``reason`` does too unless
-    a ``key=`` follows it (a walk's end puts reason last, a trick's first).
-    A ``key`` MARK keeps its whole text as ``text``."""
-    word, _, rest = text.partition(" ")
-    if word == "key":
-        return word, {"text": rest}
-    out: dict[str, str] = {}
-    while rest:
-        rest = rest.lstrip(" ")
-        key, eq, tail = rest.partition("=")
-        if not eq or " " in key:
-            break
-        if key in ("why", "text"):
-            out[key] = tail
-            break
-        value, _, rest = tail.partition(" ")
-        if key == "reason":
-            nxt = rest.lstrip(" ").partition(" ")[0]
-            if "=" not in nxt and rest.strip():  # a walk's reason: the rest of the line
-                out[key] = tail
-                break
-        out[key] = value
-    return word, out
+def _known(t_us: int) -> int | None:
+    return None if t_us == recording.NO_TIME else t_us
 
 
 def parse_blocks(data: bytes, meta: dict[str, Any] | None = None) -> Stream:
-    """Blocks back to back -> a Stream. A block whose CRC fails or whose
-    header is broken is skipped (listed in ``bad_blocks``); a last block cut
-    short is read as far as it goes (``problem`` "cut"); bytes that are not
-    a block are skipped up to the next block magic (``garbage``)."""
-    s = Stream(meta=dict(meta or {}))
-    i, n = 0, len(data)
-    while i + HDR <= n:
-        if data[i:i + 4] != _MAGIC_BYTES:
-            j = data.find(_MAGIC_BYTES, i + 1)
-            j = n if j < 0 else j
-            s.garbage += j - i
-            i = j
-            continue
-        h = P.RecordBlockHeader.unpack(data[i:i + HDR])
-        if h.seq == NOT_A_BLOCK:  # what lay between two blocks (kilo.pictures)
-            s.garbage += h.records
-            i += h.used
-            continue
-        t0 = (h.t0_us_hi << 32) | h.t0_us_lo
-        b = Block(h.seq, h.boot, t0, h.used, h.records, h.skipped, h.crc32, i, min(h.used, n - i))
-        s.blocks.append(b)
-        if h.used < HDR or h.used > BLOCK_BYTES:
-            b.problem = f"bad size {h.used}"
-            j = data.find(_MAGIC_BYTES, i + 4)
-            j = n if j < 0 else j
-            s.garbage += j - i - HDR
-            i = j
-            continue
-        body = data[i + HDR:i + h.used]
-        if len(body) < h.used - HDR:
-            b.problem = "cut"
-        elif h.crc32 != 0 and zlib.crc32(body) != h.crc32:
-            b.problem = "CRC mismatch"
-            i += h.used
-            continue
-        _parse_block_records(s, body, t0)
-        i += h.used
-    if 0 < n - i < HDR and i < n:
-        s.garbage += n - i
-    key = (lambda x: x.t_us)
-    s.frames.sort(key=key)
-    s.marks.sort(key=key)
-    s.logs.sort(key=key)
-    s.plans.sort(key=lambda x: x[0])
-    s.planner.sort(key=lambda x: x[0])
-    s.run_marks.sort(key=lambda x: x[0])
-    s.typed.sort(key=lambda x: x.t_us)
-    s.parts.sort(key=lambda x: (x.t_us, x.head.offset))
-    return s
+    """Blocks back to back -> a Stream (reader.h says what becomes of damaged ones). ValueError: no block in it."""
+    return Stream(recording.Recording(data), meta)
+
+
+def of_log(text: str) -> Stream:
+    """A saved log's text (a card's bN.log) as a Stream: its lines, and what they say as records."""
+    return Stream(recording.Recording(log=text))
 
 
 # ---- runs --------------------------------------------------------------------------------
@@ -394,7 +354,7 @@ def walk_of(s: Stream, run: RunSpan | None = None) -> walkrec.Walk:
     end = run.end_us if run.end_us is not None else hi
     w = walkrec.Walk(meta=dict(s.meta))
     w.meta.setdefault("run", run.id)
-    w.frames = [walkrec.Frame(f.t_us - lo, f.direction, f.type, f.seq, f.payload, f.msg) for f in part.frames]
+    w.frames = [walkrec.Frame(f.t_us - lo, f.direction, f.type, f.seq, f.payload, f.msg, f.old) for f in part.frames]
     w.plans = [(t - lo, p) for t, p in part.plans]
     w.planner = [(t - lo, p) for t, p in part.planner]
     w.marks = [walkrec.Mark(m.t_us - lo, m.word, m.fields) for m in part.marks if begin <= m.t_us <= end]
@@ -413,22 +373,30 @@ def is_krec(path: str | Path) -> bool:
 
 
 def read_file(path: str | Path) -> tuple[dict[str, Any], bytes]:
-    data = Path(path).read_bytes()
-    got = walkrec.split_container(data, FILE_MAGIC)
-    if got is not None:
-        return got
-    if is_blocks(data):  # raw blocks (e.g. copied off the SD card's kilorec/ folder)
-        return {}, data
-    raise ValueError(f"{path}: not a flight recording (.krec, or raw blocks)")
+    """A recording's meta and its blocks (a .krec, or raw blocks copied off the card)."""
+    s = load(path)
+    s.meta.pop("path")
+    return s.meta, s.rec.blocks_data
 
 
 def load(path: str | Path) -> Stream:
-    """A .krec, a .kwalk holding format-2 blocks, or raw blocks (a card file)."""
+    """A .krec, a .kwalk, or raw blocks (a card file). ValueError: none of them."""
+    try:
+        rec = recording.Recording(Path(path).read_bytes())
+        meta = json.loads(rec.meta_json or "{}")
+    except ValueError as e:
+        raise ValueError(f"{path}: not a flight recording ({e})") from None
+    return Stream(rec, dict({"path": str(path)}, **meta))
+
+
+def load_boot(path: str | Path, log: str | Path | None = None) -> Stream:
+    """load(), its uptimes those of the mind's own log: the recording does not say when the mind started on its
+    clock (it starts at 0.8 s), the log saved with it does (log; else kilo-card-bN.log beside rec-card-bN.krec)."""
+    s = load(path)
     p = Path(path)
-    if walkrec.is_kwalk(p):
-        meta, data = walkrec.read_file(p)
-    else:
-        meta, data = read_file(p)
-    s = parse_blocks(data, meta)
-    s.meta.setdefault("path", str(p))
+    saved = Path(log) if log is not None else p.with_name(p.name.replace("rec-card-", "kilo-card-")).with_suffix(".log")
+    if "mind_t0_ms" not in s.meta and saved.is_file():
+        t0 = s.rec.start_by_log(of_log(saved.read_text(encoding="utf-8", errors="replace")).rec)
+        if t0 is not None:
+            s.meta["mind_t0_ms"] = t0 // 1000
     return s

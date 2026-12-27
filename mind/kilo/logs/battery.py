@@ -263,9 +263,8 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
                 "gather" in p.fields.get("names", "").split(",") for p in s.marks
                 if p.word == "path" and begin <= p.t_us <= end):
             design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
-        reached, load_frame = _how_far(s, e, begin, end)
         plays.append(Play(name, boot, begin, end, reason, rested, low, round((t_low - end) / 1e6, 2), cut,
-                          source, design, reached, load_frame,
+                          source, design, e.reached, e.load_frame,
                           _phases(s, run, tel, end, stop, rested) if run is not None else []))
     return plays, skips
 
@@ -307,30 +306,6 @@ def _phases(s: Any, run: Any, tel: list[tuple[int, int]], end: int, stop: int, r
             out.append(dict(name=name, from_s=round((a - tr.play_us) / 1e6, 2), to_s=round((b - tr.play_us) / 1e6, 2),
                             draw_mv=rested - u["load_mv"], **u))
     return out
-
-
-_LOAD_FRAME = re.compile(r"servo load: .*, frame (\d+)\)")
-_LANDING = re.compile(r"landing: from (\S+) the planned way down")
-
-
-def _how_far(s: Any, e: Any, begin: int, end: int) -> tuple[int, int]:
-    """(reached, load_frame) of the play e (kilo.logs.events.PlayEvent) from begin to end: the watch's verdict,
-    else (an older recording) the log's."""
-    v = e.verdict or {}
-    reached = int(v["reached"]) if v.get("reached") is not None else -1
-    load_frame = int(v["load_frame"]) if v.get("load_frame") is not None else -1
-    if load_frame < 0:
-        g = next((_LOAD_FRAME.search(x.text) for x in s.logs if begin <= x.t_us <= end and _LOAD_FRAME.search(x.text)),
-                 None)
-        load_frame = int(g.group(1)) if g else -1
-    if reached < 0:
-        names = next((m.fields.get("names", "").split(",") for m in s.marks
-                      if m.word == "path" and "names" in m.fields and begin <= m.t_us <= end), [])
-        g = next((_LANDING.search(x.text) for x in s.logs if begin <= x.t_us <= end and _LANDING.search(x.text)),
-                 None)
-        if g and g.group(1) in names:
-            reached = names.index(g.group(1))
-    return reached, load_frame
 
 
 def recordings(paths: list[str | Path]) -> list[Path]:

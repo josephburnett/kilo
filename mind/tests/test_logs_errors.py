@@ -19,6 +19,7 @@ from kilo.logs import boot, errors, flight, walkrec, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from built import Tape
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
@@ -73,16 +74,16 @@ def _offset_stream(tick0: int = 1000) -> flight.Stream:
     """One play: its keys carry the model's attitude (the mind's own, as from 2026-12-02 on), the readings are
     the body's answer to that path (the servos' dead time, then their first-order lag) less NOSE_OFF nose up
     and plus ROLL_OFF roll, from the second reading on (the first is where he starts: the watch starts there)."""
-    s = flight.Stream(meta={"boot": 99})
+    s = Tape(boot=99)
     t0 = 10 * S
-    s.logs.append(flight.LogRec(t0, 1, f"trick be_standing: playing (id 215, speed 64/64), from body tick {tick0}"))
-    s.marks.append(walkrec.Mark(t0, "model", {"pitch": ",".join(str(round(-v * 10)) for _, v, _ in KEYS)}))
-    s.marks.append(walkrec.Mark(t0, "model", {"roll": "0,0,0,0"}))
-    s.marks.append(walkrec.Mark(t0, "model", {"knot": ""}))
+    s.log(t0, 1, f"trick be_standing: playing (id 215, speed 64/64), from body tick {tick0}")
+    s.mark(t0, "model", {"pitch": ",".join(str(round(-v * 10)) for _, v, _ in KEYS)})
+    s.mark(t0, "model", {"roll": "0,0,0,0"})
+    s.mark(t0, "model", {"knot": ""})
     for t, v, a in KEYS:
-        s.frames.append(walkrec.Frame(t0 + 1000, "tx", 0, 0, b"", P.Pose(
+        s.frame(t0 + 1000, "tx", P.Pose(
             epoch=7, tick=tick0 + t, flags=0x1F, leg=[a * 16] * 8, head=[0, 0, 0], pitch=round(-v * 16), roll=1,
-            support=0xF)))
+            support=0xF))
     dead = watch.DEAD_TICKS
     y = 0.0
     x_prev = -dead
@@ -93,10 +94,10 @@ def _offset_stream(tick0: int = 1000) -> flight.Stream:
             x_prev += dt
             y += (_model_at(x_prev) - y) * (1 - math.exp(-dt * P.TICK_MS / P.MODEL_SERVO_TAU_MS))
         n, r = (y + NOSE_OFF, ROLL_OFF) if i else (0.0, 0.0)
-        s.frames.append(walkrec.Frame(t0 + i * 20_000, "rx", 0, 0, b"", _tel(tick0 + i, n, r)))
-    s.logs.append(flight.LogRec(t0 + 160 * 20_000, 1, "trick be_standing: DONE after 3200 ms (expected 150 ticks)"))
-    s.marks.append(walkrec.Mark(t0 + 160 * 20_000, "end", {"reason": "DONE", "why": ""}))
-    return s
+        s.frame(t0 + i * 20_000, "rx", _tel(tick0 + i, n, r))
+    s.log(t0 + 160 * 20_000, 1, "trick be_standing: DONE after 3200 ms (expected 150 ticks)")
+    s.mark(t0 + 160 * 20_000, "end", {"reason": "DONE", "why": ""})
+    return s.stream()
 
 
 @pytest.fixture
@@ -172,12 +173,12 @@ def test_the_law_settles_where_the_board_says():
 
 
 def _law_stream(bump_a16: int) -> flight.Stream:
-    s = flight.Stream(meta={"boot": 99})
+    s = Tape(boot=99)
     flags = int(P.TelemetryFlags.BALANCE_ACTIVE | P.TelemetryFlags.SERVOS_POWERED)
     lp = [0, 0]
     c = [0, 0]
-    s.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2,
-                                                                   max_corr_deg=15)))  # the law's gains, sent
+    # the law's gains, sent
+    s.frame(0, "tx", P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
     for i in range(200):
         pitch = -160 if 20 <= i < 120 else 0
         for _ in range(2):  # the board's ticks between two readings
@@ -187,8 +188,8 @@ def _law_stream(bump_a16: int) -> flight.Stream:
         m.flags, m.mode = flags, int(P.Mode.IDLE)
         m.corr_pitch = c[1] + (bump_a16 if i > 100 else 0)
         m.corr_roll = c[0]
-        s.frames.append(walkrec.Frame(i * 40_000, "rx", 0, 0, b"", m))
-    return s
+        s.frame(i * 40_000, "rx", m)
+    return s.stream()
 
 
 def test_the_boards_law_replayed_gives_its_corrections_back():

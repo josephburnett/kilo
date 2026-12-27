@@ -346,8 +346,7 @@ def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Pa
         stem = out / f"walk-{stamp}-{w.id}"
         meta["format"] = 1
         kw = walkrec.write_file(stem.with_suffix(".kwalk"), meta, data)
-        rec = walkrec.parse_records(data, meta)
-        rec.meta["path"] = str(kw)
+        rec = walkrec.load(kw)
         kl = walkrec.to_kilolog(rec, stem.with_suffix(".kilolog"))
         print(f"walk {w.id}: {len(data)} bytes in {took:.1f} s -> {kw} (+ {kl.name})", flush=True)
         if not quiet:
@@ -479,9 +478,10 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
             print(line, flush=True)
     _index(out, {b: "network" for b in wrote}, when)
-    from kilo.logs import refresh
+    from kilo.logs import card, refresh
 
     refresh.after_fetch(out, lambda line: print(line, flush=True))
+    card.print_new(R.boot_file(out, b) for b in wrote)
     return status
 
 

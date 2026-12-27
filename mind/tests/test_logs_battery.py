@@ -11,45 +11,37 @@ from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES
+from built import Tape
 
 S = 1_000_000
 LEARNED = kilo_spec.LEARNED
 
 
-def _stream(boot: int = 5, seq0: bool = False) -> flight.Stream:
-    s = flight.Stream(meta={"boot": boot})
-    s.blocks.append(flight.Block(0 if seq0 else 3, boot, 0, 100, 1, 0, 0, 0, 100))
-    return s
+def _stream(boot: int = 5, seq0: bool = False) -> Tape:
+    return Tape(0 if seq0 else 3, boot=boot)
 
 
-def _tel(s: flight.Stream, t0: float, t1: float, mv, no_battery: bool = False) -> None:
+def _tel(s: Tape, t0: float, t1: float, mv, no_battery: bool = False) -> None:
     """TELEMETRY every 40 ms from t0 to t1 (s), batt_mv = mv(t) (or the constant)."""
     t = t0
     while t < t1:
         v = mv(t) if callable(mv) else mv
         flags = int(P.TelemetryFlags.NO_BATTERY) if no_battery else 0
-        s.frames.append(walkrec.Frame(int(t * S), "rx", 0, 0, b"", P.Telemetry(batt_mv=int(v), flags=flags)))
+        s.frame(int(t * S), "rx", P.Telemetry(batt_mv=int(v), flags=flags))
         t += 0.04
 
 
-def _play(s: flight.Stream, run_id: int, name: str, t0: float, t1: float, played: bool = True,
+def _play(s: Tape, run_id: int, name: str, t0: float, t1: float, played: bool = True,
           reason: str = "DONE", design: int | None = None) -> None:
-    s.run_marks.append((int(t0 * S), P.RunMark(run_id, P.RunKind.TRICK, P.RunEvent.BEGIN)))
+    s.run(int(t0 * S), run_id, P.RunKind.TRICK, P.RunEvent.BEGIN)
     fields = {"id": str(run_id), "trick": name, "by": "remote"}
     if design is not None:
         fields["design"] = str(design)
-    s.marks.append(walkrec.Mark(int(t0 * S), "trick", fields))
+    s.mark(int(t0 * S), "trick", fields)
     if played:
-        s.marks.append(walkrec.Mark(int(t0 * S) + 20_000, "play", {"speed": "64"}))
-    s.marks.append(walkrec.Mark(int(t1 * S), "end", {"reason": reason, "why": ""}))
-    s.run_marks.append((int(t1 * S), P.RunMark(run_id, P.RunKind.TRICK, P.RunEvent.END)))
-
-
-def _sorted(s: flight.Stream) -> flight.Stream:
-    s.frames.sort(key=lambda f: f.t_us)
-    s.marks.sort(key=lambda m: m.t_us)
-    s.run_marks.sort(key=lambda r: r[0])
-    return s
+        s.mark(int(t0 * S) + 20_000, "play", {"speed": "64"})
+    s.mark(int(t1 * S), "end", {"reason": reason, "why": ""})
+    s.run(int(t1 * S), run_id, P.RunKind.TRICK, P.RunEvent.END)
 
 
 def _sag(t: float) -> int:
@@ -67,7 +59,7 @@ def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
     s = _stream()
     _tel(s, 0, 45, _sag)
     _play(s, 1, "hi", 30, 32)
-    ps, skips = B.plays_of(_sorted(s), "x.krec")
+    ps, skips = B.plays_of(s.stream(), "x.krec")
     assert not skips and len(ps) == 1
     p = ps[0]
     # the 20 s before 30 s: from 10 s on, 7900 (the 8000 before 10 s is older than 20 s)
@@ -76,10 +68,10 @@ def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
     assert p.reason == "DONE" and not p.cut_by_next
 
 
-def _battery(s: flight.Stream, t: float, rested_mv: int, level: str = "OK") -> None:
+def _battery(s: Tape, t: float, rested_mv: int, level: str = "OK") -> None:
     """The mind's BATTERY record at t (s): its pack at rest (spec now_battery)."""
-    s.typed.append(flight.Typed(int(t * S), int(P.WalkRecord.BATTERY),
-                                P.NowBattery(level=int(P.PackLevel[level]), rested_mv=rested_mv), {}))
+    s.typed(int(t * S), int(P.WalkRecord.BATTERY),
+            P.NowBattery(level=int(P.PackLevel[level]), rested_mv=rested_mv))
 
 
 def test_the_pack_at_rest_is_the_mind_s_record_when_the_recording_has_one():
@@ -87,16 +79,16 @@ def test_the_pack_at_rest_is_the_mind_s_record_when_the_recording_has_one():
     or before the moment), not one recomputed from TELEMETRY; an older one is recomputed as the kernel did."""
     s = _stream()
     _tel(s, 0, 45, _sag)
-    old = B.PackAtRest(_sorted(s))
+    old = B.PackAtRest(s.stream())
     assert not old.recorded and old.at(30 * S) == 7900 and old.covers(30 * S, False)
     _battery(s, 0.5, 8000)
     _battery(s, 25.0, 7850)
-    rest = B.PackAtRest(s)
+    rest = B.PackAtRest(s.stream())
     assert rest.recorded and rest.at(0) is None and rest.at(10 * S) == 8000 and rest.at(30 * S) == 7850
     assert rest.covers(30 * S, False) and not rest.covers(0, True)
     # USB power recorded: no pack at rest
     _battery(s, 40.0, 0, "USB")
-    assert B.PackAtRest(s).at(41 * S) is None
+    assert B.PackAtRest(s.stream()).at(41 * S) is None
 
 
 def test_the_window_ends_post_s_after_the_end_or_at_the_next_move():
@@ -104,22 +96,22 @@ def test_the_window_ends_post_s_after_the_end_or_at_the_next_move():
     # the reading falls until 40 s: only what falls within POST_S of the end counts
     _tel(s, 0, 50, lambda t: 8000 if t < 30 else 8000 - (t - 30) * 50)
     _play(s, 1, "hi", 30, 32)
-    p = B.plays_of(_sorted(s))[0][0]
+    p = B.plays_of(s.stream())[0][0]
     assert p.low_mv == pytest.approx(8000 - (32 + B.POST_S - 30) * 50, abs=3)
     # the next move 1 s after the end cuts it
     s2 = _stream()
     _tel(s2, 0, 50, lambda t: 8000 if t < 30 else 8000 - (t - 30) * 50)
     _play(s2, 1, "hi", 30, 32)
     _play(s2, 2, "kick", 33, 35)
-    ps = B.plays_of(_sorted(s2))[0]
+    ps = B.plays_of(s2.stream())[0]
     hi = next(p for p in ps if p.move == "hi")
     assert hi.cut_by_next and hi.low_mv == pytest.approx(8000 - 3 * 50, abs=3)
     # ...and an alive move as well
     s3 = _stream()
     _tel(s3, 0, 50, lambda t: 8000 if t < 30 else 8000 - (t - 30) * 50)
     _play(s3, 1, "hi", 30, 32)
-    s3.marks.append(walkrec.Mark(int(34 * S), "alive", {"trick": "alive_stand"}))
-    assert B.plays_of(_sorted(s3))[0][0].low_mv == pytest.approx(8000 - 4 * 50, abs=3)
+    s3.mark(int(34 * S), "alive", {"trick": "alive_stand"})
+    assert B.plays_of(s3.stream())[0][0].low_mv == pytest.approx(8000 - 4 * 50, abs=3)
 
 
 def test_what_is_not_a_measurable_play():
@@ -127,37 +119,37 @@ def test_what_is_not_a_measurable_play():
     s = _stream()
     _tel(s, 0, 45, 7900)
     _play(s, 1, "hi", 30, 30, played=False, reason="REFUSED")
-    assert B.plays_of(_sorted(s)) == ([], [])
+    assert B.plays_of(s.stream()) == ([], [])
     # less than 20 s before it in the recording (a run file's short pre-roll), not from the boot's start
     s = _stream()
     _tel(s, 25, 45, 7900)
     _play(s, 1, "hi", 30, 32)
-    ps, skips = B.plays_of(_sorted(s))
+    ps, skips = B.plays_of(s.stream())
     assert not ps and "less than 20 s" in skips[0].why
     # ...from the boot's start: what there is, as the kernel had it
     s = _stream(seq0=True)
     _tel(s, 1, 45, 7900)
     _play(s, 1, "hi", 8, 10)
-    ps, skips = B.plays_of(_sorted(s))
+    ps, skips = B.plays_of(s.stream())
     assert len(ps) == 1 and not skips
     # the recording ends before the window does
     s = _stream()
     _tel(s, 0, 33, 7900)
     _play(s, 1, "hi", 30, 32)
-    ps, skips = B.plays_of(_sorted(s))
+    ps, skips = B.plays_of(s.stream())
     assert not ps and "ends before" in skips[0].why
     # its end not in the recording
     s = _stream()
     _tel(s, 0, 45, 7900)
-    s.run_marks.append((30 * S, P.RunMark(1, P.RunKind.TRICK, P.RunEvent.BEGIN)))
-    s.marks.append(walkrec.Mark(30 * S, "trick", {"id": "1", "trick": "hi"}))
-    ps, skips = B.plays_of(_sorted(s))
+    s.run(30 * S, 1, P.RunKind.TRICK, P.RunEvent.BEGIN)
+    s.mark(30 * S, "trick", {"id": "1", "trick": "hi"})
+    ps, skips = B.plays_of(s.stream())
     assert not ps and "end is not" in skips[0].why
     # USB power: no reading counts
     s = _stream()
     _tel(s, 0, 45, 0, no_battery=True)
     _play(s, 1, "hi", 30, 32)
-    ps, skips = B.plays_of(_sorted(s))
+    ps, skips = B.plays_of(s.stream())
     assert not ps and skips
 
 
@@ -196,17 +188,14 @@ def test_a_play_counts_once_it_had_the_hardest_part():
                    "ended STOPPED before the frame of its peak load (reached 3, the peak in 4): less than the whole move",
                    "ended FAILED how far it got is not recorded: less than the whole move"]
     # the reason comes from the play's end mark, how far it got from the watch mark
-    s = _stream()
-    _tel(s, 0, 45, 7900)
-    _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
-    s.marks.append(walkrec.Mark(int(32 * S), "watch", {"off_balance": "0", "reached": "3", "load": "143",
-                                                        "load_frame": "4"}))
-    ps = B.plays_of(_sorted(s))[0]
-    assert ps[0].reason == "STOPPED" and (ps[0].reached, ps[0].load_frame) == (3, 4)
-    assert B.apply(t, ps, D1)[0].moves == {}
-    s.marks[-1].fields["reached"] = "11"
-    ps = B.plays_of(_sorted(s))[0]
-    assert B.apply(t, ps, D1)[0].moves["rear_up"].plays == 1
+    for reached, counts in ((3, 0), (11, 1)):
+        s = _stream()
+        _tel(s, 0, 45, 7900)
+        _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
+        s.mark(int(32 * S), "watch", {"off_balance": 0, "reached": reached, "load": 143, "load_frame": 4})
+        ps = B.plays_of(s.stream())[0]
+        assert ps[0].reason == "STOPPED" and (ps[0].reached, ps[0].load_frame) == (reached, 4)
+        assert len(B.apply(t, ps, D1)[0].moves) == counts
 
 
 def test_how_far_an_older_recording_got_from_its_log():
@@ -214,11 +203,11 @@ def test_how_far_an_older_recording_got_from_its_log():
     s = _stream()
     _tel(s, 0, 45, 7900)
     _play(s, 1, "rear_up", 30, 32, reason="STOPPED")
-    s.marks.append(walkrec.Mark(int(30 * S), "path", {"names": "look,crouch,settle,gather,rear,lower,stand"}))
-    s.logs.append(flight.LogRec(int(30 * S) + 1000, 2, "trick rear_up: servo load: at most 1.43 kg cm (the rb "
-                                                       "shoulder, frame 4): MORE THAN A SERVO HOLDS; past 0.90 for 0.81 s"))
-    s.logs.append(flight.LogRec(int(31 * S), 1, "trick rear_up: landing: from lower the planned way down, from lower"))
-    ps = B.plays_of(_sorted(s))[0]
+    s.mark(int(30 * S), "path", {"names": "look,crouch,settle,gather,rear,lower,stand"})
+    s.log(int(30 * S) + 1000, 2, "trick rear_up: servo load: at most 1.43 kg cm (the rb "
+          "shoulder, frame 4): MORE THAN A SERVO HOLDS; past 0.90 for 0.81 s")
+    s.log(int(31 * S), 1, "trick rear_up: landing: from lower the planned way down, from lower")
+    ps = B.plays_of(s.stream())[0]
     assert (ps[0].reached, ps[0].load_frame) == (5, 4) and ps[0].past_peak
 
 
@@ -247,7 +236,8 @@ def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
     _play(whole, 1, "hi", 30, 32)
     _tel(run_file, 28, 45, _sag)
     _play(run_file, 1, "hi", 30, 32)
-    streams = {"rec-b5.krec": _sorted(whole), "copy/rec-b5.krec": whole, "run-b5-30s-trick-1.krec": _sorted(run_file)}
+    streams = {"rec-b5.krec": whole.stream(), "copy/rec-b5.krec": whole.stream(),
+               "run-b5-30s-trick-1.krec": run_file.stream()}
     for name in streams:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
@@ -290,7 +280,7 @@ def test_the_engine_moves_count_under_the_name_they_are_asked_for():
     _tel(s, 0, 60, 7900)
     _play(s, 1, "paw_wash_sit", 25, 27)
     _play(s, 2, "stretch_stand", 40, 42)
-    ps = B.plays_of(_sorted(s))[0]
+    ps = B.plays_of(s.stream())[0]
     assert [p.move for p in ps] == ["wash_face", "stretch"]
     new, applied, _ = B.apply(B.Table(6000, 7400, 1, {}), ps, D1)
     assert set(new.moves) == {"wash_face", "stretch"} and all(lim is not None for _, lim, _ in applied)
@@ -307,7 +297,7 @@ def test_the_play_carries_its_design():
     _tel(s, 0, 60, 7900)
     _play(s, 1, "hi", 25, 27)
     _play(s, 2, "rear_up", 40, 42, design=3)
-    ps = B.plays_of(_sorted(s))[0]
+    ps = B.plays_of(s.stream())[0]
     assert [(p.move, p.design) for p in ps] == [("hi", 1), ("rear_up", 3)]
 
 
@@ -376,7 +366,7 @@ def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, mon
     _tel(s, 0, 45, _sag)
     _play(s, 1, "hi", 30, 32)
     (tmp_path / "rec-card-b2.krec").write_bytes(b"")
-    monkeypatch.setattr(flight, "load", lambda p: _sorted(s))
+    monkeypatch.setattr(flight, "load", lambda p: s.stream())
     args = _args(tmp_path, [str(tmp_path / "rec-card-b2.krec")])
     text = LEARNED.read_text()
     t = B.read_table(text)

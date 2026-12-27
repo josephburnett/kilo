@@ -150,19 +150,21 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
         tr.start = {k: str(v) for k, v in (("trick", e.trick), ("id", e.run), ("speed", e.speed), ("design", e.design),
                                            ("mirror", int(e.mirror) if e.speed is not None else None), ("by", e.by),
                                            ("battery_mv", e.battery_mv), ("mode", e.mode)) if v is not None}
-        tr.start.update({k: v for k, v in e.marks.items() if k in ("stage", "of")})
         tr.play_us, tr.stop_us = e.play_us, e.stop_us
         if e.end_us is not None:
             tr.end_us = e.end_us
             tr.end = {k: str(v) for k, v in (("reason", e.reason), ("elapsed_ms", e.elapsed_ms),
                                              ("expected_ticks", e.expected_ticks), ("battery_mv", e.end_battery_mv),
                                              ("why", e.why)) if v is not None}
-            tr.end.update({k: v for k, v in e.end_marks.items() if k in ("stage", "of", "reached")})
     for m in part.marks:
         if not begin <= m.t_us <= end:
             continue
         if e is None and m.word == "end":  # a run that is not a play (the self-measurement): its own end MARK
             tr.end, tr.end_us = m.fields, m.t_us
+        elif m.word == "end":  # (an older mind's staged trick: which stage, and the one reached)
+            tr.end.update({k: v for k, v in m.fields.items() if k in ("stage", "of", "reached")})
+        elif m.word == "trick":
+            tr.start.update({k: v for k, v in m.fields.items() if k in ("stage", "of")})
         elif m.word == "frames":
             tr.frames_mark.update(m.fields)  # one line, or "dur" and "hold ... loop" on two
         elif m.word == "stage":
@@ -377,7 +379,7 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
     falls = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
              and f.msg.code == P.EventCode.FELL]
     out["fell_events"] = [round((f.t_us - tr.lo_us) / 1e6, 3) for f in falls]
-    from kilo.logs.decode import joint_travel  # (decode imports this module)
+    from kilo.core.recording import joint_travel
 
     travel = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
               and f.msg.code == P.EventCode.JOINT_TRAVEL]

@@ -9,6 +9,7 @@ from kilo.logs import battery as B
 from kilo.logs import flight, lowpack
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from built import HEADER
 from test_flight import T0, blocks, event, frame, log, tel
 
 LEARNED = kilo_spec.LEARNED
@@ -145,7 +146,7 @@ def test_a_cut_save_leaves_every_earlier_block_readable():
     n = len(whole.blocks)
     assert n >= 3
     starts = [b.offset for b in whole.blocks]
-    for cut in (starts[1] + 1, starts[1] + 37, starts[2] - 1, starts[2] + flight.HDR // 2, len(data) - 1):
+    for cut in (starts[1] + 1, starts[1] + 37, starts[2] - 1, starts[2] + HEADER // 2, len(data) - 1):
         s = flight.parse_blocks(data[:cut])
         good = [b for b in s.blocks if not b.problem]
         assert not s.bad_blocks
