@@ -83,7 +83,7 @@ def lib() -> C.CDLL:
             "kc_walk_next": [p, p, i, p], "kc_walk_stats_of": [p, p], "kc_gait": [i, p],
             "kc_paw_wash": [p, f, i, i, p, p], "kc_pee": [p, f, i, i, p, p], "kc_stretch": [p, f, f, i, p, p],
             "kc_posture": [p, p, i, f, p, p], "kc_pop": [p, i, f, f, f, p, p], "kc_rear": [p, f, f, i, p, p],
-            "kc_skill": [p, p, i, p, p], "kc_predict": [p, p, p, i, p], "kc_rest": [p, i, p, p, p], "kc_follow": [p, i, p, p, p, f, p],
+            "kc_skill": [p, p, i, p, p], "kc_predict": [p, p, p, i, p], "kc_watch": [p, p, i, i, p, i, p, p], "kc_rest": [p, i, p, p, p], "kc_follow": [p, i, p, p, p, f, p],
             "kcd_ik": [p, i, d, d, p], "kcd_fk": [p, d, d, p], "kcd_reach": [p, i, d, p],
             "kcd_leg_lengths": [p, p, d, d, d, p], "kcd_fit_attitude": [p, p, p, i, d, d, d, p],
             "kcd_attitude_of": [d, d, p], "kcd_rotation": [d, d, p], "kcd_plane_coeffs": [d, d, p], "kcd_world_points": [p, p, p, d, d, p],

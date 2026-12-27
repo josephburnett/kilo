@@ -315,6 +315,21 @@ def predict(frames, start=None, mirror: bool = False, body: BodyModel | None = N
     return _predict(t, start, mirror, body)
 
 
+def watch(frames: list[dict], readings, body: BodyModel | None = None, move: int = int(P.WatchMove.PLAY)) -> list:
+    """The mind's watch (kernel/mind/watch/stages.h) run over a recorded move: per reading a kc_watched
+    (kernel/host/core/core.h). ``frames``: kc_watch_frame's fields each; ``readings``: (ticks since the play
+    began, TELEMETRY's tick, pitch, roll, a16); ``move``: what moves him (only a PLAY is stopped off balance)."""
+    fs = (core.struct("kc_watch_frame") * len(frames))()
+    for f, v in zip(fs, frames):
+        for k, x in v.items():
+            setattr(f, k, tuple(x) if k == "room" else x)
+    rs = (core.struct("kc_reading") * len(readings))(*readings)
+    out, why = (core.struct("kc_watched") * len(readings))(), C.create_string_buffer(160)
+    if not core.lib().kc_watch(_on(body), fs, len(fs), int(move), rs, len(rs), out, why):
+        raise ValueError(why.value.decode())
+    return list(out)
+
+
 def tripod(angles, body: BodyModel | None = None) -> dict:
     """The hind feet and tail tripod's statics of eleven joint angles (canonical order; kernel/mind/engine/
     rear.h tripod()): {pitch, hip_h, ..., sh, kn, given, room}."""

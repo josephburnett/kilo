@@ -83,7 +83,8 @@ class PlayEvent:
     landing: tuple[int, int] | None = None  # the frame playing when it stopped, the frame the landing went on from
     verdict: dict[str, Any] | None = None   # what the watch saw (worst_deg, roll, model_roll, nose_up,
     #                                         model_nose_up, frame, at_ms, off_balance, refused, reached, and
-    #                                         with the predictor's load: load_kgcm, over_s, overload, adapted,
+    #                                         refused_by the check of the model's, and
+    #                                         with the predictor's load: load_kgcm, over_s, adapted,
     #                                         joint, load_frame, margin_mm)
     source: str = "typed"
     marks: dict[str, str] = field(default_factory=dict)      # an older recording's trick MARK fields as they are
@@ -103,6 +104,24 @@ def _verdict_typed(v: Any) -> dict[str, Any]:
     if v.predicted:
         d.update(load_kgcm=v.load / 100, over_s=v.over / 100, overload=bool(v.overload), adapted=v.adapted,
                  joint=v.load_joint, load_frame=v.load_frame, margin_mm=v.margin / 10)
+    return d
+
+
+def _verdict_mind(v: Any, tel: dict[int, Any], expected: dict[int, Any]) -> dict[str, Any]:
+    """A VERDICT record; the worst reading's own numbers from the TELEMETRY and the EXPECTED it names by tick."""
+    d: dict[str, Any] = {"off_balance": bool(v.off_balance), "refused": v.refused != P.MoveCheck.NONE,
+                         "reached": v.reached}
+    if v.refused != P.MoveCheck.NONE:
+        d["refused_by"] = P.MoveCheck(v.refused).name
+    if v.has_worst:
+        d.update(worst_deg=abs(v.worst) / A16, axis="pitch" if v.worst_axis else "roll", at_ms=v.worst_at_ms,
+                 frame=v.worst_frame)
+        m, e = tel.get(v.worst_tick), expected.get(v.worst_tick)
+        if m is not None and e is not None:
+            d.update(roll=m.roll / A16, model_roll=e.roll / A16, nose_up=-m.pitch / A16, model_nose_up=-e.pitch / A16)
+    if v.loaded:
+        d.update(load_kgcm=v.load / 100, over_s=v.over / 100, adapted=v.adapted, joint=v.load_joint,
+                 load_frame=v.load_frame, margin_mm=v.margin / 10)
     return d
 
 
@@ -138,6 +157,8 @@ def _play_marks(s: flight.Stream, p: PlayEvent) -> None:
 def _plays_typed(s: flight.Stream) -> list[PlayEvent]:
     out: list[PlayEvent] = []
     open_: dict[int, PlayEvent] = {}  # by run (0: the one without a run)
+    expected = s.of(R.EXPECTED)
+    tel = s.telemetry() if expected else []
     for r in s.typed:
         if r.kind == R.PLAY_BEGIN:
             b = r.rec
@@ -146,7 +167,7 @@ def _plays_typed(s: flight.Stream) -> list[PlayEvent]:
                           battery_mv=b.battery_mv or None, mode=_mode(b.mode))
             out.append(p)
             open_[b.run] = p
-        elif r.kind in (R.PLAY_STOP, R.PLAY_VERDICT, R.PLAY_END) and r.rec.run in open_:
+        elif r.kind in (R.PLAY_STOP, R.PLAY_VERDICT, R.VERDICT, R.PLAY_END) and r.rec.run in open_:
             p = open_[r.rec.run]
             if r.kind == R.PLAY_STOP:
                 p.stop_us, p.stop_cause = r.t_us, P.StopCause(r.rec.cause).name
@@ -157,6 +178,10 @@ def _plays_typed(s: flight.Stream) -> list[PlayEvent]:
                     p.landing = (r.rec.land_from, r.rec.land_to)
             elif r.kind == R.PLAY_VERDICT:
                 p.verdict = _verdict_typed(r.rec)
+            elif r.kind == R.VERDICT:
+                near = (p.begin_us, r.t_us)  # (a tick is 16 bits: this play's)
+                p.verdict = _verdict_mind(r.rec, {m.tick: m for t, m in tel if near[0] <= t <= near[1]},
+                                          {x.rec.tick: x.rec for x in expected if near[0] <= x.t_us <= near[1]})
             else:
                 e = r.rec
                 p.end_us, p.reason, p.why = r.t_us, P.PlayEnd(e.reason).name, r.texts.get("why", "")
@@ -905,7 +930,8 @@ class WatchSample:
 
 
 def watch(s: flight.Stream) -> list[WatchSample]:
-    """Each reading the mind's watch compared (a typed recording; none before)."""
+    """Each reading of a play the mind's watch compared (a typed recording; none before): EXPECTED and, by its tick,
+    JUDGED; WATCH in recordings before host.walk_format 10. A stop's landing and the walks are not among them."""
     F = P.WatchFlags
     out = []
     for r in s.of(R.WATCH):
@@ -915,4 +941,16 @@ def watch(s: flight.Stream) -> list[WatchSample]:
                                w.ahead_pitch / A16, w.room_roll / A16, w.room_pitch / A16,
                                bool(w.flags & F.TAKES_ROLL), bool(w.flags & F.TAKES_PITCH), bool(w.flags & F.PAST),
                                bool(w.flags & F.OWN_BAND), w.over))
+    judged = {(r.t_us // 1_000_000, r.rec.tick): r.rec for r in s.of(R.JUDGED)}
+    G, E = P.JudgedFlags, P.ExpectedFlags
+    for r in s.of(R.EXPECTED):
+        e = r.rec
+        if e.move != P.WatchMove.PLAY:
+            continue
+        j = next((judged[k] for k in ((r.t_us // 1_000_000 + d, e.tick) for d in (0, 1)) if k in judged), None)
+        g = j.flags if j is not None else 0
+        ahead = (j.ahead_roll, j.ahead_pitch, j.room_roll, j.room_pitch) if j is not None else (0, 0, 0, 0)
+        out.append(WatchSample(r.t_us, e.tick, e.at_ms, e.frame, bool(g & G.WATCHED), -e.pitch / A16, e.roll / A16,
+                               bool(e.flags & E.ROLL), *(v / A16 for v in ahead), bool(g & G.TAKES_ROLL),
+                               bool(g & G.TAKES_PITCH), bool(g & G.PAST), bool(g & G.GET_UP), j.over if j is not None else 0))
     return out
