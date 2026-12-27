@@ -34,10 +34,11 @@ def pattern(seq: int) -> np.ndarray:
 
 
 def others(data: bytes) -> list[tuple]:
-    """Every record that is not of the camera or of a line of text: when, what kind, its bytes."""
+    """Every record that is not of the camera, of a line of text or a block's own first (where the blocks begin depends on
+    how much is recorded): when, what kind, its bytes."""
     r = recording.Recording(data)
     return [(i["t_us"], i["kind"], i["msg"], i["seq"], r.bytes[i["at"]:i["at"] + i["len"]])
-            for i in r.items if i["kind"] not in OF_SIGHT]
+            for i in r.items if i["kind"] not in (*OF_SIGHT, K.START)]
 
 
 def compare(name: str, a: list[tuple], b: list[tuple]) -> None:

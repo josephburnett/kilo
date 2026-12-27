@@ -101,6 +101,24 @@ std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_
 // Every play that begins in lo..hi, by its begin.
 std::vector<Play> plays(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 
+// How far he turned in a walk, by the gyro (+: the nose to the left), less the gyro's resting offset as the walk's
+// WALK_HEADING says it.
+struct Turn {
+  double deg = 0;
+  bool offset_known = false;  // false: nothing is taken off
+};
+Turn turn_of(const Recording& r, const Run& walk);
+
+// A posture asked of the board outside every play and walk, or ending one, that moved him: the board's own move,
+// which the model does not predict. ([loops.card] body_*)
+struct BodyMove {
+  int64_t t_us, until_us;  // looked at until then: the next play or walk, or body_ms
+  uint8_t posture;         // enum posture
+  uint16_t transition_ticks;
+  int16_t from[2], to[2];  // a16, TELEMETRY's: the roll, the pitch, at the first and the last reading
+};
+std::vector<BodyMove> body_moves(const Recording& r);
+
 }  // namespace recording
 }  // namespace kilo
 

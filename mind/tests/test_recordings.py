@@ -153,7 +153,7 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     assert set(a) >= {"rec-card-b4.krec", "kilo-card-b4.log", "rec-card-b5.krec", "kilo-card-b5.log"}
     assert sum(n.startswith("run-b4-") for n in a) == 2
     meta, data = flight.read_file(by_net / "rec-card-b4.krec")
-    assert data == boots[4] and meta == {"boot": 4, "format": P.HOST_WALK_FORMAT, "what": "blocks"}
+    assert data == boots[4] and meta == {"boot": 4, "what": "blocks"}
     meta, data = flight.read_file(by_net / "rec-card-b6.krec")
     assert data == mind.live and meta["live"] is True
     assert R.have_boot(by_net, 5) and not R.have_boot(by_net, 6)

@@ -84,6 +84,8 @@ class FakeOptiboot final : public Serial {
   uint32_t new_build = 0x3D441EC0;   // after a programmed flash
   uint64_t app_boot_us = 300000;     // firmware start to its boot HELLO
   uint32_t write_max = 0;            // > 0: write() takes at most this many bytes
+  int stall_page = -1;               // the UART stops taking bytes 50 into this PROG_PAGE ...
+  int stalls = 0;                    // ... in this many attempts
 
   // What happened.
   Mode mode = Mode::App;
@@ -109,6 +111,8 @@ class FakeOptiboot final : public Serial {
   int32_t write(const uint8_t* buf, uint32_t n) override {
     step();
     if (write_max > 0 && n > write_max) n = write_max;
+    if (stalled_ && baud == KILO_HOST_FLASH_BAUD) return 0;
+    if (stalls > 0 && page_ == stall_page && buf[0] == stk::kProgPage && n > 50) n = 50, stalled_ = true, stalls--;
     if (mode == Mode::Boot && baud == KILO_HOST_FLASH_BAUD) {
       // The 328P's RX FIFO holds two bytes (and the shift register a third)
       // while optiboot is not reading yet; the rest are lost.
@@ -141,6 +145,8 @@ class FakeOptiboot final : public Serial {
     for (; edges_seen_ < gpio_.edges.size(); edges_seen_++) {
       if (gpio_.edges[edges_seen_] == 'L') {
         mode = Mode::Reset;
+        stalled_ = false;
+        page_ = 0;
         resets++;
         in_.clear();
         hello_due_ = false;
@@ -258,7 +264,7 @@ class FakeOptiboot final : public Serial {
           uint32_t len = (uint32_t)(c[1] << 8 | c[2]);
           CHECKF(c[3] == 'F' && len == 128 && addr_ % 128 == 0, "PROG_PAGE %u at %u", len, addr_);
           std::memcpy(flash + addr_, c.data() + 4, len);
-          pages_written++;
+          page_++, pages_written++;
           answer({stk::kInsync, stk::kOk});
           break;
         }
@@ -303,6 +309,8 @@ class FakeOptiboot final : public Serial {
   uint64_t hello_at_ = 0;
   uint64_t talk_at_ = 0;
   int talk_part_ = 0;
+  bool stalled_ = false;
+  int page_ = 0;  // since the last reset
   uint8_t cause_ = 0;
 };
 
@@ -563,6 +571,31 @@ void test_silent_bootloader() {
   r.flasher.start(r.image, false);
   r.run();
   CHECK(r.flasher.status().error == KILO_FLASH_ERROR_SYNC_TIMEOUT && r.flasher.status().attempt == 2);
+}
+
+void test_a_write_that_stalls() {
+  // The UART takes 50 bytes of the sixth page and no more. Once: the board is reset and the whole image goes again.
+  static Rig once;
+  once.load(2000);
+  once.body.stall_page = 5;
+  once.body.stalls = 1;
+  once.flasher.start(once.image, false);
+  once.run();
+  const Flasher::Status& s = once.flasher.status();
+  CHECKF(s.phase == KILO_FLASH_PHASE_DONE && s.attempt == 2 && once.body.resets == 2 && once.body.pages_written == 5 + 16,
+         "phase %u after %u attempts, %d pages", s.phase, s.attempt, once.body.pages_written);
+  CHECK(std::memcmp(once.body.flash, once.image.page(0), 16 * 128) == 0);
+  // Every time: it gives up, says so, and the link has the UART back.
+  static Rig always;
+  always.load(2000);
+  always.body.stall_page = 5;
+  always.body.stalls = 99;
+  always.flasher.start(always.image, false);
+  const uint32_t ms = always.run();
+  const Flasher::Status& f = always.flasher.status();
+  CHECKF(f.phase == KILO_FLASH_PHASE_FAILED && f.error == KILO_FLASH_ERROR_WRITE_STALLED, "%s", flash_error_name(f.error));
+  CHECKF(f.stk_cmd == stk::kProgPage && f.attempt == Flasher::kAttempts && f.page == 5 && ms < 3000, "%u ms, page %u", ms, f.page);
+  CHECK(!always.flasher.owns_uart() && always.body.baud == KILO_BAUD && !always.gpio.low);
 }
 
 void test_bad_signature() {
@@ -1384,6 +1417,7 @@ int main(int argc, char** argv) {
   test_firmware_is_not_optiboot();
   test_sync_answers_late_or_beside_a_glitch();
   test_silent_bootloader();
+  test_a_write_that_stalls();
   test_bad_signature();
   test_verify_mismatch_retried();
   test_wrong_build_and_no_hello();

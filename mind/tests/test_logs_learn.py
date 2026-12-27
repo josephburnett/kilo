@@ -1,8 +1,7 @@
 """kilo.logs.learn: what every recording can still teach the model, on small made-up recordings: a play's
 servo load, servo and margin from the mind's watch MARK and its outcome; the strength fit and its refusal
 when the plays are too few; the margin's separation or overlap; the rested voltage against the time in each
-state; the board's correction per held pose; a trot's diagonals and their tip against the model's pendulum;
-the fixtures' plays and their place beside the recordings'."""
+state; the board's correction per held pose; a trot's diagonals and their tip against the model's pendulum."""
 
 from __future__ import annotations
 
@@ -243,32 +242,6 @@ def test_a_stretch_held_in_several_files_counts_once():
     other_boot = hold("STAND", 100, 6.0, 150, boot=8)
     kept = learn.once_each([run, later, whole, other_boot, whole])
     assert kept == [whole, later, other_boot]
-
-
-def test_a_recording_s_play_replaces_the_fixture_s():
-    fx = learn.PlayFact("rear_up", 21, 47 * S, 47.0, "?", "off balance", margin_mm=1.4, load_kgcm=1.4)
-    rec = learn.PlayFact("rear_up", 21, 47_300_000, 47.3, "STOPPED", "off balance")
-    assert learn.merge_fixtures([rec], [fx]) == [fx]  # the recording has no numbers: the fixture's
-    rec.margin_mm = 1.6
-    assert learn.merge_fixtures([rec], [fx]) == [rec]
-    other = learn.PlayFact("rear_up", 22, 47 * S, 47.0, "?", "fell")
-    assert len(learn.merge_fixtures([other], [fx])) == 2
-
-
-def test_the_fixtures_plays_have_the_predictor_s_numbers():
-    plays, bad = learn.fixture_plays()
-    assert not bad
-    boots = {p.boot for p in plays}
-    assert {2, 20, 21, 22, 25} <= boots
-    assert all(p.margin_mm is not None and p.load_kgcm is not None for p in plays)
-    b21 = [p for p in plays if p.boot == 21 and p.move == "rear_up"]
-    assert len(b21) == 4 and all(p.rested_mv for p in b21)
-    assert sum(learn.held_or_sagged(p) == "sagged" for p in b21) == 3
-    # a fixture says when its play was: the card recording's own play (with its numbers) takes its place
-    # instead of counting twice
-    fx = next(p for p in b21 if p.t_us >= 0)
-    rec = learn.PlayFact("rear_up", 21, fx.t_us, fx.uptime_s, "STOPPED", "off balance", margin_mm=2.1)
-    assert learn.merge_fixtures([rec], [fx]) == [rec]
 
 
 def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0,

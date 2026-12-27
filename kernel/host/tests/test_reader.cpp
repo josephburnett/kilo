@@ -26,8 +26,9 @@ constexpr int64_t kT0 = 5000000;
 struct Tape {
   std::vector<uint8_t> mem = std::vector<uint8_t>(16 * record::kBlockBytes);
   FlightStore f;
-  Tape() {
-    f.attach(mem.data(), (uint32_t)mem.size());
+  explicit Tape(uint16_t format = 0) {  // 0: a mind from before START
+    const kilo_rec_start_t s = {1000000, 0, format};
+    f.attach(mem.data(), (uint32_t)mem.size(), format != 0 ? &s : nullptr);
     f.set_boot(7);
   }
   void put(uint8_t kind, int64_t t, const std::string& s) { CHECK(f.append(kind, (uint64_t)t, s.data(), (uint32_t)s.size())); }
@@ -151,10 +152,9 @@ void test_before_the_typed_records() {
   CHECK(t.typed() && t.of<kilo_rec_key_t>(KILO_WALK_RECORD_KEY).empty());
 }
 
-// A recording that says START reads no sentence and no MARK: words that contradict its records change nothing.
+// A recording that says its format reads no sentence and no MARK: words that contradict its records change nothing.
 void test_facts_come_from_records() {
-  Tape w;
-  w.typed(KILO_WALK_RECORD_START, kT0 - 1, kilo_rec_start_t{});
+  Tape w(KILO_HOST_WALK_FORMAT);
   kilo_run_mark_t m{};
   m.id = 3, m.kind = KILO_RUN_KIND_TRICK, m.event = KILO_RUN_EVENT_BEGIN;
   w.typed(KILO_WALK_RECORD_RUN, kT0, m);
@@ -198,6 +198,62 @@ void test_facts_come_from_records() {
   int lost = -1;
   const auto x = watched(r, INT64_MIN, INT64_MAX, &lost);
   CHECK(x.size() == 1 && lost == 1 && x[0].off[1] == -40 && x[0].grown[1] == 120);
+}
+
+// Formats 9 to 12: the records each brought, and beside them the words that were the only place for some facts. No
+// START, so the format is not said, and the words are read: whichever kinds the recording holds.
+void test_the_formats_before_start() {
+  for (int format = 9; format <= 12; format++) {
+    Tape w;
+    w.frame(kT0, KILO_MSG_TELEMETRY, telemetry(520, 1));
+    w.typed(KILO_WALK_RECORD_FRAME, kT0 + 1, kilo_rec_frame_t{});  // 9
+    if (format >= 10) {
+      kilo_rec_expected_t e{};
+      e.tick = 520, e.move = KILO_WATCH_MOVE_PLAY, e.flags = KILO_EXPECTED_FLAGS_PITCH;
+      w.typed(KILO_WALK_RECORD_EXPECTED, kT0 + 2, e);
+      kilo_rec_residual_t d{};
+      d.tick = 520, d.pitch = -40;
+      w.typed(KILO_WALK_RECORD_RESIDUAL, kT0 + 3, d);
+    }
+    if (format >= 11) w.typed(KILO_WALK_RECORD_MOTION, kT0 + 4, kilo_rec_motion_t{});
+    if (format >= 12) w.typed(KILO_WALK_RECORD_PATH, kT0 + 5, kilo_rec_path_t{});
+    w.mark(kT0 + 6, "sound name=meow volume=50 ms=700");
+    w.log(kT0 + 1000, "remote A1 (0x45, rear up): trick rear_up started");
+    w.log(kT0 + 2000, "asked for a reboot");
+    Recording r;
+    CHECK(open(w.bytes(), &r));
+    CHECKF(r.typed() && r.format() == 0 && !r.facts() && r.bad_records() == 0, "format %d", format);
+    const auto sounds = r.of<kilo_rec_sound_t>(KILO_WALK_RECORD_SOUND);
+    CHECKF(sounds.size() == 1 && r.text(*sounds[0].item, 0) == "meow" && (sounds[0].item->flags & Item::kMade), "format %d", format);
+    CHECKF(r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).size() == 1, "format %d", format);
+    CHECKF(r.of<kilo_rec_key_t>(KILO_WALK_RECORD_KEY).empty(), "format %d", format);  // (KEY is older: its words are left alone)
+    const auto x = watched(r);
+    CHECKF(x.size() == (format >= 10 ? 1u : 0u) && (x.empty() || x[0].off[1] == -40), "format %d: %zu readings", format, x.size());
+  }
+}
+
+// From 13 on every block says it: a stretch cut from the middle, and one whose first block is damaged, say it too, and read
+// no words though they hold none of the kinds that replaced them.
+void every_block_says(uint16_t format) {
+  Tape w(format);
+  for (int i = 0; i < 2000; i++) w.frame(kT0 + i * 20000, KILO_MSG_TELEMETRY, telemetry((uint16_t)i, 0));
+  w.log(kT0 + 2000 * 20000, "asked for a reboot");
+  std::vector<uint8_t> b = w.bytes();
+  CHECK(w.f.blocks() > 2);
+  for (const size_t from : {(size_t)0, (size_t)w.f.used(0)}) {
+    Recording r;
+    CHECK(r.open(b.data() + from, b.size() - from));
+    CHECK(r.format() == format && r.facts() && r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty());
+    const auto starts = r.of<kilo_rec_start_t>(KILO_WALK_RECORD_START);
+    CHECK(starts.size() == r.blocks().size() && starts.back().v.clock_lo == 1000000);
+  }
+  b[record::kBlockHeader + 3] ^= 0xFF;
+  Recording r;
+  CHECK(open(b, &r) && r.blocks()[0].problem == Problem::Crc && r.format() == format);
+}
+
+void test_every_block_says_the_format() {
+  for (const uint16_t format : {(uint16_t)13, (uint16_t)KILO_HOST_WALK_FORMAT}) every_block_says(format);
 }
 
 void test_the_file_it_is_kept_in() {
@@ -319,6 +375,8 @@ int main() {
   test_streams_by_name();
   test_before_the_typed_records();
   test_facts_come_from_records();
+  test_the_formats_before_start();
+  test_every_block_says_the_format();
   test_the_file_it_is_kept_in();
   test_a_saved_log();
   test_mark_lines();

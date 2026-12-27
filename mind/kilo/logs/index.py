@@ -28,7 +28,7 @@ board's filter undone, and what played then; every failure sign with its voltage
 rest or mid-move, the last voltages and the last move: kilo.logs.lowpack), ``moves`` (each move by name: how many times,
 and how each ended, in the mind's own words: DONE, STOPPED, FELL, REFUSED, ...), ``live`` (a boot fetched while
 Kilo was in it), ``fetched_by`` (card or network, when known), ``notes`` (free text, kept across rebuilds),
-``observations`` (a boot's: each observations/bN-<name>.md, with its "source:" and "play:" lines; data/README.md
+``observations`` (a boot's: each observations/*.md whose head names it, with its "source:" and "play:" lines; data/README.md
 says what one holds), ``fetched_at`` (the laptop's clock, UTC, when the boot was first fetched: it started, and
 unless live ended, before then) and ``laptop_clock`` (a network fetch during the boot: the laptop's clock beside the
 mind's uptime then, ``{"laptop": ISO time, "uptime_s": s}``, which dates the boot's start). The Pi has no clock, so
@@ -58,7 +58,6 @@ KEPT = ("notes", "fetched_by", "fetched_at", "laptop_clock")  # what no file say
 FIELDS = ("calibration", "params")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
-_OBSERVATION = re.compile(r"^observations/b(\d+)-[^/]+\.md$")
 OUTSIDE_US = 1_000_000  # a play this close to a run is that run's
 
 
@@ -305,36 +304,33 @@ def _stem(rel: str) -> str:
     return rel
 
 
-def group(files: dict[str, int]) -> tuple[dict[int, dict[str, int]], dict[str, dict[str, int]],
-                                          dict[int, dict[str, int]]]:
+def group(folder: Path, files: dict[str, int]) -> tuple[dict[int, dict[str, int]], dict[str, dict[str, int]],
+                                                       dict[int, list[dict[str, Any]]]]:
     """The files as boots (top-level files named for a boot), sets (the rest, by name less suffix) and each
-    boot's observations (observations/bN-<name>.md)."""
+    boot's observations (observations/*.md whose head names a boot)."""
     boots: dict[int, dict[str, int]] = {}
     sets: dict[str, dict[str, int]] = {}
-    seen: dict[int, dict[str, int]] = {}
-    for rel, size in files.items():
+    seen: dict[int, list[dict[str, Any]]] = {}
+    for rel, size in sorted(files.items()):
         m = _BOOT_FILE.match(rel) if "/" not in rel else None
-        o = _OBSERVATION.match(rel)
+        o = observation(folder, rel, size) if rel.startswith("observations/") else {"boot": None}
         if m:
             boots.setdefault(int(m.group(1)), {})[rel] = size
-        elif o:
-            seen.setdefault(int(o.group(1)), {})[rel] = size
+        elif o["boot"] is not None:
+            seen.setdefault(o.pop("boot"), []).append(o)
         else:
             sets.setdefault(_stem(rel), {})[rel] = size
     return boots, sets, seen
 
 
 def observation(folder: Path, rel: str, size: int) -> dict[str, Any]:
-    """An observation's head lines (README.md: "source:", "play:") and its size."""
-    d: dict[str, Any] = {"file": rel, "bytes": size, "source": None, "play": None}
-    try:
-        lines = (folder / rel).read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return d
-    for line in lines:
+    """An observation's head (README.md: its first lines, "boot:", "play:", "source:") and its size."""
+    d: dict[str, Any] = {"file": rel, "bytes": size, "source": None, "play": None, "boot": None}
+    for line in (folder / rel).read_text(encoding="utf-8", errors="replace").splitlines():
         key, sep, value = line.partition(":")
-        if sep and key.strip().lower() in ("source", "play") and d[key.strip().lower()] is None:
-            d[key.strip().lower()] = value.strip()
+        if not sep or key not in ("boot", "play", "source"):
+            break
+        d[key] = int(value) if key == "boot" else value.strip()
     return d
 
 
@@ -369,14 +365,14 @@ def build(folder: Path, old: dict[str, Any] | None = None, fetched: dict[int, st
     old = old or {}
     was_boots = {e["boot"]: e for e in old.get("boots", []) if e.get("boot") is not None}
     was_sets = {e["set"]: e for e in old.get("sets", []) if e.get("set")}
-    boots, sets, seen = group(data_files(folder))
+    boots, sets, seen = group(folder, data_files(folder))
     out_boots, out_sets = [], []
     for b in sorted(set(boots) | set(seen)):
         files = boots.get(b, {})
         prev = was_boots.get(b)
         e = prev if _same(prev, files) else _entry(folder, files, b)
         e = _carry(e, prev, (fetched or {}).get(b), when if b in (fetched or {}) else None, b)
-        e["observations"] = [observation(folder, rel, n) for rel, n in sorted(seen.get(b, {}).items())]
+        e["observations"] = seen.get(b, [])
         out_boots.append(e)
     for key, files in sorted(sets.items()):
         prev = was_sets.get(key)
@@ -436,7 +432,7 @@ def highest_boot(folder: Path) -> int:
     ix = load(folder) or {}
     known = [e["boot"] for e in ix.get("boots", []) if isinstance(e.get("boot"), int)]
     if folder.is_dir():
-        boots, _, seen = group(data_files(folder))
+        boots, _, seen = group(folder, data_files(folder))
         known += list(boots) + list(seen)
     return max(known, default=0)
 
