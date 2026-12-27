@@ -50,7 +50,7 @@ def frozen() -> bool:
 
 
 def build() -> None:
-    r = subprocess.run(["make", "-s", "-C", str(HOST), f"-j{os.cpu_count() or 2}", "core"], capture_output=True,
+    r = subprocess.run(["make", "-s", "-C", str(HOST), f"-j{min(os.cpu_count() or 2, 4)}", "core"], capture_output=True,
                        text=True)
     if r.returncode:
         raise CoreError(f"make -C kernel/host core failed:\n{r.stdout}{r.stderr}")
