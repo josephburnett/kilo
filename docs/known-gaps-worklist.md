@@ -465,16 +465,77 @@ Where the code is not yet one path, one model and one stream.
       errors; the owner's reports entered as readings with what would
       confirm each.
 
-56. **Streams and stages are not yet the form the program is built in.**
-    - Gap: each record kind was added by hand with its own writer and
-      reader. No one table lists every stream with its source, inputs,
-      rate, sinks and readers; stages are not declared; the laptop does
-      not run the mind's code over a recording (items 41 and 42); no
-      stage records its own timing.
-    - Why: without it a stream can go unread, a derived value can pass
-      for a reading, and nothing can be derived again to check it.
-    - To close: the one table, generated into the program and the
-      reader; the camera's stages built on it first; the existing
-      records described in it; then the existing derivations (the state
-      estimate, the watch, the battery) made stages.
+56. **Streams and stages are not yet the form the whole program is built in.**
+    - Gap: the table of streams covers every record and the camera's first
+      stages run as stages. The older derivations (the state estimate, the
+      watch, the battery, the planner's prediction) are still classes that
+      write their own records, with no budget and no timing of their own.
+      The laptop runs none of the mind's code over a recording (items 41
+      and 42).
+    - Why: a derived value that cannot be derived again cannot be checked.
+    - To close: each of them made a stage in the table, and one program on
+      the laptop that runs the stages over a recording and compares.
 
+57. **Streams nothing on the laptop reads.**
+    - Gap: `OWNERS`, `LAST_RX_SEQ`, `SET_EYES`, `REQUEST`, `ACTIVITY`,
+      `WANT`, `CAMERA`, `CAL_SET`, `PARAM_SET` and several command frames
+      are recorded and read by nothing but a test or a print; in `STATS`,
+      `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. `LIMITED`
+      is not used by the mind.
+    - Why: a stream nothing reads is a defect: it is unproven, and what it
+      could show is missed.
+    - To close: a reader for each in the boot report (what was asked against
+      what was done; the board's health), or the stream removed. The account
+      in `docs/how-it-works.md` marks them.
+
+58. **The accelerometer and the joints' own report are in no recording.**
+    - Gap: `IMU_RAW` and `JOINTS` are never asked for, so no recording has
+      the accelerometer or where the board thinks each joint is.
+    - Why: the attitude is the board's sum of gyro and accelerometer; with
+      only the sum, neither can be checked against the other.
+    - To close: ask for both at a rate the link has room for, and read them.
+
+59. **Derived values recorded as readings, and values recorded twice.**
+    - Gap: `BATTERY_MV` and pitch and roll are worked out on the board but
+      are all that is kept of what they came from. `REF_*` and `SUPPORT`
+      repeat the `POSE`; `PLAN` its prediction; `POSTURE` and `STATE` copy
+      pitch and roll; `BATTERY` and `PLAY_BEGIN`/`PLAY_END` copy the
+      voltage and the mode; `WATCH` holds the model's path beside the
+      residual; `PLAY_VERDICT` mixes both; `LOOP` mixes the loop's timing
+      with the link's errors; `PI_POWER` copies an uptime. `STATE` is
+      written by no mind. `BOOT.record_save` never varies.
+    - Why: two copies can disagree, and a sum hides which part was wrong.
+    - To close: each record cut to what its source is the authority on;
+      readers relate streams by time.
+
+60. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
+    - Gap: `EVENT` is one stream of many sources, and tools still parse
+      `MARK` and `LOG` lines for facts that have no typed record.
+    - Why: a reworded line breaks a reader without a test noticing.
+    - To close: a typed record for each fact a tool parses.
+
+61. **The camera's exposure and gain are not recorded.**
+    - Gap: the sensor sets both itself, frame by frame. Reading them takes
+      about 2.5 ms on its control bus (worked out, not measured), and the
+      values apply two frames later; the camera library offers neither.
+    - Why: a brighter picture cannot be told from a brighter room, and
+      motion blur has no known shutter time.
+    - To close: read the registers from the sight core once a frame, as a
+      stream of their own with the lag in the model.
+
+62. **Sight has only run on the laptop.**
+    - Gap: the stages' times on the Pi, the card's speed with pictures and
+      the recorder's share of the loop are estimates. The reduced picture's
+      80x60 was chosen from the card's measured speed.
+    - Why: the budgets and the size rest on them.
+    - To close: a boot with the camera; `kilo.logs pictures` on it; then the
+      budgets, and `host.picture_bin` if the card has room for finer
+      pictures.
+
+63. **A card fetched only over the network fills up.**
+    - Gap: `bN.known`, which says what is fetched, is written by `kilo card`
+      alone, so after network fetches the mind still counts those boots as
+      not fetched and leaves pictures out when they fill the card. A network
+      fetch of a boot with pictures is also slow.
+    - Why: the server only ever fetches over the network.
+    - To close: the fetch tells the mind which boots it has.

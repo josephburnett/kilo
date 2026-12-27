@@ -144,6 +144,29 @@ kilo card CARD --status           # what differs from the source; what the mind 
 kilo card CARD --fetch            # copy every boot data/ does not have yet
 ```
 
+The card's room. Kilo's recordings may take the whole partition but 64 MB,
+at most 16 GB, the oldest going first. With the camera he records about
+150 KB a second, so a 512 MB partition holds about three quarters of an hour
+between two fetches; after that he leaves the pictures out and records the
+rest. **The partition should be 32 GB, FAT32** (not exFAT, which neither
+the Pi's firmware nor the mind reads): that holds more than a day of
+pictures. `kilo card CARD --status` says how many minutes the card in the
+reader holds. Fetch with the card in the reader and write it afterwards:
+the write is what tells Kilo which boots are fetched, and a card fetched
+only over the network fills up for him.
+
+To enlarge the partition of a card in use, in Windows:
+
+1. Fetch the card (`tools/card-via-windows.sh fetch`) and check that it
+   names no boot it could not fetch: the next step erases everything.
+2. Open Disk Management. In the lower half find the card by its size (it is
+   the removable disk; the laptop's own disk is the one with C:). Right-click
+   its partition and choose Delete Volume.
+3. Right-click the empty space, New Simple Volume, size 32000 MB, the letter
+   E, file system FAT32, a quick format.
+4. Write the card as a new one: `make -C kernel boot`, then
+   `tools/card-via-windows.sh write`.
+
 Eject the card before pulling it out. In WSL the reader belongs to Windows:
 `make mount` mounts drive `E:` at `/mnt/e` (`DRIVE=F` for another letter)
 and `make unmount` releases it; `tools/card-via-windows.sh` does the same

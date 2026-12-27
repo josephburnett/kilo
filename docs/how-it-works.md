@@ -88,6 +88,15 @@ where it goes and what reads it. A stream nothing reads is a defect. The
 table is in `protocol/spec.toml` (`[streams]`, `[stages]`); the account of
 every stream at the end of this page is generated from it.
 
+In the program (`kernel/mind/stream/`), a stage is a plain function: its
+input and its output are slots in memory, given to it by reference, and it
+knows nothing of the hardware. One place runs them all and holds each to its
+budget: a stage that ran over is left out of the next run, and one whose
+input is already too old is left out of this one; either way its `TIMING`
+record says so. A stage that is too long for the control loop runs on a core
+of its own, and its output reaches the loop through a queue neither side
+waits at. Only the loop writes the recording.
+
 ## The layers
 
 | Layer | Where | What it does |
@@ -427,13 +436,20 @@ behaviour and the idle moves.
   selector scored from four drives (energy, curiosity, sociability,
   arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
-- **Flight recorder** (`record/`). Keeps every frame, log line and move in
-  64 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
-  save's card calls run on the Pi's second core (`kernel/src/cardcore.h`),
-  handed over 4 KB at a time, so a card call of 30 to 100 ms never holds up
+- **Flight recorder** (`record/`). Keeps every frame, log line, move and
+  picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
+  save's card calls run on the Pi's second core (`kernel/src/cores.h`),
+  handed over 16 KB at a time, so a card call of 30 to 100 ms never holds up
   the main loop or a pose, and a power cut loses about the last second. The
   status line `card_calls` counts the calls each core made, and data that
-  has waited 30 s for the card is a warning that says why. `kilo card PATH --fetch` (the
+  has waited 30 s for the card is a warning that says why. Pictures are most
+  of the bytes, and they alone give way: when too much waits for the card,
+  or recordings nobody has fetched fill most of it, first the raw pictures
+  and then the reduced ones are left out, and a `SHED` record counts them.
+  What the body, the plans and the requests write is never left out for a
+  picture (`host.record_shed_*` in the spec). The card keeps the newest
+  recordings up to what its partition holds, less a reserve
+  (`docs/setup.md`). `kilo card PATH --fetch` (the
   card in a reader) and `kilo fetch --host` (over the network) copy every
   saved boot the repository's `data/` folder does not have yet, into the
   same files byte for byte (`mind/kilo/recordings.py`), with the card's
@@ -519,15 +535,25 @@ behaviour and the idle moves.
   640x480 frames, 15 a second, into the Pi's memory by itself. The mind
   keeps the newest whole one with its number and the time its last pixel
   arrived; code on the Pi holds it, reads it where it lies and lets it go,
-  and a held frame never changes. Nothing on the Pi looks at the pictures
-  yet. The laptop asks for a frame, or for the next one after a number, over
+  and a held frame never changes. The laptop asks for a frame, or for the next one after a number, over
   the host channel (`kilo camera status`, `snap`, `stream`); the mind sends
   the sensor's raw values a few hundred bytes a pass, and the laptop works
-  out the colours (`mind/kilo/camera.py`). A raw frame is 384 kB. No picture
-  is in the recording, only a small record when the camera's state changes,
-  and none goes into the repository: the laptop writes them to
-  `~/kilo-logs/camera/`. With no camera connected the log has one warning and
-  the rest of the mind runs as before.
+  out the colours (`mind/kilo/camera.py`). A raw frame is 384 kB. With no
+  camera connected the log has one warning and the rest of the mind runs as
+  before.
+- **Sight** (`camera/vision.h`, `camera/stages.h`). The Pi's third core looks
+  at each frame. The stage `reduce` averages it to a grey 80x60 picture, 8x8
+  of the sensor's pixels to one, small enough to keep every one; the newest
+  few stay in memory for the stages to come. Every 5 s `raw_pack` keeps one
+  frame whole. Both go into the recording with the frame's number and
+  nothing else: which way the head pointed is in the body's streams, at the
+  same time. `kilo.logs pictures` says how the stages kept to their time and
+  what was left out, and `--export` writes the pictures as PNG files.
+- **Pictures and the repository.** The repository is public and keeps no
+  picture. Its filter (`mind/kilo/pictures.py`), which every fetch goes
+  through, puts each picture's size and SHA-256 in its place; the pictures
+  go to a store outside the repository (`~/kilo-logs/pictures/`), and the two
+  together give the recording back byte for byte.
 - **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
   speaker is wired, so nothing may depend on being heard.
 
@@ -636,6 +662,13 @@ stream is not yet what it should be; the worklist has the items.
 | POSTURE | belief | `state_estimate` of PITCH, ROLL, RATE_PITCH, RATE_ROLL, RATE_YAW, BOARD_MODE, SET_POSTURE | POSTURE | on change | all | state/posture.cpp, request/request.cpp | logs/watch.py, intent/replay.py | holds a copy of PITCH and ROLL |
 | ACTIVITY | belief | `activity_now` of BOARD_MODE, REQUEST | ACTIVITY | on change | all | state/activity.cpp, mind.cpp | - | nothing on the laptop reads it but a test |
 | WANT | belief | mind | WANT | on change | all | state/want.cpp, remote/remote.cpp | - | nothing on the laptop reads it but a test; a key's outcome is in KEY as well |
-| CAMERA | belief | `camera_now` of camera | CAMERA | on change | all | mind.cpp | - | nothing on the laptop reads it but a test |
+| CAMERA | belief | `camera_now` of FRAME | CAMERA | on change | all | mind.cpp | - | nothing on the laptop reads it but a test |
+| FRAME | reading | camera | FRAME | 15 | all | camera/vision.cpp | logs/events.py, logs/pictures.py | the sensor's own exposure and gain are not in it |
+| REDUCED | belief | `reduce` of FRAME | REDUCED | 15 | card, network: all; repository: digest | - | logs/events.py, logs/pictures.py |  |
+| RAW | reading | `raw_pack` of FRAME | RAW | 0.2 | card, network: every; repository: digest | - | logs/events.py, logs/pictures.py |  |
+| TIMING | timing | mind | TIMING | 15 | all | - | logs/events.py, logs/pictures.py |  |
+| SHED | timing | mind | SHED | on change | all | - | logs/events.py, logs/pictures.py |  |
+
+The streams with a rate of their own come to 151 KB a second on the card, 149 of them pictures (`mind/kilo/streams.py` works it out from the table).
 
 <!-- end of the account -->

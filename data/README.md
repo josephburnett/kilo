@@ -17,6 +17,14 @@ Both bring every boot this folder does not have yet, the same files byte
 for byte, and refresh `index.json`. Then check the index, commit the new
 files and push, so the other machine has them.
 
+No picture is in here. A boot with the camera's pictures in it is written
+with each picture's size and SHA-256 in its place; the pictures themselves go
+to `~/kilo-logs/pictures/bN.pictures` on the machine that fetched it. They
+are private and are not in the repository, so they are only on that machine:
+copy the file to the other one if it needs them. From both,
+`kilo.pictures.rebuild_file` gives the recording as Kilo made it, and
+`python -m kilo.logs pictures FILE --export` the pictures.
+
 Never edit, rename or recompress a recording. If something in one is wrong,
 say so in an observation or in the index's notes.
 
@@ -26,7 +34,7 @@ For boot N (the number Kilo's card gives each boot):
 
 | File | What it is |
 |---|---|
-| `rec-card-bN.krec` | the whole boot's flight recording: every frame between the Pi and the board, every log line, every planned move |
+| `rec-card-bN.krec` | the whole boot's flight recording: every frame between the Pi and the board, every log line, every planned move, and the digests of the camera's pictures |
 | `kilo-card-bN.log` | the boot's log as the Pi saved it; its first lines name the mind's build and options and the board's build |
 | `run-bN-<s>s-<kind>-<id>.krec` | one walk or trick cut from the boot, starting `<s>` seconds after the Pi started |
 | `run-bN-....kilolog` | the same walk's frames, for the walk tools |
