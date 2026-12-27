@@ -384,8 +384,7 @@ Where the code is not yet one path, one model and one stream.
       `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
       `measure/hold.py`, `scale.py`), and so are the readings of a move
       (`tricks/model.py`, `tricks/righting.py`, `logs/errors.py`).
-      `logs/boot.py` works out a walk's turn from the gyro and the board's own
-      posture moves. `calibration.py` types the remote's and the gaits'
+      `calibration.py` types the remote's and the gaits'
       speeds; `logs/watch.py` (`OWN_PATH`) and `logs/battery.py` (`GATED`)
       type lists of moves. The compiler checks the library's structs as
       Python reads them (`core/header.py`), not its calls' arguments.
@@ -925,17 +924,11 @@ Where the code is not yet one path, one model and one stream.
     - To close: the board sends the mode (a few bytes of its flash), or the
       value leaves the spec.
 
-161. **The reports do not show all the watch recorded.**
-    - Gap: the run card names a stop's rule only for the room, not `LOSING`,
-      and not the holds; it works out again how far off he was instead of
-      reading `RESIDUAL`, and leaves out the landings, the ways back and the
-      walks. It says "none" without saying which blocks of the recording are
-      missing, and leaves out the falls past its list (`kr_fall.more`).
-      `kilo.logs.boot` and `kilo.logs.watch` count off-balance plays a second
-      time beside the card.
-    - Why: a feature of a run that no report shows is missed.
-    - To close: the card reads `RESIDUAL` and `JUDGED` for every move, and
-      the other reports read the card's numbers.
+161. **Off-balance plays are counted in three places.**
+    - Gap: `kilo.logs.boot` and `kilo.logs.watch` judge each play again in
+      Python beside the run card.
+    - Why: three counts of one thing can disagree.
+    - To close: both read the card's numbers.
 
 162. **Three moves are refused for what they ask of a servo.**
     - Gap: the high five, the handstand and the push-up hold a leg servo past

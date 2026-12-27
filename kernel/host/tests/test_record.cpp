@@ -297,6 +297,7 @@ size_t same_watch_again(const std::vector<Rec>& rs) {
   Replay& again = *run;
   size_t n = 0;
   for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_START) continue;  // (a block may begin between an EXPECTED and its RESIDUAL)
     if (x.kind == KILO_WALK_RECORD_RESIDUAL || x.kind == KILO_WALK_RECORD_JUDGED) {
       const Replay::Watched* w = again.watched();
       CHECK(w != nullptr);
@@ -361,7 +362,7 @@ void test_walk_run() {
     CHECKF(count_kind(rs, kind) == 1, "%zu of kind %u", count_kind(rs, kind), kind);
   CHECK(all<kilo_rec_walk_error_t>(rs, KILO_WALK_RECORD_WALK_ERROR).at(0).v.samples > 0);
   const auto start = all<kilo_rec_start_t>(rs, KILO_WALK_RECORD_START);
-  CHECK(start.size() == 1 && start[0].v.walk_format == KILO_HOST_WALK_FORMAT);
+  CHECK(start.size() == rec.flight().blocks() && start[0].v.walk_format == KILO_HOST_WALK_FORMAT);  // each block says it
   CHECK(count_kind(rs, KILO_WALK_RECORD_RUN) == 2);
   const engine::StreamStats& ss = r.mind.walker().stream_stats();
   CHECK(count_kind(rs, KILO_WALK_RECORD_PLAN) == ss.sent + ss.skipped && run->feet == ss.sent &&

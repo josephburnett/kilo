@@ -503,7 +503,7 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     assert len(files) == 1 and "TIP-OVER onset" in out
     meta, data = flight.read_file(files[0])
     # what the data says, and that it is from the boot Kilo is in: nothing of the fetch (kilo.recordings)
-    assert data == rmind.data and meta == {"boot": 7, "format": P.HOST_WALK_FORMAT, "what": "blocks",
+    assert data == rmind.data and meta == {"boot": 7, "what": "blocks",
                                            "kind": "trick", "run": 3, "live": True}
     # an earlier boot's run (from the card: total 0)
     assert cli.main(["--host", rmind.addr, "runs", "--fetch", "b6:2", "--out", str(tmp_path), "-q"]) == 0

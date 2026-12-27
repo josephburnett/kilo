@@ -32,7 +32,8 @@ constexpr uint32_t kBlockBytes = KILO_HOST_RECORD_BLOCK_BYTES;
 constexpr uint32_t kBlockHeader = KILO_RECORD_BLOCK_HEADER_SIZE;
 constexpr uint32_t kRecordHeader = KILO_WALK_RECORD_HEADER_SIZE;
 constexpr uint32_t kLongHeader = KILO_WALK_RECORD_LONG_HEADER_SIZE;
-constexpr uint32_t kLongMax = kBlockBytes - kBlockHeader - kLongHeader;  // a long record's payload at most
+constexpr uint32_t kHeadBytes = kRecordHeader + sizeof(kilo_rec_start_t);  // START, at the head of every block
+constexpr uint32_t kLongMax = kBlockBytes - kBlockHeader - kHeadBytes - kLongHeader;  // a long record's payload at most
 constexpr uint32_t kBlockMagic = KILO_HOST_RECORD_BLOCK_MAGIC;
 
 class FlightStore {
@@ -40,7 +41,8 @@ class FlightStore {
   static constexpr uint64_t kMaxSpanUs = 0x7FFFFFFFull;  // a block's records span at most this (35 min)
 
   // storage: whole blocks (bytes / kBlockBytes of them, at least 2). Clears.
-  void attach(uint8_t* storage, uint32_t bytes);
+  // start: written as the first record (START) of every block, so that each says by itself how it is written.
+  void attach(uint8_t* storage, uint32_t bytes, const kilo_rec_start_t* start = nullptr);
   bool ready() const { return slots_ >= 2; }
 
   // One record at the mind's clock now_us: the header, then a and b (b may
@@ -84,6 +86,7 @@ class FlightStore {
   uint8_t* slot(uint32_t seq) const { return mem_ + (seq % slots_) * kBlockBytes; }
   kilo_record_block_header_t* header(uint32_t seq) const;
   void open_block(uint64_t now_us);
+  void put(uint8_t kind, uint64_t now_us, const void* a, uint32_t na, const void* b, uint32_t nb);  // into the open block
 
   uint8_t* mem_ = nullptr;
   uint32_t slots_ = 0;
@@ -94,6 +97,8 @@ class FlightStore {
   Crc32 crc_;           // ... over its records so far
   uint32_t dropped_ = 0, records_ = 0, skipped_ = 0;
   uint32_t boot_ = 0;
+  bool has_start_ = false;
+  kilo_rec_start_t start_ = {};
 };
 
 }  // namespace record

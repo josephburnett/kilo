@@ -579,6 +579,12 @@ match_deg = 4.0                # deg: a move whose every reading is within this 
 start_ms = 15000               # ms: the loop's passes before this are the start's (the card, the USB scan)
 told_ms = 500                  # ms: a refusal told twice (the key, the wish, the request) is told within this
 after_ms = 3000                # ms: a fall this soon after a move's end is that move's
+body_ms = 1500                 # ms: how long a posture asked of the board outside every play and walk is looked at
+body_again_ms = 2000           # ms: the same posture asked again within this is the same move
+body_deg = 3.0                 # deg: ...and it moved him when his pitch or his roll changed by this much
+body_from_ms = 100             # ms: a play or walk has him from this long before its start; and the reading a posture's move starts from is this old at most
+body_play_ms = 60              # ms: ...a play until this long before its end, for the posture that ends it is sent before the end is recorded
+body_walk_ms = 300             # ms: ...a walk until this long after its end, for the stand it ends in is sent after it
 
 # Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
 # swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's

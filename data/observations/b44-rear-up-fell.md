@@ -1,3 +1,7 @@
+boot: 44
+play: 202.3 s, rear_up
+source: the owner's spoken report, and what the recording says of the same play
+
 # Boot 44: the second rear-up fell
 
 The owner's report, the same evening, from the room: "I did the rear-up trick twice. The second time he fell over hardcore. And righted himself."

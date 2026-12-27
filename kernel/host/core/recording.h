@@ -28,6 +28,13 @@ struct kr_run {
   int64_t begin_us, end_us;
 };
 
+// A posture that moved him outside every play and walk (record/plays.h BodyMove), in degrees.
+struct kr_body_move {
+  int64_t t_us, until_us;
+  int32_t posture, transition_ticks;
+  double from_nose_up, from_roll, to_nose_up, to_roll;
+};
+
 // A play (record/plays.h Play): -1 (margin_mm: -3276.8) where a number is not said, and its verdict in degrees,
 // kg cm, s and mm.
 struct kr_play {
@@ -141,7 +148,7 @@ struct kr_off {
   int64_t move_us, t_us;
   int32_t frame, roll_axis;
   double off_deg, ahead_deg, room_deg, share, measured_deg, model_deg;
-  int32_t board_takes, walk, count;
+  int32_t board_takes, walk, count, todays;  // todays: the mind that made the recording had no such rule
   double grown_deg, grown_room_deg;
   double worst_deg;
   double lean_deg;  // a walk's largest roll, which the watch's model of a walk does not predict
@@ -197,6 +204,8 @@ int kr_stream(const void* r, const char* name, int64_t* t_us, double* v, int cap
 // a key's MARK does not write. How many spans.
 int kr_mark(const char* text, int n, kr_span* o, int cap);
 int kr_runs(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
+double kr_turned(const void* r, uint32_t walk, int* offset_known);  // record/plays.h turn_of, of the run of that id
+int kr_body_moves(const void* r, kr_body_move* o, int cap);
 // EVENT JOINT_TRAVEL's arg: the joint, and what the servo's travel cut off it (deg, asked less reached).
 double kr_joint_travel(int arg, int* joint);
 int kr_is_old_frame(int msg, int len);  // record/reader.h is_old_frame

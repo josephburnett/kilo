@@ -17,10 +17,10 @@
 // things are older than that rule:
 //   protocol 2's frames (before 3.0): POSE's type was FEET, told by its 16 bytes, and 0x20 to 0x24 were the
 //             trick store's commands. Item::kOld marks them; their layouts are the spec's `old_msg` structs.
-//   recordings of host.walk_format under 13 (they have none of START to FLASH) hold some or all of what the mind did
+//   recordings of host.walk_format under 13 (no block of theirs begins with START, which says the format) hold some or all of what the mind did
 //             as words in LOG and MARK. record/old_text.h makes the typed records those words stand for, once, as
 //             the file is opened, so that whoever reads KEY, WALK_GOAL or BOOT reads them from every recording.
-//             Item::kMade marks them. A recording with those records is never read for its words.
+//             Item::kMade marks them. A recording that says its format is never read for its words.
 //
 // Damage: a block whose CRC does not match is left out, one cut short is read as far as it goes, and bytes
 // between blocks are counted.
@@ -115,7 +115,8 @@ class Recording {
   uint32_t bad_records() const { return bad_records_; }
   uint32_t garbage() const { return garbage_; }  // bytes between blocks
   bool typed() const { return typed_; }          // it holds typed records of its own
-  bool facts() const { return facts_; }          // ... and those that say what words said before (START to FLASH)
+  uint32_t format() const { return format_; }    // host.walk_format, as its blocks' START says it; 0: older than START
+  bool facts() const { return format_ >= 13; }   // everything the mind did is a record: no words are read
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }
@@ -160,7 +161,8 @@ class Recording {
   std::vector<Block> blocks_;
   std::vector<Item> items_;
   uint32_t bad_records_ = 0, garbage_ = 0;
-  bool typed_ = false, facts_ = false, bare_ = false;
+  bool typed_ = false, bare_ = false;
+  uint32_t format_ = 0;
 };
 
 // ---- the layouts -------------------------------------------------------------------------------------------
