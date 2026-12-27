@@ -101,8 +101,7 @@ def print_status(st: Any) -> None:
           f"contact={bool(s & P.HostState.CONTACT)}")
     if s & P.HostState.HAS_HELLO:
         print(f"firmware    proto {h.proto_major}.{h.proto_minor}  build {h.fw_build:08x}  reset "
-              f"{enum_name(P.ResetCause, h.reset_cause)}"
-              + ("" if st.proto_ok else "  PROTOCOL MISMATCH"))
+              f"{enum_name(P.ResetCause, h.reset_cause)}")
     else:
         print("firmware    no HELLO yet")
     if s & P.HostState.HAS_TELEMETRY:
@@ -322,20 +321,28 @@ def card_status(hl: HostLink, rs: Any, tail: int) -> tuple[dict[str, Any], list[
     return d, lines
 
 
-def undriven(st: Any, result: dict[str, str] | None) -> list[str]:
-    """Why he does not move when his board speaks another protocol than his mind, and what to do, in plain words;
-    empty when it does not. result: the card's body-result.txt."""
+def undriven(st: Any, result: dict[str, str] | None) -> dict[str, Any] | None:
+    """His board speaks another protocol than his mind, which does not drive it: why the flash at the start did not
+    put it right (None: the card's body-result.txt, ``result``, does not say), and the cure: "charge" him, or
+    "match" the software of the two. None when it speaks his mind's, or has not spoken."""
     if not st.state & P.HostState.HAS_HELLO or st.proto_ok:
-        return []
+        return None
     r = result or {}
-    left = r.get("outcome") in ("refused", "failed", "flashed")
-    todo = ("charge him, then switch him off and on" if r.get("next boot", "").endswith("charge the battery first")
-            else "put matching software on both: kilo update --host IP, or kilo card with his card in the reader")
+    return {"why": r.get("why") if r.get("outcome") in ("refused", "failed", "flashed") else None,
+            "cure": "charge" if r.get("next boot", "").endswith("charge the battery first") else "match"}
+
+
+def undriven_lines(u: dict[str, Any] | None) -> list[str]:
+    """``undriven`` in plain words, for `kilo status` and `kilo update`."""
+    if u is None:
+        return []
+    todo = {"charge": "charge him, then switch him off and on",
+            "match": "put matching software on both: kilo update --host IP, or kilo card with his card in the reader"}
     return ["He cannot move, and his eyes stay dark: the software on the board in his body does not match his mind's, "
             "so his mind does not drive it.",
-            "  why it was not put right at the start: " + (r.get("why", "not said") if left else
-                                                          "the report on his card (body-result.txt) is missing or says nothing of it"),
-            f"  what to do: {todo}"]
+            "  why it was not put right at the start: "
+            + (u["why"] or "the report on his card (body-result.txt) is missing or says nothing of it"),
+            f"  what to do: {todo[u['cure']]}"]
 
 
 def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
@@ -362,7 +369,7 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
             d["sound"] = cli_sound.status_dict(snd)
         print(json.dumps(d, indent=2))
     else:
-        for ln in undriven(st, card["body_result"]):
+        for ln in undriven_lines(undriven(st, card["body_result"])):
             print(ln)
         print_status(st)
         if m is not None and m.on:
@@ -862,9 +869,10 @@ def _check_body_back(hl: HostLink, m: Any, deadline: float) -> int:
         print("kilo update: the mind is back but has no HELLO from the body (kilo status --host)", file=sys.stderr)
         return EXIT_ERR
     seen = f"body build {st.hello.fw_build:08x}, protocol {st.hello.proto_major}.{st.hello.proto_minor}"
-    if st.hello.fw_build != m.build or not st.proto_ok:
-        print(f"kilo update: {seen}: " + ("not build " + f"{m.build:08x}" if st.hello.fw_build != m.build
-                                           else "PROTOCOL MISMATCH: the mind refuses to drive it"), file=sys.stderr)
+    held = undriven(st, r)
+    if st.hello.fw_build != m.build or held:
+        print(f"kilo update: {seen}" + (f": not build {m.build:08x}" if st.hello.fw_build != m.build else ""),
+              *undriven_lines(held), sep="\n", file=sys.stderr)
         return EXIT_ERR
     print(f"update: {seen}, the mind's protocol", flush=True)
     if r is None or r.get("image") != f"build {m.build:08x} size {m.size} crc32 {m.crc32:08x}":

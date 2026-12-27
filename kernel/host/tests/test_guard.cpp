@@ -397,11 +397,7 @@ void test_hold_refuses_forward_allows_turning_and_releases() {
   r.key(A4);
   r.run_ms(800);
   CHECK(r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Forward);
-  // the metrics line and the recorder's marks (no recorder attached here: the line is the check)
-  char line[256];
-  r.mind.metric_line(9, line, sizeof line);
-  CHECK(std::strstr(line, "guard: on=1") != nullptr && std::strstr(line, "stops=1") != nullptr &&
-        std::strstr(line, "refused=1") != nullptr);
+  CHECK(r.metric("guard", "on") == "1" && r.metric("guard", "stops") == "1" && r.metric("guard", "refused") == "1");
 }
 
 // Steering and the guard: a steer key (A6 / C6 while walking forward) keeps the walk forward, so
@@ -939,10 +935,8 @@ void test_sag_does_not_send_the_runner_to_rest() {
   CHECK(!r.mind.tired() && r.mind.runner().context().state.battery_level == KILO_PACK_LEVEL_OK);
   for (const kilo_now_battery_t& b : r.recs().batteries) CHECK(!b.tired);
   // the raw reading is still what the metrics and kilo status show
-  char line[256];
-  r.mind.metric_line(13, line, 201);
-  CHECKF(std::strstr(line, "battery: mv=7600 min_mv=6900 ") == line && std::strstr(line, " rested_mv=7600") != nullptr,
-         "%s", line);
+  CHECK(r.metric("battery", "mv") == "7600" && r.metric("battery", "min_mv") == "6900" &&
+        r.metric("battery", "rested_mv") == "7600");
 }
 
 // Tired (power/battery.h tired): what every move on a key needs (the highest move_min_mv of them), and the
@@ -1026,9 +1020,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     kilo_host_guard_status_t st;
     r.mind.guard().fill(st);
     CHECK(st.eyes == KILO_GUARD_EYES_ORANGE && st.zone == KILO_GUARD_ZONE_GREEN);
-    char line[256];
-    r.mind.metric_line(9, line, 201);
-    CHECKF(std::strstr(line, " zone=green ") != nullptr && std::strstr(line, " eyes=orange ") != nullptr, "%s", line);
+    CHECK(r.metric("guard", "zone") == "green" && r.metric("guard", "eyes") == "orange");
     run_watching(r, 3000, mismatches);  // the runner: the low-battery branch, REST
     CHECKF(r.posture_goal() == KILO_POSTURE_REST, "posture %d", r.posture_goal());
     // within the hysteresis: still tired
@@ -1797,7 +1789,7 @@ void test_asked_trick_refused_by_the_model() {
     uint32_t played = r.mind.alive().tricks_played();
     r.key(A5, 200);
     CHECKF(!r.mind.remote().last_failed(), "%s", r.mind.remote().last());
-    drawn = std::strstr(r.mind.remote().last(), "play_dead") != nullptr;
+    drawn = all<kilo_rec_trick_choice_t>(r.records(), KILO_WALK_RECORD_TRICK_CHOICE).back().text.at(0) == "play_dead";
     if (drawn) break;
     for (int i = 0; i < 20000 && r.mind.alive().tricks_played() == played; i++) r.pass();
     CHECKF(r.mind.alive().tricks_played() == played + 1 && r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0, "%s: %u played",

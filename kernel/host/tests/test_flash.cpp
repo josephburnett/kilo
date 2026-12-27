@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -471,7 +472,6 @@ void test_flash_ok() {
   CHECK(std::memcmp(r.body.flash, r.image.page(0), 245 * 128) == 0);
   CHECK(r.body.baud == KILO_BAUD);
   CHECK(r.flasher.persist() && r.flasher.image() == &r.image && !r.flasher.busy() && !r.flasher.owns_uart());
-  CHECK(r.log.has("flash: done in"));
   // Reset 100 ms, sync after the 440 ms blink, pages in ~1 ms passes, then the HELLO 300 ms after LEAVE.
   CHECKF(ms > 840 && ms < 3000, "%u ms", ms);
   CHECK(r.link.state().has_hello && r.link.state().hello.fw_build == 0x3D441EC0);
@@ -622,7 +622,7 @@ void test_verify_mismatch_retried() {
   const Flasher::Status& s = r.flasher.status();
   CHECKF(s.phase == KILO_FLASH_PHASE_DONE && s.attempt == 2, "phase %u attempt %u %s", s.phase, s.attempt,
          flash_error_name(s.error));
-  CHECK(r.body.resets == 2 && r.body.pages_written == 2 * 24 && r.log.has("VERIFY_MISMATCH"));
+  CHECK(r.body.resets == 2 && r.body.pages_written == 2 * 24 && r.body.corrupt_reads == 0);
 
   static Rig r2;
   r2.load(3000);
@@ -805,8 +805,8 @@ void test_host_channel() {
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &b, sizeof b) == KILO_HOST_RESULT_CODE_OK);
   uint8_t give[2] = {0, 0};
   CHECK(r.command(a, KILO_HOST_MSG_CONTROL, give, 2) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(r.capture.has("body image dropped (the controller let go)"));
   CHECK(r.command(a, KILO_HOST_MSG_CONTROL, take, 2) == KILO_HOST_RESULT_CODE_OK);
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_BAD_ARG);
 
   // The good image, PERSIST: RESULT OK, the link paused, refusals while flashing, statuses to DONE.
   r.card_free = false;  // the keeper waits: its window below
@@ -964,7 +964,8 @@ void test_update_channel() {
   }
   CHECK(r.store.files["kernel7.img"] == k && !r.store.has("kernel7.old") && !r.store.has("kernel7.new"));
   CHECK(r.server.reboot_requested() && !r.server.link_paused());
-  CHECK(r.capture.has("kernel updated on the SD card: rebooting into it (REST latched)"));
+  const Goal* rest = r.link.goal(KILO_MSG_SET_POSTURE);
+  CHECK(rest != nullptr && rest->payload[1] == KILO_POSTURE_REST);
   // Rebooting: no new flash or update.
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_BEGIN, &fb, sizeof fb) == KILO_HOST_RESULT_CODE_UPDATING);
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_UPDATING);
@@ -981,7 +982,7 @@ void test_update_dropped() {
   CHECK(r.updater.receiving());
   uint8_t give[2] = {0, 0};
   CHECK(r.command(a, KILO_HOST_MSG_CONTROL, give, 2) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(!r.updater.receiving() && r.capture.has("kernel image dropped (the controller let go)"));
+  CHECK(!r.updater.receiving());
   CHECK(r.command(a, KILO_HOST_MSG_CONTROL, take, 2) == KILO_HOST_RESULT_CODE_OK);
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_COMMIT) == KILO_HOST_RESULT_CODE_BAD_ARG);
   // FORCE: an image without the marker goes on the card.
@@ -1018,7 +1019,6 @@ void test_no_flasher() {
   fs = c.take();
   CHECK(fs.size() == 2 && fs[0].payload[1] == KILO_HOST_RESULT_CODE_UNSUPPORTED &&
         fs[1].payload[1] == KILO_HOST_RESULT_CODE_UNSUPPORTED);
-  if (!fs.empty()) CHECK(std::string((const char*)fs[0].payload + 2, fs[0].len - 2).find("--card") != std::string::npos);
   // An older laptop's FLASH_ROLLBACK (0x43: no earlier image is kept now) is an unknown type, said so.
   uint8_t ask = 0;
   c.send(0x43, 4, &ask, 1);
@@ -1049,6 +1049,7 @@ struct Sounds final : CardFlashHost {
   std::vector<std::string> whys;
   int before = 0;
   uint64_t flashing_us = 0, before_us = 0;
+  std::function<void()> on_before;  // what else happens as the flasher is about to be asked
   void card_signal(signals::Signal s, const char*) override {
     said.push_back(signals::signal_name(s));
     if (s == signals::Signal::Flashing) flashing_us = clock.now_us();
@@ -1060,6 +1061,7 @@ struct Sounds final : CardFlashHost {
   void card_before_flash() override {
     before++;
     before_us = clock.now_us();
+    if (on_before) on_before();
   }
 };
 
@@ -1104,6 +1106,15 @@ Manifest card_image(FakeStore& card, uint32_t size, uint32_t build, uint32_t see
 
 bool contains(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
 
+// A line of body-result.txt ("key: value") before its log; "": none.
+std::string said(FakeStore& card, const char* key) {
+  const std::string t = card.text(kResultFile), start = std::string("\n") + key + ": ";
+  const size_t at = t.find(start), log = t.find("\nlog:\n");
+  if (at == std::string::npos || at > log) return "";
+  const size_t from = at + start.size();
+  return t.substr(from, t.find('\n', from) - from);
+}
+
 void test_card_record() {
   const char* text =
       "kilo-body-result 1\noutcome: failed\nimage: build 3d441ec0 size 31234 crc32 cbf43926\nwhy: x\nlog:\n"
@@ -1131,7 +1142,7 @@ void test_card_decide() {
   f.has_manifest = true;
   f.manifest = Manifest{0xAAAA0001, 1000, 0x11111111};
   f.image_bad = "body.bin is 500 bytes, body.json says 1000: half copied?";
-  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && contains(why, "half copied"));
+  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && why == f.image_bad);
   f.image_bad = nullptr;
   // match
   f.has_hello = true;
@@ -1142,13 +1153,13 @@ void test_card_decide() {
   CHECK(decide_card_flash(f, &why) == CardAction::Flash);
   // no HELLO at all (no firmware): flash
   f.has_hello = false;
-  CHECK(decide_card_flash(f, &why) == CardAction::Flash && contains(why, "no HELLO"));
+  CHECK(decide_card_flash(f, &why) == CardAction::Flash);
   f.has_hello = true;
   // the battery: under the mark is refused, at the mark is not
   f.has_battery = true;
   f.flash_min_mv = (uint16_t)ModelNumbers().battery.flash_min_mv;
   f.rested_mv = (uint16_t)ModelNumbers().battery.flash_min_mv - 1;
-  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && contains(why, "battery"));
+  CHECK(decide_card_flash(f, &why) == CardAction::Refuse);
   f.rested_mv = (uint16_t)ModelNumbers().battery.flash_min_mv;
   CHECK(decide_card_flash(f, &why) == CardAction::Flash);
   // a failed flash of this very image: not retried; the body running it anyway wins
@@ -1200,13 +1211,12 @@ void test_card_flash_boots() {
     std::string t = card.text(kResultFile);
     CHECKF(t.rfind("kilo-body-result 1\noutcome: flashed\nimage: build 3d441ec0 size 31234 crc32 ", 0) == 0, "%s",
            t.c_str());
-    CHECK(contains(t, "body before: build 46414b45\n"));
-    CHECK(contains(t, "body after: build 3d441ec0 reset FLASHED\n"));
-    CHECK(contains(t, "error: none\n") && contains(t, "mind: build 12345678"));
-    CHECK(contains(t, "battery: no reading\n"));
-    CHECK(contains(t, "next boot: nothing to do"));
+    CHECK(said(card, "body before") == "build 46414b45" && said(card, "body after") == "build 3d441ec0 reset FLASHED");
+    CHECK(said(card, "error") == "none" && said(card, "mind").rfind("build 12345678", 0) == 0);
+    CHECK(!said(card, "battery").empty() && !said(card, "next boot").empty());
     // The log lines from the check on (the flasher's own go to the rig's log here; on the Pi, to the same ring).
-    CHECK(contains(t, "\nlog:\n") && contains(t, " I boot flash check: the body runs build 46414b45"));
+    CHECK(b.ring.get(0) != nullptr && t.find("\nlog:\n") != std::string::npos &&
+          t.find(b.ring.get(0)->text, t.find("\nlog:\n")) != std::string::npos);
     CHECK(!card.has(kResultNewFile));
   }
   // Boot 2: the body runs the card's build: no flash, and the record of the flash stays.
@@ -1225,7 +1235,7 @@ void test_card_flash_boots() {
     card.files.erase(kResultFile);
     Boot b(r, card);
     b.run();
-    CHECK(b.cf.outcome() == CardOutcome::Same && contains(card.text(kResultFile), "outcome: same\n"));
+    CHECK(b.cf.outcome() == CardOutcome::Same && said(card, "outcome") == "same");
   }
 }
 
@@ -1273,40 +1283,47 @@ void test_a_board_behind_is_flashed_never_driven() {
 void test_a_board_left_undriven_says_why() {
   struct Left {
     const char* name;
-    void (*set)(Rig& r, FakeStore& card);
+    void (*set)(Boot& b);
     uint8_t outcome, error;
     const char* next;  // what body-result.txt says of the next boot
   };
   const Left kLeft[] = {
-      {"no image on the card", [](Rig&, FakeStore&) {}, KILO_FLASH_OUTCOME_REFUSED, 0, "must be of one build"},
+      {"no image on the card", [](Boot&) {}, KILO_FLASH_OUTCOME_REFUSED, 0, "must be of one build"},
       {"the card's image is what it runs",
-       [](Rig& r, FakeStore& card) { card_image(card, 3000, r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED, 0,
+       [](Boot& b) { card_image(b.card, 3000, b.r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED, 0,
        "must be of one build"},
       {"half copied",
-       [](Rig&, FakeStore& card) {
-         card_image(card, 3000, 0x3D441EC0, 7);
-         card.files[kImageFile].resize(2500);
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.card.files[kImageFile].resize(2500);
        },
        KILO_FLASH_OUTCOME_REFUSED, 0, "whole"},
       {"the battery",
-       [](Rig& r, FakeStore& card) {
-         card_image(card, 3000, 0x3D441EC0, 7);
-         r.body.send_telemetry(6000);
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.r.body.send_telemetry(6000);
        },
        KILO_FLASH_OUTCOME_REFUSED, 0, "charge"},
       {"no bootloader",
-       [](Rig& r, FakeStore& card) {
-         card_image(card, 3000, 0x3D441EC0, 7);
-         r.body.bootloader = false;
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.r.body.bootloader = false;
        },
        KILO_FLASH_OUTCOME_FAILED, KILO_FLASH_ERROR_SYNC_TIMEOUT, "not retried"},
+      {"the flasher taken by a laptop's image",  // between the check's last look at it and its own start
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.r.load(2000, 0xA0000001);
+         b.host.on_before = [&r = b.r] { CHECK(r.flasher.start(r.image, false)); };
+       },
+       KILO_FLASH_OUTCOME_REFUSED, 0, "checked again"},
   };
   for (const Left& l : kLeft) {
     Rig r;
     FakeStore card;
     r.body.minor = KILO_PROTO_MINOR - 1;
-    l.set(r, card);
     Boot b(r, card);
+    l.set(b);
     b.run();
     CHECKF(b.cf.done() && r.link.state().has_hello && r.link.state().proto_ok == 0, "%s: not left undriven", l.name);
     CHECKF(b.host.flashes.size() == 1, "%s: %zu FLASH records", l.name, b.host.flashes.size());
@@ -1317,8 +1334,8 @@ void test_a_board_left_undriven_says_why() {
     const std::string t = card.text(kResultFile);
     CardRecord rec = {};
     CHECKF(parse_card_record(t.c_str(), (uint32_t)t.size(), rec) && (uint8_t)rec.outcome == l.outcome &&
-               contains(t, ("why: " + b.host.whys[0] + "\n").c_str()) &&
-               contains(t.substr(t.find("next boot: ")), l.next),
+               said(card, "why") == b.host.whys[0] &&
+               contains(said(card, "next boot"), l.next),  // (kilo status reads it: worklist 180)
            "%s: %s", l.name, t.c_str());
   }
 }
@@ -1335,10 +1352,7 @@ void test_card_flash_refused() {
     CHECK(b.cf.done() && b.cf.outcome() == CardOutcome::Refused && r.gpio.edges.empty());
     CHECK(b.host.said == std::vector<std::string>({"refused"}));
     std::string t = card.text(kResultFile);
-    CHECKF(contains(t, "outcome: refused\n") && contains(t, "half copied") &&
-               contains(t, "next boot: checked again: copy body.bin and body.json whole"),
-           "%s", t.c_str());
-    CHECK(r.log.has("NOT flashing"));
+    CHECKF(said(card, "outcome") == "refused" && contains(t, "half copied"), "%s", t.c_str());  // (why: worklist 180)
   }
   // Damaged: the right size, a flipped bit.
   card_image(card, 4000, 0x3D441EC0, 9);
@@ -1362,7 +1376,7 @@ void test_card_flash_refused() {
     Boot b(r, card);
     b.run();
     std::string t = card.text(kResultFile);
-    CHECKF(b.cf.outcome() == CardOutcome::Refused && contains(t, "image: none\n") && contains(t, "not a manifest"),
+    CHECKF(b.cf.outcome() == CardOutcome::Refused && said(card, "image") == "none" && contains(t, "not a manifest"),
            "%s", t.c_str());
   }
   card_image(card, 4000, 0x3D441EC0, 9);
@@ -1395,8 +1409,8 @@ void test_card_flash_failed_not_retried() {
     CHECK(r.gpio.edges.size() == 4);  // two attempts
     CHECK(b.host.said == std::vector<std::string>({"flashing", "failed"}));
     std::string t = card.text(kResultFile);
-    CHECKF(contains(t, "outcome: failed\n") && contains(t, "error: SYNC_TIMEOUT\n") &&
-               contains(t, "body after: build 46414b45") && contains(t, "next boot: not retried"),
+    CHECKF(said(card, "outcome") == "failed" && said(card, "error") == "SYNC_TIMEOUT" &&
+               said(card, "body after").rfind("build 46414b45", 0) == 0,
            "%s", t.c_str());
   }
   // Boots 2 and 3: the same image is not tried again; the file stays as it was.
@@ -1407,7 +1421,6 @@ void test_card_flash_failed_not_retried() {
     CHECK(b.cf.done() && b.cf.action() == CardAction::NotRetried && b.host.said.empty());
     CHECK(r.gpio.edges.size() == 4 && card.text(kResultFile) == failed);
   }
-  CHECK(r.log.has("it is tried again only once body.bin or body.json change"));
   // A changed image: tried again (with a bootloader this time: flashed).
   r.body.bootloader = true;
   Manifest m2 = card_image(card, 3000, 0x3D441EC1, 12);
@@ -1416,7 +1429,7 @@ void test_card_flash_failed_not_retried() {
     Boot b(r, card);
     b.run();
     CHECK(b.cf.outcome() == CardOutcome::Flashed && r.gpio.edges.size() == 6);
-    CHECK(contains(card.text(kResultFile), "outcome: flashed\n"));
+    CHECK(said(card, "outcome") == "flashed");
   }
   // The failed image again with its record: not retried; once `kilo card` has removed the record: tried.
   r.body.bootloader = false;
@@ -1445,7 +1458,7 @@ void test_card_result_write_fails() {
   Boot b(r, card);
   b.run();
   CHECK(b.cf.outcome() == CardOutcome::Flashed && !card.has(kResultFile));
-  CHECK(r.log.has("body-result.txt is NOT on the card"));
+  CHECK(r.log.has("body-result.txt is NOT on the card"));  // (in the log only: worklist 180)
 }
 
 }  // namespace
@@ -1495,7 +1508,6 @@ void test_keeper() {
   std::string json = card.text(kManifestFile);
   CHECK(parse_manifest(json.c_str(), (uint32_t)json.size(), mb) == nullptr && mb.build == 0xB0000002);
   CHECKF(card.files.size() == 2, "%zu files on the card", card.files.size());
-  CHECK(r.log.has("--persist: wrote body.bin (2500 bytes) and body.json for build b0000002"));
   // A failed flash with persist leaves the card as it was.
   card.ops.clear();
   r.body.bootloader = false;

@@ -21,6 +21,22 @@
 
 namespace kilo {
 
+// A value of the metrics ("group: key=value ...", kilo metrics) by its name; "": none.
+inline std::string metric_of(Mind& mind, const char* group, const char* key) {
+  const std::string start = std::string(group) + ": ", name = std::string(" ") + key + "=";
+  for (uint32_t i = 0; i < mind.metric_lines(); i++) {
+    char line[256];
+    mind.metric_line(i, line, sizeof line);
+    const std::string l = line;
+    if (l.rfind(start, 0) != 0) continue;
+    const size_t at = l.find(name);
+    if (at == std::string::npos) return "";
+    const size_t from = at + name.size();
+    return l.substr(from, l.find(' ', from) - from);
+  }
+  return "";
+}
+
 struct MindRig {
   FakeBody body;
   CaptureLog log;
@@ -69,6 +85,7 @@ struct MindRig {
   // What it recorded since the start (all of it still in RAM), record by record and by meaning.
   std::vector<Rec> records() { return ram_records(mind.recorder().flight()); }
   Records recs() { return Records(records()); }
+  std::string metric(const char* group, const char* key) { return metric_of(mind, group, key); }
   // How often the signal was given.
   uint32_t signals(signals::Signal s) { return mind.eyes().asked(s); }
   void start(uint32_t settle_ms = 100) {

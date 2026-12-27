@@ -9,7 +9,10 @@ long as its computation, and a busy machine makes it slower, never different.
 ``Script`` is what happens to Kilo in a run, one command a line, ``#`` starts a comment:
 
     wait S                 S seconds of the body's time
-    until S /REGEX/        until the mind's log has a match; after S seconds the script fails and stops
+    until S WHAT           until the board does it; after S seconds the script fails and stops. WHAT:
+                             begins         a POSE stream plays (a move or a walk)
+                             ends           the one playing, or the next one, ends
+                             posture NAME   it was given that posture
     ir CODE [repeat]       a key of the remote (EVENT IR_KEY; CODE: 0x18 or 24)
     att P R [RP RR RY]     the IMU's attitude (degrees) and rates (deg/s) from the next tick on
     batt MV | batt none    the pack voltage the ADC samples
@@ -27,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import socket
 import struct
 from collections import deque
@@ -69,14 +71,12 @@ class SteppedBody(Protocol):
 class Script:
     """The script of a run (above). ``body`` has the commands' methods (``ir_key``, ``set_attitude``, ...)."""
 
-    def __init__(self, body: Any, text: str = "", fifo: str | None = None, mind_log: str | None = None):
+    def __init__(self, body: Any, text: str = "", fifo: str | None = None):
         self.body = body
         self.todo: deque[str] = deque(text.splitlines())
-        self.mind_log = mind_log
-        self._log = b""
-        self._log_at = 0
         self._deadline: int | None = None
-        self._until: re.Pattern[bytes] | None = None
+        self._until: list[str] | None = None
+        self._streamed = False  # a stream has played since the `until` began
         self._started = False
         self._ended = False
         self._fifo: int | None = None
@@ -90,11 +90,10 @@ class Script:
     def add_arguments(cls, ap: argparse.ArgumentParser) -> None:
         ap.add_argument("--script", metavar="FILE", help="what happens in the run (kilo.vbody.lockstep Script)")
         ap.add_argument("--control", metavar="FIFO", help="more lines of the script, as they come (made if missing)")
-        ap.add_argument("--mind-log", metavar="FILE", help="the mind's log, for the script's `until`")
 
     @classmethod
     def from_arguments(cls, body: Any, args: argparse.Namespace) -> "Script":
-        return cls(body, Path(args.script).read_text() if args.script else "", args.control, args.mind_log)
+        return cls(body, Path(args.script).read_text() if args.script else "", args.control)
 
     def start(self) -> None:
         self._started = True
@@ -111,14 +110,14 @@ class Script:
         """Do every line due at now_us."""
         self._read_fifo()
         while self._started and not self._ended:
-            if self._until is not None and self._logged(self._until):
+            if self._until is not None and self._happened(self._until):
                 self._until = self._deadline = None
             if self._deadline is not None:
                 if now_us < self._deadline:
                     return
                 self._deadline = None
                 if self._until is not None:
-                    print(f"script: FAILED: the mind's log has no /{self._until.pattern.decode()}/", flush=True)
+                    print(f"script: FAILED: not in time: until {' '.join(self._until)}", flush=True)
                     self.todo.clear()
                     self._until = None
                     self._ended = True
@@ -138,11 +137,11 @@ class Script:
         if w[0] == "wait":
             self._deadline = now_us + round(float(w[1]) * 1e6)
         elif w[0] == "until":
-            m = re.fullmatch(r"until\s+(\S+)\s+/(.*)/", line)
-            if m is None or self.mind_log is None:
-                raise ValueError("until S /REGEX/, with --mind-log")
-            self._deadline = now_us + round(float(m[1]) * 1e6)
-            self._until = re.compile(m[2].encode())
+            if w[2:] not in (["begins"], ["ends"]) and not (len(w) == 4 and w[2] == "posture"):
+                raise ValueError("until S begins, ends or posture NAME")
+            self._deadline = now_us + round(float(w[1]) * 1e6)
+            self._until = w[2:]
+            self._streamed = w[2] == "ends" and bool(self.body.state()["stream_state"])
         elif w[0] == "ir":
             self.body.ir_key(int(w[1], 0), repeat=w[2:3] == ["repeat"])
         elif w[0] == "att":
@@ -168,16 +167,13 @@ class Script:
         *lines, self._partial = (self._partial + data.decode()).split("\n")
         self.todo.extend(lines)
 
-    def _logged(self, pattern: re.Pattern[bytes]) -> bool:
-        try:
-            with open(str(self.mind_log), "rb") as f:
-                f.seek(self._log_at)
-                new = f.read()
-        except FileNotFoundError:
-            return False
-        self._log_at += len(new)
-        self._log += new
-        return pattern.search(self._log) is not None
+    def _happened(self, what: list[str]) -> bool:
+        s = self.body.state()
+        if what[0] == "posture":
+            return bool(s["posture"] == P.Posture[what[1].upper()])
+        was, now = self._streamed, bool(s["stream_state"])
+        self._streamed = was or now
+        return now if what[0] == "begins" else was and not now
 
 
 class Lockstep:

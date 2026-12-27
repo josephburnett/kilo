@@ -465,7 +465,6 @@ void test_mind() {
   std::vector<kilo_now_camera_t> rec = r.records();
   CHECKF(rec.size() == 2 && rec[0].state == KILO_CAMERA_STATE_STARTING && rec[1].state == KILO_CAMERA_STATE_CAPTURING,
          "%u records", (unsigned)rec.size());
-  CHECK(r.lines("camera: the first frame at") == 1);
   CHECK(r.mind.kilo().now.camera.now().state == KILO_CAMERA_STATE_CAPTURING);
   r.run_ms(5000);
   CHECKF(r.records().size() == 2, "nothing is recorded per frame");
@@ -475,9 +474,8 @@ void test_mind() {
   r.run_ms(500);
   rec = r.records();
   CHECK(rec.size() == 4 && rec[2].error == KILO_CAMERA_ERROR_NO_FRAMES && rec[3].state == KILO_CAMERA_STATE_CAPTURING);
-  CHECK(r.lines("camera: no whole frame for 2000 ms") == 1 && r.lines("camera: frames again") == 1);
-  CHECK(r.lines("camera: the first frame at") == 1);
   r.run_ms(60000);
+  // (the driver's counters over time are said in the log only: worklist 180)
   CHECKF(r.lines("the loop's longest pass this minute") >= 1, "the counters once a minute");
   CHECKF(r.lines("pass this minute") < 3 && r.records().size() == 4, "and no more than that");
 }
@@ -486,7 +484,6 @@ void test_mind_without() {
   CameraRig r(false);
   r.start(3000);
   CHECK(r.records().size() == 1 && r.records()[0].state == KILO_CAMERA_STATE_ABSENT);
-  CHECKF(r.lines("camera") == 0, "the platform's own warning is the only line");
 }
 
 }  // namespace

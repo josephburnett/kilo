@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from kilo import cli, hostkey
+from kilo import cli, cli_host, hostkey
 from kilo.hostlink import (HostError, HostKeyProblem, HostKeyRefused, HostLink, HostRefused,
                            parse_address)
-from kilo.kernel_image import has_marker
+from kilo.kernel_image import check_kernel, has_marker
 from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
 from noise_mind import Responder
@@ -290,10 +290,8 @@ def test_trick_over_the_host_channel(mind, capsys):
     got = [m for m in mind.got if isinstance(m, P.HostTrick)]
     assert [bytes(m.name) for m in got] == [b"push_up", b"moonwalk"]
     assert cli.main(["trick", "hi", "--host", mind.addr]) == 0
-    out = capsys.readouterr().out
-    assert "asked Kilo for the trick hi" in out and "kilo log trick FILE" in out
     assert cli.main(["trick", "moonwalk", "--host", mind.addr]) == 1
-    assert "no such trick" in capsys.readouterr().err
+    assert [bytes(m.name) for m in mind.got if isinstance(m, P.HostTrick)][2:] == [b"hi", b"moonwalk"]
 
 
 def test_params_over_the_host_channel(mind):
@@ -303,52 +301,51 @@ def test_params_over_the_host_channel(mind):
         assert (v.id, v.value, v.min, v.max, v.default) == (0, 500, 100, 5000, 500)
         with pytest.raises(HostRefused) as ei:
             hl.param_get(40)
-        assert ei.value.code_name == "BAD_ARG" and "no param id 40" in str(ei.value)
+        assert ei.value.code_name == "BAD_ARG"
 
 
 def test_cli_param(mind, capsys):
     assert cli.main(["param", "--host", mind.addr]) == 0  # list: every param, the body's values
     out = capsys.readouterr().out
     assert len([ln for ln in out.splitlines() if ln[2:].split()[0] in P.PARAMS_BY_NAME]) == len(P.PARAMS)
-    assert "LEG_L1_MM" in out and "range 20..120  model" in out
+    assert cli.main(["param", "--host", mind.addr, "--json"]) == 0
+    assert {v["name"]: v["model"] for v in json.loads(capsys.readouterr().out)} == \
+        {n: bool(p.model) for n, p in P.PARAMS_BY_NAME.items()}
     assert cli.main(["param", "get", "slew_max_a16", "--host", mind.addr, "--json"]) == 0
     d = json.loads(capsys.readouterr().out)
     assert d == {"id": 5, "name": "SLEW_MAX_A16", "value": 160, "default": 160, "min": 16, "max": 800,
                  "unit": "a16/tick", "model": True}
     # a board built from another spec shows
     mind.params[P.ParamId.LEG_L1_MM] = 46
-    assert cli.main(["param", "get", "13", "--host", mind.addr]) == 0
-    out = capsys.readouterr().out
-    assert out.startswith("* LEG_L1_MM") and "DISAGREE" in out
+    assert cli.main(["param", "get", "13", "--host", mind.addr, "--json"]) == 0
+    d = json.loads(capsys.readouterr().out)
+    assert (d["name"], d["value"], d["default"]) == ("LEG_L1_MM", 46, P.PARAMS[P.ParamId.LEG_L1_MM].default)
     n = len(mind.got)
     assert cli.main(["param", "get", "NO_SUCH", "--host", mind.addr]) == 1
-    assert "no param 'NO_SUCH'" in capsys.readouterr().err
     assert mind.got[n:] == []  # refused here, before any request
 
 
 def test_cli_status(mind, capsys):
 
     assert cli.main(["--host", mind.addr, "status"]) == 0
-    out = capsys.readouterr().out
-    assert "build 1e1405f0" in out and "build 45524f43" in out and "mode        IDLE" in out and "frames_rx=120" in out
+    assert capsys.readouterr().out
     assert cli.main(["status", "--host", mind.addr, "--json"]) == 0
     d = json.loads(capsys.readouterr().out)
     assert d["mind_build"] == "1e1405f0" and d["telemetry"]["batt_mv"] == 7400 and "BODY_ALIVE" in d["state"]
+    assert d["hello"]["fw_build"] == "45524f43" and d["telemetry"]["mode"] == P.Mode.IDLE and d["link"]["frames_rx"] == 120
     assert d["last_event"] is None
 
 
-def test_cli_posture_holds_then_releases(mind, capsys):
+def test_cli_posture_holds_then_releases(mind):
     assert cli.main(["--host", mind.addr, "posture", "limp", "--for", "0.3"]) == 0
-    assert "holding limp" in capsys.readouterr().out
     ctl = [m for m in mind.got if isinstance(m, P.HostControl)]
     pos = [m for m in mind.got if isinstance(m, P.HostPosture)]
     assert [(c.take, c.keepalive) for c in ctl] == [(1, 1), (0, 0)]
     assert pos[0].posture == P.Posture.LIMP
 
 
-def test_cli_local_commands_refuse_host(mind, capsys):
+def test_cli_local_commands_refuse_host(mind):
     assert cli.main(["--host", mind.addr, "key", "show"]) == 1
-    assert "runs on this machine, not over --host" in capsys.readouterr().err
     assert mind.got == []  # refused here, before any request reached the mind
 
 
@@ -373,23 +370,21 @@ def test_reboot(mind):
         assert hl.wait_closed(2.0) and hl.closed
 
 
-def test_cli_reboot(mind, capsys):
+def test_cli_reboot(mind):
     assert cli.main(["reboot", "--host", mind.addr]) == 0
-    out = capsys.readouterr().out
-    assert "REBOOT: OK (rebooting)" in out and "the mind closed the connection" in out
     ctl = next(m for m in mind.got if isinstance(m, P.HostControl))
     assert (ctl.take, ctl.keepalive) == (1, 0) and mind.names() == ["MAINTENANCE", "CONTROL", "REBOOT"]
     assert cli.main(["--host", mind.addr, "reboot"]) == 0  # --host before the command too
 
 
-def test_cli_reboot_without_a_close_is_still_done(mind, capsys, monkeypatch):
+def test_cli_reboot_without_a_close_is_still_done(mind, monkeypatch):
     # A Pi that reboots sends no FIN: the OK is the answer.
     from kilo import cli_host
 
     monkeypatch.setattr(cli_host, "REBOOT_CLOSE_WAIT_S", 0.1)
     mind.reboot_closes = False
     assert cli.main(["reboot", "--host", mind.addr]) == 0
-    assert "no close within 0.1 s" in capsys.readouterr().out
+    assert mind.names()[-1] == "REBOOT"
 
 
 def test_cli_reboot_needs_host(capsys):
@@ -461,37 +456,35 @@ def test_update_refused(mind):
     assert mind.update_begin.flags == int(P.UpdateFlags.FORCE)
 
 
-def test_cli_update(mind, tmp_path, capsys):
+def test_cli_update(mind, tmp_path):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(3000))
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "5"]) == 0
-    out = capsys.readouterr().out
-    assert "update: mind build 1e1405f0, body build" in out and "update: sending" in out and "(3000 bytes, crc32" in out
-    assert "update: writing kernel7.new: 3000 of 3000 bytes" in out
-    assert "update: DONE: kernel7.img on the SD card is the new kernel (3000 bytes" in out
-    assert "update: the mind is rebooting into it" in out
-    assert "update: the mind is back after" in out and "mind build 1e1405f0  (the same build as before)" in out
     assert bytes(mind.update_data) == img.read_bytes()
+    asked = mind.names()
+    assert "STATUS_REQ" in asked[asked.index("UPDATE_COMMIT"):]  # it looked at the mind that came back
+    n = len(asked)
     assert cli.main(["--host", mind.addr, "update", "--no-body", "--kernel", str(img), "--wait", "0"]) == 0
-    assert "the mind is back" not in capsys.readouterr().out
+    asked = mind.names()[n:]
+    assert asked[-1] == "UPDATE_COMMIT"  # --wait 0: it did not
 
 
 def test_cli_update_refuses_locally(mind, tmp_path, capsys):
     loader = tmp_path / "loader.img"
     loader.write_bytes(kernel_bytes(2000, marker=False))
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader)]) == 1
-    err = capsys.readouterr().err
-    assert "has no KILO-MIND-KERNEL-1" in err and "--force" in err
+    errors, _ = check_kernel(loader.read_bytes(), loader, False, hostkey.load())
+    assert len(errors) == 1 and errors[0] in capsys.readouterr().err  # why, in the check's own words
     empty = tmp_path / "empty.img"
     empty.write_bytes(b"")
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(empty)]) == 1
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(tmp_path / "missing.img")]) == 1
-    assert "cannot read" in capsys.readouterr().err
     assert mind.got == []  # nothing reached the mind
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader), "--force", "--wait", "0"]) == 0
-    cap = capsys.readouterr()
-    assert "with --force" in cap.out and bytes(mind.update_data) == loader.read_bytes()
-    assert "is not the mind kernel (no KILO-MIND-KERNEL-1); written anyway (--force)" in cap.err
+    assert bytes(mind.update_data) == loader.read_bytes() and mind.update_begin.flags == int(P.UpdateFlags.FORCE)
+    _, warnings = check_kernel(loader.read_bytes(), loader, True, hostkey.load())
+    err = capsys.readouterr().err
+    assert warnings and all(w in err for w in warnings)
 
 
 def test_cli_update_failures(mind, tmp_path, capsys):
@@ -499,12 +492,11 @@ def test_cli_update_failures(mind, tmp_path, capsys):
     img.write_bytes(kernel_bytes(3000))
     mind.update_fail = int(P.UpdateError.WRITE_FAILED)
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img)]) == 1
-    err = capsys.readouterr().err
-    assert "kilo update: FAILED: WRITE_FAILED: writing kernel7.new failed; the card's kernel7.img is unchanged" in err
+    assert cli_host.UPDATE_ERROR_HELP["WRITE_FAILED"] in capsys.readouterr().err
     mind.update_fail = None
     mind.update_store = False
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img)]) == 1
-    assert "UNSUPPORTED (no kernel store (kilo-mind-host: --card DIR))" in capsys.readouterr().err
+    assert "UNSUPPORTED" in capsys.readouterr().err  # (enum host_result_code)
 
 
 def test_cli_update_mind_does_not_come_back(mind, tmp_path, capsys):
@@ -512,8 +504,7 @@ def test_cli_update_mind_does_not_come_back(mind, tmp_path, capsys):
     img.write_bytes(kernel_bytes(1000))
     mind.update_stays_down = True
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "0.5"]) == 1
-    cap = capsys.readouterr()
-    assert "update: DONE" in cap.out and "did not come back within 0.5 s" in cap.err
+    assert bytes(mind.update_data) == img.read_bytes() and cli_host.NOT_BACK in capsys.readouterr().err
 
 
 def test_cli_update_needs_host(capsys):

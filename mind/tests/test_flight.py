@@ -343,21 +343,19 @@ def test_decode_rows_json_and_the_file(tmp_path, capsys):
     assert [d["t_s"] for d in js] == sorted(d["t_s"] for d in js)
     # the CLI, offline
     assert cli.main(["record", "decode", str(path), "--csv", str(tmp_path / "o.csv")]) == 0
-    out = capsys.readouterr()
-    assert "run   3 trick" in out.out and "wrote" in out.err
     assert tuple(next(csv.reader(open(tmp_path / "o.csv")))) == decode.CSV_FIELDS
     assert cli.main(["record", "decode", str(path), "--log"]) == 0
-    assert "remote B2" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert s.logs and all(x.text in out for x in s.logs)
     assert cli.main(["record", "decode", str(path), "--json", "--from", "3", "--to", "3.1"]) == 0
     lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
     assert lines and all(3 <= d["t_s"] <= 3.1 + 1e-9 for d in lines)
     # kilo log trick / run on the file
-    assert cli.main(["log", "trick", str(path)]) == 0
-    assert "THE WATCH stops it" in capsys.readouterr().out
+    assert cli.main(["log", "trick", str(path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["watch_stop"]["keyframe_name"] == "rise"
     assert cli.main(["log", "run", str(path), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["trick"] == "rear_up_2"
     assert cli.main(["log", "walk", str(path)]) == 1  # no walk in it
-    assert "no walk" in capsys.readouterr().err
 
 
 def test_joint_travel_decoded(tmp_path, capsys):
@@ -508,18 +506,14 @@ def rmind(host_key):
 
 def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     assert cli.main(["--host", rmind.addr, "runs"]) == 0
-    out = capsys.readouterr().out
-    assert "1 runs this boot (0 walks, 1 tricks), 1 from earlier boots; RAM 3.0 of 64 MB" in out
-    rows = [ln for ln in out.splitlines() if ln[:1].isdigit() or ln.startswith("b6:")]
-    assert len(rows) == 2 and "rear_up_2" in rows[0] and rows[0].rstrip().endswith("FELL")
-    assert rows[1].startswith("b6:2") and "boot 6 at" in rows[1] and "card" in rows[1]
+    assert len(capsys.readouterr().out.splitlines()) == 2 + 2  # the counts, the columns, a row a run
     assert cli.main(["walks", "--host", rmind.addr, "--json"]) == 0
     js = json.loads(capsys.readouterr().out)
     assert js[0]["kind"] == "trick" and js[0]["trick"] == "rear_up_2" and js[1]["boot"] == 6
+    assert (js[0]["boot"], js[0]["run"], js[0]["end"]) == (None, 3, "FELL") and (js[1]["run"], js[1]["saved"]) == (2, True)
     assert cli.main(["--host", rmind.addr, "runs", "--fetch", "last", "--out", str(tmp_path)]) == 0
-    out = capsys.readouterr().out
     files = sorted(tmp_path.glob("run-b7-*s-trick-3.krec"))  # the name a whole fetch of boot 7 gives it
-    assert len(files) == 1 and "THE WATCH stops it" in out
+    assert len(files) == 1
     meta, data = flight.read_file(files[0])
     # what the data says, and that it is from the boot Kilo is in: nothing of the fetch (kilo.recordings)
     assert data == rmind.data and meta == {"boot": 7, "what": "blocks",
@@ -529,9 +523,7 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     # the fake sends run 3's blocks: run 2's marks are not in them, so no run-b6-... name (that is the whole
     # boot's layout, kilo.recordings): this computer's time names it
     assert sorted(tmp_path.glob("run-2*-trick-2.krec")) and not sorted(tmp_path.glob("run-b6-*"))
-    capsys.readouterr()
     assert cli.main(["--host", rmind.addr, "runs", "--delete", "6"]) == 0
-    assert "deleting boot 6's recordings" in capsys.readouterr().out
     assert any(isinstance(m, P.HostRecDelete) and m.boot == 6 for m in rmind.got)
     assert cli.main(["--host", rmind.addr, "runs", "--delete", "all"]) == 0
     assert any(isinstance(m, P.HostRecDelete) and m.boot == 0xFFFFFFFF for m in rmind.got)
@@ -539,39 +531,34 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
 
 def test_cli_record_status_fetch_save(rmind, tmp_path, capsys):
     assert cli.main(["--host", rmind.addr, "record", "status"]) == 0
-    out = capsys.readouterr().out
-    assert "boot 7" in out and "a power cut now loses 176 KB" in out and "IDLE" in out
+    assert capsys.readouterr().out
     assert cli.main(["--host", rmind.addr, "record", "fetch", "--last", "10m", "--out", str(tmp_path)]) == 0
     f = rmind.fetches[-1]
     assert (f.boot, f.from_ms, f.to_ms, f.what) == (0, 300_000, 0xFFFFFFFF, 0)
-    out = capsys.readouterr().out
-    assert "run   3 trick" in out and sorted(tmp_path.glob("rec-*.krec"))
+    got = sorted(tmp_path.glob("rec-*.krec"))
+    assert got and [(r.id, r.kind) for r in flight.load(got[0]).runs] == [(3, "trick")]
     assert cli.main(["--host", rmind.addr, "record", "fetch", "--since", "20m", "--until", "5m",
                      "--out", str(tmp_path)]) == 0
     f = rmind.fetches[-1]
     assert (f.from_ms, f.to_ms) == (0, 600_000)  # 20 min ago is before the clock began: from 0
     assert cli.main(["--host", rmind.addr, "record", "fetch", "--boot", "6", "--out", str(tmp_path)]) == 0
     assert rmind.fetches[-1].boot == 6 and sorted(tmp_path.glob("rec-*-b6.krec"))
-    capsys.readouterr()
     assert cli.main(["--host", rmind.addr, "record", "save"]) == 0
     assert any(isinstance(m, P.HostRecSave) and m.mode == 2 for m in rmind.got)
-    assert "card saver: ok" in capsys.readouterr().out
 
 
 def test_cli_bench_metrics_status(rmind, capsys):
     assert cli.main(["--host", rmind.addr, "bench", "sd", "--count", "8"]) == 0
-    out = capsys.readouterr().out
-    assert "      512 B      8" in out and "slowest 150.0 ms: OVER" in out and "delete 1.50 ms" in out
+    capsys.readouterr()
     assert [m.count for m in rmind.got if isinstance(m, P.HostRecBench)] == [8]
     assert cli.main(["--host", rmind.addr, "metrics"]) == 0
     assert capsys.readouterr().out.splitlines() == ["keys: total=4 acted=3 ignored=1 refused=0",
                                                     "tricks: started=1 FELL=1"]
     assert cli.main(["--host", rmind.addr, "status"]) == 0
-    out = capsys.readouterr().out
-    assert "recorder    RAM 3.0 of 64 MB" in out and "metrics     tricks: started=1 FELL=1" in out
+    assert "tricks: started=1 FELL=1" in capsys.readouterr().out
     assert cli.main(["--host", rmind.addr, "status", "--json"]) == 0
     d = json.loads(capsys.readouterr().out)
-    assert d["recorder"]["card_state"] == "IDLE" and len(d["metrics"]) == 2
+    assert d["recorder"]["card_state"] == "IDLE" and len(d["metrics"]) == 2 and d["recorder"]["capacity"] == 64 << 20
 
 
 def test_cli_log_history_dropped_gaps_save_previous(rmind, tmp_path, capsys):

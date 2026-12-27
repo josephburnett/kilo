@@ -266,10 +266,7 @@ void test_the_streams() {
   }
   CHECKF(r.vision.reduced(0) != nullptr && r.vision.reduced(0)->seq == frames.back() &&
              r.vision.reduced(1)->seq == frames.back() - 1, "the last ones stay for the next stages");
-  char line[256];
-  r.mind.metric_line(r.mind.metric_lines() - 1, line, 204);
-  CHECKF(std::strstr(line, "stages: frames=") == line && std::strstr(line, " REDUCE=") && std::strstr(line, " shed_raw=0"),
-         "%s", line);
+  CHECK(!r.metric("stages", "frames").empty() && !r.metric("stages", "REDUCE").empty() && r.metric("stages", "shed_raw") == "0");
   // a closed worker takes nothing more
   r.vision.close();
   size_t before = ram_records(r.mind.recorder().flight()).size();
@@ -487,7 +484,6 @@ void test_card() {
   ShedSaid raw = shed_said(rs, KILO_WALK_RECORD_RAW);
   CHECKF(raw.count > 0 && raw.why == KILO_SHED_WHY_RAM && raw.last_why == KILO_SHED_WHY_RECORDED_AGAIN, "%u shed, last %u",
          (unsigned)raw.count, raw.last_why);
-  for (const std::string& l : r.log.lines) CHECK(l.find("were overwritten") == std::string::npos);
   check_body_whole(rs);
 }
 

@@ -150,6 +150,24 @@ void log_stats(Log& log, const SerialLink& link, const Window& w) {
        (unsigned)(w.polls ? w.poll_us / w.polls : 0));
 }
 
+// The same second as data (LOOP), as the Circle kernel records it; this program has no UART of its own to report on.
+void record_loop(Mind& mind, const Window& w) {
+  const LinkStats& s = mind.link().stats();
+  kilo_rec_loop_t l = {};
+  l.passes = (uint16_t)w.polls;
+  l.clients = (uint8_t)mind.host().clients();
+  l.poll_max = (uint32_t)w.poll_max_us;
+  l.poll_mean = (uint32_t)(w.polls ? w.poll_us / w.polls : 0);
+  l.telemetry = (uint16_t)w.frames;
+  l.decode_errors = s.decode_error_total();
+  l.crc_errors = s.decode_errors[KILO_FRAME_BAD_CRC];
+  l.cobs_errors = s.decode_errors[KILO_FRAME_BAD_COBS];
+  l.overflow_errors = s.decode_errors[KILO_FRAME_OVERFLOW];
+  l.tx_deferred = s.tx_deferred;
+  l.tx_short = s.tx_short;
+  mind.recorder().loop(l);
+}
+
 int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
@@ -407,6 +425,7 @@ int main(int argc, char** argv) {
     if (now >= next_report) {
       next_report += 1000000u;
       log_stats(log, link, window);
+      record_loop(mind, window);
       window.reset();
     }
     struct pollfd p[1 + PosixListener::kSlots];
@@ -425,6 +444,7 @@ int main(int argc, char** argv) {
     status = 1;
   }
   log_stats(log, link, window);
+  record_loop(mind, window);
   if (cfg.behaviour || mind.runner().ticks() > 0)  // from the start, or the remote's A5
     logf(log, LogLevel::Info, "behaviour: %u ticks, %u overruns%s", (unsigned)mind.runner().ticks(),
          (unsigned)mind.runner().overruns(), mind.poweroff_requested() ? ", poweroff requested" : "");
