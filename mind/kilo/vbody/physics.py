@@ -105,7 +105,7 @@ class Physics:
         # legs that give (``legs_give``: the model's sag and servo_give): each servo's give in rad per g mm
         # (None: rigid legs, the virtual body's default)
         self.give = None
-        if legs_give and m.sag_deg_per_kg_cm > 0:
+        if legs_give and m.sag_deg_per_kgcm > 0:
             self.give = [(m.joint_sag(SHOULDER[leg]) * SAG_UNIT, m.joint_sag(KNEE[leg]) * SAG_UNIT) for leg in LEGS]
         self.sink = [0.0] * 4  # mm each foot on the ground has sunk under its load
         # the body's sway on its feet (``sway``: the model's sway_*): standing, the attitude goes to the

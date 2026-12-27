@@ -44,8 +44,8 @@ G_MM_S2 = 9810.0
 GAITS = ("walk", "trot", "crawl")  # the order of the model's numbers by gait (kernel/mind/engine/gait.h)
 BY_GAIT = ("ground_frac", "steer_frac", "turn_frac", "yaw_dps", "turn_yaw_dps")
 
-_Exact = core.struct("body_exact")
-_Pi = core.struct("body")
+_Exact = core.struct("BodyModel", exact=True)
+_Pi = core.struct("BodyModel")
 
 
 def _defaults() -> _Exact:
@@ -54,30 +54,38 @@ def _defaults() -> _Exact:
     return b
 
 
-def _groups() -> dict:
-    """The model's fields as the library names them: {name: value}, and {group: {name: value}} for "group.name"."""
-    out: dict = {}
-    b = _defaults()
-    for name, _, count in core.fields("body_exact"):
-        v = getattr(b, name)
-        v = tuple(v) if count > 1 else v
-        g, _, k = name.rpartition(".")
-        if g:
-            out.setdefault(g, {})[k] = v
+def _value(name: str, v):
+    """A member's value as the dataclasses have it: a struct in it as a dataclass of its own, an array a tuple."""
+    if isinstance(v, C.Structure):
+        t = type(v)
+        if t not in _KINDS:
+            _KINDS[t] = _data(t.__name__.rpartition(":")[2], v)
+        return _KINDS[t](*(_value(k, getattr(v, k)) for k, _ in t._fields_))
+    if isinstance(v, C.Array):
+        return tuple(zip(GAITS, v)) if name in BY_GAIT else tuple(v)
+    return v
+
+
+def _data(name: str, b: C.Structure) -> type:
+    """The struct ``b`` as a frozen dataclass, its values the defaults."""
+    values = [(k, _value(k, getattr(b, k))) for k, _ in b._fields_]
+    return make_dataclass(name, [(k, type(v), field(default=v)) for k, v in values], frozen=True)
+
+
+def _fill(b: C.Structure, v) -> C.Structure:
+    """The dataclass's values into the struct."""
+    for k, t in b._fields_:
+        x = getattr(v, k)
+        if issubclass(t, C.Structure):
+            _fill(getattr(b, k), x)
         else:
-            out[name] = tuple(zip(GAITS, v)) if name in BY_GAIT else v
-    return out
+            setattr(b, k, tuple(n for _, n in x) if k in BY_GAIT else x)
+    return b
 
 
-def _data(name: str, values: dict) -> type:
-    return make_dataclass(name, [(k, type(v), field(default=v)) for k, v in values.items()], frozen=True)
-
-
-_G = _groups()
-Tail, Outline, Head, Contact = (_data(n, _G[n.lower()]) for n in ("Tail", "Outline", "Head", "Contact"))
-Mass = make_dataclass("Mass", [(k, float) for k in _G["body"]], frozen=True)  # grams at x, y, z (body frame, mm)
-_KINDS = {"tail": Tail, "outline": Outline, "head": Head, "contact": Contact, "body": Mass, "battery": Mass, "pi": Mass}
-_Fields = _data("_Fields", {k: _KINDS[k](**v) if k in _KINDS else v for k, v in _G.items()})
+_KINDS: dict[type, type] = {}
+_Fields = _data("_Fields", _defaults())
+Mass = _KINDS[core.struct("Mass", exact=True)]  # grams at x, y, z (body frame, mm)
 
 
 def _d4(v) -> C.Array:
@@ -87,18 +95,9 @@ def _d4(v) -> C.Array:
 class BodyModel(_Fields):
     """Kilo's body. Everything it computes is kernel/mind/planner/model.h's."""
 
-    def _fill(self, b: C.Structure) -> C.Structure:
-        for name, _, count in core.fields("body_exact"):
-            g, _, k = name.rpartition(".")
-            v = getattr(getattr(self, g), k) if g else getattr(self, name)
-            if name in BY_GAIT:
-                v = [x for _, x in v]
-            setattr(b, name, tuple(v) if count > 1 else int(v) if name == "link_ms" else v)
-        return b
-
     @functools.cached_property
     def _c(self) -> C.Structure:
-        return self._fill(_defaults())
+        return _fill(_defaults(), self)
 
     @functools.cached_property
     def _p(self):
@@ -108,7 +107,7 @@ class BodyModel(_Fields):
     def _pi(self) -> C.Structure:
         b = _Pi()
         core.lib().kc_body_init(C.byref(b))
-        return self._fill(b)
+        return _fill(b, self)
 
     def on_the_pi(self):
         """The model as the Pi has it (float), for the engine's calls."""
@@ -170,7 +169,7 @@ class BodyModel(_Fields):
 
     def joint_sag(self, joint: int) -> float:
         """How much this servo gives under load, deg per kg cm."""
-        return self.sag_deg_per_kg_cm * self.servo_give[joint]
+        return self.sag_deg_per_kgcm * self.servo_give[joint]
 
     @property
     def servos_alike(self) -> bool:

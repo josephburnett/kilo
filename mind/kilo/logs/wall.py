@@ -219,7 +219,7 @@ def correct(raw_mm: float, pitch_deg: float, heading_deg: float, model: BodyMode
     correction in it, the heading correction in it), mm. The beam tilts with the body (pitch
     less the IMU's level reading; the head is held level), its sensor sits at the model's nose."""
     e = math.radians(pitch_deg - model.imu_pitch_deg)
-    nx, nz = model.outline.nose_x_mm, model.outline.nose_z_mm
+    nx, nz = model.outline.nose_x, model.outline.nose_z
     along = raw_mm * math.cos(e) + nx * math.cos(e) + nz * math.sin(e)
     psi = math.radians(heading_deg)
     d = along * math.cos(psi)
@@ -230,9 +230,9 @@ def _floor(raw_mm: float, pitch_deg: float, model: BodyModel) -> bool:
     """The distance guard's floor rule: tilted down past the floor's angle, a reading from 3/4 of
     the floor's distance on is the floor."""
     tilt = pitch_deg - model.imu_pitch_deg
-    if tilt <= model.ultrasonic_floor_tilt_deg:
+    if tilt <= model.sensor.floor_tilt_deg:
         return False
-    return raw_mm >= 0.75 * model.ultrasonic_height_mm / math.sin(math.radians(tilt))
+    return raw_mm >= 0.75 * model.sensor.height_mm / math.sin(math.radians(tilt))
 
 
 # ---- one walk --------------------------------------------------------------------------------
@@ -493,8 +493,8 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
     err["pitch and sensor place"] = ww.pitch_corr_mm / 2
     if tape is not None:
         t0, t1 = tape
-        sensor_start = ww.start_mm - m.outline.nose_x_mm
-        sensor_end = ww.end_mm - m.outline.nose_x_mm
+        sensor_start = ww.start_mm - m.outline.nose_x
+        sensor_end = ww.end_mm - m.outline.nose_x
         scale = (t0 - t1) / ww.travel_mm if ww.travel_mm else None
         ww.tape = {"start_mm": t0, "end_mm": t1, "travel_mm": t0 - t1,
                    "sensor_start_mm": round(sensor_start, 1), "sensor_end_mm": round(sensor_end, 1),

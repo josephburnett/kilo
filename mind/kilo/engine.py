@@ -82,7 +82,7 @@ class Walk:
         ask.hold, ask.learned_dps = hold, learned
         own = cfg = None
         if study:
-            own, cfg = _new("gait"), _new("solver")
+            own, cfg = _new("Gait"), _new("SolverConfig")
             self.so.kc_gait(g, C.byref(own))
             self.so.kc_solver(C.byref(cfg))
             for k, v in study.items():
@@ -359,7 +359,7 @@ def joints_of(d: dict) -> list[float]:
 
 
 def changed(body: BodyModel | None = None, **kw) -> BodyModel:
-    """The model with fields changed for a study, a part's as ``tail__len_mm=...``."""
+    """The model with fields changed for a study, a part's as ``tail__len=...``."""
     m = body or BODY
     for k, v in kw.items():
         part, _, name = k.rpartition("__")

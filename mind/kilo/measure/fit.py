@@ -177,7 +177,7 @@ def model_values(model: BodyModel | None = None) -> dict[str, float]:
     tip = m.servo_lag_ms + m.servo_tau_ms * math.log(2.0)
     lf, rf, rb, lb = (float(v) for v in m.leg_dz_mm)
     return {"imu_pitch": m.imu_pitch_deg, "imu_roll": m.imu_roll_deg, "com_x": cx, "com_y": cy, "com_z": cz,
-            "length": m.length_mm, "track": m.track_mm, "x_scale": 1.0, "sag": m.sag_deg_per_kg_cm,
+            "length": m.length_mm, "track": m.track_mm, "x_scale": 1.0, "sag": m.sag_deg_per_kgcm,
             "twist": 0.5 * (lf - rf + rb - lb), "lag_ms": m.servo_lag_ms, "tau_ms": m.servo_tau_ms, "tip_ms": tip}
 
 

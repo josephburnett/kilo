@@ -50,7 +50,7 @@ class Params:
 
     def with_(self, **kw) -> "Params":
         """Changed for a study: a field of this, or of the model by its name in the spec ([model.correction]'s
-        and the top level's as they are, a part's as ``tail__len_mm``; kilo.engine.changed). ``czp``: every servo
+        and the top level's as they are, a part's as ``tail__len``; kilo.engine.changed). ``czp``: every servo
         zero, the right hind shoulder's among them (which is otherwise the re-seated one)."""
         own = {k: kw.pop(k) for k in ("body", "mu", "mu_at", "offsets") if k in kw}
         p = replace(self, **own)
@@ -71,20 +71,20 @@ def bands(p: Params | None = None) -> list[tuple[str, Params]]:
     out = [("fitted", p)]
     for key, now, vals in (("com_dx_mm", b.com_dx_mm, (-4.0, +4.0)), ("com_dy_mm", b.com_dy_mm, (-3.0, +3.0)),
                            ("com_dz_mm", b.com_dz_mm, (-10.0, +10.0)),
-                           ("sag_deg_per_kg_cm", b.sag_deg_per_kg_cm, (-1.0, +1.5)),
+                           ("sag_deg_per_kgcm", b.sag_deg_per_kgcm, (-1.0, +1.5)),
                            ("tail__droop_deg", b.tail.droop_deg, (-4.0, +4.0)),
-                           ("tail__len_mm", b.tail.len_mm, (-3.0, +3.0))):
+                           ("tail__len", b.tail.len, (-3.0, +3.0))):
         for d in vals:
             out.append((f"{key}{d:+g}", p.with_(**{key: now + d})))
-    sag, dx = b.sag_deg_per_kg_cm, b.com_dx_mm
+    sag, dx = b.sag_deg_per_kgcm, b.com_dx_mm
     out.append(("mu=0.3", p.with_(mu=0.3)))
     out.append(("mu=1.0", p.with_(mu=1.0)))
     out.append(("slow servos 70+100ms", p.with_(servo_lag_ms=70.0, servo_tau_ms=100.0)))
-    out.append(("rear corner 10 mm higher", p.with_(outline__haunch_z_mm=b.outline.haunch_z_mm + 10.0)))
+    out.append(("rear corner 10 mm higher", p.with_(outline__haunch_z=b.outline.haunch_z + 10.0)))
     # the recorded rear-ups fix only a mix of the legs' give and the centre of mass: the ends of that line
-    out.append(("stiffer, further back", p.with_(sag_deg_per_kg_cm=sag - 1.0, com_dx_mm=dx - 3.0)))
-    out.append(("softer, further forward", p.with_(sag_deg_per_kg_cm=sag + 1.0, com_dx_mm=dx + 3.0)))
-    out.append(("softer, further right", p.with_(sag_deg_per_kg_cm=sag + 1.0, com_dy_mm=b.com_dy_mm - 3.0)))
+    out.append(("stiffer, further back", p.with_(sag_deg_per_kgcm=sag - 1.0, com_dx_mm=dx - 3.0)))
+    out.append(("softer, further forward", p.with_(sag_deg_per_kgcm=sag + 1.0, com_dx_mm=dx + 3.0)))
+    out.append(("softer, further right", p.with_(sag_deg_per_kgcm=sag + 1.0, com_dy_mm=b.com_dy_mm - 3.0)))
     return out
 
 

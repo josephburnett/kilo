@@ -2,29 +2,18 @@
 // with KILO_PLANNER_DOUBLE and the namespace renamed (kernel/host/Makefile, DBL), so the numbers and the
 // arithmetic are the Pi's own source.
 #include <string.h>
+#include <type_traits>
 #include "core.h"
-#include "fields.h"
 #include "planner/model.h"
 
 using namespace kilo::planner;
 static_assert(std::is_same_v<real, double>);
 
 namespace {
-#include "body_fields.h"
-KC_DESCRIBE(kcd_play_ask, KCD_PLAY_ASK)
-KC_DESCRIBE(kcd_played_says, KCD_PLAYED)
-KC_DESCRIBE(kcd_event, KCD_EVENT)
-KC_DESCRIBE(kcd_rigid_says, KCD_RIGID)
-const kc_struct kExact[] = {kc::described<BodyModel>("body_exact", kBody), KC_DESCRIBED(kcd_play_ask),
-                            KC_DESCRIBED(kcd_played_says), KC_DESCRIBED(kcd_event),
-                            KC_DESCRIBED(kcd_rigid_says)};
-constexpr int kNExact = sizeof kExact / sizeof kExact[0];
 const BodyModel& M(const void* b) { return *(const BodyModel*)b; }
 }  // namespace
 
 extern "C" {
-int kcd_struct_count() { return kNExact; }
-const kc_struct* kcd_struct_at(int i) { return i >= 0 && i < kNExact ? &kExact[i] : nullptr; }
 void kcd_body_init(void* b) { *(BodyModel*)b = BodyModel(); }
 double kcd_total_g(const void* b) { return M(b).total_g(); }
 double kcd_min_reach(const void* b) { return M(b).min_reach_mm(); }

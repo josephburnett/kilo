@@ -154,7 +154,7 @@ def _on_the_stand(t, info, pr):
     return pr.contacts[int(np.argmin(np.abs(pr.t - (st[k + 1] - 0.05))))]
 
 
-@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm+3", "com_dz_mm-10", "sag_deg_per_kg_cm+1.5", "slow servos 70+100ms",
+@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm+3", "com_dz_mm-10", "sag_deg_per_kgcm+1.5", "slow servos 70+100ms",
                                   "softer, further right"])
 def test_played_on_the_dynamics(rear, band):
     """No fall, the roll inside NEAR_ROLL_DEG, the path within NEAR_PATH_DEG of the plan, on the hind feet and the tail tip alone at the end of the stand's hold, the hind servos at most
@@ -429,7 +429,7 @@ def test_boot25_the_corrected_model_predicts_how_far_back_he_sat():
     (at the battery's underside); +39.6 (on the hind servos' housings) and +59.8 with them 24 mm higher
     ([model.outline] haunch_z_mm): recorded +43..45 and +59.6. On the trick dynamics, the plays from the
     crouch to the end of "up": nose up rms 7.2 deg before, 4.3 now."""
-    old = H.b25_static(E.changed(outline__haunch_z_mm=-24.0))
+    old = H.b25_static(E.changed(outline__haunch_z=-24.0))
     now = H.b25_static()
     assert abs(old["tall"] - 30.3) < 1 and abs(old["up"] - 52.1) < 1
     assert 38 < now["tall"] < 45 and abs(now["up"] - 59.6) < 1.5

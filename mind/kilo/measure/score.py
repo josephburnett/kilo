@@ -424,7 +424,7 @@ KNEE = (12, 13, 14, 15)
 def values_of(model: BodyModel, judge: Judge) -> dict[str, float]:
     v = {"com_x": model.com_dx_mm, "com_y": model.com_dy_mm, "com_z": model.com_dz_mm, "length": model.length_mm,
          "track": model.track_mm, "imu_pitch": model.imu_pitch_deg, "imu_roll": model.imu_roll_deg,
-         "lag": model.servo_lag_ms, "tau": model.servo_tau_ms, "sag": model.sag_deg_per_kg_cm,
+         "lag": model.servo_lag_ms, "tau": model.servo_tau_ms, "sag": model.sag_deg_per_kgcm,
          "sway_p_hz": model.sway_pitch_hz, "sway_p_damp": model.sway_pitch_damp, "sway_r_hz": model.sway_roll_hz,
          "sway_r_damp": model.sway_roll_damp, "inset": judge.inset_mm, "line_lag": judge.line_lag_ms}
     dz = model.leg_dz_mm
@@ -441,7 +441,7 @@ def with_values(model: BodyModel, judge: Judge, v: dict[str, float]) -> tuple[Bo
     kw: dict[str, Any] = {}
     simple = {"com_x": "com_dx_mm", "com_y": "com_dy_mm", "com_z": "com_dz_mm", "length": "length_mm",
               "track": "track_mm", "imu_pitch": "imu_pitch_deg", "imu_roll": "imu_roll_deg", "lag": "servo_lag_ms",
-              "tau": "servo_tau_ms", "sag": "sag_deg_per_kg_cm", "sway_p_hz": "sway_pitch_hz",
+              "tau": "servo_tau_ms", "sag": "sag_deg_per_kgcm", "sway_p_hz": "sway_pitch_hz",
               "sway_p_damp": "sway_pitch_damp", "sway_r_hz": "sway_roll_hz", "sway_r_damp": "sway_roll_damp"}
     for k, f in simple.items():
         if k in v:

@@ -1,8 +1,10 @@
 // core: the mind's own code as a library the laptop loads (mind/kilo/core): the one body model, the
 // engine's planners, the one predictor and the rest finder (kernel/mind), and the trick dynamics
-// (kernel/mind/sim). Data in, data out: every call takes and fills plain structs, and the library describes
-// the structs itself (kc_structs(): each field's name, type, count and offset), so the laptop lays them
-// out from that and has no copy of their definitions.
+// (kernel/mind/sim). Data in, data out: every call takes and fills plain structs.
+//
+// This header is the one description of the library: mind/kilo/core/header.py reads its structs and calls
+// (and the model's own, planner/model.h) and the build has the compiler check what it read (Makefile, layout).
+// So a struct here is plain data, and a call is declared inside extern "C" below.
 //
 // Two builds of it (kernel/host/Makefile): libkilocore.so on the live model, libkilocore-frozen.so on the
 // tests' (protocol/frozen_model.toml). kc_model_frozen() says which.
@@ -20,163 +22,177 @@ struct BodyModel;
 }
 }  // namespace kilo
 
-// A struct written once: its fields as a list, F(type, name) one value and A(type, name, n) an array.
-#define KC_FIELD(T, name) T name;
-#define KC_ARRAY(T, name, n) T name[n];
-#define KC_STRUCT(tag, LIST) \
-  struct tag {               \
-    LIST(KC_FIELD, KC_ARRAY) \
-  }
-
 constexpr int kKcFrames = 48;  // tricks::kMaxFrames (core.cpp asserts it)
 constexpr int kKcAngles = kKcFrames * 11;
 
 // A walk asked for: gait and dir as kc_find_gait() and kc_find_direction() number them; speed < 0: the
 // gait's own. learned_dps: the own turn the heading hold starts from (engine/heading.h).
-#define KC_WALK_ASK(F, A) \
-  F(int32_t, gait) F(int32_t, dir) F(float, speed) F(float, steer) F(int32_t, hold) F(float, learned_dps)
-KC_STRUCT(kc_walk_ask, KC_WALK_ASK);
+struct kc_walk_ask {
+  int32_t gait, dir;
+  float speed, steer;
+  int32_t hold;
+  float learned_dps;
+};
 
 // A tick of a walk (engine/solve.h TickPlan), and the heading hold's state at it.
-#define KC_TICK(F, A)                                                                                       \
-  F(uint32_t, tick) F(uint8_t, support) F(uint8_t, lifting) A(int16_t, xq, 4) A(int16_t, zq, 4)             \
-  F(float, pitch) F(float, roll) F(float, plan_pitch) F(float, plan_roll) F(float, margin) F(float, lean_dx) \
-  F(float, lean_roll) F(float, trim) F(float, heading) F(float, learned) F(float, plan_dps)
-KC_STRUCT(kc_tick, KC_TICK);
+struct kc_tick {
+  uint32_t tick;
+  uint8_t support, lifting;
+  int16_t xq[4], zq[4];
+  float pitch, roll, plan_pitch, plan_roll, margin, lean_dx, lean_roll, trim, heading, learned, plan_dps;
+};
 
 // done_tick < 0: still walking.
-#define KC_WALK_STATS(F, A) \
-  F(uint32_t, holds) F(uint32_t, catches) F(uint32_t, waits) F(float, min_margin) F(int32_t, done_tick)
-KC_STRUCT(kc_walk_stats, KC_WALK_STATS);
+struct kc_walk_stats {
+  uint32_t holds, catches, waits;
+  float min_margin;
+  int32_t done_tick;
+};
 
 // A trick as the player gets it (tricks/model.h Trick): `frames` of the n are filled, a joint a frame
 // leaves unchanged is -128. gate_*: its closed-loop waits.
-#define KC_TRICK(F, A)                                                                                          \
-  F(int32_t, n) A(uint8_t, dur, kKcFrames) A(uint8_t, hold, kKcFrames) A(uint8_t, flags, kKcFrames)             \
-  A(int8_t, ang, kKcAngles) F(int32_t, loop_start) F(int32_t, loop_end) F(int32_t, repeats)                     \
-  F(int32_t, end_posture) F(int32_t, exp_roll) F(int32_t, exp_pitch) F(int32_t, stop_ticks)                     \
-  F(int32_t, fall_ok) F(int32_t, watch_from) F(int32_t, watch_until) F(int32_t, n_gates) A(int32_t, gate_frame, 2) \
-  A(int32_t, gate_kind, 2) A(int32_t, gate_past_a16, 2) A(int32_t, gate_lead_ms, 2) A(int32_t, gate_max_ticks, 2)
-KC_STRUCT(kc_trick, KC_TRICK);
+struct kc_trick {
+  int32_t n;
+  uint8_t dur[kKcFrames], hold[kKcFrames], flags[kKcFrames];
+  int8_t ang[kKcAngles];
+  int32_t loop_start, loop_end, repeats, end_posture, exp_roll, exp_pitch, stop_ticks, fall_ok, watch_from,
+      watch_until, n_gates, gate_frame[2], gate_kind[2], gate_past_a16[2], gate_lead_ms[2],
+      gate_max_ticks[2];
+};
 
 // What the engine says of a paw wash or a pee: its lean, and the least margin with the leg up.
-#define KC_LEAN(F, A) F(float, lean_dx) F(float, lean_roll) F(float, margin) A(char, why, 160)
-KC_STRUCT(kc_lean, KC_LEAN);
+struct kc_lean {
+  float lean_dx, lean_roll, margin;
+  char why[160];
+};
 
-#define KC_STRETCH(F, A) F(float, margin) F(float, pitch) F(int32_t, shake_from) A(char, why, 160)
-KC_STRUCT(kc_stretch_says, KC_STRETCH);
+struct kc_stretch_says {
+  float margin, pitch;
+  int32_t shake_from;
+  char why[160];
+};
 
 // A posture move (engine/posture.h PostureWay). via 0: straight there.
-#define KC_POSTURE(F, A)                                                                    \
-  F(float, margin) F(float, direct) F(int32_t, via) F(int32_t, stages) F(int32_t, refused)  \
-  A(char, plan, 176) A(char, why, 160)
-KC_STRUCT(kc_posture_says, KC_POSTURE);
+struct kc_posture_says {
+  float margin, direct;
+  int32_t via, stages, refused;
+  char plan[176], why[160];
+};
 
 // The get-up (engine/pop.h): where he lies at the start, and per frame the attitude the model predicts
 // (TELEMETRY, as built) and what can push there.
-#define KC_POP(F, A)                                                                                        \
-  F(int32_t, mirror) F(int32_t, throw_ticks) F(float, head_clear) F(int32_t, lead_ms) F(float, lie_pitch)   \
-  F(float, lie_roll) F(float, load_kgcm) F(int32_t, load_joint) F(int32_t, load_frame) F(float, over_s)     \
-  A(float, pitch, kKcFrames) A(float, roll, kKcFrames) A(uint8_t, support, kKcFrames) A(char, why, 160)
-KC_STRUCT(kc_pop_says, KC_POP);
+struct kc_pop_says {
+  int32_t mirror, throw_ticks;
+  float head_clear;
+  int32_t lead_ms;
+  float lie_pitch, lie_roll, load_kgcm;
+  int32_t load_joint, load_frame;
+  float over_s, pitch[kKcFrames], roll[kKcFrames];
+  uint8_t support[kKcFrames];
+  char why[160];
+};
 
 // The rear-up (engine/rear.h RearStand and Rear): the stand, the gather, the settle and the crouch, the
 // loads and margins along the move, and per frame its name, the TELEMETRY nose up at its end, the frame a
 // stop lands from (255: the straight line) and the most a leg servo carries in its move.
-#define KC_REAR(F, A)                                                                                         \
-  F(int32_t, top_frame) F(int32_t, down_frame) F(float, pitch) F(float, top_margin) F(float, sh) F(float, kn)  \
-  F(float, tail_kgcm) F(float, tail_g) F(float, paw) F(float, reach) F(float, nose) F(float, hip)             \
-  F(float, stand_sh) F(float, stand_kn) F(float, gather_sh) F(float, gather_kn) F(float, gather_pitch)        \
-  F(float, gather_margin) F(float, gather_kgcm) F(float, settle_pitch) F(float, room) F(float, room_kn)       \
-  F(float, back) F(float, cap) F(float, load_peak) F(int32_t, load_joint) A(char, load_at, 16)                \
-  F(float, over_up) F(float, over_down) F(float, hold) F(float, hold_over) F(float, edge) A(char, edge_at, 16) \
-  F(float, drop) A(char, drop_at, 16) F(float, stop_margin) F(float, stop_drop) A(char, stop_at, 16)          \
-  F(int32_t, pawed) F(float, crouch_pitch) F(float, crouch_shank) F(float, crouch_sh) F(float, crouch_kn)     \
-  F(uint32_t, rest_steps) A(char, names, kKcFrames * 16) A(float, predicted, kKcFrames)                       \
-  A(uint8_t, land, kKcFrames) A(float, frame_load, kKcFrames) A(char, why, 160)
-KC_STRUCT(kc_rear_says, KC_REAR);
+struct kc_rear_says {
+  int32_t top_frame, down_frame;
+  float pitch, top_margin, sh, kn, tail_kgcm, tail_g, paw, reach, nose, hip, stand_sh, stand_kn, gather_sh,
+      gather_kn, gather_pitch, gather_margin, gather_kgcm, settle_pitch, room, room_kn, back, cap,
+      load_peak;
+  int32_t load_joint;
+  char load_at[16];
+  float over_up, over_down, hold, hold_over, edge;
+  char edge_at[16];
+  float drop;
+  char drop_at[16];
+  float stop_margin, stop_drop;
+  char stop_at[16];
+  int32_t pawed;
+  float crouch_pitch, crouch_shank, crouch_sh, crouch_kn;
+  uint32_t rest_steps;
+  char names[kKcFrames * 16];
+  float predicted[kKcFrames];
+  uint8_t land[kKcFrames];
+  float frame_load[kKcFrames];
+  char why[160];
+};
 
 // What the one predictor says a trick does (engine/predict.h Prediction), TELEMETRY degrees. knot_u: how far
 // along the move into the frame its path bends (0: nowhere); room: per frame, 4 ways.
-#define KC_PREDICTION(F, A)                                                                                    \
-  F(int32_t, n) F(int32_t, tips) F(int32_t, tip_frame) F(int32_t, tip_model) F(int32_t, rocks)                 \
-  F(int32_t, rock_frame) F(float, drop) F(float, margin) F(int32_t, margin_frame) F(float, edge)               \
-  F(int32_t, edge_frame) F(float, spread) F(int32_t, spread_frame) F(float, load_kgcm) F(int32_t, load_joint)  \
-  F(int32_t, load_frame) F(float, over_s) F(uint32_t, steps) A(float, pitch, kKcFrames) A(float, roll, kKcFrames) \
-  A(float, wide, kKcFrames) A(uint8_t, four_feet, kKcFrames) A(uint8_t, tripod, kKcFrames)                     \
-  A(uint8_t, support, kKcFrames) A(float, room, kKcFrames * 4) A(float, knot_u, kKcFrames)                     \
-  A(float, knot_pitch, kKcFrames) A(float, knot_roll, kKcFrames) A(char, why, 160) A(char, rock_why, 160)
-KC_STRUCT(kc_prediction, KC_PREDICTION);
+struct kc_prediction {
+  int32_t n, tips, tip_frame, tip_model, rocks, rock_frame;
+  float drop, margin;
+  int32_t margin_frame;
+  float edge;
+  int32_t edge_frame;
+  float spread;
+  int32_t spread_frame;
+  float load_kgcm;
+  int32_t load_joint, load_frame;
+  float over_s;
+  uint32_t steps;
+  float pitch[kKcFrames], roll[kKcFrames], wide[kKcFrames];
+  uint8_t four_feet[kKcFrames], tripod[kKcFrames], support[kKcFrames];
+  float room[kKcFrames * 4], knot_u[kKcFrames], knot_pitch[kKcFrames], knot_roll[kKcFrames];
+  char why[160], rock_why[160];
+};
 
 // The hind feet and tail tripod's statics (engine/rear.h Tripod), and the lean the balance has room for.
-#define KC_TRIPOD(F, A)                                                                                     \
-  F(float, pitch) F(float, hip_h) F(float, foot_x) F(float, com_x) F(float, tail_x) F(float, feet_g)        \
-  F(float, tail_g) F(float, sh) F(float, kn) F(float, fwd) F(float, back) F(float, paw) F(float, nose)      \
-  F(float, given) F(float, room)
-KC_STRUCT(kc_tripod_says, KC_TRIPOD);
+struct kc_tripod_says {
+  float pitch, hip_h, foot_x, com_x, tail_x, feet_g, tail_g, sh, kn, fwd, back, paw, nose, given, room;
+};
 
 // Where the rest finder puts him (engine/rest.h Rest) and what the legs carry there (LegLoad): R the body to
 // the world by rows, contacts a bit per point (kc_point_name); hind and front: grams on the pair's feet,
 // the larger shoulder's and knee's load.
-#define KC_REST(F, A)                                                                                          \
-  A(float, R, 9) F(float, pitch) F(float, roll) F(float, margin) F(uint32_t, contacts) F(int32_t, topples)    \
-  F(float, drop) F(float, com_h) F(float, support_margin) F(float, tel_pitch) F(float, tel_roll)               \
-  A(float, hind, 3) A(float, front, 3) F(float, clear)
-KC_STRUCT(kc_rest_says, KC_REST);
+struct kc_rest_says {
+  float R[9], pitch, roll, margin;
+  uint32_t contacts;
+  int32_t topples;
+  float drop, com_h, support_margin, tel_pitch, tel_roll, hind[3], front[3], clear;
+};
 
 // What a straight move in joint space does (engine/rest.h Along).
-#define KC_ALONG(F, A)                                                                                       \
-  F(float, margin) F(float, share_margin) F(float, drop) F(uint32_t, contacts) F(float, roll_max)            \
-  F(float, pitch_lo) F(float, pitch_hi) F(float, load_hi) F(int32_t, load_joint) F(int32_t, samples)         \
-  F(int32_t, over)
-KC_STRUCT(kc_along, KC_ALONG);
+struct kc_along {
+  float margin, share_margin, drop;
+  uint32_t contacts;
+  float roll_max, pitch_lo, pitch_hi, load_hi;
+  int32_t load_joint, samples, over;
+};
 
 // A play on the trick dynamics (sim/dynamics.h Ask and Params, whose names these are). from_R: 1 when he starts
 // in the attitude R (body -> world). t_end < 0: to the commands' end.
 constexpr int kKcSimPoints = 33;  // sim::kSimPoints (play.cpp asserts it)
-#define KCD_PLAY_ASK(F, A)                                                                                       \
-  F(double, settle_s) F(double, t_end) A(double, start, 11) A(double, end, 11) A(double, R, 9)                   \
-  A(double, mu, kKcSimPoints) A(double, offset_deg, 11) A(double, gate_past_deg, 2) F(uint64_t, tripod)          \
-  F(int32_t, from_R) F(int32_t, lying) F(int32_t, stop_tick) F(int32_t, stop_ticks) F(int32_t, gate_mirror)      \
-  F(int32_t, n_gates) A(int32_t, gate_frame, 2) A(int32_t, gate_kind, 2) A(int32_t, gate_lead_ms, 2)             \
-  A(int32_t, gate_max_ticks, 2)
-KC_STRUCT(kcd_play_ask, KCD_PLAY_ASK);
+struct kcd_play_ask {
+  double settle_s, t_end, start[11], end[11], R[9], mu[kKcSimPoints], offset_deg[11], gate_past_deg[2];
+  uint64_t tripod;
+  int32_t from_R, lying, stop_tick, stop_ticks, gate_mirror, n_gates, gate_frame[2], gate_kind[2],
+      gate_lead_ms[2], gate_max_ticks[2];
+};
 
 // What came of it: fell_t and over_t < 0: never.
-#define KCD_PLAYED(F, A)                                                                                     \
-  F(double, fell_t) F(double, over_t) A(double, slid, kKcSimPoints) A(double, torque, 11) A(double, torque_t, 11) \
-  F(int32_t, over_what) F(int32_t, n_events)
-KC_STRUCT(kcd_played_says, KCD_PLAYED);
-
-#define KCD_EVENT(F, A) \
-  F(double, t) F(uint64_t, gone) F(uint64_t, added) F(int32_t, kind) F(int32_t, gate) F(int32_t, how) F(int32_t, waited_ticks)
-KC_STRUCT(kcd_event, KCD_EVENT);
-
-#define KCD_RIGID(F, A)                                                                                    \
-  F(double, margin) F(double, share_margin) F(double, drop) F(double, roll_max) F(double, pitch_lo)        \
-  F(double, pitch_hi) F(double, load_hi) F(double, head_mm) F(uint32_t, contacts) F(int32_t, samples)
-KC_STRUCT(kcd_rigid_says, KCD_RIGID);
-
-// A field of a struct: type as Python's struct module writes it ('f' float, 'd' double, 'i' int32 ...).
-struct kc_field {
-  const char* name;
-  char type;
-  int32_t count;
-  int32_t offset;
+struct kcd_played_says {
+  double fell_t, over_t, slid[kKcSimPoints], torque[11], torque_t[11];
+  int32_t over_what, n_events;
 };
-struct kc_struct {
-  const char* name;
-  int32_t size;
-  int32_t n_fields;
-  const kc_field* fields;
+
+struct kcd_event {
+  double t;
+  uint64_t gone, added;
+  int32_t kind, gate, how, waited_ticks;
 };
+
+struct kcd_rigid_says {
+  double margin, share_margin, drop, roll_max, pitch_lo, pitch_hi, load_hi, head_mm;
+  uint32_t contacts;
+  int32_t samples;
+};
+
+typedef kilo::planner::BodyModel kc_body;
 
 extern "C" {
-typedef kilo::planner::BodyModel kc_body;  // the struct "body": its fields named as the spec's keys
-
 // ---- what the library is
-int kc_struct_count();
-const kc_struct* kc_struct_at(int i);
 int kc_model_frozen();                 // 1: built on the frozen model
 int kc_find_gait(const char* name);    // -1: none
 int kc_find_direction(const char* name);
@@ -184,8 +200,8 @@ const char* kc_point_name(int p);      // engine/rest.h's points; null past the 
 
 // ---- the one body model
 void kc_body_init(kc_body* b);         // the model as built
-void kc_gait(int i, void* gait);       // gait i's numbers, the struct "gait", for a study's change
-void kc_solver(void* cfg);             // the solver's, the struct "solver"
+void kc_gait(int i, void* gait);       // gait i's numbers (engine/gait.h Gait), for a study's change
+void kc_solver(void* cfg);             // the solver's (engine/solve.h SolverConfig)
 // ---- the walks (engine/solve.h, engine/heading.h)
 struct kc_walk;
 // gait_numbers, solver: null, or the study's structs.
@@ -226,10 +242,8 @@ void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, fl
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
-// laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is the struct
-// "body_exact".
-int kcd_struct_count();
-const kc_struct* kcd_struct_at(int i);
+// laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is
+// planner/model.h's BodyModel with double for its numbers.
 void kcd_body_init(void* b);
 double kcd_total_g(const void* b);
 double kcd_min_reach(const void* b);
@@ -249,7 +263,7 @@ double kcd_stability(const void* b, const double* xs, const double* zs, int supp
 void kcd_plane_coeffs(double pitch, double roll, double* out);  // (a, b)
 int kcd_solve3(const double* m, const double* v, double* x);
 
-// ---- the trick dynamics (sim/dynamics.h; play.cpp), on a "body_exact"
+// ---- the trick dynamics (sim/dynamics.h; play.cpp), on the same body
 const char* kcd_point_name(int p);  // the dynamics' points: engine/rest.h's, then the head's
 // frames: n rows of kKcSimFrame doubles (11 joints, NaN as the frame before; dur, hold, easing). board: the
 // board in the loop, or null (sim/dynamics.h BoardTick). kcd_free() what it returns.

@@ -263,7 +263,7 @@ def test_the_settle_rests_on_the_tail(fx):
     assert 22.6 < base < 23.6
     for p in (N.with_(com_dx_mm=N.body.com_dx_mm + 3), N.with_(com_dx_mm=N.body.com_dx_mm - 3), N.with_(com_dz_mm=N.body.com_dz_mm + 10),
               N.with_(offsets=(("rb_knee", 4.0), ("lb_knee", 4.0))), N.with_(offsets=(("rf_shoulder", 4.0), ("lf_shoulder", 4.0))),
-              N.with_(sag_deg_per_kg_cm=N.body.sag_deg_per_kg_cm + 1.5)):
+              N.with_(sag_deg_per_kgcm=N.body.sag_deg_per_kgcm + 1.5)):
         assert abs(settle(p) - base) < 1.0
     tail = N.with_(tail__droop_deg=N.body.tail.droop_deg - 9)
     pr = D.simulate(t28, tail, t_end=3.4)

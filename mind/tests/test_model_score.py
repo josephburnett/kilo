@@ -104,7 +104,7 @@ def test_legs_that_give_sink_toward_the_mass():
     """The centre of mass 5 mm to the left on legs that give: the left feet carry more and sink more,
     so he rolls left side down (roll +), and more with a softer left front leg."""
     flat = replace(M, leg_dz_mm=(0.0, 0.0, 0.0, 0.0))  # no twist: the give alone
-    soft = replace(flat, sag_deg_per_kg_cm=4.0, com_dy_mm=5.0, servo_give=(1.0,) * 16)
+    soft = replace(flat, sag_deg_per_kgcm=4.0, com_dy_mm=5.0, servo_give=(1.0,) * 16)
     ph = _stand(soft)
     assert ph.sink[0] > ph.sink[1] and ph.sink[3] > ph.sink[2]
     assert ph.roll > 0.05
