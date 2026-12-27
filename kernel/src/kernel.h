@@ -150,7 +150,7 @@ private:
 	CPlannerBench		*m_pBench;	// 0 once done, or built without it
 	CKiloPower		*m_pPower;	// light sleep's hardware (mind/power/sleep.h)
 	CKiloCamera		*m_pCamera;	// the ribbon camera (camera.h), there or not
-	kilo::camera::Vision	*m_pVision;	// what looks at its frames, on core 2 (mind/camera/vision.h)
+	kilo::vision::Worker	*m_pVision;	// what looks at its frames, on core 2 (mind/vision/worker.h)
 #if KILO_SOUND
 	CKiloSound		*m_pSound;	// Kilo's sounds on the 3.5 mm jack (sound.h)
 #endif

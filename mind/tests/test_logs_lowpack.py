@@ -5,9 +5,10 @@ from __future__ import annotations
 
 
 from kilo.logs import battery as B
-from kilo.logs import flight, lowpack, walkrec
+from kilo.logs import flight, lowpack
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from built import HEADER, Tape
 from kilo.vbody.core import CoreBody
 from test_flight import T0, blocks, event, frame, log, tel
 
@@ -51,10 +52,13 @@ def test_the_packs_own_voltage_is_the_boards_from_its_raw_counts():
         core.set_battery(counts=counts)
         core.set_supply(supply)
         core.step(seconds * 50)
-    s = flight.Stream(meta={"boot": 99})
-    for name in ("TELEMETRY", "BATTERY_RAW"):
-        s.frames += [walkrec.Frame(int(t * 1e6), "rx", 0, 0, b"", m) for t, m in core.frames(name)]
-    s.frames.sort(key=lambda f: f.t_us)
+    tape, older = Tape(boot=99), Tape(boot=99)  # (older: a board's that did not send the raw counts)
+    for t, m in core.frames("TELEMETRY"):
+        tape.frame(int(t * 1e6), "rx", m)
+        older.frame(int(t * 1e6), "rx", m)
+    for t, m in core.frames("BATTERY_RAW"):
+        tape.frame(int(t * 1e6), "rx", m)
+    s = tape.stream()
     raws = [f.msg for f in s.frames if isinstance(f.msg, P.BatteryRaw)]
     assert len(raws) > 370 and {b.tick - a.tick for a, b in zip(raws, raws[1:])} == {P.BOARD_BATTERY_SAMPLE_TICKS}
     assert {m.pack_counts for m in raws[5:]} == {800, 640, 700, 790, 10, 760}
@@ -62,8 +66,7 @@ def test_the_packs_own_voltage_is_the_boards_from_its_raw_counts():
     assert len(off) > 600 and set(off) == {0}
     own = B.pack(s)
     assert any(x.mv < x.filtered_mv - 500 for x in B.replayed(s)[1])  # the filter lags the sag
-    s.frames = [f for f in s.frames if not isinstance(f.msg, P.BatteryRaw)]  # an older board's recording
-    undone = dict(B.pack(s))
+    undone = dict(B.pack(older.stream()))
     near = [abs(v - undone[t]) for t, v in own if t in undone]
     assert len(near) > 100 and sorted(near)[int(0.98 * len(near))] <= 16
 
@@ -181,7 +184,7 @@ def test_a_cut_save_leaves_every_earlier_block_readable():
     n = len(whole.blocks)
     assert n >= 3
     starts = [b.offset for b in whole.blocks]
-    for cut in (starts[1] + 1, starts[1] + 37, starts[2] - 1, starts[2] + flight.HDR // 2, len(data) - 1):
+    for cut in (starts[1] + 1, starts[1] + 37, starts[2] - 1, starts[2] + HEADER // 2, len(data) - 1):
         s = flight.parse_blocks(data[:cut])
         good = [b for b in s.blocks if not b.problem]
         assert not s.bad_blocks

@@ -1,6 +1,6 @@
 // predict: what the body model says a move will do to his attitude, for EVERY move the mind plays
 // (the original's tricks, the engine's goals, the posture moves): the one predictor behind the
-// watch on every trick (tricks/model.h GuardWatch), behind the attitude every POSE carries, which is the
+// watch on every trick (watch/watch.h), behind the attitude every POSE carries, which is the
 // board's balance reference and the zero of the error it reports, and behind the posture planner's choice of
 // way (engine/posture.h: a way it tips is set aside before it is taken).
 //
@@ -65,7 +65,7 @@ constexpr real kComUncertainMm = kEdgeMm;  // the centre of mass's uncertainty e
 constexpr int kCorners = 4;          // left, right, forward, back
 constexpr real kStanceDeg = 10;      // a corner this far off the nominal stands in another stance: a rock
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
-constexpr real kKnotDeg = (real)KILO_LOOP_WATCH_KNOT_DEG;         // a move's path this far off the straight line between its ends: a knot
+constexpr real kKnotDeg = Numbers<real>::Loops::Watch().knot_deg;         // a move's path this far off the straight line between its ends: a knot
 constexpr real kRoomMostDeg = 90;  // Prediction::room at most (a way with no edge in it)
 
 struct Prediction {
@@ -84,7 +84,7 @@ struct Prediction {
   // where no topple moves him): TELEMETRY a16, [0] the roll growing, [1] falling, [2] the pitch (nose down)
   // growing, [3] falling. A way over whose edge he lands on what he may rest on (engine/rest.h landed_room:
   // off the hind feet onto the front ones, three feet onto the fourth) runs on to the landing's own edge. The watch stops a move whose error against the model,
-  // as it will be when anything can act, is past it (tricks/model.h GuardWatch)
+  // as it will be when anything can act, is past it (watch/watch.h)
   int16_t room[tricks::kMaxFrames][4] = {};
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll

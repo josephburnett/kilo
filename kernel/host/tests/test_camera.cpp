@@ -1,6 +1,6 @@
 // The camera (mind/camera/): the buffers against a receiver made of code that takes each frame's address when
 // the frame starts, as the Pi's does; the packing; the state; and the host channel's CAMERA_* with a camera that
-// sends a test pattern (pattern_camera.h): status, the newest frame, the next after a seq, the chunks, no camera,
+// sends a test pattern (made_pictures.h): status, the newest frame, the next after a seq, the chunks, no camera,
 // a frame replaced while it is sent, a client that leaves or stops reading.
 #include <cstdlib>
 #include <cstring>
@@ -8,7 +8,7 @@
 #include "camera/camera.h"
 #include "camera/frames.h"
 #include "net/host_server.h"
-#include "pattern_camera.h"
+#include "made_pictures.h"
 #include "tests/check.h"
 #include "tests/fake_net.h"
 #include "tests/fakes.h"
@@ -155,26 +155,28 @@ void test_pack() {
     for (uint32_t x = 0; x < kW; x++) CHECK(back[y * kW + x] == px[y * kStride + x]);
 }
 
+constexpr uint32_t kQuietMs = 2000;
+
 void test_state() {
   camera::State s;
   camera::Counters c;
   kilo_now_camera_t absent = {};
   absent.error = KILO_CAMERA_ERROR_NO_ANSWER;
-  CHECKF(s.step(absent, c, 1), "the first look is a change");
-  CHECK(!s.step(absent, c, 90000000) && s.now().state == KILO_CAMERA_STATE_ABSENT);
+  CHECKF(s.step(absent, c, 1, kQuietMs), "the first look is a change");
+  CHECK(!s.step(absent, c, 90000000, kQuietMs) && s.now().state == KILO_CAMERA_STATE_ABSENT);
   camera::State t;
   kilo_now_camera_t f = {};
   f.state = KILO_CAMERA_STATE_STARTING;
   c.started_us = 1000000;
-  CHECK(t.step(f, c, 1100000) && t.now().state == KILO_CAMERA_STATE_STARTING);
+  CHECK(t.step(f, c, 1100000, kQuietMs) && t.now().state == KILO_CAMERA_STATE_STARTING);
   c.t_us = 1200000;
-  CHECK(t.step(f, c, 1300000) && t.now().state == KILO_CAMERA_STATE_CAPTURING);
-  uint64_t quiet = c.t_us + camera::State::kQuietUs;
-  CHECK(!t.step(f, c, quiet));
-  CHECK(t.step(f, c, quiet + 1) && t.now().state == KILO_CAMERA_STATE_FAILED &&
+  CHECK(t.step(f, c, 1300000, kQuietMs) && t.now().state == KILO_CAMERA_STATE_CAPTURING);
+  uint64_t quiet = c.t_us + kQuietMs * 1000u;
+  CHECK(!t.step(f, c, quiet, kQuietMs));
+  CHECK(t.step(f, c, quiet + 1, kQuietMs) && t.now().state == KILO_CAMERA_STATE_FAILED &&
         t.now().error == KILO_CAMERA_ERROR_NO_FRAMES);
   c.t_us = quiet + 2;
-  CHECK(t.step(f, c, quiet + 3) && t.now().state == KILO_CAMERA_STATE_CAPTURING && t.now().error == 0);
+  CHECK(t.step(f, c, quiet + 3, kQuietMs) && t.now().state == KILO_CAMERA_STATE_CAPTURING && t.now().error == 0);
 }
 
 // ---- over the host channel ------------------------------------------------------------------------
@@ -188,7 +190,7 @@ struct Rig {
   FakeListener listener;
   FakeRandom random;
   HostServer server{listener, link, clock, ring, ring, 1};
-  PatternCamera cam;
+  made::MadeCamera cam;
   camera::State now;
 
   explicit Rig(bool present = true, bool attach = true) : cam(clock, present) {
@@ -200,7 +202,7 @@ struct Rig {
   void look() {
     camera::Counters c;
     cam.counters(&c);
-    now.step(cam.found(), c, clock.now_us());
+    now.step(cam.found(), c, clock.now_us(), kQuietMs);
   }
   void pass() {
     link.mark_alive();
@@ -268,7 +270,7 @@ void check_pattern(const Got& g) {
   std::vector<uint16_t> px = unpack(g.data);
   uint32_t wrong = 0;
   for (uint32_t y = 0; y < 480; y++)
-    for (uint32_t x = 0; x < 640; x++) wrong += px[y * 640 + x] != pattern_pixel(x, y, g.head.seq);
+    for (uint32_t x = 0; x < 640; x++) wrong += px[y * 640 + x] != made::pattern(x, y, g.head.seq);
   CHECKF(wrong == 0, "frame %u: %u pixels are not its own", (unsigned)g.head.seq, (unsigned)wrong);
 }
 
@@ -424,7 +426,7 @@ void test_no_camera() {
 // ---- in the Mind ------------------------------------------------------------------------------------
 
 struct CameraRig : MindRig {
-  PatternCamera cam;
+  made::MadeCamera cam;
   explicit CameraRig(bool present) : MindRig(remote_cfg()), cam(body.clock, present) {
     attach_recorder();
     mind.attach_camera(cam);

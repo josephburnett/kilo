@@ -1,0 +1,68 @@
+// sensed: what Kilo is, from what the board senses: the one belief of his attitude and of what is ahead of him
+// (Kilo::now.sensed), made by the stage state_estimate (protocol/streams.toml) of every TELEMETRY and of what the
+// mind asked of him then (Prior). It is a function of those alone, in their order, and of the model's numbers it
+// is given: a recording has both, so the laptop can run it over one (kernel/host/core/replay.h).
+//
+//   still      how still he is and since when, by each bound anyone asks with (perception/stillness.h)
+//   range      how far off what is ahead of him is, and in which zone (perception/range.h); where the head's tilt
+//              and his pitch put the floor in view, or he lies with the head down, the floor is no reading
+//   estimator  which posture he is in, with what was asked as its prior (intent/estimate.h)
+//   reflex     the board's fall reflex holds him (mode FALLEN)
+//   board_rest the board holds a pose without balancing: IDLE, its servos on, no stream, no feet it balances on
+//
+// Each idea is defined here once:
+//   down()      the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving
+//               since it last had him so (carried, or the get-up under way); the behaviour's "fallen", its
+//               startle, the automatic righting, the remote's refusals and the request path's rule read it
+//   upright()   the estimate has him standing, sitting or resting
+//   where()     what he is as a posture code (STAND, SIT, REST; 0 for none): what a move is made from
+#ifndef KILO_MIND_STATE_SENSED_H
+#define KILO_MIND_STATE_SENSED_H
+#include <stdint.h>
+#include "intent/estimate.h"
+#include "perception/range.h"
+#include "perception/stillness.h"
+#include "proto/kilo_model.h"
+#include "proto/kilo_protocol.h"
+#include "state/reading.h"
+
+namespace kilo {
+namespace state {
+
+struct Body;
+
+// What the estimate is told besides the reading, as it is recorded (PRIOR).
+using Prior = kilo_rec_prior_t;
+
+struct Sensed {
+  Sensed(const planner::BodyModel& m, const ModelNumbers& n) : still(n), range(n), estimator(m, n) {}
+
+  perception::Stillness still;
+  perception::Range range;
+  intent::Estimator estimator;
+  // From where on a reading of the distance sensor is the floor: 0 no floor in view, < 0 every reading.
+  double floor_mm = 0;
+  bool reflex = false;
+  bool board_rest = false;
+  // The reading at which the estimate's state changed last, and the state before it.
+  struct Turn {
+    intent::State before = intent::State::Unknown;
+    uint8_t confidence = 0;
+    int16_t pitch = 0, roll = 0;
+  } turn;
+
+  intent::State is() const { return estimator.state(); }
+  bool down() const;
+  bool upright() const;
+  uint8_t where() const;  // KILO_POSTURE_STAND, _SIT or _REST; 0 for none
+  // For a person: "he lies on his left side", "he is on his back", ...; null when not down.
+  const char* down_words() const;
+};
+
+// The stage. sensed: what it made of the readings before.
+void state_estimate(const Body& body, const Reading& reading, const Prior& prior, Sensed* sensed);
+
+}  // namespace state
+}  // namespace kilo
+
+#endif

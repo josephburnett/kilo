@@ -163,19 +163,20 @@ struct kc_along {
 
 // A move as a recording holds it, for the watch: per frame its ticks, where the model has him at its end
 // (TELEMETRY degrees), the bend on the way (knot_u of the way along; 0: none), what he stands on (POSE support
-// bits) and the room each way (tricks/model.h Rooms).
+// bits), the room each way and the band's widening (as kc_prediction's); down: on the move's own way down.
 struct kc_watch_frame {
-  int32_t dur, hold, eased, support;
-  float pitch, roll, knot_u, knot_pitch, knot_roll, room[4];
+  int32_t dur, hold, eased, support, down;
+  float pitch, roll, wide, knot_u, knot_pitch, knot_roll, room[4];
 };
-// A reading: ticks since the play began on the body; TELEMETRY's tick and a16.
+// A reading: ticks since the play began on the body; TELEMETRY's tick, attitude (a16) and rates (a16/s).
 struct kc_reading {
-  int32_t at, tick, pitch_a16, roll_a16;
+  int32_t at, tick, pitch_a16, roll_a16, rate_pitch_a16, rate_roll_a16, rate_yaw_a16;
 };
-// What the watch compared on a reading: a WATCH record's fields (spec rec_watch).
+// What the watch's stages made of a reading (watch/stages.h; [0] the roll, [1] the pitch; degrees, deg/s; action,
+// rule and flags as the JUDGED record's). frame -1: past what a path holds, nothing compared.
 struct kc_watched {
-  int32_t tick, watch_ms, frame, flags, over, nose_model, roll_model, ahead_roll, ahead_pitch, room_roll,
-      room_pitch;
+  int32_t tick, at_ms, frame, action, rule, axis, flags, over, growing_ms[2], lead_ms[2];
+  float expected[2], off[2], rate[2], ahead[2], room[2];
 };
 
 // A tick of a walk for the model's error: measured, predicted and corrected (degrees).
@@ -211,6 +212,20 @@ struct kcd_event {
   int32_t kind, gate, how, waited_ticks;
 };
 
+// What the stages of the control loop made of a reading (state/sensed.h Sensed, power/battery.h Battery). count:
+// which reading; mode: the board's in it; asked: what the mind had asked (enum estimate_cmd). The state and its
+// fields as enum estimate_state has them; err_*: 1/16 deg, measured less the model's for the state; still_*:
+// perception/stillness.h Level and Held; the zones as perception/range.h Zone; the battery as spec now_battery;
+// range_mm (0: none) and floor_mm (as Sensed::floor_mm) in mm.
+struct kc_stages_says {
+  uint64_t at_us, count, still_us;
+  uint8_t mode, asked, state, resting, confidence, changed, settled, down, reflex, ahead, stand, still_level, still_held;
+  uint8_t level, tired, board_low, board_critical;
+  uint16_t rested_mv, need_mv;
+  int16_t err_pitch, err_roll;
+  double range_mm, floor_mm;
+};
+
 struct kcd_rigid_says {
   double margin, share_margin, drop, roll_max, pitch_lo, pitch_hi, load_hi, head_mm;
   uint32_t contacts;
@@ -228,17 +243,6 @@ struct kc_sensed {
 struct kc_percept {
   double t, value[3];
   char name[16], note[16], value_name[3 * 16];
-};
-// A TELEMETRY for the state estimate (intent/estimate.h Sample): 1/16 deg and deg/s; asked: enum Cmd.
-struct kc_seen {
-  uint64_t t_us;
-  int16_t pitch, roll, rate_pitch, rate_roll, rate_yaw;
-  uint8_t mode, asked;
-};
-// What it says: enum State; err_*: measured minus the model's for the state, 1/16 deg.
-struct kc_state {
-  uint8_t state, confidence, changed, settled;
-  int16_t err_pitch, err_roll;
 };
 
 typedef kilo::planner::BodyModel kc_body;
@@ -283,6 +287,10 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 // ---- the predictor and the rest finder
 // from: the pose he starts in, or null (frame 0's own rest). 0: the predictor could not follow it.
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* out);
+// The watch over a recorded move (watch.cpp), as what enum watch_move it is. out: one for each reading.
+void kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, int move, const kc_reading* in, int n_in,
+              kc_watched* out);
+float kc_servo_s(const kc_body* b);  // how long after a key the servos are there (watch/stages.h servo_us), s
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* out);
 // servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's EEPROM, 2 re-seated). from_R: the
 // orientation to start from, or null (level).
@@ -293,28 +301,29 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
+// ---- a recording through the stages (replay.h)
+struct kc_replay;
+// With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
+// Null: a name is not one of them (why).
+kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]);
+void kc_replay_free(kc_replay* r);
+// Its records one by one, in their order; 1: the stages ran on a reading, and says has what they made of it.
+int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says);
+int kc_replay_finish(kc_replay* r, kc_stages_says* says);
+// 1: the record just fed made a reduced picture whole, with one before it: how it moved, as the payloads of the MOTION
+// and the BLOCKS record of it (rec_motion, rec_blocks of the spec).
+int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 // ---- what the mind makes of the body's reports (sense.cpp)
 // The detectors over n readings, oldest first: how many events, the first `max` of them in out.
-int kc_percepts(const kc_body* b, const kc_sensed* in, int n, kc_percept* out, int max);
-// The state estimate over n TELEMETRY, oldest first: what it says after each.
-void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out);
-// What a still body's attitude says (1/16 deg), with what was asked and the resting state before.
-void kc_classify(const kc_body* b, int pitch, int roll, int asked, int before, kc_state* out);
+int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max);
+// The state (enum State) a still body's attitude says (1/16 deg), with what was asked and the resting state before.
+int kc_classify(const kc_body* b, int pitch, int roll, int asked, int before);
 const char* kc_state_name(int state);  // null past the last
 const char* kc_asked_name(int asked);  // null past the last
 int kc_asked_by_posture(int posture);  // enum Cmd of a KILO_POSTURE_*
 int kc_state_meant(int asked);         // the resting state a posture asked for ends in; -1: none
 
 // ---- what the mind judges as it runs, over a recording (replay.cpp)
-// The watch (tricks/model.h GuardWatch) on the frames of a move: out one per reading, going on after it would
-// have stopped him. 0: not a move it can hold, why says so.
-int kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, const kc_reading* in, int n_in, kc_watched* out,
-             char why[160]);
-// How long after it is asked anything acts (tricks/model.h): the servos, the board's correction, a stop (s).
-struct kc_acts_in {
-  float servo_s, board_s, stop_s;
-};
-void kc_acts(const kc_body* b, kc_acts_in* out);
 // The walk's error over all its readings, and the lag of its roll behind the prediction, 0 to max_ticks
 // (planner/errors.h). 0: too few, or a prediction that hardly moves.
 int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);
@@ -326,7 +335,7 @@ float kc_roll_to_go(float roll, int left);
 float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm);  // engine/gait.h pendulum_tip_deg
 float kc_eased(float u);                    // tricks/model.h eased
 int kc_phase_ticks(int n, int speed_q6);    // ...phase_ticks
-float kc_floor_mm(const kc_body* b, float tilt_down_deg);  // perception/range.h floor_from_mm
+float kc_floor_mm(float tilt_down_deg);     // perception/range.h Range::floor_from
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is

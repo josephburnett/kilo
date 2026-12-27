@@ -2,7 +2,7 @@
 // cores.h: the work that is not the control loop's, each on a core of its
 // own, so that the loop on core 0 never waits for it while Kilo moves:
 //   core 1   the save's SD card calls the loop hands it (mind/record/card_hand.h)
-//   core 2   the stages of sight on each of the camera's frames (mind/camera/vision.h)
+//   core 2   the stages of sight on each of the camera's frames (mind/vision/worker.h)
 //   core 3   not used: it halts at once
 //
 // What makes this safe on Circle (built with ARM_ALLOW_MULTI_CORE and
@@ -36,7 +36,7 @@
 
 #include "bootcard.h"
 #include "seams.h"
-#include "camera/vision.h"
+#include "vision/worker.h"
 #include "record/card_hand.h"
 #include <circle/memory.h>
 #include <circle/multicore.h>
@@ -46,7 +46,7 @@ class CKiloCores : public CMultiCoreSupport
 {
 public:
 	CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard,
-		    kilo::camera::Vision *pVision);
+		    kilo::vision::Worker *pVision);
 
 	// Starts cores 1 to 3 (CMultiCoreSupport::Initialize): last in
 	// CKernel::Initialize. Then which of them run.
@@ -70,7 +70,7 @@ private:
 	kilo::record::CardHand *m_pHand;
 	CRecordCard *m_pCard;
 	CircleClock m_Clock;		// stateless: the physical counter, as on core 0
-	kilo::camera::Vision *m_pVision;
+	kilo::vision::Worker *m_pVision;
 	volatile boolean m_bCardRuns;	// core 1 is in its loop
 	volatile boolean m_bVisionRuns;	// core 2 is
 };

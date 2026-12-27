@@ -5,7 +5,6 @@ pictures as PNG, never inside the repository. Only generated patterns: no photo 
 from __future__ import annotations
 
 import random
-import struct
 import zlib
 from pathlib import Path
 
@@ -41,14 +40,8 @@ def packed(px: np.ndarray) -> bytes:
 
 
 def block(seq: int, records: list[tuple[int, bytes]], t0: int) -> bytes:
-    body = b""
-    for i, (kind, data) in enumerate(records):
-        n = len(data)
-        body += struct.pack("<BBI", kind, n & 0xFF, i) + (bytes([n >> 8, 0]) if kind >= P.HOST_RECORD_LONG_KIND else b"")
-        body += data
-    assert flight.HDR + len(body) <= flight.BLOCK_BYTES
-    return P.RecordBlockHeader(magic=flight.BLOCK_MAGIC, boot=BOOT, seq=seq, used=flight.HDR + len(body), t0_us_lo=t0,
-                               t0_us_hi=0, records=len(records), skipped=0, crc32=zlib.crc32(body)).pack() + body
+    return blocks([(t0 + i, kind, data) for i, (kind, data) in enumerate(records)], boot=BOOT, seq0=seq, open_last=False,
+                  skipped=0)
 
 
 def seen(frames: int = 20, raw_at: tuple[int, ...] = (3,)) -> bytes:
@@ -62,16 +55,7 @@ def seen(frames: int = 20, raw_at: tuple[int, ...] = (3,)) -> bytes:
         if s in raw_at:
             recs += picture(K.RAW, s, 640, 480, P.CameraFormat.GBRG10P, pattern(1000 + s, 384000))
         recs.append((K.LOG, bytes([1]) + f"frame {s}".encode()))
-    out, now, used = [], [], flight.HDR
-    for r in recs:
-        n = 8 + len(r[1])
-        if used + n > flight.BLOCK_BYTES:
-            out.append(now)
-            now, used = [], flight.HDR
-        now.append(r)
-        used += n
-    out.append(now)
-    return b"".join(block(i, b, T0 + i * 100_000) for i, b in enumerate(out))
+    return block(0, recs, T0)
 
 
 @pytest.fixture
@@ -113,6 +97,8 @@ def test_cut_and_damaged_recordings(store):
         kept = pictures.to_repository(part, store)
         assert pictures.rebuild(kept, store) == part, cut
         assert cut < 200 or not holds_pixels(kept), cut
+        if cut < 4:  # not even a block's magic
+            continue
         a, b = flight.parse_blocks(kept), flight.parse_blocks(part)
         assert [k.problem for k in a.blocks] == [k.problem for k in b.blocks]
     rng = random.Random(4)
@@ -227,9 +213,9 @@ def test_the_rates_and_the_cards_room():
     head = P.WalkRecordLongHeader.SIZE + P.RecPicture.SIZE
     size = lambda n: n + -(-n // part) * head
     assert STREAMS["RAW"].bytes == size(w * h * 5 // 4)
-    assert STREAMS["REDUCED"].bytes == size((w // P.HOST_PICTURE_BIN) * (h // P.HOST_PICTURE_BIN))
+    assert STREAMS["REDUCED"].bytes == size((w // P.LOOP_SIGHT_PICTURE_BIN) * (h // P.LOOP_SIGHT_PICTURE_BIN))
     r = streams.rates()
-    assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.HOST_CAMERA_RAW_EVERY_S)
+    assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
     assert "HEARTBEAT" not in r, "counted, not stored"
     small, large = streams.card_minutes(512 << 20), streams.card_minutes(16 << 30)
     assert 30 < small[0] < 70 and small[1] > 50 * small[0] and large[0] > 30 * small[0]

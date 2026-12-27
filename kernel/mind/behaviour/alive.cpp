@@ -70,7 +70,7 @@ intent::State Alive::wanted(uint8_t asked, uint8_t where) const {
   if (player_.busy() && player_.trick() == &trick_) return intent::State::Sitting;  // (the flinch too)
   if (player_.busy() && player_.trick() == &stand_) return intent::State::Standing;
   if (trick_playing()) return held_;
-  // what was asked (Kilo::now.posture: the goal latched, else the end posture of the trick that ended); nothing
+  // what was asked (Kilo::now.asked: the goal latched, else the end posture of the trick that ended); nothing
   // asked (a play refused after one that ended): where the state estimate has him settled, as a key's trick
   // is made from (remote.cpp); not settled, no posture to move from
   uint8_t code = asked != state::kNoPosture ? asked : where;

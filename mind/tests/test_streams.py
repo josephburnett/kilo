@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from kilo import streams
-from kilo.protocol.kilo_streams import SOURCES, STAGES, STREAMS
+from kilo.protocol.kilo_streams import PARTS, SOURCES, STAGES, STREAMS
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "protocol"))
@@ -25,7 +25,7 @@ def spec():
 
 
 def spoilt(spec, change):
-    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "enums")}}
+    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "parts", "slots", "enums")}}
     change(s)
     with pytest.raises(gen.SpecError) as e:
         gen.validate_streams(s)
@@ -39,12 +39,18 @@ def test_a_stream_without_a_row_is_refused(spec):
     assert "KIND_OF_TOMORROW" in spoilt(spec, lambda s: s["enums"]["walk_record"].update(KIND_OF_TOMORROW=99))
 
 
+def test_a_number_is_one_stage_or_one_kind(spec):
+    assert "stage ids [2]" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=2))
+    assert "count from 0" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=99))
+    assert "record kinds [31]" in spoilt(spec, lambda s: s["enums"]["walk_record"].update(MOTION=31))
+
+
 def test_a_row_may_not_pretend(spec):
     assert "not a reading" in spoilt(spec, lambda s: s["streams"]["PITCH"].update(kind="reading"))
-    assert "made of" in spoilt(spec, lambda s: s["streams"]["WATCH"].update(of=["NO_SUCH"]))
+    assert "made of" in spoilt(spec, lambda s: s["streams"]["ACTIVITY"].update(of=["NO_SUCH"]))
     assert "its keys are" in spoilt(spec, lambda s: s["streams"]["OWNERS"].update(gap="the worklist states defects"))
     assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
-    assert "source or a stage" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
+    assert "from is a source, or a stage or a part" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
 
 
 def test_a_stream_nothing_reads_is_on_the_worklist():
@@ -54,13 +60,13 @@ def test_a_stream_nothing_reads_is_on_the_worklist():
 
 
 def test_the_code_a_row_names_is_there():
-    for s in STAGES.values():
+    for s in [*STAGES.values(), *PARTS.values()]:
         assert (REPO / s.code).is_file(), s
     for s in STREAMS.values():
-        assert s.source in SOURCES or s.source in STAGES
+        assert s.source in SOURCES or s.source in STAGES or s.source in PARTS
         for paths, base in ((s.mind, "kernel"), (s.laptop, "mind/kilo")):
             for p in paths:
-                f = REPO / base / p
+                f = REPO / ("kernel/host" if s.laptop is paths and p.endswith(".cpp") else base) / p
                 assert f.is_file(), f"{s.name}: {f}"
                 if s.field:  # a value of a frame is read by its name
                     assert s.field in f.read_text(), f"{s.name}: {p} does not name {s.field}"

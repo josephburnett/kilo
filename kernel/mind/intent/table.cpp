@@ -44,8 +44,8 @@ uint8_t posture_of(State s) {
   }
 }
 
-Table::Table(const planner::BodyModel& m) {
-  const int16_t tol = (int16_t)(kFitDeg * 16 + 0.5);
+Table::Table(const planner::BodyModel& m, const ModelNumbers::Loops::Posture& n) {
+  const int16_t tol = (int16_t)(fit_deg(n) * 16 + 0.5);
   for (int i = 0; i < kGoals; i++) {
     engine::Joints j;
     engine::posture_joints(posture_of(kGoalStates[i]), &j);

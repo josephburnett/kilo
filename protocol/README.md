@@ -33,6 +33,7 @@ c/kilo_protocol.h      made: ids, enums, packed payload structs, constants, leng
 c/kilo_model.h         made: every number of the model as a field of one struct, Numbers
 c/kilo_names.h         made: the name of every message and enum value (the mind only; the body has no flash for it)
 c/kilo_streams.h       made: the stages the mind runs, their calls and budgets
+c/kilo_records.h       made: every record and frame a recording holds, as data for its reader (kernel/mind/record/reader.h)
 py/                    the spec's loader and the Python codec
 py/kilo_protocol.py    made: dataclasses with pack()/unpack(), enums, constants
 py/kilo_streams.py     made: the table of streams

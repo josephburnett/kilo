@@ -59,6 +59,7 @@ import math
 from pathlib import Path
 from typing import Any, Iterator
 
+from kilo.core.recording import joint_travel
 from kilo.logs import events, flight, proto2, trickrec
 from kilo.protocol import kilo_protocol as P
 
@@ -75,15 +76,6 @@ def _flags(v: int) -> str:
 
 def _limited(v: int) -> str:
     return "+".join(f.name for f in P.LimitedFlags if v & f) or "-"
-
-
-def joint_travel(arg: int) -> tuple[int, float]:
-    """EVENT JOINT_TRAVEL's arg -> (joint id 0..15, the cut in degrees: asked - reached, signed)."""
-    a = int(arg) & 0xFFFF
-    q = a & 0xFFF
-    if q >= 0x800:
-        q -= 0x1000
-    return a >> 12, q / 4.0
 
 
 def event_text(code: int, arg: int) -> str:
@@ -222,7 +214,7 @@ def json_rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
         out.append((m.t_us, {"type": "mark", "t_s": round((m.t_us - t0) / 1e6, 3), "word": m.word,
                              "fields": m.fields}))
     for x in s.typed:  # what the mind decided (spec "The typed records"), as they are
-        if x.kind != P.WalkRecord.KEY:  # (the keys: above, with their EVENT)
+        if x.kind != P.WalkRecord.KEY and not x.made:  # (the keys: above, with their EVENT)
             out.append((x.t_us, {"type": "record", "t_s": round((x.t_us - t0) / 1e6, 3), "kind": P.WalkRecord(x.kind).name,
                                  "fields": P.to_dict(x.rec), **({"texts": x.texts} if x.texts else {})}))
     for t, r in s.run_marks:

@@ -15,7 +15,7 @@ frame carries the 11 driven joints in canonical order, and -128 means
 "unchanged" (None here). `joint_mask` is a u16 over the same 16 slots.
 
 Also the mind's timing of a play at a speed (Q6, 64 = 1x: ``phase_ticks``,
-``play_order``). The mind's watch while a trick plays is kernel/mind/tricks/model.h GuardWatch (on the
+``play_order``). The mind's watch while a trick plays is kernel/mind/watch/stages.h (on the
 laptop: kilo.logs.watch).
 """
 

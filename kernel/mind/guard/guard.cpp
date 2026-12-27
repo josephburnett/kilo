@@ -9,12 +9,6 @@
 namespace kilo {
 namespace guard {
 
-using perception::kAheadExitMm;
-using perception::kAheadMinMm;
-using perception::kNearMm;
-using perception::kStandBlueMm;
-using perception::kStandRedMm;
-
 namespace {
 // The gaits that turn round slowly, so very close they only stop: the crawl (its strides 0.5 mm a
 // tick: 4 s to walk back) and the trot (0.75 mm a tick: 0.7 s from 144 mm/s, 1.5 s from a 50 mm
@@ -56,21 +50,24 @@ double stop_way_mm(const planner::BodyModel& m, const char* gait, double v) {
   return m.stop.slack_mm + v * v / (2 * a);
 }
 
-double react_s(const planner::BodyModel& m) {
-  double ms = perception::kRangeReadings * KILO_PARAM_US_PERIOD_TICKS_DEFAULT * KILO_TICK_MS + (double)m.link_ms +
+double react_s(const planner::BodyModel& m, const RangeNumbers& r) {
+  double ms = r.min_readings * KILO_PARAM_US_PERIOD_TICKS_DEFAULT * KILO_TICK_MS + (double)m.link_ms +
               engine::kReplanAheadTicks * KILO_TICK_MS + (double)m.servo_lag_ms + (double)m.servo_tau_ms + kReactMarginMs;
   return ms / 1000;
 }
 
-double blue_mm(const planner::BodyModel& m, const char* gait, double v) {
-  double b = kStopGapMm + (v > 0 ? v * react_s(m) + stop_way_mm(m, gait, v) : 0);
-  return b < kAheadMinMm ? kAheadMinMm : b;
+double blue_mm(const planner::BodyModel& m, const RangeNumbers& r, const char* gait, double v) {
+  double b = kStopGapMm + (v > 0 ? v * react_s(m, r) + stop_way_mm(m, gait, v) : 0);
+  return b < r.ahead_min_mm ? r.ahead_min_mm : b;
 }
 
 // ---- the guard ------------------------------------------------------------------------------
 
-DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, Range& range)
-    : link_(link), req_(requests), walker_(requests.walker()), clock_(clock), log_(log), range_(range) {}
+DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
+                             const state::Sensed& sensed)
+    : link_(link), req_(requests), walker_(requests.walker()), clock_(clock), log_(log), sensed_(sensed),
+      range_(sensed.range), blue_(range_.numbers().stand_blue_mm), red_(range_.numbers().stand_red_mm),
+      blue_walk_(range_.numbers().ahead_min_mm) {}
 
 void DistanceGuard::set_enabled(bool on) {
   if (on == on_) return;
@@ -120,25 +117,19 @@ void DistanceGuard::decide(const char* state, const char* reason) {
   if (range_.has())
     format(line, sizeof line, "guard decides: zone=%s mm=%d raw=%u seen=%s%s blue=%d floor_from=%d action=%s state=%s",
            zone_name(zone_), d_iround(range_.mm()), (unsigned)range_.raw(), seen_name(range_.last()),
-           range_.close_hold() ? " (holding: no echo after very close)" : "", d_iround(blue_), d_iround(floor_mm_),
+           range_.close_hold() ? " (holding: no echo after very close)" : "", d_iround(blue_), d_iround(sensed_.floor_mm),
            action_name(action_), key);
   else
     format(line, sizeof line, "guard decides: zone=%s mm=none raw=%u seen=%s blue=%d floor_from=%d action=%s state=%s",
-           zone_name(zone_), (unsigned)range_.raw(), seen_name(range_.last()), d_iround(blue_), d_iround(floor_mm_),
+           zone_name(zone_), (unsigned)range_.raw(), seen_name(range_.last()), d_iround(blue_), d_iround(sensed_.floor_mm),
            action_name(action_), key);
   note(line);
 }
 
-void DistanceGuard::on_telemetry(const kilo_telemetry_t& t, double head_tilt_deg, bool lying) {
-  // the beam's tilt below level: the head held down, plus the body nose down (TELEMETRY pitch, nose down +)
-  double down = -head_tilt_deg + from_a16((double)t.pitch);
-  bool fresh = (t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
-  lying_ = lying;
-  floor_mm_ = lying ? -1 : perception::floor_from_mm(req_.body(), down);
-
+double DistanceGuard::ahead_mm() {
   double v = 0;
   const char* gait = "";
-  bool fwd = forward_walk(&v, &gait);
+  const bool fwd = forward_walk(&v, &gait);
   if (action_ == Action::Watch) {  // acting or holding, the speed when the guard acted holds the walking thresholds
     v_ = fwd ? v : 0;
     gait_ = fwd ? gait : "";
@@ -146,12 +137,18 @@ void DistanceGuard::on_telemetry(const kilo_telemetry_t& t, double head_tilt_deg
   // the walking thresholds are in force while walking forward, and through the guard's own stop and back-off
   // of a forward walk; once the walk has ended (holding, standing, sitting), and turning or backward, the still ones
   walking_ = (action_ == Action::Watch || action_ == Action::Holding) ? fwd : v_ > 0;
-  blue_walk_ = blue_mm(req_.body(), gait_, v_);
-  range_.feed((double)link_.state().telemetry_at_us / 1e6, t.dist_mm, fresh, floor_mm_, blue_walk_);
-  blue_ = walking_ ? blue_walk_ : kStandBlueMm;
-  red_ = walking_ ? kNearMm : kStandRedMm;
-  v = v_;
-  gait = gait_;
+  blue_walk_ = blue_mm(req_.body(), range_.numbers(), gait_, v_);
+  return blue_walk_;
+}
+
+void DistanceGuard::on_telemetry() {
+  blue_ = walking_ ? blue_walk_ : range_.numbers().stand_blue_mm;
+  red_ = walking_ ? range_.numbers().near_mm : range_.numbers().stand_red_mm;
+  const double v = v_;
+  const char* gait = gait_;
+  double fv;
+  const char* fg;
+  const bool fwd = forward_walk(&fv, &fg);
   Zone z = walking_ ? range_.ahead() : range_.stand();
   if (fwd && range_.has() && (!has_min_ || range_.mm() < min_mm_)) {
     min_mm_ = range_.mm();
@@ -281,7 +278,7 @@ void DistanceGuard::poll() {
     case Action::Watch: {
       if (zone_ == Zone::Green) {
         decide(state, range_.last() != Seen::Floor ? "clear"
-                      : lying_ ? "nothing seen (lying: every reading is the floor)"
+                      : sensed_.floor_mm < 0 ? "nothing seen (lying: every reading is the floor)"
                                : "nothing seen (the beam on the floor)");
         return;
       }
@@ -439,7 +436,7 @@ bool DistanceGuard::refuses_forward(char* why, uint32_t n) const {
     len = (uint32_t)str_len(why);
     if (len < n)
       format(why + len, n - len, "a forward walk needs %d (clear above %d)", d_iround(blue_walk_),
-             d_iround(blue_walk_ + kAheadExitMm));
+             d_iround(blue_walk_ + range_.numbers().ahead_exit_mm));
   }
   return true;
 }

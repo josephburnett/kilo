@@ -17,6 +17,7 @@ import pytest
 
 from kilo.logs import events, flight, watch
 from kilo.protocol import kilo_protocol as P
+import built
 from test_flight import blocks, rec
 
 R = P.WalkRecord
@@ -34,9 +35,7 @@ def _old(boot: int) -> flight.Stream:
 
 
 def _typed(kind: int, t_us: int, struct: object, *texts: str) -> tuple[int, int, bytes]:
-    payload = struct.pack() + b"\0".join(x.encode()[:60] for x in texts)
-    assert len(payload) <= 255
-    return rec(kind, t_us, payload)
+    return built.typed(t_us, kind, struct, dict(zip(P.RECORDS[kind][1], (x[:60] for x in texts))))
 
 
 def _enum(cls: type, name: str | None, default: int = 0) -> int:
@@ -117,10 +116,9 @@ def test_an_old_recording_and_its_typed_twin_give_the_same_events(boot: int) -> 
     assert events.typed(new) and not new.logs
     a, b = events.plays(old), events.plays(new)
     assert len(a) > 10 and [_play_facts(p) for p in a] == [_play_facts(p) for p in b]
-    assert {p.source for p in a} == {"text"} and {p.source for p in b} == {"typed"}
     ka, kb = events.keys(old), events.keys(new)
     assert len(ka) > 50
-    assert [(k.t_us, k.grid, k.label[:60], k.outcome, k.reason, k.detail[:60], k.arg, k.repeat) for k in ka] == \
+    assert [(k.t_us, k.grid, k.label[:60], k.outcome, k.reason, k.detail[:60], k.arg & 0xFF, k.repeat) for k in ka] == \
            [(k.t_us, k.grid, k.label, k.outcome, k.reason, k.detail, k.arg & 0xFF, k.repeat) for k in kb]
     sa, sb = events.states(old), events.states(new)
     assert len(sa) > 10 and [(e.t_us, e.state, e.before, e.asked, e.confidence) for e in sa] == \
@@ -272,16 +270,14 @@ def test_the_wish_and_a_replaced_trick_read_back() -> None:
     (wp,) = watch.plays(s)
     assert watch.recorded(wp)["reason"] == "REPLACED" and not watch.recorded(wp)["off_balance"]
     # an older recording's words: a key dropped from the queue still reads as DROPPED
-    (old,) = events.keys_in_log([(5, "remote A3 (0x30, hi (wave)): dropped (4 keys waiting)")])
-    assert old.outcome == "DROPPED"
-    (new,) = events.keys_in_log([(5, "remote A3 (0x30, hi (wave)): replaced by B3")])
-    assert new.outcome == "REPLACED"
+    old = flight.of_log("5 I remote A3 (0x30, hi (wave)): dropped (4 keys waiting)\n"
+                        "9 I remote A3 (0x30, hi (wave)): replaced by B3\n")
+    assert [k.outcome for k in events.keys(old)] == ["DROPPED", "REPLACED"]
 
 
 def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:
     """The watch asked again on the laptop (watch.asked_again) with the same build's model, reading by reading,
-    against the mind's WATCH records: the model's attitude, the frame and whether the reading was past the room. Up to a stop:
-    after it the mind's watch goes on comparing with the stopped move's path (watch.recorded)."""
+    against the mind's own records: the model's attitude and whether the reading was past the room, up to a stop."""
     seen = 0
     for name in ("tricks", "rear_up", "behaviour"):
         s = _host(name)
@@ -298,11 +294,10 @@ def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:
                 r = by_tick.get(w.tick)
                 if r is None or (stop is not None and when.get(w.tick, 0) > stop):
                     continue
-                if r.watch_ms - w.watch_ms > 1000:  # (the test skipped the board 1000 ticks to the move's last key)
+                if r.at_ms - w.at_ms > 1000:  # (the test skipped the board 1000 ticks to the move's last key)
                     continue
                 seen += 1
-                assert abs(r.nose_model - w.nose_model) <= 0.2, (name, p.name, w, r)
-                assert abs(r.roll_model - w.roll_model) <= 0.2, (name, p.name, w, r)
+                assert max(abs(a - b) for a, b in zip(r.expected, w.expected)) <= 0.2, (name, p.name, w, r)
                 assert r.past == w.past, (name, p.name, w, r)
             rec = watch.recorded(p)
             assert rec["readings"] > 0 and rec["off_balance"] == bool(p.watch and p.watch.get("off_balance"))

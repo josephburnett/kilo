@@ -16,6 +16,7 @@
 #include "link/serial_link.h"
 #include "net/host_frame.h"
 #include "net/host_server.h"
+#include "state/kilo.h"
 #include "tests/check.h"
 #include "tests/fake_net.h"
 #include "tests/fakes.h"
@@ -24,7 +25,7 @@
 
 using namespace kilo;
 
-static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 
 namespace {
 
@@ -598,8 +599,9 @@ void test_runs() {
   std::vector<uint8_t> mem(8 * record::kBlockBytes);
   record::Recorder rec(r.clock, r.link);
   rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u);
-  const perception::Stillness still(kBody);
-  tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody, still);
+  const perception::Stillness still{ModelNumbers()};
+  WatchRig watch(r.clock, kBody);
+  tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody, still, watch);
   r.server.attach_recorder(rec);
   uint8_t pl[30] = {};
   auto frames = [&](uint32_t ms) {

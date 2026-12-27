@@ -22,14 +22,14 @@
 // back), one of the alive layer's small moves is stopped for it at once. The board's own states (calib,
 // zero, stance, limp) are posture goals. Whoever takes the body drops an intent under way (poll()).
 //
-// Down (Kilo::now.posture down(): on a side, his back or his end, or the fall reflex holding him) the only
+// Down (Kilo::now.sensed down(): on a side, his back or his end, or the fall reflex holding him) the only
 // move off the floor is the get-up (get_up(): the intent's Right step, engine/pop.h), which the Mind's
 // righting asks for once he has lain still (its guards), and a person's wish (state/want.h: any move key,
 // the laptop's stand) before the move asked. Every posture asked while he is down is refused (FALLEN, and
 // why), whoever asks: never a posture move that would take the get-up's way round its guards. LIMP always
 // goes (nothing pushes).
 //
-// Kilo's posture (state/posture.h) is told who asked each move or posture accepted and how each play ended:
+// What is asked of his body (state/asked.h) is told who asked each move or posture accepted and how each play ended:
 // what was asked is held there, not here.
 #ifndef KILO_MIND_REQUEST_REQUEST_H
 #define KILO_MIND_REQUEST_REQUEST_H
@@ -41,7 +41,8 @@
 #include "power/battery.h"
 #include "record/events.h"
 #include "request/goal.h"
-#include "state/posture.h"
+#include "state/asked.h"
+#include "state/sensed.h"
 #include "tricks/player.h"
 #include "util/log.h"
 
@@ -137,14 +138,17 @@ class Requests final : public engine::BatteryJudge {
   // asker's log line, and a REFUSED trick run in the recording. The eye signal is the asker's.
   bool battery_allows(const char* move, char* why, uint32_t n) override;
   // The battery at rest `move` needs by the table for the move's current design, and the plays it rests on
-  // (power/battery.h move_min_mv); empty without a table.
+  // (power/battery.h move_min_mv); 0 without a table.
   uint16_t move_min_mv(const char* move, uint16_t* plays = nullptr) const;
   // The named postures' executors (the Mind's): the intents, and the alive layer whose small moves give way.
   void set_intent(intent::Intent* intent) { intent_ = intent; }
   void set_alive(behaviour::Alive* alive) { alive_ = alive; }
-  // Kilo's posture now (Kilo::now.posture): read for the rule while he is down, told who asked and how each
-  // play ended. Without it nobody is down and nothing is told.
-  void set_posture(state::Posture* posture) { posture_ = posture; }
+  // What he is (Kilo::now.sensed), for the rule while he is down; and what is asked of him (Kilo::now.asked),
+  // told who asked and how each play ended. Without them nobody is down and nothing is told.
+  void set_posture(const state::Sensed* sensed, state::Asking* asked) {
+    sensed_ = sensed;
+    asking_ = asked;
+  }
 
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
@@ -216,7 +220,8 @@ class Requests final : public engine::BatteryJudge {
   const power::MoveTable* moves_ = nullptr;
   intent::Intent* intent_ = nullptr;
   behaviour::Alive* alive_ = nullptr;
-  state::Posture* posture_ = nullptr;
+  const state::Sensed* sensed_ = nullptr;
+  state::Asking* asking_ = nullptr;
   Asker play_asker_ = Asker::Key;
   Asker walk_asker_ = Asker::Key;
   Asker intent_asker_ = Asker::Key;

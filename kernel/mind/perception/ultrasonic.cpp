@@ -4,17 +4,6 @@
 namespace kilo {
 namespace perception {
 
-namespace {
-constexpr double kSpeedWindowS = KILO_LOOP_RANGE_SPEED_WINDOW_S;
-constexpr int kSpeedMinPoints = KILO_LOOP_RANGE_SPEED_MIN_POINTS;
-constexpr double kJumpMm = KILO_LOOP_RANGE_JUMP_MM;
-constexpr double kApproachMmS = KILO_LOOP_RANGE_APPROACH_MM_S;
-constexpr double kApproachReleaseMmS = KILO_LOOP_RANGE_APPROACH_RELEASE_MM_S;
-constexpr int kApproachReadings = KILO_LOOP_RANGE_APPROACH_READINGS;
-constexpr double kApproachMaxMm = KILO_LOOP_RANGE_APPROACH_MAX_MM;
-constexpr double kApproachCooldownS = KILO_LOOP_RANGE_APPROACH_COOLDOWN_S;
-}  // namespace
-
 const char* percept_name(Percept p) {
   switch (p) {
     case Percept::Near: return "near";
@@ -47,6 +36,7 @@ void UltrasonicDetector::hist_pop_front() {
 }
 
 void UltrasonicDetector::feed(double t, const Range& r, PerceptEvents& out) {
+  const ModelNumbers::Loops::Range& n = r.numbers();
   const bool near = r.near(), clear = r.clear();
   if (near && !near_) {
     PerceptEvent& e = out.add(t, Percept::Near);
@@ -71,11 +61,11 @@ void UltrasonicDetector::feed(double t, const Range& r, PerceptEvents& out) {
   }
   if (!r.renewed()) return;
   const double f = r.mm();
-  if (hist_n_ > 0 && d_fabs(f - hist(hist_n_ - 1).v) > kJumpMm) hist_head_ = hist_n_ = 0;
+  if (hist_n_ > 0 && d_fabs(f - hist(hist_n_ - 1).v) > n.jump_mm) hist_head_ = hist_n_ = 0;
   if (hist_n_ == kHist) hist_pop_front();
   hist_[(hist_head_ + hist_n_++) % kHist] = {t, f};
-  while (hist_n_ > 0 && t - hist(0).t > kSpeedWindowS) hist_pop_front();
-  has_rate_ = hist_n_ >= kSpeedMinPoints;
+  while (hist_n_ > 0 && t - hist(0).t > n.speed_window_s) hist_pop_front();
+  has_rate_ = hist_n_ >= n.speed_min_points;
   if (has_rate_) {  // the least squares slope
     double tm = 0, vm = 0;
     for (int i = 0; i < hist_n_; i++) {
@@ -92,17 +82,17 @@ void UltrasonicDetector::feed(double t, const Range& r, PerceptEvents& out) {
     }
     rate_ = xx > 0 ? xy / xx : 0.0;
   }
-  approach_step(t, f, out);
+  approach_step(n, t, f, out);
 }
 
-void UltrasonicDetector::approach_step(double t, double f, PerceptEvents& out) {
-  if (has_rate_ && rate_ < kApproachMmS && f <= kApproachMaxMm) neg_n_++;
+void UltrasonicDetector::approach_step(const ModelNumbers::Loops::Range& n, double t, double f, PerceptEvents& out) {
+  if (has_rate_ && rate_ < n.approach_mm_s && f <= n.approach_max_mm) neg_n_++;
   else neg_n_ = 0;
   if (!approaching_) {
-    if (neg_n_ >= kApproachReadings) {
+    if (neg_n_ >= n.approach_readings) {
       approaching_ = true;
       rel_n_ = 0;
-      if (!has_last_approach_ || t - last_approach_ev_ >= kApproachCooldownS) {
+      if (!has_last_approach_ || t - last_approach_ev_ >= n.approach_cooldown_s) {
         has_last_approach_ = true;
         last_approach_ev_ = t;
         PerceptEvent& e = out.add(t, Percept::Approaching);
@@ -113,8 +103,8 @@ void UltrasonicDetector::approach_step(double t, double f, PerceptEvents& out) {
     }
     return;
   }
-  if (!has_rate_ || rate_ > kApproachReleaseMmS) {
-    if (++rel_n_ >= kApproachReadings) approaching_ = false;
+  if (!has_rate_ || rate_ > n.approach_release_mm_s) {
+    if (++rel_n_ >= n.approach_readings) approaching_ = false;
   } else {
     rel_n_ = 0;
   }

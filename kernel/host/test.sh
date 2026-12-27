@@ -295,7 +295,7 @@ section_laptop_status() {
 }
 
 section_laptop_camera() {
-    # Kilo's camera: kilo-mind-host --camera sends a generated test pattern (pattern_camera.h). The pictures go to a
+    # Kilo's camera: kilo-mind-host --camera sends a generated test pattern (made_pictures.h). The pictures go to a
     # throwaway folder outside the repository.
     serve_mind --camera
     CAMDIR="$(mktemp -d)"
@@ -1182,7 +1182,8 @@ ir 0x02      # B6: stand (from rest: the planned stand, run 1)
 wait 1
 att 0 0      # the IMU level, scripted (not following the model: kilo.vbody.core)
 ir 0x42      # A1: the rear-up (the engine's; once the stand is done: run 2)
-until 15 /trick rear_up: [0-9.]* s settle: /
+until 15 /trick rear_up: playing /
+wait 1.4     # the look and the crouch: the settle plays
 att 0 30     # in the settle: rolled 30 deg, past the model's room
 until 30 /trick rear_up: STOPPED after/
 att 0 0      # level again: he came down

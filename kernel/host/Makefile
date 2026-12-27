@@ -65,6 +65,8 @@ TESTS += test_update
 TESTS += test_tricks test_perception test_behaviour test_remote test_mind
 # The flight recorder (record/): its blocks, the recorder in the Mind, what the RAM log keeps, the card saver.
 TESTS += test_record
+# The recording read back (record/reader.h): what the recorder wrote, old versions, damage, the picture filter.
+TESTS += test_reader
 # The card saver's hand-over between two real threads (the Pi's two cores), under ThreadSanitizer (its rule below;
 # run with address randomisation off: ThreadSanitizer cannot map its shadow beside a randomised layout here).
 TESTS += test_card_hand
@@ -80,7 +82,7 @@ TESTS += test_sound
 TESTS += test_signal
 # The camera (camera/): which buffer does what, the packing, its state, and a frame over the host channel.
 TESTS += test_camera
-# The stages and the worker that runs them (stream/, camera/stages.h, camera/vision.h), their records and what
+# The stages and the worker that runs them (stream/, vision/stages.h, vision/worker.h), their records and what
 # is dropped when there is no room.
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
@@ -102,6 +104,7 @@ all: $(B)/kilo-mind-host $(B)/walk-demo
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
 FROZEN_H := $(B)/frozen/kilo_protocol.h
 FROZEN := -include $(FROZEN_H) -DKILO_MODEL_FROZEN
+FROZEN_CXX := $(FROZEN) -include $(B)/frozen/kilo_model.h
 # (gen.py leaves an unchanged header alone, so what includes it is rebuilt only when it changed.)
 $(FROZEN_H): $(B)/frozen/made
 	@:
@@ -155,9 +158,12 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
 EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
               mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp
+# The reader of recordings, beside their writer: only the laptop reads them.
+READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
-LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o \
-            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o)
+LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/watch.o \
+            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
+            $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/run_card.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 # What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
@@ -165,7 +171,7 @@ PIC := -fPIC -fno-semantic-interposition
 HEADER_PY := $(REPO)/mind/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
-$(LAYOUT): $(HEADER_PY) core/core.h $(addprefix $(KERNEL)/mind/,planner/model.h engine/gait.h engine/solve.h)
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h planner/model.h engine/gait.h engine/solve.h)
 	$(PYTHON) $(HEADER_PY) core $@
 	@touch $@
 $(LAYOUT_OBJS): $(LAYOUT)
@@ -180,10 +186,10 @@ $(B)/pic/dbl/%.o: $(KERNEL)/%.cpp
 	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/dbl/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/dbl/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/pic/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
@@ -195,10 +201,10 @@ $(B)/pic/%.o: $(KERNEL)/%.c
 	$(CC) $(CFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.c $(FROZEN_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
@@ -228,18 +234,19 @@ $(B)/libkiloboard.so: $(BOARD_OBJS)
 core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
-SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o)
+# (The recorder's tests read what it wrote with the reader, record/reader.h.)
+SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o) $(READER_SRCS:%.cpp=$(B)/san/%.o)
 
 $(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/san/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
 # What Kilo needs of the live model: the one unit test on it (the program's objects).
 $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) -MMD -MP $< $(CORE_OBJS) -o $@

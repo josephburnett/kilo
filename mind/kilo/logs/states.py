@@ -4,13 +4,14 @@ to hold.
     python -m kilo.logs states FILE.krec ...            the table over the files
     python -m kilo.logs states --changes FILE.krec      and every change of state
 
-The mind's own code says the states (the core library's kc_states, on today's model): how the estimate as it
-is now reads recordings made before it. What it said at the time is in the recording (kilo.logs.events
-postures()).
+The states are those of the stage itself (state_estimate, run over the recording by kilo.logs.stages, on
+today's model): how the estimate as it is now reads recordings made before it. What it said at the time is in
+the recording (kilo.logs.events postures()).
 
-What was asked is what the mind held as asked: its POSTURE records. A recording from before them has it
-rebuilt here as the mind built it: the SET_POSTURE last sent, or the end posture of the trick last played
-(protocol 2 recordings), or nothing while a POSE (FEET) stream plays.
+What was asked, and how the head was held (which puts the floor in the distance sensor's view), is what the
+mind told the stage: the recording's PRIOR records, or before those the asked of its POSTURE records. A
+recording from before them too has it rebuilt here as the mind built it: the SET_POSTURE last sent, or the end
+posture of the trick last played (protocol 2 recordings), or nothing while a POSE (FEET) stream plays.
 
 The table counts TELEMETRY, by what was asked (rows) and what the estimate says (columns), over the
 stretches where the answer can be judged: the body IDLE (or LIMP), the same posture asked for at least
@@ -19,16 +20,15 @@ ASKED_S. "Wrong" lists each stretch where a posture was asked and the estimate n
 
 from __future__ import annotations
 
-import ctypes as C
 import functools
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterator
 
 from kilo import core
-from kilo.logs import events, flight, proto2
+from kilo.logs import flight, proto2, stages
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
@@ -92,19 +92,10 @@ class Said:
         return self.judged and want is not None and self.state not in (want, "MOVING")
 
 
-def _asked(s: flight.Stream) -> Iterator[tuple[int, Any, int, str, int]]:
-    """(t_us, TELEMETRY, mode, what was asked, since when) for every TELEMETRY of the stream."""
-    held = events.postures(s)
-    asked, since = "none", 0
-    if held:
-        i = 0
-        for t, m in s.telemetry():
-            while i < len(held) and held[i].t_us <= t:
-                if held[i].asked.lower() != asked:
-                    asked, since = held[i].asked.lower(), held[i].t_us
-                i += 1
-            yield t, m, m.mode, asked, since
-        return
+def _rebuilt(s: flight.Stream) -> Iterator[tuple[int, int, bytes]]:
+    """The records the estimate needs of a recording that does not say what was asked: each TELEMETRY, then the PRIOR
+    the mind of today would have made with it."""
+    asked = "none"
     trick_end = None
     for f in s.frames:
         m, a = f.msg, None
@@ -127,31 +118,29 @@ def _asked(s: flight.Stream) -> Iterator[tuple[int, Any, int, str, int]]:
                 a = "none"
         elif isinstance(m, P.Telemetry):
             # (protocol 2: a trick played by the body)
-            yield f.t_us, m, int(P.Mode.STREAM) if m.mode == proto2.MODE_TRICK else m.mode, asked, since
-        if a is not None and a != asked:
-            asked, since = a, f.t_us
+            mode = int(P.Mode.STREAM) if m.mode == proto2.MODE_TRICK else m.mode
+            yield P.WalkRecord.RX, f.t_us, bytes((m.ID, 0)) + replace(m, mode=mode).pack()
+            yield P.WalkRecord.PRIOR, f.t_us, P.RecPrior(asked=asked_names().index(asked)).pack()
+        asked = a or asked
 
 
-def said(s: flight.Stream, body: BodyModel | None = None) -> list[Said]:
-    """What the estimate says of every TELEMETRY of the stream, on this model (default: today's)."""
-    rows = list(_asked(s))
-    n = len(rows)
-    seen, out = (core.struct("kc_seen") * n)(), (core.struct("kc_state") * n)()
-    for r, (t, m, mode, asked, _) in zip(seen, rows):
-        r.t_us, r.pitch, r.roll, r.mode, r.asked = t, m.pitch, m.roll, mode, asked_names().index(asked)
-        r.rate_pitch, r.rate_roll, r.rate_yaw = m.rate_pitch, m.rate_roll, m.rate_yaw
-    core.lib().kc_states((body or BodyModel()).on_the_pi(), seen, n, out)
-    names = state_names()
-    return [Said(t, m, mode, asked, since, names[o.state], o.confidence, bool(o.changed), o.err_pitch / 16,
-                 o.err_roll / 16) for (t, m, mode, asked, since), o in zip(rows, out)]
+def said(s: flight.Stream) -> list[Said]:
+    """What the estimate says of every TELEMETRY of the recording."""
+    told = s.of(P.WalkRecord.PRIOR) or s.of(P.WalkRecord.POSTURE)
+    tel, states, asked, out = s.telemetry(), state_names(), asked_names(), []
+    for *_, o, _ in stages.replay(stages.records(s.rec) if told else _rebuilt(s)):
+        if o is None or o.count == len(out):
+            continue
+        a, (t, m) = asked[o.asked], tel[len(out)]
+        out.append(Said(t, m, o.mode, a, out[-1].asked_us if out and out[-1].asked == a else t, states[o.state],
+                        o.confidence, bool(o.changed), o.err_pitch / 16, o.err_roll / 16))
+    return out
 
 
-def classify(pitch_deg: float, roll_deg: float, asked: str, before: str, body: BodyModel | None = None) -> str:
+def classify(pitch_deg: float, roll_deg: float, asked: str, before: str) -> str:
     """The state a still body's attitude (TELEMETRY's: nose down +) says, with what was asked and the state before."""
-    o = core.struct("kc_state")()
-    core.lib().kc_classify((body or BodyModel()).on_the_pi(), round(pitch_deg * 16), round(roll_deg * 16),
-                           asked_names().index(asked), state_names().index(before), C.byref(o))
-    return state_names()[o.state]
+    return state_names()[core.lib().kc_classify(BodyModel().on_the_pi(), round(pitch_deg * 16), round(roll_deg * 16),
+                                                asked_names().index(asked), state_names().index(before))]
 
 
 @dataclass

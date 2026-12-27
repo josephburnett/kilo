@@ -6,23 +6,30 @@
 
 #include "check.h"
 #include "made_pictures.h"
+#include "state/kilo.h"
 #include "vision/self_motion.h"
 
 using namespace kilo::vision;
 using made::Look;
 using made::Motion;
-using made::Pixels;
+using made::Reduced;
 using made::Scene;
 
 namespace {
 
 SelfMotionWork work;
 SelfMotionResult res;
-const Settings set;  // the model's
 
-SelfMotion run(const Pixels& a, const Pixels& b, int width, const uint8_t* mask = nullptr) {
-  const int h = width * 3 / 4;
-  self_motion({a.data(), width, h, width}, {b.data(), width, h, width}, mask, width, set, work, res);
+// The model's body, and one whose face hides nothing.
+const kilo::state::Body body(kilo::power::spec_moves());
+const kilo::state::Body bare = [] {
+  kilo::ModelNumbers n;
+  n.model.camera.hidden_left_pct = n.model.camera.hidden_bottom_pct = 0;
+  return kilo::state::Body(kilo::power::spec_moves(), n);
+}();
+
+SelfMotion run(const Reduced& a, const Reduced& b, const kilo::state::Body& of = body) {
+  self_motion(of, b, a, work, &res);
   return res.motion;
 }
 
@@ -54,7 +61,7 @@ Error error(const SelfMotion& m, const Motion& t, int width) {
   return {hypot(m.shift_x / 256.0 - t.dx / f, m.shift_y / 256.0 - t.dy / f), fabs(m.roll / 256.0 - t.deg)};
 }
 
-void pair(Look l, const Motion& m, Pixels& a, Pixels& b, int width) {
+void pair(Look l, const Motion& m, Reduced& a, Reduced& b, int width) {
   a = made::picture(l, width);
   l.at = m;
   l.grain++;
@@ -88,12 +95,12 @@ void test_accuracy(int width) {
       l.noise = c.noise;
       l.grain = uint32_t(2 * i);
       const Motion t = pick(c.shift, c.deg, i);
-      const Pixels a = made::picture(l, width);
+      const Reduced a = made::picture(l, width);
       l.at = t;
       l.grain++;
       l.gain = c.gain;
       l.offset = c.offset;
-      const SelfMotion m = run(a, made::picture(l, width), width);
+      const SelfMotion m = run(a, made::picture(l, width));
       const Error e = error(m, t, width);
       CHECKF(e.px <= c.px && e.deg <= c.turn && m.quality >= c.quality,
              "%s at %d, %d: off %.3f px %.3f deg, quality %d", c.name, width, i, e.px, e.deg, m.quality);
@@ -105,33 +112,38 @@ void test_accuracy(int width) {
   }
 }
 
-// What is under the mask changes nothing at all; and without the mask the garbage does matter.
-void test_mask(int width) {
+// What is under his face changes nothing at all; and with nothing said to be hidden it does matter.
+void test_face(int width) {
   const int h = width * 3 / 4;
-  Pixels mask(size_t(width * h));
-  for (int y = 0; y < h; ++y)
-    for (int x = 0; x < width; ++x) mask[size_t(y * width + x)] = x < width / 2 && y > h / 2 + x * 3 / 4 ? 1 : 0;
+  const auto& c = body.numbers.model.camera;
+  const int up = int(h * c.hidden_left_pct / 100), along = int(width * c.hidden_bottom_pct / 100);
   int told = 0;
   for (int i = 0; i < 6; ++i) {
     Look l;
     l.seed = uint32_t(200 + i);
     l.noise = 1;
     const Motion t = pick(8, 2, i);
-    Pixels a, b;
+    Reduced a, b;
     pair(l, t, a, b, width);
-    const SelfMotion clean = run(a, b, width, mask.data());
+    const SelfMotion clean = run(a, b);
     const SelfMotionResult first = res;
     const Error e = error(clean, t, width);
     CHECKF(clean.quality >= 60 && e.px < 0.12 && e.deg < 0.15, "%d: quality %d, off %.3f px %.3f deg", i, clean.quality,
            e.px, e.deg);
-    for (size_t k = 0; k < mask.size(); ++k)
-      if (mask[k]) {
-        a[k] = uint8_t(255 * made::lattice(int(k), i, 1));
-        b[k] = uint8_t(k % 7 < 3 ? 255 : 0);
+    int hidden = 0;
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < width; ++x) {
+        if (x * up + (h - y - 1) * along >= along * up) continue;  // its lower left corner is past the edge
+        const int k = y * width + x;
+        a.px[k] = uint8_t(255 * made::lattice(k, i, 1));
+        b.px[k] = uint8_t(k % 7 < 3 ? 255 : 0);
+        hidden++;
       }
-    run(a, b, width, mask.data());
-    CHECKF(same(first, res), "garbage under the mask changed the answer (%d)", i);
-    run(a, b, width);
+    CHECKF(hidden > width * h / 20 && a.px[(h - 1) * width] != 0, "%d px hidden", hidden);
+    run(a, b);
+    CHECKF(same(first, res), "garbage under his face changed the answer (%d)", i);
+    CHECK(res.blocks[(kRows - 1) * kCols].state == KILO_BLOCK_STATE_OUTSIDE);
+    run(a, b, bare);
     told += !same(first, res);
   }
   CHECK(told == 6);
@@ -155,13 +167,13 @@ void test_nothing_to_go_by(int width) {
       l.seed = uint32_t(300 + i);
       l.gain = c.gain;
       l.noise = 1;
-      Pixels a, b;
+      Reduced a, b;
       pair(l, pick(6, 0, i), a, b, width);
-      const SelfMotion m = run(a, b, width);
+      const SelfMotion m = run(a, b);
       CHECKF(m.quality == 0 && m.shift_x == 0 && m.shift_y == 0 && m.roll == 0, "%s at %d: quality %d", c.name, width,
              m.quality);
       // Repeats: which of the two tests speaks first depends on how the repeat falls on the pixels.
-      CHECKF(c.repeated ? m.doubt == Doubt::REPEATED || m.doubt == Doubt::NO_MATCH : m.doubt == Doubt::FLAT,
+      CHECKF(c.repeated ? m.doubt == KILO_MOTION_DOUBT_REPEATED || m.doubt == KILO_MOTION_DOUBT_NO_MATCH : m.doubt == KILO_MOTION_DOUBT_FLAT,
              "%s at %d: doubt %d", c.name, width, int(m.doubt));
     }
 }
@@ -173,7 +185,7 @@ void test_too_large(int width) {
     Look l;
     l.seed = uint32_t(400 + i);
     l.noise = 1;
-    Pixels a, b;
+    Reduced a, b;
     const int kind = i % 3;
     const Motion t = kind == 0 ? pick(60, 0, i) : pick(0, 25, i);
     pair(l, t, a, b, width);
@@ -181,7 +193,7 @@ void test_too_large(int width) {
       l.seed += 5000;
       b = made::picture(l, width);
     }
-    const SelfMotion m = run(a, b, width);
+    const SelfMotion m = run(a, b);
     ++runs;
     refused += m.quality == 0;
     const Error e = error(m, t, width);
@@ -191,7 +203,8 @@ void test_too_large(int width) {
   CHECKF(refused >= runs * 8 / 10, "refused %d of %d", refused, runs);
 }
 
-// A thing that moves by itself, over a share of the picture.
+// A thing that moves by itself, over a share of the picture (all of it seen: what his face hides is taken from the
+// rest's share, so the thing wins sooner).
 void test_moving_thing(int width) {
   struct Case {
     double w, h;   // half its size: 12, 25 and 40 % of the picture
@@ -207,13 +220,13 @@ void test_moving_thing(int width) {
       l.noise = 1;
       l.thing_w = c.w;
       l.thing_h = c.h;
-      const Pixels a = made::picture(l, width);
+      const Reduced a = made::picture(l, width);
       const Motion t = pick(3, 1, i);
       l.at = t;
       l.grain++;
       l.thing_x = 14;
       l.thing_y = -7;
-      const SelfMotion m = run(a, made::picture(l, width), width);
+      const SelfMotion m = run(a, made::picture(l, width), bare);
       const Error e = error(m, t, width);
       answered += m.quality > 0;
       if (c.px > 0)
@@ -224,7 +237,7 @@ void test_moving_thing(int width) {
       // Its own blocks say how it moved.
       const double f = double(made::kW) / width;
       for (const Block& b : res.blocks)
-        seen += b.state == BlockState::DIFFERS && hypot(b.dx / 256.0 - 14 / f, b.dy / 256.0 + 7 / f) < 0.3;
+        seen += b.state == KILO_BLOCK_STATE_DIFFERS && hypot(b.dx / 256.0 - 14 / f, b.dy / 256.0 + 7 / f) < 0.3;
     }
     std::printf("  %3d px wide, a thing over %2.0f %%: answered %d of %d; %d blocks saw its own motion\n", width,
                 400 * c.w * c.h / (made::kW * made::kH), answered, kEach, seen);
@@ -233,32 +246,43 @@ void test_moving_thing(int width) {
   }
 }
 
-// The same pictures give the same result whatever is left in the working memory and however rows are laid
-// out; the same picture twice has not moved at all; sizes it does not take are refused.
+// The same pictures give the same result whatever is left in the working memory; the same picture twice has not
+// moved at all; sizes it does not take are refused. The record of the blocks has each block's values.
 void test_calls(int width) {
-  const int h = width * 3 / 4, stride = width + 13;
   Look l;
   l.noise = 1;
-  Pixels a, b;
+  Reduced a, b;
   pair(l, {5, -4, 2}, a, b, width);
-  run(a, b, width);
+  a.seq = 7;
+  b.seq = 9;
+  run(a, b);
+  CHECK(res.motion.seq == 9 && res.motion.before == 7);
   const SelfMotionResult first = res;
   std::memset(static_cast<void*>(&work), 0xA5, sizeof work);
   std::memset(static_cast<void*>(&res), 0xA5, sizeof res);
-  run(a, b, width);
+  run(a, b);
   CHECK(same(first, res));
-  Pixels wide(size_t(stride * h), 77);
-  for (int y = 0; y < h; ++y) std::memcpy(&wide[size_t(y * stride)], &a[size_t(y * width)], size_t(width));
-  self_motion({wide.data(), width, h, stride}, {b.data(), width, h, width}, nullptr, 0, set, work, res);
-  CHECK(same(first, res));
+  kilo_rec_blocks_t rec;
+  record_of(res, &rec);
+  CHECK(rec.seq == 9 && rec.before == 7);
+  for (int i = 0; i < kBlocks; ++i) {
+    const Block& x = res.blocks[i];
+    CHECK(rec.x[i] == x.x && rec.y[i] == x.y && rec.dx[i] == x.dx && rec.dy[i] == x.dy && rec.texture[i] == x.texture &&
+          rec.match[i] == x.match && rec.state[i] == x.state);
+  }
 
-  const SelfMotion still = run(a, a, width);
+  const SelfMotion still = run(a, a);
   CHECK(still.quality == 100 && still.shift_x == 0 && still.shift_y == 0 && still.roll == 0 && still.spread == 0);
 
-  self_motion({a.data(), width, h - 1, width}, {b.data(), width, h - 1, width}, nullptr, 0, set, work, res);
-  CHECK(res.motion.quality == 0 && res.motion.doubt == Doubt::BAD_INPUT);
-  self_motion({a.data(), width, h, width}, {b.data(), width / 2, h / 2, width}, nullptr, 0, set, work, res);
-  CHECK(res.motion.quality == 0 && res.motion.doubt == Doubt::BAD_INPUT);
+  Reduced small = b;
+  small.height--;
+  run(small, small);
+  CHECK(res.motion.quality == 0 && res.motion.doubt == KILO_MOTION_DOUBT_BAD_INPUT);
+  small = b;
+  small.width = uint16_t(width / 2);
+  small.height = uint16_t(small.height / 2);
+  run(a, small);
+  CHECK(res.motion.quality == 0 && res.motion.doubt == KILO_MOTION_DOUBT_BAD_INPUT);
 }
 
 }  // namespace
@@ -266,7 +290,7 @@ void test_calls(int width) {
 int main(int, char**) {
   for (int width : {80, 160}) {
     test_accuracy(width);
-    test_mask(width);
+    test_face(width);
     test_nothing_to_go_by(width);
     test_too_large(width);
     test_moving_thing(width);

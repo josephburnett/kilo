@@ -17,10 +17,14 @@ numbers and titles).
      the rear-up and the walks. On the hind feet and the tail he leans up
      to 3.8° left at knees -63 and -80, up to 3.7° right at -110, which no
      fixed offset gives; a hind servo's give could (inference). The model
-     counts the most seen (`tripod_lean_deg` 3.7).
+     counts the most seen (`tripod_lean_deg` 3.7). The battery and the camera
+     he has now are not in the model's masses (its battery is 58 g). With
+     the seller's 106 g the rear-up puts the right hind shoulder past what it
+     holds for 1.02 s, over `hold_over_s`: it would be refused.
    - Why: every tip to the side.
    - To close: the kitchen scale under the left feet, then the right; the
-     stands' lean from item 12.
+     stands' lean from item 12. Weighed as he is now, with the battery and
+     the camera on.
 
 2. **Height of the centre of mass.**
    - Gap: `com_dz_mm` 3.4 is fitted to the get-ups, not measured.
@@ -191,7 +195,9 @@ numbers and titles).
     - Gap: about 0.1 s into "lower", the nose still 67° up, his upper body
       swings to his right (to 60 to 80 deg/s) and he turns 12°, rolling 13
       to 19° until the watch stops him. It is the same with the board's
-      correction kept or let go, and whichever way the stand leaned. Both
+      correction kept or let go, and whichever way the stand leaned. Every
+      rear-up that got this far with the watch's room recorded shows it,
+      those that finished too: it took 86 % or more of that room. Both
       hind feet stay put while his hips tilt; the tail's tip is within
       4 mm of the middle. The dynamics do not move him: no change tried
       gives a quarter of it. Inference: his right hind leg folds ahead of
@@ -201,11 +207,35 @@ numbers and titles).
       in view; then that leg's giving way in the model.
 
 24. **What the balance cannot take back.**
-    - Gap: the watch stops a move past the room the rigid model gives him:
-      22 to 28° of roll on the stand, where he went over near 13°. "Lower"
-      pitches faster than the correction follows. Not yet run on Kilo.
-    - Why: one rule for every move works only if the room is his.
-    - To close: items 10 and 12, then the falls replayed.
+    - Gap: the watch's room is the rigid model's: 26 to 28° of roll on the
+      stand, where he goes over from about 13°. On the hind feet a second
+      rule stops him when his roll keeps growing against the board's
+      correction; its band (8°) is the hold's, chosen. Derived from the last
+      moment a landing still works it would be 10 to 11°: the simulated
+      bodies all land from boot 44's fall if it starts at 4.29 s, two of
+      four at 4.37 s. That rests on one fall and on the hind leg springing
+      back once the weight is off it; if it does not, only the nominal body
+      lands, and 8° is already late. "Lower" pitches faster than the
+      correction follows. On three feet the room alone is watched: a "hi"
+      that went over was stopped late. The rule has not yet run on Kilo:
+      without it a stop with the roll 22.9° off, inside the room, still
+      ended in a fall.
+    - Why: a late stop is a fall.
+    - To close: measure how far and how fast a hind shoulder's give comes
+      back when it is unloaded: the attitude against the angles the board
+      drives (`JOINTS`) as he shifts off one hind foot. Put it in the
+      predictor (item 12), derive the room and the band from it, and replay
+      the falls.
+
+84. **The walk's roll is not predicted.**
+    - Gap: the plan has the attitude of the feet's plane, not the 3 to 6° he
+      rocks on two feet, so the watch marks the roll of a walk "not
+      predicted" and has no room for it: it cannot stop a walk.
+    - Why: a walk going over is caught only by the lift gate, the early
+      landing and the board's fall reflex.
+    - To close: the pendulum of `[model.travel]` run through the plan's
+      support, fitted to the walks' `RESIDUAL`, then a bound the recordings
+      of good walks support.
 
 25. **Where nothing balances yet.**
     - Gap: on three feet (every walk) the board holds its correction. A
@@ -321,7 +351,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: every posture through the planner; one request module.
 
 40. **What the Pi decides is recorded as sentences.**
-    - Gap: light sleep, restarts and the random mode's order are log text;
+    - Gap: restarts and the random mode's order are log text;
       a trick's frames, path and model are MARK text. A
       frame is stamped up to a loop pass late.
     - Why: a reworded line drops facts from the learning.
@@ -330,17 +360,17 @@ Where the code is not yet one path, one model and one stream.
 42. **Python still computes what the mind should.**
     - Gap: about 6,000 lines of the laptop's Python work things out and do
       not only ask, tabulate and draw. The trick recordings' reader
-      (`logs/trickrec.py`) repeats the kernel's player. What still means is
-      decided again in `logs/learn.py`, `logs/walks.py` and `logs/wall.py`.
-      The fits and estimators are Python alone (`logs/learn.py`,
+      (`logs/trickrec.py`) repeats the kernel's player, and
+      `walkrec.write_container` writes a recording cut from another as the
+      kernel's recorder does. The fits and estimators are Python alone (`logs/learn.py`,
       `logs/walks.py`, `logs/wall.py`, `logs/battery.py`,
       `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
       `measure/hold.py`, `scale.py`), and so are the readings of a move
       (`tricks/model.py`, `tricks/righting.py`, `logs/watch.py`,
       `logs/errors.py`). `calibration.py` types the remote's and the gaits'
       speeds; `logs/watch.py` (`OWN_PATH`) and `logs/battery.py` (`GATED`)
-      type lists of moves. How the library is called (`core/header.py`) is
-      not checked by the compiler.
+      type lists of moves. The compiler checks the library's structs as
+      Python reads them (`core/header.py`), not its calls' arguments.
     - Why: each change is made twice or the copy goes stale, and an
       estimator in Python cannot run on Kilo.
     - To close: each through the kernel's code (`mind/kilo/core/`); the
@@ -417,8 +447,8 @@ Where the code is not yet one path, one model and one stream.
       the body and the wish. Still in pieces: the planner and the
       predictor start from a posture code read off the board's posture
       goal, not from the pose, and return their own arrays, not a
-      sequence of Kilo; the watch compares a reading with those arrays,
-      not one pose with another; the engine's moves still read the
+      sequence of Kilo; the watch compares a reading with a path made of those
+      arrays, not one pose with another; the engine's moves still read the
       TELEMETRY the link hands them, not the pose; the head's tilt now
       is worked out from the player's keys and the goals; the battery's
       empty mark is still read where no move table is given; the
@@ -484,17 +514,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: transfers of our own with a limit, or a timeout in the
       driver.
 
-70. **How the picture moves is worked out by nothing yet.**
-    - Gap: the function that finds the shift and turn between two reduced
-      pictures (`kernel/mind/vision/self_motion.h`) is built and tested on
-      the laptop only. No stage calls it, no record holds its result or
-      its blocks, and the laptop does not run it over a recording. The
-      mask of his own face is an input that nothing supplies.
-    - Why: until it runs as a stage it checks no other source.
-    - To close: a SELF_MOTION stage on the reduced pictures, on the vision
-      worker's core, its result and blocks recorded and derived again on
-      the laptop; the mask measured from his own pictures and held as data.
-
 71. **The picture's motion is not checked against the gyro or the head.**
     - Gap: nothing compares the picture's shift and turn with what the
       gyro and the commanded head say they should be. A thing that fills
@@ -520,21 +539,23 @@ Where the code is not yet one path, one model and one stream.
 73. **The picture motion's settings are chosen, not measured.**
     - Gap: the search range, the texture a block needs and the marks of
       the quality (`[model.camera_motion]`) are set on made pictures:
-      sharp, and moving as one plane. How far his picture moves between
-      frames, its blur while he walks, the camera's noise in dim light,
-      and near things moving more than far ones are not in them. Walking
-      forward also widens the picture, which is not fitted.
+      sharp, and moving as one plane. Over boot 44's own pictures the stage
+      gives 2902 motions to be used of 3486; in 323 too few blocks agree
+      and 172 are too flat, and nothing says which of those were right to
+      be refused. Walking forward also widens the picture, which is not
+      fitted. With his face's corner hidden, a thing that moves by itself
+      over 40 % of the picture can win with some trust (made pictures).
     - Why: a quality that is wrong on his own pictures misleads whatever
       trusts it.
-    - To close: the stage run over recorded walks and head moves; the
-      quality set against the residual to the gyro.
+    - To close: the quality set against the residual to the gyro (item 71),
+      with `kilo.logs stages --set` over recorded walks and head moves.
 
 74. **What the picture motion costs on the Pi is an estimate.**
-    - Gap: timed on the laptop and scaled by one other calculation timed
-      on both, which can be off by a factor of two.
-    - Why: `camera_motion.budget_us` is a promise to the vision worker.
-    - To close: the stage's own timing record from a boot, at the size of
-      picture in use.
+    - Gap: its budget (15 ms, `self_motion` in `protocol/streams.toml`) is
+      from the laptop's time, scaled by one other calculation timed on
+      both, which can be off by a factor of two.
+    - Why: a stage over its budget is left out of the next picture.
+    - To close: `kilo.logs pictures` on a boot that has it (its `TIMING`).
 
 50. **The body changed and the learned numbers did not start again.**
     - Gap: a new battery (heavier, further back) and a camera are on him.
@@ -579,24 +600,27 @@ Where the code is not yet one path, one model and one stream.
       errors; the owner's reports entered as readings with what would
       confirm each.
 
-56. **Streams and stages are not yet the form the whole program is built in.**
-    - Gap: the table of streams covers every record and the camera's first
-      stages run as stages. The older derivations (the state estimate, the
-      watch, the battery, the planner's prediction) are still classes that
-      write their own records, with no budget and no timing of their own.
-      The laptop runs four of them over a recording (`kilo.logs states`,
-      `replay`, the walk's error and the watch on a move), not the rest,
-      and compares only the watch with what was recorded.
+56. **Not all that derives a stream is a stage.**
+    - Gap: the walking engine, who has the body and the camera's state are
+      parts of older code (`[parts]` in `protocol/streams.toml`): no budget,
+      no timing of their own, and no recording can be run through them. Who
+      has the body is worked out by asking eight other parts for theirs,
+      every pass. The watch is three stages, but the laptop runs them over a
+      move by a call of its own (`kernel/host/core/watch.cpp`), on a path it
+      lays again from the keys, not in the one replay of a recording. The
+      board's fusion, filter and balance are parts too; they run on the
+      board.
     - Why: a derived value that cannot be derived again cannot be checked.
-    - To close: each of them made a stage in the table, and one program on
-      the laptop that runs the stages over a recording and compares.
+    - To close: the engine made a stage, handed the model's numbers; the
+      watch's path recorded, so that the replay runs its stages too; who
+      has the body decided in one place that is told, not one that asks;
+      each then in `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
     - Gap: recorded, and read by nothing but a test or a print: `OWNERS`,
       `LAST_RX_SEQ` (it would give the link's delay), `BOARD_RX_ERR`, what
-      the eyes showed (`SET_EYES`), `REQUEST`, `ACTIVITY`, `WANT`,
-      `CAMERA`, and the commands whose answer alone is read: `HELLO_REQ`,
-      `STATS_REQ`, `SET_STREAM`, `CAL_GET`, `CAL_SET`, `CAL_SAVE`,
+      the eyes showed (`SET_EYES`), `CAMERA`, and the commands whose
+      answer alone is read: `HELLO_REQ`, `STATS_REQ`, `SET_STREAM`, `CAL_GET`, `CAL_SET`, `CAL_SAVE`,
       `CAL_REVERT`, `PARAM_GET`, `PARAM_SET`; in `STATS`,
       `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. The mind
       does not use `LIMITED`, so a leg cut short in a move is seen only on
@@ -622,8 +646,7 @@ Where the code is not yet one path, one model and one stream.
       one frame, and `PLAN` repeats the prediction; `POSTURE` and `STATE` copy
       pitch and roll; `BATTERY` and `PLAY_BEGIN`/`PLAY_END` copy the
       voltage and the mode (and `BATTERY` the model's marks, `PLAY_BEGIN`
-      both builds); `WATCH` holds the model's path beside the residual,
-      and the prediction has no stream of its own; `PLAY_VERDICT` mixes both; `LOOP` mixes the loop's timing
+      both builds); `LOOP` mixes the loop's timing
       with the link's errors; `PI_POWER` copies an uptime. `STATE` is
       written by no mind. `BOOT.record_save` never varies.
     - Why: two copies can disagree, and a sum hides which part was wrong.
@@ -633,10 +656,13 @@ Where the code is not yet one path, one model and one stream.
 61. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
     - Gap: `EVENT` is one stream of many sources: the remote's keys (`KEY`
       has only what became of each) and the board's falls, resets, limits
-      and battery marks. Tools still parse `MARK` and `LOG` lines for facts
-      that have no typed record: a walk's goal, timing and end, a move's
-      path on the model, the guard's zones, the self-measurement; light
-      sleep and flashing. Many `LOG` lines repeat a typed record.
+      and battery marks. Some facts are in `MARK` and `LOG` text alone: a
+      walk's goal, timing and end, a move's path on the model, the guard's
+      zones, the self-measurement, the board flash's result, a restart that
+      was asked for, the random mode's choices, and when the mind started
+      on its own clock (only the saved log beside a recording gives it, so
+      a boot fetched without one has its times from the Pi's start). Many
+      `LOG` lines repeat a typed record.
     - Why: a reworded line breaks a reader without a test noticing.
     - To close: a typed record for each fact a tool parses.
 
@@ -649,14 +675,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: read the registers from the sight core once a frame, as a
       stream of their own with the lag in the model.
 
-63. **Sight has only run on the laptop.**
-    - Gap: the stages' times on the Pi, the card's speed with pictures and
-      the recorder's share of the loop are estimates. The reduced picture's
-      80x60 was chosen from the card's measured speed.
-    - Why: the budgets and the size rest on them.
-    - To close: a boot with the camera; `kilo.logs pictures` on it; then the
-      budgets, and `host.picture_bin` if the card has room for finer
-      pictures.
+63. **Sight's budgets and picture size are not set from what was measured.**
+    - Gap: on Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
+      5.9 of 20 (boot 44), at 16 frames a second; the budgets are still
+      the first guesses. The reduced picture's 80x60 was chosen from the
+      card's speed on its bench, not with pictures going to it.
+    - Why: a budget far above the time spent notices nothing.
+    - To close: the budgets set near the worst time seen; `kilo.logs
+      pictures` for the card, and `loops.sight.picture_bin` 4 if it has
+      room for finer pictures and `self_motion` time for them.
 
 64. **A card fetched only over the network fills up.**
     - Gap: `bN.known`, which says what is fetched, is written by `kilo card`
@@ -703,15 +730,16 @@ Where the code is not yet one path, one model and one stream.
 82. **The posture belief's error is kept but not recorded.**
     - Gap: for every settled reading the belief holds how far the attitude
       is from the model's (`intent/estimate.h` Residual), also when no
-      posture fits; no stream carries it.
+      posture fits; no stream carries it. The laptop can make it again
+      (`kernel/host/core/replay.h`), but no tool scores it.
     - Why: the sitting and standing attitudes drift with the body, and only
       a change of state records one reading.
-    - To close: its record (item 56), and the learned attitudes scored from
-      it.
+    - To close: the residual over a recording from the replay, and the
+      learned attitudes scored from it.
 
 83. **Records that hold a copy of the board's reading.**
     - Gap: POSTURE (`pitch`, `roll`, `reflex`), BATTERY (`reading_mv`,
-      `board_low`, `board_critical`) and PLAY_VERDICT (`roll`, `nose_up`)
+      `board_low`, `board_critical`)
       repeat what TELEMETRY and EVENT already record.
     - Why: a record should hold only what its source is the authority on;
       a copy can be mistaken for a second witness.
@@ -730,19 +758,16 @@ Where the code is not yet one path, one model and one stream.
       the board.
 
 101. **Most of the model's numbers reach the mind's code as constants.**
-    - Gap: the mind's motion loops read their numbers as macros
-      (`KILO_LOOP_*`), as do the gait, head, idle layer, battery and
-      camera, and some settings of the pictures and the trick player are in
-      `[host]` in `protocol/wire.toml`. Only the body (`planner/model.h
-      BodyModel`) is handed to the code that uses it. The generated
-      `kilo_model.h` has every number in one struct, `Numbers`, and nothing
-      reads it yet.
+    - Gap: the stages (what he is, his battery, sight) are handed the
+      model's numbers, and the watch and the behaviour. The rest of the
+      mind reads them as constants: the walk, the heading, the feed, the guard, the righting, the
+      percepts, the gait, the head and the idle layer ([loops.alive]). `planner/model.h
+      BodyModel` copies part of `[model]` by hand beside the generated
+      struct that has all of it (`kilo_model.h` `Numbers`).
     - Why: the laptop cannot run the mind's code over a recording with
       other numbers, so no loop's number can be fitted (item 75).
     - To close: each reader given the `Numbers` it uses, `BodyModel`'s
-      hand-written fields replaced by
-      it, the `[host]` settings moved to `protocol/model.toml`, then the
-      macros gone.
+      hand-written fields replaced by it, then the macros gone.
 
 102. **The planner takes his legs as alike in length.**
     - Gap: `[model.correction] leg_dz_mm` says the left front and right
@@ -815,20 +840,27 @@ Where the code is not yet one path, one model and one stream.
     - Why: whether a get-up works is decided there.
     - To close: item 68; the servos' speed under load.
 
-143. **Stillness and range are not stages or streams.**
-    - Gap: what the mind makes of the gyro (still, level, calm) and of the
-      distance sensor (filtered, its zone) is in no record and has no row
-      in `protocol/streams.toml`. The laptop works it out again, and its
-      range counts every reading: it does not know when the floor is in
-      view (`kernel/host/core/sense.cpp`).
-    - Why: what he acted on cannot be compared with what was sensed.
-    - To close: each a stage with its record; the laptop reads or replays it.
+143. **Stillness and range are not recorded.**
+    - Gap: how still he is and what the distance sensor's readings come to
+      (filtered, its zone) are worked out in the state estimate's stage and
+      kept in no record. The laptop has them by running the stage over a
+      recording. Where it runs it over a log for the percepts
+      (`kernel/host/core/sense.cpp`) it is not told where the head was held
+      or what was asked, so a reading of the floor counts as something
+      ahead of him.
+    - Why: what he acted on is known only as far as the replay gives the
+      same.
+    - To close: each a stream with its record; the percepts replayed from
+      the recording with its `PRIOR` records.
 
-144. **Most stages have no budget and no timing.**
-    - Gap: two of the thirteen stages run in the mechanism
-      (`kernel/mind/stream/`).
-    - Why: a stage that runs long delays the loop and nothing says which.
-    - To close: each stage of the mind moved into it, the old call deleted.
+144. **Parts of the mind and the board run without a budget or a time.**
+    - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight
+      parts (`protocol/streams.toml` `[parts]`) do not: the board's five,
+      the walking engine, who has the body, the camera's state.
+    - Why: a part that runs long delays the loop and nothing says which;
+      a recording cannot be played through it by itself.
+    - To close: the mind's three each a stage, the old call deleted; the
+      board's judged from its `TICK_LOAD`.
 
 145. **The idle moves' sizes are typed in code.**
     - Gap: how far and how fast each small move goes
@@ -863,3 +895,9 @@ Where the code is not yet one path, one model and one stream.
       (`mind/tests/test_dynamics.py`, 8.0) is that figure and a fifth.
     - Why: a bound that wide would pass a model that is wrong about it.
     - To close: the cause found in boot 20's play, then its bound.
+
+150. **Finished worktrees fill the laptop's disk.**
+    - Gap: over 40 worktrees of finished work under `.claude/worktrees/`,
+      23 GB.
+    - Why: a full disk stops a build or a fetch part way.
+    - To close: the main session removes each whose branch is merged.

@@ -13,6 +13,7 @@
 #include "platform.h"
 #include "proto/kilo_frame.h"
 #include "proto/kilo_protocol.h"
+#include "watch/watch.h"
 
 namespace kilo {
 
@@ -135,6 +136,16 @@ inline size_t count_type(const std::vector<Sent>& s, uint8_t type) {
   for (const Sent& f : s) n += f.type == type;
   return n;
 }
+
+// The mind's watch with a loop's runner of its own (in the mind: Mind's).
+struct LoopRig {
+  stream::Notes notes;
+  stream::Runner runner;
+  LoopRig(Clock& clock, const state::Body& body) : runner(clock, body, notes) {}
+};
+struct WatchRig : private LoopRig, public watch::Watch {
+  WatchRig(Clock& clock, const state::Body& body) : LoopRig(clock, body), Watch(clock, runner) {}
+};
 
 }  // namespace kilo
 

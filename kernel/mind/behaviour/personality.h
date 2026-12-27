@@ -1,5 +1,5 @@
 // personality: Kilo's drive rates, behaviour weights and selector tuning, as one table: kPersonality
-// (personality.cpp, which says what each number does). The tests build others from it.
+// (personality.cpp, from the spec's numbers; protocol/model.toml says what each does). The tests build others from it.
 #ifndef KILO_MIND_BEHAVIOUR_PERSONALITY_H
 #define KILO_MIND_BEHAVIOUR_PERSONALITY_H
 #include <stdint.h>

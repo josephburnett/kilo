@@ -64,7 +64,10 @@ MIND_SRCS += \
 
 # ---- tricks, perception, behaviour, remote and the Mind ------------
 MIND_SRCS += \
+	mind/watch/stages.cpp \
+	mind/watch/watch.cpp \
 	mind/tricks/model.cpp \
+	mind/tricks/path.cpp \
 	mind/tricks/gate.cpp \
 	mind/tricks/player.cpp \
 	mind/perception/range.cpp \
@@ -87,18 +90,20 @@ MIND_SRCS += \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
 	mind/camera/camera.cpp \
-	mind/camera/stages.cpp \
-	mind/camera/vision.cpp \
 	mind/camera/frames.cpp \
-	mind/state/posture.cpp \
+	mind/state/asked.cpp \
+	mind/state/kilo.cpp \
+	mind/state/sensed.cpp \
 	mind/state/pose.cpp \
 	mind/state/activity.cpp \
 	mind/state/want.cpp \
 	mind/mind.cpp
 
-# What he works out from the camera's pictures (vision/): the picture's own motion between two frames.
+# Sight (vision/): the stages that work on the camera's pictures, and the worker that runs them.
 MIND_SRCS += \
-	mind/vision/self_motion.cpp
+	mind/vision/stages.cpp \
+	mind/vision/self_motion.cpp \
+	mind/vision/worker.cpp
 
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run
 # on the card's own core through the hand-over), the metrics.

@@ -353,20 +353,18 @@ def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body:
     return dict(d, contacts=core.points_in(d["contacts"]), R=list(r))
 
 
-# ---- what the mind judges as it runs, over a recording (kernel/host/core/replay.cpp) ------------------
-def watch(frames: list[dict], readings, body: BodyModel | None = None) -> list:
-    """The mind's watch on a move (kernel/mind/tricks/model.h GuardWatch): per reading a kc_watched, what a
-    WATCH record holds of it. ``frames``: kc_watch_frame's fields each; ``readings``: (ticks since the play
-    began, TELEMETRY's tick, pitch, roll, a16)."""
+# ---- what the mind judges as it runs, over a recording (kernel/host/core/watch.cpp, replay.cpp) ------------------
+def watch(frames: list[dict], readings, body: BodyModel | None = None, move: int = int(P.WatchMove.PLAY)) -> list:
+    """The mind's watch (kernel/mind/watch/stages.h) run over a recorded move: per reading a kc_watched
+    (kernel/host/core/core.h). ``frames``: kc_watch_frame's fields each; ``readings``: (ticks since the play
+    began, TELEMETRY's tick, pitch, roll, a16, and its rates, pitch, roll, yaw, a16/s); ``move``: what moves him (only a PLAY is stopped off balance)."""
     fs = (core.struct("kc_watch_frame") * len(frames))()
     for f, v in zip(fs, frames):
         for k, x in v.items():
             setattr(f, k, tuple(x) if k == "room" else x)
     rs = (core.struct("kc_reading") * len(readings))(*readings)
     out = (core.struct("kc_watched") * len(readings))()
-    why = C.create_string_buffer(160)
-    if not core.lib().kc_watch(_on(body), fs, len(fs), rs, len(rs), out, why):
-        raise ValueError(why.value.decode())
+    core.lib().kc_watch(_on(body), fs, len(fs), int(move), rs, len(rs), out)
     return list(out)
 
 
@@ -376,16 +374,12 @@ def expected_nose_up(frames, ts, start: float, body: BodyModel | None = None) ->
     fs = [{"dur": d, "hold": h, "eased": int(e), "support": 0xF, "pitch": -n, "room": (90.0,) * 4}
           for d, h, e, n in frames]
     at = [round(1000 * t / P.TICK_MS) for t in ts]
-    seen = watch(fs, [(k, k & 0xFFFF, round(-start * 16), 0) for k in [0] + at], body)[1:]
-    return [w.nose_model / 16 for w in seen]
+    return [-w.expected[1] for w in watch(fs, [(k, k & 0xFFFF, round(-start * 16), 0, 0, 0, 0) for k in [0] + at], body)[1:]]
 
 
-def acts_in(body: BodyModel | None = None):
-    """How long after it is asked anything acts (s; kernel/mind/tricks/model.h): servo_s, the servos' dead time and
-    lag; board_s, the board's correction; stop_s, a stop."""
-    o = _new("kc_acts_in")
-    core.lib().kc_acts(_on(body), C.byref(o))
-    return o
+def servo_s(body: BodyModel | None = None) -> float:
+    """How long after a key the servos are there (s): their dead time and lag (kernel/mind/watch/stages.h)."""
+    return core.lib().kc_servo_s(_on(body))
 
 
 def walk_error(readings) -> dict | None:
@@ -437,10 +431,10 @@ def trot_tip_deg(swing_ticks: int, speed_mm_s: float, land_mm: float, body: Body
     return core.lib().kc_trot_tip(_on(body), swing_ticks, speed_mm_s, land_mm)
 
 
-def floor_mm(tilt_down_deg: float, body: BodyModel | None = None) -> float:
+def floor_mm(tilt_down_deg: float) -> float:
     """The distance from which a reading is the floor, the beam tilted down this much (kernel/mind/perception/range.h
-    floor_from_mm); 0: the floor is not in view."""
-    return core.lib().kc_floor_mm(_on(body), tilt_down_deg)
+    Range::floor_from); 0: the floor is not in view."""
+    return core.lib().kc_floor_mm(tilt_down_deg)
 
 
 def changed(body: BodyModel | None = None, **kw) -> BodyModel:

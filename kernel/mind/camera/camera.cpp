@@ -3,11 +3,11 @@
 namespace kilo {
 namespace camera {
 
-bool State::step(const kilo_now_camera_t& found, const Counters& c, uint64_t now_us) {
+bool State::step(const kilo_now_camera_t& found, const Counters& c, uint64_t now_us, uint32_t quiet_ms) {
   kilo_now_camera_t n = found;
   if (found.state == KILO_CAMERA_STATE_STARTING) {
     uint64_t since = c.t_us != 0 ? c.t_us : c.started_us;
-    if (now_us > since && now_us - since > kQuietUs) {
+    if (now_us > since && now_us - since > quiet_ms * 1000ull) {
       n.state = KILO_CAMERA_STATE_FAILED;
       n.error = KILO_CAMERA_ERROR_NO_FRAMES;
     } else if (c.t_us != 0) {

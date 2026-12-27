@@ -17,13 +17,14 @@
 #include "engine/skill.h"
 #include "engine/work.h"
 #include "remote/keys.h"
+#include "state/kilo.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 
 using namespace kilo;
 using namespace kilo::engine;
 
-static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 
 namespace {
 
@@ -61,8 +62,8 @@ void test_conversion() {
   CHECKF(most <= 11, "%.1f", (double)most);
   // timing, the original's transform(): row 1 from row 0 moves the left hind knee 40 deg at speed 8:
   // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms; its delay 2 x 50 ms; at the pace (test_the_pace)
-  CHECK(c.dur[1] == (155 * 100 / KILO_HOST_TRICK_PACE_PCT + 10) / 20 &&
-        c.hold[1] == (100 * 100 / KILO_HOST_TRICK_PACE_PCT + 10) / 20 && c.ease[1] == tricks::kCosine);
+  CHECK(c.dur[1] == (155 * 100 / KILO_LOOP_TRICKS_PACE_PCT + 10) / 20 &&
+        c.hold[1] == (100 * 100 / KILO_LOOP_TRICKS_PACE_PCT + 10) / 20 && c.ease[1] == tricks::kCosine);
   // the loop written out: rows 2 and 3 three times (2 + 2 x 3 + 2 rows); a repeat of row 2 from row 3 is
   // quicker than the first from row 1
   CHECK(c.rows == 10 && c.repeats == 0 && c.dur[4] < c.dur[2]);
@@ -232,8 +233,8 @@ bool play_out(Rig& r, uint32_t ms) {
 // Every trick through the laptop's way in (TRICK: the remote, as a key), from standing (from sitting: made in
 // test_each_is_made), played to its end and back to the posture it started from.
 void test_every_trick_plays_to_its_end() {
-  {  // the OVERLOAD warning, on a model whose servos give way almost at once (no trick is overloaded on the
-     // body model): the trick plays, warned and counted, never refused
+  {  // the servo load's check, on a model whose servos give way almost at once: the same trick is refused before a
+     // key goes out, and the result says by which check
     Rig r(remote_on());
     r.mind.body_for_test().hold_over_s = (real)0.01;
     r.key(0x02, 40);
@@ -241,12 +242,8 @@ void test_every_trick_plays_to_its_end() {
     CHECK(r.mind.laptop_trick("hands_up") == nullptr);
     CHECK(play_out(r, 60000));
     const tricks::PlayResult& p = r.mind.player().result();
-    CHECKF(p.overload && !p.refused,
-           "overload %d refused %d over %.2f", (int)p.overload, (int)p.refused, (double)p.over_s);
-    char line[204];
-    r.mind.metric_line(3, line, sizeof line);
-    CHECKF(std::string(line).find(" | overload=1 ") != std::string::npos && std::string(line).find("hands_up=1") !=
-               std::string::npos, "%s", line);
+    CHECKF(p.state == tricks::PlayState::Failed && p.refused == KILO_MOVE_CHECK_SERVO_LOAD, "state %d refused %d over %.2f",
+           (int)p.state, (int)p.refused, (double)p.over_s);
   }
   {
 
@@ -263,19 +260,15 @@ void test_every_trick_plays_to_its_end() {
       // mind's watch finds it off the model there and stops it, as it should a body that did not go where the
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
-      // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s:
-      // engine/predict.h, the player's load check) plays, with the OVERLOAD warning and counted (kTrickLoadWarn:
-      // the recording of such a play is wanted). Overloaded: the three whose weight goes onto one hind foot
-      // (engine/rest.h leg_load: each foot its own share): high five (sitting back, one paw up), the
-      // handstand and the push-up (rolled onto one side); every other one within hold_over_s.
+      // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s) is
+      // refused, the laptop's too: the three whose weight goes onto one hind foot (engine/rest.h leg_load: each foot
+      // its own share), high five (sitting back, one paw up), the handstand and the push-up (rolled onto one side).
       bool heavy = !std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up");
       std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
-      if (heavy)
-        CHECKF(p.overload && p.over_s > 3 && !p.refused, "%s: overload %d refused %d over %.2f",
-               name, (int)p.overload, (int)p.refused, (double)p.over_s);
-      else
-        CHECKF(!p.overload && p.over_s < 0.8f && !p.refused,
-               "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
+      const real may = r.mind.body_for_test().hold_over_s;
+      CHECKF(heavy == (p.over_s > may) && p.refused == (heavy ? KILO_MOVE_CHECK_SERVO_LOAD : KILO_MOVE_CHECK_NONE),
+             "%s: refused %d over %.2f", name, (int)p.refused, (double)p.over_s);
+      if (heavy) continue;
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
         beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||
@@ -283,8 +276,8 @@ void test_every_trick_plays_to_its_end() {
       if (beyond) {
         CHECKF(p.state == tricks::PlayState::Done &&
                    (p.reason == tricks::kDone ||
-                    (p.off_balance && p.guard != nullptr && std::strstr(p.guard, "OFF BALANCE") != nullptr)),
-               "%s: state %d reason %d %s", name, (int)p.state, (int)p.reason, p.guard ? p.guard : "");
+                    p.off_balance),
+               "%s: state %d reason %d %s", name, (int)p.state, (int)p.reason, p.error ? p.error : p.guard ? p.guard : "");
         continue;
       }
       CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kDone, "%s: state %d reason %d %s", name,
@@ -301,7 +294,7 @@ void test_every_trick_plays_to_its_end() {
         if (run != nullptr && std::string(run->text, run->text_len) == want) found = true;
       }
       CHECKF(found, "%s", want);
-      CHECKF(p.has_worst, "%s: nothing compared with the model", name);
+      CHECKF(p.worst.any, "%s: nothing compared with the model", name);
     }
   }
 }
@@ -379,19 +372,19 @@ uint32_t ticks_of(const tricks::Trick& t, int from, int to) {
 // step asks a joint to move faster than the board's slew limit (SLEW_MAX_A16 a tick). Prints each trick's
 // length (its rows, and with the way in and out).
 void test_the_pace() {
-  CHECK(KILO_HOST_TRICK_PACE_PCT > 0 && KILO_HOST_TRICK_PACE_PCT <= 100);
+  CHECK(KILO_LOOP_TRICKS_PACE_PCT > 0 && KILO_LOOP_TRICKS_PACE_PCT <= 100);
   // hi's row 1 (40 deg at speed 8: 21 passes of 7.4 ms, 155 ms; its delay 100 ms), at the pace
   Converted c;
   CHECK(convert(kBody, kSkills[find_skill("hi")], &c));
-  int want_dur = (155 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
-  int want_hold = (100 * 100 / KILO_HOST_TRICK_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  int want_dur = (155 * 100 / KILO_LOOP_TRICKS_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  int want_hold = (100 * 100 / KILO_LOOP_TRICKS_PACE_PCT + KILO_TICK_MS / 2) / KILO_TICK_MS;
   CHECKF(c.dur[1] == want_dur && c.hold[1] == want_hold, "hi row 1: %d + %d ticks (want %d + %d)", c.dur[1],
          c.hold[1], want_dur, want_hold);
   planner::BodyModel m;
   static Skills sk;
   const real slew = (real)160 / 16;  // SLEW_MAX_A16: 10 deg a tick
   std::printf("skills: the pace %u%% of the original's speed; seconds: the original's rows, then with the way in "
-              "and out\n", (unsigned)KILO_HOST_TRICK_PACE_PCT);
+              "and out\n", (unsigned)KILO_LOOP_TRICKS_PACE_PCT);
   for (int i = 0; i < kSkillCount; i++) {
     const char* name = kSkills[i].name;
     CHECKF(sk.build(m, name), "%s", name);
@@ -464,7 +457,7 @@ void test_hi_keeps_its_margin() {
   CHECK(begin != nullptr && fields<kilo_rec_play_begin_t>(*begin).design == tricks::move_design("hi"));
   const tricks::Trick* hi = r.mind.player().trick();
   auto waving = [&] {
-    const char* row = hi->frame_names[r.mind.player().watch().sample().frame];
+    const char* row = hi->frame_names[r.mind.move_watch().frame()];
     return std::strcmp(row, "r3") == 0 || std::strcmp(row, "r4") == 0;
   };
   for (int i = 0; i < 2000 && !waving(); i++) r.pass();
@@ -498,8 +491,9 @@ struct MakerRig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  perception::Stillness still{kBody};
-  tricks::TrickPlayer player{link, body.clock, log, kBody, still};
+  perception::Stillness still{ModelNumbers()};
+  WatchRig watch{body.clock, kBody};
+  tricks::TrickPlayer player{link, body.clock, log, kBody, still, watch};
   Maker maker{player, &log};
   MakerRig() {
     body.follow_model = false;

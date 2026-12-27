@@ -5,8 +5,10 @@
 #include <cstring>
 #include <map>
 #include <vector>
-#include "camera/vision.h"
-#include "pattern_camera.h"
+#include "flash/flasher.h"
+#include "vision/worker.h"
+#include "core/replay.h"
+#include "made_pictures.h"
 #include "record/saver.h"
 #include "stream/stage.h"
 #include "tests/blocks.h"
@@ -39,6 +41,7 @@ uint64_t g_takes;  // what the test's stage takes
 struct Twice {
   static constexpr uint8_t kId = KILO_STAGE_REDUCE;
   static constexpr uint32_t kBudgetUs = 1000;
+  static constexpr bool kLoop = false;
   using Out = int;
   static void run(const state::Body&, const int& in, int* out) {
     g_clock->t += g_takes;
@@ -85,9 +88,11 @@ void test_runner() {
   CHECK(!run.run<Twice>(7, far, nullptr, 6));
   said(KILO_STAGE_RESULT_SKIPPED_FULL, 7, 0);
   for (int i = 0; i < 1000; i++) run.run<Twice>(8, far, &out, 6);
-  uint32_t kept = 0;
+  for (uint32_t i = 0; i < 50; i++) notes.put(KILO_WALK_RECORD_FRAME, kilo_rec_frame_t{i, 0, 0});
+  uint32_t kept = 0, lost = notes.lost(KILO_WALK_RECORD_TIMING);
   for (; notes.front() != nullptr; notes.pop()) kept++;
-  CHECKF(kept > 0 && kept + notes.lost() == 1000, "%u kept, %u lost", (unsigned)kept, (unsigned)notes.lost());
+  CHECKF(kept > 0 && kept + lost == 1000, "%u kept, %u lost", (unsigned)kept, (unsigned)lost);
+  CHECKF(notes.lost(KILO_WALK_RECORD_FRAME) == 50, "each kind is counted by itself");
 }
 
 void test_every() {
@@ -103,7 +108,7 @@ void test_every() {
 // ---- the stages ------------------------------------------------------------------------------
 
 void test_reduce() {
-  constexpr uint32_t kW = 26, kH = 17, kStride = 31, kB = camera::kBin;  // three squares and two, some left over
+  constexpr uint32_t kW = 26, kH = 17, kStride = 31, kB = 8;  // three squares and two, some left over
   std::vector<uint16_t> px(kStride * kH, 0xFFFF);
   auto at = [&](uint32_t x, uint32_t y) -> uint16_t& { return px[y * kStride + x]; };
   for (uint32_t y = 0; y < kH; y++)
@@ -123,15 +128,21 @@ void test_reduce() {
   f.width = kW;
   f.height = kH;
   f.seq = 9;
-  static camera::Reduced r;
-  camera::reduce(a_body(), f, &r);
+  static vision::Reduced r;
+  vision::reduce(a_body(), f, &r);
   const uint8_t want[6] = {100, 75, 255, 0, 251, 255};
+  CHECK(a_body().numbers.loops.sight.picture_bin == (int32_t)kB);
   CHECK(r.seq == 9 && r.width == 3 && r.height == 2);
   for (int i = 0; i < 6; i++) CHECKF(r.px[i] == want[i], "pixel %d is %u, not %u", i, r.px[i], want[i]);
+  ModelNumbers finer;
+  finer.loops.sight.picture_bin = 4;
+  vision::reduce(state::Body(power::spec_moves(), finer), f, &r);
+  CHECKF(r.width == 6 && r.height == 4 && r.px[0] == 100 && r.px[2] == 75 && r.px[4] == 255 && r.px[2 * 6] == 3,
+         "a square of 4: %u %u %u %u", r.px[0], r.px[2], r.px[4], r.px[2 * 6]);  // (255 / 16 / 4)
   f.width = camera::kWidth + 4;
-  camera::reduce(a_body(), f, &r);
-  static camera::Packed p;
-  camera::pack_raw(a_body(), f, &p);
+  vision::reduce(a_body(), f, &r);
+  static vision::Packed p;
+  vision::pack_raw(a_body(), f, &p);
   CHECKF(r.width == 0 && p.width == 0, "a frame that does not fit makes nothing");
 }
 
@@ -144,9 +155,10 @@ struct Picture {
 };
 
 struct VisionRig : MindRig {
-  PatternCamera cam;
-  camera::Vision vision;
-  explicit VisionRig(uint32_t ram = 32u << 20) : MindRig(remote_cfg()), cam(body.clock, true), vision(body.clock, cam, mind.kilo().body) {
+  made::MadeCamera cam;
+  vision::Worker vision;
+  explicit VisionRig(uint32_t ram = 32u << 20, made::MadeCamera::Paint paint = made::pattern)
+      : MindRig(remote_cfg()), cam(body.clock, true, std::move(paint)), vision(body.clock, cam, mind.kilo().body) {
     attach_history();
     attach_recorder(ram);
     mind.attach_camera(cam);
@@ -194,14 +206,15 @@ void test_the_streams() {
   std::map<uint32_t, Picture> small = pictures(rs, KILO_WALK_RECORD_REDUCED), raw = pictures(rs, KILO_WALK_RECORD_RAW);
   CHECKF(frames.size() >= 160 && small.size() == frames.size() && raw.size() == 3, "%zu frames, %zu reduced, %zu raw",
          frames.size(), small.size(), raw.size());
-  CHECK(ran[KILO_STAGE_REDUCE] == frames.size() && ran[KILO_STAGE_RAW_PACK] == raw.size());
+  CHECK(ran[KILO_STAGE_REDUCE] == frames.size() && ran[KILO_STAGE_RAW_PACK] == raw.size() &&
+        ran[KILO_STAGE_SELF_MOTION] == frames.size() - 1);
   // each picture is its own frame's: made again here from the pattern
   std::vector<uint16_t> px((size_t)camera::kWidth * camera::kHeight);
-  static camera::Reduced want_small;
-  static camera::Packed want_raw;
+  static vision::Reduced want_small;
+  static vision::Packed want_raw;
   auto frame = [&](uint32_t seq) {
     for (uint32_t y = 0; y < camera::kHeight; y++)
-      for (uint32_t x = 0; x < camera::kWidth; x++) px[y * camera::kWidth + x] = pattern_pixel(x, y, seq);
+      for (uint32_t x = 0; x < camera::kWidth; x++) px[y * camera::kWidth + x] = made::pattern(x, y, seq);
     camera::Frame f;
     f.pixels = px.data();
     f.stride = f.width = camera::kWidth;
@@ -211,7 +224,7 @@ void test_the_streams() {
   };
   for (const auto& kv : small) {
     if (kv.first % 10 != 0 && kv.first != frames.back()) continue;
-    camera::reduce(a_body(), frame(kv.first), &want_small);
+    vision::reduce(a_body(), frame(kv.first), &want_small);
     const Picture& p = kv.second;
     CHECK(p.head.format == KILO_CAMERA_FORMAT_GREY8 && p.head.flags == 0 && p.head.width == 80 && p.head.height == 60);
     CHECK(p.data.size() == 4800 && p.head.bytes == 4800 && std::memcmp(p.data.data(), want_small.px, 4800) == 0);
@@ -219,9 +232,9 @@ void test_the_streams() {
   uint32_t last = 0;
   for (const auto& kv : raw) {
     const Picture& p = kv.second;
-    if (last != 0) CHECKF(kv.first - last == 15 * KILO_HOST_CAMERA_RAW_EVERY_S, "%u after %u", (unsigned)kv.first, (unsigned)last);
+    if (last != 0) CHECKF(kv.first - last == 15 * (uint32_t)a_body().numbers.loops.sight.raw_every_s, "%u after %u", (unsigned)kv.first, (unsigned)last);
     last = kv.first;
-    camera::pack_raw(a_body(), frame(kv.first), &want_raw);
+    vision::pack_raw(a_body(), frame(kv.first), &want_raw);
     CHECK(p.head.format == KILO_CAMERA_FORMAT_GBRG10P && p.head.width == 640 && p.head.height == 480 && p.parts == 48);
     CHECK(p.data.size() == sizeof want_raw.data && std::memcmp(p.data.data(), want_raw.data, p.data.size()) == 0);
   }
@@ -234,9 +247,107 @@ void test_the_streams() {
   // a closed worker takes nothing more
   r.vision.close();
   size_t before = ram_records(r.mind.recorder().flight()).size();
-  uint32_t seen = r.vision.frames();
+  uint32_t seen = r.vision.ledger().frames();
   r.run_ms(1000);
-  CHECK(r.vision.idle() && r.vision.frames() == seen && ram_records(r.mind.recorder().flight()).size() > before);
+  CHECK(r.vision.idle() && r.vision.ledger().frames() == seen && ram_records(r.mind.recorder().flight()).size() > before);
+}
+
+// A room that moves across the picture, a known way a frame: every picture's motion since the one before is
+// recorded and is that way, the blocks once a second; and the recording run through the stage again gives the same
+// records byte for byte, with other numbers others.
+void test_the_picture_moves() {
+  made::Look room;
+  VisionRig r(32u << 20, [&room](uint32_t x, uint32_t y, uint32_t seq) {
+    static std::vector<double> cell(320 * 240);  // of 2 x 2 pixels
+    static uint32_t made_for = 0;
+    if (made_for != seq) {
+      made_for = seq;
+      const double dx = 1.5 * (seq % 8), dy = -0.75 * (seq % 8);  // in 1/160 of the width: there, and back every 8th
+      for (uint32_t j = 0; j < 240; j++)
+        for (uint32_t i = 0; i < 320; i++)
+          cell[j * 320 + i] = made::brightness(room.scene, (i + 0.5) / 2 - 80 - dx, (j + 0.5) / 2 - 60 - dy, 1);
+    }
+    return (uint16_t)(4 * cell[y / 2 * 320 + x / 2]);
+  });
+  r.start();
+  r.run_ms(3300);
+  const std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
+  uint32_t reduced = 0, last = 0, motions = 0, blocks = 0, others = 0;
+  std::map<uint32_t, std::string> motion_of, blocks_of;
+  static Replay same;
+  ModelNumbers n;
+  n.model.camera_motion.match_pct = 99;
+  static Replay strict(n);
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_MOTION) {
+      const kilo_rec_motion_t m = as<kilo_rec_motion_t>(x.payload);
+      motion_of[m.seq] = x.payload;
+      motions++;
+      CHECK(m.before == m.seq - 1 && (last == 0 || m.seq == last + 1));
+      last = m.seq;
+      const int back = m.seq % 8 == 0 ? -7 : 1;
+      CHECKF(m.quality >= 60 && std::abs(m.shift_x - back * 192) <= 20 && std::abs(m.shift_y + back * 96) <= 20 &&
+                 std::abs(m.roll) <= 30,
+             "%u: quality %u, %d %d, turn %d", (unsigned)m.seq, m.quality, m.shift_x, m.shift_y, m.roll);
+    } else if (x.kind == KILO_WALK_RECORD_BLOCKS) {
+      blocks_of[as<kilo_rec_blocks_t>(x.payload).seq] = x.payload;
+      blocks++;
+    }
+  }
+  uint32_t alike = 0;
+  for (const Rec& x : rs) {
+    const uint8_t* p = (const uint8_t*)x.payload.data();
+    reduced += x.kind == KILO_WALK_RECORD_REDUCED;
+    same.feed(x.kind, x.t_us, p, (uint32_t)x.payload.size());
+    strict.feed(x.kind, x.t_us, p, (uint32_t)x.payload.size());
+    const vision::SelfMotionResult* m = same.moved();
+    CHECK((m != nullptr) == (strict.moved() != nullptr));
+    if (m == nullptr) continue;
+    const std::string& rec = motion_of[m->motion.seq];
+    CHECKF(rec.size() == sizeof m->motion && std::memcmp(rec.data(), &m->motion, rec.size()) == 0, "%u", (unsigned)m->motion.seq);
+    others += std::memcmp(&strict.moved()->motion, &m->motion, sizeof m->motion) != 0;
+    if (blocks_of.count(m->motion.seq) == 0) continue;
+    kilo_rec_blocks_t b;
+    record_of(*m, &b);
+    CHECK(std::memcmp(blocks_of[m->motion.seq].data(), &b, sizeof b) == 0);
+    alike++;
+  }
+  CHECKF(reduced >= 45 && motions == reduced - 1 && (blocks == 3 || blocks == 4) && alike == blocks && others > motions / 2,
+         "%u pictures, %u motions, %u blocks (%u alike), %u others", (unsigned)reduced, (unsigned)motions, (unsigned)blocks,
+         (unsigned)alike, (unsigned)others);
+}
+
+// A flash has the UART for seconds and the body is silent; the worker goes on, and the loop goes on taking what
+// it makes: every frame, every timing, every picture.
+void test_while_the_board_is_flashed() {
+  VisionRig r;
+  struct NoGpio final : Gpio {
+    void reset_assert() override {}
+    void reset_release() override {}
+  } gpio;
+  Flasher flasher(r.body.serial, r.body.clock, gpio, r.mind.link(), r.log);
+  static FlashImage image;
+  const uint8_t code[128] = {1};
+  CHECK(image.load_from(Manifest{7, sizeof code, crc32(code, sizeof code)}, code, sizeof code) == KILO_FLASH_ERROR_NONE);
+  r.mind.host().attach_flasher(flasher, image);
+  r.start();
+  CHECK(flasher.start(image, false) && r.mind.host().link_paused());
+  r.run_ms(12000);  // (nobody answers, and without a laptop's channel nobody polls it: it holds the UART)
+  CHECK(r.mind.host().link_paused());
+  std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
+  uint32_t frames = 0, last = 0, timings = 0;
+  for (const Rec& x : rs) {
+    CHECK(x.kind != KILO_WALK_RECORD_SHED);
+    timings += x.kind == KILO_WALK_RECORD_TIMING;
+    if (x.kind != KILO_WALK_RECORD_FRAME) continue;
+    kilo_rec_frame_t f = as<kilo_rec_frame_t>(x.payload);
+    CHECK(last == 0 || f.seq == last + 1);
+    last = f.seq;
+    frames++;
+  }
+  size_t raw = pictures(rs, KILO_WALK_RECORD_RAW).size(), small = pictures(rs, KILO_WALK_RECORD_REDUCED).size();
+  CHECKF(frames >= 175 && timings == 2 * frames - 1 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
+         (unsigned)frames, (unsigned)timings, small, raw);
 }
 
 void test_no_camera() {
@@ -244,7 +355,7 @@ void test_no_camera() {
   r.cam.silent = true;
   r.start();
   r.run_ms(3000);
-  CHECK(r.vision.frames() == 0 && r.cam.held == 0);
+  CHECK(r.vision.ledger().frames() == 0 && r.cam.held == 0);
 }
 
 // The link's frames in the recording against what the scripted body sent: none missing.
@@ -299,9 +410,10 @@ void test_ram_shedding() {
   CHECK(raw.why == KILO_SHED_WHY_RAM && small.why == KILO_SHED_WHY_RAM && raw.first_us < small.first_us);
   uint32_t got_raw = (uint32_t)pictures(rs, KILO_WALK_RECORD_RAW).size(), got = (uint32_t)pictures(rs, KILO_WALK_RECORD_REDUCED).size();
   // (the last count said is up to a second old)
-  CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
-  CHECKF(got + r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == r.vision.stage(KILO_STAGE_REDUCE).runs, "%u reduced", got);
+  CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.ledger().stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
+  CHECKF(got + r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == r.vision.ledger().stage(KILO_STAGE_REDUCE).runs, "%u reduced", got);
   CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) - small.count <= 16 && small.records > 10);
+  CHECKF(r.mind.recorder().shed(KILO_WALK_RECORD_TIMING) == 0, "a kind that never gives way");
   check_body_whole(rs);
 }
 
@@ -385,10 +497,12 @@ int main() {
   test_every();
   test_reduce();
   test_the_streams();
+  test_the_picture_moves();
+  test_while_the_board_is_flashed();
   test_no_camera();
   test_ram_shedding();
   test_card();
   test_card_full();
-  std::printf("  sizeof(Vision) %zu B\n", sizeof(camera::Vision));
+  std::printf("  sizeof(Worker) %zu B\n", sizeof(vision::Worker));
   return report("vision");
 }

@@ -61,7 +61,7 @@
 // legs; every joint inside what its servo reaches; every eased move long enough that its fastest moment stays
 // inside the body's slew. Every stop's way down is followed too (Step::Stops).
 //
-// While it plays (tricks/model.h GuardWatch, the player): the nose up the model predicts along the path, the
+// While it plays (watch/watch.h, the player): the nose up the model predicts along the path, the
 // roll the predictor's, watched by the one rule every move has (the room the model leaves him each way and
 // what the board's balance takes back). A stop before the settle is the straight line to STAND; from it on,
 // the planned way down.

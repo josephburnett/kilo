@@ -18,10 +18,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 CORE = "kernel/host/core/core.h"
+RECORDING = "kernel/host/core/recording.h"
 BOARD = "body/test/virtual_board.h"
 # where each struct the laptop has is declared: header -> the structs (None: all of them)
 HEADERS = {CORE: None, "kernel/mind/planner/model.h": ("Mass", "BodyModel"), "kernel/mind/engine/gait.h": ("Gait",),
-           "kernel/mind/engine/solve.h": ("SolverConfig",)}
+           "kernel/mind/engine/solve.h": ("SolverConfig",), "kernel/mind/record/reader.h": ("Item", "Block"),
+           RECORDING: None}
+NUMBERS = "protocol/c/kilo_model.h"  # the spec's numbers (Numbers<real>), whose groups the model has as members
 SCALARS = {"float": C.c_float, "double": C.c_double, "char": C.c_char, "bool": C.c_bool, "int": C.c_int,
            "int8_t": C.c_int8, "uint8_t": C.c_uint8, "int16_t": C.c_int16, "uint16_t": C.c_uint16,
            "int32_t": C.c_int32, "uint32_t": C.c_uint32, "int64_t": C.c_int64, "uint64_t": C.c_uint64}
@@ -56,7 +59,7 @@ class Header:
         text = (REPO / path).read_text()
         text = re.sub(r"/\*.*?\*/", "", re.sub(r"//[^\n]*", "", text), flags=re.S)
         self.text = re.sub(r"^\s*#[^\n]*(?:\\\n[^\n]*)*", "", text, flags=re.M)
-        self.types: dict[str, type] = dict(base.types if base else SCALARS, real=real)
+        self.types: dict[str, type] = dict(base.types if base else SCALARS, real=real, Real=real)
         self.numbers: dict[str, int] = dict(base.numbers) if base else {}
         for name, value in re.findall(r"^constexpr (?:int|size_t) (\w+) = ([^;]+);", self.text, re.M):
             v = self._number(value)
@@ -84,7 +87,7 @@ class Header:
                 i = end + 1
                 if kind is None:
                     return None
-                self.types[inner[1]] = kind
+                self.types[inner[1]] = self.types[f"{name}::{inner[1]}"] = kind
                 out += [(n.strip(), kind) for n in body[j:end].split(",") if n.strip()]
                 continue
             if m[2] == "{":
@@ -97,7 +100,7 @@ class Header:
             t, _, rest = said.partition(" ")
             if t == "const" and rest.startswith("char* "):
                 t, rest = "const char*", rest[6:]
-            kind = C.c_char_p if t == "const char*" else self.types.get(t)
+            kind = C.c_char_p if t == "const char*" else self.types.get(t.replace("<real>", ""))
             if kind is None:
                 return None
             for one in _split(rest, ","):
@@ -128,7 +131,7 @@ class Header:
 
     def _passed(self, said: str) -> type | None:
         if "(" in said or "*" in said or "[" in said:
-            return C.c_char_p if re.match(r"const char\*", said) else C.c_void_p
+            return C.c_char_p if re.match(r"const char\*[^*]*$", said) else C.c_void_p
         t = said.split()[0]
         return None if t == "void" else self.types[t] if t in SCALARS or t == "real" else C.c_void_p
 
@@ -137,7 +140,7 @@ def headers(real: type) -> list[Header]:
     """The core library's, with the model's numbers as ``real``."""
     out: list[Header] = []
     for path, names in HEADERS.items():
-        h = Header(path, real, out[-1] if out else None)
+        h = Header(path, real, out[-1] if out else Header(NUMBERS, real))
         if names:
             h.structs = {n: h.structs[n] for n in names}
         out.append(h)
@@ -177,8 +180,8 @@ if __name__ == "__main__":  # the build's: python header.py core|board FILE
     if sys.argv[1] == "board":
         made = '#include "virtual_board.h"\n' + layout({"1": [Header(BOARD)]})
     else:
-        made = ('#include "core/core.h"\n#include "engine/solve.h"\nusing namespace kilo::planner;\n'
-                "#ifndef KILO_PLANNER_DOUBLE\nusing namespace kilo::engine;\n#endif\n"
+        made = ('#include "core/core.h"\n#include "core/recording.h"\n#include "engine/solve.h"\nusing namespace kilo::planner;\n'
+                "#ifndef KILO_PLANNER_DOUBLE\nusing namespace kilo::engine;\nusing namespace kilo::recording;\n#endif\n"
                 + layout({"defined(KILO_PLANNER_DOUBLE)": headers(C.c_double)[:2],
                           "!defined(KILO_PLANNER_DOUBLE)": headers(C.c_float)}))
     out = Path(sys.argv[2])

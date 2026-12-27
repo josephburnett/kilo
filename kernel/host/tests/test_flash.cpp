@@ -1106,10 +1106,10 @@ void test_card_decide() {
   f.has_hello = true;
   // the battery: under the mark is refused, at the mark is not
   f.has_battery = true;
-  f.flash_min_mv = KILO_BATTERY_FLASH_MIN_MV;
-  f.rested_mv = KILO_BATTERY_FLASH_MIN_MV - 1;
+  f.flash_min_mv = (uint16_t)ModelNumbers().battery.flash_min_mv;
+  f.rested_mv = (uint16_t)ModelNumbers().battery.flash_min_mv - 1;
   CHECK(decide_card_flash(f, &why) == CardAction::Refuse && contains(why, "battery"));
-  f.rested_mv = KILO_BATTERY_FLASH_MIN_MV;
+  f.rested_mv = (uint16_t)ModelNumbers().battery.flash_min_mv;
   CHECK(decide_card_flash(f, &why) == CardAction::Flash);
   // a failed flash of this very image: not retried; the body running it anyway wins
   f.has_record = true;

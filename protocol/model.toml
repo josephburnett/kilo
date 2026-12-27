@@ -412,7 +412,7 @@ hi = 60
 #   slew_deg_per_tick  the correction moves at most this far a tick (50 deg/s at 50 Hz)
 #   lowpass_shift      ...after a low-pass that moves 1 / 2^this of the way a tick (1/4: a time
 #                 constant of 70 ms). The mind's watch reads both: what the board can take back and
-#                 how soon (kernel/mind/tricks/model.h GuardWatch).
+#                 how soon (kernel/mind/watch/stages.h).
 #   hold_ticks         with feet as goals, the correction is held while a foot is up and this many ticks after
 #                 all four are down (he still settles from the step)
 #   share_ramp_ticks   a leg's part in the correction comes in and goes out over this many ticks as its foot
@@ -553,14 +553,14 @@ play_late_ms = 1000            # ms: a move fails with its last key not reached 
 play_end_ms = 1000             # ms: a move is done with the board still in the stream this long after its end
 measure_end_ms = 1500          # ms: the self-measurement is done this long after its end posture
 
-# The watch on a move against the model, and the hold that adapts it (tricks/model.h GuardWatch,
-# tricks/player.h adapt). Its delays are not here: they follow from [model] servo_*, [balance] and [link].
+# The watch on what he does against the model, and the hold that adapts a move (watch/stages.h). Its delays are
+# not here: they follow from [model] servo_*, [balance] and [link].
 [loops.watch]
 over_readings = 2              # readings in a row past the model's room that stop a move
 get_up_over_readings = 3       # readings in a row past the get-up's own band that stop it
 com_uncertain_mm = 3.0         # mm: how far off his centre of mass may be, each way: the edge every move keeps clear of
 knot_deg = 1.0                 # deg: a move's path this far off the straight line between its ends has a knot there
-adapt_band_deg = 8.0           # deg: the hold's band about the model's path (a frame's own widening is added)
+adapt_band_deg = 8.0           # deg: the band about the model's path (a frame's own widening is added): the hold's; past it and still growing on the hind feet, the move is stopped
 adapt_start_pct = 75           # % of the band: an error past this ...
 adapt_start_readings = 5       # ...this many readings in a row holds the move
 adapt_settle_pct = 30          # % of the band: an error within this ...
@@ -679,9 +679,9 @@ calm_span = 0.9                # ...with readings for this share of it
 window_ms = 1000               # ms: the self-measurement asks how far he moved over this
 window_min_readings = 5        # readings in that window at least, else it is not known
 measure_moved_deg = 3.0        # deg: the self-measurement starts only when he moved at most this over the window
-held_dps = 8.0                 # deg/s: on the laptop, a recording's posture counts as held under this (pitch, roll)
+held_dps = 8.0                 # deg/s: pitch and roll rates under this: he holds a pose (asked by the laptop, over a recording)
 
-# The posture belief (intent/estimate.h, state/posture.h): which posture he is in, from the attitude against
+# The posture belief (intent/estimate.h, state/sensed.h): which posture he is in, from the attitude against
 # the model's own for each.
 [loops.posture]
 still_ms = 400                 # ms: at rest this long before the attitude is judged; until then he is moving
@@ -791,6 +791,22 @@ trend_samples = 180            # samples kept (half an hour)
 trend_min_samples = 3          # samples a slope needs
 trend_settle_s = 60            # s: a stretch's slope leaves out this much at its start (the load's jump)
 trend_segments = 4             # finished stretches kept
+
+# Sight (vision/): what is kept of the camera's pictures, and what gives way when there is no room. The room is
+# the RAM's while records wait for the card, and the card's while recordings wait to be fetched.
+[loops.sight]
+picture_bin = 8                # px: a REDUCED pixel is the mean of a square of this many raw ones a side: 8 or 4 (640x480 gives 80x60 or 160x120)
+quiet_ms = 2000                # a started camera with no whole frame for this long is FAILED, NO_FRAMES (it is CAPTURING again with the next one)
+raw_every_s = 5                # s: the RAW stream's filter: one whole raw picture in this long
+blocks_every_s = 1             # s: the BLOCKS stream's filter: they can be made again from the REDUCED pictures; this many tell whether that gives the same
+shed_raw_kb = 4096             # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...
+shed_reduced_kb = 8192         # ... and REDUCED ones and BLOCKS (at most 1/2 of it), so that the body's records always have room and a power-off loses little of them
+shed_raw_pct = 75              # of the card's room taken by boots nobody has fetched: from here no RAW ...
+shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sight never pushes out the body's records
+
+# The original firmware's tricks (engine/skill.h).
+[loops.tricks]
+pace_pct = 50                  # they play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
 # What he feels (behaviour/drives.h): four drives, each 0 to 1; rates a second. What the pack at rest caps his
 # energy at: [battery] lively_mv and weary_mv.
@@ -1221,9 +1237,15 @@ damping_g_s = 15000.0
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
 
+# Where his own face is in his picture: its lower left corner, below a straight edge from the left side to the
+# bottom. Nothing of the room is seen there.
+[model.camera]
+hidden_left_pct = 40
+hidden_bottom_pct = 42
+
 # How the picture moved between two camera frames (kernel/mind/vision/self_motion.h), on the reduced grey
-# picture (80 x 60 or 160 x 120): the grid of blocks, how far it looks, and when a block or the answer counts. None of these is a fact
-# of Kilo's body: they are the measurement's own settings, chosen on made pictures with known motion
+# picture (80 x 60 or 160 x 120): the grid of blocks, how far it looks, and when a block or the answer counts.
+# None of these is a fact of Kilo's body: they are the measurement's own settings, chosen on made pictures with known motion
 # (kernel/host/tests/test_self_motion.cpp) and to be judged again on his recordings. A pair [a, b] is a test's
 # score: 0 at a or below (the motion is not to be used), 100 at b or above; the quality is the worst score.
 [model.camera_motion]
@@ -1241,7 +1263,6 @@ fit_pct = [25, 55]
 margin_pct = [8, 25]
 agree_pct = [50, 85]
 lead_pct = [40, 90]
-budget_us = 15000
 
 # The distance guard's quick stop (kernel/mind/guard/guard.h): how far he goes after the halt,
 # slack + v^2 / 2 decel. The decelerations are the planner's own stop (the support feet's travel from
@@ -1324,6 +1345,8 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "es
 "contact.damping_g_s" = ["...and its damping", "g/s", "NOT MEASURED: chosen, about half of critical"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
+"camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "measured on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
+"camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "measured, as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
 "camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "chosen: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one"]
 "camera_motion.rows" = ["...and down", "", "chosen, as cols"]
 "camera_motion.search_pct" = ["the largest shift between two frames it looks for, each way, as a share of the picture's width", "%", "chosen; how fast his picture moves is not measured"]
@@ -1338,4 +1361,3 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "es
 "camera_motion.margin_pct" = ["score of how much better the best shift is than any other", "%", "chosen on made pictures"]
 "camera_motion.agree_pct" = ["score of the share of the measured blocks that agree", "%", "chosen on made pictures"]
 "camera_motion.lead_pct" = ["score of how many more blocks agree than share another motion", "%", "chosen on made pictures"]
-"camera_motion.budget_us" = ["the time one pair of pictures may take on one of the Pi's cores", "us", "chosen: under a quarter of a frame at 15 a second; not measured on the Pi"]

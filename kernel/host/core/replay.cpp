@@ -1,6 +1,6 @@
-// What the mind judges as it runs, asked again over a recording: the watch on a move (tricks/model.h GuardWatch),
-// the walk's error (planner/errors.h), how he lies (intent/estimate.h),
-// where the floor comes into the range (perception/range.h).
+// What the mind judges as it runs, asked again over a recording: the walk's error (planner/errors.h), how he lies
+// (intent/estimate.h), where the floor comes into the range (perception/range.h). A recording through the stages
+// is replay.h's, the watch on a move watch.cpp's.
 #include <stdio.h>
 #include <memory>
 #include <vector>
@@ -23,67 +23,9 @@ std::vector<planner::ErrorSample> samples(const kc_walk_reading* in, int n) {
                  in[i].corr_roll});
   return s;
 }
-
-int refuse(char* why, const char* said) {
-  snprintf(why, 160, "%s", said);
-  return 0;
-}
 }  // namespace
 
 extern "C" {
-
-int kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, const kc_reading* in, int n_in, kc_watched* out,
-             char why[160]) {
-  if (n < 1 || n > kKcFrames) return refuse(why, "more frames than a move of the mind's holds");
-  struct Watched {
-    tricks::Keyframe kf[tricks::kMaxFrames];
-    int16_t pitch[tricks::kMaxFrames], roll[tricks::kMaxFrames], knot_pitch[tricks::kMaxFrames],
-        knot_roll[tricks::kMaxFrames], room[tricks::kMaxFrames][4];
-    uint8_t knot_u[tricks::kMaxFrames], support[tricks::kMaxFrames];
-    tricks::GuardWatch watch;
-  };
-  auto w = std::make_unique<Watched>();
-  for (int i = 0; i < n; i++) {
-    const kc_watch_frame& f = frames[i];
-    if (f.dur < 1 || f.dur > 255 || f.hold < 0 || f.hold > 255) return refuse(why, "a frame longer than a move's can be");
-    w->kf[i] = {};
-    w->kf[i].dur = (uint8_t)f.dur;
-    w->kf[i].hold = (uint8_t)f.hold;
-    w->kf[i].flags = f.eased ? tricks::kCosine : tricks::kLinear;
-    w->pitch[i] = a16(f.pitch);
-    w->roll[i] = a16(f.roll);
-    w->knot_u[i] = (uint8_t)planner::round_i(f.knot_u * 255);
-    w->knot_pitch[i] = a16(f.knot_pitch);
-    w->knot_roll[i] = a16(f.knot_roll);
-    w->support[i] = (uint8_t)f.support;
-    for (int k = 0; k < 4; k++) w->room[i][k] = a16(f.room[k]);
-  }
-  tricks::Trick t = {};
-  t.name = "recorded";
-  t.legacy = "";
-  t.n_frames = (uint8_t)n;
-  t.loop_start = t.loop_end = (uint8_t)(n - 1);
-  t.repeats = 1;
-  t.frames = w->kf;
-  const tricks::Knots knots = {w->knot_u, w->knot_pitch, w->knot_roll};
-  const tricks::Rooms rooms = {w->support, w->room};
-  tricks::GuardWatch& g = w->watch;
-  g.reset(*b, t, 64, w->pitch, w->roll, nullptr, &knots, &rooms);
-  for (int i = 0; i < n_in; i++) {
-    g.feed((uint64_t)(in[i].at > 0 ? in[i].at : 0) * KILO_TICK_MS * 1000u, (int16_t)in[i].pitch_a16,
-           (int16_t)in[i].roll_a16);
-    g.go_on();
-    const tricks::GuardWatch::Sample& s = g.sample();
-    out[i] = {in[i].tick, (int32_t)s.watch_ms, s.frame,    s.flags,    s.over,   s.nose_model,
-              s.roll_model, s.ahead[0],        s.ahead[1], s.room[0], s.room[1]};
-  }
-  return 1;
-}
-
-void kc_acts(const kc_body* b, kc_acts_in* out) {
-  *out = {(float)tricks::servo_us(*b) / 1e6f, (float)tricks::board_acts_us(*b) / 1e6f,
-          (float)tricks::stop_acts_us(*b) / 1e6f};
-}
 
 int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out) {
   const std::vector<planner::ErrorSample> s = samples(in, n);
@@ -101,12 +43,12 @@ int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, flo
 
 const char* kc_lies(const kc_body* b, float pitch, float roll) {
   using intent::Cmd;
+  const intent::Estimator est(*b, ModelNumbers());
   intent::State s;
-  if (intent::attitude_class(a16(pitch), a16(roll), &s)) return intent::state_name(s);
-  const intent::Table table(*b);
+  if (est.attitude_class(a16(pitch), a16(roll), &s)) return intent::state_name(s);
   constexpr Cmd kAsked[] = {Cmd::Stand, Cmd::Sit, Cmd::Rest};
   for (Cmd c : kAsked) {
-    s = intent::classify(a16(pitch), a16(roll), c, intent::State::Unknown, table).state;
+    s = est.classify(a16(pitch), a16(roll), c, intent::State::Unknown).state;
     if (s != intent::State::Unknown) return intent::state_name(s);
   }
   return intent::state_name(intent::State::Unknown);
@@ -123,5 +65,5 @@ float kc_eased(float u) { return tricks::eased(u); }
 
 int kc_phase_ticks(int n, int speed_q6) { return (int)tricks::phase_ticks((uint32_t)n, (uint8_t)speed_q6); }
 
-float kc_floor_mm(const kc_body* b, float tilt_down_deg) { return (float)perception::floor_from_mm(*b, tilt_down_deg); }
+float kc_floor_mm(float tilt_down_deg) { return (float)perception::Range(ModelNumbers()).floor_from(tilt_down_deg); }
 }  // extern "C"

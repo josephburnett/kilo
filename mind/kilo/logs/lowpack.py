@@ -35,7 +35,6 @@ board's trips judge the filtered reading, which lags).
 
 from __future__ import annotations
 
-import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -46,8 +45,6 @@ from kilo.protocol import kilo_protocol as P
 REACH_S = 5.0      # a sign this close to a low is the low's
 KINDS = ("board_limp", "board_restart", "pi_undervoltage", "pi_restart", "servo_gave_way")
 SHOWN = ("board_low", "board_warn")
-# a restart someone asked for: the update's and the reboot's log lines (they have no typed record)
-_UPDATE = re.compile(r"update.*(DONE|reboot)|asked for a reboot|^rebooting \(", re.I)  # a restart someone asked for
 
 
 @dataclass
@@ -195,11 +192,11 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
             sign("board_restart", h.t_us, f"body rebooted (reset cause {h.reset_cause})")
     for e in events.pi_power(s):
         if e.event == "RESTARTED":
-            sign("pi_restart", e.t_us, e.text or "the Pi started again while the board kept its power")
+            sign("pi_restart", e.t_us, "the Pi started again while the board kept its power")
         else:
             out.flag_read = True
             if e.under_voltage:
-                sign("pi_undervoltage", e.t_us, e.text or f"the Pi's supply: under-voltage (get_throttled {e.throttled:#x})")
+                sign("pi_undervoltage", e.t_us, f"the Pi's supply: under-voltage (get_throttled {e.throttled:#x})")
     for st in events.body_stats(s):
         if st.batt_scale_pm > 0 and (out.scale_min_pm is None or st.batt_scale_pm < out.scale_min_pm):
             out.scale_min_pm, out.scale_min_s = st.batt_scale_pm, round(s.uptime_s(st.t_us), 1)
@@ -238,7 +235,7 @@ def ending(s: Any, bat: list[tuple[int, int]], tru: list[tuple[int, int]]) -> En
     tel = s.telemetry()
     mode_stream = bool(tel) and int(tel[-1][1].mode) == int(P.Mode.STREAM)
     open_run = last is not None and last.end_us is None
-    upd = any(_UPDATE.search(g.text) for g in s.logs[-40:])
+    upd = bool(s.rec.says["restart_asked"])
     return Ending(t_last, round(s.uptime_s(t_last), 2), bat[-1][1] if bat else None, tru[-1][1] if tru else None,
                   mode_stream or open_run, playing(s, t_last), last_move, upd)
 

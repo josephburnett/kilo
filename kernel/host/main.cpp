@@ -31,7 +31,7 @@
 //
 // --record-out: at the end, the flight recorder's blocks as they are in RAM, to FILE (the tests compare runs).
 //
-// --camera: a camera that sends a generated test pattern (pattern_camera.h); without it, no camera, as on a
+// --camera: a camera that sends a generated test pattern (made_pictures.h); without it, no camera, as on a
 // Pi with nothing in the connector.
 //
 // Exit status: 0 after --duration (or SIGINT/SIGTERM) with a HELLO seen;
@@ -58,7 +58,7 @@
 #include "body_port.h"
 #include "mind.h"
 #include "net_posix.h"
-#include "pattern_camera.h"
+#include "made_pictures.h"
 #include "posix.h"
 #include "util/log.h"
 
@@ -359,9 +359,9 @@ int main(int argc, char** argv) {
       logf(log, LogLevel::Info, "  key %s %s", fp, keys[k].name);
     }
   }
-  static PatternCamera pattern(clock, with_camera);
+  static made::MadeCamera pattern(clock, with_camera);
   mind.attach_camera(pattern);
-  static camera::Vision vision(clock, pattern, mind.kilo().body);  // the loop runs it here (camera/vision.h)
+  static vision::Worker vision(clock, pattern, mind.kilo().body);  // the loop runs it here (vision/worker.h)
   if (with_camera) mind.attach_vision(vision, false);
   mind.start();
   if (card_flash != nullptr) {

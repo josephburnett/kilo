@@ -4,6 +4,7 @@
 #define KILO_MIND_INTENT_TABLE_H
 #include <stdint.h>
 #include "planner/model.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -56,14 +57,13 @@ struct Row {
 // short of its angle, is the worst), and spreads times how much one posture's reading varies from one time to
 // the next. When a self-measurement has put the IMU's offsets and the legs' give into the model, model_error_deg
 // is the number to bring down.
-constexpr double kSpreadsDeg = KILO_LOOP_POSTURE_SPREADS * KILO_LOOP_POSTURE_SPREAD_DEG;
-constexpr double kFitDeg = KILO_LOOP_POSTURE_MODEL_ERROR_DEG + kSpreadsDeg;
+inline double fit_deg(const ModelNumbers::Loops::Posture& n) { return n.model_error_deg + n.spreads * n.spread_deg; }
 
 // The upright states as the body model predicts them: each posture's joints on the rest finder
 // (engine/rest.h), as the IMU would read them. Worked out once, when the mind builds what he is.
 struct Table {
   Row rows[kGoals];  // kGoalStates' order
-  explicit Table(const planner::BodyModel& m);
+  Table(const planner::BodyModel& m, const ModelNumbers::Loops::Posture& n);
 };
 
 // One step toward a goal.

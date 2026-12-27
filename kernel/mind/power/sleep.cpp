@@ -49,7 +49,7 @@ const char* net_name(Net n) {
   return "?";
 }
 
-Sleep::Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, Battery& battery)
+Sleep::Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery)
     : link_(link), req_(requests), clock_(clock), log_(log), battery_(battery) {}
 
 uint64_t Sleep::time_in_us(State s) const {
@@ -64,7 +64,7 @@ void Sleep::set_state(State s, uint64_t now) {
   time_us_[(int)state_] += now - since_us_;
   since_us_ = now;
   state_ = s;
-  if (was_asleep != asleep()) battery_.power_state(now, trend_state(s));
+  if (was_asleep != asleep()) trend_.state_changed(now, trend_state(s));
 }
 
 void Sleep::key(uint16_t arg, bool acts) {
@@ -164,6 +164,10 @@ void Sleep::poll(const Activity& a) {
   if (hw_ != nullptr && now >= soc_next_us_) {
     soc_next_us_ = now + kSocPeriodUs;
     soc_ok_ = hw_->soc(&soc_);
+  }
+  if (battery_.readings() != trend_seen_) {
+    trend_seen_ = battery_.readings();
+    trend_.add(now, battery_.reading_mv(), trend_state(state_));
   }
   if (!enabled_) return;
   // nothing moving, and no laptop holding the body (it may pose him: the mind sends nothing under it)
@@ -270,7 +274,7 @@ void Sleep::wake(State to, const char* why, uint64_t now) {
   if (net_ != Net::On) net_set(Net::On, now);
   char d[24], s[16];
   duration(d, sizeof d, slept);
-  tenths(s, sizeof s, battery_.trend().segments() != 0 ? battery_.trend().segment(0).slope_x10 : BatteryTrend::kNoTrend);
+  tenths(s, sizeof s, trend_.segments() != 0 ? trend_.segment(0).slope_x10 : BatteryTrend::kNoTrend);
   char again[64] = "";
   if (to == State::Drowsy)
     format(again, sizeof again, "; A7 still holds: asleep again after %u s of nothing",
@@ -361,24 +365,24 @@ void Sleep::metric_line(uint32_t i, char* out, uint32_t n) const {
     }
     case 2: {
       char t1[16], t5[16], t15[16], t30[16], ts[16];
-      tenths(t1, sizeof t1, battery_.trend().trend(now, 60));
-      tenths(t5, sizeof t5, battery_.trend().trend(now, 300));
-      tenths(t15, sizeof t15, battery_.trend().trend(now, 900));
-      tenths(t30, sizeof t30, battery_.trend().trend(now, 1800));
-      tenths(ts, sizeof ts, battery_.trend().segment_trend());
+      tenths(t1, sizeof t1, trend_.trend(now, 60));
+      tenths(t5, sizeof t5, trend_.trend(now, 300));
+      tenths(t15, sizeof t15, trend_.trend(now, 900));
+      tenths(t30, sizeof t30, trend_.trend(now, 1800));
+      tenths(ts, sizeof ts, trend_.segment_trend());
       uint16_t rest = 0;
       battery_.rested_mv(&rest);
       format(out, n, "battery: mv=%u min_mv=%u mv_per_min_1m=%s 5m=%s 15m=%s 30m=%s this_state=%s samples=%u "
                      "rested_mv=%u",
              (unsigned)battery_.reading_mv(), (unsigned)battery_.min_mv(), t1, t5, t15, t30, ts,
-             (unsigned)battery_.trend().samples(), (unsigned)rest);
+             (unsigned)trend_.samples(), (unsigned)rest);
       return;
     }
     case 3: {
       size_t len = format(out, n, "power_segments:");
-      if (battery_.trend().segments() == 0) len += format(out + len, n - len, " none");
-      for (uint32_t k = 0; k < battery_.trend().segments(); k++) {
-        const BatteryTrend::Segment& g = battery_.trend().segment(k);
+      if (trend_.segments() == 0) len += format(out + len, n - len, " none");
+      for (uint32_t k = 0; k < trend_.segments(); k++) {
+        const BatteryTrend::Segment& g = trend_.segment(k);
         char s[16];
         tenths(s, sizeof s, g.slope_x10);
         len += format(out + len, n - len, " %s:%us:%u-%umV:%s", state_name((State)g.state),

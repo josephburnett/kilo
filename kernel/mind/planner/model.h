@@ -19,6 +19,7 @@
 #define KILO_MIND_PLANNER_MODEL_H
 #include <stdint.h>
 #include "planner/fmath.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -165,32 +166,6 @@ struct BodyModel {
     double slack_mm = KILO_MODEL_TRAVEL_STOP_SLACK_MM;
     double crawl_mm = KILO_MODEL_TRAVEL_CRAWL_STOP_MM;
   } stop;
-  // the ultrasonic sensor (spec [model.sensor]; the distance guard): above the floor standing, and the beam's
-  // tilt down past which the floor is in view
-  struct Sensor {
-    double height_mm = KILO_MODEL_SENSOR_ULTRASONIC_HEIGHT_MM;
-    double floor_tilt_deg = KILO_MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG;
-  } sensor;
-  // the picture's own motion between two frames (spec [model.camera_motion]; vision/self_motion.h, which says
-  // what each does). The grid and the range set the size of its working memory; the rest may be tried otherwise
-  // over a recording. Whole numbers, as all of that stage. A pair is a test's score: 0 at the first, 100 at
-  // the second.
-  struct CameraMotion {
-    static constexpr int kCols = KILO_MODEL_CAMERA_MOTION_COLS, kRows = KILO_MODEL_CAMERA_MOTION_ROWS;
-    static constexpr int kSearchPct = KILO_MODEL_CAMERA_MOTION_SEARCH_PCT;  // of the picture's width
-    int search_deg = KILO_MODEL_CAMERA_MOTION_SEARCH_DEG;
-    int search_turns = KILO_MODEL_CAMERA_MOTION_SEARCH_TURNS;  // steps to it, each way
-    int contrast_min = KILO_MODEL_CAMERA_MOTION_CONTRAST_MIN;
-    int texture_min_16 = int(16 * KILO_MODEL_CAMERA_MOTION_TEXTURE_MIN);  // in 1/16
-    int match_pct = KILO_MODEL_CAMERA_MOTION_MATCH_PCT;
-    int agree_width_e5 = int(1000 * KILO_MODEL_CAMERA_MOTION_AGREE_WIDTH_PCT + 0.5);  // in 1/100000 of the width
-    int blocks[2] = KILO_MODEL_CAMERA_MOTION_BLOCKS_INIT;
-    int fit_pct[2] = KILO_MODEL_CAMERA_MOTION_FIT_PCT_INIT;
-    int margin_pct[2] = KILO_MODEL_CAMERA_MOTION_MARGIN_PCT_INIT;
-    int agree_pct[2] = KILO_MODEL_CAMERA_MOTION_AGREE_PCT_INIT;
-    int lead_pct[2] = KILO_MODEL_CAMERA_MOTION_LEAD_PCT_INIT;
-    int budget_us = KILO_MODEL_CAMERA_MOTION_BUDGET_US;
-  } camera_motion;
   // the board's balance (spec [balance]): the gains it is given, how far it corrects, how fast the
   // correction follows (deg a tick) and its low-pass (k = 1 / 2^lowpass_shift a tick)
   struct Balance {
@@ -211,6 +186,8 @@ struct BodyModel {
     int still_dps = KILO_FALL_STILL_DPS;
     double after_s = KILO_FALL_SAMPLES * KILO_TICK_MS / 1000.0;
   } fall;
+  // the watch on what he does (spec [loops.watch]; watch/stages.h)
+  Numbers<real>::Loops::Watch watch;
   // where he lies on his back when nothing says (spec [model.lying]; the get-up's start, engine/pop.h)
   real on_back_pitch_deg = (real)KILO_MODEL_LYING_ON_BACK_PITCH_DEG;
   real on_back_roll_deg = (real)KILO_MODEL_LYING_ON_BACK_ROLL_DEG;

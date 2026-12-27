@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "state/kilo.h"
 #include "link/names.h"
 #include "link/serial_link.h"
 #include "engine/walker.h"
@@ -120,9 +121,12 @@ int main(int argc, char** argv) {
   }
   serial.set_baud(KILO_BAUD);
   SerialLink link(serial, clock, log);
-  static const planner::BodyModel body;  // the one model as built
-  static perception::Stillness still(body);
-  static Walker walker(link, clock, log, body, still);  // static: the walker holds the solver, a few KB
+  static const state::Body body(power::MoveTable{nullptr, 0, 0});  // the one model as built
+  static perception::Stillness still{ModelNumbers()};
+  static stream::Notes notes;  // (the demo records nothing)
+  static stream::Runner runner(clock, body, notes);
+  static watch::Watch model_watch(clock, runner);
+  static Walker walker(link, clock, log, body, still, model_watch);  // static: the walker holds the solver, a few KB
   Watch watch(walker, link, still);
   link.set_listener(&watch);
   link.connect();

@@ -12,7 +12,6 @@ from typing import Any
 
 from kilo import core
 from kilo.logs.reader import LogData, TelemetrySample
-from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
 # --fields names -> TelemetrySample attributes
@@ -154,7 +153,7 @@ def _event_arg(name: str, arg: Any) -> str:
     if not arg:
         return ""
     if name == "JOINT_TRAVEL":
-        from kilo.logs.decode import joint_travel
+        from kilo.core.recording import joint_travel
 
         j, cut = joint_travel(arg)
         return f"(joint {j} {cut:+.2f} deg)"
@@ -240,10 +239,9 @@ def replay(data: LogData) -> list[Percept]:
             r.rates[:] = rates
         r.mode = _MODE_CODES.get(_MODE_WAS.get(s.mode, s.mode), -1)
         r.flags = -1 if s.flags is None else sum(flags.get(f, 0) for f in s.flags)
-    body = BodyModel().on_the_pi()
-    n = core.lib().kc_percepts(body, rows, len(ss), None, 0)
+    n = core.lib().kc_percepts(rows, len(ss), None, 0)
     out = (core.struct("kc_percept") * n)()
-    core.lib().kc_percepts(body, rows, len(ss), out, n)
+    core.lib().kc_percepts(rows, len(ss), out, n)
     evs = []
     for e in out:
         d = core.as_dict(e)

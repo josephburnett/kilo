@@ -169,7 +169,7 @@ def predict(frames: list[Frame], states: list[dict], ts: np.ndarray, start: floa
         return out, None
     for i, s in enumerate(states):
         if s["load"] > hold_kgcm and s["clear"] > NEAR_MM:
-            give = st[i] + E.acts_in().servo_s + hold_over_s
+            give = st[i] + E.servo_s() + hold_over_s
             out[ts >= give] = states[i - 1]["pred"] if i > 0 else start
             return out, give
     return out, None

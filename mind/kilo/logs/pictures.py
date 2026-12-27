@@ -3,7 +3,8 @@
     python -m kilo.logs pictures FILE.krec [--against OTHER.krec] [--json]
     python -m kilo.logs pictures FILE.krec --export [--out DIR] [--kind raw|reduced]
 
-The report: how many frames came and how many the worker missed; each stage's runs, its time against its budget
+The report: how many frames came and how many the worker missed; how many of the pictures' motions (MOTION) can be
+used and what was wrong with the others; each stage's runs, its time against its budget
 (protocol/streams.toml [stages]) and the runs it skipped, by reason; the pictures there was no room for; and whether the
 mind's loop is slower for it (the LOOP record: the seconds with stages running against the seconds without, or
 against another recording's).
@@ -57,6 +58,13 @@ def loop(s: flight.Stream, busy: bool | None = None) -> dict[str, Any] | None:
             "work_worst_us": max(x.work_max_us for x in ls)}
 
 
+def motion(s: flight.Stream) -> dict[str, Any]:
+    """The pictures' own motion: how many were worked out, and how many can be used; the others by their doubt."""
+    ms = [r.rec for r in s.of(P.WalkRecord.MOTION)]
+    return {"pairs": len(ms), "used": sum(m.quality > 0 for m in ms),
+            "doubts": dict(Counter(P.MotionDoubt(m.doubt).name for m in ms if m.quality == 0).most_common())}
+
+
 def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, Any]:
     fr = events.frames(s)
     missed = fr[-1][1] - fr[0][1] + 1 - len(fr) if fr else 0
@@ -72,7 +80,7 @@ def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, 
         ps = events.pictures(s, kind)
         pics[name] = {"pictures": len(ps), "whole": sum(p.whole for p in ps), "bytes": sum(p.bytes for p in ps)}
     return {"frames": len(fr), "missed": missed, "between_ms": round(mean(gaps) / 1000, 2) if gaps else None,
-            "stages": stages(s), "pictures": pics,
+            "stages": stages(s), "motion": motion(s), "pictures": pics,
             "shed": {k: {"count": n, "why": why.get(k, [])} for k, n in shed.items()},
             "loop_with": loop(s, True), "loop_without": loop(against) if against is not None else loop(s, False)}
 
@@ -86,6 +94,9 @@ def report_text(r: dict[str, Any], against: str = "") -> str:
         skipped = ", ".join(f"{k.removeprefix('SKIPPED_').lower()} {v}" for k, v in st["skipped"].items()) or "none"
         out.append(f"stage       {n}: {st['runs']} runs, mean {st['mean_us']} us, worst {st['worst_us']} us of "
                    f"{st['budget_us']}; {st['over']} over; skipped: {skipped}")
+    if (m := r["motion"])["pairs"]:
+        out.append(f"motion      {m['pairs']} pictures against the one before: {m['used']} to be used; not: "
+                   + (", ".join(f"{k} {v}" for k, v in m["doubts"].items()) or "none"))
     for n, p in r["pictures"].items():
         out.append(f"pictures    {n}: {p['pictures']} ({p['whole']} whole), {p['bytes'] / 1e6:.1f} MB")
     for k, e in r["shed"].items():

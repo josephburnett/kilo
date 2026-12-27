@@ -75,8 +75,7 @@ the loop.
 **Real time.** This runs on a small computer beside a control loop that must
 not be delayed. A stage run by the mechanism below has a time budget and
 records how long it took; that timing is a stream. A stage that overruns
-skips and says so. The
-control loop's core is never borrowed. Nothing is copied or allocated while
+skips and says so. The control loop's core is never borrowed. Nothing is copied or allocated while
 running: buffers are fixed, a stage reads its input in place and writes its
 output once. The graph of streams and stages is fixed when the program is
 built: names are for people, and in the program a stream is a fixed slot and
@@ -95,17 +94,28 @@ input and its output are slots in memory, given to it by reference, and it
 knows nothing of the hardware. One place runs them all and holds each to its
 budget: a stage that ran over is left out of the next run, and one whose
 input is already too old is left out of this one; either way its `TIMING`
-record says so. A stage that is too long for the control loop runs on a core
+record says so. A stage a control loop acts on (`loop` in the table) is
+never left out: its runs are summed once a second into `TIMES` (how many,
+their time, the longest), and a run over budget is a `TIMING` record
+besides. A stage that is too long for the control loop runs on a core
 of its own, and its output reaches the loop through a queue neither side
-waits at. Only the loop writes the recording.
+waits at. Only the loop writes the recording. What he is and his battery
+(`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
+each reading of the board goes through both before anything acts on it. So
+are the three of the watch (`watch/stages.h`).
 
-Not everything is built this way yet. Of the table's stages the two that work
-on pictures, `reduce` and `raw_pack`, run in that mechanism. The others (the
-walk's planning, the watch on a move, what he is, the battery, and the
-board's own) do the same work inside older code, with no budget and no timing
-of their own. How still he is and how far off what is ahead of him is are
-worked out by code that is written once, but are neither stages nor recorded
-streams (`docs/known-gaps-worklist.md`).
+A stage is handed the model's numbers with its inputs. So `python -m kilo.logs
+stages FILE` runs the same code over a recording, says where it now gives
+something else than he recorded, and with `--set` shows what another number
+would have made of the same readings.
+
+What makes a stream without being run this way is listed in the table as a
+part, not a stage: the walking engine, who has the body, the
+camera's state, and the board's own fusion and balance.
+
+How still he is and how far off what is ahead of him is are worked out inside
+the state estimate's stage, from its recorded inputs; they are not recorded
+themselves (`docs/known-gaps-worklist.md`).
 
 ## The layers
 
@@ -296,9 +306,10 @@ Every move takes the same path, whoever asked for it.
    him is set aside for its next best, and there is no move only when none
    holds. A move that tips him is refused before anything moves, except the original
    Nybble's tricks: a key and the random mode play only those their own
-   screen (`engine/skill.h`) passes. So is a move that asks a servo to hold
-   more than it can for longer than it can, except the original Nybble's
-   tricks and the rear-up, which play with an OVERLOAD warning in the log.
+   screen (`engine/skill.h`) passes. A move that asks a servo to hold
+   more than `[model.servo]` `hold_kgcm` for longer than `hold_over_s` is
+   refused too, any move and whoever asks. The refusal is recorded with the
+   check that made it (`VERDICT` `refused`).
    Every move asked for by name (the original Nybble's tricks, the rear-up,
    the face wash, the pee, the stretch) and the get-up also need enough
    battery at rest, whoever asks for it: a key, the laptop, the behaviour or
@@ -356,24 +367,52 @@ Every move takes the same path, whoever asked for it.
    attitude. A walk sends a key every tick, 3 ticks ahead. Other moves send
    one key per keyframe. Every key says what the model has him standing on
    there, and the body balances through it.
-5. **Watch.** The player compares every `TELEMETRY` reading with the
-   predicted path, as the servos would answer it (a 50 ms delay, then a
-   70 ms lag). A reading drifting off the path holds the next keys until
-   it settles (at most 3 holds a play). One rule stops every move: the model
-   says how far he can tip each way before his centre of mass passes the
-   edge of what he stands on. The player carries the error on at its present
-   rate for as long as nothing could act on it yet. That is about 0.19 s if
-   the board's balance corrects it, and 0.18 s if only a stop would. If the
-   result is past that room on two readings in a row, the move stops as
-   OFF BALANCE and he goes to its end posture or its landing. Lagging behind
-   the move, where the model had him a moment before, never counts. When a
-   move starts, the log names any frame that turns him faster than the
-   board's balance can follow (50 degrees a second).
+5. **Watch.** One watch (`kernel/mind/watch/`) compares what he does with
+   what the model said, for whatever moves him: a trick, a posture move, a
+   get-up, the way down after a stop, a walk. It is a loop of three stages
+   run on every `TELEMETRY`. The first works out where the model has him
+   now: the keys' path, as the servos would answer it (a 50 ms delay, then a
+   70 ms lag). The second takes the reading less that, how fast the
+   difference changes (the gyro's rate less the model's: two attitudes 40 ms
+   apart say how fast he was, not how fast he is) and for how long it has
+   grown. The third says what to
+   do about it, and whoever moves him does it. Each output is a stream of its
+   own in the recording, and the laptop runs the same three stages over a
+   recorded move (`kilo.engine.watch`).
+
+   A reading drifting off the path holds the next keys until it settles (at
+   most 3 holds a play). Two rules stop a trick or a posture move as OFF
+   BALANCE, and he goes to its end posture or its landing. The first is the
+   model's room: how far he can tip each way before his centre of mass passes
+   the edge of what he stands on. The error is carried on at its present rate
+   for as long as nothing could act on it yet: about 0.19 s if the board's
+   balance corrects it, 0.18 s if only a stop would. Past that room on two
+   readings in a row, the move stops. Lagging behind the move, where the
+   model had him a moment before, never counts. The second is for the hind
+   feet, where the room is that of rigid legs and the real ones give: when
+   his roll is past the path's band and has grown on every reading for longer
+   than the board's correction takes to act, the board is losing him, and the
+   move stops while a landing is still possible. A get-up, lying, has a band
+   of its own.
+
+   After a stop the watch follows the way down, not the move that was left,
+   and stops nothing more. A walk is compared and never stopped by the watch:
+   the plan has his pitch but not the roll of his rocking on two feet, so the
+   roll is recorded as not predicted, with how far he was from where he
+   began. When a move starts, the log names any frame that turns him faster
+   than the board's balance can follow (50 degrees a second).
 6. **Log.** Every move leaves a log line saying how far off the model it
    got, the peak servo load and the least margin from the tipping edge the model
-   gave it, and the flight recorder keeps every frame. After a floor run,
-   `python -m kilo.logs boot FILE.krec` checks every move of the boot against
-   the model in one table, and `kilo log battery --write RECORDINGS` adds
+   gave it, and the flight recorder keeps every frame. Every fetch prints
+   each new boot's run card (`python -m kilo.logs card FILE.krec`): one
+   screen, worst first, of falls, stops, near misses, refusals, overloads,
+   the health of the data and the largest surprises, each counted over the
+   whole boot, and "none" said with what was looked through. It also holds
+   what the owner reported of the boot against the recording. A move nearly
+   went wrong when a reading used 80 % or more of the room the watch gave
+   it (`kernel/host/core/run_card.cpp` says how each line is judged).
+   `python -m kilo.logs boot FILE.krec` prints the card, then checks every
+   move of the boot against the model in one table, and `kilo log battery --write RECORDINGS` adds
    each play's dip to the battery table. The boot check also prints what the
    boot teaches the model, one table each: each play's peak servo load against
    the pack's voltage and whether it held or sagged; the margin each play
@@ -491,11 +530,12 @@ behaviour and the idle moves.
   the main loop or a pose, and a power cut loses about the last second. The
   status line `card_calls` counts the calls each core made, and data that
   has waited 30 s for the card is a warning that says why. Pictures are most
-  of the bytes, and they alone give way: when too much waits for the card,
+  of the bytes, and what sight makes alone gives way: when too much waits for the card,
   or recordings nobody has fetched fill most of it, first the raw pictures
-  and then the reduced ones are left out, and a `SHED` record counts them.
+  and then the reduced ones and their blocks are left out, and a `SHED`
+  record counts them.
   What the body, the plans and the requests write is never left out for a
-  picture (`host.record_shed_*` in the spec). The card keeps the newest
+  picture (`[loops.sight]` `shed_*` in the model). The card keeps the newest
   recordings up to what its partition holds, less a reserve
   (`docs/setup.md`). `kilo card PATH --fetch` (the
   card in a reader) and `kilo fetch --host` (over the network) copy every
@@ -512,13 +552,20 @@ behaviour and the idle moves.
   posture (asked and is), who has the body and the wish on each change, the
   behaviour's choices, the loop's and the link's
   second, the build, the Pi's supply, and on every reading during a move
-  what the watch expected, how far ahead it projected and the room it
-  allowed. The log lines say the same for a person. On the laptop
-  `mind/kilo/logs/events.py` is the one reader: it gives the same events
-  from these records or, for recordings made before them, from the log's
-  sentences. The watch's records cost about 1.3 kB a second while a move
-  plays and the loop's 0.1 kB a second, against 3 to 4 kB a second for the
-  whole recording. Every record carries the Pi's time when it was written; a
+  or a walk what the model expected, how far off he was and, for a move,
+  what the watch made of it. The log lines say the same for a person. One reader
+  opens every recording: `kernel/mind/record/reader.h`, C++ beside the
+  writer and sharing its structs, which the laptop's tools call through the
+  core library (`mind/kilo/core/recording.py`). It gives the blocks and
+  what is wrong with them, every record, any named stream as times and
+  values, and the plays (`record/plays.h`). A struct only grows at its end,
+  so an older recording's missing fields read as 0. For a recording made
+  before the typed records, `record/old_text.cpp` makes them from the log's
+  sentences, marked as made; it is the only place that reads sentences.
+  The watch's records cost about 1.6 kB a second while a move
+  plays and 2 kB a second in a walk (0.05 of it the stages' timing), and
+  the loop's 0.1 kB a second, against 3 to 4 kB a second for the rest of the
+  recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at
   most one pass of the main loop (a few milliseconds, at worst a pass that
   waited on something slow) after its bytes arrived.
@@ -543,7 +590,7 @@ behaviour and the idle moves.
   a second, and 50 during a walk and the self-measurement. The walker plans
   each 20 ms tick against the last reading and the self-measurement looks
   for a tip that starts within a few ticks, so they need every tick. The
-  trick player's watch stops a move on the second reading in a row past
+  watch stops a move on the second reading in a row past
   the model's room (`[loops.watch]` `over_readings`), 0.04 s after the
   first at 25 a second and 0.02 s at 50. 25 a second halves the frame's cost: each is 41
   bytes on the link and 43 in the recording, about 1 kB a second either way
@@ -590,17 +637,17 @@ behaviour and the idle moves.
   out the colours (`mind/kilo/camera.py`). A raw frame is 384 kB. With no
   camera connected the log has one warning and the rest of the mind runs as
   before.
-- **Sight** (`camera/vision.h`, `camera/stages.h`). The Pi's third core looks
+- **Sight** (`vision/worker.h`, `vision/stages.h`). The Pi's third core looks
   at each frame. The stage `reduce` averages it to a grey 80x60 picture, 8x8
   of the sensor's pixels to one, small enough to keep every one; the newest
-  few stay in memory for the stages to come. Every 5 s `raw_pack` keeps one
+  few stay in memory for the stages after it. Every 5 s `raw_pack` keeps one
   frame whole. Both go into the recording with the frame's number and
   nothing else: which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
 - **Pictures and the repository.** The repository is public and keeps no
-  picture. Its filter (`mind/kilo/pictures.py`), which every fetch goes
-  through, puts each picture's size and SHA-256 in its place; the pictures
+  picture. Its filter (`kernel/mind/record/pictures.h`; the store is
+  `mind/kilo/pictures.py`), which every fetch goes through, puts each picture's size and SHA-256 in its place; the pictures
   go to a store outside the repository (`~/kilo-logs/pictures/`), and the two
   together give the recording back byte for byte.
 - **The picture's own motion** (`vision/self_motion.h`). From two
@@ -609,7 +656,11 @@ behaviour and the idle moves.
   blocks of the picture and takes the motion most of them share, so a
   thing that moves by itself is outvoted. It knows only the pictures;
   whether he moved or the world did is for the gyro and the head to say.
-  A function with no caller on the Pi yet (worklist item 70).
+  The corner his own face covers is a number of the model and is left out.
+  It is the stage `self_motion`, run on every reduced picture: `MOTION` has
+  its answer, and once a second `BLOCKS` has what each block did. Both can be
+  made again from the recorded pictures (`kilo.logs stages`), so the blocks
+  of the other pairs are not kept.
 - **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
   speaker is wired, so nothing may depend on being heard.
 

@@ -30,7 +30,7 @@
 //    the stream: the body takes the posture from where the trick left the
 //    joints), cleared again once the body has left the stream; then Done
 //    DONE. A trick that loops until stopped never gets there.
-// 4. stop() (or the watch: model.h GuardWatch reads every TELEMETRY): in a frame with a landing (Trick.land_to) the keys go on from the landing
+// 4. stop() (or the watch, below): in a frame with a landing (Trick.land_to) the keys go on from the landing
 //    frame to the trick's end, then Done STOPPED; otherwise one last key, the end posture's joints with
 //    the attitude the model predicts there (spec [[postures]]), reached over the transition asked for
 //    (the trick's stop_ticks by default), then the end posture latched and Done STOPPED (result().guard
@@ -41,35 +41,28 @@
 //    last one's tick: Failed.
 // cancel() stops a play not yet done.
 //
-// The error stream adapts the move: while a move
-// the watch follows plays (not a get-up, not the rear-up on its own path), a reading more than kAdaptStartPct
-// of the adaptation's band
-// (model.h kAdaptBandA16) off the model's path, kAdaptOver readings in a row (0.2 s), HOLDS it: no further key
-// goes out (the body finishes the keys it has, at most the look-ahead, and holds that pose), the watch's clock
-// runs on to that last key and stops there, until kAdaptSettle readings in a row are back within kAdaptSettlePct of the band, or
-// kAdaptMaxUs; then the keys go on, each that much later. At most kAdaptMaxHolds a play; the watch's rule
-// still stops it (OFF BALANCE). Each hold is a log line ("ADAPT"), result().adapted counts them, the
-// flight recorder's watch mark and the session's tricks line carry the count.
+// While it plays, every TELEMETRY goes to the watch (watch/watch.h) with the path the model predicts (tricks/path.h),
+// and the player does what the watch says (enum watch_action):
+//   HOLD   no further key goes out (the body finishes the keys it has, at most the look-ahead, and holds that
+//          pose); the watch's clock runs on to that last key and stops there;
+//   GO_ON  the keys go on, each that much later;
+//   STOP   he is off balance: result().off_balance, and the trick stops as by 4.
+// From a stop on (the watch's or anyone's) the watch is given what plays then, the landing or the way back, and
+// compares him with that; it stops nothing more.
 //
-// Every move is watched. Before step 2 the player has
-// the one predictor (engine/predict.h) work out, a slice per pass, what the body model says the trick
-// does to his attitude, from the posture he is in (the latched SET_POSTURE goal's), mirrored as it plays
-// (kept for the last kCacheSize tricks). Then:
-// - a trick the model says tips him over is refused (Failed, result().refused): never played. The get-up
-//   (FALL_OK) and the rear-up (its own path, planned on the same model with its own checks) are not. A trick
-//   the model gives no prediction of is refused too ("no prediction from the model"): the get-up alone
-//   brings its own (engine/pop.h: its attitudes, its load, its support);
-// - every POSE carries the model's TELEMETRY pitch and roll at that key: the board's balance reference and
-//   the zero of the error it reports (TELEMETRY ref_* while a stream plays), and the support: what of the
-//   model's contacts there can push (the feet, the tail's tip), which the board balances through (all four
-//   feet in joint space; the hind feet, with or without the tail's tip, the roll through the hind legs;
-//   three feet held; nothing that can push, engine/rest.h kNothingPushes, decaying). The pitch carries up to
-//   90 deg (the rear-up's stand: 68.5);
-// - the watch (GuardWatch) compares every TELEMETRY with that path: on either axis past the move by more
-//   than the model's room that way, with what the board cannot take back before it acts (model.h; where
-//   nothing pushes the board takes nothing back), is OFF BALANCE: a warning line, result().off_balance, and
-//   the trick stops (a landing, else the end posture over its stop_ticks); at the end the log line says how
-//   far off the model it got at most.
+// Every move is checked on the model. Before step 2 the player has the one predictor (engine/predict.h) work out, a
+// slice per pass, what the body model says the trick does to his attitude, from the posture he is in (the latched
+// SET_POSTURE goal's), mirrored as it plays (kept for the last kCacheSize tricks). It is refused, whoever asked and
+// whatever it is (Failed, result().refused says which check, enum move_check):
+//   NO_PREDICTION  the model gives none (a get-up brings its own: engine/pop.h, its attitudes, load and support);
+//   TIPS           he goes over in it (a move with its own attitude path has had that checked by what made it:
+//                  engine/rear.h; engine/skill.h, whose risky ones only the laptop plays);
+//   SERVO_LOAD     a leg servo carries more than [model.servo] hold_kgcm for longer than hold_over_s.
+// Every POSE carries the model's TELEMETRY pitch and roll at that key: the board's balance reference and the zero
+// of the error it reports (TELEMETRY ref_* while a stream plays), and the support: what of the model's contacts
+// there can push (the feet, the tail's tip), which the board balances through (all four feet in joint space; the
+// hind feet, with or without the tail's tip, the roll through the hind legs; three feet held; nothing that can
+// push, engine/rest.h kNothingPushes, decaying). The pitch carries up to 90 deg (the rear-up's stand: 68.5).
 #ifndef KILO_MIND_TRICKS_PLAYER_H
 #define KILO_MIND_TRICKS_PLAYER_H
 #include <stdint.h>
@@ -79,6 +72,7 @@
 #include "platform.h"
 #include "tricks/gate.h"
 #include "tricks/model.h"
+#include "watch/watch.h"
 
 namespace kilo {
 namespace request {
@@ -91,15 +85,6 @@ namespace tricks {
 constexpr uint64_t kStartWaitUs = KILO_LOOP_FEED_PLAY_START_MS * 1000u;
 constexpr uint64_t kDoneMarginUs = KILO_LOOP_FEED_PLAY_LATE_MS * 1000u;
 constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_PLAY_END_MS * 1000u;
-// The adaptation (above; spec [loops.watch]): a hold starts past a share of the band for some readings in a
-// row, and ends within a smaller share of it for some, or after kAdaptMaxUs.
-constexpr int kAdaptStartPct = KILO_LOOP_WATCH_ADAPT_START_PCT;
-constexpr uint8_t kAdaptOver = KILO_LOOP_WATCH_ADAPT_START_READINGS;
-constexpr int kAdaptSettlePct = KILO_LOOP_WATCH_ADAPT_SETTLE_PCT;
-constexpr uint8_t kAdaptSettle = KILO_LOOP_WATCH_ADAPT_SETTLE_READINGS;
-constexpr uint64_t kAdaptMaxUs = KILO_LOOP_WATCH_ADAPT_MAX_MS * 1000u;
-constexpr uint8_t kAdaptMaxHolds = KILO_LOOP_WATCH_ADAPT_MAX_HOLDS;
-
 // How a play ended (Done).
 enum DoneReason : uint8_t {
   kDone = 0,       // played to its last key
@@ -134,10 +119,10 @@ struct PlayResult {
   uint16_t gate_wait_ms[kMaxGates];
   int32_t to_go_start_a16;
   int32_t to_go_best_a16;
-  // The watch (above): the model's prediction was there; it refused the trick (he would tip); the
-  // watch found him off balance (and stopped it); how far off the model he got at most.
+  // The model's prediction was there; the check that refused the trick (enum move_check, NONE: none did); the
+  // watch found him off balance (and stopped it).
   bool predicted;
-  bool refused;
+  uint8_t refused;
   bool off_balance;
   float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
   float over_s;
@@ -148,19 +133,18 @@ struct PlayResult {
   // (kilo.logs.battery counts its dip).
   uint8_t reached;
   float margin_mm;    // the model's least margin of his weight inside what carries him along it (predicted)
-  bool overload;    // played though over_s passes hold_over_s (a kTrickLoadWarn trick: warned, not refused)
-  uint8_t adapted;  // holds the error stream asked for (above), and their time in all
+  uint8_t adapted;  // holds the watch asked for (above), and their time in all
   uint32_t adapt_ms;
-  bool has_worst;
-  GuardWatch::Worst worst;
+  watch::Worst worst;  // the farthest he got from the model
 };
 
 class TrickPlayer {
  public:
-  // model: Kilo's body (state/kilo.h Body), which outlives the player: the predictions, the watch and the
-  // load check judge by it. still: how still he is (Kilo::now.still), which the gates ask.
-  TrickPlayer(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model, const perception::Stillness& still)
-      : link_(link), clock_(clock), log_(log), model_(model), still_(still) {}
+  // model: Kilo's body (state/kilo.h Body), which outlives the player: the predictions and the load check judge
+  // by it. still: how still he is (Kilo::now.sensed.still), which the gates ask. watch: the mind's.
+  TrickPlayer(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model, const perception::Stillness& still,
+              watch::Watch& watch)
+      : link_(link), clock_(clock), log_(log), model_(model), still_(still), watch_(watch) {}
   const planner::BodyModel& model() const { return model_; }
   // The prediction of the play under way or last (valid when result().predicted).
   const engine::Prediction& prediction() const { return pred_; }
@@ -207,8 +191,8 @@ class TrickPlayer {
   const Trick* trick() const { return trick_; }
   // The body is playing it: its keys go out (from played_at_us()).
   bool playing() const { return step_ == Step::Playing; }
-  // The error stream holds the move: no key goes out until he settles.
-  bool adapting() const { return adapt_hold_; }
+  // The watch holds the move: no key goes out until he settles.
+  bool adapting() const { return holding_; }
   // The local time of the trick's start tick on the body (0 before it).
   uint64_t played_at_us() const { return played_at_; }
   uint8_t speed() const { return speed_; }
@@ -217,11 +201,6 @@ class TrickPlayer {
   bool mirrored() const { return mirror_; }
   // POSE keys sent in this play.
   uint32_t keys_sent() const { return sent_; }
-  // The watch (its last sample: what it compared, for the flight recorder), the readings it has compared
-  // since boot, and the tick of the TELEMETRY it compared last.
-  const GuardWatch& watch() const { return watch_; }
-  uint32_t watch_samples() const { return watch_n_; }
-  uint16_t watch_tick() const { return watch_tick_; }
   // Stopped on the planned way down (Trick.land_to): the frame playing then and the one it goes on from.
   bool landing(uint8_t* from, uint8_t* to) const {
     *from = land_from_;
@@ -272,16 +251,15 @@ class TrickPlayer {
   uint32_t sent_ = 0;
   uint8_t reason_ = kDone;
 
-  GuardWatch watch_;
   // the prediction (engine/predict.h): worked out while Starting, kept for the last kCacheSize tricks
   bool predict_step(uint64_t now);  // true once there is one (or none is wanted)
   bool load_check();                // the servo load: logged; refused past what a servo holds
   const planner::BodyModel& model_;
   const perception::Stillness& still_;
+  watch::Watch& watch_;
   engine::Predictor predictor_;
   bool predicting_ = false;
   engine::Prediction pred_;
-  int16_t own_roll_[kMaxFrames] = {};  // a skill's own roll path, mirrored as it plays
   struct Cached {
     const Trick* trick;
     uint16_t crc;
@@ -293,22 +271,16 @@ class TrickPlayer {
   Cached cache_[kCacheSize] = {};
   uint8_t cache_next_ = 0;
   uint8_t from_posture_ = 0;
-  // the path's log (Trick.track_a16)
-  static constexpr uint32_t kTrackLogEvery = 5;  // TELEMETRY readings between lines (0.2 s)
-  void track_log(uint64_t at_us, const kilo_telemetry_t& tm);
-  uint32_t track_n_ = 0;
   bool land();
   bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
   uint8_t land_from_ = 0, land_to_ = 0;
-  uint32_t watch_n_ = 0;
-  uint16_t watch_tick_ = 0;
   bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent
-  // the adaptation: holding (no key goes out), since when (us since the play), the readings counted, the
-  // watch's clock held back in all (us)
-  void adapt(uint64_t at, int64_t cur);
-  bool adapt_hold_ = false;
-  uint64_t adapt_at_ = 0;
-  uint8_t adapt_n_ = 0;
+  // the watch: a reading to it and what it says done; its clock (us since the play, less the holds), the hold
+  void watch_reading(uint64_t now, int64_t cur);
+  uint32_t watch_clock(uint64_t now) const;
+  void release(int64_t cur);
+  bool holding_ = false;
+  uint64_t hold_at_ = 0;
   uint64_t held_us_ = 0;
   void stop_stream(uint8_t ticks, uint64_t now);
   void cancel_queued(int64_t cur);  // the keys queued on the body, not reached: replaced by the last reached
@@ -336,6 +308,7 @@ class TrickPlayer {
   PlayResult result_ = {};
   PlayResult previous_ = {};
   char error_[160] = {};
+  char guard_[160] = {};  // what the watch said (result().guard)
 };
 
 }  // namespace tricks

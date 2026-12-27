@@ -1,0 +1,85 @@
+// plays: each run and each trick play a recording holds, put together from its records (record/reader.h).
+#ifndef KILO_MIND_RECORD_PLAYS_H
+#define KILO_MIND_RECORD_PLAYS_H
+#include <stdint.h>
+#include <string>
+#include <vector>
+#include "record/reader.h"
+
+namespace kilo {
+namespace recording {
+
+constexpr int64_t kNoTime = INT64_MIN;
+
+struct Run {
+  uint32_t id;
+  uint8_t kind;               // enum run_kind
+  int64_t begin_us = kNoTime;  // not in the data
+  int64_t end_us = kNoTime;    // still running, or not in the data
+};
+std::vector<Run> runs(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+
+struct Play {
+  std::string trick;
+  uint32_t run = 0;             // the run's id; 0: a play without a run (the alive layer's small moves)
+  bool made = false;            // from sentences (a recording before the typed records)
+  int64_t begin_us = kNoTime;   // asked (the run's start; a play without a run: its start)
+  int64_t play_us = kNoTime;    // its start on the body: the keyframes' times count from here
+  int32_t base_tick = -1;       // the body tick (low 16 bits) its keys count from
+  int64_t end_us = kNoTime;     // not in the data
+  std::string reason = "?";     // enum play_end's name; an older mind's own word
+  std::string why;
+  int32_t speed = -1;           // 1/64
+  bool mirror = false;
+  int32_t design = -1;
+  uint8_t by = KILO_PLAY_BY_OTHER;
+  std::string mode;             // the board's at its start; empty: not said
+  int32_t battery_mv = -1, end_battery_mv = -1;
+  int32_t elapsed_ms = -1, expected_ticks = -1;
+  int64_t stop_us = kNoTime;        // stopped: from here the keys are the way down, not the frames
+  int64_t watch_stop_us = kNoTime;  // stopped by the watch, here
+  int32_t stop_cause = -1;          // enum stop_cause
+  std::string stop_why;
+  int32_t landing = 0;              // it went on into the planned way down
+  int32_t land_from = -1, land_to = -1;  // the frame playing then, the frame the landing went on from
+  bool has_verdict = false;  // PLAY_VERDICT, or VERDICT with its worst reading's own numbers put beside it
+  uint8_t refused_by = KILO_MOVE_CHECK_NONE;
+  // margin: INT16_MIN not said. reached, load_frame: 255 not said (an older play's own lines may say them without a verdict)
+  kilo_rec_play_verdict_t verdict = none();
+  static kilo_rec_play_verdict_t none() {
+    kilo_rec_play_verdict_t v{};
+    v.reached = v.load_frame = 0xFF;
+    v.load_joint = -1;
+    return v;
+  }
+};
+// What the watch made of one reading of a play, whichever records say it: EXPECTED and, by its tick, JUDGED; WATCH
+// before host.walk_format 10. A stop's way down and the walks are not among them. Pairs: the roll, TELEMETRY's pitch.
+struct Watched {
+  int64_t t_us;
+  uint16_t tick;             // the TELEMETRY's
+  uint32_t at_ms;            // the watch's clock (the play's, less holds)
+  uint8_t frame;
+  int16_t expected[2], ahead[2], room[2];  // a16
+  bool predicted[2], takes[2];             // the model predicts it; the board takes the error back
+  bool watched, past, own_band;            // a rule judged it; past the room; judged by a get-up's band
+  uint8_t over;                            // readings past the room in a row
+  int16_t action;                          // enum watch_action; -1: a recording that does not say (WATCH)
+  uint8_t rule, axis;                      // enum watch_rule, and the axis it is about
+};
+std::vector<Watched> watched(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+
+// Light sleep's starts (true) and ends: ACTIVITY's ASLEEP; before that record, the sleep's own lines.
+struct SleepChange {
+  int64_t t_us;
+  bool asleep;
+};
+std::vector<SleepChange> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+
+// Every play that begins in lo..hi, by its begin.
+std::vector<Play> plays(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+
+}  // namespace recording
+}  // namespace kilo
+
+#endif

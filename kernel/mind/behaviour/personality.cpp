@@ -1,5 +1,6 @@
 #include "behaviour/personality.h"
 
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -13,76 +14,80 @@ constexpr Weight w(Term a, Term b, double weight) { return {2, {a, b}, weight}; 
 }  // namespace
 
 // The numbers: spec [loops.drives], [loops.choose], [loops.behave], [loops.alive] and [battery].
-const Personality kPersonality = {
-    .name = "kilo",
+constexpr Personality made_of(const ModelNumbers& n) {
+  return {
+      .name = "kilo",
 
-    .initial_energy = KILO_LOOP_DRIVES_INITIAL_ENERGY,
-    .initial_curiosity = KILO_LOOP_DRIVES_INITIAL_CURIOSITY,
-    .initial_sociability = KILO_LOOP_DRIVES_INITIAL_SOCIABILITY,
-    .initial_arousal = KILO_LOOP_DRIVES_INITIAL_AROUSAL,
+      .initial_energy = n.loops.drives.initial_energy,
+      .initial_curiosity = n.loops.drives.initial_curiosity,
+      .initial_sociability = n.loops.drives.initial_sociability,
+      .initial_arousal = n.loops.drives.initial_arousal,
 
-    .drain_active = KILO_LOOP_DRIVES_DRAIN_ACTIVE,
-    .drain_idle = KILO_LOOP_DRIVES_DRAIN_IDLE,
-    .recover_rest = KILO_LOOP_DRIVES_RECOVER_REST,
-    .battery_lively_mv = KILO_BATTERY_LIVELY_MV,
-    .battery_weary_mv = KILO_BATTERY_WEARY_MV,
-    .curiosity_growth = KILO_LOOP_DRIVES_CURIOSITY_GROWTH,
-    .curiosity_satisfy = KILO_LOOP_DRIVES_CURIOSITY_SATISFY,
-    .sociability_growth = KILO_LOOP_DRIVES_SOCIABILITY_GROWTH,
-    .sociability_satisfy = KILO_LOOP_DRIVES_SOCIABILITY_SATISFY,
-    .arousal_startle = KILO_LOOP_DRIVES_AROUSAL_STARTLE,
-    .arousal_approach = KILO_LOOP_DRIVES_AROUSAL_APPROACH,
-    .arousal_half_life_s = KILO_LOOP_DRIVES_AROUSAL_HALF_LIFE_S,
+      .drain_active = n.loops.drives.drain_active,
+      .drain_idle = n.loops.drives.drain_idle,
+      .recover_rest = n.loops.drives.recover_rest,
+      .battery_lively_mv = (double)n.battery.lively_mv,
+      .battery_weary_mv = (double)n.battery.weary_mv,
+      .curiosity_growth = n.loops.drives.curiosity_growth,
+      .curiosity_satisfy = n.loops.drives.curiosity_satisfy,
+      .sociability_growth = n.loops.drives.sociability_growth,
+      .sociability_satisfy = n.loops.drives.sociability_satisfy,
+      .arousal_startle = n.loops.drives.arousal_startle,
+      .arousal_approach = n.loops.drives.arousal_approach,
+      .arousal_half_life_s = n.loops.drives.arousal_half_life_s,
 
-    // The utility of each behaviour (BehaviourId order): the sum of weight x term.
-    .weights = {
-        /* idle    */ {w(kBase, KILO_LOOP_CHOOSE_IDLE_BASE)},
-        /* explore */ {w(kCuriosity, KILO_LOOP_CHOOSE_EXPLORE_CURIOSITY), w(kEnergy, KILO_LOOP_CHOOSE_EXPLORE_ENERGY),
-                       w(kFatigue, KILO_LOOP_CHOOSE_EXPLORE_FATIGUE)},
-        /* nap     */ {w(kFatigue, KILO_LOOP_CHOOSE_NAP_FATIGUE), w(kCalm, KILO_LOOP_CHOOSE_NAP_CALM),
-                       w(kBase, KILO_LOOP_CHOOSE_NAP_BASE)},
-        /* greet   */ {w(kFace, KILO_LOOP_CHOOSE_GREET_FACE), w(kSociability, kFace, KILO_LOOP_CHOOSE_GREET_LONELY_FACE),
-                       w(kPet, KILO_LOOP_CHOOSE_GREET_PET)},
-        /* startle */ {w(kArousal, KILO_LOOP_CHOOSE_STARTLE_AROUSAL), w(kBase, KILO_LOOP_CHOOSE_STARTLE_BASE)},
-    },
+      // The utility of each behaviour (BehaviourId order): the sum of weight x term.
+      .weights = {
+          /* idle    */ {w(kBase, n.loops.choose.idle_base)},
+          /* explore */ {w(kCuriosity, n.loops.choose.explore_curiosity), w(kEnergy, n.loops.choose.explore_energy),
+                         w(kFatigue, n.loops.choose.explore_fatigue)},
+          /* nap     */ {w(kFatigue, n.loops.choose.nap_fatigue), w(kCalm, n.loops.choose.nap_calm),
+                         w(kBase, n.loops.choose.nap_base)},
+          /* greet   */ {w(kFace, n.loops.choose.greet_face), w(kSociability, kFace, n.loops.choose.greet_lonely_face),
+                         w(kPet, n.loops.choose.greet_pet)},
+          /* startle */ {w(kArousal, n.loops.choose.startle_arousal), w(kBase, n.loops.choose.startle_base)},
+      },
 
-    .sel_noise = KILO_LOOP_CHOOSE_NOISE,
-    .sel_noise_period_s = KILO_LOOP_CHOOSE_NOISE_PERIOD_S,
-    .sel_margin = KILO_LOOP_CHOOSE_MARGIN,
-    .sel_min_dwell_s = KILO_LOOP_CHOOSE_MIN_DWELL_S,
-    .urgent = 1u << kStartle | 1u << kGreet,  // may preempt before the dwell (still need the margin)
+      .sel_noise = n.loops.choose.noise,
+      .sel_noise_period_s = n.loops.choose.noise_period_s,
+      .sel_margin = n.loops.choose.margin,
+      .sel_min_dwell_s = n.loops.choose.min_dwell_s,
+      .urgent = 1u << kStartle | 1u << kGreet,  // may preempt before the dwell (still need the margin)
 
-    // The battery's marks are the mind's (protocol/model.toml [battery]): tired, he rests (balance off) until
-    // it recovers, the eyes orange; empty, he winds down and the Pi shuts down.
-    .wind_down_s = KILO_LOOP_BEHAVE_WIND_DOWN_S,
-    .fallen_settle_s = KILO_LOOP_BEHAVE_FALLEN_SETTLE_S,
+      // The battery's marks are the mind's (protocol/model.toml [battery]): tired, he rests (balance off) until
+      // it recovers, the eyes orange; empty, he winds down and the Pi shuts down.
+      .wind_down_s = n.loops.behave.wind_down_s,
+      .fallen_settle_s = n.loops.behave.fallen_settle_s,
 
-    .idle_posture = "sit",
-    .idle_look_every_s = KILO_LOOP_BEHAVE_IDLE_LOOK_EVERY_S,
-    .idle_look_chance = KILO_LOOP_BEHAVE_IDLE_LOOK_CHANCE,
-    .idle_look_pan_deg = KILO_LOOP_BEHAVE_IDLE_LOOK_PAN_DEG,
-    .idle_look_tilt_deg = KILO_LOOP_BEHAVE_IDLE_LOOK_TILT_DEG,
-    .explore_posture = "stand",
-    .explore_look_every_s = KILO_LOOP_BEHAVE_EXPLORE_LOOK_EVERY_S,
-    .explore_looks = KILO_LOOP_BEHAVE_EXPLORE_LOOKS,
-    .explore_look_pan_deg = KILO_LOOP_BEHAVE_EXPLORE_LOOK_PAN_DEG,
-    .explore_look_tilt_deg = KILO_LOOP_BEHAVE_EXPLORE_LOOK_TILT_DEG,
-    .nap_posture = "rest",
-    .nap_min_s = KILO_LOOP_BEHAVE_NAP_MIN_S,
-    .greet_trick = "hi",
-    .greet_cooldown_s = KILO_LOOP_BEHAVE_GREET_COOLDOWN_S,
-    .startle_hold_s = KILO_LOOP_BEHAVE_STARTLE_HOLD_S,
+      .idle_posture = "sit",
+      .idle_look_every_s = n.loops.behave.idle_look_every_s,
+      .idle_look_chance = n.loops.behave.idle_look_chance,
+      .idle_look_pan_deg = (double)n.loops.behave.idle_look_pan_deg,
+      .idle_look_tilt_deg = (double)n.loops.behave.idle_look_tilt_deg,
+      .explore_posture = "stand",
+      .explore_look_every_s = n.loops.behave.explore_look_every_s,
+      .explore_looks = (uint32_t)n.loops.behave.explore_looks,
+      .explore_look_pan_deg = (double)n.loops.behave.explore_look_pan_deg,
+      .explore_look_tilt_deg = (double)n.loops.behave.explore_look_tilt_deg,
+      .nap_posture = "rest",
+      .nap_min_s = n.loops.behave.nap_min_s,
+      .greet_trick = "hi",
+      .greet_cooldown_s = n.loops.behave.greet_cooldown_s,
+      .startle_hold_s = n.loops.behave.startle_hold_s,
 
-    // The alive layer (behaviour/alive.h): the small moves while Kilo idles (sitting) or explores (standing)
-    // in the random mode, the remote's A5. Now and then a trick instead: one of these, or one of the original
-    // Nybble's that the model passes (engine/skill.h), each made by the movement engine from the posture he
-    // holds and back to it (sitting, the face wash and the pee stand up first); A5 pressed while the random
-    // mode runs plays one at once.
-    .alive_trick_every_s = KILO_LOOP_ALIVE_TRICK_EVERY_S,
-    .alive_trick_speed = KILO_LOOP_ALIVE_TRICK_SPEED,
-    .n_alive_tricks = 5,
-    .alive_tricks = {"stretch", "wash_face", "pee", "sniff", "check_around"},  // never the same twice in a row
-};
+      // The alive layer (behaviour/alive.h): the small moves while Kilo idles (sitting) or explores (standing)
+      // in the random mode, the remote's A5. Now and then a trick instead: one of these, or one of the original
+      // Nybble's that the model passes (engine/skill.h), each made by the movement engine from the posture he
+      // holds and back to it (sitting, the face wash and the pee stand up first); A5 pressed while the random
+      // mode runs plays one at once.
+      .alive_trick_every_s = KILO_LOOP_ALIVE_TRICK_EVERY_S,
+      .alive_trick_speed = KILO_LOOP_ALIVE_TRICK_SPEED,
+      .n_alive_tricks = 5,
+      .alive_tricks = {"stretch", "wash_face", "pee", "sniff", "check_around"},  // never the same twice in a row
+  };
+}
+
+const Personality kPersonality = made_of(ModelNumbers());
 
 }  // namespace behaviour
 }  // namespace kilo

@@ -14,7 +14,8 @@ Pull first. Then fetch, before any write to the card or update:
 - On the server, over the network: `kilo fetch --host IP`.
 
 Both bring every boot this folder does not have yet, the same files byte
-for byte, and refresh `index.json`. Then check the index, commit the new
+for byte, refresh `index.json`, and print each new boot's run card
+(`python -m kilo.logs card FILE` prints it again). Then check the index, commit the new
 files and push, so the other machine has them.
 
 No picture is in here. A boot with the camera's pictures in it is written
@@ -101,4 +102,6 @@ Then, in plain words: what was seen. Then any numbers taken from it, each
 with how it was measured and how sure it is (e.g. "nose up about 60 deg,
 read off one video frame against the floor line, give or take 10"). Say
 what bears on Kilo's behaviour (the floor's surface, a slope, an obstacle)
-and nothing else about the room or the people in it.
+and nothing else about the room or the people in it. The run card says
+which of it the recording confirms: whether there was a fall, and whether he
+got up by himself.

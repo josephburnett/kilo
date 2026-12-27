@@ -239,9 +239,12 @@ them belongs in the spec.
 
 ## Checking a run
 
-After Kilo has run on the floor, fetch the recordings and check the whole
-boot against the model:
+After Kilo has run on the floor, fetch the recordings. The fetch ends with
+each new boot's run card: what mattered in it, on one screen. Read all of
+it before saying what happened. The card again, and then the whole boot
+against the model:
 
 ```sh
+cd mind && ../.venv/bin/python -m kilo.logs card ../data/rec-card-bNN.krec
 cd mind && ../.venv/bin/python -m kilo.logs boot ../data/rec-card-bNN.krec
 ```
