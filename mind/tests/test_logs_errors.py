@@ -6,7 +6,6 @@ are told against the earlier boots of the family; two of data/'s boots run throu
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import math
 import re
@@ -21,11 +20,12 @@ from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from built import Tape
 from kilo.vbody.core import CoreBody
-from onmodel import expected
+from kilo.logs import events, stages
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
 S = 1_000_000
+R = P.WalkRecord
 
 
 # ---- the map ---------------------------------------------------------------------------------------
@@ -51,7 +51,7 @@ def test_every_quantity_points_at_numbers_the_spec_has_and_items_the_worklist_ha
 # ---- a made-up play off the model by a known offset ------------------------------------------------
 
 NOSE_OFF, ROLL_OFF = -2.5, 1.5
-KEYS = [(25, 10.0, 0), (75, 10.0, 0), (100, 0.0, 1), (150, 0.0, 1)]  # tick after the start, nose up, angles
+KEYS = [(25, 0), (75, 0), (100, 1), (150, 1)]  # tick after the start, the angles
 
 
 def _tel(tick: int, nose_up: float, roll: float) -> P.Telemetry:
@@ -61,52 +61,42 @@ def _tel(tick: int, nose_up: float, roll: float) -> P.Telemetry:
                        tick_load=0, rx_err=0, epoch=7)
 
 
-def _offset_stream(tick0: int = 1000) -> flight.Stream:
-    """One play: its keys carry the model's attitude (the mind's own, as from 2026-12-02 on), the readings are
-    the body's answer to that path (the servos' dead time, then their first-order lag) less NOSE_OFF nose up
-    and plus ROLL_OFF roll, from the second reading on (the first is where he starts: the watch starts there)."""
-    s = Tape(boot=99)
-    t0 = 10 * S
+def _tape(attitudes: list[tuple[float, float]], readings: list[tuple[float, float]], tick0: int) -> flight.Stream:
+    """One play of KEYS, each carrying its (nose down, roll) of the model, and the readings (nose up, roll), a
+    reading every other tick."""
+    s, t0 = Tape(boot=99), 10 * S
     s.log(t0, 1, f"trick be_standing: playing (id 215, speed 64/64), from body tick {tick0}")
-    s.mark(t0, "model", {"pitch": ",".join(str(round(-v * 10)) for _, v, _ in KEYS)})
-    s.mark(t0, "model", {"roll": "0,0,0,0"})
-    s.mark(t0, "model", {"knot": ""})
-    for t, v, a in KEYS:
-        s.frame(t0 + 1000, "tx", P.Pose(
-            epoch=7, tick=tick0 + t, flags=0x1F, leg=[a * 16] * 8, head=[0, 0, 0], pitch=round(-v * 16), roll=1,
-            support=0xF))
-    ticks = range(0, 161, 2)
-    frames = [{"dur": 25, "hold": 50, "eased": 0, "pitch": -10.0, "roll": 0.0},
-              {"dur": 25, "hold": 50, "eased": 0, "pitch": 0.0, "roll": 0.0}]
-    for i, (y, _) in zip(ticks, expected(frames, ticks, 0.0, 0.0)):
-        n, r = (y + NOSE_OFF, ROLL_OFF) if i else (0.0, 0.0)
-        s.frame(t0 + i * 20_000, "rx", _tel(tick0 + i, n, r))
-    s.log(t0 + 160 * 20_000, 1, "trick be_standing: DONE after 3200 ms (expected 150 ticks)")
-    s.mark(t0 + 160 * 20_000, "end", {"reason": "DONE", "why": ""})
+    s.mark(t0, "model", {"pitch": ",".join(str(round(p * 10)) for p, _ in attitudes)})
+    for (t, a), (p, r) in zip(KEYS, attitudes):
+        s.frame(t0 + 1000, "tx", P.Pose(epoch=7, tick=tick0 + t, flags=0x1F, leg=[a * 16] * 8, head=[0, 0, 0],
+                                        pitch=round(p * 16), roll=round(r * 16), support=0xF))
+    for i, (n, r) in enumerate(readings):
+        s.frame(t0 + i * 40_000, "rx", _tel(tick0 + 2 * i, n, r))
+    end = t0 + len(readings) * 40_000
+    s.log(end, 1, "trick be_standing: DONE after 3200 ms (expected 150 ticks)")
+    s.mark(end, "end", {"reason": "DONE", "why": ""})
     return s.stream()
 
 
-@pytest.fixture
-def predictor_as_the_keys(monkeypatch):
-    """Today's predictor, asked again, says what the keys say (the test is of the reading, not the model)."""
-
-    def asked(p, start):
-        frames = []
-        for k, f in zip(p.keys, watch._key_frames(p.keys)):
-            if len(frames) == f:
-                frames.append({"pitch": k.pitch / 16, "roll": 0.0, "support": 0xF, "room": [30.0] * 4})
-        return frames, {"source": "the predictor, asked again", "tips": False,
-                        "numbers": {"margin": 20.0, "margin_frame": 0, "load_kgcm": 0.3, "load_joint": 7,
-                                    "over_s": 0.0}}
-
-    monkeypatch.setattr(watch, "_asked", asked)
+def _offset_stream(tick0: int = 1000, falls: bool = False) -> flight.Stream:
+    """One play by the model as it is today: its keys carry the attitudes the predictor gives them, the readings are
+    where the watch expects him (the servos' dead time, then their first-order lag) plus NOSE_OFF nose up and
+    ROLL_OFF roll, from the second reading on (the first is where he starts: the watch starts there). ``falls``: from
+    2 s on he goes over at 60 deg/s as well."""
+    level = [(0.0, 0.0)] * 80
+    p, = watch.plays(_tape([(0.0, 0.0)] * 4, level, tick0))  # what the model says of the keys
+    f = p.asked().frames
+    model = [(e.pitch / 16, e.roll / 16) for _, e, _, _ in stages.watched(p.asked().records)]
+    readings = [(0.0, 0.0)] + [(-n + NOSE_OFF, r + ROLL_OFF + (60 * max(0.0, i * 0.04 - 1.96) if falls else 0.0))
+                               for i, (n, r) in enumerate(model[1:], 1)]
+    return _tape([(f[k // 2]["pitch"], f[k // 2]["roll"]) for k in range(4)], readings, tick0)
 
 
-def test_a_known_offset_comes_back_frame_by_frame(predictor_as_the_keys):
+def test_a_known_offset_comes_back_frame_by_frame():
     s = _offset_stream()
     p, = watch.plays(s)
-    j = watch.judge(p)
-    assert j["source"].startswith("the mind's") and not j["off_balance"]
+    j = watch.judged(p)
+    assert j["by"] == "mind" and not j["off_balance"]
     assert [f["frame"] for f in j["frames"]] == [0, 1]
     rs = errors.trick_residuals(s, [(p, j)], [], 99)
     nose = [r for r in rs if r.quantity == "trick_nose_up"]
@@ -119,30 +109,34 @@ def test_a_known_offset_comes_back_frame_by_frame(predictor_as_the_keys):
         assert abs(r.value - ROLL_OFF) < 0.1 and abs(r.own - ROLL_OFF) < 0.1, r
 
 
-def test_past_the_room_says_which_way_and_how_far(predictor_as_the_keys, monkeypatch):
-    s = _offset_stream()
-    real = watch._asked
-
-    def tight(p, start):
-        frames, v = real(p, start)
-        for f in frames:
-            f["room"] = [0.5, 0.5, 0.5, 0.5]  # roll right side up, left side up, pitch nose down, nose up
-        return frames, v
-
-    monkeypatch.setattr(watch, "_asked", tight)
+def test_past_the_room_says_which_way_and_how_far():
+    s = _offset_stream(falls=True)
     p, = watch.plays(s)
-    j = watch.judge(p)
+    j = watch.judged(p)
     assert j["off_balance"]
     rs = errors.trick_residuals(s, [(p, j)], [], 99)
     room, = [r for r in rs if r.quantity == "past_room"]
     # measured against today's model (the predictor asked again), and beside it the mind's own
-    on = watch.judge(dataclasses.replace(p, model={}, path=[]))["onset"]
+    on = watch.judge(p)["onset"]
     assert room.value == pytest.approx(abs(on["ahead"]) - on["room"], abs=0.01) and room.value > 0
     assert room.own == pytest.approx(abs(j["onset"]["ahead"]) - j["onset"]["room"], abs=0.01)
-    way = errors._way(on["axis"], on["ahead"])
-    assert way in room.group and way in ("nose up", "right side up")
+    assert on["axis"] == "roll" and errors._way(on["axis"], on["ahead"]) == "right side up" and "right side up" in room.group
     # the frames are read up to where it went off balance, not past it
     assert sum(f["readings"] for f in j["frames"]) < j["readings"]
+
+
+def test_what_the_watch_compares_outside_a_play_is_read_from_its_records():
+    """A landing's RESIDUAL records give its mean off the model; a walk's roll, which its plan does not predict, none."""
+    s, E = Tape(boot=99), P.ExpectedFlags
+    for k, (move, flags) in enumerate(((P.WatchMove.LANDING, E.ROLL | E.PITCH), (P.WatchMove.WALK, E.PITCH))):
+        for i in range(10):
+            t, tick = (10 + 10 * k) * S + i * 40_000, 1000 + 500 * k + 2 * i
+            s.typed(t, R.EXPECTED, P.RecExpected(tick=tick, at_ms=40 * i, move=int(move), flags=int(flags)))
+            s.typed(t, R.RESIDUAL, P.RecResidual(tick=tick, roll=-3 * 16, pitch=2 * 16))
+    st = s.stream()
+    assert len(events.offs(st)) == 20
+    got = {r.quantity: (r.value, r.group) for r in errors.way_residuals(st, 99)}
+    assert got == {"way_nose_up": (-2.0, "landing"), "way_roll": (-3.0, "landing"), "walk_nose_up": (-2.0, "walk")}
 
 
 # ---- the board's law -------------------------------------------------------------------------------
@@ -214,7 +208,7 @@ def test_a_wrong_verdict_surprises_where_the_earlier_ones_were_right():
     assert "the verdict was wrong; earlier 0% wrong" in errors.format_boot(x)
 
 
-def test_the_whole_boot_check_ends_with_what_the_run_says_about_the_model(predictor_as_the_keys):
+def test_the_whole_boot_check_ends_with_what_the_run_says_about_the_model():
     c = boot.check(_offset_stream())
     assert c["errors"]["history"] is False
     assert any(r["quantity"] == "trick_nose_up" for r in c["errors"]["residuals"])

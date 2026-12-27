@@ -161,7 +161,7 @@ EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp 
 # The reader of recordings, beside their writer: only the laptop reads them.
 READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
-LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/watch.o \
+LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/run_card.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)

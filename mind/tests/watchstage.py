@@ -1,23 +1,26 @@
-"""A recorded play run through the mind's own watch (kernel/mind/watch/stages.h, by kilo.logs.watch): its keys as
-the frames they were, with what the predictor says of each now, and its readings."""
+"""A recorded play run through the mind's own watch (kernel/mind/watch/stages.h, by the replay): its keys as
+the frames they were, with what the predictor says of each now, and its readings (kilo.logs.watch Play.asked)."""
 
 from __future__ import annotations
 
-from kilo.logs import events, flight
+from kilo.logs import events, flight, stages
 from kilo.logs import watch as W
 from kilo.protocol import kilo_protocol as P
 
 
 def run(p: W.Play, move: P.WatchMove = P.WatchMove.PLAY) -> list[events.WatchSample]:
-    first = p.telemetry[0][1]
-    pred, _ = W.predict_keys(p, p.start or W.start_posture(-first.pitch / 16, first.roll / 16))
-    end = p.end_us if p.end_us is not None else 1 << 62
-    return W.asked_again(p, pred, [(t, m) for t, m in p.telemetry if p.t_us <= t <= end], move)
+    a = p.asked()
+    if move == P.WatchMove.PLAY:
+        return a.run()
 
+    def moved(kind, t, data):  # the same inputs, said to be that move's
+        if kind not in (P.WalkRecord.PATH, P.WalkRecord.EXPECTED):
+            return kind, t, data
+        r = P.RECORDS[kind][0].unpack(data)
+        r.move = int(move)
+        return kind, t, r.pack()
 
-def off(p: W.Play, w: events.WatchSample) -> float:
-    """The roll's difference from the model there, deg."""
-    return next(m.roll for _, m in p.telemetry if m.tick == w.tick) / 16 - w.expected[0]
+    return events.watched_again(stages.watched(moved(*r) for r in a.records))
 
 
 def first_stop(seen: list[events.WatchSample]) -> events.WatchSample | None:

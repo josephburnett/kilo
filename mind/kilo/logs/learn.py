@@ -217,7 +217,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         run = (e.run or None) if e is not None else None
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
                      rested_at(rest, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
-        if j.get("source", "").startswith("the predictor"):
+        if j.get("by") == "today":
             f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
         f.low_mv = min(during) if during else None
@@ -230,15 +230,13 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         if w.get("margin_mm") is not None:
             f.margin_mm = w["margin_mm"]
         nums = j.get("numbers")
-        if nums is None and p.keys and j.get("start") and not any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
+        if j.get("by") in ("mind", "kilo"):
             # the watch went by the mind's own prediction: today's predictor asked again for the margin and verdict
-            try:
-                _, v = watch._asked(p, p.start or watch.start_posture(j["start"]["nose_up"], j["start"]["roll"]))
-                nums = v["numbers"]
+            a = p.asked()
+            if a.records:
+                nums = a.numbers
                 if p.name not in watch.OWN_PATH:
-                    f.tips = bool(v.get("tips"))
-            except Exception:  # noqa: BLE001 - no core library here: the mind's numbers only
-                pass
+                    f.tips = bool(a.says["tips"])
         if nums and (f.load_kgcm is None or f.margin_mm is None):
             if f.load_kgcm is None and nums.get("load_kgcm"):
                 f.load_kgcm = round(nums["load_kgcm"], 2)
@@ -1033,7 +1031,7 @@ class HeldRun:
 
 def held_runs(s: Any, source: str = "") -> list[HeldRun]:
     """Every play with keys in a recording, asked again of today's predictor from the posture he started in
-    (kilo.logs.watch._asked), cut into runs of frames on one support: each run held RUN_MIN_S or more gives
+    (kilo.logs.watch Play.asked), cut into runs of frames on one support: each run held RUN_MIN_S or more gives
     the mean of his readings over it (from its first key, the servos' lag on, to its last) less the mean of the
     predictor's frames in it. A play that went over is cut where it left the model's band."""
     from kilo.logs import watch
@@ -1043,38 +1041,27 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
         return []
     out: list[HeldRun] = []
     for p in watch.plays(s):
-        if p.reason in ("FAILED", "REFUSED") or not p.keys or any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
+        if p.reason in ("FAILED", "REFUSED") or not p.keys or p.get_up:
             continue
         tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
         if not tel:
             continue
-        start = p.start or watch.start_posture(-tel[0][1].pitch / A16, tel[0][1].roll / A16)
-        try:
-            pred, verdict = watch._asked(p, start)
-        except Exception:  # noqa: BLE001 - no core library here: no poses
-            return out
+        pred, base = p.asked().frames, p.asked().says["base_tick"]
         j = watch.judged(p)
         cut = None
         if j.get("onset"):
             cut = p.t_us + int(j["onset"]["at_s"] * 1e6)
         outcome = "held" if p.reason == "DONE" and not j.get("off_balance") else             "off balance" if j.get("off_balance") else "stopped"
-        idx = watch._key_frames(p.keys)
-        k0 = p.keys[0].tick
-        first: dict[int, int] = {}
-        last: dict[int, int] = {}
-        for i, k in enumerate(p.keys):
-            first.setdefault(idx[i], k.tick)
-            last[idx[i]] = k.tick
-        reads = [(watch._unwrap(m.tick, k0), -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
+        reads = [(((m.tick - base + 0x8000) & 0xFFFF) - 0x8000, -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
         lag = round(engine.servo_s() / TICK_S)  # ticks: a key's pose is read this long after it
-        n = min(len(first), len(pred))
+        n = len(pred)
         f = 0
         while f < n:
             sup = pred[f]["support"]
             g = f
             while g + 1 < n and pred[g + 1]["support"] == sup:
                 g += 1
-            lo, hi = first[f] + lag, last[g] + lag
+            lo, hi = pred[f]["first"] + lag, pred[g]["last"] + lag
             w = [(a, b) for tk, a, b in reads if lo <= tk <= hi]
             if (hi - lo) * TICK_S >= RUN_MIN_S and len(w) >= 3:
                 mn = sum(-pred[k]["pitch"] for k in range(f, g + 1)) / (g - f + 1)

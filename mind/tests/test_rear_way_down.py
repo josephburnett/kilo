@@ -297,6 +297,7 @@ def test_the_b32_fixture_is_the_recording(fx32, rec32):
     if not RECORDING32.exists():
         pytest.skip("the recording is not in this checkout")
     from kilo.logs import flight, trickrec as TR, watch as W
+    from kilo.protocol import kilo_protocol as P
 
     s = flight.load(RECORDING32)
     p = next(p for p in W.plays(s) if p.name == "rear_up")
@@ -306,7 +307,9 @@ def test_the_b32_fixture_is_the_recording(fx32, rec32):
     got = np.array([g for g in got if -0.5 <= g[0] <= STOP32 + 1.5])
     assert got.shape[0] == len(rec32) and np.allclose(got, rec32[:, [0, 1, 2, 5, 8, 9]], atol=2e-3)
     assert [round((w.t_us - p.t_us) / 1e6, 3) for w in p.samples] == [w[0] for w in fx32["plays"][0]["watch"]]
-    eased = [k.angles for k in p.keys if k.flags & 0x40]
+    eased = [[h // 16 for h in m.head] + [a // 16 for a in m.leg[0::2]] + [a // 16 for a in m.leg[1::2]]
+             for t, m in ((f.t_us, f.msg) for f in s.frames if f.direction == "tx" and isinstance(f.msg, P.Pose))
+             if p.t_us - 100_000 <= t <= p.end_us and m.flags & P.PoseFlags.EASE]
     eased = [a for i, a in enumerate(eased) if i == 0 or a != eased[i - 1]]  # the stop re-sends "lower"
     assert eased == [f["angles"] for f in fx32["frames"]] == [f["angles"] for f in json.loads(FIXTURE.read_text())["frames"]]
 

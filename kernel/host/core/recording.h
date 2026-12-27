@@ -58,6 +58,24 @@ struct kr_watched {
   int32_t takes[2], watched, past, over, action, rule, axis;
 };
 
+// A play's keys put to today's predictor (asked.cpp): the posture he starts from (KILO_POSTURE_*), the board's tick its
+// clock counts from, its frames, whether the model says it tips him, the least margin, and the most a leg servo carries.
+// own: the attitudes are the recording's own model's; named: its landing's frames are known (a rear-up without its
+// frames' names: none is taken for the way down). get_up, or no keys: nothing is asked.
+struct kr_asked {
+  int32_t keys, get_up, start, base_tick, n, own, named, tips;
+  double margin_mm;
+  int32_t margin_frame, load_joint;
+  double load_kgcm, over_s;
+  char why[160];
+};
+// ... and each frame: its first and last key's tick from base_tick, the attitude at its end (TELEMETRY's, degrees).
+struct kr_asked_frame {
+  int32_t first, last;
+  double pitch, roll;
+  int32_t support;
+};
+
 // ---- the run card (run_card.cpp says how each is judged) ---------------------------------------------------
 // count: the readings past the near share (a walk: the legs landed at once).
 // Times on the card are the mind's uptime: `t0_us` taken off (as its log lines count).
@@ -153,6 +171,12 @@ int kr_guard_sagged(const char* why);  // record/old_text.h
 // Light sleep's changes as kr_run's: begin_us the start, end_us the end (kNoTime: not in the stretch).
 int kr_sleeps(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
 int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
+// The records of the watch's inputs for the play that began at play_us (kr_play), up to a stop, which the replay (core.h kc_replay_*)
+// takes: PATH, its WAYs, and each TELEMETRY with an EXPECTED that has only its clock; each as its kind (1 byte), t_us
+// (8), length (4) and payload. own: with the attitudes of the recording's own model where it has them, else today's.
+// Freed by kr_free; null: nothing to compare (o says what there is).
+uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
+int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
 
 typedef void (*kr_put_fn)(uint32_t boot, const uint8_t* data, uint32_t n, uint8_t* sha256);

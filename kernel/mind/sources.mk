@@ -65,6 +65,7 @@ MIND_SRCS += \
 # ---- tricks, perception, behaviour, remote and the Mind ------------
 MIND_SRCS += \
 	mind/watch/stages.cpp \
+	mind/watch/records.cpp \
 	mind/watch/watch.cpp \
 	mind/tricks/model.cpp \
 	mind/tricks/path.cpp \

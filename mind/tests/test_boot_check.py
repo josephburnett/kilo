@@ -9,7 +9,7 @@ from kilo.logs import boot, flight
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
 from built import Tape
-from onmodel import expected
+from kilo.logs.stages import expected
 
 S = 1_000_000
 

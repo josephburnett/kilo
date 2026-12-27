@@ -366,11 +366,17 @@ Every move takes the same path, whoever asked for it.
    now: the keys' path, as the servos would answer it (a 50 ms delay, then a
    70 ms lag). The second takes the reading less that, how fast the
    difference changes (the gyro's rate less the model's: two attitudes 40 ms
-   apart say how fast he was, not how fast he is) and for how long it has
-   grown. The third says what to
-   do about it, and whoever moves him does it. Each output is a stream of its
-   own in the recording, and the laptop runs the same three stages over a
-   recorded move (`kilo.engine.watch`).
+   apart say how fast he was, not how fast he is) and how much it grew while
+   the board's correction had time to act, by a line through the readings of
+   that time. The third says what to do about it, and whoever moves him does
+   it. What the watch is given is recorded as it is given it: the path (`PATH`,
+   and a `WAY` for each key: the attitudes, what he stands on, the room, which
+   axes the model predicts, when it is judged) and each reading's place on its
+   clock. So is each output. The laptop runs the same three stages on those
+   records (`kernel/host/core/replay.h`) and gets the same bytes. A recording
+   from before them has its path made again in one place
+   (`kernel/host/core/asked.cpp`), which also asks what today's model says of
+   the keys of any play.
 
    A reading drifting off the path holds the next keys until it settles (at
    most 3 holds a play). Two rules stop a trick or a posture move as OFF
@@ -382,9 +388,11 @@ Every move takes the same path, whoever asked for it.
    readings in a row, the move stops. Lagging behind the move, where the
    model had him a moment before, never counts. The second is for the hind
    feet, where the room is that of rigid legs and the real ones give: when
-   his roll is past the path's band and has grown on every reading for longer
-   than the board's correction takes to act, the board is losing him, and the
-   move stops while a landing is still possible. A get-up, lying, has a band
+   his roll, carried on until the board's correction acts, is past the losing
+   band, and it has grown by 2° in the time a correction already had, the
+   board is losing him, and the move stops while a landing is still possible.
+   One reading of noise, or a pause in a fall that comes in jerks, moves that
+   line little and changes nothing. A get-up, lying, has a band
    of its own.
 
    After a stop the watch follows the way down, not the move that was left,
@@ -555,7 +563,8 @@ behaviour and the idle moves.
   before the typed records, `record/old_text.cpp` makes them from the log's
   sentences, marked as made; it is the only place that reads sentences.
   The watch's records cost about 1.6 kB a second while a move
-  plays and 2 kB a second in a walk (0.05 of it the stages' timing), and
+  plays and 2.1 kB a second in a walk (0.05 of it the stages' timing), the
+  path 19 bytes and 38 for each of its keys at the start of a move, and
   the loop's 0.1 kB a second, against 3 to 4 kB a second for the rest of the
   recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at

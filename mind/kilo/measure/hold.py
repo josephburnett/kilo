@@ -62,6 +62,7 @@ from pathlib import Path
 import numpy as np
 
 from kilo import engine as E
+from kilo.logs import stages
 from kilo.planner.model import BodyModel
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, TICK_S
 
@@ -164,7 +165,7 @@ def predict(frames: list[Frame], states: list[dict], ts: np.ndarray, start: floa
     """The nose up predicted at each time (seconds since the play), and when the hind legs give (None: never
     or ``hold_over_s`` None, the model without load)."""
     st = starts(frames)
-    out = np.array(E.expected_nose_up([(f.dur, f.hold, f.cosine, x["pred"]) for f, x in zip(frames, states)], ts, start))
+    out = np.array(stages.expected_nose_up([(f.dur, f.hold, f.cosine, x["pred"]) for f, x in zip(frames, states)], ts, start))
     if hold_over_s is None:
         return out, None
     for i, s in enumerate(states):

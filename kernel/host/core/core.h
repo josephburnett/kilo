@@ -161,24 +161,6 @@ struct kc_along {
   int32_t load_joint, samples, over;
 };
 
-// A move as a recording holds it, for the watch: per frame its ticks, where the model has him at its end
-// (TELEMETRY degrees), the bend on the way (knot_u of the way along; 0: none), what he stands on (POSE support
-// bits), the room each way and the band's widening (as kc_prediction's); down: on the move's own way down.
-struct kc_watch_frame {
-  int32_t dur, hold, eased, support, down;
-  float pitch, roll, wide, knot_u, knot_pitch, knot_roll, room[4];
-};
-// A reading: ticks since the play began on the body; TELEMETRY's tick, attitude (a16) and rates (a16/s).
-struct kc_reading {
-  int32_t at, tick, pitch_a16, roll_a16, rate_pitch_a16, rate_roll_a16, rate_yaw_a16;
-};
-// What the watch's stages made of a reading (watch/stages.h; [0] the roll, [1] the pitch; degrees, deg/s; action,
-// rule and flags as the JUDGED record's). frame -1: past what a path holds, nothing compared.
-struct kc_watched {
-  int32_t tick, at_ms, frame, action, rule, axis, flags, over, growing_ms[2], lead_ms[2];
-  float expected[2], off[2], rate[2], ahead[2], room[2];
-};
-
 // A tick of a walk for the model's error: measured, predicted and corrected (degrees).
 struct kc_walk_reading {
   int64_t tick;
@@ -287,9 +269,6 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 // ---- the predictor and the rest finder
 // from: the pose he starts in, or null (frame 0's own rest). 0: the predictor could not follow it.
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* out);
-// The watch over a recorded move (watch.cpp), as what enum watch_move it is. out: one for each reading.
-void kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, int move, const kc_reading* in, int n_in,
-              kc_watched* out);
 float kc_servo_s(const kc_body* b);  // how long after a key the servos are there (watch/stages.h servo_us), s
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* out);
 // servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's EEPROM, 2 re-seated). from_R: the
@@ -313,6 +292,9 @@ int kc_replay_finish(kc_replay* r, kc_stages_says* says);
 // 1: the record just fed made a reduced picture whole, with one before it: how it moved, as the payloads of the MOTION
 // and the BLOCKS record of it (rec_motion, rec_blocks of the spec).
 int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
+// 1: the record just fed was an EXPECTED, whose path and reading came before it: what the watch makes of it, as the
+// payloads of the EXPECTED, RESIDUAL and JUDGED records.
+int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged);
 // ---- what the mind makes of the body's reports (sense.cpp)
 // The detectors over n readings, oldest first: how many events, the first `max` of them in out.
 int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max);
