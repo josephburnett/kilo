@@ -4,7 +4,7 @@ The one model ([model.servo] hold_kgcm, hold_over_s; kernel/mind/engine/rest.h l
 what each leg servo carries in a pose (his weight shared among what touches the floor, times each foot's
 horizontal distance from the joint) and that a servo past hold_kgcm gives way after hold_over_s: its joint
 folds back against the command until something else takes the weight. Every load here is that one
-function's, asked through engine-judge; this module computes none of its own.
+function's, asked through kilo.engine; this module computes none of its own.
 
 Two numbers are read off a play, and they are not the same:
 
@@ -75,8 +75,8 @@ NEAR_MM = 20.0    # front paws or knees this near the floor count as carrying (s
 B20_STOP_S = 4.92  # boot 20's guard stopped each play here
 B22 = FIXTURES / "rear_up_2026_12_02_b22.json"
 B22_WINDOW = (1.6, 3.1)  # s: from the end of the crouch to the landing's sit
-B22_TAIL_LEFT = {"tail_sign": -1.0}
-OLD_HAUNCH = {"haunch_z": -24.0}  # the rear corners at the battery's underside: the alternative the fit rejects
+B22_TAIL_LEFT = {"tail__sign": -1.0}
+OLD_HAUNCH = {"outline__haunch_z_mm": -24.0}  # the rear corners at the battery's underside: the alternative the fit rejects
 B25 = FIXTURES / "rear_up_2026_12_04_b25.json"
 B25_WINDOW = (1.6, 2.95)  # s: from the end of the crouch to the end of "up"'s move (before any stop's way down)
 B25_TALL_S, B25_UP_S = 2.48, 2.92  # "tall"'s hold's end; "up" settled
@@ -254,8 +254,6 @@ def boot22(**params) -> dict:
     (kilo.tricks.dynamics.Params): the rms of the nose up and of the roll against TELEMETRY over B22_WINDOW
     (both plays together), the least roll there (the model's; the plays'), and the nose up at the end of
     "tall"'s hold, 2.26 s (the model's; the plays' mean)."""
-    import dataclasses
-
     from kilo.tricks import dynamics as D
     from kilo.tricks.model import Keyframe, Trick
 
@@ -269,7 +267,7 @@ def boot22(**params) -> dict:
             a[j] = f["angles"][k]
         # the landing went on from "up"'s move: its hold never played
         frames.append(Keyframe(tuple(a), dur=f["dur"], hold=0 if name == "up" else f["hold"]))
-    pr = D.simulate(Trick("rear_up_b22", tuple(frames)), dataclasses.replace(D.NOMINAL, **params),
+    pr = D.simulate(Trick("rear_up_b22", tuple(frames)), D.NOMINAL.with_(**params),
                     t_end=B22_WINDOW[1] + 0.2)
     dn, dr, rec_lo, rec_tall = [], [], [], []
     for p in fx["plays"]:
@@ -295,8 +293,6 @@ def boot25(**params) -> dict:
     """Boot 25's three plays replayed on the trick dynamics with ``params`` changed from the body model: the
     nose up rms against TELEMETRY over B25_WINDOW (the three together), and the nose up at the end of "tall"
     and once "up" settled (the model's; the plays' each)."""
-    import dataclasses
-
     from kilo.tricks import dynamics as D
     from kilo.tricks.model import Keyframe, Trick
 
@@ -307,7 +303,7 @@ def boot25(**params) -> dict:
         for k, j in enumerate(CANONICAL):
             a[j] = f["angles"][k]
         kfs.append(Keyframe(tuple(a), dur=f["dur"], hold=f["hold"]))
-    pr = D.simulate(Trick("rear_up_b25", tuple(kfs)), dataclasses.replace(D.NOMINAL, **params),
+    pr = D.simulate(Trick("rear_up_b25", tuple(kfs)), D.NOMINAL.with_(**params),
                     t_end=B25_WINDOW[1] + 0.2)
     dn, rec_tall, rec_up = [], [], []
     for p in fx["plays"]:
@@ -321,16 +317,18 @@ def boot25(**params) -> dict:
             "up": float(np.interp(B25_UP_S, pr.t, pr.nose_up)), "rec_up": rec_up}
 
 
-def b25_static(sets: dict | None = None) -> dict:
+def b25_static(m: BodyModel | None = None) -> dict:
     """Boot 25's "tall" and top poses put down by the engine's rest finder (TELEMETRY nose up): "tall" from
     the crouch's pitch, the top from 40."""
     frames, _ = b25_frames()
     by = {f["name"]: f["angles"] for f in frames}
-    return {"tall": -E.rest(by["tall"], "reseated", start_pitch=18.0, sets=sets)["telemetry"][0],
-            "up": -E.rest(by["up"], "reseated", start_pitch=40.0, sets=sets)["telemetry"][0]}
+    return {"tall": -E.rest(by["tall"], "reseated", start_pitch=18.0, body=m)["telemetry"][0],
+            "up": -E.rest(by["up"], "reseated", start_pitch=40.0, body=m)["telemetry"][0]}
 
 
 def main() -> None:
+    from kilo.tricks import dynamics as D
+
     m = BodyModel()
     before = score(None, m)
     now = score(m.hold_over_s, m)
@@ -361,9 +359,9 @@ def main() -> None:
               f"{b['roll_rms']:.2f}; the least roll {b['roll_min']:+.1f}, nose up at the end of tall {b['tall']:+.1f}")
     print(f"  recorded: the least roll {b['rec_roll_min'][0]:+.1f} and {b['rec_roll_min'][1]:+.1f}, "
           f"nose up at the end of tall {b['rec_tall']:+.1f}")
-    for name, params, sets in (("the model with the rear corners 24 mm lower", OLD_HAUNCH, {"haunch_z": -24}), ("the body model", {}, None)):
+    for name, params in (("the model with the rear corners 24 mm lower", OLD_HAUNCH), ("the body model", {})):
         b = boot25(**params)
-        s = b25_static(sets)
+        s = b25_static(D.NOMINAL.with_(**params).body)
         print(f"boot 25, {name}: the dynamics' nose up rms {b['nose_rms']:.2f} deg, tall {b['tall']:+.1f}, up "
               f"{b['up']:+.1f}; the rest finder: tall {s['tall']:+.1f}, up {s['up']:+.1f}")
     print(f"  recorded: tall {', '.join(f'{x:+.1f}' for x in b['rec_tall'])}; up "

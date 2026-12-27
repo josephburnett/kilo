@@ -904,16 +904,17 @@ void test_newest_key_wins() {
 }  // namespace
 
 int main() {
-  test_key_table();
-  test_posture_keys();
-  test_gait_keys();
-  test_speed_ladder();
-  test_turn_keys();
-  test_steering();
-  test_trot_long_swing();
-  test_freeze();
-  test_behaviour_key();
-  test_rear_up_key();
-  test_newest_key_wins();
-  return report("remote");
+  return run_cases("remote", {
+      CASE(test_key_table),
+      CASE(test_posture_keys),
+      CASE(test_gait_keys),
+      CASE(test_speed_ladder),
+      CASE(test_turn_keys),
+      CASE(test_steering),
+      CASE(test_trot_long_swing),
+      CASE(test_freeze),
+      CASE(test_behaviour_key),
+      CASE(test_rear_up_key),
+      CASE(test_newest_key_wins),
+  });
 }

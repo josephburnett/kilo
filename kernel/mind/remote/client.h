@@ -15,9 +15,8 @@ namespace kilo {
 // client.py POSTURE_CHOICES -> SET_POSTURE code; "balance" is STAND with the flag. -1: unknown.
 int posture_code(const char* name);
 
-// BodyClient.set_balance(enable, kp): the gains' other values are the body's (m.balance: Kd, dead band,
-// clamp). kp 0..0.996; < 0: the body's.
-bool client_set_balance(SerialLink& link, const planner::BodyModel& m, bool enable, double kp = -1);
+// SET_BALANCE on or off, with the model's gains (m.balance).
+bool client_set_balance(SerialLink& link, const planner::BodyModel& m, bool enable);
 // BodyClient.look(pan, tilt): SET_HEAD HOLD, the tail not held, 120 deg/s.
 bool client_look(SerialLink& link, double pan_deg, double tilt_deg);
 

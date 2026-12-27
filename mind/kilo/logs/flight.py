@@ -21,7 +21,7 @@ exactly as the mind holds them.
 
 Record kinds (``P.WalkRecord``): RX/TX a body link frame (type, seq,
 payload), PLAN/PLANNER a walk's planned tick and the planner's counters,
-MARK a text line ("word key=value ..."), LOG one line of the mind's log
+MARK a text line ("word key=value ..."), REDUCED/RAW a part of a picture (``s.parts``), LOG one line of the mind's log
 (level, text), RUN the start or end of a run (``P.RunMark``: id, kind
 walk/trick, begin/end), and the typed records (PLAY_BEGIN .. PI_POWER,
 ``P.RECORDS``: a struct and its texts) in ``s.typed``: what the mind
@@ -45,7 +45,7 @@ import struct
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from kilo.logs import proto2, walkrec
 from kilo.protocol import kilo_protocol as P
@@ -55,9 +55,11 @@ BLOCK_MAGIC = P.HOST_RECORD_BLOCK_MAGIC
 BLOCK_BYTES = P.HOST_RECORD_BLOCK_BYTES
 HDR = P.RecordBlockHeader.SIZE
 _REC = struct.Struct("<BBI")
+_LONG = struct.Struct("<BBIBB")  # P.WalkRecordLongHeader: kinds from host.record_long_kind up
 PREROLL_US = P.HOST_WALK_PREROLL_MS * 1000
 POSTROLL_US = P.HOST_WALK_POSTROLL_MS * 1000
 LEVEL_TAG = "DIWE"
+NOT_A_BLOCK = 0xFFFFFFFF  # a header's seq: kilo.pictures' stand-in for bytes that were no block (records: how many)
 _MAGIC_BYTES = struct.pack("<I", BLOCK_MAGIC)
 
 
@@ -103,6 +105,18 @@ class Typed:
 
 
 @dataclass
+class PicturePart:
+    """One record of a picture (REDUCED, RAW): the part of it from ``head.offset`` on, or, in the repository's
+    copy, its size and SHA-256 (kilo.pictures puts the bytes back)."""
+    t_us: int
+    kind: int
+    head: Any              # P.RecPicture
+    size: int              # of the part's bytes
+    data: bytes | None     # None: only its digest is here
+    sha256: bytes | None
+
+
+@dataclass
 class RunSpan:
     id: int
     kind: str            # "walk" or "trick"
@@ -125,6 +139,7 @@ class Stream:
     planner: list[tuple[int, Any]] = field(default_factory=list)
     run_marks: list[tuple[int, Any]] = field(default_factory=list)  # (t_us, P.RunMark)
     typed: list[Typed] = field(default_factory=list)
+    parts: list[PicturePart] = field(default_factory=list)
     bad_records: int = 0
     garbage: int = 0     # bytes between blocks that were not a block
 
@@ -191,6 +206,7 @@ class Stream:
         s.planner = [p for p in self.planner if inside(p[0])]
         s.run_marks = [r for r in self.run_marks if inside(r[0])]
         s.typed = [r for r in self.typed if inside(r.t_us)]
+        s.parts = [r for r in self.parts if inside(r.t_us)]
         return s
 
     def of(self, kind: int) -> list[Typed]:
@@ -202,15 +218,29 @@ class Stream:
                 if f.direction == "rx" and isinstance(f.msg, P.Telemetry)]
 
 
-def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
+def raw_records(body: bytes) -> Iterator[tuple[int, int, int, int, int, int]]:
+    """A block's records as they lie: (where its header starts, kind, t_us, where its payload starts, the
+    payload's length, the bytes of it that are there: fewer when the body ends within it). It ends where not even
+    a header is left."""
     i, n = 0, len(body)
     while i + _REC.size <= n:
         kind, ln, t = _REC.unpack_from(body, i)
-        payload = body[i + _REC.size:i + _REC.size + ln]
-        if len(payload) < ln:
+        at = i + _REC.size
+        if kind >= P.HOST_RECORD_LONG_KIND:
+            if i + _LONG.size > n:
+                return
+            ln += _LONG.unpack_from(body, i)[3] << 8
+            at = i + _LONG.size
+        yield i, kind, t, at, ln, min(ln, n - at)
+        i = at + ln
+
+
+def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
+    for _, kind, t, at, ln, have in raw_records(body):
+        payload = body[at:at + have]
+        if have < ln:
             s.bad_records += 1  # cut off: the block was still being written
             return
-        i += _REC.size + ln
         ta = t0 + t
         try:
             if kind in (P.WalkRecord.RX, P.WalkRecord.TX):
@@ -238,6 +268,16 @@ def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
                 parts = bytes(payload[cls.SIZE:]).split(b"\0") if names else []
                 texts = {k: (parts[i].decode("ascii", "replace") if i < len(parts) else "") for i, k in enumerate(names)}
                 s.typed.append(Typed(ta, kind, rec, texts))
+            elif kind in (P.WalkRecord.REDUCED, P.WalkRecord.RAW):
+                h = P.RecPicture.unpack(bytes(payload[:P.RecPicture.SIZE]))
+                rest = bytes(payload[P.RecPicture.SIZE:])
+                if h.flags & P.PictureFlags.BLOCK:  # a stretch nothing could be read in
+                    s.bad_records += 1
+                elif h.flags & P.PictureFlags.DIGEST:
+                    d = P.PictureDigest.unpack(rest)
+                    s.parts.append(PicturePart(ta, kind, h, d.bytes, None, bytes(d.sha256)))
+                else:
+                    s.parts.append(PicturePart(ta, kind, h, len(rest), rest, None))
             else:
                 s.bad_records += 1
         except (IndexError, P.PayloadError, struct.error):
@@ -290,6 +330,10 @@ def parse_blocks(data: bytes, meta: dict[str, Any] | None = None) -> Stream:
             i = j
             continue
         h = P.RecordBlockHeader.unpack(data[i:i + HDR])
+        if h.seq == NOT_A_BLOCK:  # what lay between two blocks (kilo.pictures)
+            s.garbage += h.records
+            i += h.used
+            continue
         t0 = (h.t0_us_hi << 32) | h.t0_us_lo
         b = Block(h.seq, h.boot, t0, h.used, h.records, h.skipped, h.crc32, i, min(h.used, n - i))
         s.blocks.append(b)
@@ -319,6 +363,7 @@ def parse_blocks(data: bytes, meta: dict[str, Any] | None = None) -> Stream:
     s.planner.sort(key=lambda x: x[0])
     s.run_marks.sort(key=lambda x: x[0])
     s.typed.sort(key=lambda x: x.t_us)
+    s.parts.sort(key=lambda x: (x.t_us, x.head.offset))
     return s
 
 

@@ -8,8 +8,10 @@ import numpy as np
 import pytest
 
 from kilo.calibration import POSTURES
+from kilo.planner.model import BodyModel
 from kilo.tricks import dynamics as D
 from kilo.tricks import righting as R
+from kilo.tricks.model import JOINT_IDS
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -84,39 +86,23 @@ def test_the_fixture_is_what_the_docs_say():
 
 
 # ---- the simulator lying down --------------------------------------------------------------------
-def test_simulate_is_unchanged_without_a_lying_start():
-    """R0 and kin default to what dynamics.simulate always did (the tricks' checks rest on it)."""
-    fr = [(dict(D.STAND, lf_knee=40.0), 5, 5)]
-    a = D.simulate(fr, D.NOMINAL, t_end=0.3)
-    b = D.simulate(fr, D.NOMINAL, t_end=0.3, R0=None, kin=D.Kin(D.NOMINAL))
-    assert np.array_equal(a.nose_up, b.nose_up) and np.array_equal(a.roll, b.roll)
-    assert len(a.up) == len(a.t) and a.up[0][2] > 0.99
-
-
-def test_kin_lying_has_a_head_that_moves_and_hips():
-    kin = R.KinLying(D.NOMINAL)
+def test_lying_he_has_a_head_that_moves_and_hips():
     q = dict(D.STAND)
-    P, c, I = kin.state(q)
-    assert len(P) == kin.n == len(kin.labels) == len(kin.radius)
-    assert not any(lb.startswith("nose_") for lb in kin.labels)
-    for lb in R.HEAD_LABELS + ("lf_hip", "rb_hip"):
-        assert lb in kin.labels
-    i = kin.labels.index("muzzle_l")
-    j = kin.labels.index("ear_l")
-    P2, c2, _ = kin.state(dict(q, head_pan=60.0))
-    assert P2[i][1] - P[i][1] > 20.0                                  # the muzzle swings left...
-    assert 0.3 < c2[1] - c[1] < 3.0 and c2[0] < c[0]                  # ...and the head's mass with it
-    assert kin.internal and not D.Kin(D.NOMINAL).__dict__.get("internal", False)
-    P3, _, _ = kin.state(dict(q, head_tilt=-70.0))
-    assert P3[i][2] < P[i][2] - 20.0 and P3[j][0] > P[j][0]          # nose down, ears forward
-    # the feet, knees and tail are dynamics.Kin's own; the hips, the knees and the top edges the model's
-    P0, _, _ = D.Kin(D.NOMINAL).state(q)
-    assert P[:9] == pytest.approx(P0[:9])
-    from kilo.planner.model import BodyModel
+    P, r, c, _ = D.shape(R.LYING, q, lying=True)
+    P0, r0, _, _ = D.shape(R.LYING, q)
+    head = {"ear_l", "ear_r", "cheek_l", "cheek_r", "muzzle_l", "muzzle_r", "chin_l", "chin_r"}
+    hips = {"lf_hip", "rf_hip", "rb_hip", "lb_hip"}
+    assert set(P) - set(P0) == head | hips and set(P0) - set(P) == {"nose_l", "nose_r"}
+    P2, _, c2, _ = D.shape(R.LYING, dict(q, head_pan=60.0), lying=True)
+    assert P2["muzzle_l"][1] - P["muzzle_l"][1] > 20.0                  # the muzzle swings left...
+    assert 0.3 < c2[1] - c[1] < 3.0 and c2[0] < c[0]                    # ...and the head's mass with it
+    P3, _, _, _ = D.shape(R.LYING, dict(q, head_tilt=-70.0), lying=True)
+    assert P3["muzzle_l"][2] < P["muzzle_l"][2] - 20.0 and P3["ear_l"][0] > P["ear_l"][0]  # nose down, ears forward
+    # the rest of him is the standing dynamics'; the hips, the knees and the top edges the model's
+    assert all(P[k] == pytest.approx(P0[k]) for k in set(P) & set(P0))
     o = BodyModel().outline
-    assert kin.radius[kin.labels.index("lf_hip")] == o.hip_r_mm and kin.radius[kin.labels.index("rb_knee")] == o.knee_r_mm
-    top = P[kin.labels.index("top_l")]
-    assert top[1] == pytest.approx(o.top_half_width_mm) and top[2] == pytest.approx(o.pi_top_z_mm)
+    assert r["lf_hip"] == o.hip_r_mm and r["rb_knee"] == r0["rb_knee"] == o.knee_r_mm
+    assert P["top_l"][1] == pytest.approx(o.top_half_width_mm) and P["top_l"][2] == pytest.approx(o.pi_top_z_mm)
     assert R.LYING.mu == o.floor_mu
 
 
@@ -126,8 +112,7 @@ def test_on_his_back_the_model_lies_as_kilo_lay():
     tr = fall["tries"][0]
     up0 = R.up_of(*tr["start"])
     st = R.start_joints(fall, 1)
-    pr = D.simulate([(st, 1, 0)], R.LYING, start=st, settle_s=1.0, t_end=0.1, R0=R.r0_for(up0),
-                    kin=R.KinLying(R.LYING))
+    pr = D.simulate([(st, 1, 0)], R.LYING, start=st, settle_s=1.0, t_end=0.1, R0=R.r0_for(up0), lying=True)
     assert R.angle(np.array(pr.up[-1]), up0) < 8.0
     assert R.lying(np.array(pr.up[-1])) == "on his back"
 
@@ -163,7 +148,7 @@ def test_the_model_against_the_recordings():
     320 to 343 deg/s, Kilo 260 to 327: the throw is stronger in the model) and within 25 % of it; rc's four
     floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of boot 8 (the model gets
     him up) and the slow kick (twice Kilo's turn)."""
-    c = R.check(workers=4)
+    c = R.check()
     assert [(x["left"], x["righted"], x["kilo_righted"]) for x in c["pops"]] == \
         [(True, False, False)] + [(False, True, True)] * 5
     left, *right = c["pops"]
@@ -204,21 +189,21 @@ def test_the_left_hind_stops_short():
     left throw's hind leg ends 6 degrees short. In the fitted model that decides boot 20's left try: with the left
     hind reaching 97 the same throw gets him up."""
     from kilo import engine as E
-    from kilo.tricks import stance as T
+    body = BodyModel()
+    as_97 = R.left_hind_97().czp_reseated
     assert E.pop(windup=1.0)["frames"][2][0]["rb_shoulder"] == 97.0
     # the engine builds each side to the reach of the servos that play it: over his left the
     # throw asks the left hind for 91 (and the left front for -99, rc's); boot 20 asked it for 97
     left_thr = E.pop(left=True, windup=1.0)["frames"][2][0]
     assert (left_thr["rb_shoulder"], left_thr["rf_shoulder"]) == (91.0, -99.0)
     assert R.pop_frames(True, 1.0, as_boot20=True)[0][2][0]["lb_shoulder"] == 97.0
-    assert E.pop(left=True, windup=1.0, czp={11: R.LB_97_CZP})["frames"][2][0]["rb_shoulder"] == 97.0
-    assert T.reach(10, D.NOMINAL.czp)[1] == pytest.approx(97.1, abs=0.1)
-    assert T.reach(11, D.NOMINAL.czp)[1] == pytest.approx(91.3, abs=0.1)
-    assert T.reach(11, tuple(R.LB_97_CZP if j == 11 else c for j, c in enumerate(D.NOMINAL.czp)))[1] >= 97.0
+    assert E.pop(left=True, windup=1.0, body=R.left_hind_97())["frames"][2][0]["rb_shoulder"] == 97.0
+    assert body.joint_reach(10, body.czp_reseated[10])[1] == pytest.approx(97.1, abs=0.1)
+    assert body.joint_reach(11)[1] == pytest.approx(91.3, abs=0.1)
+    assert body.joint_reach(11, as_97[11])[1] >= 97.0
     left = R.pops()[0]
     assert not R.pop_replay(left)["righted"]
-    p97 = R.LYING.with_(czp=tuple(R.LB_97_CZP if j == 11 else c for j, c in enumerate(R.LYING.czp)))
-    assert R.pop_replay(left, p97)["righted"]
+    assert R.pop_replay(left, R.LYING.with_(body=R.left_hind_97()))["righted"]
 
 
 # ---- the engine's get-up (kernel/mind/engine/pop.h) ---------------------------------------------------
@@ -227,11 +212,12 @@ def test_the_engines_pop():
     at): inside what every joint reaches, the head clear of the front legs (rc's turn kept, since it looks away
     from the throwing legs; capped when not known), the gates; the model's attitude at each pose and the load."""
     from kilo import engine as E
-    p = E.pop()
-    kin = R.KinLying(D.NOMINAL)
+    p, body = E.pop(), BodyModel()
     assert len(p["frames"]) == 4 and not p["mirror"] and p["head_clear"] > 0 and p["lead_ms"] == 80
     for js, _, _, _ in p["frames"]:
-        assert kin.clamp(js) == pytest.approx(js, abs=1.0)
+        for k, a in js.items():
+            lo, hi = body.joint_reach(JOINT_IDS[k], body.czp_reseated[JOINT_IDS[k]])
+            assert lo - 1.0 <= a <= hi + 1.0, (k, a)
     wind, settle, thr, catch = (f[0] for f in p["frames"])
     assert settle == wind and p["frames"][1][1:3] == (1, 15)
     assert (wind["head_pan"], thr["head_pan"], wind["head_tilt"], thr["head_tilt"]) == (30.0, 62.0, -74.0, 0.0)
@@ -239,7 +225,7 @@ def test_the_engines_pop():
     assert p["gates"] == [(1, 1, 0.0, 0, 25), (2, 2, 85.0, 80, 40)]
     assert E.pop(windup=1.0)["throw_ticks"] > p["throw_ticks"] == 13
     assert E.pop(left=True)["mirror"]
-    assert 0 < E.pop(pan_sign=0.0)["frames"][2][0]["head_pan"] < 62.0
+    assert 0 < E.pop(body=R.pan_unknown())["frames"][2][0]["head_pan"] < 62.0
     # where the model has him: on his back (pitch reflected about +-180), the wind-up there, the throw's mark on
     # his right side, the catch standing; the load, counted per foot, passes what a servo holds only for an instant
     (lp, lr), att = p["lie"], p["attitudes"]
@@ -259,7 +245,7 @@ def test_the_gates_in_the_dynamics():
     assert r.righted and [e[1].split(" after")[0] for e in r.events] == ["gate 0 met", "gate 1 met"]
     r = R.play_pop(R.up_of(0.0, -10.0), rest)
     assert r.events[-1][1] == "gate 1 met after 0 ms" and r.best_to_go < 30.0
-    r = R.play_pop(R.up_of(-172.7, -177.4), rest, frames=R.pop_frames(False, 1.0, True, pan_sign=0.0))
+    r = R.play_pop(R.up_of(-172.7, -177.4), rest, frames=R.pop_frames(False, 1.0, True, R.pan_unknown()))
     assert not r.righted and [e[1].split(" after")[0] for e in r.events] == ["gate 0 met", "gate 1 stalled"]
 
 

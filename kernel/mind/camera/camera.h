@@ -12,6 +12,9 @@
 namespace kilo {
 namespace camera {
 
+// The picture the camera is asked for: the driver's smallest, the whole field of view.
+constexpr uint32_t kWidth = 640, kHeight = 480;
+
 // A whole frame in memory: raw Bayer, a pixel in the low 10 bits of each word, even rows G B G B .., odd rows
 // R G R G ..
 struct Frame {

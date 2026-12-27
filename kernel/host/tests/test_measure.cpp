@@ -193,7 +193,7 @@ struct Rig : MindRig {
 
 MindConfig cfg() {
   MindConfig c = MindRig::remote_cfg();
-  c.balance_kp = 0.5;  // a balance goal held from the start: the routine turns it off and back
+  c.balance = true;  // a balance goal held from the start: the routine turns it off and back
   return c;
 }
 
@@ -490,12 +490,13 @@ int main(int argc, char** argv) {
   const char* path = "tests/measure_vectors.txt";
   for (int i = 1; i < argc; i++)
     if (std::strstr(argv[i], "measure_vectors")) path = argv[i];
-  test_vectors(path);
-  test_full_run();
-  test_stops();
-  test_fall_and_tilt();
-  test_refusals();
-  test_tip();
-  test_lean_is_not_a_tip();
-  return report("measure");
+  return run_cases("measure", {
+      {"test_vectors", [path] { test_vectors(path); }},
+      CASE(test_full_run),
+      CASE(test_stops),
+      CASE(test_fall_and_tilt),
+      CASE(test_refusals),
+      CASE(test_tip),
+      CASE(test_lean_is_not_a_tip),
+  });
 }

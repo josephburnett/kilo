@@ -74,6 +74,16 @@ def turned(t: np.ndarray, rate: np.ndarray, lo: float, hi: float) -> float:
     return float(np.sum(rate[m] * np.diff(t, prepend=t[0])[m]))
 
 
+def _turned(w: np.ndarray, dt: float) -> np.ndarray:
+    """The turn at rate w (rad/s) for dt."""
+    n = float(np.linalg.norm(w))
+    if n * dt < 1e-12:
+        return np.eye(3)
+    a = w / n
+    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    return np.eye(3) + math.sin(n * dt) * K + (1 - math.cos(n * dt)) * (K @ K)
+
+
 def rec_turn(a: np.ndarray) -> np.ndarray:
     return D.turn_rate(a[:, 1], a[:, 2], a[:, 3:6])
 
@@ -81,7 +91,7 @@ def rec_turn(a: np.ndarray) -> np.ndarray:
 def replay(fx: dict, p=N, t_end: float = 6.1):
     """The play on the dynamics, the board playing the keys boot 31's mind sent: (prediction, its turn rate, the
     board's log)."""
-    b = Board(None, None, czp=p.czp, sent=fx["plays"][0]["keys"])
+    b = Board(None, None, czp=p.body.czp_reseated, sent=fx["plays"][0]["keys"])
     try:
         pr = D.simulate(trick_of(fx["frames"]), p, end=D.STAND, t_end=t_end, board=b)
     finally:
@@ -145,8 +155,8 @@ def test_the_play_as_recorded(fx, rec):
          np.array([[1, 0, 0], [0, math.cos(-ro), -math.sin(-ro)], [0, math.sin(-ro), math.cos(-ro)]]))
     for i in range(i0 + 1, int(np.argmin(abs(t - STOP))) + 1):
         w = np.radians(0.5 * (rec[i, [4, 3, 5]] + rec[i - 1, [4, 3, 5]]) * np.array([-1, 1, 1]))
-        R = R @ D._rotvec(w, t[i] - t[i - 1])
-        pitch, roll = D.T.attitude(R)
+        R = R @ _turned(w, t[i] - t[i - 1])
+        pitch, roll = D.attitude(R)
         assert abs(pitch - rec[i, 1]) < 2.0 and abs(roll - rec[i, 2]) < 2.0, (t[i], pitch, roll, rec[i, 1:3])
 
 
@@ -178,13 +188,13 @@ def test_the_dynamics_against_the_play(fx, rec):
 @pytest.mark.parametrize("name, p, why", [
     # a slower right hind knee: the right signs (the rise turns him left and leans him left, the lower turns him
     # right and rolls him right), at a quarter of the size; and it leans boot 28's stand to his left, which leaned right
-    ("right hind knee 60 ms slower", N.with_(tau_d=(("rb_knee", 60.0),)), "small"),
+    ("right hind knee 60 ms slower", N.with_(servo_tau_d_ms=D.per_joint(rb_knee=60.0)), "small"),
     # a hind shoulder 5 ms late: the rise rolls him past what was recorded before the way down turns him at all
-    ("left hind shoulder 5 ms late", N.with_(lag_d=(("lb_shoulder", 5.0),)), "rise"),
+    ("left hind shoulder 5 ms late", N.with_(servo_lag_d_ms=D.per_joint(lb_shoulder=5.0)), "rise"),
     # a hind foot that grips at 0.15 (low for plastic on wood): nothing turns him; it slides
     ("left hind foot mu 0.15", N.with_(mu_at=(("lb_foot", 0.15),)), "small"),
     # the lean to his left as the stand's start (the centre of mass 6 mm left): the turn goes to his left
-    ("centre of mass 6 mm left", N.with_(com_dy=N.com_dy + 6), "wrong way"),
+    ("centre of mass 6 mm left", N.with_(com_dy_mm=N.body.com_dy_mm + 6), "wrong way"),
 ])
 def test_no_one_cause_turns_him_as_he_turned(fx, rec, name, p, why):
     """The candidates, each a physical change with a number, on the play as sent. None turns him the 12 deg he
@@ -232,7 +242,7 @@ def test_the_tripod_balance_rocks_the_model_not_kilo(fx, rec):
     k = round(0.99 * 256) * 128 / 256 / 256
     assert abs(-k * (roll - corr - 0.5 - 2.0) - corr) < 0.1
     assert np.ptp(rec[st, 2]) < 1.4 and np.ptp(rec[st, 8]) < 0.55
-    pr, _, log = replay(fx, N.with_(com_dy=N.com_dy + 4), t_end=5.45)
+    pr, _, log = replay(fx, N.with_(com_dy_mm=N.body.com_dy_mm + 4), t_end=5.45)
     w = (pr.t > 3.5) & (pr.t < 5.4)
     bk = np.array([g["k"] for g in log]) * D.TICK_S
     bc = np.array([g["corr"][0] for g in log])[(bk > 3.5) & (bk < 5.4)] / 16
@@ -251,11 +261,11 @@ def test_the_settle_rests_on_the_tail(fx):
     settle = lambda p: float(np.interp(2.2, (pr := D.simulate(t31, p, t_end=2.5)).t, pr.nose_up))  # noqa: E731
     base = settle(N)
     assert 22.6 < base < 23.6
-    for p in (N.with_(com_dx=N.com_dx + 3), N.with_(com_dx=N.com_dx - 3), N.with_(com_dz=N.com_dz + 10),
+    for p in (N.with_(com_dx_mm=N.body.com_dx_mm + 3), N.with_(com_dx_mm=N.body.com_dx_mm - 3), N.with_(com_dz_mm=N.body.com_dz_mm + 10),
               N.with_(offsets=(("rb_knee", 4.0), ("lb_knee", 4.0))), N.with_(offsets=(("rf_shoulder", 4.0), ("lf_shoulder", 4.0))),
-              N.with_(sag=N.sag + 1.5)):
+              N.with_(sag_deg_per_kg_cm=N.body.sag_deg_per_kg_cm + 1.5)):
         assert abs(settle(p) - base) < 1.0
-    tail = N.with_(tail_droop_deg=N.tail_droop_deg - 9)
+    tail = N.with_(tail__droop_deg=N.body.tail.droop_deg - 9)
     pr = D.simulate(t28, tail, t_end=3.4)
     assert abs(settle(tail) - 26.5) < 0.5 and abs(float(np.interp(2.15, pr.t, pr.nose_up)) - 26.4) < 0.5
     assert float(np.interp(3.2, pr.t, pr.nose_up)) - 53.0 > 3.0
@@ -268,7 +278,7 @@ def test_a_hind_knee_leans_both_stands_the_same_way(fx):
     b28 = json.loads(B28.read_text())
     t28, t31 = trick_of(b28["frames"][:5]), trick_of(fx["frames"][:5])
     for p in (N.with_(offsets=(("rb_knee", 2.0),)), N.with_(offsets=(("lb_knee", -2.0),)),
-              N.with_(give=(("lb_knee", 2.0),)), N.with_(give=(("rb_knee", 2.0),))):
+              N.with_(servo_give=D.per_joint(1.0, lb_knee=2.0)), N.with_(servo_give=D.per_joint(1.0, rb_knee=2.0))):
         r28 = float(np.interp(3.3, (a := D.simulate(t28, p, t_end=3.4)).t, a.roll)) - 0.5
         r31 = float(np.interp(3.5, (b := D.simulate(t31, p, t_end=3.6)).t, b.roll)) - 0.5
         assert r28 * r31 > 0 and min(abs(r28), abs(r31)) > 0.5, (p, r28, r31)
@@ -363,7 +373,7 @@ def test_the_dynamics_do_not_reproduce_b32(fx32, rec32):
     has it within about 4 mm of the middle) turns and rolls him the right way, but by 2 deg where he went 12 and
     19: the tail is not the cause on this model."""
     def run(p):
-        b = Board(None, None, czp=p.czp, sent=fx32["plays"][0]["keys"])
+        b = Board(None, None, czp=p.body.czp_reseated, sent=fx32["plays"][0]["keys"])
         try:
             pr = D.simulate(trick_of(fx32["frames"]), p, end=D.STAND, t_end=STOP32 + 0.05, board=b)
         finally:

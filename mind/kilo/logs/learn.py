@@ -70,7 +70,7 @@ each trot diagonal counted once) and says when they are too few to fit.
 
 Fixtures (mind/tests/fixtures: plays of boots whose recordings are on another machine) join the strength
 and margin readings unless ``--no-fixtures``: the predictor (``kilo.engine.predict``, the kernel's own,
-through engine-judge) asked for each one's frames gives its margin and servo load. A recording of the same
+through kilo.core) asked for each one's frames gives its margin and servo load. A recording of the same
 boot and play, when handed, replaces the fixture's play.
 """
 
@@ -235,7 +235,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
                 nums = v["numbers"]
                 if p.name not in watch.OWN_PATH:
                     f.tips = bool(v.get("tips"))
-            except Exception:  # noqa: BLE001 - no engine-judge here: the mind's numbers only
+            except Exception:  # noqa: BLE001 - no core library here: the mind's numbers only
                 pass
         if nums and (f.load_kgcm is None or f.margin_mm is None):
             if f.load_kgcm is None and nums.get("load_kgcm"):
@@ -1073,7 +1073,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
         start = p.start or watch.start_posture(-tel[0][1].pitch / A16, tel[0][1].roll / A16)
         try:
             pred, verdict = watch._asked(p, start)
-        except Exception:  # noqa: BLE001 - no engine-judge here: no poses
+        except Exception:  # noqa: BLE001 - no core library here: no poses
             return out
         j = watch.judged(p)
         cut = None
@@ -1571,7 +1571,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
             L.append(f"| {p['move']} | {p['support']} | {p['runs']} | {','.join(map(str, p['boots']))} | "
                      f"{p['model_nose_up']:+.1f} | {p['model_roll']:+.1f} | {mr(p['d_nose_up'])} | {mr(p['d_roll'])} |")
         if not po["poses"]:
-            L.append("no held run in these recordings (or no engine-judge to ask)")
+            L.append("no held run in these recordings (or no core library to ask)")
     if "rock" in sections and "rock" in d:
         rk = d["rock"]
         L += ["", f"the trot's rock against the model's pendulum ([model.travel] trot_rock_extra_ms {rk['extra_ms']}): "

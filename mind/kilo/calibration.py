@@ -14,8 +14,7 @@ body's joint limits clamp first. So a joint reaches
 and a larger offset moves the whole pulse window by the offset, the joint's
 angles the same way (+ offset: the joint at angle 0 sits further toward +).
 
-a2p and b are Kilo's (from his legacy EEPROM, which the body keeps;
-kilo.tricks.stance): 10.963 us per degree for every joint, b 600 us.
+a2p and b are Kilo's (from his legacy EEPROM, which the body keeps): 10.963 us per degree for every joint, b 600 us.
 The protocol does not report them; they change only with a new EEPROM.
 
 What is asked (``ASKED``): every angle the body is sent, after the joint
@@ -61,7 +60,7 @@ WHAT = {"head_pan": "head pan", "head_tilt": "head tilt", "tail": "tail",
         "rb_knee": "right hind lower leg", "lb_knee": "left hind lower leg"}
 
 # servo = zero + dir * angle (degrees), pulse = (A2P * servo + B_US * 1000) / 1000 us, clamped to
-# PULSE_MIN..PULSE_MAX (joints.cpp; a2p and b from Kilo's legacy EEPROM, kilo.tricks.stance).
+# PULSE_MIN..PULSE_MAX (joints.cpp; a2p and b from Kilo's legacy EEPROM).
 A2P = int(P.MODEL_SERVO_A2P_X1000)   # us per servo degree x 1000 (every joint; spec [model.servo])
 B_US = int(P.MODEL_SERVO_B_US)
 PULSE_MIN, PULSE_MAX = (int(v) for v in P.MODEL_SERVO_PULSE_US)
@@ -190,7 +189,7 @@ def compute_asked(ticks: int = 200) -> dict[str, dict[int, Asked]]:
     model = BodyModel()
     for gait, d, f, steer, label in _gait_cases():
         # the trot's quick stop from its long stride squares up from near the reach
-        at = [f"{ticks}:halt"] if gait == "trot" else []
+        at = [(ticks, "halt")] if gait == "trot" else []
         plans, _, _ = engine.plan(gait, DEFAULT_SPEED[gait] * f, ticks=3 * ticks if at else ticks, at=at,
                                   direction=d, steer=steer)
         for tp in plans:

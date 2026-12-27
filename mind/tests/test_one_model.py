@@ -11,6 +11,7 @@ bindings and kilo.planner.model.BodyModel.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 import shutil
@@ -26,8 +27,6 @@ from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
-from kilo.tricks import sagittal as S
-from kilo.tricks import stance as T
 
 REPO = Path(__file__).resolve().parents[2]
 M = BodyModel()
@@ -42,13 +41,7 @@ def code(path: str) -> str:
 # ---- (a) no body number typed outside the spec again ----------------------------------------------
 # file -> patterns that must not come back (each a hand-typed copy of a model number)
 TYPED_AGAIN = {
-    "mind/kilo/tricks/dynamics.py": [r"lag_ms: float = \d", r"tau_ms: float = \d", r"SLEW_DEG_TICK = \d",
-                                     r"FITTED = Params\(com_dx=", r"tail_len: float = \d",
-                                     r"tail_droop_deg: float = \d", r"(belly|haunch)_z: float = -?\d", r"130 \*\* 2",
-                                     r"imu_pitch: float = -?\d", r"^STAND = \{", r"^SIT = \{", r"\b88 if j =="],
-    "mind/kilo/tricks/sagittal.py": [r"tail_\w+: float = -?\d", r"(rear_x|belly_z|haunch_z|back_z|pi_rear_x|pi_top_z|nose_x"
-                                     r"|nose_z): float = -?\d"],
-    "mind/kilo/tricks/stance.py": [r"KILO_CZP = \(", r"half_width: float = \d", r"imu_pitch: float = -?\d"],
+    "mind/kilo/tricks/dynamics.py": [r"(com_d[xyz]|sag|lag_ms|tau_ms|mu)\w*: float = -?\d", r"^STAND = \{", r"^SIT = \{"],
     "kernel/mind/engine/gait.h": [r"kFit\w+", r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d"],
     "kernel/mind/engine/gait.cpp": [r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d", r"Pendulum\{\(?\w*\)?\d"],
     "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d", r"kReact\w* = \d"],
@@ -114,15 +107,22 @@ def _words(name: str) -> set[str]:
     return {w for w in re.split(r"[_.]+", name) if len(w) >= 3 and w not in GENERIC_WORDS}
 
 
-def typed_model_numbers(text: str, python: bool) -> list[tuple[str, str, str]]:
-    """Named constants (C++ k-names and fields, Python names and dataclass fields) whose value is a
-    [model] number and whose name says it is that number: (name, value, model key)."""
+@functools.cache
+def _by_value() -> dict[float, list[tuple[str, str]]]:
+    """The [model] numbers: value -> (table, key) of each that has it."""
     spec = tomllib.loads(code("protocol/spec.toml"))["model"]
     by_value: dict[float, list[tuple[str, str]]] = {}
     for k, v in spec.items():
         for table, key, x in ([(k, kk, vv) for kk, vv in v.items()] if isinstance(v, dict) else [("", k, v)]):
             if table != "about" and isinstance(x, (int, float)) and not isinstance(x, bool):
                 by_value.setdefault(float(x), []).append((table, key))
+    return by_value
+
+
+def typed_model_numbers(text: str, python: bool) -> list[tuple[str, str, str]]:
+    """Named constants (C++ k-names and fields, Python names and dataclass fields) whose value is a
+    [model] number and whose name says it is that number: (name, value, model key)."""
+    by_value = _by_value()
     num = r"\(?(?:\(\w+\))?\s*(-?\d+(?:\.\d+)?)[fF]?\)?"
     if python:
         rx = re.compile(r"^\s*([A-Za-z_]\w*)\s*(?::\s*[\w\[\], |]+)?\s*=\s*" + num + r"\s*(?:#.*)?$", re.M)
@@ -223,31 +223,13 @@ def test_the_moved_numbers_are_the_models():
 
 
 def test_the_consumers_read_the_model():
-    # the tricks' geometry: the model's tail, outline, servo zeros
-    g = S.Geometry()
-    assert (g.tail_pivot_x, g.tail_pivot_z, g.tail_len, g.tail_droop_deg, g.tail_axis_deg, g.tail_sign, g.tail_g,
-            g.tail_com_frac) == (M.tail.pivot_x_mm, M.tail.pivot_z_mm, M.tail.len_mm, M.tail.droop_deg,
-                                 M.tail.axis_deg, M.tail.sign, M.tail.g, M.tail.com_frac)
-    assert (g.rear_x, g.belly_z, g.haunch_z, g.back_z, g.pi_rear_x, g.pi_top_z, g.nose_x, g.nose_z) == (
-        M.outline.rear_x_mm, M.outline.belly_z_mm, M.outline.haunch_z_mm, M.outline.back_z_mm, M.outline.pi_rear_x_mm,
-        M.outline.pi_top_z_mm, M.outline.nose_x_mm, M.outline.nose_z_mm)
-    assert S.Geometry.of(M) == g and T.Geometry3().half_width == M.outline.half_width_mm
-    assert T.KILO_CZP == tuple(P.MODEL_SERVO_CZP) == M.czp
-    assert D.DESIGN_CZP == M.czp_reseated and D.DESIGN_CZP[10] == P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP
-    assert [j for j, (a, b) in enumerate(zip(D.DESIGN_CZP, T.KILO_CZP)) if a != b] == [10]
-    # the dynamics: the model's servo response and slew; its defaults are the model's corrections
-    assert (D.NOMINAL.lag_ms, D.NOMINAL.tau_ms, D.SLEW_DEG_TICK) == (M.servo_lag_ms, M.servo_tau_ms,
-                                                                     M.slew_deg_per_tick)
-    assert (D.NOMINAL.com_dx, D.NOMINAL.com_dy, D.NOMINAL.com_dz, D.NOMINAL.sag) == (
-        M.com_dx_mm, M.com_dy_mm, M.com_dz_mm, M.sag_deg_per_kg_cm)
-    # ...all of it: the tricks and the engine's moves are judged on the model itself (no view)
-    assert D.NOMINAL == D.Params.of(M)
-    assert (D.NOMINAL.imu_pitch, D.NOMINAL.imu_roll, D.NOMINAL.tail_droop_deg) == (
-        -M.imu_pitch_deg, M.imu_roll_deg, M.tail.droop_deg)
-    assert T.Geometry3().imu_pitch == -M.imu_pitch_deg
-    # Kilo as recorded is the model with the EEPROM's servo zeros, nothing else of its own
-    assert D.AS_RECORDED == T.Geometry3.of(M, czp=T.KILO_CZP) and D.AS_RECORDED.czp == T.KILO_CZP
-    assert D.AS_RECORDED.with_(czp=D.DESIGN_CZP) == D.DESIGN
+    # the dynamics are done on the model itself: nothing of its own but the friction it reads from it
+    assert D.NOMINAL.body == M and D.NOMINAL.mu == M.contact.foot_mu and not (D.NOMINAL.mu_at or D.NOMINAL.offsets)
+    # Kilo as recorded is the model with the EEPROM's servo zeros, which differ in the right hind shoulder's alone
+    assert M.czp == tuple(P.MODEL_SERVO_CZP) and M.czp_reseated[10] == P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP
+    assert D.AS_RECORDED.body.czp_reseated == M.czp and D.AS_RECORDED.with_(czp=M.czp_reseated).body.czp_reseated == \
+        M.czp_reseated
+    assert [j for j, (a, b) in enumerate(zip(M.czp_reseated, M.czp)) if a != b] == [10]
     # the trot's pendulum: the model's centre of mass at the trot's height and its trot_rock_extra_ms
     gait_cpp = code("kernel/mind/engine/gait.cpp")
     assert "m.com(xs, zs)" in gait_cpp and "m.trot_rock_extra_ms" in gait_cpp and "m.foot_r_mm" in gait_cpp
@@ -375,8 +357,6 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
     m = PM.BodyModel()
     assert m.servos_alike and len(m.servo_give) == len(m.servo_lag_d_ms) == len(m.servo_tau_d_ms) == 16
     assert all(m.joint_lag_ms(j) == m.servo_lag_ms and m.joint_tau_ms(j) == m.servo_tau_ms for j in range(16))
-    assert (D.NOMINAL.lag_d, D.NOMINAL.tau_d, D.NOMINAL.give) == (D.Params.of(m).lag_d, D.Params.of(m).tau_d,
-                                                                 D.Params.of(m).give)
     spec = (REPO / "protocol" / "spec.toml").read_text()
     fit = {"parameters": {
         "lag_d_ms:lb_knee": {"value": 38.4, "sd": 9.0, "model": 0.0, "fitted": True, "significant": True},
@@ -391,7 +371,7 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
     assert new["servo_lag_d_ms"][lb_knee] == 38.0 and new["servo_give"][lb_sh] == 1.62
     b = replace(m, servo_give=tuple(new["servo_give"]), servo_lag_d_ms=tuple(new["servo_lag_d_ms"]))
     assert not b.servos_alike and b.joint_lag_ms(lb_knee) == m.servo_lag_ms + 38.0
-    assert D.Params.of(b).give == (("lb_shoulder", 1.62),) and D.Params.of(b).lag_d == (("lb_knee", 38.0),)
+    assert b.servo_give == D.per_joint(1.0, lb_shoulder=1.62) and b.servo_lag_d_ms == D.per_joint(lb_knee=38.0)
 
 
 @pytest.mark.slow
@@ -416,11 +396,13 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert "gen_intent.py" in text and "the intent golden vectors" in text
 
 
-def test_the_balance_the_watch_reads_is_the_boards():
-    """[balance] slew_deg_per_tick and lowpass_shift (the mind's watch reads them: what the board takes back
-    and how soon) are how the board's balance is written (body/src/core/balance.h, balance.cpp)."""
-    h = code("body/src/core/balance.h")
-    c = code("body/src/core/balance.cpp")
-    slew = int(re.search(r"#define BAL_SLEW_A16 (\d+)", h).group(1))
-    shift = int(re.search(r"int32_t step = shr_round\(diff, (\d+)\);", c).group(1))
-    assert slew == 16 * P.BALANCE_SLEW_DEG_PER_TICK and shift == P.BALANCE_LOWPASS_SHIFT
+def test_the_boards_loop_numbers_are_the_specs():
+    """The board's loops (balance, fall reflex, the feed's settling, the battery's reading) take every number from
+    the spec: none is typed in body/src/core, and no other place sets the balance's gain."""
+    for f in ("balance.h", "reflex.h", "body.h", "stream.h", "stream.cpp", "battery.h", "battery.cpp"):
+        typed = re.findall(r"^#define (\w*(?:SLEW|TICKS|SAMPLES|SETTLE_|SHARE|LIMP|ERR_RUN|BELOW|ABOVE|SLACK|_Q8|_DEG)\w*)"
+                           r"\s+\(?-?\d", code(f"body/src/core/{f}"), re.M)
+        assert not typed, (f, typed)
+    assert "KILO_BALANCE_LOWPASS_SHIFT" in code("body/src/core/balance.cpp")
+    for f in ("kernel/src/kernel.cpp", "kernel/mind/mind.cpp", "kernel/mind/remote/client.cpp"):
+        assert not re.search(r"\w*[bB]alance_?[kK]p\w*\s*=\s*[\d.]", code(f)), f

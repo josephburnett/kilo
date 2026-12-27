@@ -246,7 +246,7 @@ void CKiloCamera::Stop (void)
 
 void CKiloCamera::counters (camera::Counters *pOut)
 {
-	EnterCritical ();
+	m_Lock.Acquire ();
 	*pOut = m_Count;
 	pOut->first_us = m_Frames.first_us ();
 	pOut->t_us = m_Frames.latest_us ();
@@ -254,14 +254,14 @@ void CKiloCamera::counters (camera::Counters *pOut)
 	pOut->frames = m_Frames.frames ();
 	pOut->dropped = m_Frames.dropped ();
 	pOut->short_frames = m_Frames.broken ();
-	LeaveCritical ();
+	m_Lock.Release ();
 }
 
 bool CKiloCamera::hold (uint32_t nAfter, camera::Frame *pOut)
 {
-	EnterCritical ();
+	m_Lock.Acquire ();
 	int nBuffer = m_Frames.hold (nAfter);
-	LeaveCritical ();
+	m_Lock.Release ();
 	if (nBuffer == FrameKeeper::kNone)
 	{
 		return false;
@@ -273,10 +273,12 @@ bool CKiloCamera::hold (uint32_t nAfter, camera::Frame *pOut)
 	unsigned nStart = CTimer::GetClockTicks ();
 	CleanAndInvalidateDataCacheRange ((u32) (uintptr) Pixels (nBuffer), FrameBytes);
 	unsigned nUs = CTimer::GetClockTicks () - nStart;
+	m_Lock.Acquire ();
 	if (nUs > m_Count.hold_max_us)
 	{
 		m_Count.hold_max_us = nUs;
 	}
+	m_Lock.Release ();
 
 	pOut->pixels = Pixels (nBuffer);
 	pOut->stride = Width;
@@ -291,9 +293,9 @@ bool CKiloCamera::hold (uint32_t nAfter, camera::Frame *pOut)
 
 void CKiloCamera::release (const camera::Frame &rFrame)
 {
-	EnterCritical ();
+	m_Lock.Acquire ();
 	m_Frames.release (rFrame.buffer);
-	LeaveCritical ();
+	m_Lock.Release ();
 }
 
 void CKiloCamera::Mark (int nBuffer)
@@ -364,7 +366,11 @@ void CKiloCamera::InterruptHandler (void)
 				m_Count.short_at = ReadReg (UNICAM_IBWP) - BUS_ADDRESS ((uintptr) Pixels (nCurrent));
 			}
 			bool bPromised = m_Frames.promised () != FrameKeeper::kNone;
+			m_Lock.Acquire ();
 			m_Frames.frame_end (bWhole, m_pClock->now_us ());
+			m_Lock.Release ();
+			DataSyncBarrier ();
+			asm volatile ("sev");	// core 2 waits for it (cores.h)
 			if (!bPromised)
 			{
 				Promise (FrameKeeper::kNone);
@@ -376,7 +382,9 @@ void CKiloCamera::InterruptHandler (void)
 		}
 		if ((nImage & (UNICAM_FSI | UNICAM_LCI)) && !bEnd && m_Frames.promised () == FrameKeeper::kNone)
 		{
+			m_Lock.Acquire ();
 			int nNext = m_Frames.frame_start ();
+			m_Lock.Release ();
 			if (nNext != FrameKeeper::kNone)
 			{
 				Mark (nNext);

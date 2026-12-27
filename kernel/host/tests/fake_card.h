@@ -39,6 +39,8 @@ class FakeCard final : public RecordCard {
   std::map<std::string, std::vector<uint8_t>> files;   // what is on the card
   std::map<std::string, size_t> synced;                // the open file's bytes that survive a cut
 
+  uint64_t size = 512ull << 20;  // the partition
+  uint64_t capacity() override { return size; }
   uint32_t ready_calls = 0;     // ready(): the first one mounts a real card
   bool ready() override {
     ready_calls++;
@@ -185,7 +187,7 @@ class FakeCard final : public RecordCard {
   size_t li_ = 0;
 };
 
-// The card's own core (the Pi's core 1, kernel/src/cardcore.h) in a test: step() once a pass, after the
+// The card's own core (the Pi's core 1, kernel/src/cores.h) in a test: step() once a pass, after the
 // mind's poll. It takes a posted call, runs it on the FakeCard (the clock does not move: the loop goes on)
 // and hands the result back once the rig's clock has passed the call's time (FakeCard's, plus extra_us).
 // So the loop sees each call take its time, and keeps passing meanwhile.

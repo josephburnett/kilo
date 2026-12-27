@@ -88,9 +88,9 @@ struct MindRig {
     WorkMax& w = work_max();
     uint32_t rest = engine::work().rest_steps - before.rest_steps;
     uint32_t solver = engine::work().solver_ticks - before.solver_ticks;
-    w.passes++;
-    if (rest > w.rest) w.rest = rest;
-    if (solver > w.solver) w.solver = solver;
+    __atomic_fetch_add(&w.passes, 1, __ATOMIC_RELAXED);
+    raise(&w.rest, rest);
+    raise(&w.solver, solver);
     if ((rest > kRestStepsMax || solver > kSolverTicksMax) && !w.over_said) {
       w.over_said = true;  // (once a run: the first is the one to look at)
       CHECKF(false, "a pass of the mind did %u rest steps and %u solver ticks (at most %u and %u)", (unsigned)rest,
@@ -105,18 +105,24 @@ struct MindRig {
   static constexpr uint32_t kCardCallsMax = 2;  // a read-back: close one file, open the next
   void pass_card(uint32_t calls, bool quiet) {
     WorkMax& w = work_max();
-    if (calls > w.card) w.card = calls;
-    if (calls != 0) w.card_passes++;
+    raise(&w.card, calls);
+    if (calls != 0) __atomic_fetch_add(&w.card_passes, 1, __ATOMIC_RELAXED);
     if ((calls > kCardCallsMax || (calls != 0 && !quiet)) && !w.card_said) {
       w.card_said = true;
       CHECKF(false, "a pass of the mind made %u card calls%s (at most %u, and only in a quiet pass)",
              (unsigned)calls, quiet ? "" : " in a pass that was not quiet", (unsigned)kCardCallsMax);
     }
   }
+  static void raise(uint32_t* most, uint32_t v) {
+    uint32_t was = __atomic_load_n(most, __ATOMIC_RELAXED);
+    while (v > was && !__atomic_compare_exchange_n(most, &was, v, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+    }
+  }
+  // Over the whole test program, whichever of its processes made the pass (check.h run_cases).
   struct WorkMax {
     uint32_t passes = 0, rest = 0, solver = 0, card = 0, card_passes = 0;
     bool over_said = false, card_said = false;
-    ~WorkMax() {
+    void print() const {
       if (passes > 0)
         std::printf("engine work per pass of the mind (%u passes): at most %u rest steps (the budget %u), %u solver "
                     "ticks (%u)\n",
@@ -128,10 +134,12 @@ struct MindRig {
                     card_said ? "NOT all in quiet passes" : "all in quiet passes");
     }
   };
-  static WorkMax& work_max() {
-    static WorkMax w;
-    return w;
-  }
+  struct WorkMaxAtExit {
+    WorkMax* w;
+    WorkMaxAtExit() : w(shared_by_cases<WorkMax>()) {}
+    ~WorkMaxAtExit() { w->print(); }
+  };
+  static WorkMax& work_max();
   void run_ms(uint32_t ms) {
     for (uint32_t i = 0; i < ms; i += 4) pass();
   }
@@ -156,6 +164,9 @@ struct MindRig {
     return !mind.player().busy();
   }
 };
+
+static MindRig::WorkMaxAtExit g_work_max;  // made before run_cases() starts its processes
+inline MindRig::WorkMax& MindRig::work_max() { return *g_work_max.w; }
 
 }  // namespace kilo
 

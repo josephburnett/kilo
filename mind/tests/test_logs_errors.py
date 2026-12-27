@@ -108,7 +108,7 @@ def predictor_as_the_keys(monkeypatch):
         for k, f in zip(p.keys, watch._key_frames(p.keys)):
             if len(frames) == f:
                 frames.append({"pitch": k.pitch / 16, "roll": 0.0, "support": 0xF, "room": [30.0] * 4})
-        return frames, {"source": "the predictor, asked again (engine-judge)", "tips": False,
+        return frames, {"source": "the predictor, asked again", "tips": False,
                         "numbers": {"margin": 20.0, "margin_frame": 0, "load_kgcm": 0.3, "load_joint": 7,
                                     "over_s": 0.0}}
 
@@ -176,6 +176,8 @@ def _law_stream(bump_a16: int) -> flight.Stream:
     flags = int(P.TelemetryFlags.BALANCE_ACTIVE | P.TelemetryFlags.SERVOS_POWERED)
     lp = [0, 0]
     c = [0, 0]
+    s.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2,
+                                                                   max_corr_deg=15)))  # the law's gains, sent
     for i in range(200):
         pitch = -160 if 20 <= i < 120 else 0
         for _ in range(2):  # the board's ticks between two readings

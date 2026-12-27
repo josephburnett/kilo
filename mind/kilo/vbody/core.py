@@ -12,7 +12,7 @@ as the AVR's main loop polls the UART between ticks); every byte the core
 writes goes back to the mind. Ticks (20 ms of body time each) run main.cpp's
 ``run_tick`` with scripted inputs: attitude, IMU status, battery counts.
 
-Two clocks:
+Three clocks:
 
 - **stepped** (tests; the default): body time only moves when the caller runs
   ``step(n)``. The mind's ``SerialLink`` gets the same ``SimClock`` (its
@@ -31,8 +31,9 @@ Two clocks:
   use ``run_until`` instead.
 - **real time** (``start_realtime()``; ``open_pty()`` for ``kilo-mind-host --port``):
   a thread runs one tick every 20 ms of wall time, for a mind in another
-  process (kernel/host's kilo-mind-host, walk-demo) whose clock is ``time.monotonic`` and cannot
-  be shared.
+  process used by hand.
+- **lockstep** (``SteppedCore``): the mind program in another process and this body
+  on one simulated clock (``kilo.vbody.lockstep``): kernel/host's tests.
 
 Boots (power-on, ``reset()``, an acked REBOOT) take ``boot_s`` (0.3 s, the
 AVR's DMP init) of body time: no ticks, the boot's HELLO is held, and what
@@ -44,7 +45,8 @@ drops), the ultrasonic reads nothing, unsaved calibration survives a reboot
 (the config image is not re-read from the fake EEPROM), and the IMU is a
 scripted attitude rather than DMP packets.
 
-``python -m kilo.vbody.core`` builds the harness and serves it on a pty.
+``python -m kilo.vbody.core`` builds the harness and serves it on a pty, or with
+``--lockstep`` on a socket; a script (``kilo.vbody.lockstep``) can say what happens to it.
 """
 
 from __future__ import annotations
@@ -62,13 +64,13 @@ from typing import Any, Callable
 from kilo.link.codec import DecodeError, default_codec
 from kilo.link.transport import READ_TIMEOUT_S, FdTransport
 from kilo.protocol import kilo_protocol as P
+from kilo.vbody.lockstep import TICK_US, LockClock, Lockstep, Script
 
 TICK_S = P.TICK_MS / 1000.0
 REPO = Path(__file__).resolve().parents[3]
 BODY = REPO / "body"
 BUILD_SCRIPT = BODY / "tools" / "build_link_harness.sh"
 CORE_BUILD = 0x45524F43  # HELLO.fw_build of the host core ("CORE")
-BATT_MV_PER_64 = 646     # config_defaults' ADC scale (core/config.cpp)
 LOCKSTEP_TIMEOUT_S = 5.0
 BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload
 
@@ -173,7 +175,9 @@ class CoreBody:
     """
 
     def __init__(self, binary: Path | str | None = None, *, clock: Callable[[], float] | None = None,
-                 config_state: int = P.ConfigState.OK, imu_ok: bool = True, boot_s: float = BOOT_S):
+                 config_state: int = P.ConfigState.OK, imu_ok: bool = True, boot_s: float = BOOT_S,
+                 pump: bool = True):
+        """pump: a thread feeds the core as bytes arrive (False: SteppedCore does)."""
         self.binary = Path(binary) if binary is not None else build_harness()
         self.clock: Any = clock if clock is not None else SimClock()
         self.proc = subprocess.Popen([str(self.binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -185,6 +189,7 @@ class CoreBody:
         self._to_body, self._to_mind = _Pipe(), _Pipe()
         self._port: FdTransport | None = None  # pty mode
         self._running = True
+        self._heard = False  # the mind has written something
         self._rt: threading.Thread | None = None
         # real time only (start_realtime): while a stream of joint angles plays (a trick: the mind's last POSE
         # has a JOINT leg) the IMU reports the attitude the mind's model predicts (TELEMETRY ref_*), a tick later: a body that
@@ -203,8 +208,9 @@ class CoreBody:
             self._reply("(power-on)")
         if config_state != P.ConfigState.OK or not imu_ok:
             self.reset(config_state=config_state, imu_ok=imu_ok)
-        self._pump_t = threading.Thread(target=self._pump, name="corebody-pump", daemon=True)
-        self._pump_t.start()
+        self._pump_t = threading.Thread(target=self._pump, name="corebody-pump", daemon=True) if pump else None
+        if self._pump_t is not None:
+            self._pump_t.start()
 
     # ---- transports ----------------------------------------------------------------
     def transport(self) -> CoreEnd:
@@ -305,6 +311,7 @@ class CoreBody:
             return  # the bytes wait (the UART's RX ring) until the core runs
         data = self._to_body.take_all()
         if data:
+            self._heard = True
             for f in self._mind_decoder.feed(data):  # what the stream is: joint angles or feet
                 if not isinstance(f, DecodeError) and f.type == P.MsgId.POSE:
                     try:
@@ -366,48 +373,22 @@ class CoreBody:
             self._ir_seq = (getattr(self, "_ir_seq", 0x40) + 1) & 0xFF
             self._deliver(default_codec().encode(P.MsgId.EVENT, self._ir_seq, ev.pack()))
 
-    def serve_control(self, path: str) -> None:
-        """Read commands, one per line, from the FIFO at ``path`` (made here)
-        in a thread, so a test can provoke what the harness simulates:
-
-            ir CODE [repeat]       EVENT IR_KEY (CODE: 0x18 or 24)
-            att P R [RP RR RY]     the IMU's attitude (degrees) and rates (deg/s) from the next tick on
-            batt MV | batt none    the pack voltage the ADC samples
-            imu fresh|none|err     the IMU read result
-
-        ``python -m kilo.vbody.core --control PATH``; kernel/host/test.sh uses it."""
-        if not os.path.exists(path):
-            os.mkfifo(path)
-
-        def run() -> None:
-            while self._running:
-                with open(path) as f:  # blocks until a writer opens it; EOF when it closes
-                    for line in f:
-                        w = line.split()
-                        try:
-                            if w[:1] == ["ir"]:
-                                self.ir_key(int(w[1], 0), repeat=w[2:3] == ["repeat"])
-                            elif w[:1] == ["att"]:
-                                self.follow_model = False  # the test scripts the attitude from here on
-                                self._follow = None
-                                self.set_attitude(*(float(x) for x in w[1:6]))
-                            elif w[:1] == ["batt"]:
-                                self.set_battery(None if w[1] == "none" else float(w[1]))
-                            elif w[:1] == ["imu"]:
-                                self.set_imu(w[1])
-                            elif w:
-                                print(f"control: unknown command {line.strip()!r}", flush=True)
-                        except (IndexError, ValueError, RuntimeError, AssertionError) as e:
-                            print(f"control: {line.strip()!r}: {e}", flush=True)
-
-        threading.Thread(target=run, name="corebody-control", daemon=True).start()
+    def script_attitude(self, *deg: float) -> None:
+        """set_attitude, and the IMU stops following the model (a run's script has the attitude from here on)."""
+        self.follow_model = False
+        self._follow = None
+        self.set_attitude(*deg)
 
     def set_battery(self, mv: float | None = None, *, counts: int | None = None) -> None:
         """The pack voltage the ADC samples at 10 Hz (or raw counts); mv=None
         and counts=None: no samples at all."""
         if counts is None and mv is not None:
-            counts = round(mv * 64 / BATT_MV_PER_64)
+            counts = round(mv * 64 / P.BOARD_BATTERY_MV_PER_64)
         self._cmd("batt none" if counts is None else f"batt {int(counts)}")
+
+    def set_supply(self, counts: int) -> None:
+        """The 1.1 V bandgap's ADC counts against the board's supply (more: the supply has sagged)."""
+        self._cmd(f"supply {int(counts)}")
 
     # ---- time --------------------------------------------------------------------------
     def step(self, n: int = 1, *, alive: bool = True) -> None:
@@ -456,9 +437,22 @@ class CoreBody:
                 raise RuntimeError("link reader did not drain")
             time.sleep(0.0002)
 
-    def start_realtime(self, follow_model: bool = True) -> "CoreBody":
+    def free_tick(self) -> None:
+        """One tick for a mind in another process: no link to wait for; the IMU follows the model (above)."""
+        with self._hlock:
+            if self._booting():
+                return
+            self._forward_rx()
+            if self._follow is not None:
+                f, self._follow = self._follow, None
+                self._following = f != (0.0, 0.0)
+                v = [round(x * 16) for x in f]
+                self._cmd(f"att {v[0]} {v[1]} 0 0 0")
+            self._cmd("tick 1")
+
+    def start_realtime(self, follow_model: bool = True, script: Script | None = None) -> "CoreBody":
         """Tick every 20 ms of wall time in a thread (the clock should be time.monotonic). follow_model: the
-        IMU follows the mind's prediction while a trick plays (above)."""
+        IMU follows the mind's prediction while a trick plays (above). script: what happens in the run."""
         self.follow_model = follow_model
 
         def run() -> None:
@@ -471,16 +465,11 @@ class CoreBody:
                 elif d < -0.2:
                     nxt = time.monotonic()  # suspended: do not burst
                 try:
-                    with self._hlock:
-                        if self._booting():
-                            continue
-                        self._forward_rx()
-                        if self._follow is not None:
-                            f, self._follow = self._follow, None
-                            self._following = f != (0.0, 0.0)
-                            v = [round(x * 16) for x in f]
-                            self._cmd(f"att {v[0]} {v[1]} 0 0 0")
-                        self._cmd("tick 1")
+                    if script is not None:
+                        if self._heard:
+                            script.start()
+                        script.poll(round(time.monotonic() * 1e6))
+                    self.free_tick()
                 except (RuntimeError, ValueError, OSError):
                     return
 
@@ -540,23 +529,51 @@ class CoreBody:
         self.close()
 
 
+class SteppedCore:
+    """The core as a kilo.vbody.lockstep SteppedBody: a CoreBody made with that clock and no pump thread."""
+
+    def __init__(self, core: CoreBody, clock: LockClock):
+        self.core = core
+        core.follow_model = True
+        self._next = clock.us
+
+    def feed(self, data: bytes) -> None:
+        self.core._to_body.put(data)
+        self.core._forward_rx()
+
+    def next_us(self) -> int:
+        return self._next
+
+    def run(self, now_us: int) -> None:
+        while self._next <= now_us:
+            self._next += TICK_US
+            self.core.free_tick()
+
+    def take(self) -> bytes:
+        return self.core._to_mind.take_all()
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Serve the real core on a pty in real time: ``kilo-mind-host --port <path> ...``."""
+    """Serve the real core to a mind program: on a pty in real time (``kilo-mind-host --port PATH ...``), or on
+    one simulated clock with it (``--lockstep SOCKET``, ``kilo-mind-host --lockstep SOCKET ...``)."""
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m kilo.vbody.core", description=main.__doc__)
     ap.add_argument("--config-state", type=int, default=0, help="HELLO config_state (2 = DEFAULTED)")
-    ap.add_argument("--control", metavar="FIFO",
-                    help="read test commands from this FIFO (made if missing): ir CODE [repeat], att P R [RP RR RY], "
-                         "batt MV|none, imu fresh|none|err (CoreBody.serve_control)")
+    ap.add_argument("--lockstep", metavar="SOCKET", help="one simulated clock with the mind (kilo.vbody.lockstep)")
+    Script.add_arguments(ap)
     args = ap.parse_args(argv)
-    body = CoreBody(clock=time.monotonic, config_state=args.config_state)
-    path = body.open_pty()
-    body.start_realtime()
-    if args.control:
-        body.serve_control(args.control)
-    print(f"real body core on {path}  (kilo-mind-host --port {path} ...); Ctrl-C to stop", flush=True)
+    clock: Any = LockClock() if args.lockstep else time.monotonic
+    body = CoreBody(clock=clock, config_state=args.config_state, pump=not args.lockstep)
+    script = Script.from_arguments(body, args)
     try:
+        if args.lockstep:
+            server = Lockstep(args.lockstep, clock, SteppedCore(body, clock), script)
+            print(f"real body core in lockstep on {args.lockstep}", flush=True)
+            server.serve_forever()
+        path = body.open_pty()
+        body.start_realtime(script=script)
+        print(f"real body core on {path}  (kilo-mind-host --port {path} ...); Ctrl-C to stop", flush=True)
         while True:
             time.sleep(1)
     except KeyboardInterrupt:

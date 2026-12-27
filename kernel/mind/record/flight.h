@@ -14,8 +14,11 @@
 // spans two blocks. A block also closes when its t_us would pass
 // kMaxSpanUs (u32 microseconds), so a long silence costs nothing.
 //
-// Cost: an append is a header, a memcpy of at most 255 bytes and the
-// block's running CRC-32 over them; sealing a block writes the CRC.
+// A kind from KILO_HOST_RECORD_LONG_KIND up has the long header, whose
+// payload may be over 255 bytes (a picture's parts).
+//
+// Cost: an append is a header, a memcpy and the block's running CRC-32
+// over it; sealing a block writes the CRC.
 #ifndef KILO_MIND_RECORD_FLIGHT_H
 #define KILO_MIND_RECORD_FLIGHT_H
 #include <stdint.h>
@@ -28,7 +31,8 @@ namespace record {
 constexpr uint32_t kBlockBytes = KILO_HOST_RECORD_BLOCK_BYTES;
 constexpr uint32_t kBlockHeader = KILO_RECORD_BLOCK_HEADER_SIZE;
 constexpr uint32_t kRecordHeader = KILO_WALK_RECORD_HEADER_SIZE;
-constexpr uint32_t kRecordMax = kRecordHeader + 255;
+constexpr uint32_t kLongHeader = KILO_WALK_RECORD_LONG_HEADER_SIZE;
+constexpr uint32_t kLongMax = kBlockBytes - kBlockHeader - kLongHeader;  // a long record's payload at most
 constexpr uint32_t kBlockMagic = KILO_HOST_RECORD_BLOCK_MAGIC;
 
 class FlightStore {
@@ -40,7 +44,7 @@ class FlightStore {
   bool ready() const { return slots_ >= 2; }
 
   // One record at the mind's clock now_us: the header, then a and b (b may
-  // be null). False if not ready or the payload is over 255 bytes.
+  // be null). False if not ready or the payload is too long for the kind.
   bool append(uint8_t kind, uint64_t now_us, const void* a, uint32_t na, const void* b = nullptr, uint32_t nb = 0);
   // A frame counted, not stored (HEARTBEAT): in the open block's skipped.
   void count_skipped(uint64_t now_us);

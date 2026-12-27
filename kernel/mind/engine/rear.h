@@ -128,7 +128,7 @@ struct RearGoal {
 
 // The tripod's statics (both hind legs alike: the right one's angles): the hind feet and the tail tip on
 // the floor, nothing else. A model tool for the
-// recordings of boots 20 and 21 (engine-judge --tripod, mind/tests/test_engine_rear.py).
+// recordings of boots 20 and 21 (kilo.engine.tripod, mind/tests/test_engine_rear.py).
 struct Tripod {
   bool ok = false;
   real pitch = 0;                    // body nose up, degrees

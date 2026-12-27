@@ -142,7 +142,7 @@ def test_the_engine_pee_is_not_refused_and_holds_in_the_dynamics():
         assert lifted and all(2 < f["roll"] < 10 for f in lifted[1:]), pr["frames"]
     t, info = engine.pee("stand", tempo=0.75)
     for label, p in D.bands():
-        if label not in ("fitted", "com_dy-3", "com_dy+3", "softer, further right", "slow servos 70+100ms"):
+        if label not in ("fitted", "com_dy_mm-3", "com_dy_mm+3", "softer, further right", "slow servos 70+100ms"):
             continue
         sim = D.simulate(t, p, start=D.STAND, end=D.STAND)
         assert sim.fell is None, label
@@ -154,7 +154,7 @@ def test_the_engine_pee_is_not_refused_and_holds_in_the_dynamics():
 def test_the_random_modes_own_tricks_are_not_refused(name, base):
     """The random mode's sniff and check around (the original's, as the engine makes them from the posture he
     holds): neither tips him nor overloads a servo by the predictor."""
-    p = engine.predict(name, start=base)
+    _, p = engine.skill(name, at=base)
     assert not p["tips"] and p["over_s"] == 0 and p["load_kgcm"] < 0.9
 
 

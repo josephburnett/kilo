@@ -11,6 +11,12 @@
 //   bBBBBB.log           boot B's log history, "t_ms L text" a line, and the
 //                        session metrics ("t_ms M ...") at most once a
 //                        minute and after each run, appended
+//   bN.known             the laptop's: every boot up to N is in the repository
+//                        (mind/kilo/cli_card.py). The files of later boots
+//                        are nobody's but the card's yet: unfetched_pct() of
+//                        the recordings' share is theirs, and the pictures
+//                        give way before the body's records of such a boot
+//                        would be deleted for room (Recorder::admit)
 // Saving is always on: nothing on the card switches it (a card is
 // disposable; a fresh one written from the repository is the same Kilo).
 // Boot numbers: one more than the highest on the card, found when the card
@@ -29,7 +35,8 @@
 //   run ends, and at REC_SAVE;
 // - what: the unsaved blocks, the run index if it changed, the new log lines
 //   (the metrics with them once a minute and after a run), then the oldest
-//   files deleted while the card holds more than KILO_HOST_RECORD_CARD_CAP_MB;
+//   files deleted while the recordings hold more than their share of the card
+//   (its partition less KILO_HOST_RECORD_CARD_RESERVE_MB);
 // - not while another user has the card (Moment::card_free: a kernel
 //   update, a body flash); a call already handed over ends first.
 // What the loop still does itself, only in a quiet pass (Moment::safe:
@@ -99,7 +106,7 @@ class Saver {
   static constexpr uint64_t kCapBytes = (uint64_t)KILO_HOST_RECORD_CARD_CAP_MB << 20;
   static constexpr uint32_t kMaxFiles = 1024;
   static constexpr uint32_t kMaxCardRuns = 256;
-  static constexpr uint32_t kFileBytes = 1u << 20;      // a block file grows to about this, then the next
+  static constexpr uint32_t kFileBytes = (uint32_t)(((uint64_t)KILO_HOST_RECORD_CARD_MAX_MB << 20) / kMaxFiles);      // a block file grows to about this, then the next
   static constexpr uint64_t kSaveEveryUs = 1000000ull;  // anything new: saved this often (the loss's bound)
   static constexpr uint64_t kMetricsEveryUs = 60000000ull;  // the metrics into the log this often (and after a run)
   static constexpr uint64_t kRetryUs = 2000000ull;      // a failed card call: the save again after this ...
@@ -121,8 +128,15 @@ class Saver {
   // card: the loop's calls; hand: the save's calls, run by the card's core on the same card.
   Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand);
   void set_metrics(MetricsSource* m) { metrics_ = m; }
-  // The card's cap (the tests; KILO_HOST_RECORD_CARD_CAP_MB otherwise).
-  void set_cap(uint64_t bytes) { cap_bytes_ = bytes; }
+  // The recordings' share of the card (the tests; otherwise from its size, when it is first read).
+  void set_cap(uint64_t bytes) {
+    cap_bytes_ = bytes;
+    cap_set_ = true;
+    count_unfetched();
+  }
+  uint64_t cap() const { return cap_bytes_; }
+  // How much of it boots nobody has fetched take, this one too, in percent.
+  uint32_t unfetched_pct() const { return unfetched_pct_; }
 
   // One pass: the result of the call the card's core has finished taken, the
   // next one handed over; or at most one card call of the loop's own, only when m.safe.
@@ -217,6 +231,7 @@ class Saver {
   void next_save_part();
   void add_file(uint32_t boot, uint32_t seq, uint32_t size);
   void drop_file(uint32_t i);
+  void count_unfetched();
   int32_t oldest_file() const;
   void file_name(char* out, uint32_t n, uint32_t boot, uint32_t seq, const char* ext) const;
   void boot_name(char* out, uint32_t n, uint32_t boot, const char* ext) const;
@@ -259,6 +274,9 @@ class Saver {
   uint32_t n_files_ = 0;
   uint64_t card_bytes_ = 0;
   uint64_t cap_bytes_ = kCapBytes;
+  bool cap_set_ = false;
+  uint32_t known_boot_ = 0;                 // the boots up to here are in the repository (bN.known)
+  uint32_t unfetched_pct_ = 0;
   CardRun card_runs_[kMaxCardRuns] = {};
   uint32_t n_card_runs_ = 0;
 

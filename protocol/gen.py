@@ -5,6 +5,9 @@ Outputs (all committed):
   protocol/gen/kilo_protocol.h    C99/C++ header: ids, enums, packed structs, constants
   protocol/gen/kilo_names.h       C99/C++ header: message and enum value names (the mind's only)
   protocol/gen/kilo_protocol.py   Python dataclasses with pack/unpack, enums, constants
+  protocol/gen/kilo_streams.h     the stages the mind runs: their calls and budgets (the mind's only)
+  protocol/gen/kilo_streams.py    the table of streams: sources, stages, filters, byte rates (the laptop's)
+  docs/how-it-works.md            the account of streams, between its two marks
   protocol/vectors/frames.json    framed test vectors (cases in vector_cases.py)
   protocol/vectors/cobs.json      COBS-only vectors
   protocol/vectors/host_frames.json  the laptop channel's frames (spec [host_messages])
@@ -35,6 +38,10 @@ FROZEN = HERE / "frozen_model.toml"
 OUT_H = HERE / "gen" / "kilo_protocol.h"
 OUT_NAMES = HERE / "gen" / "kilo_names.h"
 OUT_PY = HERE / "gen" / "kilo_protocol.py"
+OUT_STREAMS_H = HERE / "gen" / "kilo_streams.h"
+OUT_STREAMS_PY = HERE / "gen" / "kilo_streams.py"
+OUT_DOC = HERE.parent / "docs" / "how-it-works.md"
+DOC_BEGIN, DOC_END = "<!-- the account of streams: protocol/gen.py -->", "<!-- end of the account -->"
 OUT_FRAMES = HERE / "vectors" / "frames.json"
 OUT_COBS = HERE / "vectors" / "cobs.json"
 OUT_HOST = HERE / "vectors" / "host_frames.json"
@@ -79,6 +86,7 @@ def c_ident(name: str) -> str:
 def load_spec(path: Path = SPEC) -> dict:
     with open(path, "rb") as f:
         spec = tomllib.load(f)
+    stage_enum(spec)
     validate(spec)
     return spec
 
@@ -92,6 +100,7 @@ def frozen_spec(path: Path = SPEC, frozen: Path = FROZEN) -> dict:
     with open(frozen, "rb") as f:
         md = tomllib.load(f)["model"]
     spec["model"] = {**md, "about": spec["model"]["about"]}
+    stage_enum(spec)
     try:
         validate(spec)
     except SpecError as e:
@@ -241,6 +250,7 @@ def validate(spec: dict) -> None:
                         "tick_hz / it")
     validate_shared(spec)
     validate_host(spec)
+    validate_streams(spec)
 
 
 HOST_DIRS = {"client_to_mind": (0x01, 0x7F, ("command", "stream")),
@@ -332,14 +342,228 @@ def validate_host(spec: dict) -> None:
     cd = next(m for m in spec["host_messages"] if m["name"] == "CAMERA_DATA")
     if cd["fields"][-1]["max"] != h["camera_chunk_max"] or h["camera_chunk_max"] % 5:
         raise SpecError("host: CAMERA_DATA data max != host.camera_chunk_max, or not whole 5-byte pixel groups")
+    part = 36 + 2 * (struct_size(spec, "walk_record_long_header") + struct_size(spec, "rec_picture") + h["record_picture_part"])
+    if part > h["record_block_bytes"] or h["record_picture_part"] % 5 or h["picture_bin"] % 2:
+        raise SpecError("host: two picture parts go into a block; a part is whole groups of 5 bytes; picture_bin is even")
     if struct_size(spec, "walk_record_header") != 6:
         raise SpecError("host: walk_record_header is kind u8, len u8, t_us u32 (6 B)")
+
+
+# ---- the table of streams -------------------------------------------------------------------
+
+STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
+               "mind", "laptop", "gap", "slot", "every", "bytes"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless"}
+SINKS = ("card", "network", "repository")
+
+
+def stage_enum(spec: dict) -> None:
+    """[enums.stage], from the [stages] rows that run in the mechanism (rec_timing.stage)."""
+    ids = {n.upper(): r["id"] for n, r in spec["stages"].items() if "fn" in r}
+    if ids:
+        spec["enums"]["stage"] = ids
+
+
+def validate_streams(spec: dict) -> None:
+    """[streams], [stages], [stream_sources]: every row whole and honest about where it comes from, and a row
+    for every record kind, body link message and TELEMETRY field."""
+    rows, stages, sources = spec["streams"], spec["stages"], spec["stream_sources"]
+    kinds = {k.lower() for k in spec["enums"]["stream_kind"]}
+    filters = spec["enums"]["sink_filter"]
+    msgs = {m["name"]: m for m in spec["messages"]}
+    both = set(stages) & set(sources)
+    if both:
+        raise SpecError(f"streams: {sorted(both)} name both a stage and a source")
+    for n, st in stages.items():
+        if set(st) - STAGE_KEYS or not {"code", "doc"} <= set(st):
+            raise SpecError(f"stage {n}: its keys are {sorted(STAGE_KEYS)}")
+        if len({"fn", "id", "budget_us"} & set(st)) not in (0, 3):
+            raise SpecError(f"stage {n}: one in the mechanism has fn, id and budget_us, any other none of them")
+        makes = [s for s, r in rows.items() if r["from"] == n]
+        if not makes or ("fn" in st and len(makes) != 1):
+            raise SpecError(f"stage {n}: makes {makes}; a stage of the mechanism makes one stream")
+        if "fn" in st and any("slot" not in rows.get(i, {}) for i in rows[makes[0]]["of"] + makes):
+            raise SpecError(f"stage {n}: its inputs and its output need a slot (the C++ type held in memory)")
+    seen = {}
+    for n, r in rows.items():
+        if set(r) - STREAM_KEYS or not {"kind", "from", "rec", "hz"} <= set(r):
+            raise SpecError(f"stream {n}: its keys are {sorted(STREAM_KEYS)}")
+        if n != n.upper() or r["kind"] not in kinds:
+            raise SpecError(f"stream {n}: an upper case name and a kind of {sorted(kinds)}")
+        if r["from"] in stages:
+            bad = [i for i in r.get("of", []) if i not in rows and i not in sources]
+            if not r.get("of") or bad:
+                raise SpecError(f"stream {n}: a derived stream names what it is made of (unknown: {bad})")
+            if r["kind"] == "reading" and not stages[r["from"]].get("lossless"):
+                raise SpecError(f"stream {n}: a stage makes it, so it is not a reading")
+        elif r["from"] not in sources or "of" in r:
+            raise SpecError(f"stream {n}: from is a source or a stage (which has `of`), not {r['from']!r}")
+        for k in SINKS:
+            if r.get(k, "ALL") not in filters:
+                raise SpecError(f"stream {n}: {k} is one of {list(filters)}")
+        if ("every" in r) != ("EVERY" in [r.get(k) for k in SINKS]) or r.get("every", "record_max") not in spec["host"]:
+            raise SpecError(f"stream {n}: the filter EVERY names its period, a number of [host]")
+        if "every" in r and abs(r["hz"] * spec["host"][r["every"]] - 1) > 1e-9:
+            raise SpecError(f"stream {n}: hz is one in host.{r['every']}")
+        if not r.get("mind") and not r.get("laptop") and not r.get("gap"):
+            raise SpecError(f"stream {n}: nothing reads it: say so in `gap`")
+        if r["rec"] not in spec["enums"]["walk_record"]:
+            raise SpecError(f"stream {n}: no record kind {r['rec']!r}")
+        if (r["rec"] in ("RX", "TX")) != ("msg" in r):
+            raise SpecError(f"stream {n}: msg says which body link frame, for RX and TX only")
+        if "msg" in r:
+            m = msgs.get(r["msg"])
+            if m is None or (m["dir"] == "body_to_pi") != (r["rec"] == "RX"):
+                raise SpecError(f"stream {n}: no message {r['msg']} that way")
+            if "field" in r and r["field"] not in [f["name"] for f in m["fields"]]:
+                raise SpecError(f"stream {n}: {r['msg']} has no field {r['field']}")
+        at = (r["rec"], r.get("msg"), r.get("field"))
+        if at in seen:
+            raise SpecError(f"streams {seen[at]} and {n} are the same record")
+        seen[at] = n
+    lost = [k for k in spec["enums"]["walk_record"] if not any(r["rec"] == k for r in rows.values())]
+    lost += [m for m in msgs if not any(r.get("msg") == m for r in rows.values())]
+    lost += [f"TELEMETRY.{f['name']}" for f in msgs["TELEMETRY"]["fields"]
+             if not any(r.get("msg") == "TELEMETRY" and r.get("field") == f["name"] for r in rows.values())]
+    if lost:
+        raise SpecError(f"streams: no row for {', '.join(lost)}")
+
+
+def record_struct(spec: dict, kind: str) -> str | None:
+    """The struct a record of this kind starts with (None: text, or a body link frame)."""
+    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", "REDUCED": "rec_picture", "RAW": "rec_picture"}
+    return fixed.get(kind) or next((n for n, s in spec["structs"].items() if s.get("record") == kind), None)
+
+
+def stream_bytes(spec: dict, n: str) -> int:
+    """The bytes one record of the stream takes in a block, its header with it, without its texts: a value of
+    a frame its own, the frame's header with the frame's first value."""
+    r = spec["streams"][n]
+    if "bytes" in r:
+        return r["bytes"]
+    head = struct_size(spec, "walk_record_header") + (2 if "msg" in r else 0)
+    if "field" in r:
+        fs = next(m for m in spec["messages"] if m["name"] == r["msg"])["fields"]
+        f = next(f for f in fs if f["name"] == r["field"])
+        return field_size(spec, f) + (head if f is fs[0] else 0)
+    if "msg" in r:
+        return head + layout(spec, next(m for m in spec["messages"] if m["name"] == r["msg"]))["min"]
+    s = record_struct(spec, r["rec"])
+    return head + (struct_size(spec, s) if s is not None else 0)
+
+
+def gen_streams_h(spec: dict) -> str:
+    """kilo_streams.h: a type per stage of the mechanism, its budget and its call with the inputs and the output
+    the table declares, so that a stage given another stream does not compile."""
+    run = {n: s for n, s in spec["stages"].items() if "fn" in s}
+    L = [f"// {HEADER_NOTE}", "//", "// The stages the mechanism runs (kernel/mind/stream/stage.h), from [stages] and [streams].",
+         "#ifndef KILO_STREAMS_H", "#define KILO_STREAMS_H", "#include <stdint.h>", '#include "proto/kilo_protocol.h"']
+    L += sorted({f'#include "{s["code"].removeprefix("kernel/mind/").replace(".cpp", ".h")}"' for s in run.values()})
+    L += ["", "namespace kilo {", "namespace streams {", ""]
+    for n, s in run.items():
+        out, row = next((k, r) for k, r in spec["streams"].items() if r["from"] == n)
+        ins = [(spec["streams"][i]["slot"], i.lower()) for i in row["of"]]
+        args = ", ".join(f"const {t}& {v}" for t, v in ins)
+        L += [f"// {s['doc']}: {', '.join(row['of'])} to {out}", f"struct {camel(n)} {{",
+              f"  static constexpr uint8_t kId = KILO_STAGE_{n.upper()};",
+              f"  static constexpr uint32_t kBudgetUs = {s['budget_us']};",
+              f"  using Out = {row['slot']};",
+              f"  static void run(const state::Body& body, {args}, Out* out) {{ {s['fn']}(body, "
+              f"{', '.join(v for _, v in ins)}, out); }}", "};", ""]
+    ways = sorted((r["gives_way"], r["rec"]) for r in spec["streams"].values() if r.get("gives_way"))
+    L += ["// When there is no room: 1 is dropped first, then 2; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
+          "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {g}" for g, k in ways) + " : 0;", "}", ""]
+    L += [f"constexpr uint32_t kStages = {len(run)};",
+          "constexpr uint32_t kBudgetUs[kStages] = {" +
+          ", ".join(str(s["budget_us"]) for s in sorted(run.values(), key=lambda s: s["id"])) + "};", "",
+          "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
+    if sorted(s["id"] for s in run.values()) != list(range(len(run))):
+        raise SpecError("stages: ids count from 0")
+    return "\n".join(L)
+
+
+def gen_streams_py(spec: dict) -> str:
+    L = [f"# {HEADER_NOTE}", '"""The table of streams (protocol/spec.toml [streams], [stages], [stream_sources])."""',
+         "from __future__ import annotations", "", "from dataclasses import dataclass", "", "",
+         "@dataclass(frozen=True)", "class Stream:", "    name: str", "    kind: str",
+         "    source: str               # a row of SOURCES, or the stage of STAGES that makes it",
+         "    of: tuple[str, ...]       # what a derived one is made of",
+         "    record: str               # enum walk_record's name", "    msg: str", "    field: str",
+         "    hz: float                 # 0: on a change, or when asked for",
+         "    bytes: int                # one record's, its header with it, without its texts",
+         "    card: str                 # the sinks' filters: enum sink_filter's names", "    network: str",
+         "    repository: str",
+         "    every: str                # EVERY's period: the number of [host]",
+         "    gives_way: int            # when there is no room: 1 first; 0 never", "    mind: tuple[str, ...]",
+         "    laptop: tuple[str, ...]", "    gap: str", "", "", "@dataclass(frozen=True)", "class Stage:",
+         "    name: str", "    code: str", "    doc: str",
+         "    budget_us: int            # 0: not in the mechanism, no budget and no timing", "", "",
+         "SOURCES: dict[str, str] = {"]
+    w = L.append
+    for n, d in spec["stream_sources"].items():
+        w(f"    {n!r}: {d!r},")
+    w("}")
+    w("")
+    w("STAGES: dict[str, Stage] = {s.name: s for s in (")
+    for n, s in spec["stages"].items():
+        w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s.get('budget_us', 0)}),")
+    w(")}")
+    w("")
+    w("STREAMS: dict[str, Stream] = {s.name: s for s in (")
+    for n, r in spec["streams"].items():
+        w(f"    Stream({n!r}, {r['kind']!r}, {r['from']!r}, {tuple(r.get('of', ()))!r}, {r['rec']!r}, "
+          f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {stream_bytes(spec, n)}, "
+          f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
+          f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {tuple(r.get('mind', ()))!r}, "
+          f"{tuple(r.get('laptop', ()))!r}, {r.get('gap', '')!r}),")
+    w(")}")
+    return "\n".join(L) + "\n"
+
+
+def gen_streams_doc(spec: dict, doc: str) -> str:
+    """docs/how-it-works.md with the account of streams between its two marks."""
+    if doc.count(DOC_BEGIN) != 1 or doc.count(DOC_END) != 1:
+        raise SpecError(f"{OUT_DOC.name}: the account of streams goes between one {DOC_BEGIN} and one {DOC_END}")
+    L = ["", "| Stream | Kind | From | Recorded as | A second | Sinks | Read by the mind | Read on the laptop | What is wrong with it |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for n, r in spec["streams"].items():
+        where = r["rec"] + (f" {r['msg']}" if "msg" in r else "") + (f".{r['field']}" if "field" in r else "")
+        made = f"`{r['from']}` of " + ", ".join(r["of"]) if "of" in r else r["from"]
+        by = {}
+        for k in SINKS:
+            by.setdefault(r.get(k, "ALL"), []).append(k)
+        sinks = "all" if list(by) == ["ALL"] else "; ".join(f"{', '.join(v)}: {k.lower()}" for k, v in by.items())
+        short = lambda ps, cut: ", ".join(p.removeprefix(cut) for p in ps) or "-"
+        L.append(f"| {n} | {r['kind']} | {made} | {where} | {r['hz'] or 'on change'} | {sinks} "
+                 f"| {short(r.get('mind', []), 'mind/')} | {short(r.get('laptop', []), '')} | {r.get('gap', '')} |")
+    rate = {n: r["hz"] * stream_bytes(spec, n) for n, r in spec["streams"].items() if r.get("card", "ALL") in ("ALL", "EVERY")}
+    pictures = sum(v for n, v in rate.items() if spec["streams"][n].get("gives_way"))
+    L += ["", f"The streams with a rate of their own come to {sum(rate.values()) / 1000:.0f} KB a second on the card, "
+              f"{pictures / 1000:.0f} of them pictures (`mind/kilo/streams.py` works it out from the table).", ""]
+    a, rest = doc.split(DOC_BEGIN)
+    return a + DOC_BEGIN + "\n".join(L) + "\n" + DOC_END + rest.split(DOC_END)[1]
 
 
 def field_range(spec: dict, msg: str, name: str) -> tuple[int, int]:
     m = next(m for m in spec["messages"] if m["name"] == msg)
     f = next(f for f in m["fields"] if f["name"] == name)
     return tuple(f["range"])
+
+
+def ints(spec: dict, table: str, ranges: dict, whole: bool = True) -> None:
+    """[table]'s whole numbers inside their ranges; ``whole``: and no other key in it."""
+    t = spec[table]
+    if whole and set(t) != set(ranges):
+        raise SpecError(f"{table}: exactly {', '.join(ranges)}")
+    for k, (lo, hi) in ranges.items():
+        if not isinstance(t[k], int) or isinstance(t[k], bool) or not lo <= t[k] <= hi:
+            raise SpecError(f"{table}.{k}: a whole number, {lo}..{hi}")
+
+
+# The board's own tables, generated whole: each key as TABLE_KEY.
+BOARD_TABLES = {"body_pose": "The body pose (SET_BODY_POSE) on the board",
+                "reflex": "What the board's reflexes share, in ticks",
+                "board_battery": "The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv"}
 
 
 def validate_shared(spec: dict) -> None:
@@ -386,7 +610,8 @@ def validate_shared(spec: dict) -> None:
                 raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
     b = spec["balance"]
     if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256",
-                  "slew_deg_per_tick", "lowpass_shift"}:
+                  "slew_deg_per_tick", "lowpass_shift", "hold_ticks", "share_ramp_ticks", "high_side_fifths",
+                  "joint_gain"}:
         raise SpecError("balance: unexpected or missing keys")
     for k in ("deadband_deg", "max_corr_deg"):
         if field_range(spec, "SET_BALANCE", k)[1] != b["limit_deg"]:
@@ -398,6 +623,21 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"balance.{k}: u8")
     if not 1 <= b["slew_deg_per_tick"] <= b["limit_deg"] or not 0 <= b["lowpass_shift"] <= 4:
         raise SpecError("balance.slew_deg_per_tick: 1..limit_deg, balance.lowpass_shift: 0..4")
+    if not 0 <= b["hold_ticks"] <= 254 or not 1 <= b["share_ramp_ticks"] <= 15:
+        raise SpecError("balance.hold_ticks: 0..254, balance.share_ramp_ticks: 1..15")
+    # balance.cpp balance_map's fixed point: i32 with roll factors to 120 and these fifths
+    if not 5 <= b["high_side_fifths"] <= 6:
+        raise SpecError("balance.high_side_fifths: 5..6")
+    if len(b["joint_gain"]) != link["joint_count"] or any(
+            len(r) != 2 or not abs(r[0]) <= 120 or not abs(r[1]) <= 60 for r in b["joint_gain"]):
+        raise SpecError(f"balance.joint_gain: {link['joint_count']} rows [roll, pitch], within 120 and 60")
+    ints(spec, "body_pose", {"slew_a16_per_tick": (1, 480), "max_deg": (1, 30), "trim_mm_per_tick": (1, 20)})
+    ints(spec, "reflex", {"rest_move_ticks": (1, 255), "batt_limp_ticks": (1, 60000), "warm_hold_ticks": (1, 255),
+                          "imu_stale_ticks": (1, 255), "imu_err_run": (1, 255)})
+    ints(spec, "board_battery", {
+        "mv_per_64": (1, 0xFFFF), "sample_ticks": (4, 255), "filter_shift": (1, 8), "supply_filter_shift": (1, 8),
+        "supply_settle": (1, 255), "supply_slack_q4": (0, 255), "trip_samples": (1, 255), "clear_samples": (1, 255),
+        "crit_samples": (1, 255), "no_battery_below_mv": (0, 10000), "no_battery_above_mv": (0, 10000)})
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
     m = next(m for m in spec["messages"] if m["name"] == "SET_BALANCE")
     for f in m["fields"]:
@@ -410,10 +650,11 @@ def validate_shared(spec: dict) -> None:
     if h["not_held"] != -32768 or not 0 < h["max_deg"] * 16 <= 32767 or not 0 <= h["speed_dps"] <= 0xFFFF:
         raise SpecError("head: not_held -32768, max_deg * 16 within i16, speed_dps u16")
     fa = spec["fall"]
-    if set(fa) != {"deg", "tripod_pitch_deg", "still_dps"} or not 0 < fa["deg"] <= fa["tripod_pitch_deg"] < 90:
-        raise SpecError("fall: deg, tripod_pitch_deg and still_dps, 0 < deg <= tripod_pitch_deg < 90")
+    if set(fa) != {"deg", "tripod_pitch_deg", "still_dps", "samples", "still_ticks", "limp_ticks"} or not 0 < fa["deg"] <= fa["tripod_pitch_deg"] < 90:
+        raise SpecError("fall: deg, tripod_pitch_deg, still_dps, samples, still_ticks and limp_ticks, 0 < deg <= tripod_pitch_deg < 90")
     if not isinstance(fa["still_dps"], int) or not 0 < fa["still_dps"] * 16 <= 32767:
         raise SpecError("fall: still_dps, whole deg/s, * 16 within i16")
+    ints(spec, "fall", {"samples": (1, 255), "still_ticks": (1, 255), "limp_ticks": (1, 60000)}, whole=False)
     al = spec["alive"]
     if set(al) != {"stand_load_kgcm"} or not 0 < al["stand_load_kgcm"] < 10:
         raise SpecError("alive: stand_load_kgcm (kg cm, 0 < it < 10)")
@@ -552,7 +793,11 @@ MODEL_TABLES = {
     "lying": {"on_back_pitch_deg": 0, "on_back_roll_deg": 0},
     "moves": {"rear_shank_mm": 0},
     "inertia": {"frame_box_mm": 3},
+    "contact": {"foot_mu": 0, "stiffness_g_s2": 0, "damping_g_s": 0},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
+    "camera_motion": {"cols": 0, "rows": 0, "search_pct": 0, "search_deg": 0, "search_turns": 0, "contrast_min": 0,
+                      "texture_min": 0, "match_pct": 0, "agree_width_pct": 0, "blocks": 2, "fit_pct": 2, "margin_pct": 2,
+                      "agree_pct": 2, "lead_pct": 2, "budget_us": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
@@ -943,6 +1188,14 @@ def gen_c_shared(spec: dict, w) -> None:
     w("/* The correction moves at most this far a tick, through a low-pass of 1 / 2^LOWPASS_SHIFT a tick. */")
     w(f"#define KILO_BALANCE_SLEW_DEG_PER_TICK {b['slew_deg_per_tick']}")
     w(f"#define KILO_BALANCE_LOWPASS_SHIFT {b['lowpass_shift']}")
+    w("/* Feet as goals: the correction is held while a foot is up and HOLD_TICKS after; a leg's share of it comes in")
+    w("   and goes out over SHARE_RAMP_TICKS. */")
+    w(f"#define KILO_BALANCE_HOLD_TICKS {b['hold_ticks']}")
+    w(f"#define KILO_BALANCE_SHARE_RAMP_TICKS {b['share_ramp_ticks']}")
+    w("/* Joint space: each driven joint's {roll, pitch} gain, deg per 57.3 deg; the high side's legs x this / 5. */")
+    w("#define KILO_BALANCE_JOINT_GAIN_INIT { "
+      + ", ".join(f"{{{r}, {p}}}" for r, p in b["joint_gain"]) + " }")
+    w(f"#define KILO_BALANCE_HIGH_SIDE_FIFTHS {b['high_side_fifths']}")
     h = spec["head"]
     w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */")
     w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
@@ -953,6 +1206,13 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_FALL_TRIPOD_PITCH_DEG {spec['fall']['tripod_pitch_deg']}")
     w("/* Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates. */")
     w(f"#define KILO_FALL_STILL_DPS {spec['fall']['still_dps']}")
+    w("/* Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks). */")
+    for k in ("samples", "still_ticks", "limp_ticks"):
+        w(f"#define KILO_FALL_{k.upper()} {spec['fall'][k]}")
+    for table, what in BOARD_TABLES.items():
+        w(f"/* {what} (spec [{table}]). */")
+        for k, v in spec[table].items():
+            w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. */")
@@ -1649,6 +1909,7 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"BALANCE_TRIPOD_SHARE_256 = {b['tripod_share_256']}  # the body's Kp on the hind feet and the tail: x / 256")
     w(f"BALANCE_SLEW_DEG_PER_TICK = {b['slew_deg_per_tick']}  # the correction moves at most this far a tick")
     w(f"BALANCE_LOWPASS_SHIFT = {b['lowpass_shift']}  # ...through a low-pass of 1 / 2^this a tick")
+    w(f"BALANCE_HOLD_TICKS = {b['hold_ticks']}  # feet as goals: held while a foot is up and this many ticks after")
     h = spec["head"]
     w("# SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.")
     w(f"HEAD_SPEED_DPS = {h['speed_dps']}")
@@ -1659,6 +1920,13 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"FALL_TRIPOD_PITCH_DEG = {spec['fall']['tripod_pitch_deg']}")
     w("# Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates.")
     w(f"FALL_STILL_DPS = {spec['fall']['still_dps']}")
+    w("# Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks).")
+    for k in ("samples", "still_ticks", "limp_ticks"):
+        w(f"FALL_{k.upper()} = {spec['fall'][k]}")
+    for table, what in BOARD_TABLES.items():
+        w(f"# {what} (spec [{table}]).")
+        for k, v in spec[table].items():
+            w(f"{table.upper()}_{k.upper()} = {v}")
     w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
     w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
     w("# The mind's loops and beliefs: what each number is and its unit, spec [loops.*].")
@@ -1744,7 +2012,8 @@ def render() -> dict[Path, str]:
     h = gen_c(spec)
     py = gen_py(spec)
     frames, cobs, host = gen_vectors(py)
-    return {OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
+    doc = gen_streams_doc(spec, OUT_DOC.read_text())
+    return {OUT_STREAMS_H: gen_streams_h(spec), OUT_STREAMS_PY: gen_streams_py(spec), OUT_DOC: doc, OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
 
 
 def main(argv: list[str] | None = None) -> int:

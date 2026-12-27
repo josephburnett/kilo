@@ -45,7 +45,6 @@ static constexpr uint32_t BUILD_TIME_HASH = fnv(__DATE__ " " __TIME__, 216613626
 #define RESET_BUILD_ID (FW_BUILD ^ BUILD_TIME_HASH ^ 0x4B494C4FUL)
 
 #define IMU_INIT_ATTEMPTS 3
-#define BATT_PERIOD_TICKS BATT_SAMPLE_TICKS
 static uint8_t adc_on_bandgap;  // the conversion under way is the bandgap's
 
 Body g_body;
@@ -99,9 +98,9 @@ static void run_tick(void) {
 #if KILO_ULTRASONIC
   if (b.tick % (uint8_t)PARAM(US_PERIOD_TICKS) == 0) us_trigger(clock_micros());
 #endif
-  // The pack at phase 0 of BATT_PERIOD_TICKS, the bandgap at phase 3: each
+  // The pack at phase 0 of BATT_SAMPLE_TICKS, the bandgap at phase 3: each
   // input selected at least two ticks before its conversion starts.
-  uint8_t phase = (uint8_t)(b.tick % BATT_PERIOD_TICKS);
+  uint8_t phase = (uint8_t)(b.tick % BATT_SAMPLE_TICKS);
   if (phase == 0 || phase == 3) {
     adc_on_bandgap = phase == 3;
     adc_start();

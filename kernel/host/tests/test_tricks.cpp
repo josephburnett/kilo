@@ -945,19 +945,20 @@ void test_every_move_says_what_he_stands_on() {
 }
 
 int main() {
-  test_the_watch_follows_the_bend();
-  test_room_watch();
-  test_too_fast();
-  test_engine_tricks_keep_their_time();
-  test_gates();
-  test_pop_watch();
-  test_timing();
-  test_plays_through_the_stream_to_done();
-  test_stop_and_endings();
-  test_the_rear_up_balances_on_the_tripod();
-  test_every_move_says_what_he_stands_on();
-  test_the_body_never_gets_there();
-  test_every_move_is_watched();
-  test_the_error_stream_adapts_the_move();
-  return report("tricks");
+  return run_cases("tricks", {
+      CASE(test_the_watch_follows_the_bend),
+      CASE(test_room_watch),
+      CASE(test_too_fast),
+      CASE(test_engine_tricks_keep_their_time),
+      CASE(test_gates),
+      CASE(test_pop_watch),
+      CASE(test_timing),
+      CASE(test_plays_through_the_stream_to_done),
+      CASE(test_stop_and_endings),
+      CASE(test_the_rear_up_balances_on_the_tripod),
+      CASE(test_every_move_says_what_he_stands_on),
+      CASE(test_the_body_never_gets_there),
+      CASE(test_every_move_is_watched),
+      CASE(test_the_error_stream_adapts_the_move),
+  });
 }

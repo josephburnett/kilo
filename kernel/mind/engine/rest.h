@@ -3,11 +3,8 @@
 // tail ...), at what pitch and roll, and how far the centre of mass is inside
 // what carries him (step 3: what the engine needs to
 // reason about sitting and lying, where the haunches and the belly may carry
-// him, not only the feet).
-//
-// The C++ port of kilo.tricks.stance (rest(), follow()), which the tricks'
-// checks and the state estimate's table use; mind/tests/test_engine_postures.py
-// holds the two to each other. Quasi-static and rigid: no inertia, no give of
+// him, not only the feet). The tricks' checks (sim/rigid.h) and the state
+// estimate's table use it too. Quasi-static and rigid: no inertia, no give of
 // the legs, contacts that do not slide. Each leg's joints as the servos really
 // reach them (BodyModel::reach: the joint limits and the pulse window of
 // Kilo's calibration, which stops some joints short of what is asked). The body
@@ -23,8 +20,8 @@
 // the belly (its front corners), the back's rear corners, the top edges (at the
 // Pi's rear edge and over the front axles, top_half_width_mm out), the nose. No
 // head: lying on his back the model has him 7 to 11 degrees nose-lower than
-// Kilo lay (the laptop's lying dynamics have the head, kilo.tricks.righting).
-// Attitude here: pitch NOSE UP +, roll LEFT side down + (stance's); TELEMETRY
+// Kilo lay (the dynamics have the head, sim/dynamics.h).
+// Attitude here: pitch NOSE UP +, roll LEFT side down +; TELEMETRY
 // reads telemetry_pitch()/telemetry_roll() (nose down +, with the IMU's
 // offsets).
 #ifndef KILO_MIND_ENGINE_REST_H
@@ -97,13 +94,14 @@ constexpr uint32_t kMayCarry = kFeet | kKnees | kHaunches | kBelly | kTail;
 // shoulder's housing, his back, the Pi, the nose or a top edge on the floor: he is on his side, back or nose.
 constexpr uint32_t kHindHips = (1u << (kHipLF + 2)) | (1u << (kHipLF + 3));
 constexpr uint32_t kNotOver = kMayCarry | kHindHips;
-const char* point_name(int p);  // "lf_foot", "haunch_l" (stance's labels; "butt_l" there for a haunch)
+const char* point_name(int p);  // "lf_foot", "haunch_l"
 
 // Which calibration the servos' pulse windows come from.
 enum class Servos : uint8_t {
   Asked,     // none: every joint reaches what is asked within its limits
   Eeprom,    // BodyModel::czp: Kilo's EEPROM (the right hind shoulder stops at -57 deg)
   Reseated,  // ...with the right hind shoulder re-seated (reseated_rb_shoulder_czp): what the tricks are designed for
+  Raw,       // the angle as it stands, no limit applied: a joint that gives under load (sim/dynamics.h)
 };
 
 struct Rest {
@@ -120,6 +118,8 @@ struct Rest {
 V3 tail_at(const BodyModel& m, real tail_deg, real frac = 1);
 // A leg's shoulder axle, knee and foot disc centre, body frame, at joints j (as the servos reach them).
 void leg_at(const BodyModel& m, Servos s, const Joints& j, int leg, V3* hip, V3* knee, V3* foot);
+// Every point that may touch the floor (Point), body frame, with its radius (mm), at joints j.
+void body_points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r[kPoints]);
 // The angle joint k (canonical) really goes to when asked for `a` (degrees).
 real applied(const BodyModel& m, Servos s, int k, real a);
 // The same for joint k of a trick's frame (canonical, as the trick is built) when the player plays it
@@ -136,6 +136,16 @@ struct TravelCut {
   real asked = 0, reached = 0;
 };
 TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool mirror);
+// His mass as lumps, body frame, at joints j (as the servos reach them): the frame (moved so that the whole
+// robot's centre of mass moves by [model.correction] com_*), the battery, the Pi, each leg's upper and lower part
+// (LF RF RB LB), the tail.
+struct Lump {
+  real g;
+  V3 at;
+};
+constexpr int kLumps = 12;
+constexpr int kLumpFrame = 0, kLumpLeg = 3, kLumpTail = 11;  // (kLumpLeg + 2 leg: its upper part, + 1 its lower)
+void lumps(const BodyModel& m, Servos s, const Joints& j, Lump out[kLumps]);
 // The centre of mass, body frame, at joints j (as the servos reach them).
 V3 com(const BodyModel& m, Servos s, const Joints& j);
 // The rest of pose j, starting from the orientation of `from` (null: level).

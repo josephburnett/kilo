@@ -75,6 +75,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import math
 import re
 import sys
 from dataclasses import asdict, dataclass, field
@@ -90,7 +91,8 @@ POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s 
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
 # its first plays came from a build whose trick MARK has no design field.
 REAR_STAND_DESIGN = 2
-BATT_TAU_S = 1.55  # the body's filter (body/src/core/battery.h): alpha 1/16 at 10 Hz is 0.1 s / ln(16/15)
+# the time constant of the board's filter on batt_mv (spec [board_battery]): 1.55 s
+BATT_TAU_S = -P.BOARD_BATTERY_SAMPLE_TICKS * P.TICK_MS / 1000 / math.log(1 - 2.0 ** -P.BOARD_BATTERY_FILTER_SHIFT)
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
 # The moves the battery gate judges (kernel request/request.h Requests::battery_allows), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,

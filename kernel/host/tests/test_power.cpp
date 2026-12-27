@@ -857,7 +857,7 @@ void test_metric_lines() {
   r.run_ms(120000);
   r.key(kB6);
   uint32_t n = r.mind.metric_lines();
-  CHECK(n == 11 + power::Sleep::kMetricLines + 4);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record)
+  CHECK(n == 11 + power::Sleep::kMetricLines + 5);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record), the stages (test_vision)
   std::vector<std::string> got;
   for (uint32_t i = 0; i < n; i++) {
     char line[256];
@@ -971,22 +971,23 @@ void test_calibration_hold_over_the_host() {
 }
 
 int main() {
-  test_enter_after_30s();
-  test_cancel_and_restart();
-  test_wake_by_key();
-  test_wake_by_host();
-  test_limp_with_laptop();
-  test_no_limp_while_stopping();
-  test_keys_from_limp();
-  test_righted_before_limp();
-  test_idle_sleep();
-  test_network_policy();
-  test_recorder_flushed_first();
-  test_battery_trend();
-  test_battery_now();
-  test_move_battery();
-  test_metric_lines();
-  test_the_pis_supply_flag();
-  test_calibration_hold_over_the_host();
-  return report("test_power");
+  return run_cases("test_power", {
+      CASE(test_enter_after_30s),
+      CASE(test_cancel_and_restart),
+      CASE(test_wake_by_key),
+      CASE(test_wake_by_host),
+      CASE(test_limp_with_laptop),
+      CASE(test_no_limp_while_stopping),
+      CASE(test_keys_from_limp),
+      CASE(test_righted_before_limp),
+      CASE(test_idle_sleep),
+      CASE(test_network_policy),
+      CASE(test_recorder_flushed_first),
+      CASE(test_battery_trend),
+      CASE(test_battery_now),
+      CASE(test_move_battery),
+      CASE(test_metric_lines),
+      CASE(test_the_pis_supply_flag),
+      CASE(test_calibration_hold_over_the_host),
+  });
 }

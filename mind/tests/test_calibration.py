@@ -14,16 +14,16 @@ import pytest
 from kilo import calibration as C
 from kilo import cli_cal
 from kilo.protocol import kilo_protocol as P
-from kilo.tricks import stance as T
+from kilo.planner.model import BodyModel
 
 BODY = Path(__file__).resolve().parents[2] / "body" / "src" / "core"
 
 
 def kilo_offsets_a16() -> list[int]:
-    """Kilo's calibration as recorded (the EEPROM dump, kilo.tricks.stance)."""
+    """Kilo's calibration as recorded (the EEPROM dump: the model's czp)."""
     offs = [0] * 16
     for j in C.DRIVEN:
-        offs[j] = round(C.offset_from_czp(j, T.KILO_CZP[j]) * 16)
+        offs[j] = round(C.offset_from_czp(j, BodyModel().czp[j]) * 16)
     return offs
 
 
@@ -43,10 +43,10 @@ def test_postures_are_the_spec_table():
     assert list(C.POSTURES) == ["rest", "sit", "stand", "calib"]
 
 
-def test_reach_is_the_stance_models():
+def test_reach_is_the_models():
     offs = kilo_offsets_a16()
     for j in C.DRIVEN:
-        assert C.reach(j, offs[j] / 16) == pytest.approx(T.reach(j), abs=1e-6)
+        assert C.reach(j, offs[j] / 16) == pytest.approx(BodyModel().joint_reach(j), abs=1e-6)
 
 
 def test_asked_table_is_current():

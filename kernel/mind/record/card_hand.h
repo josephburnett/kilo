@@ -2,7 +2,7 @@
 // mind's loop never waits for the SD card while Kilo moves.
 //
 // The loop (the Pi's core 0) fills the one call slot and posts it; the
-// card's core (the Pi's core 1, kernel/src/cardcore.h; in kilo-mind-host the
+// card's core (the Pi's core 1, kernel/src/cores.h; in kilo-mind-host the
 // loop itself after each pass; in the tests a simulated core) runs it
 // against the RecordCard, times it and posts the result back; the loop takes
 // the result in a later pass (record/saver.h). One call at a time. A state

@@ -18,7 +18,6 @@ from kilo.measure import simulate as SM
 from kilo.measure import statics as ST
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
-from kilo.tricks import stance
 
 M = BodyModel()
 E = SC.SCRIPT.index
@@ -136,7 +135,7 @@ def test_runner_tip_ends_the_sweep():
 
 def test_every_pose_inside_the_joint_limits_and_servo_pulses():
     """The body clamps every joint (spec joint limits) and every servo pulse (Kilo's calibration,
-    stance.KILO_CZP): no pose of the script needs either (the angles from the body's IK, core/ik.h:
+    the model's czp): no pose of the script needs either (the angles from the body's IK, core/ik.h:
     shoulder = -t1, knee = -(t2 - sigma 90))."""
     worst, where = 1e9, None
     seen = set()
@@ -151,7 +150,7 @@ def test_every_pose_inside_the_joint_limits_and_servo_pulses():
             sh = -math.degrees(t1)
             kn = -(math.degrees(t2) - sigma * 90.0)
             for j, a in ((8 + leg, sh), (12 + leg, kn)):
-                lo, hi = stance.reach(j)
+                lo, hi = M.joint_reach(j)
                 if min(a - lo, hi - a) < worst:
                     worst, where = min(a - lo, hi - a), (j, round(a, 1), lo, hi, t.x, t.z)
             d = math.hypot(t.x[leg], t.z[leg])

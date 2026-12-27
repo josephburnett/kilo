@@ -31,6 +31,7 @@ import argparse
 import math
 import sys
 import time
+from dataclasses import replace
 
 import numpy as np
 
@@ -159,7 +160,7 @@ def moved_model(model: BodyModel, dx: float, dy: float, dz: float) -> BodyModel:
     """The model with its centre of mass moved (dx, dy, dz) mm: the frame's lump moves."""
     b = model.body
     k = model.total_g / b.grams
-    return BodyModel(**{**model.__dict__, "body": Mass(b.grams, b.x + dx * k, b.y + dy * k, b.z + dz * k)})
+    return replace(model, body=Mass(b.grams, b.x + dx * k, b.y + dy * k, b.z + dz * k))
 
 
 def physics_run(dcom=(0.0, 0.0, 0.0), imu=(0.0, 0.0), lag_ms: float = 50.0, tau_ms: float = 70.0,

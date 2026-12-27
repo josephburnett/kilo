@@ -38,14 +38,14 @@ class Board:
     """The core playing ``trick`` (a kilo.tricks.model.Trick) from STAND. ``pred``: the one predictor's
     view of it (kilo.engine.predict: per frame pitch, roll, support); ``track``: the trick's own
     nose-up path per frame (the rear-up's, kilo.engine.rear info["predicted"]), the keys' pitch where
-    given. ``kp``: SET_BALANCE's Kp (the mind's on Kilo: 0.99); None: SET_BALANCE never sent, the
+    given. ``kp``: SET_BALANCE's Kp, the spec's; None: SET_BALANCE never sent, the
     balance off (a study). ``czp``: the servos' zeros by legacy joint id (the dynamics' Params.czp: the ends
     of each servo's travel), set as the calibration. ``sent``: instead of ``trick`` and ``pred``, the keys a
     recorded play's mind sent, each at the time it sent it (``_recorded``): the play as it was. Call ``tick``
     once per 20 ms from the play's first tick."""
 
-    def __init__(self, trick, pred: dict | None, track=None, kp: float | None = 0.99, start: str = "STAND", czp=None,
-                 sent: list | None = None):
+    def __init__(self, trick, pred: dict | None, track=None, kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256,
+                 start: str = "STAND", czp=None, sent: list | None = None):
         self.core = CoreBody()
         self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []

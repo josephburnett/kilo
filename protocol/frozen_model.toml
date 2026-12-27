@@ -93,9 +93,31 @@ com_z_mm = 8.0
 [model.inertia]
 frame_box_mm = [130, 60, 45]
 
+[model.contact]
+foot_mu = 0.5
+stiffness_g_s2 = 3000000.0
+damping_g_s = 15000.0
+
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
+
+[model.camera_motion]
+cols = 8
+rows = 6
+search_pct = 15
+search_deg = 6
+search_turns = 3
+contrast_min = 2
+texture_min = 2
+match_pct = 60
+agree_width_pct = 0.625
+blocks = [5, 16]
+fit_pct = [25, 55]
+margin_pct = [8, 25]
+agree_pct = [50, 85]
+lead_pct = [40, 90]
+budget_us = 15000
 
 [model.travel]
 walk_ground_frac = 0.76

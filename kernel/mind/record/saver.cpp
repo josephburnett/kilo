@@ -99,6 +99,14 @@ void Saver::drop_file(uint32_t i) {
   card_bytes_ -= files_[i].size;
   for (uint32_t k = i; k + 1 < n_files_; k++) files_[k] = files_[k + 1];
   n_files_--;
+  count_unfetched();
+}
+
+void Saver::count_unfetched() {
+  uint64_t n = 0;
+  for (uint32_t i = 0; i < n_files_; i++)
+    if (files_[i].boot > known_boot_) n += files_[i].size;
+  unfetched_pct_ = cap_bytes_ != 0 ? (uint32_t)(n * 100u / cap_bytes_) : 100;
 }
 
 int32_t Saver::oldest_file() const { return n_files_ > 0 ? 0 : -1; }
@@ -255,6 +263,7 @@ void Saver::step_scan() {
           if (p[0] == '-' && p[1] == 's' && number(p + 2, &seq, &p) && str_eq(p, ".krc")) add_file(boot, seq, size);
           else if (str_eq(p, ".run") && n_run_boots_ < 64) run_boots_[n_run_boots_++] = boot;
           else if (str_eq(p, ".log") && n_log_boots_ < 64) log_boots_[n_log_boots_++] = boot;
+          else if (str_eq(p, ".known") && boot > known_boot_) known_boot_ = boot;
         }
         return;
       }
@@ -263,6 +272,15 @@ void Saver::step_scan() {
       rec_.flight().set_boot(boot_);
       logf(log_, LogLevel::Info, "card: kilorec/ has %u files (%u KB) of earlier boots; this is boot %u",
            (unsigned)n_files_, (unsigned)(card_bytes_ >> 10), (unsigned)boot_);
+      if (!cap_set_) {
+        uint64_t size = card_.capacity(), reserve = (uint64_t)KILO_HOST_RECORD_CARD_RESERVE_MB << 20;
+        if (size > reserve + kCapBytes) cap_bytes_ = size - reserve;
+        uint64_t most = (uint64_t)KILO_HOST_RECORD_CARD_MAX_MB << 20;  // what the table of files can hold
+        if (cap_bytes_ > most) cap_bytes_ = most;
+      }
+      count_unfetched();
+      logf(log_, LogLevel::Info, "card: room for %u MB of recordings; %u%% of it is boots nobody has fetched (after "
+           "boot %u)", (unsigned)(cap_bytes_ >> 20), (unsigned)unfetched_pct_, (unsigned)known_boot_);
       job_ = Job::ScanClean;
       return;
     }
@@ -365,12 +383,6 @@ void Saver::begin_save() {
   if (f.open() && f.used(f.last_seq()) > kBlockHeader) f.seal();  // what is recorded so far goes with this save
   bool run_new = rec_.last_run_end_us() > last_run_saved_us_;
   metrics_due_ = metrics_due_ || save_now_ || run_new || last_metrics_us_ == 0 || now - last_metrics_us_ >= kMetricsEveryUs;
-  if (!f.empty() && saved_seq_ < f.first_seq()) {
-    logf(log_, LogLevel::Warn, "card: blocks %u..%u were overwritten in RAM before they could be saved",
-         (unsigned)saved_seq_, (unsigned)(f.first_seq() - 1));
-    saved_seq_ = f.first_seq();
-    file_seq_ = kNoFile;  // a gap: the next blocks start a file of their own
-  }
   cap_done_ = false;
   next_save_part();
 }
@@ -378,6 +390,12 @@ void Saver::begin_save() {
 // The blocks into the block file, the run index, the log, the cap, done.
 void Saver::next_save_part() {
   const FlightStore& f = rec_.flight();
+  if (!f.empty() && saved_seq_ < f.first_seq()) {
+    logf(log_, LogLevel::Warn, "card: blocks %u..%u were overwritten in RAM before they could be saved",
+         (unsigned)saved_seq_, (unsigned)(f.first_seq() - 1));
+    saved_seq_ = f.first_seq();
+    file_seq_ = kNoFile;  // a gap: the next blocks start a file of their own
+  }
   uint32_t sealed_end = f.empty() ? 0 : (f.open() ? f.last_seq() : f.next_seq());
   if (!f.empty() && saved_seq_ < sealed_end) {
     save_end_ = sealed_end;
@@ -698,6 +716,7 @@ void Saver::complete_save() {
           files_[i].size += save_size_;
         }
       file_size_ += save_size_;
+      count_unfetched();
       saved_seq_ = save_seq_;
       next_save_part();
       return;

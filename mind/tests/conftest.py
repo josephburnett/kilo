@@ -4,11 +4,13 @@ the real codec (COBS + CRC) and the generated message layouts.
 The Python tests run on the frozen model (protocol/frozen_model.toml, installed here before anything
 reads the model): they test the code's properties on a body that does not change as Kilo learns his
 own. What Kilo needs of the live model is tested in kernel/host/tests/test_requirements.cpp.
+The mind's own code they call is a library (kilo.core), brought up to date here, once a run.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 
@@ -21,6 +23,12 @@ def _install_frozen_model() -> None:
 
 
 _install_frozen_model()
+
+from kilo import core  # noqa: E402
+
+if os.environ.get(core.BUILT) != str(core.HOST):  # once a run: the workers (-n) and every subprocess a test starts are told
+    core.build()
+    os.environ[core.BUILT] = str(core.HOST)
 
 import threading  # noqa: E402
 import time  # noqa: E402

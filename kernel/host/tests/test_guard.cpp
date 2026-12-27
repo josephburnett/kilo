@@ -1792,32 +1792,33 @@ void test_asked_trick_refused_by_the_model() {
 }  // namespace
 
 int main() {
-  test_filter();
-  test_zones();
-  test_approach_each_gait_at_top_speed();
-  test_red_backs_off_then_sits();
-  test_hold_refuses_forward_allows_turning_and_releases();
-  test_steering_while_the_guard_acts();
-  test_light_sleep_floor();
-  test_hand_and_floor_do_not_stop();
-  test_backward_trick_pickup_and_off_do_not_trigger();
-  test_hand_in_face_walking_every_gait();
-  test_hand_in_face_turning_backward_standing_sitting_lying();
-  test_still_thresholds();
-  test_eyes();
-  test_rested_battery();
-  test_sag_does_not_send_the_runner_to_rest();
-  test_tired_marks();
-  test_low_at_rest_rests_and_the_eyes_are_orange();
-  test_alive_moves();
-  test_alive_waits_for_the_posture();
-  test_alive_after_a_refusal();
-  test_alive_standing_idle();
-  test_alive_look_does_not_fool_the_guard();
-  test_alive_through_the_mind();
-  test_alive_tricks_through_the_mind();
-  test_random_mode_on_a_low_battery();
-  test_asked_trick_refused_for_the_battery();
-  test_asked_trick_refused_by_the_model();
-  return report("guard");
+  return run_cases("guard", {
+      CASE(test_filter),
+      CASE(test_zones),
+      CASE(test_approach_each_gait_at_top_speed),
+      CASE(test_red_backs_off_then_sits),
+      CASE(test_hold_refuses_forward_allows_turning_and_releases),
+      CASE(test_steering_while_the_guard_acts),
+      CASE(test_light_sleep_floor),
+      CASE(test_hand_and_floor_do_not_stop),
+      CASE(test_backward_trick_pickup_and_off_do_not_trigger),
+      CASE(test_hand_in_face_walking_every_gait),
+      CASE(test_hand_in_face_turning_backward_standing_sitting_lying),
+      CASE(test_still_thresholds),
+      CASE(test_eyes),
+      CASE(test_rested_battery),
+      CASE(test_sag_does_not_send_the_runner_to_rest),
+      CASE(test_tired_marks),
+      CASE(test_low_at_rest_rests_and_the_eyes_are_orange),
+      CASE(test_alive_moves),
+      CASE(test_alive_waits_for_the_posture),
+      CASE(test_alive_after_a_refusal),
+      CASE(test_alive_standing_idle),
+      CASE(test_alive_look_does_not_fool_the_guard),
+      CASE(test_alive_through_the_mind),
+      CASE(test_alive_tricks_through_the_mind),
+      CASE(test_random_mode_on_a_low_battery),
+      CASE(test_asked_trick_refused_for_the_battery),
+      CASE(test_asked_trick_refused_by_the_model),
+  });
 }

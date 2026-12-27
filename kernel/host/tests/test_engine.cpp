@@ -906,24 +906,25 @@ void test_the_levels_are_honest() {
 }
 
 int main() {
-  test_clock_lifts_each_leg_once_a_cycle();
-  test_every_gait_walks_inside_its_limits();
-  test_speed_cadence_and_steer_change_without_a_stop();
-  test_the_planned_stop_ends_at_home();
-  test_the_quick_stop();
-  test_a_gait_change_goes_through_home();
-  test_the_clock_waits_for_the_gate_and_lands_a_caught_foot();
-  test_a_copy_solves_the_same_ticks();
-  test_the_paw_wash();
-  test_the_paw_wash_from_sit();
-  test_the_postures_attitudes_are_the_models();
-  test_the_pop();
-  test_the_servo_loads();
-  test_the_rear_up();
-  test_the_heading_hold();
-  test_the_turn_in_place_is_held();
-  test_the_trim_keeps_the_speed();
-  test_the_odometry();
-  test_the_levels_are_honest();
-  return report("test_engine");
+  return run_cases("test_engine", {
+      CASE(test_clock_lifts_each_leg_once_a_cycle),
+      CASE(test_every_gait_walks_inside_its_limits),
+      CASE(test_speed_cadence_and_steer_change_without_a_stop),
+      CASE(test_the_planned_stop_ends_at_home),
+      CASE(test_the_quick_stop),
+      CASE(test_a_gait_change_goes_through_home),
+      CASE(test_the_clock_waits_for_the_gate_and_lands_a_caught_foot),
+      CASE(test_a_copy_solves_the_same_ticks),
+      CASE(test_the_paw_wash),
+      CASE(test_the_paw_wash_from_sit),
+      CASE(test_the_postures_attitudes_are_the_models),
+      CASE(test_the_pop),
+      CASE(test_the_servo_loads),
+      CASE(test_the_rear_up),
+      CASE(test_the_heading_hold),
+      CASE(test_the_turn_in_place_is_held),
+      CASE(test_the_trim_keeps_the_speed),
+      CASE(test_the_odometry),
+      CASE(test_the_levels_are_honest),
+  });
 }

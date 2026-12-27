@@ -65,19 +65,21 @@ def to_rgb(px: np.ndarray) -> np.ndarray:
     return table[np.clip(np.rint(demosaic(px)), 0, MAX).astype(np.uint16)]
 
 
-def png(rgb: np.ndarray) -> bytes:
-    h, w, _ = rgb.shape
-    rows = np.zeros((h, 1 + w * 3), np.uint8)  # each row after its filter byte, 0: none
-    rows[:, 1:] = rgb.reshape(h, w * 3)
+def png(px: np.ndarray) -> bytes:
+    """uint8, rows x columns x 3 (RGB) or rows x columns (grey)."""
+    h, w = px.shape[:2]
+    colours = 1 if px.ndim == 2 else 3
+    rows = np.zeros((h, 1 + w * colours), np.uint8)  # each row after its filter byte, 0: none
+    rows[:, 1:] = px.reshape(h, w * colours)
 
     def chunk(kind: bytes, body: bytes) -> bytes:
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
 
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0 if colours == 1 else 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows.tobytes(), 1)) + chunk(b"IEND", b""))
 
 
-def write_png(path: Path, rgb: np.ndarray) -> None:
+def write_png(path: Path, px: np.ndarray) -> None:
     check_outside_repo(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(png(rgb))
+    path.write_bytes(png(px))

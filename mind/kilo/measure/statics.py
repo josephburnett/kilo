@@ -323,13 +323,13 @@ def _tripod(X, Y, L, c, com, W, lifted):
         cy = R[1][0] * com[0] + R[1][1] * com[1] + R[1][2] * com[2]
         # loads: sum F = W, sum F x = W cx, sum F y = W cy (barycentric)
         M = [[1.0, 1.0, 1.0], [P[0][0], P[1][0], P[2][0]], [P[0][1], P[1][1], P[2][1]]]
-        s = PM._solve3(M, [W, W * cx, W * cy])
+        s = PM.solve3(M, [W, W * cx, W * cy])
         if s is None:
             break
         Ls = [L[legs[k]] - c[legs[k]] * s[k] for k in range(3)]
         # the plane through the three compressed feet: L_i' = H - a X_i - b Y_i
         M2 = [[1.0, -X[i], -Y[i]] for i in legs]
-        s2 = PM._solve3(M2, Ls)
+        s2 = PM.solve3(M2, Ls)
         if s2 is None:
             break
         a, b = s2[1], s2[2]

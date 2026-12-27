@@ -61,14 +61,15 @@
 #include "record/flight.h"
 #include "record/events.h"
 #include "record/metrics.h"
+#include "proto/kilo_streams.h"
 #include "tricks/player.h"
 
 namespace kilo {
 namespace record {
 
-// The storage the platforms allocate: hours of the link (about 3 KB/s
-// idle, 6 KB/s walking).
-constexpr uint32_t kStoreBytes = 64u << 20;
+// The storage the platforms allocate, of the Pi's 1 GB: about half an hour with the camera's pictures (157 KB/s
+// of them), a day without (3 KB/s of link idle, 6 KB/s walking).
+constexpr uint32_t kStoreBytes = 256u << 20;
 
 struct Run {
   uint32_t id;          // 1.. in this boot; an earlier boot's: boot << 20 | id
@@ -138,6 +139,19 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
              const char* c = nullptr) {
     typed_at(clock_.now_us(), kind, s, n, a, b, c);
   }
+  // ---- the pictures (camera/vision.h) ----
+  // Is there room for picture `seq` of this kind (one the table lets give way, streams::gives_way)? Not when too
+  // much waits for the card (unsaved_seq: the first block not on it), nor when the card's room is nearly all
+  // taken by boots nobody has fetched (card_pct). A picture turned away is counted and said (SHED), and so is
+  // the end of it. What the body, the mind and he himself did is never asked: it always goes in.
+  bool admit(uint8_t kind, uint32_t seq, uint32_t unsaved_seq, uint32_t card_pct);
+  // One part of it: h, then n bytes.
+  void picture(uint8_t kind, const kilo_rec_picture_t& h, const uint8_t* data, uint32_t n) {
+    flight_.append(kind, clock_.now_us(), &h, sizeof h, data, n);
+  }
+  // Pictures of the kind not recorded since boot.
+  uint32_t shed(uint8_t kind) const { return shed_[streams::gives_way(kind) - 1].count; }
+
   // A MARK line into the stream, run or not (the distance guard's zone changes and actions).
   void note(const char* line) { mark_line(line, clock_.now_us()); }
   // The self-measurement's run (above): opened with its header's fields, closed with its end line.
@@ -222,6 +236,13 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   bool play_marked_ = false;
   bool stop_marked_ = false;
   engine::SolverStats last_ = {};
+
+  struct Shed {
+    uint8_t why = KILO_SHED_WHY_RECORDED_AGAIN;
+    uint32_t count = 0;
+    uint64_t said_us = 0;
+  };
+  Shed shed_[2];  // by streams::gives_way
 };
 
 }  // namespace record

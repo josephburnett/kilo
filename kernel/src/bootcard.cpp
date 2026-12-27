@@ -254,6 +254,14 @@ bool CRecordCard::ready (void)
 	return m_pCard->Mount ();
 }
 
+// From the mounted volume's own description: f_getfree would read the whole
+// FAT.
+uint64_t CRecordCard::capacity (void)
+{
+	const FATFS &rFS = m_pCard->m_FileSystem;
+	return rFS.n_fatent > 2 ? (uint64_t) (rFS.n_fatent - 2) * rFS.csize * FF_MIN_SS : 0;
+}
+
 static RecordCard::Result Done (FRESULT Result)
 {
 	if (Result == FR_OK)

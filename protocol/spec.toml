@@ -36,7 +36,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 5                # 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 6                # 3.6: BATTERY_RAW, the ADC counts behind TELEMETRY batt_mv; 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -60,6 +60,7 @@ goal_refresh_hz = 5            # mind re-sends active goals at this rate (and on
 pose_depth = 5                 # POSE keys the body queues; one already past, more than pose_max_ahead_ticks ahead, or later than every queued key with the queue full is dropped (STATS pose_dropped)
 pose_lookahead_ticks = 3       # how far ahead of the body's tick the mind streams a pose it sends every tick (60 ms: the recordings never used more than 23 ms)
 pose_hold_ticks = 5            # the last key reached and none queued: hold this long before the swing feet settle (100 ms)
+pose_settle_q2 = 8             # ...then a swing foot goes down to the ground this far a tick, in quarter mm (2 mm)
 pose_max_ahead_ticks = 250     # a key at most this far ahead of the body's tick (5 s): a slow move may be one key
 heartbeat_idle_ms = 100        # mind sends HEARTBEAT after this long with nothing sent
 mind_alive_ms = 1000           # ...but only while its asyncio loop proved alive within this
@@ -372,7 +373,7 @@ kind = "goal"
 doc = "Balance enable and gains, live (not persisted). enable 1 balances eligible postures even without the SET_POSTURE flag. Out of range: GOAL_REFUSED BAD_ARG."
 fields = [
   { name = "enable", type = "u8", range = [0, 1] },
-  { name = "kp_q8", type = "u8", unit = "1", scale = 0.00390625, note = "default 128 = 0.5" },
+  { name = "kp_q8", type = "u8", unit = "1", scale = 0.00390625, note = "default 253 = 0.99" },
   { name = "kd_ms", type = "u8", unit = "ms", note = "default 30" },
   { name = "deadband_deg", type = "u8", unit = "deg", range = [0, 30], note = "default 2" },
   { name = "max_corr_deg", type = "u8", unit = "deg", range = [0, 30], note = "default 15" },
@@ -538,16 +539,16 @@ fields = [
   { name = "rate_roll", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "rate_yaw", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "dist_mm", type = "u16", unit = "mm", note = "0 = no echo" },
-  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
+  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW" },
   { name = "mode", type = "u8", enum = "mode" },
   { name = "owners", type = "u8", note = "low nibble leg owner, high nibble head owner (enum owner)" },
   { name = "flags", type = "u16", flags = "telemetry_flags" },
   { name = "last_rx_seq", type = "u8" },
   { name = "limited", type = "u8", flags = "limited_flags", note = "the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick" },
-  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0" },
-  { name = "ref_roll", type = "i16", unit = "deg", scale = 0.0625 },
-  { name = "corr_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)" },
-  { name = "corr_roll", type = "i16", unit = "deg", scale = 0.0625 },
+  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry), plus for feet the body pose it has slewed to; so not a POSE field sent back. In STANCE: its body pose on [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref" },
+  { name = "ref_roll", type = "i16", unit = "deg", scale = 0.0625, note = "as ref_pitch" },
+  { name = "corr_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance controller's own output this tick, after its low-pass, slew limit and clamp: the correction put into the legs (what they then did is not in it). Frozen while BALANCE_HELD; decays to 0 when the balance is off" },
+  { name = "corr_roll", type = "i16", unit = "deg", scale = 0.0625, note = "as corr_pitch" },
   { name = "pose_queued", type = "u8", note = "POSE keys waiting in the queue (0 outside a stream)" },
   { name = "support", type = "u8", flags = "support_flags", note = "the feet (and the tail's tip) the balance corrects through this tick" },
   { name = "tick_load", type = "u8", unit = "us", scale = 100, note = "max tick time since the last telemetry" },
@@ -690,6 +691,19 @@ reply_to = "PCA_READ"
 doc = "16 PCA9685 OFF counts (bit 12 = full-off)."
 fields = [
   { name = "counts", type = "u16", count = 16, unit = "count" },
+]
+
+[[messages]]
+name = "BATTERY_RAW"
+id = 0x8C
+dir = "body_to_pi"
+kind = "stream"
+drop_order = 3
+doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the tick that took the pack's reading and filtered it" },
+  { name = "pack_counts", type = "u16", note = "the pack through its divider against the board's supply, 0..1023" },
+  { name = "supply_counts", type = "u16", note = "the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet" },
 ]
 
 [[messages]]
@@ -1097,11 +1111,10 @@ driven = true
 lo = -120
 hi = 60
 
-# Balance: the body's SET_BALANCE state at boot, and the mind's
-# defaults for BodyClient.set_balance (which converts Kp and
-# Kd from these raw values: Kp = kp_q8 / 256, Kd = kd_ms / 1000 s). Keys are
-# the SET_BALANCE field names; all (est.).
-#   kp_q8         proportional gain, Q8 (128 = 0.5)
+# Balance: the board's controller (body/src/core/balance.h), every number of it. The first four are the
+# SET_BALANCE field names: the board boots with them (the balance off), and the mind sends them with every
+# SET_BALANCE (Kp = kp_q8 / 256, Kd = kd_ms / 1000 s). All chosen, not measured.
+#   kp_q8         proportional gain, Q8 (253 = 0.99)
 #   kd_ms         rate gain in ms (30 = 0.03 s)
 #   deadband_deg  dead band, deg
 #   max_corr_deg  correction clamp, deg
@@ -1109,17 +1122,23 @@ hi = 60
 #   tripod_share_256  on the hind feet and the tail's tip (the roll through the hind legs) the
 #                 body's Kp is SET_BALANCE's times this / 256. Chosen on the trick dynamics
 #                 with the body's own code in the loop (kilo.tricks.board), on a stand whose hind
-#                 knees can fold, a right hind leg 1.5 times as soft: Kp 0.99 overshoots to the
+#                 knees can fold, a right hind leg 1.5 times as soft: a Kp there of 0.99 overshoots to the
 #                 other side and he falls forward, 0.75 overshoots 2 deg, 0.5 does not; half of
-#                 the mind's 0.99 keeps a margin of about 1.5 below the first overshoot.
+#                 kp_q8's 0.99 keeps a margin of about 1.5 below the first overshoot.
 #   slew_deg_per_tick  the correction moves at most this far a tick (50 deg/s at 50 Hz)
 #   lowpass_shift      ...after a low-pass that moves 1 / 2^this of the way a tick (1/4: a time
-#                 constant of 70 ms). Both are how the board's code is written (body/src/core/
-#                 balance.h BAL_SLEW_A16, balance.cpp); mind/tests/test_one_model.py holds the two to
-#                 each other. The mind's watch reads them: what the board can take back and how soon
-#                 (kernel/mind/tricks/model.h GuardWatch).
+#                 constant of 70 ms). The mind's watch reads both: what the board can take back and
+#                 how soon (kernel/mind/tricks/model.h GuardWatch).
+#   hold_ticks         with feet as goals, the correction is held while a foot is up and this many ticks after
+#                 all four are down (he still settles from the step)
+#   share_ramp_ticks   a leg's part in the correction comes in and goes out over this many ticks as its foot
+#                 lands and lifts
+#   joint_gain    in joint space: how far each driven joint (JOINTS' order) moves for the roll and the pitch
+#                 correction, in degrees per 57.3 degrees of tilt (the original's adaptiveParameterArray)
+#   high_side_fifths   ...the roll's share of the legs on the side that is too high, in fifths of the other
+#                 side's (6: 1.2 times, the original's)
 [balance]
-kp_q8 = 128
+kp_q8 = 253
 kd_ms = 30
 deadband_deg = 2
 max_corr_deg = 15
@@ -1127,8 +1146,25 @@ limit_deg = 30
 tripod_share_256 = 128
 slew_deg_per_tick = 1
 lowpass_shift = 2
+hold_ticks = 2
+share_ramp_ticks = 4
+high_side_fifths = 6
+joint_gain = [
+  [-60, 0], [-60, -60], [-120, 0],                # pan, tilt, tail
+  [60, 30], [60, 30], [-60, 30], [-60, 30],       # shoulders LF RF RB LB
+  [-90, -45], [-90, -45], [90, -45], [90, -45],   # knees LF RF RB LB
+]
 
-# The body's fall reflex (body/src/core/reflex.h): the tilt past which, on 6 IMU samples in a row,
+# The body pose (SET_BODY_POSE) on the board: how fast it goes to its goal, and how far.
+#   slew_a16_per_tick  pitch and roll, 1/16 deg a tick (8: 25 deg/s)
+#   max_deg            pitch and roll are clamped to +- this
+#   trim_mm_per_tick   the height and the x shift
+[body_pose]
+slew_a16_per_tick = 8
+max_deg = 30
+trim_mm_per_tick = 1
+
+# The body's fall reflex (body/src/core/reflex.h): the tilt past which, on `samples` IMU samples in a row,
 # he has fallen (TELEMETRY pitch and roll, deg).
 #   deg               the roll, and the pitch on every stance but the tripod.
 #   tripod_pitch_deg  the pitch while a POSE stream plays on the tripod of the hind feet and the tail's
@@ -1142,10 +1178,31 @@ lowpass_shift = 2
 #                     lays him down once he is still after a fall (body/src/core/reflex.h), the state
 #                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h,
 #                     mind/kilo/intent/estimate.py), the get-up's gates wait for it (tricks/model.h).
+#   samples           this many samples in a row past the limit trip it (one a tick: 120 ms). One sample
+#                     never does: a single handled sample has read -70 deg.
+#   still_ticks       still for this many samples in a row: he lies down (REST)
+#   limp_ticks        ...and goes limp this long after the move to REST
+# All chosen, not measured.
 [fall]
 deg = 75
 tripod_pitch_deg = 85
 still_dps = 20
+samples = 6
+still_ticks = 10
+limp_ticks = 100
+
+# What the board's reflexes share, in ticks (body/src/core/body.h). Chosen, not measured.
+#   rest_move_ticks  a reflex's move to REST (the fall, the link watchdog, the low battery)
+#   batt_limp_ticks  the low battery: limp this long after that move
+#   warm_hold_ticks  a restart with the servos on: the pose is held at most this long for the IMU
+#   imu_stale_ticks  no new IMU packet for this many ticks, or...
+#   imu_err_run      ...this many failed reads in a row: IMU_FAULT (no balance, no fall reflex)
+[reflex]
+rest_move_ticks = 50
+batt_limp_ticks = 100
+warm_hold_ticks = 50
+imu_stale_ticks = 10
+imu_err_run = 3
 
 # Head (SET_HEAD): the mind's defaults and limits.
 #   speed_dps  default look() / `kilo head` slew, deg/s (0 = only the body's 500 deg/s safety slew)
@@ -1487,6 +1544,34 @@ wash_face = 1
 pee = 1
 stretch = 1
 pop = 1
+
+# The board's own reading of the pack (body/src/core/battery.h): how the ADC's counts (BATTERY_RAW) become
+# TELEMETRY batt_mv, and how long a level must hold to trip. The levels are the BATT_* params. A sample is
+# one reading of the pack.
+#   mv_per_64        mV of pack per 64 counts, the supply regulated: the original's 99 counts a volt. The
+#                    default of the board's stored scale (its config block); never set otherwise.
+#   sample_ticks     one reading of the pack this often (10 a second)
+#   filter_shift     the reading moves batt_mv 1 / 2^this of the way (1/16: a time constant of 1.55 s), so a
+#                    stride's dip does not trip a level
+#   supply_filter_shift  the same for the bandgap's counts (1/4)
+#   supply_settle    the bandgap's first samples not trusted
+#   supply_slack_q4  the supply counts as sagged this far above its lowest counts (1/16 counts), so noise
+#                    alone never scales the reading
+#   trip_samples, clear_samples  WARN and LOW: below the trip, above the clear, for this many samples
+#   crit_samples     CRITICAL: below its trip for this many
+#   no_battery_below_mv, no_battery_above_mv  on USB power (no pack) below the first, until above the second
+[board_battery]
+mv_per_64 = 646
+sample_ticks = 5
+filter_shift = 4
+supply_filter_shift = 2
+supply_settle = 8
+supply_slack_q4 = 16
+trip_samples = 50
+clear_samples = 100
+crit_samples = 10
+no_battery_below_mv = 3000
+no_battery_above_mv = 5000
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
@@ -1840,8 +1925,7 @@ mu = 0.5
 #   knee_r_mm          the knee servo, a ball this big about the knee (was 0)
 #   floor_mu           his frame, head and feet sliding on the floor he lies on
 #                      (boot 20: a blanket)
-# The movement engine's rest finder (kernel/mind/engine/rest.h) and the
-# tricks' (kilo.tricks.stance) put him down on these, the feet, the knees and
+# The rest finder (kernel/mind/engine/rest.h) puts him down on these, the feet, the knees and
 # the tail tip.
 [model.outline]
 rear_x_mm = -88.0
@@ -1890,7 +1974,7 @@ g = 18.0
 com_x_mm = 18.0
 com_z_mm = 8.0
 
-# Where he lies on his back when nothing says (the get-up's default start, engine-judge, the tests):
+# Where he lies on his back when nothing says (the get-up's default start, the laptop, the tests):
 # TELEMETRY's pitch and roll, degrees, as the recorded get-ups from his back read.
 [model.lying]
 on_back_pitch_deg = -179.4
@@ -1905,12 +1989,43 @@ rear_shank_mm = 5.0
 [model.inertia]
 frame_box_mm = [130, 60, 45]
 
+# How the floor carries him in the trick dynamics (kernel/mind/sim). None of it is measured.
+#   foot_mu         friction of the feet and the tail's tip on the floor he stands on (lying: outline floor_mu)
+#   stiffness_g_s2  a contact as a spring, along the floor and up (3.0e6 g/s^2 is 3 N/mm)
+#   damping_g_s     ...and its damping
+[model.contact]
+foot_mu = 0.5
+stiffness_g_s2 = 3000000.0
+damping_g_s = 15000.0
+
 # The ultrasonic sensor in the head (the distance guard, kernel/mind/guard):
 # its height above the floor standing (taken a little low), and the beam's
 # downward tilt past which the floor is in view.
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
+
+# How the picture moved between two camera frames (kernel/mind/vision/self_motion.h), on the reduced grey
+# picture (80 x 60 or 160 x 120): the grid of blocks, how far it looks, and when a block or the answer counts. None of these is a fact
+# of Kilo's body: they are the measurement's own settings, chosen on made pictures with known motion
+# (kernel/host/tests/test_self_motion.cpp) and to be judged again on his recordings. A pair [a, b] is a test's
+# score: 0 at a or below (the motion is not to be used), 100 at b or above; the quality is the worst score.
+[model.camera_motion]
+cols = 8
+rows = 6
+search_pct = 15
+search_deg = 6
+search_turns = 3
+contrast_min = 2
+texture_min = 2
+match_pct = 60
+agree_width_pct = 0.625
+blocks = [5, 16]
+fit_pct = [25, 55]
+margin_pct = [8, 25]
+agree_pct = [50, 85]
+lead_pct = [40, 90]
+budget_us = 15000
 
 # How far the body really goes for the plan's push: the share of the support
 # feet's travel under the hips (POSE, tick by tick) that the body goes over
@@ -2087,6 +2202,9 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "head.com_x_mm" = ["...its centre ahead of the neck", "mm", "estimate"]
 "head.com_z_mm" = ["...and above it", "mm", "estimate"]
 "inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
+"contact.foot_mu" = ["friction of the feet and the tail's tip on the floor he stands on", "", "NOT MEASURED: chosen; the tricks are checked from 0.3 to 1.0"]
+"contact.stiffness_g_s2" = ["a contact with the floor as a spring", "g/s^2", "NOT MEASURED: chosen stiff enough that he sinks under a millimetre"]
+"contact.damping_g_s" = ["...and its damping", "g/s", "NOT MEASURED: chosen, about half of critical"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
 "travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)"]
@@ -2105,6 +2223,21 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "10 turns in place in 6 boots: +1.0 to +9.2 by boot, sd 3.8; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
+"camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "chosen: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one"]
+"camera_motion.rows" = ["...and down", "", "chosen, as cols"]
+"camera_motion.search_pct" = ["the largest shift between two frames it looks for, each way, as a share of the picture's width", "%", "chosen; how fast his picture moves is not measured"]
+"camera_motion.search_deg" = ["the largest turn about the optical axis it looks for, each way", "deg", "chosen; how fast his picture turns is not measured"]
+"camera_motion.search_turns" = ["...in this many steps", "", "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"]
+"camera_motion.contrast_min" = ["a block takes part in the search from this spread of its brightness (rms)", "grey levels", "chosen on made pictures; the camera's noise is not measured"]
+"camera_motion.texture_min" = ["a block is measured from this mean squared gradient in its weakest direction", "(grey levels a pixel)^2", "chosen on made pictures; the camera's noise is not measured"]
+"camera_motion.match_pct" = ["a block's two places are the same thing from this likeness (squared correlation)", "%", "chosen on made pictures"]
+"camera_motion.agree_width_pct" = ["a block agrees with the picture's motion within this share of the picture's width (1 px of 160)", "%", "chosen on made pictures"]
+"camera_motion.blocks" = ["score of how many blocks have texture, and of how many agree", "", "chosen on made pictures"]
+"camera_motion.fit_pct" = ["score of how alike the pictures are at the best shift", "%", "chosen on made pictures"]
+"camera_motion.margin_pct" = ["score of how much better the best shift is than any other", "%", "chosen on made pictures"]
+"camera_motion.agree_pct" = ["score of the share of the measured blocks that agree", "%", "chosen on made pictures"]
+"camera_motion.lead_pct" = ["score of how many more blocks agree than share another motion", "%", "chosen on made pictures"]
+"camera_motion.budget_us" = ["the time one pair of pictures may take on one of the Pi's cores", "us", "chosen: under a quarter of a frame at 15 a second; not measured on the Pi"]
 
 # ---------------------------------------------------------------------------
 # Laptop interface: the host channel.
@@ -2239,6 +2372,9 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # blocks, the run index and the log go to the card from the card's own core,
 # moving or not, host.record_write_chunk at most a card call; REC_SAVE saves
 # at once. A write slower than host.record_slow_write_ms is a warning.
+# The camera's pictures are in the same stream (REDUCED, RAW: walk_record_long_header, a picture in parts of
+# host.record_picture_part). They alone give way when there is no room (host.record_shed_*), counted in SHED;
+# the repository's copy has their digests (picture_digest) in place of their bytes.
 # A run being recorded is not fetchable (RECORDING), and while one is
 # recorded a download goes at one chunk a pass.
 #
@@ -2288,7 +2424,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 8                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); bump on any change
+walk_format = 9                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2298,9 +2434,19 @@ walk_preroll_ms = 2000         # a recording starts with this much of the link's
 walk_postroll_ms = 2000        # ... and runs on this long after the walk ended
 record_block_bytes = 16384     # B: one flight-recorder block, its header included
 record_block_magic = 826427979 # record_block_header.magic: 0x3152464B, "KFR1" little-endian
-record_write_chunk = 4096      # B: the most the card saver writes in one pass of the main loop
+record_write_chunk = 16384     # B: the most the card saver writes in one card call (a block: the bigger the call, the more a second the card takes)
 record_slow_write_ms = 100     # a card write (or sync, close) slower than this: a warning, and saving backs off
-record_card_cap_mb = 64        # MB of recordings the card keeps (the oldest blocks' files go first)
+record_card_reserve_mb = 64    # MB of the card's partition the recordings leave free (the kernels, the body images, the logs); the rest is theirs, the oldest blocks' files go first
+record_card_max_mb = 16384     # MB of recordings kept at most, however large the partition (the saver's table: 1024 files of 16 MB)
+record_card_cap_mb = 64        # MB of recordings kept on a card whose size is not known
+record_long_kind = 64          # walk_record kinds from this one up have the long header (walk_record_long_header): a payload over 255 B
+record_picture_part = 8000     # B of a picture in one record at most (a multiple of 5: whole groups of GBRG10P); a larger picture is several records, two to a block
+record_shed_raw_kb = 4096      # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...
+record_shed_reduced_kb = 8192  # ... and REDUCED ones (at most 1/2 of it), so that the body's records always have room and a power-off loses little of them
+record_shed_raw_pct = 75       # of the card's room taken by boots nobody has fetched: from here no RAW ...
+record_shed_reduced_pct = 90   # ... and from here no REDUCED, so pictures never push out the body's records
+camera_raw_every_s = 5         # s: the RAW stream's filter: one whole raw picture in this long
+picture_bin = 8                # px: a REDUCED pixel is the mean of a square of this many raw ones a side (even: whole Bayer groups); 640x480 gives 80x60
 trick_pace_pct = 50            # the original firmware's tricks (kernel/mind/engine/skill.h) play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
 [enums.host_result_code]       # RESULT.code
@@ -2441,6 +2587,29 @@ POSTURE = 21                   # now_posture: the posture as the mind holds it c
 ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
 WANT = 23                      # now_want: the wish (what a key or the laptop asked him to end up doing) changed: asked, a step on its way, started, refused, replaced, cleared
 CAMERA = 24                    # now_camera: the camera's state changed (found or not, its format, capturing, failed); no image data, nothing per frame
+FRAME = 25                     # rec_frame: a frame the camera sent: its seq and when; a gap in seq is a frame the worker did not get to
+TIMING = 26                    # rec_timing: one run of a stage (enum stage), or why it did not run
+SHED = 27                      # rec_shed: records of a kind not recorded for want of room
+# Kinds from host.record_long_kind up have the long header (walk_record_long_header).
+REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
+RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
+
+[enums.stage_result]           # rec_timing.result
+RAN = 0
+OVERRAN = 1                    # it ran, longer than its budget; its next run is skipped
+SKIPPED_LATE = 2               # not run: it could have run into the next input
+SKIPPED_OVER = 3               # not run: the run before went over its budget
+SKIPPED_FULL = 4               # not run: its last outputs are still waiting for the reader
+
+[enums.shed_why]               # rec_shed.why
+RECORDED_AGAIN = 0             # there is room again
+RAM = 1                        # too much waits for the card (host.record_shed_*_kb)
+CARD = 2                       # the card is nearly full of recordings nobody has fetched (host.record_shed_*_pct)
+NOTES = 3                      # the worker's small records came faster than the loop took them
+
+[flags.picture_flags]          # rec_picture.flags
+DIGEST = 0                     # the bytes are not here: a picture_digest in their place (the repository's filter)
+BLOCK = 1                      # with DIGEST: the bytes are all the records of a damaged block, or (block seq 0xFFFFFFFF) what lay between two blocks: either may hold pieces of pictures
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2691,6 +2860,7 @@ NO_FRAMES = 7                  # started, but no whole frame for host.camera_qui
 [enums.camera_format]          # now_camera.format, CAMERA_FRAME.format: what the frame's bytes are
 NONE = 0
 GBRG10P = 1                    # raw Bayer, 10 bits a pixel, rows top to bottom with no padding: even rows G B G B .., odd rows R G R G ..; each 4 pixels are 5 bytes: the high 8 bits of pixels 0..3, then their low 2 bits (pixel 0 in bits 0..1, pixel 3 in bits 6..7), as MIPI RAW10. A frame is width * height * 5 / 4 bytes
+GREY8 = 2                      # brightness, one byte a pixel, rows top to bottom with no padding
 
 [enums.camera_fetch_result]    # CAMERA_FRAME.result
 OK = 0                         # the frame's bytes follow as CAMERA_DATA
@@ -2722,6 +2892,63 @@ fields = [
   { name = "kind", type = "u8", note = "enum walk_record" },
   { name = "len", type = "u8", unit = "B", note = "payload bytes after this header" },
   { name = "t_us", type = "u32", unit = "us", note = "mind time since the walk's t0 (its first MARK: t0_us)" },
+]
+
+[structs.walk_record_long_header]  # 8 B: the same for kinds from host.record_long_kind up
+fields = [
+  { name = "kind", type = "u8", note = "enum walk_record" },
+  { name = "len_lo", type = "u8", unit = "B", note = "payload bytes after this header, low byte" },
+  { name = "t_us", type = "u32", unit = "us", note = "as walk_record_header" },
+  { name = "len_hi", type = "u8", note = "... high byte" },
+  { name = "reserved", type = "u8", note = "0" },
+]
+
+[structs.rec_frame]            # 12 B: FRAME. The sensor's own exposure and gain are not here: its driver does not give them
+record = "FRAME"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "1.., counting every frame the sensor sent" },
+  { name = "t_us_lo", type = "u32", unit = "us", note = "the mind's clock when its last pixel had arrived, low half" },
+  { name = "t_us_hi", type = "u32", unit = "us", note = "... high half" },
+]
+
+[structs.rec_timing]           # 14 B: TIMING
+record = "TIMING"
+texts = []
+fields = [
+  { name = "stage", type = "u8", enum = "stage" },
+  { name = "result", type = "u8", enum = "stage_result" },
+  { name = "seq", type = "u32", note = "of its input (a frame's seq)" },
+  { name = "start_us", type = "u32", unit = "us", note = "the mind's clock when it began (or would have), low half" },
+  { name = "took_us", type = "u32", unit = "us", note = "0: it did not run" },
+]
+
+[structs.rec_shed]             # 10 B: SHED, when it begins, once a second while it lasts, and when it is over
+record = "SHED"
+texts = []
+fields = [
+  { name = "kind", type = "u8", enum = "walk_record", note = "what was not recorded" },
+  { name = "why", type = "u8", enum = "shed_why" },
+  { name = "seq", type = "u32", note = "the last one's (a frame's seq); 0: not known" },
+  { name = "count", type = "u32", note = "of that kind since boot (pictures, not their parts)" },
+]
+
+[structs.rec_picture]          # 20 B: REDUCED, RAW: then len - 20 bytes of the picture from `offset` on
+fields = [
+  { name = "seq", type = "u32", note = "the frame it is of (FRAME)" },
+  { name = "offset", type = "u32", unit = "B" },
+  { name = "bytes", type = "u32", unit = "B", note = "the whole picture's" },
+  { name = "width", type = "u16", unit = "px" },
+  { name = "height", type = "u16", unit = "px" },
+  { name = "format", type = "u8", enum = "camera_format" },
+  { name = "flags", type = "u8", flags = "picture_flags" },
+  { name = "was_len", type = "u16", unit = "B", note = "DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind" },
+]
+
+[structs.picture_digest]       # 36 B: in place of a picture record's bytes in the repository (picture_flags DIGEST)
+fields = [
+  { name = "bytes", type = "u32", unit = "B", note = "how many were there" },
+  { name = "sha256", type = "u8", count = 32, note = "of them: they are in the picture store under it" },
 ]
 
 [structs.walk_plan]            # 17 B: PLAN, what the planner made of one tick (the POSE frame carries the rest)
@@ -3699,3 +3926,165 @@ fields = [
   { name = "crc32", type = "u32", note = "the received image's CRC-32" },
   { name = "card_crc32", type = "u32", note = "kernel7.new's CRC-32 as read back (0 until VERIFYING ends)" },
 ]
+
+# ---------------------------------------------------------------------------
+# The table of streams (docs/how-it-works.md, "Streams, stages and loops"): one row per stream there is, and
+# nothing else says what a stream is. Generated from it: kilo_streams.h (the mind: the stages it runs, their
+# budgets, which records give way when there is no room), kilo_streams.py (the laptop: the filters of each
+# sink, the byte rates) and the account of streams in docs/how-it-works.md. protocol/gen.py refuses a record
+# kind, a body link message or a TELEMETRY field without a row.
+#
+# A row:
+#   kind      reading     a sensor's own value
+#             command     what was asked of the joints, the board or him
+#             prediction  what the model says will be
+#             residual    a reading less its prediction, or a verdict on it
+#             belief      what the mind (or the board) holds to be so, worked out
+#             timing      when and how long: clocks, counters, budgets
+#   from      whose value it is: a row of [stream_sources]; for a derived stream the stage that makes it, a
+#             row of [stages], with `of` naming the streams (or the sources no stream holds) it is made from
+#   rec       the record it is (enum walk_record), or it rides in: a body link frame in RX or TX, whose
+#             `msg` and, for one value of it, `field` say where
+#   hz        how often: records a second as a rule (the rate at rest); 0: when it changes or is asked for
+#   card, network, repository    the filter to each sink (enum sink_filter); ALL when not said
+#   every     the filter EVERY's period
+#   bytes     one record's (all the parts of a picture's), when no struct says it
+#   slot      the C++ type a stage's input or output lies in memory as
+#   gives_way when there is no room: 1 goes first, then 2; not said: never dropped
+#   mind, laptop   the code that reads it (paths under kernel/ and mind/kilo/); neither: a defect, and `gap`
+#             says so. Printing it for a person is not reading it.
+#   gap       what is wrong with it as it is (docs/known-gaps-worklist.md has the item)
+
+[enums.stream_kind]
+READING = 0
+COMMAND = 1
+PREDICTION = 2
+RESIDUAL = 3
+BELIEF = 4
+TIMING = 5
+
+[enums.sink_filter]            # what of a stream a sink takes
+ALL = 0                        # every record
+NONE = 1                       # nothing
+COUNT = 2                      # how many there were (record_block_header.skipped)
+EVERY = 3                      # one in the period `every` names (a number of [host])
+DIGEST = 4                     # a picture's size and SHA-256 in place of its bytes (picture_digest)
+
+[stream_sources]
+gyro = "the gyro in the IMU (MPU-6050), on the board"
+ultrasonic = "the distance sensor in his head, timed by the board"
+pack = "the board's converter: the battery's voltage and the board's own supply, in counts"
+remote_eye = "the infrared receiver on the board"
+board = "the board's program: its state, its clock, its memory and its counters"
+mind = "the Pi's program: what it asks for, decides and counts"
+pi = "the Pi's firmware: its supply flags"
+camera = "the ribbon camera in his head"
+
+# The stages: each turns streams into one stream. `code` is where it is today. One with `fn` runs in the
+# mechanism (kernel/mind/stream/): the generated call, its budget, its timing recorded; the others do the same
+# work inside older code, without a budget or timing of their own. `lossless`: it only packs a reading, so
+# what it makes is still one.
+[stages]
+imu_fusion = { code = "body/src/hal/mpu6050.cpp", doc = "the IMU's own processor: gyro and accelerometer into an attitude" }
+pack_filter = { code = "body/src/core/battery.h", doc = "the pack's samples scaled for the board's supply and smoothed over 1.55 s" }
+board_reference = { code = "body/src/core/balance.cpp", doc = "the attitude the board balances to: the keys' predictions, between them where the tick is" }
+board_balance = { code = "body/src/core/balance.cpp", doc = "the correction through the legs on the floor" }
+board_limits = { code = "body/src/core/arbiter.cpp", doc = "which joints a limit cut" }
+engine = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's tick planned on the model" }
+play_watch = { code = "kernel/mind/tricks/player.cpp", doc = "a reading against the model's path, carried on at its rate, and the verdict" }
+state_estimate = { code = "kernel/mind/state/posture.cpp", doc = "what he is: standing, sitting, lying, fallen; and what was asked of him" }
+activity_now = { code = "kernel/mind/state/activity.cpp", doc = "who has the body" }
+battery_now = { code = "kernel/mind/power/battery.cpp", doc = "the pack at rest, its level, tired" }
+camera_now = { code = "kernel/mind/camera/camera.cpp", doc = "whether the camera sends pictures, or why not" }
+reduce = { code = "kernel/mind/camera/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "camera::reduce", id = 0, budget_us = 12000 }
+raw_pack = { code = "kernel/mind/camera/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "camera::pack_raw", id = 1, budget_us = 20000, lossless = true }
+
+[streams]
+# --- the board's TELEMETRY, a value at a time (50 a second while a stream of poses plays)
+TICK = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "tick", hz = 25, mind = ["mind/link/body_state.cpp", "mind/tricks/player.cpp"], laptop = ["logs/walkrec.py", "logs/watch.py"] }
+PITCH = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "pitch", hz = 25, mind = ["mind/state/pose.cpp", "mind/state/posture.cpp", "mind/tricks/player.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "logs/learn.py"], gap = "derived on the board from the gyro and an accelerometer whose own readings are not recorded" }
+ROLL = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "roll", hz = 25, mind = ["mind/state/pose.cpp", "mind/state/posture.cpp", "mind/tricks/player.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "logs/learn.py"], gap = "as PITCH" }
+RATE_PITCH = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_pitch", hz = 25, mind = ["mind/state/pose.cpp", "mind/tricks/player.cpp", "mind/engine/walker.cpp"], laptop = ["logs/learn.py", "logs/walks.py"] }
+RATE_ROLL = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_roll", hz = 25, mind = ["mind/state/pose.cpp", "mind/tricks/player.cpp", "mind/engine/walker.cpp"], laptop = ["logs/learn.py", "logs/walks.py"] }
+RATE_YAW = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_yaw", hz = 25, mind = ["mind/engine/walker.cpp", "mind/state/pose.cpp"], laptop = ["logs/walks.py", "logs/wall.py"] }
+DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY", field = "dist_mm", hz = 25, mind = ["mind/guard/guard.cpp", "mind/link/body_state.cpp"], laptop = ["logs/wall.py"] }
+BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "logs/learn.py"], gap = "scaled and smoothed on the board; the raw counts it is made from are in BATTERY_RAW, but the readers here still take this one" }
+BOARD_MODE = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "mode", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp", "mind/intent/intent.cpp"], laptop = ["logs/errors.py", "logs/lowpack.py", "logs/learn.py"] }
+OWNERS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "owners", hz = 25, gap = "nothing reads it: only `kilo status` prints it" }
+BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/lowpack.py"] }
+LAST_RX_SEQ = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "last_rx_seq", hz = 25, gap = "nothing reads it: only `kilo status` prints it. It would give the link's delay" }
+LIMITED = { kind = "residual", from = "board_limits", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "limited", hz = 25, laptop = ["logs/boot.py", "logs/decode.py"], gap = "the mind never looks at it: a leg cut short in a move is seen only on the laptop" }
+REF_PITCH = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_pitch", hz = 25, mind = ["mind/state/pose.cpp", "mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/walkrec.py"], gap = "the board's own set-point, between the attitudes of the two POSE keys around its tick (in a posture, that posture's): nothing works it out again from the keys to check it" }
+REF_ROLL = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_roll", hz = 25, mind = ["mind/state/pose.cpp", "mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/walkrec.py"], gap = "as REF_PITCH" }
+CORR_PITCH = { kind = "command", from = "board_balance", of = ["PITCH", "RATE_PITCH", "REF_PITCH", "SUPPORT"], rec = "RX", msg = "TELEMETRY", field = "corr_pitch", hz = 25, mind = ["mind/state/pose.cpp", "mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/walks.py"] }
+CORR_ROLL = { kind = "command", from = "board_balance", of = ["ROLL", "RATE_ROLL", "REF_ROLL", "SUPPORT"], rec = "RX", msg = "TELEMETRY", field = "corr_roll", hz = 25, mind = ["mind/state/pose.cpp", "mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/walks.py"] }
+POSE_QUEUED = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "pose_queued", hz = 25, laptop = ["logs/walkrec.py"] }
+SUPPORT = { kind = "belief", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "support", hz = 25, mind = ["mind/state/pose.cpp", "mind/state/posture.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/watch.py"], gap = "in a stream what both POSE keys around the board's tick stand on: nothing works it out again from the keys to check it" }
+TICK_LOAD = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "tick_load", hz = 25, laptop = ["logs/analysis.py"] }
+BOARD_RX_ERR = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "rx_err", hz = 25, laptop = ["logs/analysis.py"], gap = "the mind only prints it in a status line" }
+EPOCH = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "epoch", hz = 25, mind = ["mind/link/body_state.cpp", "mind/link/serial_link.cpp"], laptop = ["logs/walkrec.py"] }
+# --- the board's other frames
+HELLO = { kind = "belief", from = "board", rec = "RX", msg = "HELLO", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/events.py", "logs/index.py", "logs/lowpack.py"] }
+JOINTS = { kind = "command", from = "board", rec = "RX", msg = "JOINTS", hz = 0, gap = "nothing reads it and nothing asks the board for it (SET_STREAM keeps it off): the joints' angles as sent to the servos are not in a recording" }
+BATTERY_RAW = { kind = "reading", from = "pack", rec = "RX", msg = "BATTERY_RAW", hz = 10, laptop = ["logs/boardbatt.py"] }
+IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 0, gap = "nothing reads it and nothing asks the board for it: the accelerometer is in no recording" }
+ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/trickrec.py"] }
+EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/learn.py", "logs/lowpack.py"], gap = "one frame carries many sources: the remote's keys, and the board's own falls, resets, limits and battery marks" }
+CAL_VALUES = { kind = "belief", from = "board", rec = "RX", msg = "CAL_VALUES", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
+PARAM_VALUE = { kind = "belief", from = "board", rec = "RX", msg = "PARAM_VALUE", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
+EEPROM_DATA = { kind = "belief", from = "board", rec = "RX", msg = "EEPROM_DATA", hz = 0, gap = "asked for only by a laptop on the board's own cable; nothing reads it in a recording" }
+PONG = { kind = "timing", from = "board", rec = "RX", msg = "PONG", hz = 0, gap = "asked for only by a laptop on the board's own cable; nothing reads it in a recording" }
+STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mind = ["mind/mind.cpp"], laptop = ["logs/events.py", "logs/boot.py", "logs/lowpack.py"], gap = "stack_free_min, i2c_err, imu_stale and dmp_rate_hz are read by nothing" }
+PCA_COUNTS = { kind = "command", from = "board", rec = "RX", msg = "PCA_COUNTS", hz = 0, gap = "asked for only by a laptop on the board's own cable; nothing reads it in a recording" }
+BOARD_LOG = { kind = "belief", from = "board", rec = "RX", msg = "LOG", hz = 0, gap = "debug builds of the board only; nothing reads it" }
+# --- what the mind sends the board
+POSE = { kind = "command", from = "engine", of = ["TICK", "PITCH", "ROLL", "REF_PITCH", "REF_ROLL", "CORR_PITCH", "CORR_ROLL"], rec = "TX", msg = "POSE", hz = 0, mind = ["mind/state/pose.cpp"], laptop = ["logs/watch.py", "logs/learn.py", "logs/walkrec.py"], gap = "one frame carries a command (the feet or joints) and a prediction (the attitude and the support)" }
+SET_POSTURE = { kind = "command", from = "mind", rec = "TX", msg = "SET_POSTURE", hz = 0, laptop = ["logs/boot.py", "logs/learn.py", "intent/replay.py"] }
+SET_HEAD = { kind = "command", from = "mind", rec = "TX", msg = "SET_HEAD", hz = 0, laptop = ["logs/wall.py"] }
+SET_BODY_POSE = { kind = "command", from = "mind", rec = "TX", msg = "SET_BODY_POSE", hz = 0, gap = "the mind never sends it" }
+SET_BALANCE = { kind = "command", from = "mind", rec = "TX", msg = "SET_BALANCE", hz = 0, laptop = ["logs/errors.py"] }
+SET_EYES = { kind = "command", from = "mind", rec = "TX", msg = "SET_EYES", hz = 0, gap = "nothing reads what the eyes showed" }
+BEEP = { kind = "command", from = "mind", rec = "TX", msg = "BEEP", hz = 0, gap = "the mind never sends it" }
+HELLO_REQ = { kind = "command", from = "mind", rec = "TX", msg = "HELLO_REQ", hz = 0, gap = "nothing reads it: its answer, HELLO, is what counts" }
+HEARTBEAT = { kind = "command", from = "mind", rec = "TX", msg = "HEARTBEAT", hz = 10, card = "COUNT", network = "COUNT", repository = "COUNT", laptop = ["logs/flight.py"] }
+PING = { kind = "command", from = "mind", rec = "TX", msg = "PING", hz = 0, gap = "nothing sends it on Kilo" }
+SET_STREAM = { kind = "command", from = "mind", rec = "TX", msg = "SET_STREAM", hz = 0, gap = "nothing reads it: the rate it asks for shows in TELEMETRY" }
+STATS_REQ = { kind = "command", from = "mind", rec = "TX", msg = "STATS_REQ", hz = 1, gap = "nothing reads it: its answer, STATS, is what counts" }
+PCA_READ = { kind = "command", from = "mind", rec = "TX", msg = "PCA_READ", hz = 0, gap = "nothing sends it on Kilo" }
+CAL_GET = { kind = "command", from = "mind", rec = "TX", msg = "CAL_GET", hz = 0, gap = "nothing reads it: its answer is what counts" }
+CAL_SET = { kind = "command", from = "mind", rec = "TX", msg = "CAL_SET", hz = 0, gap = "nothing reads it: a change of the servos' zeros is known only from the next CAL_VALUES" }
+CAL_SAVE = { kind = "command", from = "mind", rec = "TX", msg = "CAL_SAVE", hz = 0, gap = "nothing reads it" }
+CAL_REVERT = { kind = "command", from = "mind", rec = "TX", msg = "CAL_REVERT", hz = 0, gap = "nothing reads it" }
+IMU_OFFSETS_SET = { kind = "command", from = "mind", rec = "TX", msg = "IMU_OFFSETS_SET", hz = 0, gap = "nothing sends it on Kilo" }
+PARAM_GET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_GET", hz = 0, gap = "nothing reads it: its answer is what counts" }
+PARAM_SET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_SET", hz = 0, gap = "nothing reads it: a change of a board parameter is known only from its answer" }
+EEPROM_READ = { kind = "command", from = "mind", rec = "TX", msg = "EEPROM_READ", hz = 0, gap = "nothing sends it on Kilo" }
+REBOOT = { kind = "command", from = "mind", rec = "TX", msg = "REBOOT", hz = 0, gap = "nothing sends it on Kilo" }
+# --- the mind's records
+PLAN = { kind = "prediction", from = "engine", of = ["TICK", "PITCH", "ROLL"], rec = "PLAN", hz = 0, laptop = ["logs/walkrec.py"], gap = "its pitch, roll and support are POSE's of the same tick" }
+PLANNER = { kind = "residual", from = "engine", of = ["PITCH", "ROLL", "REF_PITCH", "REF_ROLL"], rec = "PLANNER", hz = 0, laptop = ["logs/walkrec.py"] }
+MARK = { kind = "belief", from = "mind", rec = "MARK", hz = 0, laptop = ["logs/walkrec.py", "logs/trickrec.py", "logs/watch.py"], gap = "facts as text the tools parse: a walk's goal, timing and end, a move's path on the model, the guard's zones, the self-measurement" }
+LOG = { kind = "belief", from = "mind", rec = "LOG", hz = 1, laptop = ["logs/boot.py", "logs/events.py", "logs/index.py"], gap = "sentences for a person; many say again what a typed record holds, and light sleep and flashing are recorded nowhere else" }
+RUN = { kind = "belief", from = "mind", rec = "RUN", hz = 0, laptop = ["logs/flight.py", "recordings.py"] }
+PLAY_BEGIN = { kind = "command", from = "mind", rec = "PLAY_BEGIN", hz = 0, laptop = ["logs/events.py", "logs/watch.py", "logs/index.py"], gap = "holds copies of BATTERY_MV, BOARD_MODE and both builds" }
+PLAY_END = { kind = "belief", from = "mind", rec = "PLAY_END", hz = 0, laptop = ["logs/events.py", "logs/index.py"], gap = "holds copies of BATTERY_MV and BOARD_MODE" }
+PLAY_STOP = { kind = "command", from = "play_watch", of = ["WATCH"], rec = "PLAY_STOP", hz = 0, laptop = ["logs/events.py", "logs/watch.py"] }
+PLAY_VERDICT = { kind = "residual", from = "play_watch", of = ["PITCH", "ROLL", "WATCH"], rec = "PLAY_VERDICT", hz = 0, laptop = ["logs/events.py", "logs/battery.py", "logs/watch.py"], gap = "a residual (the worst reading off the path) and a prediction (load, margin) in one record; copies the reading at the worst" }
+KEY = { kind = "reading", from = "mind", rec = "KEY", hz = 0, laptop = ["logs/boot.py", "logs/decode.py", "logs/index.py"], gap = "the key itself is EVENT's; this record is what became of it" }
+STATE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL"], rec = "STATE", hz = 0, laptop = ["logs/events.py"], gap = "written by no mind any more; POSTURE holds it. Old recordings have it" }
+CHOICE = { kind = "command", from = "mind", rec = "CHOICE", hz = 0, laptop = ["logs/boot.py"] }
+WATCH = { kind = "residual", from = "play_watch", of = ["TICK", "PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL"], rec = "WATCH", hz = 0, laptop = ["logs/watch.py"], gap = "holds the model's path beside the residual; the prediction has no stream of its own" }
+LOOP = { kind = "timing", from = "mind", rec = "LOOP", hz = 1, laptop = ["logs/boot.py"], gap = "the loop's time and the link's error counters in one record" }
+BOOT = { kind = "belief", from = "mind", rec = "BOOT", hz = 0, laptop = ["logs/boot.py", "logs/index.py"], gap = "record_save is always 1" }
+PI_POWER = { kind = "reading", from = "pi", rec = "PI_POWER", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/lowpack.py"], gap = "RESTARTED holds a copy of STATS' uptime" }
+REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0, gap = "nothing reads it but a test" }
+BATTERY = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "EVENT"], rec = "BATTERY", hz = 0, mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/learn.py"], gap = "holds a copy of BATTERY_MV, and the model's marks (need, tired, clear), which do not change" }
+POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "SET_POSTURE"], rec = "POSTURE", hz = 0, mind = ["mind/state/posture.cpp", "mind/request/request.cpp"], laptop = ["logs/watch.py", "intent/replay.py"], gap = "holds a copy of PITCH and ROLL" }
+ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }
+WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], gap = "nothing on the laptop reads it but a test; a key's outcome is in KEY as well" }
+CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }
+FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/camera/vision.cpp"], laptop = ["logs/events.py", "logs/pictures.py"], gap = "the sensor's own exposure and gain are not in it" }
+REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "camera::Reduced", repository = "DIGEST", gives_way = 2, laptop = ["logs/events.py", "logs/pictures.py"] }
+RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "camera::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "camera_raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
+TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py"] }
+SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }

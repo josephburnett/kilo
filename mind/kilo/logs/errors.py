@@ -58,7 +58,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import battery, learn
+from kilo.logs import battery, boardbatt, learn
 
 CACHE_VERSION = 1
 SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
@@ -140,6 +140,11 @@ QUANTITIES: dict[str, Q] = {
     "board_pitch": Q("board", "deg", "the board's nose-up correction against its law", (
         "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg"), (
         (38, "The board's params can differ from the model"),)),
+    "board_battery": Q("board", "mV", "the board's battery reading against its filter replayed from the raw counts", (
+        "board_battery.mv_per_64", "board_battery.filter_shift", "board_battery.supply_filter_shift",
+        "board_battery.supply_slack_q4"), (
+        (67, "The battery's raw counts have not come from Kilo"),
+        (31, "The battery reading rises when the servos go on"))),
     "give_way": Q("strength", "kg cm", "the peak servo load of a play that sagged, against hold_kgcm", (
         "model.servo.hold_kgcm", "model.servo.hold_over_s"), ((10, "What a leg servo holds, and at what voltage"),)),
 }
@@ -354,7 +359,7 @@ def law_step(lp: int, corr: int, active: bool, measured: int, ref: int, rate: in
         u = _shr_round(e * kp_q8, 8) + _shr_round(rate * kd_ms * 131, 17)
         target = max(-mx, min(mx, -u))
     diff = target * 16 - lp
-    step = _shr_round(diff, 2)
+    step = _shr_round(diff, P.BALANCE_LOWPASS_SHIFT)
     lp += step if step else diff
     want = _shr_round(lp, 4)
     slew = P.BALANCE_SLEW_DEG_PER_TICK * 16
@@ -426,6 +431,9 @@ def board_residuals(s: Any, boot: int) -> list[Residual]:
                 continue
             out.append(Residual(boot, q, g, f"{g} at {t:.0f} s, {row['s']:.1f} s (correction up to "
                                             f"{row[ax]['largest']:.1f})", row[ax]["rms"], None, t))
+    b = boardbatt.against_reported(s)
+    if b is not None:
+        out.append(Residual(boot, "board_battery", "the boot", f"{b[0]} readings (largest {b[2]:+.0f})", round(b[1], 1)))
     return out
 
 
