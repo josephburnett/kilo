@@ -78,7 +78,7 @@ the full contract: the queue, the timing, the limits, the refusals, what
 happens when the stream runs out, and how balance uses the predicted
 attitude.
 
-The mind refuses to drive a body whose `proto_major` differs from its own.
+The mind refuses to drive a body whose protocol (`proto_major` or `proto_minor`) differs from its own.
 
 ## The host channel
 

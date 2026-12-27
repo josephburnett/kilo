@@ -684,9 +684,14 @@ void Mind::sense(const kilo_telemetry_t& t) {
       p.ahead_mm != prior_.ahead_mm)
     recorder_.typed(KILO_WALK_RECORD_PRIOR, &p, sizeof p);
   prior_ = p;
-  const intent::State before = kilo_.now.sensed.is();
-  loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p);
   const state::Sensed& s = kilo_.now.sensed;
+  const intent::State before = s.is();
+  const uint8_t came = s.approach.state();
+  loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p, kilo_.now.sent);
+  if (s.approach.state() != came) {
+    const kilo_rec_approach_t a = state::approach_record(r, s);
+    recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);
+  }
   if (s.is() != before) {
     if ((int)s.is() < intent::kStates) state_entered_[(int)s.is()]++;
     char pitch[12], roll[12];
@@ -831,7 +836,7 @@ void Mind::righting_step() {
 }
 
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
-  if (tx && type == KILO_MSG_POSE) kilo_.now.sent.on_sent(now, payload, len);
+  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading.t.tick);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
 }
 
@@ -844,7 +849,8 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   guard_.on_telemetry();
   // every TELEMETRY, at its arrival time
   const perception::PerceptEvents& ev = percepts_.update(
-      t, (double)kilo_.now.reading.at_us / 1e6, kilo_.now.sensed.range, kilo_.now.sensed.still);
+      t, (double)kilo_.now.reading.at_us / 1e6, kilo_.now.sensed.range, kilo_.now.sensed.approach,
+      kilo_.now.sensed.still);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
@@ -1250,7 +1256,7 @@ void Mind::notice() {
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
   percepts_.notify_self_motion(seconds(this), kTrickMoveS);
-  bool ok = req_.lean_back();
+  bool ok = req_.lean_back(request::Asker::Guard);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: leans back%s", ok ? "" : ": not played");
   return ok;
 }

@@ -19,7 +19,8 @@
 //           owner     state/owner.h Owner: who has the body (a trick, a walk, a posture move, the get-up,
 //                     the self-measurement, the laptop, ...), granted and released by the request path
 //                     alone, read by every gate; recorded as ACTIVITY;
-//           sent      state/pose.h Sent: the last POSE key sent: the joints or feet commanded, the attitude the
+//           sent      state/pose.h Sent: the last POSE key sent, and where the last keys and SET_HEADs have
+//                     the head and his way ahead: the joints or feet commanded, the attitude the
 //                     model expects there, what the model has him stand on (no record of its own: it is a
 //                     recorded frame);
 //           camera    camera/camera.h State: whether there is a camera, what it sends, whether frames

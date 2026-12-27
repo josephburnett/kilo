@@ -60,7 +60,8 @@ int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max) {
   perception::Percepts p;
   const state::Body body(power::spec_moves());
   state::Sensed sensed(body, body.numbers);
-  const state::Prior prior = {};  // (what was asked and where the head was held, a log does not say)
+  const state::Prior prior = {};  // (what was asked and what was commanded, a log does not say)
+  const state::Sent sent;
   bool marks_fresh = false;       // the board has been seen to say which readings are new
   int k = 0;
   for (int i = 0; i < n; i++) {
@@ -89,8 +90,8 @@ int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max) {
     m.dist_mm = r.dist_mm > 0 ? (uint16_t)r.dist_mm : (uint16_t)0;
     m.flags = (uint16_t)(s.flags | (marks_fresh ? 0 : KILO_TELEMETRY_FLAGS_DIST_FRESH));
     m.mode = (uint8_t)r.mode;
-    streams::StateEstimate::run(body, reading, prior, &sensed);
-    const perception::PerceptEvents& ev = p.update(s, sensed.range, sensed.still);
+    streams::StateEstimate::run(body, reading, prior, sent, &sensed);
+    const perception::PerceptEvents& ev = p.update(s, sensed.range, sensed.approach, sensed.still);
     for (int j = 0; j < ev.n; j++, k++)
       if (k < max) put(ev.e[j], &out[k]);
   }

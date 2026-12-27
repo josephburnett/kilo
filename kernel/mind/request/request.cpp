@@ -542,22 +542,29 @@ Answer Requests::startle(const char* tree, bool sitting) {
     record(r, a, name_of(r));
     return a;
   }
+  // sitting already: the lean back he has (over one of his small moves too); on his way there or in a trick, the sit
+  if (sitting && (owner_.small_move() || (!owner_.playing() && sensed_ != nullptr && sensed_->where() == KILO_POSTURE_SIT)) &&
+      lean_back(Asker::Startle)) {
+    Answer a;
+    a.accepted = true;
+    return a;  // (its play is recorded as it is asked)
+  }
   if (owner_.trick() && !owner_.posing()) stop_play(tricks::TrickPlayer::kTrickStopTicks, KILO_STOP_CAUSE_REPLACED);
   return posture(Asker::Startle, sitting ? "sit" : "stand", sitting ? -1 : 1, "startled");
 }
 
-bool Requests::lean_back() {
+bool Requests::lean_back(Asker who) {
   if (alive_ == nullptr) return false;
-  if (!owner_.small_move()) return alive_->flinch();
+  if (!owner_.small_move()) return alive_->flinch(who);
   stop_play();
-  deferred_ = {true, true, Asker::Guard, intent::State::Unknown, -1, 1.0};
+  deferred_ = {true, true, who, intent::State::Unknown, -1, 1.0};
   return true;
 }
 
 void Requests::poll() {
   if (deferred_.on && !owner_.playing()) {  // a posture asked while a trick played: now
     deferred_.on = false;
-    if (deferred_.lean) alive_->flinch();
+    if (deferred_.lean) alive_->flinch(deferred_.who);
     else be(deferred_.who, deferred_.goal, deferred_.balance, deferred_words_, deferred_.tempo);
   }
   note();

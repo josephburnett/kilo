@@ -782,19 +782,21 @@ Where the code is not yet one path, one model and one stream.
     - To close: each fact a record or a state the test reads
       (`kernel/host/tests/records.h`).
 
-131. **He may startle at his own moves.**
-    - Gap: something rushing at him always startles him in the random mode,
-      and the percept for it (`kernel/mind/perception/ultrasonic.cpp`) goes
-      by how fast the distance shrinks, whoever moves. Of the 36 such
-      percepts the recordings' readings make, 33 came while he moved
-      himself, most of them walking up to something. In the random mode he
-      does not walk forward, but he stands up, turns his head and plays
-      tricks.
-    - Why: a startle with nothing there. In boot 27 he startled six times
-      in 96 s with nothing nearer than half a metre.
-    - To close: the distance's change that his own move makes, predicted
-      from the model and taken off before it is judged; a recording of the
-      random mode with the readings in it says how much that is.
+131. **What rushes at him is not proven, and not judged while he moves.**
+    - Gap: an approach is the range closing faster than his own walk
+      explains (`kernel/mind/perception/approach.h`), and nothing is judged
+      while his own motion swings the beam over more than
+      `[loops.range]` `own_sweep_deg`: half of the recorded time a move
+      plays, a seventh of the time he idles. No recording says when
+      something did rush at him, so neither the real ones he misses nor the
+      detections with nothing there can be counted. The walk's own way is
+      taken as all of what his feet push, though the ground gives less.
+    - Why: a startle with nothing there, or none when there should be one.
+    - To close: a recording in which somebody pushes something flat at him
+      from 1.5 m a few times, fast and slowly, as he idles, plays his small
+      moves and walks, each written down with its time. To judge during his
+      own turns as well: what stands around him, by direction, so that the
+      range at the new direction is predicted too.
 
 132. **The Pi's build warns of number formats.**
     - Gap: eleven `%d` for an `int32_t`, which is a `long` there

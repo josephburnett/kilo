@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 15               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); bump on any change
+walk_format = 17               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 17: whether something comes at him, or his own motion hides it (APPROACH); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -978,6 +978,7 @@ JUDGED = 33                    # rec_judged: what the watch made of it, for a mo
 VERDICT = 34                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
 PATH = 35                      # rec_path: the watch compares him with another path from here on: what it is, before its WAYs
 WAY = 36                       # rec_way: one way of that path and the stay after it, in order
+APPROACH = 37                  # rec_approach: whether something comes at him, or why that is not judged, changed
 START = 38                     # rec_start, the first record of every block: the mind's start on its own clock (0 of its log's times) and how the rest is written (host.walk_format); a recording without it is older than format 13
 TRICK_CHOICE = 39              # rec_trick_choice: the random mode drew a trick, for a key or by itself, or let one go
 PLAY_START = 40                # rec_play_start: a play began on the body: its record's time is the first key's
@@ -1282,6 +1283,12 @@ LIMP = 13                      # the servos are off (mode LIMP, or not powered),
 STREAM = 14                    # the board reports a POSE stream (TELEMETRY flag STREAM or mode STREAM)
 POSTURE_CHECK = 15             # a posture intent between its moves: nothing moves, the estimate settles where he ended
 
+[enums.approach_state]         # rec_approach.state: whether something comes at him (kernel/mind/perception/approach.h)
+NO_RANGE = 0                   # not judged: no range, or too few yet
+OWN_MOTION = 1                 # not judged: his own motion turned the beam: the ranges are of different things
+NONE = 2                       # judged: nothing comes at him faster than his own walk explains
+APPROACHING = 3                # judged: something does
+
 [enums.estimate_cmd]           # rec_state.asked, now_posture.asked: the posture asked (intent/table.h Cmd)
 NONE = 0
 STAND = 1
@@ -1478,6 +1485,18 @@ fields = [
   { name = "ahead_mm", type = "u16", unit = "mm", scale = 16, note = "the room ahead a forward walk needs now (kernel guard/guard.h ahead_mm)" },
 ]
 
+[structs.rec_approach]         # 11 B: APPROACH
+record = "APPROACH"
+texts = []
+fields = [
+  { name = "tick", type = "u16", note = "the reading's (TELEMETRY.tick)" },
+  { name = "state", type = "u8", enum = "approach_state" },
+  { name = "range_mm", type = "u16", unit = "mm", note = "0: none" },
+  { name = "closing_mm_s", type = "i16", unit = "mm/s", note = "how fast the range closes; 0 when that is not judged" },
+  { name = "own_mm_s", type = "i16", unit = "mm/s", note = "what of it his own walk explains at most" },
+  { name = "sweep", type = "i16", unit = "a16", note = "how far his own motion turned or tilted the beam meanwhile" },
+]
+
 [structs.rec_times]            # 11 B: TIMES
 record = "TIMES"
 texts = []
@@ -1570,12 +1589,15 @@ fields = [
   { name = "min_margin", type = "i16", unit = "0.1 mm", note = "the smallest margin so far; -32768 = none yet" },
 ]
 
-# Body link frames of the past (`old_msg`: their type, which older recordings hold): protocol 2's walk tick as four
-# feet and two commands of the board's trick store, and the two that set a joint's calibration offset and a param on
-# the board before both were compiled in (until 3.7). Nothing sends them; the reader of
-# recordings (kernel/mind/record/reader.h) and what it is read with know them from here.
+# Body link frames of the past, which older recordings hold: `old_msg` their type, `old_name` what they were called,
+# `until` the protocol that no longer has them. Protocol 2's walk tick as four feet and its commands of the board's
+# trick store, and the ones that set, kept and undid what is compiled in since 3.7 (a joint's calibration offset, a
+# param). Nothing sends them. The reader of recordings (kernel/mind/record/reader.h is_old_frame) and what it is read
+# with know them from here alone: a type that a message of today has too is told by the length.
 [structs.old_feet]             # 16 B: type 0x11 is POSE since (31 B): the length tells
 old_msg = 0x11
+old_name = "FEET"
+until = "3.0"
 fields = [
   { name = "epoch", type = "u8" },
   { name = "tick", type = "u16", unit = "tick" },
@@ -1588,6 +1610,8 @@ fields = [
 
 [structs.old_trick_begin]      # 11 B
 old_msg = 0x20
+old_name = "TRICK_BEGIN"
+until = "3.0"
 fields = [
   { name = "trick_id", type = "u8" },
   { name = "n_frames", type = "u8" },
@@ -1601,8 +1625,36 @@ fields = [
   { name = "exp_pitch", type = "i8" },
 ]
 
+[structs.old_trick_frames]     # 2 B, then `count` keyframes of 14 B
+old_msg = 0x21
+old_name = "TRICK_FRAMES"
+until = "3.0"
+fields = [
+  { name = "first", type = "u8" },
+  { name = "count", type = "u8" },
+]
+
+[structs.old_trick_commit]     # 3 B
+old_msg = 0x22
+old_name = "TRICK_COMMIT"
+until = "3.0"
+fields = [
+  { name = "trick_id", type = "u8" },
+  { name = "crc16", type = "u16" },
+]
+
+[structs.old_trick_stop]       # 1 B
+old_msg = 0x24
+old_name = "TRICK_STOP"
+until = "3.0"
+fields = [
+  { name = "transition_ticks", type = "u8", unit = "tick" },
+]
+
 [structs.old_trick_play]       # 4 B
 old_msg = 0x23
+old_name = "TRICK_PLAY"
+until = "3.0"
 fields = [
   { name = "epoch", type = "u8" },
   { name = "trick_id", type = "u8" },
@@ -1612,13 +1664,56 @@ fields = [
 
 [structs.old_cal_set]          # 3 B
 old_msg = 0x39
+old_name = "CAL_SET"
+until = "3.7"
 fields = [
   { name = "joint", type = "u8" },
   { name = "offset_a16", type = "i16", unit = "deg", scale = 0.0625 },
 ]
 
+[structs.old_cal_save]         # 0 B
+old_msg = 0x3A
+old_name = "CAL_SAVE"
+until = "3.7"
+fields = []
+
+[structs.old_cal_revert]       # 0 B
+old_msg = 0x3B
+old_name = "CAL_REVERT"
+until = "3.7"
+fields = []
+
+[structs.old_imu_offsets_set]  # 13 B
+old_msg = 0x3C
+old_name = "IMU_OFFSETS_SET"
+until = "3.7"
+fields = [
+  { name = "offsets", type = "i16", count = 6, note = "the accelerometer's x, y, z, then the gyro's" },
+  { name = "save", type = "u8" },
+]
+
+[structs.old_eeprom_read]      # 3 B
+old_msg = 0x3F
+old_name = "EEPROM_READ"
+until = "3.7"
+fields = [
+  { name = "addr", type = "u16" },
+  { name = "len", type = "u8" },
+]
+
+[structs.old_eeprom_data]      # 2 B, then the bytes; from the board
+old_msg = 0x88
+old_name = "EEPROM_DATA"
+until = "3.7"
+dir = "body_to_pi"
+fields = [
+  { name = "addr", type = "u16" },
+]
+
 [structs.old_param_set]        # 4 B
 old_msg = 0x3E
+old_name = "PARAM_SET"
+until = "3.7"
 fields = [
   { name = "id", type = "u8" },
   { name = "value", type = "i16" },

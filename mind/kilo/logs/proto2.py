@@ -24,14 +24,12 @@ OLD_MODES = {4: "TRICK", 6: "RECOVERING"}
 OLD_EVENTS = {3: "RECOVERED", 11: "TRICK_DONE"}
 MODE_TRICK, MODE_RECOVERING = 4, 6
 EVENT_RECOVERED, EVENT_TRICK_DONE = 3, 11
-OLD_NAMES = {FEET_TYPE: "FEET", 0x20: "TRICK_BEGIN", 0x21: "TRICK_FRAMES", 0x22: "TRICK_COMMIT", 0x23: "TRICK_PLAY",
-             0x24: "TRICK_STOP"}
 
 
 def type_name(msg_type: int, old: bool = False) -> str:
-    """A recorded frame's type name (old: a protocol 2 frame, as the reader marks it)."""
+    """A recorded frame's type name (old: of a past protocol, as the reader marks it)."""
     if old:
-        return OLD_NAMES[msg_type]
+        return P.OLD_NAMES[msg_type]
     try:
         return P.MsgId(msg_type).name
     except ValueError:
@@ -56,7 +54,7 @@ def is_proto2(frames: list) -> bool:
     """Whether recorded frames (walkrec.Frame) come from a protocol 2 mind and
     body: a HELLO of major 2, a FEET or a trick command among them."""
     for f in frames:
-        if f.old:
+        if f.old and P.OLD_UNTIL[f.type] == "3.0":
             return True
         if f.direction == "rx" and isinstance(f.msg, P.Hello):
             return f.msg.proto_major < 3

@@ -183,7 +183,7 @@ class Alive {
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the
   // player is busy or refused it.
-  bool flinch();
+  bool flinch(request::Asker who);
   // A5 while the runner runs: one of the tricks, now or after what plays (see above). *what: the
   // remote's log line. False: refused (one under way and one next already, or the personality has none).
   bool request_trick(double now, const char** what);

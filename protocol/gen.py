@@ -456,11 +456,13 @@ def validate_streams(spec: dict) -> None:
 
 def slot_of(spec: dict, stream: str) -> tuple[str, str] | None:
     """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
-    body link frame it rides in ([slots]), one argument for all the values of the frame."""
-    r = spec["streams"][stream]
+    body link frame it rides in ([slots]), one argument for all the values of the frame and for the frames that lie
+    in one type."""
+    r, slots = spec["streams"][stream], spec["slots"]
     if "slot" in r:
         return r["slot"], stream.lower()
-    return (spec["slots"][r["msg"]], r["msg"].lower()) if r.get("msg") in spec["slots"] else None
+    t = slots.get(r.get("msg"))
+    return (t, next(m for m in slots if slots[m] == t).lower()) if t else None
 
 
 def record_struct(spec: dict, kind: str) -> str | None:
@@ -562,7 +564,7 @@ def gen_records_h(spec: dict) -> str:
                    layout(spec, m)["fixed"], 0, m["fields"])
     for sname, s in spec["structs"].items():
         if "old_msg" in s:
-            layout_row(camel(sname), "TX", s["old_msg"], 1, sname.upper(), struct_size(spec, sname), 0, s["fields"])
+            layout_row(camel(sname), "RX" if s.get("dir") == "body_to_pi" else "TX", s["old_msg"], 1, sname.upper(), struct_size(spec, sname), 0, s["fields"])
     ids = {m["name"]: m["id"] for m in spec["messages"]}
     streams = [f'    {{"{n}", KILO_WALK_RECORD_{r["rec"]}, {ids[r["msg"]] if "msg" in r else 0}, "{r.get("field", "")}"}},'
                for n, r in spec["streams"].items() if "rec" in r]
@@ -574,7 +576,7 @@ def gen_records_h(spec: dict) -> str:
         "  uint16_t count;", "  uint16_t at;     // its offset", "  double factor;   // times the raw value: in `unit`",
         "  const char* unit;", "};", "struct LayoutRow {", "  uint8_t kind;    // enum walk_record",
         "  uint8_t msg;     // RX, TX: the frame's type; else 0",
-        "  uint8_t old;     // a frame of protocol 2 (spec old_msg)", "  const char* name;",
+        "  uint8_t old;     // a frame of a past protocol (spec old_msg)", "  const char* name;",
         "  uint16_t size;   // of the struct, or a frame's fixed part", "  uint8_t texts;   // the strings after it",
         "  uint8_t n;", "  const FieldRow* fields;", "};", "struct StreamRow {", "  const char* name;", "  uint8_t kind;",
         "  uint8_t msg;", '  const char* field;  // "": the whole record', "};", "", *defs, "",
@@ -1025,6 +1027,8 @@ def gen_c(spec: dict) -> str:
         w("")
     w("/* ---- Shared element structs ---- */")
     for sname, s in spec.get("structs", {}).items():
+        if not s["fields"]:
+            continue  # (an old frame with no payload: C has no empty struct)
         w(f"typedef struct KILO_PACKED kilo_{sname}_s {{")
         for f in s["fields"]:
             w(f"    {c_scalar_decl(f)}{c_comment(f)}")
@@ -1725,9 +1729,12 @@ def gen_py(spec: dict) -> str:
             texts = "".join(f"{t!r}, " for t in s.get("texts", []))
             w(f"    WalkRecord.{s['record']}: ({camel(sname)}, ({texts.rstrip(' ')})),")
     w("}")
-    w("# protocol 2's frames in old recordings: type -> struct class")
+    w("# the frames only older recordings hold: type -> struct class, their names, the protocol that no longer has them")
     w("OLD_MESSAGES: dict[int, type] = {" + ", ".join(f"0x{s['old_msg']:02X}: {camel(n)}" for n, s in
                                                      spec.get("structs", {}).items() if "old_msg" in s) + "}")
+    for const, key in (("OLD_NAMES", "old_name"), ("OLD_UNTIL", "until")):
+        w(f"{const}: dict[int, str] = {{" + ", ".join(f"0x{s['old_msg']:02X}: {s[key]!r}" for s in
+                                                     spec.get("structs", {}).values() if "old_msg" in s) + "}")
     w("")
     w("")
     for m in spec["messages"]:

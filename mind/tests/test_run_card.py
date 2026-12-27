@@ -104,6 +104,21 @@ def test_blocks_missing_from_a_recording_are_counted_and_every_none_says_so():
     assert "MISSING" not in card.text(of_boot(20))
 
 
+def test_a_partial_boot_says_so_and_up_to_when():
+    s = _watched(0).stream()
+    whole = card.of_stream(s)
+    assert whole["partial_to_s"] is None and "PARTIAL" not in card.text(whole) and "so far" not in card.text(whole)
+    for meta, to_s in (({"live": True, "to_s": 7.5}, 7.5), ({"live": True}, round(whole["last_us"] / 1e6, 1))):
+        s.meta.update(meta)
+        c = card.of_stream(s)
+        assert c["partial_to_s"] == to_s
+        lines = card.text(c).splitlines()
+        assert len(lines) <= card.LINES and sum(f"up to {to_s:.1f} s" in ln for ln in lines[:3]) == 1
+        none = [ln for ln in lines if "none in " in ln or ln.lstrip().startswith("so far 0 of")]
+        assert len(none) >= 6 and all("so far" in ln for ln in none)
+        s.meta.clear()
+
+
 HIND = 0b1100  # on the hind feet (POSE support bits)
 
 

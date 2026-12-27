@@ -30,6 +30,7 @@ inline std::vector<uint8_t> unhex(const std::string& s) {
 inline kilo_hello_t body_hello(uint8_t epoch = 0) {
   kilo_hello_t h = {};
   h.proto_major = KILO_PROTO_MAJOR;
+  h.proto_minor = KILO_PROTO_MINOR;
   h.max_payload = KILO_MAX_PAYLOAD;
   h.joint_count = KILO_JOINT_COUNT;
   h.epoch = epoch;

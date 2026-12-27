@@ -91,7 +91,9 @@ him or he does not sit or stand for it within 10 s. A trick the random
 mode picks by itself is skipped without a signal when it cannot play, and
 another is drawn later; its small moves go on. When something rushes at him
 he always startles: he drops what he was doing by himself, stands braced and
-looks at it for two seconds. Not while a trick you asked for plays, nor when
+looks at it for two seconds; sitting because something came too close, he
+leans back instead. He cannot tell while he turns, or moves his head or his
+body, himself. Not while a trick you asked for plays, nor when
 he rests for a low battery.
 
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from

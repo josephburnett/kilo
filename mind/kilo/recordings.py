@@ -226,7 +226,7 @@ def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live
     s = flight.parse_blocks(data, meta)
     tag = ""
     if live and s.t_last_us is not None:
-        meta["to_s"] = round(s.uptime_s(s.t_last_us), 1)
+        meta["to_s"] = s.partial_to_s
         tag = (f" (PARTIAL: up to {meta['to_s']} s, Kilo is still in this boot; the next fetch "
                "replaces it)")
     good = [k for k in s.blocks if not k.problem or k.problem == "cut"]

@@ -71,6 +71,7 @@ MIND_SRCS += \
 	mind/tricks/path.cpp \
 	mind/tricks/gate.cpp \
 	mind/tricks/player.cpp \
+	mind/perception/approach.cpp \
 	mind/perception/range.cpp \
 	mind/perception/stillness.cpp \
 	mind/perception/ultrasonic.cpp \

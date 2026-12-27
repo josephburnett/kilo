@@ -247,7 +247,11 @@ and the self-measurement each ask with a bound and a time of their own, and so
 does the simulated get-up. How far off what is ahead of him is
 (`perception/range.h`) is one filter of the distance sensor and one set of
 zones, which the guard and the behaviour's percepts both read; the floor under
-his nose while he lies comes through the same filter.
+his nose while he lies comes through the same filter. Whether what is ahead
+comes at him (`perception/approach.h`) is judged there too: how fast the range
+closes, less what his own walk explains. While his own turning or tilting
+swings the sensor's beam, the readings are of different things and nothing is
+judged; that too is recorded (`APPROACH`).
 
 No other file should hold a body number. `mind/tests/test_one_model.py` fails
 if one repeats a number of the model's outright. It does not see a number that

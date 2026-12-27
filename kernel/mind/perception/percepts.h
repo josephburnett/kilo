@@ -1,6 +1,6 @@
 // percepts: the perception aggregator the behaviour layer reads, with a
 // flag view: each TELEMETRY feeds the IMU detector, and the ultrasonic
-// one with the one range (perception/range.h) it was fed to. tap and startle read true for event_hold_s
+// one with the one range (perception/range.h) and the one approach (perception/approach.h) it was fed to. tap and startle read true for event_hold_s
 // (1 s) after their event.
 //
 // The mind feeds it from its LinkListener on every TELEMETRY, with the
@@ -40,10 +40,10 @@ class Percepts {
   // The mind starts a posture move or similar: the IMU detectors stand down.
   void notify_self_motion(double t, double seconds) { imu_.notify_self_motion(t, seconds); }
   // One sample; returns the events it produced (none for the same sample twice).
-  // range, still: Kilo::now's, fed this sample already.
-  const PerceptEvents& update(const Sample& s, const Range& range, const Stillness& still);
-  const PerceptEvents& update(const kilo_telemetry_t& m, double t, const Range& range, const Stillness& still) {
-    return update(sample_from_telemetry(m, t), range, still);
+  // range, approach, still: Kilo::now's, fed this sample already.
+  const PerceptEvents& update(const Sample& s, const Range& range, const Approach& approach, const Stillness& still);
+  const PerceptEvents& update(const kilo_telemetry_t& m, double t, const Range& range, const Approach& approach, const Stillness& still) {
+    return update(sample_from_telemetry(m, t), range, approach, still);
   }
 
   bool has_t() const { return has_t_; }

@@ -774,7 +774,8 @@ struct RecordingRig : Rig {
   ModelNumbers numbers;
   FakeConn* laptop = nullptr;
   uint32_t passes = 0, raw = 0, raw_shed = 0;
-  uint32_t cap_after = 0;        // passes until the card may hold only 1 MB: its oldest file goes
+  uint32_t cap_after = 0;        // passes until the card may hold only cap_to: its oldest files go
+  uint64_t cap_to = 1u << 20;
   bool save_often = false;       // a save every 0.1 s, not every second
 
   RecordingRig(FakeCard& c, uint32_t ram)
@@ -801,7 +802,7 @@ struct RecordingRig : Rig {
     saver.poll({!moves, true, false, moves ? "a walk" : nullptr, nullptr});
     if (moves) CHECK(card.calls - card.core_calls == calls);
     core.step();
-    if (cap_after != 0 && --cap_after == 0) saver.set_cap(1u << 20);
+    if (cap_after != 0 && --cap_after == 0) saver.set_cap(cap_to);
     if (save_often && passes % 50 == 0) saver.save_now();
   }
   void record(uint32_t bytes) {
@@ -889,6 +890,64 @@ void test_a_fetch_and_the_recorder() {
   got = r.fetch(1, &status);
   CHECKF(status == KILO_WALK_DATA_STATUS_GONE && got.size() < on_card.size() && std::equal(got.begin(), got.end(), on_card.begin()),
          "status %d, %zu B", status, got.size());
+}
+
+// A boot the card holds in several files, and the card needs the room of one of them while the boot is fetched: what
+// comes is the boot whole (the file had been read already) or its first blocks and GONE; never a gap with END.
+void test_a_file_removed_while_its_boot_is_fetched() {
+  FakeCard whole;
+  {
+    RecordingRig r(whole, 32u << 20);
+    r.fill(6u << 20);
+    whole.power_cut();
+  }
+  std::vector<uint8_t> on_card;
+  std::string first;
+  for (const auto& kv : whole.files)
+    if (kv.first.compare(0, 16, "kilorec/b00001-s") == 0) {
+      first = kv.first;
+      on_card.insert(on_card.end(), kv.second.begin(), kv.second.end());
+    }
+  // the same blocks in three files, each named by its first block's seq as the saver names them
+  whole.files.erase(first);
+  size_t from = 0, oldest = 0;
+  for (size_t at = 0, part = 0; at < on_card.size();) {
+    kilo_record_block_header_t h;
+    if (at == from) {
+      std::memcpy(&h, on_card.data() + at, sizeof h);
+      char name[48];
+      std::snprintf(name, sizeof name, "kilorec/b00001-s%07u.krc", (unsigned)h.seq);
+      first = name;
+    }
+    std::memcpy(&h, on_card.data() + at, sizeof h);
+    at += h.used;
+    if (at < on_card.size() * (part + 1) / 3 && at < on_card.size()) continue;
+    whole.files[first].assign(on_card.begin() + (long)from, on_card.begin() + (long)at);
+    if (part++ == 0) oldest = at;
+    from = at;
+  }
+  int ended[2] = {0, 0};  // GONE; END, the file removed read already
+  for (uint32_t after : {1u, 500u, 2000u, 3000u, 4000u}) {
+    FakeCard card;
+    card.files = whole.files;
+    RecordingRig r(card, 32u << 20);
+    for (int k = 0; k < 3000; k++) r.step();
+    int status;
+    std::vector<uint8_t> all = r.fetch(1, &status);
+    CHECKF(all == on_card && status == KILO_WALK_DATA_STATUS_END, "status %d, %zu B of %zu", status, all.size(), on_card.size());
+    r.cap_after = after;
+    r.cap_to = r.saver.card_bytes() - oldest / 2;  // the oldest file's worth of room
+    std::vector<uint8_t> got = r.fetch(1, &status);
+    const bool gone = status == KILO_WALK_DATA_STATUS_GONE;
+    ended[!gone]++;
+    CHECKF((gone && got.size() < on_card.size()) || (status == KILO_WALK_DATA_STATUS_END && got.size() == on_card.size()),
+           "after %u passes: status %d, %zu B of %zu", (unsigned)after, status, got.size(), on_card.size());
+    CHECKF(std::equal(got.begin(), got.end(), on_card.begin()), "after %u passes: not the boot's first blocks", (unsigned)after);
+    int left = 0;
+    for (const auto& kv : card.files) left += kv.first.compare(0, 16, "kilorec/b00001-s") == 0;
+    CHECKF(left < 3, "after %u passes: %d of the boot's files left", (unsigned)after, left);
+  }
+  CHECKF(ended[0] > 0 && ended[1] > 0, "%d GONE, %d whole", ended[0], ended[1]);
 }
 
 // The boot he is in, longer than RAM holds, fetched while he goes on recording: whole blocks from the first
@@ -1304,6 +1363,7 @@ int main(int argc, char** argv) {
   test_slow_client_dropped();
   test_runs();
   test_a_fetch_and_the_recorder();
+  test_a_file_removed_while_its_boot_is_fetched();
   test_fetch_of_the_running_boot();
   test_handshake_and_records();
   test_one_x25519_per_pass();

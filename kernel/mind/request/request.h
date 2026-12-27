@@ -197,12 +197,12 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // The get-up: from a side or his back (or moving since he lay so) to standing, the intent's Right step.
   // Asked by the Mind's righting (its guards), and for a wish (a key, the laptop) while he is down.
   Answer get_up(Asker who, const char* words);
-  // Something rushes at him in the random mode: he braces (stand, the board's balance on; sitting: where the guard has
-  // had him sit, he stays so). tree: the tree's own reason not to (its safety branch), or null.
+  // Something rushes at him in the random mode: he braces (stand, the board's balance on; sitting: the guard has had
+  // him sit, and he leans back as he does for it). tree: the tree's own reason not to (its safety branch), or null.
   Answer startle(const char* tree, bool sitting);
-  // The guard's lean back (behaviour/alive.h flinch): one of the alive layer's small moves on is stopped for it, and
+  // The guard's and the startle's lean back (behaviour/alive.h flinch): one of the alive layer's small moves on is stopped for it, and
   // it is asked once that has ended (poll(), as a posture that waits; the newest of them goes).
-  bool lean_back();
+  bool lean_back(Asker who);
   // The posture intent under way (a posture move, the get-up) dropped: a move under way stopped (C7).
   void cancel_intent(const char* why);
   // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that

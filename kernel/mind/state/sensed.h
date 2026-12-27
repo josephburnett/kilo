@@ -1,11 +1,12 @@
 // sensed: what Kilo is, from what the board senses: the one belief of his attitude and of what is ahead of him
 // (Kilo::now.sensed), made by the stage state_estimate (protocol/streams.toml) of every TELEMETRY and of what the
-// mind asked of him then (Prior). It is a function of those alone, in their order, and of the model's numbers it
+// mind asked of him then (Prior) and last commanded of his joints (Sent). It is a function of those alone, in their order, and of the model's numbers it
 // is given: a recording has both, so the laptop can run it over one (kernel/host/core/replay.h).
 //
 //   still      how still he is and since when, by each bound anyone asks with (perception/stillness.h)
 //   range      how far off what is ahead of him is, and in which zone (perception/range.h); where the head's tilt
 //              and his pitch put the floor in view, or he lies with the head down, the floor is no reading
+//   approach   whether what is ahead comes at him, or his own motion hides it (perception/approach.h)
 //   estimator  which posture he is in, with what was asked as its prior (intent/estimate.h)
 //   reflex     the board's fall reflex holds him (mode FALLEN)
 //   board_rest the board holds a pose without balancing: IDLE, its servos on, no stream, no feet it balances on
@@ -20,10 +21,12 @@
 #define KILO_MIND_STATE_SENSED_H
 #include <stdint.h>
 #include "intent/estimate.h"
+#include "perception/approach.h"
 #include "perception/range.h"
 #include "perception/stillness.h"
 #include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
+#include "state/pose.h"
 #include "state/reading.h"
 
 namespace kilo {
@@ -35,10 +38,11 @@ struct Body;
 using Prior = kilo_rec_prior_t;
 
 struct Sensed {
-  Sensed(const planner::BodyModel& m, const ModelNumbers& n) : still(n), range(n), estimator(m, n) {}
+  Sensed(const planner::BodyModel& m, const ModelNumbers& n) : still(n), range(n), approach(n), estimator(m, n) {}
 
   perception::Stillness still;
   perception::Range range;
+  perception::Approach approach;
   intent::Estimator estimator;
   // From where on a reading of the distance sensor is the floor: 0 no floor in view, < 0 every reading.
   double floor_mm = 0;
@@ -60,7 +64,9 @@ struct Sensed {
 };
 
 // The stage. sensed: what it made of the readings before.
-void state_estimate(const Body& body, const Reading& reading, const Prior& prior, Sensed* sensed);
+void state_estimate(const Body& body, const Reading& reading, const Prior& prior, const Sent& sent, Sensed* sensed);
+// What the stage says of what is ahead at that reading, as it is recorded (APPROACH) when it changes.
+kilo_rec_approach_t approach_record(const Reading& reading, const Sensed& sensed);
 
 }  // namespace state
 }  // namespace kilo

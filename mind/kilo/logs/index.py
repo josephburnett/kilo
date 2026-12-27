@@ -233,8 +233,8 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
             d["battery_mv"] = {"first": bat[0], "last": bat[-1]}
         if one is None:  # a whole boot: the pack's lowest, every failure sign, how it ended (kilo.logs.lowpack)
             d["pack"] = pack_of(s)
-        if meta.get("live") and one is None:
-            d["partial_to_s"] = d["duration_s"]
+        if one is None:
+            d["partial_to_s"] = s.partial_to_s
         d["boot"] = meta.get("boot") or next((b.boot for b in s.blocks if b.boot), None)
         if meta.get("start_wall") is not None:
             d["started"], d["started_from"] = _iso(meta["start_wall"]), "the run's start on the fetching computer's clock"
