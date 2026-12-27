@@ -1,7 +1,8 @@
 // want: the wish (Kilo::now.want), what a person asked him to end up doing: a remote key, or the laptop's TRICK
 // and named postures, which the remote carries the same way (remote/remote.h). One slot: a key press sets it,
 // and the newest replaces any wish that has not started yet (that one ends REPLACED). The stop key (C7) clears
-// it. The remote takes it there from where he is, through the request path (request/request.h):
+// it. A speed or turn key while a walk is on its way changes that walk and leaves the wish. The remote takes it
+// there from where he is, through the request path (request/request.h):
 //   stopping     what moves him now ends the safe way (a walk's planned stop, a trick's landing or way back);
 //   getting up   he is down on a side or his back: the checked get-up first;
 //   standing up  he sits or rests and the move starts from standing: the planned stand first;

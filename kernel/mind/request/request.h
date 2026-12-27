@@ -185,6 +185,9 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
 
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
+  // The walk of a wish on its way (state/want.h), not started yet, changed: r is what it will ask once he can walk.
+  // Recorded as any request; refused when no walk is on its way.
+  Answer change_coming(const Request& r);
   // A posture by name: "stand", "sit", "rest", "balance" (the intents, tempo: their moves at this many times
   // their own pace), else the board's own state ("calib", "zero", "stance", "limp"). balance -1: the name's.
   // words: for the log ("remote B6", "laptop": the laptop's, which its hold does not cancel).

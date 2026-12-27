@@ -411,6 +411,18 @@ Answer Requests::ask(const Request& r) {
   return a;
 }
 
+Answer Requests::change_coming(const Request& r) {
+  Answer a;
+  if (owner_.want_.pending() && owner_.want_.kind() == KILO_WANT_KIND_WALK) {
+    a.accepted = true;
+    a.detail = "the walk on its way, changed";
+  } else {
+    a = refuse(KILO_KEY_REASON_WALK, "no walk is on its way");
+  }
+  record(r, a, name_of(r));
+  return a;
+}
+
 const char* Requests::down_refusal() {
   if (sensed_ == nullptr) return nullptr;
   const char* words = sensed_->down_words();

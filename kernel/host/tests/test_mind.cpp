@@ -330,6 +330,13 @@ const Mode kModes[] = {
        r.press(0xB0);  // C4
        return r.until([](KeyRig& k) { return k.mind.walker().active() && !k.mind.remote().busy(); }, 6000);
      }},
+    {"a key's walk on its way", KILO_ACTIVITY_POSTURE_MOVE,
+     [](KeyRig& r) {
+       r.press(0xA2);  // A7, then C4: he stands up first
+       if (!r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_REST && !k.mind.intent().active(); }, 8000)) return false;
+       r.press(0xB0);
+       return r.until([](KeyRig& k) { return k.mind.remote().walk_coming() && k.mind.player().playing(); }, 8000);
+     }},
     {"frozen", KILO_ACTIVITY_FROZEN,
      [](KeyRig& r) {
        if (!stand_up(r)) return false;

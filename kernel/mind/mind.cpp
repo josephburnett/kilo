@@ -1185,13 +1185,14 @@ bool Mind::floor_lying() const {
 // (the gait in use: straight forward) or while walking forward (backward they keep the direction);
 // B7 from standing, out of a turn in place (straight forward) or
 // while walking forward (B7 backward only slows the walk backward); and A6 / C6 while walking forward
-// (a steer: the walk bends but stays forward). A6 / C6 from standing or backward are not, nor
-// is B5 (slower forward, or backward).
+// (a steer: the walk bends but stays forward). A6 / C6 from standing or backward are not, nor is B5 (slower
+// forward, or backward). A walk on its way counts as walking, but a gait key then is a new walk, forward.
 bool Mind::forward_key(const remote::Key& key) const {
   engine::Direction d;
   const bool moving = remote_.direction(&d);
   const bool straight = remote_.heading() == remote::Heading::Straight;
   const bool b7 = key.kind == remote::Kind::Speed && str_eq(key.name, "faster");
+  if (key.kind == remote::Kind::Gait && remote_.walk_coming()) return true;  // a new walk, forward
   if (key.kind == remote::Kind::Gait || b7) return !moving || !straight || remote_.level() > 0;
   if (key.kind == remote::Kind::Turn) return moving && straight && remote_.level() > 0;
   return false;

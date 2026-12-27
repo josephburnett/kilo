@@ -514,7 +514,9 @@ behaviour, then the idle moves.
   way back or landing, recorded as replaced by a key), from a side or his
   back the checked get-up comes first, sitting or resting a walk stands up
   first, then the key's move. A key that comes while an earlier one is on
-  its way replaces it. The same key again goes on. The get-up is never
+  its way replaces it. A speed or turn key while a walk is on its way does
+  not: it changes that walk, by the rules it follows while he walks, and
+  the change is recorded as a walk request. The same key again goes on. The get-up is never
   stopped by a key. C7 clears the wish. The laptop's tricks and its stand,
   sit and rest set the same wish. The behaviour, the idle moves and the
   guard ask the request module themselves and wait while a wish is on its
