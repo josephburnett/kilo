@@ -71,11 +71,19 @@ def test_data_is_refreshed():
     """Everything the repository derives from data/ is what data/ gives (kilo.logs.refresh): its index lists every
     file as it is (the observations too), learned.toml's battery table and bounds are what the recordings give, each
     gait's own turn is the mean over boots its walks show. A fetch or an observation not followed by the refresh
-    fails here, saying which."""
-    from kilo.logs import refresh
+    fails here, saying which. What the refresh keeps because its boot is not in data/ would pass whatever it said:
+    so every boot learned.toml's battery numbers name is there."""
+    from kilo.logs import battery, refresh
+    from kilo.protocol import kilo_spec
 
     stale = refresh.check(REPO_DATA)
     assert not stale, f"{refresh.HINT}: " + "; ".join(stale)
+    learned = kilo_spec.LEARNED.read_text()
+    _, _, bounds = battery.read_bounds(learned)
+    named = {b for o in bounds.values() for b in (o.survived_boot, o.failed_boot) if b}
+    named |= {b for e in battery.read_table(learned).moves.values() for b in (e.first_boot, e.last_boot)}
+    there = {b["boot"] for b in json.loads((REPO_DATA / index.INDEX).read_text())["boots"]}
+    assert named <= there, named - there
 
 
 def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to_do(tmp_path, monkeypatch):

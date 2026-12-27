@@ -715,7 +715,8 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"battery.pack.moves.{name}: a move of [designs], its design 1..its number there")
         if not 0 < e["limit_mv"] <= 0xFFFF or not 1 <= e["plays"] <= 0xFFFF:
             raise SpecError(f"battery.pack.moves.{name}: limit_mv u16, plays 1..65535")
-        if not pack["since_boot"] <= e["first_boot"] <= e["last_boot"] or e["last_ms"] < 0:
+        first = e["first_boot"] or pack["since_boot"]  # (0: carried over from another card's count)
+        if not pack["since_boot"] <= first <= e["last_boot"] or e["last_ms"] < 0:
             raise SpecError(f"battery.pack.moves.{name}: its plays from boot {e['first_boot']}, before the pack "
                             f"(since_boot {pack['since_boot']}): a new pack empties moves")
     md = spec["model"]

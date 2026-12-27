@@ -299,9 +299,21 @@ class Bound:
 def bounds(boots: list[BootLowPack], had: dict[str, Bound] | None = None) -> dict[str, Bound]:
     """Per kind: the lowest true voltage survived (a boot's lowest with no sign of that kind within REACH_S of
     it; the Pi's flag only from builds that read it once a second; the Pi's restart only when the next boot is
-    of such a build and says nothing of one; a servo's the lowest a play held its path at), and the highest true voltage at a sign of that kind; merged with ``had`` (the spec's), so
-    that a write over fewer recordings loses nothing."""
-    out = {k: Bound(**asdict(had[k])) if had and k in had else Bound() for k in KINDS}
+    of such a build and says nothing of one; a servo's the lowest a play held its path at), and the highest true
+    voltage at a sign of that kind. ``had`` (the spec's) stands in only for boots not given: where the boot a
+    bound came from is here, its recording says what it was."""
+    given = {b.boot for b in boots}
+    out = {}
+    for k in KINDS:
+        o = out[k] = Bound(**asdict(had[k])) if had and k in had else Bound()
+
+        def here(boot: int) -> bool:  # (the Pi's restart in a boot is told by the next one)
+            return {boot, boot + 1} <= given if k == "pi_restart" else boot in given
+
+        if here(o.failed_boot):
+            o.failed_mv, o.failed_boot, o.failed_ms, o.failed_move = 0, 0, 0, ""
+        if here(o.survived_boot):
+            o.survived_mv, o.survived_boot = 0, 0
     nxt = {b.boot: b for b in boots}
     for b in boots:
         for sg in b.signs:

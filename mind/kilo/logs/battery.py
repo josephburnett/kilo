@@ -54,10 +54,11 @@ pack's own samples in it (``pack``). Its draw is the pack at rest less that. Sho
 
 The same play in several files (a boot's whole recording and its run files, copies in other folders) counts
 once: plays are told apart by the boot (the block headers' boot number, the card's count) and the mind's
-clock at the start. They are applied in that order. The table's ``last_boot``/``last_ms`` is the last play
-applied: a play at or before it is not applied again, so running this again over the same recordings, or
-over a machine's share of them, changes nothing it has already counted. A recording from before the pack's
-``since_boot`` does not count.
+clock at the start. They are applied in that order. Where the recordings given hold the boots of an entry's
+first and last play, the entry is worked out again from its first play (``again``), so a change to how a dip
+is measured reaches every play. An entry whose boots are not here is added to: a play at or before its
+``last_boot``/``last_ms`` is counted in it already. A recording from before the pack's ``since_boot`` does not
+count.
 
 The boot number is the SD card's count, and a new or emptied card starts it again: its plays would all seem
 to come before the table's ("counted already", "before the pack"). So when the newest recording read is of
@@ -74,7 +75,7 @@ import bisect
 import json
 import re
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -467,13 +468,21 @@ def apply(table: Table, plays: list[Play], designs: dict[str, int] | None = None
             dropped)
 
 
+def again(table: Table, boots: set[int]) -> Table:
+    """The table without the entries that recordings of these boots give whole: ``apply`` starts them afresh. One
+    carried over from another card's count (first_boot 0) is given by no recording under this count; one of an
+    older design is ``apply``'s to drop."""
+    return replace(table, moves={k: e for k, e in table.moves.items()
+                                 if not {e.first_boot, e.last_boot} <= boots or e.design != P.MOVE_DESIGNS.get(k)})
+
+
 def card_reset(table: Table, boot: int) -> Table:
     """The table of the same pack on a card whose count started again: the plays from boot ``boot`` of the
     new count on are after every play in it. Each entry keeps its limit, plays and design; the boots of the
-    old count mean nothing on the new one, so ``since_boot`` and each entry's ``first_boot`` and
-    ``last_boot`` become ``boot`` (``last_ms`` 0: every play of that boot is later)."""
+    old count mean nothing on the new one, so ``since_boot`` and each entry's ``last_boot`` become ``boot``
+    (``last_ms`` 0: every play of that boot is later), and ``first_boot`` 0: from before the count."""
     return Table(table.floor_mv, table.unrun_mv, boot,
-                 {k: Entry(e.limit_mv, e.plays, e.design, boot, boot, 0) for k, e in table.moves.items()},
+                 {k: Entry(e.limit_mv, e.plays, e.design, 0, boot, 0) for k, e in table.moves.items()},
                  table.pack_floor_mv)
 
 
@@ -628,7 +637,7 @@ def main(args: Any) -> int:
         table = Table(table.floor_mv, table.unrun_mv, args.new_pack, {}, table.pack_floor_mv)
     elif card_boot is not None:
         table = card_reset(table, card_boot)
-    # the hardware's bounds from every boot given, merged with the spec's; the floor from them
+    # the hardware's bounds from every boot given, the spec's for the boots that are not; the floor from them
     boots, _ = lowpack.of_paths(args.files)
     lowpack.attach_restarts(boots)
     bnd = lowpack.bounds(boots, had)
@@ -637,7 +646,7 @@ def main(args: Any) -> int:
     plays, skips, bad, newest = collect(args.files)
     # told where the count stands (a new pack, a card reset): nothing to doubt
     warning = behind(table, newest) if args.new_pack is None and card_boot is None else None
-    new, applied, dropped = apply(table, plays)
+    new, applied, dropped = apply(again(table, {b.boot for b in boots}), plays)
     if args.json:
         print(json.dumps({"floor_mv": floor_mv, "cell_floor_mv": cell, "unrun_mv": table.unrun_mv,
                           "since_boot": new.since_boot, "newest_boot": newest, "behind": warning,

@@ -240,6 +240,22 @@ def test_apply_in_time_order_per_move_once():
     assert more.moves["hi"].plays == 3 and more.moves["hi"].limit_mv == B.step(6550, 100, 6000)
 
 
+def test_an_entry_whose_recordings_are_here_is_worked_out_again():
+    """A dip measured otherwise than when its play was counted: with the boots of the entry's first and last play
+    given it is worked out from the first play on; with only a later boot given, the plays after it are added."""
+    d = P.MOVE_DESIGNS["hi"]
+    plays = [_p("hi", 4, 10, 200, design=d), _p("hi", 5, 50, 300, design=d)]
+    right = B.apply(B.Table(6000, 7400, 3, {}), plays)[0]
+    wrong = B.Table(6000, 7400, 3, {"hi": B.Entry(7111, 9, d, 4, 5, 50_000)}, 6000)
+    assert B.apply(B.again(wrong, {4, 5}), plays)[0] == right != wrong
+    assert B.again(wrong, {5, 6}) == wrong
+    # one carried over from another card's count, or of an older design, is not this one's to work out
+    carried = B.card_reset(wrong, 4)
+    assert B.again(carried, {4, 5}) == carried
+    older = B.Table(6000, 7400, 3, {"hi": B.Entry(7111, 9, d - 1, 4, 5, 50_000)}, 6000)
+    assert B.again(older, {4, 5}) == older
+
+
 def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
     # a boot's whole recording, a copy of it in a folder, and a run file with a short pre-roll
     whole, run_file = _stream(), _stream()
@@ -352,7 +368,7 @@ def test_a_card_whose_count_started_again():
     assert B.behind(B.Table(6000, 7400, 10, {}), 9) is not None  # before the pack's boot as well
     # --card-reset 1: the same pack on the new count, its plays from boot 1 on after every play in the table
     r = B.card_reset(t, 1)
-    assert r.since_boot == 1 and r.moves["hi"] == B.Entry(6500, 2, 1, 1, 1, 0) and B.behind(r, 1) is None
+    assert r.since_boot == 1 and r.moves["hi"] == B.Entry(6500, 2, 1, 0, 1, 0) and B.behind(r, 1) is None
     new, applied, _ = B.apply(r, [_p("hi", 1, 30, 100), _p("hi", 2, 5, 100)], D1)
     assert new.moves["hi"].plays == 4 and all(lim is not None for _, lim, _ in applied)
     out = B.with_table(LEARNED.read_text(), new)

@@ -107,12 +107,18 @@ def test_signs_with_their_voltage():
     # the floor: the cells' bottom, or the highest failure of a kind that raises it
     assert lowpack.floor(5000, ["board_restart"], bnd) == bnd["board_restart"].failed_mv
     assert lowpack.floor(5000, [], bnd) == 5000
-    # merged with what the spec had: nothing lost, the lowest survived and the highest failure kept
+    # merged with what the spec had of boots that are not here: the lowest survived and the highest failure kept
     had = {k: lowpack.Bound() for k in lowpack.KINDS}
     had["board_restart"] = lowpack.Bound(6100, 3, 6000, 3, 1000, "kick")
     m = lowpack.bounds([b], had)
     assert m["board_restart"].failed_mv == 6000 and m["board_restart"].failed_move == "kick"
     assert m["board_restart"].survived_mv == 6100
+    # what the spec had of a boot that is here is worked out again: a bound can go down as well as up
+    had["board_restart"] = lowpack.Bound(4000, 7, 6900, 7, 1000, "kick")
+    had["pi_restart"] = lowpack.Bound(4000, 7, 6900, 7, 1000, "kick")
+    m = lowpack.bounds([b], had)
+    assert m["board_restart"] == bnd["board_restart"]
+    assert m["pi_restart"] == had["pi_restart"]  # told by the next boot's recording, which is not here
 
 
 def test_a_restart_with_no_reading_before_is_no_sign():
