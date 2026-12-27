@@ -52,7 +52,9 @@ Keys by what they are:
 
 **Postures.** B6 stands, A7 rests, C5 takes the calibration posture. Each
 first stops a walk or a trick. From a side or his back B6 and A7 get him up
-first. C5 is refused while he is down (on a side, his back or his nose).
+first. With his servos off C5 stands him up first. A walk's or a trick's key
+in the calibration posture stands him up first. C5 is refused while he is
+down (on a side, his back or his nose).
 
 **Walking.** A4, B4 and C4 start walking forward in that gait, or change
 gait while walking. Each gait has speed levels 1 to 5 forward and backward

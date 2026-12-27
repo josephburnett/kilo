@@ -344,11 +344,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: read them into the model or refuse them.
 
 39. **Some moves go round the one path.**
-    - Gap: `SET_POSTURE` goals move the board with no prediction, watch or
-      support. The rear-up has its own branch in the remote; six places
-      start the trick player.
+    - Gap: some `SET_POSTURE` goals move the board with no prediction, watch
+      or support: into the calibration pose, the rest before a restart, the
+      self-measurement's stance and its stand at the end. The way out of the
+      calibration pose is judged on the model first and has no watch.
     - Why: these moves are never checked for tipping.
-    - To close: every posture through the planner; one request module.
+    - To close: every posture through the planner.
 
 40. **What the Pi decides is recorded as sentences.**
     - Gap: restarts and the random mode's order are log text;
@@ -402,16 +403,6 @@ Where the code is not yet one path, one model and one stream.
       foot-mode poses.
     - Why: no board feature fits; two solvers must agree.
     - To close: waits on the owner's decision.
-
-65. **After a nap the balance stays off.**
-    - Gap: the behaviour's nap, its battery rest and its power-down switch
-      the balance off, and nothing in the mind switches it on again before
-      the next start, but a posture asked for with balance. In eight boots
-      it was off from there to the end.
-    - Why: balance is to be always on; the moves after a nap play without
-      it.
-    - To close: the balance follows what he stands on and no behaviour
-      switches it; lying, the board corrects nothing anyway.
 
 66. **The gyro reaches the Pi at half the rate the board reads it.**
     - Gap: `TELEMETRY` comes at 25 a second outside walks and the
@@ -601,19 +592,16 @@ Where the code is not yet one path, one model and one stream.
       confirm each.
 
 56. **Not all that derives a stream is a stage.**
-    - Gap: the walking engine, who has the body and the camera's state are
+    - Gap: the walking engine and the camera's state are
       parts of older code (`[parts]` in `protocol/streams.toml`): no budget,
-      no timing of their own, and no recording can be run through them. Who
-      has the body is worked out by asking eight other parts for theirs,
-      every pass. The watch is three stages, but the laptop runs them over a
+      no timing of their own, and no recording can be run through them. The watch is three stages, but the laptop runs them over a
       move by a call of its own (`kernel/host/core/watch.cpp`), on a path it
       lays again from the keys, not in the one replay of a recording. The
       board's fusion, filter and balance are parts too; they run on the
       board.
     - Why: a derived value that cannot be derived again cannot be checked.
     - To close: the engine made a stage, handed the model's numbers; the
-      watch's path recorded, so that the replay runs its stages too; who
-      has the body decided in one place that is told, not one that asks;
+      watch's path recorded, so that the replay runs its stages too;
       each then in `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
@@ -856,7 +844,7 @@ Where the code is not yet one path, one model and one stream.
 144. **Parts of the mind and the board run without a budget or a time.**
     - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight
       parts (`protocol/streams.toml` `[parts]`) do not: the board's five,
-      the walking engine, who has the body, the camera's state.
+      the walking engine, the arbiter, the camera's state.
     - Why: a part that runs long delays the loop and nothing says which;
       a recording cannot be played through it by itself.
     - To close: the mind's three each a stage, the old call deleted; the
@@ -901,3 +889,24 @@ Where the code is not yet one path, one model and one stream.
       23 GB.
     - Why: a full disk stops a build or a fetch part way.
     - To close: the main session removes each whose branch is merged.
+
+151. **The self-measurement switches the balance off.**
+    - Gap: while he measures himself, all four feet down, the board
+      corrects nothing (`kernel/mind/measure/measure.cpp`); it is on again
+      at the end, however it ends.
+    - Why: balance is to be on whenever something that pushes is on the
+      floor. With it on, a hold would measure the joint and the correction
+      together.
+    - To close: the board's correction, which it reports, taken off each
+      hold's reading, and the balance left on; or the owner's word that
+      this one exception stands.
+
+152. **The board never says that it holds the calibration pose.**
+    - Gap: `TELEMETRY`'s mode CALIB is in the spec and never sent
+      (`body_mode()` in `body/src/core/body.cpp`), so in that pose, where
+      the board takes no pose of the mind's, it reports IDLE. The mind goes
+      by the goal it set (`Requests::calib()`).
+    - Why: what the board is in is the board's to say, and a recording
+      shows IDLE there.
+    - To close: the board sends the mode (a few bytes of its flash), or the
+      value leaves the spec.
