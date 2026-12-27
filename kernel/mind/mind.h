@@ -446,6 +446,8 @@ class Mind final : public LinkListener,
   uint32_t state_entered_[intent::kStates] = {};  // how often the estimate entered each state (METRICS "state:")
   static constexpr uint64_t kBatteryEveryUs = 1000000;  // with no TELEMETRY the pack at rest's window still moves on
   state::Prior prior_ = {};             // what the state estimate is told besides the reading, as last recorded
+  kilo_rec_still_t still_said_ = {};    // ... and what it made of it (STILL, RANGE), as last recorded
+  kilo_rec_range_t range_said_ = {};
   power::BoardSaid board_said_;
   uint64_t battery_at_us_ = 0;          // battery_now ran last
   kilo_now_battery_t battery_said_ = {};  // Kilo's battery and posture as last recorded

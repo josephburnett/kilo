@@ -211,6 +211,8 @@ struct kc_stages_says {
   int16_t err_pitch, err_roll;
   double range_mm, floor_mm;
   uint8_t approach[11];  // the APPROACH record of it (rec_approach of the spec)
+  uint8_t still[3];      // ... the STILL
+  uint8_t range[8];      // ... and the RANGE
 };
 
 struct kcd_rigid_says {
@@ -314,8 +316,12 @@ int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 // 1: the record just fed was an EXPECTED, whose path and reading came before it: what the watch makes of it, as the
 // payloads of the EXPECTED, RESIDUAL and JUDGED records.
 int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged);
+// The events the detectors made of the reading the last call ran the stages on (0: it ran none, or none came): how
+// many, the first `max` of them in out. t: the mind's clock, s. (sense.cpp)
+int kc_replay_felt(const kc_replay* r, kc_percept* out, int max);
 // ---- what the mind makes of the body's reports (sense.cpp)
-// The detectors over n readings, oldest first: how many events, the first `max` of them in out.
+// The detectors over n readings of a log that is no recording (nothing says where the head was held or what was asked),
+// oldest first: how many events, the first `max` of them in out.
 int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max);
 // The state (enum State) a still body's attitude says (1/16 deg), with what was asked and the resting state before.
 int kc_classify(const kc_body* b, int pitch, int roll, int asked, int before);

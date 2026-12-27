@@ -705,6 +705,12 @@ void Mind::sense(const kilo_telemetry_t& t) {
   const intent::State before = s.is();
   const uint8_t came = s.approach.state();
   loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p, kilo_.now.sent);
+  const kilo_rec_still_t still = state::still_record(r, s);
+  if (r.count == 1 || state::says_else(still, still_said_)) recorder_.typed(KILO_WALK_RECORD_STILL, &still, sizeof still);
+  still_said_ = still;
+  const kilo_rec_range_t range = state::range_record(r, s);
+  if (r.count == 1 || state::says_else(range, range_said_)) recorder_.typed(KILO_WALK_RECORD_RANGE, &range, sizeof range);
+  range_said_ = range;
   if (s.approach.state() != came) {
     const kilo_rec_approach_t a = state::approach_record(r, s);
     recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);

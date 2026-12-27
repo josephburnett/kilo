@@ -866,18 +866,16 @@ Where the code is not yet one path, one model and one stream.
     - Why: whether a get-up works is decided there.
     - To close: item 68; the servos' speed under load.
 
-143. **Stillness and range are not recorded.**
+143. **When the percepts stand down is not recorded.**
     - Gap: how still he is and what the distance sensor's readings come to
-      (filtered, its zone) are worked out in the state estimate's stage and
-      kept in no record. The laptop has them by running the stage over a
-      recording. Where it runs it over a log for the percepts
-      (`kernel/host/core/sense.cpp`) it is not told where the head was held
-      or what was asked, so a reading of the floor counts as something
-      ahead of him.
-    - Why: what he acted on is known only as far as the replay gives the
-      same.
-    - To close: each a stream with its record; the percepts replayed from
-      the recording with its `PRIOR` records.
+      are recorded, and the percepts (picked up, tapped, petted, startled)
+      can be run over a recording with where his head was held. When the mind
+      tells them to look away because he is about to move himself
+      (`notify_self_motion`) is in no record, nor are the events they gave.
+    - Why: over a recording a move of his own may read as a touch he did not
+      feel, and what he did feel can only be guessed.
+    - To close: each event a record, with the standing down; compared by
+      `kilo.logs stages` as the others are.
 
 144. **Parts of the mind and the board run without a budget or a time.**
     - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight

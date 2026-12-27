@@ -114,9 +114,10 @@ part, not a stage: the walking engine, who has the body (decided, not
 worked out from readings: the request module's), the camera's state, and
 the board's own fusion and balance.
 
-How still he is and how far off what is ahead of him is are worked out inside
-the state estimate's stage, from its recorded inputs; they are not recorded
-themselves (`docs/known-gaps-worklist.md`).
+The state estimate's stage makes several streams at once: his posture
+(`POSTURE`), how still he is (`STILL`), how far off what is ahead of him is and
+in which zone (`RANGE`), and whether it comes at him (`APPROACH`). Each is
+recorded when it changes, so the last record before a moment holds then.
 
 ## The layers
 

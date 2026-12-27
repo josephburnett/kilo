@@ -4,8 +4,9 @@ mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, S
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
-With the source's numbers it says where the recording's POSTURE, APPROACH, BATTERY, EXPECTED, RESIDUAL, JUDGED, MOTION and BLOCKS records differ from what the stages
-make of the same readings today; with --set, what other numbers of the model (protocol/model.toml, by table and
+With the source's numbers it says where the recording's POSTURE, STILL, RANGE, APPROACH, BATTERY, EXPECTED, RESIDUAL,
+JUDGED, MOTION and BLOCKS records differ from what the stages make of the same readings today (of STILL and RANGE also
+a change he should have recorded and did not; a recording from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
 control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
 posture asked is that of its POSTURE records, and where the head was held is not known.
@@ -31,6 +32,7 @@ from kilo.protocol.kilo_streams import STAGES
 R = P.WalkRecord
 POSTURE = ("state", "resting", "down", "reflex")
 BATTERY = ("level", "tired", "board_low", "board_critical", "rested_mv")
+SENSED = {R.STILL: "still", R.RANGE: "range", R.APPROACH: "approach"}  # each as kc_stages_says has it
 WATCH = (R.EXPECTED, R.RESIDUAL, R.JUDGED)
 
 
@@ -43,13 +45,14 @@ def records(rec: recording.Recording) -> Iterator[tuple[int, int, bytes]]:
         yield kind, t, raw[at - 2 * (kind in (R.RX, R.TX)):at + n]
 
 
-def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None) -> Iterator[
+def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None,
+           felt: list[dict[str, Any]] | None = None) -> Iterator[
         tuple[int | None, int, bytes, Any | None, dict[int, bytes] | None]]:
     """The records, each with what the stages say after it (a kc_stages_says, the same one each time; None before the
     first reading), and the records the stages make of it by kind: MOTION and BLOCKS for one that makes a reduced picture
     whole, EXPECTED, RESIDUAL and JUDGED for an EXPECTED (its clock is taken, and the PATH before it). A
     TELEMETRY is run when the next frame or belief comes (what was asked follows it), the last one at the end, after
-    the last record: kind None."""
+    the last record: kind None. felt: takes what the mind's detectors felt and saw (each a kc_percept as a dict)."""
     so, numbers = core.lib(), numbers or {}
     names = (C.c_char_p * len(numbers))(*(n.encode() for n in numbers))
     why = C.create_string_buffer(160)
@@ -59,13 +62,21 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     says, any_, t = core.struct("kc_stages_says")(), False, 0
     sight = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.MOTION, R.BLOCKS)]
     watch = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in WATCH]
+    events = (core.struct("kc_percept") * 8)()
+
+    def feel() -> None:
+        if felt is not None:
+            felt.extend(core.as_dict(e) for e in events[:so.kc_replay_felt(run, events, len(events))])
+
     try:
         for kind, t, p in recs:
             any_ = bool(so.kc_replay_feed(run, int(kind), t, p, len(p), C.byref(says))) or any_
+            feel()
             made = (sight if so.kc_replay_moved(run, *(b for _, b in sight)) else
                     watch if so.kc_replay_watched(run, *(b for _, b in watch)) else ())
             yield kind, t, p, says if any_ else None, {k: b.raw for k, b in made} or None
         if so.kc_replay_finish(run, C.byref(says)):
+            feel()
             yield None, t, b"", says, None
     finally:
         so.kc_replay_free(run)
@@ -131,6 +142,16 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
     watch: dict[int, bytes] = {}  # the watch's records of the reading at hand
+    said: dict[int, tuple[int, bytes]] = {}  # STILL, RANGE as recorded last: at which reading, the record
+    now: dict[int, tuple[int, bytes, bytes]] = {}  # ... and as the stages have it: when, the record, the one before it
+
+    def untold() -> None:
+        """A change the stages make at the reading just done, that is in no record of it."""
+        for k, (when, p, before) in now.items():
+            if k in said and said[k][0] != at and p[2:] != before[2:]:
+                out["unlike"].append({"t_us": when, "record": R(k).name, "recorded_replayed": _apart(
+                    *(P.RECORDS[k][0].unpack(x) for x in (said[k][1], p)))})
+
     for kind, t, p, says, again in replay(records(recording.Recording(data)), numbers):
         if kind == R.EXPECTED:
             watch = again or {}
@@ -144,8 +165,12 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             seen[kind, P.RECORDS[kind][0].unpack(p).seq] = t, p
         out["priors"] += kind == R.PRIOR
         if says is not None and says.count != at:
+            untold()
             at = says.count
             out["readings"] += 1
+            for k in (R.STILL, R.RANGE):
+                p_ = bytes(getattr(says, SENSED[k]))
+                now[k] = (says.at_us, p_, now[k][1] if k in now else p_)
         if kind in (R.POSTURE, R.BATTERY) and says is not None:
             name, fields = ("POSTURE", POSTURE) if kind == R.POSTURE else ("BATTERY", BATTERY)
             rec = P.RECORDS[kind][0].unpack(p)
@@ -153,12 +178,13 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             d = {f: (int(getattr(rec, f)), int(getattr(says, f))) for f in fields if getattr(rec, f) != getattr(says, f)}
             if d:
                 out["unlike"].append({"t_us": t, "record": name, "recorded_replayed": d})
-        elif kind == R.APPROACH and says is not None:
-            again_ = bytes(says.approach)
-            out["records"]["APPROACH"] += 1
+        elif kind in SENSED and says is not None:
+            again_, name = bytes(getattr(says, SENSED[kind])), R(kind).name
+            out["records"][name] += 1
+            said[kind] = at, p
             if p != again_:
-                a, b = P.RecApproach.unpack(p), P.RecApproach.unpack(again_)
-                out["unlike"].append({"t_us": t, "record": "APPROACH", "recorded_replayed": _apart(a, b)})
+                a, b = (P.RECORDS[kind][0].unpack(x) for x in (p, again_))
+                out["unlike"].append({"t_us": t, "record": name, "recorded_replayed": _apart(a, b)})
         elif kind in watch:
             out["records"][P.WalkRecord(kind).name] += 1
             if p != watch[kind]:
@@ -171,6 +197,7 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             x["runs"] += r.runs
             x["sum_us"] += r.sum_us
             x["worst_us"] = max(x["worst_us"], r.max_us)
+    untold()
     for (kind, seq), (t, p) in seen.items():
         cls, again = P.RECORDS[kind][0], made.get((kind, seq))
         a, b = cls.unpack(p), cls.unpack(again) if again is not None else None
@@ -196,7 +223,7 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'APPROACH', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
     if r["moved"]:
         out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "

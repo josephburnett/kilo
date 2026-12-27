@@ -7,11 +7,14 @@
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
 // PATH and its WAYs (a walk's attitude: PLAN's), the reading of its tick, and its clock: watched().
+// The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
+// When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
 #include <string.h>
+#include "perception/percepts.h"
 #include "power/battery.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
@@ -27,6 +30,7 @@ class Replay {
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     moved_ = false;
+    felt_ = nullptr;
     if (kind == KILO_WALK_RECORD_REDUCED) {
       picture(data, n);
       return false;
@@ -38,6 +42,7 @@ class Replay {
       told_ = true;
       return false;
     }
+    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH) return finish();
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
       if (!told_ && n == sizeof(kilo_now_posture_t)) {  // (no PRIOR yet: the posture asked, as it was recorded)
@@ -93,6 +98,7 @@ class Replay {
     reading_ = next_;
     said_.at_us = reading_.at_us;
     streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
+    felt_ = &percepts_.update(reading_.t, (double)reading_.at_us / 1e6, sensed_.range, sensed_.approach, sensed_.still);
     streams::BatteryNow::run(body_, reading_, said_, &battery_);
     return true;
   }
@@ -101,6 +107,8 @@ class Replay {
   const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
   const state::Sensed& sensed() const { return sensed_; }
   const power::Battery& battery() const { return battery_; }
+  // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
+  const perception::PerceptEvents* felt() const { return felt_; }
 
   // How the picture moved, when the last record fed made one whole that has one before it; else null.
   const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
@@ -187,6 +195,8 @@ class Replay {
   state::Body body_;
   state::Sensed sensed_;
   power::Battery battery_;
+  perception::Percepts percepts_;
+  const perception::PerceptEvents* felt_ = nullptr;
   state::Reading reading_, next_;
   state::Prior prior_ = {};
   state::Sent sent_;
@@ -214,5 +224,11 @@ class Replay {
 };
 
 }  // namespace kilo
+
+// The library's handle of one (core.h kc_replay_*).
+struct kc_replay {
+  explicit kc_replay(const kilo::ModelNumbers& n) : run(n) {}
+  kilo::Replay run;
+};
 
 #endif

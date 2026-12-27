@@ -4,6 +4,7 @@
 #include "core.h"
 #include "intent/estimate.h"
 #include "perception/percepts.h"
+#include "replay.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
 
@@ -56,11 +57,18 @@ void put(const perception::PerceptEvent& e, kc_percept* o) {
 
 extern "C" {
 
+int kc_replay_felt(const kc_replay* r, kc_percept* out, int max) {
+  const perception::PerceptEvents* ev = r->run.felt();
+  if (ev == nullptr) return 0;
+  for (int j = 0; j < ev->n && j < max; j++) put(ev->e[j], &out[j]);
+  return ev->n;
+}
+
 int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max) {
   perception::Percepts p;
   const state::Body body(power::spec_moves());
   state::Sensed sensed(body, body.numbers);
-  const state::Prior prior = {};  // (what was asked and what was commanded, a log does not say)
+  const state::Prior prior = {};  // (what was asked and what was commanded, such a log does not say; a recording: kc_replay_felt)
   const state::Sent sent;
   bool marks_fresh = false;       // the board has been seen to say which readings are new
   int k = 0;

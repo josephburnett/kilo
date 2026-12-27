@@ -96,11 +96,6 @@ struct kc_walk {
   bool holding = false;
 };
 
-struct kc_replay {
-  explicit kc_replay(const kilo::ModelNumbers& n) : run(n) {}
-  kilo::Replay run;
-};
-
 namespace {
 int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   if (!ran) return 0;
@@ -131,6 +126,12 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   const kilo_rec_approach_t a = kilo::state::approach_record(r->run.reading(), s);
   static_assert(sizeof a == sizeof o->approach, "core.h's rec_approach");
   memcpy(o->approach, &a, sizeof a);
+  const kilo_rec_still_t still = kilo::state::still_record(r->run.reading(), s);
+  static_assert(sizeof still == sizeof o->still, "core.h's rec_still");
+  memcpy(o->still, &still, sizeof still);
+  const kilo_rec_range_t range = kilo::state::range_record(r->run.reading(), s);
+  static_assert(sizeof range == sizeof o->range, "core.h's rec_range");
+  memcpy(o->range, &range, sizeof range);
   o->level = b.level;
   o->tired = b.tired;
   o->board_low = b.board_low;
