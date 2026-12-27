@@ -33,7 +33,7 @@ def spoilt(spec, change):
 def test_a_stream_without_a_row_is_refused(spec):
     for n, r in spec["streams"].items():  # each row is the only one for what it describes
         why = spoilt(spec, lambda s: s["streams"].pop(n))
-        assert "no row for" in why or "unknown" in why or "makes []" in why, n
+        assert "no row for" in why or "unknown" in why or "makes []" in why or "need a slot" in why, n
     assert "KIND_OF_TOMORROW" in spoilt(spec, lambda s: s["enums"]["walk_record"].update(KIND_OF_TOMORROW=99))
 
 

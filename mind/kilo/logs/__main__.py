@@ -25,6 +25,10 @@
     python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every
                               residual (measured - model), the surprises against the earlier boots, a score per
                               area and boot (kilo.logs.errors)
+    python -m kilo.logs pictures FILE.krec [--against FILE] [--json] | --export [--out DIR] [--kind raw|reduced]
+                              the camera's frames, each stage's time against its budget, what was not kept, whether
+                              the loop is slower for it; or the pictures as PNG, outside the repository
+                              (kilo.logs.pictures)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
     python -m kilo.logs refresh [DIR] [--write] [--check]   after every fetch: the index, the battery table and
@@ -45,6 +49,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from kilo.logs import analysis, reader
 
@@ -130,6 +135,14 @@ def build_parser() -> argparse.ArgumentParser:
     ix = sub.add_parser("index", help="rebuild the recordings folder's index.json from its files: which build each "
                                       "data set is from, its moves (kilo.logs.index); the notes are kept")
     ix.add_argument("dir", nargs="?", default=None, metavar="DIR", help="the folder (default the repository's data/)")
+    pc = sub.add_parser("pictures", help="sight in a .krec: the frames, the stages' timing, what was not kept, the "
+                                         "loop; --export: the pictures as PNG (kilo.logs.pictures)")
+    pc.add_argument("file")
+    pc.add_argument("--against", metavar="FILE", help="compare the loop with this recording's")
+    pc.add_argument("--export", action="store_true", help="write the pictures instead of the report")
+    pc.add_argument("--out", type=Path, default=None, metavar="DIR", help="--export: here (never in the repository)")
+    pc.add_argument("--kind", choices=("reduced", "raw"), default=None, help="--export: only these")
+    pc.add_argument("--json", action="store_true")
     rf = sub.add_parser("refresh", help="after every fetch, everything derived from data/: the index, the battery "
                                         "table and bounds, the generated protocol files, each gait's own turn "
                                         "(kilo.logs.refresh)")
@@ -282,6 +295,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import index
 
         return index.main(args)
+    if args.cmd == "pictures":
+        from kilo.logs import pictures
+
+        return pictures.main(args)
     if args.cmd == "refresh":
         from kilo.logs import refresh
 
