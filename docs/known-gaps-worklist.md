@@ -231,21 +231,19 @@ numbers and titles).
 
 160. **How he stands on three feet is not the model's.**
     - Gap: in "hi" he stands about 7° of roll off the model from the first
-      reading with the paw up, and creeps on while the pose is held. One
-      "hi" crept to 17° off and held to its end; two went over. So no rule
-      on how far off he is or how it grows tells them apart: every one
-      tried that stops a fall sooner than the room does also stops that
-      play or a `butt_up` that held, and none stops the second fall sooner.
-      On three feet the room alone is watched, and it stops a "hi" that
-      goes over late: the first of the two was stopped at 2.34 s, 11° off,
-      by the watch he had then, which took a rougher rate, and still went
-      over; today's had not stopped it by then. There are five recorded
-      plays of it.
+      reading with the paw up, and creeps on while the pose is held. The room
+      there (28° to the edge, 48° onto the lifted paw) is rigid legs' and
+      never catches it in time, so the watch stops him on the band and its
+      growth. That costs one false alarm: of the five recorded plays one
+      crept to 17° off and came to rest, and up to where it is stopped it is
+      the same as one that fell. The stop of the first that fell comes
+      2.3 s in, no sooner than his weight was already going: whether standing
+      back up from there saves him is not known; it did not in the recording.
     - Why: a late stop is a fall.
     - To close: which feet carry him, which nothing on him senses: "hi"
       held for some ten seconds a few times and filmed from the front, the
       attitude against the angles the board drives (`JOINTS`). Then the
-      lean in the model (item 12), and a bound the plays that held support.
+      lean in the model (item 12), and a room that is the real one.
 
 84. **The walk's roll is not predicted.**
     - Gap: the plan has the attitude of the feet's plane, not the 3 to 6° he

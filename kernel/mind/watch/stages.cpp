@@ -179,7 +179,7 @@ void span(const Path& p, const Expected& e, int axis, real* lo, real* hi) {
 // The hold: started, kept or ended.
 void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judged* out) {
   const auto& n = body.numbers.loops.watch;
-  const int32_t band = round_i(n.adapt_band_deg * 16) + wide;
+  const int32_t band = round_i(n.band_deg * 16) + wide;
   if (!out->holding) {
     out->hold_n = off * 100 > band * n.adapt_start_pct ? inc(out->hold_n) : 0;
     if (out->hold_n < n.adapt_start_readings || out->holds >= n.adapt_max_holds || !at.keys_left) return;
@@ -238,31 +238,37 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
     const real reach = (real)(body.balance.max_corr_deg * 16);
     const real follow = (real)(body.balance.slew_deg_per_tick * 16 * 1000) / KILO_TICK_MS;  // a16/s
     const int16_t meas[2] = {reading.t.roll, reading.t.pitch};
-    bool past = false;
+    const bool few = axes != 3 && (support & 0x0F) != 0;
+    bool losing = false;
+    int past = -1;
     for (int w = 0; w < 2; w++) {
       if (!e.predicted[w]) continue;
-      bool takes = (axes >> w & 1) != 0 && (real)off[w] <= reach && m_fabs(r.rate[w]) <= follow;
+      const bool balanced = (axes >> w & 1) != 0;
+      const bool takes = balanced && (real)off[w] <= reach && m_fabs(r.rate[w]) <= follow;
       if (takes) out->flags |= w == kRoll ? KILO_JUDGED_FLAGS_TAKES_ROLL : KILO_JUDGED_FLAGS_TAKES_PITCH;
       out->lead_us[w] = takes ? board : stop_acts_us(body);
-      real q = (real)meas[w] + r.rate[w] * (real)out->lead_us[w] / 1000000, lo = 0, hi = 0;
+      real lo = 0, hi = 0;
       span(path, e, w, &lo, &hi);
-      real ahead = q > hi ? q - hi : q < lo ? q - lo : 0;
+      auto beyond = [&](uint32_t lead_us) {  // the reading carried on so long, past what the way passes through
+        real q = (real)meas[w] + r.rate[w] * (real)lead_us / 1000000;
+        return q > hi ? q - hi : q < lo ? q - lo : (real)0;
+      };
+      const real ahead = beyond(out->lead_us[w]);
       out->ahead[w] = sat16(round_i(ahead));
       out->room[w] = s.room[w][ahead >= 0 ? 0 : 1];
-      if (!past && m_fabs(ahead) > (real)out->room[w]) {
-        past = true;
-        out->axis = (uint8_t)w;
-      }
+      if (past < 0 && m_fabs(ahead) > (real)out->room[w]) past = w;
+      const real lost = beyond(balanced ? board : 0);
+      if (w == kRoll)
+        losing = few && (lost < 0) == (r.off[w] < 0) && m_fabs(lost) > n.band_deg * 16 + (real)s.wide &&
+                 (real)r.grown[w] > n.losing_grown_deg * 16;
     }
-    if (past) {
+    if (past >= 0) {
+      out->axis = (uint8_t)past;
       out->flags |= KILO_JUDGED_FLAGS_PAST;
       out->over = inc(before.over);
       if (out->over >= n.over_readings) out->rule = KILO_WATCH_RULE_ROOM;
     }
-    const bool hind = axes == 1, right = r.off[kRoll] < 0;
-    const real out_dps = m_max(right ? -r.rate[kRoll] : r.rate[kRoll], (real)0);
-    if (hind && (real)off[kRoll] + out_dps * (real)board / 1000000 > n.losing_band_deg * 16 + (real)s.wide &&
-        (real)r.grown[kRoll] > n.losing_grown_deg * 16) {
+    if (losing) {
       out->flags |= KILO_JUDGED_FLAGS_LOSING;
       out->losing = inc(before.losing);
       if (out->rule == KILO_WATCH_RULE_NONE && !s.down && out->losing >= n.over_readings) {

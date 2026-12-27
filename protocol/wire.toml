@@ -1092,7 +1092,7 @@ STOP = 3                       # stop: the landing if the move has one, else the
 [enums.watch_rule]             # rec_judged.rule: which rule the reading passes (kernel/mind/watch/stages.h)
 NONE = 0
 ROOM = 1                       # carried on, past what he stands on
-LOSING = 2                     # on the hind feet, on his way out against the board's correction
+LOSING = 2                     # on fewer than four feet, his roll past the band and getting farther off
 GET_UP_BAND = 3                # a get-up off its path
 
 [enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
@@ -1309,7 +1309,7 @@ WATCHED = 0                    # a rule applies
 TAKES_ROLL = 1                 # the board can take the roll's error back (its lead is the board's)
 TAKES_PITCH = 2                # ... the pitch's
 PAST = 3                       # past the room (a get-up: its band) on this reading
-LOSING = 4                     # on the hind feet, past the losing band when the board's correction acts, and grown all the same
+LOSING = 4                     # on fewer than four feet, his roll past the band and grown in the time the board's correction takes
 GET_UP = 5                     # judged by the get-up's own band, not by the room
 
 [flags.watch_flags]            # rec_watch.flags
