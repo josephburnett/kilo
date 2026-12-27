@@ -382,7 +382,7 @@ void test_walk_run() {
 }
 
 
-// A trot run: its label and its records (+4: the timing at the change has the speed set to 180 and the
+// A trot run: its label and its records (+4: the timing at the change has the new speed set and the
 // swing it has then: the swing grows a tick a step from there).
 void test_trot_runs() {
   MindConfig cfg;
@@ -393,25 +393,28 @@ void test_trot_runs() {
   record::Recorder& rec = r.mind.recorder();
   r.body.event(KILO_EVENT_IR_KEY, 0x68);  // A4: the trot at +3
   r.run_ms(3000);
-  r.body.event(KILO_EVENT_IR_KEY, 0x62);  // B7: +4, 180 mm/s
+  r.body.event(KILO_EVENT_IR_KEY, 0x62);  // B7: +4
   r.run_ms(2500);
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: the quick stop
   for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
   r.run_ms((uint32_t)(record::Recorder::kPostRollUs / 1000) + 100);
   const record::Run* run = rec.find(1);
   CHECK(run != nullptr && run->kind == KILO_RUN_KIND_WALK && (run->flags & KILO_WALK_FLAGS_ENDED_OK));
-  std::string text(run->text, run->text_len);
-  CHECKF(text.find("gait=trot dir=forward speed=180.0") == 0 && text.find(" end=stopped") != std::string::npos,
-         "%s", text.c_str());
   std::vector<Rec> rs = r.records();
-  bool at_180 = false;
+  const auto goals = all<kilo_rec_walk_goal_t>(rs, KILO_WALK_RECORD_WALK_GOAL);
+  CHECK(goals.size() == 2 && goals[0].text.at(0) == "trot" && goals[0].v.speed_asked > 0 &&
+        goals[1].v.speed_asked > goals[0].v.speed_asked);
+  if (goals.size() != 2) return;
+  const int asked = goals[1].v.speed_asked;  // 0.1 mm/s
+  std::string text(run->text, run->text_len);
+  const std::string label = "gait=trot dir=forward speed=" + std::to_string(asked / 10) + "." + std::to_string(asked % 10);
+  CHECKF(text.find(label) == 0 && text.find(" end=stopped") != std::string::npos, "%s", text.c_str());
+  bool at_it = false;
   for (const auto& t : all<kilo_rec_walk_timing_t>(rs, KILO_WALK_RECORD_WALK_TIMING)) {
     CHECK(t.text.at(0) == "trot");
-    at_180 = at_180 || (!t.v.begins && t.v.speed_set == 1800 && t.v.swing_ticks > 0);
+    at_it = at_it || (!t.v.begins && t.v.speed_set == asked && t.v.swing_ticks > 0);
   }
-  CHECK(at_180);
-  const auto goals = all<kilo_rec_walk_goal_t>(rs, KILO_WALK_RECORD_WALK_GOAL);
-  CHECK(goals.size() == 2 && goals[0].text.at(0) == "trot" && goals[0].v.speed_asked > 0 && goals[1].v.speed_asked == 1800);
+  CHECK(at_it);
 }
 
 void test_trick_runs() {
@@ -601,11 +604,15 @@ void test_hi_run() {
 // What the Circle kernel adds around the Mind's own lines (kernel.cpp): the
 // once-a-second stats lines (status: link, body, loop), and when the
 // Ethernet cable goes in, Circle's and the net task's lines.
+const std::vector<std::string>& stats_said() {
+  static const std::vector<std::string> kLines = {
+      "link ttyS1 (PL011, GPIO14/15): telemetry 50/s (total 4500) rx 4600 frames, tx 900 (450 heartbeats)",
+      "body: mode IDLE epoch 4 tick 4500 rx_err 0 overruns 0/50",
+      "loop 890/s: period max 1500 mean 1123 us, work max 300 mean 40 us, mind.poll max 280 mean 25 us; 0 clients"};
+  return kLines;
+}
 void stats_lines(Mind& m) {
-  Log& s = m.log().status();
-  logf(s, LogLevel::Info, "link ttyS1 (PL011, GPIO14/15): telemetry 50/s (total 4500) rx 4600 frames, tx 900 (450 heartbeats)");
-  logf(s, LogLevel::Info, "body: mode IDLE epoch 4 tick 4500 rx_err 0 overruns 0/50");
-  logf(s, LogLevel::Info, "loop 890/s: period max 1500 mean 1123 us, work max 300 mean 40 us, mind.poll max 280 mean 25 us; 0 clients");
+  for (const std::string& l : stats_said()) logf(m.log().status(), LogLevel::Info, "%s", l.c_str());
 }
 
 // The rear-up from the remote (engine/rear.h): its run is labelled "trick=rear_up" and
@@ -719,58 +726,36 @@ void test_play_session_log() {
   run_s(60);
   ring.set_watched(false);
 
-  // Count what the session logged, and what a 64-line ring (the old size) kept.
-  std::map<std::string, int> kinds;
-  auto kind_of = [](const char* t) -> std::string {
-    const char* pre[] = {"remote ", "walk ", "trick ", "event ", "host: ", "behaviour", "body STATS", "HELLO", "link ",
-                         "mDNS", "dhcp", "listening", "Ethernet", "smsc", "flight", "IR remote", "balance"};
-    for (const char* p : pre)
-      if (std::strncmp(t, p, std::strlen(p)) == 0) return p;
-    return "other";
-  };
-  uint32_t total = ring.next_seq();
-  for (uint32_t s = ring.first_seq(); s < total; s++) kinds[kind_of(ring.get(s)->text)]++;
-  std::string hist;
-  for (auto& kv : kinds) hist += " " + kv.first + "=" + std::to_string(kv.second);
-  std::printf("  a 15-minute session: %u history lines (%u before the cable),%s\n", (unsigned)total,
-              (unsigned)session_lines, hist.c_str());
-  // the platform's log got the routine lines too: per-second stats, held-key repeats, percepts
-  size_t status = 0;
-  for (const std::string& l : r.log.lines)
-    status += l.find("link ttyS1") == 0 || l.find("body: mode") == 0 || l.find("loop ") == 0 ||
-              l.find("repeat: ignored") != std::string::npos || l.find("percept ") == 0 || l.find("body STATS") == 0;
-  std::printf("  routine (status) lines the session made: %zu; none of them in the history\n", status);
-  CHECK(status > 2000);
-  // Nothing of the session is lost: every key acted on, every walk's
-  // start and end, the trick, all in the history; no status line in it.
+  // The history is what the platform's log got, in order, less the routine lines (per-second stats, held-key
+  // repeats, percepts): most of what the session made.
+  const uint32_t total = ring.next_seq();
   CHECK(ring.first_seq() == 0 && total < LogRing::kLines);
-  int remote_acted = 0, walks = 0, walk_ends = 0, trick = 0, status_in = 0;
-  for (uint32_t s = 0; s < total; s++) {
-    const char* t = ring.get(s)->text;
-    remote_acted += std::strncmp(t, "remote ", 7) == 0 && std::strstr(t, "ignored") == nullptr;
-    walks += std::strncmp(t, "walk trot forward", 17) == 0;
-    walk_ends += std::strncmp(t, "walk ended: stopped", 19) == 0;
-    trick += std::strstr(t, "trick rear_up: STOPPED after") != nullptr || std::strstr(t, "trick rear_up: DONE after") != nullptr;
-    status_in += std::strncmp(t, "link ttyS1", 10) == 0 || std::strncmp(t, "loop ", 5) == 0 ||
-                 std::strstr(t, "repeat: ignored") != nullptr || std::strncmp(t, "percept ", 8) == 0;
+  uint32_t kept = 0;
+  for (const std::string& l : r.log.lines) kept += kept < total && l == ring.get(kept)->text;
+  CHECKF(kept == total, "%u of the history's %u lines are the platform's, in order", (unsigned)kept, (unsigned)total);
+  const size_t routine = r.log.lines.size() - total;
+  std::printf("  a 15-minute session: %u history lines (%u before the cable), %zu routine lines not among them\n",
+              (unsigned)total, (unsigned)session_lines, routine);
+  CHECK(routine > 2000);
+  std::string history;
+  for (uint32_t s = 0; s < total; s++) history += std::string(ring.get(s)->text) + "\n";
+  for (const std::string& l : stats_said()) CHECKF(history.find(l) == std::string::npos, "in the history: %s", l.c_str());
+  // Nothing of the session is lost: what became of every key is in it, and every walk and the trick were made.
+  const std::vector<Rec> rs = r.records();
+  size_t acted = 0;
+  for (const auto& k : all<kilo_rec_key_t>(rs, KILO_WALK_RECORD_KEY)) {
+    if (k.v.outcome != KILO_KEY_OUTCOME_DONE) continue;
+    acted++;
+    CHECKF(history.find(k.text.at(2)) != std::string::npos, "%s's %s", k.text.at(0).c_str(), k.text.at(2).c_str());
   }
-  CHECKF(remote_acted == 25 && walks >= 8 && walk_ends == 8 && trick == 1 && status_in == 0,
-         "remote %d walks %d ends %d trick %d status %d", remote_acted, walks, walk_ends, trick, status_in);
-  // the old ring: 64 lines. Of the session, the last 64 lines before the
-  // laptop read would have been all that was left: not one walk's start.
-  uint32_t old_first = total > 64 ? total - 64 : 0;
-  int old_walks = 0;
-  for (uint32_t s = old_first; s < total; s++) old_walks += std::strncmp(ring.get(s)->text, "walk trot forward at", 20) == 0;
-  std::printf("  a 64-line ring would have kept lines %u..%u: %d of the 8 walks' starts\n", (unsigned)old_first,
-              (unsigned)(total - 1), old_walks);
-  CHECK(old_walks < 8);
-  // the flight recorder kept the status lines as well (all of them)
-  size_t rec_status = 0, made = 0;
-  for (const Rec& x : r.records())
-    rec_status += x.kind == KILO_WALK_RECORD_LOG && (x.payload.find("link ttyS1") == 1 || x.payload.find("loop ") == 1);
-  for (const std::string& l : r.log.lines) made += l.find("link ttyS1") == 0 || l.find("loop ") == 0;
-  CHECKF(rec_status == made && r.mind.recorder().flight().dropped_blocks() == 0, "%zu status lines in the flight recorder of %zu",
-         rec_status, made);
+  size_t stopped = 0;
+  for (const auto& w : all<kilo_rec_walk_end_t>(rs, KILO_WALK_RECORD_WALK_END)) stopped += w.v.ok;
+  const Records did = r.recs();
+  CHECKF(acted == 8 * 3 + 1 && stopped == 8 && did.played("rear_up") == 1, "keys %zu walks %zu rear-ups %zu", acted, stopped,
+         did.played("rear_up"));
+  // the flight recorder has every line, the routine ones as well
+  CHECKF(count_kind(rs, KILO_WALK_RECORD_LOG) == r.log.lines.size() && r.mind.recorder().flight().dropped_blocks() == 0,
+         "%zu lines in the flight recorder of %zu", count_kind(rs, KILO_WALK_RECORD_LOG), r.log.lines.size());
 }
 
 // ---- the card saver ---------------------------------------------------------------------

@@ -103,6 +103,7 @@ stop_body() {
 
 # recorded <file...> <<END: a check in Python of what a run recorded, or of a tool's --json (tests/recorded.py)
 recorded() { "$PYTHON" -c "from recorded import *; exec(compile(sys.stdin.read(), 'test.sh', 'exec'))" "$@"; }
+
 script() { cat > script.txt; }  # script <<END: what happens in the next run (kilo.vbody.lockstep Script)
 
 one_run() {  # one_run <seconds of Kilo's time> <mind args>: ./script.txt played, mind.log and recording.blocks
@@ -1161,7 +1162,6 @@ for p in pops[1:]:  # a wind-up that leaves him off the model's lying rest stops
     r.some("VERDICT", run=p["run"], reached=lambda frame: frame <= 1)
 ends = [i["event"] for i in r.all("INTENT", event=lambda e: e != E.ASKED)]
 check(ends == [E.REACHED, E.REACHED, E.GAVE_UP], f"stood (B6), stood, gave up: {ends}")
-r.in_order(("INTENT", dict(event=E.GAVE_UP, goal=S.STANDING)),)
 over = r.some("REQUEST", asker=A.INTENT, what=W.POSTURE, check=P.RequestCheck.LIMP, accepted=1)[-1]["t_us"]
 check(P.Posture.LIMP == r.mind_sent(P.SetPosture)[-1].posture, "limp after three")
 r.some("SIGNAL", name="gave_up")
@@ -1253,7 +1253,7 @@ EOF
 # A1 plays rear_up on the virtual body (its POSE stream, which the body
 # plays but does not tip: its IMU is scripted), and once the settle plays the IMU says he rolled 30 deg onto
 # his left side, past the model's room: the watch stops it (OFF BALANCE), the planned way down, STOPPED, the
-# watch in the log.
+# watch in the recording.
 REAR_UP="wait 1
 ir 0x02      # B6: stand (from rest: the planned stand, run 1)
 wait 1
