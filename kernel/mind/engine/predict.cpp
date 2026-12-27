@@ -76,7 +76,7 @@ void Predictor::rock(const char* what, int f, real a, real b) {
 // centre of mass passes over an edge in no time): those samples do not count.
 void Predictor::add_room(const Joints& j, const Rest& r) {
   if (r.topples != 0) return;
-  Room x = tilt_room(m_[0], Servos::Reseated, j, r);
+  Room x = tilt_room(m_[0], Servos::Calibrated, j, r);
   for (int w = 0; w < 4; w++)
     if (x.deg[w] < room_[w]) {
       room_[w] = x.deg[w];
@@ -97,7 +97,7 @@ void Predictor::finish(int f, bool back) {
       end.topples = 0;
       add_room(to_, end);
     }
-    real landed = landed_room(m_[0], Servos::Reseated, room_j_[w], room_r_[w], room_at_[w], w);
+    real landed = landed_room(m_[0], Servos::Calibrated, room_j_[w], room_r_[w], room_at_[w], w);
     real deg = landed >= 0 ? planner::m_max(landed, room_[w]) : (room_[w] > (real)1e8 ? 0 : room_[w]);
     room[w] = a16(planner::m_min(deg, kRoomMostDeg));
   }
@@ -207,7 +207,7 @@ void Predictor::add_load(int f, bool back) {
   int times = in_loop && t_->repeats > 1 && t_->repeats != tricks::kRepeatForever ? t_->repeats : 1;
   if (back) times = times > 1 ? times - 1 : 1;  // the way back is played once less than the loop
   a.load_over((real)kf.dur * tick_s, (real)times, &p_.load);
-  if (!back) p_.load.add(worst_load(m_[0], Servos::Reseated, to_, cur_[0]), (real)kf.hold * tick_s * (real)times);
+  if (!back) p_.load.add(worst_load(m_[0], Servos::Calibrated, to_, cur_[0]), (real)kf.hold * tick_s * (real)times);
   p_.over_s = p_.load.past(m_[0].hold_kgcm);
 }
 
@@ -230,15 +230,15 @@ PlanState Predictor::plan(uint32_t steps) {
       // the corners from where the nominal has him: he lies in one stance, and a corner set down from level
       // may settle in another one his pose also rests on (REST: level on three feet, or rolled onto the
       // right front foot)
-      cur_[0] = rest(m_[0], Servos::Reseated, to_);
+      cur_[0] = rest(m_[0], Servos::Calibrated, to_);
       for (int v = 1; v < n_models_; v++)
-        cur_[v] = rest(m_[v], Servos::Reseated, to_, have_start_ ? &cur_[0] : nullptr);
+        cur_[v] = rest(m_[v], Servos::Calibrated, to_, have_start_ ? &cur_[0] : nullptr);
       if (!have_start_) {
         for (int v = 0; v < n_models_; v++) {
           along_[v] = Along();
           along_[v].add(cur_[v]);  // (the set-down from level is no topple of his)
         }
-        along_[0].add_load(worst_load(m_[0], Servos::Reseated, to_, cur_[0]));
+        along_[0].add_load(worst_load(m_[0], Servos::Calibrated, to_, cur_[0]));
         wide_ = 0;
         for (int w = 0; w < 4; w++) room_[w] = kNoRoomYet;
         add_room(to_, cur_[0]);
@@ -254,7 +254,7 @@ PlanState Predictor::plan(uint32_t steps) {
       pose(f, &to_);
       if (back)
         for (int v = 0; v < n_models_; v++) cur_[v] = at_end_[v];
-      sn_ = follow_samples(m_[0], Servos::Reseated, from_, to_);
+      sn_ = follow_samples(m_[0], Servos::Calibrated, from_, to_);
       si_ = 1;
       for (int v = 0; v < n_models_; v++) along_[v] = Along();
       a0p_ = telemetry_pitch(m_[0], cur_[0]);
@@ -264,7 +264,7 @@ PlanState Predictor::plan(uint32_t steps) {
       n_path_ = 0;
       stride_ = (sn_ + kPathSamples - 1) / kPathSamples;
     }
-    for (int v = 0; v < n_models_; v++) follow_sample(m_[v], Servos::Reseated, from_, to_, si_, sn_, &cur_[v], &along_[v]);
+    for (int v = 0; v < n_models_; v++) follow_sample(m_[v], Servos::Calibrated, from_, to_, si_, sn_, &cur_[v], &along_[v]);
     {
       Joints j;
       real u = (real)si_ / (real)sn_;

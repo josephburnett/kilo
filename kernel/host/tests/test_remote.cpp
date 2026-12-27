@@ -136,7 +136,7 @@ struct FakeRunner : BehaviourHook {
   request::Requests* req = nullptr;
   bool on = false, refuse_trick = false;
   int starts = 0, stops = 0, tricks = 0;
-  bool start(const char** what) override {
+  bool start(request::Asker, const char** what) override {
     *what = nullptr;
     on = true;
     req->mode(KILO_ACTIVITY_BEHAVIOUR, true);

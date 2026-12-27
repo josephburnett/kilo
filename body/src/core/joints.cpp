@@ -40,8 +40,6 @@ static const JointRow JOINTS[JOINT_COUNT] PROGMEM = {
     {0, -1, 30, KILO_JOINT_LB_KNEE_LO, KILO_JOINT_LB_KNEE_HI},  // 15 LB knee
 };
 
-#define RB_SHOULDER 10  // re-seated since the rest were calibrated (spec [model.servo])
-
 static const uint8_t CANONICAL[DRIVEN_COUNT] PROGMEM = {0,  1,  2,  8,  9, 10,
                                                         11, 12, 13, 14, 15};
 
@@ -51,7 +49,7 @@ int8_t joint_dir(uint8_t j) { return PGM_I8(&JOINTS[j].dir); }
 int8_t joint_mid_shift(uint8_t j) { return PGM_I8(&JOINTS[j].mid); }
 int16_t joint_zero_a16(uint8_t j) {
   static const uint8_t ZERO[JOINT_COUNT] PROGMEM = KILO_MODEL_SERVO_CZP_INIT;
-  return (int16_t)((j == RB_SHOULDER ? KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP : PGM_U8(&ZERO[j])) * 16);
+  return (int16_t)(PGM_U8(&ZERO[j]) * 16);
 }
 int16_t joint_offset_a16(uint8_t j) {
   int8_t dir = joint_dir(j);

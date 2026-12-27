@@ -198,9 +198,9 @@ enum class Heading : uint8_t { Straight, Left, Right };
 // Not pure: a pure virtual would need __cxa_pure_virtual (behaviour/tree.h).
 class BehaviourHook {
  public:
-  // Start it: true (and *what: "seed 3, personality kilo", or null), or
+  // Start it for who: true (and *what: "seed 3, personality kilo", or null), or
   // false and *what says why not.
-  virtual bool start(const char** what) {
+  virtual bool start(request::Asker /*who*/, const char** what) {
     *what = "no behaviour runner";
     return false;
   }

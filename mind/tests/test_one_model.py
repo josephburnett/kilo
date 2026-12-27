@@ -250,11 +250,7 @@ def test_the_moved_numbers_are_the_models():
 def test_the_consumers_read_the_model():
     # the dynamics are done on the model itself: nothing of its own but the friction it reads from it
     assert D.NOMINAL.body == M and D.NOMINAL.mu == M.contact.foot_mu and not (D.NOMINAL.mu_at or D.NOMINAL.offsets)
-    # Kilo as recorded is the model with the servo zeros before the re-seat, which differ in the right hind shoulder's alone
-    assert M.czp == tuple(P.MODEL_SERVO_CZP) and M.czp_reseated[10] == P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP
-    assert D.AS_RECORDED.body.czp_reseated == M.czp and D.AS_RECORDED.with_(czp=M.czp_reseated).body.czp_reseated == \
-        M.czp_reseated
-    assert [j for j, (a, b) in enumerate(zip(M.czp_reseated, M.czp)) if a != b] == [10]
+    assert M.czp == tuple(P.MODEL_SERVO_CZP)
     # the trot's pendulum: the model's own centre of mass and trot_rock_extra_ms
     tip = engine.trot_tip_deg(8, 144.0, 20.0)
     assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, com_dx_mm=M.com_dx_mm + 2))

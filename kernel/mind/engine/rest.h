@@ -97,12 +97,11 @@ constexpr uint32_t kHindHips = (1u << (kHipLF + 2)) | (1u << (kHipLF + 3));
 constexpr uint32_t kNotOver = kMayCarry | kHindHips;
 const char* point_name(int p);  // "lf_foot", "haunch_l"
 
-// Which calibration the servos' pulse windows come from.
+// How far the servos go for a joint angle.
 enum class Servos : uint8_t {
-  Asked,     // none: every joint reaches what is asked within its limits
-  Eeprom,    // BodyModel::czp: Kilo's EEPROM (the right hind shoulder stops at -57 deg)
-  Reseated,  // ...with the right hind shoulder re-seated (reseated_rb_shoulder_czp): what the tricks are designed for
-  Raw,       // the angle as it stands, no limit applied: a joint that gives under load (sim/dynamics.h)
+  Asked,       // every joint reaches what is asked within its limits
+  Calibrated,  // ...and within its servo's pulse window, from Kilo's zeros (BodyModel::czp)
+  Raw,         // the angle as it stands, no limit applied: a joint that gives under load (sim/dynamics.h)
 };
 
 struct Rest {

@@ -329,7 +329,7 @@ void test_the_postures_attitudes_are_the_models() {
     Joints j;
     real pitch = 0, roll = 0;
     CHECK(posture_joints(p, &j) && posture_attitude(p, &pitch, &roll));
-    Rest r = rest(m, Servos::Reseated, j);
+    Rest r = rest(m, Servos::Calibrated, j);
     real tp = telemetry_pitch(m, r), tr = telemetry_roll(m, r);
     CHECKF(std::fabs((double)(tp - pitch)) < 0.15 && std::fabs((double)(tr - roll)) < 0.15,
            "posture %u: the spec says pitch %.2f roll %.2f, the model %.2f %.2f: update [[postures]]", (unsigned)p,
@@ -352,7 +352,7 @@ void test_the_pop() {
         t.end_posture == KILO_POSTURE_STAND && !p.mirror());
   for (int f = 0; f < kPopFrames; f++)
     for (int k = 0; k < kJoints; k++)
-      CHECKF(applied(m, Servos::Reseated, k, t.frames[f].ang[k]) == (real)t.frames[f].ang[k], "frame %d joint %d", f, k);
+      CHECKF(applied(m, Servos::Calibrated, k, t.frames[f].ang[k]) == (real)t.frames[f].ang[k], "frame %d joint %d", f, k);
   // the throw: the right legs flat along the body as far as they reach (rc asked -99 and 115), the left straight
   // up, at the safety slew (the largest travel, 120 deg for the right front, in 13 ticks)
   const tricks::Keyframe& w = t.frames[0];
@@ -386,11 +386,11 @@ void test_the_pop() {
   const tricks::Keyframe& lt = p.trick().frames[2];
   CHECKF(lt.ang[3 + planner::RB] == 91 && lt.ang[3 + planner::RF] == -99, "left throw %d %d", lt.ang[3 + planner::RB],
          lt.ang[3 + planner::RF]);
-  CHECK(travel_cut(m, Servos::Reseated, p.trick(), true).frame < 0);
-  CHECK(p.build(m, PopGoal()) && travel_cut(m, Servos::Reseated, p.trick(), false).frame < 0);
+  CHECK(travel_cut(m, Servos::Calibrated, p.trick(), true).frame < 0);
+  CHECK(p.build(m, PopGoal()) && travel_cut(m, Servos::Calibrated, p.trick(), false).frame < 0);
   // the throw as built for his right, played over his left (what boot 20's try 1 did): known before it is
   // sent, joint 11 asked for 97 where it reaches 91.4
-  TravelCut c = travel_cut(m, Servos::Reseated, p.trick(), true);
+  TravelCut c = travel_cut(m, Servos::Calibrated, p.trick(), true);
   CHECKF(c.frame == 2 && tricks::kCanonical[c.k] == 11 && c.asked == 97 && c.reached > (real)91.3 &&
              c.reached < (real)91.4,
          "frame %d joint %d asked %.1f reaches %.2f", c.frame, c.k, (double)c.asked, (double)c.reached);
@@ -664,29 +664,29 @@ void test_the_servo_loads() {
   Joints stand, sit;
   posture_joints(KILO_POSTURE_STAND, &stand);
   posture_joints(KILO_POSTURE_SIT, &sit);
-  Rest rs = rest(m, Servos::Reseated, stand);
-  WorstLoad ws = worst_load(m, Servos::Reseated, stand, rs);
-  LegLoad hind = leg_load(m, Servos::Reseated, stand, rs, false), front = leg_load(m, Servos::Reseated, stand, rs, true);
+  Rest rs = rest(m, Servos::Calibrated, stand);
+  WorstLoad ws = worst_load(m, Servos::Calibrated, stand, rs);
+  LegLoad hind = leg_load(m, Servos::Calibrated, stand, rs, false), front = leg_load(m, Servos::Calibrated, stand, rs, true);
   CHECKF(ws.kgcm > 0.2 && ws.kgcm < 0.6 && ws.kgcm < m.hold_kgcm, "stand %.3f", (double)ws.kgcm);
   CHECKF(planner::m_fabs(hind.feet_g + front.feet_g - m.total_g()) < 1, "%.1f + %.1f", (double)hind.feet_g, (double)front.feet_g);
-  Rest rt = rest(m, Servos::Reseated, sit);
-  CHECKF(worst_load(m, Servos::Reseated, sit, rt).kgcm < m.hold_kgcm, "sit");
+  Rest rt = rest(m, Servos::Calibrated, sit);
+  CHECKF(worst_load(m, Servos::Calibrated, sit, rt).kgcm < m.hold_kgcm, "sit");
   // boot 21's "paws" (shoulders -76, knees -63) and "rise1" (-70, -40): past what the hind servos hold (on the
   // hind feet and the tail, the hind foot he leans to: 1.29 level, 1.57 leaned)
   Joints paws = {{0, -15, 0, -15, -15, -76, -76, -25, -25, -63, -63}};
   Joints rise1 = {{0, -16, 0, -15, -15, -70, -70, -25, -25, -40, -40}};
   const Joints* olds[] = {&paws, &rise1};
-  Rest r = rest(m, Servos::Reseated, paws);  // then rise1 from there: onto the hind feet and the tail
+  Rest r = rest(m, Servos::Calibrated, paws);  // then rise1 from there: onto the hind feet and the tail
   for (const Joints* j : olds) {
-    r = rest(m, Servos::Reseated, *j, &r);
-    WorstLoad w = worst_load(m, Servos::Reseated, *j, r);
+    r = rest(m, Servos::Calibrated, *j, &r);
+    WorstLoad w = worst_load(m, Servos::Calibrated, *j, r);
     CHECKF(w.kgcm > 1.2 && w.kgcm < 1.65 && (w.joint == shoulder(planner::RB)), "%.3f joint %d", (double)w.kgcm, w.joint);
-    CHECK(leg_load(m, Servos::Reseated, *j, r, true).feet_g == 0);  // the paws carry nothing
+    CHECK(leg_load(m, Servos::Calibrated, *j, r, true).feet_g == 0);  // the paws carry nothing
   }
   // a move: the most along it, and how much of a second's way is past hold_kgcm
   Rest cur = rs;
   Along a;
-  follow(m, Servos::Reseated, stand, paws, &cur, &a);
+  follow(m, Servos::Calibrated, stand, paws, &cur, &a);
   ServoLoad way;
   a.load_over(1, 1, &way);
   CHECKF(a.load_hi > m.hold_kgcm && way.past(m.hold_kgcm) > 0 && way.past(m.hold_kgcm) < 1, "%.3f %.2f", (double)a.load_hi,

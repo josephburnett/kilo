@@ -316,7 +316,7 @@ class Mind final : public LinkListener,
   class RunnerHook final : public remote::BehaviourHook {
    public:
     explicit RunnerHook(Mind& m) : m_(m) {}
-    bool start(const char** what) override;
+    bool start(request::Asker who, const char** what) override;
     void stop() override;
     bool trick(const char** what) override;
     const char* trick_refused(bool* battery) override;
@@ -407,7 +407,7 @@ class Mind final : public LinkListener,
   bool floor_lying() const;
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   void startle();
-  void behaviour_mode();  // the behaviour runner began or stopped: told to the request path
+  void behaviour_mode(uint8_t asker = state::kNobody);  // the behaviour runner began (who asked) or stopped: told to the request path
   double head_tilt_now() const;      // where the head's tilt is now: a trick's, the hold's, the posture's
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
@@ -490,6 +490,7 @@ class Mind final : public LinkListener,
   uint64_t idle_since_us_ = 0;
   uint32_t idle_keys_ = 0;
   bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped)
+  bool lie_left_ = false;           // ... only as nobody had moved him: it is his again once a person has
   const char* lie_held_ = nullptr;  // why it waits (logged once a spell, on a change)
   uint32_t auto_rightings_ = 0;     // automatic get-ups started
   void eyes_step();

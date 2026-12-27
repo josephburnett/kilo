@@ -4,10 +4,10 @@
 - the engine's rest finder (where the body comes to rest on its feet, knees, haunches, belly or tail)
   gives the attitude, margin and contacts of the Python rest finder it was ported
   from (fixtures/rests.json) for the postures and for poses on the way between them, with the servos as asked, as
-  Kilo's EEPROM has them and with the right hind shoulder re-seated;
+  calibrated and with the zeros his first recordings have ([[old_zeros]]);
 - its moves between STAND, SIT and REST, at every tempo it allows: from the posture and exactly to
   the other one, the weight further inside what carries him than the body's own all-at-once change
-  all along (the rigid model, Kilo as designed), nothing but the feet, knees, haunches, belly and
+  all along (the rigid model), nothing but the feet, knees, haunches, belly and
   tail on the floor;
 - played on the tricks' dynamics (kilo.tricks.dynamics: the servos' lag, the legs' give, friction)
   with the mind's roll limit: no fall, no stop, no leg servo over TORQUE_MAX, ending where the
@@ -20,6 +20,7 @@ Simulation only: nothing here was tried on Kilo.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,7 @@ import pytest
 
 from kilo import engine as EN
 from kilo.logs import states
+from kilo.planner.model import BodyModel, zeros_in
 from kilo.tricks import dynamics as D
 from kilo.tricks import checks as A
 from kilo.protocol import kilo_protocol as P
@@ -57,12 +59,13 @@ def moves():
 
 
 # ---- the rest finder -------------------------------------------------------------------------------
-@pytest.mark.parametrize("servos", ("asked", "eeprom", "reseated"))
+@pytest.mark.parametrize("servos", ("asked", "calibrated", "old_zeros"))
 def test_rest_finder(servos):
+    how = ("calibrated", replace(BodyModel(), czp=zeros_in(1))) if servos == "old_zeros" else (servos,)
     rows = [r for r in RESTS if r["servos"] == servos]
     assert len(rows) == 21  # the postures, and three poses on the way between each two
     for ref in rows:
-        mine = EN.rest(ref["joints"], servos)
+        mine = EN.rest(ref["joints"], how[0], body=how[1] if how[1:] else None)
         assert abs(mine["pitch"] - ref["pitch"]) < 0.1 and abs(mine["roll"] - ref["roll"]) < 0.1, (ref, mine)
         assert abs(mine["margin"] - ref["margin"]) < 0.2, (ref, mine["margin"])
         assert mine["contacts"] == set(ref["contacts"]), (ref, mine)
@@ -72,10 +75,10 @@ def test_sitting_and_lying_as_the_recordings_have_them():
     """TELEMETRY's attitude in SIT and REST, by the engine's model, against Kilo's recordings:
     sitting 26.8 nose up (13 runs, 26.1 to 27.2), level;
     lying 1.4 nose down, either level or rolled 7.6 to his right."""
-    sit = EN.rest(angles("sit"), "reseated")
+    sit = EN.rest(angles("sit"), "calibrated")
     assert abs(-sit["telemetry"][0] - 26.8) < 1.5 and abs(sit["telemetry"][1]) < 2.0
     assert sit["contacts"] == {"lf_foot", "rf_foot", "rb_foot", "lb_foot"}
-    rest = EN.rest(angles("rest"), "reseated")
+    rest = EN.rest(angles("rest"), "calibrated")
     assert abs(rest["telemetry"][0] - 1.4) < 1.5 and abs(rest["telemetry"][1] + 7.6) < 1.0
     # the haunches: 2.8 mm off the floor sitting (an estimate of the frame's outline; the legs' give
     # may well put them down)
@@ -114,19 +117,14 @@ def _all_at_once(a: str, b: str) -> Trick:
     return Trick(f"body_{a}_to_{b}", (Keyframe.from_joints(joints(angles(b)), dur=25, hold=5),))
 
 
-@pytest.mark.parametrize("geometry", ["as designed", "as recorded"])
-def test_statically_further_inside_than_the_bodys_own_change(moves, geometry):
-    servos = "reseated" if geometry == "as designed" else "eeprom"
+def test_statically_further_inside_than_the_bodys_own_change(moves):
     for a, b in PAIRS:
         t, _ = moves[(a, b, 1.0)]
-        way = A.check(t, a, servos)
-        m, touched, old = way.margin, way.contacts, A.check(_all_at_once(a, b), a, servos).margin
+        way = A.check(t, a)
+        m, touched, old = way.margin, way.contacts, A.check(_all_at_once(a, b), a).margin
         assert touched <= ALLOWED, (a, b, touched - ALLOWED)
         assert m >= old - 0.05, (a, b, m, old)
-        if geometry == "as designed":
-            assert m >= MARGIN_MM - 0.3, (a, b, m)
-        else:
-            assert m >= 0, (a, b, m)  # the EEPROM's right hind shoulder (before the re-seat): at rest throughout
+        assert m >= MARGIN_MM - 0.3, (a, b, m)
 
 
 def _judge(t: Trick, a: str, b: str, p: D.Params) -> dict:

@@ -293,7 +293,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     near = {"back": 9.0, "rise1": 17.0, "rise2": 26.0, "top": 44.0}
     poses = [(f.angles, near[f.name]) for f in _boot_frames(21) if f.name in near]
     poses += [(next(f.angles for f in _boot_frames(20) if f.name == "up"), 23.0), (old_stand, 57.0)]
-    r = E.rest(top, "reseated", start_pitch=68.0, body=STUDY)
+    r = E.rest(top, "calibrated", start_pitch=68.0, body=STUDY)
     th = math.radians(r["pitch"])
     R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
     pose = dict(zip(D.JOINTS, top))
@@ -301,7 +301,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
     assert -0.2 < pr.torque["rb_shoulder"][0] - r["hind"][1] < -0.08
     for a, start_pitch in poses:
-        r = E.rest(a, "reseated", start_pitch=start_pitch, body=STUDY)
+        r = E.rest(a, "calibrated", start_pitch=start_pitch, body=STUDY)
         assert r["contacts"] == {"rb_foot", "lb_foot", "tail"}, r["contacts"]
         th = math.radians(r["pitch"])
         R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
@@ -461,7 +461,7 @@ def test_boot20_the_model_predicts_the_rise_not_the_slump(boot20):
     paws = t.frames[names.index("paws")].angles
     up = t.frames[names.index("up")].angles
     ja = lambda a: [a[j] if a[j] is not None else 0 for j in CANONICAL]  # noqa: E731
-    sit_rest = E.rest(ja(paws), "reseated")
+    sit_rest = E.rest(ja(paws), "calibrated")
     pred_paws = -sit_rest["telemetry"][0]
     for p in plays:
         assert abs(_rec_at(p, 2.44, 1) - pred_paws) < 1.0
@@ -569,8 +569,8 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
     t, info = E.rear(pitch_max=58)
     assert t is None and info["why"] == "no stand on the hind feet and the tail that the servos hold"
     played = fx["frames"][4]["angles"]
-    leaned = E.rest(played, "reseated", start_pitch=55.0)
-    level = E.rest(played, "reseated", start_pitch=55.0, body=STUDY)
+    leaned = E.rest(played, "calibrated", start_pitch=55.0)
+    level = E.rest(played, "calibrated", start_pitch=55.0, body=STUDY)
     assert leaned["contacts"] == level["contacts"] == {"rb_foot", "lb_foot", "tail"}
     assert abs(level["hind"][1] - 0.709) < 0.005 and MODEL.hold_kgcm < leaned["hind"][1] < 0.94
     assert leaned["hind"][0] == pytest.approx(level["hind"][0])  # the two feet carry what they do level
@@ -584,7 +584,7 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
     stand = list(t.frames[info["top_frame"]].angles[j] for j in CANONICAL)
     for sh, kn, pitch in ((45, -110, 59.5), (60, -105, 69.1)):
         a = stand[:3] + [stand[3], stand[4], sh, sh, stand[7], stand[8], kn, kn]
-        r = E.rest(a, "reseated", start_pitch=pitch)
+        r = E.rest(a, "calibrated", start_pitch=pitch)
         assert abs(-r["telemetry"][0] - pitch) < 0.1 and r["contacts"] == {"rb_foot", "lb_foot", "tail"}
         assert E.tripod(a)["room"] < MODEL.tripod_lean_deg
         if sh == 60:

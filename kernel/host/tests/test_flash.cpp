@@ -1045,11 +1045,17 @@ struct Sounds final : CardFlashHost {
   explicit Sounds(Clock& c) : clock(c) {}
   Clock& clock;
   std::vector<std::string> said;
+  std::vector<kilo_rec_flash_t> flashes;  // the FLASH records
+  std::vector<std::string> whys;
   int before = 0;
   uint64_t flashing_us = 0, before_us = 0;
   void card_signal(signals::Signal s, const char*) override {
     said.push_back(signals::signal_name(s));
     if (s == signals::Signal::Flashing) flashing_us = clock.now_us();
+  }
+  void card_flash_over(const kilo_rec_flash_t& f, const char* why) override {
+    flashes.push_back(f);
+    whys.push_back(why);
   }
   void card_before_flash() override {
     before++;
@@ -1262,6 +1268,61 @@ void test_a_board_behind_is_flashed_never_driven() {
   CHECK(r.link.contact() && drives());
 }
 
+// A board of another protocol that the card cannot mend, or did not: he lies undriven with dark eyes, so every way
+// there leaves one FLASH record that says why, and body-result.txt the same reason and what to do.
+void test_a_board_left_undriven_says_why() {
+  struct Left {
+    const char* name;
+    void (*set)(Rig& r, FakeStore& card);
+    uint8_t outcome, error;
+    const char* next;  // what body-result.txt says of the next boot
+  };
+  const Left kLeft[] = {
+      {"no image on the card", [](Rig&, FakeStore&) {}, KILO_FLASH_OUTCOME_REFUSED, 0, "must be of one build"},
+      {"the card's image is what it runs",
+       [](Rig& r, FakeStore& card) { card_image(card, 3000, r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED, 0,
+       "must be of one build"},
+      {"half copied",
+       [](Rig&, FakeStore& card) {
+         card_image(card, 3000, 0x3D441EC0, 7);
+         card.files[kImageFile].resize(2500);
+       },
+       KILO_FLASH_OUTCOME_REFUSED, 0, "whole"},
+      {"the battery",
+       [](Rig& r, FakeStore& card) {
+         card_image(card, 3000, 0x3D441EC0, 7);
+         r.body.send_telemetry(6000);
+       },
+       KILO_FLASH_OUTCOME_REFUSED, 0, "charge"},
+      {"no bootloader",
+       [](Rig& r, FakeStore& card) {
+         card_image(card, 3000, 0x3D441EC0, 7);
+         r.body.bootloader = false;
+       },
+       KILO_FLASH_OUTCOME_FAILED, KILO_FLASH_ERROR_SYNC_TIMEOUT, "not retried"},
+  };
+  for (const Left& l : kLeft) {
+    Rig r;
+    FakeStore card;
+    r.body.minor = KILO_PROTO_MINOR - 1;
+    l.set(r, card);
+    Boot b(r, card);
+    b.run();
+    CHECKF(b.cf.done() && r.link.state().has_hello && r.link.state().proto_ok == 0, "%s: not left undriven", l.name);
+    CHECKF(b.host.flashes.size() == 1, "%s: %zu FLASH records", l.name, b.host.flashes.size());
+    if (b.host.flashes.empty()) continue;
+    const kilo_rec_flash_t& f = b.host.flashes[0];
+    CHECKF(f.outcome == l.outcome && f.error == l.error && f.body_build == r.body.build && !b.host.whys[0].empty(),
+           "%s: outcome %u error %u", l.name, f.outcome, f.error);
+    const std::string t = card.text(kResultFile);
+    CardRecord rec = {};
+    CHECKF(parse_card_record(t.c_str(), (uint32_t)t.size(), rec) && (uint8_t)rec.outcome == l.outcome &&
+               contains(t, ("why: " + b.host.whys[0] + "\n").c_str()) &&
+               contains(t.substr(t.find("next boot: ")), l.next),
+           "%s: %s", l.name, t.c_str());
+  }
+}
+
 void test_card_flash_refused() {
   static Rig r;
   FakeStore card;
@@ -1470,6 +1531,7 @@ int main(int argc, char** argv) {
   test_card_decide();
   test_card_flash_boots();
   test_a_board_behind_is_flashed_never_driven();
+  test_a_board_left_undriven_says_why();
   test_card_flash_refused();
   test_card_flash_failed_not_retried();
   test_card_result_write_fails();

@@ -292,6 +292,22 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     assert d["body_json"] is None and d["body_result"] is None and d["folder_lacks"] == [1, 2, 3, 4, 5]
 
 
+@pytest.mark.parametrize("result, says, do", [
+    ({"outcome": "refused", "why": "the battery is too low to flash: 6.4 V", "next boot":
+      "checked again: charge the battery first"}, "6.4 V", "charge him"),
+    ({"outcome": "failed", "why": "no bootloader", "next boot": "not retried"}, "no bootloader", "kilo update"),
+    ({"outcome": "same", "why": "", "next boot": ""}, "is missing", "kilo card"),
+    (None, "is missing", "kilo card")])
+def test_status_says_why_he_is_not_driven(result, says, do):
+    from kilo.cli_host import undriven
+    st = P.HostStatus(state=int(P.HostState.HAS_HELLO), proto_ok=0)
+    _, why, todo = undriven(st, result)
+    assert says in why and do in todo
+    st.proto_ok = 1
+    assert undriven(st, result) == []
+    assert undriven(P.HostStatus(state=0, proto_ok=-1), result) == []  # no HELLO: nothing known of its protocol
+
+
 def test_same_runs_across_the_clock_s_wrap():
     """WALK_INFO.start_ms is the mind's clock in ms modulo 2^32 (kilo-mind-host's clock is the machine's)."""
     assert R.same_runs({1: 6561159}, {1: 6561159200 % (1 << 32)})

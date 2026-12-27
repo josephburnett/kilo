@@ -231,10 +231,7 @@ real applied(const BodyModel& m, Servos s, int k, real a) {
   if (s == Servos::Raw) return a;
   int id = tricks::kCanonical[k];
   real lo = kLimits[id][0], hi = kLimits[id][1];
-  if (s != Servos::Asked) {
-    real zero = s == Servos::Reseated && id == 10 ? m.reseated_rb_shoulder_czp : m.czp[id];
-    m.reach(id, zero, lo, hi, &lo, &hi);
-  }
+  if (s != Servos::Asked) m.reach(id, m.czp[id], lo, hi, &lo, &hi);
   return m_min(hi, m_max(lo, a));
 }
 
@@ -674,8 +671,8 @@ Joints stance_joints(const BodyModel& m, real h) {
 
 WorstLoad stance_load(const BodyModel& m, real h) {
   Joints j = stance_joints(m, h);
-  Rest r = rest(m, Servos::Reseated, j);
-  return worst_load(m, Servos::Reseated, j, r);
+  Rest r = rest(m, Servos::Calibrated, j);
+  return worst_load(m, Servos::Calibrated, j, r);
 }
 
 void Along::add_load(const WorstLoad& w) {

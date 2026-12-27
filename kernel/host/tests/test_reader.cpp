@@ -233,9 +233,11 @@ void test_the_formats_before_start() {
 }
 
 // From 13 on every block says it: a stretch cut from the middle, and one whose first block is damaged, say it too, and read
-// no words though they hold none of the kinds that replaced them.
+// no words though they hold none of the kinds that replaced them. From 18 on each says whose body it is too (the boot, 7,
+// would say 1).
 void every_block_says(uint16_t format) {
-  Tape w(format);
+  const uint16_t body = format >= 18 ? 9 : 0, whose = body != 0 ? body : 1;
+  Tape w(format, body);
   for (int i = 0; i < 2000; i++) w.frame(kT0 + i * 20000, KILO_MSG_TELEMETRY, telemetry((uint16_t)i, 0));
   w.log(kT0 + 2000 * 20000, "asked for a reboot");
   std::vector<uint8_t> b = w.bytes();
@@ -246,10 +248,11 @@ void every_block_says(uint16_t format) {
     CHECK(r.format() == format && r.facts() && r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty());
     const auto starts = r.of<kilo_rec_start_t>(KILO_WALK_RECORD_START);
     CHECK(starts.size() == r.blocks().size() && starts.back().v.clock_lo == 1000000);
+    CHECKF(starts.back().v.body == body && r.body() == whose, "format %u: body %u", format, r.body());
   }
   b[record::kBlockHeader + 3] ^= 0xFF;
   Recording r;
-  CHECK(open(b, &r) && r.blocks()[0].problem == Problem::Crc && r.format() == format);
+  CHECK(open(b, &r) && r.blocks()[0].problem == Problem::Crc && r.format() == format && r.body() == whose);
 }
 
 void test_every_block_says_the_format() {
@@ -268,6 +271,10 @@ void test_whose_body_it_is() {
     CHECK(open(w.bytes(), &r));
     CHECKF(r.body() == x.body, "boot %u, START %u: body %u", (unsigned)x.boot, (unsigned)x.says, (unsigned)r.body());
   }
+  Tape w(0, 0, 40);  // formats 13 to 17 wrote a START that ends before the body
+  w.typed(KILO_WALK_RECORD_START, kT0, kilo_rec_start_t{1000000, 0, 17, 9}, "", offsetof(kilo_rec_start_t, body));
+  Recording r;
+  CHECK(open(w.bytes(), &r) && r.format() == 17 && r.body() == 2);
 }
 
 void test_the_file_it_is_kept_in() {

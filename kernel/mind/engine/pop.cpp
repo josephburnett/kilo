@@ -86,7 +86,7 @@ PopReach pop_reach(const BodyModel& m) {
   PopReach r;
   const int k = shoulder(kRB);  // the throwing hind shoulder as built (over his right); mirrored, the left's
   for (int i = 0; i < 2; i++)
-    r.hind[i] = applied_played(m, Servos::Reseated, k, (real)kPopNearHindThrow[0], i == 0);
+    r.hind[i] = applied_played(m, Servos::Calibrated, k, (real)kPopNearHindThrow[0], i == 0);
   return r;
 }
 
@@ -120,14 +120,14 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
     return false;
   }
   // every angle as the servo that plays it really reaches it (the limits, the end of its travel with
-  // Kilo's calibration; the right hind re-seated): over his left the poses play mirrored, so the left
+  // Kilo's calibration): over his left the poses play mirrored, so the left
   // legs' servos decide (the left hind shoulder stops at 91.3 where the right one reaches 97)
   // (in whole degrees, the frames', rounded toward what it reaches: 91.4 is 91, not 92)
   auto reach = [&](Joints* j) {
     for (int k = 0; k < kJoints; k++) {
-      real r = applied_played(m, Servos::Reseated, k, j->a[k], goal.left);
+      real r = applied_played(m, Servos::Calibrated, k, j->a[k], goal.left);
       real v = (real)round_i(r);
-      if (applied_played(m, Servos::Reseated, k, v, goal.left) != v) v += r > v ? 1 : -1;
+      if (applied_played(m, Servos::Calibrated, k, v, goal.left) != v) v += r > v ? 1 : -1;
       j->a[k] = v;
     }
   };

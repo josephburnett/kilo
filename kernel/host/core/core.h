@@ -290,7 +290,7 @@ void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, in
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* out);
 float kc_servo_s(const kc_body* b);  // how long after a key the servos are there (watch/stages.h servo_us), s
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* out);
-// servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's EEPROM, 2 re-seated). from_R: the
+// servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's calibration). from_R: the
 // orientation to start from, or null (level).
 void kc_rest(const kc_body* b, int servos, const float* joints, const float* from_R, kc_rest_says* out);
 // The straight move from joints a to b, each rest from the one before; R (9) in and out.

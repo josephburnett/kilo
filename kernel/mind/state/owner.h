@@ -13,9 +13,10 @@
 //                             he starts alone, the behaviour and the idle moves are refused; only what lays him
 //                             down (settles()) goes.
 //                maintenance  the laptop's, while he is charged or worked on, until the laptop ends it or a restart:
-//                             everybody is refused, a person too; only what lays him down goes. After it he
-//                             lies as he was left until a person moves him: the get-up he starts alone is refused.
+//                             everybody is refused, a person too; only what lays him down goes.
 //              Neither has a flag (activity_flags): the holder alone tells them.
+//              From the start, and again from the end of maintenance, he is left lying: until a person's request has
+//              moved him, or a person has switched the random mode on, the get-up he starts alone is refused.
 //   the board  what TELEMETRY says of it: moving him by itself, limp, streaming. Readings, nobody's grant.
 //   the wish   a key's or the laptop's, on its way (state/want.h): the move that comes next.
 //
@@ -87,7 +88,7 @@ class Owner {
   bool frozen() const { return (modes_ & kFrozen) != 0; }
   bool asleep() const { return (modes_ & kAsleep) != 0; }
   bool maintenance() const { return (modes_ & kMaintenance) != 0; }
-  bool left_lying() const { return (modes_ & kLeftLying) != 0; }  // maintenance is over and nobody has moved him since
+  bool left_lying() const { return (modes_ & kLeftLying) != 0; }
 
   // ---- the board ---------------------------------------------------------------------------------------
   // The modes of the board's that move him by themselves: a POSE stream, the fall reflex, the calibration, its boot.
@@ -153,7 +154,7 @@ class Owner {
   const Want& want_;
   Body body_;
   Play play_;
-  uint8_t modes_ = 0;
+  uint8_t modes_ = kLeftLying;
   uint16_t board_ = KILO_ACTIVITY_FLAGS_LIMP;  // no TELEMETRY yet
 };
 

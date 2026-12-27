@@ -1062,3 +1062,26 @@ Where the code is not yet one path, one model and one stream.
       left. The owner has not been asked whether he wants it back.
     - Why: how he behaves is the owner's to decide.
     - To close: ask him.
+
+176. **A board the mind may not drive shows only dark eyes.**
+    - Gap: when the board's program speaks another protocol than the mind and
+      the flash at the start was refused or failed, he lies still with dark
+      eyes. The recording (`FLASH`), `body-result.txt` and `kilo status` say
+      why; the person beside him sees nothing, since the mind may not send
+      such a board anything, its lights included.
+    - Why: he looks broken, or switched off, and the cure is a card or a
+      charge.
+    - To close: the board's own program shows that nobody has spoken to it
+      for some seconds since it started. What it shows is the owner's to
+      decide.
+
+177. **The random mode tries moves for the first time by itself.**
+    - Gap: a move this body has not held yet plays as a probe, whoever asks;
+      in the random mode nobody need be watching.
+    - Why: a first try is the likeliest to tip him; a recording of one is
+      also how the limits are learned.
+    - To close: the owner picks. (a) The random mode never probes: it plays
+      only what he has held, so on a new body it does little until keys have
+      tried the moves. (b) It probes only when a person asked, with A5 again
+      or a trick key; what he picks by himself is only what he has held.
+      (c) As now: he learns most, and may fall with nobody near.

@@ -38,7 +38,7 @@ import numpy as np
 
 from kilo.calibration import POSTURES
 from kilo import engine as E
-from kilo.planner.model import BodyModel
+from kilo.planner.model import BodyModel, zeros_in
 
 from . import dynamics as D
 
@@ -148,21 +148,15 @@ class Replay:
     torque: float                 # the largest load on a leg servo, kg cm (0.1 s mean)
 
 
-# Recordings whose right hind shoulder had the EEPROM's zero, not the re-seated one of [model.servo]
-# (later plays read as re-seated [inferred]): there rc's throw takes that shoulder to 100 (the joint limit),
-# not 97.
-PRE_RESEAT = ("rec-card-b2.krec",)
-
-
 def label_of(fall: dict, n: int) -> str:
     return f"{fall['file'].replace('rec-card-', '').replace('.krec', '')}@{fall['uptime_s']:.0f}s try {n}"
 
 
 def replay(fall: dict, n: int, p: D.Params = LYING, settle_s: float = 1.0) -> Replay:
     """Try ``n`` (1..) of a recorded fall in the model: from the recorded attitude with the joints
-    of start_joints, settled, then rc as the body mirrored it; against the recording."""
-    if fall["file"] in PRE_RESEAT:
-        p = p.with_(czp=_BODY.czp)
+    of start_joints, settled, then rc as the body mirrored it; against the recording. The servos' zeros are
+    that boot's."""
+    p = p.with_(czp=zeros_in(int(fall["file"].removeprefix("rec-card-b").removesuffix(".krec")), p.body.czp))
     tr = fall["tries"][n - 1]
     rec = np.array(tr["trace"], float)
     R0 = D.lying_at(*tr["start"])

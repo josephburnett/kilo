@@ -38,7 +38,7 @@ class Board:
     nose-up path per frame (the rear-up's, kilo.engine.rear info["predicted"]), the keys' pitch where
     given. ``kp``: SET_BALANCE's Kp, the spec's; None: SET_BALANCE never sent, the
     balance off (a study). The servos' zeros, so the ends of each one's travel, are those of this process's model,
-    as in the dynamics (Params.body czp_reseated). ``sent``: instead of ``trick`` and ``pred``, the keys a
+    as in the dynamics (Params.body czp). ``sent``: instead of ``trick`` and ``pred``, the keys a
     recorded play's mind sent, each at the time it sent it (``_recorded``): the play as it was. Call ``tick``
     once per 20 ms from the play's first tick."""
 

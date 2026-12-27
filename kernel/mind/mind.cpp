@@ -128,7 +128,7 @@ void Mind::attach_camera(camera::Camera& c) {
 }
 
 // Behaviour's mode of who has the body (Kilo::now.owner).
-void Mind::behaviour_mode() { req_.mode(KILO_ACTIVITY_BEHAVIOUR, behaviour_active()); }
+void Mind::behaviour_mode(uint8_t asker) { req_.mode(KILO_ACTIVITY_BEHAVIOUR, behaviour_active(), asker); }
 
 void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
@@ -742,6 +742,7 @@ void Mind::righting_began() {
   righting_battery_ = false;
   righting_cancels_ = intent_.counters().cancelled;
   lie_spent_ = true;  // not again by itself until he is up
+  lie_left_ = false;
 }
 
 // The get-up for a wish: the guards a person's get-up keeps (get_up_held), then the request path's get_up().
@@ -812,7 +813,8 @@ uint64_t Mind::lying_still_us() const {
 // get-up has no way from there), in the first kAutoRightBootUs, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
 // laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
-// refused for the battery or after maintenance, stopped by a key) until he is up again. The battery is judged
+// refused for the battery, stopped by a key) until he is up again, before a person has moved him (the request path
+// refuses it once a spell, LEFT_LYING). The battery is judged
 // per try (the intent asks battery_allows). Why it waits is logged once a spell and on each change.
 void Mind::righting_step() {
   uint64_t now = clock_.now_us();
@@ -827,6 +829,7 @@ void Mind::righting_step() {
     return;
   }
   if (lie_from_us_ == 0) lie_from_us_ = now;
+  if (lie_left_ && !kilo_.now.owner.left_lying()) lie_spent_ = lie_left_ = false;
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < kAutoRightBootUs   ? "just after the start"
@@ -844,6 +847,7 @@ void Mind::righting_step() {
   if (!a.accepted) {
     logf(log_, LogLevel::Warn, "righting: the automatic get-up did not start: %s", a.detail[0] != 0 ? a.detail : "refused");
     lie_spent_ = true;
+    lie_left_ = a.reason == KILO_KEY_REASON_LEFT_LYING;
     return;
   }
   logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
@@ -1349,7 +1353,7 @@ void Mind::sit_and_behave() {
     return;
   }
   const char* what = nullptr;
-  bool ok = runner_hook_.start(&what);
+  bool ok = runner_hook_.start(request::Asker::Guard, &what);
   if (ok) req_.posture(request::Asker::Guard, "sit", -1, "guard");
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: behaviour runner %s (sitting variant%s%s)",
        ok ? "started" : "not started", what != nullptr ? ": " : "", what != nullptr ? what : "");
@@ -1361,7 +1365,7 @@ const char* Mind::MeasureHookImpl::start() { return m_.measure_.start(m_.kilo_.n
 
 // ---- the behaviour runner, as the remote starts and stops it --------------------------------
 
-bool Mind::RunnerHook::start(const char** what) {
+bool Mind::RunnerHook::start(request::Asker who, const char** what) {
   Mind& m = m_;
   *what = nullptr;
   if (m.behaviour_active()) return true;
@@ -1371,7 +1375,7 @@ bool Mind::RunnerHook::start(const char** what) {
   }
   if (m.behaviour_on_) m.runner_.restart();  // stopped before (by the remote): a fresh run
   m.behaviour_on_ = true;
-  m.behaviour_mode();
+  m.behaviour_mode((uint8_t)who);
   m.runner_started_us_ = m.clock_.now_us();
   format(what_, sizeof what_, "seed %u, personality %s", (unsigned)m.cfg_.seed, personality(m.cfg_).name);
   *what = what_;  // in the remote's line (one line per key)

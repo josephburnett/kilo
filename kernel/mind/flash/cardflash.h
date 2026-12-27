@@ -13,11 +13,14 @@
 // flash holding the UART).
 //
 // The rules, in this order (decide_card_flash(), each logged):
-//   1. no body.json: nothing (no image on the card is not an error)
+//   1. no body.json: nothing (no image on the card is not an error), but
+//      REFUSED when the body speaks another protocol than this mind: it is
+//      not driven (link/body_state.h proto_ok) and nothing here mends that
 //   2. body.json or body.bin fails its checks (not a manifest, no body.bin,
 //      size or CRC-32 not the manifest's: a half-copied file): REFUSED,
 //      checked again at every boot (copying it whole again is the cure)
-//   3. the body's HELLO reports the manifest's build: SAME, no flash
+//   3. the body's HELLO reports the manifest's build: SAME, no flash; REFUSED
+//      when that build speaks another protocol than this mind
 //   4. body-result.txt says a flash of this very image (build, size and
 //      CRC-32) FAILED: not retried. Only a changed image (or `kilo card`,
 //      which removes body-result.txt when it writes the image) tries again.
@@ -89,6 +92,7 @@ struct CardFacts {
   Manifest manifest;         // body.json's (when it parsed)
   bool has_hello;            // the body's HELLO
   uint32_t body_build;       // ... its fw_build
+  bool other_protocol;       // ... it speaks another protocol than this mind, which does not drive it
   bool has_battery;          // a pack at rest (a TELEMETRY with a reading, not on USB power)
   uint16_t rested_mv;        // ... in mV
   uint16_t flash_min_mv;     // the flash mark (power/battery.h BatteryMarks)
@@ -162,6 +166,7 @@ class CardFlash {
   void record(CardOutcome outcome, const char* why);
   void over(CardOutcome outcome, const char* why);  // told once a boot, whatever was decided
   bool write_result();
+  bool other_protocol() const { return link_.state().has_hello && link_.state().proto_ok == 0; }
   void tell(signals::Signal s, const char* why);
   uint32_t ms_since_begin() const { return (uint32_t)((clock_.now_us() - begin_us_) / 1000u); }
 

@@ -4,7 +4,7 @@ model by the laptop's rigid check (kilo.tricks.checks):
 
 - the paw wash: a front paw lifted on three feet and the face washed with it, at every tempo and
   number of strokes the mind may ask, either paw: from STAND and back to it (and from SIT, standing
-  up first and sitting back down after), inside the joints' limits; the rigid quasi-static model on Kilo as designed and as recorded: only the feet on the
+  up first and sitting back down after), inside the joints' limits; the rigid quasi-static model on Kilo: only the feet on the
   floor, the centre of mass inside them by at least 3 mm all along, no topple; the head at least
   HEAD_CLEAR_MM from the front legs, either way the pan turns (the check the original paw lick
   failed: it bumped his head on Kilo);
@@ -35,9 +35,6 @@ from kilo.tricks import dynamics as D
 from kilo.tricks.legacy import POSTURE_DUR_TICKS
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, Posture
 
-# the right hind shoulder re-seated, and as the EEPROM has it (it stops at -57)
-GEOMETRIES = {"as designed": "reseated", "as recorded": "eeprom"}
-
 
 @pytest.fixture(scope="module")
 def tricks():
@@ -60,26 +57,23 @@ def test_from_stand_and_back(tricks):
 @pytest.mark.parametrize("tempo", [0.75, 2.0])
 def test_from_sit_it_stands_up_first_and_sits_back_down(tempo):
     """The random mode sitting (A5) plays the face wash too: up to STAND, the wash, down to SIT, the
-    same checks as from STAND on both of the model's geometries."""
+    same checks as from STAND."""
     t, info = E.paw_wash(tempo, 2, base="sit")
     t.validate()
     sit, stand = A.base_angles("sit"), A.base_angles("stand")
     assert t.frames[0].angles == stand and t.frames[-1].angles == sit and t.end_posture == Posture.SIT
     assert (t.loop_start, t.loop_end) == (4, 5)
-    for servos in GEOMETRIES.values():
-        for u in (t, t.mirror()):
-            c = A.check(u, "sit", servos)
-            assert c.problems() == [], c.problems()
-            assert c.head >= A.HEAD_CLEAR_MM and c.drop <= A.DROP_MAX_MM
+    for u in (t, t.mirror()):
+        c = A.check(u, "sit")
+        assert c.problems() == [], c.problems()
+        assert c.head >= A.HEAD_CLEAR_MM and c.drop <= A.DROP_MAX_MM
 
 
-@pytest.mark.parametrize("geometry", GEOMETRIES)
 @pytest.mark.parametrize("side", ["left", "right"])
-def test_statically_safe_and_the_head_clear(tricks, geometry, side):
-    servos = GEOMETRIES[geometry]
+def test_statically_safe_and_the_head_clear(tricks, side):
     for t, _ in (tricks[(1.0, 3)], tricks[(2.0, 1)]):
         t = t if side == "left" else t.mirror()
-        c = A.check(t, "stand", servos)
+        c = A.check(t, "stand")
         assert c.problems() == [], c.problems()
         assert c.margin >= 3.0 and c.head >= A.HEAD_CLEAR_MM and c.drop <= A.DROP_MAX_MM
         assert c.contacts <= {"lf_foot", "rf_foot", "rb_foot", "lb_foot"}
@@ -191,23 +185,20 @@ def test_the_stretch_shakes_its_rear_gently(stretches, base):
 
 
 # the recorded stretch it replaced: its least margin and the head's least gap
-ORIGINAL = {("as designed", "stand"): 34.4, ("as designed", "sit"): 34.4, ("as recorded", "stand"): 32.4,
-            ("as recorded", "sit"): 0.1}
+ORIGINAL_MARGIN, ORIGINAL_HEAD = 34.4, 27.6
 
 
-@pytest.mark.parametrize("geometry", GEOMETRIES)
 @pytest.mark.parametrize("base", A.BASES)
-def test_the_stretch_statically_as_safe_as_the_original(stretches, geometry, base):
+def test_the_stretch_statically_as_safe_as_the_original(stretches, base):
     """On the rigid model (kilo.tricks.checks): on his feet, the centre of mass over them, no topple past
-    DROP_MAX_MM, the head clear of the front legs; and at least the recorded stretch's margin (ORIGINAL)
-    and head gap (27.6 mm)."""
-    servos = GEOMETRIES[geometry]
+    DROP_MAX_MM, the head clear of the front legs; and at least the recorded stretch's margin
+    and head gap."""
     for tempo in (0.5, 1.0, 2.0):
         t, _ = stretches[(base, tempo)]
-        c = A.check(t, base, servos)
+        c = A.check(t, base)
         assert c.problems() == [], c.problems()
         assert c.contacts <= {"lf_foot", "rf_foot", "rb_foot", "lb_foot"}
-        assert c.head >= 27.6 and c.margin >= ORIGINAL[(geometry, base)] - 0.05, (c.head, c.margin)
+        assert c.head >= ORIGINAL_HEAD and c.margin >= ORIGINAL_MARGIN - 0.05, (c.head, c.margin)
 
 
 @pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm-3", "slow servos 70+100ms", "softer, further right"])

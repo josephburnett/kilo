@@ -81,8 +81,8 @@ makes him limp again, and C7 while he is still on his way down, which stops
 him where he is with his servos on: A7, or `kilo maintenance on` again, lays him
 down. `status` says whether he is limp, and if not, why. No pictures are
 recorded, and the battery tools leave the time out. After `off` he lies as
-he is, on his side too, until a key or the laptop moves him. A restart ends
-it: `kilo reboot` says so, and `kilo update` switches it on again once he is
+he is, on his side too, until a key or the laptop moves him, as after every
+start. A restart ends it: `kilo reboot` says so, and `kilo update` switches it on again once he is
 back.
 
 **Random mode.** A5 starts the behaviour. A5 again asks for one of its
@@ -121,7 +121,9 @@ that room, A1 gives the refused signal and the log says why.
 
 **B1, get up.** Lying on a side or his back, he rights himself once he lies
 still. The mind also does this by itself once he has lain still for 2 s,
-once per spell on the floor; a key always asks again. Refused when he is not
+once per spell on the floor, but not before a key or the laptop has moved him
+since he was switched on or since maintenance: until then he stays as he
+lies. A5 there lets him get up by himself. A key always asks again. Refused when he is not
 lying there.
 
 **C5 twice.** C5 pressed twice with no key between runs the
@@ -146,7 +148,7 @@ What the eyes show, highest priority first:
 | three quick purple flashes | Refused: the key or request did not start. |
 | three quick orange flashes | Refused because the battery is too low for it. |
 | three quick red flashes | Failed, or the get-up gave up and left him limp. |
-| dark after power-on | Not ready yet. |
+| dark after power-on | Not ready yet. If they stay dark, the board may be running a program his mind may not drive: `kilo status` says so, and what to do. |
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |

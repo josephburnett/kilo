@@ -58,7 +58,7 @@ bool within_reach(const BodyModel& m, const Joints& j) {
     real a = j.a[k];
     for (int s = -1; s <= 1; s += 2) {
       real want = a + s * (real)2;
-      if (m_fabs(applied(m, Servos::Reseated, k, want) - want) > (real)0.01) return false;
+      if (m_fabs(applied(m, Servos::Calibrated, k, want) - want) > (real)0.01) return false;
     }
   }
   return true;
@@ -70,7 +70,7 @@ int ticks(real n, real tempo) { return (int)clamp((real)round_i(n / tempo), 1, 2
 // the left is its mirror).
 real shank_ahead(const BodyModel& m, const Joints& j, const Rest& r) {
   V3 hip, kn, ft;
-  leg_at(m, Servos::Reseated, j, kRB, &hip, &kn, &ft);
+  leg_at(m, Servos::Calibrated, j, kRB, &hip, &kn, &ft);
   real vx = ft.x - kn.x, vy = ft.y - kn.y, vz = ft.z - kn.z;
   return r.R[0][0] * vx + r.R[0][1] * vy + r.R[0][2] * vz;
 }
@@ -81,20 +81,20 @@ real zw(const Rest& r, V3 q) { return r.R[2][0] * q.x + r.R[2][1] * q.y + r.R[2]
 // this asks it of).
 real above_floor(const BodyModel& m, const Joints& j, const Rest& r, V3 p) {
   V3 h, k, f;
-  leg_at(m, Servos::Reseated, j, kRB, &h, &k, &f);
+  leg_at(m, Servos::Calibrated, j, kRB, &h, &k, &f);
   return zw(r, p) - (zw(r, f) - m.foot_r_mm);
 }
 
 // The front paws' height (the higher foot's centre), the hind shoulder axles', the muzzle's.
 real paw_height(const BodyModel& m, const Joints& j, const Rest& r) {
   V3 h, k, fl, fr;
-  leg_at(m, Servos::Reseated, j, kLF, &h, &k, &fl);
-  leg_at(m, Servos::Reseated, j, kRF, &h, &k, &fr);
+  leg_at(m, Servos::Calibrated, j, kLF, &h, &k, &fl);
+  leg_at(m, Servos::Calibrated, j, kRF, &h, &k, &fr);
   return m_max(above_floor(m, j, r, fl), above_floor(m, j, r, fr));
 }
 real hip_height(const BodyModel& m, const Joints& j, const Rest& r) {
   V3 h, k, f;
-  leg_at(m, Servos::Reseated, j, kRB, &h, &k, &f);
+  leg_at(m, Servos::Calibrated, j, kRB, &h, &k, &f);
   return above_floor(m, j, r, h);
 }
 real nose_height(const BodyModel& m, const Joints& j, const Rest& r) {
@@ -108,11 +108,11 @@ real height(const BodyModel& m, const Joints& j, const Rest& r, int point) {
   real rad[kPoints];
   V3 h, k, f;
   for (int leg = 0; leg < planner::kLegs; leg++) {
-    leg_at(m, Servos::Reseated, j, leg, &h, &k, &f);
+    leg_at(m, Servos::Calibrated, j, leg, &h, &k, &f);
     P[kFootLF + leg] = f;
     rad[kFootLF + leg] = m.foot_r_mm;
   }
-  P[kTailTip] = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  P[kTailTip] = tail_at(m, applied(m, Servos::Calibrated, kTailJ, j.a[kTailJ]), 1);
   rad[kTailTip] = 0;
   real floor = (real)1e18;
   for (int leg = 0; leg < planner::kLegs; leg++) floor = m_min(floor, zw(r, P[kFootLF + leg]) - rad[kFootLF + leg]);
@@ -123,7 +123,7 @@ real height(const BodyModel& m, const Joints& j, const Rest& r, int point) {
 // The tail servo's load when the tip carries tail_g: the floor's (vertical) push about the servo's axis
 // ([model.tail] axis_deg, in the mid-plane), kg cm. At servo 0 it goes through the shaft: next to nothing.
 real tail_servo_kgcm(const BodyModel& m, const Joints& j, const Rest& r, real tail_g) {
-  V3 T = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  V3 T = tail_at(m, applied(m, Servos::Calibrated, kTailJ, j.a[kTailJ]), 1);
   real ax = -m_cos(radians(m.tail.axis_deg)), az = m_sin(radians(m.tail.axis_deg));
   real ux = r.R[2][0], uy = r.R[2][1], uz = r.R[2][2];  // the world's up in the body's frame
   real dx = T.x - m.tail.pivot_x, dy = T.y, dz = T.z - m.tail.pivot_z;
@@ -148,18 +148,18 @@ bool hind_ik(const BodyModel& m, real x, real z, real kn0, real* sh, real* kn) {
 // The board's tripod balance (body/src/core/stream.cpp tripod_leg) draws the raised side's hind foot up along
 // the body's z, the foot at the same x, by track_mm x sin(the roll it takes back). How far it can, on hind leg
 // `leg` of pose j: the roll (degrees) it takes back before that leg's knee or shoulder reaches its limit or
-// the end of its servo's travel (Kilo's calibration, Servos::Reseated), at most 20; *kn_for: how far the knee
+// the end of its servo's travel (Kilo's calibration, Servos::Calibrated), at most 20; *kn_for: how far the knee
 // folds (degrees) for `lean`.
 real draw_up_room(const BodyModel& m, const Joints& j, int leg, real lean, real* kn_for) {
   V3 h, k, f;
-  leg_at(m, Servos::Reseated, j, leg, &h, &k, &f);
+  leg_at(m, Servos::Calibrated, j, leg, &h, &k, &f);
   real x = f.x - h.x, z = f.z - h.z, kn0 = j.a[knee(leg)];
   auto fits = [&](real deg, real* kn) {
     real sh = 0;
     *kn = kn0;
     if (!hind_ik(m, x, z + m.track_mm * m_sin(radians(deg)), kn0, &sh, kn)) return false;
-    return m_fabs(applied(m, Servos::Reseated, shoulder(leg), sh) - sh) < (real)0.01 &&
-           m_fabs(applied(m, Servos::Reseated, knee(leg), *kn) - *kn) < (real)0.01;
+    return m_fabs(applied(m, Servos::Calibrated, shoulder(leg), sh) - sh) < (real)0.01 &&
+           m_fabs(applied(m, Servos::Calibrated, knee(leg), *kn) - *kn) < (real)0.01;
   };
   real kn = kn0;
   *kn_for = fits(lean, &kn) ? m_fabs(kn - kn0) : (real)1e9;
@@ -175,8 +175,8 @@ real draw_up_room(const BodyModel& m, const Joints& j, int leg, real lean, real*
 // How far past rest r he pitches nose up, about the tail's tip, before his centre of mass is over it (the
 // centre of mass kEdgeMm further back than the model's): going over backward. Degrees; <= 0: already over.
 real back_tip_deg(const BodyModel& m, const Joints& j, const Rest& r) {
-  V3 C = com(m, Servos::Reseated, j);
-  V3 T = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  V3 C = com(m, Servos::Calibrated, j);
+  V3 T = tail_at(m, applied(m, Servos::Calibrated, kTailJ, j.a[kTailJ]), 1);
   real fx = r.R[0][0], fy = r.R[1][0], L = m_sqrt(fx * fx + fy * fy);  // the body's forward along the floor
   real dx = C.x - T.x, dy = C.y - T.y, dz = C.z - T.z;
   real ahead = ((r.R[0][0] * dx + r.R[0][1] * dy + r.R[0][2] * dz) * fx +
@@ -235,8 +235,8 @@ namespace {
 Tripod rigid(const BodyModel& m, const Joints& j) {
   Tripod t;
   V3 hip, kneeP, foot;
-  leg_at(m, Servos::Reseated, j, kRB, &hip, &kneeP, &foot);
-  V3 T = tail_at(m, applied(m, Servos::Reseated, kTailJ, j.a[kTailJ]), 1);
+  leg_at(m, Servos::Calibrated, j, kRB, &hip, &kneeP, &foot);
+  V3 T = tail_at(m, applied(m, Servos::Calibrated, kTailJ, j.a[kTailJ]), 1);
   real r = m.foot_r_mm;
   real A = foot.x - T.x, B = foot.z - T.z, rho = m_sqrt(A * A + B * B);
   if (rho <= r) return t;
@@ -245,7 +245,7 @@ Tripod rigid(const BodyModel& m, const Joints& j) {
   auto zw2 = [&](real x, real z) { return x * s + z * c; };
   auto xw = [&](real x, real z) { return x * c - z * s; };
   real floor = zw2(T.x, T.z);
-  V3 C = com(m, Servos::Reseated, j);
+  V3 C = com(m, Servos::Calibrated, j);
   real hx = xw(hip.x, hip.z);
   t.pitch = degrees(phi);
   t.hip_h = zw2(hip.x, hip.z) - floor;
@@ -265,7 +265,7 @@ Tripod rigid(const BodyModel& m, const Joints& j) {
   t.paw_mm = (real)1e9;
   for (int leg = 0; leg < 2; leg++) {
     V3 h2, k2, f2;
-    leg_at(m, Servos::Reseated, j, leg, &h2, &k2, &f2);
+    leg_at(m, Servos::Calibrated, j, leg, &h2, &k2, &f2);
     t.paw_mm = m_min(t.paw_mm, m_min(zw2(f2.x, f2.z) - r, zw2(k2.x, k2.z)) - floor);
   }
   real tilt = radians(j.a[kTilt]);
@@ -303,7 +303,7 @@ bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStan
   if (r.contacts != kHindTripod) return false;
   real pitch = -telemetry_pitch(m, r);
   if (r.margin < kRearSideMm || m_fabs(r.roll) > 1 || pitch > g_.pitch_max || pitch < kRearMinTop) return false;
-  LegLoad hl = leg_load(m, Servos::Reseated, j, r, false), fl = leg_load(m, Servos::Reseated, j, r, true);
+  LegLoad hl = leg_load(m, Servos::Calibrated, j, r, false), fl = leg_load(m, Servos::Calibrated, j, r, true);
   if (hl.sh_kgcm > m.hold_kgcm || hl.kn_kgcm > m.hold_kgcm || fl.clear_mm < kRearPawClearMm) return false;
   // room for the board's balance to take back the lean he stands with, on either side
   real kn_r = 0, kn_l = 0;
@@ -336,7 +336,7 @@ bool Rear::front_down(const BodyModel& m, const Joints& tucked, const Rest& r, J
   Joints j = tucked;
   for (int leg = kLF; leg <= kRF; leg++) {
     V3 h, k, f;
-    leg_at(m, Servos::Reseated, tucked, leg, &h, &k, &f);
+    leg_at(m, Servos::Calibrated, tucked, leg, &h, &k, &f);
     real down = above_floor(m, tucked, r, h) - m.foot_r_mm;  // the shoulder axle over the foot's centre
     // that straight down in the world, in the body's frame (z down for the legs' geometry)
     real x = -down * r.R[2][0], z = down * r.R[2][2];
@@ -376,11 +376,11 @@ void Rear::add(const char* name, const Joints& j, int dur, int hold, uint8_t fla
 
 bool Rear::follow_step(const BodyModel& m, const Joints& a, const Joints& b) {
   if (sn_ == 0) {
-    sn_ = follow_samples(m, Servos::Reseated, a, b);
+    sn_ = follow_samples(m, Servos::Calibrated, a, b);
     si_ = 1;
     along_ = Along();
   }
-  follow_sample(m, Servos::Reseated, a, b, si_, sn_, &cur_, &along_);
+  follow_sample(m, Servos::Calibrated, a, b, si_, sn_, &cur_, &along_);
   if (++si_ <= sn_) return false;
   sn_ = 0;
   return true;
@@ -432,12 +432,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         j.a[kTailJ] = kRearTail;
         set_hind(&j, sh, kn);
         if (!within_reach(m, j)) break;
-        Rest r = rest(m, Servos::Reseated, j);
+        Rest r = rest(m, Servos::Calibrated, j);
         if (r.contacts != kFeet || r.margin < kRearSideMm) break;
         real ahead = shank_ahead(m, j, r);
         if (m_fabs(ahead) > m.rear_shank_mm) break;
         real pitch = -telemetry_pitch(m, r);
-        real load = worst_load(m, Servos::Reseated, j, r).kgcm;
+        real load = worst_load(m, Servos::Calibrated, j, r).kgcm;
         if (load > hold) break;
         if (!have_crouch_ || pitch > crouch_pitch_ + (real)0.5 ||
             (pitch > crouch_pitch_ - (real)0.5 && load < crouch_load_)) {
@@ -447,7 +447,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           crouch_pitch_ = pitch;
           crouch_shank_ = ahead;
           crouch_load_ = load;
-          LegLoad hl = leg_load(m, Servos::Reseated, j, r, false);
+          LegLoad hl = leg_load(m, Servos::Calibrated, j, r, false);
           crouch_sh_ = hl.sh_kgcm;
           crouch_kn_ = hl.kn_kgcm;
         }
@@ -470,15 +470,15 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Joints j = crouch_;
         set_front(&j, sh, kn);
         if (!within_reach(m, j)) break;
-        Rest r = rest(m, Servos::Reseated, j, &crouch_rest_);
-        if ((r.contacts & ~kMay) != 0 || support_margin(m, Servos::Reseated, j, r) < kRearSideMm) break;
+        Rest r = rest(m, Servos::Calibrated, j, &crouch_rest_);
+        if ((r.contacts & ~kMay) != 0 || support_margin(m, Servos::Calibrated, j, r) < kRearSideMm) break;
         bool near = height(m, j, r, kTailTip) <= kShareMm;
         for (int leg = 0; leg < planner::kLegs && near; leg++) near = height(m, j, r, kFootLF + leg) <= kShareMm;
         if (!near) break;
         Cand c;
         c.j = j;
         c.r = r;
-        c.score = worst_load(m, Servos::Reseated, j, r).kgcm;
+        c.score = worst_load(m, Servos::Calibrated, j, r).kgcm;
         keep(cand_, &n_cand_, c);
         break;
       }
@@ -519,7 +519,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Tripod tp = rigid(m, j);
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
-        Rest r = rest(m, Servos::Reseated, j, &from);
+        Rest r = rest(m, Servos::Calibrated, j, &from);
         RearStand st;
         if (!stand_ok(m, j, r, &st)) break;
         Cand c;
@@ -551,12 +551,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Tripod tp = rigid(m, t);
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
-        Rest rt = rest(m, Servos::Reseated, t, &from);
+        Rest rt = rest(m, Servos::Calibrated, t, &from);
         if (rt.contacts != kHindTripod || rt.margin < kRearSideMm || m_fabs(rt.roll) > 1) break;
         Joints j;
         if (!front_down(m, t, rt, &j)) break;
         j.a[kTilt] = settle_j_.a[kTilt];
-        Rest r = rest(m, Servos::Reseated, j, &rt);
+        Rest r = rest(m, Servos::Calibrated, j, &rt);
         if ((r.contacts & ~kMay) != 0 || (r.contacts & kHindTripod) != kHindTripod) break;
         bool near = true;
         for (int leg = kLF; leg <= kRF && near; leg++) near = height(m, j, r, kFootLF + leg) <= kShareMm;
@@ -564,7 +564,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Cand c;
         c.j = j;
         c.r = rt;  // its rest with the paws up, for the report
-        c.score = worst_load(m, Servos::Reseated, t, rt).kgcm;
+        c.score = worst_load(m, Servos::Calibrated, t, rt).kgcm;
         keep(cand_, &n_cand_, c);
         break;
       }
@@ -614,7 +614,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         stop_drop_ = load_peak_ = drop_ = 0;
         load_joint_ = 0;
         load_[0] = load_[1] = ServoLoad();
-        cur_ = rest(m, Servos::Reseated, end_);
+        cur_ = rest(m, Servos::Calibrated, end_);
         step_ = Step::Path;
         break;
       }
@@ -644,7 +644,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         }
         ServoLoad& way = load_[fi_ < down_frame_ ? 0 : 1];
         along_.load_over((real)kf_[fi_].dur * (real)KILO_TICK_MS / 1000, 1, &way);
-        way.add(worst_load(m, Servos::Reseated, poses_[fi_], cur_), (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000);
+        way.add(worst_load(m, Servos::Calibrated, poses_[fi_], cur_), (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000);
         track_[fi_] = (int16_t)round_i(-telemetry_pitch(m, cur_) * 16);
         rests_[fi_] = cur_;
         if (++fi_ < n_) break;
@@ -665,12 +665,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         }
         const Joints& to = land_[fi_] == tricks::kNoLanding ? end_ : poses_[land_[fi_]];
         if (sn_ == 0) {
-          sn_ = follow_samples(m, Servos::Reseated, poses_[fi_], to, 3);
+          sn_ = follow_samples(m, Servos::Calibrated, poses_[fi_], to, 3);
           si_ = 1;
           along_ = Along();
           cur_ = rests_[fi_];
         }
-        follow_sample(m, Servos::Reseated, poses_[fi_], to, si_, sn_, &cur_, &along_);
+        follow_sample(m, Servos::Calibrated, poses_[fi_], to, si_, sn_, &cur_, &along_);
         if (++si_ <= sn_) break;
         sn_ = 0;
         if ((along_.contacts & ~kMay) != 0)
@@ -715,7 +715,7 @@ void Rear::frames() {
     // where he still stands on the hind feet and the tail with the paws so
     Joints up = stand_j_;
     set_front(&up, kRearReach[0], kRearReach[1]);
-    Rest r = rest(m, Servos::Reseated, up, &stand_rest_);
+    Rest r = rest(m, Servos::Calibrated, up, &stand_rest_);
     RearStand st;
     if (within_reach(m, up) && stand_ok(m, up, r, &st) && head_clear_mm(m, up) >= kRearHeadClearMm) {
       add("stretch", up, move_ticks(stand_j_, up, kRearQuickDps, ticks(15, tempo)), ticks(15, tempo), ease);
@@ -724,7 +724,7 @@ void Rear::frames() {
       for (int leg = kLF; leg <= kRF; leg++) {
         Joints bat = up;
         set_leg(&bat, leg, kRearTuck[0], kRearTuck[1]);
-        Rest rb = rest(m, Servos::Reseated, bat, &r);
+        Rest rb = rest(m, Servos::Calibrated, bat, &r);
         if (!stand_ok(m, bat, rb, &st) || head_clear_mm(m, bat) < kRearHeadClearMm) continue;
         add(leg == kLF ? "bat_l" : "bat_r", bat, move_ticks(up, bat, kRearQuickDps, 4), ticks(3, tempo), ease);
         add("unbat", up, move_ticks(bat, up, kRearQuickDps, 4), ticks(5, tempo), ease);

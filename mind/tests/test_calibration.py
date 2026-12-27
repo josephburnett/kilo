@@ -5,6 +5,7 @@ C sources, and the numbers `kilo cal show` prints."""
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 
@@ -12,17 +13,19 @@ import pytest
 
 from kilo import calibration as C
 from kilo import cli_cal
+from kilo.log import DEFAULT_DIR
 from kilo.protocol import kilo_protocol as P
-from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_spec
+from kilo.planner.model import BodyModel, zeros_in
 
 BODY = Path(__file__).resolve().parents[2] / "body" / "src" / "core"
 
 
-def kilo_offsets_a16() -> list[int]:
-    """Kilo's calibration as recorded (the model's czp)."""
+def kilo_offsets_a16(czp=BodyModel().czp) -> list[int]:
+    """A calibration, the model's, as the board reports it (CAL_VALUES)."""
     offs = [0] * 16
     for j in C.DRIVEN:
-        offs[j] = round(C.offset_from_czp(j, BodyModel().czp[j]) * 16)
+        offs[j] = round(C.offset_from_czp(j, czp[j]) * 16)
     return offs
 
 
@@ -48,6 +51,18 @@ def test_reach_is_the_models():
         assert C.reach(j, offs[j] / 16) == pytest.approx(BodyModel().joint_reach(j), abs=1e-6)
 
 
+def test_the_zeros_are_what_the_board_reported():
+    """In every recording in which the board reports its calibration, its servos' zeros are the live model's, and in
+    the boots of [[old_zeros]] those of its table (kilo.planner.model zeros_in)."""
+    spec = kilo_spec.load()
+    said = {b["boot"]: {j: C.zero_deg(j, b["calibration"][j]) for j in C.DRIVEN}
+            for b in json.loads((DEFAULT_DIR / "index.json").read_text())["boots"] if b["calibration"]}
+    czp = spec["model"]["servo"]["czp"]
+    assert said and all(z == {j: zeros_in(b, czp)[j] for j in C.DRIVEN} for b, z in said.items()), said
+    for z in spec["old_zeros"]:  # each row is of a boot that reports it, and no longer so
+        assert z["last_boot"] in said and czp[z["joint"]] != z["czp"], z
+
+
 def test_asked_table_is_current():
     assert C.compute_asked() == C.ASKED, "stale: python -m kilo.calibration, paste into kilo/calibration.py"
 
@@ -55,7 +70,7 @@ def test_asked_table_is_current():
 # ---- the numbers pinned -------------------------------------------------------------------------
 def test_the_right_hind_shoulder():
     offs = kilo_offsets_a16()
-    assert offs[10] == -16 * 16 and offs[11] == 2 * 16
+    assert offs[11] == 2 * 16 and C.offset_from_czp(10, zeros_in(5)[10]) == -16
     assert C.reach(10, -16) == pytest.approx((-57.3, 100.0), abs=0.05)  # SIT and the rear-up ask -80
     # what would reach the joint limit forward (-80) and +100 at once (the old rc asked that): +6.7 .. +9.1
     assert C.offsets_covering(10, -80, 100) == pytest.approx((6.69, 9.12), abs=0.01)
@@ -71,7 +86,7 @@ def test_the_right_hind_shoulder():
 
 
 def test_show_flags_every_short_joint():
-    text = "\n".join(C.range_lines(kilo_offsets_a16()))
+    text = "\n".join(C.range_lines(kilo_offsets_a16(zeros_in(5))))  # as he was: the right hind upper leg short too
     assert "joint 12 (left front lower leg): -45 (REST) stops at -32.3" in text
     assert "joint 10 (right hind upper leg): -80 (SIT) stops at -57.3" in text
     assert "joint 10: an offset of +6.7 .. +25.0 reaches all the postures and gaits ask" in text  # (rc's +100 went with it)
@@ -79,6 +94,7 @@ def test_show_flags_every_short_joint():
     # (9: only the old rc asked it past its reach; 0, 2 and 13: the original's tricks the engine plays:
     # play dead's head, angry's and cheers' tail, boxing's right front knee)
     assert flagged == {0, 2, 8, 10, 11, 12, 13, 14}
+    assert not re.search(r"^ ?10 \w+ .*SHORT$", "\n".join(C.range_lines(kilo_offsets_a16())), re.M)
     ok = list(C.ranges([0] * 16))
     assert all(r.reach[0] <= r.reach[1] for r in ok)
 

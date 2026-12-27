@@ -698,12 +698,14 @@ void rush(KeyRig& r) {
   r.body.dist_mm = 0;
 }
 
-// hidden: his own trick turns the beam meanwhile, so the rush is not judged and asks nothing; what a startle would
-// be answered then is asked of the request path itself.
-void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyRig& r), bool hidden = false) {
+// hidden: the rush asks nothing (his own trick turns the beam meanwhile, so it is not judged; he lies down, where the
+// beam meets the floor; or the random mode is off in it); what a startle would be answered then is asked of the request path itself. still: refused, and nothing at all
+// may move him meanwhile, whoever asks.
+void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyRig& r), bool hidden = false, bool still = false) {
   for (uint64_t seed : {3u, 7u, 11u}) {
     MindConfig cfg = MindRig::remote_cfg();
     cfg.seed = seed;
+    if (still) cfg.light_sleep = true, cfg.battery_moves = MindRig::kFreshPack;  // as on Kilo
     KeyRig r(cfg);
     r.press(0xE0);  // A5
     const bool in_mode = r.until([](KeyRig& k) { return k.mind.alive().sitting() && !k.mind.intent().active(); }, 10000) && enter(r);
@@ -714,14 +716,15 @@ void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyR
     if (hidden) {
       const Records none = r.recs();
       for (size_t i = asks; i < none.asks.size(); i++)
-        CHECKF(none.asks[i].r.asker != KILO_REQUEST_ASKER_STARTLE, "%s: startled at his own motion", during);
-      r.mind.requests().startle(nullptr, false);
+        CHECKF(none.asks[i].r.asker != KILO_REQUEST_ASKER_STARTLE, "%s: startled", during);
+      r.mind.requests().startle(r.mind.runner().root().safety(), false);
     }
     r.run_ms(200);
     const Records recs = r.recs();
-    int asked = 0, startles = 0;
+    int asked = 0, startles = 0, granted = 0;
     for (size_t i = asks; i < recs.asks.size(); i++) {
       const kilo_rec_request_t& q = recs.asks[i].r;
+      granted += q.accepted && q.what != KILO_REQUEST_WHAT_RELEASE;
       if (q.asker != KILO_REQUEST_ASKER_STARTLE || q.what != KILO_REQUEST_WHAT_POSTURE) continue;
       if (asked++ == 0)
         CHECKF(q.accepted == (reason == KILO_KEY_REASON_NONE) && q.reason == reason, "%s: accepted %u reason %u", during,
@@ -729,6 +732,9 @@ void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyR
     }
     for (size_t i = choices; i < recs.choices.size(); i++) startles += recs.choices[i] == "startle";
     CHECKF(asked > 0 && startles == (reason == KILO_KEY_REASON_NONE && !hidden), "%s: asked %d, startled %d", during, asked, startles);
+    if (still)
+      CHECKF(granted == 0 && r.mind.kilo().now.owner.mover() == KILO_ACTIVITY_IDLE && !r.mind.player().playing(),
+             "%s: %d granted, %s moves him", during, granted, kilo_activity_name(r.mind.kilo().now.owner.mover()));
     if (reason == KILO_KEY_REASON_NONE)
       CHECKF(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 6000),
              "%s: he does not stand", during);
@@ -800,6 +806,45 @@ const Case kRushes[] = {
          r.body.mode = KILO_MODE_LOW_BATT;
          return r.until([](KeyRig& k) { return k.mind.runner().root().safety() != nullptr; }, 5000);
        });
+     }},
+    {"a rush: the pack low",
+     [] {
+       test_a_rush_startles("the pack low", KILO_KEY_REASON_HELD, [](KeyRig& r) {
+         r.body.batt_mv = 6300;  // under what the moves need; the pack at rest follows
+         return r.until([](KeyRig& k) { return k.mind.runner().root().safety() != nullptr; }, 40000) &&
+                r.until([](KeyRig& k) { return k.mind.kilo().now.owner.mover() == KILO_ACTIVITY_IDLE; }, 30000);
+       }, true, true);
+     }},
+    {"a rush: on his side",
+     [] {
+       test_a_rush_startles("on his side", KILO_KEY_REASON_HELD, [](KeyRig& r) {
+         if (!r.until([](KeyRig& k) { return k.mind.kilo().now.owner.mover() == KILO_ACTIVITY_IDLE; }, 10000)) return false;
+         r.body.roll = -89 * 16;
+         r.body.mode = KILO_MODE_FALLEN;
+         r.body.event(KILO_EVENT_FELL, -1);
+         return r.until([](KeyRig& k) { return k.mind.runner().root().safety() != nullptr; }, 3000);
+       }, false, true);
+     }},
+    {"a rush: maintenance",
+     [] {
+       test_a_rush_startles("maintenance", KILO_KEY_REASON_MAINTENANCE, [](KeyRig& r) {
+         maintain(r, 1);
+         return r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000);
+       }, true, true);
+     }},
+    {"a rush: frozen",
+     [] {
+       test_a_rush_startles("frozen", KILO_KEY_REASON_FROZEN, [](KeyRig& r) {
+         r.press(0xE2);  // C7
+         return r.until([](KeyRig& k) { return k.mind.remote().frozen() && !k.mind.player().playing(); }, 3000);
+       }, true, true);
+     }},
+    {"a rush: asleep",
+     [] {
+       test_a_rush_startles("asleep", KILO_KEY_REASON_HELD, [](KeyRig& r) {
+         r.press(0xA2);  // A7, then nothing
+         return until_held<KILO_ACTIVITY_ASLEEP>(r, 60000);
+       }, true, true);
      }},
 };
 
@@ -912,8 +957,66 @@ void test_c7_in_maintenance() {
   CHECK(maintain(r, 2).why == KILO_KEY_REASON_NONE);
 }
 
-// Maintenance over while he lies on his side: he stays limp where he lies, long past the time his own get-up waits
-// (one refusal recorded, once), and B1 gets him up. After that his own get-up is his again.
+// Left lying on his side, nobody having moved him: he stays limp where he lies, long past the time his own get-up
+// waits. One refusal is recorded, once.
+void check_he_stays_lying(KeyRig& r) {
+  const state::Owner& o = r.mind.kilo().now.owner;
+  const size_t asks = r.recs().asks.size();
+  bool limp = o.left_lying();
+  for (uint32_t i = 0; i < (KILO_LOOP_RIGHTING_BOOT_MS + 10 * KILO_LOOP_RIGHTING_LIE_MS + 60000) / 4; i++) {
+    r.pass();
+    limp = limp && o.limp() && o.mover() == KILO_ACTIVITY_IDLE;
+  }
+  const Records recs = r.recs();
+  int refused = 0, granted = 0;
+  for (size_t i = asks; i < recs.asks.size(); i++) {
+    const kilo_rec_request_t& q = recs.asks[i].r;
+    granted += q.accepted && q.what != KILO_REQUEST_WHAT_RELEASE;
+    refused += !q.accepted && q.asker == KILO_REQUEST_ASKER_MIND && q.reason == KILO_KEY_REASON_LEFT_LYING;
+  }
+  CHECKF(limp && refused == 1 && granted == 0, "limp all along %d, refused %d, granted %d", (int)limp, refused, granted);
+}
+
+bool getting_up(KeyRig& k) { return k.mind.kilo().now.owner.getting_up(); }
+
+// Switched on, or started again in maintenance by a dip of his supply, while he lies on his side: he stays as he lies
+// until a person moves him: B1, B6 or the laptop's stand gets him up, and A5, the random mode, lets him get up himself.
+void test_he_stays_lying_after_a_start() {
+  struct By {
+    const char* name;
+    void (*ask)(KeyRig& r);
+    int asker;  // whose the get-up is then
+  };
+  const By kBy[] = {
+      {"B1", [](KeyRig& r) { r.press(0x4A); }, KILO_REQUEST_ASKER_KEY},
+      {"B6", [](KeyRig& r) { r.press(0x02); }, KILO_REQUEST_ASKER_KEY},
+      {"the laptop", [](KeyRig& r) { r.mind.requests().get_up(request::Asker::Laptop, "test"); }, KILO_REQUEST_ASKER_LAPTOP},
+      {"A5", [](KeyRig& r) { r.press(0xE0); }, KILO_REQUEST_ASKER_MIND},
+  };
+  for (const By& by : kBy) {
+    MindConfig cfg = MindRig::remote_cfg();
+    cfg.seed = 7;
+    cfg.light_sleep = true;
+    cfg.battery_moves = MindRig::kFreshPack;
+    KeyRig r(cfg);
+    r.body.follow_model = false;
+    r.body.posture_model = false;
+    r.body.mode = KILO_MODE_LIMP;
+    r.body.roll = -89 * 16;
+    CHECK(r.until([](KeyRig& k) { return k.mind.estimator().state() == intent::State::OnRightSide; }, 3000));
+    check_he_stays_lying(r);
+    // laid down limp by the laptop he is not moved: still left lying
+    r.mind.requests().posture(request::Asker::Laptop, "limp", -1, "test");
+    r.run_ms(5 * KILO_LOOP_RIGHTING_LIE_MS);
+    CHECKF(r.mind.kilo().now.owner.left_lying() && !getting_up(r), "%s: moved by a limp", by.name);
+    by.ask(r);
+    CHECKF(r.until(getting_up, 3 * KILO_LOOP_RIGHTING_LIE_MS), "%s: he stays lying", by.name);
+    CHECKF(!r.mind.kilo().now.owner.left_lying() && r.mind.kilo().now.owner.asker() == by.asker, "%s: by %u", by.name,
+           r.mind.kilo().now.owner.asker());
+  }
+}
+
+// Maintenance over while he lies on his side: the same, though a key had moved him before it.
 void test_he_stays_lying_after_maintenance() {
   MindConfig cfg = MindRig::remote_cfg();
   cfg.seed = 7;
@@ -926,22 +1029,9 @@ void test_he_stays_lying_after_maintenance() {
   CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
   r.run_ms(KILO_LOOP_RIGHTING_BOOT_MS + 2 * KILO_LOOP_RIGHTING_LIE_MS);  // the first minute after a start is no reason
   maintain(r, 0);
-  const size_t asks = r.recs().asks.size();
-  bool limp = true;
-  for (uint32_t i = 0; i < (10 * KILO_LOOP_RIGHTING_LIE_MS + 60000) / 4; i++) {
-    r.pass();
-    limp = limp && o.limp() && o.mover() == KILO_ACTIVITY_IDLE;
-  }
-  const Records recs = r.recs();
-  int refused = 0, granted = 0;
-  for (size_t i = asks; i < recs.asks.size(); i++) {
-    const kilo_rec_request_t& q = recs.asks[i].r;
-    granted += q.accepted;
-    refused += !q.accepted && q.asker == KILO_REQUEST_ASKER_MIND && q.reason == KILO_KEY_REASON_MAINTENANCE;
-  }
-  CHECKF(limp && refused == 1 && granted == 0, "limp all along %d, refused %d, granted %d", (int)limp, refused, granted);
+  check_he_stays_lying(r);
   r.press(0x4A);  // B1
-  CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.getting_up(); }, 5000) && !o.left_lying());
+  CHECK(r.until(getting_up, 5000) && !o.left_lying());
 }
 
 // Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
@@ -1345,6 +1435,7 @@ int main() {
       CASE(test_the_lean_back_waits),
       CASE(test_frozen_holds_everybody_else),
       CASE(test_c7_in_maintenance),
+      CASE(test_he_stays_lying_after_a_start),
       CASE(test_he_stays_lying_after_maintenance),
       CASE(test_the_newest_key_wins),
       CASE(test_battery_judges_every_asker),

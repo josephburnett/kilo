@@ -449,11 +449,11 @@ bool Alive::stand_fits(const BodyPose& p) const {
   }
   if ((double)planner::stability(model_, xs, zs, 0xF, (planner::real)p.pitch, (planner::real)p.roll) < kStandMarginMm)
     return false;
-  engine::Rest r = engine::rest(model_, engine::Servos::Reseated, j);
-  if ((r.contacts & engine::kFeet) != engine::kFeet && engine::support_margin(model_, engine::Servos::Reseated, j, r) <
+  engine::Rest r = engine::rest(model_, engine::Servos::Calibrated, j);
+  if ((r.contacts & engine::kFeet) != engine::kFeet && engine::support_margin(model_, engine::Servos::Calibrated, j, r) <
                                                           (planner::real)kStandMarginMm)
     return false;
-  return (double)engine::worst_load(model_, engine::Servos::Reseated, j, r).kgcm <= KILO_ALIVE_STAND_LOAD_KGCM;
+  return (double)engine::worst_load(model_, engine::Servos::Calibrated, j, r).kgcm <= KILO_ALIVE_STAND_LOAD_KGCM;
 }
 
 // A standing move: up to five keyframes off STAND, then STAND again. Every move carries the head and the

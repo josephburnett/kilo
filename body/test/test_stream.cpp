@@ -1459,7 +1459,7 @@ static void test_tripod() {
     CHECK(body_goal_balance(b, BAL_KP99) == GOAL_OK);
   }
   // The rear-up's stand (hind legs 45 / -110: the knee bent 20 deg, nearly straight) with Kilo's
-  // calibration ([model.servo] czp, the right hind shoulder re-seated): his left hind knee's servo ends
+  // calibration ([model.servo] czp): his left hind knee's servo ends
   // its travel near -115, so the left foot comes up less than a millimetre. Leaning right 5 deg, the
   // left knee stops at its travel (TELEMETRY limited LB), the foot stays under the same x (the shoulder
   // does not swing it), the correction stops growing there (no wind-up), and he stays leaning: the

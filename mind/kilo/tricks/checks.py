@@ -55,7 +55,7 @@ class Check:
         return out
 
 
-def along(poses, servos: str = "reseated", body: BodyModel | None = None) -> Check:
+def along(poses, servos: str = "calibrated", body: BodyModel | None = None) -> Check:
     """The rigid model from rest in the first pose straight through the others (eleven angles each, canonical
     order)."""
     o = core.struct("kcd_rigid_says")()
@@ -65,7 +65,7 @@ def along(poses, servos: str = "reseated", body: BodyModel | None = None) -> Che
                  o.head_mm)
 
 
-def check(t: Trick, base: str, servos: str = "reseated", body: BodyModel | None = None) -> Check:
+def check(t: Trick, base: str, servos: str = "calibrated", body: BodyModel | None = None) -> Check:
     """The rigid model along the trick, from its base at rest."""
     poses = [[float(a) for a in P.POSTURE_ANGLES[base]]]
     for f in t.frames:

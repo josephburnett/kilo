@@ -14,7 +14,7 @@ using planner::round_i;
 
 namespace {
 
-constexpr Servos kServos = Servos::Reseated;  // the servos as the posture moves take them
+constexpr Servos kServos = Servos::Calibrated;  // the servos as the posture moves take them
 constexpr int kSlots = 16;
 constexpr int kRowBytes = kSlots + 4;  // 16 angles, speed, delay, trigger axis, trigger angle
 const int8_t kLimits[kSlots][2] = KILO_JOINT_LIMITS_INIT;
