@@ -186,10 +186,10 @@ def slope_mv_min(pts: list[tuple[float, int]]) -> float | None:
     return sum((t - mt) * (m - mm) for t, m in pts) / den * 60.0
 
 
-def stretches(samples: Iterable[tuple[float, str, bool, int]], logs: Iterable[tuple[float, str]]) -> list[Stretch]:
-    """samples: (t_s, mode name, servos powered, batt_mv); logs: (t_s, text). Contiguous
-    stretches of one kind; light sleep from the mind's "power: light sleep (" to "power: awake (" lines."""
-    marks = sorted((t, txt) for t, txt in logs if txt.startswith(("power: light sleep (", "power: awake (")))
+def stretches(samples: Iterable[tuple[float, str, bool, int]], sleeps: Iterable[tuple[float, bool]]) -> list[Stretch]:
+    """samples: (t_s, mode name, servos powered, batt_mv); sleeps: (t_s, into light sleep or out of it).
+    Contiguous stretches of one kind."""
+    changes = sorted(sleeps)
     out: list[Stretch] = []
     cur: list[tuple[float, int]] = []
     cur_kind = None
@@ -206,8 +206,8 @@ def stretches(samples: Iterable[tuple[float, str, bool, int]], logs: Iterable[tu
                            sum(m for _, m in cur) / len(cur), None if rate is None else round(rate, 1)))
 
     for t, mode, servos, mv in samples:
-        while mi < len(marks) and marks[mi][0] <= t:
-            asleep = marks[mi][1].startswith("power: light sleep (")
+        while mi < len(changes) and changes[mi][0] <= t:
+            asleep = changes[mi][1]
             mi += 1
         if not mv:
             continue
@@ -237,14 +237,13 @@ def summary(st: list[Stretch]) -> dict[str, dict[str, Any]]:
 
 def from_file(path: str) -> list[Stretch]:
     from kilo.hostlink import enum_name
-    from kilo.logs import flight
+    from kilo.logs import events, flight
 
     s = flight.load(path)
     t0 = s.t_first_us or 0
     samples = [((t - t0) / 1e6, enum_name(P.Mode, m.mode), bool(m.flags & 4), 0 if m.flags & (1 << 9) else m.batt_mv)
                for t, m in s.telemetry()]
-    logs = [((g.t_us - t0) / 1e6, g.text) for g in s.logs]
-    return stretches(samples, logs)
+    return stretches(samples, [((t - t0) / 1e6, asleep) for t, asleep in events.sleeps(s)])
 
 
 def offline(args: argparse.Namespace) -> int:

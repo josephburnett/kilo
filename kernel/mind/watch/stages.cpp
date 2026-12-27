@@ -176,6 +176,17 @@ void span(const Path& p, const Expected& e, int axis, real* lo, real* hi) {
   }
 }
 
+// A reading carried on for lead_us past what the way passes through (a16, signed; 0: not past it).
+real beyond(const Path& p, const Expected& e, int axis, int16_t meas, real rate, uint32_t lead_us) {
+  real lo = 0, hi = 0;
+  span(p, e, axis, &lo, &hi);
+  const real q = (real)meas + rate * (real)lead_us / 1000000;
+  return q > hi ? q - hi : q < lo ? q - lo : (real)0;
+}
+
+// What he stands on all the way into segment i.
+uint8_t stands_on(const Path& p, uint8_t i) { return (uint8_t)(p.seg[i].support & p.seg[i > 0 ? i - 1 : i].support); }
+
 // The hold: started, kept or ended.
 void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judged* out) {
   const auto& n = body.numbers.loops.watch;
@@ -198,6 +209,20 @@ void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judg
 }
 
 }  // namespace
+
+Losing losing(const state::Body& body, const Path& path, const state::Reading& reading, const Expected& e, const Residual& r) {
+  const auto& n = body.numbers.loops.watch;
+  const uint8_t support = stands_on(path, e.seg), axes = balance_axes(support);
+  Losing out;
+  out.may = path.rooms && e.predicted[kRoll] && axes != 3 && (support & 0x0F) != 0;
+  if (!out.may) return out;
+  out.lost = beyond(path, e, kRoll, reading.t.roll, r.rate[kRoll], (axes >> kRoll & 1) != 0 ? board_acts_us(body) : 0);
+  if ((out.lost < 0) != (r.off[kRoll] < 0)) out.lost = 0;
+  out.band = n.band_deg * 16 + (real)path.seg[e.seg].wide;
+  out.grown = (real)r.grown[kRoll];
+  out.least = n.losing_grown_deg * 16;
+  return out;
+}
 
 void judge(const state::Body& body, const Path& path, const At& at, const state::Reading& reading,
            const Expected& e, const Residual& r, const Judged& before, Judged* out) {
@@ -232,35 +257,21 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
 
   if (path.rooms) {
     out->flags = KILO_JUDGED_FLAGS_WATCHED;
-    uint8_t support = (uint8_t)(s.support & (e.seg > 0 ? path.seg[e.seg - 1].support : s.support));
-    uint8_t axes = balance_axes(support);
+    const uint8_t axes = balance_axes(stands_on(path, e.seg));
     const uint32_t board = board_acts_us(body);
     const real reach = (real)(body.balance.max_corr_deg * 16);
     const real follow = (real)(body.balance.slew_deg_per_tick * 16 * 1000) / KILO_TICK_MS;  // a16/s
     const int16_t meas[2] = {reading.t.roll, reading.t.pitch};
-    const bool few = axes != 3 && (support & 0x0F) != 0;
-    bool losing = false;
     int past = -1;
     for (int w = 0; w < 2; w++) {
       if (!e.predicted[w]) continue;
-      const bool balanced = (axes >> w & 1) != 0;
-      const bool takes = balanced && (real)off[w] <= reach && m_fabs(r.rate[w]) <= follow;
+      const bool takes = (axes >> w & 1) != 0 && (real)off[w] <= reach && m_fabs(r.rate[w]) <= follow;
       if (takes) out->flags |= w == kRoll ? KILO_JUDGED_FLAGS_TAKES_ROLL : KILO_JUDGED_FLAGS_TAKES_PITCH;
       out->lead_us[w] = takes ? board : stop_acts_us(body);
-      real lo = 0, hi = 0;
-      span(path, e, w, &lo, &hi);
-      auto beyond = [&](uint32_t lead_us) {  // the reading carried on so long, past what the way passes through
-        real q = (real)meas[w] + r.rate[w] * (real)lead_us / 1000000;
-        return q > hi ? q - hi : q < lo ? q - lo : (real)0;
-      };
-      const real ahead = beyond(out->lead_us[w]);
+      const real ahead = beyond(path, e, w, meas[w], r.rate[w], out->lead_us[w]);
       out->ahead[w] = sat16(round_i(ahead));
       out->room[w] = s.room[w][ahead >= 0 ? 0 : 1];
       if (past < 0 && m_fabs(ahead) > (real)out->room[w]) past = w;
-      const real lost = beyond(balanced ? board : 0);
-      if (w == kRoll)
-        losing = few && (lost < 0) == (r.off[w] < 0) && m_fabs(lost) > n.band_deg * 16 + (real)s.wide &&
-                 (real)r.grown[w] > n.losing_grown_deg * 16;
     }
     if (past >= 0) {
       out->axis = (uint8_t)past;
@@ -268,7 +279,7 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
       out->over = inc(before.over);
       if (out->over >= n.over_readings) out->rule = KILO_WATCH_RULE_ROOM;
     }
-    if (losing) {
+    if (losing(body, path, reading, e, r).past()) {
       out->flags |= KILO_JUDGED_FLAGS_LOSING;
       out->losing = inc(before.losing);
       if (out->rule == KILO_WATCH_RULE_NONE && !s.down && out->losing >= n.over_readings) {

@@ -70,6 +70,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote_.set_behaviour(&runner_hook_);
   remote_.set_events(&recorder_);
   runner_.set_events(&recorder_);
+  alive_.set_events(&recorder_);
   remote_.set_trick_notes(this);
   remote_.set_measure(&measure_hook_);
   measure_.set_observer(this);
@@ -100,7 +101,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
 }
 
 void Mind::attach_recorder(uint8_t* storage, uint32_t bytes) {
-  recorder_.attach(storage, bytes, cfg_.mind_build);
+  recorder_.attach(storage, bytes, cfg_.mind_build, log_.start_us());
   if (!recorder_.attached()) {
     logf(log_, LogLevel::Warn, "flight recorder: %u bytes is too small: nothing is recorded", (unsigned)bytes);
     return;
@@ -559,12 +560,11 @@ void Mind::sound_events() {
 // ---- the signals: the eyes first, the sound if a speaker is connected ----
 
 void Mind::signal(signals::Signal s, const char* why) {
-  char l[80];
-  format(l, sizeof l, "signal %s why=%s", signals::signal_name(s), why);
-  logf(log_, LogLevel::Info, "%s", l);
-  recorder_.note(l);
-  eyes_.show(s, clock_.now_us());
   const char* sound = signals::signal_sound(s);
+  logf(log_, LogLevel::Info, "signal %s why=%s", signals::signal_name(s), why);
+  const kilo_rec_signal_t r = {(uint8_t)(sound != nullptr ? 1 : 0)};
+  recorder_.typed(KILO_WALK_RECORD_SIGNAL, &r, sizeof r, signals::signal_name(s), why);
+  eyes_.show(s, clock_.now_us());
   if (sound != nullptr) say(sound, why, true);
 }
 
@@ -605,10 +605,11 @@ void Mind::eyes_step() {
   eye_driver_.poll(eyes_.look(st, now), guard_.eyes_driven(), now);
 }
 
-void Mind::measure_end(const char* line, const char* reason, bool ok) {
-  recorder_.measure_end(line, reason, ok);
-  if (ok) signal(signals::Signal::Done, "measurement done");
-  else if (!str_eq(reason, "STOPPED")) signal(signals::Signal::Failed, "measurement stopped itself");
+void Mind::measure_end(const kilo_rec_measure_end_t& e, const char* why) {
+  recorder_.measure_end(e, why);
+  if (!e.streamed) return;
+  if (e.reason == KILO_MEASURE_END_DONE) signal(signals::Signal::Done, "measurement done");
+  else if (e.reason != KILO_MEASURE_END_STOPPED) signal(signals::Signal::Failed, "measurement stopped itself");
 }
 
 void Mind::stats(uint64_t now) {

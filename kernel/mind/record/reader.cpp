@@ -35,6 +35,21 @@ bool is_text(uint8_t kind) { return kind == KILO_WALK_RECORD_LOG || kind == KILO
 
 }  // namespace
 
+std::string_view kind_of_file(const uint8_t* data, size_t n) {
+  if (n >= sizeof kKrec - 1 && memcmp(data, kKrec, sizeof kKrec - 1) == 0) return ".krec";
+  if (n >= sizeof kKwalk - 1 && memcmp(data, kKwalk, sizeof kKwalk - 1) == 0) return ".kwalk";
+  return {};
+}
+
+std::vector<uint8_t> as_file(std::string_view meta, const uint8_t* data, size_t n) {
+  if (meta.size() > UINT16_MAX) return {};
+  std::vector<uint8_t> out(kKrec, kKrec + sizeof kKrec - 1);
+  out.push_back((uint8_t)meta.size()), out.push_back((uint8_t)(meta.size() >> 8));
+  out.insert(out.end(), meta.begin(), meta.end());
+  out.insert(out.end(), data, data + n);
+  return out;
+}
+
 bool is_old_frame(uint8_t msg, uint32_t len) {
   return (msg == KILO_MSG_POSE && len == sizeof(kilo_old_feet_t)) || (msg >= 0x20 && msg <= 0x24);
 }
@@ -59,19 +74,17 @@ bool Recording::open(const uint8_t* data, size_t n) {
   *this = Recording();
   bytes_.assign(data, data + n);
   data_at_ = 0;
-  bool contained = false, walk = false;
-  for (const char* magic : {kKrec, kKwalk}) {
-    const size_t m = strlen(magic);
-    if (n < m + 2 || memcmp(data, magic, m) != 0) continue;
-    const size_t len = data[m] | (size_t)data[m + 1] << 8;
+  const std::string_view kind = kind_of_file(data, n);
+  const bool contained = !kind.empty(), walk = kind == ".kwalk";
+  if (contained) {
+    const size_t m = kind == ".krec" ? sizeof kKrec - 1 : sizeof kKwalk - 1;
+    const size_t len = n < m + 2 ? n : data[m] | (size_t)data[m + 1] << 8;
     if (m + 2 + len > n) {
       why_ = "cut off within its meta";
       return false;
     }
     meta_.assign((const char*)data + m + 2, len);
     data_at_ = m + 2 + len;
-    contained = true;
-    walk = magic == kKwalk;
   }
   data_end_ = n;
   const bool in_blocks = n - data_at_ >= 4 && u32(data + data_at_) == KILO_HOST_RECORD_BLOCK_MAGIC;
@@ -87,7 +100,7 @@ bool Recording::open(const uint8_t* data, size_t n) {
     read_blocks();
   }
   settle();
-  if (!typed_) {
+  if (!facts_) {
     make_typed_records(this);
     settle();
   }
@@ -192,6 +205,7 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
       }
     } else if (r.kind >= KILO_WALK_RECORD_PLAY_BEGIN) {
       typed_ = true;
+      facts_ = facts_ || (r.kind >= KILO_WALK_RECORD_START && r.kind <= KILO_WALK_RECORD_FLASH);
     }
     items_.push_back(it);
   }
@@ -226,6 +240,28 @@ std::string_view Recording::text(const Item& i, int k) const {
     s.remove_prefix(end + 1);
   }
   return s.substr(0, s.find('\0'));
+}
+
+std::vector<Recording::Gap> Recording::gaps() const {
+  std::vector<const Block*> have;
+  for (const Block& b : blocks_)
+    if (b.read()) have.push_back(&b);
+  std::stable_sort(have.begin(), have.end(),
+                   [](const Block* a, const Block* b) { return a->boot != b->boot ? a->boot < b->boot : a->seq < b->seq; });
+  std::vector<Gap> out;
+  const Block* before = nullptr;
+  for (const Block* b : have) {
+    if (before != nullptr && before->boot != b->boot) before = nullptr;
+    const uint32_t next = before != nullptr ? before->seq + 1 : 0;
+    if (b->seq > next) out.push_back({b->boot, next, b->seq - next, before != nullptr ? before->t0_us : INT64_MIN, b->t0_us});
+    before = b;
+  }
+  if (before != nullptr) {  // damaged ones after the last that reads
+    uint32_t n = 0;
+    for (const Block& b : blocks_) n += !b.read() && b.offset > before->offset;
+    if (n > 0) out.push_back({before->boot, before->seq + 1, n, before->t0_us, INT64_MIN});
+  }
+  return out;
 }
 
 int64_t Recording::first_us() const {
@@ -268,12 +304,13 @@ bool find_column(std::string_view name, Column* out) {
 }
 
 double value_of(const Recording& r, const Item& i, const Column& c) {
-  const uint32_t size = c.field->type == 'b' || c.field->type == 'B' ? 1 : c.field->type == 'I' ? 4 : 2;
+  const uint32_t size = c.field->type == 'b' || c.field->type == 'B' ? 1 : c.field->type == 'I' || c.field->type == 'i' ? 4 : 2;
   const uint32_t at = c.field->at + c.index * size;
   uint8_t raw[4] = {};
   if (at + size <= i.len) memcpy(raw, r.payload(i) + at, size);
   const uint32_t v = u32(raw);
-  const double x = c.field->type == 'b' ? (double)(int8_t)v : c.field->type == 'h' ? (double)(int16_t)v : (double)v;
+  const double x = c.field->type == 'b' ? (double)(int8_t)v : c.field->type == 'h' ? (double)(int16_t)v
+                   : c.field->type == 'i' ? (double)(int32_t)v : (double)v;
   return x * c.field->factor;
 }
 

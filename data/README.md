@@ -38,7 +38,7 @@ For boot N (the number Kilo's card gives each boot):
 | `rec-card-bN.krec` | the whole boot's flight recording: every frame between the Pi and the board, every log line, every planned move, and the digests of the camera's pictures |
 | `kilo-card-bN.log` | the boot's log as the Pi saved it; its first lines name the mind's build and options and the board's build |
 | `run-bN-<s>s-<kind>-<id>.krec` | one walk or trick cut from the boot, starting `<s>` seconds after the Pi started |
-| `run-bN-....kilolog` | the same walk's frames, for the walk tools |
+| `run-bN-....kilolog` | the same walk's frames, from fetches by older tools; the recording beside it holds them too |
 | `card-bN-body-result.txt`, `card-bN-body.json` | the card's own record of the last board flash, and the board firmware it keeps, as the fetch found them; N is the newest boot then |
 | `*.fit.json` | numbers a fit (`kilo model fit`) took from the recording beside it |
 | `rec-<date>-<time>.krec`, `run-<date>-<time>-...`, `kilo-<date>-<time>.log` | a time range, a run or a log fetched without a boot number, named by the fetching computer's clock |

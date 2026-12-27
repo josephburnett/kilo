@@ -36,7 +36,7 @@ flash did), the last lines of the newest saved log (kilorec/bNNNNNN.log,
 when the flight recorder saves to the card), the recordings. ``--fetch``
 copies every boot the recordings folder (the repository's data/) does not
 hold yet into it (kilo.recordings: rec-card-bN.krec per boot, kilo-card-bN.log,
-run-bN-<s>s-<kind>-<id>.krec per run, a .kilolog per walk, the card's
+run-bN-<s>s-<kind>-<id>.krec per run, the card's
 body-result.txt and body.json as card-bN-...) and refreshes its index.json,
 then, into data/, everything derived from it (kilo.logs.refresh):
 the same files, byte for byte, that ``kilo fetch --host`` writes for the same

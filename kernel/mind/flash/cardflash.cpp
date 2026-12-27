@@ -282,6 +282,7 @@ void CardFlash::decide() {
     case CardAction::Nothing:
       logf(log_, LogLevel::Info, "boot flash check: %s, %s: nothing to do (card read in %u ms)", body, card,
            (unsigned)card_ms);
+      over(CardOutcome::None, card);
       step_ = Step::Done;
       return;
     case CardAction::Refuse:
@@ -291,6 +292,7 @@ void CardFlash::decide() {
       logf(log_, LogLevel::Warn, "boot flash check: %s, %s: NOT flashing:", body, card);
       logf(log_, LogLevel::Warn, "boot flash check: %s", why_);
       record(CardOutcome::Refused, why_);
+      over(CardOutcome::Refused, why_);
       tell(signals::Signal::Refused, "card flash refused");
       step_ = Step::Done;
       return;
@@ -303,6 +305,7 @@ void CardFlash::decide() {
         record(CardOutcome::Same, why_);
       else
         outcome_ = CardOutcome::Same;
+      over(CardOutcome::Same, why_);
       image_.clear();
       step_ = Step::Done;
       return;
@@ -310,6 +313,7 @@ void CardFlash::decide() {
       logf(log_, LogLevel::Warn, "boot flash check: %s, %s: NOT flashing: %s", body, card, why);
       logf(log_, LogLevel::Warn, "boot flash check: it is tried again only once body.bin or body.json change "
            "(kilo card writes them again)");
+      over(CardOutcome::Refused, why);
       image_.clear();
       step_ = Step::Done;
       return;
@@ -335,6 +339,7 @@ void CardFlash::start_flash() {
   flash_us_ = clock_.now_us();
   if (!flasher_.start(image_, false)) {  // poll() checked it is not busy: not expected
     logf(log_, LogLevel::Warn, "boot flash check: the flasher is busy: not flashing");
+    over(CardOutcome::Refused, "the flasher is busy");
     tell(signals::Signal::Failed, "card flash not started");
     image_.clear();
     step_ = Step::Done;
@@ -343,15 +348,28 @@ void CardFlash::start_flash() {
   step_ = Step::Flashing;
 }
 
+void CardFlash::over(CardOutcome outcome, const char* why) {
+  const bool ran = outcome == CardOutcome::Flashed || outcome == CardOutcome::Failed;
+  const BodyState& b = link_.state();
+  static_assert((int)CardOutcome::Flashed == KILO_FLASH_OUTCOME_FLASHED && (int)CardOutcome::Failed == KILO_FLASH_OUTCOME_FAILED &&
+                (int)CardOutcome::Refused == KILO_FLASH_OUTCOME_REFUSED && (int)CardOutcome::Same == KILO_FLASH_OUTCOME_SAME);
+  if (host_ != nullptr)
+    host_->card_flash_over({KILO_FLASH_BY_CARD, (uint8_t)outcome, (uint8_t)(ran ? flasher_.status().error : 0),
+                            facts_.manifest.build, b.has_hello ? b.hello.fw_build : 0},
+                           why);
+}
+
 void CardFlash::finish_flash() {
   const Flasher::Status& s = flasher_.status();
   if (s.phase == KILO_FLASH_PHASE_DONE) {
     format(why_, sizeof why_, "flashed build %08x; the body's HELLO after it reports build %08x reset %s",
            (unsigned)s.build, (unsigned)s.fw_build, reset_cause_name(s.reset_cause));
+    over(CardOutcome::Flashed, why_);
     record(CardOutcome::Flashed, why_);  // no signal: the Mind's ready (dark -> green) follows, which ends the white
   } else {
     format(why_, sizeof why_, "the flash FAILED: %s (STK500 command %02x, attempt %u of %u)", flash_error_name(s.error),
            (unsigned)s.stk_cmd, (unsigned)s.attempt, (unsigned)Flasher::kAttempts);
+    over(CardOutcome::Failed, why_);
     record(CardOutcome::Failed, why_);
     tell(signals::Signal::Failed, "card flash failed");
   }

@@ -204,7 +204,7 @@ class HostServer final : public record::BenchSink {
   void attach_updater(KernelUpdater& updater);
   // Serve WALK_LIST, WALK_FETCH, REC_STATUS_REQ and REC_FETCH from this
   // recorder (it outlives the server). Without one they are answered UNSUPPORTED.
-  void attach_recorder(const record::Recorder& rec) { rec_ = &rec; }
+  void attach_recorder(record::Recorder& rec) { rec_ = &rec; }
   // ... and the card through this saver (REC_SAVE, REC_DELETE, REC_BENCH,
   // earlier boots, saved logs). Without one those are UNSUPPORTED.
   void attach_saver(record::Saver& saver) { saver_ = &saver; }
@@ -368,6 +368,7 @@ class HostServer final : public record::BenchSink {
   void drop_update(const char* why);
   void update_status();
   void update_reboot();
+  void restarting(uint8_t by, bool rest);  // enum restart_by
   // The flight recorder (net/host_records.cpp).
   void walk_list(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t now);
   void walk_fetch(uint32_t i, uint8_t seq, const uint8_t* p);
@@ -429,6 +430,7 @@ class HostServer final : public record::BenchSink {
   int32_t flash_client_ = -1;    // the client receiving into the image, then the one FLASH_STATUS goes to
   bool receiving_ = false;       // FLASH_BEGIN accepted, no COMMIT yet
   bool persist_ = false;         // FLASH_BEGIN.flags PERSIST
+  uint8_t st_flash_said_ = 0;  // the phase flash_status() saw last: a flash's end is recorded once
   uint32_t flash_sent_ = 0;      // the flasher's changes() last sent
 
   // Kernel updates (attach_updater()).
@@ -436,7 +438,7 @@ class HostServer final : public record::BenchSink {
   int32_t update_client_ = -1;   // the client receiving, then the one UPDATE_STATUS goes to
   uint32_t update_sent_ = 0;     // the updater's changes() last sent
 
-  const record::Recorder* rec_ = nullptr;  // attach_recorder()
+  record::Recorder* rec_ = nullptr;  // attach_recorder()
   record::Saver* saver_ = nullptr;         // attach_saver()
   record::MetricsSource* metrics_ = nullptr;
   guard::DistanceGuard* guard_ = nullptr;

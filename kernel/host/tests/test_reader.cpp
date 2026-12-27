@@ -140,8 +140,8 @@ void test_before_the_typed_records() {
   const Play& p = ps[0];
   CHECK(p.made && p.trick == "rear_up" && p.run == 3 && p.play_us == kT0 + 9000 && p.end_us == kT0 + 900000);
   CHECK(p.reason == "FELL" && p.why == "the body fell over" && p.elapsed_ms == 891 && p.battery_mv == 7900);
-  CHECK(p.has_verdict && p.verdict.worst == 366 && p.verdict.worst_frame == 7 && p.verdict.reached == 0xFF);
-  CHECK(!p.verdict.predicted);
+  CHECK(p.has_verdict && p.verdict.worst == 366 && p.verdict.worst_frame == 7 && p.verdict.reached == -1);
+  CHECK(!p.verdict.loaded);
 
   // the same sentences in a recording with one typed record of its own are left alone
   kilo_rec_loop_t loop{};
@@ -149,6 +149,65 @@ void test_before_the_typed_records() {
   Recording t;
   CHECK(open(w.bytes(), &t));
   CHECK(t.typed() && t.of<kilo_rec_key_t>(KILO_WALK_RECORD_KEY).empty());
+}
+
+// A recording that says START reads no sentence and no MARK: words that contradict its records change nothing.
+void test_facts_come_from_records() {
+  Tape w;
+  w.typed(KILO_WALK_RECORD_START, kT0 - 1, kilo_rec_start_t{});
+  kilo_run_mark_t m{};
+  m.id = 3, m.kind = KILO_RUN_KIND_TRICK, m.event = KILO_RUN_EVENT_BEGIN;
+  w.typed(KILO_WALK_RECORD_RUN, kT0, m);
+  kilo_rec_play_begin_t b{};
+  b.run = 3, b.speed = 64;
+  w.typed(KILO_WALK_RECORD_PLAY_BEGIN, kT0, b, std::string("hi", 2));
+  w.mark(kT0 + 2000, "play speed=32 tick=7");
+  kilo_rec_play_start_t s{};
+  s.run = 3, s.tick = 500, s.speed = 64;
+  w.typed(KILO_WALK_RECORD_PLAY_START, kT0 + 9000, s);
+  w.log(kT0 + 10000, "remote A1 (0x45, rear up): trick rear_up started");
+  w.log(kT0 + 11000, "power: light sleep");
+  w.mark(kT0 + 12000, "end reason=FELL why=words");
+  kilo_telemetry_t t = telemetry(520, 1);
+  w.frame(kT0 + 40000, KILO_MSG_TELEMETRY, t);
+  kilo_rec_expected_t e{};
+  e.tick = 520, e.move = KILO_WATCH_MOVE_PLAY, e.flags = KILO_EXPECTED_FLAGS_PITCH;
+  w.typed(KILO_WALK_RECORD_EXPECTED, kT0 + 40001, e);
+  w.typed(KILO_WALK_RECORD_PATH, kT0 + 9000, kilo_rec_path_t{});
+  for (const uint16_t tick : {(uint16_t)520, (uint16_t)999}) {  // the second names a reading that is not there
+    kilo_rec_residual_t d{};
+    d.tick = tick, d.pitch = -40, d.grown_pitch = 120;
+    w.typed(KILO_WALK_RECORD_RESIDUAL, kT0 + 40002, d);
+  }
+  for (const uint16_t tick : {(uint16_t)520, (uint16_t)999}) {
+    kilo_rec_verdict_t v{};
+    v.run = 3, v.has_worst = 1, v.worst = -40, v.worst_axis = 1, v.worst_tick = tick;
+    w.typed(KILO_WALK_RECORD_VERDICT, kT0 + 50000, v, std::string("hi", 2));
+  }
+  kilo_rec_play_end_t end{};
+  end.run = 3, end.reason = KILO_PLAY_END_DONE;
+  w.typed(KILO_WALK_RECORD_PLAY_END, kT0 + 60000, end, std::string("hi", 2));
+  Recording r;
+  CHECK(open(w.bytes(), &r));
+  CHECK(r.facts() && r.of<kilo_rec_key_t>(KILO_WALK_RECORD_KEY).empty() && sleeps(r).empty());
+  const auto ps = plays(r);
+  CHECK(ps.size() == 1);
+  if (ps.size() != 1) return;
+  CHECK(!ps[0].made && ps[0].play_us == kT0 + 9000 && ps[0].base_tick == 500 && ps[0].speed == 64 && ps[0].reason == "DONE");
+  CHECK(ps[0].has_verdict && ps[0].verdict.has_worst && !ps[0].verdict.found);  // (the last one's: said, not made up)
+  int lost = -1;
+  const auto x = watched(r, INT64_MIN, INT64_MAX, &lost);
+  CHECK(x.size() == 1 && lost == 1 && x[0].off[1] == -40 && x[0].grown[1] == 120);
+}
+
+void test_the_file_it_is_kept_in() {
+  Tape w;
+  w.frame(kT0, KILO_MSG_TELEMETRY, telemetry(1, 0));
+  const std::vector<uint8_t> blocks = w.bytes();
+  const std::vector<uint8_t> f = as_file("{\"boot\": 7}", blocks.data(), (uint32_t)blocks.size());
+  Recording r;
+  CHECK(open(f, &r) && r.items().size() == 1 && r.garbage() == 0);
+  CHECK(kind_of_file(f.data(), (uint32_t)f.size()) != kind_of_file(blocks.data(), (uint32_t)blocks.size()));
 }
 
 void test_a_saved_log() {
@@ -259,6 +318,8 @@ int main() {
   test_older_and_newer_structs();
   test_streams_by_name();
   test_before_the_typed_records();
+  test_facts_come_from_records();
+  test_the_file_it_is_kept_in();
   test_a_saved_log();
   test_mark_lines();
   test_damage();

@@ -497,6 +497,7 @@ struct FakeEvents : record::EventLog {
   void request(uint8_t, uint8_t, bool, uint8_t, uint8_t, uint8_t, uint32_t, const char*, const char*) override {}
   void want(const kilo_now_want_t&, const char*, const char*, const char*) override {}
   void move_refused(const char*, const char*) override {}
+  void trick_choice(uint8_t, bool, const char*, const char*) override {}
   void choice(const char* name, const char* reason, uint8_t, uint8_t, uint8_t, uint8_t) override {
     chosen.push_back(name);
     reasons.push_back(reason);

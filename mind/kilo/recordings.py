@@ -13,7 +13,6 @@ For boot N (its number on the card, in every block's header):
     run-bN-<s>s-<kind>-<id>.krec    each run in it: the blocks its span touches
                                     (kilo.logs.flight.span_of); <s> its start on
                                     the mind's clock in whole seconds
-    run-bN-<s>s-walk-<id>.kilolog   a walk's frames (kilo.logs.walkrec.to_kilolog)
     card-bN-body-result.txt         the card's body-result.txt (what the last boot flash check did) and
     card-bN-body.json               body.json (the body image it keeps the body on), as they were at the
                                     fetch; N the newest boot: the one the card's kilorec/ ends with, or
@@ -55,7 +54,7 @@ from typing import Callable
 
 from kilo import pictures
 from kilo.core import recording
-from kilo.logs import flight, walkrec
+from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 
 
@@ -196,25 +195,18 @@ def write_blocks(path: Path, meta: dict, data: bytes) -> bytes:
     return kept
 
 
-def write_run(out: Path, boot: int, run: flight.RunSpan, data: bytes, live: bool = False) -> tuple[list[Path], str]:
-    """One run's file (and its .kilolog for a walk) from the blocks around it; the files and a note."""
+def write_run(out: Path, boot: int, run: flight.RunSpan, data: bytes, live: bool = False) -> tuple[Path, str]:
+    """One run's file from the blocks around it, and a note."""
     meta = run_meta(boot, run.kind, run.id, live)
     data = pictures.to_repository(data, pictures.Store())
     s = flight.parse_blocks(data, meta)
     start_s = int((run.begin_us if run.begin_us is not None else (s.t_first_us or 0)) / 1e6)
     stem = run_stem(out, boot, start_s, run.kind, run.id)
     path = _replace(stem.with_suffix(".krec"), lambda p: flight.write_file(p, meta, data))
-    paths, note = [path], ""
-    if run.kind == "walk":
-        try:
-            wk = flight.walk_of(s, s.run(run.id))
-            paths.append(_replace(stem.with_suffix(".kilolog"), lambda p: walkrec.to_kilolog(wk, p)))
-            note = f" (+ {paths[-1].name})"
-        except (ValueError, KeyError) as e:
-            note = f" (no .kilolog: {e})"
+    note = ""
     if run.end_us is None:
         note += " (its end is not in the recording: cut off)" if not live else " (still running)"
-    return paths, note
+    return path, note
 
 
 def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live: bool = False) -> Written:
@@ -242,10 +234,10 @@ def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live
         if live and run.end_us is None:
             run_lines.append(f"  {run.kind} {run.id}: still running, not written")
             continue
-        paths, note = write_run(out, boot, run, part, live)
-        w.paths += paths
+        path, note = write_run(out, boot, run, part, live)
+        w.paths.append(path)
         w.runs.append(run.id)
-        run_lines.append(f"  {run.kind} {run.id}: -> {paths[0]}{note}")
+        run_lines.append(f"  {run.kind} {run.id}: -> {path}{note}")
     rec = _replace(boot_file(out, boot), lambda p: flight.write_file(p, meta, data))
     w.paths.append(rec)
     w.lines.append(f"boot {boot}: {fetched} bytes, {len(s.blocks)} blocks, {len(s.runs)} runs -> {rec}{tag}"

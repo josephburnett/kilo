@@ -36,7 +36,7 @@ def test_print_power(capsys) -> None:
 
 def test_stretches() -> None:
     # 3 min idle at -60 mV/min, 2 min walking, then light sleep for 5 min at -6 mV/min after a 50 mV jump up
-    samples, logs = [], []
+    samples, sleeps = [], []
     t, mv = 0.0, 8000.0
     while t < 180:
         samples.append((t, "IDLE", True, int(mv)))
@@ -46,22 +46,22 @@ def test_stretches() -> None:
         samples.append((t, "STREAM", True, int(mv)))
         t += 0.04
         mv -= 0.05
-    logs.append((t, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)"))
+    sleeps.append((t, True))
     mv += 50
     t0 = t
     while t < t0 + 300:
         samples.append((t + 0.001, "LIMP", False, int(mv)))
         t += 0.04
         mv -= 0.004
-    logs.append((t, "power: awake (key:B6) after 5 min 0 s asleep"))
+    sleeps.append((t, False))
     samples.append((t + 0.01, "IDLE", True, int(mv)))
-    st = C.stretches(samples, logs)
+    st = C.stretches(samples, sleeps)
     assert [g.kind for g in st] == ["idle", "walking", "asleep", "idle"]
     assert abs(st[0].mv_per_min - (-60)) < 2 and abs(st[1].mv_per_min - (-75)) < 3
     assert abs(st[2].mv_per_min - (-6)) < 1 and st[3].mv_per_min is None
     summ = C.summary(st)
     assert summ["asleep"]["mv_per_min"] == st[2].mv_per_min and summ["idle"]["s"] > 179
-    # LIMP without the sleep lines is limp; no battery (0 mV) is skipped
+    # LIMP without a sleep is limp; no battery (0 mV) is skipped
     st = C.stretches([(0.0, "LIMP", False, 7000), (1.0, "IDLE", False, 0), (2.0, "IDLE", True, 7000)], [])
     assert [g.kind for g in st] == ["limp", "idle"]
 

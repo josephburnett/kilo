@@ -171,7 +171,7 @@ PIC := -fPIC -fno-semantic-interposition
 HEADER_PY := $(REPO)/mind/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
-$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h planner/model.h engine/gait.h engine/solve.h)
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h engine/gait.h engine/solve.h)
 	$(PYTHON) $(HEADER_PY) core $@
 	@touch $@
 $(LAYOUT_OBJS): $(LAYOUT)

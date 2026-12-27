@@ -15,17 +15,19 @@ from typing import Any
 import pytest
 
 from kilo import cli
+from kilo.core import recording
 from kilo.logs import decode, flight, proto2, trickrec, walkrec
 from kilo.protocol import kilo_protocol as P
 from pathlib import Path
 
 from kilo.tricks.model import Keyframe, Trick, phase_ticks, pose
-from built import HEADER, bare_walk, blocks, frame, log, mark, rec, run_mark
+from built import HEADER, bare_walk, blocks, frame, log, mark, rec, run_mark, typed
 from test_hostlink import FakeMind
 from test_walks import synthetic, walk_records
 
 T0 = 5_000_000  # the mind's clock at the first block, us
 TEL_US = 20000
+R = P.WalkRecord
 
 
 # ---- building blocks as the mind does --------------------------------------------------
@@ -38,6 +40,13 @@ def tel(t_us: int, tick: int, nose_up: float = 0.0, roll: float = 0.0, mode: int
     return frame(P.WalkRecord.RX, t_us, m, tick)
 
 
+def watched(t_us: int, tick: int, nose_up: float, off: float, roll: float = 0.0, roll_off: float = 0.0) -> list:
+    """The watch's account of a reading: where the model had him (deg), how far off he was."""
+    return [typed(t_us + 1, R.EXPECTED, P.RecExpected(tick=tick, move=int(P.WatchMove.PLAY), flags=int(
+                P.ExpectedFlags.ROLL | P.ExpectedFlags.PITCH), roll=round(roll * 16), pitch=round(-nose_up * 16))),
+            typed(t_us + 2, R.RESIDUAL, P.RecResidual(tick=tick, roll=round(roll_off * 16), pitch=round(-off * 16)))]
+
+
 def event(t_us: int, code: int, arg: int = 0) -> tuple[int, int, bytes]:
     return frame(P.WalkRecord.RX, t_us, P.Event(code=int(code), arg=arg, tick=0, epoch=4))
 
@@ -46,8 +55,7 @@ def event(t_us: int, code: int, arg: int = 0) -> tuple[int, int, bytes]:
 # (as protocol 2 recorded it: TRICK_PLAY, mode TRICK, the body's keyframe in
 # TELEMETRY's trick_frame byte, now `limited`: kilo.logs.proto2). The staged rear-up's tricks are not
 # made any more (the engine makes the rear-up): their definitions as played are
-# fixtures, and the run carries its own prediction as the mind's `path` MARKs do now. Any other name: four
-# frames of no prediction (a recording made before every move carried one).
+# fixtures, and the run carries the watch's readings. Without `path`: a run of MARKs, no prediction in it.
 FIXTURES = Path(__file__).parent / "fixtures"
 OLD_TRICKS = {"rear_up_2": lambda: json.loads((FIXTURES / "trick_rear_up_2_2026_11_22.json").read_text()),
               "rear_up": lambda: json.loads((FIXTURES / "rear_up_2026_12_01_b20.json").read_text())["trick"]}
@@ -61,7 +69,7 @@ def old_trick(name: str) -> Trick:
 
 
 def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None = "rise", end: str = "FELL",
-                  key: str | None = None, crc: str | None = None, path: bool = True) -> tuple[list, float]:
+                  key: str | None = None, path: bool = True) -> tuple[list, float]:
     t = old_trick(name)
     src = t.source
     durs = [f.dur for f in t.frames]
@@ -74,17 +82,21 @@ def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None =
     out.append(log(T0 + 1_000_000, "remote B2 (0x0E, rear_up_2): trick rear_up_2 started"))
     out.append(event(begin - 50_000, P.EventCode.IR_KEY, 0x0E))
     out.append(run_mark(begin, run_id, P.RunKind.TRICK, P.RunEvent.BEGIN))
-    crc = f"{t.crc16():04x}" if crc is None else crc
-    out.append(mark(begin, f"trick id={run_id} format=2 trick={name} stage=2 tid=77 crc={crc} frames={len(durs)} "
-                           f"speed=64 mirror=0 mind_build=12345678 body_build=45524f43 battery_mv=7900 mode=IDLE "
-                           f"by=remote"))
-    out.append(mark(begin + 10, "frames dur=" + ",".join(map(str, durs)) + " hold=" + ",".join(map(str, holds))
-                    + f" loop=0,0,0"))
     if path:
-        out.append(mark(begin + 11, "path names=" + ",".join(names)))
-        out.append(mark(begin + 12, "path predicted=" + ",".join(str(int(round(v * 10))) for v in pred) + " band=100"))
-    out.append(mark(play, "play speed=64"))
-    # the keyframes' times and the prediction (as trickrec computes it, independently here)
+        out += [typed(T0, R.START, P.RecStart(clock_lo=1_000_000, walk_format=P.HOST_WALK_FORMAT)),
+                typed(begin, R.PLAY_BEGIN, P.RecPlayBegin(run=run_id, by=int(P.PlayBy.REMOTE), speed=64, frames=len(durs),
+                                                          battery_mv=7900), {"trick": name})]
+        out += [typed(begin + 1 + k, R.PLAY_FRAME, P.RecPlayFrame(run=run_id, frame=k, dur=d, hold=h), {"name": n})
+                for k, (d, h, n) in enumerate(zip(durs, holds, names))]
+        out.append(typed(play, R.PLAY_START, P.RecPlayStart(run=run_id, speed=64)))
+    else:
+        out += [mark(begin, f"trick id={run_id} format=2 trick={name} stage=2 tid=77 crc=beef frames={len(durs)} "
+                            f"speed=64 mirror=0 mind_build=12345678 body_build=45524f43 battery_mv=7900 mode=IDLE "
+                            f"by=remote"),
+                mark(begin + 10, "frames dur=" + ",".join(map(str, durs)) + " hold=" + ",".join(map(str, holds))
+                     + " loop=0,0,0"),
+                mark(play, "play speed=64")]
+    # the keyframes' times and the model's path over them
     starts, tt = [], 0
     for d, h in zip(durs, holds):
         starts.append((tt, tt + phase_ticks(d), tt + phase_ticks(d) + phase_ticks(h)))
@@ -111,25 +123,31 @@ def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None =
                         nu = pred[k]
                     break
                 prev = pred[k]
-        rate = 0.0
+        rate, model = 0.0, nu
         if tip_s is not None and s > tip_s:
             nu += 30 * (s - tip_s)  # over backwards
             rate = 30.0
         mode = proto2.MODE_TRICK if 0 <= s <= end_s else P.Mode.IDLE
         out.append(tel(t_us, tick, nu, mode=mode, batt=7900 - int(max(0, s) * 10), frame_k=fk if mode == proto2.MODE_TRICK
                        else 0xFF, rate_pitch=rate))
+        if path and 0 <= s <= end_s:
+            out += watched(t_us, tick, model, nu - model)
         tick += 1
         t_us += TEL_US
     end_us = play + int(end_s * 1e6)
     if key is not None:
         out.append(event(end_us - 100_000, P.EventCode.IR_KEY, 0x02))
-        out.append(mark(end_us - 90_000, f"key {key}"))
-        out.append(log(end_us - 90_000, key))
+        out.append(typed(end_us - 90_000, R.KEY, P.RecKey(arg=0x02, outcome=int(P.KeyOutcome.ACCEPTED)), {"grid": key, "label": "stand"}))
     if end == "FELL":
         out.append(event(end_us - 20_000, P.EventCode.FELL))
     out.append(rec(P.WalkRecord.TX, play - 20_000, bytes([0x23, 0, 4, 77, 64, 0])))  # TRICK_PLAY (protocol 2)
-    out.append(mark(end_us, f"end reason={end} elapsed_ms={int(end_s * 1000)} expected_ticks={tt} battery_mv=7850 "
-                            f"mode=FALLEN why=the body fell"))
+    if path:
+        out.append(typed(end_us, R.PLAY_END, P.RecPlayEnd(run=run_id, reason=int(P.PlayEnd[end]), battery_mv=7850,
+                                                          elapsed_ms=int(end_s * 1000), expected_ticks=tt),
+                         {"trick": name, "why": "the body fell"}))
+    else:
+        out.append(mark(end_us, f"end reason={end} elapsed_ms={int(end_s * 1000)} expected_ticks={tt} battery_mv=7850 "
+                                f"mode=FALLEN why=the body fell"))
     out.append(run_mark(end_us + 10, run_id, P.RunKind.TRICK, P.RunEvent.END))
     out.append(log(end_us + 20, f"trick {name}: TRICK_DONE {end}"))
     return out, tip_s
@@ -161,9 +179,9 @@ def test_a_walk_in_blocks_reads_as_before():
     """The synthetic walk of test_walks, as format-2 blocks with RUN marks:
     the same summary as from its format-1 records."""
     w1 = bare_walk(synthetic(300))
-    recs = [run_mark(T0 + 1_000_000, 4, P.RunKind.WALK, P.RunEvent.BEGIN)]
+    recs = [run_mark(T0 + 1_000_000, 7, P.RunKind.WALK, P.RunEvent.BEGIN)]
     recs += [rec(kind, T0 + 1_000_000 + t, payload) for t, kind, payload in walk_records(300)]
-    recs.append(run_mark(recs[-1][0] + 1, 4, P.RunKind.WALK, P.RunEvent.END))
+    recs.append(run_mark(recs[-1][0] + 1, 7, P.RunKind.WALK, P.RunEvent.END))
     recs += [tel(T0 + j * TEL_US, j) for j in range(40)]  # the pre-roll's idle telemetry
     w2 = walkrec.walk_in(flight.parse_blocks(blocks(recs)))
     s1, s2 = walkrec.summarize(w1), walkrec.summarize(w2)
@@ -177,7 +195,7 @@ def test_trick_tip_over_is_found_at_its_keyframe():
     s = flight.parse_blocks(blocks(recs))
     assert [r.label for r in s.runs] == ["trick 3"]
     tr = trickrec.trick_run(s)
-    assert tr.name == "rear_up_2" and tr.stage == "2" and tr.play_us is not None
+    assert tr.name == "rear_up_2" and tr.play_us is not None
     a = trickrec.analyze(tr)
     assert a["has_prediction"] and a["played"]
     kf = {k["name"]: k for k in a["keyframes"]}
@@ -203,91 +221,73 @@ def test_trick_tip_over_is_found_at_its_keyframe():
 
 def test_trick_without_a_tip_and_stopped_by_a_key(tmp_path):
     recs, _ = trick_records(name="rear_up", run_id=5, tip_at=None, end="STOPPED",
-                            key="remote B6 (0x02, stand): trick stopped")
+                            key="B6")
     s = flight.parse_blocks(blocks(recs))
     a = trickrec.analyze(trickrec.trick_run(s, s.run(5)))
     assert a["tip_over"] is None and a["end"]["reason"] == "STOPPED"
-    assert a["stopped_by"] == "remote B6 (0x02, stand): trick stopped"
+    assert a["stopped_by"] == "B6 (0x02, stand)"
     assert abs(a["error"]["max_deg"]) < 0.5
     p = trickrec.write_csv(trickrec.rows(trickrec.trick_run(s)), tmp_path / "t.csv")
     hdr = next(csv.reader(open(p)))
     assert tuple(hdr) == trickrec.CSV_FIELDS
 
 
-def test_a_trick_with_a_roll_prediction_and_two_line_marks():
-    """The original firmware's tricks (engine/skill.h): the frames MARK on two lines, the path
-    on one line each, with the roll predicted at each frame's end; the rows and the analysis carry it."""
+def scratch(run_id: int, end: str, stop_tick: int | None = None, roll: float = 2.0) -> tuple[list, int]:
+    """A run of three frames (in, r0, back; r0 leans 10 deg nose up, 5 to the side), level but for `roll`; stopped by
+    the watch at that tick, its landing to the end."""
     begin = T0 + 1_000_000
     play = begin + 200_000
-    recs = [run_mark(begin, 7, P.RunKind.TRICK, P.RunEvent.BEGIN),
-            mark(begin, "trick id=7 format=2 trick=scratch tid=9 crc=abcd frames=3 speed=64 mirror=0 "
-                        "battery_mv=7900 mode=IDLE by=remote"),
-            mark(begin + 1, "frames dur=10,10,10"),
-            mark(begin + 2, "frames hold=0,5,0 loop=0,0,0"),
-            mark(begin + 3, "path names=in,r0,back"),
-            mark(begin + 4, "path predicted=0,100,0"),
-            mark(begin + 5, "path roll=0,50,0"),
-            mark(begin + 6, "path band=0"),
-            mark(play, "play speed=64")]
-    end_us = play + 35 * TEL_US
+    recs = [run_mark(begin, run_id, P.RunKind.TRICK, P.RunEvent.BEGIN),
+            typed(begin, R.PLAY_BEGIN, P.RecPlayBegin(run=run_id, frames=3, speed=64, battery_mv=7900), {"trick": "scratch"}),
+            *(typed(begin + 1 + i, R.PLAY_FRAME, P.RecPlayFrame(run=run_id, frame=i, dur=10, hold=h), {"name": n})
+              for i, (n, h) in enumerate((("in", 0), ("r0", 5), ("back", 0)))),
+            typed(play, R.PLAY_START, P.RecPlayStart(run=run_id, speed=64))]
+    end_us, stop = play + 35 * TEL_US, None if stop_tick is None else play + stop_tick * TEL_US
     for j in range(80):
         t = begin - 400_000 + j * TEL_US
-        recs.append(tel(t, j, roll=2.0, mode=P.Mode.STREAM if play <= t <= end_us else P.Mode.IDLE))
-    recs += [mark(end_us, "end reason=DONE elapsed_ms=700 expected_ticks=35 battery_mv=7900 mode=IDLE why="),
-             run_mark(end_us + 1, 7, P.RunKind.TRICK, P.RunEvent.END)]
-    tr = trickrec.trick_run(flight.parse_blocks(blocks(recs)))
-    assert tr.frames_mark["dur"] == "10,10,10" and tr.frames_mark["hold"] == "0,5,0"
+        recs.append(tel(t, j, roll=roll, mode=P.Mode.STREAM if play <= t <= end_us else P.Mode.IDLE))
+        if play <= t <= (stop or end_us):
+            at = 10 <= (t - play) // TEL_US < 25
+            recs += watched(t, j, 10.0 * at, -10.0 * at, 5.0 * at, roll - 5.0 * at)
+    if stop is not None:
+        recs.append(typed(stop, R.PLAY_STOP, P.RecPlayStop(run=run_id, cause=int(P.StopCause.WATCH)), {"trick": "scratch"}))
+    recs += [typed(end_us, R.PLAY_END, P.RecPlayEnd(run=run_id, reason=int(P.PlayEnd[end])), {"trick": "scratch"}),
+             run_mark(end_us + 1, run_id, P.RunKind.TRICK, P.RunEvent.END)]
+    return recs, stop
+
+
+def test_a_trick_against_the_watch_s_readings_on_both_axes():
+    tr = trickrec.trick_run(flight.parse_blocks(blocks(scratch(7, "DONE")[0])))
+    assert [(f["name"], f["dur"], f["hold"]) for f in tr.frames] == [("in", 10, 0), ("r0", 10, 5), ("back", 10, 0)]
     a = trickrec.analyze(tr)
     assert a["has_prediction"] and a["has_roll_prediction"]
     kf = {k["name"]: k for k in a["keyframes"]}
     assert kf["r0"]["pred_end_deg"] == 10.0 and kf["r0"]["pred_roll_end_deg"] == 5.0
-    assert kf["r0"]["meas_roll_end_deg"] == 2.0
-    rows = [r for r in trickrec.rows(tr) if r["keyframe_name"] == "r0" and r["since_play_s"] >= 0.4]
-    assert rows and all(r["pred_roll_deg"] == 5.0 and r["roll_err_deg"] == -3.0 for r in rows)
-    text = trickrec.format_analysis(a)
-    assert "roll: predicted measured" in text and "roll error" in text
+    assert kf["r0"]["meas_roll_end_deg"] == 2.0 and kf["r0"]["max_err_deg"] == -10.0
+    rows = [r for r in trickrec.rows(tr) if r["keyframe_name"] == "r0"]
+    assert len(rows) == 15 and all(r["pred_roll_deg"] == 5.0 and r["roll_err_deg"] == -3.0 for r in rows)
+    assert a["roll_error"]["max_deg"] == -3.0
 
 
 def test_a_stopped_trick_s_landing_is_not_its_keyframes():
-    """A play stopped (the mind's `stop` MARK): the TELEMETRY after it is the landing's, not
-    the frames' at their times from the play (the host suite's rear-up: a slow landing ran past the
-    looks' times and they read as reached)."""
-    begin = T0 + 1_000_000
-    play = begin + 200_000
-    stop = play + 12 * TEL_US  # in r0 (from 10 ticks)
-    end_us = play + 35 * TEL_US
-    recs = [run_mark(begin, 8, P.RunKind.TRICK, P.RunEvent.BEGIN),
-            mark(begin, "trick id=8 format=2 trick=scratch tid=9 crc=abcd frames=3 speed=64 mirror=0 "
-                        "battery_mv=7900 mode=IDLE by=remote"),
-            mark(begin + 1, "frames dur=10,10,10"),
-            mark(begin + 2, "frames hold=0,5,0 loop=0,0,0"),
-            mark(begin + 3, "path names=in,r0,back"),
-            mark(begin + 4, "path predicted=0,100,0"),
-            mark(play, "play speed=64"),
-            mark(stop, "stop")]
-    for j in range(80):
-        t = begin - 400_000 + j * TEL_US
-        recs.append(tel(t, j, mode=P.Mode.STREAM if play <= t <= end_us else P.Mode.IDLE))
-    recs += [mark(end_us, "end reason=STOPPED elapsed_ms=700 expected_ticks=35 battery_mv=7900 mode=IDLE why="),
-             run_mark(end_us + 1, 8, P.RunKind.TRICK, P.RunEvent.END)]
+    """The TELEMETRY after a stop is the landing's, not the frames' at their times from the play (a slow landing
+    runs past the last frames' times: they were not reached)."""
+    recs, stop = scratch(8, "STOPPED", stop_tick=12)  # in r0 (from 10 ticks)
     tr = trickrec.trick_run(flight.parse_blocks(blocks(recs)))
     assert tr.stop_us == stop
     kf = {k["name"]: k for k in trickrec.analyze(tr)["keyframes"]}
     assert kf["in"]["reached"] and kf["r0"]["reached"] and not kf["back"]["reached"]
-    assert all(r["keyframe"] is None for r in trickrec.rows(tr) if r["since_play_s"] is not None
-               and r["since_play_s"] > 12 * TEL_US / 1e6)
+    assert all(r["keyframe"] is None and r["pred_nose_up_deg"] is None for r in trickrec.rows(tr)
+               if r["since_play_s"] is not None and r["since_play_s"] > 12 * TEL_US / 1e6)
 
 
 def test_an_old_recording_without_a_prediction():
-    """A run with no prediction of its own (a recording made before every move carried one): the
-    keyframes are numbered, nothing is predicted here, and the analysis says where to look
-    (kilo.logs tricks asks the predictor)."""
-    recs, _ = trick_records(name="wash_face", run_id=5, tip_at=None, end="STOPPED", crc="beef", path=False)
+    """A run of MARKs with neither the watch's readings nor POSE keys: the keyframes are numbered, nothing is predicted."""
+    recs, _ = trick_records(name="wash_face", run_id=5, tip_at=None, end="STOPPED", path=False)
     s = flight.parse_blocks(blocks(recs))
     a = trickrec.analyze(trickrec.trick_run(s, s.run(5)))
-    assert not a["has_prediction"] and "source_note" not in a
+    assert not a["has_prediction"]
     assert [k["name"] for k in a["keyframes"]][:2] == ["frame 0", "frame 1"]
-    assert "asks the predictor" in trickrec.format_analysis(a)
 
 
 def test_a_refused_trick():
@@ -304,45 +304,11 @@ def test_a_refused_trick():
     assert "REFUSED: battery 7100 mV (needs 7400)" in text and "not played" in text
 
 
-def test_the_stage_reached_labels_a_staged_trick():
-    # the mind: the stage allowed at the start, each rise (A1) and top reached, the end's
-    recs = [run_mark(T0, 9, P.RunKind.TRICK, P.RunEvent.BEGIN),
-            mark(T0, "trick id=9 format=2 trick=rear_up_3 stage=1 of=3 tid=5 crc=0 frames=12 speed=64 mirror=0 "
-                     "battery_mv=7900 mode=IDLE by=remote"),
-            mark(T0 + 100, "rear_up: up to stage 1 (of 3)"),
-            mark(T0 + 200, "stage allowed=1 reached=1 of=3"),
-            mark(T0 + 300, "stage allowed=2 reached=1 of=3"),
-            mark(T0 + 400, "end reason=STOPPED elapsed_ms=9000 expected_ticks=900 battery_mv=7800 mode=IDLE "
-                           "stage=2 of=3 reached=1 why="),
-            run_mark(T0 + 500, 9, P.RunKind.TRICK, P.RunEvent.END)] + [tel(T0 + i * TEL_US, i) for i in range(10)]
-    s = flight.parse_blocks(blocks(recs))
-    tr = trickrec.trick_run(s)
-    assert (tr.stage, tr.stage_of, tr.stage_reached) == ("2", "3", "1")
-    a = trickrec.analyze(tr, source={})
-    assert "trick run 9: rear_up stage 2 of 3 (reached 1), mind" in trickrec.format_analysis(a)
-    # without the end's fields (a run still open): the last stage MARK
-    s = flight.parse_blocks(blocks(recs[:5] + recs[6:]))
-    assert trickrec.trick_run(s).stage == "2"
-    # an older mind: the build's stage only, as it was
-    old = [run_mark(T0, 9, P.RunKind.TRICK, P.RunEvent.BEGIN),
-           mark(T0, "trick id=9 format=2 trick=rear_up_3 stage=3 tid=5 crc=0 frames=12 speed=64 mirror=0 "
-                    "battery_mv=7900 mode=IDLE by=remote"),
-           run_mark(T0 + 500, 9, P.RunKind.TRICK, P.RunEvent.END)] + [tel(T0 + i * TEL_US, i) for i in range(10)]
-    a = trickrec.analyze(trickrec.trick_run(flight.parse_blocks(blocks(old))), source={})
-    assert a["stage"] == "3" and a["stage_of"] is None
-    assert "trick run 9: rear_up_3 (stage 3), mind" in trickrec.format_analysis(a)
-    lab = trickrec.trick_label
-    assert lab("rear_up_3", "1", "3", "1") == "rear_up stage 1 of 3"
-    assert lab("rear_up_3", "1", "3", "0") == "rear_up stage 1 of 3 (top not reached)"
-    assert lab("rear_up", "1", "1") == "rear_up stage 1 of 1"
-    assert lab("rear_up_2", "2") == "rear_up_2 (stage 2)" and lab("sit", None) == "sit"
-
-
 def test_decode_rows_json_and_the_file(tmp_path, capsys):
     recs, _ = trick_records()
     meta = {"mind": "x", "mind_t0_ms": 1000}
     path = flight.write_file(tmp_path / "r.krec", meta, blocks(recs))
-    assert flight.is_krec(path) and not walkrec.is_kwalk(path)
+    assert recording.file_kind(path) == "krec"
     s = flight.load(path)
     rows = list(decode.rows(s))
     assert len(rows) == len(s.telemetry()) and rows[0]["uptime_s"] == pytest.approx(4.0)
@@ -354,7 +320,7 @@ def test_decode_rows_json_and_the_file(tmp_path, capsys):
     assert any(r["command"].startswith("TRICK_PLAY") for r in rows)
     js = list(decode.json_rows(s))
     types = {d["type"] for d in js}
-    assert {"telemetry", "log", "key", "event", "command", "mark", "run"} <= types
+    assert {"telemetry", "log", "key", "event", "command", "run"} <= types
     assert [d["t_s"] for d in js] == sorted(d["t_s"] for d in js)
     # the CLI, offline
     assert cli.main(["record", "decode", str(path), "--csv", str(tmp_path / "o.csv")]) == 0
@@ -410,7 +376,7 @@ def test_joint_travel_decoded(tmp_path, capsys):
     assert decode.travel_events(s) == [{"t_s": ev[0]["t_s"], "joint": 11, "cut_deg": 5.5}]
     assert "1 JOINT_TRAVEL (a joint asked past the end of its servo's travel, stopped there): " in decode.summary(s)
     assert "joint 11 +5.50 deg" in decode.summary(s)
-    a = trickrec.analyze(trickrec.trick_run(s), source={})
+    a = trickrec.analyze(trickrec.trick_run(s))
     assert [x[1:] for x in a["travel_events"]] == [(11, 5.5)]
     assert "TRAVEL  " in trickrec.format_analysis(a) and "joint 11 asked +5.50 deg past the end of its servo's" \
         in trickrec.format_analysis(a)
@@ -526,9 +492,8 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "1 runs this boot (0 walks, 1 tricks), 1 from earlier boots; RAM 3.0 of 64 MB" in out
     rows = [ln for ln in out.splitlines() if ln[:1].isdigit() or ln.startswith("b6:")]
-    assert len(rows) == 2 and "rear_up_2 stage 2" in rows[0] and rows[0].rstrip().endswith("FELL")
+    assert len(rows) == 2 and "rear_up_2" in rows[0] and rows[0].rstrip().endswith("FELL")
     assert rows[1].startswith("b6:2") and "boot 6 at" in rows[1] and "card" in rows[1]
-    assert "rear_up stage 1 of 3 " in rows[1]  # the stage reached, not the build's 3
     assert cli.main(["walks", "--host", rmind.addr, "--json"]) == 0
     js = json.loads(capsys.readouterr().out)
     assert js[0]["kind"] == "trick" and js[0]["trick"] == "rear_up_2" and js[1]["boot"] == 6

@@ -66,6 +66,7 @@ struct CCardFlashHost : kilo::CardFlashHost
 {
 	void card_signal (kilo::signals::Signal Signal, const char *pWhy) override;
 	void card_before_flash (void) override;
+	void card_flash_over (const kilo_rec_flash_t &rFlash, const char *pWhy) override;
 
 	kilo::Mind *m_pMind = 0;
 };

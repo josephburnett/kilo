@@ -613,6 +613,11 @@ void CCardFlashHost::card_before_flash (void)
 	m_pMind->walker ().abort ();
 }
 
+void CCardFlashHost::card_flash_over (const kilo_rec_flash_t &rFlash, const char *pWhy)
+{
+	m_pMind->recorder ().typed (KILO_WALK_RECORD_FLASH, &rFlash, sizeof rFlash, pWhy);
+}
+
 // The end of a flash, whoever started it: log it, and the keeper writes a
 // DONE flash's image with persist to the SD card as body.bin and body.json
 // once the card is free; the host server refuses a new flash until it has.

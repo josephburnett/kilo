@@ -134,7 +134,7 @@ def test_what_the_watch_compares_outside_a_play_is_read_from_its_records():
             s.typed(t, R.EXPECTED, P.RecExpected(tick=tick, at_ms=40 * i, move=int(move), flags=int(flags)))
             s.typed(t, R.RESIDUAL, P.RecResidual(tick=tick, roll=-3 * 16, pitch=2 * 16))
     st = s.stream()
-    assert len(events.offs(st)) == 20
+    assert len(events.watch(st, None)) == 20
     got = {r.quantity: (r.value, r.group) for r in errors.way_residuals(st, 99)}
     assert got == {"way_nose_up": (-2.0, "landing"), "way_roll": (-3.0, "landing"), "walk_nose_up": (-2.0, "walk")}
 

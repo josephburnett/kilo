@@ -1,62 +1,40 @@
-"""A trick run from the flight recorder (kilo.logs.flight): what the trick
-did against what its design predicted, and the metrics of the run.
+"""A trick run from the flight recorder (kilo.logs.flight): what the trick did against what the model expected, and
+the metrics of the run.
 
 ``kilo runs --host --fetch N`` writes a ``.krec`` per run and prints this
 analysis for a trick; ``kilo log trick FILE [--csv OUT] [--json] [--plot
 OUT.png]`` prints it again (``kilo log run FILE`` picks walk or trick).
 
-What the mind records for a trick (protocol/wire.toml [host] "The flight
-recorder"): RUN begin/end around it, the MARK lines ``trick`` (which trick,
-its id and CRC, the battery and the body's mode at the start, who started
-it; recordings before 2026-12-01: the staged rear-up's stage), ``stage``
-(those recordings: A1 allowed a higher stage, or a stage's top was
-reached), ``path`` (a move the mind's engine made from the model, the
-rear-up and the original firmware's tricks: each frame's name, the
-TELEMETRY nose up predicted at its end and, for the original's tricks
-since 2026-12-02, the roll predicted there too; one line each: ``path
-names=``, ``path predicted=``, ``path roll=``, ``path band=``; older
-recordings put the band on the ``predicted`` line),
-``frames`` (each keyframe's move and hold in ticks of 20 ms at 1x: since
-2026-12-02 two lines, ``frames dur=`` and ``frames hold=... loop=``, as a
-line holds at most 255 characters; older recordings one), ``play`` (the moment keyframe 0 starts: in
-protocol 2 recordings the body's ACK of TRICK_PLAY), ``key`` (each remote key that came
-while it ran, with what the remote did), ``stop`` (since 2026-12-06: the play stopped by a guard or
-a key; the TELEMETRY after it is the landing's, not the keyframes'), ``end`` (DONE, STOPPED,
-PREEMPTED, FELL, FAILED or REFUSED, the time from the play, the battery,
-why); and every TELEMETRY (pitch, roll, their rates, the battery, the
-mode; in protocol 2 recordings the keyframe the body said it played) and every other frame and log line,
-from 2 s before to 2 s after.
+What it reads of a trick, by the run's id (protocol/wire.toml "The typed records"; a recording from before them gives
+the same through the one reader): its PLAY records (kilo.logs.events), the keyframes' times (PLAY_FRAME) counted from
+its start on the body (PLAY_START), each remote key and what became of it, every
+TELEMETRY, and every other frame and log line, from 2 s before to 2 s after. After a stop the TELEMETRY is the
+landing's, not the keyframes'.
 
-The prediction: the model's pitch at the end of each keyframe's move, from
-the run's own ``path`` MARK (every engine move that predicts its path: the rear-up, the original's
-tricks; kilo.logs.watch asks the predictor for the others). Between keyframes it is interpolated with the
-keyframe player's cosine easing over the move, and held over the hold;
-before keyframe 0 it is the start posture's (STAND: 0). Pitch here is NOSE
-UP + (the design's convention; TELEMETRY's own pitch is nose DOWN +, so
-nose_up = -TELEMETRY.pitch). error = measured - predicted, nose up +.
-The roll, when the run predicts it, the same way (TELEMETRY's roll, right
-side up +; level before keyframe 0): ``pred_roll_deg`` and ``roll_err_deg``
-(measured - predicted) in the rows.
+The prediction is the watch's: where the model had him at each reading (EXPECTED), and how far off he was (RESIDUAL);
+in a recording without them what the replay makes of its keys (kilo.logs.watch). Pitch here is NOSE UP + (TELEMETRY's
+own is nose DOWN +), roll TELEMETRY's (right side up +); an error is measured - expected. Before the play, after a stop
+and where the model says nothing there is none.
 
 Metrics (``analyze``): per keyframe the measured and predicted pitch (and
 roll, when predicted) at its end, the mean and largest error over its move and hold; the largest pitch
 and roll rates (the IMU's, deg/s) and when; the tip-over onset: the first
 time the error stays beyond ``threshold_deg`` (default 8) for ``onset_s``
 (default 0.2 s), or the roll beyond it, with the time, the keyframe and the
-direction (back: more nose up than the design, forward: less, left/right:
+direction (back: more nose up than the model, forward: less, left/right:
 rolled); the lowest battery; how it ended and, if a key stopped it, which.
 """
 
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo import core
 from kilo.logs import events, flight, proto2
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import REPEAT_FOREVER as FOREVER, phase_ticks, play_order
@@ -80,60 +58,48 @@ class Keyframe:
     start_s: float        # from the play
     move_end_s: float
     end_s: float          # the hold's end
-    pred_end: float | None  # nose up, deg
     dur: int
     hold: int
-    pred_roll_end: float | None = None  # roll (right side up +), deg; None: not predicted
 
 
 @dataclass
 class TrickRun:
     run: flight.RunSpan
     stream: flight.Stream
-    start: dict[str, str] = field(default_factory=dict)   # the `trick` MARK
-    frames_mark: dict[str, str] = field(default_factory=dict)
+    event: Any = None     # the play as kilo.logs.events reads it (None: a run that is not one: the self-measurement)
+    end: dict[str, Any] = field(default_factory=dict)  # how it ended: reason, why, battery_mv ...
+    frames: list[dict[str, Any]] = field(default_factory=list)  # its keyframes (PLAY_FRAME)
+    loop: tuple[int, int, int] = (0, 0, 0)   # from, to, times more (PLAY_START)
     play_us: int | None = None
-    end: dict[str, str] = field(default_factory=dict)
     end_us: int | None = None
-    stop_us: int | None = None  # the `stop` MARK: stopped by a guard or a key (the landing's keys from here)
+    stop_us: int | None = None  # stopped by a guard or a key (the landing's keys from here)
     keys: list[tuple[int, str]] = field(default_factory=list)  # (t_us, text)
-    stages: dict[str, str] = field(default_factory=dict)  # the last `stage` MARK
-    path: dict[str, str] = field(default_factory=dict)    # the `path` MARKs (names, predicted, band)
     telemetry: list[tuple[int, Any]] = field(default_factory=list)
     lo_us: int = 0        # the span's start (CSV times count from it)
 
     @property
     def name(self) -> str:
-        return self.start.get("trick", "?")
+        return self.event.trick if self.event is not None else "self-measurement"
 
-    @property
-    def stage(self) -> str | None:
-        """The highest stage allowed in the run (an older mind: the build's own, from the start)."""
-        return self.end.get("stage") or self.stages.get("allowed") or self.start.get("stage")
+    @functools.cached_property
+    def expected(self) -> dict[int, Any]:
+        """The watch's sample (events.WatchSample) of each reading it compared, by the TELEMETRY's tick."""
+        from kilo.logs import watch
 
-    @property
-    def stage_of(self) -> str | None:
-        """The rear-up's stages (None: an older mind, which did not say)."""
-        return self.end.get("of") or self.stages.get("of") or self.start.get("of")
+        if self.play_us is None or self.event is None:
+            return {}
+        end = self.end_us if self.end_us is not None else math.inf
+        mine = [w for w in events.watch(self.stream) if self.play_us <= w.t_us <= end]
+        return {w.tick: w for w in mine or watch.Asked(*self.stream.rec.ask(self.play_us, True)).run()}
 
-    @property
-    def stage_reached(self) -> str | None:
-        """The highest stage whose top was reached (None: not known, the play not the remote's)."""
-        return self.end.get("reached") or self.stages.get("reached")
-
-
-def trick_label(name: str, stage: str | None, of: str | None = None, reached: str | None = None) -> str:
-    """A trick run's name with its stage: "rear_up stage 1 of 3", "rear_up stage 2 of 3 (reached 1)";
-    an older mind's recording (no ``of``: the build's stage, not the one reached): "rear_up_3 (stage 3)"."""
-    if not stage:
-        return name
-    if not of:
-        return f"{name} (stage {stage})"
-    base = name[: -len(f"_{of}")] if name.endswith(f"_{of}") else name
-    out = f"{base} stage {stage} of {of}"
-    if reached is not None and reached != stage:
-        out += " (top not reached)" if reached == "0" else f" (reached {reached})"
-    return out
+    def against(self, t_us: int, m: Any) -> tuple[Any, Any]:
+        """(nose up, roll) the model expected at a reading, each with the error: ((deg, deg), (deg, deg)); None where it
+        says nothing."""
+        w = self.expected.get(m.tick) if self.play_us is not None and t_us >= self.play_us else None
+        if w is None or (self.stop_us or self.end_us or t_us) < t_us:
+            return None, None
+        return ((-w.expected[1], -w.off[1]) if w.predicted[1] else None,
+                (w.expected[0], w.off[0]) if w.predicted[0] else None)
 
 
 def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
@@ -146,32 +112,18 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
     begin = run.begin_us if run.begin_us is not None else lo
     end = run.end_us if run.end_us is not None else hi
     tr = TrickRun(run=run, stream=part, lo_us=lo)
-    e = next((p for p in events.plays(s) if p.run == run.id), None)
-    if e is not None:  # the play's begin and end (kilo.logs.events), as the fields the analysis names them
-        tr.start = {k: str(v) for k, v in (("trick", e.trick), ("id", e.run), ("speed", e.speed), ("design", e.design),
-                                           ("mirror", int(e.mirror) if e.speed is not None else None), ("by", e.by),
-                                           ("battery_mv", e.battery_mv), ("mode", e.mode)) if v is not None}
-        tr.play_us, tr.stop_us = e.play_us, e.stop_us
+    e = tr.event = next((p for p in events.plays(s) if p.run == run.id), None)
+    if e is not None:
+        tr.play_us, tr.stop_us, tr.end_us = e.play_us, e.stop_us, e.end_us
         if e.end_us is not None:
-            tr.end_us = e.end_us
-            tr.end = {k: str(v) for k, v in (("reason", e.reason), ("elapsed_ms", e.elapsed_ms),
-                                             ("expected_ticks", e.expected_ticks), ("battery_mv", e.end_battery_mv),
-                                             ("why", e.why)) if v is not None}
-    for m in part.marks:
-        if not begin <= m.t_us <= end:
-            continue
-        if e is None and m.word == "end":  # a run that is not a play (the self-measurement): its own end MARK
-            tr.end, tr.end_us = m.fields, m.t_us
-        elif m.word == "end":  # (an older mind's staged trick: which stage, and the one reached)
-            tr.end.update({k: v for k, v in m.fields.items() if k in ("stage", "of", "reached")})
-        elif m.word == "trick":
-            tr.start.update({k: v for k, v in m.fields.items() if k in ("stage", "of")})
-        elif m.word == "frames":
-            tr.frames_mark.update(m.fields)  # one line, or "dur" and "hold ... loop" on two
-        elif m.word == "stage":
-            tr.stages = m.fields
-        elif m.word == "path":
-            tr.path.update(m.fields)
+            tr.end = {"reason": e.reason, "elapsed_ms": e.elapsed_ms, "expected_ticks": e.expected_ticks,
+                      "battery_mv": e.end_battery_mv, "why": e.why}
+    elif m := next(iter(s.records("MEASURE_END", run.id)), None):
+        tr.end_us = m["t_us"]
+        tr.end = {"reason": P.MeasureEnd(m["reason"]).name, "battery_mv": m["battery_mv"], "why": m["why"]}
+    tr.frames = part.records("PLAY_FRAME", run.id)
+    for x in part.records("PLAY_START", run.id):
+        tr.loop = (x["loop_start"], x["loop_end"], x["repeats"])
     ks = [k for k in events.keys(part) if begin <= k.t_us <= end]
     tr.keys = [(k.t_us, f"{k.grid} (0x{(k.arg or 0) & 0xFF:02X}, {k.label})") for k in ks if k.outcome == "ACCEPTED"]
     if not tr.keys:  # an older mind: the remote's outcomes
@@ -181,110 +133,57 @@ def trick_run(s: flight.Stream, run: flight.RunSpan | None = None) -> TrickRun:
     return tr
 
 
-def _ints(v: str | None) -> list[int]:
-    if not v:
-        return []
-    return [int(x) for x in v.split(",") if x.strip().lstrip("-").isdigit()]
-
-
-def path_source(tr: TrickRun) -> dict[str, Any]:
-    """The run's own prediction (its ``path`` MARKs: every engine move that carries one), as a source:
-    {keyframes, predicted_pitch_deg, band_deg, predicted_roll_deg}."""
-    if "predicted" not in tr.path:
-        return {}
-    names = [n for n in tr.path.get("names", "").split(",") if n]
-    out = {"keyframes": names, "predicted_pitch_deg": [v / 10 for v in _ints(tr.path["predicted"])],
-           "band_deg": int(tr.path.get("band", "0") or 0) / 10}
-    if tr.path.get("roll"):
-        out["predicted_roll_deg"] = [v / 10 for v in _ints(tr.path["roll"])]
-    return out
-
-
-def source_of(tr: TrickRun) -> dict[str, Any]:
-    """Where the run's prediction comes from: its own path (a run without one, a recording made before
-    every move carried it, has none here: kilo.logs.watch asks the predictor for those)."""
-    return path_source(tr)
-
-
-def keyframes(tr: TrickRun, source: dict[str, Any] | None = None) -> list[Keyframe]:
+def keyframes(tr: TrickRun) -> list[Keyframe]:
     """The keyframes in play order with their times from the play (a move
     of phase_ticks(dur) then a hold of phase_ticks(hold), at the run's
     speed)."""
-    src = source_of(tr) if source is None else source
-    durs, holds = _ints(tr.frames_mark.get("dur")), _ints(tr.frames_mark.get("hold"))
-    if not durs:
+    if not tr.frames:
         return []
-    holds = (holds + [0] * len(durs))[:len(durs)]
-    loop = _ints(tr.frames_mark.get("loop")) or [0, 0, 0]
-    ls, le, rep = (loop + [0, 0, 0])[:3]
-    speed = int(tr.start.get("speed", "64") or 64)
-    names = list(src.get("keyframes") or [])
-    pred = list(src.get("predicted_pitch_deg") or [])
-    proll = list(src.get("predicted_roll_deg") or [])
-    order =play_order(len(durs), ls, le, rep if rep != FOREVER else 1) if le < len(durs) else list(range(len(durs)))
+    ls, le, rep = tr.loop
+    speed = (tr.event.speed if tr.event is not None else None) or 64
+    n = len(tr.frames)
     out, t = [], 0
-    for k in order:
-        mv, hd = phase_ticks(durs[k], speed), phase_ticks(holds[k], speed)
-        out.append(Keyframe(k, names[k] if k < len(names) else f"frame {k}", t * TICK_US / 1e6,
-                            (t + mv) * TICK_US / 1e6, (t + mv + hd) * TICK_US / 1e6,
-                            pred[k] if k < len(pred) else None, durs[k], holds[k],
-                            proll[k] if k < len(proll) else None))
+    for k in play_order(n, ls, le, rep if rep != FOREVER else 1) if le < n else range(n):
+        f = tr.frames[k]
+        mv, hd = phase_ticks(f["dur"], speed), phase_ticks(f["hold"], speed)
+        out.append(Keyframe(k, f["name"] or f"frame {k}", t * TICK_US / 1e6, (t + mv) * TICK_US / 1e6,
+                            (t + mv + hd) * TICK_US / 1e6, f["dur"], f["hold"]))
         t += mv + hd
     return out
 
 
-def predicted_at(kfs: list[Keyframe], since_play_s: float, start: float = 0.0,
-                 attr: str = "pred_end") -> tuple[float | None, int | None]:
-    """(predicted nose up, the keyframe index in play order) at this time
-    from the play; (start, None) before it; the last keyframe's after.
-    attr="pred_roll_end": the predicted roll the same way."""
-    if not kfs or getattr(kfs[0], attr) is None:
-        return None, None
-    if since_play_s < 0:
-        return start, None
-    prev = start
-    for i, k in enumerate(kfs):
-        end = getattr(k, attr)
-        if since_play_s < k.end_s:
-            if end is None:
-                return None, i
-            if since_play_s < k.move_end_s and k.move_end_s > k.start_s:
-                s = (since_play_s - k.start_s) / (k.move_end_s - k.start_s)
-                return prev + (end - prev) * core.lib().kc_eased(s), i
-            return end, i
-        prev = end if end is not None else prev
-    return getattr(kfs[-1], attr), len(kfs) - 1
+def playing(tr: TrickRun, kfs: list[Keyframe], t_us: int) -> Keyframe | None:
+    """The keyframe playing at a time; None before the play, and once it ended or was stopped (the landing's keys)."""
+    if not kfs or tr.play_us is None or t_us < tr.play_us or any(x is not None and t_us > x for x in (tr.end_us, tr.stop_us)):
+        return None
+    return next((k for k in kfs if (t_us - tr.play_us) / 1e6 < k.end_s), kfs[-1])
 
 
-def rows(tr: TrickRun, source: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def rows(tr: TrickRun) -> list[dict[str, Any]]:
     """One row per TELEMETRY in the run's span (CSV_FIELDS)."""
-    kfs = keyframes(tr, source)
+    kfs = keyframes(tr)
     old = proto2.is_proto2(tr.stream.frames)
     out = []
     for t, m in tr.telemetry:
         since = None if tr.play_us is None else (t - tr.play_us) / 1e6
-        pred, ki = predicted_at(kfs, since) if since is not None else (None, None)
-        proll = predicted_at(kfs, since, attr="pred_roll_end")[0] if since is not None else None
-        if tr.end_us is not None and t > tr.end_us:  # after the end: the end posture, no prediction
-            pred, ki, proll = None, None, None
-        if tr.stop_us is not None and t > tr.stop_us:  # stopped: the landing's keys, not the frames' times
-            pred, ki, proll = None, None, None
+        kf = playing(tr, kfs, t)
+        nose_up, side = tr.against(t, m)
         nose = -m.pitch / A16
         roll = m.roll / A16
         r = {
             "t_s": round((t - tr.lo_us) / 1e6, 3), "uptime_s": round(tr.stream.uptime_s(t), 3),
             "since_play_s": None if since is None else round(since, 3),
             "mode": proto2.mode_name(m.mode),
-            "flags": m.flags, "keyframe": None if ki is None else kfs[ki].index,
-            "keyframe_name": None if ki is None else kfs[ki].name,
+            "flags": m.flags, "keyframe": None if kf is None else kf.index,
+            "keyframe_name": None if kf is None else kf.name,
             "body_keyframe": proto2.body_keyframe(m, old),
-            "nose_up_deg": round(nose, 3), "pred_nose_up_deg": None if pred is None else round(pred, 3),
-            "err_deg": None if pred is None else round(nose - pred, 3),
+            "nose_up_deg": round(nose, 3), "pred_nose_up_deg": None if nose_up is None else round(nose_up[0], 3),
+            "err_deg": None if nose_up is None else round(nose_up[1], 3),
             "pitch_deg": m.pitch / A16, "roll_deg": m.roll / A16,
             "rate_pitch_dps": m.rate_pitch / A16, "rate_roll_dps": m.rate_roll / A16,
             "batt_mv": m.batt_mv, "dist_mm": m.dist_mm,
-            "pred_roll_deg": None if proll is None else round(proll, 3),
-            "roll_err_deg": None if proll is None else round(roll - proll, 3),
+            "pred_roll_deg": None if side is None else round(side[0], 3),
+            "roll_err_deg": None if side is None else round(side[1], 3),
         }
         out.append(r)
     return out
@@ -304,8 +203,8 @@ def _onset(rs: list[dict[str, Any]], threshold: float, hold_s: float) -> dict[st
                 t0, r0 = run_start[axis]
                 if r["t_s"] - t0 >= hold_s - 1e-9:
                     if axis == "pitch":
-                        way = "back (more nose up than the design)" if r0["err_deg"] > 0 else \
-                              "forward (less nose up than the design)"
+                        way = "back (more nose up than the model)" if r0["err_deg"] > 0 else \
+                              "forward (less nose up than the model)"
                     else:  # roll + = the right side up: it goes over to its left
                         way = "left" if r0["roll_deg"] > 0 else "right"
                     return {"t_s": r0["t_s"], "since_play_s": r0["since_play_s"], "axis": axis, "direction": way,
@@ -317,18 +216,16 @@ def _onset(rs: list[dict[str, Any]], threshold: float, hold_s: float) -> dict[st
     return None
 
 
-def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: float = THRESHOLD_DEG,
+def analyze(tr: TrickRun, threshold_deg: float = THRESHOLD_DEG,
             onset_s: float = ONSET_S) -> dict[str, Any]:
-    src = source_of(tr) if source is None else source
-    kfs = keyframes(tr, src)
-    rs = rows(tr, src)
+    kfs = keyframes(tr)
+    rs = rows(tr)
     out: dict[str, Any] = {
-        "path": tr.stream.meta.get("path"), "run": tr.run.id, "trick": tr.name, "stage": tr.stage,
-        "stage_of": tr.stage_of, "stage_reached": tr.stage_reached,
-        "label": trick_label(tr.name, tr.stage, tr.stage_of, tr.stage_reached),
-        "start": tr.start, "end": tr.end, "keys": [{"t_s": round((t - tr.lo_us) / 1e6, 3), "text": k}
+        "path": tr.stream.meta.get("path"), "run": tr.run.id, "trick": tr.name,
+        "start": {} if tr.event is None else {k: getattr(tr.event, k) for k in ("by", "speed", "mirror", "design", "battery_mv", "mode")},
+        "end": tr.end, "keys": [{"t_s": round((t - tr.lo_us) / 1e6, 3), "text": k}
                                                      for t, k in tr.keys],
-        "played": tr.play_us is not None, "has_prediction": bool(kfs and kfs[0].pred_end is not None),
+        "played": tr.play_us is not None, "has_prediction": any(r["pred_nose_up_deg"] is not None for r in rs),
         "telemetry": len(rs), "threshold_deg": threshold_deg, "onset_s": onset_s,
     }
     if tr.play_us is not None:
@@ -341,19 +238,19 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
     in_run = [r for r in rs if r["since_play_s"] is not None and r["pred_nose_up_deg"] is not None]
     per = []
     for i, k in enumerate(kfs):
-        sel = [r for r in in_run if r["keyframe"] == k.index and k.start_s <= r["since_play_s"] < k.end_s]
-        errs = [r["err_deg"] for r in sel]
+        sel = [r for r in rs if r["keyframe"] == k.index and r["since_play_s"] is not None and k.start_s <= r["since_play_s"] < k.end_s]
+        errs = [r["err_deg"] for r in sel if r["err_deg"] is not None]
         last = sel[-1] if sel else None
         per.append({"index": k.index, "name": k.name, "start_s": round(k.start_s, 3), "end_s": round(k.end_s, 3),
-                    "move_ticks": k.dur, "hold_ticks": k.hold, "pred_end_deg": k.pred_end,
+                    "move_ticks": k.dur, "hold_ticks": k.hold, "pred_end_deg": None if last is None else last["pred_nose_up_deg"],
                     "meas_end_deg": None if last is None else last["nose_up_deg"],
                     "samples": len(sel), "mean_err_deg": round(sum(errs) / len(errs), 2) if errs else None,
                     "max_err_deg": round(max(errs, key=abs), 2) if errs else None,
-                    "pred_roll_end_deg": k.pred_roll_end,
+                    "pred_roll_end_deg": None if last is None else last["pred_roll_deg"],
                     "meas_roll_end_deg": None if last is None else last["roll_deg"],
                     "reached": bool(sel)})
     out["keyframes"] = per
-    out["has_roll_prediction"] = bool(kfs and kfs[0].pred_roll_end is not None)
+    out["has_roll_prediction"] = any(r["pred_roll_deg"] is not None for r in rs)
     rerrs = [r["roll_err_deg"] for r in in_run if r["roll_err_deg"] is not None]
     if rerrs:
         out["roll_error"] = {"samples": len(rerrs), "mean_deg": round(sum(rerrs) / len(rerrs), 2),
@@ -375,7 +272,7 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
                        "rate_roll_dps": mr["rate_roll_dps"], "rate_roll_t_s": mr["t_s"]}
     out["tip_over"] = _onset(rs, threshold_deg, onset_s)
     batt = [r["batt_mv"] for r in rs if r["batt_mv"]]
-    out["battery"] = {"min_mv": min(batt) if batt else None, "start_mv": tr.start.get("battery_mv"),
+    out["battery"] = {"min_mv": min(batt) if batt else None, "start_mv": tr.event.battery_mv if tr.event is not None else None,
                       "end_mv": tr.end.get("battery_mv")}
     falls = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
              and f.msg.code == P.EventCode.FELL]
@@ -385,41 +282,26 @@ def analyze(tr: TrickRun, source: dict[str, Any] | None = None, threshold_deg: f
     travel = [f for f in tr.stream.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
               and f.msg.code == P.EventCode.JOINT_TRAVEL]
     out["travel_events"] = [(round((f.t_us - tr.lo_us) / 1e6, 3),) + joint_travel(f.msg.arg) for f in travel]
-    if tr.telemetry and rs and rs[0]["since_play_s"] is not None:
-        pass
-    pre = [r for r in rs if r["since_play_s"] is not None and r["since_play_s"] < 0]
-    if pre and out["has_prediction"]:
-        start = sum(r["nose_up_deg"] for r in pre) / len(pre)
-        out["start_nose_up_deg"] = round(start, 2)
-        if abs(start) > 5:
-            out["start_note"] = (f"it stood at {start:+.1f} deg nose up before the play; the prediction assumes "
-                                 "it starts from STAND (0)")
     return out
 
 
 def format_analysis(a: dict[str, Any]) -> str:
     st, en = a.get("start", {}), a.get("end", {})
-    label = a.get("label") or trick_label(a["trick"], a.get("stage"), a.get("stage_of"), a.get("stage_reached"))
-    L = [f"{a.get('path') or 'trick'}: trick run {a['run']}: {label}, mind {st.get('mind_build', '?')}, "
-         f"body {st.get('body_build', '?')}, by {st.get('by', '?')}"]
-    L.append(f"  start   battery {st.get('battery_mv', '?')} mV, mode {st.get('mode', '?')}, speed "
-             f"{st.get('speed', '?')}/64{', mirrored' if st.get('mirror') == '1' else ''}")
+    L = [f"{a.get('path') or 'trick'}: trick run {a['run']}: {a['trick']}, by {st.get('by', '?')}"]
+    L.append(f"  start   battery {st.get('battery_mv') or '?'} mV, mode {st.get('mode') or '?'}, speed "
+             f"{st.get('speed') or '?'}/64{', mirrored' if st.get('mirror') else ''}")
     why = f": {en['why']}" if en.get("why") else ""
     L.append(f"  end     {en.get('reason', '?')}{why}; {en.get('elapsed_ms', '?')} ms after the play (expected "
-             f"{en.get('expected_ticks', '?')} ticks), battery {en.get('battery_mv', '?')} mV, mode {en.get('mode', '?')}")
+             f"{en.get('expected_ticks', '?')} ticks), battery {en.get('battery_mv', '?')} mV")
     if a.get("stopped_by"):
         L.append(f"  stopped by  {a['stopped_by']}")
     for k in a.get("keys", []):
         L.append(f"  key     {k['t_s']:7.2f}s {k['text']}")
     if not a.get("played"):
-        L.append("  not played (no play mark)")
+        L.append("  not played")
         return "\n".join(L)
-    if a.get("start_note"):
-        L.append(f"  note    {a['start_note']}")
-    if a.get("source_note"):
-        L.append(f"  note    {a['source_note']}")
-    if not a.get("has_prediction") and not a.get("source_note"):
-        L.append("  no prediction for this trick in the run (kilo.logs tricks asks the predictor)")
+    if not a.get("has_prediction"):
+        L.append("  no prediction: no reading of the watch's, no POSE keys to ask the model of")
     L.append("  keyframes (nose up, deg; error = measured - predicted over the move and hold)")
     roll = a.get("has_roll_prediction")
     L.append("     #  name          start    end   predicted measured   mean err  max err"

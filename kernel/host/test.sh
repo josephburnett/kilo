@@ -1118,7 +1118,7 @@ wait 2.5                   # the recording's post-roll"
     play "ir 0x68          # A4: trot, while the walk is downloaded
 wait 0.5"
     kilo --host "$W" walks --fetch all --out "$WALKS" -q 2>&1 | tee "walks_fetch.txt"
-    expect "walks_fetch.txt" "walk 2: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-walk-2\.krec \(\+ run-[0-9-]+-walk-2\.kilolog\)" \
+    expect "walks_fetch.txt" "walk 2: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-walk-2\.krec" \
         "fetch: walk 2 written (kilo walks: the old name of kilo runs)"
     expect "walks_fetch.txt" "run 3: still being recorded" "fetch: the trot is not fetchable yet"
     play "wait 1.5
@@ -1136,13 +1136,13 @@ wait 3"
     KWALK="$(ls "$WALKS"/run-*-walk-2.krec)"
     kilo log walk "$KWALK" --csv "walk1.csv" | tee "walk1_summary.txt"
     kilo log walk "$KWALK" --json > "walk1.json"
-    kilo log summary "${KWALK%.krec}.kilolog" > "walk1_kilolog.txt"
-    expect "walk1_kilolog.txt" "gait: walking [0-9.]+s, 1 STREAM_STOPPED" "kilo log summary reads the .kilolog"
-    expect "walk1_kilolog.txt" "model error: offset pitch \+[0-9]+\.[0-9]" "kilo log summary: an offset (the scripted tilt less the mean prediction)"
+    kilo log summary "$KWALK" > "walk1_frames.txt"
+    expect "walk1_frames.txt" "gait: walking [0-9.]+s, 1 STREAM_STOPPED" "kilo log summary reads the recording"
+    expect "walk1_frames.txt" "model error: offset pitch \+[0-9]+\.[0-9]" "kilo log summary: an offset (the scripted tilt less the mean prediction)"
     "$PYTHON" - "walk1.json" "walk1.csv" <<'EOF'
 import csv, json, sys
 s = json.load(open(sys.argv[1]))
-e, lag, res = s["error"], s["lag"], s["result"]
+e, lag, res = s["error"], s["lag"], s["end"]
 rows = list(csv.DictReader(open(sys.argv[2])))
 def check(cond, what):
     if not cond:
@@ -1155,14 +1155,14 @@ check(e["rms_pitch"] >= abs(e["offset_pitch"]) - 0.01 and e["rms_roll"] >= abs(e
 check({"LB", "LF", "RB", "RF"} <= set(s["by_phase"]) and not {"RF+LB", "LF+RB"} & set(s["by_phase"]),
       f"the walk's legs one at a time: {sorted(s['by_phase'])}")
 check(s["ticks_sent"] == int(res["sent"]) and int(res["skipped"]) == 0 and int(res["underruns"]) == 0, "the stream's counters")
-check(lag["model_ms"] == 50.0 and float(s["model"]["servo_tau_ms"]) == 70.0, "the model's servo response recorded")
+check(lag["model_ms"] == 50.0 and s["begin"]["servo_tau"] == 70.0, "the model's servo response recorded")
 check("none" in s["by_phase"] and len({"LF", "RF", "RB", "LB"} & set(s["by_phase"])) >= 3,
       f"the error by phase (a leg alone before and after each couplet): {sorted(s['by_phase'])}")
 check(s["margin"]["min_one_leg_up_mm"] is not None and
       abs(s["margin"]["min_one_leg_up_mm"] - s["margin"]["planner_min_mm"]) <= 0.11, "the margin: per tick = the planner's")
 check(s["balance_active_fraction"] > 0.9 and s["correction"]["max_pitch"] is not None, "the body's balance and its correction")
 check(20 <= s["lead_ms"]["min"] <= s["lead_ms"]["max"] <= 200, f"POSE ahead of their tick: {s['lead_ms']}")
-check(s["config"]["margin_mm"] and s["masses"]["battery_g"] and s["stream"]["pattern"] == "walk", "the parameters in use")
+check(s["walked"]["gait"] == "walk" and s["walked"]["stride"] > 0 and s["begin"]["battery_mv"] > 0, "the walk as it was planned")
 gait = [r for r in rows if r["mode"] == "STREAM" and r["err_pitch"]]
 check(len(gait) == e["samples"] and all(abs(float(r["meas_pitch"]) - float(r["pred_pitch"]) - float(r["err_pitch"])) < 1e-3
                                         for r in gait), "the CSV: err = meas - pred on every row")
@@ -1217,7 +1217,7 @@ section_flight_recorder() {
     expect "flight_runs.txt" "^2 +[0-9-]+ [0-9:]+ +trick +rear_up .* STOPPED" "the list: run 2, rear_up, STOPPED"
     kilo --host "$F" runs --fetch last --out "runs" | tee "flight_fetch.txt"
     expect "flight_fetch.txt" "trick 2: [0-9]+ bytes in [0-9.]+ s -> .*run-b1-[0-9]+s-trick-2\.krec" "fetch: the trick run written (the whole boot's name for it)"
-    expect "flight_fetch.txt" "trick run 2: rear_up, mind" "the trick analysis"
+    expect "flight_fetch.txt" "trick run 2: rear_up, by remote" "the trick analysis"
     expect "flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
     expect "flight_fetch.txt" "^ +2  settle " "the analysis: keyframe 2, settle"
     KREC="$(ls runs/run-*-trick-2.krec)"
@@ -1254,7 +1254,7 @@ def check(cond, what):
     if not cond:
         print(f"FAILED: the trick run: {what}\n{json.dumps(a, indent=1)[:3000]}"); sys.exit(1)
 check(a["trick"] == "rear_up" and a["played"] and a["end"]["reason"] == "STOPPED", "rear_up, played, STOPPED by its guard")
-check(a["has_prediction"] and len(a["keyframes"]) >= 10 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction (path MARKs)")
+check(a["has_prediction"] and len(a["keyframes"]) >= 10 and "look" in [k["name"] for k in a["keyframes"]], "the engine's keyframes with its prediction ")
 check(all(k["reached"] for k in a["keyframes"][:3]) and not any(k["reached"] for k in a["keyframes"][4:]),
       "the keyframes up to the settle (where the path watch stops it) seen in the telemetry, none after it")
 check(sum(1 for r in rows if r["mode"] == "STREAM") > 25, "the trick's stream in the CSV")  # stopped in up, about 3 s in
@@ -1297,7 +1297,7 @@ EOF
     expect "card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
     CREC="$(ls cardfetch/run-b1-*-trick-2.krec)"
     kilo log trick "$CREC" > "card_trick.txt"
-    expect "card_trick.txt" "trick run 2: rear_up, mind" "kilo log trick on the card's run"
+    expect "card_trick.txt" "trick run 2: rear_up, by remote" "kilo log trick on the card's run"
     expect "cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
     # The same boot by card and by network: the same files, byte for byte (kilo.recordings).
     ls "cardfetch" | grep -E -- "-b1([-.])" | sort > "card_b1.txt"
@@ -1330,12 +1330,13 @@ wait 3       # the run's post-roll"
 import json, sys
 from kilo.logs import flight
 from kilo.measure import calib
+from kilo.protocol import kilo_protocol as P
 def check(cond, what):
     if not cond:
         sys.exit(f"FAILED: the self-measurement: {what}")
 s = flight.load(sys.argv[1])
-end = [m.fields for m in s.marks if m.word == "end"][-1]
-check(end["reason"] == "DONE" and int(end["tips"]) == 8, f"it ran to its end, every sweep tipped: {end}")
+end = s.records("MEASURE_END")[-1]
+check(end["reason"] == P.MeasureEnd.DONE and int(end["tips"]) == 8, f"it ran to its end, every sweep tipped: {end}")
 segs, _ = calib.from_recordings(sys.argv[1:2])
 check(len(segs) == 1 and segs[0].n > 4000 and len(segs[0].keys) > 4000, f"one segment: {[(x.name, x.n) for x in segs]}")
 d = json.load(open(sys.argv[2]))

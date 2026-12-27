@@ -6,6 +6,7 @@
 #ifndef KILO_HOST_CORE_RECORDING_H
 #define KILO_HOST_CORE_RECORDING_H
 #include <stdint.h>
+#include "record/old_text.h"
 #include "record/plays.h"
 #include "record/reader.h"
 
@@ -14,6 +15,7 @@ struct kr_says_t {
   int32_t n_items, n_blocks;
   uint32_t bad_records, garbage, bytes, blocks_at, blocks_bytes;
   int32_t meta_bytes, typed, bare, restart_asked;
+  int64_t start_us;  // the mind's start on its clock (START); -1: not in the data
 };
 
 // A stretch of the recording's bytes (a MARK's word, key or value: of the text it was given).
@@ -40,12 +42,13 @@ struct kr_play {
   int32_t battery_mv, end_battery_mv, elapsed_ms, expected_ticks, stop_cause;
   char stop_why[256];
   int32_t landing, land_from, land_to, has_verdict, off_balance, refused, reached, has_worst;
-  double worst_deg;
+  int32_t worst_found;  // the reading it names is in the recording: roll to model_nose_up hold
+  double worst_deg;     // no sign
   int32_t worst_at_ms, worst_frame;
   double roll, model_roll, nose_up, model_nose_up;
   int32_t predicted;
   double load_kgcm, over_s;
-  int32_t overload, adapted, load_joint, load_frame;
+  int32_t adapted, load_joint, load_frame;
   double margin_mm;
   int32_t refused_by;  // enum move_check
 };
@@ -53,9 +56,23 @@ struct kr_play {
 // A reading the watch compared (record/plays.h Watched), its angles in degrees.
 struct kr_watched {
   int64_t t_us;
-  int32_t tick, at_ms, frame;
-  double expected[2], ahead[2], room[2];
-  int32_t takes[2], watched, past, over, action, rule, axis;
+  int32_t move, tick, at_ms, frame, support;
+  double expected[2], off[2], rate[2], grown[2], ahead[2], room[2];  // rate: deg/s
+  int32_t predicted[2], takes[2], losing, watched, past, over, action, rule, axis;
+};
+
+// A move's readings put together (kr_tally): each axis's error ([0] the roll, [1] nose up; measured less expected, deg;
+// the largest, signed), and which of them, by its place: the farthest off either way that a rule judged, and where
+// the watch stopped it (-1: none).
+struct kr_tally_t {
+  int32_t readings, top, stop;
+  double worst[2], mean[2], rms[2], rms_less_mean[2];
+  int64_t worst_us[2];
+};
+// A frame of it: its readings up to where the watch stopped the move, their mean error.
+struct kr_tally_frame {
+  int32_t frame, readings;
+  double mean[2];
 };
 
 // A play's keys put to today's predictor (asked.cpp): the posture he starts from (KILO_POSTURE_*), the board's tick its
@@ -87,13 +104,24 @@ struct kr_card {
   int64_t battery_low_us;
   int32_t telemetry, events, states, plays, plays_watched, plays_verdict, plays_bare, walks, presses;
   int32_t requests, watch_samples;
-  double near_share, near_deg, hold_kgcm;
+  int32_t blocks_read, blocks_missing, heartbeats;  // (heartbeats: counted by the mind, not kept)
+  int32_t held_plays, holds;                        // plays the watch held back, and how often
+  double near_share, near_deg, surprise_share, hold_kgcm;
+  int64_t flash_us;  // the board's flash (FLASH): what became of it
+  char flash[12], flash_why[96];
 };
 
-// A fall: from the board's FELL (or the mind's own "down" without one) until he was up again.
+// Every FELL of the board's, and the fall (kr_fall) it belongs to.
+struct kr_fell {
+  int64_t t_us;
+  int32_t axis, fall;
+};
+
+// A fall: from the board's FELL (or the mind's own "down" without one) until he was up again. fells: the board's
+// FELLs in it (0: the mind saw him lie, the board felt nothing).
 struct kr_fall {
   int64_t t_us;
-  int32_t board, mind, more, axis;
+  int32_t fells, mind, axis;
   char move[48];
   int64_t move_us;
   int32_t frame;
@@ -105,14 +133,20 @@ struct kr_fall {
 };
 
 // A move held against the model at one moment: what the watch stopped, a near miss, a surprise. share: of the
-// room the watch gives him there (a walk: of what makes it land a leg at once); 0: the room is not recorded.
+// room the rule gives him there (a walk: of what makes it land a leg at once); 0: the room is not recorded.
+// rule: enum watch_rule's name, the one that stopped it or came nearest; LOSING: the share is of the band and of the
+// growth it allows while the board acts (grown_room_deg), whichever is less; grown_deg how much the error grew.
 struct kr_off {
   char move[48];
   int64_t move_us, t_us;
   int32_t frame, roll_axis;
   double off_deg, ahead_deg, room_deg, share, measured_deg, model_deg;
   int32_t board_takes, walk, count;
+  double grown_deg, grown_room_deg;
   double worst_deg;
+  double lean_deg;  // a walk's largest roll, which the watch's model of a walk does not predict
+  double down_deg;  // stopped: the largest error on the way down (0: not recorded)
+  char rule[12];
   char why[160];
 };
 
@@ -178,6 +212,10 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
+int kr_tally(const kr_watched* w, int n, kr_tally_t* o, kr_tally_frame* frames, int cap);  // how many frames
+int kr_file_kind(const uint8_t* data, uint64_t n);  // reader.h kind_of_file: 0 neither, 1 .krec, 2 .kwalk
+// Blocks as a .krec (reader.h as_file), in a buffer of its own; null: the meta is too long.
+uint8_t* kr_as_file(const char* meta, uint32_t n_meta, const uint8_t* data, uint64_t n, uint64_t* n_out);
 
 typedef void (*kr_put_fn)(uint32_t boot, const uint8_t* data, uint32_t n, uint8_t* sha256);
 typedef int32_t (*kr_get_fn)(uint32_t boot, const uint8_t* sha256, uint8_t* data, uint32_t n);

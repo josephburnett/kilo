@@ -128,7 +128,7 @@ struct Trick {
   // predictor's (engine/predict.h).
   const uint8_t* track_support = nullptr;
   // The move's design number (spec [designs], move_design): its engine sets it into every move it makes;
-  // the play's log line and its recording's trick MARK carry it. 0: a move with none (the postures, the
+  // the play's log line and its PLAY_BEGIN carry it. 0: a move with none (the postures, the
   // idle layer's small moves).
   uint16_t design = 0;
 };

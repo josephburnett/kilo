@@ -232,9 +232,8 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
                  tape: tuple[float, float] | None = None) -> WallWalk | None:
     """One recorded walk (flight.walk_of). None: not a forward walk with planned steps."""
     m = model or BodyModel()
-    setup = w.mark("setup")
-    stream = w.mark("stream")
-    if stream is None or (stream.fields.get("dir") or (setup.fields.get("dir") if setup else "")) != "forward":
+    walked = w.settings()
+    if not walked or walked[0][1] is None or walkrec.way(walked[0][1]) != "forward":
         return None
     # the body's clock: telemetry ticks unwrapped, and mind time per tick
     tel: list[tuple[int, int, Any]] = []
@@ -273,34 +272,24 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
         return push[k]
 
     # the walk's stretches at one setting
-    marks = sorted([mk for mk in w.marks if mk.word in ("stream", "timing", "stop")],
-                   key=lambda mk: int(mk.fields.get("tick", 0)))
     stretches: list[Stretch] = []
-    for i, mk in enumerate(marks):
-        if mk.word == "stop":
+    for i, (tick, t) in enumerate(walked):
+        if t is None:
             break
-        kt = walkrec._unwrap(int(mk.fields["tick"]), ref)
-        nxt = marks[i + 1] if i + 1 < len(marks) else None
-        ke = walkrec._unwrap(int(nxt.fields["tick"]), ref) if nxt else k1
-        sign = -1.0 if mk.fields.get("dir") == "back" else 1.0
-        stretches.append(Stretch(mk.fields.get("pattern", "?"),
-                                 sign * float(mk.fields.get("speed_set", mk.fields.get("speed", 0))),
-                                 float(mk.fields.get("steer", 0) or 0), float(mk.fields.get("period_ms", 0) or 0),
-                                 (kt - k0) * TICK_S, (ke - k0) * TICK_S))
-    pattern = stretches[0].pattern if stretches else stream.fields.get("pattern", "?")
-    ww = WallWalk(run=run_id, pattern=pattern, speed_set=stretches[0].speed_set if stretches else 0.0,
-                  steered=any(s.steer for s in stretches) or any(mk.word == "change" and "steer" in mk.fields
-                                                                 for mk in w.marks),
+        ke = walkrec._unwrap(walked[i + 1][0], ref) if i + 1 < len(walked) else k1
+        stretches.append(Stretch(t["gait"], -t["speed_set"] if walkrec.way(t) == "back" else t["speed_set"], t["steer"], t["period"],
+                                 (walkrec._unwrap(tick, ref) - k0) * TICK_S, (ke - k0) * TICK_S))
+    pattern = stretches[0].pattern
+    ww = WallWalk(run=run_id, pattern=pattern, speed_set=stretches[0].speed_set,
+                  steered=any(s.steer for s in stretches) or any(
+                      g["steer"] for g in w.of("WALK_GOAL") if g["step"] == P.WalkGoalStep.CHANGE),
                   seconds=(k1 - k0) * TICK_S,
                   cycles=sum((s.t_to - s.t_from) * 1000 / s.period_ms for s in stretches if s.period_ms > 0),
                   commanded_mm=push[k1] - push[k0],
                   commanded_speed_mm=sum(s.speed_set * (s.t_to - s.t_from) for s in stretches))
     ww.model_ground_frac = m.ground_frac_of(pattern)
-    odo = w.marks_of("odometry")
-    if odo:  # the mind's odometry at the walk's end (C++ minds since 2026-12-01)
-        ww.mind_pushed_mm = odo[-1].num("pushed_mm")
-        ww.mind_travel_mm = odo[-1].num("travel_mm")
-        ww.mind_ground_frac = odo[-1].num("ground_frac")
+    if odo := w.one("WALK_ODOMETRY"):  # the mind's own at the walk's end
+        ww.mind_pushed_mm, ww.mind_travel_mm, ww.mind_ground_frac = odo["pushed"], odo["travel"], odo["ground_frac"]
 
     # the gyro's resting offset: the still telemetry before the first step
     still_rates = [msg.rate_yaw / A16 for t, k, msg in tel if k < k0 and held[t]]

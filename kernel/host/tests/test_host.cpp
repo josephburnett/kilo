@@ -598,7 +598,7 @@ void test_runs() {
   // a recorder of 8 blocks, link frames every 20 ms, a refused trick, more frames
   std::vector<uint8_t> mem(8 * record::kBlockBytes);
   record::Recorder rec(r.clock, r.link);
-  rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u);
+  rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u, 0);
   const perception::Stillness still{ModelNumbers()};
   WatchRig watch(r.clock, kBody);
   tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody, still, watch);

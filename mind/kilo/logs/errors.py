@@ -26,7 +26,7 @@ unit. Each is read by the code that already reads it (nothing here computes a re
 
 Every boot is predicted again with today's model (the spec as it is now, the predictor built from
 this checkout), as ``kilo log learn`` does. Where the recording carries its own build's prediction (the trick
-plays' "model" marks, or what the mind's watch compared on each reading, its WATCH records: what ran on
+plays' own path, or what the mind's watch compared on each reading, its EXPECTED records: what ran on
 Kilo; the board's reference in a held posture, the walk plan's swing), that is shown beside (``own``); the
 walks' swing has only the plan's own.
 
@@ -62,7 +62,7 @@ from kilo import core
 from kilo.logs import battery, learn
 from kilo.protocol import kilo_spec
 
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
 MIN_EARLIER = 3        # the expectation needs this many earlier values
 MIN_BOOTS = 2          # ...from this many earlier boots
@@ -199,7 +199,7 @@ class Residual:
 # ---- the residuals of one boot ---------------------------------------------------------------------
 
 def _design(bp: list[Any], move: str, t_us: int) -> int:
-    """The design of the play of ``move`` around t_us (kilo.logs.battery's reading of the trick MARK), 1 when
+    """The design of the play of ``move`` around t_us (kilo.logs.battery's reading of its PLAY_BEGIN), 1 when
     no counted play holds it."""
     from kilo.tricks.skills import ENGINE_MOVE_VARIANTS
 
@@ -250,13 +250,13 @@ def trick_residuals(s: Any, judged: list[tuple[Any, dict[str, Any]]], bp: list[A
 
 
 def way_residuals(s: Any, boot: int) -> list[Residual]:
-    """What the watch compares outside a play, from its RESIDUAL records: each landing, way back and walk, measured -
+    """What the watch compares outside a play, from the watch's readings: each landing, way back and walk, measured -
     the model his mind went by, its mean over the readings of an axis that model predicts."""
     from kilo.logs import events
 
     out: list[Residual] = []
-    spans: list[list[events.Off]] = []
-    for o in events.offs(s):
+    spans: list[list[events.WatchSample]] = []
+    for o in events.watch(s, None):
         if spans and spans[-1][-1].move == o.move and o.t_us - spans[-1][-1].t_us < WAY_GAP_US:
             spans[-1].append(o)
         else:

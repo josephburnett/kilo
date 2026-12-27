@@ -1,6 +1,7 @@
 // events: what the parts of the mind that are not the recorder's own tell the flight recorder, as
 // typed records (protocol/wire.toml "The typed records": enum walk_record PLAY_BEGIN.., structs
-// rec_*). The remote, the wish (state/want.h), the behaviour runner and the request path (request/request.h) hold a pointer to it (null: nothing recorded); the
+// rec_*). The remote, the wish (state/want.h), the behaviour
+// runner, the alive layer and the request path (request/request.h) hold a pointer to it (null: nothing recorded); the
 // recorder (record/recorder.h) writes each call as one record with the mind's clock.
 #ifndef KILO_MIND_RECORD_EVENTS_H
 #define KILO_MIND_RECORD_EVENTS_H
@@ -29,6 +30,8 @@ class EventLog {
   // The behaviour chose another activity (rec_choice): its name, why, the drives in percent.
   virtual void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
                       uint8_t arousal) = 0;
+  // The random mode drew a trick or let one go (rec_trick_choice): event enum trick_choice, asked: for a key.
+  virtual void trick_choice(uint8_t event, bool asked, const char* trick, const char* why) = 0;
 
  protected:
   ~EventLog() = default;

@@ -10,7 +10,8 @@ it where it is there. ``judge()`` asks what today's model says of the same keys 
 what ran in a recording from before those records (host.walk_format 10), then with the attitudes of that mind's own
 model where the recording says them. It makes no path of its own: the library puts the keys to the predictor and gives
 the records of the watch's inputs (kernel/host/core/asked.cpp), and the replay runs the watch on them
-(kilo.logs.stages). From there both ways are one table. A play is OFF BALANCE where the watch stopped it, or would have.
+(kilo.logs.stages). From there both ways are one table, put together
+by the library (events.tally). A play is OFF BALANCE where the watch stopped it, or would have.
 
 A play with no keys (protocol 2 recordings, boots up to 18) has no model to judge it by: its roll from where
 it started is reported.
@@ -161,52 +162,34 @@ def recorded(p: Play) -> dict[str, Any]:
 
 
 def _table(p: Play, samples: list[events.WatchSample]) -> dict:
-    """The watch's samples: the worst difference from the model, each axis's (measured - model, deg, as the watch's
-    RESIDUAL has it: the largest, signed, and when; the rms over the play), each frame's mean (the readings while the
-    model moves into it and holds it, up to where the play went off balance), and OFF BALANCE: where the watch stopped
-    it, by which rule, how far off he was."""
-    out: dict[str, Any] = {}
-    axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
-                                       "roll": {"worst": 0.0, "at_s": 0.0, "sq": 0.0}}
-    per_frame: dict[int, list[float]] = {}
-    worst: dict[str, Any] | None = None
-    onset: dict[str, Any] | None = None
-    n = len(samples)
-    for w in samples:
-        dr, dn = w.off[0], -w.off[1]
-        at_s = round((w.t_us - p.t_us) / 1e6, 2)
-        d = max(abs(dn), abs(dr))
-        if onset is None:
-            pf = per_frame.setdefault(w.frame, [0, 0.0, 0.0])
-            pf[0] += 1
-            pf[1] += dn
-            pf[2] += dr
-        for ax, v in (("nose_up", dn), ("roll", dr)):
-            a = axes[ax]
-            a["sq"] += v * v
-            if abs(v) > abs(a["worst"]):
-                a["worst"], a["at_s"] = round(v, 1), at_s
-        row = {"at_s": at_s, "roll": round(w.expected[0] + dr, 1), "model_roll": round(w.expected[0], 1),
-               "nose_up": round(dn - w.expected[1], 1), "model_nose_up": round(-w.expected[1], 1), "off": round(d, 1),
-               "frame": w.frame}
-        if w.watched and (worst is None or d > worst["off"]):
-            worst = row
-        if w.action == "STOP" and onset is None:
-            x = w.axis
-            onset = dict(row, rule=w.rule, axis=("roll", "pitch")[x], error=round(w.off[x], 1), rate=round(w.rate[x], 1),
-                         ahead=round(w.ahead[x], 1), room=round(w.room[x], 1), board_takes_back=w.takes[x])
-    out["readings"] = n
-    if n == 0:
+    """The watch's samples as a table (events.tally): the worst difference from the model, each axis's (measured -
+    model, deg: the largest, signed, and when; the rms over the play), each frame's mean (up to where the play went off
+    balance), and OFF BALANCE: where the watch stopped it, by which rule, how far off he was."""
+    says, frames = events.tally(samples)
+    out: dict[str, Any] = {"readings": says["readings"]}
+    if not samples:
         return out
-    out["worst"] = worst
-    for a in axes.values():
-        a["rms"] = round(math.sqrt(a.pop("sq") / n), 2)
-    out["axes"] = axes
-    out["frames"] = [{"frame": f, "readings": c, "nose_up": round(a / c, 2), "roll": round(b / c, 2)}
-                     for f, (c, a, b) in sorted(per_frame.items())]
-    if onset is not None:
+
+    def at(t_us: int) -> float:
+        return round((t_us - p.t_us) / 1e6, 2)
+
+    def row(i: int) -> dict[str, Any]:
+        w = samples[i]
+        return {"at_s": at(w.t_us), "roll": round(w.expected[0] + w.off[0], 1), "model_roll": round(w.expected[0], 1),
+                "nose_up": round(-w.expected[1] - w.off[1], 1), "model_nose_up": round(-w.expected[1], 1),
+                "off": round(max(map(abs, w.off)), 1), "frame": w.frame}
+    out["worst"] = row(says["top"]) if says["top"] >= 0 else None
+    out["axes"] = {ax: {"worst": round(says["worst"][a], 1), "at_s": at(says["worst_us"][a]), "rms": round(says["rms"][a], 2)}
+                   for a, ax in ((1, "nose_up"), (0, "roll"))}
+    out["frames"] = [{"frame": f["frame"], "readings": f["readings"], "nose_up": round(f["mean"][1], 2),
+                      "roll": round(f["mean"][0], 2)} for f in frames]
+    if says["stop"] >= 0:
+        w = samples[says["stop"]]
+        x = w.axis
         out["off_balance"] = True
-        out["onset"] = onset
+        out["onset"] = dict(row(says["stop"]), rule=w.rule, axis=("roll", "pitch")[x], error=round(w.off[x], 1),
+                            rate=round(w.rate[x], 1), ahead=round(w.ahead[x], 1), room=round(w.room[x], 1),
+                            board_takes_back=w.takes[x])
     return out
 
 

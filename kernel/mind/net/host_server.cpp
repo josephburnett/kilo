@@ -455,6 +455,7 @@ void HostServer::reboot(uint32_t i, uint8_t seq) {
   bool rest = rest_before_restart();
   logf(log_, LogLevel::Warn, "host: client %d asked for a reboot (%s)", (int)i,
        rest ? "REST latched" : "no link: no REST");
+  restarting(KILO_RESTART_BY_LAPTOP, rest);
   result(i, seq, type, KILO_HOST_RESULT_CODE_OK, "rebooting");
   flush(i, true);  // the OK leaves now: kilo-mind-host exits at once
   reboot_ = true;
@@ -601,6 +602,13 @@ void HostServer::flash_status() {
   st.fw_build = f.fw_build;
   st.reset_cause = f.reset_cause;
   bool last = f.phase == KILO_FLASH_PHASE_DONE || f.phase == KILO_FLASH_PHASE_FAILED;
+  if (last && f.phase != st_flash_said_ && flasher_->image() == image_ && rec_ != nullptr) {
+    const kilo_rec_flash_t r = {KILO_FLASH_BY_LAPTOP,
+                                (uint8_t)(f.phase == KILO_FLASH_PHASE_DONE ? KILO_FLASH_OUTCOME_FLASHED : KILO_FLASH_OUTCOME_FAILED),
+                                f.error, f.build, f.fw_build};
+    rec_->typed(KILO_WALK_RECORD_FLASH, &r, sizeof r, "");
+  }
+  st_flash_said_ = f.phase;
   if (send_status(flash_client_, KILO_HOST_MSG_FLASH_STATUS, &st, sizeof st, last, stats_.flash_status_sent))
     flash_sent_ = flasher_->changes();
 }
@@ -694,8 +702,14 @@ void HostServer::update_reboot() {
   bool rest = rest_before_restart();
   logf(log_, LogLevel::Warn, "host: kernel updated on the SD card: rebooting into it (%s)",
        rest ? "REST latched" : "no link: no REST");
+  restarting(KILO_RESTART_BY_UPDATE, rest);
   if (update_client_ >= 0) flush((uint32_t)update_client_, true);
   reboot_ = true;
+}
+
+void HostServer::restarting(uint8_t by, bool rest) {
+  const kilo_rec_restart_t r = {by, (uint8_t)(rest ? 1 : 0)};
+  if (rec_ != nullptr) rec_->typed(KILO_WALK_RECORD_RESTART, &r, sizeof r);
 }
 
 // ---- streams --------------------------------------------------------------------

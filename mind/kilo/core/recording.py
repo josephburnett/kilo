@@ -15,6 +15,7 @@ Times are the mind's clock in microseconds; NO_TIME is "not in the data".
 from __future__ import annotations
 
 import ctypes as C
+import dataclasses
 import functools
 import struct
 from typing import Any
@@ -22,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from kilo import core
+from kilo.protocol import kilo_protocol as P
 
 NO_TIME = -(1 << 63)
 FROM, TO = -(1 << 63), (1 << 63) - 1
@@ -73,6 +75,7 @@ class Recording:
         says = core.struct("kr_says_t")()
         so.kr_say(self._h, C.byref(says))
         self.says: dict[str, int] = {n: getattr(says, n) for n, _ in says._fields_}
+        self._records: dict[str, list[dict[str, Any]]] = {}
         self.meta_json = C.string_at(so.kr_meta(self._h), self.says["meta_bytes"]).decode("utf-8", "replace")
 
     def __del__(self) -> None:
@@ -129,6 +132,28 @@ class Recording:
         core.lib().kr_stream(self._h, name.encode(), t.ctypes.data, v.ctypes.data, n)
         return t, v
 
+    def records(self, name: str) -> list[dict[str, Any]]:
+        """Every record of a kind by its name ("WALK_GOAL"), in time order: t_us, each field in its unit (a count, an
+        enum or a flag as it is), its texts."""
+        if name not in self._records:
+            self._records[name] = self._read(name)
+        return self._records[name]
+
+    def _read(self, name: str) -> list[dict[str, Any]]:
+        kind = P.WalkRecord[name]
+        cls, texts = P.RECORDS[kind]
+        fields = [f.name for f in dataclasses.fields(cls)]
+        raw = cls.rows(self.rows(kind))
+        if not raw:
+            return []
+        cols = [self.items["t_us"][self.items["kind"] == kind].tolist()]
+        for f in fields:
+            as_is = [getattr(r, f) for r in raw]
+            unit = self.stream(f"{name}.{f}")[1].tolist()
+            cols.append([a if a == u else round(u, 6) for a, u in zip(as_is, unit)])
+        cols += [self.texts(kind, k) for k in range(len(texts))]
+        return [dict(zip(("t_us", *fields, *texts), row)) for row in zip(*cols)]
+
     def _asked(self, call: Any, name: str, lo: int, hi: int) -> list[dict[str, Any]]:
         n = call(self._h, lo, hi, None, 0)
         out = np.zeros(n, _dtype(name))
@@ -167,6 +192,44 @@ class Recording:
         return o, _dicts(frames[:o["n"]]), recs
 
 
+def tally(watched: np.ndarray) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """A move's readings (``kr_watched`` rows) put together: kr_tally_t's fields, and its frames'."""
+    says, frames = np.zeros(1, _dtype("kr_tally_t")), np.zeros(256, _dtype("kr_tally_frame"))
+    n = core.lib().kr_tally(watched.ctypes.data, len(watched), says.ctypes.data, frames.ctypes.data, len(frames))
+    return _dicts(says)[0], _dicts(frames[:n])
+
+
+def watched_rows(rows: list[dict[str, Any]]) -> np.ndarray:
+    """Readings by their fields as ``kr_watched`` rows; a field that is not there is 0."""
+    out = np.zeros(len(rows), _dtype("kr_watched"))
+    for i, r in enumerate(rows):
+        for k, v in r.items():
+            out[k][i] = v
+    return out
+
+
+def file_kind(path: Any) -> str:
+    """"krec", "kwalk", "" neither: by the file's first bytes."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(16)
+    except OSError:
+        return ""
+    return ("", "krec", "kwalk")[core.lib().kr_file_kind(head, len(head))]
+
+
+def as_file(meta: str, blocks: bytes) -> bytes:
+    """Blocks as the .krec they are kept in, behind the meta (JSON)."""
+    m, n = meta.encode(), C.c_uint64()
+    at = core.lib().kr_as_file(m, len(m), bytes(blocks), len(blocks), C.byref(n))
+    if not at:
+        raise ValueError("the meta is too long")
+    try:
+        return C.string_at(at, n.value)
+    finally:
+        core.lib().kr_free(at)
+
+
 def joint_travel(arg: int) -> tuple[int, float]:
     """EVENT JOINT_TRAVEL's arg: the joint (0..15) and the cut in degrees (asked - reached, signed)."""
     j = C.c_int()
@@ -202,7 +265,8 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
         head = np.zeros(1, _dtype("kr_card"))
         so.kr_card_say(h, head.ctypes.data)
         out: dict[str, Any] = _dicts(head)[0]
-        for key, name, struct in (("falls", "kr_fall", "kr_fall"), ("stops", "kr_stop", "kr_off"), ("near", "kr_near", "kr_off"),
+        for key, name, struct in (("fells", "kr_fell", "kr_fell"), ("falls", "kr_fall", "kr_fall"),
+                                  ("stops", "kr_stop", "kr_off"), ("near", "kr_near", "kr_off"),
                                   ("surprises", "kr_surprise", "kr_off"), ("refused", "kr_refused", "kr_refused"),
                                   ("loads", "kr_load", "kr_load"), ("health", "kr_health", "kr_health")):
             n = C.c_int()

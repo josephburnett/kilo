@@ -146,11 +146,10 @@ void SoundPlayer::begin() {
   last_ = s;
   was_playing_ = true;
   ever_played_ = true;
-  char line[112];
-  format(line, sizeof line, "sound play name=%s asked=%s why=%s volume=%u ms=%u", s->name, asked_, why_,
-         (unsigned)volume_, (unsigned)((uint64_t)s->samples * 1000u / s->rate));
-  logf(log_, LogLevel::Info, "%s", line);
-  if (host_ != nullptr) host_->mark(line);
+  const kilo_rec_sound_t r = {volume_, (uint16_t)((uint64_t)s->samples * 1000u / s->rate)};
+  logf(log_, LogLevel::Info, "sound play name=%s asked=%s why=%s volume=%u ms=%u", s->name, asked_, why_,
+       (unsigned)r.volume, (unsigned)r.length);
+  if (host_ != nullptr) host_->sound_began(r, s->name, asked_, why_);
 }
 
 void SoundPlayer::poll() {

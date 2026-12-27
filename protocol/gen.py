@@ -76,6 +76,7 @@ SCALARS = {
     "u16": (2, False, "H", "uint16_t"),
     "i16": (2, True, "h", "int16_t"),
     "u32": (4, False, "I", "uint32_t"),
+    "i32": (4, True, "i", "int32_t"),
 }
 KINDS = ("goal", "command", "stream", "event")
 C_KEYWORDS = {"default", "int", "char", "short", "long", "signed", "unsigned",
@@ -530,8 +531,9 @@ def gen_streams_h(spec: dict) -> str:
 
 
 # What a recorded field's unit is in the unit it is read in (kilo_records.h): (factor, unit).
-READ_AS = {"a16": (1 / 16, "deg"), "0.1 mm": (0.1, "mm"), "0.01 kg cm": (0.01, "kg cm"), "0.01 s": (0.01, "s"),
-           "1/64": (1 / 64, "")}
+READ_AS = {"a16": (1 / 16, "deg"), "1/64": (1 / 64, ""),
+           **{f"{f} {u}".rstrip(): (float(f), u) for f in ("0.1", "0.01", "0.001")
+              for u in ("mm", "mm/s", "ms", "s", "deg", "deg/s", "g", "kg cm", "")}}
 
 
 def gen_records_h(spec: dict) -> str:
@@ -570,7 +572,7 @@ def gen_records_h(spec: dict) -> str:
         f"// {HEADER_NOTE}", "//", "// What a recording holds, for its reader (kernel/mind/record/reader.h).",
         "#ifndef KILO_RECORDS_H", "#define KILO_RECORDS_H", "#include <stdint.h>", '#include "proto/kilo_protocol.h"', "",
         "namespace kilo {", "namespace recording {", "",
-        "struct FieldRow {", "  const char* name;", "  char type;       // b B h H I, as Python's struct has them",
+        "struct FieldRow {", "  const char* name;", "  char type;       // b B h H i I, as Python's struct has them",
         "  uint16_t count;", "  uint16_t at;     // its offset", "  double factor;   // times the raw value: in `unit`",
         "  const char* unit;", "};", "struct LayoutRow {", "  uint8_t kind;    // enum walk_record",
         "  uint8_t msg;     // RX, TX: the frame's type; else 0",

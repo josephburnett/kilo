@@ -60,8 +60,8 @@ def test_no_body_number_is_typed_again(path):
         assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/model.toml [model]"
 
 
-# The kernel's and the laptop's own sources (not the generated bindings, not third-party code).
-SOURCE_DIRS = ("kernel/mind", "kernel/src", "mind/kilo")
+# The kernel's, the core library's and the laptop's own sources (not the generated bindings, not third-party code).
+SOURCE_DIRS = ("kernel/mind", "kernel/src", "kernel/host/core", "mind/kilo")
 
 
 def sources() -> list[Path]:
@@ -180,7 +180,7 @@ def test_every_macro_of_a_model_number_has_a_reader():
     """A number whose readers are all handed the Numbers (kilo_model.h) has no macro: a table whose macros nothing
     reads goes into the generator's HANDED, and each number of a table there is read as a field."""
     header = (REPO / "protocol/c/kilo_protocol.h").read_text()
-    text = "\n".join(p.read_text() for d in ("kernel/mind", "kernel/src", "body/src") for p in (REPO / d).rglob("*.[ch]*")
+    text = "\n".join(p.read_text() for d in ("kernel/mind", "kernel/src", "kernel/host/core", "body/src") for p in (REPO / d).rglob("*.[ch]*")
                      if p.suffix in (".h", ".cpp", ".c") and "proto" not in p.parts)
     made, read = (set(re.findall(rf"{at}\b(KILO_(?:MODEL|LOOP)_\w+)", t, re.M)) for at, t in ((r"^#define ", header), ("", text)))
     laptops = {f"KILO_{n}" for n in re.findall(r"\bP\.(LOOP_\w+)", "\n".join(p.read_text() for p in sources()))}

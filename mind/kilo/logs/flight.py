@@ -15,7 +15,8 @@ exactly as the mind holds them.
 
     s = flight.load("run-20261116-101500-b7-3.krec")   # or parse_blocks(raw bytes)
     s.runs                                        # [RunSpan]: the walks and tricks in it
-    s.frames, s.marks, s.logs, s.plans            # every record, by kind, mind time in us
+    s.frames, s.logs, s.plans                     # every record, by kind, mind time in us
+    s.records("WALK_GOAL")                        # ... or by its name: each field in its unit, its texts
     w = flight.walk_of(s, s.runs[0])               # a walkrec.Walk: kilo log walk's analysis
     s2 = s.between(t_from_us, t_to_us)            # a time slice
 
@@ -50,7 +51,6 @@ from kilo.core import recording
 from kilo.logs import walkrec
 from kilo.protocol import kilo_protocol as P
 
-FILE_MAGIC = b"KILOREC\n"
 PREROLL_US = P.HOST_WALK_PREROLL_MS * 1000
 POSTROLL_US = P.HOST_WALK_POSTROLL_MS * 1000
 LEVEL_TAG = "DIWE"
@@ -182,12 +182,6 @@ class Stream:
                 out.append(walkrec.Frame(t, "rx" if kind == P.WalkRecord.RX else "tx", typ, seq, payload, msg, old))
         return out
 
-    def _marks(self) -> list[walkrec.Mark]:
-        raw = self.rec.bytes
-        i = self._items(P.WalkRecord.MARK)
-        return [walkrec.Mark(t, *recording.mark(raw[at:at + n]))
-                for t, at, n in zip(i["t_us"].tolist(), i["at"].tolist(), i["len"].tolist())]
-
     def _logs(self) -> list[LogRec]:
         raw = self.rec.bytes
         i = self._items(P.WalkRecord.LOG)
@@ -233,13 +227,17 @@ class Stream:
         return out
 
     frames: list[walkrec.Frame] = _slice(_frames, _of_record)
-    marks: list[walkrec.Mark] = _slice(_marks, _of_record)
     logs: list[LogRec] = _slice(_logs, _of_record)
     plans: list[tuple[int, Any]] = _slice(_plans, _of_pair)
     planner: list[tuple[int, Any]] = _slice(_planner, _of_pair)
     run_marks: list[tuple[int, Any]] = _slice(_run_marks, _of_pair)  # (t_us, P.RunMark)
     typed: list[Typed] = _slice(_typed, _of_record)
     parts: list[PicturePart] = _slice(_parts, _of_record)
+
+    def records(self, name: str, run: int | None = None) -> list[dict[str, Any]]:
+        """The typed records of a kind by its name, each field in its unit (kilo.core.recording records()); run: only
+        those of that run."""
+        return [r for r in self.rec.records(name) if self._lo <= r["t_us"] <= self._hi and (run is None or r["run"] == run)]
 
     @functools.cached_property
     def blocks(self) -> list[Block]:
@@ -275,15 +273,21 @@ class Stream:
 
     @property
     def t_last_us(self) -> int | None:
-        ts = [x for x in (self.frames[-1].t_us if self.frames else None, self.marks[-1].t_us if self.marks else None,
-                          self.logs[-1].t_us if self.logs else None) if x is not None]
-        return max(ts) if ts else None
+        """The last record's time."""
+        n = len(self.rec.items)
+        return min(self.rec.says["last_us"], self._hi) if n else None
 
     @property
     def mind_t0_ms(self) -> int:
-        """The mind's clock at its start, ms mod 2^32 (for uptimes): the
-        meta's, else 0 (the Circle kernel's clock starts near 0)."""
-        return int(self.meta.get("mind_t0_ms", 0))
+        """The mind's clock at its start, ms mod 2^32 (for uptimes): the recording's (START), else the meta's, else 0
+        (the Circle kernel's clock starts near 0)."""
+        start = self.rec.says["start_us"]
+        return start // 1000 if start >= 0 else int(self.meta.get("mind_t0_ms", 0))
+
+    @property
+    def log_clock(self) -> bool:
+        """Its uptimes are the mind's log's."""
+        return self.rec.says["start_us"] >= 0 or "mind_t0_ms" in self.meta
 
     def uptime_s(self, t_us: int) -> float:
         """Seconds since the mind started (the ms count wraps as REC_STATUS's)."""
@@ -349,15 +353,11 @@ def walk_of(s: Stream, run: RunSpan | None = None) -> walkrec.Walk:
             raise ValueError("no walk in this recording")
     lo, hi = span_of(s, run)
     part = s.between(lo, hi)
-    # only this run's own MARK lines (another run's could sit in the pre- or post-roll)
-    begin = run.begin_us if run.begin_us is not None else lo
-    end = run.end_us if run.end_us is not None else hi
-    w = walkrec.Walk(meta=dict(s.meta))
+    w = walkrec.Walk(meta=dict(s.meta), stream=part, run=run.id, lo_us=lo)
     w.meta.setdefault("run", run.id)
     w.frames = [walkrec.Frame(f.t_us - lo, f.direction, f.type, f.seq, f.payload, f.msg, f.old) for f in part.frames]
     w.plans = [(t - lo, p) for t, p in part.plans]
     w.planner = [(t - lo, p) for t, p in part.planner]
-    w.marks = [walkrec.Mark(m.t_us - lo, m.word, m.fields) for m in part.marks if begin <= m.t_us <= end]
     w.bad = s.bad_records + len(s.bad_blocks)
     return w
 
@@ -365,11 +365,15 @@ def walk_of(s: Stream, run: RunSpan | None = None) -> walkrec.Walk:
 # ---- the file ----------------------------------------------------------------------------
 
 def write_file(path: str | Path, meta: dict[str, Any], blocks: bytes) -> Path:
-    return walkrec.write_container(path, FILE_MAGIC, meta, blocks, "krec")
+    """Blocks as a .krec: what the library makes of them behind the meta (kernel/mind/record/reader.h as_file)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(recording.as_file(json.dumps(meta, separators=(",", ":"), sort_keys=True), blocks))
+    return path
 
 
 def is_krec(path: str | Path) -> bool:
-    return walkrec.has_magic(path, FILE_MAGIC)
+    return recording.file_kind(path) == "krec"
 
 
 def read_file(path: str | Path) -> tuple[dict[str, Any], bytes]:
@@ -390,9 +394,11 @@ def load(path: str | Path) -> Stream:
 
 
 def load_boot(path: str | Path, log: str | Path | None = None) -> Stream:
-    """load(), its uptimes those of the mind's own log: the recording does not say when the mind started on its
-    clock (it starts at 0.8 s), the log saved with it does (log; else kilo-card-bN.log beside rec-card-bN.krec)."""
+    """load(), its uptimes those of the mind's own log. A recording says when the mind started on its clock (START);
+    of an older one the log saved with it does (log; else kilo-card-bN.log beside rec-card-bN.krec)."""
     s = load(path)
+    if s.rec.says["start_us"] >= 0:
+        return s
     p = Path(path)
     saved = Path(log) if log is not None else p.with_name(p.name.replace("rec-card-", "kilo-card-")).with_suffix(".log")
     if "mind_t0_ms" not in s.meta and saved.is_file():
