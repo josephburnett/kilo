@@ -468,6 +468,7 @@ class Mind final : public LinkListener,
   static constexpr uint64_t kCameraEveryUs = 100000;
   static constexpr uint64_t kCameraLineUs = 60000000;
   void camera_step(uint64_t now);
+  void sight_step();
   camera::Camera* camera_ = nullptr;
   camera::Vision* vision_ = nullptr;
   bool vision_own_core_ = false;

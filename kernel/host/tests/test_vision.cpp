@@ -6,6 +6,7 @@
 #include <map>
 #include <vector>
 #include "camera/vision.h"
+#include "flash/flasher.h"
 #include "pattern_camera.h"
 #include "record/saver.h"
 #include "stream/stage.h"
@@ -85,9 +86,11 @@ void test_runner() {
   CHECK(!run.run<Twice>(7, far, nullptr, 6));
   said(KILO_STAGE_RESULT_SKIPPED_FULL, 7, 0);
   for (int i = 0; i < 1000; i++) run.run<Twice>(8, far, &out, 6);
-  uint32_t kept = 0;
+  for (uint32_t i = 0; i < 50; i++) notes.put(KILO_WALK_RECORD_FRAME, kilo_rec_frame_t{i, 0, 0});
+  uint32_t kept = 0, lost = notes.lost(KILO_WALK_RECORD_TIMING);
   for (; notes.front() != nullptr; notes.pop()) kept++;
-  CHECKF(kept > 0 && kept + notes.lost() == 1000, "%u kept, %u lost", (unsigned)kept, (unsigned)notes.lost());
+  CHECKF(kept > 0 && kept + lost == 1000, "%u kept, %u lost", (unsigned)kept, (unsigned)lost);
+  CHECKF(notes.lost(KILO_WALK_RECORD_FRAME) == 50, "each kind is counted by itself");
 }
 
 void test_every() {
@@ -234,9 +237,42 @@ void test_the_streams() {
   // a closed worker takes nothing more
   r.vision.close();
   size_t before = ram_records(r.mind.recorder().flight()).size();
-  uint32_t seen = r.vision.frames();
+  uint32_t seen = r.vision.ledger().frames();
   r.run_ms(1000);
-  CHECK(r.vision.idle() && r.vision.frames() == seen && ram_records(r.mind.recorder().flight()).size() > before);
+  CHECK(r.vision.idle() && r.vision.ledger().frames() == seen && ram_records(r.mind.recorder().flight()).size() > before);
+}
+
+// A flash has the UART for seconds and the body is silent; the worker goes on, and the loop goes on taking what
+// it makes: every frame, every timing, every picture.
+void test_while_the_board_is_flashed() {
+  VisionRig r;
+  struct NoGpio final : Gpio {
+    void reset_assert() override {}
+    void reset_release() override {}
+  } gpio;
+  Flasher flasher(r.body.serial, r.body.clock, gpio, r.mind.link(), r.log);
+  static FlashImage image;
+  const uint8_t code[128] = {1};
+  CHECK(image.load_from(Manifest{7, sizeof code, crc32(code, sizeof code)}, code, sizeof code) == KILO_FLASH_ERROR_NONE);
+  r.mind.host().attach_flasher(flasher, image);
+  r.start();
+  CHECK(flasher.start(image, false) && r.mind.host().link_paused());
+  r.run_ms(12000);  // (nobody answers, and without a laptop's channel nobody polls it: it holds the UART)
+  CHECK(r.mind.host().link_paused());
+  std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
+  uint32_t frames = 0, last = 0, timings = 0;
+  for (const Rec& x : rs) {
+    CHECK(x.kind != KILO_WALK_RECORD_SHED);
+    timings += x.kind == KILO_WALK_RECORD_TIMING;
+    if (x.kind != KILO_WALK_RECORD_FRAME) continue;
+    kilo_rec_frame_t f = as<kilo_rec_frame_t>(x.payload);
+    CHECK(last == 0 || f.seq == last + 1);
+    last = f.seq;
+    frames++;
+  }
+  size_t raw = pictures(rs, KILO_WALK_RECORD_RAW).size(), small = pictures(rs, KILO_WALK_RECORD_REDUCED).size();
+  CHECKF(frames >= 175 && timings == frames + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
+         (unsigned)frames, (unsigned)timings, small, raw);
 }
 
 void test_no_camera() {
@@ -244,7 +280,7 @@ void test_no_camera() {
   r.cam.silent = true;
   r.start();
   r.run_ms(3000);
-  CHECK(r.vision.frames() == 0 && r.cam.held == 0);
+  CHECK(r.vision.ledger().frames() == 0 && r.cam.held == 0);
 }
 
 // The link's frames in the recording against what the scripted body sent: none missing.
@@ -299,9 +335,10 @@ void test_ram_shedding() {
   CHECK(raw.why == KILO_SHED_WHY_RAM && small.why == KILO_SHED_WHY_RAM && raw.first_us < small.first_us);
   uint32_t got_raw = (uint32_t)pictures(rs, KILO_WALK_RECORD_RAW).size(), got = (uint32_t)pictures(rs, KILO_WALK_RECORD_REDUCED).size();
   // (the last count said is up to a second old)
-  CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
-  CHECKF(got + r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == r.vision.stage(KILO_STAGE_REDUCE).runs, "%u reduced", got);
+  CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.ledger().stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
+  CHECKF(got + r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == r.vision.ledger().stage(KILO_STAGE_REDUCE).runs, "%u reduced", got);
   CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) - small.count <= 16 && small.records > 10);
+  CHECKF(r.mind.recorder().shed(KILO_WALK_RECORD_TIMING) == 0, "a kind that never gives way");
   check_body_whole(rs);
 }
 
@@ -385,6 +422,7 @@ int main() {
   test_every();
   test_reduce();
   test_the_streams();
+  test_while_the_board_is_flashed();
   test_no_camera();
   test_ram_shedding();
   test_card();

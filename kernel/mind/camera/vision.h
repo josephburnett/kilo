@@ -18,6 +18,7 @@
 #include "camera/camera.h"
 #include "camera/stages.h"
 #include "record/recorder.h"
+#include "stream/ledger.h"
 #include "stream/stage.h"
 
 namespace kilo {
@@ -41,12 +42,8 @@ class Vision {
   void close() { __atomic_store_n(&closed_, 1u, __ATOMIC_SEQ_CST); }
   bool idle() const { return __atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0; }
 
-  // What the records said so far, per stage, for the metrics.
-  struct Stage {
-    uint32_t runs = 0, over = 0, skipped = 0, max_us = 0;
-  };
-  const Stage& stage(uint8_t id) const { return stage_[id]; }
-  uint32_t frames() const { return frames_; }
+  // What the stages' records said so far.
+  const stream::Ledger& ledger() const { return ledger_; }
 
  private:
   // at: how much of the picture under way is in the recorder already.
@@ -64,8 +61,7 @@ class Vision {
   uint32_t busy_ = 0, closed_ = 0;
 
   uint32_t reduced_at_ = 0, raw_at_ = 0;  // the loop's from here on
-  uint32_t lost_said_ = 0, frames_ = 0;
-  Stage stage_[streams::kStages];
+  stream::Ledger ledger_;
 };
 
 }  // namespace camera

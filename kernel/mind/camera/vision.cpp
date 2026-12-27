@@ -69,27 +69,7 @@ bool Vision::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, ui
 }
 
 void Vision::record(record::Recorder& rec, uint32_t unsaved_seq, uint32_t card_pct) {
-  while (const stream::Note* n = notes_.front()) {
-    if (n->kind == KILO_WALK_RECORD_FRAME) {
-      frames_++;
-    } else if (n->kind == KILO_WALK_RECORD_TIMING) {
-      kilo_rec_timing_t t;
-      mem_copy(&t, n->data, sizeof t);
-      Stage& s = stage_[t.stage];
-      if (t.result == KILO_STAGE_RESULT_RAN || t.result == KILO_STAGE_RESULT_OVERRAN) s.runs++;
-      else s.skipped++;
-      if (t.result == KILO_STAGE_RESULT_OVERRAN) s.over++;
-      if (t.took_us > s.max_us) s.max_us = t.took_us;
-    }
-    rec.typed(n->kind, n->data, n->len);
-    notes_.pop();
-  }
-  uint32_t lost = notes_.lost();
-  if (lost != lost_said_) {
-    lost_said_ = lost;
-    kilo_rec_shed_t r = {KILO_WALK_RECORD_TIMING, KILO_SHED_WHY_NOTES, 0, lost};
-    rec.typed(KILO_WALK_RECORD_SHED, &r, sizeof r);
-  }
+  ledger_.record(notes_, rec);
   if (!send(rec, reduced_, &reduced_at_, KILO_WALK_RECORD_REDUCED, KILO_CAMERA_FORMAT_GREY8, unsaved_seq, card_pct))
     send(rec, raw_, &raw_at_, KILO_WALK_RECORD_RAW, KILO_CAMERA_FORMAT_GBRG10P, unsaved_seq, card_pct);
 }

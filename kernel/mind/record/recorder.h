@@ -150,7 +150,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
     flight_.append(kind, clock_.now_us(), &h, sizeof h, data, n);
   }
   // Pictures of the kind not recorded since boot.
-  uint32_t shed(uint8_t kind) const { return shed_[streams::gives_way(kind) - 1].count; }
+  uint32_t shed(uint8_t kind) const { return streams::gives_way(kind) == 0 ? 0 : shed_[streams::gives_way(kind) - 1].count; }
 
   // A MARK line into the stream, run or not (the distance guard's zone changes and actions).
   void note(const char* line) { mark_line(line, clock_.now_us()); }

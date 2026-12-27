@@ -243,6 +243,15 @@ bool Mind::liveness(uint64_t now) {
   return ok;
 }
 
+// What the camera's worker made since the last pass goes into the recorder.
+void Mind::sight_step() {
+  if (vision_ == nullptr) return;
+  if (!vision_own_core_) vision_->step();
+  vision_->record(recorder_, saver_ != nullptr ? saver_->saved_seq() : 0,
+                  saver_ != nullptr ? saver_->unfetched_pct() : 0);
+  lap("the pictures into the recorder");
+}
+
 void Mind::poll() {
   uint64_t now = clock_.now_us();
   engine::begin_pass();  // the planners' slice of this pass (engine/work.h)
@@ -253,6 +262,7 @@ void Mind::poll() {
   lap("the laptop's channel");
   recorder_.poll(player_);  // runs end their post-rolls, also while the link is paused
   lap("the flight recorder");
+  sight_step();  // the camera's worker does not stop for a flash either: what it notes is taken in every pass
   if (host_.link_paused()) {  // the flasher or an update has the UART: the link and everything on it pause
     paused_ = true;
     return;
@@ -312,12 +322,6 @@ void Mind::poll() {
   lap("the alive layer (a trick made)");
   supply_step(clock_.now_us());
   camera_step(clock_.now_us());
-  if (vision_ != nullptr) {
-    if (!vision_own_core_) vision_->step();
-    vision_->record(recorder_, saver_ != nullptr ? saver_->saved_seq() : 0,
-                    saver_ != nullptr ? saver_->unfetched_pct() : 0);
-    lap("the pictures into the recorder");
-  }
   head_for_walk();
   posture_moves();
   righting_step();
@@ -1101,9 +1105,9 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
           format(out, n, "stages: none");
           return;
         }
-        len = format(out, n, "stages: frames=%u", (unsigned)vision_->frames());
+        len = format(out, n, "stages: frames=%u", (unsigned)vision_->ledger().frames());
         for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
-          const camera::Vision::Stage& s = vision_->stage(k);
+          const stream::Ledger::Stage& s = vision_->ledger().stage(k);
           len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
                         (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
         }

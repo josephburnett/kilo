@@ -9,7 +9,7 @@
 // time (once: the next time it is tried again), so a slow one costs itself and not the ones after it.
 //
 // Notes is the worker's way to the recorder for its small records, whole and in order; the loop takes them
-// (camera/vision.h). One that finds no room is counted in lost().
+// (stream/ledger.h). One that finds no room is counted, by its kind, in lost().
 #ifndef KILO_MIND_STREAM_STAGE_H
 #define KILO_MIND_STREAM_STAGE_H
 #include <stdint.h>
@@ -32,12 +32,13 @@ struct Note {
 
 class Notes {
  public:
+  static constexpr uint32_t kKinds = KILO_HOST_RECORD_LONG_KIND;  // a note is a short record
   template <typename S>
   void put(uint8_t kind, const S& s) {
     static_assert(sizeof s <= sizeof(Note::data), "a note is small");
     Note* n = ring_.claim();
     if (n == nullptr) {
-      __atomic_store_n(&lost_, lost_ + 1, __ATOMIC_RELAXED);
+      __atomic_store_n(&lost_[kind], lost_[kind] + 1, __ATOMIC_RELAXED);
       return;
     }
     n->kind = kind;
@@ -48,11 +49,11 @@ class Notes {
   // The reader's side.
   const Note* front() const { return ring_.front(); }
   void pop() { ring_.pop(); }
-  uint32_t lost() const { return __atomic_load_n(&lost_, __ATOMIC_RELAXED); }
+  uint32_t lost(uint8_t kind) const { return __atomic_load_n(&lost_[kind], __ATOMIC_RELAXED); }
 
  private:
-  Channel<Note, 128> ring_;
-  uint32_t lost_ = 0;
+  Channel<Note, 256> ring_;  // the loop's longest hold-up is under 2 s; the camera's worker makes some 60 a second
+  uint32_t lost_[kKinds] = {};
 };
 
 class Runner {
