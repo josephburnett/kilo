@@ -84,6 +84,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo.logs import battery, events
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
 A16 = 16.0
@@ -114,7 +115,7 @@ BOOTSTRAP_MIN = 5      # with fewer boots there is no spread
 SETTLE_S = 1.5         # a posture counts as held this long after the last move or posture change
 WALK_SETTLE_S = 1.0    # a walk's first second (and after each change) is its start, not its stance
 HOLD_MIN_S = 0.6       # a hold shorter than this is not counted
-STILL_DPS = 8.0        # held still: both rates under this
+STILL_DPS = P.LOOP_STILL_HELD_DPS  # held still: both rates under this
 MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
 MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
 # poses
@@ -177,7 +178,6 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
     """Every trick play in a recording (kilo.logs.watch's plays, the alive layer's small moves too) with what
     the strength and margin readings need. ``judged``: the watch's judgements when the caller has them."""
     from kilo.logs import watch
-    from kilo.protocol import kilo_protocol as P
 
     boot = boot_of(s)
     if boot is None:
@@ -580,7 +580,6 @@ def states_of(s: Any) -> list[tuple[int, str, int]]:
     attitude (nearest the posture the model has). The posture asked comes first: Kilo has lain in REST level,
     as he stands (the model has him rolled 8 deg), and the attitude alone counts that as standing."""
     from kilo.logs import proto2, watch
-    from kilo.protocol import kilo_protocol as P
 
     asked = {int(P.Posture.REST): "lying", int(P.Posture.SIT): "sitting", int(P.Posture.STAND): "standing",
              int(P.Posture.STANCE): "standing"}
@@ -890,7 +889,6 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
     speed (its first WALK_SETTLE_S and after each change left out), a trick's held frame (the hold of a
     frame of HOLD_MIN_S or more, from its move's end plus 0.3 s)."""
     from kilo.logs import proto2, trickrec, watch
-    from kilo.protocol import kilo_protocol as P
 
     boot = boot_of(s)
     if boot is None:
@@ -1062,7 +1060,6 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
     the mean of his readings over it (from its first key, the servos' lag on, to its last) less the mean of the
     predictor's frames in it. A play that went over is cut where it left the model's band."""
     from kilo.logs import watch
-    from kilo.protocol import kilo_protocol as P
 
     boot = boot_of(s)
     if boot is None:

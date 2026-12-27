@@ -65,9 +65,10 @@ void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_
 //
 // Every mark of [battery] judges it (Battery). What shows the reading (kilo
 // status, the metrics' mv=, the trend) keeps the raw reading.
+// (its window and the trend's numbers: spec [loops.battery])
 class RestedBattery {
  public:
-  static constexpr uint32_t kWindowS = 20;
+  static constexpr uint32_t kWindowS = KILO_LOOP_BATTERY_RESTED_WINDOW_S;
 
   // A TELEMETRY at now_us: its reading (0: none), or USB power (none at all: everything forgotten).
   void add(uint64_t now_us, uint16_t mv, bool no_battery);
@@ -96,11 +97,11 @@ class RestedBattery {
 // sags under load and climbs back after) and that jump is not the drain.
 class BatteryTrend {
  public:
-  static constexpr uint64_t kBucketUs = 10000000;   // one sample: the mean of 10 s of TELEMETRY
-  static constexpr uint32_t kSamples = 180;         // 30 min of them
-  static constexpr uint32_t kMinSamples = 3;        // a slope needs 30 s at least
-  static constexpr uint64_t kSettleUs = 60000000;   // a segment's slope leaves out its first minute
-  static constexpr uint32_t kSegments = 4;
+  static constexpr uint64_t kBucketUs = KILO_LOOP_BATTERY_TREND_SAMPLE_S * 1000000ull;   // one sample: the mean of 10 s of TELEMETRY
+  static constexpr uint32_t kSamples = KILO_LOOP_BATTERY_TREND_SAMPLES;
+  static constexpr uint32_t kMinSamples = KILO_LOOP_BATTERY_TREND_MIN_SAMPLES;
+  static constexpr uint64_t kSettleUs = KILO_LOOP_BATTERY_TREND_SETTLE_S * 1000000ull;  // a segment's slope leaves this out
+  static constexpr uint32_t kSegments = KILO_LOOP_BATTERY_TREND_SEGMENTS;
   static constexpr int32_t kNoTrend = 0x7FFFFFFF;
 
   struct Sample {

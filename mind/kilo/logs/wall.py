@@ -49,15 +49,15 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from kilo.logs import flight, proto2, walkrec
+from kilo.logs.learn import STILL_DPS  # pitch and roll rates under this: the body is still
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
 A16 = 16.0
 TICK_S = 0.02                # the body's tick (TELEMETRY.tick, POSE.tick)
-MAX_RANGE_MM = 2500          # the distance guard's: farther is not a wall in a room
+MAX_RANGE_MM = P.LOOP_RANGE_MAX_MM  # as on Kilo: farther is not a wall in a room
 JUMP_MM = 40.0               # a reading this far off its neighbours' median is a stray echo
 HEAD_SETTLE_S = 0.3          # the head reaches straight ahead this long after the hold (120 deg/s, a 28 deg look)
-STILL_RATE_DPS = 8.0         # pitch and roll rates under this: the body is still (the gyro's offset, walkstudy.py)
 STILL_WINDOW_S = 1.5         # still readings this long before the walk's first step are the start
 END_WINDOW_S = 1.5           # ...and up to this long after its last one (until the posture changes)
 STEADY_SKIP_S = 0.5          # a stretch at one speed is measured from this long after it starts
@@ -227,12 +227,12 @@ def correct(raw_mm: float, pitch_deg: float, heading_deg: float, model: BodyMode
 
 
 def _floor(raw_mm: float, pitch_deg: float, model: BodyModel) -> bool:
-    """The distance guard's floor rule: tilted down past the floor's angle, a reading from 3/4 of
-    the floor's distance on is the floor."""
+    """The distance guard's floor rule: tilted down past the floor's angle, a reading from this
+    share of the floor's distance on is the floor."""
     tilt = pitch_deg - model.imu_pitch_deg
     if tilt <= model.ultrasonic_floor_tilt_deg:
         return False
-    return raw_mm >= 0.75 * model.ultrasonic_height_mm / math.sin(math.radians(tilt))
+    return raw_mm >= P.LOOP_RANGE_FLOOR_SHARE * model.ultrasonic_height_mm / math.sin(math.radians(tilt))
 
 
 # ---- one walk --------------------------------------------------------------------------------
@@ -312,7 +312,7 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
 
     # the gyro's resting offset: the still telemetry before the first step
     still_rates = [msg.rate_yaw / A16 for t, k, msg in tel if k < k0
-                   and abs(msg.rate_pitch) < STILL_RATE_DPS * A16 and abs(msg.rate_roll) < STILL_RATE_DPS * A16]
+                   and abs(msg.rate_pitch) < STILL_DPS * A16 and abs(msg.rate_roll) < STILL_DPS * A16]
     heading: dict[int, float] = {}
     bias_err = None
     if len(still_rates) >= 20:
@@ -411,7 +411,7 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
         elif not head_straight(t, bool(msg.flags & P.TelemetryFlags.HEAD_HELD)):
             r.use, r.why = False, "head not straight"
         elif k < k0 and (posture_ok_from is None or t < posture_ok_from or msg.mode != P.Mode.IDLE
-                         or abs(msg.rate_pitch) >= STILL_RATE_DPS * A16 or abs(msg.rate_roll) >= STILL_RATE_DPS * A16):
+                         or abs(msg.rate_pitch) >= STILL_DPS * A16 or abs(msg.rate_roll) >= STILL_DPS * A16):
             r.use, r.why = False, "not standing still"
         elif _floor(msg.dist_mm, r.pitch_deg, m):
             r.use, r.why = False, "floor"

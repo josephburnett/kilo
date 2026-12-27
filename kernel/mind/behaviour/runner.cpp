@@ -54,8 +54,6 @@ bool Runner::last_tick(double* t) const {
 
 void Runner::percepts(const Snapshot& snap) {
   BehaviourPercepts p;
-  p.near = snap.has_dist && 0 < snap.dist_mm && snap.dist_mm < cfg_.near_mm;
-  p.approaching = p.near && snap.has_approach && snap.approach_mm_s > cfg_.approach_mm_s;
   double startle = 0.0;
   if (snap.fallen && !was_fallen_) startle = 1.0;
   was_fallen_ = snap.fallen;

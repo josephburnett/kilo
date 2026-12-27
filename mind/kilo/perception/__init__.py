@@ -16,9 +16,9 @@ from kilo.perception.events import PerceptEvent
 from kilo.perception.imu import ImuConfig, ImuDetector
 from kilo.perception.percepts import Percepts, Sample, extract
 from kilo.perception.ring import HAVE_NUMPY, TelemetryRing
-from kilo.perception.ultrasonic import UltrasonicConfig, UltrasonicDetector
+from kilo.perception.ultrasonic import UltrasonicDetector
 
 __all__ = [
     "HAVE_NUMPY", "ImuConfig", "ImuDetector", "PerceptEvent", "Percepts", "Sample",
-    "TelemetryRing", "UltrasonicConfig", "UltrasonicDetector", "extract",
+    "TelemetryRing", "UltrasonicDetector", "extract",
 ]

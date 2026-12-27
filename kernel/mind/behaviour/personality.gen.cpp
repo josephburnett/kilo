@@ -38,8 +38,6 @@ const Personality kPersonality = {
     0x18,  // selector.urgent: startle, greet
     5.0,  // safety.wind_down_s
     2.0,  // safety.fallen_settle_s
-    250.0,  // percepts.near_mm
-    400.0,  // percepts.approach_mm_s
     "sit",  // behaviours.idle.posture
     6.0,  // behaviours.idle.look_every_s
     0.5,  // behaviours.idle.look_chance

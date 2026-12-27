@@ -47,6 +47,7 @@
 
 using namespace kilo;
 using namespace kilo::guard;
+using namespace kilo::perception;
 
 static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
 
@@ -69,7 +70,7 @@ struct Lcg {
 // ---- the filter and the zones ------------------------------------------------------------
 
 void test_filter() {
-  DistanceFilter f;
+  Range f;
   double t = 0;
   auto feed = [&](uint16_t mm, bool floor = false) {
     t += 0.08;
@@ -100,7 +101,7 @@ void test_filter() {
 }
 
 void test_zones() {
-  const double blue = 316, red = kRedMm;
+  const double blue = 316, red = kNearMm;
   Zone z = Zone::Green;
   z = next_zone(z, true, 400, blue, red);
   CHECK(z == Zone::Green);
@@ -119,7 +120,7 @@ void test_zones() {
   CHECK(next_zone(Zone::Red, false, 0, blue, red) == Zone::Green);  // nothing seen
   // not walking forward: BLUE below 120 (left above 160), RED below 80 (left above 120)
   auto still = [](Zone now, double mm) {
-    return next_zone(now, true, mm, kBlueStillMm, kRedStillMm, kBlueStillExitMm, kRedStillExitMm);
+    return next_zone(now, true, mm, kStandBlueMm, kStandRedMm, kStandBlueExitMm, kStandRedExitMm);
   };
   CHECK(still(Zone::Green, 190) == Zone::Green && still(Zone::Green, 150) == Zone::Green);
   CHECK(still(Zone::Green, 121) == Zone::Green && still(Zone::Green, 119) == Zone::Blue);
@@ -127,22 +128,15 @@ void test_zones() {
   CHECK(still(Zone::Blue, 81) == Zone::Blue && still(Zone::Blue, 79) == Zone::Red);
   CHECK(still(Zone::Red, 120) == Zone::Red && still(Zone::Red, 121) == Zone::Blue);
   CHECK(still(Zone::Green, 60) == Zone::Red);
-  // the thresholds: never below kBlueMinMm; faster is further
-  CHECK(blue_mm(kBody, "trot", 0) == kBlueMinMm && blue_mm(kBody, "trot", 201.6) > blue_mm(kBody, "trot", 180.0));
-  CHECK(blue_mm(kBody, "walk", 97) <= blue_mm(kBody, "trot", 201.6) && blue_mm(kBody, "crawl", 27) == kBlueMinMm);
+  // the thresholds: never below kAheadMinMm; faster is further
+  CHECK(blue_mm(kBody, "trot", 0) == kAheadMinMm && blue_mm(kBody, "trot", 201.6) > blue_mm(kBody, "trot", 180.0));
+  CHECK(blue_mm(kBody, "walk", 97) <= blue_mm(kBody, "trot", 201.6) && blue_mm(kBody, "crawl", 27) == kAheadMinMm);
   std::printf("guard: BLUE at walk 97 mm/s %.0f, trot 144 %.0f, trot 180 %.0f, trot 200 %.0f, crawl 27 %.0f mm\n",
               blue_mm(kBody, "walk", 97), blue_mm(kBody, "trot", 144), blue_mm(kBody, "trot", 180), blue_mm(kBody, "trot", 200),
               blue_mm(kBody, "crawl", 27));
 }
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
-
-// Lines of the log that contain text.
-size_t log_count(const CaptureLog& log, const char* text) {
-  size_t n = 0;
-  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos ? 1 : 0;
-  return n;
-}
 
 struct WallRig : MindRig {
   double wall_mm = 2000;  // from the sensor at the start
@@ -351,7 +345,7 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   CHECK(backed && r.mind.guard().pullbacks() == 1 && r.mind.guard().action() == Action::Holding);
   CHECK((r.posture_goal() == KILO_POSTURE_SIT || r.mind.alive().sitting()) && r.mind.sitting_variant());
   CHECKF(r.back_travel > 5 && r.back_travel < 120, "backed %.0f mm", r.back_travel);
-  CHECK(r.log.has("guard action=backing") && r.log.has("guard zone=red"));
+  CHECK(r.mind.guard().hisses() == 1);
   // its walk back asked of the one request path as the guard's, and its sit as the guard's (request/request.h)
   CHECK(r.mind.requests().asked(request::Asker::Guard) >= 2 && r.mind.requests().refused(request::Asker::Guard) == 0);
   std::printf("guard: RED at walk: backed off %.0f mm, then sat (final gap %.0f mm)\n", r.back_travel,
@@ -359,7 +353,7 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   // the runner the guard started is the random mode too: A5 plays one of its tricks
   uint32_t played = r.mind.alive().tricks_played();
   r.key(A5);
-  CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.behaviour_active());
+  CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_DONE) && r.mind.behaviour_active());
   r.run_ms(5000);
   CHECKF(r.mind.alive().tricks_played() == played + 1 &&  // the personality's sitting variant, or one of the original's
              (std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr || engine::find_skill(r.mind.alive().last_trick()) >= 0),
@@ -374,12 +368,13 @@ void test_hold_refuses_forward_allows_turning_and_releases() {
   r.run_ms(1500);
   CHECK(r.mind.behaviour_active());
   r.key(A4);  // forward: refused
-  CHECK(r.log.has("remote A4 (0x68, trot): refused (distance guard") && !r.mind.walker().active());
+  CHECK(r.recs().last("A4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD) &&
+        !r.mind.walker().active());
   CHECK(r.mind.guard().refused() == 1);
   r.key(A6);  // a turn: the guard's runner gives way, Kilo turns (he sits: the planned stand first)
   CHECK(r.run_until_walking(20000));
-  CHECK(r.log.has("remote A6 (0x22, turn left): he sits: the planned stand first, then turn left") &&
-        r.log.has("remote A6 (0x22, turn left): behaviour runner stopped, walk left"));
+  CHECK(r.recs().wished("A6", KILO_WANT_STEP_STANDING_UP) && r.recs().last("A6", KILO_KEY_OUTCOME_DONE) &&
+        r.mind.walker().goal().direction == engine::Direction::Left);
   CHECK(r.mind.walker().active() && !r.mind.behaviour_active());
   r.key(B5);  // out of the turn: straight backward (away from the wall: allowed)
   r.key(B6);  // stand
@@ -387,7 +382,7 @@ void test_hold_refuses_forward_allows_turning_and_releases() {
   CHECK(!r.mind.walker().active());
   r.wall = false;  // turned away: nothing ahead
   r.run_ms(1500);
-  CHECK(r.mind.guard().action() == Action::Watch && r.log.has("clear: forward walking allowed again"));
+  CHECK(r.mind.guard().action() == Action::Watch && !r.mind.guard().holds());
   r.key(A4);
   r.run_ms(800);
   CHECK(r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Forward);
@@ -418,7 +413,7 @@ void test_steering_while_the_guard_acts() {
     }
     r.run_ms(3000);
     CHECKF(pressed && r.mind.guard().action() == Action::Holding, "action %s decision %s", action_name(r.mind.guard().action()), r.mind.guard().decision());
-    CHECKF(r.log.has("remote A6 (0x22, turn left): refused (distance guard"), "A6 not refused");
+    CHECKF(r.recs().last("A6", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD), "A6 not refused");
     CHECKF(!r.mind.walker().active() && r.gap() >= 100, "walking %d, gap %.0f mm", r.mind.walker().active(), r.gap());
     std::printf("guard: A6 (steer) during the stop at trot +5: refused, stopped %.0f mm short of the wall\n", r.gap());
   }
@@ -437,7 +432,7 @@ void test_steering_while_the_guard_acts() {
       }
     }
     r.run_ms(3000);
-    CHECKF(!r.mind.walker().active() && r.gap() >= 100 && r.log.has("a forward walk while holding"),
+    CHECKF(!r.mind.walker().active() && r.gap() >= 100 && r.mind.guard().stops() >= 2,
            "walking %d, gap %.0f mm", r.mind.walker().active(), r.gap());
     std::printf("guard: B5 (+5 to +4) during the stop: stopped again, %.0f mm short of the wall\n", r.gap());
   }
@@ -468,7 +463,7 @@ void test_steering_while_the_guard_acts() {
     r.key(B7);
     r.run_ms(1000);
     CHECK(r.mind.guard().refused() == refused + 1 && !r.mind.walker().active());
-    CHECK(r.log.has("remote B7 (0x62, faster): refused (distance guard"));
+    CHECK(r.recs().last("B7", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD));
     r.key(B5);
     CHECK(r.run_until_walking(20000));
     CHECK(r.mind.guard().refused() == refused + 1 && r.mind.walker().active() &&
@@ -518,7 +513,7 @@ void test_light_sleep_floor() {
   std::printf("guard: light sleep, the floor at 55-63 mm for 60 s: zone %s, %u zone changes, %zu SET_EYES (green, then "
               "asleep: dark and the dim blink), %u floor readings ignored\n",
               zone_name(r.mind.guard().zone()), (unsigned)(s.zone_changes - changes_before), eyes,
-              (unsigned)r.mind.guard().filter().floor_ignored());
+              (unsigned)r.mind.guard().range().floor_ignored());
 }
 
 void test_hand_and_floor_do_not_stop() {
@@ -534,17 +529,17 @@ void test_hand_and_floor_do_not_stop() {
   // the head held tilted down 25 deg: the floor at ~230 mm, ignored
   CHECK(client_look(r.mind.link(), 0, -25));
   r.fixed_mm = 230;  // the floor stays 230 mm ahead as he walks
-  uint32_t floor_before = r.mind.guard().filter().floor_ignored();
+  uint32_t floor_before = r.mind.guard().range().floor_ignored();
   r.run_ms(1000);
   r.fixed_mm = -1;
-  CHECKF(r.mind.guard().action() == Action::Watch && r.mind.guard().filter().floor_ignored() > floor_before, "action %s decision %s floor %u/%u", action_name(r.mind.guard().action()), r.mind.guard().decision(), (unsigned)r.mind.guard().filter().floor_ignored(), (unsigned)floor_before);
+  CHECKF(r.mind.guard().action() == Action::Watch && r.mind.guard().range().floor_ignored() > floor_before, "action %s decision %s floor %u/%u", action_name(r.mind.guard().action()), r.mind.guard().decision(), (unsigned)r.mind.guard().range().floor_ignored(), (unsigned)floor_before);
   r.wall_mm = 100000;
   // a hand held there: stops
   CHECK(client_look(r.mind.link(), 0, 0));
   r.wall_mm = r.body_pos() + 280;
   bool held = r.run_until_hold(15000);  // 280 mm at 144 mm/s: inside BLUE's way, so RED and a back-off first
   CHECKF(held, "a hand held: zone %s action %s mm %.0f walking %d", zone_name(r.mind.guard().zone()),
-         action_name(r.mind.guard().action()), r.mind.guard().filter().mm(), r.mind.walker().active());
+         action_name(r.mind.guard().action()), r.mind.guard().range().mm(), r.mind.walker().active());
 }
 
 void test_backward_trick_pickup_and_off_do_not_trigger() {
@@ -679,7 +674,6 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     r.run_ms(1500);
     CHECK(r.mind.walker().active() && !r.mind.walker().solver().stopping() && r.mind.guard().zone() == Zone::Red &&
           r.mind.guard().action() == Action::Watch && r.mind.guard().eyes() == Eyes::Red);
-    CHECK(r.log.has("state=walk-back: eyes only (walking away from it)"));
   }
   {  // standing (B6): BLUE (110 mm): he looks at it and sits; then RED while sitting: he leans back and hisses
     WallRig r(WallRig::remote_cfg());
@@ -691,15 +685,15 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     CHECKF(t >= 0 && t < 0.4, "standing BLUE: %.2f s", t);
     r.run_ms(200);
     const Goal* h = r.mind.link().goal(KILO_MSG_SET_HEAD);
-    CHECK(h != nullptr && r.mind.sitting_variant() && r.log.has("guard: looks at it"));
+    CHECK(h != nullptr && r.mind.sitting_variant());
     CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) || r.mind.alive().sitting());  // (the engine's move down)
     r.run_ms(300);
     size_t tricks_before = r.body.streams;
     r.fixed_mm = 60;
     t = run_until(r, 2000, [&] { return r.mind.guard().hisses() == 1; });
     r.run_ms(1500);
-    CHECKF(t >= 0 && t < 0.4 && r.log.has("guard: leans back"), "sitting RED: %.2f s", t);
-    CHECK(r.body.streams > tricks_before && r.log.has("alive: flinch (leaning back") &&
+    CHECKF(t >= 0 && t < 0.4, "sitting RED: %.2f s", t);
+    CHECK(r.body.streams > tricks_before &&
           r.mind.alive().moves_of(behaviour::AliveMove::Flinch) == 1);  // (the next sitting move may follow it)
     std::printf("guard: standing, a hand (BLUE): looks and sits after %.2f s; sitting, closer (RED): leans back\n", t);
   }
@@ -730,7 +724,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     }
     CHECKF(r.mind.guard().hisses() == (uint32_t)kMaxBacks, "%u hisses (%s)", (unsigned)r.mind.guard().hisses(),
            r.mind.guard().decision());
-    CHECK(r.log.has("eyes only (backed off twice: clear for 1 s first)"));
+    CHECK(r.mind.guard().backs() == kMaxBacks);
     r.fixed_mm = -1;  // gone: green for a second releases it
     r.run_ms(2500);
     CHECK(r.mind.guard().action() == Action::Watch && r.mind.guard().backs() == 0);
@@ -746,7 +740,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     r.fixed_mm = 60;
     r.run_ms(2000);
     CHECKF(r.mind.guard().action() == Action::Watch && r.mind.guard().zone() == Zone::Green &&
-               r.log.has("state=lying: nothing seen (lying: every reading is the floor)"),
+               !r.mind.guard().range().has() && r.mind.guard().range().last() == perception::Seen::Floor,
            "%s %s %s", action_name(r.mind.guard().action()), zone_name(r.mind.guard().zone()), r.mind.guard().decision());
   }
   {  // the head held tilted down while standing: the floor (230 mm) is ignored, a hand nearer is not
@@ -758,7 +752,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     r.fixed_mm = 230;
     r.run_ms(2000);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().action() == Action::Watch &&
-          r.mind.guard().filter().floor_ignored() > 10);
+          r.mind.guard().range().floor_ignored() > 10);
     r.fixed_mm = 110;
     CHECK(run_until(r, 1500, [&] { return r.mind.guard().action() != Action::Watch; }) >= 0);
   }
@@ -772,7 +766,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     CHECK(r.mind.guard().zone() == Zone::Red);
     r.fixed_mm = 0;  // no echo
     r.run_ms(700);
-    CHECK(r.mind.guard().zone() == Zone::Red && r.mind.guard().filter().close_hold());
+    CHECK(r.mind.guard().zone() == Zone::Red && r.mind.guard().range().close_hold());
     r.run_ms(800);
     CHECK(r.mind.guard().zone() == Zone::Green);
   }
@@ -794,12 +788,12 @@ void test_still_thresholds() {
                r.posture_goal() == KILO_POSTURE_STAND,
            "standing at 190: %s %s posture %d", action_name(r.mind.guard().action()), zone_name(r.mind.guard().zone()),
            r.posture_goal());
-    CHECK(r.mind.guard().walk_zone() == Zone::Blue && r.mind.guard().blue_now() == kBlueStillMm &&
-          r.mind.guard().red_now() == kRedStillMm);
+    CHECK(r.mind.guard().walk_zone() == Zone::Blue && r.mind.guard().blue_now() == kStandBlueMm &&
+          r.mind.guard().red_now() == kStandRedMm);
     r.fixed_mm = 110;
     double t = run_until(r, 2000, [&] { return r.mind.guard().action() == Action::Holding; });
     r.run_ms(1500);
-    CHECKF(t >= 0 && t < 0.4 && r.log.has("guard: looks at it") && r.mind.sitting_variant(), "standing at 110: %.2f s", t);
+    CHECKF(t >= 0 && t < 0.4 && r.mind.sitting_variant(), "standing at 110: %.2f s", t);
     std::printf("guard: standing at 190 mm: nothing; at 110 mm: looks and sits after %.2f s\n", t);
   }
   {  // sitting with something at 150 mm: B6 stands him up, and he stays standing; a forward key is refused
@@ -817,9 +811,9 @@ void test_still_thresholds() {
            (unsigned)r.mind.guard().reactions());
     r.key(A4);  // (a): a walk would stop at once (BLUE below 200): it does not start
     r.run_ms(1000);
-    CHECKF(r.log.has("remote A4 (0x68, trot): refused (distance guard 150 mm ahead, a forward walk needs 200 (clear "
-                     "above 280); turn, back up or B6)"),
-           "A4 at 150 not refused");
+    CHECKF(r.recs().last("A4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD) &&
+               r.mind.guard().action() == Action::Watch,
+           "A4 at 150 not refused as expected");
     CHECK(!r.mind.walker().active() && r.mind.guard().refused() == 1 && r.mind.guard().stops() == 0);
     r.key(A6);  // turning is allowed
     r.run_ms(1000);
@@ -842,7 +836,7 @@ void test_still_thresholds() {
     double gap = r.gap();
     r.run_ms(1500);
     CHECK(r.mind.sitting_variant());
-    CHECKF(gap > kBlueStillMm && gap < kBlueMinMm, "stopped %.0f mm short", gap);
+    CHECKF(gap > kStandBlueMm && gap < kAheadMinMm, "stopped %.0f mm short", gap);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().walk_zone() != Zone::Green);
     r.key(B6);
     r.run_ms(5000);
@@ -853,13 +847,13 @@ void test_still_thresholds() {
     CHECK(r.mind.guard().eyes() == Eyes::Green);
     r.key(A4);
     r.run_ms(500);
-    CHECKF(r.log.has("remote A4 (0x68, trot): refused (distance guard holding: green, ") &&
-               r.log.has("mm ahead; a forward walk needs 200 (clear above 280); turn, back up or B6)"),
+    CHECKF(r.recs().last("A4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD) &&
+               r.mind.guard().action() == Action::Holding,
            "A4 after the stop not refused as expected");
     CHECK(!r.mind.walker().active());
     r.wall = false;  // taken away: the hold releases, forward walking again
     r.run_ms(1500);
-    CHECK(r.mind.guard().action() == Action::Watch && r.log.has("clear: forward walking allowed again"));
+    CHECK(r.mind.guard().action() == Action::Watch && !r.mind.guard().holds());
     r.key(A4);
     r.run_ms(800);
     CHECK(r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Forward);
@@ -932,7 +926,7 @@ void test_sag_does_not_send_the_runner_to_rest() {
   CHECK(r.mind.behaviour_active() && r.mind.sitting_variant());
   CHECKF(r.posture_goal() != KILO_POSTURE_REST, "posture %d", r.posture_goal());  // SIT (or an alive move's trick)
   CHECK(!r.mind.tired() && r.mind.runner().context().state.battery_level == KILO_PACK_LEVEL_OK);
-  CHECK(!r.log.has("battery: tired"));
+  for (const kilo_now_battery_t& b : r.recs().batteries) CHECK(!b.tired);
   // the raw reading is still what the metrics and kilo status show
   char line[256];
   r.mind.metric_line(13, line, 201);
@@ -1008,12 +1002,9 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     CHECK(!r.mind.tired());
     run_watching(r, 21000, mismatches);
     CHECK(r.mind.tired() && r.mind.guard().eyes() == Eyes::Orange && rgb(r) == orange);
-    char want[160];
-    std::snprintf(want, sizeof want,
-                  "battery: tired (%u mV at rest, under %u: close to refusing moves, a key's move needs %u): the "
-                  "eyes orange while the way is clear",
-                  (unsigned)(under - 1), (unsigned)under, (unsigned)need);
-    CHECKF(r.log.has(want), "%s", want);
+    const kilo_now_battery_t b = r.recs().batteries.back();
+    CHECKF(b.tired == 1 && b.rested_mv == under - 1 && b.tired_mv == under && b.need_mv == need,
+           "tired %u at %u, under %u, a key's move %u", b.tired, b.rested_mv, b.tired_mv, b.need_mv);
     kilo_host_guard_status_t st;
     r.mind.guard().fill(st);
     CHECK(st.eyes == KILO_GUARD_EYES_ORANGE && st.zone == KILO_GUARD_ZONE_GREEN);
@@ -1028,9 +1019,8 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     CHECK(r.mind.tired() && rgb(r) == orange);
     r.body.batt_mv = clear;
     run_watching(r, 1000, mismatches);
-    std::snprintf(want, sizeof want, "battery: no longer tired (%u mV at rest, %u clears it)", (unsigned)clear,
-                  (unsigned)clear);
-    CHECKF(!r.mind.tired() && rgb(r) == green && r.log.has(want), "%s", want);
+    CHECK(!r.mind.tired() && rgb(r) == green && r.recs().batteries.back().tired == 0 &&
+          r.recs().batteries.back().rested_mv == clear);
     run_watching(r, 3000, mismatches);
     CHECKF(mismatches == 0, "%u runner ticks rested while the Mind was not tired, or the other way",
            (unsigned)mismatches);
@@ -1086,7 +1076,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     r.wall = false;
     r.body.mode = KILO_MODE_LOW_BATT;
     r.run_ms(1000);  // (and ready)
-    CHECK(r.mind.tired() && rgb(r) == orange && r.log.has("battery: tired (the body's LOW_BATT mode)"));
+    CHECK(r.mind.tired() && rgb(r) == orange && r.recs().batteries.back().board_low == 1);
     r.body.mode = KILO_MODE_IDLE;
     r.run_ms(200);
     CHECK(!r.mind.tired() && rgb(r) == green);
@@ -1148,8 +1138,9 @@ void test_alive_moves() {
   CaptureLog log;
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
-  tricks::TrickPlayer player(link, body.clock, ring, kBody);
-  engine::Walker walker(link, body.clock, ring, kBody);
+  const perception::Stillness still(kBody);
+  tricks::TrickPlayer player(link, body.clock, ring, kBody, still);
+  engine::Walker walker(link, body.clock, ring, kBody, still);
   request::Requests req(link, walker, player, ring);
   behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
@@ -1244,8 +1235,9 @@ struct AliveRig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
-  tricks::TrickPlayer player{link, body.clock, ring, kBody};
-  engine::Walker walker{link, body.clock, ring, kBody};
+  perception::Stillness still{kBody};
+  tricks::TrickPlayer player{link, body.clock, ring, kBody, still};
+  engine::Walker walker{link, body.clock, ring, kBody, still};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
   state::Posture posture;  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
@@ -1255,7 +1247,10 @@ struct AliveRig : LinkListener {
     link.connect();
     for (int i = 0; i < 15; i++) pass(behaviour::Alive::Mode::Off, 0);
   }
-  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
+    player.on_telemetry(t);
+  }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass(behaviour::Alive::Mode mode, uint8_t where) {
     engine::begin_pass();
@@ -1335,7 +1330,7 @@ void test_alive_standing_idle() {
     standing_seen = standing_seen || (r.mind.estimator().state() == intent::State::Standing && r.mind.alive().moves() > 0);
   }
   CHECKF(r.mind.alive().moves() >= 3 && r.mind.alive().mode() == behaviour::Alive::Mode::Standing &&
-             r.log.has("alive: standing (idle)") && !r.mind.behaviour_active(),
+             !r.mind.behaviour_active(),
          "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
   CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
   // the mix: over a few minutes
@@ -1353,7 +1348,7 @@ void test_alive_standing_idle() {
                 (unsigned)all, (unsigned)head, (unsigned)tail, (unsigned)body);
     CHECKF(all >= 30 && body * 4 <= all && head >= body && tail >= body, "%u moves: head %u tail %u body %u", all, head,
            tail, body);
-    CHECK(!r.log.has("trick alive_stand: refused"));
+    CHECK(r.recs().ended(nullptr, KILO_PLAY_END_REFUSED) == 0);
   }
   // not before he has stood idle kIdleStandS: B6 again, the moves wait
   for (int i = 0; i < 10000 && !r.mind.alive().move_playing(); i++) r.pass();
@@ -1407,10 +1402,10 @@ void test_alive_standing_idle() {
   for (int i = 0; i < 30000 / 4 && !r2.mind.alive().move_playing(); i++) r2.pass();
   CHECK(r2.mind.alive().move_playing());
   r2.fixed_mm = 60;
-  for (int i = 0; i < 1500 / 4 && !r2.log.has("guard action=backing"); i++) r2.pass();
+  for (int i = 0; i < 1500 / 4 && r2.mind.guard().action() != Action::Backing; i++) r2.pass();
   r2.fixed_mm = -1;
   r2.run_ms(300);
-  CHECKF(r2.log.has("very close while standing: backing off") && !r2.mind.alive().move_playing() &&
+  CHECKF(r2.mind.guard().pullbacks() == 1 && !r2.mind.alive().move_playing() &&
              r2.mind.walker().active(),
          "playing %d walking %d", (int)r2.mind.alive().move_playing(), (int)r2.mind.walker().active());
   uint32_t moves2 = r2.mind.alive().moves();
@@ -1430,14 +1425,16 @@ void test_alive_look_does_not_fool_the_guard() {
   // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
   double down = -behaviour::kLookTiltLoDeg + 2.3;
   double floor_mm = kBody.sensor.height_mm / std::sin(down * 3.14159265358979 / 180.0);
-  CHECKF(floor_mm > kBlueStillMm + kBlueStillExitMm, "the floor at %.0f mm", floor_mm);
+  CHECKF(floor_mm > kStandBlueMm + kStandBlueExitMm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
   uint32_t looks = 0;
+  bool held = false;
   for (int i = 0; i < 90000 / 4; i++) {
     r.pass();
+    held = held || r.mind.guard().holds();
     looks = r.mind.alive().moves_of(behaviour::AliveMove::Look);
   }
-  CHECKF(looks >= 1 && r.mind.guard().action() == guard::Action::Watch && !r.log.has("guard action=holding"),
+  CHECKF(looks >= 1 && r.mind.guard().action() == guard::Action::Watch && !held,
          "%u looks", looks);
 }
 
@@ -1461,7 +1458,7 @@ void test_alive_through_the_mind() {
     }
   }
   CHECKF(moves >= 6 && !repeat, "%u moves in 60 s, repeat %d", moves, repeat);
-  CHECK(r.body.streams >= 3 && r.log.has("alive: sitting"));
+  CHECK(r.body.streams >= 3 && r.mind.alive().sitting());
   // standing: put the tree's posture to STAND (as explore does) and let the layer take it: its standing moves
   // (alive_stand, the player's), the head and the tail in every one (the tree's hold between them), no
   // SET_BODY_POSE
@@ -1584,7 +1581,7 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(n >= 3 && n <= 15 && !repeat && !wrong, "%u tricks, repeat %d, wrong %d", n, repeat, wrong);
   CHECKF(moves >= 5 * n && moves + looks >= 15 * n, "%u moves, %u looks, %u tricks: the tricks are not rare", moves,
          looks, n);
-  CHECKF(r.mind.alive().trick_failures() == 0 && r.log.has("alive: trick "), "%u failures", r.mind.alive().trick_failures());
+  CHECKF(r.mind.alive().trick_failures() == 0, "%u failures", r.mind.alive().trick_failures());
   // every one the engine's (the stretch, the pee, the paw wash, the original's skills): their tempo is in
   // their frames, made at the personality's pace (q6), and they play at 1x
   CHECKF(q6 != tricks::kSpeedUnity && plays_at(r, q6) == 0 && plays_at(r, tricks::kSpeedUnity) >= n,
@@ -1594,15 +1591,15 @@ void test_alive_tricks_through_the_mind() {
   uint32_t before = r.mind.alive().tricks_played();
   r.key(A5, 200);
   for (int i = 0; i < 750 && r.mind.alive().tricks_played() == before; i++) r.pass();  // (made a slice a pass)
-  CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.mind.alive().tricks_played() == before + 1 &&
+  CHECKF(r.recs().last("A5", KILO_KEY_OUTCOME_DONE) && r.mind.alive().tricks_played() == before + 1 &&
              r.mind.alive().trick_playing(),
          "%u -> %u", before, r.mind.alive().tricks_played());
-  CHECK(!r.log.has("signal refused"));  // taken and played: no refusal
+  CHECK(r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0);  // taken and played: no refusal
   std::string first = r.mind.alive().last_trick();
   r.key(A5);  // while it plays: queued behind it
-  CHECK(r.mind.alive().trick_waiting() && r.log.has(" after the ") && r.mind.alive().tricks_played() == before + 1);
+  CHECK(r.mind.alive().trick_waiting() && r.mind.alive().tricks_played() == before + 1);
   r.key(A5);  // one plays and one is next already: refused
-  CHECK(r.log.has("is next already") && r.mind.remote().last_failed() && r.mind.behaviour_active());
+  CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_REFUSED) && r.mind.remote().last_failed() && r.mind.behaviour_active());
   // the first ends (the rig plays a trick to its end 1 s after its first key): the queued one plays, once
   // the engine has made it (a slice a pass)
 
@@ -1612,18 +1609,20 @@ void test_alive_tricks_through_the_mind() {
              first != r.mind.alive().last_trick(),
          "%u, %s then %s", r.mind.alive().tricks_played(), first.c_str(), r.mind.alive().last_trick());
   // the queued one played too: the one refused signal is the third press's own
-  CHECKF(log_count(r.log, "signal refused") == 1 && !r.log.has("asked for refused"), "%zu refused signals",
-         log_count(r.log, "signal refused"));
+  CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::RefusedBattery) == 0 &&
+             r.recs().refused(KILO_REQUEST_ASKER_IDLE) == 0,
+         "%u refused signals", (unsigned)r.signals(signals::Signal::Refused));
   // B6 while one plays: stopped (its end posture), the runner stopped, standing
   CHECK(r.mind.alive().trick_playing());
-  std::string stopped = std::string("trick ") + r.mind.alive().last_trick() + ": STOPPED after";
   for (int i = 0; i < 750 && !r.mind.player().playing(); i++) r.pass();  // (its prediction made first)
   r.key(B6, 300);
-  for (int i = 0; i < 750 && !r.log.has(stopped.c_str()); i++) r.pass();  // (its way back, streamed)
-  CHECK(r.log.has(stopped.c_str()) && !r.mind.behaviour_active());
+  const std::string stopped = r.mind.alive().last_trick();
+  for (int i = 0; i < 750 && r.mind.alive().trick_playing(); i++) r.pass();  // (its way back, streamed)
+  r.run_ms(40);
+  CHECK(r.recs().ended(stopped.c_str(), KILO_PLAY_END_STOPPED) == 1 && !r.mind.behaviour_active());
   r.run_ms(2500);  // then B6's stand (the engine's move up)
   CHECK(!r.mind.alive().trick_playing() && r.posture_goal() == KILO_POSTURE_STAND);
-  CHECK(r.log.has("remote B6 (0x02, stand): behaviour runner stopped"));
+  CHECK(r.recs().last("B6", KILO_KEY_OUTCOME_DONE));
   // standing (the tree's explore): A5 plays the standing variant, then STANCE again
   r.key(A5, 2000);
   CHECK(r.mind.behaviour_active());
@@ -1648,12 +1647,8 @@ void test_alive_tricks_through_the_mind() {
          "%s", r.mind.alive().last_trick());
   // done (in STAND): the layer goes on standing (looked at as soon as the trick is over: the tree may decide
   // on a nap or a sit soon after, which is going on too)
-  size_t lines = r.log.lines.size();
-  auto tree_moved = [&] {
-    for (size_t i = lines; i < r.log.lines.size(); i++)
-      if (r.log.lines[i].rfind("behaviour: posture ", 0) == 0) return true;
-    return false;
-  };
+  const uint32_t tree_asked = r.mind.requests().asked(request::Asker::Behaviour);
+  auto tree_moved = [&] { return r.mind.requests().asked(request::Asker::Behaviour) > tree_asked; };
   for (int i = 0; i < 15000 / 4; i++) {  // (a trick at the tricks' pace takes up to about 10 s)
     r.pass();
     if (!r.mind.alive().trick_playing() && (r.posture_goal() == KILO_POSTURE_STAND || tree_moved())) break;
@@ -1689,12 +1684,9 @@ void test_random_mode_on_a_low_battery() {
   const double secs = 300;
   for (int i = 0; i < (int)(secs * 1000 / 4); i++) r.pass();
   const behaviour::Alive& al = r.mind.alive();
-  size_t refused = 0, idle_refused = 0;
-  for (const std::string& l : r.log.lines) {
-    if (l.find(" not played: battery ") == std::string::npos) continue;
-    refused++;
-    idle_refused += l.find("alive: trick ") != std::string::npos;
-  }
+  const Records recs = r.recs();
+  const size_t refused = recs.refused(-1, KILO_KEY_REASON_BATTERY);
+  const size_t idle_refused = recs.refused(KILO_REQUEST_ASKER_IDLE, KILO_KEY_REASON_BATTERY);
   std::printf("random mode at %u mV for %.0f s: %zu battery refusals (%zu of the idle layer's), %u tricks failed, "
               "%u played, %u small moves (%.2f refusals a minute, %.2f a failed trick)\n",
               (unsigned)low, secs, refused, idle_refused, (unsigned)al.trick_failures(), (unsigned)al.tricks_played(),
@@ -1706,7 +1698,7 @@ void test_random_mode_on_a_low_battery() {
   double every = behaviour::kPersonality.alive_trick_every_s;
   CHECKF(idle_refused <= (size_t)(secs / (0.5 * every)) + 1, "%zu refusals in %.0f s", idle_refused, secs);
   CHECKF(al.moves() >= 10, "%u small moves", (unsigned)al.moves());  // the small moves are not judged
-  CHECK(!r.log.has("signal refused_battery"));
+  CHECK(r.signals(signals::Signal::RefusedBattery) == 0);
 }
 
 // A trick A5 asked for that the battery refuses (the maker's judge, as for a trick key): the key's refusal,
@@ -1726,22 +1718,22 @@ void test_asked_trick_refused_for_the_battery() {
   r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)
   r.key(A5);        // the random mode
   r.run_ms(3000);
-  CHECK(r.mind.behaviour_active() && !r.log.has("signal refused"));
+  CHECK(r.mind.behaviour_active() && r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0);
   r.key(A5, 200);  // one of its tricks
-  CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && !r.mind.remote().last_failed());
-  for (int i = 0; i < 15000 && !r.log.has("asked for refused"); i++) r.pass();
-  CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: ") && r.log.has(" asked for refused: battery "),
-         "%s", r.mind.remote().last());
+  CHECK(r.recs().key("A5", KILO_KEY_OUTCOME_DONE) == 2 && !r.mind.remote().last_failed());  // taken...
+  for (int i = 0; i < 15000 && r.signals(signals::Signal::RefusedBattery) == 0; i++) r.pass();
   r.run_ms(500);
-  CHECKF(log_count(r.log, "signal refused_battery why=key refused: battery") == 1 && !r.log.has("signal refused why="),
-         "%zu orange", log_count(r.log, "signal refused_battery"));
+  CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY));  // ...then refused
+  CHECKF(r.signals(signals::Signal::RefusedBattery) == 1 && r.signals(signals::Signal::Refused) == 0 &&
+             r.recs().refused(KILO_REQUEST_ASKER_IDLE, KILO_KEY_REASON_BATTERY) == 1,
+         "%s: %u orange", r.mind.remote().last(), (unsigned)r.signals(signals::Signal::RefusedBattery));
   // the layer's own draws on the same pack: refused, silent
   uint32_t failures = r.mind.alive().trick_failures();
   for (int i = 0; i < 120000 / 4; i++) r.pass();
   CHECKF(r.mind.alive().trick_failures() > failures && r.mind.alive().tricks_played() == 0 &&
-             log_count(r.log, "signal refused") == 1,
-         "%u -> %u failures, %zu refused signals", (unsigned)failures, (unsigned)r.mind.alive().trick_failures(),
-         log_count(r.log, "signal refused"));
+             r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 1,
+         "%u -> %u failures, %u refused signals", (unsigned)failures, (unsigned)r.mind.alive().trick_failures(),
+         (unsigned)(r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery)));
 }
 
 // A trick A5 asked for that the model says tips him (play dead, risky: engine/skill.h): the key's refusal, three
@@ -1769,18 +1761,16 @@ void test_asked_trick_refused_by_the_model() {
     drawn = std::strstr(r.mind.remote().last(), "play_dead") != nullptr;
     if (drawn) break;
     for (int i = 0; i < 20000 && r.mind.alive().tricks_played() == played; i++) r.pass();
-    CHECKF(r.mind.alive().tricks_played() == played + 1 && !r.log.has("signal refused"), "%s: %u played",
+    CHECKF(r.mind.alive().tricks_played() == played + 1 && r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0, "%s: %u played",
            r.mind.remote().last(), (unsigned)r.mind.alive().tricks_played());
   }
   std::printf("alive: play dead drawn at A5's press %d\n", presses + 1);
   CHECK(drawn);
-  for (int i = 0; i < 15000 && !r.log.has("asked for refused"); i++) r.pass();
+  for (int i = 0; i < 15000 && r.signals(signals::Signal::Refused) == 0; i++) r.pass();
   r.run_ms(500);
-  CHECKF(r.log.has("remote A5 (0xE0, behaviour): random mode: play_dead asked for refused: ") &&
-             !r.log.has("asked for refused: not sitting or standing"),
-         "%s", r.mind.remote().last());
-  CHECKF(log_count(r.log, "signal refused why=key refused") == 1 && !r.log.has("signal refused_battery"),
-         "%zu refused signals", log_count(r.log, "signal refused"));
+  CHECKF(r.recs().refused(-1, KILO_KEY_REASON_MODEL, "play_dead") >= 1, "%s", r.mind.remote().last());
+  CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::RefusedBattery) == 0, "%u refused signals",
+         (unsigned)r.signals(signals::Signal::Refused));
 }
 
 }  // namespace

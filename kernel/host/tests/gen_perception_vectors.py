@@ -9,7 +9,7 @@ on the same sample with the same values.
 
 Lines (space separated; "-" is None):
 
-    U NAME [KEY=VALUE ...]        a new UltrasonicDetector (UltrasonicConfig overrides)
+    U NAME                        a new UltrasonicDetector (and its Range)
     u T D                         feed(T, D)
     I NAME [KEY=VALUE ...]        a new ImuDetector (ImuConfig overrides)
     r P R                         set_reference(P, R)
@@ -35,7 +35,7 @@ sys.path.insert(0, str(REPO / "mind" / "tests"))
 import test_perception as tp  # noqa: E402  (the test's trace builders)
 
 from kilo.link import consts  # noqa: E402
-from kilo.perception import ImuConfig, ImuDetector, Percepts, UltrasonicConfig, UltrasonicDetector  # noqa: E402
+from kilo.perception import ImuConfig, ImuDetector, Percepts, UltrasonicDetector  # noqa: E402
 from kilo.protocol.kilo_protocol import Telemetry  # noqa: E402
 
 MODES = {v: k for k, v in consts.MODES.items()}
@@ -81,9 +81,9 @@ def cfg_args(kw) -> list[str]:
 
 # ---- ultrasonic -------------------------------------------------------------------
 
-def us(name, dists, dt=tp.US_DT, **cfg):
-    emit("U", name, *cfg_args(cfg))
-    det = UltrasonicDetector(UltrasonicConfig(**cfg))
+def us(name, dists, dt=tp.US_DT):
+    emit("U", name)
+    det = UltrasonicDetector()
     for i, d in enumerate(dists):
         t = i * dt
         d = None if d is None else float(round(d))  # whole mm, as TELEMETRY.dist_mm
@@ -123,7 +123,6 @@ def ultrasonic() -> None:
     us("dropouts_while_near", [100.0] * 10 + [None, 100.0, None, None, 100.0] + [None] * 20)
     rng = random.Random(6)
     us("near_hysteresis", [noisy(120, rng) for _ in range(10)] + [noisy(175, rng) for _ in range(100)])
-    us("configurable", [1000.0] * 5 + [250.0] * 5, near_mm=300.0, near_exit_mm=350.0)
     seq = []
     for _ in range(3):
         seq += [1500.0] * 10 + [1500 - 300 * i * tp.US_DT for i in range(1, 20)]
@@ -229,7 +228,7 @@ def percept_runs() -> None:
     rows = []  # test_percepts_snapshot_dicts_and_event_hold, as TELEMETRY
     for i in range(120):
         rows.append((i * tp.IMU_DT, Telemetry(tick=i, pitch=0, roll=0, rate_yaw=300 * 16 if i == 60 else 0,
-                                              dist_mm=900, mode=2, flags=1 << 2)))
+                                              dist_mm=900, mode=2, flags=(1 << 2) | (1 << 11))))
     percepts("startle_hold", rows[:80])
     percepts("startle_hold_expired", rows)
     rows = []  # a tap through Percepts, at 25 Hz, no echo: clear after 1 s

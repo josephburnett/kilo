@@ -169,8 +169,10 @@ numbers and titles).
 
 21. **Getting up from his back.**
     - Gap: every throw over his left stopped on his side, every throw over
-      his right got him up; the model's throw is faster than his. No one
-      change explains both kinds of get-up.
+      his right got him up; the model's throw is faster than his. Over his
+      left the model has the catch's wait met and him stopping nearer
+      upright, where Kilo's wait timed out. No one change explains both
+      kinds of get-up.
     - Why: the left throw lands on the edge.
     - To close: left throws filmed from the front; items 1 and 5.
 
@@ -415,8 +417,7 @@ Where the code is not yet one path, one model and one stream.
       is worked out from the player's keys and the goals; the battery's
       empty mark is still read where no move table is given; the
       walking bench on the Pi has no body to plan on when built in; the
-      remote keeps its own last posture asked as a fallback; distance
-      zones exist three times and the personality's do nothing; the tick
+      remote keeps its own last posture asked as a fallback; the tick
       and the servo's response are typed again on the laptop; the
       laptop's behaviour and body copies still call him fallen by the
       board's mode alone; the board's REST support is its own table, not
@@ -658,7 +659,7 @@ Where the code is not yet one path, one model and one stream.
     - Why: the server only ever fetches over the network.
     - To close: the fetch tells the mind which boots it has.
 
-75. **The motion loops' numbers are named but none is measured.**
+75. **The loops' numbers are named but none is measured.**
     - Gap: every gain, limit and wait in the spec's `[loops.*]` was chosen
       or tuned by hand; no tool scores one against the recordings or says
       what it should be. The gaits' own table (cycle, swing, lift, margin,
@@ -670,6 +671,45 @@ Where the code is not yet one path, one model and one stream.
     - To close: each loop's residual recorded (item 56), then a fit or a
       score per number from it; the constants still in code moved beside
       the others.
+
+80. **What counts as still is chosen, not measured.**
+    - Gap: the bounds of `[loops.still]` and `[fall] still_dps` were set by
+      hand; the gyro's own noise when nothing moves him, on a floor and in
+      a hand, has not been taken from the recordings.
+    - Why: too loose, he gets up in a hand or learns an offset from a
+      turn; too tight, he lies waiting.
+    - To close: the rates and the drift of the recorded stretches known to
+      be on the floor and in a hand, each bound set between them.
+
+81. **The guard's margin over the delays stands for nothing measured.**
+    - Gap: the way he goes before a stop begins is the sum of the delays
+      in the model (two readings, the link, the keys already sent, the
+      servos) plus `[loops.guard] react_margin_ms`, which nothing asks
+      for. The reading's own age when it is sent, and the walk's step at
+      that moment, are in no number.
+    - Why: too long, he stops for what is not in his way; too short, he
+      walks into it.
+    - To close: from recordings of him walking at a wall, the range when it
+      crosses, when the feet slow and where he stands; the margin becomes
+      what is missing, or goes.
+
+82. **The posture belief's error is kept but not recorded.**
+    - Gap: for every settled reading the belief holds how far the attitude
+      is from the model's (`intent/estimate.h` Residual), also when no
+      posture fits; no stream carries it.
+    - Why: the sitting and standing attitudes drift with the body, and only
+      a change of state records one reading.
+    - To close: its record (item 56), and the learned attitudes scored from
+      it.
+
+83. **Records that hold a copy of the board's reading.**
+    - Gap: POSTURE (`pitch`, `roll`, `reflex`), BATTERY (`reading_mv`,
+      `board_low`, `board_critical`) and PLAY_VERDICT (`roll`, `nose_up`)
+      repeat what TELEMETRY and EVENT already record.
+    - Why: a record should hold only what its source is the authority on;
+      a copy can be mistaken for a second witness.
+    - To close: the fields dropped, their readers taking the board's
+      frame at the record's time.
 
 100. **Messages on the board's link that Kilo never sends.**
     - Gap: `SET_BODY_POSE`, `BEEP`, `PING`, `PCA_READ`, `IMU_OFFSETS_SET`,

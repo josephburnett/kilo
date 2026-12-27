@@ -86,7 +86,7 @@ from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 
-RESTED_S = 20      # the kernel's RestedBattery::kWindowS
+RESTED_S = P.LOOP_BATTERY_RESTED_WINDOW_S  # the pack at rest: the highest reading of this long, as on Kilo
 POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s time constant)
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
 # its first plays came from a build whose trick MARK has no design field.

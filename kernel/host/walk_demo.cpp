@@ -34,8 +34,9 @@ void on_signal(int) { g_stop = 1; }
 
 // What the body reported, forwarded to the walker.
 struct Watch : LinkListener {
-  explicit Watch(Walker& w) : walker(w) {}
+  Watch(Walker& w, const SerialLink& l, perception::Stillness& s) : walker(w), link(l), still(s) {}
   void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
     walker.on_telemetry(t);
     if (t.mode == KILO_MODE_STREAM) {
       gait_frames++;
@@ -50,6 +51,8 @@ struct Watch : LinkListener {
     if (e.code == KILO_EVENT_POSE_UNDERRUN) underruns++;
   }
   Walker& walker;
+  const SerialLink& link;
+  perception::Stillness& still;
   uint32_t gait_frames = 0;
   uint32_t supports = 0;
   uint32_t refused = 0, fell = 0, underruns = 0;
@@ -118,8 +121,9 @@ int main(int argc, char** argv) {
   serial.set_baud(KILO_BAUD);
   SerialLink link(serial, clock, log);
   static const planner::BodyModel body;  // the one model as built
-  static Walker walker(link, clock, log, body);  // static: the walker holds the solver, a few KB
-  Watch watch(walker);
+  static perception::Stillness still(body);
+  static Walker walker(link, clock, log, body, still);  // static: the walker holds the solver, a few KB
+  Watch watch(walker, link, still);
   link.set_listener(&watch);
   link.connect();
 

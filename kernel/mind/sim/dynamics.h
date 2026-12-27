@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <vector>
 #include "engine/rest.h"
+#include "tricks/model.h"
 
 namespace kilo {
 namespace sim {
@@ -59,12 +60,6 @@ struct Frame {
   real ang[kJoints];
   int dur, hold, easing;  // easing: tricks::Easing
 };
-// The mind's closed-loop wait at a frame (tricks/model.h TrickGate).
-struct Gate {
-  int frame, kind;  // kind: tricks::GateKind
-  real past_deg;
-  int lead_ms, max_ticks;
-};
 // The board in the loop: at each tick of the play it is given the IMU's reading (TELEMETRY's pitch and roll
 // and their rates, degrees) and answers with the joints it sends (degrees, canonical order). *on_tripod: its
 // stream stands him on his hind feet and tail (the fall reflex then judges the pitch by [fall] tripod_pitch_deg).
@@ -78,7 +73,7 @@ struct Ask {
   int after_ticks = 100;                // held after the last command
   real t_end = -1;                      // s after the play's first tick (< 0: to the commands' end)
   const real (*R0)[3] = nullptr;        // body -> world he starts in (null: level)
-  std::vector<Gate> gates;              // read on the model's own TELEMETRY every 40 ms, as the player reads them
+  std::vector<tricks::TrickGate> gates;  // read on the model's own TELEMETRY as the player reads them (tricks/gate.h)
   bool gate_mirror = false;             // the trick plays mirrored
   uint64_t tripod = 0;  // the frames whose keys carry the tripod's support (when no board says)
   BoardTick board = nullptr;            // not with gates

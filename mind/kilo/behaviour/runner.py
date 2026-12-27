@@ -12,10 +12,8 @@ Each tick:
 3. body events: ``BodyEvents`` turns the snapshot's epoch, EVENTs and link
    flags into ``body_event`` log records and the ``on_body_event`` callback
    (epoch change, FELL, WATCHDOG, LOW_BATTERY, connection...);
-4. percepts: ultrasonic ones from the snapshot (``near``, ``approaching``,
-   using the personality's ``percepts`` thresholds) and a ``startle`` on a new
-   fall, overridden by the ``percepts()`` source when there is one (a
-   ``startle`` is kept if either says so);
+4. percepts: the ``percepts()`` source's, when there is one, and a ``startle``
+   on a new fall (kept if either says so);
 5. drives are advanced by the elapsed time, with the activity of the
    behaviour that ran last tick;
 6. the root (library.build_root) is ticked;
@@ -34,8 +32,8 @@ kernel/mind/behaviour/runner.h):
 - ``face``: always False until a camera exists (term ``face``; greet);
 - ``pet``: Percepts ``pet``, gentle rocking (term ``pet``; greet; satisfies
   sociability);
-- ``near``: Percepts ``near``, ultrasonic < 150 mm with hysteresis (term ``near``);
-- ``approaching``: Percepts ``approaching``, range closing > 100 mm/s (term
+- ``near``: Percepts ``near``, the one range's (spec ``[loops.range]``; term ``near``);
+- ``approaching``: Percepts ``approaching``, the range closing fast (likewise; term
   ``approaching``; arousal spikes);
 - ``alone``: not a percept; the selector derives it as not (face or pet);
 - ``startle``: 1.0 while Percepts ``startle`` is held (1 s after the event),
@@ -143,12 +141,7 @@ class Runner:
             return {}
 
     def _percepts(self, snap: dict[str, Any]) -> dict[str, Any]:
-        pc = self.cfg["percepts"]
         p: dict[str, Any] = {}
-        dist = snap.get("dist_mm")
-        p["near"] = dist is not None and 0 < dist < pc["near_mm"]
-        appr = snap.get("approach_mm_s")
-        p["approaching"] = bool(p["near"] and appr is not None and appr > pc["approach_mm_s"])
         fallen = bool(snap.get("fallen"))
         if fallen and not self._was_fallen:
             p["startle"] = 1.0

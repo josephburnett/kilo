@@ -2,16 +2,16 @@
 // (gen_perception_vectors.py: the traces of mind/tests/test_perception.py
 // through kilo.perception) and checks that every event comes out on the
 // same sample with the same data, and the state each scenario ends in.
-// Then the derived values of link/body_state (state.py) by hand, after
-// mind/tests/test_state.py.
+// Then the stillness and the range (perception/stillness.h, range.h) by hand.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
-#include "link/body_state.h"
 #include "perception/percepts.h"
+#include "perception/range.h"
+#include "perception/stillness.h"
 #include "tests/check.h"
 
 using namespace kilo;
@@ -43,6 +43,9 @@ bool close(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
 struct Replay {
   enum Kind { None, Us, Imu, Pc } kind = None;
   std::string name;
+  Range range;  // the scenario's one range and stillness, fed before its detector or its percepts
+  planner::BodyModel body;
+  Stillness still{body};
   UltrasonicDetector* us = nullptr;
   ImuDetector* imu = nullptr;
   Percepts* pc = nullptr;
@@ -70,22 +73,21 @@ struct Replay {
     check_all_matched();
     drop();
     kind = k;
+    range = Range();
+    still = Stillness(body);
     name = w.size() > 1 ? w[1] : "?";
     scenarios++;
-    UltrasonicConfig uc;
     ImuConfig ic;
     for (size_t i = 2; i < w.size(); i++) {
       size_t eq = w[i].find('=');
       std::string key = w[i].substr(0, eq);
       double v = std::strtod(w[i].c_str() + eq + 1, nullptr);
-      if (key == "near_mm") uc.near_mm = v;
-      else if (key == "near_exit_mm") uc.near_exit_mm = v;
-      else if (key == "pickup_deg") ic.pickup_deg = v;
+      if (key == "pickup_deg") ic.pickup_deg = v;
       else CHECKF(false, "unknown config key %s", key.c_str());
     }
-    if (k == Us) us = new UltrasonicDetector(uc);
+    if (k == Us) us = new UltrasonicDetector();
     if (k == Imu) imu = new ImuDetector(ic);
-    if (k == Pc) pc = new Percepts(uc, ic);
+    if (k == Pc) pc = new Percepts(ic);
   }
   void event(const std::vector<std::string>& w) {
     if (matched >= got.n) {
@@ -157,7 +159,7 @@ struct Replay {
       else if (k == "clear") CHECKF(us->clear() == b, "%s: clear", name.c_str());
       else if (k == "approaching") CHECKF(us->approaching() == b, "%s: approaching", name.c_str());
       else if (k == "distance")
-        CHECKF(us->has_distance() == has && (!has || us->distance_mm() == want), "%s: distance", name.c_str());
+        CHECKF(range.has() == has && (!has || range.mm() == want), "%s: distance", name.c_str());
     } else if (kind == Imu) {
       if (k == "tilted") CHECKF(imu->tilted() == b, "%s: tilted", name.c_str());
       else if (k == "picked_up") CHECKF(imu->picked_up() == b, "%s: picked_up", name.c_str());
@@ -169,8 +171,7 @@ struct Replay {
                : k == "tilted" ? pc->tilted() : k == "picked_up" ? pc->picked_up() : k == "tap" ? pc->tap()
                : k == "pet" ? pc->pet() : k == "startle" ? pc->startle() : b;
       if (k == "distance") {
-        const UltrasonicDetector& u = pc->ultrasonic();
-        CHECKF(u.has_distance() == has && (!has || u.distance_mm() == want), "%s: distance", name.c_str());
+        CHECKF(range.has() == has && (!has || range.mm() == want), "%s: distance", name.c_str());
       } else {
         CHECKF(v == b, "%s: %s", name.c_str(), k.c_str());
       }
@@ -206,7 +207,8 @@ int replay(const char* path) {
       if (c == "u") {
         double d = 0;
         bool has = num(w[2], &d);
-        r.us->feed(t, has, d, r.got);
+        r.range.feed(t, has ? (uint16_t)d : 0, true, 0);
+        r.us->feed(t, r.range, r.got);
       } else if (c == "i") {
         ImuSample im = {};
         im.t = t;
@@ -223,7 +225,11 @@ int replay(const char* path) {
         im.has_flags = w[5] != "-";
         im.flags = (uint16_t)std::atoi(w[5].c_str());
         im.mode = std::atoi(w[6].c_str());
-        r.imu->feed(im, r.got);
+        kilo_telemetry_t m = {};
+        m.pitch = (int16_t)std::atoi(w[2].c_str());
+        m.roll = (int16_t)std::atoi(w[3].c_str());
+        r.still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
+        r.imu->feed(im, r.still, r.got);
       } else {
         kilo_telemetry_t m = {};
         m.pitch = (int16_t)std::atoi(w[2].c_str());
@@ -235,10 +241,12 @@ int replay(const char* path) {
         m.batt_mv = (uint16_t)std::atoi(w[8].c_str());
         m.mode = (uint8_t)std::atoi(w[9].c_str());
         m.flags = (uint16_t)std::atoi(w[10].c_str());
-        const PerceptEvents& ev = r.pc->update(m, t);
+        r.range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0);
+        r.still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
+        const PerceptEvents& ev = r.pc->update(m, t, r.range, r.still);
         r.got = ev;
         // the same telemetry polled twice adds nothing
-        CHECK(r.pc->update(m, t).n == 0);
+        CHECK(r.pc->update(m, t, r.range, r.still).n == 0);
       }
     } else {
       CHECKF(false, "line %d: unknown %s", r.line, c.c_str());
@@ -247,31 +255,8 @@ int replay(const char* path) {
   r.check_all_matched();
   std::fclose(f);
   std::printf("perception vectors: %d scenarios, %d samples, %d events\n", r.scenarios, r.samples, r.events);
-  CHECK(r.scenarios >= 30 && r.events >= 40);
+  CHECK(r.scenarios >= 29 && r.events >= 40);
   return 0;
-}
-
-// ---- body_state's derived values (mind/tests/test_state.py) --------------------------------
-
-void test_body_state_derived() {
-  BodyState st;
-  double v;
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v));
-  kilo_telemetry_t t = {};
-  int16_t prev;
-  t.mode = KILO_MODE_IDLE;
-  t.batt_mv = 7700;
-  t.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
-  const uint16_t d[6] = {500, 0, 480, 900, 440, 420};  // 0 = no echo, skipped; 900 a spike
-  for (int i = 0; i < 6; i++) {
-    t.dist_mm = d[i];
-    st.on_telemetry(t, 1000000u + i * 100000u, &prev);
-  }
-  CHECK(st.distance_mm(&v) && v == 440.0);  // median of 900, 440, 420
-  // medians 500 (t 1.0), 490 (1.2), 500 (1.3), 480 (1.4), 440 (1.5): (500 - 440) / 0.5 s
-  CHECK(st.approach_mm_s(&v) && std::fabs(v - 120.0) < 1e-9);
-  st.reset_session();
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v));
 }
 
 void test_percepts_flags() {
@@ -281,10 +266,88 @@ void test_percepts_flags() {
   m.mode = KILO_MODE_IDLE;
   m.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED | KILO_TELEMETRY_FLAGS_DIST_FRESH;
   m.dist_mm = 100;
-  for (int i = 0; i < 4; i++) pc.update(m, i * 0.08);
+  Range range;
+  const planner::BodyModel body;
+  Stillness still(body);
+  for (int i = 0; i < 4; i++) {
+    range.feed(i * 0.08, m.dist_mm, true, 0);
+    still.on_telemetry((uint64_t)i * 80000, m);
+    pc.update(m, i * 0.08, range, still);
+  }
   CHECK(pc.near() && pc.recent_count() == 1 && pc.recent_event(0).kind == Percept::Near);
   double t;
   CHECK(pc.last_event_time(Percept::Near, &t) && t == 0.08 && !pc.last_event_time(Percept::Tap, &t));
+}
+
+// The one stillness: each bound on its own rates, runs that break and begin again, the floor's drift, and the
+// attitude's movement over the window.
+void test_stillness() {
+  const planner::BodyModel m;
+  const int16_t rest = (int16_t)(m.fall.still_dps * 16), floor = (int16_t)kFloorStillA16, level = (int16_t)kLevelStillA16;
+  Stillness s(m);
+  CHECK(!s.still(Still::Rest) && s.for_us(Still::Rest, 1000000) == 0);
+  uint64_t t = 1000000;
+  auto feed = [&](int16_t rp, int16_t rr, int16_t ry, int16_t pitch = 0, int16_t roll = 0) {
+    kilo_telemetry_t tm{};
+    tm.rate_pitch = rp, tm.rate_roll = rr, tm.rate_yaw = ry, tm.pitch = pitch, tm.roll = roll;
+    s.on_telemetry(t += 40000, tm);
+  };
+  for (int i = 0; i < 5; i++) feed(0, 0, 0);
+  for (int k = 0; k < (int)Still::kCount; k++)
+    CHECKF(s.readings((Still)k) == 5 && s.for_us((Still)k, t) == 160000, "bound %d: %u", k, s.readings((Still)k));
+  CHECK(s.for_us(Still::Rest, t + 7000) == 167000);  // up to when it is asked
+  feed(0, 0, rest);  // turning only: neither at rest nor as on a floor; the roll and the level do not ask the yaw
+  CHECK(!s.still(Still::Rest) && !s.still(Still::Floor) && s.readings(Still::Roll) == 6 && s.readings(Still::Level) == 6);
+  CHECK(s.rate_a16() == rest);
+  feed((int16_t)-rest, 0, 0);
+  CHECK(!s.still(Still::Rest) && !s.still(Still::Level) && s.still(Still::Roll));
+  feed(0, (int16_t)-rest, 0);
+  CHECK(!s.still(Still::Roll));
+  feed((int16_t)(rest - 1), 0, 0);  // at rest, not as on a floor
+  CHECK(s.readings(Still::Rest) == 1 && s.for_us(Still::Rest, t) == 0 && !s.still(Still::Floor));
+  feed((int16_t)(floor - 1), 0, 0);
+  CHECK(s.still(Still::Floor) && (floor <= level || !s.still(Still::Level)));
+  // a slow lean, every rate small: at rest all along, and no floor's stillness once it is past the drift
+  Stillness fresh(m);
+  s = fresh;
+  int16_t step = (int16_t)(kFloorDriftA16 / 4);
+  for (int i = 0; i < 4; i++) feed(0, 0, 0, (int16_t)(i * step));
+  CHECK(s.readings(Still::Floor) == 4);
+  feed(0, 0, 0, (int16_t)(4 * step));
+  CHECK(!s.still(Still::Floor) && s.readings(Still::Rest) == 5);
+  feed(0, 0, 0, (int16_t)(4 * step));  // from where he is now
+  CHECK(s.readings(Still::Floor) == 1);
+  // how far the attitude moved, over the window only
+  s = fresh;
+  feed(0, 0, 0, 500, 0);
+  CHECK(s.moved(t, kMovedWindowUs).readings == 1 && !s.calm(t, kMovedWindowUs));  // too few to say
+  t += kMovedWindowUs;
+  for (uint32_t i = 0; i < kMovedMinReadings; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
+  const Moved m1 = s.moved(t, kMovedWindowUs);
+  CHECKF(m1.readings == kMovedMinReadings && m1.a16 == 35 && m1.span_us == (kMovedMinReadings - 1) * 40000u, "moved %d",
+         (int)m1.a16);
+  CHECK(s.moved(t + 2 * kMovedWindowUs, kMovedWindowUs).readings == 0);
+  // calm: under the bound over nearly the whole of the time asked, not over a part of it nor at the bound
+  s = fresh;
+  for (int i = 0; i <= 25; i++) feed(0, 0, 0, (int16_t)(i % 2 ? kCalmA16 - 1 : 0));
+  CHECK(s.calm(t, 1000000) && !s.calm(t, 1500000));
+  feed(0, 0, 0, (int16_t)kCalmA16);
+  CHECK(!s.calm(t, 1000000));
+}
+
+// Every echo's median beside the range: lying, the floor is no range and is read here; a lone echo is not
+// enough, a missed one does not take it away, and it ages.
+void test_the_floor_under_his_nose() {
+  Range r;
+  double mm = 0;
+  r.feed(0, 57, true, -1);
+  CHECK(!r.echo(0, 2, &mm));
+  r.feed(0.08, 59, true, -1);
+  CHECK(r.echo(0.08, 2, &mm) && mm == 59 && !r.has() && r.last() == Seen::Floor);
+  r.feed(0.16, 300, true, -1);  // one stray echo
+  CHECK(r.echo(0.16, 2, &mm) && mm == 59);
+  for (int i = 3; i < 13; i++) r.feed(i * 0.08, 0, true, -1);
+  CHECK(r.echo(0.96, 2, &mm) && mm > 0 && !r.echo(3.0, 2, &mm));
 }
 
 }  // namespace
@@ -294,7 +357,8 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++)
     if (std::strstr(argv[i], "perception_vectors") != nullptr) vectors = argv[i];
   replay(vectors);
-  test_body_state_derived();
   test_percepts_flags();
+  test_stillness();
+  test_the_floor_under_his_nose();
   return report("perception");
 }

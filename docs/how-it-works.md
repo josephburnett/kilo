@@ -211,10 +211,23 @@ it makes is committed, so no program can hold an old number. `BodyModel`
 (`kernel/mind/planner/model.h`, `mind/kilo/planner/model.py`) is the model
 built from its constants.
 
-The numbers the mind's motion loops act by (gains, limits, waits, counts) are
-in `model.toml` too, `[loops.*]`, a table per loop: the heading hold, the pose
-feed, the watch, the walk, the righting and the intent. All are chosen or
-tuned by hand; none is fitted to recordings yet.
+The numbers the mind's loops and beliefs act by (gains, limits, waits,
+counts) are in `model.toml` too, `[loops.*]`, a table each: the heading hold,
+the pose feed, the watch, the walk, the righting and the intent; how still
+he is, the posture belief, the distance reading and its zones, the distance
+guard, the percepts and the battery. All are chosen or tuned by hand; none is
+fitted to recordings yet.
+
+What several parts ask about is worked out once and held in Kilo's one state
+(`state/kilo.h`), and each part reads it. How still he is
+(`perception/stillness.h`) comes from the gyro and the attitude, by a few
+named bounds: at rest, as still as on a floor, level enough to learn the
+gyro's offset, calm. The posture belief, the get-up, the walker, the percepts
+and the self-measurement each ask with a bound and a time of their own, and so
+does the simulated get-up. How far off what is ahead of him is
+(`perception/range.h`) is one filter of the distance sensor and one set of
+zones, which the guard and the behaviour's percepts both read; the floor under
+his nose while he lies comes through the same filter.
 
 No other file may hold a body number. `mind/tests/test_one_model.py` fails
 if one does. When Kilo does something the model did not predict, the fix is
@@ -448,10 +461,12 @@ behaviour and the idle moves.
   motion goals from before an epoch change. Everything it sends on its own
   stops when the main loop stops passing, so a hung mind trips the body's
   watchdog.
-- **Distance guard** (`guard/`). Reads the ultrasonic range, filters it, and
-  sorts it into green, blue and red zones with hysteresis. Walking forward
-  it stops him (blue) or backs him off (red); standing or sitting he looks,
-  sits or leans back. The thresholds are in `guard.h`.
+- **Distance guard** (`guard/`). Acts on the zone, green, blue or red, that
+  the range (`perception/range.h`) has what is ahead of him in. Walking
+  forward it stops him (blue) or backs him off (red); standing or sitting he
+  looks, sits or leans back. Blue walking forward begins where he can still
+  stop: the gap to leave, the way he goes until the stop begins (each delay
+  taken once from the model, and a margin), and the stop's own way.
 - **Behaviour** (`behaviour/`). The random mode: a behaviour tree under a
   selector scored from four drives (energy, curiosity, sociability,
   arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,

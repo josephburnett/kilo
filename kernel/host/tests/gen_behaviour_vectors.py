@@ -23,7 +23,7 @@ Lines (space separated, "-" = None):
     c KEY VALUE                     its personality (flattened; strings as they are)
     w BEHAVIOUR N F0 F1 F2 W        a weight: N factors (term indices), its weight
     s KEY VALUE                     the body's snapshot changes before the next tick (epoch, mode, battery,
-                                    fallen, moving, dist, approach; event CODE ARG appends an EVENT)
+                                    fallen, moving; event CODE ARG appends an EVENT)
     f KEY VALUE                     the percept source: face 0/1, face_pan V (no source until the first f)
     q 0|1                           paused
     h                               request_shutdown()
@@ -96,8 +96,7 @@ class Body:
 
     def __init__(self):
         self.snap = {"epoch": 1, "mode": "IDLE", "battery_mv": 8200, "battery_level": "OK", "fallen": False,
-                     "moving": False,
-                     "dist_mm": None, "approach_mm_s": None, "events": []}
+                     "moving": False, "events": []}
         self.ticks = 0
         self.calls = []
 
@@ -171,8 +170,7 @@ def scenario(name, cfg, seed, t0, ticks, script):
             v = int(value)
         elif value is not None:
             v = repr(float(value)) if key != "epoch" else value
-        emit("s", {"battery_mv": "battery", "battery_level": "level", "dist_mm": "dist",
-                   "approach_mm_s": "approach"}.get(key, key),
+        emit("s", {"battery_mv": "battery", "battery_level": "level"}.get(key, key),
              "-" if v is None else v)
 
     def set_src(key, value):
@@ -247,11 +245,9 @@ def main() -> int:
             snap("fallen", False)
             snap("mode", "IDLE")
         if k == 200:
-            snap("dist_mm", 150.0)
-            snap("approach_mm_s", 600.0)
+            h["src"]("approaching", True)
         if k == 205:
-            snap("dist_mm", None)
-            snap("approach_mm_s", None)
+            h["src"]("approaching", False)
         if k == 300:
             snap("battery_mv", 6950)  # the mind's battery: tired
             snap("battery_level", "TIRED")
