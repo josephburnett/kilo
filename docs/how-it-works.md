@@ -384,12 +384,13 @@ Every move takes the same path, whoever asked for it.
    axes the model predicts, when it is judged) and each reading's place on its
    clock. So is each output. The laptop runs the same three stages on those
    records (`kernel/host/core/replay.h`) and gets the same bytes. A recording
-   from before them has its path made again in one place
-   (`kernel/host/core/asked.cpp`), which also asks what today's model says of
-   the keys of any play.
+   from before them has its keys put to today's predictor
+   (`kernel/host/core/asked.cpp`), and the code that makes the path on Kilo
+   makes it of the answer (`kernel/mind/tricks/path.cpp`); so has any play
+   that is asked what today's model says of it.
 
    A reading drifting off the path holds the next keys until it settles (at
-   most 3 holds a play). Two rules stop a trick or a posture move as OFF
+   most 3 holds a play). Three rules stop a trick or a posture move as OFF
    BALANCE, and he goes to its end posture or its landing. The first is the
    model's room: how far he can tip each way before his centre of mass passes
    the edge of what he stands on. The error is carried on at its present rate
@@ -404,7 +405,10 @@ Every move takes the same path, whoever asked for it.
    is first carried on until the board's correction acts; on three feet,
    where the board corrects nothing, the reading alone counts.
    One reading of noise, or a pause in a fall that comes in jerks, moves that
-   line little and changes nothing. A get-up, lying, has a band
+   line little and changes nothing. The third is for a rise that did not come:
+   the frame has his front feet off the floor, the servos have had their time,
+   and his nose is still nearer where it was before. What follows takes that
+   pose for reached, so he goes down the planned way instead. A get-up, lying, has a band
    of its own.
 
    After a stop the watch follows the way down, not the move that was left,

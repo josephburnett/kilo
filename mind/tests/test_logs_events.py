@@ -11,6 +11,7 @@ on them are skipped (the Python suite alone has no kernel build)."""
 from __future__ import annotations
 
 import os
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -288,13 +289,34 @@ def test_the_laptop_watch_is_the_minds() -> None:
         assert r["records"]["RESIDUAL"] == r["records"]["EXPECTED"] >= len(events.watch(s))
         for p in watch.plays(s):
             again = {w.tick: w for w in p.asked().run()} if p.samples else {}
-            near = 2.0 if p.name in watch.OWN_PATH else 0.2  # (deg; its own path is worked out finer than the predictor's)
             for w in p.samples:
                 a = again.get(w.tick)
                 if a is None or abs(a.at_ms - w.at_ms) > 40:  # (a hold, or the board's ticks skipped by the test)
                     continue
                 seen += 1
-                assert max(abs(x - y) for x, y in zip(a.expected, w.expected)) <= near, (name, p.name, w, a)
+                assert max(abs(x - y) for x, y in zip(a.expected, w.expected)) <= 0.2, (name, p.name, w, a)
             rec = watch.recorded(p)
             assert rec["off_balance"] == bool(p.watch and p.watch.get("off_balance"))
     assert seen > 300
+
+
+@pytest.mark.parametrize("name,down,watched", [("rear_up", 4, True), ("hi", 4, False)])
+def test_the_path_rebuilt_from_the_keys_is_the_one_kilo_made(name: str, down: int, watched: bool) -> None:
+    """The laptop asks the predictor again and has the mind's own code make the path of its answer: for a play to its end
+    every field of it (when, the attitude and its bend, the support, the rooms, the widening, the way down, the watch's
+    window) is what the mind recorded. Only a hold is not asked for again: the keys lie where it put them."""
+    s = _host("hi" if name == "hi" else "tricks")
+    p, = [p for p in watch.plays(s) if p.name == name and p.reason == "DONE"]
+    ran = [P.RECORDS[k][0].unpack(d) for k, t, d in stages.records(s.rec)
+           if k in (R.PATH, R.WAY) and t >= p.t_us]
+    asked = p.asked()
+    again = [P.RECORDS[k][0].unpack(d) for k, _, d in asked.records if k in (R.PATH, R.WAY)]
+    ran = ran[:1 + ran[0].n]
+    hold = P.PathFlags.MAY_HOLD
+    assert [asdict(replace(r, flags=r.flags & ~hold) if i == 0 else r) for i, r in enumerate(again)] == [
+        asdict(replace(r, flags=r.flags & ~hold) if i == 0 else r) for i, r in enumerate(ran)]
+    ways = again[1:]
+    assert asked.says["named"] and len(ways) == ran[0].n
+    assert [bool(w.flags & P.WayFlags.DOWN) for w in ways] == [False] * (len(ways) - down) + [True] * down
+    assert (again[0].watch_from_ms > 0) == (again[0].watch_until_ms > 0) == watched
+    assert len({w.support for w in ways}) > 1 and any(w.room[0] > 0 for w in ways)

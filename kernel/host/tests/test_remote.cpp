@@ -829,15 +829,20 @@ void test_rear_up_key() {
     CHECK(r.remote.battery_refusals() == 0 && r.remote.failures() == 1);
     CHECK(r.body.count(KILO_MSG_POSE) == 0);
   }
-  {  // a body that stays level (pushed down, or slow): behind the move is not past it (watch/stages.h
-     // ROOM): the whole move plays
+  {  // a body that stays level: it goes on into the rise, and there, its front feet still down where the frames after it
+     // have them up (watch/stages.h NOT_UP), it goes down the planned way
     Rig r;
     r.key_done("A1");
     uint32_t ticks = 0;
     tricks::total_ticks(*r.player.trick(), tricks::kSpeedUnity, &ticks);
+    uint8_t from = 0, to = 0;
+    for (int i = 0; i < (int)(ticks * 5) + 375 && !r.player.landing(&from, &to); i++) r.run_ms(4);
+    const char* const* names = r.player.trick()->frame_names;
+    CHECKF(r.watch.judged().rule == KILO_WATCH_RULE_NOT_UP && std::strcmp(names[from], "rear") == 0 &&
+               std::strcmp(names[to], engine::kRearDown) == 0,
+           "rule %u from %s to %s", (unsigned)r.watch.judged().rule, names[from], names[to]);
     r.run_ms((int)(ticks * 20) + 1500);
-    CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone && !r.player.result().off_balance, "reason %u guard %s",
-           (unsigned)r.player.result().reason, r.player.result().guard != nullptr ? r.player.result().guard : "-");
+    CHECKF(!r.player.busy() && r.player.result().reason == tricks::kStopped, "reason %u", (unsigned)r.player.result().reason);
     // the way down turns him faster than the board's balance follows
     char fast[200];
     const engine::Prediction& p = r.player.prediction();

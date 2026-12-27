@@ -20,9 +20,26 @@ const char* asker_name(Asker a) {
 
 Maker::Maker(const tricks::TrickPlayer& player, Log* log) : player_(player), log_(log), model_(player.model()) { skills_.set_log(log); }
 
+Checks checks_of(const char* name) {
+  if (find_skill(name) >= 0) return Checks::Screen;
+  return str_eq(name, kRearName) || str_eq(name, kPopName) ? Checks::Own : Checks::Predictor;
+}
+
+int way_down_from(const char* name, const char* const* names, int n) {
+  int at = n;
+  if (find_skill(name) >= 0) {  // its last row, and what follows
+    for (int f = 0; f < n; f++)
+      if (is_row(names[f])) at = f;
+  } else if (str_eq(name, kRearName)) {
+    for (int f = n - 1; f >= 0; f--)
+      if (str_eq(names[f], kRearDown)) at = f;
+  }
+  return at;
+}
+
 Maker::Kind Maker::kind_of(const char* name) {
   if (find_skill(name) >= 0) return Kind::Skill;
-  if (str_eq(name, "rear_up")) return Kind::Rear;
+  if (str_eq(name, kRearName)) return Kind::Rear;
   if (str_eq(name, "wash_face")) return Kind::Paw;
   if (str_eq(name, "pee")) return Kind::Pee;
   if (str_eq(name, "stretch")) return Kind::Stretch;

@@ -299,8 +299,8 @@ PlanState Predictor::plan(uint32_t steps) {
   return state_;
 }
 
-bool Predictor::build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from) {
-  if (ask(m, t, mirror, from) != PlanState::Planning) return false;
+bool Predictor::build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners) {
+  if (ask(m, t, mirror, from, corners) != PlanState::Planning) return false;
   return plan(kAllSteps) == PlanState::Ready;
 }
 

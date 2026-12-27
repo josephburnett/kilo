@@ -82,6 +82,60 @@ def test_plays_that_held_are_left_alone(replayed):
     assert stopped == TIPPED
 
 
+def test_a_rise_that_did_not_come_is_stopped(replayed):
+    """Boot 20's rear-ups stayed at 12 deg where the model has 26 and its front feet up: each is stopped a second before
+    the guard of its own mind did it, and no other recorded play is by this rule."""
+    short = [(boot, p, w) for boot, p, _, w in replayed if w is not None and w.rule == "NOT_UP"]
+    assert [(boot, p.name) for boot, p, _ in short] == [("20", "rear_up")] * 3
+    assert all(w.t_us < p.event.watch_stop_us - 1_000_000 for _, p, w in short)
+
+
+def raised(s: flight.Stream, p: W.Play) -> bool:
+    """He was up after it: a reading's roll within 20 deg of level in 1.5 to 5 s of its end."""
+    return any(abs(m.roll) < 20 * 16 for t, m in s.telemetry() if p.end_us + 1_500_000 <= t <= p.end_us + 5_000_000)
+
+
+@pytest.fixture(scope="module")
+def get_ups():
+    """(boot, play, whether he was up after it, the watch's samples: none where the recording does not say what the
+    get-up expected of itself) of every recorded get-up."""
+    out = []
+    for f in sorted(DATA.glob("rec-card-b*.krec")):
+        s = flight.load(str(f))
+        for p in W.plays(s):
+            if p.get_up:
+                out.append((f.stem.removeprefix("rec-card-b"), p, raised(s, p), p.asked().run()))
+    return out
+
+
+def test_get_ups_that_worked_are_left_alone(get_ups):
+    """Every recorded get-up with its own path in the recording got him up, and is not stopped by the band as it is now;
+    they came within half of it. The band has never stopped one on Kilo: what it catches is below."""
+    judged = [(boot, p, up, seen) for boot, p, up, seen in get_ups if seen]
+    assert len(judged) >= 5 and all(up for _, _, up, _ in judged)
+    for boot, p, _, seen in judged:
+        looked = [w for w in seen if w.watched]
+        assert len(looked) >= P.LOOP_WATCH_GET_UP_OVER_READINGS and S.first_stop(seen) is None, (boot, p.t_us)
+        assert max(max(map(abs, w.off)) for w in looked) < looked[0].room[0] / 2
+    assert all(p.event.watch_stop_us is None for _, p, _, _ in get_ups)
+    # without one: the design before this one, and boot 20's
+    assert {(boot, p.name) for boot, p, _, seen in get_ups if not seen} == {("19", "intent_righting_back"), ("20", "pop")}
+
+
+def test_a_get_up_that_lies_elsewhere_is_stopped(get_ups):
+    """The same get-ups' readings, turned from where they lay: within the band they play on, past it they are stopped
+    before the throw, on the third reading."""
+    for boot, p, _, seen in (g for g in get_ups if g[3]):
+        off = [w.off[0] for w in seen if w.watched]
+        band = next(w.room[0] for w in seen if w.watched)
+        inside, past = band - 1 - max(off), band + 1 - min(off)
+        assert S.first_stop(S.turned(p, inside)) is None, boot
+        w = S.first_stop(S.turned(p, past))
+        first = next(w for w in seen if w.watched)
+        assert w is not None and w.rule == "GET_UP_BAND" and w.frame == 1, boot
+        assert w.tick - first.tick <= 2 * (P.LOOP_WATCH_GET_UP_OVER_READINGS - 1)
+
+
 def test_a_way_down_is_compared_and_never_stopped(b44):
     _, fell = b44
     seen = S.run(fell, move=P.WatchMove.LANDING)

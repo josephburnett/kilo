@@ -132,6 +132,9 @@ def trick_records(name: str = "rear_up_2", run_id: int = 3, tip_at: str | None =
                        else 0xFF, rate_pitch=rate))
         if path and 0 <= s <= end_s:
             out += watched(t_us, tick, model, nu - model)
+            if nu - model > 8:
+                out.append(typed(t_us + 3, R.JUDGED, P.RecJudged(tick=tick, action=int(P.WatchAction.STOP),
+                                                                 rule=int(P.WatchRule.ROOM), axis=1)))
         tick += 1
         t_us += TEL_US
     end_us = play + int(end_s * 1e6)
@@ -190,7 +193,7 @@ def test_a_walk_in_blocks_reads_as_before():
     assert s2["end"]["reason"].startswith("stopped")
 
 
-def test_trick_tip_over_is_found_at_its_keyframe():
+def test_where_the_watch_stopped_a_trick_is_found_at_its_keyframe():
     recs, tip_s = trick_records()
     s = flight.parse_blocks(blocks(recs))
     assert [r.label for r in s.runs] == ["trick 3"]
@@ -204,14 +207,13 @@ def test_trick_tip_over_is_found_at_its_keyframe():
         assert kf[n]["reached"] and abs(kf[n]["max_err_deg"]) < 0.5, (n, kf[n])
     src = old_trick("rear_up_2").source
     assert kf["up"]["pred_end_deg"] == pytest.approx(src["predicted_pitch_deg"][src["keyframes"].index("up")], abs=0.05)
-    tip = a["tip_over"]
-    assert tip is not None and tip["keyframe_name"] == "rise" and tip["axis"] == "pitch"
-    assert tip["direction"].startswith("back")
+    tip = a["watch_stop"]
+    assert (tip["keyframe_name"], tip["axis"], tip["rule"]) == ("rise", "pitch", "ROOM") and 8 < tip["err_deg"] < 10
     assert tip["since_play_s"] == pytest.approx(tip_s + 8 / 30, abs=0.06)  # 8 deg at 30 deg/s
     assert a["end"]["reason"] == "FELL" and a["fell_events"] and a["peak"]["rate_pitch_dps"] == 30.0
     assert a["battery"]["min_mv"] < 7900
     text = trickrec.format_analysis(a)
-    assert "TIP-OVER onset" in text and "rise" in text and "FELL: the body fell" in text
+    assert "THE WATCH stops it" in text and "rise" in text and "FELL: the body fell" in text
     rows = trickrec.rows(tr)
     both = [r for r in rows if r["since_play_s"] is not None and 0 < r["since_play_s"] < tip_s
             and r["body_keyframe"] is not None]
@@ -224,7 +226,7 @@ def test_trick_without_a_tip_and_stopped_by_a_key(tmp_path):
                             key="B6")
     s = flight.parse_blocks(blocks(recs))
     a = trickrec.analyze(trickrec.trick_run(s, s.run(5)))
-    assert a["tip_over"] is None and a["end"]["reason"] == "STOPPED"
+    assert a["watch_stop"] is None and a["end"]["reason"] == "STOPPED"
     assert a["stopped_by"] == "B6 (0x02, stand)"
     assert abs(a["error"]["max_deg"]) < 0.5
     p = trickrec.write_csv(trickrec.rows(trickrec.trick_run(s)), tmp_path / "t.csv")
@@ -334,7 +336,7 @@ def test_decode_rows_json_and_the_file(tmp_path, capsys):
     assert lines and all(3 <= d["t_s"] <= 3.1 + 1e-9 for d in lines)
     # kilo log trick / run on the file
     assert cli.main(["log", "trick", str(path)]) == 0
-    assert "TIP-OVER" in capsys.readouterr().out
+    assert "THE WATCH stops it" in capsys.readouterr().out
     assert cli.main(["log", "run", str(path), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["trick"] == "rear_up_2"
     assert cli.main(["log", "walk", str(path)]) == 1  # no walk in it
@@ -500,7 +502,7 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     assert cli.main(["--host", rmind.addr, "runs", "--fetch", "last", "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     files = sorted(tmp_path.glob("run-b7-*s-trick-3.krec"))  # the name a whole fetch of boot 7 gives it
-    assert len(files) == 1 and "TIP-OVER onset" in out
+    assert len(files) == 1 and "THE WATCH stops it" in out
     meta, data = flight.read_file(files[0])
     # what the data says, and that it is from the boot Kilo is in: nothing of the fetch (kilo.recordings)
     assert data == rmind.data and meta == {"boot": 7, "what": "blocks",

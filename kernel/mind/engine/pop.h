@@ -85,6 +85,7 @@ constexpr real kPopCockDeg = (real)KILO_LOOP_RIGHTING_WINDUP_DEG;
 // the catch. rc's wind-up: 11 ticks, then 30 held (here 14, then 1 and 15 settling).
 constexpr char kPopName[] = "pop";  // the move's name: its design's, its battery limit's, its recordings'
 constexpr int kPopFrames = 4;
+constexpr uint8_t kPopWatchFrom = 1, kPopWatchUntil = 2;  // watched while he settles, until the throw begins
 constexpr int kPopWindTicks = KILO_LOOP_RIGHTING_WIND_TICKS, kPopWindHoldTicks = KILO_LOOP_RIGHTING_WIND_HOLD_TICKS;
 constexpr int kPopSettleTicks = KILO_LOOP_RIGHTING_SETTLE_TICKS;
 constexpr int kPopStillWaitTicks = KILO_LOOP_RIGHTING_STILL_MAX_TICKS;

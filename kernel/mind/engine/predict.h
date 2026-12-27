@@ -126,7 +126,8 @@ class Predictor {
                 bool corners = true, real off_mm = kComUncertainMm);
   PlanState plan(uint32_t steps);
   PlanState state() const { return state_; }
-  bool build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from = nullptr);  // all at once
+  // All at once.
+  bool build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from = nullptr, bool corners = true);
   const Prediction& result() const { return p_; }
   // Which trick the result is of (a cache key: the frames' CRC and the mirror).
   bool is_of(const tricks::Trick& t, bool mirror) const;

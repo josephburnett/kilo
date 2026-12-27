@@ -8,7 +8,7 @@
     python -m kilo.logs plot FILE --fields pitch,roll[,dist,batt,rate_pitch,mode,balance...]
                               [--out PATH.png|PATH.csv] [--csv]
     python -m kilo.logs walk FILE.kwalk|FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json]
-    python -m kilo.logs trick FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json] [--threshold DEG]
+    python -m kilo.logs trick FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json]
     python -m kilo.logs run FILE.krec [--run ID] ...   walk or trick, whichever the run is
     python -m kilo.logs boot FILE.krec [--card-log LOG] [--json]   the whole boot's check: every move (tricks,
                               postures, walks) against the model in one table, every key, the link, the loop
@@ -92,8 +92,6 @@ def build_parser() -> argparse.ArgumentParser:
         t.add_argument("--csv", metavar="OUT", help="write the per-tick table as CSV")
         t.add_argument("--plot", metavar="OUT", help="plot it (PNG; CSV without matplotlib)")
         t.add_argument("--json", action="store_true", help="the analysis as JSON")
-        t.add_argument("--threshold", type=float, default=8.0, metavar="DEG",
-                       help="tricks: the error that counts as a tip-over (default 8 deg for 0.2 s)")
     cd = sub.add_parser("card", help="the run card: what mattered in a boot on one screen, worst first: falls, stops, "
                                      "near misses, refusals, overloads, the data's health, surprises (kilo.logs.card)")
     cd.add_argument("files", nargs="+", metavar="FILE", help="whole boots (rec-card-bNN.krec)")
@@ -192,7 +190,7 @@ def run_main(args: argparse.Namespace) -> int:
         w = flight.walk_of(s, run)
         return _walk_out(args, w)
     tr = trickrec.trick_run(s, run)
-    a = trickrec.analyze(tr, threshold_deg=getattr(args, "threshold", 8.0))
+    a = trickrec.analyze(tr)
     a["watch"] = _watch_of_run(s, run)
     print(trickrec.to_json(a) if args.json else trickrec.format_analysis(a) + _watch_text(a["watch"]))
     rows = trickrec.rows(tr)
