@@ -76,7 +76,7 @@ The owner runs sessions in two places. Find out which one you are before you tou
 - Heavy work goes to sub-agents in their own worktrees, each with a complete written brief. The main session reviews, merges, runs every suite, writes the card and talks to the owner.
 - Nothing is reported as done on the builder's word, the main session's included. A reviewer who did not build it, a fresh agent on the strongest model, checks the claim against the code: is the old code gone, is there one definition, do the tests check data, what remains. What it finds unfinished is fixed or goes on the worklist before the work is called done. Papering over a problem is the failure this exists to catch.
 - A sub-agent does not push, merge, or touch the card or any machine. It does not start agents of its own.
-- Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once.
+- Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once. The laptop has about 6 GB for Linux and has killed whole sessions when agents ran big jobs together: sub-agents run only the tests their change touches, at most 4 build jobs and 2 test workers, and the main session runs `tools/check-all.sh`.
 
 ## Commands
 
@@ -84,12 +84,13 @@ Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/mind`. In a fr
 
 | What | Command | Time |
 |---|---|---|
+| Every suite, before a merge | `tools/check-all.sh` (one at a time on a machine; it takes no more jobs than the free memory holds) | 9 min |
 | Protocol tests | `bash protocol/test.sh` | seconds |
-| Board tests | `bash body/tools/host_tests.sh` | seconds |
+| Board tests | `bash body/tools/host_tests.sh` | 2 min |
 | Board size and stack | `bash body/tools/size_check.sh` | seconds |
-| Kernel tests on the laptop | `PYTHON=/home/joe/kilo/.venv/bin/python bash kernel/host/test.sh` | minutes |
-| Python tests | `cd mind && python -m pytest -q -n 8` | 7 min; once, at the end |
-| Pi kernel, clean | `rm -rf kernel/build && make -C kernel` | minutes |
+| Kernel tests on the laptop | `bash kernel/host/test.sh` (`NAME...`: only those sections) | 3 min |
+| Python tests | `tools/check-all.sh kernel python` (the Python suite uses the kernel tests' build) | 3 min after the kernel's |
+| Pi kernel, clean | `rm -rf kernel/build && make -C kernel -j4` | seconds |
 
 Recordings from the card or the network land in `data/` and are committed. To check a whole run against the model:
 `python -m kilo.logs boot data/rec-card-bNN.krec --card-log data/kilo-card-bNN.log`
