@@ -37,12 +37,12 @@ NEAR_ROLL_DEG, NEAR_PATH_DEG, NEAR_TOP_DEG = 9, 12, 10
 
 def _pitch_most(info) -> float:
     return info["predicted"][info["top_frame"]] + NEAR_TOP_DEG
-LAG_S = 0.12  # the servos' dead time and lag, 50 + 70 ms (tricks/model.h servo_dead_us, servo_us)
 SOFT_LEFT = D.per_joint(1.0, lb_shoulder=1.5, lb_knee=1.5, rb_shoulder=0.5, rb_knee=0.5)
 MODEL = BodyModel()
 # A study: the body model without the lean on the hind feet and the tail ([model.correction] tripod_lean_deg 0):
 # his weight shared level, as the trick dynamics stands him.
 STUDY = E.changed(tripod_lean_deg=0.0)
+ALIKE = D.NOMINAL.with_(leg_dz_mm=(0.0,) * 4)  # his legs alike, as the kernel's rest finder has them
 
 
 @pytest.fixture(scope="module")
@@ -53,23 +53,9 @@ def rear():
 
 
 def predicted(t: Trick, info: dict, ts: np.ndarray, start: float) -> np.ndarray:
-    """The path watch's prediction (GuardWatch::predicted): each frame's predicted nose up at its move's
-    end, eased as the frame is, held over its hold, LAG_S late; before frame 0 the first reading."""
-    st = D.starts(t)
-    out = np.empty_like(ts)
-    for i, x in enumerate(ts - LAG_S):
-        for f, kf in enumerate(t.frames):
-            if x >= st[f + 1] and f + 1 < len(t.frames):
-                continue
-            a = start if f == 0 else info["predicted"][f - 1]
-            b = info["predicted"][f]
-            mv = kf.dur * D.TICK_S
-            u = 1.0 if x >= st[f] + mv or mv <= 0 else max(0.0, (x - st[f]) / mv)
-            if int(kf.easing) == 1:
-                u = (1 - math.cos(math.pi * u)) / 2
-            out[i] = a + (b - a) * u
-            break
-    return out
+    """The nose up the mind's watch expects over the trick (kilo.engine.expected_nose_up)."""
+    return np.array(E.expected_nose_up([(kf.dur, kf.hold, int(kf.easing) == 1, n)
+                                        for kf, n in zip(t.frames, info["predicted"])], ts, start))
 
 
 def play(t: Trick, p) -> D.Prediction:
@@ -154,7 +140,7 @@ def _on_the_stand(t, info, pr):
     return pr.contacts[int(np.argmin(np.abs(pr.t - (st[k + 1] - 0.05))))]
 
 
-@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm+3", "com_dz_mm-10", "sag_deg_per_kg_cm+1.5", "slow servos 70+100ms",
+@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm+3", "com_dz_mm-10", "sag_deg_per_kgcm+1.5", "slow servos 70+100ms",
                                   "softer, further right"])
 def test_played_on_the_dynamics(rear, band):
     """No fall, the roll inside NEAR_ROLL_DEG, the path within NEAR_PATH_DEG of the plan, on the hind feet and the tail tip alone at the end of the stand's hold, the hind servos at most
@@ -310,7 +296,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     th = math.radians(r["pitch"])
     R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
     pose = dict(zip(D.JOINTS, top))
-    pr = D.simulate([(pose, 1, 50)], start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
+    pr = D.simulate([(pose, 1, 50)], ALIKE, start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
     assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
     assert -0.2 < pr.torque["rb_shoulder"][0] - r["hind"][1] < -0.08
     for a, start_pitch in poses:
@@ -319,7 +305,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
         th = math.radians(r["pitch"])
         R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
         pose = dict(zip(D.JOINTS, a))
-        pr = D.simulate([(pose, 1, 50)], start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
+        pr = D.simulate([(pose, 1, 50)], ALIKE, start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
         assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
         for side in ("rb", "lb"):
             for joint, kernel in (("shoulder", r["hind"][1]), ("knee", r["hind"][2])):
@@ -429,7 +415,7 @@ def test_boot25_the_corrected_model_predicts_how_far_back_he_sat():
     (at the battery's underside); +39.6 (on the hind servos' housings) and +59.8 with them 24 mm higher
     ([model.outline] haunch_z_mm): recorded +43..45 and +59.6. On the trick dynamics, the plays from the
     crouch to the end of "up": nose up rms 7.2 deg before, 4.3 now."""
-    old = H.b25_static(E.changed(outline__haunch_z_mm=-24.0))
+    old = H.b25_static(E.changed(outline__haunch_z=-24.0))
     now = H.b25_static()
     assert abs(old["tall"] - 30.3) < 1 and abs(old["up"] - 52.1) < 1
     assert 38 < now["tall"] < 45 and abs(now["up"] - 59.6) < 1.5

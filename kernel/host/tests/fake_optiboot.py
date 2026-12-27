@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""A body that can be flashed, in lockstep with the mind (kilo.vbody.lockstep): the virtual body (kilo.vbody.sim's
-VirtualBody) until its RESET line is pulled, then optiboot speaking STK500v1,
-then the virtual body again as the new firmware. For kilo-mind-host
+"""A body that can be flashed, in lockstep with the mind (kilo.vbody.lockstep): the board's own core
+(kilo.vbody.core) until its RESET line is pulled, then optiboot speaking STK500v1,
+then the core again as the new firmware. For kilo-mind-host
 --reset-fifo (kernel/host/posix.h FifoResetGpio) and `kilo flash --host`
 (kernel/host/test.sh).
 
@@ -18,11 +18,12 @@ firmware stops), 'H' releases it. Then, as the Uno's optiboot:
   is 1E 95 0F; LEAVE_PROGMODE answers and starts the firmware;
 - a command not ended by CRC_EOP, or 1 s without a byte (its watchdog),
   also starts the firmware.
-The firmware starts 0.3 s later (its init) as a fresh virtual body. A fake
+The firmware starts 0.3 s later (its init), a fresh board. A fake
 cannot run AVR code, so after a programming session it reports --new-build
 as HELLO.fw_build; the reset cause follows the body's reset record
 : FLASHED when the build changed, else
-WARM_UNEXPECTED. --no-bootloader: RESET just restarts the firmware.
+WARM_UNEXPECTED. --no-bootloader: nothing answers after RESET, and the firmware
+starts when optiboot's watchdog would have started it.
 --image-out: after LEAVE_PROGMODE, the programmed bytes (up to the last page
 written) go to FILE.
 
@@ -35,8 +36,8 @@ import os
 import sys
 
 from kilo.protocol import kilo_protocol as P
-from kilo.vbody.lockstep import NEVER, LockClock, Lockstep, Script, SteppedVirtualBody
-from kilo.vbody.sim import FW_BUILD, VirtualBody
+from kilo.vbody.core import CORE_BUILD, CoreBody
+from kilo.vbody.lockstep import NEVER, LockClock, Lockstep, Script
 
 INSYNC, OK, CRC_EOP = 0x14, 0x10, 0x20
 GET_SYNC, LOAD_ADDRESS, PROG_PAGE, READ_PAGE, READ_SIGN, LEAVE = 0x30, 0x55, 0x64, 0x74, 0x75, 0x51
@@ -54,7 +55,7 @@ class Body:
         self.args = args
         self.build = args.build
         self.mode = "app"  # app, reset (RESET low), boot
-        self.app: SteppedVirtualBody | None = None
+        self.app: CoreBody | None = None
         self.app_at = NEVER
         self.cause = P.ResetCause.COLD
         self.flash = bytearray(b"\xff" * 32768)
@@ -100,7 +101,7 @@ class Body:
             elif level == "H" and self.mode == "reset":
                 self.say("RESET released")
                 if self.args.no_bootloader:
-                    self.start_app(self.clock.us)
+                    self.start_app(self.clock.us, delay=WATCHDOG_US + APP_BOOT_US)
                 else:
                     self.mode = "boot"
                     self.listen_at = self.last_rx = self.clock.us + round(self.args.listen_ms * 1000)
@@ -137,8 +138,7 @@ class Body:
         if self.mode == "app":
             if self.app is None and now_us >= self.app_at:
                 self.app_at = NEVER
-                self.app = SteppedVirtualBody(self.clock, lambda t: VirtualBody(
-                    t, fw_build=self.build, reset_cause=int(self.cause), clock=self.clock))
+                self.app = CoreBody(self.clock, fw_build=self.build, cause=int(self.cause), boot_s=0.0)
                 self.say(f"firmware: build {self.build:08x} reset {P.ResetCause(self.cause).name}")
             if self.app is not None:
                 self.app.run(now_us)
@@ -205,7 +205,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--lockstep", metavar="SOCKET", required=True)
     ap.add_argument("--reset-fifo", required=True)
-    ap.add_argument("--build", type=lambda x: int(x, 16), default=FW_BUILD)
+    ap.add_argument("--build", type=lambda x: int(x, 16), default=CORE_BUILD)
     ap.add_argument("--new-build", type=lambda x: int(x, 16), default=None)
     ap.add_argument("--no-bootloader", action="store_true")
     ap.add_argument("--listen-ms", type=float, default=440.0)

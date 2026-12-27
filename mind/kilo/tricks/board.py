@@ -1,6 +1,6 @@
 """board: the board's own code in the trick dynamics' loop.
 
-``Board`` runs the body's real core (body/test/core_harness.cpp through kilo.vbody.core.CoreBody: the
+``Board`` runs the body's real core (kilo.vbody.core.CoreBody: the
 POSE stream, the balance, the arbiter's limits and slew, as on Kilo's ATmega) and plays a trick to it as
 the mind's player sends it (kernel/mind/tricks/player.cpp send_key): a key at the end of each frame's
 move (its ease) and one at the end of its hold, every leg joint angles, the attitude the predictor gives
@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
 from kilo import calibration as cal
 from kilo.vbody.core import CoreBody
@@ -47,24 +46,23 @@ class Board:
     def __init__(self, trick, pred: dict | None, track=None, kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256,
                  start: str = "STAND", czp=None, sent: list | None = None):
         self.core = CoreBody()
-        self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []
-        self.log: list[dict] = []  # per tick: the core's dump (corr, active, support, on the tripod, fall state)
-        self.epoch = self.core.dump()["epoch"]
+        self.log: list[dict] = []  # per tick: the core's state (corr, active, support, on the tripod, fall state)
+        self.epoch = self.core.state()["epoch"]
         if czp is not None:
             for j in sorted(cal.JOINT_DIR):
                 off = _a16(cal.offset_from_czp(j, czp[j]))
                 assert -400 <= off <= 400, (j, czp[j])
-                self._send(P.CalSet(joint=j, offset_a16=off))
+                self.core.send(P.CalSet(joint=j, offset_a16=off))
         if kp is not None:  # as the mind sets it on Kilo
-            self._send(P.SetBalance(enable=1, **{**P.BALANCE_DEFAULTS, "kp_q8": round(kp * 256)}))
-        self._send(P.SetPosture(epoch=self.epoch, posture=P.Posture[start], transition_ticks=1, flags=0))
+            self.core.send(P.SetBalance(enable=1, **{**P.BALANCE_DEFAULTS, "kp_q8": round(kp * 256)}))
+        self.core.send(P.SetPosture(epoch=self.epoch, posture=P.Posture[start], transition_ticks=1, flags=0))
         self.core.set_attitude(0, 0)
         for i in range(40):
             if i % 5 == 0:
-                self._send(P.Heartbeat())
+                self.core.send(P.Heartbeat())
             self.core.step(1)
-        d = self.core.dump()
+        d = self.core.state()
         assert d["epoch"] == self.epoch and d["posture"] == P.Posture[start], d
         self.t0 = d["tick"] + 1  # the body tick of the play's tick 0
         self.at: list[float] | None = None  # a recorded play's keys: when each was sent (s from the play)
@@ -73,10 +71,6 @@ class Board:
         else:
             self._make_keys(trick, pred, track)
         self.sent = 0
-
-    def _send(self, msg) -> None:
-        self.core._to_body.put(C.encode_message(msg, self.seq))
-        self.seq = (self.seq + 1) & 0xFF
 
     def _make_keys(self, trick, pred: dict, track) -> None:
         frames = trick.frames
@@ -127,21 +121,18 @@ class Board:
                 sum(1 for at, _ in self.keys[:self.sent] if at > k) < QUEUED):
             at, m = self.keys[self.sent]
             m.tick = (self.t0 + at) & 0xFFFF
-            self._send(m)
+            self.core.send(m)
             self.sent += 1
         if k % 5 == 0:
-            self._send(P.Heartbeat())
+            self.core.send(P.Heartbeat())
         self.core.set_attitude(pitch, roll, rate_pitch, rate_roll)
         self.core.step(1)
-        d = self.core.dump()
+        d = self.core.state()
         self.log.append({"k": k, "corr": d["balance_corr"], "active": d["balance_active"],
                          "support": d["stream_support"], "out": d["out"], "limited": d["limited"],
                          "on_tripod": d["stream_state"] != 0 and not d["stream_support"] & 3 and bool(d["stream_support"] & 12),
                          "fall": d["fall_state"]})
         return np.array(d["out"], float) / 16.0
-
-    def close(self) -> None:
-        self.core.close()
 
 
 JOINTS = tuple(M.JOINT_NAMES[j] for j in M.CANONICAL)

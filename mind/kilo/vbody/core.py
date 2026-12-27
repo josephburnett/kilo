@@ -1,462 +1,267 @@
-"""The real body core as a virtual body.
+"""Kilo's board on the laptop: the firmware's own core (dispatch, reflexes, POSE stream player, balance, arbiter)
+as a library (body/test/virtual_board.h), its hardware seams the host's fakes.
 
-``body/test/core_harness.cpp`` links the firmware's ``core/`` (the exact
-dispatch, reflexes, POSE stream player and arbiter that run on Kilo) with
-the host fakes of its hardware seams and drives it from stdin, one command
-per line (see that file). This module runs it as a subprocess and presents it
-to the mind (kernel/mind, on a pty or in lockstep) and to the tests, in place of the
-Python re-implementation in ``kilo.vbody.sim``.
+``CoreBody`` is one board: bytes in (``feed``, ``send``), bytes out (``take``), a tick at a time (``step``), its
+IMU and battery as they were last set (``set_attitude``, ``set_battery``). What moves it: with ``floor``, a body on the floor (kilo.tricks.dynamics World), standing from the
+moment its servos drive, level while they are limp; else whoever sets the attitude (kilo.tricks.board closes the
+loop through a whole play of the dynamics; a run's script says it), or, with ``follow_model``, the mind's own
+prediction: while a stream of joint angles plays, the IMU reports the attitude the last TELEMETRY's reference had,
+a tick later.
 
-Bytes the mind writes are fed to the core as they arrive (``rx``: link_poll,
-as the AVR's main loop polls the UART between ticks); every byte the core
-writes goes back to the mind. Ticks (20 ms of body time each) run main.cpp's
-``run_tick`` with scripted inputs: attitude, IMU status, battery counts.
+Its time is the simulated clock's (kilo.vbody.lockstep ``LockClock``): ``step`` moves it; in lockstep the mind
+and the script move it; on a pty it is the wall's.
 
-Three clocks:
+Boots (power-on, ``reset()``, an acked REBOOT) take ``boot_s`` (the AVR's DMP init): no ticks, the boot's HELLO is
+held, and what the mind sends meanwhile waits (the UART's RX ring) and is handled first.
 
-- **stepped** (the default; ``pump=False``): body time only moves when the caller
-  runs ``step(n)``. Each tick: the clock 20 ms on, the bytes given to ``feed()``
-  since the last one, then the tick. What the core sent is in ``sent``.
-- **real time** (``start_realtime()``; ``open_pty()`` for ``kilo-mind-host --port``):
-  a thread runs one tick every 20 ms of wall time, for a mind in another
-  process used by hand.
-- **lockstep** (``SteppedCore``): the mind program in another process and this body
-  on one simulated clock (``kilo.vbody.lockstep``): kernel/host's tests.
+What the fakes leave out: the TX ring never fills (no stream drops), the ultrasonic reads nothing, unsaved
+calibration survives a reboot (the config image is not read again from the fake EEPROM).
 
-Boots (power-on, ``reset()``, an acked REBOOT) take ``boot_s`` (0.3 s, the
-AVR's DMP init) of body time: no ticks, the boot's HELLO is held, and what
-the mind sends meanwhile waits (the UART's RX ring) and is handled first.
-A REBOOT boots warm (the PCA9685 kept driving), as on Kilo.
-
-Harness limits (the fakes, not the core): the TX ring never fills (no stream
-drops), the ultrasonic reads nothing, unsaved calibration survives a reboot
-(the config image is not re-read from the fake EEPROM), and the IMU is a
-scripted attitude rather than DMP packets.
-
-``python -m kilo.vbody.core`` builds the harness and serves it on a pty, or with
-``--lockstep`` on a socket; a script (``kilo.vbody.lockstep``) can say what happens to it.
+``python -m kilo.vbody.core`` serves it on a pty, or with ``--lockstep`` on a socket; a script
+(kilo.vbody.lockstep) can say what happens to it.
 """
 
 from __future__ import annotations
 
+import ctypes as C
 import os
-import subprocess
-import tempfile
-import threading
+import select
 import time
-import zlib
-from collections import deque
-from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-from kilo.link.codec import DecodeError, default_codec
-from kilo.link.transport import READ_TIMEOUT_S, FdTransport
+from kilo import core
+from kilo.protocol import kilo_link_codec as codec
 from kilo.protocol import kilo_protocol as P
 from kilo.vbody.lockstep import TICK_US, LockClock, Lockstep, Script
 
-TICK_S = P.TICK_MS / 1000.0
-REPO = Path(__file__).resolve().parents[3]
-BODY = REPO / "body"
-BUILD_SCRIPT = BODY / "tools" / "build_link_harness.sh"
 CORE_BUILD = 0x45524F43  # HELLO.fw_build of the host core ("CORE")
 BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload
-
-
-def build_harness(out: Path | str | None = None) -> Path:
-    """Build body/test/core_harness.cpp (cached: rebuilt when a body source
-    is newer than the binary). Needs g++/gcc. Returns the binary's path."""
-    if out is None:
-        # one per checkout: worktrees side by side must not run each other's body
-        tag = zlib.crc32(str(BODY).encode()) & 0xFFFFFFFF
-        out = Path(tempfile.gettempdir()) / f"kilo-core-harness-{os.getuid()}-{tag:08x}" / "core_harness"
-    out = Path(out)
-    srcs = [*BODY.glob("src/core/*"), *BODY.glob("src/proto/*"), *BODY.glob("test/*.cpp"),
-            *BODY.glob("test/*.h"), BUILD_SCRIPT]
-    if out.exists() and out.stat().st_mtime >= max(s.stat().st_mtime for s in srcs):
-        return out
-    subprocess.run(["bash", str(BUILD_SCRIPT), str(out), "core_harness"], check=True, capture_output=True,
-                   timeout=600)
-    return out
-
-
-class SimClock:
-    """Body time for the stepped mode: a callable like ``time.monotonic``."""
-
-    def __init__(self, start: float = 1000.0):
-        self._t = start
-
-    def __call__(self) -> float:
-        return self._t
-
-    def advance(self, dt: float) -> None:
-        self._t += dt
-
-
-class _Pipe:
-    """Bytes one way between the mind and the core."""
-
-    def __init__(self) -> None:
-        self.buf: deque[bytes] = deque()
-        self.cond = threading.Condition()
-
-    def put(self, data: bytes) -> None:
-        with self.cond:
-            self.buf.append(bytes(data))
-            self.cond.notify_all()
-
-    def take_all(self) -> bytes:
-        with self.cond:
-            out = b"".join(self.buf)
-            self.buf.clear()
-            return out
-
-    def wait_data(self, timeout: float) -> bool:
-        with self.cond:
-            if not self.buf:
-                self.cond.wait(timeout)
-            return bool(self.buf)
+JOINT_LEGS = P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB | P.PoseFlags.JOINT_LB
+IMU = {"none": 0, "fresh": 1, "err": 2}  # body/src/core/body.h ImuStatus
+ROOM = 1 << 16
+LIMP = -32768  # a joint's output while its servo is not driven
 
 
 class CoreBody:
-    """The C core as a body. See the module docstring.
+    """The board (above). ``sent``: every frame it sent, decoded: (clock, MsgId name, message). As a
+    kilo.vbody.lockstep SteppedBody it runs its ticks as they come due on ``clock``."""
 
-    ``sent`` records every frame the core sent, decoded: (clock, MsgId name,
-    message). ``events(name)`` filters EVENTs.
-    """
-
-    def __init__(self, binary: Path | str | None = None, *, clock: Callable[[], float] | None = None,
-                 config_state: int = P.ConfigState.OK, imu_ok: bool = True, boot_s: float = BOOT_S,
-                 pump: bool = True):
-        """pump: a thread feeds the core as bytes arrive (False: SteppedCore does)."""
-        self.binary = Path(binary) if binary is not None else build_harness()
-        self.clock: Any = clock if clock is not None else SimClock()
-        self.proc = subprocess.Popen([str(self.binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                     bufsize=1)
-        self._hlock = threading.RLock()
-        self._decoder = default_codec().new_decoder()
+    def __init__(self, clock: LockClock | None = None, *, config_state: int = P.ConfigState.OK, imu_ok: bool = True,
+                 boot_s: float = BOOT_S, follow_model: bool = False, cause: int = P.ResetCause.COLD,
+                 fw_build: int = CORE_BUILD, floor: Any = None):
+        self.clock = clock or LockClock()
+        self.board = core.board()
+        self.boot_us = round(boot_s * 1e6)
+        self.follow_model = follow_model
+        self.floor = floor         # the body it stands on the floor with (kilo.tricks.dynamics Params)
+        self.world: Any = None     # ...and where he is on it (kilo.tricks.dynamics World)
+        self.fw_build = fw_build
         self.sent: list[tuple[float, str, Any]] = []
-        self._to_body, self._to_mind = _Pipe(), _Pipe()
-        self._port: FdTransport | None = None  # pty mode
-        self._running = True
-        self._heard = False  # the mind has written something
-        self._rt: threading.Thread | None = None
-        # real time only (start_realtime): while a stream of joint angles plays (a trick: the mind's last POSE
-        # has a JOINT leg) the IMU reports the attitude the mind's model predicts (TELEMETRY ref_*), a tick later: a body that
-        # does what the model says (the harness has no physics); off once something scripts the attitude
-        self.follow_model = False
-        self._joints = False  # the mind's last POSE had a leg in joint angles
-        self._mind_decoder = default_codec().new_decoder()
-        self._follow: tuple[float, float] | None = None
+        self._state = core.board_header().structs["vb_state"]()
+        self._wire = (C.c_uint8 * ROOM)()
+        self._out = bytearray()    # for the mind
+        self._held = bytearray()   # ...what a boot sent, until it is over
+        self._ring = bytearray()   # from the mind, while the board boots
+        self._up_at: int | None = None  # when the boot is over
+        self._decoder, self._mind_decoder = codec.StreamDecoder(), codec.StreamDecoder()
+        self._seq = 0
+        self._joints = False       # the mind's last POSE had a leg in joint angles
+        self._follow: tuple[int, int] | None = None  # the attitude the next tick's IMU reports (a16)
         self._following = False
-        # Boot time: from a reset to the HELLO the body is busy (the DMP init);
-        # what it sends is held and what the mind sends waits in the UART ring.
-        self.boot_s = boot_s
-        self._booting_until: float | None = None
-        self._held = bytearray()
-        with self._hlock:
-            self._reply("(power-on)")
-        if config_state != P.ConfigState.OK or not imu_ok:
-            self.reset(config_state=config_state, imu_ok=imu_ok)
-        self._pump_t = threading.Thread(target=self._pump, name="corebody-pump", daemon=True) if pump else None
-        if self._pump_t is not None:
-            self._pump_t.start()
+        self._next = self.clock.us
+        self.reset(cause=cause, config_state=config_state, imu_ok=imu_ok)
 
-    # ---- the mind's end ------------------------------------------------------------
+    # ---- the line --------------------------------------------------------------------
     def feed(self, data: bytes) -> None:
-        """Bytes from the mind, as they come out of the UART."""
-        self._to_body.put(data)
-
-    def open_pty(self) -> str:
-        """Serve the core on a pty (real time: call ``start_realtime()``).
-        Returns the slave path for ``kilo-mind-host --port``."""
-        master, slave = os.openpty()
-        import tty
-
-        tty.setraw(master)
-        tty.setraw(slave)
-        self._port = FdTransport(master)
-        self._slave_fd = slave  # kept open: the master never sees EIO while no client is attached
-        early = self._to_mind.take_all()  # already recorded in `sent`
-        if early:
-            self._port.write(early)
-        return os.ttyname(slave)
-
-    # ---- the harness -------------------------------------------------------------
-    def _cmd(self, line: str) -> list[str]:
-        """Run one harness command; deliver what the core wrote; return the
-        other lines it printed (dump)."""
-        with self._hlock:
-            self.proc.stdin.write(line + "\n")
-            self.proc.stdin.flush()
-            return self._reply(line)
-
-    def _reply(self, line: str) -> list[str]:
-        with self._hlock:
-            other = []
-            while True:
-                ln = self.proc.stdout.readline()
-                if not ln:
-                    raise RuntimeError(f"core harness died after {line!r}")
-                ln = ln.rstrip("\n")
-                if ln == "end":
-                    return other
-                if ln.startswith("tx"):
-                    self._deliver(bytes.fromhex(ln[3:]))
-                elif ln == "boot":
-                    if self.boot_s > 0:
-                        self._booting_until = self.clock() + self.boot_s
-                elif ln.startswith("error"):
-                    raise RuntimeError(ln)
-                else:
-                    other.append(ln)
-
-    def _deliver(self, data: bytes) -> None:
-        if not data:
+        """Bytes from the mind."""
+        for f in self._mind_decoder.feed(data):
+            if isinstance(f, codec.Frame) and f.type == P.MsgId.POSE:
+                self._joints = bool(P.decode_payload(f.type, f.payload).flags & JOINT_LEGS)
+        if self._booting():
+            self._ring += data
             return
-        if self._booting_until is not None:
+        self.board.vb_receive(bytes(data), len(data))
+        self._collect()
+
+    def send(self, msg: Any) -> None:
+        """A message as the mind would send it."""
+        self.feed(codec.encode_message(msg, self._seq))
+        self._seq = (self._seq + 1) & 0xFF
+
+    def take(self) -> bytes:
+        """What the board sent since the last call."""
+        out = bytes(self._out)
+        self._out.clear()
+        return out
+
+    def _collect(self) -> None:
+        at = C.c_int(-1)
+        n = self.board.vb_take(self._wire, ROOM, C.byref(at))
+        data = C.string_at(self._wire, n)
+        if at.value >= 0:
+            self._deliver(data[:at.value])
+            self._held += data[at.value:]
+            self._up_at = self.clock.us + self.boot_us
+            self._booting()
+        elif self._up_at is not None:
             self._held += data
-            return
-        now = self.clock()
-        for f in self._decoder.feed(data):
-            if isinstance(f, DecodeError):
-                self.sent.append((now, "DECODE_ERROR", f))
-                continue
-            try:
-                name, msg = P.MsgId(f.type).name, P.decode_payload(f.type, f.payload)
-            except ValueError:
-                name, msg = str(f.type), f.payload
-            self.sent.append((now, name, msg))
-            if self.follow_model and name == "TELEMETRY":
-                # a trick: a stream of joint angles (the mind's keys say so)
-                streaming = bool(msg.flags & P.TelemetryFlags.STREAM) and self._joints
-                if streaming:
-                    self._follow = (msg.ref_pitch / 16, msg.ref_roll / 16)
-                elif self._following:
-                    self._follow = (0.0, 0.0)  # the stream is over: level again, as before
-        if self._port is not None:
-            self._port.write(data)
         else:
-            self._to_mind.put(data)
+            self._deliver(data)
 
     def _booting(self) -> bool:
-        """Still in the boot time; at its end, send what the boot sent (HELLO)."""
-        if self._booting_until is None:
+        """Still in the boot; at its end, what it sent goes out and what came meanwhile is handled."""
+        if self._up_at is None:
             return False
-        if self.clock() < self._booting_until - 1e-9:
+        if self.clock.us < self._up_at:
             return True
-        self._booting_until = None
+        self._up_at = None
         data, self._held = bytes(self._held), bytearray()
         self._deliver(data)
-        return False
+        ring, self._ring = bytes(self._ring), bytearray()
+        if ring:
+            self.board.vb_receive(ring, len(ring))
+            self._collect()
+        return self._up_at is not None
 
-    def _forward_rx(self) -> None:
-        if self._booting():
-            return  # the bytes wait (the UART's RX ring) until the core runs
-        data = self._to_body.take_all()
-        if data:
-            self._heard = True
-            for f in self._mind_decoder.feed(data):  # what the stream is: joint angles or feet
-                if not isinstance(f, DecodeError) and f.type == P.MsgId.POSE:
-                    try:
-                        m = P.decode_payload(f.type, f.payload)
-                    except ValueError:
-                        continue
-                    joint = (P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB
-                             | P.PoseFlags.JOINT_LB)
-                    self._joints = bool(m.flags & joint)
-            self._cmd("rx " + data.hex())
-
-    def _pump(self) -> None:
-        """Bytes from the mind go to the core as they arrive (link_poll)."""
-        while self._running:
-            try:
-                if self._port is not None:
-                    data = self._port.read(256)
-                    if not data:
-                        continue
-                    self._to_body.put(data)
-                if self._to_body.wait_data(READ_TIMEOUT_S):
-                    with self._hlock:
-                        self._forward_rx()
-            except (OSError, RuntimeError, ValueError):
-                if not self._running:
-                    return
-                time.sleep(0.01)
+    def _deliver(self, data: bytes) -> None:
+        for f in self._decoder.feed(data):
+            if isinstance(f, codec.FrameError):
+                self.sent.append((self.clock(), "DECODE_ERROR", f))
+                continue
+            name, msg = P.MsgId(f.type).name, P.decode_payload(f.type, f.payload)
+            self.sent.append((self.clock(), name, msg))
+            if self.follow_model and name == "TELEMETRY":
+                if msg.flags & P.TelemetryFlags.STREAM and self._joints:
+                    self._follow = (msg.ref_pitch, msg.ref_roll)
+                elif self._following:
+                    self._follow = (0, 0)  # the stream is over: level again
+        self._out += data
 
     # ---- inputs ------------------------------------------------------------------------
-    def reset(self, warm: bool = False, *, cause: int = P.ResetCause.WARM_UNEXPECTED,
-              config_state: int = P.ConfigState.OK, imu_ok: bool = True) -> None:
-        """Cold (power-on: epoch 0, limp, inputs back to level/fresh/8.1 V) or
-        warm (the PCA kept driving: the pose is held; epoch = last + 1)."""
+    def reset(self, warm: bool = False, *, cause: int | None = None, config_state: int = P.ConfigState.OK,
+              imu_ok: bool = True) -> None:
+        """Cold (power-on: epoch 0, limp, level, 8.1 V) or warm (the servos kept driving: the pose is held)."""
         if warm:
-            self._cmd(f"reset warm {int(cause)}")
+            self.board.vb_warm(int(P.ResetCause.WARM_UNEXPECTED if cause is None else cause))
         else:
-            self._cmd(f"reset cold {int(config_state)} {int(bool(imu_ok))}")
+            self.board.vb_cold(int(config_state), int(imu_ok), int(P.ResetCause.COLD if cause is None else cause),
+                               self.fw_build)
+        self._collect()
 
     def set_attitude(self, pitch_deg: float = 0, roll_deg: float = 0, rate_pitch_dps: float = 0,
                      rate_roll_dps: float = 0, rate_yaw_dps: float = 0) -> None:
         """What the IMU reports from the next tick on (pitch nose down +, roll right side up +)."""
-        v = [round(x * 16) for x in (pitch_deg, roll_deg, rate_pitch_dps, rate_roll_dps, rate_yaw_dps)]
-        self._cmd("att " + " ".join(map(str, v)))
-
-    def set_imu(self, status: str) -> None:
-        """The IMU read result from the next tick on: "fresh", "none" (stale) or "err"."""
-        assert status in ("fresh", "none", "err")
-        self._cmd(f"imu {status}")
-
-    def ir_key(self, command: int, repeat: bool = False) -> None:
-        """EVENT IR_KEY (command | 0x100 for a held-key repeat), as the body's
-        NEC decoder relays a key. The harness has no IR decoder (it is
-        host-tested in body/test/test_ir.cpp), so the frame is made here,
-        with the epoch and tick of the core's last TELEMETRY."""
-        with self._hlock:
-            tel = next((m for _, n, m in reversed(self.sent) if n == "TELEMETRY"), None)
-            ev = P.Event(code=P.EventCode.IR_KEY, arg=(int(command) & 0xFF) | (0x100 if repeat else 0),
-                         tick=tel.tick if tel is not None else 0, epoch=tel.epoch if tel is not None else 0)
-            self._ir_seq = (getattr(self, "_ir_seq", 0x40) + 1) & 0xFF
-            self._deliver(default_codec().encode(P.MsgId.EVENT, self._ir_seq, ev.pack()))
+        self.board.vb_attitude(*(round(x * 16) for x in (pitch_deg, roll_deg, rate_pitch_dps, rate_roll_dps,
+                                                         rate_yaw_dps)))
 
     def script_attitude(self, *deg: float) -> None:
-        """set_attitude, and the IMU stops following the model (a run's script has the attitude from here on)."""
-        self.follow_model = False
-        self._follow = None
+        """set_attitude, and the IMU follows nothing else (a run's script has the attitude from here on)."""
+        self.follow_model, self._follow, self.floor = False, None, None
         self.set_attitude(*deg)
 
+    def set_imu(self, status: str) -> None:
+        """The IMU read's result from the next tick on: "fresh", "none" (stale) or "err"."""
+        self.board.vb_imu(IMU[status])
+
     def set_battery(self, mv: float | None = None, *, counts: int | None = None) -> None:
-        """The pack voltage the ADC samples at 10 Hz (or raw counts); mv=None
-        and counts=None: no samples at all."""
+        """The pack voltage the ADC samples (or its raw counts); neither: no samples at all."""
         if counts is None and mv is not None:
             counts = round(mv * 64 / P.BOARD_BATTERY_MV_PER_64)
-        self._cmd("batt none" if counts is None else f"batt {int(counts)}")
+        self.board.vb_battery(-1 if counts is None else int(counts))
 
     def set_supply(self, counts: int) -> None:
         """The 1.1 V bandgap's ADC counts against the board's supply (more: the supply has sagged)."""
-        self._cmd(f"supply {int(counts)}")
+        self.board.vb_supply(int(counts))
+
+    def ir_key(self, command: int, repeat: bool = False) -> None:
+        """EVENT IR_KEY (command | 0x100 for a held key's repeat), as the board's NEC decoder relays a key. The
+        decoder is not in the core (body/test/test_ir.cpp has it), so the frame is made here."""
+        s = self.state()
+        ev = P.Event(code=P.EventCode.IR_KEY, arg=(int(command) & 0xFF) | (0x100 if repeat else 0),
+                     tick=s["tick"] & 0xFFFF, epoch=s["epoch"])
+        self._deliver(codec.encode_message(ev, 0x40))
 
     # ---- time --------------------------------------------------------------------------
-    def step(self, n: int = 1) -> None:
-        """Run ``n`` ticks, each after the bytes fed since the last."""
-        assert isinstance(self.clock, SimClock), "step() needs the stepped clock"
-        for _ in range(n):
-            self.clock.advance(TICK_S)
-            self.free_tick()
+    def tick(self) -> None:
+        """One tick, now."""
+        if self._booting():
+            return
+        if self._follow is not None:
+            f, self._follow = self._follow, None
+            self._following = f != (0, 0)
+            self.board.vb_attitude(*f, 0, 0, 0)
+        self.board.vb_tick()
+        if self.floor is not None:
+            self._stand()
+        self._collect()
 
-    def free_tick(self) -> None:
-        """The next tick, after the bytes from the mind; the IMU follows the model (above) in real time."""
-        with self._hlock:
-            if self._booting():
-                return
-            self._forward_rx()
-            if self._booting():
-                return  # a REBOOT was in them: no tick until the init is done
-            if self._follow is not None:
-                f, self._follow = self._follow, None
-                self._following = f != (0.0, 0.0)
-                v = [round(x * 16) for x in f]
-                self._cmd(f"att {v[0]} {v[1]} 0 0 0")
-            self._cmd("tick 1")
+    def _stand(self) -> None:
+        """The body on the floor moves with the joints just sent; the next tick's IMU reads it."""
+        from kilo.tricks import dynamics
 
-    def start_realtime(self, follow_model: bool = True, script: Script | None = None) -> "CoreBody":
-        """Tick every 20 ms of wall time in a thread (the clock should be time.monotonic). follow_model: the
-        IMU follows the mind's prediction while a trick plays (above). script: what happens in the run."""
-        self.follow_model = follow_model
-
-        def run() -> None:
-            nxt = time.monotonic()
-            while self._running:
-                nxt += TICK_S
-                d = nxt - time.monotonic()
-                if d > 0:
-                    time.sleep(d)
-                elif d < -0.2:
-                    nxt = time.monotonic()  # suspended: do not burst
-                try:
-                    if script is not None:
-                        if self._heard:
-                            script.start()
-                        script.poll(round(time.monotonic() * 1e6))
-                    self.free_tick()
-                except (RuntimeError, ValueError, OSError):
-                    return
-
-        self._rt = threading.Thread(target=run, name="corebody-tick", daemon=True)
-        self._rt.start()
-        return self
-
-    # ---- observation ---------------------------------------------------------------------
-    def dump(self) -> dict[str, Any]:
-        """The core's state (body/test/core_harness.cpp dump()): ints, and lists for
-        owner, out (canonical joint order, a16, -32768 = limp), pose, balance_corr."""
-        for ln in self._cmd("dump"):
-            if ln.startswith("state "):
-                out: dict[str, Any] = {}
-                for kv in ln.split()[1:]:
-                    k, v = kv.split("=", 1)
-                    out[k] = [int(x) for x in v.split(",")] if "," in v else int(v)
-                return out
-        raise RuntimeError("no state line")
-
-    def events(self, name: str | None = None, since: float = -1e18) -> list[tuple[float, Any]]:
-        """EVENT messages sent (clock, message), optionally of one EventCode name."""
-        return [(t, m) for t, n, m in list(self.sent) if n == "EVENT" and t >= since
-                and (name is None or m.code == P.EventCode[name])]
-
-    def frames(self, name: str, since: float = -1e18) -> list[tuple[float, Any]]:
-        return [(t, m) for t, n, m in list(self.sent) if n == name and t >= since]
-
-    def close(self) -> None:
-        self._running = False
-        # Stop the pump and tick threads before any descriptor they use is
-        # closed: a closed fd number is reused at once (the next CoreBody's
-        # pipes), and a thread still reading the old pty master then reads
-        # the new harness's stdin and the harness never sees its command.
-        # Both come back within READ_TIMEOUT_S or one tick.
-        for t in (self._pump_t, self._rt):
-            if t is not None and t is not threading.current_thread():
-                t.join()
-        try:
-            self.proc.stdin.close()
-        except OSError:
-            pass
-        try:
-            self.proc.wait(5)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-        with self._hlock:  # the control thread (not joinable) delivers under it: no write to a closed fd
-            port, self._port = self._port, None
-        if port is not None:
-            port.close()
-            os.close(self._slave_fd)
-
-    def __enter__(self) -> "CoreBody":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        self.close()
-
-
-class SteppedCore:
-    """The core as a kilo.vbody.lockstep SteppedBody: a CoreBody made with that clock and no pump thread."""
-
-    def __init__(self, core: CoreBody, clock: LockClock):
-        self.core = core
-        core.follow_model = True
-        self._next = clock.us
-
-    def feed(self, data: bytes) -> None:
-        self.core._to_body.put(data)
-        self.core._forward_rx()
+        out = self.state()["out"]
+        if LIMP in out:
+            self.world = None
+            self.set_attitude()
+            return
+        joints = [a / 16 for a in out]
+        if self.world is None:
+            self.world = dynamics.World(joints, self.floor)
+        s = self.world.tick(joints)
+        self.set_attitude(s.pitch, s.roll, s.rate_pitch, s.rate_roll, s.rate_yaw)
 
     def next_us(self) -> int:
         return self._next
 
     def run(self, now_us: int) -> None:
+        """The ticks due up to now."""
         while self._next <= now_us:
             self._next += TICK_US
-            self.core.free_tick()
+            self.tick()
 
-    def take(self) -> bytes:
-        return self.core._to_mind.take_all()
+    def step(self, n: int = 1) -> None:
+        """``n`` ticks, the clock with them."""
+        for _ in range(n):
+            self.clock.us += TICK_US
+            self.tick()
+
+    # ---- observation ---------------------------------------------------------------------
+    def state(self) -> dict[str, Any]:
+        """The core's own state (body/test/virtual_board.h vb_state) by name."""
+        self.board.vb_says(C.byref(self._state))
+        return core.as_dict(self._state)
+
+    def frames(self, name: str) -> list[tuple[float, Any]]:
+        return [(t, m) for t, n, m in self.sent if n == name]
+
+    def events(self, name: str) -> list[tuple[float, Any]]:
+        """The EVENTs of one EventCode."""
+        return [(t, m) for t, m in self.frames("EVENT") if m.code == P.EventCode[name]]
+
+
+def serve_pty(body: CoreBody, script: Script) -> None:
+    """The body on a pty in the wall's time, for a mind in another process (``kilo-mind-host --port``)."""
+    import tty
+
+    master, slave = os.openpty()  # (the slave stays open: the master never sees EIO while no mind is attached)
+    tty.setraw(master)
+    tty.setraw(slave)
+    path = os.ttyname(slave)
+    print(f"real body core on {path}  (kilo-mind-host --port {path} ...); Ctrl-C to stop", flush=True)
+    body.clock.us = body._next = time.monotonic_ns() // 1000
+    while True:
+        due = (body.next_us() - time.monotonic_ns() // 1000) / 1e6
+        ready = select.select([master], [], [], max(0.0, due))[0]
+        body.clock.us = time.monotonic_ns() // 1000
+        if ready:
+            script.start()
+            body.feed(os.read(master, 4096))
+        script.poll(body.clock.us)
+        if body.clock.us - body.next_us() > 200_000:
+            body._next = body.clock.us  # the laptop slept: no burst of the ticks missed
+        body.run(body.clock.us)
+        if out := body.take():
+            os.write(master, out)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -467,25 +272,26 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m kilo.vbody.core", description=main.__doc__)
     ap.add_argument("--config-state", type=int, default=0, help="HELLO config_state (2 = DEFAULTED)")
     ap.add_argument("--lockstep", metavar="SOCKET", help="one simulated clock with the mind (kilo.vbody.lockstep)")
+    ap.add_argument("--floor", nargs="*", metavar="NAME=VALUE", help="on a body that stands on the floor (its IMU "
+                    "reads what the dynamics have him do), with these numbers of the model changed (com_dx_mm=-7)")
     Script.add_arguments(ap)
     args = ap.parse_args(argv)
-    clock: Any = LockClock() if args.lockstep else time.monotonic
-    body = CoreBody(clock=clock, config_state=args.config_state, pump=not args.lockstep)
+    clock = LockClock()
+    floor = None
+    if args.floor is not None:
+        from kilo.tricks import dynamics
+
+        floor = dynamics.NOMINAL.with_(**{k: float(v) for k, v in (x.split("=", 1) for x in args.floor)})
+    body = CoreBody(clock, config_state=args.config_state, follow_model=floor is None, floor=floor)
     script = Script.from_arguments(body, args)
     try:
         if args.lockstep:
-            server = Lockstep(args.lockstep, clock, SteppedCore(body, clock), script)
+            server = Lockstep(args.lockstep, clock, body, script)
             print(f"real body core in lockstep on {args.lockstep}", flush=True)
             server.serve_forever()
-        path = body.open_pty()
-        body.start_realtime(script=script)
-        print(f"real body core on {path}  (kilo-mind-host --port {path} ...); Ctrl-C to stop", flush=True)
-        while True:
-            time.sleep(1)
+        serve_pty(body, script)
     except KeyboardInterrupt:
         pass
-    finally:
-        body.close()
     return 0
 
 

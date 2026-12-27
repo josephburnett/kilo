@@ -700,7 +700,7 @@ id = 0x8C
 dir = "body_to_pi"
 kind = "stream"
 drop_order = 3
-doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."
+doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.battery)."
 fields = [
   { name = "tick", type = "u16", unit = "tick", note = "the tick that took the pack's reading and filtered it" },
   { name = "pack_counts", type = "u16", note = "the pack through its divider against the board's supply, 0..1023" },

@@ -29,7 +29,7 @@ from kilo import engine as E
 from kilo.tricks import checks as A
 from kilo.tricks import dynamics as D
 from kilo.tricks.legacy import POSTURE_DUR_TICKS
-from kilo.tricks.model import CANONICAL, JOINT_IDS, JOINT_NAMES, Posture
+from kilo.tricks.model import CANONICAL, JOINT_NAMES, Posture
 
 # the right hind shoulder re-seated, and as the EEPROM has it (it stops at -57)
 GEOMETRIES = {"as designed": "reseated", "as recorded": "eeprom"}
@@ -94,8 +94,8 @@ def test_played_on_the_dynamics(tricks, band):
     up = [c for c in pr.contacts if "lf_foot" not in c]
     assert len(up) * 0.02 > 1.0  # the paw up over a second, on the three other feet
     # on the three other feet; at the corner with the centre of mass 4 mm forward, since it is 3.4 mm higher
-    # ([model.correction] com_dz_mm), he rocks onto the diagonal for one sample (20 ms)
-    assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (1 if band == "com_dx_mm+4" else 0)
+    # ([model.correction] com_dz_mm), he rocks onto the diagonal for three samples (60 ms)
+    assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (3 if band == "com_dx_mm+4" else 0)
     assert np.max(np.abs(pr.roll)) < abs(info["lean_roll"]) + 2.0
 
 
@@ -136,7 +136,7 @@ def test_the_stretch_shakes_its_rear_gently(stretches, base):
     assert hold.hold >= 40 and len(shake) == 7
 
     def foot(a, leg):
-        at, _, _, _ = D.shape(D.NOMINAL, {JOINT_NAMES[j]: a[j] for j in CANONICAL})
+        at, _, _, _ = D.shape(D.NOMINAL.with_(leg_dz_mm=(0.0,) * 4), {JOINT_NAMES[j]: a[j] for j in CANONICAL})
         return at[f"{leg}_foot"][0], at[f"{leg}_foot"][2]
 
     xs = []

@@ -36,7 +36,7 @@ struct ResetRecord {
 };
 
 // The epoch a boot starts at, from the previous run's last epoch: +1,
-// skipping 0 (the epoch of a fresh vbody and the mind's default).
+// skipping 0 (the mind's default).
 uint8_t reset_boot_epoch(uint8_t last_epoch);
 
 // Classify the record left by the previous run, report its last alive tick,

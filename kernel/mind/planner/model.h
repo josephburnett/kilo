@@ -69,7 +69,7 @@ struct BodyModel {
   real reach_frac = (real)KILO_MODEL_REACH_FRAC;
   real knee_max_deg = KILO_MODEL_KNEE_MAX_DEG;
   // corrections for this robot (spec [model.correction]): what a self-measurement finds, all
-  // zero until one is applied (kilo model apply); com() adds them.
+  // zero until one is applied (kilo model fit --apply); com() adds them.
   real com_dx_mm = (real)KILO_MODEL_CORRECTION_COM_DX_MM;  // the whole robot's centre of mass, forward
   real com_dy_mm = (real)KILO_MODEL_CORRECTION_COM_DY_MM;  // ...to the left
   real com_dz_mm = (real)KILO_MODEL_CORRECTION_COM_DZ_MM;  // ...up
@@ -80,14 +80,8 @@ struct BodyModel {
   // on the hind feet and the tail tip alone he stands leaned up to this far to either side, where the rigid
   // rest finder has him level (engine/rest.h leg_load counts it)
   real tripod_lean_deg = (real)KILO_MODEL_CORRECTION_TRIPOD_LEAN_DEG;
-  // each leg longer than commanded, and the body's sway on its feet: standing, it comes to the feet's plane
-  // as a damped oscillator of this frequency and damping, nose up and down and side to side (0 Hz: at once).
-  // The laptop's walking physics and the self-measurement's fit read them
+  // each leg longer than commanded: only the dynamics (sim/) and the fit of the recordings read it
   real leg_dz_mm[kLegs] = KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT;
-  real sway_pitch_hz = (real)KILO_MODEL_CORRECTION_SWAY_PITCH_HZ;
-  real sway_pitch_damp = (real)KILO_MODEL_CORRECTION_SWAY_PITCH_DAMP;
-  real sway_roll_hz = (real)KILO_MODEL_CORRECTION_SWAY_ROLL_HZ;
-  real sway_roll_damp = (real)KILO_MODEL_CORRECTION_SWAY_ROLL_DAMP;
   // the tail (spec [model.tail]) and the frame's outline ([model.outline]; some fitted): what may touch
   // the floor sitting and lying, for the rest finder (engine/rest.h)
   struct Tail {
@@ -265,6 +259,9 @@ struct BodyModel {
   void fk(real t1, real t2, real* x, real* z) const;
   // Centre of mass in the body frame for feet (xs, zs).
   V3 com(const real xs[kLegs], const real zs[kLegs]) const;
+  // ...standing with the feet under the shoulders at a gait's height: mm ahead of the shoulders' middle, to the
+  // left, and above the floor.
+  V3 stance_com(int h_256) const;
 };
 
 // (a, b) of the support plane for an attitude.

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import csv
-import ctypes as C
 import math
 import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from kilo import core
 from kilo.logs.reader import LogData, TelemetrySample
@@ -105,26 +104,14 @@ def _walking(s: TelemetrySample) -> bool:
     return s.mode in WALKING_MODES or "stream" in (s.flags or ())
 
 
-def walk_error(samples: Iterable[tuple]) -> dict[str, Any] | None:
-    """The model's error over a walk: the mind's own estimate (kernel/mind/planner/errors.h: the offset, the
-    servos' lag, the largest spike) of (tick, measured pitch, roll, predicted pitch, roll, the board's
-    correction pitch, roll) samples in degrees; None with too few."""
-    rows = [tuple(s) for s in samples]
-    out = core.struct("kc_error")()
-    if not core.lib().kc_walk_error((core.struct("kc_error_sample") * len(rows))(*rows), len(rows), C.byref(out)):
-        return None
-    d = {k: round(v, 2) if isinstance(v, float) else v for k, v in core.as_dict(out).items()}
-    if not d.pop("has_lag"):  # the prediction hardly moves
-        d["lag_ms"] = d["lag_quality"] = None
-    return d
-
-
 def gait_summary(ss: list[TelemetrySample], events: list[Any]) -> dict[str, Any] | None:
     """Time streaming (mode STREAM or the STREAM flag), STREAM_STOPPED (by
     arg: 0 a posture or an epoch bump, 1 settled after an underrun),
     POSE_UNDERRUN, POSE (FEET in protocol 2: the same type) refusals, and
-    the model's error over the streaming samples (walk_error());
-    None if the log has no stream."""
+    the model's error over the streaming samples (kilo.engine.walk_error:
+    offset, lag, spike); None if the log has no stream."""
+    from kilo import engine
+
     stops = [e.arg for e in events if e.name in STOPPED_EVENTS]
     underruns = sum(1 for e in events if e.name in UNDERRUN_EVENTS)
     refused = [goal_refused_text(e.arg) for e in events if e.name == "GOAL_REFUSED" and e.arg is not None
@@ -148,7 +135,7 @@ def gait_summary(ss: list[TelemetrySample], events: list[Any]) -> dict[str, Any]
         errs.append((tick, s.pitch_deg, s.roll_deg, s.ref_pitch_deg, s.ref_roll_deg, s.corr_pitch_deg or 0.0,
                      s.corr_roll_deg or 0.0))
     return {"walking_s": round(walking_s, 2), "stops": len(stops), "stopped_underrun": sum(1 for a in stops if a == 1),
-            "underruns": underruns, "refused": refused, "error": walk_error(errs)}
+            "underruns": underruns, "refused": refused, "error": engine.walk_error(errs)}
 
 
 def goal_refused_text(arg: Any) -> str:
@@ -244,7 +231,7 @@ def replay(data: LogData) -> list[Percept]:
     """The events the mind's detectors (kernel/mind/perception) make of the log's telemetry."""
     ss = [s for s in data.samples if s.pitch_deg is not None and s.roll_deg is not None]
     flags = {f.name.lower(): int(f) for f in P.TelemetryFlags}
-    rows = (core.struct("kc_reading") * len(ss))()
+    rows = (core.struct("kc_sensed") * len(ss))()
     for r, s in zip(rows, ss):
         rates = (s.rate_pitch_dps, s.rate_roll_dps, s.rate_yaw_dps)
         r.t, r.pitch, r.roll, r.dist_mm = s.t, s.pitch_deg, s.roll_deg, s.dist_mm or 0.0

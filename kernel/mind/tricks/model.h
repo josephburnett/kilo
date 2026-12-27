@@ -211,6 +211,7 @@ class GuardWatch {
     return have_pred_;
   }
   bool fired() const { return fired_; }
+  void go_on() { fired_ = false; }  // compare on past where it fired (the laptop's, over a recording)
   const char* why() const { return why_; }
   // The last reading's distance from the model's path (a16, the larger axis) and the adaptation's band
   // there; false when that reading was not watched (the player adapts on it: tricks/player.h).
@@ -334,6 +335,8 @@ uint8_t speed_q6(double speed);
 
 // Ticks a phase of n ticks takes at speed_q6: ceil(n x 64 / speed).
 uint32_t phase_ticks(uint32_t n, uint8_t speed_q6 = kSpeedUnity);
+// How far along a cosine-eased move is, u of its time gone (both 0 to 1).
+planner::real eased(planner::real u);
 // Ticks from the trick's start to its last key; false for a trick that
 // loops until stopped.
 bool total_ticks(const Trick& t, uint8_t speed_q6, uint32_t* ticks);

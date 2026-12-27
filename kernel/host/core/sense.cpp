@@ -1,11 +1,9 @@
-// The library's calls for what the mind makes of the body's reports (core.h): the walk's errors, the
-// detectors, the state estimate, and the self-measurement's script.
+// The library's calls for what the mind makes of the body's reports (core.h): the detectors
+// and the state estimate.
 #include <stdio.h>
 #include "core.h"
 #include "intent/estimate.h"
-#include "measure/script.h"
 #include "perception/percepts.h"
-#include "planner/errors.h"
 
 using namespace kilo;
 
@@ -56,27 +54,14 @@ void put(const perception::PerceptEvent& e, kc_percept* o) {
 
 extern "C" {
 
-int kc_walk_error(const kc_error_sample* in, int n, kc_error* out) {
-  static_assert(sizeof(kc_error_sample) == sizeof(planner::ErrorSample) &&
-                    offsetof(kc_error_sample, corr_roll) == offsetof(planner::ErrorSample, cr) &&
-                    offsetof(kc_error_sample, ref_pitch) == offsetof(planner::ErrorSample, rp),
-                "a kc_error_sample is an ErrorSample");
-  planner::ErrorEstimate e = {};
-  *out = {};
-  if (!planner::estimate_errors((const planner::ErrorSample*)in, n, &e)) return 0;
-  *out = {e.samples, e.has_lag, e.offset_pitch_deg, e.offset_roll_deg, e.lag_ms, e.lag_quality, e.spike_deg,
-          e.corr_pitch_deg, e.corr_roll_deg};
-  return 1;
-}
-
-int kc_percepts(const kc_body* b, const kc_reading* in, int n, kc_percept* out, int max) {
+int kc_percepts(const kc_body* b, const kc_sensed* in, int n, kc_percept* out, int max) {
   perception::Percepts p;
   perception::Stillness still(*b);
   perception::Range range;  // (where the floor is in view the recording does not say: every reading counts)
   bool marks_fresh = false;  // the board has been seen to say which readings are new
   int k = 0;
   for (int i = 0; i < n; i++) {
-    const kc_reading& r = in[i];
+    const kc_sensed& r = in[i];
     perception::Sample s = {};
     s.t = r.t;
     s.pitch = r.pitch;
@@ -139,43 +124,4 @@ int kc_state_meant(int asked) {
     if (intent::cmd_of_posture(intent::posture_of(s)) == (intent::Cmd)asked) return (int)s;
   return -1;
 }
-
-int kc_measure_script(const kc_body* b, const int* exp, const int* seen, int n_tips, int late, kc_measure_tick* out,
-                      int max) {
-  measure::Script s;
-  uint8_t support = 0xF;
-  uint32_t told = 0;  // bits: the tips told
-  int n = 0;
-  for (;; n++) {
-    for (int i = 0; i < n_tips; i++)
-      if (!(told >> i & 1) && !s.done() && s.step().exp == exp[i] && seen[i] + late <= (int)s.tick()) {
-        s.tip((uint32_t)seen[i]);
-        told |= 1u << i;
-        break;
-      }
-    measure::Pose p;
-    bool first;
-    if (!s.next(&p, &first)) return n;
-    planner::real xs[4], zs[4];
-    for (int k = 0; k < 4; k++) {
-      xs[k] = p.x[k];
-      zs[k] = p.z[k];
-    }
-    const planner::Attitude a = measure::rigid_rest(*b, xs, zs, support, &support);
-    if (n >= max) continue;
-    kc_measure_tick& o = out[n];
-    o = {};
-    o.step = s.step_index();
-    o.first = first;
-    o.has_head = p.has_head;
-    for (int k = 0; k < 4; k++) {
-      o.x[k] = p.x[k];
-      o.z[k] = p.z[k];
-    }
-    for (int k = 0; k < 3; k++) o.head[k] = p.head[k];
-    o.pitch = a.pitch;
-    o.roll = a.roll;
-    o.support = support;
-  }
-}
-}
+}  // extern "C"

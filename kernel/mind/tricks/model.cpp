@@ -125,6 +125,8 @@ uint32_t phase_ticks(uint32_t n, uint8_t speed_q6) {
   return (n * 64u + speed_q6 - 1u) / speed_q6;
 }
 
+planner::real eased(planner::real u) { return ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2; }
+
 bool total_ticks(const Trick& t, uint8_t speed_q6, uint32_t* ticks) {
   if (t.repeats == kRepeatForever) return false;
   // player.py play_order(): 0..loop_end, then (plays - 1) x loop_start..loop_end, then the rest
@@ -280,7 +282,7 @@ bool GuardWatch::path_at(uint64_t t, int which, planner::real* a16, uint8_t* seg
     }
     planner::real u = 1;
     if (t < s.to && s.to > s.from) u = t <= s.from ? 0 : (planner::real)(t - s.from) / (planner::real)(s.to - s.from);
-    if ((t_->frames[f].flags & kEasingMask) == kCosine) u = ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2;
+    if ((t_->frames[f].flags & kEasingMask) == kCosine) u = eased(u);
     // the move's knot (the predictor's path for the move from the frame before, or from where he started):
     // the line goes through it
     if (knot_of(knots_, *t_, f, i == 0, i > 0 ? seg_[i - 1].frame : 0, which)) {

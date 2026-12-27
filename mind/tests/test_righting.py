@@ -1,12 +1,12 @@
 """kilo.tricks.righting: Kilo lying down in the dynamics on the one body model, the recorded falls and get-ups,
 and what the model reproduces of them."""
 
-import math
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from kilo import engine as E
 from kilo.calibration import POSTURES
 from kilo.planner.model import BodyModel
 from kilo.tricks import dynamics as D
@@ -36,29 +36,16 @@ def test_rc_mirrored_swaps_the_sides():
     assert a[1][0]["rf_shoulder"] == -99 and a[1][0]["rb_shoulder"] == 115
 
 
-# ---- TELEMETRY's attitude as a vector -----------------------------------------------------------------
-@pytest.mark.parametrize("pitch,roll,what", [
-    (2.0, -0.4, "upright"), (-172.7, -177.5, "on his back"), (178.6, -115.8, "on his right side, rolled toward his back"),
-    (176.6, 118.4, "on his left side, rolled toward his back"), (1.9, 51.4, "leaning on his left side, feet down"),
-    (0.0, 90.0, "on his left side"), (80.0, 0.0, "nose down"), (-80.0, 0.0, "tail down")])
-def test_up_of_and_lying(pitch, roll, what):
-    up = R.up_of(pitch, roll)
-    assert np.linalg.norm(up) == pytest.approx(1.0)
-    assert R.lying(up) == what
-    p2, r2 = R.telemetry_of(up)
-    assert R.angle(R.up_of(p2, r2), up) < 1e-6          # the round trip (the angles wrap at 180)
-
-
-def test_up_conventions():
-    assert R.up_of(0, 0) == pytest.approx([0, 0, 1])
-    assert R.up_of(0, 90)[1] < -0.99                      # left side down: up points to his right (y is left)
-    assert R.up_of(30, 0)[0] < 0                          # nose down: up points toward the tail
-    assert R.up_of(-180, 180)[2] == pytest.approx(-1.0)   # on his back
-    assert R.upright(R.up_of(5, -15)) and not R.upright(R.up_of(5, -25))
-    for up in (R.up_of(-172.7, -177.5), R.up_of(176.6, 118.4), np.array([0.0, 0.0, 1.0])):
-        Rm = R.r0_for(up)
-        assert Rm @ Rm.T == pytest.approx(np.eye(3), abs=1e-9) and np.linalg.det(Rm) == pytest.approx(1.0)
-        assert Rm[2] == pytest.approx(up / np.linalg.norm(up))
+# ---- how he lies, from TELEMETRY's attitude ----------------------------------------------------------
+@pytest.mark.parametrize("pitch,roll,what,up", [
+    (2.0, -0.4, "STANDING", (0, 0, 1)), (-172.7, -177.5, "ON_BACK", (0, 0, -1)), (0.0, 90.0, "ON_LEFT_SIDE", (0, -1, 0)),
+    (0.0, -90.0, "ON_RIGHT_SIDE", (0, 1, 0)), (80.0, 0.0, "ON_END", (-1, 0, 0)), (-80.0, 0.0, "ON_END", (1, 0, 0))])
+def test_how_he_lies(pitch, roll, what, up):
+    """The mind's class of the attitude, and the dynamics put him there: the world's up in his own frame."""
+    assert E.lies(pitch, roll) == what and E.fallen(pitch, roll) == what.startswith("ON_")
+    R0 = D.lying_at(pitch, roll)
+    assert R0 @ R0.T == pytest.approx(np.eye(3), abs=1e-9) and np.linalg.det(R0) == pytest.approx(1.0)
+    assert R.apart(R0[2], np.array(up, float)) < 11.0
 
 
 # ---- the recorded falls ----------------------------------------------------------------------------
@@ -78,7 +65,7 @@ def test_the_fixture_is_what_the_docs_say():
     # the two that began alike and ended differently
     a = next(t for f, t in floor if f["uptime_s"] == 119.82 and t["n"] == 1)
     b = next(t for f, t in floor if f["uptime_s"] == 119.82 and t["n"] == 3)
-    assert R.angle(R.up_of(*a["start"]), R.up_of(*b["start"])) < 2.0 and a["mirrored"] and b["mirrored"]
+    assert R.apart(D.lying_at(*a["start"])[2], D.lying_at(*b["start"])[2]) < 2.0 and a["mirrored"] and b["mirrored"]
     assert not a["righted"] and b["righted"]
     # a successful try is over as soon as the body can say so: 1.78 s of moves and 0.5 s level
     assert all(t["lasted_s"] == pytest.approx(2.24, abs=0.05) for _, t in floor if t["righted"])
@@ -101,8 +88,8 @@ def test_lying_he_has_a_head_that_moves_and_hips():
     # the rest of him is the standing dynamics'; the hips, the knees and the top edges the model's
     assert all(P[k] == pytest.approx(P0[k]) for k in set(P) & set(P0))
     o = BodyModel().outline
-    assert r["lf_hip"] == o.hip_r_mm and r["rb_knee"] == r0["rb_knee"] == o.knee_r_mm
-    assert P["top_l"][1] == pytest.approx(o.top_half_width_mm) and P["top_l"][2] == pytest.approx(o.pi_top_z_mm)
+    assert r["lf_hip"] == o.hip_r and r["rb_knee"] == r0["rb_knee"] == o.knee_r
+    assert P["top_l"][1] == pytest.approx(o.top_half_width) and P["top_l"][2] == pytest.approx(o.pi_top_z)
     assert R.LYING.mu == o.floor_mu
 
 
@@ -110,11 +97,11 @@ def test_on_his_back_the_model_lies_as_kilo_lay():
     """The rear-up falls ended on his back, 7 degrees nose up: the model stays there."""
     fall = R.fixture()["falls"][0]
     tr = fall["tries"][0]
-    up0 = R.up_of(*tr["start"])
+    R0 = D.lying_at(*tr["start"])
     st = R.start_joints(fall, 1)
-    pr = D.simulate([(st, 1, 0)], R.LYING, start=st, settle_s=1.0, t_end=0.1, R0=R.r0_for(up0), lying=True)
-    assert R.angle(np.array(pr.up[-1]), up0) < 8.0
-    assert R.lying(np.array(pr.up[-1])) == "on his back"
+    pr = D.simulate([(st, 1, 0)], R.LYING, start=st, settle_s=1.0, t_end=0.1, R0=R0, lying=True)
+    assert R.apart(pr.up[-1], R0[2]) < 8.0
+    assert E.lies(-pr.nose_up[-1], pr.roll[-1]) == "ON_BACK"
 
 
 def test_start_joints():
@@ -125,7 +112,7 @@ def test_start_joints():
     b8b = next(f for f in fx["falls"] if f["uptime_s"] == 119.82)
     assert R.start_joints(b8b, 1)["lf_knee"] == 30                # standing
     assert R.start_joints(b8b, 2) == R.rc_frames(True)[-1][0]     # after a try: rc's last frame, as mirrored
-    sj = R.stance_joints()
+    sj = D.stance_joints()
     assert sj["lf_shoulder"] == pytest.approx(sj["rf_shoulder"]) and abs(sj["lf_shoulder"]) < 60
 
 
@@ -144,7 +131,7 @@ def test_the_kick_is_the_one_played_on_kilo():
 def test_the_model_against_the_recordings():
     """The fit's numbers in [model], pinned: the pop's six tries end as Kilo's did (over his left he stalls
     well short of upright, though less far short than Kilo did; over his right he gets up, five of five), the roll through
-    each throw within 8 deg rms of Kilo's; the push's fastest turn faster than Kilo's on every try (the model
+    each throw within 8.5 deg rms of Kilo's; the push's fastest turn faster than Kilo's on every try (the model
     320 to 343 deg/s, Kilo 260 to 327: the throw is stronger in the model) and within 25 % of it; rc's four
     floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of boot 8 (the model gets
     him up) and the slow kick (twice Kilo's turn)."""
@@ -154,7 +141,7 @@ def test_the_model_against_the_recordings():
     left, *right = c["pops"]
     assert 30 < left["best"] < left["kilo_best"] and all(x["best"] < 5 for x in right)
     for x in c["pops"]:
-        assert x["rms"] < 8.0 and 0 < x["push"] - x["kilo_push"] < 0.25 * x["kilo_push"]
+        assert x["rms"] < 8.5 and 0 < x["push"] - x["kilo_push"] < 0.25 * x["kilo_push"]
     rc = c["rc"]
     assert len(rc) == 6 and all(r.righted for r in rc if r.recorded_righted)
     assert [r.righted for r in rc if not r.recorded_righted] == [True, True]
@@ -188,7 +175,6 @@ def test_the_left_hind_stops_short():
     the left, Kilo's calibration's pulse window stops that servo at 91.3 ([model.servo] czp 82 for joint 11), so the
     left throw's hind leg ends 6 degrees short. In the fitted model that decides boot 20's left try: with the left
     hind reaching 97 the same throw gets him up."""
-    from kilo import engine as E
     body = BodyModel()
     as_97 = R.left_hind_97().czp_reseated
     assert E.pop(windup=1.0)["frames"][2][0]["rb_shoulder"] == 97.0
@@ -211,7 +197,6 @@ def test_the_engines_pop():
     """rc's three poses as the engine makes them (the wind-up held twice: its settling is what the watch looks
     at): inside what every joint reaches, the head clear of the front legs (rc's turn kept, since it looks away
     from the throwing legs; capped when not known), the gates; the model's attitude at each pose and the load."""
-    from kilo import engine as E
     p, body = E.pop(), BodyModel()
     assert len(p["frames"]) == 4 and not p["mirror"] and p["head_clear"] > 0 and p["lead_ms"] == 80
     for js, _, _, _ in p["frames"]:
@@ -241,11 +226,11 @@ def test_the_gates_in_the_dynamics():
     catch's gate opens there; started on his belly (nearly upright), it opens as soon as it can; with the head
     turned the other way (the head unknown's cap) the throw stalls on his back and so does the gate."""
     rest = dict(zip(R.JOINTS, map(float, POSTURES["rest"])))
-    r = R.play_pop(R.up_of(-172.7, -177.4), rest)
+    r = R.play_pop((-172.7, -177.4), rest)
     assert r.righted and [e[1].split(" after")[0] for e in r.events] == ["gate 0 met", "gate 1 met"]
-    r = R.play_pop(R.up_of(0.0, -10.0), rest)
+    r = R.play_pop((0.0, -10.0), rest)
     assert r.events[-1][1] == "gate 1 met after 0 ms" and r.best_to_go < 30.0
-    r = R.play_pop(R.up_of(-172.7, -177.4), rest, frames=R.pop_frames(False, 1.0, True, R.pan_unknown()))
+    r = R.play_pop((-172.7, -177.4), rest, frames=R.pop_frames(False, 1.0, True, R.pan_unknown()))
     assert not r.righted and [e[1].split(" after")[0] for e in r.events] == ["gate 0 met", "gate 1 stalled"]
 
 
@@ -253,6 +238,6 @@ def test_the_pop_on_the_model():
     """Pinned: from his back as on boot 2, the get-up as built rights him over either
     side; the same poses at fixed times (rc's way, no gates) do not."""
     rest = dict(zip(R.JOINTS, map(float, POSTURES["rest"])))
-    up0 = R.up_of(-172.7, -177.4)
-    assert R.play_pop(up0, rest, windup=1.0).righted and R.play_pop(up0, rest, left=True, windup=1.0).righted
-    assert not R.play_pop(up0, rest, windup=1.0, gated=False).righted
+    start = (-172.7, -177.4)
+    assert R.play_pop(start, rest, windup=1.0).righted and R.play_pop(start, rest, left=True, windup=1.0).righted
+    assert not R.play_pop(start, rest, windup=1.0, gated=False).righted

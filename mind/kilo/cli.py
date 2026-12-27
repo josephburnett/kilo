@@ -25,8 +25,8 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo camera [status|snap|stream]        Kilo's camera: how it is, a picture, a stream (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound)
     kilo trick NAME              one of the original firmware's tricks, risky ones too
-    kilo model show [--fit FILE] | apply FILE.fit.json [--dry-run]   the one body model (kilo.cli_model)
-    kilo measure plan|fit FILE...|fetch|simulate   Kilo's self-measurement, C5 twice (kilo.cli_measure)
+    kilo model show|score|fit|scale   the one body model, and what recordings say of it (kilo.cli_model)
+    kilo measure fetch           Kilo's last self-measurement (C5 twice), fetched and fitted (kilo.cli_measure)
     kilo log summary|replay|states|plot|walk|trick|run|wall|battery|learn FILE ...   (walk, trick, run, wall, battery,
                                  learn: .krec recordings; battery: the battery each move needs, the spec table;
                                  learn: servo strength against voltage, the tipping margin, the pack's charge,
@@ -161,7 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     __import__("kilo.cli_record").cli_record.add_parsers(sub)  # kilo runs (walks), record, bench, metrics
     __import__("kilo.cli_power").cli_power.add_parsers(sub)  # kilo power: light sleep, the battery trend
     __import__("kilo.cli_measure").cli_measure.add_parser(sub)  # kilo measure: the self-measurement (C5 twice)
-    __import__("kilo.cli_model").cli_model.add_parser(sub)  # kilo model: the one body model, show / apply
+    __import__("kilo.cli_model").cli_model.add_parser(sub)  # kilo model: the one body model, show / score / fit
 
     s = sub.add_parser("flash", help="build the body firmware and flash it through the mind (onto the card in a "
                                      "reader: kilo card PATH --no-kernel)")

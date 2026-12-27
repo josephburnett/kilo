@@ -1,5 +1,5 @@
 """The body model's geometry and sign conventions (kilo.planner.model), its
-support margin, and the model's error over a walk (the mind's own estimate, kilo.logs.analysis).
+support margin, and the model's error from the telemetry (kilo.engine.walk_error).
 Pure computation: no body. (The walks themselves are the engine's, in C++:
 kernel/host/tests/test_engine.cpp, judged by mind/tests/enginejudge.py.)"""
 
@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from kilo.logs.analysis import walk_error
+from kilo import engine
 from kilo.planner.model import LEGS, LF, RB, RF, LB, BodyModel, fit_attitude, leg_lengths, rotation, stability, world_points
 
 M = BodyModel()
@@ -72,14 +72,13 @@ def test_stability_margin():
 
 
 def test_error_offset_lag_and_spike():
-    def late(ticks, off):
-        return [(t, 0.4, 8 * math.sin(2 * math.pi * (t - ticks) / 75) + off, 0.0, 8 * math.sin(2 * math.pi * t / 75),
-                 0.0, -0.5) for t in range(300)]
-    e = walk_error(late(2, 1.5))
-    assert e["lag_ms"] == 40 and e["lag_quality"] > 0.95
+    def walk(n, lag, meas_off, ref):
+        return [(t, 0.4, ref(t - lag) + meas_off, 0.0, ref(t), 0.0, -0.5) for t in range(n)]
+
+    e = engine.walk_error(walk(300, 2, 1.5, lambda t: 8 * math.sin(2 * math.pi * t / 75)))  # 40 ms late, 1.5 deg off
+    assert e["lag_ms"] == 40 and e["lag_quality"] > 0.95 and e["samples"] == 300
     assert e["offset_roll_deg"] == pytest.approx(1.5, abs=0.2) and e["offset_pitch_deg"] == pytest.approx(0.4, abs=0.05)
     assert e["corr_roll_deg"] == pytest.approx(-0.5, abs=0.05)
-    assert walk_error(late(0, 0.0))["lag_ms"] == 0
-    assert walk_error([]) is None
-    # a plan that does not move (the trot) gives no lag
-    assert walk_error([(t, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0) for t in range(100)])["lag_ms"] is None
+    assert engine.walk_error([]) is None
+    # a prediction that does not move (the trot's) gives no lag
+    assert engine.walk_error(walk(100, 0, 0.3, lambda t: 0.0))["lag_ms"] is None

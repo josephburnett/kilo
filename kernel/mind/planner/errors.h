@@ -1,12 +1,12 @@
 // errors: the model's error, from what the body reports every tick while it
-// walks: measured minus predicted attitude gives
+// walks (the laptop asks it over a recording: kernel/host/core/replay.cpp):
+// measured minus predicted attitude gives
 // - a steady offset (the mean): a mass or the IMU placed differently from the model;
 // - a lag (the shift that best lines the predicted roll up with the
 //   measured one, by cross-correlation): + = the servos are slower than the
 //   model's servo lag;
 // - a spike (the largest error once the offset is out): a bump, a slip.
-// Reported only; no model parameter is adjusted from them yet. The laptop's log tools call the same
-// estimate over a whole recording (kernel/host/core, kc_walk_error).
+// Reported only; no model parameter is adjusted from them yet.
 #ifndef KILO_MIND_PLANNER_ERRORS_H
 #define KILO_MIND_PLANNER_ERRORS_H
 #include <stdint.h>
@@ -42,8 +42,17 @@ struct ErrorEstimate {
   real corr_pitch_deg, corr_roll_deg;
 };
 
-// The errors of n samples, oldest first. False with fewer than kErrMinSamples.
-bool estimate_errors(const ErrorSample* s, int n, ErrorEstimate* out);
+// Samples oldest first: a whole recorded walk, or the tracker's ring.
+struct ErrorSamples {
+  const ErrorSample* ring;
+  int size, head, n;
+  const ErrorSample& at(int i) const { return ring[(head + i) % size]; }
+};
+// False with fewer than kErrMinSamples samples.
+bool estimate(const ErrorSamples& s, ErrorEstimate* out);
+// The shift (ticks, lo to hi) that best lines the predicted roll up with the measured one, + the body later, and
+// its correlation. False while the prediction hardly moves.
+bool best_lag(const ErrorSamples& s, int lo, int hi, int* ticks, real* quality);
 
 class ErrorTracker {
  public:
@@ -56,7 +65,7 @@ class ErrorTracker {
   Attitude add(int64_t tick, int16_t pitch, int16_t roll, int16_t ref_pitch, int16_t ref_roll, int16_t corr_pitch,
                int16_t corr_roll, const Attitude* ref);
   // False with fewer than kErrMinSamples samples.
-  bool estimate(ErrorEstimate* out) const;
+  bool estimate(ErrorEstimate* out) const { return planner::estimate({ring_, kErrWindowTicks, head_, count_}, out); }
 
   Attitude offset() const { return offset_; }
   uint32_t count() const { return count_; }

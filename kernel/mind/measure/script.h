@@ -1,14 +1,11 @@
 // script: the self-measurement routine's poses, tick by tick.
-// The laptop's fit reads the recording against the same steps by their numbers (mind/kilo/measure/script.py,
-// which also holds the older scripts for their recordings); kc_measure_script() of the core library is this
-// one, and mind/tests/test_measure.py checks the two agree.
 //
 // A pose is the four feet as a POSE gives them (in mm): x mm fore-aft from under the
 // shoulder (+ forward), z mm below it, whole mm. Every pose is the home
 // pose (x 0, z kHomeZ: the body's STANCE) plus a step's offsets; a step
 // moves to its offsets (Move, linearly, in integers), holds (Hold) or
 // sweeps the feet's x 1 mm every kTicksPerMm ticks toward its offsets
-// (Sweep). This is script kScriptVersion. A step may also hold the head and the tail (pan, tilt, tail
+// (Sweep). A step may also hold the head and the tail (pan, tilt, tail
 // in whole degrees; else the posture's, STAND's 0 0 0). The experiments, in order:
 //
 //   level           stand still 1.5 s: the IMU's offset (with the floor's slope)
