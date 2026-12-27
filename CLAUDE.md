@@ -62,7 +62,7 @@ The owner runs sessions in two places. Find out which one you are before you tou
 - Kilo's data lives in the repository, in `data/` (`data/README.md` says what goes there). On both machines: pull, fetch (card or network), check what the fetch's refresh reported, commit the new data, push. Keep everything Kilo records, whether or not anything learns from it yet. Never edit a recording. What the owner saw, and anything taken from a photo or video, goes into `data/observations/` as text; photos and videos never go into the repository.
 - The SD card is ephemeral: it may be replaced at any time, and a fresh card written from the repository must give back the same Kilo. What is known about this hardware (offsets, weights, learned limits) is a file in the source, compiled in. Nothing is kept only on the card: no settings, no learned values; recordings wait there only until they are fetched into `data/`.
 - Ask before touching any other machine.
-- Nothing counts as working until it has run on Kilo. Say so in every report.
+- Nothing counts as working until it has run on Kilo. Say what has not run on Kilo once, when a build is ready for him or goes onto him; do not repeat it in every message.
 
 ## Git and agents
 
