@@ -12,6 +12,7 @@
 //   probes    plays a step past what he has been shown to do (limits/limits.h): what the recorded plays said of it,
 //             and how it ended.
 //   refused   what was asked and did not become; a move the model's check refused, with the evidence of its VERDICT.
+//             A key a newer one took the place of is not refused: it is counted by itself (replaced).
 //   stopped   plays the watch stopped (at the reading it stopped them on, by which rule), how far off he was on
 //             the way down, and walks that ended against the plan.
 //   near      moves that finished but came close to one of the watch's rules (watch/stages.h): the share of what the
@@ -21,7 +22,7 @@
 //             is less (both must be past for a stop). A play recorded before the watch's readings has no room to hold it against: near_deg.
 //             A walk: when he tipped far enough that a swinging leg was landed at once (PLANNER catches).
 //   maintenance  when nothing might move him. The battery's readings then are the charger's as much as the pack's,
-//             and no picture is recorded: neither counts here.
+//             and no picture is recorded: neither counts here. And when his servos were on all the same, and why.
 //   surprise  the largest measured less modelled of each move, by the same share (a walk: of the tilt that lands a
 //             leg at once), so that a small error in a narrow stand outranks a large one in a wide one. What the
 //             board takes back by itself comes after what it does not.
@@ -60,6 +61,7 @@ struct Card {
   std::vector<kr_load> loads, probes;
   std::vector<kr_health> health;
   std::vector<kr_run> maintenance;
+  std::vector<kr_not_limp> not_limp;
 };
 
 template <int N>
@@ -114,6 +116,7 @@ class Maker {
     serviced_ = maintenance(r);
     head(t0);
     for (const Span& s : serviced_) c_.maintenance.push_back({0, 0, at(s.from_us), at(s.to_us)});
+    not_limp();
   }
 
   Card make() {
@@ -574,8 +577,26 @@ class Maker {
     c_.refused.push_back(x);
   }
 
+  void not_limp() {
+    for (const Span& s : maintenance_not_limp(r_)) {
+      kr_not_limp x{};
+      x.begin_us = at(s.from_us), x.end_us = at(s.to_us);
+      const char* reason = kilo_key_reason_name(KILO_KEY_REASON_NONE);
+      for (const auto& k : keys_)
+        if (s.has(k.t_us) && k.v.outcome == KILO_KEY_OUTCOME_DONE && r_.text(*k.item, 0) == "C7") x.stopped = 1;
+      for (const auto& w : r_.of<kilo_now_want_t>(KILO_WALK_RECORD_WANT))
+        if (s.has(w.t_us) && w.v.step == KILO_WANT_STEP_REFUSED) reason = kilo_key_reason_name(w.v.reason);
+      say(x.reason, reason);
+      c_.not_limp.push_back(x);
+    }
+  }
+
   void refusals() {
     for (const auto& k : keys_) {
+      if (!(k.v.arg & 0x100) && k.v.outcome == KILO_KEY_OUTCOME_REPLACED) {
+        c_.head.replaced++;
+        continue;
+      }
       if ((k.v.arg & 0x100) || k.v.outcome == KILO_KEY_OUTCOME_DONE || k.v.outcome == KILO_KEY_OUTCOME_ACCEPTED) continue;
       refuse(k.t_us, r_.text(*k.item, 0), r_.text(*k.item, 1), kilo_key_outcome_name(k.v.outcome), kilo_key_reason_name(k.v.reason),
              r_.text(*k.item, 2));
@@ -815,6 +836,7 @@ const void* kr_card_list(const void* h, const char* name, int* n) {
          : s == "kr_probe"    ? list(c.probes, n)
          : s == "kr_health"   ? list(c.health, n)
          : s == "kr_maintenance" ? list(c.maintenance, n)
+         : s == "kr_not_limp" ? list(c.not_limp, n)
                               : nullptr;
 }
 

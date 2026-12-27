@@ -176,9 +176,24 @@ def maintenance_line(m: Any) -> str:
     """`kilo maintenance`'s line, and `kilo status --host`'s."""
     if not m.on:
         return "maintenance off"
-    now = ("limp: nothing may move him" if m.limp else
-           "not limp yet" if m.mover == P.Activity.IDLE else f"on his way down ({enum_name(P.Activity, m.mover).lower()})")
+    if m.limp:
+        now = "and he is limp: nothing may move him"
+    elif m.why == P.KeyReason.NONE:
+        now = "NOT limp yet: he is lying down, then his servos go off"
+    else:
+        why = {P.KeyReason.FROZEN: "C7 stopped him on the way down", P.KeyReason.OTHER: "nothing is laying him down"}.get(
+            m.why, f"lying down was refused ({enum_name(P.KeyReason, m.why).lower()})")
+        now = f"but he is NOT limp, his servos are on: {why}. Press A7, or: kilo maintenance on"
     return f"maintenance ON for {m.for_s} s, {now}"
+
+
+ENDS = "maintenance is on, and the restart ends it"
+ENDED = "maintenance was on; the restart ended it: keys move him again. Switch it on again: kilo maintenance on"
+
+
+def _in_maintenance(hl: HostLink) -> bool:
+    m = _maintenance(hl)
+    return m is not None and bool(m.on)
 
 
 def cmd_maintenance(args: argparse.Namespace, hl: HostLink) -> int:
@@ -554,6 +569,9 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
 def cmd_reboot(args: argparse.Namespace, hl: HostLink) -> int:
     """`kilo reboot --host IP`: take control, REBOOT, print the answer. The
     connection dropping afterwards is the reboot, not an error."""
+    serviced = _in_maintenance(hl)
+    if serviced:
+        print(f"{ENDS}: keys will move him again", flush=True)
     hl.take_control(keepalive=False)
     r = hl.reboot()
     text = r.text.decode("ascii", "replace")
@@ -562,6 +580,8 @@ def cmd_reboot(args: argparse.Namespace, hl: HostLink) -> int:
         print("the mind closed the connection: it is restarting")
     else:
         print(f"no close within {REBOOT_CLOSE_WAIT_S:g} s (a rebooting Pi goes silent): it is restarting")
+    if serviced:
+        print(ENDED)
     return EXIT_OK
 
 
@@ -690,6 +710,10 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
             return EXIT_ERR
         print(f"update: done; the card's body.json is build {m.build:08x}: the body stays on it at every boot")
         return EXIT_OK
+    serviced = _in_maintenance(hl)
+    if serviced:
+        print(f"update: {ENDS}: " + ("it is switched on again once he is back" if args.wait > 0 else
+                                     "with --wait 0 it stays off"), flush=True)
     data = plan.kernel
     print(f"update: sending {plan.kernel_path} ({len(data)} bytes, crc32 {zlib.crc32(data):08x})"
           f"{' with --force' if args.force else ''}", flush=True)
@@ -719,8 +743,10 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
     hl.close()
     if args.wait <= 0:
         print("update: not waiting (--wait 0): kilo status --host shows both builds once he is back")
+        if serviced:
+            print(f"update: {ENDED}")
         return EXIT_OK
-    return _wait_for_mind(args.host, args.wait, before, getattr(args, "key", None), args.expect_build, m)
+    return _wait_for_mind(args.host, args.wait, before, getattr(args, "key", None), args.expect_build, m, serviced)
 
 
 # Kilo keeps no previous kernel: the recovery from a kernel that does not come back is the card in a reader.
@@ -731,22 +757,26 @@ NOT_BACK = ("The card holds the new kernel and no other. Switch Kilo off and on 
 
 
 def _wait_for_mind(addr: str, wait_s: float, before: int, key: Any = None, expect: int | None = None,
-                   body: Any = None) -> int:
+                   body: Any = None, serviced: bool = False) -> int:
     """Poll the mind's port until it answers STATUS again (a Pi reboots and boots the card in a few seconds);
     then check its build (expect: the build sent, when known) and, with body (the manifest sent), that the
-    body runs it, speaks the mind's protocol, and the boot flash check's body-result.txt is about it."""
+    body runs it, speaks the mind's protocol, and the boot flash check's body-result.txt is about it. serviced:
+    he was in maintenance before: switched on again, whatever the checks say."""
     start = time.monotonic()
     while True:
         left = wait_s - (time.monotonic() - start)
         if left <= 0:
             print(f"kilo update: the mind did not come back within {wait_s:g} s (port {addr}). {NOT_BACK}",
                   file=sys.stderr)
+            if serviced:
+                print(f"kilo update: {ENDED}", file=sys.stderr)
             return EXIT_ERR
         try:
             hl = HostLink.connect(addr, timeout=min(1.0, max(0.1, left)), key=key)
             build = hl.status().mind_build
         except HostKeyRefused as e:
-            print(f"kilo update: the mind is back but refuses this laptop: {e}", file=sys.stderr)
+            print(f"kilo update: the mind is back but refuses this laptop: {e}"
+                  + (f". {ENDED}" if serviced else ""), file=sys.stderr)
             return EXIT_ERR
         except (HostError, OSError):
             time.sleep(min(UPDATE_POLL_S, max(0.0, left)))
@@ -756,14 +786,44 @@ def _wait_for_mind(addr: str, wait_s: float, before: int, key: Any = None, expec
         took = time.monotonic() - start
         same = "  (the same build as before)" if build == before else f"  (was {before:08x})"
         print(f"update: the mind is back after {took:.1f} s: mind build {build:08x}{same}", flush=True)
-        if expect is not None and build != expect:
-            print(f"kilo update: the mind runs build {build:08x}, not {expect:08x}, the one sent: the Pi did not "
-                  "boot the new kernel (kilo status --host; the card holds it). If that does not change after "
-                  "switching him off and on, the recovery is the card in a reader: kilo card", file=sys.stderr)
-            return EXIT_ERR
-        if body is None:
-            return EXIT_OK
-        return _check_body_back(hl, body, start + wait_s)
+        try:
+            return _check_back(hl, build, expect, body, start + wait_s)
+        finally:
+            if serviced:
+                _maintenance_again(hl, start + wait_s)
+
+
+def _check_back(hl: HostLink, build: int, expect: int | None, body: Any, deadline: float) -> int:
+    if expect is not None and build != expect:
+        print(f"kilo update: the mind runs build {build:08x}, not {expect:08x}, the one sent: the Pi did not "
+              "boot the new kernel (kilo status --host; the card holds it). If that does not change after "
+              "switching him off and on, the recovery is the card in a reader: kilo card", file=sys.stderr)
+        return EXIT_ERR
+    return EXIT_OK if body is None else _check_body_back(hl, body, deadline)
+
+
+def _maintenance_again(hl: HostLink, deadline: float) -> None:
+    """Maintenance on after the restart that ended it: once the board has spoken and no boot flash runs (refused
+    then), asked again until he is limp or lying down."""
+    m, why = None, "the board has not spoken"
+    while True:
+        try:
+            if hl.status().state & P.HostState.HAS_HELLO:
+                m = hl.maintenance(1)
+                if m.limp or m.why == P.KeyReason.NONE:
+                    break
+        except HostRefused as e:
+            why = str(e)
+        except HostError as e:
+            why = str(e)
+            break
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(UPDATE_POLL_S)
+    if m is None:
+        print(f"kilo update: {ENDED} ({why})", file=sys.stderr)
+    else:
+        print(f"update: the restart ended maintenance; it is switched on again: {maintenance_line(m)}", flush=True)
 
 
 def _check_body_back(hl: HostLink, m: Any, deadline: float) -> int:

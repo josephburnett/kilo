@@ -73,10 +73,13 @@ void test_patterns() {
     for (uint64_t t = 0; t < 10000 * kMs; t += kMs) blink_ms += same(e.look(asleep, t), kDimGreen) ? 1 : 0;
     CHECK(blink_ms == 200 && same(e.look(asleep, 2000 * kMs), kOff));
   }
-  {  // maintenance: steady dim cyan whatever the guard, sleep or busy say; a refused key's flash shows over it at once
+  {  // maintenance, limp: steady dim cyan whatever the guard, sleep or busy say; a refused key's flash shows over it at
+     // once. The servos still on: blinking
     EyeLanguage e;
     e.show(Signal::Ready, 0);
-    const State st = {guard::Eyes::Red, true, true, true};
+    const State st = {guard::Eyes::Red, true, true, true, true};
+    CHECK(looks(e, {guard::Eyes::Red, true, true, true, false}, 0, 2000 * kMs) ==
+          std::vector<std::string>({look_name(kDimCyan), "off", look_name(kDimCyan), "off"}));
     CHECK(looks(e, st, 0, 6000 * kMs) == std::vector<std::string>({look_name(kDimCyan)}));
     e.show(Signal::Refused, 6000 * kMs);
     CHECK(same(e.look(st, 6000 * kMs), kPurple) && same(e.look(st, 7000 * kMs), kDimCyan));

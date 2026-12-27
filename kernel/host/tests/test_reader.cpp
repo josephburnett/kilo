@@ -253,7 +253,7 @@ void every_block_says(uint16_t format) {
 }
 
 void test_every_block_says_the_format() {
-  for (const uint16_t format : {(uint16_t)13, (uint16_t)KILO_HOST_WALK_FORMAT}) every_block_says(format);
+  for (uint16_t format = 13; format <= KILO_HOST_WALK_FORMAT; format++) every_block_says(format);
 }
 
 void test_the_file_it_is_kept_in() {

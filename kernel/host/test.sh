@@ -476,6 +476,7 @@ section_laptop_params() {
 # and kilo-mind-host exits with status 3 (the Circle kernel reboots the Pi there).
 section_laptop_reboot() {
     serve_mind
+    kilo maintenance on --host "$H" > /dev/null
     kilo reboot --host "$H" > cli_reboot.txt 2>&1 || { cat cli_reboot.txt mind.log; fail "kilo reboot --host exit"; }
     cat cli_reboot.txt
     status=0
@@ -484,6 +485,8 @@ section_laptop_reboot() {
     [ "$status" -eq 3 ] || { echo "FAILED: kilo-mind-host exit status $status, not 3"; cat mind.log; exit 1; }
     echo "   kilo-mind-host exit status $status"
     expect "cli_reboot.txt" "rebooting" "the CLI: OK, then the connection closed"
+    expect "cli_reboot.txt" "^maintenance is on, and the restart ends it" "the CLI: before it"
+    expect "cli_reboot.txt" "^maintenance was on; the restart ended it" "the CLI: after it"
     expect mind.log "host: client [0-9]+ asked for a reboot \(REST latched\)" "REST before the reboot"
     expect mind.log "REBOOT from the laptop: exiting with status 3" "the host program's line"
 }
@@ -542,6 +545,7 @@ print(f"   the mind refused it: {why}")
 EOF
     [ "$(cat "card/kernel7.img")" = "OLD KERNEL" ] && [ ! -e "card/kernel7.new" ] \
         || { echo "FAILED: a refused image changed the card"; ls -l "card"; exit 1; }
+    kilo maintenance on --host "$H" > /dev/null
     kilo update --host "$H" --no-body --kernel "kernel7.img" --wait 20 > "cli_update.txt" 2>&1 &
     CLI_PID=$!
     set +e
@@ -557,6 +561,10 @@ EOF
     set -e
     cat "cli_update.txt"
     [ "$s2" -eq 0 ] || { echo "FAILED: kilo update --host exit $s2"; cat mind.log "mind2.log"; exit 1; }
+    expect "cli_update.txt" "maintenance is on, and the restart ends it: it is switched on again" "maintenance: said before"
+    expect "cli_update.txt" "the restart ended maintenance; it is switched on again: maintenance ON" "maintenance: on again after"
+    kilo maintenance --host "$H" --json > "cli_maintenance.json"
+    expect "cli_maintenance.json" '"on": 1' "maintenance: on in the mind that came back"
     "$PYTHON" - "$H" <<'EOF' | tee "nocard.txt"
 import sys
 from kilo.hostlink import HostLink, HostRefused

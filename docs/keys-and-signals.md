@@ -78,9 +78,12 @@ key is refused.
 `kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp
 and then nothing moves him. Every key is refused but A7, which rests him and
 makes him limp again, and C7 while he is still on his way down, which stops
-him where he is. No pictures are recorded, and the battery tools leave the
-time out. After `off` he lies as he is until a key moves him. A restart ends
-it.
+him where he is with his servos on: A7, or `kilo maintenance on` again, lays him
+down. `status` says whether he is limp, and if not, why. No pictures are
+recorded, and the battery tools leave the time out. After `off` he lies as
+he is, on his side too, until a key or the laptop moves him. A restart ends
+it: `kilo reboot` says so, and `kilo update` switches it on again once he is
+back.
 
 **Random mode.** A5 starts the behaviour. A5 again asks for one of its
 tricks. A trick key plays its trick and the random mode goes on after. Any
@@ -137,7 +140,8 @@ What the eyes show, highest priority first:
 | steady white | The board is being reprogrammed from the SD card. Do not switch him off. |
 | steady blue | Something is too close in front. |
 | steady red | Something is very close in front. |
-| steady dim cyan | Maintenance: he is charged or worked on and will not move. |
+| steady dim cyan | Maintenance: he is limp and will not move. |
+| slow dim cyan blink | Maintenance, but his servos are still on. If it goes on, press A7 to lay him down. |
 | three quick green flashes | A job finished well (measured, got up). |
 | three quick purple flashes | Refused: the key or request did not start. |
 | three quick orange flashes | Refused because the battery is too low for it. |

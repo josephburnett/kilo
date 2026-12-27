@@ -121,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "original's short names (pu, hsk, ...).")
     s.add_argument("name", help="the trick: " + " ".join(TRICK_NAMES))
 
-    s = sub.add_parser("reboot", help="restart the mind: the body gets REST, then the Pi reboots")
+    s = sub.add_parser("reboot", help="restart the mind: the body gets REST, then the Pi reboots. It ends maintenance")
 
     s = sub.add_parser(
         "update", help="update Kilo over the network as kilo card PATH does on his SD card: the body firmware and "
@@ -139,7 +139,8 @@ def build_parser() -> argparse.ArgumentParser:
                     "it. A failure before that leaves the card's kernel as it was. The mind refuses both while "
                     "the battery is low or a walk or trick runs. Then this waits for the mind and checks that it "
                     "runs the build sent (when it is this checkout's), that the body runs the image sent and "
-                    "speaks the mind's protocol, and what the boot flash check wrote to body-result.txt. Before "
+                    "speaks the mind's protocol, and what the boot flash check wrote to body-result.txt. If he was "
+                    "in maintenance, which the restart ends, it is switched on again then. Before "
                     "sending, this checks that the kernel has this laptop's public key built in (kilo key show): "
                     "a kernel without it would refuse this laptop afterwards.")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",

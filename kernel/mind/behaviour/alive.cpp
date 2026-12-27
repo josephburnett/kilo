@@ -64,11 +64,19 @@ Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64
     if (str_eq(pers_.alive_tricks[k], "stretch")) maker_.warm_stretch((planner::real)trick_speed());
 }
 
+intent::State Alive::moves_from() const {
+  if (!owner_.small_move()) return intent::State::Unknown;
+  return player_.trick() == &stand_ ? intent::State::Standing : intent::State::Sitting;  // (the flinch too)
+}
+
+void Alive::give_way() {
+  if (moves_from() == intent::State::Standing && !player_.stopping()) stop();
+}
+
 intent::State Alive::wanted(uint8_t asked, uint8_t where) const {
   // a move or a trick of ours to its end (the player clears the posture goal while it plays, and latches its
   // end posture after)
-  if (owner_.small_move() && player_.trick() == &trick_) return intent::State::Sitting;  // (the flinch too)
-  if (owner_.small_move() && player_.trick() == &stand_) return intent::State::Standing;
+  if (owner_.small_move()) return moves_from();
   if (trick_playing()) return held_;
   // what was asked (Kilo::now.asked: the goal latched, else the end posture of the trick that ended); nothing
   // asked (a play refused after one that ended): where the state estimate has him settled, as a key's trick
