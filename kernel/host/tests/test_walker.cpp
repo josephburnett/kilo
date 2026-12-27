@@ -59,7 +59,8 @@ struct Rig : LinkListener {
   FakeClock clock;
   CaptureLog log;
   SerialLink link{serial, clock, log};
-  Walker walker{link, clock, log, kBody};
+  perception::Stillness still{kBody};
+  Walker walker{link, clock, log, kBody, still};
   uint8_t body_seq = 0;
   uint16_t tick = 50;
   uint8_t epoch = 3;
@@ -72,7 +73,10 @@ struct Rig : LinkListener {
   std::vector<Sent> other;
 
   Rig() { link.set_listener(this); }
-  void on_telemetry(const kilo_telemetry_t& t) override { walker.on_telemetry(t); }
+  void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
+    walker.on_telemetry(t);
+  }
   void on_event(const kilo_event_t& e) override { walker.on_event(e); }
 
   void collect() {

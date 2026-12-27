@@ -24,17 +24,14 @@ int16_t a16(real d) {
 }  // namespace
 
 Measure::Measure(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
-                 const planner::BodyModel& model)
-    : link_(link), req_(requests), clock_(clock), log_(log), model_(model) {
+                 const planner::BodyModel& model, const perception::Stillness& still)
+    : link_(link), req_(requests), clock_(clock), log_(log), model_(model), still_(still) {
   for (Planned& p : ring_) p.tick = -1;
 }
 
 void Measure::on_telemetry(const kilo_telemetry_t& t) {
   const BodyState& st = link_.state();
   uint64_t rx = st.telemetry_at_us;
-  seen_[(seen_head_ + seen_n_) % kSeen] = {rx, t.pitch, t.roll};
-  if (seen_n_ < kSeen) seen_n_++;
-  else seen_head_ = (seen_head_ + 1) % kSeen;
   int64_t tick = clock_est_.add(t.tick, rx);
   if (phase_ != Phase::Streaming && phase_ != Phase::Finish) return;
   if (t.mode == KILO_MODE_STREAM) {
@@ -206,25 +203,16 @@ const char* Measure::start(const power::Battery& battery) {
   if (posture != KILO_POSTURE_STAND && posture != KILO_POSTURE_STANCE) return "not standing: B6 first";
   // level and still: the last TELEMETRY, and how much the last second's moved
   real p = deg(t.pitch), r = deg(t.roll);
-  real lo_p = p, hi_p = p, lo_r = r, hi_r = r;
-  int n = 0;
-  for (int i = 0; i < seen_n_; i++) {
-    const Seen& s = seen_[(seen_head_ + i) % kSeen];
-    if (now - s.rx_us > 1000000u) continue;
-    n++;
-    lo_p = planner::m_min(lo_p, deg(s.pitch));
-    hi_p = planner::m_max(hi_p, deg(s.pitch));
-    lo_r = planner::m_min(lo_r, deg(s.roll));
-    hi_r = planner::m_max(hi_r, deg(s.roll));
-  }
-  real moved = planner::m_max(hi_p - lo_p, hi_r - lo_r);
-  if (rabs(p) > kLevelMaxDeg || rabs(r) > kLevelMaxDeg || moved > kStillPtpDeg || n < 5) {
+  int32_t moved_a16 = 0;
+  const bool known = still_.moved(now, &moved_a16);
+  const real moved = deg(moved_a16);
+  if (rabs(p) > kLevelMaxDeg || rabs(r) > kLevelMaxDeg || moved > kMovedMaxDeg || !known) {
     char a[16], b[16], c[16];
     fixed2(a, sizeof a, p);
     fixed2(b, sizeof b, r);
     fixed2(c, sizeof c, moved);
     format(why_, sizeof why_, "not level and still (pitch %s roll %s, moved %s deg in 1 s; wants %d and %d)", a, b, c,
-           (int)kLevelMaxDeg, (int)kStillPtpDeg);
+           (int)kLevelMaxDeg, (int)kMovedMaxDeg);
     return why_;
   }
   // go

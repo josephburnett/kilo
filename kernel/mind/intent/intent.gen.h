@@ -9,7 +9,6 @@ namespace kilo {
 namespace intent {
 
 // The model's and the board's part of the posture belief (its own numbers: spec [loops.posture])
-constexpr int16_t kStillA16 = 320;      // every rate under this (a16/s): still
 constexpr uint16_t kMovingModes = 0x0009;  // bit m: the body's mode m is a moving one
 
 constexpr int kRowCount = 3;

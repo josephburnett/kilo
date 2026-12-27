@@ -495,7 +495,8 @@ struct MakerRig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  tricks::TrickPlayer player{link, body.clock, log, kBody};
+  perception::Stillness still{kBody};
+  tricks::TrickPlayer player{link, body.clock, log, kBody, still};
   Maker maker{player, &log};
   MakerRig() {
     body.follow_model = false;
@@ -503,7 +504,10 @@ struct MakerRig : LinkListener {
     link.connect();
     for (int i = 0; i < 20; i++) pass();
   }
-  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
+    player.on_telemetry(t);
+  }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {
     begin_pass();

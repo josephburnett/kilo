@@ -156,8 +156,9 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  engine::Walker walker{link, body.clock, log, kBody};
-  tricks::TrickPlayer player{link, body.clock, log, kBody};
+  perception::Stillness still{kBody};
+  engine::Walker walker{link, body.clock, log, kBody, still};
+  tricks::TrickPlayer player{link, body.clock, log, kBody, still};
   request::Requests req{link, walker, player, log};
   RemoteControl remote{link, req, body.clock, log};
   FakeRunner runner;
@@ -174,6 +175,7 @@ struct Rig : LinkListener {
     body.sent.clear();
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
     walker.on_telemetry(t);
     player.on_telemetry(t);
   }

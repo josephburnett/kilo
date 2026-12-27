@@ -487,30 +487,30 @@ void test_the_heading_hold() {
   CHECK(!h.holding() && h.error() == 0);
   // the gyro's offset: still readings teach it, a twitch counts little, a turn or moving not at all
   GyroBias b;
-  for (int i = 0; i < 200; i++) b.add((real)-0.5, (real)0.3, (real)-0.2);
+  for (int i = 0; i < 200; i++) b.add((real)-0.5, true);
   CHECKF(b.known() && std::fabs(b.bias() + 0.5) < 1e-3, "offset %.3f", (double)b.bias());
-  b.add(30, 0, 0);
+  b.add(30, true);
   CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
-  b.add(0, 5, 0);
+  b.add(0, false);
   CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
-  b.add((real)0.5, 0, 0);
+  b.add((real)0.5, true);
   CHECK(b.bias() > (real)-0.5 && b.bias() < (real)-0.47);
   // boot 22: one reading during the board's flash must not seed it, and a bad seed gives way to a
   // consistent run of true still readings
   GyroBias c;
-  c.add(25, 0, 0, false);  // the board not running normally (flashing, booting): not a reading
+  c.add(25, false);  // not still, or the board flashing or booting: not a reading
   CHECK(!c.known());
-  for (int i = 0; i < 10; i++) c.add((real)8, 0, 0);  // a short still run, then movement
-  c.add(0, 5, 0);
+  for (int i = 0; i < 10; i++) c.add((real)8, true);  // a short still run, then movement
+  c.add(0, false);
   CHECK(!c.known());
-  for (uint32_t i = 0; i < kBiasKnown; i++) c.add((real)8, 0, 0);  // a seed from a run (as bad as boot 22's)
+  for (uint32_t i = 0; i < kBiasKnown; i++) c.add((real)8, true);  // a seed from a run (as bad as boot 22's)
   CHECK(c.known() && std::fabs(c.bias() - 8) < 1e-3);
-  for (uint32_t i = 0; i + 1 < kBiasReseed; i++) c.add((real)-0.7, 0, 0);
+  for (uint32_t i = 0; i + 1 < kBiasReseed; i++) c.add((real)-0.7, true);
   CHECK(std::fabs(c.bias() - 8) < 1e-3);  // not yet
-  c.add((real)-0.7, 0, 0);
+  c.add((real)-0.7, true);
   CHECKF(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1, "offset %.3f", (double)c.bias());
   // a turn's readings disagree with each other: they do not replace it
-  for (int i = 0; i < 100; i++) c.add((real)(i % 2 ? 20 : 40), 0, 0);
+  for (int i = 0; i < 100; i++) c.add((real)(i % 2 ? 20 : 40), true);
   CHECK(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1);
 }
 

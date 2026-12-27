@@ -11,6 +11,8 @@
 //         (spec now_*):
 //           battery   power/battery.h Battery: the last reading, the pack at rest, the level judged against
 //                     the marks, the tired latch (from the board's stream);
+//           still     perception/stillness.h Stillness: how still he is and since when, by each bound anyone
+//                     asks with (from the board's stream; no record of its own: it follows from TELEMETRY);
 //           posture   state/posture.h Posture: what was asked and by whom, what he is (the state estimate
 //                     from the board's stream), down, lying, standing ... each defined there once;
 //           activity  state/activity.h Activity: who has the body this pass (a trick, a walk, a posture
@@ -27,6 +29,7 @@
 #ifndef KILO_MIND_STATE_KILO_H
 #define KILO_MIND_STATE_KILO_H
 #include "camera/camera.h"
+#include "perception/stillness.h"
 #include "planner/model.h"
 #include "power/battery.h"
 #include "state/activity.h"
@@ -46,6 +49,7 @@ struct Body : planner::BodyModel {
 
 struct Now {
   power::Battery battery;
+  perception::Stillness still;
   Posture posture;
   Pose pose;
   Activity activity;
@@ -57,7 +61,7 @@ struct Kilo {
   Body body;
   Now now;
   // The pack's marks from the move table the mind judges by (MindConfig::battery_moves).
-  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), Posture(), Pose(), Activity(), camera::State(), Want()} {}
+  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), perception::Stillness(body), Posture(), Pose(), Activity(), camera::State(), Want()} {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
 };

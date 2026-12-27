@@ -5,7 +5,7 @@
 // for sample. In short:
 //
 // 1. MOVING while the body's mode is a moving one (STREAM, BOOT) or it
-//    has not been still (every rate under kStillA16) for kStillUs. Under
+//    has not been at rest for kStillUs (perception/stillness.h Rest). Under
 //    the fall reflex (FALLEN) he is judged like any other time.
 // 2. A fallen state from the attitude alone: ON_END (|pitch| folded about 90
 //    deg at least kEndA16), ON_BACK (|roll| over kBackA16), ON_LEFT_SIDE or
@@ -47,7 +47,7 @@ constexpr uint8_t kBeforePct = KILO_LOOP_POSTURE_BEFORE_PCT;
 struct Sample {
   uint64_t t_us;  // the mind's clock
   int16_t pitch, roll;
-  int16_t rate_pitch, rate_roll, rate_yaw;
+  uint64_t still_us;  // at rest this long (Kilo::now.still, Still::Rest; 0: he moves)
   uint8_t mode;
   Cmd cmd;
 };
@@ -67,6 +67,17 @@ struct Estimate {
   int16_t err_pitch = 0, err_roll = 0;
 };
 
+// The attitude's error against the model, for the last reading: what the board's gyro says
+// less what the belief predicts, kept so that it can be recorded and learned from. against: the state whose
+// attitude is meant: the one the reading was judged to be, or, when none fits, the one asked. UNKNOWN: no
+// prediction (he moves, is on his back or his end, or nothing fits and nothing was asked).
+struct Residual {
+  State against = State::Unknown;
+  uint64_t at_us = 0;       // the reading's time
+  bool has_pitch = false;   // on a side the model says the roll alone
+  int16_t err_pitch = 0, err_roll = 0;  // a16, measured less the model's
+};
+
 // |pitch| folded about 90 deg (the body reflects it past 90 when he is upside down).
 int16_t fold_pitch(int16_t pitch);
 // The fallen state the attitude alone names; false: upright.
@@ -79,6 +90,7 @@ class Estimator {
   // Every TELEMETRY. True when the state changed.
   bool feed(const Sample& s);
   const Estimate& estimate() const { return est_; }
+  const Residual& residual() const { return residual_; }
   State state() const { return est_.state; }
   // The last upright or fallen state held (MOVING and UNKNOWN do not replace it).
   State resting() const { return resting_; }
@@ -87,10 +99,11 @@ class Estimator {
   uint32_t changes() const { return changes_; }
 
  private:
+  void residual(const Sample& s, const Answer& ans);
+
   Estimate est_;
+  Residual residual_;
   State resting_ = State::Unknown;
-  bool still_ = false;
-  uint64_t still_since_ = 0;
   bool settled_ = false;
   State cand_ = State::Unknown;
   uint64_t cand_since_ = 0;

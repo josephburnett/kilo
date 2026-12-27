@@ -121,19 +121,33 @@ Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Row* row
   return {State::Unknown, 0, 0, 0};
 }
 
-bool Estimator::feed(const Sample& s) {
-  bool still = iabs(s.rate_pitch) < kStillA16 && iabs(s.rate_roll) < kStillA16 && iabs(s.rate_yaw) < kStillA16;
-  if (!still) {
-    still_ = false;
-  } else if (!still_) {
-    still_ = true;
-    still_since_ = s.t_us;
+void Estimator::residual(const Sample& s, const Answer& ans) {
+  residual_ = Residual();
+  residual_.at_us = s.t_us;
+  if (ans.state == State::OnLeftSide || ans.state == State::OnRightSide) {
+    residual_.against = ans.state;
+    residual_.err_roll = ans.err_roll;
+    return;
   }
-  settled_ = still_ && s.t_us - still_since_ >= kStillUs;
+  State who = ans.state;
+  if (who == State::Unknown && !cmd_state(s.cmd, &who)) return;
+  for (int i = 0; i < kRowCount; i++) {
+    if (kRows[i].state != who) continue;
+    residual_.against = who;
+    residual_.has_pitch = true;
+    residual_.err_pitch = (int16_t)(s.pitch - kRows[i].pitch);
+    residual_.err_roll = (int16_t)(s.roll - kRows[i].roll);
+    return;
+  }
+}
+
+bool Estimator::feed(const Sample& s) {
+  settled_ = s.still_us >= kStillUs;
   Answer ans;
   bool moving_mode = s.mode < 16 && (kMovingModes >> s.mode) & 1u;
   if (moving_mode || !settled_) ans = {State::Moving, 0, 0, 0};
   else ans = classify(s.pitch, s.roll, s.cmd == Cmd::None && s.mode == KILO_MODE_LIMP ? Cmd::Limp : s.cmd, resting_);
+  residual(s, ans);
   if (!started_) {
     started_ = true;
     est_ = Estimate();

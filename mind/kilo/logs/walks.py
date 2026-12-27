@@ -42,11 +42,13 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from kilo.protocol import kilo_protocol as P
+
 TICK_S = 0.02
 SETTLE_TICKS = 50        # a stretch is measured from this long after its mark (the strides come to the new ones)
 MIN_TICKS = 40           # ...and only when it lasts this long after that
-STILL_DPS = 2.0          # the gyro's offset: still readings (pitch and roll rates under this, as the kernel's)
-STILL_YAW_DPS = 3.0      # ...whose yaw is under this too
+STILL_DPS = P.LOOP_STILL_LEVEL_DPS  # the gyro's offset: still readings (pitch and roll rates under this, as on Kilo)
+STILL_YAW_DPS = P.LOOP_HEADING_OFFSET_TURN_DPS  # ...and no turn
 BIAS_WINDOW_S = 60.0     # ...within this long before the walk
 BIAS_MIN = 20            # ...this many of them
 LEFT, RIGHT = (0, 3), (1, 2)   # the legs (LF RF RB LB) of each side
@@ -150,7 +152,6 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
     """One walk run of a boot's Stream (kilo.logs.flight) as its rows."""
     from kilo.logs import battery, flight, learn, wall, walkrec
     from kilo.planner.model import BodyModel
-    from kilo.protocol import kilo_protocol as P
 
     m = model or BodyModel()
     w = flight.walk_of(s, run)

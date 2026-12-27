@@ -23,6 +23,7 @@
 #define KILO_MIND_STATE_POSTURE_H
 #include <stdint.h>
 #include "intent/estimate.h"
+#include "perception/stillness.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -50,8 +51,9 @@ class Posture {
   // current within a pass. True when the record (now()) changed.
   bool ask(const uint8_t* goal, bool mind_moves);
   // Every TELEMETRY (at_us: its arrival), after ask(): the estimate fed with what was asked as its prior.
+  // still: Kilo::now.still, fed this TELEMETRY already.
   // True when the record (now()) changed.
-  bool on_telemetry(uint64_t at_us, const kilo_telemetry_t& t);
+  bool on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, const perception::Stillness& still);
   // Every EVENT: FELL forgets what was asked, LYING (the reflex laid him down) is REST.
   void on_event(const kilo_event_t& e);
   // The request path: who asked the move or posture accepted last (enum request_asker).
@@ -94,8 +96,6 @@ class Posture {
   }
 
  private:
-  void fill(const kilo_telemetry_t& t);
-
   intent::Estimator est_;
   Asked asked_;
   Asked left_;              // without a goal: what the body was left in (a play's end, the reflex's REST)

@@ -145,7 +145,8 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  TrickPlayer player{link, body.clock, log, kBody};
+  perception::Stillness still{kBody};
+  TrickPlayer player{link, body.clock, log, kBody, still};
   int max_queued = 0;  // the most keys ahead of the body's tick at once
 
   Rig() {
@@ -153,7 +154,10 @@ struct Rig : LinkListener {
     link.connect();
     run_ms(60);
   }
-  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
+    player.on_telemetry(t);
+  }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {
     engine::begin_pass();  // the planners' slice (engine/work.h: the player's prediction), as the Mind's loop
@@ -900,8 +904,9 @@ void test_every_move_says_what_he_stands_on() {
     CaptureLog log;
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
-    TrickPlayer player(link, body.clock, ring, kBody);
-    engine::Walker walker(link, body.clock, ring, kBody);
+    const perception::Stillness still(kBody);
+    TrickPlayer player(link, body.clock, ring, kBody, still);
+    engine::Walker walker(link, body.clock, ring, kBody, still);
     request::Requests req(link, walker, player, ring);
     behaviour::Alive a(link, req, ring, 7);
     for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {

@@ -12,6 +12,7 @@
 #include <vector>
 #include "link/body_state.h"
 #include "perception/percepts.h"
+#include "perception/stillness.h"
 #include "tests/check.h"
 
 using namespace kilo;
@@ -287,6 +288,55 @@ void test_percepts_flags() {
   CHECK(pc.last_event_time(Percept::Near, &t) && t == 0.08 && !pc.last_event_time(Percept::Tap, &t));
 }
 
+// The one stillness: each bound on its own rates, runs that break and begin again, the floor's drift, and the
+// attitude's movement over the window.
+void test_stillness() {
+  const planner::BodyModel m;
+  const int16_t rest = (int16_t)(m.fall.still_dps * 16), floor = (int16_t)kFloorStillA16, level = (int16_t)kLevelStillA16;
+  Stillness s(m);
+  CHECK(!s.still(Still::Rest) && s.for_us(Still::Rest, 1000000) == 0);
+  uint64_t t = 1000000;
+  auto feed = [&](int16_t rp, int16_t rr, int16_t ry, int16_t pitch = 0, int16_t roll = 0) {
+    kilo_telemetry_t tm{};
+    tm.rate_pitch = rp, tm.rate_roll = rr, tm.rate_yaw = ry, tm.pitch = pitch, tm.roll = roll;
+    s.on_telemetry(t += 40000, tm);
+  };
+  for (int i = 0; i < 5; i++) feed(0, 0, 0);
+  for (int k = 0; k < (int)Still::kCount; k++)
+    CHECKF(s.readings((Still)k) == 5 && s.for_us((Still)k, t) == 160000, "bound %d: %u", k, s.readings((Still)k));
+  CHECK(s.for_us(Still::Rest, t + 7000) == 167000);  // up to when it is asked
+  feed(0, 0, rest);  // turning only: neither at rest nor as on a floor; the roll and the level do not ask the yaw
+  CHECK(!s.still(Still::Rest) && !s.still(Still::Floor) && s.readings(Still::Roll) == 6 && s.readings(Still::Level) == 6);
+  CHECK(s.rate_a16() == rest);
+  feed((int16_t)-rest, 0, 0);
+  CHECK(!s.still(Still::Rest) && !s.still(Still::Level) && s.still(Still::Roll));
+  feed(0, (int16_t)-rest, 0);
+  CHECK(!s.still(Still::Roll));
+  feed((int16_t)(rest - 1), 0, 0);  // at rest, not as on a floor
+  CHECK(s.readings(Still::Rest) == 1 && s.for_us(Still::Rest, t) == 0 && !s.still(Still::Floor));
+  feed((int16_t)(floor - 1), 0, 0);
+  CHECK(s.still(Still::Floor) && (floor <= level || !s.still(Still::Level)));
+  // a slow lean, every rate small: at rest all along, and no floor's stillness once it is past the drift
+  Stillness fresh(m);
+  s = fresh;
+  int16_t step = (int16_t)(kFloorDriftA16 / 4);
+  for (int i = 0; i < 4; i++) feed(0, 0, 0, (int16_t)(i * step));
+  CHECK(s.readings(Still::Floor) == 4);
+  feed(0, 0, 0, (int16_t)(4 * step));
+  CHECK(!s.still(Still::Floor) && s.readings(Still::Rest) == 5);
+  feed(0, 0, 0, (int16_t)(4 * step));  // from where he is now
+  CHECK(s.readings(Still::Floor) == 1);
+  // how far the attitude moved, over the window only
+  s = fresh;
+  int32_t moved = 0;
+  feed(0, 0, 0, 500, 0);
+  CHECK(!s.moved(t, &moved));  // too few to say
+  t += kMovedWindowUs;
+  for (int i = 0; i < kMovedMinReadings; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
+  CHECKF(s.moved(t, &moved) && moved == 35, "moved %d", (int)moved);
+  CHECK(!s.moved(t + 2 * kMovedWindowUs, &moved));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -296,5 +346,6 @@ int main(int argc, char** argv) {
   replay(vectors);
   test_body_state_derived();
   test_percepts_flags();
+  test_stillness();
   return report("perception");
 }

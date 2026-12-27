@@ -9,8 +9,8 @@ using planner::m_fabs;
 using planner::m_max;
 using planner::m_min;
 
-void GyroBias::add(real yaw, real pitch_rate, real roll_rate, bool normal) {
-  if (!normal || m_fabs(pitch_rate) >= kStillDps || m_fabs(roll_rate) >= kStillDps) {
+void GyroBias::add(real yaw, bool still) {
+  if (!still) {
     run_n_ = 0;  // a run of still readings is broken
     return;
   }

@@ -1325,6 +1325,18 @@ player_ms = 2000               # ms: a move waits this long for the one before i
 fails_max = 3                  # steps that end elsewhere than the model said before it gives up
 steps_max = 6                  # steps in all
 
+# How still he is (kernel/mind/perception/stillness.h): one percept from the gyro and the attitude, read by
+# everything that asks. "At rest" itself is [fall] still_dps, the board's own bound; these are the closer
+# looks. How long he must have been still is each reader's own number, in that reader's table.
+[loops.still]
+floor_dps = 4.0                # deg/s: as still as on a floor, nobody holding him: every rate under this ...
+floor_drift_deg = 2.0          # deg: ...and the attitude within this of where that stillness began
+level_dps = 2.0                # deg/s: pitch and roll rates under this: the yaw rate read then is the gyro's offset
+window_ms = 1000               # ms: how far the attitude moved is taken over this
+window_min_readings = 5        # readings in that window at least, else it is not known
+measure_moved_deg = 3.0        # deg: the self-measurement starts only when he moved at most this over the window
+held_dps = 8.0                 # deg/s: on the laptop, a recording's posture counts as held under this (pitch, roll)
+
 # The posture belief (intent/estimate.h, state/posture.h): which posture he is in, from the attitude against
 # the model's own for each.
 [loops.posture]

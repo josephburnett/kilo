@@ -157,9 +157,9 @@ struct PlayResult {
 class TrickPlayer {
  public:
   // model: Kilo's body (state/kilo.h Body), which outlives the player: the predictions, the watch and the
-  // load check judge by it.
-  TrickPlayer(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model)
-      : link_(link), clock_(clock), log_(log), model_(model) {}
+  // load check judge by it. still: how still he is (Kilo::now.still), which the gates ask.
+  TrickPlayer(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model, const perception::Stillness& still)
+      : link_(link), clock_(clock), log_(log), model_(model), still_(still) {}
   const planner::BodyModel& model() const { return model_; }
   // The prediction of the play under way or last (valid when result().predicted).
   const engine::Prediction& prediction() const { return pred_; }
@@ -274,6 +274,7 @@ class TrickPlayer {
   bool predict_step(uint64_t now);  // true once there is one (or none is wanted)
   bool load_check();                // the servo load: logged; refused past what a servo holds
   const planner::BodyModel& model_;
+  const perception::Stillness& still_;
   engine::Predictor predictor_;
   bool predicting_ = false;
   engine::Prediction pred_;
@@ -318,13 +319,14 @@ class TrickPlayer {
   // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
   bool gate_blocks(const TrickKey& k, int64_t cur);
   void gate_feed(const kilo_telemetry_t& t);
+  bool gate_still(perception::Still s) const;
   uint8_t gate_ = 0;         // the next gate
   int64_t shift_ = 0;        // ticks the keys after the gates opened late are pushed back
   int64_t wait_from_ = -1;   // the body tick its frame's last key was reached (-1: not yet)
   uint8_t last_frame_ = 0;   // the frame of the last key sent
   bool met_ = false;         // its condition held (kGateRollPast: latched)
   bool stalled_ = false;
-  uint8_t still_n_ = 0;      // TELEMETRY readings in a row with every rate (kGateRollPast: the roll's) still
+  uint32_t gate_n_ = 0;      // TELEMETRY readings the next gate has had: only a stillness of its own counts
   bool have_to_go_ = false;
   uint32_t seen_gate_telemetry_ = 0;
   uint32_t seen_telemetry_ = 0;

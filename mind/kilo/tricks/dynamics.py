@@ -84,7 +84,7 @@ import numpy as np
 
 from kilo.calibration import POSTURES
 from kilo.planner.model import BodyModel
-from kilo.protocol.kilo_protocol import FALL_DEG, FALL_TRIPOD_PITCH_DEG, LOOP_RIGHTING_STILL_READINGS
+from kilo.protocol.kilo_protocol import FALL_DEG, FALL_STILL_DPS, FALL_TRIPOD_PITCH_DEG, LOOP_RIGHTING_STILL_READINGS
 
 from . import model as M
 from . import sagittal as S
@@ -554,12 +554,12 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
                 gw["last_to_go"] = to_go
                 if tk_cmd >= frame_end[fr_g] - (fr_all[fr_g][1] + fr_all[fr_g][2]):  # its frame's move has begun
                     if kind == 1:
-                        still = bool(np.all(np.abs(np.degrees(R.T @ w)) < 20.0))
+                        still = bool(np.all(np.abs(np.degrees(R.T @ w)) < FALL_STILL_DPS))
                         gw["still"] = gw["still"] + 1 if still else 0
                     else:
                         if to_go <= 180.0 and (to_go - rate * lead_ms / 1000.0 <= past or to_go <= past):
                             gw["met"] = True
-                        gw["still"] = gw["still"] + 1 if abs(rate) < 20.0 else 0
+                        gw["still"] = gw["still"] + 1 if abs(rate) < FALL_STILL_DPS else 0
             if tk_cmd != gw["tk"]:
                 gw["tk"] = tk_cmd
                 E = frame_end[fr_g]

@@ -1148,8 +1148,9 @@ void test_alive_moves() {
   CaptureLog log;
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
-  tricks::TrickPlayer player(link, body.clock, ring, kBody);
-  engine::Walker walker(link, body.clock, ring, kBody);
+  const perception::Stillness still(kBody);
+  tricks::TrickPlayer player(link, body.clock, ring, kBody, still);
+  engine::Walker walker(link, body.clock, ring, kBody, still);
   request::Requests req(link, walker, player, ring);
   behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
@@ -1244,8 +1245,9 @@ struct AliveRig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
-  tricks::TrickPlayer player{link, body.clock, ring, kBody};
-  engine::Walker walker{link, body.clock, ring, kBody};
+  perception::Stillness still{kBody};
+  tricks::TrickPlayer player{link, body.clock, ring, kBody, still};
+  engine::Walker walker{link, body.clock, ring, kBody, still};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
   state::Posture posture;  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
@@ -1255,7 +1257,10 @@ struct AliveRig : LinkListener {
     link.connect();
     for (int i = 0; i < 15; i++) pass(behaviour::Alive::Mode::Off, 0);
   }
-  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
+    player.on_telemetry(t);
+  }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass(behaviour::Alive::Mode mode, uint8_t where) {
     engine::begin_pass();

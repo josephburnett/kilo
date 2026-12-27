@@ -41,6 +41,8 @@ void test_vectors(const char* path) {
   if (f == nullptr) return;
   char line[512];
   Estimator est;
+  const planner::BodyModel body;
+  perception::Stillness still(body);
   int rows = 0, cs = 0, ss = 0, edges = 0, nexts = 0;
   while (std::fgets(line, sizeof line, f) != nullptr) {
     if (line[0] == '#') continue;
@@ -61,11 +63,19 @@ void test_vectors(const char* path) {
              (int)ans.state, ans.confidence, ans.err_pitch, ans.err_roll, a[4], a[5], a[6], a[7]);
     } else if (std::strncmp(line, "seq ", 4) == 0) {
       est = Estimator();
+      still = perception::Stillness(body);
     } else if (std::sscanf(line, "s %lld %d %d %d %d %d %d %d -> %d %d %d %lld %d %d", &t, &a[0], &a[1], &a[2], &a[3],
                            &a[4], &a[5], &a[6], &a[7], &a[8], &a[9], &since, &a[10], &a[11]) == 14) {
       ss++;
-      Sample s = {(uint64_t)t, (int16_t)a[0], (int16_t)a[1], (int16_t)a[2], (int16_t)a[3], (int16_t)a[4],
-                  (uint8_t)a[5], (Cmd)a[6]};
+      kilo_telemetry_t tm{};
+      tm.pitch = (int16_t)a[0];
+      tm.roll = (int16_t)a[1];
+      tm.rate_pitch = (int16_t)a[2];
+      tm.rate_roll = (int16_t)a[3];
+      tm.rate_yaw = (int16_t)a[4];
+      still.on_telemetry((uint64_t)t, tm);
+      Sample s = {(uint64_t)t, tm.pitch, tm.roll, still.for_us(perception::Still::Rest, (uint64_t)t), (uint8_t)a[5],
+                  (Cmd)a[6]};
       bool ch = est.feed(s);
       const Estimate& e = est.estimate();
       CHECKF((int)ch == a[7] && (int)e.state == a[8] && e.confidence == a[9] && (long long)e.since_us == since &&
@@ -901,6 +911,27 @@ void test_random_mode_trick_per_press() {
   CHECK(r.mind.alive().trick_failures() == 0 && !r.log.has("dropped"));
 }
 
+// The belief keeps its error against the model, whatever it answers.
+void test_residual() {
+  Estimator e;
+  const Row& sit = kRows[0];
+  const Cmd asked = sit.state == State::Sitting ? Cmd::Sit : sit.state == State::Resting ? Cmd::Rest : Cmd::Stand;
+  auto feed = [&](int pitch, int roll, Cmd cmd, uint64_t still = kStillUs) {
+    e.feed({1000, (int16_t)pitch, (int16_t)roll, still, KILO_MODE_IDLE, cmd});
+    return e.residual();
+  };
+  Residual r = feed(sit.pitch + 5, sit.roll - 7, asked);
+  CHECK(r.against == sit.state && r.has_pitch && r.err_pitch == 5 && r.err_roll == -7 && r.at_us == 1000);
+  r = feed(sit.pitch + 5, sit.roll, asked, kStillUs - 1);  // moving: nothing is predicted
+  CHECK(r.against == State::Unknown && r.err_pitch == 0);
+  r = feed(sit.pitch, sit.roll + kSideA16 - 160, asked);  // fits nothing: against what was asked
+  CHECKF(r.against == sit.state && r.err_roll == kSideA16 - 160, "against %s, %d", state_name(r.against), r.err_roll);
+  r = feed(sit.pitch, sit.roll + kSideA16 - 160, Cmd::None);
+  CHECK(r.against == State::Unknown);
+  r = feed(0, kSideA16 + 160, Cmd::None);  // on a side the roll alone
+  CHECK((r.against == State::OnLeftSide || r.against == State::OnRightSide) && !r.has_pitch);
+}
+
 }  // namespace
 
 // ---- Kilo's posture now and who has the body now (state/posture.h, state/activity.h) ----
@@ -1037,6 +1068,7 @@ int main(int argc, char** argv) {
     if (std::strstr(argv[i], "intent_vectors")) path = argv[i];
   test_vectors(path);
   test_table();
+  test_residual();
   test_getup_side();
   test_estimate_in_the_mind();
   test_engine_moves();
