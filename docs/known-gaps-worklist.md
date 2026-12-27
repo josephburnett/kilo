@@ -982,3 +982,13 @@ Where the code is not yet one path, one model and one stream.
       back carry loads of their own, which no evidence counts.
     - Why: a leg could fold on the way down from a probe.
     - To close: put the landing's keys to the predictor as the move's are.
+
+166. **A walk key refused for the battery flashes the ordinary refusal.**
+    - Gap: the request path refuses a walk or a posture under its battery with
+      the battery's reason, but the remote counts only a trick's and a
+      get-up's as one (`kernel/mind/remote/remote.cpp`), and records a walk key
+      as `WALK`. The tired mark counts the trick keys' moves, not the gait
+      keys' and B6's (`key_move`).
+    - Why: the person beside him is not told that charging him is what helps.
+    - To close: `refuse()` counts by the reason the request path gave, and
+      `key_move` names the gaits and the way to standing.

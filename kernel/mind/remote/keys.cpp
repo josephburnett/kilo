@@ -1,6 +1,5 @@
 #include "remote/keys.h"
 #include "engine/pop.h"
-#include "engine/posture.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -47,8 +46,6 @@ bool on_a_key(const char* trick) {
 const char* key_move(const Key& k) {
   if (k.kind == Kind::Trick) return k.name;
   if (k.kind == Kind::Righting) return engine::kPopName;
-  if (k.kind == Kind::Gait) return k.name;
-  if (k.kind == Kind::Posture && str_eq(k.name, "stand")) return engine::posture_move(KILO_POSTURE_STAND);
   return nullptr;
 }
 

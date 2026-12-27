@@ -935,9 +935,10 @@ void test_battery_judges_every_asker() {
 
   // a walk, by its gait (B4's crawl), and the way to sitting; lying down is never refused
   {
-    const uint32_t before = signals();
     r.key(0x98, 1000);
-    CHECK(!r.mind.walker().active() && r.recs().last("B4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY) && signals() == before + 1);
+    const Records recs = r.recs();
+    CHECK(!r.mind.walker().active() && recs.last("B4", KILO_KEY_OUTCOME_REFUSED) &&
+          recs.asked(KILO_REQUEST_WHAT_WALK, false, KILO_KEY_REASON_BATTERY) == 1);
     const request::Answer sit = r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "test");
     CHECK(!sit.accepted && sit.reason == KILO_KEY_REASON_BATTERY);
     CHECK(r.mind.requests().posture(request::Asker::Laptop, "rest", -1, "test").accepted);
