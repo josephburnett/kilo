@@ -43,7 +43,6 @@ void Drives::update(double dt, const DriveInputs& in, const Personality& p) {
   // arousal: decay, then spikes
   arousal *= d_exp(-kLn2 * dt / p.arousal_half_life_s);
   if (in.startle > 0) arousal = d_max(arousal, d_min(1.0, in.startle) * p.arousal_startle);
-  if (in.approaching) arousal = d_max(arousal, p.arousal_approach);
   energy = d_clamp(d_min(energy, battery_cap(p, in.battery_mv)), 0.0, 1.0);
   curiosity = d_clamp(curiosity, 0.0, 1.0);
   sociability = d_clamp(sociability, 0.0, 1.0);

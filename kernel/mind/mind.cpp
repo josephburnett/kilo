@@ -850,6 +850,7 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
     logf(log_.status(), LogLevel::Info, "percept %s%s%s", perception::percept_name(e.kind),
          e.direction != perception::TiltDirection::None ? " " : "", perception::tilt_direction_name(e.direction));
+    if (e.kind == perception::Percept::Approaching && behaviour_active()) startle();
   }
   if (tap_ != nullptr) tap_->on_telemetry(t);
 }
@@ -1308,6 +1309,13 @@ bool Mind::alive_wake(bool calm) {
   return true;
 }
 
+// Something rushes at him in the random mode: he braces, unless the request path says who has him instead (recorded).
+void Mind::startle() {
+  if (!req_.startle(runner_.root().safety(), sitting_variant_).accepted) return;
+  percepts_.notify_self_motion(seconds(this), kPostureMoveS);
+  runner_.startle();
+}
+
 // BLUE (after the stop) and RED (after backing off): sit, and the behaviour runner's sitting variant.
 void Mind::sit_and_behave() {
   sitting_variant_ = true;
@@ -1470,7 +1478,6 @@ void Mind::Body::provide(behaviour::BehaviourPercepts& p, double* startle) {
   p.face = false;
   p.pet = pc.pet();
   p.near = pc.near();
-  p.approaching = pc.approaching();
   p.clear = pc.clear();
   p.tilted = pc.tilted();
   p.tap = pc.tap();

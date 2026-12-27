@@ -12,7 +12,7 @@ enum BehaviourId : uint8_t { kIdle, kExplore, kNap, kGreet, kStartle, kBehaviour
 // What a behaviour's score is made of: 1, the drives (fatigue: 1 - energy, calm: 1 - arousal), and the
 // percepts as 0 or 1.
 enum Term : uint8_t {
-  kBase, kEnergy, kFatigue, kCuriosity, kSociability, kArousal, kCalm, kFace, kPet, kNear, kApproaching, kAlone,
+  kBase, kEnergy, kFatigue, kCuriosity, kSociability, kArousal, kCalm, kFace, kPet, kNear, kAlone,
   kTerms
 };
 
@@ -35,7 +35,7 @@ struct Personality {
   double drain_active, drain_idle, recover_rest, battery_lively_mv, battery_weary_mv;
   double curiosity_growth, curiosity_satisfy;
   double sociability_growth, sociability_satisfy;
-  double arousal_startle, arousal_approach, arousal_half_life_s;
+  double arousal_startle, arousal_half_life_s;
   // weights
   Weight weights[kBehaviours][kMaxWeights];
   // selector

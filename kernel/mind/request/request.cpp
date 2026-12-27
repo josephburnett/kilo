@@ -10,21 +10,6 @@
 namespace kilo {
 namespace request {
 
-const char* asker_name(Asker a) {
-  switch (a) {
-    case Asker::Key: return "key";
-    case Asker::Laptop: return "laptop";
-    case Asker::Behaviour: return "behaviour";
-    case Asker::Idle: return "idle";
-    case Asker::Intent: return "intent";
-    case Asker::Guard: return "guard";
-    case Asker::Sleep: return "sleep";
-    case Asker::Measure: return "measure";
-    case Asker::Mind: return "mind";
-  }
-  return "?";
-}
-
 Request Request::play(Asker who, const tricks::Trick& t, bool mirror, uint8_t speed_q6) {
   Request r;
   r.who = who;
@@ -91,6 +76,7 @@ int rank(uint8_t asker) {
     case KILO_REQUEST_ASKER_IDLE:
     case KILO_REQUEST_ASKER_SLEEP: return 0;
     case KILO_REQUEST_ASKER_BEHAVIOUR:
+    case KILO_REQUEST_ASKER_STARTLE:
     case KILO_REQUEST_ASKER_MIND: return 1;
     default: return 2;  // a person (a key, the laptop, the self-measurement he asked for) and the guard
   }
@@ -119,6 +105,11 @@ const char* Requests::refusal(const Request& r, uint8_t* reason) const {
   if (o.laptop() && r.who != Asker::Laptop && !o.maintenance()) {  // (maintenance lays him down whoever has him)
     *reason = KILO_KEY_REASON_LAPTOP;
     return state::Owner::words(KILO_ACTIVITY_LAPTOP);
+  }
+  if (r.who == Asker::Startle) {
+    if (o.asleep()) return state::Owner::words(KILO_ACTIVITY_ASLEEP);
+    if (o.want_.pending() || state::Owner::person(o.asker()) || (alive_ != nullptr && alive_->trick_asked()))
+      return "what a person asked for";
   }
   const BodyState& b = link_.state();
   const int mode = b.has_telemetry ? b.telemetry.mode : -1;
@@ -527,6 +518,20 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
     return a;
   }
   return ask(r);
+}
+
+Answer Requests::startle(const char* tree, bool sitting) {
+  const Request r = sitting ? Request::goal(Asker::Startle, KILO_POSTURE_SIT, Check::Planned)
+                            : Request::goal(Asker::Startle, KILO_POSTURE_STAND, Check::Planned, KILO_POSTURE_FLAGS_BALANCE);
+  uint8_t reason = KILO_KEY_REASON_HELD;
+  const char* held = tree != nullptr ? tree : refusal(r, &reason);
+  if (held != nullptr) {
+    const Answer a = refuse(reason, held);
+    record(r, a, name_of(r));
+    return a;
+  }
+  if (owner_.trick() && !owner_.posing()) stop_play(tricks::TrickPlayer::kTrickStopTicks, KILO_STOP_CAUSE_REPLACED);
+  return posture(Asker::Startle, sitting ? "sit" : "stand", sitting ? -1 : 1, "startled");
 }
 
 bool Requests::lean_back() {

@@ -1300,6 +1300,7 @@ GUARD = 5                      # the distance guard (its walk back, its sit, its
 SLEEP = 6                      # light sleep (LIMP)
 MEASURE = 7                    # the self-measurement (its STANCE before the stream, STAND at its end)
 MIND = 8                       # the mind's own (the get-up once he has lain still)
+STARTLE = 9                    # something rushing at him in the random mode (the percept APPROACHING): he braces
 
 [enums.request_what]           # rec_request.what
 PLAY = 0                       # a trick into the trick player (id: the play)

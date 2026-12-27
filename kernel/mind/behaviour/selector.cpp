@@ -31,7 +31,6 @@ void terms(const Context& ctx, double* t) {
   t[kFace] = face;
   t[kPet] = pet;
   t[kNear] = p.near ? 1.0 : 0.0;
-  t[kApproaching] = p.approaching ? 1.0 : 0.0;
   t[kAlone] = !(p.face || p.pet) ? 1.0 : 0.0;
 }
 
@@ -91,6 +90,7 @@ Status UtilitySelector::do_tick(Context& ctx) {
       continue;
     }
     switch_to(ctx, kSafetyBase + i);
+    startled_ = false;
     finished_ = st == Status::Success;
     last_ = Choice();
     last_.chosen = kSafetyBase + i;
@@ -118,7 +118,11 @@ Status UtilitySelector::do_tick(Context& ctx) {
   int cur = current_ >= 0 && current_ < kBehaviours ? current_ : -1;
   int first;
   const char* reason;
-  if (cur < 0 || finished_) {
+  if (startled_) {
+    first = kStartle;
+    reason = "rushed at";
+    startled_ = false;
+  } else if (cur < 0 || finished_) {
     first = best;
     reason = "free";
   } else if (best == cur) {
@@ -186,7 +190,15 @@ Status UtilitySelector::do_tick(Context& ctx) {
   return Status::Failure;
 }
 
+void UtilitySelector::startle() {
+  if (current_ >= 0) node(current_)->halt();
+  current_ = -1;
+  finished_ = true;
+  startled_ = true;
+}
+
 void UtilitySelector::halt() {
+  startled_ = false;
   if (current_ >= 0) node(current_)->halt();
   current_ = -1;
   finished_ = true;

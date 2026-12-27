@@ -3,15 +3,16 @@
 // 1. Safety branches in order (fallen, wind-down, low battery): the first
 //    whose condition holds is ticked; if it does not FAIL it wins and the
 //    running behaviour is halted.
-// 2. Scores: score[b] = sum(weight x term) + noise[b]. Terms are the
+// 2. Something rushed at him and the request path let him brace (startle()): startle, whatever the scores.
+// 3. Scores: score[b] = sum(weight x term) + noise[b]. Terms are the
 //    drives, fatigue (1 - energy), calm (1 - arousal), percepts as 0/1
-//    (face, pet, near, approaching, alone), base (1) and products ("a*b").
+//    (face, pet, near, alone), base (1) and products ("a*b").
 //    The noise is uniform in +-selector.noise, redrawn every noise_period_s.
-// 3. Hysteresis: the running behaviour keeps going unless a challenger
+// 4. Hysteresis: the running behaviour keeps going unless a challenger
 //    scores at least margin more and the current one has run min_dwell_s
 //    (or its own longer min_dwell); urgent behaviours skip the dwell; when
 //    the current one has finished the best is taken freely.
-// 4. The choice is ticked; if it FAILs, the current one, then the rest by
+// 5. The choice is ticked; if it FAILs, the current one, then the rest by
 //    score, are tried in the same tick.
 // last() holds the choice, its reason and the scores.
 #ifndef KILO_MIND_BEHAVIOUR_SELECTOR_H
@@ -57,6 +58,10 @@ class UtilitySelector : public Node {
   UtilitySelector(const BehaviourEntry* behaviours, const SafetyEntry* safety, int n_safety, const Personality& cfg,
                   const char* name = "root");
   void halt() override;
+  // Startle at the next tick; what runs is halted now (its trick cancelled), so that it asks nothing more.
+  void startle();
+  // The safety branch that has him ("fallen", "wind_down", "low_battery"), or null.
+  const char* safety() const { return current_ >= kSafetyBase ? s_[current_ - kSafetyBase].name : nullptr; }
   // selector.score(): the scores this tick (redraws the noise when due).
   void score(Context& ctx, double* out);
   const Choice& last() const { return last_; }
@@ -77,6 +82,7 @@ class UtilitySelector : public Node {
   int current_ = -1;
   double since_ = 0;
   bool finished_ = true;
+  bool startled_ = false;  // startle() since the last tick
   double noise_[kBehaviours] = {};
   bool has_noise_at_ = false;
   double noise_at_ = 0;

@@ -87,7 +87,10 @@ cannot play is refused as a trick key's is (below): the orange flashes when
 the battery is too low for it, the purple ones when the model says it tips
 him or he does not sit or stand for it within 10 s. A trick the random
 mode picks by itself is skipped without a signal when it cannot play, and
-another is drawn later; its small moves go on.
+another is drawn later; its small moves go on. When something rushes at him
+he always startles: he drops what he was doing by himself, stands braced and
+looks at it for two seconds. Not while a trick you asked for plays, nor when
+he rests for a low battery.
 
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
 the model when asked. The same key again while it plays changes nothing.

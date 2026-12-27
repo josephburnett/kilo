@@ -575,7 +575,10 @@ behaviour, then the idle moves.
   taken once from the model, and a margin), and the stop's own way.
 - **Behaviour** (`behaviour/`). The random mode: a behaviour tree under a
   selector scored from four drives (energy, curiosity, sociability,
-  arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
+  arousal), ticked at 10 Hz. Something rushing at him is no matter of
+  scores: it asks for a startle through the request path, which he always
+  gives unless a person's move, the laptop, a fall or a tired battery has
+  him (recorded as refused). The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line, move and
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a

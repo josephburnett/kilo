@@ -44,6 +44,7 @@ void Runner::restart() {
   be_primed_ = false;
   logged_choice_ = -2;
   run_ticks_ = 0;
+  startled_ = false;
 }
 
 bool Runner::last_tick(double* t) const {
@@ -52,10 +53,19 @@ bool Runner::last_tick(double* t) const {
   return true;
 }
 
+void Runner::startle() {
+  lib_.root().startle();
+  ctx_.data.has_posture = true;  // the startle's own, asked already
+  ctx_.data.posture = "stand";
+  ctx_.data.posture_balance = 1;
+  startled_ = true;
+}
+
 void Runner::percepts(const Snapshot& snap) {
   BehaviourPercepts p;
   double startle = 0.0;
-  if (snap.fallen && !was_fallen_) startle = 1.0;
+  if ((snap.fallen && !was_fallen_) || startled_) startle = 1.0;
+  startled_ = false;
   was_fallen_ = snap.fallen;
   if (source_ != nullptr) {
     double s = 0.0;
@@ -151,7 +161,6 @@ const TickRecord& Runner::step() {
   in.battery_mv = snap.battery_mv;
   in.social = ctx_.percepts.face || ctx_.percepts.pet;
   in.startle = ctx_.percepts.startle;
-  in.approaching = ctx_.percepts.approaching;
   ctx_.drives.update(dt, in, cfg_);
   uint32_t errors_before = ctx_.errors;
   lib_.root().tick(ctx_);

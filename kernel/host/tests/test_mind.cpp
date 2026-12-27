@@ -680,6 +680,84 @@ void test_the_lean_back_waits() {
   CHECK(r.until([](KeyRig& k) { return k.mind.alive().moves_of(behaviour::AliveMove::Flinch) == 1; }, 3000));
 }
 
+// Something comes at him fast in the random mode: he braces every time, whatever the tree or one of his own tricks was
+// at. Not while a person's trick, the laptop or a tired battery has him: refused, and the record says by what.
+void rush(KeyRig& r) {
+  r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
+  for (int mm = 1500; mm > 500; mm -= 4) {  // 1 m/s
+    r.body.dist_mm = (uint16_t)mm;
+    r.run_ms(4);
+  }
+  r.body.dist_mm = 0;
+}
+
+void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyRig& r)) {
+  for (uint64_t seed : {3u, 7u, 11u}) {
+    MindConfig cfg = MindRig::remote_cfg();
+    cfg.seed = seed;
+    KeyRig r(cfg);
+    r.press(0xE0);  // A5
+    const bool in_mode = r.until([](KeyRig& k) { return k.mind.alive().sitting() && !k.mind.intent().active(); }, 10000) && enter(r);
+    CHECKF(in_mode, "%s: not reached", during);
+    if (!in_mode) return;
+    const size_t asks = r.recs().asks.size(), choices = r.recs().choices.size();
+    rush(r);
+    r.run_ms(200);
+    const Records recs = r.recs();
+    int asked = 0, startles = 0;
+    for (size_t i = asks; i < recs.asks.size(); i++) {
+      const kilo_rec_request_t& q = recs.asks[i].r;
+      if (q.asker != KILO_REQUEST_ASKER_STARTLE || q.what != KILO_REQUEST_WHAT_POSTURE) continue;
+      if (asked++ == 0)
+        CHECKF(q.accepted == (reason == KILO_KEY_REASON_NONE) && q.reason == reason, "%s: accepted %u reason %u", during,
+               q.accepted, q.reason);
+    }
+    for (size_t i = choices; i < recs.choices.size(); i++) startles += recs.choices[i] == "startle";
+    CHECKF(asked > 0 && startles == (reason == KILO_KEY_REASON_NONE), "%s: asked %d, startled %d", during, asked, startles);
+    if (reason == KILO_KEY_REASON_NONE)
+      CHECKF(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 6000),
+             "%s: he does not stand", during);
+  }
+}
+
+const Case kRushes[] = {
+    {"a rush: he idles", [] { test_a_rush_startles("idling", KILO_KEY_REASON_NONE, [](KeyRig&) { return true; }); }},
+    {"a rush: a small move",
+     [] {
+       test_a_rush_startles("a small move", KILO_KEY_REASON_NONE, [](KeyRig& r) {
+         return r.until([](KeyRig& k) { return k.mind.alive().move_playing() && k.mind.player().playing(); }, 60000);
+       });
+     }},
+    {"a rush: his own trick",
+     [] {
+       test_a_rush_startles("his own trick", KILO_KEY_REASON_NONE, [](KeyRig& r) {
+         if (!r.until([](KeyRig& k) { return !k.mind.player().busy(); }, 10000)) return false;
+         return r.mind.requests().ask(request::Request::play(request::Asker::Idle, test::skill("table"))).accepted;
+       });
+     }},
+    {"a rush: a key's trick",
+     [] {
+       test_a_rush_startles("a key's trick", KILO_KEY_REASON_HELD, [](KeyRig& r) {
+         r.press(0x18);  // B3
+         return r.until([](KeyRig& k) { return k.mind.player().playing() && k.mind.kilo().now.owner.asked_trick(); }, 10000);
+       });
+     }},
+    {"a rush: the laptop has him",
+     [] {
+       test_a_rush_startles("the laptop", KILO_KEY_REASON_LAPTOP, [](KeyRig& r) {
+         r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
+         return true;
+       });
+     }},
+    {"a rush: tired",
+     [] {
+       test_a_rush_startles("tired", KILO_KEY_REASON_HELD, [](KeyRig& r) {
+         r.body.mode = KILO_MODE_LOW_BATT;
+         return r.until([](KeyRig& k) { return k.mind.runner().root().safety() != nullptr; }, 5000);
+       });
+     }},
+};
+
 // Frozen (state/owner.h): nothing that is not a person moves him, but he may be laid down.
 void test_frozen_holds_everybody_else() {
   MindConfig cfg = MindRig::remote_cfg();
@@ -1028,9 +1106,9 @@ void test_battery_judges_every_asker() {
   const request::Requests& q = r.mind.requests();
   for (request::Asker who : {request::Asker::Key, request::Asker::Laptop, request::Asker::Behaviour,
                              request::Asker::Idle, request::Asker::Intent})
-    CHECKF(q.asked(who) > 0, "%s asked nothing", request::asker_name(who));
+    CHECKF(q.asked(who) > 0, "%s asked nothing", kilo_request_asker_name((uint8_t)who));
   for (request::Asker who : {request::Asker::Key, request::Asker::Laptop, request::Asker::Behaviour, request::Asker::Idle})
-    CHECKF(q.refused(who) > 0, "%s: no refusal answered", request::asker_name(who));
+    CHECKF(q.refused(who) > 0, "%s: no refusal answered", kilo_request_asker_name((uint8_t)who));
 }
 
 // After each body boot the mind reads the body (link/body_reading.h): JOINTS and IMU_RAW once a second, the
@@ -1135,6 +1213,7 @@ int main() {
     for (int k = 0; k < remote::kKeys; k++)
       cases.push_back({std::string(m.name) + ", " + remote::kKeyTable[k].grid,
                        [&m, k] { test_every_key_in_every_mode(m, k); }});
+  for (const Case& c : kRushes) cases.push_back(c);
   int failed = run_cases("mind", cases);
   std::printf("keys: %d presses (%zu modes x %d keys): %d acted, %d refused with the signal, none silent\n",
               g_keys->cells, sizeof kModes / sizeof kModes[0], remote::kKeys, g_keys->acted, g_keys->refused);

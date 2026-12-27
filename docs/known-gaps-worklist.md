@@ -791,13 +791,19 @@ Where the code is not yet one path, one model and one stream.
     - To close: each fact a record or a state the test reads
       (`kernel/host/tests/records.h`).
 
-131. **Something rushing at him startles him only by luck.**
-    - Gap: in the random mode a fast approach gives the startle a score of
-      0.42 against 0.35 for idling, plus noise
-      (`kernel/mind/behaviour/`).
-    - Why: the same rush makes him brace one time and not the next.
-    - To close: the owner chooses: always startle, leave it to chance, or
-      leave it to the distance guard; the scores follow.
+131. **He may startle at his own moves.**
+    - Gap: something rushing at him always startles him in the random mode,
+      and the percept for it (`kernel/mind/perception/ultrasonic.cpp`) goes
+      by how fast the distance shrinks, whoever moves. Of the 36 such
+      percepts the recordings' readings make, 33 came while he moved
+      himself, most of them walking up to something. In the random mode he
+      does not walk forward, but he stands up, turns his head and plays
+      tricks.
+    - Why: a startle with nothing there. In boot 27 he startled six times
+      in 96 s with nothing nearer than half a metre.
+    - To close: the distance's change that his own move makes, predicted
+      from the model and taken off before it is judged; a recording of the
+      random mode with the readings in it says how much that is.
 
 132. **The Pi's build warns of number formats.**
     - Gap: eleven `%d` for an `int32_t`, which is a `long` there
