@@ -294,8 +294,9 @@ Every move takes the same path, whoever asked for it.
    tip alone each hind foot's share as he stands leaned toward it, as far
    as he was seen to lean there; the laptop's tools ask the kernel for it,
    and the trick dynamics' load is within 0.08 kg cm under the level share
-   at rest there, the legs' give), and how long a servo is past what it
-   holds. It says he tips
+   at rest there, the legs' give), and for how long each group of servos
+   (front and hind shoulders, front and hind knees) carries more than each
+   of a row of loads. It says he tips
    when, in any of those models,
    he comes to rest on something he only touches once he has gone over: his
    nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
@@ -308,12 +309,28 @@ Every move takes the same path, whoever asked for it.
    him is set aside for its next best, and there is no move only when none
    holds. A move that tips him is refused before anything moves, except the original
    Nybble's tricks: a key and the random mode play only those their own
-   screen (`engine/skill.h`) passes. A move that asks a servo to hold
-   more than `[model.servo]` `hold_kgcm` for longer than `hold_over_s` is
-   refused too, any move and whoever asks. The refusal is recorded with the
-   check that made it (`VERDICT` `refused`).
+   screen (`engine/skill.h`) passes.
+   What his servos may be asked is not a typed number. It is what his
+   recordings show (`[limits]`, `kernel/mind/limits/limits.h`): after every
+   fetch the laptop puts the keys of every recorded play to the predictor
+   and writes down what each group of servos carried and for how long, in
+   the plays that held and in those where the legs gave way. A move that
+   asks no more than what held plays. One that asks as much as what gave way
+   is refused, unless more plays held as much. In between, or past anything
+   tried, a move plays as a probe if it is one step past what held: 0.1 kg cm
+   heavier and a quarter of a second longer, or as much as another group of
+   the same servos held. Further than that it is refused as untested, so the
+   limit is come up to over runs and never jumped past. The watch is on in a
+   probe as in any move, and its recording moves the limit, up or down. His
+   balance is judged the same way beside the predictor's verdict: a named move
+   he fell in as often as he held it is refused, and one that tips only if his
+   centre of mass is off by what the model does not know is a probe until a
+   play shows it holds. A get-up is never refused for what it asks: nothing
+   is safer. The check that refused a move, and what the plays said of it, are
+   recorded (`VERDICT` `refused`, `limit`).
    Every move asked for by name (the original Nybble's tricks, the rear-up,
-   the face wash, the pee, the stretch) and the get-up also need enough
+   the face wash, the pee, the stretch), the walks by their gait, the ways
+   to standing and to sitting, and the get-up also need enough
    battery at rest, whoever asks for it: a key, the laptop, the behaviour or
    the random mode. One check judges them all as they are asked for: the
    pack at rest must be at or above the move's limit, and never below what
@@ -327,13 +344,15 @@ Every move takes the same path, whoever asked for it.
    A play counts toward its move's dip once it ran to its end, or was
    stopped after the frame where the model puts the move's peak servo load:
    by then it has drawn the pack as the whole move does.
-   On USB power there is no pack to judge. The postures, the walks and the
-   random mode's small moves are not judged by it: only the body's own
-   trips hold them back. Just above the highest battery at rest any key's
+   A walk counts once it ended as planned after four seconds or more.
+   On USB power there is no pack to judge. Lying down is never refused, as it
+   is where a low battery sends him, and the random mode's small moves are not
+   judged: only the body's own trips hold them back. Just above the highest battery at rest any key's
    move needs (100 mV, `[battery] tired_margin_mv`) Kilo is tired: the eyes
    turn orange while the way is clear and the behaviour lies down and rests,
    until the pack at rest is 50 mV higher again (`tired_clear_mv`) and the
-   board is out of its own low-battery mode, which makes him tired too. At
+   board is out of its own low-battery mode, which makes him tired too. That
+   is the one thing the battery does to how lively he is. At
    or below empty, or once the board reports its critical trip, the
    behaviour winds down: he lies down and the Pi asks to be powered off.
    One part of the mind, Kilo's battery now (`power/battery.h` Battery),

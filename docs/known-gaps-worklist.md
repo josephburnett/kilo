@@ -19,8 +19,11 @@ numbers and titles).
      fixed offset gives; a hind servo's give could (inference). The model
      counts the most seen (`tripod_lean_deg` 3.7). The battery and the camera
      he has now are not in the model's masses (its battery is 58 g). With
-     the seller's 106 g the rear-up puts the right hind shoulder past what it
-     holds for 1.02 s, over `hold_over_s`: it would be refused.
+     the seller's 106 g the rear-up's heaviest load is 1.60 kg cm, not 1.43,
+     and it is a probe and no longer a move he has been shown to hold. The
+     recordings are all put to one model: once the weight is changed, the
+     plays with the old pack must be put to the old weight (`[limits]` would
+     else credit him with loads he never carried).
    - Why: every tip to the side.
    - To close: the kitchen scale under the left feet, then the right; the
      stands' lean from item 12. Weighed as he is now, with the battery and
@@ -83,10 +86,16 @@ numbers and titles).
 ## The servos
 
 10. **What a leg servo holds, and at what voltage.**
-    - Gap: `hold_kgcm` 0.9 is an estimate, `hold_over_s` fitted to one
-      move. Stands held 0.81 kg cm and gave way at 0.86 to 0.93; every sag
-      was above 7.8 V.
-    - Why: too low refuses moves he can do; too high folds a leg.
+    - Gap: what refuses a move is learned (`[limits]`), but only the hind
+      shoulders have been asked much, and only the rear-up asked it: no knee
+      or front shoulder has carried 0.8 kg cm in a recorded play that ran to
+      its end. A play counts as gave way by his nose staying under the
+      model's (`kilo.logs.learn` `held_or_sagged`), which takes a leg that
+      gave to one side for a loss of balance, and a nose still rising for a
+      sag (boot 25). `hold_kgcm` 0.9, which the planners keep a held pose
+      under, is still an estimate. The charge of the pack is not in the
+      evidence; every sag was above 7.8 V.
+    - Why: a wrong count refuses a move he can do, or lets a leg fold.
     - To close: holds at 0.9 to 1.4 kg cm on a full and a low pack
       (`kilo.measure.hold`).
 
@@ -869,14 +878,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: a change to his body does not reach them.
     - To close: the spec's, as the moves' weights and pauses are.
 
-146. **His liveliness has levels of its own.**
-    - Gap: his energy is capped between 7750 and 7150 mV at rest
-      (`[battery]` `lively_mv`, `weary_mv`), chosen apart from the marks
-      by which he is tired or a move is refused.
-    - Why: he may nap with a pack that would play every move.
-    - To close: the owner chooses: these, or the levels following from the
-      tired mark.
-
 147. **The simulated floor pulls him left half as hard.**
     - Gap: with his right feet hardly gripping, the simulated walk turns
       2.1°/s left; Kilo turns 4.3 (item 16). Whether his grip differs from
@@ -937,16 +938,16 @@ Where the code is not yet one path, one model and one stream.
     - To close: the card reads `RESIDUAL` and `JUDGED` for every move, and
       the other reports read the card's numbers.
 
-162. **Three moves are refused for what they ask of a servo.**
-    - Gap: the high five, the handstand and the push-up hold a leg servo past
-      `hold_kgcm` for longer than `hold_over_s` by the model, so their keys
-      give the refused signal (the last two also tip him by the model). With
-      his weight as it is now (item 1) the rear-up would join them, at 1.02 s
-      against 1.0.
-    - Why: a key that always refuses does nothing for him, and what he does
-      is the owner's to decide.
-    - To close: the owner says for each: redesigned to load him less, played
-      all the same, or dropped. What a servo holds is item 10.
+162. **Moves too far past what he has done to try.**
+    - Gap: the high five, the handstand and the push-up hold 0.9 to 1.2 kg cm
+      on the hind shoulders for about 3 s, where the most shown is about half
+      a second; the angry pose is as far past on the front shoulders, and
+      boxing holds 0.8 for 3 s. They are refused as untested, and nothing he
+      plays lies between, so probing never reaches them.
+    - Why: a move that always refuses does nothing for him.
+    - To close: the owner says for each: a version whose hold starts short and
+      grows a quarter of a second a run, a design that loads him less, or
+      dropped.
 
 163. **Two readings between two passes are judged as one.**
     - Gap: the watch runs on the newest `TELEMETRY`. When a pass of the loop
@@ -958,3 +959,26 @@ Where the code is not yet one path, one model and one stream.
     - To close: compare the `TELEMETRY` and `EXPECTED` counts of a run on
       Kilo; if any are missed, judge each as it comes. Set the budgets from
       `TIMES`.
+
+164. **Limits that refuse a move and are still typed.**
+    - Gap: these rest on no recording: the screen of the original's tricks,
+      which keeps those it calls risky from the keys and the random mode
+      (`kRiskRollDeg` 30, `kRiskNoseDownDeg` 45, `kRiskNoseUpDeg` 60,
+      `kRiskDropMm` 15, `kernel/mind/engine/skill.h`); the posture planner's and the
+      rear-up's room (`kEdgeMm`, `kDropMaxMm`); the rear-up's stand
+      (`kRearSideMm`, `kRearPawClearMm`, `kRearBackMarginDeg`,
+      `kRearStopRiseDeg`, and `hold_kgcm` for its crouch and stand,
+      `kernel/mind/engine/rear.h`, `rear.cpp`); the predictor's nominal
+      verdict that he tips, which a recorded play can overrule only for a
+      named move without attitudes of its own.
+    - Why: the same doubt as with the servo load: a limit nobody measured,
+      taken for a fact. The screen is also a second judge of tipping beside
+      the predictor.
+    - To close: the balance evidence as curves like the servos' (the topple, the
+      lean and the room of every recorded play), and the screen replaced by it.
+
+165. **What the way down asks of his servos is not judged.**
+    - Gap: the check is of the move as planned; a stop's landing and the way
+      back carry loads of their own, which no evidence counts.
+    - Why: a leg could fold on the way down from a probe.
+    - To close: put the landing's keys to the predictor as the move's are.
