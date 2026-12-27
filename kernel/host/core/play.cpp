@@ -70,7 +70,7 @@ void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
   auto heading = [&w] { return planner::degrees(std::atan2(w.R[1][0], w.R[0][0])); };
   const sim::Imu was = w.imu();
   const double from = heading();
-  for (int ms = 0; ms < (int)KILO_TICK_MS; ms++) w.step();
+  for (int i = 0; i < World::kTickSteps; i++) w.step();
   const sim::Imu reads = w.imu();
   double turned = std::remainder(heading() - from, 360.0);
   out->pitch = -reads.nose_up;

@@ -31,12 +31,13 @@ def test_the_fixture_round_trips(segs, tmp_path):
         assert np.allclose(np.nan_to_num(a.meas), np.nan_to_num(b.meas))
 
 
-def test_the_model_predicts_the_held_out_recordings(segs):
-    """The pinned score of the model in the spec on the fixture (recordings the fit never saw): it may
-    get better; worse is a model change that has to say why."""
-    preds = [S.replay(s, M) for s in segs]
-    t = S.total([S.score(s, p) for s, p in zip(segs, preds)])
-    assert t["n"] > 900
+def test_the_model_predicts_the_held_out_recordings():
+    """The pinned score of the model in the spec on every recording the fit never saw (score.HOLDOUT: 17 walks and
+    self-measurements, 13,761 ticks): it may get better; worse is a model change that has to say why."""
+    held = {f"rec-card-b{b:02d}.krec" for b, _ in S.HOLDOUT}
+    segs = [s for s in S.load_segments([f for f in S.default_files() if Path(f).name in held]) if s.held_out]
+    t = S.total([S.score(s, S.replay(s, M)) for s in segs])
+    assert t["n"] > 13_000
     assert t["rms_pitch"] < SCORE_PITCH and t["rms_roll"] < SCORE_ROLL, t
     # ...and better than the planner's own rigid prediction (no lag, no tipping) in both
     plan = S.total([S.score(s, p) for s, p in zip(segs, S.plan_preds(segs, M))])
@@ -193,6 +194,6 @@ def test_the_trot_pendulum_predicts_the_recorded_rock():
     assert _trot_rms(M, M.servo_lag_ms + M.servo_tau_ms)[0] > 1.5 * rms
 
 
-# The pinned score (degrees rms) of the spec's model on the fixture (0.67 / 1.14).
-SCORE_PITCH = 0.70
-SCORE_ROLL = 1.15
+# The pinned score (degrees rms) of the spec's model on the held-out recordings (0.83 / 1.22).
+SCORE_PITCH = 0.84
+SCORE_ROLL = 1.23
