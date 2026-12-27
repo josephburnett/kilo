@@ -11,6 +11,7 @@
 #ifndef KILO_MIND_TRICKS_MODEL_H
 #define KILO_MIND_TRICKS_MODEL_H
 #include <stdint.h>
+#include "engine/servo_load.h"
 #include "link/consts.h"
 #include "proto/kilo_protocol.h"
 #include "planner/fmath.h"
@@ -73,13 +74,12 @@ int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
 // The servo load a move made with its own checks carries (the get-up, engine/pop.h: it is not followed by the
 // predictor, engine/predict.h, whose rest finder cannot follow a throw): the most any leg servo carries along
 // it (kg cm), which joint (canonical: shoulders 3..6, knees 7..10, as built), in the move into which frame,
-// and seconds past [model.servo] hold_kgcm. The player logs it at the start and refuses the move past
-// hold_over_s, as it does for every predicted move.
+// and how long each group of servos carries how much, judged as every predicted move's is.
 struct TrickLoad {
   float kgcm;
   uint8_t joint;
   uint8_t frame;
-  float over_s;
+  engine::ServoLoad load;
 };
 
 struct Trick {

@@ -8,8 +8,9 @@
 //             turned) belongs to the same fall, which lasts until he is upright (intent::upright) by the mind's own
 //             account (POSTURE, STATE), or by the state estimate run over the recording where it has none. And
 //             the mind's "down" with no FELL.
-//   loads     plays whose servo load, as the model gives it, is more than a servo holds (it lets a move play while
-//             that does not last: model.servo.hold_over_s).
+//   loads     plays whose servo load, as the model gives it, is past what the planners keep a held pose under, and
+//             every probe (limits/limits.h): what the recorded plays said of it, and how it ended. A move refused
+//             for what they say is under refused, with why.
 //   stopped   plays the watch stopped (at the reading it stopped them on, by which rule), how far off he was on
 //             the way down, and walks that ended against the plan.
 //   near      moves that finished but came close to one of the watch's rules (watch/stages.h): the share of what the
@@ -430,12 +431,16 @@ class Maker {
   void moves() {
     for (const Play& p : plays_) {
       const double worst = p.has_verdict && p.verdict.has_worst ? abs(p.verdict.worst) * kA16 : 0;
-      if (p.has_verdict && p.verdict.loaded && p.verdict.load / 100.0 > c_.head.hold_kgcm) {
+      const auto& of = p.verdict;
+      if (p.has_verdict && !of.refused && ((of.loaded && of.load / 100.0 > c_.head.hold_kgcm) || of.limit == KILO_LIMIT_SAYS_PROBE)) {
         kr_load l{};
         say(l.move, p.trick);
         l.move_us = at(p.play_us);
-        l.load_kgcm = p.verdict.load / 100.0, l.over_s = p.verdict.over / 100.0;
-        l.joint = p.verdict.load_joint, l.frame = p.verdict.load_frame;
+        l.load_kgcm = of.load / 100.0, l.over_s = of.over / 100.0;
+        l.joint = of.load_joint, l.frame = of.load_frame;
+        l.limit = of.limit, l.limit_group = of.limit_group, l.limit_held = of.limit_held, l.limit_gave = of.limit_gave;
+        l.limit_kgcm = of.limit_level / 100.0, l.limit_s = of.limit_asks / 100.0;
+        say(l.end, p.reason);
         c_.loads.push_back(l);
       }
       if (p.verdict.adapted > 0) c_.head.held_plays++, c_.head.holds += p.verdict.adapted;

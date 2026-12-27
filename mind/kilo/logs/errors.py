@@ -158,7 +158,7 @@ QUANTITIES: dict[str, Q] = {
         (67, "The battery's raw counts have not come from Kilo"),
         (31, "The battery reading rises when the servos go on"))),
     "give_way": Q("strength", "kg cm", "the peak servo load of a play that sagged, against hold_kgcm", (
-        "model.servo.hold_kgcm", "model.servo.hold_over_s"), ((10, "What a leg servo holds, and at what voltage"),)),
+        "model.servo.hold_kgcm", "limits.load_held", "limits.load_gave"), ((10, "What a leg servo holds, and at what voltage"),)),
 }
 AREAS = ("tricks", "way down", "room", "poses", "walk pose", "walk turn", "walk swing", "ground", "battery", "verdicts", "board", "strength")
 

@@ -8,7 +8,7 @@ In this order:
 2. **the battery table and the hardware's bounds** (``[battery.pack]``, ``[battery.bounds]`` and
    ``move_floor_mv`` in protocol/learned.toml): exactly what ``kilo log battery --write DIR`` writes (it is run
    here), refused as it refuses: when the recordings are behind the table (a new card or pack: that command's
-   ``--card-reset`` or ``--new-pack``);
+   ``--card-reset`` or ``--new-pack``); and **what he has been shown to do** (``[limits]``, kilo.logs.limits);
 3. **each gait's own turn** (``[model.travel]`` ``*_yaw_dps`` walking straight, ``*_turn_yaw_dps`` turning in
    place, kilo.logs.walks): the mean over boots of what the walks show, against the spec's. One that differs
    by more than OWN_TOL is reported; with ``--write`` its new value (one decimal) and its ``[model.about]``
@@ -43,7 +43,7 @@ from kilo.protocol import kilo_spec
 REPO = Path(__file__).resolve().parents[3]
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
 MIN_BOOTS = 2          # an own turn is written only from this many boots or more
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
@@ -97,7 +97,7 @@ class OwnTurn:
 class Derived:
     """What the folder gives, before anything is written."""
     index: str                       # index.json's text
-    learned: str                     # learned.toml with the battery table and bounds the recordings give
+    learned: str                     # learned.toml with the battery table, its bounds and the limits the recordings give
     battery_held: str | None         # why the battery table is not written (the recordings behind it)
     own: list[OwnTurn] = field(default_factory=list)
 
@@ -121,6 +121,13 @@ def _battery(folder: Path, learned: str) -> tuple[str, str | None]:
                        err.getvalue().strip() or f"kilo log battery exited {rc}")
             return learned, why
         return copy.read_text(), None
+
+
+def _limits(folder: Path, learned: str) -> str:
+    """learned.toml with [limits] as the recordings give it."""
+    from kilo.logs import limits, walks
+
+    return limits.with_evidence(learned, limits.evidence([folder], walks.live_model(learned)))
 
 
 def own_turns(folder: Path, learned: str) -> list[OwnTurn]:
@@ -169,6 +176,7 @@ def derive(folder: Path, learned: str, cache: bool = True) -> Derived:
             pass
     ix = index.text(index.build(folder, index.load(folder)))
     new, held = _battery(folder, learned)
+    new = _limits(folder, new)
     d = Derived(ix, new, held, own_turns(folder, learned))
     if cache:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -227,7 +235,20 @@ def _battery_lines(old: str, new: str) -> list[str]:
             out.append(f"battery bounds: {k} " + (
                 f"survived {x.survived_mv} -> {y.survived_mv} mV, failed {x.failed_mv} -> {y.failed_mv} mV"
                 if x is not None and y is not None else ("new" if x is None else "gone")))
-    return out or ["battery: changed"]
+    return out
+
+
+def _limit_lines(old: str, new: str) -> list[str]:
+    """Each piece of evidence that came, went or changed its count."""
+    a, b = (kilo_spec.load(t)["limits"] for t in (old, new))
+    out = []
+    for table in ("load_held", "load_gave"):
+        x, y = ({(r["move"], r["group"], tuple(r["past_s"])): r["plays"] for r in t[table]} for t in (a, b))
+        out += [f"limits: {k[0]}, {k[1].lower().replace('_', ' ')} {table[5:]}: {x.get(k, 0)} -> {y.get(k, 0)} plays"
+                for k in {**x, **y} if x.get(k) != y.get(k)]
+    out += [f"limits: balance of {k}: {a['balance'].get(k)} -> {b['balance'].get(k)}"
+            for k in {**a["balance"], **b["balance"]} if a["balance"].get(k) != b["balance"].get(k)]
+    return out
 
 
 @dataclass
@@ -259,9 +280,9 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
     new = old
     if d.battery_held:
         res.held.append(f"battery: {d.battery_held}")
-    elif d.learned != old:
-        res.stale.append("the battery table or bounds in protocol/learned.toml are not what the recordings give")
-        res.lines += _battery_lines(old, d.learned)
+    if d.learned != old:
+        res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
+        res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]
         new = d.learned
     for o in d.own:
         if not o.differs:
@@ -294,13 +315,6 @@ def report(res: Result, write: bool) -> str:
     elif not write:
         L.append(f"refresh: stale: {'; '.join(res.stale)}")
     return "\n".join(L)
-
-
-def check(folder: Path | None = None) -> list[str]:
-    """What is stale (nothing is written): empty when the folder and the spec agree."""
-    from kilo.logs import index
-
-    return refresh(folder or index.default_dir(), write=False).stale
 
 
 def is_data(folder: Path) -> bool:

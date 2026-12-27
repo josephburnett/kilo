@@ -195,6 +195,8 @@ int kr_plays(const void* h, int64_t lo, int64_t hi, kr_play* o, int cap) {
     x.adapted = v.adapted, x.load_joint = v.load_joint, x.load_frame = v.load_frame;
     x.margin_mm = v.margin / 10.0;
     x.refused_by = v.refused_by;
+    x.limit = v.limit, x.limit_group = v.limit_group, x.limit_held = v.limit_held, x.limit_gave = v.limit_gave;
+    x.limit_kgcm = v.limit_level / 100.0, x.limit_s = v.limit_asks / 100.0;
   }
   return n;
 }

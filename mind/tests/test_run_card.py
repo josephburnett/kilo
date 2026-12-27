@@ -195,6 +195,25 @@ def test_a_stop_is_shown_at_the_reading_the_watch_stopped_it_on():
     assert c["plays_watched"] == 1 and not c["near"]
 
 
+def test_a_probe_is_shown_with_what_it_rested_on_and_how_it_ended():
+    """A move a step past what his servos have been shown to hold: listed however light its load; one the evidence
+    refused did not play and is no load."""
+    t = Tape(boot=5)
+    ends = ((1, "dig", P.LimitSays.PROBE, P.MoveCheck.NONE, P.PlayEnd.DONE), (2, "kick", P.LimitSays.HELD, P.MoveCheck.NONE, P.PlayEnd.DONE),
+            (3, "high_five", P.LimitSays.UNTRIED, P.MoveCheck.UNTRIED, P.PlayEnd.REFUSED))
+    for run, move, says, check, end in ends:
+        t.typed(run * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=run, play=run), {"trick": move})
+        t.typed(run * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=run, tick=100, speed=64))
+        t.typed(run * S + 1, P.WalkRecord.VERDICT, P.RecVerdict(
+            run=run, refused=int(check), loaded=1, load=77, limit=int(says), limit_group=int(P.ServoGroup.FRONT_KNEE),
+            limit_held=3, limit_level=60, limit_asks=118), {"trick": move})
+        t.typed(run * S + 2, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=run, reason=int(end)), {"trick": move})
+    (o,) = card.of_stream(t.stream())["loads"]
+    assert (o["move"], o["limit"], o["limit_group"], o["limit_held"], o["end"]) == (
+        "dig", P.LimitSays.PROBE, P.ServoGroup.FRONT_KNEE, 3, "DONE")
+    assert o["limit_kgcm"] == pytest.approx(0.6) and o["limit_s"] == pytest.approx(1.18)
+
+
 def test_zero_counts_say_what_they_were_looked_for_in():
     c = card.of_stream(_watched(0).stream())
     assert (c["falls"], c["stops"], c["near"], c["refused"], c["loads"]) == ([], [], [], [], [])

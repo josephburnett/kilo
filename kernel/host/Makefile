@@ -38,6 +38,8 @@ HOST_SRCS := main.cpp body_port.cpp posix.cpp baud.cpp
 TESTS := test_fmt test_frames test_link test_names test_engine test_walker
 # What Kilo needs of the live model (the others are built on the frozen one: below).
 TESTS += test_requirements
+# What he may be asked by what he has been shown to do (limits/).
+TESTS += test_limits
 # The Noise layer's known answers (tests/gen_noise_vectors.py; test.sh checks they are current).
 NOISE_VECTORS := tests/noise_vectors.txt
 

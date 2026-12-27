@@ -112,6 +112,8 @@ struct MindConfig {
   // The battery each named move needs (request/request.h battery_allows): the spec's table, learned from the recordings on
   // this pack; a host test gives one of its own.
   power::MoveTable battery_moves = power::spec_moves();
+  // What he has been shown to do (limits/limits.h), likewise.
+  limits::Evidence limits = limits::spec_evidence();
   // Kilo's sounds (sound/player.h): the table the build packed (sound::kSounds) and the
   // platform's output; without either every play request is a counted no-op.
   const sound::Sound* sounds = nullptr;
@@ -207,9 +209,6 @@ class Mind final : public LinkListener,
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
   // What Kilo is and what he is now (state/kilo.h): every part of the mind reads the battery here.
   const state::Kilo& kilo() const { return kilo_; }
-  // A test states the body he runs on (test_skills: servos that give way at once) before it moves him; the
-  // running mind never changes it.
-  state::Body& body_for_test() { return kilo_.body; }
   // record::MetricsSource
   uint32_t metric_lines() override;
   void metric_line(uint32_t i, char* out, uint32_t n) override;

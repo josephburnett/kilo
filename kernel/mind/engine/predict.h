@@ -29,9 +29,9 @@
 //   correct there: its joint-space balance is made for four feet), or on the two hind feet and the tail's
 //   tip and nothing else (the tripod: the board corrects the roll there through the hind legs);
 //   the servo load (engine/rest.h worst_load, the nominal model): the most any leg servo carries along the
-//   whole move, which joint and frame, and how long, at the move's own pace, it carries more than
-//   [model.servo] hold_kgcm (moves and holds, a loop counted as often as it plays). The player logs it at
-//   the start and refuses a move past hold_over_s there (the model's servo gives way);
+//   whole move, which joint and frame, and how long, at the move's own pace, each group of servos carries more
+//   than each level (moves and holds, a loop counted as often as it plays): what the player holds against
+//   the recorded plays before the move starts (limits/limits.h);
 //   the verdict: he TIPS (a move without its own path is refused before it is played) when, in any of the
 //   models, he comes to rest on something he does not rest on without having gone over (engine/rest.h
 //   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). The
@@ -112,7 +112,8 @@ struct Prediction {
   real load_kgcm = 0;                            // the most any leg servo carries along it (nominal), kg cm
   int load_joint = 0;                            // ...which (canonical: shoulders 3..6, knees 7..10)
   int load_frame = 0;                            // ...in the move into this frame
-  real over_s = 0;                               // seconds past hold_kgcm at the trick's own pace (1x)
+  real over_s = 0;                               // the longest any group carries more than hold_kgcm (of `load`)
+  ServoLoad load;                                // how long each group of servos carries how much, at its own pace (1x)
 };
 
 class Predictor {

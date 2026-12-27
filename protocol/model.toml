@@ -819,8 +819,7 @@ shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sigh
 [loops.tricks]
 pace_pct = 50                  # they play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
-# What he feels (behaviour/drives.h): four drives, each 0 to 1; rates a second. What the pack at rest caps his
-# energy at: [battery] lively_mv and weary_mv.
+# What he feels (behaviour/drives.h): four drives, each 0 to 1; rates a second.
 [loops.drives]
 initial_energy = 0.8           # at boot
 initial_curiosity = 0.2        # at boot
@@ -911,7 +910,7 @@ trick_settle_s = 0.6           # s: ...and starts no sooner than this after he d
 # counts toward the entry of its own design only (kilo.logs.battery), and the kernel's move_min_mv judges
 # a move by an entry of its current design only. Raise a move's number in the change that redesigns it:
 # its frames, or the way it is made (its engine source; for the original's tricks skill.cpp's way, which
-# makes every one of them). Not when the body model changes: each play is made from the model of the day,
+# makes every one of them; for a walk its gait's own way, for a posture's move engine/posture.cpp). Not when the body model changes: each play is made from the model of the day,
 # and a move made from another model is the same design.
 [designs]
 angry = 1
@@ -936,6 +935,11 @@ sniff = 1
 table = 1
 wave_head = 1
 butt_up = 1
+walk = 1
+trot = 1
+crawl = 1
+be_standing = 1
+be_sitting = 1
 rear_up = 4
 wash_face = 1
 pee = 1
@@ -996,9 +1000,6 @@ no_battery_above_mv = 5000
 #                 in LOW_BATT. He stops being tired tired_clear_mv higher still. Tired,
 #                 the eyes are orange while the way is clear and the behaviour rests:
 #                 the warning comes just before the keys' moves would be refused.
-#   lively_mv, weary_mv  how lively the behaviour is (kernel behaviour/drives.h): the pack at rest
-#                 at lively_mv or more does not cap his energy, at weary_mv or less caps it at
-#                 0 (he naps), linear between. A taste, chosen: no move is refused by it.
 #   cell_floor_mv the cells' bottom under load: 2.5 V a cell. The board's CRITICAL
 #                 trip (BATT_CRIT_MV's default) is this number: below it for 1 s he
 #                 goes limp until a restart. The one guard on the cells under load.
@@ -1025,8 +1026,6 @@ flash_min_mv = 6600
 measure_min_mv = 7400
 tired_margin_mv = 100
 tired_clear_mv = 50
-lively_mv = 7750
-weary_mv = 7150
 cell_floor_mv = 5000
 floor_from = ["board_restart"]
 
@@ -1089,22 +1088,13 @@ lower_leg_at = 0.5
 #                      (kilo.calibration angle_window, engine/rest.h). a2p and b
 #                      from Kilo's legacy EEPROM dump, dir from the
 #                      body's joint table (0 for the joints 3..7 it never drives)
-#   hold_kgcm          what a leg servo holds for as long as it is asked: the
-#                      most the engine plans a pose to need (engine/rest.h
-#                      leg_load). ESTIMATE between what held and what did not:
-#                      SIT (0.23) and STAND (0.47) always; nothing between 0.5
-#                      and 1.2 was ever held for long on the floor
-#   hold_over_s        past hold_kgcm a servo holds this long, then gives way:
-#                      the joint folds back against its command until something
-#                      else (the front knees) takes the weight. FITTED to the
-#                      recorded rear-ups' "up" and rise1 (the hind shoulders' give
-#                      load 1.25 and 1.29 kg cm by the model level, 1.47 and
-#                      1.48 with the lean on the hind feet and the tail; their
-#                      peak load earlier in the move, 1.43 and 1.57, held), seven
-#                      plays, counted
-#                      from the start of the move that loaded them
-#                      (kilo.measure.hold: the nose up predicted within 2.7 deg
-#                      rms, 5.5 without)
+#   hold_kgcm          what the planners keep a pose he is to hold under (engine/rear.h). ESTIMATE, and a
+#                      design choice: a finished move is not refused for being past it. What he may be asked is what
+#                      the recordings show his servos do (learned.toml [limits], limits/limits.h)
+#   load_levels_kgcm   the loads a move's time is counted at (engine/servo_load.h): how long a group of servos
+#                      carries more than each. The first is above what standing and walking take
+#   probe_step_s       how much longer than he has been shown to hold a load a move may ask it, to find out: with one
+#                      load level more, the step a limit moves by from run to run (limits/limits.h). A CHOICE
 [model.servo]
 czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59]
 reseated_rb_shoulder_czp = 88
@@ -1113,7 +1103,8 @@ a2p_x1000 = 10963
 b_us = 600
 pulse_us = [500, 2500]
 hold_kgcm = 0.9
-hold_over_s = 1.0
+load_levels_kgcm = [0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
+probe_step_s = 0.25
 # link_ms: TELEMETRY's age when the mind reads it plus a key's way to the body (the link at 50 Hz
 # and the board's tick): what the get-up's gate adds to servo_lag_ms before it acts on a reading.
 link_ms = 30
@@ -1307,13 +1298,14 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "es
 "servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.pulse_us" = ["the body clamps every pulse to this range", "us", "the body (body/src/core/joints.cpp)"]
-"servo.hold_kgcm" = ["what a leg servo holds for as long as asked", "kg cm", "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"]
+"servo.hold_kgcm" = ["what the planners keep a held pose under", "kg cm", "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"]
 "servo.link_ms" = ["TELEMETRY's age plus a key's way to the body, added to the servo's dead time", "ms", "estimate: the link's 20 ms tick and the board's"]
 "outline.leg_clear_mm" = ["a front leg's half thickness beside its plane, and room", "mm", "estimate"]
 "lying.on_back_pitch_deg" = ["on his back: what TELEMETRY's pitch reads", "deg", "the recorded get-ups from his back"]
 "lying.on_back_roll_deg" = ["...and its roll", "deg", "the recorded get-ups from his back"]
 "moves.rear_shank_mm" = ["the rear-up's crouch: a hind foot at most this far from under its knee", "mm", "a design choice (the shin upright)"]
-"servo.hold_over_s" = ["past hold_kgcm a leg servo holds this long, then gives way", "s", "fitted to the rear-ups of boots 20 and 21 (seven plays, kilo.measure.hold)"]
+"servo.load_levels_kgcm" = ["the loads a move's time is counted at", "kg cm", "a design choice: 0.1 apart, about what the centre of mass 3 mm off does to the load"]
+"servo.probe_step_s" = ["how much longer than shown a probe may hold a load", "s", "a design choice: small beside the 2.4 s and more the hind shoulders carried before they gave way"]
 "travel.walk_stop_decel_mm_s2" = ["the distance guard's quick stop in the walk: its deceleration", "mm/s^2", "the planner's stop, its way at least doubled"]
 "travel.trot_stop_decel_mm_s2" = ["...in the trot", "mm/s^2", "the planner's stop, its way at least doubled"]
 "travel.stop_slack_mm" = ["...plus this way at any speed (the swing that lands)", "mm", "estimate"]

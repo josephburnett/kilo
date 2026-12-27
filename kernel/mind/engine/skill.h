@@ -46,9 +46,7 @@
 //    limits of its own; it is not the predictor's verdict (engine/predict.h:
 //    the corners, and only what he rests on once he has gone over), which
 //    passes boxing, high five and hands up and refuses scratch (a corner
-//    puts him on his back). One the model says loads a servo past [model.servo]
-//    hold_kgcm for longer than hold_over_s is risky too, and the player
-//    refuses it, as it does any move.
+//    puts him on his back).
 //
 // Nothing here is tuned per skill: what the original wrote is played, and the
 // model's prediction says how it should go. Made a slice at a time
@@ -115,8 +113,6 @@ struct Screen {
   real margin = 0;           // the least margin of the centre of mass inside what carries him, mm
   real drop = 0;             // the largest topple, mm
   real load = 0;             // the most a leg servo holds along it, kg cm (worst_load)
-  real over_s = 0;           // ...and about how long past [model.servo] hold_kgcm (its share of the samples x
-                             // the trick's length at the original's pace: the player's check is the exact one)
   uint32_t contacts = 0;     // everything that touched the floor
   uint8_t from = KILO_POSTURE_STAND;
   real start_pitch = 0;      // nose up in the posture it starts from (sitting: about 28)
@@ -217,7 +213,7 @@ class Skills {
   bool land_step(const BodyModel& m, const Budget& b);  // the landings and the way back's margin: true when done
   void finish(const BodyModel& m);
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
-  static void judge(Screen* s, const BodyModel& m);
+  static void judge(Screen* s);
 
   // the screen, a skill at a time
   Screen screens_[kSkillCount];

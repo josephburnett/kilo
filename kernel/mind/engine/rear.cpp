@@ -613,7 +613,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         edge_at_ = stop_at_ = drop_at_ = load_at_ = 0;
         stop_drop_ = load_peak_ = drop_ = 0;
         load_joint_ = 0;
-        over_s_[0] = over_s_[1] = 0;
+        load_[0] = load_[1] = ServoLoad();
         cur_ = rest(m, Servos::Reseated, end_);
         step_ = Step::Path;
         break;
@@ -634,19 +634,17 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           edge_at_ = fi_;
         }
         if (along_.share_margin < kEdgeMm) return fail_at("near the edge of what carries him (mm)", fi_, along_.share_margin);
-        // the servos: the peak, and the time past what they hold (the move, and the hold if it ends past it),
-        // counted as the player counts it (engine/predict.h)
+        // the servos: the peak, and how long they carry how much, counted as the predictor counts it (what he
+        // is let carry is the player's to say: limits/limits.h)
         frame_load_[fi_] = along_.load_hi;
         if (along_.load_hi > load_peak_) {
           load_peak_ = along_.load_hi;
           load_joint_ = along_.load_joint;
           load_at_ = fi_;
         }
-        real over = along_.over_frac() * (real)kf_[fi_].dur * (real)KILO_TICK_MS / 1000;
-        if (worst_load(m, Servos::Reseated, poses_[fi_], cur_).kgcm > hold) over += (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000;
-        over_s_[fi_ < down_frame_ ? 0 : 1] += over;
-        if (over_s_[0] + over_s_[1] > m.hold_over_s)
-          return fail_at("a leg servo past what it holds for longer than it holds (ms)", fi_, (over_s_[0] + over_s_[1]) * 1000);
+        ServoLoad& way = load_[fi_ < down_frame_ ? 0 : 1];
+        along_.load_over((real)kf_[fi_].dur * (real)KILO_TICK_MS / 1000, 1, &way);
+        way.add(worst_load(m, Servos::Reseated, poses_[fi_], cur_), (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000);
         track_[fi_] = (int16_t)round_i(-telemetry_pitch(m, cur_) * 16);
         rests_[fi_] = cur_;
         if (++fi_ < n_) break;

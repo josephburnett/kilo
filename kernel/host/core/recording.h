@@ -51,6 +51,10 @@ struct kr_play {
   int32_t adapted, load_joint, load_frame;
   double margin_mm;
   int32_t refused_by;  // enum move_check
+  // what the recorded plays said of it: enum limit_says, enum servo_group, how many held and gave way, and where it
+  // was furthest past them (more than limit_kgcm for limit_s)
+  int32_t limit, limit_group, limit_held, limit_gave;
+  double limit_kgcm, limit_s;
 };
 
 // A reading the watch compared (record/plays.h Watched), its angles in degrees.
@@ -161,6 +165,10 @@ struct kr_load {
   int64_t move_us;
   double load_kgcm, over_s;
   int32_t joint, frame;
+  // what the recorded plays said of it (enum limit_says; enum servo_group), and how it ended (enum play_end's name)
+  int32_t limit, limit_group, limit_held, limit_gave;
+  double limit_kgcm, limit_s;
+  char end[16];
 };
 
 // One count of the data's health: `count` of `of`; the first moments of it; `worst` where a size means anything.

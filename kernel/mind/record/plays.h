@@ -37,6 +37,10 @@ struct Verdict {
   int16_t load_frame = -1;
   uint16_t load = 0, over = 0;                // 0.01 kg cm; 0.01 s
   int16_t margin = 0;                         // 0.1 mm; INT16_MIN: not said
+  uint8_t limit = KILO_LIMIT_SAYS_NONE;       // what the recorded plays said of it, and of which servos
+  uint8_t limit_group = 0;
+  uint16_t limit_held = 0, limit_gave = 0;    // the plays that rested on
+  uint16_t limit_level = 0, limit_asks = 0;   // 0.01 kg cm; 0.01 s
 };
 
 struct Play {
