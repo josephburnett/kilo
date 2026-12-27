@@ -93,6 +93,17 @@ stop_body() {
     if grep "script: FAILED" body.log; then exit 1; fi
 }
 
+walk_goals() {  # walk_goals <recording.blocks> <each goal a walk was given, "direction (0 forward) mm/s steer", ", " between> <what>
+    local got
+    got="$("$PYTHON" - "$1" <<'EOF'
+import sys
+from kilo.logs import flight
+s = flight.parse_blocks(open(sys.argv[1], "rb").read(), {})
+print(", ".join(f"{g['direction']} {g['speed_asked']:.1f} {g['steer']:g}" for g in s.records("WALK_GOAL")))
+EOF
+)"
+    [ "$got" = "$2" ] || { echo "FAILED: $3: the walk's goals: $got"; echo "want: $2"; exit 1; }
+}
 script() { cat > script.txt; }  # script <<END: what happens in the next run (kilo.vbody.lockstep Script)
 
 one_run() {  # one_run <seconds of Kilo's time> <mind args>: ./script.txt played, mind.log and recording.blocks
@@ -247,7 +258,7 @@ section_realtime() {
     pty_run host 3 "$PYTHON" -m kilo.vbody.core
     cat host.mind.log
     [ "$status" -eq 0 ] || fail "exit status $status"
-    expect host.mind.log "HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD reset [A-Z_]+ config OK" "HELLO with protocol major $PROTO"
+    expect host.mind.log "HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD reset [A-Z_]+ caps" "HELLO with protocol major $PROTO"
     expect host.mind.log "link: telemetry [1-9][0-9]*/s" "telemetry received"
     expect host.mind.log "body STATS: uptime" "a STATS_REQ answered"
     no_errors host.mind.log
@@ -892,11 +903,7 @@ END
     twice 24 --remote --seed 3
     grep -E "remote|trick|walk|behaviour" run/mind.log
     expect run/mind.log "remote B6 \(0x02, stand\): posture stand" "B6 stood"
-    expect run/mind.log "remote A4 \(0x68, trot\): walk forward \(trot\) 144\.0 mm/s" "A4 walked"
-    expect run/mind.log "walk trot forward at 144\.0 mm/s" "the trot started"
-    expect run/mind.log "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7 sped up"
-    expect run/mind.log "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
-    expect run/mind.log "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
+    walk_goals run/recording.blocks "0 144.0 0, 0 180.0 0, 0 144.0 0, 0 144.0 0.25, 0 144.0 0" "A4 the trot, B7 faster, B5 slower, A6 left, then A4 again"
     expect run/mind.log "remote C1 \(0x52, none\): no action on this key" "C1 did nothing"
     expect run/mind.log "walk ended: stopped" "the quick stop"
     expect run/mind.log "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
@@ -932,9 +939,7 @@ end
 END
     twice 14 --remote --seed 3
     grep -E "remote|walk" run/mind.log
-    expect run/mind.log "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7: +4"
-    expect run/mind.log "remote B7 \(0x62, faster\): speed 1\.4x \(trot 201\.6 mm/s forward\)" "B7: +5"
-    expect run/mind.log "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5: 1x"
+    walk_goals run/recording.blocks "0 144.0 0, 0 180.0 0, 0 201.6 0, 0 180.0 0, 0 144.0 0" "A4 the trot, B7 twice, B5 twice"
     expect run/mind.log "walk ended: stopped" "the quick stop"
     # The walk's own count: the board's (STATS pose_underruns) also has the planned end of the get-up before it, which
     # it reports as an underrun when the last key falls between two telemetry frames.
@@ -1242,7 +1247,8 @@ EOF
     kilo --host "$F" fetch --out "netfetch" | tee "flight2_fetch.txt"
     expect "flight2_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec$" "kilo fetch: boot 1 from the card"
     expect "flight2_fetch.txt" "boot 1: saved log -> .*kilo-card-b1\.log" "kilo fetch: boot 1's saved log"
-    expect "flight2_fetch.txt" "boot 2: [0-9]+ bytes, .*rec-card-b2\.krec \(live" "kilo fetch: boot 2, live"
+    "$PYTHON" -c "import json; b = {e['boot']: e['partial_to_s'] for e in json.load(open('netfetch/index.json'))['boots']}
+assert b[1] is None and b[2] > 0, b" || fail "kilo fetch: boot 1 whole, boot 2 (he is in it) partial"
     kilo --host "$F" fetch --out "netfetch" > "flight2_fetch2.txt"
     expect "flight2_fetch2.txt" "already in .*, left as they are: boot 1$" "kilo fetch again: boot 1 left as it is"
     kilo --host "$F" status > "flight2_status.txt"
