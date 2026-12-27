@@ -963,7 +963,10 @@ Where the code is not yet one path, one model and one stream.
       recording's `PATH` and `WAY`; every stop's rule and reading against the
       laptop's run of the same records (`kilo.logs.stages`); `TIMES` of the
       three stages against their budgets; `EXPECTED` against `TELEMETRY`
-      (item 163); needless stops counted, the "hi" first (item 160).
+      (item 163); needless stops counted, the "hi" first (item 160). In the
+      same run one `kilo maintenance on` from standing, read in the
+      recording: the run card says when he went limp, `ACTIVITY` names
+      nobody else until it is over, and no picture is in it.
 
 165. **A good rear-up comes one reading short of being stopped.**
     - Gap: boot 44's rear-up that played out was past `LOSING` on one

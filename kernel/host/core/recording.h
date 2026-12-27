@@ -29,6 +29,14 @@ struct kr_run {
   int64_t begin_us, end_us;
 };
 
+// In maintenance with the servos still on (record/plays.h maintenance_not_limp): until end_us (kNoTime: to the end).
+// stopped: C7 stopped him on the way down; reason: enum key_reason's name, what refused the lie-down (NONE: nothing).
+struct kr_not_limp {
+  int64_t begin_us, end_us;
+  int32_t stopped;
+  char reason[20];
+};
+
 // A posture that moved him outside every play and walk (record/plays.h BodyMove), in degrees.
 struct kr_body_move {
   int64_t t_us, until_us;
@@ -118,6 +126,7 @@ struct kr_card {
   int64_t battery_low_us;
   int32_t telemetry, events, states, plays, plays_watched, plays_verdict, plays_bare, walks, presses;
   int32_t requests, watch_samples;
+  int32_t replaced;  // keys whose wish a newer key took the place of: not refused
   int32_t blocks_read, blocks_missing, heartbeats;  // (heartbeats: counted by the mind, not kept)
   int32_t held_plays, holds;                        // plays the watch held back, and how often
   double near_share, near_deg, surprise_share, hold_kgcm;

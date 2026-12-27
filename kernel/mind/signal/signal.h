@@ -12,8 +12,9 @@
 //      drive its lights while its program is written, so the lights keep
 //      the last colour they were sent: white, sent before the flasher takes
 //      the line;
-//   2. maintenance: steady dim cyan (he is charged or worked on and will not move), with the one-shots over it (a key
-//      refused) and nothing of what follows;
+//   2. maintenance (he is charged or worked on): steady dim cyan once he is limp and will not move, blinking slowly
+//      while his servos are still on (on his way down, or stopped: A7 lays him down). The one-shots show over it (a
+//      key refused), and nothing of what follows;
 //   3. once he is ready: the distance guard's blue and red, steady: what is
 //      in front of his face always shows, also while walking (guard/guard.h);
 //   4. a one-shot: three quick flashes (green: done; purple: refused; orange:
@@ -91,7 +92,8 @@ struct State {
   guard::Eyes guard;  // the guard's colour (green, orange, blue, red)
   bool asleep;        // light sleep (power/sleep.h Asleep)
   bool busy;          // a job: the slow white blink
-  bool maintenance = false;  // steady dim cyan
+  bool maintenance = false;  // dim cyan: steady when limp, else blinking slowly
+  bool limp = false;         // the servos are off
 };
 
 class EyeLanguage {

@@ -19,7 +19,6 @@ from __future__ import annotations
 import numpy as np
 
 from kilo.protocol import kilo_protocol as P
-from kilo import calibration as cal
 from kilo.vbody.core import CoreBody
 
 from . import model as M
@@ -38,22 +37,17 @@ class Board:
     view of it (kilo.engine.predict: per frame pitch, roll, support); ``track``: the trick's own
     nose-up path per frame (the rear-up's, kilo.engine.rear info["predicted"]), the keys' pitch where
     given. ``kp``: SET_BALANCE's Kp, the spec's; None: SET_BALANCE never sent, the
-    balance off (a study). ``czp``: the servos' zeros by legacy joint id (the dynamics' Params.czp: the ends
-    of each servo's travel), set as the calibration. ``sent``: instead of ``trick`` and ``pred``, the keys a
+    balance off (a study). The servos' zeros, so the ends of each one's travel, are those of this process's model,
+    as in the dynamics (Params.body czp_reseated). ``sent``: instead of ``trick`` and ``pred``, the keys a
     recorded play's mind sent, each at the time it sent it (``_recorded``): the play as it was. Call ``tick``
     once per 20 ms from the play's first tick."""
 
     def __init__(self, trick, pred: dict | None, track=None, kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256,
-                 start: str = "STAND", czp=None, sent: list | None = None):
+                 start: str = "STAND", sent: list | None = None):
         self.core = CoreBody()
         self.keys: list[tuple[int, P.Pose]] = []
         self.log: list[dict] = []  # per tick: the core's state (corr, active, support, on the tripod, fall state)
         self.epoch = self.core.state()["epoch"]
-        if czp is not None:
-            for j in sorted(cal.JOINT_DIR):
-                off = _a16(cal.offset_from_czp(j, czp[j]))
-                assert -400 <= off <= 400, (j, czp[j])
-                self.core.send(P.CalSet(joint=j, offset_a16=off))
         if kp is not None:  # as the mind sets it on Kilo
             self.core.send(P.SetBalance(enable=1, **{**P.BALANCE_DEFAULTS, "kp_q8": round(kp * 256)}))
         self.core.send(P.SetPosture(epoch=self.epoch, posture=P.Posture[start], transition_ticks=1, flags=0))

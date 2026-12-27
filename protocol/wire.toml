@@ -2703,7 +2703,7 @@ id = 0x5F
 dir = "client_to_mind"
 kind = "command"
 query = true
-doc = "Maintenance, while he is charged or worked on: mode 0 off, 1 on, 2 only ask. On: he lies down by the checked path and goes limp, then nothing may move him and the camera's pictures are not recorded. A restart ends it. Answered by MAINTENANCE_STATUS; BUSY during a flash or an update. Any client (kilo maintenance on|off|status --host)."
+doc = "Maintenance, while he is charged or worked on: mode 0 off, 1 on, 2 only ask. On: he lies down by the checked path and goes limp, then nothing may move him and the camera's pictures are not recorded. A restart ends it. Off: he stays as he lies until a key or the laptop moves him. Answered by MAINTENANCE_STATUS; BUSY during a flash or an update. Any client (kilo maintenance on|off|status --host)."
 fields = [
   { name = "mode", type = "u8", range = [0, 2] },
 ]
@@ -2931,6 +2931,7 @@ fields = [
   { name = "limp", type = "u8", note = "1: the servos are off" },
   { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
   { name = "for_s", type = "u32", unit = "s", note = "how long it has been on; 0 while off" },
+  { name = "why", type = "u8", enum = "key_reason", note = "on, not limp, and nothing is laying him down: why (FROZEN: C7 stopped him; what refused the lie-down; OTHER: not known). NONE: he is limp or on his way" },
 ]
 
 [[host_messages]]

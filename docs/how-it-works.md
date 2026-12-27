@@ -456,9 +456,10 @@ Every move takes the same path, whoever asked for it.
    the recorded plays each rested on), overloads, probes and how they ended,
    the health of the data and the largest surprises, each counted over the
    whole boot, and "none" said with what was looked through. The time he was
-   in maintenance is a line of its own; the battery's readings and the
-   pictures missing then do not count. It also holds
-   what the owner reported of the boot against the recording. A move nearly
+   in maintenance is a line of its own, with when he was limp in it and what
+   kept him from it; the battery's readings and the pictures missing then do
+   not count. It also holds what the owner reported of the boot against the
+   recording. A move nearly
    went wrong when a reading used 80 % or more of the room the watch gave
    it (`kernel/host/core/run_card.cpp` says how each line is judged).
    `python -m kilo.logs boot FILE.krec` prints the card, then checks every
@@ -594,7 +595,10 @@ behaviour, then the idle moves.
   link and the timing are recorded as ever. `ACTIVITY` names it as the
   holder from its first moment to its last, so a reader knows the span, and
   the battery's readings in it teach nothing (`maintenance()` in
-  `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it.
+  `mind/kilo/logs/battery.py`). When it ends he stays as he lies: the get-up
+  he would start by himself is refused, and recorded so, until a person has
+  moved him. It is kept nowhere: a restart ends it. The laptop command that
+  restarts him says so, and an update switches it on again.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 

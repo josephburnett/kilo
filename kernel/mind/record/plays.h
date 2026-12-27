@@ -101,6 +101,7 @@ struct Span {
 };
 std::vector<Span> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+std::vector<Span> maintenance_not_limp(const Recording& r);  // ... with the servos still on (no flag LIMP)
 
 // Every play that begins in lo..hi, by its begin.
 std::vector<Play> plays(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);

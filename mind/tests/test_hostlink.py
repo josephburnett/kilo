@@ -378,7 +378,7 @@ def test_cli_reboot(mind, capsys):
     out = capsys.readouterr().out
     assert "REBOOT: OK (rebooting)" in out and "the mind closed the connection" in out
     ctl = next(m for m in mind.got if isinstance(m, P.HostControl))
-    assert (ctl.take, ctl.keepalive) == (1, 0) and mind.names() == ["CONTROL", "REBOOT"]
+    assert (ctl.take, ctl.keepalive) == (1, 0) and mind.names() == ["MAINTENANCE", "CONTROL", "REBOOT"]
     assert cli.main(["--host", mind.addr, "reboot"]) == 0  # --host before the command too
 
 

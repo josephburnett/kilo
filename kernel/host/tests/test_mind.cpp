@@ -864,6 +864,7 @@ void test_maintenance_from(const Mode& m) {
     CHECKF(step || !(q.accepted && q.what == KILO_REQUEST_WHAT_POSTURE && q.check == KILO_REQUEST_CHECK_UNCHECKED),
            "%s: %s unchecked", m.name, recs.asks[i].name.c_str());
   }
+  CHECKF(st.why == KILO_KEY_REASON_NONE, "%s: limp, and why not: %u", m.name, st.why);
   st = maintain(r, 0);
   r.run_ms(3000);
   CHECKF(st.on == 0 && o.limp() && !o.maintenance(), "%s: after it: limp %d", m.name, (int)o.limp());
@@ -893,8 +894,54 @@ void test_c7_in_maintenance() {
   r.run_ms(10000);
   const state::Owner& o = r.mind.kilo().now.owner;
   CHECK(o.maintenance() && o.frozen() && !o.limp() && !r.mind.intent().active());
-  maintain(r, 1);
+  kilo_host_maintenance_status_t st = maintain(r, 2);
+  CHECKF(st.on == 1 && st.limp == 0 && st.why == KILO_KEY_REASON_FROZEN, "stopped by C7: why %u", st.why);
+  st = maintain(r, 1);
+  CHECKF(st.why == KILO_KEY_REASON_NONE, "asked again: why %u", st.why);
   CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
+  // stopped again, A7 lays him down as well
+  maintain(r, 0);
+  CHECK(stand_up(r));
+  maintain(r, 1);
+  CHECK(r.until([](KeyRig& k) { return k.mind.player().playing(); }, 4000));
+  r.press(0xE2);
+  r.run_ms(3000);
+  CHECK(maintain(r, 2).why == KILO_KEY_REASON_FROZEN);
+  r.press(0xA2);
+  CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
+  CHECK(maintain(r, 2).why == KILO_KEY_REASON_NONE);
+}
+
+// Maintenance over while he lies on his side: he stays limp where he lies, long past the time his own get-up waits
+// (one refusal recorded, once), and B1 gets him up. After that his own get-up is his again.
+void test_he_stays_lying_after_maintenance() {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  cfg.light_sleep = true;
+  cfg.battery_moves = MindRig::kFreshPack;
+  KeyRig r(cfg);
+  CHECK(on_his_side(r));
+  CHECK(maintain(r, 1).why == KILO_KEY_REASON_NONE);
+  const state::Owner& o = r.mind.kilo().now.owner;
+  CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
+  r.run_ms(KILO_LOOP_RIGHTING_BOOT_MS + 2 * KILO_LOOP_RIGHTING_LIE_MS);  // the first minute after a start is no reason
+  maintain(r, 0);
+  const size_t asks = r.recs().asks.size();
+  bool limp = true;
+  for (uint32_t i = 0; i < (10 * KILO_LOOP_RIGHTING_LIE_MS + 60000) / 4; i++) {
+    r.pass();
+    limp = limp && o.limp() && o.mover() == KILO_ACTIVITY_IDLE;
+  }
+  const Records recs = r.recs();
+  int refused = 0, granted = 0;
+  for (size_t i = asks; i < recs.asks.size(); i++) {
+    const kilo_rec_request_t& q = recs.asks[i].r;
+    granted += q.accepted;
+    refused += !q.accepted && q.asker == KILO_REQUEST_ASKER_MIND && q.reason == KILO_KEY_REASON_MAINTENANCE;
+  }
+  CHECKF(limp && refused == 1 && granted == 0, "limp all along %d, refused %d, granted %d", (int)limp, refused, granted);
+  r.press(0x4A);  // B1
+  CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.getting_up(); }, 5000) && !o.left_lying());
 }
 
 // Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
@@ -1298,6 +1345,7 @@ int main() {
       CASE(test_the_lean_back_waits),
       CASE(test_frozen_holds_everybody_else),
       CASE(test_c7_in_maintenance),
+      CASE(test_he_stays_lying_after_maintenance),
       CASE(test_the_newest_key_wins),
       CASE(test_battery_judges_every_asker),
       CASE(test_pose_from_the_stream),

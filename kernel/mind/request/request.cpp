@@ -149,6 +149,7 @@ uint32_t Requests::grant(uint8_t what, uint8_t asker, const char* name, uint8_t 
   b.asker = asker;
   b.posture = posture;
   format(b.name, sizeof b.name, "%s", name != nullptr ? name : "");
+  if (state::Owner::person(asker)) owner_.modes_ &= (uint8_t)~state::Owner::kLeftLying;
   return b.id;
 }
 
@@ -239,6 +240,7 @@ void Requests::mode(uint8_t what, bool on) {
   if (((owner_.modes_ & bit) != 0) == on) return;
   const bool was = owner_.laptop();
   owner_.modes_ = (uint8_t)(on ? owner_.modes_ | bit : owner_.modes_ & ~bit);
+  if (bit == state::Owner::kMaintenance && !on) owner_.modes_ |= state::Owner::kLeftLying;
   if (!was && owner_.laptop() && (owner_.measuring() || (owner_.posing() && owner_.asker() != KILO_REQUEST_ASKER_LAPTOP)))
     take("a laptop client took the body");
   if (!was && owner_.laptop() && owner_.walking() && owner_.asker() != KILO_REQUEST_ASKER_LAPTOP)
@@ -487,6 +489,8 @@ Answer Requests::get_up(Asker who, const char* words) {
   } else if (sensed_ == nullptr || !sensed_->down() || !intent::get_up_from(from)) {
     format(down_why_, sizeof down_why_, "he is %s: the get-up is only from a side or his back", intent::state_name(st));
     a = refuse(KILO_KEY_REASON_OTHER, down_why_);
+  } else if (who == Asker::Mind && owner_.left_lying()) {
+    a = refuse(KILO_KEY_REASON_MAINTENANCE, "left lying by maintenance: only a person gets him up");
   } else {
     a = pose(r, intent::State::Standing, -1, words, 1, true);
   }

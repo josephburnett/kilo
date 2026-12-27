@@ -271,12 +271,13 @@ def test_maintenance_is_shown_and_left_out():
     """A line with its spans; the battery's readings and the missing pictures of them do not count; the end of a hold
     is no request, a refusal is shown with its reason."""
     t = Tape(boot=9)
-    held = lambda k, a: t.typed(k * S, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(a)))  # noqa: E731
+    held = lambda k, a, f=0: t.typed(k * S, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(a), flags=int(f)))  # noqa: E731
     for k in range(20, 60):
         t.frame(k * S, "rx", P.Telemetry(tick=50 * k & 0xFFFF, batt_mv=8400 if 30 <= k < 50 else 7600))
         if not 30 <= k < 50:
             t.typed(k * S + 1, P.WalkRecord.FRAME, P.RecFrame(seq=k))
     held(30, P.Activity.MAINTENANCE)
+    held(34, P.Activity.MAINTENANCE, P.ActivityFlags.LIMP)
     held(50, P.Activity.IDLE)
     t.typed(31 * S, P.WalkRecord.REQUEST, P.RecRequest(what=int(P.RequestWhat.RELEASE), accepted=1), {"name": "walk"})
     t.typed(35 * S, P.WalkRecord.REQUEST, P.RecRequest(asker=int(P.RequestAsker.GUARD), what=int(P.RequestWhat.POSTURE),
@@ -288,6 +289,25 @@ def test_maintenance_is_shown_and_left_out():
     (r,) = c["refused"]
     assert c["requests"] == 1 and (r["key"], r["what"], r["reason"]) == ("GUARD", "sit", "MAINTENANCE")
     assert any(ln.startswith("maintenance") and "30.00 s to 50.00 s" in ln for ln in card.text(c).splitlines())
+    (up,) = c["not_limp"]
+    assert (up["begin_us"], up["end_us"], up["stopped"], up["reason"]) == (30 * S, 34 * S, 0, "NONE")
+
+
+def test_maintenance_he_was_not_limp_in():
+    """C7 on the way down: his servos stay on to the end, and the card says who left them so."""
+    t = Tape(boot=9)
+    t.typed(30 * S, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(P.Activity.MAINTENANCE)))
+    t.typed(31 * S, P.WalkRecord.KEY, P.RecKey(arg=0xE2, outcome=int(P.KeyOutcome.DONE)), {"grid": "C7", "label": "freeze"})
+    (up,) = card.of_stream(t.stream())["not_limp"]
+    assert (up["begin_us"], up["end_us"], up["stopped"]) == (30 * S, recording.NO_TIME, 1)
+
+
+def test_a_replaced_key_is_not_refused():
+    t = Tape(boot=9)
+    for k, (key, how) in enumerate((("A2", P.KeyOutcome.REPLACED), ("B2", P.KeyOutcome.REFUSED), ("C2", P.KeyOutcome.DONE))):
+        t.typed((30 + k) * S, P.WalkRecord.KEY, P.RecKey(arg=0x10 + k, outcome=int(how)), {"grid": key, "label": "a trick"})
+    c = card.of_stream(t.stream())
+    assert c["replaced"] == 1 and [r["key"] for r in c["refused"]] == ["B2"]
 
 
 def test_the_times_are_the_logs_when_it_is_there(tmp_path):

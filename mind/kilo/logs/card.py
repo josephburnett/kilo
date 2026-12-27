@@ -235,6 +235,14 @@ def text(c: dict[str, Any]) -> str:
     if serviced:
         head.append(_cut("maintenance  " + ", ".join(f"{_s(a)} to {_s(b) if _there(b) else 'the end'}" for a, b in serviced)
                          + ": nothing might move him; no pictures, no battery learning"))
+        # (his way down is no news: only a stretch C7 or a refusal left him up in, or one that never ended limp)
+        up = [x for x in c["not_limp"] if x["stopped"] or x["reason"] != "NONE" or not _there(x["end_us"])]
+        head.append(_cut("  not limp   " + ", ".join(
+            f"{_s(x['begin_us'])} to {_s(x['end_us']) if _there(x['end_us']) else 'the end'} ("
+            + ("C7 stopped him" if x["stopped"] else f"lying down refused: {x['reason'].lower()}" if x["reason"] != "NONE"
+               else "still on his way down") + ")" for x in up) + ": his servos were on") if up
+                    else "  limp from  " + ", ".join(_s(x["end_us"]) for x in c["not_limp"]) if c["not_limp"]
+                    else "  limp all the time")
     if partial:
         head.insert(1, _cut(f"PARTIAL      up to {c['partial_to_s']:.1f} s: Kilo was still in this boot when it was fetched"))
     if gone:
@@ -249,12 +257,13 @@ def text(c: dict[str, Any]) -> str:
     obs = [(recording.NO_TIME, f"{o['file']} (\"{o['play']}\"): the recording has {len(c['fells']) or 'no'} FELL; read it: "
             "the card cannot tell what it says") for o in c["observations"]]
     held = f"; the watch held {c['held_plays']} plays back {c['holds']} times" if c["holds"] else ""
+    replaced = f"; {c['replaced']} key{'s' if c['replaced'] != 1 else ''} replaced by a newer one" if c["replaced"] else ""
     ss = [
         sect("falls", [(f["t_us"], _fall(f, [x for x in c["fells"] if x["fall"] == i])) for i, f in enumerate(c["falls"])], c["events"], f"board events, {c['states']} states", least=6),
         sect("stopped", [(o["t_us"], _stop(o)) for o in c["stops"]], c["plays"] + c["walks"], f"moves: {moves}", least=3),
         sect("near misses", [(o["t_us"], _off(o)) for o in c["near"]], c["plays"] + c["walks"], f"moves: {moves}", unwatched + held,
              least=3),
-        sect("refused", _refused(c["refused"]), c["presses"], f"key presses, {c['requests']} requests"),
+        sect("refused", _refused(c["refused"]), c["presses"], f"key presses, {c['requests']} requests", replaced),
         sect("overloads", [(o["move_us"], f"{o['move']}: {o['load_kgcm']:.2f} kg cm on the "
                             f"{_joint(o['joint'])} (a servo holds {c['hold_kgcm']:.2f}) "
                             f"for {o['over_s']:.2f} s: {'a probe, ' if o['limit'] == P.LimitSays.PROBE else ''}{o['end']}") for o in c["loads"]],
@@ -265,7 +274,7 @@ def text(c: dict[str, Any]) -> str:
         sect("observations", obs, c["observation_files"], "files", least=3),
     ]
     if c["refused"]:
-        ss[3].count = f"{len(c['refused'])} of {c['presses']} key presses and {c['requests']} requests"
+        ss[3].count = f"{len(c['refused'])} of {c['presses']} key presses and {c['requests']} requests{replaced}"
     felt, lying = len(c["fells"]), sum(not f["fells"] for f in c["falls"])
     if c["falls"]:
         tumbles = len(c["falls"]) - lying
