@@ -6,7 +6,7 @@ namespace behaviour {
 
 namespace {
 
-constexpr double kLn2 = 0.6931471805599453;  // math.log(2), correctly rounded
+constexpr double kLn2 = 0.6931471805599453;  // ln 2
 
 }  // namespace
 
@@ -25,7 +25,7 @@ double Drives::battery_cap(const Personality& p, uint16_t battery_mv) const {
   return d_clamp(((double)battery_mv - lo) / (hi - lo), 0.0, 1.0);
 }
 
-void Drives::update(double dt, const DriveInputs& in, const Personality& p, PyRandom* rng) {
+void Drives::update(double dt, const DriveInputs& in, const Personality& p) {
   if (dt <= 0) return;
   Activity act = in.activity;
   // energy
@@ -44,13 +44,6 @@ void Drives::update(double dt, const DriveInputs& in, const Personality& p, PyRa
   arousal *= d_exp(-kLn2 * dt / p.arousal_half_life_s);
   if (in.startle > 0) arousal = d_max(arousal, d_min(1.0, in.startle) * p.arousal_startle);
   if (in.approaching) arousal = d_max(arousal, p.arousal_approach);
-  // noise
-  if (p.drive_noise > 0 && rng != nullptr) {
-    double k = p.drive_noise * d_sqrt(dt);
-    energy += rng->gauss(0, k);
-    curiosity += rng->gauss(0, k);
-    sociability += rng->gauss(0, k);
-  }
   energy = d_clamp(d_min(energy, battery_cap(p, in.battery_mv)), 0.0, 1.0);
   curiosity = d_clamp(curiosity, 0.0, 1.0);
   sociability = d_clamp(sociability, 0.0, 1.0);

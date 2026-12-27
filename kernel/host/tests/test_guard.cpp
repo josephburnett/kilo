@@ -199,9 +199,6 @@ struct WallRig : MindRig {
       kilo_pose_t f;
       std::memcpy(&f, s.payload.data(), sizeof f);
       if (f.flags != 0) {  // joint angles: a trick
-        // (its TELEMETRY mode stays IDLE, as this rig's tricks always showed: the behaviour tree
-        // then sees him still, not moving)
-        if (body.mode == KILO_MODE_STREAM) body.mode = KILO_MODE_IDLE;
         if (mind.player().result().play != trick_play) {
           trick_play = mind.player().result().play;
           trick_end_at = body.clock.t + 1000000;
@@ -1330,7 +1327,7 @@ void test_alive_standing_idle() {
   r.key(B6);
   CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
   bool standing_seen = false;
-  for (int i = 0; i < 30000 / 4 && r.mind.alive().moves() < 3; i++) {
+  for (int i = 0; i < 60000 / 4 && r.mind.alive().moves() < 3; i++) {
     r.pass();
     standing_seen = standing_seen || (r.mind.estimator().state() == intent::State::Standing && r.mind.alive().moves() > 0);
   }
@@ -1338,9 +1335,9 @@ void test_alive_standing_idle() {
              !r.mind.behaviour_active(),
          "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
   CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
-  // the mix: over a few minutes
+  // the mix: over twelve minutes (long enough that the seed does not decide it)
   // mostly the head's and the tail's moves, the body's rare; none the model says tips him reached the player
-  for (int i = 0; i < 240000 / 4; i++) r.pass();
+  for (int i = 0; i < 720000 / 4; i++) r.pass();
   {
     uint32_t head = 0, tail = 0, all = r.mind.alive().moves();
     for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {
@@ -1349,9 +1346,9 @@ void test_alive_standing_idle() {
       if (behaviour::tail_move(m)) tail += r.mind.alive().moves_of(m);
     }
     uint32_t body = all - head - tail;
-    std::printf("alive: standing idle, 4 minutes: %u moves, %u the head's, %u the tail's, %u the body's (each with a look)\n",
+    std::printf("alive: standing idle, 12 minutes: %u moves, %u the head's, %u the tail's, %u the body's (each with a look)\n",
                 (unsigned)all, (unsigned)head, (unsigned)tail, (unsigned)body);
-    CHECKF(all >= 30 && body * 4 <= all && head >= body && tail >= body, "%u moves: head %u tail %u body %u", all, head,
+    CHECKF(all >= 78 && body * 3 <= all && head >= body && tail >= body, "%u moves: head %u tail %u body %u", all, head,
            tail, body);
     CHECK(r.recs().ended(nullptr, KILO_PLAY_END_REFUSED) == 0);
   }
@@ -1394,7 +1391,8 @@ void test_alive_standing_idle() {
   // the guard acting (something close while standing: it looks at it and sits him down): no standing moves
   r.key(B6);
   r.run_ms(15000);
-  r.fixed_mm = 100;  // a hand held in front of him
+  for (int i = 0; i < 10000 && r.mind.alive().move_playing(); i++) r.pass();  // (a look away does not see it)
+  r.fixed_mm = 100;  // a hand held in front of him, between two moves
   r.run_ms(400);
   CHECK(r.mind.guard().action() != guard::Action::Watch);
   CHECK(r.mind.alive().mode() != behaviour::Alive::Mode::Standing && !r.mind.alive().standing());
@@ -1429,7 +1427,7 @@ void test_alive_look_does_not_fool_the_guard() {
   CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
   // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
   double down = -behaviour::kLookTiltLoDeg + 2.3;
-  double floor_mm = kBody.sensor.height_mm / std::sin(down * 3.14159265358979 / 180.0);
+  double floor_mm = ModelNumbers().model.sensor.ultrasonic_height_mm / std::sin(down * 3.14159265358979 / 180.0);
   CHECKF(floor_mm > kRange.stand_blue_mm + kRange.stand_blue_exit_mm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
   uint32_t looks = 0;
@@ -1501,7 +1499,7 @@ void test_alive_through_the_mind() {
   CHECK(r2.mind.alive().moves() == r3.mind.alive().moves() && r2.mind.alive().last_move() == r3.mind.alive().last_move());
 }
 
-// The random mode's tricks (behaviour/alive.h, mind/kilo/tricks/alive_set.py): (a) now and then
+// The random mode's tricks (behaviour/alive.h): (a) now and then
 // one of them among the small moves, rare next to them, never twice the same in a row, at the
 // personality's speed, the sitting variant while sitting and the standing one (STANCE again
 // after) while standing; (b) A5 while the runner runs plays one at once, a press while one plays

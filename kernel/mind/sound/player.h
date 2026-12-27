@@ -28,11 +28,11 @@
 #ifndef KILO_MIND_SOUND_PLAYER_H
 #define KILO_MIND_SOUND_PLAYER_H
 #include <stdint.h>
-#include "behaviour/random.h"
 #include "platform.h"
 #include "proto/kilo_protocol.h"
 #include "sound/render.h"
 #include "sound/sound.h"
+#include "util/seeded_random.h"
 
 namespace kilo {
 namespace sound {
@@ -108,7 +108,7 @@ class SoundPlayer {
 
   Clock& clock_;
   Log& log_;
-  behaviour::PyRandom rng_;
+  SeededRandom rng_;
   const Sound* sounds_ = nullptr;
   uint32_t n_ = 0;
   SoundOutput* out_ = nullptr;
@@ -148,7 +148,7 @@ class Chatter {
   uint32_t said() const { return said_; }
 
  private:
-  behaviour::PyRandom rng_;
+  SeededRandom rng_;
   Mode mode_ = Mode::None;
   double next_at_ = 0;
   uint32_t said_ = 0;

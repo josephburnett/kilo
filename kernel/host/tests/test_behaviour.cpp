@@ -1,15 +1,9 @@
-// The behaviour layer: the engine, drives and selector cases of
-// mind/tests/test_behaviour.py by hand, then behaviour_vectors.txt
-// (gen_behaviour_vectors.py): the Python runner's ticks over scripted
-// scenarios, which the C++ runner must repeat choice for choice, path for
-// path, with the same drives, scores and calls on the body, from the same
-// seed (the RNG is Python's Mersenne Twister, checked first).
+// The behaviour layer: the tree's nodes, the drives, the selector, and the runner over scripted days on a
+// body that records what it is asked: what he chooses, when, and what he asks of the body.
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <deque>
-#include <memory>
+#include <functional>
 #include <string>
 #include <vector>
 #include "behaviour/runner.h"
@@ -72,7 +66,7 @@ class Counter : public Action {
 
 struct Ctx {
   Clock clock;
-  PyRandom rng{1};
+  SeededRandom rng{1};
   Context ctx;
   Ctx() {
     ctx.clock = Clock::read;
@@ -88,7 +82,7 @@ bool path_is(const Context& c, std::vector<std::string> want) {
   return true;
 }
 
-// ---- RNG, engine ---------------------------------------------------------------------------
+// ---- the tree ---------------------------------------------------------------------------
 
 void test_selector_rechecks_and_preempts() {
   Ctx c;
@@ -207,7 +201,7 @@ void test_sequence_memory_parallel_decorators() {
   // chance: seeded, about p, sticky while its child runs
   auto chance_run = [](uint64_t seed) {
     Ctx k;
-    k.rng.seed_with(seed);
+    k.rng = SeededRandom(seed);
     Probe cp("p", SUCCESS);
     Chance ch(0.3, &cp, "Chance(0.3)");
     std::vector<bool> out;
@@ -234,7 +228,7 @@ void test_sequence_memory_parallel_decorators() {
 // ---- drives -----------------------------------------------------------------------------
 
 void run_drives(Drives& d, double seconds, const DriveInputs& in, const Personality& cfg = kPersonality) {
-  for (int i = 0; i < (int)(seconds / 0.1 + 0.5); i++) d.update(0.1, in, cfg, nullptr);
+  for (int i = 0; i < (int)(seconds / 0.1 + 0.5); i++) d.update(0.1, in, cfg);
 }
 
 void test_drives() {
@@ -265,28 +259,25 @@ void test_drives() {
   in = DriveInputs();
   in.activity = Activity::Rest;
   in.battery_mv = (uint16_t)((kPersonality.battery_empty_mv + kPersonality.battery_full_mv) / 2);  // halfway
-  b.update(0.1, in, kPersonality, nullptr);
+  b.update(0.1, in, kPersonality);
   CHECK(std::fabs(b.energy - 0.5) < 1e-9);
   in.battery_mv = (uint16_t)kPersonality.battery_empty_mv;
-  b.update(0.1, in, kPersonality, nullptr);
+  b.update(0.1, in, kPersonality);
   CHECK(b.energy == 0.0);
   // arousal: spike, half-life
   Drives a;
   a.arousal = 0;
   in = DriveInputs();
   in.startle = 1.0;
-  a.update(0.1, in, kPersonality, nullptr);
+  a.update(0.1, in, kPersonality);
   CHECK(std::fabs(a.arousal - 0.9) < 1e-12);
   run_drives(a, 3.0, DriveInputs());
   CHECK(std::fabs(a.arousal - 0.45) < 0.0045);
   in = DriveInputs();
   in.approaching = true;
-  a.update(0.1, in, kPersonality, nullptr);
+  a.update(0.1, in, kPersonality);
   CHECK(std::fabs(a.arousal - 0.6) < 1e-12);
-  // bounds with noise
-  Personality noisy = kPersonality;
-  noisy.drive_noise = 0.2;
-  PyRandom rng(3);
+  // bounds
   Drives n;
   bool inside = true;
   const Activity acts[4] = {Activity::Rest, Activity::Explore, Activity::Social, Activity::Idle};
@@ -295,7 +286,7 @@ void test_drives() {
     in.activity = acts[i / 3000 % 4];
     in.social = i % 7 == 0;
     in.startle = i % 500 == 0 ? 1.0 : 0.0;
-    n.update(0.1, in, noisy, &rng);
+    n.update(0.1, in, kPersonality);
     for (double v : {n.energy, n.curiosity, n.sociability, n.arousal}) inside = inside && v >= 0.0 && v <= 1.0;
   }
   CHECK(inside);
@@ -313,17 +304,16 @@ struct SelRig {
   BehaviourEntry entries[kBehaviours];
   Ctx c;
   // sel_cfg(): idle base 0.4, explore curiosity, nap fatigue, greet face, startle arousal
+  void only(BehaviourId b, Term t, double w) {
+    for (Weight& x : cfg.weights[b]) x = {};
+    cfg.weights[b][0] = {1, {t}, w};
+  }
   SelRig(double noise, double period, double margin, double dwell) {
-    cfg.n_weights[kIdle] = 1;
-    cfg.weights[kIdle][0] = {1, {kBase, 0, 0}, 0.4};
-    cfg.n_weights[kExplore] = 1;
-    cfg.weights[kExplore][0] = {1, {kCuriosity, 0, 0}, 1.0};
-    cfg.n_weights[kNap] = 1;
-    cfg.weights[kNap][0] = {1, {kFatigue, 0, 0}, 1.0};
-    cfg.n_weights[kGreet] = 1;
-    cfg.weights[kGreet][0] = {1, {kFace, 0, 0}, 1.0};
-    cfg.n_weights[kStartle] = 1;
-    cfg.weights[kStartle][0] = {1, {kArousal, 0, 0}, 1.0};
+    only(kIdle, kBase, 0.4);
+    only(kExplore, kCuriosity, 1.0);
+    only(kNap, kFatigue, 1.0);
+    only(kGreet, kFace, 1.0);
+    only(kStartle, kArousal, 1.0);
     cfg.sel_noise = noise;
     cfg.sel_noise_period_s = period;
     cfg.sel_margin = margin;
@@ -435,417 +425,354 @@ void test_selector() {
     tick_root(sel, r.c.ctx);
     CHECK(sel.last().chosen == kIdle && std::strcmp(sel.last().reason, "free") == 0);
   }
-  {  // test_build_root_names
-    Library lib(kPersonality);
-    CHECK(lib.root().switches() == 0);
-  }
 }
 
-// ---- the golden runs -------------------------------------------------------------------------
+// ---- the runner over scripted days -------------------------------------------------------------
 
-std::vector<std::string> split(const std::string& s) {
-  std::vector<std::string> out;
-  size_t i = 0;
-  while (i < s.size()) {
-    while (i < s.size() && s[i] == ' ') i++;
-    size_t j = i;
-    while (j < s.size() && s[j] != ' ') j++;
-    if (j > i) out.push_back(s.substr(i, j - i));
-    i = j;
-  }
-  return out;
-}
-
-double num(const std::string& s) { return std::strtod(s.c_str(), nullptr); }
-
-struct GoldBody : BodyIface {
+struct FakeBody : BodyIface {
+  struct Call {
+    double t;
+    std::string what;  // posture, balance, look, play, beep
+    std::string name;  // posture's or trick's
+    int balance;       // posture's (-1: the name decides), or set_balance's 0 or 1
+    double pan, tilt;
+  };
+  const Clock& clock;
   Snapshot snap;
-  uint32_t ticks = 0;
-  std::vector<std::vector<std::string>> calls;
-  uint32_t handle = 0;
-  uint32_t play_start = 0;
-  char buf[2][40];
-
+  std::vector<Call> calls;
+  uint32_t ticks = 0, handle = 0, play_start = 0, cancels = 0;
+  explicit FakeBody(const Clock& c) : clock(c) {
+    snap.has_epoch = true;
+    snap.epoch = 1;
+    snap.mode = KILO_MODE_IDLE;
+    snap.battery_mv = 8200;
+    snap.battery_level = KILO_PACK_LEVEL_OK;
+  }
   void snapshot(Snapshot& out) override { out = snap; }
   void on_tick() override { ticks++; }
   bool posture(const char* name, int8_t balance) override {
-    calls.push_back({"posture", name, balance < 0 ? "-" : std::to_string(balance)});
+    calls.push_back({clock.t, "posture", name, balance, 0, 0});
     return true;
   }
   bool set_balance(bool enable) override {
-    calls.push_back({"set_balance", enable ? "1" : "0"});
+    calls.push_back({clock.t, "balance", "", enable, 0, 0});
     return true;
   }
   bool look(double pan, double tilt) override {
-    std::snprintf(buf[0], sizeof buf[0], "%.17g", pan);
-    std::snprintf(buf[1], sizeof buf[1], "%.17g", tilt);
-    calls.push_back({"look", buf[0], buf[1]});
+    calls.push_back({clock.t, "look", "", 0, pan, tilt});
     return true;
   }
   uint32_t play(const char* trick) override {
-    calls.push_back({"play", trick});
+    calls.push_back({clock.t, "play", trick, 0, 0, 0});
     play_start = ticks;
     return ++handle;
   }
-  // the generator's coroutine sees two more body ticks, so the action succeeds on the third
   Status play_status(uint32_t) override { return ticks >= play_start + 3 ? Status::Success : Status::Running; }
-  void play_cancel(uint32_t) override {}
-  void beep(const uint16_t (*)[2], int n) override { calls.push_back({"beep", std::to_string(n)}); }
-};
-
-struct GoldSource : PerceptSource {
-  bool face = false, pet = false, approaching = false;
-  bool has_face = false, has_pet = false, has_approaching = false, has_face_pan = false, has_startle = false;
-  double face_pan = 0, startle = 0;
-  void provide(BehaviourPercepts& p, double* s) override {
-    if (has_face) p.face = face;
-    if (has_pet) p.pet = pet;
-    if (has_approaching) p.approaching = approaching;
-    if (has_face_pan) {
-      p.has_face_pan = true;
-      p.face_pan = face_pan;
-    }
-    *s = has_startle ? startle : 0.0;
-  }
-};
-
-bool paused_fn(void* arg) { return *static_cast<bool*>(arg); }
-
-struct Golden {
-  std::deque<std::string> strings;  // the personality's strings live here (a deque: they never move)
-  Personality cfg = {};
-  std::string name;
-  double t0 = 0, t = 0;
-  uint64_t seed = 0;
-  std::unique_ptr<GoldBody> body;
-  std::unique_ptr<GoldSource> source;
-  std::unique_ptr<Runner> runner;
-  CaptureLog log;
-  bool paused = false;
-  bool source_on = false;
-  // this tick
-  bool in_tick = false;
-  int k = -1;
-  size_t call_i = 0;
-  std::vector<std::string> want_key;  // the expected choice/path (k line), carried over ticks
-  int ticks = 0, k_lines = 0, d_lines = 0, calls = 0, scenarios = 0;
-  bool stopped = false;
-  double max_drive_diff = 0;
-
-  const char* keep(const std::string& s) {
-    strings.push_back(s);
-    return strings.back().c_str();
-  }
-
-  std::vector<std::string> actual_key() {
-    const TickRecord& rec = runner->record();
-    if (rec.paused) return {"paused"};
-    const Choice& c = *rec.choice;
-    std::vector<std::string> out = {c.name ? c.name : "-", c.reason, c.has_status ? status_name(c.status) : "-"};
-    for (int i = 0; i < rec.path_n; i++) out.push_back(rec.path[i]);
+  void play_cancel(uint32_t) override { cancels++; }
+  void beep(const uint16_t (*)[2], int) override { calls.push_back({clock.t, "beep", "", 0, 0, 0}); }
+  std::vector<Call> of(const char* what, double from = 0) const {
+    std::vector<Call> out;
+    for (const Call& c : calls)
+      if (c.what == what && c.t >= from) out.push_back(c);
     return out;
   }
-
-  void end_tick() {
-    if (!in_tick) return;
-    in_tick = false;
-    CHECKF(call_i == body->calls.size(), "%s tick %d: %zu calls not expected (first %s)", name.c_str(), k,
-           body->calls.size() - call_i, call_i < body->calls.size() ? body->calls[call_i][0].c_str() : "");
-    std::vector<std::string> got = actual_key();
-    if (got != want_key) {
-      std::string a, b;
-      for (auto& s : got) a += s + " ";
-      for (auto& s : want_key) b += s + " ";
-      CHECKF(false, "%s tick %d: got [%s] want [%s]", name.c_str(), k, a.c_str(), b.c_str());
-    }
-  }
-
-  void start(const std::vector<std::string>& w) {
-    end_tick();
-    runner.reset();
-    body.reset(new GoldBody());
-    source.reset(new GoldSource());
-    cfg = Personality();
-    name = w[1];
-    seed = std::strtoull(w[2].c_str(), nullptr, 10);
-    t0 = num(w[3]);
-    paused = false;
-    source_on = false;
-    want_key.clear();
-    stopped = false;
-    scenarios++;
-    // the FakeBody's initial snapshot
-    Snapshot& s = body->snap;
-    s = Snapshot();
-    s.has_epoch = true;
-    s.epoch = 1;
-    s.mode = KILO_MODE_IDLE;
-    s.battery_mv = 8200;
-    s.battery_level = KILO_PACK_LEVEL_OK;
-  }
-
-  void set(const std::string& key, const std::string& v) {
-    static const struct {
-      const char* key;
-      double Personality::*field;
-    } kDoubles[] = {
-        {"drives.initial.energy", &Personality::initial_energy},
-        {"drives.initial.curiosity", &Personality::initial_curiosity},
-        {"drives.initial.sociability", &Personality::initial_sociability},
-        {"drives.initial.arousal", &Personality::initial_arousal},
-        {"drives.energy.drain_active", &Personality::drain_active},
-        {"drives.energy.drain_idle", &Personality::drain_idle},
-        {"drives.energy.recover_rest", &Personality::recover_rest},
-        {"drives.energy.battery_full_mv", &Personality::battery_full_mv},
-        {"drives.energy.battery_empty_mv", &Personality::battery_empty_mv},
-        {"drives.curiosity.growth", &Personality::curiosity_growth},
-        {"drives.curiosity.satisfy", &Personality::curiosity_satisfy},
-        {"drives.sociability.growth", &Personality::sociability_growth},
-        {"drives.sociability.satisfy", &Personality::sociability_satisfy},
-        {"drives.arousal.startle", &Personality::arousal_startle},
-        {"drives.arousal.approach", &Personality::arousal_approach},
-        {"drives.arousal.half_life_s", &Personality::arousal_half_life_s},
-        {"drives.noise", &Personality::drive_noise},
-        {"selector.noise", &Personality::sel_noise},
-        {"selector.noise_period_s", &Personality::sel_noise_period_s},
-        {"selector.margin", &Personality::sel_margin},
-        {"selector.min_dwell_s", &Personality::sel_min_dwell_s},
-        {"safety.wind_down_s", &Personality::wind_down_s},
-        {"safety.fallen_settle_s", &Personality::fallen_settle_s},
-        {"behaviours.idle.look_every_s", &Personality::idle_look_every_s},
-        {"behaviours.idle.look_chance", &Personality::idle_look_chance},
-        {"behaviours.idle.look_pan_deg", &Personality::idle_look_pan_deg},
-        {"behaviours.idle.look_tilt_deg", &Personality::idle_look_tilt_deg},
-        {"behaviours.explore.look_every_s", &Personality::explore_look_every_s},
-        {"behaviours.explore.look_pan_deg", &Personality::explore_look_pan_deg},
-        {"behaviours.explore.look_tilt_deg", &Personality::explore_look_tilt_deg},
-        {"behaviours.nap.min_s", &Personality::nap_min_s},
-        {"behaviours.greet.cooldown_s", &Personality::greet_cooldown_s},
-        {"behaviours.startle.hold_s", &Personality::startle_hold_s},
-        {"alive.trick_every_s", &Personality::alive_trick_every_s},
-        {"alive.trick_speed", &Personality::alive_trick_speed},
-    };
-    for (const auto& d : kDoubles)
-      if (key == d.key) {
-        cfg.*(d.field) = num(v);
-        return;
-      }
-    if (key == "name") cfg.name = keep(v);
-    else if (key == "behaviours.idle.posture") cfg.idle_posture = keep(v);
-    else if (key == "behaviours.explore.posture") cfg.explore_posture = keep(v);
-    else if (key == "behaviours.nap.posture") cfg.nap_posture = keep(v);
-    else if (key == "behaviours.greet.trick") cfg.greet_trick = keep(v);
-    else if (key == "behaviours.explore.looks") cfg.explore_looks = (uint32_t)num(v);
-    else if (key == "alive.tricks") {  // the alive layer's (not the tree's): read, the names kept
-      cfg.n_alive_tricks = 0;
-      size_t at = 0;
-      while (at <= v.size() && cfg.n_alive_tricks < Personality::kMaxAliveTricks) {
-        size_t comma = v.find(',', at);
-        std::string one = v.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
-        if (!one.empty()) cfg.alive_tricks[cfg.n_alive_tricks++] = keep(one);
-        if (comma == std::string::npos) break;
-        at = comma + 1;
-      }
-    } else if (key == "selector.urgent") {
-      cfg.urgent = 0;
-      for (int b = 0; b < kBehaviours; b++)
-        if (("," + v + ",").find("," + std::string(behaviour_name((uint8_t)b)) + ",") != std::string::npos)
-          cfg.urgent |= (uint8_t)(1u << b);
-    } else CHECKF(false, "unknown personality key %s", key.c_str());
-  }
-
-  void weight(const std::vector<std::string>& w) {
-    int b = 0;
-    while (b < kBehaviours && w[1] != behaviour_name((uint8_t)b)) b++;
-    Weight x = {(uint8_t)std::atoi(w[2].c_str()),
-                {(uint8_t)std::atoi(w[3].c_str()), (uint8_t)std::atoi(w[4].c_str()), (uint8_t)std::atoi(w[5].c_str())},
-                num(w[6])};
-    cfg.weights[b][cfg.n_weights[b]++] = x;
-  }
-
-  void tick(int kk) {
-    end_tick();
-    if (!runner) {
-      runner.reset(new Runner(*body, cfg, log, seed));
-      runner->set_clock(Clock::read, &clock_);
-      runner->set_paused(paused_fn, &paused);
-    }
-    if (source_on) runner->set_percept_source(source.get());
-    k = kk;
-    clock_.t = t0 + kk * 0.1;
-    body->calls.clear();
-    call_i = 0;
-    runner->step();
-    ticks++;
-    in_tick = true;
-  }
-
-  void call(const std::vector<std::string>& w) {
-    calls++;
-    if (call_i >= body->calls.size()) {
-      CHECKF(false, "%s tick %d: missing call %s", name.c_str(), k, w[1].c_str());
-      return;
-    }
-    const std::vector<std::string>& got = body->calls[call_i++];
-    bool same = got.size() == w.size() - 1;
-    for (size_t i = 0; same && i < got.size(); i++) {
-      const std::string& want = w[i + 1];
-      char* end;
-      double v = std::strtod(want.c_str(), &end);
-      if (*end == '\0' && !want.empty() && want != "-") same = std::strtod(got[i].c_str(), nullptr) == v;
-      else same = got[i] == want;
-    }
-    std::string a;
-    for (auto& s : got) a += s + " ";
-    CHECKF(same, "%s tick %d: call %s, got %s", name.c_str(), k, w[1].c_str(), a.c_str());
-  }
-
-  void drives(const std::vector<std::string>& w) {
-    d_lines++;
-    const Drives& d = runner->record().drives;
-    double want[4] = {num(w[1]), num(w[2]), num(w[3]), num(w[4])};
-    double got[4] = {d.energy, d.curiosity, d.sociability, d.arousal};
-    for (int i = 0; i < 4; i++) {
-      double diff = std::fabs(got[i] - want[i]);
-      if (diff > max_drive_diff) max_drive_diff = diff;
-      CHECKF(diff <= 1e-12, "%s tick %d: drive %d %.17g want %.17g", name.c_str(), k, i, got[i], want[i]);
-    }
-  }
-
-  void scores(const std::vector<std::string>& w) {
-    const Choice& c = *runner->record().choice;
-    for (int b = 0; b < kBehaviours; b++) {
-      if (w[b + 1] == "-") {
-        CHECKF(!c.has_scores, "%s tick %d: scores where Python has none", name.c_str(), k);
-        continue;
-      }
-      CHECKF(c.has_scores && std::fabs(c.scores[b] - num(w[b + 1])) <= 1e-12, "%s tick %d: score %d %.17g want %s",
-             name.c_str(), k, b, c.scores[b], w[b + 1].c_str());
-    }
-  }
-
-  void snap(const std::vector<std::string>& w) {
-    Snapshot& s = body->snap;
-    const std::string& key = w[1];
-    bool none = w[2] == "-";
-    if (key == "epoch") s.epoch = std::atoi(w[2].c_str());
-    else if (key == "mode") s.mode = std::atoi(w[2].c_str());
-    else if (key == "fallen") s.fallen = w[2] == "1";
-    else if (key == "moving") s.moving = w[2] == "1";
-    else if (key == "level") s.battery_level = (uint8_t)std::atoi(w[2].c_str());
-    else if (key == "battery") {
-      s.battery_mv = none ? 0 : (uint16_t)std::atoi(w[2].c_str());
-    } else if (key == "event") {
-      if (s.n_events == Snapshot::kEvents) {
-        for (int i = 1; i < s.n_events; i++) s.events[i - 1] = s.events[i];
-        s.n_events--;
-      }
-      s.events[s.n_events++] = {(uint8_t)std::atoi(w[2].c_str()), (int16_t)std::atoi(w[3].c_str()), 0,
-                                (uint8_t)s.epoch};
-      s.event_count++;
-    } else CHECKF(false, "unknown snapshot key %s", key.c_str());
-  }
-
-  void src(const std::vector<std::string>& w) {
-    source_on = true;
-    GoldSource& s = *source;
-    const std::string& key = w[1];
-    if (key == "face") {
-      s.has_face = true;
-      s.face = w[2] == "1";
-    } else if (key == "pet") {
-      s.has_pet = true;
-      s.pet = w[2] == "1";
-    } else if (key == "approaching") {
-      s.has_approaching = true;
-      s.approaching = w[2] == "1";
-    } else if (key == "face_pan") {
-      s.has_face_pan = true;
-      s.face_pan = num(w[2]);
-    } else if (key == "startle") {
-      s.has_startle = true;
-      s.startle = num(w[2]);
-    } else CHECKF(false, "unknown percept %s", key.c_str());
-  }
-
-  Clock clock_;
 };
 
-void test_rng_line(const std::vector<std::string>& w) {
-  uint64_t seed = std::strtoull(w[1].c_str(), nullptr, 10);
-  PyRandom r(seed);
-  if (w[0] == "R") {
-    for (size_t i = 2; i < w.size(); i++) {
-      double v = r.random();
-      CHECKF(v == num(w[i]), "random.Random(%llu) draw %zu: %.17g want %s", (unsigned long long)seed, i - 2, v,
-             w[i].c_str());
+struct FakeSource : PerceptSource {
+  bool on = false;     // a face, a little to his left
+  double startle = 0;  // a bump the IMU saw
+  bool rushed = false;  // something near, coming fast
+  void provide(BehaviourPercepts& p, double* s) override {
+    p.face = on;
+    p.has_face_pan = on;
+    p.face_pan = 12;
+    p.near = p.approaching = rushed;
+    *s = startle;
+  }
+};
+
+struct FakeEvents : record::EventLog {
+  std::vector<std::string> chosen, reasons;
+  void key_outcome(uint16_t, const char*, const char*, uint8_t, uint8_t, const char*) override {}
+  void request(uint8_t, uint8_t, bool, uint8_t, uint8_t, uint8_t, uint32_t, const char*, const char*) override {}
+  void want(const kilo_now_want_t&, const char*, const char*, const char*) override {}
+  void move_refused(const char*, const char*) override {}
+  void choice(const char* name, const char* reason, uint8_t, uint8_t, uint8_t, uint8_t) override {
+    chosen.push_back(name);
+    reasons.push_back(reason);
+  }
+};
+
+// Drives a few times faster than Kilo's own, so that a day passes in minutes.
+Personality day() {
+  Personality p = kPersonality;
+  p.initial_energy = 0.75;
+  p.drain_active = 0.01;
+  p.drain_idle = 0.002;
+  p.recover_rest = 0.01;
+  p.explore_looks = 8;
+  return p;
+}
+
+struct Day {
+  struct Tick {
+    double t;
+    std::string chosen, reason, path;
+    Drives drives;
+    BehaviourPercepts percepts;
+  };
+  Clock clock;
+  Personality cfg = day();
+  FakeBody body{clock};
+  FakeSource source;
+  FakeEvents events;
+  CaptureLog log;
+  bool paused = false;
+  Runner runner;
+  std::vector<Tick> hist;
+  explicit Day(uint64_t seed) : runner(body, cfg, log, seed) {
+    clock.t = 0;
+    runner.set_clock(Clock::read, &clock);
+    runner.set_percept_source(&source);
+    runner.set_events(&events);
+    runner.set_paused([](void* a) { return *static_cast<bool*>(a); }, &paused);
+  }
+  // Tick until the clock reads t (or he asked for poweroff).
+  void until(double t) {
+    while (clock.t < t - 1e-9 && !runner.stopped()) {
+      const TickRecord& r = runner.step();
+      if (!r.paused) {
+        std::string path;
+        for (int i = 0; i < r.path_n; i++) path += std::string(i ? "/" : "") + r.path[i];
+        hist.push_back({r.t, r.choice->name, r.choice->reason, path, r.drives, r.percepts});
+      }
+      clock.t += 0.1;
     }
-  } else {
-    double mu = num(w[2]), sigma = num(w[3]);
-    for (size_t i = 4; i < w.size(); i++) {
-      double v = r.gauss(mu, sigma);
-      CHECKF(std::fabs(v - num(w[i])) <= 1e-15, "gauss %zu: %.17g want %s", i - 4, v, w[i].c_str());
+  }
+  std::vector<std::string> segments() const {
+    std::vector<std::string> out;
+    for (const Tick& h : hist)
+      if (out.empty() || out.back() != h.chosen) out.push_back(h.chosen);
+    return out;
+  }
+  int first(const char* name, int from = 0) const {
+    for (size_t i = (size_t)from; i < hist.size(); i++)
+      if (hist[i].chosen == name) return (int)i;
+    return -1;
+  }
+};
+
+int index_of(const std::vector<std::string>& v, const char* s, int from = 0) {
+  for (size_t i = from < 0 ? v.size() : (size_t)from; i < v.size(); i++)
+    if (v[i] == s) return (int)i;
+  return -1;
+}
+
+// Seven minutes alone: he sits, looks around when he grows curious, naps when he is tired, and greets the
+// face that shows up after six.
+void test_a_plausible_day() {
+  for (uint64_t seed : {42u, 1u, 7u}) {
+    Day d(seed);
+    d.until(360);
+    d.source.on = true;
+    d.until(380);
+    d.source.on = false;
+    d.until(420);
+    std::vector<std::string> segs = d.segments();
+    int explore = index_of(segs, "explore"), nap = index_of(segs, "nap", explore), greet = index_of(segs, "greet", nap);
+    CHECKF(segs[0] == "idle" && 0 < explore && explore < nap && nap < greet, "seed %u: %d %d %d", (unsigned)seed,
+           explore, nap, greet);
+    if (explore < 0 || nap < 0 || greet < 0) continue;
+    CHECKF(d.hist[d.first("explore")].drives.curiosity > 0.35 && d.hist[d.first("nap")].drives.energy < 0.55, "curiosity %.2f energy %.2f",
+           d.hist[d.first("explore")].drives.curiosity, d.hist[d.first("nap")].drives.energy);
+    double at = d.hist[d.first("greet")].t;
+    CHECKF(at >= 360 - 1e-6 && at < 361, "greeted at %.1f", at);
+    CHECKF(segs.size() < 40, "%zu switches in seven minutes", segs.size());
+    // each choice is a record, and the path leads from the root through it
+    CHECK(d.events.chosen == segs);
+    for (const Day::Tick& h : d.hist) CHECK(h.path.rfind("root/" + h.chosen, 0) == 0);
+    // what the body was asked
+    double nap_at = d.hist[d.first("nap")].t;
+    std::vector<FakeBody::Call> p = d.body.of("posture");
+    bool stood = false, sat = false, rested = false, released = false, met = false;
+    for (size_t i = 0; i < p.size(); i++) {
+      stood = stood || p[i].name == "stand";
+      sat = sat || p[i].name == "sit";
+      rested = rested || (p[i].name == "rest" && p[i].t >= nap_at);
+      if (i > 0) CHECKF(p[i].name != p[i - 1].name || p[i].balance != p[i - 1].balance, "%s sent twice", p[i].name.c_str());
     }
+    for (const FakeBody::Call& c : d.body.of("balance", nap_at)) released = released || c.balance == 0;
+    for (const FakeBody::Call& c : d.body.of("look")) met = met || (c.pan == 12 && c.tilt == 0);
+    CHECK(stood && sat && rested && released && met);
+    std::vector<FakeBody::Call> plays = d.body.of("play");
+    CHECK(plays.size() == 1 && plays[0].name == "hi");  // once: the cooldown holds it
+    CHECK(d.body.of("look").size() > 20 && d.body.ticks == d.runner.ticks());
+    for (const FakeBody::Call& c : d.body.of("look"))
+      CHECKF(std::fabs(c.pan) <= 70 && c.tilt >= -15 && c.tilt <= 30, "look %g %g", c.pan, c.tilt);
   }
 }
 
-void replay(const char* path) {
-  FILE* f = std::fopen(path, "r");
-  if (f == nullptr) {
-    CHECKF(false, "cannot open %s", path);
-    return;
+void test_the_seed_decides() {
+  auto looks = [](uint64_t seed) {
+    Day d(seed);
+    d.until(120);
+    std::vector<double> out;
+    for (const FakeBody::Call& c : d.body.calls) out.insert(out.end(), {c.t, c.pan, c.tilt});
+    return out;
+  };
+  CHECK(looks(5) == looks(5) && looks(5) != looks(6));
+}
+
+// A fall, something rushing at him, a tired and then an empty battery.
+void test_fall_startle_battery() {
+  Day d(1);
+  d.until(10);
+  d.body.snap.fallen = true;
+  d.body.snap.mode = KILO_MODE_FALLEN;
+  d.body.snap.epoch = 2;
+  d.until(12);
+  int fell = d.first("fallen");
+  CHECK(fell >= 0 && std::fabs(d.hist[fell].t - 10) < 0.05);
+  // the fall startles him, though the percept source says nothing
+  CHECK(std::fabs(d.hist[fell].drives.arousal - 0.9) < 0.01 && d.hist[fell].percepts.startle > 0);
+  d.body.snap.fallen = false;
+  d.body.snap.mode = KILO_MODE_IDLE;
+  d.until(20);
+  int up = fell;
+  while (up < (int)d.hist.size() && d.hist[up].chosen == "fallen") up++;
+  CHECKF(d.hist[up - 1].t >= 13.75 && d.hist[up - 1].t < 14.2, "settled until %.1f", d.hist[up - 1].t);
+  CHECK(d.body.of("posture", 10).size() > 0 && d.body.of("posture", 10)[0].t > 13.75);  // none while he is down
+  d.source.rushed = true;
+  d.until(20.5);
+  d.source.rushed = false;
+  d.until(30);
+  int rushed = 0;
+  while (d.hist[rushed].t < 20 - 1e-6) rushed++;
+  const Day::Tick& rush = d.hist[rushed];
+  CHECK(rush.percepts.approaching && rush.percepts.near && std::fabs(rush.drives.arousal - 0.6) < 1e-9);
+  CHECK(!d.hist.back().percepts.approaching);
+  d.source.startle = 1;  // a bump: braced at once
+  d.until(30.1);
+  d.source.startle = 0;
+  CHECKF(d.hist.back().chosen == "startle", "%s (%s) at %.2f, arousal %.2f",
+         d.hist.back().chosen.c_str(), d.hist.back().reason.c_str(), d.hist.back().t, d.hist.back().drives.arousal);
+  d.until(40);
+  bool braced = false;
+  for (const FakeBody::Call& c : d.body.of("posture", 30)) braced = braced || (c.name == "stand" && c.balance == 1);
+  CHECK(braced && d.hist.back().chosen != "startle");
+  d.body.snap.battery_mv = 6950;
+  d.body.snap.battery_level = KILO_PACK_LEVEL_TIRED;
+  d.until(60);
+  int low = d.first("low_battery");
+  CHECK(low >= 0 && d.hist[low].t < 40.15 && d.hist.back().chosen == "low_battery");
+  for (size_t k = (size_t)low; k < d.hist.size(); k++) CHECK(d.hist[k].drives.energy == 0);  // the pack caps it
+  CHECK(d.body.of("posture").back().name == "rest" && !d.runner.poweroff_requested());
+  d.body.snap.battery_mv = 6600;
+  d.body.snap.battery_level = KILO_PACK_LEVEL_EMPTY;
+  d.until(600);
+  CHECK(d.runner.poweroff_requested() && d.runner.stopped());
+  CHECKF(d.clock.t >= 65 && d.clock.t < 66, "poweroff at %.1f", d.clock.t);
+  std::vector<std::string> segs = d.segments();
+  CHECK(segs.back() == "wind_down" && segs[segs.size() - 2] == "low_battery");
+  CHECK(d.body.of("beep").size() > 0 && d.body.of("posture").back().name == "rest");
+}
+
+void test_shutdown_and_stop() {
+  Day d(1);
+  d.until(3);
+  d.runner.request_shutdown();
+  d.until(60);
+  CHECK(d.runner.poweroff_requested() && d.clock.t < 9.2 && d.body.of("posture").back().name == "rest");
+  Day s(1);
+  s.until(1);
+  s.runner.stop();
+  CHECK(s.runner.stopped() && !s.runner.poweroff_requested() && !s.runner.poll(100));
+  // started again: his goals are asked again, and the drives go on from where they were
+  double energy = s.runner.context().drives.energy;
+  size_t before = s.body.of("posture").size();
+  s.runner.restart();
+  double at;
+  CHECK(!s.runner.stopped() && !s.runner.last_tick(&at));
+  s.until(2);
+  CHECK(s.body.of("posture").size() == before + 1 && std::fabs(s.runner.context().drives.energy - energy) < 0.01);
+}
+
+// Whatever may have dropped his goals (a new epoch, a reboot, a lost link, someone else holding the body):
+// the posture is asked again, once.
+void test_goals_are_asked_again() {
+  struct {
+    const char* what;
+    std::function<void(Day&)> change;
+  } cases[] = {
+      {"epoch", [](Day& d) { d.body.snap.epoch = 2; }},
+      {"reboot", [](Day& d) { d.body.snap.reboots = 1; }},
+      {"link", [](Day& d) { d.body.snap.connected = false; }},
+      {"pause",
+       [](Day& d) {
+         d.paused = true;
+         uint32_t n = d.runner.ticks();
+         size_t calls = d.body.calls.size();
+         d.until(5);
+         CHECK(d.runner.record().paused && d.body.calls.size() == calls && d.runner.ticks() > n);  // hands off
+         d.paused = false;
+       }},
+  };
+  for (auto& c : cases) {
+    Day d(1);
+    d.until(4);
+    size_t before = d.body.of("posture").size();
+    CHECKF(before == 1, "%s: %zu postures", c.what, before);
+    c.change(d);
+    d.until(6);
+    CHECKF(d.body.of("posture").size() == before + 1 && d.body.of("posture").back().name == "sit", "%s", c.what);
   }
-  Golden g;
-  char buf[1024];
-  int poweroffs = 0;
-  while (std::fgets(buf, sizeof buf, f)) {
-    std::string s(buf);
-    while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
-    std::vector<std::string> w = split(s);
-    if (w.empty() || w[0] == "#") continue;
-    const std::string& c = w[0];
-    if (c == "R" || c == "G") test_rng_line(w);
-    else if (c == "S") g.start(w);
-    else if (c == "c") g.set(w[1], w.size() > 2 ? w[2] : "");
-    else if (c == "w") g.weight(w);
-    else if (c == "s") g.snap(w);
-    else if (c == "f") g.src(w);
-    else if (c == "q") g.paused = w[1] == "1";
-    else if (c == "h") {
-      g.end_tick();
-      if (g.runner) g.runner->request_shutdown();
-      else CHECK(false);
-    } else if (c == "T") g.tick(std::atoi(w[1].c_str()));
-    else if (c == "b") g.call(w);
-    else if (c == "k") {
-      g.want_key.assign(w.begin() + 1, w.end());
-      g.k_lines++;
-    } else if (c == "d") g.drives(w);
-    else if (c == "o") g.scores(w);
-    else if (c == "P") {
-      poweroffs++;
-      CHECKF(g.runner->poweroff_requested() && g.runner->stopped(), "%s tick %d: no poweroff", g.name.c_str(), g.k);
-    } else CHECKF(false, "unknown line %s", c.c_str());
+  // paused in the middle of a trick: it is stopped
+  Day g(1);
+  g.source.on = true;
+  for (double t = 0.1; g.body.of("play").empty() && t < 30; t += 0.1) g.until(t);
+  CHECK(g.body.of("play").size() == 1);
+  g.paused = true;
+  g.until(g.clock.t + 0.1);
+  CHECK(g.body.cancels == 1);
+}
+
+void test_poll_keeps_the_grid() {
+  Day d(1);
+  int n = 0;
+  for (int ms = 0; ms < 2000; ms += 5) n += d.runner.poll(ms / 1000.0);
+  CHECKF(n == 20 && d.runner.overruns() == 0, "%d ticks", n);
+  n = 0;
+  for (int ms = 7000; ms < 8000; ms += 5) n += d.runner.poll(ms / 1000.0);  // five seconds late: no burst
+  CHECKF(n <= 11 && d.runner.overruns() == 1, "%d ticks, %u overruns", n, d.runner.overruns());
+}
+
+void test_seeded_random() {
+  SeededRandom a(9), b(9);
+  double lo = 1, hi = 0, sum = 0;
+  for (int i = 0; i < 10000; i++) {
+    double v = a.random();
+    CHECK(v == b.random());
+    lo = std::fmin(lo, v);
+    hi = std::fmax(hi, v);
+    sum += v;
   }
-  g.end_tick();
-  std::fclose(f);
-  std::printf("behaviour vectors: %d scenarios, %d ticks, %d choice changes, %d drive checks, %d body calls, "
-              "%d poweroffs, max drive diff %.3g\n",
-              g.scenarios, g.ticks, g.k_lines, g.d_lines, g.calls, poweroffs, g.max_drive_diff);
-  CHECK(g.scenarios == 5 && g.ticks > 9000 && poweroffs == 2);
+  CHECK(lo >= 0 && lo < 0.001 && hi < 1 && hi > 0.999 && std::fabs(sum / 10000 - 0.5) < 0.01);
 }
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int main() {
+  test_seeded_random();
   test_selector_rechecks_and_preempts();
   test_sequence_memory_parallel_decorators();
   test_drives();
   test_selector();
-  const char* vectors = "tests/behaviour_vectors.txt";
-  for (int i = 1; i < argc; i++)
-    if (std::strstr(argv[i], "behaviour_vectors") != nullptr) vectors = argv[i];
-  replay(vectors);
+  test_a_plausible_day();
+  test_the_seed_decides();
+  test_fall_startle_battery();
+  test_shutdown_and_stop();
+  test_goals_are_asked_again();
+  test_poll_keeps_the_grid();
   std::printf("sizeof Personality %zu, Library %zu, Runner %zu B\n", sizeof(Personality), sizeof(Library),
               sizeof(Runner));
   return report("behaviour");

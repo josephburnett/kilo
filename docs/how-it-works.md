@@ -577,8 +577,9 @@ behaviour and the idle moves.
 - **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
   off and then the Pi idles between passes. A key wakes him.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small
-  standing moves. `kilo measure fit` turns its recording into corrections
-  and `kilo model apply` writes them to the spec.
+  standing moves. `kilo model fit` finds the model's numbers that explain its
+  recording and says whether the walks predict better with them; `--apply`
+  writes them to `protocol/learned.toml`.
 - **Camera** (`camera/`, `kernel/src/camera.h`). The ribbon camera sends
   640x480 frames, 15 a second, into the Pi's memory by itself. The mind
   keeps the newest whole one with its number and the time its last pixel

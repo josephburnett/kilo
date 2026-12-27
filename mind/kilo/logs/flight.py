@@ -284,10 +284,6 @@ def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
             s.bad_records += 1
 
 
-# MARK words whose last field takes the rest of the line (it may hold spaces).
-TAIL_KEYS = ("reason", "why", "text")
-
-
 def parse_mark(text: str) -> tuple[str, dict[str, str]]:
     """'end reason=FELL elapsed_ms=900 why=the body fell over' -> ('end', {...}):
     ``why`` and ``text`` take the rest of the line; ``reason`` does too unless

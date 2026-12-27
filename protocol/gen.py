@@ -804,8 +804,7 @@ MODEL_KEYS = ("foot_r_mm", "reach_frac", "knee_max_deg", "stand_com_x_mm", "body
 MODEL_TABLES = {
     "correction": {"com_dx_mm": 0, "com_dy_mm": 0, "com_dz_mm": 0, "sag_deg_per_kg_cm": 0, "leg_dz_mm": 4,
                    "imu_pitch_deg": 0, "imu_roll_deg": 0, "servo_lag_d_ms": 16, "servo_tau_d_ms": 16,
-                   "servo_give": 16, "sway_pitch_hz": 0, "sway_pitch_damp": 0, "sway_roll_hz": 0,
-                   "sway_roll_damp": 0, "tripod_lean_deg": 0},
+                   "servo_give": 16, "tripod_lean_deg": 0},
     "servo": {"czp": 16, "reseated_rb_shoulder_czp": 0, "dir": 16, "a2p_x1000": 0, "b_us": 0, "pulse_us": 2,
               "hold_kgcm": 0, "hold_over_s": 0, "link_ms": 0},
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,
@@ -832,21 +831,25 @@ MODEL_TABLES = {
 }
 
 
-def model_flat(md: dict) -> list[tuple[str, object]]:
-    """[model]'s numbers as (NAME, value): MODEL_KEYS, then TABLE_KEY for each table of MODEL_TABLES."""
+def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
+    """[model]'s numbers as (NAME, value): MODEL_KEYS, then TABLE_KEY for each table of MODEL_TABLES not in `but`."""
     out = [(k.upper(), md[k]) for k in MODEL_KEYS]
     for t, keys in MODEL_TABLES.items():
-        out += [(f"{t}_{k}".upper(), md[t][k]) for k in keys]
+        if f"model.{t}" not in but:
+            out += [(f"{t}_{k}".upper(), md[t][k]) for k in keys]
     return out
 
 
-# The [loops] tables whose readers in the mind are stages, handed their numbers: no macro of them is made.
-STAGE_LOOPS = ("still", "posture", "range", "battery", "sight")
+# The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
+# of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
+HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "model.sensor", "model.camera",
+          "model.camera_motion")
 
 
-def loops_flat(spec: dict) -> list[tuple[str, object]]:
-    """[loops.*]'s numbers as (LOOP_NAME, value), in the spec's order."""
-    return [(f"{loop}_{k}".upper(), v) for loop, numbers in spec["loops"].items() for k, v in numbers.items()]
+def loops_flat(spec: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
+    """[loops.*]'s numbers as (LOOP_NAME, value), in the spec's order, without the tables in `but`."""
+    return [(f"{loop}_{k}".upper(), v) for loop, numbers in spec["loops"].items() if f"loops.{loop}" not in but
+            for k, v in numbers.items()]
 
 
 def model_fixed(md: dict) -> tuple[int, int]:
@@ -1245,8 +1248,8 @@ def gen_c_shared(spec: dict, w) -> None:
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. (The beliefs that are")
-    w("   stages read theirs from the Numbers they are given, kilo_model.h: STAGE_LOOPS.) */")
-    for k, v in loops_flat({"loops": {n: t for n, t in spec["loops"].items() if n not in STAGE_LOOPS}}):
+    w("   stages read theirs from the Numbers they are given, kilo_model.h: HANDED.) */")
+    for k, v in loops_flat(spec, but=HANDED):
         if isinstance(v, list):
             w(f"#define KILO_LOOP_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
         else:
@@ -1269,10 +1272,10 @@ def gen_c_shared(spec: dict, w) -> None:
     w("/* The body model (spec [model]; the leg lengths are the LEG_* params' defaults): the mind's planner")
     w("   (planner/model.h), a mass as a {grams, x, y, z} initializer. The only floats in this header. */")
     top = len(MODEL_KEYS)
-    for i, (k, v) in enumerate(model_flat(md)):
+    for i, (k, v) in enumerate(model_flat(md, but=HANDED)):
         if i == top:
             w("/* One model: the corrections a self-measurement finds (CORRECTION_*), Kilo's servo zeros, tail,")
-            w("   outline, head, inertia box, sensor and travel. Used by the mind only. */")
+            w("   outline, head, inertia box and travel. Used by the mind only. */")
         if isinstance(v, list):
             w(f"#define KILO_MODEL_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
         else:

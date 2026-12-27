@@ -278,7 +278,7 @@ class TrickNotes {
   ~TrickNotes() = default;
 };
 
-// walker.py stop_timeout(): how long a planned stop may take.
+// How long a planned stop may take.
 double stop_timeout_s(double period_ms);
 
 class RemoteControl {

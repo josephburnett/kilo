@@ -72,14 +72,12 @@ def test_a_changed_source_reaches_the_outputs_and_an_unchanged_output_is_not_tou
 
 def test_the_struct_holds_what_the_macros_say(tmp_path):
     """kilo_model.h's fields and kilo_protocol.h's macros are one set of numbers: every [model] and [loops] number
-    that has a macro (the stages' have none) compared by the compiler."""
+    that has a macro (those of gen.HANDED have none) compared by the compiler."""
     spec = gen.load_spec()
-    flat = {"model": dict(gen.model_flat(spec["model"])), "loop": dict(gen.loops_flat(spec))}
+    flat = {"model": dict(gen.model_flat(spec["model"], gen.HANDED)), "loop": dict(gen.loops_flat(spec, gen.HANDED))}
     paths = {"model": {**{k.upper(): k for k in gen.MODEL_KEYS},
                        **{f"{t}_{k}".upper(): f"{t}.{k}" for t, ks in gen.MODEL_TABLES.items() for k in ks}},
              "loop": {f"{t}_{k}".upper(): f"{t}.{k}" for t, ks in spec["loops"].items() for k in ks}}
-    stage = tuple(f"{t}_".upper() for t in gen.STAGE_LOOPS)
-    flat["loop"] = {k: v for k, v in flat["loop"].items() if not k.startswith(stage)}
     out = ['#include "kilo_protocol.h"', '#include "kilo_model.h"', "constexpr kilo::Numbers<double> N;"]
     for kind, numbers in flat.items():
         root = "model" if kind == "model" else "loops"
@@ -90,7 +88,7 @@ def test_the_struct_holds_what_the_macros_say(tmp_path):
                 out += [f"static_assert({field}[{i}] == {kind}_{name}[{i}], \"{field}\");" for i in range(len(v))]
             else:
                 out.append(f"static_assert({field} == {macro}, \"{field}\");")
-    assert len(out) > 250
+    assert len(out) > 200
     # each() names every one of them by the spec's key, and hands the field itself
     out += ["struct Set { int n = 0; template <class T> constexpr void operator()(const char* k, T& v) {",
             "  ++n; if constexpr (sizeof(T) == sizeof(double) && !__is_same(T, int32_t[2])) set(k, v); }",

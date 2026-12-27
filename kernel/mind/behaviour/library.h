@@ -1,6 +1,5 @@
 // library: the behaviours and the safety branches, built once from a
-// personality. A port of kilo/behaviour/library.py (build_root), node for
-// node and with the same names (the active path in the log is Python's).
+// personality.
 //
 // Behaviours: idle (sit; every look_every_s maybe glance around), explore
 // (a stub until autonomous walking is allowed: stand and look around N
@@ -25,7 +24,7 @@ namespace kilo {
 namespace behaviour {
 
 
-// ---- the actions (library.py's helpers) ------------------------------------------------
+// ---- the actions ------------------------------------------------
 
 class PostureAction : public Action {
  public:

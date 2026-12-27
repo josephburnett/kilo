@@ -19,7 +19,7 @@ namespace kilo {
 class Replay {
  public:
   explicit Replay(const ModelNumbers& n = ModelNumbers(), const power::MoveTable& moves = power::spec_moves())
-      : body_(moves, n), sensed_(body_.numbers), battery_(body_.numbers, body_.battery) {}
+      : body_(moves, n), sensed_(body_, body_.numbers), battery_(body_.numbers, body_.battery) {}
 
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {

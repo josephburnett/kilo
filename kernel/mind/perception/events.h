@@ -1,6 +1,5 @@
-// events: one timestamped percept event from a detector. Python
-// counterpart: kilo/perception/events.py (PerceptEvent), whose free-form
-// data dict becomes a few named numbers per kind.
+// events: one timestamped percept event from a detector,
+// with a few numbers whose meaning depends on its kind.
 #ifndef KILO_MIND_PERCEPTION_EVENTS_H
 #define KILO_MIND_PERCEPTION_EVENTS_H
 #include <stdint.h>
@@ -24,7 +23,7 @@ enum class Percept : uint8_t {
 
 enum class TiltDirection : uint8_t { None, NoseDown, NoseUp, RightUp, LeftUp };
 
-const char* percept_name(Percept p);              // "near", "picked_up", ... (Python's names)
+const char* percept_name(Percept p);              // "near", "picked_up", ...
 const char* tilt_direction_name(TiltDirection d);  // "nose_down", ...; "" for None
 
 struct PerceptEvent {

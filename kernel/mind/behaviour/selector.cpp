@@ -61,17 +61,17 @@ void UtilitySelector::score(Context& ctx, double* out) {
   double t[kTerms];
   terms(ctx, t);
   for (int b = 0; b < kBehaviours; b++) {
-    PySum s;
-    for (int i = 0; i < cfg_.n_weights[b]; i++) {
+    double s = 0;
+    for (int i = 0; i < Personality::kMaxWeights && cfg_.weights[b][i].n != 0; i++) {
       const Weight& w = cfg_.weights[b][i];
       double v = t[w.factors[0]];
       if (w.n > 1) {
         v = 1.0;
         for (int f = 0; f < w.n; f++) v *= t[w.factors[f]];
       }
-      s.add(w.w * v);
+      s += w.w * v;
     }
-    out[b] = s.value() + noise_[b];
+    out[b] = s + noise_[b];
   }
 }
 

@@ -145,6 +145,10 @@ Pendulum trot_pendulum(const planner::BodyModel& m, const Gait& g);
 // of its shoulder): com_x + k v tau.
 real pendulum_k(const Pendulum& p, int swing_ticks);
 real pendulum_land_x(const Pendulum& p, int swing_ticks, real speed_mm_s);
+// The tip a diagonal ends with (degrees of roll, + toward the front foot in the air) for a pair that landed
+// land_mm ahead of its shoulders: 0 at pendulum_land_x. The mass starts the diagonal (com_x - land) from the line
+// between the feet down, crosses it with the walk and falls about it.
+real pendulum_tip_deg(const planner::BodyModel& m, const Pendulum& p, int swing_ticks, real speed_mm_s, real land_mm);
 
 real default_speed(const Gait& g);
 // The longest stride a side may take in a w-tick swing: the gait's longest, at most kSwingMmPerTick a

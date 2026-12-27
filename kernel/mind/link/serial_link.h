@@ -1,6 +1,5 @@
-// serial_link: the mind's end of the body link. A port of kilo/link/serial_link.py to one cooperative, non-blocking
-// state machine: the Python reader and writer threads become poll(), called
-// from the mind's main loop (a few ms apart; it never blocks).
+// serial_link: the mind's end of the body link: one cooperative, non-blocking state machine,
+// poll(), called from the mind's main loop (a few ms apart; it never blocks).
 //
 // What poll() does, in order:
 // - reads what the Serial has, decodes frames (proto/kilo_frame.h) and
@@ -35,8 +34,7 @@
 // (reset cause, last_alive_tick, fw_build) differs from the previous one.
 //
 // A body whose HELLO.proto_major is not KILO_PROTO_MAJOR is never driven:
-// set_goal() and send_stream() refuse (kilo/body/client.py's
-// ProtocolMismatch). HEARTBEAT, HELLO_REQ and commands still go out.
+// set_goal() and send_stream() refuse. HEARTBEAT, HELLO_REQ and commands still go out.
 #ifndef KILO_MIND_LINK_SERIAL_LINK_H
 #define KILO_MIND_LINK_SERIAL_LINK_H
 #include <stdint.h>
@@ -50,8 +48,7 @@
 namespace kilo {
 
 // Notices from the link, called from poll() after the state they report is
-// updated. Python counterpart: SerialLink.subscribe() kinds of the same
-// names. Override what you need.
+// updated. Override what you need.
 class LinkListener {
  public:
   virtual void on_connection(bool /*connected*/, bool /*alive*/) {}
@@ -68,8 +65,7 @@ class LinkListener {
 };
 
 // Every frame the link handles, both ways, as it crossed the UART (the walk
-// recorder, record/recorder.h; Python: the KilologWriter the link writes
-// to). rx: a frame that decoded (CRC good), before the link acts on it; tx:
+// recorder, record/recorder.h). rx: a frame that decoded (CRC good), before the link acts on it; tx:
 // a frame written whole. now: the poll's time (rx), the write's (tx).
 class FrameTap {
  public:
@@ -79,7 +75,7 @@ class FrameTap {
   ~FrameTap() = default;
 };
 
-// The one command in flight (Python's _Pending plus request()'s result).
+// The one command in flight and its result.
 enum class RequestState : uint8_t {
   Idle,      // none yet
   Waiting,   // sent, waiting for its ACK or reply
@@ -113,7 +109,7 @@ class SerialLink {
   // Null (the default): the log the link was given.
   void set_quiet_log(Log* quiet) { quiet_ = quiet; }
 
-  // The port is open (Python _connect): ask who is there, hold motion goals
+  // The port is open: ask who is there, hold motion goals
   // until the body is heard. The owner opens the device; the link calls
   // disconnect() itself when the Serial fails.
   void connect();
@@ -222,8 +218,7 @@ class SerialLink {
   bool contact_ = false;
   bool contact_needs_telemetry_ = false;
 
-  // Notices raised while handling a frame, sent once its state is settled
-  // (Python's _locked_then_emit).
+  // Notices raised while handling a frame, sent once its state is settled.
   uint32_t cleared_count_ = 0;
   char cleared_reason_[48] = {};
   bool reboot_pending_ = false;

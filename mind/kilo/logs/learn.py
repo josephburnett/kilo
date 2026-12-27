@@ -79,19 +79,20 @@ from __future__ import annotations
 import json
 import math
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import battery, events
+from kilo import engine
+from kilo.logs import battery, events, stages
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from kilo.tricks.model import TICK_S
 
 A16 = 16.0
 POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
 SERVOS = 1 << 2        # TELEMETRY flags SERVOS_POWERED
 NO_BATTERY = 1 << 9
-STREAM_FLAG = 1 << 3
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 JOINT = ("pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder", "lb shoulder", "lf knee", "rf knee",
          "rb knee", "lb knee")  # canonical ids 0..10, as the mind's watch MARK and the predictor give them
@@ -115,7 +116,6 @@ BOOTSTRAP_MIN = 5      # with fewer boots there is no spread
 SETTLE_S = 1.5         # a posture counts as held this long after the last move or posture change
 WALK_SETTLE_S = 1.0    # a walk's first second (and after each change) is its start, not its stance
 HOLD_MIN_S = 0.6       # a hold shorter than this is not counted
-STILL_DPS = P.LOOP_STILL_HELD_DPS  # held still: both rates under this
 MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
 MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
 # poses
@@ -270,14 +270,13 @@ def _stop_frame(durs_holds: list[tuple[int, int]], stop_s: float | None) -> int:
         return len(durs_holds) - 1
     t = 0.0
     for i, (d, h) in enumerate(durs_holds):
-        t += (d + h) * 0.02
+        t += (d + h) * TICK_S
         if stop_s < t:
             return i
     return len(durs_holds) - 1
 
 
 def _ask(frames: list[tuple[int, int, int, list]], nose_up0: float, roll0: float) -> dict[str, Any]:
-    from kilo import engine
     from kilo.logs import watch
 
     return engine.predict(frames=frames, start=watch.start_posture(nose_up0, roll0))
@@ -944,7 +943,8 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
     events = sorted([a for a, _ in busy] + [b for _, b in busy] + [t for t, _ in sets])
     si = 0
     last_posture: int | None = None
-    for t, m in tel:
+    held = [bool(r.still_held) for r in stages.readings(tel)]
+    for (t, m), still in zip(tel, held, strict=True):
         while si < len(sets) and sets[si][0] <= t:
             last_posture = sets[si][1]
             si += 1
@@ -954,7 +954,7 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
             continue
         if any(0 <= t - e < SETTLE_S * 1e6 for e in events):
             continue
-        if abs(m.rate_pitch) / A16 > STILL_DPS or abs(m.rate_roll) / A16 > STILL_DPS:
+        if not still:
             continue
         nm = names.get(last_posture) if last_posture is not None else None
         if nm in (None, "LIMP", "CALIB", "ZERO"):
@@ -1089,7 +1089,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
             first.setdefault(idx[i], k.tick)
             last[idx[i]] = k.tick
         reads = [(watch._unwrap(m.tick, k0), -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
-        lag = round(watch.SERVO_S / 0.02)  # the servos' dead time and lag, ticks: a key's pose is read this long after it
+        lag = round(engine.acts_in().servo_s / TICK_S)  # ticks: a key's pose is read this long after it
         n = min(len(first), len(pred))
         f = 0
         while f < n:
@@ -1099,10 +1099,10 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
                 g += 1
             lo, hi = first[f] + lag, last[g] + lag
             w = [(a, b) for tk, a, b in reads if lo <= tk <= hi]
-            if (hi - lo) * 0.02 >= RUN_MIN_S and len(w) >= 3:
+            if (hi - lo) * TICK_S >= RUN_MIN_S and len(w) >= 3:
                 mn = sum(-pred[k]["pitch"] for k in range(f, g + 1)) / (g - f + 1)
                 mr = sum(pred[k]["roll"] for k in range(f, g + 1)) / (g - f + 1)
-                out.append(HeldRun(p.name, boot, p.t_us, (f, g), sup, round((hi - lo) * 0.02, 2), len(w), round(mn, 2),
+                out.append(HeldRun(p.name, boot, p.t_us, (f, g), sup, round((hi - lo) * TICK_S, 2), len(w), round(mn, 2),
                                    round(mr, 2), round(sum(a for a, _ in w) / len(w) - mn, 2),
                                    round(sum(b for _, b in w) / len(w) - mr, 2), outcome, source))
             f = g + 1
@@ -1243,12 +1243,13 @@ def rock_tip(diags: list[Diagonal]) -> float:
 def rock_catch(groups: list[dict[str, Any]], model: Any, extra_ms: float | None = None) -> tuple[float, float]:
     """(rms, catch): the pendulum's tips against the groups' at the extra_ms given (the model's), held softly
     at the catch that fits them best, where the lifted feet catch him (catch x tanh(tip / catch))."""
+    m = model if extra_ms is None else replace(model, trot_rock_extra_ms=extra_ms)
+    tips = [engine.trot_tip_deg(g["swing_ticks"], g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1),
+                                g["land_mm"], m) for g in groups]
     best = (math.inf, 0.0)
     for i in range(51):
         c = 1.5 + 0.05 * i
-        e = [g["tip_deg"] - c * math.tanh(model.trot_rock_deg(
-            g["swing_ticks"], g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1), g["land_mm"], extra_ms) / c)
-            for g in groups]
+        e = [g["tip_deg"] - c * math.tanh(t / c) for g, t in zip(groups, tips)]
         r = math.sqrt(sum(x * x for x in e) / len(e)) if e else math.inf
         if r < best[0]:
             best = (r, c)
@@ -1290,7 +1291,7 @@ def rock(diags: list[Diagonal], model: Any = None) -> dict[str, Any]:
     catch = rock_catch(short or groups, m)[1]   # the catch the 8-tick swing's groups give, when there are any
     for g in groups:
         v = g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1)
-        g["model_deg"] = round(catch * math.tanh(m.trot_rock_deg(g["swing_ticks"], v, g["land_mm"]) / catch), 2)
+        g["model_deg"] = round(catch * math.tanh(engine.trot_tip_deg(g["swing_ticks"], v, g["land_mm"], m) / catch), 2)
         g["off_deg"] = round(g["tip_deg"] - g["model_deg"], 2)
     out.update(catch_deg=round(catch, 2),
                rms_deg=round(math.sqrt(sum(g["off_deg"] ** 2 for g in groups) / len(groups)), 2))

@@ -1,7 +1,5 @@
-// stats: the link's counters. Python counterpart: LinkStats in
-// kilo/body/state.py, without the counters of what is not ported (open
-// failures, silence, undecodable payloads: the C codec already checks every
-// known type's length, so a frame that decodes always unpacks).
+// stats: the link's counters. (No count of undecodable payloads: the codec
+// checks every known type's length, so a frame that decodes always unpacks.)
 #ifndef KILO_MIND_LINK_STATS_H
 #define KILO_MIND_LINK_STATS_H
 #include <stdint.h>
@@ -31,7 +29,7 @@ struct LinkStats {
                             // goals, HELLO_REQ and HEARTBEAT go out at a later poll
   uint32_t reconnects;
   uint32_t disconnects;
-  uint32_t goals_refused;   // EVENT GOAL_REFUSED (Python counts them per goal:reason)
+  uint32_t goals_refused;   // EVENT GOAL_REFUSED
   uint32_t goals_cleared;
   uint32_t hello_polls;
 

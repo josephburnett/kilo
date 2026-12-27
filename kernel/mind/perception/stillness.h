@@ -10,7 +10,8 @@
 //   Floor   every rate under [loops.still] floor_dps and the attitude within floor_drift_deg of where this
 //           stillness began: as still as on a floor, no hand holding him. The get-up by himself;
 //   Level   pitch and roll rates under level_dps: the yaw rate then is the gyro's own offset, so the yaw is
-//           not asked (engine/heading.h GyroBias).
+//           not asked (engine/heading.h GyroBias);
+//   Held    pitch and roll rates under held_dps: a pose held, not a move. The laptop asks, over a recording.
 // moved() is how far the attitude went over a window of the reader's own: the self-measurement's start, a
 // pick-up, the quiet before a tap. calm() is that under the one bound calm_deg over nearly all of the window:
 // what an attitude is learned from, and what ends a pick-up (perception/imu.h).
@@ -23,7 +24,7 @@
 namespace kilo {
 namespace perception {
 
-enum class Still : uint8_t { Rest, Roll, Floor, Level, kCount };
+enum class Still : uint8_t { Rest, Roll, Floor, Level, Held, kCount };
 
 // How far the attitude moved over a window, peak to peak: the larger of pitch's and roll's.
 struct Moved {

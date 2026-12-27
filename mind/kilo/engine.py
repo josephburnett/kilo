@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from kilo import core
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
-from kilo.tricks.model import CANONICAL, JOINT_NAMES, JOINT_SLOTS, Easing, Keyframe, Posture, Trick
+from kilo.tricks.model import CANONICAL, JOINT_SLOTS, Easing, Keyframe, Posture, Trick
 
 HEAD_IDLE = -32768  # a POSE head value: left to IDLE
 POSTURE_CODE = {"stand": P.Posture.STAND, "sit": P.Posture.SIT, "rest": P.Posture.REST}
@@ -82,7 +82,7 @@ class Walk:
         ask.hold, ask.learned_dps = hold, learned
         own = cfg = None
         if study:
-            own, cfg = _new("gait"), _new("solver")
+            own, cfg = _new("Gait"), _new("SolverConfig")
             self.so.kc_gait(g, C.byref(own))
             self.so.kc_solver(C.byref(cfg))
             for k, v in study.items():
@@ -353,13 +353,98 @@ def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body:
     return dict(d, contacts=core.points_in(d["contacts"]), R=list(r))
 
 
-def joints_of(d: dict) -> list[float]:
-    """{joint name: angle} as eleven angles in canonical order."""
-    return [float(d[JOINT_NAMES[j]]) for j in CANONICAL]
+# ---- what the mind judges as it runs, over a recording (kernel/host/core/replay.cpp) ------------------
+def watch(frames: list[dict], readings, body: BodyModel | None = None) -> list:
+    """The mind's watch on a move (kernel/mind/tricks/model.h GuardWatch): per reading a kc_watched, what a
+    WATCH record holds of it. ``frames``: kc_watch_frame's fields each; ``readings``: (ticks since the play
+    began, TELEMETRY's tick, pitch, roll, a16)."""
+    fs = (core.struct("kc_watch_frame") * len(frames))()
+    for f, v in zip(fs, frames):
+        for k, x in v.items():
+            setattr(f, k, tuple(x) if k == "room" else x)
+    rs = (core.struct("kc_reading") * len(readings))(*readings)
+    out = (core.struct("kc_watched") * len(readings))()
+    why = C.create_string_buffer(160)
+    if not core.lib().kc_watch(_on(body), fs, len(fs), rs, len(rs), out, why):
+        raise ValueError(why.value.decode())
+    return list(out)
+
+
+def expected_nose_up(frames, ts, start: float, body: BodyModel | None = None) -> list[float]:
+    """The nose up (deg) the watch expects at each time (s since the play, rising) of a move whose frames end at
+    the given nose up: ``frames`` (dur, hold in ticks, eased, nose up); ``start``: the reading it began with."""
+    fs = [{"dur": d, "hold": h, "eased": int(e), "support": 0xF, "pitch": -n, "room": (90.0,) * 4}
+          for d, h, e, n in frames]
+    at = [round(1000 * t / P.TICK_MS) for t in ts]
+    seen = watch(fs, [(k, k & 0xFFFF, round(-start * 16), 0) for k in [0] + at], body)[1:]
+    return [w.nose_model / 16 for w in seen]
+
+
+def acts_in(body: BodyModel | None = None):
+    """How long after it is asked anything acts (s; kernel/mind/tricks/model.h): servo_s, the servos' dead time and
+    lag; board_s, the board's correction; stop_s, a stop."""
+    o = _new("kc_acts_in")
+    core.lib().kc_acts(_on(body), C.byref(o))
+    return o
+
+
+def walk_error(readings) -> dict | None:
+    """The model's error over a walk's readings (kernel/mind/planner/errors.h: its offset, lag and spike);
+    None with too few. ``readings``: (tick unwrapped, measured pitch, roll, predicted pitch, roll, the board's
+    correction pitch, roll), degrees."""
+    rs = list(readings)
+    a = (core.struct("kc_walk_reading") * len(rs))(*rs)
+    o = _new("kc_walk_error_says")
+    if not core.lib().kc_walk_error(a, len(rs), C.byref(o)):
+        return None
+    d = {k: round(v, 2) for k, v in core.as_dict(o).items()}
+    if not d.pop("has_lag"):
+        d["lag_ms"] = d["lag_quality"] = None
+    return d
+
+
+def lag_ticks(readings, max_ticks: int = 25) -> tuple[int | None, float | None]:
+    """How many ticks (0 to max_ticks) a measured angle comes after the predicted one, and the correlation there
+    (planner/errors.h best_lag); (None, None) while the prediction hardly moves. ``readings``: (tick unwrapped,
+    measured, predicted), degrees."""
+    a = (core.struct("kc_walk_reading") * len(readings))(*((t, 0, m, 0, p, 0, 0) for t, m, p in readings))
+    k, q = C.c_int(), C.c_float()
+    if not core.lib().kc_walk_lag(a, len(a), max_ticks, C.byref(k), C.byref(q)):
+        return None, None
+    return k.value, round(q.value, 2)
+
+
+def lies(pitch: float, roll: float, body: BodyModel | None = None) -> str:
+    """The state Kilo's attitude (TELEMETRY degrees) names when he is still (kernel/mind/intent/estimate.h):
+    "STANDING", "ON_BACK", "UNKNOWN" ..."""
+    return core.lib().kc_lies(_on(body), pitch, roll).decode()
+
+
+def fallen(pitch: float, roll: float) -> bool:
+    """On a side, his back or an end at this attitude (kernel/mind/intent/table.h fallen())."""
+    return lies(pitch, roll).startswith("ON_")
+
+
+def roll_to_go(roll: float, left: bool) -> float:
+    """Degrees still to turn to upright going round through the side the get-up throws over (180 on his back)."""
+    return core.lib().kc_roll_to_go(roll, int(left))
+
+
+def trot_tip_deg(swing_ticks: int, speed_mm_s: float, land_mm: float, body: BodyModel | None = None) -> float:
+    """The tip a trot's diagonal ends with (kernel/mind/engine/gait.h pendulum_tip_deg): degrees of roll, +
+    toward the front foot in the air, for a pair that landed land_mm ahead of its shoulders at speed_mm_s (+
+    forward)."""
+    return core.lib().kc_trot_tip(_on(body), swing_ticks, speed_mm_s, land_mm)
+
+
+def floor_mm(tilt_down_deg: float) -> float:
+    """The distance from which a reading is the floor, the beam tilted down this much (kernel/mind/perception/range.h
+    Range::floor_from); 0: the floor is not in view."""
+    return core.lib().kc_floor_mm(tilt_down_deg)
 
 
 def changed(body: BodyModel | None = None, **kw) -> BodyModel:
-    """The model with fields changed for a study, a part's as ``tail__len_mm=...``."""
+    """The model with fields changed for a study, a part's as ``tail__len=...``."""
     m = body or BODY
     for k, v in kw.items():
         part, _, name = k.rpartition("__")

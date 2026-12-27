@@ -700,7 +700,7 @@ id = 0x8C
 dir = "body_to_pi"
 kind = "stream"
 drop_order = 3
-doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."
+doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.battery)."
 fields = [
   { name = "tick", type = "u16", unit = "tick", note = "the tick that took the pack's reading and filtered it" },
   { name = "pack_counts", type = "u16", note = "the pack through its divider against the board's supply, 0..1023" },
@@ -1062,9 +1062,9 @@ CAMERA = 24                    # now_camera: the camera's state changed (found o
 FRAME = 25                     # rec_frame: a frame the camera sent: its seq and when; a gap in seq is a frame the worker did not get to
 TIMING = 26                    # rec_timing: one run of a stage (enum stage), or why it did not run
 SHED = 27                      # rec_shed: records of a kind not recorded for want of room
-PRIOR = 28                     # rec_prior: what the state estimate is told besides TELEMETRY changed; it holds from the reading it follows on
-TIMES = 29                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
-MOTION = 30                    # rec_motion: how the picture moved since the one before it
+PRIOR = 32                     # rec_prior: what the state estimate is told besides TELEMETRY changed; it holds from the reading it follows on
+TIMES = 33                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
+MOTION = 34                    # rec_motion: how the picture moved since the one before it
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
@@ -1776,7 +1776,7 @@ fields = [
   { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
 ]
 
-[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)
+[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h)
 fields = [
   { name = "frames_rx", type = "u32" },
   { name = "frames_tx", type = "u32" },

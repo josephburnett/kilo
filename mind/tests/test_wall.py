@@ -53,7 +53,7 @@ def wall_walk(frac: float = 0.8, v: float = 58.0, seconds: float = 8.0, wall_mm:
     kb, k0 = 100, 130                              # the walk's run begins; its first step
     n = int(seconds / 0.02)
     k_stop, k_last = k0 + n, k0 + n + 50
-    nx, nz = M.outline.nose_x_mm, M.outline.nose_z_mm
+    nx, nz = M.outline.nose_x, M.outline.nose_z
 
     def foot(leg: int, k: int) -> tuple[int, bool]:
         if k < k0 or k > k_stop:
@@ -154,15 +154,15 @@ def analyse(tmp_path: Path, **kw) -> tuple[wall.WallWalk, dict]:
 def test_a_reading_corrected_for_pitch_place_and_heading():
     # level and square: the reading plus the sensor's place ahead of the origin
     d, pc, hc = wall.correct(500, M.imu_pitch_deg, 0, M)
-    assert d == pytest.approx(500 + M.outline.nose_x_mm) and pc == pytest.approx(0) and hc == 0
+    assert d == pytest.approx(500 + M.outline.nose_x) and pc == pytest.approx(0) and hc == 0
     # nose down 3 degrees: the beam's horizontal part, the nose a little lower and back
     d, pc, hc = wall.correct(500, M.imu_pitch_deg + 3, 0, M)
     e = math.radians(3)
-    assert d == pytest.approx((500 + M.outline.nose_x_mm) * math.cos(e) + M.outline.nose_z_mm * math.sin(e))
+    assert d == pytest.approx((500 + M.outline.nose_x) * math.cos(e) + M.outline.nose_z * math.sin(e))
     assert -2 < pc < 0
     # turned 10 degrees: the beam reads the wall 1/cos further
     d, _, hc = wall.correct(500, M.imu_pitch_deg, 10, M)
-    assert d == pytest.approx((500 + M.outline.nose_x_mm) * math.cos(math.radians(10)))
+    assert d == pytest.approx((500 + M.outline.nose_x) * math.cos(math.radians(10)))
     assert hc < -9
 
 
@@ -220,7 +220,7 @@ def test_the_tape_measure_replaces_the_speed_of_sound(tmp_path):
     (w,) = wall.analyse(flight.load(path), tape=(790.0, 790.0 - truth["travel"]))
     assert "speed of sound" not in w.err_terms
     assert w.tape["sensor_scale"] == pytest.approx(1.0, abs=0.02)
-    assert w.tape["sensor_start_mm"] == pytest.approx(900 - M.outline.nose_x_mm, abs=5)
+    assert w.tape["sensor_start_mm"] == pytest.approx(900 - M.outline.nose_x, abs=5)
 
 
 def test_something_else_in_the_beam_is_not_a_wall_measurement(tmp_path):

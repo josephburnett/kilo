@@ -1,5 +1,5 @@
 // ultrasonic: something near, approaching or gone, from the one range (perception/range.h Range, which
-// filters the sensor and holds the zones). kilo/perception/ultrasonic.py is its reference.
+// filters the sensor and holds the zones).
 //
 // 1. range rate (mm/s, negative = closer) by least squares over the ranges of the last speed_window_s (at
 //    least speed_min_points of them); a jump over jump_mm restarts the window, so that something crossing

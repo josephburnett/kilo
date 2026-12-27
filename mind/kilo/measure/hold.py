@@ -56,7 +56,6 @@ the battery's underside ([model.outline] haunch_z_mm 0), the same 24 mm boot 22 
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,19 +63,17 @@ import numpy as np
 
 from kilo import engine as E
 from kilo.planner.model import BodyModel
-from kilo.tricks.model import CANONICAL, JOINT_NAMES
+from kilo.tricks.model import CANONICAL, JOINT_NAMES, TICK_S
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 B20 = FIXTURES / "rear_up_2026_12_01_b20.json"
 B21 = FIXTURES / "rear_up_2026_12_02_b21.json"
-TICK_S = 0.02
-LAG_S = 0.12      # the servos' dead time and lag, 50 + 70 ms (tricks/model.h servo_dead_us, servo_us)
 NEAR_MM = 20.0    # front paws or knees this near the floor count as carrying (see above)
 B20_STOP_S = 4.92  # boot 20's guard stopped each play here
 B22 = FIXTURES / "rear_up_2026_12_02_b22.json"
 B22_WINDOW = (1.6, 3.1)  # s: from the end of the crouch to the landing's sit
 B22_TAIL_LEFT = {"tail__sign": -1.0}
-OLD_HAUNCH = {"outline__haunch_z_mm": -24.0}  # the rear corners at the battery's underside: the alternative the fit rejects
+OLD_HAUNCH = {"outline__haunch_z": -24.0}  # the rear corners at the battery's underside: the alternative the fit rejects
 B25 = FIXTURES / "rear_up_2026_12_04_b25.json"
 B25_WINDOW = (1.6, 2.95)  # s: from the end of the crouch to the end of "up"'s move (before any stop's way down)
 B25_TALL_S, B25_UP_S = 2.48, 2.92  # "tall"'s hold's end; "up" settled
@@ -167,31 +164,15 @@ def predict(frames: list[Frame], states: list[dict], ts: np.ndarray, start: floa
     """The nose up predicted at each time (seconds since the play), and when the hind legs give (None: never
     or ``hold_over_s`` None, the model without load)."""
     st = starts(frames)
-    give = None
-    if hold_over_s is not None:
-        for i, s in enumerate(states):
-            if s["load"] > hold_kgcm and s["clear"] > NEAR_MM:
-                give = st[i] + LAG_S + hold_over_s
-                fall_to = states[i - 1]["pred"] if i > 0 else start
-                break
-    out = np.empty_like(ts)
-    for k, x in enumerate(ts - LAG_S):
-        if give is not None and x + LAG_S >= give:
-            out[k] = fall_to
-            continue
-        v = start
-        for i, f in enumerate(frames):
-            a = start if i == 0 else states[i - 1]["pred"]
-            b = states[i]["pred"]
-            if x < st[i]:
-                break
-            mv = f.dur * TICK_S
-            u = 1.0 if x >= st[i] + mv else (x - st[i]) / mv
-            if f.cosine:
-                u = (1 - math.cos(math.pi * u)) / 2
-            v = a + (b - a) * u
-        out[k] = v
-    return out, give
+    out = np.array(E.expected_nose_up([(f.dur, f.hold, f.cosine, x["pred"]) for f, x in zip(frames, states)], ts, start))
+    if hold_over_s is None:
+        return out, None
+    for i, s in enumerate(states):
+        if s["load"] > hold_kgcm and s["clear"] > NEAR_MM:
+            give = st[i] + E.acts_in().servo_s + hold_over_s
+            out[ts >= give] = states[i - 1]["pred"] if i > 0 else start
+            return out, give
+    return out, None
 
 
 def score(hold_over_s: float | None, m: BodyModel | None = None) -> dict:

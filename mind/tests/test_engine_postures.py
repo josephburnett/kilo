@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 
 from kilo import engine as EN
-from kilo.intent import estimate as E
+from kilo.logs import states
 from kilo.tricks import dynamics as D
 from kilo.tricks import checks as A
 from kilo.protocol import kilo_protocol as P
@@ -34,8 +34,6 @@ from kilo.tricks.model import CANONICAL, JOINT_NAMES, Keyframe, Trick
 
 POSTURES = ("stand", "sit", "rest")
 PAIRS = [(a, b) for a in POSTURES for b in POSTURES if a != b]
-STATE = {"stand": E.State.STANDING, "sit": E.State.SITTING, "rest": E.State.RESTING}
-CMD = {"stand": E.Cmd.STAND, "sit": E.Cmd.SIT, "rest": E.Cmd.REST}
 TEMPOS = (0.5, 1.0, 1.5)
 MARGIN_MM = 7.5      # engine/posture.h kPostureMarginMm
 ROLL_MAX = 25.0      # a posture move on the dynamics rolls him under this less 10 deg
@@ -136,10 +134,10 @@ def _judge(t: Trick, a: str, b: str, p: D.Params) -> dict:
     n = len(pr.t)
     tail = slice(max(n - 25, 0), n)
     nose, roll = float(np.mean(pr.nose_up[tail])), float(np.mean(pr.roll[tail]))
-    ans = E.classify(E._a16(-nose), E._a16(roll), CMD[b], STATE[a])
+    state = states.classify(-nose, roll, b, states.meant(a))
     touched = set().union(*pr.contacts) if pr.contacts else set()
     torque = max((v[0] for v in pr.torque.values()), default=0.0)
-    return {"fell": pr.fell, "state": ans.state, "touched": touched, "torque": torque,
+    return {"fell": pr.fell, "state": state, "touched": touched, "torque": torque,
             "max_roll": float(np.max(np.abs(pr.roll)))}
 
 
@@ -147,8 +145,8 @@ def _ok(r: dict, b: str) -> list[str]:
     bad = []
     if r["fell"] is not None:
         bad.append(f"fell at {r['fell']:.2f} s")
-    if r["state"] != STATE[b]:
-        bad.append(f"ends {r['state'].name}")
+    if r["state"] != states.meant(b):
+        bad.append(f"ends {r['state']}")
     if r["touched"] - ALLOWED:
         bad.append(f"touches {sorted(r['touched'] - ALLOWED)}")
     if r["torque"] > TORQUE_MAX:

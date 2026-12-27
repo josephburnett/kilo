@@ -25,6 +25,7 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
   step(Still::Rest, rate_a16_ < rest_a16_, at_us);
   step(Still::Roll, roll < rest_a16_, at_us);
   step(Still::Level, tilt < (int32_t)(n_.level_dps * 16), at_us);
+  step(Still::Held, tilt < (int32_t)(n_.held_dps * 16), at_us);
   bool floor = rate_a16_ < (int32_t)(n_.floor_dps * 16);
   const int32_t drift = (int32_t)(n_.floor_drift_deg * 16);
   if (floor && still(Still::Floor)) floor = iabs(t.pitch - floor_pitch_) < drift && iabs(t.roll - floor_roll_) < drift;

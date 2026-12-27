@@ -18,7 +18,7 @@ import ctypes as C
 import json
 import sys
 from collections import Counter
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 from kilo import core, pictures
 from kilo.logs import flight
@@ -41,32 +41,47 @@ def records(data: bytes) -> Iterator[tuple[int, int, bytes]]:
                 yield kind, b.t0_us + t, bytes(body[at:at + ln])
 
 
-def replay(data: bytes, numbers: dict[str, float] | None = None) -> Iterator[tuple[int, int, bytes, Any | None, tuple[bytes, bytes] | None]]:
-    """The records, each with what the stages say after it (a kc_stages_says; None before the first reading), and, for
-    one that makes a reduced picture whole, the MOTION and the BLOCKS records of it."""
+def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None) -> Iterator[
+        tuple[int | None, int, bytes, Any | None, tuple[bytes, bytes] | None]]:
+    """The records, each with what the stages say after it (a kc_stages_says, the same one each time; None before the
+    first reading), and, for one that makes a reduced picture whole, the MOTION and the BLOCKS records of it. A
+    TELEMETRY is run when the next frame or belief comes (what was asked follows it), the last one at the end, after
+    the last record: kind None."""
     so, numbers = core.lib(), numbers or {}
     names = (C.c_char_p * len(numbers))(*(n.encode() for n in numbers))
     why = C.create_string_buffer(160)
     run = so.kc_replay_new(names, core.doubles(numbers.values()), len(numbers), why)
     if not run:
         raise ValueError(why.value.decode())
-    says, any_ = core.struct("kc_stages_says")(), False
+    says, any_, t = core.struct("kc_stages_says")(), False, 0
     motion, blocks = C.create_string_buffer(P.RecMotion.SIZE), C.create_string_buffer(P.RecBlocks.SIZE)
     try:
-        for kind, t, p in records(data):
+        for kind, t, p in recs:
             any_ = bool(so.kc_replay_feed(run, int(kind), t, p, len(p), C.byref(says))) or any_
             moved = (motion.raw, blocks.raw) if so.kc_replay_moved(run, motion, blocks) else None
             yield kind, t, p, says if any_ else None, moved
+        if so.kc_replay_finish(run, C.byref(says)):
+            yield None, t, b"", says, None
     finally:
         so.kc_replay_free(run)
 
 
+def readings(tel: Iterable[tuple[int, P.Telemetry]]) -> Iterator[Any]:
+    """What the stages make of each TELEMETRY (t_us, message) by itself, nothing told besides: how still he is, how
+    far off what is ahead of him is. The same kc_stages_says each time."""
+    n = 0
+    for *_, says, _ in replay((R.RX, t, bytes((m.ID, 0)) + m.pack()) for t, m in tel):
+        if says is not None and says.count > n:
+            n = says.count
+            yield says
+
+
 def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "moved": 0, "doubts": Counter()}
-    at = None
+    at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
-    for kind, t, p, says, moved in replay(data, numbers):
+    for kind, t, p, says, moved in replay(records(data), numbers):
         if moved is not None:
             m = P.RecMotion.unpack(moved[0])
             made[R.MOTION, m.seq], made[R.BLOCKS, m.seq] = moved
@@ -75,8 +90,8 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
         if kind in (R.MOTION, R.BLOCKS):
             seen[kind, P.RECORDS[kind][0].unpack(p).seq] = t, p
         out["priors"] += kind == R.PRIOR
-        if says is not None and says.at_us != at:
-            at = says.at_us
+        if says is not None and says.count != at:
+            at = says.count
             out["readings"] += 1
         if kind in (R.POSTURE, R.BATTERY) and says is not None:
             name, fields = ("POSTURE", POSTURE) if kind == R.POSTURE else ("BATTERY", BATTERY)

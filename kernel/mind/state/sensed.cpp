@@ -1,6 +1,6 @@
 #include "state/sensed.h"
+#include "link/consts.h"
 #include "state/kilo.h"
-#include "util/dmath.h"
 
 namespace kilo {
 namespace state {

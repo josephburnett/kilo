@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kilo-mind"
 version = "0.0.1"
-description = "Kilo mind: Python control software for the Kilo Nybble body firmware"
+description = "The laptop tools for Kilo: the kilo command, the virtual bodies, the log analysis"
 requires-python = ">=3.11"
 # noiseprotocol: the host channel's Noise handshake and records (kilo.hostsecure, kilo --host);
 # it brings cryptography, which kilo.hostkey uses for the X25519 key pair.
@@ -14,9 +14,6 @@ dependencies = ["noiseprotocol>=0.3.1", "numpy"]
 
 [project.optional-dependencies]
 test = ["pytest", "pytest-xdist"]  # the suite runs on several cores: pytest -n 8
-# PyYAML for personality.yaml (apt python3-yaml on Raspbian); without it a
-# built-in parser reads the subset the file uses.
-behaviour = ["PyYAML>=5"]
 
 [project.scripts]
 kilo = "kilo.cli:main"
@@ -26,8 +23,6 @@ include = ["kilo*"]
 
 [tool.setuptools.package-data]
 "kilo.tricks" = ["library/*.json"]
-"kilo.intent" = ["moves/*.json"]
-"kilo.behaviour" = ["personality.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

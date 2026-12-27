@@ -3,8 +3,7 @@
 //
 // Two modes (poll()):
 // - Random: the behaviour runner runs (the remote's A5). The layer runs next
-//   to the runner, outside its tree (whose choices match the Python runner's
-//   tick for tick); the tree holds the head between moves (its looks, SET_HEAD), the layer the legs
+//   to the runner, outside its tree; the tree holds the head between moves (its looks, SET_HEAD), the layer the legs
 //   and the tail, and the head while a standing move plays. Sitting and standing moves, and now and then one of the
 //   tricks (below).
 // - Standing: the runner is off and he has stood idle a while (the Mind:
@@ -104,7 +103,6 @@
 #define KILO_MIND_BEHAVIOUR_ALIVE_H
 #include <stdint.h>
 #include "behaviour/personality.h"
-#include "behaviour/random.h"
 #include "engine/predict.h"
 #include "link/serial_link.h"
 #include "planner/model.h"
@@ -112,6 +110,7 @@
 #include "request/request.h"
 #include "state/asked.h"
 #include "util/logring.h"
+#include "util/seeded_random.h"
 
 namespace kilo {
 namespace behaviour {
@@ -257,7 +256,7 @@ class Alive {
   const tricks::TrickPlayer& player_;
   engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;
-  PyRandom rng_;
+  SeededRandom rng_;
   const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
   intent::State held_ = intent::State::Unknown;
   Mode mode_ = Mode::Off;
@@ -282,7 +281,7 @@ class Alive {
   bool looked_ = false;  // the sitting looks moved the head
   // the tricks
   const Personality& pers_;
-  PyRandom trick_rng_;
+  SeededRandom trick_rng_;
   uint32_t ticket_ = 0;                 // the maker's, for the trick being made
   int making_k_ = -1;                   // the trick due while it is being made
   const tricks::Trick* lib_ = nullptr;  // the last one started

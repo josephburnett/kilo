@@ -1,7 +1,10 @@
 // The trick dynamics and the rigid check (kernel/mind/sim) for the laptop, on the double-precision model (exact.cpp).
 #include <math.h>
 #include <string.h>
+#include <algorithm>
+#include <cmath>
 #include "core.h"
+#include "measure/script.h"
 #include "sim/dynamics.h"
 #include "sim/rigid.h"
 
@@ -42,6 +45,75 @@ void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n
   ask.board = board;
   return new Played(play(p, ask));
 }
+
+namespace {
+struct Standing {
+  Params p;
+  World w;
+  V3 from;
+  Standing(const BodyModel& b, const double* start, const double* mu) : p(b), w(p, start), from(w.at()) {
+    memcpy(p.mu, mu, sizeof p.mu);
+  }
+};
+}  // namespace
+
+void* kcd_world(const void* b, const double* start, const double* mu) {
+  return new Standing(*(const BodyModel*)b, start, mu);
+}
+void kcd_world_free(void* world) { delete (Standing*)world; }
+void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
+  World& w = ((Standing*)world)->w;
+  Row r;
+  memcpy(r.a, joints, sizeof r.a);
+  w.reach(&r);
+  w.sent.push_back(r);
+  auto heading = [&w] { return planner::degrees(std::atan2(w.R[1][0], w.R[0][0])); };
+  const sim::Imu was = w.imu();
+  const double from = heading();
+  for (int ms = 0; ms < (int)KILO_TICK_MS; ms++) w.step();
+  const sim::Imu reads = w.imu();
+  double turned = std::remainder(heading() - from, 360.0);
+  out->pitch = -reads.nose_up;
+  out->roll = reads.roll;
+  // the rates as means over the tick: the gyro is filtered, and a step's own is the contacts' chatter
+  out->rate_pitch = (was.nose_up - reads.nose_up) * 1000 / KILO_TICK_MS;
+  out->rate_roll = (reads.roll - was.roll) * 1000 / KILO_TICK_MS;
+  out->rate_yaw = turned * 1000 / KILO_TICK_MS;
+  out->heading += turned;
+  out->x = w.at().x - ((Standing*)world)->from.x;
+  out->y = w.at().y - ((Standing*)world)->from.y;
+}
+
+int kcd_measure_script(const void* b, kcd_measure_tick* out, int max) {
+  measure::Script s;
+  measure::Pose p;
+  uint8_t support = 0xF;
+  bool first;
+  int n = 0;
+  for (; s.next(&p, &first); n++) {
+    if (out == nullptr || n >= max) continue;
+    kcd_measure_tick& t = out[n];
+    real x[4], z[4];
+    for (int k = 0; k < 4; k++) {
+      x[k] = t.x[k] = p.x[k];
+      z[k] = t.z[k] = p.z[k];
+    }
+    planner::Attitude a = measure::rigid_rest(*(const BodyModel*)b, x, z, support, &support);
+    t.step = s.step_index();
+    t.has_head = p.has_head;
+    std::copy(p.head, p.head + 3, t.head);
+    t.support = support;
+    t.pitch = a.pitch;
+    t.roll = a.roll;
+  }
+  return n;
+}
+const char* kcd_measure_step(int step, int phase) {
+  const measure::Step* steps;
+  if (step < 0 || step >= measure::steps(&steps)) return "";
+  return phase ? steps[step].phase : measure::kExperimentTable[steps[step].exp].name;
+}
+
 void kcd_free(void* played) { delete (Played*)played; }
 
 void kcd_played(const void* played, kcd_played_says* o) {
@@ -90,6 +162,17 @@ void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_
   RigidCheck c = rigid_check(*(const BodyModel*)b, (engine::Servos)servos, p);
   *o = {c.along.margin,   c.along.share_margin, c.along.drop, c.along.roll_max, c.along.pitch_lo,
         c.along.pitch_hi, c.along.load_hi,      c.head_mm,    c.along.contacts, c.along.samples};
+}
+
+void kcd_orientation(double pitch, double roll, double* R) {
+  engine::Rest r;
+  engine::orientation_of(pitch, roll, &r);
+  memcpy(R, r.R, sizeof r.R);
+}
+
+void kcd_stance_joints(const void* b, double* joints) {
+  const auto& m = *(const planner::BodyModel*)b;
+  memcpy(joints, engine::stance_joints(m, m.stance_height(KILO_GAIT_STANCE_H_256)).a, sizeof(double) * kJoints);
 }
 
 uint64_t kcd_shape(const void* b, int lying, const double* joints, double* points, double* com, double* inertia) {

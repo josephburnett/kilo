@@ -1,48 +1,31 @@
-"""The self-calibration's own numbers (kilo.measure.calib: script 3's quick lifts, head and tail; kilo model fit)
-and the kitchen-scale run (kilo.measure.scale; kilo model scale). The full replay fit takes minutes: it is
-checked by ``kilo model fit --simulate``, here only its parts."""
+"""The self-measurement's fit (kilo.measure.calib; kilo model fit) and the kitchen-scale run (kilo.measure.scale;
+kilo model scale)."""
 
 import math
-from dataclasses import replace
 
 import numpy as np
 
 from kilo import cli
 from kilo.measure import calib as CB
 from kilo.measure import scale as SK
-from kilo.measure import script as SC
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_spec
-from kilo.vbody.physics import Physics
 
 M = BodyModel()
 
 
-def test_script_3_turns_the_head_and_swings_the_tail_with_the_legs_still():
-    ticks = SC.poses()
-    E = SC.SCRIPT.index
-    for name, joint, deg in (("head", 0, SC.HEAD_PAN_DEG), ("tail", 2, SC.TAIL_SWING_DEG)):
-        ts = [t for t in ticks if SC.STEPS[t.step].exp == E(name)]
-        held = [t.head for t in ts if t.head is not None]
-        assert max(h[joint] for h in held) == deg and min(h[joint] for h in held) == -deg
-        assert all(h[k] == 0 for h in held for k in range(3) if k != joint)
-        assert all(t.x == (0, 0, 0, 0) and t.z == (SC.HOME_Z,) * 4 for t in ts)  # the legs do not move
-        plus = [st for st in SC.STEPS if st.exp == E(name) and st.phase == "plus"]
-        assert len(plus) == SC.HEAD_REPEATS and all(st.head[joint] == deg for st in plus)
-        # a turn is a ramp, not a jump: at most 90 / 15 = 6 degrees a tick (300 deg/s; the safety slew 500)
-        steps = [abs(b.head[joint] - a.head[joint]) for a, b in zip(ts, ts[1:]) if a.head and b.head]
-        assert max(steps) <= math.ceil(2 * deg / SC.HEAD_MOVE)
-    assert all(t.head is None for t in ticks if SC.STEPS[t.step].exp not in (E("head"), E("tail")))
-    assert ticks[-1].head is None
-
-
-def test_script_3_lifts_each_foot_quickly_on_the_tripods_side():
-    E = SC.SCRIPT.index
-    for name, leg in (("quick_lf", 0), ("quick_rf", 1), ("quick_rb", 2), ("quick_lb", 3)):
-        ups = [st for st in SC.STEPS if st.exp == E(name) and st.phase == "up"]
-        assert len(ups) == 2 * SC.QUICK_REPEATS and all(st.ticks == SC.QUICK_UP_TICKS for st in ups)
-        assert all(st.dz[leg] == -SC.LIFT_MM and sum(st.dz) == -SC.LIFT_MM for st in ups)
-        assert {st.dx[0] for st in ups} == set(SC.QUICK_X[leg])
+def test_the_routines_script_turns_the_head_and_swings_the_tail_with_the_legs_still():
+    """Read through the library as the mind plays it (kernel/mind/measure/script.h)."""
+    keys, names, phases = CB.script(M)
+    for name, joint in (("head", 0), ("tail", 2)):
+        held = [k for k, n in zip(keys, names) if n == name and k.head[0] != -32768]
+        turns = [k.head[joint] / 16 for k in held]
+        assert max(turns) == -min(turns) == 45
+        assert all(k.head[j] == 0 for k in held for j in range(3) if j != joint)
+        assert len({tuple(k.leg) for k in held}) == 1  # the legs do not move
+        assert max(abs(np.diff(turns))) <= 6  # a turn is a ramp (300 deg/s; the board's slew 500)
+        assert {"plus", "minus"} <= {p for p, n in zip(phases, names) if n == name}
+    assert all(k.head[0] == -32768 for k, n in zip(keys, names) if n not in ("head", "tail"))
 
 
 def test_swing_signs_from_the_roll():
@@ -62,47 +45,49 @@ def test_swing_signs_from_the_roll():
     assert CB.swing_signs(names, phases, flat)["head"]["sign"] in (0,)
 
 
-def test_synthetic_run_carries_the_planted_signs():
-    seg, names, phases = CB.synth_segment(CB.TRUTH, seed=2, swing={"head": 0.08, "tail": -0.04})
-    assert seg.n == SC.max_ticks() and np.isfinite(seg.meas).all()
+def test_the_fit_finds_what_was_planted():
+    """A run made on a body that is not the model's: the fit gets its numbers back, says which differ, and calls the
+    head's and the tail's signs."""
+    truth = {"imu_pitch": 1.5, "imu_roll": -1.0, "com_x": -5.0, "com_y": -2.0, "sag": 5.0, "twist": 1.0, "lag": 60.0,
+             "tau": 60.0}
+    seg, names, phases = CB.synth_segment(truth, seed=2, swing={"head": 0.08, "tail": -0.04})
+    assert np.isfinite(seg.meas).all()
     s = CB.swing_signs(names, phases, seg.meas)
     assert s["head"]["sign"] == 1 and s["tail"]["sign"] == -1
+    res = CB.fit([seg], names=tuple(truth))
+    for k, within in (("imu_pitch", 0.05), ("imu_roll", 0.05), ("com_x", 0.5), ("com_y", 0.5), ("sag", 0.3),
+                      ("twist", 0.2), ("lag", 5.0), ("tau", 5.0)):
+        assert abs(res.values[k] - truth[k]) < within, (k, res.values[k], truth[k])
+        assert res.significant(k), (k, res.values[k], res.pm[k])
+    assert res.score1["rms"] < 0.05 < res.score0["rms"]
+
+
+def test_the_legs_shared_give_is_the_sag():
+    v = CB.shared({"sag": 4.0, "give_lf": 1.5, "give_rf": 1.5, "give_rb": 1.0, "give_lb": 1.0})
+    assert v == {"sag": 5.0, "give_lf": 1.2, "give_rf": 1.2, "give_rb": 0.8, "give_lb": 0.8}
 
 
 def test_proposal_writes_only_what_is_significant():
     learned = kilo_spec.LEARNED.read_text()
-    res = CB.Result(["give_lf", "give_rb", "sway_r_hz", "lag"], {"give_lf": 1.0, "give_rb": 1.0, "sway_r_hz": 0.0,
-                                                                "lag": 50.0},
-                    {"give_lf": 1.6, "give_rb": 1.05, "sway_r_hz": 4.6, "lag": 52.0},
-                    {"give_lf": 0.1, "give_rb": 0.1, "sway_r_hz": 0.3, "lag": 4.0}, 1.0, 0.5, {}, {},
+    old = kilo_spec.load()
+    now = old["model"]["correction"]
+    names = {"give_lf": (1.0, 1.6, 0.1), "give_rb": (1.0, 1.05, 0.1), "lag": (50.0, 52.0, 4.0), "tau": (70.0, 61.4, 2.0),
+             "com_x": (now["com_dx_mm"], 1.23, 0.3), "com_z": (now["com_dz_mm"], 20.0, 0.1), "track": (70.0, 74.0, 0.5),
+             "twist": (0.34, 1.34, 0.1), "lag_lf": (0.0, 30.0, 1.0)}
+    res = CB.Result(list(names), *({k: v[i] for k, v in names.items()} for i in range(3)), 1.0, 0.5, {}, {},
                     signs={"head": {"sign": -1, "diff_deg": -0.1, "pm": 0.01, "verdict": "x"},
                            "tail": {"sign": 0, "diff_deg": 0.0, "pm": 0.01, "verdict": "not called"}})
-    new, notes = CB.proposal(res, learned)
-    d = CB.learned_diff(learned, new)
-    assert "+servo_give = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.6, 1.0, 1.0, 1.0, 1.6, 1.0, 1.0, 1.0]" in d
-    assert "+sway_roll_hz = 4.6" in d and "+pan_sign = -1.0" in d
-    assert "servo_lag_ms" not in d and "\n+sign =" not in d  # within 2 +-, and the tail not called
-    assert sum("proposed" in n for n in notes) == 3
-
-
-def test_the_sway_rings_and_settle_does_not():
-    """Physics with the model's sway (sway=True) overshoots a roll step and comes back; without it, it does
-    not overshoot."""
-    def roll_step(model, sway):
-        ph = Physics(model, inset_mm=0.0, sway=sway, lag_ms=0.0, tau_ms=10.0)
-        z = [76.0] * 4
-        out = []
-        for k in range(60):
-            dz = 3.0 if k >= 5 else 0.0
-            ph.command([0.0] * 4, [z[0] - dz, z[1] + dz, z[2] + dz, z[3] - dz])
-            ph.step()
-            out.append(ph.roll)
-        return np.array(out)
-    flat = replace(M, leg_dz_mm=(0.0, 0.0, 0.0, 0.0))  # no twist: one rest on four feet, not a wobbly table
-    swayed = replace(flat, sway_roll_hz=5.0, sway_roll_damp=0.2, sway_pitch_hz=8.0, sway_pitch_damp=0.6)
-    a, b = roll_step(flat, False), roll_step(swayed, True)
-    assert abs(a[-1] - b[-1]) < 0.05 and a[-1] > 3.0
-    assert a.max() <= a[-1] + 0.01 and b.max() > b[-1] * 1.05
+    text, notes = CB.proposal(res, learned, "a test")
+    new = kilo_spec.load(text)
+    c, about = new["model"]["correction"], new["model"]["about"]
+    assert [c["servo_give"][j] for j in (8, 12, 10, 14)] == [1.6, 1.6, 1.0, 1.0]  # LF's two; RB within its error
+    assert (new["model"]["servo_tau_ms"], new["model"]["servo_lag_ms"]) == (61, old["model"]["servo_lag_ms"])
+    assert c["com_dx_mm"] == 1.2 and about["correction.com_dx_mm"][2] == "a test"
+    assert c["com_dz_mm"] == now["com_dz_mm"]  # at the edge of what is plausible
+    assert np.allclose(np.subtract(c["leg_dz_mm"], now["leg_dz_mm"]), [0.5, -0.5, 0.5, -0.5])
+    assert new["params"] == old["params"] and any("LEG_W_MM's default in protocol/model.toml to 74" in n for n in notes)
+    assert new["model"]["head"]["pan_sign"] == -1.0 and new["model"]["tail"]["sign"] == old["model"]["tail"]["sign"]
+    assert sum(n.endswith("proposed") for n in notes) == 5
 
 
 def test_scale_gets_a_planted_height_back():

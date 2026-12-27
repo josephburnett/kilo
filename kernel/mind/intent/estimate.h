@@ -1,5 +1,5 @@
-// estimate: which posture Kilo is in, from every TELEMETRY, what the mind last asked for and the model's own
-// attitude for each posture (spec [[postures]] pitch_deg, roll_deg). Its numbers: spec [loops.posture].
+// estimate: which posture Kilo is in, from every TELEMETRY, what the mind last asked for and the attitude
+// the body model has him read in each posture (table.h Table). Its numbers: spec [loops.posture].
 //
 // 1. MOVING while the body's mode is a moving one (STREAM, BOOT) or it has not been at rest for still_ms
 //    (perception/stillness.h Rest). Under the fall reflex (FALLEN) he is judged like any other time.
@@ -61,15 +61,12 @@ struct Residual {
 
 class Estimator {
  public:
-  // The model's numbers: [loops.posture] and the postures' attitudes.
-  explicit Estimator(const ModelNumbers& n);
+  // m: what he is, by whose attitudes it judges. n: the model's numbers ([loops.posture]).
+  Estimator(const planner::BodyModel& m, const ModelNumbers& n) : n_(n.loops.posture), table_(m, n_) {}
   // The state a still body's attitude says, with the prior cmd and the resting state before (prev).
   Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev) const;
   // The fallen state the attitude alone names; false: upright.
   bool attitude_class(int16_t pitch, int16_t roll, State* out) const;
-  // An upright posture's attitude in the model.
-  static constexpr int kRows = 3;  // STANDING, SITTING, RESTING
-  const Row& row(int i) const { return rows_[i]; }
   // Every TELEMETRY. True when the state changed.
   bool feed(const Sample& s);
   const Estimate& estimate() const { return est_; }
@@ -82,11 +79,14 @@ class Estimator {
   uint32_t changes() const { return changes_; }
   bool started() const { return started_; }  // it has been fed
 
+  // What the model has him read in each upright state.
+  const Table& table() const { return table_; }
+
  private:
   void residual(const Sample& s, const Answer& ans);
 
   ModelNumbers::Loops::Posture n_;
-  Row rows_[kRows];
+  Table table_;
   Estimate est_;
   Residual residual_;
   State resting_ = State::Unknown;

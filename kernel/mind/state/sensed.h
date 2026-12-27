@@ -1,7 +1,7 @@
 // sensed: what Kilo is, from what the board senses: the one belief of his attitude and of what is ahead of him
 // (Kilo::now.sensed), made by the stage state_estimate (protocol/streams.toml) of every TELEMETRY and of what the
 // mind asked of him then (Prior). It is a function of those alone, in their order, and of the model's numbers it
-// is given: a recording has both, so the laptop can run it over one (kernel/host/core/stages.h).
+// is given: a recording has both, so the laptop can run it over one (kernel/host/core/replay.h).
 //
 //   still      how still he is and since when, by each bound anyone asks with (perception/stillness.h)
 //   range      how far off what is ahead of him is, and in which zone (perception/range.h); where the head's tilt
@@ -35,7 +35,7 @@ struct Body;
 using Prior = kilo_rec_prior_t;
 
 struct Sensed {
-  explicit Sensed(const ModelNumbers& n) : still(n), range(n), estimator(n) {}
+  Sensed(const planner::BodyModel& m, const ModelNumbers& n) : still(n), range(n), estimator(m, n) {}
 
   perception::Stillness still;
   perception::Range range;
