@@ -44,7 +44,7 @@ TYPED_AGAIN = {
     "mind/kilo/tricks/dynamics.py": [r"(com_d[xyz]|sag|lag_ms|tau_ms|mu)\w*: float = -?\d", r"^STAND = \{", r"^SIT = \{"],
     "kernel/mind/engine/gait.h": [r"kFit\w+", r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d"],
     "kernel/mind/engine/gait.cpp": [r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d", r"Pendulum\{\(?\w*\)?\d"],
-    "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d"],
+    "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d", r"kReact\w* = \d"],
 }
 
 
@@ -150,16 +150,41 @@ def test_no_model_number_is_typed_again():
 
 def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
-    loop's own named constant; everything else reads that)."""
+    loop's own named constant; everything else reads that). One the kernel does not need is read in one place
+    on the laptop."""
     spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
+    python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
     for loop, numbers in kilo_spec.load()["loops"].items():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
             macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
             n = len(re.findall(rf"\b{macro}\b", text))
+            if n == 0:
+                macro = f"LOOP_{loop}_{name}".upper()
+                n = len(re.findall(rf"\b{macro}\b", python))
             assert n == 1, f"{macro}: read in {n} places"
+
+
+# Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else, the trick
+# dynamics included.
+STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",
+                    "kernel/mind/planner/model.h"), "kernel/mind/perception/range.cpp"
+RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)|(?i:still_?(?:dps|a16))")
+DISTANCE_READ = re.compile(r"\bt\w*\.dist_mm\b")
+
+
+def test_still_and_near_are_worked_out_in_one_place():
+    """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
+    to it through the body model), and the distance sensor's reading goes into the range alone, by the guard."""
+    mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
+            if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
+    assert "kernel/mind/sim/dynamics.cpp" in mind
+    judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
+    assert judged == set(STILLNESS)
+    assert [f for f, t in mind.items() if DISTANCE_READ.search(t)] == ["kernel/mind/guard/guard.cpp"]
+    assert mind["kernel/mind/guard/guard.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
 def test_the_scan_finds_a_copy():
@@ -171,6 +196,8 @@ def test_the_scan_finds_a_copy():
         "kSensorHeightMm", "kPopLinkMs", "kRearShankMm", "kDecelWalkMmS2", "kPopOnBackPitch"]
     py = "lag_ms: float = 50\ntail_len: float = 94.0\nSTILL_YAW_DPS = 3.0\nHEAD_PAN_DEG = 45\n"
     assert [h[0] for h in typed_model_numbers(py, True)] == ["lag_ms", "tail_len"]
+    for copy in ("bool quiet = fabs(degrees(b.x)) < still_dps;", "constexpr real kStillDps = 2;", "t.rate_roll < 40"):
+        assert RATES_JUDGED.search(copy), copy
     stand = "const int8_t kStand[11] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};"
     m = JOINT_LITERAL.search(stand)
     assert m and tuple(float(v) for v in re.findall(r"-?\d+", m.group(0))[:]) in {

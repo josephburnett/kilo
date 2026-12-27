@@ -598,7 +598,8 @@ void test_runs() {
   std::vector<uint8_t> mem(8 * record::kBlockBytes);
   record::Recorder rec(r.clock, r.link);
   rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u);
-  tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody);
+  const perception::Stillness still(kBody);
+  tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody, still);
   r.server.attach_recorder(rec);
   uint8_t pl[30] = {};
   auto frames = [&](uint32_t ms) {

@@ -256,7 +256,7 @@ void test_mind_ready_and_refused_key() {
   // dark until ready (the HELLO, then TELEMETRY), then steady orange (tired: power/battery.h tired): no flashes
   CHECKF(l.back() == "orange" && (l.size() == 1 || (l.size() == 2 && l[0] == "off")),
          "%zu looks after the first HELLO (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
-  CHECK(r.log.has("signal ready why=ready") && r.mind.ready() && r.mind.eyes().shown() == 0 && r.mind.tired());
+  CHECK(r.signals(signals::Signal::Ready) == 1 && r.mind.ready() && r.mind.eyes().shown() == 0 && r.mind.tired());
   // a key refused for the battery (A1's rear-up on a low battery): three quick orange flashes, dark between,
   // then the steady orange again
   size_t from = r.body.count(KILO_MSG_SET_EYES);
@@ -266,7 +266,7 @@ void test_mind_ready_and_refused_key() {
   CHECKF(l.size() == 7 && l[0] == "orange" && l[1] == "off" && l[2] == "orange" && l[3] == "off" &&
              l[4] == "orange" && l[5] == "off" && l[6] == "orange",
          "%zu looks after a key refused for the battery (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
-  CHECK(r.log.has("signal refused_battery why=key refused: battery") && !r.log.has("signal refused why="));
+  CHECK(r.signals(signals::Signal::RefusedBattery) == 1 && r.signals(signals::Signal::Refused) == 0);
   // refused for anything else (on USB power): three purple flashes
   r.body.batt_mv = 0;
   r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
@@ -277,7 +277,7 @@ void test_mind_ready_and_refused_key() {
   while (!l.empty() && l[0] == "green") l.erase(l.begin());
   CHECKF(l.size() == 7 && l[0] == "purple" && l[1] == "off" && l[2] == "purple" && l[4] == "purple" && l[6] == "green",
          "%zu looks after a refused key (first %s)", l.size(), l.empty() ? "-" : l[0].c_str());
-  CHECK(r.log.has("signal refused why=key refused"));
+  CHECK(r.signals(signals::Signal::Refused) == 1);
 }
 
 void test_mind_ready_waits_for_the_card_check() {
@@ -288,10 +288,10 @@ void test_mind_ready_waits_for_the_card_check() {
   std::vector<std::string> l = r.sent_looks(0);
   CHECKF(l == std::vector<std::string>({"off"}) && !r.mind.ready(), "%zu looks while held (first %s)", l.size(),
          l.empty() ? "-" : l[0].c_str());
-  CHECK(!r.log.has("signal ready"));
+  CHECK(r.signals(signals::Signal::Ready) == 0);
   r.mind.hold_ready(false);
   r.run_ms(200);
-  CHECK(r.mind.ready() && std::strcmp(r.now(), "green") == 0 && r.log.has("signal ready why=ready"));
+  CHECK(r.mind.ready() && std::strcmp(r.now(), "green") == 0 && r.signals(signals::Signal::Ready) == 1);
   CHECK(r.sent_looks(0) == std::vector<std::string>({"off", "green"}));
 }
 
@@ -310,7 +310,7 @@ void test_mind_measure_busy() {
   r.key(0x02, 3000);  // (the routine's end waits up to 1.5 s for the body)
   CHECKF(!r.mind.measure().active() && !r.mind.remote().measure_pending() && std::strcmp(r.now(), "green") == 0,
          "measure %d pending %d eyes %s", r.mind.measure().active(), r.mind.remote().measure_pending(), r.now());
-  CHECK(!r.log.has("signal failed why=measurement"));
+  CHECK(r.signals(signals::Signal::Failed) == 0);
 }
 
 void test_mind_measure_stops_itself() {
@@ -324,7 +324,7 @@ void test_mind_measure_stops_itself() {
   r.body.pitch = 30 * 16;
   r.run_ms(3000);
   r.body.pitch = 0;
-  CHECK(!r.mind.measure().active() && r.log.has("signal failed why=measurement stopped itself"));
+  CHECK(!r.mind.measure().active() && r.signals(signals::Signal::Failed) == 1);
   std::vector<std::string> l = r.sent_looks(at);
   int reds = 0;
   for (const std::string& s : l) reds += s == "red" ? 1 : 0;
@@ -348,7 +348,7 @@ void test_mind_light_sleep_dark() {
   }
   CHECKF(blinks == 2 && other == 0, "asleep 10 s: %d blinks, %d other looks", blinks, other);
   r.key(0x02, 1500);  // B6 wakes him: green again (the mew; no flashes)
-  CHECK(!r.mind.sleep().asleep() && r.log.has("signal ready why=wake") && std::strcmp(r.now(), "green") == 0);
+  CHECK(!r.mind.sleep().asleep() && r.signals(signals::Signal::Ready) == 2 && std::strcmp(r.now(), "green") == 0);
   CHECK(r.mind.eyes().shown() == 0);
 }
 

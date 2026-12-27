@@ -51,14 +51,12 @@ extern const uint8_t kMirror[KILO_JOINT_COUNT];
 // body holds the frame's pose) until the condition holds, at most max_ticks; then the next frame's move
 // starts at once. The get-up's (engine/pop.h) closed loop: the catch waits until he is over his side.
 // Read on every TELEMETRY from the frame's move on (mirrored with the trick):
-//   kGateStill     every body rate under gate_still_a16() on kGateStillSamples readings in a row;
+//   kGateStill     at rest (perception/stillness.h Rest) on kGateStillSamples readings in a row;
 //   kGateRollPast  he is rolling over his RIGHT side toward upright (mirrored: his left) and, from the
 //                  roll and its rate, will be within past_a16 of upright lead_ms from now (once true, it
-//                  stays true: he has passed); the rate falling under gate_still_a16() for kGateStillSamples
+//                  stays true: he has passed); the roll at rest (Roll) for kGateStillSamples
 //                  readings in a row short of it ends the wait too (he stopped: stalled).
 enum GateKind : uint8_t { kGateStill = 1, kGateRollPast = 2 };
-// a16/s: still (the body's [fall] still_dps, the fall reflex's)
-inline int16_t gate_still_a16(const planner::BodyModel& m) { return (int16_t)(m.fall.still_dps * 16); }
 constexpr uint8_t kGateStillSamples = KILO_LOOP_RIGHTING_STILL_READINGS;
 struct TrickGate {
   uint8_t frame;

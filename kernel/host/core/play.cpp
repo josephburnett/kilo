@@ -1,4 +1,5 @@
 // The trick dynamics and the rigid check (kernel/mind/sim) for the laptop, on the double-precision model (exact.cpp).
+#include <math.h>
 #include <string.h>
 #include <algorithm>
 #include <cmath>
@@ -37,7 +38,8 @@ void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n
   ask.t_end = a->t_end;
   ask.R0 = a->from_R ? (const double(*)[3])a->R : nullptr;
   for (int i = 0; i < a->n_gates; i++)
-    ask.gates.push_back({a->gate_frame[i], a->gate_kind[i], a->gate_past_deg[i], a->gate_lead_ms[i], a->gate_max_ticks[i]});
+    ask.gates.push_back({(uint8_t)a->gate_frame[i], (uint8_t)a->gate_kind[i], (int16_t)lrint(a->gate_past_deg[i] * 16),
+                         (uint16_t)a->gate_lead_ms[i], (uint8_t)a->gate_max_ticks[i]});
   ask.gate_mirror = a->gate_mirror != 0;
   ask.tripod = a->tripod;
   ask.board = board;
@@ -66,13 +68,16 @@ void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
   w.reach(&r);
   w.sent.push_back(r);
   auto heading = [&w] { return planner::degrees(std::atan2(w.R[1][0], w.R[0][0])); };
-  double from[3] = {0, 0, heading()};
-  w.imu(&from[0], &from[1]);
+  const sim::Imu was = w.imu();
+  const double from = heading();
   for (int ms = 0; ms < (int)KILO_TICK_MS; ms++) w.step();
-  w.imu(&out->pitch, &out->roll);
-  double turned = std::remainder(heading() - from[2], 360.0);
-  out->rate_pitch = (out->pitch - from[0]) * 1000 / KILO_TICK_MS;
-  out->rate_roll = (out->roll - from[1]) * 1000 / KILO_TICK_MS;
+  const sim::Imu reads = w.imu();
+  double turned = std::remainder(heading() - from, 360.0);
+  out->pitch = -reads.nose_up;
+  out->roll = reads.roll;
+  // the rates as means over the tick: the gyro is filtered, and a step's own is the contacts' chatter
+  out->rate_pitch = (was.nose_up - reads.nose_up) * 1000 / KILO_TICK_MS;
+  out->rate_roll = (reads.roll - was.roll) * 1000 / KILO_TICK_MS;
   out->rate_yaw = turned * 1000 / KILO_TICK_MS;
   out->heading += turned;
   out->x = w.at().x - ((Standing*)world)->from.x;

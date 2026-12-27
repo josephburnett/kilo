@@ -50,10 +50,6 @@ safety:
   wind_down_s: 5.0          # rest this long before asking for poweroff
   fallen_settle_s: 2.0      # after a fall clears, wait this long before standing
 
-percepts:
-  near_mm: 250              # ultrasonic: something is near
-  approach_mm_s: 400        # ultrasonic: fast approach = startle
-
 behaviours:
   idle:
     posture: sit

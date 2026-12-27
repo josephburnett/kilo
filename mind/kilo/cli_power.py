@@ -22,8 +22,9 @@ from dataclasses import asdict, dataclass
 from typing import Any, Iterable
 
 from kilo import EXIT_ERR, EXIT_OK
+from kilo.protocol import kilo_protocol as P
 
-SETTLE_S = 60.0          # a stretch's first minute: the voltage settles after the load changed
+SETTLE_S = float(P.LOOP_BATTERY_TREND_SETTLE_S)  # a stretch's first minute: the voltage settles after the load changed
 MIN_STRETCH_S = 90.0     # shorter stretches: no slope
 METRIC_GROUPS = ("power", "power_hw", "battery", "power_segments")
 
@@ -237,7 +238,6 @@ def summary(st: list[Stretch]) -> dict[str, dict[str, Any]]:
 def from_file(path: str) -> list[Stretch]:
     from kilo.hostlink import enum_name
     from kilo.logs import flight
-    from kilo.protocol import kilo_protocol as P
 
     s = flight.load(path)
     t0 = s.t_first_us or 0

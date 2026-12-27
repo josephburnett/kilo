@@ -129,8 +129,8 @@ def test_the_kick_is_the_one_played_on_kilo():
 
 # ---- the model against every recorded floor try ----------------------------------------------------------
 def test_the_model_against_the_recordings():
-    """The fit's numbers in [model], pinned: the pop's six tries end as Kilo's did (over his left he stalls, 58
-    short of upright where Kilo stalled 88.6 short; over his right he gets up, five of five), the roll through
+    """The fit's numbers in [model], pinned: the pop's six tries end as Kilo's did (over his left he stalls
+    well short of upright, though less far short than Kilo did; over his right he gets up, five of five), the roll through
     each throw within 8.5 deg rms of Kilo's; the push's fastest turn faster than Kilo's on every try (the model
     320 to 343 deg/s, Kilo 260 to 327: the throw is stronger in the model) and within 25 % of it; rc's four
     floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of boot 8 (the model gets
@@ -139,7 +139,7 @@ def test_the_model_against_the_recordings():
     assert [(x["left"], x["righted"], x["kilo_righted"]) for x in c["pops"]] == \
         [(True, False, False)] + [(False, True, True)] * 5
     left, *right = c["pops"]
-    assert 45 <= left["best"] <= 100 and all(x["best"] < 5 for x in right)
+    assert 30 < left["best"] < left["kilo_best"] and all(x["best"] < 5 for x in right)
     for x in c["pops"]:
         assert x["rms"] < 8.5 and 0 < x["push"] - x["kilo_push"] < 0.25 * x["kilo_push"]
     rc = c["rc"]

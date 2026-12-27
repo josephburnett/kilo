@@ -612,8 +612,6 @@ struct Golden {
         {"selector.min_dwell_s", &Personality::sel_min_dwell_s},
         {"safety.wind_down_s", &Personality::wind_down_s},
         {"safety.fallen_settle_s", &Personality::fallen_settle_s},
-        {"percepts.near_mm", &Personality::near_mm},
-        {"percepts.approach_mm_s", &Personality::approach_mm_s},
         {"behaviours.idle.look_every_s", &Personality::idle_look_every_s},
         {"behaviours.idle.look_chance", &Personality::idle_look_chance},
         {"behaviours.idle.look_pan_deg", &Personality::idle_look_pan_deg},
@@ -737,12 +735,6 @@ struct Golden {
     else if (key == "level") s.battery_level = (uint8_t)std::atoi(w[2].c_str());
     else if (key == "battery") {
       s.battery_mv = none ? 0 : (uint16_t)std::atoi(w[2].c_str());
-    } else if (key == "dist") {
-      s.has_dist = !none;
-      s.dist_mm = none ? 0 : num(w[2]);
-    } else if (key == "approach") {
-      s.has_approach = !none;
-      s.approach_mm_s = none ? 0 : num(w[2]);
     } else if (key == "event") {
       if (s.n_events == Snapshot::kEvents) {
         for (int i = 1; i < s.n_events; i++) s.events[i - 1] = s.events[i];

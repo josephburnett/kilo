@@ -12,8 +12,7 @@ import random
 
 import pytest
 
-from kilo.perception import (ImuConfig, ImuDetector, Percepts, TelemetryRing, UltrasonicConfig,
-                             UltrasonicDetector, extract)
+from kilo.perception import (ImuConfig, ImuDetector, Percepts, TelemetryRing, UltrasonicDetector, extract)
 from kilo.perception import ring as ring_mod
 
 US_DT = 0.08  # 12.5 Hz
@@ -107,12 +106,6 @@ def test_near_hysteresis_no_chatter():
     rng = random.Random(6)
     seq = [noisy(120, rng) for _ in range(10)] + [noisy(175, rng) for _ in range(100)]
     _, ev = run_us(seq)
-    assert names(ev) == ["near"]
-
-
-def test_configurable_thresholds():
-    cfg = UltrasonicConfig(near_mm=300, near_exit_mm=350)
-    _, ev = run_us([1000.0] * 5 + [250.0] * 5, UltrasonicDetector(cfg))
     assert names(ev) == ["near"]
 
 

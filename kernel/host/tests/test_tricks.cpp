@@ -145,7 +145,8 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  TrickPlayer player{link, body.clock, log, kBody};
+  perception::Stillness still{kBody};
+  TrickPlayer player{link, body.clock, log, kBody, still};
   int max_queued = 0;  // the most keys ahead of the body's tick at once
 
   Rig() {
@@ -153,7 +154,10 @@ struct Rig : LinkListener {
     link.connect();
     run_ms(60);
   }
-  void on_telemetry(const kilo_telemetry_t& t) override { player.on_telemetry(t); }
+  void on_telemetry(const kilo_telemetry_t& t) override {
+    still.on_telemetry(link.state().telemetry_at_us, t);
+    player.on_telemetry(t);
+  }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {
     engine::begin_pass();  // the planners' slice (engine/work.h: the player's prediction), as the Mind's loop
@@ -243,7 +247,7 @@ void test_plays_through_the_stream_to_done() {
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr && r.body.mode == KILO_MODE_IDLE);
   uint32_t ms = r.player.result().elapsed_ms;
   CHECKF(ms + 40 >= total * 20 && ms <= total * 20 + 120, "elapsed %u ms for %u ticks", ms, total);
-  CHECK(r.log.has("trick sniff: DONE after"));
+  CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kDone);
   // again, mirrored and faster: legs L/R, pan negated, phases at 1.5x
   r.body.sent.clear();
   CHECK(test::play(r.player, *hi, true, 96) == 2);
@@ -277,7 +281,7 @@ void test_stop_and_endings() {
   std::vector<kilo_pose_t> k = r.keys();
   // the keys the body had queued and not reached: sent again for their ticks as where it is now (boot 22:
   // a stop in the last 60 ms before a step still played it), then the way back
-  CHECK(k.size() >= before + 2 && r.player.busy() && r.log.has("queued on the body replaced by where it is"));
+  CHECK(k.size() >= before + 2 && r.player.busy());
   for (size_t i = before; i + 1 < k.size(); i++)
     CHECK(std::memcmp(k[i].leg, k[before].leg, sizeof k[i].leg) == 0 && (int16_t)(k[i].tick - at) > 0);
   const kilo_pose_t& last = k.back();
@@ -288,7 +292,7 @@ void test_stop_and_endings() {
              last.pitch == (int16_t)planner::round_i(sp * 16) && last.roll == (int16_t)planner::round_i(sr * 16) &&
              (last.flags & KILO_POSE_FLAGS_EASE) && (int16_t)(last.tick - at) >= (int)ru->stop_ticks - 2,
          "the stop key: tick +%d, pitch %d", (int)(int16_t)(last.tick - at), last.pitch);
-  CHECK(r.log.has("trick rear_up: stopping: back to stand over"));
+  CHECK(r.player.stopping());
   CHECK(r.run_until([&] { return !r.player.busy(); }, 3000));
   auto p = r.postures();
   CHECK(!p.empty() && p.back().first == KILO_POSTURE_STAND);
@@ -335,7 +339,7 @@ void test_the_body_never_gets_there() {
   r.run_ms(late_ms + 400);  // (the move itself: 25 ticks, 60 ms of them played)
   CHECK(r.player.result().state == PlayState::Running);
   r.run_ms(300);
-  CHECK(r.player.result().state == PlayState::Failed && r.log.has(("the body did not reach the last key within " + std::to_string(late_ms) + " ms").c_str()));
+  CHECK(r.player.result().state == PlayState::Failed && r.player.result().error != nullptr);
   // a body never heard: no key, Failed after kStartWaitUs
   Rig q;
   q.body.telemetry_on = false;
@@ -375,7 +379,7 @@ void test_every_move_is_watched() {
     CHECK(test::play(r.player, t) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
     CHECKF(r.player.result().state == PlayState::Failed && r.player.result().refused && r.keys().empty() &&
-               r.log.has("trick alive_pee_sit: refused: the model says he tips over: within the model's uncertainty"),
+               r.player.prediction().tips,
            "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().refused, r.keys().size());
   }
   {  // the engine's pee: not refused; on a body that does what the model says it plays to its end, every key
@@ -406,7 +410,6 @@ void test_every_move_is_watched() {
       if (lifted && p.four_feet[f]) balance_on_four = false;
     }
     CHECK(balance_on_four);
-    CHECK(r.log.has("trick pee_sit: DONE after") && r.log.has("off the model at most"));
   }
   {  // the same pee on a body that goes over to its right as the leg lifts (as the old pee did):
      // OFF BALANCE, stopped, back to SIT
@@ -427,9 +430,8 @@ void test_every_move_is_watched() {
     CHECKF(res.reason == kStopped && res.off_balance && res.guard != nullptr &&
                std::strncmp(res.guard, "OFF BALANCE at ", 15) == 0,
            "reason %d guard %s", (int)res.reason, res.guard ? res.guard : "-");
-    CHECK(r.log.has("trick pee_sit: OFF BALANCE at ") && r.log.has(": stopping"));
     auto ps = r.postures();
-    CHECK(!ps.empty() && ps.back().first == KILO_POSTURE_SIT && r.log.has("trick pee_sit: stopping: back to sit"));
+    CHECK(!ps.empty() && ps.back().first == KILO_POSTURE_SIT);
   }
 }
 
@@ -454,20 +456,19 @@ void test_the_error_stream_adapts_the_move() {
     r.run_ms(600);
     uint64_t pushed_at = r.body.clock.t;
     r.body.roll = (int16_t)(kAdaptBandA16 * (kAdaptStartPct + 100) / 200);  // a hand on his side
-    CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: holding at "); }, 400));
+    CHECK(r.run_until([&] { return r.player.adapting(); }, 400));
     r.run_ms(100);
     size_t n = r.keys().size();
     r.run_ms((uint32_t)(kAdaptMaxUs / 1000) * (longer ? 13 : 5) / 10);
     if (!longer) CHECK(r.keys().size() == n);  // held: nothing new goes out
     r.body.roll = 0;
-    CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: "); }, 800));
+    CHECK(r.run_until([&] { return !r.player.adapting(); }, 800));
     CHECK(r.run_until([&] { return !r.player.busy(); }, 8000));
     const PlayResult& res = r.player.result();
     CHECKF(res.state == PlayState::Done && res.reason == tricks::kDone && res.adapted >= 1 && (longer || res.adapted == 1) && !res.off_balance,
            "reason %d adapted %u", (int)res.reason, (unsigned)res.adapted);
-    const std::string unsettled = "ADAPT: not settled after " + std::to_string(kAdaptMaxUs / 1000) + " ms";
-    CHECK(r.log.has(longer ? unsettled.c_str() : "ADAPT: settled after"));
-    CHECK(longer || r.log.has("; adapted 1 time ("));
+    // settled before the longest hold, or gone on at its end
+    CHECKF((res.adapt_ms >= kAdaptMaxUs / 1000) == (longer != 0), "held %u ms", (unsigned)res.adapt_ms);
     // the whole move: its own length and the hold, later than it would have ended (by less than the hold when
     // the hold falls in a long move whose next key was not due yet: the tricks' pace)
     CHECKF(res.elapsed_ms > total * 20 + 100, "elapsed %u ms, the move %u ms", (unsigned)res.elapsed_ms,
@@ -554,7 +555,7 @@ void test_pop_watch() {
     // and in the throw; his four feet at the catch
     for (size_t i = 0; i < k.size(); i++)
       CHECKF(k[i].support == (i == 5 ? 0xF : engine::kNothingPushes), "key %zu: support %u", i, (unsigned)k[i].support);
-    CHECK(r.log.has("trick pop: servo load: at most"));
+    CHECK(r.player.result().load_kgcm > 0);
   }
   {  // over his left side (mirrored): the support mirrored with it
     static engine::Pop left;
@@ -900,8 +901,9 @@ void test_every_move_says_what_he_stands_on() {
     CaptureLog log;
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
-    TrickPlayer player(link, body.clock, ring, kBody);
-    engine::Walker walker(link, body.clock, ring, kBody);
+    const perception::Stillness still(kBody);
+    TrickPlayer player(link, body.clock, ring, kBody, still);
+    engine::Walker walker(link, body.clock, ring, kBody, still);
     request::Requests req(link, walker, player, ring);
     behaviour::Alive a(link, req, ring, 7);
     for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {

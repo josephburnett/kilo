@@ -90,7 +90,7 @@ void Sleep::key(uint16_t arg, bool acts) {
     bool was_limp = limp_;
     limp_ = false;
     limp_pending_ = true;
-    still_since_us_ = now;
+    unmoved_since_us_ = now;
     if (state_ == State::Asleep) wake(State::Drowsy, why, now);
     else if (state_ == State::Awake) {
       set_state(State::Drowsy, now);
@@ -167,11 +167,11 @@ void Sleep::poll(const Activity& a) {
   }
   if (!enabled_) return;
   // nothing moving, and no laptop holding the body (it may pose him: the mind sends nothing under it)
-  bool still = !a.busy && !a.board_moving && !a.host_holds;
+  bool nothing_moves = !a.busy && !a.board_moving && !a.host_holds;
   switch (state_) {
     case State::Awake:
       // lying in REST with the servos on and nothing at all happening: asleep as after A7
-      if (!a.lying_rest || !still) {
+      if (!a.lying_rest || !nothing_moves) {
         idle_on_ = false;
         break;
       }
@@ -191,7 +191,7 @@ void Sleep::poll(const Activity& a) {
       send_limp("lying idle");
       break;
     case State::Drowsy: {
-      if (still && posed_elsewhere()) {
+      if (nothing_moves && posed_elsewhere()) {
         call_off("posed by a laptop", now);
         break;
       }
@@ -200,8 +200,8 @@ void Sleep::poll(const Activity& a) {
       // meantime, he may be lying on his side (the body's fall reflex laid him down), and a LIMP then
       // would leave him there: the sleep is called off instead.
       if (limp_pending_) {
-        if (!still) still_since_us_ = now;
-        else if (now - still_since_us_ >= kLimpSettleUs) {
+        if (!nothing_moves) unmoved_since_us_ = now;
+        else if (now - unmoved_since_us_ >= kLimpSettleUs) {
           if (!a.lying_rest) {
             call_off("no longer lying in REST", now);
             break;

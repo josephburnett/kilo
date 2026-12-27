@@ -217,7 +217,7 @@ class Sleep {
   uint64_t flush_at_us_ = 0;
   bool limp_pending_ = false;    // Drowsy: A7's LIMP to send once he lies still
   bool limp_ = false;            // the LIMP sent, no key or posture since
-  uint64_t still_since_us_ = 0;  // limp_pending_: nothing moving since
+  uint64_t unmoved_since_us_ = 0;  // limp_pending_: nothing moving since
   bool idle_on_ = false;         // Awake: lying idle in REST since idle_since_us_
   uint64_t idle_since_us_ = 0;
   uint32_t limps_ = 0, idle_sleeps_ = 0;

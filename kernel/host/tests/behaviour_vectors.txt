@@ -32,8 +32,6 @@ c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
-c percepts.near_mm 250.0
-c percepts.approach_mm_s 400.0
 c behaviours.idle.posture sit
 c behaviours.idle.look_every_s 6.0
 c behaviours.idle.look_chance 0.5
@@ -5434,8 +5432,6 @@ c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
-c percepts.near_mm 250.0
-c percepts.approach_mm_s 400.0
 c behaviours.idle.posture sit
 c behaviours.idle.look_every_s 6.0
 c behaviours.idle.look_chance 0.5
@@ -5732,8 +5728,7 @@ T 196
 T 197
 T 198
 T 199
-s dist 150.0
-s approach 600.0
+f approaching 1
 T 200
 b posture stand 1
 b look 0.0 0.0
@@ -5747,8 +5742,7 @@ o 0.31016848426808885 0.30356097552438593 0.10192320258725902 -0.021699022298363
 T 202
 T 203
 T 204
-s dist -
-s approach -
+f approaching 0
 T 205
 T 206
 T 207
@@ -6344,8 +6338,6 @@ c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
-c percepts.near_mm 250.0
-c percepts.approach_mm_s 400.0
 c behaviours.idle.posture sit
 c behaviours.idle.look_every_s 6.0
 c behaviours.idle.look_chance 0.5
@@ -6513,8 +6505,6 @@ c selector.min_dwell_s 6.0
 c selector.urgent startle,greet
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
-c percepts.near_mm 250.0
-c percepts.approach_mm_s 400.0
 c behaviours.idle.posture sit
 c behaviours.idle.look_every_s 6.0
 c behaviours.idle.look_chance 0.5
@@ -10479,8 +10469,6 @@ c selector.min_dwell_s 3.0
 c selector.urgent startle,greet
 c safety.wind_down_s 5.0
 c safety.fallen_settle_s 2.0
-c percepts.near_mm 250.0
-c percepts.approach_mm_s 400.0
 c behaviours.idle.posture sit
 c behaviours.idle.look_every_s 6.0
 c behaviours.idle.look_chance 0.5

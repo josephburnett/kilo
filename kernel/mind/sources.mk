@@ -65,7 +65,10 @@ MIND_SRCS += \
 # ---- tricks, perception, behaviour, remote and the Mind ------------
 MIND_SRCS += \
 	mind/tricks/model.cpp \
+	mind/tricks/gate.cpp \
 	mind/tricks/player.cpp \
+	mind/perception/range.cpp \
+	mind/perception/stillness.cpp \
 	mind/perception/ultrasonic.cpp \
 	mind/perception/imu.cpp \
 	mind/perception/percepts.cpp \

@@ -530,7 +530,7 @@ class FakeBody:
         self.calls: list[tuple[float, str, tuple]] = []
         self.snap = {"epoch": 1, "mode": "IDLE", "battery_mv": 8200, "battery_level": "OK", "fallen": False,
                      "moving": False,
-                     "dist_mm": None, "approach_mm_s": None, "events": []}
+                     "events": []}
         self.ticks = 0
 
     def snapshot(self):
@@ -659,8 +659,9 @@ def test_runner_fall_startle_low_battery_wind_down():
     clock = Clock(0.0)
     body = FakeBody(clock)
     powered_off = []
+    seen = {}
     runner = Runner(body, day_cfg(), clock=clock, sleep=clock.sleep, seed=1, log=False, history=10000,
-                    on_poweroff=lambda: powered_off.append(clock()))
+                    percepts=lambda: seen, on_poweroff=lambda: powered_off.append(clock()))
 
     async def scenario():
         task = asyncio.ensure_future(runner.run(duration=600))
@@ -672,10 +673,10 @@ def test_runner_fall_startle_low_battery_wind_down():
         body.snap.update(fallen=False, mode="IDLE")
         while clock() < 20:
             await asyncio.sleep(0)
-        body.snap.update(dist_mm=150.0, approach_mm_s=600.0)  # something rushes in
+        seen.update(approaching=True)  # something rushes in
         while clock() < 20.5:
             await asyncio.sleep(0)
-        body.snap.update(dist_mm=None, approach_mm_s=None)
+        seen.update(approaching=False)
         while clock() < 30:
             await asyncio.sleep(0)
         body.snap.update(battery_mv=6950, battery_level="TIRED")  # the mind's battery: tired

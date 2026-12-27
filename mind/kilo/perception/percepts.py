@@ -17,7 +17,7 @@ events produced by this update under ``events``. Every sample also goes into
 a 10 s ``TelemetryRing`` (numpy when available) for detectors that want a
 window, e.g. ``percepts.ring.window(2.0)["pitch"]``.
 
-The ultrasonic detector is fed once per fresh range: only samples with the
+The ultrasonic detector is told which samples are new readings: those with the
 ``dist_fresh`` flag once the body has been seen to set it, every sample
 otherwise.
 """
@@ -33,7 +33,8 @@ from kilo.link import consts
 from kilo.perception.events import PerceptEvent
 from kilo.perception.imu import ImuConfig, ImuDetector
 from kilo.perception.ring import TelemetryRing
-from kilo.perception.ultrasonic import UltrasonicConfig, UltrasonicDetector
+from kilo.perception.ultrasonic import UltrasonicDetector
+from kilo.protocol import kilo_protocol as P
 
 A16 = 16.0
 _MODE_CODES = {v: k for k, v in consts.MODES.items()}
@@ -136,10 +137,10 @@ def extract(snapshot: Any, t: float | None = None) -> Sample | None:
 
 
 class Percepts:
-    def __init__(self, ultrasonic: UltrasonicConfig | None = None, imu: ImuConfig | None = None,
-                 ring_seconds: float = 10.0, rate_hz: float = 25.0, event_hold_s: float = 1.0,
+    def __init__(self, imu: ImuConfig | None = None,
+                 ring_seconds: float = 10.0, rate_hz: float = 25.0, event_hold_s: float = P.LOOP_PERCEPTS_EVENT_HOLD_S,
                  history: int = 256, clock=time.monotonic):
-        self.us = UltrasonicDetector(ultrasonic)
+        self.us = UltrasonicDetector()
         self.imu = ImuDetector(imu)
         self.ring = TelemetryRing(ring_seconds, rate_hz)
         self.event_hold_s = event_hold_s
@@ -183,8 +184,7 @@ class Percepts:
         new: list[PerceptEvent] = []
         if s.dist_fresh:
             self._seen_fresh = True
-        if s.dist_fresh or not self._seen_fresh:
-            new += self.us.feed(now, s.dist_mm)
+        new += self.us.feed(now, s.dist_mm, bool(s.dist_fresh) or not self._seen_fresh)
         new += self.imu.feed(now, s.pitch, s.roll, s.rates, s.flags, s.mode)
         for e in new:
             self.events.append(e)

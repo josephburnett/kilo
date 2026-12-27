@@ -1,6 +1,8 @@
 #include "sim/dynamics.h"
 #include <math.h>
 #include <string.h>
+#include "perception/stillness.h"
+#include "tricks/gate.h"
 #include "tricks/model.h"
 
 namespace kilo {
@@ -22,7 +24,7 @@ constexpr double kTick = KILO_TICK_MS / 1000.0;
 constexpr double kDt = World::kDt;
 constexpr int kKinEvery = 2;                // steps per update of the kinematics (between: along its velocity)
 constexpr double kSample = 0.02;
-constexpr double kTelemetry = 0.04;         // the board's 25 a second, which the gates read
+constexpr double kTelemetry = KILO_TELEMETRY_DEFAULT_DIV * kTick;  // the board's, which the gates read
 constexpr real kCarriesG = 5;               // a point with less on it does not count as carrying him
 constexpr real kLoadOver = (real)0.1;       // s: a servo's load is its mean over this, not an impact's peak
 constexpr real kMostGive = 25;              // deg a joint gives at most
@@ -220,60 +222,51 @@ Schedule commands(const Ask& ask) {
   return s;
 }
 
-// The trick player's waits (tricks/player.cpp gate_feed(), gate_blocks()), on the model's own attitude.
+int16_t a16(real deg) {
+  const real v = deg * 16;
+  return (int16_t)lrint(v < -32767 ? (real)-32767 : v > 32767 ? (real)32767 : v);
+}
+
+// A play's gates on the model's own TELEMETRY: when each opens, and the schedule held while it does not.
 struct Gates {
   const Ask& ask;
-  const real still_dps;  // [fall]'s, the player's (tricks/model.h gate_still_a16)
+  perception::Stillness still;
+  tricks::GateWait wait;
   size_t next = 0;
-  bool met = false, have_to_go = false;
-  int still = 0, waited = 0, tick = -1;
-  real to_go = 0;
+  int waited = 0, tick = -1;
   double next_telemetry = 0;
 
-  void telemetry(double t, int tick_now, const Schedule& s, const M3& R, V3 w) {
+  Gates(const Ask& a, const BodyModel& m) : ask(a), still(m) {}
+
+  void telemetry(double t, int tick_now, const Schedule& s, const Imu& imu) {
     if (t < next_telemetry) return;
     next_telemetry = t + kTelemetry;
-    const Gate& g = ask.gates[next];
-    real rx = degrees(atan2(-R.m[2][1], R.m[2][2]));
-    real r = ask.gate_mirror ? -rx : rx;
-    real go = r <= 0 ? -r : 360 - r;
-    real rate = 0;  // + toward upright
-    if (have_to_go) {
-      real d = fmod(go - to_go + 180, 360);
-      if (d < 0) d += 360;
-      rate = -(d - 180) / (real)kTelemetry;
-    }
-    to_go = go;
-    have_to_go = true;
+    kilo_telemetry_t tm = {};
+    tm.pitch = a16(-imu.nose_up);
+    tm.roll = a16(imu.roll);
+    tm.rate_pitch = a16(imu.rate_pitch);
+    tm.rate_roll = a16(imu.rate_roll);
+    tm.rate_yaw = a16(imu.rate_yaw);
+    still.on_telemetry((uint64_t)llrint(t * 1e6), tm);
+    const tricks::TrickGate& g = ask.gates[next];
     const Frame& f = ask.frames[g.frame];
     if (tick_now < s.frame_end[g.frame] - (f.dur + f.hold)) return;  // its frame's move has not begun
-    if (g.kind == tricks::kGateStill) {
-      V3 b = tmul(R, w);
-      bool quiet = fabs(degrees(b.x)) < still_dps && fabs(degrees(b.y)) < still_dps && fabs(degrees(b.z)) < still_dps;
-      still = quiet ? still + 1 : 0;
-    } else {
-      if (go <= 180 && (go - rate * g.lead_ms / 1000 <= g.past_deg || go <= g.past_deg)) met = true;
-      still = fabs(rate) < still_dps ? still + 1 : 0;
-    }
+    wait.feed(g, tm, ask.gate_mirror, still);
   }
 
   // A new tick: the gate opens, or holds its frame's pose a tick more (everything after it a tick later).
   void step(double t, int tick_now, Schedule* s, std::vector<Row>* rows, std::vector<Event>* events) {
     if (tick_now == tick) return;
     tick = tick_now;
-    const Gate& g = ask.gates[next];
+    const tricks::TrickGate& g = ask.gates[next];
     int end = s->frame_end[g.frame];
     bool waiting = tick_now >= end;
-    int how = tricks::kGateNotYet;
-    if (g.kind == tricks::kGateRollPast && met) how = tricks::kGateMet;
-    else if (waiting && still >= tricks::kGateStillSamples)
-      how = g.kind == tricks::kGateRollPast ? tricks::kGateStalled : tricks::kGateMet;
-    else if (waiting && waited >= g.max_ticks) how = tricks::kGateTimedOut;
+    int how = wait.how(g, still, waiting ? waited : -1);
     if (how != tricks::kGateNotYet) {
       events->push_back({t, kGate, (int)next, how, waited, 0, 0});
       next++;
-      met = false;
-      still = waited = 0;
+      wait.reset();
+      waited = 0;
     } else if (waiting) {
       Row held = (*rows)[end - 1];
       rows->insert(rows->begin() + end, held);
@@ -341,11 +334,16 @@ World::World(const Params& p, const real start[kJoints], double t0, const real (
   x_ = {R0 != nullptr ? 0 : shape_.c.x, R0 != nullptr ? 0 : shape_.c.y, -low};
 }
 
-void World::imu(real* pitch, real* roll) const {
-  real up, r;
-  attitude(of(R), &up, &r);
-  *pitch = -(up - p_.m.imu_pitch_deg);
-  *roll = r + p_.m.imu_roll_deg;
+Imu World::imu() const {
+  Imu i;
+  attitude(of(R), &i.nose_up, &i.roll);
+  i.nose_up -= p_.m.imu_pitch_deg;
+  i.roll += p_.m.imu_roll_deg;
+  const V3 b = tmul(of(R), w);  // body x forward, y left, z up
+  i.rate_pitch = degrees(b.y);
+  i.rate_roll = -degrees(b.x);
+  i.rate_yaw = degrees(b.z);
+  return i;
 }
 
 void World::reach(Row* r) const {
@@ -517,7 +515,7 @@ Played play(const Params& p, const Ask& ask) {
   const long steps = lrint((t_end - t0) / kDt);
   double next_sample = t0, over_since = -1;
   uint64_t was_on = 0;
-  Gates gates{ask, (real)m.fall.still_dps};
+  Gates gates(ask, m);
   int board_tick = -1, board_tripod = 0;
   real board_prev[2] = {};
   for (long step = 0; step < steps; step++) {
@@ -525,8 +523,8 @@ Played play(const Params& p, const Ask& ask) {
     if (ask.board != nullptr && t >= -1e-9) {
       int tk = (int)floor(t / kTick + 1e-9);
       if (tk != board_tick) {  // the IMU's reading now, the joints the board sends from it
-        real imu[4] = {};
-        body.imu(&imu[0], &imu[1]);
+        const Imu reads = body.imu();
+        real imu[4] = {-reads.nose_up, reads.roll, 0, 0};
         if (board_tick >= 0) {
           imu[2] = (imu[0] - board_prev[0]) / (real)kTick;
           imu[3] = (imu[1] - board_prev[1]) / (real)kTick;
@@ -547,7 +545,7 @@ Played play(const Params& p, const Ask& ask) {
     }
     if (gates.next < ask.gates.size() && t >= 0) {
       int tk = (int)floor(t / kTick);
-      gates.telemetry(t, tk, sch, of(body.R), body.w);
+      gates.telemetry(t, tk, sch, body.imu());
       gates.step(t, tk, &sch, &sent, &out.events);
     }
     body.step();
@@ -564,13 +562,13 @@ Played play(const Params& p, const Ask& ask) {
     for (int i = 0; i < kSimPoints; i++)
       if (body.F[i].z > kCarriesG * kG) on |= (uint64_t)1 << i;
     out.t.push_back(t);
-    out.nose_up.push_back(pitch - m.imu_pitch_deg);
-    out.roll.push_back(roll + m.imu_roll_deg);
+    const Imu imu = body.imu();
+    out.nose_up.push_back(imu.nose_up);
+    out.roll.push_back(imu.roll);
     out.frame.push_back(f);
     out.contacts.push_back(on);
     out.up.insert(out.up.end(), {R.m[2][0], R.m[2][1], R.m[2][2]});
-    V3 wb = tmul(R, body.w);  // body x forward, y left, z up
-    out.gyro.insert(out.gyro.end(), {degrees(wb.y), -degrees(wb.x), degrees(wb.z)});
+    out.gyro.insert(out.gyro.end(), {imu.rate_pitch, imu.rate_roll, imu.rate_yaw});
     for (int k = 0; k < kJoints; k++) out.servo.push_back(fabs(body.load[k]));
     for (int i = 0; i < kSimPoints; i++) {
       out.load.push_back(body.F[i].z / kG);

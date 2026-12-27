@@ -135,8 +135,7 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
   shift_ = 0;
   wait_from_ = -1;
   last_frame_ = 0;
-  met_ = stalled_ = false;
-  still_n_ = 0;
+  gate_wait_.reset();
   have_to_go_ = false;
   seen_gate_telemetry_ = link_.state().telemetry_count;
   return result_.play;
@@ -150,12 +149,7 @@ bool TrickPlayer::gate_blocks(const TrickKey& k, int64_t cur) {
   if (gate_ >= t.n_gates || t.gates == nullptr || k.frame <= t.gates[gate_].frame) return false;
   const TrickGate& g = t.gates[gate_];
   if (cur >= last_sent_ && wait_from_ < 0) wait_from_ = cur;
-  uint8_t how = kGateNotYet;
-  bool waited = wait_from_ >= 0;
-  if (g.kind == kGateRollPast && met_) how = kGateMet;
-  else if (g.kind == kGateRollPast && stalled_ && waited) how = kGateStalled;
-  else if (g.kind == kGateStill && waited && still_n_ >= kGateStillSamples) how = kGateMet;
-  else if (waited && cur - wait_from_ >= (int64_t)g.max_ticks) how = kGateTimedOut;
+  uint8_t how = gate_wait_.how(g, still_, wait_from_ < 0 ? -1 : cur - wait_from_);
   if (how == kGateNotYet) return true;
   int64_t late = cur > last_sent_ ? cur - last_sent_ : 0;
   shift_ += late;
@@ -165,8 +159,7 @@ bool TrickPlayer::gate_blocks(const TrickKey& k, int64_t cur) {
        g.kind == kGateStill ? "still" : "past his side", gate_how_name(how), (unsigned)(late * KILO_TICK_MS));
   gate_++;
   wait_from_ = -1;
-  met_ = stalled_ = false;
-  still_n_ = 0;
+  gate_wait_.reset();
   return false;
 }
 
@@ -182,21 +175,7 @@ void TrickPlayer::gate_feed(const kilo_telemetry_t& tm) {
     result_.to_go_best_a16 = to_go;
   }
   if (gate_ >= t.n_gates || last_frame_ < t.gates[gate_].frame) return;
-  const TrickGate& g = t.gates[gate_];
-  const int16_t kGateStillA16 = gate_still_a16(model_);
-  int32_t rate = mirror_ ? -(int32_t)tm.rate_roll : (int32_t)tm.rate_roll;  // + toward upright through the side
-  if (g.kind == kGateStill) {
-    bool still = tm.rate_pitch > -kGateStillA16 && tm.rate_pitch < kGateStillA16 && tm.rate_roll > -kGateStillA16 &&
-                 tm.rate_roll < kGateStillA16 && tm.rate_yaw > -kGateStillA16 && tm.rate_yaw < kGateStillA16;
-    still_n_ = still ? (uint8_t)(still_n_ < 250 ? still_n_ + 1 : 250) : 0;
-    return;
-  }
-  // kGateRollPast: where he will be lead_ms from now, on the half of the turn that ends upright through the side
-  int32_t ahead = to_go - rate * (int32_t)g.lead_ms / 1000;
-  if (to_go <= 180 * 16 && (ahead <= g.past_a16 || to_go <= g.past_a16)) met_ = true;
-  bool slow = rate > -kGateStillA16 && rate < kGateStillA16;
-  still_n_ = slow ? (uint8_t)(still_n_ < 250 ? still_n_ + 1 : 250) : 0;
-  if (still_n_ >= kGateStillSamples && !met_) stalled_ = true;
+  gate_wait_.feed(t.gates[gate_], tm, mirror_, still_);
 }
 
 // A stop while a frame with a landing plays (Trick.land_to): the keys go on from the landing frame (its

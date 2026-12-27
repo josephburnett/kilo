@@ -504,7 +504,7 @@ not_held = -32768
 [alive]
 stand_load_kgcm = 0.44
 
-# The loops: every gain, limit, time and count the mind's motion loops act by, a table per loop
+# The loops: every gain, limit, time and count the mind's loops and beliefs act by, a table each
 # (docs/how-it-works.md, "Streams, stages and loops"). Each reaches code as KILO_LOOP_<LOOP>_<NAME>
 # (C, a list as ..._INIT) and LOOP_<LOOP>_<NAME> (Python), and is read in one place there; kilo_model.h has
 # each as a field too (Numbers::Loops), for code that is handed its numbers. The name ends in
@@ -666,6 +666,131 @@ check_max_ms = 4000            # ms: ...and at the latest
 player_ms = 2000               # ms: a move waits this long for the one before it to end
 fails_max = 3                  # steps that end elsewhere than the model said before it gives up
 steps_max = 6                  # steps in all
+
+# How still he is (kernel/mind/perception/stillness.h): one percept from the gyro and the attitude, read by
+# everything that asks. "At rest" itself is [fall] still_dps, the board's own bound; these are the closer
+# looks. How long he must have been still is each reader's own number, in that reader's table.
+[loops.still]
+floor_dps = 4.0                # deg/s: as still as on a floor, nobody holding him: every rate under this ...
+floor_drift_deg = 2.0          # deg: ...and the attitude within this of where that stillness began
+level_dps = 2.0                # deg/s: pitch and roll rates under this: the yaw rate read then is the gyro's offset
+calm_deg = 2.0                 # deg: calm: the attitude moved less than this over the time the reader asks ...
+calm_span = 0.9                # ...with readings for this share of it
+window_ms = 1000               # ms: the self-measurement asks how far he moved over this
+window_min_readings = 5        # readings in that window at least, else it is not known
+measure_moved_deg = 3.0        # deg: the self-measurement starts only when he moved at most this over the window
+held_dps = 8.0                 # deg/s: on the laptop, a recording's posture counts as held under this (pitch, roll)
+
+# The posture belief (intent/estimate.h, state/posture.h): which posture he is in, from the attitude against
+# the model's own for each.
+[loops.posture]
+still_ms = 400                 # ms: at rest this long before the attitude is judged; until then he is moving
+confirm_ms = 300               # ms: a new answer holds this long before it replaces the state
+end_deg = 60                   # deg: |pitch|, folded about 90, from this: on his end
+side_deg = 60                  # deg: |roll| from this: on a side ...
+back_deg = 120                 # deg: ...and past this on his back
+model_error_deg = 8.0          # deg: the model's attitude against the recordings' mean for a posture, at worst
+spread_deg = 1.3               # deg: one posture's reading from one time to the next (sd, the recordings' largest)
+spreads = 3                    # a posture fits within the model error and this many spreads
+fallen_pct = 90                # %: the confidence in a fallen state
+asked_pct = 100                # %: ...in the posture asked, at the model's attitude ...
+asked_loss_pct = 50            # %: ...less this at the edge of the fit
+other_pct = 50                 # %: ...in another posture than the one asked ...
+other_loss_pct = 25            # %: ...less this at the edge
+alone_pct = 60                 # %: ...in the only one that fits, nothing asked ...
+alone_loss_pct = 20            # %: ...less this at the edge
+before_pct = 40                # %: ...in the one he was in before, when several fit
+floor_min_mm = 40              # mm: lying in REST the distance sensor (its median) reads the floor from this ...
+floor_max_mm = 90              # mm: ...to this
+floor_fresh_ms = 2000          # ms: ...and that reading counts this long
+
+# The distance reading (perception/range.h): one filter, and the zones it falls in. Walking forward and
+# otherwise he keeps different distances; each zone is entered under one number and left over another.
+[loops.range]
+max_mm = 2500                  # mm: a reading beyond this is no reading
+window_s = 0.30                # s: the range is the median of the readings this recent (three at most)
+min_readings = 2               # readings in the window before there is a range: one short echo never acts
+stale_s = 0.40                 # s: no reading for this long: no range
+floor_share = 0.75             # readings from this share of the floor's distance on are the floor
+close_hold_s = 1.0             # s: no echo right after something near: the range holds this long
+near_mm = 150                  # mm: near: something closer than this (walking forward: red) ...
+near_exit_mm = 200             # mm: ...until it is further than this
+ahead_min_mm = 200             # mm: walking forward, blue under at least this (more with speed: [loops.guard])
+ahead_exit_mm = 80             # mm: ...left this far above it
+stand_blue_mm = 120            # mm: not walking forward, blue under this ...
+stand_blue_exit_mm = 40        # mm: ...left this far above it
+stand_red_mm = 80              # mm: not walking forward, red under this ...
+stand_red_exit_mm = 120        # mm: ...until it is further than this
+clear_mm = 400                 # mm: clear: nothing closer than this ...
+clear_exit_mm = 350            # mm: ...until something is closer than this
+clear_no_echo_s = 1.0          # s: ...or no reading for this long
+speed_window_s = 0.8           # s: how fast something comes closer is fitted over this
+speed_min_points = 4           # ranges in that window at least
+jump_mm = 200                  # mm: a range this far from the last is another thing: the fit starts again
+approach_mm_s = -100           # mm/s: approaching: the range shrinks faster than this ...
+approach_release_mm_s = -40    # mm/s: ...until slower than this
+approach_readings = 3          # ranges in a row, for each
+approach_max_mm = 2000         # mm: ...and only from something this close
+approach_cooldown_s = 2.0      # s: at most one approach event in this
+
+# The distance guard (guard/guard.h): what he does about the zones. Blue walking forward is the gap, his way
+# until the stop begins (the readings the range needs, the link, the re-planned key, the servos: each its
+# own number elsewhere in this file, and the margin here) and the stop's own way ([model.travel]).
+[loops.guard]
+stop_gap_mm = 100              # mm: left between the sensor and the obstacle after the stop
+react_margin_ms = 50           # ms: added to those delays; nothing measured asks for it
+back_mm_s = 40                 # mm/s: backing off ...
+back_s = 2.0                   # s: ...for this long
+clear_s = 1.0                  # s: the way ahead clear this long lets him walk forward again
+backs_max = 2                  # times he backs off or leans back until then; after that only the eyes
+
+# What the attitude alone says is happening to him (perception/imu.h): tilted, picked up, tapped, petted,
+# startled.
+[loops.percepts]
+event_hold_s = 1.0             # s: a tap or a startle reads true this long
+tilt_deg = 25.0                # deg: tilted: further than this from the posture's own attitude ...
+tilt_exit_deg = 18.0           # deg: ...until closer than this ...
+tilt_confirm_s = 0.5           # s: ...each for this long
+reference_max_deg = 20.0       # deg: a posture's own attitude is learned only this close to level
+settle_s = 1.0                 # s: after he moved himself, nothing but tilt is judged for this long
+pickup_window_s = 1.0          # s: picked up: over this ...
+pickup_deg = 12.0              # deg: ...the attitude moved at least this ...
+pickup_unpowered_deg = 6.0     # deg: ...or this with the servos off ...
+pickup_confirm_s = 0.5         # s: ...for this long
+pickup_min_readings = 5        # readings in that window at least
+put_down_calm_s = 1.5          # s: put down: calm this long
+before_window_s = 1.0          # s: an impulse is taken against the median of this long ...
+before_gap_s = 0.25            # s: ...ending this long ago
+tap_min_deg = 1.5              # deg: a tap moves him at least this ...
+tap_quiet_deg = 1.5            # deg: ...from an attitude that moved less than this ...
+tap_rise_s = 0.12              # s: ...within this ...
+tap_return_deg = 0.8           # deg: ...and is back within this ...
+tap_max_s = 0.35               # s: ...after at most this
+tap_cooldown_s = 0.5           # s: at most one tap in this
+startle_deg = 10.0             # deg: a startle moves him at least this from under [loops.still] calm_deg ...
+startle_rise_s = 0.2           # s: ...within this ...
+startle_rate_dps = 250.0       # deg/s: ...or turns him at least this fast
+startle_cooldown_s = 3.0       # s: at most one startle in this
+pet_window_s = 4.0             # s: petting: over this he rocks ...
+pet_min_deg = 1.5              # deg: ...from this ...
+pet_max_deg = 10.0             # deg: ...to this, peak to peak
+pet_band_frac = 0.25           # a stroke crosses the mean by this share of the rocking ...
+pet_band_min_deg = 0.5         # deg: ...and at least this
+pet_min_half_cycles = 4        # half cycles at least ...
+pet_half_min_s = 0.2           # s: ...each from this ...
+pet_half_max_s = 1.5           # s: ...to this long
+pet_max_rate_dps = 30.0        # deg/s: faster than this is not petting
+pet_cooldown_s = 3.0           # s: at most one petting event in this
+pet_hold_s = 1.5               # s: petting reads true this long after it was last seen
+
+# The battery as the mind reads it (power/battery.h). The board's own filter and marks are the board's.
+[loops.battery]
+rested_window_s = 20           # s: the pack at rest is its highest reading of this long
+trend_sample_s = 10            # s: one sample of the trend is the mean of this long
+trend_samples = 180            # samples kept (half an hour)
+trend_min_samples = 3          # samples a slope needs
+trend_settle_s = 60            # s: a stretch's slope leaves out this much at its start (the load's jump)
+trend_segments = 4             # finished stretches kept
 
 # Each move's design number, by the name it is asked for (the key table, `kilo trick`, the log): the
 # original's tricks (kernel engine/skill_table.cpp), the rear-up (engine/rear.h), the face wash

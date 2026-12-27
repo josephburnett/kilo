@@ -22,16 +22,11 @@ bool Posture::ask(const uint8_t* goal, bool mind_moves) {
   return changed();
 }
 
-bool Posture::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
-  constexpr uint16_t kFloorMinMm = 40, kFloorMaxMm = 90;
+bool Posture::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, const perception::Stillness& still) {
   reflex_ = t.mode == KILO_MODE_FALLEN;
   board_rest_ = t.mode == KILO_MODE_IDLE && (t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) &&
                 !(t.flags & KILO_TELEMETRY_FLAGS_STREAM) && t.support == 0;
-  if (t.dist_mm >= kFloorMinMm && t.dist_mm <= kFloorMaxMm) {
-    floor_seen_ = true;
-    floor_us_ = at_us;
-  }
-  intent::Sample s = {at_us, t.pitch, t.roll, t.rate_pitch, t.rate_roll, t.rate_yaw, t.mode, asked_.cmd()};
+  intent::Sample s = {at_us, t.pitch, t.roll, still.for_us(perception::Still::Rest, at_us), t.mode, asked_.cmd()};
   intent::State before = est_.state();
   if (est_.feed(s) || !recorded_once_) {
     const intent::Estimate& e = est_.estimate();
@@ -47,11 +42,12 @@ bool Posture::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
   return changed();
 }
 
-bool Posture::rest_held(uint64_t now_us) const {
-  constexpr uint64_t kFloorFreshUs = 2000000;
+bool Posture::rest_held(uint64_t now_us, const perception::Range& range) const {
   if (!board_rest_) return false;
   if (asked_.source == KILO_POSTURE_SOURCE_GOAL) return asked_.posture == KILO_POSTURE_REST;
-  return floor_seen_ && now_us - floor_us_ < kFloorFreshUs;
+  double mm = 0;
+  return range.echo((double)now_us / 1e6, KILO_LOOP_POSTURE_FLOOR_FRESH_MS / 1000.0, &mm) &&
+         mm >= KILO_LOOP_POSTURE_FLOOR_MIN_MM && mm <= KILO_LOOP_POSTURE_FLOOR_MAX_MM;
 }
 
 void Posture::on_event(const kilo_event_t& e) {

@@ -290,7 +290,7 @@ float kc_roll_to_go(float roll, int left);
 float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm);  // engine/gait.h pendulum_tip_deg
 float kc_eased(float u);                    // tricks/model.h eased
 int kc_phase_ticks(int n, int speed_q6);    // ...phase_ticks
-float kc_floor_mm(const kc_body* b, float tilt_down_deg);  // guard/guard.h floor_from_mm
+float kc_floor_mm(const kc_body* b, float tilt_down_deg);  // perception/range.h floor_from_mm
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is
