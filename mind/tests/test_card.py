@@ -22,6 +22,7 @@ from kilo import cli, cli_card
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.tools import body_image as BI
+from built import MAGIC
 from test_flight import T0, blocks, log, trick_records
 
 MARK = P.HOST_UPDATE_MARKER.encode()
@@ -423,7 +424,7 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
     records, _ = trick_records(run_id=3)
     records.append(log(T0 + 500_000, "an early line"))
     data = blocks(records, boot=4)
-    half = data.index(flight._MAGIC_BYTES, len(data) // 2) if data.count(flight._MAGIC_BYTES) > 1 else len(data)
+    half = data.index(MAGIC, len(data) // 2) if data.count(MAGIC) > 1 else len(data)
     (rec / "b000004-s00000000.krc").write_bytes(data[:half])
     if half < len(data):
         (rec / "b000004-s00000001.krc").write_bytes(data[half:])

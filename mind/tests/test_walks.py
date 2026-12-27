@@ -9,39 +9,34 @@ from __future__ import annotations
 import csv
 import math
 import socket
-import struct
 from typing import Any
 
 import pytest
 
 from kilo import cli
 from kilo.hostlink import HostError, HostLink
-from kilo.logs import proto2, reader, walkrec
+from kilo.logs import flight, proto2, reader, walkrec
 from kilo.engine import pack_pose_feet
 from kilo.protocol import kilo_protocol as P
+import built
+from built import frame, mark, rec
 from test_hostlink import FakeMind
 
 TICK_US = 20000
 FIRST = 65500  # the body's tick wraps (u16) in the walk
 
 
-def rec(kind: int, t_us: int, payload: bytes) -> bytes:
-    return struct.pack("<BBI", kind, len(payload), t_us) + payload
-
-
-def mark(t_us: int, text: str) -> bytes:
-    return rec(P.WalkRecord.MARK, t_us, text.encode())
-
-
-def frame(kind: int, t_us: int, msg: Any, seq: int = 0) -> bytes:
-    return rec(kind, t_us, bytes([msg.ID, seq & 0xFF]) + msg.pack())
-
-
 def a16(deg: float) -> int:
     return int(round(deg * 16))
 
 
-def synthetic(n: int = 400, offset=(2.0, -1.0), lag_plan=10, lag_model=8, lead_us=90000, proto2_feet=False) -> bytes:
+def synthetic(n: int = 400, **how: Any) -> bytes:
+    """walk_records() as one walk's bare records (host.walk_format 1)."""
+    return b"".join(built.packed(kind, t, p) for t, kind, p in walk_records(n, **how))
+
+
+def walk_records(n: int = 400, offset=(2.0, -1.0), lag_plan=10, lag_model=8, lead_us=90000,
+                 proto2_feet=False) -> list[built.Record]:
     """A walk whose plan rolls on a sine; the POSE prediction is the plan
     lag_model ticks late, the body lag_plan ticks late plus an offset; LF is
     in the air (and the corrections held) a quarter of the time.
@@ -65,8 +60,8 @@ def synthetic(n: int = 400, offset=(2.0, -1.0), lag_plan=10, lag_model=8, lead_u
                                                            margin=margin, plan_pitch=0, plan_roll=a16(p_roll),
                                                            pitch=0, roll=a16(pred_roll)).pack()))
         if proto2_feet:
-            stream = struct.pack("<BHbbbbBBBBhhB", 4, tick & 0xFFFF, 0, 0, 0, 0, 60, 60, 60, 60, 0, a16(pred_roll),
-                                 15 & ~lifting)
+            stream = proto2.Feet(epoch=4, tick=tick & 0xFFFF, x_mm=[0] * 4, z_mm=[60] * 4, pitch=0, roll=a16(pred_roll),
+                                 support=15 & ~lifting).pack()
         else:
             stream = pack_pose_feet(4, tick, [0] * 4, [60] * 4, 0, a16(pred_roll), 15 & ~lifting)
         out.append(rec(P.WalkRecord.TX, tp, bytes([0x11, t & 0xFF]) + stream))
@@ -84,19 +79,12 @@ def synthetic(n: int = 400, offset=(2.0, -1.0), lag_plan=10, lag_model=8, lead_u
     out.append(mark(te, f"result sent={n} skipped=0 underruns=0 max_behind=1 dropped_rx=0 holds=3 catches=0 waits=4 "
                         f"min_margin_mm=10.0 tick={FIRST + n} clock_resets=0"))
     out.append(mark(te, "end ok=1 streamed=1 reason=stopped (no STREAM_STOPPED seen after the STANCE posture)"))
-    return b"".join(out)
-
-
-def test_parse_mark():
-    assert walkrec.parse_mark("end ok=0 streamed=1 reason=the body left STREAM (mode STANCE)") == (
-        "end", {"ok": "0", "streamed": "1", "reason": "the body left STREAM (mode STANCE)"})
-    assert walkrec.parse_mark("stop tick=345") == ("stop", {"tick": "345"})
-    assert walkrec.parse_mark("walk") == ("walk", {})
+    return out
 
 
 @pytest.mark.parametrize("old", [False, True], ids=["pose", "protocol2_feet"])
 def test_the_summary_finds_the_error_put_in(old):
-    w = walkrec.parse_records(synthetic(proto2_feet=old))
+    w = built.bare_walk(synthetic(proto2_feet=old))
     tx = [f.msg for f in w.frames if f.direction == "tx"]
     assert all(isinstance(m, proto2.Feet if old else P.Pose) for m in tx) and len(tx) == 400
     assert {f.name for f in w.frames if f.direction == "tx"} == {"FEET" if old else "POSE"}
@@ -126,7 +114,7 @@ def test_the_summary_finds_the_error_put_in(old):
 def test_files_csv_kilolog_and_the_existing_tools(tmp_path):
     data = synthetic(200)
     kw = walkrec.write_file(tmp_path / "w.kwalk", {"walk": {"id": 7}, "start_wall": 1.0e9}, data)
-    assert walkrec.is_kwalk(kw) and walkrec.read_file(kw) == ({"start_wall": 1.0e9, "walk": {"id": 7}}, data)
+    assert walkrec.is_kwalk(kw) and flight.read_file(kw) == ({"start_wall": 1.0e9, "walk": {"id": 7}}, data)
     w = walkrec.load(kw)
     rows = walkrec.tick_table(w)
     out = walkrec.write_csv(rows, tmp_path / "w.csv")
@@ -149,7 +137,7 @@ def test_files_csv_kilolog_and_the_existing_tools(tmp_path):
 
 def test_a_cut_off_recording_parses_to_its_last_whole_record():
     data = synthetic(50)
-    w = walkrec.parse_records(data[:-7])
+    w = built.bare_walk(data[:-7])
     assert w.bad == 1 and w.mark("end") is None and len(w.plans) == 50
     assert walkrec.summarize(w)["error"]["samples"] == 50
 
@@ -236,7 +224,7 @@ def test_cli_walks_list_and_fetch(wmind, tmp_path, capsys):
     kw = sorted(tmp_path.glob("walk-*-1.kwalk"))
     assert len(kw) == 1 and kw[0].with_suffix(".kilolog").exists() and "walk 1: " in out
     assert "pitch rms 2.00" in out  # the summary
-    meta, data = walkrec.read_file(kw[0])
+    meta, data = flight.read_file(kw[0])
     assert data == wmind.walk and meta["walk"]["id"] == 1 and meta["mind_build"] == "1e1405f0"
     # the start as wall time: the fake's uptime is 4321 ms, walk 1 started at 1000 ms
     assert meta["fetched_wall"] - meta["start_wall"] == pytest.approx(3.321, abs=0.01)

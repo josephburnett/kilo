@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from kilo.core import recording
+
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_DIR = Path.home() / "kilo-logs" / "camera"
 MAX = 1023  # a 10-bit pixel
@@ -33,9 +35,7 @@ def unpack(data: bytes, width: int, height: int) -> np.ndarray:
     """GBRG10P to one 10-bit value a pixel."""
     if len(data) != width * height * 5 // 4:
         raise ValueError(f"{len(data)} bytes are not a {width}x{height} frame of 10 bits a pixel")
-    g = np.frombuffer(data, np.uint8).reshape(-1, 5).astype(np.uint16)
-    low = (g[:, 4:5] >> np.array([0, 2, 4, 6], np.uint16)) & 3
-    return (g[:, :4] << 2 | low).reshape(height, width)
+    return recording.unpack_raw(data).reshape(height, width)
 
 
 def _spread(a: np.ndarray, side: float, corner: float) -> np.ndarray:

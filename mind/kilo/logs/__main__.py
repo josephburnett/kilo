@@ -91,6 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
         t.add_argument("--json", action="store_true", help="the analysis as JSON")
         t.add_argument("--threshold", type=float, default=8.0, metavar="DEG",
                        help="tricks: the error that counts as a tip-over (default 8 deg for 0.2 s)")
+    cd = sub.add_parser("card", help="the run card: what mattered in a boot on one screen, worst first: falls, stops, "
+                                     "near misses, refusals, overloads, the data's health, surprises (kilo.logs.card)")
+    cd.add_argument("files", nargs="+", metavar="FILE", help="whole boots (rec-card-bNN.krec)")
+    cd.add_argument("--json", action="store_true")
     bt = sub.add_parser("boot", help="a whole boot (.krec): every move against the model in one table, every key, "
                                      "the link and the loop (kilo.logs.boot)")
     bt.add_argument("file")
@@ -308,6 +312,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import refresh
 
         return refresh.main(args)
+    if args.cmd == "card":
+        from kilo.logs import card
+
+        return card.main(args)
     if args.cmd == "states":
         from kilo.logs import states
 

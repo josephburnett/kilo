@@ -1,0 +1,228 @@
+"""Kilo's recordings through the library (kernel/host/core/recording.h): the one decoder of them, in C++ beside
+the code that writes them. Nothing here or above it knows a record's layout.
+
+    r = Recording(data)               # the bytes of a .krec, a .kwalk or a card's file; ValueError: none of them
+    r.items                           # numpy, a row per record in time order: t_us, kind, msg, at, len, flags
+    r.rows(P.WalkRecord.KEY)          # that kind's structs back to back, for P.RecKey.rows()
+    r.stream("PITCH")                 # (times us, values) of a row of protocol/streams.toml, in its unit
+    r.stream("WATCH.ahead_roll")      # ... or of one field of a row
+    r.runs(), r.plays()               # each run, each play, put together from their records
+    card(r)                           # the run card (kilo.logs.card lays it out)
+
+Times are the mind's clock in microseconds; NO_TIME is "not in the data".
+"""
+
+from __future__ import annotations
+
+import ctypes as C
+import functools
+from typing import Any
+
+import numpy as np
+
+from kilo import core
+
+NO_TIME = -(1 << 63)
+FROM, TO = -(1 << 63), (1 << 63) - 1
+OLD, MADE = 1, 2  # reader.h Item: a frame of protocol 2; a record made from an old recording's sentences
+PROBLEMS = {0: "", 1: "cut", 2: "CRC mismatch", 3: "bad size"}  # reader.h Problem
+
+_PUT = C.CFUNCTYPE(None, C.c_uint32, C.POINTER(C.c_uint8), C.c_uint32, C.POINTER(C.c_uint8))
+_GET = C.CFUNCTYPE(C.c_int32, C.c_uint32, C.POINTER(C.c_uint8), C.POINTER(C.c_uint8), C.c_uint32)
+
+
+@functools.cache
+def _dtype(name: str) -> np.dtype:
+    """The library's struct as numpy lays it."""
+    s = core.struct(name)
+
+    def at(t: Any) -> Any:
+        if issubclass(t, C.Array):
+            return f"S{t._length_}" if t._type_ is C.c_char else (t._type_, t._length_)
+        return t
+    return np.dtype({"names": [n for n, _ in s._fields_], "formats": [at(t) for _, t in s._fields_],
+                     "offsets": [getattr(s, n).offset for n, _ in s._fields_], "itemsize": C.sizeof(s)})
+
+
+def _view(at: int, n: int, name: str) -> np.ndarray:
+    """n structs at an address, copied out."""
+    d = _dtype(name)
+    return np.frombuffer(C.string_at(at, n * d.itemsize), d) if n else np.empty(0, d)
+
+
+def _dicts(rows: np.ndarray) -> list[dict[str, Any]]:
+    def plain(v: Any) -> Any:
+        return v.decode("utf-8", "replace") if isinstance(v, bytes) else v.tolist() if isinstance(v, np.ndarray) else v
+    return [{k: plain(v) for k, v in zip(rows.dtype.names, row)} for row in rows.tolist()]
+
+
+class Recording:
+    def __init__(self, data: bytes = b"", *, log: str | None = None) -> None:
+        """A recording's bytes; log: a saved log's text instead, its lines as LOG records."""
+        so = core.lib()
+        self._h = None
+        if log is not None:
+            text = log.encode("utf-8", "replace")
+            self._h = so.kr_open_log(text, len(text))
+        else:
+            why = C.create_string_buffer(120)
+            self._h = so.kr_open(bytes(data), len(data), why, len(why))
+            if not self._h:
+                raise ValueError(why.value.decode())
+        says = core.struct("kr_says_t")()
+        so.kr_say(self._h, C.byref(says))
+        self.says: dict[str, int] = {n: getattr(says, n) for n, _ in says._fields_}
+        self.meta_json = C.string_at(so.kr_meta(self._h), self.says["meta_bytes"]).decode("utf-8", "replace")
+
+    def __del__(self) -> None:
+        if getattr(self, "_h", None):
+            core.lib().kr_close(self._h)
+
+    def start_by_log(self, log: "Recording") -> int | None:
+        """The mind's start on its clock (us) by its saved log; None: the two have no line in common."""
+        t = core.lib().kr_start_by_log(self._h, log._h)
+        return None if t < 0 else t
+
+    @functools.cached_property
+    def bytes(self) -> bytes:
+        """Everything items point into: the file as it was opened, then the records made from its sentences."""
+        return C.string_at(core.lib().kr_bytes(self._h), self.says["bytes"])
+
+    @property
+    def blocks_data(self) -> bytes:
+        at = self.says["blocks_at"]
+        return self.bytes[at:at + self.says["blocks_bytes"]]
+
+    @functools.cached_property
+    def items(self) -> np.ndarray:
+        return _view(core.lib().kr_items(self._h), self.says["n_items"], "Item")
+
+    @functools.cached_property
+    def blocks(self) -> list[dict[str, Any]]:
+        out = _dicts(_view(core.lib().kr_blocks(self._h), self.says["n_blocks"], "Block"))
+        for b in out:
+            b["problem"] = PROBLEMS[b["problem"]]
+        return out
+
+    def rows(self, kind: int, msg: int = 0, old: bool = False) -> bytes:
+        n = core.lib().kr_rows(self._h, kind, msg, old, None, 0)
+        out = C.create_string_buffer(max(1, n * max(0, core.lib().kr_size(kind, msg, old))))
+        core.lib().kr_rows(self._h, kind, msg, old, out, len(out))
+        return out.raw[:n * core.lib().kr_size(kind, msg, old)] if n else b""
+
+    def _spans(self, spans: np.ndarray) -> list[str]:
+        return [self.bytes[at:at + n].decode("utf-8", "replace") if n else "" for at, n in spans.tolist()]
+
+    def texts(self, kind: int, k: int) -> list[str]:
+        """The k-th string of every record of a kind."""
+        n = core.lib().kr_texts(self._h, kind, k, None, 0)
+        out = np.empty(n, _dtype("kr_span"))
+        core.lib().kr_texts(self._h, kind, k, out.ctypes.data, n)
+        return self._spans(out)
+
+    def stream(self, name: str) -> tuple[np.ndarray, np.ndarray]:
+        n = core.lib().kr_stream(self._h, name.encode(), None, None, 0)
+        if n < 0:
+            raise KeyError(f"no such stream: {name} (protocol/streams.toml)")
+        t, v = np.empty(n, np.int64), np.empty(n, np.float64)
+        core.lib().kr_stream(self._h, name.encode(), t.ctypes.data, v.ctypes.data, n)
+        return t, v
+
+    def _asked(self, call: Any, name: str, lo: int, hi: int) -> list[dict[str, Any]]:
+        n = call(self._h, lo, hi, None, 0)
+        out = np.zeros(n, _dtype(name))
+        call(self._h, lo, hi, out.ctypes.data, n)
+        return _dicts(out)
+
+    def runs(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
+        return self._asked(core.lib().kr_runs, "kr_run", lo, hi)
+
+    def sleeps(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
+        return self._asked(core.lib().kr_sleeps, "kr_run", lo, hi)
+
+    def plays(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
+        return self._asked(core.lib().kr_plays, "kr_play", lo, hi)
+
+
+def joint_travel(arg: int) -> tuple[int, float]:
+    """EVENT JOINT_TRAVEL's arg: the joint (0..15) and the cut in degrees (asked - reached, signed)."""
+    j = C.c_int()
+    cut = core.lib().kr_joint_travel(arg, C.byref(j))
+    return j.value, cut
+
+
+def is_old_frame(msg_type: int, size: int) -> bool:
+    """Whether a frame of this type and payload size is one of protocol 2's (Frame.old, for a frame kept alone)."""
+    return bool(core.lib().kr_is_old_frame(msg_type, size))
+
+
+def guard_sagged(why: str) -> bool | None:
+    """Whether an older rear-up guard's words say he sagged below the model; None: no such words."""
+    said = core.lib().kr_guard_sagged(why.encode())
+    return None if said < 0 else bool(said)
+
+
+def mark(text: bytes) -> tuple[str, dict[str, str]]:
+    """A MARK line as its word and its fields."""
+    n = 1 + 2 * text.count(b"=") + 2
+    out = np.empty(n, _dtype("kr_span"))
+    n = core.lib().kr_mark(text, len(text), out.ctypes.data, n)
+    w = ["text" if at == 0xFFFFFFFF and k else text[at:at + k].decode("ascii", "replace") for at, k in out[:n].tolist()]
+    return w[0], dict(zip(w[1::2], w[2::2]))
+
+
+def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
+    """The run card's numbers: its head, and each list (kernel/host/core/run_card.cpp)."""
+    so = core.lib()
+    h = so.kr_card_of(r._h, t0_us)
+    try:
+        head = np.zeros(1, _dtype("kr_card"))
+        so.kr_card_say(h, head.ctypes.data)
+        out: dict[str, Any] = _dicts(head)[0]
+        for key, name, struct in (("falls", "kr_fall", "kr_fall"), ("stops", "kr_stop", "kr_off"), ("near", "kr_near", "kr_off"),
+                                  ("surprises", "kr_surprise", "kr_off"), ("refused", "kr_refused", "kr_refused"),
+                                  ("loads", "kr_load", "kr_load"), ("health", "kr_health", "kr_health")):
+            n = C.c_int()
+            at = so.kr_card_list(h, name.encode(), C.byref(n))
+            out[key] = _dicts(_view(at, n.value, struct))
+        return out
+    finally:
+        so.kr_card_close(h)
+
+
+def _buffer(call: Any, data: bytes, fn: Any) -> bytes | None:
+    n = C.c_uint32()
+    at = call(data, len(data), C.cast(fn, C.c_void_p), C.byref(n))
+    if not at:
+        return None
+    try:
+        return C.string_at(at, n.value)
+    finally:
+        core.lib().kr_free(at)
+
+
+def without_pictures(blocks: bytes, keep: Any) -> bytes:
+    """The blocks with each picture's digest in its bytes' place; keep(boot, bytes) stores them: their SHA-256."""
+    def put(boot: int, data: Any, n: int, sha: Any) -> None:
+        C.memmove(sha, keep(boot, C.string_at(data, n)), 32)
+    out = _buffer(core.lib().kr_without_pictures, bytes(blocks), _PUT(put))
+    assert out is not None
+    return out
+
+
+def with_pictures(kept: bytes, get: Any) -> bytes | None:
+    """The blocks with their pictures back; get(boot, sha256) gives a picture's bytes, None: not there."""
+    def give(boot: int, sha: Any, data: Any, n: int) -> int:
+        got = get(boot, C.string_at(sha, 32))
+        if got is None or len(got) != n:
+            return 0
+        C.memmove(data, got, n)
+        return 1
+    return _buffer(core.lib().kr_with_pictures, bytes(kept), _GET(give))
+
+
+def unpack_raw(data: bytes) -> np.ndarray:
+    """A picture's GBRG10P bytes as one 10-bit value a pixel (kernel/mind/camera/camera.h pack's inverse)."""
+    px = np.empty(len(data) // 5 * 4, np.uint16)
+    core.lib().kr_unpack(data, len(data), px.ctypes.data)
+    return px

@@ -56,9 +56,9 @@ def build() -> None:
         raise CoreError(f"make -C kernel/host core failed:\n{r.stdout}{r.stderr}")
 
 
-def _typed(path: Path, h: header.Header) -> C.CDLL:
+def _typed(path: Path, *hs: header.Header) -> C.CDLL:
     so = C.CDLL(str(path))
-    for name, (gives, takes) in h.calls().items():
+    for name, (gives, takes) in (c for h in hs for c in h.calls().items()):
         call = getattr(so, name)
         call.restype, call.argtypes = gives, takes
     return so
@@ -87,7 +87,7 @@ def board() -> C.CDLL:
 @functools.cache
 def lib() -> C.CDLL:
     _built()
-    so = _typed(HOST / "build" / ("libkilocore-frozen.so" if frozen() else "libkilocore.so"), _headers(C.c_float)[0])
+    so = _typed(HOST / "build" / ("libkilocore-frozen.so" if frozen() else "libkilocore.so"), *_headers(C.c_float))
     if bool(so.kc_model_frozen()) != frozen():
         raise CoreError("the library's model is not this process's")
     return so

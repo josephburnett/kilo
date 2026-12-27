@@ -27,7 +27,7 @@
 #   bytes     one record's (all the parts of a picture's), when no struct says it
 #   slot      the C++ type a stage's input or output lies in memory as
 #   gives_way when there is no room: 1 goes first, then 2; not said: never dropped
-#   mind, laptop   the code that reads it (paths under kernel/ and mind/kilo/). Printing it for a person is not
+#   mind, laptop   the code that reads it (paths under kernel/ and mind/kilo/; the laptop's C++, kernel/host/). Printing it for a person is not
 #             reading it. Neither: nothing reads it, a defect (the worklist's)
 
 [enums.stream_kind]
@@ -83,7 +83,7 @@ RATE_PITCH = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", f
 RATE_ROLL = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_roll", hz = 25, mind = ["mind/perception/stillness.cpp", "mind/perception/percepts.cpp", "mind/state/pose.cpp", "mind/tricks/gate.cpp"], laptop = ["logs/learn.py", "logs/walks.py"] }
 RATE_YAW = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_yaw", hz = 25, mind = ["mind/perception/stillness.cpp", "mind/perception/percepts.cpp", "mind/engine/walker.cpp", "mind/state/pose.cpp"], laptop = ["logs/walks.py", "logs/wall.py"] }
 DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY", field = "dist_mm", hz = 25, mind = ["mind/guard/guard.cpp"], laptop = ["logs/wall.py"] }
-BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "logs/learn.py"] }
+BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "logs/learn.py", "core/run_card.cpp"] }
 BOARD_MODE = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "mode", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp", "mind/intent/intent.cpp"], laptop = ["logs/errors.py", "logs/lowpack.py", "logs/learn.py"] }
 OWNERS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "owners", hz = 25 }
 BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/battery.py"] }
@@ -99,17 +99,17 @@ TICK_LOAD = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", fi
 BOARD_RX_ERR = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "rx_err", hz = 25, laptop = ["logs/analysis.py"] }
 EPOCH = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "epoch", hz = 25, mind = ["mind/link/body_state.cpp", "mind/link/serial_link.cpp"], laptop = ["logs/walkrec.py"] }
 # --- the board's other frames
-HELLO = { kind = "belief", from = "board", rec = "RX", msg = "HELLO", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/events.py", "logs/index.py", "logs/lowpack.py"] }
+HELLO = { kind = "belief", from = "board", rec = "RX", msg = "HELLO", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/events.py", "logs/index.py", "logs/lowpack.py", "core/run_card.cpp"] }
 JOINTS = { kind = "command", from = "board", rec = "RX", msg = "JOINTS", hz = 0 }
 BATTERY_RAW = { kind = "reading", from = "pack", rec = "RX", msg = "BATTERY_RAW", hz = 10, laptop = ["logs/battery.py"] }
 IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 0 }
 ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/trickrec.py"] }
-EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/learn.py", "logs/lowpack.py"] }
+EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/learn.py", "logs/lowpack.py", "core/run_card.cpp"] }
 CAL_VALUES = { kind = "belief", from = "board", rec = "RX", msg = "CAL_VALUES", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 PARAM_VALUE = { kind = "belief", from = "board", rec = "RX", msg = "PARAM_VALUE", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 EEPROM_DATA = { kind = "belief", from = "board", rec = "RX", msg = "EEPROM_DATA", hz = 0 }
 PONG = { kind = "timing", from = "board", rec = "RX", msg = "PONG", hz = 0 }
-STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mind = ["mind/mind.cpp"], laptop = ["logs/events.py", "logs/boot.py", "logs/lowpack.py"] }
+STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mind = ["mind/mind.cpp"], laptop = ["logs/events.py", "logs/boot.py", "logs/lowpack.py", "core/run_card.cpp"] }
 PCA_COUNTS = { kind = "command", from = "board", rec = "RX", msg = "PCA_COUNTS", hz = 0 }
 BOARD_LOG = { kind = "belief", from = "board", rec = "RX", msg = "LOG", hz = 0 }
 # --- what the mind sends the board
@@ -136,30 +136,30 @@ PARAM_SET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_SET", hz
 EEPROM_READ = { kind = "command", from = "mind", rec = "TX", msg = "EEPROM_READ", hz = 0 }
 REBOOT = { kind = "command", from = "mind", rec = "TX", msg = "REBOOT", hz = 0 }
 # --- the mind's records
-PLAN = { kind = "prediction", from = "engine", of = ["TICK", "PITCH", "ROLL"], rec = "PLAN", hz = 0, laptop = ["logs/walkrec.py"] }
-PLANNER = { kind = "residual", from = "engine", of = ["PITCH", "ROLL", "REF_PITCH", "REF_ROLL"], rec = "PLANNER", hz = 0, laptop = ["logs/walkrec.py"] }
+PLAN = { kind = "prediction", from = "engine", of = ["TICK", "PITCH", "ROLL"], rec = "PLAN", hz = 0, laptop = ["logs/walkrec.py", "core/run_card.cpp"] }
+PLANNER = { kind = "residual", from = "engine", of = ["PITCH", "ROLL", "REF_PITCH", "REF_ROLL"], rec = "PLANNER", hz = 0, laptop = ["logs/walkrec.py", "core/run_card.cpp"] }
 MARK = { kind = "belief", from = "mind", rec = "MARK", hz = 0, laptop = ["logs/walkrec.py", "logs/trickrec.py", "logs/watch.py"] }
 LOG = { kind = "belief", from = "mind", rec = "LOG", hz = 1, laptop = ["logs/boot.py", "logs/events.py", "logs/index.py"] }
 RUN = { kind = "belief", from = "mind", rec = "RUN", hz = 0, laptop = ["logs/flight.py", "recordings.py"] }
-PLAY_BEGIN = { kind = "command", from = "mind", rec = "PLAY_BEGIN", hz = 0, laptop = ["logs/events.py", "logs/watch.py", "logs/index.py"] }
+PLAY_BEGIN = { kind = "command", from = "mind", rec = "PLAY_BEGIN", hz = 0, laptop = ["logs/events.py", "logs/watch.py", "logs/index.py", "core/run_card.cpp"] }
 PLAY_END = { kind = "belief", from = "mind", rec = "PLAY_END", hz = 0, laptop = ["logs/events.py", "logs/index.py"] }
 PLAY_STOP = { kind = "command", from = "play_watch", of = ["WATCH"], rec = "PLAY_STOP", hz = 0, laptop = ["logs/events.py", "logs/watch.py"] }
 PLAY_VERDICT = { kind = "residual", from = "play_watch", of = ["PITCH", "ROLL", "WATCH"], rec = "PLAY_VERDICT", hz = 0, laptop = ["logs/events.py", "logs/battery.py", "logs/watch.py"] }
-KEY = { kind = "reading", from = "mind", rec = "KEY", hz = 0, laptop = ["logs/boot.py", "logs/decode.py", "logs/index.py"] }
-STATE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL"], rec = "STATE", hz = 0, laptop = ["logs/events.py"] }
+KEY = { kind = "reading", from = "mind", rec = "KEY", hz = 0, laptop = ["logs/boot.py", "logs/decode.py", "logs/index.py", "core/run_card.cpp"] }
+STATE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL"], rec = "STATE", hz = 0, laptop = ["logs/events.py", "core/run_card.cpp"] }
 CHOICE = { kind = "command", from = "mind", rec = "CHOICE", hz = 0, laptop = ["logs/boot.py"] }
-WATCH = { kind = "residual", from = "play_watch", of = ["TICK", "PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL"], rec = "WATCH", hz = 0, laptop = ["logs/watch.py"] }
-LOOP = { kind = "timing", from = "mind", rec = "LOOP", hz = 1, laptop = ["logs/boot.py"] }
-BOOT = { kind = "belief", from = "mind", rec = "BOOT", hz = 0, laptop = ["logs/boot.py", "logs/index.py"] }
-PI_POWER = { kind = "reading", from = "pi", rec = "PI_POWER", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/lowpack.py"] }
-REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0 }
+WATCH = { kind = "residual", from = "play_watch", of = ["TICK", "PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL"], rec = "WATCH", hz = 0, laptop = ["logs/watch.py", "core/run_card.cpp"] }
+LOOP = { kind = "timing", from = "mind", rec = "LOOP", hz = 1, laptop = ["logs/boot.py", "core/run_card.cpp"] }
+BOOT = { kind = "belief", from = "mind", rec = "BOOT", hz = 0, laptop = ["logs/boot.py", "logs/index.py", "core/run_card.cpp"] }
+PI_POWER = { kind = "reading", from = "pi", rec = "PI_POWER", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/lowpack.py", "core/run_card.cpp"] }
+REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0, laptop = ["core/run_card.cpp"] }
 BATTERY = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "EVENT"], rec = "BATTERY", hz = 0, mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/learn.py"] }
-POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "SET_POSTURE"], rec = "POSTURE", hz = 0, mind = ["mind/state/posture.cpp", "mind/request/request.cpp"], laptop = ["logs/watch.py", "logs/states.py"] }
-ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"] }
-WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"] }
+POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "SET_POSTURE"], rec = "POSTURE", hz = 0, mind = ["mind/state/posture.cpp", "mind/request/request.cpp"], laptop = ["logs/watch.py", "logs/states.py", "core/run_card.cpp"] }
+ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"], laptop = ["core/run_card.cpp"] }
+WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], laptop = ["core/run_card.cpp"] }
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
-FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/camera/vision.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
+FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/camera/vision.cpp"], laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "camera::Reduced", repository = "DIGEST", gives_way = 2, laptop = ["logs/events.py", "logs/pictures.py"] }
 RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "camera::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "camera_raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
-TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py"] }
-SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }
+TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
+SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }

@@ -765,13 +765,15 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
             return EXIT_OK
         out = Path(args.out).expanduser()
         try:
-            _, clash = fetch(card, out)
+            written, clash = fetch(card, out)
         except OSError as e:
             print(f"kilo card --fetch: {e}", file=sys.stderr)
             return EXIT_ERR
+        from kilo.logs import card as run_card
         from kilo.logs import refresh
 
         refresh.after_fetch(out)
+        run_card.print_new(written)
         return EXIT_ERR if clash else EXIT_OK
     try:
         plan = prepare(args, run=run)
