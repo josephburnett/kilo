@@ -470,6 +470,58 @@ Where the code is not yet one path, one model and one stream.
     - To close: transfers of our own with a limit, or a timeout in the
       driver.
 
+70. **How the picture moves is worked out by nothing yet.**
+    - Gap: the function that finds the shift and turn between two reduced
+      pictures (`kernel/mind/vision/self_motion.h`) is built and tested on
+      the laptop only. No stage calls it, no record holds its result or
+      its blocks, and the laptop does not run it over a recording. The
+      mask of his own face is an input that nothing supplies.
+    - Why: until it runs as a stage it checks no other source.
+    - To close: a SELF_MOTION stage on the reduced pictures, on the vision
+      worker's core, its result and blocks recorded and derived again on
+      the laptop; the mask measured from his own pictures and held as data.
+
+71. **The picture's motion is not checked against the gyro or the head.**
+    - Gap: nothing compares the picture's shift and turn with what the
+      gyro and the commanded head say they should be. A thing that fills
+      most of the picture and moves by itself looks, to the picture
+      alone, like his own motion; so does a texture that repeats further
+      apart than the search range.
+    - Why: only another source can tell those from his own motion, and the
+      picture is what can show the gyro's drift.
+    - To close: the predicted picture motion from the gyro and the head,
+      its residual a stream, scored per boot.
+
+72. **The lens's scale and the camera's delay are not in the model.**
+    - Gap: how many pixels of the picture a degree of turning is, how the
+      camera sits in the head, the lens's distortion, and how long after
+      the light a frame's time stamp comes are unknown. The rows are read
+      one after another, so a fast turn also skews a picture.
+    - Why: a shift in pixels cannot be compared with a rate in degrees a
+      second without them.
+    - To close: recordings with the head panned and the body turned; the
+      scale and the delay that make the picture's motion and the gyro's
+      agree, as numbers of the model with their spread.
+
+73. **The picture motion's settings are chosen, not measured.**
+    - Gap: the search range, the texture a block needs and the marks of
+      the quality (`[model.camera_motion]`) are set on made pictures:
+      sharp, and moving as one plane. How far his picture moves between
+      frames, its blur while he walks, the camera's noise in dim light,
+      and near things moving more than far ones are not in them. Walking
+      forward also widens the picture, which is not fitted.
+    - Why: a quality that is wrong on his own pictures misleads whatever
+      trusts it.
+    - To close: the stage run over recorded walks and head moves; the
+      quality set against the residual to the gyro.
+
+74. **What the picture motion costs on the Pi is an estimate.**
+    - Gap: timed on the laptop and scaled by one other calculation timed
+      on both, which can be off by a factor of two.
+    - Why: `camera_motion.budget_us` is a promise to the vision worker.
+    - To close: the stage's own timing record from a boot, at the size of
+      picture in use.
+
 50. **The body changed and the learned numbers did not start again.**
     - Gap: a new battery (heavier, further back) and a camera are on him.
       The masses, the centre of mass, the turning and ground numbers and

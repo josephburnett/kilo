@@ -564,6 +564,13 @@ behaviour and the idle moves.
   through, puts each picture's size and SHA-256 in its place; the pictures
   go to a store outside the repository (`~/kilo-logs/pictures/`), and the two
   together give the recording back byte for byte.
+- **The picture's own motion** (`vision/self_motion.h`). From two
+  reduced pictures in a row: how far the picture shifted and turned, what
+  each block of it did, and how far that can be trusted. It matches
+  blocks of the picture and takes the motion most of them share, so a
+  thing that moves by itself is outvoted. It knows only the pictures;
+  whether he moved or the world did is for the gyro and the head to say.
+  A function with no caller on the Pi yet (worklist item 70).
 - **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
   speaker is wired, so nothing may depend on being heard.
 

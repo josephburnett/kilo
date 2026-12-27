@@ -79,6 +79,8 @@ TESTS += test_camera
 # The stages and the worker that runs them (stream/, camera/stages.h, camera/vision.h), their records and what
 # is dropped when there is no room.
 TESTS += test_vision
+# The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
+TESTS += test_self_motion
 # Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
@@ -93,6 +95,8 @@ all: $(B)/kilo-mind-host $(B)/walk-demo $(B)/engine-judge
 CORE_OBJS := $(CORE_CXX:%.cpp=$(B)/obj/%.o) $(CORE_C:%.c=$(B)/obj/%.o)
 HOST_OBJS := $(HOST_SRCS:%.cpp=$(B)/obj/host/%.o)
 
+# As kernel/Makefile builds it (the results are the same at any level: whole numbers).
+$(B)/obj/mind/vision/%.o: CXXFLAGS += -O3
 $(B)/obj/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -c $< -o $@
@@ -192,11 +196,15 @@ $(B)/bench_noise: tests/bench_noise.cpp $(CORE_OBJS)
 # The flight recorder's per-tick cost and a host pass during a download.
 $(B)/bench_walks: tests/bench_walks.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
-benches: $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks
+# The picture's own motion, a pair of pictures.
+$(B)/bench_self_motion: tests/bench_self_motion.cpp $(CORE_OBJS)
+	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
+benches: $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion
 bench: benches
 	$(B)/bench_engine
 	$(B)/bench_noise
 	$(B)/bench_walks
+	$(B)/bench_self_motion
 
 # ---- freestanding check -----------------------------------------------------
 # Only the compiler's own headers (stdint.h, stddef.h, stdarg.h), no libc's;

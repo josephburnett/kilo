@@ -108,6 +108,8 @@ CPPFLAGS += $(CIRCLE_DEFINES)
 # instruction.
 FPFLAGS := -ffp-contract=off -fno-math-errno
 $(BUILD)/mind/%.o: CPPFLAGS += $(FPFLAGS)
+# The picture's arithmetic is long loops over whole numbers: at -O3 the compiler does several pixels at once.
+$(BUILD)/mind/vision/%.o: CPPFLAGS += -O3
 
 # Build id (build-id.mk): the kernel logs it and serves it as
 # STATUS.mind_build (kernel/host's KILO_MIND_BUILD, same hash).
