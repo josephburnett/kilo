@@ -62,6 +62,7 @@ constexpr double kSpreadDeg = 1.3;
 // (engine/rest.h), as the IMU would read them. Worked out once, when the mind builds what he is.
 struct Table {
   Row rows[kGoals];  // kGoalStates' order
+  int16_t still_a16;  // every rate under this (a16/s): still (the fall reflex's)
   explicit Table(const planner::BodyModel& m);
 };
 

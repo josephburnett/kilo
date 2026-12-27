@@ -3,7 +3,7 @@
 // reads: nothing here moves Kilo. In this order:
 //
 // 1. MOVING while the body's mode is a moving one (STREAM, BOOT) or it has not been still (every rate under
-//    kStillA16) for kStillUs. FALLEN is not a moving mode: while the fall reflex has him he is judged by his
+//    Table::still_a16) for kStillUs. FALLEN is not a moving mode: while the fall reflex has him he is judged by his
 //    rates and his attitude like any other time, so a Kilo lying still on his side reads ON_x_SIDE.
 // 2. A fallen state from the attitude alone, by where gravity points in his frame: ON_END (|pitch| folded
 //    about 90 deg at least kEndA16), ON_BACK (|roll| over kBackA16), ON_LEFT_SIDE or ON_RIGHT_SIDE (|roll|
@@ -32,8 +32,7 @@
 namespace kilo {
 namespace intent {
 
-constexpr int16_t kStillA16 = KILO_FALL_STILL_DPS * 16;  // every rate under this (a16/s): still (the fall reflex's)
-constexpr uint64_t kStillUs = 400000;    // ...for this long: settled
+constexpr uint64_t kStillUs = 400000;    // still (Table::still_a16) for this long: settled
 constexpr uint64_t kConfirmUs = 300000;  // a new answer holds this long before it is the state
 constexpr int16_t kEndA16 = 60 * 16;     // |pitch| folded about 90 deg at least this (the long axis within 30 deg of vertical): ON_END
 constexpr int16_t kSideA16 = 60 * 16;    // |roll| from here: on a side

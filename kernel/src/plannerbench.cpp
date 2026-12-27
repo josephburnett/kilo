@@ -190,6 +190,6 @@ void CPlannerBench::Report (void)
 	unsigned nMean100 = m_nTick > 0 ? (unsigned) (m_nSumUs * 100 / m_nTick) : 0;
 	logf (*m_pLog, LogLevel::Info,
 	      "engine bench %s: start %u us; next() x%u mean %u.%02u us max %u us "
-	      "(a tick is 20000 us; Python on the Pi: max 4500 us)",
+	      "(a tick is 20000 us)",
 	      Patterns[m_nPattern], m_nStartUs, m_nTick, nMean100 / 100, nMean100 % 100, m_nMaxUs);
 }

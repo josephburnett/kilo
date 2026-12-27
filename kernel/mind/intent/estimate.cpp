@@ -95,7 +95,8 @@ Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Table& t
 }
 
 bool Estimator::feed(const Sample& s) {
-  bool still = iabs(s.rate_pitch) < kStillA16 && iabs(s.rate_roll) < kStillA16 && iabs(s.rate_yaw) < kStillA16;
+  const int16_t lim = table_.still_a16;
+  bool still = iabs(s.rate_pitch) < lim && iabs(s.rate_roll) < lim && iabs(s.rate_yaw) < lim;
   if (!still) {
     still_ = false;
   } else if (!still_) {

@@ -373,7 +373,7 @@ void Intent::poll() {
                "intent: step %d: %s -> %s by the engine's move (%s; tempo %d%%; the weight %d mm inside at "
                "its worst, %d all at once)",
                steps_, state_name(from_), state_name(to_), posture_.plan_text(), planner::round_i(tempo_ * 100),
-               planner::round_i(posture_.margin()), planner::round_i(posture_.direct_margin()));
+               (int)planner::round_i(posture_.margin()), (int)planner::round_i(posture_.direct_margin()));
         char l[120];
         format(l, sizeof l, "intent step=%d kind=move move=%s from=%s to=%s play=%u", steps_, move_->name,
                state_name(from_), state_name(to_), (unsigned)play_);

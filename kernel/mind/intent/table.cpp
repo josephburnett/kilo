@@ -44,7 +44,7 @@ uint8_t posture_of(State s) {
   }
 }
 
-Table::Table(const planner::BodyModel& m) {
+Table::Table(const planner::BodyModel& m) : still_a16((int16_t)(m.fall.still_dps * 16)) {
   const int16_t tol = (int16_t)((kModelErrorDeg + 3 * kSpreadDeg) * 16 + 0.5);
   for (int i = 0; i < kGoals; i++) {
     engine::Joints j;
