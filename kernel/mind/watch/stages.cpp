@@ -216,7 +216,7 @@ bool not_up(const state::Body& body, const Path& path, const At& at, int16_t pit
       at.us() < s.to_us + servo_us(body))
     return false;
   const int32_t to = wrap_a16(pitch - s.at[kPitch]), from = wrap_a16(pitch - path.seg[e.seg - 1].at[kPitch]);
-  const real band = body.numbers.loops.watch.adapt_band_deg * 16 + (real)s.wide;
+  const real band = body.numbers.loops.watch.not_up_deg * 16 + (real)s.wide;
   return (to < 0 ? -to : to) > (from < 0 ? -from : from) && (real)(to < 0 ? -to : to) > band;
 }
 

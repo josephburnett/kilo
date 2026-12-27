@@ -855,7 +855,7 @@ void test_not_up() {
   const uint32_t at = run(40, hind), there = w.path.seg[1].to_us + watch::servo_us(kBody);
   CHECKF(at >= there && at <= there + 80000 && w.j.rule == KILO_WATCH_RULE_NOT_UP && w.j.axis == watch::kPitch, "rule %d at %u, there %u",
          (int)w.j.rule, (unsigned)at, (unsigned)there);
-  CHECK(run((double)kBody.numbers.loops.watch.adapt_band_deg - 1, hind) == 0);
+  CHECK(run((double)kBody.numbers.loops.watch.not_up_deg - 1, hind) == 0);
   CHECK(run(15, 15) == 0);
 }
 

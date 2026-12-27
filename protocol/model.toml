@@ -562,6 +562,7 @@ com_uncertain_mm = 3.0         # mm: how far off his centre of mass may be, each
 knot_deg = 1.0                 # deg: a move's path this far off the straight line between its ends has a knot there
 losing_band_deg = 8.0          # deg: on fewer than four feet he is being lost when his roll is this far past the model's way (a frame's own widening added). Rests on the recorded falls and plays that held (mind/tests/test_watch_stage.py): from 7 to 9 every fall is stopped no later than it was; at 6 three plays that held are stopped as well, at 10 a "hi" that fell is not
 losing_grown_deg = 2.0         # deg: ... and this much farther off in the time the board's correction takes: more than a rear-up standing still wanders in it
+not_up_deg = 8.0               # deg: a frame that lifts his front feet has not got him there when his nose is this far off its end, and nearer where it was before. Rests on the recorded rear-ups: from 1 to 13 it stops the three that did not rise and none that did
 steepest_deg = 85.0            # deg: the roll's rate from the gyro's is worked out as if the pitch were no steeper: straight up there is no roll
 adapt_band_deg = 8.0           # deg: the band a hold's shares are of (a frame's own widening added), about the model's way on either axis. Rests on the plays that held: 188 of the 194 recorded ones that played out never stay past adapt_start_pct of it (the others: "hi" on three feet, a sitting pee)
 adapt_start_pct = 75           # % of it: an error past this ...

@@ -28,7 +28,7 @@
 //                feet) the reading alone counts: he goes over slowly at first, and the paw that moves in the air
 //                swings the rate more than that. Not the pitch: short of a rise he is not falling (NOT_UP).
 //   NOT_UP       the way he has gone was to lift his front feet, the servos have had their time, and his nose is nearer
-//                where it was before that way than where it leads, off it by more than the hold's band, over_readings
+//                where it was before that way than where it leads, off it by more than not_up_deg, over_readings
 //                in a row. The frames after it, and the support the board balances through, have him up.
 //   GET_UP_BAND  a get-up (he lies; no feet, no room): a residual past its own band.
 // A move already on its way down (a landing, the way back) is compared and never stopped: there is nothing better
