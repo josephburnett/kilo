@@ -1626,6 +1626,28 @@ frame_box_mm = [130, 60, 45]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
 
+# How the picture moved between two camera frames (kernel/mind/vision/self_motion.h), on the reduced grey
+# picture (80 x 60 or 160 x 120): the grid of blocks, how far it looks, and when a block or the answer counts. None of these is a fact
+# of Kilo's body: they are the measurement's own settings, chosen on made pictures with known motion
+# (kernel/host/tests/test_self_motion.cpp) and to be judged again on his recordings. A pair [a, b] is a test's
+# score: 0 at a or below (the motion is not to be used), 100 at b or above; the quality is the worst score.
+[model.camera_motion]
+cols = 8
+rows = 6
+search_pct = 15
+search_deg = 6
+search_step_deg = 2
+contrast_min = 2
+texture_min = 2
+match_pct = 60
+agree_width_pct = 0.625
+blocks = [5, 16]
+fit_pct = [25, 55]
+margin_pct = [8, 25]
+agree_pct = [50, 85]
+lead_pct = [40, 90]
+budget_us = 15000
+
 # How far the body really goes for the plan's push: the share of the support
 # feet's travel under the hips (POSE, tick by tick) that the body goes over
 # the floor, by gait (the walker's odometry; nothing drives by it). `kilo log
@@ -1819,6 +1841,21 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "10 turns in place in 6 boots: +1.0 to +9.2 by boot, sd 3.8; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
+"camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "chosen: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one"]
+"camera_motion.rows" = ["...and down", "", "chosen, as cols"]
+"camera_motion.search_pct" = ["the largest shift between two frames it looks for, each way, as a share of the picture's width", "%", "chosen; how fast his picture moves is not measured"]
+"camera_motion.search_deg" = ["the largest turn about the optical axis it looks for, each way", "deg", "chosen; how fast his picture turns is not measured"]
+"camera_motion.search_step_deg" = ["...in steps of", "deg", "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"]
+"camera_motion.contrast_min" = ["a block takes part in the search from this spread of its brightness (rms)", "grey levels", "chosen on made pictures; the camera's noise is not measured"]
+"camera_motion.texture_min" = ["a block is measured from this mean squared gradient in its weakest direction", "(grey levels a pixel)^2", "chosen on made pictures; the camera's noise is not measured"]
+"camera_motion.match_pct" = ["a block's two places are the same thing from this likeness (squared correlation)", "%", "chosen on made pictures"]
+"camera_motion.agree_width_pct" = ["a block agrees with the picture's motion within this share of the picture's width (1 px of 160)", "%", "chosen on made pictures"]
+"camera_motion.blocks" = ["score of how many blocks have texture, and of how many agree", "", "chosen on made pictures"]
+"camera_motion.fit_pct" = ["score of how alike the pictures are at the best shift", "%", "chosen on made pictures"]
+"camera_motion.margin_pct" = ["score of how much better the best shift is than any other", "%", "chosen on made pictures"]
+"camera_motion.agree_pct" = ["score of the share of the measured blocks that agree", "%", "chosen on made pictures"]
+"camera_motion.lead_pct" = ["score of how many more blocks agree than share another motion", "%", "chosen on made pictures"]
+"camera_motion.budget_us" = ["the time one pair of pictures may take on one of the Pi's cores", "us", "chosen: under a quarter of a frame at 15 a second; not measured on the Pi"]
 
 # ---------------------------------------------------------------------------
 # Laptop interface: the host channel.

@@ -4033,6 +4033,21 @@ MODEL_MOVES_REAR_SHANK_MM = 5.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
+MODEL_CAMERA_MOTION_COLS = 8
+MODEL_CAMERA_MOTION_ROWS = 6
+MODEL_CAMERA_MOTION_SEARCH_PCT = 15
+MODEL_CAMERA_MOTION_SEARCH_DEG = 6
+MODEL_CAMERA_MOTION_SEARCH_STEP_DEG = 2
+MODEL_CAMERA_MOTION_CONTRAST_MIN = 2
+MODEL_CAMERA_MOTION_TEXTURE_MIN = 2
+MODEL_CAMERA_MOTION_MATCH_PCT = 60
+MODEL_CAMERA_MOTION_AGREE_WIDTH_PCT = 0.625
+MODEL_CAMERA_MOTION_BLOCKS = (5, 16)
+MODEL_CAMERA_MOTION_FIT_PCT = (25, 55)
+MODEL_CAMERA_MOTION_MARGIN_PCT = (8, 25)
+MODEL_CAMERA_MOTION_AGREE_PCT = (50, 85)
+MODEL_CAMERA_MOTION_LEAD_PCT = (40, 90)
+MODEL_CAMERA_MOTION_BUDGET_US = 15000
 MODEL_TRAVEL_WALK_GROUND_FRAC = 0.76
 MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
@@ -4152,6 +4167,21 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', '10 turns in place in 6 boots: +1.0 to +9.2 by boot, sd 3.8; the mean over boots (kilo.logs.walks over data/)'),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
     'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"),
+    'camera_motion.cols': ('the grid of blocks the picture is matched in: across', '', 'chosen: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one'),
+    'camera_motion.rows': ('...and down', '', 'chosen, as cols'),
+    'camera_motion.search_pct': ("the largest shift between two frames it looks for, each way, as a share of the picture's width", '%', 'chosen; how fast his picture moves is not measured'),
+    'camera_motion.search_deg': ('the largest turn about the optical axis it looks for, each way', 'deg', 'chosen; how fast his picture turns is not measured'),
+    'camera_motion.search_step_deg': ('...in steps of', 'deg', "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"),
+    'camera_motion.contrast_min': ('a block takes part in the search from this spread of its brightness (rms)', 'grey levels', "chosen on made pictures; the camera's noise is not measured"),
+    'camera_motion.texture_min': ('a block is measured from this mean squared gradient in its weakest direction', '(grey levels a pixel)^2', "chosen on made pictures; the camera's noise is not measured"),
+    'camera_motion.match_pct': ("a block's two places are the same thing from this likeness (squared correlation)", '%', 'chosen on made pictures'),
+    'camera_motion.agree_width_pct': ("a block agrees with the picture's motion within this share of the picture's width (1 px of 160)", '%', 'chosen on made pictures'),
+    'camera_motion.blocks': ('score of how many blocks have texture, and of how many agree', '', 'chosen on made pictures'),
+    'camera_motion.fit_pct': ('score of how alike the pictures are at the best shift', '%', 'chosen on made pictures'),
+    'camera_motion.margin_pct': ('score of how much better the best shift is than any other', '%', 'chosen on made pictures'),
+    'camera_motion.agree_pct': ('score of the share of the measured blocks that agree', '%', 'chosen on made pictures'),
+    'camera_motion.lead_pct': ('score of how many more blocks agree than share another motion', '%', 'chosen on made pictures'),
+    'camera_motion.budget_us': ("the time one pair of pictures may take on one of the Pi's cores", 'us', 'chosen: under a quarter of a frame at 15 a second; not measured on the Pi'),
 }
 
 
