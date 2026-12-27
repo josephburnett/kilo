@@ -11,7 +11,8 @@
 //  2. RESET: Gpio::reset_assert() for link.reset_pulse_ms (100 ms), then
 //     reset_release() (an emulated open drain, platform.h Gpio).
 //  3. STK500v1 as optiboot speaks it (optiboot.c): GET_SYNC until it answers
-//     INSYNC OK (it listens about 1 s after an external reset), then
+//     INSYNC OK and nothing else (it listens about 1 s after an external
+//     reset; another byte is the firmware's, and not an answer), then
 //     ENTER_PROGMODE, READ_SIGN (must be the 328P's 1E 95 0F), per 128-byte
 //     page LOAD_ADDRESS (word address) + PROG_PAGE, then per page
 //     LOAD_ADDRESS + READ_PAGE compared with the image, LEAVE_PROGMODE.
@@ -100,8 +101,7 @@ class Flasher {
     Idle,
     ResetHold,   // RESET low
     BootWait,    // released: optiboot starting
-    Sync,        // GET_SYNC sent, waiting
-    SyncDrain,   // in sync: let late answers to earlier GET_SYNCs arrive and drop them
+    Sync,        // GET_SYNC sent, waiting for its answer and for nothing else beside it
     Command,     // an STK500 exchange in flight (cmd_ says which part of the sequence)
     LeaveSettle, // LEAVE_PROGMODE answered: optiboot jumps to the firmware
     Booting,     // the link has the UART: waiting for the HELLO
@@ -150,6 +150,8 @@ class Flasher {
   uint32_t rx_want_ = 0;
   uint32_t page_ = 0;
   uint32_t sync_tries_ = 0;  // GET_SYNCs sent in this attempt
+  uint64_t answered_us_ = 0;   // the last one's first INSYNC OK
+  bool sync_foreign_ = false;  // ...and whether a byte came that optiboot does not say
 };
 
 }  // namespace kilo
