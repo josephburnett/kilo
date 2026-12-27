@@ -74,6 +74,7 @@ The owner runs sessions in two places. Find out which one you are before you tou
 
 - Work lands on `main`. Push after every merge. Never force-push. Commit messages say what changed and why.
 - Heavy work goes to sub-agents in their own worktrees, each with a complete written brief. The main session reviews, merges, runs every suite, writes the card and talks to the owner.
+- Nothing is reported as done on the builder's word, the main session's included. A reviewer who did not build it, a fresh agent on the strongest model, checks the claim against the code: is the old code gone, is there one definition, do the tests check data, what remains. What it finds unfinished is fixed or goes on the worklist before the work is called done. Papering over a problem is the failure this exists to catch.
 - A sub-agent does not push, merge, or touch the card or any machine. It does not start agents of its own.
 - Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once.
 
