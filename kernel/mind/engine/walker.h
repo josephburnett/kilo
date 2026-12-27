@@ -53,6 +53,7 @@
 #include "engine/solve.h"
 #include "planner/errors.h"
 #include "platform.h"
+#include "watch/watch.h"
 
 namespace kilo {
 namespace request {
@@ -198,8 +199,10 @@ class Walker {
   // A walk starts from standing (its STANCE): from a sit or rest its asker takes him to standing first (the
   // planned stand).
   static bool starts_from(uint8_t at) { return at == KILO_POSTURE_STAND || at == KILO_POSTURE_STANCE; }
-  // model, still: Kilo's body and how still he is (state/kilo.h Body, Now), which outlive the walker.
+  // model, still: Kilo's body and how still he is (state/kilo.h Body, Now), which outlive the walker; watch: the
+  // mind's, which compares the walk with its plan (watch/watch.h).
   Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const perception::Stillness& still,
+         watch::Watch& watch,
          const SolverConfig& config = SolverConfig());
 
   // From the owner's LinkListener.
@@ -282,6 +285,10 @@ class Walker {
   Clock& clock_;
   Log& log_;
   const perception::Stillness& still_;
+  watch::Watch& watch_;
+  int64_t watch_from_ = 0;  // the body's tick the watch's clock began at
+  void follow();
+  void watch_reading(const kilo_telemetry_t& m, int64_t tick);
   WalkObserver* obs_ = nullptr;
   Solver solver_;
   ErrorTracker tracker_;

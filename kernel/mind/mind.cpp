@@ -33,8 +33,9 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       link_(serial, clock, log_),
       listener_(listener),
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
-      walker_(link_, clock, log_, kilo_.body, kilo_.now.still),
-      player_(link_, clock, log_, kilo_.body, kilo_.now.still),
+      move_watch_(clock, kilo_.body),
+      walker_(link_, clock, log_, kilo_.body, kilo_.now.still, move_watch_),
+      player_(link_, clock, log_, kilo_.body, kilo_.now.still, move_watch_),
       req_(link_, walker_, player_, log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
@@ -328,6 +329,7 @@ void Mind::poll() {
     alive_.stop();
   guard_.poll();
   lap("the guard");
+  move_watch_.record(recorder_);
   recorder_.poll(player_);
   activity_step();  // what this pass started, for the card saver and light sleep
   {
@@ -1004,8 +1006,6 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       named(out, n, &len, m.off_balance);
       len += format(out + len, n - len, " | model_refused=%u", (unsigned)m.model_refused.total());
       named(out, n, &len, m.model_refused);
-      len += format(out + len, n - len, " | overload=%u", (unsigned)m.overload.total());
-      named(out, n, &len, m.overload);
       len += format(out + len, n - len, " | adapted=%u", (unsigned)m.adapted.total());
       named(out, n, &len, m.adapted);
       len += format(out + len, n - len, " |");

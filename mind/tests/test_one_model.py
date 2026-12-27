@@ -152,8 +152,8 @@ def test_no_model_number_is_typed_again():
 
 def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
-    loop's own named constant; everything else reads that). One the kernel does not need is read in one place
-    on the laptop."""
+    loop's own named constant; everything else reads that), or from the body model where that holds the loop's
+    table (planner/model.h). One the kernel does not need is read in one place on the laptop."""
     spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
     python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
@@ -163,6 +163,8 @@ def test_every_loop_number_has_one_reader_and_says_what_it_is():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
             macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
             n = len(re.findall(rf"\b{macro}\b", text))
+            if n == 0 and re.search(rf"Loops::{loop.title()} {loop};", text) and re.search(rf"\.{name}\b", text):
+                continue
             if n == 0:
                 macro = f"LOOP_{loop}_{name}".upper()
                 n = len(re.findall(rf"\b{macro}\b", python))

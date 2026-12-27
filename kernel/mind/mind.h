@@ -172,6 +172,7 @@ class Mind final : public LinkListener,
   SerialLink& link() { return link_; }
   engine::Walker& walker() { return walker_; }
   tricks::TrickPlayer& player() { return player_; }
+  const watch::Watch& move_watch() const { return move_watch_; }
   request::Requests& requests() { return req_; }
   const request::Requests& requests() const { return req_; }
   engine::Maker& maker() { return req_.maker(); }
@@ -394,6 +395,7 @@ class Mind final : public LinkListener,
   NoListener no_listener_;
   Listener* listener_;
   HostServer host_;
+  watch::Watch move_watch_;  // what he does against the model: the walker's, the player's
   engine::Walker walker_;
   tricks::TrickPlayer player_;
   request::Requests req_;  // every move asked (request/request.h): the maker's, the player's, the walker's, the postures

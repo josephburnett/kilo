@@ -47,9 +47,8 @@
 //    the corners, and only what he rests on once he has gone over), which
 //    passes boxing, high five and hands up and refuses scratch (a corner
 //    puts him on his back). One the model says loads a servo past [model.servo]
-//    hold_kgcm for longer than hold_over_s plays, with a warning and counted
-//    (tricks::kTrickLoadWarn: the player's OVERLOAD line, the session's
-//    overload=): the recording of such a play is wanted.
+//    hold_kgcm for longer than hold_over_s is risky too, and the player
+//    refuses it, as it does any move.
 //
 // Nothing here is tuned per skill: what the original wrote is played, and the
 // model's prediction says how it should go. Made a slice at a time

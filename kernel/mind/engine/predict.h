@@ -1,6 +1,6 @@
 // predict: what the body model says a move will do to his attitude, for EVERY move the mind plays
 // (the original's tricks, the engine's goals, the posture moves): the one predictor behind the
-// watch on every trick (tricks/model.h GuardWatch), behind the attitude every POSE carries, which is the
+// watch on every trick (watch/watch.h), behind the attitude every POSE carries, which is the
 // board's balance reference and the zero of the error it reports, and behind the posture planner's choice of
 // way (engine/posture.h: a way it tips is set aside before it is taken).
 //
@@ -84,7 +84,7 @@ struct Prediction {
   // where no topple moves him): TELEMETRY a16, [0] the roll growing, [1] falling, [2] the pitch (nose down)
   // growing, [3] falling. A way over whose edge he lands on what he may rest on (engine/rest.h landed_room:
   // off the hind feet onto the front ones, three feet onto the fourth) runs on to the landing's own edge. The watch stops a move whose error against the model,
-  // as it will be when anything can act, is past it (tricks/model.h GuardWatch)
+  // as it will be when anything can act, is past it (watch/watch.h)
   int16_t room[tricks::kMaxFrames][4] = {};
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll

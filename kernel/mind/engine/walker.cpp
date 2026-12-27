@@ -104,8 +104,8 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_
 // ---- the walker -----------------------------------------------------------------------
 
 Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const perception::Stillness& still,
-               const SolverConfig& config)
-    : link_(link), clock_(clock), log_(log), still_(still), solver_(model, config) {
+               watch::Watch& watch, const SolverConfig& config)
+    : link_(link), clock_(clock), log_(log), still_(still), watch_(watch), solver_(model, config) {
   for (int g = 0; g < kGaits; g++)
     for (int mo = 0; mo < 2; mo++) learned_[g][mo] = model_own_dps(model, g, (Motion)mo);
 }
@@ -359,6 +359,8 @@ bool Walker::begin_stream(uint64_t now) {
   replanned_ = 0;
   phase_ = WalkPhase::Streaming;
   next_wake_ = now;
+  watch_from_ = first;
+  follow();
   char v[16];
   format_fixed(v, sizeof v, fixed_i(solver_.timing().speed_mm_s, 1), 1);
   logf(log_, LogLevel::Info, "walk %s %s at %s mm/s", goal_.gait->name, direction_name(goal_.direction), v);
@@ -406,6 +408,7 @@ void Walker::teardown(bool streamed) {
     restore_balance_ = false;
   }
   phase_ = WalkPhase::Idle;
+  if (watch_.path().move == KILO_WATCH_MOVE_WALK) watch_.end();
 }
 
 void Walker::send_stream_divs_step() {
@@ -471,6 +474,32 @@ void Odometer::add(const TickPlan& tp, real ground_frac, real heading_deg) {
 
 // ---- the stream -----------------------------------------------------------------------
 
+// The walk as the watch compares it: one way, whose attitude is the plan's for each reading's tick. The plan has
+// the pitch of the feet's plane; the rock of the two-foot phases is not in it, so the roll is not predicted.
+void Walker::follow() {
+  watch::Path& p = watch_.path();
+  p = watch::Path();
+  p.move = KILO_WATCH_MOVE_WALK;
+  p.predicted[watch::kPitch] = true;
+  p.n = 1;
+  p.seg[0] = watch::Segment();
+  watch_.follow(true);
+}
+
+void Walker::watch_reading(const kilo_telemetry_t& m, int64_t tick) {
+  // the servos show a key their dead time after its tick
+  const uint32_t dead = watch::servo_dead_us(solver_.model());
+  uint16_t of = (uint16_t)(m.tick - dead / (KILO_TICK_MS * 1000u));
+  const Pred& p = pred_[of % kPred];
+  watch::Path& path = watch_.path();
+  if (!p.used || p.tick != of || path.move != KILO_WATCH_MOVE_WALK || tick < watch_from_) return;
+  path.seg[0].at[watch::kPitch] = (int16_t)round_i(to_a16(p.att.pitch + solver_.model().imu_pitch_deg));
+  watch::At at;
+  at.tick = m.tick;
+  at.us = at.play_us = (uint32_t)(tick - watch_from_) * KILO_TICK_MS * 1000u;
+  watch_.read(at, m.roll, m.pitch);
+}
+
 void Walker::ingest() {
   for (; ev_n_ > 0; ev_head_ = (ev_head_ + 1) % kQueue, ev_n_--) {
     const kilo_event_t& e = ev_q_[ev_head_];
@@ -502,6 +531,7 @@ void Walker::ingest() {
       const Attitude* ref = p.used && p.tick == m.tick ? &p.att : nullptr;
       Attitude e = tracker_.add(tick, m.pitch, m.roll, m.ref_pitch, m.ref_roll, m.corr_pitch, m.corr_roll, ref);
       solver_.observe(e.pitch, e.roll);
+      watch_reading(m, tick);
       // the heading: this reading's yaw rate less the gyro's offset, over the ticks since the last
       int64_t dk = has_yaw_tick_ ? tick - yaw_tick_ : 1;
       if (dk > 0) {

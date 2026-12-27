@@ -383,16 +383,28 @@ void test_trick_runs() {
   CHECK(end != nullptr && fields<kilo_rec_play_end_t>(*end).reason == KILO_PLAY_END_DONE &&
         fields<kilo_rec_play_end_t>(*end).battery_mv == 8000 && fields<kilo_rec_play_end_t>(*end).elapsed_ms > 0 &&
         texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "rear_up");
-  // the watch's view of each reading it judged, after the TELEMETRY: what it expected and the room
-  size_t samples = 0, watched = 0;
-  for (const Rec& x : rs)
-    if (x.kind == KILO_WALK_RECORD_WATCH && x.t_us >= play->t_us && x.t_us <= end->t_us) {
-      samples++;
-      kilo_rec_watch_t w = fields<kilo_rec_watch_t>(x);
-      if (w.flags & KILO_WATCH_FLAGS_WATCHED) watched++;
+  // the watch's streams for each reading of the play: what the model expected (both axes predicted) and how far off
+  // it the reading was, what was made of it; and each stage's own timing
+  size_t expected = 0, residuals = 0, judged = 0, timed[3] = {};
+  for (const Rec& x : rs) {
+    if (x.t_us < play->t_us || x.t_us > end->t_us + 40000) continue;
+    if (x.kind == KILO_WALK_RECORD_EXPECTED) {
+      kilo_rec_expected_t e = fields<kilo_rec_expected_t>(x);
+      expected++;
+      CHECK(e.move == KILO_WATCH_MOVE_PLAY && e.flags == (KILO_EXPECTED_FLAGS_ROLL | KILO_EXPECTED_FLAGS_PITCH));
     }
-  CHECKF(samples >= 10 && samples == r.mind.player().watch_samples() && watched >= 1, "%zu WATCH (%u), %zu watched",
-         samples, (unsigned)r.mind.player().watch_samples(), watched);
+    if (x.kind == KILO_WALK_RECORD_RESIDUAL) residuals++;
+    if (x.kind == KILO_WALK_RECORD_JUDGED && (fields<kilo_rec_judged_t>(x).flags & KILO_JUDGED_FLAGS_WATCHED)) judged++;
+    if (x.kind == KILO_WALK_RECORD_TIMING) {
+      kilo_rec_timing_t t = fields<kilo_rec_timing_t>(x);
+      if (t.stage == KILO_STAGE_PLAY_EXPECT) timed[0]++;
+      if (t.stage == KILO_STAGE_PLAY_RESIDUAL) timed[1]++;
+      if (t.stage == KILO_STAGE_PLAY_JUDGE) timed[2]++;
+    }
+  }
+  CHECKF(expected >= 10 && residuals == expected && judged >= 1 && timed[0] >= expected && timed[1] >= expected &&
+             timed[2] >= expected,
+         "%zu EXPECTED, %zu RESIDUAL, %zu judged, timed %zu %zu %zu", expected, residuals, judged, timed[0], timed[1], timed[2]);
   CHECK(count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_POSE) >= 2);  // the trick's keys went out (and are recorded)
   const size_t end_i = (size_t)(end - rs.data());
   size_t tel_in = 0;  // the measured pitch at every tick of the play
@@ -464,7 +476,7 @@ void test_trick_runs() {
       refused_key = true;
   CHECK(refused_key);
   std::string tm = r.metric(3), rf = r.metric(4);
-  CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | "
+  CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | adapted=0 | "
                  "rear_up=3") == 0, "%s", tm.c_str());
   CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
   std::string mv5 = "battery_mv=" + std::to_string(low) + " battery_min_mv=" + std::to_string(low);
@@ -528,11 +540,11 @@ void test_rear_up_run() {
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
   // the watch's account of the play: the model's servo load, which servo and the least margin it gave it
   // (kilo.logs.learn: strength against voltage, the tipping margin)
-  const Rec* w = typed(rs, KILO_WALK_RECORD_PLAY_VERDICT);
+  const Rec* w = typed(rs, KILO_WALK_RECORD_VERDICT);
   CHECK(w != nullptr);
   if (w != nullptr) {
-    kilo_rec_play_verdict_t v = fields<kilo_rec_play_verdict_t>(*w);
-    CHECKF(v.predicted == 1 && v.load > 0 && v.margin != 0, "load %u margin %d", (unsigned)v.load, (int)v.margin);
+    kilo_rec_verdict_t v = fields<kilo_rec_verdict_t>(*w);
+    CHECKF(v.loaded == 1 && v.refused == KILO_MOVE_CHECK_NONE && v.load > 0 && v.margin != 0, "load %u margin %d", (unsigned)v.load, (int)v.margin);
     // how far it got, and the frame of the load's peak (the rise onto the stand): stopped before it, so
     // kilo.logs.battery does not count this play's dip
     CHECKF(v.reached >= 1 && v.reached < v.load_frame && v.load_frame == 4, "reached %u load_frame %u",

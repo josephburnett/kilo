@@ -41,7 +41,7 @@ def test_a_stream_without_a_row_is_refused(spec):
 
 def test_a_row_may_not_pretend(spec):
     assert "not a reading" in spoilt(spec, lambda s: s["streams"]["PITCH"].update(kind="reading"))
-    assert "made of" in spoilt(spec, lambda s: s["streams"]["WATCH"].update(of=["NO_SUCH"]))
+    assert "made of" in spoilt(spec, lambda s: s["streams"]["POSTURE"].update(of=["NO_SUCH"]))
     assert "its keys are" in spoilt(spec, lambda s: s["streams"]["OWNERS"].update(gap="the worklist states defects"))
     assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
     assert "source or a stage" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))

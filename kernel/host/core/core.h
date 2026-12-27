@@ -131,6 +131,22 @@ KC_STRUCT(kc_rest_says, KC_REST);
   F(int32_t, over)
 KC_STRUCT(kc_along, KC_ALONG);
 
+// A frame of a recorded move for the watch: its keys' times (ticks), what the predictor says of it (degrees, as
+// kc_prediction), down: on the move's own way down. A reading: ticks since the play began on the body, TELEMETRY's
+// tick and a16. What the watch made of it (watch/stages.h; [0] the roll, [1] the pitch; degrees, deg/s; action,
+// rule and flags as the JUDGED record's).
+#define KC_WATCH_FRAME(F, A)                                                                            \
+  F(int32_t, dur) F(int32_t, hold) F(int32_t, eased) F(int32_t, support) F(int32_t, down) F(float, pitch) \
+  F(float, roll) F(float, wide) F(float, knot_u) F(float, knot_pitch) F(float, knot_roll) A(float, room, 4)
+KC_STRUCT(kc_watch_frame, KC_WATCH_FRAME);
+#define KC_READING(F, A) F(int32_t, at) F(int32_t, tick) F(int32_t, pitch_a16) F(int32_t, roll_a16)
+KC_STRUCT(kc_reading, KC_READING);
+#define KC_WATCHED(F, A)                                                                                     \
+  F(int32_t, tick) F(int32_t, at_ms) F(int32_t, frame) F(int32_t, action) F(int32_t, rule) F(int32_t, flags) \
+  F(int32_t, over) A(float, expected, 2) A(float, off, 2) A(float, rate, 2) A(int32_t, growing_ms, 2)        \
+  A(float, ahead, 2) A(float, room, 2)
+KC_STRUCT(kc_watched, KC_WATCHED);
+
 // A play on the trick dynamics (sim/dynamics.h Ask and Params, whose names these are). from_R: 1 when he starts
 // in the attitude R (body -> world). t_end < 0: to the commands' end.
 constexpr int kKcSimPoints = 33;  // sim::kSimPoints (play.cpp asserts it)
@@ -215,6 +231,9 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 // ---- the predictor and the rest finder
 // from: the pose he starts in, or null (frame 0's own rest). 0: the predictor could not follow it.
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* out);
+// The watch over a recorded move (watch.cpp), as what enum watch_move it is. out: one for each reading.
+int kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, int move, const kc_reading* in, int n_in,
+             kc_watched* out, char why[160]);
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* out);
 // servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's EEPROM, 2 re-seated). from_R: the
 // orientation to start from, or null (level).
