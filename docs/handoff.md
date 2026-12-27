@@ -41,17 +41,6 @@ done or on the worklist, delete it.
    - one LEFT_LYING refusal when he was switched on lying on his side, and B1 getting him up;
    - the items of worklist 164 and 131.
 
-## The reviewer's last list, not yet done
-
-- The build option that starts the random mode with no person involved leaves him "left lying" for good,
-  so a fall gets no get-up of his own (`kernel/mind/mind.cpp`, where `KILO_BEHAVIOUR` is read). The
-  default build is not affected. Decide and build it, or put it on the worklist.
-- The "flasher is busy" case of an undriven board has no test (`kernel/mind/flash/cardflash.cpp`).
-- No worklist item yet says that the right hind shoulder's zero in boots 6 to 31 is not settled by any
-  recording (`protocol/model.toml`, `[[old_zeros]]`).
-- A stale comment in `kernel/mind/behaviour/alive.cpp` still mentions the "as recorded" check.
-- `kilo update` has its own shorter protocol-mismatch message beside the plain wording in `kilo status`.
-
 ## Work that was planned and never briefed
 
 - Move the learning out of Python into the mind's library: `logs/learn.py`, `measure/score.py`,
@@ -73,7 +62,7 @@ done or on the worklist, delete it.
 - The pictures and videos from Kilo's camera and the owner's phone. They never go into the repository.
   What they showed is in `data/observations/`.
 - The reviewers' seven reports and the builders' briefs. Their standing content is now `docs/agents.md`;
-  their open findings are above and on the worklist.
+  their open findings are on the worklist.
 - The status panel the owner watched during the rebuild, and its data file. The server session rebuilds
   one if he asks.
 - The laptop's host key for Kilo. The server has its own copy.

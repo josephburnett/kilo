@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1049,6 +1050,7 @@ struct Sounds final : CardFlashHost {
   std::vector<std::string> whys;
   int before = 0;
   uint64_t flashing_us = 0, before_us = 0;
+  std::function<void()> on_before;  // what else happens as the flasher is about to be asked
   void card_signal(signals::Signal s, const char*) override {
     said.push_back(signals::signal_name(s));
     if (s == signals::Signal::Flashing) flashing_us = clock.now_us();
@@ -1060,6 +1062,7 @@ struct Sounds final : CardFlashHost {
   void card_before_flash() override {
     before++;
     before_us = clock.now_us();
+    if (on_before) on_before();
   }
 };
 
@@ -1273,40 +1276,47 @@ void test_a_board_behind_is_flashed_never_driven() {
 void test_a_board_left_undriven_says_why() {
   struct Left {
     const char* name;
-    void (*set)(Rig& r, FakeStore& card);
+    void (*set)(Boot& b);
     uint8_t outcome, error;
     const char* next;  // what body-result.txt says of the next boot
   };
   const Left kLeft[] = {
-      {"no image on the card", [](Rig&, FakeStore&) {}, KILO_FLASH_OUTCOME_REFUSED, 0, "must be of one build"},
+      {"no image on the card", [](Boot&) {}, KILO_FLASH_OUTCOME_REFUSED, 0, "must be of one build"},
       {"the card's image is what it runs",
-       [](Rig& r, FakeStore& card) { card_image(card, 3000, r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED, 0,
+       [](Boot& b) { card_image(b.card, 3000, b.r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED, 0,
        "must be of one build"},
       {"half copied",
-       [](Rig&, FakeStore& card) {
-         card_image(card, 3000, 0x3D441EC0, 7);
-         card.files[kImageFile].resize(2500);
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.card.files[kImageFile].resize(2500);
        },
        KILO_FLASH_OUTCOME_REFUSED, 0, "whole"},
       {"the battery",
-       [](Rig& r, FakeStore& card) {
-         card_image(card, 3000, 0x3D441EC0, 7);
-         r.body.send_telemetry(6000);
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.r.body.send_telemetry(6000);
        },
        KILO_FLASH_OUTCOME_REFUSED, 0, "charge"},
       {"no bootloader",
-       [](Rig& r, FakeStore& card) {
-         card_image(card, 3000, 0x3D441EC0, 7);
-         r.body.bootloader = false;
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.r.body.bootloader = false;
        },
        KILO_FLASH_OUTCOME_FAILED, KILO_FLASH_ERROR_SYNC_TIMEOUT, "not retried"},
+      {"the flasher taken by a laptop's image",  // between the check's last look at it and its own start
+       [](Boot& b) {
+         card_image(b.card, 3000, 0x3D441EC0, 7);
+         b.r.load(2000, 0xA0000001);
+         b.host.on_before = [&r = b.r] { CHECK(r.flasher.start(r.image, false)); };
+       },
+       KILO_FLASH_OUTCOME_REFUSED, 0, "checked again"},
   };
   for (const Left& l : kLeft) {
     Rig r;
     FakeStore card;
     r.body.minor = KILO_PROTO_MINOR - 1;
-    l.set(r, card);
     Boot b(r, card);
+    l.set(b);
     b.run();
     CHECKF(b.cf.done() && r.link.state().has_hello && r.link.state().proto_ok == 0, "%s: not left undriven", l.name);
     CHECKF(b.host.flashes.size() == 1, "%s: %zu FLASH records", l.name, b.host.flashes.size());

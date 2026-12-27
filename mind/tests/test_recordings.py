@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import socket
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from kilo import cli, recordings as R
+from kilo import cli, cli_host, recordings as R
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.tools import body_image as BI
@@ -292,20 +294,32 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     assert d["body_json"] is None and d["body_result"] is None and d["folder_lacks"] == [1, 2, 3, 4, 5]
 
 
-@pytest.mark.parametrize("result, says, do", [
+@pytest.mark.parametrize("result, why, cure", [
     ({"outcome": "refused", "why": "the battery is too low to flash: 6.4 V", "next boot":
-      "checked again: charge the battery first"}, "6.4 V", "charge him"),
-    ({"outcome": "failed", "why": "no bootloader", "next boot": "not retried"}, "no bootloader", "kilo update"),
-    ({"outcome": "same", "why": "", "next boot": ""}, "is missing", "kilo card"),
-    (None, "is missing", "kilo card")])
-def test_status_says_why_he_is_not_driven(result, says, do):
-    from kilo.cli_host import undriven
+      "checked again: charge the battery first"}, "the battery is too low to flash: 6.4 V", "charge"),
+    ({"outcome": "failed", "why": "no bootloader", "next boot": "not retried"}, "no bootloader", "match"),
+    ({"outcome": "same", "why": "", "next boot": ""}, None, "match"),
+    (None, None, "match")])
+def test_why_he_is_not_driven(result, why, cure):
+    """What `kilo status` and `kilo update` say of a board his mind does not drive is one judgement."""
     st = P.HostStatus(state=int(P.HostState.HAS_HELLO), proto_ok=0)
-    _, why, todo = undriven(st, result)
-    assert says in why and do in todo
+    assert cli_host.undriven(st, result) == {"why": why, "cure": cure}
     st.proto_ok = 1
-    assert undriven(st, result) == []
-    assert undriven(P.HostStatus(state=0, proto_ok=-1), result) == []  # no HELLO: nothing known of its protocol
+    assert cli_host.undriven(st, result) is None
+    assert cli_host.undriven(P.HostStatus(state=0, proto_ok=-1), result) is None  # no HELLO: nothing known of its protocol
+
+
+@pytest.mark.parametrize("fw_build, proto_ok, ok", [(7, 1, True), (7, 0, False), (6, 1, False), (6, 0, False)])
+def test_update_judges_the_board_as_status_does(fw_build, proto_ok, ok, capsys):
+    m = BI.make_manifest(bytes(100), 7)
+    st = P.HostStatus(state=int(P.HostState.HAS_HELLO), proto_ok=proto_ok)
+    st.hello.fw_build = fw_build
+    result = (f"kilo-body-result 1\noutcome: {'same' if ok else 'refused'}\n"
+              f"image: build {m.build:08x} size {m.size} crc32 {m.crc32:08x}\nwhy: a reason\n").encode()
+    hl = SimpleNamespace(status=lambda: st, card_file=lambda what: result)
+    assert cli_host._check_body_back(hl, m, time.monotonic() + 5) == (cli_host.EXIT_OK if ok else cli_host.EXIT_ERR)
+    said = cli_host.undriven_lines(cli_host.undriven(st, cli_host.card_result(hl)))
+    assert bool(said) == (not proto_ok) and set(said) <= set(capsys.readouterr().err.splitlines())
 
 
 def test_same_runs_across_the_clock_s_wrap():

@@ -930,8 +930,10 @@ what = "a heavier pack (the seller's 106 g) fixed further back, and a camera on 
 # [model.servo] czp (kilo.planner.model zeros_in). Nothing on Kilo reads it.
 #   joint      legacy id
 #   czp        servo degrees, as the board reported it then
-#   last_boot  the last boot shown to have had it. The right hind shoulder's: boot 5 reports it, the next to report is
-#              boot 32, with today's; the boots between are read with today's, which no recording settles.
+#   last_boot  the last boot shown to have had it. The right hind shoulder's: boot 5 reports it, and boots from 32 on
+#              report today's. In boots 26 and 28 the board cut a 97 deg ask by 1.75 deg (JOINT_TRAVEL), which only
+#              today's gives. Those before are read with today's, which their recordings settle only in part
+#              (docs/known-gaps-worklist.md, item 178).
 [[old_zeros]]
 joint = 10
 czp = 116
