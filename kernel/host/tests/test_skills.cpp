@@ -86,7 +86,7 @@ void test_sign_and_zero_by_the_model() {
   Joints sit, stand;
   posture_joints(KILO_POSTURE_SIT, &sit);
   posture_joints(KILO_POSTURE_STAND, &stand);
-  Rest rs = rest(m, Servos::Reseated, sit), rt = rest(m, Servos::Reseated, stand);
+  Rest rs = rest(m, Servos::Calibrated, sit), rt = rest(m, Servos::Calibrated, stand);
   CHECKF(rs.pitch > 22 && rs.pitch < 35 && std::fabs(rt.pitch) < 2, "sit %.1f stand %.1f", (double)rs.pitch,
          (double)rt.pitch);
   static Skills sk;
@@ -110,7 +110,7 @@ void test_rows_clamped_to_reach() {
   for (int f = sk.first_row(); f < sk.rows_end(); f++)
     for (int k = 3; k < kJoints; k++) {
       real a = t.frames[f].ang[k];
-      CHECKF(planner::m_fabs(applied(m, Servos::Reseated, k, a) - a) <= (real)1.0, "frame %d joint %d: %d", f, k, (int)a);
+      CHECKF(planner::m_fabs(applied(m, Servos::Calibrated, k, a) - a) <= (real)1.0, "frame %d joint %d: %d", f, k, (int)a);
     }
 }
 

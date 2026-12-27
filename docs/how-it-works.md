@@ -496,7 +496,8 @@ the first step toward the goal from a generated table, plays it, and reads
 the state again. It gives up after three failed steps and leaves him as he
 is. From a side or his back the step is the get-up, at most three tries,
 then limp. Only the get-up starts from there (a key's or the laptop's wish
-while he is down, or by himself once he lies still); while he is down every
+while he is down, or by himself once he lies still, if somebody has moved
+him since he started); while he is down every
 posture asked of the request module is refused with the reason.
 
 What the mind holds about him now is one structure (`kernel/mind/state/`):
@@ -595,10 +596,14 @@ behaviour, then the idle moves.
   link and the timing are recorded as ever. `ACTIVITY` names it as the
   holder from its first moment to its last, so a reader knows the span, and
   the battery's readings in it teach nothing (`maintenance()` in
-  `mind/kilo/logs/battery.py`). When it ends he stays as he lies: the get-up
-  he would start by himself is refused, and recorded so, until a person has
-  moved him. It is kept nowhere: a restart ends it. The laptop command that
-  restarts him says so, and an update switches it on again.
+  `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it. The
+  laptop command that restarts him says so, and an update switches it on
+  again.
+- **Left lying.** From every start, and from the end of maintenance, he
+  stays as he lies: the get-up he would start by himself is refused, and
+  recorded so (`LEFT_LYING`), until a key or the laptop has moved him or
+  switched the random mode on. So a dip in the power while he is worked on
+  does not set him moving.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 

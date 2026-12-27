@@ -19,9 +19,7 @@ const char* const kGroupName[kGroups] = {"front shoulders", "front knees", "hind
 // A way to stage a move: each group's stage 0..kWayStages-1, as the code sum of stage(g) x 3^g (0: all at
 // once). Only codes whose used stages are 0, 1, .. in order count (the others are the same ways again).
 constexpr int kWayStages = 3;
-// Kilo's servos as he is: the right hind shoulder re-seated (what the recordings of SIT
-// show: level, where the EEPROM's zero would roll him 5 degrees onto his right hind foot).
-constexpr Servos kServos = Servos::Reseated;
+constexpr Servos kServos = Servos::Calibrated;
 // The postures a way may go through, in the order they are tried.
 const uint8_t kVia[kVias] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};
 

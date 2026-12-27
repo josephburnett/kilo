@@ -926,6 +926,17 @@ id = 2
 first_boot = 36
 what = "a heavier pack (the seller's 106 g) fixed further back, and a camera on his head; none of it weighed"
 
+# A servo's zero before its joint was re-seated: what the recordings up to last_boot are read with in place of
+# [model.servo] czp (kilo.planner.model zeros_in). Nothing on Kilo reads it.
+#   joint      legacy id
+#   czp        servo degrees, as the board reported it then
+#   last_boot  the last boot shown to have had it. The right hind shoulder's: boot 5 reports it, the next to report is
+#              boot 32, with today's; the boots between are read with today's, which no recording settles.
+[[old_zeros]]
+joint = 10
+czp = 116
+last_boot = 5
+
 # Each move's design number, by the name it is asked for (the key table, `kilo trick`, the log): the
 # original's tricks (kernel engine/skill_table.cpp), the rear-up (engine/rear.h), the face wash
 # (engine/paw.h), the pee (engine/pee.h), the stretch (engine/stretch.h), the get-up (engine/pop.h). The
@@ -1105,10 +1116,8 @@ lower_leg_at = 0.5
 # drives by them, so this is where a joint is calibrated: a degree more turns a servo of dir +1 a degree further
 # toward its joint's + angles, one of dir -1 toward its -; then build and flash. They also decide where each servo's
 # pulse is clamped.
-#   czp                as the original's calibration left them, and still, but for:
-#   reseated_rb_shoulder_czp  the right hind shoulder's zero since its upper
-#                      leg was re-seated (offset +14, as the board reported it at
-#                      every start its calibration was recorded)
+#   czp                one a joint, the board's own: every recording in which it reports its calibration says these
+#                      (mind/tests/test_calibration.py), but those of the boots in [[old_zeros]]
 #   dir, a2p_x1000, b_us, pulse_us  what the body does with a joint angle
 #                      (body/src/core/joints.cpp): servo = czp + dir * angle
 #                      (degrees), pulse = a2p_x1000 / 1000 * servo + b_us
@@ -1125,8 +1134,7 @@ lower_leg_at = 0.5
 #   probe_step_s       how much longer than he has been shown to hold a load a move may ask it, to find out: with one
 #                      load level more, the step a limit moves by from run to run (limits/limits.h). A CHOICE
 [model.servo]
-czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59]
-reseated_rb_shoulder_czp = 86
+czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 86, 82, 141, 67, 127, 59]
 dir = [1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1]
 a2p_x1000 = 10963
 b_us = 600
@@ -1321,8 +1329,7 @@ upper_leg_g = ["one upper leg with its knee servo", "g", "estimate"]
 upper_leg_at = ["...its centre this share of the way from shoulder to knee", "", "estimate"]
 lower_leg_g = ["one lower leg and foot", "g", "estimate"]
 lower_leg_at = ["...its centre this share of the way from knee to foot", "", "estimate"]
-"servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "Kilo's EEPROM, read 2026-10-10"]
-"servo.reseated_rb_shoulder_czp" = ["the right hind shoulder's zero after it was re-seated", "servo deg", "the board's CAL_VALUES, every boot from 32 on"]
+"servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "the board's CAL_VALUES, every boot from 32 on"]
 "servo.dir" = ["each servo turns this way for a positive joint angle, by joint id 0..15", "", "the body's joint table (body/src/core/joints.cpp)"]
 "servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]

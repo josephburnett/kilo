@@ -867,7 +867,7 @@ void RemoteControl::act() {
       return;
     case Kind::Behaviour: {
       why = "no behaviour runner";
-      bool ok = behaviour_ != nullptr && behaviour_->start(&why);
+      bool ok = behaviour_ != nullptr && behaviour_->start(asker(), &why);
       if (ok && why != nullptr) format(what, sizeof what, "behaviour runner started (%s)", why);
       else if (ok) format(what, sizeof what, "behaviour runner started");
       else format(what, sizeof what, "behaviour runner failed: %s", why);

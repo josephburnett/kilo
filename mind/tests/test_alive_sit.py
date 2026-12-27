@@ -5,14 +5,12 @@ The table is read from the C++ source (one row a line between SIT_MOVES_BEGIN an
 this checks what the mind plays. Each move at its smallest and largest amplitude, both sides of a
 sided one, every keyframe and the way back to SIT:
 
-- every joint it changes inside what that joint reaches with Kilo's recorded calibration (the body's
+- every joint it changes inside what that joint reaches with Kilo's calibration (the body's
   joint limits and the servo pulse range: what `kilo cal show` computes;
   joints 8, 9, 11, 12 and 14 are short of travel there);
 - along the moves (straight joint-space lines, as the body's keyframe player) the body rests with
-  the centre of mass inside its support (kilo.tricks.checks.along): on Kilo with the right hind
-  shoulder recalibrated (which the rear-up needed) at least MARGIN_MM, rolling at
-  most ROLL_MAX_DEG, no topple dropping more than DROP_MAX_MM; on Kilo as recorded (its right hind
-  shoulder short, SIT on three feet already) no worse than SIT itself rocks.
+  the centre of mass inside its support (kilo.tricks.checks.along) by at least MARGIN_MM, rolling at
+  most ROLL_MAX_DEG, no topple dropping more than DROP_MAX_MM.
 
 The model is rigid and quasi-static (no inertia): a real leg gives a little and the moves are slow
 (0.25 s at the quickest, the tail), so it is a static check, not a dynamic one.
@@ -25,7 +23,6 @@ from pathlib import Path
 
 import pytest
 
-from kilo import engine as E
 from kilo.protocol import kilo_protocol as P
 from kilo.planner.model import BodyModel
 from kilo.tricks import checks as A
@@ -102,28 +99,19 @@ def test_inside_what_the_joints_reach(mv, a, mirror):
         for name, j in zip(NAMES, IDS):
             if js[name] == base[name]:
                 continue  # unchanged (SIT's own, the right hind shoulder's -80 among them)
-            lo, hi = BodyModel().joint_reach(j)  # the limits and the pulse range, Kilo's recorded calibration
+            lo, hi = BodyModel().joint_reach(j)  # the limits and the pulse range
             assert lo <= js[name] <= hi, f"{name} (joint {j}) {js[name]:+.1f} outside {lo:+.1f}..{hi:+.1f}"
 
 
-def _along(servos, mv, a, mirror) -> A.Check:
-    return A.along([[js[n] for n in NAMES] for js in [sit(), *poses(mv, a, mirror), sit()]], servos)
+def _along(mv, a, mirror) -> A.Check:
+    return A.along([[js[n] for n in NAMES] for js in [sit(), *poses(mv, a, mirror), sit()]])
 
 
 @pytest.mark.parametrize("mv,a,mirror", list(cases()))
-def test_statically_stable_on_kilo_as_designed(mv, a, mirror):
-    c = _along("reseated", mv, a, mirror)
+def test_statically_stable(mv, a, mirror):
+    c = _along(mv, a, mirror)
     assert c.contacts <= A.ALLOWED, "rests on something but the feet, the tail or the bottom"
     assert c.margin >= MARGIN_MM and c.roll <= ROLL_MAX_DEG and c.drop <= DROP_MAX_MM, c
-
-
-@pytest.mark.parametrize("mv,a,mirror", list(cases()))
-def test_no_worse_than_sit_on_kilo_as_recorded(mv, a, mirror):
-    """The right hind shoulder as recorded stops at -57 deg: SIT itself stands on three feet and
-    rocks onto the fourth. The moves may rock it the same way, no further."""
-    c = _along("eeprom", mv, a, mirror)
-    assert c.contacts <= A.ALLOWED and c.margin >= 0.0 and c.drop <= DROP_MAX_MM, c
-    assert c.roll <= max(ROLL_MAX_DEG, abs(E.rest([sit()[n] for n in NAMES], "eeprom")["roll"]) + 6.0), c.roll
 
 
 def test_the_sitting_looks_are_inside_the_head_s_reach():

@@ -1132,11 +1132,11 @@ void test_rested_battery() {
 // middle: the same for two poses means the feet did not move against each other (the body only moved over
 // them: no foot slid or left the floor). *lift: the highest foot above the lowest (mm).
 void feet_on_floor(const planner::BodyModel& m, const engine::Joints& j, double xy[4][2], double* lift) {
-  engine::Rest r = engine::rest(m, engine::Servos::Reseated, j);
+  engine::Rest r = engine::rest(m, engine::Servos::Calibrated, j);
   double w[4][3], cx = 0, cy = 0, lo = 1e9, hi = -1e9;
   for (int leg = 0; leg < 4; leg++) {
     planner::V3 h, k, f;
-    engine::leg_at(m, engine::Servos::Reseated, j, leg, &h, &k, &f);
+    engine::leg_at(m, engine::Servos::Calibrated, j, leg, &h, &k, &f);
     for (int a = 0; a < 3; a++)
       w[leg][a] = (double)(r.R[a][0] * f.x + r.R[a][1] * f.y + r.R[a][2] * f.z);
     cx += w[leg][0] / 4;
@@ -1216,9 +1216,9 @@ void test_alive_moves() {
       for (int leg = 0; leg < 4; leg++)
         for (int c = 0; c < 2; c++) worst_feet = std::max(worst_feet, std::fabs(xy[leg][c] - stand_xy[leg][c]));
       worst_lift = std::max(worst_lift, lift);
-      engine::Rest r = engine::rest(model, engine::Servos::Reseated, j);
-      worst_margin = std::min(worst_margin, (double)engine::support_margin(model, engine::Servos::Reseated, j, r));
-      worst_load = std::max(worst_load, (double)engine::worst_load(model, engine::Servos::Reseated, j, r).kgcm);
+      engine::Rest r = engine::rest(model, engine::Servos::Calibrated, j);
+      worst_margin = std::min(worst_margin, (double)engine::support_margin(model, engine::Servos::Calibrated, j, r));
+      worst_load = std::max(worst_load, (double)engine::worst_load(model, engine::Servos::Calibrated, j, r).kgcm);
     }
     if (i < 24) {  // the one predictor (as the player has it) from STAND: never tips, on his four feet
       static engine::Predictor p;

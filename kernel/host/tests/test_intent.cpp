@@ -333,7 +333,7 @@ void test_engine_moves() {
              engine::posture_word(a), engine::posture_word(b), (int)mv.margin());
       // what the moves ask past what a joint reaches (the intent's travel_check, known before it is sent):
       // only REST's left front knee, -45 where its servo (zero 141) stops at -32.3; nothing else
-      engine::TravelCut cut = engine::travel_cut(m, engine::Servos::Reseated, t, false);
+      engine::TravelCut cut = engine::travel_cut(m, engine::Servos::Calibrated, t, false);
       bool rest = a == KILO_POSTURE_REST || b == KILO_POSTURE_REST;
       CHECKF(rest ? cut.frame >= 0 && tricks::kCanonical[cut.k] == 12 && cut.asked == -45 &&
                         cut.reached > (planner::real)-32.4 && cut.reached < (planner::real)-32.2
@@ -667,12 +667,19 @@ int by_himself(const Rig& r) { return (int)r.mind.requests().asked(request::Aske
 constexpr double kBootS = KILO_LOOP_RIGHTING_BOOT_MS / 1e3;
 constexpr uint32_t kLieMs = KILO_LOOP_RIGHTING_LIE_MS;
 
+// Standing, and a person asked it: before that his own get-up is refused (state/owner.h left_lying()).
+void stood_by_a_person(Rig& r) {
+  r.put(KILO_POSTURE_STAND, "stand");
+  CHECK(r.mind.requests().posture(request::Asker::Laptop, "stand", -1, "test").accepted);
+  r.run_ms(300);
+}
+
 void test_automatic_righting() {
   {  // lying still on his side: after kLieMs still he gets up by himself, the same move as B1, and stands
     Rig r;
     r.body.eyes = true;
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     fall_right(r, kBootS + 1);
     r.run_ms(kLieMs * 3 / 4);
     CHECK(r.state() == State::OnRightSide && r.get_ups() == 0 && !r.mind.intent().active());
@@ -695,7 +702,7 @@ void test_automatic_righting() {
   {  // right after the start: not before the estimate has had kBootS; then he does
     Rig r;
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     fall_right(r, 2);
     r.run_ms((uint32_t)(kBootS * 500));
     CHECK(r.state() == State::OnRightSide && r.get_ups() == 0 && !r.mind.intent().active());
@@ -707,7 +714,7 @@ void test_automatic_righting() {
      // move him so): never by himself
     Rig r;
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     fall_right(r, kBootS + 1, 6 * kDeg);
     r.run_ms(15000);
     CHECKF(r.state() == State::OnRightSide && r.get_ups() == 0 && !r.mind.intent().active(), "state %s get-ups %d",
@@ -724,7 +731,7 @@ void test_automatic_righting() {
     Rig r(c);
       r.body.batt_mv = 6500;  // under the get-up's battery (no play on this pack: 7400)
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     fall_right(r, kBootS + 1);
     r.run_ms(6000);
     const size_t refused = r.recs().ended("pop", KILO_PLAY_END_REFUSED);
@@ -748,7 +755,7 @@ void test_automatic_righting() {
     r.body.batt_mv = usb ? 0 : r.mind.requests().move_min_mv("pop");
     if (usb) r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     fall_right(r, kBootS + 1);
     for (int i = 0; i < 300 && r.get_ups() == 0; i++) r.run_ms(50);
     CHECKF(r.get_ups() >= 1 && r.mind.intent().counters().battery_refused == 0, "usb %d: get-ups %d", usb, r.get_ups());
@@ -757,7 +764,7 @@ void test_automatic_righting() {
      // get-up's own goal already
     Rig r;
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     fall_right(r, kBootS + 1);
     for (int i = 0; i < 500 && r.mind.intent().play() == 0; i++) r.run_ms(20);
     CHECK(r.get_ups() == 1);
@@ -772,7 +779,7 @@ void test_automatic_righting() {
   {  // the self-measurement (C5 twice): while it runs, no get-up by himself, whatever he reads
     Rig r;
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     while ((double)r.body.clock.t / 1e6 < 11) r.run_ms(100);
     r.until_player_free();
     r.key(0x90, 300);  // C5: the calibration posture
@@ -796,7 +803,7 @@ void test_automatic_righting() {
     c.random = &rnd;
     Rig r(c, true);
     r.start();
-    r.put(KILO_POSTURE_STAND, "stand");
+    stood_by_a_person(r);
     FakeConn& a = r.listener.connect(0);
     for (int k = 0; k < 40 && !a.established; k++) {
       r.pass();
@@ -846,7 +853,7 @@ void test_getup_side() {
   static engine::Pop pop;
   const planner::BodyModel m;
   CHECK(pop.build(m, engine::PopGoal{}) &&
-        engine::travel_cut(m, engine::Servos::Reseated, pop.trick(), pop.mirror()).frame < 0);
+        engine::travel_cut(m, engine::Servos::Calibrated, pop.trick(), pop.mirror()).frame < 0);
 }
 
 // LIMP (after A7's light sleep): REST first, then the move.

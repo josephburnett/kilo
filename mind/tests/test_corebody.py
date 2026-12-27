@@ -117,5 +117,5 @@ def test_the_board_is_the_body_the_dynamics_have():
     core.send(P.CalGet())
     core.step(5)
     offs = core.frames("CAL_VALUES")[-1][1].offset
-    zeros = D.NOMINAL.body.czp_reseated
+    zeros = D.NOMINAL.body.czp
     assert {j: cal.zero_deg(j, offs[j] / 16) for j in cal.JOINT_DIR} == {j: zeros[j] for j in cal.JOINT_DIR}

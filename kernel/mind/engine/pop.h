@@ -117,7 +117,7 @@ struct PopHistory {
 
 // How far each side's throw can push ([0] over his left, [1] his right): the throwing hind shoulder's
 // angle (rc's 115, back along his body) as that servo reaches it, from the calibration in the model
-// ([model.servo]; the right hind re-seated). Kilo's: over his left 91.3 (joint 11, servo zero 82: the end
+// ([model.servo]). Kilo's: over his left 91.3 (joint 11, servo zero 82: the end
 // of its travel), over his right 97.1. The model's dynamics say this stop decides the throw over his left
 // (kilo.tricks.righting): reaching 97 it gets him up, stopping at 91.3 it stalls
 // short of his side. A side whose push stops more than kPopReachTieDeg short is the

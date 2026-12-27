@@ -9,7 +9,7 @@
 //
 // What it does, a slice at a time (engine/work.h): the trick's frames in order (mirrored if it plays
 // mirrored), each move followed by the rest finder (engine/rest.h: rigid, quasi-static, the servos as
-// re-seated) from the pose before it, sampled every 2 degrees of the largest joint change, and the same
+// calibrated) from the pose before it, sampled every 2 degrees of the largest joint change, and the same
 // again in kCorners more models whose centre of mass sits kComUncertainMm off the nominal (left, right,
 // forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). From a pose he is in, every
 // corner starts in the stance the nominal has him in: a pose may rest on more than one (REST: rolled right

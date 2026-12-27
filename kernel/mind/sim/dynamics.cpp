@@ -353,7 +353,7 @@ Imu World::imu() const {
 }
 
 void World::reach(Row* r) const {
-  for (int k = 0; k < kJoints; k++) r->a[k] = engine::applied(p_.m, Servos::Reseated, k, r->a[k]);
+  for (int k = 0; k < kJoints; k++) r->a[k] = engine::applied(p_.m, Servos::Calibrated, k, r->a[k]);
 }
 
 void World::reach(Row* r, const Row& last) const {

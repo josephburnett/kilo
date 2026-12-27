@@ -25,13 +25,13 @@ void Intent::step_did(bool ended, State state, uint32_t play, const char* move) 
 }
 
 // The move about to play, against what each joint reaches (the joint limits and the end of each servo's
-// travel with the model's calibration, the right hind re-seated: engine::travel_cut). The get-up is built
+// travel with the model's calibration: engine::travel_cut). The get-up is built
 // inside it; the posture table's REST asks the left front knee for -45, which its servo (zero 141) stops
 // at -32.3, and the engine's rest model plans with -32.3. The body cuts it all the same (TELEMETRY
 // limited, EVENT JOINT_TRAVEL); the log and the recording say so before the key goes out, so the
 // prediction can be held against the body's report.
 void Intent::travel_check() {
-  engine::TravelCut c = engine::travel_cut(model_, engine::Servos::Reseated, *move_, mirror_);
+  engine::TravelCut c = engine::travel_cut(model_, engine::Servos::Calibrated, *move_, mirror_);
   if (c.frame < 0) return;
   int id = tricks::kCanonical[c.k], reach10 = planner::round_i(c.reached * 10);
   logf(log_, LogLevel::Info, "intent: the move %s asks joint %d for %d deg in frame %d: it reaches %d tenths", move_->name,

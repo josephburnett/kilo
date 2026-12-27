@@ -23,7 +23,7 @@ from kilo.tricks.model import CANONICAL, JOINT_SLOTS, Easing, Keyframe, Posture,
 
 HEAD_IDLE = -32768  # a POSE head value: left to IDLE
 POSTURE_CODE = {"stand": P.Posture.STAND, "sit": P.Posture.SIT, "rest": P.Posture.REST}
-SERVOS = {"asked": 0, "eeprom": 1, "reseated": 2}  # kernel/mind/engine/rest.h Servos
+SERVOS = {"asked": 0, "calibrated": 1}  # kernel/mind/engine/rest.h Servos
 BODY = BodyModel()
 MAX_FRAMES = len(core.struct("kc_trick")().dur)  # of one move (tricks/model.h kMaxFrames)
 
@@ -354,11 +354,11 @@ def tripod(angles, body: BodyModel | None = None) -> dict:
     return core.as_dict(o)
 
 
-def rest(angles, servos: str = "eeprom", start_pitch: float | None = None, start_R=None,
+def rest(angles, servos: str = "calibrated", start_pitch: float | None = None, start_R=None,
          body: BodyModel | None = None) -> dict:
     """Where the rest finder (kernel/mind/engine/rest.h) puts the body for joint ``angles`` (eleven, canonical
-    order, degrees), with the servos ``asked`` (no pulse clamp), ``eeprom`` (Kilo's calibration) or
-    ``reseated`` (the right hind shoulder re-seated): pitch (nose up +), roll (left side down +), margin,
+    order, degrees), with the servos ``asked`` (no pulse clamp) or ``calibrated`` (Kilo's
+    calibration): pitch (nose up +), roll (left side down +), margin,
     com_h, topples, drop, R (body to world, nine by rows), telemetry (pitch, roll), contacts, and what the legs
     carry there (leg_load): hind and front (grams on the pair's feet, each shoulder's and knee's servo in kg
     cm) and clear (the front paws above the floor). Started level, or pitched ``start_pitch`` nose up, or from
@@ -374,7 +374,7 @@ def rest(angles, servos: str = "eeprom", start_pitch: float | None = None, start
                 hind=tuple(d["hind"]), front=tuple(d["front"]))
 
 
-def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body: BodyModel | None = None) -> dict:
+def follow(a, b, R, servos: str = "calibrated", deg_per_sample: float = 2.0, body: BodyModel | None = None) -> dict:
     """The straight move in joint space from angles ``a`` to ``b``, each rest from the one before, from the
     orientation ``R`` (kernel/mind/engine/rest.h follow, Along): {margin, share_margin, drop, contacts, roll_max,
     pitch_lo, pitch_hi, load_hi, load_joint, samples, R: where it ends}."""

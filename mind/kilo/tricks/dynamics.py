@@ -50,17 +50,13 @@ class Params:
 
     def with_(self, **kw) -> "Params":
         """Changed for a study: a field of this, or of the model by its name in the spec ([model.correction]'s
-        and the top level's as they are, a part's as ``tail__len``; kilo.engine.changed). ``czp``: every servo
-        zero, the right hind shoulder's among them (which is otherwise the re-seated one)."""
+        and the top level's as they are, a part's as ``tail__len``; kilo.engine.changed)."""""
         own = {k: kw.pop(k) for k in ("body", "mu", "mu_at", "offsets") if k in kw}
         p = replace(self, **own)
-        if "czp" in kw:
-            kw["reseated_rb_shoulder_czp"] = kw["czp"][M.JOINT_IDS["rb_shoulder"]]
         return replace(p, body=changed(p.body, **kw)) if kw else p
 
 
 NOMINAL = Params()                       # the one model
-AS_RECORDED = NOMINAL.with_(czp=BODY.czp)  # ...before the right hind shoulder was re-seated
 
 
 def bands(p: Params | None = None) -> list[tuple[str, Params]]:

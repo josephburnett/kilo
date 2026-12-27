@@ -49,7 +49,7 @@ Table::Table(const planner::BodyModel& m, const ModelNumbers::Loops::Posture& n)
   for (int i = 0; i < kGoals; i++) {
     engine::Joints j;
     engine::posture_joints(posture_of(kGoalStates[i]), &j);
-    engine::Rest r = engine::rest(m, engine::Servos::Reseated, j);
+    engine::Rest r = engine::rest(m, engine::Servos::Calibrated, j);
     rows[i] = {kGoalStates[i], (int16_t)planner::round_i(engine::telemetry_pitch(m, r) * 16),
                (int16_t)planner::round_i(engine::telemetry_roll(m, r) * 16), tol};
   }

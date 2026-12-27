@@ -171,12 +171,12 @@ def test_the_recorded_pops():
 
 
 def test_the_left_hind_stops_short():
-    """The throw asks the throwing hind shoulder for 97 (as far as the re-seated right one reaches); mirrored onto
+    """The throw asks the throwing hind shoulder for 97 (as far as the right one reaches); mirrored onto
     the left, Kilo's calibration's pulse window stops that servo at 91.3 ([model.servo] czp 82 for joint 11), so the
     left throw's hind leg ends 6 degrees short. In the fitted model that decides boot 20's left try: with the left
     hind reaching 97 the same throw gets him up."""
     body = BodyModel()
-    as_97 = R.left_hind_97().czp_reseated
+    as_97 = R.left_hind_97().czp
     assert E.pop(windup=1.0)["frames"][2][0]["rb_shoulder"] == 97.0
     # the engine builds each side to the reach of the servos that play it: over his left the
     # throw asks the left hind for 91 (and the left front for -99, rc's); boot 20 asked it for 97
@@ -184,7 +184,7 @@ def test_the_left_hind_stops_short():
     assert (left_thr["rb_shoulder"], left_thr["rf_shoulder"]) == (91.0, -99.0)
     assert R.pop_frames(True, 1.0, as_boot20=True)[0][2][0]["lb_shoulder"] == 97.0
     assert E.pop(left=True, windup=1.0, body=R.left_hind_97())["frames"][2][0]["rb_shoulder"] == 97.0
-    assert body.joint_reach(10, body.czp_reseated[10])[1] == pytest.approx(97.1, abs=0.1)
+    assert body.joint_reach(10)[1] == pytest.approx(97.1, abs=0.1)
     assert body.joint_reach(11)[1] == pytest.approx(91.3, abs=0.1)
     assert body.joint_reach(11, as_97[11])[1] >= 97.0
     left = R.pops()[0]
@@ -201,7 +201,7 @@ def test_the_engines_pop():
     assert len(p["frames"]) == 4 and not p["mirror"] and p["head_clear"] > 0 and p["lead_ms"] == 80
     for js, _, _, _ in p["frames"]:
         for k, a in js.items():
-            lo, hi = body.joint_reach(JOINT_IDS[k], body.czp_reseated[JOINT_IDS[k]])
+            lo, hi = body.joint_reach(JOINT_IDS[k])
             assert lo - 1.0 <= a <= hi + 1.0, (k, a)
     wind, settle, thr, catch = (f[0] for f in p["frames"])
     assert settle == wind and p["frames"][1][1:3] == (1, 15)

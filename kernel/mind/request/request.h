@@ -23,7 +23,8 @@
 //     and light sleep): equal or higher takes the body, and what had it is stopped here; lower is refused (HELD).
 //     A startle (startle()) ranks as the tree does, but gives way to all a person asked, on its way or playing, and
 //     cuts one of his own tricks short.
-//     The get-up he starts by himself takes it from nobody, nor before a wish on its way.
+//     The get-up he starts by himself takes it from nobody, nor before a wish on its way, nor before a person has
+//     moved him (LEFT_LYING: state/owner.h).
 // So who may act does not hang on who asks first in a pass. The owner says when it has ended (play_ended(),
 // walk_ended(), release_posture(), release()), and a mode is told on and off by the part it is of (mode()).
 // Every grant and release is an ACTIVITY record as it happens, and every release a REQUEST record with why.
@@ -219,7 +220,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
   // ASLEEP, MAINTENANCE). As the laptop's side takes the body, the self-measurement, a walk and any posture move not
   // its own are stopped (a walk by its quick stop; released REPLACED).
-  void mode(uint8_t what, bool on);
+  // asker: who switched it, where a person's hand in it counts (BEHAVIOUR: state/owner.h left_lying()).
+  void mode(uint8_t what, bool on, uint8_t asker = state::kNobody);
   // What the board says of itself, after the link's poll.
   void board(bool connected);
   // The owner's end, said by itself: the trick player and the walker (MoveEnds), the posture move, a grant's holder.

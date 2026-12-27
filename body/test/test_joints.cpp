@@ -37,7 +37,7 @@ int main() {
   long compared = 0, mismatched = 0;
   {
     for (uint8_t j = 0; j < JOINT_COUNT; j++)
-      CHECKF(joint_zero_a16(j) == 16 * (j == 10 ? KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP : czp[j]), "zero %d", j);
+      CHECKF(joint_zero_a16(j) == 16 * czp[j], "zero %d", j);
     for (uint8_t k = 0; k < DRIVEN_COUNT; k++) {
       int j = joint_id((uint8_t)k);
       int lo = joint_lo_a16((uint8_t)j) / 16, hi = joint_hi_a16((uint8_t)j) / 16;

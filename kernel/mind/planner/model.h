@@ -197,8 +197,6 @@ struct BodyModel {
   real on_back_roll_deg = (real)KILO_MODEL_LYING_ON_BACK_ROLL_DEG;
   // TELEMETRY's age and a key's way to the body (spec [model.servo] link_ms)
   int link_ms = KILO_MODEL_SERVO_LINK_MS;
-  // the right hind shoulder's servo zero reseated (spec [model.servo]; engine/rest.h Servos::Reseated)
-  real reseated_rb_shoulder_czp = (real)KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP;
   // a front leg's half thickness and room (spec [model.outline] leg_clear_mm; the get-up, engine/pop.h)
   real leg_clear_mm = (real)KILO_MODEL_OUTLINE_LEG_CLEAR_MM;
   // the rear-up's crouch: a hind foot at most this far from under its knee (spec [model.moves])

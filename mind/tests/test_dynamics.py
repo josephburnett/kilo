@@ -67,7 +67,7 @@ def test_at_rest_he_is_where_the_rest_finder_has_him():
     rigid = LEVEL.with_(sag_deg_per_kgcm=0.0)
     for joints in (D.STAND, D.SIT):
         p = D.simulate(STILL, rigid, start=joints, t_end=3.0)
-        r = engine.rest([joints[j] for j in D.JOINTS], servos="reseated", body=rigid.body)
+        r = engine.rest([joints[j] for j in D.JOINTS], servos="calibrated", body=rigid.body)
         assert p.nose_up[-1] == pytest.approx(r["pitch"], abs=0.3) and p.roll[-1] == pytest.approx(r["roll"], abs=0.3)
 
 

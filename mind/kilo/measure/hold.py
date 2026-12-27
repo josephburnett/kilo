@@ -128,7 +128,7 @@ def follow(frames: list[Frame], n: int = 12) -> list[dict]:
         loads = []
         for k in range(1, n + 1):
             j = [x + (y - x) * k / n for x, y in zip(prev_a, f.angles)]
-            r = E.rest(j, "reseated", start_pitch=pitch)
+            r = E.rest(j, "calibrated", start_pitch=pitch)
             pitch = r["pitch"]
             loads.append(max(r["hind"][1], r["hind"][2], r["front"][1], r["front"][2]))
         out.append({"rest": r, "loads": loads})
@@ -305,8 +305,8 @@ def b25_static(m: BodyModel | None = None) -> dict:
     the crouch's pitch, the top from 40."""
     frames, _ = b25_frames()
     by = {f["name"]: f["angles"] for f in frames}
-    return {"tall": -E.rest(by["tall"], "reseated", start_pitch=18.0, body=m)["telemetry"][0],
-            "up": -E.rest(by["up"], "reseated", start_pitch=40.0, body=m)["telemetry"][0]}
+    return {"tall": -E.rest(by["tall"], "calibrated", start_pitch=18.0, body=m)["telemetry"][0],
+            "up": -E.rest(by["up"], "calibrated", start_pitch=40.0, body=m)["telemetry"][0]}
 
 
 def main() -> None:

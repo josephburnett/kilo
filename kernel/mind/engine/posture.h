@@ -7,8 +7,7 @@
 // changing posture) or in two or three stages (every order of the groups);
 // the head and the tail go with the first stage. Each candidate is followed in
 // the rest finder (engine/rest.h: the feet, knees, haunches, belly and tail may
-// carry him) with Kilo's servos as they are since his right hind shoulder was
-// re-seated, and the one whose centre of mass stays furthest inside what
+// carry him) with Kilo's servos as they are calibrated, and the one whose centre of mass stays furthest inside what
 // carries him at its worst moment is the move (each stage it adds must keep
 // kTieMm more, so all at once wins a tie). Nothing else may touch the floor
 // (his back, the Pi, the nose, a shoulder), and no topple may drop a point

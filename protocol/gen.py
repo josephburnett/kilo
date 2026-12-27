@@ -801,6 +801,10 @@ def validate_shared(spec: dict) -> None:
     if any(not set(b) - {"first_boot"} == {"id", "what"} for b in bodies) or firsts != sorted(set(firsts)) or \
             "first_boot" not in bodies[0] or not all(isinstance(f, int) and 1 <= f <= 0xFFFF for f in firsts):
         raise SpecError("bodies: id, what, and first_boot where it is known (the first's is), each later than the last")
+    for z in spec["old_zeros"]:
+        if set(z) != {"joint", "czp", "last_boot"} or not all(isinstance(v, int) for v in z.values()) or \
+                not 0 <= z["joint"] <= 15 or not 0 <= z["czp"] <= 180 or not 1 <= z["last_boot"] <= 0xFFFF:
+            raise SpecError("old_zeros: joint 0..15, czp in servo degrees 0..180, last_boot 1..65535")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
                    "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
@@ -913,7 +917,7 @@ MODEL_TABLES = {
     "correction": {"com_dx_mm": 0, "com_dy_mm": 0, "com_dz_mm": 0, "sag_deg_per_kg_cm": 0, "leg_dz_mm": 4,
                    "imu_pitch_deg": 0, "imu_roll_deg": 0, "servo_lag_d_ms": 16, "servo_tau_d_ms": 16,
                    "servo_give": 16, "tripod_lean_deg": 0},
-    "servo": {"czp": 16, "reseated_rb_shoulder_czp": 0, "dir": 16, "a2p_x1000": 0, "b_us": 0, "pulse_us": 2,
+    "servo": {"czp": 16, "dir": 16, "a2p_x1000": 0, "b_us": 0, "pulse_us": 2,
               "hold_kgcm": 0, "load_levels_kgcm": 11, "probe_step_s": 0, "link_ms": 0},
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,
              "com_frac": 0, "servo_kgcm": 0, "mu": 0},
@@ -2159,6 +2163,9 @@ def gen_py_shared(spec: dict, w) -> None:
     w("# His body now (spec [[bodies]]), and each: id -> what it is.")
     w(f"BODY = {spec['bodies'][-1]['id']}")
     w("BODIES: dict[int, str] = {" + ", ".join(f"{b['id']}: {b['what']!r}" for b in spec["bodies"]) + "}")
+    w("# Servo zeros before a joint was re-seated (spec [[old_zeros]]): (joint id, servo degrees, the last boot with it).")
+    w("OLD_ZEROS: tuple[tuple[int, int, int], ...] = ("
+      + "".join(f"({z['joint']}, {z['czp']}, {z['last_boot']}), " for z in spec["old_zeros"]).rstrip() + ")")
     bt = spec["battery"]
     w("# Battery, the mind's side (the body's trips are the BATT_* params): a move named starts if the pack")
     w("# at rest is at or above its limit and at or above EMPTY_MV (the resting curve's first point; a move")

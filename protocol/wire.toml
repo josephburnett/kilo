@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 18               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body); bump on any change
+walk_format = 18               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -834,7 +834,7 @@ NOT_CONTROLLER = 2             # needs control (CONTROL take=1), which this clie
 BAD_ARG = 3
 BAD_LEN = 4                    # payload length wrong for the type (CRC good)
 UNKNOWN_TYPE = 5
-NO_BODY = 6                    # the link is down, or the body speaks another protocol major
+NO_BODY = 6                    # the link is down, or the body speaks another protocol (major or minor)
 BUSY = 7                       # CONTROL take=1 while another client has control
 IMAGE_BAD = 10                 # FLASH_COMMIT: the image does not check (FLASH_STATUS.error says why); FLASH_BEGIN: a bad manifest
 FLASHING = 11                  # refused while the body is being flashed
@@ -1194,6 +1194,7 @@ REPLACED = 12                  # RELEASE: another request took the body
 STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
 BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump)
 MAINTENANCE = 15               # Kilo is in maintenance: nothing may move him
+LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start, or since maintenance ended
 
 [enums.want_kind]              # now_want.kind: what the wish is (kernel state/want.h)
 NONE = 0                       # no wish
@@ -2703,7 +2704,7 @@ id = 0x5F
 dir = "client_to_mind"
 kind = "command"
 query = true
-doc = "Maintenance, while he is charged or worked on: mode 0 off, 1 on, 2 only ask. On: he lies down by the checked path and goes limp, then nothing may move him and the camera's pictures are not recorded. A restart ends it. Off: he stays as he lies until a key or the laptop moves him. Answered by MAINTENANCE_STATUS; BUSY during a flash or an update. Any client (kilo maintenance on|off|status --host)."
+doc = "Maintenance, while he is charged or worked on: mode 0 off, 1 on, 2 only ask. On: he lies down by the checked path and goes limp, then nothing may move him and the camera's pictures are not recorded. A restart ends it. Off, and after any restart, he stays as he lies until a key or the laptop moves him. Answered by MAINTENANCE_STATUS; BUSY during a flash or an update. Any client (kilo maintenance on|off|status --host)."
 fields = [
   { name = "mode", type = "u8", range = [0, 2] },
 ]
@@ -2774,7 +2775,7 @@ fields = [
   { name = "state", type = "u8", flags = "host_state" },
   { name = "controller", type = "u8", enum = "host_controller" },
   { name = "clients", type = "u8", note = "connections open now, this one included" },
-  { name = "proto_ok", type = "i8", note = "-1 no HELLO yet, 1 the body's proto major matches, 0 it does not (the mind refuses to drive)" },
+  { name = "proto_ok", type = "i8", note = "-1 no HELLO yet, 1 the body's protocol is the mind's, major and minor, 0 it is not (the mind refuses to drive)" },
   { name = "telemetry_age_ms", type = "u16", unit = "ms", note = "0xFFFF = none, or older than 65 s" },
   { name = "reboots", type = "u32", note = "body reboots seen" },
   { name = "telemetry_count", type = "u32" },

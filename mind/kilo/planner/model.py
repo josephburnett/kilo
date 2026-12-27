@@ -138,11 +138,6 @@ class BodyModel(_Fields):
         core.lib().kcd_stance_com(self._p, h_256, o)
         return o[0], o[1], o[2]
 
-    @property
-    def czp_reseated(self) -> tuple:
-        """The servo zeros with the right hind shoulder's as re-seated (legacy joint id 10)."""
-        return tuple(self.reseated_rb_shoulder_czp if j == 10 else v for j, v in enumerate(self.czp))
-
     def tau_s(self, com_height_mm: float) -> float:
         """The inverted pendulum's time constant: a tilt grows as e^(t / tau)
         once the mass is past the edge of its support."""
@@ -177,6 +172,16 @@ class BodyModel(_Fields):
         o = (C.c_double * 3)()
         core.lib().kcd_com(self._p, _d4(xs), _d4(zs), o)
         return o[0], o[1], o[2]
+
+
+def zeros_in(boot: int, czp=P.MODEL_SERVO_CZP) -> tuple:
+    """The servo zeros card boot ``boot`` was recorded with: ``czp``, but for a joint re-seated since (spec
+    [[old_zeros]])."""
+    z = list(czp)
+    for joint, was, last_boot in P.OLD_ZEROS:
+        if boot <= last_boot:
+            z[joint] = was
+    return tuple(z)
 
 
 # ---- attitude and leg lengths (kernel/mind/planner/model.h) -------------------------------

@@ -102,7 +102,7 @@ def print_status(st: Any) -> None:
     if s & P.HostState.HAS_HELLO:
         print(f"firmware    proto {h.proto_major}.{h.proto_minor}  build {h.fw_build:08x}  reset "
               f"{enum_name(P.ResetCause, h.reset_cause)}"
-              + ("" if st.proto_ok else "  PROTOCOL MISMATCH: the mind refuses to drive"))
+              + ("" if st.proto_ok else "  PROTOCOL MISMATCH"))
     else:
         print("firmware    no HELLO yet")
     if s & P.HostState.HAS_TELEMETRY:
@@ -322,6 +322,22 @@ def card_status(hl: HostLink, rs: Any, tail: int) -> tuple[dict[str, Any], list[
     return d, lines
 
 
+def undriven(st: Any, result: dict[str, str] | None) -> list[str]:
+    """Why he does not move when his board speaks another protocol than his mind, and what to do, in plain words;
+    empty when it does not. result: the card's body-result.txt."""
+    if not st.state & P.HostState.HAS_HELLO or st.proto_ok:
+        return []
+    r = result or {}
+    left = r.get("outcome") in ("refused", "failed", "flashed")
+    todo = ("charge him, then switch him off and on" if r.get("next boot", "").endswith("charge the battery first")
+            else "put matching software on both: kilo update --host IP, or kilo card with his card in the reader")
+    return ["He cannot move, and his eyes stay dark: the software on the board in his body does not match his mind's, "
+            "so his mind does not drive it.",
+            "  why it was not put right at the start: " + (r.get("why", "not said") if left else
+                                                          "the report on his card (body-result.txt) is missing or says nothing of it"),
+            f"  what to do: {todo}"]
+
+
 def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     st = hl.status()
     rs, lines = _extras(hl)
@@ -332,6 +348,7 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     if args.json:
         d = status_dict(st)
         d["card"] = card
+        d["undriven"] = undriven(st, card["body_result"])
         if rs is not None:
             d["recorder"] = P.to_dict(rs)
             d["recorder"]["card_state"] = enum_name(P.RecordCardState, rs.card_state)
@@ -345,6 +362,8 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
             d["sound"] = cli_sound.status_dict(snd)
         print(json.dumps(d, indent=2))
     else:
+        for ln in undriven(st, card["body_result"]):
+            print(ln)
         print_status(st)
         if m is not None and m.on:
             print(maintenance_line(m))

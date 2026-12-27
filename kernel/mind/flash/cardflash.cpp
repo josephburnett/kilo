@@ -76,13 +76,23 @@ bool parse_card_record(const char* text, uint32_t len, CardRecord& out) {
 
 // ---- the decision ------------------------------------------------------------------------
 
+static const char kBatteryLow[] = "the battery is too low to flash";
+
 CardAction decide_card_flash(const CardFacts& f, const char** why) {
+  if (!f.has_manifest && f.other_protocol) {
+    *why = "the body speaks another protocol than this mind, and the card has no image for it (no body.json)";
+    return CardAction::Refuse;
+  }
   if (!f.has_manifest) {
     *why = "no body.json on the card";
     return CardAction::Nothing;
   }
   if (f.image_bad != nullptr) {
     *why = f.image_bad;
+    return CardAction::Refuse;
+  }
+  if (f.has_hello && f.body_build == f.manifest.build && f.other_protocol) {
+    *why = "the card's image, which the body runs, speaks another protocol than this mind";
     return CardAction::Refuse;
   }
   if (f.has_hello && f.body_build == f.manifest.build) {
@@ -94,7 +104,7 @@ CardAction decide_card_flash(const CardFacts& f, const char** why) {
     return CardAction::NotRetried;
   }
   if (f.has_battery && f.rested_mv < f.flash_min_mv) {
-    *why = "the battery is too low to flash";
+    *why = kBatteryLow;
     return CardAction::Refuse;
   }
   *why = f.has_hello ? "the body runs another build" : "no HELLO from the body (no firmware, a broken one, or off)";
@@ -262,6 +272,7 @@ void CardFlash::decide() {
   const BodyState& b = link_.state();
   f.has_hello = b.has_hello;
   f.body_build = b.has_hello ? b.hello.fw_build : 0;
+  f.other_protocol = other_protocol();
   f.has_battery = battery_.rested_mv(&f.rested_mv);
   f.flash_min_mv = battery_.marks().flash_min_mv;
   facts_ = f;
@@ -286,9 +297,11 @@ void CardFlash::decide() {
       step_ = Step::Done;
       return;
     case CardAction::Refuse:
-      if (why != why_)  // the battery (an image's fault is in why_ already)
+      if (why == kBatteryLow)
         format(why_, sizeof why_, "%s: %u mV at rest, under %u mV (too low to flash safely); charge it", why,
                (unsigned)f.rested_mv, (unsigned)f.flash_min_mv);
+      else if (why != why_)  // (an image's fault is in why_ already)
+        format(why_, sizeof why_, "%s", why);
       logf(log_, LogLevel::Warn, "boot flash check: %s, %s: NOT flashing:", body, card);
       logf(log_, LogLevel::Warn, "boot flash check: %s", why_);
       record(CardOutcome::Refused, why_);
@@ -340,6 +353,7 @@ void CardFlash::start_flash() {
   if (!flasher_.start(image_, false)) {  // poll() checked it is not busy: not expected
     logf(log_, LogLevel::Warn, "boot flash check: the flasher is busy: not flashing");
     over(CardOutcome::Refused, "the flasher is busy");
+    record(CardOutcome::Refused, "the flasher is busy");
     tell(signals::Signal::Failed, "card flash not started");
     image_.clear();
     step_ = Step::Done;
@@ -362,8 +376,9 @@ void CardFlash::over(CardOutcome outcome, const char* why) {
 void CardFlash::finish_flash() {
   const Flasher::Status& s = flasher_.status();
   if (s.phase == KILO_FLASH_PHASE_DONE) {
-    format(why_, sizeof why_, "flashed build %08x; the body's HELLO after it reports build %08x reset %s",
-           (unsigned)s.build, (unsigned)s.fw_build, reset_cause_name(s.reset_cause));
+    format(why_, sizeof why_, "flashed build %08x; the body's HELLO after it reports build %08x reset %s%s",
+           (unsigned)s.build, (unsigned)s.fw_build, reset_cause_name(s.reset_cause),
+           other_protocol() ? "; it speaks another protocol than this mind" : "");
     over(CardOutcome::Flashed, why_);
     record(CardOutcome::Flashed, why_);  // no signal: the Mind's ready (dark -> green) follows, which ends the white
   } else {
@@ -423,7 +438,9 @@ void CardFlash::record(CardOutcome outcome, const char* why) {
   else t.add("battery: no reading\n");
   t.add("mind: build %08x, %u ms after the link came up\n", (unsigned)mind_build_, (unsigned)ms_since_begin());
   const char* next = "";
-  switch (outcome) {
+  const bool wrong_pair = other_protocol() && (!f.has_manifest || b.hello.fw_build == f.manifest.build);
+  if (wrong_pair) next = "checked again: the mind and the board's image must be of one build: write both (kilo card)";
+  else switch (outcome) {
     case CardOutcome::Flashed:
     case CardOutcome::Same:
       next = "nothing to do: the body runs the card's build";
@@ -434,7 +451,9 @@ void CardFlash::record(CardOutcome outcome, const char* why) {
       break;
     case CardOutcome::Refused:
       next = f.image_bad != nullptr ? "checked again: copy body.bin and body.json whole (kilo card)"
-                                    : "checked again: charge the battery first";
+             : f.has_battery && f.rested_mv < f.flash_min_mv
+                 ? "checked again: charge the battery first"
+                 : "checked again";
       break;
     case CardOutcome::None:
       break;
