@@ -68,7 +68,8 @@ Older boots have less, and no tool fills it in. `STILL`, `RANGE`,
 `EXPOSURE` and `CAMERA_COUNTERS` begin with recording format 19 (`host.walk_format`, which each
 block's `START` says). Before it `kilo.logs stages` still works out stillness
 and range from the readings but has none of his own to compare, and
-`kilo.logs pictures` says the exposure was not recorded. `IMU_RAW` is once a
+`kilo.logs pictures` says the exposure was not recorded; from 19 on both name
+one that is missing. `IMU_RAW` is once a
 second there, or missing; the run card counts missing samples against the rate
 the mind had asked for (`SET_STREAM`).
 

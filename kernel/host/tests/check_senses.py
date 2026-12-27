@@ -34,8 +34,10 @@ c = card.of_stream(s)
 missed = next(h for h in c["health"] if h["what"] == "motion samples missed")
 assert missed["count"] == 0 and missed["of"] == len(raw), missed
 
+r.none("START", walk_format=lambda f: f != P.HOST_WALK_FORMAT)
+assert r.some("START")[0]["walk_format"] >= 19 and s.rec.must_sense, "its format says that he records what he senses"
 again = stages.report(data)
-assert not again["unlike"], again["unlike"][:5]
+assert again["senses"] and not again["unlike"], again["unlike"][:5]
 assert again["records"]["STILL"] > 3 and again["records"]["RANGE"] >= 1, again["records"]
 assert stages.report(data, {"loops.still.held_dps": 0.0})["unlike"], "other numbers, another stillness: it is compared"
 

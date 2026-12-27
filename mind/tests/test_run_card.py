@@ -364,3 +364,20 @@ def test_the_motion_samples_missing_and_clipped():
     assert card_of([k for k in range(100) if k != 50], 1, restart=51)[0]["count"] == 0
     missed, _ = card_of([], 1)
     assert missed["of"] == 0
+
+
+def test_frames_the_board_left_out_are_counted():
+    """An EVENT for each second that had some, its arg how many of them."""
+    t = Tape(boot=9)
+    for k in range(100):
+        t.frame(2 * S + 40_000 * k, "rx", P.Telemetry(tick=2 * k))
+    what = "frames the board dropped"
+    assert (health(card.of_stream(t.stream()), what)["count"], health(card.of_stream(t.stream()), what)["of"]) == (0, 100)
+    for at, n in ((3, 2), (5, 1)):
+        t.frame(at * S + 1, "rx", P.Event(code=P.EventCode.TX_DROPPED, arg=n))
+    h = health(card.of_stream(t.stream()), what)
+    assert (h["count"], h["of"], h["at_us"][:h["n_at"]]) == (3, 102, [3 * S + 1, 5 * S + 1])
+    s = flight.load_boot(DATA / "rec-card-b45.krec")
+    h = health(card.of_stream(s), what)
+    assert h["count"] == sum(f.msg.arg for f in s.frames if f.type == P.MsgId.EVENT and f.msg.code == P.EventCode.TX_DROPPED)
+    assert h["of"] == sum(f.direction == "rx" for f in s.frames)

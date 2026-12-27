@@ -888,6 +888,7 @@ void test_metric_lines() {
   CHECKF(asleep >= 119 && asleep <= 122, "asleep %d s of the 2 minutes", asleep);
   char seg[256];
   r.mind.metric_line(14, seg, 201);  // the pack over each stretch of a state: "state:seconds(from-to mV:mV a minute)"
+  // (the stretches have no form but this line: worklist 180)
   CHECKF(std::strstr(seg, " asleep:12") != nullptr && std::strstr(seg, "7600-7600mV:0.0") != nullptr, "%s", seg);
 }
 

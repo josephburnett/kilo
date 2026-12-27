@@ -152,19 +152,13 @@ void log_stats(Log& log, const SerialLink& link, const Window& w) {
 
 // The same second as data (LOOP), as the Circle kernel records it; this program has no UART of its own to report on.
 void record_loop(Mind& mind, const Window& w) {
-  const LinkStats& s = mind.link().stats();
   kilo_rec_loop_t l = {};
   l.passes = (uint16_t)w.polls;
   l.clients = (uint8_t)mind.host().clients();
   l.poll_max = (uint32_t)w.poll_max_us;
   l.poll_mean = (uint32_t)(w.polls ? w.poll_us / w.polls : 0);
   l.telemetry = (uint16_t)w.frames;
-  l.decode_errors = s.decode_error_total();
-  l.crc_errors = s.decode_errors[KILO_FRAME_BAD_CRC];
-  l.cobs_errors = s.decode_errors[KILO_FRAME_BAD_COBS];
-  l.overflow_errors = s.decode_errors[KILO_FRAME_OVERFLOW];
-  l.tx_deferred = s.tx_deferred;
-  l.tx_short = s.tx_short;
+  mind.link().stats().to_loop(&l);
   mind.recorder().loop(l);
 }
 

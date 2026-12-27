@@ -44,12 +44,10 @@ done or on the worklist, delete it.
 ## Work that was planned and never briefed
 
 - Move the learning out of Python into the mind's library: `logs/learn.py`.
-- Convert `kernel/host/test.sh` and the remaining host tests off log wording.
 - Redesign the push-up (the owner asked for a redesign and will watch it once).
 - A charger detection loop: he should know he is on the charger and refuse to move, with no false
   positives. Maintenance mode covers the need by hand until then.
-- Record stillness and range (worklist 143); the remaining readers of generated macros (worklist 101);
-  the gyro at 50 a second; the camera's exposure and gain in the recording.
+- The remaining readers of generated macros (worklist 101).
 - The model still has the old 58 g battery. The seller lists 106 g for the new one; it is not written
   into the model until the owner weighs him. A new weight must apply only to plays of the new body.
 - Open decisions for the owner, on the worklist: how lively he is at each battery level (175), dark eyes

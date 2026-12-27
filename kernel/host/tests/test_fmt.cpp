@@ -122,6 +122,7 @@ void test_overrun_loop() {
     screen.body_talking = false;
     g.set_open(true);
     g.release();
+    // (the test's own line: what the gate lets through is text, worklist 180)
     CHECK(screen.text.find("loop: a pass took 30 ms") != std::string::npos);
   }
 }

@@ -665,11 +665,19 @@ Where the code is not yet one path, one model and one stream.
       second have not run on Kilo. Once a second, with `JOINTS`, sending them
       took 0.4 ms of the board's 20 ms tick, which is 5 to 10 ms long, and
       none was dropped (boots 41 to 45); at every tick both are to be read
-      again in the first boot (`TICK_LOAD`, EVENT `TX_DROPPED`).
+      again in the first boot (`TICK_LOAD`, EVENT `TX_DROPPED`). In a tick
+      with no fresh packet from the sensor the board sends the last sample
+      again under the new tick (`link_hal_imu_raw`), and nothing in the
+      record says so: boot 43 had 59 such ticks in all (`STATS` `imu_stale`),
+      and which they were is not known. Six counts equal to the tick's before
+      are a hint and not proof: at rest a fresh sample can read the same.
     - Why: the attitude is the board's sum of gyro and accelerometer; unless
       each is held against the sum, neither is known to be right.
-    - To close: the attitude made again from the samples and scored against
-      `PITCH` and `ROLL`; `JOINTS` against the `POSE` keys.
+    - To close: a repeat told from a fresh sample by the board: a mark in
+      `IMU_RAW`, or nothing sent in a tick without a fresh packet (the run
+      card then counts it as missed); until then the equal samples between
+      two `STATS` against the rise of `imu_stale`. The attitude made again
+      from the samples and scored against `PITCH` and `ROLL`; `JOINTS` against the `POSE` keys.
 
 60. **Derived values recorded as readings, and values recorded twice.**
     - Gap: pitch and roll are worked out on the board but are all that is
@@ -797,7 +805,12 @@ Where the code is not yet one path, one model and one stream.
       and `[model]` but for the sensor and the camera. `planner/model.h
       BodyModel` copies part of `[model]` by hand beside the generated
       struct that has all of it (`kilo_model.h` `Numbers`), and the engine is
-      handed only that copy.
+      handed only that copy. The percepts' thresholds are single
+      precision now, as every number so handed is; they were double, and the
+      detectors still count in double. Five are not
+      exact in it (`tap_rise_s`, `tap_return_deg`, `tap_max_s`,
+      `startle_rise_s`, `pet_half_min_s`) and moved in the eighth digit: a
+      reading that near to one may be judged otherwise than by an older build.
     - Why: the laptop cannot run the mind's code over a recording with
       other numbers, so no loop's number can be fitted (item 75).
     - To close: `BodyModel` holds the `Numbers` in place of its hand-written
@@ -1149,7 +1162,9 @@ Where the code is not yet one path, one model and one stream.
       was refused (`KEY` `OTHER`: on USB power, not level), and why a body
       image was refused (`FLASH` `REFUSED`). Reasons given to a caller as a
       sentence: a bad `body.json`, a rear-up with no stand, a play the body
-      refused. `kilo status` tells what to do from the words of
+      refused, a way up or down that would tip him (which way, how far). The
+      battery over each stretch awake or asleep is a line of `kilo metrics`
+      only. What the screen shows is text by nature. `kilo status` tells what to do from the words of
       `body-result.txt` ("next boot").
     - Why: a changed sentence breaks a tool or a test, and a change of
       behaviour behind an unchanged sentence goes unseen.
@@ -1167,7 +1182,12 @@ Where the code is not yet one path, one model and one stream.
 182. **`kilo card` and the analyses give their answers as printed text only.**
     - Gap: `kilo card --status`, the notices of `kilo card` and `kilo update`,
       `kilo find`, and the reports of `kilo.logs` have no data form for what
-      they say, so their tests compare the printed words.
+      they say, so their tests compare the printed words. Of some answers
+      nothing is checked but that something was printed, or that the command
+      ended well: how much a power cut now loses (`kilo record status`), the
+      table of `kilo bench sd` (write times, the slowest, over or not), the
+      status line of `kilo camera`, and `kilo log summary` (the walking time,
+      the stream's stops, the model's error).
     - Why: a reworded line fails a test, and a wrong number in a kept
       sentence need not.
     - To close: each command puts what it found in one structure, prints from

@@ -403,6 +403,7 @@ void test_the_way_holds_in_every_model() {
                judged.margin() >= engine::kPostureMarginMm && judged.margin() <= nominal.margin(),
            "refused %d: %s (%.2f mm) against %s (%.2f mm)", judged.way().refused, judged.plan_text(),
            (double)judged.margin(), nominal.plan_text(), (double)nominal.margin());
+    // (which way and how far the centre of mass is off, here and below: in the words only, worklist 180)
     CHECKF(std::strstr(judged.way().why, "(the centre of mass 11 mm left)") != nullptr, "%s", judged.way().why);
     std::printf("posture: the best way (%s) tips him 11 mm off (%s); taken: %s, %.1f mm inside\n",
                 nominal.plan_text(), judged.way().why, judged.plan_text(), (double)judged.margin());
@@ -439,6 +440,7 @@ void test_the_way_holds_in_every_model() {
     CHECK(!judged.build_from(m, KILO_POSTURE_REST, g) && judged.state() == engine::PlanState::Failed);
     std::string why_s = judged.why() != nullptr ? judged.why() : "";
     const char* why = why_s.c_str();
+    // (what the best way would do to him: in the words only, worklist 180)
     CHECKF(judged.way().refused == 1 &&
                std::strncmp(why, "every way there that keeps the weight inside tips him (1); the best: ", 69) == 0 &&
                std::strstr(why, "(the centre of mass 9 mm forward), his nose_l on the floor in frame 1") != nullptr,

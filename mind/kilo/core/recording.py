@@ -87,6 +87,12 @@ class Recording:
         t = core.lib().kr_start_by_log(self._h, log._h)
         return None if t < 0 else t
 
+    @property
+    def must_sense(self) -> bool:
+        """Whether STILL and RANGE, and with a camera EXPOSURE, must be in it: its format has them, and it begins with
+        the boot, as each of them does (a stretch cut from later on may lie between two changes)."""
+        return bool(self.says["senses"]) and bool(self.blocks) and self.blocks[0]["seq"] == 0
+
     @functools.cached_property
     def bytes(self) -> bytes:
         """Everything items point into: the file as it was opened, then the records made from its sentences."""

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from kilo.logs import flight, stages, states
+from kilo.core import recording
+from kilo.logs import card, flight, pictures, stages, states
 from kilo.protocol import kilo_protocol as P
 from built import Tape
 
@@ -60,9 +61,12 @@ def test_the_floor_is_no_reading_where_the_head_was_held_down():
 
 def test_a_change_he_did_not_record_is_told():
     """STILL and RANGE on a change only: one missing, or one that says something else than the stage, is unlike; a
-    recording from before them has none to miss."""
-    def tape(*leave_out: int, wrong: bool = False, none: bool = False) -> dict:
-        t, n = Tape(), 60
+    recording whose format (START) is from before them has none to miss, and one cut from later in a boot may lie
+    between two changes."""
+    def tape(*leave_out: int, wrong: bool = False, none: bool = False, fmt: int = 0, seq0: int = 0) -> dict:
+        t, n = Tape(seq0=seq0), 60
+        if fmt:
+            t.typed(999_999, P.WalkRecord.START, P.RecStart(walk_format=fmt))
         for i in range(n):
             at = 1_000_000 + 40_000 * i
             t.frame(at, "rx", P.Telemetry(tick=2 * i, mode=P.Mode.IDLE, dist_mm=60 if 30 <= i else 1000,
@@ -92,8 +96,29 @@ def test_a_change_he_did_not_record_is_told():
     (gone,) = tape(whole["made"] - 1)["unlike"]
     assert gone["record"] in ("STILL", "RANGE") and gone["recorded_replayed"]
     assert {u["record"] for u in tape(wrong=True)["unlike"]} == {"STILL"}
-    old = tape(none=True)
-    assert not old["unlike"] and old["readings"] == 60 and not old["records"]["STILL"]
+    assert not tape(fmt=19)["unlike"] and tape(fmt=19)["records"] == whole["records"]
+    for old in (tape(none=True), tape(none=True, fmt=18)):
+        assert not old["senses"] and not old["unlike"] and old["readings"] == 60 and not old["records"]["STILL"]
+    gone = tape(none=True, fmt=19)  # he should have recorded each change, the first reading's too
+    assert gone["senses"] and len(gone["unlike"]) == whole["made"] and gone["unlike"][0]["t_us"] == 1_000_000
+    assert {u["record"] for u in gone["unlike"]} == {"STILL", "RANGE"} and stages.report_text(gone)
+    cut = tape(none=True, fmt=19, seq0=5)
+    assert cut["senses"] and not cut["unlike"]
+
+
+def test_his_recordings_from_before_he_recorded_what_he_senses():
+    """Boot 45 is not asked for stillness, range or exposure it could not have, and its motion samples are judged at
+    the rate its mind asked for."""
+    r = recording.Recording(flight.read_file(BOOT)[1])
+    assert not r.says["senses"]
+    again = stages.report(r.blocks_data)
+    assert not {u["record"] for u in again["unlike"]} & {"STILL", "RANGE"} and not again["records"]["RANGE"]
+    s = flight.load(BOOT)
+    p = pictures.report(s)
+    assert (p["exposure"], p["exposure_none"], p["receiver"]) == (None, "BEFORE", None) and p["frames"]
+    missed = next(h for h in card.of_stream(s)["health"] if h["what"] == "motion samples missed")
+    n = sum(isinstance(f.msg, P.ImuRaw) for f in s.frames)
+    assert missed["of"] == n + missed["count"] and n > 100 and missed["count"] < 0.05 * n
 
 
 def test_the_percepts_know_where_the_head_was_held(tmp_path):

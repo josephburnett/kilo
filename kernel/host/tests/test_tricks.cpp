@@ -333,6 +333,7 @@ void test_stop_and_endings() {
   r.run_ms(200);
   r.body.event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_LOW_BATT));
   r.run_ms(40);
+  // (why the board refused it: in the player's words only, worklist 180)
   CHECK(r.player.result().state == PlayState::Failed && std::strstr(r.player.result().error, "LOW_BATT") != nullptr);
 }
 

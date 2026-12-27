@@ -171,6 +171,23 @@ void test_decode_errors() {
   CHECK(r.link.stats().decode_error_total() == 2);
 }
 
+// The link's part of LOOP: each counter in its own field, the rest as the program left it.
+void test_what_loop_says_of_the_link() {
+  LinkStats s = {};
+  for (uint32_t k = 0; k < 7; k++) s.decode_errors[k] = 1u << k;
+  s.tx_deferred = 1000, s.tx_short = 2000, s.tx_dropped = 3000;
+  kilo_rec_loop_t l = {}, want = {};
+  l.passes = want.passes = 7;
+  want.decode_errors = 127;
+  want.crc_errors = 1u << KILO_FRAME_BAD_CRC;
+  want.cobs_errors = 1u << KILO_FRAME_BAD_COBS;
+  want.overflow_errors = 1u << KILO_FRAME_OVERFLOW;
+  want.tx_deferred = 1000;
+  want.tx_short = 2000;
+  s.to_loop(&l);
+  CHECK(std::memcmp(&l, &want, sizeof l) == 0);
+}
+
 void test_epoch_change_clears_motion_goals() {
   Rig r;
   uint16_t tick = 0;
@@ -611,6 +628,7 @@ int main() {
   test_hello_of_another_protocol(KILO_PROTO_MAJOR, KILO_PROTO_MINOR - 1);
   test_hello_of_another_protocol(KILO_PROTO_MAJOR, KILO_PROTO_MINOR + 1);
   test_decode_errors();
+  test_what_loop_says_of_the_link();
   test_epoch_change_clears_motion_goals();
   test_goal_waits_for_first_epoch();
   test_refresh_heartbeat_and_liveness();
