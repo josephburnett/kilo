@@ -92,12 +92,12 @@ public key is built into the kernel. Code: `kernel/mind/net/`,
 
 ## Params and the model
 
-`[[params]]` are the body's live parameters: a stable dense `id`, `default`,
+`[[params]]` are the body's parameters: a stable dense `id`, `default`,
 `min`, `max`, `unit`, `doc`, and `model = true` for those whose default the
-mind's model and planner use. The body keeps the table in flash, and
-`PARAM(NAME)` reads the live value. `min..max` is the one range rule: the
-body refuses a `PARAM_SET` outside it. The laptop reads and sets them through
-the mind (`kilo param`, the host channel's `PARAM_GET` and `PARAM_SET`).
+mind's model and planner use. They are compiled in (`PARAM(NAME)`): to change
+one, change its default, build and flash. A default outside `min..max` does
+not build. The laptop reads what the board was built with through the mind
+(`kilo param`, the host channel's `PARAM_GET`).
 
 `[model]` and the `LEG_*` params are the body model that every move is
 planned on. `[model.about]` gives each number's meaning and where it came

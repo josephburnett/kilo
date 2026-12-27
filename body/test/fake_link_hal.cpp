@@ -63,10 +63,6 @@ bool link_hal_pca_read(uint16_t counts[16]) {
   return g_lh.pca_ok;
 }
 
-void link_hal_imu_offsets(const int16_t offsets[6]) {
-  std::memcpy(g_lh.offsets, offsets, sizeof g_lh.offsets);
-  g_lh.offset_writes++;
-}
 
 void link_hal_reboot(void) { g_lh.reboots++; }
 

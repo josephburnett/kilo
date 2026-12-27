@@ -21,7 +21,6 @@
 #include "check.h"
 #include "slurp.h"
 #include "body_fixture.h"
-#include "fake_eeprom.h"
 
 // ---- Legacy reference (legacy/motion.h, legacy/skill.h), in double -------
 static double LEG[16][2];  // adaptiveParameterArray as stored (int8 in EEPROM)
@@ -56,7 +55,7 @@ static void load_legacy() {
   const double t[16][2] = {{-panF, 0}, {-panF, -tiltF}, {-2 * panF, 0}, {0, 0}, {sRF, -sPF}, {-sRF, -sPF},
                            {-sRF, sPF}, {sRF, sPF},      {uRF, uPF},      {uRF, uPF}, {-uRF, uPF}, {-uRF, uPF},
                            {lRF, lPF},  {lRF, lPF},      {-lRF, lPF},     {-lRF, lPF}};
-  // Kilo's legacy EEPROM, ADAPT_PARAM @128 (the dump in test_kilo_eeprom.cpp).
+  // Kilo's legacy EEPROM, ADAPT_PARAM @128.
   static const uint8_t EE[32] = {0xc4, 0x00, 0xc4, 0xc4, 0x88, 0x00, 0x00, 0x00, 0x32, 0xf4, 0xce,
                                  0xf4, 0xce, 0x0c, 0x32, 0x0c, 0x3c, 0x1e, 0x3c, 0x1e, 0xc4, 0x1e,
                                  0xc4, 0x1e, 0xa6, 0xd3, 0xa6, 0xd3, 0x5a, 0xd3, 0x5a, 0xd3};
@@ -291,13 +290,12 @@ static void test_shaping() {
 }
 
 // ---- 6. Gating and the closed loop through body_tick ---------------------
-static Config cfg;
 static Body b;
 static uint16_t counts[16];
 static TickIn in;
 
 static void reset_body() {
-  fixture_body(b, cfg);
+  body_init(b, nullptr, true);
   // Kp 0.5, dead band 2 deg, clamp 15 deg: the tests' own; off
   const uint8_t gains[5] = {0, 128, 30, 2, 15};
   CHECK(body_goal_balance(b, gains) == GOAL_OK);

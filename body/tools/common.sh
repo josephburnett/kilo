@@ -20,10 +20,10 @@ kilo_sanitizer_ldlibs() {
   fi
 }
 
-# The host build of the body core: every core/ source plus the fakes for its
-# EEPROM and link HAL seams. The protocol C files (src/proto/*.c) are C99 and
+# The host build of the body core: every core/ source plus the fake for its
+# link HAL seam. The protocol C files (src/proto/*.c) are C99 and
 # each caller compiles them itself (with or without sanitizers).
 # Usage: kilo_core_sources BODY_DIR   (sets the array KILO_CORE_SRCS)
 kilo_core_sources() {
-  KILO_CORE_SRCS=("$1"/src/core/*.cpp "$1/test/fake_eeprom.cpp" "$1/test/fake_link_hal.cpp")
+  KILO_CORE_SRCS=("$1"/src/core/*.cpp "$1/test/fake_link_hal.cpp")
 }

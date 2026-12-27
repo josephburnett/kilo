@@ -5,8 +5,8 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo [--host IP[:PORT]] status [--json]   the mind, the body's HELLO and state, link counters
     kilo monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo posture {limp,rest,sit,stand,stance,calib,zero} [--transition TICKS] [--for S]
-    kilo cal show | set JOINT DEGREES | nudge JOINT DEGREES | save | revert   (kilo.cli_cal)
-    kilo param [list] | get NAME | set NAME VALUE [--save]   the body's live parameters (kilo.cli_param)
+    kilo cal show                            the board's joint calibration (kilo.cli_cal)
+    kilo param [list] | get NAME             the parameters the board was built with (kilo.cli_param)
     kilo guard [on|off|status]   the distance guard
     kilo flash [--persist] [--image body.bin [--manifest body.json]]   the body firmware, through the mind
                                    (onto the card in a reader: kilo card PATH --no-kernel)

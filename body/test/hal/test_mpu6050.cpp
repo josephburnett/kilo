@@ -20,7 +20,6 @@ uint32_t clock_micros(void) {
 }
 
 static MpuModel mpu;
-static const int16_t OFFS[6] = {-1234, 567, 1688, 220, -76, -85};
 
 static void reset_all() {
   fake_avr_reset();
@@ -43,7 +42,7 @@ static void packet(uint8_t tag, uint8_t* p) {
 
 // Run a bring-up step by step, 1 ms apart. Returns the result; *steps the count.
 static MpuInit run_init(int* steps, long* max_actions) {
-  mpu_init_begin(OFFS);
+  mpu_init_begin();
   MpuInit r = MPU_BUSY;
   *steps = 0;
   *max_actions = 0;
@@ -69,9 +68,9 @@ int main() {
         {0x6B, 0x80}, {0x6A, 0x07}, {0x6B, 0x01}, {0x38, 0x00}, {0x23, 0x00}, {0x1C, 0x00},
         {0x37, 0x80}, {0x6B, 0x01}, {0x19, 0x04}, {0x1A, 0x01}, {0x70, 0x04}, {0x71, 0x00},
         {0x1B, 0x18}, {0x6A, 0xC0}, {0x38, 0x02}, {0x6A, 0xC4}, {0x6A, 0x40},
-        // offsets: accel X/Y/Z, gyro X/Y/Z, big-endian, interleaved as written
-        {0x06, 0xFB}, {0x07, 0x2E}, {0x13, 0x00}, {0x14, 0xDC}, {0x08, 0x02}, {0x09, 0x37},
-        {0x15, 0xFF}, {0x16, 0xB4}, {0x0A, 0x06}, {0x0B, 0x98}, {0x17, 0xFF}, {0x18, 0xAB},
+        // Kilo's offsets, -2199 -257 727 and 82 23 -17: accel X/Y/Z, gyro X/Y/Z, big-endian, interleaved as written
+        {0x06, 0xF7}, {0x07, 0x69}, {0x13, 0x00}, {0x14, 0x52}, {0x08, 0xFE}, {0x09, 0xFF},
+        {0x15, 0x00}, {0x16, 0x17}, {0x0A, 0x02}, {0x0B, 0xD7}, {0x17, 0xFF}, {0x18, 0xEF},
         {0x6A, 0xC0}};
     size_t n = sizeof expect / sizeof expect[0];
     bool same = mpu.writes.size() == n;
@@ -87,7 +86,6 @@ int main() {
     // The image arrived intact, and the DMP ends up running.
     CHECK(std::memcmp(mpu.mem, dmp_image, DMP_IMAGE_SIZE) == 0);
     CHECK(mpu.regs[0x6A] == 0xC0 && mpu.regs[0x38] == 0x02 && mpu.device_resets == 1);
-    CHECK(mpu.regs[0x06] == 0xFB && mpu.regs[0x07] == 0x2E);  // -1234 = 0xFB2E
     // One small step per call: the biggest is an upload chunk (point, write
     // 16 B, point, read 16 B back).
     CHECK(max_actions <= 60);
@@ -96,7 +94,7 @@ int main() {
                 (int)N_CHUNKS, max_actions);
     // The waits do not block: a step during a wait returns BUSY at once.
     reset_all();
-    mpu_init_begin(OFFS);
+    mpu_init_begin();
     CHECK(mpu_init_step(0) == MPU_BUSY);  // probe
     CHECK(mpu_init_step(0) == MPU_BUSY);  // reset
     long a = g_twi.actions;
@@ -111,11 +109,11 @@ int main() {
   {
     reset_all();
     mpu.regs[0x75] = 0x18;  // bits 6..1 = 0x0C
-    mpu_init_begin(OFFS);
+    mpu_init_begin();
     CHECK(mpu_init_step(0) == MPU_BUSY);
     reset_all();
     mpu.regs[0x75] = 0x70;  // MPU9250-style 0x71>>1: not accepted
-    mpu_init_begin(OFFS);
+    mpu_init_begin();
     CHECK(mpu_init_step(0) == MPU_FAIL);
     CHECK(mpu.writes.empty());  // nothing written to an unknown chip
   }
@@ -124,9 +122,9 @@ int main() {
   {
     reset_all();
     g_twi.attach(MPU_ADDR, nullptr);
-    mpu_init_begin(OFFS);
+    mpu_init_begin();
     CHECK(mpu_init_step(0) == MPU_FAIL);
-    CHECK(!mpu_init_blocking(OFFS, 3));
+    CHECK(!mpu_init_blocking(3));
     CHECK(g_twi.bytes('A').size() == 4);  // the first probe and 3 more, one SLA each
     // A byte that reads back wrong fails the bring-up at that chunk.
     reset_all();
@@ -139,22 +137,8 @@ int main() {
     reset_all();
     mpu.corrupt_at = 3000;
     mpu.corrupt_once = true;
-    CHECK(mpu_init_blocking(OFFS, 3));
+    CHECK(mpu_init_blocking(3));
     CHECK(mpu.regs[0x6A] == 0xC0 && mpu.device_resets == 2);
-  }
-
-  // ---- mpu_set_offsets ----
-  {
-    reset_all();
-    const int16_t o[6] = {-1, 32767, -32768, 0, 1, -2};
-    CHECK(mpu_set_offsets(o) == 0);
-    CHECK(mpu.regs[0x06] == 0xFF && mpu.regs[0x07] == 0xFF);
-    CHECK(mpu.regs[0x08] == 0x7F && mpu.regs[0x09] == 0xFF);
-    CHECK(mpu.regs[0x0A] == 0x80 && mpu.regs[0x0B] == 0x00);
-    CHECK(mpu.regs[0x13] == 0 && mpu.regs[0x14] == 0 && mpu.regs[0x16] == 1 && mpu.regs[0x17] == 0xFF &&
-          mpu.regs[0x18] == 0xFE);
-    g_twi.attach(MPU_ADDR, nullptr);
-    CHECK(mpu_set_offsets(o) != 0);
   }
 
   // ---- the FIFO read ----

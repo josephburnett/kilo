@@ -67,14 +67,12 @@ struct Rig : LinkListener {
     }
   }
 
-  void hello(uint8_t major = KILO_PROTO_MAJOR, uint8_t cause = KILO_RESET_CAUSE_COLD, uint16_t last_alive = 0, uint8_t epoch = 0,
-             uint8_t config = KILO_CONFIG_STATE_OK) {
+  void hello(uint8_t major = KILO_PROTO_MAJOR, uint8_t cause = KILO_RESET_CAUSE_COLD, uint16_t last_alive = 0, uint8_t epoch = 0) {
     kilo_hello_t h = body_hello(epoch);
     h.proto_major = major;
     h.fw_build = kCoreBuild;
     h.reset_cause = cause;
     h.last_alive_tick = last_alive;
-    h.config_state = config;
     serial.feed_hello(body_seq++, h);
   }
   void telemetry(uint16_t tick, uint8_t epoch) { serial.feed_telemetry(body_seq++, tick, epoch); }
@@ -119,12 +117,12 @@ void test_hello_good() {
   // HELLO_REQ is traffic: no HEARTBEAT due yet
   CHECKF(s.size() == 1 && count_type(s, KILO_MSG_HELLO_REQ) == 1, "%zu frames", s.size());
   CHECK(r.link.stats().hello_polls == 1);
-  r.hello(KILO_PROTO_MAJOR, KILO_RESET_CAUSE_COLD, 0, 3, KILO_CONFIG_STATE_DEFAULTED);
+  r.hello(KILO_PROTO_MAJOR, KILO_RESET_CAUSE_COLD, 0, 3);
   r.step();
   const BodyState& b = r.link.state();
   CHECK(b.has_hello && b.proto_ok == 1 && b.epoch == 3 && b.hello.fw_build == kCoreBuild);
   CHECK(r.hellos == 1 && r.solicited && r.reboots == 0);
-  CHECK(b.hello.reset_cause == KILO_RESET_CAUSE_COLD && b.hello.config_state == KILO_CONFIG_STATE_DEFAULTED);
+  CHECK(b.hello.reset_cause == KILO_RESET_CAUSE_COLD);
   CHECK(r.link.contact());  // first HELLO on the first connection: heard
   CHECK(!b.alive(r.clock.t, KILO_BODY_LOST_MS * 1000u));
   r.telemetry(100, 3);
@@ -302,7 +300,7 @@ void test_events_that_clear() {
     CHECK(count_type(s, KILO_MSG_SET_POSTURE) == 0 && count_type(s, KILO_MSG_SET_HEAD) == 0);
     CHECK(count_type(s, KILO_MSG_SET_EYES) >= 2);  // the refresh did run
     CHECK(set_posture(r, KILO_POSTURE_SIT));
-    r.event(KILO_EVENT_EEPROM_SAVED, 0, 3);
+    r.event(KILO_EVENT_BATTERY_OK, 0, 3);
     r.run(100, &tick, 3);
     const Goal* g = r.link.goal(KILO_MSG_SET_POSTURE);
     CHECK(g != nullptr && g->epoch == 3 && r.cleared == 2);
@@ -471,7 +469,7 @@ void test_query_and_commands() {
   uint8_t seq = r.link.req().seq;
   r.ack(seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_BAD_ARG);
   r.ack(seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_BAD_ARG);
-  r.ack((uint8_t)(seq + 100), KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_OK);
+  r.ack((uint8_t)(seq + 100), KILO_MSG_REBOOT, KILO_ACK_STATUS_OK);
   r.step();
   CHECK(r.link.req().state == RequestState::Done && r.link.req().status == KILO_ACK_STATUS_BAD_ARG);
   CHECK(r.link.stats().nacks == 1 && r.link.stats().dup_acks == 1 && r.link.stats().unmatched_acks == 1);

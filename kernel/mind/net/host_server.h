@@ -64,22 +64,14 @@
 //   sound or family by name, switches them on or off or sets the volume,
 //   answered by SOUND_STATUS; SOUND_LIST by SOUND_INFO, one sound each.
 //   Any client: a sound moves nothing.
-// - calibration and live params, relayed to the body (net/host_body.cpp)
-//   through the link's command slot, one request at a time: CAL relays the
-//   body's CAL_GET, CAL_SET, CAL_SAVE and CAL_REVERT and answers CAL_STATUS
-//   with the offsets read back afterwards (for SAVE once EEPROM_SAVED came,
-//   or KILO_HOST_SAVE_WAIT_MS passed). PARAM_GET answers PARAM_VALUE, the
-//   body's own. PARAM_SET reads the value before, sets it (the body checks
-//   the range), waits for EEPROM_SAVED if it persists, reads it after, logs
-//   both and answers RESULT OK "NAME OLD -> NEW". Reading: any client.
-//   Changing the calibration: the controller, or any client while the
-//   calibration posture is held (`kilo posture calib --host` in one window,
-//   `kilo cal nudge` in another); a param: the controller. Neither while a
-//   walk or trick runs (the ChangeGate).
+// - the board's calibration and params, read back from it (net/host_body.cpp)
+//   through the link's command slot, one request at a time: CAL answers
+//   CAL_STATUS, PARAM_GET answers PARAM_VALUE. Any client. Both are compiled
+//   into the board: nothing here changes them.
 //
 // Control: one controller, the first client to send CONTROL take=1; the
 // others are observers (STATUS, TELEM, LOG_LINE) and get NOT_CONTROLLER for
-// POSTURE, PARAM_SET and REBOOT. When the controller gives up
+// POSTURE and REBOOT. When the controller gives up
 // control, closes, goes out of step, or asked for keepalive and was silent for
 // KILO_HOST_KEEPALIVE_TIMEOUT_MS, the mind latches SET_POSTURE REST.
 //
@@ -110,8 +102,7 @@
 
 namespace kilo {
 
-// What the mind tells the body relay: why a CAL or PARAM_SET that changes
-// the body's calibration or params must wait now (a walk, a trick), or null.
+// Why a board flash or a kernel update must wait now (a walk, a trick), or null (the Mind's answer).
 class ChangeGate {
  public:
   virtual const char* change_refusal() { return nullptr; }
@@ -228,18 +219,15 @@ class HostServer final : public record::BenchSink {
   }
   // TRICK -> RESULT: one of the original firmware's tricks (any client).
   void attach_tricks(TrickHook& t) { tricks_ = &t; }
-  // The gate of CAL and PARAM_SET (the mind: no change while a walk or trick runs).
+  // The gate of a flash and a kernel update (the mind: none while a walk or trick runs).
   void attach_change_gate(ChangeGate& g) { change_gate_ = &g; }
   // Kilo's battery (Mind::kilo().now.battery): a flash or a kernel update is refused under its flash mark.
   void attach_battery(const power::Battery& b) { battery_ = &b; }
   void set_posture_hook(HostPostureHook* h) { posture_hook_ = h; }
   // Right after link.poll(), before anyone else uses the command slot: the
-  // body's answer to a relayed CAL or PARAM_* is taken here (the slot holds
+  // body's answer to a relayed CAL or PARAM_GET is taken here (the slot holds
   // one answer until the next request).
   void collect();
-  // Every EVENT from the body (the mind's on_event): EEPROM_SAVED ends a
-  // CAL SAVE's or a PARAM_SET persist's wait.
-  void on_body_event(const kilo_event_t& e);
   // record::BenchSink: REC_BENCH's results, to the client that asked.
   void bench_result(const kilo_host_bench_result_t& r) override;
   // The laptops' public keys a connection may name (they outlive the
@@ -345,18 +333,10 @@ class HostServer final : public record::BenchSink {
   void sound_request(uint32_t i, const HostFrame& f);
   void sound_list(uint32_t i, uint8_t seq, uint8_t index);
   // Requests relayed to the body (net/host_body.cpp).
-  enum class RelayStep : uint8_t { None, Before, BeforeWait, Send, Wait, Saved, Get, GetWait };
-  void cal_request(uint32_t i, uint8_t seq, const uint8_t* p);
-  void param_get(uint32_t i, uint8_t seq, const uint8_t* p);
-  void param_set(uint32_t i, uint8_t seq, const uint8_t* p);
-  bool relay_refused(uint32_t i, uint8_t seq, uint8_t type);
-  void relay_start(uint32_t i, uint8_t seq, uint8_t type, RelayStep first);
-  uint8_t relay_command(uint8_t* payload, uint8_t* len) const;
+  enum class RelayStep : uint8_t { None, Ask, Wait };
+  void relay_request(uint32_t i, uint8_t seq, uint8_t type, uint8_t pid = 0);
   void relay_step(uint64_t now);
-  void relay_answer(const Request& r);
   void relay_fail(uint8_t code, const char* why);
-  bool relay_saves() const;
-  const char* relay_what() const;
   // The flash and update requests' common checks and their texts (refused()), and their status pump.
   struct Busy {
     const char *unsupported, *flashing, *persist, *updating, *rebooting;
@@ -463,25 +443,16 @@ class HostServer final : public record::BenchSink {
   };
   Shot shot_;
 
-  // The relayed request in flight (one at a time): CAL, PARAM_GET or PARAM_SET.
+  // The relayed request in flight (one at a time): CAL or PARAM_GET.
   struct RelayJob {
-    int32_t client;
-    uint8_t seq;         // the client's request seq
-    uint8_t request;     // its host type
-    uint8_t op;          // CAL: the op, joint and offset
-    uint8_t joint;
-    int16_t offset_a16;
-    uint8_t pid;         // PARAM_*: the param id; PARAM_SET: the value and persist
-    int16_t value;
-    bool persist;
-    kilo_param_value_t before;  // PARAM_SET: the body's PARAM_VALUE before the set
-    RelayStep step;
-    uint8_t req_type;    // the body command in the slot, and its seq
-    uint8_t req_seq;
-    uint64_t deadline_us;
-    bool saved;          // EEPROM_SAVED came
+    int32_t client = -1;
+    uint8_t seq = 0;      // the client's request seq
+    uint8_t request = 0;  // its host type
+    uint8_t pid = 0;      // PARAM_GET: the param id
+    RelayStep step = RelayStep::None;
+    uint64_t deadline_us = 0;
   };
-  RelayJob relay_ = {-1, 0, 0, 0, 0, 0, 0, 0, false, {}, RelayStep::None, 0, 0, 0, false};
+  RelayJob relay_;
   ChangeGate* change_gate_ = nullptr;
   const power::Battery* battery_ = nullptr;  // null: no battery is judged (a server with no mind)
   HostPostureHook* posture_hook_ = nullptr;

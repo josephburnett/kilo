@@ -485,9 +485,9 @@ void SerialLink::on_hello(const kilo_hello_t& h, uint64_t now) {
     clear_motion_goals(h.epoch, "hello");
   }
   if (rebooted || !contact_needs_telemetry_) set_contact();
-  logf(log_, LogLevel::Info, "HELLO proto %u.%u build %08x reset %s config %s caps 0x%x epoch %u%s",
+  logf(log_, LogLevel::Info, "HELLO proto %u.%u build %08x reset %s caps 0x%x epoch %u%s",
        h.proto_major, h.proto_minor, (unsigned)h.fw_build, reset_cause_name(h.reset_cause),
-       config_state_name(h.config_state), (unsigned)h.caps, h.epoch, solicited ? "" : " (unsolicited)");
+       (unsigned)h.caps, h.epoch, solicited ? "" : " (unsolicited)");
   if (state_.proto_ok == 0)
     logf(log_, LogLevel::Error, "protocol major %u != expected %u: refusing to drive; flash the body",
          h.proto_major, KILO_PROTO_MAJOR);

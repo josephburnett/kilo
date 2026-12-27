@@ -120,7 +120,6 @@ ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind =
 EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/learn.py", "logs/lowpack.py", "core/run_card.cpp"] }
 CAL_VALUES = { kind = "belief", from = "board", rec = "RX", msg = "CAL_VALUES", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 PARAM_VALUE = { kind = "belief", from = "board", rec = "RX", msg = "PARAM_VALUE", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
-EEPROM_DATA = { kind = "belief", from = "board", rec = "RX", msg = "EEPROM_DATA", hz = 0 }
 PONG = { kind = "timing", from = "board", rec = "RX", msg = "PONG", hz = 0 }
 STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mind = ["mind/mind.cpp"], laptop = ["logs/events.py", "logs/boot.py", "logs/lowpack.py", "core/run_card.cpp"] }
 PCA_COUNTS = { kind = "command", from = "board", rec = "RX", msg = "PCA_COUNTS", hz = 0 }
@@ -140,13 +139,7 @@ SET_STREAM = { kind = "command", from = "mind", rec = "TX", msg = "SET_STREAM", 
 STATS_REQ = { kind = "command", from = "mind", rec = "TX", msg = "STATS_REQ", hz = 1 }
 PCA_READ = { kind = "command", from = "mind", rec = "TX", msg = "PCA_READ", hz = 0 }
 CAL_GET = { kind = "command", from = "mind", rec = "TX", msg = "CAL_GET", hz = 0 }
-CAL_SET = { kind = "command", from = "mind", rec = "TX", msg = "CAL_SET", hz = 0 }
-CAL_SAVE = { kind = "command", from = "mind", rec = "TX", msg = "CAL_SAVE", hz = 0 }
-CAL_REVERT = { kind = "command", from = "mind", rec = "TX", msg = "CAL_REVERT", hz = 0 }
-IMU_OFFSETS_SET = { kind = "command", from = "mind", rec = "TX", msg = "IMU_OFFSETS_SET", hz = 0 }
 PARAM_GET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_GET", hz = 0 }
-PARAM_SET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_SET", hz = 0 }
-EEPROM_READ = { kind = "command", from = "mind", rec = "TX", msg = "EEPROM_READ", hz = 0 }
 REBOOT = { kind = "command", from = "mind", rec = "TX", msg = "REBOOT", hz = 0 }
 # --- the mind's records
 PLAN = { kind = "prediction", from = "engine", of = ["TICK", "PITCH", "ROLL"], rec = "PLAN", hz = 0, laptop = ["core/replay.cpp", "logs/walkrec.py", "core/run_card.cpp"] }

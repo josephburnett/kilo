@@ -12,7 +12,6 @@
 #include "attitude.h"
 #include "balance.h"
 #include "battery.h"
-#include "config.h"
 #include "events.h"
 #include "notes.h"
 #include "params.h"
@@ -20,8 +19,8 @@
 #include "stream.h"
 
 // Durations in 20 ms ticks. The watchdog's are live params (core/params.h).
-#define WD_STOP_TICKS param_ms_ticks(KILO_PARAM_WD_STOP_MS)        // 0.5 s without a valid frame: stop
-#define WD_REST_TICKS param_ms_ticks(KILO_PARAM_WD_REST_MS)        // 1.5 s: lie down
+#define WD_STOP_TICKS PARAM_TICKS(WD_STOP_MS)                      // 0.5 s without a valid frame: stop
+#define WD_REST_TICKS PARAM_TICKS(WD_REST_MS)                      // 1.5 s: lie down
 #define WD_LIMP_TICKS ((uint16_t)(PARAM(WD_LIMP_S) * KILO_TICK_HZ))  // 10 s after REST: limp
 // The reflexes' (spec [reflex]).
 #define REST_MOVE_TICKS KILO_REFLEX_REST_MOVE_TICKS  // reflex moves to REST
@@ -45,7 +44,6 @@ enum GoalResult : uint8_t {
   GOAL_LOW_BATT = 7,
   GOAL_FALLEN = 8,  // the fall reflex holds the joints (ACK REFUSED_FALLEN)
   GOAL_STALE = 10,
-  GOAL_UNCALIBRATED = 11,  // STAND refused while CONFIG_DEFAULTED
 };
 
 struct TickIn {
@@ -65,7 +63,6 @@ struct LinkWatchdog {
 };
 
 struct Body {
-  Config* cfg;
   Arbiter arb;
   Battery batt;
   EventQueue ev;
@@ -89,7 +86,7 @@ struct Body {
 
 // warm_angles: canonical-order angles read back from the PCA9685, or null
 // for a cold start. imu_ok: did dmpInitialize succeed.
-void body_init(Body& b, Config* cfg, const int16_t* warm_angles, bool imu_ok, uint8_t epoch = 0);
+void body_init(Body& b, const int16_t* warm_angles, bool imu_ok, uint8_t epoch = 0);
 
 // Steps 2 and 4-6 of the tick. Fills all 16 PCA9685 channel counts.
 void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]);
@@ -108,7 +105,7 @@ GoalResult body_goal_head(Body& b, const uint8_t* p);
 // POSE (the whole payload; core/stream.h). BAD_ARG for a field out of
 // range; STALE; FALLEN while the fall reflex holds the joints, unless the
 // key has FALL_OK (it takes them: the mind's get-up); LOW_BATT;
-// UNCALIBRATED (as STAND); BUSY under another reflex or in LIMP or CALIB.
+// BUSY under another reflex or in LIMP or CALIB.
 // Then queued (or dropped: STATS pose_dropped, no refusal). The first one
 // starts the stream from where the joints are (a stream of feet makes
 // IDLE's posture STANCE, the head and tail of STAND); it holds the joints

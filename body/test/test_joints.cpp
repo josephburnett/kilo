@@ -1,8 +1,7 @@
 // Differential test: the integer transfer function against a transcription
 // of the legacy float path (legacy/motion.h calibratedPWM() ->
 // PCA9685servo.h writeAngle(), not kept: git history), for every driven joint and every whole
-// degree within its limits, over several plausible per-robot EEPROM sets.
-#include <cstdlib>
+// degree within its limits, with Kilo's calibration (spec [model.servo]).
 #include "../src/core/joints.h"
 #include "../src/proto/kilo_protocol.h"
 #include "check.h"
@@ -33,45 +32,32 @@ int main() {
   for (uint8_t j = 0; j < JOINT_COUNT; j++)
     CHECKF(joint_lo_a16((uint8_t)j) == spec_limits[j][0] * 16 && joint_hi_a16((uint8_t)j) == spec_limits[j][1] * 16,
            "joint %d limits != spec", j);
-  srand(7);
-  const uint16_t oscs[] = {25000, 23100, 23500, 24700, 25300, 26500, 27400};
-  const uint8_t bytes_b[] = {60, 55, 65, 40, 80};
+  static const int czp[JOINT_COUNT] = KILO_MODEL_SERVO_CZP_INIT;
+  const int a2p = KILO_MODEL_SERVO_A2P_X1000, b_byte = KILO_MODEL_SERVO_B_US / 10;
   long compared = 0, mismatched = 0;
-  for (int set = 0; set < 60; set++) {
-    JointCal cal;
-    uint16_t osc = oscs[set % 7];
-    uint8_t bb = bytes_b[set % 5];
-    for (int j = 0; j < 16; j++) {
-      int calib = set == 0 ? 0 : rand() % 51 - 25;
-      int czp = 90 + joint_mid_shift(j) * joint_dir(j) + calib * joint_dir(j);
-      cal.zero_a16[j] = (int16_t)(czp * 16);
-      // As the setup sketch computes it (see fake_eeprom.h), plus some
-      // arbitrary values in the accepted 9000..13000 window.
-      int a2p = set < 30 ? (int)(11.0f * (float)(osc * 1000.0 / 25000000.0) * 1000) : 9000 + rand() % 4001;
-      cal.a2p[j] = (int16_t)a2p;
-    }
-    cal.b_offset_counts = (uint16_t)(bb * 10);
+  {
+    for (uint8_t j = 0; j < JOINT_COUNT; j++)
+      CHECKF(joint_zero_a16(j) == 16 * (j == 10 ? KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP : czp[j]), "zero %d", j);
     for (uint8_t k = 0; k < DRIVEN_COUNT; k++) {
       int j = joint_id((uint8_t)k);
       int lo = joint_lo_a16((uint8_t)j) / 16, hi = joint_hi_a16((uint8_t)j) / 16;
       for (int deg = lo; deg <= hi; deg++) {
-        int ref = legacy_calibratedPWM(cal.zero_a16[j] / 16, joint_dir((uint8_t)j), lo, hi, cal.a2p[j], bb, (float)deg);
-        int got = joint_counts(cal, (uint8_t)j, (int16_t)(deg * 16));
+        int ref = legacy_calibratedPWM(joint_zero_a16((uint8_t)j) / 16, joint_dir((uint8_t)j), lo, hi, a2p, b_byte, (float)deg);
+        int got = joint_counts((uint8_t)j, (int16_t)(deg * 16));
         compared++;
         if (ref != got) {
           mismatched++;
-          CHECKF(ref == got, "set %d joint %d deg %d: legacy %d new %d (a2p %d zero %d)", set, j, deg, ref, got,
-                 cal.a2p[j], cal.zero_a16[j] / 16);
+          CHECKF(ref == got, "joint %d deg %d: legacy %d new %d", j, deg, ref, got);
         }
       }
       // Warm-boot inverse: every count strictly inside the clamp range maps
       // back to an angle that reproduces it exactly.
       for (int c = 501; c < 2500; c++) {
-        int16_t a = joint_angle_from_counts(cal, (uint8_t)j, (uint16_t)c);
-        CHECKF(joint_counts(cal, (uint8_t)j, a) == c, "inverse joint %d count %d -> %d -> %d", j, c, a,
-               joint_counts(cal, (uint8_t)j, a));
+        int16_t a = joint_angle_from_counts((uint8_t)j, (uint16_t)c);
+        CHECKF(joint_counts((uint8_t)j, a) == c, "inverse joint %d count %d -> %d -> %d", j, c, a,
+               joint_counts((uint8_t)j, a));
       }
-      CHECK(joint_angle_from_counts(cal, (uint8_t)j, 0x1000 | 1500) == JOINT_OFF);
+      CHECK(joint_angle_from_counts((uint8_t)j, 0x1000 | 1500) == JOINT_OFF);
     }
   }
   // Limits and the clamp.

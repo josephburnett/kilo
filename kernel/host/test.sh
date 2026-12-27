@@ -261,14 +261,6 @@ section_realtime() {
     expect proto1.mind.log "protocol major 1 != expected $PROTO: refusing to drive; flash the body" "the refusal"
 }
 
-section_body_defaulted() {
-    BODY_ARGS=(--config-state 2)
-    script <<< end
-    twice 1 --seed 3
-    expect run/mind.log "HELLO proto $PROTO\.[0-9]+ .* config DEFAULTED" "HELLO config_state DEFAULTED"
-    expect run/mind.log "event CONFIG_DEFAULTED" "EVENT CONFIG_DEFAULTED"
-}
-
 # ---- the laptop interface: kilo --host against kilo-mind-host --listen ----------------------------------------
 
 section_laptop_status() {
@@ -457,31 +449,6 @@ section_laptop_calibration() {
     kilo cal show --host "$H" > "cli_cal_show.txt"
     expect "cli_cal_show.txt" "^10 rb_shoulder +[+-][0-9]+\.[0-9]{2} +[+-][0-9]+\.[0-9] \.\. +[+-][0-9]+\.[0-9]" \
         "cal show over --host: joint 10's offset and reach"
-    if kilo cal nudge 10 2 --host "$H" > "cli_cal_refused.txt" 2>&1; then
-        echo "FAILED: cal nudge without control or the calibration posture"; exit 1
-    fi
-    expect "cli_cal_refused.txt" "take control, or hold the calibration posture" "cal nudge refused with nothing held"
-    "$PYTHON" -m kilo.cli --host "$H" posture calib > cli_calib.txt &
-    local calib=$!
-    wait_for cli_calib.txt "holding calib"
-    wait_for mind.log "posture calib$"  # out of limp he stands first
-    kilo cal set 10 16 --host "$H" > "cli_cal_set.txt"
-    expect "cli_cal_set.txt" "joint 10 \(right hind upper leg\): offset [+-][0-9.]+ -> \+16\.00 deg" "cal set over --host"
-    kilo cal nudge 10 -2.5 --host "$H" > "cli_cal_nudge.txt"
-    expect "cli_cal_nudge.txt" "offset \+16\.00 -> \+13\.50 deg" "cal nudge over --host, from a second client"
-    expect "cli_cal_nudge.txt" "reaches -80\.0 \.\. \+95\.6" "cal nudge: the joint's new reach"
-    if kilo cal nudge 10 12 --host "$H" > "cli_cal_far.txt" 2>&1; then
-        echo "FAILED: cal nudge past +25"; exit 1
-    fi
-    expect "cli_cal_far.txt" "outside the body's offset range -25 \.\. \+25 deg \(now \+13\.50; a nudge of at most \+11\.50 fits\)" \
-        "cal nudge past the range: refused, with the range"
-    kilo cal save --host "$H" > "cli_cal_save.txt"
-    expect "cli_cal_save.txt" "saved to the body's EEPROM" "cal save over --host (EEPROM_SAVED)"
-    kill $calib  # it held the posture until here
-    wait $calib 2>/dev/null || true
-    expect "cli_calib.txt" "holding calib" "the calibration posture held over --host"
-    expect mind.log "host: client [0-9]+: calibration joint 10 offset \+13\.50 deg" "the mind's log of the nudge"
-    expect mind.log "host: calibration saved \(EEPROM_SAVED\)" "the mind's log of the save"
     stop_mind
     no_errors mind.log
 }
@@ -491,18 +458,6 @@ section_laptop_params() {
     kilo param --host "$H" > "cli_param_list.txt"
     expect "cli_param_list.txt" "^  WD_STOP_MS +500 ms +default 500 +range 100\.\.5000$" "param list over --host"
     expect "cli_param_list.txt" "^  LEG_L1_MM +45 mm +default 45 +range 20\.\.120  model$" "param list: a model param"
-    kilo param set WD_STOP_MS 600 --host "$H" > "cli_param_set.txt"
-    expect "cli_param_set.txt" "^WD_STOP_MS 500 -> 600 \(the body's RAM" "param set over --host"
-    expect "cli_param_set.txt" "^\* WD_STOP_MS +600 ms" "param set: the body's value read back"
-    if kilo param set WD_STOP_MS 50 --host "$H" > "cli_param_far.txt" 2>&1; then
-        echo "FAILED: param set outside the spec's range"; exit 1
-    fi
-    expect "cli_param_far.txt" "the body refused: WD_STOP_MS is 100\.\.5000 ms" "param set out of range: the body's refusal"
-    kilo param set wd_stop_ms 500 --save --host "$H" > "cli_param_save.txt"
-    expect "cli_param_save.txt" "^WD_STOP_MS 600 -> 500 \(saved to the body's EEPROM\)" "param set --save (EEPROM_SAVED)"
-    expect mind.log "host: param WD_STOP_MS \(id 0\) 500 -> 600 ms, RAM only" "the mind's log of the set"
-    expect mind.log "host: param set WD_STOP_MS \(id 0\) failed: the body refused" "the mind's log of the refusal"
-    expect mind.log "host: param WD_STOP_MS \(id 0\) 600 -> 500 ms, saved to the EEPROM" "the mind's log of the save"
     stop_mind
     no_errors mind.log
 }
@@ -1379,7 +1334,7 @@ section_bench() { make -s -C "$HERE" bench; }
 SECTIONS=(self_measurement flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
           laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot sight update_kernel update_all
           card_route card_fresh flash flash_no_bootloader realtime righting remote_keys trot_long_swing
-          behaviour_idle behaviour_reacts intents rear_up body_defaulted walk_demo find_by_name generated)
+          behaviour_idle behaviour_reacts intents rear_up walk_demo find_by_name generated)
 
 run_section() {  # NAME.txt, NAME.secs, NAME.status (last: it is there once the section has ended)
     local name="$1" t0=$EPOCHREALTIME rc=0

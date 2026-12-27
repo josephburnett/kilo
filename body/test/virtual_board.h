@@ -3,9 +3,8 @@
 // header).
 //
 // It runs what app/main.cpp runs, minus the hardware: a tick is run_tick() (link_poll, body_tick, link_poll, the PCA
-// write, link_tick) with the IMU, the battery and the IMU's health as they were last set, then a slice of
-// background() (the EEPROM writer, EVENT EEPROM_SAVED). Nothing in core/ is changed for it: the link_hal_* seam is
-// the host fake (fake_link_hal.cpp) and the EEPROM is fake_eeprom.cpp. The firmware's state is one board's: a second
+// write, link_tick) with the IMU, the battery and the IMU's health as they were last set. Nothing in core/ is changed
+// for it: the link_hal_* seam is the host fake (fake_link_hal.cpp). The firmware's state is one board's: a second
 // board is a second copy of the library.
 #ifndef KILO_TEST_VIRTUAL_BOARD_H
 #define KILO_TEST_VIRTUAL_BOARD_H
@@ -18,7 +17,7 @@ struct vb_state {
   int32_t wd_armed, wd_stage, wd_since, wd_limp_timer;
   int32_t stream_state, pose_queued, stream_support, stream_flags, pose_dropped, pose_underruns, pose[4], limited;
   int32_t fall_state, fall_axis, fall_timer, balance_req, balance_enable, balance_active, balance_corr[2];
-  int32_t batt_level, batt_mv, no_battery, imu_fault, cfg_state, cfg_busy, events_queued;
+  int32_t batt_level, batt_mv, no_battery, imu_fault, events_queued;
 };
 // One BATTERY_RAW: the board's tick, the ADC's counts of the pack and of the bandgap (0: not sampled yet), and what
 // the board makes of them (core/battery.h): the pack scaled for the supply, and that filtered (TELEMETRY batt_mv).
@@ -44,8 +43,8 @@ struct vb_law_reading {
 
 extern "C" {
 // Power on: epoch 0 (a real one starts at a random epoch), limp, HELLO(cause, the firmware's build), EVENT BOOT and
-// what the config's state (core/config.h ConfigState) and the IMU's bring; level, 8.1 V.
-void vb_cold(int config_state, int imu_ok, int cause, uint32_t fw_build);
+// what the IMU's brings; level, 8.1 V.
+void vb_cold(int imu_ok, int cause, uint32_t fw_build);
 // A reset with the PCA9685 still driving: the outputs held, the epoch the last one's successor, HELLO(cause). A
 // REBOOT the board acked does this too, as the AVR's watchdog.
 void vb_warm(int cause);

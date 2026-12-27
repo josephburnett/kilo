@@ -297,19 +297,13 @@ void test_control_rules() {
   CHECK(result_code(g1, 2) == KILO_HOST_RESULT_CODE_BUSY);
   CHECK(result_code(a.take(), 1) == KILO_HOST_RESULT_CODE_OK && r.server.controller() == 0);
   b.send(KILO_HOST_MSG_POSTURE, 3, &stand, sizeof stand);
-  int16_t pset[2] = {0, 0};
-  b.send(KILO_HOST_MSG_PARAM_SET, 4, pset, 4);
   a.send(KILO_HOST_MSG_POSTURE, 2, &stand, sizeof stand);
-  uint8_t pset_a[4] = {5, 0, 0, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 3, pset_a, 4);
   kilo_host_posture_t bad = {99, 0, 0};
   a.send(KILO_HOST_MSG_POSTURE, 4, &bad, sizeof bad);
   r.pass();
   std::vector<HostFrame> gb = b.take(), ga = a.take();
   CHECK(result_code(gb, 3) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
-  CHECK(result_code(gb, 4) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
   CHECK(result_code(ga, 2) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(result_code(ga, 3) == KILO_HOST_RESULT_CODE_NO_BODY);  // the controller's: relayed, but no HELLO yet
   CHECK(result_code(ga, 4) == KILO_HOST_RESULT_CODE_BAD_ARG);
   const Goal* g = posture_goal(r.link);
   CHECK(g != nullptr && g->payload[1] == KILO_POSTURE_STAND);
@@ -979,12 +973,10 @@ void test_slots() {
 }  // namespace
 
 // CAL: the calibration relayed to the body. The body here is the test: it
-// answers CAL_GET with CAL_VALUES and acks CAL_SET / CAL_SAVE / CAL_REVERT.
+// answers CAL_GET with CAL_VALUES.
 struct CalBody {
   Rig& r;
   int16_t off[16] = {0, 0, 0, 0, 0, 0, 0, 0, 32, -48, -256, 32, 16, 0, -16, 8};
-  uint8_t refuse = KILO_ACK_STATUS_OK;  // the status CAL_SET / CAL_SAVE get
-  bool saved_event = true;              // CAL_SAVE: EVENT EEPROM_SAVED follows
   std::vector<uint8_t> seen;            // the body commands, in order
   uint8_t bseq = 0;
   explicit CalBody(Rig& rig) : r(rig) {}
@@ -993,16 +985,6 @@ struct CalBody {
       if (s.type == KILO_MSG_CAL_GET) {
         seen.push_back(s.type);
         r.serial.feed_frame(KILO_MSG_CAL_VALUES, bseq++, off, sizeof off);
-      } else if (s.type == KILO_MSG_CAL_SET || s.type == KILO_MSG_CAL_SAVE || s.type == KILO_MSG_CAL_REVERT) {
-        seen.push_back(s.type);
-        if (s.type == KILO_MSG_CAL_SET && refuse == KILO_ACK_STATUS_OK)
-          off[s.payload[0]] = (int16_t)(s.payload[1] | (s.payload[2] << 8));
-        kilo_ack_t a = {s.seq, s.type, refuse};
-        r.serial.feed_frame(KILO_MSG_ACK, bseq++, &a, sizeof a);
-        if (s.type == KILO_MSG_CAL_SAVE && refuse == KILO_ACK_STATUS_OK && saved_event) {
-          kilo_event_t e = {KILO_EVENT_EEPROM_SAVED, 0, 0, 1};
-          r.server.on_body_event(e);  // the Mind forwards every EVENT (Mind::on_event)
-        }
       }
     }
   }
@@ -1022,7 +1004,7 @@ const HostFrame* cal_status(const std::vector<HostFrame>& fs, uint8_t seq) {
 }
 
 int16_t status_offset(const HostFrame* f, int j) {
-  return (int16_t)(f->payload[2 + 2 * j] | (f->payload[3 + 2 * j] << 8));
+  return (int16_t)(f->payload[2 * j] | (f->payload[1 + 2 * j] << 8));
 }
 
 void test_cal() {
@@ -1032,98 +1014,32 @@ void test_cal() {
   kilo_telemetry_t t = {};
   t.epoch = 1;
   r.serial.feed_frame(KILO_MSG_TELEMETRY, 1, &t, sizeof t);
-  FakeConn& a = r.connect(0);
   FakeConn& b = r.connect(1);
   body.run_ms(20);
-  a.take();
   b.take();
-  // GET: any client
-  kilo_host_cal_t get = {KILO_CAL_OP_GET, 0, 0};
-  b.send(KILO_HOST_MSG_CAL, 1, &get, sizeof get);
+  // any client
+  b.send(KILO_HOST_MSG_CAL, 1);
   body.run_ms(50);
   std::vector<HostFrame> fb = b.take();
   const HostFrame* st = cal_status(fb, 1);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_GET && status_offset(st, 10) == -256 && status_offset(st, 9) == -48);
-  // SET from an observer with nothing held: refused; out of range: refused with the range
-  kilo_host_cal_t set = {KILO_CAL_OP_SET, 10, 136};
-  b.send(KILO_HOST_MSG_CAL, 2, &set, sizeof set);
-  kilo_host_cal_t far = {KILO_CAL_OP_SET, 10, 401};
-  b.send(KILO_HOST_MSG_CAL, 3, &far, sizeof far);
-  kilo_host_cal_t badj = {KILO_CAL_OP_SET, 16, 0};
-  b.send(KILO_HOST_MSG_CAL, 4, &badj, sizeof badj);
-  body.run_ms(20);
-  fb = b.take();
-  CHECK(result_code(fb, 2) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER && result_code(fb, 3) == KILO_HOST_RESULT_CODE_BAD_ARG &&
-        result_code(fb, 4) == KILO_HOST_RESULT_CODE_BAD_ARG);
-  CHECK(body.seen.size() == 1);  // only the GET reached the body
-  // a holds the calibration posture; b's SET goes through (the nudge from another window)
-  uint8_t take[2] = {1, 0};  // no keepalive: the long waits below send nothing
-  kilo_host_posture_t calib = {KILO_POSTURE_CALIB, 0, 0};
-  a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
-  a.send(KILO_HOST_MSG_POSTURE, 2, &calib, sizeof calib);
-  body.run_ms(20);
-  b.send(KILO_HOST_MSG_CAL, 5, &set, sizeof set);
-  b.send(KILO_HOST_MSG_CAL, 6, &get, sizeof get);  // while the SET is in flight: BUSY
-  body.run_ms(60);
-  fb = b.take();
-  st = cal_status(fb, 5);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_SET && status_offset(st, 10) == 136);
-  CHECK(result_code(fb, 6) == KILO_HOST_RESULT_CODE_BUSY);
-  CHECK(body.seen.size() == 3 && body.seen[1] == KILO_MSG_CAL_SET && body.seen[2] == KILO_MSG_CAL_GET);
-  CHECK(r.capture.has("host: client 1: calibration joint 10 offset +8.50 deg"));
-  // SAVE: waits for EEPROM_SAVED, then the offsets
-  kilo_host_cal_t save = {KILO_CAL_OP_SAVE, 0, 0};
-  a.send(KILO_HOST_MSG_CAL, 3, &save, sizeof save);
-  body.run_ms(60);
-  std::vector<HostFrame> fa = a.take();
-  st = cal_status(fa, 3);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_SAVE && st->payload[1] == 1 && status_offset(st, 10) == 136);
-  // no EEPROM_SAVED: answered after the wait, saved 0
-  body.saved_event = false;
-  a.send(KILO_HOST_MSG_CAL, 4, &save, sizeof save);
-  body.run_ms(1500);
-  CHECK(cal_status(a.take(), 4) == nullptr);
-  body.run_ms(600);
-  fa = a.take();
-  st = cal_status(fa, 4);
-  CHECK(st != nullptr && st->payload[1] == 0 && r.capture.has("no EEPROM_SAVED within 2000 ms"));
-  // the body refuses (EEPROM busy): BUSY, with its reason
-  body.refuse = KILO_ACK_STATUS_EEPROM_BUSY;
-  a.send(KILO_HOST_MSG_CAL, 5, &set, sizeof set);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 5) == KILO_HOST_RESULT_CODE_BUSY && cal_status(fa, 5) == nullptr);
-  // REVERT
-  body.refuse = KILO_ACK_STATUS_OK;
-  kilo_host_cal_t rev = {KILO_CAL_OP_REVERT, 0, 0};
-  a.send(KILO_HOST_MSG_CAL, 6, &rev, sizeof rev);
-  body.run_ms(60);
-  fa = a.take();
-  st = cal_status(fa, 6);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_REVERT && body.seen.back() == KILO_MSG_CAL_GET);
+  CHECK(st != nullptr && status_offset(st, 10) == -256 && status_offset(st, 9) == -48);
   // a body that never answers: NO_BODY after the link's retries
   Rig r2;
   r2.serial.feed_hello(0, body_hello(1));
   FakeConn& c = r2.connect(0);
   r2.run_ms(20);
   c.take();
-  c.send(KILO_HOST_MSG_CAL, 1, &get, sizeof get);
+  c.send(KILO_HOST_MSG_CAL, 1);
   r2.run_ms(1000);
   int code = result_code(c.take(), 1);
   CHECKF(code == KILO_HOST_RESULT_CODE_NO_BODY, "code %d: %s", code, r2.capture.lines.empty() ? "" : r2.capture.lines.back().c_str());
 }
 
-// PARAM_GET / PARAM_SET relayed to the body. The body here is the test, with
-// the body's own rules: PARAM_GET answers PARAM_VALUE (value, min, max,
-// default from the spec's table) or BAD_ARG for an unknown id; PARAM_SET
-// checks the spec's range (BAD_ARG outside), sets the value and, with persist,
-// sends EVENT EEPROM_SAVED.
+// PARAM_GET relayed to the body. The body here is the test: PARAM_GET answers PARAM_VALUE (value, min, max,
+// default from the spec's table) or BAD_ARG for an unknown id.
 struct ParamBody {
   Rig& r;
   int16_t table[KILO_PARAM_COUNT][3] = KILO_PARAM_TABLE_INIT;  // {min, max, default}
-  int16_t value[KILO_PARAM_COUNT] = KILO_PARAM_DEFAULTS_INIT;
-  bool saved_event = true;
-  bool silent = false;           // answer nothing
   std::vector<uint8_t> seen;     // the body commands, in order
   uint8_t bseq = 0;
   explicit ParamBody(Rig& rig) : r(rig) {}
@@ -1133,30 +1049,15 @@ struct ParamBody {
   }
   void answer() {
     for (const Sent& s : r.serial.take_sent()) {
-      if (s.type != KILO_MSG_PARAM_GET && s.type != KILO_MSG_PARAM_SET) continue;
+      if (s.type != KILO_MSG_PARAM_GET) continue;
       seen.push_back(s.type);
-      if (silent) continue;
       uint8_t id = s.payload[0];
-      if (s.type == KILO_MSG_PARAM_GET) {
-        if (id >= KILO_PARAM_COUNT) {
-          ack(s, KILO_ACK_STATUS_BAD_ARG);
-          continue;
-        }
-        kilo_param_value_t v = {id, value[id], table[id][0], table[id][1], table[id][2]};
-        r.serial.feed_frame(KILO_MSG_PARAM_VALUE, bseq++, &v, sizeof v);
-        continue;
-      }
-      int16_t v = (int16_t)(s.payload[1] | (s.payload[2] << 8));
-      if (id >= KILO_PARAM_COUNT || v < table[id][0] || v > table[id][1] || s.payload[3] > 1) {
+      if (id >= KILO_PARAM_COUNT) {
         ack(s, KILO_ACK_STATUS_BAD_ARG);
         continue;
       }
-      value[id] = v;
-      ack(s, KILO_ACK_STATUS_OK);
-      if (s.payload[3] && saved_event) {
-        kilo_event_t e = {KILO_EVENT_EEPROM_SAVED, 0, 0, 1};
-        r.server.on_body_event(e);  // the Mind forwards every EVENT (Mind::on_event)
-      }
+      kilo_param_value_t v = {id, table[id][2], table[id][0], table[id][1], table[id][2]};
+      r.serial.feed_frame(KILO_MSG_PARAM_VALUE, bseq++, &v, sizeof v);
     }
   }
   void run_ms(uint32_t ms) {
@@ -1180,16 +1081,9 @@ std::string result_text(const std::vector<HostFrame>& fs, uint8_t seq) {
   return f == nullptr ? std::string() : std::string((const char*)f->payload + 2, f->len - 2);
 }
 
-struct TestGate final : ChangeGate {
-  const char* why = nullptr;
-  const char* change_refusal() override { return why; }
-};
-
 void test_params() {
   Rig r;
   ParamBody body(r);
-  TestGate gate;
-  r.server.attach_change_gate(gate);
   r.serial.feed_hello(0, body_hello(1));
   FakeConn& a = r.connect(0);
   FakeConn& b = r.connect(1);
@@ -1214,97 +1108,20 @@ void test_params() {
   body.run_ms(30);
   fb = b.take();
   CHECK(result_code(fb, 2) == KILO_HOST_RESULT_CODE_BAD_ARG && result_text(fb, 2) == "the body has no param id 40");
-  // SET: an observer is refused; nothing reaches the body
-  kilo_host_param_set_t set = {KILO_PARAM_WD_STOP_MS, 600, 0};
-  b.send(KILO_HOST_MSG_PARAM_SET, 3, &set, sizeof set);
-  body.run_ms(20);
-  CHECK(result_code(b.take(), 3) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
-  CHECK(body.seen.size() == 2);
-  uint8_t take[2] = {1, 0};
-  a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
-  body.run_ms(10);
-  a.take();
-  // persist 2: BAD_ARG; a walk or trick running (the gate): BUSY with its reason
-  kilo_host_param_set_t bad = {KILO_PARAM_WD_STOP_MS, 600, 2};
-  a.send(KILO_HOST_MSG_PARAM_SET, 2, &bad, sizeof bad);
-  gate.why = "a walk is running: stop it first";
-  a.send(KILO_HOST_MSG_PARAM_SET, 3, &set, sizeof set);
-  body.run_ms(20);
-  std::vector<HostFrame> fa = a.take();
-  CHECK(result_code(fa, 2) == KILO_HOST_RESULT_CODE_BAD_ARG);
-  CHECK(result_code(fa, 3) == KILO_HOST_RESULT_CODE_BUSY && result_text(fa, 3) == "a walk is running: stop it first");
-  CHECK(body.seen.size() == 2);
-  gate.why = nullptr;
-  // the controller's SET: the value before, the set, the value after; RAM only
-  a.send(KILO_HOST_MSG_PARAM_SET, 4, &set, sizeof set);
-  b.send(KILO_HOST_MSG_PARAM_GET, 4, &wd, 1);  // while it is in flight: BUSY
-  body.run_ms(60);
-  fa = a.take();
-  fb = b.take();
-  CHECKF(result_code(fa, 4) == KILO_HOST_RESULT_CODE_OK && result_text(fa, 4) == "WD_STOP_MS 500 -> 600", "%s",
-         result_text(fa, 4).c_str());
-  CHECK(result_code(fb, 4) == KILO_HOST_RESULT_CODE_BUSY);
-  CHECK(body.seen.size() == 5 && body.seen[2] == KILO_MSG_PARAM_GET && body.seen[3] == KILO_MSG_PARAM_SET &&
-        body.seen[4] == KILO_MSG_PARAM_GET);
-  CHECK(body.value[KILO_PARAM_WD_STOP_MS] == 600);
-  CHECK(r.capture.has("host: param WD_STOP_MS (id 0) 500 -> 600 ms, RAM only"));
-  // out of the spec's range: the body refuses, its range in the answer and the log; the value stays
-  kilo_host_param_set_t far = {KILO_PARAM_WD_STOP_MS, 50, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 5, &far, sizeof far);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 5) == KILO_HOST_RESULT_CODE_BAD_ARG &&
-        result_text(fa, 5) == "the body refused: WD_STOP_MS is 100..5000 ms");
-  CHECK(body.value[KILO_PARAM_WD_STOP_MS] == 600 && r.capture.has("param set WD_STOP_MS (id 0) failed"));
-  // an unknown id: the body's BAD_ARG to the PARAM_GET before; no PARAM_SET goes out
-  size_t n = body.seen.size();
-  kilo_host_param_set_t unk = {40, 1, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 6, &unk, sizeof unk);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 6) == KILO_HOST_RESULT_CODE_BAD_ARG && result_text(fa, 6) == "the body has no param id 40");
-  CHECK(body.seen.size() == n + 1 && body.seen.back() == KILO_MSG_PARAM_GET);
-  // persist: waits for EEPROM_SAVED (the body's value this test's own, not the spec's default)
-  body.value[KILO_PARAM_BATT_WARN_MV] = 6500;
-  kilo_host_param_set_t keep = {KILO_PARAM_BATT_WARN_MV, 6600, 1};
-  a.send(KILO_HOST_MSG_PARAM_SET, 7, &keep, sizeof keep);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 7) == KILO_HOST_RESULT_CODE_OK && result_text(fa, 7) == "BATT_WARN_MV 6500 -> 6600, saved");
-  CHECK(r.capture.has("host: param BATT_WARN_MV (id 6) 6500 -> 6600 mV, saved to the EEPROM"));
-  // no EEPROM_SAVED: answered after host.save_wait_ms, not confirmed
-  body.saved_event = false;
-  kilo_host_param_set_t back = {KILO_PARAM_BATT_WARN_MV, 6500, 1};
-  a.send(KILO_HOST_MSG_PARAM_SET, 8, &back, sizeof back);
-  body.run_ms(1500);
-  CHECK(result_code(a.take(), 8) == -1);
-  body.run_ms(600);
-  fa = a.take();
-  CHECK(result_code(fa, 8) == KILO_HOST_RESULT_CODE_OK && result_text(fa, 8) == "BATT_WARN_MV 6600 -> 6500, save not confirmed");
-  CHECK(r.capture.has("host: param set save: no EEPROM_SAVED within 2000 ms"));
-  // a param the mind's model uses: set, and the log warns that the body and the model disagree
-  kilo_host_param_set_t leg = {KILO_PARAM_LEG_L1_MM, 46, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 9, &leg, sizeof leg);
-  body.run_ms(60);
-  CHECK(result_code(a.take(), 9) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(r.capture.has("host: param LEG_L1_MM is 46 on the body, but the mind's model uses its default 45"));
   // a CAL while a param request is in flight: BUSY (one relayed request at a time)
   a.send(KILO_HOST_MSG_PARAM_GET, 10, &wd, 1);
-  kilo_host_cal_t get = {KILO_CAL_OP_GET, 0, 0};
-  a.send(KILO_HOST_MSG_CAL, 11, &get, sizeof get);
+  a.send(KILO_HOST_MSG_CAL, 11);
   body.run_ms(60);
-  fa = a.take();
+  std::vector<HostFrame> fa = a.take();
   CHECK(reply_to(fa, KILO_HOST_MSG_PARAM_VALUE, 10) != nullptr && result_code(fa, 11) == KILO_HOST_RESULT_CODE_BUSY);
   // a body that never answers: NO_BODY after the link's retries
   Rig r2;
-  ParamBody quiet(r2);
-  quiet.silent = true;
   r2.serial.feed_hello(0, body_hello(1));
   FakeConn& c = r2.connect(0);
-  quiet.run_ms(20);
+  r2.run_ms(20);
   c.take();
   c.send(KILO_HOST_MSG_PARAM_GET, 1, &wd, 1);
-  quiet.run_ms(1000);
+  r2.run_ms(1000);
   std::vector<HostFrame> fc = c.take();
   CHECKF(result_code(fc, 1) == KILO_HOST_RESULT_CODE_NO_BODY, "code %d", result_code(fc, 1));
   CHECK(result_text(fc, 1) == "the body did not answer PARAM_GET");

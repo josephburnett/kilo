@@ -858,7 +858,6 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
 void Mind::on_event(const kilo_event_t& e) {
   walker_.on_event(e);
   measure_.on_event(e);
-  host_.on_body_event(e);
   player_.on_event(e);
   kilo_.now.asked.on_event(e);  // what was asked when no posture goal is latched
   if (n_events_ == behaviour::Snapshot::kEvents) {

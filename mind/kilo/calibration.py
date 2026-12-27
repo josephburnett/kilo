@@ -1,10 +1,9 @@
 """Joint calibration: which angles each joint can reach with its offset, and
 which angles Kilo's postures, gaits and tricks ask of it (`kilo cal show`).
 
-What the body does with a joint angle (body/src/core/joints.cpp,
-config.cpp): the servo angle is ``zero + dir * angle`` with ``zero = 90 +
+What the body does with a joint angle (body/src/core/joints.cpp): the servo angle is ``zero + dir * angle`` with ``zero = 90 +
 dir * mid + dir * offset`` (degrees; ``dir`` and ``mid`` per joint from the
-legacy firmware, ``offset`` the calibration that CAL_SET sets), the pulse is
+legacy firmware, ``offset`` the calibration, CAL_VALUES), the pulse is
 ``a2p * servo / 1000 + b`` microseconds, clamped to 500..2500. Beyond the
 clamp the servo goes no further: an angle the clamp cuts is not reached. The
 body's joint limits clamp first. So a joint reaches
@@ -14,8 +13,7 @@ body's joint limits clamp first. So a joint reaches
 and a larger offset moves the whole pulse window by the offset, the joint's
 angles the same way (+ offset: the joint at angle 0 sits further toward +).
 
-a2p and b are Kilo's (from his legacy EEPROM, which the body keeps): 10.963 us per degree for every joint, b 600 us.
-The protocol does not report them; they change only with a new EEPROM.
+The zeros, a2p and b are Kilo's, from the one model (protocol/model.toml [model.servo]).
 
 What is asked (``ASKED``): every angle the body is sent, after the joint
 limits, from
@@ -61,11 +59,11 @@ WHAT = {"head_pan": "head pan", "head_tilt": "head tilt", "tail": "tail",
         "rb_knee": "right hind lower leg", "lb_knee": "left hind lower leg"}
 
 # servo = zero + dir * angle (degrees), pulse = (A2P * servo + B_US * 1000) / 1000 us, clamped to
-# PULSE_MIN..PULSE_MAX (joints.cpp; a2p and b from Kilo's legacy EEPROM).
+# PULSE_MIN..PULSE_MAX (joints.cpp).
 A2P = int(P.MODEL_SERVO_A2P_X1000)   # us per servo degree x 1000 (every joint; spec [model.servo])
 B_US = int(P.MODEL_SERVO_B_US)
 PULSE_MIN, PULSE_MAX = (int(v) for v in P.MODEL_SERVO_PULSE_US)
-OFFSET_MAX = 25.0      # the body's CAL_SET range, degrees (+-400 a16)
+OFFSET_MAX = 25.0      # degrees: a leg that needs more sits a spline tooth off (re-seat it)
 
 # ---- the postures (protocol/model.toml [[postures]], canonical order: pan, tilt, tail, shoulders LF RF
 # RB LB, knees LF RF RB LB): rest, sit, stand, calib ------------------------------------------------
@@ -78,7 +76,7 @@ def offset_from_czp(j: int, czp: float) -> float:
 
 
 def zero_deg(j: int, offset_deg: float) -> float:
-    """The servo angle at joint angle 0 (config.cpp: 90 + dir mid + dir offset)."""
+    """The servo angle at joint angle 0 (90 + dir mid + dir offset)."""
     return 90.0 + JOINT_DIR[j] * JOINT_MID[j] + JOINT_DIR[j] * offset_deg
 
 
@@ -110,8 +108,8 @@ def reach(j: int, offset_deg: float) -> tuple[float, float]:
 
 
 def offsets_covering(j: int, lo: float, hi: float) -> tuple[float, float] | None:
-    """The offsets (degrees) whose pulse window covers [lo, hi], within the
-    body's +-25; None if none does. The window moves with the offset: its
+    """The offsets (degrees) whose pulse window covers [lo, hi], within
+    +-OFFSET_MAX; None if none does. The window moves with the offset: its
     angles are those at offset 0 plus the offset times -1 (it slides
     against the offset)."""
     plo0, phi0 = pulse_window(j, 0.0)

@@ -1,5 +1,6 @@
 #include "mpu6050.h"
 #include <avr/pgmspace.h>
+#include "../proto/kilo_protocol.h"
 #include "clock.h"
 #include "dmp_image.h"
 #include "i2c.h"
@@ -65,7 +66,7 @@ static const uint8_t SCRIPT[] PROGMEM = {
     INT_ENABLE,   0x02,  // RAW_DMP_INT_EN
     USER_CTRL,    0xC4,  // FIFO reset "just for kicks" (the bit self-clears)
     USER_CTRL,    0x40,  // DMP off: legacy dmpInitialize() ends with it disabled,
-    OP_OFFSETS,   0,     // imuSetup() then writes the stored offsets
+    OP_OFFSETS,   0,     // imuSetup() then writes the offsets
     USER_CTRL,    0xC0,  // and only then enables the DMP
     OP_END,       0,
 };
@@ -74,7 +75,6 @@ static uint8_t pc;     // script position (entry index x 2)
 static uint8_t chunk;  // upload progress
 static uint32_t t_wait;
 static uint8_t waiting;
-static int16_t offs[6];
 static uint8_t misalign_run;
 static uint16_t packets, resets;
 
@@ -104,19 +104,20 @@ static bool upload_chunk(uint8_t n) {
   return true;
 }
 
-uint8_t mpu_set_offsets(const int16_t offsets[6]) {
+// Kilo's chip's offsets (spec [board_imu]): accel xyz, gyro xyz.
+static uint8_t write_offsets(void) {
+  static const int16_t OFFSETS[6] PROGMEM = KILO_BOARD_IMU_OFFSETS_INIT;
   // MPU6050 layout (legacy setAccelOffset/setGyroOffset with an ID below
   // 0x38): accel at XA_OFFS_H + 2 axis, gyro at XG_OFFS_USRH + 2 axis.
   uint8_t e = 0;
   for (uint8_t i = 0; i < 3; i++) {
-    e |= write16((uint8_t)(XA_OFFS_H + 2 * i), offsets[i]);
-    e |= write16((uint8_t)(XG_OFFS_USRH + 2 * i), offsets[3 + i]);
+    e |= write16((uint8_t)(XA_OFFS_H + 2 * i), (int16_t)pgm_read_word(&OFFSETS[i]));
+    e |= write16((uint8_t)(XG_OFFS_USRH + 2 * i), (int16_t)pgm_read_word(&OFFSETS[3 + i]));
   }
   return e;
 }
 
-void mpu_init_begin(const int16_t offsets[6]) {
-  for (uint8_t i = 0; i < 6; i++) offs[i] = offsets[i];
+void mpu_init_begin(void) {
   pc = 0;
   chunk = 0;
   waiting = 0;
@@ -149,7 +150,7 @@ MpuInit mpu_init_step(uint32_t now) {
       if (++chunk < N_CHUNKS) return MPU_BUSY;
       break;
     case OP_OFFSETS:
-      e = mpu_set_offsets(offs);
+      e = write_offsets();
       break;
     default:
       e = i2c_write_byte(MPU_ADDR, reg, val);
@@ -159,9 +160,9 @@ MpuInit mpu_init_step(uint32_t now) {
   return MPU_BUSY;
 }
 
-bool mpu_init_blocking(const int16_t offsets[6], uint8_t attempts) {
+bool mpu_init_blocking(uint8_t attempts) {
   while (attempts--) {
-    mpu_init_begin(offsets);
+    mpu_init_begin();
     MpuInit r;
     do {
       r = mpu_init_step(clock_micros());

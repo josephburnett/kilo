@@ -37,7 +37,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 6                # 3.6: BATTERY_RAW, the ADC counts behind TELEMETRY batt_mv; 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 7                # 3.7: nothing sets the board's calibration or params, both compiled in; 3.6: BATTERY_RAW, the ADC counts behind TELEMETRY batt_mv; 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -74,10 +74,8 @@ goal_refused_min_interval_ms = 1000   # EVENT GOAL_REFUSED rate limit, per messa
 head_hold_ms = 2000            # SET_HEAD hold released after this long without a refresh
 tx_ring_bytes = 96
 event_queue_depth = 8
-eeprom_read_max = 56
 reboot_magic = 0x4B49          # "KI"
 reset_pulse_ms = 100           # GPIO4 low time for the flash reset (Appendix F)
-param_slots = 20               # persisted param slots in the config block; param ids < this (16 until proto 1.4: the slot's reserved bytes became params 16..19)
 beep_max_notes = 8
 joint_count = 11               # driven joints, canonical order (JOINTS; POSE legs and head)
 channel_count = 16             # PCA9685 channels / calibration slots
@@ -92,9 +90,7 @@ BUSY = 3
 UNKNOWN_TYPE = 4
 REFUSED_LOW_BATT = 7
 REFUSED_FALLEN = 8
-EEPROM_BUSY = 9
 STALE = 10              # epoch mismatch
-UNCALIBRATED = 11       # STAND refused while config_state is DEFAULTED (no calibration)
 
 # EVENT GOAL_REFUSED reason: a subset of ack_status values (same codes).
 [enums.goal_refused_reason]
@@ -105,7 +101,6 @@ UNKNOWN_TYPE = 4        # a goal this firmware does not implement
 LOW_BATT = 7
 FALLEN = 8
 STALE = 10
-UNCALIBRATED = 11
 
 [enums.event]
 BOOT = 1                # arg = reset_cause
@@ -119,9 +114,7 @@ IMU_FAULT = 9
 IMU_OK = 10
 STREAM_STOPPED = 12     # the POSE stream ended: arg 0 a posture, an epoch bump or a reflex took the joints, 1 its feet settled after an underrun
 GOAL_REFUSED = 13       # arg = (type << 8) | goal_refused_reason
-CONFIG_MIGRATED = 14
-CONFIG_DEFAULTED = 15   # arg = reason
-EEPROM_SAVED = 16
+EEPROM_SAVED = 16      # only in recordings: the board once kept its calibration in its EEPROM
 TX_DROPPED = 17         # rate-limited
 IR_KEY = 18             # arg = NEC command byte | 0x100 for a held-key repeat
 POSE_UNDERRUN = 19      # the stream reached its last key with none queued: arg = ticks since the last POSE arrived; the hold starts (link.pose_hold_ticks), then the swing feet settle
@@ -162,11 +155,6 @@ FLASHED = 1
 REQUESTED = 2
 WARM_UNEXPECTED = 3
 
-[enums.config_state]
-OK = 0
-MIGRATED = 1
-DEFAULTED = 2
-
 [enums.battery_level]   # EVENT LOW_BATTERY arg
 WARN = 1
 LOW = 2
@@ -191,7 +179,6 @@ BATT_WARN = 6
 LINK_OK = 7
 OVERRUN = 8
 NO_BATTERY = 9
-EEPROM_PENDING = 10
 DIST_FRESH = 11
 BALANCE_HELD = 12              # the geometric balance holds its corrections (a support bit clear, and just after)
 
@@ -323,7 +310,7 @@ id = 0x11
 dir = "pi_to_body"
 kind = "stream"
 epoch = true
-doc = "One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with this robot's calibration (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch beyond +-90 deg, a roll beyond +-30 deg, a support bit above 4, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, UNCALIBRATED (as STAND), BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance (while SET_BALANCE has it on): the support says what he stands on, and the body balances through it. With every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f). With joint-mode legs it goes by the support of the segment played (what both its keys declare): all four feet, in joint space; a hind foot and neither front one (the hind feet and the tail's tip, the hind feet alone), the roll only, through the hind legs (the raised side's hind foot drawn up along the body's z, through the IK about the leg's pose, no further than its knee's limit and its servo's travel allow; the pitch pivots on the hind feet and is not corrected); three feet, the front feet alone or a diagonal, the corrections held as they are; no foot, they decay. The roll's correction through the hind legs decays through them when that support ends, before the joint-space balance takes the legs."
+doc = "One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with his calibration ([model.servo] czp) (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch beyond +-90 deg, a roll beyond +-30 deg, a support bit above 4, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance (while SET_BALANCE has it on): the support says what he stands on, and the body balances through it. With every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f). With joint-mode legs it goes by the support of the segment played (what both its keys declare): all four feet, in joint space; a hind foot and neither front one (the hind feet and the tail's tip, the hind feet alone), the roll only, through the hind legs (the raised side's hind foot drawn up along the body's z, through the IK about the leg's pose, no further than its knee's limit and its servo's travel allow; the pitch pivots on the hind feet and is not corrected); three feet, the front feet alone or a diagonal, the corrections held as they are; no foot, they decay. The roll's correction through the hind legs decays through them when that support ends, before the joint-space balance takes the legs."
 fields = [
   { name = "epoch", type = "u8" },
   { name = "tick", type = "u16", unit = "tick", note = "the body tick by which the pose is reached (TELEMETRY.tick's clock)" },
@@ -414,49 +401,6 @@ doc = "Answered by CAL_VALUES."
 fields = []
 
 [[messages]]
-name = "CAL_SET"
-id = 0x39
-dir = "pi_to_body"
-kind = "command"
-doc = "Absolute calibration offset for one joint."
-fields = [
-  { name = "joint", type = "u8", range = [0, 15] },
-  { name = "offset_a16", type = "i16", unit = "deg", scale = 0.0625, range = [-400, 400], note = "absolute, +-25 deg" },
-]
-
-[[messages]]
-name = "CAL_SAVE"
-id = 0x3A
-dir = "pi_to_body"
-kind = "command"
-doc = "Queue a config slot write; acked when queued, EVENT EEPROM_SAVED when written."
-fields = []
-
-[[messages]]
-name = "CAL_REVERT"
-id = 0x3B
-dir = "pi_to_body"
-kind = "command"
-doc = "Reload calibration from the slot."
-fields = []
-
-[[messages]]
-name = "IMU_OFFSETS_SET"
-id = 0x3C
-dir = "pi_to_body"
-kind = "command"
-doc = "Write MPU6050 offsets, optionally persist."
-fields = [
-  { name = "accel_x", type = "i16" },
-  { name = "accel_y", type = "i16" },
-  { name = "accel_z", type = "i16" },
-  { name = "gyro_x", type = "i16" },
-  { name = "gyro_y", type = "i16" },
-  { name = "gyro_z", type = "i16" },
-  { name = "save", type = "u8", range = [0, 1] },
-]
-
-[[messages]]
 name = "PARAM_GET"
 query = true
 id = 0x3D
@@ -465,30 +409,6 @@ kind = "command"
 doc = "Answered by PARAM_VALUE."
 fields = [
   { name = "id", type = "u8" },
-]
-
-[[messages]]
-name = "PARAM_SET"
-id = 0x3E
-dir = "pi_to_body"
-kind = "command"
-doc = "Set a param, optionally persist (acked when queued, EVENT EEPROM_SAVED later)."
-fields = [
-  { name = "id", type = "u8" },
-  { name = "value", type = "i16" },
-  { name = "persist", type = "u8", range = [0, 1] },
-]
-
-[[messages]]
-name = "EEPROM_READ"
-query = true
-id = 0x3F
-dir = "pi_to_body"
-kind = "command"
-doc = "Answered by EEPROM_DATA."
-fields = [
-  { name = "addr", type = "u16" },
-  { name = "len", type = "u8", range = [1, 56] },
 ]
 
 [[messages]]
@@ -521,7 +441,7 @@ fields = [
   { name = "max_payload", type = "u8" },
   { name = "pose_depth", type = "u8", note = "POSE keys the body queues (link.pose_depth)" },
   { name = "joint_count", type = "u8", note = "driven joints (11)" },
-  { name = "config_state", type = "u8", enum = "config_state" },
+  { name = "reserved", type = "u8", note = "0" },
   { name = "epoch", type = "u8" },
 ]
 
@@ -635,18 +555,6 @@ fields = [
   { name = "min", type = "i16" },
   { name = "max", type = "i16" },
   { name = "default", type = "i16" },
-]
-
-[[messages]]
-name = "EEPROM_DATA"
-id = 0x88
-dir = "body_to_pi"
-kind = "event"
-reply_to = "EEPROM_READ"
-doc = "addr plus the bytes read (length implied by the payload length)."
-fields = [
-  { name = "addr", type = "u16" },
-  { name = "data", type = "bytes", min = 1, max = 56 },
 ]
 
 [[messages]]
@@ -783,7 +691,7 @@ fields = [
 #
 # Rules: any number of clients up to host.max_clients; each may read STATUS
 # and subscribe to TELEM and LOG_LINE. One controller at a time: the first to
-# send CONTROL take=1. POSTURE, PARAM_SET and REBOOT need control
+# send CONTROL take=1. POSTURE and REBOOT need control
 # (others get NOT_CONTROLLER). When the controller lets go (CONTROL take=0),
 # closes its socket, or asked for keepalive and was silent for
 # host.keepalive_timeout_ms, the mind latches SET_POSTURE REST.
@@ -801,7 +709,7 @@ fields = [
 # and programs it over STK500v1 at host.flash_baud, reporting FLASH_STATUS to
 # that client at each step and page, and last DONE (the body's HELLO after
 # the flash has fw_build == build) or FAILED with an error. Any failure puts
-# the link back at the link baud. While flashing, POSTURE, PARAM_SET
+# the link back at the link baud. While flashing, POSTURE
 # and another FLASH_BEGIN get FLASHING. Losing control while
 # receiving drops the image; once flashing it runs to the end. COMMIT is
 # refused (BUSY) while the battery reads under battery.flash_min_mv or a walk
@@ -825,7 +733,7 @@ fields = [
 # last DONE or FAILED; a failure before the renames leaves kernel7.img as it
 # was. After DONE the mind does what REBOOT does (REST, then restart) and the
 # Pi boots the new kernel. A body flash and a kernel update exclude each
-# other (FLASHING, UPDATING); while the update writes, POSTURE, PARAM_SET
+# other (FLASHING, UPDATING); while the update writes, POSTURE
 # and REBOOT get UPDATING.
 #
 # The flight recorder (kernel/mind/record/): from boot the mind records, in a RAM ring of
@@ -905,7 +813,6 @@ update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
 walk_format = 14               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
-save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
 walk_preroll_ms = 2000         # a recording starts with this much of the link's traffic before the walk's setup
@@ -1448,12 +1355,6 @@ STOPPING = 1                   # the planned stop of a forward walk
 BACKING = 2                    # walking backward a short way (RED)
 HOLDING = 3                    # sitting; forward keys refused until clear
 
-[enums.cal_op]                 # CAL.op, CAL_STATUS.op
-GET = 0                        # read the 16 offsets (CAL_GET)
-SET = 1                        # one joint's absolute offset (CAL_SET), then read them
-SAVE = 2                       # write the calibration to the EEPROM slot (CAL_SAVE), wait for EEPROM_SAVED, then read
-REVERT = 3                     # reload the saved calibration (CAL_REVERT), then read
-
 [enums.sound_op]               # SOUND.op
 STATUS = 0                     # only ask
 PLAY = 1                       # play name (a sound, or a family: "meow" picks one of meow1, meow2, ...)
@@ -1666,8 +1567,9 @@ fields = [
   { name = "min_margin", type = "i16", unit = "0.1 mm", note = "the smallest margin so far; -32768 = none yet" },
 ]
 
-# Protocol 2's body link frames (`old_msg`: their type, which a recording made before protocol 3.0 holds): the
-# walk's tick as four feet, and two commands of the board's trick store. Nothing sends them; the reader of
+# Body link frames of the past (`old_msg`: their type, which older recordings hold): protocol 2's walk tick as four
+# feet and two commands of the board's trick store, and the two that set a joint's calibration offset and a param on
+# the board before both were compiled in (until 3.7). Nothing sends them; the reader of
 # recordings (kernel/mind/record/reader.h) and what it is read with know them from here.
 [structs.old_feet]             # 16 B: type 0x11 is POSE since (31 B): the length tells
 old_msg = 0x11
@@ -1703,6 +1605,21 @@ fields = [
   { name = "trick_id", type = "u8" },
   { name = "speed_q6", type = "u8", unit = "1/64" },
   { name = "flags", type = "u8", note = "bit 0: mirrored" },
+]
+
+[structs.old_cal_set]          # 3 B
+old_msg = 0x39
+fields = [
+  { name = "joint", type = "u8" },
+  { name = "offset_a16", type = "i16", unit = "deg", scale = 0.0625 },
+]
+
+[structs.old_param_set]        # 4 B
+old_msg = 0x3E
+fields = [
+  { name = "id", type = "u8" },
+  { name = "value", type = "i16" },
+  { name = "persist", type = "u8" },
 ]
 
 # The typed records (enum walk_record PLAY_BEGIN..): `record` names the kind, `texts` the strings that
@@ -2483,18 +2400,6 @@ fields = [
 ]
 
 [[host_messages]]
-name = "PARAM_SET"
-id = 0x12
-dir = "client_to_mind"
-kind = "command"
-doc = "Set a body param (controller only; refused, BUSY, while a walk or trick runs): the mind reads the value before (PARAM_GET), sends PARAM_SET, waits for EEPROM_SAVED (persist 1, at most host.save_wait_ms), reads the value after, logs both and answers RESULT OK, text `NAME OLD -> NEW` and for persist 1 `, saved` or `, save not confirmed`. persist 0 changes the body's RAM only (back to the saved value or the spec's default at its next boot); persist 1 also writes the body's config slot in its EEPROM, the calibration in RAM with it. The body checks the range (the spec's [[params]] min..max): out of range or an unknown id is BAD_ARG with the body's reason. Also NO_BODY, BUSY (another request in flight, the body's EEPROM busy), FLASHING, UPDATING."
-fields = [
-  { name = "id", type = "u8" },
-  { name = "value", type = "i16" },
-  { name = "persist", type = "u8", range = [0, 1] },
-]
-
-[[host_messages]]
 name = "REBOOT"
 id = 0x13
 dir = "client_to_mind"
@@ -2700,12 +2605,8 @@ id = 0x59
 dir = "client_to_mind"
 kind = "command"
 query = true
-doc = "Joint calibration, relayed to the body with CAL_GET / CAL_SET / CAL_SAVE / CAL_REVERT (kilo cal ... --host). GET: any client. SET, SAVE, REVERT: the controller, or any client while the calibration posture (CALIB) is held; refused (BUSY) while a walk or trick runs. A SET takes effect at once on the held pose. Answered by CAL_STATUS once the body has answered; refused with RESULT: BAD_ARG (joint over 15, offset outside +-25 deg, as the body's CAL_SET range), NO_BODY, BUSY (another CAL in flight, the body's EEPROM busy), or the body's refusal as text."
-fields = [
-  { name = "op", type = "u8", enum = "cal_op" },
-  { name = "joint", type = "u8", note = "SET: the legacy joint id 0..15 (CAL_VALUES' index); else 0" },
-  { name = "offset_a16", type = "i16", unit = "deg", scale = 0.0625, note = "SET: the absolute offset, -400..400 (+-25 deg); else 0" },
-]
+doc = "Read the board's joint calibration: the mind asks the body (CAL_GET on the link) and answers CAL_STATUS. Any client. Refused as PARAM_GET is."
+fields = []
 
 [[host_messages]]
 name = "CAMERA_REQ"
@@ -2976,10 +2877,8 @@ id = 0x8B
 dir = "mind_to_client"
 kind = "event"
 reply_to = "CAL"
-doc = "The body's 16 calibration offsets after the CAL (as CAL_VALUES), the op it answers, and for SAVE whether EEPROM_SAVED came within host.save_wait_ms."
+doc = "The body's 16 calibration offsets (as CAL_VALUES)."
 fields = [
-  { name = "op", type = "u8", enum = "cal_op" },
-  { name = "saved", type = "u8", note = "SAVE: 1 EEPROM_SAVED came, 0 not within the wait (queued only); else 0" },
   { name = "offset", type = "i16", count = 16, unit = "deg", scale = 0.0625, note = "by legacy joint id" },
 ]
 

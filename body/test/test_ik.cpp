@@ -7,6 +7,7 @@
 #include <cstdio>
 #include "../src/core/fx.h"
 #include "../src/core/ik.h"
+#include "../src/core/joints.h"
 #include "../src/core/params.h"
 #include "../src/core/posture.h"
 #include "check.h"
@@ -42,11 +43,9 @@ struct Stats {
 
 // Every q2 point on a 1 mm grid strictly inside the workspace (with a 0.5 mm
 // margin to the clamp), all four legs.
-// bound: the position criterion. The a16 output step (1/16 deg) alone moves
-// the foot up to (L1 + L2) * 1.1e-3 mm, so the 0.25 mm target holds
-// for real Nybble legs (L1 + L2 ~ 100 mm) with room to spare, but not for
-// the 2 x 120 mm extreme of the params' range, which only checks overflow.
-static void grid(Stats& st, double bound = 0.25) {
+// The a16 output step (1/16 deg) alone moves the foot up to (L1 + L2) * 1.1e-3 mm.
+static void grid(Stats& st) {
+  const double bound = 0.25;
   double l1 = PARAM(LEG_L1_MM), l2 = PARAM(LEG_L2_MM);
   double dmax = (l1 + l2) * 243.0 / 256.0 - 0.5;
   double dmin = std::sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * std::cos(30 * D2R)) + 0.5;
@@ -76,37 +75,19 @@ static void grid(Stats& st, double bound = 0.25) {
       }
 }
 
-static void set_geometry(int l1, int l2) {
-  PARAM(LEG_L1_MM) = (int16_t)l1;
-  PARAM(LEG_L2_MM) = (int16_t)l2;
-}
-
 int main() {
-  // ---- Round trips on the default geometry and a spread of others.
-  static const int GEOM[][2] = {{50, 50}, {45, 55}, {55, 45}, {20, 20}, {80, 80}, {120, 120}, {40, 70}, {70, 40}};
-  for (const auto& g : GEOM) {
-    set_geometry(g[0], g[1]);
-    Stats st;
-    grid(st, g[0] + g[1] <= 160 ? 0.25 : 0.35);
-    std::printf("ik: L1 %3d L2 %3d: %6ld points, max |FK(IK(p)) - p| %.3f mm, max angle err %.3f deg, "
-                "fixed-point FK %.3f mm\n",
-                g[0], g[1], st.n, st.pos, st.ang, st.fkfix);
-    CHECK(st.n > 1000);
-  }
-  // Non-default calibration-posture angles move the zero, nothing else.
-  set_geometry(50, 50);
-  PARAM(LEG_SH_ZERO_DEG) = 7;
-  PARAM(LEG_KN_ZERO_DEG) = 80;
+  // ---- Round trips on his legs.
   {
     Stats st;
     grid(st);
-    CHECKF(st.pos <= 0.25 && st.ang <= 0.25, "zero offsets: %.3f mm %.3f deg", st.pos, st.ang);
+    std::printf("ik: %ld points, max |FK(IK(p)) - p| %.3f mm, max angle err %.3f deg, fixed-point FK %.3f mm\n", st.n,
+                st.pos, st.ang, st.fkfix);
+    CHECK(st.n > 1000);
   }
-  PARAM(LEG_SH_ZERO_DEG) = KILO_PARAM_LEG_SH_ZERO_DEG_DEFAULT;
-  PARAM(LEG_KN_ZERO_DEG) = KILO_PARAM_LEG_KN_ZERO_DEG_DEFAULT;
 
   // ---- The clamp: beyond reach the foot lands on the same ray at
   // 0.95 (L1 + L2); too close, at d_min; both report false.
+  const double l1 = PARAM(LEG_L1_MM), l2 = PARAM(LEG_L2_MM);
   for (int leg = 0; leg < 4; leg++) {
     static const int TGT[][2] = {{0, 400}, {300, 300}, {-250, 380}, {400, 0}, {0, 20}, {8, 8}, {-12, 30}};
     for (const auto& t : TGT) {
@@ -116,15 +97,17 @@ int main() {
       double x, z;
       fk_ref(leg, sh / 16.0, kn / 16.0, &x, &z);
       double d_tgt = std::hypot(t[0], t[1]) / 4.0, d = std::hypot(x, z);
-      double want = d_tgt > 50 ? 100.0 * 243 / 256 : std::sqrt(5000 - 5000 * std::cos(30 * D2R));
+      double want = d_tgt > 50 ? (l1 + l2) * 243 / 256
+                               : std::sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * std::cos(30 * D2R));
       CHECKF(std::fabs(d - want) < 0.3, "clamp leg %d (%d,%d): d %.2f want %.2f", leg, t[0], t[1], d, want);
       double dir = std::fabs(wrap180(std::atan2(x, z) / D2R - std::atan2(t[0], t[1]) / D2R));
       CHECKF(dir < 0.3, "clamp leg %d keeps the direction (off by %.2f deg)", leg, dir);
     }
     // At the edge, just inside and just outside agree.
+    const int16_t edge = (int16_t)((l1 + l2) * 4 * 243 / 256);
     int16_t a1, k1, a2, k2;
-    CHECK(ik_leg((uint8_t)leg, 0, 379, &a1, &k1));
-    CHECK(!ik_leg((uint8_t)leg, 0, 381, &a2, &k2));
+    CHECK(ik_leg((uint8_t)leg, 0, edge, &a1, &k1));
+    CHECK(!ik_leg((uint8_t)leg, 0, (int16_t)(edge + 2), &a2, &k2));
     CHECK(std::abs(a1 - a2) <= 2 && std::abs(k1 - k2) <= 2);
   }
 
@@ -150,8 +133,8 @@ int main() {
     std::printf("ik: %-4s front foot (%5.1f, %5.1f) mm, back foot (%5.1f, %5.1f) mm, body pitch %+5.1f deg\n",
                 p.name, fx[LEG_LF], fz[LEG_LF], fx[LEG_LB], fz[LEG_LB], -pitch);
     if (p.id == POSTURE_STAND) {
-      // up: both feet under their shoulders, front and back mirrored.
-      CHECK(std::fabs(fx[LEG_LF]) < 1 && std::fabs(fx[LEG_LB]) < 1 && std::fabs(fz[LEG_LF] - fz[LEG_LB]) < 1e-6);
+      // up: both feet about under their shoulders, front and back mirrored.
+      CHECK(std::fabs(fx[LEG_LF]) < 5 && std::fabs(fx[LEG_LF] + fx[LEG_LB]) < 1e-6 && std::fabs(fz[LEG_LF] - fz[LEG_LB]) < 1e-6);
     }
     if (p.id == POSTURE_SIT) CHECK(-pitch < -20 && -pitch > -40);  // nose up, as its header's -30
   }

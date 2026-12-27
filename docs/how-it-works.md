@@ -203,15 +203,14 @@ The body never depends on the mind for safety:
 - **Boot.** A cold boot stays limp because the pose is unknown. The body
   never stands without the mind.
 
-The watchdog times and the battery thresholds are live parameters with
-their defaults and ranges in the spec (`[[params]]`). Every other number of
-the body's loops is fixed in the spec and compiled in: the balance's gains
+Every number of the body's loops is in the spec and compiled in: the
+watchdog times and the battery thresholds (`[[params]]`), the balance's gains
 and shape (`[balance]`, the same gains the mind sends when it switches the
 balance on), the fall's angles and times (`[fall]`), the reflexes' times
 (`[reflex]`) and the battery reading's filter and dwell
-(`[board_battery]`). The laptop reads and sets the parameters through the
-mind (`kilo param`); the body refuses a value outside the spec's range, and
-the mind logs every change with the value before and after.
+(`[board_battery]`). So are his servos' zeros and the gyro chip's offsets:
+nothing is kept only on the board. The laptop reads the parameters and the
+calibration back through the mind (`kilo param`, `kilo cal show`).
 
 ## One model
 
@@ -467,7 +466,7 @@ his battery, his posture (what was asked and by whom, what the estimate
 says he is, and the one rule for down), who has the body (below) and the
 wish (what a key or the laptop asked him to end up doing, and where it is
 on its way). Every gate reads these: the card saver, light sleep, the idle
-moves, the distance guard, and the refusal of a calibration change, a flash
+moves, the distance guard, and the refusal of a flash
 or an update while a move has him.
 
 ## Who has the body
@@ -637,7 +636,7 @@ behaviour, then the idle moves.
   After each board boot the mind reads the board through the link
   (`link/body_reading.h`): its 16 calibration offsets and every param go
   into the log and, as frames, the recording, so a re-seated servo's zero or
-  a changed param shows in the boot it happened in; a model param off the
+  another param of a new build shows in the boot it came with; a model param off the
   spec's default is a warning. It also turns on the board's own joint
   angles (`JOINTS`, the angles it drives after its limits, slew and balance)
   and raw accelerometer and gyro counts (`IMU_RAW`) once a second each:

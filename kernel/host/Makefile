@@ -215,7 +215,7 @@ $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 # The board's own core on the laptop, a library as well (body/test/virtual_board.h).
 BODY_DIR := $(REPO)/body
 BOARD_OBJS := $(patsubst $(BODY_DIR)/%.cpp,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/core/*.cpp) \
-                $(addprefix $(BODY_DIR)/test/,virtual_board.cpp fake_eeprom.cpp fake_link_hal.cpp)) \
+                $(addprefix $(BODY_DIR)/test/,virtual_board.cpp fake_link_hal.cpp)) \
               $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o
 $(B)/board/%.o: $(BODY_DIR)/%.cpp
 	@mkdir -p $(dir $@)

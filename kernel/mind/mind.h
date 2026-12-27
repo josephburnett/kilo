@@ -219,7 +219,7 @@ class Mind final : public LinkListener,
   intent::State still() override;
   void notice() override;
   bool flinch() override;
-  // ChangeGate: no calibration or param change over the host channel while a walk or trick runs.
+  // ChangeGate: no board flash or kernel update while a walk or trick runs.
   const char* change_refusal() override;
   // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
   const char* laptop_trick(const char* name) override;

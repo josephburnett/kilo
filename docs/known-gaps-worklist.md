@@ -45,13 +45,12 @@ numbers and titles).
    - Why: every stability margin is computed in it.
    - To close: a fore-aft lean to the tipping point.
 
-5. **Servo zeros and the ends of travel.**
-   - Gap: the right hind shoulder's zero (`reseated_rb_shoulder_czp` 88)
-     is read from plays, and the travel ends from the spec's copy of the
-     calibration; `butt_up` hit its left front leg's ends unpredicted.
+5. **The ends of travel.**
+   - Gap: the travel ends follow from the servo zeros and the pulse range;
+     `butt_up` hit its left front leg's ends unpredicted.
    - Why: unreachable poses look reachable.
-   - To close: the calibration the mind now reads each boot, against the
-     spec's.
+   - To close: the plays that ended at a servo's stop, against the model's
+     ends of travel.
 
 6. **Estimated dimensions and masses.**
    - Gap: leg link masses, the Pi's position, the frame's inertia, the
@@ -353,14 +352,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: the predictor's verdict; scratch and the push-up wait on
       the owner's decision.
 
-38. **The board's params can differ from the model.**
-    - Gap: `kilo param set --save` keeps a value over the spec's. The mind
-      now reads every param each boot and warns, not yet on Kilo, but does
-      not use them.
-    - Why: body and model disagree; a saved limp trip would end the
-      low-pack probe early.
-    - To close: read them into the model or refuse them.
-
 39. **Some moves go round the one path.**
     - Gap: some `SET_POSTURE` goals move the board with no prediction, watch
       or support: into the calibration pose, the rest before a restart, the
@@ -627,8 +618,8 @@ Where the code is not yet one path, one model and one stream.
     - Gap: recorded, and read by nothing but a test or a print: `OWNERS`,
       `LAST_RX_SEQ` (it would give the link's delay), `BOARD_RX_ERR`, what
       the eyes showed (`SET_EYES`), `CAMERA`, and the commands whose
-      answer alone is read: `HELLO_REQ`, `STATS_REQ`, `SET_STREAM`, `CAL_GET`, `CAL_SET`, `CAL_SAVE`,
-      `CAL_REVERT`, `PARAM_GET`, `PARAM_SET`; in `STATS`,
+      answer alone is read: `HELLO_REQ`, `STATS_REQ`, `SET_STREAM`, `CAL_GET`,
+      `PARAM_GET`; in `STATS`,
       `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. The mind
       does not use `LIMITED`, so a leg cut short in a move is seen only on
       the laptop.
@@ -748,9 +739,9 @@ Where the code is not yet one path, one model and one stream.
       frame at the record's time.
 
 100. **Messages on the board's link that Kilo never sends.**
-    - Gap: `SET_BODY_POSE`, `BEEP`, `PING`, `PCA_READ`, `IMU_OFFSETS_SET`,
-      `EEPROM_READ` and `REBOOT` are sent by nothing on Kilo, so their
-      answers `PONG`, `PCA_COUNTS` and `EEPROM_DATA` come only to a laptop
+    - Gap: `SET_BODY_POSE`, `BEEP`, `PING`, `PCA_READ`
+      and `REBOOT` are sent by nothing on Kilo, so their
+      answers `PONG` and `PCA_COUNTS` come only to a laptop
       on the board's own cable; `BOARD_LOG` comes only from debug builds.
       Each has a row in the table of streams and code on the board.
     - Why: the board has about a kilobyte of flash left (item 46), and a

@@ -1,5 +1,5 @@
 // The fake ATmega328P of fake_avr.h: register storage, the TWI bus model,
-// the EEPROM write model, delays and the watchdog.
+// delays and the watchdog.
 #include "fake_avr.h"
 #include <cstring>
 
@@ -14,11 +14,8 @@ volatile uint8_t ADMUX, ADCSRA;
 volatile uint16_t ADC;
 volatile uint8_t MCUSR;
 volatile uint8_t TWSR, TWBR, TWDR;
-volatile uint8_t EEARH, EEARL, EEDR;
-uint8_t fake_eeprom[1024];
 FakeTwi g_twi;
 FakeTwcr TWCR;
-FakeEecr EECR;
 uint64_t fake_delay_total_us;
 void (*fake_delay_hook)(uint32_t us);
 long fake_wdt_resets;
@@ -164,55 +161,6 @@ long FakeTwi::count(char kind) const {
   return n;
 }
 
-// ---- EEPROM ----
-
-void FakeEecr::reset() {
-  reg = 0;
-  busy_left = 0;
-  busy_reads = 3;
-  commits = 0;
-  bad_sequence = 0;
-  log.clear();
-}
-
-void FakeEecr::operator=(uint8_t v) {
-  bool irq_off = !(SREG & _BV(SREG_I));
-  bool prev_mpe = !log.empty() && (log.back().value & _BV(EEMPE)) && !(log.back().sreg & _BV(SREG_I));
-  log.push_back({v, SREG});
-  if ((v & _BV(EEPE)) && !(reg & _BV(EEPE))) {
-    // EEPE starts a write only if EEMPE was set by the write just before
-    // (within 4 cycles, so with interrupts off throughout).
-    if ((reg & _BV(EEMPE)) && prev_mpe && irq_off) {
-      uint16_t a = (uint16_t)(((EEARH << 8) | EEARL) & 0x3FF);
-      fake_eeprom[a] = EEDR;
-      commits++;
-      busy_left = busy_reads;
-      reg = _BV(EEPE);  // EEMPE has cleared itself by now
-      return;
-    }
-    bad_sequence++;
-    reg = (uint8_t)(v & ~_BV(EEPE));
-    return;
-  }
-  reg = (uint8_t)((v & ~_BV(EEPE)) | (reg & _BV(EEPE)));  // EEPE cannot be cleared by software
-}
-
-FakeEecr::operator uint8_t() {
-  if (reg & _BV(EEPE)) {
-    if (busy_left)
-      busy_left--;
-    else
-      reg = (uint8_t)(reg & ~_BV(EEPE));
-  }
-  return reg;
-}
-
-uint8_t eeprom_read_byte(const uint8_t* addr) {
-  while (EECR & _BV(EEPE)) {
-  }
-  return fake_eeprom[(uintptr_t)addr & 0x3FF];
-}
-
 // ---- delays and the watchdog ----
 
 void fake_delay_us(uint32_t us) {
@@ -241,10 +189,7 @@ void fake_avr_reset(void) {
   ADC = 0;
   MCUSR = 0;
   TWSR = TWBR = TWDR = 0;
-  EEARH = EEARL = EEDR = 0;
-  std::memset(fake_eeprom, 0xFF, sizeof fake_eeprom);
   g_twi.reset();
-  EECR.reset();
   fake_delay_total_us = 0;
   fake_delay_hook = nullptr;
   fake_wdt_resets = 0;

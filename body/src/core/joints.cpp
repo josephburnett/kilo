@@ -7,15 +7,12 @@
 // degrees, int8) come from the spec's [[joints]] (protocol/model.toml), which
 // the mind's trick validator reads too. test_joints.cpp checks every row's
 // limits against KILO_JOINT_LIMITS_INIT (id order). Rows 3-7 are the unused
-// 12-DoF slots: kept so the legacy EEPROM arrays can be cross-checked in
-// full, never driven.
+// 12-DoF slots, never driven.
 //
 // Exception: the tail (row 2) is dir +1, the Nybble value up to
 // N_240702. Upstream commit b152455 ("support robotic arm", N_240907) flipped
 // the shared rotationDirection[2] to -1 for Bittle's arm clip, and Nybble
-// inherited it. Kilo's EEPROM (test/test_kilo_eeprom.cpp) says +1, and the
-// legacy firmware drives with the EEPROM value, so +1 is what the hardware
-// was calibrated and run with.
+// inherited it. Kilo was calibrated and run with +1 (spec [model.servo] dir).
 struct JointRow {
   uint8_t ch;
   int8_t dir;
@@ -43,6 +40,8 @@ static const JointRow JOINTS[JOINT_COUNT] PROGMEM = {
     {0, -1, 30, KILO_JOINT_LB_KNEE_LO, KILO_JOINT_LB_KNEE_HI},  // 15 LB knee
 };
 
+#define RB_SHOULDER 10  // re-seated since the rest were calibrated (spec [model.servo])
+
 static const uint8_t CANONICAL[DRIVEN_COUNT] PROGMEM = {0,  1,  2,  8,  9, 10,
                                                         11, 12, 13, 14, 15};
 
@@ -50,6 +49,14 @@ uint8_t joint_id(uint8_t k) { return PGM_U8(&CANONICAL[k]); }
 uint8_t joint_channel(uint8_t j) { return PGM_U8(&JOINTS[j].ch); }
 int8_t joint_dir(uint8_t j) { return PGM_I8(&JOINTS[j].dir); }
 int8_t joint_mid_shift(uint8_t j) { return PGM_I8(&JOINTS[j].mid); }
+int16_t joint_zero_a16(uint8_t j) {
+  static const uint8_t ZERO[JOINT_COUNT] PROGMEM = KILO_MODEL_SERVO_CZP_INIT;
+  return (int16_t)((j == RB_SHOULDER ? KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP : PGM_U8(&ZERO[j])) * 16);
+}
+int16_t joint_offset_a16(uint8_t j) {
+  int8_t dir = joint_dir(j);
+  return (int16_t)(dir * (joint_zero_a16(j) - 90 * 16) - joint_mid_shift(j) * 16);
+}
 int16_t joint_lo_a16(uint8_t j) { return (int16_t)(PGM_I8(&JOINTS[j].lo) * 16); }
 int16_t joint_hi_a16(uint8_t j) { return (int16_t)(PGM_I8(&JOINTS[j].hi) * 16); }
 
@@ -61,13 +68,12 @@ int16_t joint_hi_a16(uint8_t j) { return (int16_t)(PGM_I8(&JOINTS[j].hi) * 16); 
 // the value is positive wherever it is not clamped to 500 anyway.
 #define SCALE ((int32_t)16000)
 
-KILO_NOINLINE uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16, int16_t* cut) {
-  // The servo angle fits int16 for any configuration that passed
-  // config_slot_valid() (|zero| <= 360 deg) and any clamped joint angle.
+KILO_NOINLINE uint16_t joint_counts(uint8_t j, int16_t angle_a16, int16_t* cut) {
+  // The servo angle fits int16: a zero within 0..180 deg (gen.py) and any clamped joint angle.
   int8_t dir = joint_dir(j);
-  int16_t servo = (int16_t)(cal.zero_a16[j] + dir * angle_a16);
-  int16_t a2p = cal.a2p[j];
-  int32_t b = (int32_t)cal.b_offset_counts * SCALE;
+  int16_t servo = (int16_t)(joint_zero_a16(j) + dir * angle_a16);
+  const int16_t a2p = KILO_MODEL_SERVO_A2P_X1000;
+  const int32_t b = KILO_MODEL_SERVO_B_US * SCALE;
   // int16 x int16 -> int32: avr-gcc's cheap 16x16 multiply.
   int32_t num = (int32_t)a2p * servo + b;
   uint16_t out;
@@ -91,22 +97,23 @@ KILO_NOINLINE uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angl
   return out;
 }
 
-int16_t joint_angle_from_counts(const JointCal& cal, uint8_t j, uint16_t counts) {
+int16_t joint_angle_from_counts(uint8_t j, uint16_t counts) {
   if (counts & PCA_FULL_OFF) return JOINT_OFF;
   // The count rises monotonically with the servo angle (zero + dir*angle),
   // so bisect on the servo angle for the smallest one that reaches `counts`
   // using the forward function itself. Boot-time only, so 16 forward
   // evaluations are fine, and the round trip is exact by construction.
   int8_t dir = joint_dir(j);
+  int16_t zero = joint_zero_a16(j);
   int16_t lo = -5760, hi = 5760;  // servo a16: +-360 deg, the valid range
   while (lo < hi) {
     int16_t mid = (int16_t)(lo + ((hi - lo) >> 1));
     // joint_counts takes a joint angle: servo = zero + dir * angle, so
     // angle = dir * (servo - zero) since dir is +-1.
-    if (joint_counts(cal, j, (int16_t)(dir * (mid - cal.zero_a16[j]))) >= counts) hi = mid;
+    if (joint_counts(j, (int16_t)(dir * (mid - zero))) >= counts) hi = mid;
     else lo = (int16_t)(mid + 1);
   }
-  return (int16_t)(dir * (lo - cal.zero_a16[j]));
+  return (int16_t)(dir * (lo - zero));
 }
 
 int16_t joint_clamp(uint8_t j, int16_t a) {
