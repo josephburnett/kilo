@@ -10,7 +10,7 @@
 //    previous goal restored after); the STANCE posture with the posture's
 //    balance flag, for kStanceWaitUs; then the posture goal is dropped (a
 //    SET_POSTURE refresh would end the stream on the body).
-// 3. The stream: every 20 ms on a deadline grid (a wake more than two ticks
+// 3. The stream: every 20 ms on a deadline grid (a wake more than kLateWakeUs
 //    late restarts the grid, no burst), the TELEMETRY and EVENTs since the
 //    last wake update the body clock, the error tracker and the planner;
 //    then every solved tick up to the body's tick + KILO_POSE_LOOKAHEAD_TICKS
@@ -29,7 +29,7 @@
 // The stream also ends on STREAM_STOPPED from the body, GOAL_REFUSED for
 // POSE, FELL, a reboot, an epoch change, the body leaving mode STREAM, the
 // stream not started
-// within 0.6 s, and the mind's loop stalling (mark_alive) for 0.5 s.
+// within kEnterTimeoutUs, and the mind's loop stalling (mark_alive) for kMindStallUs.
 //
 // The heading hold (engine/heading.h): every TELEMETRY outside a walk that finds him still teaches
 // the gyro's offset; in the stream each one's yaw rate, less that offset, goes to the hold, and
@@ -42,7 +42,7 @@
 // (the link has one listener); time comes from the Clock it is given.
 //
 // A start during a planned stop is queued and started when that stop
-// ends, or after kStartWaitUs with the old stream aborted; no per-tick log
+// ends, or after kQueueWaitUs with the old stream aborted; no per-tick log
 // records (a WalkObserver gets each tick: the walk recorder). The end of every walk that streamed logs log_status()'s two lines.
 #ifndef KILO_MIND_ENGINE_WALKER_H
 #define KILO_MIND_ENGINE_WALKER_H
@@ -64,20 +64,25 @@ using planner::ErrorEstimate;
 using planner::ErrorTracker;
 
 constexpr int kLookahead = KILO_POSE_LOOKAHEAD_TICKS;
-constexpr int kClockWindow = 100;      // telemetry frames in the body-clock estimate (2 s at 50 Hz)
-constexpr int kClockResetFrames = 5;   // ...restarted after this many frames in a row a tick below its maximum
-constexpr uint64_t kStartWaitUs = 5000000;     // a start during a planned stop waits this long, then aborts it
-constexpr uint64_t kEnterTimeoutUs = 600000;   // the body must be in mode STREAM this soon after the first POSE
-constexpr uint64_t kHandoverTimeoutUs = 1000000;  // ...and out of it this soon after the STANCE posture
-constexpr uint64_t kMindStallUs = 500000;
-constexpr uint64_t kStanceWaitUs = 600000;     // POSTURE_TICKS (0.5 s) and a margin
+// The pose feed's numbers (spec [loops.feed], which says what each is); the self-measurement's stream
+// (measure/measure.h) and the trick player go by the same.
+constexpr int kClockWindow = KILO_LOOP_FEED_CLOCK_WINDOW_FRAMES;
+constexpr int64_t kClockBehindUs = KILO_LOOP_FEED_CLOCK_BEHIND_TICKS * (int64_t)kTickUs;
+constexpr int kClockResetFrames = KILO_LOOP_FEED_CLOCK_RESET_FRAMES;
+constexpr uint64_t kLateWakeUs = KILO_LOOP_FEED_LATE_WAKES * kTickUs;
+constexpr uint64_t kSetStreamWaitUs = KILO_LOOP_FEED_STREAM_RATE_MS * 1000u;
+constexpr uint64_t kStanceWaitUs = KILO_LOOP_FEED_STANCE_MS * 1000u;
+constexpr uint64_t kEnterTimeoutUs = KILO_LOOP_FEED_ENTER_MS * 1000u;
+constexpr uint64_t kMindStallUs = KILO_LOOP_FEED_MIND_STALL_MS * 1000u;
+constexpr uint64_t kHandoverTimeoutUs = KILO_LOOP_FEED_WALK_HANDOVER_MS * 1000u;
+constexpr uint64_t kQueueWaitUs = KILO_LOOP_FEED_WALK_QUEUE_MS * 1000u;
 constexpr int kSnaps = kLookahead + 3;         // the solver as it was before each of the last ticks (halt)
-constexpr int kReplanAheadTicks = 2;           // halt: re-planned from the body's tick + this (the POSE in flight)
+constexpr int kReplanAheadTicks = KILO_LOOP_FEED_REPLAN_AHEAD_TICKS;
 
 // The body's tick, estimated from TELEMETRY arrival times (walker.py
 // BodyClock): body time = local time + the largest (tick x 20 ms - arrival)
 // of the window, the least delayed frame; restarted from the newest frames
-// when kClockResetFrames in a row are more than a tick below that maximum
+// when kClockResetFrames in a row are more than kClockBehindUs below that maximum
 // (the body's tick fell back after a stall of its loop).
 class BodyClock {
  public:

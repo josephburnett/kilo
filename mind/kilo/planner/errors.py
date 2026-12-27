@@ -30,16 +30,17 @@ from kilo.protocol import kilo_protocol as P
 
 A16 = 16.0
 TICK_MS = float(P.TICK_MS)
-WINDOW_TICKS = 200       # 4 s of 50 Hz telemetry
-MIN_SAMPLES = 50
-MAX_LAG_TICKS = 10       # +-200 ms around the model's lag
-MIN_SWING_DEG = 1.0      # the predicted roll must move this much (sd) for a lag estimate
+# (spec [loops.walk], which says what each is)
+WINDOW_TICKS = P.LOOP_WALK_ERROR_WINDOW_TICKS
+MIN_SAMPLES = P.LOOP_WALK_ERROR_MIN_SAMPLES
+MAX_LAG_TICKS = P.LOOP_WALK_ERROR_LAG_MAX_TICKS
+MIN_SWING_DEG = P.LOOP_WALK_ERROR_SWING_MIN_DEG
 
 
 class ErrorTracker:
     """Error samples from TELEMETRY in STREAM (``add``), estimates on demand."""
 
-    def __init__(self, window: int = WINDOW_TICKS, offset_s: float = 2.0):
+    def __init__(self, window: int = WINDOW_TICKS, offset_s: float = P.LOOP_WALK_ERROR_OFFSET_S):
         self.samples: deque = deque(maxlen=window)  # (tick, meas p, meas r, ref p, ref r, corr p, corr r)
         self.offset = (0.0, 0.0)  # a running mean of measured - predicted (pitch, roll)
         self._alpha = TICK_MS / 1000.0 / offset_s

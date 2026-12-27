@@ -311,7 +311,7 @@ void Intent::decide(State st, uint64_t now) {
     return;
   }
   if (fails_ >= kMaxFails) {
-    give_up(st, "three steps did not end where the model said");
+    give_up(st, "too many steps did not end where the model said");
     return;
   }
   if (b.has_telemetry && b.telemetry.mode == KILO_MODE_LIMP) {

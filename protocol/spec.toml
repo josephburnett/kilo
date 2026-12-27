@@ -1163,6 +1163,168 @@ not_held = -32768
 [alive]
 stand_load_kgcm = 0.44
 
+# The loops: every gain, limit, time and count the mind's motion loops act by, a table per loop
+# (docs/how-it-works.md, "Streams, stages and loops"). Each reaches code only as KILO_LOOP_<LOOP>_<NAME>
+# (C, a list as ..._INIT) and LOOP_<LOOP>_<NAME> (Python), and is read in one place there. The name ends in
+# its unit where it has one; a tick is link.tick_ms. All chosen or tuned by hand on the floor, none fitted
+# by the laptop yet. What a loop predicts from (the servos' response, how he turns, his masses) is [model].
+
+# The heading hold (kernel/mind/engine/heading.h): a PI on the heading error, its command the trim that
+# bends the left and right strides.
+[loops.heading]
+speed_rad_s = 0.5              # rad/s: the loop's speed w at most; the gains follow: P 2 x damping x w, I w^2
+speed_rad_per_cycle = 1.0      # rad: ...and at most this much per cycle of the gait
+damping = 1.0                  # the loop's damping ratio (1: no overshoot)
+trim_max = 0.6                 # the trim's bound (a share of the stride; the remote's own steers go to 1)
+error_max_deg = 20.0           # deg: further off than this, the held heading follows him
+error_filter_cycles = 0.5      # cycles of the gait: the error's smoothing time
+error_filter_min_s = 0.2       # s: ...at least
+own_max_dps = 30.0             # deg/s: the gait's own turn (the integral) is learned at most this large
+walk_min_mm_s = 5.0            # mm/s: walking slower than this, no hold
+lost_ticks_max = 5             # ticks: after lost readings, one yaw rate counts for at most this long
+settle_s = 3.0                 # s: the walk's end reports his turn after this much of the hold ...
+settled_min_s = 1.0            # s: ...and only from at least this much after that
+turn_stride_frac = 0.8         # turning in place, each side's stride as a share of the gait's
+offset_step = 0.02             # a still reading's weight in the gyro's offset (25 readings a second: about 2 s)
+offset_clip_dps = 1.0          # deg/s: a still reading moves the offset as if at most this far from it
+offset_turn_dps = 3.0          # deg/s: further from the offset than this is a turn, and does not count
+offset_agree_dps = 2.0         # deg/s: readings refused as turns that lie within this of each other agree
+offset_seed_readings = 25      # still readings in a row whose mean is the first offset
+offset_reseed_readings = 50    # refused readings in a row that agree and replace the offset
+
+# The pose feed (engine/walker.h, tricks/player.h, measure/measure.h): the estimate of the board's tick the
+# keys are sent against, and how long each part of a stream waits. How far ahead and how many: [link] pose_*.
+[loops.feed]
+clock_window_frames = 100      # TELEMETRY frames the estimate of the board's tick is taken over (2 s at 50 Hz)
+clock_behind_ticks = 1         # ticks: a frame later than the estimate by more than this is behind it
+clock_reset_frames = 5         # frames in a row behind it that start the estimate again
+replan_ahead_ticks = 2         # ticks: a quick stop plans again from the board's tick plus this (the POSE in flight)
+late_wakes = 2                 # ticks: the sender this late starts its 20 ms grid again, no burst
+stream_rate_ms = 1000          # ms: a stream's TELEMETRY rate must be asked of the board within this
+stance_ms = 600                # ms: STANCE is held this long before a stream (its 0.5 s change and a margin)
+enter_ms = 600                 # ms: the board must be in mode STREAM this soon after the first POSE
+mind_stall_ms = 500            # ms: the mind's loop stalled this long ends the stream
+walk_handover_ms = 1000        # ms: a walk's end: the board out of the stream this soon after the STANCE goal
+walk_queue_ms = 5000           # ms: a walk asked during a planned stop waits this long, then ends that stop
+play_start_ms = 2000           # ms: a move fails with the board not heard this long after it was asked
+play_late_ms = 1000            # ms: a move fails with its last key not reached this long after its tick
+play_end_ms = 1000             # ms: a move is done with the board still in the stream this long after its end
+measure_end_ms = 1500          # ms: the self-measurement is done this long after its end posture
+
+# The watch on a move against the model, and the hold that adapts it (tricks/model.h GuardWatch,
+# tricks/player.h adapt). Its delays are not here: they follow from [model] servo_*, [balance] and [link].
+[loops.watch]
+over_readings = 2              # readings in a row past the model's room that stop a move
+get_up_over_readings = 3       # readings in a row past the get-up's own band that stop it
+com_uncertain_mm = 3.0         # mm: how far off his centre of mass may be, each way: the edge every move keeps clear of
+knot_deg = 1.0                 # deg: a move's path this far off the straight line between its ends has a knot there
+adapt_band_deg = 8.0           # deg: the hold's band about the model's path (a frame's own widening is added)
+adapt_start_pct = 75           # % of the band: an error past this ...
+adapt_start_readings = 5       # ...this many readings in a row holds the move
+adapt_settle_pct = 30          # % of the band: an error within this ...
+adapt_settle_readings = 3      # ...this many readings in a row lets it go on
+adapt_max_ms = 1000            # ms: a hold lasts at most this
+adapt_max_holds = 3            # holds in one play at most
+
+# Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
+# swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's
+# own cycle, stride, lift and margin are the gaits' table (engine/gait.cpp).
+[loops.walk]
+gate_deg = 5.0                 # deg: no lift while he is off the plan by more than this
+hold_max_ticks = 25            # ticks: ...or while the weight is not there, for at most this long
+weight_tol_mm = 1.0            # mm: a lift waits while the margin it leaves is this much short of the gait's
+catch_deg = 7.0                # deg: a swinging foot lands at once when he tips toward it by more than this
+catch_ticks = 3                # ticks: ...coming down where it is over this long
+error_offset_s = 2.0           # s: the running mean taken off the attitude error as its steady offset
+error_window_ticks = 200       # ticks: the readings the walk's error estimate is made from
+error_min_samples = 50         # readings: no estimate from fewer
+error_lag_max_ticks = 10       # ticks: the lag is searched this far each way of the model's
+error_swing_min_deg = 1.0      # deg: no lag from a predicted roll that moves less than this (its spread)
+weight_horizon_ticks = 40      # ticks: the weight's path is planned this far ahead
+weight_sweeps = 6              # sweeps over that path a tick
+weight_far_mm = 12.0           # mm: an edge further inside than the gait's margin by this does not bind the path
+weight_shift_max_mm = 18.0     # mm: the body's fore-aft shift over its feet at most
+weight_shift_step_mm = 2.0     # mm a tick: ...and its fastest change
+weight_roll_step_deg = 0.3     # deg a tick: the body's roll's fastest change
+weight_smooth = 40.0           # the cost of the path's change from tick to tick, against the shift's own
+weight_smooth2 = 200.0         # ...and of the change of that change
+start_ticks = 3                # ticks: a gait's first lift this long after its start
+stride_min_mm = 8.0            # mm: the shortest stride
+cadence_min = 0.6              # the slowest cadence a walk may be asked for, as a share of the gait's own
+cadence_max = 1.6              # ...and the fastest
+swing_mm_per_tick = 5.45       # mm a tick: the walk's and the crawl's stride is at most this times the swing
+swing_min_pct = 80             # % of the gait's own swing: a quicker cadence shortens it no further
+four_feet_keep_frac = 0.75     # a quicker cadence gives up the four-foot time to this share before the swing grows
+long_swing_bend_max = 0.3      # a swing longer than the gait's own only with the strides bent at most this much
+crawl_gap_min_ticks = 12       # ticks: the crawl's shortest time on four feet before a swing
+stance_slew = 0.02             # share a tick: a foot's time on the ground changes at most this fast
+clock_slew = 0.01              # share of a cycle a tick: a leg's place in the cycle moves at most this fast
+height_slew_mm = 0.5           # mm a tick: the body's height's fastest change
+centre_slew_mm = 0.5           # mm a tick: the strides' centre's fastest change
+trot_swing_min_ticks = 8       # ticks: the trot's swing up to trot_swing_from_mm_s
+trot_swing_from_mm_s = 150.0   # mm/s: faster than this the trot's swing grows ...
+trot_swing_step_mm_s = 18.0    # mm/s: ...a tick for every this much
+trot_swing_max_ticks = 11      # ticks: ...up to this
+trot_swing_over_ticks = 2      # ticks: a step that is not the steady trot's may swing this much longer still
+trot_stance_plus_ticks = 1.5   # ticks: a trotting foot is on the ground for its swing and this
+trot_top_mm_s = 207.0          # mm/s: the fastest trot forward
+trot_top_back_mm_s = 180.0     # mm/s: ...and backward
+trot_step_mm_per_tick = 5.4    # mm a tick: a swing carrying a foot d mm takes at least d / this ticks
+trot_joint_deg_per_tick = 8.0  # deg a tick: no joint faster in a swing that is not the steady trot's
+trot_side_mm_per_tick = 4.75   # mm a tick of swing: one side's stride in the trot is at most this ...
+trot_side_less_mm = 0.5        # mm: ...less this
+trot_land_past_mm = 6.0        # mm: a pair lands at most this far past half its stride
+home_mm = 1.5                  # mm: a stopping leg this close to home does not step again
+halt_ramp_ticks = 6            # ticks: the quick stop brings the strides to 0 over this
+halt_hold_ticks = 10           # ticks: ...and lifts no foot for this long
+halt_home_mm = 5.0             # mm: ...then steps home only the legs further off than this
+level_ticks = 5                # ticks: at the end the body levels over at least this and the servos' settling
+level_mm_s = 100.0             # mm/s: ...its shift going back at most this fast
+
+# Getting up from a side or his back (engine/pop.h, tricks/model.h TrickGate; the trigger, mind.h). The
+# poses are built over his right side: the throwing (near) side is the right, mirrored for the left.
+# Angles in the board's joint degrees, a leg's as [shoulder, knee].
+[loops.righting]
+boot_ms = 10000                # ms: not by himself this soon after the start
+lie_ms = 2000                  # ms: by himself once he has lain still this long ...
+confidence_pct = 80            # %: ...and the state estimate is this sure of how he lies
+windup = [1.0, 1.0, 0.0]       # the tries: each one's wind-up, a share of windup_deg
+windup_deg = 30.0              # deg: the throwing side's shoulders drawn back this much further
+wind_ticks = 11                # ticks: the move into the wind-up
+wind_hold_ticks = 14           # ticks: ...held
+settle_ticks = 15              # ticks: ...then held on, watched
+still_max_ticks = 25           # ticks: then the throw waits at most this long for him to be still
+still_readings = 5             # readings in a row still (or, in the throw, no longer rolling) that count
+catch_deg = 85.0               # deg: the catch starts once he will be this close to upright (his side is 90)
+catch_max_ticks = 40           # ticks: the throw is held at most this long for that
+catch_ticks = 18               # ticks: the move into the catch
+stop_ticks = 25                # ticks: stopped, he goes to STAND over this
+watch_band_deg = 20.0          # deg: settling further than this off the model stops the try
+follow_deg = 12.0              # deg of the largest joint: the model follows the poses in steps of this
+reach_tie_deg = 1.0            # deg: the two sides' throws reach alike within this (then the side he leans to)
+wind_pan_deg = 30              # deg: the wind-up's head turned away from the throwing side ...
+wind_tilt_deg = -74            # deg: ...and tucked
+wind_near_hind_knee_deg = -59  # deg: the wind-up's throwing hind knee
+wind_far_hind_knee_deg = -31   # deg: ...and the other
+throw_pan_deg = 62             # deg: the throw's head ...
+throw_tilt_deg = 0             # deg: ...level
+throw_near_front_deg = [-99, 9]   # deg: the throw's near front leg, flat forward (as far as the servo reaches)
+throw_near_hind_deg = [115, -9]   # deg: ...near hind leg, flat back
+throw_far_front_deg = [-3, 81]    # deg: ...far front leg, straight up
+throw_far_hind_deg = [0, -71]     # deg: ...far hind leg, straight up
+catch_tilt_deg = 17            # deg: the catch's head
+
+# Being where he was asked to be: standing, sitting or lying (intent/intent.h).
+[loops.intent]
+settle_ms = 3000               # ms: waits this long for him to come to rest before the first step
+wake_ms = 1500                 # ms: from limp, REST is held this long before a move
+posture_ms = 1000              # ms: the board's own posture change takes at least this before it is judged
+check_min_ms = 800             # ms: a step's end is judged this long after it at the soonest ...
+check_max_ms = 4000            # ms: ...and at the latest
+player_ms = 2000               # ms: a move waits this long for the one before it to end
+fails_max = 3                  # steps that end elsewhere than the model said before it gives up
+steps_max = 6                  # steps in all
+
 # Each move's design number, by the name it is asked for (the key table, `kilo trick`, the log): the
 # original's tricks (kernel engine/skill_table.cpp), the rear-up (engine/rear.h), the face wash
 # (engine/paw.h), the pee (engine/pee.h), the stretch (engine/stretch.h), the get-up (engine/pop.h). The

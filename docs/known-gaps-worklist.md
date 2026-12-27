@@ -553,3 +553,16 @@ Where the code is not yet one path, one model and one stream.
       fetch of a boot with pictures is also slow.
     - Why: the server only ever fetches over the network.
     - To close: the fetch tells the mind which boots it has.
+
+75. **The motion loops' numbers are named but none is measured.**
+    - Gap: every gain, limit and wait in the spec's `[loops.*]` was chosen
+      or tuned by hand; no tool scores one against the recordings or says
+      what it should be. The gaits' own table (cycle, swing, lift, margin,
+      in `engine/gait.cpp`), the predictor's planning margins
+      (`engine/predict.h`) and the self-measurement's own limits
+      (`measure/measure.h`) are still constants in code.
+    - Why: a wait too long or a gain too low shows only as Kilo being slow
+      or unsteady, and nothing points at the number.
+    - To close: each loop's residual recorded (item 56), then a fit or a
+      score per number from it; the constants still in code moved beside
+      the others.

@@ -49,24 +49,33 @@ namespace kilo {
 namespace engine {
 
 constexpr real kStillDps = 2;         // pitch and roll rates under this (deg/s): he is still
-constexpr real kBiasStep = (real)0.02;  // a still reading's weight in the offset (25 a second: about 2 s)
-constexpr real kBiasClip = 1;         // a reading counts at most this far (deg/s) from the offset
-constexpr uint32_t kBiasKnown = 25;   // still readings before the offset is taken as known
-constexpr real kTrimMax = (real)0.6;  // the trim's bound (a steer: the remote's own go to 1)
-constexpr real kErrMaxDeg = 20;       // further off than this, the held heading follows him
-constexpr real kHoldWn = (real)0.5;   // rad/s: the loop's speed (at most; slower for a slow cycle)
-constexpr real kHoldZeta = 1;
-constexpr real kHoldMinSpeed = 5;     // mm/s: slower, no hold
-constexpr real kSettleS = 3;          // the walk's end reports the turn after this much of the hold
+// The loop's numbers (spec [loops.heading], which says what each is).
+constexpr real kBiasStep = (real)KILO_LOOP_HEADING_OFFSET_STEP;
+constexpr real kBiasClip = (real)KILO_LOOP_HEADING_OFFSET_CLIP_DPS;
+constexpr real kBiasTurn = (real)KILO_LOOP_HEADING_OFFSET_TURN_DPS;
+constexpr real kBiasAgree = (real)KILO_LOOP_HEADING_OFFSET_AGREE_DPS;
+constexpr uint32_t kBiasKnown = KILO_LOOP_HEADING_OFFSET_SEED_READINGS;
+constexpr uint32_t kBiasReseed = KILO_LOOP_HEADING_OFFSET_RESEED_READINGS;
+constexpr real kTrimMax = (real)KILO_LOOP_HEADING_TRIM_MAX;
+constexpr real kErrMaxDeg = (real)KILO_LOOP_HEADING_ERROR_MAX_DEG;
+constexpr real kErrFilterCycles = (real)KILO_LOOP_HEADING_ERROR_FILTER_CYCLES;
+constexpr real kErrFilterMinS = (real)KILO_LOOP_HEADING_ERROR_FILTER_MIN_S;
+constexpr real kHoldWn = (real)KILO_LOOP_HEADING_SPEED_RAD_S;
+constexpr real kHoldWnPerCycle = (real)KILO_LOOP_HEADING_SPEED_RAD_PER_CYCLE;
+constexpr real kHoldZeta = (real)KILO_LOOP_HEADING_DAMPING;
+constexpr real kHoldMinSpeed = (real)KILO_LOOP_HEADING_WALK_MIN_MM_S;
+constexpr real kOwnMaxDps = (real)KILO_LOOP_HEADING_OWN_MAX_DPS;
+constexpr int64_t kLostTicksMax = KILO_LOOP_HEADING_LOST_TICKS_MAX;
+constexpr real kSettleS = (real)KILO_LOOP_HEADING_SETTLE_S;
+constexpr real kSettledMinS = (real)KILO_LOOP_HEADING_SETTLED_MIN_S;
 
 // The gyro's resting offset about the up axis (deg/s), learned while he is still.
 // The offset is seeded from the mean of kBiasKnown still readings in a row taken while the board runs
 // normally (mode IDLE: not booting, not being flashed), never from one; once known, a reading more than
-// 3 kBiasClip from it is a turn and does not count, but kBiasReseed still readings in a row that agree with
-// each other (within 2 kBiasClip) and not with the offset replace it: a bad seed does not stick (one
+// kBiasTurn from it is a turn and does not count, but kBiasReseed still readings in a row that agree with
+// each other (within kBiasAgree) and not with the offset replace it: a bad seed does not stick (one
 // reading at 2.4 s during the board's flash, then 208 true still readings refused; the first trot turned 26
 // deg left while the hold said -1.6).
-constexpr uint32_t kBiasReseed = 50;
 class GyroBias {
  public:
   // One TELEMETRY's rates (deg/s), outside a walk; normal: the board in its normal running (mode IDLE).
@@ -108,7 +117,6 @@ real straight_gain_dps(const planner::BodyModel& m, const Gait& g, real speed_mm
 
 class HeadingHold {
  public:
-  static constexpr real kOwnMaxDps = 30;  // the own turn learned at most this (deg/s)
   // A walk starts: no heading turned yet, the gait's own turn from the last walk (or the model).
   void start(real own_dps);
   // Another gait or motion within the walk: its own turn; the heading turned so far is kept, the hold's

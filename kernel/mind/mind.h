@@ -436,11 +436,12 @@ class Mind final : public LinkListener,
   void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
   void righting_began();            // a get-up started (whoever asked): the eyes busy, this spell's used
   // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
-  static constexpr uint64_t kAutoRightBootUs = 10000000;  // not in the first 10 s after the start
-  static constexpr uint64_t kAutoRightStillUs = 2000000;  // lying this long, still as on a floor ...
+  // (spec [loops.righting]; how still is as on a floor is typed here)
+  static constexpr uint64_t kAutoRightBootUs = KILO_LOOP_RIGHTING_BOOT_MS * 1000u;  // not this soon after the start
+  static constexpr uint64_t kAutoRightStillUs = KILO_LOOP_RIGHTING_LIE_MS * 1000u;  // lying this long, still as on a floor ...
   static constexpr int16_t kAutoRightRateA16 = 4 * 16;    // ... every rate under 4 deg/s (a16/s) ...
   static constexpr int16_t kAutoRightDriftA16 = 2 * 16;   // ... and the attitude within 2 deg of where it began
-  static constexpr uint8_t kAutoRightConfidence = 80;     // the state estimate this sure of where he lies
+  static constexpr uint8_t kAutoRightConfidence = KILO_LOOP_RIGHTING_CONFIDENCE_PCT;     // the state estimate this sure of where he lies
   void righting_step();
   const char* get_up_held(bool* wait);  // the guards every get-up keeps (lying still, sure; not on his end)
   uint64_t lie_still_since_ = 0;    // the strict stillness began (0: not lying still)

@@ -551,7 +551,7 @@ def field_range(spec: dict, msg: str, name: str) -> tuple[int, int]:
 
 
 def validate_shared(spec: dict) -> None:
-    """The shared defaults and limits ([gait], link.pose_*, [[joints]], [balance], [designs], [battery],
+    """The shared defaults and limits ([gait], link.pose_*, [[joints]], [balance], [loops], [designs], [battery],
     [head]) against each other and the wire ranges."""
     link = spec["link"]
     g = spec["gait"]
@@ -625,6 +625,13 @@ def validate_shared(spec: dict) -> None:
     al = spec["alive"]
     if set(al) != {"stand_load_kgcm"} or not 0 < al["stand_load_kgcm"] < 10:
         raise SpecError("alive: stand_load_kgcm (kg cm, 0 < it < 10)")
+    for loop, numbers in spec["loops"].items():
+        if not isinstance(numbers, dict) or not numbers:
+            raise SpecError(f"loops.{loop}: a table of the loop's numbers")
+        for k, v in numbers.items():
+            vals = v if isinstance(v, list) else [v]
+            if not vals or any(not isinstance(x, (int, float)) or isinstance(x, bool) for x in vals):
+                raise SpecError(f"loops.{loop}.{k}: a number, or a list of numbers")
     designs = spec["designs"]
     for name, d in designs.items():
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name):
@@ -769,6 +776,11 @@ def model_flat(md: dict) -> list[tuple[str, object]]:
     for t in MODEL_TABLES:
         out += [(f"{t}_{k}".upper(), v) for k, v in md[t].items()]
     return out
+
+
+def loops_flat(spec: dict) -> list[tuple[str, object]]:
+    """[loops.*]'s numbers as (LOOP_NAME, value), in the spec's order."""
+    return [(f"{loop}_{k}".upper(), v) for loop, numbers in spec["loops"].items() for k, v in numbers.items()]
 
 
 def model_fixed(md: dict) -> tuple[int, int]:
@@ -1101,7 +1113,7 @@ def gen_c_shared(spec: dict, w) -> None:
         return f"({v})" if v < 0 else str(v)
 
     g = spec["gait"]
-    w("/* ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [battery], [model]) ---- */")
+    w("/* ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [loops], [battery], [model]) ---- */")
     w(f"#define KILO_GAIT_STANCE_H_256 {g['stance_h_256']} /* STANCE's body height, /256 of L1 + L2 */")
     w("/* Joint limits, whole degrees, by legacy joint id. */")
     for j in spec["joints"]:
@@ -1151,6 +1163,12 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_FALL_STILL_DPS {spec['fall']['still_dps']}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
+    w("/* The mind's motion loops: what each number is and its unit, spec [loops.*]. */")
+    for k, v in loops_flat(spec):
+        if isinstance(v, list):
+            w(f"#define KILO_LOOP_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
+        else:
+            w(f"#define KILO_LOOP_{k} {num(v)}")
     w("/* Each move's design number by its name (spec [designs]): {name, design} per move. */")
     w(f"#define KILO_MOVE_DESIGN_COUNT {len(spec['designs'])}")
     w("#define KILO_MOVE_DESIGNS_INIT { "
@@ -1805,7 +1823,7 @@ def gen_py_shared(spec: dict, w) -> None:
     """Shared defaults and limits as plain data: the raw spec values (a derived
     value such as Kp = kp_q8 / 256 is computed by its one consumer)."""
     g = spec["gait"]
-    w("# ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [battery], [model]) ----")
+    w("# ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [loops], [battery], [model]) ----")
     w(f"GAIT_STANCE_H_256 = {g['stance_h_256']}")
     w("")
     w("")
@@ -1851,6 +1869,9 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"FALL_STILL_DPS = {spec['fall']['still_dps']}")
     w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
     w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
+    w("# The mind's motion loops: what each number is and its unit, spec [loops.*].")
+    for k, v in loops_flat(spec):
+        w(f"LOOP_{k} = {tuple(v) if isinstance(v, list) else v!r}")
     w("# Each move's design number by its name (spec [designs]).")
     w("MOVE_DESIGNS: dict[str, int] = {" + ", ".join(f"{k!r}: {d}" for k, d in spec["designs"].items()) + "}")
     bt = spec["battery"]

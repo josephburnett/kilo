@@ -196,6 +196,11 @@ whether it was measured, fitted or estimated; `kilo model show` prints it.
 `BodyModel` (`kernel/mind/planner/model.h`, `mind/kilo/planner/model.py`)
 is the model built from them.
 
+The numbers the mind's motion loops act by (gains, limits, waits, counts) are
+in the same file, `[loops.*]`, a table per loop: the heading hold, the pose
+feed, the watch, the walk, the righting and the intent. All are chosen or
+tuned by hand; none is fitted to recordings yet.
+
 No other file may hold a body number. `mind/tests/test_one_model.py` fails
 if one does. When Kilo does something the model did not predict, the fix is
 to the model, or the gap is written in `docs/known-gaps-worklist.md`. A constant that
@@ -495,9 +500,9 @@ behaviour and the idle moves.
   a second, and 50 during a walk and the self-measurement. The walker plans
   each 20 ms tick against the last reading and the self-measurement looks
   for a tip that starts within a few ticks, so they need every tick. The
-  trick player's watch stops a move after five readings in a row off its
-  band, 0.2 s at 25 a second; at 50 it would stop 0.1 s sooner. 25 a second
-  halves the frame's cost: each is 41
+  trick player's watch stops a move on the second reading in a row past
+  the model's room (`[loops.watch]` `over_readings`), 0.04 s after the
+  first at 25 a second and 0.02 s at 50. 25 a second halves the frame's cost: each is 41
   bytes on the link and 43 in the recording, about 1 kB a second either way
   at 25 a second, a third of the recording at rest. More than 50 a second is
   not possible without a faster board tick: the board measures and sends
