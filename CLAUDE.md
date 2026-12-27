@@ -28,6 +28,11 @@ The second half of the strategy: use the data you have.
 - Never give him a deadline or a timed step. He gets to things when he gets to them.
 - Decisions about how Kilo looks or behaves are his. Ask before building, with options and a recommendation. Plain improvements (tests, diagnostics, honest error reports) need no permission; do them and say so.
 - Name remote keys by grid: columns A to C, rows 1 to 7 counted from the bottom.
+- Write to him in short, ordinary words. Say what the message is for first. No jargon, no builder detail, no file names, no tables or headings for show. Builder detail belongs in briefs and reports.
+- Small choices inside something he already approved (the exact look of a signal, a wording, a default) are yours: pick the simple, consistent one, do it, and mention it in a line. Ask him only about what changes how Kilo behaves at large, and never about what a recording can tell you.
+- Keep the Todoist project tidy: sections for decisions, for the next floor run, for measurements and for later; no made-up priorities; he answers in a task's comments, so read them; tick off what is answered.
+- Summarise a run with the run card (`python -m kilo.logs card`), read whole, never from cut-down output. "None" needs a count over the whole boot.
+- No typed limit is a fact. A limit that refuses a move is learned from what the recordings show he held or failed, and moved by recorded probes.
 
 ## The goal
 
@@ -75,6 +80,7 @@ The owner runs sessions in two places. Find out which one you are before you tou
 - Work lands on `main`. Push after every merge. Never force-push. Commit messages say what changed and why.
 - Heavy work goes to sub-agents in their own worktrees, each with a complete written brief. The main session reviews, merges, runs every suite, writes the card and talks to the owner.
 - Nothing is reported as done on the builder's word, the main session's included. A reviewer who did not build it, a fresh agent on the strongest model, checks the claim against the code: is the old code gone, is there one definition, do the tests check data, what remains. What it finds unfinished is fixed or goes on the worklist before the work is called done. Papering over a problem is the failure this exists to catch.
+- The reviewer is how "done" is decided; the main session never decides it. `docs/agents.md` holds the pattern: what the reviewer is told, what it may run, what it reports, and the common brief every builder gets. After each round of merges that passes every suite, send a fresh reviewer; send its findings back to the builders; send a fresh reviewer again. Tell the owner "done", or that a build is ready for Kilo, only in the reviewer's words.
 - A sub-agent does not push, merge, or touch the card or any machine. It does not start agents of its own.
 - Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once. The laptop has about 6 GB for Linux and has killed whole sessions when agents ran big jobs together: sub-agents run only the tests their change touches, at most 4 build jobs and 2 test workers, and the main session runs `tools/check-all.sh`.
 

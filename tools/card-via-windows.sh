@@ -32,7 +32,8 @@ ps() { powershell.exe -NoProfile -ExecutionPolicy Bypass "$@" | tr -d '\r'; }
 ps -Command "if (-not (Test-Path ${DRIVE}:\\)) { exit 3 }; if (-not (Test-Path ${DRIVE}:\\kernel7.img) -and (Get-ChildItem ${DRIVE}:\\ -Force | Where-Object { \$_.Name -ne 'System Volume Information' })) { exit 3 }" \
   || { echo "drive ${DRIVE}: is neither Kilo's card (no kernel7.img) nor an empty one: is the card in the reader? (DRIVE=F for another letter)" >&2; exit 1; }
 
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/kilo-card.XXXXXX")"
+# On disk, never /tmp: that is memory here, and a boot with pictures is larger than the memory free.
+STAGE="$(mktemp -d "${TMPDIR:-$REPO/build}/kilo-card.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/kilorec"
 WSTAGE="$(wslpath -w "$STAGE")"
