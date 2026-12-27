@@ -1265,20 +1265,23 @@ void test_battery_judges_every_asker() {
     st = b.play_status(h);
   }
   CHECKF(h != 0 && st == behaviour::Status::Success, "the behaviour's hi: %d", (int)st);
+  auto playing = [&](const char* name) {
+    return r.mind.player().playing() && std::strcmp(r.mind.player().trick()->name, name) == 0;
+  };
   r.run_ms(1000);
   r.key(key_code("A3"), 40);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(std::strncmp(r.mind.remote().last(), "hi started", 10) == 0, "%s", r.mind.remote().last());
+  CHECKF(r.recs().last("A3", KILO_KEY_OUTCOME_DONE) && playing("hi"), "%s", r.mind.remote().last());
   r.key(0x02, 3000);  // B6 stops it
   while (r.mind.player().busy()) r.pass();
   CHECK(r.mind.laptop_trick("hi") == nullptr);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(std::strncmp(r.mind.remote().last(), "hi started", 10) == 0, "%s", r.mind.remote().last());
+  CHECKF(r.recs().wished("laptop", KILO_WANT_STEP_STARTED) && playing("hi"), "%s", r.mind.remote().last());
   r.key(0x02, 3000);
   while (r.mind.player().busy()) r.pass();
   r.key(key_code("A1"), 40);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(std::strncmp(r.mind.remote().last(), "rear_up started", 15) == 0, "%s", r.mind.remote().last());
+  CHECKF(r.recs().last("A1", KILO_KEY_OUTCOME_DONE) && playing("rear_up"), "%s", r.mind.remote().last());
   r.key(0x02, 6000);
   while (r.mind.player().busy()) r.pass();
   CHECK(signals() == sig0 + 3);

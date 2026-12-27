@@ -1122,3 +1122,37 @@ Where the code is not yet one path, one model and one stream.
       mode, so he gets up by himself, also when he was switched on lying on
       his side. (c) The mode waits, lying still, until a key or the laptop
       first moves him, and then runs as after A5.
+180. **Some facts are said in words only.**
+    - Gap: no record or code carries them, so the laptop tools cannot count
+      them and the tests that guard them still compare wording (each marked
+      with this number): what he perceives (tilted, level, picked up,
+      startled), why nothing is saved to the card, that the flash's result
+      could not be written to the card, the camera driver's counters over
+      time, why the self-measurement ended early (`MEASURE_END` `ABORTED`) or
+      was refused (`KEY` `OTHER`: on USB power, not level), and why a body
+      image was refused (`FLASH` `REFUSED`). Reasons given to a caller as a
+      sentence: a bad `body.json`, a rear-up with no stand, a play the body
+      refused. `kilo status` tells what to do from the words of
+      `body-result.txt` ("next boot").
+    - Why: a changed sentence breaks a tool or a test, and a change of
+      behaviour behind an unchanged sentence goes unseen.
+    - To close: a `PERCEPT` record (which, begun or over); the card's state
+      and its reason as a record on change; a reason code in `FLASH`,
+      `MEASURE_END` and the refused `KEY` of C5 (there is one for USB power);
+      the camera's counters in the once-a-second record; then the marked
+      assertions read them.
+
+181. **B1 refused while he stands is recorded as a walk that could not start.**
+    - Gap: the key's reason is `WALK` (kernel/mind/remote/remote.cpp), though
+      nothing asked for a walk; the request beside it says `OTHER`.
+    - Why: counts of refused keys by reason put it with the wrong ones.
+    - To close: the key takes its reason from the request's answer.
+
+182. **`kilo card` and the analyses give their answers as printed text only.**
+    - Gap: `kilo card --status`, the notices of `kilo card` and `kilo update`,
+      `kilo find`, and the reports of `kilo.logs` have no data form for what
+      they say, so their tests compare the printed words.
+    - Why: a reworded line fails a test, and a wrong number in a kept
+      sentence need not.
+    - To close: each command puts what it found in one structure, prints from
+      it, and gives it with `--json`; its tests read that.

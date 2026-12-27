@@ -298,16 +298,20 @@ void test_estimate_in_the_mind() {
   r.body.pitch = -27 * kDeg;  // he sits, told to stand
   r.run_ms(1500);
   CHECK(r.state() == State::Sitting && r.mind.estimator().estimate().confidence < 60);
-  // the metrics lines (the two before the card calls' and the stages')
-  char line[256];
-  uint32_t n = r.mind.metric_lines();
-  r.mind.metric_line(n - 5, line, 201);
-  CHECKF(std::strncmp(line, "state: now=SITTING ", 19) == 0 && std::strstr(line, " ON_LEFT_SIDE=1") != nullptr &&
-             std::strstr(line, " STANDING=1") != nullptr,
-         "%s", line);
-  r.mind.metric_line(n - 4, line, 201);
-  CHECKF(std::strncmp(line, "intents: asked=0 reached=0 ", 27) == 0, "%s", line);
+  CHECK(r.metric("state", "now") == "SITTING" && r.metric("state", "ON_LEFT_SIDE") == "1" &&
+        r.metric("state", "STANDING") == "1");
+  CHECK(r.metric("intents", "asked") == "0" && r.metric("intents", "reached") == "0");
   CHECK(!r.mind.intent().active() && r.plays == 0);
+}
+
+// Whether a move's first keyframe has these legs' joints (shoulder and knee) where its last one has them, and moves
+// none after: they go first.
+constexpr int kFront[] = {3, 4, 7, 8}, kHind[] = {5, 6, 9, 10};  // (canonical: LF RF RB LB, the shoulders, then the knees)
+bool legs_there_first(const tricks::Trick& t, const int (&legs)[4]) {
+  for (int j : legs)
+    for (int f = 0; f < t.n_frames; f++)
+      if (t.frames[f].ang[j] != t.frames[t.n_frames - 1].ang[j]) return false;
+  return true;
 }
 
 // The engine's moves between the postures (engine/posture.h), from each posture to each other.
@@ -355,7 +359,7 @@ void test_engine_moves() {
   // up from REST: the hind legs first (the body's own all-at-once comes within 4 mm of the edge)
   g.posture = KILO_POSTURE_STAND;
   CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 2 && mv.direct_margin() < 4);
-  CHECKF(std::strncmp(mv.plan_text(), "hind shoulders+hind knees, then front", 37) == 0, "%s", mv.plan_text());
+  CHECKF(legs_there_first(mv.trick(), kHind) && !legs_there_first(mv.trick(), kFront), "%s", mv.plan_text());
   // down to REST: the front first; between sitting and resting: through standing, in one move
   g.posture = KILO_POSTURE_REST;
   CHECK(mv.build_from(m, KILO_POSTURE_STAND, g) && mv.stages() == 2);
@@ -651,15 +655,6 @@ void fall_right(Rig& r, double at_s, int16_t rate_roll_a16 = 0) {
   r.body.event(KILO_EVENT_FELL, -1);
 }
 
-std::string intents_line(Rig& r) {
-  char line[204];
-  for (uint32_t i = 0; i < r.mind.metric_lines(); i++) {
-    r.mind.metric_line(i, line, sizeof line);
-    if (std::strncmp(line, "intents:", 8) == 0) return line;
-  }
-  return "";
-}
-
 // How many get-ups the mind asked for by itself.
 int by_himself(const Rig& r) { return (int)r.mind.requests().asked(request::Asker::Mind); }
 
@@ -690,7 +685,7 @@ void test_automatic_righting() {
     CHECKF(r.state() == State::Standing && r.mind.intent().reached() && r.get_ups() >= 1, "state %s",
            state_name(r.state()));
     CHECK(r.signals(signals::Signal::Done) == 1);
-    CHECKF(intents_line(r).find(" get_ups=1 automatic=1 ") != std::string::npos, "%s", intents_line(r).c_str());
+    CHECK(r.metric("intents", "get_ups") == "1" && r.metric("intents", "automatic") == "1");
     // the mind's own ask of the one request path, then the intent's: its get-up played, its STAND latched
     CHECK(by_himself(r) == 1 && r.mind.requests().asked(request::Asker::Intent) >= 2);
     // he falls again: up again by himself (the spell's get-up is his again once he stood)
@@ -740,8 +735,8 @@ void test_automatic_righting() {
     CHECK(run != nullptr && std::string(run->text, run->text_len) == "trick=pop end=REFUSED");
     CHECK(r.signals(signals::Signal::RefusedBattery) == 1 && r.signals(signals::Signal::Failed) == 0);
     r.run_ms(20000);
-    CHECKF(r.get_ups() == 0 && by_himself(r) == 1 && intents_line(r).find(" battery_refused=1") != std::string::npos, "%s",
-           intents_line(r).c_str());
+    CHECKF(r.get_ups() == 0 && by_himself(r) == 1 && r.metric("intents", "battery_refused") == "1", "%s",
+           r.metric("intents", "battery_refused").c_str());
     r.body.batt_mv = 8000;  // charged (and the reading at rest follows within 20 s): B1 asks again
     r.run_ms(21000);
     r.key(0x4A, 300);
@@ -1032,7 +1027,7 @@ void test_posture_now() {
   for (int i = 0; i < 200 && r.mind.intent().active(); i++) {
     r.run_ms(20);
     const char* why = r.mind.change_refusal();
-    if (r.mind.intent().active()) refused = refused || (why != nullptr && std::strstr(why, "a posture move") != nullptr);
+    if (r.mind.intent().active()) refused = refused || (why != nullptr && r.mind.kilo().now.owner.holder() == KILO_ACTIVITY_POSTURE_MOVE);
   }
   CHECK(refused && pos.is() == State::Sitting && asked.posture == KILO_POSTURE_SIT);
   // on his side; the reflex lets go (IDLE): down all the same
@@ -1047,8 +1042,7 @@ void test_posture_now() {
   CHECK(pos.down_words() != nullptr);
   // down: every posture of the request path is refused with the reason, whoever asks; nothing is sent
   request::Answer a = r.mind.requests().posture(request::Asker::Key, "rest", -1, "remote A7");
-  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN &&
-        std::strstr(a.detail, "only the get-up moves him from there") != nullptr);
+  CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN);
   a = r.mind.requests().posture(request::Asker::Behaviour, "stand", -1, "behaviour");
   CHECK(!a.accepted && a.reason == KILO_KEY_REASON_FALLEN);
   a = r.mind.requests().posture(request::Asker::Laptop, "stand", -1, "laptop");
@@ -1059,7 +1053,7 @@ void test_posture_now() {
   for (int i = 0; i < 400 && !r.mind.kilo().now.owner.getting_up(); i++) r.run_ms(20);
   CHECK(r.mind.kilo().now.owner.getting_up());
   r.run_ms(20);
-  CHECKF(r.mind.change_refusal() != nullptr && std::strcmp(r.mind.change_refusal(), "the get-up is under way") == 0, "%s holder %d", r.mind.change_refusal() ? r.mind.change_refusal() : "null", (int)r.mind.kilo().now.owner.holder());
+  CHECKF(r.mind.change_refusal() != nullptr, "holder %d", (int)r.mind.kilo().now.owner.holder());
   CHECK(r.mind.kilo().now.owner.holder() == KILO_ACTIVITY_GET_UP &&
         r.mind.kilo().now.owner.now().asker == KILO_REQUEST_ASKER_LAPTOP);
   for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);

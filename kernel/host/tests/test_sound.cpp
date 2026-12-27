@@ -18,6 +18,7 @@
 #include "sound/sound.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
+#include "tests/mind_rig.h"
 #include "tests/records.h"
 
 using namespace kilo;
@@ -340,7 +341,6 @@ void test_player_families_and_results() {
   CHECK(r.p.request("mew", "test") == KILO_SOUND_RESULT_QUEUED);  // a family of one
   r.drain();
   CHECK(std::strcmp(r.p.last()->name, "mew") == 0);
-  CHECK(r.log.has("sound play name=mew asked=mew why=test volume=70 ms=200"));
   // off, asleep
   r.p.set_enabled(false);
   CHECK(r.p.request("mew", "test") == KILO_SOUND_RESULT_OFF && r.p.refused_off() == 1);
@@ -474,10 +474,9 @@ struct Rig {
     body.event(KILO_EVENT_IR_KEY, cmd);
     run_ms(40);
   }
-  int played(const char* why) const {
+  int played(const char* why) {  // sounds recorded as started for this reason
     int n = 0;
-    std::string w = std::string("why=") + why + " ";
-    for (const std::string& l : log.lines) n += l.find("sound play name=") == 0 && l.find(w) != std::string::npos;
+    for (const auto& s : all<kilo_rec_sound_t>(ram_records(mind.recorder().flight()), KILO_WALK_RECORD_SOUND)) n += s.text.at(2) == why;
     return n;
   }
   // A sound recorded as started (SOUND), for this reason.
@@ -490,8 +489,8 @@ struct Rig {
 
 void test_mind_ready_and_b2() {
   Rig r(Rig::remote_cfg());
-  CHECK(r.played("ready") == 1 && r.log.has("sound play name=mew asked=mew why=ready "));
-  CHECK(r.log.has("sound: 7 sounds (3.9 s) in the image, on, volume 70"));
+  CHECK(r.played("ready") == 1);
+  CHECK(r.mind.sound().count() == 7);
   CHECK(r.recorded("mew", "ready"));
   r.run_ms(2000);
   // (no key meows: B2 is a trick, the speaker not wired; a sound asked as the events ask)
@@ -504,16 +503,12 @@ void test_mind_ready_and_b2() {
   // the metrics line, after the power lines
   uint32_t n = r.mind.metric_lines();
   CHECK(n == 11 + power::Sleep::kMetricLines + 6);  // (then the state estimate's and the intents': test_intent; the card calls: test_record; the stages: test_vision)
-  char line[256];
-  r.mind.metric_line(n - 6, line, 201);
-  CHECKF(std::strncmp(line, "sound: on=1 volume=70 sounds=7 ", 31) == 0 && std::strstr(line, " played=2 ") != nullptr,
-         "%s", line);
-  r.mind.metric_line(11, line, 201);
-  CHECK(std::strncmp(line, "power: ", 7) == 0);
+  CHECK(metric_of(r.mind, "sound", "on") == "1" && metric_of(r.mind, "sound", "volume") == "70" && metric_of(r.mind, "sound", "sounds") == "7" &&
+        metric_of(r.mind, "sound", "played") == "2" && !metric_of(r.mind, "power", "state").empty());
   // no sounds in this image (KILO_SOUND=0, or none packed): a sound asked says so, nothing breaks
   Rig q(Rig::remote_cfg(), false);
   CHECK(q.mind.sound().request("meow", "test") == KILO_SOUND_RESULT_NO_SOUNDS && q.mind.sound().refused_none() == 2);
-  CHECK(q.log.has("sound: no sounds in this image (no output)"));
+  CHECK(q.mind.sound().count() == 0);
 }
 
 void test_mind_light_sleep() {

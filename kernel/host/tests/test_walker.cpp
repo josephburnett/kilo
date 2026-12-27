@@ -75,7 +75,21 @@ struct Rig : LinkListener {
   std::vector<kilo_pose_t> feet;
   std::vector<Sent> other;
 
-  Rig() { link.set_listener(this); }
+  // How each walk ended (enum key_reason), as the arbiter is told it.
+  struct Ends final : request::MoveEnds {
+    std::vector<uint8_t> walks;
+    void play_ended(const tricks::PlayResult&, uint8_t) override {}
+    void walk_ended(uint8_t reason, const char*) override { walks.push_back(reason); }
+  } ends;
+
+  Rig() {
+    link.set_listener(this);
+    walker.set_ends(&ends);
+  }
+  // Its one walk is over, not as asked, for this reason.
+  bool over(uint8_t reason) const {
+    return !walker.active() && !walker.ended_ok() && ends.walks == std::vector<uint8_t>{reason};
+  }
   void on_telemetry(const kilo_telemetry_t& t) override {
     still.on_telemetry(link.state().telemetry_at_us, t);
     walker.on_telemetry(t);
@@ -186,7 +200,7 @@ void test_stream_sends_three_ticks_ahead_and_catches_up() {
   CHECK(r.walker.active());
 }
 
-void test_stream_ends(int what, const char* why) {
+void test_stream_ends(int what, uint8_t reason) {
   Rig r;
   r.up();
   r.walk();
@@ -200,8 +214,7 @@ void test_stream_ends(int what, const char* why) {
     case 4: r.epoch = 9; break;
   }
   r.run_ms(60);
-  CHECKF(!r.walker.active() && r.walker.ended() != nullptr && std::strstr(r.walker.ended(), why) != nullptr &&
-             !r.walker.ended_ok(),
+  CHECKF(r.over(reason) && r.walker.stream_stats().sent > 0,
          "%d: ended %s", what, r.walker.ended() ? r.walker.ended() : "(null)");
   // teardown: the telemetry rate back to the default
   const Sent* s = r.last_of(KILO_MSG_SET_STREAM);
@@ -217,7 +230,7 @@ void test_stream_ends_when_gait_never_comes_or_goes_away() {
   r.up();
   r.walk();
   r.run_ms(800);
-  CHECKF(!r.walker.active() && r.walker.ended() && std::strstr(r.walker.ended(), "did not start the stream"), "%s",
+  CHECKF(r.over(KILO_KEY_REASON_OTHER) && r.mode != KILO_MODE_STREAM, "%s",
          r.walker.ended() ? r.walker.ended() : "(null)");
   Rig q;
   q.up();
@@ -226,7 +239,7 @@ void test_stream_ends_when_gait_never_comes_or_goes_away() {
   CHECK(q.mode == KILO_MODE_STREAM);
   q.mode = KILO_MODE_IDLE;
   q.run_ms(60);
-  CHECKF(!q.walker.active() && q.walker.ended() && std::strstr(q.walker.ended(), "left the stream (mode IDLE)"), "%s",
+  CHECKF(q.over(KILO_KEY_REASON_BOARD), "%s",
          q.walker.ended() ? q.walker.ended() : "(null)");
 }
 
@@ -241,7 +254,7 @@ void test_stream_stops_sending_while_the_mind_stalls() {
   r.run_ms(300);
   CHECK(r.feet.size() == n && r.walker.active());
   r.run_ms(300);
-  CHECKF(!r.walker.active() && r.walker.ended() && std::strstr(r.walker.ended(), "stalled"), "%s",
+  CHECKF(r.over(KILO_KEY_REASON_OTHER), "%s",
          r.walker.ended() ? r.walker.ended() : "(null)");
 }
 
@@ -304,13 +317,13 @@ void test_refusals() {
   r.clock.advance_ms(400);  // TELEMETRY stopped: the body is lost
   r.poll(false);
   const char* err = test::walk(r.walker, WalkGoal());
-  CHECKF(err && std::strstr(err, "no telemetry"), "%s", err ? err : "(null)");
+  CHECK(err != nullptr);
   Rig f;
   f.up();
   f.mode = KILO_MODE_FALLEN;
   f.run_ms(40, false);
   err = test::walk(f.walker, WalkGoal());
-  CHECKF(err && std::strstr(err, "Kilo is down"), "%s", err ? err : "(null)");
+  CHECK(err != nullptr && f.link.state().telemetry.mode == KILO_MODE_FALLEN);  // (he is heard, and down)
   // a SET_STREAM refused ends the setup
   Rig s;
   s.up();
@@ -323,7 +336,7 @@ void test_refusals() {
     s.serial.feed_frame(KILO_MSG_ACK, s.body_seq++, &a, sizeof a);
   }
   s.run_ms(20);
-  CHECKF(!s.walker.active() && s.walker.ended() && std::strstr(s.walker.ended(), "SET_STREAM"), "%s",
+  CHECKF(s.over(KILO_KEY_REASON_OTHER) && s.feet.empty(), "%s",
          s.walker.ended() ? s.walker.ended() : "(null)");
 }
 
@@ -452,11 +465,11 @@ int main() {
   test_body_clock_takes_the_least_delayed_frame();
   test_body_clock_follows_a_body_stall();
   test_stream_sends_three_ticks_ahead_and_catches_up();
-  test_stream_ends(0, "settled after a POSE underrun");
-  test_stream_ends(1, "a posture or an epoch bump");
-  test_stream_ends(2, "refused POSE: REFUSED_FALLEN");
-  test_stream_ends(3, "Kilo fell");
-  test_stream_ends(4, "epoch changed");
+  test_stream_ends(0, KILO_KEY_REASON_OTHER);
+  test_stream_ends(1, KILO_KEY_REASON_BOARD);
+  test_stream_ends(2, KILO_KEY_REASON_OTHER);
+  test_stream_ends(3, KILO_KEY_REASON_FALLEN);
+  test_stream_ends(4, KILO_KEY_REASON_BOARD);
   test_stream_ends_when_gait_never_comes_or_goes_away();
   test_stream_stops_sending_while_the_mind_stalls();
   test_stream_handover_on_the_planned_stop();

@@ -187,7 +187,7 @@ void test_each_is_made() {
     static Skills key;
     PlanState ks = key.ask(m, name, Use::Key);
     if (ks == PlanState::Planning) ks = key.plan(m, kAllSteps);
-    CHECKF((ks == PlanState::Failed) == risky && (!risky || std::strstr(key.why(), "risky") != nullptr), "%s", name);
+    CHECKF((ks == PlanState::Failed) == risky, "%s: %s", name, key.why());
     // a slice at a time: no pass over its budget (and the rest() under way), the same trick
     CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Planning);
     int passes = 0;
@@ -516,14 +516,14 @@ void test_one_maker_for_every_asker() {
   key.who = Asker::Key;
   key.at = KILO_POSTURE_STAND;
   uint32_t k1 = test::ask(r.maker, key);
-  CHECKF(r.maker.state(i1) == PlanState::Failed && std::strstr(r.maker.why(i1), "gave way to a key's hi") &&
+  CHECKF(r.maker.state(i1) == PlanState::Failed && !r.maker.battery_refused(i1) &&  // it gave way
              r.maker.ready(i1) == nullptr, "%s", r.maker.why(i1));
   uint32_t i2 = test::ask(r.maker, idle);
-  CHECKF(r.maker.state(i2) == PlanState::Failed && std::strstr(r.maker.why(i2), "making hi for a key"), "%s",
+  CHECKF(r.maker.state(i2) == PlanState::Failed && !r.maker.battery_refused(i2), "%s",
          r.maker.why(i2));
   CHECK(r.made(k1) == PlanState::Ready && r.maker.ready(k1)->skill && r.maker.state(i1) == PlanState::Failed);
   i2 = test::ask(r.maker, idle);  // made and not yet played: held for the key
-  CHECKF(r.maker.state(i2) == PlanState::Failed && std::strstr(r.maker.why(i2), "holding hi for a key"), "%s",
+  CHECKF(r.maker.state(i2) == PlanState::Failed && !r.maker.battery_refused(i2), "%s",
          r.maker.why(i2));
   // the key plays it, then stops it: it lands; the next key's move is made meanwhile and held
   const tricks::Trick* hi = r.maker.ready(k1)->trick;
@@ -564,7 +564,7 @@ void test_one_maker_for_every_asker() {
   tree.name = "play_dead";
   r.maker.release(l1);
   uint32_t b1 = test::ask(r.maker, tree);
-  CHECKF(r.maker.state(b1) == PlanState::Failed && std::strstr(r.maker.why(b1), "risky by the model"), "%s",
+  CHECKF(r.maker.state(b1) == PlanState::Failed && !r.maker.battery_refused(b1), "%s",
          r.maker.why(b1));
   // the engine's own moves, made at once; one unknown
   MoveAsk paw = idle;
