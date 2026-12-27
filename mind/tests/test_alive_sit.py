@@ -127,9 +127,10 @@ def test_no_worse_than_sit_on_kilo_as_recorded(mv, a, mirror):
 
 
 def test_the_sitting_looks_are_inside_the_head_s_reach():
-    src = _source()
-    pan = float(re.search(r"kSitLookPanDeg = ([\d.]+)", src).group(1))
-    lo, hi = (float(v) for v in re.search(r"kSitLookTiltLo = (-?[\d.]+), kSitLookTiltHi = (-?[\d.]+)", src).groups())
+    from kilo.protocol import kilo_spec
+
+    alive = kilo_spec.load()["loops"]["alive"]
+    pan, lo, hi = (float(alive[k]) for k in ("sit_look_pan_deg", "sit_look_tilt_lo_deg", "sit_look_tilt_hi_deg"))
     for j, (a, b) in ((0, (-pan, pan)), (1, (lo, hi))):
         r = BodyModel().joint_reach(j)
         assert r[0] <= a and b <= r[1], (j, r)
