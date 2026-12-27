@@ -29,7 +29,7 @@ from kilo import engine as E
 from kilo.tricks import checks as A
 from kilo.tricks import dynamics as D
 from kilo.tricks.legacy import POSTURE_DUR_TICKS
-from kilo.tricks.model import CANONICAL, JOINT_IDS, JOINT_NAMES, Posture
+from kilo.tricks.model import CANONICAL, JOINT_NAMES, Posture
 
 # the right hind shoulder re-seated, and as the EEPROM has it (it stops at -57)
 GEOMETRIES = {"as designed": "reseated", "as recorded": "eeprom"}

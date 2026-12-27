@@ -1,15 +1,11 @@
-// percepts: the perception aggregator the behaviour layer reads. A port of
-// kilo/perception/percepts.py (Percepts, Sample, extract) with a flag
-// view: each TELEMETRY feeds the IMU detector, and the ultrasonic
+// percepts: the perception aggregator the behaviour layer reads, with a
+// flag view: each TELEMETRY feeds the IMU detector, and the ultrasonic
 // one with the one range (perception/range.h) it was fed to. tap and startle read true for event_hold_s
 // (1 s) after their event.
 //
 // The mind feeds it from its LinkListener on every TELEMETRY, with the
 // link's arrival time; nothing locks or shares it (one cooperative loop).
-//
-// What differs: the 10 s TelemetryRing is not ported (no detector reads it:
-// the IMU keeps its own window); recent events are a ring of kRecent
-// instead of a deque of 256.
+// The last kRecent events are kept in a ring.
 #ifndef KILO_MIND_PERCEPTION_PERCEPTS_H
 #define KILO_MIND_PERCEPTION_PERCEPTS_H
 #include <stdint.h>
@@ -20,7 +16,7 @@
 namespace kilo {
 namespace perception {
 
-// percepts.py Sample: one telemetry sample, normalised.
+// One telemetry sample, normalised.
 struct Sample {
   double t;
   double pitch, roll;
@@ -32,7 +28,7 @@ struct Sample {
   bool same(const Sample& o) const;
 };
 
-// percepts.py _from_raw: a TELEMETRY as a Sample at time t (seconds).
+// A TELEMETRY as a Sample at time t (seconds).
 Sample sample_from_telemetry(const kilo_telemetry_t& m, double t);
 
 class Percepts {

@@ -24,7 +24,7 @@ bool same_identity(const kilo_hello_t& a, const kilo_hello_t& b) {
 SerialLink::SerialLink(Serial& serial, Clock& clock, Log& log, const LinkConfig& cfg)
     : serial_(serial), clock_(clock), log_(log), cfg_(cfg) {
   kilo_rx_init(&rx_);
-  // The TX seq starts somewhere else on every start (Python: random), so a
+  // The TX seq starts somewhere else on every start, so a
   // restarted mind does not repeat the (seq, type) of its previous life
   // inside the body's 500 ms de-dup window. The clock's low bits differ
   // from boot to boot by enough.

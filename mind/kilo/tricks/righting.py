@@ -42,7 +42,6 @@ from kilo import engine as E
 from kilo.planner.model import BodyModel
 
 from . import dynamics as D
-from . import model as M
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "falls_2026_11.json"
 JOINTS = D.JOINTS

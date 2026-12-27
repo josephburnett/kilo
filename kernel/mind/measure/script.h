@@ -166,7 +166,7 @@ class Script {
   Hist hist_[kHistory] = {};
 };
 
-// The rigid model's rest for feet (xs, zs) : all four feet on one plane
+// The rigid model's rest for feet (xs, zs): all four feet on one plane
 // (within kTouchMm), else the tripod of the tick before (prev) while possible, else the possible
 // tripod with the most margin; *support the feet down.
 constexpr real kTouchMm = (real)0.1;

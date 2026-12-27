@@ -1,7 +1,6 @@
 // consts: message classes and link timings the link needs beyond what the
 // generated header gives (kilo_msg_kind, kilo_msg_is_goal, kilo_msg_is_query,
-// kilo_msg_has_epoch). Python counterpart: kilo/link/consts.py and
-// LinkConfig in kilo/link/serial_link.py.
+// kilo_msg_has_epoch).
 #ifndef KILO_MIND_LINK_CONSTS_H
 #define KILO_MIND_LINK_CONSTS_H
 #include <stdint.h>
@@ -10,26 +9,25 @@
 namespace kilo {
 
 // The data reply that answers a query (HELLO_REQ -> HELLO, ...), 0 for
-// none. The C header lacks consts.REPLIES (protocol/gen.py emits it for
-// Python only), so it is listed here; kernel/host/tests/test_names.cpp
-// checks it against protocol/py/kilo_protocol.py's QUERY_REPLY.
+// none. protocol/gen.py emits this table for Python only, so it is listed
+// here; kernel/host/tests/test_names.cpp checks it against protocol/py/kilo_protocol.py's QUERY_REPLY.
 uint8_t query_reply(uint8_t type);
 
 // A goal latched by the link and refreshed (every goal but HEARTBEAT).
 inline bool is_latched_goal(uint8_t type) { return kilo_msg_is_goal(type) && type != KILO_MSG_HEARTBEAT; }
-// consts.EPOCH_GOALS = consts.MOTION_GOALS: goals whose payload starts with
+// The motion goals: goals whose payload starts with
 // the epoch byte (SET_POSTURE, SET_HEAD, SET_BODY_POSE). Cleared on an
 // epoch change.
 inline bool is_epoch_goal(uint8_t type) { return kilo_msg_is_goal(type) && kilo_msg_has_epoch(type); }
 // A Pi->body stream (POSE): sent as made, never acked, refreshed or retried.
 inline bool is_stream_out(uint8_t type) { return type < 0x80 && kilo_msg_kind(type) == KILO_KIND_STREAM; }
-// consts.CLEARING_EVENTS: events that clear the motion goals whatever the epoch.
+// Events that clear the motion goals whatever the epoch.
 inline bool is_clearing_event(uint8_t code) {
   return code == KILO_EVENT_FELL || code == KILO_EVENT_WATCHDOG || code == KILO_EVENT_LOW_BATTERY;
 }
 
 // EVENT JOINT_TRAVEL's arg: the joint (legacy id 0..15) asked past the end of its servo's travel, and by
-// how much, in quarter degrees (asked - reached, signed 12 bits). Python: kilo.logs.decode.joint_travel.
+// how much, in quarter degrees (asked - reached, signed 12 bits). The laptop reads it in kilo.logs.decode.joint_travel.
 inline uint8_t joint_travel_joint(int16_t arg) { return (uint8_t)((uint16_t)arg >> 12); }
 inline int16_t joint_travel_cut_q4(int16_t arg) {
   int16_t q = (int16_t)((uint16_t)arg & 0xFFFu);
@@ -54,7 +52,7 @@ constexpr T from_a16(T a16) { return a16 / (T)16; }
 // 30 and 20 B a second on the link, 32 and 22 B a second in the recording.
 constexpr uint8_t kRecordStreamDiv = 50;
 
-// Timings (serial_link.py LinkConfig), from the spec where it has them.
+// Timings, from the spec where it has them.
 struct LinkConfig {
   uint32_t heartbeat_idle_us = KILO_HEARTBEAT_IDLE_MS * 1000u;  // HEARTBEAT after this much TX silence
   uint32_t liveness_window_us = KILO_MIND_ALIVE_MS * 1000u;     // autonomous TX only while the mind is alive

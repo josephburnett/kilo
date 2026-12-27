@@ -328,21 +328,18 @@ Where the code is not yet one path, one model and one stream.
     - To close: typed records; the stamp taken on arrival.
 
 42. **Parts of the mind exist again in Python.**
-    - Gap: behaviour, perception, the state estimate, the link client and
-      the trick recordings' reader repeat the kernel.
+    - Gap: the trick recordings' reader (`mind/kilo/logs/trickrec.py`)
+      repeats the kernel's player.
     - Why: each change is made twice or the copy goes stale.
     - To close: the laptop replays recordings through the kernel's code
       (`mind/kilo/core/`); the copies deleted.
 
-43. **A learned number still leaves made files to commit.**
-    - Gap: the intent layer's table (`kernel/mind/intent/gen_intent.py`)
-      and the golden vectors made on the live model are generated from it
-      and committed, so a learned number is not in until they are remade;
-      the live model's fit to old plays is not reported.
-    - Why: it slows the learning, and a file can lag the model.
-    - To close: the intent table made at build, as the protocol's files
-      are; the vectors on the frozen model; those fits in `kilo.logs
-      errors`.
+43. **The live model's fit to old plays is not reported.**
+    - Gap: a change to a learned number is not checked against the plays
+      already recorded.
+    - Why: a number can get better for the newest run and worse for the
+      rest, unseen.
+    - To close: those fits in `kilo.logs errors`.
 
 44. **Body numbers typed outside the spec.**
     - Gap: `kilo.measure.hold`'s STAND has the knees' signs reversed
@@ -416,8 +413,7 @@ Where the code is not yet one path, one model and one stream.
       walking bench on the Pi has no body to plan on when built in; the
       remote keeps its own last posture asked as a fallback; the tick
       and the servo's response are typed again on the laptop; the
-      laptop's behaviour and body copies still call him fallen by the
-      board's mode alone; the board's REST support is its own table, not
+      board's REST support is its own table, not
       the model's (making it the model's costs board bytes); recordings
       before POSTURE have their start posture guessed from the first
       reading.
@@ -576,7 +572,9 @@ Where the code is not yet one path, one model and one stream.
       stages run as stages. The older derivations (the state estimate, the
       watch, the battery, the planner's prediction) are still classes that
       write their own records, with no budget and no timing of their own.
-      The laptop runs none of the mind's code over a recording (item 42).
+      The laptop runs four of them over a recording (`kilo.logs states`,
+      `replay`, the walk's error and the watch on a move), not the rest,
+      and compares only the watch with what was recorded.
     - Why: a derived value that cannot be derived again cannot be checked.
     - To close: each of them made a stage in the table, and one program on
       the laptop that runs the stages over a recording and compares.
@@ -743,3 +741,28 @@ Where the code is not yet one path, one model and one stream.
     - Why: a lean of his own body is seen as an error of the move.
     - To close: the feet's heights in `planner/model.h` and
       `engine/rest.h` with it; the walks' recorded roll predicted no worse.
+
+130. **Some of the mind's tests judge by the log's wording.**
+    - Gap: checks in `kernel/host/tests/` (`test_host`, `test_flash`,
+      `test_update`, `test_camera`, `test_sound`) look for sentences in
+      the log.
+    - Why: a reworded line breaks a test though nothing went wrong, and a
+      fact with no record cannot be learned from.
+    - To close: each fact a record or a state the test reads
+      (`kernel/host/tests/records.h`).
+
+131. **Something rushing at him startles him only by luck.**
+    - Gap: in the random mode a fast approach gives the startle a score of
+      0.42 against 0.35 for idling, plus noise
+      (`kernel/mind/behaviour/`).
+    - Why: the same rush makes him brace one time and not the next.
+    - To close: the owner chooses: always startle, leave it to chance, or
+      leave it to the distance guard; the scores follow.
+
+132. **The Pi's build warns of number formats.**
+    - Gap: eleven `%d` for an `int32_t`, which is a `long` there
+      (`engine/predict.cpp`, `engine/skill.cpp`, `intent/intent.cpp`,
+      `tricks/model.cpp`, `tricks/player.cpp`).
+    - Why: harmless on the Pi, but a warning that matters is lost among
+      them.
+    - To close: casts, then the Pi's build with `-Werror` as the laptop's.

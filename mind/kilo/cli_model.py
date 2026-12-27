@@ -19,9 +19,9 @@
 
 Everything about Kilo's body is in the spec: protocol/model.toml, kept by hand, and
 protocol/learned.toml, what his recordings teach. The code reads it through the generated bindings and
-kilo.planner.model.BodyModel. ``fit --apply`` edits learned.toml and remakes the golden vectors made from the live model, and the intent layer's state estimate's table and
-steps (the moves themselves the engine makes in the mind from the model). It never commits and never touches Kilo or
-his card: the owner looks at ``git diff``, runs the test suites and decides.
+kilo.planner.model.BodyModel. ``fit --apply`` edits learned.toml and remakes the bindings (the moves, the state
+estimate's table and the rest the mind makes from the model it is built with). It never commits and never touches
+Kilo or his card: the owner looks at ``git diff``, runs the test suites and decides.
 """
 
 from __future__ import annotations
@@ -221,29 +221,12 @@ def _metrics_of(tree: Path) -> dict:
     return json.loads(r.stdout)
 
 
-VECTORS = ("behaviour", "perception", "intent")
-
-
 def regenerate(tree: Path, say=print) -> list[str]:
-    """Everything made from the spec and committed, remade in ``tree``. Returns what failed. (The rear-up is made from
-    the model on the robot each time, kernel/mind/engine/rear.h: nothing to regenerate.)"""
-    failed: list[str] = []
-
-    def step(what: str, r: subprocess.CompletedProcess) -> bool:
-        if r.returncode != 0:
-            failed.append(f"{what}: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300])
-        return r.returncode == 0
-
-    if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
-        return failed
-    say("  the state estimate's table and the intents (kernel/mind/intent/gen_intent.py)")
-    step("gen_intent.py", _run(tree, ["kernel/mind/intent/gen_intent.py"]))
-    for name in VECTORS:
-        gen = tree / "kernel" / "host" / "tests" / f"gen_{name}_vectors.py"
-        if gen.exists():
-            say(f"  the {name} golden vectors")
-            step(gen.name, _run(tree, [str(gen)], stdout=gen.with_name(f"{name}_vectors.txt")))
-    return failed
+    """The bindings made from the spec, remade in ``tree``. Returns what failed. (The mind makes its moves and tables
+    from the model it is built with: nothing else to regenerate.)"""
+    say("  the bindings (protocol/gen.py)")
+    r = _run(tree, ["protocol/gen.py"])
+    return [] if r.returncode == 0 else ["protocol/gen.py: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300]]
 
 
 def report(before: dict, after: dict) -> str:

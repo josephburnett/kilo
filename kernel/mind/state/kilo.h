@@ -65,7 +65,7 @@ struct Kilo {
   Body body;
   Now now;
   // The pack's marks from the move table the mind judges by (MindConfig::battery_moves).
-  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), perception::Stillness(body), perception::Range(), Posture(), Pose(), Activity(), camera::State(), Want()} {}
+  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), perception::Stillness(body), perception::Range(), Posture(body), Pose(), Activity(), camera::State(), Want()} {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
 };

@@ -1,1 +1,2 @@
-"""The serial link to the body: framing (codec), message packing, transports and SerialLink."""
+"""The body link's bytes on the laptop: framing (codec), message packing, a pty's transport. The link itself is
+the mind's (kernel/mind/link)."""

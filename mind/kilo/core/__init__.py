@@ -1,5 +1,5 @@
-"""The mind's own code on the laptop: kernel/mind's body model, engine, predictor and rest finder, and the
-trick dynamics, as a library (kernel/host/core/core.h), called through ctypes.
+"""The mind's own code on the laptop: kernel/mind's body model, engine, predictor and rest finder, its
+detectors and state estimate, and the trick dynamics, as a library (kernel/host/core/core.h), called through ctypes.
 
 There is no Python copy of any of it, and no text between the two: a call takes and fills plain structs.
 Those and the calls are declared in the C++ headers and nowhere else: ``header`` reads them there

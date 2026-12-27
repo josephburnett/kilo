@@ -15,8 +15,7 @@
 
 namespace kilo {
 
-// A byte stream (the body link's UART). Python counterpart:
-// kilo/link/transport.py's Transport, minus the blocking read timeout.
+// A byte stream (the body link's UART).
 class Serial {
  public:
   // Up to n bytes into buf: the count, 0 when nothing has arrived, -1 when

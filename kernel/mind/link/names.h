@@ -1,7 +1,5 @@
 // names: printable names for message types and the spec's enums, for log
-// lines. Python counterpart: the name dicts in kilo/link/consts.py (NAMES,
-// EVENTS, ACK_STATUS, MODES, RESET_CAUSES, CONFIG_STATES), which come from
-// the generated module; these come from the generated proto/kilo_names.h
+// lines, from the generated proto/kilo_names.h
 // (kernel/host/tests/test_names.cpp checks them against
 // protocol/py/kilo_protocol.py).
 //
@@ -18,10 +16,9 @@ const char* ack_status_name(uint8_t status);
 const char* mode_name(uint8_t mode);
 const char* reset_cause_name(uint8_t cause);
 const char* config_state_name(uint8_t state);
-// A kilo_frame_status, in kilo/link/codec.py's error kinds where they exist
-// ("bad_cobs", "bad_crc", "bad_length", "unknown_type", "overflow"); the C
-// codec also tells a bad payload length apart: "bad_payload_len" (Python
-// reports it as "bad_length" too).
+// A kilo_frame_status, in the words the laptop's codec uses (kilo/link/codec.py:
+// "bad_cobs", "bad_crc", "bad_length", "unknown_type", "overflow"), and
+// "bad_payload_len", which that codec calls "bad_length" too.
 const char* frame_status_name(uint8_t status);
 
 }  // namespace kilo

@@ -4,12 +4,10 @@
 namespace kilo {
 namespace planner {
 
-static real round2(double v) {  // half to even
-  double s = v * 100.0;
+static real round2(double v) {
+  const double s = v * 100.0 + 0.5;
   int64_t i = (int64_t)s;
   if ((double)i > s) i--;
-  double d = s - (double)i;
-  if (d > 0.5 || (d == 0.5 && (i & 1))) i++;
   return (real)((double)i / 100.0);
 }
 

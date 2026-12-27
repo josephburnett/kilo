@@ -99,13 +99,14 @@ int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, flo
   return planner::best_lag({s.data(), n, 0, n}, 0, max_ticks, ticks, quality);
 }
 
-const char* kc_lies(float pitch, float roll) {
+const char* kc_lies(const kc_body* b, float pitch, float roll) {
   using intent::Cmd;
   intent::State s;
   if (intent::attitude_class(a16(pitch), a16(roll), &s)) return intent::state_name(s);
+  const intent::Table table(*b);
   constexpr Cmd kAsked[] = {Cmd::Stand, Cmd::Sit, Cmd::Rest};
   for (Cmd c : kAsked) {
-    s = intent::classify(a16(pitch), a16(roll), c, intent::State::Unknown).state;
+    s = intent::classify(a16(pitch), a16(roll), c, intent::State::Unknown, table).state;
     if (s != intent::State::Unknown) return intent::state_name(s);
   }
   return intent::state_name(intent::State::Unknown);

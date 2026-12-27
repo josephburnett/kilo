@@ -9,9 +9,9 @@ namespace behaviour {
 
 namespace {
 
-const uint16_t kSadBeep[3][2] = {{64, 120}, {60, 120}, {55, 300}};  // library.py SAD_BEEP
+const uint16_t kSadBeep[3][2] = {{64, 120}, {60, 120}, {55, 300}};
 
-// Python round(x, 1) (the look angles are never exact halves)
+// To a tenth of a degree.
 double round1(double x) { return d_round(x * 10.0) / 10.0; }
 
 const char* name_with(char* buf, uint32_t cap, const char* pre, double v, const char* post) {
@@ -76,7 +76,7 @@ Status LookRandom::run(Context& ctx) {
 
 Status LookToward::run(Context& ctx) {
   const BehaviourPercepts& p = ctx.percepts;
-  // float(p.get("stimulus_pan", p.get("face_pan", 0.0)) or 0.0)
+  // toward the stimulus, else the face, else ahead
   double pan = p.has_stimulus_pan ? p.stimulus_pan : p.has_face_pan ? p.face_pan : 0.0;
   double tilt = p.has_stimulus_tilt ? p.stimulus_tilt : p.has_face_tilt ? p.face_tilt : 0.0;
   return look_at(ctx, name(), pan, tilt);

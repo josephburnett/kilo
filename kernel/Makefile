@@ -107,9 +107,7 @@ CPPFLAGS += $(CIRCLE_DEFINES)
 # The whole mind core as on the host (kernel/host/Makefile FPFLAGS), so the
 # maths the host tests check is the maths that runs here: no fused
 # multiply-add (the planner's slot-end prediction must equal what it then
-# computes; perception and behaviour compute in double as Python does, and
-# their golden tests compare against Python's rounding), sqrt as an
-# instruction.
+# computes), sqrt as an instruction.
 FPFLAGS := -ffp-contract=off -fno-math-errno
 $(BUILD)/mind/%.o: CPPFLAGS += $(FPFLAGS)
 # The picture's arithmetic is long loops over whole numbers: at -O3 the compiler does several pixels at once.
