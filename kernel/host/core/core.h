@@ -281,6 +281,8 @@ struct kc_limit_says {
   int32_t says, group, held, gave;
   float kgcm, asks_s;
 };
+// A move's balance by the plays of his body in its design now (limits::balance), by the spec's evidence.
+void kc_balance(const char* move, int tips, int in_a_corner, kc_limit_says* out);
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* out);
 
 // ---- the predictor and the rest finder

@@ -9,8 +9,14 @@ A limit that refuses a move is not typed: it is what the recorded plays show.
   A play in which he did not rise by the watch's own rule (NOT_UP, kernel/mind/watch/stages.h; learn.legs) shows that
   the group that carried the most GAVE under its curve, counted up to that reading. A play stopped for anything else
   says nothing of the servos. Plays with the same curve are one row, with how many they are.
-- **Balance** ([limits.balance]): per move, of its design now, how often it ended with him on his feet, how often the
-  watch stopped it as off balance, and how often he went over.
+- **Balance** ([limits] plays): per move, body and design, how often it ended with him on his feet, how often the
+  watch stopped it as off balance, how often he went over (kernel/host/core/falls.h), and how often his legs gave way.
+
+Both are of the same plays, those of the body he has now ([[bodies]]; whose a recording is: record/reader.h body()).
+What other bodies did, and other designs, stays in the plays table as history and gives no credit. Their servos' loads
+are not in it: the one model is of his body now, and would put its weight on another's plays.
+
+    python -m kilo.logs limits [--json]     each move, what it asks, what the evidence says of it now, and the history
 
 A play counts as today's model sees it: when the model changes, so do the curves. ``python -m kilo.logs refresh``
 writes both from the whole folder every time, so a limit can move either way; nothing else does.
@@ -18,6 +24,7 @@ writes both from the whole folder every time, so a limit can move either way; no
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -26,9 +33,10 @@ from typing import Any
 
 from kilo import engine
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 GROUPS = tuple(P.ServoGroup)
-_TABLES = re.compile(r"^\[limits\]\n.*?^\[limits\.balance\]\n(?:[a-z][a-z0-9_]* = .*\n)*", re.M | re.S)
+_TABLES = re.compile(r"^\[limits\]\n.*?^plays = \[\n.*?^\]\n", re.M | re.S)
 
 
 @dataclass
@@ -41,11 +49,12 @@ class Load:
 
 
 @dataclass
-class Balance:
-    design: int
+class Plays:
+    """How a move's plays on one body, of one design, ended."""
     held: int = 0
     off: int = 0
     fell: int = 0
+    gave: int = 0
     boots: list[int] = field(default_factory=list)
 
 
@@ -53,7 +62,7 @@ class Balance:
 class Evidence:
     held: list[Load] = field(default_factory=list)
     gave: list[Load] = field(default_factory=list)
-    balance: dict[str, Balance] = field(default_factory=dict)
+    plays: dict[tuple[str, int, int], Plays] = field(default_factory=dict)  # (move, body, design)
 
 
 def keys(s: Any, p: Any, to_s: float | None) -> tuple[list[tuple], str]:
@@ -121,8 +130,9 @@ def _loads(ev: Evidence, s: Any, p: Any, fact: Any, body: Any) -> None:
             _add(ev.held, p.name, g, c[g], fact.boot)
 
 
-def evidence(paths: list[str | Path], body: Any = None) -> Evidence:
-    """All of it, from the recordings in ``paths``, by the model ``body`` (default the one built in)."""
+def evidence(paths: list[str | Path], body: Any = None, of: int = P.BODY) -> Evidence:
+    """All of it, from the recordings in ``paths``, by the model ``body`` (default the one built in); the loads: of the
+    body ``of`` ([[bodies]]; default the one he has)."""
     from kilo.logs import battery, flight, learn, watch
 
     ev, seen = Evidence(), set()
@@ -138,32 +148,35 @@ def evidence(paths: list[str | Path], body: Any = None) -> Evidence:
             if fact is None or fact.key in seen:
                 continue
             seen.add(fact.key)
-            _loads(ev, s, p, fact, body)
-            design = P.MOVE_DESIGNS.get(p.name)
-            if design is not None and p.event.design == design and fact.outcome in ("held", "off balance", "fell"):
-                b = ev.balance.setdefault(p.name, Balance(design))
+            whose = s.rec.says["body"]
+            if whose == of:
+                _loads(ev, s, p, fact, body)
+            if p.name in P.MOVE_DESIGNS and fact.outcome in ("held", "off balance", "fell"):
+                b = ev.plays.setdefault((p.name, whose, p.event.design), Plays())
                 b.held += fact.outcome == "held"
                 b.off += fact.outcome == "off balance"
                 b.fell += fact.outcome == "fell"
+                b.gave += learn.legs(fact) == "gave way"
                 b.boots.append(fact.boot)
     for rows in (ev.held, ev.gave):
         rows.sort(key=lambda r: (r.group, r.past_s, r.move))
-    ev.balance = dict(sorted(ev.balance.items()))
+    ev.plays = dict(sorted(ev.plays.items()))
     return ev
 
 
 # ---- learned.toml ------------------------------------------------------------------------------
 
 def text(ev: Evidence) -> str:
-    out = ["[limits]"]
+    out = ["[limits]", f"body = {P.BODY}"]
     for name, rows in (("load_held", ev.held), ("load_gave", ev.gave)):
         out.append(f"{name} = [")
         out += [f'  {{ move = "{r.move}", group = "{r.group.name}", plays = {len(r.boots)}, first_boot = {min(r.boots)}, '
                 f"last_boot = {max(r.boots)}, past_s = [{', '.join(f'{x:.2f}' for x in r.past_s)}] }}," for r in rows]
         out.append("]")
-    out += ["", "[limits.balance]"]
-    out += [f"{name} = {{ design = {b.design}, held = {b.held}, off = {b.off}, fell = {b.fell}, "
-            f"first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}" for name, b in ev.balance.items()]
+    out.append("plays = [")
+    out += [f'  {{ move = "{name}", body = {body}, design = {design}, held = {b.held}, off = {b.off}, fell = {b.fell}, '
+            f"gave = {b.gave}, first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}," for (name, body, design), b in ev.plays.items()]
+    out.append("]")
     return "\n".join(out) + "\n"
 
 
@@ -171,5 +184,74 @@ def with_evidence(learned: str, ev: Evidence) -> str:
     """learned.toml with its [limits] replaced by this evidence."""
     m = _TABLES.search(learned)
     if m is None:
-        raise ValueError("no [limits] followed by [limits.balance] in learned.toml")
+        raise ValueError("no [limits] with its plays in learned.toml")
     return learned[:m.start()] + text(ev) + learned[m.end():]
+
+
+# ---- what each move may do now -------------------------------------------------------------------
+
+def _asked() -> dict[str, dict[str, Any]]:
+    """What each named move asks of him by the predictor, as the engine makes it now; the way of a posture that asks most."""
+    from kilo.tricks.model import CANONICAL
+    from kilo.tricks.skills import ENGINE_SKILLS
+
+    def put(t: Any, start: str) -> dict[str, Any]:
+        rows = [(f.dur, f.hold, int(f.easing), [-128 if f.angles[j] is None else round(f.angles[j]) for j in CANONICAL]) for f in t.frames]
+        return engine.predict(rows, start)
+
+    out = {name: engine.skill(name)[1] for name in ENGINE_SKILLS}
+    for name, (t, _) in (("rear_up", engine.rear()), ("wash_face", engine.paw_wash()), ("pee", engine.pee()), ("stretch", engine.stretch())):
+        out[name] = put(t, "stand")
+        if name == "rear_up":
+            out[name]["tips"] = 0  # (its maker checked its attitudes itself: tricks/player.cpp balance_check)
+    for name, to, starts in (("be_standing", "stand", ("sit", "rest")), ("be_sitting", "sit", ("stand", "rest")),
+                             ("be_resting", "rest", ("stand", "sit"))):
+        out[name] = max((put(engine.posture(a, to)[0], a) for a in starts), key=lambda q: q["load_kgcm"])
+    return out
+
+
+def table() -> list[dict[str, Any]]:
+    """Per move: what it asks, what the mind says of it by the evidence (limits/limits.h, both checks), its plays."""
+    history: dict[str, list[dict[str, Any]]] = {}
+    for r in kilo_spec.load()["limits"]["plays"]:
+        history.setdefault(r["move"], []).append(r)
+    out = []
+    for name, q in _asked().items():
+        load = engine.limit(q["past_s"])
+        bal = engine.balance(name, bool(q["tips"]), q["tip_model"] > 0)
+        tips = bool(q["tips"]) and bal["says"] == P.LimitSays.NONE and name in P.MOVE_DESIGNS
+        out.append({"move": name, "load_kgcm": round(q["load_kgcm"], 2), "tips": tips, "balance": bal, "load": load,
+                    "plays": history.get(name, [])})
+    return out
+
+
+def _words(r: dict[str, Any]) -> str:
+    says = P.LimitSays
+    bal, load = r["balance"], r["load"]
+    if r["tips"]:
+        return "refused: the model says he tips over"
+    if bal["says"] == says.FAILS:
+        return f"refused: fell {bal['gave']} of {bal['gave'] + bal['held']}"
+    asks = f"{load['group'].name.lower().replace('_', ' ')} past {load['kgcm']:.1f} for {load['asks_s']:.2f} s"
+    if load["says"] in (says.UNTRIED, says.FAILS):
+        return f"refused: {'untested' if load['says'] == says.UNTRIED else 'gave way before'} ({asks})"
+    if load["says"] == says.PROBE:
+        return f"probe: a step past what he has shown ({asks})"
+    return "probe: not played yet on this body" if bal["says"] == says.PROBE else "plays"
+
+
+def main(args: Any) -> int:
+    rows = table()
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    print(f"body {P.BODY}: {P.BODIES[P.BODY]}\n(plays: held/stopped off balance/fell; no credit from another body or design)")
+    for r in rows:
+        now, before = [], []
+        for h in r["plays"]:
+            here = h["body"] == P.BODY and h["design"] == P.MOVE_DESIGNS[r["move"]]
+            text = f"{h['held']}/{h['off']}/{h['fell']}" + ("" if not h["gave"] else f", legs gave way {h['gave']}")
+            now.append(text) if here else before.append(f"body {h['body']} design {h['design']}: {text}")
+        print(f"{r['move']:13s} {r['load_kgcm']:5.2f} kg cm  {_words(r)}; now {now[0] if now else 'none' if r['move'] in P.MOVE_DESIGNS else 'not counted'}"
+              + (f"; before: {'; '.join(before)}" if before else ""))
+    return 0

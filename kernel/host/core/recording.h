@@ -16,6 +16,7 @@ struct kr_says_t {
   uint32_t bad_records, garbage, bytes, blocks_at, blocks_bytes;
   int32_t meta_bytes, typed, bare, restart_asked;
   int64_t start_us;  // the mind's start on its clock (START); -1: not in the data
+  int32_t body;      // whose it is ([[bodies]]; record/reader.h body()); 0: not known
 };
 
 // A stretch of the recording's bytes (a MARK's word, key or value: of the text it was given).
@@ -50,6 +51,7 @@ struct kr_play {
   uint32_t run;
   int32_t made;
   int64_t begin_us, play_us, end_us, stop_us, watch_stop_us;
+  int64_t fell_us;  // he fell in it, here (falls.h)
   int32_t base_tick;
   char reason[32], why[256];
   int32_t speed, mirror, design, by;

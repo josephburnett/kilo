@@ -575,7 +575,7 @@ surprise_share = 0.25          # of the room: a smaller error is not listed
 match_deg = 4.0                # deg: a move whose every reading is within this of the model matches it
 start_ms = 15000               # ms: the loop's passes before this are the start's (the card, the USB scan)
 told_ms = 500                  # ms: a refusal told twice (the key, the wish, the request) is told within this
-after_ms = 3000                # ms: a fall this soon after a move's end is that move's
+settled_ms = 1000              # ms: a fall is a move's until he has been upright this long after its end, or his next move begins (kernel/host/core/falls.h). Rests on the recorded falls: from 100 to 1500 it counts them alike; the "hi" that fell 1.6 s after its stop was never upright between, three that came 2.4 to 4 s after a move he had ended upright were not that move's
 body_ms = 1500                 # ms: how long a posture asked of the board outside every play and walk is looked at
 body_again_ms = 2000           # ms: the same posture asked again within this is the same move
 body_deg = 3.0                 # deg: ...and it moved him when his pitch or his roll changed by this much
@@ -904,6 +904,27 @@ trick_every_s = 40.0           # s: the mean wait between two tricks (drawn from
 trick_speed = 0.75             # the engine's tricks at this tempo (1.0: their own pace)
 trick_wait_s = 10              # s: a trick asked for waits this long for him to sit or stand ...
 trick_settle_s = 0.6           # s: ...and starts no sooner than this after he does
+
+# His bodies: a new one here whenever his hardware changes in what he weighs, where, or what his joints do (a pack,
+# a part added or moved, a servo). The last is the one a build is for: it is compiled in, every block of a recording
+# says it (START body), and only the plays of this body count as evidence of what he can do ([limits],
+# kernel/mind/limits/limits.h): what another body held says nothing of this one.
+#   id          1 up, in order
+#   first_boot  the first boot he had it in; left out until known. A boot from it on is of this body whatever its
+#               START says (record/reader.h body()): it dates the recordings from before START, and the boots of a
+#               build that did not know of the change yet. Body 2's is where the pack's dip in the same moves falls
+#               from 291 to 1250 mV in boot 35 to 102 to 197 in boots 36 and 37; the owner's report of the change
+#               is data/observations/new-battery-and-camera.md. When the camera came is not known to the boot.
+#   what        what changed
+[[bodies]]
+id = 1
+first_boot = 1
+what = "as built: the first battery pack (weighed 58 g), the Pi on his back, no camera"
+
+[[bodies]]
+id = 2
+first_boot = 36
+what = "a heavier pack (the seller's 106 g) fixed further back, and a camera on his head; none of it weighed"
 
 # Each move's design number, by the name it is asked for (the key table, `kilo trick`, the log): the
 # original's tricks (kernel engine/skill_table.cpp), the rear-up (engine/rear.h), the face wash

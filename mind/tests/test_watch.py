@@ -148,12 +148,12 @@ def test_the_random_modes_own_tricks_are_not_refused(name, base):
 
 
 def test_the_play_line_with_and_without_its_design():
-    """The mind's play line carries the move's design number (spec [designs]) when it has one (an older
+    """The mind's play line carries the move's design number (spec [designs]) when it has one, else 1 (an older
     recording's play, read by kilo.logs.events)."""
     for text, name, mirrored, design, tick in [
         ("trick hi: playing (id 3, speed 64/64, design 1), from body tick 812", "hi", False, 1, 812),
         ("trick rear_up: playing (id 4, speed 64/64, mirrored, design 2), from body tick 9", "rear_up", True, 2, 9),
-        ("trick be_standing: playing (id 215, speed 64/64), from body tick 7", "be_standing", False, None, 7),
+        ("trick be_standing: playing (id 215, speed 64/64), from body tick 7", "be_standing", False, 1, 7),
     ]:
         (p,) = events.plays(flight.of_log(f"1 I {text}\n"))
         assert (p.trick, p.mirror, p.design, p.base_tick) == (name, mirrored, design, tick)

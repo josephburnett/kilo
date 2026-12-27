@@ -327,9 +327,17 @@ Every move takes the same path, whoever asked for it.
    limit is come up to over runs and never jumped past. The watch is on in a
    probe as in any move, and its recording moves the limit, up or down. His
    balance is judged the same way beside the predictor's verdict: a named move
-   he fell in as often as he held it is refused, and one that tips only if his
-   centre of mass is off by what the model does not know is a probe until a
-   play shows it holds. A get-up is never refused for what it asks: nothing
+   that has not played yet is a probe, unless the model says plainly that he
+   tips, and one he fell in as often as he held it is refused. A fall is a
+   move's until he has been upright a second after it
+   (`kernel/host/core/falls.h`). All of this counts only for the body he has
+   (`[[bodies]]` in `protocol/model.toml`: a new pack or a new part is a new
+   body) and for the move as it is made now (`[designs]`): what a lighter body
+   held says nothing of this one. So a new body starts with every move a probe
+   or untested, and a move refused for his falls stays refused until his body
+   or its design changes. The older plays are kept as history. Every recording
+   says which body it is of. `python -m kilo.logs limits` lists every move:
+   what it asks, whether it may play and why, and its plays. A get-up is never refused for what it asks: nothing
    is safer. The check that refused a move, and what the plays said of it, are
    recorded (`VERDICT` `refused`, `limit`).
    Every move asked for by name (the original Nybble's tricks, the rear-up,

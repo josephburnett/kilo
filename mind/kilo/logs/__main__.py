@@ -23,6 +23,8 @@
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose, every held pose against today's model,
                               the trot's rock against the model's pendulum, each walk's turn, ground travel and
                               swing against [model.travel] (kilo.logs.learn; the whole-boot check prints them for its boot)
+    python -m kilo.logs limits [--json]   each move: what it asks of him, whether he may play it by what the recordings
+                              show (plays, probe, refused), its plays on this body and before (kilo.logs.limits)
     python -m kilo.logs walks [FILE|DIR ...] [--json]   every walk against [model.travel] and the fits
                               (kilo.logs.walks)
     python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every
@@ -130,6 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
     le.add_argument("--only", default=None, metavar="LIST",
                     help="these tables: strength,margin,charge,corrections,poses,rock,walks")
     le.add_argument("--json", action="store_true")
+    lm = sub.add_parser("limits", help="each move: what it asks of him, whether he may play it by what his recordings show "
+                                       "(plays, probe, refused), and its plays on this body and before (kilo.logs.limits)")
+    lm.add_argument("--json", action="store_true")
     wk = sub.add_parser("walks", help="every walk against the model's travel: turning, the own turn, ground travel "
                                       "against a wall, the swing per step, and the fits (kilo.logs.walks)")
     wk.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings or folders (default: data/)")
@@ -297,6 +302,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import learn
 
         return learn.main(args)
+    if args.cmd == "limits":
+        from kilo.logs import limits
+
+        return limits.main(args)
     if args.cmd == "walks":
         from kilo.logs import walks
 

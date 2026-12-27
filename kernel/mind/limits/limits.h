@@ -10,6 +10,10 @@
 // level. A curve asks as much as another where it is no shorter at any level. A step is one load level heavier and
 // [model.servo] probe_step_s longer; what another group held is a step too (the servos are of one kind). Plays that
 // gave way under what more plays held are left out: it was not the load.
+// The evidence is of the body he has ([[bodies]]): what another one held or fell in is history (spec [limits] plays)
+// and no credit. Whether he keeps his balance in a move is shown by the plays of that move in its design now
+// ([designs]), so a new body or a new design starts with none and its first play is a probe; and a move refused for
+// his falls stays refused until one of the two changes: on this body, made this way, the recordings say he falls.
 #ifndef KILO_MIND_LIMITS_LIMITS_H
 #define KILO_MIND_LIMITS_LIMITS_H
 #include <stdint.h>
@@ -49,8 +53,10 @@ struct Verdict {
 };
 // The servos: the worst of the groups. NONE: no group is past the first level.
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, engine::real step_s);
-// The balance of `move` as `design`: HELD or FAILS (he fell); NONE: neither recorded.
-Verdict balance(const Evidence& e, const char* move, uint16_t design);
+// The balance of `move` as `design` (0: no named move): HELD or FAILS (he fell in as many as he held, or more). Neither
+// recorded: PROBE, but where the model says he tips (tips) and not only with his centre of mass off by what it may
+// be (in_a_corner): NONE.
+Verdict balance(const Evidence& e, const char* move, uint16_t design, bool tips, bool in_a_corner);
 
 }  // namespace limits
 }  // namespace kilo

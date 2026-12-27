@@ -19,11 +19,9 @@ numbers and titles).
      fixed offset gives; a hind servo's give could (inference). The model
      counts the most seen (`tripod_lean_deg` 3.7). The battery and the camera
      he has now are not in the model's masses (its battery is 58 g). With
-     the seller's 106 g the rear-up's heaviest load is 1.60 kg cm, not 1.43,
-     and it is a probe and no longer a move he has been shown to hold. The
-     recordings are all put to one model: once the weight is changed, the
-     plays with the old pack must be put to the old weight (`[limits]` would
-     else credit him with loads he never carried).
+     the seller's 106 g the rear-up's heaviest load is 1.60 kg cm, not 1.43.
+     The evidence of what he holds (`[limits]`) counts only this body's plays,
+     but puts them to the old weight, as it does the moves it judges.
    - Why: every tip to the side.
    - To close: the kitchen scale under the left feet, then the right; the
      stands' lean from item 12. Weighed as he is now, with the battery and
@@ -568,14 +566,14 @@ Where the code is not yet one path, one model and one stream.
 
 50. **The body changed and the learned numbers did not start again.**
     - Gap: a new battery (heavier, further back) and a camera are on him.
-      The masses, the centre of mass, the turning and ground numbers and
-      the servo loads are the old body's; only the battery table has a
-      boot it starts from. The percent curve, the tired mark and the
+      The masses, the centre of mass, and the turning and ground numbers are
+      the old body's; only the battery table and the evidence of what he can
+      do (`[limits]`) start with the body he has. The percent curve, the tired mark and the
       resting curve are the old pack's.
     - Why: every prediction of tipping and load rests on the old body.
     - To close: weigh him and the parts; the self-measurement off the
-      charger; one boot from which every learned number counts, as the
-      battery table has; a floor run checked move by move.
+      charger; every learned number from the plays of this body only
+      (`record/reader.h` `body()`); a floor run checked move by move.
 
 51. **He does not know he is on the charger.**
     - Gap: a boot run on the charger reads the charger's voltage, and he
@@ -933,11 +931,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: both read the card's numbers.
 
 162. **Moves too far past what he has done to try.**
-    - Gap: the high five, the handstand and the push-up hold 0.9 to 1.2 kg cm
-      on the hind shoulders for about 3 s, where the most shown is about half
-      a second; the angry pose is as far past on the front shoulders, and
-      boxing holds 0.8 for 3 s. They are refused as untested, and nothing he
-      plays lies between, so probing never reaches them.
+    - Gap: boxing, the high five, the hands up and the check-around hold
+      their loads for 2 to 6 s, where this body has shown a second at the
+      most. They are refused as untested, and nothing he plays lies between,
+      so probing never reaches them. The angry pose, the handstand, the hug,
+      the play dead and the push-up are refused because the model says he
+      tips. `python -m kilo.logs limits` lists them all.
     - Why: a move that always refuses does nothing for him.
     - To close: the owner says for each: a version whose hold starts short and
       grows a quarter of a second a run, a design that loads him less, or
@@ -1037,3 +1036,29 @@ Where the code is not yet one path, one model and one stream.
     - Why: a leg could fold on the way down from a probe.
     - To close: put the landing's keys to the predictor as the move's are.
 
+173. **What he holds rests on few plays of the body he has.**
+    - Gap: three boots with the new pack hold plays (`[[bodies]]` 2, from boot
+      36): most moves have none or one. One held play lets a move play, even
+      where the model says he tips; one fall and one held play refuse it. The
+      boot the body changed is taken from the pack's dip, and the camera may
+      have come some boots later. A pack change is still told twice: the body
+      in `[[bodies]]`, the battery table by `--new-pack` (`test_data` holds
+      them together).
+    - Why: a move plays, or does not, by chance.
+    - To close: each move three times on this body; `--new-pack` replaced by a
+      body that says it has a new pack.
+
+174. **A fall nobody can place.**
+    - Gap: a fall is a move's until he has been upright for `settled_ms`
+      after it or the next move begins (`kernel/host/core/falls.h`). A hand
+      that tips him before then counts against the move, and so does a posture
+      the board took him to on the way (boot 8, one idle move).
+    - Why: falls refuse moves.
+    - To close: the owner's reports of handling (`data/observations/`) read
+      with the falls; the idle moves of old minds left out.
+
+175. **How lively he is at each battery level was taken out unasked.**
+    - Gap: he no longer slows down as the pack empties; one tired mark is
+      left. The owner has not been asked whether he wants it back.
+    - Why: how he behaves is the owner's to decide.
+    - To close: ask him.

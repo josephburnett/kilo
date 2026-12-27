@@ -3,9 +3,20 @@
 # change to the live model breaks no test of a property. protocol/gen.py --frozen generates the protocol with
 # this [model] in place of the live one; the kernel's unit tests are built on it and the Python tests load it
 # (protocol/frozen.py). What Kilo needs of the live model is tested in kernel/host/tests/test_requirements.cpp.
-# [limits], what his recordings show he can do, is frozen with it, for the same reason: every fetch changes it.
+# [[bodies]] and [limits], what his recordings show he can do, are frozen with it, for the same reason: every fetch
+# changes them.
 # Its keys are the live [model]'s (gen.py refuses one missing or extra); its numbers change only when a test
 # of a property needs a body it does not have.
+
+[[bodies]]
+id = 1
+first_boot = 1
+what = "as built: the first battery pack (weighed 58 g), the Pi on his back, no camera"
+
+[[bodies]]
+id = 2
+first_boot = 36
+what = "a heavier pack (the seller's 106 g) fixed further back, and a camera on his head; none of it weighed"
 
 [model]
 foot_r_mm = 6
@@ -150,6 +161,7 @@ on_back_roll_deg = 176.8
 rear_shank_mm = 5.0
 
 [limits]
+body = 2
 load_held = [
   { move = "kick", group = "FRONT_SHOULDER", plays = 8, first_boot = 26, last_boot = 44, past_s = [0.03, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "pop", group = "FRONT_SHOULDER", plays = 1, first_boot = 44, last_boot = 44, past_s = [0.05, 0.05, 0.02, 0.02, 0.02, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
@@ -175,14 +187,14 @@ load_gave = [
   { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 21, last_boot = 21, past_s = [2.72, 2.69, 2.65, 2.63, 2.49, 2.44, 2.39, 2.37, 2.37, 1.54, 0.00] },
   { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 20, last_boot = 20, past_s = [4.42, 4.39, 4.35, 4.33, 4.11, 4.06, 4.01, 3.99, 3.99, 1.86, 0.00] },
 ]
-
-[limits.balance]
-butt_up = { design = 1, held = 2, off = 0, fell = 0, first_boot = 32, last_boot = 37 }
-handshake = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
-hi = { design = 1, held = 2, off = 1, fell = 0, first_boot = 32, last_boot = 44 }
-kick = { design = 1, held = 4, off = 0, fell = 0, first_boot = 32, last_boot = 44 }
-pop = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
-rear_up = { design = 4, held = 4, off = 2, fell = 1, first_boot = 31, last_boot = 44 }
-scratch = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
-table = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
-wave_head = { design = 1, held = 1, off = 0, fell = 0, first_boot = 35, last_boot = 35 }
+plays = [
+  { move = "butt_up", body = 2, design = 1, held = 2, off = 0, fell = 0, gave = 0, first_boot = 32, last_boot = 37 },
+  { move = "handshake", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "hi", body = 2, design = 1, held = 2, off = 1, fell = 0, gave = 0, first_boot = 32, last_boot = 44 },
+  { move = "kick", body = 2, design = 1, held = 4, off = 0, fell = 0, gave = 0, first_boot = 32, last_boot = 44 },
+  { move = "pop", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "rear_up", body = 2, design = 4, held = 4, off = 2, fell = 1, gave = 0, first_boot = 31, last_boot = 44 },
+  { move = "scratch", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "table", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "wave_head", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 35, last_boot = 35 },
+]

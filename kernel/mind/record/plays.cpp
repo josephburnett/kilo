@@ -341,7 +341,15 @@ std::vector<Span> maintenance_not_limp(const Recording& r) {
 
 std::vector<Play> plays(const Recording& r, int64_t lo, int64_t hi) {
   std::vector<Play> out = r.typed() ? plays_from_records(r, lo, hi) : plays_from_text(r, lo, hi);
-  for (Play& p : out) p.get_up = p.trick == engine::kPopName || old_get_up(p.trick);
+  for (Play& p : out) {
+    p.get_up = p.trick == engine::kPopName || old_get_up(p.trick);
+    if (p.design > 0) continue;
+    // A mind that did not say it: design 1, but the rear-up on the hind feet and the tail (it gathers first) is 2.
+    p.design = 1;
+    if (p.trick == "rear_up")
+      for (const Item& i : r.items())
+        if (i.kind == KILO_WALK_RECORD_PLAY_FRAME && r.as<kilo_rec_play_frame_t>(i).run == p.run && r.text(i, 0) == "gather") p.design = 2;
+  }
   return out;
 }
 

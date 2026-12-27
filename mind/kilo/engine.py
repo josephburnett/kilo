@@ -337,6 +337,15 @@ def limit(past_s, rows=None, body: BodyModel | None = None) -> dict:
     return dict(d, says=P.LimitSays(d["says"]), group=P.ServoGroup(d["group"]))
 
 
+def balance(move: str, tips: bool = False, in_a_corner: bool = False) -> dict:
+    """What the recorded plays of the body he has say of his balance in ``move`` in its design now: {says, held, gave (the
+    plays he fell in)}. tips, in_a_corner: the predictor's word (``predict``'s tips, tip_model > 0)."""
+    o = _new("kc_limit_says")
+    core.lib().kc_balance(move.encode(), int(tips), int(in_a_corner), C.byref(o))
+    d = core.as_dict(o)
+    return {"says": P.LimitSays(d["says"]), "held": d["held"], "gave": d["gave"]}
+
+
 def tripod(angles, body: BodyModel | None = None) -> dict:
     """The hind feet and tail tripod's statics of eleven joint angles (canonical order; kernel/mind/engine/
     rear.h tripod()): {pitch, hip_h, ..., sh, kn, given, room}."""

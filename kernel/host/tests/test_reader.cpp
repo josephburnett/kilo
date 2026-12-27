@@ -26,10 +26,10 @@ constexpr int64_t kT0 = 5000000;
 struct Tape {
   std::vector<uint8_t> mem = std::vector<uint8_t>(16 * record::kBlockBytes);
   FlightStore f;
-  explicit Tape(uint16_t format = 0) {  // 0: a mind from before START
-    const kilo_rec_start_t s = {1000000, 0, format};
+  explicit Tape(uint16_t format = 0, uint16_t body = 0, uint32_t boot = 7) {  // 0: a mind from before START
+    const kilo_rec_start_t s = {1000000, 0, format, body};
     f.attach(mem.data(), (uint32_t)mem.size(), format != 0 ? &s : nullptr);
-    f.set_boot(7);
+    f.set_boot(boot);
   }
   void put(uint8_t kind, int64_t t, const std::string& s) { CHECK(f.append(kind, (uint64_t)t, s.data(), (uint32_t)s.size())); }
   template <class T>
@@ -256,6 +256,20 @@ void test_every_block_says_the_format() {
   for (uint16_t format = 13; format <= KILO_HOST_WALK_FORMAT; format++) every_block_says(format);
 }
 
+// [[bodies]]: 1 from the first boot, 2 from boot 36. START says which the build was for; the boots dated since say it of a
+// recording from before START, and of a build that did not know yet.
+void test_whose_body_it_is() {
+  const struct { uint16_t format, says; uint32_t boot; uint16_t body; } of[] = {
+      {0, 0, 7, 1}, {0, 0, 35, 1}, {0, 0, 36, 2}, {KILO_HOST_WALK_FORMAT, 1, 40, 2}, {KILO_HOST_WALK_FORMAT, 2, 3, 2}, {KILO_HOST_WALK_FORMAT, 9, 50, 9}};
+  for (const auto& x : of) {
+    Tape w(x.format, x.says, x.boot);
+    w.frame(kT0, KILO_MSG_TELEMETRY, telemetry(1, 0));
+    Recording r;
+    CHECK(open(w.bytes(), &r));
+    CHECKF(r.body() == x.body, "boot %u, START %u: body %u", (unsigned)x.boot, (unsigned)x.says, (unsigned)r.body());
+  }
+}
+
 void test_the_file_it_is_kept_in() {
   Tape w;
   w.frame(kT0, KILO_MSG_TELEMETRY, telemetry(1, 0));
@@ -377,6 +391,7 @@ int main() {
   test_facts_come_from_records();
   test_the_formats_before_start();
   test_every_block_says_the_format();
+  test_whose_body_it_is();
   test_the_file_it_is_kept_in();
   test_a_saved_log();
   test_mark_lines();

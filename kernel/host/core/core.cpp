@@ -407,6 +407,10 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 }
 
 // ---- the predictor and the rest finder
+void kc_balance(const char* move, int tips, int in_a_corner, kc_limit_says* o) {
+  const limits::Verdict v = limits::balance(limits::spec_evidence(), move, tricks::move_design(move), tips != 0, in_a_corner != 0);
+  *o = {v.says, v.group, v.held, v.gave, 0, 0};
+}
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* o) {
   ServoLoad asks;
   memcpy(asks.past_s, past_s, sizeof asks.past_s);

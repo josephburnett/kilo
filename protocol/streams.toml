@@ -153,7 +153,7 @@ PLAY_BEGIN = { kind = "command", from = "mind", rec = "PLAY_BEGIN", hz = 0, lapt
 PLAY_END = { kind = "belief", from = "mind", rec = "PLAY_END", hz = 0, laptop = ["logs/events.py", "logs/index.py"] }
 PLAY_STOP = { kind = "command", from = "mind", rec = "PLAY_STOP", hz = 0, laptop = ["logs/events.py", "logs/watch.py"] }
 PLAY_VERDICT = { kind = "residual", from = "mind", rec = "PLAY_VERDICT", hz = 0, laptop = ["logs/events.py", "logs/battery.py", "logs/watch.py"] }
-START = { kind = "timing", from = "mind", rec = "START", hz = 0, laptop = ["core/run_card.cpp", "logs/flight.py"] }
+START = { kind = "timing", from = "mind", rec = "START", hz = 0, laptop = ["core/run_card.cpp", "logs/flight.py", "logs/limits.py"] }
 TRICK_CHOICE = { kind = "command", from = "mind", rec = "TRICK_CHOICE", hz = 0, laptop = ["logs/boot.py"] }
 PLAY_START = { kind = "command", from = "mind", rec = "PLAY_START", hz = 0, laptop = ["core/run_card.cpp", "logs/trickrec.py", "logs/watch.py"] }
 PLAY_FRAME = { kind = "command", from = "mind", rec = "PLAY_FRAME", hz = 0, laptop = ["logs/trickrec.py", "logs/battery.py"] }

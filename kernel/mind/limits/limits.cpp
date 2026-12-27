@@ -104,14 +104,16 @@ Verdict load(const Evidence& e, const engine::ServoLoad& asks, real step_s) {
   return worst;
 }
 
-Verdict balance(const Evidence& e, const char* move, uint16_t design) {
+Verdict balance(const Evidence& e, const char* move, uint16_t design, bool tips, bool in_a_corner) {
   Verdict v;
+  if (design == 0) return v;
   for (uint32_t i = 0; i < e.n_balance; i++) {
     const BalanceRow& r = e.balance[i];
     if (r.design != design || !str_eq(r.move, move)) continue;
     v.held = r.held, v.gave = r.fell;
     v.says = shown(r.held, r.fell);
   }
+  if (v.says == KILO_LIMIT_SAYS_NONE && (!tips || in_a_corner)) v.says = KILO_LIMIT_SAYS_PROBE;
   return v;
 }
 

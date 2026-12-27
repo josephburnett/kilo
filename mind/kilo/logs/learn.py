@@ -183,8 +183,6 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
     tel = s.telemetry()
     bat = battery.readings(s)
     rest = battery.PackAtRest(s)
-    fell_at = [f.t_us for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Event)
-               and f.msg.code == P.EventCode.FELL]
     out: list[PlayFact] = []
     for p, j in judged:
         if p.reason in ("FAILED", "REFUSED"):
@@ -197,8 +195,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         # the watch's verdict, or its stop (PLAY_STOP cause WATCH; an older run's "stopping" line): a stop asked
         # for (a key, the distance guard, the behaviour, the battery, a new play) says nothing of his balance
         watch_stop = e is not None and e.watch_stop_us is not None
-        fell = p.reason == "FELL" or any(p.t_us <= t <= end + 500_000 for t in fell_at)
-        if fell:
+        if e is not None and e.fell_us is not None:
             outcome = "fell"
         elif off or watch_stop:
             outcome = "off balance"
@@ -888,7 +885,6 @@ class HeldRun:
     model_roll: float
     d_nose_up: float
     d_roll: float
-    outcome: str
     source: str = ""
 
 
@@ -914,7 +910,6 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
         cut = None
         if j.get("onset"):
             cut = p.t_us + int(j["onset"]["at_s"] * 1e6)
-        outcome = "held" if p.reason == "DONE" and not j.get("off_balance") else             "off balance" if j.get("off_balance") else "stopped"
         reads = [(((m.tick - base + 0x8000) & 0xFFFF) - 0x8000, -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
         lag = round(engine.servo_s() / TICK_S)  # ticks: a key's pose is read this long after it
         n = len(pred)
@@ -931,7 +926,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
                 mr = sum(pred[k]["roll"] for k in range(f, g + 1)) / (g - f + 1)
                 out.append(HeldRun(p.name, boot, p.t_us, (f, g), sup, round((hi - lo) * TICK_S, 2), len(w), round(mn, 2),
                                    round(mr, 2), round(sum(a for a, _ in w) / len(w) - mn, 2),
-                                   round(sum(b for _, b in w) / len(w) - mr, 2), outcome, source))
+                                   round(sum(b for _, b in w) / len(w) - mr, 2), source))
             f = g + 1
     return out
 

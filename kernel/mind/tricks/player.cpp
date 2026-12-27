@@ -431,18 +431,18 @@ bool TrickPlayer::predict_step(uint64_t now) {
 }
 
 // His balance in it: what its recorded plays show (limits/limits.h), and for a move whose maker did not check its
-// attitudes itself, the predictor's tips. A named move that tips only with the model's centre of mass off by what
-// it may be is a probe; one that has been shown to hold plays.
+// attitudes itself, the predictor's tips. A named move that has not played yet on this body with this design is a
+// probe, unless the model says he tips with the weight where it has it; one that has been shown to hold plays.
 bool TrickPlayer::balance_check() {
   if (trick_->flags & kTrickFallOk) return true;  // he lies
   const uint16_t design = move_design(trick_->name);
-  limits::Verdict v = design != 0 ? limits::balance(evidence_, trick_->name, design) : limits::Verdict();
   const bool tips = result_.predicted && pred_.tips && trick_->track_a16 == nullptr;
-  if (tips && v.says == KILO_LIMIT_SAYS_NONE && design != 0 && pred_.tip_model > 0) v.says = KILO_LIMIT_SAYS_PROBE;
+  const limits::Verdict v = limits::balance(evidence_, trick_->name, design, tips, pred_.tip_model > 0);
   if (v.refuses()) {
     result_.refused = KILO_MOVE_CHECK_FALLS;
     result_.limit = v;
-    format(error_, sizeof error_, "refused: he fell in %u of its plays and held in %u", (unsigned)v.gave, (unsigned)v.held);
+    format(error_, sizeof error_, "refused: he fell %u of %u on this body (%u) with this design (%u)", (unsigned)v.gave,
+           (unsigned)(v.gave + v.held), (unsigned)KILO_BODY, (unsigned)design);
   } else if (tips && v.says == KILO_LIMIT_SAYS_NONE) {
     result_.refused = KILO_MOVE_CHECK_TIPS;
     format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
@@ -472,7 +472,7 @@ bool TrickPlayer::load_check() {
   engine::ServoLoad asks;
   asks.add(pred_.load, (engine::real)kSpeedUnity / speed_);  // (slower holds longer)
   const limits::Verdict v = limits::load(evidence_, asks, model_.probe_step_s);
-  if (v.says > result_.limit.says) result_.limit = v;
+  if (v.says >= result_.limit.says) result_.limit = v;  // (a probe on both counts: the load says how far)
   const int load = planner::round_i(pred_.load_kgcm * 100), level = planner::round_i(v.kgcm * 100);
   const int s = planner::round_i(v.asks_s * 100);
   char asked[120] = "";
