@@ -198,6 +198,11 @@ class Alive {
   bool trick_playing() const;
   // One of the small moves plays (sitting, standing or the flinch).
   bool move_playing() const { return owner_.small_move(); }
+  // The posture the small move that plays is made from and comes back to (SITTING, the flinch too, or STANDING);
+  // UNKNOWN: none plays.
+  intent::State moves_from() const;
+  // Something close: a standing small move back to standing over a few ticks, once.
+  void give_way();
   // The last trick started (its name, "" before the first), how many, how many failed.
   const char* last_trick() const { return lib_name_; }
   uint32_t tricks_played() const { return tricks_; }
@@ -212,9 +217,6 @@ class Alive {
   uint32_t moves() const { return moves_; }
   uint32_t moves_of(AliveMove m) const { return counts_[(int)m]; }
   AliveMove last_move() const { return last_; }
-  // The tricks the small moves play.
-  const tricks::Trick& sit_trick() const { return trick_; }
-  const tricks::Trick& stand_trick() const { return stand_; }
   void metrics_line(char* out, uint32_t n) const;
   // For the tests: plan one move as poll() would, nothing sent (the pose drawn into *pose when not null);
   // scale: the body's share (and a sitting move's amplitude) as poll() scales it down after the model said

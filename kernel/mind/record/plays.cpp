@@ -333,6 +333,11 @@ std::vector<Span> sleeps(const Recording& r, int64_t lo, int64_t hi) {
 std::vector<Span> maintenance(const Recording& r, int64_t lo, int64_t hi) {
   return spans(r, lo, hi, [](const kilo_now_activity_t& a) { return a.holder == KILO_ACTIVITY_MAINTENANCE; });
 }
+std::vector<Span> maintenance_not_limp(const Recording& r) {
+  return spans(r, INT64_MIN, INT64_MAX, [](const kilo_now_activity_t& a) {
+    return a.holder == KILO_ACTIVITY_MAINTENANCE && !(a.flags & KILO_ACTIVITY_FLAGS_LIMP);
+  });
+}
 
 std::vector<Play> plays(const Recording& r, int64_t lo, int64_t hi) {
   std::vector<Play> out = r.typed() ? plays_from_records(r, lo, hi) : plays_from_text(r, lo, hi);

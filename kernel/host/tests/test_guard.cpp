@@ -280,7 +280,7 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
     r.pass();
     // a small sitting move (not the guard's lean back) that starts while the walk back runs or before the
     // state estimate has him sitting
-    if (!before && r.mind.player().busy() && r.mind.player().trick() == &r.mind.alive().sit_trick() &&
+    if (!before && r.mind.alive().moves_from() == intent::State::Sitting &&
         r.mind.alive().last_move() != behaviour::AliveMove::Flinch &&
         (r.mind.walker().active() || r.mind.estimator().state() != intent::State::Sitting))
       a.early = true;
@@ -1298,7 +1298,7 @@ void test_alive_waits_for_the_posture() {
   for (int i = 0; i < 6000 / 4; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);  // still standing
   CHECKF(r.a.moves() == 0 && !r.player.busy(), "%u moves while standing", r.a.moves());
   for (int i = 0; i < 6000 / 4 && r.a.moves() == 0; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_SIT);
-  CHECK(r.a.moves() == 1 && r.player.busy() && r.player.trick() == &r.a.sit_trick());
+  CHECK(r.a.moves() == 1 && r.a.moves_from() == intent::State::Sitting);
 }
 
 // A play refused after one that ended (its end posture taken, the goal it latched cleared at its end): no
@@ -1329,9 +1329,9 @@ void test_alive_after_a_refusal() {
   bool sat = false;
   for (int i = 0; i < 12000 / 4 && r.a.moves() == moves; i++) {
     r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);
-    sat = sat || (r.player.busy() && r.player.trick() == &r.a.sit_trick());
+    sat = sat || (r.a.moves_from() == intent::State::Sitting);
   }
-  CHECKF(r.a.standing() && r.a.moves() == moves + 1 && r.player.trick() == &r.a.stand_trick() && !sat &&
+  CHECKF(r.a.standing() && r.a.moves() == moves + 1 && r.a.moves_from() == intent::State::Standing && !sat &&
              r.a.looks() == looks,
          "standing %d moves %u looks %u sat %d", (int)r.a.standing(), r.a.moves(), r.a.looks(), (int)sat);
 }
@@ -1517,7 +1517,7 @@ void test_alive_through_the_mind() {
         r.posture_goal() != KILO_POSTURE_STAND)
       r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
     r.pass();
-    if (r.mind.alive().move_playing() && r.mind.player().trick() == &r.mind.alive().stand_trick()) {
+    if (r.mind.alive().moves_from() == intent::State::Standing) {
       stood = true;
       CHECK((r.mind.player().trick()->joint_mask & 0x7u) == 0x7u);
     }

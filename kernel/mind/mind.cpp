@@ -241,7 +241,8 @@ void Mind::poll() {
   link_.poll();
   req_.board(link_.connected());
   host_.collect();  // a relayed CAL or PARAM_*: the body's answer, before anyone else uses the command slot
-  reading_.poll(!walker_.active() && !measure_.active());  // the slot is theirs while they set up
+  // a walk and the self-measurement set the board up through the one command slot
+  reading_.poll(!kilo_.now.owner.walking() && !kilo_.now.owner.measuring());
   stats(now);
   lap("the link");
   walker_.poll();
@@ -287,9 +288,7 @@ void Mind::poll() {
   righting_step();
   // something close while a standing move of the alive layer plays: the move gives way first (back to
   // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops)
-  if (kilo_.now.owner.small_move() && player_.trick() == &alive_.stand_trick() && guard_.zone() != guard::Zone::Green &&
-      !player_.stopping())
-    alive_.stop();
+  if (guard_.zone() != guard::Zone::Green) alive_.give_way();
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);
@@ -553,8 +552,10 @@ void Mind::signal_events() {
 
 // Maintenance, from the laptop: the mode first, so that nothing else is granted, then he is laid down as A7 lays him
 // down, whatever he was doing (a get-up under way ends first); light sleep's part takes the servos off once he lies
-// still (power/sleep.h). Down on a side or his back he is not got up for it: limp where he lies. Asked again while it is on, he is laid down again
-// (C7 stopped him on the way).
+// still (power/sleep.h). Down on a side or his back he is not got up for it: limp where he lies. Asked again while it
+// is on, he is laid down again (C7 stopped him on the way). It is kept nowhere but here: a restart ends it, and who
+// asks for one is told so (kilo reboot, kilo update). Over, he lies as he is: the arbiter refuses the get-up he
+// starts by himself until a person has moved him.
 const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) {
   const state::Owner& o = kilo_.now.owner;
   const char* why = nullptr;
@@ -578,18 +579,33 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
   }
   if (vision_ != nullptr && mode != 2) vision_->close(o.maintenance());
   if (why != nullptr) logf(log_, LogLevel::Warn, "maintenance: he was not laid down: %s", why);
+  ask_posture();  // what was just asked is asked now: the answer rests on it
   st->on = o.maintenance();
   st->limp = o.limp();
   st->mover = o.mover();
   st->for_s = o.maintenance() ? (uint32_t)((clock_.now_us() - maintenance_since_us_) / 1000000u) : 0;
+  st->why = maintenance_held();
   return nullptr;
+}
+
+// In maintenance with the servos on and nothing taking them off: why (enum key_reason); NONE: limp or on his way.
+uint8_t Mind::maintenance_held() const {
+  const state::Owner& o = kilo_.now.owner;
+  const state::Want& want = kilo_.now.want;
+  if (!o.maintenance() || o.limp()) return KILO_KEY_REASON_NONE;
+  if (o.frozen()) return KILO_KEY_REASON_FROZEN;
+  if (o.mover() != KILO_ACTIVITY_IDLE || want.pending() || kilo_.rest_held(clock_.now_us()) ||
+      kilo_.now.asked.now().posture == KILO_POSTURE_LIMP)
+    return KILO_KEY_REASON_NONE;
+  const uint8_t refused = want.step() == KILO_WANT_STEP_REFUSED ? want.now().reason : (uint8_t)KILO_KEY_REASON_NONE;
+  return refused != KILO_KEY_REASON_NONE ? refused : (uint8_t)KILO_KEY_REASON_OTHER;
 }
 
 // The eyes: what the eye language says now, as SET_EYES (when the body has eyes).
 void Mind::eyes_step() {
   uint64_t now = clock_.now_us();
   bool busy = kilo_.now.owner.measuring() || remote_.measure_pending() || (righting_on_ && kilo_.now.owner.getting_up());
-  signals::State st = {guard_.eyes(), sleep_.asleep(), busy, kilo_.now.owner.maintenance()};
+  signals::State st = {guard_.eyes(), sleep_.asleep(), busy, kilo_.now.owner.maintenance(), kilo_.now.owner.limp()};
   eye_driver_.poll(eyes_.look(st, now), guard_.eyes_driven(), now);
 }
 
@@ -796,8 +812,8 @@ uint64_t Mind::lying_still_us() const {
 // get-up has no way from there), in the first kAutoRightBootUs, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
 // laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
-// refused for the battery, stopped by a key) until he is up again. The battery is judged per try (the
-// intent asks battery_allows). Why it waits is logged once a spell and on each change.
+// refused for the battery or after maintenance, stopped by a key) until he is up again. The battery is judged
+// per try (the intent asks battery_allows). Why it waits is logged once a spell and on each change.
 void Mind::righting_step() {
   uint64_t now = clock_.now_us();
   const state::Sensed& is = kilo_.now.sensed;
@@ -824,14 +840,14 @@ void Mind::righting_step() {
     lie_held_ = held;
     return;
   }
-  logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
-       intent::state_name(e.state), (unsigned)(lying_still_us() / 1000u));
   request::Answer a = req_.get_up(request::Asker::Mind, "automatic");
   if (!a.accepted) {
     logf(log_, LogLevel::Warn, "righting: the automatic get-up did not start: %s", a.detail[0] != 0 ? a.detail : "refused");
     lie_spent_ = true;
     return;
   }
+  logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
+       intent::state_name(e.state), (unsigned)(lying_still_us() / 1000u));
   righting_began();
   auto_rightings_++;
 }
@@ -1238,10 +1254,10 @@ intent::State Mind::still() {
   if (kilo_.now.owner.walking()) return intent::State::Unknown;
   const BodyState& b = link_.state();
   if (!b.has_telemetry) return intent::State::Unknown;
-  if (kilo_.now.owner.playing())  // the alive layer's small moves: he sits or stands still all the same
-    return player_.trick() == &alive_.sit_trick()                             ? intent::State::Sitting
-           : player_.trick() == &alive_.stand_trick() && guard_.zone() == guard::Zone::Green ? intent::State::Standing
-                                                                                              : intent::State::Unknown;
+  if (kilo_.now.owner.playing()) {  // the alive layer's small moves: he sits or stands still all the same
+    const intent::State from = alive_.moves_from();
+    return from == intent::State::Standing && guard_.zone() != guard::Zone::Green ? intent::State::Unknown : from;
+  }
   if (b.telemetry.mode != KILO_MODE_IDLE) return intent::State::Unknown;
   const state::Sensed& s = kilo_.now.sensed;
   return s.upright() ? s.is() : intent::State::Unknown;

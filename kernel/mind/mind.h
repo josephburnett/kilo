@@ -285,6 +285,7 @@ class Mind final : public LinkListener,
 
   // The laptop's MAINTENANCE (net/host_server.h).
   const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st);
+  uint8_t maintenance_held() const;
 
  private:
   // the behaviour layer's body (behaviour/body.h BodyIface) and percepts (behaviour/runner.h PerceptSource)

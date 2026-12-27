@@ -276,7 +276,8 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
                                   ("stops", "kr_stop", "kr_off"), ("near", "kr_near", "kr_off"),
                                   ("surprises", "kr_surprise", "kr_off"), ("refused", "kr_refused", "kr_refused"),
                                   ("loads", "kr_load", "kr_load"), ("probes", "kr_probe", "kr_load"), ("health", "kr_health", "kr_health"),
-                                  ("maintenance", "kr_maintenance", "kr_run")):
+                                  ("maintenance", "kr_maintenance", "kr_run"),
+                                  ("not_limp", "kr_not_limp", "kr_not_limp")):
             n = C.c_int()
             at = so.kr_card_list(h, name.encode(), C.byref(n))
             out[key] = _dicts(_view(at, n.value, struct))
