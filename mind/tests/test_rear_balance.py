@@ -37,7 +37,7 @@ pytestmark = pytest.mark.skipif(
     reason="needs g++/gcc for the body core")
 
 N = D.NOMINAL
-KP = 0.99  # the mind's SET_BALANCE Kp on Kilo (kernel/src/kernel.cpp)
+KP = P.BALANCE_DEFAULTS["kp_q8"] / 256  # Kilo's (spec [balance])
 MODEL = BodyModel()
 LEVEL = 0.5  # the roll TELEMETRY reads on the stand with the model exact (the IMU's offset)
 

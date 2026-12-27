@@ -393,11 +393,13 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert "gen_intent.py" in text and "the intent golden vectors" in text
 
 
-def test_the_balance_the_watch_reads_is_the_boards():
-    """[balance] slew_deg_per_tick and lowpass_shift (the mind's watch reads them: what the board takes back
-    and how soon) are how the board's balance is written (body/src/core/balance.h, balance.cpp)."""
-    h = code("body/src/core/balance.h")
-    c = code("body/src/core/balance.cpp")
-    slew = int(re.search(r"#define BAL_SLEW_A16 (\d+)", h).group(1))
-    shift = int(re.search(r"int32_t step = shr_round\(diff, (\d+)\);", c).group(1))
-    assert slew == 16 * P.BALANCE_SLEW_DEG_PER_TICK and shift == P.BALANCE_LOWPASS_SHIFT
+def test_the_boards_loop_numbers_are_the_specs():
+    """The board's loops (balance, fall reflex, the feed's settling, the battery's reading) take every number from
+    the spec: none is typed in body/src/core, and no other place sets the balance's gain."""
+    for f in ("balance.h", "reflex.h", "body.h", "stream.h", "stream.cpp", "battery.h", "battery.cpp"):
+        typed = re.findall(r"^#define (\w*(?:SLEW|TICKS|SAMPLES|SETTLE_|SHARE|LIMP|ERR_RUN|BELOW|ABOVE|SLACK|_Q8|_DEG)\w*)"
+                           r"\s+\(?-?\d", code(f"body/src/core/{f}"), re.M)
+        assert not typed, (f, typed)
+    assert "KILO_BALANCE_LOWPASS_SHIFT" in code("body/src/core/balance.cpp")
+    for f in ("kernel/src/kernel.cpp", "kernel/mind/mind.cpp", "kernel/mind/remote/client.cpp"):
+        assert not re.search(r"\w*[bB]alance_?[kK]p\w*\s*=\s*[\d.]", code(f)), f

@@ -477,6 +477,13 @@ void link_tick(void) {
   }
   link_send_events();
   if (due(b.tick, L.div_telem)) telemetry(b);
+  if (b.batt.fresh) {  // the ADC counts behind batt_mv, every sample
+    kilo_battery_raw_t m;
+    m.tick = b.tick;
+    m.pack_counts = b.batt.raw;
+    m.supply_counts = b.batt.raw_bg;
+    emit(KILO_MSG_BATTERY_RAW, &m, sizeof m, false);
+  }
   if (due(b.tick, L.div_joints)) {
     kilo_joints_t m;
     m.tick = b.tick;

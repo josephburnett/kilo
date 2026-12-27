@@ -26,7 +26,7 @@
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
 //   kilo-mind-host --port /dev/pts/N | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
-//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP]
+//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance]
 //                  [--camera] [--record-out FILE]
 //
 // --record-out: at the end, the flight recorder's blocks as they are in RAM, to FILE (the tests compare runs).
@@ -154,7 +154,7 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--record-mb N] [--light-sleep] [--camera] [--record-out FILE]\n"
+          "                      [--balance] [--record-mb N] [--light-sleep] [--camera] [--record-out FILE]\n"
           "  --lockstep SOCKET  a virtual body on one simulated clock with this program (kilo.vbody.core --lockstep)\n"
           "  --record-out FILE  the flight recorder's blocks at the end\n"
           "  --camera       a camera that sends a generated test pattern (else: no camera)\n"
@@ -247,9 +247,8 @@ int main(int argc, char** argv) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();
       seeded = true;
-    } else if (strcmp(argv[i], "--balance") == 0 && i + 1 < argc) {
-      cfg.balance_kp = strtod(argv[++i], &end);
-      if (*end != '\0' || cfg.balance_kp < 0 || cfg.balance_kp > 0.996) return usage();
+    } else if (strcmp(argv[i], "--balance") == 0) {
+      cfg.balance = true;
     } else {
       return usage();
     }

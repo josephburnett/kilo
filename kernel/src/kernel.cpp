@@ -77,10 +77,10 @@ extern "C" const char KiloMindKernelMarker[] __attribute__ ((used)) = KILO_HOST_
 // buffer, on the heap): over three times this kernel (about 1.2 MB).
 static const uint32_t KernelImageMax = KILO_HOST_UPDATE_MAX_IMAGE;
 
-// How Kilo runs: the IR remote live, and balance on from the start with
-// this Kp.
+// How Kilo runs: the IR remote live, and balance on from the start (its
+// gains: spec [balance]).
 static const bool RemoteOn = true;
-static const double BalanceKp = 0.99;
+static const bool BalanceOn = true;
 
 // STATS_REQ to the body this often, the answer logged ("body STATS: ..."),
 // as kilo-mind-host does.
@@ -196,7 +196,7 @@ boolean CKernel::Initialize (void)
 		return FALSE;
 	}
 
-	// The mind core: the remote on, balance on at Kp 0.99 (above). The laptop interface's network seams first: the Mind's host
+	// The mind core: the remote on, balance on (above). The laptop interface's network seams first: the Mind's host
 	// server serves them, the net task (last, below) fills them. Nothing
 	// on the network is up yet: the net task brings it up once the main
 	// loop runs: the control loop never waits for the network.
@@ -205,7 +205,7 @@ boolean CKernel::Initialize (void)
 	Config.mind_build = (uint32_t) KILO_BUILD;
 	Config.remote = RemoteOn;
 	Config.behaviour = KILO_BEHAVIOUR != 0;
-	Config.balance_kp = BalanceKp;
+	Config.balance = BalanceOn;
 	// The behaviour RNG's seed: 32 bits, so that the logged seed (the
 	// runner logs it as %u) replays the same choices.
 	Config.seed = m_Random.GetNumber ();

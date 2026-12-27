@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 5
+PROTO_MINOR = 6
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -33,6 +33,7 @@ GOAL_REFRESH_HZ = 5
 POSE_DEPTH = 5
 POSE_LOOKAHEAD_TICKS = 3
 POSE_HOLD_TICKS = 5
+POSE_SETTLE_Q2 = 8
 POSE_MAX_AHEAD_TICKS = 250
 HEARTBEAT_IDLE_MS = 100
 MIND_ALIVE_MS = 1000
@@ -106,6 +107,7 @@ class MsgId(enum.IntEnum):
     PONG = 0x89
     STATS = 0x8A
     PCA_COUNTS = 0x8B
+    BATTERY_RAW = 0x8C
     LOG = 0x8F
 
 
@@ -2801,7 +2803,7 @@ class SetBalance:
     MAX_LEN: ClassVar[int] = 5
     _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBB')
     enable: int = 0  # range 0..1
-    kp_q8: int = 0  # 1 x 0.00390625; default 128 = 0.5
+    kp_q8: int = 0  # 1 x 0.00390625; default 253 = 0.99
     kd_ms: int = 0  # ms; default 30
     deadband_deg: int = 0  # deg; range 0..30; default 2
     max_corr_deg: int = 0  # deg; range 0..30; default 15
@@ -3406,16 +3408,16 @@ class Telemetry:
     rate_roll: int = 0  # deg/s x 0.0625
     rate_yaw: int = 0  # deg/s x 0.0625
     dist_mm: int = 0  # mm; 0 = no echo
-    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)
+    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW
     mode: int = 0  # enum mode
     owners: int = 0  # low nibble leg owner, high nibble head owner (enum owner)
     flags: int = 0  # flags telemetry_flags
     last_rx_seq: int = 0
     limited: int = 0  # flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick
-    ref_pitch: int = 0  # deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0
-    ref_roll: int = 0  # deg x 0.0625
-    corr_pitch: int = 0  # deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)
-    corr_roll: int = 0  # deg x 0.0625
+    ref_pitch: int = 0  # deg x 0.0625; the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry), plus for feet the body pose it has slewed to; so not a POSE field sent back. In STANCE: its body pose on [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref
+    ref_roll: int = 0  # deg x 0.0625; as ref_pitch
+    corr_pitch: int = 0  # deg x 0.0625; the balance controller's own output this tick, after its low-pass, slew limit and clamp: the correction put into the legs (what they then did is not in it). Frozen while BALANCE_HELD; decays to 0 when the balance is off
+    corr_roll: int = 0  # deg x 0.0625; as corr_pitch
     pose_queued: int = 0  # POSE keys waiting in the queue (0 outside a stream)
     support: int = 0  # flags support_flags; the feet (and the tail's tip) the balance corrects through this tick
     tick_load: int = 0  # us x 100; max tick time since the last telemetry
@@ -3988,6 +3990,52 @@ class PcaCounts:
 
 
 @dataclass
+class BatteryRaw:
+    """0x8C BATTERY_RAW (stream). The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."""
+    ID: ClassVar[int] = 0x8C
+    NAME: ClassVar[str] = 'BATTERY_RAW'
+    KIND: ClassVar[Kind] = Kind.STREAM
+    DIR: ClassVar[Dir] = Dir.BODY_TO_PI
+    HAS_EPOCH: ClassVar[bool] = False
+    IS_QUERY: ClassVar[bool] = False
+    REPLY_TO: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 6
+    MAX_LEN: ClassVar[int] = 6
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<HHH')
+    tick: int = 0  # tick; the tick that took the pack's reading and filtered it
+    pack_counts: int = 0  # the pack through its divider against the board's supply, 0..1023
+    supply_counts: int = 0  # the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.tick)
+        v.append(self.pack_counts)
+        v.append(self.supply_counts)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['tick'] = v[0]
+        kw['pack_counts'] = v[1]
+        kw['supply_counts'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class Log:
     """0x8F LOG (stream). Debug builds only. ASCII text, 1..60 B, no terminator."""
     ID: ClassVar[int] = 0x8F
@@ -4067,6 +4115,7 @@ MESSAGES: dict[int, type] = {
     0x89: Pong,
     0x8A: Stats,
     0x8B: PcaCounts,
+    0x8C: BatteryRaw,
     0x8F: Log,
 }
 
@@ -4220,11 +4269,12 @@ POSTURE_ANGLES: dict[str, tuple[int, ...]] = {
 # side up +), degrees: the body's balance reference and the zero of the error it reports.
 POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {'rest': (2.3, -7.8), 'sit': (-26.1, 0.5), 'stand': (2.3, 0.5), 'calib': (2.3, 0.5), 'stance': (2.3, 0.5)}
 # SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.
-BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 128, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
+BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 253, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
 BALANCE_LIMIT_DEG = 30
 BALANCE_TRIPOD_SHARE_256 = 128  # the body's Kp on the hind feet and the tail: x / 256
 BALANCE_SLEW_DEG_PER_TICK = 1  # the correction moves at most this far a tick
 BALANCE_LOWPASS_SHIFT = 2  # ...through a low-pass of 1 / 2^this a tick
+BALANCE_HOLD_TICKS = 2  # feet as goals: held while a foot is up and this many ticks after
 # SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180
@@ -4234,6 +4284,32 @@ FALL_DEG = 75
 FALL_TRIPOD_PITCH_DEG = 85
 # Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates.
 FALL_STILL_DPS = 20
+# Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks).
+FALL_SAMPLES = 6
+FALL_STILL_TICKS = 10
+FALL_LIMP_TICKS = 100
+# The body pose (SET_BODY_POSE) on the board (spec [body_pose]).
+BODY_POSE_SLEW_A16_PER_TICK = 8
+BODY_POSE_MAX_DEG = 30
+BODY_POSE_TRIM_MM_PER_TICK = 1
+# What the board's reflexes share, in ticks (spec [reflex]).
+REFLEX_REST_MOVE_TICKS = 50
+REFLEX_BATT_LIMP_TICKS = 100
+REFLEX_WARM_HOLD_TICKS = 50
+REFLEX_IMU_STALE_TICKS = 10
+REFLEX_IMU_ERR_RUN = 3
+# The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv (spec [board_battery]).
+BOARD_BATTERY_MV_PER_64 = 646
+BOARD_BATTERY_SAMPLE_TICKS = 5
+BOARD_BATTERY_FILTER_SHIFT = 4
+BOARD_BATTERY_SUPPLY_FILTER_SHIFT = 2
+BOARD_BATTERY_SUPPLY_SETTLE = 8
+BOARD_BATTERY_SUPPLY_SLACK_Q4 = 16
+BOARD_BATTERY_TRIP_SAMPLES = 50
+BOARD_BATTERY_CLEAR_SAMPLES = 100
+BOARD_BATTERY_CRIT_SAMPLES = 10
+BOARD_BATTERY_NO_BATTERY_BELOW_MV = 3000
+BOARD_BATTERY_NO_BATTERY_ABOVE_MV = 5000
 # The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
 ALIVE_STAND_LOAD_KGCM = 0.44
 # The mind's motion loops: what each number is and its unit, spec [loops.*].
@@ -4662,6 +4738,8 @@ def payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if n == 25 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 32 else LEN_BAD
+    if msg_type == 0x8C:
+        return LEN_OK if n == 6 else LEN_BAD
     if msg_type == 0x8F:
         return LEN_OK if 1 <= n <= 60 else LEN_BAD
     return LEN_UNKNOWN_TYPE

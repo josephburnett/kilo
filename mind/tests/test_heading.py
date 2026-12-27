@@ -55,7 +55,7 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
         g = PosePlayer(0, model)
     finally:
         PosePlayer.PHYSICS = old
-    bal = dict(BALANCE_DEFAULTS, enable=1, kp_q8=253)
+    bal = dict(BALANCE_DEFAULTS, enable=1)
     ph = g.physics
     w = E.HeldWalk(gait, speed, ticks=ticks + LOOKAHEAD + 20, at=at, learned=learned, direction=direction)
     k0 = 10

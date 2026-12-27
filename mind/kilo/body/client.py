@@ -35,8 +35,8 @@ CAL_LIMIT_A16 = 400  # CAL_SET offset_a16 range: ±25°
 
 # SET_BALANCE defaults and limits (spec [balance]; the body boots
 # with the same raw values). Kp and Kd are derived here, in the mind's units.
-BALANCE_KP = P.BALANCE_DEFAULTS["kp_q8"] / 256         # Kp 0.5, sent as kp_q8 (Q8, 0..255/256)
-BALANCE_KD_S = P.BALANCE_DEFAULTS["kd_ms"] / 1000      # Kd 0.03 s, sent as kd_ms (0..255 ms)
+BALANCE_KP = P.BALANCE_DEFAULTS["kp_q8"] / 256         # sent as kp_q8 (Q8, 0..255/256)
+BALANCE_KD_S = P.BALANCE_DEFAULTS["kd_ms"] / 1000      # sent as kd_ms (0..255 ms)
 BALANCE_DEADBAND = P.BALANCE_DEFAULTS["deadband_deg"]  # degrees
 BALANCE_CLAMP = P.BALANCE_DEFAULTS["max_corr_deg"]     # degrees
 BALANCE_MAX_DEG = P.BALANCE_LIMIT_DEG                  # dead band and clamp limit

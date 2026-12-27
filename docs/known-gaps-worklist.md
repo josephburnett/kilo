@@ -353,10 +353,44 @@ Where the code is not yet one path, one model and one stream.
       the speaker is in.
 
 46. **The board has no room, and solves legs the mind also solves.**
-    - Gap: 29,504 of 30,720 bytes; about 2 KB is a second leg solver for
+    - Gap: 29,660 of 30,720 bytes; about 2 KB is a second leg solver for
       foot-mode poses.
     - Why: no board feature fits; two solvers must agree.
     - To close: waits on the owner's decision.
+
+65. **After a nap the balance stays off.**
+    - Gap: the behaviour's nap, its battery rest and its power-down switch
+      the balance off, and nothing in the mind switches it on again before
+      the next start, but a posture asked for with balance. In eight boots
+      it was off from there to the end.
+    - Why: balance is to be always on; the moves after a nap play without
+      it.
+    - To close: the balance follows what he stands on and no behaviour
+      switches it; lying, the board corrects nothing anyway.
+
+66. **The gyro reaches the Pi at half the rate the board reads it.**
+    - Gap: `TELEMETRY` comes at 25 a second outside walks and the
+      self-measurement; the board reads the gyro 50 times a second and acts
+      on every reading, so half of what its balance saw is not recorded.
+    - Why: a tip of a tenth of a second is three readings; the board's
+      correction cannot be replayed exactly.
+    - To close: every reading sent. At 41 bytes a frame `TELEMETRY` at 50 a
+      second costs 1.0 kB a second more on the link's 25 and nothing on the
+      board's flash; the tick and the rates alone in a frame of their own,
+      0.7 kB a second and some 100 bytes of flash.
+
+67. **The battery's raw counts have not come from Kilo.**
+    - Gap: the board sends each ADC sample of the pack and of its own
+      supply (`BATTERY_RAW`, 10 a second), and the boot's check replays the
+      reading's filter from them; no boot has run it. The replay takes the
+      spec's scale for the one stored on the board, which nothing records.
+      The laptop's true voltage under load still comes from undoing the
+      filter by its slope, not from these samples.
+    - Why: the filter lags a dip by a second and a half, and every limit
+      rests on the dips.
+    - To close: a boot with a move in it; the replay within a few mV of
+      `batt_mv`; then the lowest true voltage read from the samples, its
+      learned bounds compared before and after.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
     - Gap: Kilo (`state/kilo.h`) holds his body (the one body model,
@@ -510,9 +544,10 @@ Where the code is not yet one path, one model and one stream.
     - To close: ask for both at a rate the link has room for, and read them.
 
 60. **Derived values recorded as readings, and values recorded twice.**
-    - Gap: `BATTERY_MV` and pitch and roll are worked out on the board but
-      are all that is kept of what they came from. `REF_*` and `SUPPORT`
-      repeat the `POSE`; `PLAN` its prediction; `POSTURE` and `STATE` copy
+    - Gap: pitch and roll are worked out on the board but are all that is
+      kept of what they came from. `REF_*` and `SUPPORT` are worked out
+      there from the `POSE` keys and never checked against them; `PLAN`
+      repeats the `POSE`'s prediction; `POSTURE` and `STATE` copy
       pitch and roll; `BATTERY` and `PLAY_BEGIN`/`PLAY_END` copy the
       voltage and the mode; `WATCH` holds the model's path beside the
       residual; `PLAY_VERDICT` mixes both; `LOOP` mixes the loop's timing

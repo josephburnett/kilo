@@ -129,6 +129,9 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # model for the Python tests (kilo.engine picks it in a process on the frozen model).
 $(B)/engine-judge: $(CORE_OBJS) $(B)/obj/host/engine_judge.o
 	$(CXX) $^ -o $@
+# (Named before the rules that need it: make reads a prerequisite when it reads the rule.)
+FROZEN_H := $(B)/frozen/kilo_protocol.h
+FROZEN := -include $(FROZEN_H)
 FRZ_OBJS := $(CORE_CXX:%.cpp=$(B)/frz/%.o) $(CORE_C:%.c=$(B)/obj/%.o)
 $(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
@@ -144,8 +147,6 @@ $(B)/engine-judge-frozen: $(FRZ_OBJS) $(B)/frz/host/engine_judge.o
 # from the spec with the frozen [model] (protocol/gen.py --frozen; the same guard as the live header, so
 # included first it is the only one). They test the code's properties on a body that does not change as
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
-FROZEN_H := $(B)/frozen/kilo_protocol.h
-FROZEN := -include $(FROZEN_H)
 $(FROZEN_H): $(REPO)/protocol/spec.toml $(REPO)/protocol/frozen_model.toml $(REPO)/protocol/gen.py
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(REPO)/protocol/gen.py --frozen $(dir $@)

@@ -5,9 +5,8 @@
 #include "params.h"
 #include "pgm.h"
 
-#define SLEW_POSE 8    // body pose pitch/roll: 0.5 deg per tick
-#define POSE_MAX 480   // +-30 deg
-#define SHARE_FULL 4u  // a leg's whole share of the correction, quarters
+#define POSE_MAX (KILO_BODY_POSE_MAX_DEG * 16)     // body pose pitch/roll, a16
+#define SHARE_FULL KILO_BALANCE_SHARE_RAMP_TICKS  // a leg's whole share of the correction, in steps of one a tick
 #define FLAGS_KNOWN (POSE_JOINT_LEGS | KILO_POSE_FLAGS_FALL_OK | KILO_POSE_FLAGS_EASE)
 
 static_assert(sizeof(PoseKey) == 30, "PoseKey: 30 B");
@@ -38,9 +37,9 @@ void stream_pose_goal(Stream& s, const uint8_t* p) {
 }
 
 void stream_pose_step(Stream& s) {
-  for (uint8_t i = 0; i < 2; i++) s.pose[i] = slew(s.pose[i], s.pose_g[i], SLEW_POSE);
-  s.dh = (int8_t)slew(s.dh, s.dh_g, 1);
-  s.xs = (int8_t)slew(s.xs, s.xs_g, 1);
+  for (uint8_t i = 0; i < 2; i++) s.pose[i] = slew(s.pose[i], s.pose_g[i], KILO_BODY_POSE_SLEW_A16_PER_TICK);
+  s.dh = (int8_t)slew(s.dh, s.dh_g, KILO_BODY_POSE_TRIM_MM_PER_TICK);
+  s.xs = (int8_t)slew(s.xs, s.xs_g, KILO_BODY_POSE_TRIM_MM_PER_TICK);
 }
 
 // Payload offsets (kilo_pose_t; link.cpp static_asserts them): epoch 0,
@@ -61,7 +60,7 @@ uint8_t stream_check(const uint8_t* p) {
   // 30), roll within +-30 deg: the reference adds SET_BODY_POSE's +-30 deg
   // and the balance subtracts it from the attitude, all in int16.
   int16_t pitch = (int16_t)rd16(p + 26), roll = (int16_t)rd16(p + 28);
-  if (pitch < KILO_POSE_PITCH_MIN || pitch > KILO_POSE_PITCH_MAX || roll < -POSE_MAX || roll > POSE_MAX) return 2;
+  if (pitch < KILO_POSE_PITCH_MIN || pitch > KILO_POSE_PITCH_MAX || roll < KILO_POSE_ROLL_MIN || roll > KILO_POSE_ROLL_MAX) return 2;
   return (p[30] & 0xE0u) ? 2 : 0;
 }
 
@@ -297,7 +296,7 @@ uint8_t stream_step(Stream& s, uint16_t tick, const int16_t out[DRIVEN_COUNT]) {
     if (s.state == ST_HOLD && ++s.held > POSE_HOLD_TICKS) s.state = ST_SETTLE;
     if (s.state == ST_SETTLE && settle(s)) ev |= STREAM_EV_SETTLED;
   }
-  // Each leg's share of the correction: a quarter per tick toward its
+  // Each leg's share of the correction: one step per tick toward its
   // support bit (stream.h).
   uint16_t sh = 0;
   for (uint8_t i = 0; i < 4; i++) {

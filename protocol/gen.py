@@ -550,6 +550,22 @@ def field_range(spec: dict, msg: str, name: str) -> tuple[int, int]:
     return tuple(f["range"])
 
 
+def ints(spec: dict, table: str, ranges: dict, whole: bool = True) -> None:
+    """[table]'s whole numbers inside their ranges; ``whole``: and no other key in it."""
+    t = spec[table]
+    if whole and set(t) != set(ranges):
+        raise SpecError(f"{table}: exactly {', '.join(ranges)}")
+    for k, (lo, hi) in ranges.items():
+        if not isinstance(t[k], int) or isinstance(t[k], bool) or not lo <= t[k] <= hi:
+            raise SpecError(f"{table}.{k}: a whole number, {lo}..{hi}")
+
+
+# The board's own tables, generated whole: each key as TABLE_KEY.
+BOARD_TABLES = {"body_pose": "The body pose (SET_BODY_POSE) on the board",
+                "reflex": "What the board's reflexes share, in ticks",
+                "board_battery": "The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv"}
+
+
 def validate_shared(spec: dict) -> None:
     """The shared defaults and limits ([gait], link.pose_*, [[joints]], [balance], [loops], [designs], [battery],
     [head]) against each other and the wire ranges."""
@@ -594,7 +610,8 @@ def validate_shared(spec: dict) -> None:
                 raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
     b = spec["balance"]
     if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256",
-                  "slew_deg_per_tick", "lowpass_shift"}:
+                  "slew_deg_per_tick", "lowpass_shift", "hold_ticks", "share_ramp_ticks", "high_side_fifths",
+                  "joint_gain"}:
         raise SpecError("balance: unexpected or missing keys")
     for k in ("deadband_deg", "max_corr_deg"):
         if field_range(spec, "SET_BALANCE", k)[1] != b["limit_deg"]:
@@ -606,6 +623,21 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"balance.{k}: u8")
     if not 1 <= b["slew_deg_per_tick"] <= b["limit_deg"] or not 0 <= b["lowpass_shift"] <= 4:
         raise SpecError("balance.slew_deg_per_tick: 1..limit_deg, balance.lowpass_shift: 0..4")
+    if not 0 <= b["hold_ticks"] <= 254 or not 1 <= b["share_ramp_ticks"] <= 15:
+        raise SpecError("balance.hold_ticks: 0..254, balance.share_ramp_ticks: 1..15")
+    # balance.cpp balance_map's fixed point: i32 with roll factors to 120 and these fifths
+    if not 5 <= b["high_side_fifths"] <= 6:
+        raise SpecError("balance.high_side_fifths: 5..6")
+    if len(b["joint_gain"]) != link["joint_count"] or any(
+            len(r) != 2 or not abs(r[0]) <= 120 or not abs(r[1]) <= 60 for r in b["joint_gain"]):
+        raise SpecError(f"balance.joint_gain: {link['joint_count']} rows [roll, pitch], within 120 and 60")
+    ints(spec, "body_pose", {"slew_a16_per_tick": (1, 480), "max_deg": (1, 30), "trim_mm_per_tick": (1, 20)})
+    ints(spec, "reflex", {"rest_move_ticks": (1, 255), "batt_limp_ticks": (1, 60000), "warm_hold_ticks": (1, 255),
+                          "imu_stale_ticks": (1, 255), "imu_err_run": (1, 255)})
+    ints(spec, "board_battery", {
+        "mv_per_64": (1, 0xFFFF), "sample_ticks": (4, 255), "filter_shift": (1, 8), "supply_filter_shift": (1, 8),
+        "supply_settle": (1, 255), "supply_slack_q4": (0, 255), "trip_samples": (1, 255), "clear_samples": (1, 255),
+        "crit_samples": (1, 255), "no_battery_below_mv": (0, 10000), "no_battery_above_mv": (0, 10000)})
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
     m = next(m for m in spec["messages"] if m["name"] == "SET_BALANCE")
     for f in m["fields"]:
@@ -618,10 +650,11 @@ def validate_shared(spec: dict) -> None:
     if h["not_held"] != -32768 or not 0 < h["max_deg"] * 16 <= 32767 or not 0 <= h["speed_dps"] <= 0xFFFF:
         raise SpecError("head: not_held -32768, max_deg * 16 within i16, speed_dps u16")
     fa = spec["fall"]
-    if set(fa) != {"deg", "tripod_pitch_deg", "still_dps"} or not 0 < fa["deg"] <= fa["tripod_pitch_deg"] < 90:
-        raise SpecError("fall: deg, tripod_pitch_deg and still_dps, 0 < deg <= tripod_pitch_deg < 90")
+    if set(fa) != {"deg", "tripod_pitch_deg", "still_dps", "samples", "still_ticks", "limp_ticks"} or not 0 < fa["deg"] <= fa["tripod_pitch_deg"] < 90:
+        raise SpecError("fall: deg, tripod_pitch_deg, still_dps, samples, still_ticks and limp_ticks, 0 < deg <= tripod_pitch_deg < 90")
     if not isinstance(fa["still_dps"], int) or not 0 < fa["still_dps"] * 16 <= 32767:
         raise SpecError("fall: still_dps, whole deg/s, * 16 within i16")
+    ints(spec, "fall", {"samples": (1, 255), "still_ticks": (1, 255), "limp_ticks": (1, 60000)}, whole=False)
     al = spec["alive"]
     if set(al) != {"stand_load_kgcm"} or not 0 < al["stand_load_kgcm"] < 10:
         raise SpecError("alive: stand_load_kgcm (kg cm, 0 < it < 10)")
@@ -1151,6 +1184,14 @@ def gen_c_shared(spec: dict, w) -> None:
     w("/* The correction moves at most this far a tick, through a low-pass of 1 / 2^LOWPASS_SHIFT a tick. */")
     w(f"#define KILO_BALANCE_SLEW_DEG_PER_TICK {b['slew_deg_per_tick']}")
     w(f"#define KILO_BALANCE_LOWPASS_SHIFT {b['lowpass_shift']}")
+    w("/* Feet as goals: the correction is held while a foot is up and HOLD_TICKS after; a leg's share of it comes in")
+    w("   and goes out over SHARE_RAMP_TICKS. */")
+    w(f"#define KILO_BALANCE_HOLD_TICKS {b['hold_ticks']}")
+    w(f"#define KILO_BALANCE_SHARE_RAMP_TICKS {b['share_ramp_ticks']}")
+    w("/* Joint space: each driven joint's {roll, pitch} gain, deg per 57.3 deg; the high side's legs x this / 5. */")
+    w("#define KILO_BALANCE_JOINT_GAIN_INIT { "
+      + ", ".join(f"{{{r}, {p}}}" for r, p in b["joint_gain"]) + " }")
+    w(f"#define KILO_BALANCE_HIGH_SIDE_FIFTHS {b['high_side_fifths']}")
     h = spec["head"]
     w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */")
     w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
@@ -1161,6 +1202,13 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_FALL_TRIPOD_PITCH_DEG {spec['fall']['tripod_pitch_deg']}")
     w("/* Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates. */")
     w(f"#define KILO_FALL_STILL_DPS {spec['fall']['still_dps']}")
+    w("/* Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks). */")
+    for k in ("samples", "still_ticks", "limp_ticks"):
+        w(f"#define KILO_FALL_{k.upper()} {spec['fall'][k]}")
+    for table, what in BOARD_TABLES.items():
+        w(f"/* {what} (spec [{table}]). */")
+        for k, v in spec[table].items():
+            w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     w("/* The mind's motion loops: what each number is and its unit, spec [loops.*]. */")
@@ -1857,6 +1905,7 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"BALANCE_TRIPOD_SHARE_256 = {b['tripod_share_256']}  # the body's Kp on the hind feet and the tail: x / 256")
     w(f"BALANCE_SLEW_DEG_PER_TICK = {b['slew_deg_per_tick']}  # the correction moves at most this far a tick")
     w(f"BALANCE_LOWPASS_SHIFT = {b['lowpass_shift']}  # ...through a low-pass of 1 / 2^this a tick")
+    w(f"BALANCE_HOLD_TICKS = {b['hold_ticks']}  # feet as goals: held while a foot is up and this many ticks after")
     h = spec["head"]
     w("# SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.")
     w(f"HEAD_SPEED_DPS = {h['speed_dps']}")
@@ -1867,6 +1916,13 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"FALL_TRIPOD_PITCH_DEG = {spec['fall']['tripod_pitch_deg']}")
     w("# Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates.")
     w(f"FALL_STILL_DPS = {spec['fall']['still_dps']}")
+    w("# Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks).")
+    for k in ("samples", "still_ticks", "limp_ticks"):
+        w(f"FALL_{k.upper()} = {spec['fall'][k]}")
+    for table, what in BOARD_TABLES.items():
+        w(f"# {what} (spec [{table}]).")
+        for k, v in spec[table].items():
+            w(f"{table.upper()}_{k.upper()} = {v}")
     w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
     w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
     w("# The mind's motion loops: what each number is and its unit, spec [loops.*].")

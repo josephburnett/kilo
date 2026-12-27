@@ -1106,7 +1106,7 @@ END
 # offset. A second walk (trot) runs while the first is downloaded: it must lose nothing.
 section_walk_recordings() {
     WALKS=walks
-    serve_mind --remote --balance 0.99 --seed 3
+    serve_mind --remote --balance --seed 3
     play "ir 0x02          # B6: stand (from rest: the planned stand, run 1)
 wait 5
 att 4 -3                   # the IMU reports nose down 4, left side up 3 (degrees) from now on

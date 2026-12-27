@@ -203,6 +203,7 @@ static void warm_hold_step(Body& b, bool imu_fresh) {
 
 static void battery_step(Body& b, uint16_t counts) {
   BattLevel prev = b.batt.level;
+  b.batt.raw = counts;
   BattLevel lvl = battery_sample(b.batt, battery_counts_to_mv(counts, b.cfg->img.batt_mv_per_64));
   if (lvl == prev) return;
   if (lvl > prev) {
@@ -264,6 +265,7 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   fall_step(b, in.imu == IMU_FRESH);
   watchdog_step(b);
   if (in.bg_valid) battery_supply(b.batt, in.bg_counts);
+  b.batt.fresh = in.batt_valid;
   if (in.batt_valid) battery_step(b, in.batt_counts);
   limp_timer_step(b, RH_BATTERY, &b.batt_limp_timer);
   // The POSE stream (core/stream.h). A reflex ends it at once. The pose for

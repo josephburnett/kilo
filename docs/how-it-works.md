@@ -128,8 +128,9 @@ has on the floor), and the body balances through it: it compares the
 measured pitch and roll with the key's predicted attitude and adjusts the
 legs that are on the floor. Between two keys it goes by what both have on
 the floor. Every `TELEMETRY` frame reports the measured attitude, the
-reference, the correction and the support, so the mind sees the error and
-what the body did about it. What it can do depends on the support:
+reference (the body's own set-point at that tick, worked out from the keys
+it is moving between), the correction (its controller's output) and the
+support, so the mind sees the error and what the body did about it. What it can do depends on the support:
 
 - **All four feet:** pitch and roll, through every leg.
 - **A hind foot and no front one** (the hind feet and the tail's tip, the
@@ -180,8 +181,12 @@ The body never depends on the mind for safety:
   never stands without the mind.
 
 The watchdog times and the battery thresholds are live parameters with
-their defaults and ranges in the spec (`[[params]]`); the fall angles are
-fixed in the spec (`[fall]`). The laptop reads and sets the parameters through the
+their defaults and ranges in the spec (`[[params]]`). Every other number of
+the body's loops is fixed in the spec and compiled in: the balance's gains
+and shape (`[balance]`, the same gains the mind sends when it switches the
+balance on), the fall's angles and times (`[fall]`), the reflexes' times
+(`[reflex]`) and the battery reading's filter and dwell
+(`[board_battery]`). The laptop reads and sets the parameters through the
 mind (`kilo param`); the body refuses a value outside the spec's range, and
 the mind logs every change with the value before and after.
 
@@ -597,23 +602,24 @@ stream is not yet what it should be; the worklist has the items.
 | RATE_ROLL | reading | gyro | RX TELEMETRY.rate_roll | 25 | all | state/pose.cpp, tricks/player.cpp, engine/walker.cpp | logs/learn.py, logs/walks.py |  |
 | RATE_YAW | reading | gyro | RX TELEMETRY.rate_yaw | 25 | all | engine/walker.cpp, state/pose.cpp | logs/walks.py, logs/wall.py |  |
 | DISTANCE | reading | ultrasonic | RX TELEMETRY.dist_mm | 25 | all | guard/guard.cpp, link/body_state.cpp | logs/wall.py |  |
-| BATTERY_MV | belief | `pack_filter` of pack | RX TELEMETRY.batt_mv | 25 | all | power/battery.cpp | logs/battery.py, logs/lowpack.py, logs/learn.py | smoothed and scaled on the board, then recorded as if it were the pack's reading; the converter's own samples are not recorded |
+| BATTERY_MV | belief | `pack_filter` of BATTERY_RAW | RX TELEMETRY.batt_mv | 25 | all | power/battery.cpp | logs/battery.py, logs/lowpack.py, logs/learn.py | scaled and smoothed on the board; the raw counts it is made from are in BATTERY_RAW, but the readers here still take this one |
 | BOARD_MODE | belief | board | RX TELEMETRY.mode | 25 | all | state/posture.cpp, tricks/player.cpp, intent/intent.cpp | logs/errors.py, logs/lowpack.py, logs/learn.py |  |
 | OWNERS | belief | board | RX TELEMETRY.owners | 25 | all | - | - | nothing reads it: only `kilo status` prints it |
 | BOARD_FLAGS | belief | board | RX TELEMETRY.flags | 25 | all | state/posture.cpp, tricks/player.cpp | logs/errors.py, logs/learn.py, logs/lowpack.py |  |
 | LAST_RX_SEQ | timing | board | RX TELEMETRY.last_rx_seq | 25 | all | - | - | nothing reads it: only `kilo status` prints it. It would give the link's delay |
 | LIMITED | residual | `board_limits` of POSE | RX TELEMETRY.limited | 25 | all | - | logs/boot.py, logs/decode.py | the mind never looks at it: a leg cut short in a move is seen only on the laptop |
-| REF_PITCH | prediction | `board_reference` of POSE | RX TELEMETRY.ref_pitch | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/walkrec.py | the mind's own prediction come back: the same fact as POSE's pitch at that tick |
+| REF_PITCH | prediction | `board_reference` of POSE | RX TELEMETRY.ref_pitch | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/walkrec.py | the board's own set-point, between the attitudes of the two POSE keys around its tick (in a posture, that posture's): nothing works it out again from the keys to check it |
 | REF_ROLL | prediction | `board_reference` of POSE | RX TELEMETRY.ref_roll | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/walkrec.py | as REF_PITCH |
 | CORR_PITCH | command | `board_balance` of PITCH, RATE_PITCH, REF_PITCH, SUPPORT | RX TELEMETRY.corr_pitch | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/learn.py, logs/walks.py |  |
 | CORR_ROLL | command | `board_balance` of ROLL, RATE_ROLL, REF_ROLL, SUPPORT | RX TELEMETRY.corr_roll | 25 | all | state/pose.cpp, engine/walker.cpp | logs/errors.py, logs/learn.py, logs/walks.py |  |
 | POSE_QUEUED | timing | board | RX TELEMETRY.pose_queued | 25 | all | - | logs/walkrec.py |  |
-| SUPPORT | belief | `board_reference` of POSE | RX TELEMETRY.support | 25 | all | state/pose.cpp, state/posture.cpp | logs/errors.py, logs/learn.py, logs/watch.py | in a stream the same fact as POSE's support at that tick |
+| SUPPORT | belief | `board_reference` of POSE | RX TELEMETRY.support | 25 | all | state/pose.cpp, state/posture.cpp | logs/errors.py, logs/learn.py, logs/watch.py | in a stream what both POSE keys around the board's tick stand on: nothing works it out again from the keys to check it |
 | TICK_LOAD | timing | board | RX TELEMETRY.tick_load | 25 | all | - | logs/analysis.py |  |
 | BOARD_RX_ERR | timing | board | RX TELEMETRY.rx_err | 25 | all | - | logs/analysis.py | the mind only prints it in a status line |
 | EPOCH | belief | board | RX TELEMETRY.epoch | 25 | all | link/body_state.cpp, link/serial_link.cpp | logs/walkrec.py |  |
 | HELLO | belief | board | RX HELLO | on change | all | link/serial_link.cpp | logs/events.py, logs/index.py, logs/lowpack.py |  |
 | JOINTS | command | board | RX JOINTS | on change | all | - | - | nothing reads it and nothing asks the board for it (SET_STREAM keeps it off): the joints' angles as sent to the servos are not in a recording |
+| BATTERY_RAW | reading | pack | RX BATTERY_RAW | 10 | all | - | logs/boardbatt.py |  |
 | IMU_RAW | reading | gyro | RX IMU_RAW | on change | all | - | - | nothing reads it and nothing asks the board for it: the accelerometer is in no recording |
 | ACK | belief | board | RX ACK | on change | all | link/serial_link.cpp | logs/trickrec.py |  |
 | EVENT | reading | remote_eye | RX EVENT | on change | all | mind.cpp | logs/boot.py, logs/learn.py, logs/lowpack.py | one frame carries many sources: the remote's keys, and the board's own falls, resets, limits and battery marks |
