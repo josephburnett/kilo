@@ -1,5 +1,4 @@
-# Shared by body/tools/host_tests.sh, body/tools/build_link_harness.sh and
-# protocol/test.sh (sourced, not run).
+# Shared by body/tools/host_tests.sh and protocol/test.sh (sourced, not run).
 
 # libasan on 32-bit ARM (Raspberry Pi, armhf) needs libatomic for its 64-bit
 # atomics (__atomic_load_8/__atomic_store_8). Probe whether a plain sanitizer

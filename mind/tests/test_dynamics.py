@@ -24,7 +24,7 @@ def test_the_dynamics_are_the_ones_ported(play):
     args = dict(play["args"])
     if "R0" in args:
         args["R0"] = np.array(args["R0"])
-    params = dict(play["params"])
+    params = {k: tuple(v) if isinstance(v, list) else v for k, v in play["params"].items()}
     base = D.NOMINAL.with_(mu=params.pop("mu", D.NOMINAL.mu))
     pr = D.simulate(frames, base.with_(**params), start=play["start"], **args)
     at = play["at"]

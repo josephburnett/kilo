@@ -6,7 +6,8 @@ Those and the calls are declared in the C++ headers and nowhere else: ``header``
 (``struct("kc_tick")`` is the ctypes class), and the library's build checks what it read.
 
 ``lib()`` is the library, loaded once a process: ``libkilocore.so`` on the live model, or in a process on the
-frozen model (the tests': protocol/frozen.py) ``libkilocore-frozen.so``. ``build()`` makes both up to date
+frozen model (the tests': protocol/frozen.py) ``libkilocore-frozen.so``. ``board()`` is Kilo's board, the
+firmware's own core, the same way (kilo.vbody.core has it as a body). ``build()`` makes them up to date
 (``make -C kernel/host core``: nothing to do unless a source changed); loading does it first, once a process,
 unless ``$KILO_CORE_BUILT`` says a parent process has (the test suite's: mind/tests/conftest.py).
 
@@ -20,7 +21,9 @@ import ctypes as C
 import fcntl
 import functools
 import os
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from kilo.core import header
@@ -29,6 +32,7 @@ from kilo.protocol import kilo_protocol as P
 HOST = Path(__file__).resolve().parents[3] / "kernel" / "host"
 BUILT = "KILO_CORE_BUILT"
 JOINTS = P.JOINT_COUNT
+
 
 class CoreError(RuntimeError):
     """The library could not be built or loaded."""
@@ -40,7 +44,7 @@ def frozen() -> bool:
 
 
 def build() -> None:
-    """Both libraries brought up to date, as many compilers at once as the free memory holds (tools/jobs.sh);
+    """The libraries brought up to date, as many compilers at once as the free memory holds (tools/jobs.sh);
     one process at a time: a second waits, then finds nothing to do."""
     jobs = subprocess.run(["bash", str(HOST.parents[1] / "tools" / "jobs.sh"), "1200"], capture_output=True, text=True,
                           check=True).stdout.strip()
@@ -52,14 +56,38 @@ def build() -> None:
         raise CoreError(f"make -C kernel/host core failed:\n{r.stdout}{r.stderr}")
 
 
-@functools.cache
-def lib() -> C.CDLL:
-    if os.environ.get(BUILT) != str(HOST):
-        build()
-    so = C.CDLL(str(HOST / "build" / ("libkilocore-frozen.so" if frozen() else "libkilocore.so")))
-    for name, (gives, takes) in _headers(C.c_float)[0].calls().items():
+def _typed(path: Path, h: header.Header) -> C.CDLL:
+    so = C.CDLL(str(path))
+    for name, (gives, takes) in h.calls().items():
         call = getattr(so, name)
         call.restype, call.argtypes = gives, takes
+    return so
+
+
+@functools.cache
+def _built() -> None:
+    if os.environ.get(BUILT) != str(HOST):
+        build()
+
+
+@functools.cache
+def board_header() -> header.Header:
+    return header.Header(header.BOARD)
+
+
+def board() -> C.CDLL:
+    """A board of its own: the firmware's core with state nobody else has (body/test/virtual_board.h). The
+    firmware keeps one board's state in its globals, so each is loaded from a copy of the library."""
+    _built()
+    with tempfile.NamedTemporaryFile(suffix=".so") as copy:
+        shutil.copyfile(HOST / "build" / "libkiloboard.so", copy.name)
+        return _typed(Path(copy.name), board_header())
+
+
+@functools.cache
+def lib() -> C.CDLL:
+    _built()
+    so = _typed(HOST / "build" / ("libkilocore-frozen.so" if frozen() else "libkilocore.so"), _headers(C.c_float)[0])
     if bool(so.kc_model_frozen()) != frozen():
         raise CoreError("the library's model is not this process's")
     return so

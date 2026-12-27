@@ -268,6 +268,21 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
         so.kcd_free(h)
 
 
+def played(joints: np.ndarray, p: Params = NOMINAL, start: Mapping = STAND) -> Prediction:
+    """A play as it was sent: the board's joints (degrees, wire order) at each 20 ms tick, from ``start``."""
+    ask = core.struct("kcd_play_ask")()
+    ask.settle_s, ask.t_end, ask.stop_tick = 0.6, len(joints) * TICK_S, -1
+    ask.start[:] = [float(start[j]) for j in JOINTS]
+    ask.mu[:] = [p.mu] * len(points())
+    rows = np.hstack([np.asarray(joints, float), np.tile([1.0, 0.0, float(M.Easing.LINEAR)], (len(joints), 1))])
+    so = core.lib()
+    h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(rows), _BOARD())
+    try:
+        return Prediction(h)
+    finally:
+        so.kcd_free(h)
+
+
 def shape(p: Params, joints: Mapping, lying: bool = False) -> tuple[dict, dict, np.ndarray, np.ndarray]:
     """The body as the dynamics have it with the joints standing at these angles (no limit applied): ({point:
     (x, y, z)} of those that can touch the floor, {point: radius}, the centre of mass, the inertia about it),

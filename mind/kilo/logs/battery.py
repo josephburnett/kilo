@@ -49,11 +49,8 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
 
 What each part of a move draws: the play's phases (each keyframe's move and hold at its time from the play's
 ``play`` MARK, as ``kilo log trick`` times them; from a stop, the landing; after the end, until the window's
-end), each with the reading's mean and lowest and the pack's voltage under that phase's load: the reading
-with its filter undone over the phase (the mean reading plus the time constant times its rise over the
-phase, divided by the phase's length). The phase's edges are known to the 0.10 s of the body's sampling, so a
-phase of 0.6 s with a 500 mV step in it comes out within about 15 mV; a shorter one less closely. Its draw is
-the pack at rest less that. Shown, not used by the rule.
+end), each with the reading's mean and lowest and the pack's voltage under that phase's load: the mean of the
+pack's own samples in it (``pack``). Its draw is the pack at rest less that. Shown, not used by the rule.
 
 The same play in several files (a boot's whole recording and its run files, copies in other folders) counts
 once: plays are told apart by the boot (the block headers' boot number, the card's count) and the mind's
@@ -75,13 +72,13 @@ from __future__ import annotations
 
 import bisect
 import json
-import math
 import re
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo import core
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 
@@ -91,8 +88,6 @@ POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s 
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
 # its first plays came from a build whose trick MARK has no design field.
 REAR_STAND_DESIGN = 2
-# the time constant of the board's filter on batt_mv (spec [board_battery]): 1.55 s
-BATT_TAU_S = -P.BOARD_BATTERY_SAMPLE_TICKS * P.TICK_MS / 1000 / math.log(1 - 2.0 ** -P.BOARD_BATTERY_FILTER_SHIFT)
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
 # The moves the battery gate judges (kernel request/request.h Requests::battery_allows), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
@@ -138,6 +133,45 @@ def readings(s: Any) -> list[tuple[int, int]]:
     """Each TELEMETRY's battery reading (t_us, mV), USB power and no reading left out."""
     return [(t, int(m.batt_mv)) for t, m in s.telemetry()
             if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))]
+
+
+def _array(name: str, rows: list[tuple]) -> Any:
+    return (core.board_header().structs[name] * len(rows))(*rows)
+
+
+def replayed(s: Any) -> Any:
+    """The recording's BATTERY_RAW frames as the board's own code reads them (body/test/virtual_board.h
+    vb_battery_sample), and when each came (us)."""
+    raw = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.BatteryRaw)]
+    a = _array("vb_battery_sample", [(m.tick, m.pack_counts, m.supply_counts) for _, m in raw])
+    core.board().vb_battery_replay(a, len(a))
+    return [t for t, _ in raw], a
+
+
+def pack(s: Any) -> list[tuple[int, int]]:
+    """The pack's own voltage (t_us, mV) at each of the board's samples, before its filter: from BATTERY_RAW; in a
+    recording from before that record, the filter undone over TELEMETRY's readings. USB power left out."""
+    at, a = replayed(s)
+    if at:
+        return [(t, x.mv) for t, x in zip(at, a) if x.mv >= P.BOARD_BATTERY_NO_BATTERY_BELOW_MV]
+    tel = [(t, m) for t, m in s.telemetry() if m.batt_mv and not int(m.flags) & int(P.TelemetryFlags.NO_BATTERY)]
+    a = _array("vb_battery_reading", [(m.tick, m.batt_mv) for _, m in tel])
+    core.board().vb_battery_undo(a, len(a))
+    return [(t, x.mv) for (t, _), x in zip(tel, a) if x.mv >= 0]
+
+
+def against_reported(s: Any) -> list[int]:
+    """TELEMETRY's battery reading less the board's code over the BATTERY_RAW it was made from (mV), per reading
+    (none: no BATTERY_RAW, or none long enough for the filter's start not to show)."""
+    _, a = replayed(s)
+    off, k = [], 0
+    for _, m in s.telemetry() if len(a) else []:
+        # the sample this reading was made from: the last at or before its tick
+        while k + 1 < len(a) and (m.tick - a[k + 1].tick) & 0xFFFF < 0x8000:
+            k += 1
+        if a[k].settled and (m.tick - a[k].tick) & 0xFFFF < P.BOARD_BATTERY_SAMPLE_TICKS:
+            off.append(int(m.batt_mv) - a[k].filtered_mv)
+    return off
 
 
 @dataclass
@@ -270,16 +304,13 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
     return plays, skips
 
 
-def _under_load(tel: list[tuple[int, int]], a: int, b: int) -> dict | None:
-    """The reading from a to b (us): its mean and lowest, and the pack under the load then (the filter undone)."""
+def _under_load(tel: list[tuple[int, int]], own: list[tuple[int, int]], a: int, b: int) -> dict | None:
+    """The reading from a to b (us): its mean and lowest, and the pack's own mean then (``pack``)."""
     ys = [v for t, v in tel if a <= t < b]
-    if not ys or b <= a:
+    xs = [v for t, v in own if a <= t < b]
+    if not ys or not xs:
         return None
-    y0 = next((v for t, v in reversed(tel) if t < a), ys[0])
-    y1 = next((v for t, v in reversed(tel) if t < b), ys[-1])
-    mean = sum(ys) / len(ys)
-    return {"mean_mv": round(mean), "low_mv": min(ys),
-            "load_mv": round(mean + BATT_TAU_S * (y1 - y0) / ((b - a) / 1e6))}
+    return {"mean_mv": round(sum(ys) / len(ys)), "low_mv": min(ys), "load_mv": round(sum(xs) / len(xs))}
 
 
 def _phases(s: Any, run: Any, tel: list[tuple[int, int]], end: int, stop: int, rested: int) -> list[dict]:
@@ -300,9 +331,9 @@ def _phases(s: Any, run: Any, tel: list[tuple[int, int]], end: int, stop: int, r
     if tr.stop_us is not None:
         spans.append(("landing", tr.stop_us, end))
     spans.append(("after", end, stop))
-    out = []
+    out, own = [], pack(s)
     for name, a, b in spans:
-        u = _under_load(tel, a, b)
+        u = _under_load(tel, own, a, b)
         if u is not None:
             out.append(dict(name=name, from_s=round((a - tr.play_us) / 1e6, 2), to_s=round((b - tr.play_us) / 1e6, 2),
                             draw_mv=rested - u["load_mv"], **u))

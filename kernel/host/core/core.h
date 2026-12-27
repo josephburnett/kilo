@@ -328,6 +328,11 @@ void kcd_played(const void* played, kcd_played_says* out);
 // "clear", "grip", "up", "gyro", "servo" (double), "frame" (int32), "contacts" (uint64); *n its values.
 const void* kcd_column(const void* played, const char* name, int* n);
 void kcd_event_at(const void* played, int i, kcd_event* out);
+// Kilo standing on the floor (sim World), a tick of the board at a time: the joints it sends (degrees) in, 20 ms
+// on, TELEMETRY's pitch, roll and their rates out.
+void* kcd_world(const void* body, const double* start);
+void kcd_world_tick(void* world, const double* joints, double* imu);
+void kcd_world_free(void* world);
 // A move on the rigid model (sim/rigid.h), from rest in the first of n poses (11 joints each); servos as kc_rest.
 void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_says* out);
 // Body -> world (rows) at TELEMETRY's pitch and roll, any way up (engine/rest.h orientation_of); STANCE's joints.

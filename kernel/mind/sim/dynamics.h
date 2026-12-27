@@ -12,6 +12,7 @@
 // - the servos: the command of each 20 ms tick (the frames' easing, the end of each servo's travel, the
 //   board's safety slew), a dead time and a first-order response, and a compliance: each leg joint gives
 //   sag_deg_per_kgcm for the load its leg's contacts put on it, answering as the servo does;
+// - each leg is leg_dz_mm longer than its joints say (a twist);
 // - the moving legs move the centre of mass. Lying, the moving parts' angular momentum about it turns the
 //   frame too (a leg swung one way turns the body the other way); standing it is left out (small on four feet,
 //   and what the rear-up was fitted without);
@@ -70,6 +71,74 @@ struct Gate {
 // stream stands him on his hind feet and tail (the fall reflex then judges the pitch by [fall] tripod_pitch_deg).
 using BoardTick = void (*)(void* ctx, int tick, const real imu[4], real joints[kJoints], int* on_tripod);
 
+// The points (body frame), the centre of mass and the inertia about it at joint angles q as they stand; the
+// points `on` can touch the floor.
+struct Shape {
+  V3 p[kSimPoints];
+  real r[kSimPoints];
+  uint64_t on;
+  V3 c;
+  real I[3][3];
+};
+void shape(const Params& p, const real q[kJoints], Shape* out);
+
+struct Row {
+  real a[kJoints];  // degrees, canonical order
+};
+
+// Kilo on the floor, a millisecond at a time: his joints' commands in, his motion and the floor's push out.
+// play() below runs one through a whole play; the laptop runs one under the board's own code (kilo.vbody.floor).
+class World {
+ public:
+  static constexpr double kDt = 1e-3;
+  // Standing still at t0 (s) with his joints at `start`, his lowest point just touching: level, or as R0 turns him.
+  World(const Params& p, const real start[kJoints], double t0 = 0, const real (*R0)[3] = nullptr);
+  void step();
+
+  double now() const { return t0_ + step_ * kDt; }  // when the next step is
+  // The board's reading now: TELEMETRY's pitch and roll (degrees).
+  void imu(real* pitch, real* roll) const;
+  // What a joint sent may be: within its servo's travel (and, after `last`, the board's safety slew of it).
+  void reach(Row* r) const;
+  void reach(Row* r, const Row& last) const;
+  const Row& start() const { return start_; }
+
+  std::vector<Row> sent;  // the command of each 20 ms tick from t 0 (past the last: the last)
+  real R[3][3];           // body -> world
+  V3 w = {0, 0, 0};       // his turning (world, rad/s)
+  // of the step just made
+  V3 F[kSimPoints];            // the floor's push on each point (g mm/s^2)
+  real z[kSimPoints];          // its height above the floor (mm)
+  real asked[kSimPoints];      // the friction it asked for, |F along| / N
+  real load[kJoints] = {};     // the load on each servo over ~0.1 s, kg cm
+  // since t 0
+  double slid[kSimPoints] = {}, most[kJoints] = {}, most_t[kJoints] = {};
+
+ private:
+  void servos(double t);
+  void kinematics();
+  void contacts();
+  void move();
+  void give(double t);
+
+  const Params& p_;
+  Row start_;
+  double t0_;
+  long step_ = 0;
+  real lag_[kJoints], tau_[kJoints], sag_[kJoints];
+  real q_[kJoints], qd_[kJoints], defl_[kJoints] = {};  // the servos' angles; ...with what they give
+  Shape shape_;
+  V3 x_, v_ = {0, 0, 0};  // the centre of mass (world, mm) and its speed
+  bool held_[kSimPoints] = {};
+  real ax_[kSimPoints] = {}, ay_[kSimPoints] = {};  // each contact's anchor on the floor
+  // the points' and the centre of mass's velocity in the body frame, from the commanded joints
+  bool have_prev_ = false, have_lumps_ = false, have_h_ = false;
+  V3 p_prev_[kSimPoints], c_prev_ = {0, 0, 0}, pdot_[kSimPoints] = {}, cdot_ = {0, 0, 0};
+  std::vector<V3> lump_prev_;
+  V3 h_prev_ = {0, 0, 0}, inner_ = {0, 0, 0};  // the moving parts' angular momentum, and the turn it gives
+  V3 total_ = {0, 0, 0}, torque_ = {0, 0, 0};
+};
+
 struct Ask {
   std::vector<Frame> frames;
   real start[kJoints], end[kJoints];  // held for settle_s before; where a stop goes
@@ -110,17 +179,6 @@ struct Played {
 };
 
 Played play(const Params& p, const Ask& ask);
-
-// The points (body frame), the centre of mass and the inertia about it at joint angles q as they stand; the
-// points `on` can touch the floor.
-struct Shape {
-  V3 p[kSimPoints];
-  real r[kSimPoints];
-  uint64_t on;
-  V3 c;
-  real I[3][3];
-};
-void shape(const Params& p, const real q[kJoints], Shape* out);
 
 }  // namespace sim
 }  // namespace kilo

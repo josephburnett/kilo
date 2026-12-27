@@ -40,6 +40,31 @@ void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n
   ask.board = board;
   return new Played(play(p, ask));
 }
+
+namespace {
+struct Standing {
+  Params p;
+  World w;
+  Standing(const BodyModel& b, const double* start) : p(b), w(p, start) {}
+};
+}  // namespace
+
+void* kcd_world(const void* b, const double* start) { return new Standing(*(const BodyModel*)b, start); }
+void kcd_world_free(void* world) { delete (Standing*)world; }
+void kcd_world_tick(void* world, const double* joints, double* imu) {
+  World& w = ((Standing*)world)->w;
+  Row r;
+  memcpy(r.a, joints, sizeof r.a);
+  w.reach(&r);
+  w.sent.push_back(r);
+  double pitch, roll;
+  w.imu(&pitch, &roll);
+  for (int ms = 0; ms < (int)KILO_TICK_MS; ms++) w.step();
+  w.imu(&imu[0], &imu[1]);
+  imu[2] = (imu[0] - pitch) * 1000 / KILO_TICK_MS;
+  imu[3] = (imu[1] - roll) * 1000 / KILO_TICK_MS;
+}
+
 void kcd_free(void* played) { delete (Played*)played; }
 
 void kcd_played(const void* played, kcd_played_says* o) {

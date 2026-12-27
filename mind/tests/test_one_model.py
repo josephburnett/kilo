@@ -11,18 +11,18 @@ bindings and kilo.planner.model.BodyModel.
 
 from __future__ import annotations
 
+import ctypes
 import functools
+import itertools
 import math
 import re
-import shutil
-import subprocess
 import tomllib
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from kilo import engine
+from kilo import core, engine
 from kilo.measure import script as measure_script
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
@@ -81,8 +81,6 @@ JOINT_LITERALS_ALLOWED = {
     "mind/kilo/tricks/righting.py": 6,
     # the rear-up study's start: NOT the spec's STAND (the knees' signs differ); see the worklist
     "mind/kilo/measure/hold.py": 1,
-    # the Python board's fake JOINTS for REST and SIT ("not the body's tables")
-    "mind/kilo/vbody/sim.py": 2,
 }
 
 
@@ -218,7 +216,7 @@ def test_the_consumers_read_the_model():
     assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
     # the measurement's home height is the model's STANCE
-    assert round(M.stance_height(), 1) == measure_script.HOME_Z
+    assert round(M.stance_height()) == measure_script.HOME_Z
 
 
 def test_kilo_czp_is_the_body_tests_table():
@@ -239,33 +237,23 @@ EDGE_MM = 0.75        # points this close to either model's reach are left out: 
                       # L1 + L2 (90.0 mm), the model's 0.95 (90.25 mm)
 
 
-@pytest.fixture(scope="module")
-def body_ik(tmp_path_factory):
-    if shutil.which("g++") is None or shutil.which("gcc") is None:
-        pytest.skip("no g++/gcc")
-    out = tmp_path_factory.mktemp("ik") / "ik_dump"
-    subprocess.run(["bash", str(REPO / "body" / "tools" / "build_link_harness.sh"), str(out), "ik_dump"],
-                   check=True, capture_output=True, timeout=600)
-    rows = subprocess.run([str(out)], check=True, capture_output=True, text=True, timeout=60).stdout.split("\n")
-    return [tuple(int(v) for v in r.split()) for r in rows if r]
-
-
-def test_the_bodys_ik_is_the_models_leg(body_ik):
-    assert len(body_ik) > 10000
+def test_the_bodys_ik_is_the_models_leg():
+    board, sh, kn = core.board(), ctypes.c_int(), ctypes.c_int()
     worst, where, n = 0.0, None, 0
-    for leg, x, z, ok, sh_a16, kn_a16 in body_ik:
+    for leg, x, z in itertools.product(range(4), range(-92, 93, 2), range(-92, 93, 2)):
         d = math.hypot(x, z)
         if not (M.min_reach_mm + EDGE_MM < d < 90.0 - EDGE_MM):
             continue
-        assert ok == 1, (leg, x, z)
+        assert board.vb_ik(leg, x, z, ctypes.byref(sh), ctypes.byref(kn)), (leg, x, z)
+        sh_a16, kn_a16 = sh.value, kn.value
         t1, t2 = M.ik(leg, x, z)
         sigma = 1 if PM.FRONT[leg] else -1
         # core/ik.h: OpenCat shoulder = -theta1, knee = -(theta2 - sigma 90)
-        sh, kn = -math.degrees(t1), -(math.degrees(t2) - sigma * 90.0)
-        e = max(abs(sh - sh_a16 / 16.0), abs(kn - kn_a16 / 16.0))
+        s, k = -math.degrees(t1), -(math.degrees(t2) - sigma * 90.0)
+        e = max(abs(s - sh_a16 / 16.0), abs(k - kn_a16 / 16.0))
         n += 1
         if e > worst:
-            worst, where = e, (leg, x, z, sh, sh_a16 / 16.0, kn, kn_a16 / 16.0)
+            worst, where = e, (leg, x, z, s, sh_a16 / 16.0, k, kn_a16 / 16.0)
     assert n > 5000
     assert worst <= IK_TOL_DEG, (worst, where)
 

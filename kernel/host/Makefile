@@ -4,7 +4,7 @@
 # engine's float functions (what Circle gives).
 #
 #   make              build/kilo-mind-host, build/walk-demo
-#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so
+#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so; the board's: libkiloboard.so
 #   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one)
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
@@ -199,8 +199,26 @@ $(B)/libkilocore.so: $(LIB_OBJS) $(LAYOUT_OBJS)
 	$(CXX) -shared -Wl,--no-undefined $^ -o $@
 $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 	$(CXX) -shared -Wl,--no-undefined $^ -o $@
+# The board's own core on the laptop, a library as well (body/test/virtual_board.h).
+BODY_DIR := $(REPO)/body
+BOARD_OBJS := $(patsubst $(BODY_DIR)/%.cpp,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/core/*.cpp) \
+                $(addprefix $(BODY_DIR)/test/,virtual_board.cpp fake_eeprom.cpp fake_link_hal.cpp)) \
+              $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o
+$(B)/board/%.o: $(BODY_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++17 $(WARN) -O2 -fPIC -MMD -MP -c $< -o $@
+$(B)/board/%.o: $(BODY_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -fPIC -MMD -MP -c $< -o $@
+$(B)/board/layout.cpp: $(HEADER_PY) $(BODY_DIR)/test/virtual_board.h
+	$(PYTHON) $(HEADER_PY) board $@
+	@touch $@
+$(B)/board/layout.o: $(B)/board/layout.cpp
+	$(CXX) -std=c++17 $(WARN) -fPIC -I$(BODY_DIR)/test -c $< -o $@
+$(B)/libkiloboard.so: $(BOARD_OBJS)
+	$(CXX) -shared -Wl,--no-undefined -Wl,-Bsymbolic $^ -o $@
 .PHONY: core
-core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so
+core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o)

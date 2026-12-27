@@ -19,6 +19,7 @@ import pytest
 from kilo.logs import boot, errors, flight, walkrec, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
+from kilo.vbody.core import CoreBody
 from onmodel import expected
 
 REPO = Path(__file__).resolve().parents[2]
@@ -145,34 +146,30 @@ def test_past_the_room_says_which_way_and_how_far(predictor_as_the_keys, monkeyp
 
 # ---- the board's law -------------------------------------------------------------------------------
 
-def test_the_law_settles_where_the_board_says():
-    """balance.cpp's worked example: nose up 10 deg (pitch -10, ref 0) -> e -8 past the band -> corr +4 deg."""
-    lp = c = 0
-    for _ in range(200):
-        lp, c = errors.law_step(lp, c, True, -160, 0, 0, 128, 30, 2, 15)
-    assert c == 64
-    for _ in range(200):  # off: it decays to exactly 0
-        lp, c = errors.law_step(lp, c, False, -160, 0, 0, 128, 30, 2, 15)
-    assert c == 0
-
-
 def _law_stream(bump_a16: int) -> flight.Stream:
+    """The board standing (kilo.vbody.core), nose up 10 deg for 4 s, as its TELEMETRY has it; from there on with its
+    correction ``bump_a16`` off."""
+    core = CoreBody()
+    core.step(20)
+    core.send(P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
+    core.send(P.SetPosture(epoch=0, posture=P.Posture.STAND, transition_ticks=1, flags=0))
+    for i in range(400):
+        if i % 10 == 0:
+            core.send(P.Heartbeat())
+        if i in (80, 280):  # (between two readings: the replay holds each to the next)
+            assert len(core.frames("TELEMETRY")) and core.state()["tick"] % 2 == 0
+            core.set_attitude(-10.0 if i == 80 else 0.0)
+        core.step()
     s = flight.Stream(meta={"boot": 99})
-    flags = int(P.TelemetryFlags.BALANCE_ACTIVE | P.TelemetryFlags.SERVOS_POWERED)
-    lp = [0, 0]
-    c = [0, 0]
     s.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2,
                                                                    max_corr_deg=15)))  # the law's gains, sent
-    for i in range(200):
-        pitch = -160 if 20 <= i < 120 else 0
-        for _ in range(2):  # the board's ticks between two readings
-            lp[1], c[1] = errors.law_step(lp[1], c[1], True, pitch, 0, 0, 128, 30, 2, 15)
-            lp[0], c[0] = errors.law_step(lp[0], c[0], True, 0, 0, 0, 128, 30, 2, 15)
-        m = _tel(500 + 2 * i, -pitch / 16, 0.0)
-        m.flags, m.mode = flags, int(P.Mode.IDLE)
-        m.corr_pitch = c[1] + (bump_a16 if i > 100 else 0)
-        m.corr_roll = c[0]
-        s.frames.append(walkrec.Frame(i * 40_000, "rx", 0, 0, b"", m))
+    tel = core.frames("TELEMETRY")
+    off = 160 + tel[-1][1].ref_pitch - 32  # nose up past the dead band: half of it corrected (balance.cpp)
+    assert abs(max(m.corr_pitch for _, m in tel) - off / 2) <= 1
+    assert tel[-1][1].corr_pitch == max(0, (tel[-1][1].ref_pitch - 32) // 2)
+    for t, m in tel:
+        m.corr_pitch += bump_a16 if t > tel[len(tel) // 2][0] else 0
+        s.frames.append(walkrec.Frame(int(t * 1e6), "rx", 0, 0, b"", m))
     return s
 
 

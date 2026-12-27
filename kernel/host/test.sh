@@ -181,7 +181,6 @@ prepare() {
     make -s -C "$HERE" -j"$JOBS" all core tests benches freestanding
     KILO_CORE_BUILT="$("$PYTHON" -c "from kilo import core; print(core.HOST)")"  # (no Python here builds it again)
     export KILO_CORE_BUILT
-    "$PYTHON" -c "from kilo.vbody.core import build_harness; build_harness()"  # once, not once a section
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
     # the kernel build does.
     kilo --key "$KEYDIR/host_key" key init --name test@kernel-host 2> "$OUT/key_init.txt" > "$KEYDIR.line"
