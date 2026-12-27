@@ -87,11 +87,13 @@ struct Imu {
   real rate_pitch, rate_roll, rate_yaw;  // deg/s
 };
 
-// Kilo on the floor, a millisecond at a time: his joints' commands in, his motion and the floor's push out.
+// Kilo on the floor, a step at a time: his joints' commands in, his motion and the floor's push out.
 // play() below runs one through a whole play; the laptop runs one under the board's own code (kilo.vbody.core).
 class World {
  public:
-  static constexpr double kDt = 1e-3;
+  // s: short enough that a shorter one changes nothing (at a millisecond the get-up's throw is a degree off)
+  static constexpr double kDt = 2.5e-4;
+  static constexpr int kTickSteps = (int)(KILO_TICK_MS / 1000.0 / kDt + 0.5);
   // Standing still at t0 (s) with his joints at `start`, his lowest point just touching: level, or as R0 turns him.
   World(const Params& p, const real start[kJoints], double t0 = 0, const real (*R0)[3] = nullptr);
   void step();

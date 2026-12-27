@@ -760,7 +760,7 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"designs.{name}: a design number, 1..65535")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
-                   "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
+                   "lively_mv", "weary_mv", "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -777,6 +777,9 @@ def validate_shared(spec: dict) -> None:
     for k in ("tired_margin_mv", "tired_clear_mv"):
         if not (isinstance(bt[k], int) and not isinstance(bt[k], bool) and 0 <= bt[k] <= 2000):
             raise SpecError(f"battery: {k} an integer mV, 0..2000")
+    if not (isinstance(bt["lively_mv"], int) and isinstance(bt["weary_mv"], int)
+            and mv[0] <= bt["weary_mv"] < bt["lively_mv"] <= 0xFFFF):
+        raise SpecError("battery: weary_mv at or above empty (curve_mv's first point), below lively_mv, u16")
     crit = next(p["default"] for p in spec["params"] if p["name"] == "BATT_CRIT_MV")
     cell, floor = bt["cell_floor_mv"], bt["move_floor_mv"]
     if not (isinstance(cell, int) and cell == crit):
@@ -813,7 +816,8 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"battery.pack.moves.{name}: a move of [designs], its design 1..its number there")
         if not 0 < e["limit_mv"] <= 0xFFFF or not 1 <= e["plays"] <= 0xFFFF:
             raise SpecError(f"battery.pack.moves.{name}: limit_mv u16, plays 1..65535")
-        if not pack["since_boot"] <= e["first_boot"] <= e["last_boot"] or e["last_ms"] < 0:
+        first = e["first_boot"] or pack["since_boot"]  # (0: carried over from another card's count)
+        if not pack["since_boot"] <= first <= e["last_boot"] or e["last_ms"] < 0:
             raise SpecError(f"battery.pack.moves.{name}: its plays from boot {e['first_boot']}, before the pack "
                             f"(since_boot {pack['since_boot']}): a new pack empties moves")
     md = spec["model"]
@@ -905,8 +909,8 @@ def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
 
 # The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
 # of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
-HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "model.sensor", "model.camera",
-          "model.camera_motion")
+HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.drives",
+          "loops.choose", "loops.behave", "model.sensor", "model.camera", "model.camera_motion")
 
 
 def loops_flat(spec: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:

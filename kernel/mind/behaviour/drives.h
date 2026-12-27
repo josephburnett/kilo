@@ -1,7 +1,7 @@
 // drives: energy, curiosity, sociability, arousal, each in [0, 1]:
 // - energy drains while active (slowly while awake and still), recovers
 //   while resting, and is capped by the pack at rest (no cap at
-//   battery_full_mv or more, 0 at battery_empty_mv or less, linear between);
+//   battery_lively_mv or more, 0 at battery_weary_mv or less, linear between);
 // - curiosity grows unless exploring (half as fast while resting) and is
 //   satisfied by exploring;
 // - sociability grows while alone and drops while a face is seen or Kilo

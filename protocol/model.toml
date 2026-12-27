@@ -497,7 +497,7 @@ speed_dps = 120
 max_deg = 180
 not_held = -32768
 
-# The alive layer (kernel/mind/behaviour/alive.h; its tastes are the personality's alive.*).
+# The alive layer (kernel/mind/behaviour/alive.h; its tastes: [loops.alive]).
 #   stand_load_kgcm  a standing idle move keeps every leg servo at or under this load (kg
 #                    cm, the model's rest; a pose past it is scaled down). Chosen, not
 #                    measured: about half of [model.servo] hold_kgcm, a light move.
@@ -811,6 +811,90 @@ shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sigh
 [loops.tricks]
 pace_pct = 50                  # they play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
+# What he feels (behaviour/drives.h): four drives, each 0 to 1; rates a second. What the pack at rest caps his
+# energy at: [battery] lively_mv and weary_mv.
+[loops.drives]
+initial_energy = 0.8           # at boot
+initial_curiosity = 0.2        # at boot
+initial_sociability = 0.3      # at boot
+initial_arousal = 0.0          # at boot
+drain_active = 0.004           # 1/s: energy, while moving, exploring or greeting
+drain_idle = 0.0008            # 1/s: ...while awake but still
+recover_rest = 0.004           # 1/s: ...back, while napping or resting
+curiosity_growth = 0.003       # 1/s: while not exploring
+curiosity_satisfy = 0.02       # 1/s: while exploring
+sociability_growth = 0.002     # 1/s: while alone
+sociability_satisfy = 0.05     # 1/s: while a face is seen or he is petted
+arousal_startle = 0.9          # the level a startle spikes to
+arousal_approach = 0.6         # the level a fast approach spikes to
+arousal_half_life_s = 3.0      # s: arousal falls by half in this
+
+# Which behaviour he takes (behaviour/selector.h): each one's score is the sum of its weights times what he feels
+# and sees, and the highest wins.
+[loops.choose]
+idle_base = 0.35               # idle: always
+explore_curiosity = 1.0        # explore: his curiosity ...
+explore_energy = 0.2           # ...his energy ...
+explore_fatigue = -0.4         # ...and what he lacks of it
+nap_fatigue = 1.0              # nap: the energy he lacks ...
+nap_calm = 0.1                 # ...the calm about him ...
+nap_base = -0.2                # ...and always
+greet_face = 0.5               # greet: a face seen ...
+greet_lonely_face = 0.6        # ...the more the lonelier he is ...
+greet_pet = 0.5                # ...or being petted
+startle_arousal = 1.2          # startle: his arousal ...
+startle_base = -0.3            # ...and always
+noise = 0.04                   # each behaviour's score is off by at most this, drawn at random ...
+noise_period_s = 8.0           # s: ...this often (the noise under half the margin)
+margin = 0.1                   # a challenger must beat the current score by this
+min_dwell_s = 6.0              # s: in a behaviour before a switch that is not urgent
+
+# What he does in each behaviour (behaviour/tree.h, library.h).
+[loops.behave]
+wind_down_s = 5.0              # s: rest this long before asking for poweroff
+fallen_settle_s = 2.0          # s: after a fall clears, wait this long before standing
+idle_look_every_s = 6.0        # s: idle: a look may come this often ...
+idle_look_chance = 0.5         # ...and does with this chance ...
+idle_look_pan_deg = 40         # deg: ...this far to each side ...
+idle_look_tilt_deg = 20        # deg: ...and up and down
+explore_look_every_s = 1.5     # s: exploring: a look this often ...
+explore_looks = 12             # ...this many of them ...
+explore_look_pan_deg = 70      # deg: ...this far to each side ...
+explore_look_tilt_deg = 30     # deg: ...and up and down
+nap_min_s = 40.0               # s: once asleep, stay at least this long (a longer dwell)
+greet_cooldown_s = 30.0        # s: at most one greeting in this
+startle_hold_s = 2.0           # s: a startle holds him this long
+
+# The small moves while he idles (behaviour/alive.h). The weights are by move, in AliveMove's order: shift, lean,
+# height, dip, sway, look, stretch, hips, tail, paw, shrug, flinch (the guard's only), glance, scan, cock, wave,
+# twitch, tail_side. A move is drawn by its weight among all but the last one played.
+[loops.alive]
+stand_weights = [1.0, 0.6, 0.3, 0.3, 0.4, 3.0, 0.3, 0, 2.0, 0, 0, 0, 2.5, 2.0, 1.5, 2.0, 1.5, 1.0]  # standing: a body move (shift to sway, stretch) about one in six
+sit_weights = [3, 2.5, 0, 2, 2, 0, 1, 1.5, 3, 1.5, 1.5, 0, 0, 0, 0, 0, 0, 0]  # sitting
+settle_s = 1.2                 # s: after the posture is taken, before the first move
+stand_pause_min_s = 2.0        # s: standing: between two moves, from this ...
+stand_pause_max_s = 6.0        # s: ...to this
+sit_pause_min_s = 0.3          # s: sitting: mostly a short pause, from this ...
+sit_pause_max_s = 2.0          # s: ...to this ...
+sit_rest_chance = 0.2          # ...and with this chance a longer rest ...
+sit_rest_min_s = 3.0           # s: ...from this ...
+sit_rest_max_s = 5.0           # s: ...to this
+sit_look_min_s = 0.8           # s: sitting: a new look this often at most ...
+sit_look_max_s = 3.0           # s: ...and at least ...
+sit_look_pan_deg = 45          # deg: ...this far to each side ...
+sit_look_tilt_lo_deg = -32     # deg: ...the head's tilt from this (- = down) ...
+sit_look_tilt_hi_deg = -5      # deg: ...to this, around SIT's -20
+stand_margin_mm = 20           # mm: standing moves: the centre of mass at least this far inside the feet
+stand_look_pan_deg = 45        # deg: standing looks: this far to each side ...
+stand_look_tilt_lo_deg = -18   # deg: ...from this far down ...
+stand_look_tilt_hi_deg = 20    # deg: ...to this far up (STAND's head: level)
+tail_side_deg = 40             # deg: standing tail moves: this far to each side
+idle_stand_s = 4               # s: he has stood idle this long before the standing moves begin by themselves
+trick_every_s = 40.0           # s: the mean wait between two tricks (drawn from 0.5 to 1.5 times it)
+trick_speed = 0.75             # the engine's tricks at this tempo (1.0: their own pace)
+trick_wait_s = 10              # s: a trick asked for waits this long for him to sit or stand ...
+trick_settle_s = 0.6           # s: ...and starts no sooner than this after he does
+
 # Each move's design number, by the name it is asked for (the key table, `kilo trick`, the log): the
 # original's tricks (kernel engine/skill_table.cpp), the rear-up (engine/rear.h), the face wash
 # (engine/paw.h), the pee (engine/pee.h), the stretch (engine/stretch.h), the get-up (engine/pop.h). The
@@ -904,6 +988,9 @@ no_battery_above_mv = 5000
 #                 in LOW_BATT. He stops being tired tired_clear_mv higher still. Tired,
 #                 the eyes are orange while the way is clear and the behaviour rests:
 #                 the warning comes just before the keys' moves would be refused.
+#   lively_mv, weary_mv  how lively the behaviour is (kernel behaviour/drives.h): the pack at rest
+#                 at lively_mv or more does not cap his energy, at weary_mv or less caps it at
+#                 0 (he naps), linear between. A taste, chosen: no move is refused by it.
 #   cell_floor_mv the cells' bottom under load: 2.5 V a cell. The board's CRITICAL
 #                 trip (BATT_CRIT_MV's default) is this number: below it for 1 s he
 #                 goes limp until a restart. The one guard on the cells under load.
@@ -930,6 +1017,8 @@ flash_min_mv = 6600
 measure_min_mv = 7400
 tired_margin_mv = 100
 tired_clear_mv = 50
+lively_mv = 7750
+weary_mv = 7150
 cell_floor_mv = 5000
 floor_from = ["board_restart"]
 

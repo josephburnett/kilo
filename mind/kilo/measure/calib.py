@@ -158,7 +158,7 @@ def shared(v: dict) -> dict:
     return dict(v, sag=round(v["sag"] * mean, 3), **{k: round(v[k] / mean, 3) for k in legs})
 
 
-def fit(segs: list, model: BodyModel | None = None, names=FIT_NAMES, rounds: int = 6, procs: int = 0,
+def fit(segs: list, model: BodyModel | None = None, names=FIT_NAMES, rounds: int = 10, procs: int = 0,
         say=None) -> Result:
     """The replay fit of ``names`` on ``segs``, each number's +- by blocks, and the scores before and after."""
     model = model or BodyModel()

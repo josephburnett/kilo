@@ -258,10 +258,10 @@ void test_drives() {
   b.energy = 1.0;
   in = DriveInputs();
   in.activity = Activity::Rest;
-  in.battery_mv = (uint16_t)((kPersonality.battery_empty_mv + kPersonality.battery_full_mv) / 2);  // halfway
+  in.battery_mv = (uint16_t)((kPersonality.battery_weary_mv + kPersonality.battery_lively_mv) / 2);  // halfway
   b.update(0.1, in, kPersonality);
   CHECK(std::fabs(b.energy - 0.5) < 1e-9);
-  in.battery_mv = (uint16_t)kPersonality.battery_empty_mv;
+  in.battery_mv = (uint16_t)kPersonality.battery_weary_mv;
   b.update(0.1, in, kPersonality);
   CHECK(b.energy == 0.0);
   // arousal: spike, half-life

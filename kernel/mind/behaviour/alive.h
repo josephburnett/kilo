@@ -107,6 +107,7 @@
 #include "link/serial_link.h"
 #include "planner/model.h"
 #include "platform.h"
+#include "proto/kilo_protocol.h"
 #include "request/request.h"
 #include "state/asked.h"
 #include "util/logring.h"
@@ -115,13 +116,14 @@
 namespace kilo {
 namespace behaviour {
 
-constexpr double kTrickWaitS = 10;     // a trick asked for (A5) waits this long for sitting or standing
-constexpr double kAskedSettleS = 0.6;  // ...and starts no sooner than this after the layer took the pose
-constexpr double kStandMarginMm = 20;  // standing moves: the centre of mass at least this far inside the feet
-constexpr double kLookPanDeg = 45;     // standing looks: this far to each side ...
-constexpr double kLookTiltLoDeg = -18, kLookTiltHiDeg = 20;  // ...this far down and up (STAND's head: level)
-constexpr double kTailSideDeg = 40;    // standing tail moves: this far to each side
-constexpr double kIdleStandS = 4;      // the Standing mode: he has stood idle this long first (the Mind's)
+// spec [loops.alive]
+constexpr double kTrickWaitS = KILO_LOOP_ALIVE_TRICK_WAIT_S;
+constexpr double kAskedSettleS = KILO_LOOP_ALIVE_TRICK_SETTLE_S;
+constexpr double kStandMarginMm = KILO_LOOP_ALIVE_STAND_MARGIN_MM;
+constexpr double kLookPanDeg = KILO_LOOP_ALIVE_STAND_LOOK_PAN_DEG;
+constexpr double kLookTiltLoDeg = KILO_LOOP_ALIVE_STAND_LOOK_TILT_LO_DEG, kLookTiltHiDeg = KILO_LOOP_ALIVE_STAND_LOOK_TILT_HI_DEG;
+constexpr double kTailSideDeg = KILO_LOOP_ALIVE_TAIL_SIDE_DEG;
+constexpr double kIdleStandS = KILO_LOOP_ALIVE_IDLE_STAND_S;
 
 // The body's pose over STAND's feet: degrees (pitch nose down +, roll right side up +, as TELEMETRY) and mm
 // (lower -, forward +).
@@ -141,6 +143,8 @@ enum class AliveMove : uint8_t {
 bool head_move(AliveMove m);
 bool tail_move(AliveMove m);
 const char* alive_move_name(AliveMove m);
+// Each move's weight in the draw of the next one (AliveMove's order).
+const double* alive_weights(bool standing);
 
 // A sitting move (alive.cpp kSitMoves): per keyframe, each joint's change from SIT in percent of
 // the amplitude (canonical order); sided: mirrored half the time.

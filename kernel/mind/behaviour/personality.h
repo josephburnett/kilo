@@ -1,5 +1,5 @@
 // personality: Kilo's drive rates, behaviour weights and selector tuning, as one table: kPersonality
-// (personality.cpp, which says what each number does). The tests build others from it.
+// (personality.cpp, from the spec's numbers; protocol/model.toml says what each does). The tests build others from it.
 #ifndef KILO_MIND_BEHAVIOUR_PERSONALITY_H
 #define KILO_MIND_BEHAVIOUR_PERSONALITY_H
 #include <stdint.h>
@@ -32,7 +32,7 @@ struct Personality {
   const char* name;
   // drives
   double initial_energy, initial_curiosity, initial_sociability, initial_arousal;
-  double drain_active, drain_idle, recover_rest, battery_full_mv, battery_empty_mv;
+  double drain_active, drain_idle, recover_rest, battery_lively_mv, battery_weary_mv;
   double curiosity_growth, curiosity_satisfy;
   double sociability_growth, sociability_satisfy;
   double arousal_startle, arousal_approach, arousal_half_life_s;
