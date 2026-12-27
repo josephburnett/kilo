@@ -1,0 +1,51 @@
+kilo-body-result 1
+outcome: flashed
+image: build 9b2272aa size 29504 crc32 fcd65941
+why: flashed build 9b2272aa; the body's HELLO after it reports build 9b2272aa reset FLASHED
+body before: build 47e7a72e
+body after: build 9b2272aa reset FLASHED
+error: none
+battery: 8329 mV at rest
+mind: build 9b2272aa, 11056 ms after the link came up
+next boot: nothing to do: the body runs the card's build
+log:
+  1.656 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+  1.676 I boot flash check: the body runs build 47e7a72e, the card has build 9b2272aa (29504 bytes), battery 8329 mV at rest: flashing
+  1.676 I signal flashing why=card flash
+  1.676 I emmc: Found a valid version 4.xx SD card
+  1.677 I event WATCHDOG arg=0 epoch=7
+  1.681 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+  1.688 I card: kilorec/ has 0 files (0 KB) of earlier boots; this is boot 43
+  1.689 I event LINK_RESTORED arg=0 epoch=7
+  1.829 I flash: build 9b2272aa, 29504 bytes, 231 pages; the body ran 47e7a72e
+  1.831 D flash: resetting (attempt 1)
+  2.030 D flash: syncing (attempt 1)
+  2.118 W PL011 line errors: break 2 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 645 of 2047 
+  2.396 I flash: optiboot in sync 466 ms after release (attempt 1)
+  2.400 D flash: programming (attempt 1)
+  7.086 I flash: programmed 231 pages in 4689 ms
+  7.086 D flash: verifying (attempt 1)
+  10.573 I flash: verified 231 pages, 8176 ms in all
+  10.625 I link disconnected
+  10.625 I link connected
+  10.625 D flash: booting (attempt 1)
+  10.625 I body lost (no telemetry for 300 ms)
+  10.628 I guard decides: zone=green mm=none raw=2027 seen=floor blue=120 floor_from=-1 action=watch state=paused: eyes only
+  10.676 D PARAM_GET seq=19: no answer, retry 1
+  10.726 D PARAM_GET seq=20: no answer, retry 2
+  10.778 D PARAM_GET seq=21: no answer, retry 3
+  10.830 W PARAM_GET: no answer after 4 tries
+  10.830 W body reading: PARAM_GET BATT_WARN_MV (id 6) no answer
+  10.881 D PARAM_GET seq=24: no answer, retry 1
+  10.933 D PARAM_GET seq=25: no answer, retry 2
+  10.985 D PARAM_GET seq=26: no answer, retry 3
+  11.036 W PARAM_GET: no answer after 4 tries
+  11.036 W body reading: PARAM_GET BATT_WARN_CLEAR_MV (id 7) no answer
+  11.089 D PARAM_GET seq=29: no answer, retry 1
+  11.118 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 645 of 2047 
+  11.140 D PARAM_GET seq=30: no answer, retry 2
+  11.151 W body rebooted: new HELLO (reset cause FLASHED)
+  11.151 I HELLO proto 3.5 build 9b2272aa reset FLASHED config OK caps 0x1f epoch 6
+  11.156 I flash: done in 9326 ms: HELLO build 9b2272aa reset FLASHED
+  11.158 I guard decides: zone=green mm=none raw=2027 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+  11.158 I body flashed from the SD card (boot): build 9b2272aa, HELLO build 9b2272aa reset FLASHED
