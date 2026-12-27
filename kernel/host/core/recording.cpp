@@ -199,6 +199,21 @@ int kr_plays(const void* h, int64_t lo, int64_t hi, kr_play* o, int cap) {
     x.predicted = v.predicted, x.load_kgcm = v.load / 100.0, x.over_s = v.over / 100.0, x.overload = v.overload;
     x.adapted = v.adapted, x.load_joint = v.load_joint, x.load_frame = v.load_frame == 0xFF ? -1 : v.load_frame;
     x.margin_mm = v.margin / 10.0;
+    x.refused_by = p.refused_by;
+  }
+  return n;
+}
+
+int kr_watch(const void* h, int64_t lo, int64_t hi, kr_watched* o, int cap) {
+  int n = 0;
+  for (const Watched& w : watched(rec(h), lo, hi)) {
+    if (n++ >= cap) continue;
+    kr_watched& x = o[n - 1];
+    x = {};
+    x.t_us = w.t_us, x.tick = w.tick, x.at_ms = (int32_t)w.at_ms, x.frame = w.frame;
+    for (int a = 0; a < 2; a++)
+      x.expected[a] = w.expected[a] / 16.0, x.ahead[a] = w.ahead[a] / 16.0, x.room[a] = w.room[a] / 16.0, x.takes[a] = w.takes[a];
+    x.watched = w.watched, x.past = w.past, x.over = w.over, x.action = w.action, x.rule = w.rule, x.axis = w.axis;
   }
   return n;
 }

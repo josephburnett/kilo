@@ -394,6 +394,12 @@ def validate_streams(spec: dict) -> None:
     makers = {**parts, **stages}
     if len(makers) != len(parts) + len(stages) or set(makers) & set(sources):
         raise SpecError("streams: one name is both a stage, a part or a source")
+    for what, ids in (("stage ids", [s["id"] for s in stages.values() if "id" in s]),
+                      ("record kinds", list(spec["enums"]["walk_record"].values()))):
+        if len(set(ids)) != len(ids):
+            raise SpecError(f"streams: {what} {sorted({i for i in ids if ids.count(i) > 1})} are taken twice")
+    if sorted(s["id"] for s in stages.values() if "id" in s) != list(range(len(stages))):
+        raise SpecError("streams: stage ids count from 0, one each")
     if set(spec["slots"]) - set(msgs):
         raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
     for n, st in makers.items():
@@ -520,8 +526,6 @@ def gen_streams_h(spec: dict) -> str:
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
           "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
-    if sorted(s["id"] for s in run.values()) != list(range(len(run))):
-        raise SpecError("stages: ids count from 0")
     return "\n".join(L)
 
 
@@ -901,7 +905,7 @@ def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
 
 # The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
 # of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
-HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "model.sensor", "model.camera",
+HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "model.sensor", "model.camera",
           "model.camera_motion")
 
 

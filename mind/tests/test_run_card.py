@@ -99,6 +99,30 @@ def test_a_near_miss_is_a_large_share_of_the_room():
     assert n["share"] == pytest.approx(17 / 20) and n["count"] == 3 and n["move"] == "hi"
 
 
+def test_a_stop_is_shown_at_the_reading_the_watch_stopped_it_on():
+    """EXPECTED, JUDGED and VERDICT: losing him on the hind feet, inside the room."""
+    t = Tape(boot=5)
+    t.typed(10 * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1, by=int(P.PlayBy.REMOTE), battery_mv=8000), {"trick": "rear_up"})
+    t.mark(10 * S, "play", {"speed": 64, "tick": 100})
+    for i in range(5):
+        at, tick = 10 * S + i * 40_000, 100 + 2 * i
+        stop = i == 3
+        t.frame(at, "rx", P.Telemetry(tick=tick, batt_mv=8000, roll=-i * 3 * 16))
+        t.typed(at + 1, P.WalkRecord.EXPECTED, P.RecExpected(
+            tick=tick, at_ms=40 * i, move=int(P.WatchMove.PLAY), frame=7, flags=int(P.ExpectedFlags.ROLL | P.ExpectedFlags.PITCH)))
+        t.typed(at + 2, P.WalkRecord.JUDGED, P.RecJudged(
+            tick=tick, action=int(P.WatchAction.STOP if stop else P.WatchAction.NONE), rule=int(P.WatchRule.LOSING if stop else 0),
+            flags=int(P.JudgedFlags.WATCHED), ahead_roll=-i * 4 * 16, room_roll=27 * 16, room_pitch=27 * 16))
+    t.typed(at + 3, P.WalkRecord.PLAY_STOP, P.RecPlayStop(run=1, cause=int(P.StopCause.WATCH)), {"trick": "rear_up", "why": "losing"})
+    t.typed(at + 4, P.WalkRecord.VERDICT, P.RecVerdict(run=1, off_balance=1, has_worst=1, worst=-9 * 16, worst_tick=106,
+                                                       worst_at_ms=120, worst_frame=7), {"trick": "rear_up"})
+    t.typed(at + 5, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=1, reason=int(P.PlayEnd.STOPPED)), {"trick": "rear_up"})
+    c = card.of_stream(t.stream())
+    (o,) = c["stops"]
+    assert (o["frame"], o["off_deg"], o["ahead_deg"], o["room_deg"], o["worst_deg"]) == (7, -9, -12, 27, 9)
+    assert c["plays_watched"] == 1 and not c["near"]
+
+
 def test_zero_counts_say_what_they_were_looked_for_in():
     c = card.of_stream(_watched(0).stream())
     assert (c["falls"], c["stops"], c["near"], c["refused"], c["loads"]) == ([], [], [], [], [])

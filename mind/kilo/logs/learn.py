@@ -362,28 +362,6 @@ def fixture_plays(root: Path = FIXTURES) -> tuple[list[PlayFact], list[str]]:
             ser = [(x[1], x[2], x[0]) for x in p["t_nose_up_roll_rate"]]
             add("rear_up", 25, None, p["run"], "off balance", p["stopped_by"], fr, p["elapsed_ms"] / 1000, ser,
                 p.get("battery_mv"), "rear_up_2026_12_04_b25.json")
-        for name, outcome in (("pee_2026_12_01_b21.json", None), ("wash_face_2026_12_01_b21.json", None)):
-            fx = json.loads((root / name).read_text())
-            p = watch.from_fixture(fx)
-            j = watch.judge(p)
-            nums = j.get("numbers") or {}
-            ax = j.get("axes") or {}
-            off = bool(j.get("off_balance"))
-            # the mind's clock from its start: the card's recording's uptime, so its own play replaces this
-            f = PlayFact(p.name, 21, p.t_us, round(p.t_us / 1e6, 2), p.reason,
-                         "off balance" if off else "held" if p.reason == "DONE" else "stopped", source=name,
-                         numbers_from="the predictor asked again (fixture)", own_path=p.name in watch.OWN_PATH)
-            if j.get("source", "").startswith("the predictor"):
-                f.tips = bool(j.get("tips"))
-            f.load_kgcm = round(nums.get("load_kgcm", 0.0), 2) if nums else None
-            f.over_s = round(nums.get("over_s", 0.0), 2) if nums else None
-            lj = nums.get("load_joint")
-            f.load_joint = JOINT[lj] if isinstance(lj, int) and 0 <= lj < 11 else None
-            f.margin_mm = round(nums["margin"], 1) if nums.get("margin") is not None else None
-            if ax:
-                f.worst_nose_up, f.worst_roll = ax["nose_up"]["worst"], ax["roll"]["worst"]
-                f.worst_deg = round(max(abs(f.worst_nose_up), abs(f.worst_roll)), 1)
-            out.append(f)
     except (OSError, KeyError, ValueError, AttributeError) as e:
         bad.append(f"fixtures: {e}")
     return out, bad
@@ -1088,7 +1066,7 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
             first.setdefault(idx[i], k.tick)
             last[idx[i]] = k.tick
         reads = [(watch._unwrap(m.tick, k0), -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
-        lag = round(engine.acts_in().servo_s / TICK_S)  # ticks: a key's pose is read this long after it
+        lag = round(engine.servo_s() / TICK_S)  # ticks: a key's pose is read this long after it
         n = min(len(first), len(pred))
         f = 0
         while f < n:

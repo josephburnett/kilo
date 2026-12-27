@@ -592,8 +592,8 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
 
 def test_the_corrected_model_gives_way_where_two_plays_went_over(stand_plays):
     """The body model's predictor on the frames as played: the right hind shoulder (the side he leaned to)
-    past what it holds from the rise on, 3.6 s in all (the planner refuses it; the player would warn
-    OVERLOAD). By hold_over_s it gives way 0.65 s into the stand's hold, 3.39 s into the play: within 0.1 s of
+    past what it holds from the rise on, 3.6 s in all (the planner and the player refuse
+    it). By hold_over_s it gives way 0.65 s into the stand's hold, 3.39 s into the play: within 0.1 s of
     where A's and C's runaway began. B held at its own lean (1.7 deg off the model's level: 0.81 kg cm by the
     model): the lean differs from play to play, and the model's is the most seen."""
     fx, plays = stand_plays

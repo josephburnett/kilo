@@ -20,6 +20,7 @@
 #include "remote/client.h"
 #include "remote/remote.h"
 #include "engine/work.h"
+#include "state/kilo.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "tests/moves.h"
@@ -29,7 +30,7 @@
 using namespace kilo;
 using namespace kilo::remote;
 
-static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 
 namespace {
 
@@ -158,8 +159,9 @@ struct Rig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   perception::Stillness still{ModelNumbers()};
-  engine::Walker walker{link, body.clock, log, kBody, still};
-  tricks::TrickPlayer player{link, body.clock, log, kBody, still};
+  WatchRig watch{body.clock, kBody};
+  engine::Walker walker{link, body.clock, log, kBody, still, watch};
+  tricks::TrickPlayer player{link, body.clock, log, kBody, still, watch};
   request::Requests req{link, walker, player, log};
   RemoteControl remote{link, req, body.clock, log};
   FakeRunner runner;
@@ -721,22 +723,18 @@ void test_behaviour_key() {
 
 
 
-// The rear-up plays as the model predicts: every pass the fake body's pitch is set to what the trick's
-// own path predicts then (tricks/model.h GuardWatch::predicted), its roll to `roll_a16`.
-void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, tricks::GuardWatch* w = nullptr, int16_t nose_down_a16 = 0) {
-  static tricks::GuardWatch own;
-  tricks::GuardWatch& g = w != nullptr ? *w : own;
+// The rear-up plays as the model predicts: every pass the fake body's pitch is set to where the path the watch
+// compares him with (the move's, then the landing's) is then, plus `nose_down_a16`, its roll to `roll_a16`.
+void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, int16_t nose_down_a16 = 0) {
   for (int i = 0; i < ms; i += 4) {  // a pass is 4 ms
-    const tricks::Trick* t = r.player.trick();
-    if (r.player.playing() && t != nullptr && r.player.played_at_us() != 0) {
-      uint64_t now = r.body.clock.now_us(), at = now > r.player.played_at_us() ? now - r.player.played_at_us() : 0;
-      if (i == 0 || at < 30000) {
-        g.reset(kBody, *t, tricks::kSpeedUnity);
-        g.feed(0, r.body.pitch, 0);  // the start's reading
-      }
-      int16_t pred = 0;
-      uint8_t f = 0;
-      if (g.predicted(at, &pred, &f)) r.body.pitch = (int16_t)(-pred + nose_down_a16);
+    if (r.player.playing() && r.watch.path().n > 0 && r.player.played_at_us() != 0) {
+      uint64_t now = r.body.clock.now_us() - watch::servo_dead_us(kBody), from = r.player.played_at_us();
+      planner::real v = 0;
+      uint8_t seg = 0;
+      const int16_t level[2] = {0, 0};
+      const int16_t* start = r.watch.expected().any ? r.watch.expected().start : level;
+      if (watch::path_at(r.watch.path(), start, (uint32_t)(now > from ? now - from : 0), watch::kPitch, &v, &seg))
+        r.body.pitch = (int16_t)(planner::round_i(v) + nose_down_a16);
       r.body.roll = roll_a16;
     }
     r.pass();
@@ -805,8 +803,8 @@ void test_rear_up_key() {
     CHECK(r.remote.battery_refusals() == 0 && r.remote.failures() == 1);
     CHECK(r.body.count(KILO_MSG_POSE) == 0);
   }
-  {  // a body that stays level (pushed down, or slow): behind the move is not past it (tricks/model.h
-     // GuardWatch): the whole move plays
+  {  // a body that stays level (pushed down, or slow): behind the move is not past it (watch/stages.h
+     // ROOM): the whole move plays
     Rig r;
     r.key_done("A1");
     uint32_t ticks = 0;
@@ -855,8 +853,8 @@ void test_rear_up_key() {
     follow_path(r, (int)(to_rise * 20));
     for (int ms = 0; ms < 600 && !r.player.result().off_balance; ms += 20) follow_path(r, 20, (int16_t)(ms * 60 * 16 / 1000));
     CHECK(r.player.result().off_balance && landed(r));
-    tricks::GuardWatch::Worst w;
-    CHECK(r.player.watch().worst(&w) && w.roll_axis);
+    CHECK(r.watch.worst().any && r.watch.worst().axis == watch::kRoll);
+    CHECK(r.watch.path().move == KILO_WATCH_MOVE_LANDING);  // compared with the way down from there on
   }
   {  // a tilted start (his left side 30 deg down, past the room standing): stopped once the move is watched
      // (the crouch on), the straight line to STAND
@@ -875,7 +873,7 @@ void test_rear_up_key() {
     r.key_done("A1");
     uint32_t ticks = 0;
     tricks::total_ticks(*r.player.trick(), tricks::kSpeedUnity, &ticks);
-    follow_path(r, (int)(ticks * 20) + 1500, 0, nullptr, (int16_t)(6 * 16));
+    follow_path(r, (int)(ticks * 20) + 1500, 0, (int16_t)(6 * 16));
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kDone, "reason %u", (unsigned)r.player.result().reason);
   }
   {  // going over backward on the stand (the nose rising 30 deg/s past the model's): stopped before he is past
@@ -887,10 +885,9 @@ void test_rear_up_key() {
     for (int f = 0; f < 5; f++) to_rise += t->frames[f].dur + (f < 4 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_rise * 20));
     for (int ms = 0; ms < 1500 && !r.player.result().off_balance; ms += 20)
-      follow_path(r, 20, 0, nullptr, (int16_t)(-ms * 30 * 16 / 1000));
+      follow_path(r, 20, 0, (int16_t)(-ms * 30 * 16 / 1000));
     CHECK(r.player.result().off_balance && landed(r));
-    tricks::GuardWatch::Worst w;
-    CHECK(r.player.watch().worst(&w) && !w.roll_axis);
+    CHECK(r.watch.worst().any && r.watch.worst().axis == watch::kPitch);
   }
 }
 

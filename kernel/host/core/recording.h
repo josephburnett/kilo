@@ -47,6 +47,15 @@ struct kr_play {
   double load_kgcm, over_s;
   int32_t overload, adapted, load_joint, load_frame;
   double margin_mm;
+  int32_t refused_by;  // enum move_check
+};
+
+// A reading the watch compared (record/plays.h Watched), its angles in degrees.
+struct kr_watched {
+  int64_t t_us;
+  int32_t tick, at_ms, frame;
+  double expected[2], ahead[2], room[2];
+  int32_t takes[2], watched, past, over, action, rule, axis;
 };
 
 // ---- the run card (run_card.cpp says how each is judged) ---------------------------------------------------
@@ -144,6 +153,7 @@ int kr_guard_sagged(const char* why);  // record/old_text.h
 // Light sleep's changes as kr_run's: begin_us the start, end_us the end (kNoTime: not in the stretch).
 int kr_sleeps(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
 int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
+int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
 
 typedef void (*kr_put_fn)(uint32_t boot, const uint8_t* data, uint32_t n, uint8_t* sha256);
 typedef int32_t (*kr_get_fn)(uint32_t boot, const uint8_t* sha256, uint8_t* data, uint32_t n);

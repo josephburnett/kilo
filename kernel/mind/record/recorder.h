@@ -203,7 +203,6 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
                   uint8_t speed, bool mirror);
   void verdict(const tricks::PlayResult& r, uint64_t now);
   void stop_record(const tricks::TrickPlayer& p, uint64_t now);
-  void watch_sample(const tricks::TrickPlayer& p, uint64_t now);
   void trick_text(Run* r);
 
   Clock& clock_;
@@ -225,7 +224,6 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   uint64_t last_key_us_ = 0;
   bool have_key_ = false;
   uint8_t last_by_ = KILO_PLAY_BY_OTHER;  // who asked last (a key, the laptop)
-  uint32_t watch_seen_ = 0;               // the player's watch samples already recorded
 
   uint32_t trick_play_ = 0;   // the player's play the trick run is for
   bool alive_ = false;        // following an alive layer's small move (a play without a run: run 0)

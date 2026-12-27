@@ -17,10 +17,14 @@ numbers and titles).
      the rear-up and the walks. On the hind feet and the tail he leans up
      to 3.8° left at knees -63 and -80, up to 3.7° right at -110, which no
      fixed offset gives; a hind servo's give could (inference). The model
-     counts the most seen (`tripod_lean_deg` 3.7).
+     counts the most seen (`tripod_lean_deg` 3.7). The battery and the camera
+     he has now are not in the model's masses (its battery is 58 g). With
+     the seller's 106 g the rear-up puts the right hind shoulder past what it
+     holds for 1.02 s, over `hold_over_s`: it would be refused.
    - Why: every tip to the side.
    - To close: the kitchen scale under the left feet, then the right; the
-     stands' lean from item 12.
+     stands' lean from item 12. Weighed as he is now, with the battery and
+     the camera on.
 
 2. **Height of the centre of mass.**
    - Gap: `com_dz_mm` 3.4 is fitted to the get-ups, not measured.
@@ -203,13 +207,35 @@ numbers and titles).
       in view; then that leg's giving way in the model.
 
 24. **What the balance cannot take back.**
-    - Gap: the watch stops a move past the room the rigid model gives him:
-      22 to 28° of roll on the stand, where he went over near 13°. "Lower"
-      pitches faster than the correction follows. On Kilo, a stop on the
-      stand with the roll 22.9° off, inside that room, still ended in a
-      fall.
-    - Why: one rule for every move works only if the room is his.
-    - To close: items 10 and 12, then the falls replayed.
+    - Gap: the watch's room is the rigid model's: 26 to 28° of roll on the
+      stand, where he goes over from about 13°. On the hind feet a second
+      rule stops him when his roll keeps growing against the board's
+      correction; its band (8°) is the hold's, chosen. Derived from the last
+      moment a landing still works it would be 10 to 11°: the simulated
+      bodies all land from boot 44's fall if it starts at 4.29 s, two of
+      four at 4.37 s. That rests on one fall and on the hind leg springing
+      back once the weight is off it; if it does not, only the nominal body
+      lands, and 8° is already late. "Lower" pitches faster than the
+      correction follows. On three feet the room alone is watched: a "hi"
+      that went over was stopped late. The rule has not yet run on Kilo:
+      without it a stop with the roll 22.9° off, inside the room, still
+      ended in a fall.
+    - Why: a late stop is a fall.
+    - To close: measure how far and how fast a hind shoulder's give comes
+      back when it is unloaded: the attitude against the angles the board
+      drives (`JOINTS`) as he shifts off one hind foot. Put it in the
+      predictor (item 12), derive the room and the band from it, and replay
+      the falls.
+
+84. **The walk's roll is not predicted.**
+    - Gap: the plan has the attitude of the feet's plane, not the 3 to 6° he
+      rocks on two feet, so the watch marks the roll of a walk "not
+      predicted" and has no room for it: it cannot stop a walk.
+    - Why: a walk going over is caught only by the lift gate, the early
+      landing and the board's fall reflex.
+    - To close: the pendulum of `[model.travel]` run through the plan's
+      support, fitted to the walks' `RESIDUAL`, then a bound the recordings
+      of good walks support.
 
 25. **Where nothing balances yet.**
     - Gap: on three feet (every walk) the board holds its correction. A
@@ -411,8 +437,8 @@ Where the code is not yet one path, one model and one stream.
       the body and the wish. Still in pieces: the planner and the
       predictor start from a posture code read off the board's posture
       goal, not from the pose, and return their own arrays, not a
-      sequence of Kilo; the watch compares a reading with those arrays,
-      not one pose with another; the engine's moves still read the
+      sequence of Kilo; the watch compares a reading with a path made of those
+      arrays, not one pose with another; the engine's moves still read the
       TELEMETRY the link hands them, not the pose; the head's tilt now
       is worked out from the player's keys and the goals; the battery's
       empty mark is still read where no move table is given; the
@@ -565,16 +591,20 @@ Where the code is not yet one path, one model and one stream.
       confirm each.
 
 56. **Not all that derives a stream is a stage.**
-    - Gap: the watch on a playing move, the walking engine, who has the
-      body and the camera's state are parts of older code (`[parts]` in
-      `protocol/streams.toml`): no budget, no timing of their own, and only
-      the watch can be run over a recording. Who has the body is worked out by
-      asking eight other parts for theirs, every pass. The board's fusion,
-      filter and balance are parts too; they run on the board.
+    - Gap: the walking engine, who has the body and the camera's state are
+      parts of older code (`[parts]` in `protocol/streams.toml`): no budget,
+      no timing of their own, and no recording can be run through them. Who
+      has the body is worked out by asking eight other parts for theirs,
+      every pass. The watch is three stages, but the laptop runs them over a
+      move by a call of its own (`kernel/host/core/watch.cpp`), on a path it
+      lays again from the keys, not in the one replay of a recording. The
+      board's fusion, filter and balance are parts too; they run on the
+      board.
     - Why: a derived value that cannot be derived again cannot be checked.
-    - To close: the watch and the engine made stages, handed the model's
-      numbers; who has the body decided in one place that is told, not one
-      that asks; each then in `kernel/host/core/replay.h`.
+    - To close: the engine made a stage, handed the model's numbers; the
+      watch's path recorded, so that the replay runs its stages too; who
+      has the body decided in one place that is told, not one that asks;
+      each then in `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
     - Gap: recorded, and read by nothing but a test or a print: `OWNERS`,
@@ -606,8 +636,7 @@ Where the code is not yet one path, one model and one stream.
       one frame, and `PLAN` repeats the prediction; `POSTURE` and `STATE` copy
       pitch and roll; `BATTERY` and `PLAY_BEGIN`/`PLAY_END` copy the
       voltage and the mode (and `BATTERY` the model's marks, `PLAY_BEGIN`
-      both builds); `WATCH` holds the model's path beside the residual,
-      and the prediction has no stream of its own; `PLAY_VERDICT` mixes both; `LOOP` mixes the loop's timing
+      both builds); `LOOP` mixes the loop's timing
       with the link's errors; `PI_POWER` copies an uptime. `STATE` is
       written by no mind. `BOOT.record_save` never varies.
     - Why: two copies can disagree, and a sum hides which part was wrong.
@@ -700,7 +729,7 @@ Where the code is not yet one path, one model and one stream.
 
 83. **Records that hold a copy of the board's reading.**
     - Gap: POSTURE (`pitch`, `roll`, `reflex`), BATTERY (`reading_mv`,
-      `board_low`, `board_critical`) and PLAY_VERDICT (`roll`, `nose_up`)
+      `board_low`, `board_critical`)
       repeat what TELEMETRY and EVENT already record.
     - Why: a record should hold only what its source is the authority on;
       a copy can be mistaken for a second witness.

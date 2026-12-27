@@ -39,6 +39,7 @@
 #include "power/battery.h"
 #include "remote/client.h"
 #include "remote/keys.h"
+#include "state/kilo.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "tests/moves.h"
@@ -49,7 +50,7 @@ using namespace kilo;
 using namespace kilo::guard;
 using namespace kilo::perception;
 
-static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 static const kilo::ModelNumbers kNumbers;     // ... and its numbers
 static const RangeNumbers& kRange = kNumbers.loops.range;
 static const uint16_t kEmptyMv = (uint16_t)kNumbers.battery.curve_mv[0];
@@ -1141,8 +1142,9 @@ void test_alive_moves() {
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
   const perception::Stillness still{ModelNumbers()};
-  tricks::TrickPlayer player(link, body.clock, ring, kBody, still);
-  engine::Walker walker(link, body.clock, ring, kBody, still);
+  WatchRig watch(body.clock, kBody);
+  tricks::TrickPlayer player(link, body.clock, ring, kBody, still, watch);
+  engine::Walker walker(link, body.clock, ring, kBody, still, watch);
   request::Requests req(link, walker, player, ring);
   behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
@@ -1238,8 +1240,9 @@ struct AliveRig : LinkListener {
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
   perception::Stillness still{ModelNumbers()};
-  tricks::TrickPlayer player{link, body.clock, ring, kBody, still};
-  engine::Walker walker{link, body.clock, ring, kBody, still};
+  WatchRig watch{body.clock, kBody};
+  tricks::TrickPlayer player{link, body.clock, ring, kBody, still, watch};
+  engine::Walker walker{link, body.clock, ring, kBody, still, watch};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
   state::Asking asked;  // as the Mind keeps it (the test gives where the estimate has him)

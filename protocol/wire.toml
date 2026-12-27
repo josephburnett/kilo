@@ -904,7 +904,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 10               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: what the state estimate was told (PRIOR), the loop's stages' times (TIMES), the picture's own motion (MOTION, BLOCKS); bump on any change
+walk_format = 11               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1045,11 +1045,11 @@ RUN = 7                        # run_mark: a run began or ended
 PLAY_BEGIN = 8                 # rec_play_begin: a trick's run opened, or an alive move began (run 0), or a trick refused before it was made
 PLAY_END = 9                   # rec_play_end: how it ended
 PLAY_STOP = 10                 # rec_play_stop: the play was stopped (the watch, or a stop asked); the landing if one
-PLAY_VERDICT = 11              # rec_play_verdict: what the watch saw of a play that is over, and the servo load
+PLAY_VERDICT = 11              # rec_play_verdict: what the watch saw of a play that is over, and the servo load (before host.walk_format 10; VERDICT since)
 KEY = 12                       # rec_key: a remote key's arrival at its action (ACCEPTED), then its outcome
 STATE = 13                     # rec_state: the state estimate changed (boots before host.walk_format 6; POSTURE since)
 CHOICE = 14                    # rec_choice: the behaviour chose another activity
-WATCH = 15                     # rec_watch: one reading the watch judged (each TELEMETRY while a predicted move plays)
+WATCH = 15                     # rec_watch: one reading the watch judged (before host.walk_format 10; EXPECTED, RESIDUAL, JUDGED since)
 LOOP = 16                      # rec_loop: the loop's timing and the link's errors, once a second
 BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
@@ -1065,10 +1065,39 @@ SHED = 27                      # rec_shed: records of a kind not recorded for wa
 PRIOR = 28                     # rec_prior: what the state estimate is told besides TELEMETRY changed; it holds from the reading it follows on
 TIMES = 29                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
 MOTION = 30                    # rec_motion: how the picture moved since the one before it
+EXPECTED = 31                  # rec_expected: the attitude the model expects at one TELEMETRY while anything moves him
+RESIDUAL = 32                  # rec_residual: that reading less it, how fast it changes, for how long it has grown
+JUDGED = 33                    # rec_judged: what the watch made of it, for a move it judges
+VERDICT = 34                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
 BLOCKS = 66                    # rec_blocks: what each block of a pair of pictures did, one pair in [loops.sight] blocks_every_s
+
+[enums.watch_move]             # rec_expected.move: what moves him
+NONE = 0
+PLAY = 1                       # a trick, a posture move or a get-up, by its keys
+LANDING = 2                    # stopped: the move's planned way down
+WAY_BACK = 3                   # stopped: straight to its end posture
+WALK = 4                       # a walk or a turn, tick by tick
+
+[enums.watch_action]           # rec_judged.action: what the watch asks of who moves him
+NONE = 0                       # go on
+HOLD = 1                       # send no further key until the residual settles
+GO_ON = 2                      # the hold is over
+STOP = 3                       # stop: the landing if the move has one, else the way back
+
+[enums.watch_rule]             # rec_judged.rule: which rule the reading passes (kernel/mind/watch/stages.h)
+NONE = 0
+ROOM = 1                       # carried on, past what he stands on
+LOSING = 2                     # on the hind feet, growing against the board's correction
+GET_UP_BAND = 3                # a get-up off its path
+
+[enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
+NONE = 0                       # not refused
+NO_PREDICTION = 1              # the model gives no attitude for it
+TIPS = 2                       # he goes over in it
+SERVO_LOAD = 3                 # a leg servo past [model.servo] hold_kgcm for longer than hold_over_s
 
 [enums.stage_result]           # rec_timing.result
 RAN = 0
@@ -1255,6 +1284,18 @@ STAND = 1
 SIT = 2
 REST = 3
 LIMP = 4
+
+[flags.expected_flags]         # rec_expected.flags: the axes the model predicts; the other's value is where he was at the start
+ROLL = 0
+PITCH = 1
+
+[flags.judged_flags]           # rec_judged.flags
+WATCHED = 0                    # a rule applies
+TAKES_ROLL = 1                 # the board can take the roll's error back (its lead is the board's)
+TAKES_PITCH = 2                # ... the pitch's
+PAST = 3                       # past the room (a get-up: its band) on this reading
+LOSING = 4                     # the residual grows against the board's correction
+GET_UP = 5                     # judged by the get-up's own band, not by the room
 
 [flags.watch_flags]            # rec_watch.flags
 WATCHED = 0                    # the rule judged this reading (else outside the frames the move watches)
@@ -1674,6 +1715,71 @@ fields = [
   { name = "room_roll", type = "i16", unit = "a16", note = "the room that way (Prediction room); the get-up: its band" },
   { name = "room_pitch", type = "i16", unit = "a16" },
   { name = "over", type = "u8", note = "readings past the room in a row" },
+]
+
+[structs.rec_expected]         # 13 B: EXPECTED, after the TELEMETRY it is for
+record = "EXPECTED"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "that TELEMETRY's" },
+  { name = "at_ms", type = "u32", unit = "ms", note = "the watch's clock (the play's, less holds; a walk's: since it began)" },
+  { name = "move", type = "u8", enum = "watch_move" },
+  { name = "frame", type = "u8", note = "the frame whose way or stay the model has him in" },
+  { name = "flags", type = "u8", flags = "expected_flags" },
+  { name = "roll", type = "i16", unit = "a16", note = "TELEMETRY's (right side up +), as the servos answer the keys" },
+  { name = "pitch", type = "i16", unit = "a16", note = "TELEMETRY's (nose down +)" },
+]
+
+[structs.rec_residual]         # 14 B: RESIDUAL, the reading less EXPECTED (both axes, predicted or not)
+record = "RESIDUAL"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "roll", type = "i16", unit = "a16" },
+  { name = "pitch", type = "i16", unit = "a16" },
+  { name = "rate_roll", type = "i16", unit = "a16/s", note = "how fast that changes: the gyro's less the model's" },
+  { name = "rate_pitch", type = "i16", unit = "a16/s" },
+  { name = "growing_roll_ms", type = "u16", unit = "ms", note = "farther off the same way on every reading for this long" },
+  { name = "growing_pitch_ms", type = "u16", unit = "ms" },
+]
+
+[structs.rec_judged]           # 15 B: JUDGED, on a reading a rule applies to
+record = "JUDGED"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "action", type = "u8", enum = "watch_action" },
+  { name = "rule", type = "u8", enum = "watch_rule" },
+  { name = "axis", type = "u8", note = "... on this axis: 0 the roll, 1 the pitch" },
+  { name = "flags", type = "u8", flags = "judged_flags" },
+  { name = "over", type = "u8", note = "readings past the room (the band) in a row" },
+  { name = "ahead_roll", type = "i16", unit = "a16", note = "the reading carried on at the residual's rate, past the attitudes the move passes through (0: within)" },
+  { name = "ahead_pitch", type = "i16", unit = "a16" },
+  { name = "room_roll", type = "i16", unit = "a16", note = "the room that way; a get-up: its band" },
+  { name = "room_pitch", type = "i16", unit = "a16" },
+]
+
+[structs.rec_verdict]          # 28 B: VERDICT
+record = "VERDICT"
+texts = ["trick"]
+fields = [
+  { name = "run", type = "u32" },
+  { name = "off_balance", type = "u8", note = "1: the watch stopped it" },
+  { name = "refused", type = "u8", enum = "move_check" },
+  { name = "reached", type = "u8", note = "the furthest frame begun before a stop" },
+  { name = "has_worst", type = "u8", note = "1: readings were compared (the worst_* fields hold)" },
+  { name = "worst_axis", type = "u8", note = "0 the roll, 1 the pitch" },
+  { name = "worst_frame", type = "u8" },
+  { name = "worst", type = "i16", unit = "a16", note = "the largest residual before a stop, signed" },
+  { name = "worst_tick", type = "u16", unit = "tick", note = "the TELEMETRY it was" },
+  { name = "worst_at_ms", type = "u32", unit = "ms", note = "the watch's clock" },
+  { name = "loaded", type = "u8", note = "1: the model gives its servo load (the load fields hold)" },
+  { name = "adapted", type = "u8", note = "holds the watch asked for" },
+  { name = "load_joint", type = "i8", note = "canonical joint carrying the most" },
+  { name = "load_frame", type = "u8", note = "in the way into this frame" },
+  { name = "load", type = "u16", unit = "0.01 kg cm", note = "the most any leg servo carries" },
+  { name = "over", type = "u16", unit = "0.01 s", note = "seconds past [model.servo] hold_kgcm" },
+  { name = "margin", type = "i16", unit = "0.1 mm", note = "the model's least margin of his weight inside what carries him" },
 ]
 
 [structs.rec_loop]             # 92 B: LOOP, once a second

@@ -19,6 +19,7 @@
 #define KILO_MIND_PLANNER_MODEL_H
 #include <stdint.h>
 #include "planner/fmath.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -185,6 +186,8 @@ struct BodyModel {
     int still_dps = KILO_FALL_STILL_DPS;
     double after_s = KILO_FALL_SAMPLES * KILO_TICK_MS / 1000.0;
   } fall;
+  // the watch on what he does (spec [loops.watch]; watch/stages.h)
+  Numbers<real>::Loops::Watch watch;
   // where he lies on his back when nothing says (spec [model.lying]; the get-up's start, engine/pop.h)
   real on_back_pitch_deg = (real)KILO_MODEL_LYING_ON_BACK_PITCH_DEG;
   real on_back_roll_deg = (real)KILO_MODEL_LYING_ON_BACK_ROLL_DEG;

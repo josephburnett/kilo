@@ -32,7 +32,7 @@
 //     the THROW's, the gate's mark (on the throwing side, kPopCatchDeg from upright, the nose level): the
 //     throw is a throw, which no rest finder follows (the laptop's dynamics do, on the same [model]:
 //     kilo.tricks.righting, held to every recorded floor try); the CATCH's, the rest finder's standing rest.
-//     The watch (tricks/model.h GuardWatch) holds the readings to the wind's while he settles, until the
+//     The watch (watch/watch.h) holds the readings to the wind's while he settles, until the
 //     throw begins (kPopWatchBandDeg): a wind-up that leaves him somewhere else than the model says stops the
 //     try (the throw is planned from his back). The wind-up's own move is not watched: it rocks him (a
 //     recorded try rolled 16 degrees past his back and back again). The throw's own watch is its gate. The POSE stream carries each
@@ -91,8 +91,8 @@ constexpr real kPopCatchDeg = (real)KILO_LOOP_RIGHTING_CATCH_DEG;
 constexpr int kPopCatchWaitTicks = KILO_LOOP_RIGHTING_CATCH_MAX_TICKS;  // (rc held 25 after its move)
 constexpr int kPopCatchTicks = KILO_LOOP_RIGHTING_CATCH_TICKS;          // (rc's)
 constexpr int kPopStopTicks = KILO_LOOP_RIGHTING_STOP_TICKS;
-// The watch on the wind-up's settling: the readings this far from the model's lying rest, kTrackOver readings
-// in a row, stop the try. Wider than a standing move's 8: the model has him 7 to 11 degrees nose-lower on his
+// The watch on the wind-up's settling: the readings this far from the model's lying rest for
+// [loops.watch] get_up_over_readings in a row stop the try. Wider than a standing move's 8: the model has him 7 to 11 degrees nose-lower on his
 // back than the recordings (its rest finder has no head to lie on, engine/rest.h), and the recorded rc tries,
 // settling, came up to 18 off it (none of the six went past 20).
 constexpr real kPopWatchBandDeg = (real)KILO_LOOP_RIGHTING_WATCH_BAND_DEG;

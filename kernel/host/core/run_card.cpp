@@ -8,7 +8,7 @@
 //             mind's state: until the gyro has him within kUprightDeg of level for kUprightUs.
 //   loads     plays whose servo load, as the model gives it, is more than a servo holds (it lets a move play while
 //             that does not last: model.servo.hold_over_s).
-//   stopped   plays the watch stopped, and walks that ended against the plan.
+//   stopped   plays the watch stopped (at the reading it stopped them on), and walks that ended against the plan.
 //   near      moves that finished but came close. The watch stops him when the error it sees coming (`ahead`) is
 //             past the room his support gives him, for some readings in a row; the share is the largest error,
 //             seen or coming, over that room, where the board cannot take it back by itself. From kNearShare on it
@@ -70,7 +70,7 @@ class Maker {
   Maker(const Recording& r, int64_t t0) : r_(r) {
     tel_ = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
     events_ = r.of<kilo_event_t>(KILO_WALK_RECORD_RX, KILO_MSG_EVENT);
-    watch_ = r.of<kilo_rec_watch_t>(KILO_WALK_RECORD_WATCH);
+    watch_ = watched(r);
     keys_ = r.of<kilo_rec_key_t>(KILO_WALK_RECORD_KEY);
     for (const Play& p : plays(r))
       if (p.play_us != kNoTime && p.reason != "REFUSED") plays_.push_back(p);
@@ -203,7 +203,7 @@ class Maker {
       f->move_us = at(p.play_us);
       f->stop_us = at(p.watch_stop_us);
       for (const auto& w : watch_)
-        if (w.t_us >= p.play_us && w.t_us <= t) f->frame = w.v.frame;
+        if (w.t_us >= p.play_us && w.t_us <= t) f->frame = w.frame;
     }
     for (const Walk& w : walks_)
       if (w.run.begin_us <= t && (w.run.end_us == kNoTime || t <= w.run.end_us + kFellAfterUs)) {
@@ -296,7 +296,7 @@ class Maker {
   // ---- the plays against the model --------------------------------------------------------------------
   // The measured less the modelled at one watched reading, and the error the watch sees coming.
   struct Look {
-    const kilo_rec_watch_t* w;
+    const Watched* w;
     int64_t t_us;
     bool roll;
     double off, ahead, room, measured, model;
@@ -311,19 +311,19 @@ class Maker {
     size_t k = 0;
     for (const auto& w : watch_) {
       if (w.t_us < p.play_us || w.t_us > end) continue;
-      if (!(w.v.flags & KILO_WATCH_FLAGS_WATCHED) || (w.v.flags & KILO_WATCH_FLAGS_OWN_BAND)) continue;
+      if (!w.watched || w.own_band) continue;
       while (k + 1 < tel_.size() && tel_[k + 1].t_us <= w.t_us) k++;
       size_t j = k;
-      while (j > 0 && k - j < 8 && tel_[j].v.tick != w.v.tick) j--;
-      if (tel_.empty() || tel_[j].v.tick != w.v.tick) continue;
+      while (j > 0 && k - j < 8 && tel_[j].v.tick != w.tick) j--;
+      if (tel_.empty() || tel_[j].v.tick != w.tick) continue;
       const kilo_telemetry_t& t = tel_[j].v;
-      const auto add = [&](bool roll, double measured, double model, int16_t ahead, int16_t room, uint8_t takes) {
+      const auto add = [&](bool roll, double measured, double model, int axis) {
+        const int16_t ahead = w.ahead[axis], room = w.room[axis];
         if (room <= 0) return;
-        out.push_back({&w.v, w.t_us, roll, remainder(measured - model, 360), ahead * kA16, room * kA16, measured, model, (w.v.flags & takes) != 0});
+        out.push_back({&w, w.t_us, roll, remainder(measured - model, 360), ahead * kA16, room * kA16, measured, model, w.takes[axis]});
       };
-      if (w.v.flags & KILO_WATCH_FLAGS_ROLL_MODELLED)
-        add(true, t.roll * kA16, w.v.roll_model * kA16, w.v.ahead_roll, w.v.room_roll, KILO_WATCH_FLAGS_TAKES_ROLL);
-      add(false, -t.pitch * kA16, w.v.nose_model * kA16, w.v.ahead_pitch, w.v.room_pitch, KILO_WATCH_FLAGS_TAKES_PITCH);
+      if (w.predicted[0]) add(true, t.roll * kA16, w.expected[0] * kA16, 0);
+      if (w.predicted[1]) add(false, -t.pitch * kA16, -w.expected[1] * kA16, 1);
     }
     return out;
   }
@@ -377,7 +377,10 @@ class Maker {
       for (const Look& l : ls) {
         if (big == nullptr || (l.takes != big->takes ? !l.takes : l.share() > big->share())) big = &l;
         if (!l.takes && (close == nullptr || l.coming() > close->coming())) close = &l;
-        if (l.t_us <= p.watch_stop_us && !l.takes && (l.w->flags & KILO_WATCH_FLAGS_PAST) && fabs(l.ahead) > l.room) past = &l;
+        if (l.t_us > p.watch_stop_us) continue;
+        if (l.w->action < 0 ? !l.takes && l.w->past && fabs(l.ahead) > l.room  // (a recording that does not say which)
+                            : l.w->action == KILO_WATCH_ACTION_STOP && l.roll == (l.w->axis == 0))
+          past = &l;
       }
       kr_off v = verdict_row(p);
       v.worst_deg = worst;
@@ -575,8 +578,14 @@ class Maker {
       say(h.detail, names);
     }
     const auto timings = r_.of<kilo_rec_timing_t>(KILO_WALK_RECORD_TIMING);
+    // every run of a camera stage is a TIMING; a control loop's are added up in TIMES, and one over its budget a TIMING too
+    int64_t stage_runs = 0;
+    const auto times = r_.of<kilo_rec_times_t>(KILO_WALK_RECORD_TIMES);
+    for (const auto& t : times) stage_runs += t.v.runs;
+    for (const auto& t : timings)
+      stage_runs += std::none_of(times.begin(), times.end(), [&](const auto& x) { return x.v.stage == t.v.stage; });
     for (const bool over : {true, false}) {
-      kr_health& h = count(over ? "stages over their budget" : "stages skipped", (int64_t)timings.size(), "stage runs");
+      kr_health& h = count(over ? "stages over their budget" : "stages skipped", stage_runs, "stage runs");
       std::map<std::string, int> kinds;
       for (const auto& t : timings) {
         const bool ran = t.v.result == KILO_STAGE_RESULT_RAN || t.v.result == KILO_STAGE_RESULT_OVERRAN;
@@ -655,7 +664,7 @@ class Maker {
   uint8_t last_cause_ = 0xFF;
   std::vector<At<kilo_telemetry_t>> tel_;
   std::vector<At<kilo_event_t>> events_;
-  std::vector<At<kilo_rec_watch_t>> watch_;
+  std::vector<Watched> watch_;
   std::vector<At<kilo_rec_key_t>> keys_;
   std::vector<Play> plays_, not_played_;
   std::vector<Walk> walks_;

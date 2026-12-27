@@ -81,7 +81,8 @@ class PlayEvent:
     landing: tuple[int, int] | None = None  # the frame playing when it stopped, the frame the landing went on from
     verdict: dict[str, Any] | None = None   # what the watch saw (worst_deg, roll, model_roll, nose_up,
     #                                         model_nose_up, frame, at_ms, off_balance, refused, reached, and
-    #                                         with the predictor's load: load_kgcm, over_s, overload, adapted,
+    #                                         refused_by the check of the model's, and
+    #                                         with the predictor's load: load_kgcm, over_s, adapted,
     #                                         joint, load_frame, margin_mm)
     reached: int = -1      # the last frame he got to, and the frame of its largest servo load: the verdict's,
     load_frame: int = -1   # else an older mind's words; -1 not known
@@ -92,6 +93,8 @@ def _verdict(p: dict[str, Any]) -> dict[str, Any] | None:
         return None
     d: dict[str, Any] = {"off_balance": bool(p["off_balance"]), "refused": bool(p["refused"]),
                          "reached": p["reached"] if p["reached"] >= 0 else None}
+    if p["refused_by"]:
+        d["refused_by"] = P.MoveCheck(p["refused_by"]).name
     if p["has_worst"]:
         d.update(at_ms=p["worst_at_ms"], frame=p["worst_frame"],
                  **{k: p[k] for k in ("worst_deg", "roll", "model_roll", "nose_up", "model_nose_up")})
@@ -543,35 +546,36 @@ def sleeps(s: flight.Stream) -> list[tuple[int, bool]]:
 
 @dataclass
 class WatchSample:
+    """What the watch made of one reading of a play. Pairs: the roll, TELEMETRY's pitch (nose down +), deg."""
     t_us: int
     tick: int            # the TELEMETRY's it judged
-    watch_ms: int        # the watch's clock (the play's, less holds)
+    at_ms: int           # the watch's clock (the play's, less holds)
     frame: int
-    watched: bool        # the rule judged it
-    nose_model: float    # deg: what the watch expected
-    roll_model: float
-    roll_modelled: bool
-    ahead_roll: float    # deg past the attitudes the move passes through, after the projection
-    ahead_pitch: float   # (TELEMETRY pitch, nose down +)
-    room_roll: float
-    room_pitch: float
-    takes_roll: bool     # the board takes the error back that way (its lead the board's)
-    takes_pitch: bool
+    expected: tuple[float, float]
+    ahead: tuple[float, float]  # past the attitudes the move passes through, after the projection
+    room: tuple[float, float]
+    takes: tuple[bool, bool]    # the board takes the error back that way
+    watched: bool        # a rule judged it
     past: bool
-    own_band: bool       # the get-up's band (lying)
-    over: int
-
-
-def watch_sample(t_us: int, w: Any) -> WatchSample:
-    """A WATCH record's fields as a sample (kilo.logs.watch asks the same of the watch run again)."""
-    F = P.WatchFlags
-    return WatchSample(t_us, w.tick, w.watch_ms, w.frame, bool(w.flags & F.WATCHED), w.nose_model / A16,
-                       w.roll_model / A16, bool(w.flags & F.ROLL_MODELLED), w.ahead_roll / A16,
-                       w.ahead_pitch / A16, w.room_roll / A16, w.room_pitch / A16,
-                       bool(w.flags & F.TAKES_ROLL), bool(w.flags & F.TAKES_PITCH), bool(w.flags & F.PAST),
-                       bool(w.flags & F.OWN_BAND), w.over)
+    over: int            # readings past the room in a row
+    action: str | None = None   # enum watch_action; None: a recording that does not say (WATCH)
+    rule: str = "NONE"          # enum watch_rule, and the axis it is about
+    axis: int = 0
 
 
 def watch(s: flight.Stream) -> list[WatchSample]:
-    """Each reading the mind's watch compared (a typed recording; none before)."""
-    return [watch_sample(r.t_us, r.rec) for r in s.of(R.WATCH)]
+    """Each reading of a play the mind's watch compared (kernel/mind/record/plays.h Watched); none in a recording
+    before the typed records."""
+    return [WatchSample(w["t_us"], w["tick"], w["at_ms"], w["frame"], tuple(w["expected"]), tuple(w["ahead"]),
+                        tuple(w["room"]), tuple(map(bool, w["takes"])), bool(w["watched"]), bool(w["past"]), w["over"],
+                        P.WatchAction(w["action"]).name if w["action"] >= 0 else None, P.WatchRule(w["rule"]).name,
+                        w["axis"]) for w in s.rec.watched(s._lo, s._hi)]
+
+
+def watched_again(seen: list[Any], times: list[int]) -> list[WatchSample]:
+    """The same of the watch run again (kilo.engine.watch), its readings at ``times``."""
+    G = P.JudgedFlags
+    return [WatchSample(t, w.tick, w.at_ms, w.frame, tuple(w.expected), tuple(w.ahead), tuple(w.room),
+                        (bool(w.flags & G.TAKES_ROLL), bool(w.flags & G.TAKES_PITCH)), bool(w.flags & G.WATCHED), bool(w.flags & G.PAST), w.over,
+                        P.WatchAction(w.action).name, P.WatchRule(w.rule).name, w.axis)
+            for t, w in zip(times, seen) if w.frame >= 0]

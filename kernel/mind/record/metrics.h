@@ -41,8 +41,7 @@ struct Metrics {
   NamedCounts refusals;     // trick refusals by why, goals the body refused
   NamedCounts off_balance;  // plays the watch found off the model's attitude path (and stopped), by trick
   NamedCounts model_refused;  // tricks refused because the model says he tips (or a servo gives way), by trick
-  NamedCounts adapted;        // holds the error stream asked for (tricks/player.h adapt), by trick
-  NamedCounts overload;       // plays the model said a servo gives way in, played anyway (kTrickLoadWarn), by trick
+  NamedCounts adapted;        // holds the watch asked for (watch/watch.h), by trick
   // the body
   uint32_t falls = 0, lying = 0, watchdogs = 0, low_battery = 0, events = 0, body_reboots = 0;
   // the platform's loop (the Circle kernel sets them each second)
