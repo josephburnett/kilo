@@ -46,11 +46,14 @@ constexpr T to_a16(T deg) { return deg * (T)16; }
 template <class T>
 constexpr T from_a16(T a16) { return a16 / (T)16; }
 
-// JOINTS (the body's own joint angles) and IMU_RAW (its raw accelerometer and gyro): the divisor of the 50 Hz
-// tick they stream at, once a second, for the recording (link/body_reading.h asks for it after each body
-// boot; the walker and the self-measurement keep it when they raise TELEMETRY to 50 a second). Each costs
-// 30 and 20 B a second on the link, 32 and 22 B a second in the recording.
-constexpr uint8_t kRecordStreamDiv = 50;
+// What the board streams for the recording alone, each as a divisor of its 50 Hz tick (link/body_reading.h asks for
+// them after each body boot; the walker and the self-measurement keep them when they raise TELEMETRY to 50 a second):
+//   JOINTS   the body's own joint angles, once a second: 30 B a second on the link, 32 in the recording;
+//   IMU_RAW  the raw accelerometer and gyro of every sample the board takes, one a tick, whatever TELEMETRY's rate:
+//            1000 B a second on the link (4 % of what it carries), 1100 in the recording. The board sends it last in
+//            its tick and leaves it out when the line is full (EVENT TX_DROPPED); the run card counts what is missing.
+constexpr uint8_t kJointsDiv = 50;
+constexpr uint8_t kImuRawDiv = 1;
 
 // Timings, from the spec where it has them.
 struct LinkConfig {

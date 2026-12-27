@@ -395,7 +395,7 @@ void Walker::teardown(bool streamed) {
     const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
     if (g != nullptr && g->payload[1] == KILO_POSTURE_STANCE) link_.clear_goal(KILO_MSG_SET_POSTURE);
   }
-  restore_divs_ = true;  // JOINTS / IMU_RAW go on once a second (kRecordStreamDiv)
+  restore_divs_ = true;  // JOINTS and IMU_RAW go on as they are
   send_stream_divs_step();
   phase_ = WalkPhase::Idle;
   if (watch_.path().move == KILO_WATCH_MOVE_WALK) watch_.end();

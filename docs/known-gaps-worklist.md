@@ -348,11 +348,13 @@ numbers and titles).
 
 34. **What Kilo does not record.**
     - Gap: no clock, so a boot no laptop reaches has no date. The board's
-      joints and raw IMU come once a second, and are what it drives, not
-      where the servos are.
+      joints come once a second, and are what it drives, not where the
+      servos are. The motion sensor makes about 100 samples a second; the
+      board keeps the newest of each tick and only that one is recorded.
     - Why: a later model cannot be fitted to what was never kept.
-    - To close: the laptop's clock logged on connect; JOINTS and IMU_RAW
-      every tick if a fit needs them.
+    - To close: the laptop's clock logged on connect; JOINTS every tick if a
+      fit needs them; the sensor's own rate only with another message and
+      board code.
 
 35. **Saving during a move has not run on Kilo.**
     - Gap: the card is written from the Pi's second core; on Kilo its
@@ -655,12 +657,19 @@ Where the code is not yet one path, one model and one stream.
       what was done; the board's health), or the stream removed.
       `python -m kilo.streams` marks each stream nothing reads.
 
-59. **The accelerometer and the joints' own report are in no recording.**
-    - Gap: `IMU_RAW` and `JOINTS` are never asked for, so no recording has
-      the accelerometer or where the board thinks each joint is.
-    - Why: the attitude is the board's sum of gyro and accelerometer; with
-      only the sum, neither can be checked against the other.
-    - To close: ask for both at a rate the link has room for, and read them.
+59. **The raw motion samples and the joints' own report are not checked against anything.**
+    - Gap: every sample of the gyro and accelerometer is recorded
+      (`IMU_RAW`), and the run card counts those missing or clipped, but
+      nothing compares them with the attitude and the rates the board makes of
+      them. `JOINTS`, once a second, is read by nothing. The samples at 50 a
+      second have not run on Kilo. Once a second, with `JOINTS`, sending them
+      took 0.4 ms of the board's 20 ms tick, which is 5 to 10 ms long, and
+      none was dropped (boots 41 to 45); at every tick both are to be read
+      again in the first boot (`TICK_LOAD`, EVENT `TX_DROPPED`).
+    - Why: the attitude is the board's sum of gyro and accelerometer; unless
+      each is held against the sum, neither is known to be right.
+    - To close: the attitude made again from the samples and scored against
+      `PITCH` and `ROLL`; `JOINTS` against the `POSE` keys.
 
 60. **Derived values recorded as readings, and values recorded twice.**
     - Gap: pitch and roll are worked out on the board but are all that is

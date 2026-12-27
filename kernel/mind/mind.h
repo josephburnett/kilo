@@ -29,7 +29,7 @@
 //                from every TELEMETRY), who has the body (state/owner.h, written by
 //                Requests alone); each a typed record when it changes
 //   BodyReading  after each body boot: its calibration and params into the log and the
-//                recording, JOINTS and IMU_RAW once a second (link/body_reading.h)
+//                recording, JOINTS once a second, IMU_RAW every tick (link/body_reading.h)
 //   Intent       "be standing / sitting / resting" (intent/intent.h): the
 //                only way to stand, sit or rest: the remote's B6 and A7, the
 //                behaviour's postures, the guard's sit, the laptop's POSTURE;

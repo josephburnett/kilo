@@ -218,7 +218,7 @@ def test_the_rates_and_the_cards_room():
     assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
     assert "HEARTBEAT" not in r, "counted, not stored"
     small, large = streams.card_minutes(512 << 20), streams.card_minutes(16 << 30)
-    assert 30 < small[0] < 70 and small[1] > 50 * small[0] and large[0] > 30 * small[0]
+    assert 30 < small[0] < 70 and small[1] > 40 * small[0] and large[0] > 30 * small[0]
     assert streams.card_room(16 << 20) == P.HOST_RECORD_CARD_CAP_MB << 20
     line = cli_card.space_line(512 << 20)
     assert "512 MB, 448 MB of it" in line and f"about {small[0]:.0f} minutes" in line

@@ -690,13 +690,15 @@ behaviour, then the idle moves.
   another param of a new build shows in the boot it came with; a model param off the
   spec's default is a warning. It also turns on the board's own joint
   angles (`JOINTS`, the angles it drives after its limits, slew and balance)
-  and raw accelerometer and gyro counts (`IMU_RAW`) once a second each:
-  about 50 bytes a second on the link and 54 in the recording, against
-  about 3.4 kB a second the recording takes at rest. At every tick they
-  would cost 2.5 kB a second on the link (a tenth of its 25 kB a second)
-  and 2.7 kB a second in the recording, nearly doubling it, and with
-  `TELEMETRY` they would fill the board's 96-byte send buffer each walking
-  tick. The mind's first log line names its build and every build option.
+  once a second, and the raw accelerometer and gyro counts (`IMU_RAW`) of
+  every sample the board takes, one a tick, 50 a second, standing or walking:
+  1 kB a second of the link's 25 and 1.1 kB a second in the recording, which
+  takes about 3.4 kB a second at rest without it. The motion sensor makes
+  more samples than that; the board keeps the newest one of each tick and the
+  others never leave it. `JOINTS` at every tick would cost half as much again
+  as the raw counts, and with them and `TELEMETRY` would fill the board's
+  96-byte send buffer each walking tick. When the buffer is full the raw
+  counts are what is dropped, and the run card counts the samples missing. The mind's first log line names its build and every build option.
   The Pi has no clock: the index dates a boot by the laptop's clock, beside
   the mind's uptime when a network fetch reaches him during the boot, or as
   an upper bound by when the boot was first fetched.
