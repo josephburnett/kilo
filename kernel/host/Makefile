@@ -102,6 +102,7 @@ all: $(B)/kilo-mind-host $(B)/walk-demo
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
 FROZEN_H := $(B)/frozen/kilo_protocol.h
 FROZEN := -include $(FROZEN_H) -DKILO_MODEL_FROZEN
+FROZEN_CXX := $(FROZEN) -include $(B)/frozen/kilo_model.h
 # (gen.py leaves an unchanged header alone, so what includes it is rebuilt only when it changed.)
 $(FROZEN_H): $(B)/frozen/made
 	@:
@@ -169,10 +170,10 @@ $(B)/pic/dbl/%.o: $(KERNEL)/%.cpp
 	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
 $(B)/frz/dbl/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -c $< -o $@
 $(B)/frz/dbl/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -c $< -o $@
 $(B)/pic/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
@@ -184,10 +185,10 @@ $(B)/pic/%.o: $(KERNEL)/%.c
 	$(CC) $(CFLAGS) $(PIC) -MMD -c $< -o $@
 $(B)/frz/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.c $(FROZEN_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
@@ -203,14 +204,14 @@ SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o)
 
 $(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -c $< -o $@
 $(B)/san/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD $^ -o $@ -pthread
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD $< $(SAN_OBJS) -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD $< $(SAN_OBJS) -o $@
 # What Kilo needs of the live model: the one unit test on it (the program's objects).
 $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) -MMD $< $(CORE_OBJS) -o $@

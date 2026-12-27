@@ -37,7 +37,7 @@ class Vision {
 
   // ---- the loop's side ----
   // Every small record waiting, and at most one part of a picture. unsaved_seq, card_pct: Recorder::admit's.
-  void record(record::Recorder& rec, uint32_t unsaved_seq, uint32_t card_pct);
+  void record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct);
   // Nothing more to be done by the worker (a restart comes): idle() once the frame under way is done.
   void close() { __atomic_store_n(&closed_, 1u, __ATOMIC_SEQ_CST); }
   bool idle() const { return __atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0; }

@@ -145,7 +145,7 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  perception::Stillness still{kBody};
+  perception::Stillness still{ModelNumbers()};
   TrickPlayer player{link, body.clock, log, kBody, still};
   int max_queued = 0;  // the most keys ahead of the body's tick at once
 
@@ -901,7 +901,7 @@ void test_every_move_says_what_he_stands_on() {
     CaptureLog log;
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
-    const perception::Stillness still(kBody);
+    const perception::Stillness still{ModelNumbers()};
     TrickPlayer player(link, body.clock, ring, kBody, still);
     engine::Walker walker(link, body.clock, ring, kBody, still);
     request::Requests req(link, walker, player, ring);

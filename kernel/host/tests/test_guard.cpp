@@ -50,6 +50,9 @@ using namespace kilo::guard;
 using namespace kilo::perception;
 
 static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+static const kilo::ModelNumbers kNumbers;     // ... and its numbers
+static const RangeNumbers& kRange = kNumbers.loops.range;
+static const uint16_t kEmptyMv = (uint16_t)kNumbers.battery.curve_mv[0];
 
 namespace {
 
@@ -70,11 +73,11 @@ struct Lcg {
 // ---- the filter and the zones ------------------------------------------------------------
 
 void test_filter() {
-  Range f;
+  Range f(kNumbers);
   double t = 0;
   auto feed = [&](uint16_t mm, bool floor = false) {
     t += 0.08;
-    f.feed(t, mm, true, floor);
+    f.feed(t, mm, true, floor, kRange.ahead_min_mm);
   };
   feed(500);
   CHECK(!f.has());  // one reading is not enough
@@ -96,31 +99,32 @@ void test_filter() {
   // non-fresh telemetry between readings changes nothing
   feed(400);
   feed(410);
-  f.feed(t + 0.02, 50, false, false);
+  f.feed(t + 0.02, 50, false, false, kRange.ahead_min_mm);
   CHECK(f.has() && f.mm() == 400);  // 300, 400, 410 in the window
 }
 
 void test_zones() {
-  const double blue = 316, red = kNearMm;
+  const RangeNumbers& n = kRange;
+  const double blue = 316, red = n.near_mm;
   Zone z = Zone::Green;
-  z = next_zone(z, true, 400, blue, red);
+  z = next_zone(z, true, 400, blue, red, n.ahead_exit_mm, n.near_exit_mm);
   CHECK(z == Zone::Green);
-  z = next_zone(z, true, 300, blue, red);
+  z = next_zone(z, true, 300, blue, red, n.ahead_exit_mm, n.near_exit_mm);
   CHECK(z == Zone::Blue);
-  z = next_zone(z, true, 380, blue, red);  // inside the hysteresis
+  z = next_zone(z, true, 380, blue, red, n.ahead_exit_mm, n.near_exit_mm);  // inside the hysteresis
   CHECK(z == Zone::Blue);
-  z = next_zone(z, true, 400, blue, red);
+  z = next_zone(z, true, 400, blue, red, n.ahead_exit_mm, n.near_exit_mm);
   CHECK(z == Zone::Green);
-  z = next_zone(z, true, 140, blue, red);
+  z = next_zone(z, true, 140, blue, red, n.ahead_exit_mm, n.near_exit_mm);
   CHECK(z == Zone::Red);
-  z = next_zone(z, true, 190, blue, red);
+  z = next_zone(z, true, 190, blue, red, n.ahead_exit_mm, n.near_exit_mm);
   CHECK(z == Zone::Red);
-  z = next_zone(z, true, 210, blue, red);
+  z = next_zone(z, true, 210, blue, red, n.ahead_exit_mm, n.near_exit_mm);
   CHECK(z == Zone::Blue);
-  CHECK(next_zone(Zone::Red, false, 0, blue, red) == Zone::Green);  // nothing seen
+  CHECK(next_zone(Zone::Red, false, 0, blue, red, n.ahead_exit_mm, n.near_exit_mm) == Zone::Green);  // nothing seen
   // not walking forward: BLUE below 120 (left above 160), RED below 80 (left above 120)
-  auto still = [](Zone now, double mm) {
-    return next_zone(now, true, mm, kStandBlueMm, kStandRedMm, kStandBlueExitMm, kStandRedExitMm);
+  auto still = [&n](Zone now, double mm) {
+    return next_zone(now, true, mm, n.stand_blue_mm, n.stand_red_mm, n.stand_blue_exit_mm, n.stand_red_exit_mm);
   };
   CHECK(still(Zone::Green, 190) == Zone::Green && still(Zone::Green, 150) == Zone::Green);
   CHECK(still(Zone::Green, 121) == Zone::Green && still(Zone::Green, 119) == Zone::Blue);
@@ -128,12 +132,12 @@ void test_zones() {
   CHECK(still(Zone::Blue, 81) == Zone::Blue && still(Zone::Blue, 79) == Zone::Red);
   CHECK(still(Zone::Red, 120) == Zone::Red && still(Zone::Red, 121) == Zone::Blue);
   CHECK(still(Zone::Green, 60) == Zone::Red);
-  // the thresholds: never below kAheadMinMm; faster is further
-  CHECK(blue_mm(kBody, "trot", 0) == kAheadMinMm && blue_mm(kBody, "trot", 201.6) > blue_mm(kBody, "trot", 180.0));
-  CHECK(blue_mm(kBody, "walk", 97) <= blue_mm(kBody, "trot", 201.6) && blue_mm(kBody, "crawl", 27) == kAheadMinMm);
+  // the thresholds: never below ahead_min_mm; faster is further
+  CHECK(blue_mm(kBody, n, "trot", 0) == n.ahead_min_mm && blue_mm(kBody, n, "trot", 201.6) > blue_mm(kBody, n, "trot", 180.0));
+  CHECK(blue_mm(kBody, n, "walk", 97) <= blue_mm(kBody, n, "trot", 201.6) && blue_mm(kBody, n, "crawl", 27) == n.ahead_min_mm);
   std::printf("guard: BLUE at walk 97 mm/s %.0f, trot 144 %.0f, trot 180 %.0f, trot 200 %.0f, crawl 27 %.0f mm\n",
-              blue_mm(kBody, "walk", 97), blue_mm(kBody, "trot", 144), blue_mm(kBody, "trot", 180), blue_mm(kBody, "trot", 200),
-              blue_mm(kBody, "crawl", 27));
+              blue_mm(kBody, n, "walk", 97), blue_mm(kBody, n, "trot", 144), blue_mm(kBody, n, "trot", 180), blue_mm(kBody, n, "trot", 200),
+              blue_mm(kBody, n, "crawl", 27));
 }
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
@@ -788,8 +792,8 @@ void test_still_thresholds() {
                r.posture_goal() == KILO_POSTURE_STAND,
            "standing at 190: %s %s posture %d", action_name(r.mind.guard().action()), zone_name(r.mind.guard().zone()),
            r.posture_goal());
-    CHECK(r.mind.guard().walk_zone() == Zone::Blue && r.mind.guard().blue_now() == kStandBlueMm &&
-          r.mind.guard().red_now() == kStandRedMm);
+    CHECK(r.mind.guard().walk_zone() == Zone::Blue && r.mind.guard().blue_now() == kRange.stand_blue_mm &&
+          r.mind.guard().red_now() == kRange.stand_red_mm);
     r.fixed_mm = 110;
     double t = run_until(r, 2000, [&] { return r.mind.guard().action() == Action::Holding; });
     r.run_ms(1500);
@@ -836,7 +840,7 @@ void test_still_thresholds() {
     double gap = r.gap();
     r.run_ms(1500);
     CHECK(r.mind.sitting_variant());
-    CHECKF(gap > kStandBlueMm && gap < kAheadMinMm, "stopped %.0f mm short", gap);
+    CHECKF(gap > kRange.stand_blue_mm && gap < kRange.ahead_min_mm, "stopped %.0f mm short", gap);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().walk_zone() != Zone::Green);
     r.key(B6);
     r.run_ms(5000);
@@ -937,9 +941,9 @@ void test_sag_does_not_send_the_runner_to_rest() {
 // Tired (power/battery.h tired): what every move on a key needs (the highest move_min_mv of them), and the
 // margin above it and the hysteresis past that (spec [battery] tired_margin_mv, tired_clear_mv).
 void test_tired_marks() {
-  CHECK(power::keys_need_mv(kNoLimits) == KILO_BATTERY_EMPTY_MV);
-  CHECK(power::keys_need_mv(MindRig::kFreshPack) == 7400);  // every key's move untried: the table's untried limit
-  CHECK(power::keys_need_mv(low_limits_table()) == KILO_BATTERY_EMPTY_MV);  // learned under empty: empty
+  CHECK(power::keys_need_mv(kNoLimits, kEmptyMv) == kEmptyMv);
+  CHECK(power::keys_need_mv(MindRig::kFreshPack, kEmptyMv) == 7400);  // every key's move untried: the table's untried limit
+  CHECK(power::keys_need_mv(low_limits_table(), kEmptyMv) == kEmptyMv);  // learned under empty: empty
   // a learned limit on a key's move (A3's hi, B1's get-up) moves it; one on a move no key asks for, or of an
   // older design, does not
   CHECK(remote::on_a_key("hi") && !remote::on_a_key("dig") && remote::on_a_key("rear_up"));
@@ -948,12 +952,13 @@ void test_tired_marks() {
   t[1].design = tricks::move_design("dig");
   t[2].design = (uint16_t)(tricks::move_design("rear_up") + 1);  // not its current design
   t[3].design = tricks::move_design("pop");
-  CHECK(power::keys_need_mv(power::MoveTable{t, 3}) == 7300);
-  CHECK(power::keys_need_mv(power::MoveTable{t, 4}) == 7350);
+  CHECK(power::keys_need_mv(power::MoveTable{t, 3}, kEmptyMv) == 7300);
+  CHECK(power::keys_need_mv(power::MoveTable{t, 4}, kEmptyMv) == 7350);
   // the marks: tired under need + margin; once tired, until need + margin + clear
-  const uint16_t need = 7000;
-  const uint16_t under = (uint16_t)(need + KILO_BATTERY_TIRED_MARGIN_MV), clear = (uint16_t)(under + KILO_BATTERY_TIRED_CLEAR_MV);
-  CHECK(power::tired_under_mv(need) == under && power::tired_clear_mv(need) == clear);
+  const power::BatteryMarks need = power::battery_marks(kNumbers, power::MoveTable{t, 3});
+  const uint16_t under = (uint16_t)(7300 + kNumbers.battery.tired_margin_mv);
+  const uint16_t clear = (uint16_t)(under + kNumbers.battery.tired_clear_mv);
+  CHECK(need.need_mv == 7300 && need.tired_mv == under && need.clear_mv == clear);
   CHECK(!power::tired(false, false, true, under, need) && power::tired(false, false, true, under - 1, need));
   CHECK(power::tired(true, false, true, clear - 1, need) && !power::tired(true, false, true, clear, need));
   CHECK(power::tired(false, true, true, 8400, need) && power::tired(true, true, false, 0, need));  // LOW_BATT
@@ -985,13 +990,13 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
   };
   {
     power::MoveTable table = low_limits_table();
-    const uint16_t need = power::keys_need_mv(table);
-    const uint16_t under = (uint16_t)power::tired_under_mv(need), clear = (uint16_t)power::tired_clear_mv(need);
+    const power::BatteryMarks marks = power::battery_marks(kNumbers, table);
+    const uint16_t under = marks.tired_mv, clear = marks.clear_mv;
     WallRig r(battery_cfg(table), true);
     r.wall = false;
     r.body.batt_mv = 6981;
     r.run_ms(22000);  // the rig's first 8000 mV out of the window
-    CHECKF(!r.mind.tired() && rgb(r) == green, "6981 mV at rest, the keys' moves need %u", (unsigned)need);
+    CHECKF(!r.mind.tired() && rgb(r) == green, "6981 mV at rest, the keys' moves need %u", (unsigned)marks.need_mv);
     r.key(A5);  // the behaviour on
     uint32_t mismatches = 0;
     run_watching(r, 3000, mismatches);
@@ -1003,7 +1008,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     run_watching(r, 21000, mismatches);
     CHECK(r.mind.tired() && r.mind.guard().eyes() == Eyes::Orange && rgb(r) == orange);
     const kilo_now_battery_t b = r.recs().batteries.back();
-    CHECKF(b.tired == 1 && b.rested_mv == under - 1 && b.tired_mv == under && b.need_mv == need,
+    CHECKF(b.tired == 1 && b.rested_mv == under - 1 && b.tired_mv == under && b.need_mv == marks.need_mv,
            "tired %u at %u, under %u, a key's move %u", b.tired, b.rested_mv, b.tired_mv, b.need_mv);
     kilo_host_guard_status_t st;
     r.mind.guard().fill(st);
@@ -1030,16 +1035,16 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     static power::MoveLimit t[] = {{"hi", 7300, 2, 0}};
     t[0].design = tricks::move_design("hi");
     const power::MoveTable table = {t, 1};
-    CHECK(power::keys_need_mv(table) == 7300);
+    CHECK(power::keys_need_mv(table, kEmptyMv) == 7300);
     WallRig r(battery_cfg(table), true);
     r.wall = false;
     r.body.batt_mv = 6981;
     r.run_ms(22000);
     CHECK(r.mind.tired() && rgb(r) == orange);
-    r.body.batt_mv = (uint16_t)power::tired_under_mv(7300);  // at the margin, but tired until the hysteresis
+    r.body.batt_mv = power::battery_marks(kNumbers, table).tired_mv;  // at the margin, but tired until the hysteresis
     r.run_ms(500);
     CHECK(r.mind.tired());
-    r.body.batt_mv = (uint16_t)power::tired_clear_mv(7300);
+    r.body.batt_mv = power::battery_marks(kNumbers, table).clear_mv;
     r.run_ms(500);
     CHECK(!r.mind.tired() && rgb(r) == green);
   }
@@ -1094,7 +1099,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
 }
 
 void test_rested_battery() {
-  power::RestedBattery b;
+  power::RestedBattery b((uint32_t)kNumbers.loops.battery.rested_window_s);
   uint16_t mv = 0;
   CHECK(!b.mv(0, &mv));
   uint64_t t = 1000000;
@@ -1138,7 +1143,7 @@ void test_alive_moves() {
   CaptureLog log;
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
-  const perception::Stillness still(kBody);
+  const perception::Stillness still{ModelNumbers()};
   tricks::TrickPlayer player(link, body.clock, ring, kBody, still);
   engine::Walker walker(link, body.clock, ring, kBody, still);
   request::Requests req(link, walker, player, ring);
@@ -1235,14 +1240,14 @@ struct AliveRig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
-  perception::Stillness still{kBody};
+  perception::Stillness still{ModelNumbers()};
   tricks::TrickPlayer player{link, body.clock, ring, kBody, still};
   engine::Walker walker{link, body.clock, ring, kBody, still};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
-  state::Posture posture;  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
+  state::Asking asked;  // as the Mind keeps it (the test gives where the estimate has him)
   AliveRig() {
-    req.set_posture(&posture);
+    req.set_posture(nullptr, &asked);
     link.set_listener(this);
     link.connect();
     for (int i = 0; i < 15; i++) pass(behaviour::Alive::Mode::Off, 0);
@@ -1262,8 +1267,8 @@ struct AliveRig : LinkListener {
     req.maker().poll();
     const Goal* g = link.goal(KILO_MSG_SET_POSTURE);
     const uint8_t goal[2] = {g != nullptr ? g->payload[1] : (uint8_t)0, g != nullptr ? g->payload[3] : (uint8_t)0};
-    posture.ask(g != nullptr ? goal : nullptr, player.busy() || walker.active());
-    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, posture.asked().posture, where);
+    asked.ask(g != nullptr ? goal : nullptr, player.busy() || walker.active());
+    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, asked.now().posture, where);
     body.react();
   }
 };
@@ -1425,7 +1430,7 @@ void test_alive_look_does_not_fool_the_guard() {
   // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
   double down = -behaviour::kLookTiltLoDeg + 2.3;
   double floor_mm = kBody.sensor.height_mm / std::sin(down * 3.14159265358979 / 180.0);
-  CHECKF(floor_mm > kStandBlueMm + kStandBlueExitMm, "the floor at %.0f mm", floor_mm);
+  CHECKF(floor_mm > kRange.stand_blue_mm + kRange.stand_blue_exit_mm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
   uint32_t looks = 0;
   bool held = false;
@@ -1676,7 +1681,7 @@ void test_random_mode_on_a_low_battery() {
   cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
   uint16_t low = (uint16_t)(r.mind.requests().move_min_mv("stretch") - 100);  // above the tired mark: the keys' moves need empty
-  CHECK(low >= power::tired_clear_mv(power::keys_need_mv(cfg.battery_moves)));
+  CHECK(low >= power::battery_marks(kNumbers, cfg.battery_moves).clear_mv);
   r.wall = false;
   r.body.batt_mv = low;
   r.run_ms(21000);  // the battery at rest follows (power/battery.h RestedBattery)

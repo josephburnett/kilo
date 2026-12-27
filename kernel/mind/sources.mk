@@ -91,7 +91,9 @@ MIND_SRCS += \
 	mind/camera/stages.cpp \
 	mind/camera/vision.cpp \
 	mind/camera/frames.cpp \
-	mind/state/posture.cpp \
+	mind/state/asked.cpp \
+	mind/state/kilo.cpp \
+	mind/state/sensed.cpp \
 	mind/state/pose.cpp \
 	mind/state/activity.cpp \
 	mind/state/want.cpp \

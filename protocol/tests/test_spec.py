@@ -72,12 +72,14 @@ def test_a_changed_source_reaches_the_outputs_and_an_unchanged_output_is_not_tou
 
 def test_the_struct_holds_what_the_macros_say(tmp_path):
     """kilo_model.h's fields and kilo_protocol.h's macros are one set of numbers: every [model] and [loops] number
-    compared by the compiler."""
+    that has a macro (the stages' have none) compared by the compiler."""
     spec = gen.load_spec()
     flat = {"model": dict(gen.model_flat(spec["model"])), "loop": dict(gen.loops_flat(spec))}
     paths = {"model": {**{k.upper(): k for k in gen.MODEL_KEYS},
                        **{f"{t}_{k}".upper(): f"{t}.{k}" for t, ks in gen.MODEL_TABLES.items() for k in ks}},
              "loop": {f"{t}_{k}".upper(): f"{t}.{k}" for t, ks in spec["loops"].items() for k in ks}}
+    stage = tuple(f"{t}_".upper() for t in gen.STAGE_LOOPS)
+    flat["loop"] = {k: v for k, v in flat["loop"].items() if not k.startswith(stage)}
     out = ['#include "kilo_protocol.h"', '#include "kilo_model.h"', "constexpr kilo::Numbers<double> N;"]
     for kind, numbers in flat.items():
         root = "model" if kind == "model" else "loops"

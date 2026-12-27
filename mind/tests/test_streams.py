@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from kilo import streams
-from kilo.protocol.kilo_streams import SOURCES, STAGES, STREAMS
+from kilo.protocol.kilo_streams import PARTS, SOURCES, STAGES, STREAMS
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "protocol"))
@@ -25,7 +25,7 @@ def spec():
 
 
 def spoilt(spec, change):
-    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "enums")}}
+    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "parts", "slots", "enums")}}
     change(s)
     with pytest.raises(gen.SpecError) as e:
         gen.validate_streams(s)
@@ -44,7 +44,7 @@ def test_a_row_may_not_pretend(spec):
     assert "made of" in spoilt(spec, lambda s: s["streams"]["WATCH"].update(of=["NO_SUCH"]))
     assert "its keys are" in spoilt(spec, lambda s: s["streams"]["OWNERS"].update(gap="the worklist states defects"))
     assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
-    assert "source or a stage" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
+    assert "from is a source, or a stage or a part" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
 
 
 def test_a_stream_nothing_reads_is_on_the_worklist():
@@ -54,10 +54,10 @@ def test_a_stream_nothing_reads_is_on_the_worklist():
 
 
 def test_the_code_a_row_names_is_there():
-    for s in STAGES.values():
+    for s in [*STAGES.values(), *PARTS.values()]:
         assert (REPO / s.code).is_file(), s
     for s in STREAMS.values():
-        assert s.source in SOURCES or s.source in STAGES
+        assert s.source in SOURCES or s.source in STAGES or s.source in PARTS
         for paths, base in ((s.mind, "kernel"), (s.laptop, "mind/kilo")):
             for p in paths:
                 f = REPO / base / p

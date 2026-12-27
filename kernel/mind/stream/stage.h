@@ -6,7 +6,8 @@
 //
 // Runner is one worker's: run<streams::X>() times the stage and says what came of it (TIMING). A stage that
 // could not end before the deadline by its budget, or went over its budget the last time, is not run this
-// time (once: the next time it is tried again), so a slow one costs itself and not the ones after it.
+// time (once: the next time it is tried again), so a slow one costs itself and not the ones after it. A stage of
+// the control loop (kLoop: what he is, his battery) is never left out: everything after it reads what it makes.
 //
 // Notes is the worker's way to the recorder for its small records, whole and in order; the loop takes them
 // (stream/ledger.h). One that finds no room is counted, by its kind, in lost().
@@ -66,6 +67,7 @@ class Runner {
   bool run(uint32_t seq, uint64_t deadline_us, typename S::Out* out, const In&... in) {
     uint64_t start = clock_.now_us();
     uint8_t skip = out == nullptr                       ? KILO_STAGE_RESULT_SKIPPED_FULL
+                   : S::kLoop                           ? KILO_STAGE_RESULT_RAN
                    : over_[S::kId]                      ? KILO_STAGE_RESULT_SKIPPED_OVER
                    : start + S::kBudgetUs > deadline_us ? KILO_STAGE_RESULT_SKIPPED_LATE
                                                         : KILO_STAGE_RESULT_RAN;

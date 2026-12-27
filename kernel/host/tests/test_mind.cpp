@@ -176,7 +176,7 @@ void test_percepts_and_snapshot() {
   CHECK(client_look(r.mind.link(), 0, -60));
   r.body.dist_mm = 75;
   r.run_ms(1500);
-  CHECKF(!r.mind.percepts().near() && r.mind.guard().floor_mm() > 60, "floor %.0f", r.mind.guard().floor_mm());
+  CHECKF(!r.mind.percepts().near() && r.mind.kilo().now.sensed.floor_mm > 60, "floor %.0f", r.mind.kilo().now.sensed.floor_mm);
   CHECK(client_look(r.mind.link(), 0, 0));  // the head level: the same reading is near
   r.run_ms(1500);
   CHECK(r.mind.percepts().near());
@@ -743,37 +743,35 @@ void test_body_reading_after_each_boot() {
   CHECK(got.params_off_default() == 2);
 }
 
-// Kilo::now.pose: the last TELEMETRY as the link has it, and the last POSE the mind sent, whoever sent it
+// Kilo::now.reading: the last TELEMETRY as the link has it; Kilo::now.sent: the last POSE sent, whoever sent it
 // (here A7's planned move from standing to rest), byte for byte; a reading pushed past the model shows in it at once.
 void test_pose_from_the_stream() {
   MindConfig cfg;
   cfg.remote = true;
   Rig r(cfg);
   r.run_ms(200);
-  const state::Pose& pose = r.mind.kilo().now.pose;
+  const state::Reading& m = r.mind.kilo().now.reading;
+  const state::Sent& sent = r.mind.kilo().now.sent;
   const BodyState& b = r.mind.link().state();
-  CHECK(pose.measured().has && pose.measured().count == b.telemetry_count && !pose.sent().has);
+  CHECK(m.count != 0 && m.count == b.telemetry_count && !sent.has);
   r.body.pitch = 5 * 16;
   r.body.roll = -3 * 16;
   r.run_ms(100);
-  const state::Measured& m = pose.measured();
-  CHECKF(m.pitch == b.telemetry.pitch && m.roll == b.telemetry.roll && m.rate_yaw == b.telemetry.rate_yaw &&
-             m.corr_pitch == b.telemetry.corr_pitch && m.support == b.telemetry.support &&
-             m.at_us == b.telemetry_at_us && m.tick == b.telemetry.tick,
-         "pose %d %d, link %d %d", m.pitch, m.roll, b.telemetry.pitch, b.telemetry.roll);
+  CHECKF(std::memcmp(&m.t, &b.telemetry, sizeof m.t) == 0 && m.at_us == b.telemetry_at_us,
+         "reading %d %d, link %d %d", m.t.pitch, m.t.roll, b.telemetry.pitch, b.telemetry.roll);
   r.body.pitch = r.body.roll = 0;
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stand
   CHECK(r.until_posture(KILO_POSTURE_STAND));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: from standing the model's move to rest, POSE keys
   CHECK(r.until_posture(KILO_POSTURE_REST));
   std::vector<Sent> poses = r.body.of(KILO_MSG_POSE);
-  CHECK(!poses.empty() && pose.sent().has);
+  CHECK(!poses.empty() && sent.has);
   if (!poses.empty())
     CHECK(poses.back().payload.size() == sizeof(kilo_pose_t) &&
-          std::memcmp(poses.back().payload.data(), &pose.sent().key, sizeof(kilo_pose_t)) == 0);
+          std::memcmp(poses.back().payload.data(), &sent.key, sizeof(kilo_pose_t)) == 0);
   double d = 0;
-  CHECK(pose.sent().joint_deg(3, &d) && d == (double)pose.sent().key.leg[0] / 16);
-  CHECK(pose.sent().joint_deg(10, &d) && d == (double)pose.sent().key.leg[7] / 16 && !pose.sent().joint_deg(2, &d));
+  CHECK(sent.joint_deg(3, &d) && d == (double)sent.key.leg[0] / 16);
+  CHECK(sent.joint_deg(10, &d) && d == (double)sent.key.leg[7] / 16 && !sent.joint_deg(2, &d));
 }
 
 }  // namespace

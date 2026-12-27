@@ -10,7 +10,7 @@
 //   1. what moves him now ends the safe way: the self-measurement (into STAND), a walk's planned stop, a
 //      trick's landing or way back to its end posture (recorded as replaced by a key: stop cause REPLACED);
 //      the get-up is never stopped for a key (it is waited for);
-//   2. down (Kilo::now.posture down()) and the key is a move (B6 A7, a trick, a walk, B1): the checked get-up
+//   2. down (Kilo::now.sensed down()) and the key is a move (B6 A7, a trick, a walk, B1): the checked get-up
 //      first (Phase::GetUp: RightingHook; it waits up to kGetUpWaitUs for him to lie still and the estimate
 //      to be sure; the battery is judged per try). On his end there is no get-up: refused (FALLEN). The
 //      get-up that does not get him up: refused, and why;
@@ -231,7 +231,7 @@ class PostureHook {
   // not known): where a trick starts from, over the last posture key (after the rear-up, which
   // ends sitting, hi was made from standing).
   virtual uint8_t where() { return 0; }
-  // He is down (Kilo::now.posture down()): the words ("he is on his back"), or null.
+  // He is down (Kilo::now.sensed down()): the words ("he is on his back"), or null.
   virtual const char* down() { return nullptr; }
 
  protected:

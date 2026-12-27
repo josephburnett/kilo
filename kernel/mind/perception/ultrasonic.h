@@ -32,7 +32,7 @@ class UltrasonicDetector {
     double t, v;
   };
   static constexpr int kHist = 64;  // 5 s of the board's readings: the window is shorter
-  void approach_step(double t, double f, PerceptEvents& out);
+  void approach_step(const ModelNumbers::Loops::Range& n, double t, double f, PerceptEvents& out);
   void hist_pop_front();
   const Pt& hist(int i) const { return hist_[(hist_head_ + i) % kHist]; }
 

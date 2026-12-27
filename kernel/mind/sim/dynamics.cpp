@@ -251,7 +251,13 @@ struct Gates {
   int waited = 0, tick = -1;
   double next_telemetry = 0;
 
-  Gates(const Ask& a, const BodyModel& m) : ask(a), still(m) {}
+  Gates(const Ask& a, const BodyModel& m) : ask(a), still(numbers_of(m)) {}
+  // The model's numbers, the body's own bound of being at rest in them (a body given may have another).
+  static ModelNumbers numbers_of(const BodyModel& m) {
+    ModelNumbers n;
+    n.fall.still_dps = m.fall.still_dps;
+    return n;
+  }
 
   void telemetry(double t, int tick_now, const Schedule& s, const Imu& imu) {
     if (t < next_telemetry) return;

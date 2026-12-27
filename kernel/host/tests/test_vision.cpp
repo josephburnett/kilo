@@ -40,6 +40,7 @@ uint64_t g_takes;  // what the test's stage takes
 struct Twice {
   static constexpr uint8_t kId = KILO_STAGE_REDUCE;
   static constexpr uint32_t kBudgetUs = 1000;
+  static constexpr bool kLoop = false;
   using Out = int;
   static void run(const state::Body&, const int& in, int* out) {
     g_clock->t += g_takes;

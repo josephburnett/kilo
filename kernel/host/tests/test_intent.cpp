@@ -21,6 +21,7 @@
 #include "engine/stretch.h"
 #include "engine_access.h"
 #include "intent/estimate.h"
+#include "intent/intent.gen.h"
 #include "intent/intent.h"
 #include "power/battery.h"
 #include "remote/client.h"
@@ -34,15 +35,26 @@ using namespace kilo::intent;
 
 namespace {
 
+// An upright posture's attitude in the model.
+const Row& row(int i) {
+  static const Estimator e{ModelNumbers()};
+  return e.row(i);
+}
+
 // ---- 1. the vectors -------------------------------------------------------------------------
 void test_vectors(const char* path) {
   FILE* f = std::fopen(path, "r");
   CHECKF(f != nullptr, "cannot open %s", path);
   if (f == nullptr) return;
   char line[512];
-  Estimator est;
-  const planner::BodyModel body;
-  perception::Stillness still(body);
+  // the postures' attitudes are the vectors' own (their row lines), the rest the model's numbers
+  ModelNumbers n;
+  decltype(n.postures.stand.pitch_deg)* const att[Estimator::kRows][2] = {
+      {&n.postures.stand.pitch_deg, &n.postures.stand.roll_deg},
+      {&n.postures.sit.pitch_deg, &n.postures.sit.roll_deg},
+      {&n.postures.rest.pitch_deg, &n.postures.rest.roll_deg}};
+  Estimator est(n);
+  perception::Stillness still(n);
   int rows = 0, cs = 0, ss = 0, edges = 0, nexts = 0;
   while (std::fgets(line, sizeof line, f) != nullptr) {
     if (line[0] == '#') continue;
@@ -50,20 +62,23 @@ void test_vectors(const char* path) {
     long long t, since;
     if (std::sscanf(line, "row %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) {
       rows++;
-      CHECK(a[0] < kRowCount);
-      const Row& r = kRows[a[0]];
+      CHECK(a[0] < Estimator::kRows);
+      *att[a[0]][0] = a[2] / 16.0;
+      *att[a[0]][1] = a[3] / 16.0;
+      est = Estimator(n);
+      const Row& r = est.row(a[0]);
       CHECKF((int)r.state == a[1] && r.pitch == a[2] && r.roll == a[3] && r.tol_pitch == a[4] && r.tol_roll == a[5],
              "row %d", a[0]);
     } else if (std::sscanf(line, "c %d %d %d %d -> %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6],
                            &a[7]) == 8) {
       cs++;
-      Answer ans = classify((int16_t)a[0], (int16_t)a[1], (Cmd)a[2], (State)a[3]);
+      Answer ans = est.classify((int16_t)a[0], (int16_t)a[1], (Cmd)a[2], (State)a[3]);
       CHECKF((int)ans.state == a[4] && ans.confidence == a[5] && ans.err_pitch == a[6] && ans.err_roll == a[7],
              "classify(%d, %d, cmd %d, prev %d) = %d %d %d %d, Python %d %d %d %d", a[0], a[1], a[2], a[3],
              (int)ans.state, ans.confidence, ans.err_pitch, ans.err_roll, a[4], a[5], a[6], a[7]);
     } else if (std::strncmp(line, "seq ", 4) == 0) {
-      est = Estimator();
-      still = perception::Stillness(body);
+      est = Estimator(n);
+      still = perception::Stillness(n);
     } else if (std::sscanf(line, "s %lld %d %d %d %d %d %d %d -> %d %d %d %lld %d %d", &t, &a[0], &a[1], &a[2], &a[3],
                            &a[4], &a[5], &a[6], &a[7], &a[8], &a[9], &since, &a[10], &a[11]) == 14) {
       ss++;
@@ -95,7 +110,7 @@ void test_vectors(const char* path) {
     }
   }
   std::fclose(f);
-  CHECKF(rows == kRowCount && cs > 5000 && ss > 800 && edges == kEdgeCount && nexts == kStates,
+  CHECKF(rows == Estimator::kRows && cs > 5000 && ss > 800 && edges == kEdgeCount && nexts == kStates,
          "vectors read: %d rows, %d classify, %d samples, %d edges, %d next", rows, cs, ss, edges, nexts);
 }
 
@@ -148,10 +163,10 @@ struct Rig : MindRig {
       body.roll = stuck_roll;
       return;
     }
-    for (int i = 0; i < kRowCount; i++)
-      if (posture_of(kRows[i].state) == posture) {
-        body.pitch = kRows[i].pitch;
-        body.roll = kRows[i].roll;
+    for (int i = 0; i < Estimator::kRows; i++)
+      if (posture_of(row(i).state) == posture) {
+        body.pitch = row(i).pitch;
+        body.roll = row(i).roll;
       }
     if (posture == KILO_POSTURE_STANCE) body.pitch = body.roll = 0;
   }
@@ -220,7 +235,7 @@ void test_estimate_in_the_mind() {
   r.body.roll = 88 * kDeg;
   r.run_ms(1500);
   CHECKF(r.state() == State::OnLeftSide, "state %s", state_name(r.state()));
-  CHECK(recorded(State::OnLeftSide, State::Standing, KILO_LOOP_POSTURE_FALLEN_PCT, r.body.pitch, r.body.roll));
+  CHECK(recorded(State::OnLeftSide, State::Standing, (uint8_t)ModelNumbers().loops.posture.fallen_pct, r.body.pitch, r.body.roll));
   r.body.roll = -92 * kDeg;
   r.run_ms(1500);
   CHECK(r.state() == State::OnRightSide);
@@ -231,11 +246,11 @@ void test_estimate_in_the_mind() {
   // the metrics lines (the two before the card calls' and the stages')
   char line[256];
   uint32_t n = r.mind.metric_lines();
-  r.mind.metric_line(n - 4, line, 201);
+  r.mind.metric_line(n - 5, line, 201);
   CHECKF(std::strncmp(line, "state: now=SITTING ", 19) == 0 && std::strstr(line, " ON_LEFT_SIDE=1") != nullptr &&
              std::strstr(line, " STANDING=1") != nullptr,
          "%s", line);
-  r.mind.metric_line(n - 3, line, 201);
+  r.mind.metric_line(n - 4, line, 201);
   CHECKF(std::strncmp(line, "intents: asked=0 reached=0 ", 27) == 0, "%s", line);
   CHECK(!r.mind.intent().active() && r.plays == 0);
 }
@@ -521,8 +536,8 @@ void test_failed_steps() {
   r.start();
   r.put(KILO_POSTURE_REST, "rest");
   r.obey = false;
-  r.stuck_pitch = kRows[1].pitch;
-  r.stuck_roll = kRows[1].roll;  // SITTING's attitude
+  r.stuck_pitch = row(1).pitch;
+  r.stuck_roll = row(1).roll;  // SITTING's attitude
   r.key(0x02, 200);
   r.run_ms(20000);
   CHECKF(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == KILO_LOOP_INTENT_FAILS_MAX, "plays %d active %d", r.plays,
@@ -894,28 +909,31 @@ void test_random_mode_trick_per_press() {
 
 // The belief keeps its error against the model, whatever it answers.
 void test_residual() {
-  Estimator e;
-  const Row& sit = kRows[0];
+  const ModelNumbers n;
+  const uint64_t kStillUs = (uint64_t)n.loops.posture.still_ms * 1000u;
+  const int kSideA16 = (int)(n.loops.posture.side_deg * 16);
+  Estimator e(n);
+  const Row& sit = row(0);
   const Cmd asked = sit.state == State::Sitting ? Cmd::Sit : sit.state == State::Resting ? Cmd::Rest : Cmd::Stand;
-  auto feed = [&](int pitch, int roll, Cmd cmd, uint64_t still = kStillUs) {
+  auto feed = [&](int pitch, int roll, Cmd cmd, uint64_t still) {
     e.feed({1000, (int16_t)pitch, (int16_t)roll, still, KILO_MODE_IDLE, cmd});
     return e.residual();
   };
-  Residual r = feed(sit.pitch + 5, sit.roll - 7, asked);
+  Residual r = feed(sit.pitch + 5, sit.roll - 7, asked, kStillUs);
   CHECK(r.against == sit.state && r.has_pitch && r.err_pitch == 5 && r.err_roll == -7 && r.at_us == 1000);
   r = feed(sit.pitch + 5, sit.roll, asked, kStillUs - 1);  // moving: nothing is predicted
   CHECK(r.against == State::Unknown && r.err_pitch == 0);
-  r = feed(sit.pitch, sit.roll + kSideA16 - 160, asked);  // fits nothing: against what was asked
+  r = feed(sit.pitch, sit.roll + kSideA16 - 160, asked, kStillUs);  // fits nothing: against what was asked
   CHECKF(r.against == sit.state && r.err_roll == kSideA16 - 160, "against %s, %d", state_name(r.against), r.err_roll);
-  r = feed(sit.pitch, sit.roll + kSideA16 - 160, Cmd::None);
+  r = feed(sit.pitch, sit.roll + kSideA16 - 160, Cmd::None, kStillUs);
   CHECK(r.against == State::Unknown);
-  r = feed(0, kSideA16 + 160, Cmd::None);  // on a side the roll alone
+  r = feed(0, kSideA16 + 160, Cmd::None, kStillUs);  // on a side the roll alone
   CHECK((r.against == State::OnLeftSide || r.against == State::OnRightSide) && !r.has_pitch);
 }
 
 }  // namespace
 
-// ---- Kilo's posture now and who has the body now (state/posture.h, state/activity.h) ----
+// ---- Kilo's posture now and who has the body now (state/sensed.h, state/asked.h, state/activity.h) ----
 
 // One record of who has the body: the first holder, the asker kept only while a move has him, and every gate
 // from it. A calibration or param change, a flash or an update is refused during the self-measurement, a
@@ -997,10 +1015,10 @@ void test_posture_now() {
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   r.run_ms(1500);
-  const state::Posture& pos = r.mind.kilo().now.posture;
-  CHECK(pos.is() == State::Standing && pos.upright() && pos.standing(state::View::Is) &&
-        pos.standing(state::View::Asked) && !pos.down() && !pos.lying(state::View::Is));
-  CHECK(pos.where() == KILO_POSTURE_STAND && pos.asked().source == KILO_POSTURE_SOURCE_GOAL);
+  const state::Sensed& pos = r.mind.kilo().now.sensed;
+  const state::Asked& asked = r.mind.kilo().now.asked.now();
+  CHECK(pos.is() == State::Standing && pos.upright() && asked.posture == KILO_POSTURE_STAND && !pos.down());
+  CHECK(pos.where() == KILO_POSTURE_STAND && asked.source == KILO_POSTURE_SOURCE_GOAL);
   CHECK(r.mind.change_refusal() == nullptr);
   // B6 from standing to sitting: a posture move has him; the laptop's calibration change is refused
   CHECK(r.mind.requests().posture(request::Asker::Key, "sit", -1, "remote A6").accepted);
@@ -1010,16 +1028,16 @@ void test_posture_now() {
     const char* why = r.mind.change_refusal();
     if (r.mind.intent().active()) refused = refused || (why != nullptr && std::strstr(why, "a posture move") != nullptr);
   }
-  CHECK(refused && pos.is() == State::Sitting && pos.sitting(state::View::Is) && pos.sitting(state::View::Asked));
+  CHECK(refused && pos.is() == State::Sitting && asked.posture == KILO_POSTURE_SIT);
   // on his side; the reflex lets go (IDLE): down all the same
   fall_right(r, (double)r.body.clock.t / 1e6 + 1);
   r.run_ms(300);
-  CHECK(pos.reflex() && pos.down());
+  CHECK(pos.reflex && pos.down());
   r.body.mode = KILO_MODE_IDLE;
   r.run_ms(1200);
-  CHECKF(!pos.reflex() && pos.down() && pos.is() == State::OnRightSide && pos.lying(state::View::Is) &&
+  CHECKF(!pos.reflex && pos.down() && pos.is() == State::OnRightSide &&
              !pos.upright() && pos.where() == 0,
-         "reflex %d down %d state %s", (int)pos.reflex(), (int)pos.down(), state_name(pos.is()));
+         "reflex %d down %d state %s", (int)pos.reflex, (int)pos.down(), state_name(pos.is()));
   CHECK(pos.down_words() != nullptr);
   // down: every posture of the request path is refused with the reason, whoever asks; nothing is sent
   request::Answer a = r.mind.requests().posture(request::Asker::Key, "rest", -1, "remote A7");

@@ -1,6 +1,7 @@
 #include "power/battery.h"
 #include "proto/kilo_protocol.h"
 #include "remote/keys.h"
+#include "state/kilo.h"
 #include "tricks/model.h"
 #include "util/fmt.h"
 #include "util/str.h"
@@ -18,33 +19,45 @@ constexpr const MoveLimit* kMoves = nullptr;
 
 MoveTable spec_moves() { return MoveTable{kMoves, KILO_BATTERY_MOVE_COUNT}; }
 
-uint16_t move_min_mv(const MoveTable& table, const char* move, uint16_t design, uint16_t* plays) {
+uint16_t move_min_mv(const MoveTable& table, uint16_t empty_mv, const char* move, uint16_t design, uint16_t* plays) {
+  uint16_t limit = table.unrun_mv, of = 0;
   for (uint32_t i = 0; table.moves != nullptr && move != nullptr && i < table.n; i++) {
     if (str_eq(table.moves[i].name, move) && table.moves[i].design == design) {
-      if (plays != nullptr) *plays = table.moves[i].plays;
-      uint16_t lim = table.moves[i].limit_mv;
-      return lim > KILO_BATTERY_EMPTY_MV ? lim : (uint16_t)KILO_BATTERY_EMPTY_MV;
+      limit = table.moves[i].limit_mv;
+      of = table.moves[i].plays;
+      break;
     }
   }
-  if (plays != nullptr) *plays = 0;
-  return table.unrun_mv > KILO_BATTERY_EMPTY_MV ? table.unrun_mv : (uint16_t)KILO_BATTERY_EMPTY_MV;
+  if (plays != nullptr) *plays = of;
+  return limit > empty_mv ? limit : empty_mv;
 }
 
-uint16_t keys_need_mv(const MoveTable& table) {
-  uint16_t need = KILO_BATTERY_EMPTY_MV;
+uint16_t keys_need_mv(const MoveTable& table, uint16_t empty_mv) {
+  uint16_t need = empty_mv;
   for (const remote::Key& k : remote::kKeyTable) {
     const char* move = remote::key_move(k);
     if (move == nullptr) continue;
-    uint16_t m = move_min_mv(table, move, tricks::move_design(move));
+    uint16_t m = move_min_mv(table, empty_mv, move, tricks::move_design(move));
     if (m > need) need = m;
   }
   return need;
 }
 
-bool tired(bool was, bool low_mode, bool has, uint16_t rested_mv, uint16_t need_mv) {
+BatteryMarks battery_marks(const ModelNumbers& n, const MoveTable& table) {
+  BatteryMarks m;
+  m.empty_mv = (uint16_t)n.battery.curve_mv[0];
+  m.need_mv = keys_need_mv(table, m.empty_mv);
+  m.tired_mv = (uint16_t)(m.need_mv + n.battery.tired_margin_mv);
+  m.clear_mv = (uint16_t)(m.tired_mv + n.battery.tired_clear_mv);
+  m.flash_min_mv = (uint16_t)n.battery.flash_min_mv;
+  m.measure_min_mv = (uint16_t)n.battery.measure_min_mv;
+  return m;
+}
+
+bool tired(bool was, bool low_mode, bool has, uint16_t rested_mv, const BatteryMarks& m) {
   if (low_mode) return true;
   if (!has) return false;
-  return rested_mv < (was ? tired_clear_mv(need_mv) : tired_under_mv(need_mv));
+  return rested_mv < (was ? m.clear_mv : m.tired_mv);
 }
 
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays) {
@@ -129,13 +142,13 @@ void BatteryTrend::state_changed(uint64_t now_us, uint8_t state) {
 
 void RestedBattery::add(uint64_t now_us, uint16_t mv, bool no_battery) {
   if (no_battery) {
-    for (uint32_t i = 0; i < kWindowS; i++) max_[i] = 0;
+    for (uint32_t i = 0; i < kMaxS; i++) max_[i] = 0;
     return;
   }
   if (mv == 0) return;
   uint32_t s = (uint32_t)(now_us / 1000000u);
-  uint32_t k = s % kWindowS;
-  if (sec_[k] != s) {  // a new second in this slot: the old one (kWindowS ago) leaves
+  uint32_t k = s % kMaxS;
+  if (sec_[k] != s) {  // a new second in this slot: the old one (kMaxS ago) leaves
     sec_[k] = s;
     max_[k] = 0;
   }
@@ -145,101 +158,56 @@ void RestedBattery::add(uint64_t now_us, uint16_t mv, bool no_battery) {
 bool RestedBattery::mv(uint64_t now_us, uint16_t* out) const {
   uint32_t s = (uint32_t)(now_us / 1000000u);
   uint16_t best = 0;
-  for (uint32_t i = 0; i < kWindowS; i++)
-    if (max_[i] != 0 && s - sec_[i] < kWindowS && max_[i] > best) best = max_[i];
+  for (uint32_t i = 0; i < kMaxS; i++)
+    if (max_[i] != 0 && s - sec_[i] < window_s_ && max_[i] > best) best = max_[i];
   if (best == 0) return false;
   *out = best;
   return true;
 }
 
-namespace {
-const struct {
-  uint16_t mv;
-  double pct;
-} kBatteryCurve[KILO_BATTERY_CURVE_LEN] = KILO_BATTERY_CURVE_INIT;
-constexpr int kCurveN = KILO_BATTERY_CURVE_LEN;
-}  // namespace
-
-double battery_percent(uint16_t mv) {
-  if (mv <= kBatteryCurve[0].mv) return kBatteryCurve[0].pct;
-  if (mv >= kBatteryCurve[kCurveN - 1].mv) return kBatteryCurve[kCurveN - 1].pct;
-  for (int i = 0; i + 1 < kCurveN; i++) {
-    double v0 = kBatteryCurve[i].mv, v1 = kBatteryCurve[i + 1].mv;
-    if (v0 <= mv && mv <= v1) {
-      double p0 = kBatteryCurve[i].pct, p1 = kBatteryCurve[i + 1].pct;
-      return p0 + (p1 - p0) * (mv - v0) / (v1 - v0);
-    }
-  }
-  return 0.0;  // unreachable
-}
-
-BatteryMarks battery_marks(const MoveTable& table) {
-  BatteryMarks m;
-  m.empty_mv = KILO_BATTERY_EMPTY_MV;
-  m.need_mv = keys_need_mv(table);
-  m.tired_mv = (uint16_t)tired_under_mv(m.need_mv);
-  m.clear_mv = (uint16_t)tired_clear_mv(m.need_mv);
-  m.flash_min_mv = KILO_BATTERY_FLASH_MIN_MV;
-  m.measure_min_mv = KILO_BATTERY_MEASURE_MIN_MV;
-  return m;
-}
-
-Battery::Battery(const BatteryMarks& marks) : marks_(marks) {
+Battery::Battery(const ModelNumbers& n, const BatteryMarks& marks)
+    : marks_(marks), rested_((uint32_t)n.loops.battery.rested_window_s) {
   now_.level = KILO_PACK_LEVEL_UNKNOWN;
   now_.need_mv = marks_.need_mv;
   now_.tired_mv = marks_.tired_mv;
   now_.clear_mv = marks_.clear_mv;
 }
 
-bool Battery::on_telemetry(uint64_t now_us, const kilo_telemetry_t& t) {
-  bool no_battery = (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) != 0;
-  usb_ = no_battery;
-  rested_.add(now_us, t.batt_mv, no_battery);
-  if (!no_battery && t.batt_mv != 0) {
-    now_.reading_mv = t.batt_mv;
-    now_.reading_ms = (uint32_t)(now_us / 1000u);
-    if (min_mv_ == 0 || t.batt_mv < min_mv_) min_mv_ = t.batt_mv;
-    trend_.add(now_us, t.batt_mv, trend_state_);
+void Battery::step(const state::Reading& r, const BoardSaid& said) {
+  const kilo_telemetry_t& t = r.t;
+  const bool fresh = r.count != seen_;
+  if (fresh) {
+    seen_ = r.count;
+    usb_ = (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) != 0;
+    rested_.add(r.at_us, t.batt_mv, usb_);
+    if (!usb_ && t.batt_mv != 0) {
+      readings_++;
+      now_.reading_mv = t.batt_mv;
+      now_.reading_ms = (uint32_t)(r.at_us / 1000u);
+      if (min_mv_ == 0 || t.batt_mv < min_mv_) min_mv_ = t.batt_mv;
+    }
   }
-  now_.board_low = t.mode == KILO_MODE_LOW_BATT ? 1 : 0;
-  return judge(now_us);
-}
+  now_.board_low = r.count > said.started_at && t.mode == KILO_MODE_LOW_BATT ? 1 : 0;
+  now_.board_critical = said.critical ? 1 : 0;
 
-bool Battery::on_event(uint64_t now_us, const kilo_event_t& e) {
-  if (e.code == KILO_EVENT_LOW_BATTERY && e.arg >= KILO_BATTERY_LEVEL_CRITICAL) now_.board_critical = 1;
-  return judge(now_us);
-}
-
-bool Battery::on_reboot(uint64_t now_us) {
-  now_.board_low = 0;
-  now_.board_critical = 0;
-  return judge(now_us);
-}
-
-bool Battery::tick(uint64_t now_us) { return judge(now_us); }
-
-void Battery::power_state(uint64_t now_us, uint8_t state) {
-  trend_.state_changed(now_us, state);
-  trend_state_ = state;
-}
-
-bool Battery::judge(uint64_t now_us) {
   uint16_t mv = 0;
-  bool has = !usb_ && rested_.mv(now_us, &mv);
+  bool has = !usb_ && rested_.mv(fresh ? r.at_us : said.at_us, &mv);
   now_.rested_mv = has ? mv : 0;
-  now_.tired = power::tired(now_.tired != 0, now_.board_low != 0, has, mv, marks_.need_mv) ? 1 : 0;
+  now_.tired = power::tired(now_.tired != 0, now_.board_low != 0, has, mv, marks_) ? 1 : 0;
   if (now_.board_critical || (has && mv <= marks_.empty_mv)) now_.level = KILO_PACK_LEVEL_EMPTY;
   else if (now_.tired) now_.level = KILO_PACK_LEVEL_TIRED;
   else if (usb_) now_.level = KILO_PACK_LEVEL_USB;
   else if (has) now_.level = KILO_PACK_LEVEL_OK;
   else now_.level = KILO_PACK_LEVEL_UNKNOWN;
-  return changed();
 }
 
-bool Battery::changed() const {
-  return now_.level != rec_.level || now_.tired != rec_.tired || now_.board_low != rec_.board_low ||
-         now_.board_critical != rec_.board_critical || now_.rested_mv != rec_.rested_mv ||
-         now_.need_mv != rec_.need_mv;
+void battery_now(const state::Body&, const state::Reading& reading, const BoardSaid& said, Battery* battery) {
+  battery->step(reading, said);
+}
+
+bool differs(const kilo_now_battery_t& a, const kilo_now_battery_t& b) {
+  return a.level != b.level || a.tired != b.tired || a.board_low != b.board_low ||
+         a.board_critical != b.board_critical || a.rested_mv != b.rested_mv || a.need_mv != b.need_mv;
 }
 
 bool Battery::rested_mv(uint16_t* mv) const {

@@ -1,4 +1,5 @@
 #include "intent/intent.h"
+#include "intent/intent.gen.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/str.h"

@@ -26,9 +26,9 @@ const char* seen_name(Seen s) {
   }
 }
 
-double floor_from_mm(const planner::BodyModel& m, double down) {
-  if (down <= m.sensor.floor_tilt_deg) return 0;
-  return kFloorShare * m.sensor.height_mm / d_sin(down * kPi / 180.0);
+double Range::floor_from(double down) const {
+  if (down <= sensor_.ultrasonic_floor_tilt_deg) return 0;
+  return n_.floor_share * sensor_.ultrasonic_height_mm / d_sin(down * kPi / 180.0);
 }
 
 Zone next_zone(Zone now, bool has, double mm, double blue, double red, double blue_exit, double red_exit) {
@@ -40,10 +40,10 @@ Zone next_zone(Zone now, bool has, double mm, double blue, double red, double bl
   return Zone::Green;
 }
 
-void Range::Median::age(double t) {
+void Range::Median::age(double t, double window_s) {
   int k = 0;
   for (int i = 0; i < n; i++)
-    if (t - pts[i].t <= kRangeWindowS) pts[k++] = pts[i];
+    if (t - pts[i].t <= window_s) pts[k++] = pts[i];
   n = k;
 }
 
@@ -56,8 +56,8 @@ void Range::Median::add(double t, double reading) {
   pts[n++] = {t, reading};
 }
 
-bool Range::Median::settle() {
-  if (n < kRangeReadings) return false;
+bool Range::Median::settle(int min_readings) {
+  if (n < min_readings) return false;
   const double a = pts[0].mm, b = pts[1].mm;
   if (n == 2) {
     mm = a > b ? a : b;  // both must be close: the farther counts
@@ -72,19 +72,19 @@ bool Range::Median::settle() {
 
 void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
   renewed_ = false;
-  ranged_.age(t);
-  echo_.age(t);
+  ranged_.age(t, n_.window_s);
+  echo_.age(t, n_.window_s);
   if (fresh) {
     raw_ = raw_mm;
-    const bool none = raw_mm == 0 || raw_mm > kRangeMaxMm;
+    const bool none = raw_mm == 0 || raw_mm > n_.max_mm;
     if (!none) echo_.add(t, raw_mm);
     if (none) {
       dropouts_++;
       last_ = raw_mm == 0 ? Seen::NoEcho : Seen::TooFar;
       // right after something very close, no echo is closer than the sensor measures: the range holds
-      if (has_ && mm_ < kNearMm && !hold_) {
+      if (has_ && mm_ < n_.near_mm && !hold_) {
         hold_ = true;
-        hold_until_ = t + kCloseHoldS;
+        hold_until_ = t + n_.close_hold_s;
       }
     } else if (floor_mm < 0 || (floor_mm > 0 && raw_mm >= floor_mm)) {
       floor_++;
@@ -96,18 +96,18 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
       ranged_.add(t, raw_mm);
     }
   }
-  echo_.settle();
+  echo_.settle(n_.min_readings);
   if (hold_ && t >= hold_until_) hold_ = false;
-  if (ranged_.settle()) {
+  if (ranged_.settle(n_.min_readings)) {
     mm_ = ranged_.mm;
     has_ = true;
     renewed_ = last_ == Seen::Reading && fresh;
   } else if (hold_) {
-    // no echo after something very close: the last range holds (kCloseHoldS)
-  } else if (ranged_.n == 0 || (has_ && t - ranged_.pts[ranged_.n - 1].t > kRangeStaleS)) {
+    // no echo after something very close: the last range holds (close_hold_s)
+  } else if (ranged_.n == 0 || (has_ && t - ranged_.pts[ranged_.n - 1].t > n_.stale_s)) {
     has_ = false;
   }
-  // one reading left in the window: the last range holds until kRangeStaleS
+  // one reading left in the window: the last range holds until stale_s
 }
 
 void Range::feed(double t, uint16_t raw_mm, bool fresh, double floor_mm, double ahead_mm) {
@@ -116,11 +116,11 @@ void Range::feed(double t, uint16_t raw_mm, bool fresh, double floor_mm, double 
     seen_t_ = t;
   }
   filter(t, raw_mm, fresh, floor_mm);
-  ahead_ = next_zone(ahead_, has_, mm_, ahead_mm, kNearMm);
-  stand_ = next_zone(stand_, has_, mm_, kStandBlueMm, kStandRedMm, kStandBlueExitMm, kStandRedExitMm);
+  ahead_ = next_zone(ahead_, has_, mm_, ahead_mm, n_.near_mm, n_.ahead_exit_mm, n_.near_exit_mm);
+  stand_ = next_zone(stand_, has_, mm_, n_.stand_blue_mm, n_.stand_red_mm, n_.stand_blue_exit_mm, n_.stand_red_exit_mm);
   if (fresh && last_ == Seen::Reading) seen_t_ = t;
-  if (has_) clear_ = clear_ ? mm_ >= kClearExitMm : mm_ > kClearMm;
-  else if (t - seen_t_ >= kClearNoEchoS) clear_ = true;
+  if (has_) clear_ = clear_ ? mm_ >= n_.clear_exit_mm : mm_ > n_.clear_mm;
+  else if (t - seen_t_ >= n_.clear_no_echo_s) clear_ = true;
 }
 
 }  // namespace perception

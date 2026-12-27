@@ -1,6 +1,5 @@
-// table: the types of the state estimate's and the intents' generated
-// tables (intent.gen.h, made by intent/gen_intent.py from mind/kilo/intent).
-// Python counterparts: kilo/intent/estimate.py (State, Cmd, Row) and
+// table: the types of the state estimate (estimate.h) and of the intents' generated table (intent.gen.h, made by
+// intent/gen_intent.py from mind/kilo/intent). Python counterparts: kilo/intent/estimate.py (State, Cmd) and
 // kilo/intent/graph.py (Kind, Edge).
 #ifndef KILO_MIND_INTENT_TABLE_H
 #define KILO_MIND_INTENT_TABLE_H

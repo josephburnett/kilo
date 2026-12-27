@@ -74,7 +74,7 @@ def lib() -> C.CDLL:
     so.kc_struct_at.restype = C.POINTER(_Struct)
     so.kc_point_name.restype = C.c_char_p
     so.kcd_point_name.restype = C.c_char_p
-    so.kc_walk_new.restype = so.kcd_play.restype = so.kcd_column.restype = p
+    so.kc_replay_new.restype = so.kc_walk_new.restype = so.kcd_play.restype = so.kcd_column.restype = p
     so.kcd_shape.restype = C.c_uint64
     so.kc_head_clear.restype = f
     for name, args in {
@@ -83,6 +83,8 @@ def lib() -> C.CDLL:
             "kc_walk_next": [p, p, i, p], "kc_walk_stats_of": [p, p], "kc_gait": [i, p],
             "kc_paw_wash": [p, f, i, i, p, p], "kc_pee": [p, f, i, i, p, p], "kc_stretch": [p, f, f, i, p, p],
             "kc_posture": [p, p, i, f, p, p], "kc_pop": [p, i, f, f, f, p, p], "kc_rear": [p, f, f, i, p, p],
+            "kc_replay_new": [p, p, i, p], "kc_replay_free": [p], "kc_replay_feed": [p, i, C.c_uint64, C.c_char_p, i, p],
+            "kc_replay_finish": [p, p],
             "kc_skill": [p, p, i, p, p], "kc_predict": [p, p, p, i, p], "kc_rest": [p, i, p, p, p], "kc_follow": [p, i, p, p, p, f, p],
             "kcd_ik": [p, i, d, d, p], "kcd_fk": [p, d, d, p], "kcd_reach": [p, i, d, p],
             "kcd_leg_lengths": [p, p, d, d, d, p], "kcd_fit_attitude": [p, p, p, i, d, d, d, p],

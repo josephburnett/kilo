@@ -19,7 +19,7 @@ body/src/proto and kernel/mind/proto are links to protocol/c; the package kilo.p
 Usage:
   python3 protocol/gen.py           what is above, where it changed
   python3 protocol/gen.py --frozen DIR
-                                    DIR/kilo_protocol.h and DIR/kilo_protocol.py from the spec with the
+                                    DIR/kilo_protocol.h, kilo_model.h and kilo_protocol.py from the spec with the
                                     frozen model (protocol/frozen_model.toml) for [model]: the tests' body
                                     (kernel/host/Makefile and protocol/frozen.py make them)
 
@@ -368,36 +368,36 @@ def validate_host(spec: dict) -> None:
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "slot", "every", "bytes"}
-STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop"}
 SINKS = ("card", "network", "repository")
 
 
 def stage_enum(spec: dict) -> None:
-    """[enums.stage], from the [stages] rows that run in the mechanism (rec_timing.stage)."""
-    ids = {n.upper(): r["id"] for n, r in spec["stages"].items() if "fn" in r}
-    if ids:
-        spec["enums"]["stage"] = ids
+    """[enums.stage], from [stages] (rec_timing.stage)."""
+    spec["enums"]["stage"] = {n.upper(): r["id"] for n, r in spec["stages"].items()}
 
 
 def validate_streams(spec: dict) -> None:
     """[streams], [stages], [stream_sources]: every row whole and honest about where it comes from, and a row
     for every record kind, body link message and TELEMETRY field."""
-    rows, stages, sources = spec["streams"], spec["stages"], spec["stream_sources"]
+    rows, stages, parts, sources = spec["streams"], spec["stages"], spec["parts"], spec["stream_sources"]
     kinds = {k.lower() for k in spec["enums"]["stream_kind"]}
     filters = spec["enums"]["sink_filter"]
     msgs = {m["name"]: m for m in spec["messages"]}
-    both = set(stages) & set(sources)
-    if both:
-        raise SpecError(f"streams: {sorted(both)} name both a stage and a source")
-    for n, st in stages.items():
-        if set(st) - STAGE_KEYS or not {"code", "doc"} <= set(st):
+    makers = {**parts, **stages}
+    if len(makers) != len(parts) + len(stages) or set(makers) & set(sources):
+        raise SpecError("streams: one name is both a stage, a part or a source")
+    if set(spec["slots"]) - set(msgs):
+        raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
+    for n, st in makers.items():
+        if n in parts and set(st) != {"code", "doc"}:
+            raise SpecError(f"part {n}: its keys are code and doc (a stage is in [stages])")
+        if n in stages and (set(st) - STAGE_KEYS or not {"code", "doc", "fn", "id", "budget_us"} <= set(st)):
             raise SpecError(f"stage {n}: its keys are {sorted(STAGE_KEYS)}")
-        if len({"fn", "id", "budget_us"} & set(st)) not in (0, 3):
-            raise SpecError(f"stage {n}: one in the mechanism has fn, id and budget_us, any other none of them")
         makes = [s for s, r in rows.items() if r["from"] == n]
-        if not makes or ("fn" in st and len(makes) != 1):
-            raise SpecError(f"stage {n}: makes {makes}; a stage of the mechanism makes one stream")
-        if "fn" in st and any("slot" not in rows.get(i, {}) for i in rows[makes[0]]["of"] + makes):
+        if not makes or (n in stages and len(makes) != 1):
+            raise SpecError(f"{n}: makes {makes}; a stage makes one stream, a part at least one")
+        if n in stages and not all(i in rows and slot_of(spec, i) for i in rows[makes[0]].get("of", []) + makes):
             raise SpecError(f"stage {n}: its inputs and its output need a slot (the C++ type held in memory)")
     seen = {}
     for n, r in rows.items():
@@ -405,14 +405,14 @@ def validate_streams(spec: dict) -> None:
             raise SpecError(f"stream {n}: its keys are {sorted(STREAM_KEYS)}")
         if n != n.upper() or r["kind"] not in kinds:
             raise SpecError(f"stream {n}: an upper case name and a kind of {sorted(kinds)}")
-        if r["from"] in stages:
+        if r["from"] in makers:
             bad = [i for i in r.get("of", []) if i not in rows and i not in sources]
             if not r.get("of") or bad:
                 raise SpecError(f"stream {n}: a derived stream names what it is made of (unknown: {bad})")
-            if r["kind"] == "reading" and not stages[r["from"]].get("lossless"):
+            if r["kind"] == "reading" and not makers[r["from"]].get("lossless"):
                 raise SpecError(f"stream {n}: a stage makes it, so it is not a reading")
         elif r["from"] not in sources or "of" in r:
-            raise SpecError(f"stream {n}: from is a source or a stage (which has `of`), not {r['from']!r}")
+            raise SpecError(f"stream {n}: from is a source, or a stage or a part (which have `of`), not {r['from']!r}")
         for k in SINKS:
             if r.get(k, "ALL") not in filters:
                 raise SpecError(f"stream {n}: {k} is one of {list(filters)}")
@@ -442,6 +442,15 @@ def validate_streams(spec: dict) -> None:
         raise SpecError(f"streams: no row for {', '.join(lost)}")
 
 
+def slot_of(spec: dict, stream: str) -> tuple[str, str] | None:
+    """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
+    body link frame it rides in ([slots]), one argument for all the values of the frame."""
+    r = spec["streams"][stream]
+    if "slot" in r:
+        return r["slot"], stream.lower()
+    return (spec["slots"][r["msg"]], r["msg"].lower()) if r.get("msg") in spec["slots"] else None
+
+
 def record_struct(spec: dict, kind: str) -> str | None:
     """The struct a record of this kind starts with (None: text, or a body link frame)."""
     fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", "REDUCED": "rec_picture", "RAW": "rec_picture"}
@@ -466,29 +475,32 @@ def stream_bytes(spec: dict, n: str) -> int:
 
 
 def gen_streams_h(spec: dict) -> str:
-    """kilo_streams.h: a type per stage of the mechanism, its budget and its call with the inputs and the output
+    """kilo_streams.h: a type per stage, its budget and its call with the inputs and the output
     the table declares, so that a stage given another stream does not compile."""
-    run = {n: s for n, s in spec["stages"].items() if "fn" in s}
+    run = spec["stages"]
     L = [f"// {HEADER_NOTE}", "//", "// The stages the mechanism runs (kernel/mind/stream/stage.h), from [stages] and [streams].",
          "#ifndef KILO_STREAMS_H", "#define KILO_STREAMS_H", "#include <stdint.h>", '#include "proto/kilo_protocol.h"']
     L += sorted({f'#include "{s["code"].removeprefix("kernel/mind/").replace(".cpp", ".h")}"' for s in run.values()})
     L += ["", "namespace kilo {", "namespace streams {", ""]
     for n, s in run.items():
         out, row = next((k, r) for k, r in spec["streams"].items() if r["from"] == n)
-        ins = [(spec["streams"][i]["slot"], i.lower()) for i in row["of"]]
+        ins = list(dict.fromkeys(slot_of(spec, i) for i in row["of"]))
         args = ", ".join(f"const {t}& {v}" for t, v in ins)
         L += [f"// {s['doc']}: {', '.join(row['of'])} to {out}", f"struct {camel(n)} {{",
               f"  static constexpr uint8_t kId = KILO_STAGE_{n.upper()};",
               f"  static constexpr uint32_t kBudgetUs = {s['budget_us']};",
+              f"  static constexpr bool kLoop = {'true' if s.get('loop') else 'false'};",
               f"  using Out = {row['slot']};",
               f"  static void run(const state::Body& body, {args}, Out* out) {{ {s['fn']}(body, "
               f"{', '.join(v for _, v in ins)}, out); }}", "};", ""]
     ways = sorted((r["gives_way"], r["rec"]) for r in spec["streams"].values() if r.get("gives_way"))
     L += ["// When there is no room: 1 is dropped first, then 2; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {g}" for g, k in ways) + " : 0;", "}", ""]
+    by_id = sorted(run.values(), key=lambda s: s["id"])
     L += [f"constexpr uint32_t kStages = {len(run)};",
+          "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
-          ", ".join(str(s["budget_us"]) for s in sorted(run.values(), key=lambda s: s["id"])) + "};", "",
+          ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
           "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
     if sorted(s["id"] for s in run.values()) != list(range(len(run))):
         raise SpecError("stages: ids count from 0")
@@ -499,7 +511,7 @@ def gen_streams_py(spec: dict) -> str:
     L = [f"# {HEADER_NOTE}", '"""The table of streams (protocol/streams.toml)."""',
          "from __future__ import annotations", "", "from dataclasses import dataclass", "", "",
          "@dataclass(frozen=True)", "class Stream:", "    name: str", "    kind: str",
-         "    source: str               # a row of SOURCES, or the stage of STAGES that makes it",
+         "    source: str               # a row of SOURCES, or of STAGES or PARTS: what makes it",
          "    of: tuple[str, ...]       # what a derived one is made of",
          "    record: str               # enum walk_record's name", "    msg: str", "    field: str",
          "    hz: float                 # 0: on a change, or when asked for",
@@ -510,7 +522,9 @@ def gen_streams_py(spec: dict) -> str:
          "    gives_way: int            # when there is no room: 1 first; 0 never", "    mind: tuple[str, ...]",
          "    laptop: tuple[str, ...]", "", "", "@dataclass(frozen=True)", "class Stage:",
          "    name: str", "    code: str", "    doc: str",
-         "    budget_us: int            # 0: not in the mechanism, no budget and no timing", "", "",
+         "    budget_us: int", "    loop: bool                # in the control loop: its times are TIMES, a second at a time",
+         "", "", "@dataclass(frozen=True)", "class Part:", '    """What makes a stream without being a stage: no budget, no time of its own."""',
+         "    name: str", "    code: str", "    doc: str", "", "",
          "SOURCES: dict[str, str] = {"]
     w = L.append
     for n, d in spec["stream_sources"].items():
@@ -519,7 +533,12 @@ def gen_streams_py(spec: dict) -> str:
     w("")
     w("STAGES: dict[str, Stage] = {s.name: s for s in (")
     for n, s in spec["stages"].items():
-        w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s.get('budget_us', 0)}),")
+        w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s['budget_us']}, {bool(s.get('loop'))}),")
+    w(")}")
+    w("")
+    w("PARTS: dict[str, Part] = {p.name: p for p in (")
+    for n, s in spec["parts"].items():
+        w(f"    Part({n!r}, {s['code']!r}, {s['doc']!r}),")
     w(")}")
     w("")
     w("STREAMS: dict[str, Stream] = {s.name: s for s in (")
@@ -802,6 +821,10 @@ def model_flat(md: dict) -> list[tuple[str, object]]:
     for t, keys in MODEL_TABLES.items():
         out += [(f"{t}_{k}".upper(), md[t][k]) for k in keys]
     return out
+
+
+# The [loops] tables whose readers in the mind are stages, handed their numbers: no macro of them is made.
+STAGE_LOOPS = ("still", "posture", "range", "battery")
 
 
 def loops_flat(spec: dict) -> list[tuple[str, object]]:
@@ -1204,8 +1227,9 @@ def gen_c_shared(spec: dict, w) -> None:
             w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
-    w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. */")
-    for k, v in loops_flat(spec):
+    w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. (The beliefs that are")
+    w("   stages read theirs from the Numbers they are given, kilo_model.h: STAGE_LOOPS.) */")
+    for k, v in loops_flat({"loops": {n: t for n, t in spec["loops"].items() if n not in STAGE_LOOPS}}):
         if isinstance(v, list):
             w(f"#define KILO_LOOP_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
         else:
@@ -1216,27 +1240,14 @@ def gen_c_shared(spec: dict, w) -> None:
       + ", ".join(f"{{\"{k}\", {d}u}}" for k, d in spec["designs"].items()) + " }")
     bt = spec["battery"]
     mvs = bt["pack"]["moves"]
-    w("/* Battery, the mind's side (the body's trips are the BATT_* params): a move named starts if the pack")
-    w("   at rest is at or above its limit and at or above EMPTY_MV (the resting curve's first point; a move")
-    w("   with no limit needs only that); MOVES_INIT: {name, the mV at rest it needs, the plays that rests on,")
-    w("   their design} per move (spec [battery.pack.moves]), the pack's since PACK_SINCE_BOOT; the self-")
-    w("   measurement needs MEASURE_MIN_MV; the card flash refuses below FLASH_MIN_MV; the resting curve, pack mV")
-    w("   -> percent, interpolated and clamped; tired: the pack at rest under TIRED_MARGIN_MV above what every")
-    w("   move on a key needs, until TIRED_CLEAR_MV more. */")
-    w(f"#define KILO_BATTERY_EMPTY_MV {bt['curve_mv'][0]}u")
-    w(f"#define KILO_BATTERY_MEASURE_MIN_MV {bt['measure_min_mv']}u")
-    w(f"#define KILO_BATTERY_TIRED_MARGIN_MV {bt['tired_margin_mv']}u")
-    w(f"#define KILO_BATTERY_TIRED_CLEAR_MV {bt['tired_clear_mv']}u")
+    w("/* The battery's moves by their names (the mind's other battery numbers: kilo_model.h): {name, the mV at")
+    w("   rest it needs, the plays that rests on, their design} per move (spec [battery.pack.moves]), the pack's")
+    w("   since PACK_SINCE_BOOT. */")
     w(f"#define KILO_BATTERY_PACK_SINCE_BOOT {bt['pack']['since_boot']}u")
     w(f"#define KILO_BATTERY_MOVE_COUNT {len(mvs)}")
     w("#define KILO_BATTERY_MOVES_INIT { "
       + ", ".join(f"{{\"{k}\", {e['limit_mv']}u, {e['plays']}u, {e['design']}u}}" for k, e in mvs.items())
       + " }")
-    w(f"#define KILO_BATTERY_FLASH_MIN_MV {bt['flash_min_mv']}u")
-    w(f"#define KILO_BATTERY_CURVE_LEN {len(bt['curve_mv'])}")
-    w("/* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */")
-    w("#define KILO_BATTERY_CURVE_INIT { "
-      + ", ".join(f"{{{v}, {p}}}" for v, p in zip(bt["curve_mv"], bt["curve_pct"])) + " }")
     md = spec["model"]
     w("/* The body model (spec [model]; the leg lengths are the LEG_* params' defaults): the mind's planner")
     w("   (planner/model.h), a mass as a {grams, x, y, z} initializer. The only floats in this header. */")
@@ -1412,7 +1423,9 @@ def gen_model_h(spec: dict) -> str:
         "#ifndef KILO_MODEL_H", "#define KILO_MODEL_H", "#include <stdint.h>", "", "namespace kilo {", "",
         "// Real: the planner's (planner/fmath.h), float on Kilo.", "template <class Real>", "struct Numbers {", *fields, "",
         "  // Every number: f(the spec's key, the field), an array as one field.", "  template <class F>",
-        "  constexpr void each(F&& f) {", *calls, "  }", "};", "", "}  // namespace kilo", "", "#endif", ""])
+        "  constexpr void each(F&& f) {", *calls, "  }", "};", "",
+        "// The mind's stages work on the numbers as the spec writes them.", "using ModelNumbers = Numbers<double>;", "",
+        "}  // namespace kilo", "", "#endif", ""])
 
 
 # ---------------------------------------------------------------------------
@@ -2109,7 +2122,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.frozen:
             spec, out = frozen_spec(), Path(args.frozen)
-            for name, text in ((OUT_H.name, gen_c(spec)), (OUT_PY.name, gen_py(spec))):
+            for name, text in ((OUT_H.name, gen_c(spec)), (OUT_MODEL_H.name, gen_model_h(spec)), (OUT_PY.name, gen_py(spec))):
                 _write_changed(out / name, text)
         else:
             for p in generate():

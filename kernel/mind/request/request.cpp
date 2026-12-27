@@ -70,9 +70,9 @@ Requests::Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer
 uint16_t Requests::move_min_mv(const char* move, uint16_t* plays) const {
   if (moves_ == nullptr) {
     if (plays != nullptr) *plays = 0;
-    return KILO_BATTERY_EMPTY_MV;
+    return 0;
   }
-  return power::move_min_mv(*moves_, move, tricks::move_design(move), plays);
+  return power::move_min_mv(*moves_, battery_ != nullptr ? battery_->marks().empty_mv : 0, move, tricks::move_design(move), plays);
 }
 
 bool Requests::battery_allows(const char* move, char* why, uint32_t n) {
@@ -102,7 +102,7 @@ Answer Requests::start_play(const Request& r) {
   uint32_t play = r.trick != nullptr ? player_.start(*r.trick, r.mirror, r.speed_q6, &why) : 0;
   if (play == 0) return refuse(KILO_KEY_REASON_OTHER, r.trick == nullptr ? "no trick" : why);
   play_asker_ = r.who;
-  if (posture_ != nullptr) posture_->asked_by((uint8_t)r.who);
+  if (asking_ != nullptr) asking_->asked_by((uint8_t)r.who);
   Answer a;
   a.accepted = true;
   a.id = play;
@@ -113,7 +113,7 @@ Answer Requests::start_walk(const Request& r) {
   const char* why = walker_.start(r.walk);
   if (why != nullptr) return refuse(KILO_KEY_REASON_WALK, why);
   walk_asker_ = r.who;
-  if (posture_ != nullptr) posture_->asked_by((uint8_t)r.who);
+  if (asking_ != nullptr) asking_->asked_by((uint8_t)r.who);
   Answer a;
   a.accepted = true;
   return a;
@@ -126,7 +126,7 @@ Answer Requests::latch(const Request& r) {
   if (!send_posture(link_, r.posture, r.ticks, r.flags)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_POSTURE");
   if (r.check == Check::Unchecked) unchecked_++;
   // an intent's own goal: who asked the intent
-  if (posture_ != nullptr) posture_->asked_by((uint8_t)(r.who == Asker::Intent ? intent_asker_ : r.who));
+  if (asking_ != nullptr) asking_->asked_by((uint8_t)(r.who == Asker::Intent ? intent_asker_ : r.who));
   Answer a;
   a.accepted = true;
   return a;
@@ -176,8 +176,8 @@ Answer Requests::ask(const Request& r) {
 }
 
 const char* Requests::down_refusal() {
-  if (posture_ == nullptr) return nullptr;
-  const char* words = posture_->down_words();
+  if (sensed_ == nullptr) return nullptr;
+  const char* words = sensed_->down_words();
   if (words == nullptr) return nullptr;
   format(down_why_, sizeof down_why_, "%s: only the get-up moves him from there", words);
   return down_why_;
@@ -204,11 +204,11 @@ Answer Requests::get_up(Asker who, const char* words) {
   Request r = Request::goal(who, KILO_POSTURE_STAND, Check::Planned);
   Answer a;
   const char* why = nullptr;
-  intent::State st = posture_ != nullptr ? posture_->is() : intent::State::Unknown;
-  intent::State from = st == intent::State::Moving && posture_ != nullptr ? posture_->estimator().resting() : st;
+  intent::State st = sensed_ != nullptr ? sensed_->is() : intent::State::Unknown;
+  intent::State from = st == intent::State::Moving && sensed_ != nullptr ? sensed_->estimator.resting() : st;
   if (intent_ == nullptr) {
     a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
-  } else if (posture_ == nullptr || !posture_->down() || !intent::get_up_from(from)) {
+  } else if (sensed_ == nullptr || !sensed_->down() || !intent::get_up_from(from)) {
     format(down_why_, sizeof down_why_, "he is %s: the get-up is only from a side or his back", intent::state_name(st));
     a = refuse(KILO_KEY_REASON_OTHER, down_why_);
   } else if (!intent_->be(intent::State::Standing, -1, words, &why, 1, true)) {
@@ -276,8 +276,8 @@ void Requests::poll(bool laptop, bool measuring) {
       ended_play_ = pr.play;
       bool ended = pr.state == tricks::PlayState::Done && (pr.reason == tricks::kDone || pr.reason == tricks::kStopped) &&
                    player_.trick() != nullptr;
-      if (posture_ != nullptr)
-        posture_->play_ended(ended, ended ? player_.trick()->end_posture : state::kNoPosture, (uint8_t)play_asker_);
+      if (asking_ != nullptr)
+        asking_->play_ended(ended, ended ? player_.trick()->end_posture : state::kNoPosture, (uint8_t)play_asker_);
     }
   }
   if (intent_ != nullptr && intent_->active()) {

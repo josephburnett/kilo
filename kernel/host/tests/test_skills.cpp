@@ -498,7 +498,7 @@ struct MakerRig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  perception::Stillness still{kBody};
+  perception::Stillness still{ModelNumbers()};
   tricks::TrickPlayer player{link, body.clock, log, kBody, still};
   Maker maker{player, &log};
   MakerRig() {

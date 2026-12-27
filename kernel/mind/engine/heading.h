@@ -77,7 +77,7 @@ constexpr real kSettledMinS = (real)KILO_LOOP_HEADING_SETTLED_MIN_S;
 // deg left while the hold said -1.6).
 class GyroBias {
  public:
-  // One TELEMETRY's yaw rate (deg/s), outside a walk; still: he is still (Kilo::now.still, Still::Level) with
+  // One TELEMETRY's yaw rate (deg/s), outside a walk; still: he is still (Kilo::now.sensed.still, Still::Level) with
   // the board in its normal running (mode IDLE).
   void add(real yaw, bool still);
   bool known() const { return n_ >= kBiasKnown; }

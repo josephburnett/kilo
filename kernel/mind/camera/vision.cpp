@@ -68,8 +68,8 @@ bool Vision::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, ui
   return true;
 }
 
-void Vision::record(record::Recorder& rec, uint32_t unsaved_seq, uint32_t card_pct) {
-  ledger_.record(notes_, rec);
+void Vision::record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct) {
+  ledger_.record(notes_, rec, now_us);
   if (!send(rec, reduced_, &reduced_at_, KILO_WALK_RECORD_REDUCED, KILO_CAMERA_FORMAT_GREY8, unsaved_seq, card_pct))
     send(rec, raw_, &raw_at_, KILO_WALK_RECORD_RAW, KILO_CAMERA_FORMAT_GBRG10P, unsaved_seq, card_pct);
 }

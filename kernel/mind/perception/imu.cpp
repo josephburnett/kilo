@@ -151,7 +151,7 @@ void ImuDetector::feed(const ImuSample& s, const Stillness& still, PerceptEvents
   pickup(t, powered, still, out);
   double d = 0;
   bool has_d = impulse(t, still, &d);
-  startle(t, has_d, d, has_rate, rate_mag, out);
+  startle(t, has_d, d, has_rate, rate_mag, still.numbers().calm_deg, out);
   tap(t, has_d, d, out);
   pet_step(t, out);
   for (int i = first_event; i < out.n; i++) {
@@ -289,10 +289,11 @@ bool ImuDetector::rose_from(double t, double below, double within) const {
   return false;
 }
 
-void ImuDetector::startle(double t, bool has_d, double d, bool has_rate, double rate, PerceptEvents& out) {
+void ImuDetector::startle(double t, bool has_d, double d, bool has_rate, double rate, double calm_deg,
+                          PerceptEvents& out) {
   const ImuConfig& c = cfg_;
   if (!active() || !cooldown_ok(Percept::Startle, t, c.startle_cooldown_s)) return;
-  bool by_angle = has_d && d >= c.startle_deg && rose_from(t, from_a16((double)kCalmA16), c.startle_rise_s);
+  bool by_angle = has_d && d >= c.startle_deg && rose_from(t, calm_deg, c.startle_rise_s);
   bool by_rate = has_rate && rate >= c.startle_rate_dps;
   if (!(by_angle || by_rate)) return;
   PerceptEvent& e = out.add(t, Percept::Startle);

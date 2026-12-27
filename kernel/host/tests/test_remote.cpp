@@ -157,7 +157,7 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  perception::Stillness still{kBody};
+  perception::Stillness still{ModelNumbers()};
   engine::Walker walker{link, body.clock, log, kBody, still};
   tricks::TrickPlayer player{link, body.clock, log, kBody, still};
   request::Requests req{link, walker, player, log};

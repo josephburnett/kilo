@@ -158,7 +158,7 @@ struct PlayResult {
 class TrickPlayer {
  public:
   // model: Kilo's body (state/kilo.h Body), which outlives the player: the predictions, the watch and the
-  // load check judge by it. still: how still he is (Kilo::now.still), which the gates ask.
+  // load check judge by it. still: how still he is (Kilo::now.sensed.still), which the gates ask.
   TrickPlayer(SerialLink& link, Clock& clock, Log& log, const planner::BodyModel& model, const perception::Stillness& still)
       : link_(link), clock_(clock), log_(log), model_(model), still_(still) {}
   const planner::BodyModel& model() const { return model_; }

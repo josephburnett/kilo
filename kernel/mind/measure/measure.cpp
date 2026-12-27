@@ -203,16 +203,17 @@ const char* Measure::start(const power::Battery& battery) {
   if (posture != KILO_POSTURE_STAND && posture != KILO_POSTURE_STANCE) return "not standing: B6 first";
   // level and still: the last TELEMETRY, and how much the last second's moved
   real p = deg(t.pitch), r = deg(t.roll);
-  const perception::Moved m = still_.moved(now, perception::kMovedWindowUs);
-  const bool known = m.readings >= perception::kMovedMinReadings;
+  const auto& n = still_.numbers();
+  const perception::Moved m = still_.moved(now, (uint64_t)n.window_ms * 1000u);
+  const bool known = m.readings >= (uint32_t)n.window_min_readings;
   const real moved = deg(m.a16);
-  if (rabs(p) > kLevelMaxDeg || rabs(r) > kLevelMaxDeg || moved > kMovedMaxDeg || !known) {
+  if (rabs(p) > kLevelMaxDeg || rabs(r) > kLevelMaxDeg || moved > (real)n.measure_moved_deg || !known) {
     char a[16], b[16], c[16];
     fixed2(a, sizeof a, p);
     fixed2(b, sizeof b, r);
     fixed2(c, sizeof c, moved);
     format(why_, sizeof why_, "not level and still (pitch %s roll %s, moved %s deg in 1 s; wants %d and %d)", a, b, c,
-           (int)kLevelMaxDeg, (int)kMovedMaxDeg);
+           (int)kLevelMaxDeg, (int)n.measure_moved_deg);
     return why_;
   }
   // go

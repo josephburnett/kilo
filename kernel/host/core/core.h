@@ -171,6 +171,16 @@ struct kc_struct {
   const kc_field* fields;
 };
 
+// What the stages of the control loop made of a reading (state/sensed.h Sensed, power/battery.h Battery): the
+// state and its fields as enum estimate_state has them, the zones as perception/range.h Zone, the battery as
+// spec now_battery. range_mm, floor_mm: mm (range_mm 0: none; floor_mm as Sensed::floor_mm).
+#define KC_STAGES(F, A)                                                                                       \
+  F(uint64_t, at_us) F(uint8_t, state) F(uint8_t, resting) F(uint8_t, confidence) F(uint8_t, down)            \
+  F(uint8_t, reflex) F(uint8_t, ahead) F(uint8_t, stand) F(uint8_t, level) F(uint8_t, tired)                  \
+  F(uint8_t, board_low) F(uint8_t, board_critical) F(uint16_t, rested_mv) F(uint16_t, need_mv)                \
+  F(uint64_t, still_us) F(double, range_mm) F(double, floor_mm)
+KC_STRUCT(kc_stages_says, KC_STAGES);
+
 extern "C" {
 typedef kilo::planner::BodyModel kc_body;  // the struct "body": its fields named as the spec's keys
 
@@ -224,6 +234,16 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
                kc_along* out);
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
+
+// ---- a recording through the stages of the control loop (replay.h)
+struct kc_replay;
+// With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
+// Null: a name is not one of them (why).
+kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]);
+void kc_replay_free(kc_replay* r);
+// Its records one by one, in their order; 1: the stages ran on a reading, and says has what they made of it.
+int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says);
+int kc_replay_finish(kc_replay* r, kc_stages_says* says);
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is the struct

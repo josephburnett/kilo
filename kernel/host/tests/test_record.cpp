@@ -14,9 +14,11 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "core/replay.h"
 #include "flash/crc32.h"
 #include "mind.h"
 #include "power/battery.h"
+#include "proto/kilo_names.h"
 #include "record/flight.h"
 #include "record/recorder.h"
 #include "record/saver.h"
@@ -245,6 +247,64 @@ void test_choice_and_state_records() {
   CHECKF(states >= 1 && states == state_lines, "%zu POSTURE state changes, %zu lines", states, state_lines);
   CHECKF(activities >= 1 && behaviour, "%zu ACTIVITY", activities);
   r.dump("behaviour");
+}
+
+// The stages of the control loop are functions of what is recorded: the recording's own readings and priors, run
+// through the same code (core/replay.h), give every state and battery he recorded; with other numbers, others.
+// Their timing is a record a second for each.
+void test_the_recording_replays() {
+  MindConfig cfg;
+  cfg.remote = true;
+  Rig r(cfg);
+  r.start();
+  r.run_ms(1000);
+  r.body.dist_mm = 90;
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stand
+  r.run_ms(5000);
+  r.body.batt_mv = 6900;
+  r.run_ms(25000);
+  r.body.roll = 95 * 16;  // on his left side, the reflex holding him, then not
+  r.body.mode = KILO_MODE_FALLEN;
+  r.run_ms(1500);
+  r.body.mode = KILO_MODE_IDLE;
+  r.run_ms(500);
+  ModelNumbers other;
+  other.loops.posture.side_deg = 100;  // (no lying on a side then)
+  other.loops.battery.rested_window_s = 5;
+  Replay same(ModelNumbers(), cfg.battery_moves), changed(other, cfg.battery_moves);
+  uint32_t postures = 0, batteries = 0, unlike = 0, sides = 0, other_sides = 0, times[streams::kStages] = {}, runs[streams::kStages] = {};
+  const std::vector<Rec> rs = r.records();
+  for (const Rec& x : rs) {
+    const uint8_t* p = (const uint8_t*)x.payload.data();
+    same.feed(x.kind, x.t_us, p, (uint32_t)x.payload.size());
+    changed.feed(x.kind, x.t_us, p, (uint32_t)x.payload.size());
+    other_sides += changed.sensed().is() == intent::State::OnLeftSide;
+    unlike += power::differs(same.battery().now(), changed.battery().now());
+    if (x.kind == KILO_WALK_RECORD_POSTURE) {
+      const kilo_now_posture_t rec = fields<kilo_now_posture_t>(x);
+      const state::Sensed& s = same.sensed();
+      postures++;
+      sides += rec.state == KILO_ESTIMATE_STATE_ON_LEFT_SIDE;
+      CHECKF(rec.state == (uint8_t)s.is() && rec.down == (s.down() ? 1 : 0) && rec.reflex == (s.reflex ? 1 : 0) &&
+                 rec.resting == (uint8_t)s.estimator.resting() && rec.confidence == s.turn.confidence,
+             "at %.3f s: recorded %u, replayed %u", (double)x.t_us / 1e6, rec.state, (unsigned)s.is());
+    } else if (x.kind == KILO_WALK_RECORD_BATTERY) {
+      const kilo_now_battery_t rec = fields<kilo_now_battery_t>(x);
+      batteries++;
+      CHECKF(!power::differs(rec, same.battery().now()), "at %.3f s: %u mV at rest, replayed %u", (double)x.t_us / 1e6,
+             rec.rested_mv, same.battery().now().rested_mv);
+    } else if (x.kind == KILO_WALK_RECORD_TIMES) {
+      const kilo_rec_times_t t = fields<kilo_rec_times_t>(x);
+      times[t.stage]++;
+      runs[t.stage] += t.runs;
+    }
+  }
+  CHECKF(postures > 4 && batteries >= 2 && sides > 0 && other_sides == 0 && unlike > 0, "%u postures, %u on a side, %u batteries, %u unlike",
+         postures, sides, batteries, unlike);
+  const uint32_t readings = (uint32_t)count_kind(rs, KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  for (uint8_t id : {KILO_STAGE_STATE_ESTIMATE, KILO_STAGE_BATTERY_NOW})
+    CHECKF(times[id] >= 30 && times[id] <= 35 && runs[id] + 60 > readings && runs[id] <= readings + 5,
+           "%s: %u TIMES, %u runs of %u readings", kilo_stage_name(id), times[id], runs[id], readings);
 }
 
 void test_walk_run() {
@@ -1047,7 +1107,7 @@ void test_saver_during_moves() {
       CHECKF(r.saver.behind_max_s() <= 2 && r.core.out_of_order == 0, "unsaved_max_s %u, %u out of order",
              (unsigned)r.saver.behind_max_s(), (unsigned)r.core.out_of_order);
       char line[256];
-      r.mind.metric_line(r.mind.metric_lines() - 2, line, 204);
+      r.mind.metric_line(r.mind.metric_lines() - 3, line, 204);
       CHECKF(std::strncmp(line, "card_calls: core=", 17) == 0, "%s", line);
     }
   };
@@ -1397,6 +1457,7 @@ int main() {
       CASE(test_flight_store),
       CASE(test_records_from_boot),
       CASE(test_battery_records),
+      CASE(test_the_recording_replays),
       CASE(test_choice_and_state_records),
       CASE(test_walk_run),
       CASE(test_trot_runs),

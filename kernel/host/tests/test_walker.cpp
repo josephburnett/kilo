@@ -59,7 +59,7 @@ struct Rig : LinkListener {
   FakeClock clock;
   CaptureLog log;
   SerialLink link{serial, clock, log};
-  perception::Stillness still{kBody};
+  perception::Stillness still{ModelNumbers()};
   Walker walker{link, clock, log, kBody, still};
   uint8_t body_seq = 0;
   uint16_t tick = 50;

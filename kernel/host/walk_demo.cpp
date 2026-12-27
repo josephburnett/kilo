@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
   serial.set_baud(KILO_BAUD);
   SerialLink link(serial, clock, log);
   static const planner::BodyModel body;  // the one model as built
-  static perception::Stillness still(body);
+  static perception::Stillness still{ModelNumbers()};
   static Walker walker(link, clock, log, body, still);  // static: the walker holds the solver, a few KB
   Watch watch(walker, link, still);
   link.set_listener(&watch);
